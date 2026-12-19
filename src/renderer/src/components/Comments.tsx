@@ -1,9 +1,11 @@
 import { signal } from '@preact/signals'
-import { Check, MessageSquarePlus, Send, Sparkles, Trash2, Undo2, X } from 'lucide-preact'
+import { Check, MessageSquarePlus, Quote, Send, Sparkles, Trash2, Undo2, X } from 'lucide-preact'
 import type { RefObject } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { sendMessage, stateOf } from '@/agent'
 import { invoke, notice } from '@/state'
+import { docList } from '@/docs'
+import { addQuote } from '@/quotes'
 import { cn } from '@/lib/utils'
 import type { Comment } from '../../../shared/ipc'
 import { Button } from './ui/button'
@@ -93,7 +95,7 @@ export function CommentsLayer({ id, doc, root, wrap }: { id: string | null; doc:
       if (!quote) return setSel(null)
       const r = s.getRangeAt(0).getBoundingClientRect()
       const b = w.getBoundingClientRect()
-      setSel({ quote, x: Math.min(Math.max(r.left + r.width / 2 - b.left, 164), Math.max(b.width - 164, 164)), y: r.bottom - b.top + 8 })
+      setSel({ quote, x: Math.min(Math.max(r.left + r.width / 2 - b.left, 164), Math.max(b.width - 164, 164)), y: Math.min(Math.max(r.bottom - b.top + 8, 44), Math.max(b.height - 52, 44)) })
     }
     document.addEventListener('selectionchange', read)
     return () => document.removeEventListener('selectionchange', read)
@@ -120,13 +122,23 @@ export function CommentsLayer({ id, doc, root, wrap }: { id: string | null; doc:
     <div class="pointer-events-none absolute inset-x-0 top-0 z-30" style={{ transform: `translateY(${sel.y}px)` }}>
       <div class="absolute" style={{ left: sel.x, transform: 'translateX(-50%)' }}>
         {!composing ? (
-          <button
-            class="enter-soft pointer-events-auto flex items-center gap-1.5 rounded-lg border bg-popover px-2.5 py-1.5 text-xs font-medium shadow-lg transition-colors hover:bg-accent"
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => setComposing(true)}
-          >
-            <MessageSquarePlus size={13} /> Comment
-          </button>
+          <div class="enter-soft pointer-events-auto flex items-center rounded-lg border bg-popover p-0.5 text-xs font-medium shadow-lg">
+            <button class="flex items-center gap-1.5 rounded-md px-2 py-1 transition-colors hover:bg-accent" onMouseDown={(e) => e.preventDefault()} onClick={() => setComposing(true)}>
+              <MessageSquarePlus size={13} /> Comment
+            </button>
+            <span class="mx-0.5 h-4 w-px bg-border" />
+            <button
+              class="flex items-center gap-1.5 rounded-md px-2 py-1 transition-colors hover:bg-accent"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                addQuote(sel.quote, docList.value.find((d) => d.id === doc)?.title)
+                window.getSelection()?.removeAllRanges()
+                setSel(null)
+              }}
+            >
+              <Quote size={13} /> Quote
+            </button>
+          </div>
         ) : (
           <div class="enter-soft pointer-events-auto w-80 rounded-lg border bg-popover p-2 shadow-lg" onMouseDown={(e) => e.stopPropagation()}>
             <div class="mb-1.5 line-clamp-2 border-l-2 border-primary/50 pl-2 text-[11px] text-muted-foreground">{sel.quote}</div>

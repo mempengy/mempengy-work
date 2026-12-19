@@ -1,3 +1,4 @@
+import { splitQuotes } from '../shared/quotes'
 import { DatabaseSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
 import type { AgentEvent } from '../shared/events'
@@ -56,7 +57,7 @@ export class ThreadStore {
     this.insert(threadId, 'user', { text })
     // First message names the thread.
     const row = this.db.prepare('SELECT title FROM threads WHERE id = ?').get(threadId) as { title: string } | undefined
-    if (row?.title === 'New task') this.rename(threadId, text.replace(/\s+/g, ' ').slice(0, 48))
+    if (row?.title === 'New task') this.rename(threadId, splitQuotes(text).question.replace(/\s+/g, ' ').trim().slice(0, 48) || 'New task')
     this.touch(threadId)
   }
 

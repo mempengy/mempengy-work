@@ -16,13 +16,16 @@ import {
   TriangleAlert,
   Users,
   Wrench,
-  Circle
+  Circle,
+  Quote as QuoteIcon,
+  X
 } from 'lucide-preact'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { PROVIDERS } from '../../../shared/ipc'
 import type { Decision } from '../../../shared/events'
 import { groupBlocks, summarize } from '@/groups'
+import { addQuote, clearQuotes, quotes, removeQuote, splitQuotes, withQuotes } from '@/quotes'
 import { decide, sendMessage, stateOf, stopRun } from '@/agent'
 import { activeId, baseName, modelKey, providerLabel, settings, settingsOpen, threads, updateSettings, pickWorkspace } from '@/state'
 import { pendingApproval, type Block, type Request } from '@/transcript'
@@ -110,7 +113,52 @@ function toolInput(name: string, args: Record<string, unknown>) {
 
 // ---------- blocks ----------
 function UserMsg({ text }: { text: string }) {
-  return <div class="enter ml-auto max-w-[80%] select-text whitespace-pre-wrap rounded-2xl rounded-br-md bg-accent px-3.5 py-2.5 leading-relaxed">{text}</div>
+  const { quotes: qs, question } = splitQuotes(text)
+  return (
+    <div class="enter ml-auto flex max-w-[80%] flex-col items-end gap-1.5">
+      {qs.map((q, i) => (
+        <div key={i} class="max-w-full rounded-lg border-l-2 border-primary/50 bg-muted/60 px-2.5 py-1.5 text-xs text-muted-foreground">
+          {q.from && <div class="mb-0.5 text-[10px] font-medium uppercase tracking-wide opacity-70">{q.from}</div>}
+          <div class="line-clamp-4 select-text whitespace-pre-wrap">{q.text}</div>
+        </div>
+      ))}
+      {question && <div class="select-text whitespace-pre-wrap rounded-2xl rounded-br-md bg-accent px-3.5 py-2.5 leading-relaxed">{question}</div>}
+    </div>
+  )
+}
+
+/** A "Quote" button that appears over a text selection inside `root`; it adds the passage to the next message. */
+function QuoteOnSelect({ root, onAdd }: { root: { current: HTMLElement | null }; onAdd: () => void }) {
+  const [pos, setPos] = useState<{ x: number; y: number; text: string } | null>(null)
+  useEffect(() => {
+    const read = () => {
+      const s = window.getSelection()
+      const el = root.current
+      if (!s || s.isCollapsed || !el || !el.contains(s.anchorNode) || !el.contains(s.focusNode)) return setPos(null)
+      const text = s.toString().trim()
+      if (!text) return setPos(null)
+      const r = s.getRangeAt(0).getBoundingClientRect()
+      setPos({ x: Math.min(Math.max(r.left + r.width / 2, 60), window.innerWidth - 60), y: Math.min(Math.max(r.bottom + 8, 56), window.innerHeight - 56), text })
+    }
+    document.addEventListener('selectionchange', read)
+    return () => document.removeEventListener('selectionchange', read)
+  }, [])
+  if (!pos) return null
+  return (
+    <button
+      class="enter-soft fixed z-40 flex items-center gap-1.5 rounded-lg border bg-popover px-2.5 py-1.5 text-xs font-medium shadow-lg transition-colors hover:bg-accent"
+      style={{ left: pos.x, top: pos.y, transform: 'translateX(-50%)' }}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={() => {
+        addQuote(pos.text)
+        window.getSelection()?.removeAllRanges()
+        setPos(null)
+        onAdd()
+      }}
+    >
+      <QuoteIcon size={13} /> Quote
+    </button>
+  )
 }
 
 function TextBlock({ b }: { b: Extract<Block, { kind: 'text' }> }) {
@@ -376,7 +424,8 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
   const submit = () => {
     if (!draft.trim() || running || blocked) return
     follow() // glide down to the new message and keep following the reply
-    void sendMessage(draft)
+    void sendMessage(withQuotes(draft.trim(), quotes.value))
+    clearQuotes()
     setDraft('')
     if (input.current) input.current.style.height = ''
   }
@@ -390,7 +439,10 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
     return () => removeEventListener('keydown', h)
   }, [st.status])
   // Focus the composer when switching tasks.
-  useEffect(() => input.current?.focus(), [id])
+  useEffect(() => {
+    input.current?.focus()
+    clearQuotes()
+  }, [id])
 
   return (
     <main class="flex min-w-0 flex-1 flex-col bg-background">
@@ -416,6 +468,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
         </div>
       </header>
 
+      <QuoteOnSelect root={scroller} onAdd={() => input.current?.focus()} />
       <div ref={scroller} class="scroll-y flex-1">
         {st.blocks.length === 0 ? (
           <div class="enter grid h-full place-items-center px-6">
@@ -456,6 +509,21 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
       <div class="shrink-0 px-6 pb-5">
         <Setup />
         <div class="mx-auto max-w-3xl rounded-xl border bg-card shadow-sm transition-shadow focus-within:ring-2 focus-within:ring-ring">
+          {quotes.value.length > 0 && (
+            <div class="flex flex-col gap-1.5 px-3 pt-3">
+              {quotes.value.map((q, i) => (
+                <div key={q.text + i} class="enter-soft group/q flex items-start gap-2 rounded-md border-l-2 border-primary/50 bg-muted/60 py-1.5 pl-2.5 pr-1.5 text-xs text-muted-foreground">
+                  <div class="min-w-0 flex-1">
+                    {q.from && <div class="mb-0.5 text-[10px] font-medium uppercase tracking-wide opacity-70">{q.from}</div>}
+                    <div class="line-clamp-2 whitespace-pre-wrap">{q.text}</div>
+                  </div>
+                  <button class="grid size-5 shrink-0 place-items-center rounded hover:bg-accent hover:text-foreground" aria-label="Remove quote" onClick={() => removeQuote(i)}>
+                    <X size={12} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
           <textarea
             ref={input}
             rows={1}
