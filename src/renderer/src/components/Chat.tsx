@@ -35,7 +35,7 @@ import { addFiles, pending, releasePending, removePending, sizeLabel, thumbOf, t
 import { addQuote, clearQuotes, quotes, removeQuote, splitQuotes, withQuotes } from '@/quotes'
 import { answerQuestions, clearQueued, decide, queueMessage, queueOf, resumeQueue, sendMessage, stateOf, states, stopRun, unqueue } from '@/agent'
 import { activeId, activeProject, activeWorkspaceId, baseName, draftText, invoke, modelKey, moveThread, notice, providerLabel, setDraftProject, setDraftText, settings, settingsOpen, settingsTab, threads, updateSettings, workspaceTree } from '@/state'
-import { pendingApproval, type Block, type Request, type Status, type TState } from '@/transcript'
+import { pendingApproval, thoughtSummary, type Block, type Request, type Status, type TState } from '@/transcript'
 import { openTab, layoutOf } from '@/tabs'
 import { setPane } from '@/layout'
 import { cn } from '@/lib/utils'
@@ -580,8 +580,21 @@ interface Command {
 }
 const COMMANDS: Command[] = [{ name: '/compact', hint: 'Summarize earlier messages now to free up space' }]
 
+/** Elapsed whole seconds since `startedAt`, ticking once per second while `active`. */
+function useElapsed(startedAt: number | undefined, active: boolean) {
+  const calc = () => (startedAt ? Math.max(0, Math.floor((Date.now() - startedAt) / 1000)) : 0)
+  const [secs, setSecs] = useState(calc)
+  useEffect(() => {
+    if (!active || !startedAt) return
+    setSecs(calc())
+    const t = setInterval(() => setSecs(calc()), 1000)
+    return () => clearInterval(t)
+  }, [active, startedAt])
+  return secs
+}
+
 /** Streaming text, folded away unless the user opens it. The words fade in as they arrive. */
-function Stream({ text, streaming, label, doneLabel, id, children }: { text: string; streaming: boolean; label: string; doneLabel: string; id: number; children?: ComponentChildren }) {
+function Stream({ text, streaming, label, doneLabel, meta, id, children }: { text: string; streaming: boolean; label: string; doneLabel: string; meta?: string; id: number; children?: ComponentChildren }) {
   const [open, setOpen] = useState(false)
   const body = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -591,9 +604,10 @@ function Stream({ text, streaming, label, doneLabel, id, children }: { text: str
   }, [streaming, open])
   return (
     <div class={useEnter(id)}>
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} class="group flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground">
-        <ChevronRight size={12} class={cn('transition-transform duration-200', open && 'rotate-90')} />
-        {streaming ? <span class="shimmer font-medium">{label}</span> : <span>{doneLabel}</span>}
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} class="group flex min-w-0 max-w-full items-center gap-1.5 text-left text-xs text-muted-foreground transition-colors hover:text-foreground">
+        <ChevronRight size={12} class={cn('shrink-0 transition-transform duration-200', open && 'rotate-90')} />
+        {streaming ? <span class="shimmer truncate font-medium">{label}</span> : <span class="truncate">{doneLabel}</span>}
+        {meta && <span class="shrink-0 tabular-nums text-muted-foreground/70">{meta}</span>}
       </button>
       <Collapse open={open}>
         <div ref={body} class="mt-1.5 max-h-56 select-text overflow-y-auto whitespace-pre-wrap border-l-2 pl-3 text-xs leading-relaxed text-muted-foreground">
@@ -607,8 +621,27 @@ function Stream({ text, streaming, label, doneLabel, id, children }: { text: str
 }
 
 function ThoughtBlock({ b }: { b: Extract<Block, { kind: 'thought' }> }) {
-  const secs = b.ms ? Math.round(b.ms / 1000) : 0
-  return <Stream id={b.id} text={b.text} streaming={b.streaming} label="Thinking" doneLabel={secs >= 2 ? `Thought for ${secs}s` : 'Thought'} />
+  const elapsed = useElapsed(b.startedAt, b.streaming)
+  const secs = b.streaming ? elapsed : b.ms ? Math.round(b.ms / 1000) : 0
+  const summary = thoughtSummary(b.text)
+  const time = secs >= 1 ? `${secs}s` : undefined
+  const label = summary ?? 'Thinking'
+  const doneLabel = summary ?? (secs >= 2 ? `Thought for ${secs}s` : 'Thought')
+  const meta = b.streaming || summary ? time : undefined
+  return <Stream id={b.id} text={b.text} streaming={b.streaming} label={label} doneLabel={doneLabel} meta={meta} />
+}
+
+function ThinkingRow({ label }: { label: string }) {
+  const [startedAt] = useState(() => Date.now())
+  const secs = useElapsed(startedAt, true)
+  return (
+    <div class="enter flex items-center gap-2 text-xs text-muted-foreground">
+      <Sparkles size={13} class="animate-pulse text-primary" />
+      <span class="shimmer font-medium">{label}</span>
+      {secs >= 1 && <span class="tabular-nums text-muted-foreground/70">{secs}s</span>}
+      <Dots />
+    </div>
+  )
 }
 
 function CompactNote({ b }: { b: Extract<Block, { kind: 'compacted' }> }) {
@@ -959,13 +992,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
                 <Square size={10} fill="currentColor" /> Stopped. Send a message to continue.
               </div>
             )}
-            {thinking && (
-              <div class="enter flex items-center gap-2 text-xs text-muted-foreground">
-                <Sparkles size={13} class="animate-pulse text-primary" />
-                <span class="shimmer font-medium">{st.compacting ? 'Summarizing our conversation' : 'Thinking'}</span>
-                <Dots />
-              </div>
-            )}
+            {thinking && <ThinkingRow label={st.compacting ? 'Summarizing our conversation' : 'Thinking'} />}
             {blocked && pendingApproval(st) && (
               <p class="enter flex items-center gap-1 text-muted-foreground">
                 Waiting for your decision <Caret />

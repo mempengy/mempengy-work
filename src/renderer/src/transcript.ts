@@ -239,4 +239,15 @@ export function findTask(s: TState, callId: string): Extract<Block, { kind: 'too
 }
 
 export const pendingApproval = (s: TState) => [...s.blocks].reverse().find((b) => b.kind === 'approval' && b.status === 'pending') as Extract<Block, { kind: 'approval' }> | undefined
+
+/** The latest markdown bold summary heading inside a model's thinking text (e.g. `**Checking files**`). */
+export function thoughtSummary(text: string): string | undefined {
+  let title: string | undefined
+  for (const m of text.matchAll(/^[ \t]*\*\*((?:(?!\*\*).){1,120}?)\*\*[ \t]*$/gm)) {
+    const t = m[1].trim().replace(/:\s*$/, '')
+    if (t) title = t
+  }
+  return title
+}
+
 export type { Decision }
