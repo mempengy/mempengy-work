@@ -14,6 +14,7 @@ import {
   Download,
   GripVertical,
   Folder,
+  MessageSquare,
   ChevronRight
 } from 'lucide-preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
@@ -21,14 +22,15 @@ import { activeId, baseName, invoke, settings } from '@/state'
 import { filesTick, stateOf } from '@/agent'
 import { diffLines } from '@/lib/diff'
 import type { FileChange, FileNode } from '../../../shared/ipc'
-import { CHAT_MIN, clamp, dragging, overlays, PANE, paneW, sidebarW } from '@/layout'
+import { CHAT_MIN, clamp, dragging, overlays, PANE, paneTab, paneW, sidebarW } from '@/layout'
 import { ResizeHandle } from './ui/resize'
-import { ArtifactEditor } from './ArtifactEditor'
+import { commentsOpen, openCount } from './Comments'
+import { ArtifactEditor, artifactTitle, downloadArtifact, historyOpen } from './ArtifactEditor'
 import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
 
 const tab =
-  'relative z-10 flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[13px] text-muted-foreground transition-colors hover:text-foreground data-[state=active]:text-foreground'
+  'relative z-10 flex h-8 min-w-0 items-center gap-1.5 rounded-md px-2.5 text-[13px] text-muted-foreground transition-colors hover:text-foreground data-[state=active]:text-foreground'
 
 /** In Electron, the page is a native WebContentsView laid over this slot; we only report its bounds. */
 function BrowserSlot({ visible }: { visible: boolean }) {
@@ -178,7 +180,7 @@ function DiffView({ c }: { c: FileChange }) {
 }
 
 const TABS = [
-  { v: 'artifact', label: 'Brief', icon: FileText },
+  { v: 'artifact', label: 'Document', icon: FileText },
   { v: 'browser', label: 'Browser', icon: Globe },
   { v: 'files', label: 'Files', icon: Files }
 ] as const
@@ -187,7 +189,8 @@ const TABS = [
 export function RightPane({ open, dark, sidebarOpen }: { open: boolean; dark: boolean; sidebarOpen: boolean }) {
   const maxW = () => Math.max(PANE.min, Math.min(PANE.max, innerWidth - (sidebarOpen ? sidebarW.value : 0) - CHAT_MIN))
   const w = Math.min(paneW.value, maxW())
-  const [tabValue, setTab] = useState('artifact')
+  const tabValue = paneTab.value
+  const setTab = (v: string) => (paneTab.value = v)
   const list = useRef<HTMLDivElement>(null)
   const [ind, setInd] = useState({ x: 0, w: 0, ready: false })
   // A dot on a background tab while the agent is actively using it.
@@ -201,7 +204,7 @@ export function RightPane({ open, dark, sidebarOpen }: { open: boolean; dark: bo
   useLayoutEffect(() => {
     const el = list.current?.querySelector<HTMLElement>(`[data-value="${tabValue}"]`)
     if (el) setInd({ x: el.offsetLeft, w: el.offsetWidth, ready: true })
-  }, [tabValue])
+  }, [tabValue, artifactTitle.value, w])
 
   return (
     <div
@@ -212,28 +215,35 @@ export function RightPane({ open, dark, sidebarOpen }: { open: boolean; dark: bo
       <div class="h-full overflow-hidden">
       <Tabs.Root value={tabValue} onValueChange={setTab} class="flex h-full flex-col" style={{ width: w }}>
         <div class="drag flex h-12 shrink-0 items-center gap-1 border-b px-3">
-          <Tabs.List ref={list} class="no-drag relative flex items-center gap-1">
+          <Tabs.List ref={list} class="no-drag relative flex min-w-0 items-center gap-1">
             <div
               class={cn('absolute left-0 top-0 h-8 rounded-md bg-accent', ind.ready ? 'transition-[transform,width] duration-300 ease-[var(--ease)]' : '')}
               style={{ width: ind.w, transform: `translateX(${ind.x}px)` }}
             />
-            {TABS.map(({ v, label, icon: Icon }) => (
-              <Tabs.Trigger key={v} value={v} data-value={v} class={tab}>
-                <Icon size={14} /> {label}
+            {TABS.map(({ v, label: base, icon: Icon }) => {
+              const label = v === 'artifact' ? artifactTitle.value ?? base : base
+              return (
+              <Tabs.Trigger key={v} value={v} data-value={v} class={cn(tab, v === 'artifact' ? 'max-w-[190px]' : 'shrink-0')} title={label}>
+                <Icon size={14} class="shrink-0" /> <span class="truncate">{label}</span>
                 <span
                   class={cn('size-1.5 rounded-full bg-primary transition-all duration-300', activity[v] && tabValue !== v ? 'scale-100 animate-pulse opacity-100' : 'w-0 scale-0 opacity-0')}
                 />
               </Tabs.Trigger>
-            ))}
+              )
+            })}
           </Tabs.List>
           <Button variant="ghost" size="icon">
             <Plus size={14} />
           </Button>
           <div class="ml-auto flex items-center gap-0.5">
-            <Button variant="ghost" size="icon">
+            <Button variant="ghost" size="icon" class="relative" onClick={() => (commentsOpen.value = !commentsOpen.value)}>
+              <MessageSquare size={14} />
+              {openCount() > 0 && <span class="absolute -right-0.5 -top-0.5 flex size-3.5 items-center justify-center rounded-full bg-primary text-[9px] text-primary-foreground">{openCount()}</span>}
+            </Button>
+            <Button variant="ghost" size="icon" onClick={() => (historyOpen.value = !historyOpen.value)}>
               <History size={14} />
             </Button>
-            <Button variant="ghost" size="icon">
+            <Button variant="ghost" size="icon" onClick={() => void downloadArtifact()}>
               <Download size={14} />
             </Button>
             <Button variant="ghost" size="icon">

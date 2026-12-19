@@ -7,6 +7,10 @@ import { join } from 'node:path'
 import { AgentService } from './agent/service'
 import { resolveModel } from './agent/models'
 import { Settings } from './settings'
+import { ThreadStore } from './db'
+import { ArtifactStore } from './artifacts'
+import { CommentStore } from './comments'
+import { artifactTools } from './agent/artifact-tools'
 import type { AgentEvent } from '../shared/events'
 
 export async function runE2e() {
@@ -21,8 +25,12 @@ export async function runE2e() {
   console.log('E2E> connected providers:', Object.entries(pub.keys).filter(([, v]) => v).map(([k]) => k).join(',') || 'none', '| models:', pub.models.length, '| using:', model || 'none')
   if (!model) return app.exit(2)
   const ws = mkdtempSync(join(tmpdir(), 'pengy-e2e-'))
-  const svc = new AgentService((id) => resolveModel(id, settings) as any)
-  const o = { threadId: 'e2e', workspace: ws, model }
+  const ts = new ThreadStore(':memory:')
+  const th = ts.create(ws, model, 'e2e')
+  const store = new ArtifactStore(ts.db)
+  const cs = new CommentStore(ts.db)
+  const svc = new AgentService((id) => resolveModel(id, settings) as any, () => artifactTools(store, cs))
+  const o = { threadId: th.id, workspace: ws, model }
   const evs: AgentEvent[] = []
   const emit = (e: AgentEvent) => {
     evs.push(e)
@@ -32,7 +40,7 @@ export async function runE2e() {
     if (e.type === 'error') console.log('E2E> ERROR', e.message.slice(0, 300))
     if (e.type === 'todos') console.log('E2E> todos', e.todos.map((t) => t.status[0]).join(''))
   }
-  const prompt = 'Create a file named hello.txt containing exactly: hi from pengy. Then run the shell command `ls` and tell me what it printed. Keep your answer to one sentence.'
+  const prompt = process.env['PENGY_E2E_PROMPT'] ?? 'Create a file named hello.txt containing exactly: hi from pengy. Then run the shell command `ls` and tell me what it printed. Keep your answer to one sentence.'
   const t0 = Date.now()
   await svc.send(o, prompt, emit)
   for (let round = 0; round < 6; round++) {
@@ -42,6 +50,9 @@ export async function runE2e() {
     evs.length = 0
     await svc.resume(o, pending.requests.map(() => ({ type: 'approve' as const })), emit)
   }
+  const art = store.get(th.id)
+  if (art) console.log('E2E> artifact:', art.title, 'v' + art.version, JSON.stringify(art.markdown.slice(0, 300)))
+  for (const c of cs.list(th.id)) console.log('E2E> comment', c.id, c.parentId, c.author, c.resolved ? 'resolved' : 'open', JSON.stringify(c.body.slice(0, 80)))
   const file = join(ws, 'hello.txt')
   console.log('E2E> hello.txt exists:', existsSync(file), existsSync(file) ? JSON.stringify(readFileSync(file, 'utf8')) : '')
   console.log('E2E> final run_end:', JSON.stringify(evs.filter((e) => e.type === 'run_end').at(-1)), `${Math.round((Date.now() - t0) / 1000)}s`)

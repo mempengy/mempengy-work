@@ -144,3 +144,13 @@ No models exist until a provider is connected. Settings > Providers: Anthropic, 
 - Streaming: words fade in (`useReveal` + `.tok`), no typewriter; sending eases the chat to the bottom (`useStickToBottom`).
 - Gateways: message `name` fields are stripped (`stripMessageNames`) so Claude models work on OpenCode Go.
 - Files tab: `files:tree` (workspace, capped 500 nodes, skips .git/node_modules) and `files:changes(threadId)`. `ChangeTracker` snapshots a file on `write_file`/`edit_file` tool_start (before approval), so the diff is first-seen vs now. Shell-made changes show in the tree but not as diffs. Tests: `scripts/test-files.ts`.
+
+## Artifacts (Phase 4, first cut)
+- One markdown document per thread in SQLite (`artifacts`, `artifact_versions`, cap 50). Agent tools: `artifact_create` (create/replace), `artifact_read`, `artifact_edit` (exact single-match replace). No approval needed.
+- The editor loads markdown into BlockNote (`tryParseMarkdownToBlocks`), saves edits back as markdown after 600 ms (no new version), reloads when an `artifact_*` tool ends or a run ends. History button lists earlier versions; restoring is itself a new version.
+- Known limits: custom blocks (priceChart) don't survive the markdown round trip; the user's edit and an agent write at the same moment: the agent write wins. Tests: `scripts/test-artifacts.ts`; real model run via `PENGY_SPIKE=e2e PENGY_E2E_PROMPT=...`.
+
+## Document comments
+- Threads anchored by quoted text (not position), so they survive edits and the markdown round trip. Table `comments` (root + flat replies, `resolved` on the root). Select text, then Comment or Ask Pengy (sends "address my comment #id"). Open threads are highlighted with the CSS Custom Highlight API; the Comments panel (header button, count badge) lists, replies, resolves, deletes, jumps to the passage. A quote that no longer appears is shown struck through.
+- Agent tools: `artifact_comments`, `artifact_comment_reply`, `artifact_comment_resolve`, `artifact_comment_add`. Tests: `scripts/test-comments.ts`; real model run verified.
+- Limits: a quote repeated in the text highlights its first occurrence; quotes spanning bold/links match per line only if the plain text is identical.

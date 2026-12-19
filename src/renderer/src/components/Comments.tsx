@@ -1,0 +1,246 @@
+import { signal } from '@preact/signals'
+import { Check, MessageSquarePlus, Send, Sparkles, Trash2, Undo2, X } from 'lucide-preact'
+import type { RefObject } from 'preact'
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { sendMessage, stateOf } from '@/agent'
+import { invoke, notice } from '@/state'
+import { cn } from '@/lib/utils'
+import type { Comment } from '../../../shared/ipc'
+import { Button } from './ui/button'
+
+export const comments = signal<Comment[]>([])
+export const commentsOpen = signal(false)
+export const focusedComment = signal<number | null>(null)
+export const openCount = () => comments.value.filter((c) => c.parentId === null && !c.resolved).length
+
+export async function loadComments(threadId: string | null) {
+  comments.value = threadId ? await invoke('comments:list', threadId) : []
+}
+
+/** Find `quote` inside root's text nodes, one Range per line of the quote. */
+function rangesFor(root: HTMLElement, quote: string): Range[] {
+  const nodes: { n: Text; start: number }[] = []
+  let all = ''
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  for (let n = w.nextNode() as Text | null; n; n = w.nextNode() as Text | null) {
+    nodes.push({ n, start: all.length })
+    all += n.data
+  }
+  const at = (o: number) => {
+    for (let i = nodes.length - 1; i >= 0; i--) if (o >= nodes[i].start) return { n: nodes[i].n, off: o - nodes[i].start }
+    return null
+  }
+  const out: Range[] = []
+  for (const piece of quote.split(/\n+/).map((p) => p.trim()).filter(Boolean)) {
+    const i = all.indexOf(piece)
+    if (i < 0) continue
+    const a = at(i)
+    const b = at(i + piece.length - 1)
+    if (!a || !b) continue
+    const r = document.createRange()
+    r.setStart(a.n, a.off)
+    r.setEnd(b.n, b.off + 1)
+    out.push(r)
+  }
+  return out
+}
+
+/** Floating "Comment" button on a text selection, a composer, and highlights for open threads. */
+export function CommentsLayer({ id, root, wrap }: { id: string | null; root: RefObject<HTMLElement | null>; wrap: RefObject<HTMLElement | null> }) {
+  const [sel, setSel] = useState<{ quote: string; x: number; y: number } | null>(null)
+  const [composing, setComposing] = useState(false)
+  const [text, setText] = useState('')
+  const [ask, setAsk] = useState(true) // on by default: Pengy responds and adjusts the document
+
+  // Highlights follow the document as it is edited and as threads open or resolve.
+  useEffect(() => {
+    const css = (CSS as any).highlights as Map<string, any> | undefined
+    const el = root.current
+    if (!css || !el) return
+    let t: number | undefined
+    const paint = () => {
+      const open = comments.value.filter((c) => c.parentId === null && !c.resolved)
+      const norm = open.filter((c) => c.id !== focusedComment.value).flatMap((c) => rangesFor(el, c.quote))
+      const foc = open.filter((c) => c.id === focusedComment.value).flatMap((c) => rangesFor(el, c.quote))
+      css.set('comment', new (window as any).Highlight(...norm))
+      css.set('comment-focus', new (window as any).Highlight(...foc))
+    }
+    paint()
+    const mo = new MutationObserver(() => {
+      clearTimeout(t)
+      t = window.setTimeout(paint, 150)
+    })
+    mo.observe(el, { childList: true, subtree: true, characterData: true })
+    return () => {
+      mo.disconnect()
+      clearTimeout(t)
+      css.delete('comment')
+      css.delete('comment-focus')
+    }
+  }, [comments.value, focusedComment.value, id])
+
+  // Track the selection inside the editor.
+  useEffect(() => {
+    const read = () => {
+      if (composing) return
+      const s = window.getSelection()
+      const el = root.current
+      const w = wrap.current
+      if (!s || s.isCollapsed || !el || !w || !el.contains(s.anchorNode) || !el.contains(s.focusNode)) return setSel(null)
+      const quote = s.toString().trim()
+      if (!quote) return setSel(null)
+      const r = s.getRangeAt(0).getBoundingClientRect()
+      const b = w.getBoundingClientRect()
+      setSel({ quote, x: Math.min(Math.max(r.left + r.width / 2 - b.left, 164), Math.max(b.width - 164, 164)), y: r.bottom - b.top + 8 })
+    }
+    document.addEventListener('selectionchange', read)
+    return () => document.removeEventListener('selectionchange', read)
+  }, [composing, id])
+
+  const close = () => {
+    setComposing(false)
+    setText('')
+    setSel(null)
+  }
+  const add = async () => {
+    if (!id || !sel || !text.trim()) return
+    const c = await invoke('comments:add', id, sel.quote, text.trim())
+    await loadComments(id)
+    commentsOpen.value = true
+    focusedComment.value = c.id
+    close()
+    if (ask && (stateOf(id).status === 'running' || stateOf(id).status === 'approval')) notice.value = 'Comment saved. Pengy is busy, so ask again when it finishes.'
+    else if (ask) void sendMessage(`Please address my comment #${c.id} on "${sel.quote.slice(0, 200)}": ${c.body}`)
+  }
+
+  if (!sel) return null
+  return (
+    <div class="pointer-events-none absolute inset-x-0 top-0 z-30" style={{ transform: `translateY(${sel.y}px)` }}>
+      <div class="absolute" style={{ left: sel.x, transform: 'translateX(-50%)' }}>
+        {!composing ? (
+          <button
+            class="enter-soft pointer-events-auto flex items-center gap-1.5 rounded-lg border bg-popover px-2.5 py-1.5 text-xs font-medium shadow-lg transition-colors hover:bg-accent"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => setComposing(true)}
+          >
+            <MessageSquarePlus size={13} /> Comment
+          </button>
+        ) : (
+          <div class="enter-soft pointer-events-auto w-80 rounded-lg border bg-popover p-2 shadow-lg" onMouseDown={(e) => e.stopPropagation()}>
+            <div class="mb-1.5 line-clamp-2 border-l-2 border-primary/50 pl-2 text-[11px] text-muted-foreground">{sel.quote}</div>
+            <textarea
+              autoFocus
+              rows={3}
+              value={text}
+              placeholder="Add a comment…"
+              class="w-full resize-none rounded-md border bg-background p-2 text-[13px] outline-none focus:ring-2 focus:ring-ring"
+              onInput={(e) => setText((e.target as HTMLTextAreaElement).value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') close()
+                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void add()
+              }}
+            />
+            <div class="mt-1.5 flex items-center gap-1.5">
+              <label class="flex min-w-0 flex-1 cursor-pointer select-none items-center gap-1.5 text-[11px] text-muted-foreground">
+                <input type="checkbox" checked={ask} class="size-3.5 accent-[var(--primary)]" onChange={(e) => setAsk((e.target as HTMLInputElement).checked)} />
+                <Sparkles size={11} class="shrink-0" />
+                <span class="truncate">Ask Pengy to respond</span>
+              </label>
+              <Button variant="ghost" size="sm" onClick={close}>Cancel</Button>
+              <Button size="sm" disabled={!text.trim()} onClick={() => void add()}>Comment</Button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+const when = (t: number) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+
+/** Slide-over list of threads. Click one to jump to and emphasise its passage. */
+export function CommentsPanel({ id, root }: { id: string | null; root: RefObject<HTMLElement | null> }) {
+  const [showResolved, setShowResolved] = useState(false)
+  const all = comments.value
+  const threads = all.filter((c) => c.parentId === null && (showResolved || !c.resolved))
+  const resolvedN = all.filter((c) => c.parentId === null && c.resolved).length
+  const reload = () => loadComments(id)
+
+  const jump = (c: Comment) => {
+    focusedComment.value = c.id
+    const el = root.current
+    const r = el && rangesFor(el, c.quote)[0]
+    ;(r?.startContainer.parentElement as HTMLElement | undefined)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }
+
+  if (!commentsOpen.value) return null
+  return (
+    <div class="enter-soft absolute inset-y-0 right-0 z-20 flex w-72 flex-col border-l bg-popover shadow-xl">
+      <div class="flex h-10 shrink-0 items-center justify-between border-b px-3">
+        <span class="text-xs font-medium">Comments</span>
+        <Button variant="ghost" size="icon" onClick={() => (commentsOpen.value = false)}><X size={14} /></Button>
+      </div>
+      <div class="scroll-y min-h-0 flex-1 space-y-2 p-2">
+        {threads.length === 0 && <div class="px-2 py-6 text-center text-xs text-muted-foreground">Select text in the document to leave a comment.</div>}
+        {threads.map((t) => {
+          const replies = all.filter((c) => c.parentId === t.id)
+          const found = !!root.current && rangesFor(root.current, t.quote).length > 0
+          return (
+            <div
+              key={t.id}
+              class={cn('rounded-lg border bg-card p-2 transition-colors', focusedComment.value === t.id && 'border-primary/60', t.resolved && 'opacity-60')}
+              onClick={() => jump(t)}
+            >
+              <div class={cn('mb-1.5 line-clamp-2 border-l-2 pl-2 text-[11px] text-muted-foreground', found ? 'border-warning' : 'border-border line-through')}>{t.quote}</div>
+              {[t, ...replies].map((c) => (
+                <div key={c.id} class="mb-1.5">
+                  <div class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                    <span class={cn('font-medium', c.author === 'agent' ? 'text-primary' : 'text-foreground')}>{c.author === 'agent' ? 'Pengy' : 'You'}</span>
+                    <span>{when(c.createdAt)}</span>
+                  </div>
+                  <div class="select-text whitespace-pre-wrap text-[13px]">{c.body}</div>
+                </div>
+              ))}
+              <Reply id={id} parent={t.id} onDone={reload} />
+              <div class="mt-1 flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+                <Button variant="ghost" size="sm" onClick={async () => (await invoke('comments:resolve', id!, t.id, !t.resolved), reload())}>
+                  {t.resolved ? <><Undo2 size={12} /> Reopen</> : <><Check size={12} /> Resolve</>}
+                </Button>
+                <Button variant="ghost" size="icon" onClick={async () => (await invoke('comments:delete', id!, t.id), reload())}><Trash2 size={12} /></Button>
+              </div>
+            </div>
+          )
+        })}
+        {resolvedN > 0 && (
+          <button class="w-full py-1 text-center text-[11px] text-muted-foreground hover:text-foreground" onClick={() => setShowResolved(!showResolved)}>
+            {showResolved ? 'Hide' : 'Show'} {resolvedN} resolved
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function Reply({ id, parent, onDone }: { id: string | null; parent: number; onDone: () => void }) {
+  const [v, setV] = useState('')
+  const ref = useRef<HTMLInputElement>(null)
+  const go = async () => {
+    if (!id || !v.trim()) return
+    await invoke('comments:reply', id, parent, v.trim())
+    setV('')
+    onDone()
+  }
+  return (
+    <div class="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+      <input
+        ref={ref}
+        value={v}
+        placeholder="Reply…"
+        class="h-7 min-w-0 flex-1 rounded-md border bg-background px-2 text-xs outline-none focus:ring-2 focus:ring-ring"
+        onInput={(e) => setV((e.target as HTMLInputElement).value)}
+        onKeyDown={(e) => e.key === 'Enter' && void go()}
+      />
+      <Button variant="ghost" size="icon" disabled={!v.trim()} onClick={() => void go()}><Send size={12} /></Button>
+    </div>
+  )
+}

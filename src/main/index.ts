@@ -5,6 +5,9 @@ import { resolveModel } from './agent/models'
 import { BrowserService } from './browser/service'
 import { browserTools } from './browser/tools'
 import { ThreadStore } from './db'
+import { ArtifactStore } from './artifacts'
+import { CommentStore } from './comments'
+import { artifactTools } from './agent/artifact-tools'
 import { registerIpc } from './ipc'
 import { Settings } from './settings'
 import { SqliteSaver } from './agent/checkpointer'
@@ -57,9 +60,11 @@ app.whenReady().then(async () => {
     decrypt: (b) => safeStorage.decryptString(Buffer.from(b, 'base64'))
   })
   threads = new ThreadStore(join(dir, 'pengy.db'))
-  const agent = new AgentService((id) => resolveModel(id, settings) as any, () => browserTools(() => browser), new SqliteSaver(threads.db))
+  const artifacts = new ArtifactStore(threads.db)
+  const comments = new CommentStore(threads.db)
+  const agent = new AgentService((id) => resolveModel(id, settings) as any, () => [...browserTools(() => browser), ...artifactTools(artifacts, comments)], new SqliteSaver(threads.db))
 
-  registerIpc({ settings, threads, agent, getBrowser: () => browser })
+  registerIpc({ settings, threads, artifacts, comments, agent, getBrowser: () => browser })
   createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

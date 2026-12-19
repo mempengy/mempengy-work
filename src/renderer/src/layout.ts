@@ -21,3 +21,7 @@ export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.ma
 
 /** Count of open HTML overlays (dialogs). The native browser view paints above HTML, so it hides while this is > 0. */
 export const overlays = signal(0)
+
+/** Right pane: closed until an artifact is created, viewed or updated. */
+export const paneOpen = signal(false)
+export const paneTab = signal('artifact')

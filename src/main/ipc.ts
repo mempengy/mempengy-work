@@ -5,12 +5,16 @@ import type { AgentService } from './agent/service'
 import type { BrowserService } from './browser/service'
 import type { ThreadStore } from './db'
 import type { Settings } from './settings'
+import type { ArtifactStore } from './artifacts'
+import type { CommentStore } from './comments'
 import { ChangeTracker, listTree } from './files'
 import { ProviderError, listModels } from './agent/providers'
 
 interface Deps {
   settings: Settings
   threads: ThreadStore
+  artifacts: ArtifactStore
+  comments: CommentStore
   agent: AgentService
   getBrowser: () => BrowserService | undefined
 }
@@ -18,7 +22,7 @@ interface Deps {
 type Handlers = { [K in Channel]: (e: IpcMainInvokeEvent, ...a: Parameters<IpcInvoke[K]>) => ReturnType<IpcInvoke[K]> | Promise<ReturnType<IpcInvoke[K]>> }
 
 /** Registers every channel in the IpcInvoke contract. The mapped type makes a missing handler a compile error. */
-export function registerIpc({ settings, threads, agent, getBrowser }: Deps) {
+export function registerIpc({ settings, threads, artifacts, comments, agent, getBrowser }: Deps) {
   // Persist every agent event, then forward it to the window that started the run.
   const tracker = new ChangeTracker()
   const emitter = (e: IpcMainInvokeEvent, threadId: string) => (ev: AgentEvent) => {
@@ -76,6 +80,15 @@ export function registerIpc({ settings, threads, agent, getBrowser }: Deps) {
     'workspace:set': (_e, path) => settings.setWorkspace(path),
     'files:tree': () => (settings.workspace ? listTree(settings.workspace) : []),
     'files:changes': (_e, id) => (settings.workspace ? tracker.changes(id, settings.workspace) : []),
+    'artifacts:get': (_e, id) => artifacts.get(id),
+    'artifacts:save': (_e, id, md) => artifacts.save(id, md),
+    'artifacts:versions': (_e, id) => artifacts.versions(id),
+    'artifacts:restore': (_e, id, v) => artifacts.restore(id, v),
+    'comments:list': (_e, id) => comments.list(id),
+    'comments:add': (_e, id, quote, body) => comments.add(id, quote, body, 'user'),
+    'comments:reply': (_e, id, parent, body) => comments.reply(id, parent, body, 'user'),
+    'comments:resolve': (_e, id, c, r) => comments.resolve(id, c, r),
+    'comments:delete': (_e, id, c) => comments.delete(id, c),
     'threads:list': () => threads.list(),
     'threads:create': (_e, title) => threads.create(settings.workspace, settings.activeModel, title),
     'threads:rename': (_e, id, title) => threads.rename(id, title),

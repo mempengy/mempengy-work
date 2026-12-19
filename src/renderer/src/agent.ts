@@ -1,6 +1,7 @@
 import { signal } from '@preact/signals'
 import type { Decision, ThreadEvent } from '../../shared/events'
 import { activeId, invoke, refreshThreads } from './state'
+import { artifactTick, flushArtifact } from './components/ArtifactEditor'
 import { applyEvent, applyUser, emptyState, fromItems, type TState } from './transcript'
 
 /** Per-thread transcript state. Live events and persisted history feed the same reducer. */
@@ -14,6 +15,7 @@ export const filesTick = signal(0)
 
 export function dispatch(te: ThreadEvent) {
   if (te.event.type === 'tool_end' || te.event.type === 'run_end') filesTick.value++
+  if ((te.event.type === 'tool_end' && te.event.name.startsWith('artifact_')) || te.event.type === 'run_end') artifactTick.value++
   set(te.threadId, (s) => applyEvent(s, te.event))
   if (te.event.type === 'run_end' || te.event.type === 'error') void refreshThreads()
 }
@@ -32,6 +34,7 @@ export async function sendMessage(text: string) {
   const id = activeId.value
   if (!id || !text.trim()) return
   set(id, (s) => applyUser(s, text.trim()))
+  await flushArtifact() // the agent must see what the user just typed
   await invoke('agent:send', id, text.trim())
   void refreshThreads() // first message renames the thread
 }

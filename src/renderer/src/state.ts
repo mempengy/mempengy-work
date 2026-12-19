@@ -20,6 +20,9 @@ const fakeSettings: PublicSettings = {
   recents: ['/Users/demo/pengy-harness', '/Users/demo/notes'],
   encryptionAvailable: true
 }
+let fakeComments: any[] = []
+let fakeCid = 0
+const fakeDocs: Record<string, any> = {}
 let fakeThreads: ThreadRow[] = mockThreads.map((t, i) => ({ id: t.id, title: t.title, workspace: fakeSettings.workspace, model: fakeSettings.activeModel, updatedAt: Date.now() - i * 3_600_000 }))
 
 const FAKE_MODELS: Partial<Record<ProviderId, string[]>> = { anthropic: ['claude-opus-5-5', 'claude-sonnet-5-5'], 'opencode-go': ['glm-5.3', 'deepseek-v4-pro'], opencode: ['big-pickle'] }
@@ -42,6 +45,15 @@ async function fake(ch: Channel, args: unknown[]): Promise<any> {
     case 'workspace:set': s.workspace = args[0] as string; return { ...s }
     case 'files:tree': return [{ path: 'research', name: 'research', dir: true, depth: 0 }, { path: 'research/notes.md', name: 'notes.md', dir: false, depth: 1 }, { path: 'hello.txt', name: 'hello.txt', dir: false, depth: 0 }]
     case 'files:changes': return [{ path: 'hello.txt', status: 'A', before: '', after: 'hi from pengy\n' }, { path: 'research/notes.md', status: 'M', before: 'one\ntwo\nthree\n', after: 'one\n2\nthree\nfour\n' }]
+    case 'artifacts:get': return fakeDocs[args[0] as string] ?? { title: 'Competitor pricing brief', markdown: '# Competitor pricing brief\n\nQ4 snapshot of team-plan pricing.\n\n## Key findings\n\n- Acme raised prices 12%\n- Globex added a free tier\n', version: 2, updatedAt: Date.now() }
+    case 'artifacts:save': fakeDocs[args[0] as string] = { title: 'Competitor pricing brief', markdown: args[1] as string, version: 2, updatedAt: Date.now() }; return
+    case 'artifacts:versions': return [{ id: 1, version: 1, title: 'Competitor pricing brief', at: Date.now() - 3_600_000 }]
+    case 'artifacts:restore': return null
+    case 'comments:list': return [...fakeComments]
+    case 'comments:add': { const c = { id: ++fakeCid, parentId: null, quote: args[1] as string, body: args[2] as string, author: 'user' as const, resolved: false, createdAt: Date.now() }; fakeComments.push(c); return c }
+    case 'comments:reply': { const c = { id: ++fakeCid, parentId: args[1] as number, quote: '', body: args[2] as string, author: 'user' as const, resolved: false, createdAt: Date.now() }; fakeComments.push(c); return c }
+    case 'comments:resolve': fakeComments.forEach((c) => c.id === args[1] && (c.resolved = args[2] as boolean)); return
+    case 'comments:delete': fakeComments = fakeComments.filter((c) => c.id !== args[1] && c.parentId !== args[1]); return
     case 'threads:list': return [...fakeThreads]
     case 'threads:create': { const t = { id: crypto.randomUUID(), title: (args[0] as string) ?? 'New task', workspace: s.workspace, model: s.activeModel, updatedAt: Date.now() }; fakeThreads = [t, ...fakeThreads]; return t }
     case 'threads:rename': fakeThreads = fakeThreads.map((t) => (t.id === args[0] ? { ...t, title: args[1] as string } : t)); return
