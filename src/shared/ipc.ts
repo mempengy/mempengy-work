@@ -120,6 +120,10 @@ export interface IpcInvoke {
   'instructions:project': () => ProjectInstructions | null
   'instructions:saveProject': (content: string) => ProjectInstructions | null
   'files:tree': () => FileNode[]
+  /** A file in the workspace, for previewing. Refuses anything outside it or over 30 MB. */
+  'files:read': (path: string) => { name: string; size: number; mtime: number; bytes: Uint8Array }
+  'files:open': (path: string) => void
+  'files:reveal': (path: string) => void
   'files:changes': (threadId: string) => FileChange[]
   'artifacts:list': (threadId: string) => ArtifactSummary[]
   'artifacts:get': (threadId: string, docId?: number) => Artifact | null

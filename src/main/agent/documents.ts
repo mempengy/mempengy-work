@@ -150,7 +150,7 @@ const inline = (s: string) => {
 }
 
 /** A Word file from Markdown: headings, paragraphs, bullet and numbered lines, tables, bold, italic and code. */
-export async function writeDocx(markdown: string): Promise<Buffer> {
+export async function writeDocx(markdown: string, outputType: 'nodebuffer' | 'uint8array' = 'nodebuffer'): Promise<Buffer> {
   const body: string[] = []
   const lines = markdown.replace(/\r/g, '').split('\n')
   for (let i = 0; i < lines.length; i++) {
@@ -180,7 +180,7 @@ export async function writeDocx(markdown: string): Promise<Buffer> {
   zip.file('word/_rels/document.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>')
   zip.file('word/styles.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles ${W}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:sz w:val="22"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>${head(1, 36)}${head(2, 30)}${head(3, 26)}</w:styles>`)
   zip.file('word/document.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${W}><w:body>${body.join('')}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>`)
-  return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' })
+  return zip.generateAsync({ type: outputType as 'nodebuffer', compression: 'DEFLATE' })
 }
 
 export type Cell = string | number | boolean | null

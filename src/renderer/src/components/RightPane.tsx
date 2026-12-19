@@ -30,6 +30,7 @@ import { browserInfo, browserLabel, closeBrowserView, navigateTab } from '@/brow
 import { activateTab, closeTab, keyOf, layoutOf, openTab, reopenTab, type Tab } from '@/tabs'
 import { ResizeHandle } from './ui/resize'
 import { commentsOpen, openCount } from './Comments'
+import { FilePreview, PREVIEWABLE } from './FilePreview'
 import { ArtifactEditor, downloadArtifact, historyOpen } from './ArtifactEditor'
 import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
@@ -184,7 +185,13 @@ function FilesTab() {
       {tree.length === 0 && <div class="px-2 py-2 text-muted-foreground">No files yet.</div>}
       <div class="space-y-0.5">
         {tree.map((f) => (
-          <div key={f.path} class="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-accent" style={{ paddingLeft: `${8 + f.depth * 16}px` }}>
+          <div
+            key={f.path}
+            class={cn('flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-accent', !f.dir && PREVIEWABLE.test(f.name) && 'cursor-pointer')}
+            style={{ paddingLeft: `${8 + f.depth * 16}px` }}
+            title={!f.dir && PREVIEWABLE.test(f.name) ? 'Preview' : undefined}
+            onClick={() => !f.dir && PREVIEWABLE.test(f.name) && id && openTab(id, { k: 'file', id: f.path })}
+          >
             {f.dir ? <Folder size={14} class="text-primary" /> : <FileText size={14} class="text-muted-foreground" />}
             <span class="flex-1 truncate">{f.name}</span>
             {badge.has(f.path) && <span class={cn('font-mono text-[10px]', badge.get(f.path) === 'A' ? 'text-success' : 'text-warning')}>{badge.get(f.path)}</span>}
@@ -209,10 +216,10 @@ function DiffView({ c }: { c: FileChange }) {
 }
 
 const tabMeta = (t: Tab): { icon: typeof FileText; fallback: string } =>
-  t.k === 'doc' ? { icon: FileText, fallback: 'Document' } : t.k === 'browser' ? { icon: Globe, fallback: 'Browser' } : { icon: Files, fallback: 'Files' }
+  t.k === 'doc' || t.k === 'file' ? { icon: FileText, fallback: 'Document' } : t.k === 'browser' ? { icon: Globe, fallback: 'Browser' } : { icon: Files, fallback: 'Files' }
 
 const labelOf = (t: Tab): string =>
-  t.k === 'doc' ? docList.value.find((d) => d.id === t.id)?.title ?? 'Document' : t.k === 'browser' ? browserLabel({ ...t, ...(browserInfo.value[t.id] ? { title: browserInfo.value[t.id].title || t.title, url: browserInfo.value[t.id].url || t.url } : {}) }) : 'Files'
+  t.k === 'doc' ? docList.value.find((d) => d.id === t.id)?.title ?? 'Document' : t.k === 'file' ? t.id.split('/').pop() ?? t.id : t.k === 'browser' ? browserLabel({ ...t, ...(browserInfo.value[t.id] ? { title: browserInfo.value[t.id].title || t.title, url: browserInfo.value[t.id].url || t.url } : {}) }) : 'Files'
 
 const when = (t: number) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 
@@ -383,6 +390,7 @@ export function RightPane({ open, dark, sidebarOpen }: { open: boolean; dark: bo
           <div class="min-h-0 flex-1">
             {active?.k === 'doc' && <ArtifactEditor key={active.id} dark={dark} docId={active.id} />}
             {active?.k === 'browser' && <Browser key={active.id} tab={active} live={open} />}
+            {active?.k === 'file' && <FilePreview key={active.id} path={active.id} />}
             {active?.k === 'files' && <FilesTab />}
             {!active && (
               <div class="enter-soft flex h-full flex-col items-center justify-center gap-1 px-8 text-center">

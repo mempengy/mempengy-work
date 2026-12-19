@@ -128,6 +128,12 @@ const ptext = await read.invoke({ path: 'decks/q3.pptx' }, cfg)
 ok(ptext.includes('--- Slide 1 ---\nQ3 Review') && ptext.includes('[Notes] Welcome everyone') && ptext.includes('Revenue grew 18%') && ptext.includes('Enterprise led the gains') && ptext.includes('$4.2M') && ptext.includes('Simple is hard.') && ptext.includes('Thank you'), 'deck reads back: text, notes, table, quote')
 const dz = await JSZip.loadAsync(readFileSync(join(ws, 'decks/q3.pptx')))
 ok(Object.keys(dz.files).filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n)).length === 10 && Object.keys(dz.files).some((n) => n.startsWith('ppt/charts/')) && Object.keys(dz.files).some((n) => n.startsWith('ppt/media/')), 'ten slides, native charts and the picture are in the file')
+{
+  // every part the manifest names must be in the file, or other readers refuse the deck
+  const z2 = await JSZip.loadAsync(await buildDeck({ slides: [{ layout: 'bullets', title: 'a', bullets: ['x'] }, { layout: 'bullets', title: 'b', bullets: ['y'] }, { layout: 'closing', title: 'c' }] }))
+  const ct = await z2.file('[Content_Types].xml')!.async('string')
+  ok([...ct.matchAll(/PartName="\/?([^"]+)"/g)].every((m) => !!z2.file(m[1])), 'content types name only parts that exist')
+}
 for (const th of ['clean', 'paper']) ok((await buildDeck({ theme: th, slides: deck.filter((d) => d.layout !== 'image') as any })).length > 5000, `theme ${th} builds`)
 ok((await wpptx.invoke({ path: 'x', slides: [{ layout: 'image', title: 'T', image: '../secret/x.png' }] }, cfg)).includes('outside'), 'picture outside the workspace refused')
 ok((await wpptx.invoke({ path: 'x', slides: [{ layout: 'image', title: 'T', image: 'notes.txt' }] }, cfg)).includes('png, jpg or gif'), 'non-picture refused')

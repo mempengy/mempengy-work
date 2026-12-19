@@ -1,4 +1,5 @@
 import PptxGenJS from 'pptxgenjs'
+import JSZip from 'jszip'
 
 export const LAYOUTS = ['title', 'section', 'bullets', 'two_column', 'table', 'chart', 'image', 'quote', 'closing'] as const
 export type Layout = (typeof LAYOUTS)[number]
@@ -67,7 +68,7 @@ const items = (lines: string[], t: Theme, size: number) =>
 const colors = (t: Theme) => [t.accent, t.accent2, t.muted, '8E6CEF', 'E4572E', 'F2B134']
 
 /** A deck from slide specs. Layout, colour and type come from the theme, so the model supplies content only. */
-export async function buildDeck(opts: { title?: string; theme?: string; slides: SlideSpec[] }): Promise<Buffer> {
+export async function buildDeck(opts: { title?: string; theme?: string; slides: SlideSpec[] }, outputType: 'nodebuffer' | 'arraybuffer' = 'nodebuffer'): Promise<Buffer> {
   const t = THEMES[opts.theme ?? 'clean'] ?? THEMES.clean
   const pres = new PptxGenJS()
   pres.layout = 'LAYOUT_WIDE'
@@ -158,5 +159,23 @@ export async function buildDeck(opts: { title?: string; theme?: string; slides: 
       throw new Error(`Slide "${sp.title ?? sp.layout}": layout ${sp.layout} is missing what it needs (${sp.layout === 'chart' ? 'chart' : sp.layout === 'image' ? 'image' : 'content'}).`)
     }
   }
-  return (await pres.write({ outputType: 'nodebuffer' })) as Buffer
+  return tidy((await pres.write({ outputType: 'uint8array' })) as Uint8Array, outputType)
+}
+
+/**
+ * PptxGenJS lists a slide master in [Content_Types].xml that it never writes when a deck has two or more slides.
+ * PowerPoint ignores that, but other readers fail on it, so entries for parts that are not in the file are dropped.
+ */
+export async function tidy(bytes: Uint8Array, outputType: 'nodebuffer' | 'arraybuffer' = 'nodebuffer'): Promise<Buffer> {
+  const zip = await JSZip.loadAsync(bytes)
+  const f = zip.file('[Content_Types].xml')
+  if (f) {
+    const xml = await f.async('string')
+    const fixed = xml.replace(/<Override\b[^>]*\/>/g, (tag) => {
+      const part = /PartName="\/?([^"]+)"/.exec(tag)?.[1]
+      return part && !zip.file(part) ? '' : tag
+    })
+    if (fixed !== xml) zip.file('[Content_Types].xml', fixed)
+  }
+  return (await zip.generateAsync({ type: outputType, compression: 'DEFLATE' })) as unknown as Buffer
 }

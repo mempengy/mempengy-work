@@ -222,3 +222,9 @@ button:active:not(:disabled) { transform: scale(0.97); }
   background: linear-gradient(100deg, var(--muted) 30%, color-mix(in oklch, var(--muted) 40%, var(--background)) 50%, var(--muted) 70%) 200% 0 / 200% 100%;
   animation: shimmer 2.2s linear infinite;
 }
+
+/* File previews (pptx-preview, docx-preview): slides and pages stack in the pane and scroll with it. */
+.file-preview .pptx-preview-wrapper { height: auto !important; overflow: visible !important; background: transparent !important; }
+.file-preview .pptx-preview-slide-wrapper { border-radius: 4px; box-shadow: 0 1px 3px rgb(0 0 0 / 0.18), 0 0 0 1px rgb(0 0 0 / 0.06); }
+.file-preview .docx-wrapper { background: transparent !important; padding: 0 !important; }
+.file-preview .docx-wrapper > section.docx { box-shadow: 0 1px 3px rgb(0 0 0 / 0.18), 0 0 0 1px rgb(0 0 0 / 0.06) !important; margin-bottom: 12px !important; }

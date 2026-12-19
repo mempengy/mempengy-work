@@ -14,6 +14,9 @@ import type { McpManager } from './agent/mcp'
 import type { SkillStore } from './skills'
 import type { PluginManager } from './plugins'
 import type { MemoryStore } from './memory'
+import { inWorkspace as safePath } from './agent/doc-tools'
+import { basename } from 'node:path'
+import { readFileSync, statSync } from 'node:fs'
 import { readProject, saveProject } from './instructions'
 import { ProviderError, listModels } from './agent/providers'
 
@@ -166,6 +169,22 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
       const r = skills.remove(id)
       agent.invalidate()
       return r
+    },
+    'files:read': (_e, path) => {
+      if (!settings.workspace) throw new Error('Choose a workspace folder first.')
+      const abs = safePath(settings.workspace, path)
+      const st = statSync(abs)
+      if (!st.isFile()) throw new Error('Not a file.')
+      if (st.size > 30_000_000) throw new Error('That file is larger than 30 MB.')
+      return { name: basename(abs), size: st.size, mtime: st.mtimeMs, bytes: new Uint8Array(readFileSync(abs)) }
+    },
+    'files:open': async (_e, path) => {
+      if (!settings.workspace) return
+      const err = await shell.openPath(safePath(settings.workspace, path))
+      if (err) throw new Error(err)
+    },
+    'files:reveal': (_e, path) => {
+      if (settings.workspace) shell.showItemInFolder(safePath(settings.workspace, path))
     },
     'memory:list': () => memory.list(),
     'memory:remove': (_e, id) => memory.remove(id),

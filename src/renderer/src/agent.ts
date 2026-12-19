@@ -4,6 +4,8 @@ import type { AskAnswer, Decision, ThreadEvent } from '../../shared/events'
 import { activeId, invoke, refreshThreads } from './state'
 import { artifactTick, flushArtifact } from './components/ArtifactEditor'
 import { onBrowserEvent } from './browser'
+import { openTab } from './tabs'
+import { setPane } from './layout'
 import { applyEvent, applyUser, emptyState, fromItems, type TState } from './transcript'
 
 /** Per-thread transcript state. Live events and persisted history feed the same reducer. */
@@ -33,6 +35,14 @@ export function dispatch(te: ThreadEvent) {
   if (te.event.type === 'tool_end' || te.event.type === 'run_end' || te.event.type === 'error') draft.value = null
   if (te.event.type === 'tool_end' || te.event.type === 'run_end') filesTick.value++
   if ((te.event.type === 'tool_end' && te.event.name.startsWith('artifact_')) || te.event.type === 'run_end') artifactTick.value++
+  // A deck or Word file the agent just wrote opens in the pane.
+  if (te.event.type === 'tool_end' && !te.event.error && /^write_(pptx|docx)$/.test(te.event.name)) {
+    const m = /^Wrote (\S+\.(?:pptx|docx))/.exec(te.event.output)
+    if (m) {
+      openTab(te.threadId, { k: 'file', id: m[1] })
+      setPane(te.threadId, true)
+    }
+  }
   set(te.threadId, (s) => applyEvent(s, te.event))
   if (te.event.type === 'run_end' || te.event.type === 'error') void refreshThreads()
 }

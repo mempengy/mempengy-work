@@ -72,7 +72,29 @@ async function fake(ch: Channel, args: unknown[]): Promise<any> {
     case 'settings:update': Object.assign(s, args[0]); return { ...s }
     case 'workspace:pick': s.workspace = '/Users/demo/new-project'; s.recents = [s.workspace, ...s.recents.filter((r) => r !== s.workspace)]; return { ...s }
     case 'workspace:set': s.workspace = args[0] as string; return { ...s }
-    case 'files:tree': return [{ path: 'research', name: 'research', dir: true, depth: 0 }, { path: 'research/notes.md', name: 'notes.md', dir: false, depth: 1 }, { path: 'hello.txt', name: 'hello.txt', dir: false, depth: 0 }]
+    case 'files:tree': return [{ path: 'research', name: 'research', dir: true, depth: 0 }, { path: 'research/notes.md', name: 'notes.md', dir: false, depth: 1 }, { path: 'hello.txt', name: 'hello.txt', dir: false, depth: 0 }, { path: 'q3-review.pptx', name: 'q3-review.pptx', dir: false, depth: 0 }, { path: 'summary.docx', name: 'summary.docx', dir: false, depth: 0 }]
+    case 'files:read': {
+      const path = args[0] as string
+      if (/\.pptx$/.test(path)) {
+        const { buildDeck } = await import('../../main/agent/pptx')
+        const slides: any[] = [
+          { layout: 'title', title: 'Q3 Business Review', subtitle: 'Growth, risks and the plan for Q4' },
+          { layout: 'bullets', title: 'Revenue grew 18% on strong renewals', subtitle: 'Q3 compared with Q2', bullets: ['Renewals up 22%, led by enterprise accounts', '  Three accounts expanded seats by more than 40%', 'New logo sales were flat against plan', 'Churn fell to 2.1%, the lowest in two years'] },
+          { layout: 'two_column', title: 'What went well and what did not', leftTitle: 'Wins', left: ['Launched the new tier on time', 'Support response time halved'], rightTitle: 'Risks', right: ['Hiring is behind plan', 'Pricing pressure in APAC'] },
+          { layout: 'table', title: 'APAC grew fastest but is the smallest region', rows: [['Region', 'Revenue', 'Growth'], ['EMEA', '$4.2M', '12%'], ['Americas', '$6.8M', '15%'], ['APAC', '$3.1M', '24%']] },
+          { layout: 'chart', title: 'Revenue rose every month of the quarter', chart: { type: 'column', labels: ['Jul', 'Aug', 'Sep'], series: [{ name: 'Revenue ($M)', values: [4.1, 4.6, 5.4] }] } },
+          { layout: 'chart', title: 'Enterprise is over half of revenue', chart: { type: 'doughnut', labels: ['Enterprise', 'Mid-market', 'SMB'], series: [{ name: 'Share', values: [54, 30, 16] }] } },
+          { layout: 'quote', quote: 'The new tier paid for itself in the first month.', attribution: 'VP Operations, a customer' },
+          { layout: 'closing', title: 'Thank you', subtitle: 'Questions?' }
+        ]
+        const bytes = new Uint8Array((await buildDeck({ theme: 'clean', slides }, 'arraybuffer')) as unknown as ArrayBuffer)
+        return { name: path, size: bytes.length, mtime: 1, bytes }
+      }
+      const { writeDocx } = await import('../../main/agent/documents')
+      const bytes = (await writeDocx('# Quarterly summary\n\nRevenue grew **18%** on strong renewals.\n\n## Highlights\n\n- Renewals up 22%\n- Churn at 2.1%\n\n| Region | Revenue |\n| --- | --- |\n| EMEA | $4.2M |\n| APAC | $3.1M |', 'uint8array')) as unknown as Uint8Array
+      return { name: path, size: bytes.length, mtime: 1, bytes }
+    }
+    case 'files:open': case 'files:reveal': return
     case 'files:changes': return [{ path: 'hello.txt', status: 'A', before: '', after: 'hi from pengy\n' }, { path: 'research/notes.md', status: 'M', before: 'one\ntwo\nthree\n', after: 'one\n2\nthree\nfour\n' }]
     case 'artifacts:list': return fakeDoc(args[0] as string).map(({ markdown, ...d }) => d)
     case 'artifacts:get': { const l = fakeDoc(args[0] as string); return l.find((d) => d.id === args[1]) ?? l[l.length - 1] ?? null }
