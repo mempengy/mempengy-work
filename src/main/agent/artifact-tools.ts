@@ -4,6 +4,8 @@ import type { ArtifactStore } from '../artifacts'
 import type { CommentStore } from '../comments'
 import { buildOutline, fillSection, pendingCount } from '../../shared/outline'
 import { flowLinkMarker, parseFlow, serializeFlow } from '../../shared/flow'
+import { A2UI_COMPONENT_TYPES, a2uiLinkMarker, parseA2UI, serializeA2UI } from '../../shared/a2ui'
+import { htmlLinkMarker, validateHtml } from '../../shared/html'
 
 const threadOf = (cfg: any): string => {
   const id = cfg?.configurable?.thread_id
@@ -36,7 +38,15 @@ const flowEdgeArg = z.object({
   animated: z.boolean().optional()
 })
 
-/** Tools for the task's artifacts: markdown documents (`doc`) and interactive React Flow graphs (`flow`). A task can hold several. */
+const a2uiComponentArg = z.object({
+  id: z.string().describe('Unique component id'),
+  type: z.enum(A2UI_COMPONENT_TYPES as unknown as [string, ...string[]]).describe('Allowed catalog component type'),
+  children: z.array(z.string()).optional().describe('Child component ids (for Column, Row, Grid, Card, Tabs)'),
+  props: z.record(z.string(), z.unknown()).optional().describe('Component props; string values starting with @ read from the surface data model (e.g. "@user.name")'),
+  action: z.string().optional().describe('Optional action name for interactive controls (e.g. Button)')
+})
+
+/** Tools for the task's artifacts: markdown documents (`doc`), interactive React Flow graphs (`flow`), declarative A2UI surfaces (`a2ui`), and sandboxed HTML/CSS mockups (`html`). A task can hold several. */
 export function artifactTools(store: ArtifactStore, comments: CommentStore) {
   const titles = (t: string) => new Map(store.list(t).map((d) => [d.id, d.title]))
   return [
@@ -52,7 +62,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore) {
     }), {
       name: 'artifact_create',
       description:
-        'Create an artifact, the deliverable the user reads and edits beside the chat (a report, brief, plan, summary), in GitHub-flavored Markdown: headings, lists, tables, code blocks, bold. For inline diagrams (flowcharts, sequence, ER, state, class, Gantt), use standard fenced ```mermaid code blocks. For an interactive node-and-edge flow diagram that the user can pan, zoom, and rearrange, call flow_create instead and link it on its own line in a doc with [[flow:<id>|<title>]]. Use artifact_create for substantial written output instead of pasting it in chat. A task can have several artifacts: a new title makes a new one, and a title that already exists for the same kind (doc vs flow) replaces that artifact. Prefer artifact_edit for small changes. For anything longer than a couple of sections, pass an outline instead of markdown: the document appears with every section marked pending, and you then write each section with artifact_section so the user watches it take shape.',
+        'Create an artifact, the deliverable the user reads and edits beside the chat (a report, brief, plan, summary), in GitHub-flavored Markdown: headings, lists, tables, code blocks, bold. Inside docs (or directly in chat for quick contextual visuals that do not fit an artifact): (1) use fenced ```mermaid code blocks for flowcharts/sequence/ER/state/class/Gantt diagrams; (2) use fenced ```a2ui JSON code blocks for inline visual widgets (KPI stats, comparison cards, progress bars, forms, compact tables) rendered using the app theme. For standalone artifacts: use flow_create for pan/zoom node-and-edge diagrams (link with [[flow:<id>|<title>]]), a2ui_create for standalone structured visual artifacts/wireframes (link with [[a2ui:<id>|<title>]]), and html_create for standalone Canvases (bespoke freeform visual designs/prototypes rendered in a sandboxed iframe; link with [[html:<id>|<title>]]). Use artifact_create for substantial written output instead of pasting it in chat. A task can have several artifacts: a new title makes a new one, and a title that already exists for the same kind (doc/flow/a2ui/html) replaces that artifact. Prefer artifact_edit for small changes. For anything longer than a couple of sections, pass an outline instead of markdown: the document appears with every section marked pending, and you then write each section with artifact_section so the user watches it take shape.',
       schema: z.object({
         title: z.string().describe('Short document title'),
         markdown: z.string().optional().describe('The full document in Markdown. Omit when giving an outline.'),
@@ -120,12 +130,86 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore) {
         reset_layout: z.boolean().optional().describe('Set true to recompute automatic layout for all nodes')
       })
     }),
+    tool(safe(async ({ title, root, components, data }, cfg) => {
+      const json = serializeA2UI({ root, components, data } as any)
+      const t = threadOf(cfg)
+      const before = store.list(t).length
+      const a = store.create(t, title, json, 'a2ui')
+      const made = store.list(t).length > before
+      return `${made ? 'Created' : 'Replaced'} visual artifact #${a.id} "${a.title}" (version ${a.version}). Link it inside a doc artifact on its own line as: ${a2uiLinkMarker(a.id, a.title)}`
+    }), {
+      name: 'a2ui_create',
+      description: `Create a standalone structured visual artifact (wireframe, form, dashboard, settings screen, or interactive widget). Uses only allowlisted native components styled with the app theme—no raw HTML/CSS/JS needed. For quick contextual visualizations in chat (that don't warrant an artifact) or small widgets inside a doc, emit a fenced \`\`\`a2ui JSON code block directly in your reply or doc markdown instead. For bespoke visual mockups (custom brand styling, landing pages, gradients, custom SVGs), use html_create instead. Component types: ${A2UI_COMPONENT_TYPES.join(', ')}. Surface shape: { root: "<id>", components: [{ id, type, children?, props?, action? }], data?: { ... } }. Link this artifact inside a doc on its own line as [[a2ui:<id>|<title>]].`,
+      schema: z.object({
+        title: z.string().describe('Short UI title'),
+        root: z.string().describe('Id of the root component'),
+        components: z.array(a2uiComponentArg).min(1).describe('Flat list of components referencing children by id'),
+        data: z.record(z.string(), z.unknown()).optional().describe('Optional initial data model bound via @path in component props')
+      })
+    }),
+    tool(safe(async ({ artifact_id, title, root, components, data }, cfg) => {
+      const t = threadOf(cfg)
+      const cur = store.resolve(t, artifact_id)
+      if (!cur) throw new Error('There is no A2UI artifact yet. Call a2ui_create first.')
+      if (cur.kind !== 'a2ui') throw new Error(`Artifact #${cur.id} "${cur.title}" is a ${cur.kind}, not an a2ui surface.`)
+      let prevData: Record<string, unknown> | undefined
+      try {
+        prevData = parseA2UI(cur.markdown).data
+      } catch {
+        // ignore malformed prior payload
+      }
+      const nextSurface = { root, components, data: data ?? prevData }
+      const json = serializeA2UI(nextSurface as any)
+      const next = store.write(t, cur.id, title, json, 'a2ui')
+      return `Updated A2UI artifact #${next.id} "${next.title}" (version ${next.version}).`
+    }), {
+      name: 'a2ui_update',
+      description: 'Update an existing A2UI artifact with a new component tree (and optional data model; preserves existing data if omitted).',
+      schema: z.object({
+        artifact_id: idArg,
+        title: z.string().optional(),
+        root: z.string().describe('Id of the root component'),
+        components: z.array(a2uiComponentArg).min(1),
+        data: z.record(z.string(), z.unknown()).optional()
+      })
+    }),
+    tool(safe(async ({ title, html }, cfg) => {
+      const content = validateHtml(html)
+      const t = threadOf(cfg)
+      const before = store.list(t).length
+      const a = store.create(t, title, content, 'html')
+      const made = store.list(t).length > before
+      return `${made ? 'Created' : 'Replaced'} canvas #${a.id} "${a.title}" (version ${a.version}). Link it inside a doc artifact on its own line as: ${htmlLinkMarker(a.id, a.title)}`
+    }), {
+      name: 'html_create',
+      description: 'Create a standalone Canvas rendered in a sandboxed iframe with a strict CSP (no network access, no external CDNs, no remote images/fonts). Use this for bespoke visual designs: custom landing pages, marketing heroes, brand explorations, custom CSS layouts, inline SVG art, and interactive prototypes with vanilla JS. Always inline all CSS (<style>), SVG icons, and JS (<script>); use system font stacks. For structured, theme-consistent product wireframes, forms, or dashboards—or UI embedded directly inside a doc or chat—prefer a2ui_create or fenced ```a2ui blocks instead. Link inside a doc on its own line as [[html:<id>|<title>]].',
+      schema: z.object({
+        title: z.string().describe('Short mockup title'),
+        html: z.string().describe('Self-contained HTML document (or fragment) with inline CSS/SVG and optional vanilla JS. No external URLs or CDNs.')
+      })
+    }),
+    tool(safe(async ({ artifact_id, title, html }, cfg) => {
+      const t = threadOf(cfg)
+      const cur = store.resolve(t, artifact_id)
+      if (!cur) throw new Error('There is no canvas artifact yet. Call html_create first.')
+      if (cur.kind !== 'html') throw new Error(`Artifact #${cur.id} "${cur.title}" is a ${cur.kind}, not a canvas.`)
+      const next = store.write(t, cur.id, title, validateHtml(html), 'html')
+      return `Updated canvas #${next.id} "${next.title}" (version ${next.version}).`
+    }), {
+      name: 'html_update',
+      description: 'Replace the content of an existing Canvas artifact (previous version is saved in history). For small edits, you can also use artifact_edit.',
+      schema: z.object({
+        artifact_id: idArg,
+        title: z.string().optional(),
+        html: z.string().describe('Complete updated self-contained HTML with inline CSS/SVG and optional vanilla JS.')
+      })
+    }),
     tool(safe(async (_i, cfg) => {
       const l = store.list(threadOf(cfg))
       return l.length ? l.map((d) => `#${d.id} [${d.kind}] "${d.title}" (version ${d.version})`).join('\n') : 'There are no artifacts yet.'
     }), {
       name: 'artifact_list',
-      description: 'List this task\'s artifacts with their ids, kinds (doc or flow), and titles.',
+      description: 'List this task\'s artifacts with their ids, kinds (doc, flow, a2ui, or html), and titles.',
       schema: z.object({})
     }),
     tool(safe(async ({ artifact_id }, cfg) => {

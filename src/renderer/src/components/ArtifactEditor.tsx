@@ -15,6 +15,11 @@ import { cn } from '@/lib/utils'
 import { CommentsLayer, CommentsPanel, currentDoc, loadComments } from './Comments'
 import { MermaidDiagram } from './MermaidDiagram'
 import { FlowLinkCard } from './FlowLinkCard'
+import { A2UISurfaceView } from './A2UISurfaceView'
+import { A2UILinkCard } from './A2UILinkCard'
+import { HtmlLinkCard } from './HtmlLinkCard'
+import { a2uiLinkMarker, parseA2UILink } from '../../../shared/a2ui'
+import { htmlLinkMarker, parseHtmlLink } from '../../../shared/html'
 import type { Artifact, ArtifactVersion } from '../../../shared/ipc'
 
 const editorDark = signal(false)
@@ -79,8 +84,44 @@ const FlowLinkBlock = createReactBlockSpec(
   }
 )
 
+// Custom block: fenced ```a2ui JSON code block rendered inline inside docs.
+const A2UIBlock = createReactBlockSpec(
+  {
+    type: 'a2ui',
+    propSchema: { code: { default: '' } },
+    content: 'none'
+  },
+  {
+    render: (props) => <A2UISurfaceView code={props.block.props.code} inline />
+  }
+)
+
+// Custom block: clickable link card to a separate A2UI artifact (`[[a2ui:<id>|<title>]]`).
+const A2UILinkBlock = createReactBlockSpec(
+  {
+    type: 'a2uiLink',
+    propSchema: { a2uiId: { default: '' }, title: { default: '' } },
+    content: 'none'
+  },
+  {
+    render: (props) => <A2UILinkCard a2uiId={Number(props.block.props.a2uiId)} title={props.block.props.title} />
+  }
+)
+
+// Custom block: clickable link card to a separate HTML mockup artifact (`[[html:<id>|<title>]]`).
+const HtmlLinkBlock = createReactBlockSpec(
+  {
+    type: 'htmlLink',
+    propSchema: { htmlId: { default: '' }, title: { default: '' } },
+    content: 'none'
+  },
+  {
+    render: (props) => <HtmlLinkCard htmlId={Number(props.block.props.htmlId)} title={props.block.props.title} />
+  }
+)
+
 const schema = BlockNoteSchema.create({
-  blockSpecs: { ...defaultBlockSpecs, priceChart: PriceChart(), mermaid: MermaidBlock(), flowLink: FlowLinkBlock() }
+  blockSpecs: { ...defaultBlockSpecs, priceChart: PriceChart(), mermaid: MermaidBlock(), flowLink: FlowLinkBlock(), a2ui: A2UIBlock(), a2uiLink: A2UILinkBlock(), htmlLink: HtmlLinkBlock() }
 })
 
 export const historyOpen = signal(false)
@@ -117,16 +158,23 @@ interface Changed {
 
 const textOf = (b: any): string | null => (Array.isArray(b?.content) ? b.content.map((c: any) => (typeof c.text === 'string' ? c.text : c.content ? textOf({ content: c.content }) : '')).join('') : null)
 
-/** Convert markdown-parsed blocks so ```mermaid and [[flow:...]] render as custom blocks. */
+/** Convert markdown-parsed blocks so ```mermaid, ```a2ui, [[flow:...]], [[a2ui:...]], and [[html:...]] render as custom blocks. */
 function blocksIn(blocks: any[]): any[] {
   return blocks.map((b) => {
     const children = Array.isArray(b.children) && b.children.length ? blocksIn(b.children) : b.children
-    if (b.type === 'codeBlock' && String(b.props?.language ?? '').toLowerCase() === 'mermaid') {
-      return { type: 'mermaid', props: { code: textOf(b) ?? '' }, children }
+    if (b.type === 'codeBlock') {
+      const lang = String(b.props?.language ?? '').toLowerCase()
+      if (lang === 'mermaid') return { type: 'mermaid', props: { code: textOf(b) ?? '' }, children }
+      if (lang === 'a2ui') return { type: 'a2ui', props: { code: textOf(b) ?? '' }, children }
     }
     if (b.type === 'paragraph') {
-      const link = parseFlowLink(textOf(b) ?? '')
-      if (link) return { type: 'flowLink', props: { flowId: String(link.id), title: link.title }, children }
+      const txt = textOf(b) ?? ''
+      const flowLink = parseFlowLink(txt)
+      if (flowLink) return { type: 'flowLink', props: { flowId: String(flowLink.id), title: flowLink.title }, children }
+      const a2uiLink = parseA2UILink(txt)
+      if (a2uiLink) return { type: 'a2uiLink', props: { a2uiId: String(a2uiLink.id), title: a2uiLink.title }, children }
+      const htmlLink = parseHtmlLink(txt)
+      if (htmlLink) return { type: 'htmlLink', props: { htmlId: String(htmlLink.id), title: htmlLink.title }, children }
     }
     return children !== b.children ? { ...b, children } : b
   })
@@ -139,9 +187,22 @@ function blocksOut(blocks: any[]): any[] {
     if (b.type === 'mermaid') {
       return { type: 'codeBlock', props: { language: 'mermaid' }, content: [{ type: 'text', text: String(b.props?.code ?? ''), styles: {} }], children }
     }
+    if (b.type === 'a2ui') {
+      return { type: 'codeBlock', props: { language: 'a2ui' }, content: [{ type: 'text', text: String(b.props?.code ?? ''), styles: {} }], children }
+    }
     if (b.type === 'flowLink') {
       const id = Number(b.props?.flowId)
       const text = id > 0 ? flowLinkMarker(id, b.props?.title) : ''
+      return { type: 'paragraph', content: [{ type: 'text', text, styles: {} }], children }
+    }
+    if (b.type === 'a2uiLink') {
+      const id = Number(b.props?.a2uiId)
+      const text = id > 0 ? a2uiLinkMarker(id, b.props?.title) : ''
+      return { type: 'paragraph', content: [{ type: 'text', text, styles: {} }], children }
+    }
+    if (b.type === 'htmlLink') {
+      const id = Number(b.props?.htmlId)
+      const text = id > 0 ? htmlLinkMarker(id, b.props?.title) : ''
       return { type: 'paragraph', content: [{ type: 'text', text, styles: {} }], children }
     }
     return children !== b.children ? { ...b, children } : b

@@ -1,0 +1,103 @@
+import assert from 'node:assert/strict'
+import { DatabaseSync } from 'node:sqlite'
+import {
+  a2uiLinkMarker,
+  getAtPath,
+  parseA2UI,
+  parseA2UILink,
+  resolveBinding,
+  serializeA2UI,
+  setAtPath
+} from '../src/shared/a2ui'
+import { buildMockupSrcDoc, htmlLinkMarker, MOCKUP_CSP, parseHtmlLink, validateHtml } from '../src/shared/html'
+import { ArtifactStore } from '../src/main/artifacts'
+
+let pass = 0
+const ok = (name: string, fn: () => void) => {
+  fn()
+  pass++
+  console.log(`ok  ${name}`)
+}
+
+ok('a2ui serialize + parse valid surface', () => {
+  const json = serializeA2UI({
+    root: 'root',
+    components: [
+      { id: 'root', type: 'Card', props: { title: 'Settings' }, children: ['name'] },
+      { id: 'name', type: 'TextField', props: { label: 'Name', value: '@user.name' } }
+    ],
+    data: { user: { name: 'Ada' } }
+  })
+  const parsed = parseA2UI(json)
+  assert.equal(parsed.root, 'root')
+  assert.equal(parsed.components.length, 2)
+  assert.equal(resolveBinding('@user.name', parsed.data!), 'Ada')
+})
+
+ok('a2ui rejects unknown component type', () => {
+  assert.throws(() => parseA2UI(JSON.stringify({ root: 'x', components: [{ id: 'x', type: 'ScriptTag' }] })), /unsupported type/i)
+})
+
+ok('a2ui rejects missing child reference', () => {
+  assert.throws(() => parseA2UI(JSON.stringify({ root: 'r', components: [{ id: 'r', type: 'Column', children: ['ghost'] }] })), /unknown child/i)
+})
+
+ok('a2ui data path get/set', () => {
+  const d1 = { user: { name: 'Ada', role: 'admin' } }
+  assert.equal(getAtPath(d1, '@user.role'), 'admin')
+  const d2 = setAtPath(d1, '@user.name', 'Grace')
+  assert.equal(getAtPath(d2, 'user.name'), 'Grace')
+  assert.equal(getAtPath(d1, 'user.name'), 'Ada')
+})
+
+ok('a2ui link marker round-trip', () => {
+  const m = a2uiLinkMarker(7, 'Billing Dashboard')
+  assert.equal(m, '[[a2ui:7|Billing Dashboard]]')
+  assert.deepEqual(parseA2UILink(m), { id: 7, title: 'Billing Dashboard' })
+  assert.deepEqual(parseA2UILink('\\[\\[a2ui:12\\|Stats\\]\\]'), { id: 12, title: 'Stats' })
+})
+
+ok('html link marker round-trip', () => {
+  const m = htmlLinkMarker(3, 'Landing Hero')
+  assert.equal(m, '[[html:3|Landing Hero]]')
+  assert.deepEqual(parseHtmlLink(m), { id: 3, title: 'Landing Hero' })
+  assert.equal(parseHtmlLink('not a link'), null)
+})
+
+ok('html buildMockupSrcDoc wraps fragment with strict CSP', () => {
+  const doc = buildMockupSrcDoc('<h1>Hello</h1>')
+  assert.ok(doc.startsWith('<!doctype html>'))
+  assert.ok(doc.includes(MOCKUP_CSP))
+  assert.ok(doc.includes('<h1>Hello</h1>'))
+})
+
+ok('html buildMockupSrcDoc overrides agent CSP meta tag', () => {
+  const doc = buildMockupSrcDoc('<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src *"></head><body>Hi</body></html>')
+  assert.ok(!doc.includes('default-src *'))
+  assert.ok(doc.includes(MOCKUP_CSP))
+})
+
+ok('html validateHtml rejects blank input', () => {
+  assert.throws(() => validateHtml('   '), /empty/i)
+  assert.equal(validateHtml(' <div>ok</div> '), '<div>ok</div>')
+})
+
+ok('ArtifactStore preserves a2ui and html kinds separately', () => {
+  const db = new DatabaseSync(':memory:')
+  db.exec('CREATE TABLE threads (id TEXT PRIMARY KEY)')
+  db.exec("INSERT INTO threads (id) VALUES ('t1')")
+  const store = new ArtifactStore(db)
+  const ui = store.create('t1', 'Signup', JSON.stringify({ root: 'r', components: [{ id: 'r', type: 'Text', props: { text: 'Hi' } }] }), 'a2ui')
+  const html = store.create('t1', 'Signup', '<div>Mockup</div>', 'html')
+  assert.equal(ui.kind, 'a2ui')
+  assert.equal(html.kind, 'html')
+  assert.notEqual(ui.id, html.id)
+  const list = store.list('t1')
+  assert.equal(list.length, 2)
+  assert.equal(list.find((d) => d.id === ui.id)?.kind, 'a2ui')
+  assert.equal(list.find((d) => d.id === html.id)?.kind, 'html')
+  assert.equal(store.get('t1', ui.id)?.kind, 'a2ui')
+  assert.equal(store.get('t1', html.id)?.kind, 'html')
+})
+
+console.log(`\n${pass} checks passed.`)

@@ -3,8 +3,13 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { parseFlowLink } from '../../../shared/flow'
+import { parseA2UILink } from '../../../shared/a2ui'
+import { parseHtmlLink } from '../../../shared/html'
 import { MermaidDiagram } from './MermaidDiagram'
 import { FlowLinkCard } from './FlowLinkCard'
+import { A2UISurfaceView } from './A2UISurfaceView'
+import { A2UILinkCard } from './A2UILinkCard'
+import { HtmlLinkCard } from './HtmlLinkCard'
 
 function useIsDark() {
   const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'))
@@ -34,23 +39,40 @@ const makeComponents = (dark: boolean, live: boolean) => ({
       <table {...p} />
     </div>
   ),
-  // Render standalone [[flow:<id>|<title>]] lines as interactive preview cards.
+  // Render standalone [[flow:<id>|<title>]], [[a2ui:<id>|<title>]], [[html:<id>|<title>]] lines as interactive preview cards.
   p: ({ node: _n, children, ...p }: any) => {
-    const link = parseFlowLink(textFromChildren(children))
-    if (link) return <FlowLinkCard flowId={link.id} title={link.title} />
+    const raw = textFromChildren(children)
+    const flowLink = parseFlowLink(raw)
+    if (flowLink) return <FlowLinkCard flowId={flowLink.id} title={flowLink.title} />
+    const a2uiLink = parseA2UILink(raw)
+    if (a2uiLink) return <A2UILinkCard a2uiId={a2uiLink.id} title={a2uiLink.title} />
+    const htmlLink = parseHtmlLink(raw)
+    if (htmlLink) return <HtmlLinkCard htmlId={htmlLink.id} title={htmlLink.title} />
     return <p {...p}>{children}</p>
   },
-  // Render fenced ```mermaid blocks inline once streaming completes (avoid flashing parse errors mid-stream).
+  // Render fenced ```mermaid and ```a2ui blocks inline once streaming completes (avoid flashing parse errors mid-stream).
   pre: ({ node, children, ...p }: any) => {
     const codeNode = node?.children?.[0]
     const cls = codeNode?.properties?.className
-    const isMermaid = Array.isArray(cls) ? cls.includes('language-mermaid') : typeof cls === 'string' && cls.includes('language-mermaid')
-    if (isMermaid) {
+    const hasLang = (lang: string) => (Array.isArray(cls) ? cls.includes(`language-${lang}`) : typeof cls === 'string' && cls.includes(`language-${lang}`))
+    if (hasLang('mermaid')) {
       const code = String(codeNode?.children?.[0]?.value ?? textFromChildren(children)).replace(/\n$/, '')
       if (!live) return <MermaidDiagram code={code} dark={dark} />
       return (
         <div class="my-2 overflow-hidden rounded-lg border bg-card">
           <div class="border-b bg-muted/40 px-3 py-1.5 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Mermaid diagram · drawing…</div>
+          <pre class="!m-0 !rounded-none !border-0">
+            <code>{code}</code>
+          </pre>
+        </div>
+      )
+    }
+    if (hasLang('a2ui')) {
+      const code = String(codeNode?.children?.[0]?.value ?? textFromChildren(children)).replace(/\n$/, '')
+      if (!live) return <A2UISurfaceView code={code} inline />
+      return (
+        <div class="my-2 overflow-hidden rounded-lg border bg-card">
+          <div class="border-b bg-muted/40 px-3 py-1.5 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Visual · building…</div>
           <pre class="!m-0 !rounded-none !border-0">
             <code>{code}</code>
           </pre>

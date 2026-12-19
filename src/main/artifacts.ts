@@ -7,7 +7,9 @@ const KEEP_VERSIONS = 50
 import { pendingCount } from '../shared/outline'
 export const headingOf = (md: string) => md.match(/^#\s+(.+?)\s*#*\s*$/m)?.[1]?.trim()
 
-const toArtifact = (r: any): Artifact => ({ id: r.id, kind: r.kind === 'flow' ? 'flow' : 'doc', title: r.title, markdown: r.markdown, version: r.version, updatedAt: r.updated_at })
+const toKind = (k: unknown): ArtifactKind => (k === 'flow' || k === 'a2ui' || k === 'html' ? k : 'doc')
+
+const toArtifact = (r: any): Artifact => ({ id: r.id, kind: toKind(r.kind), title: r.title, markdown: r.markdown, version: r.version, updatedAt: r.updated_at })
 
 /**
  * The documents of a task. The agent writes them through tools; the user edits them in BlockNote and the editor
@@ -84,7 +86,7 @@ export class ArtifactStore {
   list(threadId: string): ArtifactSummary[] {
     const rows = this.db.prepare('SELECT id, kind, title, version, updated_at, markdown FROM artifacts WHERE thread_id = ? ORDER BY id').all(threadId) as any[]
     return rows.map((r) => {
-      const kind: ArtifactKind = r.kind === 'flow' ? 'flow' : 'doc'
+      const kind: ArtifactKind = toKind(r.kind)
       return { id: r.id, kind, title: r.title, version: r.version, updatedAt: r.updated_at, pending: kind === 'doc' ? pendingCount(r.markdown) : 0 }
     })
   }

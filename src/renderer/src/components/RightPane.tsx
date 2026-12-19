@@ -10,6 +10,8 @@ import {
   RotateCw,
   Hand,
   History,
+  LayoutGrid,
+  Monitor,
   Download,
   GripVertical,
   Users,
@@ -40,6 +42,8 @@ import { TraceView } from './TraceView'
 import { findTask } from '@/transcript'
 import { ArtifactEditor, downloadArtifact, historyOpen } from './ArtifactEditor'
 import { FlowEditor, downloadFlow, flowHistoryOpen } from './FlowEditor'
+import { A2UIEditor, a2uiHistoryOpen, downloadA2UI } from './A2UIEditor'
+import { HtmlPreview, downloadHtml, htmlHistoryOpen } from './HtmlPreview'
 import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from './ui/menu'
@@ -301,7 +305,21 @@ function DiffView({ c }: { c: FileChange }) {
 }
 
 const tabMeta = (t: Tab): { icon: typeof FileText; fallback: string } =>
-  t.k === 'trace' ? { icon: Users, fallback: 'Subagent' } : t.k === 'flow' ? { icon: Workflow, fallback: 'Flow' } : t.k === 'doc' || t.k === 'file' ? { icon: FileText, fallback: 'Document' } : t.k === 'browser' ? { icon: Globe, fallback: 'Browser' } : t.k === 'jobs' ? { icon: ListTodo, fallback: 'Background tasks' } : { icon: Files, fallback: 'Files' }
+  t.k === 'trace'
+    ? { icon: Users, fallback: 'Subagent' }
+    : t.k === 'flow'
+      ? { icon: Workflow, fallback: 'Flow' }
+      : t.k === 'a2ui'
+        ? { icon: LayoutGrid, fallback: 'Visual' }
+        : t.k === 'html'
+        ? { icon: Monitor, fallback: 'Canvas' }
+          : t.k === 'doc' || t.k === 'file'
+            ? { icon: FileText, fallback: 'Document' }
+            : t.k === 'browser'
+              ? { icon: Globe, fallback: 'Browser' }
+              : t.k === 'jobs'
+                ? { icon: ListTodo, fallback: 'Background tasks' }
+                : { icon: Files, fallback: 'Files' }
 
 /** A sub-agent's tab is named after the task it was given. */
 const traceLabel = (callId: string): string => {
@@ -310,7 +328,17 @@ const traceLabel = (callId: string): string => {
 }
 
 const labelOf = (t: Tab): string =>
-  t.k === 'trace' ? traceLabel(t.id) : t.k === 'doc' || t.k === 'flow' ? docList.value.find((d) => d.id === t.id)?.title ?? (t.k === 'flow' ? 'Flow' : 'Document') : t.k === 'file' ? t.id.split('/').pop() ?? t.id : t.k === 'browser' ? browserLabel({ ...t, ...(browserInfo.value[t.id] ? { title: browserInfo.value[t.id].title || t.title, url: browserInfo.value[t.id].url || t.url } : {}) }) : t.k === 'jobs' ? 'Background tasks' : 'Files'
+  t.k === 'trace'
+    ? traceLabel(t.id)
+    : t.k === 'doc' || t.k === 'flow' || t.k === 'a2ui' || t.k === 'html'
+      ? docList.value.find((d) => d.id === t.id)?.title ?? (t.k === 'flow' ? 'Flow' : t.k === 'a2ui' ? 'Visual' : t.k === 'html' ? 'Canvas' : 'Document')
+      : t.k === 'file'
+        ? t.id.split('/').pop() ?? t.id
+        : t.k === 'browser'
+          ? browserLabel({ ...t, ...(browserInfo.value[t.id] ? { title: browserInfo.value[t.id].title || t.title, url: browserInfo.value[t.id].url || t.url } : {}) })
+          : t.k === 'jobs'
+            ? 'Background tasks'
+            : 'Files'
 
 const when = (t: number) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 
@@ -320,8 +348,10 @@ function OpenMenu({ id }: { id: string }) {
   const isOpen = (t: Tab) => lay.open.some((x) => keyOf(x) === keyOf(t))
   const titleOf = labelOf
   const allArtifacts = [...docList.value].sort((a, b) => b.updatedAt - a.updatedAt)
-  const docs = allArtifacts.filter((d) => d.kind !== 'flow')
+  const docs = allArtifacts.filter((d) => d.kind === 'doc')
   const flows = allArtifacts.filter((d) => d.kind === 'flow')
+  const a2uis = allArtifacts.filter((d) => d.kind === 'a2ui')
+  const htmls = allArtifacts.filter((d) => d.kind === 'html')
   return (
     <Menu>
       <MenuTrigger asChild>
@@ -349,6 +379,34 @@ function OpenMenu({ id }: { id: string }) {
                 <Workflow size={13} class="shrink-0 text-muted-foreground" />
                 <span class="min-w-0 flex-1 truncate">{f.title}</span>
                 <span class="shrink-0 text-[11px] text-muted-foreground">{when(f.updatedAt)}</span>
+              </MenuItem>
+            ))}
+          </>
+        )}
+        {a2uis.length > 0 && (
+          <>
+            <MenuSeparator />
+            <MenuLabel>Visual artifacts</MenuLabel>
+            {a2uis.map((u) => (
+              <MenuItem key={u.id} onSelect={() => openTab(id, { k: 'a2ui', id: u.id })}>
+                <Check size={13} class={cn('shrink-0', isOpen({ k: 'a2ui', id: u.id }) ? 'opacity-100' : 'opacity-0')} />
+                <LayoutGrid size={13} class="shrink-0 text-muted-foreground" />
+                <span class="min-w-0 flex-1 truncate">{u.title}</span>
+                <span class="shrink-0 text-[11px] text-muted-foreground">{when(u.updatedAt)}</span>
+              </MenuItem>
+            ))}
+          </>
+        )}
+        {htmls.length > 0 && (
+          <>
+            <MenuSeparator />
+            <MenuLabel>Canvases</MenuLabel>
+            {htmls.map((h) => (
+              <MenuItem key={h.id} onSelect={() => openTab(id, { k: 'html', id: h.id })}>
+                <Check size={13} class={cn('shrink-0', isOpen({ k: 'html', id: h.id }) ? 'opacity-100' : 'opacity-0')} />
+                <Monitor size={13} class="shrink-0 text-muted-foreground" />
+                <span class="min-w-0 flex-1 truncate">{h.title}</span>
+                <span class="shrink-0 text-[11px] text-muted-foreground">{when(h.updatedAt)}</span>
               </MenuItem>
             ))}
           </>
@@ -405,7 +463,21 @@ export function RightPane({ open, dark, sidebarOpen }: { open: boolean; dark: bo
   // A dot on a background tab while the agent is actively using it.
   const runningTools = stateOf(id).blocks.filter((b) => b.kind === 'tool' && b.state === 'running') as { name: string }[]
   const busy = (t: Tab) =>
-    t.k === 'flow' ? runningTools.some((x) => x.name.startsWith('flow_')) : t.k === 'doc' ? runningTools.some((x) => x.name.startsWith('artifact_')) || (stateOf(id).status === 'running' && (docList.value.find((d) => d.id === t.id)?.pending ?? 0) > 0) : t.k === 'browser' ? !!browserInfo.value[t.id]?.busy : t.k === 'trace' ? findTask(stateOf(id), t.id)?.state === 'running' : t.k === 'jobs' ? runningJobs(id) > 0 : runningTools.some((x) => ['write_file', 'edit_file', 'read_file', 'delete'].includes(x.name))
+    t.k === 'flow'
+      ? runningTools.some((x) => x.name.startsWith('flow_'))
+      : t.k === 'a2ui'
+        ? runningTools.some((x) => x.name.startsWith('a2ui_'))
+        : t.k === 'html'
+          ? runningTools.some((x) => x.name.startsWith('html_'))
+          : t.k === 'doc'
+            ? runningTools.some((x) => x.name.startsWith('artifact_')) || (stateOf(id).status === 'running' && (docList.value.find((d) => d.id === t.id)?.pending ?? 0) > 0)
+            : t.k === 'browser'
+              ? !!browserInfo.value[t.id]?.busy
+              : t.k === 'trace'
+                ? findTask(stateOf(id), t.id)?.state === 'running'
+                : t.k === 'jobs'
+                  ? runningJobs(id) > 0
+                  : runningTools.some((x) => ['write_file', 'edit_file', 'read_file', 'delete'].includes(x.name))
 
   useLayoutEffect(() => {
     const el = strip.current?.querySelector<HTMLElement>(`[data-key="${lay.active}"]`)
@@ -509,10 +581,32 @@ export function RightPane({ open, dark, sidebarOpen }: { open: boolean; dark: bo
                 </Button>
               </div>
             )}
+            {active?.k === 'a2ui' && (
+              <div class="no-drag ml-auto flex shrink-0 items-center gap-0.5">
+                <Button variant="ghost" size="icon" title="Version history" onClick={() => (a2uiHistoryOpen.value = !a2uiHistoryOpen.value)}>
+                  <History size={14} />
+                </Button>
+                <Button variant="ghost" size="icon" title="Download as JSON" onClick={() => void downloadA2UI(active.id)}>
+                  <Download size={14} />
+                </Button>
+              </div>
+            )}
+            {active?.k === 'html' && (
+              <div class="no-drag ml-auto flex shrink-0 items-center gap-0.5">
+                <Button variant="ghost" size="icon" title="Version history" onClick={() => (htmlHistoryOpen.value = !htmlHistoryOpen.value)}>
+                  <History size={14} />
+                </Button>
+                <Button variant="ghost" size="icon" title="Download canvas" onClick={() => void downloadHtml(active.id)}>
+                  <Download size={14} />
+                </Button>
+              </div>
+            )}
           </div>
           <div class="min-h-0 flex-1">
             {active?.k === 'doc' && <ArtifactEditor key={active.id} dark={dark} docId={active.id} />}
             {active?.k === 'flow' && <FlowEditor key={active.id} dark={dark} docId={active.id} />}
+            {active?.k === 'a2ui' && <A2UIEditor key={active.id} docId={active.id} />}
+            {active?.k === 'html' && <HtmlPreview key={active.id} docId={active.id} />}
             {active?.k === 'browser' && <Browser key={active.id} tab={active} live={open} />}
             {active?.k === 'trace' && <TraceView key={active.id} callId={active.id} />}
             {active?.k === 'file' && <FilePreview key={active.id} path={active.id} />}
