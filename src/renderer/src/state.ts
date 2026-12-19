@@ -74,6 +74,9 @@ async function fake(ch: Channel, args: unknown[]): Promise<any> {
     case 'threads:load': return [...(fakeItems[args[0] as string] ?? [])]
     case 'agent:send': fakeSend(args[0] as string, args[1] as string); return
     case 'agent:resume': fakeResume(args[0] as string, args[1] as any); return
+    case 'attachments:add': return { id: crypto.randomUUID(), name: args[0] as string, kind: String(args[1]).startsWith('image/') ? 'image' : 'text', mime: args[1] as string, size: (args[2] as Uint8Array).byteLength }
+    case 'attachments:data': return null
+    case 'attachments:remove': return
     case 'agent:stop': fakeStop(args[0] as string); return
     default: return undefined
   }

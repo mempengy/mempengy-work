@@ -1,3 +1,4 @@
+import type { Attachment } from '../../shared/attachments'
 import type { AgentEvent, Decision } from '../../shared/events'
 import type { ThreadItem } from '../../shared/ipc'
 
@@ -5,7 +6,7 @@ export type Todo = { content: string; status: 'pending' | 'in_progress' | 'compl
 export type Request = { call: { id: string; name: string; args: Record<string, unknown> }; allowed: string[]; description?: string }
 
 export type Block =
-  | { id: number; kind: 'user'; text: string }
+  | { id: number; kind: 'user'; text: string; attachments?: Attachment[] }
   | { id: number; kind: 'text'; text: string; streaming: boolean }
   | { id: number; kind: 'tool'; callId: string; name: string; args: Record<string, unknown>; state: 'running' | 'done' | 'error' | 'waiting'; output?: string; sub: boolean }
   | { id: number; kind: 'plan'; todos: Todo[] }
@@ -116,10 +117,10 @@ export function applyEvent(prev: TState, ev: AgentEvent): TState {
   return s
 }
 
-export function applyUser(prev: TState, text: string): TState {
+export function applyUser(prev: TState, text: string, attachments?: Attachment[]): TState {
   const s: TState = { ...prev, blocks: prev.blocks.map((b) => ({ ...b }) as Block) }
   closeText(s)
-  s.blocks.push({ id: ++s.seq, kind: 'user', text })
+  s.blocks.push({ id: ++s.seq, kind: 'user', text, attachments: attachments?.length ? attachments : undefined })
   s.status = 'running'
   return s
 }
@@ -127,7 +128,7 @@ export function applyUser(prev: TState, text: string): TState {
 /** Rebuild a transcript from persisted items. A run that never finished (app quit mid-run) reads as stopped. */
 export function fromItems(items: ThreadItem[]): TState {
   let s = emptyState()
-  for (const it of items) s = it.kind === 'user' ? applyUser(s, it.text) : applyEvent(s, it.event)
+  for (const it of items) s = it.kind === 'user' ? applyUser(s, it.text, it.attachments) : applyEvent(s, it.event)
   if (s.status === 'running') s = { ...s, status: 'stopped', blocks: s.blocks.map((b) => (b.kind === 'tool' && b.state === 'running' ? { ...b, state: 'error' as const } : b)) }
   return s
 }

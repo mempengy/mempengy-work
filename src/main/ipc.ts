@@ -1,3 +1,4 @@
+import type { AttachmentStore } from './attachments'
 import { BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import type { AgentEvent, ThreadEvent } from '../shared/events'
 import type { Channel, IpcInvoke } from '../shared/ipc'
@@ -15,6 +16,7 @@ interface Deps {
   threads: ThreadStore
   artifacts: ArtifactStore
   comments: CommentStore
+  attachments: AttachmentStore
   agent: AgentService
   getBrowser: () => BrowserManager | undefined
 }
@@ -22,7 +24,7 @@ interface Deps {
 type Handlers = { [K in Channel]: (e: IpcMainInvokeEvent, ...a: Parameters<IpcInvoke[K]>) => ReturnType<IpcInvoke[K]> | Promise<ReturnType<IpcInvoke[K]>> }
 
 /** Registers every channel in the IpcInvoke contract. The mapped type makes a missing handler a compile error. */
-export function registerIpc({ settings, threads, artifacts, comments, agent, getBrowser }: Deps) {
+export function registerIpc({ settings, threads, artifacts, comments, attachments, agent, getBrowser }: Deps) {
   // Persist every agent event, then forward it to the window that started the run.
   const tracker = new ChangeTracker()
   const emitter = (e: IpcMainInvokeEvent, threadId: string) => (ev: AgentEvent) => {
@@ -101,12 +103,16 @@ export function registerIpc({ settings, threads, artifacts, comments, agent, get
       threads.delete(id)
     },
     'threads:load': (_e, id) => threads.load(id),
-    'agent:send': (e, threadId, text) => {
+    'attachments:add': (_e, name, mime, bytes) => attachments.add(name, mime, bytes),
+    'attachments:data': (_e, id) => attachments.dataUrl(id) ?? null,
+    'attachments:remove': (_e, id) => attachments.remove(id),
+    'agent:send': (e, threadId, text, atts = []) => {
       const workspace = settings.workspace
       if (!workspace) return fail(e, threadId, 'Choose a workspace folder first.')
       if (!settings.activeModel) return fail(e, threadId, 'No model yet. Connect a provider in Settings.')
-      threads.appendUser(threadId, text)
-      void agent.send({ threadId, workspace, model: settings.activeModel, permission: settings.permissionMode }, text, emitter(e, threadId))
+      const files = attachments.resolve(atts)
+      threads.appendUser(threadId, text, files)
+      void agent.send({ threadId, workspace, model: settings.activeModel, permission: settings.permissionMode }, attachments.content(text, files), emitter(e, threadId))
     },
     'agent:resume': (e, threadId, decisions) => {
       const workspace = settings.workspace

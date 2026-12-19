@@ -191,3 +191,10 @@ No models exist until a provider is connected. Settings > Providers: Anthropic, 
 ## Permission modes
 - Global setting (`permissionMode`): `ask` (default; execute, write_file, edit_file wait), `edits` (only execute waits), `auto` (nothing waits). Picker in the composer; applies from the next message. File tools stay confined to the workspace in every mode.
 - `interruptFor(mode)` in `src/main/agent/service.ts`; the mode is part of the agent cache key. Checked with a real model: ask paused for write_file and execute, edits only for execute, auto never.
+
+## Attachments
+- Attach with the paperclip, by dropping files anywhere in the window, or by pasting (screenshots). Up to 6 per message.
+- Images (png, jpg, gif, webp, up to 8 MB) go to the model as pictures; text files (up to 200 KB, no binary bytes) are inlined as `<attached_file name="…">`. Anything else is refused with a plain message (PDF and Office files are not supported yet).
+- Files live in `<userData>/attachments` (bytes plus a small metadata file), never in the workspace. A message may only reference ids the store made. The user item keeps the metadata, so sent messages show thumbnails and chips after a restart.
+- CSP allows `blob:` images for the preview chips. Checked with a real model: a text file's contents and a red square were both read correctly.
+- Not done: deleting a thread does not delete its attachment files.

@@ -1,3 +1,4 @@
+import type { Attachment } from '../../shared/attachments'
 import { signal } from '@preact/signals'
 import type { Decision, ThreadEvent } from '../../shared/events'
 import { activeId, invoke, refreshThreads } from './state'
@@ -50,12 +51,12 @@ export async function ensureLoaded(id: string) {
   }
 }
 
-export async function sendMessage(text: string) {
+export async function sendMessage(text: string, attachments: Attachment[] = []) {
   const id = activeId.value
-  if (!id || !text.trim()) return
-  set(id, (s) => applyUser(s, text.trim()))
+  if (!id || (!text.trim() && !attachments.length)) return
+  set(id, (s) => applyUser(s, text.trim(), attachments))
   await flushArtifact() // the agent must see what the user just typed
-  await invoke('agent:send', id, text.trim())
+  await invoke('agent:send', id, text.trim(), attachments)
   void refreshThreads() // first message renames the thread
 }
 

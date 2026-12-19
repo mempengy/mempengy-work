@@ -25,6 +25,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { PROVIDERS } from '../../../shared/ipc'
 import { PERMISSION_MODES, type Decision } from '../../../shared/events'
 import { groupBlocks, summarize } from '@/groups'
+import { addFiles, pending, releasePending, removePending, sizeLabel, thumbOf, type Attachment } from '@/attachments'
 import { addQuote, clearQuotes, quotes, removeQuote, splitQuotes, withQuotes } from '@/quotes'
 import { decide, sendMessage, stateOf, stopRun } from '@/agent'
 import { activeId, baseName, invoke, modelKey, providerLabel, settings, settingsOpen, threads, updateSettings, pickWorkspace } from '@/state'
@@ -112,10 +113,38 @@ function toolInput(name: string, args: Record<string, unknown>) {
 }
 
 // ---------- blocks ----------
-function UserMsg({ text }: { text: string }) {
+function Thumb({ id, name, class: cls }: { id: string; name: string; class?: string }) {
+  const [src, setSrc] = useState<string | null>(null)
+  useEffect(() => void thumbOf(id).then(setSrc), [id])
+  return src ? <img src={src} alt={name} class={cn('object-cover', cls)} draggable={false} /> : <div class={cn('animate-pulse bg-muted', cls)} />
+}
+
+function AttachChip({ a, preview, onRemove }: { a: Attachment; preview?: string; onRemove?: () => void }) {
+  return (
+    <div class="enter-soft flex max-w-56 items-center gap-2 rounded-lg border bg-card py-1 pl-1 pr-2 text-xs">
+      {a.kind === 'image' ? (preview ? <img src={preview} alt="" class="size-8 rounded-md object-cover" /> : <Thumb id={a.id} name={a.name} class="size-8 rounded-md" />) : <div class="grid size-8 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground"><FileText size={15} /></div>}
+      <div class="min-w-0 flex-1">
+        <div class="truncate font-medium" title={a.name}>{a.name}</div>
+        <div class="text-[10.5px] text-muted-foreground">{sizeLabel(a.size)}</div>
+      </div>
+      {onRemove && (
+        <button class="grid size-5 shrink-0 place-items-center rounded hover:bg-accent" aria-label={`Remove ${a.name}`} onClick={onRemove}>
+          <X size={12} />
+        </button>
+      )}
+    </div>
+  )
+}
+
+function UserMsg({ text, attachments }: { text: string; attachments?: Attachment[] }) {
   const { quotes: qs, question } = splitQuotes(text)
   return (
     <div class="enter ml-auto flex max-w-[80%] flex-col items-end gap-1.5">
+      {attachments && attachments.length > 0 && (
+        <div class="flex flex-wrap justify-end gap-1.5">
+          {attachments.map((a) => (a.kind === 'image' ? <Thumb key={a.id} id={a.id} name={a.name} class="max-h-40 max-w-64 rounded-xl border" /> : <AttachChip key={a.id} a={a} />))}
+        </div>
+      )}
       {qs.map((q, i) => (
         <div key={i} class="max-w-full rounded-lg border-l-2 border-primary/50 bg-muted/60 px-2.5 py-1.5 text-xs text-muted-foreground">
           {q.from && <div class="mb-0.5 text-[10px] font-medium uppercase tracking-wide opacity-70">{q.from}</div>}
@@ -500,6 +529,8 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
   const { ref: scroller, follow } = useStickToBottom<HTMLDivElement>()
   const [draft, setDraft] = useState('')
   const input = useRef<HTMLTextAreaElement>(null)
+  const picker = useRef<HTMLInputElement>(null)
+  const [over, setOver] = useState(false)
   const title = threads.value.find((t) => t.id === id)?.title ?? 'New task'
 
   const running = st.status === 'running'
@@ -527,15 +558,31 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
   const matches = typed ? COMMANDS.filter((c) => c.name.startsWith(typed)) : []
   const menuOpen = matches.length > 0 && !running && !blocked
   const submit = () => {
-    if (!draft.trim() || running || blocked) return
+    if ((!draft.trim() && !pending.value.length) || running || blocked) return
     const cmd = COMMANDS.find((c) => c.name === draft.trim())
     if (cmd) return runCommand(cmd)
     follow() // glide down to the new message and keep following the reply
-    void sendMessage(withQuotes(draft.trim(), quotes.value))
+    void sendMessage(withQuotes(draft.trim(), quotes.value), pending.value.map((p) => p.att))
+    releasePending()
     clearQuotes()
     setDraft('')
     if (input.current) input.current.style.height = ''
   }
+  // A file dropped anywhere in the window attaches to the message, rather than navigating the window to it.
+  useEffect(() => {
+    const isFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes('Files')
+    const over = (e: DragEvent) => isFiles(e) && e.preventDefault()
+    const drop = (e: DragEvent) => {
+      if (!isFiles(e)) return
+      e.preventDefault()
+      if (!e.dataTransfer?.files.length) return
+      if ((e.target as HTMLElement).closest?.('[data-attach-zone]')) return
+      void addFiles([...e.dataTransfer.files])
+    }
+    window.addEventListener('dragover', over)
+    window.addEventListener('drop', drop)
+    return () => (window.removeEventListener('dragover', over), window.removeEventListener('drop', drop))
+  }, [])
   // Esc stops a run from anywhere, unless a menu or dialog is using it.
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
@@ -590,7 +637,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
         ) : (
           <div class="mx-auto flex max-w-3xl flex-col gap-3 px-6 py-6">
             {groupBlocks(st.blocks).map((it) =>
-              it.kind === 'group' ? <ToolGroup key={it.id} tools={it.tools} /> : ((b) => b.kind === 'user' ? <UserMsg key={b.id} text={b.text} /> : b.kind === 'text' ? <TextBlock key={b.id} b={b} /> : b.kind === 'tool' ? <ToolCard key={b.id} b={b} /> : b.kind === 'plan' ? <PlanCard key={b.id} b={b} /> : b.kind === 'approval' ? <ApprovalCard key={b.id} b={b} /> : b.kind === 'compacted' ? <CompactNote key={b.id} /> : <ErrorCard key={b.id} message={b.message} />)(it.b)
+              it.kind === 'group' ? <ToolGroup key={it.id} tools={it.tools} /> : ((b) => b.kind === 'user' ? <UserMsg key={b.id} text={b.text} attachments={b.attachments} /> : b.kind === 'text' ? <TextBlock key={b.id} b={b} /> : b.kind === 'tool' ? <ToolCard key={b.id} b={b} /> : b.kind === 'plan' ? <PlanCard key={b.id} b={b} /> : b.kind === 'approval' ? <ApprovalCard key={b.id} b={b} /> : b.kind === 'compacted' ? <CompactNote key={b.id} /> : <ErrorCard key={b.id} message={b.message} />)(it.b)
             )}
             {st.status === 'stopped' && (
               <div class="enter flex items-center gap-2 text-xs text-muted-foreground">
@@ -615,7 +662,32 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
 
       <div class="shrink-0 px-6 pb-5">
         <Setup />
-        <div class="relative mx-auto max-w-3xl rounded-xl border bg-card shadow-sm transition-shadow focus-within:ring-2 focus-within:ring-ring">
+        <div
+          data-attach-zone
+          class={cn('relative mx-auto max-w-3xl rounded-xl border bg-card shadow-sm transition-shadow focus-within:ring-2 focus-within:ring-ring', over && 'ring-2 ring-primary')}
+          onDragOver={(e) => {
+            if (!e.dataTransfer?.types.includes('Files')) return
+            e.preventDefault()
+            setOver(true)
+          }}
+          onDragLeave={(e) => {
+            if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) setOver(false)
+          }}
+          onDrop={(e) => {
+            if (!e.dataTransfer?.files.length) return
+            e.preventDefault()
+            setOver(false)
+            void addFiles([...e.dataTransfer.files])
+          }}
+        >
+          {over && <div class="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-xl bg-card/90 text-[13px] font-medium text-primary">Drop to attach</div>}
+          {pending.value.length > 0 && (
+            <div class="flex flex-wrap gap-1.5 px-3 pt-3">
+              {pending.value.map((p) => (
+                <AttachChip key={p.att.id} a={p.att} preview={p.preview} onRemove={() => removePending(p.att.id)} />
+              ))}
+            </div>
+          )}
           {quotes.value.length > 0 && (
             <div class="flex flex-col gap-1.5 px-3 pt-3">
               {quotes.value.map((q, i) => (
@@ -658,6 +730,12 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
             disabled={blocked}
             placeholder={blocked ? 'Approve or reject the pending action to continue' : running ? 'Pengy is working…' : 'Ask Pengy to do something…'}
             class="block max-h-48 w-full resize-none bg-transparent px-4 pt-3 outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed"
+            onPaste={(e) => {
+              const files = [...(e.clipboardData?.files ?? [])]
+              if (!files.length) return // plain text pastes as usual
+              e.preventDefault()
+              void addFiles(files)
+            }}
             onInput={(e) => {
               const t = e.target as HTMLTextAreaElement
               setDraft(t.value)
@@ -691,9 +769,16 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
             }}
           />
           <div class="mt-3 flex items-center gap-1.5 px-2 pb-2">
-            <Button variant="ghost" size="icon" aria-label="Attach">
-              <Paperclip size={14} />
-            </Button>
+            <input ref={picker} type="file" multiple hidden onChange={(e) => {
+              const el = e.target as HTMLInputElement
+              void addFiles([...(el.files ?? [])])
+              el.value = ''
+            }} />
+            <Tip label="Attach files or images">
+              <Button variant="ghost" size="icon" aria-label="Attach" onClick={() => picker.current?.click()}>
+                <Paperclip size={14} />
+              </Button>
+            </Tip>
             <ModelPicker />
             <PermissionPicker />
             <div class="ml-auto flex items-center gap-1.5">
@@ -703,7 +788,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
                   <Square size={11} fill="currentColor" />
                 </Button>
               ) : (
-                <Button size="icon" class="rounded-full" disabled={!draft.trim() || blocked} onClick={submit} aria-label="Send">
+                <Button size="icon" class="rounded-full" disabled={(!draft.trim() && !pending.value.length) || blocked} onClick={submit} aria-label="Send">
                   <ArrowUp size={14} />
                 </Button>
               )}

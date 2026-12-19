@@ -1,3 +1,4 @@
+import { AttachmentStore } from './attachments'
 import { app, BrowserWindow, safeStorage, shell } from 'electron'
 import { join } from 'node:path'
 import { AgentService } from './agent/service'
@@ -63,9 +64,10 @@ app.whenReady().then(async () => {
   threads = new ThreadStore(join(dir, 'pengy.db'))
   const artifacts = new ArtifactStore(threads.db)
   const comments = new CommentStore(threads.db)
+  const attachments = new AttachmentStore(join(dir, 'attachments'))
   const agent = new AgentService((id) => resolveModel(id, settings) as any, () => [...browserTools(() => browser), ...artifactTools(artifacts, comments)], new SqliteSaver(threads.db), join(dir, 'spill'), () => settings.contextLimits)
 
-  registerIpc({ settings, threads, artifacts, comments, agent, getBrowser: () => browser })
+  registerIpc({ settings, threads, artifacts, comments, attachments, agent, getBrowser: () => browser })
   createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

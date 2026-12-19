@@ -2,6 +2,7 @@ import { splitQuotes } from '../shared/quotes'
 import { DatabaseSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
 import type { AgentEvent } from '../shared/events'
+import type { Attachment } from '../shared/attachments'
 import type { ThreadItem, ThreadRow } from '../shared/ipc'
 
 /** Threads and their transcript. Transcript = user messages + agent events, in order. */
@@ -52,12 +53,12 @@ export class ThreadStore {
     this.db.prepare('UPDATE threads SET updated_at = ? WHERE id = ?').run(Date.now(), id)
   }
 
-  appendUser(threadId: string, text: string) {
+  appendUser(threadId: string, text: string, attachments: Attachment[] = []) {
     this.flush(threadId)
-    this.insert(threadId, 'user', { text })
+    this.insert(threadId, 'user', attachments.length ? { text, attachments } : { text })
     // First message names the thread.
     const row = this.db.prepare('SELECT title FROM threads WHERE id = ?').get(threadId) as { title: string } | undefined
-    if (row?.title === 'New task') this.rename(threadId, splitQuotes(text).question.replace(/\s+/g, ' ').trim().slice(0, 48) || 'New task')
+    if (row?.title === 'New task') this.rename(threadId, (splitQuotes(text).question.replace(/\s+/g, ' ').trim() || attachments[0]?.name || 'New task').slice(0, 48))
     this.touch(threadId)
   }
 
@@ -94,7 +95,7 @@ export class ThreadStore {
   load(threadId: string): ThreadItem[] {
     this.flush(threadId)
     const rows = this.db.prepare('SELECT kind, json, at FROM items WHERE thread_id = ? ORDER BY id').all(threadId) as { kind: string; json: string; at: number }[]
-    return rows.map((r) => (r.kind === 'user' ? { kind: 'user', text: JSON.parse(r.json).text, at: r.at } : { kind: 'event', event: JSON.parse(r.json) }))
+    return rows.map((r) => (r.kind === 'user' ? { kind: 'user', text: JSON.parse(r.json).text, attachments: JSON.parse(r.json).attachments, at: r.at } : { kind: 'event', event: JSON.parse(r.json) }))
   }
 
   close() {

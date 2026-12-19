@@ -1,4 +1,5 @@
 import type { AgentEvent, Decision, PermissionMode } from './events'
+import type { Attachment } from './attachments'
 
 export type ProviderId = 'anthropic' | 'openai' | 'google' | 'openrouter' | 'ollama' | 'opencode' | 'opencode-go'
 
@@ -38,7 +39,7 @@ export interface ThreadRow {
   updatedAt: number
 }
 
-export type ThreadItem = { kind: 'user'; text: string; at: number } | { kind: 'event'; event: AgentEvent }
+export type ThreadItem = { kind: 'user'; text: string; attachments?: Attachment[]; at: number } | { kind: 'event'; event: AgentEvent }
 
 export interface FileNode { path: string; name: string; dir: boolean; depth: number }
 export interface FileChange { path: string; status: 'A' | 'M'; before: string; after: string }
@@ -80,7 +81,10 @@ export interface IpcInvoke {
   'threads:rename': (id: string, title: string) => void
   'threads:delete': (id: string) => void
   'threads:load': (id: string) => ThreadItem[]
-  'agent:send': (threadId: string, text: string) => void
+  'agent:send': (threadId: string, text: string, attachments?: Attachment[]) => void
+  'attachments:add': (name: string, mime: string, bytes: Uint8Array) => Attachment
+  'attachments:data': (id: string) => string | null
+  'attachments:remove': (id: string) => void
   'agent:resume': (threadId: string, decisions: Decision[]) => void
   'agent:stop': (threadId: string) => void
   'settings:setContextLimit': (model: string, tokens: number) => PublicSettings

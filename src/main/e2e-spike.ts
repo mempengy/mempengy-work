@@ -51,7 +51,16 @@ export async function runE2e() {
   }
   const prompt = process.env['PENGY_E2E_PROMPT'] ?? 'Create a file named hello.txt containing exactly: hi from pengy. Then run the shell command `ls` and tell me what it printed. Keep your answer to one sentence.'
   const t0 = Date.now()
-  await svc.send(o, prompt, emit)
+  let content: string | unknown[] = prompt
+  const att = process.env['PENGY_E2E_ATTACH']
+  if (att) {
+    const { AttachmentStore } = await import('./attachments')
+    const st = new AttachmentStore(mkdtempSync(join(tmpdir(), 'pengy-att-')))
+    const bytes = readFileSync(att)
+    const a = st.add(att.split('/').pop()!, att.endsWith('.png') ? 'image/png' : 'text/plain', bytes)
+    content = st.content(prompt, [a])
+  }
+  await svc.send(o, content, emit)
   for (let round = 0; round < 6; round++) {
     const last = [...evs].reverse().find((e) => e.type === 'run_end')
     const pending = [...evs].reverse().find((e) => e.type === 'interrupt') as Extract<AgentEvent, { type: 'interrupt' }> | undefined

@@ -102,7 +102,7 @@ export class AgentService {
     return a
   }
 
-  send(o: RunOptions, userText: string, emit: Emit) {
+  send(o: RunOptions, userText: string | unknown[], emit: Emit) {
     return this.run(o, { messages: [{ role: 'user', content: userText }] }, emit)
   }
 
