@@ -75,7 +75,7 @@ let fakeTree: WorkspaceTree = {
     { id: 'proj-notes', workspaceId: 'ws-personal', name: 'Research notes', instructions: 'Keep summaries concise.', folderPath: null, createdAt: Date.now() - 43_200_000 }
   ]
 }
-let fakeThreads: ThreadRow[] = mockThreads.map((t, i) => ({ id: t.id, title: t.title, workspace: fakeSettings.workspace, projectId: i === 0 ? 'proj-demo' : i === 1 ? 'proj-notes' : null, model: fakeSettings.activeModel, updatedAt: Date.now() - i * 3_600_000 }))
+let fakeThreads: ThreadRow[] = mockThreads.map((t, i) => ({ id: t.id, title: t.title, workspace: fakeSettings.workspace, workspaceId: 'ws-personal', projectId: i === 0 ? 'proj-demo' : i === 1 ? 'proj-notes' : null, model: fakeSettings.activeModel, updatedAt: Date.now() - i * 3_600_000 }))
 
 const FAKE_MODELS: Partial<Record<ProviderId, string[]>> = { anthropic: ['claude-opus-5-5', 'claude-sonnet-5-5'], 'opencode-go': ['glm-5.3', 'deepseek-v4-pro'], opencode: ['big-pickle'] }
 
@@ -183,8 +183,9 @@ async function fake(ch: Channel, args: unknown[]): Promise<any> {
     case 'instructions:saveProject': fakeProjectMd = { ...fakeProjectMd, exists: true, content: args[0] as string }; return { ...fakeProjectMd }
     case 'mcp:remove': fakeMcp = fakeMcp.filter((m) => m.name !== args[0]); return [...fakeMcp]
     case 'threads:list': return [...fakeThreads]
-    case 'threads:create': { const pid = (args[1] as string | null | undefined) ?? null; const proj = fakeTree.projects.find((p) => p.id === pid); const t: ThreadRow = { id: crypto.randomUUID(), title: (args[0] as string) ?? 'New chat', workspace: proj?.folderPath ?? null, projectId: pid, model: s.activeModel, updatedAt: Date.now() }; fakeThreads = [t, ...fakeThreads]; return t }
-    case 'threads:move': fakeThreads = fakeThreads.map((t) => (t.id === args[0] ? { ...t, projectId: (args[1] as string | null) ?? null } : t)); return
+    case 'threads:create': { const pid = (args[1] as string | null | undefined) ?? null; const proj = fakeTree.projects.find((p) => p.id === pid); const t: ThreadRow = { id: crypto.randomUUID(), title: (args[0] as string) ?? 'New chat', workspace: proj?.folderPath ?? null, workspaceId: proj?.workspaceId ?? (args[2] as string | null) ?? null, projectId: pid, model: s.activeModel, updatedAt: Date.now() }; fakeThreads = [t, ...fakeThreads]; return t }
+    case 'threads:move': fakeThreads = fakeThreads.map((t) => (t.id === args[0] ? { ...t, projectId: (args[1] as string | null) ?? null, workspaceId: fakeTree.projects.find((p) => p.id === (args[1] as string | null))?.workspaceId ?? t.workspaceId } : t)); return
+    case 'threads:moveWorkspace': fakeThreads = fakeThreads.map((t) => (t.id === args[0] ? { ...t, workspaceId: (args[1] as string | null) ?? null, projectId: null } : t)); return
     case 'workspaces:list': return { workspaces: [...fakeTree.workspaces], projects: [...fakeTree.projects] }
     case 'workspaces:create': { const w = { id: crypto.randomUUID(), name: String(args[0] || 'Workspace').trim() || 'Workspace', createdAt: Date.now() }; fakeTree = { ...fakeTree, workspaces: [...fakeTree.workspaces, w] }; return { workspaces: [...fakeTree.workspaces], projects: [...fakeTree.projects] } }
     case 'workspaces:rename': fakeTree = { ...fakeTree, workspaces: fakeTree.workspaces.map((w) => (w.id === args[0] ? { ...w, name: String(args[1] || w.name).trim() || w.name } : w)) }; return { workspaces: [...fakeTree.workspaces], projects: [...fakeTree.projects] }
@@ -192,11 +193,13 @@ async function fake(ch: Channel, args: unknown[]): Promise<any> {
       if (fakeTree.workspaces.length <= 1) throw new Error('Keep at least one workspace.')
       const removed = new Set(fakeTree.projects.filter((p) => p.workspaceId === args[0]).map((p) => p.id))
       fakeThreads = fakeThreads.map((t) => (t.projectId && removed.has(t.projectId) ? { ...t, projectId: null } : t))
+      const remaining = fakeTree.workspaces.find((w) => w.id !== args[0])?.id ?? null
+      fakeThreads = fakeThreads.map((t) => (t.workspaceId === args[0] || !t.workspaceId ? { ...t, workspaceId: remaining } : t))
       fakeTree = { workspaces: fakeTree.workspaces.filter((w) => w.id !== args[0]), projects: fakeTree.projects.filter((p) => p.workspaceId !== args[0]) }
       return { workspaces: [...fakeTree.workspaces], projects: [...fakeTree.projects] }
     }
     case 'projects:create': { const [wsId, name, instructions, folderPath] = args as [string, string, string?, string?]; const p: ProjectInfo = { id: crypto.randomUUID(), workspaceId: wsId, name: (name || 'Project').trim() || 'Project', instructions: instructions ?? '', folderPath: folderPath || null, createdAt: Date.now() }; fakeTree = { ...fakeTree, projects: [...fakeTree.projects, p] }; return { workspaces: [...fakeTree.workspaces], projects: [...fakeTree.projects] } }
-    case 'projects:update': { const [id, patch] = args as [string, ProjectPatch]; fakeTree = { ...fakeTree, projects: fakeTree.projects.map((p) => (p.id === id ? { ...p, ...patch, folderPath: patch.folderPath !== undefined ? patch.folderPath || null : p.folderPath } : p)) }; return { workspaces: [...fakeTree.workspaces], projects: [...fakeTree.projects] } }
+    case 'projects:update': { const [id, patch] = args as [string, ProjectPatch]; fakeTree = { ...fakeTree, projects: fakeTree.projects.map((p) => (p.id === id ? { ...p, ...patch, folderPath: patch.folderPath !== undefined ? patch.folderPath || null : p.folderPath } : p)) }; if (patch.workspaceId) fakeThreads = fakeThreads.map((t) => (t.projectId === id ? { ...t, workspaceId: patch.workspaceId! } : t)); return { workspaces: [...fakeTree.workspaces], projects: [...fakeTree.projects] } }
     case 'projects:delete': fakeThreads = fakeThreads.map((t) => (t.projectId === args[0] ? { ...t, projectId: null } : t)); fakeTree = { ...fakeTree, projects: fakeTree.projects.filter((p) => p.id !== args[0]) }; return { workspaces: [...fakeTree.workspaces], projects: [...fakeTree.projects] }
     case 'projects:pickFolder': return '/Users/demo/new-project'
     case 'projects:activate': { const p = fakeTree.projects.find((x) => x.id === args[0]); s.workspace = p?.folderPath ?? null; return { ...s } }
@@ -311,10 +314,11 @@ export async function refreshWorkspaces() {
 
 export async function selectThread(id: string) {
   activeId.value = id
-  const pid = threads.value.find((t) => t.id === id)?.projectId ?? null
+  const t = threads.value.find((x) => x.id === id)
+  const pid = t?.projectId ?? null
   activeProjectId.value = pid
-  const p = projectById(pid)
-  if (p && p.workspaceId !== activeWorkspaceId.value) setActiveWorkspace(p.workspaceId)
+  const wid = pid ? projectById(pid)?.workspaceId ?? t?.workspaceId ?? null : t?.workspaceId ?? null
+  if (wid && wid !== activeWorkspaceId.value) setActiveWorkspace(wid)
   const r = await guarded(invoke('projects:activate', pid))
   if (r) settings.value = r
 }
@@ -341,7 +345,8 @@ export async function newThread(projectId?: string | null) {
 
 export async function materializeDraftThread(): Promise<ThreadRow> {
   const pid = draftProjectId.value
-  const t = await invoke('threads:create', undefined, pid)
+  const wid = pid ? projectById(pid)?.workspaceId ?? activeWorkspaceId.value : activeWorkspaceId.value
+  const t = await invoke('threads:create', undefined, pid, wid)
   await refreshThreads()
   activeId.value = t.id
   activeProjectId.value = t.projectId
@@ -359,6 +364,17 @@ export async function moveThread(id: string, projectId: string | null) {
   if (activeId.value === id) {
     activeProjectId.value = projectId
     const r = await guarded(invoke('projects:activate', projectId))
+    if (r) settings.value = r
+  }
+}
+
+/** Moving a task to another workspace takes it out of its project. */
+export async function moveThreadWorkspace(id: string, workspaceId: string | null) {
+  await guarded(invoke('threads:moveWorkspace', id, workspaceId))
+  await refreshThreads()
+  if (activeId.value === id) {
+    activeProjectId.value = null
+    const r = await guarded(invoke('projects:activate', null))
     if (r) settings.value = r
   }
 }

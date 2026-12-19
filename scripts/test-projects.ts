@@ -25,6 +25,11 @@ const rows = Object.fromEntries(threads.list().map((r) => [r.id, r.projectId]))
 assert.equal(rows[old1.id], t.projects[0].id)
 assert.equal(rows[old2.id], t.projects[0].id)
 assert.equal(rows[old3.id], null)
+// Every task belongs to a workspace: project tasks follow their project, the rest get the first one.
+const wsOf = Object.fromEntries(threads.list().map((r) => [r.id, r.workspaceId]))
+assert.equal(wsOf[old1.id], t.workspaces[0].id)
+assert.equal(wsOf[old2.id], t.workspaces[0].id)
+assert.equal(wsOf[old3.id], t.workspaces[0].id)
 assert.equal(ps.rootOf(old1.id), folder)
 // Running the migration again changes nothing.
 new ProjectStore(threads.db, dir)
@@ -69,7 +74,26 @@ ps.createWorkspace('Work')
 t = ps.tree()
 const work = t.workspaces.find((w) => w.name === 'Work')!
 const wp = ps.createProject(work.id, 'Q4')
+
+// A no-project task can be moved between workspaces; moving takes it out of its project.
+const loose = threads.create(null, 'm', 'loose', null, null, ws)
+assert.equal(threads.list().find((r) => r.id === loose.id)!.workspaceId, ws)
+threads.moveWorkspace(loose.id, work.id)
+const moved = threads.list().find((r) => r.id === loose.id)!
+assert.equal(moved.workspaceId, work.id)
+assert.equal(moved.projectId, null)
+// Moving a task into a project follows that project's workspace.
+threads.move(loose.id, wp.id)
+const inProj = threads.list().find((r) => r.id === loose.id)!
+assert.equal(inProj.workspaceId, work.id)
+assert.equal(inProj.projectId, wp.id)
+
+// Deleting a workspace keeps its projectless tasks, now in the first workspace.
+const qs = threads.create(null, 'm', 'in work', null, null, work.id)
 ps.deleteWorkspace(work.id)
 assert.equal(ps.getProject(wp.id), undefined)
+assert.equal(threads.list().find((r) => r.id === loose.id)!.workspaceId, ws)
+assert.equal(threads.list().find((r) => r.id === qs.id)!.workspaceId, ws)
+assert.equal(threads.list().find((r) => r.id === loose.id)!.projectId, null)
 assert.throws(() => ps.createProject(work.id, 'x'), /No such workspace/)
 console.log('projects ok')

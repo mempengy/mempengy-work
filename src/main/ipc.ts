@@ -255,9 +255,13 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
     'comments:resolve': (_e, id, c, r) => comments.resolve(id, c, r),
     'comments:delete': (_e, id, c) => comments.delete(id, c),
     'threads:list': () => threads.list(),
-    'threads:create': (_e, title, projectId) => threads.create(null, settings.activeModel, title, projectId ?? null),
+    'threads:create': (_e, title, projectId, workspaceId) => threads.create(null, settings.activeModel, title, projectId ?? null, null, workspaceId ?? null),
     'threads:move': (_e, id, projectId) => {
       threads.move(id, projectId)
+      agent.invalidate()
+    },
+    'threads:moveWorkspace': (_e, id, workspaceId) => {
+      threads.moveWorkspace(id, workspaceId)
       agent.invalidate()
     },
     'workspaces:list': () => projects.tree(),

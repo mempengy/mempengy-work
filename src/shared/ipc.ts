@@ -57,6 +57,8 @@ export interface ThreadRow {
   id: string
   title: string
   workspace: string | null
+  /** The workspace this task lives in (for tasks outside any project). */
+  workspaceId: string | null
   /** The project this task belongs to, if any. */
   projectId: string | null
   /** The thread this conversation was forked from, if any. */
@@ -164,8 +166,9 @@ export interface IpcInvoke {
   'comments:resolve': (threadId: string, id: number, resolved: boolean) => void
   'comments:delete': (threadId: string, id: number) => void
   'threads:list': () => ThreadRow[]
-  'threads:create': (title?: string, projectId?: string | null) => ThreadRow
+  'threads:create': (title?: string, projectId?: string | null, workspaceId?: string | null) => ThreadRow
   'threads:move': (id: string, projectId: string | null) => void
+  'threads:moveWorkspace': (id: string, workspaceId: string | null) => void
   'workspaces:list': () => WorkspaceTree
   'workspaces:create': (name: string) => WorkspaceTree
   'workspaces:rename': (id: string, name: string) => WorkspaceTree

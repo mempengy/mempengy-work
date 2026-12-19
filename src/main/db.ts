@@ -27,32 +27,38 @@ export class ThreadStore {
     `)
     if (!(this.db.prepare('PRAGMA table_info(threads)').all() as any[]).some((c) => c.name === 'project_id')) this.db.exec('ALTER TABLE threads ADD COLUMN project_id TEXT')
     if (!(this.db.prepare('PRAGMA table_info(threads)').all() as any[]).some((c) => c.name === 'parent_thread_id')) this.db.exec('ALTER TABLE threads ADD COLUMN parent_thread_id TEXT')
+    if (!(this.db.prepare('PRAGMA table_info(threads)').all() as any[]).some((c) => c.name === 'workspace_id')) this.db.exec('ALTER TABLE threads ADD COLUMN workspace_id TEXT')
     this.db.exec('PRAGMA foreign_keys = ON')
   }
 
   list(): ThreadRow[] {
     return this.db
-      .prepare('SELECT id, title, workspace, project_id AS projectId, parent_thread_id AS parentId, model, updated_at AS updatedAt FROM threads ORDER BY updated_at DESC, rowid DESC')
+      .prepare('SELECT id, title, workspace, workspace_id AS workspaceId, project_id AS projectId, parent_thread_id AS parentId, model, updated_at AS updatedAt FROM threads ORDER BY updated_at DESC, rowid DESC')
       .all() as unknown as ThreadRow[]
   }
 
   get(id: string): ThreadRow | null {
     return (
       (this.db
-        .prepare('SELECT id, title, workspace, project_id AS projectId, parent_thread_id AS parentId, model, updated_at AS updatedAt FROM threads WHERE id = ?')
+        .prepare('SELECT id, title, workspace, workspace_id AS workspaceId, project_id AS projectId, parent_thread_id AS parentId, model, updated_at AS updatedAt FROM threads WHERE id = ?')
         .get(id) as unknown as ThreadRow | undefined) ?? null
     )
   }
 
-  create(workspace: string | null, model: string, title = 'New chat', projectId: string | null = null, parentId: string | null = null): ThreadRow {
+  create(workspace: string | null, model: string, title = 'New chat', projectId: string | null = null, parentId: string | null = null, workspaceId: string | null = null): ThreadRow {
     const now = Date.now()
     const id = randomUUID()
-    this.db.prepare('INSERT INTO threads (id, title, workspace, project_id, parent_thread_id, model, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)').run(id, title, workspace, projectId, parentId, model, now, now)
-    return { id, title, workspace, projectId, parentId, model, updatedAt: now }
+    this.db.prepare('INSERT INTO threads (id, title, workspace, workspace_id, project_id, parent_thread_id, model, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)').run(id, title, workspace, workspaceId, projectId, parentId, model, now, now)
+    return { id, title, workspace, workspaceId, projectId, parentId, model, updatedAt: now }
   }
 
   move(id: string, projectId: string | null) {
-    this.db.prepare('UPDATE threads SET project_id = ? WHERE id = ?').run(projectId, id)
+    if (projectId) this.db.prepare('UPDATE threads SET project_id = ?, workspace_id = (SELECT workspace_id FROM projects WHERE id = ?) WHERE id = ?').run(projectId, projectId, id)
+    else this.db.prepare('UPDATE threads SET project_id = NULL WHERE id = ?').run(id)
+  }
+
+  moveWorkspace(id: string, workspaceId: string | null) {
+    this.db.prepare('UPDATE threads SET workspace_id = ?, project_id = NULL WHERE id = ?').run(workspaceId, id)
   }
 
   /**
@@ -125,7 +131,7 @@ export class ThreadStore {
     const src = this.get(sourceId)
     if (!src) throw new Error('Conversation not found.')
     const forkTitle = title ?? (src.title.endsWith(' (fork)') ? src.title : `${src.title} (fork)`)
-    const row = this.create(src.workspace, src.model, forkTitle, src.projectId, sourceId)
+    const row = this.create(src.workspace, src.model, forkTitle, src.projectId, sourceId, src.workspaceId)
     const items = (
       beforeItemId !== undefined
         ? this.db.prepare('SELECT kind, json, at FROM items WHERE thread_id = ? AND id < ? ORDER BY id').all(sourceId, beforeItemId)

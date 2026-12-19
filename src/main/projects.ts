@@ -21,6 +21,17 @@ export class ProjectStore {
       );
     `)
     this.migrate()
+    this.backfillWorkspaceIds()
+  }
+
+  /** Every task belongs to a workspace: project tasks follow their project, the rest go to the first one. */
+  private backfillWorkspaceIds() {
+    this.db
+      .prepare('UPDATE threads SET workspace_id = (SELECT workspace_id FROM projects WHERE projects.id = threads.project_id) WHERE workspace_id IS NULL AND project_id IS NOT NULL')
+      .run()
+    this.db
+      .prepare('UPDATE threads SET workspace_id = (SELECT id FROM workspaces ORDER BY created_at, rowid LIMIT 1) WHERE workspace_id IS NULL')
+      .run()
   }
 
   /** First run: a Personal workspace, and one project per folder that existing tasks were using. */
@@ -71,11 +82,14 @@ export class ProjectStore {
   renameWorkspace(id: string, name: string) {
     this.db.prepare('UPDATE workspaces SET name = ? WHERE id = ?').run(clean(name, 'Workspace'), id)
   }
-  /** Deleting a workspace deletes its projects (and their app-storage files); their tasks stay, outside any project. The last workspace cannot go. */
+  /** Deleting a workspace deletes its projects (and their app-storage files); their tasks stay, outside any project, now in the first workspace. The last workspace cannot go. */
   deleteWorkspace(id: string) {
     const n = (this.db.prepare('SELECT COUNT(*) AS n FROM workspaces').get() as { n: number }).n
     if (n <= 1) throw new Error('Keep at least one workspace.')
     for (const p of this.tree().projects.filter((p) => p.workspaceId === id)) this.deleteProject(p.id)
+    this.db
+      .prepare('UPDATE threads SET workspace_id = (SELECT id FROM workspaces WHERE id != ? ORDER BY created_at, rowid LIMIT 1) WHERE workspace_id = ?')
+      .run(id, id)
     this.db.prepare('DELETE FROM workspaces WHERE id = ?').run(id)
   }
 
@@ -94,6 +108,7 @@ export class ProjectStore {
       ws: patch.workspaceId ?? p.workspaceId
     }
     this.db.prepare('UPDATE projects SET name = ?, instructions = ?, folder_path = ?, workspace_id = ? WHERE id = ?').run(next.name, next.instructions, next.folder, next.ws, id)
+    if (next.ws !== p.workspaceId) this.db.prepare('UPDATE threads SET workspace_id = ? WHERE project_id = ?').run(next.ws, id)
   }
 
   /** Its tasks stay, outside any project. Files in app storage go with it; a linked folder is never touched. */

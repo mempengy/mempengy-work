@@ -26,6 +26,7 @@ import {
   deleteProject,
   deleteWorkspace,
   moveThread,
+  moveThreadWorkspace,
   newThread,
   removeThread,
   selectThread,
@@ -45,9 +46,11 @@ import { Tip } from './ui/tooltip'
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from './ui/menu'
 import { ProjectDialog, WorkspaceDialog } from './ProjectDialog'
 
-function TaskRow({ t, projects, depth = 0, parentTitle }: { t: ThreadRow; projects: ProjectInfo[]; depth?: number; parentTitle?: string }) {
+function TaskRow({ t, projects, workspaces, depth = 0, parentTitle }: { t: ThreadRow; projects: ProjectInfo[]; workspaces: WorkspaceInfo[]; depth?: number; parentTitle?: string }) {
   const active = t.id === activeId.value
   const st = states.value[t.id]?.status
+  const wsIds = new Set(workspaces.map((w) => w.id))
+  const effWsId = t.workspaceId && wsIds.has(t.workspaceId) ? t.workspaceId : workspaces[0]?.id ?? null
   return (
     <div
       role="button"
@@ -105,6 +108,19 @@ function TaskRow({ t, projects, depth = 0, parentTitle }: { t: ThreadRow; projec
               <span class="flex-1 truncate">No project</span>
               {t.projectId === null && <Check size={12} class="text-primary" />}
             </MenuItem>
+            {workspaces.length > 1 && (
+              <>
+                <MenuSeparator />
+                <MenuLabel>Move to workspace</MenuLabel>
+                {workspaces.map((w) => (
+                  <MenuItem key={w.id} disabled={effWsId === w.id} onSelect={() => void moveThreadWorkspace(t.id, w.id)}>
+                    <Layers size={12} class="text-muted-foreground" />
+                    <span class="flex-1 truncate">{w.name}</span>
+                    {effWsId === w.id && <Check size={12} class="text-primary" />}
+                  </MenuItem>
+                ))}
+              </>
+            )}
             <MenuSeparator />
             <MenuItem onSelect={() => void forkThread(t.id)}>
               <GitFork size={12} /> Fork chat
@@ -120,7 +136,7 @@ function TaskRow({ t, projects, depth = 0, parentTitle }: { t: ThreadRow; projec
 }
 
 /** Render a group of threads with forks nested under their parent (when the parent is in the same list). */
-function TaskTree({ list, projects, allThreads }: { list: ThreadRow[]; projects: ProjectInfo[]; allThreads: ThreadRow[] }) {
+function TaskTree({ list, projects, workspaces, allThreads }: { list: ThreadRow[]; projects: ProjectInfo[]; workspaces: WorkspaceInfo[]; allThreads: ThreadRow[] }) {
   const inList = new Set(list.map((t) => t.id))
   const byId = new Map(allThreads.map((t) => [t.id, t]))
   const children = new Map<string, ThreadRow[]>()
@@ -144,7 +160,7 @@ function TaskTree({ list, projects, allThreads }: { list: ThreadRow[]; projects:
     const parentTitle = t.parentId ? byId.get(t.parentId)?.title : undefined
     return (
       <div key={t.id} class="space-y-0.5">
-        <TaskRow t={t} projects={projects} depth={depth} parentTitle={parentTitle} />
+        <TaskRow t={t} projects={projects} workspaces={workspaces} depth={depth} parentTitle={parentTitle} />
         {kids.length > 0 && (
           <div class="ml-3 space-y-0.5 border-l border-border/70 pl-2.5">
             {kids.map((k) => renderNode(k, depth + 1, nextVisited))}
@@ -166,7 +182,13 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
   const activeWs = workspaces.find((w) => w.id === activeWorkspaceId.value) ?? workspaces[0] ?? null
   const wsProjects = activeWs ? tree.projects.filter((p) => p.workspaceId === activeWs.id) : []
   const allProjectIds = new Set(tree.projects.map((p) => p.id))
-  const standaloneTasks = threads.value.filter((t) => !t.projectId || !allProjectIds.has(t.projectId))
+  const wsIds = new Set(workspaces.map((w) => w.id))
+  /** Tasks with no (or a dangling) workspace fall back to the first one. */
+  const effWsId = (t: ThreadRow) => (t.workspaceId && wsIds.has(t.workspaceId) ? t.workspaceId : workspaces[0]?.id ?? null)
+  const standaloneTasks = activeWs
+    ? threads.value.filter((t) => effWsId(t) === activeWs.id && (!t.projectId || !allProjectIds.has(t.projectId)))
+    : threads.value.filter((t) => !t.projectId || !allProjectIds.has(t.projectId))
+  const noneKey = `__none__:${activeWs?.id ?? 'default'}`
   const collapsed = collapsedProjects.value
 
   return (
@@ -311,7 +333,7 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
                   </div>
                   {!isCollapsed && (
                     <div class="mt-0.5 space-y-0.5 pl-1">
-                      <TaskTree list={pThreads} projects={wsProjects} allThreads={threads.value} />
+                      <TaskTree list={pThreads} projects={wsProjects} workspaces={workspaces} allThreads={threads.value} />
                       {!pThreads.length && (
                         <div class="px-2 py-1 text-[11.5px] text-muted-foreground/70">No chats yet</div>
                       )}
@@ -326,11 +348,11 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
                 <div class="group flex items-center gap-1 rounded-md px-1.5 py-1 text-muted-foreground hover:bg-accent/50 hover:text-foreground">
                   <button
                     class="flex min-w-0 flex-1 items-center gap-1.5 text-left"
-                    onClick={() => toggleProjectCollapsed('__none__')}
+                    onClick={() => toggleProjectCollapsed(noneKey)}
                   >
                     <ChevronRight
                       size={12}
-                      class={cn('shrink-0 transition-transform', !collapsed['__none__'] && 'rotate-90')}
+                      class={cn('shrink-0 transition-transform', !collapsed[noneKey] && 'rotate-90')}
                     />
                     <span class="flex-1 truncate text-[12px] font-medium">No project</span>
                   </button>
@@ -342,9 +364,9 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
                     <Plus size={12} />
                   </button>
                 </div>
-                {!collapsed['__none__'] && (
+                {!collapsed[noneKey] && (
                   <div class="mt-0.5 space-y-0.5 pl-1">
-                    <TaskTree list={standaloneTasks} projects={wsProjects} allThreads={threads.value} />
+                    <TaskTree list={standaloneTasks} projects={wsProjects} workspaces={workspaces} allThreads={threads.value} />
                     {!standaloneTasks.length && (
                       <div class="px-2 py-1 text-[11.5px] text-muted-foreground/70">No chats yet</div>
                     )}
