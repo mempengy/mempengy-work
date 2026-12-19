@@ -5,6 +5,7 @@ import { ArtifactStore } from '../src/main/artifacts'
 import { CommentStore } from '../src/main/comments'
 import { artifactTools } from '../src/main/agent/artifact-tools'
 import { flowLinkMarker, parseFlow, parseFlowLink } from '../src/shared/flow'
+import { docLinkMarker, parseDocLink } from '../src/shared/doc-link'
 
 const threads = new ThreadStore(':memory:')
 const t = threads.create('/w', 'm', 'x')
@@ -46,7 +47,9 @@ assert.equal(s.versions(t.id, b.id).length, 50)
 const cs = new CommentStore(threads.db)
 const tools: any = Object.fromEntries(artifactTools(s, cs).map((x: any) => [x.name, x]))
 const cfg = { configurable: { thread_id: t2.id } }
-assert.match(await tools.artifact_create.invoke({ title: 'One', markdown: '# One\nbody' }, cfg), /Created artifact #\d+ "One"/)
+const createdDocMessage = await tools.artifact_create.invoke({ title: 'One', markdown: '# One\nbody' }, cfg)
+assert.match(createdDocMessage, /Created artifact #\d+ "One"/)
+assert.match(createdDocMessage, /\[\[doc:\d+\|One\]\]/)
 assert.match(await tools.artifact_create.invoke({ title: 'Two', markdown: 'x' }, cfg), /Created/)
 assert.match(await tools.artifact_create.invoke({ title: 'two', markdown: 'y' }, cfg), /Replaced/)
 assert.equal((await tools.artifact_list.invoke({}, cfg)).split('\n').length, 2)
@@ -95,6 +98,8 @@ assert.equal(fRow.kind, 'flow')
 assert.equal(fRow.pending, 0)
 assert.deepEqual(parseFlowLink(flowLinkMarker(fRow.id, fRow.title)), { id: fRow.id, title: 'Auth Flow' })
 assert.deepEqual(parseFlowLink(`\\[[flow:${fRow.id}\\|Auth Flow\\]]`), { id: fRow.id, title: 'Auth Flow' })
+assert.deepEqual(parseDocLink(docLinkMarker(one.id, one.title)), { id: one.id, title: 'One' })
+assert.deepEqual(parseDocLink(`\\[[doc:${one.id}\\|One\\]]`), { id: one.id, title: 'One' })
 const moved = parseFlow(s.get(t3.id, fRow.id)!.markdown)
 moved.nodes[0].x = 123
 moved.nodes[0].y = 45

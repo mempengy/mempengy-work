@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils'
 
 /**
  * Clickable preview card for a `kind: 'flow'` artifact.
- * Reused in doc artifacts (BlockNote `flowLink` block) and in chat (inline `[[flow:...]]` links and `flow_create` tool calls).
+ * Reused in doc artifacts (BlockNote `flowLink` block) and in chat for automatic flow tool-result previews.
  */
 export function FlowLinkCard({ flowId, title: fallbackTitle, className }: { flowId: number; title?: string; className?: string }) {
   const tid = activeId.value

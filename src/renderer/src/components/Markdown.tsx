@@ -5,10 +5,9 @@ import remarkGfm from 'remark-gfm'
 import { parseFlowLink } from '../../../shared/flow'
 import { parseA2UILink } from '../../../shared/a2ui'
 import { parseHtmlLink } from '../../../shared/html'
+import { parseDocLink } from '../../../shared/doc-link'
 import { MermaidDiagram } from './MermaidDiagram'
-import { FlowLinkCard } from './FlowLinkCard'
-import { A2UILinkCard } from './A2UILinkCard'
-import { HtmlLinkCard } from './HtmlLinkCard'
+import { ArtifactLink } from './ArtifactLink'
 
 function useIsDark() {
   const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'))
@@ -38,15 +37,17 @@ const makeComponents = (dark: boolean, live: boolean) => ({
       <table {...p} />
     </div>
   ),
-  // Render standalone [[flow:<id>|<title>]], [[a2ui:<id>|<title>]], [[html:<id>|<title>]] lines as interactive preview cards.
+  // Render standalone artifact markers as compact links in chat; document artifacts retain their full preview blocks.
   p: ({ node: _n, children, ...p }: any) => {
     const raw = textFromChildren(children)
     const flowLink = parseFlowLink(raw)
-    if (flowLink) return <FlowLinkCard flowId={flowLink.id} title={flowLink.title} />
+    if (flowLink) return <ArtifactLink artifactId={flowLink.id} kind="flow" title={flowLink.title} />
     const a2uiLink = parseA2UILink(raw)
-    if (a2uiLink) return <A2UILinkCard a2uiId={a2uiLink.id} title={a2uiLink.title} />
+    if (a2uiLink) return <ArtifactLink artifactId={a2uiLink.id} kind="a2ui" title={a2uiLink.title} />
     const htmlLink = parseHtmlLink(raw)
-    if (htmlLink) return <HtmlLinkCard htmlId={htmlLink.id} title={htmlLink.title} />
+    if (htmlLink) return <ArtifactLink artifactId={htmlLink.id} kind="html" title={htmlLink.title} />
+    const docLink = parseDocLink(raw)
+    if (docLink) return <ArtifactLink artifactId={docLink.id} kind="doc" title={docLink.title} />
     return <p {...p}>{children}</p>
   },
   // Render fenced ```mermaid inline once streaming completes (avoid flashing parse errors mid-stream).

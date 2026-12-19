@@ -3,6 +3,7 @@ import { z } from 'zod'
 import type { ArtifactStore } from '../artifacts'
 import type { CommentStore } from '../comments'
 import { buildOutline, fillSection, pendingCount } from '../../shared/outline'
+import { docLinkMarker } from '../../shared/doc-link'
 import { flowLinkMarker, parseFlow, serializeFlow } from '../../shared/flow'
 import { A2UI_COMPONENT_TYPES, a2uiLinkMarker, parseA2UI, serializeA2UI } from '../../shared/a2ui'
 import { htmlLinkMarker, validateHtml } from '../../shared/html'
@@ -58,11 +59,11 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore) {
       const a = store.create(t, title, markdown)
       const made = store.list(t).length > before
       const left = pendingCount(a.markdown)
-      return `${made ? 'Created' : 'Replaced'} artifact #${a.id} "${a.title}" (version ${a.version}).${left ? ` ${left} sections are pending: write them one by one with artifact_section.` : ''}`
+      return `${made ? 'Created' : 'Replaced'} artifact #${a.id} "${a.title}" (version ${a.version}). If you link this document in chat, put ${docLinkMarker(a.id, a.title)} alone on a line.${left ? ` ${left} sections are pending: write them one by one with artifact_section.` : ''}`
     }), {
       name: 'artifact_create',
       description:
-        'Create an artifact, the deliverable the user reads and edits beside the chat (a report, brief, plan, summary), in GitHub-flavored Markdown: headings, lists, tables, code blocks, bold. Inside docs, draw inline diagrams (flowcharts, sequence, ER, state, class, Gantt) with fenced ```mermaid code blocks. Small contextual visuals never go into docs or chat as fenced code: show one in chat with a2ui_show, and put one inside a doc by creating it with a2ui_create (or a2ui_show plus a2ui_create) and placing [[a2ui:<id>|<title>]] on its own line. For standalone artifacts: use flow_create for pan/zoom node-and-edge diagrams (link with [[flow:<id>|<title>]]), a2ui_create for standalone structured visual artifacts/wireframes (link with [[a2ui:<id>|<title>]]), and html_create for standalone Canvases (bespoke freeform visual designs/prototypes rendered in a sandboxed iframe; link with [[html:<id>|<title>]]). Use artifact_create for substantial written output instead of pasting it in chat. A task can have several artifacts: a new title makes a new one, and a title that already exists for the same kind (doc/flow/a2ui/html) replaces that artifact. Prefer artifact_edit for small changes. For anything longer than a couple of sections, pass an outline instead of markdown: the document appears with every section marked pending, and you then write each section with artifact_section so the user watches it take shape.',
+        'Create an artifact, the deliverable the user reads and edits beside the chat (a report, brief, plan, summary), in GitHub-flavored Markdown: headings, lists, tables, code blocks, bold. Inside docs, draw inline diagrams (flowcharts, sequence, ER, state, class, Gantt) with fenced ```mermaid code blocks. Small contextual visuals never go into docs or chat as fenced code: show one in chat with a2ui_show, and put one inside a doc by creating it with a2ui_create (or a2ui_show plus a2ui_create) and placing [[a2ui:<id>|<title>]] on its own line. For standalone artifacts: use flow_create for pan/zoom node-and-edge diagrams (link with [[flow:<id>|<title>]]), a2ui_create for standalone structured visual artifacts/wireframes (link with [[a2ui:<id>|<title>]]), and html_create for standalone Canvases (bespoke freeform visual designs/prototypes rendered in a sandboxed iframe; link with [[html:<id>|<title>]]). In chat, link documents with [[doc:<id>|<title>]] and visuals with their matching marker on its own line; these render as compact clickable links. The same visual markers inside documents render as preview cards. Use artifact_create for substantial written output instead of pasting it in chat. A task can have several artifacts: a new title makes a new one, and a title that already exists for the same kind (doc/flow/a2ui/html) replaces that artifact. Prefer artifact_edit for small changes. For anything longer than a couple of sections, pass an outline instead of markdown: the document appears with every section marked pending, and you then write each section with artifact_section so the user watches it take shape.',
       schema: z.object({
         title: z.string().describe('Short document title'),
         markdown: z.string().optional().describe('The full document in Markdown. Omit when giving an outline.'),
@@ -75,7 +76,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore) {
       if (!a) throw new Error('There is no artifact yet.')
       const next = store.write(t, a.id, undefined, fillSection(a.markdown, heading, markdown))
       const left = pendingCount(next.markdown)
-      return `Wrote "${heading}" in artifact #${next.id} (version ${next.version}). ${left ? `${left} sections still pending.` : 'No sections pending.'}`
+      return `Wrote "${heading}" in artifact #${next.id} (version ${next.version}). Link it in chat with ${docLinkMarker(next.id, next.title)} on its own line. ${left ? `${left} sections still pending.` : 'No sections pending.'}`
     }), {
       name: 'artifact_section',
       description: 'Write the body of one pending section of an artifact, by its heading text. Do not repeat the heading in markdown. Works only on sections still marked pending, so it never overwrites what the user wrote; use artifact_edit for changes to written text. Fill sections top to bottom.',
@@ -87,10 +88,10 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore) {
       const before = store.list(t).length
       const a = store.create(t, title, json, 'flow')
       const made = store.list(t).length > before
-      return `${made ? 'Created' : 'Replaced'} flow artifact #${a.id} "${a.title}" (version ${a.version}). Link it inside a doc artifact on its own line as: ${flowLinkMarker(a.id, a.title)}`
+      return `${made ? 'Created' : 'Replaced'} flow artifact #${a.id} "${a.title}" (version ${a.version}). Link it in chat or a doc with ${flowLinkMarker(a.id, a.title)} on its own line.`
     }), {
       name: 'flow_create',
-      description: 'Create an interactive React Flow diagram artifact (nodes and edges with automatic layout). Users can pan, zoom, and drag nodes to rearrange them. You do not need to supply x/y coordinates. After creating it, you can embed a clickable link card inside any doc artifact by placing [[flow:<id>|<title>]] on its own line.',
+      description: 'Create an interactive React Flow diagram artifact (nodes and edges with automatic layout). Users can pan, zoom, and drag nodes to rearrange them. You do not need to supply x/y coordinates. Link it in chat or in a doc by placing [[flow:<id>|<title>]] on its own line; chat renders a compact link and docs render a preview card.',
       schema: z.object({
         title: z.string().describe('Short diagram title'),
         direction: z.enum(['LR', 'TB', 'RL', 'BT']).optional().describe('Layout direction (default LR)'),
@@ -117,7 +118,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore) {
       })
       const json = serializeFlow({ direction, nodes: mergedNodes, edges })
       const next = store.write(t, cur.id, title, json, 'flow')
-      return `Updated flow artifact #${next.id} "${next.title}" (version ${next.version}).`
+      return `Updated flow artifact #${next.id} "${next.title}" (version ${next.version}). Link it in chat or a doc with ${flowLinkMarker(next.id, next.title)} on its own line.`
     }), {
       name: 'flow_update',
       description: 'Update an existing flow artifact. Existing node positions are kept for nodes with matching ids unless reset_layout is true.',
@@ -136,10 +137,10 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore) {
       const before = store.list(t).length
       const a = store.create(t, title, json, 'a2ui')
       const made = store.list(t).length > before
-      return `${made ? 'Created' : 'Replaced'} visual artifact #${a.id} "${a.title}" (version ${a.version}). Link it inside a doc artifact on its own line as: ${a2uiLinkMarker(a.id, a.title)}`
+      return `${made ? 'Created' : 'Replaced'} visual artifact #${a.id} "${a.title}" (version ${a.version}). Link it in chat or a doc with ${a2uiLinkMarker(a.id, a.title)} on its own line.`
     }), {
       name: 'a2ui_create',
-      description: `Create a standalone structured visual artifact (wireframe, form, dashboard, settings screen, or interactive widget) that the user opens in its own tab, with version history. Uses only allowlisted native components styled with the app theme—no raw HTML/CSS/JS needed. Use it when the visual is the deliverable (the user asked for a UI/dashboard/form/screen/wireframe/mockup), when it is large (more than about a dozen components or has multiple tabs/sections), or when the user will likely iterate on it. For a quick, small contextual visual in chat, call a2ui_show instead. To embed this visual inside a doc artifact, place [[a2ui:<id>|<title>]] on its own line in the doc—never duplicate the same visual in both forms. For bespoke visual mockups (custom brand styling, landing pages, gradients, custom SVGs), use html_create instead. Component types: ${A2UI_COMPONENT_TYPES.join(', ')}. Surface shape: { root: "<id>", components: [{ id, type, children?, props?, action? }], data?: { ... } }.`,
+      description: `Create a standalone structured visual artifact (wireframe, form, dashboard, settings screen, or interactive widget) that the user opens in its own tab, with version history. Uses only allowlisted native components styled with the app theme—no raw HTML/CSS/JS needed. Use it when the visual is the deliverable (the user asked for a UI/dashboard/form/screen/wireframe/mockup), when it is large (more than about a dozen components or has multiple tabs/sections), or when the user will likely iterate on it. For a quick, small contextual visual in chat, call a2ui_show instead. Link it in chat or inside a doc with [[a2ui:<id>|<title>]] on its own line; chat renders a compact link and docs render a preview card. For bespoke visual mockups (custom brand styling, landing pages, gradients, custom SVGs), use html_create instead. Component types: ${A2UI_COMPONENT_TYPES.join(', ')}. Surface shape: { root: "<id>", components: [{ id, type, children?, props?, action? }], data?: { ... } }.`,
       schema: z.object({
         title: z.string().describe('Short UI title'),
         root: z.string().describe('Id of the root component'),
@@ -175,7 +176,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore) {
       const nextSurface = { root, components, data: data ?? prevData }
       const json = serializeA2UI(nextSurface as any)
       const next = store.write(t, cur.id, title, json, 'a2ui')
-      return `Updated A2UI artifact #${next.id} "${next.title}" (version ${next.version}).`
+      return `Updated A2UI artifact #${next.id} "${next.title}" (version ${next.version}). Link it in chat or a doc with ${a2uiLinkMarker(next.id, next.title)} on its own line.`
     }), {
       name: 'a2ui_update',
       description: 'Update an existing A2UI artifact with a new component tree (and optional data model; preserves existing data if omitted).',
@@ -193,10 +194,10 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore) {
       const before = store.list(t).length
       const a = store.create(t, title, content, 'html')
       const made = store.list(t).length > before
-      return `${made ? 'Created' : 'Replaced'} canvas #${a.id} "${a.title}" (version ${a.version}). Link it inside a doc artifact on its own line as: ${htmlLinkMarker(a.id, a.title)}`
+      return `${made ? 'Created' : 'Replaced'} canvas #${a.id} "${a.title}" (version ${a.version}). Link it in chat or a doc with ${htmlLinkMarker(a.id, a.title)} on its own line.`
     }), {
       name: 'html_create',
-      description: 'Create a standalone Canvas rendered in a sandboxed iframe with a strict CSP (no network access, no external CDNs, no remote images/fonts). Use this for bespoke visual designs: custom landing pages, marketing heroes, brand explorations, custom CSS layouts, inline SVG art, and interactive prototypes with vanilla JS. Always inline all CSS (<style>), SVG icons, and JS (<script>); use system font stacks. For structured, theme-consistent product wireframes, forms, or dashboards—or UI embedded directly inside a doc or chat—prefer a2ui_create or fenced ```a2ui blocks instead. Link inside a doc on its own line as [[html:<id>|<title>]].',
+      description: 'Create a standalone Canvas rendered in a sandboxed iframe with a strict CSP (no network access, no external CDNs, no remote images/fonts). Use this for bespoke visual designs: custom landing pages, marketing heroes, brand explorations, custom CSS layouts, inline SVG art, and interactive prototypes with vanilla JS. Always inline all CSS (<style>), SVG icons, and JS (<script>); use system font stacks. For structured, theme-consistent product wireframes, forms, or dashboards—or UI embedded directly inside a doc or chat—prefer a2ui_create or fenced ```a2ui blocks instead. Link it in chat or inside a doc with [[html:<id>|<title>]] on its own line; chat renders a compact link and docs render a preview card.',
       schema: z.object({
         title: z.string().describe('Short mockup title'),
         html: z.string().describe('Self-contained HTML document (or fragment) with inline CSS/SVG and optional vanilla JS. No external URLs or CDNs.')
@@ -208,7 +209,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore) {
       if (!cur) throw new Error('There is no canvas artifact yet. Call html_create first.')
       if (cur.kind !== 'html') throw new Error(`Artifact #${cur.id} "${cur.title}" is a ${cur.kind}, not a canvas.`)
       const next = store.write(t, cur.id, title, validateHtml(html), 'html')
-      return `Updated canvas #${next.id} "${next.title}" (version ${next.version}).`
+      return `Updated canvas #${next.id} "${next.title}" (version ${next.version}). Link it in chat or a doc with ${htmlLinkMarker(next.id, next.title)} on its own line.`
     }), {
       name: 'html_update',
       description: 'Replace the content of an existing Canvas artifact (previous version is saved in history). For small edits, you can also use artifact_edit.',
@@ -238,10 +239,11 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore) {
     }),
     tool(safe(async ({ artifact_id, old_text, new_text }, cfg) => {
       const a = store.edit(threadOf(cfg), artifact_id, old_text, new_text)
-      return `Artifact #${a.id} updated to version ${a.version}.`
+      const link = a.kind === 'flow' ? flowLinkMarker(a.id, a.title) : a.kind === 'a2ui' ? a2uiLinkMarker(a.id, a.title) : a.kind === 'html' ? htmlLinkMarker(a.id, a.title) : docLinkMarker(a.id, a.title)
+      return `Artifact #${a.id} updated to version ${a.version}. Link it in chat with ${link} on its own line.`
     }), {
       name: 'artifact_edit',
-      description: 'Replace one exact piece of an artifact\'s text with new text. old_text must appear exactly once; include surrounding text if needed. To append, replace the last line with itself plus the new content.',
+      description: 'Replace one exact piece of an artifact\'s text with new text. old_text must appear exactly once; include surrounding text if needed. To append, replace the last line with itself plus the new content. When linking the updated document in chat, use [[doc:<id>|<title>]] alone on a line.',
       schema: z.object({ artifact_id: idArg, old_text: z.string(), new_text: z.string() })
     }),
     tool(safe(async (_i, cfg) => {
