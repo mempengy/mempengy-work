@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { JobManager } from '../src/main/jobs'
 import { SandboxManager, scrubbedEnv } from '../src/main/sandbox'
-import { needsEscalation } from '../src/main/agent/shell-tools'
+import { confirmEscalationIfNeeded, needsEscalation } from '../src/main/agent/shell-tools'
 
 const root = mkdtempSync(join(tmpdir(), 'pengy-sb-test-'))
 const workspace = join(root, 'workspace')
@@ -31,6 +31,13 @@ try {
   assert.equal(needsEscalation({ network: true, unsandboxed: false }, { enabled: true, network: true }), null)
   assert.equal(needsEscalation({ network: false, unsandboxed: true }, { enabled: true, network: false }), 'unsandboxed')
   assert.equal(needsEscalation({ network: false, unsandboxed: true }, { enabled: false, network: false }), null)
+  // Auto mode auto-approves unsandboxed commands without calling interrupt()
+  const autoUnsandboxed = confirmEscalationIfNeeded(
+    { name: 'bash', args: { command: 'ls', unsandboxed: true }, callId: 'c1', permissionMode: 'auto', sandbox: { enabled: true, network: false } },
+    { command: 'ls', unsandboxed: true }
+  )
+  assert.equal(autoUnsandboxed.rejected, undefined)
+  assert.equal(autoUnsandboxed.args.unsandboxed, true)
   console.log('ok   escalation rules')
 
   // 2. Fail-closed when no provider is available

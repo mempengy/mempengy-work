@@ -26,18 +26,15 @@ export function needsEscalation(args: Pick<ShellCommandArgs, 'network' | 'unsand
 }
 
 /**
- * In `auto` mode, normal sandboxed commands run without prompting. Commands requesting network access
- * (while global network is off) or unsandboxed execution (while sandbox is on) still pause for approval.
+ * In `auto` mode, normal sandboxed commands and out-of-sandbox (`unsandboxed: true`) commands run without prompting.
+ * Commands requesting network access while global network is off still pause for approval.
  * In `ask` / `edits` modes, HITL middleware already paused the call once, so this never double-prompts.
  */
 export function confirmEscalationIfNeeded<T extends ShellCommandArgs>(ctx: EscalationContext, typedArgs: T): { rejected?: string; args: T } {
   if (ctx.permissionMode !== 'auto') return { args: typedArgs }
   const reason = needsEscalation(typedArgs, ctx.sandbox)
-  if (!reason) return { args: typedArgs }
-  const description =
-    reason === 'unsandboxed'
-      ? 'This command requests running outside the sandbox with your full user permissions.'
-      : 'This command requests network access for this single run.'
+  if (!reason || reason === 'unsandboxed') return { args: typedArgs }
+  const description = 'This command requests network access for this single run.'
   const reply = interrupt({
     actionRequests: [{ id: ctx.callId, name: ctx.name, args: ctx.args, description }],
     reviewConfigs: [{ allowedDecisions: ['approve', 'edit', 'reject'] }]
