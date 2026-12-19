@@ -30,7 +30,7 @@ import { activeId, activeProject, baseName, invoke } from '@/state'
 import { filesTick, stateOf } from '@/agent'
 import { diffLines } from '@/lib/diff'
 import type { FileChange, FileNode } from '../../../shared/ipc'
-import { CHAT_MIN, clamp, dragging, overlays, PANE, paneOpen, paneW, setPane, sidebarW } from '@/layout'
+import { CHAT_MIN, clamp, dragging, overlays, PANE, paneOpen, paneW, sidebarW } from '@/layout'
 import { docList, useDocSync } from '@/docs'
 import { jobs, jobsOf, killJob, runningJobs } from '@/jobs'
 import { browserInfo, browserLabel, closeBrowserView, navigateTab } from '@/browser'
@@ -321,6 +321,68 @@ const tabMeta = (t: Tab): { icon: typeof FileText; fallback: string } =>
                 ? { icon: ListTodo, fallback: 'Background tasks' }
                 : { icon: Files, fallback: 'Files' }
 
+/** The empty pane: the tabs you can open, mirroring the + menu. */
+function EmptyState({ id }: { id: string }) {
+  const lay = layoutOf(id)
+  const row = 'flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground'
+  const head = 'px-2.5 pb-1 pt-2 text-[11px] font-medium text-muted-foreground'
+  const all = [...docList.value].sort((a, b) => b.updatedAt - a.updatedAt)
+  const items = (kind: 'doc' | 'flow' | 'a2ui' | 'html') =>
+    all.filter((d) => d.kind === kind).map((d) => ({ t: { k: kind, id: d.id } as Tab, icon: kind === 'flow' ? Workflow : kind === 'a2ui' ? LayoutGrid : kind === 'html' ? Monitor : FileText, label: d.title }))
+  const groups = [
+    { label: 'Documents', items: items('doc') },
+    { label: 'Flows', items: items('flow') },
+    { label: 'Visual artifacts', items: items('a2ui') },
+    { label: 'Canvases', items: items('html') }
+  ]
+  const hasArtifacts = groups.some((g) => g.items.length > 0)
+  return (
+    <div class="enter-soft flex h-full flex-col items-center justify-center gap-3 px-8 text-center">
+      <div class="text-sm font-medium">Nothing open</div>
+      <div class="no-scrollbar max-h-full w-64 overflow-y-auto rounded-lg text-left">
+        {!hasArtifacts && <div class="px-2.5 text-xs text-muted-foreground">None yet. Ask Pengy to write one.</div>}
+        {groups.filter((g) => g.items.length > 0).map((g) => (
+          <div key={g.label}>
+            <div class={head}>{g.label}</div>
+            {g.items.map((it) => (
+              <button key={keyOf(it.t)} class={row} title={it.label} onClick={() => openTab(id, it.t)}>
+                <it.icon size={14} class="shrink-0" />
+                <span class="min-w-0 flex-1 truncate">{it.label}</span>
+              </button>
+            ))}
+          </div>
+        ))}
+        <div class={head}>Open</div>
+        <button class={row} onClick={() => openTab(id, { k: 'browser', id: `b_${Math.random().toString(16).slice(2, 8)}` })}>
+          <Globe size={14} class="shrink-0" />
+          <span class="flex-1">New browser tab</span>
+        </button>
+        <button class={row} onClick={() => openTab(id, { k: 'files' })}>
+          <Files size={14} class="shrink-0" />
+          <span class="flex-1">Files</span>
+        </button>
+        <button class={row} onClick={() => openTab(id, { k: 'jobs' })}>
+          <ListTodo size={14} class="shrink-0" />
+          <span class="flex-1">Background tasks</span>
+          {runningJobs(id) > 0 && <span class="rounded-full bg-primary px-1.5 text-[10px] text-primary-foreground">{runningJobs(id)}</span>}
+        </button>
+        {lay.closed.length > 0 && (
+          <>
+            <div class={head}>Recently closed</div>
+            {lay.closed.slice(0, 5).map((t) => (
+              <button key={keyOf(t)} class={row} title={labelOf(t)} onClick={() => openTab(id, t)}>
+                <Undo2 size={14} class="shrink-0 text-muted-foreground" />
+                <span class="min-w-0 flex-1 truncate">{labelOf(t)}</span>
+              </button>
+            ))}
+          </>
+        )}
+      </div>
+      <div class="text-xs text-muted-foreground">Shift+Cmd+T reopens the last tab you closed.</div>
+    </div>
+  )
+}
+
 /** A sub-agent's tab is named after the task it was given. */
 const traceLabel = (callId: string): string => {
   const d = String(findTask(stateOf(activeId.value), callId)?.args.description ?? '').replace(/\s+/g, ' ').trim()
@@ -487,15 +549,6 @@ export function RightPane({ open, dark, sidebarOpen }: { open: boolean; dark: bo
     } else setInd((i) => ({ ...i, w: 0 }))
   }, [lay.active, lay.open.length, docList.value, w])
 
-  // Closing the last tab collapses the pane at once, however the tab went (the x, a deleted document, the agent closing a page).
-  // Only that transition does: opening an empty pane by hand to pick a tab must keep working.
-  const count = useRef<{ id: string | null; n: number }>({ id, n: lay.open.length })
-  useEffect(() => {
-    const prev = count.current
-    count.current = { id, n: lay.open.length }
-    if (prev.id === id && prev.n > 0 && lay.open.length === 0) setPane(id, false)
-  }, [id, lay.open.length])
-
   // Shift+Cmd+T brings back the last closed tab, like a browser.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -612,12 +665,7 @@ export function RightPane({ open, dark, sidebarOpen }: { open: boolean; dark: bo
             {active?.k === 'file' && <FilePreview key={active.id} path={active.id} />}
             {active?.k === 'files' && <FilesTab />}
             {active?.k === 'jobs' && <JobsTab />}
-            {!active && (
-              <div class="enter-soft flex h-full flex-col items-center justify-center gap-1 px-8 text-center">
-                <div class="text-sm font-medium">Nothing open</div>
-                <div class="text-xs text-muted-foreground">Use + to open a document, the browser or files. Shift+Cmd+T reopens the last tab you closed.</div>
-              </div>
-            )}
+            {!active && id && <EmptyState id={id} />}
           </div>
         </div>
       </div>
