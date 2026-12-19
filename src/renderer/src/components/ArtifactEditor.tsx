@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils'
 import { CommentsLayer, CommentsPanel, currentDoc, loadComments } from './Comments'
 import { MermaidDiagram } from './MermaidDiagram'
 import { FlowLinkCard } from './FlowLinkCard'
-import { A2UISurfaceView } from './A2UISurfaceView'
+import { A2UISurfaceView, A2UISkeleton } from './A2UISurfaceView'
 import { A2UILinkCard } from './A2UILinkCard'
 import { HtmlLinkCard } from './HtmlLinkCard'
 import { a2uiLinkMarker, parseA2UILink } from '../../../shared/a2ui'
@@ -92,7 +92,7 @@ const A2UIBlock = createReactBlockSpec(
     content: 'none'
   },
   {
-    render: (props) => <A2UISurfaceView code={props.block.props.code} inline />
+    render: (props) => <A2UISurfaceView code={props.block.props.code} inline pending={docStreaming.value} />
   }
 )
 
@@ -127,6 +127,8 @@ const schema = BlockNoteSchema.create({
 export const historyOpen = signal(false)
 /** Bumped when the agent may have changed an artifact. */
 export const artifactTick = signal(0)
+/** True while an artifact section is streaming in; streamed ```a2ui blocks show a loading skeleton instead of a parse error. */
+export const docStreaming = signal(false)
 
 /** Set by the mounted editor: writes any unsaved typing to the store now. */
 let flush: (() => Promise<void>) | null = null
@@ -334,6 +336,7 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
     if (changed === null) return
     const streamed = streaming.current
     streaming.current = false
+    docStreaming.value = false
     // What the editor now holds counts as saved, so applying the agent's text never saves back over a newer write.
     last.current = await toMarkdown(editor)
     requestAnimationFrame(() => {
@@ -357,7 +360,11 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
   // A section the agent is still writing: lay its text so far over the stored document. Never saved; the finished write replaces it.
   const d = draft.value
   useEffect(() => {
-    if (!d || d.threadId !== id || (d.artifactId && d.artifactId !== docId) || !base.current) return
+    if (!d) {
+      docStreaming.value = false // the section write ended; blocks that failed to parse now show their error
+      return
+    }
+    if (d.threadId !== id || (d.artifactId && d.artifactId !== docId) || !base.current) return
     // Only whole words are shown, as in the chat; the last, possibly half-typed word waits for the next update.
     const text = d.markdown.replace(/\S+$/, '')
     if (!text.trim()) return
@@ -371,6 +378,7 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
     void applyMarkdown(editor, md, () => mine !== seq.current).then(async (changed) => {
       if (changed === null) return
       streaming.current = true
+      docStreaming.value = true
       last.current = await toMarkdown(editor) // counts as saved, so it is never written back
       requestAnimationFrame(() => {
         measure()

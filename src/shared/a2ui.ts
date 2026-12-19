@@ -2,6 +2,8 @@
 // and inline ```a2ui fenced blocks inside doc artifacts / chat messages.
 // Inspired by Google's A2UI protocol (flat component list + data model + @path bindings).
 
+import { jsonrepair } from 'jsonrepair'
+
 export type A2UIComponentType =
   | 'Column'
   | 'Row'
@@ -134,7 +136,12 @@ export function parseA2UI(json: string): A2UISurface {
   try {
     parsed = JSON.parse(json)
   } catch (e: any) {
-    throw new Error(`Invalid A2UI JSON: ${e?.message ?? e}`)
+    // Models emitting fenced blocks make predictable JSON mistakes; repair once before giving up.
+    try {
+      parsed = JSON.parse(jsonrepair(json))
+    } catch {
+      throw new Error(`Invalid A2UI JSON: ${e?.message ?? e}`)
+    }
   }
   return validateA2UI(parsed as A2UISurface)
 }

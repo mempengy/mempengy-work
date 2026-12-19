@@ -42,6 +42,30 @@ ok('a2ui rejects missing child reference', () => {
   assert.throws(() => parseA2UI(JSON.stringify({ root: 'r', components: [{ id: 'r', type: 'Column', children: ['ghost'] }] })), /unknown child/i)
 })
 
+ok('a2ui repairs unescaped quotes inside string values', () => {
+  const broken = `{"root":"r","components":[{"id":"r","type":"Text","props":{"text":"He said "hello" and left"}}]}`
+  const parsed = parseA2UI(broken)
+  assert.equal((parsed.components[0].props as any).text, 'He said "hello" and left')
+})
+
+ok('a2ui repairs trailing commas, single quotes, unquoted keys, and fences', () => {
+  const broken = "```json\n{'root': 'r', components: [{'id': 'r', 'type': 'Stat', 'props': {'label': 'Q1', 'value': 3,}},]}\n```"
+  const parsed = parseA2UI(broken)
+  assert.equal(parsed.root, 'r')
+  assert.equal((parsed.components[0].props as any).label, 'Q1')
+})
+
+ok('a2ui repairs truncated surfaces', () => {
+  const broken = '{"root":"r","components":[{"id":"r","type":"Card","props":{"title":"Dash'
+  const parsed = parseA2UI(broken)
+  assert.equal(parsed.root, 'r')
+  assert.equal((parsed.components[0].props as any).title, 'Dash')
+})
+
+ok('a2ui still rejects hopeless JSON with the original message', () => {
+  assert.throws(() => parseA2UI('{:"'), /Invalid A2UI JSON/)
+})
+
 ok('a2ui data path get/set', () => {
   const d1 = { user: { name: 'Ada', role: 'admin' } }
   assert.equal(getAtPath(d1, '@user.role'), 'admin')

@@ -7,7 +7,7 @@ import { parseA2UILink } from '../../../shared/a2ui'
 import { parseHtmlLink } from '../../../shared/html'
 import { MermaidDiagram } from './MermaidDiagram'
 import { FlowLinkCard } from './FlowLinkCard'
-import { A2UISurfaceView } from './A2UISurfaceView'
+import { A2UISurfaceView, A2UISkeleton } from './A2UISurfaceView'
 import { A2UILinkCard } from './A2UILinkCard'
 import { HtmlLinkCard } from './HtmlLinkCard'
 
@@ -50,7 +50,7 @@ const makeComponents = (dark: boolean, live: boolean) => ({
     if (htmlLink) return <HtmlLinkCard htmlId={htmlLink.id} title={htmlLink.title} />
     return <p {...p}>{children}</p>
   },
-  // Render fenced ```mermaid and ```a2ui blocks inline once streaming completes (avoid flashing parse errors mid-stream).
+  // Render fenced ```mermaid inline once streaming completes (avoid flashing parse errors mid-stream); ```a2ui blocks show a loading skeleton while streaming, never the raw JSON.
   pre: ({ node, children, ...p }: any) => {
     const codeNode = node?.children?.[0]
     const cls = codeNode?.properties?.className
@@ -68,16 +68,9 @@ const makeComponents = (dark: boolean, live: boolean) => ({
       )
     }
     if (hasLang('a2ui')) {
+      if (live) return <A2UISkeleton />
       const code = String(codeNode?.children?.[0]?.value ?? textFromChildren(children)).replace(/\n$/, '')
-      if (!live) return <A2UISurfaceView code={code} inline />
-      return (
-        <div class="my-2 overflow-hidden rounded-lg border bg-card">
-          <div class="border-b bg-muted/40 px-3 py-1.5 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Visual · building…</div>
-          <pre class="!m-0 !rounded-none !border-0">
-            <code>{code}</code>
-          </pre>
-        </div>
-      )
+      return <A2UISurfaceView code={code} inline />
     }
     return <pre {...p}>{children}</pre>
   }
