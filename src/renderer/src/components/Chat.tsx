@@ -495,6 +495,7 @@ export function AskPanel({ b, threadId }: { b: Extract<Block, { kind: 'ask' }>; 
   }
   const last = step === n - 1
   const send = () => void (threadId ? answerThreadQuestions(threadId, b.callId, b.questions.map((qq, i) => ({ question: qq.question, selected: sel[i], text: own[i].trim() || undefined }))) : answerQuestions(b.callId, b.questions.map((qq, i) => ({ question: qq.question, selected: sel[i], text: own[i].trim() || undefined }))))
+  const skip = () => void (threadId ? answerThreadQuestions(threadId, b.callId, null) : answerQuestions(b.callId, null))
   const next = () => (last ? send() : setStep(step + 1))
 
   return (
@@ -578,7 +579,7 @@ export function AskPanel({ b, threadId }: { b: Extract<Block, { kind: 'ask' }>; 
             ))}
           </div>
         )}
-        <Button size="sm" variant="ghost" class={n > 1 ? '' : 'mr-auto'} onClick={() => void answerQuestions(b.callId, null)}>Skip</Button>
+        <Button size="sm" variant="ghost" class={n > 1 ? '' : 'mr-auto'} onClick={skip}>Skip</Button>
         {step > 0 && <Button size="sm" variant="outline" onClick={() => setStep(step - 1)}>Back</Button>}
         <Button size="sm" disabled={last ? !b.questions.every((_, i) => answered(i)) : !answered(step)} onClick={next}>
           {last ? 'Send answers' : 'Next'}

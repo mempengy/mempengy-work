@@ -49,6 +49,7 @@ import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from './ui/menu'
 import { Blocks, AskPanel } from './Chat'
+import { useStickToBottom } from './ui/motion'
 import { withQuotes } from '@/quotes'
 import type { Block } from '@/transcript'
 
@@ -359,6 +360,7 @@ function SideChatPane({ parentId, threadId }: { parentId: string; threadId: stri
   const [source, setSource] = useState<SideChatInfo['source'] | null>(null)
   const [sourceLoaded, setSourceLoaded] = useState(false)
   const [draft, setDraft] = useState('')
+  const { ref: scrollRef } = useStickToBottom<HTMLDivElement>()
   const st = stateOf(threadId)
   const row = threads.value.find((t) => t.id === threadId)
   useEffect(() => { void ensureLoaded(threadId) }, [threadId])
@@ -393,7 +395,7 @@ function SideChatPane({ parentId, threadId }: { parentId: string; threadId: stri
           {source.quote && <div class="mt-1 line-clamp-3 border-l-2 border-primary/40 pl-2 text-xs text-muted-foreground">{source.quote}</div>}
         </div>
       )}
-      <div class="scroll-y min-h-0 flex-1">
+      <div ref={scrollRef} class="scroll-y min-h-0 flex-1">
         {st.blocks.length === 0 ? (
           <div class="grid h-full place-items-center px-6 text-center">
             <div class="text-sm text-muted-foreground">Ask a question about this conversation.</div>
@@ -415,7 +417,7 @@ function SideChatPane({ parentId, threadId }: { parentId: string; threadId: stri
             class="max-h-36 min-h-10 flex-1 resize-none bg-transparent px-1 py-1 text-[13px] outline-none placeholder:text-muted-foreground disabled:opacity-60"
             onInput={(e) => setDraft((e.target as HTMLTextAreaElement).value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); submit() }
+              if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit() }
             }}
           />
           {busy ? (
@@ -424,7 +426,7 @@ function SideChatPane({ parentId, threadId }: { parentId: string; threadId: stri
             <Button size="icon" disabled={!sourceLoaded || !draft.trim()} title="Send" onClick={submit}><ArrowRight size={14} /></Button>
           )}
         </div>
-        <div class="mt-1 px-1 text-[10px] text-muted-foreground">⌘↵ to send</div>
+        <div class="mt-1 px-1 text-[10px] text-muted-foreground">Enter to send · Shift+Enter for a new line</div>
       </div>
     </div>
   )
