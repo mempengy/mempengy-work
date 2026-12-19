@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync, existsSync, renameSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
-import type { ModelEntry, ProviderId, PublicSettings, SearchProviderId, SettingsPatch } from '../shared/ipc'
+import type { CustomProvider, ModelEntry, ProviderId, PublicSettings, SearchProviderId, SettingsPatch } from '../shared/ipc'
 import { PROVIDERS, SEARCH_PROVIDERS } from '../shared/ipc'
 import type { PermissionMode, SandboxConfig } from '../shared/events'
 
@@ -13,6 +14,8 @@ export interface Cipher {
 
 interface Stored {
   ollamaUrl: string
+  /** User-added OpenAI-compatible providers. */
+  customProviders: CustomProvider[]
   models: ModelEntry[]
   activeModel: string
   workspace: string | null
@@ -32,6 +35,7 @@ interface Stored {
 
 const DEFAULTS: Stored = {
   ollamaUrl: 'http://127.0.0.1:11434',
+  customProviders: [],
   models: [], // nothing is available until a provider is connected
   activeModel: '',
   workspace: null,
@@ -80,9 +84,12 @@ export class Settings {
     }
   }
 
-  /** A model is offered only while its provider is connected (has a key; Ollama needs none). The active model must be one of them. */
+  /** A model is offered only while its provider is connected (has a key; Ollama needs none; customs must exist too). The active model must be one of them. */
   private normalize() {
-    this.data.models = this.data.models.filter((m) => !PROVIDERS.find((p) => p.id === m.provider)?.needsKey || !!this.secrets[m.provider])
+    this.data.models = this.data.models.filter((m) => {
+      if (PROVIDERS.find((p) => p.id === m.provider)) return m.provider === 'ollama' || !!this.secrets[m.provider]
+      return this.data.customProviders.some((c) => c.id === m.provider && !!this.secrets[c.id])
+    })
     const key = (m: ModelEntry) => `${m.provider}:${m.id}`
     if (!this.data.models.some((m) => key(m) === this.data.activeModel)) this.data.activeModel = this.data.models[0] ? key(this.data.models[0]) : ''
     // A chosen variant survives only while its model exists and the provider still offers that variant.
@@ -90,9 +97,23 @@ export class Settings {
     this.data.activeVariants = Object.fromEntries(Object.entries(this.data.activeVariants ?? {}).filter(([k, v]) => v && byKey.get(k)?.variants?.includes(v)))
   }
 
-  /** Replaces one provider's models (what the provider reported), keeping everyone else's. */
-  setProviderModels(provider: ProviderId, entries: Omit<ModelEntry, 'provider'>[]) {
-    this.data.models = [...this.data.models.filter((m) => m.provider !== provider), ...entries.map((e) => ({ provider, id: e.id, ...(e.variants?.length ? { variants: e.variants } : {}) }))]
+  /** Providers Pengy would refresh on load: every built-in and custom provider that has a key, plus Ollama when it has models. */
+  connectedProviders(): string[] {
+    const ids = [...PROVIDERS.filter((p) => !!this.secrets[p.id]).map((p) => p.id), ...this.data.customProviders.filter((c) => !!this.secrets[c.id]).map((c) => c.id)]
+    if (this.data.models.some((m) => m.provider === 'ollama')) ids.push('ollama')
+    return ids
+  }
+
+  /** Replaces one provider's models (what the provider reported), keeping everyone else's. Blanks and duplicates are dropped. */
+  setProviderModels(provider: string, entries: Omit<ModelEntry, 'provider'>[]) {
+    const seen = new Set<string>()
+    const clean = entries.filter((e) => {
+      const id = (e.id ?? '').trim()
+      if (!id || seen.has(id)) return false
+      seen.add(id)
+      return true
+    })
+    this.data.models = [...this.data.models.filter((m) => m.provider !== provider), ...clean.map((e) => ({ provider, id: (e.id ?? '').trim(), ...(e.variants?.length ? { variants: e.variants } : {}) }))]
     this.normalize()
     this.save()
     return this.public()
@@ -108,7 +129,7 @@ export class Settings {
   }
 
   /** Main-process only. Never forwarded to the renderer. */
-  getKey(p: ProviderId): string | undefined {
+  getKey(p: string): string | undefined {
     const enc = this.secrets[p]
     if (!enc) return undefined
     try {
@@ -231,16 +252,45 @@ export class Settings {
     return this.public()
   }
 
+  get customProviders(): CustomProvider[] {
+    return this.data.customProviders
+  }
+  customProvider(id: string): CustomProvider | undefined {
+    return this.data.customProviders.find((c) => c.id === id)
+  }
+
+  /** Adds a user provider (an OpenAI-compatible endpoint) and stores its key. Throws with a plain message when invalid. */
+  addCustomProvider(name: string, baseUrl: string, key: string): CustomProvider {
+    const n = name.trim()
+    if (!n) throw new Error('Give the provider a name.')
+    if (n.length > 40) throw new Error('Keep the name under 40 characters.')
+    const url = baseUrl.trim().replace(/\/+$/, '')
+    if (!/^https?:\/\/.+/i.test(url)) throw new Error('The base URL must start with http:// or https://.')
+    if (this.data.customProviders.some((c) => c.baseUrl.toLowerCase() === url.toLowerCase() && c.name.toLowerCase() === n.toLowerCase()))
+      throw new Error('A provider with this name and URL already exists.')
+    if (!this.cipher.available()) throw new Error('Secure storage is not available on this system; refusing to store the key in plain text.')
+    const k = key.trim()
+    if (!k) throw new Error('Empty key')
+    const id = `custom-${randomBytes(6).toString('hex')}`
+    this.secrets[id] = this.cipher.encrypt(k)
+    atomicWrite(this.kFile, JSON.stringify(this.secrets), 0o600)
+    this.data.customProviders = [...this.data.customProviders, { id, name: n, baseUrl: url }]
+    this.normalize()
+    this.save()
+    return { id, name: n, baseUrl: url }
+  }
+
+  /** Removes a user provider: the entry, its key, and its models (normalize drops the rest). */
+  removeCustomProvider(id: string) {
+    this.data.customProviders = this.data.customProviders.filter((c) => c.id !== id)
+    delete this.secrets[id]
+    atomicWrite(this.kFile, JSON.stringify(this.secrets), 0o600)
+    this.normalize()
+    this.save()
+    return this.public()
+  }
+
   update(patch: SettingsPatch) {
-    if (patch.models) {
-      const seen = new Set<string>()
-      this.data.models = patch.models.filter((m) => {
-        const k = `${m.provider}:${m.id.trim()}`
-        if (!m.id.trim() || seen.has(k)) return false
-        seen.add(k)
-        return true
-      })
-    }
     if (patch.activeModel) this.data.activeModel = patch.activeModel
     if (patch.permissionMode && ['ask', 'edits', 'auto'].includes(patch.permissionMode)) this.data.permissionMode = patch.permissionMode
     if (patch.sandbox) {
@@ -262,7 +312,7 @@ export class Settings {
   }
 
   public(): PublicSettings {
-    const keys = Object.fromEntries(PROVIDERS.map((p) => [p.id, !!this.secrets[p.id]])) as Record<ProviderId, boolean>
+    const keys = Object.fromEntries([...PROVIDERS.map((p) => [p.id, !!this.secrets[p.id]]), ...this.data.customProviders.map((c) => [c.id, !!this.secrets[c.id]])]) as Record<string, boolean>
     const searchKeys = Object.fromEntries(SEARCH_PROVIDERS.map((p) => [p.id, !!this.secrets[`search:${p.id}`]])) as Record<SearchProviderId, boolean>
     const { disabledSkills: _d, searchProvider, searxngUrl, ...visible } = this.data
     const sb = this.sandboxInfo()

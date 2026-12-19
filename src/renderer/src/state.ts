@@ -25,8 +25,9 @@ export const notice = signal<string | null>(null)
 
 // --- Backend: the Electron bridge, or an in-memory stand-in so the UI is usable in a plain browser tab. ---
 const fakeSettings: PublicSettings = {
-  keys: Object.fromEntries(PROVIDERS.map((p) => [p.id, false])) as Record<ProviderId, boolean>,
+  keys: Object.fromEntries(PROVIDERS.map((p) => [p.id, false])) as Record<string, boolean>,
   ollamaUrl: 'http://127.0.0.1:11434',
+  customProviders: [],
   models: [],
   activeModel: '',
   workspace: '/Users/demo/pengy-harness',
@@ -95,6 +96,23 @@ async function fake(ch: Channel, args: unknown[]): Promise<any> {
     }
     case 'settings:connectOllama': s.ollamaUrl = args[0] as string; s.models = [...s.models.filter((m) => m.provider !== 'ollama'), { provider: 'ollama', id: 'llama3.2' }]; return { ...s }
     case 'settings:clearKey': s.keys[args[0] as ProviderId] = false; s.models = s.models.filter((m) => m.provider !== args[0]); if (!s.models.some((m) => `${m.provider}:${m.id}` === s.activeModel)) s.activeModel = s.models[0] ? `${s.models[0].provider}:${s.models[0].id}` : ''; return { ...s }
+    case 'providers:addCustom': {
+      const [name, baseUrl, key] = args as [string, string, string]
+      const cid = `custom-${crypto.randomUUID().slice(0, 12)}`
+      s.customProviders = [...s.customProviders, { id: cid, name, baseUrl }]
+      s.keys[cid] = !!key
+      s.models = [...s.models.filter((m) => m.provider !== cid), { provider: cid, id: 'custom-model', variants: ['low', 'high'] }]
+      if (!s.activeModel) s.activeModel = `${s.models[0].provider}:${s.models[0].id}`
+      return { ...s }
+    }
+    case 'providers:removeCustom': {
+      const id = args[0] as string
+      s.customProviders = s.customProviders.filter((c) => c.id !== id)
+      s.keys[id] = false
+      s.models = s.models.filter((m) => m.provider !== id)
+      if (!s.models.some((m) => `${m.provider}:${m.id}` === s.activeModel)) s.activeModel = s.models[0] ? `${s.models[0].provider}:${s.models[0].id}` : ''
+      return { ...s }
+    }
     case 'settings:update': Object.assign(s, args[0]); return { ...s }
     case 'workspace:pick': s.workspace = '/Users/demo/new-project'; s.recents = [s.workspace, ...s.recents.filter((r) => r !== s.workspace)]; return { ...s }
     case 'workspace:set': s.workspace = args[0] as string; return { ...s }
@@ -508,6 +526,13 @@ export async function connectOllama(url: string) {
   return !!r
 }
 export const clearKey = async (p: ProviderId) => void (settings.value = (await guarded(invoke('settings:clearKey', p))) ?? settings.value)
+export const addCustomProvider = async (name: string, baseUrl: string, key: string) => {
+  const r = await guarded(invoke('providers:addCustom', name, baseUrl, key))
+  if (r) settings.value = r
+  else settings.value = await invoke('settings:get') // the provider may have been saved even though the model list failed
+  return !!r
+}
+export const removeCustomProvider = async (id: string) => void (settings.value = (await guarded(invoke('providers:removeCustom', id))) ?? settings.value)
 export const updateSettings = async (patch: Parameters<IpcInvoke['settings:update']>[0]) => void (settings.value = (await guarded(invoke('settings:update', patch))) ?? settings.value)
 export const setVariant = async (model: string, variant: string) => void (settings.value = (await guarded(invoke('settings:setVariant', model, variant))) ?? settings.value)
 export const pickWorkspace = async () => void (settings.value = (await guarded(invoke('workspace:pick'))) ?? settings.value)
@@ -515,7 +540,7 @@ export const setWorkspace = async (path: string) => void (settings.value = (awai
 
 
 export const modelKey = (m: ModelEntry) => `${m.provider}:${m.id}`
-export const providerLabel = (id: ProviderId) => PROVIDERS.find((p) => p.id === id)?.label ?? id
+export const providerLabel = (id: string) => settings.value?.customProviders.find((c) => c.id === id)?.name ?? PROVIDERS.find((p) => p.id === id)?.label ?? id
 export const baseName = (p: string | null) => (p ? p.split('/').filter(Boolean).pop() ?? p : null)
 export function ago(t: number) {
   const m = Math.floor((Date.now() - t) / 60000)

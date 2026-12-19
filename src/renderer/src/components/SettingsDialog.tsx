@@ -4,7 +4,7 @@ import { AlertCircle, Check, ChevronDown, Cpu, ExternalLink, FolderInput, Folder
 import { Fragment, type ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { PROVIDERS, SEARCH_PROVIDERS, type CatalogPlugin, type InstalledPlugin, type McpServerInfo, type MemoryNote, type PluginPreview, type PluginsState, type ProjectInstructions, type ProviderId, type SearchProviderId, type SkillInfo } from '../../../shared/ipc'
-import { ago, baseName, clearKey, connectOllama, invoke, modelKey, notice, saveKey, settings, settingsOpen, settingsTab, updateSettings } from '@/state'
+import { ago, addCustomProvider, baseName, clearKey, connectOllama, invoke, modelKey, notice, removeCustomProvider, saveKey, settings, settingsOpen, settingsTab, updateSettings } from '@/state'
 import { overlays } from '@/layout'
 import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
@@ -36,7 +36,7 @@ const MARK: Record<string, string> = { anthropic: 'An', openai: 'AI', google: 'G
 const Dot = ({ on }: { on: boolean }) => <span class={cn('inline-block h-1.5 w-1.5 rounded-full', on ? 'bg-success' : 'bg-muted-foreground/40')} />
 
 /** A card for one item in a list: avatar, title and status on the left, actions on the right, optional expanding body. */
-function Card({ avatar, title, status, on, actions, children }: { avatar: string; title: string; status: ComponentChildren; on: boolean; actions?: ComponentChildren; children?: ComponentChildren }) {
+function Card({ avatar, title, status, on, actions, children }: { avatar: ComponentChildren; title: string; status: ComponentChildren; on: boolean; actions?: ComponentChildren; children?: ComponentChildren }) {
   return (
     <div class="rounded-lg border bg-card">
       <div class="flex items-center gap-3 px-3.5 py-3">
@@ -165,6 +165,57 @@ function OllamaCard() {
   )
 }
 
+function CustomCard({ id }: { id: string }) {
+  const s = settings.value!
+  const c = s.customProviders.find((x) => x.id === id)!
+  const n = s.models.filter((m) => m.provider === id).length
+  return (
+    <Card
+      avatar={<Plug size={18} />}
+      title={c.name}
+      on={!!s.keys[id] && n > 0}
+      status={n ? `Connected · ${n} model${n === 1 ? '' : 's'}` : s.keys[id] ? 'No models loaded yet' : 'Not connected'}
+      actions={<ConfirmRemove label={`Remove ${c.name}`} onConfirm={() => void removeCustomProvider(id)} />}
+    >
+      <p class="px-3.5 font-mono text-[11px] text-muted-foreground">{c.baseUrl}</p>
+    </Card>
+  )
+}
+
+function AddCustomProvider() {
+  const [open, setOpen] = useState(false)
+  const [name, setName] = useState('')
+  const [url, setUrl] = useState('')
+  const [key, setKey] = useState('')
+  const [busy, setBusy] = useState(false)
+  const valid = name.trim() && /^https?:\/\/.+/i.test(url.trim()) && key.trim()
+  const submit = async () => {
+    if (!valid || busy) return
+    setBusy(true)
+    const ok = await addCustomProvider(name, url, key)
+    setBusy(false)
+    if (ok) ((setName(''), setUrl(''), setKey(''), setOpen(false)))
+  }
+  return (
+    <div>
+      <button class="flex w-full items-center gap-1.5 rounded-md px-3 py-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Plus size={13} /> Add provider…
+      </button>
+      {open && (
+        <div class="enter-soft mt-1 grid gap-2 rounded-lg border bg-card p-3">
+          <p class="text-xs text-muted-foreground">Any service that speaks the OpenAI API: point Pengy at its base URL (ending in /v1) and give it a key. Its model list is loaded from the service.</p>
+          <input class={field} placeholder="Name, e.g. Work gateway" aria-label="Provider name" value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
+          <input class={field} placeholder="https://api.example.com/v1" aria-label="Base URL" value={url} spellcheck={false} onInput={(e) => setUrl((e.target as HTMLInputElement).value)} />
+          <input class={field} type="password" autocomplete="off" spellcheck={false} placeholder="API key" aria-label="API key" value={key} onInput={(e) => setKey((e.target as HTMLInputElement).value)} onKeyDown={(e) => (e.key === 'Enter' ? submit() : escapeOnly(() => setOpen(false))(e))} />
+          <Button class="h-9 justify-self-end" disabled={!valid || busy} onClick={submit}>
+            {busy ? 'Checking…' : 'Add'}
+          </Button>
+        </div>
+      )}
+    </div>
+  )
+}
+
 function Providers() {
   const s = settings.value!
   return (
@@ -177,19 +228,22 @@ function Providers() {
         <ProviderCard key={p.id} id={p.id} />
       ))}
       <OllamaCard />
+      <div class="mt-3">
+        <h4 class="mb-1.5 px-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Custom providers</h4>
+        {s.customProviders.map((c) => (
+          <CustomCard key={c.id} id={c.id} />
+        ))}
+        <AddCustomProvider />
+      </div>
     </div>
   )
 }
 
 function Models() {
   const s = settings.value!
-  const [id, setId] = useState('')
-  const [adding, setAdding] = useState(false)
-  const [manage, setManage] = useState(false)
-  const connected = PROVIDERS.filter((p) => !p.needsKey || s.keys[p.id])
-  const [picked, setProvider] = useState<ProviderId | null>(null)
-  const provider = connected.find((p) => p.id === picked)?.id ?? connected[0]?.id ?? 'ollama'
-  if (!s.models.length && !connected.some((p) => s.keys[p.id]))
+  // The list comes from the providers: Pengy refreshes it on every load, and the user never adds or removes a model.
+  const groups = [...PROVIDERS.filter((p) => s.keys[p.id] || p.id === 'ollama').map((p) => ({ id: p.id as string, label: p.label })), ...s.customProviders.map((c) => ({ id: c.id, label: c.name }))]
+  if (!s.models.length)
     return (
       <div class="flex flex-col items-center gap-3 rounded-lg border border-dashed px-6 py-12 text-center">
         <Cpu size={22} class="text-muted-foreground" />
@@ -202,12 +256,6 @@ function Models() {
         </Button>
       </div>
     )
-  const add = () => {
-    if (!id.trim()) return
-    updateSettings({ models: [...s.models, { provider, id: id.trim() }] })
-    setId('')
-    setAdding(false)
-  }
   return (
     <div class="grid gap-5">
       <section>
@@ -216,57 +264,30 @@ function Models() {
         <p class="mt-1.5 px-1 text-xs text-muted-foreground">Used for every chat. The picker in the chat box can switch it any time.</p>
       </section>
       <section>
-        <button class="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground" aria-expanded={manage} onClick={() => setManage(!manage)}>
-          <ChevronDown size={13} class={cn('transition-transform', !manage && '-rotate-90')} />
-          Manage models
-        </button>
-        {manage && (
-          <div class="mt-2 grid gap-3">
-            {connected.map((p) => {
-              const ms = s.models.filter((m) => m.provider === p.id)
-              if (!ms.length) return null
-              return (
-                <div key={p.id}>
-                  <h5 class="mb-1 px-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{p.label}</h5>
-                  <div class="divide-y overflow-hidden rounded-lg border bg-card">
-                    {ms.map((m) => {
-                      const active = modelKey(m) === s.activeModel
-                      return (
-                        <div key={modelKey(m)} class="group flex items-center gap-2 pr-2">
-                          <div class="min-w-0 flex-1 truncate px-3.5 py-2.5 font-mono text-xs">{m.id}</div>
-                          {active && <span class="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">Default</span>}
-                          <button class="rounded p-1.5 text-muted-foreground opacity-0 transition-opacity hover:text-danger focus-visible:opacity-100 group-hover:opacity-100" aria-label={`Remove ${m.id}`} title="Remove from the list" onClick={() => updateSettings({ models: s.models.filter((x) => modelKey(x) !== modelKey(m)) })}>
-                            <X size={13} />
-                          </button>
-                        </div>
-                      )
-                    })}
-                  </div>
+        <h4 class="mb-1.5 px-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">All models</h4>
+        <div class="grid gap-3">
+          {groups.map((g) => {
+            const ms = s.models.filter((m) => m.provider === g.id)
+            if (!ms.length) return null
+            return (
+              <div key={g.id}>
+                <h5 class="mb-1 px-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{g.label}</h5>
+                <div class="divide-y overflow-hidden rounded-lg border bg-card">
+                  {ms.map((m) => {
+                    const active = modelKey(m) === s.activeModel
+                    return (
+                      <div key={modelKey(m)} class="flex items-center gap-2 pr-2">
+                        <div class="min-w-0 flex-1 truncate px-3.5 py-2.5 font-mono text-xs">{m.id}</div>
+                        {active && <span class="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">Default</span>}
+                      </div>
+                    )
+                  })}
                 </div>
-              )
-            })}
-            <div>
-              <button class="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground" aria-expanded={adding} onClick={() => setAdding(!adding)}>
-                <ChevronDown size={13} class={cn('transition-transform', !adding && '-rotate-90')} />
-                Add a model by hand
-              </button>
-              {adding && (
-                <div class="enter-soft mt-2 flex gap-2">
-                  <select class={cn(field, 'w-44')} aria-label="Provider" value={provider} onChange={(e) => setProvider((e.target as HTMLSelectElement).value as ProviderId)}>
-                    {connected.map((p) => (
-                      <option value={p.id}>{p.label}</option>
-                    ))}
-                  </select>
-                  <input class={field} placeholder="Model id, exactly as the provider names it" aria-label="Model id" value={id} onInput={(e) => setId((e.target as HTMLInputElement).value)} onKeyDown={(e) => (e.key === 'Enter' ? add() : escapeOnly(() => setAdding(false))(e))} />
-                  <Button class="h-9" variant="outline" onClick={add} disabled={!id.trim()}>
-                    <Plus size={13} /> Add
-                  </Button>
-                </div>
-              )}
-              <p class="mt-1.5 px-1 text-xs text-muted-foreground">Connecting a provider loads its models. Use this only for one it did not list.</p>
-            </div>
-          </div>
-        )}
+              </div>
+            )
+          })}
+          <p class="px-1 text-xs text-muted-foreground">Pengy asks each provider for its models on every launch, so this list always matches what your keys can use.</p>
+        </div>
       </section>
     </div>
   )

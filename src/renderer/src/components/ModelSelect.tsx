@@ -1,18 +1,16 @@
 import { Check, ChevronDown, Search } from 'lucide-preact'
-import { Fragment } from 'preact'
 import { useRef, useState } from 'preact/hooks'
 import { modelKey, providerLabel, setVariant, settings, settingsOpen, settingsTab, updateSettings } from '@/state'
 import { Button } from './ui/button'
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuSub, MenuSubContent, MenuSubTrigger, MenuTrigger } from './ui/menu'
 
-/** Searchable model dropdown shared by the chat composer and Settings → Models. Models that offer variants (e.g. reasoning effort) get a submenu on the selected one. */
+/** Searchable model dropdown shared by the chat composer and Settings → Models. A model that offers variants (e.g. reasoning effort) shows its current one inline and opens a nested flyout on hover. */
 export function ModelSelect({ variant }: { variant: 'toolbar' | 'field' }) {
   const s = settings.value
   const [q, setQ] = useState('')
   const input = useRef<HTMLInputElement>(null)
   if (!s) return null
   const active = s.models.find((m) => modelKey(m) === s.activeModel)
-  const chosen = s.activeVariants?.[s.activeModel] ?? ''
   const needle = q.trim().toLowerCase()
   const models = s.models.filter((m) => m.id.toLowerCase().includes(needle) || providerLabel(m.provider).toLowerCase().includes(needle))
   const providers = [...new Set(models.map((m) => m.provider))]
@@ -58,33 +56,42 @@ export function ModelSelect({ variant }: { variant: 'toolbar' | 'field' }) {
               {models.filter((m) => m.provider === p).map((m) => {
                 const key = modelKey(m)
                 const selected = key === s.activeModel
-                const variants = selected && m.variants?.length ? m.variants : undefined
-                return (
-                  <Fragment key={key}>
-                    <MenuItem onSelect={() => updateSettings({ activeModel: key })}>
+                const v = s.activeVariants?.[key] ?? ''
+                if (!m.variants?.length)
+                  return (
+                    <MenuItem key={key} onSelect={() => updateSettings({ activeModel: key })}>
                       <div class="min-w-0 flex-1 truncate font-mono text-xs">{m.id}</div>
                       {selected && <Check size={13} class="text-primary" />}
                     </MenuItem>
-                    {variants && (
-                      <MenuSub>
-                        <MenuSubTrigger>
-                          <span class="text-muted-foreground">Variant{chosen ? ` · ${chosen}` : ''}</span>
-                        </MenuSubTrigger>
-                        <MenuSubContent class="max-h-72 overflow-y-auto">
-                          <MenuItem onSelect={() => setVariant(key, '')} class="text-[12px]">
-                            Default
-                            {!chosen && <Check size={13} class="text-primary" />}
-                          </MenuItem>
-                          {variants.map((v) => (
-                            <MenuItem key={v} onSelect={() => setVariant(key, v)} class="font-mono text-[12px]">
-                              {v}
-                              {chosen === v && <Check size={13} class="text-primary" />}
-                            </MenuItem>
-                          ))}
-                        </MenuSubContent>
-                      </MenuSub>
-                    )}
-                  </Fragment>
+                  )
+                // A row with variants opens its own flyout on hover; clicking the row (or a variant inside) also selects the model.
+                const pick = (variant: string) => {
+                  void updateSettings({ activeModel: key })
+                  void setVariant(key, variant)
+                }
+                return (
+                  <MenuSub key={key}>
+                    <MenuSubTrigger onClick={() => !selected && updateSettings({ activeModel: key })}>
+                      <span class="min-w-0 flex-1 truncate font-mono text-xs">
+                        {m.id}
+                        {v && <span class="text-muted-foreground"> {v}</span>}
+                      </span>
+                      {selected && <Check size={13} class="text-primary" />}
+                    </MenuSubTrigger>
+                    <MenuSubContent class="max-h-72 min-w-40 overflow-y-auto">
+                      <MenuLabel>Variant</MenuLabel>
+                      <MenuItem onSelect={() => pick('')} class="text-[12px]">
+                        <span class="flex-1">Default</span>
+                        {selected && !v && <Check size={13} class="text-primary" />}
+                      </MenuItem>
+                      {m.variants.map((x) => (
+                        <MenuItem key={x} onSelect={() => pick(x)} class="font-mono text-[12px]">
+                          <span class="flex-1">{x}</span>
+                          {selected && v === x && <Check size={13} class="text-primary" />}
+                        </MenuItem>
+                      ))}
+                    </MenuSubContent>
+                  </MenuSub>
                 )
               })}
             </div>

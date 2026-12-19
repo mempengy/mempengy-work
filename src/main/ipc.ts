@@ -20,7 +20,7 @@ import { inWorkspace as safePath } from './agent/doc-tools'
 import { basename } from 'node:path'
 import { readFileSync, statSync } from 'node:fs'
 import { readProject, saveProject } from './instructions'
-import { ProviderError, listModels } from './agent/providers'
+import { ProviderError, listCustomModels, listModels } from './agent/providers'
 
 interface Deps {
   settings: Settings
@@ -108,7 +108,7 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
       settings.setKey(p, k)
       settings.setProviderModels(p, entries)
       agent.invalidate()
-      if (warn) throw new Error(`Key saved, but the model list could not be loaded (${warn}) Add a model id by hand under Models.`)
+      if (warn) throw new Error(`Key saved, but the model list could not be loaded (${warn}) Pengy will try again next launch.`)
       return settings.public()
     },
     'settings:connectOllama': async (_e, url) => {
@@ -433,6 +433,24 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
     'settings:setVariant': (_e, model, variant) => {
       const r = settings.setVariant(model, variant)
       agent.invalidate() // the variant changes the request: rebuild the agent on the next message
+      return r
+    },
+    'providers:addCustom': async (_e, name, baseUrl, key) => {
+      const k = key.trim()
+      const p = settings.addCustomProvider(name, baseUrl, k)
+      agent.invalidate()
+      let warn: string | undefined
+      try {
+        settings.setProviderModels(p.id, await listCustomModels(p.baseUrl, k))
+      } catch (err) {
+        warn = err instanceof Error ? err.message : String(err)
+      }
+      if (warn) throw new Error(`Provider saved, but the model list could not be loaded (${warn}) Pengy will try again next launch.`)
+      return settings.public()
+    },
+    'providers:removeCustom': (_e, id) => {
+      const r = settings.removeCustomProvider(id)
+      agent.invalidate()
       return r
     },
     'agent:compact': (e, threadId) => {

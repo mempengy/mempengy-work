@@ -51,9 +51,10 @@ export const MenuSubContent = (props: { children: ComponentChildren; class?: str
     </D.SubContent>
   </D.Portal>
 )
-export function MenuSubTrigger({ children }: { children: ComponentChildren }) {
+export function MenuSubTrigger({ children, onClick }: { children: ComponentChildren; onClick?: () => void }) {
   return (
     <D.SubTrigger
+      onClick={onClick}
       class="flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-[13px] outline-none data-[state=open]:bg-accent data-[highlighted]:bg-accent"
     >
       {children} <ChevronRight size={12} class="ml-auto text-muted-foreground" />

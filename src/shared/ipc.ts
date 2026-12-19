@@ -3,6 +3,13 @@ import type { Attachment } from './attachments'
 
 export type ProviderId = 'anthropic' | 'openai' | 'google' | 'openrouter' | 'ollama' | 'opencode' | 'opencode-go'
 
+/** A user-added OpenAI-compatible provider. Its id is "custom-<uid>" (no colon, so "provider:model" keeps splitting); models come from GET {baseUrl}/models. */
+export interface CustomProvider {
+  id: string
+  name: string
+  baseUrl: string
+}
+
 export const PROVIDERS: { id: ProviderId; label: string; needsKey: boolean; hint: string }[] = [
   { id: 'anthropic', label: 'Anthropic', needsKey: true, hint: 'sk-ant-…' },
   { id: 'openai', label: 'OpenAI', needsKey: true, hint: 'sk-…' },
@@ -30,7 +37,7 @@ export interface SearchSettings {
 }
 
 export interface ModelEntry {
-  provider: ProviderId
+  provider: ProviderId | string // "custom-<uid>" for user-added providers
   id: string
   /** Selectable variants (reasoning effort etc.), provider-defined; absent when the provider reports none. */
   variants?: string[]
@@ -45,8 +52,10 @@ export const effortRank = (v: string) => {
 
 /** Everything the UI may know about settings. API keys are never included. */
 export interface PublicSettings {
-  keys: Record<ProviderId, boolean>
+  /** Built-ins always present; custom providers as added. */
+  keys: Record<string, boolean>
   ollamaUrl: string
+  customProviders: CustomProvider[]
   models: ModelEntry[]
   activeModel: string // "provider:model"
   workspace: string | null
@@ -124,7 +133,8 @@ export interface PluginPreview { key: string; name: string; displayName?: string
 
 export interface ProjectInstructions { path: string; exists: boolean; content: string }
 
-export type SettingsPatch = Partial<Pick<PublicSettings, 'models' | 'activeModel' | 'permissionMode' | 'sandbox'>>
+/** The renderer may change the active model and modes; model lists come from the providers and are never edited here. */
+export type SettingsPatch = Partial<Pick<PublicSettings, 'activeModel' | 'permissionMode' | 'sandbox'>>
 
 /** The single source of truth for request/response IPC. Main implements it; preload and renderer call it. */
 export interface IpcInvoke {
@@ -214,6 +224,10 @@ export interface IpcInvoke {
   'agent:stop': (threadId: string) => void
   'settings:setContextLimit': (model: string, tokens: number) => PublicSettings
   'settings:setVariant': (model: string, variant: string) => PublicSettings
+  /** Adds a user provider (name + OpenAI-compatible base URL + key). Its model list comes from the provider. */
+  'providers:addCustom': (name: string, baseUrl: string, key: string) => PublicSettings
+  /** Removes a user provider, its key and its models. */
+  'providers:removeCustom': (id: string) => PublicSettings
   'agent:compact': (threadId: string) => void
   'browser:open': (threadId: string, tabId: string, url?: string) => BrowserTabInfo
   'browser:close': (tabId: string) => void

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { ProviderError, OPENCODE_URL, listModels, sessionHeader, stripMessageNames } from '../src/main/agent/providers'
+import { ProviderError, OPENCODE_URL, listModels, listCustomModels, refreshStoredModels, sessionHeader, stripMessageNames } from '../src/main/agent/providers'
 import { resolveModel } from '../src/main/agent/models'
 import { Settings } from '../src/main/settings'
 
@@ -76,10 +76,39 @@ ok('refreshing replaces only that provider', s.public().models.map((m) => m.id).
 ok('removing the model removes its variant', s.variantOf('opencode-go:glm-5.3') === '' && JSON.stringify(s.public().activeVariants) === '{}')
 s.clearKey('anthropic')
 ok('disconnecting removes its models and moves the active model', s.public().models.map((m) => m.provider).join() === 'opencode-go' && s.public().activeModel === 'opencode-go:only-one')
-s.update({ models: [...s.public().models, { provider: 'openai', id: 'sneaky' }], activeModel: 'openai:sneaky' })
-ok('a model of an unconnected provider cannot be added or selected', !s.public().models.some((m) => m.provider === 'openai') && s.public().activeModel === 'opencode-go:only-one')
+s.update({ models: [...s.public().models, { provider: 'openai', id: 'sneaky' }] as any, activeModel: 'openai:sneaky' })
+ok('the renderer cannot add a model: the provider list is the only source', !s.public().models.some((m) => m.provider === 'openai') && s.public().activeModel === 'opencode-go:only-one')
 s.setProviderModels('ollama', [{ id: 'llama3' }])
 ok('ollama needs no key', s.public().models.some((m) => m.provider === 'ollama'))
+ok('connected providers to refresh: those with keys, plus Ollama while it has models', s.connectedProviders().sort().join() === 'ollama,opencode-go')
+
+// ---- custom providers: name + OpenAI-compatible base URL + key ----
+ok('a custom provider needs a name, an http(s) URL and a key', (await bad(() => s.addCustomProvider('', 'https://x/v1', 'K'))) && (await bad(() => s.addCustomProvider('X', 'ftp://x/v1', 'K'))) && (await bad(() => s.addCustomProvider('X', 'https://x/v1', ' '))))
+const cu = s.addCustomProvider('Work gateway', 'https://gw.example.com/v1/', 'KEY-C')
+ok('addCustomProvider stores it (trailing slash stripped) with its own key', s.customProvider(cu.id)!.baseUrl === 'https://gw.example.com/v1' && s.getKey(cu.id) === 'KEY-C' && s.public().customProviders.length === 1)
+s.setProviderModels(cu.id, [{ id: 'gateway-model' }])
+s.update({ activeModel: `${cu.id}:gateway-model` })
+ok('a custom provider participates like any other', s.public().models.some((m) => m.provider === cu.id) && s.public().keys[cu.id] === true && s.connectedProviders().includes(cu.id))
+const s3 = new Settings(dir, cipher)
+ok('custom providers survive restart', s3.customProvider(cu.id)?.name === 'Work gateway' && s3.getKey(cu.id) === 'KEY-C')
+s3.clearKey(cu.id as any)
+ok('a custom provider without its key loses its models, but stays listed', !s3.public().models.some((m) => m.provider === cu.id) && s3.customProvider(cu.id) !== undefined)
+ok('removing a custom provider drops it, its key and its models', s3.removeCustomProvider(cu.id).models.every((m) => m.provider !== cu.id) && s3.customProvider(cu.id) === undefined && s3.getKey(cu.id) === undefined)
+
+// ---- refreshStoredModels: every load re-asks the providers; failures keep the stored list ----
+const s4 = new Settings(mkdtempSync(join(tmpdir(), 'pengy-prov-')), cipher)
+s4.setKey('opencode-go', 'KEY-R')
+s4.setProviderModels('opencode-go', [{ id: 'old' }])
+let seen: string[] = []
+const probing = ((u: any, init: any) => (seen.push(String(u)), new Response(JSON.stringify({ data: [{ id: 'fresh' }] }), { status: 200 }))) as any
+ok('a successful refresh replaces the stored list', (await refreshStoredModels(s4, probing)) && s4.public().models.some((m) => m.id === 'fresh') && !s4.public().models.some((m) => m.id === 'old'))
+ok('the refresh hit the right endpoints', seen.some((u) => u === OPENCODE_URL['opencode-go'] + '/models'))
+const failing = (() => { throw new Error('offline') }) as any
+ok('an unreachable provider keeps its stored list', !(await refreshStoredModels(s4, failing)) && s4.public().models.some((m) => m.id === 'fresh'))
+const empty = (() => new Response(JSON.stringify({ data: [] }), { status: 200 })) as any
+ok('an empty reply keeps the stored list too', !(await refreshStoredModels(s4, empty)) && s4.public().models.length === 1)
+s4.clearKey('opencode-go')
+ok('a disconnected provider is not refreshed at all', !(await refreshStoredModels(s4, failing)) && s4.public().models.length === 0)
 const s2 = new Settings(dir, cipher)
 ok('state survives restart', s2.public().models.length === 2 && s2.public().keys['opencode-go'] === true && s2.getKey('opencode-go') === 'KEY-1')
 ok('public settings never contain keys', !JSON.stringify(s2.public()).includes('KEY-'))
@@ -103,6 +132,25 @@ t.setProviderModels('opencode-go', [{ id: 'glm-5.3', variants: ['low', 'high', '
 t.setVariant('opencode-go:glm-5.3', 'max')
 ok('a chosen variant becomes the reasoning_effort kwarg (xhigh/max pass through)', (await resolveModel('opencode-go:glm-5.3', t) as any)._defaultConfig.reasoningEffort === 'max')
 ok('the same model without a variant still resolves clean', (await resolveModel('opencode:big-pickle', t) as any)._defaultConfig.reasoningEffort === undefined)
+// ---- custom providers resolve like the gateways, minus the routing header ----
+const cu2 = t.addCustomProvider('Solo', 'https://solo.example.com/v1', 'KEY-5')
+t.setProviderModels(cu2.id, [{ id: 'solo-model', variants: ['low', 'high'] }])
+t.setVariant(`${cu2.id}:solo-model`, 'high')
+const c1 = (await resolveModel(`${cu2.id}:solo-model`, t)) as any
+ok('a custom provider resolves against its own base URL, with its own key', c1._defaultConfig.configuration.baseURL === 'https://solo.example.com/v1' && c1._defaultConfig.apiKey === 'KEY-5' && c1._defaultConfig.reasoningEffort === 'high' && c1._defaultConfig.configuration.defaultHeaders === undefined)
+t.removeCustomProvider(cu2.id)
+let msg2 = ''
+try { await resolveModel(`${cu2.id}:solo-model`, t) } catch (e: any) { msg2 = e.message }
+ok('a model of a removed custom provider is unknown now', /Unknown provider/.test(msg2))
+// ---- listCustomModels: GET {baseUrl}/models, bearer key, OpenAI-shaped parsing with variants ----
+let curl = ''
+let cinit: any
+const cresp = ((u: any, init: any) => ((curl = String(u)), (cinit = init), new Response(JSON.stringify({ data: [{ id: 'a' }, { id: 'a', capabilities: { reasoning: { effort: ['high', 'low'] } } }, { id: 'b' }] }), { status: 200 }))) as any
+const cl = await listCustomModels('https://solo.example.com/v1/', 'KEY-5', cresp)
+ok('listCustomModels hits {baseUrl}/models (slash stripped) with a bearer header', curl === 'https://solo.example.com/v1/models' && cinit.headers.authorization === 'Bearer KEY-5')
+ok('listCustomModels dedupes and keeps variants', JSON.stringify(cl) === JSON.stringify([{ id: 'a', variants: ['low', 'high'] }, { id: 'b' }]))
+const cerr = await listCustomModels('https://solo.example.com/v1', 'KEY-5', (() => { throw new Error('offline') }) as any).then(() => null, (e) => e as ProviderError)
+ok('an unreachable custom endpoint reports it', cerr instanceof ProviderError && /Could not reach/.test(cerr.message))
 // ---- the gateway wrapper drops message names, nothing else ----
 let sent: any
 const realFetch = globalThis.fetch

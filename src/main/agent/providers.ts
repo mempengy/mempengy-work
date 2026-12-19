@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
-import type { ModelEntry, ProviderId } from '../../shared/ipc'
+import type { ModelEntry } from '../../shared/ipc'
 import { effortRank } from '../../shared/ipc'
+import type { Settings } from '../settings'
 
 /** OpenAI-compatible endpoints of OpenCode's hosted gateways. */
 export const OPENCODE_URL = { opencode: 'https://opencode.ai/inference/openai/v1', 'opencode-go': 'https://opencode.ai/inference/go/openai/v1' } as const
@@ -28,10 +29,10 @@ const NOT_CHAT = /embed|whisper|tts|dall-e|moderation|image|audio|realtime|trans
 /**
  * Asks a provider which models this key can use. Doubles as a check that the key works.
  * Variants (selectable reasoning effort etc.) come from the provider where it reports them:
- * the OpenCode gateways carry `capabilities.reasoning.effort`; every other provider lists
- * plain ids for now. A new source of variants is one more case in the switch.
+ * the OpenCode gateways and custom OpenAI-compatible endpoints carry `capabilities.reasoning.effort`;
+ * every other provider lists plain ids for now. A new source of variants is one more case in the switch.
  */
-export async function listModels(provider: ProviderId, key: string | undefined, ollamaUrl: string, f: typeof fetch = fetch): Promise<Omit<ModelEntry, 'provider'>[]> {
+export async function listModels(provider: string, key: string | undefined, ollamaUrl: string, f: typeof fetch = fetch): Promise<Omit<ModelEntry, 'provider'>[]> {
   const get = async (url: string, headers: Record<string, string> = {}) => {
     let r: Response
     try {
@@ -61,16 +62,62 @@ export async function listModels(provider: ProviderId, key: string | undefined, 
       break
     case 'opencode':
     case 'opencode-go':
-      entries = (await get(OPENCODE_URL[provider] + '/models', { ...bearer, ...sessionHeader() })).data.map((m: any) => ({
-        id: m.id,
-        variants: sortVariants(((m.capabilities ?? {}).reasoning ?? {}).effort)
-      }))
+      entries = parseOpenAIModels(await get(OPENCODE_URL[provider] + '/models', { ...bearer, ...sessionHeader() }))
       break
     case 'ollama':
       entries = (await get(ollamaUrl.replace(/\/+$/, '') + '/api/tags')).models.map((m: any) => ({ id: m.name }))
       break
+    default:
+      throw new ProviderError(`Unknown provider "${provider}".`)
   }
   return dedupe(entries)
+}
+
+/** Model list of a user-added OpenAI-compatible endpoint: GET {baseUrl}/models with the key as bearer. */
+export async function listCustomModels(baseUrl: string, key: string | undefined, f: typeof fetch = fetch): Promise<Omit<ModelEntry, 'provider'>[]> {
+  const url = baseUrl.replace(/\/+$/, '') + '/models'
+  let r: Response
+  try {
+    r = await f(url, { headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(10_000) })
+  } catch {
+    throw new ProviderError(`Could not reach ${new URL(url).host}.`)
+  }
+  if (!r.ok) throw new ProviderError(`${new URL(url).host} answered ${r.status}.`, r.status)
+  let json: any
+  try {
+    json = await r.json()
+  } catch {
+    throw new ProviderError(`${new URL(url).host} sent an unreadable model list.`)
+  }
+  return dedupe(parseOpenAIModels(json))
+}
+
+/** Parses an OpenAI-shaped model list ({data:[…]} or a bare array), taking effort variants where offered. */
+function parseOpenAIModels(json: any): Omit<ModelEntry, 'provider'>[] {
+  const rows = Array.isArray(json?.data) ? json.data : Array.isArray(json) ? json : []
+  return rows.map((m: any) => ({ id: String(m.id ?? ''), variants: sortVariants(((m.capabilities ?? {}).reasoning ?? {}).effort) }))
+}
+
+/**
+ * Re-fetches every connected provider's model list (app load). A provider that cannot be reached,
+ * or that answers with nothing, keeps its stored list — Pengy must never lose models just for
+ * being offline. Returns true when at least one list changed.
+ */
+export async function refreshStoredModels(settings: Settings, f: typeof fetch = fetch): Promise<boolean> {
+  let changed = false
+  for (const p of settings.connectedProviders()) {
+    try {
+      const custom = settings.customProvider(p)
+      const entries = custom ? await listCustomModels(custom.baseUrl, settings.getKey(p), f) : await listModels(p, settings.getKey(p), settings.ollamaUrl, f)
+      if (entries.length) {
+        settings.setProviderModels(p, entries)
+        changed = true
+      }
+    } catch {
+      /* unreachable or rejected: keep the stored list */
+    }
+  }
+  return changed
 }
 
 /** Effort levels in canonical order; ids outside the effort table keep alphabetical fallback via dedupe. */
@@ -79,15 +126,16 @@ function sortVariants(variants: unknown): string[] | undefined {
   return variants.map(String).sort((a, b) => effortRank(a) - effortRank(b) || a.localeCompare(b))
 }
 
-/** First-seen wins; sorted by id (already effort-ordered where the provider gave an order). */
+/** First-seen wins, but a duplicate that carries variants fills them in when the kept one has none. Sorted by id. */
 function dedupe(entries: Omit<ModelEntry, 'provider'>[]): Omit<ModelEntry, 'provider'>[] {
-  const seen = new Set<string>()
-  const out: Omit<ModelEntry, 'provider'>[] = []
+  const byId = new Map<string, Omit<ModelEntry, 'provider'>>()
   for (const e of entries) {
-    if (!e.id || seen.has(e.id)) continue
-    seen.add(e.id)
-    out.push(e.variants?.length ? e : { id: e.id })
+    if (!e.id) continue
+    const kept = byId.get(e.id)
+    byId.set(e.id, kept ? { ...kept, ...(kept.variants?.length ? {} : { variants: e.variants }) } : e)
   }
+  const out: Omit<ModelEntry, 'provider'>[] = []
+  for (const e of byId.values()) out.push(e.variants?.length ? e : { id: e.id })
   return out.sort((a, b) => a.id.localeCompare(b.id))
 }
 
