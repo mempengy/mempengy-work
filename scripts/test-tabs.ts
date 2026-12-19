@@ -1,5 +1,5 @@
 import assert from 'node:assert'
-import { activated, closed, emptyLayout, forgotten, keyOf, opened, pruned, reopened, type Tab } from '../src/renderer/src/tabs'
+import { activated, closed, emptyLayout, forgotten, keyOf, opened, pruned, reopened, retitledSideChat, type Tab } from '../src/renderer/src/tabs'
 
 const d = (id: number): Tab => ({ k: 'doc', id })
 const sideChats: Tab = { k: 'sideChats' }
@@ -38,4 +38,6 @@ assert.deepEqual(sideTabs.open.map(keyOf), ['sideChats', 'sideChat:child-1'], 't
 assert.equal(keyOf(closed(sideTabs, 'sideChats').closed[0]), 'sideChats', 'the list tab can be reopened like other pane tabs')
 const deletedSideTab = forgotten(closed(sideTabs, 'sideChat:child-1'), 'sideChat:child-1')
 assert.ok(![...deletedSideTab.open, ...deletedSideTab.closed].some((t) => keyOf(t) === 'sideChat:child-1'), 'deleting a side chat also forgets its closed tab')
+const renamedSideTab = retitledSideChat(closed(sideTabs, 'sideChat:child-1'), 'child-1', 'AI-generated title')
+assert.equal((renamedSideTab.closed[0] as Extract<Tab, { k: 'sideChat' }>).title, 'AI-generated title', 'generated titles update saved side-chat tabs')
 console.log('tabs: all checks passed')

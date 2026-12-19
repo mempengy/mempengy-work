@@ -48,6 +48,18 @@ export function reopened(l: Layout): Layout {
 
 export const activated = (l: Layout, key: string): Layout => (l.open.some((x) => keyOf(x) === key) ? { ...l, active: key } : l)
 
+export function retitledSideChat(l: Layout, id: string, title: string): Layout {
+  let changed = false
+  const apply = (t: Tab): Tab => {
+    if (t.k !== 'sideChat' || t.id !== id || t.title === title) return t
+    changed = true
+    return { ...t, title }
+  }
+  const open = l.open.map(apply)
+  const closed = l.closed.map(apply)
+  return changed ? { ...l, open, closed } : l
+}
+
 /** Forget document/flow/a2ui/html tabs whose artifact no longer exists. */
 export function pruned(l: Layout, docIds: Set<number>): Layout {
   const keep = (t: Tab) => (t.k !== 'doc' && t.k !== 'flow' && t.k !== 'a2ui' && t.k !== 'html') || docIds.has(t.id)
@@ -105,6 +117,9 @@ export const closeTab = (thread: string, key: string) => update(thread, (l) => c
 export const forgetTab = (thread: string, key: string) => update(thread, (l) => forgotten(l, key))
 export const reopenTab = (thread: string) => update(thread, reopened)
 export const activateTab = (thread: string, key: string) => update(thread, (l) => activated(l, key))
+export function updateSideChatTitle(thread: string, id: string, title: string) {
+  update(thread, (l) => retitledSideChat(l, id, title))
+}
 /** Remember a browser tab's latest URL and title, so it can be reopened and labelled. */
 export function patchBrowser(thread: string, id: string, patch: { url?: string; title?: string }) {
   const hit = (t: Tab) => t.k === 'browser' && t.id === id

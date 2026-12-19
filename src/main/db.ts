@@ -178,6 +178,22 @@ export class ThreadStore {
     this.db.prepare('INSERT INTO side_chats (thread_id, source_type, source_label, quote) VALUES (?,?,?,?)').run(threadId, source.type, source.label, source.quote)
   }
 
+  /** Side chats start with a source-based label; a generated title may replace it once. */
+  sideChatTitlePending(threadId: string): boolean {
+    const row = this.db.prepare(`
+      SELECT t.title, s.source_label AS sourceLabel
+      FROM side_chats s JOIN threads t ON t.id = s.thread_id
+      WHERE s.thread_id = ?
+    `).get(threadId) as { title: string; sourceLabel: string } | undefined
+    return !!row && row.title === `Side chat · ${row.sourceLabel.slice(0, 42)}`
+  }
+
+  setSideChatTitle(threadId: string, title: string): boolean {
+    if (!title.trim() || !this.sideChatTitlePending(threadId)) return false
+    const changed = this.db.prepare('UPDATE threads SET title = ?, updated_at = ? WHERE id = ?').run(title.trim(), Date.now(), threadId)
+    return changed.changes > 0
+  }
+
   sideChats(parentId: string): SideChatInfo[] {
     const rows = this.db.prepare(`
       SELECT t.id, t.title, t.workspace, t.workspace_id AS workspaceId, t.project_id AS projectId,

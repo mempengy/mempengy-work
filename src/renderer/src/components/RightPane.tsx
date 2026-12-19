@@ -36,7 +36,7 @@ import { clamp, dragging, overlays, PANE, paneMaxW, paneOpen, paneW, vw } from '
 import { docList, useDocSync } from '@/docs'
 import { jobs, jobsOf, killJob, runningJobs } from '@/jobs'
 import { browserInfo, browserLabel, closeBrowserView, navigateTab } from '@/browser'
-import { activateTab, closeTab, forgetTab, keyOf, layoutOf, openTab, reopenTab, type Tab } from '@/tabs'
+import { activateTab, closeTab, forgetTab, keyOf, layoutOf, openTab, reopenTab, updateSideChatTitle, type Tab } from '@/tabs'
 import { ResizeHandle } from './ui/resize'
 import { commentsOpen, openCount } from './Comments'
 import { FilePreview, PREVIEWABLE } from './FilePreview'
@@ -49,10 +49,10 @@ import { HtmlPreview, downloadHtml, htmlHistoryOpen } from './HtmlPreview'
 import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from './ui/menu'
-import { Blocks, AskPanel } from './Chat'
+import { Blocks, AskPanel, ThinkingRow } from './Chat'
 import { useStickToBottom } from './ui/motion'
 import { withQuotes } from '@/quotes'
-import type { Block } from '@/transcript'
+import { shouldShowThinking, type Block } from '@/transcript'
 
 /** In Electron, the page is a native WebContentsView laid over this slot; we only report its bounds. */
 function BrowserSlot({ tabId, visible }: { tabId: string; visible: boolean }) {
@@ -315,7 +315,11 @@ function SideChatsList({ parentId }: { parentId: string }) {
   const busy = ['running', 'approval'].includes(stateOf(parentId).status)
   useEffect(() => {
     let live = true
-    void invoke('sideChats:list', parentId).then((rows) => { if (live) setItems(rows) })
+    void invoke('sideChats:list', parentId).then((rows) => {
+      if (!live) return
+      setItems(rows)
+      for (const { thread } of rows) updateSideChatTitle(parentId, thread.id, thread.title)
+    })
     return () => { live = false }
   }, [parentId, threads.value])
   return (
@@ -385,16 +389,19 @@ function SideChatPane({ parentId, threadId }: { parentId: string; threadId: stri
     let live = true
     void invoke('sideChats:list', parentId).then((rows) => {
       if (live) {
-        setInfo(rows.find((x) => x.thread.id === threadId) ?? null)
+        const sideChat = rows.find((x) => x.thread.id === threadId) ?? null
+        setInfo(sideChat)
+        if (sideChat) updateSideChatTitle(parentId, threadId, sideChat.thread.title)
         setSourceLoaded(true)
       }
     }).catch(() => {
       if (live) setSourceLoaded(true)
     })
     return () => { live = false }
-  }, [parentId, threadId])
+  }, [parentId, threadId, threads.value])
   const pendingAsk = [...st.blocks].reverse().find((b): b is Extract<Block, { kind: 'ask' }> => b.kind === 'ask' && b.status === 'pending')
   const busy = st.status === 'running' || st.status === 'approval'
+  const thinking = shouldShowThinking(st)
   const submit = () => {
     const question = draft.trim()
     if (!question || busy) return
@@ -414,13 +421,14 @@ function SideChatPane({ parentId, threadId }: { parentId: string; threadId: stri
         </div>
       )}
       <div ref={scrollRef} class="scroll-y min-h-0 flex-1">
-        {st.blocks.length === 0 ? (
+        {st.blocks.length === 0 && !thinking ? (
           <div class="grid h-full place-items-center px-6 text-center">
             <div class="text-sm text-muted-foreground">Ask a question about this conversation.</div>
           </div>
         ) : (
           <div class="flex flex-col gap-3 px-3 py-4">
-            <Blocks st={st} status={st.status} threadId={threadId} />
+            {st.blocks.length > 0 && <Blocks st={st} status={st.status} threadId={threadId} />}
+            {thinking && <ThinkingRow label={st.compacting ? 'Summarizing our conversation' : 'Thinking'} />}
           </div>
         )}
       </div>

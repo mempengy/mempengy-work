@@ -386,7 +386,8 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
       const emit = emitter(e, threadId)
       const model = settings.activeModel
       // The first exchange of a thread gets a written title once the reply is in (once per thread per session).
-      const wantsTitle = !titled.has(threadId) && threads.untitled(threadId)
+      const sideChatTitle = threads.sideChatTitlePending(threadId)
+      const wantsTitle = !titled.has(threadId) && (threads.untitled(threadId) || sideChatTitle)
       let reply = ''
       let finished = false
       void attachments
@@ -409,7 +410,8 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
           if (!wantsTitle || !finished) return
           titled.add(threadId)
           const t = await agent.title(model, splitQuotes(text).question || files[0]?.name || text, reply)
-          if (t && threads.setGeneratedTitle(threadId, t)) emit({ type: 'title', title: t })
+          const updated = t && (sideChatTitle ? threads.setSideChatTitle(threadId, t) : threads.setGeneratedTitle(threadId, t))
+          if (updated && t) emit({ type: 'title', title: t })
         })
     },
     'agent:resume': (e, threadId, decisions) => {

@@ -38,7 +38,7 @@ import { addFiles, pending, releasePending, removePending, sizeLabel, thumbOf, t
 import { addQuote, clearQuotes, quotes, removeQuote, splitQuotes, withQuotes } from '@/quotes'
 import { answerQuestions, answerThreadQuestions, clearQueued, decide, decideThread, createSideChat, forkThread, queueMessage, queueOf, resumeQueue, rewindTo, sendMessage, stateOf, states, stopRun, unqueue } from '@/agent'
 import { activeId, activeProject, activeWorkspaceId, baseName, draftText, invoke, moveThread, notice, selectThread, setDraftProject, setDraftText, settings, settingsOpen, settingsTab, threads, updateSettings, workspaceTree } from '@/state'
-import { pendingApproval, thoughtSummary, type Block, type Request, type Status, type TState } from '@/transcript'
+import { pendingApproval, shouldShowThinking, thoughtSummary, type Block, type Request, type Status, type TState } from '@/transcript'
 import { openTab, layoutOf } from '@/tabs'
 import { setPane } from '@/layout'
 import { cn } from '@/lib/utils'
@@ -765,7 +765,7 @@ function ThoughtBlock({ b }: { b: Extract<Block, { kind: 'thought' }> }) {
   return <Stream id={b.id} text={b.text} streaming={b.streaming} label={label} doneLabel={doneLabel} meta={meta} />
 }
 
-function ThinkingRow({ label }: { label: string }) {
+export function ThinkingRow({ label }: { label: string }) {
   const [startedAt] = useState(() => Date.now())
   const secs = useElapsed(startedAt, true)
   return (
@@ -947,9 +947,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
   lastTitle.current = { id, title }
 
   const running = st.status === 'running'
-  const last = st.blocks[st.blocks.length - 1]
-  const anyToolRunning = st.blocks.some((b) => b.kind === 'tool' && b.state === 'running')
-  const thinking = running && !anyToolRunning && !(last?.kind === 'text' && last.streaming) && !(last?.kind === 'thought' && last.streaming) && !(last?.kind === 'compacted' && last.streaming)
+  const thinking = shouldShowThinking(st)
   const hasAssistant = st.blocks.some((b) => b.kind !== 'user')
   const pendingAsk = [...st.blocks].reverse().find((b): b is Extract<Block, { kind: 'ask' }> => b.kind === 'ask' && b.status === 'pending')
   const asking = !!pendingAsk

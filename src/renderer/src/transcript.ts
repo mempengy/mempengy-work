@@ -33,6 +33,14 @@ export interface TState {
 
 export const emptyState = (): TState => ({ blocks: [], status: 'idle', seq: 0 })
 
+/** Whether the interface should show its initial thinking row before a tool or streamed answer appears. */
+export function shouldShowThinking(s: TState): boolean {
+  if (s.status !== 'running') return false
+  const last = s.blocks[s.blocks.length - 1]
+  const anyToolRunning = s.blocks.some((b) => b.kind === 'tool' && b.state === 'running')
+  return !anyToolRunning && !(last?.kind === 'text' && last.streaming) && !(last?.kind === 'thought' && last.streaming) && !(last?.kind === 'compacted' && last.streaming)
+}
+
 const closeText = (s: TState) => {
   const l = s.blocks[s.blocks.length - 1]
   if (l?.kind === 'text' || l?.kind === 'compacted') l.streaming = false

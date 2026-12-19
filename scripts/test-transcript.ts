@@ -1,10 +1,17 @@
 // Run: npx tsx scripts/test-transcript.ts
 import assert from 'node:assert/strict'
-import { applyEvent, applyUser, emptyState, fromItems, pendingApproval } from '../src/renderer/src/transcript'
+import { applyEvent, applyUser, emptyState, fromItems, pendingApproval, shouldShowThinking } from '../src/renderer/src/transcript'
 import type { AgentEvent } from '../src/shared/events'
 const ok = (n: string) => console.log('PASS', n)
 const fold = (evs: AgentEvent[], s = emptyState()) => evs.reduce(applyEvent, s)
 const kinds = (s: any) => s.blocks.map((b: any) => b.kind).join(',')
+
+const starting = applyUser(emptyState(), 'first question')
+assert.equal(shouldShowThinking(starting), true, 'show thinking immediately after sending')
+assert.equal(shouldShowThinking(fold([{ type: 'token', ns: [], text: 'answer' }], starting)), false, 'streamed text replaces the thinking row')
+assert.equal(shouldShowThinking(fold([{ type: 'tool_start', ns: [], call: { id: 'tool', name: 'ls', args: {} } }], starting)), false, 'tool activity replaces the thinking row')
+assert.equal(shouldShowThinking(fold([{ type: 'compacting' }], starting)), true, 'compaction keeps the thinking row until its summary streams')
+ok('shared thinking-row visibility')
 
 let s = applyUser(emptyState(), 'hi')
 s = fold([{ type: 'run_start', threadId: 't' }, { type: 'token', ns: [], text: 'He' }, { type: 'token', ns: [], text: 'llo' }], s)

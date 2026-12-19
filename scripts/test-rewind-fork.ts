@@ -78,17 +78,21 @@ async function main() {
 
   // A side chat gets the graph context through the chosen user turn, but starts with its own visible transcript.
   const sideBoundary = threads.userRow(src.id, 2)!
-  const side = threads.clone(src.id, sideBoundary.id, 'Side chat · Third question', false)
+  const side = threads.clone(src.id, sideBoundary.id, 'Side chat · User message 3', false)
   await saver.copyThread(src.id, side.id, sideBoundary.checkpointId)
   const sideDocMap = artifacts.copyThread(src.id, side.id)
   comments.copyThread(src.id, side.id, sideDocMap)
   threads.markSideChat(side.id, { type: 'chat', label: 'User message 3', quote: 'Third question' })
+  assert.equal(threads.sideChatTitlePending(side.id), true)
+  assert.equal(threads.setSideChatTitle(side.id, 'Clarify the billing timeline'), true)
+  assert.equal(threads.sideChatTitlePending(side.id), false, 'a generated title replaces the source label only once')
   assert.equal(side.parentId, src.id)
   assert.equal(threads.resourceThreadId(side.id), src.id)
   assert.ok(!threads.list().some((t) => t.id === side.id), 'side chats are not listed as full tasks')
   assert.equal(threads.load(side.id).length, 0, 'parent context stays hidden from the side chat transcript')
   assert.equal(saver.latestCheckpointId(side.id), 'cp-2', 'the child inherits context through the selected point')
   assert.equal(threads.sideChats(src.id)[0].source.quote, 'Third question')
+  assert.equal(threads.sideChats(src.id)[0].thread.title, 'Clarify the billing timeline')
   assert.equal(threads.sideChats(src.id)[0].thread.id, side.id)
 
   // --- Fork up to end of turn 0 (before turn 1) ---
