@@ -15,6 +15,7 @@ export type AgentEvent =
   | { type: 'compacting' } // a summary is being written (not saved)
   | { type: 'compacted'; summary?: string } // older messages were summarized to make room
   | { type: 'todos'; ns?: string[]; task?: string; todos: { content: string; status: 'pending' | 'in_progress' | 'completed' }[] }
+  | { type: 'a2ui'; ns?: string[]; task?: string; surface: string } // a validated visual surface shown in chat
   | { type: 'ask'; callId: string; questions: AskQuestion[] } // the agent is waiting for the user's choices
   | { type: 'answered'; callId: string; answers: AskAnswer[] | null } // null: the user skipped
   | { type: 'interrupt'; requests: { call: ToolCall; allowed: string[]; description?: string }[] }

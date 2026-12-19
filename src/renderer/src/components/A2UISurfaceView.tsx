@@ -4,14 +4,12 @@ import { parseA2UI, resolveBinding, setAtPath, type A2UIComponent, type A2UISurf
 import { cn } from '@/lib/utils'
 
 interface Props {
-  /** Raw JSON string (from fenced ```a2ui block or artifact.markdown). */
+  /** Raw JSON string (from a chat `a2ui_show` event). */
   code: string
   /** Optional handler invoked when an interactive component with an `action` fires. */
   onAction?: (action: string, component: A2UIComponent, data: Record<string, unknown>) => void
   /** Compact framing when embedded inline inside a doc or chat message. */
   inline?: boolean
-  /** The block is still streaming in (docs): an unfinished parse shows the loading skeleton, not an error. */
-  pending?: boolean
   className?: string
 }
 
@@ -23,24 +21,11 @@ const asNum = (v: unknown, fallback = 0): number => {
 const asBool = (v: unknown): boolean => Boolean(v)
 const bindingPath = (v: unknown): string | null => (typeof v === 'string' && v.startsWith('@') && v.length > 1 ? v : null)
 
-/** Skeleton card shown while an ```a2ui block streams in, before its JSON is complete. */
-export function A2UISkeleton({ className }: { className?: string }) {
-  return (
-    <div contentEditable={false} class={cn('my-2 flex h-32 flex-col overflow-hidden rounded-lg border bg-card p-4', className)}>
-      <div class="flex-1 space-y-2">
-        <div class="h-2.5 w-1/2 animate-pulse rounded bg-muted" />
-        <div class="h-2.5 w-3/4 animate-pulse rounded bg-muted" style={{ animationDelay: '200ms' }} />
-      </div>
-      <span class="shimmer text-[11px] font-medium">Rendering visual</span>
-    </div>
-  )
-}
-
 /**
  * Declarative Preact renderer for A2UI surfaces.
  * Renders only allowlisted catalog components styled with Pengy's Tailwind theme tokens — no raw HTML or JS execution.
  */
-export function A2UISurfaceView({ code, onAction, inline, pending, className }: Props) {
+export function A2UISurfaceView({ code, onAction, inline, className }: Props) {
   const parsed = useMemo<{ surface: A2UISurface | null; error: string | null }>(() => {
     try {
       return { surface: parseA2UI(code), error: null }
@@ -60,7 +45,6 @@ export function A2UISurfaceView({ code, onAction, inline, pending, className }: 
   }, [parsed.surface])
 
   if (parsed.error || !parsed.surface) {
-    if (pending) return <A2UISkeleton className={className} />
     return (
       <div class={cn('my-2 overflow-hidden rounded-lg border border-danger/40 bg-danger/5', className)}>
         <div class="flex items-center gap-1.5 border-b border-danger/20 bg-danger/10 px-3 py-1.5 text-[11px] font-medium text-danger">

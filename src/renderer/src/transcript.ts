@@ -14,6 +14,7 @@ export type Block =
   | { id: number; kind: 'approval'; requests: Request[]; status: 'pending' | 'approved' | 'rejected' | 'edited' }
   | { id: number; kind: 'ask'; callId: string; questions: AskQuestion[]; answers?: AskAnswer[] | null; status: 'pending' | 'answered' | 'skipped' }
   | { id: number; kind: 'thought'; text: string; streaming: boolean; startedAt: number; ms?: number }
+  | { id: number; kind: 'a2ui'; surface: string }
   | { id: number; kind: 'compacted'; summary?: string; streaming?: boolean; startedAt?: number }
   | { id: number; kind: 'error'; message: string }
 
@@ -73,7 +74,7 @@ const eachSub = (s: TState, f: (sub: TState) => TState) => {
 /** Pure reducer: a transcript is just a fold over persisted items followed by live events. */
 export function applyEvent(prev: TState, ev: AgentEvent): TState {
   // A sub-agent's work is kept in its own transcript, shown on demand, not in the conversation.
-  if ((ev.type === 'token' || ev.type === 'thought' || ev.type === 'tool_start' || ev.type === 'tool_end' || ev.type === 'todos') && ev.ns?.length) {
+  if ((ev.type === 'token' || ev.type === 'thought' || ev.type === 'tool_start' || ev.type === 'tool_end' || ev.type === 'todos' || ev.type === 'a2ui') && ev.ns?.length) {
     const key = delegationOf(prev, ev)
     if (!key) return prev
     const inner = prev.subs?.[key] ?? emptyState()
@@ -131,7 +132,7 @@ export function applyEvent(prev: TState, ev: AgentEvent): TState {
     }
     case 'tool_start': {
       closeText(s)
-      if (ev.call.name === 'write_todos' || ev.call.name === 'ask_user') break // shown as the Plan card / the question card
+      if (ev.call.name === 'write_todos' || ev.call.name === 'ask_user' || ev.call.name === 'a2ui_show') break // shown as the Plan card / the question card / the visual card
       if (s.blocks.some((b) => b.kind === 'tool' && b.callId === ev.call.id)) break // replayed after resume
       s.blocks.push({ id: id(), kind: 'tool', callId: ev.call.id, name: ev.call.name, args: ev.call.args, state: 'running', sub: false })
       break
@@ -151,6 +152,11 @@ export function applyEvent(prev: TState, ev: AgentEvent): TState {
         closeText(s)
         s.blocks.push({ id: id(), kind: 'plan', todos: ev.todos })
       }
+      break
+    }
+    case 'a2ui': {
+      closeText(s)
+      s.blocks.push({ id: id(), kind: 'a2ui', surface: ev.surface })
       break
     }
     case 'interrupt': {

@@ -15,7 +15,6 @@ import { cn } from '@/lib/utils'
 import { CommentsLayer, CommentsPanel, currentDoc, loadComments } from './Comments'
 import { MermaidDiagram } from './MermaidDiagram'
 import { FlowLinkCard } from './FlowLinkCard'
-import { A2UISurfaceView, A2UISkeleton } from './A2UISurfaceView'
 import { A2UILinkCard } from './A2UILinkCard'
 import { HtmlLinkCard } from './HtmlLinkCard'
 import { a2uiLinkMarker, parseA2UILink } from '../../../shared/a2ui'
@@ -84,18 +83,6 @@ const FlowLinkBlock = createReactBlockSpec(
   }
 )
 
-// Custom block: fenced ```a2ui JSON code block rendered inline inside docs.
-const A2UIBlock = createReactBlockSpec(
-  {
-    type: 'a2ui',
-    propSchema: { code: { default: '' } },
-    content: 'none'
-  },
-  {
-    render: (props) => <A2UISurfaceView code={props.block.props.code} inline pending={docStreaming.value} />
-  }
-)
-
 // Custom block: clickable link card to a separate A2UI artifact (`[[a2ui:<id>|<title>]]`).
 const A2UILinkBlock = createReactBlockSpec(
   {
@@ -121,14 +108,12 @@ const HtmlLinkBlock = createReactBlockSpec(
 )
 
 const schema = BlockNoteSchema.create({
-  blockSpecs: { ...defaultBlockSpecs, priceChart: PriceChart(), mermaid: MermaidBlock(), flowLink: FlowLinkBlock(), a2ui: A2UIBlock(), a2uiLink: A2UILinkBlock(), htmlLink: HtmlLinkBlock() }
+  blockSpecs: { ...defaultBlockSpecs, priceChart: PriceChart(), mermaid: MermaidBlock(), flowLink: FlowLinkBlock(), a2uiLink: A2UILinkBlock(), htmlLink: HtmlLinkBlock() }
 })
 
 export const historyOpen = signal(false)
 /** Bumped when the agent may have changed an artifact. */
 export const artifactTick = signal(0)
-/** True while an artifact section is streaming in; streamed ```a2ui blocks show a loading skeleton instead of a parse error. */
-export const docStreaming = signal(false)
 
 /** Set by the mounted editor: writes any unsaved typing to the store now. */
 let flush: (() => Promise<void>) | null = null
@@ -160,14 +145,13 @@ interface Changed {
 
 const textOf = (b: any): string | null => (Array.isArray(b?.content) ? b.content.map((c: any) => (typeof c.text === 'string' ? c.text : c.content ? textOf({ content: c.content }) : '')).join('') : null)
 
-/** Convert markdown-parsed blocks so ```mermaid, ```a2ui, [[flow:...]], [[a2ui:...]], and [[html:...]] render as custom blocks. */
+/** Convert markdown-parsed blocks so ```mermaid, [[flow:...]], [[a2ui:...]], and [[html:...]] render as custom blocks. */
 function blocksIn(blocks: any[]): any[] {
   return blocks.map((b) => {
     const children = Array.isArray(b.children) && b.children.length ? blocksIn(b.children) : b.children
     if (b.type === 'codeBlock') {
       const lang = String(b.props?.language ?? '').toLowerCase()
       if (lang === 'mermaid') return { type: 'mermaid', props: { code: textOf(b) ?? '' }, children }
-      if (lang === 'a2ui') return { type: 'a2ui', props: { code: textOf(b) ?? '' }, children }
     }
     if (b.type === 'paragraph') {
       const txt = textOf(b) ?? ''
@@ -188,9 +172,6 @@ function blocksOut(blocks: any[]): any[] {
     const children = Array.isArray(b.children) && b.children.length ? blocksOut(b.children) : b.children
     if (b.type === 'mermaid') {
       return { type: 'codeBlock', props: { language: 'mermaid' }, content: [{ type: 'text', text: String(b.props?.code ?? ''), styles: {} }], children }
-    }
-    if (b.type === 'a2ui') {
-      return { type: 'codeBlock', props: { language: 'a2ui' }, content: [{ type: 'text', text: String(b.props?.code ?? ''), styles: {} }], children }
     }
     if (b.type === 'flowLink') {
       const id = Number(b.props?.flowId)
@@ -336,7 +317,6 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
     if (changed === null) return
     const streamed = streaming.current
     streaming.current = false
-    docStreaming.value = false
     // What the editor now holds counts as saved, so applying the agent's text never saves back over a newer write.
     last.current = await toMarkdown(editor)
     requestAnimationFrame(() => {
@@ -360,10 +340,7 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
   // A section the agent is still writing: lay its text so far over the stored document. Never saved; the finished write replaces it.
   const d = draft.value
   useEffect(() => {
-    if (!d) {
-      docStreaming.value = false // the section write ended; blocks that failed to parse now show their error
-      return
-    }
+    if (!d) return
     if (d.threadId !== id || (d.artifactId && d.artifactId !== docId) || !base.current) return
     // Only whole words are shown, as in the chat; the last, possibly half-typed word waits for the next update.
     const text = d.markdown.replace(/\S+$/, '')
@@ -378,7 +355,6 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
     void applyMarkdown(editor, md, () => mine !== seq.current).then(async (changed) => {
       if (changed === null) return
       streaming.current = true
-      docStreaming.value = true
       last.current = await toMarkdown(editor) // counts as saved, so it is never written back
       requestAnimationFrame(() => {
         measure()

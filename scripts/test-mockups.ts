@@ -66,6 +66,28 @@ ok('a2ui still rejects hopeless JSON with the original message', () => {
   assert.throws(() => parseA2UI('{:"'), /Invalid A2UI JSON/)
 })
 
+ok('a2ui validator gives precise, retryable feedback messages', () => {
+  assert.throws(() => serializeA2UI({ root: 'r', components: [{ id: 'a', type: 'Text' }, { id: 'a', type: 'Text' }] }), /Duplicate component id "a"/)
+  assert.throws(() => serializeA2UI({ root: 'r', components: [{ id: 'r', type: 'Column', children: ['ghost'] }] }), /unknown child "ghost"/)
+  assert.throws(() => serializeA2UI({ root: 'gone', components: [{ id: 'r', type: 'Text' }] }), /Root component "gone" does not exist/)
+})
+
+ok('a2ui chat event surface round-trips through parseA2UI', () => {
+  // Exactly what the run loop emits for a successful a2ui_show call.
+  const args = {
+    root: 'r',
+    components: [
+      { id: 'r', type: 'Card', props: { title: 'Pricing' }, children: ['s'] },
+      { id: 's', type: 'Stat', props: { label: 'MRR', value: 1200 } }
+    ],
+    data: {}
+  }
+  const surface = JSON.stringify({ root: args.root, components: args.components, data: args.data })
+  const parsed = parseA2UI(surface)
+  assert.equal(parsed.root, 'r')
+  assert.equal(parsed.components.length, 2)
+})
+
 ok('a2ui data path get/set', () => {
   const d1 = { user: { name: 'Ada', role: 'admin' } }
   assert.equal(getAtPath(d1, '@user.role'), 'admin')

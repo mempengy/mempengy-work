@@ -37,7 +37,7 @@ export function dispatch(te: ThreadEvent) {
   }
   if (te.event.type === 'tool_end' || te.event.type === 'run_end' || te.event.type === 'error') draft.value = null
   if (te.event.type === 'tool_end' || te.event.type === 'run_end') filesTick.value++
-  if ((te.event.type === 'tool_end' && te.event.name.startsWith('artifact_')) || te.event.type === 'run_end') artifactTick.value++
+  if ((te.event.type === 'tool_end' && /^(artifact_|a2ui_|flow_|html_)/.test(te.event.name)) || te.event.type === 'run_end') artifactTick.value++
   // A deck or Word file the agent just wrote opens in the pane.
   if (te.event.type === 'tool_end' && !te.event.error && /^write_(pptx|docx)$/.test(te.event.name)) {
     const m = /^Wrote (\S+\.(?:pptx|docx))/.exec(te.event.output)
