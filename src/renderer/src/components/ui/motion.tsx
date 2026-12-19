@@ -60,23 +60,62 @@ export function Typewriter({ text, cps = 140 }: { text: string; cps?: number }) 
   )
 }
 
-/** Keeps a scroller pinned to the bottom while content grows, unless the user scrolled away. */
+/**
+ * Keeps a scroller following the bottom while content grows, easing toward it instead of jumping.
+ * Scrolling up (wheel, touch, keys) lets go; scrolling back near the bottom, or calling follow(), picks it up again.
+ */
 export function useStickToBottom<T extends HTMLElement>() {
   const ref = useRef<T>(null)
+  const api = useRef<{ follow: () => void }>({ follow: () => {} })
   useEffect(() => {
     const el = ref.current
-    if (!el || !el.firstElementChild) return
+    if (!el) return
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
     let pinned = true
-    const onScroll = () => (pinned = el.scrollHeight - el.scrollTop - el.clientHeight < 72)
+    let raf = 0
+    const step = () => {
+      raf = 0
+      const gap = el.scrollHeight - el.clientHeight - el.scrollTop
+      if (!pinned || gap < 0.5) return
+      el.scrollTop += reduced ? gap : Math.max(1, gap * 0.16) // ease out: big gaps close fast, the last pixels glide
+      raf = requestAnimationFrame(step)
+    }
+    const kick = () => {
+      if (!raf) raf = requestAnimationFrame(step)
+    }
+    const release = () => (pinned = false)
+    const onScroll = () => {
+      if (el.scrollHeight - el.scrollTop - el.clientHeight < 72) pinned = true
+    }
+    const onWheel = (e: WheelEvent) => e.deltaY < 0 && release()
+    const onKey = (e: KeyboardEvent) => ['ArrowUp', 'PageUp', 'Home'].includes(e.key) && release()
     el.addEventListener('scroll', onScroll, { passive: true })
-    const ro = new ResizeObserver(() => {
-      if (pinned) el.scrollTop = el.scrollHeight
-    })
-    ro.observe(el.firstElementChild)
-    return () => {
-      el.removeEventListener('scroll', onScroll)
+    el.addEventListener('wheel', onWheel, { passive: true })
+    el.addEventListener('touchmove', release, { passive: true })
+    el.addEventListener('keydown', onKey)
+    // Content is swapped (empty state <-> messages), so watch the scroller's children as well as their size.
+    const ro = new ResizeObserver(kick)
+    const watch = () => {
       ro.disconnect()
+      for (const c of Array.from(el.children)) ro.observe(c)
+      kick()
+    }
+    const mo = new MutationObserver(watch)
+    mo.observe(el, { childList: true })
+    watch()
+    api.current.follow = () => {
+      pinned = true
+      kick()
+    }
+    return () => {
+      cancelAnimationFrame(raf)
+      el.removeEventListener('scroll', onScroll)
+      el.removeEventListener('wheel', onWheel)
+      el.removeEventListener('touchmove', release)
+      el.removeEventListener('keydown', onKey)
+      ro.disconnect()
+      mo.disconnect()
     }
   }, [])
-  return ref
+  return { ref, follow: () => api.current.follow() }
 }

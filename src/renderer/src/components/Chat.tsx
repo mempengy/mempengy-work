@@ -51,8 +51,7 @@ function UserMsg({ text }: { text: string }) {
 function TextBlock({ b }: { b: Extract<Block, { kind: 'text' }> }) {
   return (
     <div class="enter">
-      <Markdown text={b.text} />
-      {b.streaming && <Caret />}
+      <Markdown text={b.text} streaming={b.streaming} />
     </div>
   )
 }
@@ -260,7 +259,7 @@ const CHIP = {
 export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: { sidebarOpen: boolean; paneOpen: boolean; onToggleSidebar: () => void; onTogglePane: () => void }) {
   const id = activeId.value
   const st = stateOf(id)
-  const scroller = useStickToBottom<HTMLDivElement>()
+  const { ref: scroller, follow } = useStickToBottom<HTMLDivElement>()
   const [draft, setDraft] = useState('')
   const input = useRef<HTMLTextAreaElement>(null)
   const title = threads.value.find((t) => t.id === id)?.title ?? 'New task'
@@ -275,6 +274,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
 
   const submit = () => {
     if (!draft.trim() || running || blocked) return
+    follow() // glide down to the new message and keep following the reply
     void sendMessage(draft)
     setDraft('')
     if (input.current) input.current.style.height = ''

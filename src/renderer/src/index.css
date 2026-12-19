@@ -202,3 +202,7 @@ button:active:not(:disabled) { transform: scale(0.97); }
 .md th, .md td { border: 1px solid var(--border); padding: 0.35em 0.7em; text-align: left; }
 .md th { background: var(--muted); font-weight: 600; }
 .md input[type='checkbox'] { margin-right: 0.4em; }
+
+/* Words fade in as they are revealed (streaming text) */
+@keyframes tok-in { from { opacity: 0; } to { opacity: 1; } }
+.md.live .tok { animation: tok-in 0.5s var(--ease, ease-out) both; }

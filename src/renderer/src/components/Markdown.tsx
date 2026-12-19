@@ -1,25 +1,92 @@
 import { memo } from 'preact/compat'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 
-const plugins = [remarkGfm]
+const remark = [remarkGfm]
 const components = {
   // Links leave the app (the main process hands them to the system browser). Only the safe schemes survive urlTransform.
-  a: (p: any) => <a {...p} target="_blank" rel="noreferrer noopener" />,
+  a: ({ node: _n, ...p }: any) => <a {...p} target="_blank" rel="noreferrer noopener" />,
   // Wide tables scroll instead of stretching the chat.
-  table: (p: any) => (
+  table: ({ node: _n, ...p }: any) => (
     <div class="md-table">
       <table {...p} />
     </div>
   )
 }
 
+/** Wraps every word of prose in <span class="tok">, so words that appear later can fade in. Code is left alone. */
+function fadeWords() {
+  const walk = (node: any) => {
+    if (!node.children || node.tagName === 'pre' || node.tagName === 'code') return
+    const out: any[] = []
+    for (const c of node.children) {
+      if (c.type === 'text') {
+        for (const part of String(c.value).split(/(\s+)/)) {
+          if (!part) continue
+          out.push(/^\s+$/.test(part) ? { type: 'text', value: part } : { type: 'element', tagName: 'span', properties: { className: ['tok'] }, children: [{ type: 'text', value: part }] })
+        }
+      } else {
+        walk(c)
+        out.push(c)
+      }
+    }
+    node.children = out
+  }
+  return (tree: any) => walk(tree)
+}
+const rehypeLive = [fadeWords]
+
+/**
+ * Smooths a bursty token stream: words are released at a steady pace (faster when the backlog grows), only whole
+ * words, so each one can fade in. A message that is already complete on mount is shown at once.
+ */
+export function useReveal(full: string, streaming: boolean) {
+  const [n, setN] = useState(streaming ? 0 : full.length)
+  const latest = useRef({ full, streaming })
+  latest.current = { full, streaming }
+  const caughtUp = n >= full.length
+  useEffect(() => {
+    if (caughtUp && !streaming) return
+    let raf = 0
+    let last = 0
+    const tick = (t: number) => {
+      raf = requestAnimationFrame(tick)
+      if (t - last < 40) return // ~25 releases a second
+      last = t
+      const { full, streaming } = latest.current
+      setN((cur) => {
+        if (cur >= full.length) return cur
+        const limit = streaming ? Math.max(cur, full.search(/\s\S*$/) + 1) : full.length // while streaming, never reveal a half-received word
+        if (cur >= limit) return cur
+        let words = Math.min(10, 1 + Math.floor((limit - cur) / 50)) // bigger backlog, bigger steps
+        const re = /\s*\S+/y
+        let i = cur
+        while (words-- > 0) {
+          re.lastIndex = i
+          const m = re.exec(full)
+          if (!m || re.lastIndex > limit) {
+            i = limit
+            break
+          }
+          i = re.lastIndex
+        }
+        return i
+      })
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [caughtUp, streaming])
+  return { shown: full.slice(0, n), live: streaming || !caughtUp }
+}
+
 /** Renders model output as Markdown. Raw HTML in the text is not rendered (react-markdown escapes it). */
-export const Markdown = memo(function Markdown({ text }: { text: string }) {
+export const Markdown = memo(function Markdown({ text, streaming = false }: { text: string; streaming?: boolean }) {
+  const { shown, live } = useReveal(text, streaming)
   return (
-    <div class="md select-text">
-      <ReactMarkdown remarkPlugins={plugins} components={components}>
-        {text}
+    <div class={'md select-text' + (live ? ' live' : '')}>
+      <ReactMarkdown remarkPlugins={remark} rehypePlugins={live ? rehypeLive : undefined} components={components}>
+        {shown}
       </ReactMarkdown>
     </div>
   )
