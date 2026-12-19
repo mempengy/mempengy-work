@@ -7,6 +7,7 @@ import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { AgentService, interruptFor } from '../src/main/agent/service'
+import { buildDeck } from '../src/main/agent/pptx'
 import { documentTools } from '../src/main/agent/doc-tools'
 import { extractText, writeDocx, writeXlsx } from '../src/main/agent/documents'
 import { MemoryStore, memoryTools } from '../src/main/memory'
@@ -93,7 +94,8 @@ ok(await rejects(extractText(await new JSZip().file('x', 'y').generateAsync({ ty
 const ws = join(root, 'ws'); mkdirSync(ws); mkdirSync(join(root, 'secret'))
 writeFileSync(join(root, 'secret', 'x.docx'), dbuf)
 symlinkSync(join(root, 'secret'), join(ws, 'link'))
-const [read, wdocx, wxlsx] = documentTools() as any[]
+const byName = Object.fromEntries((documentTools() as any[]).map((x) => [x.name, x]))
+const read = byName.read_document, wdocx = byName.write_docx, wxlsx = byName.write_xlsx
 const cfg = { configurable: { workspace: ws } }
 ok((await wdocx.invoke({ path: 'out/report', markdown: '# Hi' }, cfg)).startsWith('Wrote out/report.docx'), 'write_docx adds the extension and makes folders')
 ok((await read.invoke({ path: 'out/report.docx' }, cfg)).includes('# Hi'), 'read_document reads it back')
@@ -103,6 +105,34 @@ ok((await read.invoke({ path: 'link/x.docx' }, cfg)).includes('outside'), 'link 
 ok((await wdocx.invoke({ path: 'link/new.docx', markdown: 'x' }, cfg)).includes('outside'), 'writing through a link refused')
 ok((await read.invoke({ path: '/etc/hosts' }, cfg)).startsWith('Error'), 'absolute path outside refused')
 ok((await read.invoke({ path: 'notes.txt' }, cfg)).includes('Supported files'), 'other types point to read_file')
+
+
+// ---- pptx ----
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
+writeFileSync(join(ws, 'logo.png'), png)
+const wpptx = byName.write_pptx
+const deck = [
+  { layout: 'title', title: 'Q3 Review', subtitle: 'Growth, risks and plan', notes: 'Welcome everyone' },
+  { layout: 'section', title: 'Results', subtitle: 'What happened' },
+  { layout: 'bullets', title: 'Revenue grew 18% on strong renewals', subtitle: 'Q3 vs Q2', bullets: ['Renewals up 22%', '  Enterprise led the gains', 'New logos flat'], notes: 'Mention the enterprise deal' },
+  { layout: 'two_column', title: 'Wins and risks', leftTitle: 'Wins', left: ['Launch on time'], rightTitle: 'Risks', right: ['Hiring slower than plan'] },
+  { layout: 'table', title: 'Regional split', rows: [['Region', 'Revenue', 'Growth'], ['EMEA', '$4.2M', '12%'], ['APAC', '$3.1M', '24%']] },
+  { layout: 'chart', title: 'Monthly revenue', chart: { type: 'column', labels: ['Jul', 'Aug', 'Sep'], series: [{ name: 'Revenue', values: [2.1, 2.4, 2.8] }] } },
+  { layout: 'chart', title: 'Mix', chart: { type: 'pie', labels: ['A', 'B'], series: [{ name: 'Share', values: [60, 40] }] } },
+  { layout: 'image', title: 'Brand', image: 'logo.png', caption: 'Our mark' },
+  { layout: 'quote', quote: 'Simple is hard.', attribution: 'A customer' },
+  { layout: 'closing', title: 'Thank you', subtitle: 'Questions?' }
+]
+ok((await wpptx.invoke({ path: 'decks/q3', title: 'Q3', theme: 'midnight', slides: deck }, cfg)).startsWith('Wrote decks/q3.pptx: 10 slides'), 'write_pptx makes a deck')
+const ptext = await read.invoke({ path: 'decks/q3.pptx' }, cfg)
+ok(ptext.includes('--- Slide 1 ---\nQ3 Review') && ptext.includes('[Notes] Welcome everyone') && ptext.includes('Revenue grew 18%') && ptext.includes('Enterprise led the gains') && ptext.includes('$4.2M') && ptext.includes('Simple is hard.') && ptext.includes('Thank you'), 'deck reads back: text, notes, table, quote')
+const dz = await JSZip.loadAsync(readFileSync(join(ws, 'decks/q3.pptx')))
+ok(Object.keys(dz.files).filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n)).length === 10 && Object.keys(dz.files).some((n) => n.startsWith('ppt/charts/')) && Object.keys(dz.files).some((n) => n.startsWith('ppt/media/')), 'ten slides, native charts and the picture are in the file')
+for (const th of ['clean', 'paper']) ok((await buildDeck({ theme: th, slides: deck.filter((d) => d.layout !== 'image') as any })).length > 5000, `theme ${th} builds`)
+ok((await wpptx.invoke({ path: 'x', slides: [{ layout: 'image', title: 'T', image: '../secret/x.png' }] }, cfg)).includes('outside'), 'picture outside the workspace refused')
+ok((await wpptx.invoke({ path: 'x', slides: [{ layout: 'image', title: 'T', image: 'notes.txt' }] }, cfg)).includes('png, jpg or gif'), 'non-picture refused')
+ok((await wpptx.invoke({ path: 'x', slides: [{ layout: 'chart', title: 'T', chart: { type: 'bar', labels: ['a', 'b'], series: [{ name: 's', values: [1] }] } }] }, cfg)).includes('one value per label'), 'uneven chart refused')
+ok((await wpptx.invoke({ path: 'x', slides: [{ layout: 'chart', title: 'T' }] }, cfg)).includes('missing'), 'chart slide without a chart explained')
 
 // ---- memory ----
 const mem = new MemoryStore(join(root, 'memory.json'))

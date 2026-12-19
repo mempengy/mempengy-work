@@ -2,6 +2,7 @@ import { tool } from 'langchain'
 import { z } from 'zod'
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, relative, resolve } from 'node:path'
+import { buildDeck, LAYOUTS, THEMES, type SlideSpec } from './pptx'
 import { extractText, kindOf, MAX_FILE, writeDocx, writeXlsx } from './documents'
 
 const MAX_CHARS = 60_000
@@ -64,6 +65,61 @@ export function documentTools() {
         name: 'write_docx',
         description: 'Create a Word (.docx) file in the workspace from Markdown: headings (#), paragraphs, bullet and numbered lists, tables, **bold**, *italic* and `code`. Use it when the user wants a Word file to send or print; for reading and editing together, use an artifact. Replaces a file with the same name.',
         schema: z.object({ path: z.string().describe('Where to save it, relative to the workspace, like reports/summary.docx.'), markdown: z.string().min(1) })
+      }
+    ),
+    tool(
+      safe(async ({ path, title, theme, slides }: { path: string; title?: string; theme?: string; slides: any[] }, cfg) => {
+        const ws = wsOf(cfg)
+        const abs = inWorkspace(ws, path.endsWith('.pptx') ? path : path + '.pptx')
+        const specs: SlideSpec[] = slides.map((sl) => {
+          const { image, chart, ...rest } = sl
+          const spec: SlideSpec = { ...rest, chart }
+          if (image) {
+            const img = inWorkspace(ws, image)
+            const mime = /\.png$/i.test(img) ? 'image/png' : /\.jpe?g$/i.test(img) ? 'image/jpeg' : /\.gif$/i.test(img) ? 'image/gif' : null
+            if (!mime) throw new Error(`Slide "${sl.title ?? ''}": ${image} must be a png, jpg or gif picture.`)
+            if (!existsSync(img)) throw new Error(`Slide "${sl.title ?? ''}": no picture at ${image}.`)
+            if (statSync(img).size > 10_000_000) throw new Error(`${image} is larger than 10 MB.`)
+            spec.image = { data: readFileSync(img), mime }
+          }
+          if (chart?.series?.some((x: any) => x.values.length !== chart.labels.length)) throw new Error(`Slide "${sl.title ?? ''}": every chart series needs one value per label (${chart.labels.length}).`)
+          return spec
+        })
+        mkdirSync(dirname(abs), { recursive: true })
+        writeFileSync(abs, await buildDeck({ title, theme, slides: specs }))
+        return `Wrote ${relative(realpathSync(ws), abs)}: ${specs.length} slides, theme ${theme ?? 'clean'}.`
+      }),
+      {
+        name: 'write_pptx',
+        description:
+          'Create a PowerPoint (.pptx) deck in the workspace. You give the content and a layout per slide; the theme handles design. Layouts: title (title, subtitle), section (title, subtitle), bullets (title, bullets), two_column (title, leftTitle, left, rightTitle, right), table (title, rows with a header first), chart (title, chart {type bar|column|line|pie|doughnut, labels, series[{name, values}]}), image (title, image path of a png/jpg in the workspace, caption), quote (quote, attribution), closing (title, subtitle). Good decks: one idea per slide, a headline that states the point ("Revenue grew 18% in Q3", not "Revenue"), at most 5 short bullets (under 12 words), numbers in a chart or table instead of prose, a section slide between parts, and speaker notes (notes) for the detail you would otherwise cram onto the slide. Start with a title slide, end with a closing slide. Themes: clean (default, white), midnight (dark, for talks), paper (warm, serif). Replaces a file with the same name.',
+        schema: z.object({
+          path: z.string().describe('Where to save it, relative to the workspace, like deck/q3-review.pptx.'),
+          title: z.string().optional().describe('The document title, shown in file properties.'),
+          theme: z.enum(Object.keys(THEMES) as [string, ...string[]]).optional(),
+          slides: z
+            .array(
+              z.object({
+                layout: z.enum(LAYOUTS),
+                title: z.string().optional(),
+                subtitle: z.string().optional(),
+                bullets: z.array(z.string()).max(8).optional().describe('One line each. Start a line with two spaces for a sub-point.'),
+                leftTitle: z.string().optional(),
+                left: z.array(z.string()).max(7).optional(),
+                rightTitle: z.string().optional(),
+                right: z.array(z.string()).max(7).optional(),
+                rows: z.array(z.array(z.string())).max(16).optional(),
+                chart: z.object({ type: z.enum(['bar', 'column', 'line', 'pie', 'doughnut']), labels: z.array(z.string()).min(1).max(24), series: z.array(z.object({ name: z.string(), values: z.array(z.number()) })).min(1).max(6) }).optional(),
+                image: z.string().optional(),
+                caption: z.string().optional(),
+                quote: z.string().optional(),
+                attribution: z.string().optional(),
+                notes: z.string().optional().describe('Speaker notes for this slide.')
+              })
+            )
+            .min(1)
+            .max(60)
+        })
       }
     ),
     tool(
