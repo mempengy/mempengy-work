@@ -32,7 +32,7 @@ import { groupBlocks, summarize } from '@/groups'
 import { addFiles, pending, releasePending, removePending, sizeLabel, thumbOf, type Attachment } from '@/attachments'
 import { addQuote, clearQuotes, quotes, removeQuote, splitQuotes, withQuotes } from '@/quotes'
 import { answerQuestions, decide, sendMessage, stateOf, states, stopRun } from '@/agent'
-import { activeId, baseName, invoke, modelKey, providerLabel, settings, settingsOpen, threads, updateSettings, pickWorkspace } from '@/state'
+import { activeId, baseName, invoke, modelKey, providerLabel, settings, settingsOpen, settingsTab, threads, updateSettings, pickWorkspace } from '@/state'
 import { pendingApproval, type Block, type Request } from '@/transcript'
 import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
@@ -662,7 +662,7 @@ function ModelPicker() {
           </div>
         ))}
         <MenuSeparator />
-        <MenuItem onSelect={() => (settingsOpen.value = true)}>Connect a provider…</MenuItem>
+        <MenuItem onSelect={() => ((settingsTab.value = 'providers'), (settingsOpen.value = true))}>Connect a provider…</MenuItem>
       </MenuContent>
     </Menu>
   )
@@ -707,7 +707,7 @@ function Setup() {
     <div class="enter mx-auto mb-2 flex max-w-3xl flex-wrap items-center gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-[13px]">
       <TriangleAlert size={14} class="text-warning" />
       <span class="flex-1">{noModel ? 'Connect a provider in Settings to get models.' : 'Choose a workspace folder so the agent knows where to work.'}</span>
-      <Button size="sm" variant="outline" onClick={() => (noModel ? (settingsOpen.value = true) : pickWorkspace())}>
+      <Button size="sm" variant="outline" onClick={() => (noModel ? ((settingsTab.value = 'providers'), (settingsOpen.value = true)) : pickWorkspace())}>
         {noModel ? 'Connect a provider' : 'Choose folder'}
       </Button>
     </div>

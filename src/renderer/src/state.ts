@@ -8,6 +8,7 @@ export const settings = signal<PublicSettings | null>(null)
 export const threads = signal<ThreadRow[]>([])
 export const activeId = signal<string | null>(null)
 export const settingsOpen = signal(false)
+export const settingsTab = signal<'providers' | 'models' | 'connectors' | 'advanced'>('providers')
 export const notice = signal<string | null>(null)
 
 // --- Backend: the Electron bridge, or an in-memory stand-in so the UI is usable in a plain browser tab. ---
@@ -22,6 +23,7 @@ const fakeSettings: PublicSettings = {
   permissionMode: 'ask',
   encryptionAvailable: true
 }
+let fakeMcp: any[] = []
 let fakeComments: any[] = []
 let fakeCid = 0
 const fakeDocs: Record<string, any[]> = {}
@@ -67,6 +69,9 @@ async function fake(ch: Channel, args: unknown[]): Promise<any> {
     case 'browser:navigate': return args[1] as string
     case 'settings:setContextLimit': return fakeSettings
     case 'agent:compact': return
+    case 'mcp:list': case 'mcp:reload': return [...fakeMcp]
+    case 'mcp:add': { const [n, i] = args as [string, { target: string; secrets: { name: string }[] }]; if (n === 'broken') throw new Error('Could not start the server.'); fakeMcp = [...fakeMcp, { name: n, kind: 'command', target: i.target, secretNames: i.secrets.map((x) => x.name), ok: true, tools: [n + '_search', n + '_read'] }]; return [...fakeMcp] }
+    case 'mcp:remove': fakeMcp = fakeMcp.filter((m) => m.name !== args[0]); return [...fakeMcp]
     case 'threads:list': return [...fakeThreads]
     case 'threads:create': { const t = { id: crypto.randomUUID(), title: (args[0] as string) ?? 'New task', workspace: s.workspace, model: s.activeModel, updatedAt: Date.now() }; fakeThreads = [t, ...fakeThreads]; return t }
     case 'threads:rename': fakeThreads = fakeThreads.map((t) => (t.id === args[0] ? { ...t, title: args[1] as string } : t)); return

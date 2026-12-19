@@ -1,134 +1,270 @@
-import { Check, KeyRound, Plus, RefreshCw, ShieldCheck, Trash2 } from 'lucide-preact'
-import { useEffect, useState } from 'preact/hooks'
+import * as D from '@radix-ui/react-dialog'
+import * as T from '@radix-ui/react-tabs'
+import { AlertCircle, Check, ChevronDown, Cpu, ExternalLink, KeyRound, Plug, Plus, RefreshCw, ShieldCheck, SlidersHorizontal, Trash2, X } from 'lucide-preact'
+import type { ComponentChildren } from 'preact'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { PROVIDERS, type McpServerInfo, type ProviderId } from '../../../shared/ipc'
-import { clearKey, connectOllama, invoke, saveKey, settings, settingsOpen, updateSettings } from '@/state'
+import { clearKey, connectOllama, invoke, modelKey, notice, saveKey, settings, settingsOpen, settingsTab, updateSettings } from '@/state'
+import { overlays } from '@/layout'
 import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
-import { Modal } from './ui/dialog'
 
-const field = 'h-8 w-full rounded-md border bg-card px-2.5 text-[13px] outline-none transition-shadow placeholder:text-muted-foreground/70 focus:ring-2 focus:ring-ring'
+const field = 'h-9 w-full rounded-md border bg-card px-3 text-[13px] outline-none transition-shadow placeholder:text-muted-foreground/70 focus:ring-2 focus:ring-ring disabled:opacity-50'
 
-function KeyRow({ id }: { id: ProviderId }) {
-  const p = PROVIDERS.find((x) => x.id === id)!
-  const s = settings.value!
-  const has = s.keys[id]
-  const [val, setVal] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [saved, setSaved] = useState(false)
-  const submit = async () => {
-    if (!val.trim()) return
-    setBusy(true)
-    const ok = await saveKey(id, val)
-    setBusy(false)
-    if (ok) {
-      setVal('')
-      setSaved(true)
-      setTimeout(() => setSaved(false), 1600)
-    }
+const TABS = [
+  { id: 'providers', label: 'Providers', icon: KeyRound, blurb: 'Connect the services that supply models. Keys never leave this Mac.' },
+  { id: 'models', label: 'Models', icon: Cpu, blurb: 'Choose which model Pengy uses by default.' },
+  { id: 'connectors', label: 'Connectors', icon: Plug, blurb: 'Give Pengy more tools by connecting MCP servers.' },
+  { id: 'advanced', label: 'Advanced', icon: SlidersHorizontal, blurb: 'Fine-tune how long conversations are handled.' }
+] as const
+
+/** Radix closes the whole dialog on Esc; inside an inline editor Esc should only close the editor. */
+const escapeOnly = (fn: () => void) => (e: KeyboardEvent) => {
+  if (e.key === 'Escape') {
+    e.stopPropagation()
+    fn()
   }
+}
+
+const MARK: Record<string, string> = { anthropic: 'An', openai: 'AI', google: 'Gm', openrouter: 'OR', 'opencode-go': 'Go', opencode: 'Zn', ollama: 'Ol' }
+
+const Dot = ({ on }: { on: boolean }) => <span class={cn('inline-block h-1.5 w-1.5 rounded-full', on ? 'bg-success' : 'bg-muted-foreground/40')} />
+
+/** A card for one item in a list: avatar, title and status on the left, actions on the right, optional expanding body. */
+function Card({ avatar, title, status, on, actions, children }: { avatar: string; title: string; status: ComponentChildren; on: boolean; actions?: ComponentChildren; children?: ComponentChildren }) {
   return (
-    <div class="flex items-center gap-3 py-2">
-      <div class="w-32 shrink-0">
-        <div class="font-medium">{p.label}</div>
-        <div class={cn('text-xs transition-colors', has ? 'text-success' : 'text-muted-foreground')}>{has ? `Connected · ${s.models.filter((m) => m.provider === id).length} models` : 'Not connected'}</div>
+    <div class="rounded-lg border bg-card">
+      <div class="flex items-center gap-3 px-3.5 py-3">
+        <div class={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[12px] font-semibold', on ? 'bg-success/15 text-success' : 'bg-muted text-muted-foreground')}>{avatar}</div>
+        <div class="min-w-0 flex-1">
+          <div class="truncate text-[13px] font-medium">{title}</div>
+          <div class="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Dot on={on} />
+            {status}
+          </div>
+        </div>
+        <div class="flex shrink-0 items-center gap-1">{actions}</div>
       </div>
-      <input
-        class={field}
-        type="password"
-        autocomplete="off"
-        spellcheck={false}
-        placeholder={has ? '•••••••• (enter a new key to replace)' : `API key (${p.hint})`}
-        value={val}
-        onInput={(e) => setVal((e.target as HTMLInputElement).value)}
-        onKeyDown={(e) => e.key === 'Enter' && submit()}
-      />
-      <Button size="sm" variant="outline" disabled={!val.trim() || busy} onClick={submit} class="w-24">
-        {saved ? <Check size={13} class="pop text-success" /> : busy ? 'Checking…' : has ? 'Replace' : 'Connect'}
-      </Button>
-      <Button size="icon" variant="ghost" disabled={!has} onClick={() => clearKey(id)} aria-label={`Disconnect ${p.label}`}>
-        <Trash2 size={14} />
-      </Button>
+      {children && <div class="border-t px-3.5 py-3">{children}</div>}
     </div>
   )
 }
 
-function AddModel() {
+/** Remove with a second click, so one slip never deletes a key or connector. */
+function ConfirmRemove({ label, onConfirm, disabled }: { label: string; onConfirm: () => void; disabled?: boolean }) {
+  const [armed, setArmed] = useState(false)
+  useEffect(() => {
+    if (!armed) return
+    const t = setTimeout(() => setArmed(false), 3000)
+    return () => clearTimeout(t)
+  }, [armed])
+  return armed ? (
+    <Button size="sm" variant="danger" onClick={() => (setArmed(false), onConfirm())} onBlur={() => setArmed(false)} autofocus>
+      Confirm
+    </Button>
+  ) : (
+    <Button size="icon" variant="ghost" disabled={disabled} onClick={() => setArmed(true)} aria-label={label} title={label}>
+      <Trash2 size={14} />
+    </Button>
+  )
+}
+
+function ProviderCard({ id }: { id: ProviderId }) {
+  const p = PROVIDERS.find((x) => x.id === id)!
   const s = settings.value!
+  const has = s.keys[id]
+  const n = s.models.filter((m) => m.provider === id).length
+  const [open, setOpen] = useState(false)
+  const [val, setVal] = useState('')
+  const [busy, setBusy] = useState(false)
+  const input = useRef<HTMLInputElement>(null)
+  useEffect(() => void (open && input.current?.focus()), [open])
+  const submit = async () => {
+    if (!val.trim() || busy) return
+    setBusy(true)
+    const ok = await saveKey(id, val)
+    setBusy(false)
+    if (ok) (setVal(''), setOpen(false))
+  }
+  return (
+    <Card
+      avatar={MARK[id]}
+      title={p.label}
+      on={has}
+      status={has ? `Connected · ${n} model${n === 1 ? '' : 's'}` : 'Not connected'}
+      actions={
+        <>
+          <Button size="sm" variant={has ? 'ghost' : 'outline'} onClick={() => setOpen(!open)} aria-expanded={open}>
+            {has ? 'Replace key' : 'Connect'}
+          </Button>
+          {has && <ConfirmRemove label={`Disconnect ${p.label}`} onConfirm={() => void clearKey(id)} />}
+        </>
+      }
+    >
+      {open && (
+        <div class="enter-soft flex gap-2">
+          <input
+            ref={input}
+            class={field}
+            type="password"
+            autocomplete="off"
+            spellcheck={false}
+            placeholder={`API key (${p.hint})`}
+            aria-label={`${p.label} API key`}
+            value={val}
+            onInput={(e) => setVal((e.target as HTMLInputElement).value)}
+            onKeyDown={(e) => (e.key === 'Enter' ? submit() : escapeOnly(() => setOpen(false))(e))}
+          />
+          <Button class="h-9" disabled={!val.trim() || busy} onClick={submit}>
+            {busy ? 'Checking…' : 'Save'}
+          </Button>
+        </div>
+      )}
+    </Card>
+  )
+}
+
+function OllamaCard() {
+  const s = settings.value!
+  const n = s.models.filter((m) => m.provider === 'ollama').length
+  const [open, setOpen] = useState(false)
+  const [url, setUrl] = useState(s.ollamaUrl)
+  const [busy, setBusy] = useState(false)
+  const go = async () => {
+    setBusy(true)
+    const ok = await connectOllama(url)
+    setBusy(false)
+    if (ok) setOpen(false)
+  }
+  return (
+    <Card
+      avatar={MARK.ollama}
+      title="Ollama (local)"
+      on={n > 0}
+      status={n ? `Connected · ${n} model${n === 1 ? '' : 's'}` : 'Not connected'}
+      actions={
+        <Button size="sm" variant={n ? 'ghost' : 'outline'} onClick={() => setOpen(!open)} aria-expanded={open}>
+          {n ? 'Refresh' : 'Connect'}
+        </Button>
+      }
+    >
+      {open && (
+        <div class="enter-soft flex gap-2">
+          <input class={field} aria-label="Ollama address" value={url} spellcheck={false} onInput={(e) => setUrl((e.target as HTMLInputElement).value)} onKeyDown={(e) => (e.key === 'Enter' ? go() : escapeOnly(() => setOpen(false))(e))} />
+          <Button class="h-9" disabled={!url.trim() || busy} onClick={go}>
+            {busy ? 'Checking…' : 'Connect'}
+          </Button>
+        </div>
+      )}
+    </Card>
+  )
+}
+
+function Providers() {
+  const s = settings.value!
+  return (
+    <div class="grid gap-2">
+      <div class={cn('mb-1 flex items-center gap-2 rounded-md px-3 py-2 text-xs', s.encryptionAvailable ? 'bg-muted text-muted-foreground' : 'bg-danger/10 text-danger')}>
+        {s.encryptionAvailable ? <ShieldCheck size={14} class="shrink-0 text-success" /> : <KeyRound size={14} class="shrink-0" />}
+        {s.encryptionAvailable ? 'Keys are encrypted with the macOS Keychain and are never shown again.' : 'Secure storage is unavailable, so keys cannot be saved.'}
+      </div>
+      {PROVIDERS.filter((p) => p.needsKey).map((p) => (
+        <ProviderCard key={p.id} id={p.id} />
+      ))}
+      <OllamaCard />
+    </div>
+  )
+}
+
+function Models() {
+  const s = settings.value!
+  const [id, setId] = useState('')
+  const [adding, setAdding] = useState(false)
   const connected = PROVIDERS.filter((p) => !p.needsKey || s.keys[p.id])
   const [picked, setProvider] = useState<ProviderId | null>(null)
   const provider = connected.find((p) => p.id === picked)?.id ?? connected[0]?.id ?? 'ollama'
-  const [id, setId] = useState('')
+  if (!s.models.length && !connected.some((p) => s.keys[p.id]))
+    return (
+      <div class="flex flex-col items-center gap-3 rounded-lg border border-dashed px-6 py-12 text-center">
+        <Cpu size={22} class="text-muted-foreground" />
+        <div>
+          <div class="text-[13px] font-medium">No models yet</div>
+          <div class="mt-0.5 text-xs text-muted-foreground">Connect a provider and its models appear here.</div>
+        </div>
+        <Button size="sm" variant="outline" onClick={() => (settingsTab.value = 'providers')}>
+          Go to Providers
+        </Button>
+      </div>
+    )
   const add = () => {
     if (!id.trim()) return
     updateSettings({ models: [...s.models, { provider, id: id.trim() }] })
     setId('')
+    setAdding(false)
   }
   return (
-    <div class="flex gap-2">
-      <select class={cn(field, 'w-40')} value={provider} onChange={(e) => setProvider((e.target as HTMLSelectElement).value as ProviderId)}>
-        {connected.map((p) => (
-          <option value={p.id}>{p.label}</option>
-        ))}
-      </select>
-      <input class={field} placeholder="Model id, exactly as the provider names it" value={id} onInput={(e) => setId((e.target as HTMLInputElement).value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
-      <Button size="sm" variant="outline" onClick={add} disabled={!id.trim()}>
-        <Plus size={13} /> Add
-      </Button>
+    <div class="grid gap-5">
+      {connected.map((p) => {
+        const ms = s.models.filter((m) => m.provider === p.id)
+        if (!ms.length) return null
+        return (
+          <section key={p.id}>
+            <h4 class="mb-1.5 px-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{p.label}</h4>
+            <div role="radiogroup" aria-label={`${p.label} models`} class="divide-y overflow-hidden rounded-lg border bg-card">
+              {ms.map((m) => {
+                const active = modelKey(m) === s.activeModel
+                return (
+                  <div key={modelKey(m)} class="group flex items-center gap-1 pr-2 hover:bg-accent/50">
+                    <button role="radio" aria-checked={active} class="flex min-w-0 flex-1 items-center gap-3 px-3.5 py-2.5 text-left" onClick={() => updateSettings({ activeModel: modelKey(m) })}>
+                      <span class={cn('flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition-colors', active ? 'border-primary bg-primary text-primary-foreground' : 'border-muted-foreground/40')}>{active && <Check size={10} strokeWidth={3} />}</span>
+                      <span class="truncate font-mono text-xs">{m.id}</span>
+                      {active && <span class="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">Default</span>}
+                    </button>
+                    <button class="rounded p-1.5 text-muted-foreground opacity-0 transition-opacity hover:text-danger focus-visible:opacity-100 group-hover:opacity-100" aria-label={`Remove ${m.id}`} title="Remove from the list" onClick={() => updateSettings({ models: s.models.filter((x) => modelKey(x) !== modelKey(m)) })}>
+                      <X size={13} />
+                    </button>
+                  </div>
+                )
+              })}
+            </div>
+          </section>
+        )
+      })}
+      <section>
+        <button class="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground" aria-expanded={adding} onClick={() => setAdding(!adding)}>
+          <ChevronDown size={13} class={cn('transition-transform', !adding && '-rotate-90')} />
+          Add a model by hand
+        </button>
+        {adding && (
+          <div class="enter-soft mt-2 flex gap-2">
+            <select class={cn(field, 'w-44')} aria-label="Provider" value={provider} onChange={(e) => setProvider((e.target as HTMLSelectElement).value as ProviderId)}>
+              {connected.map((p) => (
+                <option value={p.id}>{p.label}</option>
+              ))}
+            </select>
+            <input class={field} placeholder="Model id, exactly as the provider names it" aria-label="Model id" value={id} onInput={(e) => setId((e.target as HTMLInputElement).value)} onKeyDown={(e) => (e.key === 'Enter' ? add() : escapeOnly(() => setAdding(false))(e))} />
+            <Button class="h-9" variant="outline" onClick={add} disabled={!id.trim()}>
+              <Plus size={13} /> Add
+            </Button>
+          </div>
+        )}
+        <p class="mt-1.5 px-1 text-xs text-muted-foreground">Connecting a provider loads its models. Use this only for one it did not list.</p>
+      </section>
     </div>
   )
 }
 
-function Section({ title, note, children }: { title: string; note?: string; children: any }) {
-  return (
-    <section class="mb-6 last:mb-0">
-      <h3 class="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{title}</h3>
-      {note && <p class="mt-1 text-xs text-muted-foreground">{note}</p>}
-      <div class="mt-2">{children}</div>
-    </section>
-  )
-}
-
-function OllamaRow() {
-  const s = settings.value!
-  const [url, setUrl] = useState(s.ollamaUrl)
-  const [busy, setBusy] = useState(false)
-  const n = s.models.filter((m) => m.provider === 'ollama').length
-  return (
-    <div class="flex items-center gap-3 py-2">
-      <div class="w-32 shrink-0">
-        <div class="font-medium">Ollama (local)</div>
-        <div class={cn('text-xs transition-colors', n ? 'text-success' : 'text-muted-foreground')}>{n ? `Connected · ${n} models` : 'Not connected'}</div>
-      </div>
-      <input class={field} value={url} spellcheck={false} onInput={(e) => setUrl((e.target as HTMLInputElement).value)} onKeyDown={(e) => e.key === 'Enter' && (setBusy(true), connectOllama(url).finally(() => setBusy(false)))} />
-      <Button size="sm" variant="outline" class="w-24" disabled={!url.trim() || busy} onClick={() => (setBusy(true), connectOllama(url).finally(() => setBusy(false)))}>
-        {busy ? 'Checking…' : n ? 'Refresh' : 'Connect'}
-      </Button>
-    </div>
-  )
-}
-
-function ContextRow() {
-  const s = settings.value!
-  const model = s.activeModel
-  const [v, setV] = useState('')
-  useEffect(() => setV(s.contextLimits[model] ? String(s.contextLimits[model]) : ''), [model])
-  const save = () => void invoke('settings:setContextLimit', model, Number(v.replace(/[^\d]/g, '')) || 0).then((r) => (settings.value = r))
-  return (
-    <div class="flex items-center gap-3 py-2">
-      <div class="w-32 shrink-0 truncate font-medium" title={model}>{model.split(':').slice(1).join(':') || 'No model'}</div>
-      <input class={field} placeholder="Automatic (blank)" inputMode="numeric" value={v} disabled={!model} onInput={(e) => setV((e.target as HTMLInputElement).value)} onBlur={save} onKeyDown={(e) => e.key === 'Enter' && save()} />
-      <span class="w-24 shrink-0 text-xs text-muted-foreground">tokens</span>
-    </div>
-  )
-}
+const errText = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
 function Connectors() {
   const [list, setList] = useState<McpServerInfo[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
+  const [adding, setAdding] = useState(false)
   const [name, setName] = useState('')
   const [target, setTarget] = useState('')
-  const [secrets, setSecrets] = useState('')
+  const [rows, setRows] = useState([{ name: '', value: '' }])
+  const [openTools, setOpenTools] = useState<string | null>(null)
   const run = async (p: Promise<McpServerInfo[]>) => {
     setBusy(true)
     setErr('')
@@ -136,95 +272,234 @@ function Connectors() {
       setList(await p)
       return true
     } catch (e) {
-      setErr(String((e as Error).message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))
+      setErr(errText(e))
       return false
     } finally {
       setBusy(false)
     }
   }
   useEffect(() => void run(invoke('mcp:list')), [])
+  const isUrl = /^https?:\/\//.test(target.trim())
   const add = async () => {
-    // One NAME=value per line: environment variables for a command, headers (Name: value or Name=value) for a URL.
-    const pairs = secrets.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
-      const i = l.search(/[=:]/)
-      return { name: i < 0 ? l : l.slice(0, i).trim(), value: i < 0 ? '' : l.slice(i + 1).trim() }
-    })
-    if (await run(invoke('mcp:add', name.trim(), { target, secrets: pairs }))) (setName(''), setTarget(''), setSecrets(''))
+    const secrets = rows.filter((r) => r.name.trim())
+    if (await run(invoke('mcp:add', name.trim(), { target, secrets }))) {
+      setName('')
+      setTarget('')
+      setRows([{ name: '', value: '' }])
+      setAdding(false)
+    }
   }
+  const setRow = (i: number, patch: Partial<{ name: string; value: string }>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)))
   return (
-    <>
-      {list === null && busy && <div class="py-2 text-xs text-muted-foreground">Connecting…</div>}
-      {list?.length === 0 && <div class="py-2 text-xs text-muted-foreground">No connectors yet.</div>}
-      <div class="divide-y">
-        {list?.map((m) => (
-          <div key={m.name} class="flex items-start gap-3 py-2">
-            <div class="min-w-0 flex-1">
-              <div class="flex items-center gap-2 font-medium">
-                {m.name}
-                <span class={cn('text-xs font-normal', m.ok ? 'text-success' : 'text-danger')}>{m.ok ? `Connected · ${m.tools.length} tools` : 'Failed'}</span>
+    <div class="grid gap-2">
+      {list === null && busy && <div class="py-6 text-center text-xs text-muted-foreground">Connecting to your servers…</div>}
+      {list?.length === 0 && !adding && (
+        <div class="flex flex-col items-center gap-3 rounded-lg border border-dashed px-6 py-10 text-center">
+          <Plug size={22} class="text-muted-foreground" />
+          <div>
+            <div class="text-[13px] font-medium">No connectors yet</div>
+            <div class="mx-auto mt-0.5 max-w-xs text-xs text-muted-foreground">Connectors add tools such as search, databases or other apps. Their tools ask for approval before they run.</div>
+          </div>
+          <Button size="sm" variant="outline" onClick={() => setAdding(true)}>
+            <Plus size={13} /> Add a connector
+          </Button>
+        </div>
+      )}
+      {list?.map((m) => (
+        <Card
+          key={m.name}
+          avatar={m.name[0].toUpperCase()}
+          title={m.name}
+          on={!!m.ok}
+          status={m.ok ? `Connected · ${m.tools.length} tool${m.tools.length === 1 ? '' : 's'}` : <span class="text-danger">Could not connect</span>}
+          actions={<ConfirmRemove label={`Remove ${m.name}`} disabled={busy} onConfirm={() => void run(invoke('mcp:remove', m.name))} />}
+        >
+          <div class="grid gap-1.5">
+            <div class="truncate font-mono text-xs text-muted-foreground" title={m.target}>{m.target}</div>
+            {m.secretNames.length > 0 && <div class="text-xs text-muted-foreground">Secrets set: {m.secretNames.join(', ')} (values hidden)</div>}
+            {m.error && (
+              <div class="flex items-start gap-1.5 rounded-md bg-danger/10 px-2 py-1.5 text-xs text-danger">
+                <AlertCircle size={13} class="mt-px shrink-0" />
+                <span class="select-text break-words">{m.error}</span>
               </div>
-              <div class="truncate font-mono text-xs text-muted-foreground" title={m.target}>{m.target}</div>
-              {m.secretNames.length > 0 && <div class="text-xs text-muted-foreground">Set: {m.secretNames.join(', ')} (values hidden)</div>}
-              {m.error && <div class="mt-0.5 text-xs text-danger">{m.error}</div>}
+            )}
+            {m.tools.length > 0 && (
+              <>
+                <button class="flex w-fit items-center gap-1 text-xs text-muted-foreground hover:text-foreground" aria-expanded={openTools === m.name} onClick={() => setOpenTools(openTools === m.name ? null : m.name)}>
+                  <ChevronDown size={12} class={cn('transition-transform', openTools !== m.name && '-rotate-90')} /> Tools
+                </button>
+                {openTools === m.name && (
+                  <div class="enter-soft flex flex-wrap gap-1">
+                    {m.tools.map((t) => (
+                      <code class="rounded bg-muted px-1.5 py-0.5 text-[11px]">{t}</code>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </Card>
+      ))}
+      {adding && (
+        <div class="enter-soft grid gap-3 rounded-lg border bg-card p-3.5">
+          <div class="grid grid-cols-[9rem_1fr] gap-2">
+            <label class="grid gap-1 text-xs font-medium">
+              Name
+              <input class={field} placeholder="github" spellcheck={false} value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
+            </label>
+            <label class="grid gap-1 text-xs font-medium">
+              Command or URL
+              <input class={field} placeholder="npx -y @org/server   or   https://…/mcp" spellcheck={false} value={target} onInput={(e) => setTarget((e.target as HTMLInputElement).value)} />
+            </label>
+          </div>
+          <div class="grid gap-1.5">
+            <div class="text-xs font-medium">
+              {isUrl ? 'Headers' : 'Environment variables'} <span class="font-normal text-muted-foreground">(optional, e.g. API keys)</span>
             </div>
-            <Button size="icon" variant="ghost" disabled={busy} onClick={() => void run(invoke('mcp:remove', m.name))} aria-label={`Remove ${m.name}`}>
-              <Trash2 size={14} />
+            {rows.map((r, i) => (
+              <div key={i} class="flex gap-2">
+                <input class={cn(field, 'w-44 font-mono text-xs')} placeholder={isUrl ? 'Authorization' : 'API_KEY'} spellcheck={false} aria-label="Name" value={r.name} onInput={(e) => setRow(i, { name: (e.target as HTMLInputElement).value })} />
+                <input class={cn(field, 'font-mono text-xs')} type="password" autocomplete="off" placeholder="value" aria-label="Value" value={r.value} onInput={(e) => setRow(i, { value: (e.target as HTMLInputElement).value })} />
+                <Button size="icon" variant="ghost" class="h-9 w-9" aria-label="Remove row" onClick={() => setRows(rows.length > 1 ? rows.filter((_, j) => j !== i) : [{ name: '', value: '' }])}>
+                  <X size={13} />
+                </Button>
+              </div>
+            ))}
+            <button class="flex w-fit items-center gap-1 text-xs text-muted-foreground hover:text-foreground" onClick={() => setRows([...rows, { name: '', value: '' }])}>
+              <Plus size={12} /> Add another
+            </button>
+          </div>
+          <p class="text-xs text-muted-foreground">Secrets are kept in a private file on this Mac and never shown again.</p>
+          <div class="flex items-center justify-end gap-2">
+            <Button variant="ghost" onClick={() => (setAdding(false), setErr(''))}>
+              Cancel
+            </Button>
+            <Button disabled={busy || !name.trim() || !target.trim()} onClick={add}>
+              {busy ? 'Connecting…' : 'Add connector'}
             </Button>
           </div>
-        ))}
-      </div>
-      <div class="mt-3 grid gap-2">
-        <div class="flex gap-2">
-          <input class={cn(field, 'w-40')} placeholder="Name" value={name} spellcheck={false} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
-          <input class={field} placeholder="Command (npx -y some-mcp-server) or https:// URL" value={target} spellcheck={false} onInput={(e) => setTarget((e.target as HTMLInputElement).value)} />
         </div>
-        <textarea
-          class={cn(field, 'h-14 resize-none py-1.5 font-mono')}
-          placeholder={'Optional secrets, one per line: API_KEY=… (environment variable, or header for a URL)'}
-          spellcheck={false}
-          value={secrets}
-          onInput={(e) => setSecrets((e.target as HTMLTextAreaElement).value)}
-        />
-        <div class="flex items-center gap-2">
-          <Button size="sm" variant="outline" disabled={busy || !name.trim() || !target.trim()} onClick={add}>
-            <Plus size={13} /> {busy ? 'Connecting…' : 'Add connector'}
+      )}
+      {err && (
+        <div role="alert" class="flex items-start gap-1.5 rounded-md bg-danger/10 px-2.5 py-2 text-xs text-danger">
+          <AlertCircle size={13} class="mt-px shrink-0" />
+          <span class="select-text break-words">{err}</span>
+        </div>
+      )}
+      {!!list?.length && !adding && (
+        <div class="mt-1 flex items-center gap-2">
+          <Button size="sm" variant="outline" onClick={() => setAdding(true)}>
+            <Plus size={13} /> Add a connector
           </Button>
           <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run(invoke('mcp:reload'))}>
-            <RefreshCw size={13} /> Reconnect all
+            <RefreshCw size={13} class={cn(busy && 'animate-spin')} /> Reconnect all
           </Button>
-          {err && <span class="min-w-0 truncate text-xs text-danger" title={err}>{err}</span>}
         </div>
+      )}
+    </div>
+  )
+}
+
+const PRESETS = [32_000, 128_000, 200_000, 1_000_000]
+const tokens = (n: number) => (n >= 1_000_000 ? `${n / 1_000_000}M` : `${n / 1000}k`)
+
+function Advanced() {
+  const s = settings.value!
+  const model = s.activeModel
+  const cur = s.contextLimits[model] ?? 0
+  const [v, setV] = useState('')
+  useEffect(() => setV(cur ? String(cur) : ''), [model, cur])
+  const set = (n: number) => void invoke('settings:setContextLimit', model, n).then((r) => (settings.value = r))
+  return (
+    <section>
+      <h4 class="text-[13px] font-medium">Context window</h4>
+      <p class="mt-0.5 text-xs text-muted-foreground">Pengy summarizes older messages once a conversation reaches about three quarters of this. Leave it automatic unless a model reports the wrong size (minimum 16,000).</p>
+      <div class="mt-3 rounded-lg border bg-card p-3.5">
+        {model ? (
+          <>
+            <div class="mb-2.5 text-xs text-muted-foreground">
+              For <span class="font-mono text-foreground">{model.split(':').slice(1).join(':')}</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button class={cn('h-7 rounded-md border px-2.5 text-xs transition-colors', !cur ? 'border-primary bg-primary/10 text-primary' : 'hover:bg-accent')} aria-pressed={!cur} onClick={() => set(0)}>
+                Automatic
+              </button>
+              {PRESETS.map((n) => (
+                <button key={n} class={cn('h-7 rounded-md border px-2.5 text-xs transition-colors', cur === n ? 'border-primary bg-primary/10 text-primary' : 'hover:bg-accent')} aria-pressed={cur === n} onClick={() => set(n)}>
+                  {tokens(n)}
+                </button>
+              ))}
+              <input class={cn(field, 'ml-1 h-7 w-28 text-xs')} inputMode="numeric" placeholder="Custom" aria-label="Custom token limit" value={PRESETS.includes(cur) ? '' : v} onInput={(e) => setV((e.target as HTMLInputElement).value)} onBlur={() => v && set(Number(v.replace(/[^\d]/g, '')) || 0)} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
+            </div>
+          </>
+        ) : (
+          <div class="text-xs text-muted-foreground">Choose a model first.</div>
+        )}
       </div>
-    </>
+    </section>
   )
 }
 
 export function SettingsDialog() {
   const s = settings.value
+  const open = settingsOpen.value
+  useEffect(() => {
+    if (!open) return
+    overlays.value++ // hides the native browser view, which would paint over the dialog
+    notice.value = null
+    return () => void overlays.value--
+  }, [open])
   if (!s) return null
+  const tab = TABS.find((t) => t.id === settingsTab.value) ?? TABS[0]
   return (
-    <Modal open={settingsOpen.value} onOpenChange={(o) => (settingsOpen.value = o)} title="Settings" description="Connect a provider to get models. Nothing is available until you do.">
-      <Section title="Providers">
-        <div class={cn('mb-2 flex items-center gap-2 rounded-md px-2.5 py-2 text-xs', s.encryptionAvailable ? 'bg-success/10 text-success' : 'bg-danger/10 text-danger')}>
-          {s.encryptionAvailable ? <ShieldCheck size={14} /> : <KeyRound size={14} />}
-          {s.encryptionAvailable ? 'Keys are encrypted with the macOS Keychain and never shown again or sent to the interface.' : 'Secure storage is unavailable, so keys cannot be saved.'}
-        </div>
-        <div class="divide-y">
-          {PROVIDERS.filter((p) => p.needsKey).map((p) => (
-            <KeyRow key={p.id} id={p.id} />
-          ))}
-          <OllamaRow />
-        </div>
-      </Section>
-      <Section title="Connectors" note="MCP servers give the agent more tools. Their tools ask for your approval before they run, unless you are in Auto mode. Secrets are stored in a private file on this Mac and never shown again.">
-        <Connectors />
-      </Section>
-      <Section title="Context window" note="Older messages are summarized once the conversation reaches about three quarters of this. Leave blank to use the usual size for the model (minimum 16,000).">
-        <ContextRow />
-      </Section>
-      <Section title="Add a model by hand" note="Connecting a provider loads its models. Use this only for a model the provider did not list.">
-        <AddModel />
-      </Section>
-    </Modal>
+    <D.Root open={open} onOpenChange={(o) => (settingsOpen.value = o)}>
+      <D.Portal>
+        <D.Overlay class="fixed inset-0 z-40 bg-black/40 backdrop-blur-[2px] data-[state=open]:animate-[fade-in_0.2s_var(--ease)]" />
+        <D.Content aria-describedby={undefined} class="fixed left-1/2 top-1/2 z-50 flex h-[640px] max-h-[90vh] w-[880px] max-w-[94vw] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-2xl outline-none data-[state=open]:animate-[fade-up_0.28s_var(--ease)]">
+          <T.Root orientation="vertical" value={tab.id} onValueChange={(v) => ((settingsTab.value = v as typeof tab.id), (notice.value = null))} class="flex min-h-0 w-full">
+            <nav class="flex w-52 shrink-0 flex-col gap-0.5 border-r bg-sidebar p-3">
+              <D.Title class="px-2.5 pb-3 pt-1 text-[15px] font-semibold">Settings</D.Title>
+              <T.List aria-label="Settings sections" class="flex flex-col gap-0.5">
+                {TABS.map((t) => (
+                  <T.Trigger key={t.id} value={t.id} class="flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[13px] text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[state=active]:bg-accent data-[state=active]:font-medium data-[state=active]:text-foreground">
+                    <t.icon size={15} />
+                    {t.label}
+                  </T.Trigger>
+                ))}
+              </T.List>
+              <div class="mt-auto px-2.5 pb-1 text-[11px] text-muted-foreground">Esc to close</div>
+            </nav>
+            <div class="flex min-w-0 flex-1 flex-col">
+              <header class="flex items-start gap-3 border-b px-6 py-4">
+                <div class="flex-1">
+                  <h2 class="text-[15px] font-semibold">{tab.label}</h2>
+                  <p class="mt-0.5 text-[13px] text-muted-foreground">{tab.blurb}</p>
+                </div>
+                <D.Close asChild>
+                  <Button variant="ghost" size="icon" aria-label="Close settings">
+                    <X size={15} />
+                  </Button>
+                </D.Close>
+              </header>
+              <div class="scroll-y min-h-0 flex-1 select-text px-6 py-5">
+                {notice.value && (
+                  <div role="alert" class="mb-3 flex items-start gap-2 rounded-md bg-danger/10 px-3 py-2 text-xs text-danger">
+                    <AlertCircle size={14} class="mt-px shrink-0" />
+                    <span class="flex-1 break-words">{notice.value}</span>
+                    <button class="shrink-0 opacity-70 hover:opacity-100" aria-label="Dismiss" onClick={() => (notice.value = null)}>
+                      <X size={13} />
+                    </button>
+                  </div>
+                )}
+                <T.Content value="providers" class="outline-none"><Providers /></T.Content>
+                <T.Content value="models" class="outline-none"><Models /></T.Content>
+                <T.Content value="connectors" class="outline-none"><Connectors /></T.Content>
+                <T.Content value="advanced" class="outline-none"><Advanced /></T.Content>
+              </div>
+            </div>
+          </T.Root>
+        </D.Content>
+      </D.Portal>
+    </D.Root>
   )
 }

@@ -3,7 +3,7 @@ import { Sidebar } from './components/Sidebar'
 import { Chat } from './components/Chat'
 import { paneOpen } from './layout'
 import { RightPane } from './components/RightPane'
-import { activeId, initState, notice } from './state'
+import { activeId, initState, notice, settingsOpen } from './state'
 import { connectAgent, ensureLoaded } from './agent'
 import { SettingsDialog } from './components/SettingsDialog'
 
@@ -45,7 +45,7 @@ export function App() {
       />
       <RightPane open={paneOpen.value} dark={dark} sidebarOpen={sidebarOpen} />
       <SettingsDialog />
-      {notice.value && (
+      {notice.value && !settingsOpen.value && (
         <div class="enter fixed bottom-5 left-1/2 z-[60] flex max-w-md -translate-x-1/2 items-center gap-3 rounded-lg border border-danger/40 bg-popover px-4 py-2.5 text-[13px] shadow-lg">
           <span class="flex-1 select-text">{notice.value}</span>
           <button class="text-muted-foreground hover:text-foreground" onClick={() => (notice.value = null)}>Dismiss</button>
