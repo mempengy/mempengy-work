@@ -17,7 +17,10 @@ export const filesTick = signal(0)
 /** A section the agent is writing right now, shown in the editor before the tool call finishes. */
 export const draft = signal<{ threadId: string; artifactId?: number; heading: string; markdown: string } | null>(null)
 
+const usageKey = (id: string) => `pengy.usage.${id}`
+
 export function dispatch(te: ThreadEvent) {
+  if (te.event.type === 'usage') localStorage.setItem(usageKey(te.threadId), JSON.stringify({ input: te.event.input, limit: te.event.limit }))
   if (te.event.type === 'artifact_draft') {
     draft.value = { threadId: te.threadId, ...te.event }
     return
@@ -38,7 +41,13 @@ export function connectAgent() {
 export async function ensureLoaded(id: string) {
   if (states.value[id]) return
   const items = await invoke('threads:load', id)
-  if (!states.value[id]) set(id, () => fromItems(items))
+  if (!states.value[id]) {
+    let usage: TState['usage']
+    try {
+      usage = JSON.parse(localStorage.getItem(usageKey(id)) ?? 'null') ?? undefined // last known, so the meter survives a restart
+    } catch {}
+    set(id, () => ({ ...fromItems(items), usage }))
+  }
 }
 
 export async function sendMessage(text: string) {

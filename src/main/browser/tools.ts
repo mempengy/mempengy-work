@@ -29,7 +29,9 @@ export function browserTools(get: () => BrowserManager | undefined) {
     if (!m) throw new Error('Browser is not available')
     return m
   }
-  const tag = (id: string, body: string) => `[tab ${id}]\n${body}`
+  // A page can be huge; the model gets a bounded amount, and is told it was cut.
+  const clip = (b: string, max = 24000) => (b.length > max ? `${b.slice(0, max)}\n… (cut: ${b.length - max} more characters)` : b)
+  const tag = (id: string, body: string) => `[tab ${id}]\n${clip(body)}`
   return [
     tool(safe(async ({ url, tab }, cfg) => {
       return mgr().work(threadOf(cfg), tab, async (t) => tag(t.id, await t.svc.navigate(url)))

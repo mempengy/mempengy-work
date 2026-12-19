@@ -27,7 +27,7 @@ import type { Decision } from '../../../shared/events'
 import { groupBlocks, summarize } from '@/groups'
 import { addQuote, clearQuotes, quotes, removeQuote, splitQuotes, withQuotes } from '@/quotes'
 import { decide, sendMessage, stateOf, stopRun } from '@/agent'
-import { activeId, baseName, modelKey, providerLabel, settings, settingsOpen, threads, updateSettings, pickWorkspace } from '@/state'
+import { activeId, baseName, invoke, modelKey, providerLabel, settings, settingsOpen, threads, updateSettings, pickWorkspace } from '@/state'
 import { pendingApproval, type Block, type Request } from '@/transcript'
 import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
@@ -338,6 +338,64 @@ function ApprovalCard({ b }: { b: Extract<Block, { kind: 'approval' }> }) {
   )
 }
 
+interface Command {
+  name: string
+  hint: string
+}
+const COMMANDS: Command[] = [{ name: '/compact', hint: 'Summarize earlier messages now to free up space' }]
+
+function CompactNote() {
+  return (
+    <div class="enter flex items-center gap-3 py-1 text-[11.5px] text-muted-foreground">
+      <span class="h-px flex-1 bg-border" />
+      <span title="Older messages were summarized so the conversation fits the model's context window. The full history is still here.">Earlier messages summarized</span>
+      <span class="h-px flex-1 bg-border" />
+    </div>
+  )
+}
+
+const compactTokens = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 10_000 ? `${Math.round(n / 1000)}k` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n))
+
+/** How full the model's context window is, as of the last model call. Opens a short explanation with a Summarize action. */
+function ContextMeter({ used, limit, onCompact, disabled }: { used: number; limit: number; onCompact: () => void; disabled: boolean }) {
+  const pct = Math.min(100, Math.round((used / limit) * 100))
+  const hot = pct >= 75
+  const left = Math.max(0, limit - used)
+  return (
+    <Menu>
+      <MenuTrigger asChild>
+        <button type="button" aria-label="Context window" class="flex items-center gap-1.5 rounded-md px-1.5 py-1 text-[11.5px] tabular-nums text-muted-foreground transition-colors hover:bg-accent data-[state=open]:bg-accent">
+          <svg width="14" height="14" viewBox="0 0 14 14" class="-rotate-90">
+            <circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" stroke-opacity="0.2" stroke-width="2" />
+            <circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray={`${(pct / 100) * 34.56} 34.56`} class={hot ? 'text-warning' : ''} style={{ transition: 'stroke-dasharray 400ms ease' }} />
+          </svg>
+          {compactTokens(used)} / {compactTokens(limit)}
+        </button>
+      </MenuTrigger>
+      <MenuContent align="end" side="top" class="w-72 p-3">
+        <div class="flex items-baseline justify-between">
+          <span class="text-[13px] font-medium">Context window</span>
+          <span class="text-xs tabular-nums text-muted-foreground">{pct}% full</span>
+        </div>
+        <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
+          <div class={cn('h-full rounded-full transition-[width] duration-500 ease-[var(--ease)]', hot ? 'bg-warning' : 'bg-primary')} style={{ width: `${Math.max(2, pct)}%` }} />
+        </div>
+        <p class="mt-2 text-xs tabular-nums text-muted-foreground">
+          {used.toLocaleString()} of {limit.toLocaleString()} tokens used, about {left.toLocaleString()} left.
+        </p>
+        <p class="mt-2 text-xs leading-relaxed text-muted-foreground">
+          This is how much of the conversation the model can keep in mind at once. When it gets close to full, older messages are summarized automatically so the model can keep going. Your chat history stays here in full.
+        </p>
+        <MenuSeparator />
+        <MenuItem onSelect={onCompact} disabled={disabled} class="justify-between">
+          Summarize now
+          <span class="text-[11px] text-muted-foreground">/compact</span>
+        </MenuItem>
+      </MenuContent>
+    </Menu>
+  )
+}
+
 function ErrorCard({ message }: { message: string }) {
   return (
     <div class="enter flex items-start gap-2 rounded-lg border border-danger/40 bg-danger/5 p-3">
@@ -398,6 +456,7 @@ function Setup() {
 
 const CHIP = {
   thinking: ['Thinking', 'bg-primary/10 text-primary'],
+  summarizing: ['Summarizing', 'bg-primary/10 text-primary'],
   working: ['Working', 'bg-primary/10 text-primary'],
   approval: ['Needs approval', 'bg-warning/15 text-warning'],
   done: ['Done', 'bg-success/15 text-success'],
@@ -418,11 +477,29 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
   const anyToolRunning = st.blocks.some((b) => b.kind === 'tool' && b.state === 'running')
   const thinking = running && !anyToolRunning && !(last?.kind === 'text' && last.streaming)
   const hasAssistant = st.blocks.some((b) => b.kind !== 'user')
-  const chip = st.status === 'approval' ? 'approval' : st.status === 'stopped' ? 'stopped' : st.status === 'error' ? 'error' : running ? (hasAssistant ? 'working' : 'thinking') : st.status === 'idle' && hasAssistant ? 'done' : null
+  const chip = st.status === 'approval' ? 'approval' : st.status === 'stopped' ? 'stopped' : st.status === 'error' ? 'error' : running ? (st.compacting ? 'summarizing' : hasAssistant ? 'working' : 'thinking') : st.status === 'idle' && hasAssistant ? 'done' : null
   const blocked = st.status === 'approval'
 
+  const [pick, setPick] = useState(0)
+  const compactNow = () => {
+    const id = activeId.value
+    if (!id || running || blocked) return
+    follow()
+    void invoke('agent:compact', id)
+  }
+  const runCommand = (c: Command) => {
+    setDraft('')
+    if (input.current) input.current.style.height = ''
+    if (c.name === '/compact') compactNow()
+  }
+  // Typing "/" at the start offers the commands that match so far.
+  const typed = draft.startsWith('/') && !/\s/.test(draft) ? draft.toLowerCase() : null
+  const matches = typed ? COMMANDS.filter((c) => c.name.startsWith(typed)) : []
+  const menuOpen = matches.length > 0 && !running && !blocked
   const submit = () => {
     if (!draft.trim() || running || blocked) return
+    const cmd = COMMANDS.find((c) => c.name === draft.trim())
+    if (cmd) return runCommand(cmd)
     follow() // glide down to the new message and keep following the reply
     void sendMessage(withQuotes(draft.trim(), quotes.value))
     clearQuotes()
@@ -455,7 +532,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
         <span class="truncate font-medium">{title}</span>
         {chip && (
           <span key={chip} class={cn('enter-soft flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium', CHIP[chip][1])}>
-            {(chip === 'working' || chip === 'thinking') && <span class="size-1.5 animate-pulse rounded-full bg-current" />}
+            {(chip === 'working' || chip === 'thinking' || chip === 'summarizing') && <span class="size-1.5 animate-pulse rounded-full bg-current" />}
             {CHIP[chip][0]}
           </span>
         )}
@@ -483,7 +560,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
         ) : (
           <div class="mx-auto flex max-w-3xl flex-col gap-3 px-6 py-6">
             {groupBlocks(st.blocks).map((it) =>
-              it.kind === 'group' ? <ToolGroup key={it.id} tools={it.tools} /> : ((b) => b.kind === 'user' ? <UserMsg key={b.id} text={b.text} /> : b.kind === 'text' ? <TextBlock key={b.id} b={b} /> : b.kind === 'tool' ? <ToolCard key={b.id} b={b} /> : b.kind === 'plan' ? <PlanCard key={b.id} b={b} /> : b.kind === 'approval' ? <ApprovalCard key={b.id} b={b} /> : <ErrorCard key={b.id} message={b.message} />)(it.b)
+              it.kind === 'group' ? <ToolGroup key={it.id} tools={it.tools} /> : ((b) => b.kind === 'user' ? <UserMsg key={b.id} text={b.text} /> : b.kind === 'text' ? <TextBlock key={b.id} b={b} /> : b.kind === 'tool' ? <ToolCard key={b.id} b={b} /> : b.kind === 'plan' ? <PlanCard key={b.id} b={b} /> : b.kind === 'approval' ? <ApprovalCard key={b.id} b={b} /> : b.kind === 'compacted' ? <CompactNote key={b.id} /> : <ErrorCard key={b.id} message={b.message} />)(it.b)
             )}
             {st.status === 'stopped' && (
               <div class="enter flex items-center gap-2 text-xs text-muted-foreground">
@@ -493,7 +570,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
             {thinking && (
               <div class="enter flex items-center gap-2 text-xs text-muted-foreground">
                 <Sparkles size={13} class="animate-pulse text-primary" />
-                <span class="shimmer font-medium">Thinking</span>
+                <span class="shimmer font-medium">{st.compacting ? 'Summarizing our conversation' : 'Thinking'}</span>
                 <Dots />
               </div>
             )}
@@ -508,7 +585,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
 
       <div class="shrink-0 px-6 pb-5">
         <Setup />
-        <div class="mx-auto max-w-3xl rounded-xl border bg-card shadow-sm transition-shadow focus-within:ring-2 focus-within:ring-ring">
+        <div class="relative mx-auto max-w-3xl rounded-xl border bg-card shadow-sm transition-shadow focus-within:ring-2 focus-within:ring-ring">
           {quotes.value.length > 0 && (
             <div class="flex flex-col gap-1.5 px-3 pt-3">
               {quotes.value.map((q, i) => (
@@ -524,6 +601,26 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
               ))}
             </div>
           )}
+          {menuOpen && (
+            <div role="listbox" class="enter-soft absolute inset-x-0 bottom-full mb-2 overflow-hidden rounded-xl border bg-popover p-1 shadow-lg">
+              {matches.map((c, i) => (
+                <button
+                  key={c.name}
+                  role="option"
+                  aria-selected={i === pick}
+                  class={cn('flex w-full items-baseline gap-3 rounded-lg px-3 py-2 text-left text-[13px] transition-colors', i === pick ? 'bg-accent' : 'hover:bg-accent/60')}
+                  onMouseEnter={() => setPick(i)}
+                  onMouseDown={(e) => {
+                    e.preventDefault()
+                    runCommand(c)
+                  }}
+                >
+                  <span class="font-medium">{c.name}</span>
+                  <span class="text-muted-foreground">{c.hint}</span>
+                </button>
+              ))}
+            </div>
+          )}
           <textarea
             ref={input}
             rows={1}
@@ -534,10 +631,29 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
             onInput={(e) => {
               const t = e.target as HTMLTextAreaElement
               setDraft(t.value)
+              setPick(0)
               t.style.height = 'auto'
               t.style.height = Math.min(t.scrollHeight, 192) + 'px'
             }}
             onKeyDown={(e) => {
+              if (menuOpen) {
+                const n = matches.length
+                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                  e.preventDefault()
+                  setPick((p) => (p + (e.key === 'ArrowDown' ? 1 : n - 1)) % n)
+                  return
+                }
+                if ((e.key === 'Enter' && !e.shiftKey && !e.isComposing) || e.key === 'Tab') {
+                  e.preventDefault()
+                  runCommand(matches[Math.min(pick, n - 1)])
+                  return
+                }
+                if (e.key === 'Escape') {
+                  e.preventDefault()
+                  setDraft('')
+                  return
+                }
+              }
               if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
                 e.preventDefault()
                 submit()
@@ -553,6 +669,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
               Ask before running <ChevronDown size={12} />
             </Button>
             <div class="ml-auto flex items-center gap-1.5">
+              {st.usage && <ContextMeter used={st.usage.input} limit={st.usage.limit} onCompact={compactNow} disabled={running || blocked} />}
               {running || blocked ? (
                 <Button size="icon" variant="outline" class="pop rounded-full" onClick={() => void stopRun()} aria-label="Stop" title="Stop  Esc">
                   <Square size={11} fill="currentColor" />

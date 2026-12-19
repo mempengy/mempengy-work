@@ -16,6 +16,8 @@ interface Stored {
   activeModel: string
   workspace: string | null
   recents: string[]
+  /** Context window overrides by "provider:model", in tokens. */
+  contextLimits: Record<string, number>
 }
 
 const DEFAULTS: Stored = {
@@ -23,7 +25,8 @@ const DEFAULTS: Stored = {
   models: [], // nothing is available until a provider is connected
   activeModel: '',
   workspace: null,
-  recents: []
+  recents: [],
+  contextLimits: {}
 }
 
 function atomicWrite(file: string, data: string, mode?: number) {
@@ -91,6 +94,19 @@ export class Settings {
     } catch {
       return undefined
     }
+  }
+
+  get contextLimits() {
+    return this.data.contextLimits
+  }
+  /** Set (or with 0, clear) the context window for one model. */
+  setContextLimit(model: string, tokens: number) {
+    const next = { ...this.data.contextLimits }
+    if (tokens > 0) next[model] = Math.round(tokens)
+    else delete next[model]
+    this.data.contextLimits = next
+    this.save()
+    return this.public()
   }
 
   get ollamaUrl() {

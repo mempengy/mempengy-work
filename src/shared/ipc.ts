@@ -25,6 +25,7 @@ export interface PublicSettings {
   activeModel: string // "provider:model"
   workspace: string | null
   recents: string[]
+  contextLimits: Record<string, number>
   encryptionAvailable: boolean
 }
 
@@ -81,6 +82,8 @@ export interface IpcInvoke {
   'agent:send': (threadId: string, text: string) => void
   'agent:resume': (threadId: string, decisions: Decision[]) => void
   'agent:stop': (threadId: string) => void
+  'settings:setContextLimit': (model: string, tokens: number) => PublicSettings
+  'agent:compact': (threadId: string) => void
   'browser:open': (threadId: string, tabId: string, url?: string) => BrowserTabInfo
   'browser:close': (tabId: string) => void
   'browser:bounds': (tabId: string, rect: { x: number; y: number; width: number; height: number } | null) => void

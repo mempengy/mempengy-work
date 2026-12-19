@@ -18,6 +18,7 @@ const fakeSettings: PublicSettings = {
   activeModel: '',
   workspace: '/Users/demo/pengy-harness',
   recents: ['/Users/demo/pengy-harness', '/Users/demo/notes'],
+  contextLimits: {},
   encryptionAvailable: true
 }
 let fakeComments: any[] = []
@@ -63,6 +64,8 @@ async function fake(ch: Channel, args: unknown[]): Promise<any> {
     case 'browser:open': return { id: args[1] as string, threadId: args[0] as string, url: (args[2] as string) ?? '', title: '', loading: false, canBack: false, canForward: false, busy: false, controlled: false }
     case 'browser:control': case 'browser:close': case 'browser:bounds': case 'browser:nav': return
     case 'browser:navigate': return args[1] as string
+    case 'settings:setContextLimit': return fakeSettings
+    case 'agent:compact': return
     case 'threads:list': return [...fakeThreads]
     case 'threads:create': { const t = { id: crypto.randomUUID(), title: (args[0] as string) ?? 'New task', workspace: s.workspace, model: s.activeModel, updatedAt: Date.now() }; fakeThreads = [t, ...fakeThreads]; return t }
     case 'threads:rename': fakeThreads = fakeThreads.map((t) => (t.id === args[0] ? { ...t, title: args[1] as string } : t)); return

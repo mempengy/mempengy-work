@@ -1,7 +1,7 @@
 // Dev only (PENGY_SPIKE=e2e): one real task against the user's connected model, in a throwaway workspace.
 // Uses the real settings and Keychain-encrypted keys. Never prints keys. Auto-approves tool calls.
 import { BrowserWindow, app, safeStorage } from 'electron'
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { AgentService } from './agent/service'
@@ -33,11 +33,15 @@ export async function runE2e() {
   const cs = new CommentStore(ts.db)
   const win = new BrowserWindow({ width: 900, height: 700, show: false })
   const bm = new BrowserManager(win, (e) => e.type !== 'state' && console.log('E2E> browser event', e.type, e.id, (e as any).byAgent ?? ''))
-  const svc = new AgentService((id) => resolveModel(id, settings) as any, () => [...artifactTools(store, cs), ...browserTools(() => bm)])
+  const spill = mkdtempSync(join(tmpdir(), 'pengy-spill-'))
+  const limit = Number(process.env['PENGY_E2E_LIMIT'] ?? 0)
+  const svc = new AgentService((id) => resolveModel(id, settings) as any, () => [...artifactTools(store, cs), ...browserTools(() => bm)], undefined, spill, () => (limit ? { [model]: limit } : {}))
   const o = { threadId: th.id, workspace: ws, model }
   const evs: AgentEvent[] = []
   const emit = (e: AgentEvent) => {
     evs.push(e)
+    if (e.type === 'usage') console.log('E2E> usage', e.input, 'of', e.limit)
+    if (e.type === 'compacted') console.log('E2E> COMPACTED')
     if (e.type === 'artifact_draft') console.log('E2E> draft', e.heading, e.markdown.length)
     if (e.type === 'tool_start') console.log('E2E> tool_start', e.call.name, JSON.stringify(e.call.args).slice(0, 120))
     if (e.type === 'tool_end') console.log('E2E> tool_end', e.name, e.error ? '(error)' : '', JSON.stringify(e.output.slice(0, 100)))
@@ -55,6 +59,14 @@ export async function runE2e() {
     evs.length = 0
     await svc.resume(o, pending.requests.map(() => ({ type: 'approve' as const })), emit)
   }
+  const second = process.env['PENGY_E2E_SECOND']
+  if (second) {
+    evs.length = 0
+    if (process.env['PENGY_E2E_ARM']) await svc.compact(o, emit)
+    await svc.send(o, second, emit)
+    console.log('E2E> second reply:', JSON.stringify(evs.filter((e) => e.type === 'token').map((e: any) => e.text).join('').slice(0, 300)))
+  }
+  console.log('E2E> workspace files:', readdirSync(ws).join(',') || '(none)', '| spill files:', readdirSync(spill, { recursive: true }).join(',') || '(none)')
   const art = store.get(th.id)
   if (art) console.log('E2E> artifact:', art.title, 'v' + art.version, JSON.stringify(art.markdown.slice(0, 300)))
   for (const c of cs.list(th.id)) console.log('E2E> comment', c.id, c.parentId, c.author, c.resolved ? 'resolved' : 'open', JSON.stringify(c.body.slice(0, 80)))

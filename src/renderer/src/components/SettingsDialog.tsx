@@ -1,7 +1,7 @@
 import { Check, KeyRound, Plus, ShieldCheck, Trash2 } from 'lucide-preact'
-import { useState } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
 import { PROVIDERS, type ProviderId } from '../../../shared/ipc'
-import { clearKey, connectOllama, saveKey, settings, settingsOpen, updateSettings } from '@/state'
+import { clearKey, connectOllama, invoke, saveKey, settings, settingsOpen, updateSettings } from '@/state'
 import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
 import { Modal } from './ui/dialog'
@@ -107,6 +107,21 @@ function OllamaRow() {
   )
 }
 
+function ContextRow() {
+  const s = settings.value!
+  const model = s.activeModel
+  const [v, setV] = useState('')
+  useEffect(() => setV(s.contextLimits[model] ? String(s.contextLimits[model]) : ''), [model])
+  const save = () => void invoke('settings:setContextLimit', model, Number(v.replace(/[^\d]/g, '')) || 0).then((r) => (settings.value = r))
+  return (
+    <div class="flex items-center gap-3 py-2">
+      <div class="w-32 shrink-0 truncate font-medium" title={model}>{model.split(':').slice(1).join(':') || 'No model'}</div>
+      <input class={field} placeholder="Automatic (blank)" inputMode="numeric" value={v} disabled={!model} onInput={(e) => setV((e.target as HTMLInputElement).value)} onBlur={save} onKeyDown={(e) => e.key === 'Enter' && save()} />
+      <span class="w-24 shrink-0 text-xs text-muted-foreground">tokens</span>
+    </div>
+  )
+}
+
 export function SettingsDialog() {
   const s = settings.value
   if (!s) return null
@@ -123,6 +138,9 @@ export function SettingsDialog() {
           ))}
           <OllamaRow />
         </div>
+      </Section>
+      <Section title="Context window" note="Older messages are summarized once the conversation reaches about three quarters of this. Leave blank to use the usual size for the model (minimum 16,000).">
+        <ContextRow />
       </Section>
       <Section title="Add a model by hand" note="Connecting a provider loads its models. Use this only for a model the provider did not list.">
         <AddModel />

@@ -180,3 +180,10 @@ No models exist until a provider is connected. Settings > Providers: Anthropic, 
 - **Fade in the editor:** new words fade with the chat's `tok-in` (0.5 s opacity), applied as ProseMirror inline decorations on only the words that were not already there (`fadeWords` in ArtifactEditor.tsx). A streamed draft shows whole words only. Text that streamed in is not animated again when the section completes (only the few trailing words are); tables and code, which cannot fade word by word, use the block fade only when they arrive without streaming.
 - **Tool lines:** plain-language labels (`WORDS` in Chat.tsx: 'Ran a command', 'Opened example.com', 'Wrote “Pricing”'); the command, arguments and output show only when a line is expanded. Approval cards still show the full command, since you are approving it.
 - **Quote:** selecting text in the chat or a document shows a Quote button (documents: next to Comment). Quotes collect as chips above the composer and go out as markdown blockquotes ahead of the question, with the document title as the source (`src/shared/quotes.ts`). Sent messages show them as quote blocks; thread titles skip them.
+
+## Compaction
+- deepagents summarizes by default, but at 170k tokens (or 85% of a window the model reports). Gateway and local models report nothing, so Pengy replaces the built-in middleware with its own limits (`src/main/agent/context.ts`): window by model family (override in Settings, floor 16k), compact at 75%, keep the latest 10%, trim old tool arguments from 60%.
+- Summarized history and oversized tool results go to `<userData>/spill`, via a CompositeBackend, never into the user's workspace.
+- Browser tool results are clipped at 24k characters.
+- UI: a context meter in the composer from 50% (click it, or type `/compact`, to summarize before the next message), a "Earlier messages summarized" divider in the transcript, a Context window row in Settings. `usage` events are not persisted; `compacted` is.
+- Checked with a real model at an 8k window: six compactions during one long task, the secret word survived, no files appeared in the workspace.

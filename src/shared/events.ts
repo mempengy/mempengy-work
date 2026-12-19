@@ -7,6 +7,9 @@ export type AgentEvent =
   | { type: 'tool_start'; ns: string[]; call: ToolCall }
   | { type: 'tool_end'; ns: string[]; id: string; name: string; output: string; error?: boolean }
   | { type: 'artifact_draft'; artifactId?: number; heading: string; markdown: string } // a section being written, before the tool call completes; not persisted
+  | { type: 'usage'; input: number; limit: number } // tokens sent on the latest model call, and the model's window
+  | { type: 'compacting' } // a summary is being written (not saved)
+  | { type: 'compacted'; before?: number } // older messages were summarized to make room
   | { type: 'todos'; todos: { content: string; status: 'pending' | 'in_progress' | 'completed' }[] }
   | { type: 'interrupt'; requests: { call: ToolCall; allowed: string[]; description?: string }[] }
   | { type: 'decision'; decisions: Decision[] }

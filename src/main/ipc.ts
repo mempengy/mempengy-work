@@ -30,7 +30,7 @@ export function registerIpc({ settings, threads, artifacts, comments, agent, get
       const fp = (ev.call.args as any)?.file_path
       if (typeof fp === 'string') tracker.snapshot(threadId, settings.workspace, fp)
     }
-    if (ev.type !== 'artifact_draft') threads.appendEvent(threadId, ev)
+    if (ev.type !== 'artifact_draft' && ev.type !== 'usage' && ev.type !== 'compacting') threads.appendEvent(threadId, ev)
     if (!e.sender.isDestroyed()) e.sender.send('agent:event', { threadId, event: ev } satisfies ThreadEvent)
   }
   const fail = (e: IpcMainInvokeEvent, threadId: string, message: string) => emitter(e, threadId)({ type: 'error', message })
@@ -116,6 +116,13 @@ export function registerIpc({ settings, threads, artifacts, comments, agent, get
       void agent.resume({ threadId, workspace, model: settings.activeModel }, decisions, emit)
     },
     'agent:stop': (_e, threadId) => agent.stop(threadId),
+    'settings:setContextLimit': (_e, model, tokens) => settings.setContextLimit(model, tokens),
+    'agent:compact': (e, threadId) => {
+      const workspace = settings.workspace
+      if (!workspace) return fail(e, threadId, 'Choose a workspace folder first.')
+      if (!settings.activeModel) return fail(e, threadId, 'No model yet. Connect a provider in Settings.')
+      void agent.compact({ threadId, workspace, model: settings.activeModel }, emitter(e, threadId))
+    },
     'browser:open': (_e, threadId, tabId, url) => {
       const m = getBrowser()
       if (!m) throw new Error('Browser is not available')

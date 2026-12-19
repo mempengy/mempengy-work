@@ -10,10 +10,15 @@ export type Block =
   | { id: number; kind: 'tool'; callId: string; name: string; args: Record<string, unknown>; state: 'running' | 'done' | 'error' | 'waiting'; output?: string; sub: boolean }
   | { id: number; kind: 'plan'; todos: Todo[] }
   | { id: number; kind: 'approval'; requests: Request[]; status: 'pending' | 'approved' | 'rejected' | 'edited' }
+  | { id: number; kind: 'compacted' }
   | { id: number; kind: 'error'; message: string }
 
 export type Status = 'idle' | 'running' | 'approval' | 'stopped' | 'error'
 export interface TState {
+  /** Tokens sent on the latest model call, against the model's window. */
+  usage?: { input: number; limit: number }
+  /** A summary of the conversation is being written. */
+  compacting?: boolean
   blocks: Block[]
   status: Status
   seq: number
@@ -33,6 +38,16 @@ export function applyEvent(prev: TState, ev: AgentEvent): TState {
   switch (ev.type) {
     case 'run_start':
       s.status = 'running'
+      break
+    case 'usage':
+      s.usage = { input: ev.input, limit: ev.limit }
+      break
+    case 'compacting':
+      s.compacting = true
+      break
+    case 'compacted':
+      s.compacting = false
+      s.blocks.push({ id: id(), kind: 'compacted' })
       break
     case 'token': {
       if (ev.ns.length) break // subagent chatter stays inside the subagent
@@ -86,11 +101,13 @@ export function applyEvent(prev: TState, ev: AgentEvent): TState {
       break
     }
     case 'run_end':
+      s.compacting = false
       closeText(s)
       s.status = ev.reason === 'interrupted' ? 'approval' : ev.reason === 'stopped' ? 'stopped' : 'idle'
       if (ev.reason === 'stopped') for (const b of s.blocks) if (b.kind === 'tool' && b.state === 'running') b.state = 'error'
       break
     case 'error':
+      s.compacting = false
       closeText(s)
       s.blocks.push({ id: id(), kind: 'error', message: ev.message })
       s.status = 'error'
