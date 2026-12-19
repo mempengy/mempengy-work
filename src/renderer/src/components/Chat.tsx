@@ -57,6 +57,7 @@ const host = (u: string) => {
 
 /** [done, while running] wording per tool. {x} is a short, human subject (a file, a site, a title) when the call has one. */
 const WORDS: Record<string, [string, string, ((a: (k: string) => string) => string)?]> = {
+  bash: ['Ran a command', 'Running a command'],
   execute: ['Ran a command', 'Running a command'],
   read_file: ['Read {x}', 'Reading {x}', (a) => base(a('file_path') || a('path'))],
   write_file: ['Wrote {x}', 'Writing {x}', (a) => base(a('file_path') || a('path'))],
@@ -95,7 +96,7 @@ const humanize = (name: string) => {
 /** Icon and plain-language label for a call. The raw payload is not part of it; it is shown on expand. */
 function toolMeta(name: string, args: Record<string, unknown>, running = false) {
   const str = (k: string) => (typeof args[k] === 'string' ? (args[k] as string) : '')
-  const icon = name === 'execute' ? <SquareTerminal size={14} /> : name.startsWith('browser_') ? <Globe size={14} /> : name === 'task' ? <Users size={14} /> : ['read_file', 'write_file', 'edit_file', 'delete', 'ls', 'glob', 'grep'].includes(name) || name.startsWith('artifact_') ? <FileText size={14} /> : <Wrench size={14} />
+  const icon = name === 'execute' || name === 'bash' || name === 'bash_start' ? <SquareTerminal size={14} /> : name.startsWith('browser_') ? <Globe size={14} /> : name === 'task' ? <Users size={14} /> : ['read_file', 'write_file', 'edit_file', 'delete', 'ls', 'glob', 'grep'].includes(name) || name.startsWith('artifact_') ? <FileText size={14} /> : <Wrench size={14} />
   const w = WORDS[name]
   if (!w) return { icon, label: humanize(name) }
   const x = w[2]?.(str) ?? ''
@@ -106,7 +107,8 @@ function toolMeta(name: string, args: Record<string, unknown>, running = false) 
 /** "The agent wants to …": the action in the infinitive. */
 function wants(name: string, args: Record<string, unknown>) {
   const f = base(String(args.file_path ?? args.path ?? ''))
-  if (name === 'execute') return 'run a command'
+  if (name === 'execute' || name === 'bash') return 'run a command'
+  if (name === 'bash_start') return 'start a background command'
   if (name === 'write_file') return `write ${f || 'a file'}`
   if (name === 'edit_file') return `edit ${f || 'a file'}`
   if (name === 'delete') return `delete ${f || 'a file'}`
@@ -115,7 +117,7 @@ function wants(name: string, args: Record<string, unknown>) {
 
 /** What went in: the command for a shell call, else the arguments as JSON (nothing if there are none). */
 function toolInput(name: string, args: Record<string, unknown>) {
-  if (name === 'execute' && typeof args.command === 'string') return args.command
+  if ((name === 'execute' || name === 'bash' || name === 'bash_start') && typeof args.command === 'string') return args.command
   const long = Object.entries(args).filter(([, v]) => v !== undefined && v !== '')
   return long.length ? JSON.stringify(Object.fromEntries(long), null, 2) : ''
 }
@@ -501,16 +503,32 @@ function AskPanel({ b }: { b: Extract<Block, { kind: 'ask' }> }) {
   )
 }
 
+function isShellTool(name: string) {
+  return name === 'execute' || name === 'bash' || name === 'bash_start'
+}
+
+function sandboxBadge(args: Record<string, unknown>) {
+  const sb = settings.value?.sandbox ?? { enabled: true, network: false }
+  if (!sb.enabled || args.unsandboxed === true) return { label: 'Unsandboxed', cls: 'bg-danger/15 text-danger' }
+  if (sb.network || args.network === true) return { label: 'Sandboxed · Network', cls: 'bg-warning/20 text-warning' }
+  return { label: 'Sandboxed · Offline', cls: 'bg-muted text-muted-foreground' }
+}
+
 function ApprovalCard({ b }: { b: Extract<Block, { kind: 'approval' }> }) {
   const pending = b.status === 'pending'
   const [editing, setEditing] = useState(false)
   const single = b.requests.length === 1 ? b.requests[0] : null
+  const isSingleShell = !!single && isShellTool(single.call.name)
   const canEdit = !!single && single.allowed.includes('edit')
   const initial = single ? (typeof single.call.args.command === 'string' ? (single.call.args.command as string) : JSON.stringify(single.call.args, null, 2)) : ''
   const [draft, setDraft] = useState(initial)
+  const [netOpt, setNetOpt] = useState(Boolean(single?.call.args.network))
+  const [unsandboxedOpt, setUnsandboxedOpt] = useState(Boolean(single?.call.args.unsandboxed))
   const send = (d: Decision[]) => void decide(d)
   const label = { pending: 'Approval needed', approved: 'Approved', rejected: 'Rejected', edited: 'Approved with edits' }[b.status]
   const enter = useEnter(b.id)
+  const sb = settings.value?.sandbox ?? { enabled: true, network: false }
+  const singleBadge = isSingleShell ? sandboxBadge(single!.call.args) : null
   // Once decided, it is a record, not a prompt: one quiet line like a tool call, no box.
   if (!pending)
     return (
@@ -524,28 +542,52 @@ function ApprovalCard({ b }: { b: Extract<Block, { kind: 'approval' }> }) {
     const isCmd = single && typeof single.call.args.command === 'string'
     let args: Record<string, unknown>
     try {
-      args = isCmd ? { ...single!.call.args, command: draft } : JSON.parse(draft)
+      args = isCmd ? { ...single!.call.args, command: draft, ...(isSingleShell ? { network: netOpt, unsandboxed: unsandboxedOpt } : {}) } : JSON.parse(draft)
     } catch {
       return // invalid JSON: keep editing
     }
     send([{ type: 'edit', args }])
   }
+  const approveWith = (extra: Record<string, unknown>) => {
+    if (!single) return
+    send([{ type: 'edit', args: { ...single.call.args, ...extra } }])
+  }
   return (
     <div class={cn(enter, 'rounded-lg border border-warning/50 bg-warning/10 p-3')}>
       <div class="flex items-center gap-2 font-medium">
         <ShieldAlert size={15} class="text-warning" />
-        {label}
+        <span>{label}</span>
+        {singleBadge && <span class={cn('ml-auto rounded-full px-2 py-0.5 text-[10.5px] font-medium', singleBadge.cls)}>{singleBadge.label}</span>}
       </div>
       <Collapse open>
         <div class="space-y-2 pt-2">
           {b.requests.map((r: Request) => {
+            const rb = !single && isShellTool(r.call.name) ? sandboxBadge(r.call.args) : null
             return (
               <div key={r.call.id}>
-                <p class="text-muted-foreground">
-                  The agent wants to <span class="font-medium text-foreground">{wants(r.call.name, r.call.args)}</span>.
+                <p class="flex flex-wrap items-center gap-1.5 text-muted-foreground">
+                  <span>
+                    The agent wants to <span class="font-medium text-foreground">{wants(r.call.name, r.call.args)}</span>.
+                  </span>
+                  {rb && <span class={cn('rounded-full px-2 py-0.5 text-[10.5px] font-medium', rb.cls)}>{rb.label}</span>}
                 </p>
+                {r.description && <p class="mt-0.5 text-xs text-muted-foreground">{r.description}</p>}
                 {editing && single ? (
-                  <textarea class="mt-1.5 h-24 w-full resize-y rounded-md border bg-card p-2.5 font-mono text-xs outline-none focus:ring-2 focus:ring-ring" value={draft} onInput={(e) => setDraft((e.target as HTMLTextAreaElement).value)} spellcheck={false} />
+                  <div class="mt-1.5 space-y-2">
+                    <textarea class="h-24 w-full resize-y rounded-md border bg-card p-2.5 font-mono text-xs outline-none focus:ring-2 focus:ring-ring" value={draft} onInput={(e) => setDraft((e.target as HTMLTextAreaElement).value)} spellcheck={false} />
+                    {isSingleShell && (
+                      <div class="flex flex-wrap gap-4 text-xs text-muted-foreground">
+                        <label class="flex cursor-pointer items-center gap-1.5">
+                          <input type="checkbox" checked={netOpt} onChange={(e) => setNetOpt((e.target as HTMLInputElement).checked)} />
+                          Allow network for this command
+                        </label>
+                        <label class="flex cursor-pointer items-center gap-1.5">
+                          <input type="checkbox" checked={unsandboxedOpt} onChange={(e) => setUnsandboxedOpt((e.target as HTMLInputElement).checked)} />
+                          Run unsandboxed
+                        </label>
+                      </div>
+                    )}
+                  </div>
                 ) : (
                   <pre class="mt-1.5 select-text overflow-x-auto whitespace-pre-wrap rounded-md border bg-card p-2.5 font-mono text-xs">{toolInput(r.call.name, r.call.args)}</pre>
                 )}
@@ -553,7 +595,7 @@ function ApprovalCard({ b }: { b: Extract<Block, { kind: 'approval' }> }) {
             )
           })}
         </div>
-        <div class="mt-3 flex gap-2 pb-0.5">
+        <div class="mt-3 flex flex-wrap gap-2 pb-0.5">
           {editing ? (
             <>
               <Button size="sm" onClick={submitEdit}>Run edited</Button>
@@ -562,6 +604,12 @@ function ApprovalCard({ b }: { b: Extract<Block, { kind: 'approval' }> }) {
           ) : (
             <>
               <Button size="sm" onClick={() => send(b.requests.map(() => ({ type: 'approve' as const })))}>Approve</Button>
+              {isSingleShell && canEdit && sb.enabled && !sb.network && !single!.call.args.network && !single!.call.args.unsandboxed && (
+                <Button size="sm" variant="outline" onClick={() => approveWith({ network: true })}>Allow network</Button>
+              )}
+              {isSingleShell && canEdit && sb.enabled && !single!.call.args.unsandboxed && (
+                <Button size="sm" variant="outline" onClick={() => approveWith({ unsandboxed: true })}>Run unsandboxed</Button>
+              )}
               {canEdit && <Button size="sm" variant="outline" onClick={() => setEditing(true)}>Edit</Button>}
             </>
           )}
@@ -782,7 +830,10 @@ function PermissionPicker() {
           </MenuItem>
         ))}
         <MenuSeparator />
-        <div class="px-2 py-1.5 text-[11.5px] text-muted-foreground">Applies from the next message. Changes to files stay inside this task's project or scratch folder.</div>
+        <div class={cn('px-2 py-1.5 text-[11.5px]', !s.sandbox.enabled && s.permissionMode === 'auto' ? 'text-warning' : 'text-muted-foreground')}>
+          {s.sandbox.enabled ? `Sandbox on · ${s.sandbox.network ? 'Network allowed' : 'Offline by default'}.` : 'Sandbox off (change in Settings → Advanced).'}{' '}
+          Applies from the next message.
+        </div>
       </MenuContent>
     </Menu>
   )

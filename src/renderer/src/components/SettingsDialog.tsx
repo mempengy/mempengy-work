@@ -1227,33 +1227,60 @@ function Advanced() {
   const [v, setV] = useState('')
   useEffect(() => setV(cur ? String(cur) : ''), [model, cur])
   const set = (n: number) => void invoke('settings:setContextLimit', model, n).then((r) => (settings.value = r))
+  const setSandbox = (patch: Partial<typeof s.sandbox>) => void updateSettings({ sandbox: { ...s.sandbox, ...patch } })
   return (
-    <section>
-      <h4 class="text-[13px] font-medium">Context window</h4>
-      <p class="mt-0.5 text-xs text-muted-foreground">Pengy summarizes older messages once a conversation reaches about three quarters of this. Leave it automatic unless a model reports the wrong size (minimum 16,000).</p>
-      <div class="mt-3 rounded-lg border bg-card p-3.5">
-        {model ? (
-          <>
-            <div class="mb-2.5 text-xs text-muted-foreground">
-              For <span class="font-mono text-foreground">{model.split(':').slice(1).join(':')}</span>
+    <div class="space-y-6">
+      <section>
+        <h4 class="text-[13px] font-medium">Command sandbox</h4>
+        <p class="mt-0.5 text-xs text-muted-foreground">Confine shell commands to the task workspace and hide sensitive host files ({s.sandboxAvailable ? s.sandboxLabel ?? 'available' : 'unavailable on this platform'}).</p>
+        <div class="mt-3 divide-y rounded-lg border bg-card">
+          <div class="flex items-center gap-3 px-3.5 py-3">
+            <div class="min-w-0 flex-1">
+              <div class="text-[13px] font-medium">Enable command sandbox</div>
+              <div class="text-xs text-muted-foreground">
+                {s.sandboxAvailable
+                  ? 'Writes are limited to the workspace and temp folder; credentials and Pengy secrets are hidden.'
+                  : 'No sandbox engine is available. Commands will fail unless you turn this off or approve them unsandboxed.'}
+              </div>
             </div>
-            <div class="flex flex-wrap items-center gap-1.5">
-              <button class={cn('h-7 rounded-md border px-2.5 text-xs transition-colors', !cur ? 'border-primary bg-primary/10 text-primary' : 'hover:bg-accent')} aria-pressed={!cur} onClick={() => set(0)}>
-                Automatic
-              </button>
-              {PRESETS.map((n) => (
-                <button key={n} class={cn('h-7 rounded-md border px-2.5 text-xs transition-colors', cur === n ? 'border-primary bg-primary/10 text-primary' : 'hover:bg-accent')} aria-pressed={cur === n} onClick={() => set(n)}>
-                  {tokens(n)}
+            <Switch on={s.sandbox.enabled} onChange={(enabled) => setSandbox({ enabled })} label="Enable command sandbox" />
+          </div>
+          <div class="flex items-center gap-3 px-3.5 py-3">
+            <div class="min-w-0 flex-1">
+              <div class={cn('text-[13px] font-medium', !s.sandbox.enabled && 'text-muted-foreground')}>Allow network access</div>
+              <div class="text-xs text-muted-foreground">Off by default. When off, commands that need the internet ask for your permission once.</div>
+            </div>
+            <Switch on={s.sandbox.network} onChange={(network) => setSandbox({ network })} label="Allow network access" disabled={!s.sandbox.enabled} />
+          </div>
+        </div>
+      </section>
+      <section>
+        <h4 class="text-[13px] font-medium">Context window</h4>
+        <p class="mt-0.5 text-xs text-muted-foreground">Pengy summarizes older messages once a conversation reaches about three quarters of this. Leave it automatic unless a model reports the wrong size (minimum 16,000).</p>
+        <div class="mt-3 rounded-lg border bg-card p-3.5">
+          {model ? (
+            <>
+              <div class="mb-2.5 text-xs text-muted-foreground">
+                For <span class="font-mono text-foreground">{model.split(':').slice(1).join(':')}</span>
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <button class={cn('h-7 rounded-md border px-2.5 text-xs transition-colors', !cur ? 'border-primary bg-primary/10 text-primary' : 'hover:bg-accent')} aria-pressed={!cur} onClick={() => set(0)}>
+                  Automatic
                 </button>
-              ))}
-              <input class={cn(field, 'ml-1 h-7 w-28 text-xs')} inputMode="numeric" placeholder="Custom" aria-label="Custom token limit" value={PRESETS.includes(cur) ? '' : v} onInput={(e) => setV((e.target as HTMLInputElement).value)} onBlur={() => v && set(Number(v.replace(/[^\d]/g, '')) || 0)} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
-            </div>
-          </>
-        ) : (
-          <div class="text-xs text-muted-foreground">Choose a model first.</div>
-        )}
-      </div>
-    </section>
+                {PRESETS.map((n) => (
+                  <button key={n} class={cn('h-7 rounded-md border px-2.5 text-xs transition-colors', cur === n ? 'border-primary bg-primary/10 text-primary' : 'hover:bg-accent')} aria-pressed={cur === n} onClick={() => set(n)}>
+                    {tokens(n)}
+                  </button>
+                ))}
+                <input class={cn(field, 'ml-1 h-7 w-28 text-xs')} inputMode="numeric" placeholder="Custom" aria-label="Custom token limit" value={PRESETS.includes(cur) ? '' : v} onInput={(e) => setV((e.target as HTMLInputElement).value)} onBlur={() => v && set(Number(v.replace(/[^\d]/g, '')) || 0)} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
+              </div>
+            </>
+          ) : (
+            <div class="text-xs text-muted-foreground">Choose a model first.</div>
+          )}
+        </div>
+      </section>
+    </div>
   )
 }
 

@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync, existsSync, renameSync } from '
 import { join } from 'node:path'
 import type { ModelEntry, ProviderId, PublicSettings, SettingsPatch } from '../shared/ipc'
 import { PROVIDERS } from '../shared/ipc'
-import type { PermissionMode } from '../shared/events'
+import type { PermissionMode, SandboxConfig } from '../shared/events'
 
 /** Encrypts secrets at rest. Electron's safeStorage (macOS Keychain) in the app; swappable in tests. */
 export interface Cipher {
@@ -20,6 +20,7 @@ interface Stored {
   /** Context window overrides by "provider:model", in tokens. */
   contextLimits: Record<string, number>
   permissionMode: PermissionMode
+  sandbox: SandboxConfig
   instructions: string
   /** Skill ids ("user:name" / "project:name") the user switched off. */
   disabledSkills: string[]
@@ -33,6 +34,7 @@ const DEFAULTS: Stored = {
   recents: [],
   contextLimits: {},
   permissionMode: 'ask',
+  sandbox: { enabled: true, network: false },
   instructions: '',
   disabledSkills: []
 }
@@ -51,12 +53,14 @@ export class Settings {
 
   constructor(
     dir: string,
-    private cipher: Cipher
+    private cipher: Cipher,
+    private sandboxInfo: () => { available: boolean; label: string | null } = () => ({ available: false, label: null })
   ) {
     mkdirSync(dir, { recursive: true })
     this.sFile = join(dir, 'settings.json')
     this.kFile = join(dir, 'secrets.json')
-    this.data = { ...DEFAULTS, ...this.read(this.sFile, {}) }
+    const raw = this.read<Partial<Stored>>(this.sFile, {})
+    this.data = { ...DEFAULTS, ...raw, sandbox: { ...DEFAULTS.sandbox, ...(raw.sandbox ?? {}) } }
     this.secrets = this.read(this.kFile, {})
     this.normalize()
   }
@@ -106,6 +110,9 @@ export class Settings {
 
   get permissionMode() {
     return this.data.permissionMode
+  }
+  get sandbox(): SandboxConfig {
+    return this.data.sandbox
   }
   get contextLimits() {
     return this.data.contextLimits
@@ -176,6 +183,12 @@ export class Settings {
     }
     if (patch.activeModel) this.data.activeModel = patch.activeModel
     if (patch.permissionMode && ['ask', 'edits', 'auto'].includes(patch.permissionMode)) this.data.permissionMode = patch.permissionMode
+    if (patch.sandbox) {
+      this.data.sandbox = {
+        enabled: typeof patch.sandbox.enabled === 'boolean' ? patch.sandbox.enabled : this.data.sandbox.enabled,
+        network: typeof patch.sandbox.network === 'boolean' ? patch.sandbox.network : this.data.sandbox.network
+      }
+    }
     this.normalize()
     this.save()
     return this.public()
@@ -191,6 +204,7 @@ export class Settings {
   public(): PublicSettings {
     const keys = Object.fromEntries(PROVIDERS.map((p) => [p.id, !!this.secrets[p.id]])) as Record<ProviderId, boolean>
     const { disabledSkills: _d, ...visible } = this.data
-    return { keys, ...visible, encryptionAvailable: this.cipher.available() }
+    const sb = this.sandboxInfo()
+    return { keys, ...visible, sandboxAvailable: sb.available, sandboxLabel: sb.label, encryptionAvailable: this.cipher.available() }
   }
 }

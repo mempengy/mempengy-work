@@ -1,0 +1,100 @@
+import { existsSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { executeShellCommand, spawnShellHandle } from './local'
+import type { ExecRequest, ExecResult, SandboxHandle, SandboxPolicy, SandboxProvider } from './types'
+
+const SANDBOX_EXEC = '/usr/bin/sandbox-exec'
+
+function canonical(p: string): string {
+  const abs = resolve(p)
+  try {
+    return realpathSync(abs)
+  } catch {
+    return abs
+  }
+}
+
+function escapeSbpl(p: string): string {
+  return p.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+}
+
+/** Build a macOS Seatbelt (SBPL) profile confining writes to the workspace + temp dir and blocking sensitive reads/network. */
+export function buildSeatbeltProfile(policy: SandboxPolicy, sandboxTmpDir: string): string {
+  const workspace = canonical(policy.workspace)
+  const tmp = canonical(sandboxTmpDir)
+  const writePaths = [workspace, tmp, ...(policy.extraWritePaths ?? []).map(canonical)]
+  const denyReads = policy.denyReadPaths.map(canonical)
+
+  const lines: string[] = [
+    '(version 1)',
+    '(allow default)',
+    // Deny all filesystem writes by default; allow only workspace, dedicated temp dir, and standard devices.
+    '(deny file-write*)',
+    ...writePaths.map((p) => `(allow file-write* (subpath "${escapeSbpl(p)}"))`),
+    '(allow file-write* (literal "/dev/null") (literal "/dev/zero") (literal "/dev/tty") (literal "/dev/urandom") (literal "/dev/dtracehelper") (literal "/dev/stdout") (literal "/dev/stderr"))',
+    '(allow file-write* (regex #"^/dev/fd/"))'
+  ]
+
+  // Deny reads and writes to sensitive credential directories and Pengy's own userData (last matching rule wins).
+  if (denyReads.length) {
+    lines.push(...denyReads.map((p) => `(deny file-read* file-write* (subpath "${escapeSbpl(p)}"))`))
+  }
+
+  // Network is denied by default; allow only when explicitly enabled or approved for this command.
+  if (!policy.network) {
+    lines.push('(deny network*)')
+  }
+
+  return lines.join('\n')
+}
+
+function makeSandboxTmp(): { dir: string; cleanup: () => void } {
+  const dir = mkdtempSync(join(tmpdir(), 'pengy-sb-'))
+  return {
+    dir,
+    cleanup: () => {
+      try {
+        rmSync(dir, { recursive: true, force: true })
+      } catch {
+        // best effort
+      }
+    }
+  }
+}
+
+/** macOS Seatbelt provider using /usr/bin/sandbox-exec. */
+export class SeatbeltProvider implements SandboxProvider {
+  readonly id = 'seatbelt' as const
+  readonly label = 'macOS Seatbelt'
+  readonly platforms: readonly NodeJS.Platform[] = ['darwin']
+  readonly supportsNetworkControl = true
+
+  isAvailable(): boolean {
+    return process.platform === 'darwin' && existsSync(SANDBOX_EXEC)
+  }
+
+  execute(req: ExecRequest, policy: SandboxPolicy): Promise<ExecResult> {
+    if (!this.isAvailable()) {
+      return Promise.resolve({
+        output: 'Error: macOS sandbox-exec is unavailable on this system.',
+        exitCode: 1,
+        truncated: false,
+        sandboxed: false,
+        blockedHint: 'sandbox'
+      })
+    }
+    const tmp = makeSandboxTmp()
+    const profile = buildSeatbeltProfile(policy, tmp.dir)
+    const env = { ...req.env, TMPDIR: tmp.dir }
+    return executeShellCommand(SANDBOX_EXEC, ['-p', profile, '/bin/sh', '-c', req.command], { ...req, env }, true, policy, tmp.cleanup)
+  }
+
+  spawn(req: ExecRequest, policy: SandboxPolicy): SandboxHandle {
+    if (!this.isAvailable()) throw new Error('macOS sandbox-exec is unavailable on this system.')
+    const tmp = makeSandboxTmp()
+    const profile = buildSeatbeltProfile(policy, tmp.dir)
+    const env = { ...req.env, TMPDIR: tmp.dir }
+    return spawnShellHandle(SANDBOX_EXEC, ['-p', profile, '/bin/sh', '-c', req.command], { ...req, env }, true, policy, tmp.cleanup)
+  }
+}

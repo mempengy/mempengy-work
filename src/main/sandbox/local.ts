@@ -1,0 +1,171 @@
+import { spawn } from 'node:child_process'
+import type { BlockedHint, ExecRequest, ExecResult, SandboxHandle, SandboxPolicy, SandboxProvider } from './types'
+
+const DEFAULT_TIMEOUT_SEC = 60
+const DEFAULT_MAX_OUTPUT = 100_000
+
+/** Detect common sandbox-denial signatures so the agent gets an actionable hint. */
+export function detectBlockedHint(output: string, exitCode: number | null, policy: SandboxPolicy): BlockedHint | undefined {
+  if (exitCode === 0) return undefined
+  const lower = output.toLowerCase()
+  if (
+    !policy.network &&
+    (lower.includes('could not resolve host') ||
+      lower.includes('getaddrinfo') ||
+      lower.includes('enotfound') ||
+      lower.includes('eai_again') ||
+      lower.includes('network is unreachable') ||
+      lower.includes('failed to connect') ||
+      lower.includes('econnrefused') ||
+      lower.includes('socket') && lower.includes('not permitted') ||
+      lower.includes('connect') && lower.includes('operation not permitted'))
+  ) {
+    return 'network'
+  }
+  if (lower.includes('operation not permitted') || lower.includes('eperm') || lower.includes('read-only file system')) {
+    return 'filesystem'
+  }
+  if (lower.includes('sandbox-exec:')) return 'sandbox'
+  return undefined
+}
+
+export function killProcessGroup(pid: number | undefined, fallback: (sig: NodeJS.Signals) => boolean, sig: NodeJS.Signals) {
+  try {
+    if (pid) process.kill(-pid, sig)
+    else fallback(sig)
+  } catch {
+    try {
+      fallback(sig)
+    } catch {
+      // already exited
+    }
+  }
+}
+
+export function spawnShellHandle(file: string, args: string[], req: ExecRequest, sandboxed: boolean, policy: SandboxPolicy, onCleanup?: () => void): SandboxHandle {
+  const proc = spawn(file, args, {
+    cwd: req.cwd,
+    env: req.env,
+    detached: true,
+    stdio: ['ignore', 'pipe', 'pipe']
+  })
+  const outputCbs: ((chunk: Buffer) => void)[] = []
+  const errorCbs: ((err: Error) => void)[] = []
+  const closeCbs: ((exitCode: number | null, blockedHint?: BlockedHint) => void)[] = []
+  let closed = false
+  let tail = ''
+  const remember = (chunk: Buffer) => {
+    tail = (tail + chunk.toString('utf8')).slice(-8192)
+    for (const cb of outputCbs) cb(chunk)
+  }
+  const finish = (code: number | null) => {
+    if (closed) return
+    closed = true
+    onCleanup?.()
+    const hint = sandboxed ? detectBlockedHint(tail, code, policy) : undefined
+    for (const cb of closeCbs) cb(code, hint)
+  }
+  proc.stdout?.on('data', remember)
+  proc.stderr?.on('data', remember)
+  proc.on('error', (err) => {
+    for (const cb of errorCbs) cb(err)
+    finish(null)
+  })
+  proc.on('close', (code) => finish(code))
+  return {
+    sandboxed,
+    onOutput: (cb) => outputCbs.push(cb),
+    onError: (cb) => errorCbs.push(cb),
+    onClose: (cb) => closeCbs.push(cb),
+    kill: (sig: NodeJS.Signals = 'SIGTERM') => killProcessGroup(proc.pid, (s) => proc.kill(s), sig)
+  }
+}
+
+export function executeShellCommand(file: string, args: string[], req: ExecRequest, sandboxed: boolean, policy: SandboxPolicy, onCleanup?: () => void): Promise<ExecResult> {
+  const timeoutSec = req.timeoutSec ?? DEFAULT_TIMEOUT_SEC
+  const maxBytes = req.maxOutputBytes ?? DEFAULT_MAX_OUTPUT
+  return new Promise((resolve) => {
+    let stdout = ''
+    let stderr = ''
+    let timedOut = false
+    let settled = false
+    const proc = spawn(file, args, {
+      cwd: req.cwd,
+      env: req.env,
+      detached: true,
+      stdio: ['ignore', 'pipe', 'pipe']
+    })
+    const timer = setTimeout(() => {
+      timedOut = true
+      killProcessGroup(proc.pid, (s) => proc.kill(s), 'SIGTERM')
+      setTimeout(() => killProcessGroup(proc.pid, (s) => proc.kill(s), 'SIGKILL'), 3000).unref()
+    }, timeoutSec * 1000)
+
+    const done = (result: ExecResult) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      onCleanup?.()
+      resolve(result)
+    }
+
+    proc.stdout?.on('data', (chunk: Buffer) => {
+      stdout += chunk.toString('utf8')
+    })
+    proc.stderr?.on('data', (chunk: Buffer) => {
+      stderr += chunk.toString('utf8')
+    })
+    proc.on('error', (err) => {
+      const output = `Error: ${err.message}`
+      done({ output, exitCode: 1, truncated: false, sandboxed, blockedHint: sandboxed ? detectBlockedHint(output, 1, policy) : undefined })
+    })
+    proc.on('close', (code) => {
+      const parts: string[] = []
+      if (stdout) parts.push(stdout)
+      if (stderr) {
+        parts.push(
+          stderr
+            .split('\n')
+            .filter((l, i, arr) => l || i < arr.length - 1)
+            .map((l) => `[stderr] ${l}`)
+            .join('\n')
+        )
+      }
+      if (timedOut) parts.push(`[Command timed out after ${timeoutSec}s]`)
+      let output = parts.join('\n')
+      let truncated = false
+      if (Buffer.byteLength(output, 'utf8') > maxBytes) {
+        output = output.slice(0, maxBytes)
+        truncated = true
+      }
+      const exitCode = timedOut ? null : code
+      done({
+        output: output || '(no output)',
+        exitCode,
+        truncated,
+        sandboxed,
+        blockedHint: sandboxed ? detectBlockedHint(output, exitCode, policy) : undefined
+      })
+    })
+  })
+}
+
+/** Direct host execution. Used only when sandboxing is turned off or the user approves an unsandboxed command. */
+export class LocalUnsandboxedProvider implements SandboxProvider {
+  readonly id = 'off' as const
+  readonly label = 'Unsandboxed (host)'
+  readonly platforms: readonly NodeJS.Platform[] = ['darwin', 'linux', 'win32']
+  readonly supportsNetworkControl = false
+
+  isAvailable(): boolean {
+    return true
+  }
+
+  execute(req: ExecRequest, policy: SandboxPolicy): Promise<ExecResult> {
+    return executeShellCommand('/bin/sh', ['-c', req.command], req, false, policy)
+  }
+
+  spawn(req: ExecRequest, policy: SandboxPolicy): SandboxHandle {
+    return spawnShellHandle('/bin/sh', ['-c', req.command], req, false, policy)
+  }
+}

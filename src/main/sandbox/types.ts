@@ -1,0 +1,64 @@
+/** Identifiers for sandbox engines. Extensible to Linux (bwrap), Windows (AppContainer), containers, and cloud. */
+export type SandboxEngineId = 'auto' | 'seatbelt' | 'off' | (string & {})
+
+export interface SandboxSettings {
+  /** When true, commands run inside the OS sandbox. Fails closed if no engine is available. */
+  enabled: boolean
+  /** When true, sandboxed commands may access the network. Off by default. */
+  network: boolean
+  /** Which engine to use. Defaults to 'auto' (Seatbelt on macOS). */
+  engine?: SandboxEngineId
+}
+
+export const DEFAULT_SANDBOX_SETTINGS: SandboxSettings = {
+  enabled: true,
+  network: false,
+  engine: 'auto'
+}
+
+/** Resolved confinement policy for a single command invocation. */
+export interface SandboxPolicy {
+  workspace: string
+  network: boolean
+  denyReadPaths: string[]
+  extraWritePaths?: string[]
+}
+
+export interface ExecRequest {
+  command: string
+  cwd: string
+  env: Record<string, string>
+  timeoutSec?: number
+  maxOutputBytes?: number
+}
+
+export type BlockedHint = 'network' | 'filesystem' | 'sandbox'
+
+export interface ExecResult {
+  output: string
+  exitCode: number | null
+  truncated: boolean
+  sandboxed: boolean
+  blockedHint?: BlockedHint
+}
+
+/** Provider-agnostic streaming process handle (works for local processes, containers, or cloud sandboxes). */
+export interface SandboxHandle {
+  readonly sandboxed: boolean
+  onOutput(cb: (chunk: Buffer) => void): void
+  onError(cb: (err: Error) => void): void
+  onClose(cb: (exitCode: number | null, blockedHint?: BlockedHint) => void): void
+  kill(sig?: NodeJS.Signals): void
+}
+
+/** Common contract for local OS sandboxes, container runtimes, and remote/cloud sandboxes. */
+export interface SandboxProvider {
+  readonly id: SandboxEngineId
+  readonly label: string
+  readonly platforms: readonly NodeJS.Platform[]
+  readonly supportsNetworkControl: boolean
+  isAvailable(): boolean
+  execute(req: ExecRequest, policy: SandboxPolicy): Promise<ExecResult>
+  spawn(req: ExecRequest, policy: SandboxPolicy): SandboxHandle
+  dispose?(): Promise<void> | void
+}

@@ -1,33 +1,51 @@
-import { spawn, type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import type { JobEvent, JobInfo } from '../shared/ipc'
+import { DEFAULT_SANDBOX_SETTINGS, SandboxManager, scrubbedEnv, type SandboxCallOptions, type SandboxHandle, type SandboxSettings } from './sandbox'
 
 const KEEP = 1024 * 1024 // output kept per job: the last 1 MB
 const MAX_RUNNING = 5 // per task
 
 interface Job {
   info: JobInfo
-  proc: ChildProcess
+  handle: SandboxHandle
   buf: Buffer
   dropped: number // bytes that fell off the front of the buffer
   reported: boolean // the agent has been told it ended
   killRequested?: boolean
 }
 
+export interface JobStartOptions {
+  sandbox?: SandboxSettings
+  call?: SandboxCallOptions
+}
+
 /**
- * Long shell commands the agent starts and checks later. Jobs belong to a task, run in its folder with a scrubbed
- * environment, and die with the app: they do not survive a restart.
+ * Long shell commands the agent starts and checks later. Jobs belong to a task, run in its folder through the
+ * configured SandboxManager with a scrubbed environment, and die with the app: they do not survive a restart.
  */
 export class JobManager {
   private jobs = new Map<string, Job>()
-  constructor(private emit: (e: JobEvent) => void = () => {}) {}
+  private sandbox: SandboxManager
 
-  start(threadId: string, cwd: string, command: string, name?: string): JobInfo {
+  constructor(
+    private emit: (e: JobEvent) => void = () => {},
+    sandbox?: SandboxManager
+  ) {
+    this.sandbox = sandbox ?? new SandboxManager()
+  }
+
+  start(threadId: string, cwd: string, command: string, name?: string, opts: JobStartOptions = {}): JobInfo {
     if (this.list(threadId).filter((j) => j.status === 'running').length >= MAX_RUNNING) throw new Error(`This task already has ${MAX_RUNNING} jobs running. Stop one first.`)
     const id = randomUUID().slice(0, 8)
-    const proc = spawn('/bin/sh', ['-c', command], { cwd, detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: process.env.HOME ?? '', LANG: 'en_US.UTF-8' } })
-    const info: JobInfo = { id, threadId, command, name: (name ?? command).slice(0, 60), status: 'running', exitCode: null, startedAt: Date.now(), endedAt: null, bytes: 0 }
-    const job: Job = { info, proc, buf: Buffer.alloc(0), dropped: 0, reported: false }
+    const sandboxSettings = opts.sandbox ?? DEFAULT_SANDBOX_SETTINGS
+    const handle = this.sandbox.spawn(
+      { command, cwd, env: scrubbedEnv() },
+      cwd,
+      sandboxSettings,
+      opts.call
+    )
+    const info: JobInfo = { id, threadId, command, name: (name ?? command).slice(0, 60), status: 'running', exitCode: null, startedAt: Date.now(), endedAt: null, bytes: 0, sandboxed: handle.sandboxed }
+    const job: Job = { info, handle, buf: Buffer.alloc(0), dropped: 0, reported: false }
     this.jobs.set(id, job)
     const add = (d: Buffer) => {
       job.buf = Buffer.concat([job.buf, d])
@@ -37,8 +55,7 @@ export class JobManager {
       }
       info.bytes = job.dropped + job.buf.length
     }
-    proc.stdout?.on('data', add)
-    proc.stderr?.on('data', add)
+    handle.onOutput(add)
     const end = (status: JobInfo['status'], code: number | null) => {
       if (info.status !== 'running') return
       info.status = job.killRequested ? 'killed' : status
@@ -46,8 +63,8 @@ export class JobManager {
       info.endedAt = Date.now()
       this.emit({ type: 'changed', job: { ...info } })
     }
-    proc.on('error', (e) => (add(Buffer.from(`\n${e.message}\n`)), end('failed', null)))
-    proc.on('close', (code) => end(code === 0 ? 'exited' : 'failed', code))
+    handle.onError((e) => (add(Buffer.from(`\n${e.message}\n`)), end('failed', null)))
+    handle.onClose((code) => end(code === 0 ? 'exited' : 'failed', code))
     this.emit({ type: 'started', job: { ...info } })
     return { ...info }
   }
@@ -79,11 +96,7 @@ export class JobManager {
   }
 
   private signal(j: Job, sig: NodeJS.Signals) {
-    try {
-      if (j.proc.pid) process.kill(-j.proc.pid, sig) // the whole process group, so children die too
-    } catch {
-      j.proc.kill(sig)
-    }
+    j.handle.kill(sig)
   }
 
   killThread(threadId: string) {

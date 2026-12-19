@@ -30,7 +30,7 @@ export function groupBlocks(blocks: Block[]): Item[] {
 
 const KINDS: [string, (t: Tool) => boolean, (n: number) => string][] = [
   ['browse', (t) => t.name.startsWith('browser_'), (n) => `Used the browser ${n}×`],
-  ['run', (t) => t.name === 'execute', (n) => `Ran ${n} command${n > 1 ? 's' : ''}`],
+  ['run', (t) => t.name === 'execute' || t.name === 'bash', (n) => `Ran ${n} command${n > 1 ? 's' : ''}`],
   ['edit', (t) => ['write_file', 'edit_file', 'delete'].includes(t.name), (n) => `Changed ${n} file${n > 1 ? 's' : ''}`],
   ['read', (t) => ['read_file', 'ls', 'glob', 'grep'].includes(t.name), (n) => `Read ${n} file${n > 1 ? 's' : ''}`],
   ['agent', (t) => t.name === 'task', (n) => `${n} subagent${n > 1 ? 's' : ''}`]

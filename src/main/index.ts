@@ -22,9 +22,12 @@ import { documentTools } from './agent/doc-tools'
 import { JobManager } from './jobs'
 import { ProjectStore } from './projects'
 import { jobTools } from './agent/job-tools'
+import { shellTools } from './agent/shell-tools'
+import { SandboxManager } from './sandbox'
 
 let browser: BrowserManager | undefined
 let jobs: JobManager | undefined
+let sandboxMgr: SandboxManager | undefined
 let threads: ThreadStore | undefined
 let mcpManager: McpManager | undefined
 let pluginManager: PluginManager | undefined
@@ -74,7 +77,9 @@ app.whenReady().then(async () => {
     encrypt: (s: string) => safeStorage.encryptString(s).toString('base64'),
     decrypt: (b: string) => safeStorage.decryptString(Buffer.from(b, 'base64'))
   }
-  const settings = new Settings(dir, cipher)
+  const sandbox = new SandboxManager({ denyReadPaths: [dir] })
+  sandboxMgr = sandbox
+  const settings = new Settings(dir, cipher, () => ({ available: sandbox.isAvailable(), label: sandbox.availableLabel() }))
   threads = new ThreadStore(join(dir, 'pengy.db'))
   const artifacts = new ArtifactStore(threads.db)
   const comments = new CommentStore(threads.db)
@@ -89,11 +94,12 @@ app.whenReady().then(async () => {
     if (win && !win.webContents.isDestroyed()) win.webContents.send('jobs:event', e)
     // A job that ends while the user is elsewhere is worth a nudge.
     if (e.type === 'changed' && win && !win.isFocused() && Notification.isSupported()) new Notification({ title: e.job.status === 'exited' ? 'Background task finished' : e.job.status === 'killed' ? 'Background task stopped' : 'Background task failed', body: e.job.name }).show()
-  })
+  }, sandbox)
   const mcp = new McpManager(join(dir, 'mcp.json'), { cipher, open: (url) => void shell.openExternal(url), extra: () => plugins.connectors() })
   mcpManager = mcp
   jobs = jobMgr
-  const agent = new AgentService((id) => resolveModel(id, settings) as any, () => [...browserTools(() => browser), ...artifactTools(artifacts, comments), ...askTools(), ...webTools(), ...documentTools(), ...memoryTools(memory), ...jobTools(jobMgr, (t) => { try { return projects.rootOf(t) } catch { return null } })], new SqliteSaver(threads.db), join(dir, 'spill'), () => settings.contextLimits, () => mcp.tools(), { instructions: () => settings.instructions, memory: () => memory.block(), skillSources: () => skills.sources(), userSkillsDir: skills.userDir, pluginsDir: plugins.installedRoot })
+  const rootOfThread = (t: string) => { try { return projects.rootOf(t) } catch { return null } }
+  const agent = new AgentService((id) => resolveModel(id, settings) as any, () => [...shellTools({ sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox, getPermissionMode: () => settings.permissionMode, rootOf: rootOfThread }), ...browserTools(() => browser), ...artifactTools(artifacts, comments), ...askTools(), ...webTools(), ...documentTools(), ...memoryTools(memory), ...jobTools(jobMgr, rootOfThread, { getSandboxSettings: () => settings.sandbox, getPermissionMode: () => settings.permissionMode })], new SqliteSaver(threads.db), join(dir, 'spill'), () => settings.contextLimits, () => mcp.tools(), { instructions: () => settings.instructions, memory: () => memory.block(), skillSources: () => skills.sources(), userSkillsDir: skills.userDir, pluginsDir: plugins.installedRoot })
 
   registerIpc({ settings, threads, artifacts, comments, attachments, agent, mcp, skills, plugins, memory, jobs: jobMgr, projects, getBrowser: () => browser })
   createWindow()
@@ -104,6 +110,7 @@ app.whenReady().then(async () => {
 
 app.on('before-quit', () => {
   jobs?.killAll()
+  void sandboxMgr?.dispose()
   threads?.close()
   void mcpManager?.close()
   pluginManager?.dispose()

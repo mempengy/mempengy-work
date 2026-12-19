@@ -1,4 +1,4 @@
-import type { AgentEvent, AskAnswer, Decision, PermissionMode } from './events'
+import type { AgentEvent, AskAnswer, Decision, PermissionMode, SandboxConfig } from './events'
 import type { Attachment } from './attachments'
 
 export type ProviderId = 'anthropic' | 'openai' | 'google' | 'openrouter' | 'ollama' | 'opencode' | 'opencode-go'
@@ -28,6 +28,9 @@ export interface PublicSettings {
   recents: string[]
   contextLimits: Record<string, number>
   permissionMode: PermissionMode
+  sandbox: SandboxConfig
+  sandboxAvailable: boolean
+  sandboxLabel: string | null
   /** Standing instructions that apply to every task. */
   instructions: string
   encryptionAvailable: boolean
@@ -81,7 +84,7 @@ export interface PluginPreview { key: string; name: string; displayName?: string
 
 export interface ProjectInstructions { path: string; exists: boolean; content: string }
 
-export type SettingsPatch = Partial<Pick<PublicSettings, 'models' | 'activeModel' | 'permissionMode'>>
+export type SettingsPatch = Partial<Pick<PublicSettings, 'models' | 'activeModel' | 'permissionMode' | 'sandbox'>>
 
 /** The single source of truth for request/response IPC. Main implements it; preload and renderer call it. */
 export interface IpcInvoke {
@@ -177,7 +180,7 @@ export interface IpcInvoke {
 export type Channel = keyof IpcInvoke
 
 /** A shell command the agent started in the background. Output stays in main; the interface fetches it by offset. */
-export interface JobInfo { id: string; threadId: string; command: string; name: string; status: 'running' | 'exited' | 'killed' | 'failed'; exitCode: number | null; startedAt: number; endedAt: number | null; bytes: number }
+export interface JobInfo { id: string; threadId: string; command: string; name: string; status: 'running' | 'exited' | 'killed' | 'failed'; exitCode: number | null; startedAt: number; endedAt: number | null; bytes: number; sandboxed?: boolean }
 export type JobEvent = { type: 'started' | 'changed'; job: JobInfo }
 
 /** Workspaces group projects; a project groups tasks and gives them shared instructions and a place for files. */

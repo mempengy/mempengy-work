@@ -50,6 +50,13 @@ export const PERMISSION_MODES: { id: PermissionMode; label: string; hint: string
   { id: 'auto', label: 'Auto-approve everything', hint: 'Nothing waits for you. Commands run with your permissions.' }
 ]
 
+export interface SandboxConfig {
+  /** When true, commands run inside the OS sandbox. Fails closed if unavailable. */
+  enabled: boolean
+  /** When true, sandboxed commands may access the network. Off by default. */
+  network: boolean
+}
+
 export interface RunOptions {
   threadId: string
   workspace: string
@@ -57,6 +64,7 @@ export interface RunOptions {
   instructions?: string
   model: string // "provider:model", resolved with initChatModel
   permission?: PermissionMode // defaults to ask
+  sandbox?: SandboxConfig
 }
 
 /** Wire format for live events: every event is addressed to a thread. */

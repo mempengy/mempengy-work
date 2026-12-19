@@ -55,7 +55,7 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
   /** Options for a run: where the task works and what its project tells the agent. Fails the run with a plain message if the folder is gone. */
   const runOpts = (e: IpcMainInvokeEvent, threadId: string) => {
     try {
-      return { threadId, workspace: projects.rootOf(threadId), instructions: projects.instructionsOf(threadId), model: settings.activeModel, permission: settings.permissionMode }
+      return { threadId, workspace: projects.rootOf(threadId), instructions: projects.instructionsOf(threadId), model: settings.activeModel, permission: settings.permissionMode, sandbox: settings.sandbox }
     } catch (err: any) {
       fail(e, threadId, String(err?.message ?? err))
       return null
@@ -113,6 +113,7 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
     },
     'settings:update': (_e, patch) => {
       const r = settings.update(patch)
+      if (patch.sandbox || patch.permissionMode) agent.invalidate()
       return r
     },
     'workspace:pick': async (e) => {
