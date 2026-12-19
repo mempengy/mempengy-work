@@ -8,6 +8,7 @@ import { ago, baseName, clearKey, connectOllama, invoke, modelKey, notice, saveK
 import { overlays } from '@/layout'
 import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
+import { ModelSelect } from './ModelSelect'
 
 const field = 'h-9 w-full rounded-md border bg-card px-3 text-[13px] outline-none transition-shadow placeholder:text-muted-foreground/70 focus:ring-2 focus:ring-ring disabled:opacity-50'
 
@@ -184,6 +185,7 @@ function Models() {
   const s = settings.value!
   const [id, setId] = useState('')
   const [adding, setAdding] = useState(false)
+  const [manage, setManage] = useState(false)
   const connected = PROVIDERS.filter((p) => !p.needsKey || s.keys[p.id])
   const [picked, setProvider] = useState<ProviderId | null>(null)
   const provider = connected.find((p) => p.id === picked)?.id ?? connected[0]?.id ?? 'ollama'
@@ -208,51 +210,63 @@ function Models() {
   }
   return (
     <div class="grid gap-5">
-      {connected.map((p) => {
-        const ms = s.models.filter((m) => m.provider === p.id)
-        if (!ms.length) return null
-        return (
-          <section key={p.id}>
-            <h4 class="mb-1.5 px-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{p.label}</h4>
-            <div role="radiogroup" aria-label={`${p.label} models`} class="divide-y overflow-hidden rounded-lg border bg-card">
-              {ms.map((m) => {
-                const active = modelKey(m) === s.activeModel
-                return (
-                  <div key={modelKey(m)} class="group flex items-center gap-1 pr-2 hover:bg-accent/50">
-                    <button role="radio" aria-checked={active} class="flex min-w-0 flex-1 items-center gap-3 px-3.5 py-2.5 text-left" onClick={() => updateSettings({ activeModel: modelKey(m) })}>
-                      <span class={cn('flex h-4 w-4 shrink-0 items-center justify-center rounded-full border transition-colors', active ? 'border-primary bg-primary text-primary-foreground' : 'border-muted-foreground/40')}>{active && <Check size={10} strokeWidth={3} />}</span>
-                      <span class="truncate font-mono text-xs">{m.id}</span>
-                      {active && <span class="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">Default</span>}
-                    </button>
-                    <button class="rounded p-1.5 text-muted-foreground opacity-0 transition-opacity hover:text-danger focus-visible:opacity-100 group-hover:opacity-100" aria-label={`Remove ${m.id}`} title="Remove from the list" onClick={() => updateSettings({ models: s.models.filter((x) => modelKey(x) !== modelKey(m)) })}>
-                      <X size={13} />
-                    </button>
-                  </div>
-                )
-              })}
-            </div>
-          </section>
-        )
-      })}
       <section>
-        <button class="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground" aria-expanded={adding} onClick={() => setAdding(!adding)}>
-          <ChevronDown size={13} class={cn('transition-transform', !adding && '-rotate-90')} />
-          Add a model by hand
+        <h4 class="mb-1.5 px-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Default model</h4>
+        <ModelSelect variant="field" />
+        <p class="mt-1.5 px-1 text-xs text-muted-foreground">Used for every chat. The picker in the chat box can switch it any time.</p>
+      </section>
+      <section>
+        <button class="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground" aria-expanded={manage} onClick={() => setManage(!manage)}>
+          <ChevronDown size={13} class={cn('transition-transform', !manage && '-rotate-90')} />
+          Manage models
         </button>
-        {adding && (
-          <div class="enter-soft mt-2 flex gap-2">
-            <select class={cn(field, 'w-44')} aria-label="Provider" value={provider} onChange={(e) => setProvider((e.target as HTMLSelectElement).value as ProviderId)}>
-              {connected.map((p) => (
-                <option value={p.id}>{p.label}</option>
-              ))}
-            </select>
-            <input class={field} placeholder="Model id, exactly as the provider names it" aria-label="Model id" value={id} onInput={(e) => setId((e.target as HTMLInputElement).value)} onKeyDown={(e) => (e.key === 'Enter' ? add() : escapeOnly(() => setAdding(false))(e))} />
-            <Button class="h-9" variant="outline" onClick={add} disabled={!id.trim()}>
-              <Plus size={13} /> Add
-            </Button>
+        {manage && (
+          <div class="mt-2 grid gap-3">
+            {connected.map((p) => {
+              const ms = s.models.filter((m) => m.provider === p.id)
+              if (!ms.length) return null
+              return (
+                <div key={p.id}>
+                  <h5 class="mb-1 px-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{p.label}</h5>
+                  <div class="divide-y overflow-hidden rounded-lg border bg-card">
+                    {ms.map((m) => {
+                      const active = modelKey(m) === s.activeModel
+                      return (
+                        <div key={modelKey(m)} class="group flex items-center gap-2 pr-2">
+                          <div class="min-w-0 flex-1 truncate px-3.5 py-2.5 font-mono text-xs">{m.id}</div>
+                          {active && <span class="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">Default</span>}
+                          <button class="rounded p-1.5 text-muted-foreground opacity-0 transition-opacity hover:text-danger focus-visible:opacity-100 group-hover:opacity-100" aria-label={`Remove ${m.id}`} title="Remove from the list" onClick={() => updateSettings({ models: s.models.filter((x) => modelKey(x) !== modelKey(m)) })}>
+                            <X size={13} />
+                          </button>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+              )
+            })}
+            <div>
+              <button class="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground" aria-expanded={adding} onClick={() => setAdding(!adding)}>
+                <ChevronDown size={13} class={cn('transition-transform', !adding && '-rotate-90')} />
+                Add a model by hand
+              </button>
+              {adding && (
+                <div class="enter-soft mt-2 flex gap-2">
+                  <select class={cn(field, 'w-44')} aria-label="Provider" value={provider} onChange={(e) => setProvider((e.target as HTMLSelectElement).value as ProviderId)}>
+                    {connected.map((p) => (
+                      <option value={p.id}>{p.label}</option>
+                    ))}
+                  </select>
+                  <input class={field} placeholder="Model id, exactly as the provider names it" aria-label="Model id" value={id} onInput={(e) => setId((e.target as HTMLInputElement).value)} onKeyDown={(e) => (e.key === 'Enter' ? add() : escapeOnly(() => setAdding(false))(e))} />
+                  <Button class="h-9" variant="outline" onClick={add} disabled={!id.trim()}>
+                    <Plus size={13} /> Add
+                  </Button>
+                </div>
+              )}
+              <p class="mt-1.5 px-1 text-xs text-muted-foreground">Connecting a provider loads its models. Use this only for one it did not list.</p>
+            </div>
           </div>
         )}
-        <p class="mt-1.5 px-1 text-xs text-muted-foreground">Connecting a provider loads its models. Use this only for one it did not list.</p>
       </section>
     </div>
   )

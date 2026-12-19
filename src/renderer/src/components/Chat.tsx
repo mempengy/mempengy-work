@@ -36,7 +36,7 @@ import { groupBlocks, summarize } from '@/groups'
 import { addFiles, pending, releasePending, removePending, sizeLabel, thumbOf, type Attachment } from '@/attachments'
 import { addQuote, clearQuotes, quotes, removeQuote, splitQuotes, withQuotes } from '@/quotes'
 import { answerQuestions, clearQueued, decide, forkThread, queueMessage, queueOf, resumeQueue, rewindTo, sendMessage, stateOf, states, stopRun, unqueue } from '@/agent'
-import { activeId, activeProject, activeWorkspaceId, baseName, draftText, invoke, modelKey, moveThread, notice, providerLabel, selectThread, setDraftProject, setDraftText, settings, settingsOpen, settingsTab, threads, updateSettings, workspaceTree } from '@/state'
+import { activeId, activeProject, activeWorkspaceId, baseName, draftText, invoke, moveThread, notice, selectThread, setDraftProject, setDraftText, settings, settingsOpen, settingsTab, threads, updateSettings, workspaceTree } from '@/state'
 import { pendingApproval, thoughtSummary, type Block, type Request, type Status, type TState } from '@/transcript'
 import { openTab, layoutOf } from '@/tabs'
 import { setPane } from '@/layout'
@@ -48,6 +48,7 @@ import { FlowLinkCard } from './FlowLinkCard'
 import { A2UILinkCard } from './A2UILinkCard'
 import { HtmlLinkCard } from './HtmlLinkCard'
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from './ui/menu'
+import { ModelSelect } from './ModelSelect'
 import { Tip } from './ui/tooltip'
 import { AnimatedCheck, Caret, Collapse, Dots, useStickToBottom } from './ui/motion'
 
@@ -839,35 +840,7 @@ function ErrorCard({ id, message }: { id: number; message: string }) {
 
 // ---------- chrome ----------
 function ModelPicker() {
-  const s = settings.value
-  if (!s) return null
-  const active = s.models.find((m) => modelKey(m) === s.activeModel)
-  return (
-    <Menu>
-      <MenuTrigger asChild>
-        <Button variant="ghost" size="sm" class="max-w-52">
-          <span class="truncate">{active ? active.id : 'Choose a model'}</span> <ChevronDown size={12} />
-        </Button>
-      </MenuTrigger>
-      <MenuContent class="max-h-96 w-72 overflow-y-auto">
-        {s.models.length === 0 && <div class="px-2 py-2 text-xs text-muted-foreground">No models yet. Connect a provider to get some.</div>}
-        {[...new Set(s.models.map((m) => m.provider))].map((p, i) => (
-          <div key={p}>
-            {i > 0 && <MenuSeparator />}
-            <MenuLabel>{providerLabel(p)}</MenuLabel>
-            {s.models.filter((m) => m.provider === p).map((m) => (
-              <MenuItem key={modelKey(m)} onSelect={() => updateSettings({ activeModel: modelKey(m) })}>
-                <div class="min-w-0 flex-1 truncate font-mono text-xs">{m.id}</div>
-                {modelKey(m) === s.activeModel && <Check size={13} class="text-primary" />}
-              </MenuItem>
-            ))}
-          </div>
-        ))}
-        <MenuSeparator />
-        <MenuItem onSelect={() => ((settingsTab.value = 'providers'), (settingsOpen.value = true))}>Connect a provider…</MenuItem>
-      </MenuContent>
-    </Menu>
-  )
+  return <ModelSelect variant="toolbar" />
 }
 
 function PermissionPicker() {

@@ -5,13 +5,14 @@ import { cn } from '@/lib/utils'
 export const Menu = D.Root
 export const MenuTrigger = D.Trigger
 
-export function MenuContent({ children, class: cls, align = 'start', side }: { children: ComponentChildren; class?: string; align?: 'start' | 'end'; side?: 'top' | 'bottom' }) {
+export function MenuContent({ children, class: cls, align = 'start', side, onOpenAutoFocus }: { children: ComponentChildren; class?: string; align?: 'start' | 'end'; side?: 'top' | 'bottom'; onOpenAutoFocus?: (e: Event) => void }) {
   return (
     <D.Portal>
       <D.Content
         align={align}
         side={side}
         sideOffset={6}
+        {...(onOpenAutoFocus ? ({ onOpenAutoFocus } as any) : {})}
         class={cn('z-50 min-w-56 origin-[var(--radix-dropdown-menu-content-transform-origin)] rounded-lg border bg-popover p-1 text-popover-foreground shadow-lg data-[state=open]:animate-[fade-up_0.18s_var(--ease)]', cls)}
       >
         {children}
