@@ -11,7 +11,7 @@ import { buildDeck } from '../src/main/agent/pptx'
 import { documentTools } from '../src/main/agent/doc-tools'
 import { extractText, writeDocx, writeXlsx } from '../src/main/agent/documents'
 import { MemoryStore, memoryTools } from '../src/main/memory'
-import { checkUrl, htmlToText, parseSearch, privateAddress, webTools, type WebNet } from '../src/main/agent/web-tools'
+import { checkUrl, formatWebError, htmlToText, parseSearch, privateAddress, runSearch, webTools, type WebNet } from '../src/main/agent/web-tools'
 
 let bad = 0
 const ok = (c: boolean, m: string) => (console.log((c ? 'ok   ' : 'FAIL ') + m), c || bad++)
@@ -176,4 +176,49 @@ ok(['web_search', 'web_fetch', 'read_document', 'write_docx', 'write_xlsx', 'mem
 ok(sys[0].includes('<memory>') && sys[0].includes('Works in finance'), 'memory reaches the system prompt')
 ok(subSeen.includes('web_search') && subSeen.includes('web_fetch') && !subSeen.includes('memory_save') && !subSeen.includes('write_docx'), 'researcher gets web tools only: ' + subSeen)
 ok(evs.some((e) => e.type === 'tool_start' && e.call.name === 'task') && evs.some((e) => e.type === 'tool_end' && e.name === 'task' && e.output.includes('Found: sources')), 'delegation shows as a tool call and returns the researcher\'s answer')
+
+// ---- pluggable search providers and better error formatting ----
+ok(formatWebError({ message: 'fetch failed', cause: { code: 'UND_ERR_CONNECT_TIMEOUT', message: 'Connect Timeout Error' } }).includes('UND_ERR_CONNECT_TIMEOUT'), 'formatWebError includes cause code and message')
+const providerNet: WebNet = {
+  async get(url, opts) {
+    if (url.startsWith('https://api.search.brave.com/')) {
+      ok(opts.headers?.['X-Subscription-Token'] === 'brave-k', 'brave sends token header')
+      return { status: 200, type: 'application/json', body: Buffer.from(JSON.stringify({ web: { results: [{ title: 'Brave Hit', url: 'https://brave.example/', description: '<b>fast</b>' }] } })) }
+    }
+    if (url.startsWith('https://searx.local/search')) {
+      return { status: 200, type: 'application/json', body: Buffer.from(JSON.stringify({ results: [{ title: 'SearX Hit', url: 'https://searx.example/', content: 'private' }] })) }
+    }
+    if (url.startsWith('https://html.duckduckgo.com/')) {
+      return { status: 200, type: 'text/html', body: Buffer.from('<div class="anomaly-modal">challenge</div>') }
+    }
+    return { status: 404, type: '', body: Buffer.alloc(0) }
+  },
+  async post(url, opts) {
+    if (url === 'https://api.tavily.com/search') {
+      const b = JSON.parse(opts.body)
+      ok(b.api_key === 'tav-k', 'tavily sends api_key')
+      return { status: 200, type: 'application/json', body: Buffer.from(JSON.stringify({ results: [{ title: 'Tavily Hit', url: 'https://tavily.example/', content: 'ai search' }] })) }
+    }
+    if (url === 'https://api.exa.ai/search') {
+      ok(opts.headers?.['x-api-key'] === 'exa-k', 'exa sends x-api-key header')
+      return { status: 200, type: 'application/json', body: Buffer.from(JSON.stringify({ results: [{ title: 'Exa Hit', url: 'https://exa.example/', text: 'neural hit' }] })) }
+    }
+    return { status: 404, type: '', body: Buffer.alloc(0) }
+  }
+}
+const bHits = await runSearch('q', 5, { provider: 'brave', apiKey: 'brave-k' }, providerNet)
+ok(bHits.length === 1 && bHits[0].title === 'Brave Hit' && bHits[0].snippet === 'fast', 'brave search parses results')
+const tHits = await runSearch('q', 5, { provider: 'tavily', apiKey: 'tav-k' }, providerNet)
+ok(tHits.length === 1 && tHits[0].url === 'https://tavily.example/', 'tavily search parses results')
+const eHits = await runSearch('q', 5, { provider: 'exa', apiKey: 'exa-k' }, providerNet)
+ok(eHits.length === 1 && eHits[0].snippet === 'neural hit', 'exa search parses results')
+const sHits = await runSearch('q', 5, { provider: 'searxng', searxngUrl: 'https://searx.local/' }, providerNet)
+ok(sHits.length === 1 && sHits[0].url === 'https://searx.example/', 'searxng search parses results')
+ok(await rejects(runSearch('q', 5, { provider: 'duckduckgo' }, providerNet), /bot check/), 'ddg bot check throws actionable error')
+ok(await rejects(runSearch('q', 5, { provider: 'brave' }, providerNet), /no API key/), 'brave without key throws actionable error')
+ok(await rejects(runSearch('q', 5, { provider: 'searxng' }, providerNet), /no instance URL/), 'searxng without url throws actionable error')
+const timeoutNet: WebNet = { async get() { throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'UND_ERR_CONNECT_TIMEOUT', message: 'Connect Timeout Error' } }) } }
+const [timeoutSearch] = webTools(timeoutNet, pub, () => ({ provider: 'duckduckgo' })) as any[]
+const tout = await timeoutSearch.invoke({ query: 'test' })
+ok(tout.includes('UND_ERR_CONNECT_TIMEOUT') && tout.includes('DuckDuckGo appears unreachable'), 'timeout error includes cause and suggests switching provider')
 process.exit(bad ? 1 : 0)

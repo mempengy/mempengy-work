@@ -13,6 +13,22 @@ export const PROVIDERS: { id: ProviderId; label: string; needsKey: boolean; hint
   { id: 'opencode', label: 'OpenCode Zen', needsKey: true, hint: 'OpenCode Zen API key' }
 ]
 
+export type SearchProviderId = 'duckduckgo' | 'brave' | 'tavily' | 'exa' | 'searxng'
+
+export const SEARCH_PROVIDERS: { id: SearchProviderId; label: string; needsKey: boolean; needsUrl?: boolean; hint: string; docs: string }[] = [
+  { id: 'duckduckgo', label: 'DuckDuckGo (free, no key)', needsKey: false, hint: '', docs: 'May be blocked on some networks or rate-limited.' },
+  { id: 'brave', label: 'Brave Search', needsKey: true, hint: 'BSA…', docs: 'Fast web search API (free tier available).' },
+  { id: 'tavily', label: 'Tavily', needsKey: true, hint: 'tvly-…', docs: 'Search API built for AI agents.' },
+  { id: 'exa', label: 'Exa', needsKey: true, hint: 'Exa API key', docs: 'Neural and keyword web search API.' },
+  { id: 'searxng', label: 'SearXNG (self-hosted)', needsKey: false, needsUrl: true, hint: 'https://searx.example.com', docs: 'Uses the JSON API (/search?format=json).' }
+]
+
+export interface SearchSettings {
+  provider: SearchProviderId
+  searxngUrl: string
+  keys: Record<SearchProviderId, boolean>
+}
+
 export interface ModelEntry {
   provider: ProviderId
   id: string
@@ -31,6 +47,7 @@ export interface PublicSettings {
   sandbox: SandboxConfig
   sandboxAvailable: boolean
   sandboxLabel: string | null
+  search: SearchSettings
   /** Standing instructions that apply to every task. */
   instructions: string
   encryptionAvailable: boolean
@@ -91,6 +108,9 @@ export interface IpcInvoke {
   'settings:get': () => PublicSettings
   'settings:setKey': (provider: ProviderId, key: string) => PublicSettings
   'settings:clearKey': (provider: ProviderId) => PublicSettings
+  'settings:setSearchKey': (provider: SearchProviderId, key: string) => PublicSettings
+  'settings:clearSearchKey': (provider: SearchProviderId) => PublicSettings
+  'settings:setSearch': (patch: { provider?: SearchProviderId; searxngUrl?: string }) => PublicSettings
   'settings:connectOllama': (url: string) => PublicSettings
   'settings:update': (patch: SettingsPatch) => PublicSettings
   'workspace:pick': () => PublicSettings

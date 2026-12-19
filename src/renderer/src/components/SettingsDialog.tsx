@@ -3,7 +3,7 @@ import * as T from '@radix-ui/react-tabs'
 import { AlertCircle, Check, ChevronDown, Cpu, ExternalLink, FolderInput, FolderOpen, KeyRound, LogOut, Plug, Plus, RefreshCw, Brain, Puzzle, RotateCw, ScrollText, Search, ShieldCheck, SlidersHorizontal, Sparkles, Store, Trash2, X } from 'lucide-preact'
 import { Fragment, type ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { PROVIDERS, type CatalogPlugin, type InstalledPlugin, type McpServerInfo, type MemoryNote, type PluginPreview, type PluginsState, type ProjectInstructions, type ProviderId, type SkillInfo } from '../../../shared/ipc'
+import { PROVIDERS, SEARCH_PROVIDERS, type CatalogPlugin, type InstalledPlugin, type McpServerInfo, type MemoryNote, type PluginPreview, type PluginsState, type ProjectInstructions, type ProviderId, type SearchProviderId, type SkillInfo } from '../../../shared/ipc'
 import { ago, baseName, clearKey, connectOllama, invoke, modelKey, notice, saveKey, settings, settingsOpen, settingsTab, updateSettings } from '@/state'
 import { overlays } from '@/layout'
 import { cn } from '@/lib/utils'
@@ -1220,6 +1220,101 @@ function Plugins() {
 const PRESETS = [32_000, 128_000, 200_000, 1_000_000]
 const tokens = (n: number) => (n >= 1_000_000 ? `${n / 1_000_000}M` : `${n / 1000}k`)
 
+function WebSearchSettings() {
+  const s = settings.value!
+  const cur = SEARCH_PROVIDERS.find((p) => p.id === s.search.provider) ?? SEARCH_PROVIDERS[0]
+  const [keyDraft, setKeyDraft] = useState('')
+  const [urlDraft, setUrlDraft] = useState(s.search.searxngUrl)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => setUrlDraft(s.search.searxngUrl), [s.search.searxngUrl])
+  const select = (provider: SearchProviderId) => void invoke('settings:setSearch', { provider }).then((r) => (settings.value = r))
+  const saveKey = async () => {
+    if (!keyDraft.trim() || busy) return
+    setBusy(true)
+    try {
+      settings.value = await invoke('settings:setSearchKey', cur.id, keyDraft)
+      setKeyDraft('')
+      notice.value = null
+    } catch (e: any) {
+      notice.value = e?.message ?? String(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const clearKey = async () => {
+    settings.value = await invoke('settings:clearSearchKey', cur.id)
+  }
+  const saveUrl = async () => {
+    settings.value = await invoke('settings:setSearch', { searxngUrl: urlDraft })
+  }
+  return (
+    <section>
+      <h4 class="text-[13px] font-medium">Web search</h4>
+      <p class="mt-0.5 text-xs text-muted-foreground">Choose how Pengy searches the web. API keys are stored securely on this Mac and never sent to the UI.</p>
+      <div class="mt-3 space-y-3 rounded-lg border bg-card p-3.5">
+        <div class="flex flex-wrap gap-1.5">
+          {SEARCH_PROVIDERS.map((p) => (
+            <button
+              key={p.id}
+              class={cn('h-7 rounded-md border px-2.5 text-xs transition-colors', cur.id === p.id ? 'border-primary bg-primary/10 text-primary' : 'hover:bg-accent')}
+              aria-pressed={cur.id === p.id}
+              onClick={() => select(p.id)}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+        <p class="text-xs text-muted-foreground">{cur.docs}</p>
+        {cur.needsKey && (
+          <div class="space-y-2">
+            <div class="flex items-center gap-2 text-xs text-muted-foreground">
+              <Dot on={s.search.keys[cur.id]} />
+              <span>{s.search.keys[cur.id] ? 'API key saved' : 'No API key saved yet'}</span>
+              {s.search.keys[cur.id] && (
+                <Button size="sm" variant="ghost" class="ml-auto h-6 px-2 text-xs" onClick={() => void clearKey()}>
+                  Remove key
+                </Button>
+              )}
+            </div>
+            <div class="flex gap-2">
+              <input
+                class={cn(field, 'h-8 text-xs')}
+                type="password"
+                autocomplete="off"
+                spellcheck={false}
+                placeholder={`API key (${cur.hint})`}
+                value={keyDraft}
+                onInput={(e) => setKeyDraft((e.target as HTMLInputElement).value)}
+                onKeyDown={(e) => e.key === 'Enter' && void saveKey()}
+              />
+              <Button size="sm" disabled={!keyDraft.trim() || busy} onClick={() => void saveKey()}>
+                {s.search.keys[cur.id] ? 'Replace' : 'Save'}
+              </Button>
+            </div>
+          </div>
+        )}
+        {cur.needsUrl && (
+          <div class="flex gap-2">
+            <input
+              class={cn(field, 'h-8 text-xs')}
+              type="url"
+              spellcheck={false}
+              placeholder={cur.hint}
+              value={urlDraft}
+              onInput={(e) => setUrlDraft((e.target as HTMLInputElement).value)}
+              onBlur={() => void saveUrl()}
+              onKeyDown={(e) => e.key === 'Enter' && void saveUrl()}
+            />
+            <Button size="sm" variant="outline" onClick={() => void saveUrl()}>
+              Save URL
+            </Button>
+          </div>
+        )}
+      </div>
+    </section>
+  )
+}
+
 function Advanced() {
   const s = settings.value!
   const model = s.activeModel
@@ -1254,6 +1349,7 @@ function Advanced() {
           </div>
         </div>
       </section>
+      <WebSearchSettings />
       <section>
         <h4 class="text-[13px] font-medium">Context window</h4>
         <p class="mt-0.5 text-xs text-muted-foreground">Pengy summarizes older messages once a conversation reaches about three quarters of this. Leave it automatic unless a model reports the wrong size (minimum 16,000).</p>

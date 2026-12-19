@@ -111,6 +111,9 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
       agent.invalidate()
       return r
     },
+    'settings:setSearchKey': (_e, p, key) => settings.setSearchKey(p, key),
+    'settings:clearSearchKey': (_e, p) => settings.clearSearchKey(p),
+    'settings:setSearch': (_e, patch) => settings.setSearch(patch),
     'settings:update': (_e, patch) => {
       const r = settings.update(patch)
       if (patch.sandbox || patch.permissionMode) agent.invalidate()

@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync, existsSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
-import type { ModelEntry, ProviderId, PublicSettings, SettingsPatch } from '../shared/ipc'
-import { PROVIDERS } from '../shared/ipc'
+import type { ModelEntry, ProviderId, PublicSettings, SearchProviderId, SettingsPatch } from '../shared/ipc'
+import { PROVIDERS, SEARCH_PROVIDERS } from '../shared/ipc'
 import type { PermissionMode, SandboxConfig } from '../shared/events'
 
 /** Encrypts secrets at rest. Electron's safeStorage (macOS Keychain) in the app; swappable in tests. */
@@ -21,6 +21,8 @@ interface Stored {
   contextLimits: Record<string, number>
   permissionMode: PermissionMode
   sandbox: SandboxConfig
+  searchProvider: SearchProviderId
+  searxngUrl: string
   instructions: string
   /** Skill ids ("user:name" / "project:name") the user switched off. */
   disabledSkills: string[]
@@ -35,6 +37,8 @@ const DEFAULTS: Stored = {
   contextLimits: {},
   permissionMode: 'ask',
   sandbox: { enabled: true, network: false },
+  searchProvider: 'duckduckgo',
+  searxngUrl: '',
   instructions: '',
   disabledSkills: []
 }
@@ -47,7 +51,7 @@ function atomicWrite(file: string, data: string, mode?: number) {
 
 export class Settings {
   private data: Stored
-  private secrets: Partial<Record<ProviderId, string>> = {} // provider -> encrypted base64
+  private secrets: Partial<Record<string, string>> = {} // provider (or "search:<id>") -> encrypted base64
   private sFile: string
   private kFile: string
 
@@ -113,6 +117,41 @@ export class Settings {
   }
   get sandbox(): SandboxConfig {
     return this.data.sandbox
+  }
+  get searchProvider(): SearchProviderId {
+    return this.data.searchProvider
+  }
+  get searxngUrl(): string {
+    return this.data.searxngUrl
+  }
+  /** Main-process only. Never forwarded to the renderer. */
+  getSearchKey(p: SearchProviderId): string | undefined {
+    const enc = this.secrets[`search:${p}`]
+    if (!enc) return undefined
+    try {
+      return this.cipher.decrypt(enc)
+    } catch {
+      return undefined
+    }
+  }
+  setSearchKey(p: SearchProviderId, key: string) {
+    if (!this.cipher.available()) throw new Error('Secure storage is not available on this system; refusing to store the key in plain text.')
+    const k = key.trim()
+    if (!k) throw new Error('Empty key')
+    this.secrets[`search:${p}`] = this.cipher.encrypt(k)
+    atomicWrite(this.kFile, JSON.stringify(this.secrets), 0o600)
+    return this.public()
+  }
+  clearSearchKey(p: SearchProviderId) {
+    delete this.secrets[`search:${p}`]
+    atomicWrite(this.kFile, JSON.stringify(this.secrets), 0o600)
+    return this.public()
+  }
+  setSearch(patch: { provider?: SearchProviderId; searxngUrl?: string }) {
+    if (patch.provider && SEARCH_PROVIDERS.some((p) => p.id === patch.provider)) this.data.searchProvider = patch.provider
+    if (typeof patch.searxngUrl === 'string') this.data.searxngUrl = patch.searxngUrl.trim().replace(/\/+$/, '')
+    this.save()
+    return this.public()
   }
   get contextLimits() {
     return this.data.contextLimits
@@ -203,8 +242,16 @@ export class Settings {
 
   public(): PublicSettings {
     const keys = Object.fromEntries(PROVIDERS.map((p) => [p.id, !!this.secrets[p.id]])) as Record<ProviderId, boolean>
-    const { disabledSkills: _d, ...visible } = this.data
+    const searchKeys = Object.fromEntries(SEARCH_PROVIDERS.map((p) => [p.id, !!this.secrets[`search:${p.id}`]])) as Record<SearchProviderId, boolean>
+    const { disabledSkills: _d, searchProvider, searxngUrl, ...visible } = this.data
     const sb = this.sandboxInfo()
-    return { keys, ...visible, sandboxAvailable: sb.available, sandboxLabel: sb.label, encryptionAvailable: this.cipher.available() }
+    return {
+      keys,
+      ...visible,
+      search: { provider: searchProvider, searxngUrl, keys: searchKeys },
+      sandboxAvailable: sb.available,
+      sandboxLabel: sb.label,
+      encryptionAvailable: this.cipher.available()
+    }
   }
 }

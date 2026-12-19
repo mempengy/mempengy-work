@@ -36,6 +36,7 @@ const fakeSettings: PublicSettings = {
   sandbox: { enabled: true, network: false },
   sandboxAvailable: true,
   sandboxLabel: 'macOS Seatbelt',
+  search: { provider: 'duckduckgo', searxngUrl: '', keys: { duckduckgo: false, brave: false, tavily: false, exa: false, searxng: false } },
   instructions: '',
   encryptionAvailable: true
 }
