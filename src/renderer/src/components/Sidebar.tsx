@@ -68,7 +68,7 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
               class={cn('group flex w-full cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors', active ? 'bg-accent text-foreground' : 'text-muted-foreground hover:bg-accent/60')}
             >
               {states.value[t.id]?.status === 'running' ? <Loader2 size={13} class="shrink-0 animate-spin text-primary" /> : <span class="size-[13px] shrink-0" />}
-              <span class="flex-1 truncate">{t.title}</span>
+              <span key={t.title} class="enter-soft flex-1 truncate">{t.title}</span>
               <span class="text-[11px] opacity-70 group-hover:hidden">{ago(t.updatedAt)}</span>
               <button
                 class="hidden rounded p-0.5 text-muted-foreground hover:text-danger group-hover:block"

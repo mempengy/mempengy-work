@@ -207,3 +207,8 @@ No models exist until a provider is connected. Settings > Providers: Anthropic, 
 - Open questions: a question with no options shows a text box (optional `placeholder`) and is answered by typing. One option alone is refused (2–4, or none).
 - Layout: the live question floats above the composer as a stepper (Back / Next, "2 of 3", progress dots; Enter advances); choices stack in a single column. The transcript keeps only the "You answered" summary.
 - Not done: a question raised inside a sub-agent is untested.
+
+## Conversation titles
+- A new thread is named from its first message at once (`provisionalTitle`, 48 chars). When the first reply finishes, the thread's own model writes a 3–6 word title (`AgentService.title`, 20 s timeout, cleaned by `cleanTitle`), and the sidebar and header refresh through a `title` event (not saved).
+- A generated title is applied only while the thread still has its provisional title (`ThreadStore.untitled` / `setGeneratedTitle`), so a title the user chose is never overwritten. One attempt per thread per session; if the first run stops at an approval or question, the next message tries again. Failures leave the provisional title.
+- Uses the active model, so it costs one short call per thread. A cheaper "small model" setting is a possible later addition.

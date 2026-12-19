@@ -1,4 +1,5 @@
 import { splitQuotes } from '../shared/quotes'
+import { provisionalTitle } from '../shared/title'
 import { DatabaseSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
 import type { AgentEvent } from '../shared/events'
@@ -40,6 +41,25 @@ export class ThreadStore {
     return { id, title, workspace, model, updatedAt: now }
   }
 
+  /**
+   * The first message, if the thread still carries the title made from it. A thread the user renamed, or that already has
+   * a written title, returns null, so a generated title never overwrites a chosen one.
+   */
+  untitled(id: string): { text: string } | null {
+    const first = this.db.prepare("SELECT json FROM items WHERE thread_id = ? AND kind = 'user' ORDER BY id LIMIT 1").get(id) as { json: string } | undefined
+    const row = this.db.prepare('SELECT title FROM threads WHERE id = ?').get(id) as { title: string } | undefined
+    if (!first || !row) return null
+    const j = JSON.parse(first.json) as { text: string; attachments?: { name: string }[] }
+    return row.title === provisionalTitle(j.text, j.attachments?.[0]?.name) ? { text: j.text } : null
+  }
+
+  /** Set a generated title, but only while the thread still has its provisional one. */
+  setGeneratedTitle(id: string, title: string): boolean {
+    if (!this.untitled(id)) return false
+    this.rename(id, title)
+    return true
+  }
+
   rename(id: string, title: string) {
     this.db.prepare('UPDATE threads SET title = ? WHERE id = ?').run(title.trim() || 'Untitled', id)
   }
@@ -58,7 +78,7 @@ export class ThreadStore {
     this.insert(threadId, 'user', attachments.length ? { text, attachments } : { text })
     // First message names the thread.
     const row = this.db.prepare('SELECT title FROM threads WHERE id = ?').get(threadId) as { title: string } | undefined
-    if (row?.title === 'New task') this.rename(threadId, (splitQuotes(text).question.replace(/\s+/g, ' ').trim() || attachments[0]?.name || 'New task').slice(0, 48))
+    if (row?.title === 'New task') this.rename(threadId, provisionalTitle(text, attachments[0]?.name))
     this.touch(threadId)
   }
 

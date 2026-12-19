@@ -1,3 +1,4 @@
+import { splitQuotes } from '../shared/quotes'
 import type { AttachmentStore } from './attachments'
 import { BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import type { AgentEvent, ThreadEvent } from '../shared/events'
@@ -32,9 +33,10 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
       const fp = (ev.call.args as any)?.file_path
       if (typeof fp === 'string') tracker.snapshot(threadId, settings.workspace, fp)
     }
-    if (ev.type !== 'artifact_draft' && ev.type !== 'usage' && ev.type !== 'compacting') threads.appendEvent(threadId, ev)
+    if (ev.type !== 'artifact_draft' && ev.type !== 'usage' && ev.type !== 'compacting' && ev.type !== 'title') threads.appendEvent(threadId, ev)
     if (!e.sender.isDestroyed()) e.sender.send('agent:event', { threadId, event: ev } satisfies ThreadEvent)
   }
+  const titled = new Set<string>()
   const fail = (e: IpcMainInvokeEvent, threadId: string, message: string) => emitter(e, threadId)({ type: 'error', message })
 
   const handlers: Handlers = {
@@ -112,7 +114,24 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
       if (!settings.activeModel) return fail(e, threadId, 'No model yet. Connect a provider in Settings.')
       const files = attachments.resolve(atts)
       threads.appendUser(threadId, text, files)
-      void agent.send({ threadId, workspace, model: settings.activeModel, permission: settings.permissionMode }, attachments.content(text, files), emitter(e, threadId))
+      const emit = emitter(e, threadId)
+      const model = settings.activeModel
+      // The first exchange of a thread gets a written title once the reply is in (once per thread per session).
+      const wantsTitle = !titled.has(threadId) && threads.untitled(threadId)
+      let reply = ''
+      let finished = false
+      void agent
+        .send({ threadId, workspace, model, permission: settings.permissionMode }, attachments.content(text, files), (ev) => {
+          if (ev.type === 'token' && !ev.ns.length && reply.length < 600) reply += ev.text
+          if (ev.type === 'run_end' && ev.reason === 'done') finished = true
+          emit(ev)
+        })
+        .then(async () => {
+          if (!wantsTitle || !finished) return
+          titled.add(threadId)
+          const t = await agent.title(model, splitQuotes(text).question || files[0]?.name || text, reply)
+          if (t && threads.setGeneratedTitle(threadId, t)) emit({ type: 'title', title: t })
+        })
     },
     'agent:resume': (e, threadId, decisions) => {
       const workspace = settings.workspace

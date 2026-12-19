@@ -1,4 +1,5 @@
 import { partialString } from '../../shared/partial'
+import { cleanTitle } from '../../shared/title'
 import { CompositeBackend, createDeepAgent, createSummarizationMiddleware, FilesystemBackend, LocalShellBackend } from 'deepagents'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -104,6 +105,18 @@ export class AgentService {
 
   send(o: RunOptions, userText: string | unknown[], emit: Emit) {
     return this.run(o, { messages: [{ role: 'user', content: userText }] }, emit)
+  }
+
+  /** A short title for a conversation, from its first exchange. Null if the model gives nothing usable or takes too long. */
+  async title(model: string, user: string, reply: string): Promise<string | null> {
+    try {
+      const m = await this.resolveModel(model)
+      const prompt = `Write a title for this conversation: 3 to 6 words, plain text, no quotes, no trailing punctuation. Reply with the title only.\n\nUser: ${user.slice(0, 600)}${reply.trim() ? `\n\nAssistant: ${reply.trim().slice(0, 400)}` : ''}`
+      const out = await m.invoke(prompt, { tags: ['nostream'], signal: AbortSignal.timeout(20_000) } as any)
+      return cleanTitle(text((out as any).content))
+    } catch {
+      return null
+    }
   }
 
   /** Continue a run that stopped at ask_user, with the user's answers (null when skipped). */

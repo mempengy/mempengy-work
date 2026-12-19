@@ -748,7 +748,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
             <PanelLeft size={15} />
           </Button>
         </Tip>
-        <span class="truncate font-medium">{title}</span>
+        <span key={title} class="enter-soft truncate font-medium">{title}</span>
         {chip && (
           <span key={chip} class={cn('enter-soft flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium', CHIP[chip][1])}>
             {(chip === 'working' || chip === 'thinking' || chip === 'summarizing') && <span class="size-1.5 animate-pulse rounded-full bg-current" />}

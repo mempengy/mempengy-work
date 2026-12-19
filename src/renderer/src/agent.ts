@@ -22,6 +22,10 @@ const usageKey = (id: string) => `pengy.usage.${id}`
 
 export function dispatch(te: ThreadEvent) {
   if (te.event.type === 'usage') localStorage.setItem(usageKey(te.threadId), JSON.stringify({ input: te.event.input, limit: te.event.limit }))
+  if (te.event.type === 'title') {
+    void refreshThreads()
+    return
+  }
   if (te.event.type === 'artifact_draft') {
     draft.value = { threadId: te.threadId, ...te.event }
     return

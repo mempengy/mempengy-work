@@ -75,6 +75,7 @@ export async function runE2e() {
     } else if (pending) await svc.resume(o, pending.requests.map(() => ({ type: 'approve' as const })), emit)
     else break
   }
+  if (process.env['PENGY_E2E_TITLE']) console.log('E2E> title:', JSON.stringify(await svc.title(model, prompt, evs.filter((e) => e.type === 'token').map((e: any) => e.text).join(''))))
   const second = process.env['PENGY_E2E_SECOND']
   if (second) {
     evs.length = 0
