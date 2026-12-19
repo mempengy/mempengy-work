@@ -9,6 +9,10 @@ export const SIDEBAR = { min: 200, max: 420, def: 256 }
 export const PANE = { min: 320, max: 1100, def: 640 }
 export const CHAT_MIN = 400
 
+/** Reactive viewport width: clamps and fit checks re-run on window resize. */
+export const vw = signal(innerWidth)
+addEventListener('resize', () => (vw.value = innerWidth))
+
 export const sidebarW = signal(load('pengy.sidebarW', SIDEBAR.def))
 export const paneW = signal(load('pengy.paneW', PANE.def))
 /** True while a pane divider is being dragged: transitions off, native browser view hidden. */
@@ -16,6 +20,21 @@ export const dragging = signal(false)
 
 effect(() => localStorage.setItem('pengy.sidebarW', String(sidebarW.value)))
 effect(() => localStorage.setItem('pengy.paneW', String(paneW.value)))
+
+/** Sidebar open state (⌘B / header button). Not persisted: reloads default to open. */
+export const sidebarOpen = signal(true)
+
+/** Widest the sidebar may be: never starves the chat, and leaves room for the pane's minimum when it is open. */
+export const sidebarMaxW = () =>
+  Math.max(SIDEBAR.min, Math.min(SIDEBAR.max, vw.value - CHAT_MIN - (paneOpen.value ? PANE.min : 0)))
+/** Effective sidebar width while drawn: the user's width, clamped to what the viewport allows. */
+export const effSidebarW = () => Math.min(sidebarW.value, sidebarMaxW())
+/** Widest the right pane may be: leaves room for the sidebar (if open) and the chat minimum. */
+export const paneMaxW = () =>
+  Math.max(PANE.min, Math.min(PANE.max, vw.value - (sidebarOpen.value ? effSidebarW() : 0) - CHAT_MIN))
+
+/** Can sidebar + chat minimum + pane minimum all fit in the viewport right now? */
+const bothFit = () => effSidebarW() + CHAT_MIN + PANE.min <= vw.value
 
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 
@@ -38,7 +57,9 @@ export function focusPane(thread: string | null) {
   } catch {
     /* storage unavailable: stay collapsed */
   }
+  // Restoring a remembered-open pane follows the same drawer rule as an explicit open.
   paneOpen.value = open
+  if (open) autoCloseSidebar()
 }
 
 /** Open or collapse a task's pane and remember it. Only the task on screen changes what is drawn. */
@@ -50,4 +71,16 @@ export function setPane(thread: string | null, open: boolean) {
     /* remembered for this session only */
   }
   if (thread === paneThread) paneOpen.value = open
+  if (open && paneOpen.value) autoCloseSidebar()
+}
+
+/** Open or collapse the sidebar. On a viewport too narrow for both, opening it closes the right pane. */
+export function setSidebarOpen(open: boolean) {
+  sidebarOpen.value = open
+  if (open && paneOpen.value && !bothFit()) paneOpen.value = false
+}
+
+/** Opening the pane on a narrow viewport closes the sidebar first, so the chat keeps its room. */
+function autoCloseSidebar() {
+  if (sidebarOpen.value && !bothFit()) sidebarOpen.value = false
 }

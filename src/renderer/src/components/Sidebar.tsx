@@ -39,7 +39,7 @@ import {
 import { cn } from '@/lib/utils'
 import { states, forkThread } from '@/agent'
 import { runningJobs } from '@/jobs'
-import { clamp, dragging, SIDEBAR, sidebarW } from '@/layout'
+import { clamp, dragging, effSidebarW, SIDEBAR, sidebarMaxW, sidebarW } from '@/layout'
 import { ResizeHandle } from './ui/resize'
 import { Button } from './ui/button'
 import { Tip } from './ui/tooltip'
@@ -197,12 +197,12 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
         'relative shrink-0 border-r bg-sidebar/80',
         !dragging.value && 'transition-[width,opacity] duration-[400ms] ease-[var(--ease)]'
       )}
-      style={{ width: open ? sidebarW.value : 0, opacity: open ? 1 : 0, borderRightWidth: open ? 1 : 0 }}
+      style={{ width: open ? effSidebarW() : 0, opacity: open ? 1 : 0, borderRightWidth: open ? 1 : 0 }}
     >
       {open && (
         <ResizeHandle
           edge="right"
-          onDrag={(x) => (sidebarW.value = clamp(x, SIDEBAR.min, SIDEBAR.max))}
+          onDrag={(x) => (sidebarW.value = clamp(x, SIDEBAR.min, sidebarMaxW()))}
           onReset={() => (sidebarW.value = SIDEBAR.def)}
         />
       )}

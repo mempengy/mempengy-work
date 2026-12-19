@@ -30,7 +30,7 @@ import { activeId, activeProject, baseName, invoke } from '@/state'
 import { filesTick, stateOf } from '@/agent'
 import { diffLines } from '@/lib/diff'
 import type { FileChange, FileNode } from '../../../shared/ipc'
-import { CHAT_MIN, clamp, dragging, overlays, PANE, paneOpen, paneW, sidebarW } from '@/layout'
+import { clamp, dragging, overlays, PANE, paneMaxW, paneOpen, paneW, vw } from '@/layout'
 import { docList, useDocSync } from '@/docs'
 import { jobs, jobsOf, killJob, runningJobs } from '@/jobs'
 import { browserInfo, browserLabel, closeBrowserView, navigateTab } from '@/browser'
@@ -507,9 +507,8 @@ function OpenMenu({ id }: { id: string }) {
   )
 }
 
-export function RightPane({ open, dark, sidebarOpen }: { open: boolean; dark: boolean; sidebarOpen: boolean }) {
-  const maxW = () => Math.max(PANE.min, Math.min(PANE.max, innerWidth - (sidebarOpen ? sidebarW.value : 0) - CHAT_MIN))
-  const w = Math.min(paneW.value, maxW())
+export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
+  const w = Math.min(paneW.value, paneMaxW())
   useDocSync()
   const id = activeId.value
   const lay = layoutOf(id)
@@ -566,7 +565,7 @@ export function RightPane({ open, dark, sidebarOpen }: { open: boolean; dark: bo
       class={cn('relative shrink-0 border-l bg-card', !dragging.value && 'transition-[width,opacity,border-color] duration-[400ms] ease-[var(--ease)]')}
       style={{ width: open ? w : 0, opacity: open ? 1 : 0, borderLeftWidth: open ? 1 : 0 }}
     >
-      {open && <ResizeHandle edge="left" onDrag={(x) => (paneW.value = clamp(innerWidth - x, PANE.min, maxW()))} onReset={() => (paneW.value = PANE.def)} />}
+      {open && <ResizeHandle edge="left" onDrag={(x) => (paneW.value = clamp(vw.value - x, PANE.min, paneMaxW()))} onReset={() => (paneW.value = PANE.def)} />}
       <div class="h-full overflow-hidden">
         <div class="flex h-full flex-col" style={{ width: w }}>
           <div class="drag flex h-12 shrink-0 items-center gap-1 border-b px-3">

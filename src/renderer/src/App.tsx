@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import { Sidebar } from './components/Sidebar'
 import { Chat } from './components/Chat'
-import { paneOpen, setPane } from './layout'
+import { paneOpen, setPane, setSidebarOpen, sidebarOpen } from './layout'
 import { RightPane } from './components/RightPane'
 import { activeId, initState, notice, settingsOpen } from './state'
 import { connectAgent, ensureLoaded } from './agent'
@@ -9,7 +9,6 @@ import { SettingsDialog } from './components/SettingsDialog'
 
 export function App() {
   const [dark, setDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches)
-  const [sidebarOpen, setSidebar] = useState(true)
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark)
@@ -20,7 +19,7 @@ export function App() {
     const off = connectAgent()
     const onKey = (e: KeyboardEvent) => {
       if (!e.metaKey) return
-      if (e.key === 'b') setSidebar((v) => !v)
+      if (e.key === 'b') setSidebarOpen(!sidebarOpen.value)
       if (e.key === '\\') setPane(activeId.value, !paneOpen.value)
     }
     addEventListener('keydown', onKey)
@@ -36,14 +35,14 @@ export function App() {
 
   return (
     <div class="flex h-full">
-      <Sidebar dark={dark} open={sidebarOpen} onToggleTheme={() => setDark((d) => !d)} />
+      <Sidebar dark={dark} open={sidebarOpen.value} onToggleTheme={() => setDark((d) => !d)} />
       <Chat
-        sidebarOpen={sidebarOpen}
+        sidebarOpen={sidebarOpen.value}
         paneOpen={paneOpen.value}
-        onToggleSidebar={() => setSidebar((v) => !v)}
+        onToggleSidebar={() => setSidebarOpen(!sidebarOpen.value)}
         onTogglePane={() => setPane(activeId.value, !paneOpen.value)}
       />
-      <RightPane open={paneOpen.value} dark={dark} sidebarOpen={sidebarOpen} />
+      <RightPane open={paneOpen.value} dark={dark} />
       <SettingsDialog />
       {notice.value && !settingsOpen.value && (
         <div class="enter fixed bottom-5 left-1/2 z-[60] flex max-w-md -translate-x-1/2 items-center gap-3 rounded-lg border border-danger/40 bg-popover px-4 py-2.5 text-[13px] shadow-lg">
