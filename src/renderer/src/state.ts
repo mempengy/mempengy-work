@@ -258,6 +258,14 @@ async function guarded<T>(p: Promise<T>): Promise<T | undefined> {
   }
 }
 
+/** Remember which chat is open across reloads; an empty value means a new-chat draft. */
+export function setActiveThread(id: string | null) {
+  activeId.value = id
+  try {
+    localStorage.setItem('pengy.activeThreadId', id ?? '')
+  } catch {}
+}
+
 export function setActiveWorkspace(id: string | null) {
   activeWorkspaceId.value = id
   try {
@@ -313,7 +321,7 @@ export async function refreshWorkspaces() {
 }
 
 export async function selectThread(id: string) {
-  activeId.value = id
+  setActiveThread(id)
   const t = threads.value.find((x) => x.id === id)
   const pid = t?.projectId ?? null
   activeProjectId.value = pid
@@ -327,6 +335,21 @@ export async function initState() {
   settings.value = await invoke('settings:get')
   await refreshWorkspaces()
   await refreshThreads()
+  let saved: string | null = null
+  try {
+    saved = localStorage.getItem('pengy.activeThreadId')
+  } catch {}
+  if (saved === '') {
+    // The app closed on a new-chat draft: restore it, draft text and project already persisted.
+    setActiveThread(null)
+    await setDraftProject(draftProjectId.value)
+    return
+  }
+  const remembered = saved ? threads.value.find((t) => t.id === saved) : null
+  if (remembered) {
+    await selectThread(remembered.id)
+    return
+  }
   if (!threads.value.length) await newThread(null)
   else await selectThread(threads.value[0].id)
 }
@@ -336,7 +359,7 @@ export async function refreshThreads() {
 }
 
 export async function newThread(projectId?: string | null) {
-  activeId.value = null
+  setActiveThread(null)
   const pid = projectId !== undefined ? projectId : draftProjectId.value
   await setDraftProject(pid)
   const p = projectById(pid)
@@ -348,7 +371,7 @@ export async function materializeDraftThread(): Promise<ThreadRow> {
   const wid = pid ? projectById(pid)?.workspaceId ?? activeWorkspaceId.value : activeWorkspaceId.value
   const t = await invoke('threads:create', undefined, pid, wid)
   await refreshThreads()
-  activeId.value = t.id
+  setActiveThread(t.id)
   activeProjectId.value = t.projectId
   setDraftText('')
   draftProjectId.value = null
