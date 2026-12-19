@@ -20,6 +20,7 @@ import { MemoryStore, memoryTools } from './memory'
 import { webTools } from './agent/web-tools'
 import { documentTools } from './agent/doc-tools'
 import { JobManager } from './jobs'
+import { ProjectStore } from './projects'
 import { jobTools } from './agent/job-tools'
 
 let browser: BrowserManager | undefined
@@ -77,6 +78,7 @@ app.whenReady().then(async () => {
   threads = new ThreadStore(join(dir, 'pengy.db'))
   const artifacts = new ArtifactStore(threads.db)
   const comments = new CommentStore(threads.db)
+  const projects = new ProjectStore(threads.db, dir)
   const attachments = new AttachmentStore(join(dir, 'attachments'))
   const plugins = new PluginManager(join(dir, 'plugins'))
   pluginManager = plugins
@@ -91,9 +93,9 @@ app.whenReady().then(async () => {
   const mcp = new McpManager(join(dir, 'mcp.json'), { cipher, open: (url) => void shell.openExternal(url), extra: () => plugins.connectors() })
   mcpManager = mcp
   jobs = jobMgr
-  const agent = new AgentService((id) => resolveModel(id, settings) as any, () => [...browserTools(() => browser), ...artifactTools(artifacts, comments), ...askTools(), ...webTools(), ...documentTools(), ...memoryTools(memory), ...jobTools(jobMgr, () => settings.workspace)], new SqliteSaver(threads.db), join(dir, 'spill'), () => settings.contextLimits, () => mcp.tools(), { instructions: () => settings.instructions, memory: () => memory.block(), skillSources: () => skills.sources(), userSkillsDir: skills.userDir, pluginsDir: plugins.installedRoot })
+  const agent = new AgentService((id) => resolveModel(id, settings) as any, () => [...browserTools(() => browser), ...artifactTools(artifacts, comments), ...askTools(), ...webTools(), ...documentTools(), ...memoryTools(memory), ...jobTools(jobMgr, (t) => { try { return projects.rootOf(t) } catch { return null } })], new SqliteSaver(threads.db), join(dir, 'spill'), () => settings.contextLimits, () => mcp.tools(), { instructions: () => settings.instructions, memory: () => memory.block(), skillSources: () => skills.sources(), userSkillsDir: skills.userDir, pluginsDir: plugins.installedRoot })
 
-  registerIpc({ settings, threads, artifacts, comments, attachments, agent, mcp, skills, plugins, memory, jobs: jobMgr, getBrowser: () => browser })
+  registerIpc({ settings, threads, artifacts, comments, attachments, agent, mcp, skills, plugins, memory, jobs: jobMgr, projects, getBrowser: () => browser })
   createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

@@ -1,6 +1,6 @@
-import { signal } from '@preact/signals'
+import { computed, signal } from '@preact/signals'
 import { classify, MAX_PER_MESSAGE, type Attachment } from '../../shared/attachments'
-import { invoke, notice } from './state'
+import { activeId, invoke, notice } from './state'
 
 export type { Attachment }
 
@@ -9,7 +9,9 @@ export interface Pending {
   att: Attachment
   preview?: string
 }
-export const pending = signal<Pending[]>([])
+const pendingByKey = signal<Record<string, Pending[]>>({})
+const keyOf = () => activeId.value ?? '__draft__'
+export const pending = computed(() => pendingByKey.value[keyOf()] ?? [])
 
 /** Read files the user picked, dropped or pasted, and hand them to the main process. Problems go to the notice bar. */
 export async function addFiles(files: File[]) {
@@ -26,7 +28,9 @@ export async function addFiles(files: File[]) {
         continue
       }
       const att = await invoke('attachments:add', f.name || 'pasted-image.png', f.type, bytes)
-      pending.value = [...pending.value, { att, preview: att.kind === 'image' ? URL.createObjectURL(f) : undefined }]
+      const k = keyOf()
+      const cur = pendingByKey.value[k] ?? []
+      pendingByKey.value = { ...pendingByKey.value, [k]: [...cur, { att, preview: att.kind === 'image' ? URL.createObjectURL(f) : undefined }] }
     } catch (e: any) {
       notice.value = String(e?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
     }
@@ -34,16 +38,20 @@ export async function addFiles(files: File[]) {
 }
 
 export function removePending(id: string) {
-  const p = pending.value.find((x) => x.att.id === id)
+  const k = keyOf()
+  const cur = pendingByKey.value[k] ?? []
+  const p = cur.find((x) => x.att.id === id)
   if (p?.preview) URL.revokeObjectURL(p.preview)
-  pending.value = pending.value.filter((x) => x.att.id !== id)
+  pendingByKey.value = { ...pendingByKey.value, [k]: cur.filter((x) => x.att.id !== id) }
   void invoke('attachments:remove', id)
 }
 
 /** After sending, the files belong to the message: forget them here without deleting them. */
-export function releasePending() {
-  for (const p of pending.value) if (p.preview) URL.revokeObjectURL(p.preview)
-  pending.value = []
+export function releasePending(key?: string) {
+  const k = key ?? keyOf()
+  const cur = pendingByKey.value[k] ?? []
+  for (const p of cur) if (p.preview) URL.revokeObjectURL(p.preview)
+  if (cur.length) pendingByKey.value = { ...pendingByKey.value, [k]: [] }
 }
 
 const thumbs = new Map<string, Promise<string | null>>()

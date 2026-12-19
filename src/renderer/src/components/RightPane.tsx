@@ -23,7 +23,7 @@ import {
   X
 } from 'lucide-preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { activeId, baseName, invoke, settings } from '@/state'
+import { activeId, activeProject, baseName, invoke } from '@/state'
 import { filesTick, stateOf } from '@/agent'
 import { diffLines } from '@/lib/diff'
 import type { FileChange, FileNode } from '../../../shared/ipc'
@@ -158,13 +158,13 @@ function FilesTab() {
   const [open, setOpen] = useState<string | null>(null)
   const id = activeId.value
   const tick = filesTick.value
-  const ws = settings.value?.workspace
+  const proj = activeProject()
   useEffect(() => {
     let dead = false
-    void invoke('files:tree').then((t) => !dead && setTree(t))
+    void invoke('files:tree', id ?? undefined).then((t) => !dead && setTree(t))
     void (id ? invoke('files:changes', id) : Promise.resolve([])).then((c) => !dead && setChanges(c))
     return () => void (dead = true)
-  }, [id, tick, ws])
+  }, [id, tick, proj?.id, proj?.folderPath])
   const badge = new Map(changes.map((c) => [c.path, c.status]))
   const sel = changes.find((c) => c.path === open)
   return (
@@ -187,7 +187,7 @@ function FilesTab() {
           ))}
         </div>
       )}
-      <div class="px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{baseName(ws ?? null) ?? 'Workspace'}</div>
+      <div class="px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{proj ? (baseName(proj.folderPath) ?? proj.name) : 'Task files'}</div>
       {tree.length === 0 && <div class="px-2 py-2 text-muted-foreground">No files yet.</div>}
       <div class="space-y-0.5">
         {tree.map((f) => (

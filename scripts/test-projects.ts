@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict'
+import { mkdtempSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { ThreadStore } from '../src/main/db'
+import { ProjectStore } from '../src/main/projects'
+
+const dir = mkdtempSync(join(tmpdir(), 'pengy-proj-'))
+const folder = join(dir, 'client-site')
+mkdirSync(folder)
+
+// Existing install: tasks that used a folder, and one that used none.
+const threads = new ThreadStore(join(dir, 'a.db'))
+const old1 = threads.create(folder, 'm', 'old one')
+const old2 = threads.create(folder, 'm', 'old two')
+const old3 = threads.create(null, 'm', 'no folder')
+const ps = new ProjectStore(threads.db, dir)
+let t = ps.tree()
+assert.equal(t.workspaces.length, 1)
+assert.equal(t.workspaces[0].name, 'Personal')
+assert.equal(t.projects.length, 1)
+assert.equal(t.projects[0].name, 'client-site')
+assert.equal(t.projects[0].folderPath, folder)
+const rows = Object.fromEntries(threads.list().map((r) => [r.id, r.projectId]))
+assert.equal(rows[old1.id], t.projects[0].id)
+assert.equal(rows[old2.id], t.projects[0].id)
+assert.equal(rows[old3.id], null)
+assert.equal(ps.rootOf(old1.id), folder)
+// Running the migration again changes nothing.
+new ProjectStore(threads.db, dir)
+assert.equal(ps.tree().projects.length, 1)
+
+// A project with no folder works out of app storage.
+const ws = t.workspaces[0].id
+const p = ps.createProject(ws, '  Launch  ', 'Always answer in French.')
+const th = threads.create(null, 'm', 'x', p.id)
+const root = ps.rootOf(th.id)
+assert.ok(root.startsWith(join(dir, 'projects', p.id)) && existsSync(root))
+assert.equal(ps.instructionsOf(th.id), 'Always answer in French.')
+assert.equal(p.name, 'Launch')
+
+// A task with no project gets its own scratch directory, removed with it.
+const scratch = ps.rootOf(old3.id)
+assert.ok(scratch.includes('scratch') && existsSync(scratch))
+ps.forgetThread(old3.id)
+assert.ok(!existsSync(scratch))
+
+// Linking a folder later switches the root; a vanished folder is a clear error.
+ps.updateProject(p.id, { folderPath: folder })
+assert.equal(ps.rootOf(th.id), folder)
+ps.updateProject(p.id, { folderPath: join(dir, 'gone') })
+assert.throws(() => ps.rootOf(th.id), /no longer exists/)
+
+// Moving a task, renaming, and deleting: tasks survive, storage goes, a linked folder is untouched.
+ps.updateProject(p.id, { folderPath: null, name: 'Launch 2' })
+const file = join(ps.rootOf(th.id), 'a.txt')
+writeFileSync(file, 'x')
+threads.move(old2.id, p.id)
+assert.equal(threads.list().find((r) => r.id === old2.id)!.projectId, p.id)
+ps.deleteProject(p.id)
+assert.ok(!existsSync(file))
+assert.equal(threads.list().find((r) => r.id === th.id)!.projectId, null)
+ps.deleteProject(t.projects[0].id)
+assert.ok(existsSync(folder))
+
+// Workspaces: the last one cannot be deleted; deleting one removes its projects.
+assert.throws(() => ps.deleteWorkspace(ws), /at least one/)
+ps.createWorkspace('Work')
+t = ps.tree()
+const work = t.workspaces.find((w) => w.name === 'Work')!
+const wp = ps.createProject(work.id, 'Q4')
+ps.deleteWorkspace(work.id)
+assert.equal(ps.getProject(wp.id), undefined)
+assert.throws(() => ps.createProject(work.id, 'x'), /No such workspace/)
+console.log('projects ok')

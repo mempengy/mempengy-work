@@ -15,6 +15,7 @@ import type { SkillStore } from './skills'
 import type { PluginManager } from './plugins'
 import type { MemoryStore } from './memory'
 import type { JobManager } from './jobs'
+import type { ProjectStore } from './projects'
 import { inWorkspace as safePath } from './agent/doc-tools'
 import { basename } from 'node:path'
 import { readFileSync, statSync } from 'node:fs'
@@ -33,19 +34,38 @@ interface Deps {
   plugins: PluginManager
   memory: MemoryStore
   jobs: JobManager
+  projects: ProjectStore
   getBrowser: () => BrowserManager | undefined
 }
 
 type Handlers = { [K in Channel]: (e: IpcMainInvokeEvent, ...a: Parameters<IpcInvoke[K]>) => ReturnType<IpcInvoke[K]> | Promise<ReturnType<IpcInvoke[K]>> }
 
 /** Registers every channel in the IpcInvoke contract. The mapped type makes a missing handler a compile error. */
-export function registerIpc({ settings, threads, artifacts, comments, attachments, agent, mcp, skills, plugins, memory, jobs, getBrowser }: Deps) {
+export function registerIpc({ settings, threads, artifacts, comments, attachments, agent, mcp, skills, plugins, memory, jobs, projects, getBrowser }: Deps) {
   // Persist every agent event, then forward it to the window that started the run.
   const tracker = new ChangeTracker()
+  const rootIfAny = (threadId?: string): string | null => {
+    if (!threadId) return settings.workspace
+    try {
+      return projects.rootOf(threadId)
+    } catch {
+      return null
+    }
+  }
+  /** Options for a run: where the task works and what its project tells the agent. Fails the run with a plain message if the folder is gone. */
+  const runOpts = (e: IpcMainInvokeEvent, threadId: string) => {
+    try {
+      return { threadId, workspace: projects.rootOf(threadId), instructions: projects.instructionsOf(threadId), model: settings.activeModel, permission: settings.permissionMode }
+    } catch (err: any) {
+      fail(e, threadId, String(err?.message ?? err))
+      return null
+    }
+  }
   const emitter = (e: IpcMainInvokeEvent, threadId: string) => (ev: AgentEvent) => {
-    if (ev.type === 'tool_start' && settings.workspace && (ev.call.name === 'write_file' || ev.call.name === 'edit_file')) {
+    if (ev.type === 'tool_start' && (ev.call.name === 'write_file' || ev.call.name === 'edit_file')) {
       const fp = (ev.call.args as any)?.file_path
-      if (typeof fp === 'string') tracker.snapshot(threadId, settings.workspace, fp)
+      const root = rootIfAny(threadId)
+      if (typeof fp === 'string' && root) tracker.snapshot(threadId, root, fp)
     }
     if (ev.type !== 'artifact_draft' && ev.type !== 'usage' && ev.type !== 'compacting' && ev.type !== 'summary_token' && ev.type !== 'title') threads.appendEvent(threadId, ev)
     if (!e.sender.isDestroyed()) e.sender.send('agent:event', { threadId, event: ev } satisfies ThreadEvent)
@@ -178,21 +198,24 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
       agent.invalidate()
       return r
     },
-    'files:read': (_e, path) => {
-      if (!settings.workspace) throw new Error('Choose a workspace folder first.')
-      const abs = safePath(settings.workspace, path)
+    'files:read': (_e, path, threadId) => {
+      const root = rootIfAny(threadId)
+      if (!root) throw new Error('This task has no folder yet.')
+      const abs = safePath(root, path)
       const st = statSync(abs)
       if (!st.isFile()) throw new Error('Not a file.')
       if (st.size > 30_000_000) throw new Error('That file is larger than 30 MB.')
       return { name: basename(abs), size: st.size, mtime: st.mtimeMs, bytes: new Uint8Array(readFileSync(abs)) }
     },
-    'files:open': async (_e, path) => {
-      if (!settings.workspace) return
-      const err = await shell.openPath(safePath(settings.workspace, path))
+    'files:open': async (_e, path, threadId) => {
+      const root = rootIfAny(threadId)
+      if (!root) return
+      const err = await shell.openPath(safePath(root, path))
       if (err) throw new Error(err)
     },
-    'files:reveal': (_e, path) => {
-      if (settings.workspace) shell.showItemInFolder(safePath(settings.workspace, path))
+    'files:reveal': (_e, path, threadId) => {
+      const root = rootIfAny(threadId)
+      if (root) shell.showItemInFolder(safePath(root, path))
     },
     'memory:list': () => memory.list(),
     'memory:remove': (_e, id) => memory.remove(id),
@@ -209,8 +232,14 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
       agent.invalidate()
       return readProject(settings.workspace)
     },
-    'files:tree': () => (settings.workspace ? listTree(settings.workspace) : []),
-    'files:changes': (_e, id) => (settings.workspace ? tracker.changes(id, settings.workspace) : []),
+    'files:tree': (_e, threadId) => {
+      const root = rootIfAny(threadId)
+      return root ? listTree(root) : []
+    },
+    'files:changes': (_e, id) => {
+      const root = rootIfAny(id)
+      return root ? tracker.changes(id, root) : []
+    },
     'artifacts:list': (_e, id) => artifacts.list(id),
     'artifacts:get': (_e, id, doc) => artifacts.get(id, doc),
     'artifacts:save': (_e, id, doc, md) => artifacts.save(id, doc, md),
@@ -222,13 +251,35 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
     'comments:resolve': (_e, id, c, r) => comments.resolve(id, c, r),
     'comments:delete': (_e, id, c) => comments.delete(id, c),
     'threads:list': () => threads.list(),
-    'threads:create': (_e, title) => threads.create(settings.workspace, settings.activeModel, title),
+    'threads:create': (_e, title, projectId) => threads.create(null, settings.activeModel, title, projectId ?? null),
+    'threads:move': (_e, id, projectId) => {
+      threads.move(id, projectId)
+      agent.invalidate()
+    },
+    'workspaces:list': () => projects.tree(),
+    'workspaces:create': (_e, name) => (projects.createWorkspace(name), projects.tree()),
+    'workspaces:rename': (_e, id, name) => (projects.renameWorkspace(id, name), projects.tree()),
+    'workspaces:delete': (_e, id) => (projects.deleteWorkspace(id), agent.invalidate(), projects.tree()),
+    'projects:create': (_e, workspaceId, name, instructions, folderPath) => (projects.createProject(workspaceId, name, instructions, folderPath), projects.tree()),
+    'projects:update': (_e, id, patch) => (projects.updateProject(id, patch), agent.invalidate(), projects.tree()),
+    'projects:delete': (_e, id) => (projects.deleteProject(id), agent.invalidate(), projects.tree()),
+    'projects:pickFolder': async (e) => {
+      const win = BrowserWindow.fromWebContents(e.sender)
+      const opts = { title: 'Link a folder to this project', properties: ['openDirectory', 'createDirectory'] as ('openDirectory' | 'createDirectory')[] }
+      const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
+      return r.canceled || !r.filePaths[0] ? null : r.filePaths[0]
+    },
+    'projects:activate': (_e, id) => {
+      const p = id ? projects.getProject(id) : undefined
+      return settings.setWorkspace(p?.folderPath ?? null)
+    },
     'threads:rename': (_e, id, title) => threads.rename(id, title),
     'threads:delete': async (_e, id) => {
       agent.stop(id)
       jobs.killThread(id)
       await agent.forget(id)
       tracker.forget(id)
+      projects.forgetThread(id)
       getBrowser()?.closeThread(id)
       threads.delete(id)
     },
@@ -237,9 +288,9 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
     'attachments:data': (_e, id) => attachments.dataUrl(id) ?? null,
     'attachments:remove': (_e, id) => attachments.remove(id),
     'agent:send': (e, threadId, text, atts = []) => {
-      const workspace = settings.workspace
-      if (!workspace) return fail(e, threadId, 'Choose a workspace folder first.')
       if (!settings.activeModel) return fail(e, threadId, 'No model yet. Connect a provider in Settings.')
+      const opts = runOpts(e, threadId)
+      if (!opts) return
       const files = attachments.resolve(atts)
       threads.appendUser(threadId, text, files)
       const emit = emitter(e, threadId)
@@ -258,7 +309,7 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
           return typeof content === 'string' ? `${content}\n\n${note}` : [...content, { type: 'text', text: note }]
         })
         .then((content) =>
-          agent.send({ threadId, workspace, model, permission: settings.permissionMode }, content, (ev) => {
+          agent.send({ ...opts, model }, content, (ev) => {
             if (ev.type === 'token' && !ev.ns.length && reply.length < 600) reply += ev.text
             if (ev.type === 'run_end' && ev.reason === 'done') finished = true
             emit(ev)
@@ -272,26 +323,25 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
         })
     },
     'agent:resume': (e, threadId, decisions) => {
-      const workspace = settings.workspace
-      if (!workspace) return fail(e, threadId, 'Choose a workspace folder first.')
+      const opts = runOpts(e, threadId)
+      if (!opts) return
       const emit = emitter(e, threadId)
       emit({ type: 'decision', decisions })
-      void agent.resume({ threadId, workspace, model: settings.activeModel, permission: settings.permissionMode }, decisions, emit)
+      void agent.resume(opts, decisions, emit)
     },
     'agent:answer': (e, threadId, callId, answers) => {
-      const workspace = settings.workspace
-      if (!workspace) return fail(e, threadId, 'Choose a workspace folder first.')
+      const opts = runOpts(e, threadId)
+      if (!opts) return
       const emit = emitter(e, threadId)
       emit({ type: 'answered', callId, answers })
-      void agent.answer({ threadId, workspace, model: settings.activeModel, permission: settings.permissionMode }, answers, emit)
+      void agent.answer(opts, answers, emit)
     },
     'agent:stop': (_e, threadId) => agent.stop(threadId),
     'settings:setContextLimit': (_e, model, tokens) => settings.setContextLimit(model, tokens),
     'agent:compact': (e, threadId) => {
-      const workspace = settings.workspace
-      if (!workspace) return fail(e, threadId, 'Choose a workspace folder first.')
       if (!settings.activeModel) return fail(e, threadId, 'No model yet. Connect a provider in Settings.')
-      void agent.compact({ threadId, workspace, model: settings.activeModel, permission: settings.permissionMode }, emitter(e, threadId))
+      const opts = runOpts(e, threadId)
+      if (opts) void agent.compact(opts, emitter(e, threadId))
     },
     'browser:open': (_e, threadId, tabId, url) => {
       const m = getBrowser()

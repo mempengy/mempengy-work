@@ -53,6 +53,8 @@ export const PERMISSION_MODES: { id: PermissionMode; label: string; hint: string
 export interface RunOptions {
   threadId: string
   workspace: string
+  /** Instructions of the task's project, added to the system prompt. */
+  instructions?: string
   model: string // "provider:model", resolved with initChatModel
   permission?: PermissionMode // defaults to ask
 }

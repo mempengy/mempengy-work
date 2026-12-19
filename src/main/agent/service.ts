@@ -116,7 +116,7 @@ export class AgentService {
     const extNames = external.map((t) => t.name as string)
     // Instructions and skills are part of what the agent is built from: when they change, so does the key.
     const memory = this.personal?.memory?.() ?? ''
-    const extra = [instructionBlock(this.personal?.instructions() ?? '', readProject(o.workspace)?.content ?? ''), memory].filter(Boolean).join('\n\n')
+    const extra = [instructionBlock(this.personal?.instructions() ?? '', [o.instructions, readProject(o.workspace)?.content].filter(Boolean).join('\n\n')), memory].filter(Boolean).join('\n\n')
     const skillSources = this.personal?.skillSources() ?? []
     const key = `${o.workspace}::${o.model}::${limit}::${mode}::${extNames.join(',')}::${extra}::${skillSources.join(',')}`
     let a = this.agents.get(key)

@@ -37,6 +37,8 @@ export interface ThreadRow {
   id: string
   title: string
   workspace: string | null
+  /** The project this task belongs to, if any. */
+  projectId: string | null
   model: string
   updatedAt: number
 }
@@ -119,11 +121,11 @@ export interface IpcInvoke {
   'instructions:setGlobal': (text: string) => PublicSettings
   'instructions:project': () => ProjectInstructions | null
   'instructions:saveProject': (content: string) => ProjectInstructions | null
-  'files:tree': () => FileNode[]
+  'files:tree': (threadId?: string) => FileNode[]
   /** A file in the workspace, for previewing. Refuses anything outside it or over 30 MB. */
-  'files:read': (path: string) => { name: string; size: number; mtime: number; bytes: Uint8Array }
-  'files:open': (path: string) => void
-  'files:reveal': (path: string) => void
+  'files:read': (path: string, threadId?: string) => { name: string; size: number; mtime: number; bytes: Uint8Array }
+  'files:open': (path: string, threadId?: string) => void
+  'files:reveal': (path: string, threadId?: string) => void
   'files:changes': (threadId: string) => FileChange[]
   'artifacts:list': (threadId: string) => ArtifactSummary[]
   'artifacts:get': (threadId: string, docId?: number) => Artifact | null
@@ -136,7 +138,19 @@ export interface IpcInvoke {
   'comments:resolve': (threadId: string, id: number, resolved: boolean) => void
   'comments:delete': (threadId: string, id: number) => void
   'threads:list': () => ThreadRow[]
-  'threads:create': (title?: string) => ThreadRow
+  'threads:create': (title?: string, projectId?: string | null) => ThreadRow
+  'threads:move': (id: string, projectId: string | null) => void
+  'workspaces:list': () => WorkspaceTree
+  'workspaces:create': (name: string) => WorkspaceTree
+  'workspaces:rename': (id: string, name: string) => WorkspaceTree
+  'workspaces:delete': (id: string) => WorkspaceTree
+  'projects:create': (workspaceId: string, name: string, instructions?: string, folderPath?: string | null) => WorkspaceTree
+  'projects:update': (id: string, patch: ProjectPatch) => WorkspaceTree
+  'projects:delete': (id: string) => WorkspaceTree
+  /** Ask for a folder to link to a project. Null if the user cancels. */
+  'projects:pickFolder': () => string | null
+  /** The project on screen. Its folder (if any) is what Skills and project instructions in Settings refer to. */
+  'projects:activate': (id: string | null) => PublicSettings
   'threads:rename': (id: string, title: string) => void
   'threads:delete': (id: string) => void
   'threads:load': (id: string) => ThreadItem[]
@@ -165,3 +179,9 @@ export type Channel = keyof IpcInvoke
 /** A shell command the agent started in the background. Output stays in main; the interface fetches it by offset. */
 export interface JobInfo { id: string; threadId: string; command: string; name: string; status: 'running' | 'exited' | 'killed' | 'failed'; exitCode: number | null; startedAt: number; endedAt: number | null; bytes: number }
 export type JobEvent = { type: 'started' | 'changed'; job: JobInfo }
+
+/** Workspaces group projects; a project groups tasks and gives them shared instructions and a place for files. */
+export interface WorkspaceInfo { id: string; name: string; createdAt: number }
+export interface ProjectInfo { id: string; workspaceId: string; name: string; instructions: string; /** A linked folder on disk. Without one, files live in app storage. */ folderPath: string | null; createdAt: number }
+export interface WorkspaceTree { workspaces: WorkspaceInfo[]; projects: ProjectInfo[] }
+export interface ProjectPatch { name?: string; instructions?: string; folderPath?: string | null; workspaceId?: string }

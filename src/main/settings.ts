@@ -181,9 +181,9 @@ export class Settings {
     return this.public()
   }
 
-  setWorkspace(path: string) {
+  setWorkspace(path: string | null) {
     this.data.workspace = path
-    this.data.recents = [path, ...this.data.recents.filter((r) => r !== path)].slice(0, 8)
+    if (path) this.data.recents = [path, ...this.data.recents.filter((r) => r !== path)].slice(0, 8)
     this.save()
     return this.public()
   }

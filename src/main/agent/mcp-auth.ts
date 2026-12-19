@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
-import type { OAuthClientMetadata, OAuthClientProvider, OAuthDiscoveryState } from '@modelcontextprotocol/client'
+import { auth, extractWWWAuthenticateParams, OAuthError, OAuthErrorCode, UnauthorizedError, type AuthProvider, type OAuthClientMetadata, type OAuthClientProvider, type OAuthDiscoveryState } from '@modelcontextprotocol/client'
 import type { Cipher } from '../settings'
 
 /** How a remote server is authenticated, beyond plain headers. */
@@ -24,6 +24,7 @@ interface Record_ {
  */
 export class OAuthStore {
   private data: Record<string, Record_> = {}
+  private inflight = new Map<string, Promise<void>>()
 
   constructor(
     private file: string,
@@ -48,6 +49,25 @@ export class OAuthStore {
   clear(name: string) {
     delete this.data[name]
     this.save()
+  }
+
+  /** Forgets stored tokens while keeping any dynamically registered client info. */
+  clearTokens(name: string) {
+    if (!this.data[name]?.tokens) return
+    const { tokens: _t, ...rest } = this.data[name]
+    this.data[name] = rest
+    this.save()
+  }
+
+  /** Runs `fn` at most once at a time per server, sharing the in-flight promise with concurrent callers. */
+  refreshing(name: string, fn: () => Promise<void>): Promise<void> {
+    const existing = this.inflight.get(name)
+    if (existing) return existing
+    const p = fn().finally(() => {
+      if (this.inflight.get(name) === p) this.inflight.delete(name)
+    })
+    this.inflight.set(name, p)
+    return p
   }
 
   private save() {
@@ -138,6 +158,35 @@ export class PengyOAuthProvider implements OAuthClientProvider {
     }
     if (!/^https?:$/.test(url.protocol)) throw new Error('The server sent an unsafe sign-in address.')
     this.open(url.toString())
+  }
+
+  /**
+   * Adapts this provider to the transport `AuthProvider` interface, serializing 401 refreshes per server
+   * so concurrent requests never present the same rotated refresh token twice.
+   */
+  asAuthProvider(): AuthProvider {
+    return {
+      token: () => this.tokens()?.access_token,
+      onUnauthorized: (ctx) =>
+        this.store.refreshing(this.name, async () => {
+          const { resourceMetadataUrl, scope } = extractWWWAuthenticateParams(ctx.response)
+          try {
+            const res = await auth(this, {
+              serverUrl: ctx.serverUrl,
+              resourceMetadataUrl,
+              scope,
+              fetchFn: ctx.fetchFn
+            })
+            if (res !== 'AUTHORIZED') throw new UnauthorizedError()
+          } catch (e) {
+            if (e instanceof OAuthError && e.code !== OAuthErrorCode.ServerError) {
+              this.store.clearTokens(this.name)
+              this.needsSignIn = true
+            }
+            throw e
+          }
+        })
+    }
   }
 }
 

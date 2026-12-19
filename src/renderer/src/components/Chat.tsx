@@ -6,6 +6,7 @@ import {
   CircleHelp,
   ChevronDown,
   FileText,
+  Folder,
   Globe,
   ListChecks,
   ListPlus,
@@ -33,7 +34,7 @@ import { groupBlocks, summarize } from '@/groups'
 import { addFiles, pending, releasePending, removePending, sizeLabel, thumbOf, type Attachment } from '@/attachments'
 import { addQuote, clearQuotes, quotes, removeQuote, splitQuotes, withQuotes } from '@/quotes'
 import { answerQuestions, clearQueued, decide, queueMessage, queueOf, resumeQueue, sendMessage, stateOf, states, stopRun, unqueue } from '@/agent'
-import { activeId, baseName, invoke, modelKey, notice, providerLabel, settings, settingsOpen, settingsTab, threads, updateSettings, pickWorkspace } from '@/state'
+import { activeId, activeProject, activeWorkspaceId, baseName, draftText, invoke, modelKey, moveThread, notice, providerLabel, setDraftProject, setDraftText, settings, settingsOpen, settingsTab, threads, updateSettings, workspaceTree } from '@/state'
 import { pendingApproval, type Block, type Request, type Status, type TState } from '@/transcript'
 import { openTab, layoutOf } from '@/tabs'
 import { setPane } from '@/layout'
@@ -748,7 +749,7 @@ function PermissionPicker() {
           </MenuItem>
         ))}
         <MenuSeparator />
-        <div class="px-2 py-1.5 text-[11.5px] text-muted-foreground">Applies from the next message. Changes to files stay inside your workspace folder.</div>
+        <div class="px-2 py-1.5 text-[11.5px] text-muted-foreground">Applies from the next message. Changes to files stay inside this task's project or scratch folder.</div>
       </MenuContent>
     </Menu>
   )
@@ -756,15 +757,13 @@ function PermissionPicker() {
 
 function Setup() {
   const s = settings.value
-  if (!s) return null
-  const noModel = s.models.length === 0
-  if (s.workspace && !noModel) return null
+  if (!s || s.models.length > 0) return null
   return (
     <div class="enter mx-auto mb-2 flex max-w-3xl flex-wrap items-center gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-[13px]">
       <TriangleAlert size={14} class="text-warning" />
-      <span class="flex-1">{noModel ? 'Connect a provider in Settings to get models.' : 'Choose a workspace folder so the agent knows where to work.'}</span>
-      <Button size="sm" variant="outline" onClick={() => (noModel ? ((settingsTab.value = 'providers'), (settingsOpen.value = true)) : pickWorkspace())}>
-        {noModel ? 'Connect a provider' : 'Choose folder'}
+      <span class="flex-1">Connect a provider in Settings to get models.</span>
+      <Button size="sm" variant="outline" onClick={() => ((settingsTab.value = 'providers'), (settingsOpen.value = true))}>
+        Connect a provider
       </Button>
     </div>
   )
@@ -791,11 +790,13 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
   if (calm.current.seq === null && loaded) calm.current.seq = loaded.status === 'running' && loaded.blocks.length <= 1 ? 0 : loaded.seq // a message just sent in a new chat still animates in
   const calmSeq = calm.current.seq ?? 0
   const { ref: scroller, follow } = useStickToBottom<HTMLDivElement>()
-  const [draft, setDraft] = useState('')
+  const [threadDraft, setThreadDraft] = useState('')
+  const draft = id === null ? draftText.value : threadDraft
+  const setDraft = (v: string) => (id === null ? setDraftText(v) : setThreadDraft(v))
   const input = useRef<HTMLTextAreaElement>(null)
   const picker = useRef<HTMLInputElement>(null)
   const [over, setOver] = useState(false)
-  const title = threads.value.find((t) => t.id === id)?.title ?? 'New task'
+  const title = threads.value.find((t) => t.id === id)?.title ?? 'New chat'
   // The title fades only when it changes within the same chat (a written title replaces the first one), not when switching chats.
   const lastTitle = useRef({ id, title })
   const titleChanged = lastTitle.current.id === id && lastTitle.current.title !== title
@@ -868,9 +869,13 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
     addEventListener('keydown', h)
     return () => removeEventListener('keydown', h)
   }, [st.status])
-  // Focus the composer when switching tasks.
+  // Focus the composer when switching chats, and fit textarea height to any persisted draft.
   useEffect(() => {
     input.current?.focus()
+    if (input.current) {
+      input.current.style.height = 'auto'
+      input.current.style.height = Math.min(input.current.scrollHeight, 192) + 'px'
+    }
     clearQuotes()
   }, [id])
 
@@ -907,7 +912,42 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
                 <Sparkles size={20} />
               </div>
               <div class="text-lg font-semibold tracking-tight">What should we work on?</div>
-              <div class="mt-1 text-muted-foreground">Working in {baseName(settings.value?.workspace ?? null) ?? 'no folder yet'}</div>
+              <div class="mt-3 flex justify-center">
+                {(() => {
+                  const p = activeProject()
+                  const tree = workspaceTree.value
+                  const wsId = activeWorkspaceId.value ?? tree.workspaces[0]?.id
+                  const wsProjects = wsId ? tree.projects.filter((x) => x.workspaceId === wsId) : tree.projects
+                  const pickProject = (pid: string | null) => (id === null ? void setDraftProject(pid) : void moveThread(id, pid))
+                  return (
+                    <Menu>
+                      <MenuTrigger asChild>
+                        <button class="flex items-center gap-2 rounded-lg border bg-card px-3 py-1.5 text-[13px] text-foreground shadow-xs transition-colors hover:bg-accent">
+                          <Folder size={13} class={cn(p?.folderPath ? 'text-primary' : 'text-muted-foreground')} />
+                          <span class="max-w-[220px] truncate">{p ? p.name : 'No project'}</span>
+                          {p?.folderPath && <span class="text-xs text-muted-foreground">({baseName(p.folderPath)})</span>}
+                          <ChevronDown size={13} class="text-muted-foreground" />
+                        </button>
+                      </MenuTrigger>
+                      <MenuContent class="w-60">
+                        <MenuLabel>Project</MenuLabel>
+                        {wsProjects.map((proj) => (
+                          <MenuItem key={proj.id} onSelect={() => pickProject(proj.id)}>
+                            <Folder size={13} class={cn(proj.folderPath ? 'text-primary' : 'text-muted-foreground')} />
+                            <span class="flex-1 truncate">{proj.name}</span>
+                            {p?.id === proj.id && <Check size={13} class="text-primary" />}
+                          </MenuItem>
+                        ))}
+                        <MenuSeparator />
+                        <MenuItem onSelect={() => pickProject(null)}>
+                          <span class="flex-1 truncate">No project</span>
+                          {!p && <Check size={13} class="text-primary" />}
+                        </MenuItem>
+                      </MenuContent>
+                    </Menu>
+                  )
+                })()}
+              </div>
             </div>
           </div>
         ) : (

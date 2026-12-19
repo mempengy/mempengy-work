@@ -1,7 +1,7 @@
 import { ExternalLink, FileText, FolderOpen } from 'lucide-preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { filesTick } from '@/agent'
-import { invoke } from '@/state'
+import { activeId, invoke } from '@/state'
 import { dropDanglingParts } from '../../../shared/ooxml'
 import { Button } from './ui/button'
 
@@ -18,15 +18,16 @@ export function FilePreview({ path }: { path: string }) {
   const box = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
   const tick = filesTick.value
+  const id = activeId.value ?? undefined
 
   useEffect(() => {
     let dead = false
-    invoke('files:read', path).then(
+    invoke('files:read', path, id).then(
       (f) => !dead && (setErr(''), setFile((old) => (old && old.mtime === f.mtime && old.size === f.size ? old : f))),
       (e) => !dead && setErr(errText(e))
     )
     return () => void (dead = true)
-  }, [path, tick])
+  }, [path, id, tick])
 
   useEffect(() => {
     const el = box.current
@@ -75,7 +76,7 @@ export function FilePreview({ path }: { path: string }) {
     return () => void (dead = true)
   }, [file, width, path, canShow])
 
-  const open = (what: 'files:open' | 'files:reveal') => void invoke(what, path).catch((e) => setErr(errText(e)))
+  const open = (what: 'files:open' | 'files:reveal') => void invoke(what, path, id).catch((e) => setErr(errText(e)))
   return (
     <div class="flex h-full flex-col">
       <div class="flex h-10 shrink-0 items-center gap-2 border-b px-3 text-xs">

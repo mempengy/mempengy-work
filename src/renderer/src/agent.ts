@@ -1,7 +1,8 @@
 import type { Attachment } from '../../shared/attachments'
 import { signal } from '@preact/signals'
 import type { AskAnswer, Decision, ThreadEvent } from '../../shared/events'
-import { activeId, invoke, refreshThreads } from './state'
+import { activeId, invoke, materializeDraftThread, refreshThreads } from './state'
+import { releasePending } from './attachments'
 import { artifactTick, flushArtifact } from './components/ArtifactEditor'
 import { onBrowserEvent } from './browser'
 import { loadJobs, onJobEvent } from './jobs'
@@ -118,7 +119,16 @@ export async function ensureLoaded(id: string) {
   }
 }
 
-export const sendMessage = (text: string, attachments: Attachment[] = []) => (activeId.value ? sendTo(activeId.value, text, attachments) : Promise.resolve())
+export async function sendMessage(text: string, attachments: Attachment[] = []) {
+  if (!text.trim() && !attachments.length) return
+  let id = activeId.value
+  if (!id) {
+    const t = await materializeDraftThread()
+    releasePending('__draft__')
+    id = t.id
+  }
+  return sendTo(id, text, attachments)
+}
 
 async function sendTo(id: string, text: string, attachments: Attachment[] = []) {
   if (!text.trim() && !attachments.length) return

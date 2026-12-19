@@ -22,12 +22,13 @@ const line = (j: { id: string; name: string; status: string; exitCode: number | 
  * Long commands that outlive one tool call: a build, a dev server, a test run. The command runs in the task's folder.
  * Output is read in pieces, by offset, so a chatty job never floods the conversation.
  */
-export function jobTools(jobs: JobManager, workspace: () => string | null) {
+export function jobTools(jobs: JobManager, rootOf: (threadId: string) => string | null) {
   return [
     tool(safe(async ({ command, name }, cfg) => {
-      const cwd = workspace()
-      if (!cwd) throw new Error('Choose a workspace folder first.')
-      const j = jobs.start(threadOf(cfg), cwd, command, name)
+      const t = threadOf(cfg)
+      const cwd = rootOf(t)
+      if (!cwd) throw new Error('This task has no working folder.')
+      const j = jobs.start(t, cwd, command, name)
       return `Started job ${j.id}. It keeps running while you work; read it with bash_output and check it with bash_status.`
     }), {
       name: 'bash_start',

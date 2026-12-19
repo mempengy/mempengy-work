@@ -85,7 +85,7 @@ export class McpManager {
     const { auth: a, ...rest } = cfg
     if (a?.type === 'oauth') {
       const provider = new PengyOAuthProvider(name, a, this.oauth, this.open, this.port)
-      return { conn: { ...rest, authProvider: provider }, provider }
+      return { conn: { ...rest, authProvider: provider.asAuthProvider() }, provider }
     }
     if (a?.type === 'client_credentials') return { conn: { ...rest, authProvider: new ClientCredentialsProvider({ clientId: a.clientId, clientSecret: a.clientSecret, scope: a.scope, ...(a.issuer ? { expectedIssuer: a.issuer } : {}) } as any) } }
     return { conn: rest }
@@ -228,6 +228,7 @@ export class McpManager {
     this.flows.set(name, listener.cancel)
     try {
       await listener.ready
+      this.oauth.clearTokens(name)
       const first = await auth(provider, { serverUrl: cfg.url, scope: cfg.auth.scope })
       if (first === 'REDIRECT') {
         const cb = await listener.result

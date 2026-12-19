@@ -1,5 +1,5 @@
 import { signal } from '@preact/signals'
-import type { Channel, IpcInvoke, ModelEntry, ProviderId, PublicSettings, ThreadRow } from '../../shared/ipc'
+import type { Channel, IpcInvoke, ModelEntry, ProjectInfo, ProjectPatch, ProviderId, PublicSettings, ThreadRow, WorkspaceTree } from '../../shared/ipc'
 import { PROVIDERS } from '../../shared/ipc'
 import { threads as mockThreads } from './mock'
 import { fakeAnswer, fakeItems, fakeResume, fakeSend, fakeStop } from './fakeAgent'
@@ -7,6 +7,18 @@ import { fakeAnswer, fakeItems, fakeResume, fakeSend, fakeStop } from './fakeAge
 export const settings = signal<PublicSettings | null>(null)
 export const threads = signal<ThreadRow[]>([])
 export const activeId = signal<string | null>(null)
+export const workspaceTree = signal<WorkspaceTree>({ workspaces: [], projects: [] })
+export const activeWorkspaceId = signal<string | null>(typeof localStorage !== 'undefined' ? localStorage.getItem('pengy.activeWorkspaceId') : null)
+export const activeProjectId = signal<string | null>(null)
+export const draftText = signal<string>(typeof localStorage !== 'undefined' ? localStorage.getItem('pengy.draftText') ?? '' : '')
+export const draftProjectId = signal<string | null>(typeof localStorage !== 'undefined' ? localStorage.getItem('pengy.draftProjectId') : null)
+export const collapsedProjects = signal<Record<string, boolean>>((() => {
+  try {
+    return JSON.parse((typeof localStorage !== 'undefined' && localStorage.getItem('pengy.collapsedProjects')) || '{}')
+  } catch {
+    return {}
+  }
+})())
 export const settingsOpen = signal(false)
 export const settingsTab = signal<'providers' | 'models' | 'plugins' | 'connectors' | 'skills' | 'memory' | 'instructions' | 'advanced'>('providers')
 export const notice = signal<string | null>(null)
@@ -52,7 +64,14 @@ const fakeDoc = (thread: string) =>
     { id: 1, title: 'Competitor pricing brief', markdown: '# Competitor pricing brief\n\nQ4 snapshot of team-plan pricing.\n\n## Key findings\n\n- Acme raised prices 12%\n- Globex added a free tier\n', version: 2, updatedAt: Date.now() - 5000 },
     { id: 2, title: 'Launch checklist', markdown: '# Launch checklist\n\n- Pricing page\n- Announcement email\n', version: 1, updatedAt: Date.now() - 9000 }
   ])
-let fakeThreads: ThreadRow[] = mockThreads.map((t, i) => ({ id: t.id, title: t.title, workspace: fakeSettings.workspace, model: fakeSettings.activeModel, updatedAt: Date.now() - i * 3_600_000 }))
+let fakeTree: WorkspaceTree = {
+  workspaces: [{ id: 'ws-personal', name: 'Personal', createdAt: Date.now() - 86_400_000 }],
+  projects: [
+    { id: 'proj-demo', workspaceId: 'ws-personal', name: 'pengy-harness', instructions: '', folderPath: '/Users/demo/pengy-harness', createdAt: Date.now() - 86_400_000 },
+    { id: 'proj-notes', workspaceId: 'ws-personal', name: 'Research notes', instructions: 'Keep summaries concise.', folderPath: null, createdAt: Date.now() - 43_200_000 }
+  ]
+}
+let fakeThreads: ThreadRow[] = mockThreads.map((t, i) => ({ id: t.id, title: t.title, workspace: fakeSettings.workspace, projectId: i === 0 ? 'proj-demo' : i === 1 ? 'proj-notes' : null, model: fakeSettings.activeModel, updatedAt: Date.now() - i * 3_600_000 }))
 
 const FAKE_MODELS: Partial<Record<ProviderId, string[]>> = { anthropic: ['claude-opus-5-5', 'claude-sonnet-5-5'], 'opencode-go': ['glm-5.3', 'deepseek-v4-pro'], opencode: ['big-pickle'] }
 
@@ -160,7 +179,23 @@ async function fake(ch: Channel, args: unknown[]): Promise<any> {
     case 'instructions:saveProject': fakeProjectMd = { ...fakeProjectMd, exists: true, content: args[0] as string }; return { ...fakeProjectMd }
     case 'mcp:remove': fakeMcp = fakeMcp.filter((m) => m.name !== args[0]); return [...fakeMcp]
     case 'threads:list': return [...fakeThreads]
-    case 'threads:create': { const t = { id: crypto.randomUUID(), title: (args[0] as string) ?? 'New task', workspace: s.workspace, model: s.activeModel, updatedAt: Date.now() }; fakeThreads = [t, ...fakeThreads]; return t }
+    case 'threads:create': { const pid = (args[1] as string | null | undefined) ?? null; const proj = fakeTree.projects.find((p) => p.id === pid); const t: ThreadRow = { id: crypto.randomUUID(), title: (args[0] as string) ?? 'New chat', workspace: proj?.folderPath ?? null, projectId: pid, model: s.activeModel, updatedAt: Date.now() }; fakeThreads = [t, ...fakeThreads]; return t }
+    case 'threads:move': fakeThreads = fakeThreads.map((t) => (t.id === args[0] ? { ...t, projectId: (args[1] as string | null) ?? null } : t)); return
+    case 'workspaces:list': return { workspaces: [...fakeTree.workspaces], projects: [...fakeTree.projects] }
+    case 'workspaces:create': { const w = { id: crypto.randomUUID(), name: String(args[0] || 'Workspace').trim() || 'Workspace', createdAt: Date.now() }; fakeTree = { ...fakeTree, workspaces: [...fakeTree.workspaces, w] }; return { workspaces: [...fakeTree.workspaces], projects: [...fakeTree.projects] } }
+    case 'workspaces:rename': fakeTree = { ...fakeTree, workspaces: fakeTree.workspaces.map((w) => (w.id === args[0] ? { ...w, name: String(args[1] || w.name).trim() || w.name } : w)) }; return { workspaces: [...fakeTree.workspaces], projects: [...fakeTree.projects] }
+    case 'workspaces:delete': {
+      if (fakeTree.workspaces.length <= 1) throw new Error('Keep at least one workspace.')
+      const removed = new Set(fakeTree.projects.filter((p) => p.workspaceId === args[0]).map((p) => p.id))
+      fakeThreads = fakeThreads.map((t) => (t.projectId && removed.has(t.projectId) ? { ...t, projectId: null } : t))
+      fakeTree = { workspaces: fakeTree.workspaces.filter((w) => w.id !== args[0]), projects: fakeTree.projects.filter((p) => p.workspaceId !== args[0]) }
+      return { workspaces: [...fakeTree.workspaces], projects: [...fakeTree.projects] }
+    }
+    case 'projects:create': { const [wsId, name, instructions, folderPath] = args as [string, string, string?, string?]; const p: ProjectInfo = { id: crypto.randomUUID(), workspaceId: wsId, name: (name || 'Project').trim() || 'Project', instructions: instructions ?? '', folderPath: folderPath || null, createdAt: Date.now() }; fakeTree = { ...fakeTree, projects: [...fakeTree.projects, p] }; return { workspaces: [...fakeTree.workspaces], projects: [...fakeTree.projects] } }
+    case 'projects:update': { const [id, patch] = args as [string, ProjectPatch]; fakeTree = { ...fakeTree, projects: fakeTree.projects.map((p) => (p.id === id ? { ...p, ...patch, folderPath: patch.folderPath !== undefined ? patch.folderPath || null : p.folderPath } : p)) }; return { workspaces: [...fakeTree.workspaces], projects: [...fakeTree.projects] } }
+    case 'projects:delete': fakeThreads = fakeThreads.map((t) => (t.projectId === args[0] ? { ...t, projectId: null } : t)); fakeTree = { ...fakeTree, projects: fakeTree.projects.filter((p) => p.id !== args[0]) }; return { workspaces: [...fakeTree.workspaces], projects: [...fakeTree.projects] }
+    case 'projects:pickFolder': return '/Users/demo/new-project'
+    case 'projects:activate': { const p = fakeTree.projects.find((x) => x.id === args[0]); s.workspace = p?.folderPath ?? null; return { ...s } }
     case 'threads:rename': fakeThreads = fakeThreads.map((t) => (t.id === args[0] ? { ...t, title: args[1] as string } : t)); return
     case 'threads:delete': fakeThreads = fakeThreads.filter((t) => t.id !== args[0]); return
     case 'threads:load': return [...(fakeItems[args[0] as string] ?? [])]
@@ -189,29 +224,174 @@ async function guarded<T>(p: Promise<T>): Promise<T | undefined> {
   }
 }
 
+export function setActiveWorkspace(id: string | null) {
+  activeWorkspaceId.value = id
+  try {
+    if (id) localStorage.setItem('pengy.activeWorkspaceId', id)
+    else localStorage.removeItem('pengy.activeWorkspaceId')
+  } catch {}
+}
+
+export function toggleProjectCollapsed(id: string) {
+  const next = { ...collapsedProjects.value, [id]: !collapsedProjects.value[id] }
+  collapsedProjects.value = next
+  try {
+    localStorage.setItem('pengy.collapsedProjects', JSON.stringify(next))
+  } catch {}
+}
+
+export const projectById = (id: string | null | undefined) => (id ? workspaceTree.value.projects.find((p) => p.id === id) : undefined)
+export const activeThread = () => threads.value.find((t) => t.id === activeId.value)
+export const activeProject = () => projectById(activeId.value ? activeThread()?.projectId : draftProjectId.value)
+
+export function setDraftText(text: string) {
+  draftText.value = text
+  try {
+    if (text) localStorage.setItem('pengy.draftText', text)
+    else localStorage.removeItem('pengy.draftText')
+  } catch {}
+}
+
+export async function setDraftProject(projectId: string | null) {
+  draftProjectId.value = projectId
+  try {
+    if (projectId) localStorage.setItem('pengy.draftProjectId', projectId)
+    else localStorage.removeItem('pengy.draftProjectId')
+  } catch {}
+  if (activeId.value === null) {
+    activeProjectId.value = projectId
+    const r = await guarded(invoke('projects:activate', projectId))
+    if (r) settings.value = r
+  }
+}
+
+function syncWorkspaceSelection(tree: WorkspaceTree) {
+  workspaceTree.value = tree
+  const valid = tree.workspaces.some((w) => w.id === activeWorkspaceId.value)
+  if (!valid) setActiveWorkspace(tree.workspaces[0]?.id ?? null)
+  if (draftProjectId.value && !tree.projects.some((p) => p.id === draftProjectId.value)) {
+    void setDraftProject(null)
+  }
+}
+
+export async function refreshWorkspaces() {
+  syncWorkspaceSelection(await invoke('workspaces:list'))
+}
+
+export async function selectThread(id: string) {
+  activeId.value = id
+  const pid = threads.value.find((t) => t.id === id)?.projectId ?? null
+  activeProjectId.value = pid
+  const p = projectById(pid)
+  if (p && p.workspaceId !== activeWorkspaceId.value) setActiveWorkspace(p.workspaceId)
+  const r = await guarded(invoke('projects:activate', pid))
+  if (r) settings.value = r
+}
+
 export async function initState() {
   settings.value = await invoke('settings:get')
+  await refreshWorkspaces()
   await refreshThreads()
-  if (!threads.value.length) await newThread()
-  else activeId.value = threads.value[0].id
+  if (!threads.value.length) await newThread(null)
+  else await selectThread(threads.value[0].id)
 }
 
 export async function refreshThreads() {
   threads.value = await invoke('threads:list')
 }
 
-export async function newThread() {
-  const t = await invoke('threads:create')
+export async function newThread(projectId?: string | null) {
+  activeId.value = null
+  const pid = projectId !== undefined ? projectId : draftProjectId.value
+  await setDraftProject(pid)
+  const p = projectById(pid)
+  if (p && p.workspaceId !== activeWorkspaceId.value) setActiveWorkspace(p.workspaceId)
+}
+
+export async function materializeDraftThread(): Promise<ThreadRow> {
+  const pid = draftProjectId.value
+  const t = await invoke('threads:create', undefined, pid)
   await refreshThreads()
   activeId.value = t.id
+  activeProjectId.value = t.projectId
+  setDraftText('')
+  draftProjectId.value = null
+  try {
+    localStorage.removeItem('pengy.draftProjectId')
+  } catch {}
+  return t
 }
+
+export async function moveThread(id: string, projectId: string | null) {
+  await guarded(invoke('threads:move', id, projectId))
+  await refreshThreads()
+  if (activeId.value === id) {
+    activeProjectId.value = projectId
+    const r = await guarded(invoke('projects:activate', projectId))
+    if (r) settings.value = r
+  }
+}
+
+export async function createWorkspace(name: string) {
+  const prev = new Set(workspaceTree.value.workspaces.map((w) => w.id))
+  const tree = await guarded(invoke('workspaces:create', name))
+  if (!tree) return
+  syncWorkspaceSelection(tree)
+  const created = tree.workspaces.find((w) => !prev.has(w.id)) ?? tree.workspaces[tree.workspaces.length - 1]
+  if (created) setActiveWorkspace(created.id)
+}
+
+export async function renameWorkspace(id: string, name: string) {
+  const tree = await guarded(invoke('workspaces:rename', id, name))
+  if (tree) syncWorkspaceSelection(tree)
+}
+
+export async function deleteWorkspace(id: string) {
+  const tree = await guarded(invoke('workspaces:delete', id))
+  if (!tree) return
+  syncWorkspaceSelection(tree)
+  await refreshThreads()
+  if (activeId.value) await selectThread(activeId.value)
+}
+
+export async function createProject(workspaceId: string, name: string, instructions = '', folderPath: string | null = null) {
+  const prev = new Set(workspaceTree.value.projects.map((p) => p.id))
+  const tree = await guarded(invoke('projects:create', workspaceId, name, instructions, folderPath))
+  if (!tree) return undefined
+  syncWorkspaceSelection(tree)
+  return tree.projects.find((p) => !prev.has(p.id))
+}
+
+export async function updateProject(id: string, patch: ProjectPatch) {
+  const tree = await guarded(invoke('projects:update', id, patch))
+  if (!tree) return
+  syncWorkspaceSelection(tree)
+  if (activeProject()?.id === id) {
+    const r = await guarded(invoke('projects:activate', id))
+    if (r) settings.value = r
+  }
+}
+
+export async function deleteProject(id: string) {
+  const tree = await guarded(invoke('projects:delete', id))
+  if (!tree) return
+  syncWorkspaceSelection(tree)
+  await refreshThreads()
+  if (activeProjectId.value === id) {
+    activeProjectId.value = null
+    const r = await guarded(invoke('projects:activate', null))
+    if (r) settings.value = r
+  }
+}
+
+export const pickProjectFolder = () => guarded(invoke('projects:pickFolder'))
 
 export async function removeThread(id: string) {
   await invoke('threads:delete', id)
   await refreshThreads()
   if (activeId.value === id) {
-    if (!threads.value.length) await newThread()
-    else activeId.value = threads.value[0].id
+    if (!threads.value.length) await newThread(null)
+    else await selectThread(threads.value[0].id)
   }
 }
 

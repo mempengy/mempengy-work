@@ -25,20 +25,25 @@ export class ThreadStore {
       );
       CREATE INDEX IF NOT EXISTS items_thread ON items(thread_id, id);
     `)
+    if (!(this.db.prepare('PRAGMA table_info(threads)').all() as any[]).some((c) => c.name === 'project_id')) this.db.exec('ALTER TABLE threads ADD COLUMN project_id TEXT')
     this.db.exec('PRAGMA foreign_keys = ON')
   }
 
   list(): ThreadRow[] {
     return this.db
-      .prepare('SELECT id, title, workspace, model, updated_at AS updatedAt FROM threads ORDER BY updated_at DESC, rowid DESC')
+      .prepare('SELECT id, title, workspace, project_id AS projectId, model, updated_at AS updatedAt FROM threads ORDER BY updated_at DESC, rowid DESC')
       .all() as unknown as ThreadRow[]
   }
 
-  create(workspace: string | null, model: string, title = 'New task'): ThreadRow {
+  create(workspace: string | null, model: string, title = 'New chat', projectId: string | null = null): ThreadRow {
     const now = Date.now()
     const id = randomUUID()
-    this.db.prepare('INSERT INTO threads (id, title, workspace, model, created_at, updated_at) VALUES (?,?,?,?,?,?)').run(id, title, workspace, model, now, now)
-    return { id, title, workspace, model, updatedAt: now }
+    this.db.prepare('INSERT INTO threads (id, title, workspace, project_id, model, created_at, updated_at) VALUES (?,?,?,?,?,?,?)').run(id, title, workspace, projectId, model, now, now)
+    return { id, title, workspace, projectId, model, updatedAt: now }
+  }
+
+  move(id: string, projectId: string | null) {
+    this.db.prepare('UPDATE threads SET project_id = ? WHERE id = ?').run(projectId, id)
   }
 
   /**
@@ -78,7 +83,7 @@ export class ThreadStore {
     this.insert(threadId, 'user', attachments.length ? { text, attachments } : { text })
     // First message names the thread.
     const row = this.db.prepare('SELECT title FROM threads WHERE id = ?').get(threadId) as { title: string } | undefined
-    if (row?.title === 'New task') this.rename(threadId, provisionalTitle(text, attachments[0]?.name))
+    if (row?.title === 'New chat') this.rename(threadId, provisionalTitle(text, attachments[0]?.name))
     this.touch(threadId)
   }
 

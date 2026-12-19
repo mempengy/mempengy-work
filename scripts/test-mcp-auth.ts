@@ -8,8 +8,8 @@ import { McpManager } from '../src/main/agent/mcp'
 let bad = 0
 const ok = (c: boolean, m: string) => (console.log((c ? 'ok   ' : 'FAIL ') + m), c || bad++)
 
-// --- A mock MCP server over HTTP with a full OAuth 2.1 authorization server (DCR + PKCE + refresh + client_credentials). ---
-const state = { challenge: '', code: 'code-1', issued: 0, registered: 0, tokens: new Set<string>(), refresh: 'r1', redirect: '' }
+// --- A mock MCP server over HTTP with a full OAuth 2.1 authorization server (DCR + PKCE + rotating refresh + client_credentials). ---
+const state = { challenge: '', code: 'code-1', issued: 0, refreshes: 0, registered: 0, tokens: new Set<string>(), refresh: 'r1', usedRefresh: new Set<string>(), redirect: '' }
 const srv = createServer(async (req, res) => {
   const body = await new Promise<string>((r) => { let b = ''; req.on('data', (c) => (b += c)); req.on('end', () => r(b)) })
   const u = new URL(req.url!, base)
@@ -34,7 +34,14 @@ const srv = createServer(async (req, res) => {
       if (p.get('code') !== state.code || !okPkce) return json({ error: 'invalid_grant' }, 400)
       return json({ access_token: issue(), token_type: 'Bearer', refresh_token: state.refresh, expires_in: 3600 })
     }
-    if (p.get('grant_type') === 'refresh_token' && p.get('refresh_token') === state.refresh) return json({ access_token: issue(), token_type: 'Bearer', refresh_token: state.refresh, expires_in: 3600 })
+    if (p.get('grant_type') === 'refresh_token') {
+      const rt = p.get('refresh_token') ?? ''
+      if (state.usedRefresh.has(rt)) return json({ error: 'invalid_grant', error_description: 'Refresh token reuse detected' }, 400)
+      if (rt !== state.refresh) return json({ error: 'invalid_grant', error_description: 'Invalid refresh token' }, 400)
+      state.usedRefresh.add(rt)
+      state.refresh = 'r' + (++state.refreshes + 1)
+      return json({ access_token: issue(), token_type: 'Bearer', refresh_token: state.refresh, expires_in: 3600 })
+    }
     if (p.get('grant_type') === 'client_credentials') {
       const basic = req.headers.authorization ? Buffer.from(req.headers.authorization.replace('Basic ', ''), 'base64').toString() : `${p.get('client_id')}:${p.get('client_secret')}`
       return basic === 'svc:s3cret' ? json({ access_token: issue(), token_type: 'Bearer', expires_in: 3600 }) : json({ error: 'invalid_client' }, 401)
@@ -105,6 +112,23 @@ state.tokens.clear()
 await m.reload()
 l = await m.list()
 ok(l.find((x) => x.name === 'oauth')?.ok === true && state.issued >= 2, 'expired token is refreshed silently')
+// 5b. Concurrent tool calls on expired access token share one refresh (no refresh token reuse)
+const refreshesBefore = state.refreshes
+state.tokens.clear()
+const whoNow = (await m.tools()).find((t) => t.name === 'oauth_whoami')!
+const [rA, rB] = await Promise.all([whoNow.invoke({}), whoNow.invoke({})])
+ok(JSON.stringify(rA).includes('authed:tok-') && JSON.stringify(rB).includes('authed:tok-'), 'concurrent tool calls succeed after token expiry')
+ok(state.refreshes === refreshesBefore + 1, 'concurrent 401s trigger only one refresh')
+// 5c. Dead refresh token clears tokens, reports needsSignIn, and allows clean re-sign-in
+state.tokens.clear()
+state.refresh = 'revoked-on-server'
+await m.reload()
+l = await m.list()
+o = l.find((x) => x.name === 'oauth')!
+ok(o.ok === false && o.needsSignIn === true && o.signedIn === false, 'dead refresh token clears tokens and asks for sign-in')
+l = await m.signIn('oauth')
+o = l.find((x) => x.name === 'oauth')!
+ok(o.ok === true && o.signedIn === true, 'sign-in recovers cleanly after dead refresh token')
 // 6. Sign out
 l = await m.signOut('oauth')
 o = l.find((x) => x.name === 'oauth')!
