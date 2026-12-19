@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { ThreadEvent } from '../shared/events'
-import type { Channel, IpcInvoke } from '../shared/ipc'
+import type { BrowserEvent, Channel, IpcInvoke } from '../shared/ipc'
 
 type Result<K extends Channel> = Promise<Awaited<ReturnType<IpcInvoke[K]>>>
 
@@ -13,6 +13,12 @@ const api = {
     const h = (_: unknown, e: ThreadEvent) => cb(e)
     ipcRenderer.on('agent:event', h)
     return () => ipcRenderer.removeListener('agent:event', h)
+  },
+  /** Browser tab changes pushed from main (including tabs the agent opens or closes). */
+  onBrowserEvent: (cb: (e: BrowserEvent) => void) => {
+    const h = (_: unknown, e: BrowserEvent) => cb(e)
+    ipcRenderer.on('browser:event', h)
+    return () => ipcRenderer.removeListener('browser:event', h)
   }
 }
 

@@ -22,6 +22,7 @@ import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { PROVIDERS } from '../../../shared/ipc'
 import type { Decision } from '../../../shared/events'
+import { groupBlocks, summarize } from '@/groups'
 import { decide, sendMessage, stateOf, stopRun } from '@/agent'
 import { activeId, baseName, modelKey, providerLabel, settings, settingsOpen, threads, updateSettings, pickWorkspace } from '@/state'
 import { pendingApproval, type Block, type Request } from '@/transcript'
@@ -65,29 +66,70 @@ function ToolCard({ b }: { b: Extract<Block, { kind: 'tool' }> }) {
   }, [b.state])
   const body = b.output ? (b.output.length > 2000 ? b.output.slice(0, 2000) + '\n… (truncated)' : b.output) : b.state === 'running' ? 'Running…' : b.state === 'waiting' ? 'Waiting for approval' : ''
   return (
-    <div class={cn('enter overflow-hidden rounded-lg border bg-card', b.sub && 'ml-5 border-dashed')}>
+    <div class={cn('enter', b.sub && 'ml-5')}>
       <button
-        class="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-accent/50"
+        class="group flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-[13px] text-muted-foreground transition-colors hover:text-foreground"
         onClick={() => {
           touched.current = true
           setOpen((o) => !o)
         }}
       >
-        <span class="text-muted-foreground">{m.icon}</span>
-        <span class="font-medium capitalize">{m.label}</span>
-        <span class="flex-1 truncate font-mono text-xs text-muted-foreground">{m.detail}</span>
-        {b.state === 'done' && <AnimatedCheck class="text-success" />}
+        <span class="shrink-0 opacity-70">{m.icon}</span>
+        <span class="shrink-0 capitalize">{m.label}</span>
+        <span class="min-w-0 flex-1 truncate font-mono text-xs opacity-70">{m.detail}</span>
+        {b.state === 'done' && <AnimatedCheck class="text-success/70" />}
         {b.state === 'error' && <TriangleAlert size={13} class="text-danger" />}
         {b.state === 'running' && <Loader2 size={13} class="animate-spin text-primary" />}
         {b.state === 'waiting' && <span class="ring-attn size-2 rounded-full bg-warning" />}
-        <ChevronDown size={13} class={cn('text-muted-foreground transition-transform duration-300 ease-[var(--ease)]', !open && '-rotate-90')} />
+        <ChevronDown size={12} class={cn('shrink-0 opacity-0 transition-all duration-300 ease-[var(--ease)] group-hover:opacity-70', !open && '-rotate-90')} />
       </button>
       <Collapse open={open && !!body}>
-        <pre class="max-h-64 select-text overflow-auto whitespace-pre-wrap border-t bg-muted/60 px-3 py-2 font-mono text-xs text-muted-foreground">{body}</pre>
+        <pre class="ml-[11px] mt-0.5 max-h-64 select-text overflow-auto whitespace-pre-wrap border-l pl-3 font-mono text-xs text-muted-foreground">{body}</pre>
       </Collapse>
-      <div class={cn('relative h-px overflow-hidden transition-opacity duration-300', b.state === 'running' ? 'opacity-100' : 'opacity-0')}>
-        <div class="absolute inset-y-0 w-1/4 bg-primary" style={{ animation: 'sweep 1.2s var(--ease) infinite' }} />
-      </div>
+    </div>
+  )
+}
+
+/** Several tool calls in a row, folded into one line. Open while it is live; the user can toggle it. */
+function ToolGroup({ tools }: { tools: Extract<Block, { kind: 'tool' }>[] }) {
+  const live = tools.some((t) => t.state === 'running' || t.state === 'waiting')
+  const [open, setOpen] = useState(live)
+  const touched = useRef(false)
+  useEffect(() => {
+    if (!touched.current) setOpen(live)
+  }, [live])
+  const current = [...tools].reverse().find((t) => t.state === 'running' || t.state === 'waiting')
+  const m = current ? toolMeta(current.name, current.args) : null
+  const failed = tools.some((t) => t.state === 'error')
+  return (
+    <div class="enter">
+      <button
+        class="group flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-[13px] text-muted-foreground transition-colors hover:text-foreground"
+        onClick={() => {
+          touched.current = true
+          setOpen((o) => !o)
+        }}
+      >
+        <span class="shrink-0 opacity-70">{live ? <Loader2 size={14} class="animate-spin text-primary" /> : <Wrench size={14} />}</span>
+        <span class="min-w-0 flex-1 truncate">
+          {live && m ? (
+            <>
+              {m.label} <span class="font-mono text-xs opacity-70">{m.detail}</span>
+            </>
+          ) : (
+            summarize(tools)
+          )}
+        </span>
+        {!live && failed && <TriangleAlert size={13} class="text-danger" />}
+        <ChevronDown size={12} class={cn('shrink-0 transition-transform duration-300 ease-[var(--ease)]', !open && '-rotate-90')} />
+      </button>
+      <Collapse open={open}>
+        <div class="ml-[11px] mt-0.5 flex flex-col border-l pl-2">
+          {tools.map((t) => (
+            <ToolCard key={t.id} b={t} />
+          ))}
+        </div>
+      </Collapse>
     </div>
   )
 }
@@ -279,6 +321,15 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
     setDraft('')
     if (input.current) input.current.style.height = ''
   }
+  // Esc stops a run from anywhere, unless a menu or dialog is using it.
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('[role=menu],[role=dialog]')) return
+      if (st.status === 'running' || st.status === 'approval') void stopRun()
+    }
+    addEventListener('keydown', h)
+    return () => removeEventListener('keydown', h)
+  }, [st.status])
   // Focus the composer when switching tasks.
   useEffect(() => input.current?.focus(), [id])
 
@@ -319,8 +370,13 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
           </div>
         ) : (
           <div class="mx-auto flex max-w-3xl flex-col gap-3 px-6 py-6">
-            {st.blocks.map((b) =>
-              b.kind === 'user' ? <UserMsg key={b.id} text={b.text} /> : b.kind === 'text' ? <TextBlock key={b.id} b={b} /> : b.kind === 'tool' ? <ToolCard key={b.id} b={b} /> : b.kind === 'plan' ? <PlanCard key={b.id} b={b} /> : b.kind === 'approval' ? <ApprovalCard key={b.id} b={b} /> : <ErrorCard key={b.id} message={b.message} />
+            {groupBlocks(st.blocks).map((it) =>
+              it.kind === 'group' ? <ToolGroup key={it.id} tools={it.tools} /> : ((b) => b.kind === 'user' ? <UserMsg key={b.id} text={b.text} /> : b.kind === 'text' ? <TextBlock key={b.id} b={b} /> : b.kind === 'tool' ? <ToolCard key={b.id} b={b} /> : b.kind === 'plan' ? <PlanCard key={b.id} b={b} /> : b.kind === 'approval' ? <ApprovalCard key={b.id} b={b} /> : <ErrorCard key={b.id} message={b.message} />)(it.b)
+            )}
+            {st.status === 'stopped' && (
+              <div class="enter flex items-center gap-2 text-xs text-muted-foreground">
+                <Square size={10} fill="currentColor" /> Stopped. Send a message to continue.
+              </div>
             )}
             {thinking && (
               <div class="enter flex items-center gap-2 text-xs text-muted-foreground">
@@ -370,8 +426,8 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
               Ask before running <ChevronDown size={12} />
             </Button>
             <div class="ml-auto flex items-center gap-1.5">
-              {running ? (
-                <Button size="icon" variant="outline" class="pop rounded-full" onClick={() => void stopRun()} aria-label="Stop">
+              {running || blocked ? (
+                <Button size="icon" variant="outline" class="pop rounded-full" onClick={() => void stopRun()} aria-label="Stop" title="Stop  Esc">
                   <Square size={11} fill="currentColor" />
                 </Button>
               ) : (

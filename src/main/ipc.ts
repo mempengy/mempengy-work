@@ -2,7 +2,7 @@ import { BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electro
 import type { AgentEvent, ThreadEvent } from '../shared/events'
 import type { Channel, IpcInvoke } from '../shared/ipc'
 import type { AgentService } from './agent/service'
-import type { BrowserService } from './browser/service'
+import type { BrowserManager } from './browser/manager'
 import type { ThreadStore } from './db'
 import type { Settings } from './settings'
 import type { ArtifactStore } from './artifacts'
@@ -16,7 +16,7 @@ interface Deps {
   artifacts: ArtifactStore
   comments: CommentStore
   agent: AgentService
-  getBrowser: () => BrowserService | undefined
+  getBrowser: () => BrowserManager | undefined
 }
 
 type Handlers = { [K in Channel]: (e: IpcMainInvokeEvent, ...a: Parameters<IpcInvoke[K]>) => ReturnType<IpcInvoke[K]> | Promise<ReturnType<IpcInvoke[K]>> }
@@ -97,6 +97,7 @@ export function registerIpc({ settings, threads, artifacts, comments, agent, get
       agent.stop(id)
       await agent.forget(id)
       tracker.forget(id)
+      getBrowser()?.closeThread(id)
       threads.delete(id)
     },
     'threads:load': (_e, id) => threads.load(id),
@@ -115,12 +116,20 @@ export function registerIpc({ settings, threads, artifacts, comments, agent, get
       void agent.resume({ threadId, workspace, model: settings.activeModel }, decisions, emit)
     },
     'agent:stop': (_e, threadId) => agent.stop(threadId),
-    'browser:bounds': (_e, rect) => void getBrowser()?.setBounds(rect),
-    'browser:navigate': async (_e, url) => {
-      const b = getBrowser()
-      await b?.navigate(url)
-      return b?.wc.getURL()
-    }
+    'browser:open': (_e, threadId, tabId, url) => {
+      const m = getBrowser()
+      if (!m) throw new Error('Browser is not available')
+      return m.open(threadId, tabId, url)
+    },
+    'browser:close': (_e, tabId) => getBrowser()?.close(tabId),
+    'browser:bounds': (_e, tabId, rect) => getBrowser()?.setBounds(tabId, rect),
+    'browser:navigate': async (_e, tabId, url) => {
+      const svc = getBrowser()?.service(tabId)
+      await svc?.navigate(url)
+      return svc?.wc.getURL()
+    },
+    'browser:control': (_e, tabId, on) => getBrowser()?.control(tabId, on),
+    'browser:nav': (_e, tabId, action) => getBrowser()?.service(tabId)?.nav(action)
   }
 
   for (const ch of Object.keys(handlers) as Channel[]) {

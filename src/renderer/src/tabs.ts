@@ -1,8 +1,8 @@
 import { signal } from '@preact/signals'
 
 /** What the right pane can show. Documents exist whether or not they are open; a tab is just a view of one. */
-export type Tab = { k: 'doc'; id: number } | { k: 'browser' } | { k: 'files' }
-export const keyOf = (t: Tab) => (t.k === 'doc' ? `doc:${t.id}` : t.k)
+export type Tab = { k: 'doc'; id: number } | { k: 'browser'; id: string; url?: string; title?: string } | { k: 'files' }
+export const keyOf = (t: Tab) => (t.k === 'files' ? 'files' : `${t.k}:${t.id}`)
 
 export interface Layout {
   open: Tab[]
@@ -56,7 +56,12 @@ const read = (thread: string): Layout | null => {
   try {
     const raw = globalThis.localStorage?.getItem(KEY(thread))
     const j = raw ? JSON.parse(raw) : null
-    return j && Array.isArray(j.open) && Array.isArray(j.closed) ? { open: j.open, active: j.active ?? null, closed: j.closed } : null
+    if (!j || !Array.isArray(j.open) || !Array.isArray(j.closed)) return null
+    // Layouts saved before there were several browser tabs have a browser tab without an id.
+    const fix = (t: any): Tab => (t.k === 'browser' && !t.id ? { ...t, id: 'legacy' } : t)
+    const open = j.open.map(fix)
+    const active = j.active === 'browser' ? 'browser:legacy' : j.active ?? null
+    return { open, active, closed: j.closed.map(fix) }
   } catch {
     return null
   }
@@ -89,4 +94,14 @@ export const openTab = (thread: string, t: Tab, activate = true) => update(threa
 export const closeTab = (thread: string, key: string) => update(thread, (l) => closed(l, key))
 export const reopenTab = (thread: string) => update(thread, reopened)
 export const activateTab = (thread: string, key: string) => update(thread, (l) => activated(l, key))
+/** Remember a browser tab's latest URL and title, so it can be reopened and labelled. */
+export function patchBrowser(thread: string, id: string, patch: { url?: string; title?: string }) {
+  const hit = (t: Tab) => t.k === 'browser' && t.id === id
+  const l = layoutOf(thread)
+  const cur = [...l.open, ...l.closed].find(hit) as Extract<Tab, { k: 'browser' }> | undefined
+  if (!cur || ((patch.url === undefined || patch.url === cur.url) && (patch.title === undefined || patch.title === cur.title))) return
+  const apply = (t: Tab): Tab => (hit(t) ? { ...(t as any), ...patch } : t)
+  update(thread, (l) => ({ ...l, open: l.open.map(apply), closed: l.closed.map(apply) }))
+}
+
 export const pruneTabs = (thread: string, docIds: Set<number>) => update(thread, (l) => pruned(l, docIds))

@@ -1,6 +1,6 @@
 // Dev only (PENGY_SPIKE=e2e): one real task against the user's connected model, in a throwaway workspace.
 // Uses the real settings and Keychain-encrypted keys. Never prints keys. Auto-approves tool calls.
-import { app, safeStorage } from 'electron'
+import { BrowserWindow, app, safeStorage } from 'electron'
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -10,6 +10,8 @@ import { Settings } from './settings'
 import { ThreadStore } from './db'
 import { ArtifactStore } from './artifacts'
 import { CommentStore } from './comments'
+import { BrowserManager } from './browser/manager'
+import { browserTools } from './browser/tools'
 import { artifactTools } from './agent/artifact-tools'
 import type { AgentEvent } from '../shared/events'
 
@@ -29,7 +31,9 @@ export async function runE2e() {
   const th = ts.create(ws, model, 'e2e')
   const store = new ArtifactStore(ts.db)
   const cs = new CommentStore(ts.db)
-  const svc = new AgentService((id) => resolveModel(id, settings) as any, () => artifactTools(store, cs))
+  const win = new BrowserWindow({ width: 900, height: 700, show: false })
+  const bm = new BrowserManager(win, (e) => e.type !== 'state' && console.log('E2E> browser event', e.type, e.id, (e as any).byAgent ?? ''))
+  const svc = new AgentService((id) => resolveModel(id, settings) as any, () => [...artifactTools(store, cs), ...browserTools(() => bm)])
   const o = { threadId: th.id, workspace: ws, model }
   const evs: AgentEvent[] = []
   const emit = (e: AgentEvent) => {
@@ -57,5 +61,7 @@ export async function runE2e() {
   console.log('E2E> hello.txt exists:', existsSync(file), existsSync(file) ? JSON.stringify(readFileSync(file, 'utf8')) : '')
   console.log('E2E> final run_end:', JSON.stringify(evs.filter((e) => e.type === 'run_end').at(-1)), `${Math.round((Date.now() - t0) / 1000)}s`)
   console.log('E2E> reply:', JSON.stringify(evs.filter((e) => e.type === 'token').map((e: any) => e.text).join('').slice(0, 300)))
+  for (const t of bm.list(th.id)) console.log('E2E> tab', t.id, JSON.stringify(t.title), t.url)
+  bm.destroy()
   app.exit(0)
 }

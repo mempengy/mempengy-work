@@ -60,6 +60,9 @@ async function fake(ch: Channel, args: unknown[]): Promise<any> {
     case 'comments:reply': { const c = { id: ++fakeCid, docId: 1, parentId: args[1] as number, quote: '', body: args[2] as string, author: 'user' as const, resolved: false, createdAt: Date.now() }; fakeComments.push(c); return c }
     case 'comments:resolve': fakeComments.forEach((c) => c.id === args[1] && (c.resolved = args[2] as boolean)); return
     case 'comments:delete': fakeComments = fakeComments.filter((c) => c.id !== args[1] && c.parentId !== args[1]); return
+    case 'browser:open': return { id: args[1] as string, threadId: args[0] as string, url: (args[2] as string) ?? '', title: '', loading: false, canBack: false, canForward: false, busy: false, controlled: false }
+    case 'browser:control': case 'browser:close': case 'browser:bounds': case 'browser:nav': return
+    case 'browser:navigate': return args[1] as string
     case 'threads:list': return [...fakeThreads]
     case 'threads:create': { const t = { id: crypto.randomUUID(), title: (args[0] as string) ?? 'New task', workspace: s.workspace, model: s.activeModel, updatedAt: Date.now() }; fakeThreads = [t, ...fakeThreads]; return t }
     case 'threads:rename': fakeThreads = fakeThreads.map((t) => (t.id === args[0] ? { ...t, title: args[1] as string } : t)); return

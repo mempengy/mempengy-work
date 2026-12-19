@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict'
+import { groupBlocks, summarize } from '../src/renderer/src/groups'
+
+let id = 0
+const tool = (name: string, state: any = 'done'): any => ({ id: ++id, kind: 'tool', callId: String(id), name, args: {}, state, sub: false })
+const text = (): any => ({ id: ++id, kind: 'text', text: 'hi', streaming: false })
+
+const items = groupBlocks([text(), tool('execute'), tool('execute'), tool('browser_navigate'), text(), tool('execute'), text()])
+assert.deepEqual(items.map((i) => i.kind + (i.kind === 'group' ? i.tools.length : '')), ['block', 'group3', 'block', 'block', 'block'], 'two+ fold, one stays plain')
+
+const art = groupBlocks([tool('execute'), tool('execute'), tool('artifact_create'), tool('execute'), tool('execute')])
+assert.deepEqual(art.map((i) => i.kind), ['group', 'block', 'group'], 'artifact calls split groups and stay standalone')
+
+const plan = groupBlocks([tool('read_file'), { id: 99, kind: 'plan', todos: [] } as any, tool('read_file')])
+assert.deepEqual(plan.map((i) => i.kind), ['block', 'block', 'block'])
+
+assert.equal(summarize([tool('execute'), tool('execute'), tool('write_file'), tool('browser_click'), tool('foo', 'error')]), 'Used the browser 1× · Ran 2 commands · Changed 1 file · 1 other call · 1 failed')
+console.log('groups: all checks passed')

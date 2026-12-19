@@ -2,7 +2,7 @@ import { app, BrowserWindow, safeStorage, shell } from 'electron'
 import { join } from 'node:path'
 import { AgentService } from './agent/service'
 import { resolveModel } from './agent/models'
-import { BrowserService } from './browser/service'
+import { BrowserManager } from './browser/manager'
 import { browserTools } from './browser/tools'
 import { ThreadStore } from './db'
 import { ArtifactStore } from './artifacts'
@@ -12,7 +12,7 @@ import { registerIpc } from './ipc'
 import { Settings } from './settings'
 import { SqliteSaver } from './agent/checkpointer'
 
-let browser: BrowserService | undefined
+let browser: BrowserManager | undefined
 let threads: ThreadStore | undefined
 
 function createWindow(): void {
@@ -35,9 +35,9 @@ function createWindow(): void {
     }
   })
 
-  browser = new BrowserService(win)
+  browser?.destroy()
+  browser = new BrowserManager(win, (e) => !win.webContents.isDestroyed() && win.webContents.send('browser:event', e))
   if (process.env['PENGY_SPIKE'] === 'ipc') void import('./ipc-spike').then((m) => m.runIpcSpike(win))
-  if (process.env['PENGY_SPIKE'] === 'overlay') win.webContents.once('did-finish-load', async () => (await import('./browser/overlay-spike')).runOverlaySpike(win, browser!))
   win.on('ready-to-show', () => win.show())
   win.webContents.setWindowOpenHandler(({ url }) => {
     shell.openExternal(url)
@@ -50,6 +50,7 @@ function createWindow(): void {
 
 app.whenReady().then(async () => {
   if (process.env['PENGY_SPIKE'] === 'e2e') return (await import('./e2e-spike')).runE2e()
+  if (process.env['PENGY_SPIKE'] === 'browser-tabs') return (await import('./browser/tabs-spike')).runBrowserTabsSpike()
   if (process.env['PENGY_SPIKE'] === 'browser') return (await import('./browser/spike')).runBrowserSpike()
 
   if (process.env['PENGY_SPIKE'] === 'ipc') app.setPath('userData', (await import('node:fs')).mkdtempSync(join((await import('node:os')).tmpdir(), 'pengy-ipc-')))

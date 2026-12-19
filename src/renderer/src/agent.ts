@@ -2,8 +2,7 @@ import { signal } from '@preact/signals'
 import type { Decision, ThreadEvent } from '../../shared/events'
 import { activeId, invoke, refreshThreads } from './state'
 import { artifactTick, flushArtifact } from './components/ArtifactEditor'
-import { paneOpen } from './layout'
-import { layoutOf, openTab } from './tabs'
+import { onBrowserEvent } from './browser'
 import { applyEvent, applyUser, emptyState, fromItems, type TState } from './transcript'
 
 /** Per-thread transcript state. Live events and persisted history feed the same reducer. */
@@ -16,11 +15,6 @@ export const stateOf = (id: string | null) => (id && states.value[id]) || emptyS
 export const filesTick = signal(0)
 
 export function dispatch(te: ThreadEvent) {
-  // When the agent starts browsing, show the browser: the first time it is used while closed, open it and bring it forward.
-  if (te.event.type === 'tool_start' && te.event.call.name.startsWith('browser_') && !layoutOf(te.threadId).open.some((t) => t.k === 'browser')) {
-    openTab(te.threadId, { k: 'browser' })
-    if (te.threadId === activeId.value) paneOpen.value = true
-  }
   if (te.event.type === 'tool_end' || te.event.type === 'run_end') filesTick.value++
   if ((te.event.type === 'tool_end' && te.event.name.startsWith('artifact_')) || te.event.type === 'run_end') artifactTick.value++
   set(te.threadId, (s) => applyEvent(s, te.event))
@@ -28,7 +22,9 @@ export function dispatch(te: ThreadEvent) {
 }
 
 export function connectAgent() {
-  return window.pengy?.onAgentEvent(dispatch)
+  const offAgent = window.pengy?.onAgentEvent(dispatch)
+  const offBrowser = window.pengy?.onBrowserEvent(onBrowserEvent)
+  return () => (offAgent?.(), offBrowser?.())
 }
 
 export async function ensureLoaded(id: string) {
@@ -46,8 +42,18 @@ export async function sendMessage(text: string) {
   void refreshThreads() // first message renames the thread
 }
 
+/** Stop the run. At an approval prompt the run is paused, so reject the pending calls and stop before it goes on. */
 export async function stopRun() {
-  if (activeId.value) await invoke('agent:stop', activeId.value)
+  const id = activeId.value
+  if (!id) return
+  const st = stateOf(id)
+  if (st.status === 'approval') {
+    const pending = [...st.blocks].reverse().find((b) => b.kind === 'approval' && b.status === 'pending')
+    if (pending && pending.kind === 'approval') {
+      await invoke('agent:resume', id, pending.requests.map(() => ({ type: 'reject' as const, message: 'Stopped by the user.' })))
+    }
+  }
+  await invoke('agent:stop', id)
 }
 
 export async function decide(decisions: Decision[]) {

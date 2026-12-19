@@ -41,6 +41,9 @@ export type ThreadItem = { kind: 'user'; text: string; at: number } | { kind: 'e
 export interface FileNode { path: string; name: string; dir: boolean; depth: number }
 export interface FileChange { path: string; status: 'A' | 'M'; before: string; after: string }
 
+export interface BrowserTabInfo { id: string; threadId: string; url: string; title: string; loading: boolean; canBack: boolean; canForward: boolean; busy: boolean; controlled: boolean }
+/** Pushed from main: a tab appeared (the agent may have opened it), changed, or was closed by the agent. */
+export type BrowserEvent = ({ type: 'opened'; byAgent: boolean } | { type: 'state' } | { type: 'closed' } | { type: 'show' } | { type: 'hide' }) & BrowserTabInfo
 export interface Artifact { id: number; title: string; markdown: string; version: number; updatedAt: number }
 export type ArtifactSummary = Pick<Artifact, 'id' | 'title' | 'version' | 'updatedAt'>
 export interface ArtifactVersion { id: number; version: number; title: string; at: number }
@@ -78,8 +81,12 @@ export interface IpcInvoke {
   'agent:send': (threadId: string, text: string) => void
   'agent:resume': (threadId: string, decisions: Decision[]) => void
   'agent:stop': (threadId: string) => void
-  'browser:bounds': (rect: { x: number; y: number; width: number; height: number } | null) => void
-  'browser:navigate': (url: string) => string | undefined
+  'browser:open': (threadId: string, tabId: string, url?: string) => BrowserTabInfo
+  'browser:close': (tabId: string) => void
+  'browser:bounds': (tabId: string, rect: { x: number; y: number; width: number; height: number } | null) => void
+  'browser:navigate': (tabId: string, url: string) => string | undefined
+  'browser:control': (tabId: string, on: boolean) => void
+  'browser:nav': (tabId: string, action: 'back' | 'forward' | 'reload' | 'stop') => void
 }
 
 export type Channel = keyof IpcInvoke

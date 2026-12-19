@@ -4,6 +4,8 @@ export interface BrowserOptions {
   /** Permit localhost / private-network targets (off by default; on for tests). */
   allowLocal?: boolean
   partition?: string
+  /** Called whenever the page's URL, title or loading state changes. */
+  onChange?: () => void
 }
 
 const INTERACTIVE = new Set(['link', 'button', 'textbox', 'searchbox', 'combobox', 'checkbox', 'radio', 'switch', 'tab', 'menuitem', 'option', 'slider', 'spinbutton'])
@@ -30,6 +32,8 @@ export class BrowserService {
     })
     win.contentView.addChildView(this.view)
     this.view.setVisible(false)
+    const wc = this.view.webContents
+    for (const ev of ['did-navigate', 'did-navigate-in-page', 'page-title-updated', 'did-start-loading', 'did-stop-loading'] as const) wc.on(ev as any, () => opts.onChange?.())
     // Popups open in this tab rather than spawning windows.
     this.view.webContents.setWindowOpenHandler(({ url }) => {
       void this.navigate(url).catch(() => {})
@@ -41,6 +45,20 @@ export class BrowserService {
     return this.view.webContents
   }
 
+  /** What the UI shows for this tab. */
+  state() {
+    const h = this.wc.navigationHistory
+    return { url: this.wc.getURL(), title: this.wc.getTitle(), loading: this.wc.isLoading(), canBack: h.canGoBack(), canForward: h.canGoForward() }
+  }
+
+  nav(action: 'back' | 'forward' | 'reload' | 'stop') {
+    const h = this.wc.navigationHistory
+    if (action === 'back' && h.canGoBack()) h.goBack()
+    else if (action === 'forward' && h.canGoForward()) h.goForward()
+    else if (action === 'reload') this.wc.reload()
+    else if (action === 'stop') this.wc.stop()
+  }
+
   setBounds(b: Rectangle | null) {
     if (!b) return this.view.setVisible(false)
     this.view.setBounds(b)
@@ -48,6 +66,7 @@ export class BrowserService {
   }
 
   destroy() {
+    if (this.wc.isDestroyed()) return
     if (this.attached) this.wc.debugger.detach()
     this.win.contentView.removeChildView(this.view)
     this.wc.close()

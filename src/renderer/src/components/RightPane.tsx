@@ -26,6 +26,7 @@ import { diffLines } from '@/lib/diff'
 import type { FileChange, FileNode } from '../../../shared/ipc'
 import { CHAT_MIN, clamp, dragging, overlays, PANE, paneOpen, paneW, sidebarW } from '@/layout'
 import { docList, useDocSync } from '@/docs'
+import { browserInfo, browserLabel, closeBrowserView, navigateTab } from '@/browser'
 import { activateTab, closeTab, keyOf, layoutOf, openTab, reopenTab, type Tab } from '@/tabs'
 import { ResizeHandle } from './ui/resize'
 import { commentsOpen, openCount } from './Comments'
@@ -35,7 +36,7 @@ import { Button } from './ui/button'
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from './ui/menu'
 
 /** In Electron, the page is a native WebContentsView laid over this slot; we only report its bounds. */
-function BrowserSlot({ visible }: { visible: boolean }) {
+function BrowserSlot({ tabId, visible }: { tabId: string; visible: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const el = ref.current
@@ -50,40 +51,66 @@ function BrowserSlot({ visible }: { visible: boolean }) {
       const key = JSON.stringify(b)
       if (key !== last) {
         last = key
-        void window.pengy!.invoke('browser:bounds', b)
+        void window.pengy!.invoke('browser:bounds', tabId, b)
       }
       raf = requestAnimationFrame(tick)
     }
     tick()
     return () => {
       cancelAnimationFrame(raf)
-      void window.pengy!.invoke('browser:bounds', null)
+      void window.pengy!.invoke('browser:bounds', tabId, null)
     }
-  }, [visible])
+  }, [visible, tabId])
   return <div ref={ref} class="m-3 flex-1 overflow-hidden rounded-lg border-2 border-primary" />
 }
 
-function Browser({ live }: { live: boolean }) {
+/** One browser tab: address bar and navigation on top, the page below. The page is created on first show, from the saved address. */
+function Browser({ tab, live }: { tab: Extract<Tab, { k: 'browser' }>; live: boolean }) {
+  const thread = activeId.value
+  const info = browserInfo.value[tab.id]
+  const url = info?.url ?? tab.url ?? ''
+  const [draft, setDraft] = useState<string | null>(null) // what the user is typing; null = show the page's address
+  useEffect(() => {
+    if (thread) void invoke('browser:open', thread, tab.id, tab.url).catch(() => {})
+  }, [thread, tab.id])
+  const go = (v: string) => {
+    setDraft(null)
+    if (v.trim()) void navigateTab(tab.id, v.trim())
+  }
+  const nav = (a: 'back' | 'forward' | 'reload' | 'stop') => void invoke('browser:nav', tab.id, a)
   return (
     <div class="flex h-full flex-col">
       <div class="flex items-center gap-1 border-b px-2 py-1.5">
-        <Button variant="ghost" size="icon">
+        <Button variant="ghost" size="icon" disabled={!info?.canBack} onClick={() => nav('back')} title="Back">
           <ArrowLeft size={14} />
         </Button>
-        <Button variant="ghost" size="icon">
+        <Button variant="ghost" size="icon" disabled={!info?.canForward} onClick={() => nav('forward')} title="Forward">
           <ArrowRight size={14} />
         </Button>
-        <Button variant="ghost" size="icon">
-          <RotateCw size={13} />
+        <Button variant="ghost" size="icon" onClick={() => nav(info?.loading ? 'stop' : 'reload')} title={info?.loading ? 'Stop' : 'Reload'}>
+          {info?.loading ? <X size={14} /> : <RotateCw size={13} />}
         </Button>
-        <div class="mx-1 flex h-7 flex-1 items-center gap-1.5 rounded-md bg-muted px-2.5 text-xs">
-          <Lock size={11} class="text-muted-foreground" /> globex.io/plans
-        </div>
-        <Button size="sm" variant="outline">
-          <Hand size={12} /> Take over
+        <label class="mx-1 flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md bg-muted px-2.5 text-xs focus-within:ring-2 focus-within:ring-ring">
+          <Lock size={11} class={cn('shrink-0', url.startsWith('https:') ? 'text-success' : 'text-muted-foreground')} />
+          <input
+            value={draft ?? url}
+            placeholder="Search or enter address"
+            spellcheck={false}
+            class="min-w-0 flex-1 bg-transparent outline-none"
+            onFocus={(e) => (e.target as HTMLInputElement).select()}
+            onInput={(e) => setDraft((e.target as HTMLInputElement).value)}
+            onBlur={() => setDraft(null)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') go((e.target as HTMLInputElement).value)
+              if (e.key === 'Escape') (setDraft(null), (e.target as HTMLInputElement).blur())
+            }}
+          />
+        </label>
+        <Button size="sm" variant={info?.controlled ? 'default' : 'outline'} onClick={() => void invoke('browser:control', tab.id, !info?.controlled)} title={info?.controlled ? 'Let the agent use this tab again' : info?.busy ? 'Stop the agent using this tab' : 'Use this tab yourself; the agent is paused on it'}>
+          <Hand size={12} /> {info?.controlled ? 'Hand back' : info?.busy ? 'Stop' : 'Take over'}
         </Button>
       </div>
-      {window.pengy ? <BrowserSlot visible={live} /> : <div class="relative m-3 flex-1 overflow-hidden rounded-lg border-2 border-primary bg-white text-neutral-800 shadow-sm">
+      {window.pengy ? <BrowserSlot tabId={tab.id} visible={live} /> : <div class="relative m-3 flex-1 overflow-hidden rounded-lg border-2 border-primary bg-white text-neutral-800 shadow-sm">
         <div class="absolute left-3 top-3 z-10 flex items-center gap-1.5 rounded-full bg-primary px-2.5 py-1 text-[11px] font-medium text-primary-foreground">
           <span class="size-1.5 animate-pulse rounded-full bg-white" /> Agent is controlling this tab
         </div>
@@ -184,13 +211,16 @@ function DiffView({ c }: { c: FileChange }) {
 const tabMeta = (t: Tab): { icon: typeof FileText; fallback: string } =>
   t.k === 'doc' ? { icon: FileText, fallback: 'Document' } : t.k === 'browser' ? { icon: Globe, fallback: 'Browser' } : { icon: Files, fallback: 'Files' }
 
+const labelOf = (t: Tab): string =>
+  t.k === 'doc' ? docList.value.find((d) => d.id === t.id)?.title ?? 'Document' : t.k === 'browser' ? browserLabel({ ...t, ...(browserInfo.value[t.id] ? { title: browserInfo.value[t.id].title || t.title, url: browserInfo.value[t.id].url || t.url } : {}) }) : 'Files'
+
 const when = (t: number) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 
 /** The + menu: everything that exists (open or not) and what was closed recently. */
 function OpenMenu({ id }: { id: string }) {
   const lay = layoutOf(id)
   const isOpen = (t: Tab) => lay.open.some((x) => keyOf(x) === keyOf(t))
-  const titleOf = (t: Tab) => (t.k === 'doc' ? docList.value.find((d) => d.id === t.id)?.title ?? 'Document' : tabMeta(t).fallback)
+  const titleOf = labelOf
   const docs = [...docList.value].sort((a, b) => b.updatedAt - a.updatedAt)
   return (
     <Menu>
@@ -210,13 +240,16 @@ function OpenMenu({ id }: { id: string }) {
           </MenuItem>
         ))}
         <MenuSeparator />
-        {(['browser', 'files'] as const).map((k) => (
-          <MenuItem key={k} onSelect={() => openTab(id, { k })}>
-            <Check size={13} class={cn('shrink-0', isOpen({ k }) ? 'opacity-100' : 'opacity-0')} />
-            {k === 'browser' ? <Globe size={13} /> : <Files size={13} />}
-            <span class="flex-1">{tabMeta({ k }).fallback}</span>
-          </MenuItem>
-        ))}
+        <MenuItem onSelect={() => openTab(id, { k: 'browser', id: `b_${Math.random().toString(16).slice(2, 8)}` })}>
+          <Check size={13} class="shrink-0 opacity-0" />
+          <Globe size={13} />
+          <span class="flex-1">New browser tab</span>
+        </MenuItem>
+        <MenuItem onSelect={() => openTab(id, { k: 'files' })}>
+          <Check size={13} class={cn('shrink-0', isOpen({ k: 'files' }) ? 'opacity-100' : 'opacity-0')} />
+          <Files size={13} />
+          <span class="flex-1">Files</span>
+        </MenuItem>
         {lay.closed.length > 0 && (
           <>
             <MenuSeparator />
@@ -242,12 +275,17 @@ export function RightPane({ open, dark, sidebarOpen }: { open: boolean; dark: bo
   const lay = layoutOf(id)
   const active = lay.open.find((t) => keyOf(t) === lay.active) ?? null
   const strip = useRef<HTMLDivElement>(null)
+  const close = (t: Tab) => {
+    if (!id) return
+    closeTab(id, keyOf(t))
+    if (t.k === 'browser') closeBrowserView(t.id)
+  }
   const [ind, setInd] = useState({ x: 0, w: 0, ready: false })
-  const titleOf = (t: Tab) => (t.k === 'doc' ? docList.value.find((d) => d.id === t.id)?.title ?? tabMeta(t).fallback : tabMeta(t).fallback)
+  const titleOf = labelOf
   // A dot on a background tab while the agent is actively using it.
   const runningTools = stateOf(id).blocks.filter((b) => b.kind === 'tool' && b.state === 'running') as { name: string }[]
   const busy = (t: Tab) =>
-    t.k === 'doc' ? runningTools.some((x) => x.name.startsWith('artifact_')) : t.k === 'browser' ? runningTools.some((x) => x.name.startsWith('browser_')) : runningTools.some((x) => ['write_file', 'edit_file', 'read_file', 'delete'].includes(x.name))
+    t.k === 'doc' ? runningTools.some((x) => x.name.startsWith('artifact_')) : t.k === 'browser' ? !!browserInfo.value[t.id]?.busy : runningTools.some((x) => ['write_file', 'edit_file', 'read_file', 'delete'].includes(x.name))
 
   useLayoutEffect(() => {
     const el = strip.current?.querySelector<HTMLElement>(`[data-key="${lay.active}"]`)
@@ -295,20 +333,20 @@ export function RightPane({ open, dark, sidebarOpen }: { open: boolean; dark: bo
                     data-key={k}
                     tabIndex={0}
                     title={titleOf(t)}
-                    class={cn('enter-soft group relative z-10 flex h-8 min-w-0 shrink-0 cursor-default items-center gap-1.5 rounded-md pl-2.5 pr-1 text-[13px] transition-colors', on ? 'text-foreground' : 'text-muted-foreground hover:text-foreground', t.k === 'doc' && 'max-w-[190px]')}
+                    class={cn('enter-soft group relative z-10 flex h-8 min-w-0 shrink-0 cursor-default items-center gap-1.5 rounded-md pl-2.5 pr-1 text-[13px] transition-colors', on ? 'text-foreground' : 'text-muted-foreground hover:text-foreground', t.k !== 'files' && 'max-w-[190px]')}
                     onClick={() => id && activateTab(id, k)}
-                    onAuxClick={(e) => e.button === 1 && id && (e.preventDefault(), closeTab(id, k))}
+                    onAuxClick={(e) => e.button === 1 && id && (e.preventDefault(), close(t))}
                     onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && id && activateTab(id, k)}
                   >
                     <Icon size={14} class="shrink-0" />
                     <span class="truncate">{titleOf(t)}</span>
-                    <span class={cn('size-1.5 shrink-0 rounded-full bg-primary transition-all duration-300', busy(t) && !on ? 'scale-100 animate-pulse opacity-100' : 'w-0 scale-0 opacity-0')} />
+                    <span class={cn('size-1.5 shrink-0 rounded-full bg-primary transition-all duration-300', busy(t) && (!on || t.k === 'browser') ? 'scale-100 animate-pulse opacity-100' : 'w-0 scale-0 opacity-0')} />
                     <button
                       aria-label="Close tab"
                       class={cn('flex size-5 shrink-0 items-center justify-center rounded transition-opacity hover:bg-foreground/10', on ? 'opacity-70' : 'opacity-0 group-hover:opacity-70')}
                       onClick={(e) => {
                         e.stopPropagation()
-                        if (id) closeTab(id, k)
+                        close(t)
                       }}
                     >
                       <X size={12} />
@@ -335,7 +373,7 @@ export function RightPane({ open, dark, sidebarOpen }: { open: boolean; dark: bo
           </div>
           <div class="min-h-0 flex-1">
             {active?.k === 'doc' && <ArtifactEditor key={active.id} dark={dark} docId={active.id} />}
-            {active?.k === 'browser' && <Browser live={open} />}
+            {active?.k === 'browser' && <Browser key={active.id} tab={active} live={open} />}
             {active?.k === 'files' && <FilesTab />}
             {!active && (
               <div class="enter-soft flex h-full flex-col items-center justify-center gap-1 px-8 text-center">

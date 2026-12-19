@@ -3,14 +3,14 @@ import { activated, closed, emptyLayout, keyOf, opened, pruned, reopened, type T
 
 const d = (id: number): Tab => ({ k: 'doc', id })
 let l = emptyLayout()
-l = opened(l, d(1)); l = opened(l, d(2)); l = opened(l, { k: 'browser' }); l = opened(l, { k: 'files' }, false)
-assert.deepEqual(l.open.map(keyOf), ['doc:1', 'doc:2', 'browser', 'files']); assert.equal(l.active, 'browser', 'opening activates, unless asked not to')
+l = opened(l, d(1)); l = opened(l, d(2)); l = opened(l, { k: 'browser', id: 'b1' }); l = opened(l, { k: 'files' }, false)
+assert.deepEqual(l.open.map(keyOf), ['doc:1', 'doc:2', 'browser:b1', 'files']); assert.equal(l.active, 'browser:b1', 'opening activates, unless asked not to')
 assert.equal(opened(l, d(1)).open.length, 4, 'opening an open tab only focuses it'); assert.equal(opened(l, d(1)).active, 'doc:1')
 
 // closing the active tab hands focus to the right neighbour, else the left
-let c = closed(activated(l, 'doc:2'), 'doc:2'); assert.equal(c.active, 'browser')
-c = closed(activated(l, 'files'), 'files'); assert.equal(c.active, 'browser', 'last tab falls back to the left')
-c = closed(l, 'doc:1'); assert.equal(c.active, 'browser', 'closing a background tab keeps the active one')
+let c = closed(activated(l, 'doc:2'), 'doc:2'); assert.equal(c.active, 'browser:b1')
+c = closed(activated(l, 'files'), 'files'); assert.equal(c.active, 'browser:b1', 'last tab falls back to the left')
+c = closed(l, 'doc:1'); assert.equal(c.active, 'browser:b1', 'closing a background tab keeps the active one')
 assert.equal(closed(l, 'nope'), l)
 // closing everything leaves an empty, valid layout
 let e = l; for (const t of [...l.open]) e = closed(e, keyOf(t)); assert.deepEqual([e.open.length, e.active], [0, null]); assert.equal(e.closed.length, 4)
@@ -25,7 +25,10 @@ let m = emptyLayout(); for (let i = 0; i < 30; i++) m = closed(opened(m, d(i)), 
 m = closed(opened(closed(opened(emptyLayout(), d(5)), 'doc:5'), d(5)), 'doc:5'); assert.equal(m.closed.length, 1)
 
 // documents that no longer exist disappear everywhere
-const p = pruned(l, new Set([2])); assert.deepEqual(p.open.map(keyOf), ['doc:2', 'browser', 'files']); assert.equal(p.active, 'browser')
+const p = pruned(l, new Set([2])); assert.deepEqual(p.open.map(keyOf), ['doc:2', 'browser:b1', 'files']); assert.equal(p.active, 'browser:b1')
 assert.equal(pruned(activated(l, 'doc:1'), new Set([2])).active, 'doc:2', 'active falls to the first remaining')
 assert.equal(pruned(l, new Set([1, 2])), l, 'nothing to prune returns the same object')
+// several browser tabs are separate tabs, and the key uses the id
+let bt = opened(opened(emptyLayout(), { k: 'browser', id: 'x' }), { k: 'browser', id: 'y' }); assert.deepEqual(bt.open.map(keyOf), ['browser:x', 'browser:y'])
+bt = closed(bt, 'browser:x'); assert.equal(bt.closed[0].k === 'browser' && bt.closed[0].id, 'x'); assert.equal(keyOf(reopened(bt).open[1]), 'browser:x')
 console.log('tabs: all checks passed')
