@@ -13,6 +13,41 @@ import type { AgentEvent, AskAnswer, Decision, PermissionMode, RunOptions, ToolC
 
 type Emit = (e: AgentEvent) => void
 
+export const SUMMARY_TAG = 'pengy-summary'
+
+/** The model's reasoning in a streamed chunk, from either place providers put it. */
+export function reasoningOf(msg: any): string {
+  const rc = msg?.additional_kwargs?.reasoning_content
+  if (typeof rc === 'string' && rc) return rc
+  if (!Array.isArray(msg?.content)) return ''
+  return msg.content
+    .map((p: any) => (p?.type === 'thinking' && typeof p.thinking === 'string' ? p.thinking : p?.type === 'reasoning' && typeof p.reasoning === 'string' ? p.reasoning : ''))
+    .join('')
+}
+
+/** The summary itself, without the library's "you are in the middle of a conversation" wrapper. */
+export function summaryText(msg: any): string | undefined {
+  const t = text(msg?.content)
+  const m = /<summary>\s*([\s\S]*?)\s*<\/summary>/.exec(t)
+  return (m ? m[1] : t).trim() || undefined
+}
+
+/**
+ * The summarizer calls the model with a "nostream" tag, so nothing it writes is visible while it works. This wraps a model so
+ * that call streams instead, tagged so the service can show the summary as it is written.
+ */
+export function streamSummaries<M extends { invoke: (...a: any[]) => Promise<any>; stream: (...a: any[]) => Promise<AsyncIterable<any>> }>(model: M): M {
+  const wrapped: any = Object.create(model)
+  wrapped.invoke = async (input: unknown, opts?: { tags?: string[] }) => {
+    if (!opts?.tags?.includes('nostream')) return model.invoke(input, opts)
+    const tags = [...opts.tags.filter((t) => t !== 'nostream'), SUMMARY_TAG]
+    let acc: any
+    for await (const c of await model.stream(input, { ...opts, tags })) acc = acc ? acc.concat(c) : c
+    return acc
+  }
+  return wrapped
+}
+
 const REVIEW = { allowedDecisions: ['approve', 'edit', 'reject'] as ('approve' | 'edit' | 'reject')[] }
 
 /** Which tools wait for the user. File tools are already confined to the workspace. */
@@ -82,7 +117,7 @@ export class AgentService {
         const spill = new FilesystemBackend({ rootDir: this.spillDir, virtualMode: true })
         backend = new CompositeBackend(shell, { '/conversation_history/': spill, '/large_tool_results/': spill })
       }
-      const model = await this.resolveModel(o.model)
+      const model = streamSummaries((await this.resolveModel(o.model)) as any) as any
       const compaction = summarizationFor(limit)
       const agent = createDeepAgent({
         model,
@@ -176,6 +211,14 @@ export class AgentService {
           const [msg, meta] = data
           // Only stream the model's own text, not tool outputs.
           if (msg?.getType?.() === 'ai' || msg?._getType?.() === 'ai') {
+            // The summary of older messages is written by the same model, tagged by streamSummaries.
+            if ((meta?.tags as string[] | undefined)?.includes(SUMMARY_TAG)) {
+              const st = text(msg.content)
+              if (st) emit({ type: 'summary_token', text: st })
+              continue
+            }
+            const th = reasoningOf(msg)
+            if (th && !ns.length) emit({ type: 'thought', ns, text: th })
             const t = text(msg.content)
             if (t) emit({ type: 'token', ns, text: t })
             if (!ns.length) for (const c of (msg.tool_call_chunks ?? []) as { name?: string; args?: string; index?: number }[]) {
@@ -223,7 +266,7 @@ export class AgentService {
           const ev = upd?._summarizationEvent
           if (ev && ev.cutoffIndex !== this.lastCut.get(o.threadId)) {
             this.lastCut.set(o.threadId, ev.cutoffIndex)
-            emit({ type: 'compacted' })
+            emit({ type: 'compacted', summary: summaryText(ev.summaryMessage) })
             restore?.() // a manual compaction is one summary; later calls in this run use the normal limits
             restore = undefined
           }

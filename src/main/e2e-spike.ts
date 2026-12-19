@@ -39,10 +39,14 @@ export async function runE2e() {
   const svc = new AgentService((id) => resolveModel(id, settings) as any, () => [...artifactTools(store, cs), ...browserTools(() => bm), ...askTools()], undefined, spill, () => (limit ? { [model]: limit } : {}))
   const o = { threadId: th.id, workspace: ws, model, permission: (process.env['PENGY_E2E_PERMISSION'] as any) ?? 'ask' }
   const evs: AgentEvent[] = []
+  let summaryChars = 0
+  let thoughtChars = 0
   const emit = (e: AgentEvent) => {
     evs.push(e)
     if (e.type === 'usage') console.log('E2E> usage', e.input, 'of', e.limit)
-    if (e.type === 'compacted') console.log('E2E> COMPACTED')
+    if (e.type === 'compacted') console.log('E2E> COMPACTED', JSON.stringify((e.summary ?? '').slice(0, 120)))
+    if (e.type === 'summary_token') summaryChars += e.text.length
+    if (e.type === 'thought') thoughtChars += e.text.length
     if (e.type === 'artifact_draft') console.log('E2E> draft', e.heading, e.markdown.length)
     if (e.type === 'tool_start') console.log('E2E> tool_start', e.call.name, JSON.stringify(e.call.args).slice(0, 120))
     if (e.type === 'tool_end') console.log('E2E> tool_end', e.name, e.error ? '(error)' : '', JSON.stringify(e.output.slice(0, 100)))
@@ -92,6 +96,7 @@ export async function runE2e() {
   console.log('E2E> final run_end:', JSON.stringify(evs.filter((e) => e.type === 'run_end').at(-1)), `${Math.round((Date.now() - t0) / 1000)}s`)
   console.log('E2E> reply:', JSON.stringify(evs.filter((e) => e.type === 'token').map((e: any) => e.text).join('').slice(0, 300)))
   for (const t of bm.list(th.id)) console.log('E2E> tab', t.id, JSON.stringify(t.title), t.url)
+  console.log('E2E> streamed: thought chars', thoughtChars, '| summary chars', summaryChars)
   bm.destroy()
   app.exit(0)
 }

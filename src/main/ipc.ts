@@ -33,7 +33,7 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
       const fp = (ev.call.args as any)?.file_path
       if (typeof fp === 'string') tracker.snapshot(threadId, settings.workspace, fp)
     }
-    if (ev.type !== 'artifact_draft' && ev.type !== 'usage' && ev.type !== 'compacting' && ev.type !== 'title') threads.appendEvent(threadId, ev)
+    if (ev.type !== 'artifact_draft' && ev.type !== 'usage' && ev.type !== 'compacting' && ev.type !== 'summary_token' && ev.type !== 'title') threads.appendEvent(threadId, ev)
     if (!e.sender.isDestroyed()) e.sender.send('agent:event', { threadId, event: ev } satisfies ThreadEvent)
   }
   const titled = new Set<string>()

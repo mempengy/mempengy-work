@@ -9,8 +9,10 @@ export type AgentEvent =
   | { type: 'artifact_draft'; artifactId?: number; heading: string; markdown: string } // a section being written, before the tool call completes; not persisted
   | { type: 'usage'; input: number; limit: number } // tokens sent on the latest model call, and the model's window
   | { type: 'title'; title: string } // the thread got a written title (not saved)
+  | { type: 'thought'; ns: string[]; text: string } // the model's reasoning, as it streams
+  | { type: 'summary_token'; text: string } // the summary of older messages, as it is written (not saved)
   | { type: 'compacting' } // a summary is being written (not saved)
-  | { type: 'compacted'; before?: number } // older messages were summarized to make room
+  | { type: 'compacted'; summary?: string } // older messages were summarized to make room
   | { type: 'todos'; todos: { content: string; status: 'pending' | 'in_progress' | 'completed' }[] }
   | { type: 'ask'; callId: string; questions: AskQuestion[] } // the agent is waiting for the user's choices
   | { type: 'answered'; callId: string; answers: AskAnswer[] | null } // null: the user skipped

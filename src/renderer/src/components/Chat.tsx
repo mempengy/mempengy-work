@@ -23,14 +23,14 @@ import {
   Quote as QuoteIcon,
   X
 } from 'lucide-preact'
-import type { ComponentChildren } from 'preact'
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { createContext, type ComponentChildren } from 'preact'
+import { useContext, useEffect, useRef, useState } from 'preact/hooks'
 import { PROVIDERS } from '../../../shared/ipc'
 import { PERMISSION_MODES, type Decision } from '../../../shared/events'
 import { groupBlocks, summarize } from '@/groups'
 import { addFiles, pending, releasePending, removePending, sizeLabel, thumbOf, type Attachment } from '@/attachments'
 import { addQuote, clearQuotes, quotes, removeQuote, splitQuotes, withQuotes } from '@/quotes'
-import { answerQuestions, decide, sendMessage, stateOf, stopRun } from '@/agent'
+import { answerQuestions, decide, sendMessage, stateOf, states, stopRun } from '@/agent'
 import { activeId, baseName, invoke, modelKey, providerLabel, settings, settingsOpen, threads, updateSettings, pickWorkspace } from '@/state'
 import { pendingApproval, type Block, type Request } from '@/transcript'
 import { cn } from '@/lib/utils'
@@ -116,6 +116,13 @@ function toolInput(name: string, args: Record<string, unknown>) {
 }
 
 // ---------- blocks ----------
+/**
+ * Blocks with an id at or below this were already on screen when the chat was opened. They appear at once; only blocks that
+ * arrive afterwards fade in, so switching chats looks the same every time.
+ */
+const Calm = createContext(0)
+const useEnter = (id: number, cls = 'enter') => (useContext(Calm) >= id ? '' : cls)
+
 function Thumb({ id, name, class: cls }: { id: string; name: string; class?: string }) {
   const [src, setSrc] = useState<string | null>(null)
   useEffect(() => void thumbOf(id).then(setSrc), [id])
@@ -139,10 +146,10 @@ function AttachChip({ a, preview, onRemove }: { a: Attachment; preview?: string;
   )
 }
 
-function UserMsg({ text, attachments }: { text: string; attachments?: Attachment[] }) {
+function UserMsg({ id, text, attachments }: { id: number; text: string; attachments?: Attachment[] }) {
   const { quotes: qs, question } = splitQuotes(text)
   return (
-    <div class="enter ml-auto flex max-w-[80%] flex-col items-end gap-1.5">
+    <div class={cn(useEnter(id), 'ml-auto flex max-w-[80%] flex-col items-end gap-1.5')}>
       {attachments && attachments.length > 0 && (
         <div class="flex flex-wrap justify-end gap-1.5">
           {attachments.map((a) => (a.kind === 'image' ? <Thumb key={a.id} id={a.id} name={a.name} class="max-h-40 max-w-64 rounded-xl border" /> : <AttachChip key={a.id} a={a} />))}
@@ -195,7 +202,7 @@ function QuoteOnSelect({ root, onAdd }: { root: { current: HTMLElement | null };
 
 function TextBlock({ b }: { b: Extract<Block, { kind: 'text' }> }) {
   return (
-    <div class="enter">
+    <div class={useEnter(b.id)}>
       <Markdown text={b.text} streaming={b.streaming} />
     </div>
   )
@@ -209,7 +216,7 @@ function ToolCard({ b }: { b: Extract<Block, { kind: 'tool' }> }) {
   const output = b.output ? (b.output.length > 2000 ? b.output.slice(0, 2000) + '\n… (truncated)' : b.output) : ''
   const hasBody = !!(input || output)
   return (
-    <div class={cn('enter', b.sub && 'ml-5')}>
+    <div class={cn(useEnter(b.id), b.sub && 'ml-5')}>
       <button
         class="group flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-[13px] text-muted-foreground transition-colors hover:text-foreground"
         onClick={() => hasBody && setOpen((o) => !o)}
@@ -244,7 +251,7 @@ function ToolGroup({ tools }: { tools: Extract<Block, { kind: 'tool' }>[] }) {
   const m = current ? toolMeta(current.name, current.args, true) : null
   const failed = tools.some((t) => t.state === 'error')
   return (
-    <div class="enter">
+    <div class={useEnter(tools[0].id)}>
       <button
         class="group flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-[13px] text-muted-foreground transition-colors hover:text-foreground"
         onClick={() => {
@@ -277,7 +284,7 @@ function ToolGroup({ tools }: { tools: Extract<Block, { kind: 'tool' }>[] }) {
 function PlanCard({ b }: { b: Extract<Block, { kind: 'plan' }> }) {
   const done = b.todos.filter((t) => t.status === 'completed').length
   return (
-    <div class="enter rounded-lg border bg-card p-3">
+    <div class={cn(useEnter(b.id), 'rounded-lg border bg-card p-3')}>
       <div class="mb-2.5 flex items-center gap-2">
         <ListChecks size={14} class="text-primary" />
         <span class="font-medium">Plan</span>
@@ -310,7 +317,7 @@ function PlanCard({ b }: { b: Extract<Block, { kind: 'plan' }> }) {
 function AskSummary({ b }: { b: Extract<Block, { kind: 'ask' }> }) {
   if (b.status === 'pending') return null // the live question floats above the composer instead
   return (
-    <div class="enter-soft rounded-lg border border-dashed px-3 py-2 text-[12.5px]">
+    <div class={cn(useEnter(b.id, 'enter-soft'), 'rounded-lg border border-dashed px-3 py-2 text-[12.5px]')}>
       <div class="mb-1 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
         <CircleHelp size={12} /> {b.status === 'skipped' ? 'Questions skipped' : 'You answered'}
       </div>
@@ -462,7 +469,7 @@ function ApprovalCard({ b }: { b: Extract<Block, { kind: 'approval' }> }) {
     send([{ type: 'edit', args }])
   }
   return (
-    <div class={cn('enter rounded-lg border p-3 transition-colors duration-500', pending ? 'border-warning/50 bg-warning/10' : b.status === 'rejected' ? 'border-danger/40 bg-danger/5' : 'border-success/40 bg-success/5')}>
+    <div class={cn(useEnter(b.id), 'rounded-lg border p-3 transition-colors duration-500', pending ? 'border-warning/50 bg-warning/10' : b.status === 'rejected' ? 'border-danger/40 bg-danger/5' : 'border-success/40 bg-success/5')}>
       <div class="flex items-center gap-2 font-medium">
         {pending ? <ShieldAlert size={15} class="text-warning" /> : b.status === 'rejected' ? <ShieldAlert size={15} class="text-danger" /> : <AnimatedCheck size={15} class="text-success" />}
         {label}
@@ -512,12 +519,65 @@ interface Command {
 }
 const COMMANDS: Command[] = [{ name: '/compact', hint: 'Summarize earlier messages now to free up space' }]
 
-function CompactNote() {
+/** Streaming text that opens while it is written and folds away when done, unless the user opened or closed it themselves. */
+function Stream({ text, streaming, label, doneLabel, id, children }: { text: string; streaming: boolean; label: string; doneLabel: string; id: number; children?: ComponentChildren }) {
+  const [open, setOpen] = useState(streaming)
+  const touched = useRef(false)
+  const body = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!streaming && !touched.current) setOpen(false)
+  }, [streaming])
+  useEffect(() => {
+    if (streaming && body.current) body.current.scrollTop = body.current.scrollHeight // follow the newest words
+  }, [text, streaming])
   return (
-    <div class="enter flex items-center gap-3 py-1 text-[11.5px] text-muted-foreground">
-      <span class="h-px flex-1 bg-border" />
-      <span title="Older messages were summarized so the conversation fits the model's context window. The full history is still here.">Earlier messages summarized</span>
-      <span class="h-px flex-1 bg-border" />
+    <div class={useEnter(id)}>
+      <button type="button" aria-expanded={open} onClick={() => ((touched.current = true), setOpen(!open))} class="group flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground">
+        <ChevronRight size={12} class={cn('transition-transform duration-200', open && 'rotate-90')} />
+        {streaming ? <span class="shimmer font-medium">{label}</span> : <span>{doneLabel}</span>}
+      </button>
+      <Collapse open={open}>
+        <div ref={body} class="mt-1.5 max-h-56 select-text overflow-y-auto whitespace-pre-wrap border-l-2 pl-3 text-xs leading-relaxed text-muted-foreground">
+          {text}
+          {streaming && <Caret />}
+        </div>
+        {children}
+      </Collapse>
+    </div>
+  )
+}
+
+function ThoughtBlock({ b }: { b: Extract<Block, { kind: 'thought' }> }) {
+  const secs = b.ms ? Math.round(b.ms / 1000) : 0
+  return <Stream id={b.id} text={b.text} streaming={b.streaming} label="Thinking" doneLabel={secs >= 2 ? `Thought for ${secs}s` : 'Thought'} />
+}
+
+function CompactNote({ b }: { b: Extract<Block, { kind: 'compacted' }> }) {
+  const [open, setOpen] = useState(false)
+  const enter = useEnter(b.id)
+  if (b.streaming) return <Stream id={b.id} text={b.summary ?? ''} streaming label="Summarizing our conversation" doneLabel="Earlier messages summarized" />
+  return (
+    <div class={enter}>
+      <div class="flex items-center gap-3 py-1 text-[11.5px] text-muted-foreground">
+        <span class="h-px flex-1 bg-border" />
+        <button
+          type="button"
+          disabled={!b.summary}
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          title="Older messages were summarized so the conversation fits the model's context window. The full history is still here."
+          class="flex items-center gap-1 transition-colors enabled:hover:text-foreground"
+        >
+          Earlier messages summarized
+          {b.summary && <ChevronRight size={11} class={cn('transition-transform duration-200', open && 'rotate-90')} />}
+        </button>
+        <span class="h-px flex-1 bg-border" />
+      </div>
+      {b.summary && (
+        <Collapse open={open}>
+          <div class="mb-1 max-h-56 select-text overflow-y-auto whitespace-pre-wrap rounded-lg bg-muted/50 px-3 py-2 text-xs leading-relaxed text-muted-foreground">{b.summary}</div>
+        </Collapse>
+      )}
     </div>
   )
 }
@@ -564,9 +624,9 @@ function ContextMeter({ used, limit, onCompact, disabled }: { used: number; limi
   )
 }
 
-function ErrorCard({ message }: { message: string }) {
+function ErrorCard({ id, message }: { id: number; message: string }) {
   return (
-    <div class="enter flex items-start gap-2 rounded-lg border border-danger/40 bg-danger/5 p-3">
+    <div class={cn(useEnter(id), 'flex items-start gap-2 rounded-lg border border-danger/40 bg-danger/5 p-3')}>
       <TriangleAlert size={15} class="mt-0.5 shrink-0 text-danger" />
       <span class="select-text whitespace-pre-wrap text-[13px]">{message}</span>
     </div>
@@ -666,17 +726,27 @@ const CHIP = {
 export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: { sidebarOpen: boolean; paneOpen: boolean; onToggleSidebar: () => void; onTogglePane: () => void }) {
   const id = activeId.value
   const st = stateOf(id)
+  // What was already in the chat when it was opened shows at once; see Calm.
+  const calm = useRef<{ id: string | null; seq: number | null }>({ id: null, seq: null })
+  if (calm.current.id !== id) calm.current = { id, seq: null }
+  const loaded = id ? states.value[id] : undefined
+  if (calm.current.seq === null && loaded) calm.current.seq = loaded.status === 'running' && loaded.blocks.length <= 1 ? 0 : loaded.seq // a message just sent in a new chat still animates in
+  const calmSeq = calm.current.seq ?? 0
   const { ref: scroller, follow } = useStickToBottom<HTMLDivElement>()
   const [draft, setDraft] = useState('')
   const input = useRef<HTMLTextAreaElement>(null)
   const picker = useRef<HTMLInputElement>(null)
   const [over, setOver] = useState(false)
   const title = threads.value.find((t) => t.id === id)?.title ?? 'New task'
+  // The title fades only when it changes within the same chat (a written title replaces the first one), not when switching chats.
+  const lastTitle = useRef({ id, title })
+  const titleChanged = lastTitle.current.id === id && lastTitle.current.title !== title
+  lastTitle.current = { id, title }
 
   const running = st.status === 'running'
   const last = st.blocks[st.blocks.length - 1]
   const anyToolRunning = st.blocks.some((b) => b.kind === 'tool' && b.state === 'running')
-  const thinking = running && !anyToolRunning && !(last?.kind === 'text' && last.streaming)
+  const thinking = running && !anyToolRunning && !(last?.kind === 'text' && last.streaming) && !(last?.kind === 'thought' && last.streaming) && !(last?.kind === 'compacted' && last.streaming)
   const hasAssistant = st.blocks.some((b) => b.kind !== 'user')
   const pendingAsk = [...st.blocks].reverse().find((b): b is Extract<Block, { kind: 'ask' }> => b.kind === 'ask' && b.status === 'pending')
   const asking = !!pendingAsk
@@ -748,7 +818,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
             <PanelLeft size={15} />
           </Button>
         </Tip>
-        <span key={title} class="enter-soft truncate font-medium">{title}</span>
+        <span key={title} class={cn('truncate font-medium', titleChanged && 'enter-soft')}>{title}</span>
         {chip && (
           <span key={chip} class={cn('enter-soft flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium', CHIP[chip][1])}>
             {(chip === 'working' || chip === 'thinking' || chip === 'summarizing') && <span class="size-1.5 animate-pulse rounded-full bg-current" />}
@@ -777,9 +847,10 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
             </div>
           </div>
         ) : (
-          <div class="mx-auto flex max-w-3xl flex-col gap-3 px-6 py-6">
+          <Calm.Provider value={calmSeq}>
+          <div key={id} class="mx-auto flex max-w-3xl flex-col gap-3 px-6 py-6">
             {groupBlocks(st.blocks).map((it) =>
-              it.kind === 'group' ? <ToolGroup key={it.id} tools={it.tools} /> : ((b) => b.kind === 'user' ? <UserMsg key={b.id} text={b.text} attachments={b.attachments} /> : b.kind === 'text' ? <TextBlock key={b.id} b={b} /> : b.kind === 'tool' ? <ToolCard key={b.id} b={b} /> : b.kind === 'plan' ? <PlanCard key={b.id} b={b} /> : b.kind === 'approval' ? <ApprovalCard key={b.id} b={b} /> : b.kind === 'compacted' ? <CompactNote key={b.id} /> : b.kind === 'ask' ? <AskSummary key={b.id} b={b} /> : <ErrorCard key={b.id} message={b.message} />)(it.b)
+              it.kind === 'group' ? <ToolGroup key={it.id} tools={it.tools} /> : ((b) => b.kind === 'user' ? <UserMsg key={b.id} id={b.id} text={b.text} attachments={b.attachments} /> : b.kind === 'text' ? <TextBlock key={b.id} b={b} /> : b.kind === 'tool' ? <ToolCard key={b.id} b={b} /> : b.kind === 'plan' ? <PlanCard key={b.id} b={b} /> : b.kind === 'approval' ? <ApprovalCard key={b.id} b={b} /> : b.kind === 'thought' ? <ThoughtBlock key={b.id} b={b} /> : b.kind === 'compacted' ? <CompactNote key={b.id} b={b} /> : b.kind === 'ask' ? <AskSummary key={b.id} b={b} /> : <ErrorCard key={b.id} id={b.id} message={b.message} />)(it.b)
             )}
             {st.status === 'stopped' && (
               <div class="enter flex items-center gap-2 text-xs text-muted-foreground">
@@ -799,6 +870,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
               </p>
             )}
           </div>
+          </Calm.Provider>
         )}
       </div>
 

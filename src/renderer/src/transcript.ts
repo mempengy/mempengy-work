@@ -13,7 +13,8 @@ export type Block =
   | { id: number; kind: 'plan'; todos: Todo[] }
   | { id: number; kind: 'approval'; requests: Request[]; status: 'pending' | 'approved' | 'rejected' | 'edited' }
   | { id: number; kind: 'ask'; callId: string; questions: AskQuestion[]; answers?: AskAnswer[] | null; status: 'pending' | 'answered' | 'skipped' }
-  | { id: number; kind: 'compacted' }
+  | { id: number; kind: 'thought'; text: string; streaming: boolean; startedAt: number; ms?: number }
+  | { id: number; kind: 'compacted'; summary?: string; streaming?: boolean; startedAt?: number }
   | { id: number; kind: 'error'; message: string }
 
 export type Status = 'idle' | 'running' | 'approval' | 'stopped' | 'error'
@@ -32,6 +33,10 @@ export const emptyState = (): TState => ({ blocks: [], status: 'idle', seq: 0 })
 const closeText = (s: TState) => {
   const l = s.blocks[s.blocks.length - 1]
   if (l?.kind === 'text') l.streaming = false
+  if (l?.kind === 'thought' && l.streaming) {
+    l.streaming = false
+    l.ms = Date.now() - l.startedAt
+  }
 }
 
 /** Pure reducer: a transcript is just a fold over persisted items followed by live events. */
@@ -48,13 +53,42 @@ export function applyEvent(prev: TState, ev: AgentEvent): TState {
     case 'compacting':
       s.compacting = true
       break
-    case 'compacted':
-      s.compacting = false
-      s.blocks.push({ id: id(), kind: 'compacted' })
+    case 'thought': {
+      if (ev.ns.length) break
+      const l = s.blocks[s.blocks.length - 1]
+      if (l?.kind === 'thought' && l.streaming) l.text += ev.text
+      else {
+        closeText(s)
+        s.blocks.push({ id: id(), kind: 'thought', text: ev.text, streaming: true, startedAt: Date.now() })
+      }
       break
+    }
+    case 'summary_token': {
+      s.compacting = true
+      const l = s.blocks[s.blocks.length - 1]
+      if (l?.kind === 'compacted' && l.streaming) l.summary = (l.summary ?? '') + ev.text
+      else {
+        closeText(s)
+        s.blocks.push({ id: id(), kind: 'compacted', summary: ev.text, streaming: true, startedAt: Date.now() })
+      }
+      break
+    }
+    case 'compacted': {
+      s.compacting = false
+      const live = [...s.blocks].reverse().find((b) => b.kind === 'compacted' && b.streaming)
+      if (live?.kind === 'compacted') {
+        live.streaming = false
+        live.summary = ev.summary ?? live.summary
+      } else {
+        closeText(s)
+        s.blocks.push({ id: id(), kind: 'compacted', summary: ev.summary })
+      }
+      break
+    }
     case 'token': {
       if (ev.ns.length) break // subagent chatter stays inside the subagent
       const l = s.blocks[s.blocks.length - 1]
+      if (l?.kind === 'thought') closeText(s) // the answer starts: the thought is done
       if (l?.kind === 'text' && l.streaming) l.text += ev.text
       else s.blocks.push({ id: id(), kind: 'text', text: ev.text, streaming: true })
       break

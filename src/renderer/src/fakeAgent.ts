@@ -21,6 +21,28 @@ const stream = (s: string): [number, AgentEvent][] => words(s).map((w, i) => [i 
 
 export function fakeSend(threadId: string, text: string) {
   ;(fakeItems[threadId] ??= []).push({ kind: 'user', text, at: Date.now() })
+  if (/\bthink\b/i.test(text)) {
+    const th = (s: string): [number, AgentEvent][] => s.split(/(?<= )/).map((w, i) => [i === 0 ? 300 : 45, { type: 'thought', ns: [], text: w }])
+    script(threadId, [
+      [200, { type: 'run_start', threadId }],
+      ...th('The user wants a quick comparison. I should check the three options, weigh price against features, and keep the answer short. Pricing first: the free tier matters most for small teams, then integrations, then support. '),
+      ...stream('**Short answer:** pick the middle plan. It covers integrations without the enterprise price. '),
+      [200, { type: 'run_end', threadId, reason: 'done' }]
+    ])
+    return
+  }
+  if (/\bsummarize demo\b/i.test(text)) {
+    const sm = (s: string): [number, AgentEvent][] => s.split(/(?<= )/).map((w, i) => [i === 0 ? 400 : 40, { type: 'summary_token', text: w }])
+    const summary = 'The user is comparing three calendar apps for a team. Decisions so far: audience is executives, format is a four-section brief, tone is concise. Open items: pricing table and a recommendation.'
+    script(threadId, [
+      [200, { type: 'run_start', threadId }],
+      ...sm(summary),
+      [300, { type: 'compacted', summary }],
+      ...stream('Done. I kept the decisions and open items. '),
+      [200, { type: 'run_end', threadId, reason: 'done' }]
+    ])
+    return
+  }
   if (/\bask me\b/i.test(text)) {
     script(threadId, [
       [200, { type: 'run_start', threadId }],
