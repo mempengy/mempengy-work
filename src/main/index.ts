@@ -14,6 +14,7 @@ import { registerIpc } from './ipc'
 import { Settings } from './settings'
 import { SqliteSaver } from './agent/checkpointer'
 import { McpManager } from './agent/mcp'
+import { SkillStore } from './skills'
 
 let browser: BrowserManager | undefined
 let threads: ThreadStore | undefined
@@ -69,11 +70,12 @@ app.whenReady().then(async () => {
   const artifacts = new ArtifactStore(threads.db)
   const comments = new CommentStore(threads.db)
   const attachments = new AttachmentStore(join(dir, 'attachments'))
+  const skills = new SkillStore(join(dir, 'skills'), () => settings.workspace, () => settings.disabledSkills, (ids) => settings.setDisabledSkills(ids))
   const mcp = new McpManager(join(dir, 'mcp.json'), { cipher, open: (url) => void shell.openExternal(url) })
   mcpManager = mcp
-  const agent = new AgentService((id) => resolveModel(id, settings) as any, () => [...browserTools(() => browser), ...artifactTools(artifacts, comments), ...askTools()], new SqliteSaver(threads.db), join(dir, 'spill'), () => settings.contextLimits, () => mcp.tools())
+  const agent = new AgentService((id) => resolveModel(id, settings) as any, () => [...browserTools(() => browser), ...artifactTools(artifacts, comments), ...askTools()], new SqliteSaver(threads.db), join(dir, 'spill'), () => settings.contextLimits, () => mcp.tools(), { instructions: () => settings.instructions, skillSources: () => skills.sources(), userSkillsDir: skills.userDir })
 
-  registerIpc({ settings, threads, artifacts, comments, attachments, agent, mcp, getBrowser: () => browser })
+  registerIpc({ settings, threads, artifacts, comments, attachments, agent, mcp, skills, getBrowser: () => browser })
   createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

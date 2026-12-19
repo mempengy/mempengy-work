@@ -28,6 +28,8 @@ export interface PublicSettings {
   recents: string[]
   contextLimits: Record<string, number>
   permissionMode: PermissionMode
+  /** Standing instructions that apply to every task. */
+  instructions: string
   encryptionAvailable: boolean
 }
 
@@ -64,6 +66,10 @@ export type McpAuthInput =
   | { type: 'client_credentials'; clientId: string; clientSecret: string; scope?: string; issuer?: string }
 export interface McpServerInput { target: string; secrets: { name: string; value: string }[]; auth?: McpAuthInput }
 
+/** A skill: a folder with a SKILL.md the agent reads when a task matches its description. */
+export interface SkillInfo { id: string; dir: string; name: string; description: string; source: 'user' | 'project'; enabled: boolean; error?: string }
+export interface ProjectInstructions { path: string; exists: boolean; content: string }
+
 export type SettingsPatch = Partial<Pick<PublicSettings, 'models' | 'activeModel' | 'permissionMode'>>
 
 /** The single source of truth for request/response IPC. Main implements it; preload and renderer call it. */
@@ -82,6 +88,16 @@ export interface IpcInvoke {
   'mcp:signin': (name: string) => McpServerInfo[]
   'mcp:cancelsignin': (name: string) => void
   'mcp:signout': (name: string) => McpServerInfo[]
+  'skills:list': () => SkillInfo[]
+  'skills:toggle': (id: string, enabled: boolean) => SkillInfo[]
+  'skills:read': (id: string) => string
+  'skills:import': () => SkillInfo[] | null
+  'skills:create': (name: string, description: string, body: string, where: 'user' | 'project') => SkillInfo[]
+  'skills:remove': (id: string) => SkillInfo[]
+  'skills:reveal': () => void
+  'instructions:setGlobal': (text: string) => PublicSettings
+  'instructions:project': () => ProjectInstructions | null
+  'instructions:saveProject': (content: string) => ProjectInstructions | null
   'files:tree': () => FileNode[]
   'files:changes': (threadId: string) => FileChange[]
   'artifacts:list': (threadId: string) => ArtifactSummary[]

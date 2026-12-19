@@ -1,6 +1,6 @@
 import { splitQuotes } from '../shared/quotes'
 import type { AttachmentStore } from './attachments'
-import { BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { BrowserWindow, dialog, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
 import type { AgentEvent, ThreadEvent } from '../shared/events'
 import type { Channel, IpcInvoke } from '../shared/ipc'
 import type { AgentService } from './agent/service'
@@ -11,6 +11,8 @@ import type { ArtifactStore } from './artifacts'
 import type { CommentStore } from './comments'
 import { ChangeTracker, listTree } from './files'
 import type { McpManager } from './agent/mcp'
+import type { SkillStore } from './skills'
+import { readProject, saveProject } from './instructions'
 import { ProviderError, listModels } from './agent/providers'
 
 interface Deps {
@@ -21,13 +23,14 @@ interface Deps {
   attachments: AttachmentStore
   agent: AgentService
   mcp: McpManager
+  skills: SkillStore
   getBrowser: () => BrowserManager | undefined
 }
 
 type Handlers = { [K in Channel]: (e: IpcMainInvokeEvent, ...a: Parameters<IpcInvoke[K]>) => ReturnType<IpcInvoke[K]> | Promise<ReturnType<IpcInvoke[K]>> }
 
 /** Registers every channel in the IpcInvoke contract. The mapped type makes a missing handler a compile error. */
-export function registerIpc({ settings, threads, artifacts, comments, attachments, agent, mcp, getBrowser }: Deps) {
+export function registerIpc({ settings, threads, artifacts, comments, attachments, agent, mcp, skills, getBrowser }: Deps) {
   // Persist every agent event, then forward it to the window that started the run.
   const tracker = new ChangeTracker()
   const emitter = (e: IpcMainInvokeEvent, threadId: string) => (ev: AgentEvent) => {
@@ -110,6 +113,43 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
       await mcp.reload()
       agent.invalidate()
       return mcp.list()
+    },
+    'skills:list': () => skills.list(),
+    'skills:toggle': (_e, id, on) => {
+      const r = skills.toggle(id, on)
+      agent.invalidate()
+      return r
+    },
+    'skills:read': (_e, id) => skills.read(id),
+    'skills:import': async (e) => {
+      const win = BrowserWindow.fromWebContents(e.sender)
+      const r = await dialog.showOpenDialog(win!, { title: 'Choose a skill folder', message: 'Choose a folder that contains a SKILL.md', properties: ['openDirectory'] })
+      if (r.canceled || !r.filePaths[0]) return null
+      const out = skills.importFolder(r.filePaths[0])
+      agent.invalidate()
+      return out
+    },
+    'skills:create': (_e, name, description, body, where) => {
+      const r = skills.create(name, description, body, where)
+      agent.invalidate()
+      return r
+    },
+    'skills:remove': (_e, id) => {
+      const r = skills.remove(id)
+      agent.invalidate()
+      return r
+    },
+    'skills:reveal': () => void shell.openPath(skills.userDir),
+    'instructions:setGlobal': (_e, text) => {
+      const r = settings.setInstructions(text)
+      agent.invalidate()
+      return r
+    },
+    'instructions:project': () => readProject(settings.workspace),
+    'instructions:saveProject': (_e, content) => {
+      saveProject(settings.workspace, content)
+      agent.invalidate()
+      return readProject(settings.workspace)
     },
     'files:tree': () => (settings.workspace ? listTree(settings.workspace) : []),
     'files:changes': (_e, id) => (settings.workspace ? tracker.changes(id, settings.workspace) : []),

@@ -20,6 +20,9 @@ interface Stored {
   /** Context window overrides by "provider:model", in tokens. */
   contextLimits: Record<string, number>
   permissionMode: PermissionMode
+  instructions: string
+  /** Skill ids ("user:name" / "project:name") the user switched off. */
+  disabledSkills: string[]
 }
 
 const DEFAULTS: Stored = {
@@ -29,7 +32,9 @@ const DEFAULTS: Stored = {
   workspace: null,
   recents: [],
   contextLimits: {},
-  permissionMode: 'ask'
+  permissionMode: 'ask',
+  instructions: '',
+  disabledSkills: []
 }
 
 function atomicWrite(file: string, data: string, mode?: number) {
@@ -115,6 +120,23 @@ export class Settings {
     return this.public()
   }
 
+  get instructions() {
+    return this.data.instructions
+  }
+  setInstructions(text: string) {
+    if (text.length > 20_000) throw new Error('Keep it under 20,000 characters.')
+    this.data.instructions = text
+    this.save()
+    return this.public()
+  }
+  get disabledSkills() {
+    return this.data.disabledSkills
+  }
+  setDisabledSkills(ids: string[]) {
+    this.data.disabledSkills = ids
+    this.save()
+  }
+
   get ollamaUrl() {
     return this.data.ollamaUrl
   }
@@ -168,6 +190,7 @@ export class Settings {
 
   public(): PublicSettings {
     const keys = Object.fromEntries(PROVIDERS.map((p) => [p.id, !!this.secrets[p.id]])) as Record<ProviderId, boolean>
-    return { keys, ...this.data, encryptionAvailable: this.cipher.available() }
+    const { disabledSkills: _d, ...visible } = this.data
+    return { keys, ...visible, encryptionAvailable: this.cipher.available() }
   }
 }

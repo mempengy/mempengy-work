@@ -1,10 +1,10 @@
 import * as D from '@radix-ui/react-dialog'
 import * as T from '@radix-ui/react-tabs'
-import { AlertCircle, Check, ChevronDown, Cpu, ExternalLink, KeyRound, LogOut, Plug, Plus, RefreshCw, ShieldCheck, SlidersHorizontal, Trash2, X } from 'lucide-preact'
-import type { ComponentChildren } from 'preact'
+import { AlertCircle, Check, ChevronDown, Cpu, ExternalLink, FolderInput, FolderOpen, KeyRound, LogOut, Plug, Plus, RefreshCw, ScrollText, ShieldCheck, SlidersHorizontal, Sparkles, Trash2, X } from 'lucide-preact'
+import { Fragment, type ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { PROVIDERS, type McpServerInfo, type ProviderId } from '../../../shared/ipc'
-import { clearKey, connectOllama, invoke, modelKey, notice, saveKey, settings, settingsOpen, settingsTab, updateSettings } from '@/state'
+import { PROVIDERS, type McpServerInfo, type ProjectInstructions, type ProviderId, type SkillInfo } from '../../../shared/ipc'
+import { baseName, clearKey, connectOllama, invoke, modelKey, notice, saveKey, settings, settingsOpen, settingsTab, updateSettings } from '@/state'
 import { overlays } from '@/layout'
 import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
@@ -12,10 +12,12 @@ import { Button } from './ui/button'
 const field = 'h-9 w-full rounded-md border bg-card px-3 text-[13px] outline-none transition-shadow placeholder:text-muted-foreground/70 focus:ring-2 focus:ring-ring disabled:opacity-50'
 
 const TABS = [
-  { id: 'providers', label: 'Providers', icon: KeyRound, blurb: 'Connect the services that supply models. Keys never leave this Mac.' },
-  { id: 'models', label: 'Models', icon: Cpu, blurb: 'Choose which model Pengy uses by default.' },
-  { id: 'connectors', label: 'Connectors', icon: Plug, blurb: 'Give Pengy more tools by connecting MCP servers.' },
-  { id: 'advanced', label: 'Advanced', icon: SlidersHorizontal, blurb: 'Fine-tune how long conversations are handled.' }
+  { id: 'providers', group: 'Models', label: 'Providers', icon: KeyRound, blurb: 'Connect the services that supply models. Keys never leave this Mac.' },
+  { id: 'models', group: 'Models', label: 'Models', icon: Cpu, blurb: 'Choose which model Pengy uses by default.' },
+  { id: 'connectors', group: 'Capabilities', label: 'Connectors', icon: Plug, blurb: 'Give Pengy more tools by connecting MCP servers.' },
+  { id: 'skills', group: 'Capabilities', label: 'Skills', icon: Sparkles, blurb: 'Reusable know-how Pengy picks up when a task calls for it.' },
+  { id: 'instructions', group: 'Personalize', label: 'Instructions', icon: ScrollText, blurb: 'Tell Pengy how you like to work. It follows this in every task.' },
+  { id: 'advanced', group: 'System', label: 'Advanced', icon: SlidersHorizontal, blurb: 'Fine-tune how long conversations are handled.' }
 ] as const
 
 /** Radix closes the whole dialog on Esc; inside an inline editor Esc should only close the editor. */
@@ -551,6 +553,271 @@ function Connectors() {
   )
 }
 
+
+/** An on/off switch with proper semantics, for lists where each row can be turned on or off. */
+function Switch({ on, onChange, label, disabled }: { on: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
+  return (
+    <button role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)} class={cn('relative h-5 w-9 shrink-0 rounded-full border transition-colors disabled:opacity-40', on ? 'border-primary bg-primary' : 'bg-muted')}>
+      <span class={cn('absolute left-0.5 top-0.5 h-3.5 w-3.5 rounded-full bg-white shadow transition-transform duration-200 ease-[var(--ease)]', on && 'translate-x-4')} />
+    </button>
+  )
+}
+
+const area = 'w-full resize-y rounded-md border bg-card px-3 py-2 text-[13px] leading-relaxed outline-none transition-shadow placeholder:text-muted-foreground/70 focus:ring-2 focus:ring-ring'
+
+function SkillRow({ k, busy, onToggle, onRemove }: { k: SkillInfo; busy: boolean; onToggle: (on: boolean) => void; onRemove: () => void }) {
+  const [open, setOpen] = useState(false)
+  const [body, setBody] = useState<string | null>(null)
+  const toggleOpen = () => {
+    setOpen(!open)
+    if (body === null) void invoke('skills:read', k.id).then(setBody).catch(() => setBody(''))
+  }
+  return (
+    <div class="rounded-lg border bg-card">
+      <div class="flex items-start gap-3 px-3.5 py-3">
+        <div class={cn('mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md', k.enabled ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground')}>
+          <Sparkles size={15} />
+        </div>
+        <button class="min-w-0 flex-1 text-left" onClick={toggleOpen} aria-expanded={open}>
+          <div class={cn('truncate text-[13px] font-medium', !k.enabled && 'text-muted-foreground')}>{k.name}</div>
+          {k.error ? <div class="mt-0.5 text-xs text-danger">{k.error}</div> : <div class={cn('mt-0.5 text-xs text-muted-foreground', !open && 'line-clamp-2')}>{k.description}</div>}
+        </button>
+        <div class="flex shrink-0 items-center gap-2 pt-0.5">
+          {!k.error && <Switch on={k.enabled} onChange={onToggle} label={`Use ${k.name}`} disabled={busy} />}
+          <ConfirmRemove label={`Delete ${k.name}`} disabled={busy} onConfirm={onRemove} />
+        </div>
+      </div>
+      {open && (
+        <div class="enter-soft border-t px-3.5 py-3">
+          <div class="mb-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">SKILL.md</div>
+          <pre class="max-h-64 select-text overflow-auto whitespace-pre-wrap rounded-md bg-muted p-2.5 font-mono text-xs">{body ?? 'Loading…'}</pre>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Skills() {
+  const s = settings.value!
+  const [list, setList] = useState<SkillInfo[] | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const [making, setMaking] = useState(false)
+  const [name, setName] = useState('')
+  const [desc, setDesc] = useState('')
+  const [text, setText] = useState('')
+  const [where, setWhere] = useState<'user' | 'project'>('user')
+  const run = async (p: Promise<SkillInfo[] | null>) => {
+    setBusy(true)
+    setErr('')
+    try {
+      const r = await p
+      if (r) setList(r)
+      return r !== null
+    } catch (e) {
+      setErr(errText(e))
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+  useEffect(() => void run(invoke('skills:list')), [s.workspace])
+  const create = async () => {
+    if (await run(invoke('skills:create', name.trim(), desc, text, where))) {
+      setName('')
+      setDesc('')
+      setText('')
+      setMaking(false)
+    }
+  }
+  const project = list?.filter((k) => k.source === 'project') ?? []
+  const mine = list?.filter((k) => k.source === 'user') ?? []
+  const group = (title: string, hint: string | null, items: SkillInfo[]) =>
+    items.length > 0 && (
+      <section>
+        <h4 class="mb-1.5 px-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+          {title} {hint && <span class="font-normal normal-case tracking-normal">· {hint}</span>}
+        </h4>
+        <div class="grid gap-2">
+          {items.map((k) => (
+            <SkillRow key={k.id} k={k} busy={busy} onToggle={(on) => void run(invoke('skills:toggle', k.id, on))} onRemove={() => void run(invoke('skills:remove', k.id))} />
+          ))}
+        </div>
+      </section>
+    )
+  return (
+    <div class="grid gap-5">
+      {list !== null && (
+        <div class="flex flex-wrap items-center gap-2">
+          <Button size="sm" onClick={() => setMaking(!making)} aria-expanded={making}>
+            <Plus size={13} /> New skill
+          </Button>
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => void run(invoke('skills:import'))}>
+            <FolderInput size={13} /> Import folder…
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => void invoke('skills:reveal')}>
+            <FolderOpen size={13} /> Open skills folder
+          </Button>
+        </div>
+      )}
+      {making && (
+        <div class="enter-soft grid gap-3 rounded-lg border bg-card p-3.5">
+          <div class="grid grid-cols-[11rem_1fr] gap-2">
+            <Label text="Name">
+              <input class={field} placeholder="weekly-report" spellcheck={false} value={name} onInput={(e) => setName((e.target as HTMLInputElement).value.toLowerCase().replace(/\s+/g, '-'))} />
+            </Label>
+            <Label text="When should Pengy use it?">
+              <input class={field} placeholder="Use when the user asks for a weekly status report" value={desc} onInput={(e) => setDesc((e.target as HTMLInputElement).value)} />
+            </Label>
+          </div>
+          <Label text="What should it do?" hint="(steps, rules, examples)">
+            <textarea class={cn(area, 'h-32')} placeholder={'# Weekly report\n\n1. Start with wins.\n2. Then risks and blockers.\n3. End with next steps.'} value={text} onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} />
+          </Label>
+          <div class="flex flex-wrap items-center gap-3">
+            <div role="radiogroup" aria-label="Where to keep it" class="flex gap-1.5">
+              {([['user', 'For me, everywhere'], ['project', `Only in ${baseName(s.workspace) ?? 'this folder'}`]] as const).map(([id, label]) => (
+                <button key={id} role="radio" aria-checked={where === id} disabled={id === 'project' && !s.workspace} class={cn('h-7 rounded-md border px-2.5 text-xs transition-colors disabled:opacity-40', where === id ? 'border-primary bg-primary/10 font-medium text-primary' : 'hover:bg-accent')} onClick={() => setWhere(id)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div class="ml-auto flex gap-2">
+              <Button variant="ghost" onClick={() => (setMaking(false), setErr(''))}>
+                Cancel
+              </Button>
+              <Button disabled={busy || !name.trim() || !desc.trim()} onClick={create}>
+                Create skill
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+      {err && (
+        <div role="alert" class="flex items-start gap-1.5 rounded-md bg-danger/10 px-2.5 py-2 text-xs text-danger">
+          <AlertCircle size={13} class="mt-px shrink-0" />
+          <span class="select-text break-words">{err}</span>
+        </div>
+      )}
+      {list === null && busy && <div class="py-6 text-center text-xs text-muted-foreground">Loading skills…</div>}
+      {list?.length === 0 && !making && (
+        <div class="flex flex-col items-center gap-3 rounded-lg border border-dashed px-6 py-10 text-center">
+          <Sparkles size={22} class="text-muted-foreground" />
+          <div>
+            <div class="text-[13px] font-medium">No skills yet</div>
+            <div class="mx-auto mt-0.5 max-w-sm text-xs text-muted-foreground">A skill is a short set of instructions for one kind of job, such as writing a report your way. Pengy sees each skill's description and opens the full text only when a task matches.</div>
+          </div>
+        </div>
+      )}
+      {group(`In ${baseName(s.workspace) ?? 'this folder'}`, 'travels with the project', project)}
+      {group('Yours', 'available in every folder', mine)}
+      {!!list?.length && <p class="px-1 text-xs text-muted-foreground">Skills you turn off stay installed but are hidden from Pengy. Changes apply from your next message.</p>}
+    </div>
+  )
+}
+
+function Instructions() {
+  const s = settings.value!
+  const [saved, setSaved] = useState(s.instructions)
+  const [draft, setDraft] = useState(s.instructions)
+  const [proj, setProj] = useState<ProjectInstructions | null | undefined>(undefined)
+  const [pdraft, setPdraft] = useState('')
+  const [busy, setBusy] = useState<'g' | 'p' | null>(null)
+  const [err, setErr] = useState('')
+  const [flash, setFlash] = useState<'g' | 'p' | null>(null)
+  useEffect(() => {
+    void invoke('instructions:project').then((p) => (setProj(p), setPdraft(p?.content ?? '')))
+  }, [s.workspace])
+  const done = (w: 'g' | 'p') => (setFlash(w), setTimeout(() => setFlash(null), 1600))
+  const saveGlobal = async () => {
+    setBusy('g')
+    setErr('')
+    try {
+      settings.value = await invoke('instructions:setGlobal', draft)
+      setSaved(draft)
+      done('g')
+    } catch (e) {
+      setErr(errText(e))
+    } finally {
+      setBusy(null)
+    }
+  }
+  const saveProject = async () => {
+    setBusy('p')
+    setErr('')
+    try {
+      const r = await invoke('instructions:saveProject', pdraft)
+      setProj(r)
+      setPdraft(r?.content ?? pdraft)
+      done('p')
+    } catch (e) {
+      setErr(errText(e))
+    } finally {
+      setBusy(null)
+    }
+  }
+  const submitKey = (fn: () => void) => (e: KeyboardEvent) => (e.metaKey || e.ctrlKey) && e.key === 'Enter' && (e.preventDefault(), fn())
+  const gDirty = draft !== saved
+  const pDirty = pdraft !== (proj?.content ?? '')
+  const bar = (dirty: boolean, which: 'g' | 'p', onSave: () => void, onDiscard: () => void) => (
+    <div class="mt-2 flex h-7 items-center gap-2">
+      {flash === which ? (
+        <span class="flex items-center gap-1 text-xs text-success">
+          <Check size={13} class="pop" /> Saved
+        </span>
+      ) : (
+        <>
+          <Button size="sm" disabled={!dirty || busy !== null} onClick={onSave}>
+            {busy === which ? 'Saving…' : 'Save'}
+          </Button>
+          {dirty && (
+            <Button size="sm" variant="ghost" onClick={onDiscard}>
+              Discard
+            </Button>
+          )}
+          {dirty && <span class="text-xs text-muted-foreground">⌘↵ to save</span>}
+        </>
+      )}
+    </div>
+  )
+  return (
+    <div class="grid gap-7">
+      {err && (
+        <div role="alert" class="flex items-start gap-1.5 rounded-md bg-danger/10 px-2.5 py-2 text-xs text-danger">
+          <AlertCircle size={13} class="mt-px shrink-0" />
+          <span class="select-text break-words">{err}</span>
+        </div>
+      )}
+      <section>
+        <div class="flex items-baseline justify-between">
+          <h4 class="text-[13px] font-medium">For every task</h4>
+          <span class={cn('text-xs tabular-nums', draft.length > 20_000 ? 'text-danger' : 'text-muted-foreground')}>{draft.length.toLocaleString()} / 20,000</span>
+        </div>
+        <p class="mb-2 mt-0.5 text-xs text-muted-foreground">Your role, tone, and anything you would otherwise repeat. Applies in every folder.</p>
+        <textarea class={cn(area, 'h-40')} aria-label="Instructions for every task" placeholder={'I am a product manager. Keep answers short and lead with the conclusion.\nUse plain language, no jargon.\nAsk before sending anything outside this Mac.'} value={draft} onInput={(e) => setDraft((e.target as HTMLTextAreaElement).value)} onKeyDown={submitKey(saveGlobal)} />
+        {bar(gDirty && draft.length <= 20_000, 'g', saveGlobal, () => setDraft(saved))}
+      </section>
+      <section>
+        <div class="flex items-baseline justify-between">
+          <h4 class="text-[13px] font-medium">For {baseName(s.workspace) ?? 'this folder'}</h4>
+          {proj && <span class="text-xs text-muted-foreground">{proj.exists ? 'AGENTS.md' : 'No AGENTS.md yet'}</span>}
+        </div>
+        {proj === undefined ? null : proj === null ? (
+          <div class="mt-2 rounded-lg border border-dashed px-4 py-6 text-center text-xs text-muted-foreground">Open a folder to give it its own instructions.</div>
+        ) : (
+          <>
+            <p class="mb-2 mt-0.5 text-xs text-muted-foreground">
+              Rules for this project, such as conventions or how to run things. Saved as <code class="rounded bg-muted px-1">AGENTS.md</code> in the folder, so it travels with the project and other tools can read it too.
+            </p>
+            <textarea class={cn(area, 'h-36')} aria-label="Instructions for this folder" placeholder={'Use TypeScript strict mode.\nRun npm test before saying a change is done.\nNever edit files under /generated.'} value={pdraft} onInput={(e) => setPdraft((e.target as HTMLTextAreaElement).value)} onKeyDown={submitKey(saveProject)} />
+            {bar(pDirty && pdraft.length <= 20_000, 'p', saveProject, () => setPdraft(proj.content))}
+          </>
+        )}
+      </section>
+      <p class="text-xs text-muted-foreground">Your current request always comes first. Changes apply from your next message.</p>
+    </div>
+  )
+}
+
 const PRESETS = [32_000, 128_000, 200_000, 1_000_000]
 const tokens = (n: number) => (n >= 1_000_000 ? `${n / 1_000_000}M` : `${n / 1000}k`)
 
@@ -611,11 +878,14 @@ export function SettingsDialog() {
             <nav class="flex w-52 shrink-0 flex-col gap-0.5 border-r bg-sidebar p-3">
               <D.Title class="px-2.5 pb-3 pt-1 text-[15px] font-semibold">Settings</D.Title>
               <T.List aria-label="Settings sections" class="flex flex-col gap-0.5">
-                {TABS.map((t) => (
-                  <T.Trigger key={t.id} value={t.id} class="flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[13px] text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[state=active]:bg-accent data-[state=active]:font-medium data-[state=active]:text-foreground">
-                    <t.icon size={15} />
-                    {t.label}
-                  </T.Trigger>
+                {TABS.map((t, i) => (
+                  <Fragment key={t.id}>
+                    {(i === 0 || TABS[i - 1].group !== t.group) && <div class={cn('px-2.5 pb-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground/80', i > 0 && 'pt-3')}>{t.group}</div>}
+                    <T.Trigger value={t.id} class="flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[13px] text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[state=active]:bg-accent data-[state=active]:font-medium data-[state=active]:text-foreground">
+                      <t.icon size={15} />
+                      {t.label}
+                    </T.Trigger>
+                  </Fragment>
                 ))}
               </T.List>
               <div class="mt-auto px-2.5 pb-1 text-[11px] text-muted-foreground">Esc to close</div>
@@ -645,6 +915,8 @@ export function SettingsDialog() {
                 <T.Content value="providers" class="outline-none"><Providers /></T.Content>
                 <T.Content value="models" class="outline-none"><Models /></T.Content>
                 <T.Content value="connectors" class="outline-none"><Connectors /></T.Content>
+                <T.Content value="skills" class="outline-none"><Skills /></T.Content>
+                <T.Content value="instructions" class="outline-none"><Instructions /></T.Content>
                 <T.Content value="advanced" class="outline-none"><Advanced /></T.Content>
               </div>
             </div>

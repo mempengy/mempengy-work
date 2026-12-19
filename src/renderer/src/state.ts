@@ -8,7 +8,7 @@ export const settings = signal<PublicSettings | null>(null)
 export const threads = signal<ThreadRow[]>([])
 export const activeId = signal<string | null>(null)
 export const settingsOpen = signal(false)
-export const settingsTab = signal<'providers' | 'models' | 'connectors' | 'advanced'>('providers')
+export const settingsTab = signal<'providers' | 'models' | 'connectors' | 'skills' | 'instructions' | 'advanced'>('providers')
 export const notice = signal<string | null>(null)
 
 // --- Backend: the Electron bridge, or an in-memory stand-in so the UI is usable in a plain browser tab. ---
@@ -21,9 +21,16 @@ const fakeSettings: PublicSettings = {
   recents: ['/Users/demo/pengy-harness', '/Users/demo/notes'],
   contextLimits: {},
   permissionMode: 'ask',
+  instructions: '',
   encryptionAvailable: true
 }
 let fakeMcp: any[] = []
+let fakeSkills: any[] = [
+  { id: 'user:weekly-report', dir: 'weekly-report', name: 'weekly-report', description: 'Use when the user asks for a weekly status report: lead with wins, then risks, then next steps.', source: 'user', enabled: true },
+  { id: 'user:brand-voice', dir: 'brand-voice', name: 'brand-voice', description: 'Write in our brand voice: plain, warm, no jargon. Use for any customer-facing copy.', source: 'user', enabled: false },
+  { id: 'project:release-notes', dir: 'release-notes', name: 'release-notes', description: 'Turn merged pull requests into release notes in the format this repository uses.', source: 'project', enabled: true }
+]
+let fakeProjectMd = { path: '/Users/demo/pengy-harness/AGENTS.md', exists: true, content: 'Use TypeScript strict mode.\nPrefer small, focused commits.\n' }
 let fakeComments: any[] = []
 let fakeCid = 0
 const fakeDocs: Record<string, any[]> = {}
@@ -81,6 +88,16 @@ async function fake(ch: Channel, args: unknown[]): Promise<any> {
     case 'mcp:signin': { await new Promise((r) => setTimeout(r, 1500)); fakeMcp = fakeMcp.map((m) => (m.name === args[0] ? { ...m, ok: true, needsSignIn: undefined, signedIn: true, tools: [m.name + '_search', m.name + '_read'] } : m)); return [...fakeMcp] }
     case 'mcp:cancelsignin': return
     case 'mcp:signout': fakeMcp = fakeMcp.map((m) => (m.name === args[0] ? { ...m, ok: false, signedIn: false, needsSignIn: true, tools: [] } : m)); return [...fakeMcp]
+    case 'skills:list': return [...fakeSkills]
+    case 'skills:toggle': fakeSkills = fakeSkills.map((k) => (k.id === args[0] ? { ...k, enabled: args[1] } : k)); return [...fakeSkills]
+    case 'skills:read': return `---\nname: ${String(args[0]).split(':')[1]}\ndescription: Example\n---\n\n# Steps\n\n1. Gather the facts.\n2. Draft.\n3. Review.\n`
+    case 'skills:import': return [...fakeSkills]
+    case 'skills:create': { const [n, d, , w] = args as [string, string, string, string]; fakeSkills = [...fakeSkills, { id: `${w}:${n}`, dir: n, name: n, description: d, source: w, enabled: true }]; return [...fakeSkills] }
+    case 'skills:remove': fakeSkills = fakeSkills.filter((k) => k.id !== args[0]); return [...fakeSkills]
+    case 'skills:reveal': return
+    case 'instructions:setGlobal': s.instructions = args[0] as string; return { ...s }
+    case 'instructions:project': return { ...fakeProjectMd }
+    case 'instructions:saveProject': fakeProjectMd = { ...fakeProjectMd, exists: true, content: args[0] as string }; return { ...fakeProjectMd }
     case 'mcp:remove': fakeMcp = fakeMcp.filter((m) => m.name !== args[0]); return [...fakeMcp]
     case 'threads:list': return [...fakeThreads]
     case 'threads:create': { const t = { id: crypto.randomUUID(), title: (args[0] as string) ?? 'New task', workspace: s.workspace, model: s.activeModel, updatedAt: Date.now() }; fakeThreads = [t, ...fakeThreads]; return t }
