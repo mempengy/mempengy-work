@@ -5,9 +5,9 @@ import '@blocknote/shadcn/style.css'
 import { signal } from '@preact/signals'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { activeId, invoke } from '@/state'
-import { paneOpen, paneTab } from '@/layout'
+import { markSeen } from '@/docs'
 import { cn } from '@/lib/utils'
-import { CommentsLayer, CommentsPanel, loadComments } from './Comments'
+import { CommentsLayer, CommentsPanel, currentDoc, loadComments } from './Comments'
 import type { Artifact, ArtifactVersion } from '../../../shared/ipc'
 
 // Custom block: a bar chart the agent can insert (data is a JSON string prop).
@@ -50,21 +50,20 @@ const schema = BlockNoteSchema.create({
   blockSpecs: { ...defaultBlockSpecs, priceChart: PriceChart() }
 })
 
-export const artifactTitle = signal<string | null>(null)
 export const historyOpen = signal(false)
-/** Bumped when the agent may have changed the artifact. */
+/** Bumped when the agent may have changed an artifact. */
 export const artifactTick = signal(0)
 
 /** Set by the mounted editor: writes any unsaved typing to the store now. */
 let flush: (() => Promise<void>) | null = null
 export const flushArtifact = () => flush?.() ?? Promise.resolve()
 
-/** Current document as a .md download. */
+/** The document being shown as a .md download. */
 export async function downloadArtifact() {
   const id = activeId.value
   if (!id) return
   await flushArtifact()
-  const a = await invoke('artifacts:get', id)
+  const a = await invoke('artifacts:get', id, currentDoc.value ?? undefined)
   if (!a) return
   const url = URL.createObjectURL(new Blob([a.markdown], { type: 'text/markdown' }))
   const el = document.createElement('a')
@@ -76,26 +75,22 @@ export async function downloadArtifact() {
 
 const ago = (t: number) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 
-export function ArtifactEditor({ dark }: { dark: boolean }) {
+/** Shows one document, the one in the active tab. Switching tabs swaps the content; unsaved typing is saved first. */
+export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }) {
   const editor = useCreateBlockNote({ schema })
   const id = activeId.value
   const tick = artifactTick.value
   const [has, setHas] = useState(false)
   const [versions, setVersions] = useState<ArtifactVersion[]>([])
   const last = useRef('') // markdown the editor and the store agree on
+  const shownFor = useRef('')
   const timer = useRef<number | undefined>(undefined)
-  const loadedFor = useRef<string | null>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const wrap = useRef<HTMLDivElement>(null)
   const body = useRef<HTMLDivElement>(null)
 
-  const apply = async (a: Artifact | null, reveal: 'view' | 'update' | null = null) => {
-    artifactTitle.value = a?.title ?? null
-    if (reveal === 'view') paneOpen.value = !!a // opening a task shows its document, or tucks the pane away
-    if (a && a.markdown !== last.current && reveal === 'update') {
-      paneOpen.value = true
-      paneTab.value = 'artifact'
-    }
+  const show = async (a: Artifact | null) => {
+    currentDoc.value = a?.id ?? null
     setHas(!!a)
     if (!a) {
       last.current = ''
@@ -107,22 +102,24 @@ export function ArtifactEditor({ dark }: { dark: boolean }) {
     editor.replaceBlocks(editor.document, await editor.tryParseMarkdownToBlocks(a.markdown))
   }
 
-  // Load on thread switch and whenever the agent touches the artifact.
+  // Load when the task or document changes, and whenever the agent touches the documents.
   useEffect(() => {
-    if (!id) return void apply(null)
+    if (!id) return void show(null)
     let dead = false
-    const switched = loadedFor.current !== id
-    if (switched) last.current = ''
-    loadedFor.current = id
-    void invoke('artifacts:get', id).then((a) => { if (!dead) void apply(a, switched ? 'view' : 'update') })
+    const key = `${id}:${docId}`
+    if (shownFor.current !== key) {
+      shownFor.current = key
+      last.current = ''
+    }
+    void invoke('artifacts:get', id, docId).then((a) => { if (!dead) void show(a) })
     return () => void (dead = true)
-  }, [id, tick])
+  }, [id, docId, tick])
 
-  useEffect(() => void loadComments(id), [id, tick])
+  useEffect(() => void loadComments(id, docId), [id, docId, tick])
 
   useEffect(() => {
-    if (historyOpen.value && id) void invoke('artifacts:versions', id).then(setVersions)
-  }, [historyOpen.value, id, tick])
+    if (historyOpen.value && id) void invoke('artifacts:versions', id, docId).then(setVersions)
+  }, [historyOpen.value, id, docId, tick])
 
   const save = async () => {
     clearTimeout(timer.current)
@@ -131,15 +128,14 @@ export function ArtifactEditor({ dark }: { dark: boolean }) {
     const md = await editor.blocksToMarkdownLossy(editor.document)
     if (md === last.current) return
     last.current = md
-    await invoke('artifacts:save', id, md)
-    const a = await invoke('artifacts:get', id)
-    artifactTitle.value = a?.title ?? null
+    await invoke('artifacts:save', id, docId, md)
+    markSeen(await invoke('artifacts:list', id)) // the title may have followed the first heading
   }
   const onChange = () => {
     clearTimeout(timer.current)
     timer.current = window.setTimeout(() => void save(), 600)
   }
-  // Typing not yet saved is written before the agent can read or change the document, and when leaving the thread.
+  // Typing not yet saved is written before the agent can read or change the document, and when leaving the document or task.
   useEffect(() => {
     flush = async () => {
       if (timer.current !== undefined) await save()
@@ -149,15 +145,15 @@ export function ArtifactEditor({ dark }: { dark: boolean }) {
       flush = null
       void f?.()
     }
-  }, [id, has])
-  useEffect(() => void scroller.current?.scrollTo({ top: 0 }), [id])
+  }, [id, docId, has])
+  useEffect(() => void scroller.current?.scrollTo({ top: 0 }), [id, docId])
 
   return (
     <div ref={wrap} class="relative h-full">
       {!has && (
         <div class="enter-soft absolute inset-0 z-10 flex flex-col items-center justify-center gap-1 px-8 text-center">
-          <div class="text-sm font-medium">No document yet</div>
-          <div class="text-xs text-muted-foreground">Ask Pengy for a report, brief or plan and it will appear here to read and edit.</div>
+          <div class="text-sm font-medium">This document is gone</div>
+          <div class="text-xs text-muted-foreground">Close this tab.</div>
         </div>
       )}
       <div ref={scroller} class={cn('scroll-y h-full transition-opacity duration-300', !has && 'pointer-events-none opacity-0')}>
@@ -165,8 +161,8 @@ export function ArtifactEditor({ dark }: { dark: boolean }) {
           <BlockNoteView editor={editor} theme={dark ? 'dark' : 'light'} className="pengy-editor" onChange={onChange} />
         </div>
       </div>
-      {has && <CommentsLayer id={id} root={body} wrap={wrap} />}
-      {has && <CommentsPanel id={id} root={body} />}
+      {has && <CommentsLayer id={id} doc={docId} root={body} wrap={wrap} />}
+      {has && <CommentsPanel id={id} doc={docId} root={body} />}
       {historyOpen.value && (
         <div class="enter-soft absolute right-3 top-2 z-20 w-64 rounded-lg border bg-popover p-1 shadow-lg">
           <div class="px-2 py-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Earlier versions</div>
@@ -178,10 +174,10 @@ export function ArtifactEditor({ dark }: { dark: boolean }) {
                 class="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-accent"
                 onClick={async () => {
                   if (!id) return
-                  const a = await invoke('artifacts:restore', id, v.id)
+                  const a = await invoke('artifacts:restore', id, docId, v.id)
                   historyOpen.value = false
                   last.current = ''
-                  await apply(a)
+                  await show(a)
                 }}
               >
                 <span>Version {v.version}</span>

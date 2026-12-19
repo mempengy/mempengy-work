@@ -8,13 +8,15 @@ import { cn } from '@/lib/utils'
 import type { Comment } from '../../../shared/ipc'
 import { Button } from './ui/button'
 
+/** Id of the document shown in the editor; comments belong to it. */
+export const currentDoc = signal<number | null>(null)
 export const comments = signal<Comment[]>([])
 export const commentsOpen = signal(false)
 export const focusedComment = signal<number | null>(null)
 export const openCount = () => comments.value.filter((c) => c.parentId === null && !c.resolved).length
 
-export async function loadComments(threadId: string | null) {
-  comments.value = threadId ? await invoke('comments:list', threadId) : []
+export async function loadComments(threadId: string | null, docId: number | null) {
+  comments.value = threadId && docId ? await invoke('comments:list', threadId, docId) : []
 }
 
 /** Find `quote` inside root's text nodes, one Range per line of the quote. */
@@ -46,7 +48,7 @@ function rangesFor(root: HTMLElement, quote: string): Range[] {
 }
 
 /** Floating "Comment" button on a text selection, a composer, and highlights for open threads. */
-export function CommentsLayer({ id, root, wrap }: { id: string | null; root: RefObject<HTMLElement | null>; wrap: RefObject<HTMLElement | null> }) {
+export function CommentsLayer({ id, doc, root, wrap }: { id: string | null; doc: number | null; root: RefObject<HTMLElement | null>; wrap: RefObject<HTMLElement | null> }) {
   const [sel, setSel] = useState<{ quote: string; x: number; y: number } | null>(null)
   const [composing, setComposing] = useState(false)
   const [text, setText] = useState('')
@@ -103,9 +105,9 @@ export function CommentsLayer({ id, root, wrap }: { id: string | null; root: Ref
     setSel(null)
   }
   const add = async () => {
-    if (!id || !sel || !text.trim()) return
-    const c = await invoke('comments:add', id, sel.quote, text.trim())
-    await loadComments(id)
+    if (!id || !doc || !sel || !text.trim()) return
+    const c = await invoke('comments:add', id, doc, sel.quote, text.trim())
+    await loadComments(id, doc)
     commentsOpen.value = true
     focusedComment.value = c.id
     close()
@@ -159,12 +161,12 @@ export function CommentsLayer({ id, root, wrap }: { id: string | null; root: Ref
 const when = (t: number) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 
 /** Slide-over list of threads. Click one to jump to and emphasise its passage. */
-export function CommentsPanel({ id, root }: { id: string | null; root: RefObject<HTMLElement | null> }) {
+export function CommentsPanel({ id, doc, root }: { id: string | null; doc: number | null; root: RefObject<HTMLElement | null> }) {
   const [showResolved, setShowResolved] = useState(false)
   const all = comments.value
   const threads = all.filter((c) => c.parentId === null && (showResolved || !c.resolved))
   const resolvedN = all.filter((c) => c.parentId === null && c.resolved).length
-  const reload = () => loadComments(id)
+  const reload = () => loadComments(id, doc)
 
   const jump = (c: Comment) => {
     focusedComment.value = c.id

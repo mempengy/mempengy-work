@@ -2,6 +2,8 @@ import { signal } from '@preact/signals'
 import type { Decision, ThreadEvent } from '../../shared/events'
 import { activeId, invoke, refreshThreads } from './state'
 import { artifactTick, flushArtifact } from './components/ArtifactEditor'
+import { paneOpen } from './layout'
+import { layoutOf, openTab } from './tabs'
 import { applyEvent, applyUser, emptyState, fromItems, type TState } from './transcript'
 
 /** Per-thread transcript state. Live events and persisted history feed the same reducer. */
@@ -14,6 +16,11 @@ export const stateOf = (id: string | null) => (id && states.value[id]) || emptyS
 export const filesTick = signal(0)
 
 export function dispatch(te: ThreadEvent) {
+  // When the agent starts browsing, show the browser: the first time it is used while closed, open it and bring it forward.
+  if (te.event.type === 'tool_start' && te.event.call.name.startsWith('browser_') && !layoutOf(te.threadId).open.some((t) => t.k === 'browser')) {
+    openTab(te.threadId, { k: 'browser' })
+    if (te.threadId === activeId.value) paneOpen.value = true
+  }
   if (te.event.type === 'tool_end' || te.event.type === 'run_end') filesTick.value++
   if ((te.event.type === 'tool_end' && te.event.name.startsWith('artifact_')) || te.event.type === 'run_end') artifactTick.value++
   set(te.threadId, (s) => applyEvent(s, te.event))

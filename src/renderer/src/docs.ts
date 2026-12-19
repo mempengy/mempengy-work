@@ -1,0 +1,56 @@
+import { signal } from '@preact/signals'
+import { useEffect } from 'preact/hooks'
+import { activeId, invoke } from '@/state'
+import { artifactTick } from '@/components/ArtifactEditor'
+import { paneOpen } from '@/layout'
+import { hasLayout, layoutOf, openTab, pruneTabs } from '@/tabs'
+import type { ArtifactSummary } from '../../shared/ipc'
+
+/** The active task's documents (titles for tabs and the picker). */
+export const docList = signal<ArtifactSummary[]>([])
+
+let seen = new Map<number, number>() // doc id -> updatedAt at the last look, to spot agent changes
+let seenFor: string | null = null
+
+/** The editor's own saves are not agent changes: call this after saving so they are not mistaken for one. */
+export function markSeen(list: ArtifactSummary[]) {
+  docList.value = list
+  seen = new Map(list.map((d) => [d.id, d.updatedAt]))
+}
+
+/**
+ * Keeps docList fresh and decides which document tabs open by themselves:
+ * - a document the agent creates or changes opens as a tab and takes focus, even one you closed, since it just changed;
+ * - opening a task with no saved layout shows its newest document; a task with a layout is restored as you left it.
+ */
+export function useDocSync() {
+  const id = activeId.value
+  const tick = artifactTick.value
+
+  useEffect(() => {
+    if (!id) {
+      docList.value = []
+      return
+    }
+    let dead = false
+    void invoke('artifacts:list', id).then((list) => {
+      if (dead) return
+      const switched = seenFor !== id
+      const prev = switched ? new Map<number, number>() : seen
+      seenFor = id
+      markSeen(list)
+      pruneTabs(id, new Set(list.map((d) => d.id)))
+      if (switched) {
+        if (!hasLayout(id) && list.length) openTab(id, { k: 'doc', id: [...list].sort((a, b) => b.updatedAt - a.updatedAt)[0].id })
+        paneOpen.value = layoutOf(id).open.length > 0
+        return
+      }
+      const changed = list.filter((d) => !prev.has(d.id) || d.updatedAt > prev.get(d.id)!).sort((a, b) => b.updatedAt - a.updatedAt)[0]
+      if (changed) {
+        openTab(id, { k: 'doc', id: changed.id })
+        paneOpen.value = true
+      }
+    })
+    return () => void (dead = true)
+  }, [id, tick])
+}

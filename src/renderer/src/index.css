@@ -210,3 +210,6 @@ button:active:not(:disabled) { transform: scale(0.97); }
 /* Passages that have open comment threads. */
 ::highlight(comment) { background-color: color-mix(in oklch, var(--warning) 30%, transparent); }
 ::highlight(comment-focus) { background-color: color-mix(in oklch, var(--warning) 55%, transparent); }
+
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }

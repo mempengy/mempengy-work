@@ -154,3 +154,13 @@ No models exist until a provider is connected. Settings > Providers: Anthropic, 
 - Threads anchored by quoted text (not position), so they survive edits and the markdown round trip. Table `comments` (root + flat replies, `resolved` on the root). Select text, then Comment or Ask Pengy (sends "address my comment #id"). Open threads are highlighted with the CSS Custom Highlight API; the Comments panel (header button, count badge) lists, replies, resolves, deletes, jumps to the passage. A quote that no longer appears is shown struck through.
 - Agent tools: `artifact_comments`, `artifact_comment_reply`, `artifact_comment_resolve`, `artifact_comment_add`. Tests: `scripts/test-comments.ts`; real model run verified.
 - Limits: a quote repeated in the text highlights its first occurrence; quotes spanning bold/links match per line only if the plain text is identical.
+
+## Several documents per task
+- `artifacts` now has its own `id` per document (migrated from one-per-task on first launch; versions and comments carried over; backup was taken before the first migration). `artifact_create` with a new title adds a document, an existing title (any case) replaces it. With more than one document the agent must pass `artifact_id` (reads and writes), so a change never lands on the wrong one; `artifact_list` lists them. Tool failures are returned to the model as text instead of aborting the run.
+- UI: chips above the editor when a task has 2+ documents; the one the agent created or changed becomes the one shown (and the pane opens); each document has its own history, comments and download.
+- No UI to delete a document yet.
+
+## Right pane tabs (step 1)
+- One tab strip: document tabs (one per open document), Browser, Files. Documents exist whether or not open; closing a tab never deletes anything. `+` lists all documents (open ones ticked), Browser, Files and Recently closed (max 10 kept, 5 shown). Close with the x or middle-click; Shift+Cmd+T reopens the last closed tab. Layout (open tabs, order, active, closed list) is saved per task in localStorage (`pengy.tabs.<task>`).
+- Auto-open rules (`src/renderer/src/docs.ts`): a document the agent creates or changes opens and takes focus (even one you closed, since it just changed); opening a task with no saved layout shows its newest document; the first agent browser call opens the Browser tab. Pure transitions are in `tabs.ts`, tested by `scripts/test-tabs.ts`.
+- Step 2 (not built): several browser windows, one view per tab in the main process, `tab` id on the browser tools.

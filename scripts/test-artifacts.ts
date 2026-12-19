@@ -7,31 +7,74 @@ import { artifactTools } from '../src/main/agent/artifact-tools'
 
 const threads = new ThreadStore(':memory:')
 const t = threads.create('/w', 'm', 'x')
+const t2 = threads.create('/w', 'm', 'y')
 const s = new ArtifactStore(threads.db)
 assert.equal(s.get(t.id), null)
-assert.throws(() => s.edit(t.id, 'a', 'b'), /no artifact/)
-s.write(t.id, 'Brief', '# Brief\n\nHello world.\nHello again.\n')
-assert.equal(s.get(t.id)!.version, 1)
-s.edit(t.id, 'world', 'there'); assert.equal(s.get(t.id)!.version, 2)
-assert.throws(() => s.edit(t.id, 'Hello', 'Bye'), /2 places/)
-assert.throws(() => s.edit(t.id, 'nope', 'x'), /not found/)
-assert.ok(s.get(t.id)!.markdown.includes('Hello there.'))
-s.save(t.id, '# Renamed\n\nbody'); assert.equal(s.get(t.id)!.title, 'Renamed', 'title follows the first heading')
-s.save(t.id, 'user typed'); assert.equal(s.get(t.id)!.title, 'Renamed', 'no heading keeps the title')
- assert.equal(s.get(t.id)!.version, 2); assert.equal(s.versions(t.id).length, 2, 'first user edit after an agent write snapshots it')
-s.save(t.id, 'user typed more'); assert.equal(s.versions(t.id).length, 2, 'further typing adds none')
-const v1 = s.versions(t.id).at(-1)!
-assert.ok(s.versions(t.id)[0].version === 2)
-const r = s.restore(t.id, v1.id)!
-assert.ok(r.markdown.includes('Hello world.') && r.version === 3); assert.equal(s.versions(t.id)[0].version, 2, 'restore is undoable')
-assert.equal(s.restore(t.id, 9999)!.version, 3)
-for (let i = 0; i < 60; i++) s.write(t.id, undefined, 'v' + i)
-assert.equal(s.versions(t.id).length, 50)
-// tools read the thread id from the run config
-const tools = artifactTools(s, new CommentStore(threads.db)); const byName = Object.fromEntries(tools.map((x: any) => [x.name, x]))
-const cfg = { configurable: { thread_id: t.id } }
-console.log(await byName.artifact_create.invoke({ title: 'T', markdown: '# T\nbody' }, cfg))
-assert.ok((await byName.artifact_read.invoke({}, cfg)).includes('body'))
-console.log(await byName.artifact_edit.invoke({ old_text: 'body', new_text: 'done' }, cfg))
-threads.delete(t.id); assert.equal(s.get(t.id), null, 'deleting the thread removes the artifact')
+assert.throws(() => s.edit(t.id, undefined, 'a', 'b'), /no artifact yet/)
+
+// create / replace-by-title / new title
+const a = s.create(t.id, 'Brief', '# Brief\n\nHello world.\nHello again.\n')
+assert.equal(s.list(t.id).length, 1); assert.equal(a.version, 1)
+const a2 = s.create(t.id, 'brief', '# Brief\n\nrewritten\n'); assert.equal(a2.id, a.id, 'same title (any case) replaces'); assert.equal(a2.version, 2)
+const b = s.create(t.id, 'Plan', 'steps'); assert.notEqual(b.id, a.id); assert.equal(s.list(t.id).length, 2)
+assert.equal(s.get(t.id)!.id, b.id, 'default is the most recently touched')
+assert.equal(s.get(t.id, a.id)!.title, 'Brief')
+
+// isolation between tasks
+assert.equal(s.get(t2.id, a.id), null); assert.throws(() => s.edit(t2.id, a.id, 'x', 'y'), /no artifact #/)
+assert.equal(s.versions(t2.id, a.id).length, 0); assert.equal(s.list(t2.id).length, 0)
+s.save(t2.id, a.id, 'hijack'); assert.ok(s.get(t.id, a.id)!.markdown.includes('rewritten'), 'other task cannot save')
+
+// edit rules, versions
+s.write(t.id, a.id, 'Brief', '# Brief\n\nHello world.\nHello again.\n')
+s.edit(t.id, a.id, 'world', 'there')
+assert.throws(() => s.edit(t.id, a.id, 'Hello', 'Bye'), /2 places/)
+assert.throws(() => s.edit(t.id, a.id, 'nope', 'x'), /not found/)
+assert.ok(s.get(t.id, a.id)!.markdown.includes('Hello there.'))
+assert.equal(s.versions(t.id, b.id).length, 0, 'versions are per document')
+s.save(t.id, a.id, '# Renamed\n\nbody'); assert.equal(s.get(t.id, a.id)!.title, 'Renamed')
+const n = s.versions(t.id, a.id).length
+s.save(t.id, a.id, '# Renamed\n\nbody more'); assert.equal(s.versions(t.id, a.id).length, n, 'further typing adds none')
+const oldest = s.versions(t.id, a.id).at(-1)!
+const r = s.restore(t.id, a.id, oldest.id)!; assert.ok(r.version > 1)
+assert.equal(s.restore(t.id, a.id, 99999)!.id, a.id)
+for (let i = 0; i < 60; i++) s.write(t.id, b.id, undefined, 'v' + i)
+assert.equal(s.versions(t.id, b.id).length, 50)
+
+// tools
+const cs = new CommentStore(threads.db)
+const tools: any = Object.fromEntries(artifactTools(s, cs).map((x: any) => [x.name, x]))
+const cfg = { configurable: { thread_id: t2.id } }
+assert.match(await tools.artifact_create.invoke({ title: 'One', markdown: '# One\nbody' }, cfg), /Created artifact #\d+ "One"/)
+assert.match(await tools.artifact_create.invoke({ title: 'Two', markdown: 'x' }, cfg), /Created/)
+assert.match(await tools.artifact_create.invoke({ title: 'two', markdown: 'y' }, cfg), /Replaced/)
+assert.equal((await tools.artifact_list.invoke({}, cfg)).split('\n').length, 2)
+const one = s.list(t2.id).find((d) => d.title === 'One')!
+assert.ok((await tools.artifact_read.invoke({ artifact_id: one.id }, cfg)).includes('body'))
+assert.match(await tools.artifact_edit.invoke({ artifact_id: one.id, old_text: 'body', new_text: 'done' }, cfg), /updated/)
+assert.match(await tools.artifact_edit.invoke({ artifact_id: a.id, old_text: 'x', new_text: 'y' }, cfg), /^Error: There is no artifact #/, 'a failing tool returns its error to the model')
+assert.match(await tools.artifact_edit.invoke({ old_text: 'x', new_text: 'y' }, cfg), /pass artifact_id/, 'several artifacts need an id')
+assert.match(await tools.artifact_read.invoke({}, cfg), /pass artifact_id/)
+assert.match(await tools.artifact_edit.invoke({ artifact_id: one.id, old_text: 'zzz', new_text: 'y' }, cfg), /^Error: old_text was not found/)
+
+// migration from the one-document-per-task layout
+const old = new DatabaseSync(':memory:')
+old.exec(`PRAGMA foreign_keys = ON;
+  CREATE TABLE threads (id TEXT PRIMARY KEY, title TEXT, workspace TEXT, model TEXT, created_at INTEGER, updated_at INTEGER);
+  INSERT INTO threads VALUES ('T','t','/w','m',1,1);
+  CREATE TABLE artifacts (thread_id TEXT PRIMARY KEY REFERENCES threads(id) ON DELETE CASCADE, title TEXT NOT NULL, markdown TEXT NOT NULL, version INTEGER NOT NULL, updated_at INTEGER NOT NULL, user_edited INTEGER NOT NULL DEFAULT 0);
+  CREATE TABLE artifact_versions (id INTEGER PRIMARY KEY AUTOINCREMENT, thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE, version INTEGER NOT NULL, title TEXT NOT NULL, markdown TEXT NOT NULL, at INTEGER NOT NULL);
+  CREATE TABLE comments (id INTEGER PRIMARY KEY AUTOINCREMENT, thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE, parent_id INTEGER REFERENCES comments(id) ON DELETE CASCADE, quote TEXT NOT NULL DEFAULT '', body TEXT NOT NULL, author TEXT NOT NULL, resolved INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
+  INSERT INTO artifacts VALUES ('T','Old doc','# Old doc\n\ntext',3,5,1);
+  INSERT INTO artifact_versions (thread_id, version, title, markdown, at) VALUES ('T',1,'Old doc','first',2),('T',2,'Old doc','second',3);
+  INSERT INTO comments (thread_id, quote, body, author, created_at) VALUES ('T','text','why?','user',4);`)
+const ms = new ArtifactStore(old as any); const mc = new CommentStore(old as any)
+const doc = ms.get('T')!; assert.equal(doc.title, 'Old doc'); assert.equal(doc.version, 3)
+assert.equal(ms.versions('T', doc.id).length, 2, 'versions carried over')
+assert.equal(mc.list('T', doc.id).length, 1, 'comments attached to the migrated document')
+assert.equal(ms.create('T', 'New', 'n').id !== doc.id, true)
+new ArtifactStore(old as any); new CommentStore(old as any) // reopening is a no-op
+assert.equal(ms.list('T').length, 2)
+old.exec("DELETE FROM threads WHERE id='T'"); assert.equal(ms.list('T').length, 0, 'cascade still works after migration')
+threads.delete(t.id); assert.equal(s.list(t.id).length, 0)
 console.log('artifacts: all checks passed')

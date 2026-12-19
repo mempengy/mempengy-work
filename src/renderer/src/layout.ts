@@ -24,4 +24,3 @@ export const overlays = signal(0)
 
 /** Right pane: closed until an artifact is created, viewed or updated. */
 export const paneOpen = signal(false)
-export const paneTab = signal('artifact')

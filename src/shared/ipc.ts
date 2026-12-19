@@ -41,10 +41,11 @@ export type ThreadItem = { kind: 'user'; text: string; at: number } | { kind: 'e
 export interface FileNode { path: string; name: string; dir: boolean; depth: number }
 export interface FileChange { path: string; status: 'A' | 'M'; before: string; after: string }
 
-export interface Artifact { title: string; markdown: string; version: number; updatedAt: number }
+export interface Artifact { id: number; title: string; markdown: string; version: number; updatedAt: number }
+export type ArtifactSummary = Pick<Artifact, 'id' | 'title' | 'version' | 'updatedAt'>
 export interface ArtifactVersion { id: number; version: number; title: string; at: number }
 
-export interface Comment { id: number; parentId: number | null; quote: string; body: string; author: 'user' | 'agent'; resolved: boolean; createdAt: number }
+export interface Comment { id: number; docId: number; parentId: number | null; quote: string; body: string; author: 'user' | 'agent'; resolved: boolean; createdAt: number }
 
 export type SettingsPatch = Partial<Pick<PublicSettings, 'models' | 'activeModel'>>
 
@@ -59,12 +60,13 @@ export interface IpcInvoke {
   'workspace:set': (path: string) => PublicSettings
   'files:tree': () => FileNode[]
   'files:changes': (threadId: string) => FileChange[]
-  'artifacts:get': (threadId: string) => Artifact | null
-  'artifacts:save': (threadId: string, markdown: string) => void
-  'artifacts:versions': (threadId: string) => ArtifactVersion[]
-  'artifacts:restore': (threadId: string, versionId: number) => Artifact | null
-  'comments:list': (threadId: string) => Comment[]
-  'comments:add': (threadId: string, quote: string, body: string) => Comment
+  'artifacts:list': (threadId: string) => ArtifactSummary[]
+  'artifacts:get': (threadId: string, docId?: number) => Artifact | null
+  'artifacts:save': (threadId: string, docId: number, markdown: string) => void
+  'artifacts:versions': (threadId: string, docId: number) => ArtifactVersion[]
+  'artifacts:restore': (threadId: string, docId: number, versionId: number) => Artifact | null
+  'comments:list': (threadId: string, docId: number) => Comment[]
+  'comments:add': (threadId: string, docId: number, quote: string, body: string) => Comment
   'comments:reply': (threadId: string, parentId: number, body: string) => Comment
   'comments:resolve': (threadId: string, id: number, resolved: boolean) => void
   'comments:delete': (threadId: string, id: number) => void

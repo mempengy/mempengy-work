@@ -1,4 +1,3 @@
-import * as Tabs from '@radix-ui/react-tabs'
 import {
   ArrowLeft,
   ArrowRight,
@@ -15,22 +14,25 @@ import {
   GripVertical,
   Folder,
   MessageSquare,
-  ChevronRight
+  ChevronRight,
+  Check,
+  Undo2,
+  X
 } from 'lucide-preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { activeId, baseName, invoke, settings } from '@/state'
 import { filesTick, stateOf } from '@/agent'
 import { diffLines } from '@/lib/diff'
 import type { FileChange, FileNode } from '../../../shared/ipc'
-import { CHAT_MIN, clamp, dragging, overlays, PANE, paneTab, paneW, sidebarW } from '@/layout'
+import { CHAT_MIN, clamp, dragging, overlays, PANE, paneOpen, paneW, sidebarW } from '@/layout'
+import { docList, useDocSync } from '@/docs'
+import { activateTab, closeTab, keyOf, layoutOf, openTab, reopenTab, type Tab } from '@/tabs'
 import { ResizeHandle } from './ui/resize'
 import { commentsOpen, openCount } from './Comments'
-import { ArtifactEditor, artifactTitle, downloadArtifact, historyOpen } from './ArtifactEditor'
+import { ArtifactEditor, downloadArtifact, historyOpen } from './ArtifactEditor'
 import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
-
-const tab =
-  'relative z-10 flex h-8 min-w-0 items-center gap-1.5 rounded-md px-2.5 text-[13px] text-muted-foreground transition-colors hover:text-foreground data-[state=active]:text-foreground'
+import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from './ui/menu'
 
 /** In Electron, the page is a native WebContentsView laid over this slot; we only report its bounds. */
 function BrowserSlot({ visible }: { visible: boolean }) {
@@ -179,32 +181,93 @@ function DiffView({ c }: { c: FileChange }) {
   )
 }
 
-const TABS = [
-  { v: 'artifact', label: 'Document', icon: FileText },
-  { v: 'browser', label: 'Browser', icon: Globe },
-  { v: 'files', label: 'Files', icon: Files }
-] as const
+const tabMeta = (t: Tab): { icon: typeof FileText; fallback: string } =>
+  t.k === 'doc' ? { icon: FileText, fallback: 'Document' } : t.k === 'browser' ? { icon: Globe, fallback: 'Browser' } : { icon: Files, fallback: 'Files' }
 
+const when = (t: number) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+
+/** The + menu: everything that exists (open or not) and what was closed recently. */
+function OpenMenu({ id }: { id: string }) {
+  const lay = layoutOf(id)
+  const isOpen = (t: Tab) => lay.open.some((x) => keyOf(x) === keyOf(t))
+  const titleOf = (t: Tab) => (t.k === 'doc' ? docList.value.find((d) => d.id === t.id)?.title ?? 'Document' : tabMeta(t).fallback)
+  const docs = [...docList.value].sort((a, b) => b.updatedAt - a.updatedAt)
+  return (
+    <Menu>
+      <MenuTrigger asChild>
+        <Button variant="ghost" size="icon" class="no-drag shrink-0" title="Open a tab">
+          <Plus size={14} />
+        </Button>
+      </MenuTrigger>
+      <MenuContent class="w-72">
+        <MenuLabel>Documents</MenuLabel>
+        {docs.length === 0 && <div class="px-2 py-1.5 text-xs text-muted-foreground">None yet. Ask Pengy to write one.</div>}
+        {docs.map((d) => (
+          <MenuItem key={d.id} onSelect={() => openTab(id, { k: 'doc', id: d.id })}>
+            <Check size={13} class={cn('shrink-0', isOpen({ k: 'doc', id: d.id }) ? 'opacity-100' : 'opacity-0')} />
+            <span class="min-w-0 flex-1 truncate">{d.title}</span>
+            <span class="shrink-0 text-[11px] text-muted-foreground">{when(d.updatedAt)}</span>
+          </MenuItem>
+        ))}
+        <MenuSeparator />
+        {(['browser', 'files'] as const).map((k) => (
+          <MenuItem key={k} onSelect={() => openTab(id, { k })}>
+            <Check size={13} class={cn('shrink-0', isOpen({ k }) ? 'opacity-100' : 'opacity-0')} />
+            {k === 'browser' ? <Globe size={13} /> : <Files size={13} />}
+            <span class="flex-1">{tabMeta({ k }).fallback}</span>
+          </MenuItem>
+        ))}
+        {lay.closed.length > 0 && (
+          <>
+            <MenuSeparator />
+            <MenuLabel>Recently closed</MenuLabel>
+            {lay.closed.slice(0, 5).map((t) => (
+              <MenuItem key={keyOf(t)} onSelect={() => openTab(id, t)}>
+                <Undo2 size={13} class="shrink-0 text-muted-foreground" />
+                <span class="min-w-0 flex-1 truncate">{titleOf(t)}</span>
+              </MenuItem>
+            ))}
+          </>
+        )}
+      </MenuContent>
+    </Menu>
+  )
+}
 
 export function RightPane({ open, dark, sidebarOpen }: { open: boolean; dark: boolean; sidebarOpen: boolean }) {
   const maxW = () => Math.max(PANE.min, Math.min(PANE.max, innerWidth - (sidebarOpen ? sidebarW.value : 0) - CHAT_MIN))
   const w = Math.min(paneW.value, maxW())
-  const tabValue = paneTab.value
-  const setTab = (v: string) => (paneTab.value = v)
-  const list = useRef<HTMLDivElement>(null)
+  useDocSync()
+  const id = activeId.value
+  const lay = layoutOf(id)
+  const active = lay.open.find((t) => keyOf(t) === lay.active) ?? null
+  const strip = useRef<HTMLDivElement>(null)
   const [ind, setInd] = useState({ x: 0, w: 0, ready: false })
+  const titleOf = (t: Tab) => (t.k === 'doc' ? docList.value.find((d) => d.id === t.id)?.title ?? tabMeta(t).fallback : tabMeta(t).fallback)
   // A dot on a background tab while the agent is actively using it.
-  const runningTools = stateOf(activeId.value).blocks.filter((b) => b.kind === 'tool' && b.state === 'running') as { name: string }[]
-  const activity: Record<string, boolean> = {
-    artifact: runningTools.some((t) => t.name.startsWith('artifact_')),
-    browser: runningTools.some((t) => t.name.startsWith('browser_')),
-    files: runningTools.some((t) => ['write_file', 'edit_file', 'read_file', 'delete'].includes(t.name))
-  }
+  const runningTools = stateOf(id).blocks.filter((b) => b.kind === 'tool' && b.state === 'running') as { name: string }[]
+  const busy = (t: Tab) =>
+    t.k === 'doc' ? runningTools.some((x) => x.name.startsWith('artifact_')) : t.k === 'browser' ? runningTools.some((x) => x.name.startsWith('browser_')) : runningTools.some((x) => ['write_file', 'edit_file', 'read_file', 'delete'].includes(x.name))
 
   useLayoutEffect(() => {
-    const el = list.current?.querySelector<HTMLElement>(`[data-value="${tabValue}"]`)
-    if (el) setInd({ x: el.offsetLeft, w: el.offsetWidth, ready: true })
-  }, [tabValue, artifactTitle.value, w])
+    const el = strip.current?.querySelector<HTMLElement>(`[data-key="${lay.active}"]`)
+    if (el) {
+      setInd({ x: el.offsetLeft, w: el.offsetWidth, ready: true })
+      el.scrollIntoView?.({ inline: 'nearest', block: 'nearest', behavior: 'smooth' })
+    } else setInd((i) => ({ ...i, w: 0 }))
+  }, [lay.active, lay.open.length, docList.value, w])
+
+  // Shift+Cmd+T brings back the last closed tab, like a browser.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey && e.shiftKey && e.key.toLowerCase() === 't' && id && paneOpen.value) {
+        e.preventDefault()
+        reopenTab(id)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [id])
 
   return (
     <div
@@ -213,54 +276,75 @@ export function RightPane({ open, dark, sidebarOpen }: { open: boolean; dark: bo
     >
       {open && <ResizeHandle edge="left" onDrag={(x) => (paneW.value = clamp(innerWidth - x, PANE.min, maxW()))} onReset={() => (paneW.value = PANE.def)} />}
       <div class="h-full overflow-hidden">
-      <Tabs.Root value={tabValue} onValueChange={setTab} class="flex h-full flex-col" style={{ width: w }}>
-        <div class="drag flex h-12 shrink-0 items-center gap-1 border-b px-3">
-          <Tabs.List ref={list} class="no-drag relative flex min-w-0 items-center gap-1">
-            <div
-              class={cn('absolute left-0 top-0 h-8 rounded-md bg-accent', ind.ready ? 'transition-[transform,width] duration-300 ease-[var(--ease)]' : '')}
-              style={{ width: ind.w, transform: `translateX(${ind.x}px)` }}
-            />
-            {TABS.map(({ v, label: base, icon: Icon }) => {
-              const label = v === 'artifact' ? artifactTitle.value ?? base : base
-              return (
-              <Tabs.Trigger key={v} value={v} data-value={v} class={cn(tab, v === 'artifact' ? 'max-w-[190px]' : 'shrink-0')} title={label}>
-                <Icon size={14} class="shrink-0" /> <span class="truncate">{label}</span>
-                <span
-                  class={cn('size-1.5 rounded-full bg-primary transition-all duration-300', activity[v] && tabValue !== v ? 'scale-100 animate-pulse opacity-100' : 'w-0 scale-0 opacity-0')}
-                />
-              </Tabs.Trigger>
-              )
-            })}
-          </Tabs.List>
-          <Button variant="ghost" size="icon">
-            <Plus size={14} />
-          </Button>
-          <div class="ml-auto flex items-center gap-0.5">
-            <Button variant="ghost" size="icon" class="relative" onClick={() => (commentsOpen.value = !commentsOpen.value)}>
-              <MessageSquare size={14} />
-              {openCount() > 0 && <span class="absolute -right-0.5 -top-0.5 flex size-3.5 items-center justify-center rounded-full bg-primary text-[9px] text-primary-foreground">{openCount()}</span>}
-            </Button>
-            <Button variant="ghost" size="icon" onClick={() => (historyOpen.value = !historyOpen.value)}>
-              <History size={14} />
-            </Button>
-            <Button variant="ghost" size="icon" onClick={() => void downloadArtifact()}>
-              <Download size={14} />
-            </Button>
-            <Button variant="ghost" size="icon">
-              <MoreHorizontal size={14} />
-            </Button>
+        <div class="flex h-full flex-col" style={{ width: w }}>
+          <div class="drag flex h-12 shrink-0 items-center gap-1 border-b px-3">
+            <div ref={strip} role="tablist" class="no-drag no-scrollbar relative flex min-w-0 items-center gap-1 overflow-x-auto">
+              <div
+                class={cn('absolute left-0 top-0 h-8 rounded-md bg-accent', ind.ready ? 'transition-[transform,width] duration-300 ease-[var(--ease)]' : '')}
+                style={{ width: ind.w, transform: `translateX(${ind.x}px)` }}
+              />
+              {lay.open.map((t) => {
+                const k = keyOf(t)
+                const Icon = tabMeta(t).icon
+                const on = k === lay.active
+                return (
+                  <div
+                    key={k}
+                    role="tab"
+                    aria-selected={on}
+                    data-key={k}
+                    tabIndex={0}
+                    title={titleOf(t)}
+                    class={cn('enter-soft group relative z-10 flex h-8 min-w-0 shrink-0 cursor-default items-center gap-1.5 rounded-md pl-2.5 pr-1 text-[13px] transition-colors', on ? 'text-foreground' : 'text-muted-foreground hover:text-foreground', t.k === 'doc' && 'max-w-[190px]')}
+                    onClick={() => id && activateTab(id, k)}
+                    onAuxClick={(e) => e.button === 1 && id && (e.preventDefault(), closeTab(id, k))}
+                    onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && id && activateTab(id, k)}
+                  >
+                    <Icon size={14} class="shrink-0" />
+                    <span class="truncate">{titleOf(t)}</span>
+                    <span class={cn('size-1.5 shrink-0 rounded-full bg-primary transition-all duration-300', busy(t) && !on ? 'scale-100 animate-pulse opacity-100' : 'w-0 scale-0 opacity-0')} />
+                    <button
+                      aria-label="Close tab"
+                      class={cn('flex size-5 shrink-0 items-center justify-center rounded transition-opacity hover:bg-foreground/10', on ? 'opacity-70' : 'opacity-0 group-hover:opacity-70')}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        if (id) closeTab(id, k)
+                      }}
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
+                )
+              })}
+            </div>
+            {id && <OpenMenu id={id} />}
+            {active?.k === 'doc' && (
+              <div class="no-drag ml-auto flex shrink-0 items-center gap-0.5">
+                <Button variant="ghost" size="icon" class="relative" title="Comments" onClick={() => (commentsOpen.value = !commentsOpen.value)}>
+                  <MessageSquare size={14} />
+                  {openCount() > 0 && <span class="absolute -right-0.5 -top-0.5 flex size-3.5 items-center justify-center rounded-full bg-primary text-[9px] text-primary-foreground">{openCount()}</span>}
+                </Button>
+                <Button variant="ghost" size="icon" title="Version history" onClick={() => (historyOpen.value = !historyOpen.value)}>
+                  <History size={14} />
+                </Button>
+                <Button variant="ghost" size="icon" title="Download as Markdown" onClick={() => void downloadArtifact()}>
+                  <Download size={14} />
+                </Button>
+              </div>
+            )}
+          </div>
+          <div class="min-h-0 flex-1">
+            {active?.k === 'doc' && <ArtifactEditor key={active.id} dark={dark} docId={active.id} />}
+            {active?.k === 'browser' && <Browser live={open} />}
+            {active?.k === 'files' && <FilesTab />}
+            {!active && (
+              <div class="enter-soft flex h-full flex-col items-center justify-center gap-1 px-8 text-center">
+                <div class="text-sm font-medium">Nothing open</div>
+                <div class="text-xs text-muted-foreground">Use + to open a document, the browser or files. Shift+Cmd+T reopens the last tab you closed.</div>
+              </div>
+            )}
           </div>
         </div>
-        <Tabs.Content value="artifact" class="enter-soft min-h-0 flex-1">
-          <ArtifactEditor dark={dark} />
-        </Tabs.Content>
-        <Tabs.Content value="browser" class="enter-soft min-h-0 flex-1">
-          <Browser live={open} />
-        </Tabs.Content>
-        <Tabs.Content value="files" class="enter-soft min-h-0 flex-1">
-          <FilesTab />
-        </Tabs.Content>
-      </Tabs.Root>
       </div>
     </div>
   )
