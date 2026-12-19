@@ -1,5 +1,5 @@
 import { signal } from '@preact/signals'
-import type { Channel, IpcInvoke, ModelEntry, ProjectInfo, ProjectPatch, ProviderId, PublicSettings, ThreadRow, WorkspaceTree } from '../../shared/ipc'
+import type { Channel, IpcInvoke, ModelEntry, ProjectInfo, ProjectPatch, ProviderId, PublicSettings, SideChatInfo, SideChatSource, ThreadRow, WorkspaceTree } from '../../shared/ipc'
 import { PROVIDERS } from '../../shared/ipc'
 import { threads as mockThreads } from './mock'
 import { fakeAnswer, fakeItems, fakeResume, fakeSend, fakeStop } from './fakeAgent'
@@ -77,6 +77,7 @@ let fakeTree: WorkspaceTree = {
   ]
 }
 let fakeThreads: ThreadRow[] = mockThreads.map((t, i) => ({ id: t.id, title: t.title, workspace: fakeSettings.workspace, workspaceId: 'ws-personal', projectId: i === 0 ? 'proj-demo' : i === 1 ? 'proj-notes' : null, model: fakeSettings.activeModel, updatedAt: Date.now() - i * 3_600_000 }))
+const fakeSideChats = new Map<string, SideChatInfo[]>()
 
 const FAKE_MODELS: Partial<Record<ProviderId, string[]>> = { anthropic: ['claude-opus-5-5', 'claude-sonnet-5-5'], 'opencode-go': ['glm-5.3', 'deepseek-v4-pro'], opencode: ['big-pickle'] }
 const FAKE_VARIANTS: Record<string, string[]> = { 'glm-5.3': ['low', 'high', 'max'], 'claude-opus-5-5': ['low', 'medium', 'high'] }
@@ -242,6 +243,20 @@ async function fake(ch: Channel, args: unknown[]): Promise<any> {
       fakeThreads = [forked, ...fakeThreads]
       return forked
     }
+    case 'threads:createSideChat': {
+      const [tid, userIndex, source] = args as [string, number | undefined, SideChatSource]
+      const src = fakeThreads.find((t) => t.id === tid)
+      if (!src) throw new Error('Conversation not found.')
+      const items = fakeItems[tid] ?? []
+      if (userIndex !== undefined && !items.filter((it) => it.kind === 'user')[userIndex]) throw new Error('The selected conversation point is no longer available.')
+      const thread: ThreadRow = { ...src, id: crypto.randomUUID(), title: `Side chat · ${source.label.slice(0, 42)}`, parentId: tid, updatedAt: Date.now() }
+      fakeItems[thread.id] = []
+      const info = { thread, source }
+      fakeSideChats.set(tid, [info, ...(fakeSideChats.get(tid) ?? [])])
+      fakeThreads = [thread, ...fakeThreads]
+      return thread
+    }
+    case 'sideChats:list': return [...(fakeSideChats.get(args[0] as string) ?? [])]
     case 'agent:send': fakeSend(args[0] as string, args[1] as string); return
     case 'agent:resume': fakeResume(args[0] as string, args[1] as any); return
     case 'attachments:add': return { id: crypto.randomUUID(), name: args[0] as string, kind: String(args[1]).startsWith('image/') ? 'image' : 'text', mime: args[1] as string, size: (args[2] as Uint8Array).byteLength }

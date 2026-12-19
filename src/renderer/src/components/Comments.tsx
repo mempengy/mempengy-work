@@ -2,7 +2,7 @@ import { signal } from '@preact/signals'
 import { Check, MessageSquarePlus, Quote, Send, Sparkles, Trash2, Undo2, X } from 'lucide-preact'
 import type { RefObject } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { sendMessage, stateOf } from '@/agent'
+import { createSideChat, sendMessage, stateOf } from '@/agent'
 import { invoke, notice } from '@/state'
 import { docList } from '@/docs'
 import { addQuote } from '@/quotes'
@@ -55,6 +55,7 @@ export function CommentsLayer({ id, doc, root, wrap }: { id: string | null; doc:
   const [composing, setComposing] = useState(false)
   const [text, setText] = useState('')
   const [ask, setAsk] = useState(true) // on by default: Pengy responds and adjusts the document
+  const parentBusy = !!id && ['running', 'approval'].includes(stateOf(id).status)
 
   // Highlights follow the document as it is edited and as threads open or resolve.
   useEffect(() => {
@@ -137,6 +138,21 @@ export function CommentsLayer({ id, doc, root, wrap }: { id: string | null; doc:
               }}
             >
               <Quote size={13} /> Quote
+            </button>
+            <span class="mx-0.5 h-4 w-px bg-border" />
+            <button
+              disabled={parentBusy}
+              title={parentBusy ? 'Wait for the main chat to finish first' : 'Start a side chat from this passage'}
+              class="flex items-center gap-1.5 rounded-md px-2 py-1 transition-colors hover:bg-accent disabled:opacity-40"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                const title = docList.value.find((d) => d.id === doc)?.title ?? 'Document'
+                if (id) void createSideChat(id, { type: 'doc', label: title, quote: sel.quote })
+                window.getSelection()?.removeAllRanges()
+                setSel(null)
+              }}
+            >
+              <MessageSquarePlus size={13} /> Side chat
             </button>
           </div>
         ) : (

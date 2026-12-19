@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
 import type { AgentEvent } from '../shared/events'
 import type { Attachment } from '../shared/attachments'
-import type { ThreadItem, ThreadRow } from '../shared/ipc'
+import type { SideChatInfo, SideChatSource, ThreadItem, ThreadRow } from '../shared/ipc'
 
 /** Threads and their transcript. Transcript = user messages + agent events, in order. */
 export class ThreadStore {
@@ -24,6 +24,12 @@ export class ThreadStore {
         kind TEXT NOT NULL, json TEXT NOT NULL, at INTEGER NOT NULL
       );
       CREATE INDEX IF NOT EXISTS items_thread ON items(thread_id, id);
+      CREATE TABLE IF NOT EXISTS side_chats (
+        thread_id TEXT PRIMARY KEY REFERENCES threads(id) ON DELETE CASCADE,
+        source_type TEXT NOT NULL,
+        source_label TEXT NOT NULL,
+        quote TEXT NOT NULL
+      );
     `)
     if (!(this.db.prepare('PRAGMA table_info(threads)').all() as any[]).some((c) => c.name === 'project_id')) this.db.exec('ALTER TABLE threads ADD COLUMN project_id TEXT')
     if (!(this.db.prepare('PRAGMA table_info(threads)').all() as any[]).some((c) => c.name === 'parent_thread_id')) this.db.exec('ALTER TABLE threads ADD COLUMN parent_thread_id TEXT')
@@ -126,13 +132,13 @@ export class ThreadStore {
    * Create a new thread containing a copy of `sourceId`'s transcript (either strictly before `beforeItemId`,
    * or the entire transcript when `beforeItemId` is omitted).
    */
-  clone(sourceId: string, beforeItemId?: number, title?: string): ThreadRow {
+  clone(sourceId: string, beforeItemId?: number, title?: string, copyTranscript = true): ThreadRow {
     this.flush(sourceId)
     const src = this.get(sourceId)
     if (!src) throw new Error('Conversation not found.')
     const forkTitle = title ?? (src.title.endsWith(' (fork)') ? src.title : `${src.title} (fork)`)
     const row = this.create(src.workspace, src.model, forkTitle, src.projectId, sourceId, src.workspaceId)
-    const items = (
+    const items = !copyTranscript ? [] : (
       beforeItemId !== undefined
         ? this.db.prepare('SELECT kind, json, at FROM items WHERE thread_id = ? AND id < ? ORDER BY id').all(sourceId, beforeItemId)
         : this.db.prepare('SELECT kind, json, at FROM items WHERE thread_id = ? ORDER BY id').all(sourceId)
@@ -147,6 +153,21 @@ export class ThreadStore {
       throw e
     }
     return row
+  }
+
+  markSideChat(threadId: string, source: SideChatSource) {
+    this.db.prepare('INSERT INTO side_chats (thread_id, source_type, source_label, quote) VALUES (?,?,?,?)').run(threadId, source.type, source.label, source.quote)
+  }
+
+  sideChats(parentId: string): SideChatInfo[] {
+    const rows = this.db.prepare(`
+      SELECT t.id, t.title, t.workspace, t.workspace_id AS workspaceId, t.project_id AS projectId,
+             t.parent_thread_id AS parentId, t.model, t.updated_at AS updatedAt,
+             s.source_type AS sourceType, s.source_label AS sourceLabel, s.quote
+      FROM side_chats s JOIN threads t ON t.id = s.thread_id
+      WHERE t.parent_thread_id = ? ORDER BY t.updated_at DESC, t.rowid DESC
+    `).all(parentId) as unknown as (ThreadRow & { sourceType: SideChatSource['type']; sourceLabel: string; quote: string })[]
+    return rows.map(({ sourceType, sourceLabel, quote, ...thread }) => ({ thread, source: { type: sourceType, label: sourceLabel, quote } }))
   }
 
   appendEvent(threadId: string, e: AgentEvent) {

@@ -2,6 +2,8 @@ import assert from 'node:assert'
 import { activated, closed, emptyLayout, keyOf, opened, pruned, reopened, type Tab } from '../src/renderer/src/tabs'
 
 const d = (id: number): Tab => ({ k: 'doc', id })
+const sideChats: Tab = { k: 'sideChats' }
+const sideChat = (id: string): Tab => ({ k: 'sideChat', id })
 let l = emptyLayout()
 l = opened(l, d(1)); l = opened(l, d(2)); l = opened(l, { k: 'browser', id: 'b1' }); l = opened(l, { k: 'files' }, false)
 assert.deepEqual(l.open.map(keyOf), ['doc:1', 'doc:2', 'browser:b1', 'files']); assert.equal(l.active, 'browser:b1', 'opening activates, unless asked not to')
@@ -31,4 +33,7 @@ assert.equal(pruned(l, new Set([1, 2])), l, 'nothing to prune returns the same o
 // several browser tabs are separate tabs, and the key uses the id
 let bt = opened(opened(emptyLayout(), { k: 'browser', id: 'x' }), { k: 'browser', id: 'y' }); assert.deepEqual(bt.open.map(keyOf), ['browser:x', 'browser:y'])
 bt = closed(bt, 'browser:x'); assert.equal(bt.closed[0].k === 'browser' && bt.closed[0].id, 'x'); assert.equal(keyOf(reopened(bt).open[1]), 'browser:x')
+const sideTabs = opened(opened(emptyLayout(), sideChats), sideChat('child-1'), false)
+assert.deepEqual(sideTabs.open.map(keyOf), ['sideChats', 'sideChat:child-1'], 'the side-chat list and each child conversation have distinct tabs')
+assert.equal(keyOf(closed(sideTabs, 'sideChats').closed[0]), 'sideChats', 'the list tab can be reopened like other pane tabs')
 console.log('tabs: all checks passed')

@@ -17,6 +17,7 @@ import {
   Users,
   Folder,
   MessageSquare,
+  MessageSquarePlus,
   ChevronRight,
   Check,
   ListTodo,
@@ -26,10 +27,10 @@ import {
   X
 } from 'lucide-preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { activeId, activeProject, baseName, invoke } from '@/state'
-import { filesTick, stateOf } from '@/agent'
+import { activeId, activeProject, baseName, invoke, threads } from '@/state'
+import { createSideChat, ensureLoaded, filesTick, sendThreadMessage, stateOf, stopThread } from '@/agent'
 import { diffLines } from '@/lib/diff'
-import type { FileChange, FileNode } from '../../../shared/ipc'
+import type { FileChange, FileNode, SideChatInfo } from '../../../shared/ipc'
 import { clamp, dragging, overlays, PANE, paneMaxW, paneOpen, paneW, vw } from '@/layout'
 import { docList, useDocSync } from '@/docs'
 import { jobs, jobsOf, killJob, runningJobs } from '@/jobs'
@@ -47,6 +48,9 @@ import { HtmlPreview, downloadHtml, htmlHistoryOpen } from './HtmlPreview'
 import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from './ui/menu'
+import { Blocks, AskPanel } from './Chat'
+import { withQuotes } from '@/quotes'
+import type { Block } from '@/transcript'
 
 /** In Electron, the page is a native WebContentsView laid over this slot; we only report its bounds. */
 function BrowserSlot({ tabId, visible }: { tabId: string; visible: boolean }) {
@@ -304,9 +308,135 @@ function DiffView({ c }: { c: FileChange }) {
   )
 }
 
+function SideChatsList({ parentId }: { parentId: string }) {
+  const [items, setItems] = useState<SideChatInfo[]>([])
+  const busy = ['running', 'approval'].includes(stateOf(parentId).status)
+  useEffect(() => {
+    let live = true
+    void invoke('sideChats:list', parentId).then((rows) => { if (live) setItems(rows) })
+    return () => { live = false }
+  }, [parentId, threads.value])
+  return (
+    <div class="flex h-full flex-col">
+      <div class="flex items-center justify-between border-b px-4 py-3">
+        <div>
+          <div class="text-sm font-medium">Side chats</div>
+          <div class="mt-0.5 text-xs text-muted-foreground">Separate follow-ups linked to this conversation</div>
+        </div>
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => void createSideChat(parentId, { type: 'general', label: 'New side chat', quote: '' })}>
+          <MessageSquarePlus size={13} /> New
+        </Button>
+      </div>
+      <div class="scroll-y flex-1 p-3">
+        {items.length === 0 ? (
+          <div class="grid h-full place-items-center px-6 text-center">
+            <div>
+              <MessageSquarePlus size={20} class="mx-auto mb-2 text-muted-foreground" />
+              <div class="text-sm font-medium">No side chats yet</div>
+              <div class="mt-1 max-w-56 text-xs text-muted-foreground">Select text in the chat or a document and choose Side chat, or start a new one here.</div>
+            </div>
+          </div>
+        ) : (
+          <div class="space-y-1">
+            {items.map(({ thread, source }) => (
+              <button key={thread.id} class="flex w-full items-start gap-2 rounded-lg border bg-card px-3 py-2.5 text-left transition-colors hover:bg-accent" onClick={() => openTab(parentId, { k: 'sideChat', id: thread.id })}>
+                <MessageSquare size={14} class="mt-0.5 shrink-0 text-primary" />
+                <span class="min-w-0 flex-1">
+                  <span class="block truncate text-[13px] font-medium">{thread.title}</span>
+                  <span class="mt-0.5 block truncate text-[11px] text-muted-foreground">From {source.label}</span>
+                  {source.quote && <span class="mt-1 block line-clamp-2 text-xs text-muted-foreground">“{source.quote}”</span>}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function SideChatPane({ parentId, threadId }: { parentId: string; threadId: string }) {
+  const [source, setSource] = useState<SideChatInfo['source'] | null>(null)
+  const [sourceLoaded, setSourceLoaded] = useState(false)
+  const [draft, setDraft] = useState('')
+  const st = stateOf(threadId)
+  const row = threads.value.find((t) => t.id === threadId)
+  useEffect(() => { void ensureLoaded(threadId) }, [threadId])
+  useEffect(() => {
+    let live = true
+    void invoke('sideChats:list', parentId).then((rows) => {
+      if (live) {
+        setSource(rows.find((x) => x.thread.id === threadId)?.source ?? null)
+        setSourceLoaded(true)
+      }
+    }).catch(() => {
+      if (live) setSourceLoaded(true)
+    })
+    return () => { live = false }
+  }, [parentId, threadId, threads.value])
+  const pendingAsk = [...st.blocks].reverse().find((b): b is Extract<Block, { kind: 'ask' }> => b.kind === 'ask' && b.status === 'pending')
+  const busy = st.status === 'running' || st.status === 'approval'
+  const submit = () => {
+    const question = draft.trim()
+    if (!question || busy) return
+    const first = !st.blocks.some((b) => b.kind === 'user')
+    const message = first && source?.quote ? withQuotes(question, [{ text: source.quote, from: source.label }]) : question
+    setDraft('')
+    void sendThreadMessage(threadId, message)
+  }
+  if (!row) return <div class="grid h-full place-items-center text-xs text-muted-foreground">This side chat is no longer available.</div>
+  return (
+    <div class="flex h-full flex-col">
+      {source && (
+        <div class="shrink-0 border-b px-3 py-2.5">
+          <div class="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{source.label}</div>
+          {source.quote && <div class="mt-1 line-clamp-3 border-l-2 border-primary/40 pl-2 text-xs text-muted-foreground">{source.quote}</div>}
+        </div>
+      )}
+      <div class="scroll-y min-h-0 flex-1">
+        {st.blocks.length === 0 ? (
+          <div class="grid h-full place-items-center px-6 text-center">
+            <div class="text-sm text-muted-foreground">Ask a question about this conversation.</div>
+          </div>
+        ) : (
+          <div class="flex flex-col gap-3 px-3 py-4">
+            <Blocks st={st} status={st.status} threadId={threadId} />
+          </div>
+        )}
+      </div>
+      {pendingAsk && <div class="shrink-0 px-3"><AskPanel b={pendingAsk} threadId={threadId} /></div>}
+      <div class="shrink-0 border-t p-2.5">
+        <div class="flex items-end gap-2 rounded-lg border bg-background p-2 focus-within:ring-2 focus-within:ring-ring">
+          <textarea
+            rows={2}
+            value={draft}
+            placeholder={!sourceLoaded ? 'Loading side chat…' : busy ? 'Side chat is working…' : 'Ask a follow-up…'}
+            disabled={busy || !sourceLoaded}
+            class="max-h-36 min-h-10 flex-1 resize-none bg-transparent px-1 py-1 text-[13px] outline-none placeholder:text-muted-foreground disabled:opacity-60"
+            onInput={(e) => setDraft((e.target as HTMLTextAreaElement).value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); submit() }
+            }}
+          />
+          {busy ? (
+            <Button size="icon" variant="outline" title="Stop side chat" onClick={() => void stopThread(threadId)}><Square size={12} /></Button>
+          ) : (
+            <Button size="icon" disabled={!sourceLoaded || !draft.trim()} title="Send" onClick={submit}><ArrowRight size={14} /></Button>
+          )}
+        </div>
+        <div class="mt-1 px-1 text-[10px] text-muted-foreground">⌘↵ to send</div>
+      </div>
+    </div>
+  )
+}
+
 const tabMeta = (t: Tab): { icon: typeof FileText; fallback: string } =>
   t.k === 'trace'
     ? { icon: Users, fallback: 'Subagent' }
+    : t.k === 'sideChats'
+      ? { icon: MessageSquare, fallback: 'Side chats' }
+      : t.k === 'sideChat'
+        ? { icon: MessageSquare, fallback: 'Side chat' }
     : t.k === 'flow'
       ? { icon: Workflow, fallback: 'Flow' }
       : t.k === 'a2ui'
@@ -366,6 +496,10 @@ function EmptyState({ id }: { id: string }) {
           <span class="flex-1">Background tasks</span>
           {runningJobs(id) > 0 && <span class="rounded-full bg-primary px-1.5 text-[10px] text-primary-foreground">{runningJobs(id)}</span>}
         </button>
+        <button class={row} onClick={() => openTab(id, { k: 'sideChats' })}>
+          <MessageSquare size={14} class="shrink-0" />
+          <span class="flex-1">Side chats</span>
+        </button>
         {lay.closed.length > 0 && (
           <>
             <div class={head}>Recently closed</div>
@@ -392,6 +526,10 @@ const traceLabel = (callId: string): string => {
 const labelOf = (t: Tab): string =>
   t.k === 'trace'
     ? traceLabel(t.id)
+    : t.k === 'sideChats'
+      ? 'Side chats'
+      : t.k === 'sideChat'
+        ? threads.value.find((x) => x.id === t.id)?.title ?? 'Side chat'
     : t.k === 'doc' || t.k === 'flow' || t.k === 'a2ui' || t.k === 'html'
       ? docList.value.find((d) => d.id === t.id)?.title ?? (t.k === 'flow' ? 'Flow' : t.k === 'a2ui' ? 'Visual' : t.k === 'html' ? 'Canvas' : 'Document')
       : t.k === 'file'
@@ -489,6 +627,11 @@ function OpenMenu({ id }: { id: string }) {
           <ListTodo size={13} />
           <span class="flex-1">Background tasks</span>
           {runningJobs(id) > 0 && <span class="rounded-full bg-primary px-1.5 text-[10px] text-primary-foreground">{runningJobs(id)}</span>}
+        </MenuItem>
+        <MenuItem onSelect={() => openTab(id, { k: 'sideChats' })}>
+          <Check size={13} class={cn('shrink-0', isOpen({ k: 'sideChats' }) ? 'opacity-100' : 'opacity-0')} />
+          <MessageSquare size={13} />
+          <span class="flex-1">Side chats</span>
         </MenuItem>
         {lay.closed.length > 0 && (
           <>
@@ -661,6 +804,8 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
             {active?.k === 'html' && <HtmlPreview key={active.id} docId={active.id} />}
             {active?.k === 'browser' && <Browser key={active.id} tab={active} live={open} />}
             {active?.k === 'trace' && <TraceView key={active.id} callId={active.id} />}
+            {active?.k === 'sideChats' && id && <SideChatsList parentId={id} />}
+            {active?.k === 'sideChat' && id && <SideChatPane key={active.id} parentId={id} threadId={active.id} />}
             {active?.k === 'file' && <FilePreview key={active.id} path={active.id} />}
             {active?.k === 'files' && <FilesTab />}
             {active?.k === 'jobs' && <JobsTab />}

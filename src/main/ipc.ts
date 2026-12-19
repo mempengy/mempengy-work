@@ -326,6 +326,40 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
       }
       return forked
     },
+    'threads:createSideChat': async (_e, id, userIndex, source) => {
+      const cleanSource = {
+        type: source.type,
+        label: source.label.replace(/\s+/g, ' ').trim().slice(0, 180) || 'Conversation',
+        quote: source.quote.trim().slice(0, 2000)
+      }
+      if (!['chat', 'doc', 'general'].includes(cleanSource.type)) throw new Error('Invalid side chat source.')
+      let beforeItemId: number | undefined
+      let upToCheckpointId: string | null | undefined
+      if (userIndex !== undefined) {
+        const cur = threads.userRow(id, userIndex)
+        if (!cur) throw new Error('The selected conversation point is no longer available.')
+        if (userIndex > 0 && cur.checkpointId === undefined) {
+          throw new Error('This point does not have a saved checkpoint to start a side chat from.')
+        }
+        beforeItemId = cur.id
+        upToCheckpointId = userIndex === 0 ? null : (cur.checkpointId ?? null)
+      }
+      const parent = threads.get(id)
+      if (!parent) throw new Error('Conversation not found.')
+      const forked = threads.clone(id, beforeItemId, `Side chat · ${cleanSource.label.slice(0, 42)}`, false)
+      try {
+        await agent.forkThread(id, forked.id, upToCheckpointId)
+        const docMap = artifacts.copyThread(id, forked.id)
+        comments.copyThread(id, forked.id, docMap)
+        threads.markSideChat(forked.id, cleanSource)
+      } catch (err) {
+        await agent.forget(forked.id)
+        threads.delete(forked.id)
+        throw err
+      }
+      return forked
+    },
+    'sideChats:list': (_e, id) => threads.sideChats(id),
     'attachments:add': (_e, name, mime, bytes) => attachments.add(name, mime, bytes),
     'attachments:data': (_e, id) => attachments.dataUrl(id) ?? null,
     'attachments:remove': (_e, id) => attachments.remove(id),

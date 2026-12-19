@@ -130,6 +130,10 @@ export async function sendMessage(text: string, attachments: Attachment[] = []) 
   return sendTo(id, text, attachments)
 }
 
+export async function sendThreadMessage(id: string, text: string, attachments: Attachment[] = []) {
+  return sendTo(id, text, attachments)
+}
+
 async function sendTo(id: string, text: string, attachments: Attachment[] = []) {
   if (!text.trim() && !attachments.length) return
   set(id, (s) => applyUser(s, text.trim(), attachments))
@@ -142,6 +146,10 @@ async function sendTo(id: string, text: string, attachments: Attachment[] = []) 
 export async function stopRun() {
   const id = activeId.value
   if (!id) return
+  return stopThread(id)
+}
+
+export async function stopThread(id: string) {
   const st = stateOf(id)
   if (st.status === 'approval') {
     const asking = [...st.blocks].reverse().find((b) => b.kind === 'ask' && b.status === 'pending')
@@ -158,8 +166,33 @@ export async function answerQuestions(callId: string, answers: AskAnswer[] | nul
   if (activeId.value) await invoke('agent:answer', activeId.value, callId, answers)
 }
 
+export async function answerThreadQuestions(threadId: string, callId: string, answers: AskAnswer[] | null) {
+  await invoke('agent:answer', threadId, callId, answers)
+}
+
 export async function decide(decisions: Decision[]) {
   if (activeId.value) await invoke('agent:resume', activeId.value, decisions)
+}
+
+export async function decideThread(threadId: string, decisions: Decision[]) {
+  await invoke('agent:resume', threadId, decisions)
+}
+
+export async function createSideChat(parentId: string, source: import('../../shared/ipc').SideChatSource, userIndex?: number) {
+  try {
+    if (['running', 'approval'].includes(stateOf(parentId).status)) throw new Error('Wait for the main chat to finish before starting a side chat.')
+    await flushArtifact()
+    const child = await invoke('threads:createSideChat', parentId, userIndex, source)
+    await refreshThreads()
+    await ensureLoaded(child.id)
+    openTab(parentId, { k: 'sideChats' }, false)
+    openTab(parentId, { k: 'sideChat', id: child.id })
+    setPane(parentId, true)
+    return child
+  } catch (e: any) {
+    notice.value = String(e?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+    return null
+  }
 }
 
 /** Reload a thread's transcript from disk, replacing any cached in-memory state. */

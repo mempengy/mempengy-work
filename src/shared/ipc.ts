@@ -78,6 +78,13 @@ export interface ThreadRow {
   updatedAt: number
 }
 
+export interface SideChatSource {
+  type: 'chat' | 'doc' | 'general'
+  label: string
+  quote: string
+}
+export interface SideChatInfo { thread: ThreadRow; source: SideChatSource }
+
 export type ThreadItem = { kind: 'user'; text: string; attachments?: Attachment[]; at: number } | { kind: 'event'; event: AgentEvent }
 
 export interface FileNode { path: string; name: string; dir: boolean; depth: number }
@@ -196,6 +203,8 @@ export interface IpcInvoke {
   'threads:load': (id: string) => ThreadItem[]
   'threads:rewind': (id: string, userIndex: number) => { text: string; attachments?: Attachment[] }
   'threads:fork': (id: string, userIndex?: number) => ThreadRow
+  'threads:createSideChat': (id: string, userIndex: number | undefined, source: SideChatSource) => ThreadRow
+  'sideChats:list': (id: string) => SideChatInfo[]
   'agent:send': (threadId: string, text: string, attachments?: Attachment[]) => void
   'attachments:add': (name: string, mime: string, bytes: Uint8Array) => Attachment
   'attachments:data': (id: string) => string | null

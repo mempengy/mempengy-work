@@ -12,6 +12,7 @@ import {
   ListChecks,
   ListPlus,
   Loader2,
+  MessageSquarePlus,
   Paperclip,
   PanelLeft,
   PanelRight,
@@ -35,7 +36,7 @@ import { PERMISSION_MODES, type Decision } from '../../../shared/events'
 import { groupBlocks, summarize } from '@/groups'
 import { addFiles, pending, releasePending, removePending, sizeLabel, thumbOf, type Attachment } from '@/attachments'
 import { addQuote, clearQuotes, quotes, removeQuote, splitQuotes, withQuotes } from '@/quotes'
-import { answerQuestions, clearQueued, decide, forkThread, queueMessage, queueOf, resumeQueue, rewindTo, sendMessage, stateOf, states, stopRun, unqueue } from '@/agent'
+import { answerQuestions, answerThreadQuestions, clearQueued, decide, decideThread, createSideChat, forkThread, queueMessage, queueOf, resumeQueue, rewindTo, sendMessage, stateOf, states, stopRun, unqueue } from '@/agent'
 import { activeId, activeProject, activeWorkspaceId, baseName, draftText, invoke, moveThread, notice, selectThread, setDraftProject, setDraftText, settings, settingsOpen, settingsTab, threads, updateSettings, workspaceTree } from '@/state'
 import { pendingApproval, thoughtSummary, type Block, type Request, type Status, type TState } from '@/transcript'
 import { openTab, layoutOf } from '@/tabs'
@@ -166,10 +167,10 @@ function AttachChip({ a, preview, onRemove }: { a: Attachment; preview?: string;
   )
 }
 
-function UserMsg({ id, text, attachments, onRewind, onFork, busy }: { id: number; text: string; attachments?: Attachment[]; onRewind?: () => void; onFork?: () => void; busy?: boolean }) {
+function UserMsg({ id, text, attachments, onRewind, onFork, busy, sideChatIndex }: { id: number; text: string; attachments?: Attachment[]; onRewind?: () => void; onFork?: () => void; busy?: boolean; sideChatIndex: number }) {
   const { quotes: qs, question } = splitQuotes(text)
   return (
-    <div class={cn(useEnter(id), 'group/msg ml-auto flex max-w-[80%] flex-col items-end gap-1.5')}>
+    <div data-side-chat-index={sideChatIndex} data-side-chat-label={`User message ${sideChatIndex + 1}`} class={cn(useEnter(id), 'group/msg ml-auto flex max-w-[80%] flex-col items-end gap-1.5')}>
       {attachments && attachments.length > 0 && (
         <div class="flex flex-wrap justify-end gap-1.5">
           {attachments.map((a) => (a.kind === 'image' ? <Thumb key={a.id} id={a.id} name={a.name} class="max-h-40 max-w-64 rounded-xl border" /> : <AttachChip key={a.id} a={a} />))}
@@ -218,7 +219,8 @@ function UserMsg({ id, text, attachments, onRewind, onFork, busy }: { id: number
 
 /** A "Quote" button that appears over a text selection inside `root`; it adds the passage to the next message. */
 function QuoteOnSelect({ root, onAdd }: { root: { current: HTMLElement | null }; onAdd: () => void }) {
-  const [pos, setPos] = useState<{ x: number; y: number; text: string } | null>(null)
+  const [pos, setPos] = useState<{ x: number; y: number; text: string; userIndex?: number; label: string } | null>(null)
+  const parentBusy = ['running', 'approval'].includes(stateOf(activeId.value).status)
   useEffect(() => {
     const read = () => {
       const s = window.getSelection()
@@ -226,42 +228,55 @@ function QuoteOnSelect({ root, onAdd }: { root: { current: HTMLElement | null };
       if (!s || s.isCollapsed || !el || !el.contains(s.anchorNode) || !el.contains(s.focusNode)) return setPos(null)
       const text = s.toString().trim()
       if (!text) return setPos(null)
+      const node = s.anchorNode?.nodeType === Node.ELEMENT_NODE ? s.anchorNode as Element : s.anchorNode?.parentElement
+      const source = node?.closest<HTMLElement>('[data-side-chat-index]')
       const r = s.getRangeAt(0).getBoundingClientRect()
-      setPos({ x: Math.min(Math.max(r.left + r.width / 2, 60), window.innerWidth - 60), y: Math.min(Math.max(r.bottom + 8, 56), window.innerHeight - 56), text })
+      setPos({ x: Math.min(Math.max(r.left + r.width / 2, 60), window.innerWidth - 60), y: Math.min(Math.max(r.bottom + 8, 56), window.innerHeight - 56), text, userIndex: source?.dataset.sideChatIndex ? Number(source.dataset.sideChatIndex) : undefined, label: source?.dataset.sideChatLabel || 'Chat history' })
     }
     document.addEventListener('selectionchange', read)
     return () => document.removeEventListener('selectionchange', read)
   }, [])
   if (!pos) return null
   return (
-    <button
-      class="enter-soft fixed z-40 flex items-center gap-1.5 rounded-lg border bg-popover px-2.5 py-1.5 text-xs font-medium shadow-lg transition-colors hover:bg-accent"
+    <div
+      class="enter-soft fixed z-40 flex items-center gap-1 rounded-lg border bg-popover px-1.5 py-1.5 text-xs font-medium shadow-lg"
       style={{ left: pos.x, top: pos.y, transform: 'translateX(-50%)' }}
       onMouseDown={(e) => e.preventDefault()}
-      onClick={() => {
+    >
+      <button class="flex items-center gap-1.5 rounded-md px-2 py-1 transition-colors hover:bg-accent" onClick={() => {
         addQuote(pos.text)
         window.getSelection()?.removeAllRanges()
         setPos(null)
         onAdd()
-      }}
-    >
-      <QuoteIcon size={13} /> Quote
-    </button>
+      }}>
+        <QuoteIcon size={13} /> Quote
+      </button>
+      <span class="mx-0.5 h-4 w-px bg-border" />
+      <button disabled={parentBusy} title={parentBusy ? 'Wait for the main chat to finish first' : 'Start a side chat from this passage'} class="flex items-center gap-1.5 rounded-md px-2 py-1 transition-colors hover:bg-accent disabled:opacity-40" onClick={() => {
+        const id = activeId.value
+        if (id) void createSideChat(id, { type: 'chat', label: pos.label, quote: pos.text }, pos.userIndex)
+        window.getSelection()?.removeAllRanges()
+        setPos(null)
+      }}>
+        <MessageSquarePlus size={13} /> Side chat
+      </button>
+    </div>
   )
 }
 
-function TextBlock({ b }: { b: Extract<Block, { kind: 'text' }> }) {
+function TextBlock({ b, sideChatIndex }: { b: Extract<Block, { kind: 'text' }>; sideChatIndex?: number }) {
   return (
-    <div class={useEnter(b.id)}>
+    <div class={useEnter(b.id)} data-side-chat-index={sideChatIndex} data-side-chat-label={sideChatIndex === undefined ? 'Chat history' : `Assistant response ${sideChatIndex}`}>
       <Markdown text={b.text} streaming={b.streaming} />
     </div>
   )
 }
 
 /** A delegation to a sub-agent: one line in the conversation. Clicking it opens what the sub-agent did, in the right pane. */
-function DelegationRow({ b }: { b: Extract<Block, { kind: 'tool' }> }) {
+function DelegationRow({ b, threadId }: { b: Extract<Block, { kind: 'tool' }>; threadId?: string }) {
   const running = b.state === 'running' || b.state === 'waiting'
-  const thread = activeId.value
+  const thread = threadId ?? activeId.value
+  const canOpen = !threadId || threadId === activeId.value
   const open = () => {
     if (!thread) return
     openTab(thread, { k: 'trace', id: b.callId })
@@ -273,6 +288,7 @@ function DelegationRow({ b }: { b: Extract<Block, { kind: 'tool' }> }) {
       <button
         class={cn('group flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-[13px] transition-colors hover:text-foreground', on ? 'text-foreground' : 'text-muted-foreground')}
         title={String(b.args.description ?? '') || undefined}
+        disabled={!canOpen}
         onClick={open}
       >
         <span class="shrink-0 opacity-70">
@@ -289,8 +305,8 @@ function DelegationRow({ b }: { b: Extract<Block, { kind: 'tool' }> }) {
   )
 }
 
-function ToolCard({ b }: { b: Extract<Block, { kind: 'tool' }> }) {
-  if (b.name === 'task') return <DelegationRow b={b} />
+function ToolCard({ b, threadId }: { b: Extract<Block, { kind: 'tool' }>; threadId?: string }) {
+  if (b.name === 'task') return <DelegationRow b={b} threadId={threadId} />
   const running = b.state === 'running' || b.state === 'waiting'
   const m = toolMeta(b.name, b.args, running)
   const [open, setOpen] = useState(false)
@@ -336,7 +352,7 @@ function ToolCard({ b }: { b: Extract<Block, { kind: 'tool' }> }) {
 }
 
 /** Several tool calls in a row, folded into one line. Open while it is live; the user can toggle it. */
-function ToolGroup({ tools }: { tools: Extract<Block, { kind: 'tool' }>[] }) {
+function ToolGroup({ tools, threadId }: { tools: Extract<Block, { kind: 'tool' }>[]; threadId?: string }) {
   const live = tools.some((t) => t.state === 'running' || t.state === 'waiting')
   const [open, setOpen] = useState(live)
   const touched = useRef(false)
@@ -369,7 +385,7 @@ function ToolGroup({ tools }: { tools: Extract<Block, { kind: 'tool' }>[] }) {
       <Collapse open={open}>
         <div class="ml-[11px] mt-0.5 flex flex-col border-l pl-2">
           {tools.map((t) => (
-            <ToolCard key={t.id} b={t} />
+            <ToolCard key={t.id} b={t} threadId={threadId} />
           ))}
         </div>
       </Collapse>
@@ -378,20 +394,24 @@ function ToolGroup({ tools }: { tools: Extract<Block, { kind: 'tool' }>[] }) {
 }
 
 /** The blocks of a transcript, folded and drawn. The same view serves the conversation and a sub-agent's read-only trace. */
-export function Blocks({ st, status, onRewind, onFork }: { st: TState; status: Status; onRewind?: (userIndex: number) => void; onFork?: (userIndex: number, text: string) => void }) {
+export function Blocks({ st, status, onRewind, onFork, threadId }: { st: TState; status: Status; onRewind?: (userIndex: number) => void; onFork?: (userIndex: number, text: string) => void; threadId?: string }) {
   const lastPlanId = [...st.blocks].reverse().find((b) => b.kind === 'plan')?.id
   const busy = status === 'running' || status === 'approval'
+  const userTotal = st.blocks.filter((b) => b.kind === 'user').length
   let userIdx = -1
   return (
     <>
       {groupBlocks(st.blocks).map((it) => {
-        if (it.kind === 'group') return <ToolGroup key={it.id} tools={it.tools} />
+        const sideChatIndex = userIdx >= 0 && userIdx < userTotal - 1 ? userIdx + 1 : undefined
+        const sideChatLabel = sideChatIndex === undefined ? 'Chat history' : `Assistant response ${sideChatIndex}`
+        if (it.kind === 'group') return <div key={it.id} class="contents" data-side-chat-index={sideChatIndex} data-side-chat-label={sideChatLabel}><ToolGroup tools={it.tools} threadId={threadId} /></div>
         const b = it.b
         if (b.kind === 'user') {
           const idx = ++userIdx
-          return <UserMsg key={b.id} id={b.id} text={b.text} attachments={b.attachments} busy={busy} onRewind={onRewind ? () => onRewind(idx) : undefined} onFork={onFork ? () => onFork(idx, b.text) : undefined} />
+          return <UserMsg key={b.id} id={b.id} text={b.text} attachments={b.attachments} busy={busy} sideChatIndex={idx} onRewind={onRewind ? () => onRewind(idx) : undefined} onFork={onFork ? () => onFork(idx, b.text) : undefined} />
         }
-        return b.kind === 'text' ? <TextBlock key={b.id} b={b} /> : b.kind === 'tool' ? <ToolCard key={b.id} b={b} /> : b.kind === 'plan' ? <PlanCard key={b.id} b={b} live={b.id === lastPlanId && (status === 'running' || status === 'approval')} stopped={b.id === lastPlanId && (status === 'stopped' || status === 'error')} /> : b.kind === 'approval' ? <ApprovalCard key={b.id} b={b} /> : b.kind === 'thought' ? <ThoughtBlock key={b.id} b={b} /> : b.kind === 'a2ui' ? <A2UISurfaceView key={b.id} code={b.surface} className="overflow-auto rounded-lg border bg-card p-4" /> : b.kind === 'compacted' ? <CompactNote key={b.id} b={b} /> : b.kind === 'ask' ? <AskSummary key={b.id} b={b} /> : <ErrorCard key={b.id} id={b.id} message={b.message} />
+        const content = b.kind === 'text' ? <TextBlock b={b} sideChatIndex={sideChatIndex} /> : b.kind === 'tool' ? <ToolCard b={b} threadId={threadId} /> : b.kind === 'plan' ? <PlanCard b={b} live={b.id === lastPlanId && (status === 'running' || status === 'approval')} stopped={b.id === lastPlanId && (status === 'stopped' || status === 'error')} /> : b.kind === 'approval' ? <ApprovalCard b={b} threadId={threadId} /> : b.kind === 'thought' ? <ThoughtBlock b={b} /> : b.kind === 'a2ui' ? <A2UISurfaceView code={b.surface} className="overflow-auto rounded-lg border bg-card p-4" /> : b.kind === 'compacted' ? <CompactNote b={b} /> : b.kind === 'ask' ? <AskSummary b={b} /> : <ErrorCard id={b.id} message={b.message} />
+        return <div key={b.id} class="contents" data-side-chat-index={sideChatIndex} data-side-chat-label={sideChatLabel}>{content}</div>
       })}
     </>
   )
@@ -455,7 +475,7 @@ function AskSummary({ b }: { b: Extract<Block, { kind: 'ask' }> }) {
 }
 
 /** The agent's question, floating above the composer. Several questions are stepped through one at a time. */
-function AskPanel({ b }: { b: Extract<Block, { kind: 'ask' }> }) {
+export function AskPanel({ b, threadId }: { b: Extract<Block, { kind: 'ask' }>; threadId?: string }) {
   const n = b.questions.length
   const [step, setStep] = useState(0)
   const [sel, setSel] = useState<string[][]>(() => b.questions.map(() => []))
@@ -474,7 +494,7 @@ function AskPanel({ b }: { b: Extract<Block, { kind: 'ask' }> }) {
     if (!open && !q.multiSelect && v) setSel(patch(sel, step, []))
   }
   const last = step === n - 1
-  const send = () => void answerQuestions(b.callId, b.questions.map((qq, i) => ({ question: qq.question, selected: sel[i], text: own[i].trim() || undefined })))
+  const send = () => void (threadId ? answerThreadQuestions(threadId, b.callId, b.questions.map((qq, i) => ({ question: qq.question, selected: sel[i], text: own[i].trim() || undefined }))) : answerQuestions(b.callId, b.questions.map((qq, i) => ({ question: qq.question, selected: sel[i], text: own[i].trim() || undefined }))))
   const next = () => (last ? send() : setStep(step + 1))
 
   return (
@@ -579,7 +599,7 @@ function sandboxBadge(args: Record<string, unknown>) {
   return { label: 'Sandboxed · Offline', cls: 'bg-muted text-muted-foreground' }
 }
 
-function ApprovalCard({ b }: { b: Extract<Block, { kind: 'approval' }> }) {
+function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'approval' }>; threadId?: string }) {
   const pending = b.status === 'pending'
   const [editing, setEditing] = useState(false)
   const single = b.requests.length === 1 ? b.requests[0] : null
@@ -589,7 +609,7 @@ function ApprovalCard({ b }: { b: Extract<Block, { kind: 'approval' }> }) {
   const [draft, setDraft] = useState(initial)
   const [netOpt, setNetOpt] = useState(Boolean(single?.call.args.network))
   const [unsandboxedOpt, setUnsandboxedOpt] = useState(Boolean(single?.call.args.unsandboxed))
-  const send = (d: Decision[]) => void decide(d)
+  const send = (d: Decision[]) => void (threadId ? decideThread(threadId, d) : decide(d))
   const label = { pending: 'Approval needed', approved: 'Approved', rejected: 'Rejected', edited: 'Approved with edits' }[b.status]
   const enter = useEnter(b.id)
   const sb = settings.value?.sandbox ?? { enabled: true, network: false }

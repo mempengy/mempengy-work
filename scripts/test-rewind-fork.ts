@@ -76,6 +76,19 @@ async function main() {
   assert.equal(threads.userRow(src.id, 2)?.checkpointId, 'cp-2')
   assert.equal(threads.userRow(src.id, 3), null)
 
+  // A side chat gets the graph context through the chosen user turn, but starts with its own visible transcript.
+  const sideBoundary = threads.userRow(src.id, 2)!
+  const side = threads.clone(src.id, sideBoundary.id, 'Side chat · Third question', false)
+  await saver.copyThread(src.id, side.id, sideBoundary.checkpointId)
+  const sideDocMap = artifacts.copyThread(src.id, side.id)
+  comments.copyThread(src.id, side.id, sideDocMap)
+  threads.markSideChat(side.id, { type: 'chat', label: 'User message 3', quote: 'Third question' })
+  assert.equal(side.parentId, src.id)
+  assert.equal(threads.load(side.id).length, 0, 'parent context stays hidden from the side chat transcript')
+  assert.equal(saver.latestCheckpointId(side.id), 'cp-2', 'the child inherits context through the selected point')
+  assert.equal(threads.sideChats(src.id)[0].source.quote, 'Third question')
+  assert.equal(threads.sideChats(src.id)[0].thread.id, side.id)
+
   // --- Fork up to end of turn 0 (before turn 1) ---
   const nextAfter0 = threads.userRow(src.id, 1)!
   const forkMid = threads.clone(src.id, nextAfter0.id)
