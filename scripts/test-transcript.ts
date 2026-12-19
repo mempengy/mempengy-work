@@ -28,4 +28,17 @@ s = fold([{ type: 'error', message: 'boom' }], s); assert.equal(s.status, 'error
 const frozen = JSON.stringify(s); fold([{ type: 'token', ns: [], text: 'z' }], s); assert.equal(JSON.stringify(s), frozen); ok('reducer does not mutate input')
 const r = fromItems([{ kind: 'user', text: 'q', at: 1 }, { kind: 'event', event: { type: 'run_start', threadId: 't' } }, { kind: 'event', event: { type: 'tool_start', ns: [], call: { id: 'k', name: 'ls', args: {} } } }])
 assert.equal(r.status, 'stopped'); assert.equal((r.blocks[1] as any).state, 'error'); ok('unfinished run reloads as stopped')
+let errRun = applyUser(emptyState(), 'go')
+errRun = fold([
+  { type: 'run_start', threadId: 't' },
+  { type: 'thought', ns: [], text: 'thinking' },
+  { type: 'tool_start', ns: [], call: { id: 't1', name: 'task', args: {} } },
+  { type: 'tool_start', ns: ['sub:1'], call: { id: 'st1', name: 'read', args: {} } },
+  { type: 'error', message: 'OAuthError' }
+], errRun)
+assert.equal(errRun.status, 'error')
+assert.equal((errRun.blocks.find((b) => b.kind === 'thought') as any).streaming, false)
+assert.equal((errRun.blocks.find((b) => b.kind === 'tool' && b.callId === 't1') as any).state, 'error')
+assert.equal((errRun.subs?.['t1']?.blocks.find((b) => b.kind === 'tool' && b.callId === 'st1') as any).state, 'error')
+ok('error halts running tools, sub-agent tools, and streaming blocks')
 console.log('\nALL PASSED')

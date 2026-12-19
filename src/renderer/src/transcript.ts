@@ -34,11 +34,27 @@ export const emptyState = (): TState => ({ blocks: [], status: 'idle', seq: 0 })
 
 const closeText = (s: TState) => {
   const l = s.blocks[s.blocks.length - 1]
-  if (l?.kind === 'text') l.streaming = false
+  if (l?.kind === 'text' || l?.kind === 'compacted') l.streaming = false
   if (l?.kind === 'thought' && l.streaming) {
     l.streaming = false
     l.ms = Date.now() - l.startedAt
   }
+}
+
+const haltRunning = (s: TState) => {
+  for (const b of s.blocks) {
+    if (b.kind === 'tool' && (b.state === 'running' || b.state === 'waiting')) b.state = 'error'
+    else if (b.kind === 'text' || b.kind === 'compacted') b.streaming = false
+    else if (b.kind === 'thought' && b.streaming) {
+      b.streaming = false
+      b.ms = Date.now() - b.startedAt
+    }
+  }
+  eachSub(s, (sub) => {
+    const copy: TState = { ...sub, blocks: sub.blocks.map((b) => ({ ...b }) as Block) }
+    haltRunning(copy)
+    return copy
+  })
 }
 
 /** The delegation a sub-agent event belongs to. Old saved events have no `task`: they go to the newest delegation still running. */
@@ -179,14 +195,11 @@ export function applyEvent(prev: TState, ev: AgentEvent): TState {
       s.compacting = false
       closeText(s)
       s.status = ev.reason === 'interrupted' ? 'approval' : ev.reason === 'stopped' ? 'stopped' : 'idle'
-      if (ev.reason === 'stopped') {
-        for (const b of s.blocks) if (b.kind === 'tool' && b.state === 'running') b.state = 'error'
-        eachSub(s, (sub) => ({ ...sub, blocks: sub.blocks.map((b) => (b.kind === 'tool' && b.state === 'running' ? { ...b, state: 'error' as const } : b)) }))
-      }
+      if (ev.reason === 'stopped') haltRunning(s)
       break
     case 'error':
       s.compacting = false
-      closeText(s)
+      haltRunning(s)
       s.blocks.push({ id: id(), kind: 'error', message: ev.message })
       s.status = 'error'
       break
