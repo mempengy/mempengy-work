@@ -40,6 +40,8 @@ async function fake(ch: Channel, args: unknown[]): Promise<any> {
     case 'settings:update': Object.assign(s, args[0]); return { ...s }
     case 'workspace:pick': s.workspace = '/Users/demo/new-project'; s.recents = [s.workspace, ...s.recents.filter((r) => r !== s.workspace)]; return { ...s }
     case 'workspace:set': s.workspace = args[0] as string; return { ...s }
+    case 'files:tree': return [{ path: 'research', name: 'research', dir: true, depth: 0 }, { path: 'research/notes.md', name: 'notes.md', dir: false, depth: 1 }, { path: 'hello.txt', name: 'hello.txt', dir: false, depth: 0 }]
+    case 'files:changes': return [{ path: 'hello.txt', status: 'A', before: '', after: 'hi from pengy\n' }, { path: 'research/notes.md', status: 'M', before: 'one\ntwo\nthree\n', after: 'one\n2\nthree\nfour\n' }]
     case 'threads:list': return [...fakeThreads]
     case 'threads:create': { const t = { id: crypto.randomUUID(), title: (args[0] as string) ?? 'New task', workspace: s.workspace, model: s.activeModel, updatedAt: Date.now() }; fakeThreads = [t, ...fakeThreads]; return t }
     case 'threads:rename': fakeThreads = fakeThreads.map((t) => (t.id === args[0] ? { ...t, title: args[1] as string } : t)); return

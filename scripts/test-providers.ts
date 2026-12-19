@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { ProviderError, OPENCODE_URL, listModels, sessionHeader } from '../src/main/agent/providers'
+import { ProviderError, OPENCODE_URL, listModels, sessionHeader, stripMessageNames } from '../src/main/agent/providers'
 import { resolveModel } from '../src/main/agent/models'
 import { Settings } from '../src/main/settings'
 
@@ -68,5 +68,15 @@ const cfg = (m as any)._defaultConfig
 ok('with a key: OpenAI-compatible, Go gateway URL, the key, and a ses_ routing header', cfg.modelProvider === 'openai' && cfg.model === 'glm-5.3' && cfg.apiKey === 'KEY-3' && cfg.configuration.baseURL === OPENCODE_URL['opencode-go'] && /^ses_/.test(cfg.configuration.defaultHeaders['x-opencode-session']))
 t.setKey('opencode', 'KEY-4')
 ok('Zen uses its own gateway', ((await resolveModel('opencode:big-pickle', t)) as any)._defaultConfig.configuration.baseURL === OPENCODE_URL['opencode'])
+// ---- the gateway wrapper drops message names, nothing else ----
+let sent: any
+const realFetch = globalThis.fetch
+globalThis.fetch = (async (_u: any, init: any) => ((sent = init.body), new Response('{}'))) as any
+await stripMessageNames('http://x', { method: 'POST', body: JSON.stringify({ model: 'm', messages: [{ role: 'tool', name: 'ls', tool_call_id: 'c', content: 'a' }, { role: 'user', content: 'hi', name: 'bob' }] }) })
+sent = JSON.parse(sent)
+ok('gateway wrapper removes message names but keeps ids and content', sent.model === 'm' && sent.messages.every((m: any) => !('name' in m)) && sent.messages[0].tool_call_id === 'c' && sent.messages[1].content === 'hi')
+await stripMessageNames('http://x', { method: 'POST', body: 'not json' })
+ok('non-JSON bodies pass through untouched', sent === 'not json')
+globalThis.fetch = realFetch
 console.log(`\n${n} checks passed`)
 process.exit(0)

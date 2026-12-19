@@ -63,3 +63,23 @@ export async function listModels(provider: ProviderId, key: string | undefined, 
   }
   return [...new Set(ids)].sort()
 }
+
+/**
+ * fetch wrapper for the OpenCode gateways. Some models (e.g. Claude) sit behind a translator that rejects the optional
+ * `name` field LangChain puts on tool messages ("cannot preserve named conversation participants"). Tool results are
+ * matched by tool_call_id, so dropping `name` loses nothing.
+ */
+export const stripMessageNames: typeof fetch = (input, init) => {
+  if (typeof init?.body === 'string') {
+    try {
+      const j = JSON.parse(init.body)
+      if (Array.isArray(j.messages)) {
+        for (const m of j.messages) delete m.name
+        return fetch(input, { ...init, body: JSON.stringify(j) })
+      }
+    } catch {
+      /* not JSON: send as is */
+    }
+  }
+  return fetch(input, init)
+}

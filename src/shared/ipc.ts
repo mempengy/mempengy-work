@@ -38,6 +38,9 @@ export interface ThreadRow {
 
 export type ThreadItem = { kind: 'user'; text: string; at: number } | { kind: 'event'; event: AgentEvent }
 
+export interface FileNode { path: string; name: string; dir: boolean; depth: number }
+export interface FileChange { path: string; status: 'A' | 'M'; before: string; after: string }
+
 export type SettingsPatch = Partial<Pick<PublicSettings, 'models' | 'activeModel'>>
 
 /** The single source of truth for request/response IPC. Main implements it; preload and renderer call it. */
@@ -49,6 +52,8 @@ export interface IpcInvoke {
   'settings:update': (patch: SettingsPatch) => PublicSettings
   'workspace:pick': () => PublicSettings
   'workspace:set': (path: string) => PublicSettings
+  'files:tree': () => FileNode[]
+  'files:changes': (threadId: string) => FileChange[]
   'threads:list': () => ThreadRow[]
   'threads:create': (title?: string) => ThreadRow
   'threads:rename': (id: string, title: string) => void

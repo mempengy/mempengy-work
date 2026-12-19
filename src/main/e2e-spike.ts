@@ -1,0 +1,50 @@
+// Dev only (PENGY_SPIKE=e2e): one real task against the user's connected model, in a throwaway workspace.
+// Uses the real settings and Keychain-encrypted keys. Never prints keys. Auto-approves tool calls.
+import { app, safeStorage } from 'electron'
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { AgentService } from './agent/service'
+import { resolveModel } from './agent/models'
+import { Settings } from './settings'
+import type { AgentEvent } from '../shared/events'
+
+export async function runE2e() {
+  const settings = new Settings(app.getPath('userData'), {
+    available: () => safeStorage.isEncryptionAvailable(),
+    encrypt: (s) => safeStorage.encryptString(s).toString('base64'),
+    decrypt: (b) => safeStorage.decryptString(Buffer.from(b, 'base64'))
+  })
+  const pub = settings.public()
+  const want = process.env['PENGY_E2E_MODEL']
+  const model = want ?? pub.activeModel
+  console.log('E2E> connected providers:', Object.entries(pub.keys).filter(([, v]) => v).map(([k]) => k).join(',') || 'none', '| models:', pub.models.length, '| using:', model || 'none')
+  if (!model) return app.exit(2)
+  const ws = mkdtempSync(join(tmpdir(), 'pengy-e2e-'))
+  const svc = new AgentService((id) => resolveModel(id, settings) as any)
+  const o = { threadId: 'e2e', workspace: ws, model }
+  const evs: AgentEvent[] = []
+  const emit = (e: AgentEvent) => {
+    evs.push(e)
+    if (e.type === 'tool_start') console.log('E2E> tool_start', e.call.name, JSON.stringify(e.call.args).slice(0, 120))
+    if (e.type === 'tool_end') console.log('E2E> tool_end', e.name, e.error ? '(error)' : '', JSON.stringify(e.output.slice(0, 100)))
+    if (e.type === 'interrupt') console.log('E2E> interrupt', e.requests.map((r) => r.call.name).join(','))
+    if (e.type === 'error') console.log('E2E> ERROR', e.message.slice(0, 300))
+    if (e.type === 'todos') console.log('E2E> todos', e.todos.map((t) => t.status[0]).join(''))
+  }
+  const prompt = 'Create a file named hello.txt containing exactly: hi from pengy. Then run the shell command `ls` and tell me what it printed. Keep your answer to one sentence.'
+  const t0 = Date.now()
+  await svc.send(o, prompt, emit)
+  for (let round = 0; round < 6; round++) {
+    const last = [...evs].reverse().find((e) => e.type === 'run_end')
+    const pending = [...evs].reverse().find((e) => e.type === 'interrupt') as Extract<AgentEvent, { type: 'interrupt' }> | undefined
+    if (!last || (last as any).reason !== 'interrupted' || !pending) break
+    evs.length = 0
+    await svc.resume(o, pending.requests.map(() => ({ type: 'approve' as const })), emit)
+  }
+  const file = join(ws, 'hello.txt')
+  console.log('E2E> hello.txt exists:', existsSync(file), existsSync(file) ? JSON.stringify(readFileSync(file, 'utf8')) : '')
+  console.log('E2E> final run_end:', JSON.stringify(evs.filter((e) => e.type === 'run_end').at(-1)), `${Math.round((Date.now() - t0) / 1000)}s`)
+  console.log('E2E> reply:', JSON.stringify(evs.filter((e) => e.type === 'token').map((e: any) => e.text).join('').slice(0, 300)))
+  app.exit(0)
+}

@@ -1,7 +1,7 @@
 import { initChatModel } from 'langchain/chat_models/universal'
 import type { ProviderId } from '../../shared/ipc'
 import type { Settings } from '../settings'
-import { OPENCODE_URL, sessionHeader } from './providers'
+import { OPENCODE_URL, sessionHeader, stripMessageNames } from './providers'
 
 /** Turns "provider:model" plus stored credentials into a LangChain chat model. */
 export async function resolveModel(id: string, s: Settings) {
@@ -27,7 +27,7 @@ export async function resolveModel(id: string, s: Settings) {
     case 'opencode':
     case 'opencode-go':
       // OpenAI-compatible gateways; each model gets its own routing header.
-      return initChatModel(model, { modelProvider: 'openai', apiKey: need(), configuration: { baseURL: OPENCODE_URL[provider], defaultHeaders: sessionHeader() } })
+      return initChatModel(model, { modelProvider: 'openai', apiKey: need(), configuration: { baseURL: OPENCODE_URL[provider], defaultHeaders: sessionHeader(), fetch: stripMessageNames } })
     default:
       throw new Error(`Unknown provider in model id "${id}"`)
   }

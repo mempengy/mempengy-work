@@ -13,12 +13,14 @@ import {
   History,
   Download,
   GripVertical,
-  Folder
+  Folder,
+  ChevronRight
 } from 'lucide-preact'
-import { useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { files } from '@/mock'
-import { activeId } from '@/state'
-import { stateOf } from '@/agent'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { activeId, baseName, invoke, settings } from '@/state'
+import { filesTick, stateOf } from '@/agent'
+import { diffLines } from '@/lib/diff'
+import type { FileChange, FileNode } from '../../../shared/ipc'
 import { CHAT_MIN, clamp, dragging, overlays, PANE, paneW, sidebarW } from '@/layout'
 import { ResizeHandle } from './ui/resize'
 import { ArtifactEditor } from './ArtifactEditor'
@@ -113,35 +115,65 @@ function Browser({ live }: { live: boolean }) {
 }
 
 function FilesTab() {
+  const [tree, setTree] = useState<FileNode[]>([])
+  const [changes, setChanges] = useState<FileChange[]>([])
+  const [open, setOpen] = useState<string | null>(null)
+  const id = activeId.value
+  const tick = filesTick.value
+  const ws = settings.value?.workspace
+  useEffect(() => {
+    let dead = false
+    void invoke('files:tree').then((t) => !dead && setTree(t))
+    void (id ? invoke('files:changes', id) : Promise.resolve([])).then((c) => !dead && setChanges(c))
+    return () => void (dead = true)
+  }, [id, tick, ws])
+  const badge = new Map(changes.map((c) => [c.path, c.status]))
+  const sel = changes.find((c) => c.path === open)
   return (
     <div class="scroll-y h-full p-3">
-      <div class="space-y-0.5">
-        {files.map((f) => (
-          <div
-            key={f.name}
-            class="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-accent"
-            style={{ paddingLeft: `${8 + (f.indent ?? 0) * 16}px` }}
-          >
-            {f.dir ? (
-              <Folder size={14} class="text-primary" />
-            ) : (
-              <FileText size={14} class="text-muted-foreground" />
-            )}
-            <span class="flex-1">{f.name}</span>
-            {f.badge && (
-              <span
-                class={cn(
-                  'font-mono text-[10px]',
-                  f.badge === 'A' ? 'text-success' : 'text-warning'
-                )}
+      {changes.length > 0 && (
+        <div class="mb-3">
+          <div class="px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Changed in this task</div>
+          {changes.map((c) => (
+            <div key={c.path}>
+              <button
+                class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent"
+                onClick={() => setOpen(open === c.path ? null : c.path)}
               >
-                {f.badge}
-              </span>
-            )}
+                <ChevronRight size={12} class={cn('text-muted-foreground transition-transform', open === c.path && 'rotate-90')} />
+                <span class="flex-1 truncate">{c.path}</span>
+                <span class={cn('font-mono text-[10px]', c.status === 'A' ? 'text-success' : 'text-warning')}>{c.status}</span>
+              </button>
+              {open === c.path && sel && <DiffView c={sel} />}
+            </div>
+          ))}
+        </div>
+      )}
+      <div class="px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{baseName(ws ?? null) ?? 'Workspace'}</div>
+      {tree.length === 0 && <div class="px-2 py-2 text-muted-foreground">No files yet.</div>}
+      <div class="space-y-0.5">
+        {tree.map((f) => (
+          <div key={f.path} class="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-accent" style={{ paddingLeft: `${8 + f.depth * 16}px` }}>
+            {f.dir ? <Folder size={14} class="text-primary" /> : <FileText size={14} class="text-muted-foreground" />}
+            <span class="flex-1 truncate">{f.name}</span>
+            {badge.has(f.path) && <span class={cn('font-mono text-[10px]', badge.get(f.path) === 'A' ? 'text-success' : 'text-warning')}>{badge.get(f.path)}</span>}
           </div>
         ))}
       </div>
     </div>
+  )
+}
+
+function DiffView({ c }: { c: FileChange }) {
+  const lines = diffLines(c.before, c.after)
+  return (
+    <pre class="enter-soft mx-2 mb-2 max-h-72 overflow-auto rounded-md border bg-muted/40 py-1 font-mono text-[11px] leading-5 select-text">
+      {lines.map((l, i) => (
+        <div key={i} class={cn('whitespace-pre px-2', l.kind === '+' && 'bg-success/15 text-success', l.kind === '-' && 'bg-destructive/15 text-destructive')}>
+          {l.kind}{' '}{l.text}
+        </div>
+      ))}
+    </pre>
   )
 }
 

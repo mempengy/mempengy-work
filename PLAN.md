@@ -139,3 +139,8 @@ No models exist until a provider is connected. Settings > Providers: Anthropic, 
 - Limitation: gateway models that need Anthropic/Google wire formats (listed by OpenCode's catalog with their own SDK) are called through the OpenAI-compatible route and may fail; unverified.
 - Checks: `test-providers` 23/23 (mocked per-provider listing, settings rules, gateway model config), `test-phase1`, `test-resume`, `test-transcript` pass; `tsc` clean. Earlier, with the user's own key: `GET /models` returned 38 (Go) and 137 (Zen) models, and a deepagents prompt through opencode-go returned "pong".
 - Not verified: the Electron window; real Anthropic/OpenAI/Google/OpenRouter/Ollama listing (mocked only).
+
+## Files tab (real) and streaming polish
+- Streaming: words fade in (`useReveal` + `.tok`), no typewriter; sending eases the chat to the bottom (`useStickToBottom`).
+- Gateways: message `name` fields are stripped (`stripMessageNames`) so Claude models work on OpenCode Go.
+- Files tab: `files:tree` (workspace, capped 500 nodes, skips .git/node_modules) and `files:changes(threadId)`. `ChangeTracker` snapshots a file on `write_file`/`edit_file` tool_start (before approval), so the diff is first-seen vs now. Shell-made changes show in the tree but not as diffs. Tests: `scripts/test-files.ts`.

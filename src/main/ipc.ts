@@ -5,6 +5,7 @@ import type { AgentService } from './agent/service'
 import type { BrowserService } from './browser/service'
 import type { ThreadStore } from './db'
 import type { Settings } from './settings'
+import { ChangeTracker, listTree } from './files'
 import { ProviderError, listModels } from './agent/providers'
 
 interface Deps {
@@ -19,7 +20,12 @@ type Handlers = { [K in Channel]: (e: IpcMainInvokeEvent, ...a: Parameters<IpcIn
 /** Registers every channel in the IpcInvoke contract. The mapped type makes a missing handler a compile error. */
 export function registerIpc({ settings, threads, agent, getBrowser }: Deps) {
   // Persist every agent event, then forward it to the window that started the run.
+  const tracker = new ChangeTracker()
   const emitter = (e: IpcMainInvokeEvent, threadId: string) => (ev: AgentEvent) => {
+    if (ev.type === 'tool_start' && settings.workspace && (ev.call.name === 'write_file' || ev.call.name === 'edit_file')) {
+      const fp = (ev.call.args as any)?.file_path
+      if (typeof fp === 'string') tracker.snapshot(threadId, settings.workspace, fp)
+    }
     threads.appendEvent(threadId, ev)
     if (!e.sender.isDestroyed()) e.sender.send('agent:event', { threadId, event: ev } satisfies ThreadEvent)
   }
@@ -68,12 +74,15 @@ export function registerIpc({ settings, threads, agent, getBrowser }: Deps) {
       return r.canceled || !r.filePaths[0] ? settings.public() : settings.setWorkspace(r.filePaths[0])
     },
     'workspace:set': (_e, path) => settings.setWorkspace(path),
+    'files:tree': () => (settings.workspace ? listTree(settings.workspace) : []),
+    'files:changes': (_e, id) => (settings.workspace ? tracker.changes(id, settings.workspace) : []),
     'threads:list': () => threads.list(),
     'threads:create': (_e, title) => threads.create(settings.workspace, settings.activeModel, title),
     'threads:rename': (_e, id, title) => threads.rename(id, title),
     'threads:delete': async (_e, id) => {
       agent.stop(id)
       await agent.forget(id)
+      tracker.forget(id)
       threads.delete(id)
     },
     'threads:load': (_e, id) => threads.load(id),

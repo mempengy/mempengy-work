@@ -46,6 +46,7 @@ function createWindow(): void {
 }
 
 app.whenReady().then(async () => {
+  if (process.env['PENGY_SPIKE'] === 'e2e') return (await import('./e2e-spike')).runE2e()
   if (process.env['PENGY_SPIKE'] === 'browser') return (await import('./browser/spike')).runBrowserSpike()
 
   if (process.env['PENGY_SPIKE'] === 'ipc') app.setPath('userData', (await import('node:fs')).mkdtempSync(join((await import('node:os')).tmpdir(), 'pengy-ipc-')))

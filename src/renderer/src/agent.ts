@@ -9,7 +9,11 @@ export const states = signal<Record<string, TState>>({})
 const set = (id: string, f: (s: TState) => TState) => (states.value = { ...states.value, [id]: f(states.value[id] ?? emptyState()) })
 export const stateOf = (id: string | null) => (id && states.value[id]) || emptyState()
 
+/** Bumped when files may have changed on disk, so the Files tab refetches. */
+export const filesTick = signal(0)
+
 export function dispatch(te: ThreadEvent) {
+  if (te.event.type === 'tool_end' || te.event.type === 'run_end') filesTick.value++
   set(te.threadId, (s) => applyEvent(s, te.event))
   if (te.event.type === 'run_end' || te.event.type === 'error') void refreshThreads()
 }
