@@ -1,4 +1,4 @@
-import type { AgentEvent, Decision } from '../../shared/events'
+import type { AgentEvent, AskAnswer, Decision } from '../../shared/events'
 import type { ThreadItem } from '../../shared/ipc'
 import { dispatch } from './agent'
 
@@ -21,6 +21,20 @@ const stream = (s: string): [number, AgentEvent][] => words(s).map((w, i) => [i 
 
 export function fakeSend(threadId: string, text: string) {
   ;(fakeItems[threadId] ??= []).push({ kind: 'user', text, at: Date.now() })
+  if (/\bask me\b/i.test(text)) {
+    script(threadId, [
+      [200, { type: 'run_start', threadId }],
+      ...stream('Two quick questions before I start. '),
+      [300, { type: 'tool_start', ns: [], call: { id: 'q1', name: 'ask_user', args: {} } }],
+      [100, { type: 'ask', callId: 'q1', questions: [
+        { header: 'Audience', question: 'Who is this brief for?', multiSelect: false, options: [{ label: 'Executives', description: 'Short, decision-focused' }, { label: 'Engineers', description: 'Detailed and technical' }, { label: 'Customers' }] },
+        { header: 'Name', question: 'What should the brief be called?', multiSelect: false, options: [], placeholder: 'e.g. Q4 pricing brief' },
+        { header: 'Sections', question: 'Which sections should it include?', multiSelect: true, options: [{ label: 'Pricing' }, { label: 'Risks', description: 'What could go wrong' }, { label: 'Timeline' }, { label: 'Next steps' }] }
+      ] }],
+      [50, { type: 'run_end', threadId, reason: 'interrupted' }]
+    ])
+    return
+  }
   const todo = (a: string, b: string, c: string) => ({ type: 'todos' as const, todos: [{ content: 'Gather pricing pages', status: a as any }, { content: 'Summarize findings', status: b as any }, { content: 'Scrape the remaining vendor', status: c as any }] })
   const nav = { id: 'n1', name: 'browser_navigate', args: { url: 'https://acme.com/pricing' } }
   const exec = { id: 'x1', name: 'execute', args: { command: 'python scripts/scrape.py --out research/vendors.csv' } }
@@ -51,6 +65,16 @@ export function fakeResume(threadId: string, decisions: Decision[]) {
         ...stream('## Summary\n\nThree vendors, **Initech** is the cheapest at `$15` per seat.\n\n| Vendor | Price |\n| --- | --- |\n| Acme | $18 |\n| Globex | $24 |\n| Initech | $15 |\n\n- Ran `scripts/scrape.py`\n- Wrote *research/vendors.csv*\n\n```sh\nhead -3 research/vendors.csv\n```\n\nSee [the docs](https://example.com) and <b>raw html stays text</b>. '),
         [200, { type: 'run_end', threadId, reason: 'done' }]
       ])
+}
+
+export function fakeAnswer(threadId: string, callId: string, answers: AskAnswer[] | null) {
+  emit(threadId, { type: 'answered', callId, answers })
+  emit(threadId, { type: 'run_start', threadId })
+  script(threadId, [
+    [300, { type: 'tool_end', ns: [], id: callId, name: 'ask_user', output: 'answered' }],
+    ...stream(answers ? 'Thanks, writing it that way now. ' : "No problem, I'll use my best judgment. "),
+    [200, { type: 'run_end', threadId, reason: 'done' }]
+  ])
 }
 
 export function fakeStop(threadId: string) {

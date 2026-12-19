@@ -121,6 +121,13 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
       emit({ type: 'decision', decisions })
       void agent.resume({ threadId, workspace, model: settings.activeModel, permission: settings.permissionMode }, decisions, emit)
     },
+    'agent:answer': (e, threadId, callId, answers) => {
+      const workspace = settings.workspace
+      if (!workspace) return fail(e, threadId, 'Choose a workspace folder first.')
+      const emit = emitter(e, threadId)
+      emit({ type: 'answered', callId, answers })
+      void agent.answer({ threadId, workspace, model: settings.activeModel, permission: settings.permissionMode }, answers, emit)
+    },
     'agent:stop': (_e, threadId) => agent.stop(threadId),
     'settings:setContextLimit': (_e, model, tokens) => settings.setContextLimit(model, tokens),
     'agent:compact': (e, threadId) => {

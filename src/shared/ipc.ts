@@ -1,4 +1,4 @@
-import type { AgentEvent, Decision, PermissionMode } from './events'
+import type { AgentEvent, AskAnswer, Decision, PermissionMode } from './events'
 import type { Attachment } from './attachments'
 
 export type ProviderId = 'anthropic' | 'openai' | 'google' | 'openrouter' | 'ollama' | 'opencode' | 'opencode-go'
@@ -86,6 +86,7 @@ export interface IpcInvoke {
   'attachments:data': (id: string) => string | null
   'attachments:remove': (id: string) => void
   'agent:resume': (threadId: string, decisions: Decision[]) => void
+  'agent:answer': (threadId: string, callId: string, answers: AskAnswer[] | null) => void
   'agent:stop': (threadId: string) => void
   'settings:setContextLimit': (model: string, tokens: number) => PublicSettings
   'agent:compact': (threadId: string) => void

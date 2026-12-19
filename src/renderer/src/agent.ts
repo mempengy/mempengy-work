@@ -1,6 +1,6 @@
 import type { Attachment } from '../../shared/attachments'
 import { signal } from '@preact/signals'
-import type { Decision, ThreadEvent } from '../../shared/events'
+import type { AskAnswer, Decision, ThreadEvent } from '../../shared/events'
 import { activeId, invoke, refreshThreads } from './state'
 import { artifactTick, flushArtifact } from './components/ArtifactEditor'
 import { onBrowserEvent } from './browser'
@@ -66,12 +66,18 @@ export async function stopRun() {
   if (!id) return
   const st = stateOf(id)
   if (st.status === 'approval') {
+    const asking = [...st.blocks].reverse().find((b) => b.kind === 'ask' && b.status === 'pending')
+    if (asking && asking.kind === 'ask') await invoke('agent:answer', id, asking.callId, null)
     const pending = [...st.blocks].reverse().find((b) => b.kind === 'approval' && b.status === 'pending')
     if (pending && pending.kind === 'approval') {
       await invoke('agent:resume', id, pending.requests.map(() => ({ type: 'reject' as const, message: 'Stopped by the user.' })))
     }
   }
   await invoke('agent:stop', id)
+}
+
+export async function answerQuestions(callId: string, answers: AskAnswer[] | null) {
+  if (activeId.value) await invoke('agent:answer', activeId.value, callId, answers)
 }
 
 export async function decide(decisions: Decision[]) {

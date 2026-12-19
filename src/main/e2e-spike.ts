@@ -1,3 +1,4 @@
+import { askTools } from './agent/ask-tools'
 // Dev only (PENGY_SPIKE=e2e): one real task against the user's connected model, in a throwaway workspace.
 // Uses the real settings and Keychain-encrypted keys. Never prints keys. Auto-approves tool calls.
 import { BrowserWindow, app, safeStorage } from 'electron'
@@ -35,7 +36,7 @@ export async function runE2e() {
   const bm = new BrowserManager(win, (e) => e.type !== 'state' && console.log('E2E> browser event', e.type, e.id, (e as any).byAgent ?? ''))
   const spill = mkdtempSync(join(tmpdir(), 'pengy-spill-'))
   const limit = Number(process.env['PENGY_E2E_LIMIT'] ?? 0)
-  const svc = new AgentService((id) => resolveModel(id, settings) as any, () => [...artifactTools(store, cs), ...browserTools(() => bm)], undefined, spill, () => (limit ? { [model]: limit } : {}))
+  const svc = new AgentService((id) => resolveModel(id, settings) as any, () => [...artifactTools(store, cs), ...browserTools(() => bm), ...askTools()], undefined, spill, () => (limit ? { [model]: limit } : {}))
   const o = { threadId: th.id, workspace: ws, model, permission: (process.env['PENGY_E2E_PERMISSION'] as any) ?? 'ask' }
   const evs: AgentEvent[] = []
   const emit = (e: AgentEvent) => {
@@ -63,10 +64,16 @@ export async function runE2e() {
   await svc.send(o, content, emit)
   for (let round = 0; round < 6; round++) {
     const last = [...evs].reverse().find((e) => e.type === 'run_end')
+    if (!last || (last as any).reason !== 'interrupted') break
+    const ask = [...evs].reverse().find((e) => e.type === 'ask') as Extract<AgentEvent, { type: 'ask' }> | undefined
     const pending = [...evs].reverse().find((e) => e.type === 'interrupt') as Extract<AgentEvent, { type: 'interrupt' }> | undefined
-    if (!last || (last as any).reason !== 'interrupted' || !pending) break
     evs.length = 0
-    await svc.resume(o, pending.requests.map(() => ({ type: 'approve' as const })), emit)
+    if (ask) {
+      console.log('E2E> ask', JSON.stringify(ask.questions.map((q) => [q.header, q.multiSelect, q.options.map((o) => o.label)])))
+      const skip = process.env['PENGY_E2E_SKIP'] === '1'
+      await svc.answer(o, skip ? null : ask.questions.map((q) => ({ question: q.question, selected: q.options[0] ? [q.options[0].label] : [], text: q.options[0] ? undefined : 'Acme Cloud' })), emit)
+    } else if (pending) await svc.resume(o, pending.requests.map(() => ({ type: 'approve' as const })), emit)
+    else break
   }
   const second = process.env['PENGY_E2E_SECOND']
   if (second) {

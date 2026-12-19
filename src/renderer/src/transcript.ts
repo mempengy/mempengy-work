@@ -1,4 +1,5 @@
 import type { Attachment } from '../../shared/attachments'
+import type { AskAnswer, AskQuestion } from '../../shared/events'
 import type { AgentEvent, Decision } from '../../shared/events'
 import type { ThreadItem } from '../../shared/ipc'
 
@@ -11,6 +12,7 @@ export type Block =
   | { id: number; kind: 'tool'; callId: string; name: string; args: Record<string, unknown>; state: 'running' | 'done' | 'error' | 'waiting'; output?: string; sub: boolean }
   | { id: number; kind: 'plan'; todos: Todo[] }
   | { id: number; kind: 'approval'; requests: Request[]; status: 'pending' | 'approved' | 'rejected' | 'edited' }
+  | { id: number; kind: 'ask'; callId: string; questions: AskQuestion[]; answers?: AskAnswer[] | null; status: 'pending' | 'answered' | 'skipped' }
   | { id: number; kind: 'compacted' }
   | { id: number; kind: 'error'; message: string }
 
@@ -59,7 +61,7 @@ export function applyEvent(prev: TState, ev: AgentEvent): TState {
     }
     case 'tool_start': {
       closeText(s)
-      if (ev.call.name === 'write_todos') break // shown as the Plan card
+      if (ev.call.name === 'write_todos' || ev.call.name === 'ask_user') break // shown as the Plan card / the question card
       if (s.blocks.some((b) => b.kind === 'tool' && b.callId === ev.call.id)) break // replayed after resume
       s.blocks.push({ id: id(), kind: 'tool', callId: ev.call.id, name: ev.call.name, args: ev.call.args, state: 'running', sub: ev.ns.length > 0 })
       break
@@ -89,6 +91,21 @@ export function applyEvent(prev: TState, ev: AgentEvent): TState {
       }
       s.blocks.push({ id: id(), kind: 'approval', requests: ev.requests, status: 'pending' })
       s.status = 'approval'
+      break
+    }
+    case 'ask': {
+      closeText(s)
+      if (!s.blocks.some((b) => b.kind === 'ask' && b.callId === ev.callId)) s.blocks.push({ id: id(), kind: 'ask', callId: ev.callId, questions: ev.questions, status: 'pending' })
+      s.status = 'approval' // paused until the user answers
+      break
+    }
+    case 'answered': {
+      const a = s.blocks.find((b) => b.kind === 'ask' && b.callId === ev.callId)
+      if (a?.kind === 'ask') {
+        a.answers = ev.answers
+        a.status = ev.answers ? 'answered' : 'skipped'
+      }
+      s.status = 'running'
       break
     }
     case 'decision': {

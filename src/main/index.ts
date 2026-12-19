@@ -1,3 +1,4 @@
+import { askTools } from './agent/ask-tools'
 import { AttachmentStore } from './attachments'
 import { app, BrowserWindow, safeStorage, shell } from 'electron'
 import { join } from 'node:path'
@@ -65,7 +66,7 @@ app.whenReady().then(async () => {
   const artifacts = new ArtifactStore(threads.db)
   const comments = new CommentStore(threads.db)
   const attachments = new AttachmentStore(join(dir, 'attachments'))
-  const agent = new AgentService((id) => resolveModel(id, settings) as any, () => [...browserTools(() => browser), ...artifactTools(artifacts, comments)], new SqliteSaver(threads.db), join(dir, 'spill'), () => settings.contextLimits)
+  const agent = new AgentService((id) => resolveModel(id, settings) as any, () => [...browserTools(() => browser), ...artifactTools(artifacts, comments), ...askTools()], new SqliteSaver(threads.db), join(dir, 'spill'), () => settings.contextLimits)
 
   registerIpc({ settings, threads, artifacts, comments, attachments, agent, getBrowser: () => browser })
   createWindow()

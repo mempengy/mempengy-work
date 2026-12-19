@@ -11,10 +11,27 @@ export type AgentEvent =
   | { type: 'compacting' } // a summary is being written (not saved)
   | { type: 'compacted'; before?: number } // older messages were summarized to make room
   | { type: 'todos'; todos: { content: string; status: 'pending' | 'in_progress' | 'completed' }[] }
+  | { type: 'ask'; callId: string; questions: AskQuestion[] } // the agent is waiting for the user's choices
+  | { type: 'answered'; callId: string; answers: AskAnswer[] | null } // null: the user skipped
   | { type: 'interrupt'; requests: { call: ToolCall; allowed: string[]; description?: string }[] }
   | { type: 'decision'; decisions: Decision[] }
   | { type: 'run_end'; threadId: string; reason: 'done' | 'interrupted' | 'stopped' }
   | { type: 'error'; message: string }
+
+export interface AskQuestion {
+  question: string
+  header: string
+  /** Two to four choices, or none for an open question answered by typing. */
+  options: { label: string; description?: string }[]
+  multiSelect: boolean
+  placeholder?: string
+}
+export interface AskAnswer {
+  question: string
+  selected: string[]
+  /** The user's own words, when none of the options fit or they wanted to add to one. */
+  text?: string
+}
 
 export type Decision =
   | { type: 'approve' }

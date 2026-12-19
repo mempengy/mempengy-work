@@ -2,7 +2,7 @@ import { signal } from '@preact/signals'
 import type { Channel, IpcInvoke, ModelEntry, ProviderId, PublicSettings, ThreadRow } from '../../shared/ipc'
 import { PROVIDERS } from '../../shared/ipc'
 import { threads as mockThreads } from './mock'
-import { fakeItems, fakeResume, fakeSend, fakeStop } from './fakeAgent'
+import { fakeAnswer, fakeItems, fakeResume, fakeSend, fakeStop } from './fakeAgent'
 
 export const settings = signal<PublicSettings | null>(null)
 export const threads = signal<ThreadRow[]>([])
@@ -77,6 +77,7 @@ async function fake(ch: Channel, args: unknown[]): Promise<any> {
     case 'attachments:add': return { id: crypto.randomUUID(), name: args[0] as string, kind: String(args[1]).startsWith('image/') ? 'image' : 'text', mime: args[1] as string, size: (args[2] as Uint8Array).byteLength }
     case 'attachments:data': return null
     case 'attachments:remove': return
+    case 'agent:answer': fakeAnswer(args[0] as string, args[1] as string, args[2] as any); return
     case 'agent:stop': fakeStop(args[0] as string); return
     default: return undefined
   }
