@@ -10,6 +10,7 @@ import type { Settings } from './settings'
 import type { ArtifactStore } from './artifacts'
 import type { CommentStore } from './comments'
 import { ChangeTracker, listTree } from './files'
+import type { McpManager } from './agent/mcp'
 import { ProviderError, listModels } from './agent/providers'
 
 interface Deps {
@@ -19,13 +20,14 @@ interface Deps {
   comments: CommentStore
   attachments: AttachmentStore
   agent: AgentService
+  mcp: McpManager
   getBrowser: () => BrowserManager | undefined
 }
 
 type Handlers = { [K in Channel]: (e: IpcMainInvokeEvent, ...a: Parameters<IpcInvoke[K]>) => ReturnType<IpcInvoke[K]> | Promise<ReturnType<IpcInvoke[K]>> }
 
 /** Registers every channel in the IpcInvoke contract. The mapped type makes a missing handler a compile error. */
-export function registerIpc({ settings, threads, artifacts, comments, attachments, agent, getBrowser }: Deps) {
+export function registerIpc({ settings, threads, artifacts, comments, attachments, agent, mcp, getBrowser }: Deps) {
   // Persist every agent event, then forward it to the window that started the run.
   const tracker = new ChangeTracker()
   const emitter = (e: IpcMainInvokeEvent, threadId: string) => (ev: AgentEvent) => {
@@ -82,6 +84,22 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
       return r.canceled || !r.filePaths[0] ? settings.public() : settings.setWorkspace(r.filePaths[0])
     },
     'workspace:set': (_e, path) => settings.setWorkspace(path),
+    'mcp:list': () => mcp.list(),
+    'mcp:add': async (_e, name, input) => {
+      const r = await mcp.save(name, input)
+      agent.invalidate()
+      return r
+    },
+    'mcp:remove': async (_e, name) => {
+      const r = await mcp.remove(name)
+      agent.invalidate()
+      return r
+    },
+    'mcp:reload': async () => {
+      await mcp.reload()
+      agent.invalidate()
+      return mcp.list()
+    },
     'files:tree': () => (settings.workspace ? listTree(settings.workspace) : []),
     'files:changes': (_e, id) => (settings.workspace ? tracker.changes(id, settings.workspace) : []),
     'artifacts:list': (_e, id) => artifacts.list(id),

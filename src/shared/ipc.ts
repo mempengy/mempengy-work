@@ -53,6 +53,10 @@ export interface ArtifactVersion { id: number; version: number; title: string; a
 
 export interface Comment { id: number; docId: number; parentId: number | null; quote: string; body: string; author: 'user' | 'agent'; resolved: boolean; createdAt: number }
 
+/** A connected tool server as the interface sees it. Secret values (env, headers) never leave the main process. */
+export interface McpServerInfo { name: string; kind: 'command' | 'url'; target: string; secretNames: string[]; ok?: boolean; tools: string[]; error?: string }
+export interface McpServerInput { target: string; secrets: { name: string; value: string }[] }
+
 export type SettingsPatch = Partial<Pick<PublicSettings, 'models' | 'activeModel' | 'permissionMode'>>
 
 /** The single source of truth for request/response IPC. Main implements it; preload and renderer call it. */
@@ -64,6 +68,10 @@ export interface IpcInvoke {
   'settings:update': (patch: SettingsPatch) => PublicSettings
   'workspace:pick': () => PublicSettings
   'workspace:set': (path: string) => PublicSettings
+  'mcp:list': () => McpServerInfo[]
+  'mcp:add': (name: string, input: McpServerInput) => McpServerInfo[]
+  'mcp:remove': (name: string) => McpServerInfo[]
+  'mcp:reload': () => McpServerInfo[]
   'files:tree': () => FileNode[]
   'files:changes': (threadId: string) => FileChange[]
   'artifacts:list': (threadId: string) => ArtifactSummary[]

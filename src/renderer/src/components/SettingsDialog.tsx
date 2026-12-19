@@ -1,6 +1,6 @@
-import { Check, KeyRound, Plus, ShieldCheck, Trash2 } from 'lucide-preact'
+import { Check, KeyRound, Plus, RefreshCw, ShieldCheck, Trash2 } from 'lucide-preact'
 import { useEffect, useState } from 'preact/hooks'
-import { PROVIDERS, type ProviderId } from '../../../shared/ipc'
+import { PROVIDERS, type McpServerInfo, type ProviderId } from '../../../shared/ipc'
 import { clearKey, connectOllama, invoke, saveKey, settings, settingsOpen, updateSettings } from '@/state'
 import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
@@ -122,6 +122,83 @@ function ContextRow() {
   )
 }
 
+function Connectors() {
+  const [list, setList] = useState<McpServerInfo[] | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const [name, setName] = useState('')
+  const [target, setTarget] = useState('')
+  const [secrets, setSecrets] = useState('')
+  const run = async (p: Promise<McpServerInfo[]>) => {
+    setBusy(true)
+    setErr('')
+    try {
+      setList(await p)
+      return true
+    } catch (e) {
+      setErr(String((e as Error).message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+  useEffect(() => void run(invoke('mcp:list')), [])
+  const add = async () => {
+    // One NAME=value per line: environment variables for a command, headers (Name: value or Name=value) for a URL.
+    const pairs = secrets.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
+      const i = l.search(/[=:]/)
+      return { name: i < 0 ? l : l.slice(0, i).trim(), value: i < 0 ? '' : l.slice(i + 1).trim() }
+    })
+    if (await run(invoke('mcp:add', name.trim(), { target, secrets: pairs }))) (setName(''), setTarget(''), setSecrets(''))
+  }
+  return (
+    <>
+      {list === null && busy && <div class="py-2 text-xs text-muted-foreground">Connecting…</div>}
+      {list?.length === 0 && <div class="py-2 text-xs text-muted-foreground">No connectors yet.</div>}
+      <div class="divide-y">
+        {list?.map((m) => (
+          <div key={m.name} class="flex items-start gap-3 py-2">
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-2 font-medium">
+                {m.name}
+                <span class={cn('text-xs font-normal', m.ok ? 'text-success' : 'text-danger')}>{m.ok ? `Connected · ${m.tools.length} tools` : 'Failed'}</span>
+              </div>
+              <div class="truncate font-mono text-xs text-muted-foreground" title={m.target}>{m.target}</div>
+              {m.secretNames.length > 0 && <div class="text-xs text-muted-foreground">Set: {m.secretNames.join(', ')} (values hidden)</div>}
+              {m.error && <div class="mt-0.5 text-xs text-danger">{m.error}</div>}
+            </div>
+            <Button size="icon" variant="ghost" disabled={busy} onClick={() => void run(invoke('mcp:remove', m.name))} aria-label={`Remove ${m.name}`}>
+              <Trash2 size={14} />
+            </Button>
+          </div>
+        ))}
+      </div>
+      <div class="mt-3 grid gap-2">
+        <div class="flex gap-2">
+          <input class={cn(field, 'w-40')} placeholder="Name" value={name} spellcheck={false} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
+          <input class={field} placeholder="Command (npx -y some-mcp-server) or https:// URL" value={target} spellcheck={false} onInput={(e) => setTarget((e.target as HTMLInputElement).value)} />
+        </div>
+        <textarea
+          class={cn(field, 'h-14 resize-none py-1.5 font-mono')}
+          placeholder={'Optional secrets, one per line: API_KEY=… (environment variable, or header for a URL)'}
+          spellcheck={false}
+          value={secrets}
+          onInput={(e) => setSecrets((e.target as HTMLTextAreaElement).value)}
+        />
+        <div class="flex items-center gap-2">
+          <Button size="sm" variant="outline" disabled={busy || !name.trim() || !target.trim()} onClick={add}>
+            <Plus size={13} /> {busy ? 'Connecting…' : 'Add connector'}
+          </Button>
+          <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run(invoke('mcp:reload'))}>
+            <RefreshCw size={13} /> Reconnect all
+          </Button>
+          {err && <span class="min-w-0 truncate text-xs text-danger" title={err}>{err}</span>}
+        </div>
+      </div>
+    </>
+  )
+}
+
 export function SettingsDialog() {
   const s = settings.value
   if (!s) return null
@@ -138,6 +215,9 @@ export function SettingsDialog() {
           ))}
           <OllamaRow />
         </div>
+      </Section>
+      <Section title="Connectors" note="MCP servers give the agent more tools. Their tools ask for your approval before they run, unless you are in Auto mode. Secrets are stored in a private file on this Mac and never shown again.">
+        <Connectors />
       </Section>
       <Section title="Context window" note="Older messages are summarized once the conversation reaches about three quarters of this. Leave blank to use the usual size for the model (minimum 16,000).">
         <ContextRow />

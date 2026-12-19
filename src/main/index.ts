@@ -13,9 +13,11 @@ import { artifactTools } from './agent/artifact-tools'
 import { registerIpc } from './ipc'
 import { Settings } from './settings'
 import { SqliteSaver } from './agent/checkpointer'
+import { McpManager } from './agent/mcp'
 
 let browser: BrowserManager | undefined
 let threads: ThreadStore | undefined
+let mcpManager: McpManager | undefined
 
 function createWindow(): void {
   const win = new BrowserWindow({
@@ -66,16 +68,21 @@ app.whenReady().then(async () => {
   const artifacts = new ArtifactStore(threads.db)
   const comments = new CommentStore(threads.db)
   const attachments = new AttachmentStore(join(dir, 'attachments'))
-  const agent = new AgentService((id) => resolveModel(id, settings) as any, () => [...browserTools(() => browser), ...artifactTools(artifacts, comments), ...askTools()], new SqliteSaver(threads.db), join(dir, 'spill'), () => settings.contextLimits)
+  const mcp = new McpManager(join(dir, 'mcp.json'))
+  mcpManager = mcp
+  const agent = new AgentService((id) => resolveModel(id, settings) as any, () => [...browserTools(() => browser), ...artifactTools(artifacts, comments), ...askTools()], new SqliteSaver(threads.db), join(dir, 'spill'), () => settings.contextLimits, () => mcp.tools())
 
-  registerIpc({ settings, threads, artifacts, comments, attachments, agent, getBrowser: () => browser })
+  registerIpc({ settings, threads, artifacts, comments, attachments, agent, mcp, getBrowser: () => browser })
   createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })
 })
 
-app.on('before-quit', () => threads?.close())
+app.on('before-quit', () => {
+  threads?.close()
+  void mcpManager?.close()
+})
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
 })
