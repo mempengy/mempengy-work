@@ -91,3 +91,14 @@ export const Markdown = memo(function Markdown({ text, streaming = false }: { te
     </div>
   )
 })
+
+/** Plain streaming text that fades in word by word at a steady pace, like the chat. Words already shown are not re-animated. */
+export function FadeText({ text, streaming }: { text: string; streaming: boolean }) {
+  const { shown, live } = useReveal(text, streaming)
+  if (!live) return <>{shown}</>
+  return (
+    <>
+      {shown.split(/(\s+)/).map((w, i) => (/^\s*$/.test(w) ? w : <span key={i} class="tw">{w}</span>))}
+    </>
+  )
+}

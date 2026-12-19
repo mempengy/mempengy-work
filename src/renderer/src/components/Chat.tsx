@@ -20,6 +20,7 @@ import {
   Users,
   Wrench,
   Circle,
+  CircleDot,
   Quote as QuoteIcon,
   X
 } from 'lucide-preact'
@@ -35,7 +36,7 @@ import { activeId, baseName, invoke, modelKey, providerLabel, settings, settings
 import { pendingApproval, type Block, type Request } from '@/transcript'
 import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
-import { Markdown } from './Markdown'
+import { FadeText, Markdown } from './Markdown'
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from './ui/menu'
 import { Tip } from './ui/tooltip'
 import { AnimatedCheck, Caret, Collapse, Dots, useStickToBottom } from './ui/motion'
@@ -281,8 +282,10 @@ function ToolGroup({ tools }: { tools: Extract<Block, { kind: 'tool' }>[] }) {
   )
 }
 
-function PlanCard({ b }: { b: Extract<Block, { kind: 'plan' }> }) {
+/** `live`: the agent is still working on this plan. Otherwise nothing animates, and if the run was stopped the plan says so. */
+function PlanCard({ b, live, stopped }: { b: Extract<Block, { kind: 'plan' }>; live: boolean; stopped: boolean }) {
   const done = b.todos.filter((t) => t.status === 'completed').length
+  const halted = !live && done < b.todos.length
   return (
     <div class={cn(useEnter(b.id), 'rounded-lg border bg-card p-3')}>
       <div class="mb-2.5 flex items-center gap-2">
@@ -291,9 +294,10 @@ function PlanCard({ b }: { b: Extract<Block, { kind: 'plan' }> }) {
         <span class="text-xs tabular-nums text-muted-foreground">
           {done} of {b.todos.length}
         </span>
+        {stopped && halted && <span class="enter-soft rounded-full bg-muted px-2 py-0.5 text-[10.5px] font-medium text-muted-foreground">Stopped</span>}
         <div class="relative ml-auto h-1.5 w-28 overflow-hidden rounded-full bg-muted">
-          <div class="relative h-full overflow-hidden rounded-full bg-primary transition-[width] duration-700 ease-[var(--ease)]" style={{ width: `${Math.max(4, (done / Math.max(1, b.todos.length)) * 100)}%` }}>
-            {done < b.todos.length && <div class="absolute inset-y-0 w-1/2 bg-gradient-to-r from-transparent via-white/40 to-transparent" style={{ animation: 'sweep 1.6s linear infinite' }} />}
+          <div class={cn('relative h-full overflow-hidden rounded-full transition-[width,background-color] duration-700 ease-[var(--ease)]', halted ? 'bg-muted-foreground/40' : 'bg-primary')} style={{ width: `${Math.max(4, (done / Math.max(1, b.todos.length)) * 100)}%` }}>
+            {live && done < b.todos.length && <div class="absolute inset-y-0 w-1/2 bg-gradient-to-r from-transparent via-white/40 to-transparent" style={{ animation: 'sweep 1.6s linear infinite' }} />}
           </div>
         </div>
       </div>
@@ -301,9 +305,9 @@ function PlanCard({ b }: { b: Extract<Block, { kind: 'plan' }> }) {
         {b.todos.map((t, i) => (
           <li key={i} class="flex items-center gap-2">
             <span class="grid size-[14px] place-items-center">
-              {t.status === 'completed' ? <AnimatedCheck class="text-success" /> : t.status === 'in_progress' ? <Loader2 size={14} class="animate-spin text-primary" /> : <Circle size={14} class="text-muted-foreground/50" />}
+              {t.status === 'completed' ? <AnimatedCheck class="text-success" /> : t.status === 'in_progress' ? (live ? <Loader2 size={14} class="animate-spin text-primary" /> : <CircleDot size={14} class="text-muted-foreground" />) : <Circle size={14} class="text-muted-foreground/50" />}
             </span>
-            <span class={cn('strike transition-colors', t.status === 'in_progress' ? 'font-medium text-foreground' : 'text-muted-foreground')} data-done={t.status === 'completed'}>
+            <span class={cn('strike transition-colors', t.status === 'in_progress' && live ? 'font-medium text-foreground' : 'text-muted-foreground')} data-done={t.status === 'completed'}>
               {t.content}
             </span>
           </li>
@@ -519,26 +523,24 @@ interface Command {
 }
 const COMMANDS: Command[] = [{ name: '/compact', hint: 'Summarize earlier messages now to free up space' }]
 
-/** Streaming text that opens while it is written and folds away when done, unless the user opened or closed it themselves. */
+/** Streaming text, folded away unless the user opens it. The words fade in as they arrive. */
 function Stream({ text, streaming, label, doneLabel, id, children }: { text: string; streaming: boolean; label: string; doneLabel: string; id: number; children?: ComponentChildren }) {
-  const [open, setOpen] = useState(streaming)
-  const touched = useRef(false)
+  const [open, setOpen] = useState(false)
   const body = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (!streaming && !touched.current) setOpen(false)
-  }, [streaming])
-  useEffect(() => {
-    if (streaming && body.current) body.current.scrollTop = body.current.scrollHeight // follow the newest words
-  }, [text, streaming])
+    if (!streaming || !open) return
+    const t = setInterval(() => body.current && (body.current.scrollTop = body.current.scrollHeight), 120) // follow the newest words as they are revealed
+    return () => clearInterval(t)
+  }, [streaming, open])
   return (
     <div class={useEnter(id)}>
-      <button type="button" aria-expanded={open} onClick={() => ((touched.current = true), setOpen(!open))} class="group flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground">
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} class="group flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground">
         <ChevronRight size={12} class={cn('transition-transform duration-200', open && 'rotate-90')} />
         {streaming ? <span class="shimmer font-medium">{label}</span> : <span>{doneLabel}</span>}
       </button>
       <Collapse open={open}>
         <div ref={body} class="mt-1.5 max-h-56 select-text overflow-y-auto whitespace-pre-wrap border-l-2 pl-3 text-xs leading-relaxed text-muted-foreground">
-          {text}
+          <FadeText text={text} streaming={streaming} />
           {streaming && <Caret />}
         </div>
         {children}
@@ -750,6 +752,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
   const hasAssistant = st.blocks.some((b) => b.kind !== 'user')
   const pendingAsk = [...st.blocks].reverse().find((b): b is Extract<Block, { kind: 'ask' }> => b.kind === 'ask' && b.status === 'pending')
   const asking = !!pendingAsk
+  const lastPlanId = [...st.blocks].reverse().find((b) => b.kind === 'plan')?.id
   const chip = st.status === 'approval' ? (asking ? 'asking' : 'approval') : st.status === 'stopped' ? 'stopped' : st.status === 'error' ? 'error' : running ? (st.compacting ? 'summarizing' : hasAssistant ? 'working' : 'thinking') : st.status === 'idle' && hasAssistant ? 'done' : null
   const blocked = st.status === 'approval'
 
@@ -850,7 +853,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
           <Calm.Provider value={calmSeq}>
           <div key={id} class="mx-auto flex max-w-3xl flex-col gap-3 px-6 py-6">
             {groupBlocks(st.blocks).map((it) =>
-              it.kind === 'group' ? <ToolGroup key={it.id} tools={it.tools} /> : ((b) => b.kind === 'user' ? <UserMsg key={b.id} id={b.id} text={b.text} attachments={b.attachments} /> : b.kind === 'text' ? <TextBlock key={b.id} b={b} /> : b.kind === 'tool' ? <ToolCard key={b.id} b={b} /> : b.kind === 'plan' ? <PlanCard key={b.id} b={b} /> : b.kind === 'approval' ? <ApprovalCard key={b.id} b={b} /> : b.kind === 'thought' ? <ThoughtBlock key={b.id} b={b} /> : b.kind === 'compacted' ? <CompactNote key={b.id} b={b} /> : b.kind === 'ask' ? <AskSummary key={b.id} b={b} /> : <ErrorCard key={b.id} id={b.id} message={b.message} />)(it.b)
+              it.kind === 'group' ? <ToolGroup key={it.id} tools={it.tools} /> : ((b) => b.kind === 'user' ? <UserMsg key={b.id} id={b.id} text={b.text} attachments={b.attachments} /> : b.kind === 'text' ? <TextBlock key={b.id} b={b} /> : b.kind === 'tool' ? <ToolCard key={b.id} b={b} /> : b.kind === 'plan' ? <PlanCard key={b.id} b={b} live={b.id === lastPlanId && (st.status === 'running' || st.status === 'approval')} stopped={b.id === lastPlanId && (st.status === 'stopped' || st.status === 'error')} /> : b.kind === 'approval' ? <ApprovalCard key={b.id} b={b} /> : b.kind === 'thought' ? <ThoughtBlock key={b.id} b={b} /> : b.kind === 'compacted' ? <CompactNote key={b.id} b={b} /> : b.kind === 'ask' ? <AskSummary key={b.id} b={b} /> : <ErrorCard key={b.id} id={b.id} message={b.message} />)(it.b)
             )}
             {st.status === 'stopped' && (
               <div class="enter flex items-center gap-2 text-xs text-muted-foreground">
