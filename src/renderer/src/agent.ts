@@ -4,9 +4,11 @@ import type { AskAnswer, Decision, ThreadEvent } from '../../shared/events'
 import { activeId, invoke, refreshThreads } from './state'
 import { artifactTick, flushArtifact } from './components/ArtifactEditor'
 import { onBrowserEvent } from './browser'
+import { loadJobs, onJobEvent } from './jobs'
 import { openTab } from './tabs'
 import { setPane } from './layout'
 import { applyEvent, applyUser, emptyState, fromItems, type TState } from './transcript'
+import { afterRun, clearQueue, dequeue, emptyQueue, enqueue, nextToSend, resume, type Queue } from '../../shared/queue'
 
 /** Per-thread transcript state. Live events and persisted history feed the same reducer. */
 export const states = signal<Record<string, TState>>({})
@@ -44,17 +46,68 @@ export function dispatch(te: ThreadEvent) {
     }
   }
   set(te.threadId, (s) => applyEvent(s, te.event))
-  if (te.event.type === 'run_end' || te.event.type === 'error') void refreshThreads()
+  if (te.event.type === 'run_end' || te.event.type === 'error') {
+    void refreshThreads()
+    drainQueue(te.threadId)
+  }
+}
+
+// ---- Messages typed while the agent is busy. They send one by one, as each run ends. ----
+const queueKey = (id: string) => `pengy.queue.${id}`
+const loadQueue = (id: string): Queue => {
+  try {
+    return JSON.parse(localStorage.getItem(queueKey(id)) ?? 'null') ?? emptyQueue()
+  } catch {
+    return emptyQueue()
+  }
+}
+export const queues = signal<Record<string, Queue>>({})
+export const queueOf = (id: string | null): Queue => (id && (queues.value[id] ?? loadQueue(id))) || emptyQueue()
+const setQueue = (id: string, q: Queue) => {
+  queues.value = { ...queues.value, [id]: q }
+  if (q.items.length || q.paused) localStorage.setItem(queueKey(id), JSON.stringify(q))
+  else localStorage.removeItem(queueKey(id))
+}
+
+/** After a run ends: a stop or error pauses the queue; a clean finish sends the next message. */
+function drainQueue(id: string) {
+  const status = stateOf(id).status
+  const q = afterRun(queueOf(id), status)
+  if (q !== queueOf(id)) setQueue(id, q)
+  const n = nextToSend(q, status)
+  if (!n) return
+  setQueue(id, n.rest)
+  void sendTo(id, n.item.text, n.item.attachments)
+}
+
+/** Queue a message for the active task. Returns false when the queue is full. */
+export function queueMessage(text: string, attachments: Attachment[] = []): boolean {
+  const id = activeId.value
+  if (!id || (!text.trim() && !attachments.length)) return true
+  const q = enqueue(queueOf(id), { id: crypto.randomUUID(), text: text.trim(), attachments })
+  if (!q) return false
+  setQueue(id, q)
+  return true
+}
+export const unqueue = (qid: string) => activeId.value && setQueue(activeId.value, dequeue(queueOf(activeId.value), qid))
+export const clearQueued = () => activeId.value && setQueue(activeId.value, clearQueue())
+export function resumeQueue() {
+  const id = activeId.value
+  if (!id) return
+  setQueue(id, resume(queueOf(id)))
+  drainQueue(id)
 }
 
 export function connectAgent() {
   const offAgent = window.pengy?.onAgentEvent(dispatch)
   const offBrowser = window.pengy?.onBrowserEvent(onBrowserEvent)
-  return () => (offAgent?.(), offBrowser?.())
+  const offJobs = window.pengy?.onJobEvent(onJobEvent)
+  return () => (offAgent?.(), offBrowser?.(), offJobs?.())
 }
 
 export async function ensureLoaded(id: string) {
   if (states.value[id]) return
+  void loadJobs(id)
   const items = await invoke('threads:load', id)
   if (!states.value[id]) {
     let usage: TState['usage']
@@ -65,9 +118,10 @@ export async function ensureLoaded(id: string) {
   }
 }
 
-export async function sendMessage(text: string, attachments: Attachment[] = []) {
-  const id = activeId.value
-  if (!id || (!text.trim() && !attachments.length)) return
+export const sendMessage = (text: string, attachments: Attachment[] = []) => (activeId.value ? sendTo(activeId.value, text, attachments) : Promise.resolve())
+
+async function sendTo(id: string, text: string, attachments: Attachment[] = []) {
+  if (!text.trim() && !attachments.length) return
   set(id, (s) => applyUser(s, text.trim(), attachments))
   await flushArtifact() // the agent must see what the user just typed
   await invoke('agent:send', id, text.trim(), attachments)

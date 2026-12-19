@@ -1,0 +1,107 @@
+import { spawn, type ChildProcess } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import type { JobEvent, JobInfo } from '../shared/ipc'
+
+const KEEP = 1024 * 1024 // output kept per job: the last 1 MB
+const MAX_RUNNING = 5 // per task
+
+interface Job {
+  info: JobInfo
+  proc: ChildProcess
+  buf: Buffer
+  dropped: number // bytes that fell off the front of the buffer
+  reported: boolean // the agent has been told it ended
+  killRequested?: boolean
+}
+
+/**
+ * Long shell commands the agent starts and checks later. Jobs belong to a task, run in its folder with a scrubbed
+ * environment, and die with the app: they do not survive a restart.
+ */
+export class JobManager {
+  private jobs = new Map<string, Job>()
+  constructor(private emit: (e: JobEvent) => void = () => {}) {}
+
+  start(threadId: string, cwd: string, command: string, name?: string): JobInfo {
+    if (this.list(threadId).filter((j) => j.status === 'running').length >= MAX_RUNNING) throw new Error(`This task already has ${MAX_RUNNING} jobs running. Stop one first.`)
+    const id = randomUUID().slice(0, 8)
+    const proc = spawn('/bin/sh', ['-c', command], { cwd, detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: process.env.HOME ?? '', LANG: 'en_US.UTF-8' } })
+    const info: JobInfo = { id, threadId, command, name: (name ?? command).slice(0, 60), status: 'running', exitCode: null, startedAt: Date.now(), endedAt: null, bytes: 0 }
+    const job: Job = { info, proc, buf: Buffer.alloc(0), dropped: 0, reported: false }
+    this.jobs.set(id, job)
+    const add = (d: Buffer) => {
+      job.buf = Buffer.concat([job.buf, d])
+      if (job.buf.length > KEEP) {
+        job.dropped += job.buf.length - KEEP
+        job.buf = job.buf.subarray(job.buf.length - KEEP)
+      }
+      info.bytes = job.dropped + job.buf.length
+    }
+    proc.stdout?.on('data', add)
+    proc.stderr?.on('data', add)
+    const end = (status: JobInfo['status'], code: number | null) => {
+      if (info.status !== 'running') return
+      info.status = job.killRequested ? 'killed' : status
+      info.exitCode = code
+      info.endedAt = Date.now()
+      this.emit({ type: 'changed', job: { ...info } })
+    }
+    proc.on('error', (e) => (add(Buffer.from(`\n${e.message}\n`)), end('failed', null)))
+    proc.on('close', (code) => end(code === 0 ? 'exited' : 'failed', code))
+    this.emit({ type: 'started', job: { ...info } })
+    return { ...info }
+  }
+
+  list(threadId: string): JobInfo[] {
+    return [...this.jobs.values()].filter((j) => j.info.threadId === threadId).map((j) => ({ ...j.info }))
+  }
+
+  get(id: string): JobInfo | undefined {
+    const j = this.jobs.get(id)
+    return j && { ...j.info }
+  }
+
+  /** Output from byte offset `from` (counted from the start of the job). Bytes that fell off the buffer are skipped. */
+  output(id: string, from = 0): { text: string; next: number; skipped: number } {
+    const j = this.jobs.get(id)
+    if (!j) throw new Error('No such job.')
+    const start = Math.max(from, j.dropped)
+    const text = j.buf.subarray(start - j.dropped).toString('utf8')
+    return { text, next: j.dropped + j.buf.length, skipped: Math.max(0, j.dropped - from) }
+  }
+
+  kill(id: string) {
+    const j = this.jobs.get(id)
+    if (!j || j.info.status !== 'running') return
+    j.killRequested = true
+    this.signal(j, 'SIGTERM')
+    setTimeout(() => j.info.status === 'running' && this.signal(j, 'SIGKILL'), 3000).unref()
+  }
+
+  private signal(j: Job, sig: NodeJS.Signals) {
+    try {
+      if (j.proc.pid) process.kill(-j.proc.pid, sig) // the whole process group, so children die too
+    } catch {
+      j.proc.kill(sig)
+    }
+  }
+
+  killThread(threadId: string) {
+    for (const j of this.jobs.values()) if (j.info.threadId === threadId) this.kill(j.info.id)
+  }
+
+  /** Jobs of this task that ended since the agent last heard of them. Marks them told. */
+  takeFinished(threadId: string): JobInfo[] {
+    const out = [...this.jobs.values()].filter((j) => j.info.threadId === threadId && j.info.status !== 'running' && !j.reported)
+    for (const j of out) j.reported = true
+    return out.map((j) => ({ ...j.info }))
+  }
+
+  running(): number {
+    return [...this.jobs.values()].filter((j) => j.info.status === 'running').length
+  }
+
+  killAll() {
+    for (const j of this.jobs.values()) if (j.info.status === 'running') this.signal(j, 'SIGKILL')
+  }
+}

@@ -2,6 +2,7 @@ import { Check, ChevronDown, FolderOpen, FolderPlus, Loader2, Moon, Plus, Search
 import { activeId, ago, baseName, newThread, pickWorkspace, removeThread, setWorkspace, settings, settingsOpen, threads } from '@/state'
 import { cn } from '@/lib/utils'
 import { states } from '@/agent'
+import { runningJobs } from '@/jobs'
 import { clamp, dragging, SIDEBAR, sidebarW } from '@/layout'
 import { ResizeHandle } from './ui/resize'
 import { Button } from './ui/button'
@@ -67,7 +68,7 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
               onClick={() => (activeId.value = t.id)}
               class={cn('group flex w-full cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors', active ? 'bg-accent text-foreground' : 'text-muted-foreground hover:bg-accent/60')}
             >
-              {states.value[t.id]?.status === 'running' ? <Loader2 size={13} class="shrink-0 animate-spin text-primary" /> : <span class="size-[13px] shrink-0" />}
+              {states.value[t.id]?.status === 'running' ? <Loader2 size={13} class="shrink-0 animate-spin text-primary" /> : states.value[t.id]?.status === 'approval' ? <span class="grid size-[13px] shrink-0 place-items-center" title="Waiting for you"><span class="size-2 animate-pulse rounded-full bg-warning" /></span> : runningJobs(t.id) > 0 ? <span class="grid size-[13px] shrink-0 place-items-center" title="Background task running"><span class="size-2 animate-pulse rounded-full bg-primary/60" /></span> : <span class="size-[13px] shrink-0" />}
               <span key={t.title} class="enter-soft flex-1 truncate">{t.title}</span>
               <span class="text-[11px] opacity-70 group-hover:hidden">{ago(t.updatedAt)}</span>
               <button

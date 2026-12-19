@@ -1,6 +1,6 @@
 import { askTools } from './agent/ask-tools'
 import { AttachmentStore } from './attachments'
-import { app, BrowserWindow, safeStorage, shell } from 'electron'
+import { app, BrowserWindow, Notification, safeStorage, shell } from 'electron'
 import { join } from 'node:path'
 import { AgentService } from './agent/service'
 import { resolveModel } from './agent/models'
@@ -19,8 +19,11 @@ import { PluginManager } from './plugins'
 import { MemoryStore, memoryTools } from './memory'
 import { webTools } from './agent/web-tools'
 import { documentTools } from './agent/doc-tools'
+import { JobManager } from './jobs'
+import { jobTools } from './agent/job-tools'
 
 let browser: BrowserManager | undefined
+let jobs: JobManager | undefined
 let threads: ThreadStore | undefined
 let mcpManager: McpManager | undefined
 let pluginManager: PluginManager | undefined
@@ -79,11 +82,18 @@ app.whenReady().then(async () => {
   pluginManager = plugins
   const skills = new SkillStore(join(dir, 'skills'), () => settings.workspace, () => settings.disabledSkills, (ids) => settings.setDisabledSkills(ids), () => ({ items: plugins.skillItems(), enabled: (f) => plugins.isEnabled(f) }))
   const memory = new MemoryStore(join(dir, 'memory.json'))
+  const jobMgr = new JobManager((e) => {
+    const win = BrowserWindow.getAllWindows()[0]
+    if (win && !win.webContents.isDestroyed()) win.webContents.send('jobs:event', e)
+    // A job that ends while the user is elsewhere is worth a nudge.
+    if (e.type === 'changed' && win && !win.isFocused() && Notification.isSupported()) new Notification({ title: e.job.status === 'exited' ? 'Background task finished' : e.job.status === 'killed' ? 'Background task stopped' : 'Background task failed', body: e.job.name }).show()
+  })
   const mcp = new McpManager(join(dir, 'mcp.json'), { cipher, open: (url) => void shell.openExternal(url), extra: () => plugins.connectors() })
   mcpManager = mcp
-  const agent = new AgentService((id) => resolveModel(id, settings) as any, () => [...browserTools(() => browser), ...artifactTools(artifacts, comments), ...askTools(), ...webTools(), ...documentTools(), ...memoryTools(memory)], new SqliteSaver(threads.db), join(dir, 'spill'), () => settings.contextLimits, () => mcp.tools(), { instructions: () => settings.instructions, memory: () => memory.block(), skillSources: () => skills.sources(), userSkillsDir: skills.userDir, pluginsDir: plugins.installedRoot })
+  jobs = jobMgr
+  const agent = new AgentService((id) => resolveModel(id, settings) as any, () => [...browserTools(() => browser), ...artifactTools(artifacts, comments), ...askTools(), ...webTools(), ...documentTools(), ...memoryTools(memory), ...jobTools(jobMgr, () => settings.workspace)], new SqliteSaver(threads.db), join(dir, 'spill'), () => settings.contextLimits, () => mcp.tools(), { instructions: () => settings.instructions, memory: () => memory.block(), skillSources: () => skills.sources(), userSkillsDir: skills.userDir, pluginsDir: plugins.installedRoot })
 
-  registerIpc({ settings, threads, artifacts, comments, attachments, agent, mcp, skills, plugins, memory, getBrowser: () => browser })
+  registerIpc({ settings, threads, artifacts, comments, attachments, agent, mcp, skills, plugins, memory, jobs: jobMgr, getBrowser: () => browser })
   createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
@@ -91,6 +101,7 @@ app.whenReady().then(async () => {
 })
 
 app.on('before-quit', () => {
+  jobs?.killAll()
   threads?.close()
   void mcpManager?.close()
   pluginManager?.dispose()

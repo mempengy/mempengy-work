@@ -1,0 +1,30 @@
+import { signal } from '@preact/signals'
+import type { JobEvent, JobInfo } from '../../shared/ipc'
+import { invoke } from './state'
+import { setPane } from './layout'
+import { openTab } from './tabs'
+
+/** Background jobs by id, pushed from main. */
+export const jobs = signal<Record<string, JobInfo>>({})
+export const jobsOf = (thread: string | null) =>
+  Object.values(jobs.value)
+    .filter((j) => j.threadId === thread)
+    .sort((a, b) => b.startedAt - a.startedAt)
+export const runningJobs = (thread: string | null) => jobsOf(thread).filter((j) => j.status === 'running').length
+
+export function onJobEvent(e: JobEvent) {
+  jobs.value = { ...jobs.value, [e.job.id]: e.job }
+  // The first job a task starts opens the tab, without taking focus from what the user is reading.
+  if (e.type === 'started') {
+    openTab(e.job.threadId, { k: 'jobs' }, false)
+    setPane(e.job.threadId, true)
+  }
+}
+
+/** Load a task's jobs, for a window opened after they started. */
+export async function loadJobs(thread: string) {
+  const list = await invoke('jobs:list', thread)
+  if (list?.length) jobs.value = { ...jobs.value, ...Object.fromEntries(list.map((j) => [j.id, j])) }
+}
+
+export const killJob = (id: string) => invoke('jobs:kill', id)

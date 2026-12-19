@@ -16,6 +16,8 @@ import {
   MessageSquare,
   ChevronRight,
   Check,
+  ListTodo,
+  Square,
   Undo2,
   X
 } from 'lucide-preact'
@@ -26,6 +28,7 @@ import { diffLines } from '@/lib/diff'
 import type { FileChange, FileNode } from '../../../shared/ipc'
 import { CHAT_MIN, clamp, dragging, overlays, PANE, paneOpen, paneW, setPane, sidebarW } from '@/layout'
 import { docList, useDocSync } from '@/docs'
+import { jobs, jobsOf, killJob, runningJobs } from '@/jobs'
 import { browserInfo, browserLabel, closeBrowserView, navigateTab } from '@/browser'
 import { activateTab, closeTab, keyOf, layoutOf, openTab, reopenTab, type Tab } from '@/tabs'
 import { ResizeHandle } from './ui/resize'
@@ -202,6 +205,83 @@ function FilesTab() {
   )
 }
 
+const elapsed = (a: number, b: number | null) => {
+  const s = Math.max(0, Math.round(((b ?? Date.now()) - a) / 1000))
+  return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`
+}
+
+/** Live output of one job: fetched by offset, so a long log is read in pieces. */
+function JobOutput({ id, running }: { id: string; running: boolean }) {
+  const [text, setText] = useState('')
+  const next = useRef(0)
+  const box = useRef<HTMLPreElement>(null)
+  useEffect(() => {
+    let dead = false
+    next.current = 0
+    setText('')
+    const pull = async () => {
+      const o = await invoke('jobs:output', id, next.current).catch(() => null)
+      if (dead || !o) return
+      next.current = o.next
+      if (o.text) {
+        setText((t) => (t + o.text).slice(-100_000))
+        requestAnimationFrame(() => box.current && (box.current.scrollTop = box.current.scrollHeight))
+      }
+    }
+    void pull()
+    const t = running ? setInterval(pull, 800) : undefined
+    return () => (void (dead = true), t && clearInterval(t))
+  }, [id, running])
+  return (
+    <pre ref={box} class="enter-soft mx-2 mb-2 max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-md border bg-muted/40 p-2 font-mono text-[11px] leading-5 select-text">
+      {text || (running ? 'Waiting for output…' : 'No output.')}
+    </pre>
+  )
+}
+
+function JobsTab() {
+  const id = activeId.value
+  const list = jobsOf(id)
+  const [open, setOpen] = useState<string | null>(null)
+  const [, tick] = useState(0)
+  useEffect(() => {
+    if (!runningJobs(id)) return
+    const t = setInterval(() => tick((n) => n + 1), 1000) // runtimes count up
+    return () => clearInterval(t)
+  }, [id, jobs.value])
+  return (
+    <div class="scroll-y h-full p-3">
+      {list.length === 0 && (
+        <div class="flex h-full flex-col items-center justify-center gap-1 px-8 text-center">
+          <div class="text-sm font-medium">No background tasks</div>
+          <div class="text-xs text-muted-foreground">Long commands the agent starts, such as builds, tests and dev servers, show up here while they run.</div>
+        </div>
+      )}
+      {list.map((j) => (
+        <div key={j.id}>
+          <div class="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-accent">
+            <button class="flex min-w-0 flex-1 items-center gap-2 text-left" onClick={() => setOpen(open === j.id ? null : j.id)}>
+              <ChevronRight size={12} class={cn('shrink-0 text-muted-foreground transition-transform', open === j.id && 'rotate-90')} />
+              <span class={cn('size-2 shrink-0 rounded-full', j.status === 'running' ? 'animate-pulse bg-primary' : j.status === 'exited' ? 'bg-success' : j.status === 'killed' ? 'bg-muted-foreground' : 'bg-destructive')} />
+              <span class="min-w-0 flex-1">
+                <span class="block truncate">{j.name}</span>
+                <span class="block truncate font-mono text-[11px] text-muted-foreground">{j.command}</span>
+              </span>
+            </button>
+            <span class="shrink-0 text-[11px] text-muted-foreground">{j.status === 'running' ? elapsed(j.startedAt, null) : j.status === 'exited' ? `done · ${elapsed(j.startedAt, j.endedAt)}` : j.status === 'killed' ? 'stopped' : `exit ${j.exitCode ?? '?'}`}</span>
+            {j.status === 'running' && (
+              <Button variant="ghost" size="icon" class="size-6" title="Stop" aria-label="Stop job" onClick={() => void killJob(j.id)}>
+                <Square size={11} fill="currentColor" />
+              </Button>
+            )}
+          </div>
+          {open === j.id && <JobOutput id={j.id} running={j.status === 'running'} />}
+        </div>
+      ))}
+    </div>
+  )
+}
+
 function DiffView({ c }: { c: FileChange }) {
   const lines = diffLines(c.before, c.after)
   return (
@@ -216,10 +296,10 @@ function DiffView({ c }: { c: FileChange }) {
 }
 
 const tabMeta = (t: Tab): { icon: typeof FileText; fallback: string } =>
-  t.k === 'doc' || t.k === 'file' ? { icon: FileText, fallback: 'Document' } : t.k === 'browser' ? { icon: Globe, fallback: 'Browser' } : { icon: Files, fallback: 'Files' }
+  t.k === 'doc' || t.k === 'file' ? { icon: FileText, fallback: 'Document' } : t.k === 'browser' ? { icon: Globe, fallback: 'Browser' } : t.k === 'jobs' ? { icon: ListTodo, fallback: 'Background tasks' } : { icon: Files, fallback: 'Files' }
 
 const labelOf = (t: Tab): string =>
-  t.k === 'doc' ? docList.value.find((d) => d.id === t.id)?.title ?? 'Document' : t.k === 'file' ? t.id.split('/').pop() ?? t.id : t.k === 'browser' ? browserLabel({ ...t, ...(browserInfo.value[t.id] ? { title: browserInfo.value[t.id].title || t.title, url: browserInfo.value[t.id].url || t.url } : {}) }) : 'Files'
+  t.k === 'doc' ? docList.value.find((d) => d.id === t.id)?.title ?? 'Document' : t.k === 'file' ? t.id.split('/').pop() ?? t.id : t.k === 'browser' ? browserLabel({ ...t, ...(browserInfo.value[t.id] ? { title: browserInfo.value[t.id].title || t.title, url: browserInfo.value[t.id].url || t.url } : {}) }) : t.k === 'jobs' ? 'Background tasks' : 'Files'
 
 const when = (t: number) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 
@@ -257,6 +337,12 @@ function OpenMenu({ id }: { id: string }) {
           <Files size={13} />
           <span class="flex-1">Files</span>
         </MenuItem>
+        <MenuItem onSelect={() => openTab(id, { k: 'jobs' })}>
+          <Check size={13} class={cn('shrink-0', isOpen({ k: 'jobs' }) ? 'opacity-100' : 'opacity-0')} />
+          <ListTodo size={13} />
+          <span class="flex-1">Background tasks</span>
+          {runningJobs(id) > 0 && <span class="rounded-full bg-primary px-1.5 text-[10px] text-primary-foreground">{runningJobs(id)}</span>}
+        </MenuItem>
         {lay.closed.length > 0 && (
           <>
             <MenuSeparator />
@@ -292,7 +378,7 @@ export function RightPane({ open, dark, sidebarOpen }: { open: boolean; dark: bo
   // A dot on a background tab while the agent is actively using it.
   const runningTools = stateOf(id).blocks.filter((b) => b.kind === 'tool' && b.state === 'running') as { name: string }[]
   const busy = (t: Tab) =>
-    t.k === 'doc' ? runningTools.some((x) => x.name.startsWith('artifact_')) || (stateOf(id).status === 'running' && (docList.value.find((d) => d.id === t.id)?.pending ?? 0) > 0) : t.k === 'browser' ? !!browserInfo.value[t.id]?.busy : runningTools.some((x) => ['write_file', 'edit_file', 'read_file', 'delete'].includes(x.name))
+    t.k === 'doc' ? runningTools.some((x) => x.name.startsWith('artifact_')) || (stateOf(id).status === 'running' && (docList.value.find((d) => d.id === t.id)?.pending ?? 0) > 0) : t.k === 'browser' ? !!browserInfo.value[t.id]?.busy : t.k === 'jobs' ? runningJobs(id) > 0 : runningTools.some((x) => ['write_file', 'edit_file', 'read_file', 'delete'].includes(x.name))
 
   useLayoutEffect(() => {
     const el = strip.current?.querySelector<HTMLElement>(`[data-key="${lay.active}"]`)
@@ -349,7 +435,7 @@ export function RightPane({ open, dark, sidebarOpen }: { open: boolean; dark: bo
                     data-key={k}
                     tabIndex={0}
                     title={titleOf(t)}
-                    class={cn('enter-soft group relative z-10 flex h-8 min-w-0 shrink-0 cursor-default items-center gap-1.5 rounded-md pl-2.5 pr-1 text-[13px] transition-colors', on ? 'text-foreground' : 'text-muted-foreground hover:text-foreground', t.k !== 'files' && 'max-w-[190px]')}
+                    class={cn('enter-soft group relative z-10 flex h-8 min-w-0 shrink-0 cursor-default items-center gap-1.5 rounded-md pl-2.5 pr-1 text-[13px] transition-colors', on ? 'text-foreground' : 'text-muted-foreground hover:text-foreground', t.k !== 'files' && t.k !== 'jobs' && 'max-w-[190px]')}
                     onClick={() => id && activateTab(id, k)}
                     onAuxClick={(e) => e.button === 1 && id && (e.preventDefault(), close(t))}
                     onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && id && activateTab(id, k)}
@@ -392,6 +478,7 @@ export function RightPane({ open, dark, sidebarOpen }: { open: boolean; dark: bo
             {active?.k === 'browser' && <Browser key={active.id} tab={active} live={open} />}
             {active?.k === 'file' && <FilePreview key={active.id} path={active.id} />}
             {active?.k === 'files' && <FilesTab />}
+            {active?.k === 'jobs' && <JobsTab />}
             {!active && (
               <div class="enter-soft flex h-full flex-col items-center justify-center gap-1 px-8 text-center">
                 <div class="text-sm font-medium">Nothing open</div>

@@ -1,8 +1,8 @@
 import { signal } from '@preact/signals'
 
 /** What the right pane can show. Documents exist whether or not they are open; a tab is just a view of one. */
-export type Tab = { k: 'doc'; id: number } | { k: 'browser'; id: string; url?: string; title?: string } | { k: 'files' } | { k: 'file'; id: string }
-export const keyOf = (t: Tab) => (t.k === 'files' ? 'files' : `${t.k}:${t.id}`)
+export type Tab = { k: 'doc'; id: number } | { k: 'browser'; id: string; url?: string; title?: string } | { k: 'files' } | { k: 'jobs' } | { k: 'file'; id: string }
+export const keyOf = (t: Tab) => (t.k === 'files' || t.k === 'jobs' ? t.k : `${t.k}:${t.id}`)
 
 export interface Layout {
   open: Tab[]

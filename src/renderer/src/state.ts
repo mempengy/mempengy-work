@@ -109,6 +109,9 @@ async function fake(ch: Channel, args: unknown[]): Promise<any> {
     case 'browser:open': return { id: args[1] as string, threadId: args[0] as string, url: (args[2] as string) ?? '', title: '', loading: false, canBack: false, canForward: false, busy: false, controlled: false }
     case 'browser:control': case 'browser:close': case 'browser:bounds': case 'browser:nav': return
     case 'browser:navigate': return args[1] as string
+    case 'jobs:list': return []
+    case 'jobs:output': return { text: '', next: 0 }
+    case 'jobs:kill': return
     case 'settings:setContextLimit': return fakeSettings
     case 'agent:compact': return
     case 'mcp:list': case 'mcp:reload': return [...fakeMcp]

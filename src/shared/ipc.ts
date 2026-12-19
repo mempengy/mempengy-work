@@ -151,6 +151,9 @@ export interface IpcInvoke {
   'agent:compact': (threadId: string) => void
   'browser:open': (threadId: string, tabId: string, url?: string) => BrowserTabInfo
   'browser:close': (tabId: string) => void
+  'jobs:list': (threadId: string) => JobInfo[]
+  'jobs:output': (id: string, from: number) => { text: string; next: number }
+  'jobs:kill': (id: string) => void
   'browser:bounds': (tabId: string, rect: { x: number; y: number; width: number; height: number } | null) => void
   'browser:navigate': (tabId: string, url: string) => string | undefined
   'browser:control': (tabId: string, on: boolean) => void
@@ -158,3 +161,7 @@ export interface IpcInvoke {
 }
 
 export type Channel = keyof IpcInvoke
+
+/** A shell command the agent started in the background. Output stays in main; the interface fetches it by offset. */
+export interface JobInfo { id: string; threadId: string; command: string; name: string; status: 'running' | 'exited' | 'killed' | 'failed'; exitCode: number | null; startedAt: number; endedAt: number | null; bytes: number }
+export type JobEvent = { type: 'started' | 'changed'; job: JobInfo }

@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { ThreadEvent } from '../shared/events'
-import type { BrowserEvent, Channel, IpcInvoke } from '../shared/ipc'
+import type { BrowserEvent, Channel, IpcInvoke, JobEvent } from '../shared/ipc'
 
 type Result<K extends Channel> = Promise<Awaited<ReturnType<IpcInvoke[K]>>>
 
@@ -19,6 +19,12 @@ const api = {
     const h = (_: unknown, e: BrowserEvent) => cb(e)
     ipcRenderer.on('browser:event', h)
     return () => ipcRenderer.removeListener('browser:event', h)
+  },
+  /** Background job changes pushed from main. */
+  onJobEvent: (cb: (e: JobEvent) => void) => {
+    const h = (_: unknown, e: JobEvent) => cb(e)
+    ipcRenderer.on('jobs:event', h)
+    return () => ipcRenderer.removeListener('jobs:event', h)
   }
 }
 

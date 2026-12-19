@@ -14,6 +14,7 @@ import type { McpManager } from './agent/mcp'
 import type { SkillStore } from './skills'
 import type { PluginManager } from './plugins'
 import type { MemoryStore } from './memory'
+import type { JobManager } from './jobs'
 import { inWorkspace as safePath } from './agent/doc-tools'
 import { basename } from 'node:path'
 import { readFileSync, statSync } from 'node:fs'
@@ -31,13 +32,14 @@ interface Deps {
   skills: SkillStore
   plugins: PluginManager
   memory: MemoryStore
+  jobs: JobManager
   getBrowser: () => BrowserManager | undefined
 }
 
 type Handlers = { [K in Channel]: (e: IpcMainInvokeEvent, ...a: Parameters<IpcInvoke[K]>) => ReturnType<IpcInvoke[K]> | Promise<ReturnType<IpcInvoke[K]>> }
 
 /** Registers every channel in the IpcInvoke contract. The mapped type makes a missing handler a compile error. */
-export function registerIpc({ settings, threads, artifacts, comments, attachments, agent, mcp, skills, plugins, memory, getBrowser }: Deps) {
+export function registerIpc({ settings, threads, artifacts, comments, attachments, agent, mcp, skills, plugins, memory, jobs, getBrowser }: Deps) {
   // Persist every agent event, then forward it to the window that started the run.
   const tracker = new ChangeTracker()
   const emitter = (e: IpcMainInvokeEvent, threadId: string) => (ev: AgentEvent) => {
@@ -52,6 +54,12 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
   const fail = (e: IpcMainInvokeEvent, threadId: string, message: string) => emitter(e, threadId)({ type: 'error', message })
 
   const handlers: Handlers = {
+    'jobs:list': (_e, threadId) => jobs.list(threadId),
+    'jobs:output': (_e, id, from) => {
+      const o = jobs.output(id, from)
+      return { text: o.text, next: o.next }
+    },
+    'jobs:kill': (_e, id) => jobs.kill(id),
     'settings:get': () => settings.public(),
     // Connecting = the provider accepts the key. Its model list then becomes the picker's entries for that provider.
     'settings:setKey': async (_e, p, key) => {
@@ -218,6 +226,7 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
     'threads:rename': (_e, id, title) => threads.rename(id, title),
     'threads:delete': async (_e, id) => {
       agent.stop(id)
+      jobs.killThread(id)
       await agent.forget(id)
       tracker.forget(id)
       getBrowser()?.closeThread(id)
@@ -241,6 +250,13 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
       let finished = false
       void attachments
         .content(text, files)
+        .then((content) => {
+          // Background jobs that ended since the agent last heard: told once, not shown in the transcript.
+          const done = jobs.takeFinished(threadId)
+          if (!done.length) return content
+          const note = `[Pengy] Background jobs finished since your last turn: ${done.map((j) => `${j.id} "${j.name}" ${j.status}${j.exitCode !== null ? ` (exit ${j.exitCode})` : ''}`).join('; ')}. Read their output with bash_output if it matters.`
+          return typeof content === 'string' ? `${content}\n\n${note}` : [...content, { type: 'text', text: note }]
+        })
         .then((content) =>
           agent.send({ threadId, workspace, model, permission: settings.permissionMode }, content, (ev) => {
             if (ev.type === 'token' && !ev.ns.length && reply.length < 600) reply += ev.text

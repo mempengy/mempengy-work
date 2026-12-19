@@ -8,6 +8,7 @@ import {
   FileText,
   Globe,
   ListChecks,
+  ListPlus,
   Loader2,
   Paperclip,
   PanelLeft,
@@ -31,8 +32,8 @@ import { PERMISSION_MODES, type Decision } from '../../../shared/events'
 import { groupBlocks, summarize } from '@/groups'
 import { addFiles, pending, releasePending, removePending, sizeLabel, thumbOf, type Attachment } from '@/attachments'
 import { addQuote, clearQuotes, quotes, removeQuote, splitQuotes, withQuotes } from '@/quotes'
-import { answerQuestions, decide, sendMessage, stateOf, states, stopRun } from '@/agent'
-import { activeId, baseName, invoke, modelKey, providerLabel, settings, settingsOpen, settingsTab, threads, updateSettings, pickWorkspace } from '@/state'
+import { answerQuestions, clearQueued, decide, queueMessage, queueOf, resumeQueue, sendMessage, stateOf, states, stopRun, unqueue } from '@/agent'
+import { activeId, baseName, invoke, modelKey, notice, providerLabel, settings, settingsOpen, settingsTab, threads, updateSettings, pickWorkspace } from '@/state'
 import { pendingApproval, type Block, type Request } from '@/transcript'
 import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
@@ -764,6 +765,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
   const lastPlanId = [...st.blocks].reverse().find((b) => b.kind === 'plan')?.id
   const chip = st.status === 'approval' ? (asking ? 'asking' : 'approval') : st.status === 'stopped' ? 'stopped' : st.status === 'error' ? 'error' : running ? (st.compacting ? 'summarizing' : hasAssistant ? 'working' : 'thinking') : st.status === 'idle' && hasAssistant ? 'done' : null
   const blocked = st.status === 'approval'
+  const queue = queueOf(id)
 
   const [pick, setPick] = useState(0)
   const compactNow = () => {
@@ -782,11 +784,16 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
   const matches = typed ? COMMANDS.filter((c) => c.name.startsWith(typed)) : []
   const menuOpen = matches.length > 0 && !running && !blocked
   const submit = () => {
-    if ((!draft.trim() && !pending.value.length) || running || blocked) return
+    if (!draft.trim() && !pending.value.length) return
     const cmd = COMMANDS.find((c) => c.name === draft.trim())
-    if (cmd) return runCommand(cmd)
+    if (cmd) return running || blocked ? undefined : runCommand(cmd)
     follow() // glide down to the new message and keep following the reply
-    void sendMessage(withQuotes(draft.trim(), quotes.value), pending.value.map((p) => p.att))
+    const text = withQuotes(draft.trim(), quotes.value)
+    const atts = pending.value.map((p) => p.att)
+    // While the agent works, or waits on the user, the message joins the queue and goes out when the run ends.
+    if (running || blocked) {
+      if (!queueMessage(text, atts)) return void (notice.value = 'The queue is full (10 messages).')
+    } else void sendMessage(text, atts)
     releasePending()
     clearQuotes()
     setDraft('')
@@ -908,6 +915,27 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
           }}
         >
           {over && <div class="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-xl bg-card/90 text-[13px] font-medium text-primary">Drop to attach</div>}
+          {queue.items.length > 0 && (
+            <div class="space-y-1 border-b px-3 py-2">
+              <div class="flex items-center gap-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                <span>{queue.paused ? `Queue paused · ${queue.items.length}` : `Queued · ${queue.items.length}`}</span>
+                <span class="ml-auto flex gap-1 normal-case tracking-normal">
+                  {queue.paused && <button class="rounded px-1.5 py-0.5 text-primary hover:bg-primary/10" onClick={resumeQueue}>Resume</button>}
+                  <button class="rounded px-1.5 py-0.5 hover:bg-accent" onClick={clearQueued}>Clear</button>
+                </span>
+              </div>
+              {queue.items.map((m, i) => (
+                <div key={m.id} class="enter-soft flex items-center gap-2 rounded-md bg-muted/60 py-1 pl-2.5 pr-1 text-xs">
+                  <span class="w-3 shrink-0 text-muted-foreground">{i + 1}</span>
+                  <span class="min-w-0 flex-1 truncate">{m.text || m.attachments.map((a) => a.name).join(', ')}</span>
+                  {m.attachments.length > 0 && m.text && <span class="shrink-0 text-muted-foreground">+{m.attachments.length} file{m.attachments.length > 1 ? 's' : ''}</span>}
+                  <button class="grid size-5 shrink-0 place-items-center rounded hover:bg-accent" aria-label="Remove from queue" onClick={() => void unqueue(m.id)}>
+                    <X size={12} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
           {pending.value.length > 0 && (
             <div class="flex flex-wrap gap-1.5 px-3 pt-3">
               {pending.value.map((p) => (
@@ -954,9 +982,8 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
             ref={input}
             rows={1}
             value={draft}
-            disabled={blocked}
-            placeholder={blocked ? (asking ? 'Answer the question above to continue' : 'Approve or reject the pending action to continue') : running ? 'Pengy is working…' : 'Ask Pengy to do something…'}
-            class="block max-h-48 w-full resize-none bg-transparent px-4 pt-3 outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed"
+            placeholder={blocked ? (asking ? 'Answer the question above, or queue a message' : 'Approve or reject the action above, or queue a message') : running ? 'Pengy is working… type to queue the next message' : 'Ask Pengy to do something…'}
+            class="block max-h-48 w-full resize-none bg-transparent px-4 pt-3 outline-none placeholder:text-muted-foreground"
             onPaste={(e) => {
               const files = [...(e.clipboardData?.files ?? [])]
               if (!files.length) return // plain text pastes as usual
@@ -1010,12 +1037,17 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
             <PermissionPicker />
             <div class="ml-auto flex items-center gap-1.5">
               {st.usage && <ContextMeter used={st.usage.input} limit={st.usage.limit} onCompact={compactNow} disabled={running || blocked} />}
+              {(running || blocked) && (draft.trim() || pending.value.length > 0) && (
+                <Button size="icon" class="rounded-full" onClick={submit} aria-label="Add to queue" title="Add to queue  Enter">
+                  <ListPlus size={14} />
+                </Button>
+              )}
               {running || blocked ? (
                 <Button size="icon" variant="outline" class="pop rounded-full" onClick={() => void stopRun()} aria-label="Stop" title="Stop  Esc">
                   <Square size={11} fill="currentColor" />
                 </Button>
               ) : (
-                <Button size="icon" class="rounded-full" disabled={(!draft.trim() && !pending.value.length) || blocked} onClick={submit} aria-label="Send">
+                <Button size="icon" class="rounded-full" disabled={!draft.trim() && !pending.value.length} onClick={submit} aria-label="Send">
                   <ArrowUp size={14} />
                 </Button>
               )}
