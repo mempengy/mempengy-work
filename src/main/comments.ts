@@ -62,6 +62,32 @@ export class CommentStore {
     this.db.prepare('DELETE FROM comments WHERE id = ? AND thread_id = ?').run(id, threadId)
   }
 
+  /** Copy all comment threads from one conversation to another, remapping document ids via docMap. */
+  copyThread(fromThreadId: string, toThreadId: string, docMap: Map<number, number>) {
+    const rows = this.db.prepare('SELECT * FROM comments WHERE thread_id = ? ORDER BY id').all(fromThreadId) as any[]
+    if (!rows.length) return
+    const idMap = new Map<number, number>()
+    const ins = this.db.prepare('INSERT INTO comments (thread_id, doc_id, parent_id, quote, body, author, resolved, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    this.db.exec('BEGIN')
+    try {
+      for (const r of rows.filter((x) => x.parent_id === null)) {
+        const newDocId = r.doc_id ? (docMap.get(r.doc_id) ?? 0) : 0
+        const res = ins.run(toThreadId, newDocId, null, r.quote, r.body, r.author, r.resolved, r.created_at)
+        idMap.set(r.id, Number(res.lastInsertRowid))
+      }
+      for (const r of rows.filter((x) => x.parent_id !== null)) {
+        const newParent = idMap.get(r.parent_id)
+        if (!newParent) continue
+        const newDocId = r.doc_id ? (docMap.get(r.doc_id) ?? 0) : 0
+        ins.run(toThreadId, newDocId, newParent, r.quote, r.body, r.author, r.resolved, r.created_at)
+      }
+      this.db.exec('COMMIT')
+    } catch (e) {
+      this.db.exec('ROLLBACK')
+      throw e
+    }
+  }
+
   /** Open threads as text for the model, grouped by the document they are on. */
   describeOpen(threadId: string, titles: Map<number, string> = new Map()): string {
     const all = this.list(threadId)

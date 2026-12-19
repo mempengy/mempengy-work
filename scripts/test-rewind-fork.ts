@@ -1,0 +1,146 @@
+import assert from 'node:assert/strict'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { ThreadStore } from '../src/main/db'
+import { ArtifactStore } from '../src/main/artifacts'
+import { CommentStore } from '../src/main/comments'
+import { SqliteSaver } from '../src/main/agent/checkpointer'
+
+async function main() {
+  const dir = mkdtempSync(join(tmpdir(), 'pengy-rf-'))
+  const dbPath = join(dir, 'test.db')
+  const threads = new ThreadStore(dbPath)
+  const artifacts = new ArtifactStore(threads.db)
+  const comments = new CommentStore(threads.db)
+  const saver = new SqliteSaver(threads.db)
+
+  // Seed a 3-turn conversation with chained LangGraph checkpoints.
+  const src = threads.create('/tmp/ws', 'openai:gpt-4o', 'Initial chat', 'proj-1')
+  assert.equal(saver.latestCheckpointId(src.id), null)
+
+  // Turn 0
+  threads.appendUser(src.id, 'First question', [], null)
+  const cp1Cfg = await saver.put(
+    { configurable: { thread_id: src.id, checkpoint_ns: '' } },
+    { v: 1, id: 'cp-1', ts: '2026-01-01T00:00:01Z', channel_values: { turn: 1 }, channel_versions: {}, versions_seen: {}, pending_sends: [] },
+    { source: 'loop', step: 1, writes: null }
+  )
+  await saver.putWrites(
+    { configurable: { thread_id: src.id, checkpoint_ns: '', checkpoint_id: 'cp-1' } },
+    [['messages', 'a1']],
+    'task-1'
+  )
+  threads.appendEvent(src.id, { type: 'token', ns: [], text: 'First answer' })
+  threads.appendEvent(src.id, { type: 'run_end', threadId: src.id, reason: 'done' })
+  assert.equal(saver.latestCheckpointId(src.id), 'cp-1')
+
+  // Turn 1
+  threads.appendUser(src.id, 'Second question', [], saver.latestCheckpointId(src.id))
+  await saver.put(
+    { configurable: { thread_id: src.id, checkpoint_ns: '', checkpoint_id: cp1Cfg.configurable?.checkpoint_id } },
+    { v: 1, id: 'cp-2', ts: '2026-01-01T00:00:02Z', channel_values: { turn: 2 }, channel_versions: {}, versions_seen: {}, pending_sends: [] },
+    { source: 'loop', step: 2, writes: null }
+  )
+  // Sub-agent checkpoint under turn 1
+  await saver.put(
+    { configurable: { thread_id: src.id, checkpoint_ns: 'tools:sub1' } },
+    { v: 1, id: 'cp-sub-1', ts: '2026-01-01T00:00:02Z', channel_values: { sub: true }, channel_versions: {}, versions_seen: {}, pending_sends: [] },
+    { source: 'loop', step: 1, writes: null }
+  )
+  threads.appendEvent(src.id, { type: 'token', ns: [], text: 'Second answer' })
+  threads.appendEvent(src.id, { type: 'run_end', threadId: src.id, reason: 'done' })
+
+  // Turn 2
+  threads.appendUser(src.id, 'Third question', [], saver.latestCheckpointId(src.id))
+  await saver.put(
+    { configurable: { thread_id: src.id, checkpoint_ns: '', checkpoint_id: 'cp-2' } },
+    { v: 1, id: 'cp-3', ts: '2026-01-01T00:00:03Z', channel_values: { turn: 3 }, channel_versions: {}, versions_seen: {}, pending_sends: [] },
+    { source: 'loop', step: 3, writes: null }
+  )
+  threads.appendEvent(src.id, { type: 'token', ns: [], text: 'Third answer' })
+  threads.appendEvent(src.id, { type: 'run_end', threadId: src.id, reason: 'done' })
+
+  // Artifacts & comments on source thread
+  const doc = artifacts.create(src.id, 'Brief', '# Brief\n\nVersion 1')
+  artifacts.write(src.id, doc.id, 'Brief', '# Brief\n\nVersion 2')
+  const cRoot = comments.add(src.id, doc.id, 'Version 2', 'Tighten this', 'user')
+  comments.reply(src.id, cRoot.id, 'Will do', 'agent')
+
+  // Verify userRow lookups
+  assert.equal(threads.userRow(src.id, 0)?.text, 'First question')
+  assert.equal(threads.userRow(src.id, 0)?.checkpointId, null)
+  assert.equal(threads.userRow(src.id, 1)?.text, 'Second question')
+  assert.equal(threads.userRow(src.id, 1)?.checkpointId, 'cp-1')
+  assert.equal(threads.userRow(src.id, 2)?.text, 'Third question')
+  assert.equal(threads.userRow(src.id, 2)?.checkpointId, 'cp-2')
+  assert.equal(threads.userRow(src.id, 3), null)
+
+  // --- Fork up to end of turn 0 (before turn 1) ---
+  const nextAfter0 = threads.userRow(src.id, 1)!
+  const forkMid = threads.clone(src.id, nextAfter0.id)
+  assert.equal(forkMid.parentId, src.id)
+  assert.equal(forkMid.projectId, 'proj-1')
+  assert.equal(forkMid.title, 'Initial chat (fork)')
+  await saver.copyThread(src.id, forkMid.id, nextAfter0.checkpointId)
+  const midDocMap = artifacts.copyThread(src.id, forkMid.id)
+  comments.copyThread(src.id, forkMid.id, midDocMap)
+
+  const midItems = threads.load(forkMid.id)
+  assert.equal(midItems.filter((i) => i.kind === 'user').length, 1)
+  assert.equal(saver.latestCheckpointId(forkMid.id), 'cp-1')
+  const midCp = await saver.getTuple({ configurable: { thread_id: forkMid.id } })
+  assert.equal(midCp?.checkpoint.id, 'cp-1')
+  assert.equal(midCp?.pendingWrites?.length, 1)
+  assert.equal(artifacts.list(forkMid.id).length, 1)
+  const forkDocId = artifacts.list(forkMid.id)[0].id
+  assert.notEqual(forkDocId, doc.id)
+  assert.equal(artifacts.versions(forkMid.id, forkDocId).length, 1)
+  const forkComments = comments.list(forkMid.id, forkDocId)
+  assert.equal(forkComments.length, 2)
+  assert.equal(forkComments[1].parentId, forkComments[0].id)
+
+  // Mutating forked artifact does not affect source artifact
+  artifacts.write(forkMid.id, forkDocId, 'Brief', '# Brief\n\nForked edit')
+  assert.equal(artifacts.get(src.id, doc.id)?.markdown, '# Brief\n\nVersion 2')
+
+  // --- Full fork (no duplicate "(fork) (fork)") ---
+  const forkFull = threads.clone(forkMid.id)
+  assert.equal(forkFull.title, 'Initial chat (fork)')
+  await saver.copyThread(src.id, forkFull.id)
+  assert.equal(saver.latestCheckpointId(forkFull.id), 'cp-3')
+
+  // --- Rewind source thread to before turn 1 ---
+  const row1 = threads.userRow(src.id, 1)!
+  await saver.truncateTo(src.id, row1.checkpointId ?? null)
+  threads.truncateFromItem(src.id, row1.id)
+
+  const afterRewind = threads.load(src.id)
+  assert.equal(afterRewind.filter((i) => i.kind === 'user').length, 1)
+  assert.equal(saver.latestCheckpointId(src.id), 'cp-1')
+  // Sub-agent checkpoint from turn 1 should also be pruned
+  const subCount = (threads.db.prepare("SELECT COUNT(*) AS n FROM lg_checkpoints WHERE thread = ? AND ns != ''").get(src.id) as { n: number }).n
+  assert.equal(subCount, 0)
+
+  // Re-hydrate a brand-new SqliteSaver to confirm SQLite matches memory
+  const reloadedSaver = new SqliteSaver(threads.db)
+  assert.equal((await reloadedSaver.getTuple({ configurable: { thread_id: src.id } }))?.checkpoint.id, 'cp-1')
+  assert.equal((await reloadedSaver.getTuple({ configurable: { thread_id: forkMid.id } }))?.checkpoint.id, 'cp-1')
+  assert.equal((await reloadedSaver.getTuple({ configurable: { thread_id: forkFull.id } }))?.checkpoint.id, 'cp-3')
+
+  // --- Rewind source thread to turn 0 (clears everything) ---
+  const row0 = threads.userRow(src.id, 0)!
+  await saver.truncateTo(src.id, null)
+  threads.truncateFromItem(src.id, row0.id)
+  assert.equal(threads.load(src.id).length, 0)
+  assert.equal(saver.latestCheckpointId(src.id), null)
+  assert.equal(await saver.getTuple({ configurable: { thread_id: src.id } }), undefined)
+
+  threads.close()
+  console.log('test-rewind-fork: OK')
+}
+
+main().catch((e) => {
+  console.error(e)
+  process.exit(1)
+})

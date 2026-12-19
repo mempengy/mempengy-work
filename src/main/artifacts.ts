@@ -174,6 +174,32 @@ export class ArtifactStore {
     return r ? this.write(threadId, docId, r.title, r.markdown) : this.get(threadId, docId)
   }
 
+  /** Copy all artifacts (and their version history) from one thread to another. Returns oldDocId -> newDocId. */
+  copyThread(fromThreadId: string, toThreadId: string): Map<number, number> {
+    const docMap = new Map<number, number>()
+    const docs = this.db.prepare('SELECT id, title, markdown, version, updated_at, user_edited, kind FROM artifacts WHERE thread_id = ? ORDER BY id').all(fromThreadId) as any[]
+    if (!docs.length) return docMap
+    const insDoc = this.db.prepare('INSERT INTO artifacts (thread_id, title, markdown, version, updated_at, user_edited, kind) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    const selVer = this.db.prepare('SELECT version, title, markdown, at FROM artifact_versions WHERE doc_id = ? ORDER BY id')
+    const insVer = this.db.prepare('INSERT INTO artifact_versions (doc_id, version, title, markdown, at) VALUES (?, ?, ?, ?, ?)')
+    this.db.exec('BEGIN')
+    try {
+      for (const d of docs) {
+        const r = insDoc.run(toThreadId, d.title, d.markdown, d.version, d.updated_at, d.user_edited, d.kind)
+        const newId = Number(r.lastInsertRowid)
+        docMap.set(d.id, newId)
+        for (const v of selVer.all(d.id) as any[]) {
+          insVer.run(newId, v.version, v.title, v.markdown, v.at)
+        }
+      }
+      this.db.exec('COMMIT')
+    } catch (e) {
+      this.db.exec('ROLLBACK')
+      throw e
+    }
+    return docMap
+  }
+
   private snapshot(a: Artifact) {
     this.db.prepare('INSERT INTO artifact_versions (doc_id, version, title, markdown, at) VALUES (?, ?, ?, ?, ?)').run(a.id, a.version, a.title, a.markdown, Date.now())
     this.db

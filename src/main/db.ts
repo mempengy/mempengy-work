@@ -26,20 +26,29 @@ export class ThreadStore {
       CREATE INDEX IF NOT EXISTS items_thread ON items(thread_id, id);
     `)
     if (!(this.db.prepare('PRAGMA table_info(threads)').all() as any[]).some((c) => c.name === 'project_id')) this.db.exec('ALTER TABLE threads ADD COLUMN project_id TEXT')
+    if (!(this.db.prepare('PRAGMA table_info(threads)').all() as any[]).some((c) => c.name === 'parent_thread_id')) this.db.exec('ALTER TABLE threads ADD COLUMN parent_thread_id TEXT')
     this.db.exec('PRAGMA foreign_keys = ON')
   }
 
   list(): ThreadRow[] {
     return this.db
-      .prepare('SELECT id, title, workspace, project_id AS projectId, model, updated_at AS updatedAt FROM threads ORDER BY updated_at DESC, rowid DESC')
+      .prepare('SELECT id, title, workspace, project_id AS projectId, parent_thread_id AS parentId, model, updated_at AS updatedAt FROM threads ORDER BY updated_at DESC, rowid DESC')
       .all() as unknown as ThreadRow[]
   }
 
-  create(workspace: string | null, model: string, title = 'New chat', projectId: string | null = null): ThreadRow {
+  get(id: string): ThreadRow | null {
+    return (
+      (this.db
+        .prepare('SELECT id, title, workspace, project_id AS projectId, parent_thread_id AS parentId, model, updated_at AS updatedAt FROM threads WHERE id = ?')
+        .get(id) as unknown as ThreadRow | undefined) ?? null
+    )
+  }
+
+  create(workspace: string | null, model: string, title = 'New chat', projectId: string | null = null, parentId: string | null = null): ThreadRow {
     const now = Date.now()
     const id = randomUUID()
-    this.db.prepare('INSERT INTO threads (id, title, workspace, project_id, model, created_at, updated_at) VALUES (?,?,?,?,?,?,?)').run(id, title, workspace, projectId, model, now, now)
-    return { id, title, workspace, projectId, model, updatedAt: now }
+    this.db.prepare('INSERT INTO threads (id, title, workspace, project_id, parent_thread_id, model, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)').run(id, title, workspace, projectId, parentId, model, now, now)
+    return { id, title, workspace, projectId, parentId, model, updatedAt: now }
   }
 
   move(id: string, projectId: string | null) {
@@ -78,13 +87,60 @@ export class ThreadStore {
     this.db.prepare('UPDATE threads SET updated_at = ? WHERE id = ?').run(Date.now(), id)
   }
 
-  appendUser(threadId: string, text: string, attachments: Attachment[] = []) {
+  appendUser(threadId: string, text: string, attachments: Attachment[] = [], checkpointId?: string | null) {
     this.flush(threadId)
-    this.insert(threadId, 'user', attachments.length ? { text, attachments } : { text })
+    const payload: { text: string; attachments?: Attachment[]; checkpointId?: string | null } = { text }
+    if (attachments.length) payload.attachments = attachments
+    if (checkpointId !== undefined) payload.checkpointId = checkpointId
+    this.insert(threadId, 'user', payload)
     // First message names the thread.
     const row = this.db.prepare('SELECT title FROM threads WHERE id = ?').get(threadId) as { title: string } | undefined
     if (row?.title === 'New chat') this.rename(threadId, provisionalTitle(text, attachments[0]?.name))
     this.touch(threadId)
+  }
+
+  /** Locate the Nth user message row (0-based) for a thread. */
+  userRow(threadId: string, userIndex: number): { id: number; text: string; attachments?: Attachment[]; checkpointId?: string | null } | null {
+    this.flush(threadId)
+    if (userIndex < 0) return null
+    const row = this.db.prepare("SELECT id, json FROM items WHERE thread_id = ? AND kind = 'user' ORDER BY id LIMIT 1 OFFSET ?").get(threadId, userIndex) as { id: number; json: string } | undefined
+    if (!row) return null
+    const j = JSON.parse(row.json) as { text: string; attachments?: Attachment[]; checkpointId?: string | null }
+    return { id: row.id, text: j.text, attachments: j.attachments, checkpointId: j.checkpointId }
+  }
+
+  /** Delete the user message at `itemId` and every item after it in the thread. */
+  truncateFromItem(threadId: string, itemId: number) {
+    this.pending.delete(threadId)
+    this.db.prepare('DELETE FROM items WHERE thread_id = ? AND id >= ?').run(threadId, itemId)
+    this.touch(threadId)
+  }
+
+  /**
+   * Create a new thread containing a copy of `sourceId`'s transcript (either strictly before `beforeItemId`,
+   * or the entire transcript when `beforeItemId` is omitted).
+   */
+  clone(sourceId: string, beforeItemId?: number, title?: string): ThreadRow {
+    this.flush(sourceId)
+    const src = this.get(sourceId)
+    if (!src) throw new Error('Conversation not found.')
+    const forkTitle = title ?? (src.title.endsWith(' (fork)') ? src.title : `${src.title} (fork)`)
+    const row = this.create(src.workspace, src.model, forkTitle, src.projectId, sourceId)
+    const items = (
+      beforeItemId !== undefined
+        ? this.db.prepare('SELECT kind, json, at FROM items WHERE thread_id = ? AND id < ? ORDER BY id').all(sourceId, beforeItemId)
+        : this.db.prepare('SELECT kind, json, at FROM items WHERE thread_id = ? ORDER BY id').all(sourceId)
+    ) as { kind: string; json: string; at: number }[]
+    const ins = this.db.prepare('INSERT INTO items (thread_id, kind, json, at) VALUES (?,?,?,?)')
+    this.db.exec('BEGIN')
+    try {
+      for (const it of items) ins.run(row.id, it.kind, it.json, it.at)
+      this.db.exec('COMMIT')
+    } catch (e) {
+      this.db.exec('ROLLBACK')
+      throw e
+    }
+    return row
   }
 
   appendEvent(threadId: string, e: AgentEvent) {

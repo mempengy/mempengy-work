@@ -1,7 +1,7 @@
 import type { Attachment } from '../../shared/attachments'
 import { signal } from '@preact/signals'
 import type { AskAnswer, Decision, ThreadEvent } from '../../shared/events'
-import { activeId, invoke, materializeDraftThread, refreshThreads } from './state'
+import { activeId, invoke, materializeDraftThread, notice, refreshThreads, selectThread } from './state'
 import { releasePending } from './attachments'
 import { artifactTick, flushArtifact } from './components/ArtifactEditor'
 import { onBrowserEvent } from './browser'
@@ -160,4 +160,42 @@ export async function answerQuestions(callId: string, answers: AskAnswer[] | nul
 
 export async function decide(decisions: Decision[]) {
   if (activeId.value) await invoke('agent:resume', activeId.value, decisions)
+}
+
+/** Reload a thread's transcript from disk, replacing any cached in-memory state. */
+export async function reloadThread(id: string) {
+  const items = await invoke('threads:load', id)
+  let usage: TState['usage']
+  try {
+    usage = JSON.parse(localStorage.getItem(usageKey(id)) ?? 'null') ?? undefined
+  } catch {}
+  set(id, () => ({ ...fromItems(items), usage: items.length ? usage : undefined }))
+}
+
+/** Rewind a thread to right before the given user message (0-based), returning its text and attachments for editing. */
+export async function rewindTo(threadId: string, userIndex: number): Promise<{ text: string; attachments?: Attachment[] } | null> {
+  try {
+    const res = await invoke('threads:rewind', threadId, userIndex)
+    setQueue(threadId, clearQueue())
+    localStorage.removeItem(usageKey(threadId))
+    await reloadThread(threadId)
+    void refreshThreads()
+    return res
+  } catch (e: any) {
+    notice.value = String(e?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+    return null
+  }
+}
+
+/** Fork a conversation (either the whole thread or up to the end of a specific user turn) and switch to it. */
+export async function forkThread(threadId: string, userIndex?: number) {
+  try {
+    const forked = await invoke('threads:fork', threadId, userIndex)
+    await refreshThreads()
+    await selectThread(forked.id)
+    return forked
+  } catch (e: any) {
+    notice.value = String(e?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+    return null
+  }
 }

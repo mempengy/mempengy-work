@@ -4,6 +4,7 @@ import {
   ChevronRight,
   Folder,
   FolderPlus,
+  GitFork,
   Layers,
   Loader2,
   Moon,
@@ -35,7 +36,7 @@ import {
   workspaceTree
 } from '@/state'
 import { cn } from '@/lib/utils'
-import { states } from '@/agent'
+import { states, forkThread } from '@/agent'
 import { runningJobs } from '@/jobs'
 import { clamp, dragging, SIDEBAR, sidebarW } from '@/layout'
 import { ResizeHandle } from './ui/resize'
@@ -44,7 +45,7 @@ import { Tip } from './ui/tooltip'
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from './ui/menu'
 import { ProjectDialog, WorkspaceDialog } from './ProjectDialog'
 
-function TaskRow({ t, projects }: { t: ThreadRow; projects: ProjectInfo[] }) {
+function TaskRow({ t, projects, depth = 0, parentTitle }: { t: ThreadRow; projects: ProjectInfo[]; depth?: number; parentTitle?: string }) {
   const active = t.id === activeId.value
   const st = states.value[t.id]?.status
   return (
@@ -67,14 +68,21 @@ function TaskRow({ t, projects }: { t: ThreadRow; projects: ProjectInfo[] }) {
         <span class="grid size-[13px] shrink-0 place-items-center" title="Background task running">
           <span class="size-2 animate-pulse rounded-full bg-primary/60" />
         </span>
-      ) : (
-        <span class="size-[13px] shrink-0" />
-      )}
-      <span key={t.title} class="enter-soft flex-1 truncate text-[13px]">
-        {t.title}
+      ) : t.parentId ? (
+        <span class="grid size-[13px] shrink-0 place-items-center text-muted-foreground/70" title={parentTitle ? `Forked from ${parentTitle}` : 'Forked chat'}>
+          <GitFork size={11} />
+        </span>
+      ) : null}
+      <span key={t.title} class="enter-soft min-w-0 flex-1">
+        <span class="block truncate text-[13px]">{t.title}</span>
+        {t.parentId && depth === 0 && (
+          <span class="block truncate text-[10.5px] text-muted-foreground/70">
+            {parentTitle ? `Forked from ${parentTitle}` : 'Forked chat'}
+          </span>
+        )}
       </span>
-      <span class="text-[11px] opacity-70 group-hover:hidden">{ago(t.updatedAt)}</span>
-      <div class="hidden items-center gap-0.5 group-hover:flex" onClick={(e) => e.stopPropagation()}>
+      <span class="text-[11px] opacity-70 group-hover:hidden group-focus-within:hidden group-has-[[data-state=open]]:hidden">{ago(t.updatedAt)}</span>
+      <div class="hidden items-center gap-0.5 group-hover:flex group-focus-within:flex has-[[data-state=open]]:flex" onClick={(e) => e.stopPropagation()}>
         <Menu>
           <MenuTrigger asChild>
             <button
@@ -98,6 +106,9 @@ function TaskRow({ t, projects }: { t: ThreadRow; projects: ProjectInfo[] }) {
               {t.projectId === null && <Check size={12} class="text-primary" />}
             </MenuItem>
             <MenuSeparator />
+            <MenuItem onSelect={() => void forkThread(t.id)}>
+              <GitFork size={12} /> Fork chat
+            </MenuItem>
             <MenuItem class="text-danger data-[highlighted]:text-danger" onSelect={() => void removeThread(t.id)}>
               <Trash2 size={12} /> Delete task
             </MenuItem>
@@ -106,6 +117,44 @@ function TaskRow({ t, projects }: { t: ThreadRow; projects: ProjectInfo[] }) {
       </div>
     </div>
   )
+}
+
+/** Render a group of threads with forks nested under their parent (when the parent is in the same list). */
+function TaskTree({ list, projects, allThreads }: { list: ThreadRow[]; projects: ProjectInfo[]; allThreads: ThreadRow[] }) {
+  const inList = new Set(list.map((t) => t.id))
+  const byId = new Map(allThreads.map((t) => [t.id, t]))
+  const children = new Map<string, ThreadRow[]>()
+  const roots: ThreadRow[] = []
+
+  for (const t of list) {
+    if (t.parentId && inList.has(t.parentId)) {
+      const arr = children.get(t.parentId) ?? []
+      arr.push(t)
+      children.set(t.parentId, arr)
+    } else {
+      roots.push(t)
+    }
+  }
+
+  const renderNode = (t: ThreadRow, depth: number, visited: Set<string>): preact.JSX.Element => {
+    if (visited.has(t.id)) return <></>
+    const nextVisited = new Set(visited)
+    nextVisited.add(t.id)
+    const kids = children.get(t.id) ?? []
+    const parentTitle = t.parentId ? byId.get(t.parentId)?.title : undefined
+    return (
+      <div key={t.id} class="space-y-0.5">
+        <TaskRow t={t} projects={projects} depth={depth} parentTitle={parentTitle} />
+        {kids.length > 0 && (
+          <div class="ml-3 space-y-0.5 border-l border-border/70 pl-2.5">
+            {kids.map((k) => renderNode(k, depth + 1, nextVisited))}
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  return <>{roots.map((r) => renderNode(r, 0, new Set()))}</>
 }
 
 export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggleTheme: () => void; open: boolean }) {
@@ -223,7 +272,7 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
                       />
                       <span class="flex-1 truncate text-[12.5px] font-medium">{p.name}</span>
                     </button>
-                    <div class="hidden items-center gap-0.5 group-hover:flex">
+                    <div class="hidden items-center gap-0.5 group-hover:flex group-focus-within:flex has-[[data-state=open]]:flex">
                       <Tip label="New chat in project">
                         <button
                           class="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
@@ -261,10 +310,8 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
                     </div>
                   </div>
                   {!isCollapsed && (
-                    <div class="mt-0.5 space-y-0.5 pl-3">
-                      {pThreads.map((t) => (
-                        <TaskRow key={t.id} t={t} projects={wsProjects} />
-                      ))}
+                    <div class="mt-0.5 space-y-0.5 pl-1">
+                      <TaskTree list={pThreads} projects={wsProjects} allThreads={threads.value} />
                       {!pThreads.length && (
                         <div class="px-2 py-1 text-[11.5px] text-muted-foreground/70">No chats yet</div>
                       )}
@@ -296,10 +343,8 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
                   </button>
                 </div>
                 {!collapsed['__none__'] && (
-                  <div class="mt-0.5 space-y-0.5 pl-3">
-                    {standaloneTasks.map((t) => (
-                      <TaskRow key={t.id} t={t} projects={wsProjects} />
-                    ))}
+                  <div class="mt-0.5 space-y-0.5 pl-1">
+                    <TaskTree list={standaloneTasks} projects={wsProjects} allThreads={threads.value} />
                     {!standaloneTasks.length && (
                       <div class="px-2 py-1 text-[11.5px] text-muted-foreground/70">No chats yet</div>
                     )}

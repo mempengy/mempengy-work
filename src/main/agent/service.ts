@@ -214,9 +214,42 @@ export class AgentService {
 
   /** Remove a thread's saved graph state. */
   async forget(threadId: string) {
+    this.resetThread(threadId)
+    await (this.checkpointer as any).deleteThread?.(threadId)
+  }
+
+  /** Clear per-thread in-memory tracking so a rewound run replays cleanly. */
+  resetThread(threadId: string) {
     this.seenCalls.delete(threadId)
     this.delegations.delete(threadId)
-    await (this.checkpointer as any).deleteThread?.(threadId)
+    this.lastCut.delete(threadId)
+    this.compacting.delete(threadId)
+  }
+
+  /** Latest root checkpoint id saved for a thread, or null if none exist yet. */
+  latestCheckpointId(threadId: string): string | null {
+    return (this.checkpointer as any).latestCheckpointId?.(threadId) ?? null
+  }
+
+  /** Rewind a thread's saved graph state to the given checkpoint (or clear it when null). */
+  async rewindTo(threadId: string, checkpointId: string | null) {
+    this.resetThread(threadId)
+    if (typeof (this.checkpointer as any).truncateTo === 'function') {
+      await (this.checkpointer as any).truncateTo(threadId, checkpointId)
+    } else if (!checkpointId) {
+      await (this.checkpointer as any).deleteThread?.(threadId)
+    } else {
+      throw new Error('This checkpointer does not support rewinding.')
+    }
+  }
+
+  /** Copy a thread's saved graph state into a new thread, optionally truncated at a checkpoint. */
+  async forkThread(fromThreadId: string, toThreadId: string, upToCheckpointId?: string | null) {
+    if (typeof (this.checkpointer as any).copyThread === 'function') {
+      await (this.checkpointer as any).copyThread(fromThreadId, toThreadId, upToCheckpointId)
+    } else {
+      throw new Error('This checkpointer does not support forking.')
+    }
   }
 
   stop(threadId: string) {

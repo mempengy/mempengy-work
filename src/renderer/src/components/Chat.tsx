@@ -7,6 +7,7 @@ import {
   ChevronDown,
   FileText,
   Folder,
+  GitFork,
   Globe,
   ListChecks,
   ListPlus,
@@ -14,6 +15,7 @@ import {
   Paperclip,
   PanelLeft,
   PanelRight,
+  RotateCcw,
   ShieldAlert,
   Sparkles,
   Square,
@@ -33,8 +35,8 @@ import { PERMISSION_MODES, type Decision } from '../../../shared/events'
 import { groupBlocks, summarize } from '@/groups'
 import { addFiles, pending, releasePending, removePending, sizeLabel, thumbOf, type Attachment } from '@/attachments'
 import { addQuote, clearQuotes, quotes, removeQuote, splitQuotes, withQuotes } from '@/quotes'
-import { answerQuestions, clearQueued, decide, queueMessage, queueOf, resumeQueue, sendMessage, stateOf, states, stopRun, unqueue } from '@/agent'
-import { activeId, activeProject, activeWorkspaceId, baseName, draftText, invoke, modelKey, moveThread, notice, providerLabel, setDraftProject, setDraftText, settings, settingsOpen, settingsTab, threads, updateSettings, workspaceTree } from '@/state'
+import { answerQuestions, clearQueued, decide, forkThread, queueMessage, queueOf, resumeQueue, rewindTo, sendMessage, stateOf, states, stopRun, unqueue } from '@/agent'
+import { activeId, activeProject, activeWorkspaceId, baseName, draftText, invoke, modelKey, moveThread, notice, providerLabel, selectThread, setDraftProject, setDraftText, settings, settingsOpen, settingsTab, threads, updateSettings, workspaceTree } from '@/state'
 import { pendingApproval, thoughtSummary, type Block, type Request, type Status, type TState } from '@/transcript'
 import { openTab, layoutOf } from '@/tabs'
 import { setPane } from '@/layout'
@@ -156,10 +158,10 @@ function AttachChip({ a, preview, onRemove }: { a: Attachment; preview?: string;
   )
 }
 
-function UserMsg({ id, text, attachments }: { id: number; text: string; attachments?: Attachment[] }) {
+function UserMsg({ id, text, attachments, onRewind, onFork, busy }: { id: number; text: string; attachments?: Attachment[]; onRewind?: () => void; onFork?: () => void; busy?: boolean }) {
   const { quotes: qs, question } = splitQuotes(text)
   return (
-    <div class={cn(useEnter(id), 'ml-auto flex max-w-[80%] flex-col items-end gap-1.5')}>
+    <div class={cn(useEnter(id), 'group/msg ml-auto flex max-w-[80%] flex-col items-end gap-1.5')}>
       {attachments && attachments.length > 0 && (
         <div class="flex flex-wrap justify-end gap-1.5">
           {attachments.map((a) => (a.kind === 'image' ? <Thumb key={a.id} id={a.id} name={a.name} class="max-h-40 max-w-64 rounded-xl border" /> : <AttachChip key={a.id} a={a} />))}
@@ -172,6 +174,36 @@ function UserMsg({ id, text, attachments }: { id: number; text: string; attachme
         </div>
       ))}
       {question && <div class="select-text whitespace-pre-wrap rounded-2xl rounded-br-md bg-accent px-3.5 py-2.5 leading-relaxed">{question}</div>}
+      {(onRewind || onFork) && (
+        <div class="flex items-center gap-0.5 opacity-0 transition-opacity group-hover/msg:opacity-100 focus-within:opacity-100">
+          {onRewind && (
+            <Tip label="Rewind & edit">
+              <button
+                type="button"
+                disabled={busy}
+                aria-label="Rewind and edit"
+                class="flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40"
+                onClick={onRewind}
+              >
+                <RotateCcw size={11} /> Rewind
+              </button>
+            </Tip>
+          )}
+          {onFork && (
+            <Tip label="Fork & edit from here">
+              <button
+                type="button"
+                disabled={busy}
+                aria-label="Fork and edit from here"
+                class="flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40"
+                onClick={onFork}
+              >
+                <GitFork size={11} /> Fork
+              </button>
+            </Tip>
+          )}
+        </div>
+      )}
     </div>
   )
 }
@@ -333,13 +365,21 @@ function ToolGroup({ tools }: { tools: Extract<Block, { kind: 'tool' }>[] }) {
 }
 
 /** The blocks of a transcript, folded and drawn. The same view serves the conversation and a sub-agent's read-only trace. */
-export function Blocks({ st, status }: { st: TState; status: Status }) {
+export function Blocks({ st, status, onRewind, onFork }: { st: TState; status: Status; onRewind?: (userIndex: number) => void; onFork?: (userIndex: number, text: string) => void }) {
   const lastPlanId = [...st.blocks].reverse().find((b) => b.kind === 'plan')?.id
+  const busy = status === 'running' || status === 'approval'
+  let userIdx = -1
   return (
     <>
-      {groupBlocks(st.blocks).map((it) =>
-        it.kind === 'group' ? <ToolGroup key={it.id} tools={it.tools} /> : ((b) => b.kind === 'user' ? <UserMsg key={b.id} id={b.id} text={b.text} attachments={b.attachments} /> : b.kind === 'text' ? <TextBlock key={b.id} b={b} /> : b.kind === 'tool' ? <ToolCard key={b.id} b={b} /> : b.kind === 'plan' ? <PlanCard key={b.id} b={b} live={b.id === lastPlanId && (status === 'running' || status === 'approval')} stopped={b.id === lastPlanId && (status === 'stopped' || status === 'error')} /> : b.kind === 'approval' ? <ApprovalCard key={b.id} b={b} /> : b.kind === 'thought' ? <ThoughtBlock key={b.id} b={b} /> : b.kind === 'compacted' ? <CompactNote key={b.id} b={b} /> : b.kind === 'ask' ? <AskSummary key={b.id} b={b} /> : <ErrorCard key={b.id} id={b.id} message={b.message} />)(it.b)
-      )}
+      {groupBlocks(st.blocks).map((it) => {
+        if (it.kind === 'group') return <ToolGroup key={it.id} tools={it.tools} />
+        const b = it.b
+        if (b.kind === 'user') {
+          const idx = ++userIdx
+          return <UserMsg key={b.id} id={b.id} text={b.text} attachments={b.attachments} busy={busy} onRewind={onRewind ? () => onRewind(idx) : undefined} onFork={onFork ? () => onFork(idx, b.text) : undefined} />
+        }
+        return b.kind === 'text' ? <TextBlock key={b.id} b={b} /> : b.kind === 'tool' ? <ToolCard key={b.id} b={b} /> : b.kind === 'plan' ? <PlanCard key={b.id} b={b} live={b.id === lastPlanId && (status === 'running' || status === 'approval')} stopped={b.id === lastPlanId && (status === 'stopped' || status === 'error')} /> : b.kind === 'approval' ? <ApprovalCard key={b.id} b={b} /> : b.kind === 'thought' ? <ThoughtBlock key={b.id} b={b} /> : b.kind === 'compacted' ? <CompactNote key={b.id} b={b} /> : b.kind === 'ask' ? <AskSummary key={b.id} b={b} /> : <ErrorCard key={b.id} id={b.id} message={b.message} />
+      })}
     </>
   )
 }
@@ -892,7 +932,9 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
   const input = useRef<HTMLTextAreaElement>(null)
   const picker = useRef<HTMLInputElement>(null)
   const [over, setOver] = useState(false)
-  const title = threads.value.find((t) => t.id === id)?.title ?? 'New chat'
+  const curThread = threads.value.find((t) => t.id === id)
+  const parentThread = curThread?.parentId ? threads.value.find((t) => t.id === curThread.parentId) : undefined
+  const title = curThread?.title ?? 'New chat'
   // The title fades only when it changes within the same chat (a written title replaces the first one), not when switching chats.
   const lastTitle = useRef({ id, title })
   const titleChanged = lastTitle.current.id === id && lastTitle.current.title !== title
@@ -984,6 +1026,25 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
           </Button>
         </Tip>
         <span key={title} class={cn('truncate font-medium', titleChanged && 'enter-soft')}>{title}</span>
+        {curThread?.parentId && (
+          parentThread ? (
+            <Tip label={`Open parent chat: ${parentThread.title}`}>
+              <button
+                type="button"
+                onClick={() => void selectThread(parentThread.id)}
+                class="enter-soft flex max-w-44 shrink-0 items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+              >
+                <GitFork size={10} class="shrink-0" />
+                <span class="truncate">from {parentThread.title}</span>
+              </button>
+            </Tip>
+          ) : (
+            <span class="enter-soft flex shrink-0 items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
+              <GitFork size={10} class="shrink-0" />
+              <span>Forked</span>
+            </span>
+          )
+        )}
         {chip && (
           <span key={chip} class={cn('enter-soft flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium', CHIP[chip][1])}>
             {(chip === 'working' || chip === 'thinking' || chip === 'summarizing') && <span class="size-1.5 animate-pulse rounded-full bg-current" />}
@@ -991,6 +1052,13 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
           </span>
         )}
         <div class="ml-auto flex items-center gap-0.5">
+          {id && st.blocks.length > 0 && (
+            <Tip label="Fork chat">
+              <Button variant="ghost" size="icon" disabled={running || blocked} aria-label="Fork chat" onClick={() => void forkThread(id)}>
+                <GitFork size={14} />
+              </Button>
+            </Tip>
+          )}
           <Tip label="Toggle panel  ⌘\">
             <Button variant="ghost" size="icon" onClick={onTogglePane}>
               <PanelRight size={15} class={cn('transition-colors', paneOpen && 'text-primary')} />
@@ -1049,7 +1117,31 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
         ) : (
           <Calm.Provider value={calmSeq}>
           <div key={id} class="mx-auto flex max-w-3xl flex-col gap-3 px-6 py-6">
-            <Blocks st={st} status={st.status} />
+            <Blocks
+              st={st}
+              status={st.status}
+              onRewind={id ? (idx) => {
+                void rewindTo(id, idx).then((res) => {
+                  if (!res) return
+                  const { question } = splitQuotes(res.text)
+                  setDraft(question || res.text)
+                  input.current?.focus()
+                })
+              } : undefined}
+              onFork={id ? (idx, text) => {
+                void forkThread(id, idx).then((forked) => {
+                  if (!forked) return
+                  const { question } = splitQuotes(text)
+                  setThreadDraft(question || text)
+                  requestAnimationFrame(() => {
+                    if (!input.current) return
+                    input.current.focus()
+                    input.current.style.height = 'auto'
+                    input.current.style.height = Math.min(input.current.scrollHeight, 192) + 'px'
+                  })
+                })
+              } : undefined}
+            />
             {st.status === 'stopped' && (
               <div class="enter flex items-center gap-2 text-xs text-muted-foreground">
                 <Square size={10} fill="currentColor" /> Stopped. Send a message to continue.

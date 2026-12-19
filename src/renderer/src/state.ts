@@ -203,6 +203,33 @@ async function fake(ch: Channel, args: unknown[]): Promise<any> {
     case 'threads:rename': fakeThreads = fakeThreads.map((t) => (t.id === args[0] ? { ...t, title: args[1] as string } : t)); return
     case 'threads:delete': fakeThreads = fakeThreads.filter((t) => t.id !== args[0]); return
     case 'threads:load': return [...(fakeItems[args[0] as string] ?? [])]
+    case 'threads:rewind': {
+      const [tid, userIndex] = args as [string, number]
+      const items = fakeItems[tid] ?? []
+      let seen = 0
+      const idx = items.findIndex((it) => it.kind === 'user' && seen++ === userIndex)
+      if (idx === -1) throw new Error('Message not found.')
+      const u = items[idx] as Extract<typeof items[number], { kind: 'user' }>
+      fakeItems[tid] = items.slice(0, idx)
+      return { text: u.text, attachments: u.attachments }
+    }
+    case 'threads:fork': {
+      const [tid, userIndex] = args as [string, number | undefined]
+      const src = fakeThreads.find((t) => t.id === tid)
+      if (!src) throw new Error('Conversation not found.')
+      const items = fakeItems[tid] ?? []
+      let cut = items.length
+      if (userIndex !== undefined) {
+        let seen = 0
+        const curIdx = items.findIndex((it) => it.kind === 'user' && seen++ === userIndex)
+        if (curIdx === -1) throw new Error('Message not found.')
+        cut = curIdx
+      }
+      const forked: ThreadRow = { ...src, id: crypto.randomUUID(), title: src.title.endsWith(' (fork)') ? src.title : `${src.title} (fork)`, parentId: tid, updatedAt: Date.now() }
+      fakeItems[forked.id] = items.slice(0, cut).map((x) => ({ ...x }))
+      fakeThreads = [forked, ...fakeThreads]
+      return forked
+    }
     case 'agent:send': fakeSend(args[0] as string, args[1] as string); return
     case 'agent:resume': fakeResume(args[0] as string, args[1] as any); return
     case 'attachments:add': return { id: crypto.randomUUID(), name: args[0] as string, kind: String(args[1]).startsWith('image/') ? 'image' : 'text', mime: args[1] as string, size: (args[2] as Uint8Array).byteLength }

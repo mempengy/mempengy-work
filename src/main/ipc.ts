@@ -288,6 +288,40 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
       threads.delete(id)
     },
     'threads:load': (_e, id) => threads.load(id),
+    'threads:rewind': async (_e, id, userIndex) => {
+      agent.stop(id)
+      const row = threads.userRow(id, userIndex)
+      if (!row) throw new Error('Message not found.')
+      if (userIndex > 0 && row.checkpointId === undefined) {
+        throw new Error('This older message does not have a saved checkpoint to rewind to.')
+      }
+      await agent.rewindTo(id, userIndex === 0 ? null : (row.checkpointId ?? null))
+      threads.truncateFromItem(id, row.id)
+      return { text: row.text, attachments: row.attachments }
+    },
+    'threads:fork': async (_e, id, userIndex) => {
+      let beforeItemId: number | undefined
+      let upToCheckpointId: string | null | undefined
+      if (userIndex !== undefined) {
+        const cur = threads.userRow(id, userIndex)
+        if (!cur) throw new Error('Message not found.')
+        if (userIndex > 0 && cur.checkpointId === undefined) {
+          throw new Error('This older message does not have a saved checkpoint to fork from.')
+        }
+        beforeItemId = cur.id
+        upToCheckpointId = userIndex === 0 ? null : (cur.checkpointId ?? null)
+      }
+      const forked = threads.clone(id, beforeItemId)
+      try {
+        await agent.forkThread(id, forked.id, upToCheckpointId)
+        const docMap = artifacts.copyThread(id, forked.id)
+        comments.copyThread(id, forked.id, docMap)
+      } catch (err) {
+        threads.delete(forked.id)
+        throw err
+      }
+      return forked
+    },
     'attachments:add': (_e, name, mime, bytes) => attachments.add(name, mime, bytes),
     'attachments:data': (_e, id) => attachments.dataUrl(id) ?? null,
     'attachments:remove': (_e, id) => attachments.remove(id),
@@ -296,7 +330,8 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
       const opts = runOpts(e, threadId)
       if (!opts) return
       const files = attachments.resolve(atts)
-      threads.appendUser(threadId, text, files)
+      const checkpointId = agent.latestCheckpointId(threadId)
+      threads.appendUser(threadId, text, files, checkpointId)
       const emit = emitter(e, threadId)
       const model = settings.activeModel
       // The first exchange of a thread gets a written title once the reply is in (once per thread per session).

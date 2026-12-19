@@ -59,6 +59,8 @@ export interface ThreadRow {
   workspace: string | null
   /** The project this task belongs to, if any. */
   projectId: string | null
+  /** The thread this conversation was forked from, if any. */
+  parentId?: string | null
   model: string
   updatedAt: number
 }
@@ -178,6 +180,8 @@ export interface IpcInvoke {
   'threads:rename': (id: string, title: string) => void
   'threads:delete': (id: string) => void
   'threads:load': (id: string) => ThreadItem[]
+  'threads:rewind': (id: string, userIndex: number) => { text: string; attachments?: Attachment[] }
+  'threads:fork': (id: string, userIndex?: number) => ThreadRow
   'agent:send': (threadId: string, text: string, attachments?: Attachment[]) => void
   'attachments:add': (name: string, mime: string, bytes: Uint8Array) => Attachment
   'attachments:data': (id: string) => string | null
