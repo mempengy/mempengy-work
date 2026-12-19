@@ -14,7 +14,15 @@ export const stateOf = (id: string | null) => (id && states.value[id]) || emptyS
 /** Bumped when files may have changed on disk, so the Files tab refetches. */
 export const filesTick = signal(0)
 
+/** A section the agent is writing right now, shown in the editor before the tool call finishes. */
+export const draft = signal<{ threadId: string; artifactId?: number; heading: string; markdown: string } | null>(null)
+
 export function dispatch(te: ThreadEvent) {
+  if (te.event.type === 'artifact_draft') {
+    draft.value = { threadId: te.threadId, ...te.event }
+    return
+  }
+  if (te.event.type === 'tool_end' || te.event.type === 'run_end' || te.event.type === 'error') draft.value = null
   if (te.event.type === 'tool_end' || te.event.type === 'run_end') filesTick.value++
   if ((te.event.type === 'tool_end' && te.event.name.startsWith('artifact_')) || te.event.type === 'run_end') artifactTick.value++
   set(te.threadId, (s) => applyEvent(s, te.event))

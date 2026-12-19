@@ -34,14 +34,78 @@ import { Tip } from './ui/tooltip'
 import { AnimatedCheck, Caret, Collapse, Dots, useStickToBottom } from './ui/motion'
 
 // ---------- tool presentation ----------
-function toolMeta(name: string, args: Record<string, unknown>) {
+const base = (p: string) => p.split('/').filter(Boolean).pop() ?? p
+const host = (u: string) => {
+  try {
+    return new URL(/^[a-z][a-z0-9+.-]*:/i.test(u) ? u : `https://${u}`).host
+  } catch {
+    return u
+  }
+}
+
+/** [done, while running] wording per tool. {x} is a short, human subject (a file, a site, a title) when the call has one. */
+const WORDS: Record<string, [string, string, ((a: (k: string) => string) => string)?]> = {
+  execute: ['Ran a command', 'Running a command'],
+  read_file: ['Read {x}', 'Reading {x}', (a) => base(a('file_path') || a('path'))],
+  write_file: ['Wrote {x}', 'Writing {x}', (a) => base(a('file_path') || a('path'))],
+  edit_file: ['Edited {x}', 'Editing {x}', (a) => base(a('file_path') || a('path'))],
+  delete: ['Deleted {x}', 'Deleting {x}', (a) => base(a('file_path') || a('path'))],
+  ls: ['Listed files', 'Listing files'],
+  glob: ['Searched for files', 'Searching for files'],
+  grep: ['Searched in files', 'Searching in files'],
+  task: ['Delegated a task', 'Delegating a task'],
+  browser_navigate: ['Opened {x}', 'Opening {x}', (a) => host(a('url'))],
+  browser_snapshot: ['Looked at the page', 'Looking at the page'],
+  browser_click: ['Clicked on the page', 'Clicking on the page'],
+  browser_type: ['Typed into the page', 'Typing into the page'],
+  browser_extract_text: ['Read the page', 'Reading the page'],
+  browser_open_tab: ['Opened a new tab', 'Opening a new tab'],
+  browser_list_tabs: ['Checked the open tabs', 'Checking the open tabs'],
+  browser_close_tab: ['Closed a tab', 'Closing a tab'],
+  browser_show: ['Showed a tab', 'Showing a tab'],
+  browser_hide: ['Hid a tab', 'Hiding a tab'],
+  artifact_create: ['Created “{x}”', 'Creating “{x}”', (a) => a('title')],
+  artifact_section: ['Wrote “{x}”', 'Writing “{x}”', (a) => a('heading')],
+  artifact_edit: ['Edited the document', 'Editing the document'],
+  artifact_read: ['Read the document', 'Reading the document'],
+  artifact_list: ['Checked the documents', 'Checking the documents'],
+  artifact_comments: ['Read the comments', 'Reading the comments'],
+  artifact_comment_reply: ['Replied to a comment', 'Replying to a comment'],
+  artifact_comment_resolve: ['Resolved a comment', 'Resolving a comment'],
+  artifact_comment_add: ['Commented on the document', 'Commenting on the document']
+}
+
+const humanize = (name: string) => {
+  const t = name.replace(/[_-]+/g, ' ').trim()
+  return t.charAt(0).toUpperCase() + t.slice(1)
+}
+
+/** Icon and plain-language label for a call. The raw payload is not part of it; it is shown on expand. */
+function toolMeta(name: string, args: Record<string, unknown>, running = false) {
   const str = (k: string) => (typeof args[k] === 'string' ? (args[k] as string) : '')
-  if (name === 'execute') return { icon: <SquareTerminal size={14} />, label: 'Run command', detail: str('command') }
-  if (name.startsWith('browser_')) return { icon: <Globe size={14} />, label: 'Browse', detail: str('url') || str('ref') || name.replace('browser_', '') }
-  if (name === 'task') return { icon: <Users size={14} />, label: 'Subagent', detail: str('description') || str('subagent_type') }
-  if (['read_file', 'write_file', 'edit_file', 'delete', 'ls', 'glob', 'grep'].includes(name))
-    return { icon: <FileText size={14} />, label: name.replace('_', ' '), detail: str('file_path') || str('path') || str('pattern') }
-  return { icon: <Wrench size={14} />, label: name, detail: JSON.stringify(args).slice(0, 80) }
+  const icon = name === 'execute' ? <SquareTerminal size={14} /> : name.startsWith('browser_') ? <Globe size={14} /> : name === 'task' ? <Users size={14} /> : ['read_file', 'write_file', 'edit_file', 'delete', 'ls', 'glob', 'grep'].includes(name) || name.startsWith('artifact_') ? <FileText size={14} /> : <Wrench size={14} />
+  const w = WORDS[name]
+  if (!w) return { icon, label: humanize(name) }
+  const x = w[2]?.(str) ?? ''
+  const text = w[running ? 1 : 0]
+  return { icon, label: x ? text.replace('{x}', x) : text.replace(/ ?\{x\}/, '') }
+}
+
+/** "The agent wants to …": the action in the infinitive. */
+function wants(name: string, args: Record<string, unknown>) {
+  const f = base(String(args.file_path ?? args.path ?? ''))
+  if (name === 'execute') return 'run a command'
+  if (name === 'write_file') return `write ${f || 'a file'}`
+  if (name === 'edit_file') return `edit ${f || 'a file'}`
+  if (name === 'delete') return `delete ${f || 'a file'}`
+  return `use ${humanize(name).toLowerCase()}`
+}
+
+/** What went in: the command for a shell call, else the arguments as JSON (nothing if there are none). */
+function toolInput(name: string, args: Record<string, unknown>) {
+  if (name === 'execute' && typeof args.command === 'string') return args.command
+  const long = Object.entries(args).filter(([, v]) => v !== undefined && v !== '')
+  return long.length ? JSON.stringify(Object.fromEntries(long), null, 2) : ''
 }
 
 // ---------- blocks ----------
@@ -58,33 +122,31 @@ function TextBlock({ b }: { b: Extract<Block, { kind: 'text' }> }) {
 }
 
 function ToolCard({ b }: { b: Extract<Block, { kind: 'tool' }> }) {
-  const m = toolMeta(b.name, b.args)
-  const [open, setOpen] = useState(b.state === 'running' || b.state === 'waiting')
-  const touched = useRef(false)
-  useEffect(() => {
-    if (!touched.current) setOpen(b.state === 'running' || b.state === 'waiting' || b.state === 'error')
-  }, [b.state])
-  const body = b.output ? (b.output.length > 2000 ? b.output.slice(0, 2000) + '\n… (truncated)' : b.output) : b.state === 'running' ? 'Running…' : b.state === 'waiting' ? 'Waiting for approval' : ''
+  const running = b.state === 'running' || b.state === 'waiting'
+  const m = toolMeta(b.name, b.args, running)
+  const [open, setOpen] = useState(false)
+  const input = toolInput(b.name, b.args)
+  const output = b.output ? (b.output.length > 2000 ? b.output.slice(0, 2000) + '\n… (truncated)' : b.output) : ''
+  const hasBody = !!(input || output)
   return (
     <div class={cn('enter', b.sub && 'ml-5')}>
       <button
         class="group flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-[13px] text-muted-foreground transition-colors hover:text-foreground"
-        onClick={() => {
-          touched.current = true
-          setOpen((o) => !o)
-        }}
+        onClick={() => hasBody && setOpen((o) => !o)}
       >
         <span class="shrink-0 opacity-70">{m.icon}</span>
-        <span class="shrink-0 capitalize">{m.label}</span>
-        <span class="min-w-0 flex-1 truncate font-mono text-xs opacity-70">{m.detail}</span>
+        <span class="min-w-0 flex-1 truncate">{m.label}</span>
         {b.state === 'done' && <AnimatedCheck class="text-success/70" />}
         {b.state === 'error' && <TriangleAlert size={13} class="text-danger" />}
         {b.state === 'running' && <Loader2 size={13} class="animate-spin text-primary" />}
         {b.state === 'waiting' && <span class="ring-attn size-2 rounded-full bg-warning" />}
-        <ChevronDown size={12} class={cn('shrink-0 opacity-0 transition-all duration-300 ease-[var(--ease)] group-hover:opacity-70', !open && '-rotate-90')} />
+        {hasBody && <ChevronDown size={12} class={cn('shrink-0 opacity-0 transition-all duration-300 ease-[var(--ease)] group-hover:opacity-70', !open && '-rotate-90')} />}
       </button>
-      <Collapse open={open && !!body}>
-        <pre class="ml-[11px] mt-0.5 max-h-64 select-text overflow-auto whitespace-pre-wrap border-l pl-3 font-mono text-xs text-muted-foreground">{body}</pre>
+      <Collapse open={open && hasBody}>
+        <div class="ml-[11px] mt-0.5 flex max-h-72 select-text flex-col gap-2 overflow-auto border-l pl-3 font-mono text-xs text-muted-foreground">
+          {input && <pre class="whitespace-pre-wrap">{input}</pre>}
+          {output && <pre class="whitespace-pre-wrap border-t border-dashed pt-2">{output}</pre>}
+        </div>
       </Collapse>
     </div>
   )
@@ -99,7 +161,7 @@ function ToolGroup({ tools }: { tools: Extract<Block, { kind: 'tool' }>[] }) {
     if (!touched.current) setOpen(live)
   }, [live])
   const current = [...tools].reverse().find((t) => t.state === 'running' || t.state === 'waiting')
-  const m = current ? toolMeta(current.name, current.args) : null
+  const m = current ? toolMeta(current.name, current.args, true) : null
   const failed = tools.some((t) => t.state === 'error')
   return (
     <div class="enter">
@@ -113,9 +175,7 @@ function ToolGroup({ tools }: { tools: Extract<Block, { kind: 'tool' }>[] }) {
         <span class="shrink-0 opacity-70">{live ? <Loader2 size={14} class="animate-spin text-primary" /> : <Wrench size={14} />}</span>
         <span class="min-w-0 flex-1 truncate">
           {live && m ? (
-            <>
-              {m.label} <span class="font-mono text-xs opacity-70">{m.detail}</span>
-            </>
+            m.label
           ) : (
             summarize(tools)
           )}
@@ -190,21 +250,20 @@ function ApprovalCard({ b }: { b: Extract<Block, { kind: 'approval' }> }) {
       <div class="flex items-center gap-2 font-medium">
         {pending ? <ShieldAlert size={15} class="text-warning" /> : b.status === 'rejected' ? <ShieldAlert size={15} class="text-danger" /> : <AnimatedCheck size={15} class="text-success" />}
         {label}
-        {!pending && <span class="truncate font-mono text-xs font-normal text-muted-foreground">{b.requests.map((r) => toolMeta(r.call.name, r.call.args).detail).join(' · ')}</span>}
+        {!pending && <span class="truncate font-mono text-xs font-normal text-muted-foreground">{b.requests.map((r) => toolMeta(r.call.name, r.call.args).label).join(' · ')}</span>}
       </div>
       <Collapse open={pending}>
         <div class="space-y-2 pt-2">
           {b.requests.map((r: Request) => {
-            const m = toolMeta(r.call.name, r.call.args)
             return (
               <div key={r.call.id}>
                 <p class="text-muted-foreground">
-                  The agent wants to <span class="font-medium text-foreground">{m.label.toLowerCase()}</span>.
+                  The agent wants to <span class="font-medium text-foreground">{wants(r.call.name, r.call.args)}</span>.
                 </p>
                 {editing && single ? (
                   <textarea class="mt-1.5 h-24 w-full resize-y rounded-md border bg-card p-2.5 font-mono text-xs outline-none focus:ring-2 focus:ring-ring" value={draft} onInput={(e) => setDraft((e.target as HTMLTextAreaElement).value)} spellcheck={false} />
                 ) : (
-                  <pre class="mt-1.5 select-text overflow-x-auto whitespace-pre-wrap rounded-md border bg-card p-2.5 font-mono text-xs">{m.detail || JSON.stringify(r.call.args, null, 2)}</pre>
+                  <pre class="mt-1.5 select-text overflow-x-auto whitespace-pre-wrap rounded-md border bg-card p-2.5 font-mono text-xs">{toolInput(r.call.name, r.call.args)}</pre>
                 )}
               </div>
             )

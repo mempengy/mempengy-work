@@ -1,0 +1,31 @@
+/**
+ * Read one string field out of a JSON object that is still being written (a tool call's arguments as they stream).
+ * Returns the text so far, and whether the closing quote has arrived. Null if the key has not started yet.
+ */
+export function partialString(json: string, key: string): { value: string; closed: boolean } | null {
+  const m = new RegExp(`"${key}"\\s*:\\s*"`).exec(json)
+  if (!m) return null
+  let out = ''
+  let i = m.index + m[0].length
+  while (i < json.length) {
+    const c = json[i]
+    if (c === '"') return { value: out, closed: true }
+    if (c !== '\\') {
+      out += c
+      i++
+      continue
+    }
+    const n = json[i + 1]
+    if (n === undefined) break // an escape cut in half: wait for the rest
+    if (n === 'u') {
+      const hex = json.slice(i + 2, i + 6)
+      if (hex.length < 4) break
+      out += String.fromCharCode(parseInt(hex, 16))
+      i += 6
+      continue
+    }
+    out += ({ n: '\n', t: '\t', r: '\r', b: '\b', f: '\f' } as Record<string, string>)[n] ?? n
+    i += 2
+  }
+  return { value: out, closed: false }
+}

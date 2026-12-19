@@ -1,3 +1,4 @@
+import { partialString } from '../../shared/partial'
 import { createDeepAgent, LocalShellBackend } from 'deepagents'
 import { Command, MemorySaver } from '@langchain/langgraph'
 import type { BaseCheckpointSaver } from '@langchain/langgraph'
@@ -86,6 +87,8 @@ export class AgentService {
     this.aborts.set(o.threadId, ac)
     emit({ type: 'run_start', threadId: o.threadId })
     let interrupted = false
+    // Tool-call arguments arrive in pieces. For artifact_section, the section text is forwarded as it grows.
+    const calls = new Map<number, { name: string; args: string; at: number }>()
     const seen = this.seenCalls.get(o.threadId) ?? new Set<string>()
     this.seenCalls.set(o.threadId, seen)
     try {
@@ -104,6 +107,22 @@ export class AgentService {
           if (msg?.getType?.() === 'ai' || msg?._getType?.() === 'ai') {
             const t = text(msg.content)
             if (t) emit({ type: 'token', ns, text: t })
+            if (!ns.length) for (const c of (msg.tool_call_chunks ?? []) as { name?: string; args?: string; index?: number }[]) {
+              const k = c.index ?? 0
+              if (c.name) calls.set(k, { name: c.name, args: '', at: 0 })
+              const cur = calls.get(k)
+              if (!cur || cur.name !== 'artifact_section') continue
+              cur.args += c.args ?? ''
+              const now = Date.now()
+              if (now - cur.at < 120) continue
+              const heading = partialString(cur.args, 'heading')
+              const body = partialString(cur.args, 'markdown')
+              const idm = /"artifact_id"\s*:\s*(\d+)/.exec(cur.args)
+              if (heading?.closed && body?.value) {
+                cur.at = now
+                emit({ type: 'artifact_draft', artifactId: idm ? Number(idm[1]) : undefined, heading: heading.value, markdown: body.value })
+              }
+            }
           }
           void meta
           continue

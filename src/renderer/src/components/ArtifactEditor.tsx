@@ -1,4 +1,6 @@
 import { BlockNoteSchema, defaultBlockSpecs } from '@blocknote/core'
+import { Plugin, PluginKey } from 'prosemirror-state'
+import { Decoration, DecorationSet } from 'prosemirror-view'
 import { createReactBlockSpec, useCreateBlockNote } from '@blocknote/react'
 import { BlockNoteView } from '@blocknote/shadcn'
 import '@blocknote/shadcn/style.css'
@@ -6,8 +8,8 @@ import { signal } from '@preact/signals'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { activeId, invoke } from '@/state'
 import { markSeen } from '@/docs'
-import { stateOf } from '@/agent'
-import { PENDING, pendingCount } from '../../../shared/outline'
+import { draft, stateOf } from '@/agent'
+import { PENDING, fillSection, pendingCount } from '../../../shared/outline'
 import { cn } from '@/lib/utils'
 import { CommentsLayer, CommentsPanel, currentDoc, loadComments } from './Comments'
 import type { Artifact, ArtifactVersion } from '../../../shared/ipc'
@@ -77,11 +79,20 @@ export async function downloadArtifact() {
 
 const sig = (b: any): string => JSON.stringify([b.type, b.props, b.content, (b.children ?? []).map(sig)])
 
+/** A block that just changed, and how much of its text was already there (that part is not faded again). */
+interface Changed {
+  id: string
+  from: number
+  plain: boolean // flowing text we can fade word by word; tables, code and the like are not
+}
+
+const textOf = (b: any): string | null => (Array.isArray(b?.content) ? b.content.map((c: any) => (typeof c.text === 'string' ? c.text : c.content ? textOf({ content: c.content }) : '')).join('') : null)
+
 /**
  * Bring the editor to new markdown by replacing only the blocks that changed, so the cursor, selection and
- * scroll stay where they are while the agent writes. Returns the blocks that are new, for a fade-in.
+ * scroll stay where they are while the agent writes. Returns the blocks that changed, for the fade-in.
  */
-async function applyMarkdown(editor: any, md: string, stale: () => boolean): Promise<string[] | null> {
+async function applyMarkdown(editor: any, md: string, stale: () => boolean): Promise<Changed[] | null> {
   const next: any[] = await editor.tryParseMarkdownToBlocks(md)
   if (stale()) return null // a newer version arrived while this one was being parsed
   const cur: any[] = editor.document
@@ -94,7 +105,44 @@ async function applyMarkdown(editor: any, md: string, stale: () => boolean): Pro
   if (!oldMid.length && !newMid.length) return []
   if (oldMid.length) editor.replaceBlocks(oldMid, newMid.length ? newMid : [{ type: 'paragraph' }])
   else editor.insertBlocks(newMid, cur[a - 1], 'after')
-  return editor.document.slice(a, a + newMid.length).map((x: any) => x.id)
+  return editor.document.slice(a, a + newMid.length).map((blk: any, i: number): Changed => {
+    const now = textOf(newMid[i])
+    const was = textOf(oldMid[i])
+    return { id: blk.id, plain: now !== null, from: now !== null && was && now.startsWith(was) && newMid[i].type === oldMid[i].type ? was.length : 0 }
+  })
+}
+
+// New words fade in like the chat's streamed text. The fade is a ProseMirror decoration, so the editor owns the DOM it lives in.
+const fadeKey = new PluginKey<DecorationSet>('fade')
+const fadePlugin = new Plugin<DecorationSet>({
+  key: fadeKey,
+  state: {
+    init: () => DecorationSet.empty,
+    apply: (tr, set) => (tr.getMeta(fadeKey) as DecorationSet | undefined) ?? set.map(tr.mapping, tr.doc)
+  },
+  props: { decorations: (state) => fadeKey.getState(state) }
+})
+
+/** Fade in the words of `changed` blocks that were not already on screen. */
+function fadeWords(editor: any, changed: Changed[]) {
+  const view = editor.prosemirrorView
+  if (!view) return
+  if (!view.state.plugins.includes(fadePlugin)) view.updateState(view.state.reconfigure({ plugins: [...view.state.plugins, fadePlugin] }))
+  const want = new Map(changed.filter((c) => c.plain).map((c) => [c.id, c.from]))
+  const decos: Decoration[] = []
+  view.state.doc.descendants((node: any, pos: number) => {
+    if (node.type.name !== 'blockContainer') return true
+    const from = want.get(node.attrs.id)
+    if (from === undefined) return false
+    const content = node.firstChild
+    if (!content || !content.isTextblock) return false
+    const start = pos + 2 // inside the container, inside its text block
+    const text: string = content.textContent
+    if (text.length !== content.content.size) return false // inline nodes in the way: skip rather than mis-place
+    for (const m of text.slice(from).matchAll(/\S+/g)) decos.push(Decoration.inline(start + from + m.index!, start + from + m.index! + m[0].length, { class: 'tok-in' }))
+    return false
+  })
+  view.dispatch(view.state.tr.setMeta(fadeKey, DecorationSet.create(view.state.doc, decos)).setMeta('addToHistory', false))
 }
 
 interface Mark { top: number; left: number; width: number; height: number; intent: string }
@@ -132,6 +180,8 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
   const scroller = useRef<HTMLDivElement>(null)
   const wrap = useRef<HTMLDivElement>(null)
   const body = useRef<HTMLDivElement>(null)
+  const streaming = useRef(false) // a draft section has been laid over the document since the last real load
+  const base = useRef('') // the stored markdown, which a streamed section is laid over
   const seq = useRef(0) // orders concurrent loads so an older one never lands after a newer one
   const manual = useRef(false) // the user scrolled by hand, so stop following the agent
   const [pending, setPending] = useState(0)
@@ -150,27 +200,62 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
       editor.replaceBlocks(editor.document, [{ type: 'paragraph' }])
       return
     }
+    base.current = a.markdown
     if (a.markdown === last.current) return
     const first = !last.current
     const mine = ++seq.current
     last.current = a.markdown
     setPending(pendingCount(a.markdown))
-    const fresh = await applyMarkdown(editor, a.markdown, () => mine !== seq.current)
-    if (fresh === null) return
+    const changed = await applyMarkdown(editor, a.markdown, () => mine !== seq.current)
+    if (changed === null) return
+    const streamed = streaming.current
+    streaming.current = false
     // What the editor now holds counts as saved, so applying the agent's text never saves back over a newer write.
     last.current = await editor.blocksToMarkdownLossy(editor.document)
     requestAnimationFrame(() => {
       measure()
-      if (first || !fresh.length) return
-      const els = fresh.map((x) => body.current?.querySelector<HTMLElement>(`[data-id="${x}"]`)).filter(Boolean) as HTMLElement[]
-      for (const el of els) {
-        el.classList.add('fresh-block')
-        setTimeout(() => el.classList.remove('fresh-block'), 1400)
+      if (first || !changed.length) return
+      fadeWords(editor, changed)
+      // Text that streamed in has already faded; only blocks that arrive whole (and tables, code) get the block fade.
+      const whole = changed.filter((c) => !c.plain || !streamed)
+      const els = whole.map((c) => body.current?.querySelector<HTMLElement>(`[data-id="${c.id}"]`)).filter(Boolean) as HTMLElement[]
+      if (!streamed) {
+        for (const el of els.filter((_, i) => !whole[i].plain)) {
+          el.classList.add('fresh-block')
+          setTimeout(() => el.classList.remove('fresh-block'), 1400)
+        }
       }
       // Follow the writing unless the user has scrolled on their own.
-      if (!manual.current) els[0]?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      if (!manual.current && !streamed) els[0]?.scrollIntoView({ block: 'center', behavior: 'smooth' })
     })
   }
+
+  // A section the agent is still writing: lay its text so far over the stored document. Never saved; the finished write replaces it.
+  const d = draft.value
+  useEffect(() => {
+    if (!d || d.threadId !== id || (d.artifactId && d.artifactId !== docId) || !base.current) return
+    // Only whole words are shown, as in the chat; the last, possibly half-typed word waits for the next update.
+    const text = d.markdown.replace(/\S+$/, '')
+    if (!text.trim()) return
+    let md: string
+    try {
+      md = fillSection(base.current, d.heading, text)
+    } catch {
+      return // the heading is not pending (yet): show nothing until the real write lands
+    }
+    const mine = ++seq.current
+    void applyMarkdown(editor, md, () => mine !== seq.current).then(async (changed) => {
+      if (changed === null) return
+      streaming.current = true
+      last.current = await editor.blocksToMarkdownLossy(editor.document) // counts as saved, so it is never written back
+      requestAnimationFrame(() => {
+        measure()
+        fadeWords(editor, changed)
+        if (manual.current || !changed.length) return
+        body.current?.querySelector<HTMLElement>(`[data-id="${changed[changed.length - 1].id}"]`)?.scrollIntoView({ block: 'nearest' })
+      })
+    })
+  }, [d])
 
   // Load when the task or document changes, and whenever the agent touches the documents.
   useEffect(() => {

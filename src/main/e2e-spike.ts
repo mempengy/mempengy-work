@@ -38,6 +38,7 @@ export async function runE2e() {
   const evs: AgentEvent[] = []
   const emit = (e: AgentEvent) => {
     evs.push(e)
+    if (e.type === 'artifact_draft') console.log('E2E> draft', e.heading, e.markdown.length)
     if (e.type === 'tool_start') console.log('E2E> tool_start', e.call.name, JSON.stringify(e.call.args).slice(0, 120))
     if (e.type === 'tool_end') console.log('E2E> tool_end', e.name, e.error ? '(error)' : '', JSON.stringify(e.output.slice(0, 100)))
     if (e.type === 'interrupt') console.log('E2E> interrupt', e.requests.map((r) => r.call.name).join(','))

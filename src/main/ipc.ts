@@ -30,7 +30,7 @@ export function registerIpc({ settings, threads, artifacts, comments, agent, get
       const fp = (ev.call.args as any)?.file_path
       if (typeof fp === 'string') tracker.snapshot(threadId, settings.workspace, fp)
     }
-    threads.appendEvent(threadId, ev)
+    if (ev.type !== 'artifact_draft') threads.appendEvent(threadId, ev)
     if (!e.sender.isDestroyed()) e.sender.send('agent:event', { threadId, event: ev } satisfies ThreadEvent)
   }
   const fail = (e: IpcMainInvokeEvent, threadId: string, message: string) => emitter(e, threadId)({ type: 'error', message })
