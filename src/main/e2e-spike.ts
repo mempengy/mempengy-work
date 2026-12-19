@@ -63,7 +63,7 @@ export async function runE2e() {
     const st = new AttachmentStore(mkdtempSync(join(tmpdir(), 'pengy-att-')))
     const bytes = readFileSync(att)
     const a = st.add(att.split('/').pop()!, att.endsWith('.png') ? 'image/png' : 'text/plain', bytes)
-    content = st.content(prompt, [a])
+    content = await st.content(prompt, [a])
   }
   await svc.send(o, content, emit)
   for (let round = 0; round < 6; round++) {

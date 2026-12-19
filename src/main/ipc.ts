@@ -220,12 +220,15 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
       const wantsTitle = !titled.has(threadId) && threads.untitled(threadId)
       let reply = ''
       let finished = false
-      void agent
-        .send({ threadId, workspace, model, permission: settings.permissionMode }, attachments.content(text, files), (ev) => {
-          if (ev.type === 'token' && !ev.ns.length && reply.length < 600) reply += ev.text
-          if (ev.type === 'run_end' && ev.reason === 'done') finished = true
-          emit(ev)
-        })
+      void attachments
+        .content(text, files)
+        .then((content) =>
+          agent.send({ threadId, workspace, model, permission: settings.permissionMode }, content, (ev) => {
+            if (ev.type === 'token' && !ev.ns.length && reply.length < 600) reply += ev.text
+            if (ev.type === 'run_end' && ev.reason === 'done') finished = true
+            emit(ev)
+          })
+        )
         .then(async () => {
           if (!wantsTitle || !finished) return
           titled.add(threadId)

@@ -2,14 +2,23 @@
 export interface Attachment {
   id: string
   name: string
-  kind: 'image' | 'text'
+  kind: 'image' | 'text' | 'document'
   mime: string
   size: number
 }
 
 export const MAX_IMAGE = 8 * 1024 * 1024
 export const MAX_TEXT = 200 * 1024
+export const MAX_DOCUMENT = 30 * 1024 * 1024
 export const MAX_PER_MESSAGE = 6
+
+const DOC_EXT: Record<string, string> = {
+  pdf: 'application/pdf',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+}
+export const documentMime = (name: string): string | null => DOC_EXT[name.split('.').pop()?.toLowerCase() ?? ''] ?? null
 
 const IMAGE = /^image\/(png|jpe?g|gif|webp)$/
 const IMAGE_EXT: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' }
@@ -22,7 +31,9 @@ export type Verdict = { ok: true; kind: Attachment['kind']; mime: string } | { o
 export function classify(name: string, mime: string, size: number, head: Uint8Array): Verdict {
   const img = imageMime(name, mime)
   if (img) return size > MAX_IMAGE ? { ok: false, reason: `${name} is over ${MAX_IMAGE / 1024 / 1024} MB.` } : { ok: true, kind: 'image', mime: img }
-  if (head.includes(0)) return { ok: false, reason: `${name} is a binary file. Images and text files can be attached.` }
+  const doc = documentMime(name)
+  if (doc) return size > MAX_DOCUMENT ? { ok: false, reason: `${name} is over ${MAX_DOCUMENT / 1024 / 1024} MB.` } : { ok: true, kind: 'document', mime: doc }
+  if (head.includes(0)) return { ok: false, reason: `${name} is a binary file. Images, text files, PDF, Word, Excel and PowerPoint can be attached.` }
   if (size > MAX_TEXT) return { ok: false, reason: `${name} is over ${MAX_TEXT / 1024} KB. Put it in the workspace folder and mention it instead.` }
   return { ok: true, kind: 'text', mime: mime || 'text/plain' }
 }

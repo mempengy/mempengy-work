@@ -21,11 +21,23 @@ ok(throws(() => st.add('big.txt', 'text/plain', new Uint8Array(300 * 1024).fill(
 ok(classify('x.JPG', '', 10, new Uint8Array(0)).ok === true, 'image by extension')
 ok(st.get('../../etc/passwd') === undefined && st.dataUrl('nope') === undefined, 'ids are validated')
 ok(st.resolve([{ ...i, kind: 'text' }, { id: 'zzz', name: 'x', kind: 'text', mime: '', size: 1 }]).length === 1 && st.resolve([{ ...i, kind: 'text' }])[0].kind === 'image', 'resolve trusts stored metadata, drops unknown ids')
-ok(st.content('hi', []) === 'hi', 'no attachments stays a string')
-const c = st.content('what is this?', [t, i]) as any[]
+ok(await st.content('hi', []) === 'hi', 'no attachments stays a string')
+const c = (await st.content('what is this?', [t, i])) as any[]
 ok(c[0].text === 'what is this?' && c[1].text.includes('<attached_file name="notes.md">') && c[1].text.includes('hello') && c[2].type === 'image_url', 'content order: question, text file, picture')
-const only = st.content('', [t]) as any[]
+const only = (await st.content('', [t])) as any[]
 ok(only.length === 1 && only[0].text.includes('hello'), 'attachment-only message')
+// documents: text is pulled out when the message is built
+const { writeDocx, writeXlsx } = await import('../src/main/agent/documents')
+const dd = st.add('plan.docx', '', await writeDocx('# Budget\n\nTotal is **42**'))
+ok(dd.kind === 'document', 'docx is accepted as a document')
+const xx = st.add('t.xlsx', '', await writeXlsx([{ name: 'S', rows: [['a'], [1]] }]))
+const dc = (await st.content('summarise', [dd, xx])) as any[]
+ok(dc[1].text.includes('<attached_file name="plan.docx">') && dc[1].text.includes('# Budget') && dc[1].text.includes('Total is 42') && dc[2].text.includes('--- Sheet: S ---'), 'document text is inlined')
+const broken = st.add('bad.pdf', '', new TextEncoder().encode('not really a pdf'))
+ok(((await st.content('', [broken])) as any[])[0].text.includes('Could not read this file'), 'unreadable document explained, not thrown')
+const longDoc = st.add('long.docx', '', await writeDocx(Array.from({ length: 4000 }, (_, k) => `Line number ${k} of the report`).join('\n\n')))
+ok(((await st.content('', [longDoc])) as any[])[0].text.includes('Cut at 50000 characters'), 'long document is cut with a pointer to read_document')
+ok(!classify('big.pdf', '', 31 * 1024 * 1024, new Uint8Array(0)).ok, 'oversized document refused')
 st.remove(i.id)
 ok(st.get(i.id) === undefined, 'remove')
 console.log(bad ? `${bad} failed` : 'attachments: all checks passed')
