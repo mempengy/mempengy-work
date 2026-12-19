@@ -458,8 +458,15 @@ export function A2UISurfaceView({ code, onAction, inline, className }: Props) {
     }
   }
 
+  const cardTitle = asStr(parsed.surface.title).trim()
+
   return (
     <div contentEditable={false} class={cn(inline && 'my-2 overflow-hidden rounded-lg border bg-background p-4', className)}>
+      {cardTitle && (
+        <div class="mb-3 flex items-center gap-1.5 border-b pb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+          {cardTitle}
+        </div>
+      )}
       {renderNode(parsed.surface.root)}
       {lastAction && !onAction && (
         <div class="mt-3 flex items-center justify-between rounded-md border bg-muted/40 px-2.5 py-1.5 text-[11px] text-muted-foreground">

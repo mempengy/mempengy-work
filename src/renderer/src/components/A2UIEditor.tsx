@@ -105,7 +105,7 @@ export function A2UIEditor({ docId }: { docId: number }) {
         {!artifact && <div class="py-10 text-center text-xs text-muted-foreground">Loading…</div>}
         {artifact && mode === 'preview' && (
           <div class="mx-auto max-w-4xl p-5">
-            <A2UISurfaceView code={artifact.markdown} />
+            <A2UISurfaceView code={artifact.markdown} className="overflow-auto" />
           </div>
         )}
         {artifact && mode === 'json' && (

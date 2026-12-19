@@ -75,6 +75,7 @@ ok('a2ui validator gives precise, retryable feedback messages', () => {
 ok('a2ui chat event surface round-trips through parseA2UI', () => {
   // Exactly what the run loop emits for a successful a2ui_show call.
   const args = {
+    title: 'Key metrics',
     root: 'r',
     components: [
       { id: 'r', type: 'Card', props: { title: 'Pricing' }, children: ['s'] },
@@ -82,8 +83,9 @@ ok('a2ui chat event surface round-trips through parseA2UI', () => {
     ],
     data: {}
   }
-  const surface = JSON.stringify({ root: args.root, components: args.components, data: args.data })
+  const surface = JSON.stringify({ title: args.title, root: args.root, components: args.components, data: args.data })
   const parsed = parseA2UI(surface)
+  assert.equal(parsed.title, 'Key metrics')
   assert.equal(parsed.root, 'r')
   assert.equal(parsed.components.length, 2)
 })

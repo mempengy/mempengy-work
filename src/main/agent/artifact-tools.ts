@@ -147,14 +147,15 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore) {
         data: z.record(z.string(), z.unknown()).optional().describe('Optional initial data model bound via @path in component props')
       })
     }),
-    tool(safe(async ({ root, components, data }) => {
+    tool(safe(async ({ title, root, components, data }) => {
       // Validation happens in serializeA2UI: a broken surface returns a precise message the model can fix.
-      serializeA2UI({ root, components, data } as any)
+      serializeA2UI({ title, root, components, data } as any)
       return 'Rendered the visual in chat. To put the same visual inside a doc artifact instead, create it with a2ui_create and link it with [[a2ui:<id>|<title>]].'
     }), {
       name: 'a2ui_show',
-      description: `Show a small, contextual visual (KPI stat grid, comparison cards, compact table, progress bars, status panel, small widget) directly in the chat reply. The surface is validated before it is shown: when something is wrong, you get a precise message and can call again with fixed arguments. Uses only allowlisted components styled with the app theme—no raw HTML/CSS/JS. Not a versioned artifact: keep it small (at most a handful of components); anything larger or meant to be iterated on is a job for a2ui_create. Component types: ${A2UI_COMPONENT_TYPES.join(', ')}. Surface shape: { root: "<id>", components: [{ id, type, children?, props?, action? }], data?: { ... } }.`,
+      description: `Show a small, contextual visual (KPI stat grid, comparison cards, compact table, progress bars, status panel, small widget) directly in the chat reply. The surface is validated before it is shown: when something is wrong, you get a precise message and can call again with fixed arguments. Uses only allowlisted components styled with the app theme—no raw HTML/CSS/JS. Not a versioned artifact: keep it small (at most a handful of components); anything larger or meant to be iterated on is a job for a2ui_create. Component types: ${A2UI_COMPONENT_TYPES.join(', ')}. Surface shape: { title?: "<heading>", root: "<id>", components: [{ id, type, children?, props?, action? }], data?: { ... } }.`,
       schema: z.object({
+        title: z.string().optional().describe('Optional short heading shown as the card title above the visual'),
         root: z.string().describe('Id of the root component'),
         components: z.array(a2uiComponentArg).min(1).describe('Flat list of components referencing children by id'),
         data: z.record(z.string(), z.unknown()).optional().describe('Optional initial data model bound via @path in component props')

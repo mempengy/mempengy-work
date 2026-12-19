@@ -265,7 +265,7 @@ export class AgentService {
     // Tool-call arguments arrive in pieces. For artifact_section, the section text is forwarded as it grows.
     const calls = new Map<number, { name: string; args: string; at: number }>()
     // a2ui_show args by call id: when the call ends without error, the validated surface is shown in chat.
-    const visualArgs = new Map<string, { root?: string; components?: unknown[]; data?: Record<string, unknown> }>()
+    const visualArgs = new Map<string, { title?: string; root?: string; components?: unknown[]; data?: Record<string, unknown> }>()
     // Which `task` tool call started each sub-agent. A sub-agent's events carry a namespace like "tools:<task id>", and the
     // "tasks" stream says which tool call that task was for, so parallel delegations cannot be mixed up.
     const via = this.delegations.get(o.threadId) ?? new Map<string, string>()
@@ -379,7 +379,7 @@ export class AgentService {
               if (vis) {
                 visualArgs.delete(m.tool_call_id)
                 if (out && !out.startsWith('Error:')) {
-                  const surface = JSON.stringify({ root: vis.root, components: vis.components, data: vis.data })
+                  const surface = JSON.stringify({ title: vis.title, root: vis.root, components: vis.components, data: vis.data })
                   emit({ type: 'a2ui', ...(ns.length ? { ns, task: taskOf(ns) } : {}), surface })
                 }
               }

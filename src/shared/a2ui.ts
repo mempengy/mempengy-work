@@ -67,6 +67,8 @@ export interface A2UIComponent {
 }
 
 export interface A2UISurface {
+  /** Optional heading shown as the card title when the surface is framed (chat card, previews). */
+  title?: string
   root: string
   components: A2UIComponent[]
   data?: Record<string, unknown>
@@ -125,6 +127,9 @@ export function validateA2UI(raw: A2UISurface): A2UISurface {
   const root = String(raw.root ?? '').trim() || components[0].id
   if (!seen.has(root)) throw new Error(`Root component "${root}" does not exist in components.`)
   const out: A2UISurface = { root, components }
+  if (typeof raw.title === 'string' && raw.title.trim()) {
+    out.title = raw.title.trim()
+  }
   if (raw.data && typeof raw.data === 'object' && !Array.isArray(raw.data)) {
     out.data = raw.data
   }
