@@ -4,6 +4,7 @@ import { ThreadStore } from '../src/main/db'
 import { ArtifactStore } from '../src/main/artifacts'
 import { CommentStore } from '../src/main/comments'
 import { artifactTools } from '../src/main/agent/artifact-tools'
+import { flowLinkMarker, parseFlow, parseFlowLink } from '../src/shared/flow'
 
 const threads = new ThreadStore(':memory:')
 const t = threads.create('/w', 'm', 'x')
@@ -77,4 +78,52 @@ new ArtifactStore(old as any); new CommentStore(old as any) // reopening is a no
 assert.equal(ms.list('T').length, 2)
 old.exec("DELETE FROM threads WHERE id='T'"); assert.equal(ms.list('T').length, 0, 'cascade still works after migration')
 threads.delete(t.id); assert.equal(s.list(t.id).length, 0)
+
+// flow artifacts: create, update preserving positions, validation, and link syntax
+const t3 = threads.create('/w', 'm', 'flows')
+const cfg3 = { configurable: { thread_id: t3.id } }
+const fMsg = await tools.flow_create.invoke({
+  title: 'Auth Flow',
+  direction: 'LR',
+  nodes: [{ id: 'a', label: 'Start', type: 'input' }, { id: 'b', label: 'Verify', type: 'default' }],
+  edges: [{ source: 'a', target: 'b', label: 'token' }]
+}, cfg3)
+assert.match(fMsg, /Created flow artifact #\d+ "Auth Flow"/)
+assert.match(fMsg, /\[\[flow:\d+\|Auth Flow\]\]/)
+const fRow = s.list(t3.id).find((d) => d.kind === 'flow')!
+assert.equal(fRow.kind, 'flow')
+assert.equal(fRow.pending, 0)
+assert.deepEqual(parseFlowLink(flowLinkMarker(fRow.id, fRow.title)), { id: fRow.id, title: 'Auth Flow' })
+assert.deepEqual(parseFlowLink(`\\[[flow:${fRow.id}\\|Auth Flow\\]]`), { id: fRow.id, title: 'Auth Flow' })
+const moved = parseFlow(s.get(t3.id, fRow.id)!.markdown)
+moved.nodes[0].x = 123
+moved.nodes[0].y = 45
+s.save(t3.id, fRow.id, JSON.stringify(moved))
+await tools.flow_update.invoke({
+  artifact_id: fRow.id,
+  nodes: [{ id: 'a', label: 'Start Here', type: 'input' }, { id: 'b', label: 'Verify' }, { id: 'c', label: 'Done', type: 'output' }],
+  edges: [{ source: 'a', target: 'b' }, { source: 'b', target: 'c' }]
+}, cfg3)
+const updated = parseFlow(s.get(t3.id, fRow.id)!.markdown)
+assert.equal(updated.nodes.find((n) => n.id === 'a')!.x, 123, 'matching node keeps x')
+assert.equal(updated.nodes.find((n) => n.id === 'a')!.y, 45, 'matching node keeps y')
+assert.equal(updated.nodes.find((n) => n.id === 'a')!.label, 'Start Here')
+assert.equal(updated.nodes.find((n) => n.id === 'c')!.x, undefined, 'new node gets auto-laid out')
+assert.match(await tools.flow_create.invoke({
+  title: 'Bad',
+  nodes: [{ id: 'a', label: 'A' }],
+  edges: [{ source: 'a', target: 'missing' }]
+}, cfg3), /^Error: Edge at index 0 references unknown target node "missing"/)
+// Same title with different kind creates a separate artifact instead of overwriting
+const sameTitleDoc = s.create(t3.id, 'Auth Flow', '# Auth Flow\n\ndoc body', 'doc')
+assert.notEqual(sameTitleDoc.id, fRow.id, 'doc with same title does not overwrite flow')
+assert.equal(sameTitleDoc.kind, 'doc')
+assert.equal(s.get(t3.id, fRow.id)!.kind, 'flow', 'existing flow stays untouched')
+assert.equal(s.list(t3.id).length, 2)
+// Same title and same kind replaces
+const replacedFlow = s.create(t3.id, 'auth flow', s.get(t3.id, fRow.id)!.markdown, 'flow')
+assert.equal(replacedFlow.id, fRow.id, 'same title + same kind replaces')
+assert.equal(s.list(t3.id).length, 2)
+threads.delete(t3.id)
+
 console.log('artifacts: all checks passed')

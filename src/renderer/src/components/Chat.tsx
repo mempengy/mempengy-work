@@ -41,6 +41,7 @@ import { setPane } from '@/layout'
 import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
 import { FadeText, Markdown } from './Markdown'
+import { FlowLinkCard } from './FlowLinkCard'
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from './ui/menu'
 import { Tip } from './ui/tooltip'
 import { AnimatedCheck, Caret, Collapse, Dots, useStickToBottom } from './ui/motion'
@@ -78,6 +79,8 @@ const WORDS: Record<string, [string, string, ((a: (k: string) => string) => stri
   browser_show: ['Showed a tab', 'Showing a tab'],
   browser_hide: ['Hid a tab', 'Hiding a tab'],
   artifact_create: ['Created “{x}”', 'Creating “{x}”', (a) => a('title')],
+  flow_create: ['Drew flow “{x}”', 'Drawing flow “{x}”', (a) => a('title')],
+  flow_update: ['Updated the flow', 'Updating the flow'],
   artifact_section: ['Wrote “{x}”', 'Writing “{x}”', (a) => a('heading')],
   artifact_edit: ['Edited the document', 'Editing the document'],
   artifact_read: ['Read the document', 'Reading the document'],
@@ -254,6 +257,14 @@ function ToolCard({ b }: { b: Extract<Block, { kind: 'tool' }> }) {
   const input = toolInput(b.name, b.args)
   const output = b.output ? (b.output.length > 2000 ? b.output.slice(0, 2000) + '\n… (truncated)' : b.output) : ''
   const hasBody = !!(input || output)
+  const flowCard = (() => {
+    if ((b.name !== 'flow_create' && b.name !== 'flow_update') || b.state !== 'done' || !b.output) return null
+    const idMatch = b.output.match(/#(\d+)/)
+    if (!idMatch) return null
+    const titleMatch = b.output.match(/"([^"]+)"/)
+    const title = titleMatch?.[1] ?? (typeof b.args.title === 'string' ? b.args.title : undefined)
+    return { id: Number(idMatch[1]), title }
+  })()
   return (
     <div class={cn(useEnter(b.id), b.sub && 'ml-5')}>
       <button
@@ -268,6 +279,7 @@ function ToolCard({ b }: { b: Extract<Block, { kind: 'tool' }> }) {
         {b.state === 'waiting' && <span class="ring-attn size-2 rounded-full bg-warning" />}
         {hasBody && <ChevronDown size={12} class={cn('shrink-0 opacity-0 transition-all duration-300 ease-[var(--ease)] group-hover:opacity-70', !open && '-rotate-90')} />}
       </button>
+      {flowCard && <FlowLinkCard flowId={flowCard.id} title={flowCard.title} className="mt-1.5" />}
       <Collapse open={open && hasBody}>
         <div class="ml-[11px] mt-0.5 flex max-h-72 select-text flex-col gap-2 overflow-auto border-l pl-3 font-mono text-xs text-muted-foreground">
           {input && <pre class="whitespace-pre-wrap">{input}</pre>}

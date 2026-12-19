@@ -10,9 +10,14 @@ import { activeId, invoke } from '@/state'
 import { markSeen } from '@/docs'
 import { draft, stateOf } from '@/agent'
 import { PENDING, fillSection, pendingCount } from '../../../shared/outline'
+import { flowLinkMarker, parseFlowLink } from '../../../shared/flow'
 import { cn } from '@/lib/utils'
 import { CommentsLayer, CommentsPanel, currentDoc, loadComments } from './Comments'
+import { MermaidDiagram } from './MermaidDiagram'
+import { FlowLinkCard } from './FlowLinkCard'
 import type { Artifact, ArtifactVersion } from '../../../shared/ipc'
+
+const editorDark = signal(false)
 
 // Custom block: a bar chart the agent can insert (data is a JSON string prop).
 const PriceChart = createReactBlockSpec(
@@ -50,8 +55,32 @@ const PriceChart = createReactBlockSpec(
   }
 )
 
+// Custom block: fenced ```mermaid code block rendered inline, round-tripped back to ```mermaid on save.
+const MermaidBlock = createReactBlockSpec(
+  {
+    type: 'mermaid',
+    propSchema: { code: { default: '' } },
+    content: 'none'
+  },
+  {
+    render: (props) => <MermaidDiagram code={props.block.props.code} dark={editorDark.value} />
+  }
+)
+
+// Custom block: clickable link card to a separate interactive flow artifact (`[[flow:<id>|<title>]]`).
+const FlowLinkBlock = createReactBlockSpec(
+  {
+    type: 'flowLink',
+    propSchema: { flowId: { default: '' }, title: { default: '' } },
+    content: 'none'
+  },
+  {
+    render: (props) => <FlowLinkCard flowId={Number(props.block.props.flowId)} title={props.block.props.title} />
+  }
+)
+
 const schema = BlockNoteSchema.create({
-  blockSpecs: { ...defaultBlockSpecs, priceChart: PriceChart() }
+  blockSpecs: { ...defaultBlockSpecs, priceChart: PriceChart(), mermaid: MermaidBlock(), flowLink: FlowLinkBlock() }
 })
 
 export const historyOpen = signal(false)
@@ -88,12 +117,45 @@ interface Changed {
 
 const textOf = (b: any): string | null => (Array.isArray(b?.content) ? b.content.map((c: any) => (typeof c.text === 'string' ? c.text : c.content ? textOf({ content: c.content }) : '')).join('') : null)
 
+/** Convert markdown-parsed blocks so ```mermaid and [[flow:...]] render as custom blocks. */
+function blocksIn(blocks: any[]): any[] {
+  return blocks.map((b) => {
+    const children = Array.isArray(b.children) && b.children.length ? blocksIn(b.children) : b.children
+    if (b.type === 'codeBlock' && String(b.props?.language ?? '').toLowerCase() === 'mermaid') {
+      return { type: 'mermaid', props: { code: textOf(b) ?? '' }, children }
+    }
+    if (b.type === 'paragraph') {
+      const link = parseFlowLink(textOf(b) ?? '')
+      if (link) return { type: 'flowLink', props: { flowId: String(link.id), title: link.title }, children }
+    }
+    return children !== b.children ? { ...b, children } : b
+  })
+}
+
+/** Convert custom blocks back to standard blocks so blocksToMarkdownLossy preserves them losslessly. */
+function blocksOut(blocks: any[]): any[] {
+  return blocks.map((b) => {
+    const children = Array.isArray(b.children) && b.children.length ? blocksOut(b.children) : b.children
+    if (b.type === 'mermaid') {
+      return { type: 'codeBlock', props: { language: 'mermaid' }, content: [{ type: 'text', text: String(b.props?.code ?? ''), styles: {} }], children }
+    }
+    if (b.type === 'flowLink') {
+      const id = Number(b.props?.flowId)
+      const text = id > 0 ? flowLinkMarker(id, b.props?.title) : ''
+      return { type: 'paragraph', content: [{ type: 'text', text, styles: {} }], children }
+    }
+    return children !== b.children ? { ...b, children } : b
+  })
+}
+
+const toMarkdown = (editor: any): Promise<string> => editor.blocksToMarkdownLossy(blocksOut(editor.document))
+
 /**
  * Bring the editor to new markdown by replacing only the blocks that changed, so the cursor, selection and
  * scroll stay where they are while the agent writes. Returns the blocks that changed, for the fade-in.
  */
 async function applyMarkdown(editor: any, md: string, stale: () => boolean): Promise<Changed[] | null> {
-  const next: any[] = await editor.tryParseMarkdownToBlocks(md)
+  const next: any[] = blocksIn(await editor.tryParseMarkdownToBlocks(md))
   if (stale()) return null // a newer version arrived while this one was being parsed
   const cur: any[] = editor.document
   let a = 0
@@ -169,6 +231,7 @@ const ago = (t: number) => new Date(t).toLocaleString([], { month: 'short', day:
 
 /** Shows one document, the one in the active tab. Switching tabs swaps the content; unsaved typing is saved first. */
 export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }) {
+  editorDark.value = dark
   const editor = useCreateBlockNote({ schema })
   const id = activeId.value
   const tick = artifactTick.value
@@ -211,7 +274,7 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
     const streamed = streaming.current
     streaming.current = false
     // What the editor now holds counts as saved, so applying the agent's text never saves back over a newer write.
-    last.current = await editor.blocksToMarkdownLossy(editor.document)
+    last.current = await toMarkdown(editor)
     requestAnimationFrame(() => {
       measure()
       if (first || !changed.length) return
@@ -247,7 +310,7 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
     void applyMarkdown(editor, md, () => mine !== seq.current).then(async (changed) => {
       if (changed === null) return
       streaming.current = true
-      last.current = await editor.blocksToMarkdownLossy(editor.document) // counts as saved, so it is never written back
+      last.current = await toMarkdown(editor) // counts as saved, so it is never written back
       requestAnimationFrame(() => {
         measure()
         fadeWords(editor, changed)
@@ -280,7 +343,7 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
     clearTimeout(timer.current)
     timer.current = undefined
     if (!id || !has) return
-    const md = await editor.blocksToMarkdownLossy(editor.document)
+    const md = await toMarkdown(editor)
     if (md === last.current) return
     last.current = md
     await invoke('artifacts:save', id, docId, md)

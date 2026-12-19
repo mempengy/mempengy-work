@@ -1,0 +1,124 @@
+import { useEffect, useState } from 'preact/hooks'
+import { Check, Code2, Copy, Eye } from 'lucide-preact'
+import { cn } from '@/lib/utils'
+
+const svgCache = new Map<string, string>()
+let seq = 0
+let lastTheme: string | null = null
+let mermaidMod: Promise<typeof import('mermaid')['default']> | null = null
+
+const loadMermaid = () => {
+  if (!mermaidMod) mermaidMod = import('mermaid').then((m) => m.default)
+  return mermaidMod
+}
+
+/**
+ * Renders a fenced Mermaid diagram as inline SVG (lazy-loaded, strict security).
+ * Caches rendered output by theme + source so unrelated edits in the document never re-layout.
+ */
+export function MermaidDiagram({ code, dark }: { code: string; dark: boolean }) {
+  const trimmed = code.trim()
+  const theme = dark ? 'dark' : 'default'
+  const cacheKey = `${theme}::${trimmed}`
+  const [svg, setSvg] = useState<string | null>(() => svgCache.get(cacheKey) ?? null)
+  const [error, setError] = useState<string | null>(null)
+  const [showSource, setShowSource] = useState(false)
+  const [copied, setCopied] = useState(false)
+
+  useEffect(() => {
+    if (!trimmed) {
+      setSvg(null)
+      setError(null)
+      return
+    }
+    const hit = svgCache.get(cacheKey)
+    if (hit) {
+      setSvg(hit)
+      setError(null)
+      return
+    }
+    let dead = false
+    void (async () => {
+      try {
+        const mermaid = await loadMermaid()
+        if (lastTheme !== theme) {
+          mermaid.initialize({
+            startOnLoad: false,
+            securityLevel: 'strict',
+            theme,
+            flowchart: { curve: 'basis' },
+            fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif"
+          })
+          lastTheme = theme
+        }
+        const id = `pengy-mmd-${++seq}`
+        const { svg: out } = await mermaid.render(id, trimmed)
+        // Clean up any leftover temp container mermaid may leave on parse failure.
+        document.getElementById(`d${id}`)?.remove()
+        if (dead) return
+        svgCache.set(cacheKey, out)
+        setSvg(out)
+        setError(null)
+      } catch (e: any) {
+        if (dead) return
+        setError(String(e?.message ?? e).split('\n')[0] || 'Could not render Mermaid diagram.')
+        setSvg(null)
+      }
+    })()
+    return () => {
+      dead = true
+    }
+  }, [cacheKey, theme, trimmed])
+
+  const copySvg = async () => {
+    if (!svg) return
+    await navigator.clipboard.writeText(svg).catch(() => {})
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1500)
+  }
+
+  return (
+    <div class="my-2 w-full overflow-hidden rounded-lg border bg-card" contentEditable={false}>
+      <div class="flex items-center justify-between border-b bg-muted/40 px-3 py-1.5">
+        <span class="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Mermaid diagram</span>
+        <div class="flex items-center gap-1">
+          {svg && (
+            <button
+              type="button"
+              class="flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+              onClick={() => void copySvg()}
+              title="Copy SVG"
+            >
+              {copied ? <Check size={11} /> : <Copy size={11} />}
+              {copied ? 'Copied' : 'SVG'}
+            </button>
+          )}
+          <button
+            type="button"
+            class={cn('flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground', showSource && 'bg-accent text-foreground')}
+            onClick={() => setShowSource((v) => !v)}
+            title={showSource ? 'Show diagram' : 'Show source'}
+          >
+            {showSource ? <Eye size={11} /> : <Code2 size={11} />}
+            {showSource ? 'Preview' : 'Source'}
+          </button>
+        </div>
+      </div>
+      {showSource || error ? (
+        <div class="p-3">
+          {error && <div class="mb-2 rounded-md border border-destructive/30 bg-destructive/10 px-2.5 py-1.5 text-[11px] text-destructive">{error}</div>}
+          <pre class="max-h-72 overflow-auto rounded-md bg-muted/50 p-2.5 font-mono text-[11px] leading-5 text-foreground select-text">
+            <code>{trimmed}</code>
+          </pre>
+        </div>
+      ) : svg ? (
+        <div
+          class="flex w-full justify-center overflow-x-auto p-4 [&_svg]:h-auto [&_svg]:max-w-full"
+          dangerouslySetInnerHTML={{ __html: svg }}
+        />
+      ) : (
+        <div class="flex h-24 items-center justify-center text-xs text-muted-foreground">Rendering diagram…</div>
+      )}
+    </div>
+  )
+}

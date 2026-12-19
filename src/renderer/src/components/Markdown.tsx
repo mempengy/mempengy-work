@@ -1,10 +1,31 @@
 import { memo } from 'preact/compat'
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { parseFlowLink } from '../../../shared/flow'
+import { MermaidDiagram } from './MermaidDiagram'
+import { FlowLinkCard } from './FlowLinkCard'
+
+function useIsDark() {
+  const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'))
+  useEffect(() => {
+    const sync = () => setDark(document.documentElement.classList.contains('dark'))
+    const mo = new MutationObserver(sync)
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
+    return () => mo.disconnect()
+  }, [])
+  return dark
+}
+
+const textFromChildren = (children: any): string => {
+  if (typeof children === 'string') return children
+  if (Array.isArray(children)) return children.map(textFromChildren).join('')
+  if (children?.props?.children !== undefined) return textFromChildren(children.props.children)
+  return ''
+}
 
 const remark = [remarkGfm]
-const components = {
+const makeComponents = (dark: boolean, live: boolean) => ({
   // Links leave the app (the main process hands them to the system browser). Only the safe schemes survive urlTransform.
   a: ({ node: _n, ...p }: any) => <a {...p} target="_blank" rel="noreferrer noopener" />,
   // Wide tables scroll instead of stretching the chat.
@@ -12,8 +33,33 @@ const components = {
     <div class="md-table">
       <table {...p} />
     </div>
-  )
-}
+  ),
+  // Render standalone [[flow:<id>|<title>]] lines as interactive preview cards.
+  p: ({ node: _n, children, ...p }: any) => {
+    const link = parseFlowLink(textFromChildren(children))
+    if (link) return <FlowLinkCard flowId={link.id} title={link.title} />
+    return <p {...p}>{children}</p>
+  },
+  // Render fenced ```mermaid blocks inline once streaming completes (avoid flashing parse errors mid-stream).
+  pre: ({ node, children, ...p }: any) => {
+    const codeNode = node?.children?.[0]
+    const cls = codeNode?.properties?.className
+    const isMermaid = Array.isArray(cls) ? cls.includes('language-mermaid') : typeof cls === 'string' && cls.includes('language-mermaid')
+    if (isMermaid) {
+      const code = String(codeNode?.children?.[0]?.value ?? textFromChildren(children)).replace(/\n$/, '')
+      if (!live) return <MermaidDiagram code={code} dark={dark} />
+      return (
+        <div class="my-2 overflow-hidden rounded-lg border bg-card">
+          <div class="border-b bg-muted/40 px-3 py-1.5 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Mermaid diagram · drawing…</div>
+          <pre class="!m-0 !rounded-none !border-0">
+            <code>{code}</code>
+          </pre>
+        </div>
+      )
+    }
+    return <pre {...p}>{children}</pre>
+  }
+})
 
 /** Wraps every word of prose in <span class="tok">, so words that appear later can fade in. Code is left alone. */
 function fadeWords() {
@@ -83,6 +129,8 @@ export function useReveal(full: string, streaming: boolean) {
 /** Renders model output as Markdown. Raw HTML in the text is not rendered (react-markdown escapes it). */
 export const Markdown = memo(function Markdown({ text, streaming = false }: { text: string; streaming?: boolean }) {
   const { shown, live } = useReveal(text, streaming)
+  const dark = useIsDark()
+  const components = useMemo(() => makeComponents(dark, live), [dark, live])
   return (
     <div class={'md select-text' + (live ? ' live' : '')}>
       <ReactMarkdown remarkPlugins={remark} rehypePlugins={live ? rehypeLive : undefined} components={components}>

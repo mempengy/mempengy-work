@@ -20,6 +20,7 @@ import {
   ListTodo,
   Square,
   Undo2,
+  Workflow,
   X
 } from 'lucide-preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
@@ -38,6 +39,7 @@ import { FilePreview, PREVIEWABLE } from './FilePreview'
 import { TraceView } from './TraceView'
 import { findTask } from '@/transcript'
 import { ArtifactEditor, downloadArtifact, historyOpen } from './ArtifactEditor'
+import { FlowEditor, downloadFlow, flowHistoryOpen } from './FlowEditor'
 import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from './ui/menu'
@@ -299,7 +301,7 @@ function DiffView({ c }: { c: FileChange }) {
 }
 
 const tabMeta = (t: Tab): { icon: typeof FileText; fallback: string } =>
-  t.k === 'trace' ? { icon: Users, fallback: 'Subagent' } : t.k === 'doc' || t.k === 'file' ? { icon: FileText, fallback: 'Document' } : t.k === 'browser' ? { icon: Globe, fallback: 'Browser' } : t.k === 'jobs' ? { icon: ListTodo, fallback: 'Background tasks' } : { icon: Files, fallback: 'Files' }
+  t.k === 'trace' ? { icon: Users, fallback: 'Subagent' } : t.k === 'flow' ? { icon: Workflow, fallback: 'Flow' } : t.k === 'doc' || t.k === 'file' ? { icon: FileText, fallback: 'Document' } : t.k === 'browser' ? { icon: Globe, fallback: 'Browser' } : t.k === 'jobs' ? { icon: ListTodo, fallback: 'Background tasks' } : { icon: Files, fallback: 'Files' }
 
 /** A sub-agent's tab is named after the task it was given. */
 const traceLabel = (callId: string): string => {
@@ -308,7 +310,7 @@ const traceLabel = (callId: string): string => {
 }
 
 const labelOf = (t: Tab): string =>
-  t.k === 'trace' ? traceLabel(t.id) : t.k === 'doc' ? docList.value.find((d) => d.id === t.id)?.title ?? 'Document' : t.k === 'file' ? t.id.split('/').pop() ?? t.id : t.k === 'browser' ? browserLabel({ ...t, ...(browserInfo.value[t.id] ? { title: browserInfo.value[t.id].title || t.title, url: browserInfo.value[t.id].url || t.url } : {}) }) : t.k === 'jobs' ? 'Background tasks' : 'Files'
+  t.k === 'trace' ? traceLabel(t.id) : t.k === 'doc' || t.k === 'flow' ? docList.value.find((d) => d.id === t.id)?.title ?? (t.k === 'flow' ? 'Flow' : 'Document') : t.k === 'file' ? t.id.split('/').pop() ?? t.id : t.k === 'browser' ? browserLabel({ ...t, ...(browserInfo.value[t.id] ? { title: browserInfo.value[t.id].title || t.title, url: browserInfo.value[t.id].url || t.url } : {}) }) : t.k === 'jobs' ? 'Background tasks' : 'Files'
 
 const when = (t: number) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 
@@ -317,7 +319,9 @@ function OpenMenu({ id }: { id: string }) {
   const lay = layoutOf(id)
   const isOpen = (t: Tab) => lay.open.some((x) => keyOf(x) === keyOf(t))
   const titleOf = labelOf
-  const docs = [...docList.value].sort((a, b) => b.updatedAt - a.updatedAt)
+  const allArtifacts = [...docList.value].sort((a, b) => b.updatedAt - a.updatedAt)
+  const docs = allArtifacts.filter((d) => d.kind !== 'flow')
+  const flows = allArtifacts.filter((d) => d.kind === 'flow')
   return (
     <Menu>
       <MenuTrigger asChild>
@@ -335,6 +339,20 @@ function OpenMenu({ id }: { id: string }) {
             <span class="shrink-0 text-[11px] text-muted-foreground">{when(d.updatedAt)}</span>
           </MenuItem>
         ))}
+        {flows.length > 0 && (
+          <>
+            <MenuSeparator />
+            <MenuLabel>Flows</MenuLabel>
+            {flows.map((f) => (
+              <MenuItem key={f.id} onSelect={() => openTab(id, { k: 'flow', id: f.id })}>
+                <Check size={13} class={cn('shrink-0', isOpen({ k: 'flow', id: f.id }) ? 'opacity-100' : 'opacity-0')} />
+                <Workflow size={13} class="shrink-0 text-muted-foreground" />
+                <span class="min-w-0 flex-1 truncate">{f.title}</span>
+                <span class="shrink-0 text-[11px] text-muted-foreground">{when(f.updatedAt)}</span>
+              </MenuItem>
+            ))}
+          </>
+        )}
         <MenuSeparator />
         <MenuItem onSelect={() => openTab(id, { k: 'browser', id: `b_${Math.random().toString(16).slice(2, 8)}` })}>
           <Check size={13} class="shrink-0 opacity-0" />
@@ -387,7 +405,7 @@ export function RightPane({ open, dark, sidebarOpen }: { open: boolean; dark: bo
   // A dot on a background tab while the agent is actively using it.
   const runningTools = stateOf(id).blocks.filter((b) => b.kind === 'tool' && b.state === 'running') as { name: string }[]
   const busy = (t: Tab) =>
-    t.k === 'doc' ? runningTools.some((x) => x.name.startsWith('artifact_')) || (stateOf(id).status === 'running' && (docList.value.find((d) => d.id === t.id)?.pending ?? 0) > 0) : t.k === 'browser' ? !!browserInfo.value[t.id]?.busy : t.k === 'trace' ? findTask(stateOf(id), t.id)?.state === 'running' : t.k === 'jobs' ? runningJobs(id) > 0 : runningTools.some((x) => ['write_file', 'edit_file', 'read_file', 'delete'].includes(x.name))
+    t.k === 'flow' ? runningTools.some((x) => x.name.startsWith('flow_')) : t.k === 'doc' ? runningTools.some((x) => x.name.startsWith('artifact_')) || (stateOf(id).status === 'running' && (docList.value.find((d) => d.id === t.id)?.pending ?? 0) > 0) : t.k === 'browser' ? !!browserInfo.value[t.id]?.busy : t.k === 'trace' ? findTask(stateOf(id), t.id)?.state === 'running' : t.k === 'jobs' ? runningJobs(id) > 0 : runningTools.some((x) => ['write_file', 'edit_file', 'read_file', 'delete'].includes(x.name))
 
   useLayoutEffect(() => {
     const el = strip.current?.querySelector<HTMLElement>(`[data-key="${lay.active}"]`)
@@ -481,9 +499,20 @@ export function RightPane({ open, dark, sidebarOpen }: { open: boolean; dark: bo
                 </Button>
               </div>
             )}
+            {active?.k === 'flow' && (
+              <div class="no-drag ml-auto flex shrink-0 items-center gap-0.5">
+                <Button variant="ghost" size="icon" title="Version history" onClick={() => (flowHistoryOpen.value = !flowHistoryOpen.value)}>
+                  <History size={14} />
+                </Button>
+                <Button variant="ghost" size="icon" title="Download as JSON" onClick={() => void downloadFlow(active.id)}>
+                  <Download size={14} />
+                </Button>
+              </div>
+            )}
           </div>
           <div class="min-h-0 flex-1">
             {active?.k === 'doc' && <ArtifactEditor key={active.id} dark={dark} docId={active.id} />}
+            {active?.k === 'flow' && <FlowEditor key={active.id} dark={dark} docId={active.id} />}
             {active?.k === 'browser' && <Browser key={active.id} tab={active} live={open} />}
             {active?.k === 'trace' && <TraceView key={active.id} callId={active.id} />}
             {active?.k === 'file' && <FilePreview key={active.id} path={active.id} />}

@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite'
-import type { Artifact, ArtifactSummary, ArtifactVersion } from '../shared/ipc'
+import type { Artifact, ArtifactKind, ArtifactSummary, ArtifactVersion } from '../shared/ipc'
 
 const KEEP_VERSIONS = 50
 
@@ -7,7 +7,7 @@ const KEEP_VERSIONS = 50
 import { pendingCount } from '../shared/outline'
 export const headingOf = (md: string) => md.match(/^#\s+(.+?)\s*#*\s*$/m)?.[1]?.trim()
 
-const toArtifact = (r: any): Artifact => ({ id: r.id, title: r.title, markdown: r.markdown, version: r.version, updatedAt: r.updated_at })
+const toArtifact = (r: any): Artifact => ({ id: r.id, kind: r.kind === 'flow' ? 'flow' : 'doc', title: r.title, markdown: r.markdown, version: r.version, updatedAt: r.updated_at })
 
 /**
  * The documents of a task. The agent writes them through tools; the user edits them in BlockNote and the editor
@@ -22,7 +22,8 @@ export class ArtifactStore {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
         title TEXT NOT NULL, markdown TEXT NOT NULL, version INTEGER NOT NULL, updated_at INTEGER NOT NULL,
-        user_edited INTEGER NOT NULL DEFAULT 0
+        user_edited INTEGER NOT NULL DEFAULT 0,
+        kind TEXT NOT NULL DEFAULT 'doc'
       );
       CREATE INDEX IF NOT EXISTS artifacts_thread ON artifacts(thread_id, updated_at);
       CREATE TABLE IF NOT EXISTS artifact_versions (
@@ -37,7 +38,11 @@ export class ArtifactStore {
   private migrate() {
     const cols = (t: string) => (this.db.prepare(`PRAGMA table_info(${t})`).all() as any[]).map((c) => c.name)
     const old = cols('artifacts')
-    if (!old.length || old.includes('id')) return
+    if (!old.length) return
+    if (old.includes('id')) {
+      if (!old.includes('kind')) this.db.exec("ALTER TABLE artifacts ADD COLUMN kind TEXT NOT NULL DEFAULT 'doc'")
+      return
+    }
     this.db.exec('PRAGMA foreign_keys = OFF')
     this.db.exec('BEGIN')
     try {
@@ -47,7 +52,8 @@ export class ArtifactStore {
           id INTEGER PRIMARY KEY AUTOINCREMENT,
           thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
           title TEXT NOT NULL, markdown TEXT NOT NULL, version INTEGER NOT NULL, updated_at INTEGER NOT NULL,
-          user_edited INTEGER NOT NULL DEFAULT 0
+          user_edited INTEGER NOT NULL DEFAULT 0,
+          kind TEXT NOT NULL DEFAULT 'doc'
         );
         INSERT INTO artifacts (thread_id, title, markdown, version, updated_at, user_edited)
           SELECT thread_id, title, markdown, version, updated_at, ${old.includes('user_edited') ? 'user_edited' : '0'} FROM artifacts_old;
@@ -76,8 +82,11 @@ export class ArtifactStore {
   }
 
   list(threadId: string): ArtifactSummary[] {
-    const rows = this.db.prepare('SELECT id, title, version, updated_at, markdown FROM artifacts WHERE thread_id = ? ORDER BY id').all(threadId) as any[]
-    return rows.map((r) => ({ id: r.id, title: r.title, version: r.version, updatedAt: r.updated_at, pending: pendingCount(r.markdown) }))
+    const rows = this.db.prepare('SELECT id, kind, title, version, updated_at, markdown FROM artifacts WHERE thread_id = ? ORDER BY id').all(threadId) as any[]
+    return rows.map((r) => {
+      const kind: ArtifactKind = r.kind === 'flow' ? 'flow' : 'doc'
+      return { id: r.id, kind, title: r.title, version: r.version, updatedAt: r.updated_at, pending: kind === 'doc' ? pendingCount(r.markdown) : 0 }
+    })
   }
 
   /** A document by id, or, with no id, the one touched most recently. */
@@ -108,27 +117,28 @@ export class ArtifactStore {
   }
 
   /**
-   * Agent create. A title that matches an existing document (ignoring case) replaces that one, so rewriting does not
-   * leave duplicates; a new title starts a new document.
+   * Agent create. A title that matches an existing artifact of the same kind (ignoring case) replaces that one, so rewriting
+   * does not leave duplicates; a new title or a different kind starts a new artifact.
    */
-  create(threadId: string, title: string, markdown: string): Artifact {
-    const name = title.trim() || headingOf(markdown) || 'Untitled'
-    const same = this.list(threadId).find((d) => d.title.toLowerCase() === name.toLowerCase())
-    if (same) return this.write(threadId, same.id, same.title, markdown)
+  create(threadId: string, title: string, markdown: string, kind: ArtifactKind = 'doc'): Artifact {
+    const name = title.trim() || (kind === 'doc' ? headingOf(markdown) : undefined) || 'Untitled'
+    const same = this.list(threadId).find((d) => d.kind === kind && d.title.toLowerCase() === name.toLowerCase())
+    if (same) return this.write(threadId, same.id, same.title, markdown, kind)
     const r = this.db
-      .prepare('INSERT INTO artifacts (thread_id, title, markdown, version, updated_at) VALUES (?, ?, ?, 1, ?)')
-      .run(threadId, name, markdown, Date.now())
+      .prepare('INSERT INTO artifacts (thread_id, title, markdown, version, updated_at, kind) VALUES (?, ?, ?, 1, ?, ?)')
+      .run(threadId, name, markdown, Date.now(), kind)
     return this.need(threadId, Number(r.lastInsertRowid))
   }
 
   /** Agent write to an existing document: replaces the whole text and records the old text as a version. */
-  write(threadId: string, docId: number | undefined, title: string | undefined, markdown: string): Artifact {
+  write(threadId: string, docId: number | undefined, title: string | undefined, markdown: string, kind?: ArtifactKind): Artifact {
     const cur = this.need(threadId, docId)
     this.snapshot(cur)
-    const next = { title: title?.trim() || headingOf(markdown) || cur.title, version: cur.version + 1, updatedAt: Date.now() }
+    const nextKind = kind ?? cur.kind
+    const next = { kind: nextKind, title: title?.trim() || (nextKind === 'doc' ? headingOf(markdown) : undefined) || cur.title, version: cur.version + 1, updatedAt: Date.now() }
     this.db
-      .prepare('UPDATE artifacts SET title = ?, markdown = ?, version = ?, updated_at = ?, user_edited = 0 WHERE id = ?')
-      .run(next.title, markdown, next.version, next.updatedAt, cur.id)
+      .prepare('UPDATE artifacts SET title = ?, markdown = ?, version = ?, updated_at = ?, user_edited = 0, kind = ? WHERE id = ?')
+      .run(next.title, markdown, next.version, next.updatedAt, next.kind, cur.id)
     return { ...cur, ...next, markdown }
   }
 
@@ -148,7 +158,7 @@ export class ArtifactStore {
     if (!cur) return
     const fresh = (this.db.prepare('SELECT user_edited FROM artifacts WHERE id = ?').get(cur.id) as any).user_edited === 0
     if (fresh) this.snapshot(cur)
-    const h = headingOf(markdown)
+    const h = cur.kind === 'doc' ? headingOf(markdown) : undefined
     this.db.prepare('UPDATE artifacts SET markdown = ?, title = COALESCE(?, title), updated_at = ?, user_edited = 1 WHERE id = ?').run(markdown, h ?? null, Date.now(), cur.id)
   }
 

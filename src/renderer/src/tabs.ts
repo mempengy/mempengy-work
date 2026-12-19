@@ -1,7 +1,7 @@
 import { signal } from '@preact/signals'
 
 /** What the right pane can show. Documents exist whether or not they are open; a tab is just a view of one. */
-export type Tab = { k: 'doc'; id: number } | { k: 'browser'; id: string; url?: string; title?: string } | { k: 'files' } | { k: 'jobs' } | { k: 'file'; id: string } | { k: 'trace'; id: string }
+export type Tab = { k: 'doc'; id: number } | { k: 'flow'; id: number } | { k: 'browser'; id: string; url?: string; title?: string } | { k: 'files' } | { k: 'jobs' } | { k: 'file'; id: string } | { k: 'trace'; id: string }
 export const keyOf = (t: Tab) => (t.k === 'files' || t.k === 'jobs' ? t.k : `${t.k}:${t.id}`)
 
 export interface Layout {
@@ -38,9 +38,9 @@ export function reopened(l: Layout): Layout {
 
 export const activated = (l: Layout, key: string): Layout => (l.open.some((x) => keyOf(x) === key) ? { ...l, active: key } : l)
 
-/** Forget document tabs whose document no longer exists. */
+/** Forget document/flow tabs whose artifact no longer exists. */
 export function pruned(l: Layout, docIds: Set<number>): Layout {
-  const keep = (t: Tab) => t.k !== 'doc' || docIds.has(t.id)
+  const keep = (t: Tab) => (t.k !== 'doc' && t.k !== 'flow') || docIds.has(t.id)
   if (l.open.every(keep) && l.closed.every(keep)) return l
   const open = l.open.filter(keep)
   const active = l.active && open.some((x) => keyOf(x) === l.active) ? l.active : open.length ? keyOf(open[0]) : null

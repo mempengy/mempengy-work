@@ -42,12 +42,15 @@ export function useDocSync() {
       markSeen(list)
       pruneTabs(id, new Set(list.map((d) => d.id)))
       if (switched) {
-        if (!hasLayout(id) && list.length) openTab(id, { k: 'doc', id: [...list].sort((a, b) => b.updatedAt - a.updatedAt)[0].id })
+        if (!hasLayout(id) && list.length) {
+          const newest = [...list].sort((a, b) => b.updatedAt - a.updatedAt)[0]
+          openTab(id, { k: newest.kind === 'flow' ? 'flow' : 'doc', id: newest.id })
+        }
         return
       }
       const changed = list.filter((d) => !prev.has(d.id) || d.updatedAt > prev.get(d.id)!).sort((a, b) => b.updatedAt - a.updatedAt)[0]
       if (changed) {
-        openTab(id, { k: 'doc', id: changed.id })
+        openTab(id, { k: changed.kind === 'flow' ? 'flow' : 'doc', id: changed.id })
         setPane(id, true)
       }
     })
