@@ -106,14 +106,14 @@ export function registerIpc({ settings, threads, artifacts, comments, agent, get
       if (!workspace) return fail(e, threadId, 'Choose a workspace folder first.')
       if (!settings.activeModel) return fail(e, threadId, 'No model yet. Connect a provider in Settings.')
       threads.appendUser(threadId, text)
-      void agent.send({ threadId, workspace, model: settings.activeModel }, text, emitter(e, threadId))
+      void agent.send({ threadId, workspace, model: settings.activeModel, permission: settings.permissionMode }, text, emitter(e, threadId))
     },
     'agent:resume': (e, threadId, decisions) => {
       const workspace = settings.workspace
       if (!workspace) return fail(e, threadId, 'Choose a workspace folder first.')
       const emit = emitter(e, threadId)
       emit({ type: 'decision', decisions })
-      void agent.resume({ threadId, workspace, model: settings.activeModel }, decisions, emit)
+      void agent.resume({ threadId, workspace, model: settings.activeModel, permission: settings.permissionMode }, decisions, emit)
     },
     'agent:stop': (_e, threadId) => agent.stop(threadId),
     'settings:setContextLimit': (_e, model, tokens) => settings.setContextLimit(model, tokens),
@@ -121,7 +121,7 @@ export function registerIpc({ settings, threads, artifacts, comments, agent, get
       const workspace = settings.workspace
       if (!workspace) return fail(e, threadId, 'Choose a workspace folder first.')
       if (!settings.activeModel) return fail(e, threadId, 'No model yet. Connect a provider in Settings.')
-      void agent.compact({ threadId, workspace, model: settings.activeModel }, emitter(e, threadId))
+      void agent.compact({ threadId, workspace, model: settings.activeModel, permission: settings.permissionMode }, emitter(e, threadId))
     },
     'browser:open': (_e, threadId, tabId, url) => {
       const m = getBrowser()

@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, writeFileSync, existsSync, renameSync } from '
 import { join } from 'node:path'
 import type { ModelEntry, ProviderId, PublicSettings, SettingsPatch } from '../shared/ipc'
 import { PROVIDERS } from '../shared/ipc'
+import type { PermissionMode } from '../shared/events'
 
 /** Encrypts secrets at rest. Electron's safeStorage (macOS Keychain) in the app; swappable in tests. */
 export interface Cipher {
@@ -18,6 +19,7 @@ interface Stored {
   recents: string[]
   /** Context window overrides by "provider:model", in tokens. */
   contextLimits: Record<string, number>
+  permissionMode: PermissionMode
 }
 
 const DEFAULTS: Stored = {
@@ -26,7 +28,8 @@ const DEFAULTS: Stored = {
   activeModel: '',
   workspace: null,
   recents: [],
-  contextLimits: {}
+  contextLimits: {},
+  permissionMode: 'ask'
 }
 
 function atomicWrite(file: string, data: string, mode?: number) {
@@ -96,6 +99,9 @@ export class Settings {
     }
   }
 
+  get permissionMode() {
+    return this.data.permissionMode
+  }
   get contextLimits() {
     return this.data.contextLimits
   }
@@ -147,6 +153,7 @@ export class Settings {
       })
     }
     if (patch.activeModel) this.data.activeModel = patch.activeModel
+    if (patch.permissionMode && ['ask', 'edits', 'auto'].includes(patch.permissionMode)) this.data.permissionMode = patch.permissionMode
     this.normalize()
     this.save()
     return this.public()

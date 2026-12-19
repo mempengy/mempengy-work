@@ -187,3 +187,7 @@ No models exist until a provider is connected. Settings > Providers: Anthropic, 
 - Browser tool results are clipped at 24k characters.
 - UI: a context meter in the composer from 50% (click it, or type `/compact`, to summarize before the next message), a "Earlier messages summarized" divider in the transcript, a Context window row in Settings. `usage` events are not persisted; `compacted` is.
 - Checked with a real model at an 8k window: six compactions during one long task, the secret word survived, no files appeared in the workspace.
+
+## Permission modes
+- Global setting (`permissionMode`): `ask` (default; execute, write_file, edit_file wait), `edits` (only execute waits), `auto` (nothing waits). Picker in the composer; applies from the next message. File tools stay confined to the workspace in every mode.
+- `interruptFor(mode)` in `src/main/agent/service.ts`; the mode is part of the agent cache key. Checked with a real model: ask paused for write_file and execute, edits only for execute, auto never.

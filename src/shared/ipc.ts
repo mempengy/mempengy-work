@@ -1,4 +1,4 @@
-import type { AgentEvent, Decision } from './events'
+import type { AgentEvent, Decision, PermissionMode } from './events'
 
 export type ProviderId = 'anthropic' | 'openai' | 'google' | 'openrouter' | 'ollama' | 'opencode' | 'opencode-go'
 
@@ -26,6 +26,7 @@ export interface PublicSettings {
   workspace: string | null
   recents: string[]
   contextLimits: Record<string, number>
+  permissionMode: PermissionMode
   encryptionAvailable: boolean
 }
 
@@ -51,7 +52,7 @@ export interface ArtifactVersion { id: number; version: number; title: string; a
 
 export interface Comment { id: number; docId: number; parentId: number | null; quote: string; body: string; author: 'user' | 'agent'; resolved: boolean; createdAt: number }
 
-export type SettingsPatch = Partial<Pick<PublicSettings, 'models' | 'activeModel'>>
+export type SettingsPatch = Partial<Pick<PublicSettings, 'models' | 'activeModel' | 'permissionMode'>>
 
 /** The single source of truth for request/response IPC. Main implements it; preload and renderer call it. */
 export interface IpcInvoke {

@@ -23,7 +23,7 @@ import {
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { PROVIDERS } from '../../../shared/ipc'
-import type { Decision } from '../../../shared/events'
+import { PERMISSION_MODES, type Decision } from '../../../shared/events'
 import { groupBlocks, summarize } from '@/groups'
 import { addQuote, clearQuotes, quotes, removeQuote, splitQuotes, withQuotes } from '@/quotes'
 import { decide, sendMessage, stateOf, stopRun } from '@/agent'
@@ -438,6 +438,36 @@ function ModelPicker() {
   )
 }
 
+function PermissionPicker() {
+  const s = settings.value
+  if (!s) return null
+  const cur = PERMISSION_MODES.find((m) => m.id === s.permissionMode) ?? PERMISSION_MODES[0]
+  return (
+    <Menu>
+      <MenuTrigger asChild>
+        <Button variant="ghost" size="sm" class={cn(s.permissionMode === 'auto' && 'text-warning hover:text-warning')}>
+          {s.permissionMode === 'auto' && <TriangleAlert size={12} />}
+          {cur.label} <ChevronDown size={12} />
+        </Button>
+      </MenuTrigger>
+      <MenuContent side="top" class="w-72">
+        <MenuLabel>When the agent wants to act</MenuLabel>
+        {PERMISSION_MODES.map((m) => (
+          <MenuItem key={m.id} onSelect={() => updateSettings({ permissionMode: m.id })} class="items-start">
+            <div class="min-w-0 flex-1">
+              <div class={cn('font-medium', m.id === 'auto' && 'text-warning')}>{m.label}</div>
+              <div class="text-xs text-muted-foreground">{m.hint}</div>
+            </div>
+            {m.id === s.permissionMode && <Check size={13} class="mt-0.5 text-primary" />}
+          </MenuItem>
+        ))}
+        <MenuSeparator />
+        <div class="px-2 py-1.5 text-[11.5px] text-muted-foreground">Applies from the next message. Changes to files stay inside your workspace folder.</div>
+      </MenuContent>
+    </Menu>
+  )
+}
+
 function Setup() {
   const s = settings.value
   if (!s) return null
@@ -665,9 +695,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
               <Paperclip size={14} />
             </Button>
             <ModelPicker />
-            <Button variant="ghost" size="sm">
-              Ask before running <ChevronDown size={12} />
-            </Button>
+            <PermissionPicker />
             <div class="ml-auto flex items-center gap-1.5">
               {st.usage && <ContextMeter used={st.usage.input} limit={st.usage.limit} onCompact={compactNow} disabled={running || blocked} />}
               {running || blocked ? (

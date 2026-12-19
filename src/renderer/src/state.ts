@@ -19,6 +19,7 @@ const fakeSettings: PublicSettings = {
   workspace: '/Users/demo/pengy-harness',
   recents: ['/Users/demo/pengy-harness', '/Users/demo/notes'],
   contextLimits: {},
+  permissionMode: 'ask',
   encryptionAvailable: true
 }
 let fakeComments: any[] = []

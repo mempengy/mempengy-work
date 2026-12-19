@@ -36,7 +36,7 @@ export async function runE2e() {
   const spill = mkdtempSync(join(tmpdir(), 'pengy-spill-'))
   const limit = Number(process.env['PENGY_E2E_LIMIT'] ?? 0)
   const svc = new AgentService((id) => resolveModel(id, settings) as any, () => [...artifactTools(store, cs), ...browserTools(() => bm)], undefined, spill, () => (limit ? { [model]: limit } : {}))
-  const o = { threadId: th.id, workspace: ws, model }
+  const o = { threadId: th.id, workspace: ws, model, permission: (process.env['PENGY_E2E_PERMISSION'] as any) ?? 'ask' }
   const evs: AgentEvent[] = []
   const emit = (e: AgentEvent) => {
     evs.push(e)
