@@ -1,0 +1,188 @@
+import { randomBytes } from 'node:crypto'
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { createServer, type Server } from 'node:http'
+import type { OAuthClientMetadata, OAuthClientProvider, OAuthDiscoveryState } from '@modelcontextprotocol/client'
+import type { Cipher } from '../settings'
+
+/** How a remote server is authenticated, beyond plain headers. */
+export type McpAuth =
+  | { type: 'oauth'; clientId?: string; clientSecret?: string; scope?: string }
+  | { type: 'client_credentials'; clientId: string; clientSecret: string; scope?: string; issuer?: string }
+
+/** Fixed, so the redirect address a server registered earlier stays valid between runs. */
+export const OAUTH_PORT = 47617
+
+/** What we keep per server after sign-in: the client the server registered for us, and its tokens. */
+interface Record_ {
+  clientInfo?: unknown
+  tokens?: unknown
+}
+
+/**
+ * Sign-in state for all servers, encrypted at rest as one blob (macOS Keychain-backed in the app).
+ * Without working encryption it lives in memory only: a token is never written in plain text.
+ */
+export class OAuthStore {
+  private data: Record<string, Record_> = {}
+
+  constructor(
+    private file: string,
+    private cipher: Cipher
+  ) {
+    try {
+      if (existsSync(file) && cipher.available()) this.data = JSON.parse(cipher.decrypt(readFileSync(file, 'utf8')))
+    } catch {
+      this.data = {}
+    }
+  }
+
+  get(name: string): Record_ {
+    return this.data[name] ?? {}
+  }
+
+  set(name: string, patch: Record_) {
+    this.data[name] = { ...this.data[name], ...patch }
+    this.save()
+  }
+
+  clear(name: string) {
+    delete this.data[name]
+    this.save()
+  }
+
+  private save() {
+    if (!this.cipher.available()) return
+    const tmp = this.file + '.tmp'
+    writeFileSync(tmp, this.cipher.encrypt(JSON.stringify(this.data)), { mode: 0o600 })
+    renameSync(tmp, this.file)
+  }
+}
+
+/** Thrown while loading tools in the background when a server needs the user to sign in. */
+export class SignInRequired extends Error {
+  constructor() {
+    super('Sign-in required')
+  }
+}
+
+/**
+ * OAuth for one server (authorization code with PKCE; the SDK does discovery, registration, PKCE and refresh).
+ * `interactive` is false while tools load in the background: needing a sign-in is then reported, and no browser opens.
+ */
+export class PengyOAuthProvider implements OAuthClientProvider {
+  interactive = false
+  needsSignIn = false
+  pendingState = ''
+  private verifier = ''
+  private discovery?: OAuthDiscoveryState
+
+  constructor(
+    private name: string,
+    private cfg: Extract<McpAuth, { type: 'oauth' }>,
+    private store: OAuthStore,
+    private open: (url: string) => void,
+    private port = OAUTH_PORT
+  ) {}
+
+  get redirectUrl() {
+    return `http://127.0.0.1:${this.port}/callback`
+  }
+
+  get clientMetadata(): OAuthClientMetadata {
+    return {
+      client_name: 'Pengy',
+      redirect_uris: [this.redirectUrl],
+      grant_types: ['authorization_code', 'refresh_token'],
+      response_types: ['code'],
+      token_endpoint_auth_method: this.cfg.clientSecret ? 'client_secret_post' : 'none',
+      ...(this.cfg.scope ? { scope: this.cfg.scope } : {})
+    } as OAuthClientMetadata
+  }
+
+  state() {
+    return (this.pendingState = randomBytes(16).toString('hex'))
+  }
+
+  clientInformation(): any {
+    // A client the user registered by hand wins over one the server registered for us.
+    if (this.cfg.clientId) return { client_id: this.cfg.clientId, ...(this.cfg.clientSecret ? { client_secret: this.cfg.clientSecret } : {}) }
+    return this.store.get(this.name).clientInfo
+  }
+  saveClientInformation(info: unknown) {
+    this.store.set(this.name, { clientInfo: info })
+  }
+  tokens(): any {
+    return this.store.get(this.name).tokens
+  }
+  saveTokens(tokens: unknown) {
+    this.store.set(this.name, { tokens })
+  }
+  saveCodeVerifier(v: string) {
+    this.verifier = v
+  }
+  codeVerifier() {
+    return this.verifier
+  }
+  // Lets the SDK check that the code comes back from the same authorization server that was asked (mix-up defense).
+  // Kept in memory: a sign-in starts and finishes within one provider.
+  saveDiscoveryState(s: OAuthDiscoveryState) {
+    this.discovery = s
+  }
+  discoveryState() {
+    return this.discovery
+  }
+  redirectToAuthorization(url: URL) {
+    if (!this.interactive) {
+      this.needsSignIn = true
+      throw new SignInRequired()
+    }
+    if (!/^https?:$/.test(url.protocol)) throw new Error('The server sent an unsafe sign-in address.')
+    this.open(url.toString())
+  }
+}
+
+const PAGE = (title: string, body: string) =>
+  `<!doctype html><meta charset="utf-8"><title>${title}</title><body style="font:15px -apple-system,system-ui,sans-serif;display:grid;place-items:center;height:100vh;margin:0;color:#222"><div style="text-align:center"><h2>${title}</h2><p>${body}</p></div>`
+
+/** Waits for the browser to come back to the loopback address with `?code=…&state=…`. Only the matching state is accepted. */
+export function listenForCallback(port: number, expectedState: () => string, timeoutMs = 5 * 60_000) {
+  let server: Server | undefined
+  let timer: NodeJS.Timeout | undefined
+  const close = () => {
+    clearTimeout(timer)
+    server?.close()
+    server?.closeAllConnections?.()
+  }
+  const ready = new Promise<void>((res, rej) => {
+    server = createServer()
+    server.once('error', (e: NodeJS.ErrnoException) => rej(new Error(e.code === 'EADDRINUSE' ? `Port ${port} is in use, so sign-in cannot receive the reply. Close the other app or try again.` : e.message)))
+    server.listen(port, '127.0.0.1', () => res())
+  })
+  let abort: (e: Error) => void = () => {}
+  const result = new Promise<{ code: string; iss?: string }>((res, rej) => {
+    abort = rej
+    timer = setTimeout(() => (close(), rej(new Error('Sign-in timed out.'))), timeoutMs)
+    ready.then(() =>
+      server!.on('request', (req, resp) => {
+        const u = new URL(req.url ?? '/', 'http://127.0.0.1')
+        if (u.pathname !== '/callback') return void resp.writeHead(404).end()
+        const send = (code: number, title: string, body: string) => resp.writeHead(code, { 'content-type': 'text/html; charset=utf-8' }).end(PAGE(title, body))
+        if (u.searchParams.get('state') !== expectedState()) return send(400, 'Sign-in failed', 'This reply does not match the sign-in Pengy started. Try again from Pengy.')
+        const err = u.searchParams.get('error')
+        const code = u.searchParams.get('code')
+        if (err || !code) {
+          send(400, 'Sign-in failed', err ? `The server said: ${err.replace(/[<>&]/g, '')}.` : 'No code came back.')
+          close()
+          return rej(new Error(err ? `Sign-in was refused (${err}).` : 'Sign-in returned no code.'))
+        }
+        send(200, 'You are signed in', 'You can close this tab and return to Pengy.')
+        close()
+        res({ code, iss: u.searchParams.get('iss') ?? undefined })
+      })
+    , () => {})
+  })
+  result.catch(() => {}) // the caller awaits it; this keeps an early failure from being reported as unhandled
+  /** Stop waiting: `result` rejects, and the port is released. */
+  const cancel = () => (abort(new Error('Sign-in cancelled.')), close())
+  return { ready, result, close, cancel }
+}

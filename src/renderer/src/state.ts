@@ -70,7 +70,17 @@ async function fake(ch: Channel, args: unknown[]): Promise<any> {
     case 'settings:setContextLimit': return fakeSettings
     case 'agent:compact': return
     case 'mcp:list': case 'mcp:reload': return [...fakeMcp]
-    case 'mcp:add': { const [n, i] = args as [string, { target: string; secrets: { name: string }[] }]; if (n === 'broken') throw new Error('Could not start the server.'); fakeMcp = [...fakeMcp, { name: n, kind: 'command', target: i.target, secretNames: i.secrets.map((x) => x.name), ok: true, tools: [n + '_search', n + '_read'] }]; return [...fakeMcp] }
+    case 'mcp:add': {
+      const [n, i] = args as [string, { target: string; secrets: { name: string }[]; auth?: { type: string } }]
+      if (n === 'broken') throw new Error('Could not start the server.')
+      const a = i.auth?.type ?? 'none'
+      const isUrl = /^https?:/.test(i.target)
+      fakeMcp = [...fakeMcp, { name: n, kind: isUrl ? 'url' : 'command', target: i.target, secretNames: i.secrets.map((x) => x.name), auth: a === 'bearer' ? 'header' : a, signedIn: a === 'oauth' ? false : undefined, needsSignIn: a === 'oauth' ? true : undefined, ok: a !== 'oauth', tools: a === 'oauth' ? [] : [n + '_search', n + '_read'] }]
+      return [...fakeMcp]
+    }
+    case 'mcp:signin': { await new Promise((r) => setTimeout(r, 1500)); fakeMcp = fakeMcp.map((m) => (m.name === args[0] ? { ...m, ok: true, needsSignIn: undefined, signedIn: true, tools: [m.name + '_search', m.name + '_read'] } : m)); return [...fakeMcp] }
+    case 'mcp:cancelsignin': return
+    case 'mcp:signout': fakeMcp = fakeMcp.map((m) => (m.name === args[0] ? { ...m, ok: false, signedIn: false, needsSignIn: true, tools: [] } : m)); return [...fakeMcp]
     case 'mcp:remove': fakeMcp = fakeMcp.filter((m) => m.name !== args[0]); return [...fakeMcp]
     case 'threads:list': return [...fakeThreads]
     case 'threads:create': { const t = { id: crypto.randomUUID(), title: (args[0] as string) ?? 'New task', workspace: s.workspace, model: s.activeModel, updatedAt: Date.now() }; fakeThreads = [t, ...fakeThreads]; return t }

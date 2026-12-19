@@ -95,6 +95,17 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
       agent.invalidate()
       return r
     },
+    'mcp:signin': async (_e, name) => {
+      const r = await mcp.signIn(name)
+      agent.invalidate()
+      return r
+    },
+    'mcp:cancelsignin': (_e, name) => mcp.cancelSignIn(name),
+    'mcp:signout': async (_e, name) => {
+      const r = await mcp.signOut(name)
+      agent.invalidate()
+      return r
+    },
     'mcp:reload': async () => {
       await mcp.reload()
       agent.invalidate()

@@ -54,8 +54,15 @@ export interface ArtifactVersion { id: number; version: number; title: string; a
 export interface Comment { id: number; docId: number; parentId: number | null; quote: string; body: string; author: 'user' | 'agent'; resolved: boolean; createdAt: number }
 
 /** A connected tool server as the interface sees it. Secret values (env, headers) never leave the main process. */
-export interface McpServerInfo { name: string; kind: 'command' | 'url'; target: string; secretNames: string[]; ok?: boolean; tools: string[]; error?: string }
-export interface McpServerInput { target: string; secrets: { name: string; value: string }[] }
+export type McpAuthKind = 'none' | 'header' | 'oauth' | 'client_credentials'
+export interface McpServerInfo { name: string; kind: 'command' | 'url'; target: string; secretNames: string[]; auth: McpAuthKind; /** OAuth only: tokens are stored. */ signedIn?: boolean; /** The server wants the user to sign in. */ needsSignIn?: boolean; ok?: boolean; tools: string[]; error?: string }
+/** How to authenticate a remote server. A bearer token is sent as an Authorization header; the rest use OAuth. */
+export type McpAuthInput =
+  | { type: 'none' }
+  | { type: 'bearer'; token: string }
+  | { type: 'oauth'; clientId?: string; clientSecret?: string; scope?: string }
+  | { type: 'client_credentials'; clientId: string; clientSecret: string; scope?: string; issuer?: string }
+export interface McpServerInput { target: string; secrets: { name: string; value: string }[]; auth?: McpAuthInput }
 
 export type SettingsPatch = Partial<Pick<PublicSettings, 'models' | 'activeModel' | 'permissionMode'>>
 
@@ -72,6 +79,9 @@ export interface IpcInvoke {
   'mcp:add': (name: string, input: McpServerInput) => McpServerInfo[]
   'mcp:remove': (name: string) => McpServerInfo[]
   'mcp:reload': () => McpServerInfo[]
+  'mcp:signin': (name: string) => McpServerInfo[]
+  'mcp:cancelsignin': (name: string) => void
+  'mcp:signout': (name: string) => McpServerInfo[]
   'files:tree': () => FileNode[]
   'files:changes': (threadId: string) => FileChange[]
   'artifacts:list': (threadId: string) => ArtifactSummary[]

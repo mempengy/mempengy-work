@@ -59,16 +59,17 @@ app.whenReady().then(async () => {
 
   if (process.env['PENGY_SPIKE'] === 'ipc') app.setPath('userData', (await import('node:fs')).mkdtempSync(join((await import('node:os')).tmpdir(), 'pengy-ipc-')))
   const dir = app.getPath('userData')
-  const settings = new Settings(dir, {
+  const cipher = {
     available: () => safeStorage.isEncryptionAvailable(),
-    encrypt: (s) => safeStorage.encryptString(s).toString('base64'),
-    decrypt: (b) => safeStorage.decryptString(Buffer.from(b, 'base64'))
-  })
+    encrypt: (s: string) => safeStorage.encryptString(s).toString('base64'),
+    decrypt: (b: string) => safeStorage.decryptString(Buffer.from(b, 'base64'))
+  }
+  const settings = new Settings(dir, cipher)
   threads = new ThreadStore(join(dir, 'pengy.db'))
   const artifacts = new ArtifactStore(threads.db)
   const comments = new CommentStore(threads.db)
   const attachments = new AttachmentStore(join(dir, 'attachments'))
-  const mcp = new McpManager(join(dir, 'mcp.json'))
+  const mcp = new McpManager(join(dir, 'mcp.json'), { cipher, open: (url) => void shell.openExternal(url) })
   mcpManager = mcp
   const agent = new AgentService((id) => resolveModel(id, settings) as any, () => [...browserTools(() => browser), ...artifactTools(artifacts, comments), ...askTools()], new SqliteSaver(threads.db), join(dir, 'spill'), () => settings.contextLimits, () => mcp.tools())
 

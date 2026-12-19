@@ -462,6 +462,16 @@ function ApprovalCard({ b }: { b: Extract<Block, { kind: 'approval' }> }) {
   const [draft, setDraft] = useState(initial)
   const send = (d: Decision[]) => void decide(d)
   const label = { pending: 'Approval needed', approved: 'Approved', rejected: 'Rejected', edited: 'Approved with edits' }[b.status]
+  const enter = useEnter(b.id)
+  // Once decided, it is a record, not a prompt: one quiet line like a tool call, no box.
+  if (!pending)
+    return (
+      <div class={cn(enter, 'flex items-center gap-2 px-1 py-1 text-[13px] text-muted-foreground')}>
+        {b.status === 'rejected' ? <ShieldAlert size={13} class="shrink-0 text-danger/80" /> : <AnimatedCheck class="shrink-0 text-success/70" />}
+        <span class="shrink-0">{label}</span>
+        <span class="min-w-0 flex-1 truncate opacity-80">{b.requests.map((r) => toolMeta(r.call.name, r.call.args).label).join(' · ')}</span>
+      </div>
+    )
   const submitEdit = () => {
     const isCmd = single && typeof single.call.args.command === 'string'
     let args: Record<string, unknown>
@@ -473,13 +483,12 @@ function ApprovalCard({ b }: { b: Extract<Block, { kind: 'approval' }> }) {
     send([{ type: 'edit', args }])
   }
   return (
-    <div class={cn(useEnter(b.id), 'rounded-lg border p-3 transition-colors duration-500', pending ? 'border-warning/50 bg-warning/10' : b.status === 'rejected' ? 'border-danger/40 bg-danger/5' : 'border-success/40 bg-success/5')}>
+    <div class={cn(enter, 'rounded-lg border border-warning/50 bg-warning/10 p-3')}>
       <div class="flex items-center gap-2 font-medium">
-        {pending ? <ShieldAlert size={15} class="text-warning" /> : b.status === 'rejected' ? <ShieldAlert size={15} class="text-danger" /> : <AnimatedCheck size={15} class="text-success" />}
+        <ShieldAlert size={15} class="text-warning" />
         {label}
-        {!pending && <span class="truncate font-mono text-xs font-normal text-muted-foreground">{b.requests.map((r) => toolMeta(r.call.name, r.call.args).label).join(' · ')}</span>}
       </div>
-      <Collapse open={pending}>
+      <Collapse open>
         <div class="space-y-2 pt-2">
           {b.requests.map((r: Request) => {
             return (
