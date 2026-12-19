@@ -1,9 +1,9 @@
 import * as D from '@radix-ui/react-dialog'
 import * as T from '@radix-ui/react-tabs'
-import { AlertCircle, Check, ChevronDown, Cpu, ExternalLink, FolderInput, FolderOpen, KeyRound, LogOut, Plug, Plus, RefreshCw, Puzzle, RotateCw, ScrollText, Search, ShieldCheck, SlidersHorizontal, Sparkles, Store, Trash2, X } from 'lucide-preact'
+import { AlertCircle, Check, ChevronDown, Cpu, ExternalLink, FolderInput, FolderOpen, KeyRound, LogOut, Plug, Plus, RefreshCw, Brain, Puzzle, RotateCw, ScrollText, Search, ShieldCheck, SlidersHorizontal, Sparkles, Store, Trash2, X } from 'lucide-preact'
 import { Fragment, type ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { PROVIDERS, type CatalogPlugin, type InstalledPlugin, type McpServerInfo, type PluginPreview, type PluginsState, type ProjectInstructions, type ProviderId, type SkillInfo } from '../../../shared/ipc'
+import { PROVIDERS, type CatalogPlugin, type InstalledPlugin, type McpServerInfo, type MemoryNote, type PluginPreview, type PluginsState, type ProjectInstructions, type ProviderId, type SkillInfo } from '../../../shared/ipc'
 import { ago, baseName, clearKey, connectOllama, invoke, modelKey, notice, saveKey, settings, settingsOpen, settingsTab, updateSettings } from '@/state'
 import { overlays } from '@/layout'
 import { cn } from '@/lib/utils'
@@ -18,6 +18,7 @@ const TABS = [
   { id: 'connectors', group: 'Capabilities', label: 'Connectors', icon: Plug, blurb: 'Give Pengy more tools by connecting MCP servers.' },
   { id: 'skills', group: 'Capabilities', label: 'Skills', icon: Sparkles, blurb: 'Reusable know-how Pengy picks up when a task calls for it.' },
   { id: 'instructions', group: 'Personalize', label: 'Instructions', icon: ScrollText, blurb: 'Tell Pengy how you like to work. It follows this in every task.' },
+  { id: 'memory', group: 'Personalize', label: 'Memory', icon: Brain, blurb: 'What Pengy has learned about you across tasks. You decide what stays.' },
   { id: 'advanced', group: 'System', label: 'Advanced', icon: SlidersHorizontal, blurb: 'Fine-tune how long conversations are handled.' }
 ] as const
 
@@ -821,6 +822,68 @@ function Instructions() {
   )
 }
 
+function ForgetAll({ onConfirm }: { onConfirm: () => void }) {
+  const [armed, setArmed] = useState(false)
+  useEffect(() => {
+    if (!armed) return
+    const t = setTimeout(() => setArmed(false), 3000)
+    return () => clearTimeout(t)
+  }, [armed])
+  return armed ? (
+    <Button size="sm" variant="danger" onClick={() => (setArmed(false), onConfirm())} onBlur={() => setArmed(false)} autofocus>
+      Confirm: forget everything
+    </Button>
+  ) : (
+    <Button size="sm" variant="ghost" onClick={() => setArmed(true)}>
+      Forget everything
+    </Button>
+  )
+}
+
+function Memory() {
+  const [notes, setNotes] = useState<MemoryNote[] | null>(null)
+  const [err, setErr] = useState('')
+  const run = async (p: Promise<MemoryNote[]>) => {
+    try {
+      setNotes(await p)
+      setErr('')
+    } catch (e) {
+      setErr(errText(e))
+    }
+  }
+  useEffect(() => void run(invoke('memory:list')), [])
+  if (!notes) return <div class="py-6 text-center text-xs text-muted-foreground">{err || 'Loading…'}</div>
+  return (
+    <div class="grid gap-3">
+      {err && <div role="alert" class="rounded-md bg-danger/10 px-2.5 py-2 text-xs text-danger">{err}</div>}
+      {notes.length === 0 ? (
+        <div class="flex flex-col items-center gap-2 rounded-lg border border-dashed px-6 py-10 text-center">
+          <Brain size={22} class="text-muted-foreground" />
+          <div class="text-[13px] font-medium">Nothing remembered yet</div>
+          <div class="max-w-sm text-xs text-muted-foreground">When you tell Pengy something lasting, like how you like answers written, it can keep a short note here. In Ask and Edits modes it asks before saving one.</div>
+        </div>
+      ) : (
+        <>
+          <div class="grid gap-1.5">
+            {notes.map((n) => (
+              <div key={n.id} class="flex items-center gap-3 rounded-lg border bg-card px-3.5 py-2.5">
+                <div class="min-w-0 flex-1">
+                  <div class="select-text text-[13px]">{n.text}</div>
+                  <div class="text-[11px] text-muted-foreground">{ago(n.at)}</div>
+                </div>
+                <ConfirmRemove label="Forget this" onConfirm={() => void run(invoke('memory:remove', n.id))} />
+              </div>
+            ))}
+          </div>
+          <div class="flex justify-end">
+            <ForgetAll onConfirm={() => void run(invoke('memory:clear'))} />
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
 const OFFICIAL = 'anthropics/claude-plugins-official'
 
 const Mark = ({ name }: { name: string }) => (
@@ -1251,6 +1314,7 @@ export function SettingsDialog() {
                 <T.Content value="providers" class="outline-none"><Providers /></T.Content>
                 <T.Content value="models" class="outline-none"><Models /></T.Content>
                 <T.Content value="plugins" class="outline-none"><Plugins /></T.Content>
+                <T.Content value="memory" class="outline-none"><Memory /></T.Content>
                 <T.Content value="connectors" class="outline-none"><Connectors /></T.Content>
                 <T.Content value="skills" class="outline-none"><Skills /></T.Content>
                 <T.Content value="instructions" class="outline-none"><Instructions /></T.Content>

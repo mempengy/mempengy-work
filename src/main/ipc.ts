@@ -13,6 +13,7 @@ import { ChangeTracker, listTree } from './files'
 import type { McpManager } from './agent/mcp'
 import type { SkillStore } from './skills'
 import type { PluginManager } from './plugins'
+import type { MemoryStore } from './memory'
 import { readProject, saveProject } from './instructions'
 import { ProviderError, listModels } from './agent/providers'
 
@@ -26,13 +27,14 @@ interface Deps {
   mcp: McpManager
   skills: SkillStore
   plugins: PluginManager
+  memory: MemoryStore
   getBrowser: () => BrowserManager | undefined
 }
 
 type Handlers = { [K in Channel]: (e: IpcMainInvokeEvent, ...a: Parameters<IpcInvoke[K]>) => ReturnType<IpcInvoke[K]> | Promise<ReturnType<IpcInvoke[K]>> }
 
 /** Registers every channel in the IpcInvoke contract. The mapped type makes a missing handler a compile error. */
-export function registerIpc({ settings, threads, artifacts, comments, attachments, agent, mcp, skills, plugins, getBrowser }: Deps) {
+export function registerIpc({ settings, threads, artifacts, comments, attachments, agent, mcp, skills, plugins, memory, getBrowser }: Deps) {
   // Persist every agent event, then forward it to the window that started the run.
   const tracker = new ChangeTracker()
   const emitter = (e: IpcMainInvokeEvent, threadId: string) => (ev: AgentEvent) => {
@@ -165,6 +167,9 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
       agent.invalidate()
       return r
     },
+    'memory:list': () => memory.list(),
+    'memory:remove': (_e, id) => memory.remove(id),
+    'memory:clear': () => memory.clear(),
     'skills:reveal': () => void shell.openPath(skills.userDir),
     'instructions:setGlobal': (_e, text) => {
       const r = settings.setInstructions(text)

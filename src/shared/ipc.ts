@@ -67,6 +67,7 @@ export type McpAuthInput =
 export interface McpServerInput { target: string; secrets: { name: string; value: string }[]; auth?: McpAuthInput }
 
 /** A skill: a folder with a SKILL.md the agent reads when a task matches its description. */
+export interface MemoryNote { id: number; text: string; at: number }
 export interface SkillInfo { id: string; dir: string; name: string; description: string; source: 'user' | 'project' | 'plugin'; /** For plugin skills: the plugin that brought it. */ plugin?: string; enabled: boolean; error?: string }
 /** A catalog of plugins, kept on GitHub or at a web address. */
 export interface MarketplaceInfo { name: string; source: string; description?: string; owner?: string; pluginCount: number; updatedAt: number }
@@ -112,6 +113,9 @@ export interface IpcInvoke {
   'skills:create': (name: string, description: string, body: string, where: 'user' | 'project') => SkillInfo[]
   'skills:remove': (id: string) => SkillInfo[]
   'skills:reveal': () => void
+  'memory:list': () => MemoryNote[]
+  'memory:remove': (id: number) => MemoryNote[]
+  'memory:clear': () => MemoryNote[]
   'instructions:setGlobal': (text: string) => PublicSettings
   'instructions:project': () => ProjectInstructions | null
   'instructions:saveProject': (content: string) => ProjectInstructions | null

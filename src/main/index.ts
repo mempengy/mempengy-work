@@ -16,6 +16,9 @@ import { SqliteSaver } from './agent/checkpointer'
 import { McpManager } from './agent/mcp'
 import { SkillStore } from './skills'
 import { PluginManager } from './plugins'
+import { MemoryStore, memoryTools } from './memory'
+import { webTools } from './agent/web-tools'
+import { documentTools } from './agent/doc-tools'
 
 let browser: BrowserManager | undefined
 let threads: ThreadStore | undefined
@@ -75,11 +78,12 @@ app.whenReady().then(async () => {
   const plugins = new PluginManager(join(dir, 'plugins'))
   pluginManager = plugins
   const skills = new SkillStore(join(dir, 'skills'), () => settings.workspace, () => settings.disabledSkills, (ids) => settings.setDisabledSkills(ids), () => ({ items: plugins.skillItems(), enabled: (f) => plugins.isEnabled(f) }))
+  const memory = new MemoryStore(join(dir, 'memory.json'))
   const mcp = new McpManager(join(dir, 'mcp.json'), { cipher, open: (url) => void shell.openExternal(url), extra: () => plugins.connectors() })
   mcpManager = mcp
-  const agent = new AgentService((id) => resolveModel(id, settings) as any, () => [...browserTools(() => browser), ...artifactTools(artifacts, comments), ...askTools()], new SqliteSaver(threads.db), join(dir, 'spill'), () => settings.contextLimits, () => mcp.tools(), { instructions: () => settings.instructions, skillSources: () => skills.sources(), userSkillsDir: skills.userDir, pluginsDir: plugins.installedRoot })
+  const agent = new AgentService((id) => resolveModel(id, settings) as any, () => [...browserTools(() => browser), ...artifactTools(artifacts, comments), ...askTools(), ...webTools(), ...documentTools(), ...memoryTools(memory)], new SqliteSaver(threads.db), join(dir, 'spill'), () => settings.contextLimits, () => mcp.tools(), { instructions: () => settings.instructions, memory: () => memory.block(), skillSources: () => skills.sources(), userSkillsDir: skills.userDir, pluginsDir: plugins.installedRoot })
 
-  registerIpc({ settings, threads, artifacts, comments, attachments, agent, mcp, skills, plugins, getBrowser: () => browser })
+  registerIpc({ settings, threads, artifacts, comments, attachments, agent, mcp, skills, plugins, memory, getBrowser: () => browser })
   createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

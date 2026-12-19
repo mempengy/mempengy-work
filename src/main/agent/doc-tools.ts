@@ -1,0 +1,88 @@
+import { tool } from 'langchain'
+import { z } from 'zod'
+import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import { dirname, isAbsolute, relative, resolve } from 'node:path'
+import { extractText, kindOf, MAX_FILE, writeDocx, writeXlsx } from './documents'
+
+const MAX_CHARS = 60_000
+
+/** A path the agent gave, made safe: inside the workspace after links are followed. */
+export function inWorkspace(workspace: string, p: string): string {
+  if (!workspace) throw new Error('No folder is open.')
+  const root = realpathSync(workspace)
+  const abs = resolve(root, isAbsolute(p) && !p.startsWith(root) ? '.' + p : p)
+  const rel = relative(root, abs)
+  if (rel.startsWith('..') || isAbsolute(rel)) throw new Error('That path is outside the folder you are working in.')
+  // Follow links on the part that exists, so a link inside the folder cannot lead out of it.
+  let probe = abs
+  while (!existsSync(probe) && probe !== root) probe = dirname(probe)
+  const real = realpathSync(probe)
+  const back = relative(root, real)
+  if (back.startsWith('..') || isAbsolute(back)) throw new Error('That path is outside the folder you are working in.')
+  return abs
+}
+
+const wsOf = (cfg: any): string => String(cfg?.configurable?.workspace ?? '')
+
+const safe = (f: (a: any, cfg: any) => Promise<string>) => async (a: any, cfg: any): Promise<string> => {
+  try {
+    return await f(a, cfg)
+  } catch (e: any) {
+    return `Error: ${e?.message ?? e}`
+  }
+}
+
+/** Open PDF and Office files, and make Word and Excel files, inside the workspace. */
+export function documentTools() {
+  return [
+    tool(
+      safe(async ({ path, offset }: { path: string; offset?: number }, cfg) => {
+        const abs = inWorkspace(wsOf(cfg), path)
+        const kind = kindOf(abs)
+        if (!kind) throw new Error('Supported files: .pdf, .docx, .xlsx, .pptx. Use read_file for text files.')
+        if (!existsSync(abs)) throw new Error(`No file at ${path}.`)
+        if (statSync(abs).size > MAX_FILE) throw new Error('That file is larger than 30 MB.')
+        const text = await extractText(readFileSync(abs), kind)
+        const from = offset ?? 0
+        const more = text.length > from + MAX_CHARS ? `\n[Showing characters ${from}-${from + MAX_CHARS} of ${text.length}. Call again with offset ${from + MAX_CHARS} for more.]` : ''
+        return text.slice(from, from + MAX_CHARS) + more
+      }),
+      {
+        name: 'read_document',
+        description: 'Read the text of a PDF, Word (.docx), Excel (.xlsx) or PowerPoint (.pptx) file in the workspace. Word headings come back as # lines and tables as rows; Excel comes back as tab-separated rows per sheet with formulas shown; slides are numbered with their notes; PDF pages are numbered. Pictures are not read. Long files continue with offset.',
+        schema: z.object({ path: z.string().describe('Path of the file, relative to the workspace.'), offset: z.number().int().min(0).optional() })
+      }
+    ),
+    tool(
+      safe(async ({ path, markdown }: { path: string; markdown: string }, cfg) => {
+        const abs = inWorkspace(wsOf(cfg), path.endsWith('.docx') ? path : path + '.docx')
+        mkdirSync(dirname(abs), { recursive: true })
+        writeFileSync(abs, await writeDocx(markdown))
+        return `Wrote ${relative(realpathSync(wsOf(cfg)), abs)} (${markdown.length} characters of content).`
+      }),
+      {
+        name: 'write_docx',
+        description: 'Create a Word (.docx) file in the workspace from Markdown: headings (#), paragraphs, bullet and numbered lists, tables, **bold**, *italic* and `code`. Use it when the user wants a Word file to send or print; for reading and editing together, use an artifact. Replaces a file with the same name.',
+        schema: z.object({ path: z.string().describe('Where to save it, relative to the workspace, like reports/summary.docx.'), markdown: z.string().min(1) })
+      }
+    ),
+    tool(
+      safe(async ({ path, sheets }: { path: string; sheets: { name: string; rows: (string | number | boolean | null)[][] }[] }, cfg) => {
+        const abs = inWorkspace(wsOf(cfg), path.endsWith('.xlsx') ? path : path + '.xlsx')
+        mkdirSync(dirname(abs), { recursive: true })
+        writeFileSync(abs, await writeXlsx(sheets))
+        return `Wrote ${relative(realpathSync(wsOf(cfg)), abs)} with ${sheets.length} sheet${sheets.length === 1 ? '' : 's'}.`
+      }),
+      {
+        name: 'write_xlsx',
+        description: 'Create an Excel (.xlsx) file in the workspace. Each sheet is a list of rows; the first row is the bold header. Numbers stay numbers. A text cell that starts with = is a formula, like "=SUM(B2:B9)". Replaces a file with the same name.',
+        schema: z.object({
+          path: z.string().describe('Where to save it, relative to the workspace.'),
+          sheets: z.array(z.object({ name: z.string(), rows: z.array(z.array(z.union([z.string(), z.number(), z.boolean(), z.null()]))) })).min(1).max(20)
+        })
+      }
+    )
+  ]
+}
+
+

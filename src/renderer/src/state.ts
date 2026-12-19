@@ -8,7 +8,7 @@ export const settings = signal<PublicSettings | null>(null)
 export const threads = signal<ThreadRow[]>([])
 export const activeId = signal<string | null>(null)
 export const settingsOpen = signal(false)
-export const settingsTab = signal<'providers' | 'models' | 'plugins' | 'connectors' | 'skills' | 'instructions' | 'advanced'>('providers')
+export const settingsTab = signal<'providers' | 'models' | 'plugins' | 'connectors' | 'skills' | 'memory' | 'instructions' | 'advanced'>('providers')
 export const notice = signal<string | null>(null)
 
 // --- Backend: the Electron bridge, or an in-memory stand-in so the UI is usable in a plain browser tab. ---
@@ -36,6 +36,7 @@ const FAKE_PLUGINS = [
 ].map(([name, description, category, author, version]) => ({ key: `${name}@official`, name, displayName: undefined, marketplace: 'official', description, category, author, version, installed: false, updateAvailable: false }))
 let fakePlugins: any = { marketplaces: [], catalog: [], installed: [] }
 const fakeSnap = () => ({ marketplaces: [...fakePlugins.marketplaces], catalog: fakePlugins.catalog.map((c: any) => ({ ...c, installed: fakePlugins.installed.some((i: any) => i.key === c.key), unsupported: c.name === 'deploy-helper' ? 'Hosted outside GitHub, which Pengy cannot fetch yet.' : undefined })), installed: [...fakePlugins.installed] })
+let fakeMemory: { id: number; text: string; at: number }[] = [{ id: 1, text: 'Prefers short answers, British English', at: Date.now() - 86400000 }, { id: 2, text: 'Works in the finance team at Acme', at: Date.now() - 3600000 }]
 let fakeMcp: any[] = []
 let fakeSkills: any[] = [
   { id: 'user:weekly-report', dir: 'weekly-report', name: 'weekly-report', description: 'Use when the user asks for a weekly status report: lead with wins, then risks, then next steps.', source: 'user', enabled: true },
@@ -126,6 +127,9 @@ async function fake(ch: Channel, args: unknown[]): Promise<any> {
     case 'skills:create': { const [n, d, , w] = args as [string, string, string, string]; fakeSkills = [...fakeSkills, { id: `${w}:${n}`, dir: n, name: n, description: d, source: w, enabled: true }]; return [...fakeSkills] }
     case 'skills:remove': fakeSkills = fakeSkills.filter((k) => k.id !== args[0]); return [...fakeSkills]
     case 'skills:reveal': return
+    case 'memory:list': return fakeMemory
+    case 'memory:remove': fakeMemory = fakeMemory.filter((n) => n.id !== args[0]); return fakeMemory
+    case 'memory:clear': fakeMemory = []; return fakeMemory
     case 'instructions:setGlobal': s.instructions = args[0] as string; return { ...s }
     case 'instructions:project': return { ...fakeProjectMd }
     case 'instructions:saveProject': fakeProjectMd = { ...fakeProjectMd, exists: true, content: args[0] as string }; return { ...fakeProjectMd }
