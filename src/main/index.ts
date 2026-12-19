@@ -15,10 +15,12 @@ import { Settings } from './settings'
 import { SqliteSaver } from './agent/checkpointer'
 import { McpManager } from './agent/mcp'
 import { SkillStore } from './skills'
+import { PluginManager } from './plugins'
 
 let browser: BrowserManager | undefined
 let threads: ThreadStore | undefined
 let mcpManager: McpManager | undefined
+let pluginManager: PluginManager | undefined
 
 function createWindow(): void {
   const win = new BrowserWindow({
@@ -70,12 +72,14 @@ app.whenReady().then(async () => {
   const artifacts = new ArtifactStore(threads.db)
   const comments = new CommentStore(threads.db)
   const attachments = new AttachmentStore(join(dir, 'attachments'))
-  const skills = new SkillStore(join(dir, 'skills'), () => settings.workspace, () => settings.disabledSkills, (ids) => settings.setDisabledSkills(ids))
-  const mcp = new McpManager(join(dir, 'mcp.json'), { cipher, open: (url) => void shell.openExternal(url) })
+  const plugins = new PluginManager(join(dir, 'plugins'))
+  pluginManager = plugins
+  const skills = new SkillStore(join(dir, 'skills'), () => settings.workspace, () => settings.disabledSkills, (ids) => settings.setDisabledSkills(ids), () => ({ items: plugins.skillItems(), enabled: (f) => plugins.isEnabled(f) }))
+  const mcp = new McpManager(join(dir, 'mcp.json'), { cipher, open: (url) => void shell.openExternal(url), extra: () => plugins.connectors() })
   mcpManager = mcp
-  const agent = new AgentService((id) => resolveModel(id, settings) as any, () => [...browserTools(() => browser), ...artifactTools(artifacts, comments), ...askTools()], new SqliteSaver(threads.db), join(dir, 'spill'), () => settings.contextLimits, () => mcp.tools(), { instructions: () => settings.instructions, skillSources: () => skills.sources(), userSkillsDir: skills.userDir })
+  const agent = new AgentService((id) => resolveModel(id, settings) as any, () => [...browserTools(() => browser), ...artifactTools(artifacts, comments), ...askTools()], new SqliteSaver(threads.db), join(dir, 'spill'), () => settings.contextLimits, () => mcp.tools(), { instructions: () => settings.instructions, skillSources: () => skills.sources(), userSkillsDir: skills.userDir, pluginsDir: plugins.installedRoot })
 
-  registerIpc({ settings, threads, artifacts, comments, attachments, agent, mcp, skills, getBrowser: () => browser })
+  registerIpc({ settings, threads, artifacts, comments, attachments, agent, mcp, skills, plugins, getBrowser: () => browser })
   createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
@@ -85,6 +89,7 @@ app.whenReady().then(async () => {
 app.on('before-quit', () => {
   threads?.close()
   void mcpManager?.close()
+  pluginManager?.dispose()
 })
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import { Sidebar } from './components/Sidebar'
 import { Chat } from './components/Chat'
-import { paneOpen } from './layout'
+import { paneOpen, setPane } from './layout'
 import { RightPane } from './components/RightPane'
 import { activeId, initState, notice, settingsOpen } from './state'
 import { connectAgent, ensureLoaded } from './agent'
@@ -21,7 +21,7 @@ export function App() {
     const onKey = (e: KeyboardEvent) => {
       if (!e.metaKey) return
       if (e.key === 'b') setSidebar((v) => !v)
-      if (e.key === '\\') paneOpen.value = !paneOpen.value
+      if (e.key === '\\') setPane(activeId.value, !paneOpen.value)
     }
     addEventListener('keydown', onKey)
     return () => {
@@ -41,7 +41,7 @@ export function App() {
         sidebarOpen={sidebarOpen}
         paneOpen={paneOpen.value}
         onToggleSidebar={() => setSidebar((v) => !v)}
-        onTogglePane={() => (paneOpen.value = !paneOpen.value)}
+        onTogglePane={() => setPane(activeId.value, !paneOpen.value)}
       />
       <RightPane open={paneOpen.value} dark={dark} sidebarOpen={sidebarOpen} />
       <SettingsDialog />

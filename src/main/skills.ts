@@ -2,6 +2,7 @@ import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rm
 import { basename, join, resolve } from 'node:path'
 import { parseSkillMetadata } from 'deepagents'
 import type { SkillInfo } from '../shared/ipc'
+import { PLUGIN_SKILLS_ROUTE, type PluginSkill } from './plugins'
 
 /** Where the agent sees skills: user ones through a route into app data, project ones inside the workspace. */
 export const USER_SKILLS_ROUTE = '/skills/user/'
@@ -41,7 +42,9 @@ export class SkillStore {
     readonly userDir: string,
     private getWorkspace: () => string | null,
     private getDisabled: () => string[],
-    private setDisabled: (ids: string[]) => void
+    private setDisabled: (ids: string[]) => void,
+    /** Skills that installed plugins bring, and whether each plugin is on. */
+    private plugins: () => { items: PluginSkill[]; enabled: (folder: string) => boolean } = () => ({ items: [], enabled: () => false })
   ) {
     mkdirSync(userDir, { recursive: true })
   }
@@ -65,15 +68,25 @@ export class SkillStore {
     return out.sort((a, b) => a.name.localeCompare(b.name))
   }
 
+  private pluginSkills(): SkillInfo[] {
+    const { items, enabled } = this.plugins()
+    return items.map((k) => {
+      const id = `plugin:${k.folder}:${k.dir}`
+      return { id, dir: k.dir, source: 'plugin' as const, plugin: k.plugin, name: k.name, description: k.description, enabled: enabled(k.folder) && !this.getDisabled().includes(id) }
+    })
+  }
+
   list(): SkillInfo[] {
     const ws = this.getWorkspace()
-    return [...(ws ? this.scan(join(ws, PROJECT_SKILLS_DIR), 'project') : []), ...this.scan(this.userDir, 'user')]
+    return [...(ws ? this.scan(join(ws, PROJECT_SKILLS_DIR), 'project') : []), ...this.scan(this.userDir, 'user'), ...this.pluginSkills()]
   }
 
   /** Paths for the agent, one per enabled skill. Project skills come last, so they win over a user skill of the same name. */
   sources(): string[] {
     const on = this.list().filter((s) => s.enabled)
-    return [...on.filter((s) => s.source === 'user').map((s) => `${USER_SKILLS_ROUTE}${s.dir}/`), ...on.filter((s) => s.source === 'project').map((s) => `/${PROJECT_SKILLS_DIR}/${s.dir}/`)]
+    const byId = new Map(this.plugins().items.map((k) => [`plugin:${k.folder}:${k.dir}`, k]))
+    // Later sources win on a name clash: plugins first, then yours, then the folder's.
+    return [...on.filter((s) => s.source === 'plugin').map((s) => `${PLUGIN_SKILLS_ROUTE}${byId.get(s.id)!.folder}/${byId.get(s.id)!.rel}/`), ...on.filter((s) => s.source === 'user').map((s) => `${USER_SKILLS_ROUTE}${s.dir}/`), ...on.filter((s) => s.source === 'project').map((s) => `/${PROJECT_SKILLS_DIR}/${s.dir}/`)]
   }
 
   toggle(id: string, enabled: boolean) {
@@ -85,6 +98,7 @@ export class SkillStore {
   }
 
   private pathOf(id: string): string {
+    if (id.startsWith('plugin:')) throw new Error('This skill comes from a plugin. Manage it in Plugins.')
     const [source, dir] = id.split(':')
     const ws = this.getWorkspace()
     if ((source !== 'user' && source !== 'project') || !dir || !NAME.test(dir)) throw new Error('Unknown skill.')
@@ -93,6 +107,10 @@ export class SkillStore {
   }
 
   read(id: string): string {
+    if (id.startsWith('plugin:')) {
+      const k = this.plugins().items.find((x) => `plugin:${x.folder}:${x.dir}` === id)
+      return k && existsSync(k.file) ? readFileSync(k.file, 'utf8').slice(0, 20_000) : ''
+    }
     const f = join(this.pathOf(id), 'SKILL.md')
     return existsSync(f) ? readFileSync(f, 'utf8').slice(0, 20_000) : ''
   }

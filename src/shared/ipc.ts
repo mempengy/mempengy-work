@@ -57,7 +57,7 @@ export interface Comment { id: number; docId: number; parentId: number | null; q
 
 /** A connected tool server as the interface sees it. Secret values (env, headers) never leave the main process. */
 export type McpAuthKind = 'none' | 'header' | 'oauth' | 'client_credentials'
-export interface McpServerInfo { name: string; kind: 'command' | 'url'; target: string; secretNames: string[]; auth: McpAuthKind; /** OAuth only: tokens are stored. */ signedIn?: boolean; /** The server wants the user to sign in. */ needsSignIn?: boolean; ok?: boolean; tools: string[]; error?: string }
+export interface McpServerInfo { name: string; /** Set when a plugin brought this connector; it is managed from Plugins. */ plugin?: string; kind: 'command' | 'url'; target: string; secretNames: string[]; auth: McpAuthKind; /** OAuth only: tokens are stored. */ signedIn?: boolean; /** The server wants the user to sign in. */ needsSignIn?: boolean; ok?: boolean; tools: string[]; error?: string }
 /** How to authenticate a remote server. A bearer token is sent as an Authorization header; the rest use OAuth. */
 export type McpAuthInput =
   | { type: 'none' }
@@ -67,7 +67,15 @@ export type McpAuthInput =
 export interface McpServerInput { target: string; secrets: { name: string; value: string }[]; auth?: McpAuthInput }
 
 /** A skill: a folder with a SKILL.md the agent reads when a task matches its description. */
-export interface SkillInfo { id: string; dir: string; name: string; description: string; source: 'user' | 'project'; enabled: boolean; error?: string }
+export interface SkillInfo { id: string; dir: string; name: string; description: string; source: 'user' | 'project' | 'plugin'; /** For plugin skills: the plugin that brought it. */ plugin?: string; enabled: boolean; error?: string }
+/** A catalog of plugins, kept on GitHub or at a web address. */
+export interface MarketplaceInfo { name: string; source: string; description?: string; owner?: string; pluginCount: number; updatedAt: number }
+export interface CatalogPlugin { key: string; name: string; displayName?: string; marketplace: string; description: string; category?: string; author?: string; version?: string; homepage?: string; tags?: string[]; installed: boolean; updateAvailable: boolean; /** Why Pengy cannot install it, if it cannot. */ unsupported?: string }
+export interface InstalledPlugin { key: string; name: string; displayName?: string; marketplace: string; version?: string; enabled: boolean; description?: string; author?: string; installedAt: number; skills: number; connectors: number }
+export interface PluginsState { marketplaces: MarketplaceInfo[]; catalog: CatalogPlugin[]; installed: InstalledPlugin[] }
+/** What a plugin contains, shown before anything is installed. `fingerprint` ties the install to exactly this. */
+export interface PluginPreview { key: string; name: string; displayName?: string; description: string; version?: string; author?: string; homepage?: string; installedVersion?: string; skills: { name: string; description: string }[]; connectors: { name: string; kind: 'command' | 'url'; target: string }[]; unsupported: string[]; warnings: string[]; fingerprint: string }
+
 export interface ProjectInstructions { path: string; exists: boolean; content: string }
 
 export type SettingsPatch = Partial<Pick<PublicSettings, 'models' | 'activeModel' | 'permissionMode'>>
@@ -88,6 +96,15 @@ export interface IpcInvoke {
   'mcp:signin': (name: string) => McpServerInfo[]
   'mcp:cancelsignin': (name: string) => void
   'mcp:signout': (name: string) => McpServerInfo[]
+  'plugins:state': () => PluginsState
+  'plugins:addMarketplace': (input: string) => PluginsState
+  'plugins:refreshMarketplace': (name: string) => PluginsState
+  'plugins:removeMarketplace': (name: string) => PluginsState
+  'plugins:inspect': (key: string) => PluginPreview
+  'plugins:install': (key: string, fingerprint: string) => PluginsState
+  'plugins:discard': (key: string) => void
+  'plugins:toggle': (key: string, enabled: boolean) => PluginsState
+  'plugins:uninstall': (key: string) => PluginsState
   'skills:list': () => SkillInfo[]
   'skills:toggle': (id: string, enabled: boolean) => SkillInfo[]
   'skills:read': (id: string) => string

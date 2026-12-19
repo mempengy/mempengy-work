@@ -2,7 +2,7 @@ import { signal } from '@preact/signals'
 import { useEffect } from 'preact/hooks'
 import { activeId, invoke } from '@/state'
 import { artifactTick } from '@/components/ArtifactEditor'
-import { paneOpen } from '@/layout'
+import { focusPane, setPane } from '@/layout'
 import { hasLayout, layoutOf, openTab, pruneTabs } from '@/tabs'
 import type { ArtifactSummary } from '../../shared/ipc'
 
@@ -32,6 +32,7 @@ export function useDocSync() {
       docList.value = []
       return
     }
+    focusPane(id) // show the pane the way this task left it
     let dead = false
     void invoke('artifacts:list', id).then((list) => {
       if (dead) return
@@ -42,13 +43,12 @@ export function useDocSync() {
       pruneTabs(id, new Set(list.map((d) => d.id)))
       if (switched) {
         if (!hasLayout(id) && list.length) openTab(id, { k: 'doc', id: [...list].sort((a, b) => b.updatedAt - a.updatedAt)[0].id })
-        paneOpen.value = layoutOf(id).open.length > 0
         return
       }
       const changed = list.filter((d) => !prev.has(d.id) || d.updatedAt > prev.get(d.id)!).sort((a, b) => b.updatedAt - a.updatedAt)[0]
       if (changed) {
         openTab(id, { k: 'doc', id: changed.id })
-        paneOpen.value = true
+        setPane(id, true)
       }
     })
     return () => void (dead = true)

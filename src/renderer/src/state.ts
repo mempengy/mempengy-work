@@ -8,7 +8,7 @@ export const settings = signal<PublicSettings | null>(null)
 export const threads = signal<ThreadRow[]>([])
 export const activeId = signal<string | null>(null)
 export const settingsOpen = signal(false)
-export const settingsTab = signal<'providers' | 'models' | 'connectors' | 'skills' | 'instructions' | 'advanced'>('providers')
+export const settingsTab = signal<'providers' | 'models' | 'plugins' | 'connectors' | 'skills' | 'instructions' | 'advanced'>('providers')
 export const notice = signal<string | null>(null)
 
 // --- Backend: the Electron bridge, or an in-memory stand-in so the UI is usable in a plain browser tab. ---
@@ -24,6 +24,18 @@ const fakeSettings: PublicSettings = {
   instructions: '',
   encryptionAvailable: true
 }
+const FAKE_PLUGINS = [
+  ['pr-review', 'Review pull requests the way your team does', 'development', 'Acme', '1.2.0'],
+  ['postgres', 'Query and explore PostgreSQL databases', 'database', 'Supabase', '0.9.1'],
+  ['sentry', 'Look into errors and releases in Sentry', 'monitoring', 'Sentry', '2.0.0'],
+  ['notion-notes', 'Search and write pages in Notion', 'productivity', 'Notion', '1.0.3'],
+  ['figma-handoff', 'Pull design details from Figma into code', 'design', 'Figma', '1.4.0'],
+  ['security-scan', 'Audit dependencies and flag known vulnerabilities', 'security', 'Snyk', '3.1.0'],
+  ['deploy-helper', 'Plan and check deployments', 'deployment', 'Acme', '0.5.0'],
+  ['agent-sdk-dev', 'Commands and agents for building with the Agent SDK', 'development', 'Anthropic', '1.0.0']
+].map(([name, description, category, author, version]) => ({ key: `${name}@official`, name, displayName: undefined, marketplace: 'official', description, category, author, version, installed: false, updateAvailable: false }))
+let fakePlugins: any = { marketplaces: [], catalog: [], installed: [] }
+const fakeSnap = () => ({ marketplaces: [...fakePlugins.marketplaces], catalog: fakePlugins.catalog.map((c: any) => ({ ...c, installed: fakePlugins.installed.some((i: any) => i.key === c.key), unsupported: c.name === 'deploy-helper' ? 'Hosted outside GitHub, which Pengy cannot fetch yet.' : undefined })), installed: [...fakePlugins.installed] })
 let fakeMcp: any[] = []
 let fakeSkills: any[] = [
   { id: 'user:weekly-report', dir: 'weekly-report', name: 'weekly-report', description: 'Use when the user asks for a weekly status report: lead with wins, then risks, then next steps.', source: 'user', enabled: true },
@@ -88,6 +100,25 @@ async function fake(ch: Channel, args: unknown[]): Promise<any> {
     case 'mcp:signin': { await new Promise((r) => setTimeout(r, 1500)); fakeMcp = fakeMcp.map((m) => (m.name === args[0] ? { ...m, ok: true, needsSignIn: undefined, signedIn: true, tools: [m.name + '_search', m.name + '_read'] } : m)); return [...fakeMcp] }
     case 'mcp:cancelsignin': return
     case 'mcp:signout': fakeMcp = fakeMcp.map((m) => (m.name === args[0] ? { ...m, ok: false, signedIn: false, needsSignIn: true, tools: [] } : m)); return [...fakeMcp]
+    case 'plugins:state': return fakeSnap()
+    case 'plugins:addMarketplace': {
+      await new Promise((r) => setTimeout(r, 900))
+      if (/bad/.test(args[0] as string)) throw new Error('No .claude-plugin/marketplace.json in that repository.')
+      fakePlugins = { ...fakePlugins, marketplaces: [{ name: 'official', source: args[0] as string, description: 'Directory of popular extensions', owner: 'Anthropic', pluginCount: FAKE_PLUGINS.length, updatedAt: Date.now() }], catalog: FAKE_PLUGINS }
+      return fakeSnap()
+    }
+    case 'plugins:refreshMarketplace': await new Promise((r) => setTimeout(r, 700)); fakePlugins.marketplaces = fakePlugins.marketplaces.map((m: any) => ({ ...m, updatedAt: Date.now() })); return fakeSnap()
+    case 'plugins:removeMarketplace': fakePlugins = { ...fakePlugins, marketplaces: [], catalog: [] }; return fakeSnap()
+    case 'plugins:inspect': {
+      await new Promise((r) => setTimeout(r, 800))
+      const n = String(args[0]).split('@')[0]
+      const mcpy = n === 'postgres' || n === 'sentry' || n === 'notion-notes'
+      return { key: args[0], name: n, description: FAKE_PLUGINS.find((p) => p.name === n)?.description ?? '', version: '1.2.0', author: 'Acme', homepage: 'https://example.com', skills: n === 'agent-sdk-dev' ? [] : [{ name: n + '-guide', description: 'How to work with ' + n + ' the way this team does it.' }, { name: n + '-checklist', description: 'A short checklist to run before you finish.' }], connectors: mcpy ? [{ name: n, kind: n === 'sentry' ? 'url' : 'command', target: n === 'sentry' ? 'https://mcp.sentry.dev/mcp' : 'npx -y @modelcontextprotocol/server-' + n }] : [], unsupported: n === 'agent-sdk-dev' ? ['1 command', '2 agents'] : n === 'pr-review' ? ['hooks'] : [], warnings: n === 'agent-sdk-dev' ? ['Nothing in this plugin works in Pengy yet.'] : [], fingerprint: 'fp-' + n }
+    }
+    case 'plugins:install': { await new Promise((r) => setTimeout(r, 600)); const c = fakePlugins.catalog.find((x: any) => x.key === args[0]); fakePlugins.installed = [...fakePlugins.installed.filter((i: any) => i.key !== args[0]), { key: c.key, name: c.name, marketplace: 'official', version: c.version, enabled: true, description: c.description, author: c.author, installedAt: Date.now(), skills: 2, connectors: c.name === 'sentry' || c.name === 'postgres' || c.name === 'notion-notes' ? 1 : 0 }]; return fakeSnap() }
+    case 'plugins:discard': return
+    case 'plugins:toggle': fakePlugins.installed = fakePlugins.installed.map((i: any) => (i.key === args[0] ? { ...i, enabled: args[1] } : i)); return fakeSnap()
+    case 'plugins:uninstall': fakePlugins.installed = fakePlugins.installed.filter((i: any) => i.key !== args[0]); return fakeSnap()
     case 'skills:list': return [...fakeSkills]
     case 'skills:toggle': fakeSkills = fakeSkills.map((k) => (k.id === args[0] ? { ...k, enabled: args[1] } : k)); return [...fakeSkills]
     case 'skills:read': return `---\nname: ${String(args[0]).split(':')[1]}\ndescription: Example\n---\n\n# Steps\n\n1. Gather the facts.\n2. Draft.\n3. Review.\n`

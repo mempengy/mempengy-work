@@ -65,16 +65,18 @@ export class McpManager {
   private oauth: OAuthStore
   private open: (url: string) => void
   private port: number
+  private extra: () => Record<string, McpServerConfig & { plugin: string }>
   private flows = new Map<string, () => void>()
 
   /** `open` sends the user to a sign-in page (the system browser in the app). */
   constructor(
     private file: string,
-    opts: { cipher?: Cipher; open?: (url: string) => void; port?: number } = {}
+    opts: { cipher?: Cipher; open?: (url: string) => void; port?: number; /** Connectors that installed plugins bring, with the plugin that owns each. */ extra?: () => Record<string, McpServerConfig & { plugin: string }> } = {}
   ) {
     this.oauth = new OAuthStore(join(dirname(file), 'mcp-oauth.json'), opts.cipher ?? { available: () => false, encrypt: (x) => x, decrypt: (x) => x })
     this.open = opts.open ?? (() => {})
     this.port = opts.port ?? OAUTH_PORT
+    this.extra = opts.extra ?? (() => ({}))
   }
 
   /** What to put in the connection for a remote server: its headers, plus an auth provider for OAuth. */
@@ -116,8 +118,15 @@ export class McpManager {
   }
   private clients?: MultiServerMCPClient[]
 
-  private config(): Record<string, McpServerConfig> {
+  /** Only what the user added by hand: this is what gets written back to mcp.json. */
+  private fileConfig(): Record<string, McpServerConfig> {
     return existsSync(this.file) ? parseMcpConfig(readFileSync(this.file, 'utf8')) : {}
+  }
+
+  /** Everything in use: the user's own, then those from enabled plugins (a plugin never replaces one of the user's). */
+  private config(): Record<string, McpServerConfig> {
+    const plugins = Object.fromEntries(Object.entries(this.extra()).map(([n, { plugin: _p, ...c }]) => [n, c as McpServerConfig]))
+    return { ...plugins, ...this.fileConfig() }
   }
 
   private write(servers: Record<string, McpServerConfig>) {
@@ -135,6 +144,7 @@ export class McpManager {
       const kind = !url ? 'none' : c.auth?.type ?? (Object.keys(c.headers ?? {}).length ? 'header' : 'none')
       return {
         name,
+        plugin: this.fileConfig()[name] ? undefined : this.extra()[name]?.plugin,
         kind: url ? 'url' : 'command',
         target: url ? c.url : [c.command, ...(c.args ?? [])].join(' '),
         secretNames: Object.keys((url ? c.headers : c.env) ?? {}),
@@ -150,8 +160,8 @@ export class McpManager {
 
   async save(name: string, input: McpServerInput): Promise<McpServerInfo[]> {
     if (!/^[A-Za-z0-9-]{1,32}$/.test(name)) throw new Error('Name: letters, digits and dashes only (max 32).')
-    const servers = this.config()
-    if (servers[name]) throw new Error(`There is already a server called ${name}.`)
+    const servers = this.fileConfig()
+    if (servers[name] || this.config()[name]) throw new Error(`There is already a server called ${name}.`)
     const t = input.target.trim()
     if (!t) throw new Error('Enter a command or a URL.')
     const pairs = Object.fromEntries(input.secrets.filter((p) => p.name.trim()).map((p) => [p.name.trim(), p.value]))
@@ -182,7 +192,9 @@ export class McpManager {
   }
 
   async remove(name: string): Promise<McpServerInfo[]> {
-    const servers = this.config()
+    const owner = this.extra()[name]?.plugin
+    if (owner && !this.fileConfig()[name]) throw new Error(`This connector comes from the ${owner} plugin. Turn the plugin off or uninstall it in Plugins.`)
+    const servers = this.fileConfig()
     delete servers[name]
     this.write(servers)
     this.oauth.clear(name)

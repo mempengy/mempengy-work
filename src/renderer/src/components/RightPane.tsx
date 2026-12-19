@@ -24,7 +24,7 @@ import { activeId, baseName, invoke, settings } from '@/state'
 import { filesTick, stateOf } from '@/agent'
 import { diffLines } from '@/lib/diff'
 import type { FileChange, FileNode } from '../../../shared/ipc'
-import { CHAT_MIN, clamp, dragging, overlays, PANE, paneOpen, paneW, sidebarW } from '@/layout'
+import { CHAT_MIN, clamp, dragging, overlays, PANE, paneOpen, paneW, setPane, sidebarW } from '@/layout'
 import { docList, useDocSync } from '@/docs'
 import { browserInfo, browserLabel, closeBrowserView, navigateTab } from '@/browser'
 import { activateTab, closeTab, keyOf, layoutOf, openTab, reopenTab, type Tab } from '@/tabs'
@@ -294,6 +294,15 @@ export function RightPane({ open, dark, sidebarOpen }: { open: boolean; dark: bo
       el.scrollIntoView?.({ inline: 'nearest', block: 'nearest', behavior: 'smooth' })
     } else setInd((i) => ({ ...i, w: 0 }))
   }, [lay.active, lay.open.length, docList.value, w])
+
+  // Closing the last tab collapses the pane at once, however the tab went (the x, a deleted document, the agent closing a page).
+  // Only that transition does: opening an empty pane by hand to pick a tab must keep working.
+  const count = useRef<{ id: string | null; n: number }>({ id, n: lay.open.length })
+  useEffect(() => {
+    const prev = count.current
+    count.current = { id, n: lay.open.length }
+    if (prev.id === id && prev.n > 0 && lay.open.length === 0) setPane(id, false)
+  }, [id, lay.open.length])
 
   // Shift+Cmd+T brings back the last closed tab, like a browser.
   useEffect(() => {

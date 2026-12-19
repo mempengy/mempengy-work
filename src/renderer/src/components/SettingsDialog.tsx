@@ -1,10 +1,10 @@
 import * as D from '@radix-ui/react-dialog'
 import * as T from '@radix-ui/react-tabs'
-import { AlertCircle, Check, ChevronDown, Cpu, ExternalLink, FolderInput, FolderOpen, KeyRound, LogOut, Plug, Plus, RefreshCw, ScrollText, ShieldCheck, SlidersHorizontal, Sparkles, Trash2, X } from 'lucide-preact'
+import { AlertCircle, Check, ChevronDown, Cpu, ExternalLink, FolderInput, FolderOpen, KeyRound, LogOut, Plug, Plus, RefreshCw, Puzzle, RotateCw, ScrollText, Search, ShieldCheck, SlidersHorizontal, Sparkles, Store, Trash2, X } from 'lucide-preact'
 import { Fragment, type ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { PROVIDERS, type McpServerInfo, type ProjectInstructions, type ProviderId, type SkillInfo } from '../../../shared/ipc'
-import { baseName, clearKey, connectOllama, invoke, modelKey, notice, saveKey, settings, settingsOpen, settingsTab, updateSettings } from '@/state'
+import { PROVIDERS, type CatalogPlugin, type InstalledPlugin, type McpServerInfo, type PluginPreview, type PluginsState, type ProjectInstructions, type ProviderId, type SkillInfo } from '../../../shared/ipc'
+import { ago, baseName, clearKey, connectOllama, invoke, modelKey, notice, saveKey, settings, settingsOpen, settingsTab, updateSettings } from '@/state'
 import { overlays } from '@/layout'
 import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
@@ -14,6 +14,7 @@ const field = 'h-9 w-full rounded-md border bg-card px-3 text-[13px] outline-non
 const TABS = [
   { id: 'providers', group: 'Models', label: 'Providers', icon: KeyRound, blurb: 'Connect the services that supply models. Keys never leave this Mac.' },
   { id: 'models', group: 'Models', label: 'Models', icon: Cpu, blurb: 'Choose which model Pengy uses by default.' },
+  { id: 'plugins', group: 'Capabilities', label: 'Plugins', icon: Puzzle, blurb: 'Add-ons from marketplaces: skills and connectors in one install.' },
   { id: 'connectors', group: 'Capabilities', label: 'Connectors', icon: Plug, blurb: 'Give Pengy more tools by connecting MCP servers.' },
   { id: 'skills', group: 'Capabilities', label: 'Skills', icon: Sparkles, blurb: 'Reusable know-how Pengy picks up when a task calls for it.' },
   { id: 'instructions', group: 'Personalize', label: 'Instructions', icon: ScrollText, blurb: 'Tell Pengy how you like to work. It follows this in every task.' },
@@ -404,7 +405,7 @@ function Connectors() {
                     <LogOut size={13} /> Sign out
                   </Button>
                 ) : null}
-                <ConfirmRemove label={`Remove ${m.name}`} disabled={busy || waiting} onConfirm={() => void run(invoke('mcp:remove', m.name))} />
+                {m.plugin ? <span class="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground" title="Manage it in Plugins">Plugin: {m.plugin}</span> : <ConfirmRemove label={`Remove ${m.name}`} disabled={busy || waiting} onConfirm={() => void run(invoke('mcp:remove', m.name))} />}
               </>
             }
           >
@@ -565,7 +566,7 @@ function Switch({ on, onChange, label, disabled }: { on: boolean; onChange: (v: 
 
 const area = 'w-full resize-y rounded-md border bg-card px-3 py-2 text-[13px] leading-relaxed outline-none transition-shadow placeholder:text-muted-foreground/70 focus:ring-2 focus:ring-ring'
 
-function SkillRow({ k, busy, onToggle, onRemove }: { k: SkillInfo; busy: boolean; onToggle: (on: boolean) => void; onRemove: () => void }) {
+function SkillRow({ k, busy, onToggle, onRemove }: { k: SkillInfo; busy: boolean; onToggle: (on: boolean) => void; onRemove?: () => void }) {
   const [open, setOpen] = useState(false)
   const [body, setBody] = useState<string | null>(null)
   const toggleOpen = () => {
@@ -584,7 +585,7 @@ function SkillRow({ k, busy, onToggle, onRemove }: { k: SkillInfo; busy: boolean
         </button>
         <div class="flex shrink-0 items-center gap-2 pt-0.5">
           {!k.error && <Switch on={k.enabled} onChange={onToggle} label={`Use ${k.name}`} disabled={busy} />}
-          <ConfirmRemove label={`Delete ${k.name}`} disabled={busy} onConfirm={onRemove} />
+          {onRemove && <ConfirmRemove label={`Delete ${k.name}`} disabled={busy} onConfirm={onRemove} />}
         </div>
       </div>
       {open && (
@@ -632,6 +633,7 @@ function Skills() {
   }
   const project = list?.filter((k) => k.source === 'project') ?? []
   const mine = list?.filter((k) => k.source === 'user') ?? []
+  const fromPlugins = list?.filter((k) => k.source === 'plugin') ?? []
   const group = (title: string, hint: string | null, items: SkillInfo[]) =>
     items.length > 0 && (
       <section>
@@ -640,7 +642,7 @@ function Skills() {
         </h4>
         <div class="grid gap-2">
           {items.map((k) => (
-            <SkillRow key={k.id} k={k} busy={busy} onToggle={(on) => void run(invoke('skills:toggle', k.id, on))} onRemove={() => void run(invoke('skills:remove', k.id))} />
+            <SkillRow key={k.id} k={k} busy={busy} onToggle={(on) => void run(invoke('skills:toggle', k.id, on))} onRemove={k.source === 'plugin' ? undefined : () => void run(invoke('skills:remove', k.id))} />
           ))}
         </div>
       </section>
@@ -710,6 +712,7 @@ function Skills() {
       )}
       {group(`In ${baseName(s.workspace) ?? 'this folder'}`, 'travels with the project', project)}
       {group('Yours', 'available in every folder', mine)}
+      {group('From plugins', 'turn a whole plugin off in Plugins', fromPlugins)}
       {!!list?.length && <p class="px-1 text-xs text-muted-foreground">Skills you turn off stay installed but are hidden from Pengy. Changes apply from your next message.</p>}
     </div>
   )
@@ -818,6 +821,339 @@ function Instructions() {
   )
 }
 
+const OFFICIAL = 'anthropics/claude-plugins-official'
+
+const Mark = ({ name }: { name: string }) => (
+  <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-muted text-[13px] font-semibold uppercase text-muted-foreground">{name.replace(/[^A-Za-z0-9]/g, '').slice(0, 2)}</div>
+)
+
+function PluginRow({ p, onOpen }: { p: CatalogPlugin; onOpen: () => void }) {
+  return (
+    <button class={cn('flex w-full items-start gap-3 rounded-lg border bg-card px-3.5 py-3 text-left transition-colors hover:bg-accent/50', p.unsupported && 'opacity-60')} onClick={onOpen}>
+      <Mark name={p.displayName ?? p.name} />
+      <div class="min-w-0 flex-1">
+        <div class="flex items-center gap-2">
+          <span class="truncate text-[13px] font-medium">{p.displayName ?? p.name}</span>
+          {p.category && <span class="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">{p.category}</span>}
+        </div>
+        <div class="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{p.description || 'No description.'}</div>
+        <div class="mt-1 text-[11px] text-muted-foreground/80">{[p.author, p.version && `v${p.version}`].filter(Boolean).join(' · ')}</div>
+      </div>
+      <div class="shrink-0 pt-0.5 text-xs">
+        {p.updateAvailable ? <span class="rounded-md bg-primary px-2 py-1 font-medium text-primary-foreground">Update</span> : p.installed ? <span class="flex items-center gap-1 text-success"><Check size={13} /> Installed</span> : p.unsupported ? <span class="text-muted-foreground" title={p.unsupported}>Unavailable</span> : <span class="rounded-md border px-2 py-1 font-medium">View</span>}
+      </div>
+    </button>
+  )
+}
+
+function PluginDetail({ p, onBack, onDone }: { p: CatalogPlugin | InstalledPlugin; onBack: () => void; onDone: (s: PluginsState) => void }) {
+  const [pv, setPv] = useState<PluginPreview | null>(null)
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [agree, setAgree] = useState(false)
+  useEffect(() => {
+    let dead = false
+    invoke('plugins:inspect', p.key).then((r) => !dead && setPv(r), (e) => !dead && setErr(errText(e)))
+    return () => {
+      dead = true
+      void invoke('plugins:discard', p.key)
+    }
+  }, [p.key])
+  const programs = pv?.connectors.filter((c) => c.kind === 'command') ?? []
+  const nothing = !!pv && !pv.skills.length && !pv.connectors.length
+  const install = async () => {
+    if (!pv) return
+    setBusy(true)
+    setErr('')
+    try {
+      onDone(await invoke('plugins:install', p.key, pv.fingerprint))
+    } catch (e) {
+      setErr(errText(e))
+      setBusy(false)
+    }
+  }
+  const updating = !!pv?.installedVersion
+  return (
+    <div class="grid gap-4">
+      <button class="flex w-fit items-center gap-1 text-xs text-muted-foreground hover:text-foreground" onClick={onBack}>
+        <ChevronDown size={13} class="rotate-90" /> All plugins
+      </button>
+      <div class="flex items-start gap-3">
+        <Mark name={(p as CatalogPlugin).displayName ?? p.name} />
+        <div class="min-w-0 flex-1">
+          <h3 class="text-[15px] font-semibold">{(p as CatalogPlugin).displayName ?? p.name}</h3>
+          <div class="text-xs text-muted-foreground">{[pv?.author ?? p.author, pv?.version && `v${pv.version}`, p.marketplace].filter(Boolean).join(' · ')}</div>
+        </div>
+        {pv?.homepage && (
+          <a href={pv.homepage} target="_blank" rel="noreferrer" class="flex shrink-0 items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+            Website <ExternalLink size={12} />
+          </a>
+        )}
+      </div>
+      <p class="text-[13px]">{pv?.description || p.description}</p>
+
+      {!pv && !err && <div class="animate-pulse rounded-lg border border-dashed px-4 py-8 text-center text-xs text-muted-foreground">Fetching the plugin so you can see what is in it…</div>}
+      {err && (
+        <div role="alert" class="flex items-start gap-1.5 rounded-md bg-danger/10 px-2.5 py-2 text-xs text-danger">
+          <AlertCircle size={13} class="mt-px shrink-0" />
+          <span class="select-text break-words">{err}</span>
+        </div>
+      )}
+
+      {pv && (
+        <>
+          <div class="grid gap-4 rounded-lg border bg-card p-3.5">
+            <section>
+              <h4 class="mb-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Skills · {pv.skills.length}</h4>
+              {pv.skills.length === 0 ? (
+                <div class="text-xs text-muted-foreground">None.</div>
+              ) : (
+                <ul class="grid gap-1.5">
+                  {pv.skills.map((k) => (
+                    <li key={k.name} class="text-xs">
+                      <span class="font-medium">{k.name}</span> <span class="text-muted-foreground">{k.description}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+            <section>
+              <h4 class="mb-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Connectors · {pv.connectors.length}</h4>
+              {pv.connectors.length === 0 ? (
+                <div class="text-xs text-muted-foreground">None.</div>
+              ) : (
+                <ul class="grid gap-1.5">
+                  {pv.connectors.map((c) => (
+                    <li key={c.name} class="text-xs">
+                      <span class="font-medium">{c.name}</span> <span class="text-muted-foreground">{c.kind === 'command' ? 'runs a program' : 'remote server'}</span>
+                      <code class="mt-0.5 block select-text break-all rounded bg-muted px-1.5 py-1 font-mono text-[11px]">{c.target}</code>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+            {pv.unsupported.length > 0 && (
+              <section>
+                <h4 class="mb-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Not used by Pengy yet</h4>
+                <div class="flex flex-wrap gap-1">
+                  {pv.unsupported.map((u) => (
+                    <span key={u} class="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">{u}</span>
+                  ))}
+                </div>
+              </section>
+            )}
+          </div>
+          {pv.warnings.map((w) => (
+            <div key={w} class="flex items-start gap-1.5 rounded-md bg-warning/10 px-2.5 py-2 text-xs">
+              <AlertCircle size={13} class="mt-px shrink-0 text-warning" />
+              <span>{w}</span>
+            </div>
+          ))}
+          {programs.length > 0 && (
+            <label class="flex cursor-pointer items-start gap-2.5 rounded-md border border-warning/40 bg-warning/10 px-3 py-2.5 text-xs">
+              <input type="checkbox" class="mt-0.5" checked={agree} onChange={(e) => setAgree((e.target as HTMLInputElement).checked)} />
+              <span>
+                This plugin starts {programs.length === 1 ? 'a program' : `${programs.length} programs`} on your Mac when it is on, with your permissions. Only install plugins from people you trust. Tools it adds still ask before they run.
+              </span>
+            </label>
+          )}
+          <div class="flex items-center justify-end gap-2">
+            <Button variant="ghost" onClick={onBack}>
+              Cancel
+            </Button>
+            <Button disabled={busy || nothing || (programs.length > 0 && !agree)} onClick={install}>
+              {busy ? 'Installing…' : updating ? `Update to v${pv.version ?? 'latest'}` : 'Install'}
+            </Button>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+function Plugins() {
+  const [st, setSt] = useState<PluginsState | null>(null)
+  const [tab, setTab] = useState<'discover' | 'installed'>('discover')
+  const [q, setQ] = useState('')
+  const [cat, setCat] = useState('')
+  const [limit, setLimit] = useState(30)
+  const [detail, setDetail] = useState<(CatalogPlugin | InstalledPlugin) | null>(null)
+  const [mkts, setMkts] = useState(false)
+  const [input, setInput] = useState('')
+  const [busy, setBusy] = useState<string | null>(null)
+  const [err, setErr] = useState('')
+  const call = async (what: string, p: Promise<PluginsState>) => {
+    setBusy(what)
+    setErr('')
+    try {
+      setSt(await p)
+      return true
+    } catch (e) {
+      setErr(errText(e))
+      return false
+    } finally {
+      setBusy(null)
+    }
+  }
+  useEffect(() => void call('load', invoke('plugins:state')), [])
+  const addMkt = async (value: string) => {
+    if (await call('add', invoke('plugins:addMarketplace', value))) (setInput(''), setMkts(false))
+  }
+
+  if (!st) return <div class="py-6 text-center text-xs text-muted-foreground">{err || 'Loading…'}</div>
+
+  if (detail)
+    return (
+      <PluginDetail
+        p={detail}
+        onBack={() => setDetail(null)}
+        onDone={(s) => (setSt(s), setDetail(null), setTab('installed'))}
+      />
+    )
+
+  const errBox = err && (
+    <div role="alert" class="flex items-start gap-1.5 rounded-md bg-danger/10 px-2.5 py-2 text-xs text-danger">
+      <AlertCircle size={13} class="mt-px shrink-0" />
+      <span class="select-text break-words">{err}</span>
+    </div>
+  )
+  const addForm = (
+    <div class="flex gap-2">
+      <input class={field} placeholder="owner/repository, or an https address ending in .json" spellcheck={false} aria-label="Marketplace" value={input} onInput={(e) => setInput((e.target as HTMLInputElement).value)} onKeyDown={(e) => e.key === 'Enter' && input.trim() && addMkt(input)} />
+      <Button class="h-9" disabled={!input.trim() || busy !== null} onClick={() => addMkt(input)}>
+        {busy === 'add' ? 'Adding…' : 'Add'}
+      </Button>
+    </div>
+  )
+
+  if (!st.marketplaces.length)
+    return (
+      <div class="grid gap-4">
+        <div class="flex flex-col items-center gap-3 rounded-lg border border-dashed px-6 py-10 text-center">
+          <Store size={22} class="text-muted-foreground" />
+          <div>
+            <div class="text-[13px] font-medium">Add a marketplace to browse plugins</div>
+            <div class="mx-auto mt-0.5 max-w-sm text-xs text-muted-foreground">A marketplace is a catalog of plugins kept on GitHub. Each plugin can bring skills and connectors; you see what is inside before anything is installed.</div>
+          </div>
+          <Button disabled={busy !== null} onClick={() => addMkt(OFFICIAL)}>
+            {busy === 'add' ? 'Fetching the catalog…' : "Add Anthropic's marketplace"}
+          </Button>
+        </div>
+        <div>
+          <div class="mb-1.5 text-xs font-medium">Or add your own</div>
+          {addForm}
+        </div>
+        {errBox}
+        {st.installed.length > 0 && <p class="text-xs text-muted-foreground">You have {st.installed.length} installed plugin{st.installed.length === 1 ? '' : 's'}; their marketplace was removed.</p>}
+      </div>
+    )
+
+  const cats = [...new Set(st.catalog.map((c) => c.category).filter(Boolean))] as string[]
+  const needle = q.trim().toLowerCase()
+  const hits = st.catalog.filter((c) => (!cat || c.category === cat) && (!needle || `${c.name} ${c.displayName ?? ''} ${c.description} ${c.author ?? ''} ${(c.tags ?? []).join(' ')}`.toLowerCase().includes(needle)))
+  const toggle = (k: string, on: boolean) => void call('toggle', invoke('plugins:toggle', k, on))
+  const updates = st.catalog.filter((c) => c.updateAvailable).length
+
+  return (
+    <div class="grid gap-3.5">
+      <div class="flex items-center gap-2">
+        <div role="tablist" class="flex rounded-md bg-muted p-0.5 text-xs">
+          {(['discover', 'installed'] as const).map((t) => (
+            <button key={t} role="tab" aria-selected={tab === t} class={cn('rounded px-3 py-1 font-medium transition-colors', tab === t ? 'bg-card shadow-sm' : 'text-muted-foreground hover:text-foreground')} onClick={() => setTab(t)}>
+              {t === 'discover' ? 'Discover' : `Installed${st.installed.length ? ` · ${st.installed.length}` : ''}`}
+              {t === 'installed' && updates > 0 && <span class="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-primary align-middle" title={`${updates} update${updates === 1 ? '' : 's'}`} />}
+            </button>
+          ))}
+        </div>
+        <Button size="sm" variant="ghost" class="ml-auto" aria-expanded={mkts} onClick={() => setMkts(!mkts)}>
+          <Store size={13} /> Marketplaces · {st.marketplaces.length}
+        </Button>
+      </div>
+
+      {mkts && (
+        <div class="enter-soft grid gap-3 rounded-lg border bg-card p-3.5">
+          <div class="grid gap-2">
+            {st.marketplaces.map((m) => (
+              <div key={m.name} class="flex items-center gap-3">
+                <div class="min-w-0 flex-1">
+                  <div class="truncate text-[13px] font-medium">{m.name}</div>
+                  <div class="truncate text-xs text-muted-foreground">{m.source} · {m.pluginCount} plugins · updated {ago(m.updatedAt)}</div>
+                </div>
+                <Button size="icon" variant="ghost" disabled={busy !== null} aria-label={`Refresh ${m.name}`} title="Check for new plugins and versions" onClick={() => void call('refresh', invoke('plugins:refreshMarketplace', m.name))}>
+                  <RotateCw size={14} class={cn(busy === 'refresh' && 'animate-spin')} />
+                </Button>
+                <ConfirmRemove label={`Remove ${m.name}`} disabled={busy !== null} onConfirm={() => void call('rm', invoke('plugins:removeMarketplace', m.name))} />
+              </div>
+            ))}
+          </div>
+          <div class="border-t pt-3">{addForm}</div>
+        </div>
+      )}
+      {errBox}
+
+      {tab === 'discover' ? (
+        <>
+          <div class="relative">
+            <Search size={14} class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+            <input class={cn(field, 'pl-9')} placeholder={`Search ${st.catalog.length} plugins`} aria-label="Search plugins" value={q} onInput={(e) => (setQ((e.target as HTMLInputElement).value), setLimit(30))} />
+          </div>
+          {cats.length > 1 && (
+            <div class="flex flex-wrap gap-1.5">
+              {['', ...cats].map((c) => (
+                <button key={c} aria-pressed={cat === c} class={cn('h-6 rounded-full border px-2.5 text-[11px] transition-colors', cat === c ? 'border-primary bg-primary/10 text-primary' : 'hover:bg-accent')} onClick={() => (setCat(c), setLimit(30))}>
+                  {c || 'All'}
+                </button>
+              ))}
+            </div>
+          )}
+          <div class="grid gap-2">
+            {hits.slice(0, limit).map((c) => (
+              <PluginRow key={c.key} p={c} onOpen={() => (c.unsupported && !c.installed ? setErr(`${c.displayName ?? c.name}: ${c.unsupported}`) : setDetail(c))} />
+            ))}
+            {hits.length === 0 && <div class="py-8 text-center text-xs text-muted-foreground">Nothing matches “{q}”.</div>}
+            {hits.length > limit && (
+              <Button variant="outline" class="mx-auto" onClick={() => setLimit(limit + 30)}>
+                Show more ({hits.length - limit})
+              </Button>
+            )}
+          </div>
+        </>
+      ) : st.installed.length === 0 ? (
+        <div class="flex flex-col items-center gap-3 rounded-lg border border-dashed px-6 py-10 text-center">
+          <Puzzle size={22} class="text-muted-foreground" />
+          <div class="text-[13px] font-medium">No plugins installed</div>
+          <Button size="sm" variant="outline" onClick={() => setTab('discover')}>
+            Browse plugins
+          </Button>
+        </div>
+      ) : (
+        <div class="grid gap-2">
+          {st.installed.map((i) => {
+            const upd = st.catalog.find((c) => c.key === i.key)?.updateAvailable
+            return (
+              <div key={i.key} class="flex items-center gap-3 rounded-lg border bg-card px-3.5 py-3">
+                <Mark name={i.displayName ?? i.name} />
+                <button class="min-w-0 flex-1 text-left" onClick={() => setDetail(i)}>
+                  <div class={cn('truncate text-[13px] font-medium', !i.enabled && 'text-muted-foreground')}>{i.displayName ?? i.name}</div>
+                  <div class="truncate text-xs text-muted-foreground">{[i.version && `v${i.version}`, `${i.skills} skill${i.skills === 1 ? '' : 's'}`, `${i.connectors} connector${i.connectors === 1 ? '' : 's'}`, i.marketplace].filter(Boolean).join(' · ')}</div>
+                </button>
+                {upd && (
+                  <Button size="sm" onClick={() => setDetail(i)}>
+                    Update
+                  </Button>
+                )}
+                <Switch on={i.enabled} onChange={(v) => toggle(i.key, v)} label={`Use ${i.name}`} disabled={busy !== null} />
+                <ConfirmRemove label={`Uninstall ${i.name}`} disabled={busy !== null} onConfirm={() => void call('rm', invoke('plugins:uninstall', i.key))} />
+              </div>
+            )
+          })}
+          <p class="px-1 text-xs text-muted-foreground">A plugin that is off keeps its files but gives Pengy no skills or connectors. Changes apply from your next message.</p>
+        </div>
+      )}
+    </div>
+  )
+}
+
 const PRESETS = [32_000, 128_000, 200_000, 1_000_000]
 const tokens = (n: number) => (n >= 1_000_000 ? `${n / 1_000_000}M` : `${n / 1000}k`)
 
@@ -914,6 +1250,7 @@ export function SettingsDialog() {
                 )}
                 <T.Content value="providers" class="outline-none"><Providers /></T.Content>
                 <T.Content value="models" class="outline-none"><Models /></T.Content>
+                <T.Content value="plugins" class="outline-none"><Plugins /></T.Content>
                 <T.Content value="connectors" class="outline-none"><Connectors /></T.Content>
                 <T.Content value="skills" class="outline-none"><Skills /></T.Content>
                 <T.Content value="instructions" class="outline-none"><Instructions /></T.Content>

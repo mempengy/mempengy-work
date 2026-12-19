@@ -4,6 +4,7 @@ import { CompositeBackend, createDeepAgent, createSummarizationMiddleware, Files
 import { mkdirSync } from 'node:fs'
 import { instructionBlock, readProject } from '../instructions'
 import { USER_SKILLS_ROUTE } from '../skills'
+import { PLUGIN_SKILLS_ROUTE } from '../plugins'
 import { join } from 'node:path'
 import { contextLimit as limitOf, summarizationFor } from './context'
 import { Command, MemorySaver } from '@langchain/langgraph'
@@ -89,7 +90,7 @@ export class AgentService {
     /** Tools from connected MCP servers; loaded when an agent is first built. */
     private getExternalTools: () => Promise<any[]> = async () => [],
     /** The user's own additions: standing instructions, and where the enabled skills are. */
-    private personal: { instructions: () => string; skillSources: () => string[]; userSkillsDir: string } | undefined = undefined
+    private personal: { instructions: () => string; skillSources: () => string[]; userSkillsDir: string; pluginsDir?: string } | undefined = undefined
   ) {}
 
   /**
@@ -135,6 +136,9 @@ export class AgentService {
       // User skills live in app data; the agent reaches them through a route, never by a real path.
       if (this.personal && skillSources.some((p) => p.startsWith(USER_SKILLS_ROUTE))) {
         routes[USER_SKILLS_ROUTE] = new FilesystemBackend({ rootDir: this.personal.userSkillsDir, virtualMode: true })
+      }
+      if (this.personal?.pluginsDir && skillSources.some((p) => p.startsWith(PLUGIN_SKILLS_ROUTE))) {
+        routes[PLUGIN_SKILLS_ROUTE] = new FilesystemBackend({ rootDir: this.personal.pluginsDir, virtualMode: true })
       }
       if (Object.keys(routes).length) backend = new CompositeBackend(shell, routes)
       const model = streamSummaries((await this.resolveModel(o.model)) as any) as any

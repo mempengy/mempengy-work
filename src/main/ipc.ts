@@ -12,6 +12,7 @@ import type { CommentStore } from './comments'
 import { ChangeTracker, listTree } from './files'
 import type { McpManager } from './agent/mcp'
 import type { SkillStore } from './skills'
+import type { PluginManager } from './plugins'
 import { readProject, saveProject } from './instructions'
 import { ProviderError, listModels } from './agent/providers'
 
@@ -24,13 +25,14 @@ interface Deps {
   agent: AgentService
   mcp: McpManager
   skills: SkillStore
+  plugins: PluginManager
   getBrowser: () => BrowserManager | undefined
 }
 
 type Handlers = { [K in Channel]: (e: IpcMainInvokeEvent, ...a: Parameters<IpcInvoke[K]>) => ReturnType<IpcInvoke[K]> | Promise<ReturnType<IpcInvoke[K]>> }
 
 /** Registers every channel in the IpcInvoke contract. The mapped type makes a missing handler a compile error. */
-export function registerIpc({ settings, threads, artifacts, comments, attachments, agent, mcp, skills, getBrowser }: Deps) {
+export function registerIpc({ settings, threads, artifacts, comments, attachments, agent, mcp, skills, plugins, getBrowser }: Deps) {
   // Persist every agent event, then forward it to the window that started the run.
   const tracker = new ChangeTracker()
   const emitter = (e: IpcMainInvokeEvent, threadId: string) => (ev: AgentEvent) => {
@@ -113,6 +115,30 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
       await mcp.reload()
       agent.invalidate()
       return mcp.list()
+    },
+    'plugins:state': () => plugins.snapshot(),
+    'plugins:addMarketplace': (_e, input) => plugins.addMarketplace(input),
+    'plugins:refreshMarketplace': (_e, name) => plugins.refreshMarketplace(name),
+    'plugins:removeMarketplace': (_e, name) => plugins.removeMarketplace(name),
+    'plugins:inspect': (_e, key) => plugins.inspect(key),
+    'plugins:install': async (_e, key, fp) => {
+      const r = await plugins.install(key, fp)
+      await mcp.reload()
+      agent.invalidate()
+      return r
+    },
+    'plugins:discard': (_e, key) => plugins.discard(key),
+    'plugins:toggle': async (_e, key, on) => {
+      const r = plugins.toggle(key, on)
+      await mcp.reload()
+      agent.invalidate()
+      return r
+    },
+    'plugins:uninstall': async (_e, key) => {
+      const r = plugins.uninstall(key)
+      await mcp.reload()
+      agent.invalidate()
+      return r
     },
     'skills:list': () => skills.list(),
     'skills:toggle': (_e, id, on) => {

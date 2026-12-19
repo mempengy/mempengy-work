@@ -1,6 +1,6 @@
 import { signal } from '@preact/signals'
 import { activeId, invoke, notice } from './state'
-import { paneOpen } from './layout'
+import { setPane } from './layout'
 import { activateTab, closeTab, layoutOf, openTab, patchBrowser } from './tabs'
 import type { BrowserEvent, BrowserTabInfo } from '../../shared/ipc'
 
@@ -35,9 +35,9 @@ export function onBrowserEvent(e: BrowserEvent) {
     // An explicit request to show the user something: focus the tab and open the pane.
     openTab(e.threadId, tab)
     activateTab(e.threadId, `browser:${e.id}`)
-    if (e.threadId === activeId.value) paneOpen.value = true
+    setPane(e.threadId, true)
   }
-  if (e.type === 'hide' && e.threadId === activeId.value && layoutOf(e.threadId).active === `browser:${e.id}`) paneOpen.value = false
+  if (e.type === 'hide' && layoutOf(e.threadId).active === `browser:${e.id}`) setPane(e.threadId, false)
   patchBrowser(e.threadId, e.id, { url: e.url || undefined, title: e.title || undefined })
 }
 
