@@ -99,7 +99,9 @@ export class AgentService {
     /** Tools from connected MCP servers; loaded when an agent is first built. */
     private getExternalTools: () => Promise<any[]> = async () => [],
     /** The user's own additions: standing instructions, and where the enabled skills are. */
-    private personal: { instructions: () => string; memory?: () => string; skillSources: () => string[]; userSkillsDir: string; pluginsDir?: string } | undefined = undefined
+    private personal: { instructions: () => string; memory?: () => string; skillSources: () => string[]; userSkillsDir: string; pluginsDir?: string } | undefined = undefined,
+    /** The chosen variant (reasoning effort etc.) per "provider:model"; part of what a model behaves like. */
+    private getVariant: (model: string) => string = () => ''
   ) {}
 
   /**
@@ -126,7 +128,7 @@ export class AgentService {
     const memory = this.personal?.memory?.() ?? ''
     const extra = [instructionBlock(this.personal?.instructions() ?? '', [o.instructions, readProject(o.workspace)?.content].filter(Boolean).join('\n\n')), memory].filter(Boolean).join('\n\n')
     const skillSources = this.personal?.skillSources() ?? []
-    const key = `${o.workspace}::${o.model}::${limit}::${mode}::${sb.enabled ? 1 : 0}:${sb.network ? 1 : 0}::${extNames.join(',')}::${extra}::${skillSources.join(',')}`
+    const key = `${o.workspace}::${o.model}::${this.getVariant(o.model)}::${limit}::${mode}::${sb.enabled ? 1 : 0}:${sb.network ? 1 : 0}::${extNames.join(',')}::${extra}::${skillSources.join(',')}`
     let a = this.agents.get(key)
     if (!a) {
       // Use FilesystemBackend (no built-in execute tool) so our sandbox-aware execute tool in shell-tools.ts is used instead.

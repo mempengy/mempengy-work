@@ -1,5 +1,6 @@
 import * as D from '@radix-ui/react-dropdown-menu'
 import type { ComponentChildren } from 'preact'
+import { ChevronRight } from 'lucide-preact'
 import { cn } from '@/lib/utils'
 
 export const Menu = D.Root
@@ -37,3 +38,25 @@ export const MenuLabel = ({ children }: { children: ComponentChildren }) => (
   <D.Label class="px-2 py-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{children}</D.Label>
 )
 export const MenuSeparator = () => <D.Separator class="my-1 h-px bg-border" />
+
+/** A second-level menu that opens from a MenuSubTrigger inside MenuContent. */
+export const MenuSub = D.Sub
+export const MenuSubContent = (props: { children: ComponentChildren; class?: string }) => (
+  <D.Portal>
+    <D.SubContent
+      sideOffset={4}
+      class={cn('z-50 min-w-32 rounded-lg border bg-popover p-1 text-popover-foreground shadow-lg', props.class)}
+    >
+      {props.children}
+    </D.SubContent>
+  </D.Portal>
+)
+export function MenuSubTrigger({ children }: { children: ComponentChildren }) {
+  return (
+    <D.SubTrigger
+      class="flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-[13px] outline-none data-[state=open]:bg-accent data-[highlighted]:bg-accent"
+    >
+      {children} <ChevronRight size={12} class="ml-auto text-muted-foreground" />
+    </D.SubTrigger>
+  )
+}

@@ -32,6 +32,15 @@ export interface SearchSettings {
 export interface ModelEntry {
   provider: ProviderId
   id: string
+  /** Selectable variants (reasoning effort etc.), provider-defined; absent when the provider reports none. */
+  variants?: string[]
+}
+
+/** Canonical order for effort-style variants; variants outside it sort last, alphabetically. */
+export const EFFORT_ORDER = ['minimal', 'none', 'low', 'medium', 'high', 'xhigh', 'max']
+export const effortRank = (v: string) => {
+  const i = EFFORT_ORDER.indexOf(v)
+  return i === -1 ? EFFORT_ORDER.length : i
 }
 
 /** Everything the UI may know about settings. API keys are never included. */
@@ -43,6 +52,8 @@ export interface PublicSettings {
   workspace: string | null
   recents: string[]
   contextLimits: Record<string, number>
+  /** The chosen variant (reasoning effort etc.) per "provider:model"; "" or absent = provider default. */
+  activeVariants: Record<string, string>
   permissionMode: PermissionMode
   sandbox: SandboxConfig
   sandboxAvailable: boolean
@@ -193,6 +204,7 @@ export interface IpcInvoke {
   'agent:answer': (threadId: string, callId: string, answers: AskAnswer[] | null) => void
   'agent:stop': (threadId: string) => void
   'settings:setContextLimit': (model: string, tokens: number) => PublicSettings
+  'settings:setVariant': (model: string, variant: string) => PublicSettings
   'agent:compact': (threadId: string) => void
   'browser:open': (threadId: string, tabId: string, url?: string) => BrowserTabInfo
   'browser:close': (tabId: string) => void

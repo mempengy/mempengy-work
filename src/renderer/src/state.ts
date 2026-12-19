@@ -32,6 +32,7 @@ const fakeSettings: PublicSettings = {
   workspace: '/Users/demo/pengy-harness',
   recents: ['/Users/demo/pengy-harness', '/Users/demo/notes'],
   contextLimits: {},
+  activeVariants: {},
   permissionMode: 'ask',
   sandbox: { enabled: true, network: false },
   sandboxAvailable: true,
@@ -78,6 +79,7 @@ let fakeTree: WorkspaceTree = {
 let fakeThreads: ThreadRow[] = mockThreads.map((t, i) => ({ id: t.id, title: t.title, workspace: fakeSettings.workspace, workspaceId: 'ws-personal', projectId: i === 0 ? 'proj-demo' : i === 1 ? 'proj-notes' : null, model: fakeSettings.activeModel, updatedAt: Date.now() - i * 3_600_000 }))
 
 const FAKE_MODELS: Partial<Record<ProviderId, string[]>> = { anthropic: ['claude-opus-5-5', 'claude-sonnet-5-5'], 'opencode-go': ['glm-5.3', 'deepseek-v4-pro'], opencode: ['big-pickle'] }
+const FAKE_VARIANTS: Record<string, string[]> = { 'glm-5.3': ['low', 'high', 'max'], 'claude-opus-5-5': ['low', 'medium', 'high'] }
 
 async function fake(ch: Channel, args: unknown[]): Promise<any> {
   const s = fakeSettings
@@ -86,7 +88,7 @@ async function fake(ch: Channel, args: unknown[]): Promise<any> {
     case 'settings:setKey': {
       const p = args[0] as ProviderId
       s.keys[p] = true
-      s.models = [...s.models.filter((m) => m.provider !== p), ...(FAKE_MODELS[p] ?? ['demo-model']).map((id) => ({ provider: p, id }))]
+      s.models = [...s.models.filter((m) => m.provider !== p), ...(FAKE_MODELS[p] ?? ['demo-model']).map((id) => ({ provider: p, id, ...(FAKE_VARIANTS[id] ? { variants: FAKE_VARIANTS[id] } : {}) }))]
       if (!s.activeModel) s.activeModel = `${s.models[0].provider}:${s.models[0].id}`
       return { ...s }
     }
@@ -136,6 +138,13 @@ async function fake(ch: Channel, args: unknown[]): Promise<any> {
     case 'jobs:output': return { text: '', next: 0 }
     case 'jobs:kill': return
     case 'settings:setContextLimit': return fakeSettings
+    case 'settings:setVariant': {
+      const [model, variant] = args as [string, string]
+      s.activeVariants = { ...(s.activeVariants ?? {}) }
+      if (variant) s.activeVariants[model] = variant
+      else delete s.activeVariants[model]
+      return { ...s }
+    }
     case 'agent:compact': return
     case 'mcp:list': case 'mcp:reload': return [...fakeMcp]
     case 'mcp:add': {
@@ -478,6 +487,7 @@ export async function connectOllama(url: string) {
 }
 export const clearKey = async (p: ProviderId) => void (settings.value = (await guarded(invoke('settings:clearKey', p))) ?? settings.value)
 export const updateSettings = async (patch: Parameters<IpcInvoke['settings:update']>[0]) => void (settings.value = (await guarded(invoke('settings:update', patch))) ?? settings.value)
+export const setVariant = async (model: string, variant: string) => void (settings.value = (await guarded(invoke('settings:setVariant', model, variant))) ?? settings.value)
 export const pickWorkspace = async () => void (settings.value = (await guarded(invoke('workspace:pick'))) ?? settings.value)
 export const setWorkspace = async (path: string) => void (settings.value = (await guarded(invoke('workspace:set', path))) ?? settings.value)
 

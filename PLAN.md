@@ -140,6 +140,11 @@ No models exist until a provider is connected. Settings > Providers: Anthropic, 
 - Checks: `test-providers` 23/23 (mocked per-provider listing, settings rules, gateway model config), `test-phase1`, `test-resume`, `test-transcript` pass; `tsc` clean. Earlier, with the user's own key: `GET /models` returned 38 (Go) and 137 (Zen) models, and a deepagents prompt through opencode-go returned "pong".
 - Not verified: the Electron window; real Anthropic/OpenAI/Google/OpenRouter/Ollama listing (mocked only).
 
+## Model variants
+- Models can offer variants (selectable reasoning effort: `low/medium/high/xhigh/max/minimal/none`). Variants are opaque ids on `ModelEntry.variants`; where they come from (listing) and how they change the request (`applyVariant` in `src/main/agent/models.ts`) are per-provider tables — the OpenCode gateways report `capabilities.reasoning.effort`, so those two providers are implemented and the rest follow later with one switch case each.
+- The chosen variant is stored per model (`activeVariants`, like context window overrides) and sent as `reasoning_effort` on OpenAI-compatible routes; empty = provider default. Changing it rebuilds the agent (variant in the cache key).
+- UI: the model dropdown shows a "Variant" submenu on the selected model only (Default + offered levels); the trigger reads `glm-5.3 · high`. Tests: `scripts/test-providers.ts` (40 checks, includes variant parsing, persistence rules and kwarg pass-through).
+
 ## Files tab (real) and streaming polish
 - Streaming: words fade in (`useReveal` + `.tok`), no typewriter; sending eases the chat to the bottom (`useStickToBottom`).
 - Gateways: message `name` fields are stripped (`stripMessageNames`) so Claude models work on OpenCode Go.

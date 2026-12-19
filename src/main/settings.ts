@@ -19,6 +19,8 @@ interface Stored {
   recents: string[]
   /** Context window overrides by "provider:model", in tokens. */
   contextLimits: Record<string, number>
+  /** The chosen variant (reasoning effort etc.) per "provider:model". */
+  activeVariants: Record<string, string>
   permissionMode: PermissionMode
   sandbox: SandboxConfig
   searchProvider: SearchProviderId
@@ -35,6 +37,7 @@ const DEFAULTS: Stored = {
   workspace: null,
   recents: [],
   contextLimits: {},
+  activeVariants: {},
   permissionMode: 'ask',
   sandbox: { enabled: true, network: false },
   searchProvider: 'duckduckgo',
@@ -82,11 +85,14 @@ export class Settings {
     this.data.models = this.data.models.filter((m) => !PROVIDERS.find((p) => p.id === m.provider)?.needsKey || !!this.secrets[m.provider])
     const key = (m: ModelEntry) => `${m.provider}:${m.id}`
     if (!this.data.models.some((m) => key(m) === this.data.activeModel)) this.data.activeModel = this.data.models[0] ? key(this.data.models[0]) : ''
+    // A chosen variant survives only while its model exists and the provider still offers that variant.
+    const byKey = new Map(this.data.models.map((m) => [key(m), m]))
+    this.data.activeVariants = Object.fromEntries(Object.entries(this.data.activeVariants ?? {}).filter(([k, v]) => v && byKey.get(k)?.variants?.includes(v)))
   }
 
   /** Replaces one provider's models (what the provider reported), keeping everyone else's. */
-  setProviderModels(provider: ProviderId, ids: string[]) {
-    this.data.models = [...this.data.models.filter((m) => m.provider !== provider), ...ids.map((id) => ({ provider, id }))]
+  setProviderModels(provider: ProviderId, entries: Omit<ModelEntry, 'provider'>[]) {
+    this.data.models = [...this.data.models.filter((m) => m.provider !== provider), ...entries.map((e) => ({ provider, id: e.id, ...(e.variants?.length ? { variants: e.variants } : {}) }))]
     this.normalize()
     this.save()
     return this.public()
@@ -162,6 +168,21 @@ export class Settings {
     if (tokens > 0) next[model] = Math.round(tokens)
     else delete next[model]
     this.data.contextLimits = next
+    this.save()
+    return this.public()
+  }
+
+  /** The model's chosen variant (reasoning effort etc.); "" when the provider default applies. */
+  variantOf(model: string): string {
+    return this.data.activeVariants[model] ?? ''
+  }
+  /** Set (or with "", clear) the variant of one model. Refuses a variant the model does not offer. */
+  setVariant(model: string, variant: string) {
+    const next = { ...this.data.activeVariants }
+    if (variant && !this.data.models.find((m) => `${m.provider}:${m.id}` === model)?.variants?.includes(variant)) throw new Error(`"${model}" has no variant "${variant}".`)
+    if (variant) next[model] = variant
+    else delete next[model]
+    this.data.activeVariants = next
     this.save()
     return this.public()
   }

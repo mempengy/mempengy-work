@@ -2,7 +2,7 @@ import { splitQuotes } from '../shared/quotes'
 import type { AttachmentStore } from './attachments'
 import { BrowserWindow, dialog, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
 import type { AgentEvent, ThreadEvent } from '../shared/events'
-import type { Channel, IpcInvoke } from '../shared/ipc'
+import type { Channel, IpcInvoke, ModelEntry } from '../shared/ipc'
 import type { AgentService } from './agent/service'
 import type { BrowserManager } from './browser/manager'
 import type { ThreadStore } from './db'
@@ -84,27 +84,27 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
     // Connecting = the provider accepts the key. Its model list then becomes the picker's entries for that provider.
     'settings:setKey': async (_e, p, key) => {
       const k = key.trim()
-      let ids: string[] = []
+      let entries: Omit<ModelEntry, 'provider'>[] = []
       let warn: string | undefined
       try {
-        ids = await listModels(p, k, settings.ollamaUrl)
+        entries = await listModels(p, k, settings.ollamaUrl)
       } catch (err) {
         if (err instanceof ProviderError && err.rejected) throw new Error('The provider rejected this key.')
         warn = err instanceof Error ? err.message : String(err)
       }
       settings.setKey(p, k)
-      settings.setProviderModels(p, ids)
+      settings.setProviderModels(p, entries)
       agent.invalidate()
       if (warn) throw new Error(`Key saved, but the model list could not be loaded (${warn}) Add a model id by hand under Models.`)
       return settings.public()
     },
     'settings:connectOllama': async (_e, url) => {
-      const ids = await listModels('ollama', undefined, url).catch(() => {
+      const entries = await listModels('ollama', undefined, url).catch(() => {
         throw new Error(`Could not find Ollama at ${url}. Is it running?`)
       })
       settings.setOllamaUrl(url)
       agent.invalidate()
-      return settings.setProviderModels('ollama', ids)
+      return settings.setProviderModels('ollama', entries)
     },
     'settings:clearKey': (_e, p) => {
       const r = settings.clearKey(p)
@@ -381,6 +381,11 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
     },
     'agent:stop': (_e, threadId) => agent.stop(threadId),
     'settings:setContextLimit': (_e, model, tokens) => settings.setContextLimit(model, tokens),
+    'settings:setVariant': (_e, model, variant) => {
+      const r = settings.setVariant(model, variant)
+      agent.invalidate() // the variant changes the request: rebuild the agent on the next message
+      return r
+    },
     'agent:compact': (e, threadId) => {
       if (!settings.activeModel) return fail(e, threadId, 'No model yet. Connect a provider in Settings.')
       const opts = runOpts(e, threadId)
