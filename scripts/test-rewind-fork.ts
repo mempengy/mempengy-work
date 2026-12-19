@@ -84,6 +84,8 @@ async function main() {
   comments.copyThread(src.id, side.id, sideDocMap)
   threads.markSideChat(side.id, { type: 'chat', label: 'User message 3', quote: 'Third question' })
   assert.equal(side.parentId, src.id)
+  assert.equal(threads.resourceThreadId(side.id), src.id)
+  assert.ok(!threads.list().some((t) => t.id === side.id), 'side chats are not listed as full tasks')
   assert.equal(threads.load(side.id).length, 0, 'parent context stays hidden from the side chat transcript')
   assert.equal(saver.latestCheckpointId(side.id), 'cp-2', 'the child inherits context through the selected point')
   assert.equal(threads.sideChats(src.id)[0].source.quote, 'Third question')

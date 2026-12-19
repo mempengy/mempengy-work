@@ -65,13 +65,26 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
     if (ev.type === 'tool_start' && (ev.call.name === 'write_file' || ev.call.name === 'edit_file')) {
       const fp = (ev.call.args as any)?.file_path
       const root = rootIfAny(threadId)
-      if (typeof fp === 'string' && root) tracker.snapshot(threadId, root, fp)
+      if (typeof fp === 'string' && root) tracker.snapshot(threads.resourceThreadId(threadId), root, fp)
     }
     if (ev.type !== 'artifact_draft' && ev.type !== 'usage' && ev.type !== 'compacting' && ev.type !== 'summary_token' && ev.type !== 'title') threads.appendEvent(threadId, ev)
-    if (!e.sender.isDestroyed()) e.sender.send('agent:event', { threadId, event: ev } satisfies ThreadEvent)
+    const eventThreadId = ev.type === 'artifact_draft' ? threads.resourceThreadId(threadId) : threadId
+    if (!e.sender.isDestroyed()) e.sender.send('agent:event', { threadId: eventThreadId, event: ev } satisfies ThreadEvent)
   }
   const titled = new Set<string>()
   const fail = (e: IpcMainInvokeEvent, threadId: string, message: string) => emitter(e, threadId)({ type: 'error', message })
+  const deleteSideChats = async (parentId: string) => {
+    for (const { thread } of threads.sideChats(parentId)) {
+      await deleteSideChats(thread.id)
+      agent.stop(thread.id)
+      jobs.killThread(thread.id)
+      await agent.forget(thread.id)
+      tracker.forget(thread.id)
+      projects.forgetThread(thread.id)
+      getBrowser()?.closeThread(thread.id)
+      threads.delete(thread.id)
+    }
+  }
 
   const handlers: Handlers = {
     'jobs:list': (_e, threadId) => jobs.list(threadId),
@@ -242,7 +255,8 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
     },
     'files:changes': (_e, id) => {
       const root = rootIfAny(id)
-      return root ? tracker.changes(id, root) : []
+      const taskId = threads.resourceThreadId(id)
+      return root ? tracker.changes(taskId, root) : []
     },
     'artifacts:list': (_e, id) => artifacts.list(id),
     'artifacts:get': (_e, id, doc) => artifacts.get(id, doc),
@@ -283,6 +297,7 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
     },
     'threads:rename': (_e, id, title) => threads.rename(id, title),
     'threads:delete': async (_e, id) => {
+      await deleteSideChats(id)
       agent.stop(id)
       jobs.killThread(id)
       await agent.forget(id)
@@ -349,8 +364,6 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
       const forked = threads.clone(id, beforeItemId, `Side chat · ${cleanSource.label.slice(0, 42)}`, false)
       try {
         await agent.forkThread(id, forked.id, upToCheckpointId)
-        const docMap = artifacts.copyThread(id, forked.id)
-        comments.copyThread(id, forked.id, docMap)
         threads.markSideChat(forked.id, cleanSource)
       } catch (err) {
         await agent.forget(forked.id)

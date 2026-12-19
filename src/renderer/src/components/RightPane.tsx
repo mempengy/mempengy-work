@@ -22,12 +22,13 @@ import {
   Check,
   ListTodo,
   Square,
+  Trash2,
   Undo2,
   Workflow,
   X
 } from 'lucide-preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { activeId, activeProject, baseName, invoke, threads } from '@/state'
+import { activeId, activeProject, baseName, invoke, removeThread, threads } from '@/state'
 import { createSideChat, ensureLoaded, filesTick, sendThreadMessage, stateOf, stopThread } from '@/agent'
 import { diffLines } from '@/lib/diff'
 import type { FileChange, FileNode, SideChatInfo } from '../../../shared/ipc'
@@ -35,7 +36,7 @@ import { clamp, dragging, overlays, PANE, paneMaxW, paneOpen, paneW, vw } from '
 import { docList, useDocSync } from '@/docs'
 import { jobs, jobsOf, killJob, runningJobs } from '@/jobs'
 import { browserInfo, browserLabel, closeBrowserView, navigateTab } from '@/browser'
-import { activateTab, closeTab, keyOf, layoutOf, openTab, reopenTab, type Tab } from '@/tabs'
+import { activateTab, closeTab, forgetTab, keyOf, layoutOf, openTab, reopenTab, type Tab } from '@/tabs'
 import { ResizeHandle } from './ui/resize'
 import { commentsOpen, openCount } from './Comments'
 import { FilePreview, PREVIEWABLE } from './FilePreview'
@@ -340,14 +341,29 @@ function SideChatsList({ parentId }: { parentId: string }) {
         ) : (
           <div class="space-y-1">
             {items.map(({ thread, source }) => (
-              <button key={thread.id} class="flex w-full items-start gap-2 rounded-lg border bg-card px-3 py-2.5 text-left transition-colors hover:bg-accent" onClick={() => openTab(parentId, { k: 'sideChat', id: thread.id })}>
-                <MessageSquare size={14} class="mt-0.5 shrink-0 text-primary" />
-                <span class="min-w-0 flex-1">
-                  <span class="block truncate text-[13px] font-medium">{thread.title}</span>
-                  <span class="mt-0.5 block truncate text-[11px] text-muted-foreground">From {source.label}</span>
-                  {source.quote && <span class="mt-1 block line-clamp-2 text-xs text-muted-foreground">“{source.quote}”</span>}
-                </span>
-              </button>
+              <div key={thread.id} class="group/side-chat flex items-stretch gap-1 rounded-lg border bg-card p-1 transition-colors hover:bg-accent">
+                <button class="flex min-w-0 flex-1 items-start gap-2 rounded-md px-2 py-1.5 text-left" onClick={() => openTab(parentId, { k: 'sideChat', id: thread.id, title: thread.title })}>
+                  <MessageSquare size={14} class="mt-0.5 shrink-0 text-primary" />
+                  <span class="min-w-0 flex-1">
+                    <span class="block truncate text-[13px] font-medium">{thread.title}</span>
+                    <span class="mt-0.5 block truncate text-[11px] text-muted-foreground">From {source.label}</span>
+                    {source.quote && <span class="mt-1 block line-clamp-2 text-xs text-muted-foreground">“{source.quote}”</span>}
+                  </span>
+                </button>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  aria-label="Delete side chat"
+                  title="Delete side chat"
+                  class="self-center opacity-0 transition-opacity group-hover/side-chat:opacity-100 focus-visible:opacity-100"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    void removeThread(thread.id).then(() => forgetTab(parentId, `sideChat:${thread.id}`))
+                  }}
+                >
+                  <Trash2 size={13} />
+                </Button>
+              </div>
             ))}
           </div>
         )}
@@ -357,25 +373,26 @@ function SideChatsList({ parentId }: { parentId: string }) {
 }
 
 function SideChatPane({ parentId, threadId }: { parentId: string; threadId: string }) {
-  const [source, setSource] = useState<SideChatInfo['source'] | null>(null)
+  const [info, setInfo] = useState<SideChatInfo | null>(null)
   const [sourceLoaded, setSourceLoaded] = useState(false)
   const [draft, setDraft] = useState('')
   const { ref: scrollRef } = useStickToBottom<HTMLDivElement>()
   const st = stateOf(threadId)
-  const row = threads.value.find((t) => t.id === threadId)
+  const row = info?.thread
+  const source = info?.source
   useEffect(() => { void ensureLoaded(threadId) }, [threadId])
   useEffect(() => {
     let live = true
     void invoke('sideChats:list', parentId).then((rows) => {
       if (live) {
-        setSource(rows.find((x) => x.thread.id === threadId)?.source ?? null)
+        setInfo(rows.find((x) => x.thread.id === threadId) ?? null)
         setSourceLoaded(true)
       }
     }).catch(() => {
       if (live) setSourceLoaded(true)
     })
     return () => { live = false }
-  }, [parentId, threadId, threads.value])
+  }, [parentId, threadId])
   const pendingAsk = [...st.blocks].reverse().find((b): b is Extract<Block, { kind: 'ask' }> => b.kind === 'ask' && b.status === 'pending')
   const busy = st.status === 'running' || st.status === 'approval'
   const submit = () => {
@@ -386,6 +403,7 @@ function SideChatPane({ parentId, threadId }: { parentId: string; threadId: stri
     setDraft('')
     void sendThreadMessage(threadId, message)
   }
+  if (!sourceLoaded) return <div class="grid h-full place-items-center text-xs text-muted-foreground">Loading side chat…</div>
   if (!row) return <div class="grid h-full place-items-center text-xs text-muted-foreground">This side chat is no longer available.</div>
   return (
     <div class="flex h-full flex-col">
@@ -531,7 +549,7 @@ const labelOf = (t: Tab): string =>
     : t.k === 'sideChats'
       ? 'Side chats'
       : t.k === 'sideChat'
-        ? threads.value.find((x) => x.id === t.id)?.title ?? 'Side chat'
+        ? t.title ?? 'Side chat'
     : t.k === 'doc' || t.k === 'flow' || t.k === 'a2ui' || t.k === 'html'
       ? docList.value.find((d) => d.id === t.id)?.title ?? (t.k === 'flow' ? 'Flow' : t.k === 'a2ui' ? 'Visual' : t.k === 'html' ? 'Canvas' : 'Document')
       : t.k === 'file'

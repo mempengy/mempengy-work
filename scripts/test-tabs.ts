@@ -1,5 +1,5 @@
 import assert from 'node:assert'
-import { activated, closed, emptyLayout, keyOf, opened, pruned, reopened, type Tab } from '../src/renderer/src/tabs'
+import { activated, closed, emptyLayout, forgotten, keyOf, opened, pruned, reopened, type Tab } from '../src/renderer/src/tabs'
 
 const d = (id: number): Tab => ({ k: 'doc', id })
 const sideChats: Tab = { k: 'sideChats' }
@@ -36,4 +36,6 @@ bt = closed(bt, 'browser:x'); assert.equal(bt.closed[0].k === 'browser' && bt.cl
 const sideTabs = opened(opened(emptyLayout(), sideChats), sideChat('child-1'), false)
 assert.deepEqual(sideTabs.open.map(keyOf), ['sideChats', 'sideChat:child-1'], 'the side-chat list and each child conversation have distinct tabs')
 assert.equal(keyOf(closed(sideTabs, 'sideChats').closed[0]), 'sideChats', 'the list tab can be reopened like other pane tabs')
+const deletedSideTab = forgotten(closed(sideTabs, 'sideChat:child-1'), 'sideChat:child-1')
+assert.ok(![...deletedSideTab.open, ...deletedSideTab.closed].some((t) => keyOf(t) === 'sideChat:child-1'), 'deleting a side chat also forgets its closed tab')
 console.log('tabs: all checks passed')

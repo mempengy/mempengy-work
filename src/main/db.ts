@@ -39,8 +39,27 @@ export class ThreadStore {
 
   list(): ThreadRow[] {
     return this.db
-      .prepare('SELECT id, title, workspace, workspace_id AS workspaceId, project_id AS projectId, parent_thread_id AS parentId, model, updated_at AS updatedAt FROM threads ORDER BY updated_at DESC, rowid DESC')
+      .prepare(`SELECT id, title, workspace, workspace_id AS workspaceId, project_id AS projectId, parent_thread_id AS parentId, model, updated_at AS updatedAt
+        FROM threads WHERE NOT EXISTS (SELECT 1 FROM side_chats WHERE side_chats.thread_id = threads.id)
+        ORDER BY updated_at DESC, rowid DESC`)
       .all() as unknown as ThreadRow[]
+  }
+
+  /** Side chats have their own transcript/checkpoint, but share task-owned resources with their parent. */
+  resourceThreadId(threadId: string): string {
+    let current = threadId
+    const seen = new Set<string>()
+    while (!seen.has(current)) {
+      seen.add(current)
+      const row = this.db.prepare(`
+        SELECT t.parent_thread_id AS parentId
+        FROM side_chats s JOIN threads t ON t.id = s.thread_id
+        WHERE s.thread_id = ?
+      `).get(current) as { parentId: string | null } | undefined
+      if (!row?.parentId) break
+      current = row.parentId
+    }
+    return current
   }
 
   get(id: string): ThreadRow | null {

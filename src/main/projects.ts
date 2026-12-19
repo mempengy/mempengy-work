@@ -119,14 +119,33 @@ export class ProjectStore {
   }
 
   projectOf(threadId: string): ProjectInfo | undefined {
-    const r = this.db.prepare('SELECT project_id FROM threads WHERE id = ?').get(threadId) as { project_id: string | null } | undefined
+    const taskId = this.resourceThreadId(threadId)
+    const r = this.db.prepare('SELECT project_id FROM threads WHERE id = ?').get(taskId) as { project_id: string | null } | undefined
     return r?.project_id ? this.getProject(r.project_id) : undefined
+  }
+
+  /** Side chats execute separately, but use the owning task's files and project. */
+  private resourceThreadId(threadId: string): string {
+    let current = threadId
+    const seen = new Set<string>()
+    while (!seen.has(current)) {
+      seen.add(current)
+      const row = this.db.prepare(`
+        SELECT t.parent_thread_id AS parentId
+        FROM side_chats s JOIN threads t ON t.id = s.thread_id
+        WHERE s.thread_id = ?
+      `).get(current) as { parentId: string | null } | undefined
+      if (!row?.parentId) break
+      current = row.parentId
+    }
+    return current
   }
 
   /** Where this task's agent works: the project's linked folder, else the project's storage, else the task's own scratch directory. */
   rootOf(threadId: string): string {
+    const taskId = this.resourceThreadId(threadId)
     const p = this.projectOf(threadId)
-    const dir = p?.folderPath ?? (p ? join(this.dataDir, 'projects', p.id, 'files') : join(this.dataDir, 'scratch', threadId))
+    const dir = p?.folderPath ?? (p ? join(this.dataDir, 'projects', p.id, 'files') : join(this.dataDir, 'scratch', taskId))
     if (p?.folderPath) {
       if (!existsSync(dir)) throw new Error(`The folder ${dir} no longer exists. Link another folder in the project's settings.`)
     } else mkdirSync(dir, { recursive: true })

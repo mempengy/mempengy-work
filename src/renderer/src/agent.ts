@@ -186,7 +186,7 @@ export async function createSideChat(parentId: string, source: import('../../sha
     await refreshThreads()
     await ensureLoaded(child.id)
     openTab(parentId, { k: 'sideChats' }, false)
-    openTab(parentId, { k: 'sideChat', id: child.id })
+    openTab(parentId, { k: 'sideChat', id: child.id, title: child.title })
     setPane(parentId, true)
     return child
   } catch (e: any) {

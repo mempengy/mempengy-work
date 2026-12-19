@@ -8,10 +8,10 @@ import { flowLinkMarker, parseFlow, serializeFlow } from '../../shared/flow'
 import { A2UI_COMPONENT_TYPES, a2uiLinkMarker, parseA2UI, serializeA2UI } from '../../shared/a2ui'
 import { htmlLinkMarker, validateHtml } from '../../shared/html'
 
-const threadOf = (cfg: any): string => {
+const threadOf = (cfg: any, resourceThreadId: (threadId: string) => string): string => {
   const id = cfg?.configurable?.thread_id
   if (!id) throw new Error('No thread for this call.')
-  return String(id)
+  return resourceThreadId(String(id))
 }
 
 /** A tool that fails returns the message to the model, which can then correct itself, instead of aborting the whole run. */
@@ -48,13 +48,14 @@ const a2uiComponentArg = z.object({
 })
 
 /** Tools for the task's artifacts: markdown documents (`doc`), interactive React Flow graphs (`flow`), declarative A2UI surfaces (`a2ui`), and sandboxed HTML/CSS mockups (`html`). A task can hold several. */
-export function artifactTools(store: ArtifactStore, comments: CommentStore) {
+export function artifactTools(store: ArtifactStore, comments: CommentStore, resourceThreadId: (threadId: string) => string = (id) => id) {
   const titles = (t: string) => new Map(store.list(t).map((d) => [d.id, d.title]))
+  const taskOf = (cfg: any) => threadOf(cfg, resourceThreadId)
   return [
     tool(safe(async ({ title, markdown, outline }, cfg) => {
       if (!markdown && !outline?.length) throw new Error('Give either an outline or the full markdown.')
       markdown = markdown ?? buildOutline(title, outline!)
-      const t = threadOf(cfg)
+      const t = taskOf(cfg)
       const before = store.list(t).length
       const a = store.create(t, title, markdown)
       const made = store.list(t).length > before
@@ -71,7 +72,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore) {
       })
     }),
     tool(safe(async ({ artifact_id, heading, markdown }, cfg) => {
-      const t = threadOf(cfg)
+      const t = taskOf(cfg)
       const a = store.resolve(t, artifact_id)
       if (!a) throw new Error('There is no artifact yet.')
       const next = store.write(t, a.id, undefined, fillSection(a.markdown, heading, markdown))
@@ -84,7 +85,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore) {
     }),
     tool(safe(async ({ title, direction, nodes, edges }, cfg) => {
       const json = serializeFlow({ direction, nodes, edges })
-      const t = threadOf(cfg)
+      const t = taskOf(cfg)
       const before = store.list(t).length
       const a = store.create(t, title, json, 'flow')
       const made = store.list(t).length > before
@@ -100,7 +101,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore) {
       })
     }),
     tool(safe(async ({ artifact_id, title, direction, nodes, edges, reset_layout }, cfg) => {
-      const t = threadOf(cfg)
+      const t = taskOf(cfg)
       const cur = store.resolve(t, artifact_id)
       if (!cur) throw new Error('There is no flow artifact yet. Call flow_create first.')
       if (cur.kind !== 'flow') throw new Error(`Artifact #${cur.id} "${cur.title}" is a doc, not a flow. Use artifact_edit for docs.`)
@@ -133,7 +134,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore) {
     }),
     tool(safe(async ({ title, root, components, data }, cfg) => {
       const json = serializeA2UI({ root, components, data } as any)
-      const t = threadOf(cfg)
+      const t = taskOf(cfg)
       const before = store.list(t).length
       const a = store.create(t, title, json, 'a2ui')
       const made = store.list(t).length > before
@@ -163,7 +164,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore) {
       })
     }),
     tool(safe(async ({ artifact_id, title, root, components, data }, cfg) => {
-      const t = threadOf(cfg)
+      const t = taskOf(cfg)
       const cur = store.resolve(t, artifact_id)
       if (!cur) throw new Error('There is no A2UI artifact yet. Call a2ui_create first.')
       if (cur.kind !== 'a2ui') throw new Error(`Artifact #${cur.id} "${cur.title}" is a ${cur.kind}, not an a2ui surface.`)
@@ -190,7 +191,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore) {
     }),
     tool(safe(async ({ title, html }, cfg) => {
       const content = validateHtml(html)
-      const t = threadOf(cfg)
+      const t = taskOf(cfg)
       const before = store.list(t).length
       const a = store.create(t, title, content, 'html')
       const made = store.list(t).length > before
@@ -204,7 +205,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore) {
       })
     }),
     tool(safe(async ({ artifact_id, title, html }, cfg) => {
-      const t = threadOf(cfg)
+      const t = taskOf(cfg)
       const cur = store.resolve(t, artifact_id)
       if (!cur) throw new Error('There is no canvas artifact yet. Call html_create first.')
       if (cur.kind !== 'html') throw new Error(`Artifact #${cur.id} "${cur.title}" is a ${cur.kind}, not a canvas.`)
@@ -220,7 +221,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore) {
       })
     }),
     tool(safe(async (_i, cfg) => {
-      const l = store.list(threadOf(cfg))
+      const l = store.list(taskOf(cfg))
       return l.length ? l.map((d) => `#${d.id} [${d.kind}] "${d.title}" (version ${d.version})`).join('\n') : 'There are no artifacts yet.'
     }), {
       name: 'artifact_list',
@@ -228,7 +229,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore) {
       schema: z.object({})
     }),
     tool(safe(async ({ artifact_id }, cfg) => {
-      const t = threadOf(cfg)
+      const t = taskOf(cfg)
       const a = store.resolve(t, artifact_id)
       if (!a) return 'There is no artifact yet.'
       return `# artifact #${a.id} "${a.title}" (version ${a.version})\n\n${a.markdown}`
@@ -238,7 +239,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore) {
       schema: z.object({ artifact_id: idArg })
     }),
     tool(safe(async ({ artifact_id, old_text, new_text }, cfg) => {
-      const a = store.edit(threadOf(cfg), artifact_id, old_text, new_text)
+      const a = store.edit(taskOf(cfg), artifact_id, old_text, new_text)
       const link = a.kind === 'flow' ? flowLinkMarker(a.id, a.title) : a.kind === 'a2ui' ? a2uiLinkMarker(a.id, a.title) : a.kind === 'html' ? htmlLinkMarker(a.id, a.title) : docLinkMarker(a.id, a.title)
       return `Artifact #${a.id} updated to version ${a.version}. Link it in chat with ${link} on its own line.`
     }), {
@@ -247,7 +248,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore) {
       schema: z.object({ artifact_id: idArg, old_text: z.string(), new_text: z.string() })
     }),
     tool(safe(async (_i, cfg) => {
-      const t = threadOf(cfg)
+      const t = taskOf(cfg)
       return comments.describeOpen(t, titles(t))
     }), {
       name: 'artifact_comments',
@@ -255,7 +256,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore) {
       schema: z.object({})
     }),
     tool(safe(async ({ id, text }, cfg) => {
-      comments.reply(threadOf(cfg), id, text, 'agent')
+      comments.reply(taskOf(cfg), id, text, 'agent')
       return `Replied on comment #${id}.`
     }), {
       name: 'artifact_comment_reply',
@@ -263,7 +264,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore) {
       schema: z.object({ id: z.number().describe('Thread id from artifact_comments'), text: z.string() })
     }),
     tool(safe(async ({ id }, cfg) => {
-      comments.resolve(threadOf(cfg), id, true)
+      comments.resolve(taskOf(cfg), id, true)
       return `Resolved comment #${id}.`
     }), {
       name: 'artifact_comment_resolve',
@@ -271,7 +272,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore) {
       schema: z.object({ id: z.number() })
     }),
     tool(safe(async ({ artifact_id, quote, text }, cfg) => {
-      const t = threadOf(cfg)
+      const t = taskOf(cfg)
       const a = store.resolve(t, artifact_id)
       if (!a) return 'There is no artifact to comment on. Create one first.'
       const c = comments.add(t, a.id, quote, text, 'agent')

@@ -1,7 +1,7 @@
 import { signal } from '@preact/signals'
 
 /** What the right pane can show. Documents exist whether or not they are open; a tab is just a view of one. */
-export type Tab = { k: 'doc'; id: number } | { k: 'flow'; id: number } | { k: 'a2ui'; id: number } | { k: 'html'; id: number } | { k: 'browser'; id: string; url?: string; title?: string } | { k: 'files' } | { k: 'jobs' } | { k: 'sideChats' } | { k: 'sideChat'; id: string } | { k: 'file'; id: string } | { k: 'trace'; id: string }
+export type Tab = { k: 'doc'; id: number } | { k: 'flow'; id: number } | { k: 'a2ui'; id: number } | { k: 'html'; id: number } | { k: 'browser'; id: string; url?: string; title?: string } | { k: 'files' } | { k: 'jobs' } | { k: 'sideChats' } | { k: 'sideChat'; id: string; title?: string } | { k: 'file'; id: string } | { k: 'trace'; id: string }
 export const keyOf = (t: Tab) => (t.k === 'files' || t.k === 'jobs' || t.k === 'sideChats' ? t.k : `${t.k}:${t.id}`)
 
 export interface Layout {
@@ -29,6 +29,16 @@ export function closed(l: Layout, key: string): Layout {
   const open = l.open.filter((_, j) => j !== i)
   const active = l.active !== key ? l.active : open.length ? keyOf(open[Math.min(i, open.length - 1)]) : null
   return { open, active, closed: [l.open[i], ...l.closed.filter((x) => keyOf(x) !== key)].slice(0, MAX_CLOSED) }
+}
+
+/** Remove a tab entirely, including the recently-closed list (used when its underlying item is deleted). */
+export function forgotten(l: Layout, key: string): Layout {
+  const open = l.open.filter((t) => keyOf(t) !== key)
+  const closed = l.closed.filter((t) => keyOf(t) !== key)
+  if (open.length === l.open.length && closed.length === l.closed.length) return l
+  const removedAt = l.open.findIndex((t) => keyOf(t) === key)
+  const active = l.active === key ? (open.length ? keyOf(open[Math.max(0, Math.min(removedAt, open.length - 1))]) : null) : l.active
+  return { open, active, closed }
 }
 
 /** Reopen the most recently closed tab. */
@@ -92,6 +102,7 @@ export function update(thread: string, f: (l: Layout) => Layout) {
 
 export const openTab = (thread: string, t: Tab, activate = true) => update(thread, (l) => opened(l, t, activate))
 export const closeTab = (thread: string, key: string) => update(thread, (l) => closed(l, key))
+export const forgetTab = (thread: string, key: string) => update(thread, (l) => forgotten(l, key))
 export const reopenTab = (thread: string) => update(thread, reopened)
 export const activateTab = (thread: string, key: string) => update(thread, (l) => activated(l, key))
 /** Remember a browser tab's latest URL and title, so it can be reopened and labelled. */

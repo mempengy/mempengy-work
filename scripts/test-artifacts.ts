@@ -61,6 +61,21 @@ assert.match(await tools.artifact_edit.invoke({ old_text: 'x', new_text: 'y' }, 
 assert.match(await tools.artifact_read.invoke({}, cfg), /pass artifact_id/)
 assert.match(await tools.artifact_edit.invoke({ artifact_id: one.id, old_text: 'zzz', new_text: 'y' }, cfg), /^Error: old_text was not found/)
 
+// Side-chat tools resolve to the parent's artifacts and comments without copying them.
+const side = threads.clone(t.id, undefined, 'Side chat', false)
+threads.markSideChat(side.id, { type: 'doc', label: 'Brief', quote: 'Hello' })
+const sideTools: any = Object.fromEntries(artifactTools(s, cs, (id) => threads.resourceThreadId(id)).map((x: any) => [x.name, x]))
+const sideCfg = { configurable: { thread_id: side.id } }
+assert.equal(threads.resourceThreadId(side.id), t.id)
+assert.match(await sideTools.artifact_list.invoke({}, sideCfg), new RegExp(`#${a.id} \\[doc\\]`))
+assert.ok((await sideTools.artifact_read.invoke({ artifact_id: a.id }, sideCfg)).includes('Brief'))
+assert.match(await sideTools.artifact_create.invoke({ title: 'From side chat', markdown: '# From side chat\n\nShared.' }, sideCfg), /Created artifact/)
+assert.ok(s.list(t.id).some((d) => d.title === 'From side chat'))
+assert.equal(s.list(side.id).length, 0, 'side chat creates into the parent artifact collection')
+assert.match(await sideTools.artifact_comment_add.invoke({ artifact_id: a.id, quote: 'Hello', text: 'Side-chat comment' }, sideCfg), /Added comment/)
+assert.equal(cs.list(t.id, a.id).length, 1, 'side-chat comments are attached to the shared parent artifact')
+assert.equal(cs.list(side.id).length, 0)
+
 // migration from the one-document-per-task layout
 const old = new DatabaseSync(':memory:')
 old.exec(`PRAGMA foreign_keys = ON;

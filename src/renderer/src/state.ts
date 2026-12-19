@@ -192,7 +192,10 @@ async function fake(ch: Channel, args: unknown[]): Promise<any> {
     case 'instructions:project': return { ...fakeProjectMd }
     case 'instructions:saveProject': fakeProjectMd = { ...fakeProjectMd, exists: true, content: args[0] as string }; return { ...fakeProjectMd }
     case 'mcp:remove': fakeMcp = fakeMcp.filter((m) => m.name !== args[0]); return [...fakeMcp]
-    case 'threads:list': return [...fakeThreads]
+    case 'threads:list': {
+      const sideIds = new Set([...fakeSideChats.values()].flatMap((items) => items.map((item) => item.thread.id)))
+      return fakeThreads.filter((t) => !sideIds.has(t.id))
+    }
     case 'threads:create': { const pid = (args[1] as string | null | undefined) ?? null; const proj = fakeTree.projects.find((p) => p.id === pid); const t: ThreadRow = { id: crypto.randomUUID(), title: (args[0] as string) ?? 'New chat', workspace: proj?.folderPath ?? null, workspaceId: proj?.workspaceId ?? (args[2] as string | null) ?? null, projectId: pid, model: s.activeModel, updatedAt: Date.now() }; fakeThreads = [t, ...fakeThreads]; return t }
     case 'threads:move': fakeThreads = fakeThreads.map((t) => (t.id === args[0] ? { ...t, projectId: (args[1] as string | null) ?? null, workspaceId: fakeTree.projects.find((p) => p.id === (args[1] as string | null))?.workspaceId ?? t.workspaceId } : t)); return
     case 'threads:moveWorkspace': fakeThreads = fakeThreads.map((t) => (t.id === args[0] ? { ...t, workspaceId: (args[1] as string | null) ?? null, projectId: null } : t)); return
@@ -214,7 +217,11 @@ async function fake(ch: Channel, args: unknown[]): Promise<any> {
     case 'projects:pickFolder': return '/Users/demo/new-project'
     case 'projects:activate': { const p = fakeTree.projects.find((x) => x.id === args[0]); s.workspace = p?.folderPath ?? null; return { ...s } }
     case 'threads:rename': fakeThreads = fakeThreads.map((t) => (t.id === args[0] ? { ...t, title: args[1] as string } : t)); return
-    case 'threads:delete': fakeThreads = fakeThreads.filter((t) => t.id !== args[0]); return
+    case 'threads:delete': {
+      fakeThreads = fakeThreads.filter((t) => t.id !== args[0])
+      for (const [parentId, items] of fakeSideChats) fakeSideChats.set(parentId, items.filter((item) => item.thread.id !== args[0]))
+      return
+    }
     case 'threads:load': return [...(fakeItems[args[0] as string] ?? [])]
     case 'threads:rewind': {
       const [tid, userIndex] = args as [string, number]
