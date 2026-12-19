@@ -2,12 +2,17 @@ import { memo } from 'preact/compat'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { parseFlowLink } from '../../../shared/flow'
-import { parseA2UILink } from '../../../shared/a2ui'
-import { parseHtmlLink } from '../../../shared/html'
-import { parseDocLink } from '../../../shared/doc-link'
+import { remarkArtifactLinks } from '../../../shared/inline-artifact-links'
 import { MermaidDiagram } from './MermaidDiagram'
 import { ArtifactLink } from './ArtifactLink'
+import type { ArtifactKind } from '../../../shared/ipc'
+
+const textFromChildren = (children: any): string => {
+  if (typeof children === 'string') return children
+  if (Array.isArray(children)) return children.map(textFromChildren).join('')
+  if (children?.props?.children !== undefined) return textFromChildren(children.props.children)
+  return ''
+}
 
 function useIsDark() {
   const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'))
@@ -20,36 +25,20 @@ function useIsDark() {
   return dark
 }
 
-const textFromChildren = (children: any): string => {
-  if (typeof children === 'string') return children
-  if (Array.isArray(children)) return children.map(textFromChildren).join('')
-  if (children?.props?.children !== undefined) return textFromChildren(children.props.children)
-  return ''
-}
-
-const remark = [remarkGfm]
+const remark = [remarkGfm, remarkArtifactLinks]
 const makeComponents = (dark: boolean, live: boolean) => ({
   // Links leave the app (the main process hands them to the system browser). Only the safe schemes survive urlTransform.
   a: ({ node: _n, ...p }: any) => <a {...p} target="_blank" rel="noreferrer noopener" />,
+  'pengy-artifact-link': ({ node, ...p }: any) => {
+    const props = node?.properties ?? p
+    return <ArtifactLink artifactId={Number(props['data-artifact-id'])} kind={props['data-artifact-kind'] as ArtifactKind} title={props['data-artifact-title']} />
+  },
   // Wide tables scroll instead of stretching the chat.
   table: ({ node: _n, ...p }: any) => (
     <div class="md-table">
       <table {...p} />
     </div>
   ),
-  // Render standalone artifact markers as compact links in chat; document artifacts retain their full preview blocks.
-  p: ({ node: _n, children, ...p }: any) => {
-    const raw = textFromChildren(children)
-    const flowLink = parseFlowLink(raw)
-    if (flowLink) return <ArtifactLink artifactId={flowLink.id} kind="flow" title={flowLink.title} />
-    const a2uiLink = parseA2UILink(raw)
-    if (a2uiLink) return <ArtifactLink artifactId={a2uiLink.id} kind="a2ui" title={a2uiLink.title} />
-    const htmlLink = parseHtmlLink(raw)
-    if (htmlLink) return <ArtifactLink artifactId={htmlLink.id} kind="html" title={htmlLink.title} />
-    const docLink = parseDocLink(raw)
-    if (docLink) return <ArtifactLink artifactId={docLink.id} kind="doc" title={docLink.title} />
-    return <p {...p}>{children}</p>
-  },
   // Render fenced ```mermaid inline once streaming completes (avoid flashing parse errors mid-stream).
   pre: ({ node, children, ...p }: any) => {
     const codeNode = node?.children?.[0]
