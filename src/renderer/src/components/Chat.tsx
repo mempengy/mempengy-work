@@ -1,0 +1,388 @@
+import {
+  ArrowUp,
+  Check,
+  ChevronDown,
+  FileText,
+  Globe,
+  ListChecks,
+  Loader2,
+  Paperclip,
+  PanelLeft,
+  PanelRight,
+  ShieldAlert,
+  Sparkles,
+  Square,
+  SquareTerminal,
+  TriangleAlert,
+  Users,
+  Wrench,
+  Circle
+} from 'lucide-preact'
+import type { ComponentChildren } from 'preact'
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { PROVIDERS } from '../../../shared/ipc'
+import type { Decision } from '../../../shared/events'
+import { decide, sendMessage, stateOf, stopRun } from '@/agent'
+import { activeId, baseName, modelKey, providerLabel, settings, settingsOpen, threads, updateSettings, pickWorkspace } from '@/state'
+import { pendingApproval, type Block, type Request } from '@/transcript'
+import { cn } from '@/lib/utils'
+import { Button } from './ui/button'
+import { Markdown } from './Markdown'
+import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from './ui/menu'
+import { Tip } from './ui/tooltip'
+import { AnimatedCheck, Caret, Collapse, Dots, useStickToBottom } from './ui/motion'
+
+// ---------- tool presentation ----------
+function toolMeta(name: string, args: Record<string, unknown>) {
+  const str = (k: string) => (typeof args[k] === 'string' ? (args[k] as string) : '')
+  if (name === 'execute') return { icon: <SquareTerminal size={14} />, label: 'Run command', detail: str('command') }
+  if (name.startsWith('browser_')) return { icon: <Globe size={14} />, label: 'Browse', detail: str('url') || str('ref') || name.replace('browser_', '') }
+  if (name === 'task') return { icon: <Users size={14} />, label: 'Subagent', detail: str('description') || str('subagent_type') }
+  if (['read_file', 'write_file', 'edit_file', 'delete', 'ls', 'glob', 'grep'].includes(name))
+    return { icon: <FileText size={14} />, label: name.replace('_', ' '), detail: str('file_path') || str('path') || str('pattern') }
+  return { icon: <Wrench size={14} />, label: name, detail: JSON.stringify(args).slice(0, 80) }
+}
+
+// ---------- blocks ----------
+function UserMsg({ text }: { text: string }) {
+  return <div class="enter ml-auto max-w-[80%] select-text whitespace-pre-wrap rounded-2xl rounded-br-md bg-accent px-3.5 py-2.5 leading-relaxed">{text}</div>
+}
+
+function TextBlock({ b }: { b: Extract<Block, { kind: 'text' }> }) {
+  return (
+    <div class="enter">
+      <Markdown text={b.text} />
+      {b.streaming && <Caret />}
+    </div>
+  )
+}
+
+function ToolCard({ b }: { b: Extract<Block, { kind: 'tool' }> }) {
+  const m = toolMeta(b.name, b.args)
+  const [open, setOpen] = useState(b.state === 'running' || b.state === 'waiting')
+  const touched = useRef(false)
+  useEffect(() => {
+    if (!touched.current) setOpen(b.state === 'running' || b.state === 'waiting' || b.state === 'error')
+  }, [b.state])
+  const body = b.output ? (b.output.length > 2000 ? b.output.slice(0, 2000) + '\n… (truncated)' : b.output) : b.state === 'running' ? 'Running…' : b.state === 'waiting' ? 'Waiting for approval' : ''
+  return (
+    <div class={cn('enter overflow-hidden rounded-lg border bg-card', b.sub && 'ml-5 border-dashed')}>
+      <button
+        class="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-accent/50"
+        onClick={() => {
+          touched.current = true
+          setOpen((o) => !o)
+        }}
+      >
+        <span class="text-muted-foreground">{m.icon}</span>
+        <span class="font-medium capitalize">{m.label}</span>
+        <span class="flex-1 truncate font-mono text-xs text-muted-foreground">{m.detail}</span>
+        {b.state === 'done' && <AnimatedCheck class="text-success" />}
+        {b.state === 'error' && <TriangleAlert size={13} class="text-danger" />}
+        {b.state === 'running' && <Loader2 size={13} class="animate-spin text-primary" />}
+        {b.state === 'waiting' && <span class="ring-attn size-2 rounded-full bg-warning" />}
+        <ChevronDown size={13} class={cn('text-muted-foreground transition-transform duration-300 ease-[var(--ease)]', !open && '-rotate-90')} />
+      </button>
+      <Collapse open={open && !!body}>
+        <pre class="max-h-64 select-text overflow-auto whitespace-pre-wrap border-t bg-muted/60 px-3 py-2 font-mono text-xs text-muted-foreground">{body}</pre>
+      </Collapse>
+      <div class={cn('relative h-px overflow-hidden transition-opacity duration-300', b.state === 'running' ? 'opacity-100' : 'opacity-0')}>
+        <div class="absolute inset-y-0 w-1/4 bg-primary" style={{ animation: 'sweep 1.2s var(--ease) infinite' }} />
+      </div>
+    </div>
+  )
+}
+
+function PlanCard({ b }: { b: Extract<Block, { kind: 'plan' }> }) {
+  const done = b.todos.filter((t) => t.status === 'completed').length
+  return (
+    <div class="enter rounded-lg border bg-card p-3">
+      <div class="mb-2.5 flex items-center gap-2">
+        <ListChecks size={14} class="text-primary" />
+        <span class="font-medium">Plan</span>
+        <span class="text-xs tabular-nums text-muted-foreground">
+          {done} of {b.todos.length}
+        </span>
+        <div class="relative ml-auto h-1.5 w-28 overflow-hidden rounded-full bg-muted">
+          <div class="relative h-full overflow-hidden rounded-full bg-primary transition-[width] duration-700 ease-[var(--ease)]" style={{ width: `${Math.max(4, (done / Math.max(1, b.todos.length)) * 100)}%` }}>
+            {done < b.todos.length && <div class="absolute inset-y-0 w-1/2 bg-gradient-to-r from-transparent via-white/40 to-transparent" style={{ animation: 'sweep 1.6s linear infinite' }} />}
+          </div>
+        </div>
+      </div>
+      <ul class="space-y-1.5">
+        {b.todos.map((t, i) => (
+          <li key={i} class="flex items-center gap-2">
+            <span class="grid size-[14px] place-items-center">
+              {t.status === 'completed' ? <AnimatedCheck class="text-success" /> : t.status === 'in_progress' ? <Loader2 size={14} class="animate-spin text-primary" /> : <Circle size={14} class="text-muted-foreground/50" />}
+            </span>
+            <span class={cn('strike transition-colors', t.status === 'in_progress' ? 'font-medium text-foreground' : 'text-muted-foreground')} data-done={t.status === 'completed'}>
+              {t.content}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+function ApprovalCard({ b }: { b: Extract<Block, { kind: 'approval' }> }) {
+  const pending = b.status === 'pending'
+  const [editing, setEditing] = useState(false)
+  const single = b.requests.length === 1 ? b.requests[0] : null
+  const canEdit = !!single && single.allowed.includes('edit')
+  const initial = single ? (typeof single.call.args.command === 'string' ? (single.call.args.command as string) : JSON.stringify(single.call.args, null, 2)) : ''
+  const [draft, setDraft] = useState(initial)
+  const send = (d: Decision[]) => void decide(d)
+  const label = { pending: 'Approval needed', approved: 'Approved', rejected: 'Rejected', edited: 'Approved with edits' }[b.status]
+  const submitEdit = () => {
+    const isCmd = single && typeof single.call.args.command === 'string'
+    let args: Record<string, unknown>
+    try {
+      args = isCmd ? { ...single!.call.args, command: draft } : JSON.parse(draft)
+    } catch {
+      return // invalid JSON: keep editing
+    }
+    send([{ type: 'edit', args }])
+  }
+  return (
+    <div class={cn('enter rounded-lg border p-3 transition-colors duration-500', pending ? 'border-warning/50 bg-warning/10' : b.status === 'rejected' ? 'border-danger/40 bg-danger/5' : 'border-success/40 bg-success/5')}>
+      <div class="flex items-center gap-2 font-medium">
+        {pending ? <ShieldAlert size={15} class="text-warning" /> : b.status === 'rejected' ? <ShieldAlert size={15} class="text-danger" /> : <AnimatedCheck size={15} class="text-success" />}
+        {label}
+        {!pending && <span class="truncate font-mono text-xs font-normal text-muted-foreground">{b.requests.map((r) => toolMeta(r.call.name, r.call.args).detail).join(' · ')}</span>}
+      </div>
+      <Collapse open={pending}>
+        <div class="space-y-2 pt-2">
+          {b.requests.map((r: Request) => {
+            const m = toolMeta(r.call.name, r.call.args)
+            return (
+              <div key={r.call.id}>
+                <p class="text-muted-foreground">
+                  The agent wants to <span class="font-medium text-foreground">{m.label.toLowerCase()}</span>.
+                </p>
+                {editing && single ? (
+                  <textarea class="mt-1.5 h-24 w-full resize-y rounded-md border bg-card p-2.5 font-mono text-xs outline-none focus:ring-2 focus:ring-ring" value={draft} onInput={(e) => setDraft((e.target as HTMLTextAreaElement).value)} spellcheck={false} />
+                ) : (
+                  <pre class="mt-1.5 select-text overflow-x-auto whitespace-pre-wrap rounded-md border bg-card p-2.5 font-mono text-xs">{m.detail || JSON.stringify(r.call.args, null, 2)}</pre>
+                )}
+              </div>
+            )
+          })}
+        </div>
+        <div class="mt-3 flex gap-2 pb-0.5">
+          {editing ? (
+            <>
+              <Button size="sm" onClick={submitEdit}>Run edited</Button>
+              <Button size="sm" variant="outline" onClick={() => setEditing(false)}>Cancel</Button>
+            </>
+          ) : (
+            <>
+              <Button size="sm" onClick={() => send(b.requests.map(() => ({ type: 'approve' as const })))}>Approve</Button>
+              {canEdit && <Button size="sm" variant="outline" onClick={() => setEditing(true)}>Edit</Button>}
+            </>
+          )}
+          <Button size="sm" variant="danger" class="ml-auto" onClick={() => send(b.requests.map(() => ({ type: 'reject' as const, message: 'Rejected by the user.' })))}>
+            Reject
+          </Button>
+        </div>
+      </Collapse>
+    </div>
+  )
+}
+
+function ErrorCard({ message }: { message: string }) {
+  return (
+    <div class="enter flex items-start gap-2 rounded-lg border border-danger/40 bg-danger/5 p-3">
+      <TriangleAlert size={15} class="mt-0.5 shrink-0 text-danger" />
+      <span class="select-text whitespace-pre-wrap text-[13px]">{message}</span>
+    </div>
+  )
+}
+
+// ---------- chrome ----------
+function ModelPicker() {
+  const s = settings.value
+  if (!s) return null
+  const active = s.models.find((m) => modelKey(m) === s.activeModel)
+  return (
+    <Menu>
+      <MenuTrigger asChild>
+        <Button variant="ghost" size="sm" class="max-w-52">
+          <span class="truncate">{active ? active.id : 'Choose a model'}</span> <ChevronDown size={12} />
+        </Button>
+      </MenuTrigger>
+      <MenuContent class="max-h-96 w-72 overflow-y-auto">
+        {s.models.length === 0 && <div class="px-2 py-2 text-xs text-muted-foreground">No models yet. Connect a provider to get some.</div>}
+        {[...new Set(s.models.map((m) => m.provider))].map((p, i) => (
+          <div key={p}>
+            {i > 0 && <MenuSeparator />}
+            <MenuLabel>{providerLabel(p)}</MenuLabel>
+            {s.models.filter((m) => m.provider === p).map((m) => (
+              <MenuItem key={modelKey(m)} onSelect={() => updateSettings({ activeModel: modelKey(m) })}>
+                <div class="min-w-0 flex-1 truncate font-mono text-xs">{m.id}</div>
+                {modelKey(m) === s.activeModel && <Check size={13} class="text-primary" />}
+              </MenuItem>
+            ))}
+          </div>
+        ))}
+        <MenuSeparator />
+        <MenuItem onSelect={() => (settingsOpen.value = true)}>Connect a provider…</MenuItem>
+      </MenuContent>
+    </Menu>
+  )
+}
+
+function Setup() {
+  const s = settings.value
+  if (!s) return null
+  const noModel = s.models.length === 0
+  if (s.workspace && !noModel) return null
+  return (
+    <div class="enter mx-auto mb-2 flex max-w-3xl flex-wrap items-center gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-[13px]">
+      <TriangleAlert size={14} class="text-warning" />
+      <span class="flex-1">{noModel ? 'Connect a provider in Settings to get models.' : 'Choose a workspace folder so the agent knows where to work.'}</span>
+      <Button size="sm" variant="outline" onClick={() => (noModel ? (settingsOpen.value = true) : pickWorkspace())}>
+        {noModel ? 'Connect a provider' : 'Choose folder'}
+      </Button>
+    </div>
+  )
+}
+
+const CHIP = {
+  thinking: ['Thinking', 'bg-primary/10 text-primary'],
+  working: ['Working', 'bg-primary/10 text-primary'],
+  approval: ['Needs approval', 'bg-warning/15 text-warning'],
+  done: ['Done', 'bg-success/15 text-success'],
+  stopped: ['Stopped', 'bg-muted text-muted-foreground'],
+  error: ['Error', 'bg-danger/10 text-danger']
+} as const
+
+export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: { sidebarOpen: boolean; paneOpen: boolean; onToggleSidebar: () => void; onTogglePane: () => void }) {
+  const id = activeId.value
+  const st = stateOf(id)
+  const scroller = useStickToBottom<HTMLDivElement>()
+  const [draft, setDraft] = useState('')
+  const input = useRef<HTMLTextAreaElement>(null)
+  const title = threads.value.find((t) => t.id === id)?.title ?? 'New task'
+
+  const running = st.status === 'running'
+  const last = st.blocks[st.blocks.length - 1]
+  const anyToolRunning = st.blocks.some((b) => b.kind === 'tool' && b.state === 'running')
+  const thinking = running && !anyToolRunning && !(last?.kind === 'text' && last.streaming)
+  const hasAssistant = st.blocks.some((b) => b.kind !== 'user')
+  const chip = st.status === 'approval' ? 'approval' : st.status === 'stopped' ? 'stopped' : st.status === 'error' ? 'error' : running ? (hasAssistant ? 'working' : 'thinking') : st.status === 'idle' && hasAssistant ? 'done' : null
+  const blocked = st.status === 'approval'
+
+  const submit = () => {
+    if (!draft.trim() || running || blocked) return
+    void sendMessage(draft)
+    setDraft('')
+    if (input.current) input.current.style.height = ''
+  }
+  // Focus the composer when switching tasks.
+  useEffect(() => input.current?.focus(), [id])
+
+  return (
+    <main class="flex min-w-0 flex-1 flex-col bg-background">
+      <header class="drag flex h-12 shrink-0 items-center gap-2 border-b pr-3 transition-[padding] duration-300 ease-[var(--ease)]" style={{ paddingLeft: sidebarOpen ? 12 : 84 }}>
+        <Tip label="Toggle sidebar  ⌘B">
+          <Button variant="ghost" size="icon" onClick={onToggleSidebar}>
+            <PanelLeft size={15} />
+          </Button>
+        </Tip>
+        <span class="truncate font-medium">{title}</span>
+        {chip && (
+          <span key={chip} class={cn('enter-soft flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium', CHIP[chip][1])}>
+            {(chip === 'working' || chip === 'thinking') && <span class="size-1.5 animate-pulse rounded-full bg-current" />}
+            {CHIP[chip][0]}
+          </span>
+        )}
+        <div class="ml-auto flex items-center gap-0.5">
+          <Tip label="Toggle panel  ⌘\">
+            <Button variant="ghost" size="icon" onClick={onTogglePane}>
+              <PanelRight size={15} class={cn('transition-colors', paneOpen && 'text-primary')} />
+            </Button>
+          </Tip>
+        </div>
+      </header>
+
+      <div ref={scroller} class="scroll-y flex-1">
+        {st.blocks.length === 0 ? (
+          <div class="enter grid h-full place-items-center px-6">
+            <div class="text-center">
+              <div class="mx-auto mb-3 grid size-10 place-items-center rounded-xl bg-primary/10 text-primary">
+                <Sparkles size={20} />
+              </div>
+              <div class="text-lg font-semibold tracking-tight">What should we work on?</div>
+              <div class="mt-1 text-muted-foreground">Working in {baseName(settings.value?.workspace ?? null) ?? 'no folder yet'}</div>
+            </div>
+          </div>
+        ) : (
+          <div class="mx-auto flex max-w-3xl flex-col gap-3 px-6 py-6">
+            {st.blocks.map((b) =>
+              b.kind === 'user' ? <UserMsg key={b.id} text={b.text} /> : b.kind === 'text' ? <TextBlock key={b.id} b={b} /> : b.kind === 'tool' ? <ToolCard key={b.id} b={b} /> : b.kind === 'plan' ? <PlanCard key={b.id} b={b} /> : b.kind === 'approval' ? <ApprovalCard key={b.id} b={b} /> : <ErrorCard key={b.id} message={b.message} />
+            )}
+            {thinking && (
+              <div class="enter flex items-center gap-2 text-xs text-muted-foreground">
+                <Sparkles size={13} class="animate-pulse text-primary" />
+                <span class="shimmer font-medium">Thinking</span>
+                <Dots />
+              </div>
+            )}
+            {blocked && pendingApproval(st) && (
+              <p class="enter flex items-center gap-1 text-muted-foreground">
+                Waiting for your decision <Caret />
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+
+      <div class="shrink-0 px-6 pb-5">
+        <Setup />
+        <div class="mx-auto max-w-3xl rounded-xl border bg-card shadow-sm transition-shadow focus-within:ring-2 focus-within:ring-ring">
+          <textarea
+            ref={input}
+            rows={1}
+            value={draft}
+            disabled={blocked}
+            placeholder={blocked ? 'Approve or reject the pending action to continue' : running ? 'Pengy is working…' : 'Ask Pengy to do something…'}
+            class="block max-h-48 w-full resize-none bg-transparent px-4 pt-3 outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed"
+            onInput={(e) => {
+              const t = e.target as HTMLTextAreaElement
+              setDraft(t.value)
+              t.style.height = 'auto'
+              t.style.height = Math.min(t.scrollHeight, 192) + 'px'
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+                e.preventDefault()
+                submit()
+              }
+            }}
+          />
+          <div class="mt-3 flex items-center gap-1.5 px-2 pb-2">
+            <Button variant="ghost" size="icon" aria-label="Attach">
+              <Paperclip size={14} />
+            </Button>
+            <ModelPicker />
+            <Button variant="ghost" size="sm">
+              Ask before running <ChevronDown size={12} />
+            </Button>
+            <div class="ml-auto flex items-center gap-1.5">
+              {running ? (
+                <Button size="icon" variant="outline" class="pop rounded-full" onClick={() => void stopRun()} aria-label="Stop">
+                  <Square size={11} fill="currentColor" />
+                </Button>
+              ) : (
+                <Button size="icon" class="rounded-full" disabled={!draft.trim() || blocked} onClick={submit} aria-label="Send">
+                  <ArrowUp size={14} />
+                </Button>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  )
+}

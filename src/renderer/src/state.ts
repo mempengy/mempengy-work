@@ -1,0 +1,121 @@
+import { signal } from '@preact/signals'
+import type { Channel, IpcInvoke, ModelEntry, ProviderId, PublicSettings, ThreadRow } from '../../shared/ipc'
+import { PROVIDERS } from '../../shared/ipc'
+import { threads as mockThreads } from './mock'
+import { fakeItems, fakeResume, fakeSend, fakeStop } from './fakeAgent'
+
+export const settings = signal<PublicSettings | null>(null)
+export const threads = signal<ThreadRow[]>([])
+export const activeId = signal<string | null>(null)
+export const settingsOpen = signal(false)
+export const notice = signal<string | null>(null)
+
+// --- Backend: the Electron bridge, or an in-memory stand-in so the UI is usable in a plain browser tab. ---
+const fakeSettings: PublicSettings = {
+  keys: Object.fromEntries(PROVIDERS.map((p) => [p.id, false])) as Record<ProviderId, boolean>,
+  ollamaUrl: 'http://127.0.0.1:11434',
+  models: [],
+  activeModel: '',
+  workspace: '/Users/demo/pengy-harness',
+  recents: ['/Users/demo/pengy-harness', '/Users/demo/notes'],
+  encryptionAvailable: true
+}
+let fakeThreads: ThreadRow[] = mockThreads.map((t, i) => ({ id: t.id, title: t.title, workspace: fakeSettings.workspace, model: fakeSettings.activeModel, updatedAt: Date.now() - i * 3_600_000 }))
+
+const FAKE_MODELS: Partial<Record<ProviderId, string[]>> = { anthropic: ['claude-opus-5-5', 'claude-sonnet-5-5'], 'opencode-go': ['glm-5.3', 'deepseek-v4-pro'], opencode: ['big-pickle'] }
+
+async function fake(ch: Channel, args: unknown[]): Promise<any> {
+  const s = fakeSettings
+  switch (ch) {
+    case 'settings:get': return { ...s }
+    case 'settings:setKey': {
+      const p = args[0] as ProviderId
+      s.keys[p] = true
+      s.models = [...s.models.filter((m) => m.provider !== p), ...(FAKE_MODELS[p] ?? ['demo-model']).map((id) => ({ provider: p, id }))]
+      if (!s.activeModel) s.activeModel = `${s.models[0].provider}:${s.models[0].id}`
+      return { ...s }
+    }
+    case 'settings:connectOllama': s.ollamaUrl = args[0] as string; s.models = [...s.models.filter((m) => m.provider !== 'ollama'), { provider: 'ollama', id: 'llama3.2' }]; return { ...s }
+    case 'settings:clearKey': s.keys[args[0] as ProviderId] = false; s.models = s.models.filter((m) => m.provider !== args[0]); if (!s.models.some((m) => `${m.provider}:${m.id}` === s.activeModel)) s.activeModel = s.models[0] ? `${s.models[0].provider}:${s.models[0].id}` : ''; return { ...s }
+    case 'settings:update': Object.assign(s, args[0]); return { ...s }
+    case 'workspace:pick': s.workspace = '/Users/demo/new-project'; s.recents = [s.workspace, ...s.recents.filter((r) => r !== s.workspace)]; return { ...s }
+    case 'workspace:set': s.workspace = args[0] as string; return { ...s }
+    case 'threads:list': return [...fakeThreads]
+    case 'threads:create': { const t = { id: crypto.randomUUID(), title: (args[0] as string) ?? 'New task', workspace: s.workspace, model: s.activeModel, updatedAt: Date.now() }; fakeThreads = [t, ...fakeThreads]; return t }
+    case 'threads:rename': fakeThreads = fakeThreads.map((t) => (t.id === args[0] ? { ...t, title: args[1] as string } : t)); return
+    case 'threads:delete': fakeThreads = fakeThreads.filter((t) => t.id !== args[0]); return
+    case 'threads:load': return [...(fakeItems[args[0] as string] ?? [])]
+    case 'agent:send': fakeSend(args[0] as string, args[1] as string); return
+    case 'agent:resume': fakeResume(args[0] as string, args[1] as any); return
+    case 'agent:stop': fakeStop(args[0] as string); return
+    default: return undefined
+  }
+}
+
+export function invoke<K extends Channel>(ch: K, ...args: Parameters<IpcInvoke[K]>): Promise<Awaited<ReturnType<IpcInvoke[K]>>> {
+  return window.pengy ? window.pengy.invoke(ch, ...args) : fake(ch, args as unknown[])
+}
+
+// --- Actions ---
+async function guarded<T>(p: Promise<T>): Promise<T | undefined> {
+  try {
+    return await p
+  } catch (e: any) {
+    notice.value = String(e?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+    return undefined
+  }
+}
+
+export async function initState() {
+  settings.value = await invoke('settings:get')
+  await refreshThreads()
+  if (!threads.value.length) await newThread()
+  else activeId.value = threads.value[0].id
+}
+
+export async function refreshThreads() {
+  threads.value = await invoke('threads:list')
+}
+
+export async function newThread() {
+  const t = await invoke('threads:create')
+  await refreshThreads()
+  activeId.value = t.id
+}
+
+export async function removeThread(id: string) {
+  await invoke('threads:delete', id)
+  await refreshThreads()
+  if (activeId.value === id) {
+    if (!threads.value.length) await newThread()
+    else activeId.value = threads.value[0].id
+  }
+}
+
+export const saveKey = async (p: ProviderId, key: string) => {
+  const r = await guarded(invoke('settings:setKey', p, key))
+  if (r) settings.value = r
+  else settings.value = await invoke('settings:get') // the key may have been saved even though the model list failed
+  return !!r
+}
+export async function connectOllama(url: string) {
+  const r = await guarded(invoke('settings:connectOllama', url))
+  if (r) settings.value = r
+  return !!r
+}
+export const clearKey = async (p: ProviderId) => void (settings.value = (await guarded(invoke('settings:clearKey', p))) ?? settings.value)
+export const updateSettings = async (patch: Parameters<IpcInvoke['settings:update']>[0]) => void (settings.value = (await guarded(invoke('settings:update', patch))) ?? settings.value)
+export const pickWorkspace = async () => void (settings.value = (await guarded(invoke('workspace:pick'))) ?? settings.value)
+export const setWorkspace = async (path: string) => void (settings.value = (await guarded(invoke('workspace:set', path))) ?? settings.value)
+
+
+export const modelKey = (m: ModelEntry) => `${m.provider}:${m.id}`
+export const providerLabel = (id: ProviderId) => PROVIDERS.find((p) => p.id === id)?.label ?? id
+export const baseName = (p: string | null) => (p ? p.split('/').filter(Boolean).pop() ?? p : null)
+export function ago(t: number) {
+  const m = Math.floor((Date.now() - t) / 60000)
+  if (m < 1) return 'now'
+  if (m < 60) return `${m}m`
+  const h = Math.floor(m / 60)
+  return h < 24 ? `${h}h` : h < 48 ? 'Yesterday' : new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+}

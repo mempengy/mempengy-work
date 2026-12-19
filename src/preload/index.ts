@@ -1,0 +1,20 @@
+import { contextBridge, ipcRenderer } from 'electron'
+import type { ThreadEvent } from '../shared/events'
+import type { Channel, IpcInvoke } from '../shared/ipc'
+
+type Result<K extends Channel> = Promise<Awaited<ReturnType<IpcInvoke[K]>>>
+
+const api = {
+  platform: process.platform,
+  /** Typed request/response call: invoke('settings:get') etc. */
+  invoke: <K extends Channel>(channel: K, ...args: Parameters<IpcInvoke[K]>): Result<K> => ipcRenderer.invoke(channel, ...args),
+  /** Streamed agent events. Returns an unsubscribe function. */
+  onAgentEvent: (cb: (e: ThreadEvent) => void) => {
+    const h = (_: unknown, e: ThreadEvent) => cb(e)
+    ipcRenderer.on('agent:event', h)
+    return () => ipcRenderer.removeListener('agent:event', h)
+  }
+}
+
+contextBridge.exposeInMainWorld('pengy', api)
+export type PengyApi = typeof api

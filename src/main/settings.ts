@@ -1,0 +1,150 @@
+import { mkdirSync, readFileSync, writeFileSync, existsSync, renameSync } from 'node:fs'
+import { join } from 'node:path'
+import type { ModelEntry, ProviderId, PublicSettings, SettingsPatch } from '../shared/ipc'
+import { PROVIDERS } from '../shared/ipc'
+
+/** Encrypts secrets at rest. Electron's safeStorage (macOS Keychain) in the app; swappable in tests. */
+export interface Cipher {
+  available(): boolean
+  encrypt(plain: string): string // base64
+  decrypt(b64: string): string
+}
+
+interface Stored {
+  ollamaUrl: string
+  models: ModelEntry[]
+  activeModel: string
+  workspace: string | null
+  recents: string[]
+}
+
+const DEFAULTS: Stored = {
+  ollamaUrl: 'http://127.0.0.1:11434',
+  models: [], // nothing is available until a provider is connected
+  activeModel: '',
+  workspace: null,
+  recents: []
+}
+
+function atomicWrite(file: string, data: string, mode?: number) {
+  const tmp = file + '.tmp'
+  writeFileSync(tmp, data, { mode })
+  renameSync(tmp, file)
+}
+
+export class Settings {
+  private data: Stored
+  private secrets: Partial<Record<ProviderId, string>> = {} // provider -> encrypted base64
+  private sFile: string
+  private kFile: string
+
+  constructor(
+    dir: string,
+    private cipher: Cipher
+  ) {
+    mkdirSync(dir, { recursive: true })
+    this.sFile = join(dir, 'settings.json')
+    this.kFile = join(dir, 'secrets.json')
+    this.data = { ...DEFAULTS, ...this.read(this.sFile, {}) }
+    this.secrets = this.read(this.kFile, {})
+    this.normalize()
+  }
+
+  private read<T>(file: string, fallback: T): T {
+    try {
+      return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : fallback
+    } catch {
+      return fallback
+    }
+  }
+
+  /** A model is offered only while its provider is connected (has a key; Ollama needs none). The active model must be one of them. */
+  private normalize() {
+    this.data.models = this.data.models.filter((m) => !PROVIDERS.find((p) => p.id === m.provider)?.needsKey || !!this.secrets[m.provider])
+    const key = (m: ModelEntry) => `${m.provider}:${m.id}`
+    if (!this.data.models.some((m) => key(m) === this.data.activeModel)) this.data.activeModel = this.data.models[0] ? key(this.data.models[0]) : ''
+  }
+
+  /** Replaces one provider's models (what the provider reported), keeping everyone else's. */
+  setProviderModels(provider: ProviderId, ids: string[]) {
+    this.data.models = [...this.data.models.filter((m) => m.provider !== provider), ...ids.map((id) => ({ provider, id }))]
+    this.normalize()
+    this.save()
+    return this.public()
+  }
+
+  setOllamaUrl(url: string) {
+    this.data.ollamaUrl = url.trim() || DEFAULTS.ollamaUrl
+    this.save()
+  }
+
+  private save() {
+    atomicWrite(this.sFile, JSON.stringify(this.data, null, 2))
+  }
+
+  /** Main-process only. Never forwarded to the renderer. */
+  getKey(p: ProviderId): string | undefined {
+    const enc = this.secrets[p]
+    if (!enc) return undefined
+    try {
+      return this.cipher.decrypt(enc)
+    } catch {
+      return undefined
+    }
+  }
+
+  get ollamaUrl() {
+    return this.data.ollamaUrl
+  }
+  get workspace() {
+    return this.data.workspace
+  }
+  get activeModel() {
+    return this.data.activeModel
+  }
+
+  setKey(p: ProviderId, key: string) {
+    if (!this.cipher.available()) throw new Error('Secure storage is not available on this system; refusing to store the key in plain text.')
+    const k = key.trim()
+    if (!k) throw new Error('Empty key')
+    this.secrets[p] = this.cipher.encrypt(k)
+    atomicWrite(this.kFile, JSON.stringify(this.secrets), 0o600)
+    return this.public()
+  }
+
+  clearKey(p: ProviderId) {
+    delete this.secrets[p]
+    atomicWrite(this.kFile, JSON.stringify(this.secrets), 0o600)
+    this.normalize() // its models go with it
+    this.save()
+    return this.public()
+  }
+
+  update(patch: SettingsPatch) {
+    if (patch.models) {
+      const seen = new Set<string>()
+      this.data.models = patch.models.filter((m) => {
+        const k = `${m.provider}:${m.id.trim()}`
+        if (!m.id.trim() || seen.has(k)) return false
+        seen.add(k)
+        return true
+      })
+    }
+    if (patch.activeModel) this.data.activeModel = patch.activeModel
+    this.normalize()
+    this.save()
+    return this.public()
+  }
+
+  setWorkspace(path: string) {
+    this.data.workspace = path
+    this.data.recents = [path, ...this.data.recents.filter((r) => r !== path)].slice(0, 8)
+    this.save()
+    return this.public()
+  }
+
+  public(): PublicSettings {
+    const keys = Object.fromEntries(PROVIDERS.map((p) => [p.id, !!this.secrets[p.id]])) as Record<ProviderId, boolean>
+    return { keys, ...this.data, encryptionAvailable: this.cipher.available() }
+  }
+}

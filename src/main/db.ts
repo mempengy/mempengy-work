@@ -1,0 +1,103 @@
+import { DatabaseSync } from 'node:sqlite'
+import { randomUUID } from 'node:crypto'
+import type { AgentEvent } from '../shared/events'
+import type { ThreadItem, ThreadRow } from '../shared/ipc'
+
+/** Threads and their transcript. Transcript = user messages + agent events, in order. */
+export class ThreadStore {
+  readonly db: DatabaseSync
+  private pending = new Map<string, { ns: string[]; text: string }>() // coalesced token runs
+
+  constructor(path: string) {
+    this.db = new DatabaseSync(path)
+    this.db.exec(`
+      PRAGMA journal_mode = WAL;
+      CREATE TABLE IF NOT EXISTS threads (
+        id TEXT PRIMARY KEY, title TEXT NOT NULL, workspace TEXT, model TEXT NOT NULL,
+        created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+        kind TEXT NOT NULL, json TEXT NOT NULL, at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS items_thread ON items(thread_id, id);
+    `)
+    this.db.exec('PRAGMA foreign_keys = ON')
+  }
+
+  list(): ThreadRow[] {
+    return this.db
+      .prepare('SELECT id, title, workspace, model, updated_at AS updatedAt FROM threads ORDER BY updated_at DESC, rowid DESC')
+      .all() as unknown as ThreadRow[]
+  }
+
+  create(workspace: string | null, model: string, title = 'New task'): ThreadRow {
+    const now = Date.now()
+    const id = randomUUID()
+    this.db.prepare('INSERT INTO threads (id, title, workspace, model, created_at, updated_at) VALUES (?,?,?,?,?,?)').run(id, title, workspace, model, now, now)
+    return { id, title, workspace, model, updatedAt: now }
+  }
+
+  rename(id: string, title: string) {
+    this.db.prepare('UPDATE threads SET title = ? WHERE id = ?').run(title.trim() || 'Untitled', id)
+  }
+
+  delete(id: string) {
+    this.pending.delete(id)
+    this.db.prepare('DELETE FROM threads WHERE id = ?').run(id)
+  }
+
+  private touch(id: string) {
+    this.db.prepare('UPDATE threads SET updated_at = ? WHERE id = ?').run(Date.now(), id)
+  }
+
+  appendUser(threadId: string, text: string) {
+    this.flush(threadId)
+    this.insert(threadId, 'user', { text })
+    // First message names the thread.
+    const row = this.db.prepare('SELECT title FROM threads WHERE id = ?').get(threadId) as { title: string } | undefined
+    if (row?.title === 'New task') this.rename(threadId, text.replace(/\s+/g, ' ').slice(0, 48))
+    this.touch(threadId)
+  }
+
+  appendEvent(threadId: string, e: AgentEvent) {
+    if (e.type === 'token') {
+      const p = this.pending.get(threadId)
+      if (p && p.ns.join('/') === e.ns.join('/')) p.text += e.text
+      else {
+        this.flush(threadId)
+        this.pending.set(threadId, { ns: e.ns, text: e.text })
+      }
+      return
+    }
+    this.flush(threadId)
+    this.insert(threadId, 'event', e)
+    this.touch(threadId)
+  }
+
+  private flush(threadId: string) {
+    const p = this.pending.get(threadId)
+    if (!p) return
+    this.pending.delete(threadId)
+    this.insert(threadId, 'event', { type: 'token', ns: p.ns, text: p.text } satisfies AgentEvent)
+  }
+
+  flushAll() {
+    for (const id of [...this.pending.keys()]) this.flush(id)
+  }
+
+  private insert(threadId: string, kind: string, payload: unknown) {
+    this.db.prepare('INSERT INTO items (thread_id, kind, json, at) VALUES (?,?,?,?)').run(threadId, kind, JSON.stringify(payload), Date.now())
+  }
+
+  load(threadId: string): ThreadItem[] {
+    this.flush(threadId)
+    const rows = this.db.prepare('SELECT kind, json, at FROM items WHERE thread_id = ? ORDER BY id').all(threadId) as { kind: string; json: string; at: number }[]
+    return rows.map((r) => (r.kind === 'user' ? { kind: 'user', text: JSON.parse(r.json).text, at: r.at } : { kind: 'event', event: JSON.parse(r.json) }))
+  }
+
+  close() {
+    this.flushAll()
+    this.db.close()
+  }
+}

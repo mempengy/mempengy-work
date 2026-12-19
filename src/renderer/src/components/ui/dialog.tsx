@@ -1,0 +1,36 @@
+import * as D from '@radix-ui/react-dialog'
+import { X } from 'lucide-preact'
+import type { ComponentChildren } from 'preact'
+import { useEffect } from 'preact/hooks'
+import { overlays } from '@/layout'
+import { Button } from './button'
+
+/** Modal. While open it hides the native browser view, which would otherwise paint over it. */
+export function Modal({ open, onOpenChange, title, description, children }: { open: boolean; onOpenChange: (o: boolean) => void; title: string; description?: string; children: ComponentChildren }) {
+  useEffect(() => {
+    if (!open) return
+    overlays.value++
+    return () => void overlays.value--
+  }, [open])
+  return (
+    <D.Root open={open} onOpenChange={onOpenChange}>
+      <D.Portal>
+        <D.Overlay class="fixed inset-0 z-40 bg-black/40 backdrop-blur-[2px] data-[state=open]:animate-[fade-in_0.2s_var(--ease)]" />
+        <D.Content class="fixed left-1/2 top-1/2 z-50 flex max-h-[86vh] w-[640px] max-w-[92vw] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-2xl outline-none data-[state=open]:animate-[fade-up_0.28s_var(--ease)]">
+          <div class="flex items-start gap-3 border-b px-5 py-4">
+            <div class="flex-1">
+              <D.Title class="text-[15px] font-semibold">{title}</D.Title>
+              {description && <D.Description class="mt-0.5 text-[13px] text-muted-foreground">{description}</D.Description>}
+            </div>
+            <D.Close asChild>
+              <Button variant="ghost" size="icon" aria-label="Close">
+                <X size={15} />
+              </Button>
+            </D.Close>
+          </div>
+          <div class="scroll-y flex-1 select-text px-5 py-4">{children}</div>
+        </D.Content>
+      </D.Portal>
+    </D.Root>
+  )
+}

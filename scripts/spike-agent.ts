@@ -1,0 +1,52 @@
+// Pipeline spike: real deepagents graph + scripted model (no API key needed).
+// Run: npx tsx scripts/spike-agent.ts
+import { BaseChatModel } from '@langchain/core/language_models/chat_models'
+import { AIMessage, AIMessageChunk } from '@langchain/core/messages'
+import { ChatGenerationChunk } from '@langchain/core/outputs'
+import { mkdtempSync, readFileSync, existsSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { AgentService } from '../src/main/agent/service'
+import type { AgentEvent } from '../src/shared/events'
+
+class ScriptedModel extends BaseChatModel {
+  i = 0
+  constructor(private script: AIMessage[]) { super({}) }
+  _llmType() { return 'scripted' }
+  bindTools() { return this as any }
+  async _generate(): Promise<any> {
+    const m = this.script[Math.min(this.i++, this.script.length - 1)]
+    return { generations: [{ message: m, text: typeof m.content === 'string' ? m.content : '' }] }
+  }
+  async *_streamResponseChunks(): AsyncGenerator<ChatGenerationChunk> {
+    const m = this.script[Math.min(this.i++, this.script.length - 1)]
+    const words = (typeof m.content === 'string' ? m.content : '').split(/(?<= )/)
+    for (const w of words) yield new ChatGenerationChunk({ text: w, message: new AIMessageChunk({ content: w }) })
+    yield new ChatGenerationChunk({
+      text: '',
+      message: new AIMessageChunk({
+        content: '',
+        tool_call_chunks: (m.tool_calls ?? []).map((c, idx) => ({ name: c.name, args: JSON.stringify(c.args), id: c.id, index: idx, type: 'tool_call_chunk' as const }))
+      })
+    })
+  }
+}
+
+const ws = mkdtempSync(join(tmpdir(), 'pengy-ws-'))
+const script = [
+  new AIMessage({ content: "I'll plan this, then create a file. ", tool_calls: [{ id: 'c1', name: 'write_todos', args: { todos: [{ content: 'Write hello.txt', status: 'in_progress' }, { content: 'Report', status: 'pending' }] } }] }),
+  new AIMessage({ content: 'Now running a command. ', tool_calls: [{ id: 'c2', name: 'execute', args: { command: 'echo hello > hello.txt && cat hello.txt' } }] }),
+  new AIMessage({ content: 'Done: hello.txt contains "hello".' })
+]
+const svc = new AgentService(() => new ScriptedModel(script) as any)
+const opts = { threadId: 't1', workspace: ws, model: 'scripted:x' }
+const log: AgentEvent[] = []
+const emit = (e: AgentEvent) => { log.push(e); const s = JSON.stringify(e); console.log(s.length > 170 ? s.slice(0, 170) + '…' : s) }
+
+console.log('--- run 1 ---')
+await svc.send(opts, 'Make hello.txt', emit)
+const intr = log.find((e) => e.type === 'interrupt') as Extract<AgentEvent, { type: 'interrupt' }> | undefined
+console.log('interrupted:', !!intr, 'file exists before approval:', existsSync(join(ws, 'hello.txt')))
+console.log('--- approve ---')
+await svc.resume(opts, [{ type: 'approve' }], emit)
+console.log('file after approval:', existsSync(join(ws, 'hello.txt')) ? readFileSync(join(ws, 'hello.txt'), 'utf8').trim() : 'MISSING')

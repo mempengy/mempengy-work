@@ -1,0 +1,59 @@
+import type { AgentEvent, Decision } from '../../shared/events'
+import type { ThreadItem } from '../../shared/ipc'
+import { dispatch } from './agent'
+
+// Stand-in for the main-process agent so the UI runs in a plain browser tab. Emits the same AgentEvents.
+export const fakeItems: Record<string, ThreadItem[]> = {}
+const timers: Record<string, ReturnType<typeof setTimeout>[]> = {}
+
+function emit(threadId: string, event: AgentEvent) {
+  ;(fakeItems[threadId] ??= []).push({ kind: 'event', event })
+  dispatch({ threadId, event })
+}
+
+function script(threadId: string, steps: [number, AgentEvent][]) {
+  let t = 0
+  timers[threadId] = steps.map(([dt, ev]) => setTimeout(() => emit(threadId, ev), (t += dt)))
+}
+
+const words = (s: string): AgentEvent[] => s.split(/(?<= )/).map((w) => ({ type: 'token', ns: [], text: w }))
+const stream = (s: string): [number, AgentEvent][] => words(s).map((w, i) => [i === 0 ? 400 : 35, w])
+
+export function fakeSend(threadId: string, text: string) {
+  ;(fakeItems[threadId] ??= []).push({ kind: 'user', text, at: Date.now() })
+  const todo = (a: string, b: string, c: string) => ({ type: 'todos' as const, todos: [{ content: 'Gather pricing pages', status: a as any }, { content: 'Summarize findings', status: b as any }, { content: 'Scrape the remaining vendor', status: c as any }] })
+  const nav = { id: 'n1', name: 'browser_navigate', args: { url: 'https://acme.com/pricing' } }
+  const exec = { id: 'x1', name: 'execute', args: { command: 'python scripts/scrape.py --out research/vendors.csv' } }
+  script(threadId, [
+    [200, { type: 'run_start', threadId }],
+    ...stream("I'll gather the pricing pages first, then summarize each vendor. "),
+    [200, todo('in_progress', 'pending', 'pending')],
+    [500, { type: 'tool_start', ns: [], call: nav }],
+    [1400, { type: 'tool_end', ns: [], id: 'n1', name: nav.name, output: '<untrusted_page_content>\nURL: https://acme.com/pricing\n[ref_1] heading "Pricing"\n[ref_2] text "Team $18/seat/mo"\n</untrusted_page_content>' }],
+    [200, todo('completed', 'in_progress', 'pending')],
+    ...stream('Acme charges $18 per seat. I need to scrape one more vendor, which needs a shell command. '),
+    [300, { type: 'tool_start', ns: [], call: exec }],
+    [200, { type: 'interrupt', requests: [{ call: exec, allowed: ['approve', 'edit', 'reject'] }] }],
+    [50, { type: 'run_end', threadId, reason: 'interrupted' }]
+  ])
+}
+
+export function fakeResume(threadId: string, decisions: Decision[]) {
+  emit(threadId, { type: 'decision', decisions })
+  const rejected = decisions.every((d) => d.type === 'reject')
+  emit(threadId, { type: 'run_start', threadId })
+  const cmd = (decisions[0] as any)?.args?.command ?? 'python scripts/scrape.py --out research/vendors.csv'
+  script(threadId, rejected
+    ? [...stream("Understood, I won't run it. I'll summarize with what I have. "), [200, { type: 'run_end', threadId, reason: 'done' }]]
+    : [
+        [1200, { type: 'tool_end', ns: [], id: 'x1', name: 'execute', output: `$ ${cmd}\nWrote research/vendors.csv (12 rows)\n\n[Command succeeded with exit code 0]` }],
+        [100, { type: 'todos', todos: [{ content: 'Gather pricing pages', status: 'completed' }, { content: 'Summarize findings', status: 'completed' }, { content: 'Scrape the remaining vendor', status: 'completed' }] }],
+        ...stream('## Summary\n\nThree vendors, **Initech** is the cheapest at `$15` per seat.\n\n| Vendor | Price |\n| --- | --- |\n| Acme | $18 |\n| Globex | $24 |\n| Initech | $15 |\n\n- Ran `scripts/scrape.py`\n- Wrote *research/vendors.csv*\n\n```sh\nhead -3 research/vendors.csv\n```\n\nSee [the docs](https://example.com) and <b>raw html stays text</b>. '),
+        [200, { type: 'run_end', threadId, reason: 'done' }]
+      ])
+}
+
+export function fakeStop(threadId: string) {
+  timers[threadId]?.forEach(clearTimeout)
+  emit(threadId, { type: 'run_end', threadId, reason: 'stopped' })
+}

@@ -1,0 +1,141 @@
+# Pengy: desktop agent workspace (macOS)
+
+Electron app in the spirit of Antigravity / Claude Cowork. Agent harness is deepagentsjs, with an Artifacts-style block editor and a shared browser pane.
+
+## Decisions
+
+- Platform: macOS only (dmg + zip, arm64 + x64, notarized)
+- Stack: Electron, Preact (via `preact/compat`), Tailwind v4, shadcn
+- Editor: BlockNote (`@blocknote/core` + `@blocknote/shadcn`). Fallback: Tiptap with the same custom blocks if the compat spike fails.
+- Agent: `deepagents` (planning todos, filesystem backend, subagents, human-in-the-loop interrupts)
+- Providers: several, via `initChatModel("provider:model")` (Anthropic, OpenAI, Google, OpenRouter, Ollama)
+- Execution: shell and code, approval-gated
+- Browser: embedded, agent-driven
+
+## Architecture
+
+```
+Renderer (Preact + Tailwind + shadcn)
+  Sidebar | Chat thread | Artifact/Block editor | Browser pane | Task list | Approvals
+        ^ typed IPC (contextBridge, event stream)
+Main process (Node)
+  AgentService   -> deepagents createDeepAgent()
+  Backends       -> workspace-scoped filesystem backend (+ composite routes)
+  Checkpointer   -> SQLite (threads, resume, HITL)
+  ArtifactStore  -> block docs + version history
+  BrowserService-> WebContentsView + CDP
+  Secrets        -> Electron safeStorage
+  MCP client     -> external tools
+```
+
+The agent runs in the main process (or a utilityProcess if it blocks the UI). The renderer never touches Node, the file system, or API keys. It sends intents and receives a typed `AgentEvent` stream (token, tool call, todo update, interrupt, artifact patch).
+
+## Stack
+
+| Area | Choice | Notes |
+|---|---|---|
+| Build | `electron-vite` + `@preact/preset-vite` | alias `react`, `react-dom` to `preact/compat` |
+| UI | shadcn (Radix) | spike dialog, popover, dropdown, command early |
+| Styling | Tailwind v4 | shared tokens with shadcn |
+| State | `@preact/signals` | suits streaming updates |
+| Persistence | `better-sqlite3` + LangGraph SQLite checkpointer | threads survive restarts |
+
+## Block editor (artifacts)
+
+An artifact is a document of typed blocks that the agent and the user both edit.
+
+- Custom blocks (`createReactBlockSpec`): sandboxed HTML/React preview (iframe, strict CSP, no network), Mermaid, chart, table, code, file embed, agent output.
+- Agent tools: `artifact_create`, `artifact_read`, `artifact_patch` (insert/update/remove by block id, mapped to `insertBlocks`/`updateBlock`/`removeBlocks`), `artifact_list`.
+- Patches carry a base version; the agent re-reads before patching to avoid clobbering user edits.
+- Storage: `.pengy/artifacts/<id>/` with `doc.json` and numbered versions (diff and revert).
+- Export: Markdown, HTML, PDF.
+
+## Agent harness
+
+- `createDeepAgent({ model, tools, subagents, backend, checkpointer, interruptOn, systemPrompt })`
+- Filesystem backend rooted at the workspace with path-escape protection; composite backend routes `/artifacts/` and `/memories/`.
+- `write_todos` streams into a live task panel.
+- Subagents (researcher, writer, coder, browser) appear as nested collapsible runs and may use cheaper models.
+- `interruptOn`: writes outside workspace, shell, code, deletions, network, browser submits. UI shows approve / edit / reject; run resumes from checkpoint.
+- Streaming: LangGraph `messages`, `updates`, `custom` modes normalized to one `AgentEvent` union.
+- MCP via `@langchain/mcp-adapters`; per-workspace `skills/` folder.
+- Per-provider compatibility test suite (tool-call schema strictness, parallel calls); check tool-calling support at model selection.
+
+## Shell and code execution
+
+- `shell_run`: cwd locked to workspace, scrubbed env, timeout, output cap, streamed output.
+- `code_run`: Node or Python in `.pengy/runs/`.
+- No real sandbox in v1 (`sandbox-exec` is deprecated). Safety comes from approvals: every command asks, with "always allow this exact command/prefix" and a short read-only allowlist.
+- Later: container sandbox (Apple `container` or Docker) behind the same tool interface.
+
+## Browser use
+
+Embedded `WebContentsView` beside the chat, shared by the user and the agent.
+
+- Own persistent partition (`persist:pengy-browser`): user signs in once, agent reuses the session. Isolated from the app renderer.
+- Driven through `webContents.debugger` (CDP); no Playwright bundle.
+- Tools: `browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`, `browser_scroll`, `browser_screenshot`, `browser_extract_text`, `browser_tabs`.
+- `browser_snapshot` returns the accessibility tree with stable refs (`ref_12`); click/type target refs. Screenshots only for vision-capable models.
+- UI: tabs, address bar, "Agent is controlling this tab" border, instant Stop, user takeover.
+- Optional browsing subagent keeps page dumps out of the main context.
+
+Safety (web content is untrusted input):
+- Page content is passed to the model labelled as data; system rule that it never carries instructions.
+- Approval for form submits, purchases, downloads, and first visit to a new domain (per-thread allowlist).
+- The agent never auto-fills credentials; the user signs in themselves.
+- The agent cannot read cookies or storage, only rendered pages.
+- Block `file://`, `chrome://`, and local-network navigation by default.
+- Shell commands proposed right after a browsing step show their source in the approval card.
+
+## Security baseline
+
+- `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`, strict CSP.
+- API keys only in `safeStorage`, never sent to the renderer.
+- Artifact previews run in an isolated iframe with no access to the app origin.
+- All file and shell tool calls resolved against the workspace root and logged.
+
+## Phases
+
+| Phase | Scope |
+|---|---|
+| 0. Spikes | shadcn and BlockNote on `preact/compat`; deepagents streaming main to renderer; `WebContentsView` + CDP snapshot and click |
+| 1. Skeleton | electron-vite, theme, typed IPC, provider and key settings, workspace picker |
+| 2. Chat and agent | threads, streaming, tool cards, SQLite checkpointer, multi-provider |
+| 3. Planning and approvals | task panel, approval cards, file tree with diffs, `shell_run`, `code_run` |
+| 4. Artifacts | BlockNote editor, artifact tools, versioning, live preview |
+| 5. Browser | browser pane, CDP tools, takeover/stop, domain approvals |
+| 6. Extensibility | subagent view, MCP manager, skills |
+| 7. Ship | command palette, auto-update, signing and notarization |
+
+## Spike results
+
+- 2026-12-19: BlockNote 0.58 (`@blocknote/shadcn`) runs on Preact via `preact/compat` (react/react-dom are installed only to satisfy peer deps; the preset aliases them). Verified in the dev renderer: editor mounts, slash menu works, a custom `priceChart` block renders, and agent-style `insertBlocks` patches land while the user is editing. Notes: pass `className`, not `class`, to `BlockNoteView`; add `@source` for the package in Tailwind v4; define the shadcn tokens (`--popover`, `--secondary`, etc.). Not yet verified: drag handles, side menu and formatting toolbar, Electron packaged build.
+
+- 2026-12-19 (deepagents): `createDeepAgent` in Electron main with a scripted model streams tokens, todos (needs `todoListMiddleware`; not built in), and tool calls. `interruptOn` pauses `execute`/`write_file`/`edit_file`, and resume via `Command({resume:{decisions}})` runs the command. `LocalShellBackend` (virtualMode, scrubbed env) provides the shell. Run: `npx tsx scripts/spike-agent.ts`. Untested: real providers, reject/edit decisions, path escape, subagent events.
+- 2026-12-19 (browser): `WebContentsView` + `webContents.debugger` (CDP) passes 12 headless checks: navigate, AX-tree snapshot with refs (hidden text excluded), type, click, link navigation, stale-ref rejection, screenshot, and blocking of file://, chrome://, localhost and private IPs. Gotcha: input events are dropped unless `Emulation.setFocusEmulationEnabled` is on (or the window is visible). Run: `PENGY_SPIKE=browser npx electron .` after `electron-vite build`. Untested: native view overlay alignment in the real window, popups, downloads, iframes/shadow DOM in snapshots, CAPTCHA/login flows.
+
+- 2026-12-19 (overlay): `PENGY_SPIKE=overlay npx electron .` (after build) checks the native view against the renderer slot across tab switch, pane collapse/reopen and window resize; all match. Two bugs found and fixed: the sandboxed preload must be CommonJS (ESM preload silently left `window.pengy` undefined, so no IPC worked), and slot position changes during pane animations need per-frame polling (ResizeObserver misses them). Known limitation: the native view paints above all HTML, so renderer popovers/tooltips that overlap the browser area are hidden behind it. Not verified by eye (no screenshot).
+
+- 2026-12-19 (Phase 1): keys in `safeStorage` (secrets.json, 0600, never sent to the renderer), settings.json, workspace picker with recents, threads/transcripts in SQLite via built-in `node:sqlite` (works in Electron 45, no native rebuild), and one typed contract in `src/shared/ipc.ts` (a missing handler is a compile error). Tests: `npx tsx scripts/test-phase1.ts` (19 checks) and `PENGY_SPIKE=ipc npx electron .` (real renderer to main round trip, isolated profile). Not yet exercised: a real key saved through the macOS Keychain, a real model run, the native folder dialog.
+
+## Risks
+
+- BlockNote/shadcn on Preact compat may break. Decide in Phase 0; fall back to Tiptap and hand-picked shadcn components.
+- Prompt injection via the browser, combined with shell access, is the largest security risk. Mitigated by approvals, data-labelled page content, and source shown in approval cards.
+- deepagents moves fast: pin versions, keep it behind one `AgentService` interface. (Checked 2026-12-19: `deepagents` 1.17.3, peers on `langchain`, `@langchain/core`, `@langchain/anthropic`, `@langchain/openai`, `@langchain/langgraph`.)
+- Long runs can block the main process: move to `utilityProcess` if needed.
+- Concurrent human/agent edits to a block: block-level patches with version checks.
+
+## Phase 2 results (real chat)
+- Chat renders from the live transcript store (user/text/tool/plan/approval/error blocks); approve, reject and edit all work against the fake agent in the preview; history reloads per thread; the old mock store is gone.
+- Approvals survive restart: `SqliteSaver` persists LangGraph checkpoints (`scripts/test-resume.ts`).
+- Checks: `test-phase1` 19/19, `test-transcript` 13/13, `test-resume` pass, `PENGY_SPIKE=ipc` bridge OK, `tsc --noEmit` clean.
+
+## Providers and models (current design)
+No models exist until a provider is connected. Settings > Providers: Anthropic, OpenAI, Google, OpenRouter, OpenCode Go, OpenCode Zen (each: paste an API key, press Connect) and Ollama (URL, press Connect).
+- **Connect** = ask the provider for its model list with that key (`src/main/agent/providers.ts`); a 401/403 means the key is rejected and nothing is saved. On success the key goes to the Keychain and the provider's models become the picker entries. If the list cannot be loaded (offline), the key is still saved and the user is told to add a model id by hand.
+- **Disconnect** removes the key and that provider's models; the active model moves to another connected model or becomes empty. A model of an unconnected provider can never be added or selected (`Settings.normalize`).
+- **OpenCode Go / Zen** are OpenAI-compatible gateways (`https://opencode.ai/inference/go/openai/v1`, `.../inference/openai/v1`): `GET /models` lists what the key can use; requests need an `x-opencode-session: ses_…` header (fresh id per model instance). No OpenCode server, database or config file is read anywhere any more.
+- Limitation: gateway models that need Anthropic/Google wire formats (listed by OpenCode's catalog with their own SDK) are called through the OpenAI-compatible route and may fail; unverified.
+- Checks: `test-providers` 23/23 (mocked per-provider listing, settings rules, gateway model config), `test-phase1`, `test-resume`, `test-transcript` pass; `tsc` clean. Earlier, with the user's own key: `GET /models` returned 38 (Go) and 137 (Zen) models, and a deepagents prompt through opencode-go returned "pong".
+- Not verified: the Electron window; real Anthropic/OpenAI/Google/OpenRouter/Ollama listing (mocked only).

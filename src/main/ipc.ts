@@ -1,0 +1,106 @@
+import { BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
+import type { AgentEvent, ThreadEvent } from '../shared/events'
+import type { Channel, IpcInvoke } from '../shared/ipc'
+import type { AgentService } from './agent/service'
+import type { BrowserService } from './browser/service'
+import type { ThreadStore } from './db'
+import type { Settings } from './settings'
+import { ProviderError, listModels } from './agent/providers'
+
+interface Deps {
+  settings: Settings
+  threads: ThreadStore
+  agent: AgentService
+  getBrowser: () => BrowserService | undefined
+}
+
+type Handlers = { [K in Channel]: (e: IpcMainInvokeEvent, ...a: Parameters<IpcInvoke[K]>) => ReturnType<IpcInvoke[K]> | Promise<ReturnType<IpcInvoke[K]>> }
+
+/** Registers every channel in the IpcInvoke contract. The mapped type makes a missing handler a compile error. */
+export function registerIpc({ settings, threads, agent, getBrowser }: Deps) {
+  // Persist every agent event, then forward it to the window that started the run.
+  const emitter = (e: IpcMainInvokeEvent, threadId: string) => (ev: AgentEvent) => {
+    threads.appendEvent(threadId, ev)
+    if (!e.sender.isDestroyed()) e.sender.send('agent:event', { threadId, event: ev } satisfies ThreadEvent)
+  }
+  const fail = (e: IpcMainInvokeEvent, threadId: string, message: string) => emitter(e, threadId)({ type: 'error', message })
+
+  const handlers: Handlers = {
+    'settings:get': () => settings.public(),
+    // Connecting = the provider accepts the key. Its model list then becomes the picker's entries for that provider.
+    'settings:setKey': async (_e, p, key) => {
+      const k = key.trim()
+      let ids: string[] = []
+      let warn: string | undefined
+      try {
+        ids = await listModels(p, k, settings.ollamaUrl)
+      } catch (err) {
+        if (err instanceof ProviderError && err.rejected) throw new Error('The provider rejected this key.')
+        warn = err instanceof Error ? err.message : String(err)
+      }
+      settings.setKey(p, k)
+      settings.setProviderModels(p, ids)
+      agent.invalidate()
+      if (warn) throw new Error(`Key saved, but the model list could not be loaded (${warn}) Add a model id by hand under Models.`)
+      return settings.public()
+    },
+    'settings:connectOllama': async (_e, url) => {
+      const ids = await listModels('ollama', undefined, url).catch(() => {
+        throw new Error(`Could not find Ollama at ${url}. Is it running?`)
+      })
+      settings.setOllamaUrl(url)
+      agent.invalidate()
+      return settings.setProviderModels('ollama', ids)
+    },
+    'settings:clearKey': (_e, p) => {
+      const r = settings.clearKey(p)
+      agent.invalidate()
+      return r
+    },
+    'settings:update': (_e, patch) => {
+      const r = settings.update(patch)
+      return r
+    },
+    'workspace:pick': async (e) => {
+      const win = BrowserWindow.fromWebContents(e.sender)
+      const opts = { title: 'Choose a workspace folder', properties: ['openDirectory', 'createDirectory'] as ('openDirectory' | 'createDirectory')[] }
+      const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
+      return r.canceled || !r.filePaths[0] ? settings.public() : settings.setWorkspace(r.filePaths[0])
+    },
+    'workspace:set': (_e, path) => settings.setWorkspace(path),
+    'threads:list': () => threads.list(),
+    'threads:create': (_e, title) => threads.create(settings.workspace, settings.activeModel, title),
+    'threads:rename': (_e, id, title) => threads.rename(id, title),
+    'threads:delete': async (_e, id) => {
+      agent.stop(id)
+      await agent.forget(id)
+      threads.delete(id)
+    },
+    'threads:load': (_e, id) => threads.load(id),
+    'agent:send': (e, threadId, text) => {
+      const workspace = settings.workspace
+      if (!workspace) return fail(e, threadId, 'Choose a workspace folder first.')
+      if (!settings.activeModel) return fail(e, threadId, 'No model yet. Connect a provider in Settings.')
+      threads.appendUser(threadId, text)
+      void agent.send({ threadId, workspace, model: settings.activeModel }, text, emitter(e, threadId))
+    },
+    'agent:resume': (e, threadId, decisions) => {
+      const workspace = settings.workspace
+      if (!workspace) return fail(e, threadId, 'Choose a workspace folder first.')
+      const emit = emitter(e, threadId)
+      emit({ type: 'decision', decisions })
+      void agent.resume({ threadId, workspace, model: settings.activeModel }, decisions, emit)
+    },
+    'agent:stop': (_e, threadId) => agent.stop(threadId),
+    'browser:bounds': (_e, rect) => void getBrowser()?.setBounds(rect),
+    'browser:navigate': async (_e, url) => {
+      const b = getBrowser()
+      await b?.navigate(url)
+      return b?.wc.getURL()
+    }
+  }
+
+  for (const ch of Object.keys(handlers) as Channel[]) {
+    ipcMain.handle(ch, (e, ...args) => (handlers[ch] as (e: IpcMainInvokeEvent, ...a: unknown[]) => unknown)(e, ...args))
+  }
+}

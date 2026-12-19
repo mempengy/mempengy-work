@@ -1,0 +1,31 @@
+// Run: npx tsx scripts/test-transcript.ts
+import assert from 'node:assert/strict'
+import { applyEvent, applyUser, emptyState, fromItems, pendingApproval } from '../src/renderer/src/transcript'
+import type { AgentEvent } from '../src/shared/events'
+const ok = (n: string) => console.log('PASS', n)
+const fold = (evs: AgentEvent[], s = emptyState()) => evs.reduce(applyEvent, s)
+const kinds = (s: any) => s.blocks.map((b: any) => b.kind).join(',')
+
+let s = applyUser(emptyState(), 'hi')
+s = fold([{ type: 'run_start', threadId: 't' }, { type: 'token', ns: [], text: 'He' }, { type: 'token', ns: [], text: 'llo' }], s)
+assert.equal(kinds(s), 'user,text'); assert.equal((s.blocks[1] as any).text, 'Hello'); assert.equal(s.status, 'running'); ok('tokens stream into one block')
+s = fold([{ type: 'token', ns: ['sub:1'], text: 'hidden' }], s); assert.equal((s.blocks[1] as any).text, 'Hello'); ok('subagent tokens are not shown as chat text')
+s = fold([{ type: 'tool_start', ns: [], call: { id: 'a', name: 'ls', args: {} } }, { type: 'token', ns: [], text: 'next' }], s)
+assert.equal(kinds(s), 'user,text,tool,text'); assert.equal((s.blocks[1] as any).streaming, false); ok('tool call splits text blocks')
+s = fold([{ type: 'tool_end', ns: [], id: 'a', name: 'ls', output: 'x' }], s); assert.equal((s.blocks[2] as any).state, 'done'); ok('tool_end completes the card')
+const before = s.blocks.length
+s = fold([{ type: 'tool_start', ns: [], call: { id: 'a', name: 'ls', args: {} } }], s); assert.equal(s.blocks.length, before); ok('replayed tool_start after resume is deduped')
+s = fold([{ type: 'todos', todos: [{ content: 'a', status: 'in_progress' }] }, { type: 'tool_start', ns: [], call: { id: 'w', name: 'write_todos', args: {} } }], s)
+assert.equal(s.blocks.filter((b) => b.kind === 'plan').length, 1); assert.ok(!s.blocks.some((b) => b.kind === 'tool' && b.name === 'write_todos')); ok('plan card, no write_todos tool card')
+s = fold([{ type: 'todos', todos: [{ content: 'a', status: 'completed' }] }], s)
+assert.equal(s.blocks.filter((b) => b.kind === 'plan').length, 1); assert.equal((s.blocks.find((b) => b.kind === 'plan') as any).todos[0].status, 'completed'); ok('plan updates in place')
+s = fold([{ type: 'tool_start', ns: [], call: { id: 'x', name: 'execute', args: { command: 'ls' } } }, { type: 'interrupt', requests: [{ call: { id: 'x', name: 'execute', args: { command: 'ls' } }, allowed: ['approve'] }] }, { type: 'run_end', threadId: 't', reason: 'interrupted' }], s)
+assert.equal(s.status, 'approval'); assert.ok(pendingApproval(s)); assert.equal((s.blocks.find((b) => b.kind === 'tool' && b.callId === 'x') as any).state, 'waiting'); ok('interrupt -> approval status, tool waiting')
+s = fold([{ type: 'decision', decisions: [{ type: 'approve' }] }], s)
+assert.equal(s.status, 'running'); assert.equal(pendingApproval(s), undefined); assert.equal((s.blocks.find((b) => b.kind === 'tool' && b.callId === 'x') as any).state, 'running'); ok('decision resolves approval')
+s = fold([{ type: 'run_end', threadId: 't', reason: 'done' }], s); assert.equal(s.status, 'idle'); ok('run_end done -> idle')
+s = fold([{ type: 'error', message: 'boom' }], s); assert.equal(s.status, 'error'); assert.equal(s.blocks.at(-1)!.kind, 'error'); ok('error block + status')
+const frozen = JSON.stringify(s); fold([{ type: 'token', ns: [], text: 'z' }], s); assert.equal(JSON.stringify(s), frozen); ok('reducer does not mutate input')
+const r = fromItems([{ kind: 'user', text: 'q', at: 1 }, { kind: 'event', event: { type: 'run_start', threadId: 't' } }, { kind: 'event', event: { type: 'tool_start', ns: [], call: { id: 'k', name: 'ls', args: {} } } }])
+assert.equal(r.status, 'stopped'); assert.equal((r.blocks[1] as any).state, 'error'); ok('unfinished run reloads as stopped')
+console.log('\nALL PASSED')

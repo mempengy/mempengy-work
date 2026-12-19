@@ -1,0 +1,41 @@
+import { signal } from '@preact/signals'
+import type { Decision, ThreadEvent } from '../../shared/events'
+import { activeId, invoke, refreshThreads } from './state'
+import { applyEvent, applyUser, emptyState, fromItems, type TState } from './transcript'
+
+/** Per-thread transcript state. Live events and persisted history feed the same reducer. */
+export const states = signal<Record<string, TState>>({})
+
+const set = (id: string, f: (s: TState) => TState) => (states.value = { ...states.value, [id]: f(states.value[id] ?? emptyState()) })
+export const stateOf = (id: string | null) => (id && states.value[id]) || emptyState()
+
+export function dispatch(te: ThreadEvent) {
+  set(te.threadId, (s) => applyEvent(s, te.event))
+  if (te.event.type === 'run_end' || te.event.type === 'error') void refreshThreads()
+}
+
+export function connectAgent() {
+  return window.pengy?.onAgentEvent(dispatch)
+}
+
+export async function ensureLoaded(id: string) {
+  if (states.value[id]) return
+  const items = await invoke('threads:load', id)
+  if (!states.value[id]) set(id, () => fromItems(items))
+}
+
+export async function sendMessage(text: string) {
+  const id = activeId.value
+  if (!id || !text.trim()) return
+  set(id, (s) => applyUser(s, text.trim()))
+  await invoke('agent:send', id, text.trim())
+  void refreshThreads() // first message renames the thread
+}
+
+export async function stopRun() {
+  if (activeId.value) await invoke('agent:stop', activeId.value)
+}
+
+export async function decide(decisions: Decision[]) {
+  if (activeId.value) await invoke('agent:resume', activeId.value, decisions)
+}

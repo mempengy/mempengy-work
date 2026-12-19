@@ -1,0 +1,71 @@
+import { app, BrowserWindow, safeStorage, shell } from 'electron'
+import { join } from 'node:path'
+import { AgentService } from './agent/service'
+import { resolveModel } from './agent/models'
+import { BrowserService } from './browser/service'
+import { browserTools } from './browser/tools'
+import { ThreadStore } from './db'
+import { registerIpc } from './ipc'
+import { Settings } from './settings'
+import { SqliteSaver } from './agent/checkpointer'
+
+let browser: BrowserService | undefined
+let threads: ThreadStore | undefined
+
+function createWindow(): void {
+  const win = new BrowserWindow({
+    width: 1440,
+    height: 900,
+    minWidth: 1040,
+    minHeight: 600,
+    show: false,
+    titleBarStyle: 'hiddenInset',
+    trafficLightPosition: { x: 16, y: 16 },
+    vibrancy: 'sidebar',
+    visualEffectState: 'followWindow',
+    backgroundColor: '#00000000',
+    webPreferences: {
+      preload: join(import.meta.dirname, '../preload/index.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true
+    }
+  })
+
+  browser = new BrowserService(win)
+  if (process.env['PENGY_SPIKE'] === 'ipc') void import('./ipc-spike').then((m) => m.runIpcSpike(win))
+  if (process.env['PENGY_SPIKE'] === 'overlay') win.webContents.once('did-finish-load', async () => (await import('./browser/overlay-spike')).runOverlaySpike(win, browser!))
+  win.on('ready-to-show', () => win.show())
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    shell.openExternal(url)
+    return { action: 'deny' }
+  })
+
+  if (process.env['ELECTRON_RENDERER_URL']) win.loadURL(process.env['ELECTRON_RENDERER_URL'])
+  else win.loadFile(join(import.meta.dirname, '../renderer/index.html'))
+}
+
+app.whenReady().then(async () => {
+  if (process.env['PENGY_SPIKE'] === 'browser') return (await import('./browser/spike')).runBrowserSpike()
+
+  if (process.env['PENGY_SPIKE'] === 'ipc') app.setPath('userData', (await import('node:fs')).mkdtempSync(join((await import('node:os')).tmpdir(), 'pengy-ipc-')))
+  const dir = app.getPath('userData')
+  const settings = new Settings(dir, {
+    available: () => safeStorage.isEncryptionAvailable(),
+    encrypt: (s) => safeStorage.encryptString(s).toString('base64'),
+    decrypt: (b) => safeStorage.decryptString(Buffer.from(b, 'base64'))
+  })
+  threads = new ThreadStore(join(dir, 'pengy.db'))
+  const agent = new AgentService((id) => resolveModel(id, settings) as any, () => browserTools(() => browser), new SqliteSaver(threads.db))
+
+  registerIpc({ settings, threads, agent, getBrowser: () => browser })
+  createWindow()
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+  })
+})
+
+app.on('before-quit', () => threads?.close())
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit()
+})

@@ -1,0 +1,119 @@
+import type { AgentEvent, Decision } from '../../shared/events'
+import type { ThreadItem } from '../../shared/ipc'
+
+export type Todo = { content: string; status: 'pending' | 'in_progress' | 'completed' }
+export type Request = { call: { id: string; name: string; args: Record<string, unknown> }; allowed: string[]; description?: string }
+
+export type Block =
+  | { id: number; kind: 'user'; text: string }
+  | { id: number; kind: 'text'; text: string; streaming: boolean }
+  | { id: number; kind: 'tool'; callId: string; name: string; args: Record<string, unknown>; state: 'running' | 'done' | 'error' | 'waiting'; output?: string; sub: boolean }
+  | { id: number; kind: 'plan'; todos: Todo[] }
+  | { id: number; kind: 'approval'; requests: Request[]; status: 'pending' | 'approved' | 'rejected' | 'edited' }
+  | { id: number; kind: 'error'; message: string }
+
+export type Status = 'idle' | 'running' | 'approval' | 'stopped' | 'error'
+export interface TState {
+  blocks: Block[]
+  status: Status
+  seq: number
+}
+
+export const emptyState = (): TState => ({ blocks: [], status: 'idle', seq: 0 })
+
+const closeText = (s: TState) => {
+  const l = s.blocks[s.blocks.length - 1]
+  if (l?.kind === 'text') l.streaming = false
+}
+
+/** Pure reducer: a transcript is just a fold over persisted items followed by live events. */
+export function applyEvent(prev: TState, ev: AgentEvent): TState {
+  const s: TState = { ...prev, blocks: prev.blocks.map((b) => ({ ...b }) as Block) }
+  const id = () => ++s.seq
+  switch (ev.type) {
+    case 'run_start':
+      s.status = 'running'
+      break
+    case 'token': {
+      if (ev.ns.length) break // subagent chatter stays inside the subagent
+      const l = s.blocks[s.blocks.length - 1]
+      if (l?.kind === 'text' && l.streaming) l.text += ev.text
+      else s.blocks.push({ id: id(), kind: 'text', text: ev.text, streaming: true })
+      break
+    }
+    case 'tool_start': {
+      closeText(s)
+      if (ev.call.name === 'write_todos') break // shown as the Plan card
+      if (s.blocks.some((b) => b.kind === 'tool' && b.callId === ev.call.id)) break // replayed after resume
+      s.blocks.push({ id: id(), kind: 'tool', callId: ev.call.id, name: ev.call.name, args: ev.call.args, state: 'running', sub: ev.ns.length > 0 })
+      break
+    }
+    case 'tool_end': {
+      const t = s.blocks.find((b) => b.kind === 'tool' && b.callId === ev.id)
+      if (t?.kind === 'tool') {
+        t.state = ev.error ? 'error' : 'done'
+        t.output = ev.output
+      }
+      break
+    }
+    case 'todos': {
+      const p = s.blocks.find((b) => b.kind === 'plan')
+      if (p?.kind === 'plan') p.todos = ev.todos
+      else {
+        closeText(s)
+        s.blocks.push({ id: id(), kind: 'plan', todos: ev.todos })
+      }
+      break
+    }
+    case 'interrupt': {
+      closeText(s)
+      for (const r of ev.requests) {
+        const t = s.blocks.find((b) => b.kind === 'tool' && b.callId === r.call.id)
+        if (t?.kind === 'tool') t.state = 'waiting'
+      }
+      s.blocks.push({ id: id(), kind: 'approval', requests: ev.requests, status: 'pending' })
+      s.status = 'approval'
+      break
+    }
+    case 'decision': {
+      const a = [...s.blocks].reverse().find((b) => b.kind === 'approval')
+      if (a?.kind === 'approval') {
+        const d = ev.decisions
+        a.status = d.every((x) => x.type === 'reject') ? 'rejected' : d.some((x) => x.type === 'edit') ? 'edited' : 'approved'
+      }
+      for (const b of s.blocks) if (b.kind === 'tool' && b.state === 'waiting') b.state = 'running'
+      s.status = 'running'
+      break
+    }
+    case 'run_end':
+      closeText(s)
+      s.status = ev.reason === 'interrupted' ? 'approval' : ev.reason === 'stopped' ? 'stopped' : 'idle'
+      if (ev.reason === 'stopped') for (const b of s.blocks) if (b.kind === 'tool' && b.state === 'running') b.state = 'error'
+      break
+    case 'error':
+      closeText(s)
+      s.blocks.push({ id: id(), kind: 'error', message: ev.message })
+      s.status = 'error'
+      break
+  }
+  return s
+}
+
+export function applyUser(prev: TState, text: string): TState {
+  const s: TState = { ...prev, blocks: prev.blocks.map((b) => ({ ...b }) as Block) }
+  closeText(s)
+  s.blocks.push({ id: ++s.seq, kind: 'user', text })
+  s.status = 'running'
+  return s
+}
+
+/** Rebuild a transcript from persisted items. A run that never finished (app quit mid-run) reads as stopped. */
+export function fromItems(items: ThreadItem[]): TState {
+  let s = emptyState()
+  for (const it of items) s = it.kind === 'user' ? applyUser(s, it.text) : applyEvent(s, it.event)
+  if (s.status === 'running') s = { ...s, status: 'stopped', blocks: s.blocks.map((b) => (b.kind === 'tool' && b.state === 'running' ? { ...b, state: 'error' as const } : b)) }
+  return s
+}
+
+export const pendingApproval = (s: TState) => [...s.blocks].reverse().find((b) => b.kind === 'approval' && b.status === 'pending') as Extract<Block, { kind: 'approval' }> | undefined
+export type { Decision }

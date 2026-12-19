@@ -1,0 +1,37 @@
+import * as D from '@radix-ui/react-dropdown-menu'
+import type { ComponentChildren } from 'preact'
+import { cn } from '@/lib/utils'
+
+export const Menu = D.Root
+export const MenuTrigger = D.Trigger
+
+export function MenuContent({ children, class: cls, align = 'start' }: { children: ComponentChildren; class?: string; align?: 'start' | 'end' }) {
+  return (
+    <D.Portal>
+      <D.Content
+        align={align}
+        sideOffset={6}
+        class={cn('z-50 min-w-56 origin-[var(--radix-dropdown-menu-content-transform-origin)] rounded-lg border bg-popover p-1 text-popover-foreground shadow-lg data-[state=open]:animate-[fade-up_0.18s_var(--ease)]', cls)}
+      >
+        {children}
+      </D.Content>
+    </D.Portal>
+  )
+}
+
+export function MenuItem({ children, onSelect, disabled, class: cls }: { children: ComponentChildren; onSelect?: () => void; disabled?: boolean; class?: string }) {
+  return (
+    <D.Item
+      disabled={disabled}
+      onSelect={onSelect}
+      class={cn('flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-[13px] outline-none data-[highlighted]:bg-accent data-[disabled]:opacity-50', cls)}
+    >
+      {children}
+    </D.Item>
+  )
+}
+
+export const MenuLabel = ({ children }: { children: ComponentChildren }) => (
+  <D.Label class="px-2 py-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{children}</D.Label>
+)
+export const MenuSeparator = () => <D.Separator class="my-1 h-px bg-border" />
