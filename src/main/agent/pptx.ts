@@ -1,5 +1,5 @@
 import PptxGenJS from 'pptxgenjs'
-import JSZip from 'jszip'
+import { dropDanglingParts } from '../../shared/ooxml'
 
 export const LAYOUTS = ['title', 'section', 'bullets', 'two_column', 'table', 'chart', 'image', 'quote', 'closing'] as const
 export type Layout = (typeof LAYOUTS)[number]
@@ -162,20 +162,8 @@ export async function buildDeck(opts: { title?: string; theme?: string; slides: 
   return tidy((await pres.write({ outputType: 'uint8array' })) as Uint8Array, outputType)
 }
 
-/**
- * PptxGenJS lists a slide master in [Content_Types].xml that it never writes when a deck has two or more slides.
- * PowerPoint ignores that, but other readers fail on it, so entries for parts that are not in the file are dropped.
- */
+/** The deck with manifest entries for missing parts dropped (see dropDanglingParts). */
 export async function tidy(bytes: Uint8Array, outputType: 'nodebuffer' | 'arraybuffer' = 'nodebuffer'): Promise<Buffer> {
-  const zip = await JSZip.loadAsync(bytes)
-  const f = zip.file('[Content_Types].xml')
-  if (f) {
-    const xml = await f.async('string')
-    const fixed = xml.replace(/<Override\b[^>]*\/>/g, (tag) => {
-      const part = /PartName="\/?([^"]+)"/.exec(tag)?.[1]
-      return part && !zip.file(part) ? '' : tag
-    })
-    if (fixed !== xml) zip.file('[Content_Types].xml', fixed)
-  }
+  const { zip } = await dropDanglingParts(bytes)
   return (await zip.generateAsync({ type: outputType, compression: 'DEFLATE' })) as unknown as Buffer
 }

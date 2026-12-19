@@ -2,6 +2,7 @@ import { ExternalLink, FileText, FolderOpen } from 'lucide-preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { filesTick } from '@/agent'
 import { invoke } from '@/state'
+import { dropDanglingParts } from '../../../shared/ooxml'
 import { Button } from './ui/button'
 
 export const PREVIEWABLE = /\.(pptx|docx)$/i
