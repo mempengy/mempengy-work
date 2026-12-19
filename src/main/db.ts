@@ -9,7 +9,7 @@ import type { ThreadItem, ThreadRow } from '../shared/ipc'
 /** Threads and their transcript. Transcript = user messages + agent events, in order. */
 export class ThreadStore {
   readonly db: DatabaseSync
-  private pending = new Map<string, { type: 'token' | 'thought'; ns: string[]; text: string }>() // coalesced token and reasoning runs
+  private pending = new Map<string, { type: 'token' | 'thought'; ns: string[]; task?: string; text: string }>() // coalesced token and reasoning runs
 
   constructor(path: string) {
     this.db = new DatabaseSync(path)
@@ -85,10 +85,10 @@ export class ThreadStore {
   appendEvent(threadId: string, e: AgentEvent) {
     if (e.type === 'token' || e.type === 'thought') {
       const p = this.pending.get(threadId)
-      if (p && p.type === e.type && p.ns.join('/') === e.ns.join('/')) p.text += e.text
+      if (p && p.type === e.type && p.ns.join('/') === e.ns.join('/') && p.task === e.task) p.text += e.text
       else {
         this.flush(threadId)
-        this.pending.set(threadId, { type: e.type, ns: e.ns, text: e.text })
+        this.pending.set(threadId, { type: e.type, ns: e.ns, task: e.task, text: e.text })
       }
       return
     }
@@ -101,7 +101,7 @@ export class ThreadStore {
     const p = this.pending.get(threadId)
     if (!p) return
     this.pending.delete(threadId)
-    this.insert(threadId, 'event', { type: p.type, ns: p.ns, text: p.text } satisfies AgentEvent)
+    this.insert(threadId, 'event', { type: p.type, ns: p.ns, ...(p.task ? { task: p.task } : {}), text: p.text } satisfies AgentEvent)
   }
 
   flushAll() {

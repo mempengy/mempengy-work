@@ -12,6 +12,7 @@ import {
   History,
   Download,
   GripVertical,
+  Users,
   Folder,
   MessageSquare,
   ChevronRight,
@@ -34,6 +35,8 @@ import { activateTab, closeTab, keyOf, layoutOf, openTab, reopenTab, type Tab } 
 import { ResizeHandle } from './ui/resize'
 import { commentsOpen, openCount } from './Comments'
 import { FilePreview, PREVIEWABLE } from './FilePreview'
+import { TraceView } from './TraceView'
+import { findTask } from '@/transcript'
 import { ArtifactEditor, downloadArtifact, historyOpen } from './ArtifactEditor'
 import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
@@ -296,10 +299,16 @@ function DiffView({ c }: { c: FileChange }) {
 }
 
 const tabMeta = (t: Tab): { icon: typeof FileText; fallback: string } =>
-  t.k === 'doc' || t.k === 'file' ? { icon: FileText, fallback: 'Document' } : t.k === 'browser' ? { icon: Globe, fallback: 'Browser' } : t.k === 'jobs' ? { icon: ListTodo, fallback: 'Background tasks' } : { icon: Files, fallback: 'Files' }
+  t.k === 'trace' ? { icon: Users, fallback: 'Subagent' } : t.k === 'doc' || t.k === 'file' ? { icon: FileText, fallback: 'Document' } : t.k === 'browser' ? { icon: Globe, fallback: 'Browser' } : t.k === 'jobs' ? { icon: ListTodo, fallback: 'Background tasks' } : { icon: Files, fallback: 'Files' }
+
+/** A sub-agent's tab is named after the task it was given. */
+const traceLabel = (callId: string): string => {
+  const d = String(findTask(stateOf(activeId.value), callId)?.args.description ?? '').replace(/\s+/g, ' ').trim()
+  return d ? `Subagent: ${d.length > 28 ? d.slice(0, 27) + '…' : d}` : 'Subagent'
+}
 
 const labelOf = (t: Tab): string =>
-  t.k === 'doc' ? docList.value.find((d) => d.id === t.id)?.title ?? 'Document' : t.k === 'file' ? t.id.split('/').pop() ?? t.id : t.k === 'browser' ? browserLabel({ ...t, ...(browserInfo.value[t.id] ? { title: browserInfo.value[t.id].title || t.title, url: browserInfo.value[t.id].url || t.url } : {}) }) : t.k === 'jobs' ? 'Background tasks' : 'Files'
+  t.k === 'trace' ? traceLabel(t.id) : t.k === 'doc' ? docList.value.find((d) => d.id === t.id)?.title ?? 'Document' : t.k === 'file' ? t.id.split('/').pop() ?? t.id : t.k === 'browser' ? browserLabel({ ...t, ...(browserInfo.value[t.id] ? { title: browserInfo.value[t.id].title || t.title, url: browserInfo.value[t.id].url || t.url } : {}) }) : t.k === 'jobs' ? 'Background tasks' : 'Files'
 
 const when = (t: number) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 
@@ -378,7 +387,7 @@ export function RightPane({ open, dark, sidebarOpen }: { open: boolean; dark: bo
   // A dot on a background tab while the agent is actively using it.
   const runningTools = stateOf(id).blocks.filter((b) => b.kind === 'tool' && b.state === 'running') as { name: string }[]
   const busy = (t: Tab) =>
-    t.k === 'doc' ? runningTools.some((x) => x.name.startsWith('artifact_')) || (stateOf(id).status === 'running' && (docList.value.find((d) => d.id === t.id)?.pending ?? 0) > 0) : t.k === 'browser' ? !!browserInfo.value[t.id]?.busy : t.k === 'jobs' ? runningJobs(id) > 0 : runningTools.some((x) => ['write_file', 'edit_file', 'read_file', 'delete'].includes(x.name))
+    t.k === 'doc' ? runningTools.some((x) => x.name.startsWith('artifact_')) || (stateOf(id).status === 'running' && (docList.value.find((d) => d.id === t.id)?.pending ?? 0) > 0) : t.k === 'browser' ? !!browserInfo.value[t.id]?.busy : t.k === 'trace' ? findTask(stateOf(id), t.id)?.state === 'running' : t.k === 'jobs' ? runningJobs(id) > 0 : runningTools.some((x) => ['write_file', 'edit_file', 'read_file', 'delete'].includes(x.name))
 
   useLayoutEffect(() => {
     const el = strip.current?.querySelector<HTMLElement>(`[data-key="${lay.active}"]`)
@@ -476,6 +485,7 @@ export function RightPane({ open, dark, sidebarOpen }: { open: boolean; dark: bo
           <div class="min-h-0 flex-1">
             {active?.k === 'doc' && <ArtifactEditor key={active.id} dark={dark} docId={active.id} />}
             {active?.k === 'browser' && <Browser key={active.id} tab={active} live={open} />}
+            {active?.k === 'trace' && <TraceView key={active.id} callId={active.id} />}
             {active?.k === 'file' && <FilePreview key={active.id} path={active.id} />}
             {active?.k === 'files' && <FilesTab />}
             {active?.k === 'jobs' && <JobsTab />}

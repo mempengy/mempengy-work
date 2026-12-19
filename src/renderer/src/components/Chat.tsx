@@ -34,7 +34,9 @@ import { addFiles, pending, releasePending, removePending, sizeLabel, thumbOf, t
 import { addQuote, clearQuotes, quotes, removeQuote, splitQuotes, withQuotes } from '@/quotes'
 import { answerQuestions, clearQueued, decide, queueMessage, queueOf, resumeQueue, sendMessage, stateOf, states, stopRun, unqueue } from '@/agent'
 import { activeId, baseName, invoke, modelKey, notice, providerLabel, settings, settingsOpen, settingsTab, threads, updateSettings, pickWorkspace } from '@/state'
-import { pendingApproval, type Block, type Request } from '@/transcript'
+import { pendingApproval, type Block, type Request, type Status, type TState } from '@/transcript'
+import { openTab, layoutOf } from '@/tabs'
+import { setPane } from '@/layout'
 import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
 import { FadeText, Markdown } from './Markdown'
@@ -122,7 +124,7 @@ function toolInput(name: string, args: Record<string, unknown>) {
  * Blocks with an id at or below this were already on screen when the chat was opened. They appear at once; only blocks that
  * arrive afterwards fade in, so switching chats looks the same every time.
  */
-const Calm = createContext(0)
+export const Calm = createContext(0)
 const useEnter = (id: number, cls = 'enter') => (useContext(Calm) >= id ? '' : cls)
 
 function Thumb({ id, name, class: cls }: { id: string; name: string; class?: string }) {
@@ -210,7 +212,39 @@ function TextBlock({ b }: { b: Extract<Block, { kind: 'text' }> }) {
   )
 }
 
+/** A delegation to a sub-agent: one line in the conversation. Clicking it opens what the sub-agent did, in the right pane. */
+function DelegationRow({ b }: { b: Extract<Block, { kind: 'tool' }> }) {
+  const running = b.state === 'running' || b.state === 'waiting'
+  const thread = activeId.value
+  const open = () => {
+    if (!thread) return
+    openTab(thread, { k: 'trace', id: b.callId })
+    setPane(thread, true)
+  }
+  const on = !!thread && layoutOf(thread).active === `trace:${b.callId}`
+  return (
+    <div class={useEnter(b.id)}>
+      <button
+        class={cn('group flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-[13px] transition-colors hover:text-foreground', on ? 'text-foreground' : 'text-muted-foreground')}
+        title={String(b.args.description ?? '') || undefined}
+        onClick={open}
+      >
+        <span class="shrink-0 opacity-70">
+          <Users size={14} />
+        </span>
+        <span class="min-w-0 flex-1 truncate">{running ? 'Delegating a task to subagent' : 'Delegated a task to subagent'}</span>
+        {b.state === 'done' && <AnimatedCheck class="text-success/70" />}
+        {b.state === 'error' && <TriangleAlert size={13} class="text-danger" />}
+        {b.state === 'running' && <Loader2 size={13} class="animate-spin text-primary" />}
+        {b.state === 'waiting' && <span class="ring-attn size-2 rounded-full bg-warning" />}
+        <PanelRight size={12} class="shrink-0 opacity-0 transition-opacity group-hover:opacity-70" />
+      </button>
+    </div>
+  )
+}
+
 function ToolCard({ b }: { b: Extract<Block, { kind: 'tool' }> }) {
+  if (b.name === 'task') return <DelegationRow b={b} />
   const running = b.state === 'running' || b.state === 'waiting'
   const m = toolMeta(b.name, b.args, running)
   const [open, setOpen] = useState(false)
@@ -280,6 +314,18 @@ function ToolGroup({ tools }: { tools: Extract<Block, { kind: 'tool' }>[] }) {
         </div>
       </Collapse>
     </div>
+  )
+}
+
+/** The blocks of a transcript, folded and drawn. The same view serves the conversation and a sub-agent's read-only trace. */
+export function Blocks({ st, status }: { st: TState; status: Status }) {
+  const lastPlanId = [...st.blocks].reverse().find((b) => b.kind === 'plan')?.id
+  return (
+    <>
+      {groupBlocks(st.blocks).map((it) =>
+        it.kind === 'group' ? <ToolGroup key={it.id} tools={it.tools} /> : ((b) => b.kind === 'user' ? <UserMsg key={b.id} id={b.id} text={b.text} attachments={b.attachments} /> : b.kind === 'text' ? <TextBlock key={b.id} b={b} /> : b.kind === 'tool' ? <ToolCard key={b.id} b={b} /> : b.kind === 'plan' ? <PlanCard key={b.id} b={b} live={b.id === lastPlanId && (status === 'running' || status === 'approval')} stopped={b.id === lastPlanId && (status === 'stopped' || status === 'error')} /> : b.kind === 'approval' ? <ApprovalCard key={b.id} b={b} /> : b.kind === 'thought' ? <ThoughtBlock key={b.id} b={b} /> : b.kind === 'compacted' ? <CompactNote key={b.id} b={b} /> : b.kind === 'ask' ? <AskSummary key={b.id} b={b} /> : <ErrorCard key={b.id} id={b.id} message={b.message} />)(it.b)
+      )}
+    </>
   )
 }
 
@@ -762,7 +808,6 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
   const hasAssistant = st.blocks.some((b) => b.kind !== 'user')
   const pendingAsk = [...st.blocks].reverse().find((b): b is Extract<Block, { kind: 'ask' }> => b.kind === 'ask' && b.status === 'pending')
   const asking = !!pendingAsk
-  const lastPlanId = [...st.blocks].reverse().find((b) => b.kind === 'plan')?.id
   const chip = st.status === 'approval' ? (asking ? 'asking' : 'approval') : st.status === 'stopped' ? 'stopped' : st.status === 'error' ? 'error' : running ? (st.compacting ? 'summarizing' : hasAssistant ? 'working' : 'thinking') : st.status === 'idle' && hasAssistant ? 'done' : null
   const blocked = st.status === 'approval'
   const queue = queueOf(id)
@@ -868,9 +913,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
         ) : (
           <Calm.Provider value={calmSeq}>
           <div key={id} class="mx-auto flex max-w-3xl flex-col gap-3 px-6 py-6">
-            {groupBlocks(st.blocks).map((it) =>
-              it.kind === 'group' ? <ToolGroup key={it.id} tools={it.tools} /> : ((b) => b.kind === 'user' ? <UserMsg key={b.id} id={b.id} text={b.text} attachments={b.attachments} /> : b.kind === 'text' ? <TextBlock key={b.id} b={b} /> : b.kind === 'tool' ? <ToolCard key={b.id} b={b} /> : b.kind === 'plan' ? <PlanCard key={b.id} b={b} live={b.id === lastPlanId && (st.status === 'running' || st.status === 'approval')} stopped={b.id === lastPlanId && (st.status === 'stopped' || st.status === 'error')} /> : b.kind === 'approval' ? <ApprovalCard key={b.id} b={b} /> : b.kind === 'thought' ? <ThoughtBlock key={b.id} b={b} /> : b.kind === 'compacted' ? <CompactNote key={b.id} b={b} /> : b.kind === 'ask' ? <AskSummary key={b.id} b={b} /> : <ErrorCard key={b.id} id={b.id} message={b.message} />)(it.b)
-            )}
+            <Blocks st={st} status={st.status} />
             {st.status === 'stopped' && (
               <div class="enter flex items-center gap-2 text-xs text-muted-foreground">
                 <Square size={10} fill="currentColor" /> Stopped. Send a message to continue.

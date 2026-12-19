@@ -80,6 +80,7 @@ export class AgentService {
   private compacting = new Set<string>() // threads being compacted right now
   private aborts = new Map<string, AbortController>()
   private seenCalls = new Map<string, Set<string>>() // per thread, survives resume
+  private delegations = new Map<string, Map<string, string>>() // per thread: sub-agent task id -> the `task` tool call that started it
 
   constructor(
     private resolveModel: (id: string) => Promise<BaseLanguageModel> | BaseLanguageModel = (id) => initChatModel(id) as any,
@@ -207,6 +208,7 @@ export class AgentService {
   /** Remove a thread's saved graph state. */
   async forget(threadId: string) {
     this.seenCalls.delete(threadId)
+    this.delegations.delete(threadId)
     await (this.checkpointer as any).deleteThread?.(threadId)
   }
 
@@ -222,6 +224,11 @@ export class AgentService {
     let restore: (() => void) | undefined
     // Tool-call arguments arrive in pieces. For artifact_section, the section text is forwarded as it grows.
     const calls = new Map<number, { name: string; args: string; at: number }>()
+    // Which `task` tool call started each sub-agent. A sub-agent's events carry a namespace like "tools:<task id>", and the
+    // "tasks" stream says which tool call that task was for, so parallel delegations cannot be mixed up.
+    const via = this.delegations.get(o.threadId) ?? new Map<string, string>()
+    this.delegations.set(o.threadId, via)
+    const taskOf = (ns: string[]): string | undefined => (ns.length ? via.get(ns[ns.length - 1].split(':')[1] ?? '') : undefined)
     const seen = this.seenCalls.get(o.threadId) ?? new Set<string>()
     this.seenCalls.set(o.threadId, seen)
     try {
@@ -237,12 +244,18 @@ export class AgentService {
       }
       const stream = await agent.stream(input as any, {
         configurable: { thread_id: o.threadId, workspace: o.workspace },
-        streamMode: ['messages', 'updates'],
+        streamMode: ['messages', 'updates', 'tasks'],
         subgraphs: true,
         signal: ac.signal
       })
       for await (const chunk of stream as AsyncIterable<[string[], string, any]>) {
         const [ns, mode, data] = chunk
+        if (mode === 'tasks') {
+          const id = data?.id as string | undefined
+          const call = data?.input?.lg_tool_call?.id as string | undefined
+          if (data?.name === 'tools' && id && call) via.set(id, call)
+          continue
+        }
         if (mode === 'messages') {
           const [msg, meta] = data
           // Only stream the model's own text, not tool outputs.
@@ -254,9 +267,9 @@ export class AgentService {
               continue
             }
             const th = reasoningOf(msg)
-            if (th && !ns.length) emit({ type: 'thought', ns, text: th })
+            if (th) emit({ type: 'thought', ns, ...(ns.length ? { task: taskOf(ns) } : {}), text: th })
             const t = text(msg.content)
-            if (t) emit({ type: 'token', ns, text: t })
+            if (t) emit({ type: 'token', ns, ...(ns.length ? { task: taskOf(ns) } : {}), text: t })
             if (!ns.length) for (const c of (msg.tool_call_chunks ?? []) as { name?: string; args?: string; index?: number }[]) {
               const k = c.index ?? 0
               if (c.name) calls.set(k, { name: c.name, args: '', at: 0 })
@@ -298,7 +311,7 @@ export class AgentService {
             })
             continue
           }
-          if (upd?.todos) emit({ type: 'todos', todos: upd.todos })
+          if (upd?.todos) emit({ type: 'todos', ...(ns.length ? { ns, task: taskOf(ns) } : {}), todos: upd.todos })
           const ev = upd?._summarizationEvent
           if (ev && ev.cutoffIndex !== this.lastCut.get(o.threadId)) {
             this.lastCut.set(o.threadId, ev.cutoffIndex)
@@ -314,10 +327,10 @@ export class AgentService {
               for (const c of m.tool_calls ?? []) {
                 if (seen.has(c.id)) continue
                 seen.add(c.id)
-                emit({ type: 'tool_start', ns, call: { id: c.id, name: c.name, args: c.args } })
+                emit({ type: 'tool_start', ns, ...(ns.length ? { task: taskOf(ns) } : {}), call: { id: c.id, name: c.name, args: c.args } })
               }
             } else if (kind === 'tool') {
-              emit({ type: 'tool_end', ns, id: m.tool_call_id, name: m.name, output: text(m.content), error: m.status === 'error' })
+              emit({ type: 'tool_end', ns, ...(ns.length ? { task: taskOf(ns) } : {}), id: m.tool_call_id, name: m.name, output: text(m.content), error: m.status === 'error' })
             }
           }
         }

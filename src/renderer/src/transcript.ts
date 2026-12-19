@@ -26,6 +26,8 @@ export interface TState {
   blocks: Block[]
   status: Status
   seq: number
+  /** What each sub-agent did, keyed by the id of the `task` tool call that delegated the work. Read-only traces. */
+  subs?: Record<string, TState>
 }
 
 export const emptyState = (): TState => ({ blocks: [], status: 'idle', seq: 0 })
@@ -39,8 +41,28 @@ const closeText = (s: TState) => {
   }
 }
 
+/** The delegation a sub-agent event belongs to. Old saved events have no `task`: they go to the newest delegation still running. */
+function delegationOf(s: TState, ev: { task?: string }): string | undefined {
+  if (ev.task) return ev.task
+  const t = [...s.blocks].reverse().find((b) => b.kind === 'tool' && b.name === 'task' && (b.state === 'running' || b.state === 'waiting'))
+  return t?.kind === 'tool' ? t.callId : undefined
+}
+
+/** Apply a change to every sub-agent transcript (a tool waiting for approval can be inside one). */
+const eachSub = (s: TState, f: (sub: TState) => TState) => {
+  if (!s.subs) return
+  s.subs = Object.fromEntries(Object.entries(s.subs).map(([k, v]) => [k, f(v)]))
+}
+
 /** Pure reducer: a transcript is just a fold over persisted items followed by live events. */
 export function applyEvent(prev: TState, ev: AgentEvent): TState {
+  // A sub-agent's work is kept in its own transcript, shown on demand, not in the conversation.
+  if ((ev.type === 'token' || ev.type === 'thought' || ev.type === 'tool_start' || ev.type === 'tool_end' || ev.type === 'todos') && ev.ns?.length) {
+    const key = delegationOf(prev, ev)
+    if (!key) return prev
+    const inner = prev.subs?.[key] ?? emptyState()
+    return { ...prev, subs: { ...prev.subs, [key]: applyEvent(inner, { ...ev, ns: [], task: undefined } as AgentEvent) } }
+  }
   const s: TState = { ...prev, blocks: prev.blocks.map((b) => ({ ...b }) as Block) }
   const id = () => ++s.seq
   switch (ev.type) {
@@ -54,7 +76,6 @@ export function applyEvent(prev: TState, ev: AgentEvent): TState {
       s.compacting = true
       break
     case 'thought': {
-      if (ev.ns.length) break
       const l = s.blocks[s.blocks.length - 1]
       if (l?.kind === 'thought' && l.streaming) l.text += ev.text
       else {
@@ -86,7 +107,6 @@ export function applyEvent(prev: TState, ev: AgentEvent): TState {
       break
     }
     case 'token': {
-      if (ev.ns.length) break // subagent chatter stays inside the subagent
       const l = s.blocks[s.blocks.length - 1]
       if (l?.kind === 'thought') closeText(s) // the answer starts: the thought is done
       if (l?.kind === 'text' && l.streaming) l.text += ev.text
@@ -97,7 +117,7 @@ export function applyEvent(prev: TState, ev: AgentEvent): TState {
       closeText(s)
       if (ev.call.name === 'write_todos' || ev.call.name === 'ask_user') break // shown as the Plan card / the question card
       if (s.blocks.some((b) => b.kind === 'tool' && b.callId === ev.call.id)) break // replayed after resume
-      s.blocks.push({ id: id(), kind: 'tool', callId: ev.call.id, name: ev.call.name, args: ev.call.args, state: 'running', sub: ev.ns.length > 0 })
+      s.blocks.push({ id: id(), kind: 'tool', callId: ev.call.id, name: ev.call.name, args: ev.call.args, state: 'running', sub: false })
       break
     }
     case 'tool_end': {
@@ -122,6 +142,8 @@ export function applyEvent(prev: TState, ev: AgentEvent): TState {
       for (const r of ev.requests) {
         const t = s.blocks.find((b) => b.kind === 'tool' && b.callId === r.call.id)
         if (t?.kind === 'tool') t.state = 'waiting'
+        // Approval for a tool a sub-agent wants to run: the question is asked here, and its trace shows the tool waiting.
+        eachSub(s, (sub) => ({ ...sub, blocks: sub.blocks.map((b) => (b.kind === 'tool' && b.callId === r.call.id ? { ...b, state: 'waiting' as const } : b)) }))
       }
       s.blocks.push({ id: id(), kind: 'approval', requests: ev.requests, status: 'pending' })
       s.status = 'approval'
@@ -149,6 +171,7 @@ export function applyEvent(prev: TState, ev: AgentEvent): TState {
         a.status = d.every((x) => x.type === 'reject') ? 'rejected' : d.some((x) => x.type === 'edit') ? 'edited' : 'approved'
       }
       for (const b of s.blocks) if (b.kind === 'tool' && b.state === 'waiting') b.state = 'running'
+      eachSub(s, (sub) => ({ ...sub, blocks: sub.blocks.map((b) => (b.kind === 'tool' && b.state === 'waiting' ? { ...b, state: 'running' as const } : b)) }))
       s.status = 'running'
       break
     }
@@ -156,7 +179,10 @@ export function applyEvent(prev: TState, ev: AgentEvent): TState {
       s.compacting = false
       closeText(s)
       s.status = ev.reason === 'interrupted' ? 'approval' : ev.reason === 'stopped' ? 'stopped' : 'idle'
-      if (ev.reason === 'stopped') for (const b of s.blocks) if (b.kind === 'tool' && b.state === 'running') b.state = 'error'
+      if (ev.reason === 'stopped') {
+        for (const b of s.blocks) if (b.kind === 'tool' && b.state === 'running') b.state = 'error'
+        eachSub(s, (sub) => ({ ...sub, blocks: sub.blocks.map((b) => (b.kind === 'tool' && b.state === 'running' ? { ...b, state: 'error' as const } : b)) }))
+      }
       break
     case 'error':
       s.compacting = false
@@ -180,8 +206,23 @@ export function applyUser(prev: TState, text: string, attachments?: Attachment[]
 export function fromItems(items: ThreadItem[]): TState {
   let s = emptyState()
   for (const it of items) s = it.kind === 'user' ? applyUser(s, it.text, it.attachments) : applyEvent(s, it.event)
-  if (s.status === 'running') s = { ...s, status: 'stopped', blocks: s.blocks.map((b) => (b.kind === 'tool' && b.state === 'running' ? { ...b, state: 'error' as const } : b)) }
+  if (s.status === 'running') {
+    const stop = (t: TState): TState => ({ ...t, blocks: t.blocks.map((b) => (b.kind === 'tool' && b.state === 'running' ? { ...b, state: 'error' as const } : b)) })
+    s = { ...stop(s), status: 'stopped' }
+    eachSub(s, stop)
+  }
   return s
+}
+
+/** The `task` call with this id, wherever it is: in the conversation, or inside another sub-agent's trace. */
+export function findTask(s: TState, callId: string): Extract<Block, { kind: 'tool' }> | undefined {
+  const here = s.blocks.find((b) => b.kind === 'tool' && b.callId === callId && b.name === 'task')
+  if (here?.kind === 'tool') return here
+  for (const sub of Object.values(s.subs ?? {})) {
+    const t = findTask(sub, callId)
+    if (t) return t
+  }
+  return undefined
 }
 
 export const pendingApproval = (s: TState) => [...s.blocks].reverse().find((b) => b.kind === 'approval' && b.status === 'pending') as Extract<Block, { kind: 'approval' }> | undefined

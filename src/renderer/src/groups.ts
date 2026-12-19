@@ -3,8 +3,8 @@ import type { Block } from './transcript'
 type Tool = Extract<Block, { kind: 'tool' }>
 export type Item = { kind: 'block'; b: Block } | { kind: 'group'; id: number; tools: Tool[] }
 
-/** Artifact calls are deliverables, so they stay on their own row where they are easy to find. */
-const standalone = (b: Block) => b.kind !== 'tool' || b.name.startsWith('artifact_')
+/** Artifact calls are deliverables, and a delegation opens its own trace, so each stays on its own row. */
+const standalone = (b: Block) => b.kind !== 'tool' || b.name.startsWith('artifact_') || b.name === 'task'
 
 /**
  * Fold each run of two or more consecutive tool calls into one group. Text, plans, approvals and artifact

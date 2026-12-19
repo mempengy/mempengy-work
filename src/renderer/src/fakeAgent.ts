@@ -43,6 +43,31 @@ export function fakeSend(threadId: string, text: string) {
     ])
     return
   }
+  if (/\bdelegate demo\b/i.test(text)) {
+    const sub = (task: string, ns: string, topic: string): [number, AgentEvent][] => {
+      const call = { id: 'w-' + task, name: 'web_search', args: { query: topic + ' pricing 2026' } }
+      return [
+        [350, { type: 'thought', ns: [ns], task, text: `I should compare ${topic} on price first, then integrations. ` }],
+        [250, { type: 'tool_start', ns: [ns], task, call }],
+        [900, { type: 'tool_end', ns: [ns], task, id: call.id, name: call.name, output: `1. ${topic} plans and pricing\n   https://example.com/${task}\n2. ${topic} review` }],
+        ...words(`**${topic}**: the team plan is $18 per seat, with calendar sync and an API. `).map((w, i): [number, AgentEvent] => [i === 0 ? 300 : 30, { ...w, ns: [ns], task } as AgentEvent])
+      ]
+    }
+    const d = (id: string, topic: string) => ({ id, name: 'task', args: { subagent_type: 'researcher', description: `Research ${topic}: pricing, integrations and support. Report three bullet points.` } })
+    script(threadId, [
+      [200, { type: 'run_start', threadId }],
+      ...stream("I'll hand the research to two subagents. "),
+      [200, { type: 'tool_start', ns: [], call: d('tA', 'Acme Calendar') }],
+      [50, { type: 'tool_start', ns: [], call: d('tB', 'Cal Pro') }],
+      ...sub('tA', 'tools:a', 'Acme Calendar'),
+      ...sub('tB', 'tools:b', 'Cal Pro'),
+      [200, { type: 'tool_end', ns: [], id: 'tA', name: 'task', output: '- $18 per seat\n- Slack and Zoom\n- Email support' }],
+      [200, { type: 'tool_end', ns: [], id: 'tB', name: 'task', output: '- $22 per seat\n- Slack\n- 24/7 chat support' }],
+      ...stream('Both are in. Acme is cheaper; Cal Pro has better support. '),
+      [200, { type: 'run_end', threadId, reason: 'done' }]
+    ])
+    return
+  }
   if (/\bask me\b/i.test(text)) {
     script(threadId, [
       [200, { type: 'run_start', threadId }],

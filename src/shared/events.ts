@@ -3,17 +3,18 @@ export type ToolCall = { id: string; name: string; args: Record<string, unknown>
 
 export type AgentEvent =
   | { type: 'run_start'; threadId: string }
-  | { type: 'token'; ns: string[]; text: string }
-  | { type: 'tool_start'; ns: string[]; call: ToolCall }
-  | { type: 'tool_end'; ns: string[]; id: string; name: string; output: string; error?: boolean }
+  // `ns` is non-empty for a sub-agent's events; `task` is then the id of the `task` tool call that delegated the work.
+  | { type: 'token'; ns: string[]; task?: string; text: string }
+  | { type: 'tool_start'; ns: string[]; task?: string; call: ToolCall }
+  | { type: 'tool_end'; ns: string[]; task?: string; id: string; name: string; output: string; error?: boolean }
   | { type: 'artifact_draft'; artifactId?: number; heading: string; markdown: string } // a section being written, before the tool call completes; not persisted
   | { type: 'usage'; input: number; limit: number } // tokens sent on the latest model call, and the model's window
   | { type: 'title'; title: string } // the thread got a written title (not saved)
-  | { type: 'thought'; ns: string[]; text: string } // the model's reasoning, as it streams
+  | { type: 'thought'; ns: string[]; task?: string; text: string } // the model's reasoning, as it streams
   | { type: 'summary_token'; text: string } // the summary of older messages, as it is written (not saved)
   | { type: 'compacting' } // a summary is being written (not saved)
   | { type: 'compacted'; summary?: string } // older messages were summarized to make room
-  | { type: 'todos'; todos: { content: string; status: 'pending' | 'in_progress' | 'completed' }[] }
+  | { type: 'todos'; ns?: string[]; task?: string; todos: { content: string; status: 'pending' | 'in_progress' | 'completed' }[] }
   | { type: 'ask'; callId: string; questions: AskQuestion[] } // the agent is waiting for the user's choices
   | { type: 'answered'; callId: string; answers: AskAnswer[] | null } // null: the user skipped
   | { type: 'interrupt'; requests: { call: ToolCall; allowed: string[]; description?: string }[] }
