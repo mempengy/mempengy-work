@@ -4,6 +4,7 @@ import type { Artifact, ArtifactSummary, ArtifactVersion } from '../shared/ipc'
 const KEEP_VERSIONS = 50
 
 /** The first level-1 heading, if any: the document's name follows it as the user or agent edits. */
+import { pendingCount } from '../shared/outline'
 export const headingOf = (md: string) => md.match(/^#\s+(.+?)\s*#*\s*$/m)?.[1]?.trim()
 
 const toArtifact = (r: any): Artifact => ({ id: r.id, title: r.title, markdown: r.markdown, version: r.version, updatedAt: r.updated_at })
@@ -75,8 +76,8 @@ export class ArtifactStore {
   }
 
   list(threadId: string): ArtifactSummary[] {
-    const rows = this.db.prepare('SELECT id, title, version, updated_at FROM artifacts WHERE thread_id = ? ORDER BY id').all(threadId) as any[]
-    return rows.map((r) => ({ id: r.id, title: r.title, version: r.version, updatedAt: r.updated_at }))
+    const rows = this.db.prepare('SELECT id, title, version, updated_at, markdown FROM artifacts WHERE thread_id = ? ORDER BY id').all(threadId) as any[]
+    return rows.map((r) => ({ id: r.id, title: r.title, version: r.version, updatedAt: r.updated_at, pending: pendingCount(r.markdown) }))
   }
 
   /** A document by id, or, with no id, the one touched most recently. */

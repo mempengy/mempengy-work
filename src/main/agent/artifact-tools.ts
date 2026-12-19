@@ -2,6 +2,7 @@ import { tool } from 'langchain'
 import { z } from 'zod'
 import type { ArtifactStore } from '../artifacts'
 import type { CommentStore } from '../comments'
+import { buildOutline, fillSection, pendingCount } from '../../shared/outline'
 
 const threadOf = (cfg: any): string => {
   const id = cfg?.configurable?.thread_id
@@ -24,17 +25,36 @@ const idArg = z.number().optional().describe('Artifact id from artifact_list. Re
 export function artifactTools(store: ArtifactStore, comments: CommentStore) {
   const titles = (t: string) => new Map(store.list(t).map((d) => [d.id, d.title]))
   return [
-    tool(safe(async ({ title, markdown }, cfg) => {
+    tool(safe(async ({ title, markdown, outline }, cfg) => {
+      if (!markdown && !outline?.length) throw new Error('Give either an outline or the full markdown.')
+      markdown = markdown ?? buildOutline(title, outline!)
       const t = threadOf(cfg)
       const before = store.list(t).length
       const a = store.create(t, title, markdown)
       const made = store.list(t).length > before
-      return `${made ? 'Created' : 'Replaced'} artifact #${a.id} "${a.title}" (version ${a.version}).`
+      const left = pendingCount(a.markdown)
+      return `${made ? 'Created' : 'Replaced'} artifact #${a.id} "${a.title}" (version ${a.version}).${left ? ` ${left} sections are pending: write them one by one with artifact_section.` : ''}`
     }), {
       name: 'artifact_create',
       description:
-        'Create an artifact, the deliverable the user reads and edits beside the chat (a report, brief, plan, summary), in GitHub-flavored Markdown: headings, lists, tables, code blocks, bold. Use it for substantial written output instead of pasting it in chat. A task can have several artifacts: a new title makes a new one, and a title that already exists replaces that artifact entirely. Prefer artifact_edit for small changes.',
-      schema: z.object({ title: z.string().describe('Short document title'), markdown: z.string().describe('The full document in Markdown') })
+        'Create an artifact, the deliverable the user reads and edits beside the chat (a report, brief, plan, summary), in GitHub-flavored Markdown: headings, lists, tables, code blocks, bold. Use it for substantial written output instead of pasting it in chat. A task can have several artifacts: a new title makes a new one, and a title that already exists replaces that artifact entirely. Prefer artifact_edit for small changes. For anything longer than a couple of sections, pass an outline instead of markdown: the document appears with every section marked pending, and you then write each section with artifact_section so the user watches it take shape.',
+      schema: z.object({
+        title: z.string().describe('Short document title'),
+        markdown: z.string().optional().describe('The full document in Markdown. Omit when giving an outline.'),
+        outline: z.array(z.object({ heading: z.string(), intent: z.string().optional().describe('One line on what the section will cover'), level: z.number().min(2).max(4).optional() })).optional().describe('Section headings to start from; each is created pending.')
+      })
+    }),
+    tool(safe(async ({ artifact_id, heading, markdown }, cfg) => {
+      const t = threadOf(cfg)
+      const a = store.resolve(t, artifact_id)
+      if (!a) throw new Error('There is no artifact yet.')
+      const next = store.write(t, a.id, undefined, fillSection(a.markdown, heading, markdown))
+      const left = pendingCount(next.markdown)
+      return `Wrote "${heading}" in artifact #${next.id} (version ${next.version}). ${left ? `${left} sections still pending.` : 'No sections pending.'}`
+    }), {
+      name: 'artifact_section',
+      description: 'Write the body of one pending section of an artifact, by its heading text. Do not repeat the heading in markdown. Works only on sections still marked pending, so it never overwrites what the user wrote; use artifact_edit for changes to written text. Fill sections top to bottom.',
+      schema: z.object({ artifact_id: idArg, heading: z.string().describe('The section heading, as written'), markdown: z.string().describe('The section body in Markdown, without its heading') })
     }),
     tool(safe(async (_i, cfg) => {
       const l = store.list(threadOf(cfg))

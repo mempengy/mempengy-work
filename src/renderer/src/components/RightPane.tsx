@@ -285,7 +285,7 @@ export function RightPane({ open, dark, sidebarOpen }: { open: boolean; dark: bo
   // A dot on a background tab while the agent is actively using it.
   const runningTools = stateOf(id).blocks.filter((b) => b.kind === 'tool' && b.state === 'running') as { name: string }[]
   const busy = (t: Tab) =>
-    t.k === 'doc' ? runningTools.some((x) => x.name.startsWith('artifact_')) : t.k === 'browser' ? !!browserInfo.value[t.id]?.busy : runningTools.some((x) => ['write_file', 'edit_file', 'read_file', 'delete'].includes(x.name))
+    t.k === 'doc' ? runningTools.some((x) => x.name.startsWith('artifact_')) || (stateOf(id).status === 'running' && (docList.value.find((d) => d.id === t.id)?.pending ?? 0) > 0) : t.k === 'browser' ? !!browserInfo.value[t.id]?.busy : runningTools.some((x) => ['write_file', 'edit_file', 'read_file', 'delete'].includes(x.name))
 
   useLayoutEffect(() => {
     const el = strip.current?.querySelector<HTMLElement>(`[data-key="${lay.active}"]`)

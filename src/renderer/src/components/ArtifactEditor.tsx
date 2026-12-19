@@ -6,6 +6,8 @@ import { signal } from '@preact/signals'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { activeId, invoke } from '@/state'
 import { markSeen } from '@/docs'
+import { stateOf } from '@/agent'
+import { PENDING, pendingCount } from '../../../shared/outline'
 import { cn } from '@/lib/utils'
 import { CommentsLayer, CommentsPanel, currentDoc, loadComments } from './Comments'
 import type { Artifact, ArtifactVersion } from '../../../shared/ipc'
@@ -73,6 +75,48 @@ export async function downloadArtifact() {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
+const sig = (b: any): string => JSON.stringify([b.type, b.props, b.content, (b.children ?? []).map(sig)])
+
+/**
+ * Bring the editor to new markdown by replacing only the blocks that changed, so the cursor, selection and
+ * scroll stay where they are while the agent writes. Returns the blocks that are new, for a fade-in.
+ */
+async function applyMarkdown(editor: any, md: string, stale: () => boolean): Promise<string[] | null> {
+  const next: any[] = await editor.tryParseMarkdownToBlocks(md)
+  if (stale()) return null // a newer version arrived while this one was being parsed
+  const cur: any[] = editor.document
+  let a = 0
+  while (a < cur.length && a < next.length && sig(cur[a]) === sig(next[a])) a++
+  let b = 0
+  while (b < cur.length - a && b < next.length - a && sig(cur[cur.length - 1 - b]) === sig(next[next.length - 1 - b])) b++
+  const oldMid = cur.slice(a, cur.length - b)
+  const newMid = next.slice(a, next.length - b)
+  if (!oldMid.length && !newMid.length) return []
+  if (oldMid.length) editor.replaceBlocks(oldMid, newMid.length ? newMid : [{ type: 'paragraph' }])
+  else editor.insertBlocks(newMid, cur[a - 1], 'after')
+  return editor.document.slice(a, a + newMid.length).map((x: any) => x.id)
+}
+
+interface Mark { top: number; left: number; width: number; height: number; intent: string }
+
+/**
+ * Where the pending-section markers are on screen. Read only: the editor's own DOM is never touched, because
+ * ProseMirror rebuilds nodes whose attributes it did not set, which would loop with anything that writes there.
+ */
+function findMarks(root: HTMLElement | null): Mark[] {
+  if (!root) return []
+  const only = new RegExp(`^${PENDING.source}$`)
+  const base = root.getBoundingClientRect()
+  const out: Mark[] = []
+  for (const el of root.querySelectorAll<HTMLElement>('.bn-inline-content')) {
+    const m = (el.textContent ?? '').trim().match(only)
+    if (!m) continue
+    const r = el.getBoundingClientRect()
+    out.push({ top: Math.round(r.top - base.top), left: Math.round(r.left - base.left), width: Math.round(el.closest('.bn-block-content')?.getBoundingClientRect().width ?? r.width), height: Math.max(28, Math.round(r.height)), intent: m[1] || 'to be written' })
+  }
+  return out
+}
+
 const ago = (t: number) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 
 /** Shows one document, the one in the active tab. Switching tabs swaps the content; unsaved typing is saved first. */
@@ -88,6 +132,15 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
   const scroller = useRef<HTMLDivElement>(null)
   const wrap = useRef<HTMLDivElement>(null)
   const body = useRef<HTMLDivElement>(null)
+  const seq = useRef(0) // orders concurrent loads so an older one never lands after a newer one
+  const manual = useRef(false) // the user scrolled by hand, so stop following the agent
+  const [pending, setPending] = useState(0)
+  const [marks, setMarks] = useState<Mark[]>([])
+  const measure = () => {
+    const next = findMarks(body.current)
+    setMarks((cur) => (JSON.stringify(cur) === JSON.stringify(next) ? cur : next))
+  }
+  const writing = stateOf(id ?? '').status === 'running'
 
   const show = async (a: Artifact | null) => {
     currentDoc.value = a?.id ?? null
@@ -98,8 +151,25 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
       return
     }
     if (a.markdown === last.current) return
+    const first = !last.current
+    const mine = ++seq.current
     last.current = a.markdown
-    editor.replaceBlocks(editor.document, await editor.tryParseMarkdownToBlocks(a.markdown))
+    setPending(pendingCount(a.markdown))
+    const fresh = await applyMarkdown(editor, a.markdown, () => mine !== seq.current)
+    if (fresh === null) return
+    // What the editor now holds counts as saved, so applying the agent's text never saves back over a newer write.
+    last.current = await editor.blocksToMarkdownLossy(editor.document)
+    requestAnimationFrame(() => {
+      measure()
+      if (first || !fresh.length) return
+      const els = fresh.map((x) => body.current?.querySelector<HTMLElement>(`[data-id="${x}"]`)).filter(Boolean) as HTMLElement[]
+      for (const el of els) {
+        el.classList.add('fresh-block')
+        setTimeout(() => el.classList.remove('fresh-block'), 1400)
+      }
+      // Follow the writing unless the user has scrolled on their own.
+      if (!manual.current) els[0]?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    })
   }
 
   // Load when the task or document changes, and whenever the agent touches the documents.
@@ -146,7 +216,21 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
       void f?.()
     }
   }, [id, docId, has])
-  useEffect(() => void scroller.current?.scrollTo({ top: 0 }), [id, docId])
+  useEffect(() => {
+    manual.current = false
+    scroller.current?.scrollTo({ top: 0 })
+  }, [id, docId])
+  // Placeholders are redrawn when the editor re-renders blocks (typing, undo, paste) or the width changes.
+  useEffect(() => {
+    const el = body.current
+    if (!el) return
+    const mo = new MutationObserver(measure)
+    mo.observe(el, { childList: true, subtree: true, characterData: true })
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    measure()
+    return () => (mo.disconnect(), ro.disconnect())
+  }, [])
 
   return (
     <div ref={wrap} class="relative h-full">
@@ -156,9 +240,29 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
           <div class="text-xs text-muted-foreground">Close this tab.</div>
         </div>
       )}
-      <div ref={scroller} class={cn('scroll-y h-full transition-opacity duration-300', !has && 'pointer-events-none opacity-0')}>
-        <div ref={body} class="mx-auto max-w-[680px] select-text py-6">
+      {has && pending > 0 && (
+        <div class="enter-soft absolute left-1/2 top-2 z-10 flex -translate-x-1/2 items-center gap-1.5 rounded-full border bg-popover/95 px-3 py-1 text-[11px] font-medium text-muted-foreground shadow-sm backdrop-blur">
+          {writing && <span class="size-1.5 animate-pulse rounded-full bg-primary" />}
+          {writing ? `Writing · ${pending} section${pending > 1 ? 's' : ''} left` : `${pending} section${pending > 1 ? 's' : ''} not written`}
+        </div>
+      )}
+      <div
+        ref={scroller}
+        onWheel={() => (manual.current = true)}
+        onTouchMove={() => (manual.current = true)}
+        class={cn('scroll-y h-full transition-opacity duration-300', !has && 'pointer-events-none opacity-0')}
+      >
+        <div ref={body} class="relative mx-auto max-w-[680px] select-text py-6">
           <BlockNoteView editor={editor} theme={dark ? 'dark' : 'light'} className="pengy-editor" onChange={onChange} />
+          {marks.map((m, i) => (
+            <div
+              key={i}
+              class="placeholder pointer-events-none absolute flex items-center rounded-md px-3 text-[13px] text-muted-foreground"
+              style={{ top: m.top, left: m.left, width: m.width, height: m.height }}
+            >
+              <span class="truncate">Writing: {m.intent}…</span>
+            </div>
+          ))}
         </div>
       </div>
       {has && <CommentsLayer id={id} doc={docId} root={body} wrap={wrap} />}

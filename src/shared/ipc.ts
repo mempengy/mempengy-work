@@ -45,7 +45,7 @@ export interface BrowserTabInfo { id: string; threadId: string; url: string; tit
 /** Pushed from main: a tab appeared (the agent may have opened it), changed, or was closed by the agent. */
 export type BrowserEvent = ({ type: 'opened'; byAgent: boolean } | { type: 'state' } | { type: 'closed' } | { type: 'show' } | { type: 'hide' }) & BrowserTabInfo
 export interface Artifact { id: number; title: string; markdown: string; version: number; updatedAt: number }
-export type ArtifactSummary = Pick<Artifact, 'id' | 'title' | 'version' | 'updatedAt'>
+export type ArtifactSummary = Pick<Artifact, 'id' | 'title' | 'version' | 'updatedAt'> & { /** Sections still marked pending (outline-first writing). */ pending: number }
 export interface ArtifactVersion { id: number; version: number; title: string; at: number }
 
 export interface Comment { id: number; docId: number; parentId: number | null; quote: string; body: string; author: 'user' | 'agent'; resolved: boolean; createdAt: number }

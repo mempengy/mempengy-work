@@ -213,3 +213,10 @@ button:active:not(:disabled) { transform: scale(0.97); }
 
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* Outline-first writing: a section the agent has not written yet is covered by a quiet placeholder, and new blocks fade in. */
+.pengy-editor .fresh-block { animation: fade-up 0.6s var(--ease) both; }
+.placeholder {
+  background: linear-gradient(100deg, var(--muted) 30%, color-mix(in oklch, var(--muted) 40%, var(--background)) 50%, var(--muted) 70%) 200% 0 / 200% 100%;
+  animation: shimmer 2.2s linear infinite;
+}
