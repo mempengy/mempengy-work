@@ -4,7 +4,7 @@ import { activeId, notice } from '@/state'
 import { stateOf } from '@/agent'
 import { clamp, dragging, PANE, paneMaxW, overlayMode, paneOpen, paneW, vw } from '@/layout'
 import { docList, useDocSync } from '@/docs'
-import { runningJobs } from '@/jobs'
+import { runningBackground } from '@/background'
 import { browserInfo, closeBrowserView } from '@/browser'
 import { activateTab, closeTab, keyOf, layoutOf, reopenTab, type Tab } from '@/tabs'
 import { ResizeHandle } from './ui/resize'
@@ -63,7 +63,7 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
       case 'trace':
         return findTask(stateOf(id), t.id)?.state === 'running'
       case 'jobs':
-        return runningJobs(id) > 0
+        return runningBackground(id) > 0
       case 'files':
       case 'changes':
       case 'artifacts':

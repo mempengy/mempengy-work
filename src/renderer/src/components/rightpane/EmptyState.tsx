@@ -1,6 +1,6 @@
 import { Files, GitCompareArrows, Globe, LayoutGrid, MessageSquare, ListTodo, Undo2 } from 'lucide-preact'
 import { activeThread } from '@/state'
-import { runningJobs } from '@/jobs'
+import { runningBackground } from '@/background'
 import { keyOf, layoutOf, openTab } from '@/tabs'
 import { labelOf } from './tab-labels'
 import { Badge } from '../ui/badge'
@@ -35,7 +35,7 @@ export function EmptyState({ id }: { id: string }) {
         <button class={row} onClick={() => openTab(id, { kind: 'jobs' })}>
           <ListTodo size={14} class="shrink-0" />
           <span class="flex-1">Background tasks</span>
-          {runningJobs(id) > 0 && <Badge variant="solid" shape="count">{runningJobs(id)}</Badge>}
+          {runningBackground(id) > 0 && <Badge variant="solid" shape="count">{runningBackground(id)}</Badge>}
         </button>
         <button class={row} onClick={() => openTab(id, { kind: 'sideChats' })}>
           <MessageSquare size={14} class="shrink-0" />

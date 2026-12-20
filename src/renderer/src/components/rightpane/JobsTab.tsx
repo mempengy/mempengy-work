@@ -1,16 +1,23 @@
 import { ChevronRight, ExternalLink, Square } from 'lucide-preact'
 import { useEffect, useState } from 'preact/hooks'
-import { activeId } from '@/state'
+import { activeId, activeThread } from '@/state'
 import { openTab } from '@/tabs'
 import { jobs, jobsOf, killJob, runningJobs } from '@/jobs'
 import { cn } from '@/lib/utils'
 import { Button } from '../ui/button'
 import { elapsed } from '@/lib/format'
 import { JobOutput } from './JobOutput'
+import { WorkersSection, useWorkers } from './WorkersSection'
+import { SubagentsSection } from './SubagentsSection'
+import { delegationsOf, hasBackground } from '@/background'
+
+const delegationCount = (id: string | null) => delegationsOf(id).length
 
 export function JobsTab() {
   const id = activeId.value
   const list = jobsOf(id)
+  const hasWorkers = useWorkers(id).length > 0
+  const isCode = activeThread()?.mode === 'code'
   const [open, setOpen] = useState<string | null>(null)
   const [, tick] = useState(0)
   useEffect(() => {
@@ -20,12 +27,15 @@ export function JobsTab() {
   }, [id, jobs.value])
   return (
     <div class="scroll-y h-full p-3">
-      {list.length === 0 && (
+      {!hasWorkers && !hasBackground(id) && (
         <div class="flex h-full flex-col items-center justify-center gap-1 px-8 text-center">
           <div class="text-sm font-medium">Nothing running in the background</div>
-          <div class="text-xs text-muted-foreground">Builds, tests and dev servers show up here while they run.</div>
+          <div class="text-xs text-muted-foreground">Builds, tests, dev servers, subagents and workers show up here while they run.</div>
         </div>
       )}
+      {isCode && <WorkersSection />}
+      <SubagentsSection />
+      {list.length > 0 && (hasWorkers || delegationCount(id) > 0) && <div class="px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Commands</div>}
       {list.map((j) => (
         <div key={j.id}>
           <div class="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-accent">

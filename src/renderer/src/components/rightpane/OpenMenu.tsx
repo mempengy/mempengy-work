@@ -4,7 +4,7 @@ import { overlays } from '@/layout'
 import { api } from '@/api'
 import { clearBrowserPreview, showBrowserPreview } from '@/browser'
 import { activeThread } from '@/state'
-import { runningJobs } from '@/jobs'
+import { runningBackground } from '@/background'
 import { keyOf, layoutOf, openTab } from '@/tabs'
 import { Button } from '../ui/button'
 import { Badge } from '../ui/badge'
@@ -88,7 +88,7 @@ export function OpenMenu({ id, browserTabId }: { id: string; browserTabId?: stri
         <MenuItem onSelect={() => openTab(id, { kind: 'jobs' })}>
           <ListTodo size={13} />
           <span class="flex-1">Background tasks</span>
-          {runningJobs(id) > 0 && <Badge variant="solid" shape="count">{runningJobs(id)}</Badge>}
+          {runningBackground(id) > 0 && <Badge variant="solid" shape="count">{runningBackground(id)}</Badge>}
         </MenuItem>
         <MenuItem onSelect={() => openTab(id, { kind: 'sideChats' })}>
           <MessageSquare size={13} />
