@@ -5,12 +5,14 @@ import { cpSync, createWriteStream, existsSync, lstatSync, mkdirSync, mkdtempSyn
 import { tmpdir } from 'node:os'
 import { basename, join, relative, resolve, sep } from 'node:path'
 import { Readable } from 'node:stream'
+import type { ReadableStream as NodeWebStream } from 'node:stream/web'
 import { pipeline } from 'node:stream/promises'
 import { promisify } from 'node:util'
 import { parseSkillMetadata } from 'deepagents'
 import type { CatalogPlugin, InstalledPlugin, MarketplaceInfo, PluginPreview, PluginsState } from '../shared/ipc'
 import { parseMcpConfig, type McpServerConfig } from './agent/mcp'
 import { readJson, writeJson } from './json-file'
+import { isRecord, str } from '../shared/guards'
 
 const run = promisify(execFile)
 
@@ -35,7 +37,7 @@ async function get(url: string): Promise<Response> {
 }
 
 /** Reads a body up to a limit; anything larger is refused rather than stored. */
-async function limited(r: Response, max: number): Promise<ReadableStream<Uint8Array>> {
+async function limited(r: Response, max: number): Promise<NodeWebStream<Uint8Array>> {
   const len = Number(r.headers.get('content-length') ?? 0)
   if (len > max) throw new Error('That download is too large.')
   if (!r.body) throw new Error('Empty response.')
@@ -48,19 +50,19 @@ async function limited(r: Response, max: number): Promise<ReadableStream<Uint8Ar
         else ctl.enqueue(chunk)
       }
     })
-  )
+  ) as unknown as NodeWebStream<Uint8Array> // the same stream; Node's types are the ones that know it can be iterated and piped
 }
 
 export const realNet: Net = {
   async text(url, max) {
     const r = await get(url)
     const chunks: Uint8Array[] = []
-    for await (const c of (await limited(r, max)) as any) chunks.push(c)
+    for await (const c of await limited(r, max)) chunks.push(c)
     return Buffer.concat(chunks).toString('utf8')
   },
   async download(url, dest, max) {
     const r = await get(url)
-    await pipeline(Readable.fromWeb((await limited(r, max)) as any), createWriteStream(dest))
+    await pipeline(Readable.fromWeb(await limited(r, max)), createWriteStream(dest))
   }
 }
 
@@ -81,19 +83,21 @@ function githubRepo(url: string): string | null {
 }
 
 /** The ways a marketplace entry can say where its plugin lives. Only GitHub and in-repo paths are supported. */
-export function resolveSource(s: any): Resolved {
-  if (typeof s === 'string') return s.startsWith('./') || s === '.' ? { kind: 'relative', path: s } : { kind: 'unsupported', reason: 'Unrecognised source.' }
-  const t = s?.source
-  const ref = typeof s?.ref === 'string' ? s.ref : undefined
-  const sha = typeof s?.sha === 'string' && /^[0-9a-f]{7,40}$/i.test(s.sha) ? s.sha : undefined
-  if (t === 'github' && typeof s.repo === 'string' && REPO.test(s.repo)) return { kind: 'github', repo: s.repo, ref, sha }
-  if (t === 'url' || t === 'git-subdir') {
+export function resolveSource(s: unknown): Resolved {
+  const unrecognised: Resolved = { kind: 'unsupported', reason: 'Unrecognised source.' }
+  if (typeof s === 'string') return s.startsWith('./') || s === '.' ? { kind: 'relative', path: s } : unrecognised
+  if (!isRecord(s)) return unrecognised
+  const type = s.source
+  const ref = str(s.ref)
+  const sha = typeof s.sha === 'string' && /^[0-9a-f]{7,40}$/i.test(s.sha) ? s.sha : undefined
+  if (type === 'github' && typeof s.repo === 'string' && REPO.test(s.repo)) return { kind: 'github', repo: s.repo, ref, sha }
+  if (type === 'url' || type === 'git-subdir') {
     const repo = typeof s.url === 'string' ? githubRepo(s.url) : null
     if (!repo) return { kind: 'unsupported', reason: 'Hosted outside GitHub, which Pengy cannot fetch yet.' }
-    return { kind: 'github', repo, ref, sha, subdir: t === 'git-subdir' && typeof s.path === 'string' ? s.path : undefined }
+    return { kind: 'github', repo, ref, sha, subdir: type === 'git-subdir' ? str(s.path) : undefined }
   }
-  if (t === 'command') return { kind: 'unsupported', reason: 'Installed by running a command, which Pengy does not do.' }
-  return { kind: 'unsupported', reason: 'Unrecognised source.' }
+  if (type === 'command') return { kind: 'unsupported', reason: 'Installed by running a command, which Pengy does not do.' }
+  return unrecognised
 }
 
 // --- files ---
@@ -178,7 +182,7 @@ export interface PluginSkill {
   description: string
 }
 
-const authorOf = (a: any): string | undefined => (typeof a === 'string' ? a : typeof a?.name === 'string' ? a.name : undefined)
+const authorOf = (a: unknown): string | undefined => (typeof a === 'string' ? a : isRecord(a) ? str(a.name) : undefined)
 
 /**
  * Marketplaces (catalogs on GitHub or at a URL) and the plugins installed from them. A plugin can bring skills and

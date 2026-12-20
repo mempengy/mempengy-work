@@ -1,6 +1,7 @@
 import { tool } from '@langchain/core/tools'
 import { z } from 'zod'
 import type { BrowserManager } from './manager'
+import { errorMessage } from '../../shared/errors'
 
 const threadOf = (cfg: any): string => {
   const id = cfg?.configurable?.thread_id
@@ -12,8 +13,8 @@ const threadOf = (cfg: any): string => {
 const safe = (f: (a: any, cfg: any) => unknown) => async (a: any, cfg: any): Promise<string> => {
   try {
     return String(await f(a, cfg))
-  } catch (e: any) {
-    return `Error: ${e?.message ?? e}`
+  } catch (e) {
+    return `Error: ${errorMessage(e)}`
   }
 }
 

@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils'
 import { Button } from '../ui/button'
 import { api } from '@/api'
 import { Dot, Switch, field } from './shared'
+import { errorMessage } from '../../../../shared/errors'
 
 export const PRESETS = [32_000, 128_000, 200_000, 1_000_000]
 
@@ -25,8 +26,8 @@ export function WebSearchSettings() {
       settings.value = await api.settings.setSearchKey(cur.id, keyDraft)
       setKeyDraft('')
       notice.value = null
-    } catch (e: any) {
-      notice.value = e?.message ?? String(e)
+    } catch (e) {
+      notice.value = errorMessage(e)
     } finally {
       setBusy(false)
     }

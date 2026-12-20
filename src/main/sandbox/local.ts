@@ -42,7 +42,17 @@ export function killProcessGroup(pid: number | undefined, fallback: (sig: NodeJS
   }
 }
 
-export function spawnShellHandle(file: string, args: string[], req: ExecRequest, sandboxed: boolean, policy: SandboxPolicy, onCleanup?: () => void): SandboxHandle {
+/** One program to run for a request: what to start, whether it is inside a sandbox, and what to tidy up after. */
+export interface ShellRun {
+  file: string
+  args: string[]
+  req: ExecRequest
+  sandboxed: boolean
+  policy: SandboxPolicy
+  onCleanup?: () => void
+}
+
+export function spawnShellHandle({ file, args, req, sandboxed, policy, onCleanup }: ShellRun): SandboxHandle {
   const proc = spawn(file, args, {
     cwd: req.cwd,
     env: req.env,
@@ -81,7 +91,7 @@ export function spawnShellHandle(file: string, args: string[], req: ExecRequest,
   }
 }
 
-export function executeShellCommand(file: string, args: string[], req: ExecRequest, sandboxed: boolean, policy: SandboxPolicy, onCleanup?: () => void): Promise<ExecResult> {
+export function executeShellCommand({ file, args, req, sandboxed, policy, onCleanup }: ShellRun): Promise<ExecResult> {
   const timeoutSec = req.timeoutSec ?? DEFAULT_TIMEOUT_SEC
   const maxBytes = req.maxOutputBytes ?? DEFAULT_MAX_OUTPUT
   return new Promise((resolve) => {
@@ -162,10 +172,10 @@ export class LocalUnsandboxedProvider implements SandboxProvider {
   }
 
   execute(req: ExecRequest, policy: SandboxPolicy): Promise<ExecResult> {
-    return executeShellCommand('/bin/sh', ['-c', req.command], req, false, policy)
+    return executeShellCommand({ file: '/bin/sh', args: ['-c', req.command], req, sandboxed: false, policy })
   }
 
   spawn(req: ExecRequest, policy: SandboxPolicy): SandboxHandle {
-    return spawnShellHandle('/bin/sh', ['-c', req.command], req, false, policy)
+    return spawnShellHandle({ file: '/bin/sh', args: ['-c', req.command], req, sandboxed: false, policy })
   }
 }

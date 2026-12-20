@@ -10,6 +10,7 @@ import type { JobManager } from './jobs'
 import type { ProjectStore } from './projects'
 import type { SessionStore } from './sessions'
 import type { Settings } from './settings'
+import { errorMessage } from '../shared/errors'
 
 export interface RunDeps {
   settings: Pick<Settings, 'activeModel' | 'permissionMode' | 'sandbox'>
@@ -127,8 +128,8 @@ export class RunCoordinator {
     const { projects, settings } = this.d
     try {
       return { threadId, workspace: projects.rootOf(threadId), instructions: projects.instructionsOf(threadId), model: settings.activeModel, permission: settings.permissionMode, sandbox: settings.sandbox }
-    } catch (err: any) {
-      this.fail(threadId, String(err?.message ?? err))
+    } catch (err) {
+      this.fail(threadId, errorMessage(err))
       return null
     }
   }

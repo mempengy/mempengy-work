@@ -11,6 +11,7 @@ import { SqliteSaver, type ThreadCheckpointer } from './checkpointer'
 import { contextLimit as limitOf } from './context'
 import { textOf } from './messages'
 import { StreamNormalizer, ThreadStream, type Emit, type StreamChunk } from './stream-normalizer'
+import { errorMessage } from '../../shared/errors'
 
 /** What an AgentService is made of. Everything is optional, so a test can make one from a model alone. */
 export interface AgentDeps {
@@ -209,9 +210,9 @@ export class AgentService {
       })
       for await (const chunk of stream as AsyncIterable<StreamChunk>) normalizer.accept(chunk)
       emit({ type: 'run_end', threadId: o.threadId, reason: normalizer.interrupted ? 'interrupted' : 'done' })
-    } catch (e: any) {
+    } catch (e) {
       if (ac.signal.aborted) emit({ type: 'run_end', threadId: o.threadId, reason: 'stopped' })
-      else emit({ type: 'error', message: e?.message ?? String(e) })
+      else emit({ type: 'error', message: errorMessage(e) })
     } finally {
       restore?.()
       // A queued message can start the next run as this one ends: only clear our own controller.

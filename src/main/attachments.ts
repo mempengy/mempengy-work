@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { extractText, kindOf } from './agent/documents'
 import { classify, MAX_PER_MESSAGE, type Attachment } from '../shared/attachments'
+import { errorMessage } from '../shared/errors'
 
 const DOC_CHARS = 50_000
 const ID = /^[0-9a-f-]{36}$/
@@ -69,8 +70,8 @@ export class AttachmentStore {
       try {
         const kind = kindOf(a.name)
         body = kind ? await extractText(this.bytes(a.id) ?? Buffer.alloc(0), kind) : '(unsupported file)'
-      } catch (e: any) {
-        body = `(Could not read this file: ${e?.message ?? e})`
+      } catch (e) {
+        body = `(Could not read this file: ${errorMessage(e)})`
       }
       if (body.length > DOC_CHARS) body = body.slice(0, DOC_CHARS) + `\n[Cut at ${DOC_CHARS} characters. Save the file in the workspace and read the rest with read_document.]`
       parts.push({ type: 'text', text: `<attached_file name="${name}">\n${body}\n</attached_file>` })

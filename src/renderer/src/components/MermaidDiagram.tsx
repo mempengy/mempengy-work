@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import { Check, Code2, Copy, Eye } from 'lucide-preact'
 import { cn } from '@/lib/utils'
+import { errorMessage } from '../../../shared/errors'
 
 const svgCache = new Map<string, string>()
 let seq = 0
@@ -59,9 +60,9 @@ export function MermaidDiagram({ code, dark }: { code: string; dark: boolean }) 
         svgCache.set(cacheKey, out)
         setSvg(out)
         setError(null)
-      } catch (e: any) {
+      } catch (e) {
         if (dead) return
-        setError(String(e?.message ?? e).split('\n')[0] || 'Could not render Mermaid diagram.')
+        setError(errorMessage(e).split('\n')[0] || 'Could not render Mermaid diagram.')
         setSvg(null)
       }
     })()

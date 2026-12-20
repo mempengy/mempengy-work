@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileS
 import { dirname, isAbsolute, relative, resolve } from 'node:path'
 import { buildDeck, LAYOUTS, THEMES, type SlideSpec } from './pptx'
 import { extractText, kindOf, MAX_FILE, writeDocx, writeXlsx } from './documents'
+import { errorMessage } from '../../shared/errors'
 
 const MAX_CHARS = 60_000
 
@@ -28,8 +29,8 @@ const wsOf = (cfg: any): string => String(cfg?.configurable?.workspace ?? '')
 const safe = (f: (a: any, cfg: any) => Promise<string>) => async (a: any, cfg: any): Promise<string> => {
   try {
     return await f(a, cfg)
-  } catch (e: any) {
-    return `Error: ${e?.message ?? e}`
+  } catch (e) {
+    return `Error: ${errorMessage(e)}`
   }
 }
 

@@ -3,6 +3,7 @@
 // Inspired by Google's A2UI protocol (flat component list + data model + @path bindings).
 
 import { jsonrepair } from 'jsonrepair'
+import { errorMessage } from './errors'
 
 export type A2UIComponentType =
   | 'Column'
@@ -140,12 +141,12 @@ export function parseA2UI(json: string): A2UISurface {
   let parsed: unknown
   try {
     parsed = JSON.parse(json)
-  } catch (e: any) {
+  } catch (e) {
     // Models emitting fenced blocks make predictable JSON mistakes; repair once before giving up.
     try {
       parsed = JSON.parse(jsonrepair(json))
     } catch {
-      throw new Error(`Invalid A2UI JSON: ${e?.message ?? e}`)
+      throw new Error(`Invalid A2UI JSON: ${errorMessage(e)}`)
     }
   }
   return validateA2UI(parsed as A2UISurface)

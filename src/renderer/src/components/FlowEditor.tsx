@@ -26,6 +26,7 @@ import { parseFlow, serializeFlow, type FlowData, type FlowDirection, type FlowN
 import type { Artifact, ArtifactVersion } from '../../../shared/ipc'
 import { cn } from '@/lib/utils'
 import { api } from '@/api'
+import { errorMessage } from '../../../shared/errors'
 
 export const flowHistoryOpen = signal(false)
 
@@ -162,8 +163,8 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
       setEdges(next.edges)
       setError(null)
       requestAnimationFrame(() => fitView({ padding: 0.2, duration: 250 }))
-    } catch (e: any) {
-      setError(String(e?.message ?? e))
+    } catch (e) {
+      setError(errorMessage(e))
       flowRef.current = null
       setNodes([])
       setEdges([])

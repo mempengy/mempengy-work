@@ -2,6 +2,7 @@ import { computed, signal } from '@preact/signals'
 import { classify, MAX_PER_MESSAGE, type Attachment } from '../../shared/attachments'
 import { activeId, notice } from './state'
 import { api } from './api'
+import { ipcErrorMessage } from '@/lib/errors'
 
 export type { Attachment }
 
@@ -32,8 +33,8 @@ export async function addFiles(files: File[]) {
       const k = keyOf()
       const cur = pendingByKey.value[k] ?? []
       pendingByKey.value = { ...pendingByKey.value, [k]: [...cur, { att, preview: att.kind === 'image' ? URL.createObjectURL(f) : undefined }] }
-    } catch (e: any) {
-      notice.value = String(e?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+    } catch (e) {
+      notice.value = ipcErrorMessage(e)
     }
   }
 }

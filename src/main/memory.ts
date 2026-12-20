@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { tool } from 'langchain'
 import type { MemoryNote } from '../shared/ipc'
 import { readJson, writeJson } from './json-file'
+import { errorMessage } from '../shared/errors'
 
 export const MAX_NOTES = 100
 export const MAX_NOTE = 400
@@ -56,8 +57,8 @@ export function memoryTools(store: MemoryStore) {
         try {
           const n = store.add(note)
           return `Remembered (#${n.id}).`
-        } catch (e: any) {
-          return `Error: ${e.message}`
+        } catch (e) {
+          return `Error: ${errorMessage(e)}`
         }
       },
       {

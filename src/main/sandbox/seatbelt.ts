@@ -87,7 +87,7 @@ export class SeatbeltProvider implements SandboxProvider {
     const tmp = makeSandboxTmp()
     const profile = buildSeatbeltProfile(policy, tmp.dir)
     const env = { ...req.env, TMPDIR: tmp.dir }
-    return executeShellCommand(SANDBOX_EXEC, ['-p', profile, '/bin/sh', '-c', req.command], { ...req, env }, true, policy, tmp.cleanup)
+    return executeShellCommand({ file: SANDBOX_EXEC, args: ['-p', profile, '/bin/sh', '-c', req.command], req: { ...req, env }, sandboxed: true, policy, onCleanup: tmp.cleanup })
   }
 
   spawn(req: ExecRequest, policy: SandboxPolicy): SandboxHandle {
@@ -95,6 +95,6 @@ export class SeatbeltProvider implements SandboxProvider {
     const tmp = makeSandboxTmp()
     const profile = buildSeatbeltProfile(policy, tmp.dir)
     const env = { ...req.env, TMPDIR: tmp.dir }
-    return spawnShellHandle(SANDBOX_EXEC, ['-p', profile, '/bin/sh', '-c', req.command], { ...req, env }, true, policy, tmp.cleanup)
+    return spawnShellHandle({ file: SANDBOX_EXEC, args: ['-p', profile, '/bin/sh', '-c', req.command], req: { ...req, env }, sandboxed: true, policy, onCleanup: tmp.cleanup })
   }
 }

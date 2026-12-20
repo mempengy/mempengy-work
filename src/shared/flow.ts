@@ -1,3 +1,4 @@
+import { errorMessage } from './errors'
 // Shared schema & link syntax for interactive React Flow artifacts (`kind: 'flow'`).
 // Stored as JSON in the artifact's `markdown` column; linked from doc artifacts with `[[flow:<id>|<title>]]`.
 
@@ -78,8 +79,8 @@ export function parseFlow(json: string): FlowData {
   let parsed: unknown
   try {
     parsed = JSON.parse(json)
-  } catch (e: any) {
-    throw new Error(`Invalid flow JSON: ${e?.message ?? e}`)
+  } catch (e) {
+    throw new Error(`Invalid flow JSON: ${errorMessage(e)}`)
   }
   return validateFlow(parsed as FlowData)
 }

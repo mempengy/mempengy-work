@@ -12,6 +12,7 @@ import { setPane } from './layout'
 import { emptyState, type TState } from '../../shared/transcript'
 import { MAX_QUEUED, emptyQueue, type Queue } from '../../shared/queue'
 import { api } from './api'
+import { ipcErrorMessage } from '@/lib/errors'
 
 /**
  * Per-thread transcript state. The main process owns it: this is a copy, made from a snapshot and kept current by the
@@ -186,8 +187,8 @@ export async function createSideChat(parentId: string, source: import('../../sha
     openTab(parentId, { kind: 'sideChat', id: child.id, title: child.title })
     setPane(parentId, true)
     return child
-  } catch (e: any) {
-    notice.value = String(e?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+  } catch (e) {
+    notice.value = ipcErrorMessage(e)
     return null
   }
 }
@@ -202,8 +203,8 @@ export async function rewindTo(threadId: string, userIndex: number): Promise<{ t
     await reloadThread(threadId)
     void refreshThreads()
     return res
-  } catch (e: any) {
-    notice.value = String(e?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+  } catch (e) {
+    notice.value = ipcErrorMessage(e)
     return null
   }
 }
@@ -215,8 +216,8 @@ export async function forkThread(threadId: string, userIndex?: number) {
     await refreshThreads()
     await selectThread(forked.id)
     return forked
-  } catch (e: any) {
-    notice.value = String(e?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+  } catch (e) {
+    notice.value = ipcErrorMessage(e)
     return null
   }
 }

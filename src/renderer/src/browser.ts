@@ -4,6 +4,7 @@ import { setPane } from './layout'
 import { activateTab, closeTab, layoutOf, openTab, patchBrowser } from './tabs'
 import type { BrowserEvent, BrowserTabInfo } from '../../shared/ipc'
 import { api } from './api'
+import { ipcErrorMessage } from '@/lib/errors'
 
 /** Live state (address, title, loading, history) of each browser tab, pushed from main. */
 export const browserInfo = signal<Record<string, BrowserTabInfo>>({})
@@ -52,7 +53,7 @@ export function closeBrowserView(id: string) {
 export async function navigateTab(id: string, url: string) {
   try {
     await api.browser.navigate(id, url)
-  } catch (e: any) {
-    notice.value = String(e?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+  } catch (e) {
+    notice.value = ipcErrorMessage(e)
   }
 }

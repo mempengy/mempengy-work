@@ -3,6 +3,7 @@ import type { Channel, IpcInvoke, ModelEntry, ProjectInfo, ProjectPatch, Provide
 import { PROVIDERS } from '../../shared/ipc'
 import { api } from './api'
 import { store } from '@/lib/store'
+import { ipcErrorMessage } from '@/lib/errors'
 
 export const settings = signal<PublicSettings | null>(null)
 export const threads = signal<ThreadRow[]>([])
@@ -23,8 +24,8 @@ export const notice = signal<string | null>(null)
 async function guarded<T>(p: Promise<T>): Promise<T | undefined> {
   try {
     return await p
-  } catch (e: any) {
-    notice.value = String(e?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
+  } catch (e) {
+    notice.value = ipcErrorMessage(e)
     return undefined
   }
 }

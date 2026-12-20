@@ -103,6 +103,13 @@ export class SkillStore {
     this.githubSources = data && typeof data === 'object' && !Array.isArray(data) ? data : {}
   }
 
+  /** Where a GitHub skill came from, as `repo@ref/path`, if we recorded it. */
+  private originOf(dir: string): string | undefined {
+    const from = this.githubSources[dir]
+    if (!from) return undefined
+    return `${from.repo}${from.ref ? `@${from.ref}` : ''}${from.path ? `/${from.path}` : ''}`
+  }
+
   private scan(dir: string, source: 'user' | 'project' | 'github'): SkillInfo[] {
     if (!existsSync(dir)) return []
     const out: SkillInfo[] = []
@@ -117,7 +124,8 @@ export class SkillStore {
       } catch {
         meta = null
       }
-      out.push({ id, dir: e.name, source, name: meta?.name ?? e.name, description: meta?.description ?? '', ...(source === 'github' && this.githubSources[e.name] ? { origin: `${this.githubSources[e.name].repo}${this.githubSources[e.name].ref ? `@${this.githubSources[e.name].ref}` : ''}${this.githubSources[e.name].path ? `/${this.githubSources[e.name].path}` : ''}` } : {}), enabled: !!meta && !disabled, error: meta ? undefined : existsSync(md) ? 'SKILL.md needs a name and a description at the top.' : 'No SKILL.md in this folder.' })
+      const common = { id, dir: e.name, name: meta?.name ?? e.name, description: meta?.description ?? '', enabled: !!meta && !disabled, error: meta ? undefined : existsSync(md) ? 'SKILL.md needs a name and a description at the top.' : 'No SKILL.md in this folder.' }
+      out.push(source === 'github' ? { ...common, source, origin: this.originOf(e.name) } : { ...common, source })
     }
     return out.sort((a, b) => a.name.localeCompare(b.name))
   }

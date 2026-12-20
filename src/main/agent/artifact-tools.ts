@@ -7,6 +7,7 @@ import { docLinkMarker } from '../../shared/doc-link'
 import { flowLinkMarker, parseFlow, serializeFlow } from '../../shared/flow'
 import { A2UI_COMPONENT_TYPES, a2uiLinkMarker, parseA2UI, serializeA2UI } from '../../shared/a2ui'
 import { htmlLinkMarker, validateHtml } from '../../shared/html'
+import { errorMessage } from '../../shared/errors'
 
 const threadOf = (cfg: any, resourceThreadId: (threadId: string) => string): string => {
   const id = cfg?.configurable?.thread_id
@@ -18,8 +19,8 @@ const threadOf = (cfg: any, resourceThreadId: (threadId: string) => string): str
 const safe = (f: (a: any, cfg: any) => unknown) => async (a: any, cfg: any): Promise<string> => {
   try {
     return String(await f(a, cfg))
-  } catch (e: any) {
-    return `Error: ${e?.message ?? e}`
+  } catch (e) {
+    return `Error: ${errorMessage(e)}`
   }
 }
 

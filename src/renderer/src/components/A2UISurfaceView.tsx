@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks'
 import { AlertCircle, CheckCircle2, Info, AlertTriangle } from 'lucide-preact'
 import { parseA2UI, resolveBinding, setAtPath, type A2UIComponent, type A2UISurface } from '../../../shared/a2ui'
 import { cn } from '@/lib/utils'
+import { errorMessage } from '../../../shared/errors'
 
 interface Props {
   /** Raw JSON string (from a chat `a2ui_show` event). */
@@ -29,8 +30,8 @@ export function A2UISurfaceView({ code, onAction, inline, className }: Props) {
   const parsed = useMemo<{ surface: A2UISurface | null; error: string | null }>(() => {
     try {
       return { surface: parseA2UI(code), error: null }
-    } catch (e: any) {
-      return { surface: null, error: e?.message ?? String(e) }
+    } catch (e) {
+      return { surface: null, error: errorMessage(e) }
     }
   }, [code])
 
