@@ -493,12 +493,9 @@ function EmptyState({ id }: { id: string }) {
     { label: 'Visual artifacts', items: items('a2ui') },
     { label: 'Canvases', items: items('html') }
   ]
-  const hasArtifacts = groups.some((g) => g.items.length > 0)
   return (
     <div class="enter-soft flex h-full flex-col items-center justify-center gap-3 px-8 text-center">
-      <div class="text-sm font-medium">Nothing open</div>
       <div class="no-scrollbar max-h-full w-64 overflow-y-auto rounded-lg text-left">
-        {!hasArtifacts && <div class="px-2.5 text-xs text-muted-foreground">None yet. Ask Pengy to write one.</div>}
         {groups.filter((g) => g.items.length > 0).map((g) => (
           <div key={g.label}>
             <div class={head}>{g.label}</div>
@@ -540,7 +537,6 @@ function EmptyState({ id }: { id: string }) {
           </>
         )}
       </div>
-      <div class="text-xs text-muted-foreground">Shift+Cmd+T reopens the last tab you closed.</div>
     </div>
   )
 }
