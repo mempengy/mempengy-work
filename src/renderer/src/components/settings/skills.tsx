@@ -1,5 +1,5 @@
 import { FolderInput, FolderOpen, GitFork, Plus, Sparkles } from 'lucide-preact'
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useMemo, useState } from 'preact/hooks'
 import { type GithubSkillPreview, type SkillInfo } from '../../../../shared/ipc'
 import { baseName, settings } from '@/state'
 import { cn } from '@/lib/utils'
@@ -116,10 +116,19 @@ export function Skills() {
     if (githubPreview) void api.skills.discardGithub(githubPreview.key)
     setGithubPreview(null)
   }
-  const project = list?.filter((k) => k.source === 'project') ?? []
-  const mine = list?.filter((k) => k.source === 'user') ?? []
-  const fromPlugins = list?.filter((k) => k.source === 'plugin') ?? []
-  const fromGithub = list?.filter((k) => k.source === 'github') ?? []
+  const { project, mine, fromPlugins, fromGithub } = useMemo(() => {
+    const project: SkillInfo[] = []
+    const mine: SkillInfo[] = []
+    const fromPlugins: SkillInfo[] = []
+    const fromGithub: SkillInfo[] = []
+    for (const k of list ?? []) {
+      if (k.source === 'project') project.push(k)
+      else if (k.source === 'user') mine.push(k)
+      else if (k.source === 'plugin') fromPlugins.push(k)
+      else if (k.source === 'github') fromGithub.push(k)
+    }
+    return { project, mine, fromPlugins, fromGithub }
+  }, [list])
   const group = (title: string, hint: string | null, items: SkillInfo[]) =>
     items.length > 0 && (
       <section>

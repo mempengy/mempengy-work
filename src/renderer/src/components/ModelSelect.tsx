@@ -1,6 +1,6 @@
 import { Check, ChevronDown, ChevronRight } from 'lucide-preact'
 import type { HelperRole } from '../../../shared/ipc'
-import { useState } from 'preact/hooks'
+import { useMemo, useState } from 'preact/hooks'
 import { modelKey, providerLabel, selectModelVariant, settings, settingsOpen, settingsTab, updateSettings } from '@/state'
 import { Button } from './ui/button'
 import { cn } from '@/lib/utils'
@@ -16,12 +16,20 @@ export function ModelSelect({ variant, helper }: { variant: 'toolbar' | 'field';
   const s = settings.value
   const [open, setOpen] = useState(false)
   const [expandedModel, setExpandedModel] = useState<string | null>(null)
+  const models = s?.models ?? []
+  const grouped = useMemo(() => {
+    const byProvider = new Map<string, typeof models>()
+    for (const m of models) {
+      const arr = byProvider.get(m.provider) ?? []
+      arr.push(m)
+      byProvider.set(m.provider, arr)
+    }
+    return [...byProvider.entries()].map(([provider, items]) => ({ provider, items }))
+  }, [models])
   if (!s) return null
   // A blank helper model means "same as the chat model".
   const current = helper ? s.helperModels[helper] : s.activeModel
-  const active = s.models.find((m) => modelKey(m) === current)
-  const models = s.models
-  const providers = [...new Set(models.map((m) => m.provider))]
+  const active = models.find((m) => modelKey(m) === current)
   const label = (m: typeof active) => {
     if (!m) return helper ? 'Same as the chat model' : 'Choose a model'
     const v = s.activeVariants?.[modelKey(m)] ?? ''
@@ -50,9 +58,9 @@ export function ModelSelect({ variant, helper }: { variant: 'toolbar' | 'field';
           <CommandList>
             {s.models.length === 0 && <div class="px-2 py-2 text-xs text-muted-foreground">No models yet. Connect a provider and they'll show up here.</div>}
             {s.models.length > 0 && <CommandEmpty>Nothing matches your search.</CommandEmpty>}
-            {providers.map((p) => (
+            {grouped.map(({ provider: p, items }) => (
               <CommandGroup key={p} heading={providerLabel(p)}>
-                {s.models.filter((m) => m.provider === p).map((m) => {
+                {items.map((m) => {
                   const key = modelKey(m)
                   const selected = key === current
                   const v = s.activeVariants?.[key] ?? ''

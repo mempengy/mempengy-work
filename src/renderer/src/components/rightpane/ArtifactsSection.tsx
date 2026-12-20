@@ -1,7 +1,7 @@
 import { MoreHorizontal, Pencil, Trash2 } from 'lucide-preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { api } from '@/api'
-import { docList, markSeen } from '@/docs'
+import { docList, markSeen, sortedDocList } from '@/docs'
 import { activeId } from '@/state'
 import { openTab, pruneTabs, type Tab } from '@/tabs'
 import { when } from '@/lib/format'
@@ -21,7 +21,7 @@ export function ArtifactsSection() {
   const [confirming, setConfirming] = useState<number | null>(null)
   const [error, setError] = useState('')
   const asked = useRef('') // the name in the dialog, kept while it fades out
-  const list = [...docList.value].sort((a, b) => b.updatedAt - a.updatedAt)
+  const list = sortedDocList.value
   if (!id || list.length === 0) return null
 
   const rename = async (docId: number, title: string) => {

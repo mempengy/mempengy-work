@@ -1,5 +1,5 @@
 import { History, Download, MessageSquare, X } from 'lucide-preact'
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { activeId, notice } from '@/state'
 import { stateOf } from '@/agent'
 import { clamp, dragging, PANE, paneMaxW, overlayMode, paneOpen, paneW, vw } from '@/layout'
@@ -44,7 +44,8 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
   const titleOf = labelOf
   const tabLabels = lay.open.map(titleOf).join('\0')
   // A dot on a background tab while the agent is actively using it.
-  const runningTools = stateOf(id).blocks.filter((b) => b.kind === 'tool' && b.state === 'running') as { name: string }[]
+  const blocks = stateOf(id).blocks
+  const runningTools = useMemo(() => blocks.filter((b) => b.kind === 'tool' && b.state === 'running') as { name: string }[], [blocks])
   const toolRunning = (prefix: string) => runningTools.some((x) => x.name.startsWith(prefix))
   const busy = (t: Tab): boolean => {
     switch (t.kind) {
@@ -173,7 +174,7 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
               <div class="no-drag ml-auto flex shrink-0 items-center gap-0.5">
                 <Button variant="ghost" size="icon" class="relative" title="Comments" aria-label="Comments" onClick={() => (commentsOpen.value = !commentsOpen.value)}>
                   <MessageSquare size={14} />
-                  {openCount() > 0 && <span class="absolute -right-0.5 -top-0.5 flex size-3.5 items-center justify-center rounded-full bg-primary text-[9px] text-primary-foreground">{openCount()}</span>}
+                  {openCount.value > 0 && <span class="absolute -right-0.5 -top-0.5 flex size-3.5 items-center justify-center rounded-full bg-primary text-[9px] text-primary-foreground">{openCount.value}</span>}
                 </Button>
               </div>
             )}
@@ -181,7 +182,7 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
               <div class="no-drag ml-auto flex shrink-0 items-center gap-0.5">
                 <Button variant="ghost" size="icon" class="relative" title="Comments" aria-label="Comments" onClick={() => (commentsOpen.value = !commentsOpen.value)}>
                   <MessageSquare size={14} />
-                  {openCount() > 0 && <span class="absolute -right-0.5 -top-0.5 flex size-3.5 items-center justify-center rounded-full bg-primary text-[9px] text-primary-foreground">{openCount()}</span>}
+                  {openCount.value > 0 && <span class="absolute -right-0.5 -top-0.5 flex size-3.5 items-center justify-center rounded-full bg-primary text-[9px] text-primary-foreground">{openCount.value}</span>}
                 </Button>
                 <Button variant="ghost" size="icon" title="Version history" aria-label="Version history" onClick={() => (historyOpen.value = !historyOpen.value)}>
                   <History size={14} />

@@ -294,9 +294,11 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
   const manual = useRef(false) // the user scrolled by hand, so stop following the agent
   const [pending, setPending] = useState(0)
   const [marks, setMarks] = useState<Mark[]>([])
+  const marksEqual = (a: Mark[], b: Mark[]) =>
+    a.length === b.length && a.every((m, i) => m.top === b[i].top && m.left === b[i].left && m.width === b[i].width && m.height === b[i].height && m.intent === b[i].intent)
   const measure = () => {
     const next = findMarks(body.current)
-    setMarks((cur) => (JSON.stringify(cur) === JSON.stringify(next) ? cur : next))
+    setMarks((cur) => (marksEqual(cur, next) ? cur : next))
   }
   const writing = stateOf(id ?? '').status === 'running'
 
@@ -418,12 +420,24 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
   useEffect(() => {
     const el = body.current
     if (!el) return
-    const mo = new MutationObserver(measure)
+    let raf = 0
+    const schedule = () => {
+      if (raf) return
+      raf = requestAnimationFrame(() => {
+        raf = 0
+        measure()
+      })
+    }
+    const mo = new MutationObserver(schedule)
     mo.observe(el, { childList: true, subtree: true, characterData: true })
-    const ro = new ResizeObserver(measure)
+    const ro = new ResizeObserver(schedule)
     ro.observe(el)
     measure()
-    return () => (mo.disconnect(), ro.disconnect())
+    return () => {
+      mo.disconnect()
+      ro.disconnect()
+      if (raf) cancelAnimationFrame(raf)
+    }
   }, [])
 
   return (

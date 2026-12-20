@@ -1,3 +1,4 @@
+import { memo } from 'preact/compat'
 import { useMemo } from 'preact/hooks'
 import { groupBlocks } from '@/groups'
 import type { Block, Status, TState } from '../../../../shared/transcript'
@@ -68,7 +69,7 @@ interface BlocksProps {
   actionsFor?: string
 }
 
-export function Blocks({ st, status, onRewind, onFork, threadId, actionsFor = threadId }: BlocksProps) {
+export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threadId, actionsFor = threadId }: BlocksProps) {
   const busy = status === 'running' || status === 'approval'
   const { lastPlanId, userTotal, turnEnds, grouped } = useMemo(() => {
     let planId: number | undefined
@@ -123,4 +124,4 @@ export function Blocks({ st, status, onRewind, onFork, threadId, actionsFor = th
       })}
     </>
   )
-}
+})

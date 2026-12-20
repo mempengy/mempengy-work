@@ -1,7 +1,7 @@
 import { LayoutGrid, MoreHorizontal, Trash2 } from 'lucide-preact'
 import { useState } from 'preact/hooks'
 import { api } from '@/api'
-import { docList, markSeen } from '@/docs'
+import { docList, markSeen, sortedDocList } from '@/docs'
 import { openTab, pruneTabs, type Tab } from '@/tabs'
 import { when } from '@/lib/format'
 import type { ArtifactKind, OfficeFormat } from '../../../../shared/ipc'
@@ -30,7 +30,7 @@ const typeOf = (kind: ArtifactKind, format?: OfficeFormat) => {
 }
 
 export function ArtifactsTab({ threadId }: { threadId: string }) {
-  const artifacts = [...docList.value].sort((a, b) => b.updatedAt - a.updatedAt)
+  const artifacts = sortedDocList.value
   const [confirming, setConfirming] = useState<number | null>(null)
   const [error, setError] = useState('')
 

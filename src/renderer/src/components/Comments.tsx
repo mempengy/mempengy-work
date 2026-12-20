@@ -1,4 +1,4 @@
-import { signal } from '@preact/signals'
+import { computed, signal } from '@preact/signals'
 import { Check, MessageSquarePlus, Quote, Send, Sparkles, Trash2, Undo2, X } from 'lucide-preact'
 import type { RefObject } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
@@ -18,7 +18,7 @@ export const currentDoc = signal<number | null>(null)
 export const comments = signal<Comment[]>([])
 export const commentsOpen = signal(false)
 export const focusedComment = signal<number | null>(null)
-export const openCount = () => comments.value.filter((c) => c.parentId === null && !c.resolved).length
+export const openCount = computed(() => comments.value.filter((c) => c.parentId === null && !c.resolved).length)
 
 export async function loadComments(threadId: string | null, docId: number | null) {
   comments.value = threadId && docId ? await api.comments.list(threadId, docId) : []

@@ -45,9 +45,11 @@ export function FilePreview({ path }: { path: string }) {
   }, [])
 
   const canShow = PREVIEWABLE.test(path)
+  const initialWidth = useRef(width)
+  initialWidth.current = width
   useEffect(() => {
     const el = host.current
-    if (!el || !file || !canShow || width < 100) return
+    if (!el || !file || !canShow || initialWidth.current < 100) return
     let dead = false
     el.replaceChildren()
     setBusy('Drawing…')
@@ -56,7 +58,7 @@ export function FilePreview({ path }: { path: string }) {
 
       if (/\.pptx$/i.test(path)) {
         const { init } = await import('pptx-preview')
-        const w = Math.min(width - 32, 1100)
+        const w = Math.min(initialWidth.current - 32, 1100)
         const p = init(el, { width: w, height: Math.round((w * 9) / 16), mode: 'list' } as any)
         await p.preview(buf);
 
@@ -68,7 +70,7 @@ export function FilePreview({ path }: { path: string }) {
         const wrap = el.querySelector<HTMLElement>('.docx-wrapper')
         const page = wrap?.querySelector<HTMLElement>('section')
         const pw = page?.offsetWidth ?? 816
-        wrap?.style.setProperty('zoom', String(Math.min(1, (width - 32) / pw)))
+        wrap?.style.setProperty('zoom', String(Math.min(1, (initialWidth.current - 32) / pw)))
       }
     }
     run().then(
@@ -76,7 +78,19 @@ export function FilePreview({ path }: { path: string }) {
       (e) => !dead && (setBusy(''), setErr(`This file could not be drawn here (${errText(e).slice(0, 100)}). Open it in its own app instead.`))
     )
     return () => void (dead = true)
-  }, [file, width, path, canShow])
+  }, [file, path, canShow, width >= 100])
+
+  // Resizing the pane only rescales the already-rendered preview instead of re-parsing the file.
+  useEffect(() => {
+    const el = host.current
+    if (!el || width < 100) return
+    const wrap = el.querySelector<HTMLElement>('.docx-wrapper')
+    if (wrap) {
+      const page = wrap.querySelector<HTMLElement>('section')
+      const pw = page?.offsetWidth ?? 816
+      wrap.style.setProperty('zoom', String(Math.min(1, (width - 32) / pw)))
+    }
+  }, [width])
 
   const open = (what: 'files:open' | 'files:reveal') => void (what === 'files:open' ? api.files.open(path, id) : api.files.reveal(path, id)).catch((e) => setErr(errText(e)))
   return (

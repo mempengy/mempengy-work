@@ -1,5 +1,5 @@
 import { FileText, Files, Folder } from 'lucide-preact'
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useMemo, useState } from 'preact/hooks'
 import { activeId, activeProject, activeThread, baseName } from '@/state'
 import { filesTick } from '@/agent'
 import type { FileChange, FileNode } from '../../../../shared/ipc'
@@ -27,7 +27,7 @@ export function FilesTab() {
     void (id && isCode ? api.git.changes(id) : Promise.resolve([])).then((c) => !dead && setRepo(c), () => !dead && setRepo([]))
     return () => void (dead = true)
   }, [id, tick, proj?.id, proj?.folderPath, isCode])
-  const badge = new Map([...changes, ...repo].map((c) => [c.path, c.status]))
+  const badge = useMemo(() => new Map([...changes, ...repo].map((c) => [c.path, c.status])), [changes, repo])
   return (
     <div class="scroll-y h-full p-3">
       <ArtifactsSection />

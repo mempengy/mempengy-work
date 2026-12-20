@@ -1,4 +1,4 @@
-import { signal } from '@preact/signals'
+import { computed, signal } from '@preact/signals'
 import { useEffect } from 'preact/hooks'
 import { activeId } from '@/state'
 import { artifactTick } from '@/components/ArtifactEditor'
@@ -9,6 +9,9 @@ import { api } from './api'
 
 /** The active chat's documents (titles for tabs and the picker). */
 export const docList = signal<ArtifactSummary[]>([])
+
+/** The active chat's documents, newest first. */
+export const sortedDocList = computed(() => [...docList.value].sort((a, b) => b.updatedAt - a.updatedAt))
 
 let seen = new Map<number, number>() // doc id -> updatedAt at the last look, to spot agent changes
 let seenFor: string | null = null

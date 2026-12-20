@@ -1,5 +1,5 @@
 import { ArrowUp, Check, ChevronDown, FileText, Folder, FolderPlus, Search, Terminal, GitFork, ListPlus, Paperclip, PanelLeft, PanelRight, Sparkles, Square, X } from 'lucide-preact'
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { addFiles, pending, releasePending, removePending } from '@/attachments'
 import { clearQuotes, quotes, removeQuote, splitQuotes, withQuotes } from '@/quotes'
 import { clearQueued, forkThread, queueMessage, queueOf, resumeQueue, rewindTo, sendMessage, stateOf, states, stopRun, unqueue } from '@/agent'
@@ -156,13 +156,32 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
     clearQuotes()
   }, [id])
 
-  const doRewind = (tid: string, idx: number, restoreFiles: boolean) =>
+  const doRewind = useCallback((tid: string, idx: number, restoreFiles: boolean) =>
     void rewindTo(tid, idx, restoreFiles).then((res) => {
       if (!res) return
       const { question } = splitQuotes(res.text)
       setDraft(question || res.text)
       input.current?.focus()
+    }), [id])
+  const handleRewind = useCallback((idx: number) => {
+    if (!id) return
+    // With file changes to put back, ask first; otherwise rewind straight away.
+    void api.threads.rewindPreview(id, idx).catch(() => null).then((p) => (p?.files.length ? setRewindAsk({ id, idx, preview: p }) : doRewind(id, idx, false)))
+  }, [id, doRewind])
+  const handleFork = useCallback((idx: number, text: string) => {
+    if (!id) return
+    void forkThread(id, idx).then((forked) => {
+      if (!forked) return
+      const { question } = splitQuotes(text)
+      setThreadDraft(question || text)
+      requestAnimationFrame(() => {
+        if (!input.current) return
+        input.current.focus()
+        input.current.style.height = 'auto'
+        input.current.style.height = Math.min(input.current.scrollHeight, 192) + 'px'
+      })
     })
+  }, [id])
 
   return (
     <main class="flex min-w-0 flex-1 flex-col bg-background">
@@ -322,23 +341,8 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
               st={st}
               status={st.status}
               actionsFor={id ?? undefined}
-              onRewind={id ? (idx) => {
-                // With file changes to put back, ask first; otherwise rewind straight away.
-                void api.threads.rewindPreview(id, idx).catch(() => null).then((p) => (p?.files.length ? setRewindAsk({ id, idx, preview: p }) : doRewind(id, idx, false)))
-              } : undefined}
-              onFork={id ? (idx, text) => {
-                void forkThread(id, idx).then((forked) => {
-                  if (!forked) return
-                  const { question } = splitQuotes(text)
-                  setThreadDraft(question || text)
-                  requestAnimationFrame(() => {
-                    if (!input.current) return
-                    input.current.focus()
-                    input.current.style.height = 'auto'
-                    input.current.style.height = Math.min(input.current.scrollHeight, 192) + 'px'
-                  })
-                })
-              } : undefined}
+              onRewind={id ? handleRewind : undefined}
+              onFork={id ? handleFork : undefined}
             />
             {st.status === 'stopped' && (
               <div class="enter flex items-center gap-2 text-xs text-muted-foreground">

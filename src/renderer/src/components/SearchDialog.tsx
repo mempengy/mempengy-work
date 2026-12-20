@@ -1,4 +1,5 @@
 import * as D from '@radix-ui/react-dialog'
+import { memo } from 'preact/compat'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { FolderOpen, MessageSquare, PanelLeft, PanelRight, Plus, Puzzle, Search, Settings } from 'lucide-preact'
 import type { ComponentChildren } from 'preact'
@@ -22,13 +23,13 @@ const ACTIONS: { id: string; label: string; icon: ComponentChildren; run: () => 
 const RECENT = 6
 const MAX_TITLES = 8
 
-function Snippet({ text }: { text: string }) {
+const Snippet = memo(function Snippet({ text }: { text: string }) {
   return (
     <>
       {splitSnippet(text).map((p, i) => (p.hit ? <mark key={i} class="rounded-[3px] bg-transparent font-semibold text-foreground">{p.text}</mark> : <span key={i}>{p.text}</span>))}
     </>
   )
-}
+})
 
 /** ⌘K: jump to a chat (by title or by what was said), a project, or a command. */
 export function SearchDialog() {
@@ -78,22 +79,28 @@ export function SearchDialog() {
     })
     const actions = ACTIONS.filter((a) => !q || matchesWords(a.label, q)).map<Row>((a) => ({ key: `a:${a.id}`, group: 'Actions', icon: a.icon, label: a.label, run: go(a.run) }))
     if (!q) return [...threads.value.slice(0, RECENT).map((t) => ({ ...chat(t), group: 'Recent' })), ...actions]
-    const byTitle = threads.value.filter((t) => matchesWords(t.title, q)).slice(0, MAX_TITLES)
+    const allThreads = threads.value
+    const threadsById = new Map(allThreads.map((t) => [t.id, t]))
+    const byTitle = allThreads.filter((t) => matchesWords(t.title, q)).slice(0, MAX_TITLES)
     const seen = new Set(byTitle.map((t) => t.id))
     const snippets = new Map(hits.map((h) => [h.threadId, h.snippet]))
     const byContent = hits.flatMap((h) => {
-      const t = threads.value.find((x) => x.id === h.threadId)
+      const t = threadsById.get(h.threadId)
       return t && !seen.has(t.id) ? [chat(t, h.snippet)] : []
     })
+    const firstByProject = new Map<string, (typeof allThreads)[number]>()
+    for (const t of allThreads) {
+      if (t.projectId && !firstByProject.has(t.projectId)) firstByProject.set(t.projectId, t)
+    }
     const projects = workspaceTree.value.projects
       .filter((p) => matchesWords(p.name, q))
       .slice(0, 4)
       .map<Row>((p) => {
-        const first = threads.value.find((t) => t.projectId === p.id)
+        const first = firstByProject.get(p.id)
         return { key: `p:${p.id}`, group: 'Projects', icon: <FolderOpen size={15} />, label: p.name, run: go(() => void (first ? selectThread(first.id) : newThread(p.id))) }
       })
     return [...actions, ...byTitle.map((t) => chat(t, snippets.get(t.id))), ...byContent, ...projects]
-  }, [query, hits, threads.value, workspaceTree.value, open])
+  }, [query, hits, threads.value, workspaceTree.value])
 
   useEffect(() => setCursor(0), [query])
   useEffect(() => {

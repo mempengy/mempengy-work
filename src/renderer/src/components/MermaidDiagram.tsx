@@ -4,7 +4,16 @@ import { cn } from '@/lib/utils'
 import { errorMessage } from '../../../shared/errors'
 import { Button } from './ui/button'
 
+const SVG_CACHE_LIMIT = 80
 const svgCache = new Map<string, string>()
+const cacheSvg = (key: string, svg: string) => {
+  if (svgCache.has(key)) svgCache.delete(key)
+  else if (svgCache.size >= SVG_CACHE_LIMIT) {
+    const oldest = svgCache.keys().next().value
+    if (oldest !== undefined) svgCache.delete(oldest)
+  }
+  svgCache.set(key, svg)
+}
 let seq = 0
 let lastTheme: string | null = null
 let mermaidMod: Promise<typeof import('mermaid')['default']> | null = null
@@ -35,6 +44,7 @@ export function MermaidDiagram({ code, dark }: { code: string; dark: boolean }) 
     }
     const hit = svgCache.get(cacheKey)
     if (hit) {
+      cacheSvg(cacheKey, hit) // refresh LRU position
       setSvg(hit)
       setError(null)
       return
@@ -58,7 +68,7 @@ export function MermaidDiagram({ code, dark }: { code: string; dark: boolean }) 
         // Clean up any leftover temp container mermaid may leave on parse failure.
         document.getElementById(`d${id}`)?.remove()
         if (dead) return
-        svgCache.set(cacheKey, out)
+        cacheSvg(cacheKey, out)
         setSvg(out)
         setError(null)
       } catch (e) {

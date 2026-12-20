@@ -1,3 +1,4 @@
+import { signal } from '@preact/signals'
 import { memo } from 'preact/compat'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import ReactMarkdown from 'react-markdown'
@@ -14,15 +15,19 @@ const textFromChildren = (children: any): string => {
   return ''
 }
 
+const darkSignal = signal(typeof document !== 'undefined' && document.documentElement.classList.contains('dark'))
+let darkObserver: MutationObserver | null = null
+
 function useIsDark() {
-  const [dark, setDark] = useState(() => document.documentElement.classList.contains('dark'))
-  useEffect(() => {
-    const sync = () => setDark(document.documentElement.classList.contains('dark'))
-    const mo = new MutationObserver(sync)
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
-    return () => mo.disconnect()
-  }, [])
-  return dark
+  if (!darkObserver && typeof document !== 'undefined') {
+    const sync = () => {
+      darkSignal.value = document.documentElement.classList.contains('dark')
+    }
+    sync()
+    darkObserver = new MutationObserver(sync)
+    darkObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
+  }
+  return darkSignal.value
 }
 
 const remark = [remarkGfm, remarkArtifactLinks]
