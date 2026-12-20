@@ -1,0 +1,152 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { ThreadStore } from '../../src/main/db'
+import { RunCoordinator, type RunDeps } from '../../src/main/runs'
+import { SessionStore } from '../../src/main/sessions'
+import type { AgentEvent, Decision } from '../../src/shared/events'
+
+const tick = () => new Promise((r) => setImmediate(r))
+
+function setup(script: (n: number, emit: (e: AgentEvent) => void) => void = (_n, emit) => { emit({ type: 'run_start', threadId: 't' }); emit({ type: 'token', ns: [], text: 'hi' }); emit({ type: 'run_end', threadId: 't', reason: 'done' }) }, model = 'p:m') {
+  const threads = new ThreadStore(':memory:')
+  const sessions = new SessionStore(threads)
+  const id = threads.create(null, model).id
+  const calls: string[] = []
+  let sends = 0
+  const agent = {
+    send: async (_o: unknown, content: unknown, emit: (e: AgentEvent) => void) => {
+      calls.push(`send:${typeof content === 'string' ? content : '[parts]'}`)
+      script(++sends, emit)
+    },
+    resume: async (_o: unknown, d: Decision[], emit: (e: AgentEvent) => void) => {
+      calls.push(`resume:${d.map((x) => x.type).join(',')}`)
+      emit({ type: 'run_end', threadId: id, reason: 'done' })
+    },
+    answer: async (_o: unknown, a: unknown, emit: (e: AgentEvent) => void) => {
+      calls.push(`answer:${a === null ? 'skipped' : 'given'}`)
+      emit({ type: 'run_end', threadId: id, reason: 'done' })
+    },
+    compact: async () => void calls.push('compact'),
+    stop: () => void calls.push('stop'),
+    latestCheckpointId: () => null,
+    title: async () => 'A written title'
+  }
+  const settings = { activeModel: 'p:m', permissionMode: 'ask' as const, sandbox: { enabled: true, network: false } }
+  const snapshots: string[] = []
+  const deps: RunDeps = {
+    settings,
+    threads,
+    sessions,
+    agent: agent as unknown as RunDeps['agent'],
+    attachments: { resolve: (a) => a, content: async (t) => t },
+    jobs: { takeFinished: () => [] },
+    projects: { rootOf: () => '/tmp/work', instructionsOf: () => '' },
+    tracker: { snapshot: (_t, _r, p) => void snapshots.push(p) }
+  }
+  return { runs: new RunCoordinator(deps), threads, sessions, id, calls, settings, snapshots }
+}
+
+test('a message is recorded, the run streams into the chat, and the chat ends idle', async () => {
+  const { runs, sessions, id } = setup()
+  runs.start(id, 'hello', [])
+  await tick()
+  const st = sessions.snapshot(id).state
+  assert.deepEqual(st.blocks.map((b) => b.kind), ['user', 'text'])
+  assert.equal(st.status, 'idle')
+})
+
+test('with no model connected the chat gets a plain error and the agent is never asked', async () => {
+  const { runs, sessions, id, calls, settings } = setup()
+  settings.activeModel = ''
+  runs.start(id, 'hello', [])
+  await tick()
+  assert.deepEqual(calls, [])
+  const st = sessions.snapshot(id).state
+  assert.equal(st.status, 'error')
+  assert.match((st.blocks[0] as any).message, /No model yet/)
+})
+
+test('when a run ends, the next waiting message is sent, one at a time', async () => {
+  const { runs, sessions, id, calls } = setup()
+  sessions.enqueue(id, 'second', [])
+  sessions.enqueue(id, 'third', [])
+  runs.start(id, 'first', [])
+  await tick()
+  await tick()
+  assert.deepEqual(calls, ['send:first', 'send:second', 'send:third'])
+  assert.equal(sessions.snapshot(id).state.queue?.items.length, 0)
+})
+
+test('a failed run holds the waiting messages instead of sending them', async () => {
+  const { runs, sessions, id, calls } = setup((_n, emit) => emit({ type: 'error', message: 'boom' }))
+  sessions.enqueue(id, 'second', [])
+  runs.start(id, 'first', [])
+  await tick()
+  assert.deepEqual(calls, ['send:first'])
+  assert.equal(sessions.snapshot(id).state.queue?.paused, true)
+})
+
+test('resuming a paused queue sends the next message even though the chat reads as failed', async () => {
+  const { runs, sessions, id, calls } = setup((n, emit) => (n === 1 ? emit({ type: 'error', message: 'boom' }) : emit({ type: 'run_end', threadId: id, reason: 'done' })))
+  sessions.enqueue(id, 'second', [])
+  runs.start(id, 'first', [])
+  await tick()
+  sessions.resumeQueue(id)
+  runs.resumeQueue(id)
+  await tick()
+  assert.deepEqual(calls, ['send:first', 'send:second'])
+})
+
+test('a stop while waiting on an approval rejects it first, then stops the run', async () => {
+  const { runs, sessions, id, calls } = setup()
+  sessions.user(id, 'q', [], null)
+  sessions.emit(id, { type: 'run_start', threadId: id })
+  sessions.emit(id, { type: 'interrupt', requests: [{ call: { id: 'x', name: 'execute', args: {} }, allowed: ['approve'] }, { call: { id: 'y', name: 'execute', args: {} }, allowed: ['approve'] }] })
+  sessions.emit(id, { type: 'run_end', threadId: id, reason: 'interrupted' })
+  runs.stop(id)
+  await tick()
+  assert.deepEqual(calls, ['resume:reject,reject', 'stop'])
+})
+
+test('a stop while waiting on a question skips it first', async () => {
+  const { runs, sessions, id, calls } = setup()
+  sessions.user(id, 'q', [], null)
+  sessions.emit(id, { type: 'run_start', threadId: id })
+  sessions.emit(id, { type: 'ask', callId: 'c', questions: [] })
+  sessions.emit(id, { type: 'run_end', threadId: id, reason: 'interrupted' })
+  runs.stop(id)
+  await tick()
+  assert.deepEqual(calls, ['answer:skipped', 'stop'])
+})
+
+test('a stop with nothing waiting only stops', async () => {
+  const { runs, id, calls } = setup()
+  runs.stop(id)
+  assert.deepEqual(calls, ['stop'])
+})
+
+test('the first reply gives the chat a written title, once', async () => {
+  const { runs, threads, id } = setup()
+  runs.start(id, 'help me plan a trip to Lisbon', [])
+  await tick()
+  await tick()
+  assert.equal(threads.list().find((t) => t.id === id)?.title, 'A written title')
+})
+
+test('switching models is noted in the chat before the message', async () => {
+  const { runs, sessions, id } = setup(undefined, 'p:old')
+  runs.start(id, 'hello', [])
+  await tick()
+  assert.deepEqual(sessions.snapshot(id).state.blocks.map((b) => b.kind).slice(0, 2), ['model_change', 'user'])
+})
+
+test('a file the agent is about to write is remembered as it was', async () => {
+  const { runs, id, snapshots } = setup((_n, emit) => {
+    emit({ type: 'run_start', threadId: id })
+    emit({ type: 'tool_start', ns: [], call: { id: 'w', name: 'write_file', args: { file_path: 'notes.md' } } })
+    emit({ type: 'run_end', threadId: id, reason: 'done' })
+  })
+  runs.start(id, 'write it', [])
+  await tick()
+  assert.deepEqual(snapshots, ['notes.md'])
+})

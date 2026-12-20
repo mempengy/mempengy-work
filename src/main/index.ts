@@ -12,6 +12,9 @@ import { ArtifactStore } from './artifacts'
 import { CommentStore } from './comments'
 import { artifactTools } from './agent/artifact-tools'
 import { registerIpc } from './ipc'
+import { RunCoordinator } from './runs'
+import { ThreadService } from './thread-service'
+import { ChangeTracker } from './files'
 import { Settings } from './settings'
 import { SqliteSaver } from './agent/checkpointer'
 import { McpManager } from './agent/mcp'
@@ -105,9 +108,15 @@ app.whenReady().then(async () => {
 
   const sessions = new SessionStore(threads)
   sessions.recover() // runs cut short by the last quit end as stopped before any window looks
-  registerIpc({ settings, threads, artifacts, comments, attachments, agent, mcp, skills, plugins, memory, jobs: jobMgr, projects, sessions, getBrowser: () => browser })
+  // What an agent is built from changes only when one of these says so (the rest is part of its cache key).
+  for (const store of [settings, mcp, plugins, skills]) store.changed.on(() => agent.invalidate())
+
+  const tracker = new ChangeTracker()
+  const runs = new RunCoordinator({ settings, threads, sessions, agent, attachments, jobs: jobMgr, projects, tracker })
+  const threadService = new ThreadService({ threads, sessions, agent, jobs: jobMgr, tracker, projects, artifacts, comments, closeBrowserTabs: (id) => browser?.closeThread(id) })
+  registerIpc({ settings, threads, artifacts, comments, attachments, agent, mcp, skills, plugins, memory, jobs: jobMgr, projects, sessions, runs, threadService, tracker, getBrowser: () => browser })
   // Every load re-asks the connected providers what they offer; an unreachable one keeps its stored list.
-  void refreshStoredModels(settings).then((changed) => changed && agent.invalidate())
+  void refreshStoredModels(settings)
   createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

@@ -6,6 +6,7 @@ import { instructionBlock, readProject } from '../instructions'
 import { USER_SKILLS_ROUTE } from '../skills'
 import { PLUGIN_SKILLS_ROUTE } from '../plugins'
 import { join } from 'node:path'
+import { agentKey } from './agent-key'
 import { contextLimit as limitOf, summarizationFor } from './context'
 import { Command, MemorySaver } from '@langchain/langgraph'
 import type { BaseCheckpointSaver } from '@langchain/langgraph'
@@ -128,7 +129,7 @@ export class AgentService {
     const memory = this.personal?.memory?.() ?? ''
     const extra = [instructionBlock(this.personal?.instructions() ?? '', [o.instructions, readProject(o.workspace)?.content].filter(Boolean).join('\n\n')), memory].filter(Boolean).join('\n\n')
     const skillSources = this.personal?.skillSources() ?? []
-    const key = `${o.workspace}::${o.model}::${this.getVariant(o.model)}::${limit}::${mode}::${sb.enabled ? 1 : 0}:${sb.network ? 1 : 0}::${extNames.join(',')}::${extra}::${skillSources.join(',')}`
+    const key = agentKey({ workspace: o.workspace, model: o.model, variant: this.getVariant(o.model), contextLimit: limit, permission: mode, sandbox: sb, externalTools: extNames, instructions: extra, skillSources })
     let a = this.agents.get(key)
     if (!a) {
       // Use FilesystemBackend (no built-in execute tool) so our sandbox-aware execute tool in shell-tools.ts is used instead.

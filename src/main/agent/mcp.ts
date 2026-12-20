@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { Changed } from '../changes'
 import { dirname, join } from 'node:path'
 import { auth, ClientCredentialsProvider } from '@modelcontextprotocol/client'
 import { MultiServerMCPClient } from '@langchain/mcp-adapters'
@@ -60,6 +61,8 @@ function hint(cfg: McpServerConfig, msg: string) {
  * Loaded once, on first use; a server that fails to start is reported in `status` and skipped, never fatal.
  */
 export class McpManager {
+  /** The servers or their sign-in changed: agents built before now hold stale tools. */
+  readonly changed = new Changed()
   private loaded?: Promise<any[]>
   status: McpStatus[] = []
   private oauth: OAuthStore
@@ -247,6 +250,7 @@ export class McpManager {
   async reload() {
     this.loaded = undefined
     await this.close()
+    this.changed.emit()
   }
 
   async close() {

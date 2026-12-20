@@ -1,0 +1,48 @@
+import type { IpcMainInvokeEvent } from 'electron'
+import type { Channel, IpcInvoke } from '../../shared/ipc'
+import type { AgentService } from '../agent/service'
+import type { McpManager } from '../agent/mcp'
+import type { ArtifactStore } from '../artifacts'
+import type { AttachmentStore } from '../attachments'
+import type { BrowserManager } from '../browser/manager'
+import type { CommentStore } from '../comments'
+import type { ThreadStore } from '../db'
+import type { ChangeTracker } from '../files'
+import type { JobManager } from '../jobs'
+import type { MemoryStore } from '../memory'
+import type { PluginManager } from '../plugins'
+import type { ProjectStore } from '../projects'
+import type { RunCoordinator } from '../runs'
+import type { SessionStore, Sink } from '../sessions'
+import type { Settings } from '../settings'
+import type { SkillStore } from '../skills'
+import type { ThreadService } from '../thread-service'
+import type { WebContents } from 'electron'
+
+/** What the handlers work with. Each domain's file takes what it needs from here. */
+export interface Deps {
+  settings: Settings
+  threads: ThreadStore
+  artifacts: ArtifactStore
+  comments: CommentStore
+  attachments: AttachmentStore
+  agent: AgentService
+  mcp: McpManager
+  skills: SkillStore
+  plugins: PluginManager
+  memory: MemoryStore
+  jobs: JobManager
+  projects: ProjectStore
+  sessions: SessionStore
+  runs: RunCoordinator
+  threadService: ThreadService
+  tracker: ChangeTracker
+  getBrowser: () => BrowserManager | undefined
+  /** The folder a chat works in, or the open folder when no chat is given. Null when it cannot be found. */
+  rootIfAny: (threadId?: string) => string | null
+  /** The window that asked, as somewhere to send chat changes. */
+  sinkFor: (wc: WebContents) => Sink
+}
+
+/** One handler per channel in the contract. */
+export type Handlers = { [K in Channel]: (e: IpcMainInvokeEvent, ...a: Parameters<IpcInvoke[K]>) => ReturnType<IpcInvoke[K]> | Promise<ReturnType<IpcInvoke[K]>> }

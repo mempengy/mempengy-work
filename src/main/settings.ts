@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync, existsSync, renameSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
+import { Changed } from './changes'
 import { join } from 'node:path'
 import type { CustomProvider, ModelEntry, ProviderId, PublicSettings, SearchProviderId, SettingsPatch } from '../shared/ipc'
 import { PROVIDERS, SEARCH_PROVIDERS } from '../shared/ipc'
@@ -57,6 +58,8 @@ function atomicWrite(file: string, data: string, mode?: number) {
 }
 
 export class Settings {
+  /** Credentials, providers and model lists: what the agent's models are made from. */
+  readonly changed = new Changed()
   private data: Stored
   private secrets: Partial<Record<string, string>> = {} // provider (or "search:<id>") -> encrypted base64
   private sFile: string
@@ -116,12 +119,14 @@ export class Settings {
     this.data.models = [...this.data.models.filter((m) => m.provider !== provider), ...clean.map((e) => ({ provider, id: (e.id ?? '').trim(), ...(e.variants?.length ? { variants: e.variants } : {}) }))]
     this.normalize()
     this.save()
+    this.changed.emit()
     return this.public()
   }
 
   setOllamaUrl(url: string) {
     this.data.ollamaUrl = url.trim() || DEFAULTS.ollamaUrl
     this.save()
+    this.changed.emit()
   }
 
   private save() {
@@ -254,6 +259,7 @@ export class Settings {
     if (!k) throw new Error('Empty key')
     this.secrets[p] = this.cipher.encrypt(k)
     atomicWrite(this.kFile, JSON.stringify(this.secrets), 0o600)
+    this.changed.emit()
     return this.public()
   }
 
@@ -262,6 +268,7 @@ export class Settings {
     atomicWrite(this.kFile, JSON.stringify(this.secrets), 0o600)
     this.normalize() // its models go with it
     this.save()
+    this.changed.emit()
     return this.public()
   }
 
@@ -290,6 +297,7 @@ export class Settings {
     this.data.customProviders = [...this.data.customProviders, { id, name: n, baseUrl: url }]
     this.normalize()
     this.save()
+    this.changed.emit()
     return { id, name: n, baseUrl: url }
   }
 
@@ -300,6 +308,7 @@ export class Settings {
     atomicWrite(this.kFile, JSON.stringify(this.secrets), 0o600)
     this.normalize()
     this.save()
+    this.changed.emit()
     return this.public()
   }
 

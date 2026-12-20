@@ -1,0 +1,163 @@
+import type { Attachment } from '../shared/attachments'
+import type { AgentEvent, AskAnswer, Decision } from '../shared/events'
+import { splitQuotes } from '../shared/quotes'
+import { pendingApproval, pendingAsk } from '../shared/transcript'
+import type { AgentService } from './agent/service'
+import type { AttachmentStore } from './attachments'
+import type { ThreadStore } from './db'
+import type { ChangeTracker } from './files'
+import type { JobManager } from './jobs'
+import type { ProjectStore } from './projects'
+import type { SessionStore } from './sessions'
+import type { Settings } from './settings'
+
+export interface RunDeps {
+  settings: Pick<Settings, 'activeModel' | 'permissionMode' | 'sandbox'>
+  threads: Pick<ThreadStore, 'get' | 'setModel' | 'untitled' | 'sideChatTitlePending' | 'setGeneratedTitle' | 'setSideChatTitle' | 'resourceThreadId'>
+  sessions: Pick<SessionStore, 'emit' | 'user' | 'snapshot' | 'takeNext'>
+  agent: Pick<AgentService, 'send' | 'resume' | 'answer' | 'compact' | 'stop' | 'latestCheckpointId' | 'title'>
+  attachments: Pick<AttachmentStore, 'resolve' | 'content'>
+  jobs: Pick<JobManager, 'takeFinished'>
+  projects: Pick<ProjectStore, 'rootOf' | 'instructionsOf'>
+  tracker: Pick<ChangeTracker, 'snapshot'>
+}
+
+const NO_MODEL = 'No model yet. Connect a provider in Settings.'
+
+/**
+ * Starts, continues and stops the agent's runs. Every event a run produces goes to the chat's session, which saves it and
+ * shows it to the windows; when a run ends, the next waiting message is sent.
+ */
+export class RunCoordinator {
+  /** Chats that already had a title written this session, so a long chat is not re-titled. */
+  private titled = new Set<string>()
+
+  constructor(private d: RunDeps) {}
+
+  /** A message from the user starts a run. */
+  start(threadId: string, text: string, atts: Attachment[] = []) {
+    const { settings, threads, sessions, agent, attachments, jobs } = this.d
+    if (!settings.activeModel) return this.fail(threadId, NO_MODEL)
+    const opts = this.optionsFor(threadId)
+    if (!opts) return
+    const model = opts.model
+    const files = attachments.resolve(atts)
+    const checkpointId = agent.latestCheckpointId(threadId)
+    const emit = this.emitter(threadId)
+    const previousModel = threads.get(threadId)?.model
+    if (previousModel && previousModel !== model) {
+      threads.setModel(threadId, model)
+      emit({ type: 'model_change', from: previousModel, to: model })
+    }
+    sessions.user(threadId, text, files, checkpointId)
+    // The first exchange of a thread gets a written title once the reply is in (once per thread per session).
+    const sideChatTitle = threads.sideChatTitlePending(threadId)
+    const wantsTitle = !this.titled.has(threadId) && (!!threads.untitled(threadId) || sideChatTitle)
+    let reply = ''
+    let finished = false
+    void attachments
+      .content(text, files)
+      .then((content) => {
+        // Background jobs that ended since the agent last heard: told once, not shown in the transcript.
+        const done = jobs.takeFinished(threadId)
+        if (!done.length) return content
+        const note = `[Pengy] Background jobs finished since your last turn: ${done.map((j) => `${j.id} "${j.name}" ${j.status}${j.exitCode !== null ? ` (exit ${j.exitCode})` : ''}`).join('; ')}. Read their output with bash_output if it matters.`
+        return typeof content === 'string' ? `${content}\n\n${note}` : [...content, { type: 'text', text: note }]
+      })
+      .then((content) =>
+        agent.send({ ...opts, model }, content, (ev) => {
+          if (ev.type === 'token' && !ev.ns.length && reply.length < 600) reply += ev.text
+          if (ev.type === 'run_end' && ev.reason === 'done') finished = true
+          emit(ev)
+        })
+      )
+      .then(async () => {
+        if (!wantsTitle || !finished) return
+        this.titled.add(threadId)
+        const t = await agent.title(model, splitQuotes(text).question || files[0]?.name || text, reply)
+        const updated = t && (sideChatTitle ? threads.setSideChatTitle(threadId, t) : threads.setGeneratedTitle(threadId, t))
+        if (updated && t) emit({ type: 'title', title: t })
+      })
+  }
+
+  /** The user decided on a tool call the run was waiting on. */
+  resume(threadId: string, decisions: Decision[]) {
+    const opts = this.optionsFor(threadId)
+    if (!opts) return
+    const emit = this.emitter(threadId)
+    emit({ type: 'decision', decisions })
+    void this.d.agent.resume(opts, decisions, emit)
+  }
+
+  /** The user answered the agent's questions (null: skipped). */
+  answer(threadId: string, callId: string, answers: AskAnswer[] | null) {
+    const opts = this.optionsFor(threadId)
+    if (!opts) return
+    const emit = this.emitter(threadId)
+    emit({ type: 'answered', callId, answers })
+    void this.d.agent.answer(opts, answers, emit)
+  }
+
+  /** A run waiting on the user is paused, so it is let go first (the approval rejected, the question skipped), then stopped. */
+  stop(threadId: string) {
+    const st = this.d.sessions.snapshot(threadId).state
+    if (st.status === 'approval') {
+      const asking = pendingAsk(st)
+      if (asking) this.answer(threadId, asking.callId, null)
+      const pending = pendingApproval(st)
+      if (pending) this.resume(threadId, pending.requests.map(() => ({ type: 'reject' as const, message: 'Stopped by the user.' })))
+    }
+    this.d.agent.stop(threadId)
+  }
+
+  /** Summarize the chat's earlier messages now. */
+  compact(threadId: string) {
+    if (!this.d.settings.activeModel) return this.fail(threadId, NO_MODEL)
+    const opts = this.optionsFor(threadId)
+    if (opts) void this.d.agent.compact(opts, this.emitter(threadId))
+  }
+
+  /** The user lifted the pause on the waiting messages: send the next one. */
+  resumeQueue(threadId: string) {
+    this.drain(threadId, true)
+  }
+
+  /** Where the chat works and what its project tells the agent. Fails the run with a plain message if the folder is gone. */
+  private optionsFor(threadId: string) {
+    const { projects, settings } = this.d
+    try {
+      return { threadId, workspace: projects.rootOf(threadId), instructions: projects.instructionsOf(threadId), model: settings.activeModel, permission: settings.permissionMode, sandbox: settings.sandbox }
+    } catch (err: any) {
+      this.fail(threadId, String(err?.message ?? err))
+      return null
+    }
+  }
+
+  private emitter(threadId: string) {
+    return (ev: AgentEvent) => {
+      if (ev.type === 'tool_start' && (ev.call.name === 'write_file' || ev.call.name === 'edit_file')) this.snapshotFile(threadId, (ev.call.args as { file_path?: unknown })?.file_path)
+      this.d.sessions.emit(threadId, ev)
+      if (ev.type === 'run_end' || ev.type === 'error') this.drain(threadId)
+    }
+  }
+
+  /** The file as it was before the agent first changed it, so the Files tab can show what changed. */
+  private snapshotFile(threadId: string, path: unknown) {
+    if (typeof path !== 'string') return
+    try {
+      this.d.tracker.snapshot(this.d.threads.resourceThreadId(threadId), this.d.projects.rootOf(threadId), path)
+    } catch {
+      /* the folder is gone: the run is about to fail with a plain message */
+    }
+  }
+
+  private fail(threadId: string, message: string) {
+    this.emitter(threadId)({ type: 'error', message })
+  }
+
+  /** The run ended: send the next waiting message, unless a stop or error paused the queue. */
+  private drain(threadId: string, resumed = false) {
+    const next = this.d.sessions.takeNext(threadId, resumed)
+    if (next) this.start(threadId, next.text, next.attachments)
+  }
+}

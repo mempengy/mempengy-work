@@ -1,0 +1,109 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { ThreadStore } from '../../src/main/db'
+import { SessionStore } from '../../src/main/sessions'
+import { ThreadService, type ThreadDeps } from '../../src/main/thread-service'
+
+function setup() {
+  const threads = new ThreadStore(':memory:')
+  const sessions = new SessionStore(threads)
+  const log: string[] = []
+  const deps: ThreadDeps = {
+    threads,
+    sessions,
+    agent: {
+      stop: (id) => void log.push(`stop ${id}`),
+      forget: async (id) => void log.push(`forget ${id}`),
+      rewindTo: async (id, cp) => void log.push(`rewind ${id} ${cp}`),
+      forkThread: async (from, to, cp) => void log.push(`fork ${from}>${to} ${cp}`)
+    },
+    jobs: { killThread: (id) => void log.push(`jobs ${id}`) },
+    tracker: { forget: (id) => void log.push(`tracker ${id}`) },
+    projects: { forgetThread: (id) => void log.push(`scratch ${id}`) },
+    artifacts: { copyThread: () => new Map() },
+    comments: { copyThread: () => {} },
+    closeBrowserTabs: (id) => void log.push(`browser ${id}`)
+  }
+  const id = threads.create(null, 'm').id
+  const turn = (text: string, checkpoint: string | null) => {
+    sessions.user(id, text, [], checkpoint)
+    sessions.emit(id, { type: 'run_end', threadId: id, reason: 'done' })
+  }
+  return { service: new ThreadService(deps), threads, sessions, log, id, turn }
+}
+
+test('deleting a chat removes its side chats first, and everything that belonged to each', async () => {
+  const { service, threads, log, id } = setup()
+  const side = threads.clone(id, undefined, 'Side chat', false)
+  threads.markSideChat(side.id, { type: 'chat', label: 'l', quote: 'q' })
+  await service.delete(id)
+  assert.ok(!threads.get(id))
+  assert.ok(!threads.get(side.id))
+  const steps = (t: string) => log.filter((l) => l.endsWith(t)).map((l) => l.split(' ')[0])
+  assert.deepEqual(steps(side.id), ['stop', 'jobs', 'forget', 'tracker', 'scratch', 'browser'])
+  assert.deepEqual(steps(id), ['stop', 'jobs', 'forget', 'tracker', 'scratch', 'browser'])
+  assert.ok(log.indexOf(`forget ${side.id}`) < log.indexOf(`forget ${id}`), 'side chat goes first')
+})
+
+test('rewinding returns the message for editing and cuts the chat there', async () => {
+  const { service, threads, sessions, log, id, turn } = setup()
+  turn('one', null)
+  turn('two', 'cp-2')
+  const back = await service.rewind(id, 1)
+  assert.equal(back.text, 'two')
+  assert.deepEqual(log.filter((l) => l.startsWith('rewind')), [`rewind ${id} cp-2`])
+  assert.equal(threads.load(id).filter((i) => i.kind === 'user').length, 1)
+  assert.equal(sessions.snapshot(id).state.blocks.filter((b) => b.kind === 'user').length, 1)
+})
+
+test('rewinding to the first message empties the chat', async () => {
+  const { service, log, id, turn, threads } = setup()
+  turn('one', null)
+  await service.rewind(id, 0)
+  assert.deepEqual(log.filter((l) => l.startsWith('rewind')), [`rewind ${id} null`])
+  assert.equal(threads.load(id).length, 0)
+})
+
+test('a message with no saved checkpoint cannot be a starting point, and each action says so in its own words', async () => {
+  const { service, id, turn, sessions } = setup()
+  turn('one', null)
+  sessions.user(id, 'two', [], null)
+  sessions.emit(id, { type: 'run_end', threadId: id, reason: 'done' })
+  // a row saved before checkpoints existed has none at all
+  const threadsDb = (service as any).d.threads
+  threadsDb.db.prepare("UPDATE items SET json = json_remove(json, '$.checkpointId') WHERE kind = 'user' AND json_extract(json, '$.text') = 'two'").run()
+  await assert.rejects(service.rewind(id, 1), /to rewind to/)
+  await assert.rejects(service.fork(id, 1), /to fork from/)
+  await assert.rejects(service.createSideChat(id, 1, { type: 'chat', label: 'l', quote: 'q' }), /to start a side chat from/)
+  await assert.rejects(service.rewind(id, 9), /Message not found/)
+})
+
+test('forking copies the chat and its saved state up to the chosen message', async () => {
+  const { service, threads, log, id, turn } = setup()
+  turn('one', null)
+  turn('two', 'cp-2')
+  const forked = await service.fork(id, 1)
+  assert.equal(threads.load(forked.id).filter((i) => i.kind === 'user').length, 1)
+  assert.ok(log.includes(`fork ${id}>${forked.id} cp-2`))
+})
+
+test('a fork that fails is removed again', async () => {
+  const { service, threads, id, turn } = setup()
+  turn('one', null)
+  ;(service as any).d.agent.forkThread = async () => {
+    throw new Error('disk full')
+  }
+  const before = threads.list().length
+  await assert.rejects(service.fork(id), /disk full/)
+  assert.equal(threads.list().length, before)
+})
+
+test('a side chat is cleaned up, tidied and kept out of the chat list', async () => {
+  const { service, threads, id, turn } = setup()
+  turn('one', null)
+  const side = await service.createSideChat(id, undefined, { type: 'doc', label: '  A   long\nlabel ', quote: ' quoted ' })
+  assert.match(side.title, /^Side chat · A long label/)
+  assert.equal(threads.sideChats(id)[0].source.quote, 'quoted')
+  assert.ok(!threads.list().some((t) => t.id === side.id))
+  await assert.rejects(service.createSideChat(id, undefined, { type: 'nope' as any, label: 'l', quote: 'q' }), /Invalid side chat source/)
+})

@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
+import { Changed } from './changes'
 import { execFile } from 'node:child_process'
 import { cpSync, createWriteStream, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -189,6 +190,8 @@ const authorOf = (a: any): string | undefined => (typeof a === 'string' ? a : ty
  * connectors; nothing from a plugin runs until the user has seen what it contains and installed it.
  */
 export class PluginManager {
+  /** Plugins were installed, turned on or off, or removed: their skills and connectors changed. */
+  readonly changed = new Changed()
   private file: string
   private installedDir: string
   private mpDir: string
@@ -516,6 +519,7 @@ export class PluginManager {
     this.state.installed = [...this.state.installed.filter((i) => i.key !== key), rec]
     this.save()
     this.discard(key)
+    this.changed.emit()
     return this.snapshot()
   }
 
@@ -538,6 +542,7 @@ export class PluginManager {
     if (!r) throw new Error('Not installed.')
     r.enabled = enabled
     this.save()
+    this.changed.emit()
     return this.snapshot()
   }
 
@@ -546,6 +551,7 @@ export class PluginManager {
     if (r) rmSync(join(this.installedDir, r.folder), { recursive: true, force: true })
     this.state.installed = this.state.installed.filter((i) => i.key !== key)
     this.save()
+    this.changed.emit()
     return this.snapshot()
   }
 

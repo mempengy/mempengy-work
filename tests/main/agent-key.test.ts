@@ -1,0 +1,39 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { agentKey, type AgentInputs } from '../../src/main/agent/agent-key'
+
+const base: AgentInputs = {
+  workspace: '/w',
+  model: 'anthropic:claude',
+  variant: 'high',
+  contextLimit: 200_000,
+  permission: 'ask',
+  sandbox: { enabled: true, network: false },
+  externalTools: ['a', 'b'],
+  instructions: 'be brief',
+  skillSources: ['/skills']
+}
+
+test('the same inputs share one agent', () => {
+  assert.equal(agentKey(base), agentKey({ ...base, externalTools: [...base.externalTools], sandbox: { ...base.sandbox } }))
+})
+
+test('changing any input builds a new agent', () => {
+  const changed: Partial<AgentInputs>[] = [
+    { workspace: '/other' },
+    { model: 'openai:gpt' },
+    { variant: 'low' },
+    { contextLimit: 1 },
+    { permission: 'auto' },
+    { sandbox: { enabled: false, network: false } },
+    { sandbox: { enabled: true, network: true } },
+    { externalTools: ['a'] },
+    { instructions: 'be long' },
+    { skillSources: [] }
+  ]
+  for (const c of changed) assert.notEqual(agentKey({ ...base, ...c }), agentKey(base), JSON.stringify(c))
+})
+
+test('values that join into the same text do not collide', () => {
+  assert.notEqual(agentKey({ ...base, externalTools: ['a,b'] }), agentKey({ ...base, externalTools: ['a', 'b'] }))
+})

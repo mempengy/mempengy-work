@@ -1,0 +1,49 @@
+import { shell } from 'electron'
+import type { Deps, Handlers } from './types'
+import { inWorkspace as safePath } from '../agent/doc-tools'
+import { listTree } from '../files'
+import { basename } from 'node:path'
+import { readFileSync, statSync } from 'node:fs'
+
+/** The `files` channels. */
+export const filesHandlers = ({ threads, artifacts, comments, rootIfAny, tracker }: Deps) =>
+  ({
+    'files:read': (_e, path, threadId) => {
+      const root = rootIfAny(threadId)
+      if (!root) throw new Error('This chat has no folder yet.')
+      const abs = safePath(root, path)
+      const st = statSync(abs)
+      if (!st.isFile()) throw new Error('Not a file.')
+      if (st.size > 30_000_000) throw new Error('That file is larger than 30 MB.')
+      return { name: basename(abs), size: st.size, mtime: st.mtimeMs, bytes: new Uint8Array(readFileSync(abs)) }
+    },
+    'files:open': async (_e, path, threadId) => {
+      const root = rootIfAny(threadId)
+      if (!root) return
+      const err = await shell.openPath(safePath(root, path))
+      if (err) throw new Error(err)
+    },
+    'files:reveal': (_e, path, threadId) => {
+      const root = rootIfAny(threadId)
+      if (root) shell.showItemInFolder(safePath(root, path))
+    },
+    'files:tree': (_e, threadId) => {
+      const root = rootIfAny(threadId)
+      return root ? listTree(root) : []
+    },
+    'files:changes': (_e, id) => {
+      const root = rootIfAny(id)
+      const taskId = threads.resourceThreadId(id)
+      return root ? tracker.changes(taskId, root) : []
+    },
+    'artifacts:list': (_e, id) => artifacts.list(id),
+    'artifacts:get': (_e, id, doc) => artifacts.get(id, doc),
+    'artifacts:save': (_e, id, doc, md) => artifacts.save(id, doc, md),
+    'artifacts:versions': (_e, id, doc) => artifacts.versions(id, doc),
+    'artifacts:restore': (_e, id, doc, v) => artifacts.restore(id, doc, v),
+    'comments:list': (_e, id, doc) => comments.list(id, doc),
+    'comments:add': (_e, id, doc, quote, body) => comments.add(id, doc, quote, body, 'user'),
+    'comments:reply': (_e, id, parent, body) => comments.reply(id, parent, body, 'user'),
+    'comments:resolve': (_e, id, c, r) => comments.resolve(id, c, r),
+    'comments:delete': (_e, id, c) => comments.delete(id, c)
+  }) satisfies Partial<Handlers>

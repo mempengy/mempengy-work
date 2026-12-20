@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
+import { Changed } from './changes'
 import { execFile } from 'node:child_process'
 import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -77,6 +78,8 @@ function measure(dir: string): { bytes: number; files: number } {
  * open folder under `.pengy/skills` and travel with it. Which ones are on is a user setting.
  */
 export class SkillStore {
+  /** A skill was added, removed or switched: agents built before now carry the old set. */
+  readonly changed = new Changed()
   private githubDir: string
   private githubFile: string
   private githubSources: Record<string, GithubSource>
@@ -148,6 +151,7 @@ export class SkillStore {
     if (enabled) set.delete(id)
     else set.add(id)
     this.setDisabled([...set])
+    this.changed.emit()
     return this.list()
   }
 
@@ -182,6 +186,7 @@ export class SkillStore {
     const to = join(this.userDir, dir)
     if (existsSync(to)) throw new Error(`You already have a skill called ${dir}. Remove it first to replace it.`)
     cpSync(from, to, { recursive: true, dereference: false })
+    this.changed.emit()
     return this.list()
   }
 
@@ -319,6 +324,7 @@ export class SkillStore {
     }
     rmSync(staged.dir, { recursive: true, force: true })
     this.stagedGithub.delete(key)
+    this.changed.emit()
     return this.list()
   }
 
@@ -342,6 +348,7 @@ export class SkillStore {
     mkdirSync(dir, { recursive: true })
     const q = JSON.stringify(d) // a JSON string is a valid YAML string
     writeFileSync(join(dir, 'SKILL.md'), `---\nname: ${n}\ndescription: ${q}\n---\n\n${body.trim() || `# ${n}\n\nSteps for Pengy to follow.`}\n`)
+    this.changed.emit()
     return this.list()
   }
 
@@ -356,6 +363,7 @@ export class SkillStore {
       renameSync(tmp, this.githubFile)
     }
     this.setDisabled(this.getDisabled().filter((x) => x !== id))
+    this.changed.emit()
     return this.list()
   }
 }

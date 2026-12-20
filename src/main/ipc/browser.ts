@@ -1,0 +1,20 @@
+import type { Deps, Handlers } from './types'
+
+/** The `browser` channels. */
+export const browserHandlers = ({ getBrowser }: Deps) =>
+  ({
+    'browser:open': (_e, threadId, tabId, url) => {
+      const m = getBrowser()
+      if (!m) throw new Error('Browser is not available')
+      return m.open(threadId, tabId, url)
+    },
+    'browser:close': (_e, tabId) => getBrowser()?.close(tabId),
+    'browser:bounds': (_e, tabId, rect) => getBrowser()?.setBounds(tabId, rect),
+    'browser:navigate': async (_e, tabId, url) => {
+      const svc = getBrowser()?.service(tabId)
+      await svc?.navigate(url)
+      return svc?.wc.getURL()
+    },
+    'browser:control': (_e, tabId, on) => getBrowser()?.control(tabId, on),
+    'browser:nav': (_e, tabId, action) => getBrowser()?.service(tabId)?.nav(action)
+  }) satisfies Partial<Handlers>
