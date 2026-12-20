@@ -826,8 +826,6 @@ function CompactNote({ b }: { b: Extract<Block, { kind: 'compacted' }> }) {
   )
 }
 
-const compactTokens = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 10_000 ? `${Math.round(n / 1000)}k` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n))
-
 /** How full the model's context window is, as of the last model call. Opens a short explanation with a Summarize action. */
 function ContextMeter({ used, limit, onCompact, disabled }: { used: number; limit: number; onCompact: () => void; disabled: boolean }) {
   const pct = Math.min(100, Math.round((used / limit) * 100))
@@ -836,33 +834,35 @@ function ContextMeter({ used, limit, onCompact, disabled }: { used: number; limi
   return (
     <Menu>
       <MenuTrigger asChild>
-        <button type="button" aria-label="Context window" class="flex items-center gap-1.5 rounded-md px-1.5 py-1 text-[11.5px] tabular-nums text-muted-foreground transition-colors hover:bg-accent data-[state=open]:bg-accent">
+        <button type="button" aria-label="Context window" class="grid size-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent data-[state=open]:bg-accent">
           <svg width="14" height="14" viewBox="0 0 14 14" class="-rotate-90">
             <circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" stroke-opacity="0.2" stroke-width="2" />
             <circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray={`${(pct / 100) * 34.56} 34.56`} class={hot ? 'text-warning' : ''} style={{ transition: 'stroke-dasharray 400ms ease' }} />
           </svg>
-          {compactTokens(used)} / {compactTokens(limit)}
         </button>
       </MenuTrigger>
-      <MenuContent align="end" side="top" class="w-72 p-3">
-        <div class="flex items-baseline justify-between">
-          <span class="text-[13px] font-medium">Context window</span>
-          <span class="text-xs tabular-nums text-muted-foreground">{pct}% full</span>
+      <MenuContent align="end" side="top" class="w-72 p-0">
+        <div class="p-4">
+          <div class="flex items-baseline justify-between">
+            <span class="text-[13px] font-medium">Context window</span>
+            <span class="text-xs tabular-nums text-muted-foreground">{pct}% full</span>
+          </div>
+          <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
+            <div class={cn('h-full rounded-full transition-[width] duration-500 ease-[var(--ease)]', hot ? 'bg-warning' : 'bg-primary')} style={{ width: `${Math.max(2, pct)}%` }} />
+          </div>
+          <p class="mt-2 text-xs tabular-nums text-muted-foreground">
+            {used.toLocaleString()} of {limit.toLocaleString()} tokens used, about {left.toLocaleString()} left.
+          </p>
+          <p class="mt-2 text-xs leading-relaxed text-muted-foreground">
+            When the context gets full, Pengy summarizes older messages so the chat can continue. Your full history stays available.
+          </p>
         </div>
-        <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
-          <div class={cn('h-full rounded-full transition-[width] duration-500 ease-[var(--ease)]', hot ? 'bg-warning' : 'bg-primary')} style={{ width: `${Math.max(2, pct)}%` }} />
+        <div class="p-2">
+          <MenuSeparator />
+          <MenuItem onSelect={onCompact} disabled={disabled} class="w-full justify-start">
+            Summarize now
+          </MenuItem>
         </div>
-        <p class="mt-2 text-xs tabular-nums text-muted-foreground">
-          {used.toLocaleString()} of {limit.toLocaleString()} tokens used, about {left.toLocaleString()} left.
-        </p>
-        <p class="mt-2 text-xs leading-relaxed text-muted-foreground">
-          This is how much of the conversation the model can keep in mind at once. When it gets close to full, older messages are summarized automatically so the model can keep going. Your chat history stays here in full.
-        </p>
-        <MenuSeparator />
-        <MenuItem onSelect={onCompact} disabled={disabled} class="justify-between">
-          Summarize now
-          <span class="text-[11px] text-muted-foreground">/compact</span>
-        </MenuItem>
       </MenuContent>
     </Menu>
   )
