@@ -3,7 +3,7 @@ import type { JobEvent, JobInfo } from '../shared/ipc'
 import { DEFAULT_SANDBOX_SETTINGS, SandboxManager, scrubbedEnv, type SandboxCallOptions, type SandboxHandle, type SandboxSettings } from './sandbox'
 
 const KEEP = 1024 * 1024 // output kept per job: the last 1 MB
-const MAX_RUNNING = 5 // per task
+const MAX_RUNNING = 5 // per chat
 
 interface Job {
   info: JobInfo
@@ -20,7 +20,7 @@ export interface JobStartOptions {
 }
 
 /**
- * Long shell commands the agent starts and checks later. Jobs belong to a task, run in its folder through the
+ * Long shell commands the agent starts and checks later. Jobs belong to a chat, run in its folder through the
  * configured SandboxManager with a scrubbed environment, and die with the app: they do not survive a restart.
  */
 export class JobManager {
@@ -35,7 +35,7 @@ export class JobManager {
   }
 
   start(threadId: string, cwd: string, command: string, name?: string, opts: JobStartOptions = {}): JobInfo {
-    if (this.list(threadId).filter((j) => j.status === 'running').length >= MAX_RUNNING) throw new Error(`This task already has ${MAX_RUNNING} jobs running. Stop one first.`)
+    if (this.list(threadId).filter((j) => j.status === 'running').length >= MAX_RUNNING) throw new Error(`This chat already has ${MAX_RUNNING} jobs running. Stop one first.`)
     const id = randomUUID().slice(0, 8)
     const sandboxSettings = opts.sandbox ?? DEFAULT_SANDBOX_SETTINGS
     const handle = this.sandbox.spawn(
@@ -103,7 +103,7 @@ export class JobManager {
     for (const j of this.jobs.values()) if (j.info.threadId === threadId) this.kill(j.info.id)
   }
 
-  /** Jobs of this task that ended since the agent last heard of them. Marks them told. */
+  /** Jobs of this chat that ended since the agent last heard of them. Marks them told. */
   takeFinished(threadId: string): JobInfo[] {
     const out = [...this.jobs.values()].filter((j) => j.info.threadId === threadId && j.info.status !== 'running' && !j.reported)
     for (const j of out) j.reported = true

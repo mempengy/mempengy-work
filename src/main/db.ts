@@ -45,7 +45,7 @@ export class ThreadStore {
       .all() as unknown as ThreadRow[]
   }
 
-  /** Side chats have their own transcript/checkpoint, but share task-owned resources with their parent. */
+  /** Side chats have their own transcript/checkpoint, but share chat-owned resources with their parent. */
   resourceThreadId(threadId: string): string {
     let current = threadId
     const seen = new Set<string>()

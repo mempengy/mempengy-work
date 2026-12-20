@@ -62,7 +62,7 @@ export interface SandboxConfig {
 export interface RunOptions {
   threadId: string
   workspace: string
-  /** Instructions of the task's project, added to the system prompt. */
+  /** Instructions of the chat's project, added to the system prompt. */
   instructions?: string
   model: string // "provider:model", resolved with initChatModel
   permission?: PermissionMode // defaults to ask

@@ -6,7 +6,7 @@ import { focusPane, setPane } from '@/layout'
 import { hasLayout, layoutOf, openTab, pruneTabs } from '@/tabs'
 import type { ArtifactSummary } from '../../shared/ipc'
 
-/** The active task's documents (titles for tabs and the picker). */
+/** The active chat's documents (titles for tabs and the picker). */
 export const docList = signal<ArtifactSummary[]>([])
 
 let seen = new Map<number, number>() // doc id -> updatedAt at the last look, to spot agent changes
@@ -21,7 +21,7 @@ export function markSeen(list: ArtifactSummary[]) {
 /**
  * Keeps docList fresh and decides which document tabs open by themselves:
  * - a document the agent creates or changes opens as a tab and takes focus, even one you closed, since it just changed;
- * - opening a task with no saved layout shows its newest document; a task with a layout is restored as you left it.
+ * - opening a chat with no saved layout shows its newest document; a chat with a layout is restored as you left it.
  */
 export function useDocSync() {
   const id = activeId.value
@@ -32,7 +32,7 @@ export function useDocSync() {
       docList.value = []
       return
     }
-    focusPane(id) // show the pane the way this task left it
+    focusPane(id) // show the pane the way this chat left it
     let dead = false
     void invoke('artifacts:list', id).then((list) => {
       if (dead) return

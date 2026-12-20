@@ -14,7 +14,7 @@ export class CommentStore {
       );
       CREATE INDEX IF NOT EXISTS comments_thread ON comments(thread_id, id);
     `)
-    // Comments used to belong to the task's single document; they move to its first (only) document.
+    // Comments used to belong to the chat's single document; they move to its first (only) document.
     if (!(db.prepare('PRAGMA table_info(comments)').all() as any[]).some((c) => c.name === 'doc_id')) {
       db.exec('ALTER TABLE comments ADD COLUMN doc_id INTEGER NOT NULL DEFAULT 0')
       const hasDocs = (db.prepare('PRAGMA table_info(artifacts)').all() as any[]).some((c) => c.name === 'id')
@@ -24,7 +24,7 @@ export class CommentStore {
 
   private row = (r: any): Comment => ({ id: r.id, docId: r.doc_id, parentId: r.parent_id, quote: r.quote, body: r.body, author: r.author, resolved: !!r.resolved, createdAt: r.created_at })
 
-  /** Comments of one document, or of the whole task when docId is omitted. */
+  /** Comments of one document, or of the whole chat when docId is omitted. */
   list(threadId: string, docId?: number): Comment[] {
     const rows = (docId
       ? this.db.prepare('SELECT * FROM comments WHERE thread_id = ? AND doc_id = ? ORDER BY id').all(threadId, docId)

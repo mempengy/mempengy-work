@@ -16,7 +16,7 @@ Electron app in the spirit of Antigravity / Claude Cowork. Agent harness is deep
 
 ```
 Renderer (Preact + Tailwind + shadcn)
-  Sidebar | Chat thread | Artifact/Block editor | Browser pane | Task list | Approvals
+  Sidebar | Chat thread | Artifact/Block editor | Browser pane | Chat list | Approvals
         ^ typed IPC (contextBridge, event stream)
 Main process (Node)
   AgentService   -> deepagents createDeepAgent()
@@ -162,15 +162,15 @@ No models exist until a provider is connected, and the user never curates the li
 - Agent tools: `artifact_comments`, `artifact_comment_reply`, `artifact_comment_resolve`, `artifact_comment_add`. Tests: `scripts/test-comments.ts`; real model run verified.
 - Limits: a quote repeated in the text highlights its first occurrence; quotes spanning bold/links match per line only if the plain text is identical.
 
-## Several documents per task
-- `artifacts` now has its own `id` per document (migrated from one-per-task on first launch; versions and comments carried over; backup was taken before the first migration). `artifact_create` with a new title adds a document, an existing title (any case) replaces it. With more than one document the agent must pass `artifact_id` (reads and writes), so a change never lands on the wrong one; `artifact_list` lists them. Tool failures are returned to the model as text instead of aborting the run.
-- UI: chips above the editor when a task has 2+ documents; the one the agent created or changed becomes the one shown (and the pane opens); each document has its own history, comments and download.
+## Several documents per chat
+- `artifacts` now has its own `id` per document (migrated from one-per-chat on first launch; versions and comments carried over; backup was taken before the first migration). `artifact_create` with a new title adds a document, an existing title (any case) replaces it. With more than one document the agent must pass `artifact_id` (reads and writes), so a change never lands on the wrong one; `artifact_list` lists them. Tool failures are returned to the model as text instead of aborting the run.
+- UI: chips above the editor when a chat has 2+ documents; the one the agent created or changed becomes the one shown (and the pane opens); each document has its own history, comments and download.
 - No UI to delete a document yet.
 
 ## Right pane tabs (step 1)
-- One tab strip: document tabs (one per open document), Browser, Files. Documents exist whether or not open; closing a tab never deletes anything. `+` lists all documents (open ones ticked), Browser, Files and Recently closed (max 10 kept, 5 shown). Close with the x or middle-click; Shift+Cmd+T reopens the last closed tab. Layout (open tabs, order, active, closed list) is saved per task in localStorage (`pengy.tabs.<task>`).
-- Auto-open rules (`src/renderer/src/docs.ts`): a document the agent creates or changes opens and takes focus (even one you closed, since it just changed); opening a task with no saved layout shows its newest document; the first agent browser call opens the Browser tab. Pure transitions are in `tabs.ts`, tested by `scripts/test-tabs.ts`.
-- Step 2 (built): several browser tabs per task. `BrowserManager` (src/main/browser/manager.ts) owns one native view per tab, max 8 per task, and a tab can only be used by its own task. Browser tools take an optional `tab` id (default: the tab used last) and add `browser_open_tab`, `browser_list_tabs`, `browser_close_tab`; errors go back to the model as text. Main pushes `browser:event` (opened/state/closed) so the pane shows tabs the agent opens, with a live title and address. Each tab has its own address bar and back/forward/reload. Closing a tab destroys its page; reopening restores the URL only, and the page is created when the tab is shown. Checks: `PENGY_SPIKE=browser-tabs`. Not built: a per-tab Take over / Stop control and a pulsing dot while the agent uses a tab (the Take over button is still a mock).
+- One tab strip: document tabs (one per open document), Browser, Files. Documents exist whether or not open; closing a tab never deletes anything. `+` lists all documents (open ones ticked), Browser, Files and Recently closed (max 10 kept, 5 shown). Close with the x or middle-click; Shift+Cmd+T reopens the last closed tab. Layout (open tabs, order, active, closed list) is saved per chat in localStorage (`pengy.tabs.<task>`).
+- Auto-open rules (`src/renderer/src/docs.ts`): a document the agent creates or changes opens and takes focus (even one you closed, since it just changed); opening a chat with no saved layout shows its newest document; the first agent browser call opens the Browser tab. Pure transitions are in `tabs.ts`, tested by `scripts/test-tabs.ts`.
+- Step 2 (built): several browser tabs per chat. `BrowserManager` (src/main/browser/manager.ts) owns one native view per tab, max 8 per chat, and a tab can only be used by its own chat. Browser tools take an optional `tab` id (default: the tab used last) and add `browser_open_tab`, `browser_list_tabs`, `browser_close_tab`; errors go back to the model as text. Main pushes `browser:event` (opened/state/closed) so the pane shows tabs the agent opens, with a live title and address. Each tab has its own address bar and back/forward/reload. Closing a tab destroys its page; reopening restores the URL only, and the page is created when the tab is shown. Checks: `PENGY_SPIKE=browser-tabs`. Not built: a per-tab Take over / Stop control and a pulsing dot while the agent uses a tab (the Take over button is still a mock).
 
 ## Tool history, stop, browser visibility
 - **Tool groups:** two or more consecutive tool calls fold into one row (`src/renderer/src/groups.ts`, `ToolGroup` in Chat.tsx). Live: the current call with a spinner, open. Done: counts by kind ("Ran 2 commands · Changed 1 file · 1 failed"), collapsed. Text, plans, approvals and `artifact_*` calls end a group; a single call stays a plain row. Rendering only, so old threads regroup.

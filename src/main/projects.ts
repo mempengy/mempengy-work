@@ -8,8 +8,8 @@ const toProject = (r: any): ProjectInfo => ({ id: r.id, workspaceId: r.workspace
 const clean = (n: string, fallback: string) => n.trim().slice(0, 80) || fallback
 
 /**
- * Workspaces hold projects; projects hold tasks. A project needs no folder: its files live in app storage unless the
- * user links one. A task outside any project gets a scratch directory of its own.
+ * Workspaces hold projects; projects hold chats. A project needs no folder: its files live in app storage unless the
+ * user links one. A chat outside any project gets a scratch directory of its own.
  */
 export class ProjectStore {
   constructor(private db: DatabaseSync, private dataDir: string) {
@@ -24,7 +24,7 @@ export class ProjectStore {
     this.backfillWorkspaceIds()
   }
 
-  /** Every task belongs to a workspace: project tasks follow their project, the rest go to the first one. */
+  /** Every chat belongs to a workspace: project chats follow their project, the rest go to the first one. */
   private backfillWorkspaceIds() {
     this.db
       .prepare('UPDATE threads SET workspace_id = (SELECT workspace_id FROM projects WHERE projects.id = threads.project_id) WHERE workspace_id IS NULL AND project_id IS NOT NULL')
@@ -34,7 +34,7 @@ export class ProjectStore {
       .run()
   }
 
-  /** First run: a Personal workspace, and one project per folder that existing tasks were using. */
+  /** First run: a Personal workspace, and one project per folder that existing chats were using. */
   private migrate() {
     const any = this.db.prepare('SELECT id FROM workspaces LIMIT 1').get()
     if (any) return
@@ -82,7 +82,7 @@ export class ProjectStore {
   renameWorkspace(id: string, name: string) {
     this.db.prepare('UPDATE workspaces SET name = ? WHERE id = ?').run(clean(name, 'Workspace'), id)
   }
-  /** Deleting a workspace deletes its projects (and their app-storage files); their tasks stay, outside any project, now in the first workspace. The last workspace cannot go. */
+  /** Deleting a workspace deletes its projects (and their app-storage files); their chats stay, outside any project, now in the first workspace. The last workspace cannot go. */
   deleteWorkspace(id: string) {
     const n = (this.db.prepare('SELECT COUNT(*) AS n FROM workspaces').get() as { n: number }).n
     if (n <= 1) throw new Error('Keep at least one workspace.')
@@ -111,7 +111,7 @@ export class ProjectStore {
     if (next.ws !== p.workspaceId) this.db.prepare('UPDATE threads SET workspace_id = ? WHERE project_id = ?').run(next.ws, id)
   }
 
-  /** Its tasks stay, outside any project. Files in app storage go with it; a linked folder is never touched. */
+  /** Its chats stay, outside any project. Files in app storage go with it; a linked folder is never touched. */
   deleteProject(id: string) {
     this.db.prepare('UPDATE threads SET project_id = NULL WHERE project_id = ?').run(id)
     this.db.prepare('DELETE FROM projects WHERE id = ?').run(id)
@@ -124,7 +124,7 @@ export class ProjectStore {
     return r?.project_id ? this.getProject(r.project_id) : undefined
   }
 
-  /** Side chats execute separately, but use the owning task's files and project. */
+  /** Side chats execute separately, but use the owning chat's files and project. */
   private resourceThreadId(threadId: string): string {
     let current = threadId
     const seen = new Set<string>()
@@ -141,7 +141,7 @@ export class ProjectStore {
     return current
   }
 
-  /** Where this task's agent works: the project's linked folder, else the project's storage, else the task's own scratch directory. */
+  /** Where this chat's agent works: the project's linked folder, else the project's storage, else the chat's own scratch directory. */
   rootOf(threadId: string): string {
     const taskId = this.resourceThreadId(threadId)
     const p = this.projectOf(threadId)

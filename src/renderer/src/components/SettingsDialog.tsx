@@ -16,8 +16,8 @@ const field = 'h-9 w-full rounded-md border bg-card px-3 text-[13px] outline-non
 const TABS = [
   { id: 'providers', group: 'Models', label: 'Providers', icon: KeyRound, blurb: 'Connect the services that supply models. Keys never leave this Mac.' },
   { id: 'models', group: 'Models', label: 'Models', icon: Cpu, blurb: 'Choose which model Pengy uses by default.' },
-  { id: 'instructions', group: 'Personalize', label: 'Instructions', icon: ScrollText, blurb: 'Tell Pengy how you like to work. It follows this in every task.' },
-  { id: 'memory', group: 'Personalize', label: 'Memory', icon: Brain, blurb: 'What Pengy has learned about you across tasks. You decide what stays.' },
+  { id: 'instructions', group: 'Personalize', label: 'Instructions', icon: ScrollText, blurb: 'Tell Pengy how you like to work. It follows this in every chat.' },
+  { id: 'memory', group: 'Personalize', label: 'Memory', icon: Brain, blurb: 'What Pengy has learned about you across chats. You decide what stays.' },
   { id: 'advanced', group: 'System', label: 'Advanced', icon: SlidersHorizontal, blurb: 'Fine-tune how long conversations are handled.' }
 ] as const
 
@@ -905,11 +905,11 @@ function Instructions() {
       )}
       <section>
         <div class="flex items-baseline justify-between">
-          <h4 class="text-[13px] font-medium">For every task</h4>
+          <h4 class="text-[13px] font-medium">For every chat</h4>
           <span class={cn('text-xs tabular-nums', draft.length > 20_000 ? 'text-danger' : 'text-muted-foreground')}>{draft.length.toLocaleString()} / 20,000</span>
         </div>
         <p class="mb-2 mt-0.5 text-xs text-muted-foreground">Your role, tone, and anything you would otherwise repeat. Applies in every folder.</p>
-        <textarea class={cn(area, 'h-40')} aria-label="Instructions for every task" placeholder={'I am a product manager. Keep answers short and lead with the conclusion.\nUse plain language, no jargon.\nAsk before sending anything outside this Mac.'} value={draft} onInput={(e) => setDraft((e.target as HTMLTextAreaElement).value)} onKeyDown={submitKey(saveGlobal)} />
+        <textarea class={cn(area, 'h-40')} aria-label="Instructions for every chat" placeholder={'I am a product manager. Keep answers short and lead with the conclusion.\nUse plain language, no jargon.\nAsk before sending anything outside this Mac.'} value={draft} onInput={(e) => setDraft((e.target as HTMLTextAreaElement).value)} onKeyDown={submitKey(saveGlobal)} />
         {bar(gDirty && draft.length <= 20_000, 'g', saveGlobal, () => setDraft(saved))}
       </section>
       <section>
@@ -1428,7 +1428,7 @@ function Advanced() {
     <div class="space-y-6">
       <section>
         <h4 class="text-[13px] font-medium">Command sandbox</h4>
-        <p class="mt-0.5 text-xs text-muted-foreground">Confine shell commands to the task workspace and hide sensitive host files ({s.sandboxAvailable ? s.sandboxLabel ?? 'available' : 'unavailable on this platform'}).</p>
+        <p class="mt-0.5 text-xs text-muted-foreground">Confine shell commands to the chat workspace and hide sensitive host files ({s.sandboxAvailable ? s.sandboxLabel ?? 'available' : 'unavailable on this platform'}).</p>
         <div class="mt-3 divide-y rounded-lg border bg-card">
           <div class="flex items-center gap-3 px-3.5 py-3">
             <div class="min-w-0 flex-1">
@@ -1556,7 +1556,7 @@ export function PluginsWorkspace() {
   const sections = [
     { id: 'discover', label: 'Discover', icon: Store, description: 'Find plugins from your marketplaces. Review what each one contains before installing.' },
     { id: 'installed', label: 'Installed', icon: Puzzle, description: 'Manage plugin bundles and the skills and connectors they provide.' },
-    { id: 'connectors', label: 'Connectors', icon: Plug, description: 'Connect tools and services for Pengy to use in your tasks.' },
+    { id: 'connectors', label: 'Connectors', icon: Plug, description: 'Connect tools and services for Pengy to use in your chats.' },
     { id: 'skills', label: 'Skills', icon: Sparkles, description: 'Reusable instructions that Pengy can apply when a task matches.' }
   ] as const
   if (!settings.value) return <main class="grid min-w-0 flex-1 place-items-center text-xs text-muted-foreground">Loading plugins…</main>

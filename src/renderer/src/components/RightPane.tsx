@@ -183,7 +183,7 @@ function FilesTab() {
     <div class="scroll-y h-full p-3">
       {changes.length > 0 && (
         <div class="mb-3">
-          <div class="px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Changed in this task</div>
+          <div class="px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Changed in this chat</div>
           {changes.map((c) => (
             <div key={c.path}>
               <button
@@ -199,7 +199,7 @@ function FilesTab() {
           ))}
         </div>
       )}
-      <div class="px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{proj ? (baseName(proj.folderPath) ?? proj.name) : 'Task files'}</div>
+      <div class="px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{proj ? (baseName(proj.folderPath) ?? proj.name) : 'Chat files'}</div>
       {tree.length === 0 && <div class="px-2 py-2 text-muted-foreground">No files yet.</div>}
       <div class="space-y-0.5">
         {tree.map((f) => (

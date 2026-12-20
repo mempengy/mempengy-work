@@ -52,7 +52,7 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
       return null
     }
   }
-  /** Options for a run: where the task works and what its project tells the agent. Fails the run with a plain message if the folder is gone. */
+  /** Options for a run: where the chat works and what its project tells the agent. Fails the run with a plain message if the folder is gone. */
   const runOpts = (e: IpcMainInvokeEvent, threadId: string) => {
     try {
       return { threadId, workspace: projects.rootOf(threadId), instructions: projects.instructionsOf(threadId), model: settings.activeModel, permission: settings.permissionMode, sandbox: settings.sandbox }
@@ -224,7 +224,7 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
     },
     'files:read': (_e, path, threadId) => {
       const root = rootIfAny(threadId)
-      if (!root) throw new Error('This task has no folder yet.')
+      if (!root) throw new Error('This chat has no folder yet.')
       const abs = safePath(root, path)
       const st = statSync(abs)
       if (!st.isFile()) throw new Error('Not a file.')

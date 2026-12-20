@@ -12,9 +12,9 @@ const toKind = (k: unknown): ArtifactKind => (k === 'flow' || k === 'a2ui' || k 
 const toArtifact = (r: any): Artifact => ({ id: r.id, kind: toKind(r.kind), title: r.title, markdown: r.markdown, version: r.version, updatedAt: r.updated_at })
 
 /**
- * The documents of a task. The agent writes them through tools; the user edits them in BlockNote and the editor
+ * The documents of a chat. The agent writes them through tools; the user edits them in BlockNote and the editor
  * saves back as markdown. Each agent write first stores the previous text as a version. Every method that takes a
- * doc id also checks it belongs to the task, so one task can never reach another's documents.
+ * doc id also checks it belongs to the chat, so one chat can never reach another's documents.
  */
 export class ArtifactStore {
   constructor(private db: DatabaseSync) {
@@ -36,7 +36,7 @@ export class ArtifactStore {
     `)
   }
 
-  /** From the first design (one document per task, keyed by thread) to many documents with their own ids. */
+  /** From the first design (one document per chat, keyed by thread) to many documents with their own ids. */
   private migrate() {
     const cols = (t: string) => (this.db.prepare(`PRAGMA table_info(${t})`).all() as any[]).map((c) => c.name)
     const old = cols('artifacts')
@@ -106,10 +106,10 @@ export class ArtifactStore {
     if (docId) {
       const a = this.get(threadId, docId)
       if (a) return a
-      throw new Error(`There is no artifact #${docId} in this task.${names ? ` Existing: ${names}.` : ' Call artifact_create first.'}`)
+      throw new Error(`There is no artifact #${docId} in this chat.${names ? ` Existing: ${names}.` : ' Call artifact_create first.'}`)
     }
     if (!all.length) throw new Error('There is no artifact yet. Call artifact_create first.')
-    if (all.length > 1) throw new Error(`This task has several artifacts, so pass artifact_id. Existing: ${names}.`)
+    if (all.length > 1) throw new Error(`This chat has several artifacts, so pass artifact_id. Existing: ${names}.`)
     return this.get(threadId, all[0].id)!
   }
 

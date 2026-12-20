@@ -92,7 +92,7 @@ function TaskRow({ t, projects, workspaces, depth = 0, parentTitle }: { t: Threa
           <MenuTrigger asChild>
             <button
               class="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
-              aria-label="Task actions"
+              aria-label="Chat actions"
             >
               <MoreHorizontal size={12} />
             </button>
@@ -128,7 +128,7 @@ function TaskRow({ t, projects, workspaces, depth = 0, parentTitle }: { t: Threa
               <GitFork size={12} /> Fork chat
             </MenuItem>
             <MenuItem class="text-danger data-[highlighted]:text-danger" onSelect={() => void removeThread(t.id)}>
-              <Trash2 size={12} /> Delete task
+              <Trash2 size={12} /> Delete chat
             </MenuItem>
           </MenuContent>
         </Menu>
@@ -185,7 +185,7 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
   const wsProjects = activeWs ? tree.projects.filter((p) => p.workspaceId === activeWs.id) : []
   const allProjectIds = new Set(tree.projects.map((p) => p.id))
   const wsIds = new Set(workspaces.map((w) => w.id))
-  /** Tasks with no (or a dangling) workspace fall back to the first one. */
+  /** Chats with no (or a dangling) workspace fall back to the first one. */
   const effWsId = (t: ThreadRow) => (t.workspaceId && wsIds.has(t.workspaceId) ? t.workspaceId : workspaces[0]?.id ?? null)
   const standaloneTasks = activeWs
     ? threads.value.filter((t) => effWsId(t) === activeWs.id && (!t.projectId || !allProjectIds.has(t.projectId)))

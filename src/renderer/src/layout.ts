@@ -41,13 +41,13 @@ export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.ma
 /** Count of open HTML overlays (dialogs). The native browser view paints above HTML, so it hides while this is > 0. */
 export const overlays = signal(0)
 
-/** Right pane: collapsed by default; after that, whatever the user (or the agent showing something) last left it as, per task. */
+/** Right pane: collapsed by default; after that, whatever the user (or the agent showing something) last left it as, per chat. */
 export const paneOpen = signal(false)
 
 const PANE_KEY = (thread: string) => `pengy.pane.${thread}`
 let paneThread: string | null = null
 
-/** Switch the pane to a task: show it the way that task was left, or collapsed if it never was opened. */
+/** Switch the pane to a chat: show it the way that chat was left, or collapsed if it never was opened. */
 export function focusPane(thread: string | null) {
   if (thread === paneThread) return
   paneThread = thread
@@ -62,7 +62,7 @@ export function focusPane(thread: string | null) {
   if (open) autoCloseSidebar()
 }
 
-/** Open or collapse a task's pane and remember it. Only the task on screen changes what is drawn. */
+/** Open or collapse a chat's pane and remember it. Only the chat on screen changes what is drawn. */
 export function setPane(thread: string | null, open: boolean) {
   if (!thread) return
   try {

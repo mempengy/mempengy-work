@@ -450,7 +450,7 @@ export async function moveThread(id: string, projectId: string | null) {
   }
 }
 
-/** Moving a task to another workspace takes it out of its project. */
+/** Moving a chat to another workspace takes it out of its project. */
 export async function moveThreadWorkspace(id: string, workspaceId: string | null) {
   await guarded(invoke('threads:moveWorkspace', id, workspaceId))
   await refreshThreads()

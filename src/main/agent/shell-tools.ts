@@ -82,7 +82,7 @@ export function shellTools(deps: ShellToolDeps) {
       async (input: ShellCommandArgs, cfg: any): Promise<string> => {
         const threadId = cfg?.configurable?.thread_id
         const cwd = cfg?.configurable?.workspace ?? (threadId ? deps.rootOf(String(threadId)) : null)
-        if (!cwd) return 'Error: This task has no working folder.'
+        if (!cwd) return 'Error: This chat has no working folder.'
         if (!input.command || typeof input.command !== 'string') return 'Error: Command must be a non-empty string.'
 
         const sandbox = deps.getSandboxSettings()

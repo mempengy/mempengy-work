@@ -27,7 +27,7 @@ export interface JobToolPolicy {
 }
 
 /**
- * Long commands that outlive one tool call: a build, a dev server, a test run. The command runs in the task's folder
+ * Long commands that outlive one tool call: a build, a dev server, a test run. The command runs in the chat's folder
  * inside the configured sandbox. Output is read in pieces, by offset, so a chatty job never floods the conversation.
  */
 export function jobTools(jobs: JobManager, rootOf: (threadId: string) => string | null, policy: JobToolPolicy = {}) {
@@ -35,7 +35,7 @@ export function jobTools(jobs: JobManager, rootOf: (threadId: string) => string 
     tool(safe(async (input: { command: string; name?: string; network?: boolean; unsandboxed?: boolean }, cfg) => {
       const t = threadOf(cfg)
       const cwd = rootOf(t)
-      if (!cwd) throw new Error('This task has no working folder.')
+      if (!cwd) throw new Error('This chat has no working folder.')
       const sandbox = policy.getSandboxSettings?.() ?? DEFAULT_SANDBOX_SETTINGS
       const permissionMode = policy.getPermissionMode?.() ?? 'ask'
       const callId = String(cfg?.toolCall?.id ?? `bash-${Date.now()}`)
@@ -61,19 +61,19 @@ export function jobTools(jobs: JobManager, rootOf: (threadId: string) => string 
       const t = threadOf(cfg)
       if (job_id) {
         const j = jobs.get(job_id)
-        if (!j || j.threadId !== t) throw new Error('No such job in this task.')
+        if (!j || j.threadId !== t) throw new Error('No such job in this chat.')
         return line(j)
       }
       const l = jobs.list(t)
-      return l.length ? l.map(line).join('\n') : 'No background jobs in this task.'
+      return l.length ? l.map(line).join('\n') : 'No background jobs in this chat.'
     }), {
       name: 'bash_status',
-      description: 'Status of one background job, or of all this task\'s jobs when job_id is left out.',
+      description: 'Status of one background job, or of all this chat\'s jobs when job_id is left out.',
       schema: z.object({ job_id: z.string().optional() })
     }),
     tool(safe(async ({ job_id, from }, cfg) => {
       const j = jobs.get(job_id)
-      if (!j || j.threadId !== threadOf(cfg)) throw new Error('No such job in this task.')
+      if (!j || j.threadId !== threadOf(cfg)) throw new Error('No such job in this chat.')
       const o = jobs.output(job_id, from ?? 0)
       const text = o.text.length > 20_000 ? '...' + o.text.slice(-20_000) : o.text
       return `${o.skipped ? `[${o.skipped} earlier bytes were dropped]\n` : ''}${text || '(no new output)'}\n[status: ${j.status}${j.exitCode !== null ? `, exit ${j.exitCode}` : ''}; next offset ${o.next}]`
@@ -84,7 +84,7 @@ export function jobTools(jobs: JobManager, rootOf: (threadId: string) => string 
     }),
     tool(safe(async ({ job_id }, cfg) => {
       const j = jobs.get(job_id)
-      if (!j || j.threadId !== threadOf(cfg)) throw new Error('No such job in this task.')
+      if (!j || j.threadId !== threadOf(cfg)) throw new Error('No such job in this chat.')
       jobs.kill(job_id)
       return `Stopping job ${job_id}.`
     }), {

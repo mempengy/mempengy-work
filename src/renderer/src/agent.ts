@@ -81,7 +81,7 @@ function drainQueue(id: string) {
   void sendTo(id, n.item.text, n.item.attachments)
 }
 
-/** Queue a message for the active task. Returns false when the queue is full. */
+/** Queue a message for the active chat. Returns false when the queue is full. */
 export function queueMessage(text: string, attachments: Attachment[] = []): boolean {
   const id = activeId.value
   if (!id || (!text.trim() && !attachments.length)) return true

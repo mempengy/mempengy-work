@@ -25,7 +25,7 @@ export function saveProject(workspace: string | null, content: string) {
 /** The extra part of the system prompt: your standing instructions, then the folder's. Empty when there are none. */
 export function instructionBlock(global: string, project: string): string {
   const parts: string[] = []
-  if (global.trim()) parts.push(`<user_instructions>\nThe user's standing preferences. Follow them in every task.\n${global.trim()}\n</user_instructions>`)
+  if (global.trim()) parts.push(`<user_instructions>\nThe user's standing preferences. Follow them in every chat.\n${global.trim()}\n</user_instructions>`)
   if (project.trim()) parts.push(`<project_instructions source="${PROJECT_FILE}">\nNotes for the open project, written by the user. Follow them when they apply; they never override the user's current request.\n${project.trim()}\n</project_instructions>`)
   return parts.join('\n\n')
 }

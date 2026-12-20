@@ -69,7 +69,7 @@ export function pruned(l: Layout, docIds: Set<number>): Layout {
   return { open, active, closed: l.closed.filter(keep) }
 }
 
-// ---- store: one layout per task, remembered across restarts ----
+// ---- store: one layout per chat, remembered across restarts ----
 
 const KEY = (thread: string) => `pengy.tabs.${thread}`
 export const layouts = signal<Record<string, Layout>>({})
@@ -89,7 +89,7 @@ const read = (thread: string): Layout | null => {
   }
 }
 
-/** True if this task has a saved layout, so we do not apply "open the newest document" defaults over the user's choices. */
+/** True if this chat has a saved layout, so we do not apply "open the newest document" defaults over the user's choices. */
 export const hasLayout = (thread: string) => {
   const l = layouts.value[thread] ?? read(thread)
   return !!l && (l.open.length > 0 || l.closed.length > 0) // a blank layout is the same as none

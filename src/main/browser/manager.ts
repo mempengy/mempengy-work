@@ -11,12 +11,12 @@ interface Entry {
 }
 
 /**
- * Owns every browser tab. A tab belongs to one task, so an agent can only see and drive its own task's tabs.
+ * Owns every browser tab. A tab belongs to one chat, so an agent can only see and drive its own chat's tabs.
  * Each tab is its own native view; only the one in the pane's slot is visible.
  */
 export class BrowserManager {
   private tabs = new Map<string, Entry>()
-  private current = new Map<string, string>() // task -> the tab the agent or user used last
+  private current = new Map<string, string>() // chat -> the tab the agent or user used last
   private shown: string | null = null
   private busyN = new Map<string, number>() // tab -> agent calls in flight
   private controlled = new Set<string>() // tabs the user has taken over
@@ -43,7 +43,7 @@ export class BrowserManager {
   /** Create a tab, or return the existing one with that id. A url is only loaded when the tab is created. */
   open(threadId: string, id: string = `b_${randomUUID().slice(0, 6)}`, url?: string, byAgent = false): BrowserTabInfo {
     if (this.tabs.has(id)) {
-      if (this.tabs.get(id)!.threadId !== threadId) throw new Error('That tab belongs to another task.')
+      if (this.tabs.get(id)!.threadId !== threadId) throw new Error('That tab belongs to another chat.')
       return this.info(id)
     }
     if (this.list(threadId).length >= MAX_TABS_PER_TASK) throw new Error(`Too many browser tabs (max ${MAX_TABS_PER_TASK}). Close one first.`)
@@ -103,7 +103,7 @@ export class BrowserManager {
   use(threadId: string, id?: string): { id: string; svc: BrowserService } {
     if (id) {
       const t = this.tabs.get(id)
-      if (!t || t.threadId !== threadId) throw new Error(`There is no browser tab "${id}" in this task. Call browser_list_tabs.`)
+      if (!t || t.threadId !== threadId) throw new Error(`There is no browser tab "${id}" in this chat. Call browser_list_tabs.`)
       this.current.set(threadId, id)
       return { id, svc: t.svc }
     }

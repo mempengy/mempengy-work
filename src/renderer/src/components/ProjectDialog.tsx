@@ -128,7 +128,7 @@ export function ProjectDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={project ? 'Project settings' : 'New project'}
-      description="Projects group related tasks, share instructions, and can optionally link to a folder on disk."
+      description="Projects group related chats, share instructions, and can optionally link to a folder on disk."
     >
       <form onSubmit={submit} class="space-y-4">
         <div>
@@ -183,7 +183,7 @@ export function ProjectDialog({
           <label class="mb-1.5 block text-xs font-medium text-muted-foreground">Project instructions</label>
           <textarea
             class={`${inputCls} h-28 resize-y`}
-            placeholder="Optional context, conventions, or rules that apply to every task in this project…"
+            placeholder="Optional context, conventions, or rules that apply to every chat in this project…"
             value={instructions}
             onInput={(e) => setInstructions((e.target as HTMLTextAreaElement).value)}
           />

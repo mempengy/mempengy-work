@@ -23,7 +23,7 @@ const safe = (f: (a: any, cfg: any) => unknown) => async (a: any, cfg: any): Pro
   }
 }
 
-const idArg = z.number().optional().describe('Artifact id from artifact_list. Required when the task has more than one artifact.')
+const idArg = z.number().optional().describe('Artifact id from artifact_list. Required when the chat has more than one artifact.')
 
 const flowNodeArg = z.object({
   id: z.string().describe('Unique node id'),
@@ -47,7 +47,7 @@ const a2uiComponentArg = z.object({
   action: z.string().optional().describe('Optional action name for interactive controls (e.g. Button)')
 })
 
-/** Tools for the task's artifacts: markdown documents (`doc`), interactive React Flow graphs (`flow`), declarative A2UI surfaces (`a2ui`), and sandboxed HTML/CSS mockups (`html`). A task can hold several. */
+/** Tools for the chat's artifacts: markdown documents (`doc`), interactive React Flow graphs (`flow`), declarative A2UI surfaces (`a2ui`), and sandboxed HTML/CSS mockups (`html`). A chat can hold several. */
 export function artifactTools(store: ArtifactStore, comments: CommentStore, resourceThreadId: (threadId: string) => string = (id) => id) {
   const titles = (t: string) => new Map(store.list(t).map((d) => [d.id, d.title]))
   const taskOf = (cfg: any) => threadOf(cfg, resourceThreadId)
@@ -64,7 +64,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
     }), {
       name: 'artifact_create',
       description:
-        'Create an artifact, the deliverable the user reads and edits beside the chat (a report, brief, plan, summary), in GitHub-flavored Markdown: headings, lists, tables, code blocks, bold. Inside docs, draw inline diagrams (flowcharts, sequence, ER, state, class, Gantt) with fenced ```mermaid code blocks. Small contextual visuals never go into docs or chat as fenced code: show one in chat with a2ui_show, and put one inside a doc by creating it with a2ui_create (or a2ui_show plus a2ui_create) and placing [[a2ui:<id>|<title>]] on its own line. For standalone artifacts: use flow_create for pan/zoom node-and-edge diagrams (link with [[flow:<id>|<title>]]), a2ui_create for standalone structured visual artifacts/wireframes (link with [[a2ui:<id>|<title>]]), and html_create for standalone Canvases (bespoke freeform visual designs/prototypes rendered in a sandboxed iframe; link with [[html:<id>|<title>]]). In chat, link documents with [[doc:<id>|<title>]] and visuals with their matching marker on its own line; these render as compact clickable links. The same visual markers inside documents render as preview cards. Use artifact_create for substantial written output instead of pasting it in chat. A task can have several artifacts: a new title makes a new one, and a title that already exists for the same kind (doc/flow/a2ui/html) replaces that artifact. Prefer artifact_edit for small changes. For anything longer than a couple of sections, pass an outline instead of markdown: the document appears with every section marked pending, and you then write each section with artifact_section so the user watches it take shape.',
+        'Create an artifact, the deliverable the user reads and edits beside the chat (a report, brief, plan, summary), in GitHub-flavored Markdown: headings, lists, tables, code blocks, bold. Inside docs, draw inline diagrams (flowcharts, sequence, ER, state, class, Gantt) with fenced ```mermaid code blocks. Small contextual visuals never go into docs or chat as fenced code: show one in chat with a2ui_show, and put one inside a doc by creating it with a2ui_create (or a2ui_show plus a2ui_create) and placing [[a2ui:<id>|<title>]] on its own line. For standalone artifacts: use flow_create for pan/zoom node-and-edge diagrams (link with [[flow:<id>|<title>]]), a2ui_create for standalone structured visual artifacts/wireframes (link with [[a2ui:<id>|<title>]]), and html_create for standalone Canvases (bespoke freeform visual designs/prototypes rendered in a sandboxed iframe; link with [[html:<id>|<title>]]). In chat, link documents with [[doc:<id>|<title>]] and visuals with their matching marker on its own line; these render as compact clickable links. The same visual markers inside documents render as preview cards. Use artifact_create for substantial written output instead of pasting it in chat. A chat can have several artifacts: a new title makes a new one, and a title that already exists for the same kind (doc/flow/a2ui/html) replaces that artifact. Prefer artifact_edit for small changes. For anything longer than a couple of sections, pass an outline instead of markdown: the document appears with every section marked pending, and you then write each section with artifact_section so the user watches it take shape.',
       schema: z.object({
         title: z.string().describe('Short document title'),
         markdown: z.string().optional().describe('The full document in Markdown. Omit when giving an outline.'),
@@ -225,7 +225,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
       return l.length ? l.map((d) => `#${d.id} [${d.kind}] "${d.title}" (version ${d.version})`).join('\n') : 'There are no artifacts yet.'
     }), {
       name: 'artifact_list',
-      description: 'List this task\'s artifacts with their ids, kinds (doc, flow, a2ui, or html), and titles.',
+      description: 'List this chat\'s artifacts with their ids, kinds (doc, flow, a2ui, or html), and titles.',
       schema: z.object({})
     }),
     tool(safe(async ({ artifact_id }, cfg) => {
@@ -252,7 +252,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
       return comments.describeOpen(t, titles(t))
     }), {
       name: 'artifact_comments',
-      description: 'List the open comment threads on all of this task\'s artifacts: thread id, which artifact, the quoted text each is about, and the conversation. Check this when the user mentions a comment.',
+      description: 'List the open comment threads on all of this chat\'s artifacts: thread id, which artifact, the quoted text each is about, and the conversation. Check this when the user mentions a comment.',
       schema: z.object({})
     }),
     tool(safe(async ({ id, text }, cfg) => {
