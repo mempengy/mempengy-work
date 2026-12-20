@@ -10,6 +10,7 @@ export function QuoteOnSelect({ root, onAdd }: { root: { current: HTMLElement | 
   const parentBusy = ['running', 'approval'].includes(stateOf(activeId.value).status)
   useEffect(() => {
     let pointerStartedInsideRoot = false
+    let pointerSelecting = false
     const clearRootSelection = () => {
       const el = root.current
       const selection = window.getSelection()
@@ -20,13 +21,20 @@ export function QuoteOnSelect({ root, onAdd }: { root: { current: HTMLElement | 
       if (target instanceof Element && target.closest('[data-quote-popover]')) return
       const el = root.current
       pointerStartedInsideRoot = !!el && target instanceof Node && el.contains(target)
-      if (!pointerStartedInsideRoot) {
+      pointerSelecting = pointerStartedInsideRoot
+      if (pointerStartedInsideRoot) {
+        setPos(null)
+      } else {
         clearRootSelection()
         setPos(null)
       }
     }
     const onPointerUp = () => {
-      if (pointerStartedInsideRoot) return
+      if (pointerStartedInsideRoot) {
+        pointerSelecting = false
+        requestAnimationFrame(read)
+        return
+      }
       requestAnimationFrame(() => {
         if (!pointerStartedInsideRoot) {
           clearRootSelection()
@@ -38,6 +46,7 @@ export function QuoteOnSelect({ root, onAdd }: { root: { current: HTMLElement | 
       const s = window.getSelection()
       const el = root.current
       const keyboardSelection = !!el && el.contains(document.activeElement)
+      if (pointerSelecting) return setPos(null)
       if (!pointerStartedInsideRoot && !keyboardSelection) return setPos(null)
       if (!s || s.isCollapsed || !el || !el.contains(s.anchorNode) || !el.contains(s.focusNode)) return setPos(null)
       const text = s.toString().trim()
@@ -79,7 +88,7 @@ export function QuoteOnSelect({ root, onAdd }: { root: { current: HTMLElement | 
         window.getSelection()?.removeAllRanges()
         setPos(null)
       }}>
-        <MessageSquarePlus size={13} /> Side chat
+        <MessageSquarePlus size={13} /> Ask in side chat
       </button>
     </div>
   )
