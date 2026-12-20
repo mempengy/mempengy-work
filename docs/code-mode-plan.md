@@ -1,6 +1,21 @@
 # Coding mode (ROADMAP item 7: Mempengy Code)
 
-A second mode beside Work, set per thread. It is a preset of the existing harness plus a few new tools, not a second harness.
+A second mode beside Work. It is an app-wide switch (Work or Code, like Claude Desktop): each mode has its own chats and projects, and both share the same workspaces. It is a preset of the existing harness plus a few new tools, not a second harness. A code project and its chats must have a linked folder.
+
+## Status (updated 20 Dec 2026)
+
+| Done | Notes |
+|---|---|
+| Mode plumbing | `threads.mode` and `projects.mode`, app-wide switch, per-mode sidebar and starters, `agentKey` includes mode, `codingPrompt` |
+| Search | `search` and `find_files` behind `SearchBackend`; ripgrep bundled through `@vscode/ripgrep` (platform package), Node fallback |
+| Editing | `multi_edit`, read-before-write stale guard, no writes inside `.git`, sensitive files (`.env`, workflows, `package.json`, `.pengy/`) ask in Edits mode |
+| Git | Read tools (`git_status`, `git_diff`, `git_log`, `git_show`, `git_blame`); gated write tools `git_add`, `git_commit`, `git_switch` (hooks off, no push, reset or force) |
+| Verify loop | `run_checks` (detected or `.pengy/checks.json`); a bracketed type or syntax note on the edited file after every edit (project `tsc` or Python syntax, in the sandbox) |
+| Permissions | Per-project command allowlist ("Always allow `npm test`"), plan mode with `exit_plan` approval, code projects with chats cannot be deleted |
+| Artifacts | Kept in code chats (docs, flows, mermaid, Word and Excel), so the agent can write design docs and reports |
+| UI | Branch badge in the header; Files tab lists uncommitted changes against HEAD, with diffs |
+
+**Left:** hypergrep (eval first, then bundle), a Code-mode model setting, harness profiles per model, parallel subagents in worktrees, viewer and editor split experiment, ACP spike, third-party notices, packaging (unpack the ripgrep binary from the asar).
 
 ## Already in place
 
@@ -17,10 +32,10 @@ A second mode beside Work, set per thread. It is a preset of the existing harnes
 ## Mode plumbing
 
 1. Add `mode: 'work' | 'code'` to the `threads` table (drizzle migration), `RunOptions`, `AgentBlueprint` and `agentKey`.
-2. `service.ts` picks the tool set by mode. Work keeps today's tools. Code gets shell, jobs, search, git, checks, browser and MCP, and drops artifact, doc and a2ui tools.
-3. `prompts.ts` gets a `codingPrompt`: plan, edit, verify; minimal diffs; honest reporting; no mention of artifacts.
-4. `interruptFor(mode, permission)` returns a code-specific set (adds `git_commit` and similar).
-5. Worktree per thread when the project folder is a git repo (decision below).
+2. `modes.ts` picks the tool set by mode. Work keeps today's tools. Code gets all of them plus search, git, checks and plan tools; artifact, doc, flow and Office tools stay so the agent can write deliverables outside the repo.
+3. `prompts.ts` gets a `codingPrompt`: plan, edit, verify; minimal diffs; honest reporting; repo files with `write_file`, other deliverables as artifacts.
+4. `interruptFor(mode, ..., allowed)` covers the code tools (git writes, `run_checks`, file edits) and honors the per-project allowlist.
+5. Worktree per thread when the project folder is a git repo (decision below; not built).
 
 ## Search: pluggable backend, hypergrep preferred, ripgrep fallback
 
@@ -41,7 +56,7 @@ Hypergrep (Rust daemon: indexed text search, live code graph, compressed results
 Native LSP with diagnostics after edits is now common in other harnesses. Vendor and CircleCI measurements show fewer tokens than grep and read (the larger figures are self-published, input tokens only). Hypergrep's graph covers some of this, but diagnostics need a language server.
 
 - Add `symbols`, `definition`, `references` and `diagnostics` to the `SearchBackend` interface, backed by language servers when available and by hypergrep or tree-sitter otherwise.
-- Return diagnostics in the `edit_file` and `multi_edit` result, so the agent sees breakage right away.
+- Return diagnostics in the `edit_file` and `multi_edit` result, so the agent sees breakage right away. **Built a first version without language servers:** TypeScript 7 is the native compiler with no JS language-service API, so the edit result gets the edited file's problems from a sandboxed run of the project's own `tsc`, or `py_compile` for Python. It runs only where the chat may run commands unasked, and is skipped for projects whose check takes over 15 seconds. Symbols, definition and references still need real servers.
 - Start with TypeScript and Python. Servers run in the same sandbox profile as the search daemon.
 - Before committing to bundling language servers, test on one of our own repos. No independent benchmark of post-edit diagnostics was found.
 
@@ -54,17 +69,17 @@ Native LSP with diagnostics after edits is now common in other harnesses. Vendor
 ## Other tools
 
 - **Edit quality:** fail loudly on non-unique or stale matches; `multi_edit` (atomic, several edits per file); read-before-write guard so a user edit during a run is never overwritten.
-- **Git:** read tools `git_status`, `git_diff`, `git_log`, `git_blame`; gated write tools `git_commit`, `git_branch`, `git_checkout`. Push and PR go through `gh` in the shell, behind approval and `network: true`.
+- **Git:** read tools `git_status`, `git_diff`, `git_log`, `git_show`, `git_blame`; gated write tools `git_add`, `git_commit`, `git_switch` (done). Push and PR go through `gh` in the shell, behind approval and `network: true`.
 - **Verification loop:** project-level test, lint and typecheck commands (auto-detected from `package.json`, `pyproject.toml` and similar); `run_checks` tool that runs them in the sandbox and returns parsed failures; prompt rule to run checks after edits and not claim done while they fail; dev-server job with a detected port that the browser pane can open.
-- **Permissions:** command allowlist by prefix (`npm test`, `git status`); network limited to package registries; plan mode (read-only tools, ends in an `exit_plan` approval card, starting from `PlanCard.tsx`); higher job limit and `bash` timeout for builds.
-- **Safety (from the auto-mode critiques):** keep the deterministic sandbox as the main control; a model classifier is at most an extra layer. Apply path rules to every file write, not only shell commands, because file edits can bypass a shell-focused check. Never let an approval answer add or remove allow or deny rules; rules change only in Settings. Tool output stays untrusted data; consider a cheap injection screen for web and MCP results later.
+- **Permissions:** command allowlist by prefix, stored per project (done); plan mode (done: per-chat toggle, a guard refuses changing tools, `exit_plan` asks through the question card); network limited to package registries (not built); higher job limit and `bash` timeout for builds (not built).
+- **Safety (from the auto-mode critiques):** keep the deterministic sandbox as the main control; a model classifier is at most an extra layer. Path rules apply to every file write, not only shell commands, because file edits can bypass a shell-focused check (done). Never let an approval answer add or remove allow or deny rules; rules change only in Settings. Tool output stays untrusted data; consider a cheap injection screen for web and MCP results later.
 - **Context:** auto-load `AGENTS.md` or `CLAUDE.md` plus a small repo map. Let the agent propose additions to project instructions, with approval (like `memory_save`). Check that summarization and spilling cope with big search and test output.
 - **Subagents:** `explorer` (read-only, cheap model) and `reviewer`, next to `researcher`. Allow several to run in the background in parallel, each in its own worktree when they write files (this is what makes worktrees worth offering).
 - **Later:** Agent Control Protocol is shipping in several harnesses; spike it with roadmap item 3 (remote workspace) and for editors hosting the agent.
 
 ## UI
 
-Mode switch at thread creation. Code layout: file tree, diff-first right pane (reuse `FilesTab`, `DiffView`, `TurnDiffTab`), jobs tab, terminal-style tool cards, branch or worktree badge.
+App-wide Work and Code switch in the sidebar. Code layout: branch badge in the header (done), uncommitted changes against HEAD at the top of the Files tab (done, reuses `DiffView`), jobs tab. Not built: a dedicated Changes tab, per-file line counts, terminal-style tool cards, a worktree badge.
 
 ## Order
 
@@ -82,6 +97,6 @@ Mode switch at thread creation. Code layout: file tree, diff-first right pane (r
 ## Open decisions
 
 - Worktrees: opt-in per thread (toggle at creation, default off). Offer it when another running thread uses the same folder. Snapshots already give undo, and a worktree costs disk and dependency installs.
-- Models: users choose in Settings, a Code-mode default model and an `explorer` model, falling back to the thread's model when unset.
+- Models (Settings; being built): users choose in Settings, a Code-mode default model and an `explorer` model, falling back to the thread's model when unset.
 - ROADMAP item 3 (remote workspace): route all file, shell and search calls through one backend interface now, so a remote backend can replace it later. `SandboxProvider` is already close to that.
 - Hypergrep license: MIT allows bundling. Before shipping, check the repo's LICENSE file (not only the README badge) and its dependencies' licenses, include the copyright and license text in the app's third-party notices, and do the same for ripgrep.
