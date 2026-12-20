@@ -9,9 +9,36 @@ export function QuoteOnSelect({ root, onAdd }: { root: { current: HTMLElement | 
   const [pos, setPos] = useState<{ x: number; y: number; text: string; userIndex?: number; label: string } | null>(null)
   const parentBusy = ['running', 'approval'].includes(stateOf(activeId.value).status)
   useEffect(() => {
+    let pointerStartedInsideRoot = false
+    const clearRootSelection = () => {
+      const el = root.current
+      const selection = window.getSelection()
+      if (el && selection && (el.contains(selection.anchorNode) || el.contains(selection.focusNode))) selection.removeAllRanges()
+    }
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target
+      if (target instanceof Element && target.closest('[data-quote-popover]')) return
+      const el = root.current
+      pointerStartedInsideRoot = !!el && target instanceof Node && el.contains(target)
+      if (!pointerStartedInsideRoot) {
+        clearRootSelection()
+        setPos(null)
+      }
+    }
+    const onPointerUp = () => {
+      if (pointerStartedInsideRoot) return
+      requestAnimationFrame(() => {
+        if (!pointerStartedInsideRoot) {
+          clearRootSelection()
+          setPos(null)
+        }
+      })
+    }
     const read = () => {
       const s = window.getSelection()
       const el = root.current
+      const keyboardSelection = !!el && el.contains(document.activeElement)
+      if (!pointerStartedInsideRoot && !keyboardSelection) return setPos(null)
       if (!s || s.isCollapsed || !el || !el.contains(s.anchorNode) || !el.contains(s.focusNode)) return setPos(null)
       const text = s.toString().trim()
       if (!text) return setPos(null)
@@ -20,12 +47,19 @@ export function QuoteOnSelect({ root, onAdd }: { root: { current: HTMLElement | 
       const r = s.getRangeAt(0).getBoundingClientRect()
       setPos({ x: Math.min(Math.max(r.left + r.width / 2, 60), window.innerWidth - 60), y: Math.min(Math.max(r.bottom + 8, 56), window.innerHeight - 56), text, userIndex: source?.dataset.sideChatIndex ? Number(source.dataset.sideChatIndex) : undefined, label: source?.dataset.sideChatLabel || 'Chat history' })
     }
+    document.addEventListener('pointerdown', onPointerDown, true)
+    document.addEventListener('pointerup', onPointerUp, true)
     document.addEventListener('selectionchange', read)
-    return () => document.removeEventListener('selectionchange', read)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true)
+      document.removeEventListener('pointerup', onPointerUp, true)
+      document.removeEventListener('selectionchange', read)
+    }
   }, [])
   if (!pos) return null
   return (
     <div
+      data-quote-popover
       class="enter-soft fixed z-40 flex items-center gap-1 rounded-lg border bg-popover px-1.5 py-1.5 text-xs font-medium shadow-lg"
       style={{ left: pos.x, top: pos.y, transform: 'translateX(-50%)' }}
       onMouseDown={(e) => e.preventDefault()}
