@@ -46,6 +46,11 @@ export function A2UISurfaceView({ code, onAction, inline, className }: Props) {
   const [tabState, setTabState] = useState<Record<string, number>>({})
   const [lastAction, setLastAction] = useState<string | null>(null)
 
+  const byId = useMemo(
+    () => new Map((parsed.surface?.components ?? []).map((c) => [c.id, c])),
+    [parsed.surface]
+  )
+
   useEffect(() => {
     setData(parsed.surface?.data ?? {})
     setTabState({})
@@ -66,7 +71,6 @@ export function A2UISurfaceView({ code, onAction, inline, className }: Props) {
     )
   }
 
-  const byId = new Map(parsed.surface.components.map((c) => [c.id, c]))
   const updateValue = (path: string | null, nextVal: unknown) => {
     if (!path) return
     setData((prev) => setAtPath(prev, path, nextVal))

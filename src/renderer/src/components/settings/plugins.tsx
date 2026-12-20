@@ -1,5 +1,5 @@
 import { AlertCircle, Check, ChevronDown, ExternalLink, Puzzle, RotateCw, Search, Store } from 'lucide-preact'
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useMemo, useState } from 'preact/hooks'
 import { type CatalogPlugin, type InstalledPlugin, type PluginPreview, type PluginsState } from '../../../../shared/ipc'
 import { ago } from '@/state'
 import { cn } from '@/lib/utils'
@@ -189,6 +189,18 @@ export function Plugins({ tab, onTabChange }: { tab: 'discover' | 'installed'; o
   const addMkt = async (value: string) => {
     if (await call('add', api.plugins.addMarketplace(value))) (setInput(''), setMkts(false))
   }
+  const catalog = st?.catalog ?? []
+  const cats = useMemo(() => [...new Set(catalog.map((c) => c.category).filter(Boolean))] as string[], [catalog])
+  const needle = q.trim().toLowerCase()
+  const hits = useMemo(
+    () =>
+      catalog.filter(
+        (c) =>
+          (!cat || c.category === cat) &&
+          (!needle || `${c.name} ${c.displayName ?? ''} ${c.description} ${c.author ?? ''} ${(c.tags ?? []).join(' ')}`.toLowerCase().includes(needle))
+      ),
+    [catalog, cat, needle]
+  )
 
   if (!st) return <div class="py-6 text-center text-xs text-muted-foreground">{err || 'Loading…'}</div>
 
@@ -261,9 +273,6 @@ export function Plugins({ tab, onTabChange }: { tab: 'discover' | 'installed'; o
       </div>
     )
 
-  const cats = [...new Set(st.catalog.map((c) => c.category).filter(Boolean))] as string[]
-  const needle = q.trim().toLowerCase()
-  const hits = st.catalog.filter((c) => (!cat || c.category === cat) && (!needle || `${c.name} ${c.displayName ?? ''} ${c.description} ${c.author ?? ''} ${(c.tags ?? []).join(' ')}`.toLowerCase().includes(needle)))
   const toggle = (k: string, on: boolean) => void call('toggle', api.plugins.toggle(k, on))
   return (
     <div class="grid gap-3.5">

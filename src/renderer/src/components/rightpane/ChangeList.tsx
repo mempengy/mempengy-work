@@ -1,5 +1,5 @@
 import { ChevronRight } from 'lucide-preact'
-import { useState } from 'preact/hooks'
+import { useMemo, useState } from 'preact/hooks'
 import type { FileChange } from '../../../../shared/ipc'
 import { lineDelta } from '../../../../shared/line-diff'
 import { cn } from '@/lib/utils'
@@ -21,12 +21,13 @@ export const totalDelta = (changes: FileChange[]) => changes.reduce((t, c) => ((
 /** A list of changed files with their line counts; picking one shows its diff under it. */
 export function ChangeList({ title, changes, empty, openAll, tall }: { title?: string; changes: FileChange[]; empty?: string; openAll?: boolean; tall?: boolean }) {
   const [open, setOpen] = useState<string | null>(null)
+  const deltas = useMemo(() => changes.map((c) => lineDelta(c.before, c.after)), [changes])
   return (
     <div class="mb-3">
       {title && <div class="px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{title}</div>}
       {changes.length === 0 && empty && <div class="px-2 py-1 text-xs text-muted-foreground">{empty}</div>}
-      {changes.map((c) => {
-        const d = lineDelta(c.before, c.after)
+      {changes.map((c, i) => {
+        const d = deltas[i]
         const shown = openAll || open === c.path
         return (
           <div key={c.path}>

@@ -1,3 +1,4 @@
+import { useMemo } from 'preact/hooks'
 import hljs from 'highlight.js/lib/common'
 import ReactDiffViewer, { DiffMethod } from 'react-diff-viewer-continued'
 import type { FileChange } from '../../../../shared/ipc'
@@ -24,9 +25,9 @@ function languageOf(path: string): string | undefined {
 
 /** One file's change as lines added and removed, drawn by react-diff-viewer. */
 export function DiffView({ c, dark = document.documentElement.classList.contains('dark'), tall }: { c: FileChange; dark?: boolean; tall?: boolean }) {
-  const language = languageOf(c.path)
+  const language = useMemo(() => languageOf(c.path), [c.path])
   // Each line is coloured on its own, so a token that spans lines (a block comment) is only coloured where it begins.
-  const render = language ? (line: string) => <span dangerouslySetInnerHTML={{ __html: hljs.highlight(line, { language, ignoreIllegals: true }).value }} /> : undefined
+  const render = useMemo(() => (language ? (line: string) => <span dangerouslySetInnerHTML={{ __html: hljs.highlight(line, { language, ignoreIllegals: true }).value }} /> : undefined), [language])
   return (
     <div class={`enter-soft mx-2 mb-2 overflow-auto rounded-md border bg-muted/40 select-text ${tall ? '' : 'max-h-72'}`}>
       <ReactDiffViewer oldValue={c.before} newValue={c.after} splitView={false} useDarkTheme={dark} compareMethod={DiffMethod.LINES} extraLinesSurroundingDiff={3} renderContent={render} styles={STYLES} />

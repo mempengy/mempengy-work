@@ -20,7 +20,7 @@ import {
   Sun,
   Trash2
 } from 'lucide-preact'
-import { useState } from 'preact/hooks'
+import { useMemo, useState } from 'preact/hooks'
 import { THREAD_MODES } from '../../../shared/events'
 import type { ProjectInfo, ThreadRow, WorkspaceInfo } from '../../../shared/ipc'
 import {
@@ -56,10 +56,9 @@ import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } fr
 import { ProjectDialog, WorkspaceDialog } from './ProjectDialog'
 import { ExportDialog, exportTarget } from './ExportDialog'
 
-function TaskRow({ t, projects, workspaces, depth = 0, parentTitle }: { t: ThreadRow; projects: ProjectInfo[]; workspaces: WorkspaceInfo[]; depth?: number; parentTitle?: string }) {
+function TaskRow({ t, projects, workspaces, wsIds, depth = 0, parentTitle }: { t: ThreadRow; projects: ProjectInfo[]; workspaces: WorkspaceInfo[]; wsIds: Set<string>; depth?: number; parentTitle?: string }) {
   const active = t.id === activeId.value && appPage.value === 'chat'
   const st = states.value[t.id]?.status
-  const wsIds = new Set(workspaces.map((w) => w.id))
   const effWsId = t.workspaceId && wsIds.has(t.workspaceId) ? t.workspaceId : workspaces[0]?.id ?? null
   return (
     <div
@@ -152,21 +151,24 @@ function TaskRow({ t, projects, workspaces, depth = 0, parentTitle }: { t: Threa
 }
 
 /** Render a group of threads with forks nested under their parent (when the parent is in the same list). */
-function TaskTree({ list, projects, workspaces, allThreads }: { list: ThreadRow[]; projects: ProjectInfo[]; workspaces: WorkspaceInfo[]; allThreads: ThreadRow[] }) {
-  const inList = new Set(list.map((t) => t.id))
-  const byId = new Map(allThreads.map((t) => [t.id, t]))
-  const children = new Map<string, ThreadRow[]>()
-  const roots: ThreadRow[] = []
+function TaskTree({ list, projects, workspaces, wsIds, allThreads }: { list: ThreadRow[]; projects: ProjectInfo[]; workspaces: WorkspaceInfo[]; wsIds: Set<string>; allThreads: ThreadRow[] }) {
+  const { byId, children, roots } = useMemo(() => {
+    const inList = new Set(list.map((t) => t.id))
+    const byId = new Map(allThreads.map((t) => [t.id, t]))
+    const children = new Map<string, ThreadRow[]>()
+    const roots: ThreadRow[] = []
 
-  for (const t of list) {
-    if (t.parentId && inList.has(t.parentId)) {
-      const arr = children.get(t.parentId) ?? []
-      arr.push(t)
-      children.set(t.parentId, arr)
-    } else {
-      roots.push(t)
+    for (const t of list) {
+      if (t.parentId && inList.has(t.parentId)) {
+        const arr = children.get(t.parentId) ?? []
+        arr.push(t)
+        children.set(t.parentId, arr)
+      } else {
+        roots.push(t)
+      }
     }
-  }
+    return { byId, children, roots }
+  }, [list, allThreads])
 
   const renderNode = (t: ThreadRow, depth: number, visited: Set<string>): preact.JSX.Element => {
     if (visited.has(t.id)) return <></>
@@ -176,7 +178,7 @@ function TaskTree({ list, projects, workspaces, allThreads }: { list: ThreadRow[
     const parentTitle = t.parentId ? byId.get(t.parentId)?.title : undefined
     return (
       <div key={t.id} class="space-y-0.5">
-        <TaskRow t={t} projects={projects} workspaces={workspaces} depth={depth} parentTitle={parentTitle} />
+        <TaskRow t={t} projects={projects} workspaces={workspaces} wsIds={wsIds} depth={depth} parentTitle={parentTitle} />
         {kids.length > 0 && (
           <div class="ml-3 space-y-0.5 border-l border-border/70 pl-2.5">
             {kids.map((k) => renderNode(k, depth + 1, nextVisited))}
@@ -195,15 +197,28 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
 
   const tree = workspaceTree.value
   const workspaces = tree.workspaces
-  const activeWs = workspaces.find((w) => w.id === activeWorkspaceId.value) ?? workspaces[0] ?? null
-  const wsProjects = activeWs ? tree.projects.filter((p) => p.workspaceId === activeWs.id) : []
-  const allProjectIds = new Set(tree.projects.map((p) => p.id))
-  const wsIds = new Set(workspaces.map((w) => w.id))
-  /** Chats with no (or a dangling) workspace fall back to the first one. */
-  const effWsId = (t: ThreadRow) => (t.workspaceId && wsIds.has(t.workspaceId) ? t.workspaceId : workspaces[0]?.id ?? null)
-  const standaloneTasks = activeWs
-    ? threads.value.filter((t) => effWsId(t) === activeWs.id && (!t.projectId || !allProjectIds.has(t.projectId)))
-    : threads.value.filter((t) => !t.projectId || !allProjectIds.has(t.projectId))
+  const activeWsId = activeWorkspaceId.value
+  const allThreads = threads.value
+  const { activeWs, wsProjects, wsIds, threadsByProject, standaloneTasks } = useMemo(() => {
+    const activeWs = workspaces.find((w) => w.id === activeWsId) ?? workspaces[0] ?? null
+    const wsProjects = activeWs ? tree.projects.filter((p) => p.workspaceId === activeWs.id) : []
+    const allProjectIds = new Set(tree.projects.map((p) => p.id))
+    const wsIds = new Set(workspaces.map((w) => w.id))
+    /** Chats with no (or a dangling) workspace fall back to the first one. */
+    const effWsId = (t: ThreadRow) => (t.workspaceId && wsIds.has(t.workspaceId) ? t.workspaceId : workspaces[0]?.id ?? null)
+    const byProject = new Map<string, ThreadRow[]>()
+    const standalone: ThreadRow[] = []
+    for (const t of allThreads) {
+      if (t.projectId && allProjectIds.has(t.projectId)) {
+        const arr = byProject.get(t.projectId) ?? []
+        arr.push(t)
+        byProject.set(t.projectId, arr)
+      } else if (!activeWs || effWsId(t) === activeWs.id) {
+        standalone.push(t)
+      }
+    }
+    return { activeWs, wsProjects, wsIds, threadsByProject: byProject, standaloneTasks: standalone }
+  }, [tree, activeWsId, allThreads])
   const noneKey = `__none__:${activeWs?.id ?? 'default'}`
   const collapsed = collapsedProjects.value
 
@@ -328,7 +343,7 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
 
           <nav class="scroll-y mt-1 flex-1 space-y-2 px-2 pb-2">
             {wsProjects.map((p) => {
-              const pThreads = threads.value.filter((t) => t.projectId === p.id)
+              const pThreads = threadsByProject.get(p.id) ?? []
               const isCollapsed = !!collapsed[p.id]
               return (
                 <div key={p.id}>
@@ -386,7 +401,7 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
                   </div>
                   {!isCollapsed && (
                     <div class="mt-0.5 space-y-0.5 pl-1">
-                      <TaskTree list={pThreads} projects={wsProjects} workspaces={workspaces} allThreads={threads.value} />
+                      <TaskTree list={pThreads} projects={wsProjects} workspaces={workspaces} wsIds={wsIds} allThreads={allThreads} />
                       {!pThreads.length && (
                         <div class="px-2 py-1 text-xs text-muted-foreground/70">No chats yet</div>
                       )}
@@ -419,7 +434,7 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
                 </div>
                 {!collapsed[noneKey] && (
                   <div class="mt-0.5 space-y-0.5 pl-1">
-                    <TaskTree list={standaloneTasks} projects={wsProjects} workspaces={workspaces} allThreads={threads.value} />
+                    <TaskTree list={standaloneTasks} projects={wsProjects} workspaces={workspaces} wsIds={wsIds} allThreads={allThreads} />
                     {!standaloneTasks.length && (
                       <div class="px-2 py-1 text-xs text-muted-foreground/70">No chats yet</div>
                     )}

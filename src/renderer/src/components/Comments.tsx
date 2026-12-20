@@ -1,7 +1,7 @@
 import { signal } from '@preact/signals'
 import { Check, MessageSquarePlus, Quote, Send, Sparkles, Trash2, Undo2, X } from 'lucide-preact'
 import type { RefObject } from 'preact'
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { createSideChat, sendMessage, stateOf } from '@/agent'
 import { notice, settings } from '@/state'
 import { docList } from '@/docs'
@@ -195,8 +195,29 @@ const when = (t: number) => new Date(t).toLocaleString([], { month: 'short', day
 export function CommentsPanel({ id, doc, root, onJump, empty = 'Select text in the document to leave a comment.' }: { id: string | null; doc: number | null; root?: RefObject<HTMLElement | null>; onJump?: (c: Comment) => void; empty?: string }) {
   const [showResolved, setShowResolved] = useState(false)
   const all = comments.value
-  const threads = all.filter((c) => c.parentId === null && (showResolved || !c.resolved))
-  const resolvedN = all.filter((c) => c.parentId === null && c.resolved).length
+  const { threads, resolvedN, repliesByParent } = useMemo(() => {
+    const replies = new Map<number, Comment[]>()
+    const top: Comment[] = []
+    let resolved = 0
+    for (const c of all) {
+      if (c.parentId === null) {
+        if (c.resolved) resolved++
+        if (showResolved || !c.resolved) top.push(c)
+      } else {
+        const list = replies.get(c.parentId) ?? []
+        list.push(c)
+        replies.set(c.parentId, list)
+      }
+    }
+    return { threads: top, resolvedN: resolved, repliesByParent: replies }
+  }, [all, showResolved])
+  const foundById = useMemo(() => {
+    const map = new Map<number, boolean>()
+    if (!root) return map
+    const el = root.current
+    for (const t of threads) map.set(t.id, !!el && rangesFor(el, t.quote).length > 0)
+    return map
+  }, [threads, root?.current])
   const reload = () => loadComments(id, doc)
 
   const jump = (c: Comment) => {
@@ -217,8 +238,8 @@ export function CommentsPanel({ id, doc, root, onJump, empty = 'Select text in t
       <div class="scroll-y min-h-0 flex-1 space-y-2 p-2">
         {threads.length === 0 && <div class="px-2 py-6 text-center text-xs text-muted-foreground">{empty}</div>}
         {threads.map((t) => {
-          const replies = all.filter((c) => c.parentId === t.id)
-          const found = !root || (!!root.current && rangesFor(root.current, t.quote).length > 0)
+          const replies = repliesByParent.get(t.id) ?? []
+          const found = !root || (foundById.get(t.id) ?? false)
           return (
             <div
               key={t.id}

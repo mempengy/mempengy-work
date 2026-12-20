@@ -1,3 +1,4 @@
+import { useMemo } from 'preact/hooks'
 import { groupBlocks } from '@/groups'
 import type { Block, Status, TState } from '../../../../shared/transcript'
 import { assertNever } from '../../../../shared/assert-never'
@@ -68,26 +69,28 @@ interface BlocksProps {
 }
 
 export function Blocks({ st, status, onRewind, onFork, threadId, actionsFor = threadId }: BlocksProps) {
-  const lastPlanId = [...st.blocks].reverse().find((b) => b.kind === 'plan')?.id
   const busy = status === 'running' || status === 'approval'
-  const userTotal = st.blocks.filter((b) => b.kind === 'user').length
-  // The hover row sits under the last text block of each turn and acts on the whole response.
-  const turnEnds = new Map<number, { text: string; at?: number }>()
-  {
+  const { lastPlanId, userTotal, turnEnds, grouped } = useMemo(() => {
+    let planId: number | undefined
+    let users = 0
+    const ends = new Map<number, { text: string; at?: number }>()
     let texts: Extract<Block, { kind: 'text' }>[] = []
     const flush = () => {
       const last = texts[texts.length - 1]
-      if (last) turnEnds.set(last.id, { text: texts.map((t) => t.text).join('\n\n'), at: last.at })
+      if (last) ends.set(last.id, { text: texts.map((t) => t.text).join('\n\n'), at: last.at })
       texts = []
     }
     for (const b of st.blocks) {
-      if (b.kind === 'user') flush()
-      else if (b.kind === 'text') texts.push(b)
+      if (b.kind === 'plan') planId = b.id
+      if (b.kind === 'user') {
+        users++
+        flush()
+      } else if (b.kind === 'text') texts.push(b)
     }
     flush()
-  }
+    return { lastPlanId: planId, userTotal: users, turnEnds: ends, grouped: groupBlocks(st.blocks) }
+  }, [st.blocks])
   let userIdx = -1
-  const grouped = groupBlocks(st.blocks)
   return (
     <>
       {grouped.map((it, idx) => {

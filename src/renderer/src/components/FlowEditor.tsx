@@ -21,7 +21,7 @@ import {
 import dagre from '@dagrejs/dagre'
 import { signal } from '@preact/signals'
 import { createContext } from 'preact'
-import { useContext, useEffect, useRef, useState } from 'preact/hooks'
+import { useContext, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { ArrowRightLeft, Code2, Copy, Eye, GitBranch, LayoutGrid, LogIn, LogOut, Magnet, Map as MapIcon, Maximize2, Plus, Redo2, Settings2, Trash2, Undo2 } from 'lucide-preact'
 import { activeId } from '@/state'
 import { markSeen } from '@/docs'
@@ -174,6 +174,9 @@ const NODE_PALETTE: { kind: FlowNodeKind; label: string }[] = [
   { kind: 'output', label: 'Output' }
 ]
 const NODE_DRAG_TYPE = 'application/x-pengy-flow-node'
+const SNAP_GRID: [number, number] = [10, 10]
+const PRO_OPTIONS = { hideAttribution: true }
+const MINIMAP_STYLE = { width: 120, height: 80 }
 
 const ago = (t: number) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 
@@ -789,10 +792,25 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
     }
   }
 
+  const renameRef = useRef(renameNode)
+  renameRef.current = renameNode
+  const openDetailsRef = useRef(openDetails)
+  openDetailsRef.current = openDetails
   const stats = nodes.length ? `${nodes.length} nodes · ${edges.length} connections` : ''
   const status = saveError ? `Save failed: ${saveError}` : error ? 'Invalid flow data' : notice || stats || 'Interactive flow'
   const mapVisible = showMap && canvasW >= 480
-  const ctx = { editingId, rename: renameNode, stopEdit: () => { setEditingId(null); refocusCanvas() }, openDetails }
+  const ctx = useMemo(
+    () => ({
+      editingId,
+      rename: (nodeId: string, label: string) => renameRef.current(nodeId, label),
+      stopEdit: () => {
+        setEditingId(null)
+        refocusCanvas()
+      },
+      openDetails: (nodeId: string, event: MouseEvent) => openDetailsRef.current(nodeId, event)
+    }),
+    [editingId]
+  )
   const canvasMode = !showSource && !error
 
   return (
@@ -923,16 +941,16 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
             elementsSelectable
             edgesReconnectable
             snapToGrid={snap}
-            snapGrid={[10, 10]}
+            snapGrid={SNAP_GRID}
             zoomOnDoubleClick={false}
             deleteKeyCode={null}
             fitView
-            proOptions={{ hideAttribution: true }}
+            proOptions={PRO_OPTIONS}
             className={cn('bg-background', dark && 'dark')}
           >
             <Background gap={20} size={1} />
             <Controls showInteractive={false} />
-            {mapVisible && <MiniMap pannable zoomable style={{ width: 120, height: 80 }} className="!bg-card !border !rounded-md" />}
+            {mapVisible && <MiniMap pannable zoomable style={MINIMAP_STYLE} className="!bg-card !border !rounded-md" />}
           </ReactFlow>
           </NodeCtx.Provider>
         )}

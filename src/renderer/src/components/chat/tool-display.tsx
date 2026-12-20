@@ -1,5 +1,5 @@
 import { ChevronDown, FileText, Globe, Loader2, PanelRight, Sparkles, SquareTerminal, TriangleAlert, Users, Wrench } from 'lucide-preact'
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { summarize, type GroupItem } from '@/groups'
 import { activeId } from '@/state'
 import { thoughtSummary, type Block } from '../../../../shared/transcript'
@@ -140,27 +140,40 @@ export function DelegationRow({ b, threadId }: { b: Extract<Block, { kind: 'tool
   )
 }
 
+function parseArtifactCard(b: Extract<Block, { kind: 'tool' }>, names: string[]) {
+  if (!names.includes(b.name) || b.state !== 'done' || !b.output) return null
+  const idMatch = b.output.match(/#(\d+)/)
+  if (!idMatch) return null
+  const titleMatch = b.output.match(/"([^"]+)"/)
+  const title = titleMatch?.[1] ?? (typeof b.args.title === 'string' ? b.args.title : undefined)
+  return { id: Number(idMatch[1]), title }
+}
+
+const FLOW_TOOLS = ['flow_create', 'flow_update']
+const A2UI_TOOLS = ['a2ui_create', 'a2ui_update']
+const HTML_TOOLS = ['html_create', 'html_update']
+
 export function ToolCard({ b, threadId }: { b: Extract<Block, { kind: 'tool' }>; threadId?: string }) {
   if (b.name === 'task') return <DelegationRow b={b} threadId={threadId} />
   const running = b.state === 'running' || b.state === 'waiting'
-  const m = toolMeta(b.name, b.args, running)
+  const m = useMemo(() => toolMeta(b.name, b.args, running), [b.name, b.args, running])
   const [open, setOpen] = useState(false)
-  const input = toolInput(b.name, b.args)
+  const input = useMemo(() => toolInput(b.name, b.args), [b.name, b.args])
   const shell = b.name === 'bash' || b.name === 'bash_start' || b.name === 'execute'
   // A command's end is what matters (the error, the summary), so a long output keeps its tail; anything else keeps its start.
-  const output = b.output ? (b.output.length <= 2000 ? b.output : shell ? '… earlier output hidden\n' + b.output.slice(-4000) : b.output.slice(0, 2000) + '\n… (truncated)') : ''
+  const output = useMemo(
+    () => (b.output ? (b.output.length <= 2000 ? b.output : shell ? '… earlier output hidden\n' + b.output.slice(-4000) : b.output.slice(0, 2000) + '\n… (truncated)') : ''),
+    [b.output, shell]
+  )
   const hasBody = !!(input || output)
-  const parseArtifactCard = (names: string[]) => {
-    if (!names.includes(b.name) || b.state !== 'done' || !b.output) return null
-    const idMatch = b.output.match(/#(\d+)/)
-    if (!idMatch) return null
-    const titleMatch = b.output.match(/"([^"]+)"/)
-    const title = titleMatch?.[1] ?? (typeof b.args.title === 'string' ? b.args.title : undefined)
-    return { id: Number(idMatch[1]), title }
-  }
-  const flowCard = parseArtifactCard(['flow_create', 'flow_update'])
-  const a2uiCard = parseArtifactCard(['a2ui_create', 'a2ui_update'])
-  const htmlCard = parseArtifactCard(['html_create', 'html_update'])
+  const { flowCard, a2uiCard, htmlCard } = useMemo(
+    () => ({
+      flowCard: parseArtifactCard(b, FLOW_TOOLS),
+      a2uiCard: parseArtifactCard(b, A2UI_TOOLS),
+      htmlCard: parseArtifactCard(b, HTML_TOOLS)
+    }),
+    [b.name, b.state, b.output, b.args.title]
+  )
   return (
     <div class={cn(useEnter(b.id), b.sub && 'ml-5')}>
       <button
@@ -228,7 +241,23 @@ function useSettledText(value: string | undefined, minIntervalMs = 280): string 
 
 /** Uninterrupted thoughts and tool calls folded into one expandable line. Collapsed by default; user can toggle. */
 export function ActivityGroup({ items, active = false, threadId }: { items: GroupItem[]; active?: boolean; threadId?: string }) {
-  const live = items.some((it) => (it.kind === 'tool' ? it.state === 'running' || it.state === 'waiting' : it.streaming))
+  const { live, current, lastTool, hasTools, failed, summary } = useMemo(() => {
+    let cur: GroupItem | undefined
+    let last: Extract<GroupItem, { kind: 'tool' }> | undefined
+    let tools = false
+    let err = false
+    for (let i = items.length - 1; i >= 0; i--) {
+      const it = items[i]
+      const isLive = it.kind === 'tool' ? it.state === 'running' || it.state === 'waiting' : it.streaming
+      if (!cur && isLive) cur = it
+      if (it.kind === 'tool') {
+        tools = true
+        if (!last) last = it
+        if (it.state === 'error') err = true
+      }
+    }
+    return { live: !!cur, current: cur, lastTool: last, hasTools: tools, failed: err, summary: summarize(items) }
+  }, [items])
   const stayOpen = live || active
   const [open, setOpen] = useState(false)
   const listRef = useRef<HTMLDivElement>(null)
@@ -248,14 +277,10 @@ export function ActivityGroup({ items, active = false, threadId }: { items: Grou
     ro.observe(el)
     return () => ro.disconnect()
   }, [open, items.length, stayOpen])
-  const current = [...items].reverse().find((it) => (it.kind === 'tool' ? it.state === 'running' || it.state === 'waiting' : it.streaming))
-  const lastTool = [...items].reverse().find((it): it is Extract<GroupItem, { kind: 'tool' }> => it.kind === 'tool')
   const thoughtSecs = useElapsed(current?.kind === 'thought' ? current.startedAt : undefined, current?.kind === 'thought' && current.streaming)
-  const hasTools = items.some((it) => it.kind === 'tool')
-  const failed = items.some((it) => it.kind === 'tool' && it.state === 'error')
   const working = live || active
   const liveThought = live && current?.kind === 'thought' ? current : undefined
-  const liveTool = live && current?.kind === 'tool' ? toolMeta(current.name, current.args, true) : undefined
+  const liveTool = useMemo(() => (live && current?.kind === 'tool' ? toolMeta(current.name, current.args, true) : undefined), [live, current])
   const rawThoughtLabel = liveThought ? thoughtSummary(liveThought.text) ?? 'Working on it' : active && !live ? 'Working on it' : undefined
   const rawActionPeek = lastTool ? toolMeta(lastTool.name, lastTool.args, lastTool.state === 'running' || lastTool.state === 'waiting').label : undefined
   const liveThoughtLabel = useSettledText(rawThoughtLabel)
@@ -304,7 +329,7 @@ export function ActivityGroup({ items, active = false, threadId }: { items: Grou
           ) : liveToolLabel ? (
             <span key={liveToolLabel} class="ticker-in truncate">{liveToolLabel}</span>
           ) : (
-            <span key={summarize(items)} class="ticker-in truncate">{summarize(items)}</span>
+            <span key={summary} class="ticker-in truncate">{summary}</span>
           )}
         </span>
         {liveThoughtMeta && <span class="shrink-0 text-xs tabular-nums text-muted-foreground/70">{liveThoughtMeta}</span>}

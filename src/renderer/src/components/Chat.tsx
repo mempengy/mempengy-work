@@ -1,5 +1,5 @@
 import { ArrowUp, Check, ChevronDown, FileText, Folder, FolderPlus, Search, Terminal, GitFork, ListPlus, Paperclip, PanelLeft, PanelRight, Sparkles, Square, X } from 'lucide-preact'
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { addFiles, pending, releasePending, removePending } from '@/attachments'
 import { clearQuotes, quotes, removeQuote, splitQuotes, withQuotes } from '@/quotes'
 import { clearQueued, forkThread, queueMessage, queueOf, resumeQueue, rewindTo, sendMessage, stateOf, states, stopRun, unqueue } from '@/agent'
@@ -71,8 +71,17 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
 
   const running = st.status === 'running'
   const thinking = shouldShowInitialThinking(st)
-  const hasAssistant = st.blocks.some((b) => b.kind !== 'user')
-  const pendingAsk = [...st.blocks].reverse().find((b): b is Extract<Block, { kind: 'ask' }> => b.kind === 'ask' && b.status === 'pending')
+  const { hasAssistant, pendingAsk } = useMemo(() => {
+    let assistant = false
+    let ask: Extract<Block, { kind: 'ask' }> | undefined
+    for (let i = st.blocks.length - 1; i >= 0; i--) {
+      const b = st.blocks[i]
+      if (!assistant && b.kind !== 'user') assistant = true
+      if (!ask && b.kind === 'ask' && b.status === 'pending') ask = b
+      if (assistant && ask) break
+    }
+    return { hasAssistant: assistant, pendingAsk: ask }
+  }, [st.blocks])
   const asking = !!pendingAsk
   const chip = st.status === 'approval' ? (asking ? 'asking' : 'approval') : st.status === 'stopped' ? 'stopped' : st.status === 'error' ? 'error' : running ? (st.compacting ? 'summarizing' : hasAssistant ? 'working' : 'thinking') : null
   const blocked = st.status === 'approval'
@@ -308,7 +317,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
           </div>
         ) : (
           <Calm.Provider value={calmSeq}>
-          <div key={id} class="mx-auto flex max-w-3xl flex-col gap-3 px-6 pt-6 pb-[30vh]">
+          <div key={id} class="mx-auto flex max-w-3xl flex-col gap-3 px-6 pt-6 pb-[10vh]">
             <Blocks
               st={st}
               status={st.status}

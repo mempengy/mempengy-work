@@ -1,5 +1,5 @@
 import { GitCommitHorizontal } from 'lucide-preact'
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useMemo, useState } from 'preact/hooks'
 import { api } from '@/api'
 import { filesTick } from '@/agent'
 import { changedCount, useGitState } from '../chat/GitBadge'
@@ -16,9 +16,9 @@ export function ChangesTab({ threadId }: { threadId: string }) {
     void api.git.changes(threadId).then((c) => !dead && setChanges(c), () => !dead && setChanges([]))
     return () => void (dead = true)
   }, [threadId, tick])
-  if (!git) return <div class="flex h-full items-center justify-center px-8 text-center text-xs text-muted-foreground">This chat's folder is not a git repository, so there is nothing to compare against.</div>
   const list = changes ?? []
-  const total = totalDelta(list)
+  const total = useMemo(() => totalDelta(list), [changes])
+  if (!git) return <div class="flex h-full items-center justify-center px-8 text-center text-xs text-muted-foreground">This chat's folder is not a git repository, so there is nothing to compare against.</div>
   const n = changedCount(git)
   return (
     <div class="scroll-y h-full p-3">
