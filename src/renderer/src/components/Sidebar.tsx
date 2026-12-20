@@ -77,66 +77,65 @@ function TaskRow({ t, projects, workspaces, depth = 0, parentTitle }: { t: Threa
           </span>
         )}
       </span>
-      {st === 'running' ? (
-        <span class="grid size-[13px] shrink-0 place-items-center group-hover:hidden group-focus-within:hidden group-has-[[data-state=open]]:hidden" title="Working" aria-label="Working">
-          <Loader2 size={13} class="animate-spin text-primary" />
-        </span>
-      ) : st === 'approval' ? (
-        <span class="grid size-[13px] shrink-0 place-items-center group-hover:hidden group-focus-within:hidden group-has-[[data-state=open]]:hidden" title="Waiting for you" aria-label="Waiting for you">
-          <span class="size-2 animate-pulse rounded-full bg-warning" />
-        </span>
-      ) : runningJobs(t.id) > 0 ? (
-        <span class="grid size-[13px] shrink-0 place-items-center group-hover:hidden group-focus-within:hidden group-has-[[data-state=open]]:hidden" title="Background task running" aria-label="Background task running">
-          <span class="size-2 animate-pulse rounded-full bg-primary/60" />
-        </span>
-      ) : (
-        <span class="text-[11px] opacity-70 group-hover:hidden group-focus-within:hidden group-has-[[data-state=open]]:hidden">{ago(t.updatedAt)}</span>
-      )}
-      <div class="hidden items-center gap-0.5 group-hover:flex group-focus-within:flex has-[[data-state=open]]:flex" onClick={(e) => e.stopPropagation()}>
-        <Menu>
-          <MenuTrigger asChild>
-            <Button variant="ghost" size="icon-xs"
-              
-              aria-label="Chat actions"
-            >
-              <MoreHorizontal size={12} />
-            </Button>
-          </MenuTrigger>
-          <MenuContent class="w-48">
-            <MenuLabel>Move to project</MenuLabel>
-            {projects.map((p) => (
-              <MenuItem key={p.id} disabled={t.projectId === p.id} onSelect={() => void moveThread(t.id, p.id)}>
-                <Folder size={12} class="text-muted-foreground" />
-                <span class="flex-1 truncate">{p.name}</span>
-                {t.projectId === p.id && <Check size={12} class="text-primary" />}
+      <div class="relative ml-auto h-5 w-10 shrink-0">
+        {st === 'running' ? (
+          <span class="absolute inset-0 grid place-items-center opacity-70 transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 group-has-[[data-state=open]]:opacity-0" title="Working" aria-label="Working">
+            <Loader2 size={13} class="animate-spin text-primary" />
+          </span>
+        ) : st === 'approval' ? (
+          <span class="absolute inset-0 grid place-items-center opacity-70 transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 group-has-[[data-state=open]]:opacity-0" title="Waiting for you" aria-label="Waiting for you">
+            <span class="size-2 animate-pulse rounded-full bg-warning" />
+          </span>
+        ) : runningJobs(t.id) > 0 ? (
+          <span class="absolute inset-0 grid place-items-center opacity-70 transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 group-has-[[data-state=open]]:opacity-0" title="Background task running" aria-label="Background task running">
+            <span class="size-2 animate-pulse rounded-full bg-primary/60" />
+          </span>
+        ) : (
+          <span class="absolute inset-0 flex items-center justify-end text-[11px] opacity-70 transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 group-has-[[data-state=open]]:opacity-0">{ago(t.updatedAt)}</span>
+        )}
+        <div class="invisible absolute inset-y-0 right-0 flex items-center gap-0.5 opacity-0 transition-opacity group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100 has-[[data-state=open]]:visible has-[[data-state=open]]:opacity-100" onClick={(e) => e.stopPropagation()}>
+          <Menu>
+            <MenuTrigger asChild>
+              <Button variant="ghost" size="icon-xs" aria-label="Chat actions">
+                <MoreHorizontal size={12} />
+              </Button>
+            </MenuTrigger>
+            <MenuContent class="w-48">
+              <MenuLabel>Move to project</MenuLabel>
+              {projects.map((p) => (
+                <MenuItem key={p.id} disabled={t.projectId === p.id} onSelect={() => void moveThread(t.id, p.id)}>
+                  <Folder size={12} class="text-muted-foreground" />
+                  <span class="flex-1 truncate">{p.name}</span>
+                  {t.projectId === p.id && <Check size={12} class="text-primary" />}
+                </MenuItem>
+              ))}
+              <MenuItem disabled={t.projectId === null} onSelect={() => void moveThread(t.id, null)}>
+                <span class="flex-1 truncate">No project</span>
+                {t.projectId === null && <Check size={12} class="text-primary" />}
               </MenuItem>
-            ))}
-            <MenuItem disabled={t.projectId === null} onSelect={() => void moveThread(t.id, null)}>
-              <span class="flex-1 truncate">No project</span>
-              {t.projectId === null && <Check size={12} class="text-primary" />}
-            </MenuItem>
-            {workspaces.length > 1 && (
-              <>
-                <MenuSeparator />
-                <MenuLabel>Move to workspace</MenuLabel>
-                {workspaces.map((w) => (
-                  <MenuItem key={w.id} disabled={effWsId === w.id} onSelect={() => void moveThreadWorkspace(t.id, w.id)}>
-                    <Layers size={12} class="text-muted-foreground" />
-                    <span class="flex-1 truncate">{w.name}</span>
-                    {effWsId === w.id && <Check size={12} class="text-primary" />}
-                  </MenuItem>
-                ))}
-              </>
-            )}
-            <MenuSeparator />
-            <MenuItem onSelect={() => void forkThread(t.id)}>
-              <GitFork size={12} /> Fork chat
-            </MenuItem>
-            <MenuItem class="text-danger data-[highlighted]:text-danger" onSelect={() => void removeThread(t.id)}>
-              <Trash2 size={12} /> Delete chat
-            </MenuItem>
-          </MenuContent>
-        </Menu>
+              {workspaces.length > 1 && (
+                <>
+                  <MenuSeparator />
+                  <MenuLabel>Move to workspace</MenuLabel>
+                  {workspaces.map((w) => (
+                    <MenuItem key={w.id} disabled={effWsId === w.id} onSelect={() => void moveThreadWorkspace(t.id, w.id)}>
+                      <Layers size={12} class="text-muted-foreground" />
+                      <span class="flex-1 truncate">{w.name}</span>
+                      {effWsId === w.id && <Check size={12} class="text-primary" />}
+                    </MenuItem>
+                  ))}
+                </>
+              )}
+              <MenuSeparator />
+              <MenuItem onSelect={() => void forkThread(t.id)}>
+                <GitFork size={12} /> Fork chat
+              </MenuItem>
+              <MenuItem class="text-danger data-[highlighted]:text-danger" onSelect={() => void removeThread(t.id)}>
+                <Trash2 size={12} /> Delete chat
+              </MenuItem>
+            </MenuContent>
+          </Menu>
+        </div>
       </div>
     </div>
   )
