@@ -18,6 +18,9 @@ interface ShellRequest {
   runtime?: { configurable?: { thread_id?: unknown }; config?: { configurable?: { thread_id?: unknown } } }
 }
 
+/** Git commands that change the repository wait in every mode but auto. */
+const GIT_WRITES = { git_add: REVIEW, git_commit: REVIEW, git_switch: REVIEW }
+
 type Review = typeof REVIEW & { when?: (request: ShellRequest) => boolean }
 
 /**
@@ -40,9 +43,9 @@ export function interruptFor(mode: PermissionMode, external: string[] = [], sand
     const shell = { ...REVIEW, when: (request: ShellRequest) => shellNeedsApproval(sandbox, request?.toolCall?.args ?? {}, threadOf(request)) }
     // File edits run on their own, except into files that later run as commands or hold secrets.
     const file = { ...REVIEW, when: (request: ShellRequest) => sensitivePath(request?.toolCall?.args?.file_path ?? request?.toolCall?.args?.path) }
-    return { bash: shell, bash_start: shell, run_checks: shell, write_file: file, edit_file: file, multi_edit: file, memory_save: REVIEW, ...ext }
+    return { bash: shell, bash_start: shell, run_checks: shell, write_file: file, edit_file: file, multi_edit: file, ...GIT_WRITES, memory_save: REVIEW, ...ext }
   }
   // A command the user chose to always allow in this project runs without asking, as long as the sandbox is on.
   const unlessAllowed = (tool: string): Review => ({ ...REVIEW, when: (request: ShellRequest) => !(sandbox.enabled && commandAllowed(tool, request?.toolCall?.args, allowed(threadOf(request)))) })
-  return { bash: unlessAllowed('bash'), bash_start: unlessAllowed('bash_start'), run_checks: unlessAllowed('run_checks'), write_file: REVIEW, edit_file: REVIEW, multi_edit: REVIEW, write_docx: REVIEW, write_xlsx: REVIEW, memory_save: REVIEW, ...ext }
+  return { bash: unlessAllowed('bash'), bash_start: unlessAllowed('bash_start'), run_checks: unlessAllowed('run_checks'), write_file: REVIEW, edit_file: REVIEW, multi_edit: REVIEW, ...GIT_WRITES, write_docx: REVIEW, write_xlsx: REVIEW, memory_save: REVIEW, ...ext }
 }

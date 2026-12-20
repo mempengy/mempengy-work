@@ -113,3 +113,72 @@ export function gitTools(git = 'git') {
     )
   ]
 }
+
+/** A branch name the model chose: plain characters only, never something that reads as an option, and no `..` or trailing dot or slash. */
+const branchName = z
+  .string()
+  .min(1)
+  .max(100)
+  .regex(/^[A-Za-z0-9][A-Za-z0-9._/-]*$/, 'Use letters, digits, ".", "_", "-" and "/" only.')
+  .refine((s) => !s.includes('..') && !s.endsWith('/') && !s.endsWith('.') && !s.endsWith('.lock') && !s.includes('//'), 'Not a valid branch name.')
+
+/**
+ * Git tools that change the repository, kept small on purpose: stage files, commit what is staged, and switch or create a branch.
+ * There is no push, reset, rebase, stash, force or branch deletion, so nothing here can lose work or reach the network.
+ * Repository hooks stay off (see SAFE), so a hook cannot run code through these. They wait for approval in every mode but auto.
+ */
+export function gitWriteTools(git = 'git') {
+  const root = (cfg: any): string => {
+    const workspace = cfg?.configurable?.workspace
+    if (!workspace) throw new Error('This chat has no working folder.')
+    return workspace
+  }
+  const guard = (fn: (input: any, workspace: string) => Promise<string>) => async (input: any, cfg: any): Promise<string> => {
+    try {
+      return (await fn(input, root(cfg))) || '(done)'
+    } catch (e) {
+      return `Error: ${e instanceof Error ? e.message : String(e)}`
+    }
+  }
+  return [
+    tool(
+      guard(async (i: { paths: string[] }, cwd) => {
+        const paths = i.paths.map((p) => relativeTo(cwd, inWorkspace(cwd, p)))
+        const out = await runGit(cwd, ['add', '--', ...paths], git)
+        return out.startsWith('Error') ? out : `Staged: ${paths.join(', ')}\n${await runGit(cwd, ['status', '--porcelain=v1', '--branch'], git)}`
+      }),
+      {
+        name: 'git_add',
+        description: 'Stage files for the next commit. Give the paths of the files or folders to stage (use "." for everything under the project). Stage only what belongs in the commit; check git_status and git_diff first.',
+        schema: z.object({ paths: z.array(z.string().min(1)).min(1).max(100) })
+      }
+    ),
+    tool(
+      guard(async (i: { message: string; all?: boolean }, cwd) => {
+        const staged = await runGit(cwd, ['diff', '--cached', '--name-only'], git)
+        if (staged.startsWith('Error')) return staged
+        if (!i.all && !staged.trim()) return 'Error: Nothing is staged. Stage files with git_add first, or pass all: true to commit every change to tracked files.'
+        return runGit(cwd, ['commit', ...(i.all ? ['--all'] : []), '--no-verify', '-m', i.message], git)
+      }),
+      {
+        name: 'git_commit',
+        description: 'Commit the staged changes with a message (all: true also includes changes to files git already tracks, but never new files). Write a short subject line, then a blank line and a body if the change needs explaining. Repository hooks do not run. Only commit when the user asked you to.',
+        schema: z.object({ message: z.string().min(1).max(5000), all: z.boolean().optional() })
+      }
+    ),
+    tool(
+      guard((i: { branch: string; create?: boolean; from?: string }, cwd) => {
+        const name = branchName.parse(i.branch)
+        const args = ['switch', '--no-guess']
+        if (i.create) args.push('-c', name, ...(i.from ? [rev.parse(i.from)] : []))
+        else args.push(name)
+        return runGit(cwd, args, git).then((o) => (o.startsWith('Error') ? o : o.trim() || `Now on ${name}.`))
+      }),
+      {
+        name: 'git_switch',
+        description: 'Switch to an existing branch, or create a new one with create: true (from picks the starting point, default the current commit). Git refuses the switch if uncommitted changes would be overwritten; do not work around that, tell the user.',
+        schema: z.object({ branch: z.string(), create: z.boolean().optional(), from: z.string().optional() })
+      }
+    )
+  ]
+}
