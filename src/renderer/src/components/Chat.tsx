@@ -308,7 +308,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
           </div>
         ) : (
           <Calm.Provider value={calmSeq}>
-          <div key={id} class="mx-auto flex max-w-3xl flex-col gap-3 px-6 py-6">
+          <div key={id} class="mx-auto flex max-w-3xl flex-col gap-3 px-6 pt-6 pb-[30vh]">
             <Blocks
               st={st}
               status={st.status}
