@@ -1,0 +1,104 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { DatabaseSync } from 'node:sqlite'
+import { migrateDatabase } from '../../src/main/migrations'
+import { ArtifactStore } from '../../src/main/artifacts'
+
+function setup() {
+  const db = new DatabaseSync(':memory:')
+  db.exec('PRAGMA foreign_keys = ON')
+  migrateDatabase(db)
+  for (const id of ['t1', 't2']) db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES (?, 'T', 'm', 1, 1)").run(id)
+  return { db, store: new ArtifactStore(db) }
+}
+const file = (...b: number[]) => new Uint8Array(b)
+
+test('an office file is stored byte for byte and listed with its format', () => {
+  const { store } = setup()
+  const a = store.createOffice('t1', 'Q3 deck', 'pptx', file(0, 1, 2, 255), '# Q3')
+  assert.equal(a.kind, 'office')
+  assert.equal(a.format, 'pptx')
+  assert.deepEqual([...store.getBytes('t1', a.id)!], [0, 1, 2, 255])
+  assert.deepEqual(store.list('t1').map((d) => [d.kind, d.format, d.pending]), [['office', 'pptx', 0]])
+  assert.equal(store.get('t1', a.id)!.markdown, '# Q3')
+  assert.ok(!('bytes' in store.get('t1', a.id)!), 'reading the artifact does not carry the file')
+})
+
+test('creating again with the same title and format replaces the file and keeps the old one as a version', () => {
+  const { store } = setup()
+  const a = store.createOffice('t1', 'Deck', 'pptx', file(1), 'one')
+  const b = store.createOffice('t1', 'deck', 'pptx', file(2), 'two')
+  assert.equal(b.id, a.id)
+  assert.equal(b.version, 2)
+  assert.equal(store.list('t1').length, 1)
+  const [v] = store.versions('t1', a.id)
+  assert.deepEqual([...store.getBytes('t1', a.id, v.id)!], [1])
+  assert.deepEqual([...store.getBytes('t1', a.id)!], [2])
+  // Same title, other format: a different artifact.
+  assert.notEqual(store.createOffice('t1', 'Deck', 'docx', file(3), 'x').id, a.id)
+})
+
+test('restoring a version brings back that file and can itself be undone', () => {
+  const { store } = setup()
+  const a = store.createOffice('t1', 'Deck', 'pptx', file(1), 'one')
+  store.writeOffice('t1', a.id, file(2), 'two')
+  const old = store.versions('t1', a.id).find((v) => v.version === 1)!
+  const r = store.restore('t1', a.id, old.id)!
+  assert.equal(r.kind, 'office')
+  assert.deepEqual([...store.getBytes('t1', a.id)!], [1])
+  assert.equal(store.get('t1', a.id)!.markdown, 'one')
+  assert.equal(store.get('t1', a.id)!.version, 3)
+  assert.ok(store.versions('t1', a.id).some((v) => store.getBytes('t1', a.id, v.id)![0] === 2), 'the file it replaced is still there')
+})
+
+test('a user save snapshots only the first edit after an agent write', () => {
+  const { store } = setup()
+  const a = store.createOffice('t1', 'Deck', 'pptx', file(1), 'one')
+  store.saveBytes('t1', a.id, file(2), 'two')
+  store.saveBytes('t1', a.id, file(3), 'three')
+  assert.equal(store.versions('t1', a.id).length, 1)
+  assert.deepEqual([...store.getBytes('t1', a.id)!], [3])
+  store.writeOffice('t1', a.id, file(4), 'four')
+  store.saveBytes('t1', a.id, file(5), 'five')
+  // The agent write kept the user's file (3); the next user save kept the agent's (4).
+  assert.equal(store.versions('t1', a.id).length, 3)
+})
+
+test('only the newest 15 files are kept as versions', () => {
+  const { store } = setup()
+  const a = store.createOffice('t1', 'Deck', 'pptx', file(0), 'x')
+  for (let i = 1; i <= 25; i++) store.writeOffice('t1', a.id, file(i), 'x')
+  assert.equal(store.versions('t1', a.id).length, 15)
+})
+
+test('one chat cannot read or change another chat’s file', () => {
+  const { store } = setup()
+  const a = store.createOffice('t1', 'Deck', 'pptx', file(1), 'one')
+  assert.equal(store.getBytes('t2', a.id), null)
+  store.saveBytes('t2', a.id, file(9), 'hijack')
+  assert.deepEqual([...store.getBytes('t1', a.id)!], [1])
+})
+
+test('copying a chat copies the files and their versions', () => {
+  const { store } = setup()
+  const a = store.createOffice('t1', 'Deck', 'pptx', file(1), 'one')
+  store.writeOffice('t1', a.id, file(2), 'two')
+  const map = store.copyThread('t1', 't2')
+  const copy = map.get(a.id)!
+  assert.deepEqual([...store.getBytes('t2', copy)!], [2])
+  assert.equal(store.get('t2', copy)!.format, 'pptx')
+  const [v] = store.versions('t2', copy)
+  assert.deepEqual([...store.getBytes('t2', copy, v.id)!], [1])
+})
+
+test('markdown tools refuse an office file, and bad files are refused', () => {
+  const { store } = setup()
+  const a = store.createOffice('t1', 'Deck', 'pptx', file(1), 'one')
+  assert.throws(() => store.edit('t1', a.id, 'one', 'two'), /Office file/)
+  assert.throws(() => store.write('t1', a.id, undefined, 'text'), /Office file/)
+  assert.throws(() => store.create('t1', 'x', 'y', 'office'), /createOffice/)
+  store.save('t1', a.id, 'ignored')
+  assert.equal(store.get('t1', a.id)!.markdown, 'one')
+  assert.throws(() => store.createOffice('t1', 'Empty', 'docx', file(), ''), /empty/)
+  assert.equal(store.getBytes('t1', store.create('t1', 'Notes', '# hi').id), null, 'a markdown doc has no file')
+})

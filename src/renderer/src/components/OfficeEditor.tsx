@@ -1,0 +1,120 @@
+import { Suspense, lazy } from 'preact/compat'
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { activeId } from '@/state'
+import { docList } from '@/docs'
+import { api } from '@/api'
+import { Button } from './ui/button'
+import { artifactTick } from './ArtifactEditor'
+import { officeMeta } from './rightpane/tab-labels'
+import type { PaneProps, SaveState } from './office/types'
+
+// Each editor is a large download (an engine and fonts), so only the format being opened is loaded.
+const PANES = {
+  pptx: lazy(() => import('./office/PptxPane')),
+  docx: lazy(() => import('./office/DocxPane')),
+  xlsx: lazy(() => import('./office/XlsxPane'))
+}
+
+/** Set by the mounted editor: saves any unsaved changes now. */
+let flush: (() => Promise<void>) | null = null
+export const flushOffice = () => flush?.() ?? Promise.resolve()
+
+interface Loaded { bytes: Uint8Array; version: number }
+
+/**
+ * The pane for an `office` artifact. The file lives in the store; the editor opens it, autosaves the user's changes back, and reopens it
+ * when the agent replaces it. Changes the user has not saved yet are never thrown away silently: the pane offers the reload instead.
+ */
+export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) {
+  const tid = activeId.value
+  const tick = artifactTick.value
+  const meta = docList.value.find((d) => d.id === docId)
+  const [loaded, setLoaded] = useState<Loaded | null>(null)
+  const [missing, setMissing] = useState(false)
+  const [dirty, setDirty] = useState(false)
+  const [saveError, setSaveError] = useState('')
+  const saveNow = useRef<(() => Promise<void>) | null>(null)
+  const dirtyRef = useRef(false)
+
+  const open = async () => {
+    if (!tid) return
+    const [bytes, a] = await Promise.all([api.artifacts.getBytes(tid, docId), api.artifacts.get(tid, docId)])
+    if (!bytes || !a) return setMissing(true)
+    setMissing(false)
+    dirtyRef.current = false
+    setDirty(false)
+    setLoaded({ bytes, version: a.version })
+  }
+
+  // First open, and again when the agent changes the file. A save by the user does not change the version, so it never reloads itself.
+  // With unsaved edits it waits (the banner offers the choice); once they are saved it catches up. Both files stay in the version history.
+  const behind = loaded !== null && !!meta && meta.version !== loaded.version
+  useEffect(() => {
+    if (!tid) return
+    if (!loaded || (behind && !dirtyRef.current)) void open()
+  }, [tid, docId, tick, loaded === null, behind, dirty])
+
+  // The saved file goes to the store; the main process makes its text rendering from it.
+  const save = (bytes: Uint8Array) => {
+    if (tid) void api.artifacts.saveBytes(tid, docId, bytes)
+  }
+
+  const onState: PaneProps['onState'] = (s: SaveState, error) => {
+    const d = s === 'dirty' || s === 'saving' || s === 'error'
+    dirtyRef.current = d
+    setDirty(d)
+    setSaveError(s === 'error' ? error?.message ?? 'Could not save.' : '')
+  }
+
+  useEffect(() => {
+    flush = async () => {
+      if (dirtyRef.current) await saveNow.current?.().catch(() => undefined)
+    }
+    return () => {
+      // Leaving the tab drops what autosave has not written yet, so write it now.
+      if (dirtyRef.current) void saveNow.current?.().catch(() => undefined)
+      flush = null
+    }
+  }, [])
+
+  const m = officeMeta(meta?.format)
+  if (missing) return <Centered icon={<m.icon size={28} />} title={meta?.title ?? m.noun} text="No file is stored for this artifact." />
+  if (!loaded || !meta?.format) return <Centered title="Opening…" />
+  const Pane = PANES[meta.format]
+
+  return (
+    <div class="flex h-full flex-col">
+      {behind && dirty && (
+        <div class="flex items-center gap-2 border-b bg-amber-500/10 px-3 py-1.5 text-xs">
+          <span class="flex-1">Mempengy changed this file while you have unsaved edits.</span>
+          <Button size="sm" variant="outline" onClick={() => void open()}>Reload (discard my edits)</Button>
+        </div>
+      )}
+      {saveError && <div class="border-b bg-destructive/10 px-3 py-1.5 text-xs text-destructive">Could not save: {saveError}</div>}
+      <div class="min-h-0 flex-1">
+        <Suspense fallback={<Centered title="Opening…" />}>
+          <Pane
+            key={`${meta.format}:${loaded.version}`}
+            file={loaded.bytes}
+            dark={dark}
+            onSave={save}
+            onState={onState}
+            onReady={(fn) => {
+              saveNow.current = fn // kept until the next editor replaces it, so leaving the tab can still save
+            }}
+          />
+        </Suspense>
+      </div>
+    </div>
+  )
+}
+
+function Centered({ icon, title, text }: { icon?: preact.ComponentChildren; title: string; text?: string }) {
+  return (
+    <div class="flex h-full flex-col items-center justify-center gap-2 px-8 text-center text-sm text-muted-foreground">
+      {icon}
+      <div class="font-medium text-foreground">{title}</div>
+      {text && <div>{text}</div>}
+    </div>
+  )
+}

@@ -2,14 +2,10 @@ import { tool } from 'langchain'
 import { z } from 'zod'
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, relative, resolve } from 'node:path'
-import { THEMES } from './pptx'
-import { applyEdits, loadDeck, saveDeck, slideSchema, editOp, type DeckSlide, type EditOp } from './deck-store'
 import { extractText, kindOf, MAX_FILE, writeDocx, writeXlsx } from './documents'
 import { safe, workspaceOf as wsOf } from './tool-helpers'
 
 const MAX_CHARS = 60_000
-
-const lintNote = (w: string[]) => (w.length ? `\nLayout problems to fix (use edit_pptx):\n- ${w.slice(0, 12).join('\n- ')}` : '')
 
 /** A path the agent gave, made safe: inside the workspace after links are followed. */
 export function inWorkspace(workspace: string, p: string): string {
@@ -27,7 +23,7 @@ export function inWorkspace(workspace: string, p: string): string {
   return abs
 }
 
-/** Open PDF and Office files, and make Word and Excel files, inside the workspace. */
+/** Open PDF and Office files, and make Word and Excel files, inside the workspace. (PowerPoint decks are made as artifacts: see office-tools.) */
 export function documentTools() {
   return [
     tool(
@@ -59,39 +55,6 @@ export function documentTools() {
         name: 'write_docx',
         description: 'Create a Word (.docx) file in the workspace from Markdown: headings (#), paragraphs, bullet and numbered lists, tables, **bold**, *italic* and `code`. Use it when the user wants a Word file to send or print; for reading and editing together, use an artifact. Replaces a file with the same name.',
         schema: z.object({ path: z.string().describe('Where to save it, relative to the workspace, like reports/summary.docx.'), markdown: z.string().min(1) })
-      }
-    ),
-    tool(
-      safe(async ({ path, title, theme, slides }: { path: string; title?: string; theme?: string; slides: DeckSlide[] }, cfg) => {
-        const ws = wsOf(cfg)
-        const abs = inWorkspace(ws, path.endsWith('.pptx') ? path : path + '.pptx')
-        const warnings = await saveDeck(abs, { title, theme, slides }, (p) => inWorkspace(ws, p))
-        return `Wrote ${relative(realpathSync(ws), abs)}: ${slides.length} slides, theme ${theme ?? 'clean'}. Edit it later with edit_pptx.` + lintNote(warnings)
-      }),
-      {
-        name: 'write_pptx',
-        description:
-          'Create a PowerPoint (.pptx) deck in the workspace. You give the content and a layout per slide; the theme handles design. Layouts: title (title, subtitle), section (title, subtitle), bullets (title, bullets), two_column (title, leftTitle, left, rightTitle, right), table (title, rows with a header first), chart (title, chart {type bar|column|line|pie|doughnut, labels, series[{name, values}]}, optional bullets = up to 4 takeaways beside it), image (title, image path of a png/jpg in the workspace, caption), quote (quote, attribution), kpi (title, stats[{value, label}], 2-4 big numbers), closing (title, subtitle). Good decks: one idea per slide, a headline that states the point ("Revenue grew 18% in Q3", not "Revenue"), at most 5 short bullets (under 12 words), numbers in a chart or table instead of prose, a section slide between parts, and speaker notes (notes) for the detail you would otherwise cram onto the slide. Start with a title slide, end with a closing slide. Themes: clean (default, white), midnight (dark, for talks), paper (warm, serif). Replaces a file with the same name.' + ' The deck is saved with an editable source beside it (name.deck.json); change single slides later with edit_pptx instead of rewriting the deck. The result lists layout problems to fix.',
-        schema: z.object({
-          path: z.string().describe('Where to save it, relative to the workspace, like deck/q3-review.pptx.'),
-          title: z.string().optional().describe('The document title, shown in file properties.'),
-          theme: z.enum(Object.keys(THEMES) as [string, ...string[]]).optional(),
-          slides: z.array(slideSchema).min(1).max(60)
-        })
-      }
-    ),
-    tool(
-      safe(async ({ path, edits }: { path: string; edits: EditOp[] }, cfg) => {
-        const ws = wsOf(cfg)
-        const abs = inWorkspace(ws, path.endsWith('.pptx') ? path : path + '.pptx')
-        const next = applyEdits(loadDeck(abs), edits)
-        const warnings = await saveDeck(abs, next, (p) => inWorkspace(ws, p))
-        return `Updated ${relative(realpathSync(ws), abs)}: ${edits.length} edit${edits.length === 1 ? '' : 's'}, now ${next.slides.length} slides.` + lintNote(warnings)
-      }),
-      {
-        name: 'edit_pptx',
-        description: 'Change a deck made with write_pptx without resending it: update fields of one slide (set), insert a slide, delete one, or move one. Slide numbers are 1-based and edits apply in order, so after a delete or insert later numbers shift. Use read_document first to see the slides. The deck is rebuilt and the result lists any layout problems.',
-        schema: z.object({ path: z.string().describe('The deck, relative to the workspace.'), edits: z.array(editOp).min(1).max(40) })
       }
     ),
     tool(

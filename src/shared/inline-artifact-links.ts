@@ -3,7 +3,7 @@ import type { ArtifactKind } from './ipc'
 export type InlineArtifactMarker = { type: 'artifact'; id: number; kind: ArtifactKind; title: string }
 export type InlineArtifactPart = { type: 'text'; value: string } | InlineArtifactMarker
 
-const markerPattern = /\\?\[\\?\[(doc|flow|a2ui|html):[ \t]*(\d+)(?:[ \t]*\\?\|[ \t]*([^\]\\\r\n]*?))?[ \t]*\\?\]\\?\]/g
+const markerPattern = /\\?\[\\?\[(doc|flow|a2ui|html|office):[ \t]*(\d+)(?:[ \t]*\\?\|[ \t]*([^\]\\\r\n]*?))?[ \t]*\\?\]\\?\]/g
 
 /** Split artifact markers embedded in prose, leaving all other text untouched. */
 export function splitArtifactMarkers(text: string): InlineArtifactPart[] {

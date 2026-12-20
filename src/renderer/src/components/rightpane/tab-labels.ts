@@ -1,4 +1,5 @@
-import { FileDiff, FileText, Files, Globe, LayoutGrid, Monitor, Users, MessageSquare, ListTodo, Workflow } from 'lucide-preact'
+import { FileDiff, FileSpreadsheet, FileText, Files, Globe, LayoutGrid, Monitor, Presentation, Users, MessageSquare, ListTodo, Workflow } from 'lucide-preact'
+import type { OfficeFormat } from '../../../../shared/ipc'
 import { activeId } from '@/state'
 import { stateOf } from '@/agent'
 import { docList } from '@/docs'
@@ -6,6 +7,10 @@ import { browserInfo, browserLabel } from '@/browser'
 import type { Tab } from '@/tabs'
 import { findTask } from '../../../../shared/transcript'
 import { assertNever } from '../../../../shared/assert-never'
+
+/** Word, Excel and PowerPoint files each get their own icon and name. */
+export const officeMeta = (format?: OfficeFormat): { icon: typeof FileText; noun: string } =>
+  format === 'pptx' ? { icon: Presentation, noun: 'Presentation' } : format === 'xlsx' ? { icon: FileSpreadsheet, noun: 'Spreadsheet' } : { icon: FileText, noun: 'Document' }
 
 export const tabMeta = (t: Tab): { icon: typeof FileText; fallback: string } => {
   switch (t.kind) {
@@ -21,6 +26,10 @@ export const tabMeta = (t: Tab): { icon: typeof FileText; fallback: string } => 
       return { icon: LayoutGrid, fallback: 'Visual' }
     case 'html':
       return { icon: Monitor, fallback: 'Canvas' }
+    case 'office': {
+      const m = officeMeta(docList.value.find((d) => d.id === t.id)?.format)
+      return { icon: m.icon, fallback: m.noun }
+    }
     case 'diff':
       return { icon: FileDiff, fallback: 'Changes' }
     case 'doc':
@@ -55,6 +64,7 @@ export const labelOf = (t: Tab): string => {
     case 'flow':
     case 'a2ui':
     case 'html':
+    case 'office':
       return docList.value.find((d) => d.id === t.id)?.title ?? tabMeta(t).fallback
     case 'file':
       return t.id.split('/').pop() ?? t.id

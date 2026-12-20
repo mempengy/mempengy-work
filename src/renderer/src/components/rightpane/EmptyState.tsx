@@ -2,7 +2,7 @@ import { FileText, Files, Globe, LayoutGrid, Monitor, MessageSquare, ListTodo, U
 import { docList } from '@/docs'
 import { runningJobs } from '@/jobs'
 import { keyOf, layoutOf, openTab, type Tab } from '@/tabs'
-import { labelOf } from './tab-labels'
+import { labelOf, officeMeta } from './tab-labels'
 import { Badge } from '../ui/badge'
 
 /** The empty pane: the tabs you can open, mirroring the + menu. */
@@ -11,13 +11,14 @@ export function EmptyState({ id }: { id: string }) {
   const row = 'flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground'
   const head = 'px-2.5 pb-1 pt-2 text-[11px] font-medium text-muted-foreground'
   const all = [...docList.value].sort((a, b) => b.updatedAt - a.updatedAt)
-  const items = (kind: 'doc' | 'flow' | 'a2ui' | 'html') =>
-    all.filter((d) => d.kind === kind).map((d) => ({ t: { kind: kind, id: d.id } as Tab, icon: kind === 'flow' ? Workflow : kind === 'a2ui' ? LayoutGrid : kind === 'html' ? Monitor : FileText, label: d.title }))
+  const items = (kind: 'doc' | 'flow' | 'a2ui' | 'html' | 'office') =>
+    all.filter((d) => d.kind === kind).map((d) => ({ t: { kind: kind, id: d.id } as Tab, icon: kind === 'flow' ? Workflow : kind === 'a2ui' ? LayoutGrid : kind === 'html' ? Monitor : kind === 'office' ? officeMeta(d.format).icon : FileText, label: d.title }))
   const groups = [
     { label: 'Documents', items: items('doc') },
     { label: 'Flows', items: items('flow') },
     { label: 'Visual artifacts', items: items('a2ui') },
-    { label: 'Canvases', items: items('html') }
+    { label: 'Canvases', items: items('html') },
+    { label: 'Office files', items: items('office') }
   ]
   return (
     <div class="enter-soft flex h-full flex-col items-center justify-center gap-3 px-8 text-center">

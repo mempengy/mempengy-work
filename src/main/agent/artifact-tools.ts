@@ -212,14 +212,15 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
       return l.length ? l.map((d) => `#${d.id} [${d.kind}] "${d.title}" (version ${d.version})`).join('\n') : 'There are no artifacts yet.'
     }), {
       name: 'artifact_list',
-      description: 'List this chat\'s artifacts with their ids, kinds (doc, flow, a2ui, or html), and titles.',
+      description: 'List this chat\'s artifacts with their ids, kinds (doc, flow, a2ui, html, or office for Word, Excel and PowerPoint files), and titles.',
       schema: z.object({})
     }),
     tool(safe(async ({ artifact_id }, cfg) => {
       const t = taskOf(cfg)
       const a = store.resolve(t, artifact_id)
       if (!a) return 'There is no artifact yet.'
-      return `# artifact #${a.id} "${a.title}" (version ${a.version})\n\n${a.markdown}`
+      const note = a.kind === 'office' ? ` — text of a ${String(a.format).toUpperCase()} file; change the file with the office_*, pptx_edit and xlsx_write tools` : ''
+      return `# artifact #${a.id} "${a.title}" (version ${a.version})${note}\n\n${a.markdown}`
     }), {
       name: 'artifact_read',
       description: 'Read an artifact, including any edits the user made. Do this before editing it.',

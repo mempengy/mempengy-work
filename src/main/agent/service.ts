@@ -213,7 +213,7 @@ export class AgentService {
         }
       })
       const stream = await agent.stream(input as any, {
-        configurable: { thread_id: o.threadId, workspace: o.workspace },
+        configurable: { thread_id: o.threadId, workspace: o.workspace, model: o.model },
         streamMode: ['messages', 'updates', 'tasks'],
         subgraphs: true,
         signal: ac.signal

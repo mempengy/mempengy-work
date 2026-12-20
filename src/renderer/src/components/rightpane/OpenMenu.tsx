@@ -10,7 +10,7 @@ import { Button } from '../ui/button'
 import { Badge } from '../ui/badge'
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '../ui/menu'
 import { when } from '@/lib/format'
-import { labelOf } from './tab-labels'
+import { labelOf, officeMeta } from './tab-labels'
 
 const afterPaint = () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
@@ -64,6 +64,7 @@ export function OpenMenu({ id, browserTabId }: { id: string; browserTabId?: stri
   const flows = allArtifacts.filter((d) => d.kind === 'flow')
   const a2uis = allArtifacts.filter((d) => d.kind === 'a2ui')
   const htmls = allArtifacts.filter((d) => d.kind === 'html')
+  const offices = allArtifacts.filter((d) => d.kind === 'office')
   return (
     <Menu open={open} onOpenChange={onOpenChange}>
       <MenuTrigger asChild>
@@ -118,6 +119,22 @@ export function OpenMenu({ id, browserTabId }: { id: string; browserTabId?: stri
                 <span class="shrink-0 text-[11px] text-muted-foreground">{when(h.updatedAt)}</span>
               </MenuItem>
             ))}
+          </>
+        )}
+        {offices.length > 0 && (
+          <>
+            <MenuSeparator />
+            <MenuLabel>Office files</MenuLabel>
+            {offices.map((o) => {
+              const Icon = officeMeta(o.format).icon
+              return (
+                <MenuItem key={o.id} onSelect={() => openTab(id, { kind: 'office', id: o.id })}>
+                  <Icon size={13} class="shrink-0 text-muted-foreground" />
+                  <span class="min-w-0 flex-1 truncate">{o.title}</span>
+                  <span class="shrink-0 text-[11px] text-muted-foreground">{when(o.updatedAt)}</span>
+                </MenuItem>
+              )
+            })}
           </>
         )}
         <MenuSeparator />

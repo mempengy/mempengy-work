@@ -32,6 +32,8 @@ test('a database that already has the old version table and search index is adop
   const file = join(mkdtempSync(join(tmpdir(), 'mig-')), 'v2.db')
   const current = new DatabaseSync(file)
   migrateDatabase(current)
+  // This stands in for a database from before Drizzle, so it must not have columns that later migrations add.
+  current.exec('ALTER TABLE artifacts DROP COLUMN bytes; ALTER TABLE artifacts DROP COLUMN format; ALTER TABLE artifact_versions DROP COLUMN bytes;')
   current.exec(`CREATE TABLE schema_versions (store TEXT PRIMARY KEY, version INTEGER NOT NULL);
     DROP TABLE __drizzle_migrations;
     INSERT INTO threads VALUES ('t1', 'Old chat', NULL, 'm', 1, 1, NULL, NULL, NULL);

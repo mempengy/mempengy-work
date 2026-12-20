@@ -5,6 +5,7 @@ import { ArtifactEditor } from '../ArtifactEditor'
 import { FlowEditor } from '../FlowEditor'
 import { A2UIEditor } from '../A2UIEditor'
 import { HtmlPreview } from '../HtmlPreview'
+import { OfficeEditor } from '../OfficeEditor'
 import { assertNever } from '../../../../shared/assert-never'
 import { Browser } from './BrowserTab'
 import { FilesTab } from './FilesTab'
@@ -32,6 +33,8 @@ export function TabBody({ tab, threadId, open, dark }: TabBodyProps) {
       return <A2UIEditor key={tab.id} docId={tab.id} />
     case 'html':
       return <HtmlPreview key={tab.id} docId={tab.id} />
+    case 'office':
+      return <OfficeEditor key={tab.id} dark={dark} docId={tab.id} />
     case 'browser':
       return <Browser key={tab.id} tab={tab} live={open} />
     case 'trace':

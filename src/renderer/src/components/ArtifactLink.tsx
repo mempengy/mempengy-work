@@ -3,6 +3,7 @@ import { activeId } from '@/state'
 import { docList } from '@/docs'
 import { setPane } from '@/layout'
 import { openTab } from '@/tabs'
+import { officeMeta } from './rightpane/tab-labels'
 import type { ArtifactKind } from '../../../shared/ipc'
 
 /** Compact chat-body link to an artifact. Document-editor links keep their richer preview cards. */
@@ -10,9 +11,10 @@ export function ArtifactLink({ artifactId, kind: fallbackKind, title: fallbackTi
   const threadId = activeId.value
   const artifact = docList.value.find((d) => d.id === artifactId)
   const kind = artifact?.kind ?? fallbackKind
-  const title = artifact?.title || fallbackTitle || `${kind === 'flow' ? 'Flow' : kind === 'a2ui' ? 'Visual' : kind === 'html' ? 'Canvas' : 'Document'} #${artifactId || '?'}`
+  const title = artifact?.title || fallbackTitle || `${kind === 'flow' ? 'Flow' : kind === 'a2ui' ? 'Visual' : kind === 'html' ? 'Canvas' : kind === 'office' ? officeMeta(artifact?.format).noun : 'Document'} #${artifactId || '?'}`
+  const OfficeIcon = officeMeta(artifact?.format).icon
   const missing = !artifact && docList.value.length > 0
-  const icon = kind === 'flow' ? <Workflow size={13} /> : kind === 'a2ui' ? <LayoutGrid size={13} /> : kind === 'html' ? <Monitor size={13} /> : <FileText size={13} />
+  const icon = kind === 'flow' ? <Workflow size={13} /> : kind === 'a2ui' ? <LayoutGrid size={13} /> : kind === 'html' ? <Monitor size={13} /> : kind === 'office' ? <OfficeIcon size={13} /> : <FileText size={13} />
 
   return (
     <button

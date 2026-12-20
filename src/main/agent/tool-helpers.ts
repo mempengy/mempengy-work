@@ -2,7 +2,7 @@ import { errorMessage } from '../../shared/errors'
 
 /** What a tool call is given besides its arguments: the chat and folder it runs for, and the id of the call. */
 export interface ToolConfig {
-  configurable?: { thread_id?: string; workspace?: string }
+  configurable?: { thread_id?: string; workspace?: string; model?: string }
   toolCall?: { id?: string }
 }
 

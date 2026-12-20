@@ -5,6 +5,7 @@ import { foldItem, type ChatDelta } from '../../shared/session'
 import { activeId, materializeDraftThread, notice, refreshThreads, selectThread } from './state'
 import { releasePending } from './attachments'
 import { artifactTick, flushArtifact } from './components/ArtifactEditor'
+import { flushOffice } from './components/OfficeEditor'
 import { onBrowserEvent } from './browser'
 import { loadJobs, onJobEvent } from './jobs'
 import { openTab } from './tabs'
@@ -86,10 +87,10 @@ function showTransient(d: ChatDelta) {
 function react(id: string, ev: import('../../shared/events').AgentEvent) {
   if (ev.type === 'tool_end' || ev.type === 'run_end' || ev.type === 'error') draft.value = null
   if (ev.type === 'tool_end' || ev.type === 'run_end') filesTick.value++
-  if ((ev.type === 'tool_end' && /^(artifact_|a2ui_|flow_|html_)/.test(ev.name)) || ev.type === 'run_end') artifactTick.value++
-  // A deck or Word file the agent just wrote opens in the pane.
-  if (ev.type === 'tool_end' && !ev.error && /^write_(pptx|docx)$/.test(ev.name)) {
-    const m = /^Wrote (\S+\.(?:pptx|docx))/.exec(ev.output)
+  if ((ev.type === 'tool_end' && /^(artifact_|a2ui_|flow_|html_|office_)/.test(ev.name)) || ev.type === 'run_end') artifactTick.value++
+  // A Word file the agent just wrote to the workspace opens in the pane. (Office artifacts open through the document list.)
+  if (ev.type === 'tool_end' && !ev.error && ev.name === 'write_docx') {
+    const m = /^Wrote (\S+\.docx)/.exec(ev.output)
     if (m) {
       openTab(id, { kind: 'file', id: m[1] })
       setPane(id, true)
@@ -145,7 +146,7 @@ export async function sendThreadMessage(id: string, text: string, attachments: A
 
 async function sendTo(id: string, text: string, attachments: Attachment[] = []) {
   if (!text.trim() && !attachments.length) return
-  await flushArtifact() // the agent must see what the user just typed
+  await Promise.all([flushArtifact(), flushOffice()]) // the agent must see what the user just typed
   await api.agent.send(id, text.trim(), attachments) // the chat shows the message once the main process confirms it
   void refreshThreads() // first message renames the thread
 }
@@ -179,7 +180,7 @@ export async function decideThread(threadId: string, decisions: Decision[]) {
 export async function createSideChat(parentId: string, source: import('../../shared/ipc').SideChatSource, userIndex?: number) {
   try {
     if (['running', 'approval'].includes(stateOf(parentId).status)) throw new Error('Wait for the main chat to finish before starting a side chat.')
-    await flushArtifact()
+    await Promise.all([flushArtifact(), flushOffice()])
     const child = await api.threads.createSideChat(parentId, userIndex, source)
     await refreshThreads()
     await ensureLoaded(child.id)

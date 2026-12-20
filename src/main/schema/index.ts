@@ -64,7 +64,11 @@ export const artifacts = sqliteTable(
     version: integer().notNull(),
     updatedAt: integer('updated_at').notNull(),
     userEdited: integer('user_edited').notNull().default(0),
-    kind: text().notNull().default('doc')
+    kind: text().notNull().default('doc'),
+    /** `office` artifacts only: the .docx/.xlsx/.pptx file itself. `markdown` then holds a text rendering of it, for search and for the agent. */
+    bytes: blob({ mode: 'buffer' }),
+    /** `office` artifacts only: `docx`, `xlsx` or `pptx`. */
+    format: text()
   },
   (t) => [index('artifacts_thread').on(t.threadId, t.updatedAt)]
 )
@@ -77,6 +81,7 @@ export const artifactVersions = sqliteTable(
     version: integer().notNull(),
     title: text().notNull(),
     markdown: text().notNull(),
+    bytes: blob({ mode: 'buffer' }),
     at: integer().notNull()
   },
   (t) => [index('artifact_versions_doc').on(t.docId, t.id)]

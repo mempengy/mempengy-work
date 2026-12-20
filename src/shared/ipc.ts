@@ -110,9 +110,12 @@ export interface RewindPreview { recorded: boolean; files: { path: string; statu
 export interface BrowserTabInfo { id: string; threadId: string; url: string; title: string; loading: boolean; canBack: boolean; canForward: boolean; busy: boolean; controlled: boolean }
 /** Pushed from main: a tab appeared (the agent may have opened it), changed, or was closed by the agent. */
 export type BrowserEvent = ({ type: 'opened'; byAgent: boolean } | { type: 'state' } | { type: 'closed' } | { type: 'show' } | { type: 'hide' }) & BrowserTabInfo
-export type ArtifactKind = 'doc' | 'flow' | 'a2ui' | 'html'
-export interface Artifact { id: number; kind: ArtifactKind; title: string; markdown: string; version: number; updatedAt: number }
-export type ArtifactSummary = Pick<Artifact, 'id' | 'kind' | 'title' | 'version' | 'updatedAt'> & { /** Sections still marked pending (outline-first writing). */ pending: number }
+export type ArtifactKind = 'doc' | 'flow' | 'a2ui' | 'html' | 'office'
+/** The file types an `office` artifact can hold. */
+export type OfficeFormat = 'docx' | 'xlsx' | 'pptx'
+/** `markdown` is the document's text; for an `office` artifact it is a plain-text rendering of the file (the file itself comes from `artifacts:getBytes`). */
+export interface Artifact { id: number; kind: ArtifactKind; title: string; markdown: string; version: number; updatedAt: number; /** Set on `office` artifacts. */ format?: OfficeFormat }
+export type ArtifactSummary = Pick<Artifact, 'id' | 'kind' | 'title' | 'version' | 'updatedAt' | 'format'> & { /** Sections still marked pending (outline-first writing). */ pending: number }
 export interface ArtifactVersion { id: number; version: number; title: string; at: number }
 
 export interface Comment { id: number; docId: number; parentId: number | null; quote: string; body: string; author: 'user' | 'agent'; resolved: boolean; createdAt: number }
@@ -211,6 +214,10 @@ export interface IpcInvoke {
   'artifacts:list': (threadId: string) => ArtifactSummary[]
   'artifacts:get': (threadId: string, docId?: number) => Artifact | null
   'artifacts:save': (threadId: string, docId: number, markdown: string) => void
+  /** The file of an `office` artifact, or of one of its versions; null for other kinds or an unknown id. */
+  'artifacts:getBytes': (threadId: string, docId: number, versionId?: number) => Uint8Array | null
+  /** The user's edit of an `office` artifact: the saved file. The main process makes the text rendering from it. */
+  'artifacts:saveBytes': (threadId: string, docId: number, bytes: Uint8Array) => Promise<void>
   'artifacts:versions': (threadId: string, docId: number) => ArtifactVersion[]
   'artifacts:restore': (threadId: string, docId: number, versionId: number) => Artifact | null
   'comments:list': (threadId: string, docId: number) => Comment[]

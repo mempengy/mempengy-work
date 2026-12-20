@@ -9,7 +9,8 @@ import { join } from 'node:path'
 import { AgentService } from '../src/main/agent/service'
 import { interruptFor } from '../src/main/agent/permissions'
 import { buildDeck } from '../src/main/agent/pptx'
-import { documentTools } from '../src/main/agent/doc-tools'
+import { documentTools, inWorkspace } from '../src/main/agent/doc-tools'
+import { createOffice } from '../src/main/agent/office'
 import { extractText, writeDocx, writeXlsx } from '../src/main/agent/documents'
 import { MemoryStore, memoryTools } from '../src/main/memory'
 import { checkUrl, formatWebError, htmlToText, parseSearch, privateAddress, runSearch, webTools, type WebNet } from '../src/main/agent/web-tools'
@@ -111,7 +112,9 @@ ok((await read.invoke({ path: 'notes.txt' }, cfg)).includes('Supported files'), 
 // ---- pptx ----
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
 writeFileSync(join(ws, 'logo.png'), png)
-const wpptx = byName.write_pptx
+const img = (p: string) => inWorkspace(ws, p)
+/** What createOffice says when it refuses these slides. */
+const refused = (slides: unknown[]) => createOffice({ format: 'pptx', title: 'x', slides: slides as never }, img).then(() => '', (e: Error) => e.message)
 const deck = [
   { layout: 'title', title: 'Q3 Review', subtitle: 'Growth, risks and plan', notes: 'Welcome everyone' },
   { layout: 'section', title: 'Results', subtitle: 'What happened' },
@@ -124,10 +127,11 @@ const deck = [
   { layout: 'quote', quote: 'Simple is hard.', attribution: 'A customer' },
   { layout: 'closing', title: 'Thank you', subtitle: 'Questions?' }
 ]
-ok((await wpptx.invoke({ path: 'decks/q3', title: 'Q3', theme: 'midnight', slides: deck }, cfg)).startsWith('Wrote decks/q3.pptx: 10 slides'), 'write_pptx makes a deck')
-const ptext = await read.invoke({ path: 'decks/q3.pptx' }, cfg)
+const made = await createOffice({ format: 'pptx', title: 'Q3', theme: 'midnight', slides: deck as never }, img)
+ok(made.bytes.length > 5000, 'office_create builds a ten-slide deck')
+const ptext = await extractText(Buffer.from(made.bytes), 'pptx')
 ok(ptext.includes('--- Slide 1 ---\nQ3 Review') && ptext.includes('[Notes] Welcome everyone') && ptext.includes('Revenue grew 18%') && ptext.includes('Enterprise led the gains') && ptext.includes('$4.2M') && ptext.includes('Simple is hard.') && ptext.includes('Thank you'), 'deck reads back: text, notes, table, quote')
-const dz = await JSZip.loadAsync(readFileSync(join(ws, 'decks/q3.pptx')))
+const dz = await JSZip.loadAsync(made.bytes)
 ok(Object.keys(dz.files).filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n)).length === 10 && Object.keys(dz.files).some((n) => n.startsWith('ppt/charts/')) && Object.keys(dz.files).some((n) => n.startsWith('ppt/media/')), 'ten slides, native charts and the picture are in the file')
 {
   // every part the manifest names must be in the file, or other readers refuse the deck
@@ -136,10 +140,10 @@ ok(Object.keys(dz.files).filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n)).l
   ok([...ct.matchAll(/PartName="\/?([^"]+)"/g)].every((m) => !!z2.file(m[1])), 'content types name only parts that exist')
 }
 for (const th of ['clean', 'paper']) ok((await buildDeck({ theme: th, slides: deck.filter((d) => d.layout !== 'image') as any })).length > 5000, `theme ${th} builds`)
-ok((await wpptx.invoke({ path: 'x', slides: [{ layout: 'image', title: 'T', image: '../secret/x.png' }] }, cfg)).includes('outside'), 'picture outside the workspace refused')
-ok((await wpptx.invoke({ path: 'x', slides: [{ layout: 'image', title: 'T', image: 'notes.txt' }] }, cfg)).includes('png, jpg or gif'), 'non-picture refused')
-ok((await wpptx.invoke({ path: 'x', slides: [{ layout: 'chart', title: 'T', chart: { type: 'bar', labels: ['a', 'b'], series: [{ name: 's', values: [1] }] } }] }, cfg)).includes('one value per label'), 'uneven chart refused')
-ok((await wpptx.invoke({ path: 'x', slides: [{ layout: 'chart', title: 'T' }] }, cfg)).includes('missing'), 'chart slide without a chart explained')
+ok((await refused([{ layout: 'image', title: 'T', image: '../secret/x.png' }])).includes('outside'), 'picture outside the workspace refused')
+ok((await refused([{ layout: 'image', title: 'T', image: 'notes.txt' }])).includes('png, jpg or gif'), 'non-picture refused')
+ok((await refused([{ layout: 'chart', title: 'T', chart: { type: 'bar', labels: ['a', 'b'], series: [{ name: 's', values: [1] }] } }])).includes('one value per label'), 'uneven chart refused')
+ok((await refused([{ layout: 'chart', title: 'T' }])).includes('missing'), 'chart slide without a chart explained')
 
 // ---- memory ----
 const mem = new MemoryStore(join(root, 'memory.json'))

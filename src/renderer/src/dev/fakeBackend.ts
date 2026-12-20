@@ -1,4 +1,5 @@
 // A stand-in for the Electron backend, so the UI runs in a plain browser tab (design work, previews). Never loaded inside Electron.
+import { FIXTURE_XLSX } from './fixture-xlsx'
 import type { Channel, ModelEntry, Profile, ProjectInfo, ProjectPatch, ProviderId, PublicSettings, SideChatInfo, SideChatSource, ThreadRow, WorkspaceTree } from '../../../shared/ipc'
 import { PROVIDERS } from '../../../shared/ipc'
 import { threads as mockThreads } from './mock'
@@ -51,8 +52,13 @@ const fakeDocs: Record<string, any[]> = {}
 const fakeDoc = (thread: string) =>
   (fakeDocs[thread] ??= [
     { id: 1, kind: 'doc', title: 'Competitor pricing brief', markdown: '# Competitor pricing brief\n\nQ4 snapshot of team-plan pricing.\n\n## Key findings\n\n- Acme raised prices 12%\n- Globex added a free tier\n', version: 2, updatedAt: Date.now() - 5000 },
-    { id: 2, kind: 'doc', title: 'Launch checklist', markdown: '# Launch checklist\n\n- Pricing page\n- Announcement email\n', version: 1, updatedAt: Date.now() - 9000 }
+    { id: 2, kind: 'doc', title: 'Launch checklist', markdown: '# Launch checklist\n\n- Pricing page\n- Announcement email\n', version: 1, updatedAt: Date.now() - 9000 },
+    { id: 3, kind: 'office', format: 'pptx', title: 'Q3 business review', markdown: 'Q3 Business Review', version: 1, updatedAt: Date.now() - 2000 },
+    { id: 4, kind: 'office', format: 'docx', title: 'Quarterly summary', markdown: 'Quarterly summary', version: 1, updatedAt: Date.now() - 3000 },
+    { id: 5, kind: 'office', format: 'xlsx', title: 'Regional revenue', markdown: 'Regional revenue', version: 1, updatedAt: Date.now() - 4000 }
   ])
+/** Files of the fake office artifacts, as the user last saved them (artifact id -> bytes). */
+const fakeOfficeBytes = new Map<number, Uint8Array>()
 let fakeTree: WorkspaceTree = {
   workspaces: [{ id: 'ws-personal', name: 'Personal', createdAt: Date.now() - 86_400_000 }],
   projects: [
@@ -126,6 +132,15 @@ export async function fake(ch: Channel, args: unknown[]): Promise<any> {
     case 'artifacts:list': return fakeDoc(args[0] as string).map(({ markdown, ...d }) => d)
     case 'artifacts:get': { const l = fakeDoc(args[0] as string); return l.find((d) => d.id === args[1]) ?? l[l.length - 1] ?? null }
     case 'artifacts:save': { const d = fakeDoc(args[0] as string).find((x) => x.id === args[1]); if (d) { d.markdown = args[2] as string; d.updatedAt = Date.now() } return }
+    case 'artifacts:getBytes': {
+      const saved = fakeOfficeBytes.get(args[1] as number)
+      if (saved) return saved
+      if (args[1] === 3) return ((await fake('files:read', ['q3-review.pptx'])) as { bytes: Uint8Array }).bytes
+      if (args[1] === 4) return ((await fake('files:read', ['summary.docx'])) as { bytes: Uint8Array }).bytes
+      if (args[1] === 5) return Uint8Array.from(atob(FIXTURE_XLSX), (c) => c.charCodeAt(0))
+      return null
+    }
+    case 'artifacts:saveBytes': { console.info('[fake] saveBytes', args[1], (args[2] as Uint8Array).length, 'bytes'); fakeOfficeBytes.set(args[1] as number, args[2] as Uint8Array); const d = fakeDoc(args[0] as string).find((x) => x.id === args[1]); if (d) d.updatedAt = Date.now(); return }
     case 'artifacts:versions': return [{ id: 1, version: 1, title: 'Competitor pricing brief', at: Date.now() - 3_600_000 }]
     case 'artifacts:restore': return null
     case 'comments:list': return fakeComments.filter((c) => c.docId === args[1])

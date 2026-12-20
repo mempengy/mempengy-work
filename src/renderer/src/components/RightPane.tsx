@@ -48,6 +48,8 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
         return toolRunning('a2ui_')
       case 'html':
         return toolRunning('html_')
+      case 'office':
+        return toolRunning('office_')
       case 'doc':
         return toolRunning('artifact_') || (stateOf(id).status === 'running' && (docList.value.find((d) => d.id === t.id)?.pending ?? 0) > 0)
       case 'browser':

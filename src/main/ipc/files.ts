@@ -1,6 +1,7 @@
 import { shell } from 'electron'
 import type { Deps, Handlers } from './types'
 import { inWorkspace as safePath } from '../agent/doc-tools'
+import { textOf } from '../agent/office'
 import { listTree } from '../files'
 import { isTree } from '../snapshots'
 import { basename } from 'node:path'
@@ -47,6 +48,13 @@ export const filesHandlers = ({ threads, artifacts, comments, rootIfAny, tracker
     'artifacts:list': (_e, id) => artifacts.list(id),
     'artifacts:get': (_e, id, doc) => artifacts.get(id, doc),
     'artifacts:save': (_e, id, doc, md) => artifacts.save(id, doc, md),
+    'artifacts:getBytes': (_e, id, doc, version) => artifacts.getBytes(id, doc, version),
+    'artifacts:saveBytes': async (_e, id, doc, bytes) => {
+      const a = artifacts.get(id, doc)
+      // If the engine cannot read the file, keep the old text rather than blanking it.
+      const text = a?.kind === 'office' && a.format ? (await textOf(bytes, a.format)) || undefined : undefined
+      artifacts.saveBytes(id, doc, bytes, text)
+    },
     'artifacts:versions': (_e, id, doc) => artifacts.versions(id, doc),
     'artifacts:restore': (_e, id, doc, v) => artifacts.restore(id, doc, v),
     'comments:list': (_e, id, doc) => comments.list(id, doc),
