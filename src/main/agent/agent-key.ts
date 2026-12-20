@@ -24,6 +24,6 @@ export interface AgentInputs {
 }
 
 export function agentKey(i: AgentInputs): string {
-  const stable = [i.workspace, i.model, i.helpers, i.variant, i.contextLimit, i.permission, i.mode, !!i.sandbox.enabled, !!i.sandbox.network, i.externalTools, i.instructions, i.skillSources]
+  const stable = [i.workspace, i.model, i.helpers, i.variant, i.contextLimit, i.permission, i.mode, !!i.sandbox.enabled, !!i.sandbox.network, !!i.sandbox.registries, i.externalTools, i.instructions, i.skillSources]
   return createHash('sha256').update(JSON.stringify(stable)).digest('hex')
 }

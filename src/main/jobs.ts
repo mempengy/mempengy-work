@@ -4,7 +4,7 @@ import { withPipefail } from './sandbox/pipefail'
 import { DEFAULT_SANDBOX_SETTINGS, SandboxManager, scrubbedEnv, type SandboxCallOptions, type SandboxHandle, type SandboxSettings } from './sandbox'
 
 const KEEP = 1024 * 1024 // output kept per job: the last 1 MB
-const MAX_RUNNING = 5 // per chat
+const MAX_RUNNING = 8 // per chat: a dev server, a watcher, a build and a few test runs
 
 interface Job {
   info: JobInfo

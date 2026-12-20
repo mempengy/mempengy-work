@@ -32,6 +32,7 @@ test('changing any input builds a new agent', () => {
     { mode: 'code' },
     { sandbox: { enabled: false, network: false } },
     { sandbox: { enabled: true, network: true } },
+    { sandbox: { enabled: true, network: false, registries: true } },
     { externalTools: ['a'] },
     { instructions: 'be long' },
     { skillSources: [] }

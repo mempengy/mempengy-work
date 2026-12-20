@@ -15,6 +15,7 @@ export interface ShellCommandArgs {
   command: string
   network?: boolean
   unsandboxed?: boolean
+  timeout_sec?: number
 }
 
 /** Gives a command network access without asking when the user allowed it for this chat. */
@@ -28,6 +29,9 @@ export function blockedHintMessage(hint: BlockedHint | undefined): string {
   if (hint === 'sandbox') return '\n[Sandbox error: check sandbox settings or retry with unsandboxed: true (the user may be asked to approve it).]'
   return ''
 }
+
+/** The longest a single `bash` call may run. Longer work belongs in `bash_start`. */
+export const MAX_TIMEOUT_SEC = 600
 
 export interface ShellToolDeps {
   sandboxManager: SandboxManager
@@ -52,7 +56,7 @@ export function shellTools(deps: ShellToolDeps) {
         const args = withChatNetwork(threadId ? String(threadId) : undefined, sandbox, input)
 
         const result = await deps.sandboxManager.execute(
-          { command: withPipefail(args.command), cwd, env: scrubbedEnv(), timeoutSec: 60 },
+          { command: withPipefail(args.command), cwd, env: scrubbedEnv(), timeoutSec: Math.min(Math.max(Math.round(input.timeout_sec ?? 60), 1), MAX_TIMEOUT_SEC) },
           cwd,
           sandbox,
           { network: args.network, unsandboxed: args.unsandboxed }
@@ -72,6 +76,7 @@ export function shellTools(deps: ShellToolDeps) {
         schema: z.object({
           command: z.string().describe('The shell command to execute'),
           network: z.boolean().optional().describe('Request network access for this single command (default false). The user may be asked to approve it when network is disabled.'),
+          timeout_sec: z.number().optional().describe(`How long to let the command run before it is stopped (default 60, at most ${MAX_TIMEOUT_SEC}). Raise it for a build or a test run that takes a few minutes; for anything longer or endless use bash_start.`),
           unsandboxed: z.boolean().optional().describe('Request running outside the sandbox for this single command (default false). The user may be asked to approve it when the sandbox is enabled.')
         })
       }

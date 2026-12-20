@@ -40,8 +40,8 @@ assert.ok(big.skipped > 400_000 && big.text.endsWith('END\n'))
 assert.equal(m.get(c.id)!.bytes, 1_500_004)
 
 // Limit of running jobs per task.
-const ids = Array.from({ length: 5 }, () => m.start('t4', process.cwd(), 'sleep 30').id)
-assert.throws(() => m.start('t4', process.cwd(), 'sleep 30'), /already has 5/)
+const ids = Array.from({ length: 8 }, () => m.start('t4', process.cwd(), 'sleep 30').id)
+assert.throws(() => m.start('t4', process.cwd(), 'sleep 30'), /already has 8/)
 m.killThread('t4')
 await wait(() => ids.every((i) => m.get(i)!.status === 'killed'))
 assert.ok(events.includes('started:running') && events.includes('changed:failed'))

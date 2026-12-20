@@ -44,6 +44,8 @@ export function buildSeatbeltProfile(policy: SandboxPolicy, sandboxTmpDir: strin
   // Network is denied by default; allow only when explicitly enabled or approved for this command.
   if (!policy.network) {
     lines.push('(deny network*)')
+    // The one exception: this machine's registry proxy, which decides which hosts may be reached.
+    if (policy.registryPort) lines.push(`(allow network-outbound (remote ip "localhost:${policy.registryPort}"))`)
   }
 
   return lines.join('\n')

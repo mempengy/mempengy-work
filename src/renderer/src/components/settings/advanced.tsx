@@ -140,6 +140,15 @@ export function Advanced() {
             </div>
             <Switch on={s.sandbox.network} onChange={(network) => setSandbox({ network })} label="Allow network access" disabled={!s.sandbox.enabled} />
           </div>
+          <div class="flex items-center gap-3 px-3.5 py-3">
+            <div class="min-w-0 flex-1">
+              <div class={cn('text-[13px] font-medium', (!s.sandbox.enabled || s.sandbox.network) && 'text-muted-foreground')}>Allow package registries</div>
+              <div class="text-xs text-muted-foreground">
+                {s.sandbox.network ? 'Not needed while network access is allowed.' : 'With network access off, installs can still reach npm, PyPI, Maven, Gradle, Go, Cargo and RubyGems, and nothing else.'}
+              </div>
+            </div>
+            <Switch on={s.sandbox.registries !== false} onChange={(registries) => setSandbox({ registries })} label="Allow package registries" disabled={!s.sandbox.enabled || s.sandbox.network} />
+          </div>
         </div>
       </section>
       <WebSearchSettings />

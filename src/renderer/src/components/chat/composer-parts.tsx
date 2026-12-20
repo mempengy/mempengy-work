@@ -93,7 +93,7 @@ export function PermissionPicker() {
         ))}
         <MenuSeparator />
         <div class={cn('px-2 py-1.5 text-xs', !s.sandbox.enabled && s.permissionMode === 'auto' ? 'text-warning' : 'text-muted-foreground')}>
-          {s.sandbox.enabled ? (s.sandbox.network ? 'Commands run in a sandbox with internet access.' : 'Commands run in a sandbox with no internet.') : 'The sandbox is off. You can turn it on in Settings, under Advanced.'}{' '}
+          {s.sandbox.enabled ? (s.sandbox.network ? 'Commands run in a sandbox with internet access.' : (s.sandbox.registries ? 'Commands run in a sandbox with no internet except package registries.' : 'Commands run in a sandbox with no internet.')) : 'The sandbox is off. You can turn it on in Settings, under Advanced.'}{' '}
           Changes take effect on your next message.
         </div>
       </MenuContent>

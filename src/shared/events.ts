@@ -73,6 +73,8 @@ export interface SandboxConfig {
   enabled: boolean
   /** When true, sandboxed commands may access the network. Off by default. */
   network: boolean
+  /** With `network` off: commands can still reach package registries (npm, PyPI, Maven and others) through a filtering proxy. */
+  registries?: boolean
 }
 
 export interface RunOptions {

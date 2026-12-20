@@ -6,6 +6,8 @@ export interface SandboxSettings {
   enabled: boolean
   /** When true, sandboxed commands may access the network. Off by default. */
   network: boolean
+  /** With `network` off: let commands reach package registries (npm, PyPI, Maven, Gradle, Go, Cargo, RubyGems) through a filtering proxy. */
+  registries?: boolean
   /** Which engine to use. Defaults to 'auto' (Seatbelt on macOS). */
   engine?: SandboxEngineId
 }
@@ -20,6 +22,8 @@ export const DEFAULT_SANDBOX_SETTINGS: SandboxSettings = {
 export interface SandboxPolicy {
   workspace: string
   network: boolean
+  /** With `network` off: the port of the local proxy that is the only thing commands may connect to. */
+  registryPort?: number
   denyReadPaths: string[]
   extraWritePaths?: string[]
 }

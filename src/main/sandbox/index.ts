@@ -1,6 +1,7 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { LocalUnsandboxedProvider } from './local'
+import { proxyEnv, RegistryProxy } from './registry-proxy'
 import { SeatbeltProvider } from './seatbelt'
 import type { ExecRequest, ExecResult, SandboxEngineId, SandboxHandle, SandboxPolicy, SandboxProvider, SandboxSettings } from './types'
 
@@ -41,8 +42,14 @@ export class SandboxManager {
   private providers: SandboxProvider[]
   private unsandboxed = new LocalUnsandboxedProvider()
   private denyReadPaths: string[]
+  private proxy: RegistryProxy | null = null
+  private proxyPort = 0
+  /** Resolves when the registry proxy is listening. */
+  readonly proxyReady: Promise<number>
 
-  constructor(opts: { denyReadPaths?: string[]; providers?: SandboxProvider[] } = {}) {
+  constructor(opts: { denyReadPaths?: string[]; providers?: SandboxProvider[]; registryProxy?: RegistryProxy } = {}) {
+    this.proxy = opts.registryProxy ?? new RegistryProxy()
+    this.proxyReady = this.proxy.ready.then((p) => (this.proxyPort = p))
     this.denyReadPaths = defaultDenyReadPaths(opts.denyReadPaths)
     this.providers = opts.providers ?? [new SeatbeltProvider()]
   }
@@ -71,6 +78,7 @@ export class SandboxManager {
     const policy: SandboxPolicy = {
       workspace,
       network,
+      ...(!network && settings.registries && this.proxyPort ? { registryPort: this.proxyPort } : {}),
       denyReadPaths: this.denyReadPaths
     }
     if (!settings.enabled || call.unsandboxed) {
@@ -87,7 +95,7 @@ export class SandboxManager {
   async execute(req: ExecRequest, workspace: string, settings: SandboxSettings, call: SandboxCallOptions = {}): Promise<ExecResult> {
     try {
       const { provider, policy } = this.resolve(workspace, settings, call)
-      return await provider.execute(req, policy)
+      return await provider.execute(withProxy(req, policy), policy)
     } catch (e: any) {
       return {
         output: `Error: ${e?.message ?? String(e)}`,
@@ -101,12 +109,18 @@ export class SandboxManager {
 
   spawn(req: ExecRequest, workspace: string, settings: SandboxSettings, call: SandboxCallOptions = {}): SandboxHandle {
     const { provider, policy } = this.resolve(workspace, settings, call)
-    return provider.spawn(req, policy)
+    return provider.spawn(withProxy(req, policy), policy)
   }
 
   async dispose() {
+    this.proxy?.close()
     for (const p of this.providers) await p.dispose?.()
   }
+}
+
+/** A command that may reach the registry proxy gets the environment that points its tools at it. */
+function withProxy(req: ExecRequest, policy: SandboxPolicy): ExecRequest {
+  return policy.registryPort ? { ...req, env: { ...proxyEnv(policy.registryPort), ...req.env } } : req
 }
 
 /** Scrubbed environment passed to agent shell commands (never leaks API keys or secrets). */

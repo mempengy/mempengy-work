@@ -49,7 +49,7 @@ const DEFAULTS: Stored = {
   contextLimits: {},
   activeVariants: {},
   permissionMode: 'ask',
-  sandbox: { enabled: true, network: true },
+  sandbox: { enabled: true, network: true, registries: true },
   searchProvider: 'duckduckgo',
   searxngUrl: '',
   instructions: '',
@@ -346,7 +346,8 @@ export class Settings {
     if (patch.sandbox) {
       this.data.sandbox = {
         enabled: typeof patch.sandbox.enabled === 'boolean' ? patch.sandbox.enabled : this.data.sandbox.enabled,
-        network: typeof patch.sandbox.network === 'boolean' ? patch.sandbox.network : this.data.sandbox.network
+        network: typeof patch.sandbox.network === 'boolean' ? patch.sandbox.network : this.data.sandbox.network,
+        registries: typeof patch.sandbox.registries === 'boolean' ? patch.sandbox.registries : this.data.sandbox.registries
       }
     }
     this.normalize()
