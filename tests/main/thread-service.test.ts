@@ -19,7 +19,8 @@ function setup() {
     },
     jobs: { killThread: (id) => void log.push(`jobs ${id}`) },
     tracker: { forget: (id) => void log.push(`tracker ${id}`) },
-    projects: { forgetThread: (id) => void log.push(`scratch ${id}`) },
+    projects: { forgetThread: (id) => void log.push(`scratch ${id}`), rootOf: () => '/tmp/work' },
+    snapshots: { preview: async () => [], revert: async () => (void log.push('revert'), []) },
     artifacts: { copyThread: () => new Map() },
     comments: { copyThread: () => {} },
     closeBrowserTabs: (id) => void log.push(`browser ${id}`)
@@ -106,4 +107,21 @@ test('a side chat is cleaned up, tidied and kept out of the chat list', async ()
   assert.equal(threads.sideChats(id)[0].source.quote, 'quoted')
   assert.ok(!threads.list().some((t) => t.id === side.id))
   await assert.rejects(service.createSideChat(id, undefined, { type: 'nope' as any, label: 'l', quote: 'q' }), /Invalid side chat source/)
+})
+
+test('rewinding with files puts the files back before anything else is cut, and a failed restore cuts nothing', async () => {
+  const { service, threads, sessions, log, id, turn } = setup()
+  turn('one', null)
+  turn('two', 'cp-2')
+  const d = (service as unknown as { d: ThreadDeps }).d
+  d.snapshots.revert = async () => (void log.push('revert'), [])
+  await service.rewind(id, 1, true)
+  assert.ok(log.indexOf('revert') < log.findIndex((l) => l.startsWith('rewind ')))
+  assert.equal(threads.load(id).filter((i) => i.kind === 'user').length, 1)
+
+  turn('three', 'cp-3')
+  d.snapshots.revert = async () => { throw new Error('no') }
+  await assert.rejects(service.rewind(id, 1, true))
+  assert.equal(threads.load(id).filter((i) => i.kind === 'user').length, 2)
+  void sessions
 })

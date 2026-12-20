@@ -1,6 +1,6 @@
 import type { Attachment } from './attachments'
 import type { AskAnswer, AskQuestion } from './events'
-import type { AgentEvent, Decision } from './events'
+import type { AgentEvent, Decision, TurnChanges } from './events'
 import type { Queue } from './queue'
 import { assertNever } from './assert-never'
 import type { ThreadItem } from './ipc'
@@ -19,6 +19,7 @@ export type Block =
   | { id: number; kind: 'thought'; text: string; streaming: boolean; startedAt: number; ms?: number }
   | { id: number; kind: 'a2ui'; surface: string }
   | { id: number; kind: 'compacted'; summary?: string; streaming?: boolean; startedAt?: number }
+  | ({ id: number; kind: 'changes' } & TurnChanges)
   | { id: number; kind: 'error'; message: string }
 
 export type Status = 'idle' | 'running' | 'approval' | 'stopped' | 'error'
@@ -222,6 +223,10 @@ export function applyEvent(prev: TState, ev: AgentEvent, at: number = Date.now()
       closeText(s, at)
       s.status = ev.reason === 'interrupted' ? 'approval' : ev.reason === 'stopped' ? 'stopped' : 'idle'
       if (ev.reason === 'stopped') haltRunning(s, at)
+      break
+    case 'turn_changes':
+      closeText(s, at)
+      s.blocks.push({ id: id(), kind: 'changes', ...ev.changes })
       break
     case 'error':
       s.compacting = false

@@ -167,11 +167,47 @@ export class ThreadStore {
     const payload: { text: string; attachments?: Attachment[]; checkpointId?: string | null } = { text }
     if (attachments.length) payload.attachments = attachments
     if (checkpointId !== undefined) payload.checkpointId = checkpointId
-    this.insert(threadId, 'user', payload)
+    const id = this.insert(threadId, 'user', payload)
     // First message names the thread.
     const row = this.orm.select({ title: threads.title }).from(threads).where(eq(threads.id, threadId)).get()
     if (row?.title === 'New chat') this.rename(threadId, provisionalTitle(text, attachments[0]?.name))
     this.touch(threadId)
+    return id
+  }
+
+  /**
+   * Remember what the folder looked like when this message was sent (`start`) or when its turn ended (`end`). Kept on the
+   * message itself, so a rewind or a fork takes them along with it.
+   */
+  setTurnTrees(itemId: number, trees: { start?: string | null; end?: string | null }) {
+    const row = this.orm.select({ json: items.json }).from(items).where(and(eq(items.id, itemId), eq(items.kind, 'user'))).get()
+    if (!row) return
+    const j = JSON.parse(row.json) as { turn?: { start?: string | null; end?: string | null } }
+    j.turn = { ...j.turn, ...Object.fromEntries(Object.entries(trees).filter(([, v]) => v !== undefined)) }
+    this.orm.update(items).set({ json: JSON.stringify(j) }).where(eq(items.id, itemId)).run()
+  }
+
+  /** What the folder looked like around one turn, or null when that message is gone. */
+  turnOf(itemId: number): { start: string | null; end: string | null } | null {
+    const row = this.orm.select({ json: items.json }).from(items).where(and(eq(items.id, itemId), eq(items.kind, 'user'))).get()
+    if (!row) return null
+    const t = (JSON.parse(row.json) as { turn?: { start?: string | null; end?: string | null } }).turn
+    return { start: t?.start ?? null, end: t?.end ?? null }
+  }
+
+  /** The newest user message of a chat, which a turn that outlived the app belongs to. */
+  latestUserItem(threadId: string): number | null {
+    return this.orm.select({ id: items.id }).from(items).where(and(eq(items.threadId, threadId), eq(items.kind, 'user'))).orderBy(desc(items.id)).limit(1).get()?.id ?? null
+  }
+
+  /** What the folder looked like around every turn from the given user message (0-based) on. */
+  turnsFrom(threadId: string, userIndex: number): { id: number; start: string | null; end: string | null }[] {
+    this.flush(threadId)
+    const rows = this.orm.select({ id: items.id, json: items.json }).from(items).where(and(eq(items.threadId, threadId), eq(items.kind, 'user'))).orderBy(asc(items.id)).limit(10_000).offset(Math.max(0, userIndex)).all()
+    return rows.map((r) => {
+      const t = (JSON.parse(r.json) as { turn?: { start?: string | null; end?: string | null } }).turn
+      return { id: r.id, start: t?.start ?? null, end: t?.end ?? null }
+    })
   }
 
   /** Locate the Nth user message row (0-based) for a thread. */
@@ -272,8 +308,8 @@ export class ThreadStore {
     for (const id of [...this.pending.keys()]) this.flush(id)
   }
 
-  private insert(threadId: string, kind: string, payload: unknown) {
-    this.orm.insert(items).values({ threadId, kind, json: JSON.stringify(payload), at: Date.now() }).run()
+  private insert(threadId: string, kind: string, payload: unknown): number {
+    return Number(this.orm.insert(items).values({ threadId, kind, json: JSON.stringify(payload), at: Date.now() }).run().lastInsertRowid)
   }
 
   load(threadId: string): ThreadItem[] {

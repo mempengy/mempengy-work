@@ -16,6 +16,7 @@ import { registerIpc } from './ipc'
 import { RunCoordinator } from './runs'
 import { ThreadService } from './thread-service'
 import { ChangeTracker } from './files'
+import { SnapshotStore } from './snapshots'
 import { Settings } from './settings'
 import { SqliteSaver } from './agent/checkpointer'
 import { McpManager } from './agent/mcp'
@@ -119,9 +120,10 @@ app.whenReady().then(async () => {
   for (const store of [settings, mcp, plugins, skills]) store.changed.on(() => agent.invalidate())
 
   const tracker = new ChangeTracker()
-  const runs = new RunCoordinator({ settings, threads, sessions, agent, attachments, jobs: jobMgr, projects, tracker })
-  const threadService = new ThreadService({ threads, sessions, agent, jobs: jobMgr, tracker, projects, artifacts, comments, closeBrowserTabs: (id) => browser?.closeThread(id) })
-  registerIpc({ settings, threads, artifacts, comments, attachments, agent, mcp, skills, plugins, memory, jobs: jobMgr, projects, sessions, runs, threadService, tracker, getBrowser: () => browser })
+  const snapshots = new SnapshotStore(join(dir, 'snapshots'))
+  const runs = new RunCoordinator({ settings, threads, sessions, agent, attachments, jobs: jobMgr, projects, tracker, snapshots })
+  const threadService = new ThreadService({ threads, sessions, agent, jobs: jobMgr, tracker, projects, snapshots, artifacts, comments, closeBrowserTabs: (id) => browser?.closeThread(id) })
+  registerIpc({ settings, threads, artifacts, comments, attachments, agent, mcp, skills, plugins, memory, jobs: jobMgr, projects, sessions, runs, threadService, tracker, snapshots, getBrowser: () => browser })
   // Every load re-asks the connected providers what they offer; an unreachable one keeps its stored list.
   void refreshStoredModels(settings)
   createWindow()

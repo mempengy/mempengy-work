@@ -197,11 +197,12 @@ export async function createSideChat(parentId: string, source: import('../../sha
 export const reloadThread = (id: string) => sync(id)
 
 /** Rewind a thread to right before the given user message (0-based), returning its text and attachments for editing. */
-export async function rewindTo(threadId: string, userIndex: number): Promise<{ text: string; attachments?: Attachment[] } | null> {
+export async function rewindTo(threadId: string, userIndex: number, restoreFiles = false): Promise<{ text: string; attachments?: Attachment[] } | null> {
   try {
-    const res = await api.threads.rewind(threadId, userIndex)
+    const res = await api.threads.rewind(threadId, userIndex, restoreFiles)
     await reloadThread(threadId)
     void refreshThreads()
+    filesTick.value++
     return res
   } catch (e) {
     notice.value = ipcErrorMessage(e)

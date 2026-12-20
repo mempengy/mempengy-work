@@ -101,8 +101,9 @@ export class SessionStore {
   /** The user sent a message. */
   user(threadId: string, text: string, attachments: Attachment[], checkpointId: string | null) {
     const s = this.session(threadId)
-    this.threads.appendUser(threadId, text, attachments, checkpointId)
+    const id = this.threads.appendUser(threadId, text, attachments, checkpointId)
     this.apply(threadId, s, { kind: 'user', text, ...(attachments.length ? { attachments } : {}) })
+    return id
   }
 
   /** The chat was rewound: rebuild from the saved history, forget the context usage and the waiting messages, and tell the windows to replace what they have. */

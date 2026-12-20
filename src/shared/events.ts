@@ -22,7 +22,13 @@ export type AgentEvent =
   | { type: 'interrupt'; requests: { call: ToolCall; allowed: string[]; description?: string }[] }
   | { type: 'decision'; decisions: Decision[] }
   | { type: 'run_end'; threadId: string; reason: 'done' | 'interrupted' | 'stopped' }
+  | { type: 'turn_changes'; changes: TurnChanges } // the files this turn changed in the workspace
   | { type: 'error'; message: string }
+
+/** One file a turn changed. Line counts are null for a binary file. */
+export interface ChangedFile { path: string; status: 'A' | 'M' | 'D'; additions: number | null; deletions: number | null }
+/** What a turn did to the workspace. `start` and `end` name the snapshots the diff of a file is read from. */
+export interface TurnChanges { files: ChangedFile[]; additions: number; deletions: number; truncated: boolean; start: string; end: string }
 
 export interface AskQuestion {
   question: string

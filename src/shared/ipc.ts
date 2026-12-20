@@ -101,7 +101,9 @@ export interface SideChatInfo { thread: ThreadRow; source: SideChatSource }
 export type ThreadItem = { kind: 'user'; text: string; attachments?: Attachment[]; at: number } | { kind: 'event'; event: AgentEvent; at: number }
 
 export interface FileNode { path: string; name: string; dir: boolean; depth: number }
-export interface FileChange { path: string; status: 'A' | 'M'; before: string; after: string }
+export interface FileChange { path: string; status: 'A' | 'M' | 'D'; before: string; after: string }
+/** What rewinding with files would do: each file as it would end up (A comes back, D is deleted, M is overwritten). `recorded` is false for a message sent before file changes were kept. */
+export interface RewindPreview { recorded: boolean; files: { path: string; status: 'A' | 'M' | 'D' }[] }
 
 export interface BrowserTabInfo { id: string; threadId: string; url: string; title: string; loading: boolean; canBack: boolean; canForward: boolean; busy: boolean; controlled: boolean }
 /** Pushed from main: a tab appeared (the agent may have opened it), changed, or was closed by the agent. */
@@ -197,6 +199,8 @@ export interface IpcInvoke {
   'files:open': (path: string, threadId?: string) => void
   'files:reveal': (path: string, threadId?: string) => void
   'files:changes': (threadId: string) => FileChange[]
+  /** One file of a turn's changes, from its two snapshots. */
+  'files:turnChange': (threadId: string, start: string, end: string, path: string) => FileChange | null
   'artifacts:list': (threadId: string) => ArtifactSummary[]
   'artifacts:get': (threadId: string, docId?: number) => Artifact | null
   'artifacts:save': (threadId: string, docId: number, markdown: string) => void
@@ -230,7 +234,8 @@ export interface IpcInvoke {
   'chat:attach': () => LiveChat[]
   /** A chat's current state and where it is in its sequence. Apply deltas with a higher `seq` on top of it. */
   'chat:snapshot': (id: string) => ChatSnapshot
-  'threads:rewind': (id: string, userIndex: number) => { text: string; attachments?: Attachment[] }
+  'threads:rewindPreview': (id: string, userIndex: number) => RewindPreview
+  'threads:rewind': (id: string, userIndex: number, restoreFiles?: boolean) => { text: string; attachments?: Attachment[] }
   'threads:fork': (id: string, userIndex?: number) => ThreadRow
   'threads:createSideChat': (id: string, userIndex: number | undefined, source: SideChatSource) => ThreadRow
   'sideChats:list': (id: string) => SideChatInfo[]

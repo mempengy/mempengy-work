@@ -2,11 +2,12 @@ import { shell } from 'electron'
 import type { Deps, Handlers } from './types'
 import { inWorkspace as safePath } from '../agent/doc-tools'
 import { listTree } from '../files'
+import { isTree } from '../snapshots'
 import { basename } from 'node:path'
 import { readFileSync, statSync } from 'node:fs'
 
 /** The `files` channels. */
-export const filesHandlers = ({ threads, artifacts, comments, rootIfAny, tracker }: Deps) =>
+export const filesHandlers = ({ threads, artifacts, comments, rootIfAny, tracker, snapshots }: Deps) =>
   ({
     'files:read': (_e, path, threadId) => {
       const root = rootIfAny(threadId)
@@ -35,6 +36,13 @@ export const filesHandlers = ({ threads, artifacts, comments, rootIfAny, tracker
       const root = rootIfAny(id)
       const taskId = threads.resourceThreadId(id)
       return root ? tracker.changes(taskId, root) : []
+    },
+    'files:turnChange': async (_e, id, start, end, path) => {
+      const root = rootIfAny(id)
+      if (!root || !isTree(start) || !isTree(end)) return null
+      const [before, after] = await Promise.all([snapshots.readAt(root, start, path), snapshots.readAt(root, end, path)])
+      if (before === null && after === null) return null
+      return { path, status: before === null ? 'A' : after === null ? 'D' : 'M', before: before ?? '', after: after ?? '' }
     },
     'artifacts:list': (_e, id) => artifacts.list(id),
     'artifacts:get': (_e, id, doc) => artifacts.get(id, doc),

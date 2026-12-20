@@ -5,6 +5,7 @@ import { clearQuotes, quotes, removeQuote, splitQuotes, withQuotes } from '@/quo
 import { clearQueued, forkThread, queueMessage, queueOf, resumeQueue, rewindTo, sendMessage, stateOf, states, stopRun, unqueue } from '@/agent'
 import { activeId, activeProject, activeWorkspaceId, baseName, draftText, moveThread, notice, selectThread, setDraftProject, setDraftText, threads, workspaceTree } from '@/state'
 import { pendingApproval, shouldShowThinking, type Block } from '../../../shared/transcript'
+import type { RewindPreview } from '../../../shared/ipc'
 import { cn } from '@/lib/utils'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
@@ -18,6 +19,7 @@ import { Calm } from './chat/enter'
 import { QuoteOnSelect } from './chat/QuoteOnSelect'
 import { ThinkingRow } from './chat/ThinkingRow'
 import { AskPanel } from './chat/ask'
+import { RewindDialog } from './chat/RewindDialog'
 import { CHIP, ContextMeter, ModelPicker, PermissionPicker, Setup } from './chat/composer-parts'
 
 interface Command {
@@ -44,6 +46,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
   const calmSeq = calm.current.seq ?? 0
   const { ref: scroller, follow } = useStickToBottom<HTMLDivElement>()
   const [threadDraft, setThreadDraft] = useState('')
+  const [rewindAsk, setRewindAsk] = useState<{ id: string; idx: number; preview: RewindPreview } | null>(null)
   const draft = id === null ? draftText.value : threadDraft
   const setDraft = (v: string) => (id === null ? setDraftText(v) : setThreadDraft(v))
   const input = useRef<HTMLTextAreaElement>(null)
@@ -132,8 +135,24 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
     clearQuotes()
   }, [id])
 
+  const doRewind = (tid: string, idx: number, restoreFiles: boolean) =>
+    void rewindTo(tid, idx, restoreFiles).then((res) => {
+      if (!res) return
+      const { question } = splitQuotes(res.text)
+      setDraft(question || res.text)
+      input.current?.focus()
+    })
+
   return (
     <main class="flex min-w-0 flex-1 flex-col bg-background">
+      <RewindDialog
+        preview={rewindAsk?.preview ?? null}
+        onChoose={(choice) => {
+          const ask = rewindAsk
+          setRewindAsk(null)
+          if (ask && choice) doRewind(ask.id, ask.idx, choice === 'files')
+        }}
+      />
       <header class="drag flex h-12 shrink-0 items-center gap-2 border-b pr-3 transition-[padding] duration-300 ease-[var(--ease)]" style={{ paddingLeft: sidebarOpen ? 12 : 84 }}>
         <Tip label="Toggle sidebar  ⌘B">
           <Button variant="ghost" size="icon" onClick={onToggleSidebar}>
@@ -265,12 +284,8 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
               st={st}
               status={st.status}
               onRewind={id ? (idx) => {
-                void rewindTo(id, idx).then((res) => {
-                  if (!res) return
-                  const { question } = splitQuotes(res.text)
-                  setDraft(question || res.text)
-                  input.current?.focus()
-                })
+                // With file changes to put back, ask first; otherwise rewind straight away.
+                void api.threads.rewindPreview(id, idx).catch(() => null).then((p) => (p?.files.length ? setRewindAsk({ id, idx, preview: p }) : doRewind(id, idx, false)))
               } : undefined}
               onFork={id ? (idx, text) => {
                 void forkThread(id, idx).then((forked) => {

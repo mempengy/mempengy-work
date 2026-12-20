@@ -12,6 +12,7 @@ import { PlanCard } from './PlanCard'
 import { ThoughtBlock } from './ThoughtBlock'
 import { CompactNote } from './CompactNote'
 import { ErrorCard } from './ErrorCard'
+import { ChangesCard } from './ChangesCard'
 
 /** One non-user block of the transcript. A new block kind that is not handled here fails the build. */
 interface BlockContentProps {
@@ -43,6 +44,8 @@ function BlockContent({ b, status, livePlan, threadId, sideChatIndex }: BlockCon
       return <CompactNote b={b} />
     case 'ask':
       return <AskSummary b={b} />
+    case 'changes':
+      return <ChangesCard b={b} threadId={threadId} />
     case 'error':
       return <ErrorCard id={b.id} message={b.message} />
     default:

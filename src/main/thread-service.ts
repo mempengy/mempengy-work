@@ -1,5 +1,5 @@
 import type { Attachment } from '../shared/attachments'
-import type { SideChatSource, ThreadRow } from '../shared/ipc'
+import type { RewindPreview, SideChatSource, ThreadRow } from '../shared/ipc'
 import type { AgentService } from './agent/service'
 import type { ArtifactStore } from './artifacts'
 import type { CommentStore } from './comments'
@@ -8,14 +8,16 @@ import type { ChangeTracker } from './files'
 import type { JobManager } from './jobs'
 import type { ProjectStore } from './projects'
 import type { SessionStore } from './sessions'
+import type { SnapshotStore } from './snapshots'
 
 export interface ThreadDeps {
-  threads: Pick<ThreadStore, 'get' | 'userRow' | 'truncateFromItem' | 'clone' | 'delete' | 'markSideChat' | 'sideChats'>
+  threads: Pick<ThreadStore, 'get' | 'userRow' | 'truncateFromItem' | 'clone' | 'delete' | 'markSideChat' | 'sideChats' | 'turnsFrom'>
   sessions: Pick<SessionStore, 'rewound' | 'drop'>
   agent: Pick<AgentService, 'stop' | 'forget' | 'rewindTo' | 'forkThread'>
   jobs: Pick<JobManager, 'killThread'>
   tracker: Pick<ChangeTracker, 'forget'>
-  projects: Pick<ProjectStore, 'forgetThread'>
+  projects: Pick<ProjectStore, 'forgetThread' | 'rootOf'>
+  snapshots: Pick<SnapshotStore, 'preview' | 'revert'>
   artifacts: Pick<ArtifactStore, 'copyThread'>
   comments: Pick<CommentStore, 'copyThread'>
   /** Closes the chat's browser tabs. The browser may not exist yet. */
@@ -53,12 +55,22 @@ export class ThreadService {
     threads.delete(id)
   }
 
-  /** Goes back to just before the given user message, which is returned for editing. */
-  async rewind(id: string, userIndex: number): Promise<{ text: string; attachments?: Attachment[] }> {
+  /** The files a rewind to this message would put back: only those the chat changed from there on. */
+  async rewindPreview(id: string, userIndex: number): Promise<RewindPreview> {
+    const turns = this.d.threads.turnsFrom(id, userIndex)
+    if (!turns[0]?.start) return { recorded: false, files: [] }
+    const files = await this.d.snapshots.preview(this.d.projects.rootOf(id), turns)
+    return { recorded: true, files: files.map((f) => ({ path: f.path, status: f.status })) }
+  }
+
+  /** Goes back to just before the given user message, which is returned for editing. With `restoreFiles`, the files the chat changed since are put back too. */
+  async rewind(id: string, userIndex: number, restoreFiles = false): Promise<{ text: string; attachments?: Attachment[] }> {
     const { agent, threads, sessions } = this.d
     agent.stop(id)
     const cut = this.cutAt(id, userIndex, { missing: 'Message not found.', noCheckpoint: 'This older message does not have a saved checkpoint to rewind to.' })
     const row = cut.row!
+    // Files first: if they cannot be put back, nothing else has changed yet.
+    if (restoreFiles) await this.d.snapshots.revert(this.d.projects.rootOf(id), threads.turnsFrom(id, userIndex))
     await agent.rewindTo(id, cut.upToCheckpointId ?? null)
     threads.truncateFromItem(id, row.id)
     sessions.rewound(id)

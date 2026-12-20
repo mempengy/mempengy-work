@@ -37,7 +37,7 @@ export function FilesTab() {
               >
                 <ChevronRight size={12} class={cn('text-muted-foreground transition-transform', open === c.path && 'rotate-90')} />
                 <span class="flex-1 truncate">{c.path}</span>
-                <span class={cn('font-mono text-[11px]', c.status === 'A' ? 'text-success' : 'text-warning')}>{c.status}</span>
+                <span class={cn('font-mono text-[11px]', c.status === 'A' ? 'text-success' : c.status === 'D' ? 'text-destructive' : 'text-warning')}>{c.status}</span>
               </button>
               {open === c.path && sel && <DiffView c={sel} />}
             </div>

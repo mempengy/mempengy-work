@@ -16,6 +16,7 @@ import type { RunCoordinator } from '../runs'
 import type { SessionStore, Sink } from '../sessions'
 import type { Settings } from '../settings'
 import type { SkillStore } from '../skills'
+import type { SnapshotStore } from '../snapshots'
 import type { ThreadService } from '../thread-service'
 import type { WebContents } from 'electron'
 
@@ -37,6 +38,7 @@ export interface Deps {
   runs: RunCoordinator
   threadService: ThreadService
   tracker: ChangeTracker
+  snapshots: SnapshotStore
   getBrowser: () => BrowserManager | undefined
   /** The folder a chat works in, or the open folder when no chat is given. Null when it cannot be found. */
   rootIfAny: (threadId?: string) => string | null

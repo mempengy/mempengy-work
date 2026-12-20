@@ -9,19 +9,21 @@ import type { ThreadStore } from './db'
 import type { ChangeTracker } from './files'
 import type { JobManager } from './jobs'
 import type { ProjectStore } from './projects'
+import type { SnapshotStore } from './snapshots'
 import type { SessionStore } from './sessions'
 import type { Settings } from './settings'
 import { errorMessage } from '../shared/errors'
 
 export interface RunDeps {
   settings: Pick<Settings, 'activeModel' | 'permissionMode' | 'sandbox'>
-  threads: Pick<ThreadStore, 'get' | 'setModel' | 'untitled' | 'sideChatTitlePending' | 'setGeneratedTitle' | 'setSideChatTitle' | 'resourceThreadId'>
+  threads: Pick<ThreadStore, 'get' | 'setModel' | 'untitled' | 'sideChatTitlePending' | 'setGeneratedTitle' | 'setSideChatTitle' | 'resourceThreadId' | 'setTurnTrees' | 'turnOf' | 'latestUserItem'>
   sessions: Pick<SessionStore, 'emit' | 'user' | 'snapshot' | 'takeNext'>
   agent: Pick<AgentService, 'send' | 'resume' | 'answer' | 'compact' | 'stop' | 'latestCheckpointId' | 'title'>
   attachments: Pick<AttachmentStore, 'resolve' | 'content'>
   jobs: Pick<JobManager, 'takeFinished'>
   projects: Pick<ProjectStore, 'rootOf' | 'instructionsOf'>
   tracker: Pick<ChangeTracker, 'snapshot'>
+  snapshots: Pick<SnapshotStore, 'track' | 'diff'>
 }
 
 const NO_MODEL = 'No model yet. Connect a provider in Settings.'
@@ -33,6 +35,8 @@ const NO_MODEL = 'No model yet. Connect a provider in Settings.'
 export class RunCoordinator {
   /** Chats that already had a title written this session, so a long chat is not re-titled. */
   private titled = new Set<string>()
+  /** The user message each chat's running turn started from, so the turn's end is saved with it. */
+  private turns = new Map<string, number>()
 
   constructor(private d: RunDeps) {}
 
@@ -51,7 +55,8 @@ export class RunCoordinator {
       threads.setModel(threadId, model)
       emit({ type: 'model_change', from: previousModel, to: model })
     }
-    sessions.user(threadId, text, files, checkpointId)
+    const itemId = sessions.user(threadId, text, files, checkpointId)
+    this.turns.set(threadId, itemId)
     // The first exchange of a thread gets a written title once the reply is in (once per thread per session).
     const sideChatTitle = threads.sideChatTitlePending(threadId)
     const wantsTitle = !this.titled.has(threadId) && (!!threads.untitled(threadId) || sideChatTitle)
@@ -65,6 +70,12 @@ export class RunCoordinator {
         if (!done.length) return content
         const note = `[Pengy] Background jobs finished since your last turn: ${done.map((j) => `${j.id} "${j.name}" ${j.status}${j.exitCode !== null ? ` (exit ${j.exitCode})` : ''}`).join('; ')}. Read their output with bash_output if it matters.`
         return typeof content === 'string' ? `${content}\n\n${note}` : [...content, { type: 'text', text: note }]
+      })
+      .then(async (content) => {
+        // What the folder looks like before the agent touches it, so this turn's changes can be shown and undone.
+        const start = await this.d.snapshots.track(opts.workspace).catch(() => null)
+        if (start) threads.setTurnTrees(itemId, { start })
+        return content
       })
       .then((content) =>
         agent.send({ ...opts, model }, content, (ev) => {
@@ -140,7 +151,33 @@ export class RunCoordinator {
     return (ev: AgentEvent) => {
       if (ev.type === 'tool_start' && (ev.call.name === 'write_file' || ev.call.name === 'edit_file')) this.snapshotFile(threadId, (ev.call.args as { file_path?: unknown })?.file_path)
       this.d.sessions.emit(threadId, ev)
-      if (ev.type === 'run_end' || ev.type === 'error') this.drain(threadId)
+      if (ev.type === 'run_end' || ev.type === 'error') void this.endTurn(threadId, ev).finally(() => this.drain(threadId))
+    }
+  }
+
+  /**
+   * The run ended: save what the folder looks like now with the message that started the turn, and show what the turn changed.
+   * This comes before the next waiting message is sent, so the summary stays with its own turn. A run that stops to ask the user
+   * is not the end of the turn.
+   */
+  private async endTurn(threadId: string, ev: AgentEvent) {
+    if (ev.type === 'run_end' && ev.reason === 'interrupted') return
+    try {
+      const live = this.turns.get(threadId)
+      const itemId = live ?? (ev.type === 'run_end' ? this.d.threads.latestUserItem(threadId) : null)
+      if (itemId == null) return
+      const trees = this.d.threads.turnOf(itemId)
+      if (!trees || (!live && trees.end)) return // gone (rewound), or an earlier turn that already ended
+      this.turns.delete(threadId)
+      const root = this.d.projects.rootOf(threadId)
+      const end = await this.d.snapshots.track(root)
+      if (!end) return
+      this.d.threads.setTurnTrees(itemId, { end })
+      if (!trees.start || trees.start === end) return
+      const d = await this.d.snapshots.diff(root, trees.start, end)
+      if (d.files.length) this.d.sessions.emit(threadId, { type: 'turn_changes', changes: { ...d, start: trees.start, end } })
+    } catch {
+      /* the folder or the chat is gone: there is nothing to show */
     }
   }
 
