@@ -1,5 +1,5 @@
 import { XlsxEditor } from '@betteroffice/xlsx-react'
-import { XlsxFormulaBar, XlsxSheetControls, XlsxToolbar } from './XlsxToolbar'
+import { XlsxFormulaBar, XlsxSheetControls, XlsxSnackbar, XlsxToolbar } from './XlsxToolbar'
 import type { PaneProps } from './types'
 
 const bar = (
@@ -7,6 +7,7 @@ const bar = (
     <XlsxFormulaBar />
     <XlsxToolbar />
     <XlsxSheetControls />
+    <XlsxSnackbar />
   </>
 )
 

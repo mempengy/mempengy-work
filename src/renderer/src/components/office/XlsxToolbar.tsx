@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'preact/hooks'
-import { AlignCenter, AlignLeft, AlignRight, Bold, ChevronDown, Check, Grid2x2, Italic, List, Merge, PaintBucket, Plus, Redo2, Strikethrough, Type, Undo2, WrapText } from 'lucide-preact'
+import { AlignCenter, AlignLeft, AlignRight, Bold, ChevronDown, Check, Grid2x2, Italic, List, Merge, PaintBucket, Pencil, Plus, Redo2, Strikethrough, Trash2, TriangleAlert, X, Type, Undo2, WrapText } from 'lucide-preact'
 import type { ComponentChildren } from 'preact'
 import { Floating } from './Floating'
 import { EditorToolbar, useXlsxCommand, useXlsxCommands, type XlsxCommandId } from '@betteroffice/xlsx-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { InputGroup } from '@/components/ui/input-group'
+import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/ui/menu'
 import { Separator } from '@/components/ui/separator'
 import { Tip } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
@@ -209,13 +210,19 @@ type Sheet = { index: number; name: string; active: boolean }
 function useSheets(): Sheet[] {
   const [sheets, set] = useState<Sheet[]>([])
   useEffect(() => {
-    const read = () => set([...document.querySelectorAll<HTMLElement>(`${TABS} [role='tab']`)].map((t, i) => ({ index: Number(t.dataset['sheetIndex'] ?? i), name: t.textContent ?? '', active: t.getAttribute('aria-selected') === 'true' })))
+    let raf = 0
+    let last = ''
+    const read = () => {
+      raf = 0
+      const next = [...document.querySelectorAll<HTMLElement>(`${TABS} [role='tab']`)].map((t, i) => ({ index: Number(t.dataset['sheetIndex'] ?? i), name: t.textContent ?? '', active: t.getAttribute('aria-selected') === 'true' }))
+      const key = JSON.stringify(next)
+      if (key !== last) { last = key; set(next) }
+    }
     read()
-    const mo = new MutationObserver(read)
-    const attach = () => { const l = document.querySelector(TABS); if (l) mo.observe(l, { childList: true, subtree: true, attributes: true, characterData: true }); return l }
-    // The list mounts after the toolbar does.
-    if (!attach()) { const wait = new MutationObserver(() => { if (attach()) { wait.disconnect(); read() } }); wait.observe(document.body, { childList: true, subtree: true }); return () => { wait.disconnect(); mo.disconnect() } }
-    return () => mo.disconnect()
+    // The editor swaps its whole tab list when the workbook changes, so watch the page, not one list.
+    const mo = new MutationObserver(() => { if (!raf) raf = requestAnimationFrame(read) })
+    mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-selected'], characterData: true })
+    return () => { mo.disconnect(); if (raf) cancelAnimationFrame(raf) }
   }, [])
   return sheets
 }
@@ -223,7 +230,49 @@ function useSheets(): Sheet[] {
 /** The editor's own tab strip stays (it still holds the height and takes the clicks) but is hidden: ours replaces it, so the tabs can be dragged. */
 const SHEET_CSS = `[role='application'][aria-label='Spreadsheet editor'] ${TABS} { height: 40px; visibility: hidden; }`
 
+const focusOnMount = (el: HTMLInputElement | null) => { if (el) queueMicrotask(() => el.focus()) }
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+/** Other parts of the toolbar say things through the snackbar with this event. */
+const NOTICE = 'pengy-xlsx-notice'
+const REFUSAL = "[data-testid='xlsx-input-refusal']"
+
+/** The editor prints a refused edit (a bad sheet name, say) as a line of text under the grid. Hide that line and say it in a snackbar that can be dismissed, and goes by itself. */
+export function XlsxSnackbar() {
+  const [msg, setMsg] = useState<string | null>(null)
+  useEffect(() => {
+    let last = ''
+    const read = () => {
+      const text = document.querySelector(REFUSAL)?.textContent?.trim() ?? ''
+      if (text && text !== last) setMsg(text)
+      last = text
+    }
+    const mo = new MutationObserver(read)
+    mo.observe(document.body, { childList: true, subtree: true, characterData: true })
+    const notice = (e: Event) => setMsg((e as CustomEvent<string>).detail)
+    window.addEventListener(NOTICE, notice)
+    return () => { mo.disconnect(); window.removeEventListener(NOTICE, notice) }
+  }, [])
+  useEffect(() => {
+    if (!msg) return
+    const t = setTimeout(() => setMsg(null), 6000)
+    return () => clearTimeout(t)
+  }, [msg])
+  return (
+    <>
+      <style>{`${REFUSAL} { display: none !important; }`}</style>
+      {msg && (
+        <div class="pointer-events-none absolute inset-x-0 bottom-[112px] z-50 flex justify-center px-3">
+          <div role="status" class="pointer-events-auto flex max-w-full animate-[fade-up_0.22s_var(--ease)] items-center gap-2 rounded-lg border border-amber-500/50 bg-amber-50 py-1.5 pl-3 pr-1.5 text-[13px] text-amber-950 shadow-lg dark:bg-amber-950 dark:text-amber-50">
+            <TriangleAlert size={16} class="shrink-0 text-amber-600 dark:text-amber-400" />
+            <span>{msg}</span>
+            <Button variant="ghost" size="icon" aria-label="Dismiss" onMouseDown={keepFocus} onClick={() => setMsg(null)} class="size-7 shrink-0 hover:bg-amber-500/20"><X size={14} /></Button>
+          </div>
+        </div>
+      )}
+    </>
+  )
+}
 
 /** Bottom left, as in the reference: a button for a new sheet and one that lists the sheets in a popover. */
 export function XlsxSheetControls() {
@@ -231,7 +280,25 @@ export function XlsxSheetControls() {
   const store = useXlsxCommands()
   const sheets = useSheets()
   const [drag, setDrag] = useState<{ from: number; over: number | null } | null>(null)
+  const [renaming, setRenaming] = useState<number | null>(null)
+  const [menu, setMenu] = useState<{ index: number; x: number; y: number } | null>(null)
   const go = (i: number) => document.querySelector<HTMLElement>(`${TABS} [data-sheet-index='${i}']`)?.click()
+  /** Renames a sheet: the command acts on the active one, so select it first. A refused name (empty, taken, bad characters) is said in the snackbar. */
+  const rename = async (i: number, name: string, old: string) => {
+    setRenaming(null)
+    name = name.trim()
+    if (name === old) return
+    go(i)
+    await sleep(40)
+    const r = await store.execute('renameSheet', { name }).catch(() => null)
+    if (r && !r.ok) window.dispatchEvent(new CustomEvent(NOTICE, { detail: 'Sheet names need 1 to 31 characters, must be unique and cannot contain : \\ / ? * [ ].' }))
+  }
+  const remove = async (i: number) => {
+    go(i)
+    await sleep(40)
+    const r = await store.execute('deleteSheet', null as never).catch(() => null)
+    if (r && !r.ok) window.dispatchEvent(new CustomEvent(NOTICE, { detail: 'A workbook needs at least one sheet.' }))
+  }
   /** Moves a sheet to a new place: the editor only moves the active sheet one step at a time, so select it and step. */
   const move = async (from: number, to: number) => {
     if (from === to) return
@@ -262,12 +329,27 @@ export function XlsxSheetControls() {
       </Popover>
       <div class="ml-1 flex min-w-0 items-center gap-0.5 overflow-x-auto" role="presentation">
         {sheets.map((sh) => (
+          renaming === sh.index ? (
+            <input
+              key={sh.index}
+              ref={focusOnMount}
+              defaultValue={sh.name}
+              aria-label="Sheet name"
+              onFocus={(e) => (e.target as HTMLInputElement).select()}
+              onBlur={() => setRenaming(null)}
+              onKeyDown={(e) => { if (e.key === 'Enter') void rename(sh.index, (e.target as HTMLInputElement).value, sh.name); if (e.key === 'Escape') setRenaming(null) }}
+              class="h-8 w-32 shrink-0 rounded-md border bg-card px-2 text-[13px] outline-none ring-2 ring-ring"
+            />
+          ) : (
           <button
             key={sh.index}
             type="button"
             draggable
+            title="Double-click to rename"
             onMouseDown={keepFocus}
-            onClick={() => go(sh.index)}
+            onClick={() => { setRenaming(null); go(sh.index) }}
+            onContextMenu={(e) => { e.preventDefault(); go(sh.index); setMenu({ index: sh.index, x: e.clientX, y: e.clientY }) }}
+            onDblClick={() => { go(sh.index); setRenaming(sh.index) }}
             onDragStart={(e) => { e.dataTransfer!.effectAllowed = 'move'; setDrag({ from: sh.index, over: null }) }}
             onDragOver={(e) => { if (drag) { e.preventDefault(); if (drag.over !== sh.index) setDrag({ ...drag, over: sh.index }) } }}
             onDrop={(e) => { e.preventDefault(); const from = drag?.from; setDrag(null); if (from !== undefined) void move(from, sh.index) }}
@@ -276,8 +358,16 @@ export function XlsxSheetControls() {
           >
             {sh.name}
           </button>
+          )
         ))}
       </div>
+      <Menu open={menu !== null} onOpenChange={(o) => !o && setMenu(null)}>
+        <MenuTrigger asChild><span aria-hidden style={{ position: 'fixed', left: menu?.x ?? 0, top: menu?.y ?? 0, width: 1, height: 1, pointerEvents: 'none' }} /></MenuTrigger>
+        <MenuContent class="min-w-40" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
+          <MenuItem onSelect={() => menu && setRenaming(menu.index)}><Pencil size={14} />Rename</MenuItem>
+          <MenuItem onSelect={() => menu && void remove(menu.index)} class="text-destructive"><Trash2 size={14} />Delete</MenuItem>
+        </MenuContent>
+      </Menu>
     </div>
   )
 }
