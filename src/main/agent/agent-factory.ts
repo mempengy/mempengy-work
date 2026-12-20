@@ -11,6 +11,7 @@ import { summarizationFor } from './context'
 import { interruptFor } from './permissions'
 import { toolsForMode } from './modes'
 import { planGuard } from './plan-mode'
+import { toolNudges } from './nudges'
 import { EXPLORER, onlyTools, READ_TOOLS, REVIEWER } from './subagents'
 import { diagnosticsMiddleware, type DiagnosticsDeps } from './diagnostics-middleware'
 import { codingPrompt, RESEARCHER, systemPrompt } from './prompts'
@@ -87,6 +88,8 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
       todoListMiddleware(),
       // Code chats can be put in plan mode: the guard refuses changes while the chat's flag is on.
       ...(mode === 'code' && b.isPlanning ? [planGuard(b.isPlanning)] : []),
+      // A short tip when bash is used for something a dedicated tool does better (git reads, finding code).
+      ...(mode === 'code' ? [toolNudges()] : []),
       // Edited source files are checked in the sandbox, only where the chat may run commands without asking.
       ...(mode === 'code' && b.diagnostics ? [diagnosticsMiddleware({ ...b.diagnostics, allowed: (id) => b.permission !== 'ask' || !!b.allowedCommands?.(id).includes('run_checks') })] : []),
       // Same name as the built-in one, so this replaces it with limits that fit the model.
