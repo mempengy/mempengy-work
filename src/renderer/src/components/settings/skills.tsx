@@ -11,6 +11,7 @@ import { Textarea } from '../ui/textarea'
 import { Switch } from '../ui/switch'
 import { ConfirmRemove, Field, errText } from './shared'
 import { Plugins } from './plugins'
+import { Modal } from '../ui/dialog'
 
 export function SkillRow({ k, busy, onToggle, onRemove }: { k: SkillInfo; busy: boolean; onToggle: (on: boolean) => void; onRemove?: () => void }) {
   const [open, setOpen] = useState(false)
@@ -136,11 +137,11 @@ export function Skills() {
     <div class="grid gap-5">
       {list !== null && (
         <div class="flex flex-wrap items-center gap-2">
-          <Button size="sm" onClick={() => setMaking(!making)} aria-expanded={making}>
+          <Button size="sm" onClick={() => (setErr(''), setMaking(true))}>
             <Plus size={13} /> New skill
           </Button>
-          <Button size="sm" variant="outline" disabled={busy} onClick={() => { setGithubOpen(!githubOpen); if (githubPreview) cancelGithubPreview() }} aria-expanded={githubOpen}>
-            <GitFork size={13} /> Add from GitHub
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => (setErr(''), setGithubOpen(true))}>
+            <GitFork size={13} /> Import skill from GitHub
           </Button>
           <Button size="sm" variant="outline" disabled={busy} onClick={() => void run(api.skills.import())}>
             <FolderInput size={13} /> Import folder…
@@ -150,44 +151,67 @@ export function Skills() {
           </Button>
         </div>
       )}
-      {githubOpen && !githubPreview && (
-        <div class="enter-soft grid gap-3 rounded-lg border bg-card p-3.5">
-          <p class="text-xs text-muted-foreground">Import a skill directly from a public GitHub repository. The repository does not need to be a plugin marketplace.</p>
-          <Field text="GitHub repository">
-            <Input placeholder="owner/repository or https://github.com/owner/repository" spellcheck={false} value={githubRepo} onInput={(e) => setGithubRepo((e.target as HTMLInputElement).value)} onKeyDown={(e) => e.key === 'Enter' && githubRepo.trim() && void previewGithub()} />
-          </Field>
-          <div class="grid grid-cols-2 gap-2">
-            <Field text="Branch, tag or commit" hint="(optional)">
-              <Input placeholder="main" spellcheck={false} value={githubRef} onInput={(e) => setGithubRef((e.target as HTMLInputElement).value)} />
-            </Field>
-            <Field text="Skill folder" hint="(optional)">
-              <Input placeholder="skills/my-skill" spellcheck={false} value={githubPath} onInput={(e) => setGithubPath((e.target as HTMLInputElement).value)} />
-            </Field>
-          </div>
-          <div class="flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => (setGithubOpen(false), cancelGithubPreview(), setErr(''))}>Cancel</Button>
-            <Button disabled={!githubRepo.trim() || busy} onClick={() => void previewGithub()}>{busy ? 'Fetching…' : 'Review skill'}</Button>
-          </div>
+      <Modal
+        open={githubOpen}
+        onOpenChange={(open) => {
+          if (!open) {
+            cancelGithubPreview()
+            setErr('')
+          }
+          setGithubOpen(open)
+        }}
+        title={githubPreview ? `Review ${githubPreview.name}` : 'Import skill from GitHub'}
+        description={githubPreview ? 'Review the skill before adding it.' : 'Import a skill directly from a public GitHub repository. The repository does not need to be a plugin marketplace.'}
+      >
+        <div class="grid gap-3">
+          {err && <Alert>{err}</Alert>}
+          {githubPreview ? (
+            <>
+              <div class="flex items-start gap-3 rounded-lg border border-primary/30 bg-card p-3.5">
+                <div class="grid size-8 shrink-0 place-items-center rounded-md bg-primary/10 text-primary"><Sparkles size={15} /></div>
+                <div class="min-w-0 flex-1">
+                  <div class="text-[13px] font-medium">{githubPreview.name}</div>
+                  <div class="mt-0.5 text-xs text-muted-foreground">{githubPreview.description}</div>
+                  <div class="mt-1 break-all font-mono text-[11px] text-muted-foreground">{githubPreview.repo}{githubPreview.path ? `/${githubPreview.path}` : ''}{githubPreview.ref ? ` · ${githubPreview.ref}` : ''} · {githubPreview.files} file{githubPreview.files === 1 ? '' : 's'}</div>
+                </div>
+              </div>
+              <div class="flex justify-end gap-2">
+                <Button variant="ghost" disabled={busy} onClick={cancelGithubPreview}>Back</Button>
+                <Button disabled={busy} onClick={() => void installGithub()}>{busy ? 'Adding…' : 'Add skill'}</Button>
+              </div>
+            </>
+          ) : (
+            <>
+              <Field text="GitHub repository">
+                <Input placeholder="owner/repository or https://github.com/owner/repository" spellcheck={false} value={githubRepo} onInput={(e) => setGithubRepo((e.target as HTMLInputElement).value)} onKeyDown={(e) => e.key === 'Enter' && githubRepo.trim() && void previewGithub()} />
+              </Field>
+              <div class="grid grid-cols-2 gap-2">
+                <Field text="Branch, tag or commit" hint="(optional)">
+                  <Input placeholder="main" spellcheck={false} value={githubRef} onInput={(e) => setGithubRef((e.target as HTMLInputElement).value)} />
+                </Field>
+                <Field text="Skill folder" hint="(optional)">
+                  <Input placeholder="skills/my-skill" spellcheck={false} value={githubPath} onInput={(e) => setGithubPath((e.target as HTMLInputElement).value)} />
+                </Field>
+              </div>
+              <div class="flex justify-end gap-2">
+                <Button variant="ghost" onClick={() => (setGithubOpen(false), cancelGithubPreview(), setErr(''))}>Cancel</Button>
+                <Button disabled={!githubRepo.trim() || busy} onClick={() => void previewGithub()}>{busy ? 'Fetching…' : 'Review skill'}</Button>
+              </div>
+            </>
+          )}
         </div>
-      )}
-      {githubPreview && (
-        <div class="enter-soft grid gap-3 rounded-lg border border-primary/30 bg-card p-3.5">
-          <div class="flex items-start gap-3">
-            <div class="grid size-8 shrink-0 place-items-center rounded-md bg-primary/10 text-primary"><Sparkles size={15} /></div>
-            <div class="min-w-0 flex-1">
-              <div class="text-[13px] font-medium">Review {githubPreview.name}</div>
-              <div class="mt-0.5 text-xs text-muted-foreground">{githubPreview.description}</div>
-              <div class="mt-1 break-all font-mono text-[11px] text-muted-foreground">{githubPreview.repo}{githubPreview.path ? `/${githubPreview.path}` : ''}{githubPreview.ref ? ` · ${githubPreview.ref}` : ''} · {githubPreview.files} file{githubPreview.files === 1 ? '' : 's'}</div>
-            </div>
-          </div>
-          <div class="flex justify-end gap-2">
-            <Button variant="ghost" disabled={busy} onClick={cancelGithubPreview}>Cancel</Button>
-            <Button disabled={busy} onClick={() => void installGithub()}>{busy ? 'Adding…' : 'Add skill'}</Button>
-          </div>
-        </div>
-      )}
-      {making && (
-        <div class="enter-soft grid gap-3 rounded-lg border bg-card p-3.5">
+      </Modal>
+      <Modal
+        open={making}
+        onOpenChange={(open) => {
+          if (!open) setErr('')
+          setMaking(open)
+        }}
+        title="New skill"
+        description="Create reusable instructions for a kind of task."
+      >
+        <div class="grid gap-3">
+          {err && <Alert>{err}</Alert>}
           <div class="grid grid-cols-[11rem_1fr] gap-2">
             <Field text="Name">
               <Input placeholder="weekly-report" spellcheck={false} value={name} onInput={(e) => setName((e.target as HTMLInputElement).value.toLowerCase().replace(/\s+/g, '-'))} />
@@ -217,10 +241,8 @@ export function Skills() {
             </div>
           </div>
         </div>
-      )}
-      {err && (
-        <Alert>{err}</Alert>
-      )}
+      </Modal>
+      {err && !making && !githubOpen && <Alert>{err}</Alert>}
       {list === null && busy && <div class="py-6 text-center text-xs text-muted-foreground">Loading skills…</div>}
       {list?.length === 0 && !making && (
         <div class="flex flex-col items-center gap-3 rounded-lg border border-dashed px-6 py-10 text-center">

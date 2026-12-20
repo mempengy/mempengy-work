@@ -13,6 +13,7 @@ import { Switch } from '../ui/switch'
 import { ConfirmRemove, errText } from './shared'
 import { Connectors } from './connectors'
 import { Skills } from './skills'
+import { Modal } from '../ui/dialog'
 
 export const OFFICIAL = 'anthropics/claude-plugins-official'
 
@@ -211,6 +212,31 @@ export function Plugins({ tab, onTabChange }: { tab: 'discover' | 'installed'; o
       </Button>
     </div>
   )
+  const marketplaceDialog = (
+    <Modal open={mkts} onOpenChange={setMkts} title="Marketplaces" description="Add or manage plugin catalogs.">
+      <div class="grid gap-3">
+        {err && <Alert>{err}</Alert>}
+        <div class="grid gap-2">
+          {st.marketplaces.map((m) => (
+            <div key={m.name} class="flex items-center gap-3 rounded-lg border bg-card p-3">
+              <div class="min-w-0 flex-1">
+                <div class="truncate text-[13px] font-medium">{m.name}</div>
+                <div class="truncate text-xs text-muted-foreground">{m.source} · {m.pluginCount} plugins · updated {ago(m.updatedAt)}</div>
+              </div>
+              <Button size="icon" variant="ghost" disabled={busy !== null} aria-label={`Refresh ${m.name}`} title="Check for new plugins and versions" onClick={() => void call('refresh', api.plugins.refreshMarketplace(m.name))}>
+                <RotateCw size={14} class={cn(busy === 'refresh' && 'animate-spin')} />
+              </Button>
+              <ConfirmRemove label={`Remove ${m.name}`} disabled={busy !== null} onConfirm={() => void call('rm', api.plugins.removeMarketplace(m.name))} />
+            </div>
+          ))}
+        </div>
+        <div class="grid gap-2 border-t pt-3">
+          <div class="text-xs font-medium">Add a marketplace</div>
+          {addForm}
+        </div>
+      </div>
+    </Modal>
+  )
 
   if (tab === 'discover' && !st.marketplaces.length)
     return (
@@ -227,9 +253,10 @@ export function Plugins({ tab, onTabChange }: { tab: 'discover' | 'installed'; o
         </div>
         <div>
           <div class="mb-1.5 text-xs font-medium">Or add your own</div>
-          {addForm}
+          <Button size="sm" variant="outline" onClick={() => setMkts(true)}>Add a marketplace</Button>
         </div>
-        {errBox}
+        {!mkts && errBox}
+        {marketplaceDialog}
         {st.installed.length > 0 && <p class="text-xs text-muted-foreground">You have {st.installed.length} installed plugin{st.installed.length === 1 ? '' : 's'}; their marketplace was removed.</p>}
       </div>
     )
@@ -241,31 +268,13 @@ export function Plugins({ tab, onTabChange }: { tab: 'discover' | 'installed'; o
   return (
     <div class="grid gap-3.5">
       <div class="flex items-center justify-end">
-        <Button size="sm" variant="ghost" aria-expanded={mkts} onClick={() => setMkts(!mkts)}>
+        <Button size="sm" variant="ghost" onClick={() => setMkts(true)}>
           <Store size={13} /> Marketplaces · {st.marketplaces.length}
         </Button>
       </div>
 
-      {mkts && (
-        <div class="enter-soft grid gap-3 rounded-lg border bg-card p-3.5">
-          <div class="grid gap-2">
-            {st.marketplaces.map((m) => (
-              <div key={m.name} class="flex items-center gap-3">
-                <div class="min-w-0 flex-1">
-                  <div class="truncate text-[13px] font-medium">{m.name}</div>
-                  <div class="truncate text-xs text-muted-foreground">{m.source} · {m.pluginCount} plugins · updated {ago(m.updatedAt)}</div>
-                </div>
-                <Button size="icon" variant="ghost" disabled={busy !== null} aria-label={`Refresh ${m.name}`} title="Check for new plugins and versions" onClick={() => void call('refresh', api.plugins.refreshMarketplace(m.name))}>
-                  <RotateCw size={14} class={cn(busy === 'refresh' && 'animate-spin')} />
-                </Button>
-                <ConfirmRemove label={`Remove ${m.name}`} disabled={busy !== null} onConfirm={() => void call('rm', api.plugins.removeMarketplace(m.name))} />
-              </div>
-            ))}
-          </div>
-          <div class="border-t pt-3">{addForm}</div>
-        </div>
-      )}
-      {errBox}
+      {marketplaceDialog}
+      {!mkts && errBox}
 
       {tab === 'discover' ? (
         <>
