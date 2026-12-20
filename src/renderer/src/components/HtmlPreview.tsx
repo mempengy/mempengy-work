@@ -1,12 +1,13 @@
 import { signal } from '@preact/signals'
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { Code2, Eye, Maximize2, Monitor, Smartphone, Tablet } from 'lucide-preact'
-import { activeId, invoke } from '@/state'
+import { activeId } from '@/state'
 import { markSeen } from '@/docs'
 import { artifactTick } from './ArtifactEditor'
 import { buildMockupSrcDoc, HTML_VIEWPORT_WIDTH, type HtmlViewport } from '../../../shared/html'
 import type { Artifact, ArtifactVersion } from '../../../shared/ipc'
 import { cn } from '@/lib/utils'
+import { api } from '@/api'
 
 export const htmlHistoryOpen = signal(false)
 
@@ -14,7 +15,7 @@ export const htmlHistoryOpen = signal(false)
 export async function downloadHtml(docId: number) {
   const id = activeId.value
   if (!id) return
-  const a = await invoke('artifacts:get', id, docId)
+  const a = await api.artifacts.get(id, docId)
   if (!a) return
   const url = URL.createObjectURL(new Blob([buildMockupSrcDoc(a.markdown)], { type: 'text/html' }))
   const el = document.createElement('a')
@@ -50,7 +51,7 @@ export function HtmlPreview({ docId }: { docId: number }) {
   useEffect(() => {
     if (!tid) return
     let dead = false
-    void invoke('artifacts:get', tid, docId).then((a) => {
+    void api.artifacts.get(tid, docId).then((a) => {
       if (dead || !a) return
       setArtifact(a)
       setDraft(a.markdown)
@@ -61,7 +62,7 @@ export function HtmlPreview({ docId }: { docId: number }) {
   useEffect(() => {
     if (!tid || !showHistory) return
     let dead = false
-    void invoke('artifacts:versions', tid, docId).then((v) => !dead && setVersions(v))
+    void api.artifacts.versions(tid, docId).then((v) => !dead && setVersions(v))
     return () => void (dead = true)
   }, [tid, docId, showHistory, artifact?.version])
 
@@ -69,11 +70,11 @@ export function HtmlPreview({ docId }: { docId: number }) {
     if (!tid || !artifact || mode !== 'code' || draft === artifact.markdown) return
     const timer = setTimeout(() => {
       setSaving(true)
-      void invoke('artifacts:save', tid, artifact.id, draft)
+      void api.artifacts.save(tid, artifact.id, draft)
         .then(async () => {
-          const saved = await invoke('artifacts:get', tid, artifact.id)
+          const saved = await api.artifacts.get(tid, artifact.id)
           if (saved) setArtifact(saved)
-          markSeen(await invoke('artifacts:list', tid))
+          markSeen(await api.artifacts.list(tid))
         })
         .finally(() => setSaving(false))
     }, 600)
@@ -85,11 +86,11 @@ export function HtmlPreview({ docId }: { docId: number }) {
 
   const restore = async (versionId: number) => {
     if (!tid || !artifact) return
-    const next = await invoke('artifacts:restore', tid, artifact.id, versionId)
+    const next = await api.artifacts.restore(tid, artifact.id, versionId)
     if (next) {
       setArtifact(next)
       setDraft(next.markdown)
-      markSeen(await invoke('artifacts:list', tid))
+      markSeen(await api.artifacts.list(tid))
     }
     htmlHistoryOpen.value = false
   }

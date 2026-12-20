@@ -1,8 +1,9 @@
 import { signal } from '@preact/signals'
-import { activeId, invoke, notice } from './state'
+import { activeId, notice } from './state'
 import { setPane } from './layout'
 import { activateTab, closeTab, layoutOf, openTab, patchBrowser } from './tabs'
 import type { BrowserEvent, BrowserTabInfo } from '../../shared/ipc'
+import { api } from './api'
 
 /** Live state (address, title, loading, history) of each browser tab, pushed from main. */
 export const browserInfo = signal<Record<string, BrowserTabInfo>>({})
@@ -43,14 +44,14 @@ export function onBrowserEvent(e: BrowserEvent) {
 
 /** Close a browser tab and free its page. Its address stays in the layout so it can be reopened. */
 export function closeBrowserView(id: string) {
-  void invoke('browser:close', id)
+  void api.browser.close(id)
   const { [id]: _gone, ...rest } = browserInfo.value
   browserInfo.value = rest
 }
 
 export async function navigateTab(id: string, url: string) {
   try {
-    await invoke('browser:navigate', id, url)
+    await api.browser.navigate(id, url)
   } catch (e: any) {
     notice.value = String(e?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
   }

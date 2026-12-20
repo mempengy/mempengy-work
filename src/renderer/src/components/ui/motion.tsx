@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { cn } from '@/lib/utils'
+import { api } from '@/api'
 
 /** Height-animated disclosure using the grid 0fr→1fr trick: no JS measuring, no layout jank. */
 export function Collapse({ open, children, class: cls }: { open: boolean; children: ComponentChildren; class?: string }) {

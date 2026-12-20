@@ -1,10 +1,10 @@
-import type { AgentEvent, AskAnswer, Decision } from '../../shared/events'
-import type { ThreadItem } from '../../shared/ipc'
-import type { SessionItem } from '../../shared/session'
-import { fromItems } from '../../shared/transcript'
-import { afterRun, clearQueue, dequeue, emptyQueue, enqueue, nextToSend, resume, type Queue } from '../../shared/queue'
-import type { Attachment } from '../../shared/attachments'
-import { onDelta } from './agent'
+import type { AgentEvent, AskAnswer, Decision } from '../../../shared/events'
+import type { ThreadItem } from '../../../shared/ipc'
+import type { SessionItem } from '../../../shared/session'
+import { fromItems } from '../../../shared/transcript'
+import { afterRun, clearQueue, dequeue, emptyQueue, enqueue, nextToSend, resume, type Queue } from '../../../shared/queue'
+import type { Attachment } from '../../../shared/attachments'
+import { onDelta } from '../agent'
 
 // Stand-in for the main-process agent so the UI runs in a plain browser tab. Emits the same AgentEvents.
 export const fakeItems: Record<string, ThreadItem[]> = {}

@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'preact/hooks'
 import { ArrowUpRight, Workflow } from 'lucide-preact'
-import { activeId, invoke } from '@/state'
+import { activeId } from '@/state'
 import { docList } from '@/docs'
 import { setPane } from '@/layout'
 import { openTab } from '@/tabs'
 import { parseFlow, type FlowData } from '../../../shared/flow'
 import { cn } from '@/lib/utils'
+import { api } from '@/api'
 
 /**
  * Clickable preview card for a `kind: 'flow'` artifact.
@@ -24,7 +25,7 @@ export function FlowLinkCard({ flowId, title: fallbackTitle, className }: { flow
       return
     }
     let dead = false
-    void invoke('artifacts:get', tid, flowId)
+    void api.artifacts.get(tid, flowId)
       .then((a) => {
         if (dead || !a || a.kind !== 'flow') return
         try {

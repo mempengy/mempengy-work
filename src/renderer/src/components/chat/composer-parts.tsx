@@ -1,0 +1,113 @@
+import { Check, ChevronDown, TriangleAlert } from 'lucide-preact'
+import { PERMISSION_MODES } from '../../../../shared/events'
+import { settings, settingsOpen, settingsTab, updateSettings } from '@/state'
+import { cn } from '@/lib/utils'
+import { Button } from '../ui/button'
+import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '../ui/menu'
+import { ModelSelect } from '../ModelSelect'
+import { wants } from './tool-display'
+
+/** How full the model's context window is, as of the last model call. Opens a short explanation with a Summarize action. */
+export function ContextMeter({ used, limit, onCompact, disabled }: { used: number; limit: number; onCompact: () => void; disabled: boolean }) {
+  const pct = Math.min(100, Math.round((used / limit) * 100))
+  const hot = pct >= 75
+  const left = Math.max(0, limit - used)
+  return (
+    <Menu>
+      <MenuTrigger asChild>
+        <button type="button" aria-label="Context window" class="grid size-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent data-[state=open]:bg-accent">
+          <svg width="14" height="14" viewBox="0 0 14 14" class="-rotate-90">
+            <circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" stroke-opacity="0.2" stroke-width="2" />
+            <circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray={`${(pct / 100) * 34.56} 34.56`} class={hot ? 'text-warning' : ''} style={{ transition: 'stroke-dasharray 400ms ease' }} />
+          </svg>
+        </button>
+      </MenuTrigger>
+      <MenuContent align="end" side="top" class="w-72 p-0">
+        <div class="p-4">
+          <div class="flex items-baseline justify-between">
+            <span class="text-[13px] font-medium">Context window</span>
+            <span class="text-xs tabular-nums text-muted-foreground">{pct}% full</span>
+          </div>
+          <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
+            <div class={cn('h-full rounded-full transition-[width] duration-500 ease-[var(--ease)]', hot ? 'bg-warning' : 'bg-primary')} style={{ width: `${Math.max(2, pct)}%` }} />
+          </div>
+          <p class="mt-2 text-xs tabular-nums text-muted-foreground">
+            {used.toLocaleString()} of {limit.toLocaleString()} tokens used, about {left.toLocaleString()} left.
+          </p>
+          <p class="mt-2 text-xs leading-relaxed text-muted-foreground">
+            When the context gets full, Pengy summarizes older messages so the chat can continue. Your full history stays available.
+          </p>
+        </div>
+        <div class="p-2">
+          <MenuSeparator />
+          <MenuItem onSelect={onCompact} disabled={disabled} class="w-full justify-start">
+            Summarize now
+          </MenuItem>
+        </div>
+      </MenuContent>
+    </Menu>
+  )
+}
+
+// ---------- chrome ----------
+export function ModelPicker() {
+  return <ModelSelect variant="toolbar" />
+}
+
+export function PermissionPicker() {
+  const s = settings.value
+  if (!s) return null
+  const cur = PERMISSION_MODES.find((m) => m.id === s.permissionMode) ?? PERMISSION_MODES[0]
+  return (
+    <Menu>
+      <MenuTrigger asChild>
+        <Button variant="ghost" size="sm" class={cn(s.permissionMode === 'auto' && 'text-warning hover:text-warning')}>
+          {s.permissionMode === 'auto' && <TriangleAlert size={12} />}
+          {cur.label} <ChevronDown size={12} />
+        </Button>
+      </MenuTrigger>
+      <MenuContent side="top" class="w-72">
+        <MenuLabel>When the agent wants to act</MenuLabel>
+        {PERMISSION_MODES.map((m) => (
+          <MenuItem key={m.id} onSelect={() => updateSettings({ permissionMode: m.id })} class="items-start">
+            <div class="min-w-0 flex-1">
+              <div class={cn('font-medium', m.id === 'auto' && 'text-warning')}>{m.label}</div>
+              <div class="text-xs text-muted-foreground">{m.hint}</div>
+            </div>
+            {m.id === s.permissionMode && <Check size={13} class="mt-0.5 text-primary" />}
+          </MenuItem>
+        ))}
+        <MenuSeparator />
+        <div class={cn('px-2 py-1.5 text-[11.5px]', !s.sandbox.enabled && s.permissionMode === 'auto' ? 'text-warning' : 'text-muted-foreground')}>
+          {s.sandbox.enabled ? `Sandbox on · ${s.sandbox.network ? 'Network allowed' : 'Offline by default'}.` : 'Sandbox off (change in Settings → Advanced).'}{' '}
+          Applies from the next message.
+        </div>
+      </MenuContent>
+    </Menu>
+  )
+}
+
+export function Setup() {
+  const s = settings.value
+  if (!s || s.models.length > 0) return null
+  return (
+    <div class="enter mx-auto mb-2 flex max-w-3xl flex-wrap items-center gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-[13px]">
+      <TriangleAlert size={14} class="text-warning" />
+      <span class="flex-1">Connect a provider in Settings to get models.</span>
+      <Button size="sm" variant="outline" onClick={() => ((settingsTab.value = 'providers'), (settingsOpen.value = true))}>
+        Connect a provider
+      </Button>
+    </div>
+  )
+}
+
+export const CHIP = {
+  thinking: ['Thinking', 'bg-primary/10 text-primary'],
+  summarizing: ['Summarizing', 'bg-primary/10 text-primary'],
+  working: ['Working', 'bg-primary/10 text-primary'],
+  approval: ['Needs approval', 'bg-warning/15 text-warning'],
+  asking: ['Waiting for you', 'bg-warning/15 text-warning'],
+  done: ['Done', 'bg-success/15 text-success'],
+  stopped: ['Stopped', 'bg-muted text-muted-foreground'],
+  error: ['Error', 'bg-danger/10 text-danger']
+} as const

@@ -19,12 +19,13 @@ import dagre from '@dagrejs/dagre'
 import { signal } from '@preact/signals'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { Code2, Eye, LayoutGrid, Maximize2 } from 'lucide-preact'
-import { activeId, invoke } from '@/state'
+import { activeId } from '@/state'
 import { markSeen } from '@/docs'
 import { artifactTick } from './ArtifactEditor'
 import { parseFlow, serializeFlow, type FlowData, type FlowDirection, type FlowNodeKind } from '../../../shared/flow'
 import type { Artifact, ArtifactVersion } from '../../../shared/ipc'
 import { cn } from '@/lib/utils'
+import { api } from '@/api'
 
 export const flowHistoryOpen = signal(false)
 
@@ -32,7 +33,7 @@ export const flowHistoryOpen = signal(false)
 export async function downloadFlow(docId: number) {
   const id = activeId.value
   if (!id) return
-  const a = await invoke('artifacts:get', id, docId)
+  const a = await api.artifacts.get(id, docId)
   if (!a) return
   const url = URL.createObjectURL(new Blob([a.markdown], { type: 'application/json' }))
   const el = document.createElement('a')
@@ -172,7 +173,7 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
   useEffect(() => {
     if (!id) return void applyArtifact(null)
     let dead = false
-    void invoke('artifacts:get', id, docId).then((a) => {
+    void api.artifacts.get(id, docId).then((a) => {
       if (!dead) applyArtifact(a)
     })
     return () => {
@@ -181,7 +182,7 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
   }, [id, docId, tick])
 
   useEffect(() => {
-    if (flowHistoryOpen.value && id) void invoke('artifacts:versions', id, docId).then(setVersions)
+    if (flowHistoryOpen.value && id) void api.artifacts.versions(id, docId).then(setVersions)
   }, [flowHistoryOpen.value, id, docId, tick])
 
   useEffect(() => () => clearTimeout(timerRef.current), [])
@@ -201,8 +202,8 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
     if (json === lastRef.current) return
     lastRef.current = json
     setRaw(json)
-    void invoke('artifacts:save', id, docId, json).then(async () => {
-      markSeen(await invoke('artifacts:list', id))
+    void api.artifacts.save(id, docId, json).then(async () => {
+      markSeen(await api.artifacts.list(id))
     })
   }
 
@@ -304,7 +305,7 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
                 class="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-accent"
                 onClick={async () => {
                   if (!id) return
-                  const a = await invoke('artifacts:restore', id, docId, v.id)
+                  const a = await api.artifacts.restore(id, docId, v.id)
                   flowHistoryOpen.value = false
                   lastRef.current = ''
                   applyArtifact(a)

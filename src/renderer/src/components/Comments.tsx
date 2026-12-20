@@ -3,12 +3,13 @@ import { Check, MessageSquarePlus, Quote, Send, Sparkles, Trash2, Undo2, X } fro
 import type { RefObject } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { createSideChat, sendMessage, stateOf } from '@/agent'
-import { invoke, notice } from '@/state'
+import { notice } from '@/state'
 import { docList } from '@/docs'
 import { addQuote } from '@/quotes'
 import { cn } from '@/lib/utils'
 import type { Comment } from '../../../shared/ipc'
 import { Button } from './ui/button'
+import { api } from '@/api'
 
 /** Id of the document shown in the editor; comments belong to it. */
 export const currentDoc = signal<number | null>(null)
@@ -18,7 +19,7 @@ export const focusedComment = signal<number | null>(null)
 export const openCount = () => comments.value.filter((c) => c.parentId === null && !c.resolved).length
 
 export async function loadComments(threadId: string | null, docId: number | null) {
-  comments.value = threadId && docId ? await invoke('comments:list', threadId, docId) : []
+  comments.value = threadId && docId ? await api.comments.list(threadId, docId) : []
 }
 
 /** Find `quote` inside root's text nodes, one Range per line of the quote. */
@@ -109,7 +110,7 @@ export function CommentsLayer({ id, doc, root, wrap }: { id: string | null; doc:
   }
   const add = async () => {
     if (!id || !doc || !sel || !text.trim()) return
-    const c = await invoke('comments:add', id, doc, sel.quote, text.trim())
+    const c = await api.comments.add(id, doc, sel.quote, text.trim())
     await loadComments(id, doc)
     commentsOpen.value = true
     focusedComment.value = c.id
@@ -233,10 +234,10 @@ export function CommentsPanel({ id, doc, root }: { id: string | null; doc: numbe
               ))}
               <Reply id={id} parent={t.id} onDone={reload} />
               <div class="mt-1 flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
-                <Button variant="ghost" size="sm" onClick={async () => (await invoke('comments:resolve', id!, t.id, !t.resolved), reload())}>
+                <Button variant="ghost" size="sm" onClick={async () => (await api.comments.resolve(id!, t.id, !t.resolved), reload())}>
                   {t.resolved ? <><Undo2 size={12} /> Reopen</> : <><Check size={12} /> Resolve</>}
                 </Button>
-                <Button variant="ghost" size="icon" onClick={async () => (await invoke('comments:delete', id!, t.id), reload())}><Trash2 size={12} /></Button>
+                <Button variant="ghost" size="icon" onClick={async () => (await api.comments.delete(id!, t.id), reload())}><Trash2 size={12} /></Button>
               </div>
             </div>
           )
@@ -256,7 +257,7 @@ function Reply({ id, parent, onDone }: { id: string | null; parent: number; onDo
   const ref = useRef<HTMLInputElement>(null)
   const go = async () => {
     if (!id || !v.trim()) return
-    await invoke('comments:reply', id, parent, v.trim())
+    await api.comments.reply(id, parent, v.trim())
     setV('')
     onDone()
   }

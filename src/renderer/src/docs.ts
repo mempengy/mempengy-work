@@ -1,10 +1,11 @@
 import { signal } from '@preact/signals'
 import { useEffect } from 'preact/hooks'
-import { activeId, invoke } from '@/state'
+import { activeId } from '@/state'
 import { artifactTick } from '@/components/ArtifactEditor'
 import { focusPane, setPane } from '@/layout'
 import { hasLayout, layoutOf, openTab, pruneTabs } from '@/tabs'
 import type { ArtifactSummary } from '../../shared/ipc'
+import { api } from './api'
 
 /** The active chat's documents (titles for tabs and the picker). */
 export const docList = signal<ArtifactSummary[]>([])
@@ -34,7 +35,7 @@ export function useDocSync() {
     }
     focusPane(id) // show the pane the way this chat left it
     let dead = false
-    void invoke('artifacts:list', id).then((list) => {
+    void api.artifacts.list(id).then((list) => {
       if (dead) return
       const switched = seenFor !== id
       const prev = switched ? new Map<number, number>() : seen

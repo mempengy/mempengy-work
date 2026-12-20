@@ -27,7 +27,7 @@ import {
   X
 } from 'lucide-preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { activeId, activeProject, baseName, invoke, removeThread, threads } from '@/state'
+import { activeId, activeProject, baseName, removeThread, threads } from '@/state'
 import { createSideChat, ensureLoaded, filesTick, sendThreadMessage, stateOf, stopThread } from '@/agent'
 import { diffLines } from '@/lib/diff'
 import type { FileChange, FileNode, SideChatInfo } from '../../../shared/ipc'
@@ -48,10 +48,12 @@ import { HtmlPreview, downloadHtml, htmlHistoryOpen } from './HtmlPreview'
 import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from './ui/menu'
-import { Blocks, AskPanel, ThinkingRow } from './Chat'
+import { Blocks, ThinkingRow } from './chat/messages'
+import { AskPanel } from './chat/ask'
 import { useStickToBottom } from './ui/motion'
 import { withQuotes } from '@/quotes'
 import { shouldShowThinking, type Block } from '../../../shared/transcript'
+import { api } from '@/api'
 
 /** In Electron, the page is a native WebContentsView laid over this slot; we only report its bounds. */
 function BrowserSlot({ tabId, visible }: { tabId: string; visible: boolean }) {
@@ -69,14 +71,14 @@ function BrowserSlot({ tabId, visible }: { tabId: string; visible: boolean }) {
       const key = JSON.stringify(b)
       if (key !== last) {
         last = key
-        void window.pengy!.invoke('browser:bounds', tabId, b)
+        void api.browser.bounds(tabId, b)
       }
       raf = requestAnimationFrame(tick)
     }
     tick()
     return () => {
       cancelAnimationFrame(raf)
-      void window.pengy!.invoke('browser:bounds', tabId, null)
+      void api.browser.bounds(tabId, null)
     }
   }, [visible, tabId])
   return <div ref={ref} class="m-3 flex-1 overflow-hidden rounded-lg border-2 border-primary" />
@@ -89,13 +91,13 @@ function Browser({ tab, live }: { tab: Extract<Tab, { k: 'browser' }>; live: boo
   const url = info?.url ?? tab.url ?? ''
   const [draft, setDraft] = useState<string | null>(null) // what the user is typing; null = show the page's address
   useEffect(() => {
-    if (thread) void invoke('browser:open', thread, tab.id, tab.url).catch(() => {})
+    if (thread) void api.browser.open(thread, tab.id, tab.url).catch(() => {})
   }, [thread, tab.id])
   const go = (v: string) => {
     setDraft(null)
     if (v.trim()) void navigateTab(tab.id, v.trim())
   }
-  const nav = (a: 'back' | 'forward' | 'reload' | 'stop') => void invoke('browser:nav', tab.id, a)
+  const nav = (a: 'back' | 'forward' | 'reload' | 'stop') => void api.browser.nav(tab.id, a)
   return (
     <div class="flex h-full flex-col">
       <div class="flex items-center gap-1 border-b px-2 py-1.5">
@@ -124,7 +126,7 @@ function Browser({ tab, live }: { tab: Extract<Tab, { k: 'browser' }>; live: boo
             }}
           />
         </label>
-        <Button size="sm" variant={info?.controlled ? 'default' : 'outline'} onClick={() => void invoke('browser:control', tab.id, !info?.controlled)} title={info?.controlled ? 'Let the agent use this tab again' : info?.busy ? 'Stop the agent using this tab' : 'Use this tab yourself; the agent is paused on it'}>
+        <Button size="sm" variant={info?.controlled ? 'default' : 'outline'} onClick={() => void api.browser.control(tab.id, !info?.controlled)} title={info?.controlled ? 'Let the agent use this tab again' : info?.busy ? 'Stop the agent using this tab' : 'Use this tab yourself; the agent is paused on it'}>
           <Hand size={12} /> {info?.controlled ? 'Hand back' : info?.busy ? 'Stop' : 'Take over'}
         </Button>
       </div>
@@ -172,8 +174,8 @@ function FilesTab() {
   const proj = activeProject()
   useEffect(() => {
     let dead = false
-    void invoke('files:tree', id ?? undefined).then((t) => !dead && setTree(t))
-    void (id ? invoke('files:changes', id) : Promise.resolve([])).then((c) => !dead && setChanges(c))
+    void api.files.tree(id ?? undefined).then((t) => !dead && setTree(t))
+    void (id ? api.files.changes(id) : Promise.resolve([])).then((c) => !dead && setChanges(c))
     return () => void (dead = true)
   }, [id, tick, proj?.id, proj?.folderPath])
   const badge = new Map(changes.map((c) => [c.path, c.status]))
@@ -234,7 +236,7 @@ function JobOutput({ id, running }: { id: string; running: boolean }) {
     next.current = 0
     setText('')
     const pull = async () => {
-      const o = await invoke('jobs:output', id, next.current).catch(() => null)
+      const o = await api.jobs.output(id, next.current).catch(() => null)
       if (dead || !o) return
       next.current = o.next
       if (o.text) {
@@ -314,7 +316,7 @@ function SideChatsList({ parentId }: { parentId: string }) {
   const busy = ['running', 'approval'].includes(stateOf(parentId).status)
   useEffect(() => {
     let live = true
-    void invoke('sideChats:list', parentId).then((rows) => {
+    void api.sideChats.list(parentId).then((rows) => {
       if (!live) return
       setItems(rows)
       for (const { thread } of rows) updateSideChatTitle(parentId, thread.id, thread.title)
@@ -386,7 +388,7 @@ function SideChatPane({ parentId, threadId }: { parentId: string; threadId: stri
   useEffect(() => { void ensureLoaded(threadId) }, [threadId])
   useEffect(() => {
     let live = true
-    void invoke('sideChats:list', parentId).then((rows) => {
+    void api.sideChats.list(parentId).then((rows) => {
       if (live) {
         const sideChat = rows.find((x) => x.thread.id === threadId) ?? null
         setInfo(sideChat)

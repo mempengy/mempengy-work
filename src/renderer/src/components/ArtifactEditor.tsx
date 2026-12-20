@@ -6,7 +6,7 @@ import { BlockNoteView } from '@blocknote/shadcn'
 import '@blocknote/shadcn/style.css'
 import { signal } from '@preact/signals'
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { activeId, invoke } from '@/state'
+import { activeId } from '@/state'
 import { markSeen } from '@/docs'
 import { draft, stateOf } from '@/agent'
 import { PENDING, fillSection, pendingCount } from '../../../shared/outline'
@@ -20,6 +20,7 @@ import { HtmlLinkCard } from './HtmlLinkCard'
 import { a2uiLinkMarker, parseA2UILink } from '../../../shared/a2ui'
 import { htmlLinkMarker, parseHtmlLink } from '../../../shared/html'
 import type { Artifact, ArtifactVersion } from '../../../shared/ipc'
+import { api } from '@/api'
 
 const editorDark = signal(false)
 
@@ -124,7 +125,7 @@ export async function downloadArtifact() {
   const id = activeId.value
   if (!id) return
   await flushArtifact()
-  const a = await invoke('artifacts:get', id, currentDoc.value ?? undefined)
+  const a = await api.artifacts.get(id, currentDoc.value ?? undefined)
   if (!a) return
   const url = URL.createObjectURL(new Blob([a.markdown], { type: 'text/markdown' }))
   const el = document.createElement('a')
@@ -374,14 +375,14 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
       shownFor.current = key
       last.current = ''
     }
-    void invoke('artifacts:get', id, docId).then((a) => { if (!dead) void show(a) })
+    void api.artifacts.get(id, docId).then((a) => { if (!dead) void show(a) })
     return () => void (dead = true)
   }, [id, docId, tick])
 
   useEffect(() => void loadComments(id, docId), [id, docId, tick])
 
   useEffect(() => {
-    if (historyOpen.value && id) void invoke('artifacts:versions', id, docId).then(setVersions)
+    if (historyOpen.value && id) void api.artifacts.versions(id, docId).then(setVersions)
   }, [historyOpen.value, id, docId, tick])
 
   const save = async () => {
@@ -391,8 +392,8 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
     const md = await toMarkdown(editor)
     if (md === last.current) return
     last.current = md
-    await invoke('artifacts:save', id, docId, md)
-    markSeen(await invoke('artifacts:list', id)) // the title may have followed the first heading
+    await api.artifacts.save(id, docId, md)
+    markSeen(await api.artifacts.list(id)) // the title may have followed the first heading
   }
   const onChange = () => {
     clearTimeout(timer.current)
@@ -471,7 +472,7 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
                 class="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-accent"
                 onClick={async () => {
                   if (!id) return
-                  const a = await invoke('artifacts:restore', id, docId, v.id)
+                  const a = await api.artifacts.restore(id, docId, v.id)
                   historyOpen.value = false
                   last.current = ''
                   await show(a)

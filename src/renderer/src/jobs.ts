@@ -1,8 +1,9 @@
 import { signal } from '@preact/signals'
 import type { JobEvent, JobInfo } from '../../shared/ipc'
-import { invoke } from './state'
+import {  } from './state'
 import { setPane } from './layout'
 import { openTab } from './tabs'
+import { api } from './api'
 
 /** Background jobs by id, pushed from main. */
 export const jobs = signal<Record<string, JobInfo>>({})
@@ -23,8 +24,8 @@ export function onJobEvent(e: JobEvent) {
 
 /** Load a task's jobs, for a window opened after they started. */
 export async function loadJobs(thread: string) {
-  const list = await invoke('jobs:list', thread)
+  const list = await api.jobs.list(thread)
   if (list?.length) jobs.value = { ...jobs.value, ...Object.fromEntries(list.map((j) => [j.id, j])) }
 }
 
-export const killJob = (id: string) => invoke('jobs:kill', id)
+export const killJob = (id: string) => api.jobs.kill(id)

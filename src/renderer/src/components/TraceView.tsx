@@ -4,7 +4,7 @@ import { stateOf } from '@/agent'
 import { activeId } from '@/state'
 import { emptyState, findTask } from '../../../shared/transcript'
 import { cn } from '@/lib/utils'
-import { Blocks, Calm } from './Chat'
+import { Blocks, Calm } from './chat/messages'
 import { Markdown } from './Markdown'
 import { Dots, useStickToBottom } from './ui/motion'
 

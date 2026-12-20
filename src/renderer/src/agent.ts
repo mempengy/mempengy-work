@@ -2,7 +2,7 @@ import type { Attachment } from '../../shared/attachments'
 import { signal } from '@preact/signals'
 import type { AskAnswer, Decision } from '../../shared/events'
 import { foldItem, type ChatDelta } from '../../shared/session'
-import { activeId, invoke, materializeDraftThread, notice, refreshThreads, selectThread } from './state'
+import { activeId, materializeDraftThread, notice, refreshThreads, selectThread } from './state'
 import { releasePending } from './attachments'
 import { artifactTick, flushArtifact } from './components/ArtifactEditor'
 import { onBrowserEvent } from './browser'
@@ -11,6 +11,7 @@ import { openTab } from './tabs'
 import { setPane } from './layout'
 import { emptyState, type TState } from '../../shared/transcript'
 import { MAX_QUEUED, emptyQueue, type Queue } from '../../shared/queue'
+import { api } from './api'
 
 /**
  * Per-thread transcript state. The main process owns it: this is a copy, made from a snapshot and kept current by the
@@ -40,7 +41,7 @@ function sync(id: string, early: ChatDelta[] = []): Promise<void> {
   if (running) return running
   const p = (async () => {
     try {
-      const snap = await invoke('chat:snapshot', id)
+      const snap = await api.chat.snapshot(id)
       seqs.set(id, snap.seq)
       put(id, snap.state)
       const later = (held.get(id) ?? []).filter((d) => d.seq > snap.seq).sort((a, b) => a.seq - b.seq)
@@ -103,19 +104,19 @@ export function queueMessage(text: string, attachments: Attachment[] = []): bool
   const id = activeId.value
   if (!id || (!text.trim() && !attachments.length)) return true
   if (queueOf(id).items.length >= MAX_QUEUED) return false
-  void invoke('queue:add', id, text.trim(), attachments)
+  void api.queue.add(id, text.trim(), attachments)
   return true
 }
-export const unqueue = (qid: string) => activeId.value && invoke('queue:remove', activeId.value, qid)
-export const clearQueued = () => activeId.value && invoke('queue:clear', activeId.value)
-export const resumeQueue = () => activeId.value && invoke('queue:resume', activeId.value)
+export const unqueue = (qid: string) => activeId.value && api.queue.remove(activeId.value, qid)
+export const clearQueued = () => activeId.value && api.queue.clear(activeId.value)
+export const resumeQueue = () => activeId.value && api.queue.resume(activeId.value)
 
 export function connectAgent() {
   const offAgent = window.pengy?.onChatDelta(onDelta)
   const offBrowser = window.pengy?.onBrowserEvent(onBrowserEvent)
   const offJobs = window.pengy?.onJobEvent(onJobEvent)
   // Listening first, then attaching: runs already under way (the page was reloaded) are loaded and carry on live.
-  void invoke('chat:attach').then((live) => live.forEach((c) => void ensureLoaded(c.threadId)))
+  void api.chat.attach().then((live) => live.forEach((c) => void ensureLoaded(c.threadId)))
   return () => (offAgent?.(), offBrowser?.(), offJobs?.())
 }
 
@@ -144,7 +145,7 @@ export async function sendThreadMessage(id: string, text: string, attachments: A
 async function sendTo(id: string, text: string, attachments: Attachment[] = []) {
   if (!text.trim() && !attachments.length) return
   await flushArtifact() // the agent must see what the user just typed
-  await invoke('agent:send', id, text.trim(), attachments) // the chat shows the message once the main process confirms it
+  await api.agent.send(id, text.trim(), attachments) // the chat shows the message once the main process confirms it
   void refreshThreads() // first message renames the thread
 }
 
@@ -156,29 +157,29 @@ export async function stopRun() {
 }
 
 /** The main process lets go of anything the run is waiting on, then stops it. */
-export const stopThread = (id: string) => invoke('agent:stop', id)
+export const stopThread = (id: string) => api.agent.stop(id)
 
 export async function answerQuestions(callId: string, answers: AskAnswer[] | null) {
-  if (activeId.value) await invoke('agent:answer', activeId.value, callId, answers)
+  if (activeId.value) await api.agent.answer(activeId.value, callId, answers)
 }
 
 export async function answerThreadQuestions(threadId: string, callId: string, answers: AskAnswer[] | null) {
-  await invoke('agent:answer', threadId, callId, answers)
+  await api.agent.answer(threadId, callId, answers)
 }
 
 export async function decide(decisions: Decision[]) {
-  if (activeId.value) await invoke('agent:resume', activeId.value, decisions)
+  if (activeId.value) await api.agent.resume(activeId.value, decisions)
 }
 
 export async function decideThread(threadId: string, decisions: Decision[]) {
-  await invoke('agent:resume', threadId, decisions)
+  await api.agent.resume(threadId, decisions)
 }
 
 export async function createSideChat(parentId: string, source: import('../../shared/ipc').SideChatSource, userIndex?: number) {
   try {
     if (['running', 'approval'].includes(stateOf(parentId).status)) throw new Error('Wait for the main chat to finish before starting a side chat.')
     await flushArtifact()
-    const child = await invoke('threads:createSideChat', parentId, userIndex, source)
+    const child = await api.threads.createSideChat(parentId, userIndex, source)
     await refreshThreads()
     await ensureLoaded(child.id)
     openTab(parentId, { k: 'sideChats' }, false)
@@ -197,7 +198,7 @@ export const reloadThread = (id: string) => sync(id)
 /** Rewind a thread to right before the given user message (0-based), returning its text and attachments for editing. */
 export async function rewindTo(threadId: string, userIndex: number): Promise<{ text: string; attachments?: Attachment[] } | null> {
   try {
-    const res = await invoke('threads:rewind', threadId, userIndex)
+    const res = await api.threads.rewind(threadId, userIndex)
     await reloadThread(threadId)
     void refreshThreads()
     return res
@@ -210,7 +211,7 @@ export async function rewindTo(threadId: string, userIndex: number): Promise<{ t
 /** Fork a conversation (either the whole thread or up to the end of a specific user turn) and switch to it. */
 export async function forkThread(threadId: string, userIndex?: number) {
   try {
-    const forked = await invoke('threads:fork', threadId, userIndex)
+    const forked = await api.threads.fork(threadId, userIndex)
     await refreshThreads()
     await selectThread(forked.id)
     return forked

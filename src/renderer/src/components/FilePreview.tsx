@@ -1,9 +1,10 @@
 import { ExternalLink, FileText, FolderOpen } from 'lucide-preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { filesTick } from '@/agent'
-import { activeId, invoke } from '@/state'
+import { activeId } from '@/state'
 import { dropDanglingParts } from '../../../shared/ooxml'
 import { Button } from './ui/button'
+import { api } from '@/api'
 
 export const PREVIEWABLE = /\.(pptx|docx)$/i
 const errText = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
@@ -22,7 +23,7 @@ export function FilePreview({ path }: { path: string }) {
 
   useEffect(() => {
     let dead = false
-    invoke('files:read', path, id).then(
+    api.files.read(path, id).then(
       (f) => !dead && (setErr(''), setFile((old) => (old && old.mtime === f.mtime && old.size === f.size ? old : f))),
       (e) => !dead && setErr(errText(e))
     )
@@ -76,7 +77,7 @@ export function FilePreview({ path }: { path: string }) {
     return () => void (dead = true)
   }, [file, width, path, canShow])
 
-  const open = (what: 'files:open' | 'files:reveal') => void invoke(what, path, id).catch((e) => setErr(errText(e)))
+  const open = (what: 'files:open' | 'files:reveal') => void (what === 'files:open' ? api.files.open(path, id) : api.files.reveal(path, id)).catch((e) => setErr(errText(e)))
   return (
     <div class="flex h-full flex-col">
       <div class="flex h-10 shrink-0 items-center gap-2 border-b px-3 text-xs">

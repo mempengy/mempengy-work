@@ -1,6 +1,7 @@
 import { computed, signal } from '@preact/signals'
 import { classify, MAX_PER_MESSAGE, type Attachment } from '../../shared/attachments'
-import { activeId, invoke, notice } from './state'
+import { activeId, notice } from './state'
+import { api } from './api'
 
 export type { Attachment }
 
@@ -27,7 +28,7 @@ export async function addFiles(files: File[]) {
         notice.value = v.reason
         continue
       }
-      const att = await invoke('attachments:add', f.name || 'pasted-image.png', f.type, bytes)
+      const att = await api.attachments.add(f.name || 'pasted-image.png', f.type, bytes)
       const k = keyOf()
       const cur = pendingByKey.value[k] ?? []
       pendingByKey.value = { ...pendingByKey.value, [k]: [...cur, { att, preview: att.kind === 'image' ? URL.createObjectURL(f) : undefined }] }
@@ -43,7 +44,7 @@ export function removePending(id: string) {
   const p = cur.find((x) => x.att.id === id)
   if (p?.preview) URL.revokeObjectURL(p.preview)
   pendingByKey.value = { ...pendingByKey.value, [k]: cur.filter((x) => x.att.id !== id) }
-  void invoke('attachments:remove', id)
+  void api.attachments.remove(id)
 }
 
 /** After sending, the files belong to the message: forget them here without deleting them. */
@@ -58,7 +59,7 @@ const thumbs = new Map<string, Promise<string | null>>()
 /** A picture for a sent message, loaded once from the main process. */
 export const thumbOf = (id: string) => {
   let t = thumbs.get(id)
-  if (!t) thumbs.set(id, (t = invoke('attachments:data', id)))
+  if (!t) thumbs.set(id, (t = api.attachments.data(id)))
   return t
 }
 
