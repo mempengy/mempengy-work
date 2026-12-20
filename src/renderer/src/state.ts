@@ -1,4 +1,5 @@
 import { signal } from '@preact/signals'
+import type { ThreadMode } from '../../shared/events'
 import type { Channel, IpcInvoke, ModelEntry, ProjectInfo, ProjectPatch, ProviderId, PublicSettings, SideChatInfo, SideChatSource, ThreadRow, WorkspaceTree } from '../../shared/ipc'
 import { PROVIDERS } from '../../shared/ipc'
 import { api } from './api'
@@ -12,6 +13,8 @@ export const workspaceTree = signal<WorkspaceTree>({ workspaces: [], projects: [
 export const activeWorkspaceId = signal<string | null>(store.get('pengy.activeWorkspaceId'))
 export const activeProjectId = signal<string | null>(null)
 export const draftText = signal<string>(store.get('pengy.draftText') ?? '')
+/** What the chat being drafted will be for; it becomes the chat's mode when the first message creates it. */
+export const draftMode = signal<ThreadMode>('work')
 export const draftProjectId = signal<string | null>(store.get('pengy.draftProjectId'))
 export const collapsedProjects = signal<Record<string, boolean>>(store.json('pengy.collapsedProjects', {}))
 export const settingsOpen = signal(false)
@@ -117,8 +120,9 @@ export async function refreshThreads() {
   threads.value = await api.threads.list()
 }
 
-export async function newThread(projectId?: string | null) {
+export async function newThread(projectId?: string | null, mode: ThreadMode = 'work') {
   appPage.value = 'chat'
+  draftMode.value = mode
   setActiveThread(null)
   const pid = projectId !== undefined ? projectId : draftProjectId.value
   await setDraftProject(pid)
@@ -129,7 +133,8 @@ export async function newThread(projectId?: string | null) {
 export async function materializeDraftThread(): Promise<ThreadRow> {
   const pid = draftProjectId.value
   const wid = pid ? projectById(pid)?.workspaceId ?? activeWorkspaceId.value : activeWorkspaceId.value
-  const t = await api.threads.create(undefined, pid, wid)
+  const t = await api.threads.create(undefined, pid, wid, draftMode.value)
+  draftMode.value = 'work'
   await refreshThreads()
   setActiveThread(t.id)
   activeProjectId.value = t.projectId

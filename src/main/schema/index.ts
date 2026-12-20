@@ -1,3 +1,4 @@
+import type { ThreadMode } from '../../shared/events'
 import { index, integer, primaryKey, sqliteTable, text, blob, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core'
 
 /** The one description of the database. Change it here, run `npm run db:generate`, and commit the SQL it writes to `drizzle/`. */
@@ -26,7 +27,9 @@ export const threads = sqliteTable('threads', {
   updatedAt: integer('updated_at').notNull(),
   projectId: text('project_id'),
   parentThreadId: text('parent_thread_id'),
-  workspaceId: text('workspace_id')
+  workspaceId: text('workspace_id'),
+  /** 'work' (documents and artifacts) or 'code' (a coding agent); fixed when the chat is created. */
+  mode: text().$type<ThreadMode>().notNull().default('work')
 })
 
 export const items = sqliteTable(

@@ -2,12 +2,13 @@ import { CompositeBackend, createDeepAgent, createSummarizationMiddleware, Files
 import type { BaseCheckpointSaver } from '@langchain/langgraph'
 import { todoListMiddleware } from 'langchain'
 import { mkdirSync } from 'node:fs'
-import type { PermissionMode, SandboxConfig } from '../../shared/events'
+import type { PermissionMode, SandboxConfig, ThreadMode } from '../../shared/events'
 import { PLUGIN_SKILLS_ROUTE } from '../plugins'
 import { USER_SKILLS_ROUTE } from '../skills'
 import { summarizationFor } from './context'
 import { interruptFor } from './permissions'
-import { RESEARCHER, systemPrompt } from './prompts'
+import { toolsForMode } from './modes'
+import { codingPrompt, RESEARCHER, systemPrompt } from './prompts'
 import { streamSummaries } from './summaries'
 
 export interface AgentBlueprint {
@@ -15,6 +16,8 @@ export interface AgentBlueprint {
   /** The model, as the provider made it. */
   model: unknown
   permission: PermissionMode
+  /** `code` drops the document and artifact tools and uses the coding prompt. Defaults to `work`. */
+  mode?: ThreadMode
   sandbox: SandboxConfig
   /** The model's context window, in tokens. */
   contextLimit: number
@@ -53,6 +56,8 @@ function backendFor(b: AgentBlueprint) {
 /** Builds the deep agent for one set of inputs: its files, tools, planning, summarizing, researcher and permissions. */
 export function buildAgent(b: AgentBlueprint): BuiltAgent {
   const backend = backendFor(b)
+  const mode = b.mode ?? 'work'
+  const tools = toolsForMode(mode, b.tools)
   const model = streamSummaries(b.model as any) as any
   const compaction = summarizationFor(b.contextLimit)
   const extNames = b.externalTools.map((t) => t.name as string)
@@ -70,18 +75,18 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
       createSummarizationMiddleware({ model, backend, trigger: compaction.trigger, keep: compaction.keep, truncateArgsSettings: compaction.truncateArgsSettings })
     ],
     ...(b.skillSources.length ? { skills: b.skillSources } : {}),
-    tools: [...b.tools, ...b.externalTools],
+    tools: [...tools, ...b.externalTools],
     subagents: [
       {
         name: RESEARCHER.name,
         description: RESEARCHER.description,
         systemPrompt: RESEARCHER.systemPrompt,
-        tools: b.tools.filter((t: any) => RESEARCHER.tools.includes(t.name)),
+        tools: tools.filter((t: any) => RESEARCHER.tools.includes(t.name)),
         interruptOn
       }
     ],
     interruptOn,
-    systemPrompt: systemPrompt(b.sandbox, b.instructions)
+    systemPrompt: mode === 'code' ? codingPrompt(b.sandbox, b.instructions) : systemPrompt(b.sandbox, b.instructions)
   })
   return { agent, compaction, limit: b.contextLimit }
 }

@@ -1,5 +1,6 @@
 // A stand-in for the Electron backend, so the UI runs in a plain browser tab (design work, previews). Never loaded inside Electron.
 import { FIXTURE_BLANK_PPTX, FIXTURE_XLSX } from './fixture-xlsx'
+import type { ThreadMode } from '../../../shared/events'
 import type { Channel, ModelEntry, Profile, ProjectInfo, ProjectPatch, ProviderId, PublicSettings, SideChatInfo, SideChatSource, ThreadRow, WorkspaceTree } from '../../../shared/ipc'
 import { PROVIDERS } from '../../../shared/ipc'
 import { threads as mockThreads } from './mock'
@@ -65,7 +66,7 @@ let fakeTree: WorkspaceTree = {
     { id: 'proj-notes', workspaceId: 'ws-personal', name: 'Research notes', instructions: 'Keep summaries concise.', folderPath: null, createdAt: Date.now() - 43_200_000 }
   ]
 }
-let fakeThreads: ThreadRow[] = mockThreads.map((t, i) => ({ id: t.id, title: t.title, workspace: fakeSettings.workspace, workspaceId: 'ws-personal', projectId: i === 0 ? 'proj-demo' : i === 1 ? 'proj-notes' : null, model: fakeSettings.activeModel, updatedAt: Date.now() - i * 3_600_000 }))
+let fakeThreads: ThreadRow[] = mockThreads.map((t, i) => ({ id: t.id, title: t.title, workspace: fakeSettings.workspace, workspaceId: 'ws-personal', projectId: i === 0 ? 'proj-demo' : i === 1 ? 'proj-notes' : null, model: fakeSettings.activeModel, mode: 'work' as const, updatedAt: Date.now() - i * 3_600_000 }))
 const fakeSideChats = new Map<string, SideChatInfo[]>()
 
 const FAKE_MODELS: Partial<Record<ProviderId, string[]>> = { anthropic: ['claude-opus-5-5', 'claude-sonnet-5-5'], 'opencode-go': ['glm-5.3', 'deepseek-v4-pro'], opencode: ['big-pickle'] }
@@ -254,7 +255,7 @@ export async function fake(ch: Channel, args: unknown[]): Promise<any> {
         return it && it.kind === 'user' ? [{ threadId: t.id, snippet: it.text.slice(0, 120) }] : []
       })
     }
-    case 'threads:create': { const pid = (args[1] as string | null | undefined) ?? null; const proj = fakeTree.projects.find((p) => p.id === pid); const t: ThreadRow = { id: crypto.randomUUID(), title: (args[0] as string) ?? 'New chat', workspace: proj?.folderPath ?? null, workspaceId: proj?.workspaceId ?? (args[2] as string | null) ?? null, projectId: pid, model: s.activeModel, updatedAt: Date.now() }; fakeThreads = [t, ...fakeThreads]; return t }
+    case 'threads:create': { const pid = (args[1] as string | null | undefined) ?? null; const proj = fakeTree.projects.find((p) => p.id === pid); const t: ThreadRow = { id: crypto.randomUUID(), title: (args[0] as string) ?? 'New chat', workspace: proj?.folderPath ?? null, workspaceId: proj?.workspaceId ?? (args[2] as string | null) ?? null, projectId: pid, model: s.activeModel, mode: (args[3] as ThreadMode | undefined) ?? 'work', updatedAt: Date.now() }; fakeThreads = [t, ...fakeThreads]; return t }
     case 'threads:move': fakeThreads = fakeThreads.map((t) => (t.id === args[0] ? { ...t, projectId: (args[1] as string | null) ?? null, workspaceId: fakeTree.projects.find((p) => p.id === (args[1] as string | null))?.workspaceId ?? t.workspaceId } : t)); return
     case 'threads:moveWorkspace': fakeThreads = fakeThreads.map((t) => (t.id === args[0] ? { ...t, workspaceId: (args[1] as string | null) ?? null, projectId: null } : t)); return
     case 'workspaces:list': return { workspaces: [...fakeTree.workspaces], projects: [...fakeTree.projects] }

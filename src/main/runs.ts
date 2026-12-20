@@ -140,7 +140,7 @@ export class RunCoordinator {
   private optionsFor(threadId: string) {
     const { projects, settings } = this.d
     try {
-      return { threadId, workspace: projects.rootOf(threadId), instructions: projects.instructionsOf(threadId), model: settings.activeModel, permission: settings.permissionMode, sandbox: settings.sandbox }
+      return { threadId, workspace: projects.rootOf(threadId), instructions: projects.instructionsOf(threadId), model: settings.activeModel, permission: settings.permissionMode, sandbox: settings.sandbox, mode: this.d.threads.get(threadId)?.mode ?? 'work' }
     } catch (err) {
       this.fail(threadId, errorMessage(err))
       return null

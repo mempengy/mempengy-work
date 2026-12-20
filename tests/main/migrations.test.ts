@@ -33,10 +33,10 @@ test('a database that already has the old version table and search index is adop
   const current = new DatabaseSync(file)
   migrateDatabase(current)
   // This stands in for a database from before Drizzle, so it must not have columns that later migrations add.
-  current.exec('ALTER TABLE artifacts DROP COLUMN bytes; ALTER TABLE artifacts DROP COLUMN format; ALTER TABLE artifact_versions DROP COLUMN bytes;')
+  current.exec('ALTER TABLE artifacts DROP COLUMN bytes; ALTER TABLE artifacts DROP COLUMN format; ALTER TABLE artifact_versions DROP COLUMN bytes; ALTER TABLE threads DROP COLUMN mode;')
   current.exec(`CREATE TABLE schema_versions (store TEXT PRIMARY KEY, version INTEGER NOT NULL);
     DROP TABLE __drizzle_migrations;
-    INSERT INTO threads VALUES ('t1', 'Old chat', NULL, 'm', 1, 1, NULL, NULL, NULL);
+    INSERT INTO threads (id, title, workspace, model, created_at, updated_at) VALUES ('t1', 'Old chat', NULL, 'm', 1, 1);
     INSERT INTO items (thread_id, kind, json, at) VALUES ('t1', 'user', '{"text":"remember the pangolin"}', 1);`)
   current.close()
   const store = new ThreadStore(file)
@@ -52,7 +52,7 @@ test('chats written before the search index existed are indexed on upgrade', () 
     CREATE TABLE items (id INTEGER PRIMARY KEY AUTOINCREMENT, thread_id TEXT NOT NULL, kind TEXT NOT NULL, json TEXT NOT NULL, at INTEGER NOT NULL);
     CREATE TABLE schema_versions (store TEXT PRIMARY KEY, version INTEGER NOT NULL);
     INSERT INTO schema_versions VALUES ('threads', 1);
-    INSERT INTO threads VALUES ('t1', 'Old chat', NULL, 'm', 1, 1, NULL, NULL, NULL);
+    INSERT INTO threads (id, title, workspace, model, created_at, updated_at) VALUES ('t1', 'Old chat', NULL, 'm', 1, 1);
     INSERT INTO items (thread_id, kind, json, at) VALUES ('t1', 'user', '{"text":"remember the pangolin"}', 1);`)
   old.close()
   const store = new ThreadStore(file)

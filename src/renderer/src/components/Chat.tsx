@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { addFiles, pending, releasePending, removePending } from '@/attachments'
 import { clearQuotes, quotes, removeQuote, splitQuotes, withQuotes } from '@/quotes'
 import { clearQueued, forkThread, queueMessage, queueOf, resumeQueue, rewindTo, sendMessage, stateOf, states, stopRun, unqueue } from '@/agent'
-import { activeId, activeProject, activeWorkspaceId, baseName, draftText, moveThread, notice, selectThread, setDraftProject, setDraftText, threads, workspaceTree } from '@/state'
+import { activeId, activeProject, activeWorkspaceId, baseName, draftMode, draftText, moveThread, notice, selectThread, setDraftProject, setDraftText, threads, workspaceTree } from '@/state'
 import { pendingApproval, shouldShowThinking, type Block } from '../../../shared/transcript'
 import type { RewindPreview } from '../../../shared/ipc'
 import { cn } from '@/lib/utils'
@@ -14,23 +14,24 @@ import { Tip } from './ui/tooltip'
 import { Caret, useStickToBottom } from './ui/motion'
 import { api } from '@/api'
 import { AttachChip } from './chat/Attachments'
+import type { ThreadMode } from '../../../shared/events'
 import { Blocks } from './chat/Blocks'
 import { Calm } from './chat/enter'
 import { QuoteOnSelect } from './chat/QuoteOnSelect'
 import { ThinkingRow } from './chat/ThinkingRow'
 import { AskPanel } from './chat/ask'
 import { RewindDialog } from './chat/RewindDialog'
-import { CHIP, ContextMeter, ModelPicker, PermissionPicker, Setup } from './chat/composer-parts'
+import { CHIP, ContextMeter, ModePicker, ModelPicker, PermissionPicker, Setup } from './chat/composer-parts'
 
 interface Command {
   name: string
   hint: string
 }
 
-const SUGGESTIONS = [
+const SUGGESTIONS: { icon: typeof Search; label: string; text: string; mode?: ThreadMode }[] = [
   { icon: Search, label: 'Research a topic', text: 'Research the topic and write a short brief with sources: ' },
   { icon: FileText, label: 'Write a document', text: 'Write a document about ' },
-  { icon: Terminal, label: 'Work on my code', text: 'Look through this project and explain how it is structured.' }
+  { icon: Terminal, label: 'Work on my code', mode: 'code', text: 'Look through this project and explain how it is structured.' }
 ]
 
 const COMMANDS: Command[] = [{ name: '/compact', hint: 'Summarize earlier messages now to free up space' }]
@@ -260,6 +261,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
                     key={s.text}
                     class="flex items-center gap-1.5 rounded-full border bg-card px-3 py-1.5 text-xs text-muted-foreground shadow-xs transition-colors hover:bg-accent hover:text-foreground"
                     onClick={() => {
+                      draftMode.value = s.mode ?? 'work'
                       setDraft(s.text)
                       requestAnimationFrame(() => {
                         const el = input.current
@@ -458,6 +460,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
                 <Paperclip size={14} />
               </Button>
             </Tip>
+            <ModePicker />
             <ModelPicker />
             <PermissionPicker />
             <div class="ml-auto flex shrink-0 items-center gap-1.5">

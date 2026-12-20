@@ -150,6 +150,7 @@ export class AgentService {
   private async agentFor(o: RunOptions): Promise<BuiltAgent> {
     const limit = limitOf(o.model, this.d.contextOverrides())
     const permission = o.permission ?? 'ask'
+    const mode = o.mode ?? 'work'
     const sandbox = o.sandbox ?? { enabled: true, network: true }
     const externalTools = await this.d.externalTools().catch(() => [] as any[])
     // Instructions and skills are part of what the agent is built from: when they change, so does the key.
@@ -157,13 +158,14 @@ export class AgentService {
     const profile = this.d.personal?.profile ? profileBlock(this.d.personal.profile()) : ''
     const instructions = [profile, instructionBlock(this.d.personal?.instructions() ?? '', [o.instructions, readProject(o.workspace)?.content].filter(Boolean).join('\n\n')), memory].filter(Boolean).join('\n\n')
     const skillSources = this.d.personal?.skillSources() ?? []
-    const key = agentKey({ workspace: o.workspace, model: o.model, variant: this.d.variantOf(o.model), contextLimit: limit, permission, sandbox, externalTools: externalTools.map((t) => t.name as string), instructions, skillSources })
+    const key = agentKey({ workspace: o.workspace, model: o.model, variant: this.d.variantOf(o.model), contextLimit: limit, permission, mode, sandbox, externalTools: externalTools.map((t) => t.name as string), instructions, skillSources })
     let built = this.agents.get(key)
     if (!built) {
       built = buildAgent({
         workspace: o.workspace,
         model: await this.d.resolveModel(o.model),
         permission,
+        mode,
         sandbox,
         contextLimit: limit,
         tools: this.d.tools(),

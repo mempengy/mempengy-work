@@ -1,6 +1,6 @@
-import { Check, ChevronDown, Info, Shield, TriangleAlert } from 'lucide-preact'
-import { PERMISSION_MODES } from '../../../../shared/events'
-import { settings, settingsOpen, settingsTab, updateSettings } from '@/state'
+import { Briefcase, Check, ChevronDown, Code, Info, Shield, TriangleAlert } from 'lucide-preact'
+import { PERMISSION_MODES, THREAD_MODES } from '../../../../shared/events'
+import { activeId, activeThread, draftMode, settings, settingsOpen, settingsTab, updateSettings } from '@/state'
 import { cn } from '@/lib/utils'
 import { Button } from '../ui/button'
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '../ui/menu'
@@ -52,6 +52,52 @@ export function ContextMeter({ used, limit, onCompact, disabled }: { used: numbe
 // ---------- chrome ----------
 export function ModelPicker() {
   return <ModelSelect variant="toolbar" />
+}
+
+const MODE_ICON = { work: Briefcase, code: Code }
+
+/** What the chat is for. Chosen before the first message; once the chat exists its mode is fixed and shown here as a label. */
+export function ModePicker() {
+  const drafting = !activeId.value
+  const current = drafting ? draftMode.value : (activeThread()?.mode ?? 'work')
+  const cur = THREAD_MODES.find((m) => m.id === current) ?? THREAD_MODES[0]
+  const Icon = MODE_ICON[cur.id]
+  if (!drafting) {
+    return (
+      <span class="inline-flex h-8 shrink-0 items-center gap-1.5 px-2 text-xs text-muted-foreground" title={`This chat is in ${cur.label} mode`}>
+        <Icon size={12} class="shrink-0" />
+        <span class="@max-md:hidden">{cur.label}</span>
+      </span>
+    )
+  }
+  return (
+    <Menu>
+      <MenuTrigger asChild>
+        <Button variant="ghost" size="sm" aria-label={`Mode: ${cur.label}`} title={cur.label} class="min-w-0 shrink">
+          <Icon size={12} class="shrink-0" />
+          <span class="truncate @max-md:hidden">{cur.label}</span> <ChevronDown size={12} class="shrink-0" />
+        </Button>
+      </MenuTrigger>
+      <MenuContent side="top" class="w-72">
+        <MenuLabel>What this chat is for</MenuLabel>
+        {THREAD_MODES.map((m) => {
+          const MIcon = MODE_ICON[m.id]
+          return (
+            <MenuItem key={m.id} onSelect={() => (draftMode.value = m.id)} class="items-start">
+              <MIcon size={14} class="mt-0.5 shrink-0 text-muted-foreground" />
+              <div class="min-w-0 flex-1">
+                <div class="font-medium">{m.label}</div>
+                <div class="text-xs text-muted-foreground">{m.hint}</div>
+              </div>
+              {m.id === current && <Check size={13} class="mt-0.5 text-primary" />}
+            </MenuItem>
+          )
+        })}
+        <MenuSeparator />
+        <div class="px-2 py-1.5 text-xs text-muted-foreground">The mode is fixed once you send the first message.</div>
+      </MenuContent>
+    </Menu>
+  )
 }
 
 export function PermissionPicker() {

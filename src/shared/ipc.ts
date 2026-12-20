@@ -1,4 +1,4 @@
-import type { AgentEvent, AskAnswer, Decision, PermissionMode, SandboxConfig } from './events'
+import type { AgentEvent, AskAnswer, Decision, PermissionMode, SandboxConfig, ThreadMode } from './events'
 import type { Attachment } from './attachments'
 import type { ChatSnapshot, LiveChat } from './session'
 
@@ -87,6 +87,8 @@ export interface ThreadRow {
   /** The thread this conversation was forked from, if any. */
   parentId?: string | null
   model: string
+  /** What the chat is for; chats made before modes existed are `work`. */
+  mode: ThreadMode
   updatedAt: number
 }
 
@@ -235,7 +237,7 @@ export interface IpcInvoke {
   'comments:delete': (threadId: string, id: number) => void
   'threads:list': () => ThreadRow[]
   'threads:search': (query: string) => ContentHit[]
-  'threads:create': (title?: string, projectId?: string | null, workspaceId?: string | null) => ThreadRow
+  'threads:create': (title?: string, projectId?: string | null, workspaceId?: string | null, mode?: ThreadMode) => ThreadRow
   'threads:move': (id: string, projectId: string | null) => void
   'threads:moveWorkspace': (id: string, workspaceId: string | null) => void
   'workspaces:list': () => WorkspaceTree

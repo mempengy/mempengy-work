@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { SandboxConfig, PermissionMode } from '../../shared/events'
+import type { SandboxConfig, PermissionMode, ThreadMode } from '../../shared/events'
 
 /**
  * Everything an agent is built from. Two runs with the same inputs share one agent; change any input and the next run builds
@@ -12,6 +12,8 @@ export interface AgentInputs {
   variant: string
   contextLimit: number
   permission: PermissionMode
+  /** Work and code chats get different tools and prompts, so they never share an agent. */
+  mode: ThreadMode
   sandbox: SandboxConfig
   externalTools: string[]
   /** Standing instructions, the project's instructions and memory, as they will appear in the prompt. */
@@ -20,6 +22,6 @@ export interface AgentInputs {
 }
 
 export function agentKey(i: AgentInputs): string {
-  const stable = [i.workspace, i.model, i.variant, i.contextLimit, i.permission, !!i.sandbox.enabled, !!i.sandbox.network, i.externalTools, i.instructions, i.skillSources]
+  const stable = [i.workspace, i.model, i.variant, i.contextLimit, i.permission, i.mode, !!i.sandbox.enabled, !!i.sandbox.network, i.externalTools, i.instructions, i.skillSources]
   return createHash('sha256').update(JSON.stringify(stable)).digest('hex')
 }

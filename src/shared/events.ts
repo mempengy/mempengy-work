@@ -59,6 +59,14 @@ export const PERMISSION_MODES: { id: PermissionMode; label: string; hint: string
   { id: 'auto', label: 'Auto-approve everything', hint: 'Mempengy won’t ask first. Commands run with your full permissions.' }
 ]
 
+/** What a chat is for: `work` (documents, artifacts, research) or `code` (a coding agent in a folder). Fixed when the chat is created. */
+export type ThreadMode = 'work' | 'code'
+
+export const THREAD_MODES: { id: ThreadMode; label: string; hint: string }[] = [
+  { id: 'work', label: 'Work', hint: 'Documents, research and files. Writes reports, slides and spreadsheets.' },
+  { id: 'code', label: 'Code', hint: 'A coding agent in your project folder. Reads, edits and tests code.' }
+]
+
 export interface SandboxConfig {
   /** When true, commands run inside the OS sandbox. Fails closed if unavailable. */
   enabled: boolean
@@ -73,5 +81,6 @@ export interface RunOptions {
   instructions?: string
   model: string // "provider:model", resolved with initChatModel
   permission?: PermissionMode // defaults to ask
+  mode?: ThreadMode // defaults to work
   sandbox?: SandboxConfig
 }

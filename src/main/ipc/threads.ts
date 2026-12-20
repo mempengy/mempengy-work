@@ -6,7 +6,7 @@ export const threadsHandlers = ({ settings, threads, attachments, projects, thre
   ({
     'threads:list': () => threads.list(),
     'threads:search': (_e, query) => threads.search(query),
-    'threads:create': (_e, title, projectId, workspaceId) => threads.create(null, settings.activeModel, title, projectId ?? null, null, workspaceId ?? null),
+    'threads:create': (_e, title, projectId, workspaceId, mode) => threads.create(null, settings.activeModel, title, projectId ?? null, null, workspaceId ?? null, mode === 'code' ? 'code' : 'work'),
     'threads:move': (_e, id, projectId) => threads.move(id, projectId),
     'threads:moveWorkspace': (_e, id, workspaceId) => threads.moveWorkspace(id, workspaceId),
     'workspaces:list': () => projects.tree(),
