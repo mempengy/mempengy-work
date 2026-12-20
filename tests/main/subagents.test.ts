@@ -17,7 +17,7 @@ type Chunk = ConstructorParameters<typeof AIMessageChunk>[0]
 class Recorder extends BaseChatModel {
   bindings: string[][] = []
   calls = 0
-  constructor(private sub: string) {
+  constructor(private sub: string, private asks = true) {
     super({})
   }
   _llmType() {
@@ -30,7 +30,7 @@ class Recorder extends BaseChatModel {
   }
   private next(): Chunk[] {
     const n = this.root.calls++
-    if (n === 0) return [{ content: '', tool_call_chunks: [{ id: 't1', name: 'task', args: JSON.stringify({ description: 'where is auth handled', subagent_type: this.sub }), index: 0 }] }]
+    if (this.asks && n === 0) return [{ content: '', tool_call_chunks: [{ id: 't1', name: 'task', args: JSON.stringify({ description: 'where is auth handled', subagent_type: this.sub }), index: 0 }] }]
     return [{ content: 'ok' }]
   }
   private get root(): Recorder {
@@ -72,4 +72,21 @@ test('a call to a tool outside the list is refused with a message', async () => 
   assert.equal(r.status, 'error')
   assert.match(String(r.content), /not available to you/)
   assert.equal((await mw.wrapToolCall({ toolCall: { id: 'c', name: 'read_file', args: {} } }, async () => new ToolMessage({ content: 'ok', tool_call_id: 'c' }))).content, 'ok')
+})
+
+test('a helper with its own model runs on that model, and the chat model does not run the helper\'s work', async () => {
+  const main = new Recorder(EXPLORER.name)
+  const helper = new Recorder(EXPLORER.name, false)
+  const svc = new AgentService({ resolveModel: (id) => (id === 'helper' ? helper : main) as any, tools: () => gitTools() as any, helperModels: () => ({ explore: 'helper' }) })
+  await svc.send({ threadId: 'T', workspace: mkdtempSync(join(tmpdir(), 'sub-')), model: 'main', permission: 'auto', mode: 'code' } as any, 'go', () => {})
+  assert.ok(helper.bindings.length >= 1, 'the explorer used the helper model')
+  assert.ok(helper.bindings[0].includes('read_file') && !helper.bindings[0].includes('write_file'), 'with its read-only tools')
+  assert.ok(main.bindings.every((b) => b.includes('write_file')), 'the chat model only ran as the chat itself (its calls before and after the helper), never as the read-only helper')
+})
+
+test('a helper model that cannot be built is skipped: the chat model does the work', async () => {
+  const main = new Recorder(EXPLORER.name)
+  const svc = new AgentService({ resolveModel: (id) => { if (id === 'broken') throw new Error('No API key'); return main as any }, tools: () => gitTools() as any, helperModels: () => ({ explore: 'broken' }) })
+  await svc.send({ threadId: 'T', workspace: mkdtempSync(join(tmpdir(), 'sub-')), model: 'main', permission: 'auto', mode: 'code' } as any, 'go', () => {})
+  assert.ok(main.bindings.length >= 2, 'the explorer ran on the chat model')
 })

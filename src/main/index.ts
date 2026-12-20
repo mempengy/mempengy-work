@@ -128,7 +128,7 @@ app.whenReady().then(async () => {
   const startWorker = (parent: string, name: string, wt: { branch: string; path: string; baseCommit: string; deps: boolean }, task: string): string => {
     const p = threads!.get(parent)
     if (!p) throw new Error('The chat that started this worker is gone.')
-    const child = threads!.create(null, settings.modelFor('code'), `Worker · ${name}`, p.projectId, parent, p.workspaceId, 'code')
+    const child = threads!.create(null, settings.activeModel, `Worker · ${name}`, p.projectId, parent, p.workspaceId, 'code')
     workers.register({ threadId: child.id, parentThreadId: parent, name, branch: wt.branch, path: wt.path, baseCommit: wt.baseCommit })
     runs.start(child.id, workerBrief(name, wt.branch, task, wt.deps))
     return child.id
@@ -136,7 +136,8 @@ app.whenReady().then(async () => {
   const rootOfThread = (t: string) => { try { return projects.rootOf(t) } catch { return null } }
   const searchService = new SearchService()
   const agent = new AgentService({
-    resolveModel: (id) => resolveModel(id, settings) as any,
+    resolveModel: (id, variant) => resolveModel(id, settings, variant) as any,
+    helperModels: () => settings.public().helperModels,
     tools: () => [...shellTools({ sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox, rootOf: rootOfThread }), ...browserTools(() => browser), ...artifactTools(artifacts, comments, (id) => threads?.resourceThreadId(id) ?? id), ...officeTools(artifacts, (id) => threads?.resourceThreadId(id) ?? id), ...askTools(), ...webTools(undefined, undefined, () => ({ provider: settings.searchProvider, apiKey: settings.getSearchKey(settings.searchProvider), searxngUrl: settings.searxngUrl })), ...documentTools(), ...searchTools(searchService), ...editTools(), ...gitTools(), ...gitWriteTools(), ...workerTools({ workers, rootOf: rootOfThread, stop: (id) => runs.stop(id), startChat: (parent, name, wt, task) => startWorker(parent, name, wt, task) }), ...planTools({ isPlanning: (id) => !!threads?.get(id)?.plan, setPlanning: (id, on) => threads?.setPlan(id, on) }), ...checkTools({ sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox, rootOf: rootOfThread }), ...memoryTools(memory), ...jobTools(jobMgr, rootOfThread, { getSandboxSettings: () => settings.sandbox })],
     checkpointer: new SqliteSaver(threads.db),
     spillDir: join(dir, 'spill'),

@@ -14,7 +14,7 @@ export function applyVariant(provider: string, variant: string, kw: Record<strin
 }
 
 /** Turns "provider:model" plus stored credentials, and the chosen variant, into a LangChain chat model. */
-export async function resolveModel(id: string, s: Settings) {
+export async function resolveModel(id: string, s: Settings, variant: string = s.variantOf(id)) {
   const i = id.indexOf(':')
   const provider = id.slice(0, i)
   const model = id.slice(i + 1)
@@ -23,7 +23,7 @@ export async function resolveModel(id: string, s: Settings) {
     if (!k) throw new Error(`No API key saved for ${provider}. Add one in Settings.`)
     return k
   }
-  const v = applyVariant(provider, s.variantOf(id), {})
+  const v = applyVariant(provider, variant, {})
   switch (provider) {
     case 'anthropic':
       return initChatModel(model, { modelProvider: 'anthropic', apiKey: need(), ...v })

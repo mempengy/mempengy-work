@@ -13,9 +13,10 @@ A second mode beside Work. It is an app-wide switch (Work or Code, like Claude D
 | Verify loop | `run_checks` (detected or `.pengy/checks.json`); a bracketed type or syntax note on the edited file after every edit (project `tsc` or Python syntax, in the sandbox) |
 | Permissions | Per-project command allowlist ("Always allow `npm test`"), plan mode with `exit_plan` approval, code projects with chats cannot be deleted |
 | Artifacts | Kept in code chats (docs, flows, mermaid, Word and Excel), so the agent can write design docs and reports |
+| Models | One chat model for Work and Code (the earlier separate Code model was removed). Settings → Models has helper models: code reading and review (explorer, reviewer), web research (researcher) and quick tasks (titles; summaries when the window is as large as the chat's). Each falls back to the chat model, and runs at the model's default variant |
 | UI | Branch badge in the header; Files tab lists uncommitted changes against HEAD, with diffs |
 
-**Left:** hypergrep (eval first, then bundle), a Code-mode model setting, harness profiles per model, parallel subagents in worktrees, viewer and editor split experiment, ACP spike, third-party notices, packaging (unpack the ripgrep binary from the asar).
+**Left:** hypergrep (graph tools only; see the search section), harness profiles per model, parallel subagents in worktrees, viewer and editor split experiment, ACP spike, third-party notices, packaging (unpack the ripgrep binary from the asar).
 
 ## Already in place
 
@@ -97,6 +98,6 @@ App-wide Work and Code switch in the sidebar. Code layout: branch badge in the h
 ## Open decisions
 
 - Worktrees: opt-in per thread (toggle at creation, default off). Offer it when another running thread uses the same folder. Snapshots already give undo, and a worktree costs disk and dependency installs.
-- Models (Settings; being built): users choose in Settings, a Code-mode default model and an `explorer` model, falling back to the thread's model when unset.
+- Models (Settings → Models, built): one chat model, plus three optional helper models (explore and review, research, quick tasks). Empty means the chat model; a helper that cannot be built (no key, removed) also falls back to it.
 - ROADMAP item 3 (remote workspace): route all file, shell and search calls through one backend interface now, so a remote backend can replace it later. `SandboxProvider` is already close to that.
 - Hypergrep license: MIT allows bundling. Before shipping, check the repo's LICENSE file (not only the README badge) and its dependencies' licenses, include the copyright and license text in the app's third-party notices, and do the same for ripgrep.

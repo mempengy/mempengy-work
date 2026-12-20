@@ -4,7 +4,7 @@ import { initChatModel } from 'langchain/chat_models/universal'
 import { DatabaseSync } from 'node:sqlite'
 import { migrateDatabase } from '../migrations'
 import type { AskAnswer, Decision, RunOptions } from '../../shared/events'
-import type { Profile } from '../../shared/ipc'
+import type { HelperModels, Profile } from '../../shared/ipc'
 import { cleanTitle } from '../../shared/title'
 import { instructionBlock, profileBlock, readProject } from '../instructions'
 import { agentKey } from './agent-key'
@@ -17,8 +17,8 @@ import { errorMessage } from '../../shared/errors'
 
 /** What an AgentService is made of. Everything is optional, so a test can make one from a model alone. */
 export interface AgentDeps {
-  /** The model for an id like "provider:model". Called when an agent is first built. */
-  resolveModel?: (id: string) => Promise<BaseLanguageModel> | BaseLanguageModel
+  /** The model for an id like "provider:model", at the variant chosen for it unless one is given ("" is the provider's default). Called when an agent is first built. */
+  resolveModel?: (id: string, variant?: string) => Promise<BaseLanguageModel> | BaseLanguageModel
   /** The tools the app provides. */
   tools?: () => any[]
   /** Tools from connected MCP servers. */
@@ -39,6 +39,8 @@ export interface AgentDeps {
   allowedCommands?: (threadId: string | undefined) => string[]
   /** The chosen variant (reasoning effort etc.) per "provider:model"; part of what a model behaves like. */
   variantOf?: (model: string) => string
+  /** The models chosen for helper work; empty means the chat's own model. */
+  helperModels?: () => Partial<HelperModels>
 }
 
 /**
@@ -58,7 +60,7 @@ export class AgentService {
   private compacting = new Set<string>() // threads being compacted right now
   private aborts = new Map<string, AbortController>()
   private checkpointer: ThreadCheckpointer
-  private d: Required<Pick<AgentDeps, 'resolveModel' | 'tools' | 'externalTools' | 'contextOverrides' | 'variantOf'>> & Pick<AgentDeps, 'spillDir' | 'personal' | 'allowedCommands' | 'isPlanning' | 'diagnostics'>
+  private d: Required<Pick<AgentDeps, 'resolveModel' | 'tools' | 'externalTools' | 'contextOverrides' | 'variantOf' | 'helperModels'>> & Pick<AgentDeps, 'spillDir' | 'personal' | 'allowedCommands' | 'isPlanning' | 'diagnostics'>
 
   constructor(deps: AgentDeps = {}) {
     this.checkpointer = deps.checkpointer ?? new SqliteSaver(memoryDatabase())
@@ -68,6 +70,7 @@ export class AgentService {
       externalTools: deps.externalTools ?? (async () => []),
       contextOverrides: deps.contextOverrides ?? (() => ({})),
       variantOf: deps.variantOf ?? (() => ''),
+      helperModels: deps.helperModels ?? (() => ({})),
       spillDir: deps.spillDir,
       allowedCommands: deps.allowedCommands,
       isPlanning: deps.isPlanning,
@@ -104,9 +107,9 @@ export class AgentService {
   }
 
   /** A short title for a conversation, from its first exchange. Null if the model gives nothing usable or takes too long. */
-  async title(model: string, user: string, reply: string): Promise<string | null> {
+  async title(model: string, user: string, reply: string, helper = false): Promise<string | null> {
     try {
-      const m = await this.d.resolveModel(model)
+      const m = await this.d.resolveModel(model, helper ? '' : undefined)
       const prompt = `Write a title for this conversation: 3 to 6 words, plain text, no quotes, no trailing punctuation. Reply with the title only.\n\nUser: ${user.slice(0, 600)}${reply.trim() ? `\n\nAssistant: ${reply.trim().slice(0, 400)}` : ''}`
       const out = await m.invoke(prompt, { tags: ['nostream'], signal: AbortSignal.timeout(20_000) } as any)
       return cleanTitle(textOf((out as any).content))
@@ -167,12 +170,27 @@ export class AgentService {
     const profile = this.d.personal?.profile ? profileBlock(this.d.personal.profile()) : ''
     const instructions = [profile, instructionBlock(this.d.personal?.instructions() ?? '', [o.instructions, readProject(o.workspace)?.content].filter(Boolean).join('\n\n')), memory].filter(Boolean).join('\n\n')
     const skillSources = this.d.personal?.skillSources() ?? []
-    const key = agentKey({ workspace: o.workspace, model: o.model, variant: this.d.variantOf(o.model), contextLimit: limit, permission, mode, sandbox, externalTools: externalTools.map((t) => t.name as string), instructions, skillSources })
+    // Helper models: each is used only while it can be built. Summaries also need a window at least as big as the chat's, since they read all of it.
+    const chosen = this.d.helperModels()
+    const helpers: NonNullable<AgentBlueprint['helpers']> = {}
+    for (const role of ['explore', 'research', 'quick'] as const) {
+      const id = chosen[role]
+      if (!id) continue
+      if (role === 'quick' && limitOf(id, this.d.contextOverrides()) < limit) continue
+      try {
+        helpers[role] = await this.d.resolveModel(id, '')
+      } catch {
+        // No key or unknown provider: that helper does its work on the chat's model.
+      }
+    }
+    const helperIds = (['explore', 'research', 'quick'] as const).map((r) => (helpers[r] ? (chosen[r] ?? '') : ''))
+    const key = agentKey({ workspace: o.workspace, model: o.model, helpers: helperIds, variant: this.d.variantOf(o.model), contextLimit: limit, permission, mode, sandbox, externalTools: externalTools.map((t) => t.name as string), instructions, skillSources })
     let built = this.agents.get(key)
     if (!built) {
       built = buildAgent({
         workspace: o.workspace,
         model: await this.d.resolveModel(o.model),
+        helpers,
         permission,
         mode,
         sandbox,

@@ -5,6 +5,7 @@ import { agentKey, type AgentInputs } from '../../src/main/agent/agent-key'
 const base: AgentInputs = {
   workspace: '/w',
   model: 'anthropic:claude',
+  helpers: ['', '', ''],
   variant: 'high',
   contextLimit: 200_000,
   permission: 'ask',
@@ -24,6 +25,8 @@ test('changing any input builds a new agent', () => {
     { workspace: '/other' },
     { model: 'openai:gpt' },
     { variant: 'low' },
+    { helpers: ['openai:mini', '', ''] },
+    { helpers: ['', '', 'openai:mini'] },
     { contextLimit: 1 },
     { permission: 'auto' },
     { mode: 'code' },

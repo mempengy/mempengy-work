@@ -17,7 +17,7 @@ import type { Settings } from './settings'
 import { errorMessage } from '../shared/errors'
 
 export interface RunDeps {
-  settings: Pick<Settings, 'activeModel' | 'modelFor' | 'permissionMode' | 'sandbox'>
+  settings: Pick<Settings, 'activeModel' | 'helperFor' | 'permissionMode' | 'sandbox'>
   threads: Pick<ThreadStore, 'get' | 'setModel' | 'untitled' | 'sideChatTitlePending' | 'setGeneratedTitle' | 'setSideChatTitle' | 'resourceThreadId' | 'setTurnTrees' | 'turnOf' | 'latestUserItem'>
   sessions: Pick<SessionStore, 'emit' | 'user' | 'snapshot' | 'takeNext'>
   agent: Pick<AgentService, 'send' | 'resume' | 'answer' | 'compact' | 'stop' | 'latestCheckpointId' | 'title'>
@@ -97,7 +97,7 @@ export class RunCoordinator {
       .then(async () => {
         if (!wantsTitle || !finished) return
         this.titled.add(threadId)
-        const t = await agent.title(model, splitQuotes(text).question || files[0]?.name || text, reply)
+        const t = await agent.title(settings.helperFor('quick') || model, splitQuotes(text).question || files[0]?.name || text, reply, !!settings.helperFor('quick'))
         const updated = t && (sideChatTitle ? threads.setSideChatTitle(threadId, t) : threads.setGeneratedTitle(threadId, t))
         if (updated && t) emit({ type: 'title', title: t })
       })
@@ -152,7 +152,7 @@ export class RunCoordinator {
     const { projects, settings } = this.d
     try {
       const mode = this.d.threads.get(threadId)?.mode ?? 'work'
-      return { threadId, workspace: projects.rootOf(threadId), instructions: projects.instructionsOf(threadId), model: settings.modelFor(mode), permission: settings.permissionMode, sandbox: settings.sandbox, mode }
+      return { threadId, workspace: projects.rootOf(threadId), instructions: projects.instructionsOf(threadId), model: settings.activeModel, permission: settings.permissionMode, sandbox: settings.sandbox, mode }
     } catch (err) {
       this.fail(threadId, errorMessage(err))
       return null

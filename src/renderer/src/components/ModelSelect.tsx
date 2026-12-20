@@ -1,6 +1,7 @@
 import { Check, ChevronDown, ChevronRight } from 'lucide-preact'
+import type { HelperRole } from '../../../shared/ipc'
 import { useState } from 'preact/hooks'
-import { appMode, modelKey, providerLabel, selectModelVariant, settings, settingsOpen, settingsTab, updateSettings } from '@/state'
+import { modelKey, providerLabel, selectModelVariant, settings, settingsOpen, settingsTab, updateSettings } from '@/state'
 import { Button } from './ui/button'
 import { cn } from '@/lib/utils'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from './ui/command'
@@ -8,23 +9,23 @@ import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 
 /**
  * Searchable model dropdown shared by the chat composer and Settings → Models. Models with variants expand inline so each choice is directly clickable.
- * `target` is which default it edits: the chat model or the Code model. The composer follows the app mode; Settings names one.
+ * With `helper` it picks the model for that kind of helper work instead of the chat model: plain models only (a helper runs at the model's
+ * default setting, not the chat's variant), and an entry to go back to the chat's own model.
  */
-export function ModelSelect({ variant, target }: { variant: 'toolbar' | 'field'; target?: 'work' | 'code' }) {
+export function ModelSelect({ variant, helper }: { variant: 'toolbar' | 'field'; helper?: HelperRole }) {
   const s = settings.value
-  const which = target ?? (variant === 'toolbar' ? appMode.value : 'work')
   const [open, setOpen] = useState(false)
   const [expandedModel, setExpandedModel] = useState<string | null>(null)
   if (!s) return null
-  // A blank Code model means "same as the chat model".
-  const current = which === 'code' ? s.codeModel || s.activeModel : s.activeModel
+  // A blank helper model means "same as the chat model".
+  const current = helper ? s.helperModels[helper] : s.activeModel
   const active = s.models.find((m) => modelKey(m) === current)
   const models = s.models
   const providers = [...new Set(models.map((m) => m.provider))]
   const label = (m: typeof active) => {
-    if (!m) return 'Choose a model'
+    if (!m) return helper ? 'Same as the chat model' : 'Choose a model'
     const v = s.activeVariants?.[modelKey(m)] ?? ''
-    return m.variants?.length ? `${m.id} · ${v || 'Default'}` : m.id
+    return m.variants?.length && !helper ? `${m.id} · ${v || 'Default'}` : m.id
   }
   return (
     <Popover open={open} onOpenChange={(next) => {
@@ -38,7 +39,7 @@ export function ModelSelect({ variant, target }: { variant: 'toolbar' | 'field';
           </Button>
         ) : (
           <Button variant="outline" class="w-full justify-between font-normal">
-            <span class="min-w-0 truncate font-mono text-xs">{active ? `${providerLabel(active.provider)} · ${label(active)}` : 'Choose a model'}</span>
+            <span class="min-w-0 truncate font-mono text-xs">{active ? `${providerLabel(active.provider)} · ${label(active)}` : label(undefined)}</span>
             <ChevronDown size={13} class="shrink-0 text-muted-foreground" />
           </Button>
         )}
@@ -56,15 +57,15 @@ export function ModelSelect({ variant, target }: { variant: 'toolbar' | 'field';
                   const selected = key === current
                   const v = s.activeVariants?.[key] ?? ''
                   const search = `${providerLabel(p)} ${m.id}`
-                  if (!m.variants?.length)
+                  if (helper || !m.variants?.length)
                     return (
-                      <CommandItem key={key} value={search} onSelect={() => (updateSettings(which === 'code' ? { codeModel: key } : { activeModel: key }), setOpen(false))}>
+                      <CommandItem key={key} value={search} onSelect={() => (updateSettings(helper ? { helperModels: { [helper]: key } } : { activeModel: key }), setOpen(false))}>
                         <div class="min-w-0 flex-1 truncate font-mono text-xs">{m.id}</div>
                         {selected && <Check size={13} class="text-primary" />}
                       </CommandItem>
                     )
                   const pick = (variant: string) => {
-                    void selectModelVariant(key, variant, which)
+                    void selectModelVariant(key, variant)
                     setOpen(false)
                   }
                   const expanded = expandedModel === key
@@ -94,9 +95,9 @@ export function ModelSelect({ variant, target }: { variant: 'toolbar' | 'field';
               </CommandGroup>
             ))}
             <CommandSeparator />
-            {which === 'code' && variant === 'field' && s.codeModel && (
-              <CommandItem forceMount value="same as chat model" onSelect={() => (updateSettings({ codeModel: '' }), setOpen(false))}>
-                Use the same model as chats
+            {helper && current && (
+              <CommandItem forceMount value="same as chat model" onSelect={() => (updateSettings({ helperModels: { [helper]: '' } }), setOpen(false))}>
+                Use the chat model
               </CommandItem>
             )}
             <CommandItem forceMount value="connect a provider" onSelect={() => ((settingsTab.value = 'providers'), (settingsOpen.value = true), setOpen(false))}>

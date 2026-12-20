@@ -2,8 +2,8 @@ import { mkdirSync, readFileSync, writeFileSync, existsSync, renameSync } from '
 import { randomBytes } from 'node:crypto'
 import { Changed } from './changes'
 import { join } from 'node:path'
-import type { CustomProvider, ModelEntry, Profile, ProviderId, PublicSettings, SearchProviderId, SettingsPatch } from '../shared/ipc'
-import { DEFAULT_PERSONA, PROFILE_LIMITS, PROVIDERS, SEARCH_PROVIDERS } from '../shared/ipc'
+import type { CustomProvider, HelperModels, HelperRole, ModelEntry, Profile, ProviderId, PublicSettings, SearchProviderId, SettingsPatch } from '../shared/ipc'
+import { DEFAULT_PERSONA, HELPER_ROLES, PROFILE_LIMITS, PROVIDERS, SEARCH_PROVIDERS } from '../shared/ipc'
 import type { PermissionMode, SandboxConfig } from '../shared/events'
 import { readJson, writeAtomic } from './json-file'
 
@@ -20,8 +20,8 @@ interface Stored {
   customProviders: CustomProvider[]
   models: ModelEntry[]
   activeModel: string
-  /** "provider:model" used by Code chats; empty means the same as `activeModel`. */
-  codeModel: string
+  /** "provider:model" for each kind of helper work; empty means the chat's own model. */
+  helperModels: HelperModels
   workspace: string | null
   recents: string[]
   /** Context window overrides by "provider:model", in tokens. */
@@ -43,7 +43,7 @@ const DEFAULTS: Stored = {
   customProviders: [],
   models: [], // nothing is available until a provider is connected
   activeModel: '',
-  codeModel: '',
+  helperModels: { explore: '', research: '', quick: '' },
   workspace: null,
   recents: [],
   contextLimits: {},
@@ -87,7 +87,12 @@ export class Settings {
     })
     const key = (m: ModelEntry) => `${m.provider}:${m.id}`
     if (!this.data.models.some((m) => key(m) === this.data.activeModel)) this.data.activeModel = this.data.models[0] ? key(this.data.models[0]) : ''
-    if (this.data.codeModel && !this.data.models.some((m) => key(m) === this.data.codeModel)) this.data.codeModel = ''
+    // A helper model that is gone (its provider was disconnected, say) falls back to the chat's model.
+    const helpers = { ...DEFAULTS.helperModels, ...(this.data.helperModels ?? {}) }
+    for (const role of HELPER_ROLES) if (helpers[role] && !this.data.models.some((m) => key(m) === helpers[role])) helpers[role] = ''
+    this.data.helperModels = helpers
+    // There used to be a separate model for Code chats; it is gone, so a saved one is dropped.
+    delete (this.data as { codeModel?: string }).codeModel
     // A chosen variant survives only while its model exists and the provider still offers that variant.
     const byKey = new Map(this.data.models.map((m) => [key(m), m]))
     this.data.activeVariants = Object.fromEntries(Object.entries(this.data.activeVariants ?? {}).filter(([k, v]) => v && byKey.get(k)?.variants?.includes(v)))
@@ -206,15 +211,14 @@ export class Settings {
     return this.public()
   }
   /** Select a model and its variant together, so the active model cannot be left behind on a variant choice. */
-  selectModelVariant(model: string, variant: string, target: 'work' | 'code' = 'work') {
+  selectModelVariant(model: string, variant: string) {
     const entry = this.data.models.find((m) => `${m.provider}:${m.id}` === model)
     if (!entry) throw new Error(`Unknown model "${model}".`)
     if (variant && !entry.variants?.includes(variant)) throw new Error(`"${model}" has no variant "${variant}".`)
     const next = { ...this.data.activeVariants }
     if (variant) next[model] = variant
     else delete next[model]
-    if (target === 'code') this.data.codeModel = model
-    else this.data.activeModel = model
+    this.data.activeModel = model
     this.data.activeVariants = next
     this.save()
     return this.public()
@@ -264,9 +268,9 @@ export class Settings {
   get activeModel() {
     return this.data.activeModel
   }
-  /** The model a chat in this mode runs on: Code chats use their own choice when there is one. */
-  modelFor(mode: 'work' | 'code'): string {
-    return (mode === 'code' && this.data.codeModel) || this.data.activeModel
+  /** The model for one kind of helper work, or "" when the chat's own model should do it. */
+  helperFor(role: HelperRole): string {
+    return this.data.helperModels[role]
   }
 
   setKey(p: ProviderId, key: string) {
@@ -330,7 +334,14 @@ export class Settings {
 
   update(patch: SettingsPatch) {
     if (patch.activeModel) this.data.activeModel = patch.activeModel
-    if (typeof patch.codeModel === 'string' && (patch.codeModel === '' || this.data.models.some((m) => `${m.provider}:${m.id}` === patch.codeModel))) this.data.codeModel = patch.codeModel
+    if (patch.helperModels) {
+      const next = { ...this.data.helperModels }
+      for (const role of HELPER_ROLES) {
+        const v = patch.helperModels[role]
+        if (typeof v === 'string' && (v === '' || this.data.models.some((m) => `${m.provider}:${m.id}` === v))) next[role] = v
+      }
+      this.data.helperModels = next
+    }
     if (patch.permissionMode && ['ask', 'edits', 'auto'].includes(patch.permissionMode)) this.data.permissionMode = patch.permissionMode
     if (patch.sandbox) {
       this.data.sandbox = {

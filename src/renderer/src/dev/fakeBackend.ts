@@ -14,7 +14,7 @@ const fakeSettings: PublicSettings = {
   customProviders: [],
   models: [],
   activeModel: '',
-  codeModel: '',
+  helperModels: { explore: '', research: '', quick: '' },
   workspace: '/Users/demo/pengy-harness',
   recents: ['/Users/demo/pengy-harness', '/Users/demo/notes'],
   contextLimits: {},
@@ -103,7 +103,12 @@ export async function fake(ch: Channel, args: unknown[]): Promise<any> {
       if (!s.models.some((m) => `${m.provider}:${m.id}` === s.activeModel)) s.activeModel = s.models[0] ? `${s.models[0].provider}:${s.models[0].id}` : ''
       return { ...s }
     }
-    case 'settings:update': Object.assign(s, args[0]); return { ...s }
+    case 'settings:update': {
+      const { helperModels, ...rest } = args[0] as { helperModels?: Partial<typeof s.helperModels> } & Record<string, unknown>
+      Object.assign(s, rest)
+      if (helperModels) s.helperModels = { ...s.helperModels, ...helperModels }
+      return { ...s }
+    }
     case 'workspace:pick': s.workspace = '/Users/demo/new-project'; s.recents = [s.workspace, ...s.recents.filter((r) => r !== s.workspace)]; return { ...s }
     case 'workspace:set': s.workspace = args[0] as string; return { ...s }
     case 'files:tree': return [{ path: 'research', name: 'research', dir: true, depth: 0 }, { path: 'research/notes.md', name: 'notes.md', dir: false, depth: 1 }, { path: 'hello.txt', name: 'hello.txt', dir: false, depth: 0 }, { path: 'q3-review.pptx', name: 'q3-review.pptx', dir: false, depth: 0 }, { path: 'summary.docx', name: 'summary.docx', dir: false, depth: 0 }]
@@ -193,9 +198,8 @@ export async function fake(ch: Channel, args: unknown[]): Promise<any> {
       return { ...s }
     }
     case 'settings:selectModelVariant': {
-      const [model, variant, target] = args as [string, string, ('work' | 'code')?]
-      if (target === 'code') s.codeModel = model
-      else s.activeModel = model
+      const [model, variant] = args as [string, string]
+      s.activeModel = model
       s.activeVariants = { ...(s.activeVariants ?? {}) }
       if (variant) s.activeVariants[model] = variant
       else delete s.activeVariants[model]

@@ -52,6 +52,11 @@ export const effortRank = (v: string) => {
 }
 
 /** Everything the UI may know about settings. API keys are never included. */
+/** The kinds of helper work that can run on a model of their own: reading code and reviewing changes, reading the web, and quick jobs (titles, summaries). */
+export const HELPER_ROLES = ['explore', 'research', 'quick'] as const
+export type HelperRole = (typeof HELPER_ROLES)[number]
+export type HelperModels = Record<HelperRole, string>
+
 export interface PublicSettings {
   /** Built-ins always present; custom providers as added. */
   keys: Record<string, boolean>
@@ -59,8 +64,8 @@ export interface PublicSettings {
   customProviders: CustomProvider[]
   models: ModelEntry[]
   activeModel: string // "provider:model"
-  /** The model Code chats use; empty means the same as `activeModel`. */
-  codeModel: string
+  /** The model for each kind of helper work ("provider:model"); empty means the chat's own model. */
+  helperModels: HelperModels
   workspace: string | null
   recents: string[]
   contextLimits: Record<string, number>
@@ -178,7 +183,7 @@ export const DEFAULT_PERSONA = 'Mempengy'
 export const PROFILE_LIMITS = { name: 40, tone: 500 } as const
 
 /** The renderer may change the active model and modes; model lists come from the providers and are never edited here. */
-export type SettingsPatch = Partial<Pick<PublicSettings, 'activeModel' | 'codeModel' | 'permissionMode' | 'sandbox'>>
+export type SettingsPatch = Partial<Pick<PublicSettings, 'activeModel' | 'permissionMode' | 'sandbox'>> & { helperModels?: Partial<HelperModels> }
 
 /** The single source of truth for request/response IPC. Main implements it; preload and renderer call it. */
 export interface IpcInvoke {
@@ -304,8 +309,8 @@ export interface IpcInvoke {
   'queue:resume': (threadId: string) => void
   'settings:setContextLimit': (model: string, tokens: number) => PublicSettings
   'settings:setVariant': (model: string, variant: string) => PublicSettings
-  /** `target` picks which default the choice sets: the chat model (default) or the Code model. */
-  'settings:selectModelVariant': (model: string, variant: string, target?: 'work' | 'code') => PublicSettings
+  /** Selects the chat model, with its variant. */
+  'settings:selectModelVariant': (model: string, variant: string) => PublicSettings
   /** Adds a user provider (name + OpenAI-compatible base URL + key). Its model list comes from the provider. */
   'providers:addCustom': (name: string, baseUrl: string, key: string) => PublicSettings
   /** Removes a user provider, its key and its models. */

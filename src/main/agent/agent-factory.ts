@@ -19,6 +19,8 @@ export interface AgentBlueprint {
   workspace: string
   /** The model, as the provider made it. */
   model: unknown
+  /** Models of their own for helper work. A missing one means the helper uses `model`. */
+  helpers?: { explore?: unknown; research?: unknown; quick?: unknown }
   permission: PermissionMode
   /** `code` drops the document and artifact tools and uses the coding prompt. Defaults to `work`. */
   mode?: ThreadMode
@@ -87,7 +89,7 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
       // Edited source files are checked in the sandbox, only where the chat may run commands without asking.
       ...(mode === 'code' && b.diagnostics ? [diagnosticsMiddleware({ ...b.diagnostics, allowed: (id) => b.permission !== 'ask' || !!b.allowedCommands?.(id).includes('run_checks') })] : []),
       // Same name as the built-in one, so this replaces it with limits that fit the model.
-      createSummarizationMiddleware({ model, backend, trigger: compaction.trigger, keep: compaction.keep, truncateArgsSettings: compaction.truncateArgsSettings })
+      createSummarizationMiddleware({ model: b.helpers?.quick ? (streamSummaries(b.helpers.quick as any) as any) : model, backend, trigger: compaction.trigger, keep: compaction.keep, truncateArgsSettings: compaction.truncateArgsSettings })
     ],
     ...(b.skillSources.length ? { skills: b.skillSources } : {}),
     tools: [...tools, ...b.externalTools],
@@ -97,6 +99,7 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
         description: RESEARCHER.description,
         systemPrompt: RESEARCHER.systemPrompt,
         tools: tools.filter((t: any) => RESEARCHER.tools.includes(t.name)),
+        ...(b.helpers?.research ? { model: b.helpers.research as any } : {}),
         // Reading only: the sub-agent would otherwise inherit the file-writing and shell tools.
         middleware: [onlyTools([...RESEARCHER.tools, ...READ_TOOLS])],
         interruptOn
@@ -108,6 +111,7 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
             description: s.description,
             systemPrompt: s.systemPrompt,
             tools: tools.filter((t: any) => s.tools.includes(t.name)),
+            ...(b.helpers?.explore ? { model: b.helpers.explore as any } : {}),
             middleware: [onlyTools(s.tools)],
             interruptOn
           }))
