@@ -1,4 +1,5 @@
-import { Files, Globe, LayoutGrid, MessageSquare, ListTodo, Undo2 } from 'lucide-preact'
+import { Files, GitCompareArrows, Globe, LayoutGrid, MessageSquare, ListTodo, Undo2 } from 'lucide-preact'
+import { activeThread } from '@/state'
 import { runningJobs } from '@/jobs'
 import { keyOf, layoutOf, openTab } from '@/tabs'
 import { labelOf } from './tab-labels'
@@ -25,6 +26,12 @@ export function EmptyState({ id }: { id: string }) {
           <Files size={14} class="shrink-0" />
           <span class="flex-1">Files</span>
         </button>
+        {activeThread()?.mode === 'code' && (
+          <button class={row} onClick={() => openTab(id, { kind: 'changes' })}>
+            <GitCompareArrows size={14} class="shrink-0" />
+            <span class="flex-1">Changes</span>
+          </button>
+        )}
         <button class={row} onClick={() => openTab(id, { kind: 'jobs' })}>
           <ListTodo size={14} class="shrink-0" />
           <span class="flex-1">Background tasks</span>

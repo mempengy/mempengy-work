@@ -1,0 +1,45 @@
+import { ChevronRight } from 'lucide-preact'
+import { useState } from 'preact/hooks'
+import type { FileChange } from '../../../../shared/ipc'
+import { lineDelta } from '../../../../shared/line-diff'
+import { cn } from '@/lib/utils'
+import { DiffView } from './DiffView'
+
+/** `+12 −3`, the lines a change adds and removes. */
+export function Delta({ added, removed }: { added: number; removed: number }) {
+  return (
+    <span class="shrink-0 font-mono text-[11px]">
+      {added > 0 && <span class="text-success">+{added}</span>}
+      {added > 0 && removed > 0 && ' '}
+      {removed > 0 && <span class="text-destructive">−{removed}</span>}
+    </span>
+  )
+}
+
+export const totalDelta = (changes: FileChange[]) => changes.reduce((t, c) => ((d) => ({ added: t.added + d.added, removed: t.removed + d.removed }))(lineDelta(c.before, c.after)), { added: 0, removed: 0 })
+
+/** A list of changed files with their line counts; picking one shows its diff under it. */
+export function ChangeList({ title, changes, empty, openAll, tall }: { title?: string; changes: FileChange[]; empty?: string; openAll?: boolean; tall?: boolean }) {
+  const [open, setOpen] = useState<string | null>(null)
+  return (
+    <div class="mb-3">
+      {title && <div class="px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{title}</div>}
+      {changes.length === 0 && empty && <div class="px-2 py-1 text-xs text-muted-foreground">{empty}</div>}
+      {changes.map((c) => {
+        const d = lineDelta(c.before, c.after)
+        const shown = openAll || open === c.path
+        return (
+          <div key={c.path}>
+            <button class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent" aria-expanded={shown} onClick={() => setOpen(open === c.path ? null : c.path)}>
+              <ChevronRight size={12} class={cn('text-muted-foreground transition-transform', shown && 'rotate-90')} />
+              <span class="flex-1 truncate" title={c.path}>{c.path}</span>
+              <Delta {...d} />
+              <span class={cn('w-3 text-center font-mono text-[11px]', c.status === 'A' ? 'text-success' : c.status === 'D' ? 'text-destructive' : 'text-warning')}>{c.status}</span>
+            </button>
+            {shown && <DiffView c={c} tall={tall} />}
+          </div>
+        )
+      })}
+    </div>
+  )
+}

@@ -1,6 +1,7 @@
-import { ChevronRight, Square } from 'lucide-preact'
+import { ChevronRight, ExternalLink, Square } from 'lucide-preact'
 import { useEffect, useState } from 'preact/hooks'
 import { activeId } from '@/state'
+import { openTab } from '@/tabs'
 import { jobs, jobsOf, killJob, runningJobs } from '@/jobs'
 import { cn } from '@/lib/utils'
 import { Button } from '../ui/button'
@@ -37,6 +38,11 @@ export function JobsTab() {
               </span>
             </button>
             <span class="shrink-0 text-[11px] text-muted-foreground">{j.status === 'running' ? elapsed(j.startedAt, null) : j.status === 'exited' ? `done · ${elapsed(j.startedAt, j.endedAt)}` : j.status === 'killed' ? 'stopped' : `exit ${j.exitCode ?? '?'}`}</span>
+            {j.status === 'running' && j.port && id && (
+              <Button variant="ghost" size="sm" class="h-6 gap-1 px-1.5 text-[11px]" title={`Open http://localhost:${j.port} in a browser tab`} onClick={() => openTab(id, { kind: 'browser', id: `b_${Math.random().toString(16).slice(2, 8)}`, url: `http://localhost:${j.port}` })}>
+                <ExternalLink size={11} /> :{j.port}
+              </Button>
+            )}
             {j.status === 'running' && (
               <Button variant="ghost" size="icon" class="size-6" title="Stop" aria-label="Stop job" onClick={() => void killJob(j.id)}>
                 <Square size={11} fill="currentColor" />

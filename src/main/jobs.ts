@@ -4,6 +4,14 @@ import { withPipefail } from './sandbox/pipefail'
 import { DEFAULT_SANDBOX_SETTINGS, SandboxManager, scrubbedEnv, type SandboxCallOptions, type SandboxHandle, type SandboxSettings } from './sandbox'
 
 const KEEP = 1024 * 1024 // output kept per job: the last 1 MB
+/** A port a dev server announces: "http://localhost:5173", "Listening on 0.0.0.0:8080", "listening on port 3000". The first one wins. */
+export function detectPort(text: string): number | undefined {
+  const clean = text.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '')
+  const m = /(?:https?:\/\/)?(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\]):(\d{2,5})\b/i.exec(clean) ?? /\b(?:listening|running|started|serving)\b[^\n]{0,40}?\bport[ :]+(\d{2,5})\b/i.exec(clean)
+  const port = m ? Number(m[1]) : 0
+  return port >= 1024 && port <= 65535 ? port : undefined
+}
+
 const MAX_RUNNING = 8 // per chat: a dev server, a watcher, a build and a few test runs
 
 interface Job {
@@ -49,6 +57,13 @@ export class JobManager {
     const job: Job = { info, handle, buf: Buffer.alloc(0), dropped: 0, reported: false }
     this.jobs.set(id, job)
     const add = (d: Buffer) => {
+      if (info.port === undefined) {
+        const port = detectPort(d.toString('utf8'))
+        if (port) {
+          info.port = port
+          this.emit({ type: 'changed', job: { ...info } })
+        }
+      }
       job.buf = Buffer.concat([job.buf, d])
       if (job.buf.length > KEEP) {
         job.dropped += job.buf.length - KEEP

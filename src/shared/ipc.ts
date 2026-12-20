@@ -115,7 +115,7 @@ export type ThreadItem = { kind: 'user'; text: string; attachments?: Attachment[
 
 export interface FileNode { path: string; name: string; dir: boolean; depth: number }
 /** Where a project's git repository stands: the branch and how much is uncommitted. `null` for a folder that is not a repository. */
-export interface GitState { branch: string | null; detached: boolean; upstream: string | null; ahead: number; behind: number; staged: number; unstaged: number; untracked: number }
+export interface GitState { /** The folder is a linked worktree (a worker's), not the main checkout. */ worktree: boolean; branch: string | null; detached: boolean; upstream: string | null; ahead: number; behind: number; staged: number; unstaged: number; untracked: number }
 export type WorkerStatus = 'running' | 'done' | 'failed' | 'stopped' | 'interrupted' | 'merged' | 'discarded'
 /** A background worker started from a code chat: its own chat, in its own git worktree and branch. */
 export interface WorkerInfo {
@@ -333,7 +333,7 @@ export interface IpcInvoke {
 export type Channel = keyof IpcInvoke
 
 /** A shell command the agent started in the background. Output stays in main; the interface fetches it by offset. */
-export interface JobInfo { id: string; threadId: string; command: string; name: string; status: 'running' | 'exited' | 'killed' | 'failed'; exitCode: number | null; startedAt: number; endedAt: number | null; bytes: number; sandboxed?: boolean }
+export interface JobInfo { id: string; threadId: string; command: string; name: string; status: 'running' | 'exited' | 'killed' | 'failed'; exitCode: number | null; startedAt: number; endedAt: number | null; bytes: number; sandboxed?: boolean; /** A port the job printed that it is listening on (a dev server), once seen. */ port?: number }
 export type JobEvent = { type: 'started' | 'changed'; job: JobInfo }
 
 /** Workspaces group projects; a project groups chats and gives them shared instructions and a place for files. */

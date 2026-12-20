@@ -14,9 +14,12 @@ A second mode beside Work. It is an app-wide switch (Work or Code, like Claude D
 | Permissions | Per-project command allowlist ("Always allow `npm test`"), plan mode with `exit_plan` approval, code projects with chats cannot be deleted |
 | Artifacts | Kept in code chats (docs, flows, mermaid, Word and Excel), so the agent can write design docs and reports |
 | Models | One chat model for Work and Code (the earlier separate Code model was removed). Settings → Models has helper models: code reading and review (explorer, reviewer), web research (researcher) and quick tasks (titles; summaries when the window is as large as the chat's). Each falls back to the chat model, and runs at the model's default variant |
-| UI | Branch badge in the header; Files tab lists uncommitted changes against HEAD, with diffs |
+| Code navigation | `symbols`, `definition`, `references` from language servers over a small JSON-RPC client: TypeScript through TypeScript 7's own `tsc --lsp --stdio` (no new dependency), Python through pyright or pylsp when installed. Servers run in the sandbox with no network, start on first use, stop after 5 idle minutes, and are told about files changed on disk (via git) before each question |
+| Context | `CLAUDE.md` is read when there is no `AGENTS.md`; a small repo map (languages, folders, notable files, tests) is added to the code prompt; `propose_instructions` adds one approved line to the instructions file under its own heading; a huge tool result is checked to reach the model as a preview |
+| Network and builds | With network off, commands can still reach package registries (npm, PyPI, Maven, Gradle, Go, Cargo, RubyGems) through a loopback proxy that tunnels HTTPS to those hosts only (Settings → Advanced); `bash` takes `timeout_sec` up to 600; 8 background jobs per chat |
+| UI | Branch badge with a worktree marker; a Changes tab (summary, line counts, diffs) opened from the badge; line counts in change lists; terminal-style cards for shell calls; a detected dev-server port with an Open button in Background tasks |
 
-**Left:** hypergrep (graph tools only; see the search section), harness profiles per model, parallel subagents in worktrees, viewer and editor split experiment, ACP spike, third-party notices, packaging (unpack the ripgrep binary from the asar).
+**Left:** a real end-to-end run with a model, harness profiles per model, hypergrep graph tools (only if its folder writes are fixed), the viewer and editor split experiment, the ACP spike, third-party notices, packaging (unpack the ripgrep binary from the asar, and ship the TypeScript native binary for navigation). Not built: language servers for Python bundled with the app, symbol rename, network rules for other hosts, a stand-alone staged/unstaged split in the Changes tab.
 
 ## Already in place
 

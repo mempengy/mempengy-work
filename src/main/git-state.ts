@@ -32,6 +32,16 @@ export function parseHeader(header: string): Pick<GitState, 'branch' | 'detached
   return { branch: m?.[1] ?? null, detached: false, upstream: m?.[2] ?? null, ahead: Number(/ahead (\d+)/.exec(flags)?.[1] ?? 0), behind: Number(/behind (\d+)/.exec(flags)?.[1] ?? 0) }
 }
 
+/** A linked worktree has its own git directory, apart from the repository's shared one. */
+async function isLinkedWorktree(root: string): Promise<boolean> {
+  try {
+    const [dir, common] = (await gitRaw(root, ['rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir'])).trim().split('\n')
+    return !!dir && !!common && dir !== common
+  } catch {
+    return false
+  }
+}
+
 /** The branch and uncommitted counts of a folder, or null when it is not a git repository (or git is missing). */
 export async function gitState(root: string): Promise<GitState | null> {
   let out: string
@@ -42,6 +52,7 @@ export async function gitState(root: string): Promise<GitState | null> {
   }
   const { header, entries } = parseStatus(out)
   return {
+    worktree: await isLinkedWorktree(root),
     ...parseHeader(header),
     staged: entries.filter((e) => e.x !== ' ' && e.x !== '?' && e.x !== '!').length,
     unstaged: entries.filter((e) => e.y !== ' ' && e.y !== '?' && e.y !== '!').length,

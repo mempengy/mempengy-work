@@ -1,8 +1,9 @@
-import { Files, Globe, Plus, LayoutGrid, MessageSquare, ListTodo, Undo2 } from 'lucide-preact'
+import { Files, GitCompareArrows, Globe, Plus, LayoutGrid, MessageSquare, ListTodo, Undo2 } from 'lucide-preact'
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { overlays } from '@/layout'
 import { api } from '@/api'
 import { clearBrowserPreview, showBrowserPreview } from '@/browser'
+import { activeThread } from '@/state'
 import { runningJobs } from '@/jobs'
 import { keyOf, layoutOf, openTab } from '@/tabs'
 import { Button } from '../ui/button'
@@ -78,6 +79,12 @@ export function OpenMenu({ id, browserTabId }: { id: string; browserTabId?: stri
           <Files size={13} />
           <span class="flex-1">Files</span>
         </MenuItem>
+        {activeThread()?.mode === 'code' && (
+          <MenuItem onSelect={() => openTab(id, { kind: 'changes' })}>
+            <GitCompareArrows size={13} />
+            <span class="flex-1">Changes</span>
+          </MenuItem>
+        )}
         <MenuItem onSelect={() => openTab(id, { kind: 'jobs' })}>
           <ListTodo size={13} />
           <span class="flex-1">Background tasks</span>

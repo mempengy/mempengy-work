@@ -135,7 +135,7 @@ export async function fake(ch: Channel, args: unknown[]): Promise<any> {
     }
     case 'files:open': case 'files:reveal': return
     case 'workers:list': return [{ threadId: 'w1', name: 'auth-tests', branch: 'pengy/auth-tests-a1b2c3', status: 'running', summary: '', createdAt: Date.now() - 60_000, waiting: true }, { threadId: 'w2', name: 'docs', branch: 'pengy/docs-d4e5f6', status: 'done', summary: 'Wrote the API docs.', createdAt: Date.now() - 600_000, waiting: false }]
-    case 'git:state': return { branch: 'feature/auth', detached: false, upstream: 'origin/feature/auth', ahead: 2, behind: 0, staged: 1, unstaged: 2, untracked: 1 }
+    case 'git:state': return { worktree: true, branch: 'feature/auth', detached: false, upstream: 'origin/feature/auth', ahead: 2, behind: 0, staged: 1, unstaged: 2, untracked: 1 }
     case 'git:changes': return [{ path: 'src/auth.ts', status: 'M', before: 'export const a = 1\nexport const b = 2\n', after: 'export const a = 1\nexport const b = 3\nexport const c = 4\n' }, { path: 'src/new.ts', status: 'A', before: '', after: 'export {}\n' }]
     case 'files:changes': return [{ path: 'hello.txt', status: 'A', before: '', after: 'hi from pengy\n' }, { path: 'research/notes.md', status: 'M', before: 'one\ntwo\nthree\n', after: 'one\n2\nthree\nfour\n' }]
     case 'artifacts:list': return fakeDoc(args[0] as string).map(({ markdown, ...d }) => d)
@@ -186,7 +186,7 @@ export async function fake(ch: Channel, args: unknown[]): Promise<any> {
     case 'browser:open': return { id: args[1] as string, threadId: args[0] as string, url: (args[2] as string) ?? '', title: '', loading: false, canBack: false, canForward: false, busy: false, controlled: false }
     case 'browser:control': case 'browser:close': case 'browser:bounds': case 'browser:nav': return
     case 'browser:navigate': return args[1] as string
-    case 'jobs:list': return []
+    case 'jobs:list': return [{ id: 'j1', threadId: args[0] as string, command: 'npm run dev', name: 'dev server', status: 'running', exitCode: null, startedAt: Date.now() - 90_000, endedAt: null, bytes: 120, sandboxed: true, port: 5173 }]
     case 'jobs:output': return { text: '', next: 0 }
     case 'jobs:kill': return
     case 'settings:setContextLimit': return fakeSettings

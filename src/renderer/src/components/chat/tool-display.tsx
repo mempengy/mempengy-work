@@ -144,7 +144,9 @@ export function ToolCard({ b, threadId }: { b: Extract<Block, { kind: 'tool' }>;
   const m = toolMeta(b.name, b.args, running)
   const [open, setOpen] = useState(false)
   const input = toolInput(b.name, b.args)
-  const output = b.output ? (b.output.length > 2000 ? b.output.slice(0, 2000) + '\n… (truncated)' : b.output) : ''
+  const shell = b.name === 'bash' || b.name === 'bash_start' || b.name === 'execute'
+  // A command's end is what matters (the error, the summary), so a long output keeps its tail; anything else keeps its start.
+  const output = b.output ? (b.output.length <= 2000 ? b.output : shell ? '… earlier output hidden\n' + b.output.slice(-4000) : b.output.slice(0, 2000) + '\n… (truncated)') : ''
   const hasBody = !!(input || output)
   const parseArtifactCard = (names: string[]) => {
     if (!names.includes(b.name) || b.state !== 'done' || !b.output) return null
@@ -175,10 +177,22 @@ export function ToolCard({ b, threadId }: { b: Extract<Block, { kind: 'tool' }>;
       {a2uiCard && <A2UILinkCard a2uiId={a2uiCard.id} title={a2uiCard.title} className="mt-1.5" />}
       {htmlCard && <HtmlLinkCard htmlId={htmlCard.id} title={htmlCard.title} className="mt-1.5" />}
       <Collapse open={open && hasBody}>
-        <div class="ml-[11px] mt-0.5 flex max-h-72 select-text flex-col gap-2 overflow-auto border-l pl-3 font-mono text-xs text-muted-foreground">
-          {input && <pre class="whitespace-pre-wrap">{input}</pre>}
-          {output && <pre class="whitespace-pre-wrap border-t border-dashed pt-2">{output}</pre>}
-        </div>
+        {shell ? (
+          <div class="ml-[11px] mt-1 max-h-80 select-text overflow-auto rounded-md bg-zinc-950 px-3 py-2 font-mono text-xs leading-5 text-zinc-300">
+            {input && (
+              <pre class="whitespace-pre-wrap text-zinc-100">
+                <span class="select-none text-emerald-400">$ </span>
+                {input}
+              </pre>
+            )}
+            {output && <pre class="mt-1 whitespace-pre-wrap text-zinc-400">{output}</pre>}
+          </div>
+        ) : (
+          <div class="ml-[11px] mt-0.5 flex max-h-72 select-text flex-col gap-2 overflow-auto border-l pl-3 font-mono text-xs text-muted-foreground">
+            {input && <pre class="whitespace-pre-wrap">{input}</pre>}
+            {output && <pre class="whitespace-pre-wrap border-t border-dashed pt-2">{output}</pre>}
+          </div>
+        )}
       </Collapse>
     </div>
   )

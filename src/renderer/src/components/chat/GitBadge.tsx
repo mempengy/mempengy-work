@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, GitBranch } from 'lucide-preact'
+import { ArrowDown, ArrowUp, GitBranch, GitFork } from 'lucide-preact'
 import { useEffect, useState } from 'preact/hooks'
 import { api } from '@/api'
 import { filesTick } from '@/agent'
@@ -34,20 +34,21 @@ export function GitBadge({ threadId }: { threadId: string }) {
   if (!s) return null
   const n = changedCount(s)
   const label = s.detached ? 'detached HEAD' : (s.branch ?? 'no branch')
-  const detail = [s.upstream ? `tracking ${s.upstream}` : 'no upstream', s.ahead ? `${s.ahead} ahead` : '', s.behind ? `${s.behind} behind` : '', n ? `${s.staged} staged, ${s.unstaged} modified, ${s.untracked} untracked` : 'clean'].filter(Boolean).join(' · ')
+  const detail = [s.worktree ? 'in a separate worktree' : '', s.upstream ? `tracking ${s.upstream}` : 'no upstream', s.ahead ? `${s.ahead} ahead` : '', s.behind ? `${s.behind} behind` : '', n ? `${s.staged} staged, ${s.unstaged} modified, ${s.untracked} untracked` : 'clean'].filter(Boolean).join(' · ')
   return (
     <Tip label={`${detail}. Show changes`}>
       <button
         type="button"
         aria-label={`Branch ${label}, ${n ? `${n} uncommitted` : 'clean'}`}
         onClick={() => {
-          openTab(threadId, { kind: 'files' })
+          openTab(threadId, { kind: 'changes' })
           setPane(threadId, true)
         }}
         class="enter-soft flex max-w-56 shrink-0 items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
       >
-        <GitBranch size={10} class="shrink-0" />
+        {s.worktree ? <GitFork size={10} class="shrink-0" aria-label="Worktree" /> : <GitBranch size={10} class="shrink-0" />}
         <span class="truncate font-mono">{label}</span>
+        {s.worktree && <span class="shrink-0 rounded bg-background/60 px-1 text-[10px]">worktree</span>}
         {s.ahead > 0 && <span class="flex shrink-0 items-center"><ArrowUp size={9} />{s.ahead}</span>}
         {s.behind > 0 && <span class="flex shrink-0 items-center"><ArrowDown size={9} />{s.behind}</span>}
         {n > 0 && <span class="shrink-0 text-warning">● {n}</span>}

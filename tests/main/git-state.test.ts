@@ -30,7 +30,7 @@ test('the status header gives branch, upstream and distance', () => {
 
 test('state counts staged, unstaged and untracked files, and is null outside a repository', async () => {
   const { dir, g } = repo()
-  assert.deepEqual(await gitState(dir), { branch: 'main', detached: false, upstream: null, ahead: 0, behind: 0, staged: 0, unstaged: 0, untracked: 0 })
+  assert.deepEqual(await gitState(dir), { worktree: false, branch: 'main', detached: false, upstream: null, ahead: 0, behind: 0, staged: 0, unstaged: 0, untracked: 0 })
   writeFileSync(join(dir, 'a.ts'), 'one\nTWO\n')
   writeFileSync(join(dir, 'staged.ts'), 'x\n')
   g('add', 'staged.ts')
@@ -54,4 +54,14 @@ test('changes are every uncommitted file against HEAD, with new folders expanded
   assert.deepEqual([c[0].before, c[0].after], ['one\ntwo\n', 'one\nTWO\n'])
   assert.equal(c[1].after, '')
   assert.equal(c[2].before, '')
+})
+
+test('a linked worktree is recognised, the main checkout is not', async () => {
+  const { dir, g } = repo()
+  const wt = join(mkdtempSync(join(tmpdir(), 'git-wt-')), 'w')
+  g('worktree', 'add', '-q', '-b', 'side', wt)
+  assert.equal((await gitState(dir))?.worktree, false)
+  const s = await gitState(wt)
+  assert.equal(s?.worktree, true)
+  assert.equal(s?.branch, 'side')
 })

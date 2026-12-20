@@ -65,6 +65,7 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
       case 'jobs':
         return runningJobs(id) > 0
       case 'files':
+      case 'changes':
       case 'artifacts':
       case 'file':
       case 'diff':

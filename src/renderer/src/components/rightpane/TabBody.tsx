@@ -8,6 +8,7 @@ import { HtmlPreview } from '../HtmlPreview'
 import { OfficeEditor } from '../OfficeEditor'
 import { assertNever } from '../../../../shared/assert-never'
 import { Browser } from './BrowserTab'
+import { ChangesTab } from './ChangesTab'
 import { FilesTab } from './FilesTab'
 import { TurnDiffTab } from './TurnDiffTab'
 import { JobsTab } from './JobsTab'
@@ -50,6 +51,8 @@ export function TabBody({ tab, threadId, open, dark }: TabBodyProps) {
       return <TurnDiffTab key={tab.id} threadId={threadId} start={tab.start} end={tab.end} path={tab.path} dark={dark} />
     case 'files':
       return <FilesTab />
+    case 'changes':
+      return threadId ? <ChangesTab threadId={threadId} /> : null
     case 'artifacts':
       return threadId ? <ArtifactsTab threadId={threadId} /> : null
     case 'jobs':

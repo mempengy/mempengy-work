@@ -1,4 +1,4 @@
-import { FileText, Files, Folder, ChevronRight } from 'lucide-preact'
+import { FileText, Files, Folder } from 'lucide-preact'
 import { useEffect, useState } from 'preact/hooks'
 import { activeId, activeProject, activeThread, baseName } from '@/state'
 import { filesTick } from '@/agent'
@@ -7,31 +7,10 @@ import { openTab } from '@/tabs'
 import { PREVIEWABLE } from '../FilePreview'
 import { cn } from '@/lib/utils'
 import { api } from '@/api'
-import { DiffView } from './DiffView'
+import { ChangeList } from './ChangeList'
 import { ArtifactsSection } from './ArtifactsSection'
 import { WorkersSection } from './WorkersSection'
 import { changedCount, useGitState } from '../chat/GitBadge'
-
-/** A list of changed files; picking one shows its diff under it. */
-function ChangeList({ title, changes, empty }: { title: string; changes: FileChange[]; empty?: string }) {
-  const [open, setOpen] = useState<string | null>(null)
-  return (
-    <div class="mb-3">
-      <div class="px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{title}</div>
-      {changes.length === 0 && empty && <div class="px-2 py-1 text-xs text-muted-foreground">{empty}</div>}
-      {changes.map((c) => (
-        <div key={c.path}>
-          <button class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent" onClick={() => setOpen(open === c.path ? null : c.path)}>
-            <ChevronRight size={12} class={cn('text-muted-foreground transition-transform', open === c.path && 'rotate-90')} />
-            <span class="flex-1 truncate">{c.path}</span>
-            <span class={cn('font-mono text-[11px]', c.status === 'A' ? 'text-success' : c.status === 'D' ? 'text-destructive' : 'text-warning')}>{c.status}</span>
-          </button>
-          {open === c.path && <DiffView c={c} />}
-        </div>
-      ))}
-    </div>
-  )
-}
 
 export function FilesTab() {
   const [tree, setTree] = useState<FileNode[]>([])

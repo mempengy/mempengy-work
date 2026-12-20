@@ -1,4 +1,4 @@
-import { FileDiff, FileSpreadsheet, FileText, Files, Globe, LayoutGrid, Monitor, Presentation, Users, MessageSquare, ListTodo, Workflow } from 'lucide-preact'
+import { FileDiff, GitCompareArrows, FileSpreadsheet, FileText, Files, Globe, LayoutGrid, Monitor, Presentation, Users, MessageSquare, ListTodo, Workflow } from 'lucide-preact'
 import type { OfficeFormat } from '../../../../shared/ipc'
 import { activeId } from '@/state'
 import { stateOf } from '@/agent'
@@ -41,6 +41,8 @@ export const tabMeta = (t: Tab): { icon: typeof FileText; fallback: string } => 
       return { icon: ListTodo, fallback: 'Background tasks' }
     case 'files':
       return { icon: Files, fallback: 'Files' }
+    case 'changes':
+      return { icon: GitCompareArrows, fallback: 'Changes' }
     case 'artifacts':
       return { icon: LayoutGrid, fallback: 'Artifacts' }
     default:
@@ -80,6 +82,8 @@ export const labelOf = (t: Tab): string => {
       return 'Background tasks'
     case 'files':
       return 'Files'
+    case 'changes':
+      return 'Changes'
     case 'artifacts':
       return 'Artifacts'
     default:
