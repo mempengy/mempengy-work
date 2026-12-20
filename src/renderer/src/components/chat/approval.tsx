@@ -1,4 +1,4 @@
-import { ShieldAlert } from 'lucide-preact'
+import { ChevronDown, Globe, ShieldAlert, ShieldOff } from 'lucide-preact'
 import { useState } from 'preact/hooks'
 import { type Decision } from '../../../../shared/events'
 import { pending } from '@/attachments'
@@ -7,6 +7,7 @@ import { settings } from '@/state'
 import { type Block, type Request } from '../../../../shared/transcript'
 import { cn } from '@/lib/utils'
 import { Button } from '../ui/button'
+import { Menu, MenuContent, MenuItem, MenuTrigger } from '../ui/menu'
 import { AnimatedCheck, Collapse } from '../ui/motion'
 import { toolInput, toolMeta, wants } from './tool-display'
 import { useEnter } from './messages'
@@ -23,6 +24,7 @@ export function sandboxBadge(args: Record<string, unknown>) {
 }
 
 export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'approval' }>; threadId?: string }) {
+  const sb0 = settings.value?.sandbox ?? { enabled: true, network: false }
   const pending = b.status === 'pending'
   const [editing, setEditing] = useState(false)
   const single = b.requests.length === 1 ? b.requests[0] : null
@@ -32,10 +34,11 @@ export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'appro
   const [draft, setDraft] = useState(initial)
   const [netOpt, setNetOpt] = useState(Boolean(single?.call.args.network))
   const [unsandboxedOpt, setUnsandboxedOpt] = useState(Boolean(single?.call.args.unsandboxed))
+  const canNet = isSingleShell && canEdit && sb0.enabled && !sb0.network && !single!.call.args.network && !single!.call.args.unsandboxed
+  const canUnsandbox = isSingleShell && canEdit && sb0.enabled && !single!.call.args.unsandboxed
   const send = (d: Decision[]) => void (threadId ? decideThread(threadId, d) : decide(d))
   const label = { pending: 'Approval needed', approved: 'Approved', rejected: 'Rejected', edited: 'Approved with edits' }[b.status]
   const enter = useEnter(b.id)
-  const sb = settings.value?.sandbox ?? { enabled: true, network: false }
   const singleBadge = isSingleShell ? sandboxBadge(single!.call.args) : null
   // Once decided, it is a record, not a prompt: one quiet line like a tool call, no box.
   if (!pending)
@@ -65,7 +68,7 @@ export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'appro
       <div class="flex items-center gap-2 font-medium">
         <ShieldAlert size={15} class="text-warning" />
         <span>{label}</span>
-        {singleBadge && <span class={cn('ml-auto rounded-full px-2 py-0.5 text-[10.5px] font-medium', singleBadge.cls)}>{singleBadge.label}</span>}
+        {singleBadge && <span class={cn('ml-auto rounded-full px-2 py-0.5 text-[11px] font-medium', singleBadge.cls)}>{singleBadge.label}</span>}
       </div>
       <Collapse open>
         <div class="space-y-2 pt-2">
@@ -77,7 +80,7 @@ export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'appro
                   <span>
                     The agent wants to <span class="font-medium text-foreground">{wants(r.call.name, r.call.args)}</span>.
                   </span>
-                  {rb && <span class={cn('rounded-full px-2 py-0.5 text-[10.5px] font-medium', rb.cls)}>{rb.label}</span>}
+                  {rb && <span class={cn('rounded-full px-2 py-0.5 text-[11px] font-medium', rb.cls)}>{rb.label}</span>}
                 </p>
                 {r.description && <p class="mt-0.5 text-xs text-muted-foreground">{r.description}</p>}
                 {editing && single ? (
@@ -112,16 +115,29 @@ export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'appro
           ) : (
             <>
               <Button size="sm" onClick={() => send(b.requests.map(() => ({ type: 'approve' as const })))}>Approve</Button>
-              {isSingleShell && canEdit && sb.enabled && !sb.network && !single!.call.args.network && !single!.call.args.unsandboxed && (
-                <Button size="sm" variant="outline" onClick={() => approveWith({ network: true })}>Allow network</Button>
-              )}
-              {isSingleShell && canEdit && sb.enabled && !single!.call.args.unsandboxed && (
-                <Button size="sm" variant="outline" onClick={() => approveWith({ unsandboxed: true })}>Run unsandboxed</Button>
-              )}
               {canEdit && <Button size="sm" variant="outline" onClick={() => setEditing(true)}>Edit</Button>}
+              {(canNet || canUnsandbox) && (
+                <Menu>
+                  <MenuTrigger asChild>
+                    <Button size="sm" variant="ghost">More options <ChevronDown size={12} /></Button>
+                  </MenuTrigger>
+                  <MenuContent class="w-64">
+                    {canNet && (
+                      <MenuItem onSelect={() => approveWith({ network: true })}>
+                        <Globe size={13} class="text-muted-foreground" /> Approve with network access
+                      </MenuItem>
+                    )}
+                    {canUnsandbox && (
+                      <MenuItem class="text-danger data-[highlighted]:text-danger" onSelect={() => approveWith({ unsandboxed: true })}>
+                        <ShieldOff size={13} /> Approve and run unsandboxed
+                      </MenuItem>
+                    )}
+                  </MenuContent>
+                </Menu>
+              )}
             </>
           )}
-          <Button size="sm" variant="danger" class="ml-auto" onClick={() => send(b.requests.map(() => ({ type: 'reject' as const, message: 'Rejected by the user.' })))}>
+          <Button size="sm" variant="danger" onClick={() => send(b.requests.map(() => ({ type: 'reject' as const, message: 'Rejected by the user.' })))}>
             Reject
           </Button>
         </div>

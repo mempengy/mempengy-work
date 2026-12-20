@@ -11,7 +11,7 @@ import { useEnter } from './messages'
 export function AskSummary({ b }: { b: Extract<Block, { kind: 'ask' }> }) {
   if (b.status === 'pending') return null // the live question floats above the composer instead
   return (
-    <div class={cn(useEnter(b.id, 'enter-soft'), 'rounded-lg border border-dashed px-3 py-2 text-[12.5px]')}>
+    <div class={cn(useEnter(b.id, 'enter-soft'), 'rounded-lg border border-dashed px-3 py-2 text-[13px]')}>
       <div class="mb-1 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
         <CircleHelp size={12} /> {b.status === 'skipped' ? 'Questions skipped' : 'You answered'}
       </div>
@@ -71,8 +71,8 @@ export function AskPanel({ b, threadId }: { b: Extract<Block, { kind: 'ask' }>; 
       </div>
       <div key={step} class="enter-soft px-3.5 py-3">
         <div class="flex items-start gap-2">
-          <span class="mt-0.5 shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[10.5px] font-medium text-primary">{q.header}</span>
-          <p class="select-text text-[13.5px] font-medium leading-snug">{q.question}</p>
+          <span class="mt-0.5 shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">{q.header}</span>
+          <p class="select-text text-[13px] font-medium leading-snug">{q.question}</p>
         </div>
         {!open && (
           <div class="mt-2.5 grid gap-1.5">

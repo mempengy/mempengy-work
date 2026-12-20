@@ -78,7 +78,7 @@ export function PermissionPicker() {
           </MenuItem>
         ))}
         <MenuSeparator />
-        <div class={cn('px-2 py-1.5 text-[11.5px]', !s.sandbox.enabled && s.permissionMode === 'auto' ? 'text-warning' : 'text-muted-foreground')}>
+        <div class={cn('px-2 py-1.5 text-xs', !s.sandbox.enabled && s.permissionMode === 'auto' ? 'text-warning' : 'text-muted-foreground')}>
           {s.sandbox.enabled ? `Sandbox on · ${s.sandbox.network ? 'Network allowed' : 'Offline by default'}.` : 'Sandbox off (change in Settings → Advanced).'}{' '}
           Applies from the next message.
         </div>

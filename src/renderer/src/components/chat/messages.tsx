@@ -37,7 +37,7 @@ export function AttachChip({ a, preview, onRemove }: { a: Attachment; preview?: 
       {a.kind === 'image' ? (preview ? <img src={preview} alt="" class="size-8 rounded-md object-cover" /> : <Thumb id={a.id} name={a.name} class="size-8 rounded-md" />) : <div class="grid size-8 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground"><FileText size={15} /></div>}
       <div class="min-w-0 flex-1">
         <div class="truncate font-medium" title={a.name}>{a.name}</div>
-        <div class="text-[10.5px] text-muted-foreground">{sizeLabel(a.size)}</div>
+        <div class="text-[11px] text-muted-foreground">{sizeLabel(a.size)}</div>
       </div>
       {onRemove && (
         <button class="grid size-5 shrink-0 place-items-center rounded hover:bg-accent" aria-label={`Remove ${a.name}`} onClick={onRemove}>
@@ -59,7 +59,7 @@ export function UserMsg({ id, text, attachments, onRewind, onFork, busy, sideCha
       )}
       {qs.map((q, i) => (
         <div key={i} class="max-w-full rounded-lg border-l-2 border-primary/50 bg-muted/60 px-2.5 py-1.5 text-xs text-muted-foreground">
-          {q.from && <div class="mb-0.5 text-[10px] font-medium uppercase tracking-wide opacity-70">{q.from}</div>}
+          {q.from && <div class="mb-0.5 text-[11px] font-medium uppercase tracking-wide opacity-70">{q.from}</div>}
           <div class="line-clamp-4 select-text whitespace-pre-wrap">{q.text}</div>
         </div>
       ))}
@@ -166,6 +166,7 @@ export function Blocks({ st, status, onRewind, onFork, threadId }: { st: TState;
         const sideChatLabel = sideChatIndex === undefined ? 'Chat history' : `Assistant response ${sideChatIndex}`
         if (it.kind === 'group') return <div key={it.id} class="contents" data-side-chat-index={sideChatIndex} data-side-chat-label={sideChatLabel}><ToolGroup tools={it.tools} threadId={threadId} /></div>
         const b = it.b
+        if (b.kind === 'approval' && b.status === 'approved') return null
         if (b.kind === 'user') {
           const idx = ++userIdx
           return <UserMsg key={b.id} id={b.id} text={b.text} attachments={b.attachments} busy={busy} sideChatIndex={idx} onRewind={onRewind ? () => onRewind(idx) : undefined} onFork={onFork ? () => onFork(idx, b.text) : undefined} />
@@ -207,7 +208,7 @@ export function PlanCard({ b, live, stopped }: { b: Extract<Block, { kind: 'plan
         <span class="text-xs tabular-nums text-muted-foreground">
           {done} of {b.todos.length}
         </span>
-        {stopped && halted && <span class="enter-soft rounded-full bg-muted px-2 py-0.5 text-[10.5px] font-medium text-muted-foreground">Stopped</span>}
+        {stopped && halted && <span class="enter-soft rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">Stopped</span>}
         <div class="relative ml-auto h-1.5 w-28 overflow-hidden rounded-full bg-muted">
           <div class={cn('relative h-full overflow-hidden rounded-full transition-[width,background-color] duration-700 ease-[var(--ease)]', halted ? 'bg-muted-foreground/40' : 'bg-primary')} style={{ width: `${Math.max(4, (done / Math.max(1, b.todos.length)) * 100)}%` }}>
             {live && done < b.todos.length && <div class="absolute inset-y-0 w-1/2 bg-gradient-to-r from-transparent via-white/40 to-transparent" style={{ animation: 'sweep 1.6s linear infinite' }} />}
@@ -300,7 +301,7 @@ export function CompactNote({ b }: { b: Extract<Block, { kind: 'compacted' }> })
   if (b.streaming) return <Stream id={b.id} text={b.summary ?? ''} streaming label="Summarizing our conversation" doneLabel="Earlier messages summarized" />
   return (
     <div class={enter}>
-      <div class="flex items-center gap-3 py-1 text-[11.5px] text-muted-foreground">
+      <div class="flex items-center gap-3 py-1 text-xs text-muted-foreground">
         <span class="h-px flex-1 bg-border" />
         <button
           type="button"

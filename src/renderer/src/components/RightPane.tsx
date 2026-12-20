@@ -193,7 +193,7 @@ function FilesTab() {
               >
                 <ChevronRight size={12} class={cn('text-muted-foreground transition-transform', open === c.path && 'rotate-90')} />
                 <span class="flex-1 truncate">{c.path}</span>
-                <span class={cn('font-mono text-[10px]', c.status === 'A' ? 'text-success' : 'text-warning')}>{c.status}</span>
+                <span class={cn('font-mono text-[11px]', c.status === 'A' ? 'text-success' : 'text-warning')}>{c.status}</span>
               </button>
               {open === c.path && sel && <DiffView c={sel} />}
             </div>
@@ -201,7 +201,13 @@ function FilesTab() {
         </div>
       )}
       <div class="px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{proj ? (baseName(proj.folderPath) ?? proj.name) : 'Chat files'}</div>
-      {tree.length === 0 && <div class="px-2 py-2 text-muted-foreground">No files yet.</div>}
+      {tree.length === 0 && (
+        <div class="enter-soft flex flex-col items-center gap-1 px-6 py-12 text-center">
+          <Files size={20} class="mb-1 text-muted-foreground/60" />
+          <div class="text-[13px] font-medium">No files yet</div>
+          <div class="text-xs text-muted-foreground">Files the agent creates or edits in this {proj ? 'project' : 'chat'} will show up here.</div>
+        </div>
+      )}
       <div class="space-y-0.5">
         {tree.map((f) => (
           <div
@@ -213,7 +219,7 @@ function FilesTab() {
           >
             {f.dir ? <Folder size={14} class="text-primary" /> : <FileText size={14} class="text-muted-foreground" />}
             <span class="flex-1 truncate">{f.name}</span>
-            {badge.has(f.path) && <span class={cn('font-mono text-[10px]', badge.get(f.path) === 'A' ? 'text-success' : 'text-warning')}>{badge.get(f.path)}</span>}
+            {badge.has(f.path) && <span class={cn('font-mono text-[11px]', badge.get(f.path) === 'A' ? 'text-success' : 'text-warning')}>{badge.get(f.path)}</span>}
           </div>
         ))}
       </div>
@@ -417,7 +423,7 @@ function SideChatPane({ parentId, threadId }: { parentId: string; threadId: stri
     <div class="flex h-full flex-col">
       {source && (
         <div class="shrink-0 border-b px-3 py-2.5">
-          <div class="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{source.label}</div>
+          <div class="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{source.label}</div>
           {source.quote && <div class="mt-1 line-clamp-3 border-l-2 border-primary/40 pl-2 text-xs text-muted-foreground">{source.quote}</div>}
         </div>
       )}
@@ -453,7 +459,7 @@ function SideChatPane({ parentId, threadId }: { parentId: string; threadId: stri
             <Button size="icon" disabled={!sourceLoaded || !draft.trim()} title="Send" onClick={submit}><ArrowRight size={14} /></Button>
           )}
         </div>
-        <div class="mt-1 px-1 text-[10px] text-muted-foreground">Enter to send · Shift+Enter for a new line</div>
+        <div class="mt-1 px-1 text-[11px] text-muted-foreground">Enter to send · Shift+Enter for a new line</div>
       </div>
     </div>
   )
@@ -520,7 +526,7 @@ function EmptyState({ id }: { id: string }) {
         <button class={row} onClick={() => openTab(id, { k: 'jobs' })}>
           <ListTodo size={14} class="shrink-0" />
           <span class="flex-1">Background tasks</span>
-          {runningJobs(id) > 0 && <span class="rounded-full bg-primary px-1.5 text-[10px] text-primary-foreground">{runningJobs(id)}</span>}
+          {runningJobs(id) > 0 && <span class="rounded-full bg-primary px-1.5 text-[11px] text-primary-foreground">{runningJobs(id)}</span>}
         </button>
         <button class={row} onClick={() => openTab(id, { k: 'sideChats' })}>
           <MessageSquare size={14} class="shrink-0" />
@@ -644,7 +650,7 @@ function OpenMenu({ id }: { id: string }) {
         <MenuItem onSelect={() => openTab(id, { k: 'jobs' })}>
           <ListTodo size={13} />
           <span class="flex-1">Background tasks</span>
-          {runningJobs(id) > 0 && <span class="rounded-full bg-primary px-1.5 text-[10px] text-primary-foreground">{runningJobs(id)}</span>}
+          {runningJobs(id) > 0 && <span class="rounded-full bg-primary px-1.5 text-[11px] text-primary-foreground">{runningJobs(id)}</span>}
         </MenuItem>
         <MenuItem onSelect={() => openTab(id, { k: 'sideChats' })}>
           <MessageSquare size={13} />

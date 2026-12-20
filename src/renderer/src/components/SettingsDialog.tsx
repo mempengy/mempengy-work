@@ -47,7 +47,7 @@ export function SettingsDialog() {
               <T.List aria-label="Settings sections" class="flex flex-col gap-0.5">
                 {TABS.map((t, i) => (
                   <Fragment key={t.id}>
-                    {(i === 0 || TABS[i - 1].group !== t.group) && <div class={cn('px-2.5 pb-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground/80', i > 0 && 'pt-3')}>{t.group}</div>}
+                    {(i === 0 || TABS[i - 1].group !== t.group) && <div class={cn('px-2.5 pb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground/80', i > 0 && 'pt-3')}>{t.group}</div>}
                     <T.Trigger value={t.id} class="flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[13px] text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[state=active]:bg-accent data-[state=active]:font-medium data-[state=active]:text-foreground">
                       <t.icon size={15} />
                       {t.label}

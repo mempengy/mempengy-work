@@ -80,7 +80,7 @@ export function MermaidDiagram({ code, dark }: { code: string; dark: boolean }) 
   return (
     <div class="my-2 w-full overflow-hidden rounded-lg border bg-card" contentEditable={false}>
       <div class="flex items-center justify-between border-b bg-muted/40 px-3 py-1.5">
-        <span class="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Mermaid diagram</span>
+        <span class="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Mermaid diagram</span>
         <div class="flex items-center gap-1">
           {svg && (
             <button

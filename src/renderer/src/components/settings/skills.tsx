@@ -24,7 +24,7 @@ export function SkillRow({ k, busy, onToggle, onRemove }: { k: SkillInfo; busy: 
         <button class="min-w-0 flex-1 text-left" onClick={toggleOpen} aria-expanded={open}>
           <div class={cn('truncate text-[13px] font-medium', !k.enabled && 'text-muted-foreground')}>{k.name}</div>
           {k.error ? <div class="mt-0.5 text-xs text-danger">{k.error}</div> : <div class={cn('mt-0.5 text-xs text-muted-foreground', !open && 'line-clamp-2')}>{k.description}</div>}
-          {k.origin && <div class="mt-1 truncate font-mono text-[10px] text-muted-foreground/75">{k.origin}</div>}
+          {k.origin && <div class="mt-1 truncate font-mono text-[11px] text-muted-foreground/75">{k.origin}</div>}
         </button>
         <div class="flex shrink-0 items-center gap-2 pt-0.5">
           {!k.error && <Switch on={k.enabled} onChange={onToggle} label={`Use ${k.name}`} disabled={busy} />}

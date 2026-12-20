@@ -81,9 +81,12 @@ const read = (thread: string): Layout | null => {
     if (!j || !Array.isArray(j.open) || !Array.isArray(j.closed)) return null
     // Layouts saved before there were several browser tabs have a browser tab without an id.
     const fix = (t: any): Tab => (t.k === 'browser' && !t.id ? { ...t, id: 'legacy' } : t)
-    const open = j.open.map(fix)
-    const active = j.active === 'browser' ? 'browser:legacy' : j.active ?? null
-    return { open, active, closed: j.closed.map(fix) }
+    // Entries from older layouts that have no tab kind would draw an empty tab; drop them.
+    const valid = (t: { k?: unknown } | null) => !!t && typeof t.k === "string"
+    const open = j.open.map(fix).filter(valid)
+    let active = j.active === 'browser' ? 'browser:legacy' : j.active ?? null
+    if (active && !open.some((t: Tab) => keyOf(t) === active)) active = open.length ? keyOf(open[open.length - 1]) : null
+    return { open, active, closed: j.closed.map(fix).filter(valid) }
   } catch {
     return null
   }

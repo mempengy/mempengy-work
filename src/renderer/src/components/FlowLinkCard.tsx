@@ -92,7 +92,7 @@ export function FlowLinkCard({ flowId, title: fallbackTitle, className }: { flow
               >
                 {n.label}
               </span>
-              {i < previewNodes.length - 1 && <span class="text-[10px] text-muted-foreground">→</span>}
+              {i < previewNodes.length - 1 && <span class="text-[11px] text-muted-foreground">→</span>}
             </div>
           ))}
           {extraCount > 0 && <span class="text-[11px] text-muted-foreground">+{extraCount} more</span>}

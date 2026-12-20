@@ -1,4 +1,4 @@
-import { ArrowUp, Check, ChevronDown, Folder, GitFork, ListPlus, Paperclip, PanelLeft, PanelRight, Sparkles, Square, X } from 'lucide-preact'
+import { ArrowUp, Check, ChevronDown, FileText, Folder, Search, Terminal, GitFork, ListPlus, Paperclip, PanelLeft, PanelRight, Sparkles, Square, X } from 'lucide-preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { addFiles, pending, releasePending, removePending } from '@/attachments'
 import { clearQuotes, quotes, removeQuote, splitQuotes, withQuotes } from '@/quotes'
@@ -19,6 +19,12 @@ interface Command {
   name: string
   hint: string
 }
+
+const SUGGESTIONS = [
+  { icon: Search, label: 'Research a topic', text: 'Research the topic and write a short brief with sources: ' },
+  { icon: FileText, label: 'Write a document', text: 'Write a document about ' },
+  { icon: Terminal, label: 'Work on my code', text: 'Look through this project and explain how it is structured.' }
+]
 
 const COMMANDS: Command[] = [{ name: '/compact', hint: 'Summarize earlier messages now to free up space' }]
 
@@ -129,7 +135,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
             <PanelLeft size={15} />
           </Button>
         </Tip>
-        <span key={title} class={cn('truncate font-medium', titleChanged && 'enter-soft')}>{title}</span>
+        <span key={title} class={cn('min-w-0 truncate font-medium', titleChanged && 'enter-soft')}>{title}</span>
         {curThread?.parentId && (
           parentThread ? (
             <Tip label={`Open parent chat: ${parentThread.title}`}>
@@ -150,8 +156,14 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
           )
         )}
         {chip && (
-          <span key={chip} class={cn('enter-soft flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium', CHIP[chip][1])}>
-            {(chip === 'working' || chip === 'thinking' || chip === 'summarizing') && <span class="size-1.5 animate-pulse rounded-full bg-current" />}
+          <span
+            key={chip}
+            role={chip === 'approval' || chip === 'asking' ? 'button' : undefined}
+            title={chip === 'approval' || chip === 'asking' ? 'Jump to the request' : undefined}
+            onClick={chip === 'approval' || chip === 'asking' ? () => follow() : undefined}
+            class={cn('enter-soft flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium', (chip === 'approval' || chip === 'asking') && 'cursor-pointer hover:brightness-95', CHIP[chip][1])}
+          >
+            {(chip === 'working' || chip === 'thinking' || chip === 'summarizing' || chip === 'approval' || chip === 'asking') && <span class="size-1.5 animate-pulse rounded-full bg-current" />}
             {CHIP[chip][0]}
           </span>
         )}
@@ -216,6 +228,27 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
                   )
                 })()}
               </div>
+              <div class="mx-auto mt-5 flex max-w-md flex-wrap justify-center gap-2">
+                {SUGGESTIONS.map((s) => (
+                  <button
+                    key={s.text}
+                    class="flex items-center gap-1.5 rounded-full border bg-card px-3 py-1.5 text-xs text-muted-foreground shadow-xs transition-colors hover:bg-accent hover:text-foreground"
+                    onClick={() => {
+                      setDraft(s.text)
+                      requestAnimationFrame(() => {
+                        const el = input.current
+                        if (!el) return
+                        el.focus()
+                        el.style.height = 'auto'
+                        el.style.height = Math.min(el.scrollHeight, 192) + 'px'
+                      })
+                    }}
+                  >
+                    <s.icon size={12} class="shrink-0" />
+                    {s.label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         ) : (
@@ -263,7 +296,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
       </div>
 
       <div class="shrink-0 px-6 pb-5">
-        <Setup />
+        {st.blocks.length === 0 && <Setup />}
         {pendingAsk && <AskPanel key={pendingAsk.callId} b={pendingAsk} />}
         <div
           data-attach-zone
@@ -317,7 +350,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
               {quotes.value.map((q, i) => (
                 <div key={q.text + i} class="enter-soft group/q flex items-start gap-2 rounded-md border-l-2 border-primary/50 bg-muted/60 py-1.5 pl-2.5 pr-1.5 text-xs text-muted-foreground">
                   <div class="min-w-0 flex-1">
-                    {q.from && <div class="mb-0.5 text-[10px] font-medium uppercase tracking-wide opacity-70">{q.from}</div>}
+                    {q.from && <div class="mb-0.5 text-[11px] font-medium uppercase tracking-wide opacity-70">{q.from}</div>}
                     <div class="line-clamp-2 whitespace-pre-wrap">{q.text}</div>
                   </div>
                   <button class="grid size-5 shrink-0 place-items-center rounded hover:bg-accent hover:text-foreground" aria-label="Remove quote" onClick={() => removeQuote(i)}>
@@ -351,7 +384,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
             ref={input}
             rows={1}
             value={draft}
-            placeholder={blocked ? (asking ? 'Answer the question above, or queue a message' : 'Approve or reject the action above, or queue a message') : running ? 'Pengy is working… type to queue the next message' : 'Ask Pengy to do something…'}
+            placeholder={blocked ? (asking ? 'Answer above, or queue a message' : 'Decide above, or queue a message') : running ? 'Working… type to queue a message' : 'Ask Pengy to do something…'}
             class="block max-h-48 w-full resize-none overflow-hidden bg-transparent px-4 pt-3 outline-none placeholder:text-muted-foreground"
             onPaste={(e) => {
               const files = [...(e.clipboardData?.files ?? [])]
@@ -416,7 +449,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
                   <Square size={11} fill="currentColor" />
                 </Button>
               ) : (
-                <Button size="icon" class="rounded-full" disabled={!draft.trim() && !pending.value.length} onClick={submit} aria-label="Send">
+                <Button size="icon" class="rounded-full" disabled={!draft.trim() && !pending.value.length} onClick={submit} aria-label="Send" title={draft.trim() || pending.value.length ? undefined : 'Type a message to send'}>
                   <ArrowUp size={14} />
                 </Button>
               )}

@@ -125,7 +125,7 @@ export function HtmlPreview({ docId }: { docId: number }) {
                   type="button"
                   title={vp.label}
                   onClick={() => setViewport(vp.id)}
-                  class={cn('inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors', viewport === vp.id ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground')}
+                  class={cn('inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium transition-colors', viewport === vp.id ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground')}
                 >
                   <Icon size={11} />
                   <span class="hidden sm:inline">{vp.label}</span>

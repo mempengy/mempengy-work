@@ -31,6 +31,7 @@ export function useDocSync() {
   useEffect(() => {
     if (!id) {
       docList.value = []
+      focusPane(null) // a new chat starts with the pane closed
       return
     }
     focusPane(id) // show the pane the way this chat left it

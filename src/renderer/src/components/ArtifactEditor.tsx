@@ -37,7 +37,7 @@ const PriceChart = createReactBlockSpec(
       const max = Math.max(...rows.map((r) => r[1]), 1)
       return (
         <div class="my-1 w-full rounded-lg border bg-card p-4" contentEditable={false}>
-          <div class="mb-3 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+          <div class="mb-3 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
             {props.block.props.title}
           </div>
           <div class="space-y-2.5">

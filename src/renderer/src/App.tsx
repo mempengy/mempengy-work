@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import { Sidebar } from './components/Sidebar'
 import { Chat } from './components/Chat'
-import { paneOpen, setPane, setSidebarOpen, sidebarOpen } from './layout'
+import { paneOpen, setPane, setSidebarOpen, sidebarOpen, vw } from './layout'
 import { RightPane } from './components/RightPane'
 import { activeId, appPage, initState, notice, settingsOpen } from './state'
 import { connectAgent, ensureLoaded } from './agent'
@@ -13,6 +13,12 @@ export function App() {
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark)
   }, [dark])
+
+  // Narrow windows start with the sidebar tucked away; it stays whatever the user picks afterwards.
+  const narrow = vw.value < 900
+  useEffect(() => {
+    if (narrow) setSidebarOpen(false)
+  }, [narrow])
 
   useEffect(() => {
     void initState()

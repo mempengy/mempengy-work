@@ -49,7 +49,7 @@ const makeComponents = (dark: boolean, live: boolean) => ({
       if (!live) return <MermaidDiagram code={code} dark={dark} />
       return (
         <div class="my-2 overflow-hidden rounded-lg border bg-card">
-          <div class="border-b bg-muted/40 px-3 py-1.5 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Mermaid diagram · drawing…</div>
+          <div class="border-b bg-muted/40 px-3 py-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Mermaid diagram · drawing…</div>
           <pre class="!m-0 !rounded-none !border-0">
             <code>{code}</code>
           </pre>

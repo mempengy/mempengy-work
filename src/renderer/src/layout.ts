@@ -64,7 +64,11 @@ export function focusPane(thread: string | null) {
 
 /** Open or collapse a chat's pane and remember it. Only the chat on screen changes what is drawn. */
 export function setPane(thread: string | null, open: boolean) {
-  if (!thread) return
+  if (!thread) {
+    // A chat not yet started has nothing to remember, but the pane must still toggle.
+    if (paneThread === null) paneOpen.value = open
+    return
+  }
   try {
     localStorage.setItem(PANE_KEY(thread), open ? '1' : '0')
   } catch {

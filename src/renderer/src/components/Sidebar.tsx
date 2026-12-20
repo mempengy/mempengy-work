@@ -59,7 +59,7 @@ function TaskRow({ t, projects, workspaces, depth = 0, parentTitle }: { t: Threa
       tabIndex={0}
       onClick={() => void selectThread(t.id)}
       class={cn(
-        'group flex w-full cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors',
+        'group flex min-h-8 w-full cursor-default items-center gap-2 rounded-md px-2 py-1 text-left transition-colors',
         active ? 'bg-accent text-foreground' : 'text-muted-foreground hover:bg-accent/60'
       )}
     >
@@ -81,7 +81,7 @@ function TaskRow({ t, projects, workspaces, depth = 0, parentTitle }: { t: Threa
       <span key={t.title} class="enter-soft min-w-0 flex-1">
         <span class="block truncate text-[13px]">{t.title}</span>
         {t.parentId && depth === 0 && (
-          <span class="block truncate text-[10.5px] text-muted-foreground/70">
+          <span class="block truncate text-[11px] text-muted-foreground/70">
             {parentTitle ? `Forked from ${parentTitle}` : 'Forked chat'}
           </span>
         )}
@@ -91,7 +91,7 @@ function TaskRow({ t, projects, workspaces, depth = 0, parentTitle }: { t: Threa
         <Menu>
           <MenuTrigger asChild>
             <button
-              class="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+              class="grid size-5 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
               aria-label="Chat actions"
             >
               <MoreHorizontal size={12} />
@@ -209,7 +209,7 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
         />
       )}
       <div class="h-full overflow-hidden">
-        <aside class="flex h-full flex-col" style={{ width: sidebarW.value }}>
+        <aside class="flex h-full min-w-0 flex-col" style={{ width: effSidebarW() }}>
           <div class="drag h-12 shrink-0" />
           <div class="space-y-2 px-3">
             <Button class="w-full justify-start" variant="outline" onClick={() => void newThread()}>
@@ -223,7 +223,7 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
               >
                 <Search size={13} />
                 <span>Search</span>
-                <kbd class="ml-auto rounded border px-1 font-mono text-[10px]">⌘K</kbd>
+                <kbd class="ml-auto rounded border px-1 font-mono text-[11px]">⌘K</kbd>
               </button>
               <button
                 class={cn('flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-[13px] transition-colors', appPage.value === 'plugins' ? 'bg-accent font-medium text-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground')}
@@ -279,7 +279,7 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
             {activeWs && (
               <Tip label="New project">
                 <button
-                  class="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+                  class="-mr-1 grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
                   aria-label="New project"
                   onClick={() => setProjDialog({ open: true, proj: null })}
                 >
@@ -295,9 +295,9 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
               const isCollapsed = !!collapsed[p.id]
               return (
                 <div key={p.id}>
-                  <div class="group flex items-center gap-1 rounded-md px-1.5 py-1 text-muted-foreground hover:bg-accent/50 hover:text-foreground">
+                  <div class="group flex min-h-7 items-center gap-1 rounded-md px-1.5 py-1 text-muted-foreground hover:bg-accent/50 hover:text-foreground">
                     <button
-                      class="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                      class="flex min-h-6 min-w-0 flex-1 items-center gap-1.5 text-left"
                       onClick={() => toggleProjectCollapsed(p.id)}
                     >
                       <ChevronRight
@@ -308,12 +308,12 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
                         size={13}
                         class={cn('shrink-0', p.folderPath ? 'text-primary' : 'text-muted-foreground')}
                       />
-                      <span class="flex-1 truncate text-[12.5px] font-medium">{p.name}</span>
+                      <span class="flex-1 truncate text-[13px] font-medium">{p.name}</span>
                     </button>
                     <div class="hidden items-center gap-0.5 group-hover:flex group-focus-within:flex has-[[data-state=open]]:flex">
                       <Tip label="New chat in project">
                         <button
-                          class="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+                          class="grid size-5 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
                           aria-label={`New chat in ${p.name}`}
                           onClick={() => void newThread(p.id)}
                         >
@@ -323,7 +323,7 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
                       <Menu>
                         <MenuTrigger asChild>
                           <button
-                            class="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+                            class="grid size-5 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
                             aria-label={`Project options for ${p.name}`}
                           >
                             <MoreHorizontal size={12} />
@@ -351,7 +351,7 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
                     <div class="mt-0.5 space-y-0.5 pl-1">
                       <TaskTree list={pThreads} projects={wsProjects} workspaces={workspaces} allThreads={threads.value} />
                       {!pThreads.length && (
-                        <div class="px-2 py-1 text-[11.5px] text-muted-foreground/70">No chats yet</div>
+                        <div class="px-2 py-1 text-xs text-muted-foreground/70">No chats yet</div>
                       )}
                     </div>
                   )}
@@ -361,9 +361,9 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
 
             {(standaloneTasks.length > 0 || wsProjects.length === 0) && (
               <div>
-                <div class="group flex items-center gap-1 rounded-md px-1.5 py-1 text-muted-foreground hover:bg-accent/50 hover:text-foreground">
+                <div class="group flex min-h-7 items-center gap-1 rounded-md px-1.5 py-1 text-muted-foreground hover:bg-accent/50 hover:text-foreground">
                   <button
-                    class="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                    class="flex min-h-6 min-w-0 flex-1 items-center gap-1.5 text-left"
                     onClick={() => toggleProjectCollapsed(noneKey)}
                   >
                     <ChevronRight
@@ -373,7 +373,7 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
                     <span class="flex-1 truncate text-[12px] font-medium">No project</span>
                   </button>
                   <button
-                    class="hidden rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground group-hover:block"
+                    class="hidden size-5 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground group-hover:grid"
                     aria-label="New standalone chat"
                     onClick={() => void newThread(null)}
                   >
@@ -384,7 +384,7 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
                   <div class="mt-0.5 space-y-0.5 pl-1">
                     <TaskTree list={standaloneTasks} projects={wsProjects} workspaces={workspaces} allThreads={threads.value} />
                     {!standaloneTasks.length && (
-                      <div class="px-2 py-1 text-[11.5px] text-muted-foreground/70">No chats yet</div>
+                      <div class="px-2 py-1 text-xs text-muted-foreground/70">No chats yet</div>
                     )}
                   </div>
                 )}
