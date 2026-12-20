@@ -282,3 +282,10 @@ h1, h2, h3 { font-family: var(--font-heading); letter-spacing: -0.025em; }
 .dark .hljs-title, .dark .hljs-section, .dark .hljs-selector-id, .dark .hljs-selector-class { color: #d2a8ff; }
 .dark .hljs-built_in, .dark .hljs-type, .dark .hljs-class .hljs-title, .dark .hljs-name, .dark .hljs-tag { color: #7ee787; }
 .dark .hljs-attribute, .dark .hljs-params, .dark .hljs-meta { color: #ffa657; }
+
+/* Better Office editors draw an accent focus outline as an inline style; drop it everywhere inside them. */
+[data-testid^='xlsx-'] :focus, [data-testid^='xlsx-'] :focus-visible, [data-testid^='xlsx-']:focus, [data-testid^='xlsx-']:focus-visible,
+[data-testid^='pptx-'] :focus, [data-testid^='pptx-'] :focus-visible, [data-testid^='pptx-']:focus, [data-testid^='pptx-']:focus-visible,
+[data-testid^='docx-'] :focus, [data-testid^='docx-'] :focus-visible, [data-testid^='docx-']:focus, [data-testid^='docx-']:focus-visible {
+  outline: none !important;
+}
