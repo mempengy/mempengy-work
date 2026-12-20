@@ -9,5 +9,5 @@ export function interruptFor(mode: PermissionMode, external: string[] = []): Rec
   const ext = Object.fromEntries(external.map((n) => [n, REVIEW]))
   // A note is kept across chats, so it waits too: text from a web page must not be able to plant one silently.
   if (mode === 'edits') return { bash: REVIEW, bash_start: REVIEW, memory_save: REVIEW, ...ext }
-  return { bash: REVIEW, bash_start: REVIEW, write_file: REVIEW, edit_file: REVIEW, write_docx: REVIEW, write_xlsx: REVIEW, write_pptx: REVIEW, memory_save: REVIEW, ...ext }
+  return { bash: REVIEW, bash_start: REVIEW, write_file: REVIEW, edit_file: REVIEW, write_docx: REVIEW, write_xlsx: REVIEW, write_pptx: REVIEW, edit_pptx: REVIEW, memory_save: REVIEW, ...ext }
 }

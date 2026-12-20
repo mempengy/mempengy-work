@@ -2,11 +2,14 @@ import { tool } from 'langchain'
 import { z } from 'zod'
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, relative, resolve } from 'node:path'
-import { buildDeck, LAYOUTS, THEMES, type SlideSpec } from './pptx'
+import { THEMES } from './pptx'
+import { applyEdits, loadDeck, saveDeck, slideSchema, editOp, type DeckSlide, type EditOp } from './deck-store'
 import { extractText, kindOf, MAX_FILE, writeDocx, writeXlsx } from './documents'
 import { safe, workspaceOf as wsOf } from './tool-helpers'
 
 const MAX_CHARS = 60_000
+
+const lintNote = (w: string[]) => (w.length ? `\nLayout problems to fix (use edit_pptx):\n- ${w.slice(0, 12).join('\n- ')}` : '')
 
 /** A path the agent gave, made safe: inside the workspace after links are followed. */
 export function inWorkspace(workspace: string, p: string): string {
@@ -59,58 +62,36 @@ export function documentTools() {
       }
     ),
     tool(
-      safe(async ({ path, title, theme, slides }: { path: string; title?: string; theme?: string; slides: any[] }, cfg) => {
+      safe(async ({ path, title, theme, slides }: { path: string; title?: string; theme?: string; slides: DeckSlide[] }, cfg) => {
         const ws = wsOf(cfg)
         const abs = inWorkspace(ws, path.endsWith('.pptx') ? path : path + '.pptx')
-        const specs: SlideSpec[] = slides.map((sl) => {
-          const { image, chart, ...rest } = sl
-          const spec: SlideSpec = { ...rest, chart }
-          if (image) {
-            const img = inWorkspace(ws, image)
-            const mime = /\.png$/i.test(img) ? 'image/png' : /\.jpe?g$/i.test(img) ? 'image/jpeg' : /\.gif$/i.test(img) ? 'image/gif' : null
-            if (!mime) throw new Error(`Slide "${sl.title ?? ''}": ${image} must be a png, jpg or gif picture.`)
-            if (!existsSync(img)) throw new Error(`Slide "${sl.title ?? ''}": no picture at ${image}.`)
-            if (statSync(img).size > 10_000_000) throw new Error(`${image} is larger than 10 MB.`)
-            spec.image = { data: readFileSync(img), mime }
-          }
-          if (chart?.series?.some((x: any) => x.values.length !== chart.labels.length)) throw new Error(`Slide "${sl.title ?? ''}": every chart series needs one value per label (${chart.labels.length}).`)
-          return spec
-        })
-        mkdirSync(dirname(abs), { recursive: true })
-        writeFileSync(abs, await buildDeck({ title, theme, slides: specs }))
-        return `Wrote ${relative(realpathSync(ws), abs)}: ${specs.length} slides, theme ${theme ?? 'clean'}.`
+        const warnings = await saveDeck(abs, { title, theme, slides }, (p) => inWorkspace(ws, p))
+        return `Wrote ${relative(realpathSync(ws), abs)}: ${slides.length} slides, theme ${theme ?? 'clean'}. Edit it later with edit_pptx.` + lintNote(warnings)
       }),
       {
         name: 'write_pptx',
         description:
-          'Create a PowerPoint (.pptx) deck in the workspace. You give the content and a layout per slide; the theme handles design. Layouts: title (title, subtitle), section (title, subtitle), bullets (title, bullets), two_column (title, leftTitle, left, rightTitle, right), table (title, rows with a header first), chart (title, chart {type bar|column|line|pie|doughnut, labels, series[{name, values}]}), image (title, image path of a png/jpg in the workspace, caption), quote (quote, attribution), closing (title, subtitle). Good decks: one idea per slide, a headline that states the point ("Revenue grew 18% in Q3", not "Revenue"), at most 5 short bullets (under 12 words), numbers in a chart or table instead of prose, a section slide between parts, and speaker notes (notes) for the detail you would otherwise cram onto the slide. Start with a title slide, end with a closing slide. Themes: clean (default, white), midnight (dark, for talks), paper (warm, serif). Replaces a file with the same name.',
+          'Create a PowerPoint (.pptx) deck in the workspace. You give the content and a layout per slide; the theme handles design. Layouts: title (title, subtitle), section (title, subtitle), bullets (title, bullets), two_column (title, leftTitle, left, rightTitle, right), table (title, rows with a header first), chart (title, chart {type bar|column|line|pie|doughnut, labels, series[{name, values}]}), image (title, image path of a png/jpg in the workspace, caption), quote (quote, attribution), closing (title, subtitle). Good decks: one idea per slide, a headline that states the point ("Revenue grew 18% in Q3", not "Revenue"), at most 5 short bullets (under 12 words), numbers in a chart or table instead of prose, a section slide between parts, and speaker notes (notes) for the detail you would otherwise cram onto the slide. Start with a title slide, end with a closing slide. Themes: clean (default, white), midnight (dark, for talks), paper (warm, serif). Replaces a file with the same name.' + ' The deck is saved with an editable source beside it (name.deck.json); change single slides later with edit_pptx instead of rewriting the deck. The result lists layout problems to fix.',
         schema: z.object({
           path: z.string().describe('Where to save it, relative to the workspace, like deck/q3-review.pptx.'),
           title: z.string().optional().describe('The document title, shown in file properties.'),
           theme: z.enum(Object.keys(THEMES) as [string, ...string[]]).optional(),
-          slides: z
-            .array(
-              z.object({
-                layout: z.enum(LAYOUTS),
-                title: z.string().optional(),
-                subtitle: z.string().optional(),
-                bullets: z.array(z.string()).max(8).optional().describe('One line each. Start a line with two spaces for a sub-point.'),
-                leftTitle: z.string().optional(),
-                left: z.array(z.string()).max(7).optional(),
-                rightTitle: z.string().optional(),
-                right: z.array(z.string()).max(7).optional(),
-                rows: z.array(z.array(z.string())).max(16).optional(),
-                chart: z.object({ type: z.enum(['bar', 'column', 'line', 'pie', 'doughnut']), labels: z.array(z.string()).min(1).max(24), series: z.array(z.object({ name: z.string(), values: z.array(z.number()) })).min(1).max(6) }).optional(),
-                image: z.string().optional(),
-                caption: z.string().optional(),
-                quote: z.string().optional(),
-                attribution: z.string().optional(),
-                notes: z.string().optional().describe('Speaker notes for this slide.')
-              })
-            )
-            .min(1)
-            .max(60)
+          slides: z.array(slideSchema).min(1).max(60)
         })
+      }
+    ),
+    tool(
+      safe(async ({ path, edits }: { path: string; edits: EditOp[] }, cfg) => {
+        const ws = wsOf(cfg)
+        const abs = inWorkspace(ws, path.endsWith('.pptx') ? path : path + '.pptx')
+        const next = applyEdits(loadDeck(abs), edits)
+        const warnings = await saveDeck(abs, next, (p) => inWorkspace(ws, p))
+        return `Updated ${relative(realpathSync(ws), abs)}: ${edits.length} edit${edits.length === 1 ? '' : 's'}, now ${next.slides.length} slides.` + lintNote(warnings)
+      }),
+      {
+        name: 'edit_pptx',
+        description: 'Change a deck made with write_pptx without resending it: update fields of one slide (set), insert a slide, delete one, or move one. Slide numbers are 1-based and edits apply in order, so after a delete or insert later numbers shift. Use read_document first to see the slides. The deck is rebuilt and the result lists any layout problems.',
+        schema: z.object({ path: z.string().describe('The deck, relative to the workspace.'), edits: z.array(editOp).min(1).max(40) })
       }
     ),
     tool(

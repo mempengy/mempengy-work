@@ -3,7 +3,6 @@
   "src/main/agent/artifact-tools.ts": 5,
   "src/main/agent/ask-tools.ts": 1,
   "src/main/agent/checkpointer.ts": 5,
-  "src/main/agent/doc-tools.ts": 2,
   "src/main/agent/documents.ts": 1,
   "src/main/agent/mcp.ts": 10,
   "src/main/agent/messages.ts": 4,
