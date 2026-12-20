@@ -20,6 +20,8 @@ interface Stored {
   customProviders: CustomProvider[]
   models: ModelEntry[]
   activeModel: string
+  /** "provider:model" used by Code chats; empty means the same as `activeModel`. */
+  codeModel: string
   workspace: string | null
   recents: string[]
   /** Context window overrides by "provider:model", in tokens. */
@@ -41,6 +43,7 @@ const DEFAULTS: Stored = {
   customProviders: [],
   models: [], // nothing is available until a provider is connected
   activeModel: '',
+  codeModel: '',
   workspace: null,
   recents: [],
   contextLimits: {},
@@ -84,6 +87,7 @@ export class Settings {
     })
     const key = (m: ModelEntry) => `${m.provider}:${m.id}`
     if (!this.data.models.some((m) => key(m) === this.data.activeModel)) this.data.activeModel = this.data.models[0] ? key(this.data.models[0]) : ''
+    if (this.data.codeModel && !this.data.models.some((m) => key(m) === this.data.codeModel)) this.data.codeModel = ''
     // A chosen variant survives only while its model exists and the provider still offers that variant.
     const byKey = new Map(this.data.models.map((m) => [key(m), m]))
     this.data.activeVariants = Object.fromEntries(Object.entries(this.data.activeVariants ?? {}).filter(([k, v]) => v && byKey.get(k)?.variants?.includes(v)))
@@ -202,14 +206,15 @@ export class Settings {
     return this.public()
   }
   /** Select a model and its variant together, so the active model cannot be left behind on a variant choice. */
-  selectModelVariant(model: string, variant: string) {
+  selectModelVariant(model: string, variant: string, target: 'work' | 'code' = 'work') {
     const entry = this.data.models.find((m) => `${m.provider}:${m.id}` === model)
     if (!entry) throw new Error(`Unknown model "${model}".`)
     if (variant && !entry.variants?.includes(variant)) throw new Error(`"${model}" has no variant "${variant}".`)
     const next = { ...this.data.activeVariants }
     if (variant) next[model] = variant
     else delete next[model]
-    this.data.activeModel = model
+    if (target === 'code') this.data.codeModel = model
+    else this.data.activeModel = model
     this.data.activeVariants = next
     this.save()
     return this.public()
@@ -258,6 +263,10 @@ export class Settings {
   }
   get activeModel() {
     return this.data.activeModel
+  }
+  /** The model a chat in this mode runs on: Code chats use their own choice when there is one. */
+  modelFor(mode: 'work' | 'code'): string {
+    return (mode === 'code' && this.data.codeModel) || this.data.activeModel
   }
 
   setKey(p: ProviderId, key: string) {
@@ -321,6 +330,7 @@ export class Settings {
 
   update(patch: SettingsPatch) {
     if (patch.activeModel) this.data.activeModel = patch.activeModel
+    if (typeof patch.codeModel === 'string' && (patch.codeModel === '' || this.data.models.some((m) => `${m.provider}:${m.id}` === patch.codeModel))) this.data.codeModel = patch.codeModel
     if (patch.permissionMode && ['ask', 'edits', 'auto'].includes(patch.permissionMode)) this.data.permissionMode = patch.permissionMode
     if (patch.sandbox) {
       this.data.sandbox = {

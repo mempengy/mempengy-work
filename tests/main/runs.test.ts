@@ -31,7 +31,7 @@ function setup(script: (n: number, emit: (e: AgentEvent) => void) => void = (_n,
     latestCheckpointId: () => null,
     title: async () => 'A written title'
   }
-  const settings = { activeModel: 'p:m', permissionMode: 'ask' as const, sandbox: { enabled: true, network: false } }
+  const settings = { activeModel: 'p:m', modelFor: () => settings.activeModel, permissionMode: 'ask' as const, sandbox: { enabled: true, network: false } }
   const snapshots: string[] = []
   const deps: RunDeps = {
     settings,

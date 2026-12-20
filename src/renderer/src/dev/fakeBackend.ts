@@ -14,6 +14,7 @@ const fakeSettings: PublicSettings = {
   customProviders: [],
   models: [],
   activeModel: '',
+  codeModel: '',
   workspace: '/Users/demo/pengy-harness',
   recents: ['/Users/demo/pengy-harness', '/Users/demo/notes'],
   contextLimits: {},
@@ -191,8 +192,9 @@ export async function fake(ch: Channel, args: unknown[]): Promise<any> {
       return { ...s }
     }
     case 'settings:selectModelVariant': {
-      const [model, variant] = args as [string, string]
-      s.activeModel = model
+      const [model, variant, target] = args as [string, string, ('work' | 'code')?]
+      if (target === 'code') s.codeModel = model
+      else s.activeModel = model
       s.activeVariants = { ...(s.activeVariants ?? {}) }
       if (variant) s.activeVariants[model] = variant
       else delete s.activeVariants[model]

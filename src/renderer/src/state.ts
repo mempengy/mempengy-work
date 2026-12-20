@@ -345,7 +345,7 @@ export const addCustomProvider = async (name: string, baseUrl: string, key: stri
 export const removeCustomProvider = async (id: string) => void (settings.value = (await guarded(api.providers.removeCustom(id))) ?? settings.value)
 export const updateSettings = async (patch: Parameters<IpcInvoke['settings:update']>[0]) => void (settings.value = (await guarded(api.settings.update(patch))) ?? settings.value)
 export const setVariant = async (model: string, variant: string) => void (settings.value = (await guarded(api.settings.setVariant(model, variant))) ?? settings.value)
-export const selectModelVariant = async (model: string, variant: string) => void (settings.value = (await guarded(api.settings.selectModelVariant(model, variant))) ?? settings.value)
+export const selectModelVariant = async (model: string, variant: string, target: 'work' | 'code' = 'work') => void (settings.value = (await guarded(api.settings.selectModelVariant(model, variant, target))) ?? settings.value)
 export const pickWorkspace = async () => void (settings.value = (await guarded(api.workspace.pick())) ?? settings.value)
 export const setWorkspace = async (path: string) => void (settings.value = (await guarded(api.workspace.set(path))) ?? settings.value)
 

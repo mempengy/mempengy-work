@@ -55,7 +55,7 @@ export const settingsHandlers = ({ settings, memory }: Deps) =>
     },
     'settings:setContextLimit': (_e, model, tokens) => settings.setContextLimit(model, tokens),
     'settings:setVariant': (_e, model, variant) => settings.setVariant(model, variant),
-    'settings:selectModelVariant': (_e, model, variant) => settings.selectModelVariant(model, variant),
+    'settings:selectModelVariant': (_e, model, variant, target) => settings.selectModelVariant(model, variant, target === 'code' ? 'code' : 'work'),
     'providers:addCustom': async (_e, name, baseUrl, key) => {
       const k = key.trim()
       const p = settings.addCustomProvider(name, baseUrl, k)

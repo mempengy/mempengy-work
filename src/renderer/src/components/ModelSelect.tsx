@@ -1,18 +1,24 @@
 import { Check, ChevronDown, ChevronRight } from 'lucide-preact'
 import { useState } from 'preact/hooks'
-import { modelKey, providerLabel, selectModelVariant, settings, settingsOpen, settingsTab, updateSettings } from '@/state'
+import { appMode, modelKey, providerLabel, selectModelVariant, settings, settingsOpen, settingsTab, updateSettings } from '@/state'
 import { Button } from './ui/button'
 import { cn } from '@/lib/utils'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from './ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 
-/** Searchable model dropdown shared by the chat composer and Settings → Models. Models with variants expand inline so each choice is directly clickable. */
-export function ModelSelect({ variant }: { variant: 'toolbar' | 'field' }) {
+/**
+ * Searchable model dropdown shared by the chat composer and Settings → Models. Models with variants expand inline so each choice is directly clickable.
+ * `target` is which default it edits: the chat model or the Code model. The composer follows the app mode; Settings names one.
+ */
+export function ModelSelect({ variant, target }: { variant: 'toolbar' | 'field'; target?: 'work' | 'code' }) {
   const s = settings.value
+  const which = target ?? (variant === 'toolbar' ? appMode.value : 'work')
   const [open, setOpen] = useState(false)
   const [expandedModel, setExpandedModel] = useState<string | null>(null)
   if (!s) return null
-  const active = s.models.find((m) => modelKey(m) === s.activeModel)
+  // A blank Code model means "same as the chat model".
+  const current = which === 'code' ? s.codeModel || s.activeModel : s.activeModel
+  const active = s.models.find((m) => modelKey(m) === current)
   const models = s.models
   const providers = [...new Set(models.map((m) => m.provider))]
   const label = (m: typeof active) => {
@@ -47,18 +53,18 @@ export function ModelSelect({ variant }: { variant: 'toolbar' | 'field' }) {
               <CommandGroup key={p} heading={providerLabel(p)}>
                 {s.models.filter((m) => m.provider === p).map((m) => {
                   const key = modelKey(m)
-                  const selected = key === s.activeModel
+                  const selected = key === current
                   const v = s.activeVariants?.[key] ?? ''
                   const search = `${providerLabel(p)} ${m.id}`
                   if (!m.variants?.length)
                     return (
-                      <CommandItem key={key} value={search} onSelect={() => (updateSettings({ activeModel: key }), setOpen(false))}>
+                      <CommandItem key={key} value={search} onSelect={() => (updateSettings(which === 'code' ? { codeModel: key } : { activeModel: key }), setOpen(false))}>
                         <div class="min-w-0 flex-1 truncate font-mono text-xs">{m.id}</div>
                         {selected && <Check size={13} class="text-primary" />}
                       </CommandItem>
                     )
                   const pick = (variant: string) => {
-                    void selectModelVariant(key, variant)
+                    void selectModelVariant(key, variant, which)
                     setOpen(false)
                   }
                   const expanded = expandedModel === key
@@ -88,6 +94,11 @@ export function ModelSelect({ variant }: { variant: 'toolbar' | 'field' }) {
               </CommandGroup>
             ))}
             <CommandSeparator />
+            {which === 'code' && variant === 'field' && s.codeModel && (
+              <CommandItem forceMount value="same as chat model" onSelect={() => (updateSettings({ codeModel: '' }), setOpen(false))}>
+                Use the same model as chats
+              </CommandItem>
+            )}
             <CommandItem forceMount value="connect a provider" onSelect={() => ((settingsTab.value = 'providers'), (settingsOpen.value = true), setOpen(false))}>
               Connect a provider…
             </CommandItem>

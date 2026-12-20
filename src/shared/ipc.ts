@@ -59,6 +59,8 @@ export interface PublicSettings {
   customProviders: CustomProvider[]
   models: ModelEntry[]
   activeModel: string // "provider:model"
+  /** The model Code chats use; empty means the same as `activeModel`. */
+  codeModel: string
   workspace: string | null
   recents: string[]
   contextLimits: Record<string, number>
@@ -164,7 +166,7 @@ export const DEFAULT_PERSONA = 'Mempengy'
 export const PROFILE_LIMITS = { name: 40, tone: 500 } as const
 
 /** The renderer may change the active model and modes; model lists come from the providers and are never edited here. */
-export type SettingsPatch = Partial<Pick<PublicSettings, 'activeModel' | 'permissionMode' | 'sandbox'>>
+export type SettingsPatch = Partial<Pick<PublicSettings, 'activeModel' | 'codeModel' | 'permissionMode' | 'sandbox'>>
 
 /** The single source of truth for request/response IPC. Main implements it; preload and renderer call it. */
 export interface IpcInvoke {
@@ -288,7 +290,8 @@ export interface IpcInvoke {
   'queue:resume': (threadId: string) => void
   'settings:setContextLimit': (model: string, tokens: number) => PublicSettings
   'settings:setVariant': (model: string, variant: string) => PublicSettings
-  'settings:selectModelVariant': (model: string, variant: string) => PublicSettings
+  /** `target` picks which default the choice sets: the chat model (default) or the Code model. */
+  'settings:selectModelVariant': (model: string, variant: string, target?: 'work' | 'code') => PublicSettings
   /** Adds a user provider (name + OpenAI-compatible base URL + key). Its model list comes from the provider. */
   'providers:addCustom': (name: string, baseUrl: string, key: string) => PublicSettings
   /** Removes a user provider, its key and its models. */

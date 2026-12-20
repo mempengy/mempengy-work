@@ -28,7 +28,12 @@ export function Models() {
       <section>
         <h4 class="mb-1.5 px-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Default model</h4>
         <ModelSelect variant="field" />
-        <p class="mt-1.5 px-1 text-xs text-muted-foreground">Used for every chat. The picker in the chat box can switch it any time.</p>
+        <p class="mt-1.5 px-1 text-xs text-muted-foreground">Used for Work chats. The picker in the chat box can switch it any time.</p>
+      </section>
+      <section>
+        <h4 class="mb-1.5 px-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Code model</h4>
+        <ModelSelect variant="field" target="code" />
+        <p class="mt-1.5 px-1 text-xs text-muted-foreground">{s.codeModel ? 'Used for Code chats.' : 'Code chats use the same model as Work chats. Pick one to give them their own.'}</p>
       </section>
       <section>
         <h4 class="mb-1.5 px-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">All models</h4>
@@ -42,10 +47,12 @@ export function Models() {
                 <div class="divide-y overflow-hidden rounded-lg border bg-card">
                   {ms.map((m) => {
                     const active = modelKey(m) === s.activeModel
+                    const code = modelKey(m) === s.codeModel
                     return (
                       <div key={modelKey(m)} class="flex items-center gap-2 pr-2">
                         <div class="min-w-0 flex-1 truncate px-3.5 py-2.5 font-mono text-xs">{m.id}</div>
                         {active && <Badge variant="primary">Default</Badge>}
+                        {code && <Badge>Code</Badge>}
                       </div>
                     )
                   })}
