@@ -11,6 +11,7 @@ import {
   MoreHorizontal,
   Pencil,
   Plus,
+  Puzzle,
   Search,
   Settings,
   Sun,
@@ -20,6 +21,7 @@ import { useState } from 'preact/hooks'
 import type { ProjectInfo, ThreadRow, WorkspaceInfo } from '../../../shared/ipc'
 import {
   activeId,
+  appPage,
   activeWorkspaceId,
   ago,
   collapsedProjects,
@@ -218,6 +220,14 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
               <span class="text-[13px]">Search</span>
               <kbd class="ml-auto rounded border px-1 font-mono text-[10px]">⌘K</kbd>
             </div>
+            <button
+              class={cn('flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-[13px] transition-colors', appPage.value === 'plugins' ? 'bg-accent font-medium text-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground')}
+              aria-current={appPage.value === 'plugins' ? 'page' : undefined}
+              onClick={() => (appPage.value = 'plugins')}
+            >
+              <Puzzle size={13} />
+              <span>Plugins</span>
+            </button>
           </div>
 
           <Menu>

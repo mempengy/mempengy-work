@@ -205,6 +205,13 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
       agent.invalidate()
       return out
     },
+    'skills:previewGithub': (_e, repo, ref, path) => skills.previewGithub(repo, ref, path),
+    'skills:installGithub': (_e, key, fingerprint) => {
+      const r = skills.installGithub(key, fingerprint)
+      agent.invalidate()
+      return r
+    },
+    'skills:discardGithub': (_e, key) => skills.discardGithub(key),
     'skills:create': (_e, name, description, body, where) => {
       const r = skills.create(name, description, body, where)
       agent.invalidate()

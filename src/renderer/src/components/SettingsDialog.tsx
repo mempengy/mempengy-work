@@ -1,23 +1,21 @@
 import * as D from '@radix-ui/react-dialog'
 import * as T from '@radix-ui/react-tabs'
-import { AlertCircle, Check, ChevronDown, Cpu, ExternalLink, FolderInput, FolderOpen, KeyRound, LogOut, Plug, Plus, RefreshCw, Brain, Puzzle, RotateCw, ScrollText, Search, ShieldCheck, SlidersHorizontal, Sparkles, Store, Trash2, X } from 'lucide-preact'
+import { AlertCircle, Check, ChevronDown, Cpu, ExternalLink, FolderInput, FolderOpen, GitFork, KeyRound, LogOut, Plug, Plus, RefreshCw, Brain, Puzzle, RotateCw, ScrollText, Search, ShieldCheck, SlidersHorizontal, Sparkles, Store, Trash2, X } from 'lucide-preact'
 import { Fragment, type ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { PROVIDERS, SEARCH_PROVIDERS, type CatalogPlugin, type InstalledPlugin, type McpServerInfo, type MemoryNote, type PluginPreview, type PluginsState, type ProjectInstructions, type ProviderId, type SearchProviderId, type SkillInfo } from '../../../shared/ipc'
-import { ago, addCustomProvider, baseName, clearKey, connectOllama, invoke, modelKey, notice, removeCustomProvider, saveKey, settings, settingsOpen, settingsTab, updateSettings } from '@/state'
+import { PROVIDERS, SEARCH_PROVIDERS, type CatalogPlugin, type GithubSkillPreview, type InstalledPlugin, type McpServerInfo, type MemoryNote, type PluginPreview, type PluginsState, type ProjectInstructions, type ProviderId, type SearchProviderId, type SkillInfo } from '../../../shared/ipc'
+import { ago, addCustomProvider, baseName, clearKey, connectOllama, invoke, modelKey, notice, pluginSection, removeCustomProvider, saveKey, settings, settingsOpen, settingsTab, updateSettings } from '@/state'
 import { overlays } from '@/layout'
 import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
 import { ModelSelect } from './ModelSelect'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs'
 
 const field = 'h-9 w-full rounded-md border bg-card px-3 text-[13px] outline-none transition-shadow placeholder:text-muted-foreground/70 focus:ring-2 focus:ring-ring disabled:opacity-50'
 
 const TABS = [
   { id: 'providers', group: 'Models', label: 'Providers', icon: KeyRound, blurb: 'Connect the services that supply models. Keys never leave this Mac.' },
   { id: 'models', group: 'Models', label: 'Models', icon: Cpu, blurb: 'Choose which model Pengy uses by default.' },
-  { id: 'plugins', group: 'Capabilities', label: 'Plugins', icon: Puzzle, blurb: 'Add-ons from marketplaces: skills and connectors in one install.' },
-  { id: 'connectors', group: 'Capabilities', label: 'Connectors', icon: Plug, blurb: 'Give Pengy more tools by connecting MCP servers.' },
-  { id: 'skills', group: 'Capabilities', label: 'Skills', icon: Sparkles, blurb: 'Reusable know-how Pengy picks up when a task calls for it.' },
   { id: 'instructions', group: 'Personalize', label: 'Instructions', icon: ScrollText, blurb: 'Tell Pengy how you like to work. It follows this in every task.' },
   { id: 'memory', group: 'Personalize', label: 'Memory', icon: Brain, blurb: 'What Pengy has learned about you across tasks. You decide what stays.' },
   { id: 'advanced', group: 'System', label: 'Advanced', icon: SlidersHorizontal, blurb: 'Fine-tune how long conversations are handled.' }
@@ -618,6 +616,7 @@ function SkillRow({ k, busy, onToggle, onRemove }: { k: SkillInfo; busy: boolean
         <button class="min-w-0 flex-1 text-left" onClick={toggleOpen} aria-expanded={open}>
           <div class={cn('truncate text-[13px] font-medium', !k.enabled && 'text-muted-foreground')}>{k.name}</div>
           {k.error ? <div class="mt-0.5 text-xs text-danger">{k.error}</div> : <div class={cn('mt-0.5 text-xs text-muted-foreground', !open && 'line-clamp-2')}>{k.description}</div>}
+          {k.origin && <div class="mt-1 truncate font-mono text-[10px] text-muted-foreground/75">{k.origin}</div>}
         </button>
         <div class="flex shrink-0 items-center gap-2 pt-0.5">
           {!k.error && <Switch on={k.enabled} onChange={onToggle} label={`Use ${k.name}`} disabled={busy} />}
@@ -644,6 +643,11 @@ function Skills() {
   const [desc, setDesc] = useState('')
   const [text, setText] = useState('')
   const [where, setWhere] = useState<'user' | 'project'>('user')
+  const [githubOpen, setGithubOpen] = useState(false)
+  const [githubRepo, setGithubRepo] = useState('')
+  const [githubRef, setGithubRef] = useState('')
+  const [githubPath, setGithubPath] = useState('')
+  const [githubPreview, setGithubPreview] = useState<GithubSkillPreview | null>(null)
   const run = async (p: Promise<SkillInfo[] | null>) => {
     setBusy(true)
     setErr('')
@@ -667,9 +671,42 @@ function Skills() {
       setMaking(false)
     }
   }
+  const previewGithub = async () => {
+    setBusy(true)
+    setErr('')
+    try {
+      setGithubPreview(await invoke('skills:previewGithub', githubRepo.trim(), githubRef.trim() || undefined, githubPath.trim() || undefined))
+    } catch (e) {
+      setErr(errText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const installGithub = async () => {
+    if (!githubPreview) return
+    setBusy(true)
+    setErr('')
+    try {
+      setList(await invoke('skills:installGithub', githubPreview.key, githubPreview.fingerprint))
+      setGithubPreview(null)
+      setGithubOpen(false)
+      setGithubRepo('')
+      setGithubRef('')
+      setGithubPath('')
+    } catch (e) {
+      setErr(errText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const cancelGithubPreview = () => {
+    if (githubPreview) void invoke('skills:discardGithub', githubPreview.key)
+    setGithubPreview(null)
+  }
   const project = list?.filter((k) => k.source === 'project') ?? []
   const mine = list?.filter((k) => k.source === 'user') ?? []
   const fromPlugins = list?.filter((k) => k.source === 'plugin') ?? []
+  const fromGithub = list?.filter((k) => k.source === 'github') ?? []
   const group = (title: string, hint: string | null, items: SkillInfo[]) =>
     items.length > 0 && (
       <section>
@@ -690,12 +727,51 @@ function Skills() {
           <Button size="sm" onClick={() => setMaking(!making)} aria-expanded={making}>
             <Plus size={13} /> New skill
           </Button>
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => { setGithubOpen(!githubOpen); if (githubPreview) cancelGithubPreview() }} aria-expanded={githubOpen}>
+            <GitFork size={13} /> Add from GitHub
+          </Button>
           <Button size="sm" variant="outline" disabled={busy} onClick={() => void run(invoke('skills:import'))}>
             <FolderInput size={13} /> Import folder…
           </Button>
           <Button size="sm" variant="ghost" onClick={() => void invoke('skills:reveal')}>
             <FolderOpen size={13} /> Open skills folder
           </Button>
+        </div>
+      )}
+      {githubOpen && !githubPreview && (
+        <div class="enter-soft grid gap-3 rounded-lg border bg-card p-3.5">
+          <p class="text-xs text-muted-foreground">Import a skill directly from a public GitHub repository. The repository does not need to be a plugin marketplace.</p>
+          <Label text="GitHub repository">
+            <input class={field} placeholder="owner/repository or https://github.com/owner/repository" spellcheck={false} value={githubRepo} onInput={(e) => setGithubRepo((e.target as HTMLInputElement).value)} onKeyDown={(e) => e.key === 'Enter' && githubRepo.trim() && void previewGithub()} />
+          </Label>
+          <div class="grid grid-cols-2 gap-2">
+            <Label text="Branch, tag or commit" hint="(optional)">
+              <input class={field} placeholder="main" spellcheck={false} value={githubRef} onInput={(e) => setGithubRef((e.target as HTMLInputElement).value)} />
+            </Label>
+            <Label text="Skill folder" hint="(optional)">
+              <input class={field} placeholder="skills/my-skill" spellcheck={false} value={githubPath} onInput={(e) => setGithubPath((e.target as HTMLInputElement).value)} />
+            </Label>
+          </div>
+          <div class="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => (setGithubOpen(false), cancelGithubPreview(), setErr(''))}>Cancel</Button>
+            <Button disabled={!githubRepo.trim() || busy} onClick={() => void previewGithub()}>{busy ? 'Fetching…' : 'Review skill'}</Button>
+          </div>
+        </div>
+      )}
+      {githubPreview && (
+        <div class="enter-soft grid gap-3 rounded-lg border border-primary/30 bg-card p-3.5">
+          <div class="flex items-start gap-3">
+            <div class="grid size-8 shrink-0 place-items-center rounded-md bg-primary/10 text-primary"><Sparkles size={15} /></div>
+            <div class="min-w-0 flex-1">
+              <div class="text-[13px] font-medium">Review {githubPreview.name}</div>
+              <div class="mt-0.5 text-xs text-muted-foreground">{githubPreview.description}</div>
+              <div class="mt-1 break-all font-mono text-[11px] text-muted-foreground">{githubPreview.repo}{githubPreview.path ? `/${githubPreview.path}` : ''}{githubPreview.ref ? ` · ${githubPreview.ref}` : ''} · {githubPreview.files} file{githubPreview.files === 1 ? '' : 's'}</div>
+            </div>
+          </div>
+          <div class="flex justify-end gap-2">
+            <Button variant="ghost" disabled={busy} onClick={cancelGithubPreview}>Cancel</Button>
+            <Button disabled={busy} onClick={() => void installGithub()}>{busy ? 'Adding…' : 'Add skill'}</Button>
+          </div>
         </div>
       )}
       {making && (
@@ -748,6 +824,7 @@ function Skills() {
       )}
       {group(`In ${baseName(s.workspace) ?? 'this folder'}`, 'travels with the project', project)}
       {group('Yours', 'available in every folder', mine)}
+      {group('From GitHub', 'installed from a repository', fromGithub)}
       {group('From plugins', 'turn a whole plugin off in Plugins', fromPlugins)}
       {!!list?.length && <p class="px-1 text-xs text-muted-foreground">Skills you turn off stay installed but are hidden from Pengy. Changes apply from your next message.</p>}
     </div>
@@ -1069,9 +1146,8 @@ function PluginDetail({ p, onBack, onDone }: { p: CatalogPlugin | InstalledPlugi
   )
 }
 
-function Plugins() {
+function Plugins({ tab, onTabChange }: { tab: 'discover' | 'installed'; onTabChange: (tab: 'discover' | 'installed') => void }) {
   const [st, setSt] = useState<PluginsState | null>(null)
-  const [tab, setTab] = useState<'discover' | 'installed'>('discover')
   const [q, setQ] = useState('')
   const [cat, setCat] = useState('')
   const [limit, setLimit] = useState(30)
@@ -1105,7 +1181,7 @@ function Plugins() {
       <PluginDetail
         p={detail}
         onBack={() => setDetail(null)}
-        onDone={(s) => (setSt(s), setDetail(null), setTab('installed'))}
+        onDone={(s) => (setSt(s), setDetail(null), onTabChange('installed'))}
       />
     )
 
@@ -1124,7 +1200,7 @@ function Plugins() {
     </div>
   )
 
-  if (!st.marketplaces.length)
+  if (tab === 'discover' && !st.marketplaces.length)
     return (
       <div class="grid gap-4">
         <div class="flex flex-col items-center gap-3 rounded-lg border border-dashed px-6 py-10 text-center">
@@ -1150,20 +1226,10 @@ function Plugins() {
   const needle = q.trim().toLowerCase()
   const hits = st.catalog.filter((c) => (!cat || c.category === cat) && (!needle || `${c.name} ${c.displayName ?? ''} ${c.description} ${c.author ?? ''} ${(c.tags ?? []).join(' ')}`.toLowerCase().includes(needle)))
   const toggle = (k: string, on: boolean) => void call('toggle', invoke('plugins:toggle', k, on))
-  const updates = st.catalog.filter((c) => c.updateAvailable).length
-
   return (
     <div class="grid gap-3.5">
-      <div class="flex items-center gap-2">
-        <div role="tablist" class="flex rounded-md bg-muted p-0.5 text-xs">
-          {(['discover', 'installed'] as const).map((t) => (
-            <button key={t} role="tab" aria-selected={tab === t} class={cn('rounded px-3 py-1 font-medium transition-colors', tab === t ? 'bg-card shadow-sm' : 'text-muted-foreground hover:text-foreground')} onClick={() => setTab(t)}>
-              {t === 'discover' ? 'Discover' : `Installed${st.installed.length ? ` · ${st.installed.length}` : ''}`}
-              {t === 'installed' && updates > 0 && <span class="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-primary align-middle" title={`${updates} update${updates === 1 ? '' : 's'}`} />}
-            </button>
-          ))}
-        </div>
-        <Button size="sm" variant="ghost" class="ml-auto" aria-expanded={mkts} onClick={() => setMkts(!mkts)}>
+      <div class="flex items-center justify-end">
+        <Button size="sm" variant="ghost" aria-expanded={mkts} onClick={() => setMkts(!mkts)}>
           <Store size={13} /> Marketplaces · {st.marketplaces.length}
         </Button>
       </div>
@@ -1220,7 +1286,7 @@ function Plugins() {
         <div class="flex flex-col items-center gap-3 rounded-lg border border-dashed px-6 py-10 text-center">
           <Puzzle size={22} class="text-muted-foreground" />
           <div class="text-[13px] font-medium">No plugins installed</div>
-          <Button size="sm" variant="outline" onClick={() => setTab('discover')}>
+          <Button size="sm" variant="outline" onClick={() => onTabChange('discover')}>
             Browse plugins
           </Button>
         </div>
@@ -1471,10 +1537,7 @@ export function SettingsDialog() {
                 )}
                 <T.Content value="providers" class="outline-none"><Providers /></T.Content>
                 <T.Content value="models" class="outline-none"><Models /></T.Content>
-                <T.Content value="plugins" class="outline-none"><Plugins /></T.Content>
                 <T.Content value="memory" class="outline-none"><Memory /></T.Content>
-                <T.Content value="connectors" class="outline-none"><Connectors /></T.Content>
-                <T.Content value="skills" class="outline-none"><Skills /></T.Content>
                 <T.Content value="instructions" class="outline-none"><Instructions /></T.Content>
                 <T.Content value="advanced" class="outline-none"><Advanced /></T.Content>
               </div>
@@ -1483,5 +1546,50 @@ export function SettingsDialog() {
         </D.Content>
       </D.Portal>
     </D.Root>
+  )
+}
+
+type PluginSection = 'discover' | 'installed' | 'connectors' | 'skills'
+
+export function PluginsWorkspace() {
+  const section = pluginSection.value
+  const sections = [
+    { id: 'discover', label: 'Discover', icon: Store, description: 'Find plugins from your marketplaces. Review what each one contains before installing.' },
+    { id: 'installed', label: 'Installed', icon: Puzzle, description: 'Manage plugin bundles and the skills and connectors they provide.' },
+    { id: 'connectors', label: 'Connectors', icon: Plug, description: 'Connect tools and services for Pengy to use in your tasks.' },
+    { id: 'skills', label: 'Skills', icon: Sparkles, description: 'Reusable instructions that Pengy can apply when a task matches.' }
+  ] as const
+  if (!settings.value) return <main class="grid min-w-0 flex-1 place-items-center text-xs text-muted-foreground">Loading plugins…</main>
+  return (
+    <main class="flex min-w-0 flex-1 flex-col bg-background">
+      <div class="drag h-12 shrink-0" />
+      <div class="mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col px-8">
+        <div class="mb-4 flex shrink-0 items-center gap-3">
+          <div class="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary"><Puzzle size={17} /></div>
+          <div>
+            <h1 class="text-lg font-semibold tracking-tight">Plugins</h1>
+            <p class="mt-0.5 text-[13px] text-muted-foreground">Discover and manage skills, connectors, and plugin bundles.</p>
+          </div>
+        </div>
+        <Tabs value={section} onValueChange={(value) => (pluginSection.value = value as PluginSection)} class="flex min-h-0 flex-1 flex-col">
+          <TabsList aria-label="Plugin sections" class="w-fit shrink-0">
+            {sections.map((s) => (
+              <TabsTrigger key={s.id} value={s.id}>
+                <s.icon size={14} /> {s.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          {sections.map((s) => (
+            <TabsContent key={s.id} value={s.id} class="scroll-y min-h-0 flex-1 py-5">
+              <div class="mb-4">
+                <h2 class="text-[15px] font-semibold">{s.label}</h2>
+                <p class="mt-0.5 text-xs text-muted-foreground">{s.description}</p>
+              </div>
+              {s.id === 'discover' || s.id === 'installed' ? <Plugins tab={s.id} onTabChange={(tab) => (pluginSection.value = tab)} /> : s.id === 'connectors' ? <Connectors /> : <Skills />}
+            </TabsContent>
+          ))}
+        </Tabs>
+      </div>
+    </main>
   )
 }

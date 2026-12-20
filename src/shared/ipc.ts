@@ -122,7 +122,8 @@ export interface McpServerInput { target: string; secrets: { name: string; value
 
 /** A skill: a folder with a SKILL.md the agent reads when a task matches its description. */
 export interface MemoryNote { id: number; text: string; at: number }
-export interface SkillInfo { id: string; dir: string; name: string; description: string; source: 'user' | 'project' | 'plugin'; /** For plugin skills: the plugin that brought it. */ plugin?: string; enabled: boolean; error?: string }
+export interface SkillInfo { id: string; dir: string; name: string; description: string; source: 'user' | 'project' | 'plugin' | 'github'; /** For plugin skills: the plugin that brought it. */ plugin?: string; /** For GitHub skills: the repository and optional folder path. */ origin?: string; enabled: boolean; error?: string }
+export interface GithubSkillPreview { key: string; repo: string; ref?: string; path?: string; name: string; description: string; files: number; fingerprint: string }
 /** A catalog of plugins, kept on GitHub or at a web address. */
 export interface MarketplaceInfo { name: string; source: string; description?: string; owner?: string; pluginCount: number; updatedAt: number }
 export interface CatalogPlugin { key: string; name: string; displayName?: string; marketplace: string; description: string; category?: string; author?: string; version?: string; homepage?: string; tags?: string[]; installed: boolean; updateAvailable: boolean; /** Why Pengy cannot install it, if it cannot. */ unsupported?: string }
@@ -168,6 +169,9 @@ export interface IpcInvoke {
   'skills:toggle': (id: string, enabled: boolean) => SkillInfo[]
   'skills:read': (id: string) => string
   'skills:import': () => SkillInfo[] | null
+  'skills:previewGithub': (repo: string, ref?: string, path?: string) => GithubSkillPreview
+  'skills:installGithub': (key: string, fingerprint: string) => SkillInfo[]
+  'skills:discardGithub': (key: string) => void
   'skills:create': (name: string, description: string, body: string, where: 'user' | 'project') => SkillInfo[]
   'skills:remove': (id: string) => SkillInfo[]
   'skills:reveal': () => void

@@ -3,9 +3,9 @@ import { Sidebar } from './components/Sidebar'
 import { Chat } from './components/Chat'
 import { paneOpen, setPane, setSidebarOpen, sidebarOpen } from './layout'
 import { RightPane } from './components/RightPane'
-import { activeId, initState, notice, settingsOpen } from './state'
+import { activeId, appPage, initState, notice, settingsOpen } from './state'
 import { connectAgent, ensureLoaded } from './agent'
-import { SettingsDialog } from './components/SettingsDialog'
+import { PluginsWorkspace, SettingsDialog } from './components/SettingsDialog'
 
 export function App() {
   const [dark, setDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches)
@@ -36,13 +36,19 @@ export function App() {
   return (
     <div class="flex h-full">
       <Sidebar dark={dark} open={sidebarOpen.value} onToggleTheme={() => setDark((d) => !d)} />
-      <Chat
-        sidebarOpen={sidebarOpen.value}
-        paneOpen={paneOpen.value}
-        onToggleSidebar={() => setSidebarOpen(!sidebarOpen.value)}
-        onTogglePane={() => setPane(activeId.value, !paneOpen.value)}
-      />
-      <RightPane open={paneOpen.value} dark={dark} />
+      {appPage.value === 'plugins' ? (
+        <PluginsWorkspace />
+      ) : (
+        <>
+          <Chat
+            sidebarOpen={sidebarOpen.value}
+            paneOpen={paneOpen.value}
+            onToggleSidebar={() => setSidebarOpen(!sidebarOpen.value)}
+            onTogglePane={() => setPane(activeId.value, !paneOpen.value)}
+          />
+          <RightPane open={paneOpen.value} dark={dark} />
+        </>
+      )}
       <SettingsDialog />
       {notice.value && !settingsOpen.value && (
         <div class="enter fixed bottom-5 left-1/2 z-[60] flex max-w-md -translate-x-1/2 items-center gap-3 rounded-lg border border-danger/40 bg-popover px-4 py-2.5 text-[13px] shadow-lg">
