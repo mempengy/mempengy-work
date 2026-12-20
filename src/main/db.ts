@@ -86,6 +86,10 @@ export class ThreadStore {
     this.db.prepare('UPDATE threads SET workspace_id = ?, project_id = NULL WHERE id = ?').run(workspaceId, id)
   }
 
+  setModel(id: string, model: string) {
+    this.db.prepare('UPDATE threads SET model = ? WHERE id = ?').run(model, id)
+  }
+
   /**
    * The first message, if the thread still carries the title made from it. A thread the user renamed, or that already has
    * a written title, returns null, so a generated title never overwrites a chosen one.

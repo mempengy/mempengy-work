@@ -3,6 +3,7 @@ export type ToolCall = { id: string; name: string; args: Record<string, unknown>
 
 export type AgentEvent =
   | { type: 'run_start'; threadId: string }
+  | { type: 'model_change'; from: string; to: string }
   // `ns` is non-empty for a sub-agent's events; `task` is then the id of the `task` tool call that delegated the work.
   | { type: 'token'; ns: string[]; task?: string; text: string }
   | { type: 'tool_start'; ns: string[]; task?: string; call: ToolCall }

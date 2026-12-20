@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { applyEvent, applyUser, emptyState, fromItems, pendingApproval, shouldShowThinking } from '../src/renderer/src/transcript'
 import type { AgentEvent } from '../src/shared/events'
+import { ThreadStore } from '../src/main/db'
 const ok = (n: string) => console.log('PASS', n)
 const fold = (evs: AgentEvent[], s = emptyState()) => evs.reduce(applyEvent, s)
 const kinds = (s: any) => s.blocks.map((b: any) => b.kind).join(',')
@@ -35,6 +36,26 @@ s = fold([{ type: 'error', message: 'boom' }], s); assert.equal(s.status, 'error
 const frozen = JSON.stringify(s); fold([{ type: 'token', ns: [], text: 'z' }], s); assert.equal(JSON.stringify(s), frozen); ok('reducer does not mutate input')
 const r = fromItems([{ kind: 'user', text: 'q', at: 1 }, { kind: 'event', event: { type: 'run_start', threadId: 't' } }, { kind: 'event', event: { type: 'tool_start', ns: [], call: { id: 'k', name: 'ls', args: {} } } }])
 assert.equal(r.status, 'stopped'); assert.equal((r.blocks[1] as any).state, 'error'); ok('unfinished run reloads as stopped')
+const switchModel: AgentEvent = { type: 'model_change', from: 'anthropic:claude-sonnet', to: 'openai:gpt-5' }
+const switched = applyUser(applyEvent(emptyState(), switchModel), 'next question')
+assert.equal(kinds(switched), 'model_change,user')
+const restored = fromItems([{ kind: 'event', event: switchModel }, { kind: 'user', text: 'next question', at: 2 }])
+assert.equal(kinds(restored), 'model_change,user')
+assert.deepEqual(restored.blocks[0], { id: 1, kind: 'model_change', from: 'anthropic:claude-sonnet', to: 'openai:gpt-5' })
+ok('model-change marker precedes the message and survives transcript replay')
+
+const store = new ThreadStore(':memory:')
+const thread = store.create(null, 'anthropic:claude-sonnet')
+store.setModel(thread.id, 'openai:gpt-5')
+store.appendEvent(thread.id, switchModel)
+store.appendUser(thread.id, 'next question')
+const saved = store.load(thread.id)
+assert.equal(saved[0].kind, 'event')
+assert.deepEqual(saved[0].kind === 'event' ? saved[0].event : null, switchModel)
+assert.equal(saved[1].kind, 'user')
+assert.equal(store.get(thread.id)?.model, 'openai:gpt-5')
+store.close()
+ok('model-change marker and latest model persist in the thread store')
 let errRun = applyUser(emptyState(), 'go')
 errRun = fold([
   { type: 'run_start', threadId: 't' },

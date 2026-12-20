@@ -136,9 +136,10 @@ export async function sendThreadMessage(id: string, text: string, attachments: A
 
 async function sendTo(id: string, text: string, attachments: Attachment[] = []) {
   if (!text.trim() && !attachments.length) return
-  set(id, (s) => applyUser(s, text.trim(), attachments))
   await flushArtifact() // the agent must see what the user just typed
   await invoke('agent:send', id, text.trim(), attachments)
+  // The main process may have emitted a model-change marker; append this turn after it.
+  set(id, (s) => applyUser(s, text.trim(), attachments))
   void refreshThreads() // first message renames the thread
 }
 

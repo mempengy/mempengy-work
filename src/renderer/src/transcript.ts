@@ -8,6 +8,7 @@ export type Request = { call: { id: string; name: string; args: Record<string, u
 
 export type Block =
   | { id: number; kind: 'user'; text: string; attachments?: Attachment[] }
+  | { id: number; kind: 'model_change'; from: string; to: string }
   | { id: number; kind: 'text'; text: string; streaming: boolean }
   | { id: number; kind: 'tool'; callId: string; name: string; args: Record<string, unknown>; state: 'running' | 'done' | 'error' | 'waiting'; output?: string; sub: boolean }
   | { id: number; kind: 'plan'; todos: Todo[] }
@@ -93,6 +94,10 @@ export function applyEvent(prev: TState, ev: AgentEvent): TState {
   switch (ev.type) {
     case 'run_start':
       s.status = 'running'
+      break
+    case 'model_change':
+      closeText(s)
+      s.blocks.push({ id: id(), kind: 'model_change', from: ev.from, to: ev.to })
       break
     case 'usage':
       s.usage = { input: ev.input, limit: ev.limit }

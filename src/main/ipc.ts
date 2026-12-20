@@ -380,11 +380,16 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
       if (!settings.activeModel) return fail(e, threadId, 'No model yet. Connect a provider in Settings.')
       const opts = runOpts(e, threadId)
       if (!opts) return
+      const model = opts.model
       const files = attachments.resolve(atts)
       const checkpointId = agent.latestCheckpointId(threadId)
+      const previousModel = threads.get(threadId)?.model
+      if (previousModel && previousModel !== model) {
+        threads.setModel(threadId, model)
+        emitter(e, threadId)({ type: 'model_change', from: previousModel, to: model })
+      }
       threads.appendUser(threadId, text, files, checkpointId)
       const emit = emitter(e, threadId)
-      const model = settings.activeModel
       // The first exchange of a thread gets a written title once the reply is in (once per thread per session).
       const sideChatTitle = threads.sideChatTitlePending(threadId)
       const wantsTitle = !titled.has(threadId) && (threads.untitled(threadId) || sideChatTitle)
