@@ -3,16 +3,14 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import type { ProjectInfo, ProjectPatch, WorkspaceInfo, WorkspaceTree } from '../shared/ipc'
+import { migrate, type Migration } from './migrations'
 
 const toProject = (r: any): ProjectInfo => ({ id: r.id, workspaceId: r.workspace_id, name: r.name, instructions: r.instructions ?? '', folderPath: r.folder_path ?? null, createdAt: r.created_at })
 const clean = (n: string, fallback: string) => n.trim().slice(0, 80) || fallback
 
-/**
- * Workspaces hold projects; projects hold chats. A project needs no folder: its files live in app storage unless the
- * user links one. A chat outside any project gets a scratch directory of its own.
- */
-export class ProjectStore {
-  constructor(private db: DatabaseSync, private dataDir: string) {
+/** Step 1 is safe on databases made before versioning. */
+const PROJECT_MIGRATIONS: Migration[] = [
+  (db) => {
     db.exec(`
       CREATE TABLE IF NOT EXISTS workspaces (id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS projects (
@@ -20,6 +18,16 @@ export class ProjectStore {
         name TEXT NOT NULL, instructions TEXT NOT NULL DEFAULT '', folder_path TEXT, created_at INTEGER NOT NULL
       );
     `)
+  }
+]
+
+/**
+ * Workspaces hold projects; projects hold chats. A project needs no folder: its files live in app storage unless the
+ * user links one. A chat outside any project gets a scratch directory of its own.
+ */
+export class ProjectStore {
+  constructor(private db: DatabaseSync, private dataDir: string) {
+    migrate(db, 'projects', PROJECT_MIGRATIONS)
     this.migrate()
     this.backfillWorkspaceIds()
   }

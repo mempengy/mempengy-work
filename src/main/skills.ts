@@ -8,6 +8,7 @@ import { promisify } from 'node:util'
 import { parseSkillMetadata } from 'deepagents'
 import type { GithubSkillPreview, SkillInfo } from '../shared/ipc'
 import { PLUGIN_SKILLS_ROUTE, realNet, type Net, type PluginSkill } from './plugins'
+import { readJson, writeJson } from './json-file'
 
 /** Where the agent sees skills: user ones through a route into app data, project ones inside the workspace. */
 export const USER_SKILLS_ROUTE = '/skills/user/'
@@ -98,12 +99,8 @@ export class SkillStore {
     this.githubDir = join(userDir, 'github')
     this.githubFile = join(userDir, 'github-sources.json')
     mkdirSync(this.githubDir, { recursive: true })
-    try {
-      const data = JSON.parse(readFileSync(this.githubFile, 'utf8'))
-      this.githubSources = data && typeof data === 'object' && !Array.isArray(data) ? data : {}
-    } catch {
-      this.githubSources = {}
-    }
+    const data = readJson<any>(this.githubFile, {})
+    this.githubSources = data && typeof data === 'object' && !Array.isArray(data) ? data : {}
   }
 
   private scan(dir: string, source: 'user' | 'project' | 'github'): SkillInfo[] {
@@ -311,15 +308,13 @@ export class SkillStore {
     cpSync(staged.skillDir, dest, { recursive: true, dereference: false })
     const previous = this.githubSources[dir]
     this.githubSources[dir] = { ...staged.source, installedAt: Date.now() }
-    const tmp = `${this.githubFile}.tmp`
     try {
-      writeFileSync(tmp, JSON.stringify(this.githubSources, null, 2))
-      renameSync(tmp, this.githubFile)
+      writeJson(this.githubFile, this.githubSources, { pretty: true })
     } catch (e) {
       rmSync(dest, { recursive: true, force: true })
       if (previous) this.githubSources[dir] = previous
       else delete this.githubSources[dir]
-      rmSync(tmp, { force: true })
+      rmSync(`${this.githubFile}.tmp`, { force: true })
       throw e
     }
     rmSync(staged.dir, { recursive: true, force: true })
@@ -358,9 +353,7 @@ export class SkillStore {
     rmSync(dir, { recursive: true, force: true })
     if (id.startsWith('github:')) {
       delete this.githubSources[id.slice('github:'.length)]
-      const tmp = `${this.githubFile}.tmp`
-      writeFileSync(tmp, JSON.stringify(this.githubSources, null, 2))
-      renameSync(tmp, this.githubFile)
+      writeJson(this.githubFile, this.githubSources, { pretty: true })
     }
     this.setDisabled(this.getDisabled().filter((x) => x !== id))
     this.changed.emit()

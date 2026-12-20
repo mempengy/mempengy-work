@@ -1,9 +1,10 @@
 import type { DatabaseSync } from 'node:sqlite'
 import type { Comment } from '../shared/ipc'
+import { columnsOf, migrate, type Migration } from './migrations'
 
-/** Comment threads on a document. Anchored by the quoted text, not by position, so they survive edits and markdown round trips. */
-export class CommentStore {
-  constructor(private db: DatabaseSync) {
+/** Step 1 is safe on databases made before versioning. */
+const COMMENT_MIGRATIONS: Migration[] = [
+  (db) => {
     db.exec(`
       CREATE TABLE IF NOT EXISTS comments (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -15,11 +16,17 @@ export class CommentStore {
       CREATE INDEX IF NOT EXISTS comments_thread ON comments(thread_id, id);
     `)
     // Comments used to belong to the chat's single document; they move to its first (only) document.
-    if (!(db.prepare('PRAGMA table_info(comments)').all() as any[]).some((c) => c.name === 'doc_id')) {
+    if (!columnsOf(db, 'comments').includes('doc_id')) {
       db.exec('ALTER TABLE comments ADD COLUMN doc_id INTEGER NOT NULL DEFAULT 0')
-      const hasDocs = (db.prepare('PRAGMA table_info(artifacts)').all() as any[]).some((c) => c.name === 'id')
-      if (hasDocs) db.exec('UPDATE comments SET doc_id = COALESCE((SELECT MIN(a.id) FROM artifacts a WHERE a.thread_id = comments.thread_id), 0)')
+      if (columnsOf(db, 'artifacts').includes('id')) db.exec('UPDATE comments SET doc_id = COALESCE((SELECT MIN(a.id) FROM artifacts a WHERE a.thread_id = comments.thread_id), 0)')
     }
+  }
+]
+
+/** Comment threads on a document. Anchored by the quoted text, not by position, so they survive edits and markdown round trips. */
+export class CommentStore {
+  constructor(private db: DatabaseSync) {
+    migrate(db, 'comments', COMMENT_MIGRATIONS)
   }
 
   private row = (r: any): Comment => ({ id: r.id, docId: r.doc_id, parentId: r.parent_id, quote: r.quote, body: r.body, author: r.author, resolved: !!r.resolved, createdAt: r.created_at })

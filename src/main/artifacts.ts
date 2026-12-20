@@ -5,20 +5,64 @@ const KEEP_VERSIONS = 50
 
 /** The first level-1 heading, if any: the document's name follows it as the user or agent edits. */
 import { pendingCount } from '../shared/outline'
+import { migrate, type Migration } from './migrations'
 export const headingOf = (md: string) => md.match(/^#\s+(.+?)\s*#*\s*$/m)?.[1]?.trim()
 
 const toKind = (k: unknown): ArtifactKind => (k === 'flow' || k === 'a2ui' || k === 'html' ? k : 'doc')
 
 const toArtifact = (r: any): Artifact => ({ id: r.id, kind: toKind(r.kind), title: r.title, markdown: r.markdown, version: r.version, updatedAt: r.updated_at })
 
-/**
- * The documents of a chat. The agent writes them through tools; the user edits them in BlockNote and the editor
- * saves back as markdown. Each agent write first stores the previous text as a version. Every method that takes a
- * doc id also checks it belongs to the chat, so one chat can never reach another's documents.
- */
-export class ArtifactStore {
-  constructor(private db: DatabaseSync) {
-    this.migrate()
+/** From the first design (one document per chat, keyed by thread) to many documents with their own ids. */
+function legacyToMultiDoc(db: DatabaseSync) {
+  const cols = (t: string) => (db.prepare(`PRAGMA table_info(${t})`).all() as any[]).map((c) => c.name)
+  const old = cols('artifacts')
+  if (!old.length) return
+  if (old.includes('id')) {
+    if (!old.includes('kind')) db.exec("ALTER TABLE artifacts ADD COLUMN kind TEXT NOT NULL DEFAULT 'doc'")
+    return
+  }
+  db.exec('PRAGMA foreign_keys = OFF')
+  db.exec('BEGIN')
+  try {
+    db.exec(`
+      ALTER TABLE artifacts RENAME TO artifacts_old;
+      CREATE TABLE artifacts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+        title TEXT NOT NULL, markdown TEXT NOT NULL, version INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+        user_edited INTEGER NOT NULL DEFAULT 0,
+        kind TEXT NOT NULL DEFAULT 'doc'
+      );
+      INSERT INTO artifacts (thread_id, title, markdown, version, updated_at, user_edited)
+        SELECT thread_id, title, markdown, version, updated_at, ${old.includes('user_edited') ? 'user_edited' : '0'} FROM artifacts_old;
+    `)
+    if (cols('artifact_versions').length && !cols('artifact_versions').includes('doc_id')) {
+      db.exec(`
+        ALTER TABLE artifact_versions RENAME TO artifact_versions_old;
+        CREATE TABLE artifact_versions (
+          id INTEGER PRIMARY KEY AUTOINCREMENT, doc_id INTEGER NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE,
+          version INTEGER NOT NULL, title TEXT NOT NULL, markdown TEXT NOT NULL, at INTEGER NOT NULL
+        );
+        INSERT INTO artifact_versions (doc_id, version, title, markdown, at)
+          SELECT (SELECT a.id FROM artifacts a WHERE a.thread_id = v.thread_id), v.version, v.title, v.markdown, v.at
+          FROM artifact_versions_old v WHERE EXISTS (SELECT 1 FROM artifacts a WHERE a.thread_id = v.thread_id) ORDER BY v.id;
+        DROP TABLE artifact_versions_old;
+      `)
+    }
+    db.exec('DROP TABLE artifacts_old')
+    db.exec('COMMIT')
+  } catch (e) {
+    db.exec('ROLLBACK')
+    throw e
+  } finally {
+    db.exec('PRAGMA foreign_keys = ON')
+  }
+}
+
+/** Step 1 is safe on databases made before versioning. */
+const ARTIFACT_MIGRATIONS: Migration[] = [
+  (db) => {
+    legacyToMultiDoc(db)
     db.exec(`
       CREATE TABLE IF NOT EXISTS artifacts (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -35,52 +79,16 @@ export class ArtifactStore {
       CREATE INDEX IF NOT EXISTS artifact_versions_doc ON artifact_versions(doc_id, id);
     `)
   }
+]
 
-  /** From the first design (one document per chat, keyed by thread) to many documents with their own ids. */
-  private migrate() {
-    const cols = (t: string) => (this.db.prepare(`PRAGMA table_info(${t})`).all() as any[]).map((c) => c.name)
-    const old = cols('artifacts')
-    if (!old.length) return
-    if (old.includes('id')) {
-      if (!old.includes('kind')) this.db.exec("ALTER TABLE artifacts ADD COLUMN kind TEXT NOT NULL DEFAULT 'doc'")
-      return
-    }
-    this.db.exec('PRAGMA foreign_keys = OFF')
-    this.db.exec('BEGIN')
-    try {
-      this.db.exec(`
-        ALTER TABLE artifacts RENAME TO artifacts_old;
-        CREATE TABLE artifacts (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
-          title TEXT NOT NULL, markdown TEXT NOT NULL, version INTEGER NOT NULL, updated_at INTEGER NOT NULL,
-          user_edited INTEGER NOT NULL DEFAULT 0,
-          kind TEXT NOT NULL DEFAULT 'doc'
-        );
-        INSERT INTO artifacts (thread_id, title, markdown, version, updated_at, user_edited)
-          SELECT thread_id, title, markdown, version, updated_at, ${old.includes('user_edited') ? 'user_edited' : '0'} FROM artifacts_old;
-      `)
-      if (cols('artifact_versions').length && !cols('artifact_versions').includes('doc_id')) {
-        this.db.exec(`
-          ALTER TABLE artifact_versions RENAME TO artifact_versions_old;
-          CREATE TABLE artifact_versions (
-            id INTEGER PRIMARY KEY AUTOINCREMENT, doc_id INTEGER NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE,
-            version INTEGER NOT NULL, title TEXT NOT NULL, markdown TEXT NOT NULL, at INTEGER NOT NULL
-          );
-          INSERT INTO artifact_versions (doc_id, version, title, markdown, at)
-            SELECT (SELECT a.id FROM artifacts a WHERE a.thread_id = v.thread_id), v.version, v.title, v.markdown, v.at
-            FROM artifact_versions_old v WHERE EXISTS (SELECT 1 FROM artifacts a WHERE a.thread_id = v.thread_id) ORDER BY v.id;
-          DROP TABLE artifact_versions_old;
-        `)
-      }
-      this.db.exec('DROP TABLE artifacts_old')
-      this.db.exec('COMMIT')
-    } catch (e) {
-      this.db.exec('ROLLBACK')
-      throw e
-    } finally {
-      this.db.exec('PRAGMA foreign_keys = ON')
-    }
+/**
+ * The documents of a chat. The agent writes them through tools; the user edits them in BlockNote and the editor
+ * saves back as markdown. Each agent write first stores the previous text as a version. Every method that takes a
+ * doc id also checks it belongs to the chat, so one chat can never reach another's documents.
+ */
+export class ArtifactStore {
+  constructor(private db: DatabaseSync) {
+    migrate(db, 'artifacts', ARTIFACT_MIGRATIONS)
   }
 
   list(threadId: string): ArtifactSummary[] {

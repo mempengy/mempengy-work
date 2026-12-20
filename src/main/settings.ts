@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import type { CustomProvider, ModelEntry, ProviderId, PublicSettings, SearchProviderId, SettingsPatch } from '../shared/ipc'
 import { PROVIDERS, SEARCH_PROVIDERS } from '../shared/ipc'
 import type { PermissionMode, SandboxConfig } from '../shared/events'
+import { readJson, writeAtomic } from './json-file'
 
 /** Encrypts secrets at rest. Electron's safeStorage (macOS Keychain) in the app; swappable in tests. */
 export interface Cipher {
@@ -51,12 +52,6 @@ const DEFAULTS: Stored = {
   disabledSkills: []
 }
 
-function atomicWrite(file: string, data: string, mode?: number) {
-  const tmp = file + '.tmp'
-  writeFileSync(tmp, data, { mode })
-  renameSync(tmp, file)
-}
-
 export class Settings {
   /** Credentials, providers and model lists: what the agent's models are made from. */
   readonly changed = new Changed()
@@ -73,18 +68,10 @@ export class Settings {
     mkdirSync(dir, { recursive: true })
     this.sFile = join(dir, 'settings.json')
     this.kFile = join(dir, 'secrets.json')
-    const raw = this.read<Partial<Stored>>(this.sFile, {})
+    const raw = readJson<Partial<Stored>>(this.sFile, {})
     this.data = { ...DEFAULTS, ...raw, sandbox: { ...DEFAULTS.sandbox, ...(raw.sandbox ?? {}) } }
-    this.secrets = this.read(this.kFile, {})
+    this.secrets = readJson(this.kFile, {})
     this.normalize()
-  }
-
-  private read<T>(file: string, fallback: T): T {
-    try {
-      return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : fallback
-    } catch {
-      return fallback
-    }
   }
 
   /** A model is offered only while its provider is connected (has a key; Ollama needs none; customs must exist too). The active model must be one of them. */
@@ -130,7 +117,7 @@ export class Settings {
   }
 
   private save() {
-    atomicWrite(this.sFile, JSON.stringify(this.data, null, 2))
+    writeAtomic(this.sFile, JSON.stringify(this.data, null, 2))
   }
 
   /** Main-process only. Never forwarded to the renderer. */
@@ -171,12 +158,12 @@ export class Settings {
     const k = key.trim()
     if (!k) throw new Error('Empty key')
     this.secrets[`search:${p}`] = this.cipher.encrypt(k)
-    atomicWrite(this.kFile, JSON.stringify(this.secrets), 0o600)
+    writeAtomic(this.kFile, JSON.stringify(this.secrets), 0o600)
     return this.public()
   }
   clearSearchKey(p: SearchProviderId) {
     delete this.secrets[`search:${p}`]
-    atomicWrite(this.kFile, JSON.stringify(this.secrets), 0o600)
+    writeAtomic(this.kFile, JSON.stringify(this.secrets), 0o600)
     return this.public()
   }
   setSearch(patch: { provider?: SearchProviderId; searxngUrl?: string }) {
@@ -258,14 +245,14 @@ export class Settings {
     const k = key.trim()
     if (!k) throw new Error('Empty key')
     this.secrets[p] = this.cipher.encrypt(k)
-    atomicWrite(this.kFile, JSON.stringify(this.secrets), 0o600)
+    writeAtomic(this.kFile, JSON.stringify(this.secrets), 0o600)
     this.changed.emit()
     return this.public()
   }
 
   clearKey(p: ProviderId) {
     delete this.secrets[p]
-    atomicWrite(this.kFile, JSON.stringify(this.secrets), 0o600)
+    writeAtomic(this.kFile, JSON.stringify(this.secrets), 0o600)
     this.normalize() // its models go with it
     this.save()
     this.changed.emit()
@@ -293,7 +280,7 @@ export class Settings {
     if (!k) throw new Error('Empty key')
     const id = `custom-${randomBytes(6).toString('hex')}`
     this.secrets[id] = this.cipher.encrypt(k)
-    atomicWrite(this.kFile, JSON.stringify(this.secrets), 0o600)
+    writeAtomic(this.kFile, JSON.stringify(this.secrets), 0o600)
     this.data.customProviders = [...this.data.customProviders, { id, name: n, baseUrl: url }]
     this.normalize()
     this.save()
@@ -305,7 +292,7 @@ export class Settings {
   removeCustomProvider(id: string) {
     this.data.customProviders = this.data.customProviders.filter((c) => c.id !== id)
     delete this.secrets[id]
-    atomicWrite(this.kFile, JSON.stringify(this.secrets), 0o600)
+    writeAtomic(this.kFile, JSON.stringify(this.secrets), 0o600)
     this.normalize()
     this.save()
     this.changed.emit()

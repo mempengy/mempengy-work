@@ -3,6 +3,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import { auth, extractWWWAuthenticateParams, OAuthError, OAuthErrorCode, UnauthorizedError, type AuthProvider, type OAuthClientMetadata, type OAuthClientProvider, type OAuthDiscoveryState } from '@modelcontextprotocol/client'
 import type { Cipher } from '../settings'
+import { writeAtomic } from '../json-file'
 
 /** How a remote server is authenticated, beyond plain headers. */
 export type McpAuth =
@@ -72,9 +73,7 @@ export class OAuthStore {
 
   private save() {
     if (!this.cipher.available()) return
-    const tmp = this.file + '.tmp'
-    writeFileSync(tmp, this.cipher.encrypt(JSON.stringify(this.data)), { mode: 0o600 })
-    renameSync(tmp, this.file)
+    writeAtomic(this.file, this.cipher.encrypt(JSON.stringify(this.data)), 0o600)
   }
 }
 

@@ -6,6 +6,7 @@ import { MultiServerMCPClient } from '@langchain/mcp-adapters'
 import type { McpServerInfo, McpServerInput } from '../../shared/ipc'
 import type { Cipher } from '../settings'
 import { listenForCallback, OAUTH_PORT, OAuthStore, PengyOAuthProvider, type McpAuth } from './mcp-auth'
+import { writeJson } from '../json-file'
 
 /** One server in `mcp.json`, in the same shape other MCP clients use: a local command, or a URL. */
 export type McpServerConfig = { command: string; args?: string[]; env?: Record<string, string> } | { url: string; headers?: Record<string, string>; auth?: McpAuth }
@@ -133,9 +134,7 @@ export class McpManager {
   }
 
   private write(servers: Record<string, McpServerConfig>) {
-    const tmp = this.file + '.tmp'
-    writeFileSync(tmp, JSON.stringify({ mcpServers: servers }, null, 2), { mode: 0o600 }) // may hold tokens
-    renameSync(tmp, this.file)
+    writeJson(this.file, { mcpServers: servers }, { pretty: true, mode: 0o600 }) // may hold tokens
   }
 
   /** What the interface may show: where each server points, and which env/header names are set, never their values. */

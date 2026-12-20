@@ -2,6 +2,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { z } from 'zod'
 import { tool } from 'langchain'
 import type { MemoryNote } from '../shared/ipc'
+import { readJson, writeJson } from './json-file'
 
 export const MAX_NOTES = 100
 export const MAX_NOTE = 400
@@ -10,16 +11,11 @@ export const MAX_NOTE = 400
 export class MemoryStore {
   private notes: MemoryNote[] = []
   constructor(private file: string) {
-    try {
-      const raw = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : []
-      if (Array.isArray(raw)) this.notes = raw.filter((n) => n && typeof n.id === 'number' && typeof n.text === 'string').slice(0, MAX_NOTES)
-    } catch {
-      this.notes = []
-    }
+    const raw = readJson<any>(file, [])
+    if (Array.isArray(raw)) this.notes = raw.filter((n) => n && typeof n.id === 'number' && typeof n.text === 'string').slice(0, MAX_NOTES)
   }
   private save() {
-    writeFileSync(this.file + '.tmp', JSON.stringify(this.notes), { mode: 0o600 })
-    renameSync(this.file + '.tmp', this.file)
+    writeJson(this.file, this.notes, { mode: 0o600 })
   }
   list(): MemoryNote[] {
     return [...this.notes]

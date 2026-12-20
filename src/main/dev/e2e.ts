@@ -1,20 +1,20 @@
-import { askTools } from './agent/ask-tools'
+import { askTools } from '../agent/ask-tools'
 // Dev only (PENGY_SPIKE=e2e): one real task against the user's connected model, in a throwaway workspace.
 // Uses the real settings and Keychain-encrypted keys. Never prints keys. Auto-approves tool calls.
 import { BrowserWindow, app, safeStorage } from 'electron'
 import { existsSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { AgentService } from './agent/service'
-import { resolveModel } from './agent/models'
-import { Settings } from './settings'
-import { ThreadStore } from './db'
-import { ArtifactStore } from './artifacts'
-import { CommentStore } from './comments'
-import { BrowserManager } from './browser/manager'
-import { browserTools } from './browser/tools'
-import { artifactTools } from './agent/artifact-tools'
-import type { AgentEvent } from '../shared/events'
+import { AgentService } from '../agent/service'
+import { resolveModel } from '../agent/models'
+import { Settings } from '../settings'
+import { ThreadStore } from '../db'
+import { ArtifactStore } from '../artifacts'
+import { CommentStore } from '../comments'
+import { BrowserManager } from '../browser/manager'
+import { browserTools } from '../browser/tools'
+import { artifactTools } from '../agent/artifact-tools'
+import type { AgentEvent } from '../../shared/events'
 
 export async function runE2e() {
   const settings = new Settings(app.getPath('userData'), {
@@ -59,7 +59,7 @@ export async function runE2e() {
   let content: string | unknown[] = prompt
   const att = process.env['PENGY_E2E_ATTACH']
   if (att) {
-    const { AttachmentStore } = await import('./attachments')
+    const { AttachmentStore } = await import('../attachments')
     const st = new AttachmentStore(mkdtempSync(join(tmpdir(), 'pengy-att-')))
     const bytes = readFileSync(att)
     const a = st.add(att.split('/').pop()!, att.endsWith('.png') ? 'image/png' : 'text/plain', bytes)

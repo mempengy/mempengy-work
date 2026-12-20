@@ -10,6 +10,7 @@ import { promisify } from 'node:util'
 import { parseSkillMetadata } from 'deepagents'
 import type { CatalogPlugin, InstalledPlugin, MarketplaceInfo, PluginPreview, PluginsState } from '../shared/ipc'
 import { parseMcpConfig, type McpServerConfig } from './agent/mcp'
+import { readJson, writeJson } from './json-file'
 
 const run = promisify(execFile)
 
@@ -127,13 +128,7 @@ const inside = (root: string, p: string) => {
   return r === '' || (!r.startsWith('..') && !r.startsWith(sep) && !/^[A-Za-z]:/.test(r))
 }
 
-const readJson = (f: string): any => {
-  try {
-    return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : undefined
-  } catch {
-    return undefined
-  }
-}
+const readOptionalJson = (f: string): any => readJson<any>(f, undefined)
 
 /** `${VAR}` and `${VAR:-default}` from the environment; `${…PLUGIN_ROOT}` is the plugin's own folder. */
 function expand(v: string, root: string, missing: Set<string>): string {
@@ -209,7 +204,7 @@ export class PluginManager {
     mkdirSync(this.installedDir, { recursive: true })
     mkdirSync(this.mpDir, { recursive: true })
     this.file = join(dir, 'state.json')
-    this.state = { marketplaces: [], installed: [], ...(readJson(this.file) ?? {}) }
+    this.state = { marketplaces: [], installed: [], ...(readOptionalJson(this.file) ?? {}) }
   }
 
   get installedRoot() {
@@ -217,9 +212,7 @@ export class PluginManager {
   }
 
   private save() {
-    const tmp = this.file + '.tmp'
-    writeFileSync(tmp, JSON.stringify(this.state, null, 2))
-    renameSync(tmp, this.file)
+    writeJson(this.file, this.state, { pretty: true })
   }
 
   // ---------- fetching ----------
@@ -261,7 +254,7 @@ export class PluginManager {
     if (src.type === 'url') return { cat: this.validCatalog(JSON.parse(await this.net.text(src.url, 5 * 1024 * 1024))) }
     const tree = await this.fetchTree(src.repo, undefined, MAX_MARKETPLACE)
     try {
-      const j = readJson(join(tree.root, '.claude-plugin', 'marketplace.json'))
+      const j = readOptionalJson(join(tree.root, '.claude-plugin', 'marketplace.json'))
       if (!j) throw new Error('No .claude-plugin/marketplace.json in that repository.')
       return { cat: this.validCatalog(j), tree }
     } catch (e) {
@@ -321,7 +314,7 @@ export class PluginManager {
   private entries(name: string): any[] {
     const hit = this.catalogCache.get(name)
     if (hit) return hit
-    const j = readJson(join(this.mpDir, name, 'marketplace.json'))
+    const j = readOptionalJson(join(this.mpDir, name, 'marketplace.json'))
     const c: any[] = Array.isArray(j?.plugins) ? j.plugins.filter((p: any) => p && typeof p.name === 'string' && NAME.test(p.name) && p.source !== undefined) : []
     this.catalogCache.set(name, c)
     return c
@@ -331,7 +324,7 @@ export class PluginManager {
   snapshot(): PluginsState {
     const installed = new Map(this.state.installed.map((i) => [i.key, i]))
     const marketplaces: MarketplaceInfo[] = this.state.marketplaces.map((m) => {
-      const j = readJson(join(this.mpDir, m.name, 'marketplace.json'))
+      const j = readOptionalJson(join(this.mpDir, m.name, 'marketplace.json'))
       return { name: m.name, source: m.source.type === 'github' ? m.source.repo : m.source.url, description: typeof j?.description === 'string' ? j.description : undefined, owner: authorOf(j?.owner), pluginCount: this.entries(m.name).length, updatedAt: m.updatedAt }
     })
     const catalog: CatalogPlugin[] = []
@@ -402,7 +395,7 @@ export class PluginManager {
 
   /** The skills and connectors inside a plugin folder, as the plugin and its marketplace entry describe them. */
   private contents(dir: string, entry: any, installRoot: string) {
-    const manifest = readJson(join(dir, '.claude-plugin', 'plugin.json')) ?? {}
+    const manifest = readOptionalJson(join(dir, '.claude-plugin', 'plugin.json')) ?? {}
     // Skills: folders named by the entry or manifest, else everything under skills/.
     const declared = [entry?.skills, manifest.skills].flatMap((v) => (Array.isArray(v) ? v : typeof v === 'string' ? [v] : [])).filter((v) => typeof v === 'string')
     const roots = declared.length ? declared : ['./skills']
@@ -435,11 +428,11 @@ export class PluginManager {
       const o = v && typeof v === 'object' ? (v.mcpServers && typeof v.mcpServers === 'object' ? v.mcpServers : v) : {}
       for (const [k, c] of Object.entries(o)) if (c && typeof c === 'object' && ('command' in (c as any) || 'url' in (c as any))) raw[k] = c
     }
-    take(readJson(join(dir, '.mcp.json')))
+    take(readOptionalJson(join(dir, '.mcp.json')))
     for (const v of [manifest.mcpServers, entry?.mcpServers]) {
       if (typeof v === 'string') {
         const f = resolve(dir, v)
-        if (inside(dir, f)) take(readJson(f))
+        if (inside(dir, f)) take(readOptionalJson(f))
       } else take(v)
     }
     const missing = new Set<string>()

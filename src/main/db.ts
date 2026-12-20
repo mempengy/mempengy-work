@@ -6,16 +6,12 @@ import type { AgentEvent } from '../shared/events'
 import type { Attachment } from '../shared/attachments'
 import type { Queue } from '../shared/queue'
 import type { SideChatInfo, SideChatSource, ThreadItem, ThreadRow } from '../shared/ipc'
+import { addColumn, migrate, type Migration } from './migrations'
 
-/** Threads and their transcript. Transcript = user messages + agent events, in order. */
-export class ThreadStore {
-  readonly db: DatabaseSync
-  private pending = new Map<string, { type: 'token' | 'thought'; ns: string[]; task?: string; text: string }>() // coalesced token and reasoning runs
-
-  constructor(path: string) {
-    this.db = new DatabaseSync(path)
-    this.db.exec(`
-      PRAGMA journal_mode = WAL;
+/** The tables of a chat and its transcript. Step 1 is safe on databases made before versioning. */
+const THREAD_MIGRATIONS: Migration[] = [
+  (db) => {
+    db.exec(`
       CREATE TABLE IF NOT EXISTS threads (
         id TEXT PRIMARY KEY, title TEXT NOT NULL, workspace TEXT, model TEXT NOT NULL,
         created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
@@ -37,9 +33,21 @@ export class ThreadStore {
         quote TEXT NOT NULL
       );
     `)
-    if (!(this.db.prepare('PRAGMA table_info(threads)').all() as any[]).some((c) => c.name === 'project_id')) this.db.exec('ALTER TABLE threads ADD COLUMN project_id TEXT')
-    if (!(this.db.prepare('PRAGMA table_info(threads)').all() as any[]).some((c) => c.name === 'parent_thread_id')) this.db.exec('ALTER TABLE threads ADD COLUMN parent_thread_id TEXT')
-    if (!(this.db.prepare('PRAGMA table_info(threads)').all() as any[]).some((c) => c.name === 'workspace_id')) this.db.exec('ALTER TABLE threads ADD COLUMN workspace_id TEXT')
+    addColumn(db, 'threads', 'project_id', 'TEXT')
+    addColumn(db, 'threads', 'parent_thread_id', 'TEXT')
+    addColumn(db, 'threads', 'workspace_id', 'TEXT')
+  }
+]
+
+/** Threads and their transcript. Transcript = user messages + agent events, in order. */
+export class ThreadStore {
+  readonly db: DatabaseSync
+  private pending = new Map<string, { type: 'token' | 'thought'; ns: string[]; task?: string; text: string }>() // coalesced token and reasoning runs
+
+  constructor(path: string) {
+    this.db = new DatabaseSync(path)
+    this.db.exec('PRAGMA journal_mode = WAL')
+    migrate(this.db, 'threads', THREAD_MIGRATIONS)
     this.db.exec('PRAGMA foreign_keys = ON')
   }
 

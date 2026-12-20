@@ -1,6 +1,6 @@
 import { BrowserWindow, app } from 'electron'
 import { createServer } from 'node:http'
-import { BrowserService } from './service'
+import { BrowserService } from '../browser/service'
 
 const PAGE = (body: string) => `<!doctype html><title>Spike</title><body>${body}</body>`
 const pages: Record<string, string> = {

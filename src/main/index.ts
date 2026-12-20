@@ -1,3 +1,4 @@
+import * as dev from './dev'
 import { askTools } from './agent/ask-tools'
 import { AttachmentStore } from './attachments'
 import { app, BrowserWindow, Notification, safeStorage, shell } from 'electron'
@@ -59,7 +60,7 @@ function createWindow(): void {
 
   browser?.destroy()
   browser = new BrowserManager(win, (e) => !win.webContents.isDestroyed() && win.webContents.send('browser:event', e))
-  if (process.env['PENGY_SPIKE'] === 'ipc') void import('./ipc-spike').then((m) => m.runIpcSpike(win))
+  dev.attachToWindow(win)
   win.on('ready-to-show', () => win.show())
   win.webContents.setWindowOpenHandler(({ url }) => {
     shell.openExternal(url)
@@ -71,11 +72,8 @@ function createWindow(): void {
 }
 
 app.whenReady().then(async () => {
-  if (process.env['PENGY_SPIKE'] === 'e2e') return (await import('./e2e-spike')).runE2e()
-  if (process.env['PENGY_SPIKE'] === 'browser-tabs') return (await import('./browser/tabs-spike')).runBrowserTabsSpike()
-  if (process.env['PENGY_SPIKE'] === 'browser') return (await import('./browser/spike')).runBrowserSpike()
-
-  if (process.env['PENGY_SPIKE'] === 'ipc') app.setPath('userData', (await import('node:fs')).mkdtempSync(join((await import('node:os')).tmpdir(), 'pengy-ipc-')))
+  if (await dev.runStandalone()) return
+  dev.isolateUserData()
   const dir = app.getPath('userData')
   const cipher = {
     available: () => safeStorage.isEncryptionAvailable(),

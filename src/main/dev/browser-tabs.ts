@@ -2,8 +2,8 @@
 import { BrowserWindow, app } from 'electron'
 import { createServer } from 'node:http'
 import type { BrowserEvent } from '../../shared/ipc'
-import { BrowserManager, MAX_TABS_PER_TASK } from './manager'
-import { browserTools } from './tools'
+import { BrowserManager, MAX_TABS_PER_TASK } from '../browser/manager'
+import { browserTools } from '../browser/tools'
 
 const PAGE = (title: string, body: string) => `<!doctype html><title>${title}</title><body>${body}</body>`
 
