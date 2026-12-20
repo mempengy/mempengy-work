@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { NodeBackend } from '../../src/main/search/node'
-import { RipgrepBackend, ripgrepWorks, shape } from '../../src/main/search/ripgrep'
+import { bundledRipgrep, RipgrepBackend, ripgrepWorks, shape } from '../../src/main/search/ripgrep'
 import { SearchService } from '../../src/main/search'
 
 function project() {
@@ -21,9 +21,11 @@ function project() {
   return dir
 }
 
-const rg = await ripgrepWorks('rg')
+// The ripgrep that ships with the app, else one on the PATH.
+const rgBin = bundledRipgrep() ?? 'rg'
+const rg = await ripgrepWorks(rgBin)
 
-for (const [name, make] of [['node', () => new NodeBackend()], ...(rg ? [['ripgrep', () => new RipgrepBackend('rg')] as const] : [])] as const) {
+for (const [name, make] of [['node', () => new NodeBackend()], ...(rg ? [['ripgrep', () => new RipgrepBackend(rgBin)] as const] : [])] as const) {
   test(`${name}: finds text, skips .git and node_modules, honors glob`, async () => {
     const root = project()
     const b = make()
@@ -52,7 +54,7 @@ for (const [name, make] of [['node', () => new NodeBackend()], ...(rg ? [['ripgr
 test('a bad regular expression is an error, not an empty result', async () => {
   const root = project()
   await assert.rejects(new NodeBackend().text(root, { pattern: '(' }))
-  if (rg) await assert.rejects(new RipgrepBackend('rg').text(root, { pattern: '(' }))
+  if (rg) await assert.rejects(new RipgrepBackend(rgBin).text(root, { pattern: '(' }))
 })
 
 test('output is capped by matches and marked truncated', () => {
@@ -65,4 +67,8 @@ test('output is capped by matches and marked truncated', () => {
 test('the service falls back to the Node walk when no ripgrep runs', async () => {
   const s = new SearchService(() => ['/definitely/not/rg'])
   assert.equal((await s.backend()).name, 'node')
+})
+
+test('a ripgrep ships with the app on supported machines', () => {
+  assert.ok(bundledRipgrep(), 'run npm install so @vscode/ripgrep-<platform> is present')
 })

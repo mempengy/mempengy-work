@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { createRequire } from 'node:module'
+import { join, sep } from 'node:path'
 import type { FilesQuery, FilesResult, SearchBackend, SearchResult, TextQuery } from './types'
 
 const TIMEOUT_MS = 20_000
@@ -10,11 +11,25 @@ export const DEFAULT_LIMIT = 200
 export const MAX_FILES = 500
 const COMMON = ['--color', 'never', '--no-require-git', '--hidden', '-g', '!.git', '-g', '!node_modules']
 
-/** Where a bundled ripgrep binary would be: next to the app's resources when packaged, in the build folder when developing. */
+/** The binary the `@vscode/ripgrep-<platform>-<arch>` package ships for this machine, found from the app's own folder. */
+function packagedRipgrep(): string | null {
+  const name = process.platform === 'win32' ? 'rg.exe' : 'rg'
+  try {
+    const found = createRequire(join(process.cwd(), 'package.json')).resolve(`@vscode/ripgrep-${process.platform}-${process.arch}/bin/${name}`)
+    // Inside an asar archive a binary cannot run; electron-builder unpacks it next to the archive.
+    const unpacked = found.replace(`app.asar${sep}`, `app.asar.unpacked${sep}`)
+    return [unpacked, found].find((p) => existsSync(p)) ?? null
+  } catch {
+    return null
+  }
+}
+
+/** Where a bundled ripgrep binary would be: next to the app's resources when packaged, else the one from the npm package. */
 export function bundledRipgrep(): string | null {
   const resources = (process as { resourcesPath?: string }).resourcesPath
-  const candidates = [resources && join(resources, 'bin', 'rg'), join(process.cwd(), 'resources', 'bin', 'rg'), join(process.cwd(), 'node_modules', '@vscode', 'ripgrep', 'bin', 'rg')]
-  return candidates.find((p): p is string => !!p && existsSync(p)) ?? null
+  const name = process.platform === 'win32' ? 'rg.exe' : 'rg'
+  const candidates = [resources && join(resources, 'bin', name), join(process.cwd(), 'resources', 'bin', name)]
+  return candidates.find((p): p is string => !!p && existsSync(p)) ?? packagedRipgrep()
 }
 
 const run = (bin: string, args: string[], cwd: string) =>
@@ -50,7 +65,8 @@ export class RipgrepBackend implements SearchBackend {
     if (q.glob) args.push('-g', q.glob)
     args.push('-e', q.pattern, '--', q.path || '.')
     const { stdout } = await run(this.bin, args, root)
-    return shape(stdout, limit, q.context ?? 0)
+    // With an explicit "." ripgrep prefixes every path with "./"; the model and the Node backend use plain relative paths.
+    return shape(stdout.replace(/^\.\//gm, ''), limit, q.context ?? 0)
   }
 
   async files(root: string, q: FilesQuery): Promise<FilesResult> {
