@@ -4,7 +4,7 @@
   "src/main/agent/ask-tools.ts": 1,
   "src/main/agent/checkpointer.ts": 6,
   "src/main/agent/doc-tools.ts": 7,
-  "src/main/agent/documents.ts": 2,
+  "src/main/agent/documents.ts": 1,
   "src/main/agent/job-tools.ts": 6,
   "src/main/agent/mcp.ts": 10,
   "src/main/agent/messages.ts": 4,
@@ -36,7 +36,6 @@
   "src/renderer/src/components/ui/tabs.tsx": 3,
   "src/renderer/src/components/ui/tooltip.tsx": 1,
   "src/renderer/src/dev/fakeBackend.ts": 17,
-  "src/renderer/src/tabs.ts": 2,
   "src/shared/a2ui.ts": 2,
   "src/shared/inline-artifact-links.ts": 3
 }

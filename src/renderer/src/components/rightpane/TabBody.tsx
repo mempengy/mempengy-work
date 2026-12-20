@@ -13,7 +13,15 @@ import { SideChatsList } from './SideChatsList'
 import { SideChatPane } from './SideChatPane'
 
 /** What the pane shows for the active tab. */
-export function TabBody({ tab, threadId, open, dark }: { tab: Tab; threadId: string | null; open: boolean; dark: boolean }) {
+interface TabBodyProps {
+  tab: Tab
+  threadId: string | null
+  /** Whether the pane itself is open. */
+  open: boolean
+  dark: boolean
+}
+
+export function TabBody({ tab, threadId, open, dark }: TabBodyProps) {
   switch (tab.kind) {
     case 'doc':
       return <ArtifactEditor key={tab.id} dark={dark} docId={tab.id} />

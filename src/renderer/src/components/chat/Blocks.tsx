@@ -14,7 +14,16 @@ import { CompactNote } from './CompactNote'
 import { ErrorCard } from './ErrorCard'
 
 /** One non-user block of the transcript. A new block kind that is not handled here fails the build. */
-function BlockContent({ b, status, livePlan, threadId, sideChatIndex }: { b: Exclude<Block, { kind: 'user' }>; status: Status; livePlan: boolean; threadId?: string; sideChatIndex?: number }) {
+interface BlockContentProps {
+  b: Exclude<Block, { kind: 'user' }>
+  status: Status
+  /** This is the latest plan in the transcript, the only one that can still be live. */
+  livePlan: boolean
+  threadId?: string
+  sideChatIndex?: number
+}
+
+function BlockContent({ b, status, livePlan, threadId, sideChatIndex }: BlockContentProps) {
   switch (b.kind) {
     case 'text':
       return <TextBlock b={b} sideChatIndex={sideChatIndex} />
@@ -42,7 +51,15 @@ function BlockContent({ b, status, livePlan, threadId, sideChatIndex }: { b: Exc
 }
 
 /** The blocks of a transcript, folded and drawn. The same view serves the conversation and a sub-agent's read-only trace. */
-export function Blocks({ st, status, onRewind, onFork, threadId }: { st: TState; status: Status; onRewind?: (userIndex: number) => void; onFork?: (userIndex: number, text: string) => void; threadId?: string }) {
+interface BlocksProps {
+  st: TState
+  status: Status
+  onRewind?: (userIndex: number) => void
+  onFork?: (userIndex: number, text: string) => void
+  threadId?: string
+}
+
+export function Blocks({ st, status, onRewind, onFork, threadId }: BlocksProps) {
   const lastPlanId = [...st.blocks].reverse().find((b) => b.kind === 'plan')?.id
   const busy = status === 'running' || status === 'approval'
   const userTotal = st.blocks.filter((b) => b.kind === 'user').length

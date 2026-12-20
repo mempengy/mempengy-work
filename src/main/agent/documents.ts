@@ -1,4 +1,5 @@
 import JSZip from 'jszip'
+import { errorMessage } from '../../shared/errors'
 
 export type DocKind = 'pdf' | 'docx' | 'xlsx' | 'pptx'
 
@@ -144,9 +145,10 @@ export async function extractText(buf: Buffer, kind: DocKind): Promise<string> {
     }
     const zip = await JSZip.loadAsync(buf)
     return kind === 'docx' ? await docx(zip) : kind === 'pptx' ? await pptx(zip) : await xlsx(zip)
-  } catch (e: any) {
-    if (/too large|not a /i.test(String(e?.message))) throw e
-    throw new Error(`Could not open this ${kind} file (${String(e?.message ?? e).slice(0, 120)}). It may be damaged or password protected.`)
+  } catch (e) {
+    const reason = errorMessage(e)
+    if (/too large|not a /i.test(reason)) throw e
+    throw new Error(`Could not open this ${kind} file (${reason.slice(0, 120)}). It may be damaged or password protected.`)
   }
 }
 

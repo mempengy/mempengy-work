@@ -1,8 +1,11 @@
 import { signal } from '@preact/signals'
 import { assertNever } from '../../shared/assert-never'
+import { isRecord } from '../../shared/guards'
 
 /** What the right pane can show. Documents exist whether or not they are open; a tab is just a view of one. */
 export type Tab = { kind: 'doc'; id: number } | { kind: 'flow'; id: number } | { kind: 'a2ui'; id: number } | { kind: 'html'; id: number } | { kind: 'browser'; id: string; url?: string; title?: string } | { kind: 'files' } | { kind: 'jobs' } | { kind: 'sideChats' } | { kind: 'sideChat'; id: string; title?: string } | { kind: 'file'; id: string } | { kind: 'trace'; id: string }
+type BrowserTab = Extract<Tab, { kind: 'browser' }>
+
 export function keyOf(t: Tab): string {
   switch (t.kind) {
     case 'files':
@@ -97,12 +100,13 @@ export const layouts = signal<Record<string, Layout>>({})
  * Layouts saved by older versions: the tag was called `k`, and before there were several browser tabs a
  * browser tab had no id. Entries without any tag would draw an empty tab, so they come back as null.
  */
-function migrateTab(raw: any): Tab | null {
-  if (!raw || typeof raw !== 'object') return null
+function migrateTab(raw: unknown): Tab | null {
+  if (!isRecord(raw)) return null
   const { k, ...rest } = raw
-  const tab = typeof raw.kind === 'string' ? raw : typeof k === 'string' ? { ...rest, kind: k } : null
-  if (!tab) return null
-  return tab.kind === 'browser' && !tab.id ? { ...tab, id: 'legacy' } : tab
+  const tagged = typeof raw.kind === 'string' ? raw : typeof k === 'string' ? { ...rest, kind: k } : null
+  if (!tagged) return null
+  const tab = tagged.kind === 'browser' && !tagged.id ? { ...tagged, id: 'legacy' } : tagged
+  return tab as Tab // only the tag is checked: a layout is the app's own earlier save, not outside input
 }
 const isTab = (t: Tab | null): t is Tab => t !== null
 
@@ -153,11 +157,11 @@ export function updateSideChatTitle(thread: string, id: string, title: string) {
 }
 /** Remember a browser tab's latest URL and title, so it can be reopened and labelled. */
 export function patchBrowser(thread: string, id: string, patch: { url?: string; title?: string }) {
-  const hit = (t: Tab) => t.kind === 'browser' && t.id === id
+  const isThisTab = (t: Tab): t is BrowserTab => t.kind === 'browser' && t.id === id
   const l = layoutOf(thread)
-  const cur = [...l.open, ...l.closed].find(hit) as Extract<Tab, { kind: 'browser' }> | undefined
+  const cur = [...l.open, ...l.closed].find(isThisTab)
   if (!cur || ((patch.url === undefined || patch.url === cur.url) && (patch.title === undefined || patch.title === cur.title))) return
-  const apply = (t: Tab): Tab => (hit(t) ? { ...(t as any), ...patch } : t)
+  const apply = (t: Tab): Tab => (isThisTab(t) ? { ...t, ...patch } : t)
   update(thread, (l) => ({ ...l, open: l.open.map(apply), closed: l.closed.map(apply) }))
 }
 
