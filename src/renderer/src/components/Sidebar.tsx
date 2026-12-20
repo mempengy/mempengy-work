@@ -215,19 +215,25 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
             <Button class="w-full justify-start" variant="outline" onClick={() => void newThread()}>
               <Plus size={14} /> New chat
             </Button>
-            <div class="flex h-8 items-center gap-2 rounded-md border bg-card px-2.5 text-muted-foreground">
-              <Search size={13} />
-              <span class="text-[13px]">Search</span>
-              <kbd class="ml-auto rounded border px-1 font-mono text-[10px]">⌘K</kbd>
+            <div class="space-y-1">
+              <button
+                type="button"
+                class="flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-[13px] text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
+                onClick={() => {}}
+              >
+                <Search size={13} />
+                <span>Search</span>
+                <kbd class="ml-auto rounded border px-1 font-mono text-[10px]">⌘K</kbd>
+              </button>
+              <button
+                class={cn('flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-[13px] transition-colors', appPage.value === 'plugins' ? 'bg-accent font-medium text-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground')}
+                aria-current={appPage.value === 'plugins' ? 'page' : undefined}
+                onClick={() => (appPage.value = 'plugins')}
+              >
+                <Puzzle size={13} />
+                <span>Plugins</span>
+              </button>
             </div>
-            <button
-              class={cn('flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-[13px] transition-colors', appPage.value === 'plugins' ? 'bg-accent font-medium text-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground')}
-              aria-current={appPage.value === 'plugins' ? 'page' : undefined}
-              onClick={() => (appPage.value = 'plugins')}
-            >
-              <Puzzle size={13} />
-              <span>Plugins</span>
-            </button>
           </div>
 
           <Menu>
