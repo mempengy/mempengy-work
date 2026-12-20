@@ -1,7 +1,7 @@
 import * as dev from './dev'
 import { askTools } from './agent/ask-tools'
 import { AttachmentStore } from './attachments'
-import { app, BrowserWindow, Notification, safeStorage, shell } from 'electron'
+import { app, BrowserWindow, Notification, safeStorage, screen, shell } from 'electron'
 import { join } from 'node:path'
 import { AgentService } from './agent/service'
 import { resolveModel } from './agent/models'
@@ -45,9 +45,12 @@ let mcpManager: McpManager | undefined
 let pluginManager: PluginManager | undefined
 
 function createWindow(): void {
+  const { x, y, width, height } = screen.getPrimaryDisplay().workArea
   const win = new BrowserWindow({
-    width: 1440,
-    height: 900,
+    x,
+    y,
+    width,
+    height,
     minWidth: 420,
     minHeight: 600,
     show: false,

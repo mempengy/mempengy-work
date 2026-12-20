@@ -77,7 +77,7 @@ export function Blocks({ st, status, onRewind, onFork, threadId }: BlocksProps) 
         if (b.kind === 'approval' && b.status === 'approved') return null
         if (b.kind === 'user') {
           const idx = ++userIdx
-          return <UserMsg key={b.id} id={b.id} text={b.text} attachments={b.attachments} busy={busy} sideChatIndex={idx} onRewind={onRewind ? () => onRewind(idx) : undefined} onFork={onFork ? () => onFork(idx, b.text) : undefined} />
+          return <UserMsg key={b.id} id={b.id} text={b.text} attachments={b.attachments} at={b.at} busy={busy} sideChatIndex={idx} onRewind={onRewind ? () => onRewind(idx) : undefined} onFork={onFork ? () => onFork(idx, b.text) : undefined} />
         }
         const content = <BlockContent b={b} status={status} livePlan={b.id === lastPlanId} threadId={threadId} sideChatIndex={sideChatIndex} />
         return <div key={b.id} class="contents" data-side-chat-index={sideChatIndex} data-side-chat-label={sideChatLabel}>{content}</div>

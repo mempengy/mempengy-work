@@ -9,7 +9,7 @@ export type Todo = { content: string; status: 'pending' | 'in_progress' | 'compl
 export type Request = { call: { id: string; name: string; args: Record<string, unknown> }; allowed: string[]; description?: string }
 
 export type Block =
-  | { id: number; kind: 'user'; text: string; attachments?: Attachment[] }
+  | { id: number; kind: 'user'; text: string; attachments?: Attachment[]; at?: number }
   | { id: number; kind: 'model_change'; from: string; to: string }
   | { id: number; kind: 'text'; text: string; streaming: boolean }
   | { id: number; kind: 'tool'; callId: string; name: string; args: Record<string, unknown>; state: 'running' | 'done' | 'error' | 'waiting'; output?: string; sub: boolean }
@@ -246,7 +246,7 @@ export function applyEvent(prev: TState, ev: AgentEvent, at: number = Date.now()
 export function applyUser(prev: TState, text: string, attachments?: Attachment[], at: number = Date.now()): TState {
   const s: TState = { ...prev, blocks: prev.blocks.map((b) => ({ ...b }) as Block) }
   closeText(s, at)
-  s.blocks.push({ id: ++s.seq, kind: 'user', text, attachments: attachments?.length ? attachments : undefined })
+  s.blocks.push({ id: ++s.seq, kind: 'user', text, attachments: attachments?.length ? attachments : undefined, at })
   s.status = 'running'
   return s
 }
