@@ -15,6 +15,10 @@ import { toolNudges } from './nudges'
 import { EXPLORER, onlyTools, READ_TOOLS, REVIEWER, withoutTools } from './subagents'
 import { ignoredArguments } from './arg-check'
 import { runNotes } from './run-notes'
+import { clearOldResults, CLEAR_AT, KEEP_RECENT, STEP } from './clear-results'
+import { loopGuard } from './loop-guard'
+import { runBudget } from './run-budget'
+import { countTokensApproximately } from 'langchain'
 import { diagnosticsMiddleware, type DiagnosticsDeps } from './diagnostics-middleware'
 import { codingPrompt, RESEARCHER, systemPrompt } from './prompts'
 import { streamSummaries } from './summaries'
@@ -46,6 +50,8 @@ export interface AgentBlueprint {
   checkpointer: BaseCheckpointSaver
   /** Where summarized history and oversized tool results are kept: app data, never the user's workspace. */
   spillDir?: string
+  /** Tokens one run may use before it asks whether to go on. Defaults to `RUN_TOKEN_BUDGET`. */
+  runBudget?: number
   /** Where user skills and plugins live, for the routes the agent reads them through. */
   userSkillsDir?: string
   pluginsDir?: string
@@ -67,6 +73,26 @@ function backendFor(b: AgentBlueprint) {
   if (b.userSkillsDir && b.skillSources.some((p) => p.startsWith(USER_SKILLS_ROUTE))) routes[USER_SKILLS_ROUTE] = new FilesystemBackend({ rootDir: b.userSkillsDir, virtualMode: true })
   if (b.pluginsDir && b.skillSources.some((p) => p.startsWith(PLUGIN_SKILLS_ROUTE))) routes[PLUGIN_SKILLS_ROUTE] = new FilesystemBackend({ rootDir: b.pluginsDir, virtualMode: true })
   return Object.keys(routes).length ? new ProjectBackend(workspace, routes) : workspace
+}
+
+/**
+ * The summarizer, with old tool results cleared first. It sits in the summarizer's own place in the stack, so what it measures against
+ * its trigger is the history after clearing: most long runs then never need a summary, and one that does has less to read.
+ */
+function withClearedResults<T extends { wrapModelCall?: (request: never, handler: never) => unknown }>(summarization: T, limit: number): T {
+  const inner = summarization.wrapModelCall as ((request: unknown, handler: unknown) => unknown) | undefined
+  if (!inner) return summarization
+  return {
+    ...summarization,
+    wrapModelCall: (request: { messages?: Parameters<typeof clearOldResults>[0] }, handler: unknown) => {
+      const messages = request.messages ?? []
+      if (messages.length > KEEP_RECENT + STEP && countTokensApproximately(messages as never) >= limit * CLEAR_AT) {
+        const cleared = clearOldResults(messages)
+        if (cleared !== messages) return inner.call(summarization, { ...request, messages: cleared }, handler)
+      }
+      return inner.call(summarization, request, handler)
+    }
+  }
 }
 
 /** Builds the deep agent for one set of inputs: its files, tools, planning, summarizing, researcher and permissions. */
@@ -94,6 +120,10 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
       ...(mode === 'code' ? [toolNudges()] : []),
       // Notes on the result of a call: ran unsandboxed, changed code not yet reviewed, too many lookups in a row.
       ...(mode === 'code' ? [runNotes()] : []),
+      // The same call giving the same result again and again, with nothing changed: a note, then a refusal.
+      ...(mode === 'code' ? [loopGuard()] : []),
+      // A long run asks before it goes past its token ceiling.
+      ...(mode === 'code' ? [runBudget(b.runBudget)] : []),
       // createDeepAgent does not add this itself (deepagents 1.17.3 only does for Codex profiles), so write_todos needs it here.
       todoListMiddleware(),
       // Code chats can be put in plan mode: the guard refuses changes while the chat's flag is on.
@@ -101,7 +131,7 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
       // Edited source files are checked in the sandbox, only where the chat may run commands without asking.
       ...(mode === 'code' && b.diagnostics ? [diagnosticsMiddleware({ ...b.diagnostics, allowed: (id) => b.permission !== 'ask' || !!b.allowedCommands?.(id).includes('run_checks') })] : []),
       // Same name as the built-in one, so this replaces it with limits that fit the model.
-      createSummarizationMiddleware({ model: b.helpers?.quick ? (streamSummaries(b.helpers.quick as any) as any) : model, backend, trigger: compaction.trigger, keep: compaction.keep, truncateArgsSettings: compaction.truncateArgsSettings })
+      withClearedResults(createSummarizationMiddleware({ model: b.helpers?.quick ? (streamSummaries(b.helpers.quick as any) as any) : model, backend, trigger: compaction.trigger, keep: compaction.keep, truncateArgsSettings: compaction.truncateArgsSettings }), b.contextLimit)
     ],
     ...(b.skillSources.length ? { skills: b.skillSources } : {}),
     tools: [...tools, ...b.externalTools],

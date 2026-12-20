@@ -2,6 +2,7 @@ import { readFileSync, statSync, writeFileSync } from 'node:fs'
 import { tool } from 'langchain'
 import { z } from 'zod'
 import { noteFile, staleMessage } from './file-stamps'
+import { notFoundHint } from './edit-hints'
 import { inWorkspace } from './workspace-path'
 
 const EditSchema = z.object({
@@ -24,7 +25,7 @@ export function applyEdits(text: string, edits: z.infer<typeof EditSchema>[]): A
     if (!e.old_string) throw new Error(`Edit ${n}: old_string is empty.`)
     if (e.old_string === e.new_string) throw new Error(`Edit ${n}: old_string and new_string are the same.`)
     const count = out.split(e.old_string).length - 1
-    if (count === 0) throw new Error(`Edit ${n}: old_string was not found${i ? ' (earlier edits in this call may have changed it)' : ''}. Nothing was changed.`)
+    if (count === 0) throw new Error(`Edit ${n}: old_string was not found${i ? ' (earlier edits in this call may have changed it)' : ''}. Nothing was changed.${notFoundHint(out, e.old_string)}`)
     if (count > 1 && !e.replace_all) throw new Error(`Edit ${n}: old_string appears ${count} times. Add surrounding lines to make it unique, or set replace_all. Nothing was changed.`)
     out = e.replace_all ? out.split(e.old_string).join(e.new_string) : out.replace(e.old_string, () => e.new_string)
     replaced += e.replace_all ? count : 1

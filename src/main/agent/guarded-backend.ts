@@ -1,7 +1,9 @@
 import { FilesystemBackend } from 'deepagents'
 import { resolve } from 'node:path'
 import { inGitDir } from '../../shared/sensitive-paths'
+import { readFileSync } from 'node:fs'
 import { noteFile, staleMessage } from './file-stamps'
+import { notFoundHint } from './edit-hints'
 
 const GIT_REFUSAL = (p: string) => `'${p}' is inside .git, which the file tools never write. Use the git tools to read history.`
 
@@ -33,6 +35,14 @@ export class GuardedFilesystemBackend extends FilesystemBackend {
     if (stale) return { error: stale }
     const out = await super.edit(filePath, oldString, newString, replaceAll)
     noteFile(this.real(filePath))
+    if (out.error && /not found in file/i.test(out.error) && !/^Error: File /.test(out.error)) {
+      try {
+        const hint = notFoundHint(readFileSync(this.real(filePath), 'utf8'), oldString)
+        if (hint) return { ...out, error: out.error + hint }
+      } catch {
+        // the plain error stands
+      }
+    }
     return out
   }
 

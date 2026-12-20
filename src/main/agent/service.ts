@@ -42,6 +42,8 @@ export interface AgentDeps {
   variantOf?: (model: string) => string
   /** The models chosen for helper work; empty means the chat's own model. */
   helperModels?: () => Partial<HelperModels>
+  /** Tokens one run in a code chat may use before it asks whether to go on. */
+  runBudget?: number
 }
 
 /**
@@ -61,7 +63,7 @@ export class AgentService {
   private compacting = new Set<string>() // threads being compacted right now
   private aborts = new Map<string, AbortController>()
   private checkpointer: ThreadCheckpointer
-  private d: Required<Pick<AgentDeps, 'resolveModel' | 'tools' | 'externalTools' | 'contextOverrides' | 'variantOf' | 'helperModels'>> & Pick<AgentDeps, 'spillDir' | 'personal' | 'allowedCommands' | 'isPlanning' | 'diagnostics'>
+  private d: Required<Pick<AgentDeps, 'resolveModel' | 'tools' | 'externalTools' | 'contextOverrides' | 'variantOf' | 'helperModels'>> & Pick<AgentDeps, 'spillDir' | 'personal' | 'allowedCommands' | 'isPlanning' | 'diagnostics' | 'runBudget'>
 
   constructor(deps: AgentDeps = {}) {
     this.checkpointer = deps.checkpointer ?? new SqliteSaver(memoryDatabase())
@@ -76,7 +78,8 @@ export class AgentService {
       allowedCommands: deps.allowedCommands,
       isPlanning: deps.isPlanning,
       diagnostics: deps.diagnostics,
-      personal: deps.personal
+      personal: deps.personal,
+      runBudget: deps.runBudget
     }
   }
 
@@ -206,6 +209,7 @@ export class AgentService {
         skillSources,
         checkpointer: this.checkpointer,
         spillDir: this.d.spillDir,
+        runBudget: this.d.runBudget,
         userSkillsDir: this.d.personal?.userSkillsDir,
         pluginsDir: this.d.personal?.pluginsDir
       })
