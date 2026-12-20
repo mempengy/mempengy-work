@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileS
 import { dirname, isAbsolute, relative, resolve } from 'node:path'
 import { buildDeck, LAYOUTS, THEMES, type SlideSpec } from './pptx'
 import { extractText, kindOf, MAX_FILE, writeDocx, writeXlsx } from './documents'
-import { errorMessage } from '../../shared/errors'
+import { safe, workspaceOf as wsOf } from './tool-helpers'
 
 const MAX_CHARS = 60_000
 
@@ -22,16 +22,6 @@ export function inWorkspace(workspace: string, p: string): string {
   const back = relative(root, real)
   if (back.startsWith('..') || isAbsolute(back)) throw new Error('That path is outside the folder you are working in.')
   return abs
-}
-
-const wsOf = (cfg: any): string => String(cfg?.configurable?.workspace ?? '')
-
-const safe = (f: (a: any, cfg: any) => Promise<string>) => async (a: any, cfg: any): Promise<string> => {
-  try {
-    return await f(a, cfg)
-  } catch (e) {
-    return `Error: ${errorMessage(e)}`
-  }
 }
 
 /** Open PDF and Office files, and make Word and Excel files, inside the workspace. */

@@ -1,10 +1,9 @@
-import { ChevronRight, FileCode } from 'lucide-preact'
+import { FileCode } from 'lucide-preact'
 import { useState } from 'preact/hooks'
-import { api } from '@/api'
-import { cn } from '@/lib/utils'
+import { activeId } from '@/state'
+import { setPane } from '@/layout'
+import { openTab } from '@/tabs'
 import type { TurnChanges } from '../../../../shared/events'
-import type { FileChange } from '../../../../shared/ipc'
-import { DiffView } from '../rightpane/DiffView'
 
 const SHOWN = 3
 const num = (n: number) => n.toLocaleString('en-US')
@@ -24,16 +23,15 @@ function Bar({ additions, deletions }: { additions: number | null; deletions: nu
   )
 }
 
-/** What a turn changed in the workspace. A file opens to show its diff. */
-export function ChangesCard({ b, threadId }: { b: TurnChanges; threadId?: string }) {
+/** What a turn changed in the workspace. A file opens its diff in the right pane. */
+export function ChangesCard({ b, threadId: given }: { b: TurnChanges; threadId?: string }) {
+  const threadId = given ?? activeId.value ?? undefined
   const [all, setAll] = useState(false)
-  const [open, setOpen] = useState<string | null>(null)
-  const [diffs, setDiffs] = useState<Record<string, FileChange | null>>({})
   const files = all ? b.files : b.files.slice(0, SHOWN)
-  const toggle = (path: string) => {
-    setOpen(open === path ? null : path)
-    if (!threadId || path in diffs) return
-    void api.files.turnChange(threadId, b.start, b.end, path).then((c) => setDiffs((d) => ({ ...d, [path]: c })))
+  const show = (path: string) => {
+    if (!threadId) return
+    openTab(threadId, { kind: 'diff', id: `${b.start}:${b.end}:${path}`, start: b.start, end: b.end, path })
+    setPane(threadId, true)
   }
   return (
     <div class="enter-soft overflow-hidden rounded-xl border bg-card text-[13px]">
@@ -50,14 +48,11 @@ export function ChangesCard({ b, threadId }: { b: TurnChanges; threadId?: string
       <div class="py-1">
         {files.map((f) => (
           <div key={f.path}>
-            <button class="flex w-full items-center gap-2.5 px-4 py-1.5 text-left transition-colors hover:bg-accent/60" onClick={() => toggle(f.path)}>
+            <button class="flex w-full items-center gap-2.5 px-4 py-1.5 text-left transition-colors hover:bg-accent/60" onClick={() => show(f.path)}>
               <FileCode size={13} class="shrink-0 text-muted-foreground" />
               <span class="min-w-0 flex-1 truncate">{f.path}</span>
-              {f.status !== 'M' && <span class={cn('font-mono text-[11px]', f.status === 'A' ? 'text-success' : 'text-destructive')}>{f.status}</span>}
               <Bar additions={f.additions} deletions={f.deletions} />
-              <ChevronRight size={12} class={cn('shrink-0 text-muted-foreground transition-transform', open === f.path && 'rotate-90')} />
             </button>
-            {open === f.path && (diffs[f.path] ? <DiffView c={diffs[f.path]!} /> : f.path in diffs ? <div class="px-4 pb-2 text-xs text-muted-foreground">No text diff for this file.</div> : null)}
           </div>
         ))}
         {!all && b.files.length > SHOWN && (

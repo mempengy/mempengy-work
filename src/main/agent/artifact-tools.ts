@@ -7,22 +7,8 @@ import { docLinkMarker } from '../../shared/doc-link'
 import { flowLinkMarker, parseFlow, serializeFlow } from '../../shared/flow'
 import { A2UI_COMPONENT_TYPES, a2uiLinkMarker, parseA2UI, serializeA2UI } from '../../shared/a2ui'
 import { htmlLinkMarker, validateHtml } from '../../shared/html'
-import { errorMessage } from '../../shared/errors'
+import { safe, threadOf } from './tool-helpers'
 
-const threadOf = (cfg: any, resourceThreadId: (threadId: string) => string): string => {
-  const id = cfg?.configurable?.thread_id
-  if (!id) throw new Error('No thread for this call.')
-  return resourceThreadId(String(id))
-}
-
-/** A tool that fails returns the message to the model, which can then correct itself, instead of aborting the whole run. */
-const safe = (f: (a: any, cfg: any) => unknown) => async (a: any, cfg: any): Promise<string> => {
-  try {
-    return String(await f(a, cfg))
-  } catch (e) {
-    return `Error: ${errorMessage(e)}`
-  }
-}
 
 const idArg = z.number().optional().describe('Artifact id from artifact_list. Required when the chat has more than one artifact.')
 

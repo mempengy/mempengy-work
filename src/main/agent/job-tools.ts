@@ -3,19 +3,8 @@ import { z } from 'zod'
 import type { JobManager } from '../jobs'
 import { DEFAULT_SANDBOX_SETTINGS, type SandboxSettings } from '../sandbox'
 import { withChatNetwork } from './shell-tools'
+import { safe, threadOf } from './tool-helpers'
 
-const threadOf = (cfg: any): string => {
-  const id = cfg?.configurable?.thread_id
-  if (!id) throw new Error('No thread for this call.')
-  return String(id)
-}
-const safe = (f: (a: any, cfg: any) => unknown) => async (a: any, cfg: any): Promise<string> => {
-  try {
-    return String(await f(a, cfg))
-  } catch (e: any) {
-    return `Error: ${e?.message ?? e}`
-  }
-}
 const ago = (t: number) => `${Math.max(0, Math.round((Date.now() - t) / 1000))}s`
 const line = (j: { id: string; name: string; status: string; exitCode: number | null; startedAt: number; endedAt: number | null }) =>
   `${j.id} "${j.name}" ${j.status}${j.exitCode !== null ? ` (exit ${j.exitCode})` : ''}, ${ago(j.startedAt)}${j.endedAt ? ` run` : ' so far'}`

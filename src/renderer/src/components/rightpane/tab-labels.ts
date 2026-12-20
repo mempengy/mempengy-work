@@ -1,4 +1,4 @@
-import { FileText, Files, Globe, LayoutGrid, Monitor, Users, MessageSquare, ListTodo, Workflow } from 'lucide-preact'
+import { FileDiff, FileText, Files, Globe, LayoutGrid, Monitor, Users, MessageSquare, ListTodo, Workflow } from 'lucide-preact'
 import { activeId } from '@/state'
 import { stateOf } from '@/agent'
 import { docList } from '@/docs'
@@ -21,6 +21,8 @@ export const tabMeta = (t: Tab): { icon: typeof FileText; fallback: string } => 
       return { icon: LayoutGrid, fallback: 'Visual' }
     case 'html':
       return { icon: Monitor, fallback: 'Canvas' }
+    case 'diff':
+      return { icon: FileDiff, fallback: 'Changes' }
     case 'doc':
     case 'file':
       return { icon: FileText, fallback: 'Document' }
@@ -56,6 +58,8 @@ export const labelOf = (t: Tab): string => {
       return docList.value.find((d) => d.id === t.id)?.title ?? tabMeta(t).fallback
     case 'file':
       return t.id.split('/').pop() ?? t.id
+    case 'diff':
+      return t.path.split('/').pop() ?? t.path
     case 'browser': {
       const live = browserInfo.value[t.id]
       return browserLabel({ ...t, ...(live ? { title: live.title || t.title, url: live.url || t.url } : {}) })

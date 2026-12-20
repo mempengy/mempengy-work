@@ -8,6 +8,7 @@ import { HtmlPreview } from '../HtmlPreview'
 import { assertNever } from '../../../../shared/assert-never'
 import { Browser } from './BrowserTab'
 import { FilesTab } from './FilesTab'
+import { TurnDiffTab } from './TurnDiffTab'
 import { JobsTab } from './JobsTab'
 import { SideChatsList } from './SideChatsList'
 import { SideChatPane } from './SideChatPane'
@@ -41,6 +42,8 @@ export function TabBody({ tab, threadId, open, dark }: TabBodyProps) {
       return threadId ? <SideChatPane key={tab.id} parentId={threadId} threadId={tab.id} /> : null
     case 'file':
       return <FilePreview key={tab.id} path={tab.id} />
+    case 'diff':
+      return <TurnDiffTab key={tab.id} threadId={threadId} start={tab.start} end={tab.end} path={tab.path} dark={dark} />
     case 'files':
       return <FilesTab />
     case 'jobs':

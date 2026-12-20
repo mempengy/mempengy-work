@@ -57,6 +57,7 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
         return runningJobs(id) > 0
       case 'files':
       case 'file':
+      case 'diff':
       case 'sideChats':
       case 'sideChat':
         return runningTools.some((x) => ['write_file', 'edit_file', 'read_file', 'delete'].includes(x.name))
