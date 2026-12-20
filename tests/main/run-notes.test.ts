@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { ToolMessage } from 'langchain'
-import { LOOKUP_BUDGET, runNotes } from '../../src/main/agent/run-notes'
+import { LOOKUP_BUDGET, REVIEW_FILES, REVIEW_LINES, runNotes } from '../../src/main/agent/run-notes'
 import { MAX_WAIT_SEC, jobTools, waitUntil } from '../../src/main/agent/job-tools'
 
 const mk = () => {
@@ -23,17 +23,28 @@ test('a call that ran unsandboxed says so, for the final report', async () => {
   assert.match(await call('bash_start', { command: 'x', unsandboxed: true }), /outside the sandbox/)
 })
 
-test('after a change, the first verifying run reminds about the reviewer, until it is called', async () => {
+test('after a sizeable change, the first verifying run reminds about the reviewer, until it is called', async () => {
   const call = mk()
+  const big = 'x\n'.repeat(REVIEW_LINES)
   assert.equal(await call('run_checks'), 'ok') // nothing changed yet
-  await call('edit_file', { file_path: '/a' })
+  await call('edit_file', { file_path: '/a', old_string: 'a', new_string: 'b' })
+  assert.equal(await call('run_checks'), 'ok') // a one-line edit is the model's call
+  await call('write_file', { file_path: '/b', content: big })
   assert.match(await call('run_checks'), /have not asked the reviewer/)
   await call('task', { subagent_type: 'reviewer', description: 'x' })
   assert.equal(await call('run_checks'), 'ok')
-  await call('write_file', { file_path: '/b' }) // a new change needs a new review
+  await call('write_file', { file_path: '/c', content: big }) // a new big change needs a new review
   assert.match(await call('bash', { command: 'mvn -o test' }), /reviewer/)
   assert.match(await call('run_checks'), /reviewer/)
   assert.equal(await call('run_checks'), 'ok') // at most twice in a row
+})
+
+test('several small edits across enough files also count as sizeable', async () => {
+  const call = mk()
+  for (let i = 0; i < REVIEW_FILES - 1; i++) await call('edit_file', { file_path: `/f${i}`, old_string: 'a', new_string: 'b' })
+  assert.equal(await call('run_checks'), 'ok')
+  await call('multi_edit', { path: '/last', edits: [{ old_string: 'a', new_string: 'b' }] })
+  assert.match(await call('run_checks'), /reviewer/)
 })
 
 test('a long run of lookups gets a nudge to act, twice at most, and a change resets it', async () => {

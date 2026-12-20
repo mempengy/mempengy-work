@@ -17,22 +17,37 @@ interface ChatState {
   edited: boolean
   reviewed: boolean
   reviewNotes: number
+  files: Set<string>
+  lines: number
 }
 
 const stateFor = (map: Map<string, ChatState>, thread: string): ChatState => {
   let s = map.get(thread)
-  if (!s) map.set(thread, (s = { lookups: 0, budgetNotes: 0, edited: false, reviewed: false, reviewNotes: 0 }))
+  if (!s) map.set(thread, (s = { lookups: 0, budgetNotes: 0, edited: false, reviewed: false, reviewNotes: 0, files: new Set(), lines: 0 }))
   return s
 }
 
-const REVIEW_NOTE = 'You changed code in this chat and have not asked the reviewer to look at it. Before you report the work as done, call task with subagent_type "reviewer" (skip that only if every change was a comment, docs or formatting).'
+/** A change this big is reviewed whatever its content: this many files, or this many lines added or replaced since the last review. */
+export const REVIEW_FILES = 3
+export const REVIEW_LINES = 40
+const REVIEW_NOTE = 'You made a sizeable change in this chat (several files or many lines) and have not asked the reviewer to look at it. Before you report the work as done, call task with subagent_type "reviewer". For smaller changes it is your call: skip it for anything you can fully check by reading the diff yourself.'
+
+const linesIn = (s: unknown) => (typeof s === 'string' && s ? s.split('\n').length : 0)
+/** Lines a write call adds or replaces, from its arguments: the longer side of each replacement, or the whole content of a write. */
+function changedLines(name: string, args: Record<string, unknown>): number {
+  if (name === 'write_file') return linesIn(args.content)
+  if (name === 'edit_file') return Math.max(linesIn(args.old_string), linesIn(args.new_string))
+  const edits = Array.isArray(args.edits) ? (args.edits as Record<string, unknown>[]) : []
+  return edits.reduce((n, e) => n + Math.max(linesIn(e?.old_string), linesIn(e?.new_string)), 0)
+}
+const fileOf = (args: Record<string, unknown>) => String(args.file_path ?? args.path ?? '')
 const BUDGET_NOTE = (n: number) => `You have made ${n} lookups since the last change. That is usually enough: write the plan or make the change now, unless one specific thing is still missing. Say what it is before you look further.`
 const UNSANDBOXED_NOTE = 'This command ran outside the sandbox, with the user\'s approval. Say so in your final message, and why it was needed.'
 
 /**
  * Three things the prompt asks for and models skip, done by watching the calls instead:
  * a call that ran outside the sandbox says so in its own result, so the final report can include it;
- * after changes, the first test or build run reminds the model that the reviewer has not looked yet;
+ * after a sizeable change (several files or many lines), the first test or build run reminds the model that the reviewer has not looked yet;
  * and a long run of lookups with no change in between gets a nudge to stop reading and act.
  * Notes are added to the result of the call, never refused calls, and a few times per chat at most.
  */
@@ -51,10 +66,16 @@ export function runNotes() {
         const failed = result.status === 'error'
         const notes: string[] = []
 
-        if (name === 'task' && args.subagent_type === 'reviewer') state.reviewed = true
+        if (name === 'task' && args.subagent_type === 'reviewer') {
+          state.reviewed = true
+          state.files.clear()
+          state.lines = 0
+        }
         if (EDITS.has(name) && !failed) {
           state.edited = true
           state.reviewed = false
+          state.files.add(fileOf(args))
+          state.lines += changedLines(name, args)
           state.reviewNotes = 0
           state.lookups = 0
           state.budgetNotes = 0
@@ -75,7 +96,7 @@ export function runNotes() {
         }
 
         const verifying = name === 'run_checks' || (name === 'bash' && VERIFYING.test(String(args.command ?? '')))
-        if (verifying && state.edited && !state.reviewed && state.reviewNotes < 2) {
+        if (verifying && state.edited && !state.reviewed && state.reviewNotes < 2 && (state.files.size >= REVIEW_FILES || state.lines >= REVIEW_LINES)) {
           state.reviewNotes++
           notes.push(REVIEW_NOTE)
         }

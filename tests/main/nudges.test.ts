@@ -31,6 +31,7 @@ test('a tip is given a few times per chat and kind, then stops; another chat sta
 
 test('the coding prompt asks for a review of changed behavior and a report limited to what was verified', () => {
   const p = codingPrompt({ enabled: true, network: false }, '')
-  assert.match(p, /reviewer look at the change before you report it done, even a one-line change/)
+  assert.match(p, /reviewer only for a non-trivial change/)
+  assert.match(p, /Do not use it for a small, local change/)
   assert.match(p, /say only what you verified/)
 })
