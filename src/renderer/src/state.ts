@@ -380,6 +380,7 @@ export async function refreshWorkspaces() {
 }
 
 export async function selectThread(id: string) {
+  appPage.value = 'chat'
   setActiveThread(id)
   const t = threads.value.find((x) => x.id === id)
   const pid = t?.projectId ?? null
@@ -418,6 +419,7 @@ export async function refreshThreads() {
 }
 
 export async function newThread(projectId?: string | null) {
+  appPage.value = 'chat'
   setActiveThread(null)
   const pid = projectId !== undefined ? projectId : draftProjectId.value
   await setDraftProject(pid)
