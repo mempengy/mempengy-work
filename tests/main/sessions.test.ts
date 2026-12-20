@@ -1,0 +1,131 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { ThreadStore } from '../../src/main/db'
+import { SessionStore, type Sink } from '../../src/main/sessions'
+import { foldItem, type ChatDelta } from '../../src/shared/session'
+import { emptyState, type TState } from '../../src/shared/transcript'
+import type { AgentEvent } from '../../src/shared/events'
+
+const wire = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) // what survives IPC
+
+function setup() {
+  const threads = new ThreadStore(':memory:')
+  const sessions = new SessionStore(threads)
+  const t = threads.create(null, 'm')
+  const window = () => {
+    const got: ChatDelta[] = []
+    const sink: Sink = { send: (d) => got.push(wire(d)), alive: () => true }
+    return { got, sink }
+  }
+  return { threads, sessions, id: t.id, window }
+}
+
+const run = (id: string): AgentEvent[] => [
+  { type: 'run_start', threadId: id },
+  { type: 'thought', ns: [], text: 'thinking' },
+  { type: 'tool_start', ns: [], call: { id: 'a', name: 'ls', args: {} } },
+  { type: 'usage', input: 10, limit: 100 },
+  { type: 'tool_end', ns: [], id: 'a', name: 'ls', output: 'x' },
+  { type: 'token', ns: [], text: 'done' }
+]
+
+test('a window attached before the run sees every change, in order, numbered from 1', () => {
+  const { sessions, id, window } = setup()
+  const w = window()
+  sessions.attach(w.sink)
+  sessions.user(id, 'q', [], null)
+  for (const e of run(id)) sessions.emit(id, e)
+  assert.deepEqual(w.got.map((d) => d.seq), [1, 2, 3, 4, 5, 6, 7])
+  assert.equal(w.got[0].item.kind, 'user')
+})
+
+test('reload mid-run: a fresh window gets the snapshot, then the rest, and ends up where the run is', () => {
+  const { sessions, id, window } = setup()
+  const before = window()
+  sessions.attach(before.sink)
+  sessions.user(id, 'q', [], null)
+  const evs = run(id)
+  for (const e of evs.slice(0, 3)) sessions.emit(id, e)
+
+  // Cmd+R: the old page is gone, a new one attaches and asks for the chat.
+  sessions.detach(before.sink)
+  const after = window()
+  const live = sessions.attach(after.sink)
+  assert.deepEqual(live, [{ threadId: id, status: 'running' }], 'the run in progress is reported on attach')
+  const snap = wire(sessions.snapshot(id))
+  assert.equal(snap.state.status, 'running')
+
+  for (const e of evs.slice(3)) sessions.emit(id, e)
+  let copy: TState = snap.state
+  for (const d of after.got) if (d.seq > snap.seq) copy = foldItem(copy, d.item, d.at)
+  assert.deepEqual(wire(copy), wire(sessions.snapshot(id).state))
+  assert.equal(copy.status, 'running')
+  assert.ok(copy.blocks.some((b) => b.kind === 'thought'))
+})
+
+test('usage is kept in the live state although it is not saved', () => {
+  const { sessions, threads, id } = setup()
+  sessions.user(id, 'q', [], null)
+  for (const e of run(id)) sessions.emit(id, e)
+  assert.deepEqual(sessions.snapshot(id).state.usage, { input: 10, limit: 100 })
+  const saved = threads.load(id).filter((i) => i.kind === 'event').map((i: any) => i.event.type)
+  assert.ok(!saved.includes('usage'))
+  assert.ok(saved.includes('tool_end'))
+})
+
+test('a title or artifact draft is shown but never counted or folded', () => {
+  const { sessions, id, window } = setup()
+  const w = window()
+  sessions.attach(w.sink)
+  sessions.user(id, 'q', [], null)
+  sessions.emit(id, { type: 'title', title: 'A title' })
+  sessions.emit(id, { type: 'token', ns: [], text: 'hi' })
+  const [user, title, token] = w.got
+  assert.equal(title.transient, true)
+  assert.equal(title.seq, user.seq, 'a transient delta repeats the latest seq')
+  assert.equal(token.seq, user.seq + 1, 'and does not use one up')
+})
+
+test('a session made by the first event does not apply that event twice', () => {
+  const { sessions, id } = setup()
+  sessions.emit(id, { type: 'run_start', threadId: id })
+  sessions.emit(id, { type: 'token', ns: [], text: 'a' })
+  const texts = sessions.snapshot(id).state.blocks.filter((b) => b.kind === 'text')
+  assert.equal(texts.length, 1)
+  assert.equal((texts[0] as any).text, 'a')
+})
+
+test('after a restart the chat is rebuilt from its log, and a run that never ended reads as stopped', () => {
+  const { threads, sessions, id } = setup()
+  sessions.user(id, 'q', [], null)
+  sessions.emit(id, { type: 'run_start', threadId: id })
+  const restarted = new SessionStore(threads)
+  assert.equal(restarted.snapshot(id).state.status, 'stopped')
+  assert.deepEqual(restarted.attach({ send() {}, alive: () => true }), [])
+})
+
+test('a rewind replaces what windows have', () => {
+  const { sessions, threads, id, window } = setup()
+  const w = window()
+  sessions.attach(w.sink)
+  sessions.user(id, 'one', [], null)
+  sessions.emit(id, { type: 'run_end', threadId: id, reason: 'done' })
+  sessions.user(id, 'two', [], null)
+  const second = threads.userRow(id, 1)!
+  threads.truncateFromItem(id, second.id)
+  sessions.reload(id)
+  const last = w.got[w.got.length - 1]
+  assert.equal(last.item.kind, 'reset')
+  assert.equal(foldItem(emptyState(), last.item, 0).blocks.filter((b) => b.kind === 'user').length, 1)
+})
+
+test('a window that has gone away is dropped, not sent to', () => {
+  const { sessions, id } = setup()
+  let alive = true
+  let sent = 0
+  sessions.attach({ send: () => sent++, alive: () => alive })
+  sessions.emit(id, { type: 'run_start', threadId: id })
+  alive = false
+  sessions.emit(id, { type: 'token', ns: [], text: 'x' })
+  assert.equal(sent, 1)
+})

@@ -1,6 +1,7 @@
 import type { Attachment } from '../../shared/attachments'
 import { signal } from '@preact/signals'
-import type { AskAnswer, Decision, ThreadEvent } from '../../shared/events'
+import type { AskAnswer, Decision } from '../../shared/events'
+import { foldItem, type ChatDelta } from '../../shared/session'
 import { activeId, invoke, materializeDraftThread, notice, refreshThreads, selectThread } from './state'
 import { releasePending } from './attachments'
 import { artifactTick, flushArtifact } from './components/ArtifactEditor'
@@ -8,14 +9,23 @@ import { onBrowserEvent } from './browser'
 import { loadJobs, onJobEvent } from './jobs'
 import { openTab } from './tabs'
 import { setPane } from './layout'
-import { applyEvent, applyUser, emptyState, fromItems, type TState } from '../../shared/transcript'
+import { emptyState, type TState } from '../../shared/transcript'
 import { afterRun, clearQueue, dequeue, emptyQueue, enqueue, nextToSend, resume, type Queue } from '../../shared/queue'
 
-/** Per-thread transcript state. Live events and persisted history feed the same reducer. */
+/**
+ * Per-thread transcript state. The main process owns it: this is a copy, made from a snapshot and kept current by the
+ * deltas that follow. It can be thrown away at any time (a reload does) and fetched again.
+ */
 export const states = signal<Record<string, TState>>({})
 
-const set = (id: string, f: (s: TState) => TState) => (states.value = { ...states.value, [id]: f(states.value[id] ?? emptyState()) })
+const put = (id: string, s: TState) => (states.value = { ...states.value, [id]: s })
 export const stateOf = (id: string | null) => (id && states.value[id]) || emptyState()
+
+/** The last delta applied to each chat's copy. Absent: no snapshot yet. */
+const seqs = new Map<string, number>()
+/** Chats whose snapshot is on its way, and the deltas that arrived meanwhile. */
+const inflight = new Map<string, Promise<void>>()
+const held = new Map<string, ChatDelta[]>()
 
 /** Bumped when files may have changed on disk, so the Files tab refetches. */
 export const filesTick = signal(0)
@@ -24,32 +34,78 @@ export const filesTick = signal(0)
 export const draft = signal<{ threadId: string; artifactId?: number; heading: string; markdown: string } | null>(null)
 
 const usageKey = (id: string) => `pengy.usage.${id}`
+/** Usage is not saved with the chat, so a chat rebuilt after a restart shows the last one this window remembers. */
+const withUsage = (id: string, s: TState): TState => {
+  if (s.usage || !s.blocks.length) return s
+  try {
+    const usage = JSON.parse(localStorage.getItem(usageKey(id)) ?? 'null') ?? undefined
+    return usage ? { ...s, usage } : s
+  } catch {
+    return s
+  }
+}
 
-export function dispatch(te: ThreadEvent) {
-  if (te.event.type === 'usage') localStorage.setItem(usageKey(te.threadId), JSON.stringify({ input: te.event.input, limit: te.event.limit }))
-  if (te.event.type === 'title') {
-    void refreshThreads()
-    return
-  }
-  if (te.event.type === 'artifact_draft') {
-    draft.value = { threadId: te.threadId, ...te.event }
-    return
-  }
-  if (te.event.type === 'tool_end' || te.event.type === 'run_end' || te.event.type === 'error') draft.value = null
-  if (te.event.type === 'tool_end' || te.event.type === 'run_end') filesTick.value++
-  if ((te.event.type === 'tool_end' && /^(artifact_|a2ui_|flow_|html_)/.test(te.event.name)) || te.event.type === 'run_end') artifactTick.value++
-  // A deck or Word file the agent just wrote opens in the pane.
-  if (te.event.type === 'tool_end' && !te.event.error && /^write_(pptx|docx)$/.test(te.event.name)) {
-    const m = /^Wrote (\S+\.(?:pptx|docx))/.exec(te.event.output)
-    if (m) {
-      openTab(te.threadId, { k: 'file', id: m[1] })
-      setPane(te.threadId, true)
+/** Fetch the chat's current state and carry on from there. Used for a first look, and whenever the copy cannot be trusted (a delta was missed). */
+function sync(id: string, early: ChatDelta[] = []): Promise<void> {
+  held.set(id, [...(held.get(id) ?? []), ...early])
+  const running = inflight.get(id)
+  if (running) return running
+  const p = (async () => {
+    try {
+      const snap = await invoke('chat:snapshot', id)
+      seqs.set(id, snap.seq)
+      put(id, withUsage(id, snap.state))
+      const later = (held.get(id) ?? []).filter((d) => d.seq > snap.seq).sort((a, b) => a.seq - b.seq)
+      inflight.delete(id)
+      held.delete(id)
+      for (const d of later) onDelta(d)
+    } finally {
+      inflight.delete(id)
+      held.delete(id)
     }
-  }
-  set(te.threadId, (s) => applyEvent(s, te.event))
-  if (te.event.type === 'run_end' || te.event.type === 'error') {
+  })()
+  inflight.set(id, p)
+  return p
+}
+
+/** A change to a chat, from the main process. Applied in order; if one is missing, the chat is fetched again. */
+export function onDelta(d: ChatDelta) {
+  if (d.transient) return showTransient(d)
+  if (inflight.has(d.threadId)) return void held.get(d.threadId)?.push(d)
+  const last = seqs.get(d.threadId)
+  if (last === undefined || d.seq > last + 1) return void sync(d.threadId, [d]) // a chat not seen yet (its run is under way), or one we missed part of
+  if (d.seq <= last) return // already in the snapshot
+  seqs.set(d.threadId, d.seq)
+  const id = d.threadId
+  if (d.item.kind === 'event') react(id, d.item.event)
+  put(id, foldItem(stateOf(id), d.item, d.at))
+  if (d.item.kind === 'event' && (d.item.event.type === 'run_end' || d.item.event.type === 'error')) {
     void refreshThreads()
-    drainQueue(te.threadId)
+    drainQueue(id)
+  }
+}
+
+/** Things that are shown or acted on once and are not part of the transcript. */
+function showTransient(d: ChatDelta) {
+  if (d.item.kind !== 'event') return
+  const ev = d.item.event
+  if (ev.type === 'title') void refreshThreads()
+  if (ev.type === 'artifact_draft') draft.value = { threadId: d.threadId, ...ev }
+}
+
+/** What the rest of the interface does when a chat event goes by. */
+function react(id: string, ev: import('../../shared/events').AgentEvent) {
+  if (ev.type === 'usage') localStorage.setItem(usageKey(id), JSON.stringify({ input: ev.input, limit: ev.limit }))
+  if (ev.type === 'tool_end' || ev.type === 'run_end' || ev.type === 'error') draft.value = null
+  if (ev.type === 'tool_end' || ev.type === 'run_end') filesTick.value++
+  if ((ev.type === 'tool_end' && /^(artifact_|a2ui_|flow_|html_)/.test(ev.name)) || ev.type === 'run_end') artifactTick.value++
+  // A deck or Word file the agent just wrote opens in the pane.
+  if (ev.type === 'tool_end' && !ev.error && /^write_(pptx|docx)$/.test(ev.name)) {
+    const m = /^Wrote (\S+\.(?:pptx|docx))/.exec(ev.output)
+    if (m) {
+      openTab(id, { k: 'file', id: m[1] })
+      setPane(id, true)
+    }
   }
 }
 
@@ -100,23 +156,19 @@ export function resumeQueue() {
 }
 
 export function connectAgent() {
-  const offAgent = window.pengy?.onAgentEvent(dispatch)
+  const offAgent = window.pengy?.onChatDelta(onDelta)
   const offBrowser = window.pengy?.onBrowserEvent(onBrowserEvent)
   const offJobs = window.pengy?.onJobEvent(onJobEvent)
+  // Listening first, then attaching: runs already under way (the page was reloaded) are loaded and carry on live.
+  void invoke('chat:attach').then((live) => live.forEach((c) => void ensureLoaded(c.threadId)))
   return () => (offAgent?.(), offBrowser?.(), offJobs?.())
 }
 
 export async function ensureLoaded(id: string) {
-  if (states.value[id]) return
+  if (inflight.has(id)) return inflight.get(id)
+  if (seqs.has(id)) return
   void loadJobs(id)
-  const items = await invoke('threads:load', id)
-  if (!states.value[id]) {
-    let usage: TState['usage']
-    try {
-      usage = JSON.parse(localStorage.getItem(usageKey(id)) ?? 'null') ?? undefined // last known, so the meter survives a restart
-    } catch {}
-    set(id, () => ({ ...fromItems(items), usage }))
-  }
+  await sync(id)
 }
 
 export async function sendMessage(text: string, attachments: Attachment[] = []) {
@@ -137,9 +189,7 @@ export async function sendThreadMessage(id: string, text: string, attachments: A
 async function sendTo(id: string, text: string, attachments: Attachment[] = []) {
   if (!text.trim() && !attachments.length) return
   await flushArtifact() // the agent must see what the user just typed
-  await invoke('agent:send', id, text.trim(), attachments)
-  // The main process may have emitted a model-change marker; append this turn after it.
-  set(id, (s) => applyUser(s, text.trim(), attachments))
+  await invoke('agent:send', id, text.trim(), attachments) // the chat shows the message once the main process confirms it
   void refreshThreads() // first message renames the thread
 }
 
@@ -196,15 +246,8 @@ export async function createSideChat(parentId: string, source: import('../../sha
   }
 }
 
-/** Reload a thread's transcript from disk, replacing any cached in-memory state. */
-export async function reloadThread(id: string) {
-  const items = await invoke('threads:load', id)
-  let usage: TState['usage']
-  try {
-    usage = JSON.parse(localStorage.getItem(usageKey(id)) ?? 'null') ?? undefined
-  } catch {}
-  set(id, () => ({ ...fromItems(items), usage: items.length ? usage : undefined }))
-}
+/** Fetch a thread's state again, replacing the copy. */
+export const reloadThread = (id: string) => sync(id)
 
 /** Rewind a thread to right before the given user message (0-based), returning its text and attachments for editing. */
 export async function rewindTo(threadId: string, userIndex: number): Promise<{ text: string; attachments?: Attachment[] } | null> {

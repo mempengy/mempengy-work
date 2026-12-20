@@ -68,9 +68,3 @@ export interface RunOptions {
   permission?: PermissionMode // defaults to ask
   sandbox?: SandboxConfig
 }
-
-/** Wire format for live events: every event is addressed to a thread. */
-export interface ThreadEvent {
-  threadId: string
-  event: AgentEvent
-}

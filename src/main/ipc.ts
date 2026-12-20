@@ -1,7 +1,8 @@
 import { splitQuotes } from '../shared/quotes'
 import type { AttachmentStore } from './attachments'
-import { BrowserWindow, dialog, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
-import type { AgentEvent, ThreadEvent } from '../shared/events'
+import { BrowserWindow, dialog, ipcMain, shell, type IpcMainInvokeEvent, type WebContents } from 'electron'
+import type { AgentEvent } from '../shared/events'
+import type { Sink, SessionStore } from './sessions'
 import type { Channel, IpcInvoke, ModelEntry } from '../shared/ipc'
 import type { AgentService } from './agent/service'
 import type { BrowserManager } from './browser/manager'
@@ -35,13 +36,14 @@ interface Deps {
   memory: MemoryStore
   jobs: JobManager
   projects: ProjectStore
+  sessions: SessionStore
   getBrowser: () => BrowserManager | undefined
 }
 
 type Handlers = { [K in Channel]: (e: IpcMainInvokeEvent, ...a: Parameters<IpcInvoke[K]>) => ReturnType<IpcInvoke[K]> | Promise<ReturnType<IpcInvoke[K]>> }
 
 /** Registers every channel in the IpcInvoke contract. The mapped type makes a missing handler a compile error. */
-export function registerIpc({ settings, threads, artifacts, comments, attachments, agent, mcp, skills, plugins, memory, jobs, projects, getBrowser }: Deps) {
+export function registerIpc({ settings, threads, artifacts, comments, attachments, agent, mcp, skills, plugins, memory, jobs, projects, sessions, getBrowser }: Deps) {
   // Persist every agent event, then forward it to the window that started the run.
   const tracker = new ChangeTracker()
   const rootIfAny = (threadId?: string): string | null => {
@@ -53,26 +55,25 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
     }
   }
   /** Options for a run: where the chat works and what its project tells the agent. Fails the run with a plain message if the folder is gone. */
-  const runOpts = (e: IpcMainInvokeEvent, threadId: string) => {
+  const runOpts = (threadId: string) => {
     try {
       return { threadId, workspace: projects.rootOf(threadId), instructions: projects.instructionsOf(threadId), model: settings.activeModel, permission: settings.permissionMode, sandbox: settings.sandbox }
     } catch (err: any) {
-      fail(e, threadId, String(err?.message ?? err))
+      fail(threadId, String(err?.message ?? err))
       return null
     }
   }
-  const emitter = (e: IpcMainInvokeEvent, threadId: string) => (ev: AgentEvent) => {
+  // Every agent event goes to the chat's session: it saves it, folds it into the chat's state and sends it to the windows.
+  const emitter = (threadId: string) => (ev: AgentEvent) => {
     if (ev.type === 'tool_start' && (ev.call.name === 'write_file' || ev.call.name === 'edit_file')) {
       const fp = (ev.call.args as any)?.file_path
       const root = rootIfAny(threadId)
       if (typeof fp === 'string' && root) tracker.snapshot(threads.resourceThreadId(threadId), root, fp)
     }
-    if (ev.type !== 'artifact_draft' && ev.type !== 'usage' && ev.type !== 'compacting' && ev.type !== 'summary_token' && ev.type !== 'title') threads.appendEvent(threadId, ev)
-    const eventThreadId = ev.type === 'artifact_draft' ? threads.resourceThreadId(threadId) : threadId
-    if (!e.sender.isDestroyed()) e.sender.send('agent:event', { threadId: eventThreadId, event: ev } satisfies ThreadEvent)
+    sessions.emit(threadId, ev)
   }
   const titled = new Set<string>()
-  const fail = (e: IpcMainInvokeEvent, threadId: string, message: string) => emitter(e, threadId)({ type: 'error', message })
+  const fail = (threadId: string, message: string) => emitter(threadId)({ type: 'error', message })
   const deleteSideChats = async (parentId: string) => {
     for (const { thread } of threads.sideChats(parentId)) {
       await deleteSideChats(thread.id)
@@ -82,8 +83,20 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
       tracker.forget(thread.id)
       projects.forgetThread(thread.id)
       getBrowser()?.closeThread(thread.id)
+      sessions.drop(thread.id)
       threads.delete(thread.id)
     }
+  }
+
+  // A window is one sink for as long as it lives. A reload keeps the window, and the page attaches again on load.
+  const sinks = new WeakMap<WebContents, Sink>()
+  const sinkFor = (wc: WebContents): Sink => {
+    let sink = sinks.get(wc)
+    if (!sink) {
+      sink = { send: (d) => wc.send('chat:delta', d), alive: () => !wc.isDestroyed() }
+      sinks.set(wc, sink)
+    }
+    return sink
   }
 
   const handlers: Handlers = {
@@ -311,9 +324,16 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
       tracker.forget(id)
       projects.forgetThread(id)
       getBrowser()?.closeThread(id)
+      sessions.drop(id)
       threads.delete(id)
     },
     'threads:load': (_e, id) => threads.load(id),
+    'chat:attach': (e) => {
+      const sink = sinkFor(e.sender)
+      sessions.detach(sink)
+      return sessions.attach(sink)
+    },
+    'chat:snapshot': (_e, id) => sessions.snapshot(id),
     'threads:rewind': async (_e, id, userIndex) => {
       agent.stop(id)
       const row = threads.userRow(id, userIndex)
@@ -323,6 +343,7 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
       }
       await agent.rewindTo(id, userIndex === 0 ? null : (row.checkpointId ?? null))
       threads.truncateFromItem(id, row.id)
+      sessions.reload(id)
       return { text: row.text, attachments: row.attachments }
     },
     'threads:fork': async (_e, id, userIndex) => {
@@ -384,8 +405,8 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
     'attachments:data': (_e, id) => attachments.dataUrl(id) ?? null,
     'attachments:remove': (_e, id) => attachments.remove(id),
     'agent:send': (e, threadId, text, atts = []) => {
-      if (!settings.activeModel) return fail(e, threadId, 'No model yet. Connect a provider in Settings.')
-      const opts = runOpts(e, threadId)
+      if (!settings.activeModel) return fail(threadId, 'No model yet. Connect a provider in Settings.')
+      const opts = runOpts(threadId)
       if (!opts) return
       const model = opts.model
       const files = attachments.resolve(atts)
@@ -393,10 +414,10 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
       const previousModel = threads.get(threadId)?.model
       if (previousModel && previousModel !== model) {
         threads.setModel(threadId, model)
-        emitter(e, threadId)({ type: 'model_change', from: previousModel, to: model })
+        emitter(threadId)({ type: 'model_change', from: previousModel, to: model })
       }
-      threads.appendUser(threadId, text, files, checkpointId)
-      const emit = emitter(e, threadId)
+      sessions.user(threadId, text, files, checkpointId)
+      const emit = emitter(threadId)
       // The first exchange of a thread gets a written title once the reply is in (once per thread per session).
       const sideChatTitle = threads.sideChatTitlePending(threadId)
       const wantsTitle = !titled.has(threadId) && (threads.untitled(threadId) || sideChatTitle)
@@ -427,16 +448,16 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
         })
     },
     'agent:resume': (e, threadId, decisions) => {
-      const opts = runOpts(e, threadId)
+      const opts = runOpts(threadId)
       if (!opts) return
-      const emit = emitter(e, threadId)
+      const emit = emitter(threadId)
       emit({ type: 'decision', decisions })
       void agent.resume(opts, decisions, emit)
     },
     'agent:answer': (e, threadId, callId, answers) => {
-      const opts = runOpts(e, threadId)
+      const opts = runOpts(threadId)
       if (!opts) return
-      const emit = emitter(e, threadId)
+      const emit = emitter(threadId)
       emit({ type: 'answered', callId, answers })
       void agent.answer(opts, answers, emit)
     },
@@ -471,9 +492,9 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
       return r
     },
     'agent:compact': (e, threadId) => {
-      if (!settings.activeModel) return fail(e, threadId, 'No model yet. Connect a provider in Settings.')
-      const opts = runOpts(e, threadId)
-      if (opts) void agent.compact(opts, emitter(e, threadId))
+      if (!settings.activeModel) return fail(threadId, 'No model yet. Connect a provider in Settings.')
+      const opts = runOpts(threadId)
+      if (opts) void agent.compact(opts, emitter(threadId))
     },
     'browser:open': (_e, threadId, tabId, url) => {
       const m = getBrowser()

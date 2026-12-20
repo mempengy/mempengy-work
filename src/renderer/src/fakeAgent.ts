@@ -1,14 +1,25 @@
 import type { AgentEvent, AskAnswer, Decision } from '../../shared/events'
 import type { ThreadItem } from '../../shared/ipc'
-import { dispatch } from './agent'
+import type { SessionItem } from '../../shared/session'
+import { fromItems } from '../../shared/transcript'
+import { onDelta } from './agent'
 
 // Stand-in for the main-process agent so the UI runs in a plain browser tab. Emits the same AgentEvents.
 export const fakeItems: Record<string, ThreadItem[]> = {}
 const timers: Record<string, ReturnType<typeof setTimeout>[]> = {}
 
+const seqs: Record<string, number> = {}
+/** What the main process would give: a chat's state and where it is in its sequence. */
+export const fakeSnapshot = (threadId: string) => ({ state: fromItems(fakeItems[threadId] ?? []), seq: seqs[threadId] ?? 0 })
+
+function deliver(threadId: string, item: Exclude<SessionItem, { kind: 'reset' }>) {
+  const at = Date.now()
+  ;(fakeItems[threadId] ??= []).push(item.kind === 'user' ? { kind: 'user', text: item.text, attachments: item.attachments, at } : { kind: 'event', event: item.event, at })
+  onDelta({ threadId, seq: (seqs[threadId] = (seqs[threadId] ?? 0) + 1), at, item })
+}
+
 function emit(threadId: string, event: AgentEvent) {
-  ;(fakeItems[threadId] ??= []).push({ kind: 'event', event, at: Date.now() })
-  dispatch({ threadId, event })
+  deliver(threadId, { kind: 'event', event })
 }
 
 function script(threadId: string, steps: [number, AgentEvent][]) {
@@ -20,7 +31,7 @@ const words = (s: string): AgentEvent[] => s.split(/(?<= )/).map((w) => ({ type:
 const stream = (s: string): [number, AgentEvent][] => words(s).map((w, i) => [i === 0 ? 400 : 35, w])
 
 export function fakeSend(threadId: string, text: string) {
-  ;(fakeItems[threadId] ??= []).push({ kind: 'user', text, at: Date.now() })
+  deliver(threadId, { kind: 'user', text })
   if (/\bthink\b/i.test(text)) {
     const th = (s: string): [number, AgentEvent][] => s.split(/(?<= )/).map((w, i) => [i === 0 ? 300 : 45, { type: 'thought', ns: [], text: w }])
     script(threadId, [

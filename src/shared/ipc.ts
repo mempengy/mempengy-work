@@ -1,5 +1,6 @@
 import type { AgentEvent, AskAnswer, Decision, PermissionMode, SandboxConfig } from './events'
 import type { Attachment } from './attachments'
+import type { ChatSnapshot, LiveChat } from './session'
 
 export type ProviderId = 'anthropic' | 'openai' | 'google' | 'openrouter' | 'ollama' | 'opencode' | 'opencode-go'
 
@@ -215,6 +216,10 @@ export interface IpcInvoke {
   'threads:rename': (id: string, title: string) => void
   'threads:delete': (id: string) => void
   'threads:load': (id: string) => ThreadItem[]
+  /** A window starts receiving `chat:delta`s. Returns the chats working right now. Safe to call again after a reload. */
+  'chat:attach': () => LiveChat[]
+  /** A chat's current state and where it is in its sequence. Apply deltas with a higher `seq` on top of it. */
+  'chat:snapshot': (id: string) => ChatSnapshot
   'threads:rewind': (id: string, userIndex: number) => { text: string; attachments?: Attachment[] }
   'threads:fork': (id: string, userIndex?: number) => ThreadRow
   'threads:createSideChat': (id: string, userIndex: number | undefined, source: SideChatSource) => ThreadRow
