@@ -54,11 +54,7 @@ export const MenuSubContent = (props: { children: ComponentChildren; class?: str
 export function MenuSubTrigger({ children, onClick }: { children: ComponentChildren; onClick?: () => void }) {
   return (
     <D.SubTrigger
-      onClick={(event) => {
-        // Submenu content is portaled, but its click events still bubble through
-        // the component tree. Only treat a direct trigger click as model selection.
-        if (event.currentTarget.contains(event.target as Node)) onClick?.()
-      }}
+      onClick={onClick}
       class="flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-[13px] outline-none data-[state=open]:bg-accent data-[highlighted]:bg-accent"
     >
       {children} <ChevronRight size={12} class="ml-auto text-muted-foreground" />

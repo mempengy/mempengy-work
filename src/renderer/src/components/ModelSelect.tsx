@@ -1,6 +1,6 @@
 import { Check, ChevronDown, Search } from 'lucide-preact'
 import { useRef, useState } from 'preact/hooks'
-import { modelKey, providerLabel, setVariant, settings, settingsOpen, settingsTab, updateSettings } from '@/state'
+import { modelKey, providerLabel, selectModelVariant, settings, settingsOpen, settingsTab, updateSettings } from '@/state'
 import { Button } from './ui/button'
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuSub, MenuSubContent, MenuSubTrigger, MenuTrigger } from './ui/menu'
 
@@ -17,7 +17,7 @@ export function ModelSelect({ variant }: { variant: 'toolbar' | 'field' }) {
   const label = (m: typeof active) => {
     if (!m) return 'Choose a model'
     const v = s.activeVariants?.[modelKey(m)] ?? ''
-    return v ? `${m.id} · ${v}` : m.id
+    return m.variants?.length ? `${m.id} · ${v || 'Default'}` : m.id
   }
   return (
     <Menu onOpenChange={(open) => !open && setQ('')}>
@@ -65,16 +65,13 @@ export function ModelSelect({ variant }: { variant: 'toolbar' | 'field' }) {
                     </MenuItem>
                   )
                 // A row with variants opens its own flyout on hover; clicking the row (or a variant inside) also selects the model.
-                const pick = async (variant: string) => {
-                  await updateSettings({ activeModel: key })
-                  await setVariant(key, variant)
-                }
+                const pick = (variant: string) => void selectModelVariant(key, variant)
                 return (
                   <MenuSub key={key}>
                     <MenuSubTrigger onClick={() => !selected && updateSettings({ activeModel: key })}>
                       <span class="min-w-0 flex-1 truncate font-mono text-xs">
                         {m.id}
-                        {v && <span class="text-muted-foreground"> {v}</span>}
+                        <span class="text-muted-foreground"> {v || 'Default'}</span>
                       </span>
                       {selected && <Check size={13} class="text-primary" />}
                     </MenuSubTrigger>

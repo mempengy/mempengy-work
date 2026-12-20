@@ -166,6 +166,14 @@ async function fake(ch: Channel, args: unknown[]): Promise<any> {
       else delete s.activeVariants[model]
       return { ...s }
     }
+    case 'settings:selectModelVariant': {
+      const [model, variant] = args as [string, string]
+      s.activeModel = model
+      s.activeVariants = { ...(s.activeVariants ?? {}) }
+      if (variant) s.activeVariants[model] = variant
+      else delete s.activeVariants[model]
+      return { ...s }
+    }
     case 'agent:compact': return
     case 'mcp:list': case 'mcp:reload': return [...fakeMcp]
     case 'mcp:add': {
@@ -537,6 +545,7 @@ export const addCustomProvider = async (name: string, baseUrl: string, key: stri
 export const removeCustomProvider = async (id: string) => void (settings.value = (await guarded(invoke('providers:removeCustom', id))) ?? settings.value)
 export const updateSettings = async (patch: Parameters<IpcInvoke['settings:update']>[0]) => void (settings.value = (await guarded(invoke('settings:update', patch))) ?? settings.value)
 export const setVariant = async (model: string, variant: string) => void (settings.value = (await guarded(invoke('settings:setVariant', model, variant))) ?? settings.value)
+export const selectModelVariant = async (model: string, variant: string) => void (settings.value = (await guarded(invoke('settings:selectModelVariant', model, variant))) ?? settings.value)
 export const pickWorkspace = async () => void (settings.value = (await guarded(invoke('workspace:pick'))) ?? settings.value)
 export const setWorkspace = async (path: string) => void (settings.value = (await guarded(invoke('workspace:set', path))) ?? settings.value)
 

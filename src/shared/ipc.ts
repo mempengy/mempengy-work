@@ -228,6 +228,7 @@ export interface IpcInvoke {
   'agent:stop': (threadId: string) => void
   'settings:setContextLimit': (model: string, tokens: number) => PublicSettings
   'settings:setVariant': (model: string, variant: string) => PublicSettings
+  'settings:selectModelVariant': (model: string, variant: string) => PublicSettings
   /** Adds a user provider (name + OpenAI-compatible base URL + key). Its model list comes from the provider. */
   'providers:addCustom': (name: string, baseUrl: string, key: string) => PublicSettings
   /** Removes a user provider, its key and its models. */

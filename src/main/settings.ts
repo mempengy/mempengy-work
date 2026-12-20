@@ -207,6 +207,19 @@ export class Settings {
     this.save()
     return this.public()
   }
+  /** Select a model and its variant together, so the active model cannot be left behind on a variant choice. */
+  selectModelVariant(model: string, variant: string) {
+    const entry = this.data.models.find((m) => `${m.provider}:${m.id}` === model)
+    if (!entry) throw new Error(`Unknown model "${model}".`)
+    if (variant && !entry.variants?.includes(variant)) throw new Error(`"${model}" has no variant "${variant}".`)
+    const next = { ...this.data.activeVariants }
+    if (variant) next[model] = variant
+    else delete next[model]
+    this.data.activeModel = model
+    this.data.activeVariants = next
+    this.save()
+    return this.public()
+  }
 
   get instructions() {
     return this.data.instructions

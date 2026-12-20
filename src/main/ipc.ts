@@ -447,6 +447,11 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
       agent.invalidate() // the variant changes the request: rebuild the agent on the next message
       return r
     },
+    'settings:selectModelVariant': (_e, model, variant) => {
+      const r = settings.selectModelVariant(model, variant)
+      agent.invalidate()
+      return r
+    },
     'providers:addCustom': async (_e, name, baseUrl, key) => {
       const k = key.trim()
       const p = settings.addCustomProvider(name, baseUrl, k)
