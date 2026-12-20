@@ -1,13 +1,15 @@
-import { Check, ChevronDown, Search } from 'lucide-preact'
+import { Check, ChevronDown, ChevronRight, Search } from 'lucide-preact'
 import { useRef, useState } from 'preact/hooks'
 import { modelKey, providerLabel, selectModelVariant, settings, settingsOpen, settingsTab, updateSettings } from '@/state'
 import { Button } from './ui/button'
-import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuSub, MenuSubContent, MenuSubTrigger, MenuTrigger } from './ui/menu'
+import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from './ui/menu'
 
-/** Searchable model dropdown shared by the chat composer and Settings → Models. A model that offers variants (e.g. reasoning effort) shows its current one inline and opens a nested flyout on hover. */
+/** Searchable model dropdown shared by the chat composer and Settings → Models. Models with variants expand inline so each choice is directly clickable. */
 export function ModelSelect({ variant }: { variant: 'toolbar' | 'field' }) {
   const s = settings.value
   const [q, setQ] = useState('')
+  const [open, setOpen] = useState(false)
+  const [expandedModel, setExpandedModel] = useState<string | null>(null)
   const input = useRef<HTMLInputElement>(null)
   if (!s) return null
   const active = s.models.find((m) => modelKey(m) === s.activeModel)
@@ -20,7 +22,13 @@ export function ModelSelect({ variant }: { variant: 'toolbar' | 'field' }) {
     return m.variants?.length ? `${m.id} · ${v || 'Default'}` : m.id
   }
   return (
-    <Menu onOpenChange={(open) => !open && setQ('')}>
+    <Menu open={open} onOpenChange={(next) => {
+      setOpen(next)
+      if (!next) {
+        setQ('')
+        setExpandedModel(null)
+      }
+    }}>
       <MenuTrigger asChild>
         {variant === 'toolbar' ? (
           <Button variant="ghost" size="sm" class="max-w-52">
@@ -64,31 +72,42 @@ export function ModelSelect({ variant }: { variant: 'toolbar' | 'field' }) {
                       {selected && <Check size={13} class="text-primary" />}
                     </MenuItem>
                   )
-                // A row with variants opens its own flyout on hover; clicking the row (or a variant inside) also selects the model.
-                const pick = (variant: string) => void selectModelVariant(key, variant)
+                const pick = (variant: string) => {
+                  void selectModelVariant(key, variant)
+                  setOpen(false)
+                }
+                const expanded = expandedModel === key
                 return (
-                  <MenuSub key={key}>
-                    <MenuSubTrigger onClick={() => !selected && updateSettings({ activeModel: key })}>
+                  <div key={key}>
+                    <button
+                      type="button"
+                      aria-expanded={expanded}
+                      class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] outline-none transition-colors hover:bg-accent focus-visible:bg-accent"
+                      onClick={() => setExpandedModel(expanded ? null : key)}
+                    >
                       <span class="min-w-0 flex-1 truncate font-mono text-xs">
                         {m.id}
                         <span class="text-muted-foreground"> {v || 'Default'}</span>
                       </span>
                       {selected && <Check size={13} class="text-primary" />}
-                    </MenuSubTrigger>
-                    <MenuSubContent class="max-h-72 min-w-40 overflow-y-auto">
-                      <MenuLabel>Variant</MenuLabel>
-                      <MenuItem onSelect={() => pick('')} class="text-[12px]">
-                        <span class="flex-1">Default</span>
-                        {selected && !v && <Check size={13} class="text-primary" />}
-                      </MenuItem>
-                      {m.variants.map((x) => (
-                        <MenuItem key={x} onSelect={() => pick(x)} class="font-mono text-[12px]">
-                          <span class="flex-1">{x}</span>
-                          {selected && v === x && <Check size={13} class="text-primary" />}
-                        </MenuItem>
-                      ))}
-                    </MenuSubContent>
-                  </MenuSub>
+                      <ChevronRight size={12} class={`shrink-0 text-muted-foreground transition-transform ${expanded ? 'rotate-90' : ''}`} />
+                    </button>
+                    {expanded && (
+                      <div class="ml-3 border-l border-border/70 py-0.5 pl-2">
+                        <MenuLabel>Variant</MenuLabel>
+                        <button type="button" class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] outline-none transition-colors hover:bg-accent focus-visible:bg-accent" onClick={() => pick('')}>
+                          <span class="flex-1">Default</span>
+                          {!v && <Check size={13} class="text-primary" />}
+                        </button>
+                        {m.variants.map((x) => (
+                          <button key={x} type="button" class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left font-mono text-[12px] outline-none transition-colors hover:bg-accent focus-visible:bg-accent" onClick={() => pick(x)}>
+                            <span class="flex-1">{x}</span>
+                            {v === x && <Check size={13} class="text-primary" />}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 )
               })}
             </div>
