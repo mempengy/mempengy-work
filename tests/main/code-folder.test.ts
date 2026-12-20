@@ -43,3 +43,16 @@ test('a code chat works in its project folder, and has no scratch folder to fall
   const work = threads.create(null, 'm', 'Chat', null, null, ws, 'work')
   assert.ok(projects.rootOf(work.id).includes('scratch'))
 })
+
+test('a code project with chats cannot be deleted, nor can a workspace holding one', () => {
+  const { projects, threads, ws, dir } = stores()
+  const p = projects.createProject(ws, 'App', '', dir, 'code')
+  projects.createWorkspace('Other')
+  const t = threads.create(dir, 'm', 'chat', p.id, null, ws, 'code')
+  assert.throws(() => projects.deleteProject(p.id), /still has 1 code chat/)
+  assert.throws(() => projects.deleteWorkspace(ws), /still has 1 code chat/)
+  assert.ok(projects.getProject(p.id), 'nothing was deleted')
+  threads.delete(t.id)
+  projects.deleteProject(p.id)
+  assert.equal(projects.getProject(p.id), undefined)
+})

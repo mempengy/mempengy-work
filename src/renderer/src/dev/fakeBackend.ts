@@ -275,6 +275,7 @@ export async function fake(ch: Channel, args: unknown[]): Promise<any> {
     case 'projects:delete': fakeThreads = fakeThreads.map((t) => (t.projectId === args[0] ? { ...t, projectId: null } : t)); fakeTree = { ...fakeTree, projects: fakeTree.projects.filter((p) => p.id !== args[0]) }; return { workspaces: [...fakeTree.workspaces], projects: [...fakeTree.projects] }
     case 'projects:pickFolder': return '/Users/demo/new-project'
     case 'projects:activate': { const p = fakeTree.projects.find((x) => x.id === args[0]); s.workspace = p?.folderPath ?? null; return { ...s } }
+    case 'threads:setPlan': fakeThreads = fakeThreads.map((t) => (t.id === args[0] ? { ...t, plan: !!args[1] } : t)); return
     case 'threads:rename': fakeThreads = fakeThreads.map((t) => (t.id === args[0] ? { ...t, title: args[1] as string } : t)); return
     case 'threads:delete': {
       fakeThreads = fakeThreads.filter((t) => t.id !== args[0])

@@ -79,7 +79,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
       return `${made ? 'Created' : 'Replaced'} flow artifact #${a.id} "${a.title}" (version ${a.version}). Link it in chat or a doc with ${flowLinkMarker(a.id, a.title)} on its own line.`
     }), {
       name: 'flow_create',
-      description: 'Create an interactive React Flow diagram artifact (nodes and edges with automatic layout). Users can pan, zoom, and drag nodes to rearrange them. You do not need to supply x/y coordinates. Link it in chat or in a doc by placing [[flow:<id>|<title>]] on its own line; chat renders a compact link and docs render a preview card.',
+      description: 'Create a read-only React Flow diagram artifact (nodes and edges with automatic layout). Users can pan and zoom the diagram, but only you can edit it with flow_update. You do not need to supply x/y coordinates. Link it in chat or in a doc by placing [[flow:<id>|<title>]] on its own line; chat renders a compact link and docs render a preview card.',
       schema: z.object({
         title: z.string().describe('Short diagram title'),
         direction: z.enum(['LR', 'TB', 'RL', 'BT']).optional().describe('Layout direction (default LR)'),

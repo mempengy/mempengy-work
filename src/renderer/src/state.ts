@@ -59,6 +59,12 @@ export function toggleProjectCollapsed(id: string) {
 
 export const projectById = (id: string | null | undefined) => (id ? workspaceTree.value.projects.find((p) => p.id === id) : undefined)
 export const activeThread = () => threads.value.find((t) => t.id === activeId.value)
+
+/** Turns plan mode on or off for a chat. The list refreshes so the toggle shows it. */
+export async function setPlanMode(id: string, on: boolean) {
+  await guarded(api.threads.setPlan(id, on))
+  await refreshThreads()
+}
 export const activeProject = () => projectById(activeId.value ? activeThread()?.projectId : draftProjectId.value)
 
 export function setDraftText(text: string) {

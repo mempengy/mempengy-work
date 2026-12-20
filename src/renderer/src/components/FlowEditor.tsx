@@ -8,27 +8,21 @@ import {
   Position,
   ReactFlow,
   ReactFlowProvider,
-  useEdgesState,
-  useNodesState,
   useReactFlow,
   type Edge,
   type Node,
   type NodeProps
 } from '@xyflow/react'
 import dagre from '@dagrejs/dagre'
-import { signal } from '@preact/signals'
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { Code2, Eye, LayoutGrid, Maximize2 } from 'lucide-preact'
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { Code2, Eye, Maximize2 } from 'lucide-preact'
 import { activeId } from '@/state'
-import { markSeen } from '@/docs'
 import { artifactTick } from './ArtifactEditor'
-import { parseFlow, serializeFlow, type FlowData, type FlowDirection, type FlowNodeKind } from '../../../shared/flow'
-import type { Artifact, ArtifactVersion } from '../../../shared/ipc'
+import { parseFlow, type FlowData, type FlowDirection, type FlowNodeKind } from '../../../shared/flow'
+import type { Artifact } from '../../../shared/ipc'
 import { cn } from '@/lib/utils'
 import { api } from '@/api'
 import { errorMessage } from '../../../shared/errors'
-
-export const flowHistoryOpen = signal(false)
 
 /** Download the active flow artifact as a .json file. */
 export async function downloadFlow(docId: number) {
@@ -124,8 +118,6 @@ function layoutFlow(data: FlowData, force = false): { nodes: Node<PengyNodeData>
   return { nodes, edges }
 }
 
-const ago = (t: number) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
-
 function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
   const id = activeId.value
   const tick = artifactTick.value
@@ -134,18 +126,14 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
   const [raw, setRaw] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [showSource, setShowSource] = useState(false)
-  const [versions, setVersions] = useState<ArtifactVersion[]>([])
-  const flowRef = useRef<FlowData | null>(null)
   const lastRef = useRef('')
-  const timerRef = useRef<number | undefined>(undefined)
 
-  const [nodes, setNodes, onNodesChange] = useNodesState<Node<PengyNodeData>>([])
-  const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([])
+  const [nodes, setNodes] = useState<Node<PengyNodeData>[]>([])
+  const [edges, setEdges] = useState<Edge[]>([])
 
   const applyArtifact = (a: Artifact | null) => {
     setHas(!!a)
     if (!a) {
-      flowRef.current = null
       lastRef.current = ''
       setRaw('')
       setNodes([])
@@ -157,7 +145,6 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
     setRaw(a.markdown)
     try {
       const parsed = parseFlow(a.markdown)
-      flowRef.current = parsed
       const next = layoutFlow(parsed, false)
       setNodes(next.nodes)
       setEdges(next.edges)
@@ -165,7 +152,6 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
       requestAnimationFrame(() => fitView({ padding: 0.2, duration: 250 }))
     } catch (e) {
       setError(errorMessage(e))
-      flowRef.current = null
       setNodes([])
       setEdges([])
     }
@@ -182,50 +168,7 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
     }
   }, [id, docId, tick])
 
-  useEffect(() => {
-    if (flowHistoryOpen.value && id) void api.artifacts.versions(id, docId).then(setVersions)
-  }, [flowHistoryOpen.value, id, docId, tick])
-
-  useEffect(() => () => clearTimeout(timerRef.current), [])
-
-  const persistPositions = (curNodes: Node<PengyNodeData>[]) => {
-    if (!id || !flowRef.current) return
-    const pos = new Map(curNodes.map((n) => [n.id, { x: Math.round(n.position.x), y: Math.round(n.position.y) }]))
-    const nextData: FlowData = {
-      ...flowRef.current,
-      nodes: flowRef.current.nodes.map((n) => {
-        const p = pos.get(n.id)
-        return p ? { ...n, x: p.x, y: p.y } : n
-      })
-    }
-    flowRef.current = nextData
-    const json = serializeFlow(nextData)
-    if (json === lastRef.current) return
-    lastRef.current = json
-    setRaw(json)
-    void api.artifacts.save(id, docId, json).then(async () => {
-      markSeen(await api.artifacts.list(id))
-    })
-  }
-
-  const scheduleSave = (curNodes: Node<PengyNodeData>[]) => {
-    clearTimeout(timerRef.current)
-    timerRef.current = window.setTimeout(() => persistPositions(curNodes), 600)
-  }
-
-  const autoLayout = () => {
-    if (!flowRef.current) return
-    const next = layoutFlow(flowRef.current, true)
-    setNodes(next.nodes)
-    setEdges(next.edges)
-    scheduleSave(next.nodes)
-    requestAnimationFrame(() => fitView({ padding: 0.2, duration: 300 }))
-  }
-
-  const stats = useMemo(
-    () => (flowRef.current ? `${flowRef.current.nodes.length} nodes · ${flowRef.current.edges.length} edges` : ''),
-    [nodes.length, edges.length, raw]
-  )
+  const stats = nodes.length ? `${nodes.length} nodes · ${edges.length} edges` : ''
 
   return (
     <div class="relative flex h-full flex-col">
@@ -236,27 +179,17 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
         </div>
       )}
       <div class="flex shrink-0 items-center justify-between border-b bg-muted/30 px-3 py-1.5">
-        <span class="text-[11px] text-muted-foreground">{error ? 'Invalid flow data' : stats || 'Interactive flow'}</span>
+        <span class="text-[11px] text-muted-foreground">{error ? 'Invalid flow data' : stats || 'Flow diagram'}</span>
         <div class="flex items-center gap-1">
           {!showSource && !error && (
-            <>
-              <button
-                type="button"
-                class="flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
-                onClick={autoLayout}
-                title="Re-run automatic layout"
-              >
-                <LayoutGrid size={12} /> Auto-layout
-              </button>
-              <button
+            <button
                 type="button"
                 class="flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
                 onClick={() => void fitView({ padding: 0.2, duration: 250 })}
                 title="Fit diagram to view"
               >
                 <Maximize2 size={12} /> Fit
-              </button>
-            </>
+            </button>
           )}
           <button
             type="button"
@@ -282,9 +215,11 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
             nodes={nodes}
             edges={edges}
             nodeTypes={nodeTypes}
-            onNodesChange={onNodesChange}
-            onEdgesChange={onEdgesChange}
-            onNodeDragStop={(_e, _n, allNodes) => scheduleSave(allNodes as Node<PengyNodeData>[])}
+            nodesDraggable={false}
+            nodesConnectable={false}
+            elementsSelectable={false}
+            edgesReconnectable={false}
+            deleteKeyCode={null}
             fitView
             proOptions={{ hideAttribution: true }}
             className={cn('bg-background', dark && 'dark')}
@@ -295,35 +230,11 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
           </ReactFlow>
         )}
       </div>
-      {flowHistoryOpen.value && (
-        <div class="enter-soft absolute right-3 top-10 z-20 w-64 rounded-lg border bg-popover p-1 shadow-lg">
-          <div class="px-2 py-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Earlier versions</div>
-          {versions.length === 0 && <div class="px-2 py-2 text-xs text-muted-foreground">No earlier versions yet.</div>}
-          <div class="max-h-64 overflow-auto">
-            {versions.map((v) => (
-              <button
-                key={v.id}
-                class="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-accent"
-                onClick={async () => {
-                  if (!id) return
-                  const a = await api.artifacts.restore(id, docId, v.id)
-                  flowHistoryOpen.value = false
-                  lastRef.current = ''
-                  applyArtifact(a)
-                }}
-              >
-                <span>Version {v.version}</span>
-                <span class="text-muted-foreground">{ago(v.at)}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
     </div>
   )
 }
 
-/** Interactive React Flow editor for `kind: 'flow'` artifacts. */
+/** Read-only React Flow viewer for `kind: 'flow'` artifacts. */
 export function FlowEditor({ dark, docId }: { dark: boolean; docId: number }) {
   return (
     <ReactFlowProvider>

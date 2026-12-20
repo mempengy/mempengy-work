@@ -70,7 +70,7 @@ export function FlowLinkCard({ flowId, title: fallbackTitle, className }: { flow
               ? `Flow artifact #${flowId} was not found`
               : data
                 ? `${data.nodes.length} node${data.nodes.length === 1 ? '' : 's'} · ${data.edges.length} edge${data.edges.length === 1 ? '' : 's'} · Open flow`
-                : 'Interactive flow · Click to open'}
+                : 'Flow diagram · Click to open'}
           </div>
         </div>
         {!missing && <ArrowUpRight size={15} class="shrink-0 text-muted-foreground" />}

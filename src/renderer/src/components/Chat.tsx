@@ -21,7 +21,7 @@ import { QuoteOnSelect } from './chat/QuoteOnSelect'
 import { ThinkingRow } from './chat/ThinkingRow'
 import { AskPanel } from './chat/ask'
 import { RewindDialog } from './chat/RewindDialog'
-import { CHIP, ContextMeter, ModelPicker, PermissionPicker, Setup } from './chat/composer-parts'
+import { CHIP, ContextMeter, ModelPicker, PermissionPicker, PlanToggle, Setup } from './chat/composer-parts'
 
 interface Command {
   name: string
@@ -485,6 +485,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
             </Tip>
             <ModelPicker />
             <PermissionPicker />
+            <PlanToggle />
             <div class="ml-auto flex shrink-0 items-center gap-1.5">
               {st.usage && <ContextMeter used={st.usage.input} limit={st.usage.limit} onCompact={compactNow} disabled={running || blocked} />}
               {(running || blocked) && (draft.trim() || pending.value.length > 0) && (

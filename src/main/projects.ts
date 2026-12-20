@@ -94,10 +94,19 @@ export class ProjectStore {
     this.orm.update(workspaces).set({ name: clean(name, 'Workspace') }).where(eq(workspaces.id, id)).run()
   }
   /** Deleting a workspace deletes its projects (and their app-storage files); their chats stay, outside any project, now in the first workspace. The last workspace cannot go. */
+  /** A code project with chats cannot be deleted: its chats belong to the code it points at. */
+  private assertDeletable(id: string) {
+    const chats = this.orm.select({ n: sql<number>`count(*)`.mapWith(Number) }).from(threads).where(eq(threads.projectId, id)).get()!.n
+    if (chats && this.getProject(id)?.mode === 'code') throw new Error(`This project still has ${chats} code chat${chats === 1 ? '' : 's'}. Delete them, or move them to another code project, first.`)
+  }
+
   deleteWorkspace(id: string) {
     const n = this.orm.select({ n: sql<number>`count(*)`.mapWith(Number) }).from(workspaces).get()!.n
     if (n <= 1) throw new Error('Keep at least one workspace.')
-    for (const p of this.tree().projects.filter((p) => p.workspaceId === id)) this.deleteProject(p.id)
+    const inside = this.tree().projects.filter((p) => p.workspaceId === id)
+    // Check every project first, so a refusal cannot leave the workspace half deleted.
+    for (const p of inside) this.assertDeletable(p.id)
+    for (const p of inside) this.deleteProject(p.id)
     this.orm
       .update(threads)
       .set({ workspaceId: sql`(SELECT ${workspaces.id} FROM ${workspaces} WHERE ${workspaces.id} != ${id} ORDER BY ${workspaces.createdAt}, rowid LIMIT 1)` })
@@ -129,8 +138,7 @@ export class ProjectStore {
 
   /** Its chats stay, outside any project. Files in app storage go with it; a linked folder is never touched. */
   deleteProject(id: string) {
-    const chats = this.orm.select({ n: sql<number>`count(*)`.mapWith(Number) }).from(threads).where(eq(threads.projectId, id)).get()!.n
-    if (chats && this.getProject(id)?.mode === 'code') throw new Error(`This project still has ${chats} code chat${chats === 1 ? '' : 's'}. Delete them, or move them to another code project, first.`)
+    this.assertDeletable(id)
     this.orm.update(threads).set({ projectId: null }).where(eq(threads.projectId, id)).run()
     this.orm.delete(projects).where(eq(projects.id, id)).run()
     rmSync(join(this.dataDir, 'projects', id), { recursive: true, force: true })

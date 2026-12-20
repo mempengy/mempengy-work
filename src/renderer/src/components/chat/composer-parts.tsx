@@ -1,6 +1,6 @@
-import { Check, ChevronDown, Info, Shield, TriangleAlert } from 'lucide-preact'
+import { Check, ChevronDown, ClipboardList, Info, Shield, TriangleAlert } from 'lucide-preact'
 import { PERMISSION_MODES } from '../../../../shared/events'
-import { settings, settingsOpen, settingsTab, updateSettings } from '@/state'
+import { activeThread, setPlanMode, settings, settingsOpen, settingsTab, updateSettings } from '@/state'
 import { cn } from '@/lib/utils'
 import { Button } from '../ui/button'
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '../ui/menu'
@@ -52,6 +52,18 @@ export function ContextMeter({ used, limit, onCompact, disabled }: { used: numbe
 // ---------- chrome ----------
 export function ModelPicker() {
   return <ModelSelect variant="toolbar" />
+}
+
+/** Plan mode switch for code chats: the agent looks around and proposes a plan, and nothing changes until you approve it. */
+export function PlanToggle() {
+  const t = activeThread()
+  if (!t || t.mode !== 'code') return null
+  return (
+    <Button variant="ghost" size="sm" aria-pressed={t.plan} aria-label="Plan mode" title={t.plan ? 'Plan mode is on: nothing changes until you approve the plan' : 'Turn on plan mode: explore and propose a plan before changing anything'} class={cn('shrink-0', t.plan && 'bg-primary/10 text-primary hover:text-primary')} onClick={() => void setPlanMode(t.id, !t.plan)}>
+      <ClipboardList size={12} class="shrink-0" />
+      <span class="@max-md:hidden">Plan</span>
+    </Button>
+  )
 }
 
 export function PermissionPicker() {

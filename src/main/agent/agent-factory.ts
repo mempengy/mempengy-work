@@ -68,6 +68,12 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
   const compaction = summarizationFor(b.contextLimit)
   const extNames = b.externalTools.map((t) => t.name as string)
   const interruptOn = interruptFor(b.permission, extNames, b.sandbox, b.allowedCommands)
+  const prompt = mode === 'code'
+    ? codingPrompt(b.sandbox, b.instructions)
+    : systemPrompt(b.sandbox, b.instructions).replace(
+        'For an interactive node-and-edge flow diagram that the user can pan, zoom, and rearrange',
+        'For a read-only node-and-edge flow diagram that the user can pan and zoom'
+      )
   const agent = createDeepAgent({
     model,
     backend,
@@ -94,7 +100,7 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
       }
     ],
     interruptOn,
-    systemPrompt: mode === 'code' ? codingPrompt(b.sandbox, b.instructions) : systemPrompt(b.sandbox, b.instructions)
+    systemPrompt: `${prompt}\n\nFlow artifacts are read-only to users. They can pan and zoom, but cannot rearrange or edit nodes; use flow_update to change them.`
   })
   return { agent, compaction, limit: b.contextLimit }
 }
