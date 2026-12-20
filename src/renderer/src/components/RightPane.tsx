@@ -11,7 +11,7 @@ import { ResizeHandle } from './ui/resize'
 import { commentsOpen, openCount } from './Comments'
 import { findTask } from '../../../shared/transcript'
 import { downloadArtifact, historyOpen } from './ArtifactEditor'
-import { downloadFlow } from './FlowEditor'
+import { downloadFlow, flowHistoryOpen } from './FlowEditor'
 import { a2uiHistoryOpen, downloadA2UI } from './A2UIEditor'
 import { downloadHtml, htmlHistoryOpen } from './HtmlPreview'
 import { cn } from '@/lib/utils'
@@ -65,6 +65,7 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
       case 'jobs':
         return runningJobs(id) > 0
       case 'files':
+      case 'artifacts':
       case 'file':
       case 'diff':
       case 'sideChats':
@@ -191,6 +192,9 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
             )}
             {active?.kind === 'flow' && (
               <div class="no-drag ml-auto flex shrink-0 items-center gap-0.5">
+                <Button variant="ghost" size="icon" title="Version history" aria-label="Version history" onClick={() => (flowHistoryOpen.value = !flowHistoryOpen.value)}>
+                  <History size={14} />
+                </Button>
                 <Button variant="ghost" size="icon" title="Download as JSON" aria-label="Download as JSON" onClick={() => void downloadFlow(active.id)}>
                   <Download size={14} />
                 </Button>

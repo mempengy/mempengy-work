@@ -41,6 +41,8 @@ export const tabMeta = (t: Tab): { icon: typeof FileText; fallback: string } => 
       return { icon: ListTodo, fallback: 'Background tasks' }
     case 'files':
       return { icon: Files, fallback: 'Files' }
+    case 'artifacts':
+      return { icon: LayoutGrid, fallback: 'Artifacts' }
     default:
       return assertNever(t)
   }
@@ -78,6 +80,8 @@ export const labelOf = (t: Tab): string => {
       return 'Background tasks'
     case 'files':
       return 'Files'
+    case 'artifacts':
+      return 'Artifacts'
     default:
       return assertNever(t)
   }

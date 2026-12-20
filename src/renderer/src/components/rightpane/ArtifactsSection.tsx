@@ -82,12 +82,10 @@ export function ArtifactsSection() {
                 </Button>
               </MenuTrigger>
               <MenuContent align="end" class="w-40 min-w-0">
-                {d.kind !== 'flow' && (
-                  <MenuItem onSelect={() => setRenaming(d.id)}>
-                    <Pencil size={13} />
-                    <span>Rename</span>
-                  </MenuItem>
-                )}
+                <MenuItem onSelect={() => setRenaming(d.id)}>
+                  <Pencil size={13} />
+                  <span>Rename</span>
+                </MenuItem>
                 <MenuItem onSelect={() => setConfirming(d.id)}>
                   <Trash2 size={13} />
                   <span>Delete</span>

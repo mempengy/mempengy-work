@@ -13,6 +13,7 @@ import { TurnDiffTab } from './TurnDiffTab'
 import { JobsTab } from './JobsTab'
 import { SideChatsList } from './SideChatsList'
 import { SideChatPane } from './SideChatPane'
+import { ArtifactsTab } from './ArtifactsTab'
 
 /** What the pane shows for the active tab. */
 interface TabBodyProps {
@@ -49,6 +50,8 @@ export function TabBody({ tab, threadId, open, dark }: TabBodyProps) {
       return <TurnDiffTab key={tab.id} threadId={threadId} start={tab.start} end={tab.end} path={tab.path} dark={dark} />
     case 'files':
       return <FilesTab />
+    case 'artifacts':
+      return threadId ? <ArtifactsTab threadId={threadId} /> : null
     case 'jobs':
       return <JobsTab />
     default:
