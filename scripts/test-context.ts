@@ -1,5 +1,5 @@
 import { contextLimit, summarizationFor, MIN_LIMIT } from '../src/main/agent/context'
-import { applyEvent as apply, emptyState as init } from '../src/renderer/src/transcript'
+import { applyEvent as apply, emptyState as init } from '../src/shared/transcript'
 let bad = 0
 const ok = (c: boolean, m: string) => (c ? console.log('ok  ', m) : (bad++, console.log('FAIL', m)))
 ok(contextLimit('anthropic:claude-sonnet-4') === 200_000, 'claude family')

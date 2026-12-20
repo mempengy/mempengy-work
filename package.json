@@ -7,7 +7,9 @@
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",
-    "preview": "electron-vite preview"
+    "preview": "electron-vite preview",
+    "typecheck": "tsc --noEmit -p .",
+    "test": "tsx --test \"tests/**/*.test.ts\""
   },
   "dependencies": {
     "@blocknote/core": "^0.58.0",

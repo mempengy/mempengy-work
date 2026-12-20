@@ -242,7 +242,7 @@ export class ThreadStore {
   load(threadId: string): ThreadItem[] {
     this.flush(threadId)
     const rows = this.db.prepare('SELECT kind, json, at FROM items WHERE thread_id = ? ORDER BY id').all(threadId) as { kind: string; json: string; at: number }[]
-    return rows.map((r) => (r.kind === 'user' ? { kind: 'user', text: JSON.parse(r.json).text, attachments: JSON.parse(r.json).attachments, at: r.at } : { kind: 'event', event: JSON.parse(r.json) }))
+    return rows.map((r) => (r.kind === 'user' ? { kind: 'user', text: JSON.parse(r.json).text, attachments: JSON.parse(r.json).attachments, at: r.at } : { kind: 'event', event: JSON.parse(r.json), at: r.at }))
   }
 
   close() {

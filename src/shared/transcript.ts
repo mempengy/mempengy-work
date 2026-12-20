@@ -1,7 +1,7 @@
-import type { Attachment } from '../../shared/attachments'
-import type { AskAnswer, AskQuestion } from '../../shared/events'
-import type { AgentEvent, Decision } from '../../shared/events'
-import type { ThreadItem } from '../../shared/ipc'
+import type { Attachment } from './attachments'
+import type { AskAnswer, AskQuestion } from './events'
+import type { AgentEvent, Decision } from './events'
+import type { ThreadItem } from './ipc'
 
 export type Todo = { content: string; status: 'pending' | 'in_progress' | 'completed' }
 export type Request = { call: { id: string; name: string; args: Record<string, unknown> }; allowed: string[]; description?: string }
@@ -42,27 +42,27 @@ export function shouldShowThinking(s: TState): boolean {
   return !anyToolRunning && !(last?.kind === 'text' && last.streaming) && !(last?.kind === 'thought' && last.streaming) && !(last?.kind === 'compacted' && last.streaming)
 }
 
-const closeText = (s: TState) => {
+const closeText = (s: TState, at: number) => {
   const l = s.blocks[s.blocks.length - 1]
   if (l?.kind === 'text' || l?.kind === 'compacted') l.streaming = false
   if (l?.kind === 'thought' && l.streaming) {
     l.streaming = false
-    l.ms = Date.now() - l.startedAt
+    l.ms = at - l.startedAt
   }
 }
 
-const haltRunning = (s: TState) => {
+const haltRunning = (s: TState, at: number) => {
   for (const b of s.blocks) {
     if (b.kind === 'tool' && (b.state === 'running' || b.state === 'waiting')) b.state = 'error'
     else if (b.kind === 'text' || b.kind === 'compacted') b.streaming = false
     else if (b.kind === 'thought' && b.streaming) {
       b.streaming = false
-      b.ms = Date.now() - b.startedAt
+      b.ms = at - b.startedAt
     }
   }
   eachSub(s, (sub) => {
     const copy: TState = { ...sub, blocks: sub.blocks.map((b) => ({ ...b }) as Block) }
-    haltRunning(copy)
+    haltRunning(copy, at)
     return copy
   })
 }
@@ -80,14 +80,17 @@ const eachSub = (s: TState, f: (sub: TState) => TState) => {
   s.subs = Object.fromEntries(Object.entries(s.subs).map(([k, v]) => [k, f(v)]))
 }
 
-/** Pure reducer: a transcript is just a fold over persisted items followed by live events. */
-export function applyEvent(prev: TState, ev: AgentEvent): TState {
+/**
+ * Pure reducer: a transcript is just a fold over persisted items followed by live events.
+ * `at` is when the event happened (ms). It is a parameter so the same events always fold to the same state, wherever they are folded.
+ */
+export function applyEvent(prev: TState, ev: AgentEvent, at: number = Date.now()): TState {
   // A sub-agent's work is kept in its own transcript, shown on demand, not in the conversation.
   if ((ev.type === 'token' || ev.type === 'thought' || ev.type === 'tool_start' || ev.type === 'tool_end' || ev.type === 'todos' || ev.type === 'a2ui') && ev.ns?.length) {
     const key = delegationOf(prev, ev)
     if (!key) return prev
     const inner = prev.subs?.[key] ?? emptyState()
-    return { ...prev, subs: { ...prev.subs, [key]: applyEvent(inner, { ...ev, ns: [], task: undefined } as AgentEvent) } }
+    return { ...prev, subs: { ...prev.subs, [key]: applyEvent(inner, { ...ev, ns: [], task: undefined } as AgentEvent, at) } }
   }
   const s: TState = { ...prev, blocks: prev.blocks.map((b) => ({ ...b }) as Block) }
   const id = () => ++s.seq
@@ -96,7 +99,7 @@ export function applyEvent(prev: TState, ev: AgentEvent): TState {
       s.status = 'running'
       break
     case 'model_change':
-      closeText(s)
+      closeText(s, at)
       s.blocks.push({ id: id(), kind: 'model_change', from: ev.from, to: ev.to })
       break
     case 'usage':
@@ -109,8 +112,8 @@ export function applyEvent(prev: TState, ev: AgentEvent): TState {
       const l = s.blocks[s.blocks.length - 1]
       if (l?.kind === 'thought' && l.streaming) l.text += ev.text
       else {
-        closeText(s)
-        s.blocks.push({ id: id(), kind: 'thought', text: ev.text, streaming: true, startedAt: Date.now() })
+        closeText(s, at)
+        s.blocks.push({ id: id(), kind: 'thought', text: ev.text, streaming: true, startedAt: at })
       }
       break
     }
@@ -119,8 +122,8 @@ export function applyEvent(prev: TState, ev: AgentEvent): TState {
       const l = s.blocks[s.blocks.length - 1]
       if (l?.kind === 'compacted' && l.streaming) l.summary = (l.summary ?? '') + ev.text
       else {
-        closeText(s)
-        s.blocks.push({ id: id(), kind: 'compacted', summary: ev.text, streaming: true, startedAt: Date.now() })
+        closeText(s, at)
+        s.blocks.push({ id: id(), kind: 'compacted', summary: ev.text, streaming: true, startedAt: at })
       }
       break
     }
@@ -131,20 +134,20 @@ export function applyEvent(prev: TState, ev: AgentEvent): TState {
         live.streaming = false
         live.summary = ev.summary ?? live.summary
       } else {
-        closeText(s)
+        closeText(s, at)
         s.blocks.push({ id: id(), kind: 'compacted', summary: ev.summary })
       }
       break
     }
     case 'token': {
       const l = s.blocks[s.blocks.length - 1]
-      if (l?.kind === 'thought') closeText(s) // the answer starts: the thought is done
+      if (l?.kind === 'thought') closeText(s, at) // the answer starts: the thought is done
       if (l?.kind === 'text' && l.streaming) l.text += ev.text
       else s.blocks.push({ id: id(), kind: 'text', text: ev.text, streaming: true })
       break
     }
     case 'tool_start': {
-      closeText(s)
+      closeText(s, at)
       if (ev.call.name === 'write_todos' || ev.call.name === 'ask_user' || ev.call.name === 'a2ui_show') break // shown as the Plan card / the question card / the visual card
       if (s.blocks.some((b) => b.kind === 'tool' && b.callId === ev.call.id)) break // replayed after resume
       s.blocks.push({ id: id(), kind: 'tool', callId: ev.call.id, name: ev.call.name, args: ev.call.args, state: 'running', sub: false })
@@ -162,18 +165,18 @@ export function applyEvent(prev: TState, ev: AgentEvent): TState {
       const p = s.blocks.find((b) => b.kind === 'plan')
       if (p?.kind === 'plan') p.todos = ev.todos
       else {
-        closeText(s)
+        closeText(s, at)
         s.blocks.push({ id: id(), kind: 'plan', todos: ev.todos })
       }
       break
     }
     case 'a2ui': {
-      closeText(s)
+      closeText(s, at)
       s.blocks.push({ id: id(), kind: 'a2ui', surface: ev.surface })
       break
     }
     case 'interrupt': {
-      closeText(s)
+      closeText(s, at)
       for (const r of ev.requests) {
         const t = s.blocks.find((b) => b.kind === 'tool' && b.callId === r.call.id)
         if (t?.kind === 'tool') t.state = 'waiting'
@@ -185,7 +188,7 @@ export function applyEvent(prev: TState, ev: AgentEvent): TState {
       break
     }
     case 'ask': {
-      closeText(s)
+      closeText(s, at)
       if (!s.blocks.some((b) => b.kind === 'ask' && b.callId === ev.callId)) s.blocks.push({ id: id(), kind: 'ask', callId: ev.callId, questions: ev.questions, status: 'pending' })
       s.status = 'approval' // paused until the user answers
       break
@@ -212,13 +215,13 @@ export function applyEvent(prev: TState, ev: AgentEvent): TState {
     }
     case 'run_end':
       s.compacting = false
-      closeText(s)
+      closeText(s, at)
       s.status = ev.reason === 'interrupted' ? 'approval' : ev.reason === 'stopped' ? 'stopped' : 'idle'
-      if (ev.reason === 'stopped') haltRunning(s)
+      if (ev.reason === 'stopped') haltRunning(s, at)
       break
     case 'error':
       s.compacting = false
-      haltRunning(s)
+      haltRunning(s, at)
       s.blocks.push({ id: id(), kind: 'error', message: ev.message })
       s.status = 'error'
       break
@@ -226,9 +229,9 @@ export function applyEvent(prev: TState, ev: AgentEvent): TState {
   return s
 }
 
-export function applyUser(prev: TState, text: string, attachments?: Attachment[]): TState {
+export function applyUser(prev: TState, text: string, attachments?: Attachment[], at: number = Date.now()): TState {
   const s: TState = { ...prev, blocks: prev.blocks.map((b) => ({ ...b }) as Block) }
-  closeText(s)
+  closeText(s, at)
   s.blocks.push({ id: ++s.seq, kind: 'user', text, attachments: attachments?.length ? attachments : undefined })
   s.status = 'running'
   return s
@@ -237,7 +240,7 @@ export function applyUser(prev: TState, text: string, attachments?: Attachment[]
 /** Rebuild a transcript from persisted items. A run that never finished (app quit mid-run) reads as stopped. */
 export function fromItems(items: ThreadItem[]): TState {
   let s = emptyState()
-  for (const it of items) s = it.kind === 'user' ? applyUser(s, it.text, it.attachments) : applyEvent(s, it.event)
+  for (const it of items) s = it.kind === 'user' ? applyUser(s, it.text, it.attachments, it.at) : applyEvent(s, it.event, it.at)
   if (s.status === 'running') {
     const stop = (t: TState): TState => ({ ...t, blocks: t.blocks.map((b) => (b.kind === 'tool' && b.state === 'running' ? { ...b, state: 'error' as const } : b)) })
     s = { ...stop(s), status: 'stopped' }

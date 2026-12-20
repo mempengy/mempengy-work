@@ -8,7 +8,7 @@ import { onBrowserEvent } from './browser'
 import { loadJobs, onJobEvent } from './jobs'
 import { openTab } from './tabs'
 import { setPane } from './layout'
-import { applyEvent, applyUser, emptyState, fromItems, type TState } from './transcript'
+import { applyEvent, applyUser, emptyState, fromItems, type TState } from '../../shared/transcript'
 import { afterRun, clearQueue, dequeue, emptyQueue, enqueue, nextToSend, resume, type Queue } from '../../shared/queue'
 
 /** Per-thread transcript state. Live events and persisted history feed the same reducer. */

@@ -1,6 +1,6 @@
 // Run: npx tsx scripts/test-transcript.ts
 import assert from 'node:assert/strict'
-import { applyEvent, applyUser, emptyState, fromItems, pendingApproval, shouldShowThinking } from '../src/renderer/src/transcript'
+import { applyEvent, applyUser, emptyState, fromItems, pendingApproval, shouldShowThinking } from '../src/shared/transcript'
 import type { AgentEvent } from '../src/shared/events'
 import { ThreadStore } from '../src/main/db'
 const ok = (n: string) => console.log('PASS', n)

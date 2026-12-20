@@ -94,7 +94,7 @@ export interface SideChatSource {
 }
 export interface SideChatInfo { thread: ThreadRow; source: SideChatSource }
 
-export type ThreadItem = { kind: 'user'; text: string; attachments?: Attachment[]; at: number } | { kind: 'event'; event: AgentEvent }
+export type ThreadItem = { kind: 'user'; text: string; attachments?: Attachment[]; at: number } | { kind: 'event'; event: AgentEvent; at: number }
 
 export interface FileNode { path: string; name: string; dir: boolean; depth: number }
 export interface FileChange { path: string; status: 'A' | 'M'; before: string; after: string }

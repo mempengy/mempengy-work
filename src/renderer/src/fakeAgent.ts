@@ -7,7 +7,7 @@ export const fakeItems: Record<string, ThreadItem[]> = {}
 const timers: Record<string, ReturnType<typeof setTimeout>[]> = {}
 
 function emit(threadId: string, event: AgentEvent) {
-  ;(fakeItems[threadId] ??= []).push({ kind: 'event', event })
+  ;(fakeItems[threadId] ??= []).push({ kind: 'event', event, at: Date.now() })
   dispatch({ threadId, event })
 }
 

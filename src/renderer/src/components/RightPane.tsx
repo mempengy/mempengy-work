@@ -40,7 +40,7 @@ import { ResizeHandle } from './ui/resize'
 import { commentsOpen, openCount } from './Comments'
 import { FilePreview, PREVIEWABLE } from './FilePreview'
 import { TraceView } from './TraceView'
-import { findTask } from '@/transcript'
+import { findTask } from '../../../shared/transcript'
 import { ArtifactEditor, downloadArtifact, historyOpen } from './ArtifactEditor'
 import { FlowEditor, downloadFlow, flowHistoryOpen } from './FlowEditor'
 import { A2UIEditor, a2uiHistoryOpen, downloadA2UI } from './A2UIEditor'
@@ -51,7 +51,7 @@ import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } fr
 import { Blocks, AskPanel, ThinkingRow } from './Chat'
 import { useStickToBottom } from './ui/motion'
 import { withQuotes } from '@/quotes'
-import { shouldShowThinking, type Block } from '@/transcript'
+import { shouldShowThinking, type Block } from '../../../shared/transcript'
 
 /** In Electron, the page is a native WebContentsView laid over this slot; we only report its bounds. */
 function BrowserSlot({ tabId, visible }: { tabId: string; visible: boolean }) {

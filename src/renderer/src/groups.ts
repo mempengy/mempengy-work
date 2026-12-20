@@ -1,4 +1,4 @@
-import type { Block } from './transcript'
+import type { Block } from '../../shared/transcript'
 
 type Tool = Extract<Block, { kind: 'tool' }>
 export type Item = { kind: 'block'; b: Block } | { kind: 'group'; id: number; tools: Tool[] }

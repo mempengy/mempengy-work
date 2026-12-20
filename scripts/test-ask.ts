@@ -1,5 +1,5 @@
 import { formatAnswers } from '../src/main/agent/ask-tools'
-import { applyEvent, emptyState, fromItems } from '../src/renderer/src/transcript'
+import { applyEvent, emptyState, fromItems } from '../src/shared/transcript'
 let bad = 0
 const ok = (c: boolean, m: string) => (c ? console.log('ok  ', m) : (bad++, console.log('FAIL', m)))
 const q = [{ header: 'Tone', question: 'Which tone?', multiSelect: false, options: [{ label: 'Warm' }, { label: 'Formal' }] }]

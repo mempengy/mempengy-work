@@ -38,7 +38,7 @@ import { addFiles, pending, releasePending, removePending, sizeLabel, thumbOf, t
 import { addQuote, clearQuotes, quotes, removeQuote, splitQuotes, withQuotes } from '@/quotes'
 import { answerQuestions, answerThreadQuestions, clearQueued, decide, decideThread, createSideChat, forkThread, queueMessage, queueOf, resumeQueue, rewindTo, sendMessage, stateOf, states, stopRun, unqueue } from '@/agent'
 import { activeId, activeProject, activeWorkspaceId, baseName, draftText, invoke, moveThread, notice, providerLabel, selectThread, setDraftProject, setDraftText, settings, settingsOpen, settingsTab, threads, updateSettings, workspaceTree } from '@/state'
-import { pendingApproval, shouldShowThinking, thoughtSummary, type Block, type Request, type Status, type TState } from '@/transcript'
+import { pendingApproval, shouldShowThinking, thoughtSummary, type Block, type Request, type Status, type TState } from '../../../shared/transcript'
 import { openTab, layoutOf } from '@/tabs'
 import { setPane } from '@/layout'
 import { cn } from '@/lib/utils'

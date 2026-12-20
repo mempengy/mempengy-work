@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ThreadStore } from '../src/main/db'
 import { AgentService } from '../src/main/agent/service'
-import { applyEvent, emptyState, fromItems, findTask, type TState } from '../src/renderer/src/transcript'
+import { applyEvent, emptyState, fromItems, findTask, type TState } from '../src/shared/transcript'
 import { groupBlocks } from '../src/renderer/src/groups'
 import type { AgentEvent } from '../src/shared/events'
 
