@@ -8,6 +8,17 @@ import { ipcErrorMessage } from '@/lib/errors'
 
 /** Live state (address, title, loading, history) of each browser tab, pushed from main. */
 export const browserInfo = signal<Record<string, BrowserTabInfo>>({})
+/** A frozen page image shown while HTML menus temporarily cover the native browser view. */
+export const browserPreviews = signal<Record<string, string>>({})
+
+export function showBrowserPreview(id: string, image: string) {
+  browserPreviews.value = { ...browserPreviews.value, [id]: image }
+}
+
+export function clearBrowserPreview(id: string) {
+  const { [id]: _gone, ...rest } = browserPreviews.value
+  browserPreviews.value = rest
+}
 
 /** A browser tab's label: its title, else its site, else "New tab". */
 export function browserLabel(t: { url?: string; title?: string }) {

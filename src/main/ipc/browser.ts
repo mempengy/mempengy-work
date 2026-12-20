@@ -10,6 +10,7 @@ export const browserHandlers = ({ getBrowser }: Deps) =>
     },
     'browser:close': (_e, tabId) => getBrowser()?.close(tabId),
     'browser:bounds': (_e, tabId, rect) => getBrowser()?.setBounds(tabId, rect),
+    'browser:screenshot': (_e, tabId) => getBrowser()?.service(tabId)?.screenshot() ?? Promise.resolve(''),
     'browser:navigate': async (_e, tabId, url) => {
       const svc = getBrowser()?.service(tabId)
       await svc?.navigate(url)

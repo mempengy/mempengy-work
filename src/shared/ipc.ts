@@ -274,6 +274,7 @@ export interface IpcInvoke {
   'jobs:output': (id: string, from: number) => { text: string; next: number }
   'jobs:kill': (id: string) => void
   'browser:bounds': (tabId: string, rect: { x: number; y: number; width: number; height: number } | null) => void
+  'browser:screenshot': (tabId: string) => string
   'browser:navigate': (tabId: string, url: string) => string | undefined
   'browser:control': (tabId: string, on: boolean) => void
   'browser:nav': (tabId: string, action: 'back' | 'forward' | 'reload' | 'stop') => void

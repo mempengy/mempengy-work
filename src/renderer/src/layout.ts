@@ -45,7 +45,7 @@ const bothFit = () => effSidebarW() + CHAT_MIN + PANE.min <= vw.value
 
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 
-/** Count of open HTML overlays (dialogs). The native browser view paints above HTML, so it hides while this is > 0. */
+/** Count of open HTML overlays (dialogs, menus). The native browser view paints above HTML, so it hides while this is > 0. */
 export const overlays = signal(0)
 
 /** Right pane: collapsed by default; after that, whatever the user (or the agent showing something) last left it as, per chat. */

@@ -36,6 +36,7 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
   }
   const [ind, setInd] = useState({ x: 0, w: 0, ready: false })
   const titleOf = labelOf
+  const tabLabels = lay.open.map(titleOf).join('\0')
   // A dot on a background tab while the agent is actively using it.
   const runningTools = stateOf(id).blocks.filter((b) => b.kind === 'tool' && b.state === 'running') as { name: string }[]
   const toolRunning = (prefix: string) => runningTools.some((x) => x.name.startsWith(prefix))
@@ -72,7 +73,7 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
       setInd({ x: el.offsetLeft, w: el.offsetWidth, ready: true })
       el.scrollIntoView?.({ inline: 'nearest', block: 'nearest', behavior: 'smooth' })
     } else setInd((i) => ({ ...i, w: 0 }))
-  }, [lay.active, lay.open.length, docList.value, w])
+  }, [lay.active, lay.open.length, tabLabels, docList.value, w])
 
   // Shift+Cmd+T brings back the last closed tab, like a browser.
   useEffect(() => {
@@ -134,7 +135,7 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
                 )
               })}
             </div>
-            {id && <OpenMenu id={id} />}
+            {id && <OpenMenu id={id} browserTabId={active?.kind === 'browser' ? active.id : undefined} />}
             {active?.kind === 'doc' && (
               <div class="no-drag ml-auto flex shrink-0 items-center gap-0.5">
                 <Button variant="ghost" size="icon" class="relative" title="Comments" aria-label="Comments" onClick={() => (commentsOpen.value = !commentsOpen.value)}>

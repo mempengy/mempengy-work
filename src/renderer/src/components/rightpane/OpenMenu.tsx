@@ -1,5 +1,9 @@
 import { FileText, Files, Globe, Plus, LayoutGrid, Monitor, MessageSquare, ListTodo, Undo2, Workflow } from 'lucide-preact'
+import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { docList } from '@/docs'
+import { overlays } from '@/layout'
+import { api } from '@/api'
+import { clearBrowserPreview, showBrowserPreview } from '@/browser'
 import { runningJobs } from '@/jobs'
 import { keyOf, layoutOf, openTab } from '@/tabs'
 import { Button } from '../ui/button'
@@ -8,8 +12,51 @@ import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } fr
 import { when } from '@/lib/format'
 import { labelOf } from './tab-labels'
 
+const afterPaint = () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+
 /** The + menu: everything that exists (open or not) and what was closed recently. */
-export function OpenMenu({ id }: { id: string }) {
+export function OpenMenu({ id, browserTabId }: { id: string; browserTabId?: string }) {
+  const [open, setOpen] = useState(false)
+  const pending = useRef(false)
+  const previewTabId = useRef<string | undefined>(undefined)
+  useLayoutEffect(() => {
+    if (!open) return
+    return () => {
+      overlays.value--
+      if (previewTabId.current) clearBrowserPreview(previewTabId.current)
+      previewTabId.current = undefined
+    }
+  }, [open])
+  const onOpenChange = (next: boolean) => {
+    if (!next) {
+      setOpen(false)
+      return
+    }
+    if (open || pending.current) return
+    pending.current = true
+    void (async () => {
+      if (window.pengy && browserTabId) {
+        const image = await api.browser.screenshot(browserTabId)
+        if (!image) throw new Error('Could not capture browser preview')
+        const preview = new Image()
+        preview.src = `data:image/png;base64,${image}`
+        await preview.decode()
+        showBrowserPreview(browserTabId, image)
+        previewTabId.current = browserTabId
+        await nextFrame()
+        await api.browser.bounds(browserTabId, null)
+      }
+      overlays.value++ // hide the native browser view before the HTML menu is rendered
+      if (window.pengy && browserTabId) await afterPaint()
+      pending.current = false
+      setOpen(true)
+    })().catch(() => {
+      pending.current = false
+      if (browserTabId) clearBrowserPreview(browserTabId)
+      previewTabId.current = undefined
+    })
+  }
   const lay = layoutOf(id)
   const titleOf = labelOf
   const allArtifacts = [...docList.value].sort((a, b) => b.updatedAt - a.updatedAt)
@@ -18,7 +65,7 @@ export function OpenMenu({ id }: { id: string }) {
   const a2uis = allArtifacts.filter((d) => d.kind === 'a2ui')
   const htmls = allArtifacts.filter((d) => d.kind === 'html')
   return (
-    <Menu>
+    <Menu open={open} onOpenChange={onOpenChange}>
       <MenuTrigger asChild>
         <Button variant="ghost" size="icon" class="no-drag shrink-0" title="Open a tab">
           <Plus size={14} />

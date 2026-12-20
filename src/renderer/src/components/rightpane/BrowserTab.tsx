@@ -2,7 +2,7 @@ import { ArrowLeft, ArrowRight, Lock, RotateCw, Hand, X } from 'lucide-preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { activeId } from '@/state'
 import { dragging, overlays } from '@/layout'
-import { browserInfo, navigateTab } from '@/browser'
+import { browserInfo, browserPreviews, navigateTab } from '@/browser'
 import type { Tab } from '@/tabs'
 import { cn } from '@/lib/utils'
 import { Button } from '../ui/button'
@@ -13,6 +13,7 @@ import { FakeBrowserPage } from '../../dev/FakeBrowserPage'
 /** In Electron, the page is a native WebContentsView laid over this slot; we only report its bounds. */
 function BrowserSlot({ tabId, visible }: { tabId: string; visible: boolean }) {
   const ref = useRef<HTMLDivElement>(null)
+  const preview = browserPreviews.value[tabId]
   useLayoutEffect(() => {
     const el = ref.current
     if (!el || !window.pengy) return
@@ -36,7 +37,11 @@ function BrowserSlot({ tabId, visible }: { tabId: string; visible: boolean }) {
       void api.browser.bounds(tabId, null)
     }
   }, [visible, tabId])
-  return <div ref={ref} class="m-3 flex-1 overflow-hidden rounded-lg border-2 border-primary" />
+  return (
+    <div ref={ref} class={cn('relative m-3 flex-1 overflow-hidden', preview ? 'rounded-none' : 'rounded-lg')}>
+      {preview && <img src={`data:image/png;base64,${preview}`} class="absolute inset-0 size-full object-fill" />}
+    </div>
+  )
 }
 
 /** One browser tab: address bar and navigation on top, the page below. The page is created on first show, from the saved address. */
