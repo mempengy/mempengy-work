@@ -20,7 +20,7 @@ const fakeSettings: PublicSettings = {
   contextLimits: {},
   activeVariants: {},
   permissionMode: 'ask',
-  sandbox: { enabled: true, network: true, registries: true },
+  sandbox: { enabled: true, network: false, registries: true },
   sandboxAvailable: true,
   sandboxLabel: 'macOS Seatbelt',
   search: { provider: 'duckduckgo', searxngUrl: '', keys: { duckduckgo: false, brave: false, tavily: false, exa: false, searxng: false } },

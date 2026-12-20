@@ -42,11 +42,12 @@ export function editTools() {
         try {
           const abs = inWorkspace(workspace, input.path)
           if (!statSync(abs).isFile()) return `Error: '${input.path}' is not a file.`
-          const stale = staleMessage(abs, input.path)
+          const thread = String(cfg?.configurable?.thread_id ?? '')
+          const stale = staleMessage(abs, input.path, thread)
           if (stale) return stale
           const { text, replaced } = applyEdits(readFileSync(abs, 'utf8'), input.edits)
           writeFileSync(abs, text)
-          noteFile(abs)
+          noteFile(abs, thread)
           return `Applied ${input.edits.length} edit${input.edits.length === 1 ? '' : 's'} to ${input.path} (${replaced} replacement${replaced === 1 ? '' : 's'}).`
         } catch (e) {
           const m = e instanceof Error ? e.message : String(e)

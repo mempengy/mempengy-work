@@ -1,3 +1,5 @@
+import { destructiveCommand } from './destructive'
+
 /**
  * Command allowlists: a project can remember "always allow `npm test`" so that command stops asking. Matching is by whole words
  * at the start of the command, and only for plain commands: anything that could chain or substitute another command never matches.
@@ -19,6 +21,8 @@ export function allowKey(tool: string, args: Record<string, unknown> | undefined
   if (!command.trim() || UNSAFE.test(command)) return null
   // Network and unsandboxed runs are one-off decisions; they are never allowed for good.
   if (args?.network || args?.unsandboxed) return null
+  // A command that cannot be undone asks every time.
+  if (destructiveCommand(command)) return null
   const w = words(command)
   const runner = /^(npm|pnpm|yarn|bun)$/.test(w[0]) && w[1] === 'run'
   const n = runner && w[2] ? 3 : w[1] && !/^-|[/.]/.test(w[1]) ? 2 : 1

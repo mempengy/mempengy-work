@@ -16,6 +16,11 @@ function canonical(p: string): string {
   }
 }
 
+/** A path as literal text inside an SBPL regex. */
+function escapeRegex(p: string): string {
+  return escapeSbpl(p).replace(/[.*+?^${}()|[\]]/g, (c) => `\\${c}`)
+}
+
 function escapeSbpl(p: string): string {
   return p.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
 }
@@ -36,6 +41,11 @@ export function buildSeatbeltProfile(policy: SandboxPolicy, sandboxTmpDir: strin
     '(allow file-write* (literal "/dev/null") (literal "/dev/zero") (literal "/dev/tty") (literal "/dev/urandom") (literal "/dev/dtracehelper") (literal "/dev/stdout") (literal "/dev/stderr"))',
     '(allow file-write* (regex #"^/dev/fd/"))'
   ]
+
+  // The repository's own data is changed through the git tools, which run outside the sandbox and ask where they need to. A command
+  // that could rewrite it here (reset --hard, a deleted branch, a planted hook) is undoable only by hand, so the sandbox keeps it read-only.
+  // Both forms: a `.git` folder, and the `.git` file of a linked worktree. Folders of the same name deeper in the tree (submodules) too.
+  lines.push(`(deny file-write* (subpath "${escapeSbpl(join(workspace, '.git'))}"))`, `(deny file-write* (regex #"^${escapeRegex(workspace)}/(.*/)?\\.git(/|$)"))`)
 
   // Deny reads and writes to sensitive credential directories and Mempengy's own userData (last matching rule wins).
   if (denyReads.length) {

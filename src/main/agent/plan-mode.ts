@@ -36,7 +36,7 @@ export function planGuard(isPlanning: (threadId: string) => boolean) {
         const name = request.toolCall.name
         // Only `bash` may run, and only when the command reads.
         const verdict = name === 'bash' ? readOnlyCommand(String((request.toolCall.args as { command?: unknown } | undefined)?.command ?? '')) : null
-        const ctx: Context = { mode: 'ask', planning: true, sandboxOn: true, network: false, unsandboxed: !!(request.toolCall.args as { unsandboxed?: unknown } | undefined)?.unsandboxed, sensitivePath: false, readOnly: !!verdict?.ok, allowlisted: false }
+        const ctx: Context = { mode: 'ask', planning: true, sandboxOn: true, network: false, unsandboxed: !!(request.toolCall.args as { unsandboxed?: unknown } | undefined)?.unsandboxed, sensitivePath: false, readOnly: !!verdict?.ok, allowlisted: false, destructive: false }
         if (decide(name, 'code', ctx) === 'deny') {
           const content = verdict && !verdict.ok ? bashRefusal(verdict.reason, verdict.use) : PLAN_REFUSAL
           return new ToolMessage({ content, tool_call_id: request.toolCall.id ?? randomUUID(), name, status: 'error' })

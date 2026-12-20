@@ -146,6 +146,8 @@ export interface Context {
   readOnly: boolean
   /** The project's allowlist covers the command. */
   allowlisted: boolean
+  /** The command cannot be undone from a snapshot or sends data to another machine (see `destructiveCommand`). */
+  destructive: boolean
 }
 
 type Cell = Decision | ((c: Context) => Decision)
@@ -159,8 +161,8 @@ const MATRIX: Record<Effect, Record<PermissionMode, Cell>> = {
   'workspace-write': { ask: 'ask', edits: (c) => (c.sensitivePath ? 'ask' : 'allow'), auto: 'allow' },
   'document-write': { ask: 'ask', edits: 'allow', auto: 'allow' },
   shell: {
-    ask: (c) => (c.sandboxOn && c.allowlisted ? 'allow' : 'ask'),
-    edits: (c) => (!c.sandboxOn || c.unsandboxed || c.network ? 'ask' : 'allow'),
+    ask: (c) => (c.sandboxOn && c.allowlisted && !c.destructive ? 'allow' : 'ask'),
+    edits: (c) => (!c.sandboxOn || c.unsandboxed || c.network || c.destructive ? 'ask' : 'allow'),
     auto: 'allow'
   },
   process: { ask: 'allow', edits: 'allow', auto: 'allow' },
@@ -206,9 +208,9 @@ export const alwaysAsks = (effect: Effect, mode: PermissionMode): boolean => MAT
 export function mayAsk(effect: Effect, mode: PermissionMode): boolean {
   const cell = MATRIX[effect][mode]
   if (typeof cell !== 'function') return cell === 'ask'
-  for (let bits = 0; bits < 32; bits++) {
+  for (let bits = 0; bits < 64; bits++) {
     const b = (n: number) => !!(bits & (1 << n))
-    if (cell({ mode, planning: false, sandboxOn: b(0), network: b(1), unsandboxed: b(2), sensitivePath: b(3), readOnly: false, allowlisted: b(4) }) === 'ask') return true
+    if (cell({ mode, planning: false, sandboxOn: b(0), network: b(1), unsandboxed: b(2), sensitivePath: b(3), readOnly: false, allowlisted: b(4), destructive: b(5) }) === 'ask') return true
   }
   return false
 }
@@ -218,7 +220,7 @@ export function planMayAsk(effect: Effect): boolean {
   const cell = PLAN[effect]
   if (cell === undefined) return false
   if (typeof cell !== 'function') return cell === 'ask'
-  const c: Context = { mode: 'auto', planning: true, sandboxOn: true, network: false, unsandboxed: false, sensitivePath: false, readOnly: false, allowlisted: false }
+  const c: Context = { mode: 'auto', planning: true, sandboxOn: true, network: false, unsandboxed: false, sensitivePath: false, readOnly: false, allowlisted: false, destructive: false }
   return [true, false].some((readOnly) => cell({ ...c, readOnly }) === 'ask')
 }
 
@@ -254,7 +256,7 @@ const LABELS: Partial<Record<Effect, string>> = {
 /** What is left to the call, for the effects that sometimes ask. */
 const EXCEPT: Partial<Record<Effect, Partial<Record<PermissionMode, string>>>> = {
   'workspace-write': { edits: 'asks only for config, CI and secret files' },
-  shell: { ask: 'runs commands on the project’s allowlist', edits: 'asks for network access or leaving the sandbox' }
+  shell: { ask: 'runs commands on the project’s allowlist', edits: 'asks for network access, leaving the sandbox, or commands like git push' }
 }
 
 /** For the permission picker: what runs by itself, what asks and what depends on the call, in this mode, from the same table the agent is held to. */

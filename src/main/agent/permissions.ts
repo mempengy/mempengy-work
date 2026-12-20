@@ -2,6 +2,7 @@ import type { PermissionMode, SandboxConfig, ThreadMode } from '../../shared/eve
 import { TOOLS, alwaysAsks, decide, effectOf, mayAsk, offeredIn, planMayAsk, type Context } from '../../shared/policy'
 import { readOnlyCommand } from './read-only-shell'
 import { commandAllowed } from '../../shared/command-allow'
+import { destructiveCommand } from '../../shared/destructive'
 import { sensitivePath } from '../../shared/sensitive-paths'
 import { chatNetworkAllowed } from './chat-network'
 
@@ -44,7 +45,8 @@ function contextOf(mode: PermissionMode, tool: string, request: ShellRequest, sa
     unsandboxed: !!args.unsandboxed,
     sensitivePath: sensitivePath(args.file_path ?? args.path),
     readOnly: tool === 'bash' && readOnlyCommand(String(args.command ?? '')).ok,
-    allowlisted: commandAllowed(tool, args, allowed(threadId))
+    allowlisted: commandAllowed(tool, args, allowed(threadId)),
+    destructive: (tool === 'bash' || tool === 'bash_start') && !!destructiveCommand(String(args.command ?? ''))
   }
 }
 
@@ -52,7 +54,7 @@ function contextOf(mode: PermissionMode, tool: string, request: ShellRequest, sa
  * Which tools wait for the user, read from the policy table. File tools are already confined to the workspace.
  * With `isPlanning` (code chats), a call that plan mode refuses does not ask: the plan guard refuses it, so no card shows for it.
  */
-export function interruptFor(mode: PermissionMode, external: string[] = [], sandbox: SandboxConfig = { enabled: true, network: true }, allowed: (threadId: string | undefined) => string[] = () => [], chat: ThreadMode = 'code', isPlanning?: (threadId: string) => boolean): Record<string, Review> {
+export function interruptFor(mode: PermissionMode, external: string[] = [], sandbox: SandboxConfig = { enabled: true, network: false }, allowed: (threadId: string | undefined) => string[] = () => [], chat: ThreadMode = 'code', isPlanning?: (threadId: string) => boolean): Record<string, Review> {
   const planAware = chat === 'code' && !!isPlanning
   const needs = (effect: ReturnType<typeof effectOf>) => mayAsk(effect, mode) || (planAware && planMayAsk(effect))
   const review = (tool: string, effect: ReturnType<typeof effectOf>): Review =>
