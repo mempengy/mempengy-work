@@ -134,6 +134,7 @@ export async function sendMessage(text: string, attachments: Attachment[] = []) 
   let id = activeId.value
   if (!id) {
     const t = await materializeDraftThread()
+    if (!t) return
     releasePending('__draft__')
     id = t.id
   }

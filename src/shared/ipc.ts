@@ -239,7 +239,7 @@ export interface IpcInvoke {
   'comments:delete': (threadId: string, id: number) => void
   'threads:list': () => ThreadRow[]
   'threads:search': (query: string) => ContentHit[]
-  'threads:create': (title?: string, projectId?: string | null, workspaceId?: string | null, mode?: ThreadMode) => ThreadRow
+  'threads:create': (title?: string, projectId?: string | null, workspaceId?: string | null, mode?: ThreadMode, deferCodeProject?: boolean) => ThreadRow
   'threads:setPlan': (id: string, on: boolean) => void
   'threads:move': (id: string, projectId: string | null) => void
   'threads:moveWorkspace': (id: string, workspaceId: string | null) => void

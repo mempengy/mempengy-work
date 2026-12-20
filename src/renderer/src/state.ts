@@ -19,6 +19,8 @@ export const appMode = signal<ThreadMode>(store.get('pengy.appMode') === 'code' 
 let rawThreads: ThreadRow[] = []
 let rawTree: WorkspaceTree = { workspaces: [], projects: [] }
 export const draftProjectId = signal<string | null>(store.get('pengy.draftProjectId'))
+/** A folder chosen for a code chat that does not have a project yet. */
+export const draftFolderPath = signal<string | null>(store.get('pengy.draftFolderPath'))
 export const collapsedProjects = signal<Record<string, boolean>>(store.json('pengy.collapsedProjects', {}))
 export const settingsOpen = signal(false)
 export const settingsTab = signal<'providers' | 'models' | 'plugins' | 'connectors' | 'skills' | 'memory' | 'profile' | 'instructions' | 'advanced'>('providers')
@@ -65,6 +67,8 @@ export function setDraftText(text: string) {
 }
 
 export async function setDraftProject(projectId: string | null) {
+  draftFolderPath.value = null
+  store.set('pengy.draftFolderPath', null)
   draftProjectId.value = projectId
   store.set('pengy.draftProjectId', projectId)
   if (activeId.value === null) {
@@ -118,7 +122,11 @@ export async function initState() {
   if (saved === '') {
     // The app closed on a new-chat draft: restore it, draft text and project already persisted.
     setActiveThread(null)
-    await setDraftProject(draftProjectId.value)
+    if (draftFolderPath.value) {
+      activeProjectId.value = null
+      const r = await guarded(api.projects.activate(null))
+      if (r) settings.value = r
+    } else await setDraftProject(draftProjectId.value)
     return
   }
   const remembered = saved ? threads.value.find((t) => t.id === saved) : null
@@ -148,6 +156,8 @@ export async function setAppMode(mode: ThreadMode) {
   appPage.value = 'chat'
   draftProjectId.value = null
   store.set('pengy.draftProjectId', null)
+  draftFolderPath.value = null
+  store.set('pengy.draftFolderPath', null)
   if (!threads.value.length) await newThread(null)
   else await selectThread(threads.value[0].id)
 }
@@ -156,23 +166,51 @@ export async function newThread(projectId?: string | null) {
   appPage.value = 'chat'
   setActiveThread(null)
   const pid = projectId !== undefined ? projectId : draftProjectId.value
-  await setDraftProject(pid)
+  // Keep a newly chosen folder on the draft when the user clicks New chat.
+  if (projectId !== undefined || !draftFolderPath.value) await setDraftProject(pid)
   const p = projectById(pid)
   if (p && p.workspaceId !== activeWorkspaceId.value) setActiveWorkspace(p.workspaceId)
 }
 
-export async function materializeDraftThread(): Promise<ThreadRow> {
-  const pid = draftProjectId.value
+export async function materializeDraftThread(): Promise<ThreadRow | null> {
+  const pendingFolder = draftFolderPath.value
+  const pid = pendingFolder ? null : draftProjectId.value
   const wid = pid ? projectById(pid)?.workspaceId ?? activeWorkspaceId.value : activeWorkspaceId.value
-  const t = await api.threads.create(undefined, pid, wid, appMode.value)
+  // Create the chat first. A newly selected folder becomes a project only after this succeeds.
+  const t = await api.threads.create(undefined, pid, wid, appMode.value, !!pendingFolder)
+  let projectId = pid
+  if (pendingFolder) {
+    const project = workspaceTree.value.projects.find((p) => p.mode === 'code' && p.folderPath === pendingFolder && p.workspaceId === wid)
+      ?? (wid ? await createProject(wid, pendingFolder.split(/[\\/]/).filter(Boolean).pop() ?? 'Project', '', pendingFolder, 'code') : undefined)
+    if (!project || project.mode !== 'code' || project.folderPath !== pendingFolder) {
+      if (project) notice.value = 'The selected folder did not resolve to a Code project. Please select it again.'
+      await guarded(api.threads.delete(t.id))
+      await refreshThreads()
+      return null
+    }
+    projectId = project.id
+    if (t.projectId !== project.id) {
+      await moveThread(t.id, project.id)
+      await refreshThreads()
+      if (!threads.value.some((thread) => thread.id === t.id && thread.projectId === project.id)) {
+        await guarded(api.threads.delete(t.id))
+        await refreshThreads()
+        return null
+      }
+    }
+  }
   await refreshThreads()
   setActiveThread(t.id)
-  activeProjectId.value = t.projectId
+  activeProjectId.value = projectId
   setDraftText('')
   // Not setDraftProject(null): that would re-activate a project, but the new chat already carries its own.
   draftProjectId.value = null
   store.set('pengy.draftProjectId', null)
-  return t
+  draftFolderPath.value = null
+  store.set('pengy.draftFolderPath', null)
+  const r = await guarded(api.projects.activate(projectId))
+  if (r) settings.value = r
+  return { ...t, projectId }
 }
 
 export async function moveThread(id: string, projectId: string | null) {
@@ -218,12 +256,12 @@ export async function deleteWorkspace(id: string) {
   if (activeId.value) await selectThread(activeId.value)
 }
 
-export async function createProject(workspaceId: string, name: string, instructions = '', folderPath: string | null = null) {
-  const prev = new Set(workspaceTree.value.projects.map((p) => p.id))
-  const tree = await guarded(api.projects.create(workspaceId, name, instructions, folderPath, appMode.value))
+export async function createProject(workspaceId: string, name: string, instructions = '', folderPath: string | null = null, mode: ThreadMode = appMode.value) {
+  const prev = new Set(rawTree.projects.map((p) => p.id))
+  const tree = await guarded(api.projects.create(workspaceId, name, instructions, folderPath, mode))
   if (!tree) return undefined
   syncWorkspaceSelection(tree)
-  return tree.projects.find((p) => !prev.has(p.id))
+  return tree.projects.find((p) => !prev.has(p.id) && p.workspaceId === workspaceId && p.mode === mode && p.folderPath === folderPath)
 }
 
 export async function updateProject(id: string, patch: ProjectPatch) {
@@ -255,9 +293,20 @@ export async function addCodeProjectFromFolder() {
   const folder = await pickProjectFolder()
   const wid = activeWorkspaceId.value ?? workspaceTree.value.workspaces[0]?.id
   if (!folder || !wid) return
-  const existing = workspaceTree.value.projects.find((p) => p.folderPath === folder && p.workspaceId === wid)
-  const project = existing ?? (await createProject(wid, folder.split('/').filter(Boolean).pop() ?? 'Project', '', folder))
-  if (project && activeId.value === null) await setDraftProject(project.id)
+  const existing = workspaceTree.value.projects.find((p) => p.mode === 'code' && p.folderPath === folder && p.workspaceId === wid)
+  if (existing) {
+    if (activeId.value === null) await setDraftProject(existing.id)
+    else await moveThread(activeId.value, existing.id)
+    return
+  }
+  if (activeId.value !== null) {
+    const project = await createProject(wid, folder.split(/[\\/]/).filter(Boolean).pop() ?? 'Project', '', folder, 'code')
+    if (project) await moveThread(activeId.value, project.id)
+    return
+  }
+  await setDraftProject(null)
+  draftFolderPath.value = folder
+  store.set('pengy.draftFolderPath', folder)
 }
 
 export async function removeThread(id: string) {
@@ -297,7 +346,7 @@ export const setWorkspace = async (path: string) => void (settings.value = (awai
 
 export const modelKey = (m: ModelEntry) => `${m.provider}:${m.id}`
 export const providerLabel = (id: string) => settings.value?.customProviders.find((c) => c.id === id)?.name ?? PROVIDERS.find((p) => p.id === id)?.label ?? id
-export const baseName = (p: string | null) => (p ? p.split('/').filter(Boolean).pop() ?? p : null)
+export const baseName = (p: string | null) => (p ? p.split(/[\\/]/).filter(Boolean).pop() ?? p : null)
 export function ago(t: number) {
   const m = Math.floor((Date.now() - t) / 60000)
   if (m < 1) return 'now'

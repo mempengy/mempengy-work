@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { addFiles, pending, releasePending, removePending } from '@/attachments'
 import { clearQuotes, quotes, removeQuote, splitQuotes, withQuotes } from '@/quotes'
 import { clearQueued, forkThread, queueMessage, queueOf, resumeQueue, rewindTo, sendMessage, stateOf, states, stopRun, unqueue } from '@/agent'
-import { activeId, activeProject, activeWorkspaceId, addCodeProjectFromFolder, appMode, baseName, draftText, moveThread, notice, selectThread, setDraftProject, setDraftText, threads, workspaceTree } from '@/state'
+import { activeId, activeProject, activeWorkspaceId, addCodeProjectFromFolder, appMode, baseName, draftFolderPath, draftText, moveThread, notice, selectThread, setDraftProject, setDraftText, threads, workspaceTree } from '@/state'
 import { pendingApproval, shouldShowThinking, type Block } from '../../../shared/transcript'
 import type { RewindPreview } from '../../../shared/ipc'
 import { cn } from '@/lib/utils'
@@ -93,7 +93,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
   const matches = typed ? COMMANDS.filter((c) => c.name.startsWith(typed)) : []
   const menuOpen = matches.length > 0 && !running && !blocked
   // A code chat works in a project folder: until one is chosen, nothing can be sent.
-  const needsFolder = appMode.value === 'code' && !activeProject()?.folderPath
+  const needsFolder = appMode.value === 'code' && !activeProject()?.folderPath && !(id === null && draftFolderPath.value)
   const submit = () => {
     if (!draft.trim() && !pending.value.length) return
     if (needsFolder) return void (notice.value = 'Choose a project folder first. A code chat works in a folder on your computer.')
@@ -231,6 +231,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
               <div class="mt-3 flex justify-center">
                 {(() => {
                   const p = activeProject()
+                  const pendingFolder = id === null ? draftFolderPath.value : null
                   const tree = workspaceTree.value
                   const wsId = activeWorkspaceId.value ?? tree.workspaces[0]?.id
                   const wsProjects = wsId ? tree.projects.filter((x) => x.workspaceId === wsId) : tree.projects
@@ -239,14 +240,21 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
                     <Menu>
                       <MenuTrigger asChild>
                         <button class="flex items-center gap-2 rounded-lg border bg-card px-3 py-1.5 text-[13px] text-foreground shadow-xs transition-colors hover:bg-accent">
-                          <Folder size={13} class={cn(p?.folderPath ? 'text-primary' : 'text-muted-foreground')} />
-                          <span class="max-w-[220px] truncate">{p ? p.name : appMode.value === 'code' ? 'Choose a project folder' : 'No project'}</span>
+                          <Folder size={13} class={cn(p?.folderPath || pendingFolder ? 'text-primary' : 'text-muted-foreground')} />
+                          <span class="max-w-[220px] truncate">{p ? p.name : pendingFolder ? `${baseName(pendingFolder)} · new project` : appMode.value === 'code' ? 'Choose a project folder' : 'No project'}</span>
                           {p?.folderPath && baseName(p.folderPath) !== p.name && <span class="text-xs text-muted-foreground">({baseName(p.folderPath)})</span>}
                           <ChevronDown size={13} class="text-muted-foreground" />
                         </button>
                       </MenuTrigger>
                       <MenuContent class="w-60">
                         <MenuLabel>Project</MenuLabel>
+                        {pendingFolder && (
+                          <MenuItem disabled>
+                            <Folder size={13} class="text-primary" />
+                            <span class="flex-1 truncate">{baseName(pendingFolder)} · new project</span>
+                            <Check size={13} class="text-primary" />
+                          </MenuItem>
+                        )}
                         {wsProjects.map((proj) => (
                           <MenuItem key={proj.id} onSelect={() => pickProject(proj.id)}>
                             <Folder size={13} class={cn(proj.folderPath ? 'text-primary' : 'text-muted-foreground')} />
