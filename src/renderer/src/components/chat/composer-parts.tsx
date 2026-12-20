@@ -1,6 +1,6 @@
 import { Check, ChevronDown, ClipboardList, Info, Shield, TriangleAlert } from 'lucide-preact'
 import { PERMISSION_MODES } from '../../../../shared/events'
-import { activeThread, setPlanMode, settings, settingsOpen, settingsTab, updateSettings } from '@/state'
+import { activeThread, appMode, draftPlan, setPlanMode, settings, settingsOpen, settingsTab, updateSettings } from '@/state'
 import { cn } from '@/lib/utils'
 import { Button } from '../ui/button'
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '../ui/menu'
@@ -57,9 +57,11 @@ export function ModelPicker() {
 /** Plan mode switch for code chats: the agent looks around and proposes a plan, and nothing changes until you approve it. */
 export function PlanToggle() {
   const t = activeThread()
-  if (!t || t.mode !== 'code') return null
+  // On the new-chat page there is no chat yet: the choice is kept and applied when the first message creates it.
+  if (t ? t.mode !== 'code' : appMode.value !== 'code') return null
+  const on = t ? t.plan : draftPlan.value
   return (
-    <Button variant="ghost" size="sm" aria-pressed={t.plan} aria-label="Plan mode" title={t.plan ? 'Plan mode is on: nothing changes until you approve the plan' : 'Turn on plan mode: explore and propose a plan before changing anything'} class={cn('shrink-0', t.plan && 'bg-primary/10 text-primary hover:text-primary')} onClick={() => void setPlanMode(t.id, !t.plan)}>
+    <Button variant="ghost" size="sm" aria-pressed={on} aria-label="Plan mode" title={on ? 'Plan mode is on: nothing changes until you approve the plan' : 'Turn on plan mode: explore and propose a plan before changing anything'} class={cn('shrink-0', on && 'bg-primary/10 text-primary hover:text-primary')} onClick={() => (t ? void setPlanMode(t.id, !t.plan) : (draftPlan.value = !draftPlan.value))}>
       <ClipboardList size={12} class="shrink-0" />
       <span class="@max-md:hidden">Plan</span>
     </Button>

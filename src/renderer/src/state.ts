@@ -19,6 +19,8 @@ export const appMode = signal<ThreadMode>(store.get('pengy.appMode') === 'code' 
 let rawThreads: ThreadRow[] = []
 let rawTree: WorkspaceTree = { workspaces: [], projects: [] }
 export const draftProjectId = signal<string | null>(store.get('pengy.draftProjectId'))
+/** Plan mode chosen on the new-chat page, before the chat exists; it is applied when the chat is created. */
+export const draftPlan = signal(false)
 /** A folder chosen for a code chat that does not have a project yet. */
 export const draftFolderPath = signal<string | null>(store.get('pengy.draftFolderPath'))
 export const collapsedProjects = signal<Record<string, boolean>>(store.json('pengy.collapsedProjects', {}))
@@ -204,6 +206,10 @@ export async function materializeDraftThread(): Promise<ThreadRow | null> {
         return null
       }
     }
+  }
+  if (draftPlan.value) {
+    draftPlan.value = false
+    await guarded(api.threads.setPlan(t.id, true))
   }
   await refreshThreads()
   setActiveThread(t.id)
