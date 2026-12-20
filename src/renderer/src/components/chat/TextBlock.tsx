@@ -1,11 +1,47 @@
+import { GitFork, MessageSquarePlus } from 'lucide-preact'
 import type { Block } from '../../../../shared/transcript'
 import { Markdown } from '../Markdown'
+import { Tip } from '../ui/tooltip'
+import { Button } from '../ui/button'
 import { useEnter } from './enter'
+import { CopyButton, MsgTime } from './msg-actions'
 
-export function TextBlock({ b, sideChatIndex }: { b: Extract<Block, { kind: 'text' }>; sideChatIndex?: number }) {
+/** What the hover row under the last text of a turn needs. */
+export interface ResponseActions {
+  /** The whole response of the turn, every text block joined. */
+  text: string
+  at?: number
+  busy: boolean
+  onFork?: () => void
+  onSideChat?: () => void
+}
+
+export function TextBlock({ b, sideChatIndex, actions }: { b: Extract<Block, { kind: 'text' }>; sideChatIndex?: number; actions?: ResponseActions }) {
   return (
     <div class={useEnter(b.id)} data-side-chat-index={sideChatIndex} data-side-chat-label={sideChatIndex === undefined ? 'Chat history' : `Assistant response ${sideChatIndex}`}>
-      <Markdown text={b.text} streaming={b.streaming} />
+      <div class={actions && !b.streaming ? 'group/resp' : undefined}>
+        <Markdown text={b.text} streaming={b.streaming} />
+        {actions && !b.streaming && (
+          <div class="mt-1 flex items-center gap-0.5 opacity-0 transition-opacity group-hover/resp:opacity-100 focus-within:opacity-100">
+            <MsgTime at={actions.at} />
+            <CopyButton text={actions.text} />
+            {actions.onFork && (
+              <Tip label="Fork from here">
+                <Button variant="ghost" size="xs" disabled={actions.busy} aria-label="Fork from here" onClick={actions.onFork}>
+                  <GitFork size={11} />
+                </Button>
+              </Tip>
+            )}
+            {actions.onSideChat && (
+              <Tip label="Ask in side chat">
+                <Button variant="ghost" size="xs" disabled={actions.busy} aria-label="Ask in side chat" onClick={actions.onSideChat}>
+                  <MessageSquarePlus size={11} />
+                </Button>
+              </Tip>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   )
 }

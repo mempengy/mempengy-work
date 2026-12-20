@@ -13,6 +13,8 @@ import { ThoughtBlock } from './ThoughtBlock'
 import { CompactNote } from './CompactNote'
 import { ErrorCard } from './ErrorCard'
 import { ChangesCard } from './ChangesCard'
+import { createSideChat, forkThread } from '@/agent'
+import type { ResponseActions } from './TextBlock'
 
 /** One non-user block of the transcript. A new block kind that is not handled here fails the build. */
 interface BlockContentProps {
@@ -22,12 +24,13 @@ interface BlockContentProps {
   livePlan: boolean
   threadId?: string
   sideChatIndex?: number
+  actions?: ResponseActions
 }
 
-function BlockContent({ b, status, livePlan, threadId, sideChatIndex }: BlockContentProps) {
+function BlockContent({ b, status, livePlan, threadId, sideChatIndex, actions }: BlockContentProps) {
   switch (b.kind) {
     case 'text':
-      return <TextBlock b={b} sideChatIndex={sideChatIndex} />
+      return <TextBlock b={b} sideChatIndex={sideChatIndex} actions={actions} />
     case 'model_change':
       return <ModelChange b={b} />
     case 'tool':
@@ -60,12 +63,29 @@ interface BlocksProps {
   onRewind?: (userIndex: number) => void
   onFork?: (userIndex: number, text: string) => void
   threadId?: string
+  /** The chat whose responses get the hover row (fork, side chat). Defaults to `threadId`. */
+  actionsFor?: string
 }
 
-export function Blocks({ st, status, onRewind, onFork, threadId }: BlocksProps) {
+export function Blocks({ st, status, onRewind, onFork, threadId, actionsFor = threadId }: BlocksProps) {
   const lastPlanId = [...st.blocks].reverse().find((b) => b.kind === 'plan')?.id
   const busy = status === 'running' || status === 'approval'
   const userTotal = st.blocks.filter((b) => b.kind === 'user').length
+  // The hover row sits under the last text block of each turn and acts on the whole response.
+  const turnEnds = new Map<number, { text: string; at?: number }>()
+  {
+    let texts: Extract<Block, { kind: 'text' }>[] = []
+    const flush = () => {
+      const last = texts[texts.length - 1]
+      if (last) turnEnds.set(last.id, { text: texts.map((t) => t.text).join('\n\n'), at: last.at })
+      texts = []
+    }
+    for (const b of st.blocks) {
+      if (b.kind === 'user') flush()
+      else if (b.kind === 'text') texts.push(b)
+    }
+    flush()
+  }
   let userIdx = -1
   return (
     <>
@@ -79,7 +99,15 @@ export function Blocks({ st, status, onRewind, onFork, threadId }: BlocksProps) 
           const idx = ++userIdx
           return <UserMsg key={b.id} id={b.id} text={b.text} attachments={b.attachments} at={b.at} busy={busy} sideChatIndex={idx} onRewind={onRewind ? () => onRewind(idx) : undefined} onFork={onFork ? () => onFork(idx, b.text) : undefined} />
         }
-        const content = <BlockContent b={b} status={status} livePlan={b.id === lastPlanId} threadId={threadId} sideChatIndex={sideChatIndex} />
+        const end = b.kind === 'text' ? turnEnds.get(b.id) : undefined
+        const turn = userIdx + 1
+        const actions: ResponseActions | undefined = end && actionsFor ? {
+          ...end,
+          busy,
+          onFork: () => void forkThread(actionsFor, sideChatIndex),
+          onSideChat: () => void createSideChat(actionsFor, { type: 'chat', label: `Assistant response ${turn}`, quote: end.text }, sideChatIndex)
+        } : undefined
+        const content = <BlockContent b={b} status={status} livePlan={b.id === lastPlanId} threadId={threadId} sideChatIndex={sideChatIndex} actions={actions} />
         return <div key={b.id} class="contents" data-side-chat-index={sideChatIndex} data-side-chat-label={sideChatLabel}>{content}</div>
       })}
     </>

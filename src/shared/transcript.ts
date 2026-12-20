@@ -11,7 +11,7 @@ export type Request = { call: { id: string; name: string; args: Record<string, u
 export type Block =
   | { id: number; kind: 'user'; text: string; attachments?: Attachment[]; at?: number }
   | { id: number; kind: 'model_change'; from: string; to: string }
-  | { id: number; kind: 'text'; text: string; streaming: boolean }
+  | { id: number; kind: 'text'; text: string; streaming: boolean; at?: number }
   | { id: number; kind: 'tool'; callId: string; name: string; args: Record<string, unknown>; state: 'running' | 'done' | 'error' | 'waiting'; output?: string; sub: boolean }
   | { id: number; kind: 'plan'; todos: Todo[] }
   | { id: number; kind: 'approval'; requests: Request[]; status: 'pending' | 'approved' | 'rejected' | 'edited' }
@@ -148,7 +148,7 @@ export function applyEvent(prev: TState, ev: AgentEvent, at: number = Date.now()
       const l = s.blocks[s.blocks.length - 1]
       if (l?.kind === 'thought') closeText(s, at) // the answer starts: the thought is done
       if (l?.kind === 'text' && l.streaming) l.text += ev.text
-      else s.blocks.push({ id: id(), kind: 'text', text: ev.text, streaming: true })
+      else s.blocks.push({ id: id(), kind: 'text', text: ev.text, streaming: true, at })
       break
     }
     case 'tool_start': {

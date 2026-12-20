@@ -283,6 +283,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
             <Blocks
               st={st}
               status={st.status}
+              actionsFor={id ?? undefined}
               onRewind={id ? (idx) => {
                 // With file changes to put back, ask first; otherwise rewind straight away.
                 void api.threads.rewindPreview(id, idx).catch(() => null).then((p) => (p?.files.length ? setRewindAsk({ id, idx, preview: p }) : doRewind(id, idx, false)))
