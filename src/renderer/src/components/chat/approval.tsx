@@ -19,8 +19,8 @@ export function isShellTool(name: string) {
 export function sandboxBadge(args: Record<string, unknown>) {
   const sb = settings.value?.sandbox ?? { enabled: true, network: false }
   if (!sb.enabled || args.unsandboxed === true) return { label: 'Unsandboxed', cls: 'bg-danger/15 text-danger' }
-  if (sb.network || args.network === true) return { label: 'Sandboxed · Network', cls: 'bg-warning/20 text-warning' }
-  return { label: 'Sandboxed · Offline', cls: 'bg-muted text-muted-foreground' }
+  if (sb.network || args.network === true) return { label: 'Sandboxed, online', cls: 'bg-warning/20 text-warning' }
+  return { label: 'Sandboxed, offline', cls: 'bg-muted text-muted-foreground' }
 }
 
 export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'approval' }>; threadId?: string }) {
@@ -37,7 +37,7 @@ export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'appro
   const canNet = isSingleShell && canEdit && sb0.enabled && !sb0.network && !single!.call.args.network && !single!.call.args.unsandboxed
   const canUnsandbox = isSingleShell && canEdit && sb0.enabled && !single!.call.args.unsandboxed
   const send = (d: Decision[]) => void (threadId ? decideThread(threadId, d) : decide(d))
-  const label = { pending: 'Approval needed', approved: 'Approved', rejected: 'Rejected', edited: 'Approved with edits' }[b.status]
+  const label = { pending: 'Needs your OK', approved: 'Allowed', rejected: 'Not allowed', edited: 'Allowed, with your changes' }[b.status]
   const enter = useEnter(b.id)
   const singleBadge = isSingleShell ? sandboxBadge(single!.call.args) : null
   // Once decided, it is a record, not a prompt: one quiet line like a tool call, no box.
@@ -46,7 +46,7 @@ export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'appro
       <div class={cn(enter, 'flex items-center gap-2 px-1 py-1 text-[13px] text-muted-foreground')}>
         {b.status === 'rejected' ? <ShieldAlert size={13} class="shrink-0 text-danger/80" /> : <AnimatedCheck class="shrink-0 text-success/70" />}
         <span class="shrink-0">{label}</span>
-        <span class="min-w-0 flex-1 truncate opacity-80">{b.requests.map((r) => toolMeta(r.call.name, r.call.args).label).join(' · ')}</span>
+        <span class="min-w-0 flex-1 truncate opacity-80">{b.requests.map((r) => toolMeta(r.call.name, r.call.args).label).join(', ')}</span>
       </div>
     )
   const submitEdit = () => {
@@ -78,7 +78,7 @@ export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'appro
               <div key={r.call.id}>
                 <p class="flex flex-wrap items-center gap-1.5 text-muted-foreground">
                   <span>
-                    The agent wants to <span class="font-medium text-foreground">{wants(r.call.name, r.call.args)}</span>.
+                    Pengy wants to <span class="font-medium text-foreground">{wants(r.call.name, r.call.args)}</span>.
                   </span>
                   {rb && <span class={cn('rounded-full px-2 py-0.5 text-[11px] font-medium', rb.cls)}>{rb.label}</span>}
                 </p>
@@ -109,12 +109,12 @@ export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'appro
         <div class="mt-3 flex flex-wrap gap-2 pb-0.5">
           {editing ? (
             <>
-              <Button size="sm" onClick={submitEdit}>Run edited</Button>
+              <Button size="sm" onClick={submitEdit}>Run my version</Button>
               <Button size="sm" variant="outline" onClick={() => setEditing(false)}>Cancel</Button>
             </>
           ) : (
             <>
-              <Button size="sm" onClick={() => send(b.requests.map(() => ({ type: 'approve' as const })))}>Approve</Button>
+              <Button size="sm" onClick={() => send(b.requests.map(() => ({ type: 'approve' as const })))}>Allow</Button>
               {canEdit && <Button size="sm" variant="outline" onClick={() => setEditing(true)}>Edit</Button>}
               {(canNet || canUnsandbox) && (
                 <Menu>
@@ -124,12 +124,12 @@ export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'appro
                   <MenuContent class="w-64">
                     {canNet && (
                       <MenuItem onSelect={() => approveWith({ network: true })}>
-                        <Globe size={13} class="text-muted-foreground" /> Approve with network access
+                        <Globe size={13} class="text-muted-foreground" /> Allow with network access
                       </MenuItem>
                     )}
                     {canUnsandbox && (
                       <MenuItem class="text-danger data-[highlighted]:text-danger" onSelect={() => approveWith({ unsandboxed: true })}>
-                        <ShieldOff size={13} /> Approve and run unsandboxed
+                        <ShieldOff size={13} /> Allow and run unsandboxed
                       </MenuItem>
                     )}
                   </MenuContent>
@@ -137,8 +137,8 @@ export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'appro
               )}
             </>
           )}
-          <Button size="sm" variant="danger" onClick={() => send(b.requests.map(() => ({ type: 'reject' as const, message: 'Rejected by the user.' })))}>
-            Reject
+          <Button size="sm" variant="danger" onClick={() => send(b.requests.map(() => ({ type: 'reject' as const, message: 'The user did not allow this.' })))}>
+            Don't allow
           </Button>
         </div>
       </Collapse>

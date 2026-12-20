@@ -1,3 +1,4 @@
+@import '@fontsource-variable/google-sans-flex';
 @import 'tailwindcss';
 
 @source "../../../node_modules/@blocknote/shadcn";
@@ -83,7 +84,11 @@
   --radius-lg: var(--radius);
   --radius-md: calc(var(--radius) - 2px);
   --radius-sm: calc(var(--radius) - 4px);
-  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif;
+  --font-sans: 'Google Sans Flex Variable', 'Google Sans', system-ui, -apple-system, sans-serif;
+  --font-heading: var(--font-sans);
+  --text-xs: 0.8125rem;
+  --text-sm: 0.9375rem;
+  --text-base: 1.0625rem;
   --font-mono: 'SF Mono', ui-monospace, Menlo, monospace;
 }
 
@@ -102,7 +107,8 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans);
-  font-size: 13px;
+  font-size: 14px;
+  font-optical-sizing: auto;
   -webkit-font-smoothing: antialiased;
   user-select: none;
   overflow: hidden;
@@ -229,3 +235,12 @@ button:active:not(:disabled) { transform: scale(0.97); }
 .file-preview .pptx-preview-slide-wrapper { border-radius: 4px; box-shadow: 0 1px 3px rgb(0 0 0 / 0.18), 0 0 0 1px rgb(0 0 0 / 0.06); }
 .file-preview .docx-wrapper { background: transparent !important; padding: 0 !important; }
 .file-preview .docx-wrapper > section.docx { box-shadow: 0 1px 3px rgb(0 0 0 / 0.18), 0 0 0 1px rgb(0 0 0 / 0.06) !important; margin-bottom: 12px !important; }
+
+h1, h2, h3 { font-family: var(--font-heading); letter-spacing: -0.025em; }
+
+/* Bump hard-coded pixel text sizes by 1px. */
+.text-\[9px\] { font-size: 10px; }
+.text-\[11px\] { font-size: 12px; }
+.text-\[12px\] { font-size: 13px; }
+.text-\[13px\] { font-size: 14px; }
+.text-\[15px\] { font-size: 16px; }

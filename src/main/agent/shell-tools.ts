@@ -41,7 +41,7 @@ export function confirmEscalationIfNeeded<T extends ShellCommandArgs>(ctx: Escal
   }) as { decisions?: Decision[] } | undefined
   const decision = reply?.decisions?.[0]
   if (!decision || decision.type === 'reject') {
-    return { rejected: decision?.type === 'reject' && decision.message ? decision.message : 'Rejected by the user.', args: typedArgs }
+    return { rejected: decision?.type === 'reject' && decision.message ? decision.message : 'The user did not allow this.', args: typedArgs }
   }
   if (decision.type === 'edit') {
     const edited = decision.args as Partial<T>

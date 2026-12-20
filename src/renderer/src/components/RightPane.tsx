@@ -136,44 +136,44 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
             {id && <OpenMenu id={id} />}
             {active?.kind === 'doc' && (
               <div class="no-drag ml-auto flex shrink-0 items-center gap-0.5">
-                <Button variant="ghost" size="icon" class="relative" title="Comments" onClick={() => (commentsOpen.value = !commentsOpen.value)}>
+                <Button variant="ghost" size="icon" class="relative" title="Comments" aria-label="Comments" onClick={() => (commentsOpen.value = !commentsOpen.value)}>
                   <MessageSquare size={14} />
                   {openCount() > 0 && <span class="absolute -right-0.5 -top-0.5 flex size-3.5 items-center justify-center rounded-full bg-primary text-[9px] text-primary-foreground">{openCount()}</span>}
                 </Button>
-                <Button variant="ghost" size="icon" title="Version history" onClick={() => (historyOpen.value = !historyOpen.value)}>
+                <Button variant="ghost" size="icon" title="Version history" aria-label="Version history" onClick={() => (historyOpen.value = !historyOpen.value)}>
                   <History size={14} />
                 </Button>
-                <Button variant="ghost" size="icon" title="Download as Markdown" onClick={() => void downloadArtifact()}>
+                <Button variant="ghost" size="icon" title="Download as Markdown" aria-label="Download as Markdown" onClick={() => void downloadArtifact()}>
                   <Download size={14} />
                 </Button>
               </div>
             )}
             {active?.kind === 'flow' && (
               <div class="no-drag ml-auto flex shrink-0 items-center gap-0.5">
-                <Button variant="ghost" size="icon" title="Version history" onClick={() => (flowHistoryOpen.value = !flowHistoryOpen.value)}>
+                <Button variant="ghost" size="icon" title="Version history" aria-label="Version history" onClick={() => (flowHistoryOpen.value = !flowHistoryOpen.value)}>
                   <History size={14} />
                 </Button>
-                <Button variant="ghost" size="icon" title="Download as JSON" onClick={() => void downloadFlow(active.id)}>
+                <Button variant="ghost" size="icon" title="Download as JSON" aria-label="Download as JSON" onClick={() => void downloadFlow(active.id)}>
                   <Download size={14} />
                 </Button>
               </div>
             )}
             {active?.kind === 'a2ui' && (
               <div class="no-drag ml-auto flex shrink-0 items-center gap-0.5">
-                <Button variant="ghost" size="icon" title="Version history" onClick={() => (a2uiHistoryOpen.value = !a2uiHistoryOpen.value)}>
+                <Button variant="ghost" size="icon" title="Version history" aria-label="Version history" onClick={() => (a2uiHistoryOpen.value = !a2uiHistoryOpen.value)}>
                   <History size={14} />
                 </Button>
-                <Button variant="ghost" size="icon" title="Download as JSON" onClick={() => void downloadA2UI(active.id)}>
+                <Button variant="ghost" size="icon" title="Download as JSON" aria-label="Download as JSON" onClick={() => void downloadA2UI(active.id)}>
                   <Download size={14} />
                 </Button>
               </div>
             )}
             {active?.kind === 'html' && (
               <div class="no-drag ml-auto flex shrink-0 items-center gap-0.5">
-                <Button variant="ghost" size="icon" title="Version history" onClick={() => (htmlHistoryOpen.value = !htmlHistoryOpen.value)}>
+                <Button variant="ghost" size="icon" title="Version history" aria-label="Version history" onClick={() => (htmlHistoryOpen.value = !htmlHistoryOpen.value)}>
                   <History size={14} />
                 </Button>
-                <Button variant="ghost" size="icon" title="Download canvas" onClick={() => void downloadHtml(active.id)}>
+                <Button variant="ghost" size="icon" title="Download canvas" aria-label="Download canvas" onClick={() => void downloadHtml(active.id)}>
                   <Download size={14} />
                 </Button>
               </div>

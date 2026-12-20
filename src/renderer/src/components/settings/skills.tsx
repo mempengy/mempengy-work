@@ -119,7 +119,7 @@ export function Skills() {
     items.length > 0 && (
       <section>
         <h4 class="mb-1.5 px-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-          {title} {hint && <span class="font-normal normal-case tracking-normal">· {hint}</span>}
+          {title} {hint && <span class="block font-normal normal-case tracking-normal">{hint}</span>}
         </h4>
         <div class="grid gap-2">
           {items.map((k) => (
@@ -226,7 +226,7 @@ export function Skills() {
           <Sparkles size={22} class="text-muted-foreground" />
           <div>
             <div class="text-[13px] font-medium">No skills yet</div>
-            <div class="mx-auto mt-0.5 max-w-sm text-xs text-muted-foreground">A skill is a short set of instructions for one kind of job, such as writing a report your way. Pengy sees each skill's description and opens the full text only when a task matches.</div>
+            <div class="mx-auto mt-0.5 max-w-sm text-xs text-muted-foreground">A skill is a short how-to for one kind of job, like writing a report your way. Pengy reads the full text only when a task needs it.</div>
           </div>
         </div>
       )}

@@ -41,7 +41,7 @@ export function WebSearchSettings() {
   return (
     <section>
       <h4 class="text-[13px] font-medium">Web search</h4>
-      <p class="mt-0.5 text-xs text-muted-foreground">Choose how Pengy searches the web. API keys are stored securely on this Mac and never sent to the UI.</p>
+      <p class="mt-0.5 text-xs text-muted-foreground">Choose how Pengy searches the web. Keys stay on this Mac.</p>
       <div class="mt-3 space-y-3 rounded-lg border bg-card p-3.5">
         <div class="flex flex-wrap gap-1.5">
           {SEARCH_PROVIDERS.map((p) => (
@@ -118,7 +118,7 @@ export function Advanced() {
     <div class="space-y-6">
       <section>
         <h4 class="text-[13px] font-medium">Command sandbox</h4>
-        <p class="mt-0.5 text-xs text-muted-foreground">Confine shell commands to the chat workspace and hide sensitive host files ({s.sandboxAvailable ? s.sandboxLabel ?? 'available' : 'unavailable on this platform'}).</p>
+        <p class="mt-0.5 text-xs text-muted-foreground">Keeps commands inside this chat's workspace. Your passwords and personal files stay out of reach.{s.sandboxAvailable ? '' : ' Not available on this platform.'}</p>
         <div class="mt-3 divide-y rounded-lg border bg-card">
           <div class="flex items-center gap-3 px-3.5 py-3">
             <div class="min-w-0 flex-1">
@@ -126,7 +126,7 @@ export function Advanced() {
               <div class="text-xs text-muted-foreground">
                 {s.sandboxAvailable
                   ? 'Writes are limited to the workspace and temp folder; credentials and Pengy secrets are hidden.'
-                  : 'No sandbox engine is available. Commands will fail unless you turn this off or approve them unsandboxed.'}
+                  : 'No sandbox engine is available. Commands will fail unless you turn this off or allow them unsandboxed.'}
               </div>
             </div>
             <Switch on={s.sandbox.enabled} onChange={(enabled) => setSandbox({ enabled })} label="Enable command sandbox" />
@@ -143,7 +143,7 @@ export function Advanced() {
       <WebSearchSettings />
       <section>
         <h4 class="text-[13px] font-medium">Context window</h4>
-        <p class="mt-0.5 text-xs text-muted-foreground">Pengy summarizes older messages once a conversation reaches about three quarters of this. Leave it automatic unless a model reports the wrong size (minimum 16,000).</p>
+        <p class="mt-0.5 text-xs text-muted-foreground">When a chat gets long, Pengy sums up the older messages to make room. Leave this on automatic unless a model reports the wrong size (minimum 16,000).</p>
         <div class="mt-3 rounded-lg border bg-card p-3.5">
           {model ? (
             <>

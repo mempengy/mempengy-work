@@ -18,11 +18,11 @@ import { Plugins } from './settings/plugins'
 import { Advanced } from './settings/advanced'
 
 const TABS = [
-  { id: 'providers', group: 'Models', label: 'Providers', icon: KeyRound, blurb: 'Connect the services that supply models. Keys never leave this Mac.' },
+  { id: 'providers', group: 'Models', label: 'Providers', icon: KeyRound, blurb: 'Connect the services that supply models. Your keys stay on this Mac.' },
   { id: 'models', group: 'Models', label: 'Models', icon: Cpu, blurb: 'Choose which model Pengy uses by default.' },
   { id: 'instructions', group: 'Personalize', label: 'Instructions', icon: ScrollText, blurb: 'Tell Pengy how you like to work. It follows this in every chat.' },
-  { id: 'memory', group: 'Personalize', label: 'Memory', icon: Brain, blurb: 'What Pengy has learned about you across chats. You decide what stays.' },
-  { id: 'advanced', group: 'System', label: 'Advanced', icon: SlidersHorizontal, blurb: 'Fine-tune how long conversations are handled.' }
+  { id: 'memory', group: 'Personalize', label: 'Memory', icon: Brain, blurb: 'What Pengy remembers about you. Delete anything you’d rather it forgot.' },
+  { id: 'advanced', group: 'System', label: 'Advanced', icon: SlidersHorizontal, blurb: 'Safety, web search and how much Pengy can hold in mind.' }
 ] as const
 
 export function SettingsDialog() {

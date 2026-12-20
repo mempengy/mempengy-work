@@ -65,7 +65,7 @@ export function TraceView({ callId }: { callId: string }) {
                 </div>
               </div>
             )}
-            <div class={cn('pt-1 text-center text-[11px] text-muted-foreground/70')}>A record of what the subagent did. It can't be changed from here.</div>
+            <div class={cn('pt-1 text-center text-[11px] text-muted-foreground/70')}>This is a record of what the helper did. You can read it but not edit it.</div>
           </div>
         </Calm.Provider>
       </div>

@@ -11,7 +11,7 @@ import { Advanced, tokens } from './advanced'
 export const AUTH_MODES: { id: AuthMode; label: string; hint: string }[] = [
   { id: 'none', label: 'None', hint: 'The server is open, or you will add headers yourself.' },
   { id: 'oauth', label: 'OAuth', hint: 'Sign in with your account in the browser. Most hosted servers use this.' },
-  { id: 'bearer', label: 'Token', hint: 'A personal access token or API key, sent as a bearer token.' },
+  { id: 'bearer', label: 'Token', hint: 'A personal access token or API key.' },
   { id: 'client_credentials', label: 'Client ID & secret', hint: 'For service accounts: no browser, the app signs in as itself.' },
   { id: 'headers', label: 'Custom headers', hint: 'Any other header the server expects, such as X-API-Key.' }
 ]
@@ -105,7 +105,7 @@ export function Connectors() {
           <Plug size={22} class="text-muted-foreground" />
           <div>
             <div class="text-[13px] font-medium">No connectors yet</div>
-            <div class="mx-auto mt-0.5 max-w-xs text-xs text-muted-foreground">Connectors add tools such as search, databases or other apps. Their tools ask for approval before they run.</div>
+            <div class="mx-auto mt-0.5 max-w-xs text-xs text-muted-foreground">Connectors give Pengy new tools, like search, databases or other apps. Each one asks before it runs.</div>
           </div>
           <Button size="sm" variant="outline" onClick={() => setAdding(true)}>
             <Plus size={13} /> Add a connector

@@ -36,7 +36,7 @@ export function SideChatsList({ parentId }: { parentId: string }) {
             <div>
               <MessageSquarePlus size={20} class="mx-auto mb-2 text-muted-foreground" />
               <div class="text-sm font-medium">No side chats yet</div>
-              <div class="mt-1 max-w-56 text-xs text-muted-foreground">Select text in the chat or a document and choose Side chat, or start a new one here.</div>
+              <div class="mt-1 max-w-56 text-xs text-muted-foreground">Select text in the chat or a document and pick Side chat. Or start one here.</div>
             </div>
           </div>
         ) : (

@@ -209,7 +209,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
                         <button class="flex items-center gap-2 rounded-lg border bg-card px-3 py-1.5 text-[13px] text-foreground shadow-xs transition-colors hover:bg-accent">
                           <Folder size={13} class={cn(p?.folderPath ? 'text-primary' : 'text-muted-foreground')} />
                           <span class="max-w-[220px] truncate">{p ? p.name : 'No project'}</span>
-                          {p?.folderPath && <span class="text-xs text-muted-foreground">({baseName(p.folderPath)})</span>}
+                          {p?.folderPath && baseName(p.folderPath) !== p.name && <span class="text-xs text-muted-foreground">({baseName(p.folderPath)})</span>}
                           <ChevronDown size={13} class="text-muted-foreground" />
                         </button>
                       </MenuTrigger>
@@ -320,7 +320,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
             void addFiles([...e.dataTransfer.files])
           }}
         >
-          {over && <div class="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-xl bg-card/90 text-[13px] font-medium text-primary">Drop to attach</div>}
+          {over && <div class="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-xl bg-card/90 text-[13px] font-medium text-primary">Drop it here to attach</div>}
           {queue.items.length > 0 && (
             <div class="space-y-1 border-b px-3 py-2">
               <div class="flex items-center gap-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
@@ -388,7 +388,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
             ref={input}
             rows={1}
             value={draft}
-            placeholder={blocked ? (asking ? 'Answer above, or queue a message' : 'Decide above, or queue a message') : running ? 'Working… type to queue a message' : 'Ask Pengy to do something…'}
+            placeholder={blocked ? (asking ? 'Waiting on your answer above. You can line up a message meanwhile.' : 'Waiting on your call above. You can line up a message meanwhile.') : running ? 'Pengy is on it. Type to line up your next message.' : 'What shall we get done?'}
             class="block max-h-48 w-full resize-none overflow-hidden bg-transparent px-4 pt-3 outline-none placeholder:text-muted-foreground"
             onPaste={(e) => {
               const files = [...(e.clipboardData?.files ?? [])]

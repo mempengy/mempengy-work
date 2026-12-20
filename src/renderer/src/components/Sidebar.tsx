@@ -49,7 +49,7 @@ import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } fr
 import { ProjectDialog, WorkspaceDialog } from './ProjectDialog'
 
 function TaskRow({ t, projects, workspaces, depth = 0, parentTitle }: { t: ThreadRow; projects: ProjectInfo[]; workspaces: WorkspaceInfo[]; depth?: number; parentTitle?: string }) {
-  const active = t.id === activeId.value
+  const active = t.id === activeId.value && appPage.value === 'chat'
   const st = states.value[t.id]?.status
   const wsIds = new Set(workspaces.map((w) => w.id))
   const effWsId = t.workspaceId && wsIds.has(t.workspaceId) ? t.workspaceId : workspaces[0]?.id ?? null

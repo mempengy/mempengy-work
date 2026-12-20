@@ -1,4 +1,4 @@
-import { Check, ChevronDown, TriangleAlert } from 'lucide-preact'
+import { Check, ChevronDown, Info, TriangleAlert } from 'lucide-preact'
 import { PERMISSION_MODES } from '../../../../shared/events'
 import { settings, settingsOpen, settingsTab, updateSettings } from '@/state'
 import { cn } from '@/lib/utils'
@@ -67,7 +67,7 @@ export function PermissionPicker() {
         </Button>
       </MenuTrigger>
       <MenuContent side="top" class="w-72">
-        <MenuLabel>When the agent wants to act</MenuLabel>
+        <MenuLabel>When Pengy wants to act</MenuLabel>
         {PERMISSION_MODES.map((m) => (
           <MenuItem key={m.id} onSelect={() => updateSettings({ permissionMode: m.id })} class="items-start">
             <div class="min-w-0 flex-1">
@@ -79,8 +79,8 @@ export function PermissionPicker() {
         ))}
         <MenuSeparator />
         <div class={cn('px-2 py-1.5 text-xs', !s.sandbox.enabled && s.permissionMode === 'auto' ? 'text-warning' : 'text-muted-foreground')}>
-          {s.sandbox.enabled ? `Sandbox on · ${s.sandbox.network ? 'Network allowed' : 'Offline by default'}.` : 'Sandbox off (change in Settings → Advanced).'}{' '}
-          Applies from the next message.
+          {s.sandbox.enabled ? (s.sandbox.network ? 'Commands run in a sandbox with internet access.' : 'Commands run in a sandbox with no internet.') : 'The sandbox is off. You can turn it on in Settings, under Advanced.'}{' '}
+          Changes take effect on your next message.
         </div>
       </MenuContent>
     </Menu>
@@ -91,9 +91,9 @@ export function Setup() {
   const s = settings.value
   if (!s || s.models.length > 0) return null
   return (
-    <div class="enter mx-auto mb-2 flex max-w-3xl flex-wrap items-center gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-[13px]">
-      <TriangleAlert size={14} class="text-warning" />
-      <span class="flex-1">Connect a provider in Settings to get models.</span>
+    <div class="enter mx-auto mb-2 flex max-w-3xl flex-wrap items-center gap-2 rounded-lg border bg-muted/50 px-3 py-2 text-[13px]">
+      <Info size={14} class="text-primary" />
+      <span class="flex-1">Pengy needs a model to think with. Connect a provider to start.</span>
       <Button size="sm" variant="outline" onClick={() => ((settingsTab.value = 'providers'), (settingsOpen.value = true))}>
         Connect a provider
       </Button>

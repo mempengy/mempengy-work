@@ -89,7 +89,7 @@ export function SideChatPane({ parentId, threadId }: { parentId: string; threadI
             <Button size="icon" disabled={!sourceLoaded || !draft.trim()} title="Send" onClick={submit}><ArrowRight size={14} /></Button>
           )}
         </div>
-        <div class="mt-1 px-1 text-[11px] text-muted-foreground">Enter to send · Shift+Enter for a new line</div>
+        <div class="mt-1 px-1 text-[11px] text-muted-foreground">Enter sends. Shift+Enter starts a new line.</div>
       </div>
     </div>
   )

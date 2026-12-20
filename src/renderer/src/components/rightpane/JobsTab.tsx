@@ -21,8 +21,8 @@ export function JobsTab() {
     <div class="scroll-y h-full p-3">
       {list.length === 0 && (
         <div class="flex h-full flex-col items-center justify-center gap-1 px-8 text-center">
-          <div class="text-sm font-medium">No background tasks</div>
-          <div class="text-xs text-muted-foreground">Long commands the agent starts, such as builds, tests and dev servers, show up here while they run.</div>
+          <div class="text-sm font-medium">Nothing running in the background</div>
+          <div class="text-xs text-muted-foreground">Builds, tests and dev servers show up here while they run.</div>
         </div>
       )}
       {list.map((j) => (

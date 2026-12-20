@@ -155,7 +155,7 @@ export function Providers() {
     <div class="grid gap-2">
       <div class={cn('mb-1 flex items-center gap-2 rounded-md px-3 py-2 text-xs', s.encryptionAvailable ? 'bg-muted text-muted-foreground' : 'bg-danger/10 text-danger')}>
         {s.encryptionAvailable ? <ShieldCheck size={14} class="shrink-0 text-success" /> : <KeyRound size={14} class="shrink-0" />}
-        {s.encryptionAvailable ? 'Keys are encrypted with the macOS Keychain and are never shown again.' : 'Secure storage is unavailable, so keys cannot be saved.'}
+        {s.encryptionAvailable ? 'Keys are locked in your Mac’s Keychain. Pengy can’t show them again.' : 'Secure storage is unavailable, so keys cannot be saved.'}
       </div>
       {PROVIDERS.filter((p) => p.needsKey).map((p) => (
         <ProviderCard key={p.id} id={p.id} />

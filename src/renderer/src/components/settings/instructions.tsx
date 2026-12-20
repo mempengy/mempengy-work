@@ -94,7 +94,7 @@ export function Instructions() {
           {proj && <span class="text-xs text-muted-foreground">{proj.exists ? 'AGENTS.md' : 'No AGENTS.md yet'}</span>}
         </div>
         {proj === undefined ? null : proj === null ? (
-          <div class="mt-2 rounded-lg border border-dashed px-4 py-6 text-center text-xs text-muted-foreground">Link a folder to the active project to edit its AGENTS.md file. Non-folder project instructions can be edited in Project settings.</div>
+          <div class="mt-2 rounded-lg border border-dashed px-4 py-6 text-center text-xs text-muted-foreground">Link a folder to edit its AGENTS.md here. Projects without a folder keep their instructions in Project settings.</div>
         ) : (
           <>
             <p class="mb-2 mt-0.5 text-xs text-muted-foreground">

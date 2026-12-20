@@ -430,8 +430,8 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
     <div ref={wrap} class="relative h-full">
       {!has && (
         <div class="enter-soft absolute inset-0 z-10 flex flex-col items-center justify-center gap-1 px-8 text-center">
-          <div class="text-sm font-medium">This document is gone</div>
-          <div class="text-xs text-muted-foreground">Close this tab.</div>
+          <div class="text-sm font-medium">This document was deleted</div>
+          <div class="text-xs text-muted-foreground">You can close this tab.</div>
         </div>
       )}
       {has && pending > 0 && (

@@ -231,8 +231,8 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
     <div class="relative flex h-full flex-col">
       {!has && (
         <div class="enter-soft absolute inset-0 z-10 flex flex-col items-center justify-center gap-1 px-8 text-center">
-          <div class="text-sm font-medium">This flow is gone</div>
-          <div class="text-xs text-muted-foreground">Close this tab.</div>
+          <div class="text-sm font-medium">This flow was deleted</div>
+          <div class="text-xs text-muted-foreground">You can close this tab.</div>
         </div>
       )}
       <div class="flex shrink-0 items-center justify-between border-b bg-muted/30 px-3 py-1.5">

@@ -55,7 +55,7 @@ export function ModelSelect({ variant }: { variant: 'toolbar' | 'field' }) {
           />
         </div>
         <div class="max-h-72 overflow-y-auto">
-          {s.models.length === 0 && <div class="px-2 py-2 text-xs text-muted-foreground">No models yet. Connect a provider to get some.</div>}
+          {s.models.length === 0 && <div class="px-2 py-2 text-xs text-muted-foreground">No models yet. Connect a provider and they'll show up here.</div>}
           {s.models.length > 0 && models.length === 0 && <div class="px-2 py-2 text-xs text-muted-foreground">Nothing matches “{q}”.</div>}
           {providers.map((p, i) => (
             <div key={p}>
