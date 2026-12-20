@@ -6,6 +6,7 @@ import {
   Code,
   Folder,
   FolderPlus,
+  Download,
   GitFork,
   Layers,
   Loader2,
@@ -53,6 +54,7 @@ import { Button } from './ui/button'
 import { Tip } from './ui/tooltip'
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from './ui/menu'
 import { ProjectDialog, WorkspaceDialog } from './ProjectDialog'
+import { ExportDialog, exportTarget } from './ExportDialog'
 
 function TaskRow({ t, projects, workspaces, depth = 0, parentTitle }: { t: ThreadRow; projects: ProjectInfo[]; workspaces: WorkspaceInfo[]; depth?: number; parentTitle?: string }) {
   const active = t.id === activeId.value && appPage.value === 'chat'
@@ -134,6 +136,9 @@ function TaskRow({ t, projects, workspaces, depth = 0, parentTitle }: { t: Threa
               <MenuSeparator />
               <MenuItem onSelect={() => void forkThread(t.id)}>
                 <GitFork size={12} /> Fork chat
+              </MenuItem>
+              <MenuItem onSelect={() => (exportTarget.value = t)}>
+                <Download size={12} /> Export chat…
               </MenuItem>
               <MenuItem class="text-danger data-[highlighted]:text-danger" onSelect={() => void removeThread(t.id)}>
                 <Trash2 size={12} /> Delete chat
@@ -443,6 +448,7 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
         </aside>
       </div>
 
+      <ExportDialog />
       <WorkspaceDialog
         open={wsDialog.open}
         onOpenChange={(o) => setWsDialog((d) => ({ ...d, open: o }))}

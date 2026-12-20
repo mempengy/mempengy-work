@@ -1,4 +1,6 @@
 import { BrowserWindow, dialog } from 'electron'
+import { writeFileSync } from 'node:fs'
+import { exportFileName, threadToMarkdown } from '../../shared/export'
 import type { Deps, Handlers } from './types'
 
 /** The `threads` channels. */
@@ -43,6 +45,16 @@ export const threadsHandlers = ({ settings, threads, attachments, projects, thre
     'threads:rename': (_e, id, title) => threads.rename(id, title),
     'threads:delete': (_e, id) => threadService.delete(id),
     'threads:load': (_e, id) => threads.load(id),
+    'threads:export': async (e, id, options) => {
+      const row = threads.get(id)
+      if (!row) throw new Error('Chat not found.')
+      const win = BrowserWindow.fromWebContents(e.sender)
+      const opts = { title: 'Export chat', defaultPath: exportFileName(row.title), filters: [{ name: 'Markdown', extensions: ['md'] }] }
+      const r = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
+      if (r.canceled || !r.filePath) return null
+      writeFileSync(r.filePath, threadToMarkdown(row.title, threads.load(id), { reasoning: !!options?.reasoning, toolCalls: !!options?.toolCalls }), 'utf8')
+      return r.filePath
+    },
     'threads:rewindPreview': (_e, id, userIndex) => threadService.rewindPreview(id, userIndex),
     'threads:rewind': (_e, id, userIndex, restoreFiles) => threadService.rewind(id, userIndex, restoreFiles),
     'threads:fork': (_e, id, userIndex) => threadService.fork(id, userIndex),

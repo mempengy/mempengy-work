@@ -292,6 +292,7 @@ export async function fake(ch: Channel, args: unknown[]): Promise<any> {
       return
     }
     case 'threads:load': return [...(fakeItems[args[0] as string] ?? [])]
+    case 'threads:export': return null
     case 'chat:attach': return []
     case 'chat:snapshot': return fakeSnapshot(args[0] as string)
     case 'threads:rewindPreview': return { recorded: true, files: [{ path: 'hello.txt', status: 'D' }, { path: 'research/notes.md', status: 'M' }] }
