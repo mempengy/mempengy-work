@@ -51,8 +51,8 @@ export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'appro
   // Once decided, it is a record, not a prompt: one quiet line like a tool call, no box.
   if (!pending)
     return (
-      <div class={cn(enter, 'flex items-center gap-2 px-1 py-1 text-[13px] text-muted-foreground')}>
-        {b.status === 'rejected' ? <ShieldAlert size={13} class="shrink-0 text-danger/80" /> : <AnimatedCheck class="shrink-0 text-success/70" />}
+      <div class={cn(enter, 'activity-row flex items-center gap-2 px-1 py-1 text-muted-foreground')}>
+        <span class="activity-icon shrink-0">{b.status === 'rejected' ? <ShieldAlert size={14} class="text-danger/80" /> : <AnimatedCheck size={14} class="text-success/70" />}</span>
         <span class="shrink-0">{label}</span>
         <span class="min-w-0 flex-1 truncate opacity-80">{b.requests.map((r) => toolMeta(r.call.name, r.call.args).label).join(', ')}</span>
       </div>

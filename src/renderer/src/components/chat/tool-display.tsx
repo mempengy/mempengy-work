@@ -121,12 +121,12 @@ export function DelegationRow({ b, threadId }: { b: Extract<Block, { kind: 'tool
   return (
     <div class={useEnter(b.id)}>
       <button
-        class={cn('group flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-[13px] transition-colors hover:text-foreground', on ? 'text-foreground' : 'text-muted-foreground')}
+        class={cn('activity-row group flex w-full items-center gap-2 rounded-md px-1 py-1 text-left transition-colors hover:text-foreground', on ? 'text-foreground' : 'text-muted-foreground')}
         title={String(b.args.description ?? '') || undefined}
         disabled={!canOpen}
         onClick={open}
       >
-        <span class="shrink-0 opacity-70">
+        <span class="activity-icon shrink-0 opacity-70">
           <Users size={14} />
         </span>
         <span class="min-w-0 flex-1 truncate">{running ? 'Delegating a task to subagent' : 'Delegated a task to subagent'}</span>
@@ -177,10 +177,10 @@ export function ToolCard({ b, threadId }: { b: Extract<Block, { kind: 'tool' }>;
   return (
     <div class={cn(useEnter(b.id), b.sub && 'ml-5')}>
       <button
-        class="group flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-[13px] text-muted-foreground transition-colors hover:text-foreground"
+        class="activity-row group flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-muted-foreground transition-colors hover:text-foreground"
         onClick={() => hasBody && setOpen((o) => !o)}
       >
-        <span class="shrink-0 opacity-70">{m.icon}</span>
+        <span class="activity-icon shrink-0 opacity-70">{m.icon}</span>
         <span class="min-w-0 flex-1 truncate">{m.label}</span>
         {b.state === 'done' && <AnimatedCheck class="text-success/70" />}
         {b.state === 'error' && <TriangleAlert size={13} class="text-danger" />}
@@ -310,10 +310,10 @@ export function ActivityGroup({ items, active = false, threadId }: { items: Grou
       <button
         type="button"
         aria-expanded={open}
-        class="group flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-[13px] text-muted-foreground transition-colors hover:text-foreground"
+        class="activity-row group flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-muted-foreground transition-colors hover:text-foreground"
         onClick={() => setOpen((o) => !o)}
       >
-        <span class="shrink-0 opacity-70">{working ? <Loader2 size={14} class="animate-spin text-primary" /> : hasTools ? <Wrench size={14} /> : <Sparkles size={14} />}</span>
+        <span class="activity-icon shrink-0 opacity-70">{working ? <Loader2 size={14} class="animate-spin text-primary" /> : hasTools ? <Wrench size={14} /> : <Sparkles size={14} />}</span>
         <span class="flex min-w-0 flex-1 items-baseline gap-2.5 overflow-hidden">
           {liveThoughtLabel ? (
             <>
@@ -334,12 +334,10 @@ export function ActivityGroup({ items, active = false, threadId }: { items: Grou
       </button>
       <Collapse open={open}>
         <div class="relative ml-[11px] mt-0.5 border-l">
-          <div ref={listRef} onScroll={updateFade} class="scroll-y flex max-h-96 flex-col pl-2">
+          <div ref={listRef} onScroll={updateFade} class="activity-nested scroll-y flex max-h-96 flex-col pl-2">
             {items.map((it) =>
               it.kind === 'thought' ? (
-                <div key={it.id} class="px-1 py-1">
-                  <ThoughtBlock b={it} />
-                </div>
+                <ThoughtBlock key={it.id} b={it} />
               ) : (
                 <ToolCard key={it.id} b={it} threadId={threadId} />
               )

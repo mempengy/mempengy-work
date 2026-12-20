@@ -195,6 +195,9 @@ button:active:not(:disabled) { transform: scale(0.97); }
 .workspace-selector:active:not(:disabled) .workspace-selector-surface { transform: scale(0.97); }
 .workspace-selector:hover .workspace-selector-surface,
 .workspace-selector[data-state='open'] .workspace-selector-surface { background-color: var(--color-accent); }
+.activity-row { font-size: 14px; line-height: 1.45; }
+.activity-nested .activity-row { font-size: 13px; line-height: 1.4; }
+.activity-nested .activity-icon > svg { width: 13px; height: 13px; }
 .scroll-y { overflow-y: auto; overscroll-behavior: contain; will-change: scroll-position; }
 
 @media (prefers-reduced-motion: reduce) {
