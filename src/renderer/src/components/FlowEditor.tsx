@@ -20,8 +20,9 @@ import {
 } from '@xyflow/react'
 import dagre from '@dagrejs/dagre'
 import { signal } from '@preact/signals'
-import { useEffect, useRef, useState } from 'preact/hooks'
-import { Code2, Eye, LayoutGrid, Maximize2, Plus, Trash2 } from 'lucide-preact'
+import { createContext } from 'preact'
+import { useContext, useEffect, useRef, useState } from 'preact/hooks'
+import { ArrowRightLeft, Code2, Copy, Eye, GitBranch, LayoutGrid, LogIn, LogOut, Magnet, Map as MapIcon, Maximize2, Plus, Redo2, Settings2, Trash2, Undo2 } from 'lucide-preact'
 import { activeId } from '@/state'
 import { markSeen } from '@/docs'
 import { artifactTick } from './ArtifactEditor'
@@ -34,6 +35,7 @@ import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Textarea } from './ui/textarea'
 import { Modal } from './ui/dialog'
+import { Tip } from './ui/tooltip'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 
 export const flowHistoryOpen = signal(false)
@@ -54,6 +56,7 @@ export async function downloadFlow(docId: number) {
 
 const NODE_W = 200
 const NODE_H = 68
+const HISTORY_LIMIT = 100
 
 const targetPos = (dir: FlowDirection) =>
   dir === 'LR' ? Position.Left : dir === 'RL' ? Position.Right : dir === 'BT' ? Position.Bottom : Position.Top
@@ -67,13 +70,46 @@ interface PengyNodeData extends Record<string, unknown> {
   direction: FlowDirection
 }
 
-function PengyNode({ data, selected }: NodeProps<Node<PengyNodeData>>) {
+/** Actions the custom node needs from the canvas (inline rename, details popover). */
+const NodeCtx = createContext<{
+  editingId: string | null
+  rename: (id: string, label: string) => void
+  stopEdit: () => void
+  openDetails: (id: string, event: MouseEvent) => void
+}>({ editingId: null, rename: () => {}, stopEdit: () => {}, openDetails: () => {} })
+
+const KIND_META: Partial<Record<FlowNodeKind, { label: string; Icon: typeof LogIn }>> = {
+  input: { label: 'Input', Icon: LogIn },
+  decision: { label: 'Decision', Icon: GitBranch },
+  output: { label: 'Output', Icon: LogOut }
+}
+
+function PengyNode({ id, data, selected }: NodeProps<Node<PengyNodeData>>) {
+  const ctx = useContext(NodeCtx)
   const kind = data.kind ?? 'default'
   const dir = data.direction ?? 'LR'
+  const editing = ctx.editingId === id
+  const inputRef = useRef<HTMLInputElement>(null)
+  const done = useRef(false)
+  const meta = KIND_META[kind]
+
+  useEffect(() => {
+    if (!editing) return
+    done.current = false
+    inputRef.current?.focus()
+    inputRef.current?.select()
+  }, [editing])
+
+  const commit = () => {
+    if (done.current) return
+    done.current = true
+    ctx.rename(id, inputRef.current?.value ?? data.label)
+  }
+
   return (
     <div
       class={cn(
-        'min-w-[160px] max-w-[240px] rounded-lg border bg-card px-3.5 py-2.5 text-card-foreground shadow-sm transition-shadow',
+        'group relative min-w-[160px] max-w-[240px] rounded-lg border bg-card px-3.5 py-2.5 text-card-foreground shadow-sm transition-shadow',
         kind === 'input' && 'border-primary/60 bg-primary/5',
         kind === 'output' && 'border-success/60 bg-success/5',
         kind === 'decision' && 'border-warning/70 bg-warning/10',
@@ -81,8 +117,50 @@ function PengyNode({ data, selected }: NodeProps<Node<PengyNodeData>>) {
       )}
     >
       <Handle type="target" position={targetPos(dir)} class="!size-2 !border-card !bg-muted-foreground/60" />
-      <div class="text-xs font-medium leading-snug">{data.label}</div>
+      {meta && (
+        <div class="mb-0.5 flex items-center gap-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+          <meta.Icon size={10} aria-hidden="true" />
+          {meta.label}
+        </div>
+      )}
+      {editing ? (
+        <input
+          ref={inputRef}
+          class="nodrag nopan nowheel w-full rounded border-0 bg-background px-1 py-0.5 text-xs font-medium outline-none ring-1 ring-primary/60"
+          defaultValue={data.label}
+          aria-label="Node label"
+          onKeyDown={(e) => {
+            e.stopPropagation()
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              commit()
+            } else if (e.key === 'Escape') {
+              e.preventDefault()
+              done.current = true
+              ctx.stopEdit()
+            }
+          }}
+          onBlur={commit}
+        />
+      ) : (
+        <div class="text-xs font-medium leading-snug">{data.label}</div>
+      )}
       {data.description && <div class="mt-0.5 text-[11px] leading-snug text-muted-foreground">{data.description}</div>}
+      {selected && !editing && (
+        <Tip label="Edit details (description, type)">
+        <button
+          type="button"
+          class="nodrag nopan absolute -right-2 -top-2 flex size-5 items-center justify-center rounded-full border bg-popover text-muted-foreground shadow-sm hover:text-foreground"
+          aria-label="Edit node details"
+          onClick={(e) => {
+            e.stopPropagation()
+            ctx.openDetails(id, e as unknown as MouseEvent)
+          }}
+        >
+          <Settings2 size={11} />
+        </button>
+        </Tip>
+      )}
       <Handle type="source" position={sourcePos(dir)} class="!size-2 !border-card !bg-muted-foreground/60" />
     </div>
   )
@@ -98,6 +176,20 @@ const NODE_PALETTE: { kind: FlowNodeKind; label: string }[] = [
 const NODE_DRAG_TYPE = 'application/x-pengy-flow-node'
 
 const ago = (t: number) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+
+/** Shared look of every connection: arrow head plus a readable label with a background pill. */
+const EDGE_BASE: Partial<Edge> = {
+  markerEnd: { type: MarkerType.ArrowClosed, width: 16, height: 16 },
+  style: { strokeWidth: 1.5 },
+  labelStyle: { fontSize: 11, fontWeight: 500, fill: 'var(--color-card-foreground)' },
+  labelBgPadding: [6, 3],
+  labelBgBorderRadius: 4,
+  labelBgStyle: { fill: 'var(--color-card)', stroke: 'var(--color-border)' }
+}
+
+const DIRECTION_NAME: Record<FlowDirection, string> = { LR: 'left to right', RL: 'right to left', TB: 'top to bottom', BT: 'bottom to top' }
+
+type Snapshot = { nodes: Node<PengyNodeData>[]; edges: Edge[]; direction: FlowDirection }
 
 function layoutFlow(data: FlowData, force = false): { nodes: Node<PengyNodeData>[]; edges: Edge[] } {
   const dir: FlowDirection = data.direction ?? 'LR'
@@ -129,16 +221,37 @@ function layoutFlow(data: FlowData, force = false): { nodes: Node<PengyNodeData>
   })
 
   const edges: Edge[] = data.edges.map((e, i) => ({
+    ...EDGE_BASE,
     id: e.id ?? `e_${e.source}_${e.target}_${i}`,
     source: e.source,
     target: e.target,
     label: e.label,
-    animated: e.animated,
-    markerEnd: { type: MarkerType.ArrowClosed, width: 16, height: 16 },
-    style: { strokeWidth: 1.5 }
+    animated: e.animated
   }))
 
   return { nodes, edges }
+}
+
+const deselect = <T extends { selected?: boolean }>(items: T[]): T[] => items.map((i) => (i.selected ? { ...i, selected: false } : i))
+
+function ToolButton({ title, onClick, disabled, active, children }: { title: string; onClick: () => void; disabled?: boolean; active?: boolean; children: preact.ComponentChildren }) {
+  return (
+    <Tip label={title}>
+    <button
+      type="button"
+      aria-label={title}
+      aria-pressed={active === undefined ? undefined : active}
+      disabled={disabled}
+      onClick={onClick}
+      class={cn(
+        'flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40',
+        active && 'bg-accent text-foreground'
+      )}
+    >
+      {children}
+    </button>
+    </Tip>
+  )
 }
 
 function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
@@ -149,23 +262,59 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
   const [raw, setRaw] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
+  const [notice, setNotice] = useState('')
   const [showSource, setShowSource] = useState(false)
+  const [sourceDraft, setSourceDraft] = useState('')
+  const [sourceError, setSourceError] = useState('')
   const [versions, setVersions] = useState<ArtifactVersion[]>([])
   const [editorError, setEditorError] = useState('')
   const [nodeOpen, setNodeOpen] = useState(false)
-  const [nodeMode, setNodeMode] = useState<'new' | 'edit'>('new')
   const [nodeDraft, setNodeDraft] = useState<{ id: string; label: string; description: string; kind: FlowNodeKind }>({ id: '', label: '', description: '', kind: 'default' })
-  const [newNodePosition, setNewNodePosition] = useState({ x: 0, y: 0 })
   const [editorAnchor, setEditorAnchor] = useState({ x: 0, y: 0 })
   const [edgeDraft, setEdgeDraft] = useState<{ id: string; label: string; animated: boolean } | null>(null)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [snap, setSnap] = useState(false)
+  const [showMap, setShowMap] = useState(true)
+  const [canvasW, setCanvasW] = useState(800)
+  const [hist, setHist] = useState({ undo: 0, redo: 0 })
   const flowRef = useRef<FlowData | null>(null)
   const lastRef = useRef('')
   const saveTimer = useRef<number | undefined>(undefined)
+  const noticeTimer = useRef<number | undefined>(undefined)
   const pendingSave = useRef<(() => void) | null>(null)
   const canvasRef = useRef<HTMLDivElement>(null)
+  const past = useRef<Snapshot[]>([])
+  const future = useRef<Snapshot[]>([])
+  const userMoved = useRef(false)
+  const clip = useRef<{ nodes: Node<PengyNodeData>[]; edges: Edge[] } | null>(null)
+  const pasteCount = useRef(0)
+  const wantRefocus = useRef(false)
 
   const [nodes, setNodes, onNodesChange] = useNodesState<Node<PengyNodeData>>([])
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([])
+
+  const direction = flowRef.current?.direction ?? 'LR'
+
+  const flash = (message: string) => {
+    setNotice(message)
+    clearTimeout(noticeTimer.current)
+    noticeTimer.current = window.setTimeout(() => setNotice(''), 2500)
+  }
+
+  const syncHistory = () => setHist({ undo: past.current.length, redo: future.current.length })
+  const snapshot = (): Snapshot => ({ nodes: deselect(nodes), edges: deselect(edges), direction: flowRef.current?.direction ?? 'LR' })
+  /** Call right before any user mutation so it can be undone. */
+  const pushHistory = () => {
+    past.current.push(snapshot())
+    if (past.current.length > HISTORY_LIMIT) past.current.shift()
+    future.current = []
+    syncHistory()
+  }
+  const resetHistory = () => {
+    past.current = []
+    future.current = []
+    syncHistory()
+  }
 
   const scheduleSave = (nextNodes: Node<PengyNodeData>[], nextEdges: Edge[]) => {
     if (!id || !flowRef.current) return
@@ -222,6 +371,9 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
       setEdges(next.edges)
       setError(null)
       setSaveError(null)
+      setEditingId(null)
+      resetHistory()
+      userMoved.current = false
       requestAnimationFrame(() => fitView({ padding: 0.2, duration: 250 }))
     } catch (e) {
       setError(errorMessage(e))
@@ -262,22 +414,80 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
     }
   }, [nodeOpen, edgeDraft])
 
+  // Keep the diagram framed when the pane is resized, unless the user has panned or zoomed.
+  useEffect(() => {
+    const el = canvasRef.current
+    if (!el) return
+    let timer: number | undefined
+    const observer = new ResizeObserver(() => {
+      setCanvasW(el.clientWidth)
+      clearTimeout(timer)
+      timer = window.setTimeout(() => {
+        if (!userMoved.current && flowRef.current) void fitView({ padding: 0.2, duration: 150 })
+      }, 150)
+    })
+    observer.observe(el)
+    return () => {
+      observer.disconnect()
+      clearTimeout(timer)
+    }
+  }, [])
+
   useEffect(() => () => {
     clearTimeout(saveTimer.current)
+    clearTimeout(noticeTimer.current)
     pendingSave.current?.()
   }, [])
 
+  const refocusCanvas = () => canvasRef.current?.focus({ preventScroll: true })
+
+  useEffect(() => {
+    if (!wantRefocus.current) return
+    wantRefocus.current = false
+    window.setTimeout(() => {
+      const active = document.activeElement
+      if (!active || active === document.body) refocusCanvas()
+    }, 60)
+  }, [nodes, edges])
+
+  const commitGraph = (nextNodes: Node<PengyNodeData>[], nextEdges: Edge[]) => {
+    setNodes(nextNodes)
+    setEdges(nextEdges)
+    scheduleSave(nextNodes, nextEdges)
+    // Removing the focused node would otherwise drop focus to <body> and break keyboard shortcuts.
+    wantRefocus.current = true
+  }
+
+  // ---- undo / redo -------------------------------------------------------
+  const restore = (s: Snapshot) => {
+    if (flowRef.current) flowRef.current = { ...flowRef.current, direction: s.direction }
+    setEditingId(null)
+    closeEditors()
+    commitGraph(s.nodes, s.edges)
+    syncHistory()
+  }
+  const undo = () => {
+    const prev = past.current.pop()
+    if (!prev) return
+    future.current.push(snapshot())
+    restore(prev)
+  }
+  const redo = () => {
+    const next = future.current.pop()
+    if (!next) return
+    past.current.push(snapshot())
+    restore(next)
+  }
+
+  // ---- connections -------------------------------------------------------
   const onConnect = (connection: Connection) => {
-    const next = addEdge({
-      ...connection,
-      id: crypto.randomUUID(),
-      markerEnd: { type: MarkerType.ArrowClosed, width: 16, height: 16 },
-      style: { strokeWidth: 1.5 }
-    }, edges)
+    pushHistory()
+    const next = addEdge({ ...EDGE_BASE, ...connection, id: crypto.randomUUID() }, edges)
     setEdges(next)
     scheduleSave(nodes, next)
   }
   const onReconnect = (oldEdge: Edge, connection: Connection) => {
+    pushHistory()
     const next = reconnectEdge(oldEdge, connection, edges)
     setEdges(next)
     scheduleSave(nodes, next)
@@ -287,35 +497,54 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
     const bounds = canvasRef.current?.getBoundingClientRect()
     setEditorAnchor({ x: clientX - (bounds?.left ?? 0), y: clientY - (bounds?.top ?? 0) })
   }
+  const anchorElement = (selector: string) => {
+    const rect = canvasRef.current?.querySelector(selector)?.getBoundingClientRect()
+    if (rect) anchorPopover(rect.left + rect.width / 2, rect.top + rect.height)
+    else anchorPopover(window.innerWidth / 2, window.innerHeight / 2)
+  }
 
-  const prepareNode = (kind: FlowNodeKind, position: { x: number; y: number }, clientPosition: { x: number; y: number }) => {
+  // ---- creating nodes ----------------------------------------------------
+  const createNode = (kind: FlowNodeKind, position: { x: number; y: number }, opts: { splitEdgeId?: string; from?: { id: string; handle?: string | null } } = {}) => {
+    pushHistory()
+    const nodeId = `node_${crypto.randomUUID()}`
     const typeLabel = NODE_PALETTE.find((item) => item.kind === kind)?.label ?? 'Step'
-    setNewNodePosition(position)
-    anchorPopover(clientPosition.x, clientPosition.y)
-    setNodeDraft({ id: `node_${crypto.randomUUID()}`, label: `${typeLabel} ${nodes.length + 1}`, description: '', kind })
-    setNodeMode('new')
-    setEditorError('')
-    setNodeOpen(true)
+    const node: Node<PengyNodeData> = {
+      id: nodeId,
+      type: 'pengy',
+      position,
+      selected: true,
+      data: { label: `${typeLabel} ${nodes.length + 1}`, kind, direction: flowRef.current?.direction ?? 'LR' }
+    }
+    let nextEdges = deselect(edges)
+    const split = opts.splitEdgeId ? edges.find((edge) => edge.id === opts.splitEdgeId) : undefined
+    if (split) {
+      const shared = { ...split, selected: false }
+      nextEdges = [
+        ...nextEdges.filter((edge) => edge.id !== split.id),
+        { ...shared, id: crypto.randomUUID(), target: nodeId, targetHandle: undefined },
+        { ...shared, id: crypto.randomUUID(), source: nodeId, sourceHandle: undefined, label: undefined }
+      ]
+    } else if (opts.from) {
+      nextEdges = [...nextEdges, { ...EDGE_BASE, id: crypto.randomUUID(), source: opts.from.id, sourceHandle: opts.from.handle ?? undefined, target: nodeId } as Edge]
+    }
+    commitGraph([...deselect(nodes), node], nextEdges)
+    setEditingId(nodeId)
   }
 
-  const addNode = () => {
+  const centerPosition = (offset = 0) => {
     const bounds = canvasRef.current?.getBoundingClientRect()
-    const clientCenter = bounds
-      ? { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 }
-      : { x: 0, y: 0 }
-    const center = bounds
-      ? screenToFlowPosition(clientCenter)
-      : { x: 0, y: 0 }
-    prepareNode('default', { x: center.x - NODE_W / 2 + nodes.length * 28, y: center.y - NODE_H / 2 + nodes.length * 28 }, clientCenter)
+    const center = bounds ? screenToFlowPosition({ x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 }) : { x: 0, y: 0 }
+    return { x: center.x - NODE_W / 2 + offset, y: center.y - NODE_H / 2 + offset }
   }
+  const addAtCenter = (kind: FlowNodeKind) => createNode(kind, centerPosition((nodes.length % 6) * 28))
 
   const edgeAtPoint = (x: number, y: number) => {
     let closest: { id: string; distance: number } | null = null
     const paths = canvasRef.current?.querySelectorAll<SVGPathElement>('.react-flow__edge-path') ?? []
     for (const path of paths) {
-      const id = path.closest<SVGGElement>('.react-flow__edge')?.getAttribute('data-id')
+      const edgeId = path.closest<SVGGElement>('.react-flow__edge')?.getAttribute('data-id')
       const matrix = path.getScreenCTM()
-      if (!id || !matrix) continue
+      if (!edgeId || !matrix) continue
       const length = path.getTotalLength()
       if (length < 80) continue
       for (let at = 32; at < length - 32; at += 8) {
@@ -323,34 +552,10 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
         const screenX = matrix.a * point.x + matrix.c * point.y + matrix.e
         const screenY = matrix.b * point.x + matrix.d * point.y + matrix.f
         const distance = Math.hypot(screenX - x, screenY - y)
-        if (distance < 22 && (!closest || distance < closest.distance)) closest = { id, distance }
+        if (distance < 22 && (!closest || distance < closest.distance)) closest = { id: edgeId, distance }
       }
     }
     return closest?.id
-  }
-
-  const createDroppedNode = (kind: FlowNodeKind, position: { x: number; y: number }, splitEdgeId?: string) => {
-    const id = `node_${crypto.randomUUID()}`
-    const node: Node<PengyNodeData> = {
-      id,
-      type: 'pengy',
-      position,
-      data: { label: 'New node', kind, direction: flowRef.current?.direction ?? 'LR' }
-    }
-    let nextEdges = edges
-    const split = splitEdgeId ? edges.find((edge) => edge.id === splitEdgeId) : undefined
-    if (split) {
-      const shared = { ...split, animated: split.animated, selected: false }
-      nextEdges = [
-        ...edges.filter((edge) => edge.id !== split.id),
-        { ...shared, id: crypto.randomUUID(), target: id, targetHandle: undefined, label: split.label },
-        { ...shared, id: crypto.randomUUID(), source: id, sourceHandle: undefined, label: undefined }
-      ]
-    }
-    const nextNodes = [...nodes, node]
-    setNodes(nextNodes)
-    setEdges(nextEdges)
-    scheduleSave(nextNodes, nextEdges)
   }
 
   const onPaletteDragOver = (event: DragEvent) => {
@@ -365,68 +570,230 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
     event.preventDefault()
     event.stopPropagation()
     const point = screenToFlowPosition({ x: event.clientX, y: event.clientY })
-    const splitEdgeId = edgeAtPoint(event.clientX, event.clientY)
-    createDroppedNode(kind, { x: point.x - NODE_W / 2, y: point.y - NODE_H / 2 }, splitEdgeId)
+    createNode(kind, { x: point.x - NODE_W / 2, y: point.y - NODE_H / 2 }, { splitEdgeId: edgeAtPoint(event.clientX, event.clientY) })
   }
 
-  const editNode = (event: MouseEvent, node: Node<PengyNodeData>) => {
+  /** Dragging a connection off a node and releasing on empty canvas creates and connects a new node. */
+  const onConnectEnd = (event: MouseEvent | TouchEvent, state: { isValid: boolean | null; fromNode: Node | null; fromHandle: { id?: string | null; type: string } | null }) => {
+    if (state.isValid || !state.fromNode || state.fromHandle?.type !== 'source') return
+    const pt = 'changedTouches' in event ? event.changedTouches[0] : event
+    const p = screenToFlowPosition({ x: pt.clientX, y: pt.clientY })
+    const dir = flowRef.current?.direction ?? 'LR'
+    const position = dir === 'LR' ? { x: p.x, y: p.y - NODE_H / 2 } : dir === 'RL' ? { x: p.x - NODE_W, y: p.y - NODE_H / 2 } : dir === 'TB' ? { x: p.x - NODE_W / 2, y: p.y } : { x: p.x - NODE_W / 2, y: p.y - NODE_H }
+    createNode('default', position, { from: { id: state.fromNode.id, handle: state.fromHandle.id } })
+  }
+
+  // ---- editing -----------------------------------------------------------
+  const openDetails = (nodeId: string, anchor?: MouseEvent) => {
+    const node = nodes.find((n) => n.id === nodeId)
+    if (!node) return
     setEdgeDraft(null)
-    anchorPopover(event.clientX, event.clientY)
+    if (anchor) anchorPopover(anchor.clientX, anchor.clientY)
+    else anchorElement(`.react-flow__node[data-id="${nodeId}"]`)
     setNodeDraft({ id: node.id, label: node.data.label, description: node.data.description ?? '', kind: node.data.kind ?? 'default' })
-    setNodeMode('edit')
     setEditorError('')
     setNodeOpen(true)
+  }
+
+  const openEdge = (edge: Edge, anchor?: MouseEvent) => {
+    setNodeOpen(false)
+    if (anchor) anchorPopover(anchor.clientX, anchor.clientY)
+    else anchorElement(`.react-flow__edge[data-id="${edge.id}"] .react-flow__edge-path`)
+    setEdgeDraft({ id: edge.id, label: typeof edge.label === 'string' ? edge.label : '', animated: !!edge.animated })
+  }
+
+  const renameNode = (nodeId: string, label: string) => {
+    setEditingId(null)
+    refocusCanvas()
+    const text = label.trim()
+    const node = nodes.find((n) => n.id === nodeId)
+    if (!text || !node || node.data.label === text) return
+    pushHistory()
+    const next = nodes.map((n) => (n.id === nodeId ? { ...n, data: { ...n.data, label: text } } : n))
+    commitGraph(next, edges)
   }
 
   const saveNode = () => {
     const label = nodeDraft.label.trim()
     if (!label) return setEditorError('Enter a node label.')
-    const data: PengyNodeData = { label, description: nodeDraft.description.trim() || undefined, kind: nodeDraft.kind, direction: flowRef.current?.direction ?? 'LR' }
-    const next = nodeMode === 'new'
-      ? [...nodes, { id: nodeDraft.id, type: 'pengy', position: newNodePosition, data }]
-      : nodes.map((node) => node.id === nodeDraft.id ? { ...node, data } : node)
-    setNodes(next)
-    scheduleSave(next, edges)
+    pushHistory()
+    const next = nodes.map((node) => node.id === nodeDraft.id ? { ...node, data: { ...node.data, label, description: nodeDraft.description.trim() || undefined, kind: nodeDraft.kind } } : node)
+    commitGraph(next, edges)
     setNodeOpen(false)
-    if (nodeMode === 'new') requestAnimationFrame(() => void fitView({ padding: 0.2, duration: 250 }))
-  }
-
-  const deleteNode = () => {
-    if (nodes.length <= 1) return setEditorError('A flow must contain at least one node.')
-    const nextNodes = nodes.filter((node) => node.id !== nodeDraft.id)
-    const nextEdges = edges.filter((edge) => edge.source !== nodeDraft.id && edge.target !== nodeDraft.id)
-    setNodes(nextNodes)
-    setEdges(nextEdges)
-    scheduleSave(nextNodes, nextEdges)
-    setNodeOpen(false)
+    refocusCanvas()
   }
 
   const saveEdge = () => {
     if (!edgeDraft) return
+    pushHistory()
     const next = edges.map((edge) => edge.id === edgeDraft.id ? { ...edge, label: edgeDraft.label.trim() || undefined, animated: edgeDraft.animated } : edge)
     setEdges(next)
     scheduleSave(nodes, next)
     setEdgeDraft(null)
+    refocusCanvas()
   }
 
-  const deleteEdge = () => {
+  /** Delete the current selection (nodes take their connections with them). Returns false if refused. */
+  const removeSelection = (extra?: { nodeId?: string; edgeId?: string }) => {
+    const nodeIds = new Set(nodes.filter((n) => n.selected).map((n) => n.id))
+    const edgeIds = new Set(edges.filter((e) => e.selected).map((e) => e.id))
+    if (extra?.nodeId) nodeIds.add(extra.nodeId)
+    if (extra?.edgeId) edgeIds.add(extra.edgeId)
+    if (!nodeIds.size && !edgeIds.size) return false
+    if (nodeIds.size >= nodes.length) {
+      flash('A flow must contain at least one node.')
+      setEditorError('A flow must contain at least one node.')
+      return false
+    }
+    pushHistory()
+    commitGraph(
+      nodes.filter((n) => !nodeIds.has(n.id)),
+      edges.filter((e) => !edgeIds.has(e.id) && !nodeIds.has(e.source) && !nodeIds.has(e.target))
+    )
+    return true
+  }
+
+  const deleteNodeFromPopover = () => {
+    if (removeSelection({ nodeId: nodeDraft.id })) setNodeOpen(false)
+  }
+  const deleteEdgeFromPopover = () => {
     if (!edgeDraft) return
-    const next = edges.filter((edge) => edge.id !== edgeDraft.id)
-    setEdges(next)
-    scheduleSave(nodes, next)
-    setEdgeDraft(null)
+    if (removeSelection({ edgeId: edgeDraft.id })) setEdgeDraft(null)
   }
 
-  const autoLayout = () => {
-    if (!flowRef.current) return
-    const next = layoutFlow(flowRef.current, true)
-    setNodes(next.nodes)
-    setEdges(next.edges)
-    scheduleSave(next.nodes, next.edges)
+  // ---- clipboard ---------------------------------------------------------
+  const copySelection = () => {
+    const picked = nodes.filter((n) => n.selected)
+    if (!picked.length) return false
+    const ids = new Set(picked.map((n) => n.id))
+    clip.current = { nodes: picked, edges: edges.filter((e) => ids.has(e.source) && ids.has(e.target)) }
+    pasteCount.current = 0
+    return true
+  }
+  const pasteClipboard = () => {
+    const c = clip.current
+    if (!c) return
+    pushHistory()
+    const offset = ++pasteCount.current * 32
+    const idMap = new Map(c.nodes.map((n) => [n.id, `node_${crypto.randomUUID()}`]))
+    const added = c.nodes.map((n) => ({ ...n, id: idMap.get(n.id)!, selected: true, position: { x: n.position.x + offset, y: n.position.y + offset } }))
+    const addedEdges = c.edges.map((e) => ({ ...e, id: crypto.randomUUID(), source: idMap.get(e.source)!, target: idMap.get(e.target)!, selected: false }))
+    commitGraph([...deselect(nodes), ...added], [...deselect(edges), ...addedEdges])
+  }
+  const duplicateSelection = () => {
+    if (copySelection()) pasteClipboard()
+  }
+
+  // ---- layout ------------------------------------------------------------
+  const fit = () => {
+    userMoved.current = false
+    void fitView({ padding: 0.2, duration: 250 })
+  }
+  const relayout = (data: FlowData) => {
+    pushHistory()
+    flowRef.current = data
+    const next = layoutFlow(data, true)
+    commitGraph(next.nodes, next.edges)
+    userMoved.current = false
     requestAnimationFrame(() => fitView({ padding: 0.2, duration: 300 }))
+  }
+  const autoLayout = () => flowRef.current && relayout(flowRef.current)
+  const toggleDirection = () => {
+    if (!flowRef.current) return
+    relayout({ ...flowRef.current, direction: direction === 'LR' ? 'TB' : 'LR' })
+  }
+
+  // ---- JSON source -------------------------------------------------------
+  const openSource = () => {
+    setSourceDraft(raw)
+    setSourceError('')
+    setShowSource(true)
+  }
+  const applySource = () => {
+    try {
+      const parsed = parseFlow(sourceDraft)
+      pushHistory()
+      flowRef.current = parsed
+      const next = layoutFlow(parsed, false)
+      commitGraph(next.nodes, next.edges)
+      setSourceError('')
+      setShowSource(false)
+      userMoved.current = false
+      requestAnimationFrame(() => fitView({ padding: 0.2, duration: 250 }))
+    } catch (e) {
+      setSourceError(errorMessage(e))
+    }
+  }
+  const copySource = () => {
+    void navigator.clipboard?.writeText(showSource ? sourceDraft : raw).then(() => flash('JSON copied'))
+  }
+
+  // ---- keyboard ----------------------------------------------------------
+  const onKeyDown = (e: KeyboardEvent) => {
+    const target = e.target as HTMLElement
+    if (target.closest('input, textarea, select, [contenteditable="true"]')) return
+    if (nodeOpen || edgeDraft || showSource) return
+    const mod = e.metaKey || e.ctrlKey
+    const key = e.key.toLowerCase()
+    if (mod && key === 'z') {
+      e.preventDefault()
+      e.shiftKey ? redo() : undo()
+    } else if (mod && key === 'y') {
+      e.preventDefault()
+      redo()
+    } else if (mod && key === 'd') {
+      e.preventDefault()
+      duplicateSelection()
+    } else if (mod && key === 'c') {
+      if (copySelection()) e.preventDefault()
+    } else if (mod && key === 'v') {
+      if (clip.current) {
+        e.preventDefault()
+        pasteClipboard()
+      }
+    } else if (mod && key === 'a') {
+      e.preventDefault()
+      setNodes((ns) => ns.map((n) => ({ ...n, selected: true })))
+    } else if (key === 'delete' || key === 'backspace') {
+      if (removeSelection()) e.preventDefault()
+    } else if (key === 'enter' && !mod) {
+      const focused = target.closest<HTMLElement>('.react-flow__node')?.dataset.id
+      const selectedNodes = nodes.filter((n) => n.selected)
+      const nodeId = focused ?? (selectedNodes.length === 1 ? selectedNodes[0].id : undefined)
+      if (nodeId) {
+        e.preventDefault()
+        setEditingId(nodeId)
+        return
+      }
+      const selectedEdges = edges.filter((edge) => edge.selected)
+      if (selectedEdges.length === 1) {
+        e.preventDefault()
+        openEdge(selectedEdges[0])
+      }
+    }
+  }
+
+  const onCanvasDoubleClick = (e: MouseEvent) => {
+    if (!(e.target as HTMLElement).classList.contains('react-flow__pane')) return
+    const p = screenToFlowPosition({ x: e.clientX, y: e.clientY })
+    createNode('default', { x: p.x - NODE_W / 2, y: p.y - NODE_H / 2 })
+  }
+
+  const submitOnEnter = (action: () => void) => (e: KeyboardEvent) => {
+    if (e.key === 'Enter' && !e.shiftKey && !(e.target as HTMLElement).matches('textarea')) {
+      e.preventDefault()
+      action()
+    } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+      e.preventDefault()
+      action()
+    }
   }
 
   const stats = nodes.length ? `${nodes.length} nodes · ${edges.length} connections` : ''
+  const status = saveError ? `Save failed: ${saveError}` : error ? 'Invalid flow data' : notice || stats || 'Interactive flow'
+  const mapVisible = showMap && canvasW >= 480
+  const ctx = { editingId, rename: renameNode, stopEdit: () => { setEditingId(null); refocusCanvas() }, openDetails }
+  const canvasMode = !showSource && !error
 
   return (
     <div class="relative flex h-full flex-col">
@@ -436,27 +803,34 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
           <div class="text-xs text-muted-foreground">You can close this tab.</div>
         </div>
       )}
-      <div class="flex shrink-0 items-center justify-between border-b bg-muted/30 px-3 py-1.5">
-        <span class="text-[11px] text-muted-foreground">{saveError ? `Save failed: ${saveError}` : error ? 'Invalid flow data' : stats || 'Interactive flow'}{!saveError && !error && ' · Drag handles to connect nodes'}</span>
-        <div class="flex items-center gap-1">
-          {!showSource && !error && <>
-            <Button variant="ghost" size="sm" class="h-7 px-2 text-[11px]" disabled={!has} onClick={addNode}><Plus size={12} /> Add node</Button>
-            <button type="button" class="flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground" onClick={autoLayout} title="Re-run automatic layout"><LayoutGrid size={12} /> Auto-layout</button>
-            <button type="button" class="flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground" onClick={() => void fitView({ padding: 0.2, duration: 250 })} title="Fit diagram to view"><Maximize2 size={12} /> Fit</button>
-          </>}
-          <button type="button" class={cn('flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground', showSource && 'bg-accent text-foreground')} onClick={() => setShowSource((v) => !v)} title={showSource ? 'Show canvas' : 'Show JSON'}>
-            {showSource ? <Eye size={12} /> : <Code2 size={12} />}{showSource ? 'Canvas' : 'JSON'}
-          </button>
-        </div>
+      <div class="flex shrink-0 items-center gap-1 border-b bg-muted/30 px-3 py-1.5">
+        <Tip label={status}>
+          <span class={cn('min-w-0 flex-1 truncate text-[11px] text-muted-foreground', (saveError || error) && 'text-destructive')} aria-live="polite">{status}</span>
+        </Tip>
+        {canvasMode && <>
+          <ToolButton title="Undo (⌘Z)" onClick={undo} disabled={!has || !hist.undo}><Undo2 size={14} /></ToolButton>
+          <ToolButton title="Redo (⇧⌘Z)" onClick={redo} disabled={!has || !hist.redo}><Redo2 size={14} /></ToolButton>
+          <span class="mx-0.5 h-4 w-px shrink-0 bg-border" />
+          <ToolButton title="Add step" onClick={() => addAtCenter('default')} disabled={!has}><Plus size={14} /></ToolButton>
+          <ToolButton title="Auto-layout" onClick={autoLayout} disabled={!has}><LayoutGrid size={14} /></ToolButton>
+          <ToolButton title={`Layout direction: ${DIRECTION_NAME[direction]}. Click to switch`} onClick={toggleDirection} disabled={!has}><ArrowRightLeft size={14} class={direction === 'TB' || direction === 'BT' ? 'rotate-90' : ''} /></ToolButton>
+          <ToolButton title="Snap to grid" onClick={() => setSnap((v) => !v)} active={snap}><Magnet size={14} /></ToolButton>
+          <ToolButton title="Minimap" onClick={() => setShowMap((v) => !v)} active={showMap}><MapIcon size={14} /></ToolButton>
+          <ToolButton title="Fit to view" onClick={fit}><Maximize2 size={14} /></ToolButton>
+        </>}
+        <ToolButton title="Copy JSON" onClick={copySource} disabled={!raw}><Copy size={14} /></ToolButton>
+        <ToolButton title={showSource ? 'Show canvas' : 'Edit JSON'} onClick={() => (showSource ? setShowSource(false) : openSource())} active={showSource}>
+          {showSource ? <Eye size={14} /> : <Code2 size={14} />}
+        </ToolButton>
       </div>
-      <div ref={canvasRef} class="relative min-h-0 flex-1" onDragOver={onPaletteDragOver} onDrop={onPaletteDrop}>
+      <div ref={canvasRef} tabIndex={-1} class="relative min-h-0 flex-1 outline-none" onKeyDown={onKeyDown} onDblClick={onCanvasDoubleClick} onDragOver={onPaletteDragOver} onDrop={onPaletteDrop}>
         <Popover open={nodeOpen} onOpenChange={setNodeOpen}>
           <PopoverTrigger asChild>
             <button type="button" aria-hidden="true" tabIndex={-1} class="pointer-events-none absolute z-0 size-px opacity-0" style={{ left: editorAnchor.x, top: editorAnchor.y }} />
           </PopoverTrigger>
-          <PopoverContent align="start" side="bottom" class="w-80 p-4" onInteractOutside={closeEditors}>
-            <div class="mb-3 text-sm font-semibold">{nodeMode === 'new' ? 'Add node' : 'Edit node'}</div>
-            <div class="space-y-3">
+          <PopoverContent align="start" side="bottom" collisionPadding={12} class="w-80 p-4" onInteractOutside={closeEditors}>
+            <div class="mb-3 text-sm font-semibold">Edit node</div>
+            <div class="space-y-3" onKeyDown={submitOnEnter(saveNode)}>
               <label class="block space-y-1 text-xs font-medium">Label<Input autoFocus value={nodeDraft.label} onInput={(e) => setNodeDraft((draft) => ({ ...draft, label: e.currentTarget.value }))} /></label>
               <label class="block space-y-1 text-xs font-medium">Description<Textarea rows={3} value={nodeDraft.description} onInput={(e) => setNodeDraft((draft) => ({ ...draft, description: e.currentTarget.value }))} /></label>
               <label class="block space-y-1 text-xs font-medium">Type
@@ -466,8 +840,8 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
               </label>
               {editorError && <p class="text-xs text-destructive">{editorError}</p>}
               <div class="flex justify-between gap-2 pt-2">
-                {nodeMode === 'edit' ? <Button variant="danger" onClick={deleteNode}><Trash2 size={13} /> Delete node</Button> : <span />}
-                <div class="flex gap-2"><Button variant="ghost" onClick={() => setNodeOpen(false)}>Cancel</Button><Button onClick={saveNode}>{nodeMode === 'new' ? 'Add node' : 'Save node'}</Button></div>
+                <Button variant="danger" onClick={deleteNodeFromPopover}><Trash2 size={13} /> Delete</Button>
+                <div class="flex gap-2"><Button variant="ghost" onClick={() => setNodeOpen(false)}>Cancel</Button><Button onClick={saveNode}>Save</Button></div>
               </div>
             </div>
           </PopoverContent>
@@ -476,30 +850,51 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
           <PopoverTrigger asChild>
             <button type="button" aria-hidden="true" tabIndex={-1} class="pointer-events-none absolute z-0 size-px opacity-0" style={{ left: editorAnchor.x, top: editorAnchor.y }} />
           </PopoverTrigger>
-          <PopoverContent align="start" side="bottom" class="w-72 p-4" onInteractOutside={closeEditors}>
+          <PopoverContent align="start" side="bottom" collisionPadding={12} class="w-72 p-4" onInteractOutside={closeEditors}>
             <div class="mb-3 text-sm font-semibold">Edit connection</div>
-            {edgeDraft && <div class="space-y-3">
+            {edgeDraft && <div class="space-y-3" onKeyDown={submitOnEnter(saveEdge)}>
               <label class="block space-y-1 text-xs font-medium">Label<Input autoFocus value={edgeDraft.label} placeholder="Optional" onInput={(e) => setEdgeDraft((draft) => draft && ({ ...draft, label: e.currentTarget.value }))} /></label>
               <label class="flex items-center gap-2 text-xs"><input type="checkbox" checked={edgeDraft.animated} onChange={(e) => setEdgeDraft((draft) => draft && ({ ...draft, animated: e.currentTarget.checked }))} /> Animate connection</label>
-              <div class="flex justify-between gap-2 pt-2"><Button variant="danger" onClick={deleteEdge}><Trash2 size={13} /> Delete connection</Button><div class="flex gap-2"><Button variant="ghost" onClick={() => setEdgeDraft(null)}>Cancel</Button><Button onClick={saveEdge}>Save connection</Button></div></div>
+              <div class="flex justify-between gap-2 pt-2"><Button variant="danger" onClick={deleteEdgeFromPopover}><Trash2 size={13} /> Delete</Button><div class="flex gap-2"><Button variant="ghost" onClick={() => setEdgeDraft(null)}>Cancel</Button><Button onClick={saveEdge}>Save</Button></div></div>
             </div>}
           </PopoverContent>
         </Popover>
         {showSource || error ? (
-          <div class="scroll-y h-full p-4">
-            {error && <div class="mb-3 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">{error}</div>}
-            <pre class="overflow-auto rounded-lg border bg-muted/40 p-3 font-mono text-[11px] leading-5 select-text"><code>{raw}</code></pre>
+          <div class="flex h-full flex-col gap-2 p-4">
+            {error && <div class="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">{error}</div>}
+            {error ? (
+              <pre class="scroll-y min-h-0 flex-1 overflow-auto rounded-lg border bg-muted/40 p-3 font-mono text-[11px] leading-5 select-text"><code>{raw}</code></pre>
+            ) : (
+              <>
+                <textarea
+                  class="min-h-0 flex-1 resize-none rounded-lg border bg-muted/40 p-3 font-mono text-[11px] leading-5 outline-none focus:ring-2 focus:ring-ring select-text"
+                  spellcheck={false}
+                  aria-label="Flow JSON"
+                  value={sourceDraft}
+                  onInput={(e) => { setSourceDraft(e.currentTarget.value); setSourceError('') }}
+                />
+                {sourceError && <div class="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">{sourceError}</div>}
+                <div class="flex justify-end gap-2">
+                  <Button variant="ghost" onClick={() => setShowSource(false)}>Discard</Button>
+                  <Button onClick={applySource} disabled={sourceDraft === raw}>Apply changes</Button>
+                </div>
+              </>
+            )}
           </div>
         ) : (
-          <>
-          <div class="absolute left-3 top-3 z-10 rounded-lg border bg-popover/95 p-2 shadow-sm">
-            <div class="mb-1.5 px-1 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Drop on canvas · drop on a line to insert</div>
-            <div class="flex gap-1">
-              {NODE_PALETTE.map((item) => <button key={item.kind} type="button" draggable disabled={!has} onDragStart={(event) => {
-                event.dataTransfer?.setData(NODE_DRAG_TYPE, item.kind)
-                if (event.dataTransfer) event.dataTransfer.effectAllowed = 'copy'
-              }} class="cursor-grab rounded-md border bg-card px-2 py-1 text-[11px] transition-colors hover:bg-accent active:cursor-grabbing disabled:opacity-50">{item.label}</button>)}
-            </div>
+          <NodeCtx.Provider value={ctx}>
+          <div class="absolute left-3 top-3 z-10 flex flex-col gap-0.5 rounded-lg border bg-popover/95 p-1 shadow-sm" role="toolbar" aria-label="Add node">
+            {NODE_PALETTE.map((item) => {
+              const meta = KIND_META[item.kind]
+              return (
+                <Tip key={item.kind} label={`Add ${item.label.toLowerCase()}: click, or drag onto the canvas (drop on a line to insert)`}><button type="button" draggable disabled={!has} aria-label={`Add ${item.label.toLowerCase()}`} onClick={() => addAtCenter(item.kind)} onDragStart={(event) => {
+                  event.dataTransfer?.setData(NODE_DRAG_TYPE, item.kind)
+                  if (event.dataTransfer) event.dataTransfer.effectAllowed = 'copy'
+                }} class="flex cursor-grab items-center gap-1.5 rounded-md px-2 py-1 text-[11px] transition-colors hover:bg-accent active:cursor-grabbing disabled:opacity-50">
+                  {meta ? <meta.Icon size={11} aria-hidden="true" /> : <Plus size={11} aria-hidden="true" />}{item.label}
+                </button></Tip>
+              )
+            })}
           </div>
           <ReactFlow
             nodes={nodes}
@@ -508,19 +903,28 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
             onNodesChange={onNodesChange}
             onEdgesChange={onEdgesChange}
             onConnect={onConnect}
+            onConnectEnd={onConnectEnd as never}
             onReconnect={onReconnect}
-            onMoveStart={closeEditors}
-            onNodeClick={(event, node) => editNode(event, node as Node<PengyNodeData>)}
-            onEdgeClick={(event, edge) => {
-              setNodeOpen(false)
-              anchorPopover(event.clientX, event.clientY)
-              setEdgeDraft({ id: edge.id, label: typeof edge.label === 'string' ? edge.label : '', animated: !!edge.animated })
+            onMoveStart={(event) => {
+              if (event) userMoved.current = true
+              closeEditors()
             }}
+            onNodeClick={closeEditors}
+            onNodeDoubleClick={(_event, node) => {
+              closeEditors()
+              setEditingId(node.id)
+            }}
+            onEdgeClick={closeEditors}
+            onEdgeDoubleClick={(event, edge) => openEdge(edge, event as unknown as MouseEvent)}
+            onNodeDragStart={pushHistory}
             onNodeDragStop={(_event, _node, allNodes) => scheduleSave(allNodes as Node<PengyNodeData>[], edges)}
             nodesDraggable
             nodesConnectable
             elementsSelectable
             edgesReconnectable
+            snapToGrid={snap}
+            snapGrid={[10, 10]}
+            zoomOnDoubleClick={false}
             deleteKeyCode={null}
             fitView
             proOptions={{ hideAttribution: true }}
@@ -528,9 +932,9 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
           >
             <Background gap={20} size={1} />
             <Controls showInteractive={false} />
-            <MiniMap pannable zoomable className="!bg-card !border !rounded-md" />
+            {mapVisible && <MiniMap pannable zoomable style={{ width: 120, height: 80 }} className="!bg-card !border !rounded-md" />}
           </ReactFlow>
-          </>
+          </NodeCtx.Provider>
         )}
       </div>
       {flowHistoryOpen.value && (
