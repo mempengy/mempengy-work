@@ -19,7 +19,7 @@ interface ShellRequest {
 }
 
 /** Git commands that change the repository wait in every mode but auto. */
-const GIT_WRITES = { git_add: REVIEW, git_commit: REVIEW, git_switch: REVIEW, spawn_worker: REVIEW, worker_merge: REVIEW, worker_discard: REVIEW }
+const GIT_WRITES = { git_add: REVIEW, git_commit: REVIEW, git_switch: REVIEW, spawn_worker: REVIEW, worker_merge: REVIEW, worker_discard: REVIEW, propose_instructions: REVIEW }
 
 type Review = typeof REVIEW & { when?: (request: ShellRequest) => boolean }
 

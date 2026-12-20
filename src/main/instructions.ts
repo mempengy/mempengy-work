@@ -2,12 +2,21 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 export const PROJECT_FILE = 'AGENTS.md'
+/** Other names projects use for the same thing; read when there is no AGENTS.md. */
+export const PROJECT_FILE_ALIASES = ['CLAUDE.md']
 export const MAX_INSTRUCTIONS = 20_000
+export const NOTE_HEADING = '## Notes from Mempengy'
 
-/** The AGENTS.md of the open folder, if there is one. Capped, so a huge file cannot fill the context. */
+/** The file that holds the folder's instructions: AGENTS.md, else an alias such as CLAUDE.md, else AGENTS.md to be created. */
+function projectPath(workspace: string): string {
+  for (const name of [PROJECT_FILE, ...PROJECT_FILE_ALIASES]) if (existsSync(join(workspace, name))) return join(workspace, name)
+  return join(workspace, PROJECT_FILE)
+}
+
+/** The instructions file of the open folder (AGENTS.md, or CLAUDE.md when there is none), if there is one. Capped, so a huge file cannot fill the context. */
 export function readProject(workspace: string | null): { path: string; exists: boolean; content: string } | null {
   if (!workspace) return null
-  const path = join(workspace, PROJECT_FILE)
+  const path = projectPath(workspace)
   if (!existsSync(path)) return { path, exists: false, content: '' }
   try {
     return { path, exists: true, content: readFileSync(path, 'utf8').slice(0, MAX_INSTRUCTIONS) }
@@ -19,7 +28,32 @@ export function readProject(workspace: string | null): { path: string; exists: b
 export function saveProject(workspace: string | null, content: string) {
   if (!workspace) throw new Error('Open a folder first.')
   if (content.length > MAX_INSTRUCTIONS) throw new Error(`Keep it under ${MAX_INSTRUCTIONS.toLocaleString()} characters.`)
-  writeFileSync(join(workspace, PROJECT_FILE), content.endsWith('\n') || !content ? content : content + '\n')
+  writeFileSync(projectPath(workspace), content.endsWith('\n') || !content ? content : content + '\n')
+}
+
+/** Adds one line to the instructions file, under a heading of its own, never touching what is there. Returns the file it went to. */
+export function appendProjectNote(workspace: string, note: string): string {
+  const line = note.replace(/\s+/g, ' ').trim()
+  if (!line) throw new Error('The note is empty.')
+  if (line.length > 400) throw new Error('Keep a note under 400 characters.')
+  const path = projectPath(workspace)
+  const current = existsSync(path) ? readFileSync(path, 'utf8') : ''
+  if (current.length + line.length > MAX_INSTRUCTIONS) throw new Error(`The instructions file is full (${MAX_INSTRUCTIONS.toLocaleString()} characters).`)
+  if (current.split('\n').some((l) => l.trim() === `- ${line}`)) return path // already there
+  const base = current && !current.endsWith('\n') ? current + '\n' : current
+  const lines = base.split('\n')
+  const at = lines.findIndex((l) => l.trim() === NOTE_HEADING)
+  if (at < 0) {
+    writeFileSync(path, `${base}${base ? '\n' : ''}${NOTE_HEADING}\n\n- ${line}\n`)
+    return path
+  }
+  // Our section may not be the last one any more: the note goes at the end of ours, before the next heading.
+  let end = lines.findIndex((l, i) => i > at && /^#{1,6}\s/.test(l))
+  if (end < 0) end = lines.length
+  while (end > at + 1 && lines[end - 1].trim() === '') end--
+  lines.splice(end, 0, `- ${line}`)
+  writeFileSync(path, lines.join('\n'))
+  return path
 }
 
 /** Who the agent is and who it talks to. Empty when nothing differs from the defaults. */

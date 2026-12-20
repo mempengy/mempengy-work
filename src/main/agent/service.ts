@@ -7,6 +7,7 @@ import type { AskAnswer, Decision, RunOptions } from '../../shared/events'
 import type { HelperModels, Profile } from '../../shared/ipc'
 import { cleanTitle } from '../../shared/title'
 import { instructionBlock, profileBlock, readProject } from '../instructions'
+import { repoMap } from '../repo-map'
 import { agentKey } from './agent-key'
 import { buildAgent, type AgentBlueprint, type BuiltAgent } from './agent-factory'
 import { SqliteSaver, type ThreadCheckpointer } from './checkpointer'
@@ -168,7 +169,8 @@ export class AgentService {
     // Instructions and skills are part of what the agent is built from: when they change, so does the key.
     const memory = this.d.personal?.memory?.() ?? ''
     const profile = this.d.personal?.profile ? profileBlock(this.d.personal.profile()) : ''
-    const instructions = [profile, instructionBlock(this.d.personal?.instructions() ?? '', [o.instructions, readProject(o.workspace)?.content].filter(Boolean).join('\n\n')), memory].filter(Boolean).join('\n\n')
+    const map = mode === 'code' ? await repoMap(o.workspace) : ''
+    const instructions = [profile, instructionBlock(this.d.personal?.instructions() ?? '', [o.instructions, readProject(o.workspace)?.content].filter(Boolean).join('\n\n')), map, memory].filter(Boolean).join('\n\n')
     const skillSources = this.d.personal?.skillSources() ?? []
     // Helper models: each is used only while it can be built. Summaries also need a window at least as big as the chat's, since they read all of it.
     const chosen = this.d.helperModels()

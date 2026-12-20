@@ -5,7 +5,7 @@ import { z } from 'zod'
 import type { AskAnswer } from '../../shared/events'
 
 /** Tools that change something: files, commands, checks (which run project scripts) and Office files. Plan mode refuses them. */
-export const CHANGES_THINGS = new Set(['write_file', 'edit_file', 'multi_edit', 'bash', 'bash_start', 'bash_kill', 'run_checks', 'git_add', 'git_commit', 'git_switch', 'spawn_worker', 'worker_merge', 'worker_discard', 'write_docx', 'write_xlsx'])
+export const CHANGES_THINGS = new Set(['write_file', 'edit_file', 'multi_edit', 'bash', 'bash_start', 'bash_kill', 'run_checks', 'git_add', 'git_commit', 'git_switch', 'spawn_worker', 'worker_merge', 'worker_discard', 'write_docx', 'write_xlsx', 'propose_instructions'])
 
 export const APPROVE = 'Approve and start'
 export const KEEP_PLANNING = 'Keep planning'
