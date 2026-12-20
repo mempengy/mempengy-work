@@ -1,0 +1,107 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { BaseChatModel } from '@langchain/core/language_models/chat_models'
+import { AIMessage, AIMessageChunk, HumanMessage } from '@langchain/core/messages'
+import { ChatGenerationChunk } from '@langchain/core/outputs'
+import { tool } from 'langchain'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { z } from 'zod'
+import { AgentService } from '../../src/main/agent/service'
+import { GROUP_NAMES, TOOL_GROUPS, deferTools, groupIndex, groupOf, loadedGroups, toolGroupTools } from '../../src/main/agent/tool-groups'
+import { codingPrompt } from '../../src/main/agent/prompts'
+import { TOOLS } from '../../src/shared/policy'
+
+test('every grouped tool is a tool the policy knows, offered in both chat types, and in one group only', () => {
+  const seen = new Set<string>()
+  for (const [g, { tools }] of Object.entries(TOOL_GROUPS)) {
+    for (const t of tools) {
+      assert.ok(TOOLS[t], `${g}: ${t} has no policy entry`)
+      assert.ok(TOOLS[t].chats.includes('work') && TOOLS[t].chats.includes('code'), `${t} is code-only; it does not need holding back`)
+      assert.ok(!seen.has(t), `${t} is in two groups`)
+      seen.add(t)
+    }
+  }
+  assert.ok(seen.size >= 30)
+})
+
+test('the code tools and the core tools are never held back', () => {
+  for (const t of ['bash', 'read_file', 'edit_file', 'multi_edit', 'search', 'git_diff', 'run_checks', 'task', 'ask_user', 'web_fetch', 'read_document', 'use_tools', 'memory_save']) assert.equal(groupOf(t), undefined, t)
+})
+
+test('groups are read from the use_tools calls in the chat, and only valid ones count', () => {
+  const call = (groups: unknown) => new AIMessage({ content: '', tool_calls: [{ id: 'u', name: 'use_tools', args: { groups } }] })
+  assert.deepEqual([...loadedGroups([new HumanMessage('hi')])], [])
+  assert.deepEqual([...loadedGroups([call(['office']), call(['browser', 'nope'])])].sort(), ['browser', 'office'])
+  assert.deepEqual([...loadedGroups([new AIMessage({ content: '', tool_calls: [{ id: 'x', name: 'other', args: { groups: ['office'] } }] })])], [])
+  assert.deepEqual([...loadedGroups(undefined)], [])
+})
+
+test('use_tools says what became available and rejects an unknown group', async () => {
+  const t = toolGroupTools()[0] as unknown as { invoke: (a: unknown) => Promise<string> }
+  assert.match(await t.invoke({ groups: ['visuals'] }), /Now available: visuals: flow_create/)
+  await assert.rejects(t.invoke({ groups: ['nope'] }))
+})
+
+test('the coding prompt lists the groups', () => {
+  const p = codingPrompt({ enabled: true, network: false }, '')
+  assert.match(p, /use_tools/)
+  for (const g of GROUP_NAMES) assert.ok(p.includes(g), g)
+  assert.ok(groupIndex().length < 900)
+})
+
+/** Calls use_tools for documents on its first step, then tries artifact_create, then a hidden browser tool, then answers. Remembers what each call offered. */
+class Script extends BaseChatModel {
+  offered: string[][] = []
+  step = 0
+  _llmType() {
+    return 'script'
+  }
+  bindTools(tools: { name?: string; function?: { name: string } }[]) {
+    this.offered.push(tools.map((t) => t.name ?? t.function?.name ?? '?'))
+    return this as never
+  }
+  async _generate(): Promise<never> {
+    throw new Error('streams only')
+  }
+  async *_streamResponseChunks(): AsyncGenerator<ChatGenerationChunk> {
+    const n = this.step++
+    const call = (id: string, name: string, args: object) => new AIMessageChunk({ content: '', tool_call_chunks: [{ id, name, args: JSON.stringify(args), index: 0 }] })
+    const message = n === 0 ? call('c1', 'artifact_create', { title: 'x' }) : n === 1 ? call('c2', 'use_tools', { groups: ['documents'] }) : n === 2 ? call('c3', 'artifact_create', { title: 'x' }) : new AIMessageChunk({ content: 'done' })
+    yield new ChatGenerationChunk({ text: typeof message.content === 'string' ? message.content : '', message })
+  }
+}
+
+const fake = (name: string, out = 'made') => tool(async () => out, { name, description: name, schema: z.object({ title: z.string().optional() }) })
+
+test('in a code chat the grouped tools are hidden until use_tools; a call before that is refused; after it they work', async () => {
+  const model = new Script({})
+  const tools = [fake('artifact_create', 'artifact made'), fake('browser_navigate'), fake('bash'), ...toolGroupTools()]
+  const svc = new AgentService({ resolveModel: () => model as never, tools: () => tools })
+  const events: { type: string; output?: string; error?: boolean; name?: string }[] = []
+  await svc.send({ threadId: 'T', workspace: mkdtempSync(join(tmpdir(), 'groups-')), model: 'x', permission: 'auto', mode: 'code' } as never, 'go', (e) => events.push(e as never))
+  assert.ok(model.offered[0].includes('bash') && model.offered[0].includes('use_tools'))
+  assert.ok(!model.offered[0].includes('artifact_create') && !model.offered[0].includes('browser_navigate'), model.offered[0].join(','))
+  const ends = events.filter((e) => e.type === 'tool_end')
+  assert.match(String(ends[0].output), /"documents" tool group, which is not loaded yet/)
+  assert.equal(ends[0].error, true)
+  assert.match(String(ends[1].output), /Now available: documents/)
+  assert.equal(ends[2].output, 'artifact made')
+  const last = model.offered.at(-1)!
+  assert.ok(last.includes('artifact_create') && !last.includes('browser_navigate'), last.join(','))
+})
+
+test('a work chat is offered everything, and has no use_tools', async () => {
+  const model = new Script({})
+  const tools = [fake('artifact_create'), fake('browser_navigate'), ...toolGroupTools()]
+  const svc = new AgentService({ resolveModel: () => model as never, tools: () => tools })
+  await svc.send({ threadId: 'W', workspace: mkdtempSync(join(tmpdir(), 'groups-')), model: 'x', permission: 'auto', mode: 'work' } as never, 'go', () => {})
+  assert.ok(model.offered[0].includes('artifact_create') && model.offered[0].includes('browser_navigate'))
+  assert.ok(!model.offered[0].includes('use_tools'))
+})
+
+test('the middleware leaves other tools alone', async () => {
+  const mw = deferTools() as unknown as { wrapToolCall: (r: unknown, h: () => Promise<string>) => Promise<unknown> }
+  assert.equal(await mw.wrapToolCall({ toolCall: { name: 'bash', id: 'x' }, state: { messages: [] } }, async () => 'ran'), 'ran')
+})

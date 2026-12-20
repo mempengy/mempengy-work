@@ -17,6 +17,7 @@ import { ignoredArguments } from './arg-check'
 import { runNotes } from './run-notes'
 import { clearOldResults, CLEAR_AT, KEEP_RECENT, STEP } from './clear-results'
 import { loopGuard } from './loop-guard'
+import { deferTools } from './tool-groups'
 import { runBudget } from './run-budget'
 import { countTokensApproximately } from 'langchain'
 import { diagnosticsMiddleware, type DiagnosticsDeps } from './diagnostics-middleware'
@@ -116,6 +117,8 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
       ignoredArguments(),
       // Code chats find things with search and find_files; the framework's grep (plain text only) and glob (no ignore rules) mislead.
       ...(mode === 'code' ? [withoutTools(['grep', 'glob'], 'Use search (a regular expression, skipping ignored folders) to look inside files and find_files to list files by name.')] : []),
+      // Code chats start without the document, diagram, Office and browser tools: use_tools switches a group on.
+      ...(mode === 'code' ? [deferTools()] : []),
       // A short tip when bash is used for something a dedicated tool does better (git reads, finding code). Outside the plan guard, so a refusal carries it too.
       ...(mode === 'code' ? [toolNudges()] : []),
       // Notes on the result of a call: ran unsandboxed, changed code not yet reviewed, too many lookups in a row.
