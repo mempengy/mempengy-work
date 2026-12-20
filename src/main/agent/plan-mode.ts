@@ -11,7 +11,7 @@ export const APPROVE = 'Approve and start'
 export const KEEP_PLANNING = 'Keep planning'
 
 export const PLAN_REFUSAL =
-  'Plan mode is on, so nothing can be changed yet. Look around with the read-only tools (read_file, ls, glob, search, find_files, the git_ tools, the web), write your plan as a message to the user (what you will change, in which files, in what order, how you will check it, and any risks or open questions), then call exit_plan to ask for approval. You may keep notes or a design doc in an artifact.'
+  'Plan mode is on, so nothing can be changed yet. Look around with the read-only tools (read_file, ls, glob, search, find_files, symbols, definition, references, the git_ tools, the web), write your plan as a message to the user (what you will change, in which files, in what order, how you will check it, and any risks or open questions), then call exit_plan to ask for approval. You may keep notes or a design doc in an artifact.'
 
 /** A note added to each message while plan mode is on, so the agent knows without having to hit a refusal first. */
 export const PLAN_NOTE = '[Mempengy] Plan mode is on for this chat: do not change anything yet. Explore with read-only tools, write the plan as a message, then call exit_plan to ask the user to approve it.'

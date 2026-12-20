@@ -57,8 +57,9 @@ export function spawnShellHandle({ file, args, req, sandboxed, policy, onCleanup
     cwd: req.cwd,
     env: req.env,
     detached: true,
-    stdio: ['ignore', 'pipe', 'pipe']
+    stdio: [req.interactive ? 'pipe' : 'ignore', 'pipe', 'pipe']
   })
+  const stdoutCbs: ((chunk: Buffer) => void)[] = []
   const outputCbs: ((chunk: Buffer) => void)[] = []
   const errorCbs: ((err: Error) => void)[] = []
   const closeCbs: ((exitCode: number | null, blockedHint?: BlockedHint) => void)[] = []
@@ -76,7 +77,9 @@ export function spawnShellHandle({ file, args, req, sandboxed, policy, onCleanup
     for (const cb of closeCbs) cb(code, hint)
   }
   proc.stdout?.on('data', remember)
+  proc.stdout?.on('data', (c: Buffer) => stdoutCbs.forEach((cb) => cb(c)))
   proc.stderr?.on('data', remember)
+  proc.stdin?.on('error', () => {}) // the process ended while we were writing
   proc.on('error', (err) => {
     for (const cb of errorCbs) cb(err)
     finish(null)
@@ -85,6 +88,8 @@ export function spawnShellHandle({ file, args, req, sandboxed, policy, onCleanup
   return {
     sandboxed,
     onOutput: (cb) => outputCbs.push(cb),
+    onStdout: (cb) => stdoutCbs.push(cb),
+    write: (data) => void proc.stdin?.write(data),
     onError: (cb) => errorCbs.push(cb),
     onClose: (cb) => closeCbs.push(cb),
     kill: (sig: NodeJS.Signals = 'SIGTERM') => killProcessGroup(proc.pid, (s) => proc.kill(s), sig)

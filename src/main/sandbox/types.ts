@@ -30,6 +30,8 @@ export interface ExecRequest {
   env: Record<string, string>
   timeoutSec?: number
   maxOutputBytes?: number
+  /** Keep stdin open and expose stdout apart from stderr, for programs that talk over a pipe (language servers). Only for `spawn`. */
+  interactive?: boolean
 }
 
 export type BlockedHint = 'network' | 'filesystem' | 'sandbox'
@@ -46,6 +48,9 @@ export interface ExecResult {
 export interface SandboxHandle {
   readonly sandboxed: boolean
   onOutput(cb: (chunk: Buffer) => void): void
+  /** Interactive processes only: stdout on its own, and a way to write to stdin. */
+  onStdout?(cb: (chunk: Buffer) => void): void
+  write?(data: string | Buffer): void
   onError(cb: (err: Error) => void): void
   onClose(cb: (exitCode: number | null, blockedHint?: BlockedHint) => void): void
   kill(sig?: NodeJS.Signals): void

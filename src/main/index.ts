@@ -33,12 +33,14 @@ import { planTools } from './agent/plan-mode'
 import { workerBrief, workerTools } from './agent/worker-tools'
 import { WorkerStore } from './workers'
 import { searchTools } from './agent/search-tools'
+import { lspTools } from './agent/lsp-tools'
+import { LspService } from './lsp/service'
 import { SearchService } from './search'
 import { JobManager } from './jobs'
 import { ProjectStore } from './projects'
 import { jobTools } from './agent/job-tools'
 import { shellTools } from './agent/shell-tools'
-import { SandboxManager } from './sandbox'
+import { SandboxManager, scrubbedEnv } from './sandbox'
 import { SessionStore } from './sessions'
 
 // Keep the data folder from before the rename ("pengy") so existing chats and keys stay put.
@@ -50,6 +52,7 @@ app.setPath('userData', userData)
 let browser: BrowserManager | undefined
 let jobs: JobManager | undefined
 let sandboxMgr: SandboxManager | undefined
+let lspSvc: LspService | undefined
 let threads: ThreadStore | undefined
 let mcpManager: McpManager | undefined
 let pluginManager: PluginManager | undefined
@@ -135,10 +138,12 @@ app.whenReady().then(async () => {
   }
   const rootOfThread = (t: string) => { try { return projects.rootOf(t) } catch { return null } }
   const searchService = new SearchService()
+  // Language servers run in the same sandbox as shell commands, with no network.
+  const lspService = (lspSvc = new LspService({ spawn: (cwd, command) => sandbox.spawn({ command, cwd, env: scrubbedEnv(), interactive: true }, cwd, { ...settings.sandbox, network: false }) }))
   const agent = new AgentService({
     resolveModel: (id, variant) => resolveModel(id, settings, variant) as any,
     helperModels: () => settings.public().helperModels,
-    tools: () => [...shellTools({ sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox, rootOf: rootOfThread }), ...browserTools(() => browser), ...artifactTools(artifacts, comments, (id) => threads?.resourceThreadId(id) ?? id), ...officeTools(artifacts, (id) => threads?.resourceThreadId(id) ?? id), ...askTools(), ...webTools(undefined, undefined, () => ({ provider: settings.searchProvider, apiKey: settings.getSearchKey(settings.searchProvider), searxngUrl: settings.searxngUrl })), ...documentTools(), ...searchTools(searchService), ...editTools(), ...gitTools(), ...gitWriteTools(), ...workerTools({ workers, rootOf: rootOfThread, stop: (id) => runs.stop(id), startChat: (parent, name, wt, task) => startWorker(parent, name, wt, task) }), ...planTools({ isPlanning: (id) => !!threads?.get(id)?.plan, setPlanning: (id, on) => threads?.setPlan(id, on) }), ...checkTools({ sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox, rootOf: rootOfThread }), ...memoryTools(memory), ...jobTools(jobMgr, rootOfThread, { getSandboxSettings: () => settings.sandbox })],
+    tools: () => [...shellTools({ sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox, rootOf: rootOfThread }), ...browserTools(() => browser), ...artifactTools(artifacts, comments, (id) => threads?.resourceThreadId(id) ?? id), ...officeTools(artifacts, (id) => threads?.resourceThreadId(id) ?? id), ...askTools(), ...webTools(undefined, undefined, () => ({ provider: settings.searchProvider, apiKey: settings.getSearchKey(settings.searchProvider), searxngUrl: settings.searxngUrl })), ...documentTools(), ...searchTools(searchService), ...lspTools(lspService), ...editTools(), ...gitTools(), ...gitWriteTools(), ...workerTools({ workers, rootOf: rootOfThread, stop: (id) => runs.stop(id), startChat: (parent, name, wt, task) => startWorker(parent, name, wt, task) }), ...planTools({ isPlanning: (id) => !!threads?.get(id)?.plan, setPlanning: (id, on) => threads?.setPlan(id, on) }), ...checkTools({ sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox, rootOf: rootOfThread }), ...memoryTools(memory), ...jobTools(jobMgr, rootOfThread, { getSandboxSettings: () => settings.sandbox })],
     checkpointer: new SqliteSaver(threads.db),
     spillDir: join(dir, 'spill'),
     contextOverrides: () => settings.contextLimits,
@@ -178,6 +183,7 @@ app.whenReady().then(async () => {
 
 app.on('before-quit', () => {
   jobs?.killAll()
+  lspSvc?.dispose()
   void sandboxMgr?.dispose()
   threads?.close()
   void mcpManager?.close()
