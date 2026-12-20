@@ -2,6 +2,9 @@ import { useEffect, useState } from 'preact/hooks'
 import { AlignCenter, AlignLeft, AlignRight, Bold, ChevronDown, Check, Grid2x2, Italic, List, Merge, PaintBucket, Pencil, Plus, Redo2, Strikethrough, Trash2, TriangleAlert, X, Type, Undo2, WrapText } from 'lucide-preact'
 import type { ComponentChildren } from 'preact'
 import { Floating } from './Floating'
+import { CommentButton } from './CommentButton'
+import { cellQuote, currentCell } from './cell-ref'
+import type { PaneProps } from './types'
 import { EditorToolbar, useXlsxCommand, useXlsxCommands, type XlsxCommandId } from '@betteroffice/xlsx-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -373,7 +376,7 @@ export function XlsxSheetControls() {
 }
 
 /** The formatting pill that floats over the bottom of the grid. Every button runs one editor command and reads its state from it, so only the look is ours. */
-export function XlsxToolbar() {
+export function XlsxToolbar({ comment }: { comment?: PaneProps['comment'] }) {
   return (
     <Floating bottom={52} plain>
       <div class="flex max-w-full items-center gap-0.5 overflow-x-auto whitespace-nowrap px-1" role="toolbar" aria-label="Spreadsheet">
@@ -393,6 +396,7 @@ export function XlsxToolbar() {
         <MergeCells />
         <Sep />
         <Format />
+        {comment && <><Sep /><CommentButton comment={comment} label="Comment on cell" current={() => { const c = currentCell(); return c ? cellQuote(c.sheet, c.ref) : '' }} /></>}
       </div>
     </Floating>
   )

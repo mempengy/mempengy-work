@@ -62,6 +62,7 @@ export const WORDS: Record<string, [string, string, ((a: (k: string) => string) 
   xlsx_write: ['Wrote cells', 'Writing cells'],
   artifact_section: ['Wrote “{x}”', 'Writing “{x}”', (a) => a('heading')],
   artifact_edit: ['Edited the document', 'Editing the document'],
+  artifact_rename: ['Renamed an artifact', 'Renaming an artifact'],
   artifact_read: ['Read the document', 'Reading the document'],
   artifact_list: ['Checked the documents', 'Checking the documents'],
   artifact_comments: ['Read the comments', 'Reading the comments'],

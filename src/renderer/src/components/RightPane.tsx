@@ -1,6 +1,6 @@
 import { History, Download, MessageSquare, X } from 'lucide-preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { activeId } from '@/state'
+import { activeId, notice } from '@/state'
 import { stateOf } from '@/agent'
 import { clamp, dragging, PANE, paneMaxW, overlayMode, paneOpen, paneW, vw } from '@/layout'
 import { docList, useDocSync } from '@/docs'
@@ -20,7 +20,10 @@ import { assertNever } from '../../../shared/assert-never'
 import { tabMeta, labelOf } from './rightpane/tab-labels'
 import { EmptyState } from './rightpane/EmptyState'
 import { OpenMenu } from './rightpane/OpenMenu'
+import { renameArtifact } from './rightpane/rename-artifact'
 import { TabBody } from './rightpane/TabBody'
+
+const focusSelect = (el: HTMLInputElement | null) => { if (el) queueMicrotask(() => { el.focus(); el.select() }) }
 
 export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
   const w = Math.min(paneW.value, paneMaxW())
@@ -34,6 +37,9 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
     closeTab(id, keyOf(t))
     if (t.kind === 'browser') closeBrowserView(t.id)
   }
+  /** The tab whose title is being edited in place. Only artifacts can be renamed. */
+  const [renaming, setRenaming] = useState<string | null>(null)
+  const renamable = (t: Tab) => t.kind === 'doc' || t.kind === 'flow' || t.kind === 'a2ui' || t.kind === 'html' || t.kind === 'office'
   const [ind, setInd] = useState({ x: 0, w: 0, ready: false })
   const titleOf = labelOf
   const tabLabels = lay.open.map(titleOf).join('\0')
@@ -117,11 +123,34 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
                     title={titleOf(t)}
                     class={cn('enter-soft group relative z-10 flex h-8 min-w-0 shrink-0 cursor-default items-center gap-1.5 rounded-md pl-2.5 pr-1 text-[13px] transition-colors', on ? 'text-foreground' : 'text-muted-foreground hover:text-foreground', t.kind !== 'files' && t.kind !== 'jobs' && 'max-w-[190px]')}
                     onClick={() => id && activateTab(id, k)}
+                    onDblClick={() => renamable(t) && setRenaming(k)}
                     onAuxClick={(e) => e.button === 1 && id && (e.preventDefault(), close(t))}
                     onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && id && activateTab(id, k)}
                   >
                     <Icon size={14} class="shrink-0" />
-                    <span class="truncate">{titleOf(t)}</span>
+                    {renaming === k && renamable(t) ? (
+                      <input
+                        ref={focusSelect}
+                        defaultValue={titleOf(t)}
+                        maxLength={120}
+                        aria-label="Rename"
+                        class="h-6 w-36 min-w-0 rounded border bg-background px-1.5 text-[13px] text-foreground outline-none ring-2 ring-ring"
+                        onClick={(e) => e.stopPropagation()}
+                        onDblClick={(e) => e.stopPropagation()}
+                        onBlur={() => setRenaming(null)}
+                        onKeyDown={(e) => {
+                          e.stopPropagation()
+                          if (e.key === 'Escape') setRenaming(null)
+                          if (e.key === 'Enter') {
+                            const title = (e.currentTarget as HTMLInputElement).value
+                            setRenaming(null)
+                            if (id) void renameArtifact(id, (t as { id: number }).id, title).then((err) => { if (err) notice.value = err })
+                          }
+                        }}
+                      />
+                    ) : (
+                      <span class="truncate">{titleOf(t)}</span>
+                    )}
                     <span class={cn('size-1.5 shrink-0 rounded-full bg-primary transition-all duration-300', busy(t) && (!on || t.kind === 'browser') ? 'scale-100 animate-pulse opacity-100' : 'w-0 scale-0 opacity-0')} />
                     <button
                       aria-label="Close tab"
@@ -138,6 +167,14 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
               })}
             </div>
             {id && <OpenMenu id={id} browserTabId={active?.kind === 'browser' ? active.id : undefined} />}
+            {active?.kind === 'office' && ['xlsx', 'pptx'].includes(docList.value.find((d) => d.id === active.id)?.format ?? '') && (
+              <div class="no-drag ml-auto flex shrink-0 items-center gap-0.5">
+                <Button variant="ghost" size="icon" class="relative" title="Comments" aria-label="Comments" onClick={() => (commentsOpen.value = !commentsOpen.value)}>
+                  <MessageSquare size={14} />
+                  {openCount() > 0 && <span class="absolute -right-0.5 -top-0.5 flex size-3.5 items-center justify-center rounded-full bg-primary text-[9px] text-primary-foreground">{openCount()}</span>}
+                </Button>
+              </div>
+            )}
             {active?.kind === 'doc' && (
               <div class="no-drag ml-auto flex shrink-0 items-center gap-0.5">
                 <Button variant="ghost" size="icon" class="relative" title="Comments" aria-label="Comments" onClick={() => (commentsOpen.value = !commentsOpen.value)}>

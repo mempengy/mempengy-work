@@ -235,12 +235,23 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
       description: 'Replace one exact piece of an artifact\'s text with new text. old_text must appear exactly once; include surrounding text if needed. To append, replace the last line with itself plus the new content. When linking the updated document in chat, use [[doc:<id>|<title>]] alone on a line.',
       schema: z.object({ artifact_id: idArg, old_text: z.string(), new_text: z.string() })
     }),
+    tool(safe(async ({ artifact_id, title }, cfg) => {
+      const t = taskOf(cfg)
+      const cur = store.resolve(t, artifact_id)
+      if (!cur) return 'There is no artifact to rename.'
+      const a = store.rename(t, cur.id, title)
+      return `Renamed artifact #${a.id} to "${a.title}".`
+    }), {
+      name: 'artifact_rename',
+      description: 'Rename an artifact of any kind (document, flow, visual, canvas, Excel, PowerPoint) without changing its content. Refused if another artifact of the same kind already has that name. A document\'s first heading is renamed with it.',
+      schema: z.object({ artifact_id: idArg, title: z.string().describe('The new name, up to 120 characters') })
+    }),
     tool(safe(async (_i, cfg) => {
       const t = taskOf(cfg)
       return comments.describeOpen(t, titles(t))
     }), {
       name: 'artifact_comments',
-      description: 'List the open comment threads on all of this chat\'s artifacts: thread id, which artifact, the quoted text each is about, and the conversation. Check this when the user mentions a comment.',
+      description: 'List the open comment threads on all of this chat\'s artifacts: thread id, which artifact, the quoted text each is about, and the conversation. Check this when the user mentions a comment. On a spreadsheet the quote is the cell or range the comment is on, such as Sheet1!B2 or \'Q3 Sales\'!A1:C4: read those cells with office_read, and when asked to change them, do it with xlsx_write before replying. On a presentation the quote is the slide, like Slide 3: read it with office_read and change it with pptx_edit.',
       schema: z.object({})
     }),
     tool(safe(async ({ id, text }, cfg) => {
@@ -267,7 +278,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
       return `Added comment #${c.id} on artifact #${a.id}.`
     }), {
       name: 'artifact_comment_add',
-      description: 'Leave a comment on a passage of an artifact, for review feedback or a question for the user. quote is the exact passage as it appears in the text.',
+      description: 'Leave a comment on a passage of an artifact, for review feedback or a question for the user. quote is the exact passage as it appears in the text; for a spreadsheet it is the cell or range, like Sheet1!B2, and for a presentation the slide, like Slide 3.',
       schema: z.object({ artifact_id: idArg, quote: z.string(), text: z.string() })
     })
   ]

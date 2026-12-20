@@ -4,6 +4,9 @@ import { activeId } from '@/state'
 import { docList } from '@/docs'
 import { api } from '@/api'
 import { Button } from './ui/button'
+import { CommentsPanel, loadComments } from './Comments'
+import { goToCell } from './office/cell-ref'
+import { goToSlide } from './office/slide-ref'
 import { artifactTick } from './ArtifactEditor'
 import { officeMeta } from './rightpane/tab-labels'
 import type { PaneProps, SaveState } from './office/types'
@@ -36,6 +39,10 @@ export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) 
   const [epoch, setEpoch] = useState(0) // bumped to open the same version again, after the file was replaced from here
   const saveNow = useRef<(() => Promise<void>) | null>(null)
   const dirtyRef = useRef(false)
+
+  // Comments on cells and slides are the same threads documents use; the agent can see, answer and act on them.
+  const sheet = meta?.format === 'xlsx' || meta?.format === 'pptx'
+  useEffect(() => { if (sheet) void loadComments(tid, docId) }, [sheet, tid, docId, tick])
 
   const open = async () => {
     if (!tid) return
@@ -120,11 +127,13 @@ export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) 
             onSave={save}
             onState={onState}
             onEmpty={setEmpty}
+            comment={tid ? { threadId: tid, docId } : undefined}
             onReady={(fn) => {
               saveNow.current = fn // kept until the next editor replaces it, so leaving the tab can still save
             }}
           />
         </Suspense>
+        {sheet && <CommentsPanel id={tid} doc={docId} onJump={(c) => (meta?.format === 'pptx' ? goToSlide(c.quote) : void goToCell(c.quote))} empty={meta?.format === 'pptx' ? 'Use the comment button to comment on the slide.' : 'Select a cell and use the comment button to leave a comment.'} />}
       </div>
     </div>
   )

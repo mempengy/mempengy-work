@@ -192,7 +192,7 @@ export function CommentsLayer({ id, doc, root, wrap }: { id: string | null; doc:
 const when = (t: number) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 
 /** Slide-over list of threads. Click one to jump to and emphasise its passage. */
-export function CommentsPanel({ id, doc, root }: { id: string | null; doc: number | null; root: RefObject<HTMLElement | null> }) {
+export function CommentsPanel({ id, doc, root, onJump, empty = 'Select text in the document to leave a comment.' }: { id: string | null; doc: number | null; root?: RefObject<HTMLElement | null>; onJump?: (c: Comment) => void; empty?: string }) {
   const [showResolved, setShowResolved] = useState(false)
   const all = comments.value
   const threads = all.filter((c) => c.parentId === null && (showResolved || !c.resolved))
@@ -201,23 +201,24 @@ export function CommentsPanel({ id, doc, root }: { id: string | null; doc: numbe
 
   const jump = (c: Comment) => {
     focusedComment.value = c.id
-    const el = root.current
+    if (onJump) return onJump(c)
+    const el = root?.current
     const r = el && rangesFor(el, c.quote)[0]
     ;(r?.startContainer.parentElement as HTMLElement | undefined)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
   }
 
   if (!commentsOpen.value) return null
   return (
-    <div class="enter-soft absolute inset-y-0 right-0 z-20 flex w-72 flex-col border-l bg-popover shadow-xl">
+    <div class="enter-soft absolute inset-y-0 right-0 z-[45] flex w-72 flex-col border-l bg-popover shadow-xl">
       <div class="flex h-10 shrink-0 items-center justify-between border-b px-3">
         <span class="text-xs font-medium">Comments</span>
         <Button variant="ghost" size="icon" onClick={() => (commentsOpen.value = false)}><X size={14} /></Button>
       </div>
       <div class="scroll-y min-h-0 flex-1 space-y-2 p-2">
-        {threads.length === 0 && <div class="px-2 py-6 text-center text-xs text-muted-foreground">Select text in the document to leave a comment.</div>}
+        {threads.length === 0 && <div class="px-2 py-6 text-center text-xs text-muted-foreground">{empty}</div>}
         {threads.map((t) => {
           const replies = all.filter((c) => c.parentId === t.id)
-          const found = !!root.current && rangesFor(root.current, t.quote).length > 0
+          const found = !root || (!!root.current && rangesFor(root.current, t.quote).length > 0)
           return (
             <div
               key={t.id}

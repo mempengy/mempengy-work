@@ -13,4 +13,6 @@ export interface PaneProps {
   onReady: (saveNow: () => Promise<void>) => void
   /** The deck has no slides (the editor leaves nothing to click to add one). Only PowerPoint reports this. */
   onEmpty?: (empty: boolean) => void
+  /** Where this file's comment threads live. Only spreadsheets use it. */
+  comment?: { threadId: string; docId: number }
 }

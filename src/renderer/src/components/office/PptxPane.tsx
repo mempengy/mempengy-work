@@ -20,21 +20,21 @@ async function setBackground(api: Api | null, rgb: string | null): Promise<void>
   } as never)
 }
 
-const makeBar = (apply: (rgb: string | null) => void) => (
+const makeBar = (apply: (rgb: string | null) => void, comment: PaneProps['comment']) => (
   <Floating bottom={8} plain>
-    <PptxToolbar setBackground={apply} />
+    <PptxToolbar setBackground={apply} comment={comment} />
   </Floating>
 )
 
 /** PowerPoint. The slide itself stays white, like a slide on a desk; the panels around it follow the app's light or dark theme. */
-export default function PptxPane({ file, onSave, onState, onReady, onEmpty }: PaneProps) {
+export default function PptxPane({ file, onSave, onState, onReady, onEmpty, comment }: PaneProps) {
   /** Deleting the last slide removes the slide list too, with its Add button, so the user cannot get another slide. Tell the shell. */
   const check = async (api: { readContent: () => Promise<{ ok: boolean; slides?: unknown[] }> }) => {
     const r = await api.readContent().catch(() => null)
     if (r?.ok) onEmpty?.((r.slides?.length ?? 0) === 0)
   }
   const editor = useRef<Parameters<NonNullable<React.ComponentProps<typeof PptxEditor>['onReady']>>[0] | null>(null)
-  const bar = makeBar((rgb) => void setBackground(editor.current, rgb).catch(() => undefined))
+  const bar = makeBar((rgb) => void setBackground(editor.current, rgb).catch(() => undefined), comment)
   return (
     <>
     {/* The editor has no switch for its speaker-notes box, which is the only <label> directly under its root; a light editor does without. Its slate-blue panels become a darker shade of the app's warm gray (same hue, so the slide still stands out; the editor is light-only, so it is fixed, not themed). */}
