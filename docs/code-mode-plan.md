@@ -49,7 +49,7 @@ Hypergrep (Rust daemon: indexed text search, live code graph, compressed results
 - Graph tools register only while hypergrep is healthy for that workspace.
 - Do not run hypergrep's agent setup scripts (they write Claude Code, Cursor and other configs). Integrate through our own tool layer.
 - Setting: "Use hypergrep" (default on once benchmarked; off until then). Kill switch in Advanced settings.
-- Benchmark before default-on: token use, latency and task success against ripgrep on 3 or 4 repos, including a large one, as a `scripts/test-*.ts` style script.
+- Benchmark before default-on: token use, latency and task success against ripgrep on 3 or 4 repos, including a large one, as a `scripts/test-*.ts` style script. **Script written:** `scripts/eval-search.ts [repo ...]` compares ripgrep, the Node walk and (with `PENGY_HYPERGREP=<binary>`) hypergrep on latency, answer size and recall. Hypergrep is not installed here, so it has not been measured; the numbers that decide default-on come from running it on 3 or 4 repos with a large one. It does not measure task success; that needs the model-driven eval.
 
 ## Code intelligence (LSP)
 
