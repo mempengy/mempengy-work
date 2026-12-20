@@ -7,5 +7,4 @@
 9. Swarm of experts, call it Huddle.
     1. Include a pre-set penguin avatar generator of common professions.
     2. Customisable: colors, headwear, outfits. Headwear and outfits represent common expert (e.g. labcoats for researchers, hard-hat for construction specialist, etc.)
-11. Model dropdown is not dismissed when another dropdown is clicked.
-12. Add plan mode in Code mode.
+
