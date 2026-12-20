@@ -196,8 +196,10 @@ No models exist until a provider is connected, and the user never curates the li
 - Checked with a real model at an 8k window: six compactions during one long task, the secret word survived, no files appeared in the workspace.
 
 ## Permission modes
-- Global setting (`permissionMode`): `ask` (default; execute, write_file, edit_file wait), `edits` (only execute waits), `auto` (nothing waits). Picker in the composer; applies from the next message. File tools stay confined to the workspace in every mode.
-- `interruptFor(mode)` in `src/main/agent/service.ts`; the mode is part of the agent cache key. Checked with a real model: ask paused for write_file and execute, edits only for execute, auto never.
+- Global setting (`permissionMode`): `ask` (default), `edits`, `auto`. Picker in the composer; applies from the next message. File tools stay confined to the workspace in every mode.
+- One policy decides everything: `src/shared/policy.ts` holds a table of every tool (its effect and the chat types that get it), a matrix of effect × permission mode, and plan-mode overrides. `decide(tool, chat, context)` returns allow, ask or deny. The approval middleware (`interruptFor` in `agent/permissions.ts`), the plan guard, the tool list per chat type and the read-only sub-agent tools are all derived from it. A tool with no entry counts as external and asks. `tests/shared/policy.test.ts` snapshots the matrix and fails when a registered tool has no entry. The picker's summary is generated from the same table.
+- Hard limits stay where they are enforced, in every mode: workspace confinement and the `.git` block in the file backend, and the OS sandbox.
+- Matrix (✅ runs, ❓ asks): read, in-app content, web reads ✅ everywhere. Editing files: ask ❓, edits ✅ (❓ for config, CI and secret files), auto ✅. Saving Word/Excel files: ask ❓, else ✅. Commands: ask ❓ unless on the project allowlist; edits ✅ unless network, unsandboxed or sandbox off; auto ✅. Browser clicks and typing, git changes and workers, memory, MCP tools: ask and edits ❓, auto ✅. Plan mode refuses edits, saves, git changes, browser actions, stopping tasks and any command that is not read-only or is unsandboxed, and MCP tools ask even in auto. A call plan mode refuses shows no approval card.
 
 ## Attachments
 - Attach with the paperclip, by dropping files anywhere in the window, or by pasting (screenshots). Up to 6 per message.

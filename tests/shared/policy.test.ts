@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { TOOLS, decide, describeMatrix, effectOf, type Context } from '../../src/shared/policy'
+import { TOOLS, decide, summarize, describeMatrix, effectOf, type Context } from '../../src/shared/policy'
 
 const base: Context = { mode: 'ask', planning: false, sandboxOn: true, network: false, unsandboxed: false, sensitivePath: false, readOnly: false, allowlisted: false }
 const d = (tool: string, c: Partial<Context> = {}, chat: 'work' | 'code' = 'code') => decide(tool, chat, { ...base, ...c })
@@ -85,4 +85,13 @@ test('browser actions ask in ask and edits, and run in auto', () => {
   assert.equal(d('browser_type', { mode: 'edits' }), 'ask')
   assert.equal(d('browser_click', { mode: 'auto' }), 'allow')
   assert.equal(d('browser_navigate'), 'allow')
+})
+
+test('the picker summary follows the table', () => {
+  const by = (mode: 'ask' | 'edits' | 'auto') => Object.fromEntries(summarize(mode).map((r) => [r.label, r.status]))
+  assert.equal(by('ask')['Editing workspace files'], 'asks')
+  assert.equal(by('edits')['Editing workspace files'], 'mixed')
+  assert.equal(by('edits')['Running commands'], 'mixed')
+  assert.equal(by('edits')['Clicking and typing on web pages'], 'asks')
+  assert.ok(Object.values(by('auto')).every((v) => v === 'runs'))
 })

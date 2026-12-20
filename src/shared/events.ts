@@ -52,11 +52,11 @@ export type Decision =
   /** `scope: 'chat'` also keeps network access on for the rest of this chat (shell commands only). */
   | { type: 'edit'; args: Record<string, unknown>; scope?: 'chat' }
 
-/** ask: every command and file change waits for approval. edits: file changes in the workspace go through, commands still ask. auto: nothing asks. */
+/** What each mode asks about is defined in policy.ts. ask: changes, commands, page actions and connectors wait. edits: workspace edits and sandboxed commands go through. auto: nothing asks. */
 export type PermissionMode = 'ask' | 'edits' | 'auto'
 export const PERMISSION_MODES: { id: PermissionMode; label: string; hint: string }[] = [
-  { id: 'ask', label: 'Ask first', hint: 'Mempengy checks with you before every command and file change.' },
-  { id: 'edits', label: 'Auto-approve edits', hint: 'Mempengy edits workspace files on its own. Commands still need your OK.' },
+  { id: 'ask', label: 'Ask first', hint: 'Mempengy checks with you before it changes files, runs commands, acts on web pages or uses connectors.' },
+  { id: 'edits', label: 'Auto-approve edits', hint: 'Mempengy edits workspace files and runs sandboxed commands on its own. Network access, git changes and connectors still need your OK.' },
   { id: 'auto', label: 'Auto-approve everything', hint: 'Mempengy won’t ask first. Commands run with your full permissions.' }
 ]
 

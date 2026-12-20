@@ -1,5 +1,6 @@
 import { Check, ChevronDown, ClipboardList, Info, Shield, TriangleAlert } from 'lucide-preact'
 import { PERMISSION_MODES } from '../../../../shared/events'
+import { summarize } from '../../../../shared/policy'
 import { activeThread, appMode, draftPlan, setPlanMode, settings, settingsOpen, settingsTab, updateSettings } from '@/state'
 import { cn } from '@/lib/utils'
 import { Button } from '../ui/button'
@@ -91,6 +92,21 @@ export function PermissionPicker() {
             {m.id === s.permissionMode && <Check size={13} class="mt-0.5 text-primary" />}
           </MenuItem>
         ))}
+        <MenuSeparator />
+        <div class="space-y-0.5 px-2 py-1.5 text-xs">
+          {summarize(s.permissionMode).map((r) => {
+            const asks = r.status === 'asks' || (r.status === 'mixed' && s.permissionMode === 'ask')
+            return (
+              <div key={r.label} class="flex justify-between gap-3">
+                <span class="min-w-0 text-muted-foreground">
+                  {r.label}
+                  {r.except && <span class="block text-[11px] opacity-70">{r.except}</span>}
+                </span>
+                <span class={cn('shrink-0', asks ? 'font-medium' : 'text-muted-foreground')}>{asks ? 'Asks' : 'Runs'}</span>
+              </div>
+            )
+          })}
+        </div>
         <MenuSeparator />
         <div class={cn('px-2 py-1.5 text-xs', !s.sandbox.enabled && s.permissionMode === 'auto' ? 'text-warning' : 'text-muted-foreground')}>
           {s.sandbox.enabled ? (s.sandbox.network ? 'Commands run in a sandbox with internet access.' : (s.sandbox.registries ? 'Commands run in a sandbox with no internet except package registries.' : 'Commands run in a sandbox with no internet.')) : 'The sandbox is off. You can turn it on in Settings, under Advanced.'}{' '}
