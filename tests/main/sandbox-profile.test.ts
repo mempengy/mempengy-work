@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFi
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { buildSeatbeltProfile, defaultDenyReadPaths, SeatbeltProvider } from '../../src/main/sandbox'
+import { migrateLegacyWorkspaces } from '../../src/main/projects'
 
 const policy = (workspace: string) => ({ workspace, network: false, denyReadPaths: [] as string[] })
 
@@ -41,4 +42,56 @@ test('a sandboxed command cannot change .git, but can change the rest of the wor
   assert.equal((await run('echo ok > file.txt && cat .git/HEAD')).exitCode, 0)
   assert.equal(readFileSync(join(ws, 'file.txt'), 'utf8'), 'ok\n')
   assert.equal((await run('mkdir .github && echo x > .github/w.yml && echo y > .gitignore')).exitCode, 0, 'names that only start with .git are fine')
+})
+
+test('migrateLegacyWorkspaces moves projects and scratch out of userData without clobbering existing targets', () => {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), 'pengy-mig-')))
+  const userData = join(base, 'userData')
+  const wsRoot = `${userData}-workspaces`
+
+  // Nothing to do when legacy folders do not exist.
+  migrateLegacyWorkspaces(userData, wsRoot)
+  assert.equal(existsSync(wsRoot), false)
+
+  // Move whole projects/ and scratch/ directories when destination does not exist.
+  mkdirSync(join(userData, 'projects', 'p1', 'files'), { recursive: true })
+  writeFileSync(join(userData, 'projects', 'p1', 'files', 'a.txt'), 'old-a')
+  mkdirSync(join(userData, 'scratch', 't1'), { recursive: true })
+  writeFileSync(join(userData, 'scratch', 't1', 'b.txt'), 'old-b')
+  writeFileSync(join(userData, 'pengy.db'), 'secret')
+
+  migrateLegacyWorkspaces(userData, wsRoot)
+  assert.equal(readFileSync(join(wsRoot, 'projects', 'p1', 'files', 'a.txt'), 'utf8'), 'old-a')
+  assert.equal(readFileSync(join(wsRoot, 'scratch', 't1', 'b.txt'), 'utf8'), 'old-b')
+  assert.equal(existsSync(join(userData, 'projects')), false)
+  assert.equal(existsSync(join(userData, 'scratch')), false)
+  assert.equal(readFileSync(join(userData, 'pengy.db'), 'utf8'), 'secret')
+
+  // Merge non-conflicting entries when destination already exists.
+  mkdirSync(join(userData, 'scratch', 't1'), { recursive: true })
+  writeFileSync(join(userData, 'scratch', 't1', 'b.txt'), 'stale')
+  mkdirSync(join(userData, 'scratch', 't2'), { recursive: true })
+  writeFileSync(join(userData, 'scratch', 't2', 'c.txt'), 'new-c')
+
+  migrateLegacyWorkspaces(userData, wsRoot)
+  assert.equal(readFileSync(join(wsRoot, 'scratch', 't1', 'b.txt'), 'utf8'), 'old-b')
+  assert.equal(readFileSync(join(wsRoot, 'scratch', 't2', 'c.txt'), 'utf8'), 'new-c')
+})
+
+test('a sibling workspace root stays usable inside the sandbox while userData stays denied', { skip: !new SeatbeltProvider().isAvailable() }, async () => {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), 'pengy-sb-ws-')))
+  const userData = join(base, 'Mempengy')
+  const ws = join(`${userData}-workspaces`, 'scratch', 't1')
+  mkdirSync(userData, { recursive: true })
+  writeFileSync(join(userData, 'pengy.db'), 'secret')
+  mkdirSync(ws, { recursive: true })
+
+  const run = (command: string) => new SeatbeltProvider().execute({ command, cwd: ws, env: { PATH: '/usr/bin:/bin' }, timeoutSec: 20 }, { workspace: ws, network: false, denyReadPaths: [userData] })
+
+  const ok = await run('pwd && ls && echo hi > note.txt')
+  assert.equal(ok.exitCode, 0, ok.output)
+  assert.equal(readFileSync(join(ws, 'note.txt'), 'utf8'), 'hi\n')
+
+  const denied = await run(`cat "${join(userData, 'pengy.db')}"`)
+  assert.notEqual(denied.exitCode, 0)
 })

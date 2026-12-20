@@ -39,7 +39,7 @@ import { instructionTools } from './agent/instruction-tools'
 import { LspService } from './lsp/service'
 import { SearchService } from './search'
 import { JobManager } from './jobs'
-import { ProjectStore } from './projects'
+import { migrateLegacyWorkspaces, ProjectStore } from './projects'
 import { jobTools } from './agent/job-tools'
 import { shellTools } from './agent/shell-tools'
 import { SandboxManager, scrubbedEnv } from './sandbox'
@@ -101,6 +101,9 @@ app.whenReady().then(async () => {
   if (await dev.runStandalone()) return
   dev.isolateUserData()
   const dir = app.getPath('userData')
+  // Keep agent-writable workspaces in a sibling directory outside userData so denyReadPaths: [dir] never blocks a chat's own cwd.
+  const workspaceRoot = `${dir}-workspaces`
+  migrateLegacyWorkspaces(dir, workspaceRoot)
   const cipher = {
     available: () => safeStorage.isEncryptionAvailable(),
     encrypt: (s: string) => safeStorage.encryptString(s).toString('base64'),
@@ -112,8 +115,8 @@ app.whenReady().then(async () => {
   threads = new ThreadStore(join(dir, 'pengy.db'))
   const artifacts = new ArtifactStore(threads.db)
   const comments = new CommentStore(threads.db)
-  const projects = new ProjectStore(threads.db, dir)
-  const workers = new WorkerStore(threads.db, dir)
+  const projects = new ProjectStore(threads.db, workspaceRoot)
+  const workers = new WorkerStore(threads.db, workspaceRoot)
   projects.worktreeOf = (id) => workers.pathOf(id)
   const attachments = new AttachmentStore(join(dir, 'attachments'))
   const plugins = new PluginManager(join(dir, 'plugins'))

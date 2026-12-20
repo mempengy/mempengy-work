@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { and, asc, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm'
 import type { ThreadMode } from '../shared/events'
@@ -23,8 +23,30 @@ const clean = (n: string, fallback: string) => n.trim().slice(0, 80) || fallback
 const firstWorkspaceFirst = [asc(workspaces.createdAt), asc(sql`rowid`)]
 
 /**
- * Workspaces hold projects; projects hold chats. A project needs no folder: its files live in app storage unless the
- * user links one. A chat outside any project gets a scratch directory of its own.
+ * Moves legacy managed folders (`projects/`, `scratch/`) out of `userData` into a separate sibling root so the sandbox's
+ * `denyReadPaths: [userData]` rule never locks commands out of their own workspace. Safe to call on every startup.
+ */
+export function migrateLegacyWorkspaces(userDataDir: string, workspaceRoot: string) {
+  for (const name of ['projects', 'scratch']) {
+    const from = join(userDataDir, name)
+    const to = join(workspaceRoot, name)
+    if (!existsSync(from)) continue
+    if (!existsSync(to)) {
+      mkdirSync(workspaceRoot, { recursive: true })
+      renameSync(from, to)
+      continue
+    }
+    for (const entry of readdirSync(from)) {
+      const src = join(from, entry)
+      const dst = join(to, entry)
+      if (!existsSync(dst)) renameSync(src, dst)
+    }
+  }
+}
+
+/**
+ * Workspaces hold projects; projects hold chats. A project needs no folder: its files live in app-managed workspace storage
+ * (outside `userData` so the sandbox can access them) unless the user links one. A chat outside any project gets a scratch directory of its own.
  */
 export class ProjectStore {
   private orm

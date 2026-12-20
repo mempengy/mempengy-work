@@ -101,7 +101,7 @@ export function officeTools(store: ArtifactStore, resourceThreadId: (threadId: s
       safe(async ({ artifact_id, offset, limit, sheet }, cfg) => compact(await read(taskOf(cfg), artifact_id, (doc) => outlineOf(doc, { offset, limit, sheet })))),
       {
         name: 'office_outline',
-        description: 'The structure of an Excel or PowerPoint artifact, including what the user changed in it. pptx: slides with titles and shapes. xlsx: sheets with their used ranges. Start here before editing; page through large files with offset and limit.',
+        description: 'The structure of an Excel or PowerPoint artifact (stored in the app\'s artifact store, not as a file in the workspace), including what the user changed in it. pptx: slides with titles and shapes. xlsx: sheets with their used ranges. Start here before editing; page through large files with offset and limit.',
         schema: z.object({ artifact_id: idArg, offset: z.number().int().min(0).optional(), limit: z.number().int().min(1).max(200).optional(), sheet: z.string().optional().describe('xlsx only: one sheet.') })
       }
     ),
@@ -109,7 +109,7 @@ export function officeTools(store: ArtifactStore, resourceThreadId: (threadId: s
       safe(async ({ artifact_id, ...a }, cfg) => compact(await read(taskOf(cfg), artifact_id, (doc) => readPart(doc, a)))),
       {
         name: 'office_read',
-        description: 'Read one part of an Office artifact in detail. pptx: pass slide (1-based) for its shapes, text runs and formatting. xlsx: pass range like "A1:D20" (and sheet) for values and formulas. For the whole file as text, use artifact_read.',
+        description: 'Read one part of an Office artifact in detail (stored in the app\'s artifact store, not on disk in the workspace). pptx: pass slide (1-based) for its shapes, text runs and formatting. xlsx: pass range like "A1:D20" (and sheet) for values and formulas. For the whole file as text, use artifact_read.',
         schema: z.object({ artifact_id: idArg, slide: z.number().int().min(1).optional(), ref: z.string().optional(), sheet: z.string().optional(), range: z.string().optional(), start: z.number().int().min(0).optional(), length: z.number().int().min(1).optional() })
       }
     ),
@@ -167,7 +167,7 @@ export function officeTools(store: ArtifactStore, resourceThreadId: (threadId: s
       {
         name: 'pptx_edit',
         description:
-          'Change a PowerPoint artifact with 1-32 structured edits, applied together or not at all. Slides are numbered from 1, as the user sees them, and a number after a delete or insert shifts. Ops: ' +
+          'Change a PowerPoint artifact with 1-32 structured edits, applied together or not at all. The deck lives in the app\'s artifact store, not as a file on disk in the workspace, so never use shell commands or unsandboxed access to find or edit it. Slides are numbered from 1, as the user sees them, and a number after a delete or insert shifts. Ops: ' +
           'replace_text {shape, text} (whole shape; \\n starts a paragraph); set_paragraphs {shape, paragraphs:[{runs:[{text}], bullet?}]}; find_replace {query, replacement, shape?, slide?, caseSensitive?}; ' +
           'add_slide {index?, layout?}; duplicate_slide {slide, after?}; delete_slide {slide}; move_slide {slide, index or after or before}; ' +
           'add_text_box {slide, name, rect, text, style?}; add_shape {slide, name, rect, geometry, fill?}; add_image_file {slide, name, rect, path}; set_notes {slide, text}; ' +
@@ -182,7 +182,7 @@ export function officeTools(store: ArtifactStore, resourceThreadId: (threadId: s
       ),
       {
         name: 'xlsx_write',
-        description: 'Write cells in an Excel artifact. Each cell is an A1 address with a value (text, number, boolean, null to clear) or a formula (like "=SUM(B2:B9)"). Formulas recalculate. Name the sheet when the workbook has several. Read cells first with office_read.',
+        description: 'Write cells in an Excel artifact (stored in the app\'s artifact store, not as a file on disk in the workspace). Each cell is an A1 address with a value (text, number, boolean, null to clear) or a formula (like "=SUM(B2:B9)"). Formulas recalculate. Name the sheet when the workbook has several. Read cells first with office_read.',
         schema: z.object({
           artifact_id: idArg,
           sheet: z.string().optional(),
