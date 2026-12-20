@@ -23,8 +23,8 @@ class Scripted extends BaseChatModel {
 }
 const dir = mkdtempSync(join(tmpdir(), 'pengy-r-')); const ws = join(dir, 'ws'); (await import('node:fs')).mkdirSync(ws)
 const dbPath = join(dir, 'p.db')
-const script = [new AIMessage({ content: 'Running. ', tool_calls: [{ id: 'c1', name: 'execute', args: { command: 'echo persisted > out.txt' } }] }), new AIMessage({ content: 'All done.' })]
-const o = { threadId: 'T', workspace: ws, model: 'x' }
+const script = [new AIMessage({ content: 'Running. ', tool_calls: [{ id: 'c1', name: 'write_file', args: { file_path: '/out.txt', content: 'persisted' } }] }), new AIMessage({ content: 'All done.' })]
+const o = { threadId: 'T', workspace: ws, model: 'x', permission: 'ask' as const }
 const log: AgentEvent[] = []
 
 // "Session 1": run until the approval interrupt, then drop everything.
@@ -42,7 +42,7 @@ svc = new AgentService({ resolveModel: () => m2 as any, checkpointer: new Sqlite
 const log2: AgentEvent[] = []
 await svc.resume(o, [{ type: 'approve' }], (e) => log2.push(e))
 console.log('session2 events:', log2.map((e) => e.type).join(','))
-console.log(existsSync(join(ws, 'out.txt')) && readFileSync(join(ws, 'out.txt'), 'utf8').trim() === 'persisted' ? 'PASS command ran after restart' : 'FAIL command did not run')
+console.log(existsSync(join(ws, 'out.txt')) && readFileSync(join(ws, 'out.txt'), 'utf8').trim() === 'persisted' ? 'PASS file written after restart' : 'FAIL file not written')
 console.log(log2.some((e) => e.type === 'token' && e.text.includes('All done')) ? 'PASS final answer streamed' : 'FAIL no final answer')
 await svc.forget('T')
 console.log((db.prepare('select count(*) n from lg_checkpoints').get() as any).n === 0 ? 'PASS forget clears checkpoints' : 'FAIL checkpoints remain')
