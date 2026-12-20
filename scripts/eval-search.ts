@@ -5,8 +5,9 @@
  *   PENGY_HYPERGREP=/path/to/hypergrep npx tsx scripts/eval-search.ts ~/code/a ~/code/b
  *
  * Backends: ripgrep (the bundled one), the plain Node walk (also the oracle for recall), and hypergrep when PENGY_HYPERGREP names its
- * binary. Hypergrep is driven through its ripgrep-compatible command line (`hypergrep -n pattern`), one process per query, so its
- * numbers are the cold-start case; start its daemon first (`hypergrep-daemon --background <repo>`) to measure the warm case.
+ * binary. Hypergrep is driven through its ripgrep-compatible command line (`hypergrep pattern dir`), one process per query, so its
+ * numbers include loading its saved index; start its daemon first (`hypergrep-daemon --background <repo>`) to measure the warm case.
+ * Hypergrep writes `.hypergrep/` into the folder it searches and edits its .gitignore, so run this on a throwaway clone, not a working copy.
  * Nothing here is a default-on decision by itself: it prints the table, and a person reads it.
  */
 import { execFile } from 'node:child_process'
@@ -21,9 +22,9 @@ const RUNS = 5
 class CliBackend implements SearchBackend {
   constructor(readonly name: string, private bin: string) {}
   async text(root: string, q: TextQuery): Promise<SearchResult> {
-    const args = ['-n', ...(q.ignoreCase ? ['-i'] : []), ...(q.fixed ? ['-F'] : []), ...(q.glob ? ['-g', q.glob] : []), q.pattern, q.path || '.']
-    const stdout = await new Promise<string>((res) => execFile(this.bin, args, { cwd: root, maxBuffer: 64 << 20, timeout: 30_000 }, (_e, out) => res(String(out ?? ''))))
-    return shape(stdout.replace(/^\.\//gm, ''), q.limit ?? 100, 0)
+    // Hypergrep has no -n, -i, -F or -g: it prints `path:line:text` with absolute paths, logs to stderr, and builds an index inside the folder.
+    const stdout = await new Promise<string>((res) => execFile(this.bin, ['--no-color', q.pattern, root], { cwd: root, maxBuffer: 64 << 20, timeout: 60_000 }, (_e, out) => res(String(out ?? ''))))
+    return shape(stdout.split(root + '/').join(''), q.limit ?? 100, 0)
   }
   async files(root: string, q: FilesQuery) {
     return new NodeBackend().files(root, q)
