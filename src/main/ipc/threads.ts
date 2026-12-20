@@ -5,6 +5,7 @@ import type { Deps, Handlers } from './types'
 export const threadsHandlers = ({ settings, threads, attachments, projects, threadService }: Deps) =>
   ({
     'threads:list': () => threads.list(),
+    'threads:search': (_e, query) => threads.search(query),
     'threads:create': (_e, title, projectId, workspaceId) => threads.create(null, settings.activeModel, title, projectId ?? null, null, workspaceId ?? null),
     'threads:move': (_e, id, projectId) => threads.move(id, projectId),
     'threads:moveWorkspace': (_e, id, workspaceId) => threads.moveWorkspace(id, workspaceId),

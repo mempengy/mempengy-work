@@ -204,6 +204,14 @@ export async function fake(ch: Channel, args: unknown[]): Promise<any> {
       const sideIds = new Set([...fakeSideChats.values()].flatMap((items) => items.map((item) => item.thread.id)))
       return fakeThreads.filter((t) => !sideIds.has(t.id))
     }
+    case 'threads:search': {
+      const q = String(args[0]).toLowerCase().trim()
+      if (!q) return []
+      return fakeThreads.flatMap((t) => {
+        const it = (fakeItems[t.id] ?? []).find((i) => i.kind === 'user' && i.text.toLowerCase().includes(q))
+        return it && it.kind === 'user' ? [{ threadId: t.id, snippet: it.text.slice(0, 120) }] : []
+      })
+    }
     case 'threads:create': { const pid = (args[1] as string | null | undefined) ?? null; const proj = fakeTree.projects.find((p) => p.id === pid); const t: ThreadRow = { id: crypto.randomUUID(), title: (args[0] as string) ?? 'New chat', workspace: proj?.folderPath ?? null, workspaceId: proj?.workspaceId ?? (args[2] as string | null) ?? null, projectId: pid, model: s.activeModel, updatedAt: Date.now() }; fakeThreads = [t, ...fakeThreads]; return t }
     case 'threads:move': fakeThreads = fakeThreads.map((t) => (t.id === args[0] ? { ...t, projectId: (args[1] as string | null) ?? null, workspaceId: fakeTree.projects.find((p) => p.id === (args[1] as string | null))?.workspaceId ?? t.workspaceId } : t)); return
     case 'threads:moveWorkspace': fakeThreads = fakeThreads.map((t) => (t.id === args[0] ? { ...t, workspaceId: (args[1] as string | null) ?? null, projectId: null } : t)); return

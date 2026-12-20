@@ -93,6 +93,9 @@ export interface SideChatSource {
   label: string
   quote: string
 }
+/** A chat whose messages match a search. The snippet wraps matched words in HIT_START / HIT_END. */
+export interface ContentHit { threadId: string; snippet: string }
+
 export interface SideChatInfo { thread: ThreadRow; source: SideChatSource }
 
 export type ThreadItem = { kind: 'user'; text: string; attachments?: Attachment[]; at: number } | { kind: 'event'; event: AgentEvent; at: number }
@@ -205,6 +208,7 @@ export interface IpcInvoke {
   'comments:resolve': (threadId: string, id: number, resolved: boolean) => void
   'comments:delete': (threadId: string, id: number) => void
   'threads:list': () => ThreadRow[]
+  'threads:search': (query: string) => ContentHit[]
   'threads:create': (title?: string, projectId?: string | null, workspaceId?: string | null) => ThreadRow
   'threads:move': (id: string, projectId: string | null) => void
   'threads:moveWorkspace': (id: string, workspaceId: string | null) => void

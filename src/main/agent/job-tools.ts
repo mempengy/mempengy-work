@@ -1,9 +1,8 @@
 import { tool } from 'langchain'
 import { z } from 'zod'
-import type { PermissionMode } from '../../shared/events'
 import type { JobManager } from '../jobs'
 import { DEFAULT_SANDBOX_SETTINGS, type SandboxSettings } from '../sandbox'
-import { confirmEscalationIfNeeded } from './shell-tools'
+import { withChatNetwork } from './shell-tools'
 
 const threadOf = (cfg: any): string => {
   const id = cfg?.configurable?.thread_id
@@ -23,7 +22,6 @@ const line = (j: { id: string; name: string; status: string; exitCode: number | 
 
 export interface JobToolPolicy {
   getSandboxSettings?: () => SandboxSettings
-  getPermissionMode?: () => PermissionMode
 }
 
 /**
@@ -37,24 +35,17 @@ export function jobTools(jobs: JobManager, rootOf: (threadId: string) => string 
       const cwd = rootOf(t)
       if (!cwd) throw new Error('This chat has no working folder.')
       const sandbox = policy.getSandboxSettings?.() ?? DEFAULT_SANDBOX_SETTINGS
-      const permissionMode = policy.getPermissionMode?.() ?? 'ask'
-      const callId = String(cfg?.toolCall?.id ?? `bash-${Date.now()}`)
-      const check = confirmEscalationIfNeeded(
-        { name: 'bash_start', args: { ...input }, callId, permissionMode, sandbox },
-        input
-      )
-      if (check.rejected) return `Job not started: ${check.rejected}`
-      const a = check.args
+      const a = withChatNetwork(t, sandbox, input)
       const j = jobs.start(t, cwd, a.command, a.name, { sandbox, call: { network: a.network, unsandboxed: a.unsandboxed } })
       return `Started job ${j.id}. It keeps running while you work; read it with bash_output and check it with bash_status.`
     }), {
       name: 'bash_start',
-      description: 'Start a shell command in the background and return at once with a job id. Use it for anything that takes more than about a minute or never ends (builds, test suites, dev servers, watchers). Runs in the workspace sandbox with network access disabled by default. Set network: true or unsandboxed: true only when needed (asks the user for permission). The user sees it under Background tasks. For quick commands use bash instead.',
+      description: 'Start a shell command in the background and return at once with a job id. Use it for anything that takes more than about a minute or never ends (builds, test suites, dev servers, watchers). Runs in the workspace sandbox with network access disabled by default. Set network: true or unsandboxed: true only when needed (the user may be asked to approve it). The user sees it under Background tasks. For quick commands use bash instead.',
       schema: z.object({
         command: z.string().describe('The shell command'),
         name: z.string().optional().describe('A short label for the user, such as "Build" or "Dev server"'),
-        network: z.boolean().optional().describe('Request network access for this background job (default false). Asks the user for permission when network is disabled.'),
-        unsandboxed: z.boolean().optional().describe('Request running outside the sandbox for this background job (default false). Asks the user for permission when the sandbox is enabled.')
+        network: z.boolean().optional().describe('Request network access for this background job (default false). The user may be asked to approve it when network is disabled.'),
+        unsandboxed: z.boolean().optional().describe('Request running outside the sandbox for this background job (default false). The user may be asked to approve it when the sandbox is enabled.')
       })
     }),
     tool(safe(async ({ job_id }, cfg) => {

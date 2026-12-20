@@ -3,8 +3,9 @@ import { Sidebar } from './components/Sidebar'
 import { Chat } from './components/Chat'
 import { paneOpen, setPane, setSidebarOpen, sidebarOpen, vw } from './layout'
 import { RightPane } from './components/RightPane'
-import { activeId, appPage, initState, notice, settingsOpen } from './state'
+import { activeId, appPage, initState, notice, searchOpen, settingsOpen } from './state'
 import { connectAgent, ensureLoaded } from './agent'
+import { SearchDialog } from './components/SearchDialog'
 import { PluginsWorkspace, SettingsDialog } from './components/SettingsDialog'
 
 export function App() {
@@ -24,6 +25,12 @@ export function App() {
     void initState()
     const off = connectAgent()
     const onKey = (e: KeyboardEvent) => {
+      if (!e.metaKey && !e.ctrlKey) return
+      if (e.key === 'k') {
+        e.preventDefault()
+        searchOpen.value = !searchOpen.value
+        return
+      }
       if (!e.metaKey) return
       if (e.key === 'b') setSidebarOpen(!sidebarOpen.value)
       if (e.key === '\\') setPane(activeId.value, !paneOpen.value)
@@ -56,6 +63,7 @@ export function App() {
         </>
       )}
       <SettingsDialog />
+      <SearchDialog />
       {notice.value && !settingsOpen.value && (
         <div class="enter fixed bottom-5 left-1/2 z-[60] flex max-w-md -translate-x-1/2 items-center gap-3 rounded-lg border border-danger/40 bg-popover px-4 py-2.5 text-[13px] shadow-lg">
           <span class="flex-1 select-text">{notice.value}</span>

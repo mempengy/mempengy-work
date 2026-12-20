@@ -30,6 +30,7 @@ import {
   moveThread,
   moveThreadWorkspace,
   newThread,
+  searchOpen,
   removeThread,
   selectThread,
   setActiveWorkspace,
@@ -63,21 +64,11 @@ function TaskRow({ t, projects, workspaces, depth = 0, parentTitle }: { t: Threa
         active ? 'bg-accent text-foreground' : 'text-muted-foreground hover:bg-accent/60'
       )}
     >
-      {st === 'running' ? (
-        <Loader2 size={13} class="shrink-0 animate-spin text-primary" />
-      ) : st === 'approval' ? (
-        <span class="grid size-[13px] shrink-0 place-items-center" title="Waiting for you">
-          <span class="size-2 animate-pulse rounded-full bg-warning" />
-        </span>
-      ) : runningJobs(t.id) > 0 ? (
-        <span class="grid size-[13px] shrink-0 place-items-center" title="Background task running">
-          <span class="size-2 animate-pulse rounded-full bg-primary/60" />
-        </span>
-      ) : t.parentId ? (
+      {t.parentId && (
         <span class="grid size-[13px] shrink-0 place-items-center text-muted-foreground/70" title={parentTitle ? `Forked from ${parentTitle}` : 'Forked chat'}>
           <GitFork size={11} />
         </span>
-      ) : null}
+      )}
       <span key={t.title} class="enter-soft min-w-0 flex-1">
         <span class="block truncate text-[13px]">{t.title}</span>
         {t.parentId && depth === 0 && (
@@ -86,7 +77,21 @@ function TaskRow({ t, projects, workspaces, depth = 0, parentTitle }: { t: Threa
           </span>
         )}
       </span>
-      <span class="text-[11px] opacity-70 group-hover:hidden group-focus-within:hidden group-has-[[data-state=open]]:hidden">{ago(t.updatedAt)}</span>
+      {st === 'running' ? (
+        <span class="grid size-[13px] shrink-0 place-items-center group-hover:hidden group-focus-within:hidden group-has-[[data-state=open]]:hidden" title="Working" aria-label="Working">
+          <Loader2 size={13} class="animate-spin text-primary" />
+        </span>
+      ) : st === 'approval' ? (
+        <span class="grid size-[13px] shrink-0 place-items-center group-hover:hidden group-focus-within:hidden group-has-[[data-state=open]]:hidden" title="Waiting for you" aria-label="Waiting for you">
+          <span class="size-2 animate-pulse rounded-full bg-warning" />
+        </span>
+      ) : runningJobs(t.id) > 0 ? (
+        <span class="grid size-[13px] shrink-0 place-items-center group-hover:hidden group-focus-within:hidden group-has-[[data-state=open]]:hidden" title="Background task running" aria-label="Background task running">
+          <span class="size-2 animate-pulse rounded-full bg-primary/60" />
+        </span>
+      ) : (
+        <span class="text-[11px] opacity-70 group-hover:hidden group-focus-within:hidden group-has-[[data-state=open]]:hidden">{ago(t.updatedAt)}</span>
+      )}
       <div class="hidden items-center gap-0.5 group-hover:flex group-focus-within:flex has-[[data-state=open]]:flex" onClick={(e) => e.stopPropagation()}>
         <Menu>
           <MenuTrigger asChild>
@@ -219,7 +224,7 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
               <button
                 type="button"
                 class="flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-[13px] text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
-                onClick={() => {}}
+                onClick={() => (searchOpen.value = true)}
               >
                 <Search size={13} />
                 <span>Search</span>

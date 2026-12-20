@@ -1,4 +1,4 @@
-import { ChevronDown, Globe, ShieldAlert, ShieldOff } from 'lucide-preact'
+import { Globe, MoreHorizontal, Pencil, ShieldAlert, ShieldOff } from 'lucide-preact'
 import { useState } from 'preact/hooks'
 import { type Decision } from '../../../../shared/events'
 import { pending } from '@/attachments'
@@ -22,7 +22,7 @@ export function isShellTool(name: string) {
 export function sandboxBadge(args: Record<string, unknown>) {
   const sb = settings.value?.sandbox ?? { enabled: true, network: false }
   if (!sb.enabled || args.unsandboxed === true) return { label: 'Unsandboxed', cls: 'bg-danger/15 text-danger' }
-  if (sb.network || args.network === true) return { label: 'Sandboxed, online', cls: 'bg-warning/20 text-warning' }
+  if (sb.network || args.network === true) return { label: 'Sandboxed, online', cls: 'bg-muted text-muted-foreground' }
   return { label: 'Sandboxed, offline', cls: 'bg-muted text-muted-foreground' }
 }
 
@@ -62,14 +62,13 @@ export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'appro
     }
     send([{ type: 'edit', args }])
   }
-  const approveWith = (extra: Record<string, unknown>) => {
+  const approveWith = (extra: Record<string, unknown>, scope?: 'chat') => {
     if (!single) return
-    send([{ type: 'edit', args: { ...single.call.args, ...extra } }])
+    send([{ type: 'edit', args: { ...single.call.args, ...extra }, ...(scope ? { scope } : {}) }])
   }
   return (
-    <div class={cn(enter, 'rounded-lg border border-warning/50 bg-warning/10 p-3')}>
+    <div class={cn(enter, 'rounded-lg border border-l-2 border-l-warning bg-card p-3')}>
       <div class="flex items-center gap-2 font-medium">
-        <ShieldAlert size={15} class="text-warning" />
         <span>{label}</span>
         {singleBadge && <Badge shape="pill" class={cn('ml-auto', singleBadge.cls)}>{singleBadge.label}</Badge>}
       </div>
@@ -103,7 +102,7 @@ export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'appro
                     )}
                   </div>
                 ) : (
-                  <pre class="mt-1.5 select-text overflow-x-auto whitespace-pre-wrap rounded-md border bg-card p-2.5 font-mono text-xs">{toolInput(r.call.name, r.call.args)}</pre>
+                  <pre class="mt-1.5 select-text overflow-x-auto whitespace-pre-wrap rounded-md bg-muted/40 p-2.5 font-mono text-xs">{toolInput(r.call.name, r.call.args)}</pre>
                 )}
               </div>
             )
@@ -118,16 +117,28 @@ export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'appro
           ) : (
             <>
               <Button size="sm" onClick={() => send(b.requests.map(() => ({ type: 'approve' as const })))}>Allow</Button>
-              {canEdit && <Button size="sm" variant="outline" onClick={() => setEditing(true)}>Edit</Button>}
-              {(canNet || canUnsandbox) && (
+              <Button size="sm" variant="ghost" class="hover:text-danger" onClick={() => send(b.requests.map(() => ({ type: 'reject' as const, message: 'The user did not allow this.' })))}>
+                Don't allow
+              </Button>
+              {(canEdit || canNet || canUnsandbox) && (
                 <Menu>
                   <MenuTrigger asChild>
-                    <Button size="sm" variant="ghost">More options <ChevronDown size={12} /></Button>
+                    <Button size="icon" variant="ghost" aria-label="More options"><MoreHorizontal size={14} /></Button>
                   </MenuTrigger>
                   <MenuContent class="w-64">
+                    {canEdit && (
+                      <MenuItem onSelect={() => setEditing(true)}>
+                        <Pencil size={13} class="text-muted-foreground" /> Edit before running
+                      </MenuItem>
+                    )}
                     {canNet && (
                       <MenuItem onSelect={() => approveWith({ network: true })}>
-                        <Globe size={13} class="text-muted-foreground" /> Allow with network access
+                        <Globe size={13} class="text-muted-foreground" /> Allow once, with network
+                      </MenuItem>
+                    )}
+                    {canNet && (
+                      <MenuItem onSelect={() => approveWith({ network: true }, 'chat')}>
+                        <Globe size={13} class="text-muted-foreground" /> Always allow network in this chat
                       </MenuItem>
                     )}
                     {canUnsandbox && (
@@ -140,9 +151,6 @@ export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'appro
               )}
             </>
           )}
-          <Button size="sm" variant="danger" onClick={() => send(b.requests.map(() => ({ type: 'reject' as const, message: 'The user did not allow this.' })))}>
-            Don't allow
-          </Button>
         </div>
       </Collapse>
     </div>

@@ -5,7 +5,8 @@ import { randomUUID } from 'node:crypto'
 import type { AgentEvent } from '../shared/events'
 import type { Attachment } from '../shared/attachments'
 import type { Queue } from '../shared/queue'
-import type { SideChatInfo, SideChatSource, ThreadItem, ThreadRow } from '../shared/ipc'
+import { HIT_END, HIT_START } from '../shared/search'
+import type { ContentHit, SideChatInfo, SideChatSource, ThreadItem, ThreadRow } from '../shared/ipc'
 import { addColumn, migrate, type Migration } from './migrations'
 
 /** The tables of a chat and its transcript. Step 1 is safe on databases made before versioning. */
@@ -36,6 +37,21 @@ const THREAD_MIGRATIONS: Migration[] = [
     addColumn(db, 'threads', 'project_id', 'TEXT')
     addColumn(db, 'threads', 'parent_thread_id', 'TEXT')
     addColumn(db, 'threads', 'workspace_id', 'TEXT')
+  },
+  // Full-text index of what people say and what the agent answers (not tool calls or reasoning). The row id is the item id.
+  (db) => {
+    const indexed = `(NEW.kind = 'user' OR (NEW.kind = 'event' AND json_extract(NEW.json, '$.type') = 'token' AND json_array_length(json_extract(NEW.json, '$.ns')) = 0))`
+    db.exec(`
+      CREATE VIRTUAL TABLE IF NOT EXISTS items_fts USING fts5(text, thread_id UNINDEXED, tokenize = 'unicode61 remove_diacritics 2');
+      CREATE TRIGGER IF NOT EXISTS items_fts_ai AFTER INSERT ON items WHEN ${indexed} BEGIN
+        INSERT INTO items_fts (rowid, text, thread_id) VALUES (NEW.id, json_extract(NEW.json, '$.text'), NEW.thread_id);
+      END;
+      CREATE TRIGGER IF NOT EXISTS items_fts_ad AFTER DELETE ON items BEGIN
+        DELETE FROM items_fts WHERE rowid = OLD.id;
+      END;
+      INSERT INTO items_fts (rowid, text, thread_id)
+        SELECT id, json_extract(json, '$.text'), thread_id FROM items AS NEW WHERE ${indexed} AND json_extract(NEW.json, '$.text') IS NOT NULL;
+    `)
   }
 ]
 
@@ -91,6 +107,24 @@ export class ThreadStore {
         FROM threads WHERE NOT EXISTS (SELECT 1 FROM side_chats WHERE side_chats.thread_id = threads.id)
         ORDER BY updated_at DESC, rowid DESC`)
       .all() as unknown as ThreadRow[]
+  }
+
+  /** Chats whose messages match `query`, best first, one hit per chat. Words match by prefix, so results follow the typing. */
+  search(query: string, limit = 20): ContentHit[] {
+    const words = query.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
+    if (!words.length) return []
+    this.flushAll()
+    const match = words.map((w, i) => `"${w}"${i === words.length - 1 ? '*' : ''}`).join(' ')
+    const rows = this.db
+      .prepare(
+        `SELECT f.thread_id AS threadId, snippet(items_fts, 0, '${HIT_START}', '${HIT_END}', '…', 14) AS snippet
+         FROM items_fts f JOIN threads t ON t.id = f.thread_id
+         WHERE items_fts MATCH ? AND NOT EXISTS (SELECT 1 FROM side_chats WHERE side_chats.thread_id = t.id)
+         ORDER BY rank LIMIT ?`
+      )
+      .all(match, limit * 5) as unknown as ContentHit[]
+    const seen = new Set<string>()
+    return rows.filter((r) => !seen.has(r.threadId) && !!seen.add(r.threadId)).slice(0, limit)
   }
 
   /** Side chats have their own transcript/checkpoint, but share chat-owned resources with their parent. */

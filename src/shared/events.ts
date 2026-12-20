@@ -42,7 +42,8 @@ export interface AskAnswer {
 export type Decision =
   | { type: 'approve' }
   | { type: 'reject'; message?: string }
-  | { type: 'edit'; args: Record<string, unknown> }
+  /** `scope: 'chat'` also keeps network access on for the rest of this chat (shell commands only). */
+  | { type: 'edit'; args: Record<string, unknown>; scope?: 'chat' }
 
 /** ask: every command and file change waits for approval. edits: file changes in the workspace go through, commands still ask. auto: nothing asks. */
 export type PermissionMode = 'ask' | 'edits' | 'auto'

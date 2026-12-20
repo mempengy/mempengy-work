@@ -19,6 +19,8 @@ export const settingsTab = signal<'providers' | 'models' | 'plugins' | 'connecto
 export const appPage = signal<'chat' | 'plugins'>('chat')
 export const pluginSection = signal<'discover' | 'installed' | 'connectors' | 'skills'>('discover')
 
+export const searchOpen = signal(false)
+
 export const notice = signal<string | null>(null)
 // --- Actions ---
 async function guarded<T>(p: Promise<T>): Promise<T | undefined> {

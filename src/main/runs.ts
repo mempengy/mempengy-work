@@ -2,6 +2,7 @@ import type { Attachment } from '../shared/attachments'
 import type { AgentEvent, AskAnswer, Decision } from '../shared/events'
 import { splitQuotes } from '../shared/quotes'
 import { pendingApproval, pendingAsk } from '../shared/transcript'
+import { allowChatNetwork } from './agent/chat-network'
 import type { AgentService } from './agent/service'
 import type { AttachmentStore } from './attachments'
 import type { ThreadStore } from './db'
@@ -86,6 +87,7 @@ export class RunCoordinator {
     const opts = this.optionsFor(threadId)
     if (!opts) return
     const emit = this.emitter(threadId)
+    if (decisions.some((d) => d.type === 'edit' && d.scope === 'chat')) allowChatNetwork(threadId)
     emit({ type: 'decision', decisions })
     void this.d.agent.resume(opts, decisions, emit)
   }
