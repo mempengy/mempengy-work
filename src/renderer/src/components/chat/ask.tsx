@@ -70,13 +70,13 @@ export function AskPanel({ b, threadId }: { b: Extract<Block, { kind: 'ask' }>; 
           </div>
         )}
       </div>
-      <div key={step} class="enter-soft px-3.5 py-2.5">
+      <div key={step} class="enter-soft px-3.5 py-3">
         <div class="flex items-start gap-2">
           <Badge variant="primary" shape="pill" class="mt-0.5">{q.header}</Badge>
-          <p class="max-h-28 select-text overflow-y-auto text-[13px] font-medium leading-snug">{q.question}</p>
+          <p class="select-text text-[13px] font-medium leading-snug">{q.question}</p>
         </div>
         {!open && (
-          <div class="mt-2 grid gap-1">
+          <div class="mt-2.5 grid gap-1.5">
             {q.options.map((o) => {
               const on = sel[step].includes(o.label)
               return (
@@ -86,7 +86,7 @@ export function AskPanel({ b, threadId }: { b: Extract<Block, { kind: 'ask' }>; 
                   role={q.multiSelect ? 'checkbox' : 'radio'}
                   aria-checked={on}
                   onClick={() => choose(o.label)}
-                  class={cn('flex items-start gap-2.5 rounded-lg border px-3 py-1.5 text-left transition-colors', on ? 'border-primary bg-primary/5' : 'hover:bg-accent/60')}
+                  class={cn('flex items-start gap-2.5 rounded-lg border px-3 py-2 text-left transition-colors', on ? 'border-primary bg-primary/5' : 'hover:bg-accent/60')}
                 >
                   <span class={cn('mt-0.5 grid size-4 shrink-0 place-items-center border transition-colors', q.multiSelect ? 'rounded-sm' : 'rounded-full', on ? 'border-primary bg-primary text-primary-foreground' : 'border-muted-foreground/40')}>
                     {on && <Check size={11} strokeWidth={3} />}

@@ -8,13 +8,6 @@ import { readOnlyCommand } from './read-only-shell'
 /** Tools that change something: files, commands, checks (which run project scripts) and Office files. Plan mode refuses them. */
 export const CHANGES_THINGS = new Set(['write_file', 'edit_file', 'multi_edit', 'bash', 'bash_start', 'bash_kill', 'run_checks', 'git_add', 'git_commit', 'git_switch', 'spawn_worker', 'worker_merge', 'worker_discard', 'write_docx', 'write_xlsx', 'propose_instructions'])
 
-/** The most characters of summary the approval card shows. */
-export const SUMMARY_MAX = 240
-export const short = (text: string) => {
-  const t = text.trim().replace(/\s+/g, ' ')
-  return t.length > SUMMARY_MAX ? `${t.slice(0, SUMMARY_MAX - 1).trimEnd()}…` : t
-}
-
 export const APPROVE = 'Approve and start'
 export const KEEP_PLANNING = 'Keep planning'
 
@@ -62,8 +55,7 @@ export function planTools(deps: PlanToolDeps) {
         const threadId = cfg?.configurable?.thread_id ? String(cfg.configurable.thread_id) : undefined
         if (!threadId || !deps.isPlanning(threadId)) return 'Plan mode is not on, so there is nothing to approve. Carry on with the work.'
         const callId = String(cfg?.toolCall?.id ?? randomUUID())
-        // The full plan is already in the chat above; the card only asks, so it stays short.
-        const questions = [{ question: short(summary), header: 'Plan', options: [{ label: APPROVE }, { label: KEEP_PLANNING }], multiSelect: false }]
+        const questions = [{ question: summary, header: 'Plan', options: [{ label: APPROVE, description: 'Plan mode turns off and I start making the changes.' }, { label: KEEP_PLANNING, description: 'Tell me what to change in the plan.' }], multiSelect: false }]
         // Pauses the run on the question card; resumes with the user's answer.
         const reply = interrupt({ kind: 'ask_user', callId, questions }) as { answers: AskAnswer[] | null } | undefined
         const a = reply?.answers?.[0]
@@ -76,8 +68,8 @@ export function planTools(deps: PlanToolDeps) {
       },
       {
         name: 'exit_plan',
-        description: 'Ask the user to approve your plan so you can start making changes. Only in plan mode. First write the full plan as a message to the user; summary is one or two short sentences, shown on the approval card (longer text is cut off). Do not make any changes until this returns approval.',
-        schema: z.object({ summary: z.string().min(1).describe('One or two short sentences: what you will do. Under 240 characters.') })
+        description: 'Ask the user to approve your plan so you can start making changes. Only in plan mode. First write the full plan as a message to the user; summary is a short (one to three sentences) description of it, shown on the approval card. Do not make any changes until this returns approval.',
+        schema: z.object({ summary: z.string().min(1).describe('One to three sentences: what you will do.') })
       }
     )
   ]

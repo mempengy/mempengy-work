@@ -53,10 +53,3 @@ test('in plan mode bash runs plain reads and refuses the rest, naming the tool t
   assert.match(String(await (await bash('cat a.txt > b.txt')).content), /redirect/)
   assert.match(String((await bash('rm -rf target')).content), /not one of the read-only commands/)
 })
-
-test('the approval card stays short: a long summary is cut, and the options carry no descriptions', async () => {
-  const { short, SUMMARY_MAX } = await import('../../src/main/agent/plan-mode')
-  assert.equal(short('  one\n two  '), 'one two')
-  const cut = short('word '.repeat(200))
-  assert.ok(cut.length <= SUMMARY_MAX && cut.endsWith('…'))
-})
