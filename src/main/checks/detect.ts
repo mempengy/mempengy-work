@@ -1,0 +1,70 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+/** One command that tells whether the project is in a good state: type check, lint or tests. */
+export interface Check {
+  name: string
+  command: string
+}
+
+const read = (root: string, file: string): string | null => {
+  try {
+    return readFileSync(join(root, file), 'utf8')
+  } catch {
+    return null
+  }
+}
+
+const has = (root: string, file: string) => existsSync(join(root, file))
+
+/** The user's own list, from `.pengy/checks.json` in the project: `{ "checks": [{ "name": "test", "command": "make test" }] }`. */
+function configured(root: string): Check[] | null {
+  const text = read(root, '.pengy/checks.json')
+  if (!text) return null
+  try {
+    const list = (JSON.parse(text) as { checks?: unknown }).checks
+    if (!Array.isArray(list)) return null
+    const checks = list.filter((c): c is Check => !!c && typeof (c as Check).name === 'string' && typeof (c as Check).command === 'string' && !!(c as Check).command.trim()).map((c) => ({ name: c.name.trim(), command: c.command.trim() }))
+    return checks
+  } catch {
+    return null
+  }
+}
+
+function nodeChecks(root: string): Check[] {
+  const text = read(root, 'package.json')
+  if (!text) return []
+  let scripts: Record<string, string> = {}
+  try {
+    scripts = (JSON.parse(text) as { scripts?: Record<string, string> }).scripts ?? {}
+  } catch {
+    return []
+  }
+  const run = has(root, 'pnpm-lock.yaml') ? 'pnpm run' : has(root, 'yarn.lock') ? 'yarn' : has(root, 'bun.lockb') || has(root, 'bun.lock') ? 'bun run' : 'npm run'
+  const out: Check[] = []
+  const typecheck = ['typecheck', 'type-check', 'check-types', 'tsc'].find((s) => scripts[s])
+  if (typecheck) out.push({ name: 'typecheck', command: `${run} ${typecheck}` })
+  else if (has(root, 'tsconfig.json') && has(root, 'node_modules/.bin/tsc')) out.push({ name: 'typecheck', command: 'node_modules/.bin/tsc --noEmit' })
+  if (scripts.lint) out.push({ name: 'lint', command: `${run} lint` })
+  // `npm init` writes a test script that only fails; it is not a check.
+  if (scripts.test && !/no test specified/.test(scripts.test)) out.push({ name: 'test', command: `${run} test` })
+  return out
+}
+
+function pythonChecks(root: string): Check[] {
+  const pyproject = read(root, 'pyproject.toml') ?? ''
+  if (!pyproject && !has(root, 'pytest.ini') && !has(root, 'setup.cfg') && !has(root, 'tox.ini')) return []
+  const out: Check[] = []
+  if (/\[tool\.mypy\]/.test(pyproject) || has(root, 'mypy.ini')) out.push({ name: 'typecheck', command: 'python -m mypy .' })
+  if (/\[tool\.ruff/.test(pyproject) || has(root, 'ruff.toml') || has(root, '.ruff.toml')) out.push({ name: 'lint', command: 'python -m ruff check .' })
+  if (/\[tool\.pytest/.test(pyproject) || has(root, 'pytest.ini') || has(root, 'tests') || has(root, 'test')) out.push({ name: 'test', command: 'python -m pytest -q' })
+  return out
+}
+
+const rustChecks = (root: string): Check[] => (has(root, 'Cargo.toml') ? [{ name: 'typecheck', command: 'cargo check --all-targets' }, { name: 'test', command: 'cargo test' }] : [])
+const goChecks = (root: string): Check[] => (has(root, 'go.mod') ? [{ name: 'lint', command: 'go vet ./...' }, { name: 'test', command: 'go test ./...' }] : [])
+
+/** What this project can be checked with: the user's `.pengy/checks.json` if there is one, otherwise what its files suggest. */
+export function detectChecks(root: string): Check[] {
+  return configured(root) ?? [...nodeChecks(root), ...pythonChecks(root), ...rustChecks(root), ...goChecks(root)]
+}

@@ -36,7 +36,7 @@ export function interruptFor(mode: PermissionMode, external: string[] = [], sand
   // A note is kept across chats, so it waits too: text from a web page must not be able to plant one silently.
   if (mode === 'edits') {
     const shell = { ...REVIEW, when: (request: ShellRequest) => shellNeedsApproval(sandbox, request?.toolCall?.args ?? {}, threadOf(request)) }
-    return { bash: shell, bash_start: shell, memory_save: REVIEW, ...ext }
+    return { bash: shell, bash_start: shell, run_checks: shell, memory_save: REVIEW, ...ext }
   }
-  return { bash: REVIEW, bash_start: REVIEW, write_file: REVIEW, edit_file: REVIEW, multi_edit: REVIEW, write_docx: REVIEW, write_xlsx: REVIEW, memory_save: REVIEW, ...ext }
+  return { bash: REVIEW, bash_start: REVIEW, run_checks: REVIEW, write_file: REVIEW, edit_file: REVIEW, multi_edit: REVIEW, write_docx: REVIEW, write_xlsx: REVIEW, memory_save: REVIEW, ...ext }
 }

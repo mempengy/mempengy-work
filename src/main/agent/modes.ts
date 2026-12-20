@@ -1,12 +1,9 @@
 import type { ThreadMode } from '../../shared/events'
 
-/** Tools that only make sense when the chat is producing documents: artifacts, flows, a2ui, canvases and Office files. */
-const WORK_ONLY = /^(artifact_|flow_|a2ui_|html_)|^(write_docx|write_xlsx|write_pptx|edit_pptx)$/
-
 /** Tools for working on code. A work chat does not get them. */
-const CODE_ONLY = new Set(['search', 'find_files', 'multi_edit'])
+const CODE_ONLY = new Set(['search', 'find_files', 'multi_edit', 'git_status', 'git_diff', 'git_log', 'git_show', 'git_blame', 'run_checks'])
 
-/** The app's tools a chat of this mode gets. A coding chat keeps files, shell, jobs, web, browser, asking, memory and reading documents, and adds search and multi-edit. */
+/** The app's tools a chat of this mode gets. A coding chat has all of them (including artifacts and Office files, for design docs and reports) plus the code tools; a work chat has everything but the code tools. */
 export function toolsForMode<T extends { name: string }>(mode: ThreadMode, tools: T[]): T[] {
-  return mode === 'code' ? tools.filter((t) => !WORK_ONLY.test(t.name)) : tools.filter((t) => !CODE_ONLY.has(t.name))
+  return mode === 'code' ? tools : tools.filter((t) => !CODE_ONLY.has(t.name))
 }

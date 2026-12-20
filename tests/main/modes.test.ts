@@ -11,14 +11,21 @@ test('a work chat keeps every tool', () => {
   assert.deepEqual(toolsForMode('work', tools).map((t) => t.name), names)
 })
 
-test('a code chat drops artifact and Office tools and keeps the rest', () => {
-  assert.deepEqual(toolsForMode('code', tools).map((t) => t.name), ['bash', 'bash_start', 'web_search', 'read_document', 'ask_user', 'memory_save', 'browser_navigate'])
+test('a code chat keeps every tool, including artifacts and Office files, and adds the code tools', () => {
+  assert.deepEqual(toolsForMode('code', tools).map((t) => t.name), names)
 })
 
-test('the coding prompt is about code and never mentions artifacts', () => {
+test('a work chat does not get the code tools', () => {
+  const withCode = [...tools, { name: 'search' }, { name: 'multi_edit' }, { name: 'git_diff' }, { name: 'run_checks' }]
+  assert.deepEqual(toolsForMode('work', withCode).map((t) => t.name), names)
+  assert.equal(toolsForMode('code', withCode).length, withCode.length)
+})
+
+test('the coding prompt is about code and says when to use an artifact instead of a file', () => {
   const p = codingPrompt(sb, 'Project note.')
   assert.match(p, /coding agent/)
   assert.match(p, /Project note\./)
-  assert.doesNotMatch(p, /artifact|a2ui|write_docx/)
+  assert.match(p, /write_file/)
+  assert.match(p, /artifact_create/)
   assert.match(systemPrompt(sb, ''), /artifact_create/)
 })

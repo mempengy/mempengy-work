@@ -1,0 +1,60 @@
+import { tool } from 'langchain'
+import { z } from 'zod'
+import { detectChecks, type Check } from '../checks/detect'
+import { parseFailures, tailLines } from '../checks/parse'
+import { scrubbedEnv, type ExecResult, type SandboxSettings } from '../sandbox'
+import { blockedHintMessage } from './shell-tools'
+
+const CHECK_TIMEOUT_SEC = 300
+const MAX_CHARS = 30_000
+
+export interface CheckToolDeps {
+  sandboxManager: { execute(req: { command: string; cwd: string; env: Record<string, string>; timeoutSec?: number }, workspace: string, settings: SandboxSettings, call?: object): Promise<ExecResult> }
+  getSandboxSettings: () => SandboxSettings
+  rootOf: (threadId: string) => string | null
+}
+
+const seconds = (ms: number) => `${(ms / 1000).toFixed(1)}s`
+
+/** Runs one check and describes it for the model: pass or fail, and for a failure what went wrong. */
+export async function runCheck(deps: CheckToolDeps, check: Check, cwd: string): Promise<{ ok: boolean; summary: string; detail: string }> {
+  const started = Date.now()
+  const r = await deps.sandboxManager.execute({ command: check.command, cwd, env: scrubbedEnv(), timeoutSec: CHECK_TIMEOUT_SEC }, cwd, deps.getSandboxSettings(), {})
+  const took = seconds(Date.now() - started)
+  const timedOut = r.exitCode === null
+  if (r.exitCode === 0) return { ok: true, summary: `✔ ${check.name} (${took})`, detail: '' }
+  const failures = parseFailures(r.output)
+  const why = timedOut ? `timed out or was stopped after ${took}` : `exit ${r.exitCode}`
+  const body = failures.length ? `${failures.join('\n')}${failures.length >= 30 ? '\n[first 30 shown]' : ''}` : `(no known error format; last lines of output)\n${tailLines(r.output)}`
+  return { ok: false, summary: `✖ ${check.name} (${took}, ${why})`, detail: `--- ${check.name}: ${check.command}\n${body}${blockedHintMessage(r.blockedHint)}` }
+}
+
+/** `run_checks`: runs the project's own type check, lint and tests in the sandbox and reports what failed. */
+export function checkTools(deps: CheckToolDeps) {
+  return [
+    tool(
+      async (input: { only?: string[] }, cfg: any): Promise<string> => {
+        const threadId = cfg?.configurable?.thread_id
+        const cwd = cfg?.configurable?.workspace ?? (threadId ? deps.rootOf(String(threadId)) : null)
+        if (!cwd) return 'Error: This chat has no working folder.'
+        const all = detectChecks(cwd)
+        if (!all.length) return 'No checks found. The project has no test, lint or typecheck script that I recognize. Run the right command with bash, or list them in .pengy/checks.json as {"checks":[{"name":"test","command":"..."}]}.'
+        const wanted = input.only?.map((n) => n.toLowerCase())
+        const checks = wanted ? all.filter((c) => wanted.includes(c.name.toLowerCase())) : all
+        if (!checks.length) return `No check named ${input.only?.join(', ')}. Available: ${all.map((c) => c.name).join(', ')}.`
+        const results = []
+        for (const c of checks) results.push(await runCheck(deps, c, cwd))
+        const failed = results.filter((r) => !r.ok)
+        const head = `${failed.length ? `${failed.length} of ${results.length} checks failed` : `All ${results.length} checks passed`}: ${results.map((r) => r.summary).join(', ')}`
+        const out = [head, ...failed.map((r) => r.detail)].join('\n\n')
+        return out.length > MAX_CHARS ? `${out.slice(0, MAX_CHARS)}\n[Output truncated]` : out
+      },
+      {
+        name: 'run_checks',
+        description:
+          "Run the project's checks (type check, lint, tests) in the sandbox and report which pass and what failed. Checks are detected from package.json, pyproject.toml, Cargo.toml or go.mod, or listed in .pengy/checks.json. Run this after changing code, and fix failures before saying the work is done. Use only to run a subset, e.g. [\"test\"]. Network is off; use bash if a test needs it.",
+        schema: z.object({ only: z.array(z.string()).optional().describe('Names of the checks to run, e.g. ["typecheck", "test"]. Omit to run all.') })
+      }
+    )
+  ]
+}
