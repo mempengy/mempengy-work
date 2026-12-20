@@ -65,3 +65,14 @@ test('saveDeck writes the pptx and an editable source that loads back', async ()
   assert.equal(loadDeck(p).slides.length, 3)
   assert.throws(() => loadDeck(join(dir, 'other.pptx')), /no editable source/)
 })
+
+test('kpi and chart-with-takeaways slides build; a kpi with one stat is refused', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'deck-'))
+  const p = join(dir, 'k.pptx')
+  const ok = await saveDeck(p, { slides: [
+    { layout: 'kpi', title: 'Q3 in numbers', stats: [{ value: '$4.2M', label: 'Revenue' }, { value: '18%', label: 'Growth' }, { value: '92', label: 'NPS' }] },
+    { layout: 'chart', title: 'Revenue by quarter', bullets: ['Q3 was the best quarter'], chart: { type: 'column', labels: ['Q1', 'Q2', 'Q3'], series: [{ name: 'Rev', values: [1, 2, 3] }] } }
+  ] }, (x) => x)
+  assert.ok(Array.isArray(ok))
+  await assert.rejects(saveDeck(p, { slides: [{ layout: 'kpi', title: 'X', stats: [{ value: '1', label: 'a' }] as never }] }, (x) => x), /2 to 4 stats/)
+})

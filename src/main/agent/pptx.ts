@@ -1,7 +1,7 @@
 import PptxGenJS from 'pptxgenjs'
 import { dropDanglingParts } from '../../shared/ooxml'
 
-export const LAYOUTS = ['title', 'section', 'bullets', 'two_column', 'table', 'chart', 'image', 'quote', 'closing'] as const
+export const LAYOUTS = ['title', 'section', 'bullets', 'two_column', 'table', 'chart', 'image', 'quote', 'kpi', 'closing'] as const
 export type Layout = (typeof LAYOUTS)[number]
 
 export interface SlideSpec {
@@ -19,6 +19,8 @@ export interface SlideSpec {
   chart?: { type: 'bar' | 'column' | 'line' | 'pie' | 'doughnut'; labels: string[]; series: { name: string; values: number[] }[] }
   /** Bytes and mime of a picture, already read by the caller. */
   image?: { data: Buffer; mime: string }
+  /** Big numbers for the kpi layout, 2 to 4 of them. */
+  stats?: { value: string; label: string }[]
   caption?: string
   quote?: string
   attribution?: string
@@ -132,11 +134,19 @@ export async function buildDeck(opts: { title?: string; theme?: string; slides: 
       heading(s, sp.title, sp.subtitle)
       const y = top(sp.subtitle)
       const c = sp.chart
+      const side = sp.bullets?.length ? sp.bullets : null
+      const chartW = side ? CW * 0.62 : CW
+      if (side) {
+        const x = MX + chartW + 0.3
+        const w = CW - chartW - 0.3
+        s.addShape('roundRect', { x, y, w, h: H - y - 0.9, fill: { color: t.panel }, line: { color: t.panel, width: 0 }, rectRadius: 0.08 })
+        s.addText(items(side, t, fitSize(side, 20, 14, H - y - 1.3)), { x: x + 0.2, y: y + 0.15, w: w - 0.4, h: H - y - 1.2, fontFace: t.body, valign: 'top', fit: 'shrink' })
+      }
       const data = c.series.map((se) => ({ name: se.name, labels: c.labels, values: se.values }))
       const pie = c.type === 'pie' || c.type === 'doughnut'
       const type = c.type === 'bar' || c.type === 'column' ? (pres as any).charts.BAR : c.type === 'line' ? (pres as any).charts.LINE : c.type === 'pie' ? (pres as any).charts.PIE : (pres as any).charts.DOUGHNUT
       s.addChart(type, data, {
-        x: MX, y, w: CW, h: H - y - 0.9,
+        x: MX, y, w: chartW, h: H - y - 0.9,
         chartColors: pie ? colors(t).slice(0, Math.max(c.labels.length, 1)).concat(colors(t)) : colors(t),
         barDir: c.type === 'bar' ? 'bar' : 'col', barGapWidthPct: 60,
         showLegend: pie || c.series.length > 1, legendPos: 'b', legendFontSize: 12, legendColor: t.muted,
@@ -151,6 +161,22 @@ export async function buildDeck(opts: { title?: string; theme?: string; slides: 
       const h = H - y - (sp.caption ? 1.4 : 0.9)
       s.addImage({ data: `${sp.image.mime};base64,${sp.image.data.toString('base64')}`, x: MX, y, w: CW, h, sizing: { type: 'contain', w: CW, h } })
       if (sp.caption) s.addText(sp.caption, { x: MX, y: y + h + 0.1, w: CW, h: 0.4, fontFace: t.body, fontSize: 13, italic: true, color: t.muted, align: 'center' })
+    } else if (sp.layout === 'kpi') {
+      heading(s, sp.title, sp.subtitle)
+      const stats = (sp.stats ?? []).slice(0, 4)
+      if (stats.length < 2) throw new Error(`Slide "${sp.title ?? 'kpi'}": the kpi layout needs 2 to 4 stats.`)
+      const y = top(sp.subtitle) + 0.3
+      const gap = 0.35
+      const w = (CW - gap * (stats.length - 1)) / stats.length
+      const h = Math.min(3.4, H - y - 1.2)
+      stats.forEach((st, i) => {
+        const x = MX + i * (w + gap)
+        s.addShape('roundRect', { x, y, w, h, fill: { color: t.panel }, line: { color: t.panel, width: 0 }, rectRadius: 0.08 })
+        s.addShape('rect', { x: x + 0.3, y: y + 0.3, w: 0.6, h: 0.06, fill: { color: i % 2 ? t.accent2 : t.accent }, line: { color: t.accent, width: 0 } })
+        s.addText(st.value, { x: x + 0.2, y: y + 0.5, w: w - 0.4, h: h * 0.5, fontFace: t.heading, fontSize: st.value.length > 8 ? 36 : st.value.length > 5 ? 48 : 60, bold: true, color: t.text, valign: 'middle', fit: 'shrink' })
+        s.addText(st.label, { x: x + 0.2, y: y + 0.5 + h * 0.5, w: w - 0.4, h: h * 0.5 - 0.7, fontFace: t.body, fontSize: 18, color: t.muted, valign: 'top', fit: 'shrink' })
+      })
+      if (sp.caption) s.addText(sp.caption, { x: MX, y: y + h + 0.25, w: CW, h: 0.5, fontFace: t.body, fontSize: 16, color: t.muted })
     } else if (sp.layout === 'quote') {
       s.addText('“', { x: 1.0, y: 1.2, w: 1.5, h: 1.5, fontFace: 'Georgia', fontSize: 120, color: t.accent, valign: 'top' })
       s.addText(sp.quote ?? '', { x: 1.6, y: 2.4, w: W - 3.2, h: 2.6, fontFace: t.heading, fontSize: (sp.quote ?? '').length > 140 ? 26 : 34, color: t.text, valign: 'middle', fit: 'shrink' })

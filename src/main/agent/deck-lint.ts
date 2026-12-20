@@ -1,6 +1,6 @@
 import type { SlideSpec } from './pptx'
 
-type LintSlide = Pick<SlideSpec, 'layout' | 'title' | 'bullets' | 'left' | 'right' | 'rows' | 'chart' | 'notes' | 'quote'> & { image?: unknown }
+type LintSlide = Pick<SlideSpec, 'layout' | 'title' | 'bullets' | 'stats' | 'left' | 'right' | 'rows' | 'chart' | 'notes' | 'quote'> & { image?: unknown }
 
 const wrapped = (s: string, perLine: number) => Math.max(1, Math.ceil(s.trim().length / perLine))
 
@@ -11,7 +11,7 @@ export function lintDeck(slides: LintSlide[]): string[] {
   slides.forEach((s, i) => {
     const n = i + 1
     const at = `Slide ${n}${s.title ? ` ("${s.title.slice(0, 40)}")` : ''}`
-    const content = ['bullets', 'two_column', 'table', 'chart', 'image', 'quote'].includes(s.layout)
+    const content = ['bullets', 'two_column', 'table', 'chart', 'image', 'quote', 'kpi'].includes(s.layout)
     if (content && s.layout !== 'quote' && !s.title) out.push(`${at}: content slide without a headline.`)
     if (s.title) {
       if (content && wrapped(s.title, 45) > 2) out.push(`${at}: title is ${s.title.length} characters and will wrap to 3 or more lines. Shorten it to one clear sentence.`)
@@ -28,6 +28,8 @@ export function lintDeck(slides: LintSlide[]): string[] {
       const rendered = lines.reduce((t, l) => t + wrapped(l, 70), 0)
       if (rendered > 12) out.push(`${at}: ${name} needs about ${rendered} lines of text and the font will shrink below 16pt.`)
     }
+    if (s.layout === 'chart' && s.bullets && s.bullets.length > 4) out.push(`${at}: ${s.bullets.length} takeaways beside the chart; keep it to 4.`)
+    if (s.stats?.some((x) => x.value.length > 10)) out.push(`${at}: a stat value over 10 characters will shrink; use a short number like "$4.2M".`)
     if (s.rows) {
       if (s.rows.length > 12) out.push(`${at}: table has ${s.rows.length} rows; text will be 13pt or smaller. Split it or chart it.`)
       const w = Math.max(...s.rows.map((r) => r.length))
