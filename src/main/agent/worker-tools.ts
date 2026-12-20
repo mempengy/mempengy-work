@@ -6,7 +6,7 @@ export interface WorkerToolDeps {
   workers: Pick<WorkerStore, 'isWorker' | 'running' | 'byName' | 'list' | 'createWorktree' | 'changes' | 'merge' | 'remove'>
   rootOf: (threadId: string) => string | null
   /** Creates the worker's chat in its worktree and starts it on the task. Returns the chat's id. */
-  startChat: (parentThreadId: string, name: string, worktree: { branch: string; path: string; baseCommit: string }, task: string) => string
+  startChat: (parentThreadId: string, name: string, worktree: { branch: string; path: string; baseCommit: string; deps: boolean }, task: string) => string
   stop: (threadId: string) => void
 }
 
@@ -14,8 +14,8 @@ const threadOf = (cfg: any): string | undefined => (cfg?.configurable?.thread_id
 const live = (w: WorkerRow) => w.status !== 'merged' && w.status !== 'discarded'
 
 /** The first thing a worker is told: where it is, what to do, and the limits that keep it from stepping on anything. */
-export const workerBrief = (name: string, branch: string, task: string) =>
-  `You are the background worker "${name}", started by the main agent. You work alone in your own git worktree on the branch ${branch}, a separate checkout of the project, so you cannot disturb the user's files or other workers. Do only this task:\n\n${task}\n\nRules: dependencies and other untracked files (node_modules, .env, build output) are not in your worktree; install what you need with the project's package manager only if it is necessary. Do not start other workers, do not push, and do not switch branches. Your changes are saved as a commit on your branch automatically when you finish. End with a short report for the main agent: what you changed, what you checked and the result, and anything left undone or risky.`
+export const workerBrief = (name: string, branch: string, task: string, deps = false) =>
+  `You are the background worker "${name}", started by the main agent. You work alone in your own git worktree on the branch ${branch}, a separate checkout of the project, so you cannot disturb the user's files or other workers. Do only this task:\n\n${task}\n\nRules: ${deps ? 'the project\'s installed node_modules was copied into your worktree, so you can run its tests and checks; other untracked files (.env, build output) are not there.' : 'dependencies and other untracked files (node_modules, .env, build output) are not in your worktree; install what you need with the project\'s package manager only if it is necessary.'} Do not start other workers, do not push, and do not switch branches. Your changes are saved as a commit on your branch automatically when you finish. End with a short report for the main agent: what you changed, what you checked and the result, and anything left undone or risky.`
 
 /** Tools for a code chat to hand work to background workers and bring their results back. */
 export function workerTools(deps: WorkerToolDeps) {
@@ -52,7 +52,7 @@ export function workerTools(deps: WorkerToolDeps) {
           await deps.workers.remove(root, { threadId: '', parentThreadId: parent, name: i.name, branch: wt.branch, path: wt.path, baseCommit: wt.baseCommit, status: 'discarded', summary: '', createdAt: 0 }, 'discarded').catch(() => undefined)
           throw e
         }
-        return `Started worker "${i.name}" on branch ${wt.branch}, working from commit ${wt.baseCommit.slice(0, 7)}. It runs in the background: it only sees committed code (not your uncommitted edits). Carry on with other work, then check worker_status. Do not edit the files it was given.`
+        return `Started worker "${i.name}" on branch ${wt.branch}, working from commit ${wt.baseCommit.slice(0, 7)}. It runs in the background: it only sees committed code (not your uncommitted edits)${wt.deps ? ', with the installed dependencies copied in' : ' and starts without installed dependencies'}. Carry on with other work, then check worker_status. Do not edit the files it was given.`
       }),
       {
         name: 'spawn_worker',

@@ -10,6 +10,7 @@ import { summarizationFor } from './context'
 import { interruptFor } from './permissions'
 import { toolsForMode } from './modes'
 import { planGuard } from './plan-mode'
+import { EXPLORER, onlyTools, READ_TOOLS, REVIEWER } from './subagents'
 import { diagnosticsMiddleware, type DiagnosticsDeps } from './diagnostics-middleware'
 import { codingPrompt, RESEARCHER, systemPrompt } from './prompts'
 import { streamSummaries } from './summaries'
@@ -96,8 +97,21 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
         description: RESEARCHER.description,
         systemPrompt: RESEARCHER.systemPrompt,
         tools: tools.filter((t: any) => RESEARCHER.tools.includes(t.name)),
+        // Reading only: the sub-agent would otherwise inherit the file-writing and shell tools.
+        middleware: [onlyTools([...RESEARCHER.tools, ...READ_TOOLS])],
         interruptOn
-      }
+      },
+      // Code chats also get two helpers that only read: one to answer questions about the code, one to review a change.
+      ...(mode === 'code'
+        ? [EXPLORER, REVIEWER].map((s) => ({
+            name: s.name,
+            description: s.description,
+            systemPrompt: s.systemPrompt,
+            tools: tools.filter((t: any) => s.tools.includes(t.name)),
+            middleware: [onlyTools(s.tools)],
+            interruptOn
+          }))
+        : [])
     ],
     interruptOn,
     systemPrompt: prompt

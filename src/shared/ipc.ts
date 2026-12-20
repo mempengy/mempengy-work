@@ -113,7 +113,16 @@ export interface FileNode { path: string; name: string; dir: boolean; depth: num
 export interface GitState { branch: string | null; detached: boolean; upstream: string | null; ahead: number; behind: number; staged: number; unstaged: number; untracked: number }
 export type WorkerStatus = 'running' | 'done' | 'failed' | 'stopped' | 'interrupted' | 'merged' | 'discarded'
 /** A background worker started from a code chat: its own chat, in its own git worktree and branch. */
-export interface WorkerInfo { threadId: string; name: string; branch: string; status: WorkerStatus; summary: string; createdAt: number }
+export interface WorkerInfo {
+  threadId: string
+  name: string
+  branch: string
+  status: WorkerStatus
+  summary: string
+  createdAt: number
+  /** The worker has stopped to ask for an approval or an answer, and waits for the user to open its chat. */
+  waiting: boolean
+}
 export interface FileChange { path: string; status: 'A' | 'M' | 'D'; before: string; after: string }
 /** What rewinding with files would do: each file as it would end up (A comes back, D is deleted, M is overwritten). `recorded` is false for a message sent before file changes were kept. */
 export interface RewindPreview { recorded: boolean; files: { path: string; status: 'A' | 'M' | 'D' }[] }

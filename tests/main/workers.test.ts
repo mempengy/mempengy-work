@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ThreadStore } from '../../src/main/db'
@@ -138,4 +138,37 @@ test('a worker chat works in its worktree, and goes back to its project folder o
   assert.equal(projects.rootOf(child.id), wt.path)
   await store.remove(root, store.get(child.id)!, 'discarded')
   assert.equal(projects.rootOf(child.id), root)
+})
+
+test('installed dependencies are cloned into the worktree only when git ignores them, and never end up in a commit', { skip: process.platform !== 'darwin' }, async () => {
+  const { root, g, store, spawn } = setup()
+  mkdirSync(join(root, 'node_modules/pkg'), { recursive: true })
+  writeFileSync(join(root, 'node_modules/pkg/index.js'), 'module.exports = 1\n')
+  // Not ignored: a copy could be committed, so none is made.
+  const plain = await spawn('plain')
+  assert.equal(plain.wt.deps, false)
+  assert.ok(!existsSync(join(plain.wt.path, 'node_modules')))
+  writeFileSync(join(root, '.gitignore'), 'node_modules/\n')
+  g(root, 'add', '.gitignore')
+  g(root, 'commit', '-qm', 'ignore deps')
+  const withDeps = await spawn('withdeps')
+  assert.equal(withDeps.wt.deps, true)
+  assert.equal(readFileSync(join(withDeps.wt.path, 'node_modules/pkg/index.js'), 'utf8'), 'module.exports = 1\n')
+  // A copy, not a link: changing it leaves the user's own dependencies alone.
+  writeFileSync(join(withDeps.wt.path, 'node_modules/pkg/index.js'), 'changed\n')
+  assert.equal(readFileSync(join(root, 'node_modules/pkg/index.js'), 'utf8'), 'module.exports = 1\n')
+  writeFileSync(join(withDeps.wt.path, 'x.txt'), 'x\n')
+  await store.finish(withDeps.child.id, 'done', 'made x')
+  assert.equal(g(withDeps.wt.path, 'show', '--name-only', '--format=', 'HEAD').trim(), 'x.txt')
+})
+
+test('a running worker that stopped for an approval is flagged as waiting; a finished one never is', async () => {
+  const { store, spawn, parent } = setup()
+  const a = await spawn('asks')
+  const b = await spawn('quiet')
+  await store.finish(b.child.id, 'done', 'ok')
+  const info = store.info(parent.id, () => true)
+  assert.equal(info.find((w) => w.name === 'asks')?.waiting, true)
+  assert.equal(info.find((w) => w.name === 'quiet')?.waiting, false)
+  assert.equal(store.info(parent.id).find((w) => w.threadId === a.child.id)?.waiting, false)
 })

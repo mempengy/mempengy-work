@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
+import { execFile } from 'node:child_process'
 import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { and, desc, eq, inArray } from 'drizzle-orm'
@@ -61,8 +62,8 @@ export class WorkerStore {
     return this.orm.select().from(workers).where(eq(workers.parentThreadId, parentThreadId)).orderBy(desc(workers.createdAt)).all() as WorkerRow[]
   }
 
-  info(parentThreadId: string): WorkerInfo[] {
-    return this.list(parentThreadId).map((w) => ({ threadId: w.threadId, name: w.name, branch: w.branch, status: w.status, summary: w.summary, createdAt: w.createdAt }))
+  info(parentThreadId: string, isWaiting: (threadId: string) => boolean = () => false): WorkerInfo[] {
+    return this.list(parentThreadId).map((w) => ({ threadId: w.threadId, name: w.name, branch: w.branch, status: w.status, summary: w.summary, createdAt: w.createdAt, waiting: w.status === 'running' && isWaiting(w.threadId) }))
   }
 
   byName(parentThreadId: string, name: string): WorkerRow | undefined {
@@ -74,8 +75,21 @@ export class WorkerStore {
     return this.list(parentThreadId).filter((w) => w.status === 'running').length
   }
 
+  /**
+   * Gives a new worktree the project's installed dependencies, so the worker can run tests. A copy-on-write clone of `node_modules`
+   * (instant and free of disk on APFS), and only when git ignores it, so the copy can never end up in a commit. Not a link: a worker
+   * must not be able to change the user's own dependencies. Returns whether it worked; a worker without them installs its own.
+   */
+  private async cloneDependencies(root: string, path: string): Promise<boolean> {
+    const src = join(root, 'node_modules')
+    if (process.platform !== 'darwin' || !existsSync(src) || existsSync(join(path, 'node_modules'))) return false
+    const ignored = await gitRaw(root, ['check-ignore', '-q', 'node_modules/']).then(() => true, () => false)
+    if (!ignored) return false
+    return new Promise((resolve) => execFile('cp', ['-cR', src, join(path, 'node_modules')], { timeout: 120_000 }, (err) => resolve(!err)))
+  }
+
   /** Makes the worktree and branch for a new worker. The caller creates the worker's chat and then calls `register`. */
-  async createWorktree(root: string, name: string): Promise<{ branch: string; path: string; baseCommit: string }> {
+  async createWorktree(root: string, name: string): Promise<{ branch: string; path: string; baseCommit: string; deps: boolean }> {
     const baseCommit = (await gitRaw(root, ['rev-parse', '--verify', 'HEAD']).catch(() => '')).trim()
     if (!baseCommit) throw new Error('A worker needs a git repository with at least one commit.')
     const id = randomUUID().slice(0, 6)
@@ -84,11 +98,12 @@ export class WorkerStore {
     mkdirSync(dir, { recursive: true })
     const path = join(dir, `${slugOf(name)}-${id}`)
     await gitRaw(root, ['worktree', 'add', '-q', '-b', branch, path, baseCommit])
-    return { branch, path, baseCommit }
+    return { branch, path, baseCommit, deps: await this.cloneDependencies(root, path) }
   }
 
   register(row: Omit<WorkerRow, 'status' | 'summary' | 'createdAt'>) {
-    this.orm.insert(workers).values({ ...row, status: 'running', summary: '', notified: false, createdAt: Date.now() }).run()
+    const { threadId, parentThreadId, name, branch, path, baseCommit } = row
+    this.orm.insert(workers).values({ threadId, parentThreadId, name, branch, path, baseCommit, status: 'running', summary: '', notified: false, createdAt: Date.now() }).run()
   }
 
   setStatus(threadId: string, status: WorkerStatus, summary?: string) {

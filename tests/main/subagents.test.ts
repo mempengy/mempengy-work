@@ -1,0 +1,75 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { BaseChatModel } from '@langchain/core/language_models/chat_models'
+import { AIMessageChunk } from '@langchain/core/messages'
+import { ChatGenerationChunk } from '@langchain/core/outputs'
+import { ToolMessage } from 'langchain'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { AgentService } from '../../src/main/agent/service'
+import { gitTools } from '../../src/main/agent/git-tools'
+import { EXPLORER, onlyTools, READ_TOOLS, REVIEWER } from '../../src/main/agent/subagents'
+import type { AgentEvent } from '../../src/shared/events'
+
+type Chunk = ConstructorParameters<typeof AIMessageChunk>[0]
+/** Calls `task` for the named sub-agent on the first model call, then answers; remembers the tools each binding offered. */
+class Recorder extends BaseChatModel {
+  bindings: string[][] = []
+  calls = 0
+  constructor(private sub: string) {
+    super({})
+  }
+  _llmType() {
+    return 'recorder'
+  }
+  bindTools(tools: { name?: string; function?: { name: string } }[]) {
+    this.root.bindings.push(tools.map((t) => t.name ?? t.function?.name ?? '?'))
+    const copy = Object.create(this) as Recorder
+    return copy as any
+  }
+  private next(): Chunk[] {
+    const n = this.root.calls++
+    if (n === 0) return [{ content: '', tool_call_chunks: [{ id: 't1', name: 'task', args: JSON.stringify({ description: 'where is auth handled', subagent_type: this.sub }), index: 0 }] }]
+    return [{ content: 'ok' }]
+  }
+  private get root(): Recorder {
+    return Object.getPrototypeOf(this) === Recorder.prototype ? this : (Object.getPrototypeOf(this) as Recorder)
+  }
+  async _generate(): Promise<any> {
+    return { generations: [{ message: new AIMessageChunk({ content: 'ok' }), text: 'ok' }] }
+  }
+  async *_streamResponseChunks(): AsyncGenerator<ChatGenerationChunk> {
+    for (const c of this.next()) yield new ChatGenerationChunk({ text: typeof (c as any).content === 'string' ? (c as any).content : '', message: new AIMessageChunk(c) })
+  }
+}
+
+async function offeredTo(sub: string): Promise<string[]> {
+  const model = new Recorder(sub)
+  const svc = new AgentService({ resolveModel: () => model as any, tools: () => gitTools() as any })
+  const events: AgentEvent[] = []
+  await svc.send({ threadId: 'T', workspace: mkdtempSync(join(tmpdir(), 'sub-')), model: 'x', permission: 'auto', mode: 'code' } as any, 'go', (e) => events.push(e))
+  // The first binding is the main agent's tool list, the second is the sub-agent's.
+  assert.ok(model.bindings.length >= 2, `the sub-agent ran (${model.bindings.length} bindings)`)
+  assert.ok(model.bindings[0].includes('write_file') && model.bindings[0].includes('task'), 'the main agent has the writing tools, so the limit below means something')
+  return model.bindings[1]
+}
+
+test('the explorer and reviewer see only reading tools, though the framework would give them the file and shell tools', async () => {
+  for (const sub of [EXPLORER.name, REVIEWER.name]) {
+    const tools = await offeredTo(sub)
+    assert.ok(tools.includes('read_file') && tools.includes('git_diff'), `${sub}: ${tools.join(',')}`)
+    for (const bad of ['write_file', 'edit_file', 'execute', 'task', 'write_todos']) assert.ok(!tools.includes(bad), `${sub} must not get ${bad}`)
+    assert.ok(tools.every((t) => READ_TOOLS.includes(t)), `${sub}: ${tools.join(',')}`)
+  }
+})
+
+test('a call to a tool outside the list is refused with a message', async () => {
+  const mw: any = onlyTools(['read_file'])
+  let ran = 0
+  const r = await mw.wrapToolCall({ toolCall: { id: 'c', name: 'write_file', args: {} } }, async () => (ran++, new ToolMessage({ content: 'wrote', tool_call_id: 'c' })))
+  assert.equal(ran, 0)
+  assert.equal(r.status, 'error')
+  assert.match(String(r.content), /not available to you/)
+  assert.equal((await mw.wrapToolCall({ toolCall: { id: 'c', name: 'read_file', args: {} } }, async () => new ToolMessage({ content: 'ok', tool_call_id: 'c' }))).content, 'ok')
+})

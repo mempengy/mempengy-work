@@ -125,12 +125,12 @@ app.whenReady().then(async () => {
   mcpManager = mcp
   jobs = jobMgr
   /** A worker is a code chat of its own, working in its worktree. It is started on its task straight away. */
-  const startWorker = (parent: string, name: string, wt: { branch: string; path: string; baseCommit: string }, task: string): string => {
+  const startWorker = (parent: string, name: string, wt: { branch: string; path: string; baseCommit: string; deps: boolean }, task: string): string => {
     const p = threads!.get(parent)
     if (!p) throw new Error('The chat that started this worker is gone.')
     const child = threads!.create(null, settings.modelFor('code'), `Worker · ${name}`, p.projectId, parent, p.workspaceId, 'code')
-    workers.register({ threadId: child.id, parentThreadId: parent, name, ...wt })
-    runs.start(child.id, workerBrief(name, wt.branch, task))
+    workers.register({ threadId: child.id, parentThreadId: parent, name, branch: wt.branch, path: wt.path, baseCommit: wt.baseCommit })
+    runs.start(child.id, workerBrief(name, wt.branch, task, wt.deps))
     return child.id
   }
   const rootOfThread = (t: string) => { try { return projects.rootOf(t) } catch { return null } }

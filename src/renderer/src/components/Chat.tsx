@@ -22,6 +22,7 @@ import { ThinkingRow } from './chat/ThinkingRow'
 import { AskPanel } from './chat/ask'
 import { RewindDialog } from './chat/RewindDialog'
 import { GitBadge } from './chat/GitBadge'
+import { WorkersWaiting } from './rightpane/WorkersSection'
 import { CHIP, ContextMeter, ModelPicker, PermissionPicker, PlanToggle, Setup } from './chat/composer-parts'
 
 interface Command {
@@ -172,6 +173,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
         </Tip>
         <span key={title} class={cn('min-w-0 truncate font-medium', titleChanged && 'enter-soft')}>{title}</span>
         {curThread?.mode === 'code' && curThread.id && <GitBadge key={curThread.id} threadId={curThread.id} />}
+        {curThread?.mode === 'code' && curThread.id && <WorkersWaiting key={`w-${curThread.id}`} threadId={curThread.id} />}
         {curThread?.parentId && (
           parentThread ? (
             <Tip label={`Open parent chat: ${parentThread.title}`}>
