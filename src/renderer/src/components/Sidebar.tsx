@@ -245,10 +245,12 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
 
           <Menu>
             <MenuTrigger asChild>
-              <button class="mx-3 mt-4 flex items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-accent data-[state=open]:bg-accent">
-                <Layers size={14} class="shrink-0 text-primary" />
-                <span class="flex-1 truncate font-medium">{activeWs?.name ?? 'Workspace'}</span>
-                <ChevronDown size={13} class="shrink-0 text-muted-foreground" />
+              <button class="workspace-selector mx-3 mt-4 flex text-left">
+                <span class="workspace-selector-surface flex w-full items-center gap-2 rounded-md px-2 py-1.5">
+                  <Layers size={14} class="shrink-0 text-primary" />
+                  <span class="flex-1 truncate font-medium">{activeWs?.name ?? 'Workspace'}</span>
+                  <ChevronDown size={13} class="shrink-0 text-muted-foreground" />
+                </span>
               </button>
             </MenuTrigger>
             <MenuContent class="w-60">

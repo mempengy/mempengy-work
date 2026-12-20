@@ -71,7 +71,7 @@ export function OpenMenu({ id, browserTabId }: { id: string; browserTabId?: stri
           <Plus size={14} />
         </Button>
       </MenuTrigger>
-      <MenuContent class="w-72">
+      <MenuContent align="end" class="w-72">
         <MenuLabel>Documents</MenuLabel>
         {docs.length === 0 && <div class="px-2 py-1.5 text-xs text-muted-foreground">None yet. Ask Mempengy to write one.</div>}
         {docs.map((d) => (

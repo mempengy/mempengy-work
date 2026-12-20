@@ -188,6 +188,11 @@ body {
 }
 button { transition: background-color 0.15s, color 0.15s, transform 0.15s var(--ease), opacity 0.15s; }
 button:active:not(:disabled) { transform: scale(0.97); }
+.workspace-selector:active:not(:disabled) { transform: none; }
+.workspace-selector-surface { transition: transform 0.15s var(--ease); }
+.workspace-selector:active:not(:disabled) .workspace-selector-surface { transform: scale(0.97); }
+.workspace-selector:hover .workspace-selector-surface,
+.workspace-selector[data-state='open'] .workspace-selector-surface { background-color: var(--color-accent); }
 .scroll-y { overflow-y: auto; overscroll-behavior: contain; will-change: scroll-position; }
 
 @media (prefers-reduced-motion: reduce) {
