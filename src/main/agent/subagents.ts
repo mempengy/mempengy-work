@@ -20,6 +20,23 @@ export function onlyTools(allowed: readonly string[]) {
   })
 }
 
+/**
+ * Hides tools from an agent and refuses a call to one anyway. Used to keep the framework's own `grep` and `glob` away from code chats:
+ * `grep` matches plain text only (a regular expression finds nothing, with no error) and neither skips ignored folders, so they
+ * return false "no matches" and thousands of lines from build output. `search` and `find_files` do the same job properly.
+ */
+export function withoutTools(hidden: readonly string[], instead: string) {
+  const no = new Set(hidden)
+  return createMiddleware({
+    name: 'withoutTools',
+    wrapModelCall: (request, handler) => handler({ ...request, tools: request.tools.filter((t) => !no.has((t as { name?: string }).name ?? '')) }),
+    wrapToolCall: (request, handler) =>
+      no.has(request.toolCall.name)
+        ? new ToolMessage({ content: `${request.toolCall.name} is not available here. ${instead}`, tool_call_id: request.toolCall.id ?? randomUUID(), name: request.toolCall.name, status: 'error' })
+        : handler(request)
+  })
+}
+
 /** Reads and searches the code to answer one question, so the files it read stay out of the main agent's context. */
 export const EXPLORER = {
   name: 'explorer',

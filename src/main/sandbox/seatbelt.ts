@@ -1,6 +1,7 @@
 import { existsSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { withJavaTmp } from './java-tmp'
 import { executeShellCommand, spawnShellHandle } from './local'
 import type { ExecRequest, ExecResult, SandboxHandle, SandboxPolicy, SandboxProvider } from './types'
 
@@ -88,7 +89,7 @@ export class SeatbeltProvider implements SandboxProvider {
     }
     const tmp = makeSandboxTmp()
     const profile = buildSeatbeltProfile(policy, tmp.dir)
-    const env = { ...req.env, TMPDIR: tmp.dir }
+    const env = withJavaTmp(req.command, { ...req.env, TMPDIR: tmp.dir }, tmp.dir)
     return executeShellCommand({ file: SANDBOX_EXEC, args: ['-p', profile, '/bin/sh', '-c', req.command], req: { ...req, env }, sandboxed: true, policy, onCleanup: tmp.cleanup })
   }
 
@@ -96,7 +97,7 @@ export class SeatbeltProvider implements SandboxProvider {
     if (!this.isAvailable()) throw new Error('macOS sandbox-exec is unavailable on this system.')
     const tmp = makeSandboxTmp()
     const profile = buildSeatbeltProfile(policy, tmp.dir)
-    const env = { ...req.env, TMPDIR: tmp.dir }
+    const env = withJavaTmp(req.command, { ...req.env, TMPDIR: tmp.dir }, tmp.dir)
     return spawnShellHandle({ file: SANDBOX_EXEC, args: ['-p', profile, '/bin/sh', '-c', req.command], req: { ...req, env }, sandboxed: true, policy, onCleanup: tmp.cleanup })
   }
 }

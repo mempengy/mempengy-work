@@ -41,11 +41,11 @@ export function searchTools(search: SearchService) {
       }
     ),
     tool(
-      async (input: { glob?: string; path?: string; limit?: number }, cfg: any): Promise<string> => {
+      async (input: { glob?: string; pattern?: string; path?: string; limit?: number }, cfg: any): Promise<string> => {
         try {
           const { workspace, path } = scope(cfg, input.path)
           const backend = await search.backend()
-          const r = await backend.files(workspace, { glob: input.glob, path, limit: input.limit })
+          const r = await backend.files(workspace, { glob: input.glob ?? input.pattern, path, limit: input.limit })
           if (!r.files.length) return 'No files found.'
           return `${r.files.join('\n')}${r.truncated ? `\n\n[Listing truncated at ${r.files.length} files: narrow the glob or path]` : ''}`
         } catch (e) {
@@ -57,6 +57,7 @@ export function searchTools(search: SearchService) {
         description: 'List files in the workspace by glob (e.g. "**/*.test.ts" or "package.json"), skipping .git, node_modules and anything in .gitignore. Paths are relative to the workspace.',
         schema: z.object({
           glob: z.string().optional().describe('Glob to match file paths. Omit to list everything (capped).'),
+          pattern: z.string().optional().describe('The same as glob; use glob.'),
           path: z.string().optional().describe('Folder to list, relative to the workspace.'),
           limit: z.number().int().min(1).max(500).optional()
         })

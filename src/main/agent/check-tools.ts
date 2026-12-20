@@ -1,6 +1,8 @@
 import { tool } from 'langchain'
 import { z } from 'zod'
 import { detectChecks, type Check } from '../checks/detect'
+import { javaHomeFor } from '../checks/java'
+import { JVM_COMMAND } from '../sandbox/java-tmp'
 import { parseFailures, tailLines } from '../checks/parse'
 import { scrubbedEnv, type ExecResult, type SandboxSettings } from '../sandbox'
 import { blockedHintMessage } from './shell-tools'
@@ -16,17 +18,40 @@ export interface CheckToolDeps {
 
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)}s`
 
+const quote = (v: string) => `'${v.replace(/'/g, `'\\''`)}'`
+
+/**
+ * The command with its environment set. A check that starts a JVM runs on the JDK the project asks for (its .sdkmanrc, pom, Gradle
+ * file or CI image) when one is installed: the machine's default may be newer than the project supports (Lombok fails to compile
+ * under Java 26, for one). A JAVA_HOME the user set in .pengy/checks.json wins.
+ */
+export function withCheckEnv(check: Check, cwd: string, dirs?: string[]): { command: string; note: string } {
+  const env = { ...check.env }
+  let note = ''
+  if (!env.JAVA_HOME && JVM_COMMAND.test(check.command)) {
+    const jdk = javaHomeFor(cwd, dirs)
+    if (jdk) {
+      env.JAVA_HOME = jdk.home
+      env.PATH = `${jdk.home}/bin:$PATH`
+      note = ` (JDK ${jdk.major}, ${jdk.home})`
+    }
+  }
+  const lines = Object.entries(env).map(([k, v]) => (k === 'PATH' && v.includes('$PATH') ? `export PATH="${v.replace(/(["\\`])/g, '\\$1').replace('\\$PATH', '$PATH')}"` : `export ${k}=${quote(v)}`))
+  return { command: lines.length ? `${lines.join('\n')}\n${check.command}` : check.command, note }
+}
+
 /** Runs one check and describes it for the model: pass or fail, and for a failure what went wrong. */
 export async function runCheck(deps: CheckToolDeps, check: Check, cwd: string): Promise<{ ok: boolean; summary: string; detail: string }> {
   const started = Date.now()
-  const r = await deps.sandboxManager.execute({ command: check.command, cwd, env: scrubbedEnv(), timeoutSec: CHECK_TIMEOUT_SEC }, cwd, deps.getSandboxSettings(), {})
+  const run = withCheckEnv(check, cwd)
+  const r = await deps.sandboxManager.execute({ command: run.command, cwd, env: scrubbedEnv(), timeoutSec: CHECK_TIMEOUT_SEC }, cwd, deps.getSandboxSettings(), {})
   const took = seconds(Date.now() - started)
   const timedOut = r.exitCode === null
   if (r.exitCode === 0) return { ok: true, summary: `✔ ${check.name} (${took})`, detail: '' }
   const failures = parseFailures(r.output)
   const why = timedOut ? `timed out or was stopped after ${took}` : `exit ${r.exitCode}`
   const body = failures.length ? `${failures.join('\n')}${failures.length >= 30 ? '\n[first 30 shown]' : ''}` : `(no known error format; last lines of output)\n${tailLines(r.output)}`
-  return { ok: false, summary: `✖ ${check.name} (${took}, ${why})`, detail: `--- ${check.name}: ${check.command}\n${body}${blockedHintMessage(r.blockedHint)}` }
+  return { ok: false, summary: `✖ ${check.name} (${took}, ${why})`, detail: `--- ${check.name}: ${check.command}${run.note}\n${body}${blockedHintMessage(r.blockedHint, failures.length > 0)}` }
 }
 
 /** `run_checks`: runs the project's own type check, lint and tests in the sandbox and reports what failed. */

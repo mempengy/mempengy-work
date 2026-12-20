@@ -12,7 +12,8 @@ import { interruptFor } from './permissions'
 import { toolsForMode } from './modes'
 import { planGuard } from './plan-mode'
 import { toolNudges } from './nudges'
-import { EXPLORER, onlyTools, READ_TOOLS, REVIEWER } from './subagents'
+import { EXPLORER, onlyTools, READ_TOOLS, REVIEWER, withoutTools } from './subagents'
+import { ignoredArguments } from './arg-check'
 import { diagnosticsMiddleware, type DiagnosticsDeps } from './diagnostics-middleware'
 import { codingPrompt, RESEARCHER, systemPrompt } from './prompts'
 import { streamSummaries } from './summaries'
@@ -84,12 +85,16 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
     permissions: [{ operations: ['write'], paths: ['/.git/**'], mode: 'deny' }],
     checkpointer: b.checkpointer,
     middleware: [
+      // Says which arguments a tool dropped because it does not declare them.
+      ignoredArguments(),
+      // Code chats find things with search and find_files; the framework's grep (plain text only) and glob (no ignore rules) mislead.
+      ...(mode === 'code' ? [withoutTools(['grep', 'glob'], 'Use search (a regular expression, skipping ignored folders) to look inside files and find_files to list files by name.')] : []),
+      // A short tip when bash is used for something a dedicated tool does better (git reads, finding code). Outside the plan guard, so a refusal carries it too.
+      ...(mode === 'code' ? [toolNudges()] : []),
       // createDeepAgent does not add this itself (deepagents 1.17.3 only does for Codex profiles), so write_todos needs it here.
       todoListMiddleware(),
       // Code chats can be put in plan mode: the guard refuses changes while the chat's flag is on.
       ...(mode === 'code' && b.isPlanning ? [planGuard(b.isPlanning)] : []),
-      // A short tip when bash is used for something a dedicated tool does better (git reads, finding code).
-      ...(mode === 'code' ? [toolNudges()] : []),
       // Edited source files are checked in the sandbox, only where the chat may run commands without asking.
       ...(mode === 'code' && b.diagnostics ? [diagnosticsMiddleware({ ...b.diagnostics, allowed: (id) => b.permission !== 'ask' || !!b.allowedCommands?.(id).includes('run_checks') })] : []),
       // Same name as the built-in one, so this replaces it with limits that fit the model.

@@ -3,6 +3,7 @@ import { interrupt } from '@langchain/langgraph'
 import { createMiddleware, ToolMessage, tool } from 'langchain'
 import { z } from 'zod'
 import type { AskAnswer } from '../../shared/events'
+import { readOnlyCommand } from './read-only-shell'
 
 /** Tools that change something: files, commands, checks (which run project scripts) and Office files. Plan mode refuses them. */
 export const CHANGES_THINGS = new Set(['write_file', 'edit_file', 'multi_edit', 'bash', 'bash_start', 'bash_kill', 'run_checks', 'git_add', 'git_commit', 'git_switch', 'spawn_worker', 'worker_merge', 'worker_discard', 'write_docx', 'write_xlsx', 'propose_instructions'])
@@ -11,7 +12,10 @@ export const APPROVE = 'Approve and start'
 export const KEEP_PLANNING = 'Keep planning'
 
 export const PLAN_REFUSAL =
-  'Plan mode is on, so nothing can be changed yet. Look around with the read-only tools (read_file, ls, glob, search, find_files, symbols, definition, references, the git_ tools, the web), write your plan as a message to the user (what you will change, in which files, in what order, how you will check it, and any risks or open questions), then call exit_plan to ask for approval. You may keep notes or a design doc in an artifact.'
+  'Plan mode is on, so nothing can be changed yet. Look around with the read-only tools (read_file, ls, search, find_files, the git_ tools, read-only shell commands such as ls, cat and git log, the web), write your plan as a message to the user (what you will change, in which files, in what order, how you will check it, and any risks or open questions), then call exit_plan to ask for approval. You may keep notes or a design doc in an artifact.'
+
+/** The refusal for a shell command in plan mode: what in it is not allowed, and the tool to use instead. */
+export const bashRefusal = (reason: string, use?: string) => `Plan mode is on, and this command is not read-only: ${reason}. ${use ? `${use} ` : ''}Plain reads work in bash (ls, cat, head, tail, wc, grep, find without -exec, git status, diff, log, show, blame), alone or joined with ; && || or |. Write your plan as a message to the user, then call exit_plan to ask for approval.`
 
 /** A note added to each message while plan mode is on, so the agent knows without having to hit a refusal first. */
 export const PLAN_NOTE = '[Mempengy] Plan mode is on for this chat: do not change anything yet. Explore with read-only tools, write the plan as a message, then call exit_plan to ask the user to approve it.'
@@ -27,6 +31,11 @@ export function planGuard(isPlanning: (threadId: string) => boolean) {
     name: 'planGuard',
     wrapToolCall: async (request, handler) => {
       const id = threadOf(request.runtime as never)
+      if (id && request.toolCall.name === 'bash' && isPlanning(id)) {
+        const verdict = readOnlyCommand(String((request.toolCall.args as { command?: unknown } | undefined)?.command ?? ''))
+        if (verdict.ok) return handler(request)
+        return new ToolMessage({ content: bashRefusal(verdict.reason, verdict.use), tool_call_id: request.toolCall.id ?? randomUUID(), name: request.toolCall.name, status: 'error' })
+      }
       if (id && CHANGES_THINGS.has(request.toolCall.name) && isPlanning(id)) return new ToolMessage({ content: PLAN_REFUSAL, tool_call_id: request.toolCall.id ?? randomUUID(), name: request.toolCall.name, status: 'error' })
       return handler(request)
     }

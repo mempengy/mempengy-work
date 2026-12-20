@@ -23,8 +23,10 @@ export function withChatNetwork<T extends ShellCommandArgs>(threadId: string | u
   return sandbox.enabled && !sandbox.network && !args.unsandboxed && chatNetworkAllowed(threadId) ? { ...args, network: true } : args
 }
 
-export function blockedHintMessage(hint: BlockedHint | undefined): string {
+export function blockedHintMessage(hint: BlockedHint | undefined, explained = false): string {
   if (hint === 'network') return '\n[Blocked by sandbox: network access is disabled. If this command needs network access, retry with network: true (the user may be asked to approve it).]'
+  // The output also holds recognized errors (compile or test failures): the words "Operation not permitted" may be unrelated noise, so do not tell the model the sandbox is the cause.
+  if (hint === 'filesystem' && explained) return '\n[Some output said "Operation not permitted". If the failures above do not explain the result, the sandbox may have blocked something; retry with unsandboxed: true only then (the user may be asked to approve it).]'
   if (hint === 'filesystem') return '\n[Blocked by sandbox: access outside the workspace or to protected files is not permitted. Work inside the workspace, or retry with unsandboxed: true (the user may be asked to approve it).]'
   if (hint === 'sandbox') return '\n[Sandbox error: check sandbox settings or retry with unsandboxed: true (the user may be asked to approve it).]'
   return ''

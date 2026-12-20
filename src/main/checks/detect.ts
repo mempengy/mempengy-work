@@ -5,6 +5,8 @@ import { join } from 'node:path'
 export interface Check {
   name: string
   command: string
+  /** Environment variables for the command, from `.pengy/checks.json`. */
+  env?: Record<string, string>
 }
 
 const read = (root: string, file: string): string | null => {
@@ -17,14 +19,31 @@ const read = (root: string, file: string): string | null => {
 
 const has = (root: string, file: string) => existsSync(join(root, file))
 
-/** The user's own list, from `.pengy/checks.json` in the project: `{ "checks": [{ "name": "test", "command": "make test" }] }`. */
+const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/
+const cleanEnv = (value: unknown): Record<string, string> | undefined => {
+  if (!value || typeof value !== 'object') return undefined
+  const entries = Object.entries(value as Record<string, unknown>).filter(([k, v]) => ENV_NAME.test(k) && typeof v === 'string')
+  return entries.length ? (Object.fromEntries(entries) as Record<string, string>) : undefined
+}
+
+/**
+ * The user's own list, from `.pengy/checks.json` in the project: `{ "env": { "JAVA_HOME": "/path" }, "checks": [{ "name": "test", "command": "make test", "env": { ... } }] }`.
+ * `env` at the top applies to every check; a check's own `env` wins.
+ */
 function configured(root: string): Check[] | null {
   const text = read(root, '.pengy/checks.json')
   if (!text) return null
   try {
-    const list = (JSON.parse(text) as { checks?: unknown }).checks
+    const file = JSON.parse(text) as { checks?: unknown; env?: unknown }
+    const list = file.checks
     if (!Array.isArray(list)) return null
-    const checks = list.filter((c): c is Check => !!c && typeof (c as Check).name === 'string' && typeof (c as Check).command === 'string' && !!(c as Check).command.trim()).map((c) => ({ name: c.name.trim(), command: c.command.trim() }))
+    const shared = cleanEnv(file.env)
+    const checks = list
+      .filter((c): c is Check => !!c && typeof (c as Check).name === 'string' && typeof (c as Check).command === 'string' && !!(c as Check).command.trim())
+      .map((c) => {
+        const env = { ...shared, ...cleanEnv(c.env) }
+        return { name: c.name.trim(), command: c.command.trim(), ...(Object.keys(env).length ? { env } : {}) }
+      })
     return checks
   } catch {
     return null
