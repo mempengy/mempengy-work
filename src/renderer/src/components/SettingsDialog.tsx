@@ -108,32 +108,34 @@ export function PluginsWorkspace() {
   return (
     <main class="flex min-w-0 flex-1 flex-col bg-background">
       <div class="drag h-12 shrink-0" />
-      <div class="mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col px-8">
-        <div class="mb-4 flex shrink-0 items-center gap-3">
-          <div class="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary"><Puzzle size={17} /></div>
-          <div>
-            <h1 class="text-lg font-semibold tracking-tight">Plugins</h1>
-            <p class="mt-0.5 text-[13px] text-muted-foreground">Discover and manage skills, connectors, and plugin bundles.</p>
+      <div class="scroll-y min-h-0 flex-1">
+        <div class="mx-auto flex min-h-full w-full max-w-5xl flex-col px-8">
+          <div class="mb-4 flex shrink-0 items-center gap-3">
+            <div class="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary"><Puzzle size={17} /></div>
+            <div>
+              <h1 class="text-lg font-semibold tracking-tight">Plugins</h1>
+              <p class="mt-0.5 text-[13px] text-muted-foreground">Discover and manage skills, connectors, and plugin bundles.</p>
+            </div>
           </div>
-        </div>
-        <Tabs value={section} onValueChange={(value) => (pluginSection.value = value as PluginSection)} class="flex min-h-0 flex-1 flex-col">
-          <TabsList aria-label="Plugin sections" class="w-fit shrink-0">
+          <Tabs value={section} onValueChange={(value) => (pluginSection.value = value as PluginSection)} class="flex flex-col">
+            <TabsList aria-label="Plugin sections" class="w-fit shrink-0">
+              {sections.map((s) => (
+                <TabsTrigger key={s.id} value={s.id}>
+                  <s.icon size={14} /> {s.label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
             {sections.map((s) => (
-              <TabsTrigger key={s.id} value={s.id}>
-                <s.icon size={14} /> {s.label}
-              </TabsTrigger>
+              <TabsContent key={s.id} value={s.id} class="py-5">
+                <div class="mb-4">
+                  <h2 class="text-[15px] font-semibold">{s.label}</h2>
+                  <p class="mt-0.5 text-xs text-muted-foreground">{s.description}</p>
+                </div>
+                {s.id === 'discover' || s.id === 'installed' ? <Plugins tab={s.id} onTabChange={(tab) => (pluginSection.value = tab)} /> : s.id === 'connectors' ? <Connectors /> : <Skills />}
+              </TabsContent>
             ))}
-          </TabsList>
-          {sections.map((s) => (
-            <TabsContent key={s.id} value={s.id} class="scroll-y min-h-0 flex-1 py-5">
-              <div class="mb-4">
-                <h2 class="text-[15px] font-semibold">{s.label}</h2>
-                <p class="mt-0.5 text-xs text-muted-foreground">{s.description}</p>
-              </div>
-              {s.id === 'discover' || s.id === 'installed' ? <Plugins tab={s.id} onTabChange={(tab) => (pluginSection.value = tab)} /> : s.id === 'connectors' ? <Connectors /> : <Skills />}
-            </TabsContent>
-          ))}
-        </Tabs>
+          </Tabs>
+        </div>
       </div>
     </main>
   )
