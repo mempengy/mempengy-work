@@ -1,6 +1,9 @@
 import { FilesystemBackend } from 'deepagents'
 import { resolve } from 'node:path'
+import { inGitDir } from '../../shared/sensitive-paths'
 import { noteFile, staleMessage } from './file-stamps'
+
+const GIT_REFUSAL = (p: string) => `'${p}' is inside .git, which the file tools never write. Use the git tools to read history.`
 
 /**
  * The workspace file backend with one more rule: an edit or an overwrite of a file that changed since the agent last read it
@@ -25,6 +28,7 @@ export class GuardedFilesystemBackend extends FilesystemBackend {
   }
 
   async edit(filePath: string, oldString: string, newString: string, replaceAll?: boolean) {
+    if (inGitDir(filePath)) return { error: GIT_REFUSAL(filePath) }
     const stale = staleMessage(this.real(filePath), filePath)
     if (stale) return { error: stale }
     const out = await super.edit(filePath, oldString, newString, replaceAll)
@@ -33,6 +37,7 @@ export class GuardedFilesystemBackend extends FilesystemBackend {
   }
 
   async write(filePath: string, content: string) {
+    if (inGitDir(filePath)) return { error: GIT_REFUSAL(filePath) }
     const stale = staleMessage(this.real(filePath), filePath)
     if (stale) return { error: stale }
     const out = await super.write(filePath, content)

@@ -1,5 +1,6 @@
 import type { PermissionMode, SandboxConfig } from '../../shared/events'
 import { commandAllowed } from '../../shared/command-allow'
+import { sensitivePath } from '../../shared/sensitive-paths'
 import { chatNetworkAllowed } from './chat-network'
 
 const REVIEW = { allowedDecisions: ['approve', 'edit', 'reject'] as ('approve' | 'edit' | 'reject')[] }
@@ -13,7 +14,7 @@ function threadOf(request: ShellRequest): string | undefined {
 
 /** What the approval middleware hands a `when` predicate: the call, and the runtime it runs in. */
 interface ShellRequest {
-  toolCall?: { name?: string; args?: { command?: string; network?: boolean; unsandboxed?: boolean } }
+  toolCall?: { name?: string; args?: { command?: string; network?: boolean; unsandboxed?: boolean; file_path?: string; path?: string } }
   runtime?: { configurable?: { thread_id?: unknown }; config?: { configurable?: { thread_id?: unknown } } }
 }
 
@@ -37,7 +38,9 @@ export function interruptFor(mode: PermissionMode, external: string[] = [], sand
   // A note is kept across chats, so it waits too: text from a web page must not be able to plant one silently.
   if (mode === 'edits') {
     const shell = { ...REVIEW, when: (request: ShellRequest) => shellNeedsApproval(sandbox, request?.toolCall?.args ?? {}, threadOf(request)) }
-    return { bash: shell, bash_start: shell, run_checks: shell, memory_save: REVIEW, ...ext }
+    // File edits run on their own, except into files that later run as commands or hold secrets.
+    const file = { ...REVIEW, when: (request: ShellRequest) => sensitivePath(request?.toolCall?.args?.file_path ?? request?.toolCall?.args?.path) }
+    return { bash: shell, bash_start: shell, run_checks: shell, write_file: file, edit_file: file, multi_edit: file, memory_save: REVIEW, ...ext }
   }
   // A command the user chose to always allow in this project runs without asking, as long as the sandbox is on.
   const unlessAllowed = (tool: string): Review => ({ ...REVIEW, when: (request: ShellRequest) => !(sandbox.enabled && commandAllowed(tool, request?.toolCall?.args, allowed(threadOf(request)))) })
