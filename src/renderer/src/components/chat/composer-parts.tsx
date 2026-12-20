@@ -1,4 +1,4 @@
-import { Check, ChevronDown, Info, TriangleAlert } from 'lucide-preact'
+import { Check, ChevronDown, Info, Shield, TriangleAlert } from 'lucide-preact'
 import { PERMISSION_MODES } from '../../../../shared/events'
 import { settings, settingsOpen, settingsTab, updateSettings } from '@/state'
 import { cn } from '@/lib/utils'
@@ -61,9 +61,9 @@ export function PermissionPicker() {
   return (
     <Menu>
       <MenuTrigger asChild>
-        <Button variant="ghost" size="sm" class={cn(s.permissionMode === 'auto' && 'text-warning hover:text-warning')}>
-          {s.permissionMode === 'auto' && <TriangleAlert size={12} />}
-          {cur.label} <ChevronDown size={12} />
+        <Button variant="ghost" size="sm" aria-label={`Permissions: ${cur.label}`} title={cur.label} class={cn('min-w-0 shrink', s.permissionMode === 'auto' && 'text-warning hover:text-warning')}>
+          {s.permissionMode === 'auto' ? <TriangleAlert size={12} class="shrink-0" /> : <Shield size={12} class="hidden shrink-0 @max-md:block" />}
+          <span class="truncate @max-md:hidden">{cur.label}</span> <ChevronDown size={12} class="shrink-0" />
         </Button>
       </MenuTrigger>
       <MenuContent side="top" class="w-72">

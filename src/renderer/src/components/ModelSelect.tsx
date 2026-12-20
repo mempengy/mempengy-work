@@ -27,7 +27,7 @@ export function ModelSelect({ variant }: { variant: 'toolbar' | 'field' }) {
     }}>
       <PopoverTrigger asChild>
         {variant === 'toolbar' ? (
-          <Button variant="ghost" size="sm" class="max-w-52">
+          <Button variant="ghost" size="sm" class="min-w-0 max-w-52 shrink @max-md:max-w-28">
             <span class="truncate">{label(active)}</span> <ChevronDown size={12} />
           </Button>
         ) : (

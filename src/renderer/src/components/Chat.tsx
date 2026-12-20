@@ -322,7 +322,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
         {pendingAsk && <AskPanel key={pendingAsk.callId} b={pendingAsk} />}
         <div
           data-attach-zone
-          class={cn('relative mx-auto max-w-3xl rounded-xl border bg-card shadow-sm transition-shadow focus-within:ring-2 focus-within:ring-ring', over && 'ring-2 ring-primary')}
+          class={cn('@container relative mx-auto max-w-3xl rounded-xl border bg-card shadow-sm transition-shadow focus-within:ring-2 focus-within:ring-ring', over && 'ring-2 ring-primary')}
           onDragOver={(e) => {
             if (!e.dataTransfer?.types.includes('Files')) return
             e.preventDefault()
@@ -446,20 +446,20 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
               }
             }}
           />
-          <div class="mt-3 flex items-center gap-1.5 px-2 pb-2">
+          <div class="mt-3 flex min-w-0 items-center gap-1.5 px-2 pb-2">
             <input ref={picker} type="file" multiple hidden onChange={(e) => {
               const el = e.target as HTMLInputElement
               void addFiles([...(el.files ?? [])])
               el.value = ''
             }} />
             <Tip label="Attach files or images">
-              <Button variant="ghost" size="icon" aria-label="Attach" onClick={() => picker.current?.click()}>
+              <Button variant="ghost" size="icon" class="shrink-0" aria-label="Attach" onClick={() => picker.current?.click()}>
                 <Paperclip size={14} />
               </Button>
             </Tip>
             <ModelPicker />
             <PermissionPicker />
-            <div class="ml-auto flex items-center gap-1.5">
+            <div class="ml-auto flex shrink-0 items-center gap-1.5">
               {st.usage && <ContextMeter used={st.usage.input} limit={st.usage.limit} onCompact={compactNow} disabled={running || blocked} />}
               {(running || blocked) && (draft.trim() || pending.value.length > 0) && (
                 <Button size="icon" class="rounded-full" onClick={submit} aria-label="Add to queue" title="Add to queue  Enter">
