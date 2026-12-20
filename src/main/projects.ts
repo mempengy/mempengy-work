@@ -179,8 +179,13 @@ export class ProjectStore {
     return current
   }
 
+  /** A chat that works somewhere else than its project folder (a worker in its worktree). Set once at startup. */
+  worktreeOf: (threadId: string) => string | null = () => null
+
   /** Where this chat's agent works: the project's linked folder, else the project's storage, else the chat's own scratch directory. */
   rootOf(threadId: string): string {
+    const worktree = this.worktreeOf(threadId)
+    if (worktree) return worktree
     const taskId = this.resourceThreadId(threadId)
     const p = this.projectOf(threadId)
     const mode = this.orm.select({ mode: threads.mode }).from(threads).where(eq(threads.id, taskId)).get()?.mode

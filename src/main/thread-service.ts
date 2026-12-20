@@ -22,6 +22,10 @@ export interface ThreadDeps {
   comments: Pick<CommentStore, 'copyThread'>
   /** Closes the chat's browser tabs. The browser may not exist yet. */
   closeBrowserTabs: (threadId: string) => void
+  /** The chats of the background workers this chat started. They go with it. */
+  workerChats?: (threadId: string) => string[]
+  /** The chat is being removed: clean up anything outside the database that belongs to it (a worker's worktree). */
+  onDelete?: (threadId: string) => Promise<void>
 }
 
 /** What a user message's position in a chat turns into: where to cut the saved transcript, and the agent state to cut it at. */
@@ -44,6 +48,8 @@ export class ThreadService {
   /** Removes a chat, its side chats, and everything that belonged to them. */
   async delete(id: string) {
     for (const { thread } of this.d.threads.sideChats(id)) await this.delete(thread.id)
+    for (const child of this.d.workerChats?.(id) ?? []) await this.delete(child)
+    await this.d.onDelete?.(id).catch(() => undefined)
     const { agent, jobs, tracker, projects, sessions, threads } = this.d
     agent.stop(id)
     jobs.killThread(id)

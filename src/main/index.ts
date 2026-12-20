@@ -30,6 +30,8 @@ import { editTools } from './agent/edit-tools'
 import { checkTools } from './agent/check-tools'
 import { gitTools, gitWriteTools } from './agent/git-tools'
 import { planTools } from './agent/plan-mode'
+import { workerBrief, workerTools } from './agent/worker-tools'
+import { WorkerStore } from './workers'
 import { searchTools } from './agent/search-tools'
 import { SearchService } from './search'
 import { JobManager } from './jobs'
@@ -106,6 +108,8 @@ app.whenReady().then(async () => {
   const artifacts = new ArtifactStore(threads.db)
   const comments = new CommentStore(threads.db)
   const projects = new ProjectStore(threads.db, dir)
+  const workers = new WorkerStore(threads.db, dir)
+  projects.worktreeOf = (id) => workers.pathOf(id)
   const attachments = new AttachmentStore(join(dir, 'attachments'))
   const plugins = new PluginManager(join(dir, 'plugins'))
   pluginManager = plugins
@@ -120,11 +124,20 @@ app.whenReady().then(async () => {
   const mcp = new McpManager(join(dir, 'mcp.json'), { cipher, open: (url) => void shell.openExternal(url), extra: () => plugins.connectors() })
   mcpManager = mcp
   jobs = jobMgr
+  /** A worker is a code chat of its own, working in its worktree. It is started on its task straight away. */
+  const startWorker = (parent: string, name: string, wt: { branch: string; path: string; baseCommit: string }, task: string): string => {
+    const p = threads!.get(parent)
+    if (!p) throw new Error('The chat that started this worker is gone.')
+    const child = threads!.create(null, settings.modelFor('code'), `Worker · ${name}`, p.projectId, parent, p.workspaceId, 'code')
+    workers.register({ threadId: child.id, parentThreadId: parent, name, ...wt })
+    runs.start(child.id, workerBrief(name, wt.branch, task))
+    return child.id
+  }
   const rootOfThread = (t: string) => { try { return projects.rootOf(t) } catch { return null } }
   const searchService = new SearchService()
   const agent = new AgentService({
     resolveModel: (id) => resolveModel(id, settings) as any,
-    tools: () => [...shellTools({ sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox, rootOf: rootOfThread }), ...browserTools(() => browser), ...artifactTools(artifacts, comments, (id) => threads?.resourceThreadId(id) ?? id), ...officeTools(artifacts, (id) => threads?.resourceThreadId(id) ?? id), ...askTools(), ...webTools(undefined, undefined, () => ({ provider: settings.searchProvider, apiKey: settings.getSearchKey(settings.searchProvider), searxngUrl: settings.searxngUrl })), ...documentTools(), ...searchTools(searchService), ...editTools(), ...gitTools(), ...gitWriteTools(), ...planTools({ isPlanning: (id) => !!threads?.get(id)?.plan, setPlanning: (id, on) => threads?.setPlan(id, on) }), ...checkTools({ sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox, rootOf: rootOfThread }), ...memoryTools(memory), ...jobTools(jobMgr, rootOfThread, { getSandboxSettings: () => settings.sandbox })],
+    tools: () => [...shellTools({ sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox, rootOf: rootOfThread }), ...browserTools(() => browser), ...artifactTools(artifacts, comments, (id) => threads?.resourceThreadId(id) ?? id), ...officeTools(artifacts, (id) => threads?.resourceThreadId(id) ?? id), ...askTools(), ...webTools(undefined, undefined, () => ({ provider: settings.searchProvider, apiKey: settings.getSearchKey(settings.searchProvider), searxngUrl: settings.searxngUrl })), ...documentTools(), ...searchTools(searchService), ...editTools(), ...gitTools(), ...gitWriteTools(), ...workerTools({ workers, rootOf: rootOfThread, stop: (id) => runs.stop(id), startChat: (parent, name, wt, task) => startWorker(parent, name, wt, task) }), ...planTools({ isPlanning: (id) => !!threads?.get(id)?.plan, setPlanning: (id, on) => threads?.setPlan(id, on) }), ...checkTools({ sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox, rootOf: rootOfThread }), ...memoryTools(memory), ...jobTools(jobMgr, rootOfThread, { getSandboxSettings: () => settings.sandbox })],
     checkpointer: new SqliteSaver(threads.db),
     spillDir: join(dir, 'spill'),
     contextOverrides: () => settings.contextLimits,
@@ -143,9 +156,17 @@ app.whenReady().then(async () => {
 
   const tracker = new ChangeTracker()
   const snapshots = new SnapshotStore(join(dir, 'snapshots'))
-  const runs = new RunCoordinator({ settings, threads, sessions, agent, attachments, jobs: jobMgr, projects, tracker, snapshots })
-  const threadService = new ThreadService({ threads, sessions, agent, jobs: jobMgr, tracker, projects, snapshots, artifacts, comments, closeBrowserTabs: (id) => browser?.closeThread(id) })
-  registerIpc({ settings, threads, artifacts, comments, attachments, agent, mcp, skills, plugins, memory, jobs: jobMgr, projects, sessions, runs, threadService, tracker, snapshots, getBrowser: () => browser })
+  const runs = new RunCoordinator({
+    settings, threads, sessions, agent, attachments, jobs: jobMgr, projects, tracker, snapshots, workers,
+    // A worker's run ended: save its work as a commit on its branch, and let the user know if they are elsewhere.
+    onTurnEnd: (id, outcome, text) =>
+      void workers.finish(id, outcome, text).then((w) => {
+        const win = BrowserWindow.getAllWindows()[0]
+        if (w && win && !win.isFocused() && Notification.isSupported()) new Notification({ title: `Worker ${outcome === 'done' ? 'finished' : outcome}`, body: w.name }).show()
+      })
+  })
+  const threadService = new ThreadService({ threads, sessions, agent, jobs: jobMgr, tracker, projects, snapshots, artifacts, comments, closeBrowserTabs: (id) => browser?.closeThread(id), workerChats: (id) => workers.list(id).map((w) => w.threadId), onDelete: async (id) => { const w = workers.get(id); if (w && w.status !== 'merged' && w.status !== 'discarded') await workers.remove(rootOfThread(w.parentThreadId) ?? '', w, 'discarded') } })
+  registerIpc({ settings, threads, artifacts, comments, attachments, agent, mcp, skills, plugins, memory, jobs: jobMgr, projects, sessions, runs, threadService, workers, tracker, snapshots, getBrowser: () => browser })
   // Every load re-asks the connected providers what they offer; an unreachable one keeps its stored list.
   void refreshStoredModels(settings)
   createWindow()

@@ -9,7 +9,7 @@ import { basename } from 'node:path'
 import { readFileSync, statSync } from 'node:fs'
 
 /** The `files` channels. */
-export const filesHandlers = ({ threads, artifacts, comments, rootIfAny, tracker, snapshots }: Deps) =>
+export const filesHandlers = ({ threads, artifacts, comments, rootIfAny, tracker, snapshots, workers }: Deps) =>
   ({
     'files:read': (_e, path, threadId) => {
       const root = rootIfAny(threadId)
@@ -39,6 +39,7 @@ export const filesHandlers = ({ threads, artifacts, comments, rootIfAny, tracker
       const taskId = threads.resourceThreadId(id)
       return root ? tracker.changes(taskId, root) : []
     },
+    'workers:list': (_e, id) => workers.info(id),
     'git:state': (_e, id) => {
       const root = rootIfAny(id)
       return root ? gitState(root) : null

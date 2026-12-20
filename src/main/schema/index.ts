@@ -63,6 +63,23 @@ export const sideChats = sqliteTable('side_chats', {
   quote: text().notNull()
 })
 
+/** A background worker: its own chat, working in its own git worktree on its own branch. */
+export const workers = sqliteTable('workers', {
+  threadId: text('thread_id').primaryKey().references(() => threads.id, { onDelete: 'cascade' }),
+  parentThreadId: text('parent_thread_id').notNull(),
+  name: text().notNull(),
+  branch: text().notNull(),
+  path: text().notNull(),
+  /** The commit the worktree started from, so its changes can be shown as base..branch. */
+  baseCommit: text('base_commit').notNull(),
+  /** running | done | failed | stopped | interrupted | merged | discarded */
+  status: text().notNull(),
+  summary: text().notNull().default(''),
+  /** Set when the parent has been told the worker finished. */
+  notified: integer({ mode: 'boolean' }).notNull().default(false),
+  createdAt: integer('created_at').notNull()
+})
+
 export const artifacts = sqliteTable(
   'artifacts',
   {

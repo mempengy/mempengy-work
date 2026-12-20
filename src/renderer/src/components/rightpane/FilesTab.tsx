@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils'
 import { api } from '@/api'
 import { DiffView } from './DiffView'
 import { ArtifactsSection } from './ArtifactsSection'
+import { WorkersSection } from './WorkersSection'
 import { changedCount, useGitState } from '../chat/GitBadge'
 
 /** A list of changed files; picking one shows its diff under it. */
@@ -52,6 +53,7 @@ export function FilesTab() {
   return (
     <div class="scroll-y h-full p-3">
       <ArtifactsSection />
+      {isCode && <WorkersSection />}
       {isCode && git && <ChangeList title={`Uncommitted on ${git.detached ? 'detached HEAD' : (git.branch ?? 'this branch')}`} changes={repo} empty={changedCount(git) ? 'Only binary or very large files changed.' : 'Working tree clean.'} />}
       {changes.length > 0 && <ChangeList title="Changed in this chat" changes={changes} />}
       <div class="px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{proj ? (baseName(proj.folderPath) ?? proj.name) : 'Chat files'}</div>

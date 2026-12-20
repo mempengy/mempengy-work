@@ -111,6 +111,9 @@ export type ThreadItem = { kind: 'user'; text: string; attachments?: Attachment[
 export interface FileNode { path: string; name: string; dir: boolean; depth: number }
 /** Where a project's git repository stands: the branch and how much is uncommitted. `null` for a folder that is not a repository. */
 export interface GitState { branch: string | null; detached: boolean; upstream: string | null; ahead: number; behind: number; staged: number; unstaged: number; untracked: number }
+export type WorkerStatus = 'running' | 'done' | 'failed' | 'stopped' | 'interrupted' | 'merged' | 'discarded'
+/** A background worker started from a code chat: its own chat, in its own git worktree and branch. */
+export interface WorkerInfo { threadId: string; name: string; branch: string; status: WorkerStatus; summary: string; createdAt: number }
 export interface FileChange { path: string; status: 'A' | 'M' | 'D'; before: string; after: string }
 /** What rewinding with files would do: each file as it would end up (A comes back, D is deleted, M is overwritten). `recorded` is false for a message sent before file changes were kept. */
 export interface RewindPreview { recorded: boolean; files: { path: string; status: 'A' | 'M' | 'D' }[] }
@@ -220,6 +223,8 @@ export interface IpcInvoke {
   'files:reveal': (path: string, threadId?: string) => void
   'files:changes': (threadId: string) => FileChange[]
   /** The branch and uncommitted counts of the chat's project folder, or null when it is not a git repository. */
+  /** The background workers started from this chat, newest first. */
+  'workers:list': (threadId: string) => WorkerInfo[]
   'git:state': (threadId: string) => GitState | null
   /** Every uncommitted change in the chat's project folder against HEAD, as text diffs (binary and very large files are left out). */
   'git:changes': (threadId: string) => FileChange[]

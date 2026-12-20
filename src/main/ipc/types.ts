@@ -18,6 +18,7 @@ import type { Settings } from '../settings'
 import type { SkillStore } from '../skills'
 import type { SnapshotStore } from '../snapshots'
 import type { ThreadService } from '../thread-service'
+import type { WorkerStore } from '../workers'
 import type { WebContents } from 'electron'
 
 /** What the handlers work with. Each domain's file takes what it needs from here. */
@@ -37,6 +38,7 @@ export interface Deps {
   sessions: SessionStore
   runs: RunCoordinator
   threadService: ThreadService
+  workers: WorkerStore
   tracker: ChangeTracker
   snapshots: SnapshotStore
   getBrowser: () => BrowserManager | undefined

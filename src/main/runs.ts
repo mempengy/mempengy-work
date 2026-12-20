@@ -11,6 +11,7 @@ import type { ChangeTracker } from './files'
 import type { JobManager } from './jobs'
 import type { ProjectStore } from './projects'
 import type { SnapshotStore } from './snapshots'
+import type { WorkerStore } from './workers'
 import type { SessionStore } from './sessions'
 import type { Settings } from './settings'
 import { errorMessage } from '../shared/errors'
@@ -25,6 +26,10 @@ export interface RunDeps {
   projects: Pick<ProjectStore, 'rootOf' | 'instructionsOf' | 'allowCommand'>
   tracker: Pick<ChangeTracker, 'snapshot'>
   snapshots: Pick<SnapshotStore, 'track' | 'diff'>
+  /** Background workers, for telling a chat what finished. Absent in tests. */
+  workers?: Pick<WorkerStore, 'takeFinished'>
+  /** A turn ended for good (not paused for approval): how, and the chat's last message. */
+  onTurnEnd?: (threadId: string, outcome: 'done' | 'failed' | 'stopped', text: string) => void
 }
 
 const NO_MODEL = 'No model yet. Connect a provider in Settings.'
@@ -71,6 +76,7 @@ export class RunCoordinator {
         const notes: string[] = []
         if (threads.get(threadId)?.plan) notes.push(PLAN_NOTE)
         if (done.length) notes.push(`[Mempengy] Background jobs finished since your last turn: ${done.map((j) => `${j.id} "${j.name}" ${j.status}${j.exitCode !== null ? ` (exit ${j.exitCode})` : ''}`).join('; ')}. Read their output with bash_output if it matters.`)
+        for (const w of this.d.workers?.takeFinished(threadId) ?? []) notes.push(`[Mempengy] Worker "${w.name}" ${w.status}. Review it with worker_status, then merge or discard it.`)
         if (!notes.length) return content
         const note = notes.join('\n')
         return typeof content === 'string' ? `${content}\n\n${note}` : [...content, { type: 'text', text: note }]
@@ -153,10 +159,22 @@ export class RunCoordinator {
     }
   }
 
+  /** What the chat last said (or the error that ended it), for a worker's report. */
+  private lastText(threadId: string, ev: AgentEvent): string {
+    if (ev.type === 'error') return ev.message
+    const blocks = this.d.sessions.snapshot(threadId).state.blocks
+    for (let i = blocks.length - 1; i >= 0 && blocks[i].kind !== 'user'; i--) {
+      const b = blocks[i]
+      if (b.kind === 'text' && b.text.trim()) return b.text
+    }
+    return ''
+  }
+
   private emitter(threadId: string) {
     return (ev: AgentEvent) => {
       if (ev.type === 'tool_start' && (ev.call.name === 'write_file' || ev.call.name === 'edit_file')) this.snapshotFile(threadId, (ev.call.args as { file_path?: unknown })?.file_path)
       this.d.sessions.emit(threadId, ev)
+      if (this.d.onTurnEnd && ((ev.type === 'run_end' && ev.reason !== 'interrupted') || ev.type === 'error')) this.d.onTurnEnd(threadId, ev.type === 'error' ? 'failed' : ev.reason === 'stopped' ? 'stopped' : 'done', this.lastText(threadId, ev))
       if (ev.type === 'run_end' || ev.type === 'error') void this.endTurn(threadId, ev).finally(() => this.drain(threadId))
     }
   }
