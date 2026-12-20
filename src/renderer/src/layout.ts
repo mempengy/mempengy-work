@@ -9,7 +9,7 @@ export const SIDEBAR = { min: 200, max: 420, def: 256 }
 export const PANE = { min: 320, max: 1100, def: 640 }
 export const CHAT_MIN = 400
 /** Below this viewport width the sidebar and right pane float over the chat as drawers instead of squeezing it. */
-export const OVERLAY_BELOW = 900
+export const OVERLAY_BELOW = 600
 /** Edge left uncovered by a drawer so the chat stays visible (and clickable) behind it. */
 const DRAWER_GAP = 48
 
