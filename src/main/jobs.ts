@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { JobEvent, JobInfo } from '../shared/ipc'
+import { withPipefail } from './sandbox/pipefail'
 import { DEFAULT_SANDBOX_SETTINGS, SandboxManager, scrubbedEnv, type SandboxCallOptions, type SandboxHandle, type SandboxSettings } from './sandbox'
 
 const KEEP = 1024 * 1024 // output kept per job: the last 1 MB
@@ -39,7 +40,7 @@ export class JobManager {
     const id = randomUUID().slice(0, 8)
     const sandboxSettings = opts.sandbox ?? DEFAULT_SANDBOX_SETTINGS
     const handle = this.sandbox.spawn(
-      { command, cwd, env: scrubbedEnv() },
+      { command: withPipefail(command), cwd, env: scrubbedEnv() },
       cwd,
       sandboxSettings,
       opts.call

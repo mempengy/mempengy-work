@@ -1,7 +1,15 @@
 import { tool } from 'langchain'
 import { z } from 'zod'
 import { chatNetworkAllowed } from './chat-network'
+import { withPipefail } from '../sandbox/pipefail'
 import { scrubbedEnv, type BlockedHint, type SandboxManager, type SandboxSettings } from '../sandbox'
+
+/** What the end of a command says. 141 is a command cut off by `head` or similar closing the pipe: usually not a failure. */
+export function exitNote(code: number): string {
+  if (code === 0) return `\n[Command succeeded with exit code 0]`
+  if (code === 141) return `\n[Command ended with exit code 141: a command in the pipeline was cut off because the one after it (such as head) stopped reading. That is usually fine; check the output.]`
+  return `\n[Command failed with exit code ${code}]`
+}
 
 export interface ShellCommandArgs {
   command: string
@@ -44,14 +52,14 @@ export function shellTools(deps: ShellToolDeps) {
         const args = withChatNetwork(threadId ? String(threadId) : undefined, sandbox, input)
 
         const result = await deps.sandboxManager.execute(
-          { command: args.command, cwd, env: scrubbedEnv(), timeoutSec: 60 },
+          { command: withPipefail(args.command), cwd, env: scrubbedEnv(), timeoutSec: 60 },
           cwd,
           sandbox,
           { network: args.network, unsandboxed: args.unsandboxed }
         )
         const parts = [result.output]
         if (result.exitCode !== null) {
-          parts.push(`\n[Command ${result.exitCode === 0 ? 'succeeded' : 'failed'} with exit code ${result.exitCode}]`)
+          parts.push(exitNote(result.exitCode))
         }
         if (result.truncated) parts.push('\n[Output was truncated due to size limits]')
         parts.push(blockedHintMessage(result.blockedHint))
@@ -60,7 +68,7 @@ export function shellTools(deps: ShellToolDeps) {
       {
         name: 'bash',
         description:
-          'Run a shell command in the workspace folder. Commands run in a sandbox with writes limited to the workspace and network access disabled by default. Set network: true only when a command genuinely needs network access. Set unsandboxed: true only if a command cannot work inside the sandbox. The user may be asked to approve either. For long-running commands or servers use bash_start instead.',
+          'Run a shell command in the workspace folder. Commands run in a sandbox with writes limited to the workspace and network access disabled by default. Set network: true only when a command genuinely needs network access. Set unsandboxed: true only if a command cannot work inside the sandbox. The user may be asked to approve either. A pipeline fails if any command in it fails. File tools take paths rooted at the project folder (such as /src/App.java); here, use relative paths from the project folder. For long-running commands or servers use bash_start instead.',
         schema: z.object({
           command: z.string().describe('The shell command to execute'),
           network: z.boolean().optional().describe('Request network access for this single command (default false). The user may be asked to approve it when network is disabled.'),

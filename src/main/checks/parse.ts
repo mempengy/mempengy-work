@@ -10,7 +10,11 @@ const PATTERNS: RegExp[] = [
   /^error(\[E\d+\])?: .+$/, // rustc, cargo
   /^test .+ \.\.\. FAILED$/, // cargo test
   /^\s*\d+:\d+\s+error\s+.+$/, // eslint stylish
-  /^.+?:\d+:\d+: [A-Z]+\d* .+$/ // ruff, flake8, mypy-style
+  /^.+?:\d+:\d+: [A-Z]+\d* .+$/, // ruff, flake8, mypy-style
+  /^\[ERROR\] \S+\.(java|kt|scala|groovy):\[\d+,\d+\] .+$/, // maven compiler
+  /^\[ERROR\] (Tests run:.*(Failures|Errors): [1-9].*|Failures:|Errors:|\s+\S+\.\w+:\d+ .+)$/, // maven surefire
+  /^\S+ > \S.* FAILED$/, // gradle test
+  /^e: (file:\/\/)?\S+\.kt:? ?\(?\d+.*$/ // kotlin compiler
 ]
 
 const MAX = 30

@@ -112,3 +112,35 @@ test('run_checks waits for approval like a command', () => {
   assert.equal(typeof interruptFor('edits').run_checks.when, 'function')
   assert.equal(interruptFor('auto').run_checks, undefined)
 })
+
+test('maven and gradle projects are recognized, offline, using the wrapper when there is one', () => {
+  const m = dir()
+  write(m, 'pom.xml', '<project/>')
+  assert.deepEqual(detectChecks(m), [{ name: 'test', command: 'mvn -B -o -q test' }])
+  write(m, 'mvnw', '#!/bin/sh')
+  assert.deepEqual(detectChecks(m), [{ name: 'test', command: './mvnw -B -o -q test' }])
+  const g = dir()
+  write(g, 'build.gradle.kts', '')
+  assert.deepEqual(detectChecks(g), [{ name: 'test', command: 'gradle --offline --console=plain test' }])
+  write(g, 'gradlew', '')
+  assert.equal(detectChecks(g)[0].command, './gradlew --offline --console=plain test')
+})
+
+test('maven and gradle failures are picked out of the output', () => {
+  const out = [
+    '[INFO] Compiling 12 source files',
+    '[ERROR] /w/src/main/java/a/B.java:[51,48] cannot find symbol',
+    '[ERROR]   symbol:   method getEvidences()',
+    '[ERROR] Tests run: 10, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 1.0 s <<< FAILURE!',
+    '[ERROR] Failures: ',
+    '[ERROR]   FooTest.bar:42 expected: <1> but was: <2>',
+    '[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0',
+    'FooTest > bar() FAILED'
+  ].join('\n')
+  const found = parseFailures(out)
+  assert.ok(found.some((l) => l.includes('B.java:[51,48] cannot find symbol')))
+  assert.ok(found.some((l) => l.includes('Failures: 1')))
+  assert.ok(found.some((l) => l.includes('FooTest.bar:42')))
+  assert.ok(found.some((l) => l === 'FooTest > bar() FAILED'))
+  assert.ok(!found.some((l) => l.includes('Failures: 0')))
+})

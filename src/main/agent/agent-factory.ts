@@ -1,5 +1,6 @@
-import { CompositeBackend, createDeepAgent, createSummarizationMiddleware, FilesystemBackend } from 'deepagents'
+import { createDeepAgent, createSummarizationMiddleware, FilesystemBackend } from 'deepagents'
 import { GuardedFilesystemBackend } from './guarded-backend'
+import { ProjectBackend } from './project-backend'
 import type { BaseCheckpointSaver } from '@langchain/langgraph'
 import { todoListMiddleware } from 'langchain'
 import { mkdirSync } from 'node:fs'
@@ -62,7 +63,7 @@ function backendFor(b: AgentBlueprint) {
   }
   if (b.userSkillsDir && b.skillSources.some((p) => p.startsWith(USER_SKILLS_ROUTE))) routes[USER_SKILLS_ROUTE] = new FilesystemBackend({ rootDir: b.userSkillsDir, virtualMode: true })
   if (b.pluginsDir && b.skillSources.some((p) => p.startsWith(PLUGIN_SKILLS_ROUTE))) routes[PLUGIN_SKILLS_ROUTE] = new FilesystemBackend({ rootDir: b.pluginsDir, virtualMode: true })
-  return Object.keys(routes).length ? new CompositeBackend(workspace, routes) : workspace
+  return Object.keys(routes).length ? new ProjectBackend(workspace, routes) : workspace
 }
 
 /** Builds the deep agent for one set of inputs: its files, tools, planning, summarizing, researcher and permissions. */

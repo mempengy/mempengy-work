@@ -52,7 +52,7 @@ export function checkTools(deps: CheckToolDeps) {
       {
         name: 'run_checks',
         description:
-          "Run the project's checks (type check, lint, tests) in the sandbox and report which pass and what failed. Checks are detected from package.json, pyproject.toml, Cargo.toml or go.mod, or listed in .pengy/checks.json. Run this after changing code, and fix failures before saying the work is done. Use only to run a subset, e.g. [\"test\"]. Network is off; use bash if a test needs it.",
+          "Run the project's checks (type check, lint, tests) in the sandbox and report which pass and what failed. Checks are detected from package.json, pyproject.toml, Cargo.toml, go.mod, pom.xml or Gradle files, or listed in .pengy/checks.json. Run this after changing code, and fix failures before saying the work is done. Use only to run a subset, e.g. [\"test\"]. Network is off; use bash if a test needs it.",
         schema: z.object({ only: z.array(z.string()).optional().describe('Names of the checks to run, e.g. ["typecheck", "test"]. Omit to run all.') })
       }
     )

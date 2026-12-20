@@ -58,15 +58,14 @@ export class RipgrepBackend implements SearchBackend {
 
   async text(root: string, q: TextQuery): Promise<SearchResult> {
     const limit = Math.max(1, Math.min(q.limit ?? DEFAULT_LIMIT, 1000))
-    const args = ['--line-number', '--with-filename', '--no-heading', '--max-columns', '300', '--max-columns-preview', ...COMMON]
+    const args = ['--line-number', '--with-filename', '--heading', '--max-columns', '300', '--max-columns-preview', ...COMMON]
     if (q.ignoreCase) args.push('-i')
     if (q.fixed) args.push('-F')
     if (q.context && q.context > 0) args.push('-C', String(Math.min(q.context, 10)))
     if (q.glob) args.push('-g', q.glob)
     args.push('-e', q.pattern, '--', q.path || '.')
     const { stdout } = await run(this.bin, args, root)
-    // With an explicit "." ripgrep prefixes every path with "./"; the model and the Node backend use plain relative paths.
-    return shape(stdout.replace(/^\.\//gm, ''), limit, q.context ?? 0)
+    return shape(byFile(stdout), limit, q.context ?? 0)
   }
 
   async files(root: string, q: FilesQuery): Promise<FilesResult> {
@@ -78,6 +77,28 @@ export class RipgrepBackend implements SearchBackend {
     const limit = Math.min(q.limit ?? MAX_FILES, MAX_FILES)
     return { files: all.slice(0, limit), truncated: all.length > limit }
   }
+}
+
+/**
+ * ripgrep searches in parallel, so files come back in a different order on each run. This takes its grouped output (a path line, then that
+ * file's `line:text` and `line-text` lines, then a blank line), puts the files in path order, and writes every line as `path:line:text`
+ * (`path-line-text` for context), with `--` between files when there is context. Paths are plain relative ones: with an explicit "." ripgrep
+ * prefixes them with "./", which the model and the Node backend do not use.
+ */
+export function byFile(stdout: string): string {
+  const groups = stdout
+    .split(/\n\n+/)
+    .map((g) => g.replace(/^\n+|\n+$/g, '').split('\n'))
+    .filter((g) => g.length > 1 || (g.length === 1 && g[0] !== ''))
+    .map((g) => ({ path: g[0].replace(/^\.\//, ''), lines: g.slice(1) }))
+    .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+  const context = groups.some((g) => g.lines.some((l) => /^\d+-/.test(l) || l === '--'))
+  const out: string[] = []
+  groups.forEach((g, i) => {
+    if (context && i > 0) out.push('--')
+    for (const l of g.lines) out.push(l === '--' ? l : l.replace(/^(\d+)([:-])/, (_m, n, sep) => `${g.path}${sep}${n}${sep}`))
+  })
+  return out.join('\n') + (out.length ? '\n' : '')
 }
 
 /** Caps the output by matching lines and characters; context lines do not count as matches. */

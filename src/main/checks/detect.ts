@@ -64,7 +64,20 @@ function pythonChecks(root: string): Check[] {
 const rustChecks = (root: string): Check[] => (has(root, 'Cargo.toml') ? [{ name: 'typecheck', command: 'cargo check --all-targets' }, { name: 'test', command: 'cargo test' }] : [])
 const goChecks = (root: string): Check[] => (has(root, 'go.mod') ? [{ name: 'lint', command: 'go vet ./...' }, { name: 'test', command: 'go test ./...' }] : [])
 
+// Network is off for checks, so the build tools run offline: dependencies must already be in the local cache.
+function mavenChecks(root: string): Check[] {
+  if (!has(root, 'pom.xml')) return []
+  const mvn = has(root, 'mvnw') ? './mvnw' : 'mvn'
+  return [{ name: 'test', command: `${mvn} -B -o -q test` }]
+}
+
+function gradleChecks(root: string): Check[] {
+  if (!['build.gradle', 'build.gradle.kts', 'settings.gradle', 'settings.gradle.kts'].some((f) => has(root, f))) return []
+  const gradle = has(root, 'gradlew') ? './gradlew' : 'gradle'
+  return [{ name: 'test', command: `${gradle} --offline --console=plain test` }]
+}
+
 /** What this project can be checked with: the user's `.pengy/checks.json` if there is one, otherwise what its files suggest. */
 export function detectChecks(root: string): Check[] {
-  return configured(root) ?? [...nodeChecks(root), ...pythonChecks(root), ...rustChecks(root), ...goChecks(root)]
+  return configured(root) ?? [...nodeChecks(root), ...pythonChecks(root), ...rustChecks(root), ...goChecks(root), ...mavenChecks(root), ...gradleChecks(root)]
 }
