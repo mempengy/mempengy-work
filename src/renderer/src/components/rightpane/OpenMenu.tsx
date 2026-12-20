@@ -11,6 +11,7 @@ import { Badge } from '../ui/badge'
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '../ui/menu'
 import { when } from '@/lib/format'
 import { labelOf, officeMeta } from './tab-labels'
+import { NEW_ITEMS, createArtifact } from './new-artifact'
 
 const afterPaint = () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
@@ -73,6 +74,14 @@ export function OpenMenu({ id, browserTabId }: { id: string; browserTabId?: stri
         </Button>
       </MenuTrigger>
       <MenuContent align="end" class="w-72">
+        <MenuLabel>New</MenuLabel>
+        {NEW_ITEMS.map((n) => (
+          <MenuItem key={n.what} onSelect={() => void createArtifact(id, n.what)}>
+            <n.icon size={13} class="shrink-0 text-muted-foreground" />
+            <span class="flex-1">{n.label}</span>
+          </MenuItem>
+        ))}
+        <MenuSeparator />
         <MenuLabel>Documents</MenuLabel>
         {docs.length === 0 && <div class="px-2 py-1.5 text-xs text-muted-foreground">None yet. Ask Mempengy to write one.</div>}
         {docs.map((d) => (

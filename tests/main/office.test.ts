@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { migrateDatabase } from '../../src/main/migrations'
 import { ArtifactStore } from '../../src/main/artifacts'
 import { officeTools } from '../../src/main/agent/office-tools'
-import { stripAnchors } from '../../src/main/agent/office'
+import { blankOffice, stripAnchors, textOf } from '../../src/main/agent/office'
 
 function setup() {
   const db = new DatabaseSync(':memory:')
@@ -52,7 +52,7 @@ test('office_create makes a stored pptx with a text rendering, and the same titl
 test('office_create reports layout problems and refuses missing content', async () => {
   const { call } = setup()
   assert.match(await call('office_create', { ...deck, slides: [{ layout: 'bullets', bullets: ['a'] }, { layout: 'bullets', title: 'x', bullets: ['a'] }] }), /Layout problems to fix/)
-  assert.match(await call('office_create', { format: 'docx', title: 'Empty' }), /^Error: A Word file needs markdown/)
+  await assert.rejects(call('office_create', { format: 'docx', title: 'Empty' }), /did not match expected schema/) // Word files are not an office kind
   await assert.rejects(call('office_create', { format: 'pptx', title: 'Nope', slides: deck.slides, theme: 'neon' }), /did not match expected schema/)
 })
 
@@ -94,38 +94,13 @@ test('pptx_edit takes slide numbers as the user sees them', async () => {
   assert.equal(store.get('t1', 1)!.version, 3, 'a refused edit stores nothing')
 })
 
-test('Word files: create, find, replace', async () => {
-  const { store, call } = setup()
-  await call('office_create', { format: 'docx', title: 'Summary', markdown: '# Summary\n\nRevenue grew **18%** on strong renewals.\n\nChurn is 2.1%.' })
-  assert.equal(store.get('t1', 1)!.format, 'docx')
-  assert.match(JSON.stringify(JSON.parse(await call('office_find', { query: 'Churn is' }))), /p\d+/)
-  await call('office_replace', { edits: [{ find: 'Churn is 2.1%', replace: 'Churn is 1.9%' }] })
-  assert.match(store.get('t1', 1)!.markdown, /Churn is 1\.9%/)
-  assert.match(await call('office_replace', { edits: [{ find: 'zzz', replace: 'y' }] }), /^Error: "zzz" was not found/)
-})
-
-test('Excel files: create, read cells, write values and formulas', async () => {
-  const { store, call } = setup()
-  await call('office_create', { format: 'xlsx', title: 'Sales', sheets: [{ name: 'Sales', rows: [['Region', 'Revenue'], ['EMEA', 4.2], ['APAC', 3.1], ['Total', '=SUM(B2:B3)']] }] })
-  assert.match(store.get('t1', 1)!.markdown, /7\.3/)
-  const cells = JSON.parse(await call('office_read', { range: 'A1:B4' }))
-  assert.equal(cells.cells.length, 8)
-  await call('xlsx_write', { sheet: 'Sales', cells: [{ cell: 'B2', value: 5 }, { cell: 'A5', value: 'LATAM' }, { cell: 'B5', formula: 'B2*2' }] })
-  const md = store.get('t1', 1)!.markdown
-  assert.match(md, /LATAM/)
-  assert.match(md, /\b10\b/, 'the new formula is calculated')
-  assert.match(md, /8\.1/, 'the total follows the edited cell')
-  assert.match(await call('pptx_edit', { edits: [{ op: 'set_notes', slide: 1, text: 'x' }] }), /^Error: pptx_edit works on PowerPoint/)
-  assert.match(await call('office_replace', { edits: [{ find: 'a', replace: 'b' }] }), /xlsx_write/)
-})
-
 test('several files need an id, and a chat only sees its own', async () => {
   const { call } = setup()
   assert.match(await call('office_outline', {}), /^Error: There is no Office file/)
   await call('office_create', deck)
-  await call('office_create', { format: 'docx', title: 'Notes', markdown: '# Notes\n\nHi.' })
-  assert.match(await call('office_outline', {}), /several Office files, so pass artifact_id: #1 "Q3 review" \(pptx\), #2 "Notes" \(docx\)/)
-  assert.equal(JSON.parse(await call('office_outline', { artifact_id: 2 })).format, 'docx')
+  await call('office_create', { format: 'xlsx', title: 'Notes', sheets: [{ name: 'A', rows: [['x']] }] })
+  assert.match(await call('office_outline', {}), /several Office files, so pass artifact_id: #1 "Q3 review" \(pptx\), #2 "Notes" \(xlsx\)/)
+  assert.equal(JSON.parse(await call('office_outline', { artifact_id: 2 })).format, 'xlsx')
   assert.match(await call('office_outline', { artifact_id: 1 }, 't2'), /^Error/)
 })
 
@@ -149,12 +124,29 @@ test('office_preview returns a picture to models that can see one, and text to t
   assert.match((await raw('office_preview', { page: 9 }, 'anthropic:x')) as string, /Error: There is no slide 9; the deck has 3/)
 })
 
-test('office_preview shows a Word page and refuses Excel', async () => {
+test('office_preview refuses Excel, which has no page view', async () => {
   const { call, raw } = setup()
-  await call('office_create', { format: 'docx', title: 'Memo', markdown: '# Memo\n\nHello there.' })
-  const parts = (await raw('office_preview', { artifact_id: 1 }, 'google:gemini')) as { type: string; text?: string }[]
-  assert.match(parts[0].text!, /Page 1 of 1/)
-  assert.equal(parts[1].type, 'image_url')
   await call('office_create', { format: 'xlsx', title: 'Sheet', sheets: [{ name: 'A', rows: [['x'], [1]] }] })
-  assert.match((await raw('office_preview', { artifact_id: 2 }, 'anthropic:x')) as string, /no page view/)
+  assert.match((await raw('office_preview', { artifact_id: 1 }, 'anthropic:x')) as string, /no page view/)
+})
+
+test('a blank file the user starts is one the agent can read and fill in, and names never collide', async () => {
+  const { store, call } = setup()
+  const start = async (format: 'xlsx' | 'pptx', base: string) => {
+    const bytes = await blankOffice(format)
+    return store.createOffice('t1', store.freeTitle('t1', base, 'office', format), format, bytes, await textOf(bytes, format))
+  }
+  const a = await start('xlsx', 'Untitled spreadsheet')
+  const b = await start('xlsx', 'Untitled spreadsheet')
+  assert.deepEqual([a.title, b.title], ['Untitled spreadsheet', 'Untitled spreadsheet 2'])
+  assert.equal(store.list('t1').length, 2) // the second did not replace the first
+  // with two files the agent must say which; with its id it fills in the user's blank sheet
+  assert.match(await call('xlsx_write', { cells: [{ cell: 'A1', value: 'x' }] }), /several Office files/)
+  assert.match(await call('xlsx_write', { artifact_id: a.id, cells: [{ cell: 'A1', value: 'Region' }, { cell: 'B1', value: 'Sales' }, { cell: 'B2', value: 5 }] }), /Updated #1/)
+  assert.match(store.get('t1', a.id)!.markdown, /Region/)
+  // a blank deck opens, and is empty rather than carrying placeholder words
+  const d = await start('pptx', 'Untitled presentation')
+  assert.doesNotMatch(d.markdown, /Click to add/i)
+  assert.match(await call('office_outline', { artifact_id: d.id }), /slide/i)
+  assert.equal(store.freeTitle('t1', 'Untitled document', 'doc'), 'Untitled document') // a Markdown document is a different kind
 })

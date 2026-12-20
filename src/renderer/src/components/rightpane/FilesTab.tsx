@@ -8,6 +8,7 @@ import { PREVIEWABLE } from '../FilePreview'
 import { cn } from '@/lib/utils'
 import { api } from '@/api'
 import { DiffView } from './DiffView'
+import { ArtifactsSection } from './ArtifactsSection'
 
 export function FilesTab() {
   const [tree, setTree] = useState<FileNode[]>([])
@@ -26,6 +27,7 @@ export function FilesTab() {
   const sel = changes.find((c) => c.path === open)
   return (
     <div class="scroll-y h-full p-3">
+      <ArtifactsSection />
       {changes.length > 0 && (
         <div class="mb-3">
           <div class="px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Changed in this chat</div>

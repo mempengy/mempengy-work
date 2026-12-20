@@ -35,7 +35,7 @@ test('creating again with the same title and format replaces the file and keeps 
   assert.deepEqual([...store.getBytes('t1', a.id, v.id)!], [1])
   assert.deepEqual([...store.getBytes('t1', a.id)!], [2])
   // Same title, other format: a different artifact.
-  assert.notEqual(store.createOffice('t1', 'Deck', 'docx', file(3), 'x').id, a.id)
+  assert.notEqual(store.createOffice('t1', 'Deck', 'xlsx', file(3), 'x').id, a.id)
 })
 
 test('restoring a version brings back that file and can itself be undone', () => {
@@ -99,6 +99,31 @@ test('markdown tools refuse an office file, and bad files are refused', () => {
   assert.throws(() => store.create('t1', 'x', 'y', 'office'), /createOffice/)
   store.save('t1', a.id, 'ignored')
   assert.equal(store.get('t1', a.id)!.markdown, 'one')
-  assert.throws(() => store.createOffice('t1', 'Empty', 'docx', file(), ''), /empty/)
+  assert.throws(() => store.createOffice('t1', 'Empty', 'xlsx', file(), ''), /empty/)
   assert.equal(store.getBytes('t1', store.create('t1', 'Notes', '# hi').id), null, 'a markdown doc has no file')
+})
+
+test('the user can rename and delete artifacts', async () => {
+  const { store } = setup()
+  const a = store.createOffice('t1', 'Budget', 'xlsx', new Uint8Array([1, 2, 3]), 'x')
+  const b = store.createOffice('t1', 'Plan', 'xlsx', new Uint8Array([4, 5, 6]), 'y')
+  assert.equal(store.rename('t1', a.id, '  Budget   2027 ').title, 'Budget 2027')
+  assert.throws(() => store.rename('t1', b.id, 'budget 2027'), /already a file called/)
+  assert.throws(() => store.rename('t1', b.id, '   '), /Give it a name/)
+  assert.equal(store.rename('t1', b.id, 'Plan').title, 'Plan') // keeping its own name is fine
+  // the agent's create-by-name now finds the renamed file
+  assert.equal(store.createOffice('t1', 'budget 2027', 'xlsx', new Uint8Array([7]), 'z').id, a.id)
+  // a Markdown document is named by its first heading, so the heading is renamed with it
+  const d = store.create('t1', 'Notes', '# Notes\n\nBody')
+  assert.equal(store.rename('t1', d.id, 'Meeting notes').markdown, '# Meeting notes\n\nBody')
+  assert.equal(store.get('t1', d.id)!.title, 'Meeting notes')
+  // deleting takes the history and the file with it; another chat's ids are out of reach
+  store.writeOffice('t1', b.id, new Uint8Array([9, 9]), 'w')
+  assert.throws(() => store.remove('t2', b.id), /no artifact/)
+  store.remove('t1', b.id)
+  assert.equal(store.get('t1', b.id), null)
+  assert.equal(store.getBytes('t1', b.id), null)
+  assert.deepEqual(store.list('t1').map((x) => x.title).sort(), ['Budget 2027', 'Meeting notes'])
+  // an autosave that arrives after the delete is ignored rather than failing
+  assert.doesNotThrow(() => store.saveBytes('t1', b.id, new Uint8Array([1])))
 })

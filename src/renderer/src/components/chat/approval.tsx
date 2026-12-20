@@ -20,14 +20,14 @@ export function isShellTool(name: string) {
 }
 
 export function sandboxBadge(args: Record<string, unknown>) {
-  const sb = settings.value?.sandbox ?? { enabled: true, network: false }
+  const sb = settings.value?.sandbox ?? { enabled: true, network: true }
   if (!sb.enabled || args.unsandboxed === true) return { label: 'Unsandboxed', cls: 'bg-danger/15 text-danger' }
   if (sb.network || args.network === true) return { label: 'Sandboxed, online', cls: 'bg-muted text-muted-foreground' }
   return { label: 'Sandboxed, offline', cls: 'bg-muted text-muted-foreground' }
 }
 
 export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'approval' }>; threadId?: string }) {
-  const sb0 = settings.value?.sandbox ?? { enabled: true, network: false }
+  const sb0 = settings.value?.sandbox ?? { enabled: true, network: true }
   const pending = b.status === 'pending'
   const [editing, setEditing] = useState(false)
   const single = b.requests.length === 1 ? b.requests[0] : null

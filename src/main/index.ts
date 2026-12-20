@@ -34,7 +34,8 @@ import { SandboxManager } from './sandbox'
 import { SessionStore } from './sessions'
 
 // Keep the data folder from before the rename ("pengy") so existing chats and keys stay put.
-const userData = join(app.getPath('appData'), 'pengy')
+// PENGY_USER_DATA points a test run at a scratch folder, so it never touches real chats.
+const userData = process.env['PENGY_USER_DATA'] || join(app.getPath('appData'), 'pengy')
 app.setName('Mempengy Work')
 app.setPath('userData', userData)
 

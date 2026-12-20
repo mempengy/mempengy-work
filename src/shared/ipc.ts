@@ -112,7 +112,9 @@ export interface BrowserTabInfo { id: string; threadId: string; url: string; tit
 export type BrowserEvent = ({ type: 'opened'; byAgent: boolean } | { type: 'state' } | { type: 'closed' } | { type: 'show' } | { type: 'hide' }) & BrowserTabInfo
 export type ArtifactKind = 'doc' | 'flow' | 'a2ui' | 'html' | 'office'
 /** The file types an `office` artifact can hold. */
-export type OfficeFormat = 'docx' | 'xlsx' | 'pptx'
+/** What the user can start from the pane: a Markdown document, or a Word, Excel or PowerPoint file. */
+export type NewArtifact = 'doc' | OfficeFormat
+export type OfficeFormat = 'xlsx' | 'pptx'
 /** `markdown` is the document's text; for an `office` artifact it is a plain-text rendering of the file (the file itself comes from `artifacts:getBytes`). */
 export interface Artifact { id: number; kind: ArtifactKind; title: string; markdown: string; version: number; updatedAt: number; /** Set on `office` artifacts. */ format?: OfficeFormat }
 export type ArtifactSummary = Pick<Artifact, 'id' | 'kind' | 'title' | 'version' | 'updatedAt' | 'format'> & { /** Sections still marked pending (outline-first writing). */ pending: number }
@@ -213,6 +215,12 @@ export interface IpcInvoke {
   'files:turnChange': (threadId: string, start: string, end: string, path: string) => FileChange | null
   'artifacts:list': (threadId: string) => ArtifactSummary[]
   'artifacts:get': (threadId: string, docId?: number) => Artifact | null
+  /** The user's "new" in the pane: an empty document or Office file, named so it never replaces one that exists. The agent sees it like any other. */
+  'artifacts:new': (threadId: string, what: NewArtifact) => ArtifactSummary
+  /** An empty file of that kind (a deck has one blank slide), for starting over in the editor. */
+  'office:blank': (format: OfficeFormat) => Promise<Uint8Array>
+  'artifacts:rename': (threadId: string, docId: number, title: string) => ArtifactSummary
+  'artifacts:delete': (threadId: string, docId: number) => void
   'artifacts:save': (threadId: string, docId: number, markdown: string) => void
   /** The file of an `office` artifact, or of one of its versions; null for other kinds or an unknown id. */
   'artifacts:getBytes': (threadId: string, docId: number, versionId?: number) => Uint8Array | null

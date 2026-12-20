@@ -11,7 +11,6 @@ import type { PaneProps, SaveState } from './office/types'
 // Each editor is a large download (an engine and fonts), so only the format being opened is loaded.
 const PANES = {
   pptx: lazy(() => import('./office/PptxPane')),
-  docx: lazy(() => import('./office/DocxPane')),
   xlsx: lazy(() => import('./office/XlsxPane'))
 }
 
@@ -33,6 +32,8 @@ export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) 
   const [missing, setMissing] = useState(false)
   const [dirty, setDirty] = useState(false)
   const [saveError, setSaveError] = useState('')
+  const [empty, setEmpty] = useState(false)
+  const [epoch, setEpoch] = useState(0) // bumped to open the same version again, after the file was replaced from here
   const saveNow = useRef<(() => Promise<void>) | null>(null)
   const dirtyRef = useRef(false)
 
@@ -41,6 +42,8 @@ export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) 
     const [bytes, a] = await Promise.all([api.artifacts.getBytes(tid, docId), api.artifacts.get(tid, docId)])
     if (!bytes || !a) return setMissing(true)
     setMissing(false)
+    setEmpty(false)
+    setEpoch((n) => n + 1)
     dirtyRef.current = false
     setDirty(false)
     setLoaded({ bytes, version: a.version })
@@ -79,6 +82,7 @@ export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) 
 
   const m = officeMeta(meta?.format)
   if (missing) return <Centered icon={<m.icon size={28} />} title={meta?.title ?? m.noun} text="No file is stored for this artifact." />
+  if (loaded && !meta?.format) return <Centered icon={<m.icon size={28} />} title={meta?.title ?? 'File'} text="This file type can no longer be opened here. Word documents are now written as Documents." />
   if (!loaded || !meta?.format) return <Centered title="Opening…" />
   const Pane = PANES[meta.format]
 
@@ -90,15 +94,32 @@ export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) 
           <Button size="sm" variant="outline" onClick={() => void open()}>Reload (discard my edits)</Button>
         </div>
       )}
+      {empty && meta.format === 'pptx' && (
+        <div class="flex items-center gap-2 border-b bg-amber-500/10 px-3 py-1.5 text-xs">
+          <span class="flex-1">This presentation has no slides. You can undo the delete, or start over with one blank slide.</span>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={async () => {
+              if (!tid) return
+              await api.artifacts.saveBytes(tid, docId, await api.office.blank('pptx'))
+              await open()
+            }}
+          >
+            Start with a blank slide
+          </Button>
+        </div>
+      )}
       {saveError && <div class="border-b bg-destructive/10 px-3 py-1.5 text-xs text-destructive">Could not save: {saveError}</div>}
-      <div class="min-h-0 flex-1">
+      <div class="relative min-h-0 flex-1">
         <Suspense fallback={<Centered title="Opening…" />}>
           <Pane
-            key={`${meta.format}:${loaded.version}`}
+            key={`${meta.format}:${loaded.version}:${epoch}`}
             file={loaded.bytes}
             dark={dark}
             onSave={save}
             onState={onState}
+            onEmpty={setEmpty}
             onReady={(fn) => {
               saveNow.current = fn // kept until the next editor replaces it, so leaving the tab can still save
             }}

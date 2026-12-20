@@ -1,0 +1,224 @@
+import { Trash2, Shapes, ChevronDown, AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, Circle, Image as ImageIcon, Italic, PaintBucket, Plus, Square, Type, Underline, Palette, Undo2, Redo2 } from 'lucide-preact'
+import type { ComponentChildren } from 'preact'
+import { usePptxCommand, type PptxCommandId } from '@betteroffice/pptx-react'
+import { Button } from '@/components/ui/button'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Separator } from '@/components/ui/separator'
+import { Tip } from '@/components/ui/tooltip'
+import { cn } from '@/lib/utils'
+
+/** Colours offered for a slide background; anything else comes from the colour field. `null` goes back to the deck's own. */
+export const BACKGROUNDS: { name: string; rgb: string | null }[] = [
+  { name: 'Deck default', rgb: null },
+  { name: 'White', rgb: 'FFFFFF' },
+  { name: 'Warm gray', rgb: 'F1EFEA' },
+  { name: 'Sand', rgb: 'F5EBDD' },
+  { name: 'Sky', rgb: 'E3EEFB' },
+  { name: 'Mint', rgb: 'E4F3EA' },
+  { name: 'Charcoal', rgb: '26262B' }
+]
+const TEXT_COLORS = ['#111111', '#6B6B6B', '#C0392B', '#E67E22', '#D4A017', '#2E8B57', '#2F6FED', '#8E44AD']
+const SIZES = [12, 14, 16, 18, 20, 24, 28, 32, 36, 44, 60, 72]
+
+/** Keeps the editor's text selection: a click on a button must not move focus out of the slide. */
+const keepFocus = (e: Event) => e.preventDefault()
+
+type IconBtn = { label: string; onClick?: () => void; disabled?: boolean; active?: boolean; children: ComponentChildren }
+function IconButton({ label, onClick, disabled, active, children }: IconBtn) {
+  return (
+    <Tip label={label}>
+      <Button variant="ghost" size="icon" aria-label={label} aria-pressed={active} disabled={disabled} onMouseDown={keepFocus} onClick={onClick} class={cn('size-9', active && 'bg-accent text-foreground')}>
+        {children}
+      </Button>
+    </Tip>
+  )
+}
+
+/** A button wired to one editor command: its enabled and pressed state come from the editor, so it follows the selection. */
+function Cmd<K extends PptxCommandId>({ id, args, label, icon, active }: { id: K; args?: Parameters<typeof usePptxCommand<K>>[1]; label: string; icon: ComponentChildren; active?: (value: unknown) => boolean }) {
+  const c = usePptxCommand(id, args)
+  const on = active ? active(c.state.value) : c.state.active === true
+  return (
+    <IconButton label={c.shortcut ? `${label} (${c.shortcut})` : label} disabled={!c.state.enabled} active={on} onClick={() => void c.execute().catch(() => undefined)}>
+      {icon}
+    </IconButton>
+  )
+}
+
+function FontSize() {
+  const size = usePptxCommand('fontSize')
+  return (
+    <Popover>
+      <Tip label="Font size">
+        <PopoverTrigger asChild>
+          <Button variant="ghost" size="sm" disabled={!size.state.enabled} onMouseDown={keepFocus} aria-label="Font size" class="h-9 gap-0.5 px-1.5 tabular-nums text-foreground">
+            {size.state.value ?? '–'}<ChevronDown size={13} class="text-muted-foreground" />
+          </Button>
+        </PopoverTrigger>
+      </Tip>
+      <PopoverContent class="w-20 p-1" align="center" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
+        <div class="grid max-h-60 gap-0.5 overflow-auto">
+          {SIZES.map((n) => (
+            <Button key={n} variant="ghost" size="sm" onMouseDown={keepFocus} onClick={() => void size.execute({ points: n }).catch(() => undefined)} class={cn('justify-start', size.state.value === n && 'bg-accent text-foreground')}>{n}</Button>
+          ))}
+        </div>
+      </PopoverContent>
+    </Popover>
+  )
+}
+const Swatch = ({ color, label, selected, onClick }: { color: string | null; label: string; selected?: boolean; onClick: () => void }) => (
+  <button
+    type="button"
+    title={label}
+    aria-label={label}
+    onMouseDown={keepFocus}
+    onClick={onClick}
+    class={cn('size-6 cursor-pointer rounded-md border border-black/15 p-0', selected && 'ring-2 ring-ring ring-offset-1')}
+    style={{ background: color ?? 'repeating-linear-gradient(45deg,#fff 0 4px,#e5e7eb 4px 8px)' }}
+  />
+)
+
+function TextColor() {
+  const c = usePptxCommand('textColor')
+  const cur = (c.state.value ?? '').toString().toLowerCase()
+  return (
+    <Popover>
+      <Tip label="Text color">
+        <PopoverTrigger asChild>
+          <Button variant="ghost" size="icon" disabled={!c.state.enabled} onMouseDown={keepFocus} aria-label="Text color" class="size-9">
+            <span class="flex flex-col items-center gap-px"><Palette size={18} /><span class="h-0.5 w-4 rounded" style={{ background: cur || 'currentColor' }} /></span>
+          </Button>
+        </PopoverTrigger>
+      </Tip>
+      <PopoverContent class="w-auto p-2" align="center" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
+        <div class="flex flex-wrap gap-1.5" style={{ width: 4 * 30 }}>
+          {TEXT_COLORS.map((col) => <Swatch key={col} color={col} label={col} selected={cur === col.toLowerCase()} onClick={() => void c.execute({ color: col }).catch(() => undefined)} />)}
+        </div>
+        <label class="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
+          Custom
+          <input type="color" value={cur || '#111111'} onChange={(e) => void c.execute({ color: (e.target as HTMLInputElement).value }).catch(() => undefined)} />
+        </label>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+function Align() {
+  const a = usePptxCommand('alignment')
+  const items = [['l', 'Align left', AlignLeft], ['ctr', 'Center', AlignCenter], ['r', 'Align right', AlignRight], ['just', 'Justify', AlignJustify]] as const
+  const Current = (items.find(([v]) => v === a.state.value) ?? items[0])[2]
+  return (
+    <Popover>
+      <Tip label="Alignment">
+        <PopoverTrigger asChild>
+          <Button variant="ghost" size="icon" disabled={!a.state.enabled} onMouseDown={keepFocus} aria-label="Alignment" class="size-9"><Current size={18} /></Button>
+        </PopoverTrigger>
+      </Tip>
+      <PopoverContent class="w-auto p-1" align="center" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
+        <div class="flex gap-0.5">
+          {items.map(([v, label, Icon]) => (
+            <IconButton key={v} label={label} active={a.state.value === v} onClick={() => void a.execute({ value: v }).catch(() => undefined)}><Icon size={18} /></IconButton>
+          ))}
+        </div>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+function Insert() {
+  const t = usePptxCommand('tool')
+  const img = usePptxCommand('insertImage')
+  const items = [['textBox', 'Text box', Type], ['shape:rect', 'Rectangle', Square], ['shape:ellipse', 'Ellipse', Circle]] as const
+  const armed = items.some(([v]) => t.state.value === v)
+  return (
+    <Popover>
+      <Tip label="Insert">
+        <PopoverTrigger asChild>
+          <Button variant="ghost" size="sm" onMouseDown={keepFocus} aria-label="Insert" class={cn('h-9 gap-0.5 px-1.5', armed && 'bg-accent text-foreground')}>
+            <Shapes size={18} /><ChevronDown size={13} class="text-muted-foreground" />
+          </Button>
+        </PopoverTrigger>
+      </Tip>
+      <PopoverContent class="w-auto p-1" align="center" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
+        <div class="flex gap-0.5">
+          {items.map(([v, label, Icon]) => (
+            <IconButton key={v} label={label} disabled={!t.state.enabled} active={t.state.value === v} onClick={() => void t.execute({ value: t.state.value === v ? 'select' : v }).catch(() => undefined)}><Icon size={18} /></IconButton>
+          ))}
+          <IconButton label="Image" disabled={!img.state.enabled} onClick={() => void img.execute().catch(() => undefined)}><ImageIcon size={18} /></IconButton>
+        </div>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+function AddSlide() {
+  const s = usePptxCommand('insertSlide')
+  const layouts = (s.state.options ?? []).filter((o) => o.label !== 'DEFAULT')
+  return (
+    <div class="flex items-center">
+      <IconButton label="New slide" disabled={!s.state.enabled} onClick={() => void s.execute({}).catch(() => undefined)}><Plus size={18} /></IconButton>
+      <Popover>
+        <Tip label="New slide with layout">
+          <PopoverTrigger asChild>
+            <Button variant="ghost" size="sm" disabled={!s.state.enabled} onMouseDown={keepFocus} aria-label="New slide with layout" class="h-9 w-6 px-0"><ChevronDown size={14} /></Button>
+          </PopoverTrigger>
+        </Tip>
+        <PopoverContent class="w-48" align="start" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
+          <div class="grid max-h-72 gap-0.5 overflow-auto">
+            {layouts.map((o) => (
+              <Button key={o.label} variant="ghost" size="sm" disabled={!o.state.enabled} onMouseDown={keepFocus} onClick={() => void s.execute(o.args).catch(() => undefined)} class={cn('justify-start', o.state.active === true && 'bg-accent text-foreground')}>{o.label}</Button>
+            ))}
+          </div>
+        </PopoverContent>
+      </Popover>
+    </div>
+  )
+}
+
+function Background({ apply }: { apply: (rgb: string | null) => void }) {
+  return (
+    <Popover>
+      <Tip label="Slide background">
+        <PopoverTrigger asChild>
+          <Button variant="ghost" size="icon" onMouseDown={keepFocus} aria-label="Slide background" class="size-9"><PaintBucket size={18} /></Button>
+        </PopoverTrigger>
+      </Tip>
+      <PopoverContent class="w-auto p-2" align="end" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
+        <div class="mb-1.5 text-xs text-muted-foreground">Slide background</div>
+        <div class="flex flex-wrap gap-1.5" style={{ width: 4 * 30 }}>
+          {BACKGROUNDS.map((b) => <Swatch key={b.name} color={b.rgb && `#${b.rgb}`} label={b.name} onClick={() => apply(b.rgb)} />)}
+        </div>
+        <label class="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
+          Custom
+          <input type="color" defaultValue="#f1efea" onChange={(e) => apply((e.target as HTMLInputElement).value.slice(1).toUpperCase())} />
+        </label>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+const Sep = () => <Separator orientation="vertical" class="mx-1.5 h-6" />
+
+/** The presentation toolbar, built from the app's own components. The editor still does the work: every button runs one of its commands and reads its state from it, so only the look is ours. */
+export function PptxToolbar({ setBackground }: { setBackground: (rgb: string | null) => void }) {
+  return (
+    <div class="flex items-center gap-0.5 whitespace-nowrap px-1 py-0" role="toolbar" aria-label="Presentation">
+      <Cmd id="undo" label="Undo" icon={<Undo2 size={18} />} />
+      <Cmd id="redo" label="Redo" icon={<Redo2 size={18} />} />
+      <Sep />
+      <AddSlide />
+      <Cmd id="deleteSlide" label="Delete slide" icon={<Trash2 size={18} />} />
+      <Sep />
+      <FontSize />
+      <Cmd id="bold" label="Bold" icon={<Bold size={18} />} />
+      <Cmd id="italic" label="Italic" icon={<Italic size={18} />} />
+      <Cmd id="underline" label="Underline" icon={<Underline size={18} />} />
+      <TextColor />
+      <Align />
+      <Sep />
+      <Insert />
+      <Sep />
+      <Background apply={setBackground} />
+    </div>
+  )
+}

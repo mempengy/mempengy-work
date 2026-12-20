@@ -11,4 +11,6 @@ export interface PaneProps {
   onState: (state: SaveState, error?: Error) => void
   /** Hands the shell a way to save right now, for leaving the tab or sending a message. */
   onReady: (saveNow: () => Promise<void>) => void
+  /** The deck has no slides (the editor leaves nothing to click to add one). Only PowerPoint reports this. */
+  onEmpty?: (empty: boolean) => void
 }

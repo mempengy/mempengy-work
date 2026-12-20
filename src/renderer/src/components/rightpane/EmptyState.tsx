@@ -4,6 +4,7 @@ import { runningJobs } from '@/jobs'
 import { keyOf, layoutOf, openTab, type Tab } from '@/tabs'
 import { labelOf, officeMeta } from './tab-labels'
 import { Badge } from '../ui/badge'
+import { NEW_ITEMS, createArtifact } from './new-artifact'
 
 /** The empty pane: the tabs you can open, mirroring the + menu. */
 export function EmptyState({ id }: { id: string }) {
@@ -23,6 +24,13 @@ export function EmptyState({ id }: { id: string }) {
   return (
     <div class="enter-soft flex h-full flex-col items-center justify-center gap-3 px-8 text-center">
       <div class="no-scrollbar max-h-full w-64 overflow-y-auto rounded-lg text-left">
+        <div class={head}>New</div>
+        {NEW_ITEMS.map((n) => (
+          <button key={n.what} class={row} onClick={() => void createArtifact(id, n.what)}>
+            <n.icon size={14} class="shrink-0" />
+            <span class="flex-1">{n.label}</span>
+          </button>
+        ))}
         {groups.filter((g) => g.items.length > 0).map((g) => (
           <div key={g.label}>
             <div class={head}>{g.label}</div>

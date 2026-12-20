@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { and, asc, desc, eq, notInArray } from 'drizzle-orm'
 import { orm } from './migrations'
-import { artifactVersions, artifacts } from './schema'
+import { artifactVersions, artifacts, comments } from './schema'
 import type { Artifact, ArtifactKind, ArtifactSummary, ArtifactVersion, OfficeFormat } from '../shared/ipc'
 
 const KEEP_VERSIONS = 50
@@ -15,7 +15,7 @@ import { pendingCount } from '../shared/outline'
 export const headingOf = (md: string) => md.match(/^#\s+(.+?)\s*#*\s*$/m)?.[1]?.trim()
 
 const toKind = (k: unknown): ArtifactKind => (k === 'flow' || k === 'a2ui' || k === 'html' || k === 'office' ? k : 'doc')
-const toFormat = (f: unknown): OfficeFormat | undefined => (f === 'docx' || f === 'xlsx' || f === 'pptx' ? f : undefined)
+const toFormat = (f: unknown): OfficeFormat | undefined => (f === 'xlsx' || f === 'pptx' ? f : undefined)
 
 /** `bytes` stays out of this: the file travels on its own so listing and reading never haul megabytes around. */
 const toArtifact = (r: Pick<typeof artifacts.$inferSelect, 'id' | 'kind' | 'format' | 'title' | 'markdown' | 'version' | 'updatedAt'>): Artifact => {
@@ -135,6 +135,39 @@ export class ArtifactStore {
     if (same) return this.writeOffice(threadId, same.id, bytes, markdown)
     const r = this.orm.insert(artifacts).values({ threadId, title: name, markdown, version: 1, updatedAt: Date.now(), kind: 'office', format, bytes: Buffer.from(bytes) }).returning({ id: artifacts.id }).get()
     return this.need(threadId, r.id)
+  }
+
+  /**
+   * The user renames an artifact. A name another artifact of the same kind already has is refused, since the agent's create replaces by
+   * name and the two would be mixed up. A Markdown document is named by its first heading, so that heading is renamed with it.
+   */
+  rename(threadId: string, docId: number, title: string): Artifact {
+    const cur = this.need(threadId, docId)
+    const name = title.replace(/\s+/g, ' ').trim()
+    if (!name) throw new Error('Give it a name.')
+    if (name.length > 120) throw new Error('That name is longer than 120 characters.')
+    const clash = this.list(threadId).find((d) => d.id !== cur.id && d.kind === cur.kind && d.format === cur.format && d.title.toLowerCase() === name.toLowerCase())
+    if (clash) throw new Error(`There is already a file called "${clash.title}".`)
+    const heading = cur.kind === 'doc' ? headingOf(cur.markdown) : undefined
+    const markdown = heading ? cur.markdown.replace(/^(#\s+).+?(\s*#*\s*)$/m, (_m, a: string, z: string) => `${a}${name}${z}`) : cur.markdown
+    this.orm.update(artifacts).set({ title: name, markdown }).where(eq(artifacts.id, cur.id)).run()
+    return this.need(threadId, docId)
+  }
+
+  /** The user deletes an artifact, with its history and comments. The agent cannot do this. */
+  remove(threadId: string, docId: number): void {
+    const cur = this.need(threadId, docId)
+    this.orm.delete(comments).where(and(eq(comments.threadId, threadId), eq(comments.docId, cur.id))).run()
+    this.orm.delete(artifacts).where(eq(artifacts.id, cur.id)).run() // versions go with it
+  }
+
+  /** `base`, or `base 2`, `base 3`… when a file of that kind already has the name, since a create with an existing title would replace it. */
+  freeTitle(threadId: string, base: string, kind: ArtifactKind, format?: OfficeFormat): string {
+    const taken = new Set(this.list(threadId).filter((d) => d.kind === kind && d.format === format).map((d) => d.title.toLowerCase()))
+    let n = 1
+    let name = base
+    while (taken.has(name.toLowerCase())) name = `${base} ${++n}`
+    return name
   }
 
   /** Agent write to an Office file: replaces the file and records the old one as a version. */

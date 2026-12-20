@@ -46,7 +46,7 @@ const DEFAULTS: Stored = {
   contextLimits: {},
   activeVariants: {},
   permissionMode: 'ask',
-  sandbox: { enabled: true, network: false },
+  sandbox: { enabled: true, network: true },
   searchProvider: 'duckduckgo',
   searxngUrl: '',
   instructions: '',

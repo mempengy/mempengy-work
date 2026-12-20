@@ -1,14 +1,13 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { z } from 'zod'
-import { DocumentToolError, openDocument, openDocx } from '@betteroffice/agents'
-import { renderDocxPage } from '@betteroffice/agents/render'
+import { DocumentToolError, openDocument } from '@betteroffice/agents'
 import type { OfficeFormat } from '../../shared/ipc'
-import { buildDeck, LAYOUTS, THEMES, type SlideSpec } from './pptx'
+import { buildBlankDeck, buildDeck, LAYOUTS, THEMES, type SlideSpec } from './pptx'
 import { lintDeck } from './deck-lint'
-import { writeDocx, writeXlsx } from './documents'
+import { writeXlsx } from './documents'
 
 /**
- * Word, Excel and PowerPoint files as the agent works on them. Files are made by the generators we already had (they know our
+ * Excel and PowerPoint files as the agent works on them. Files are made by the generators we already had (they know our
  * slide layouts and themes) and read and changed by Better Office's agent SDK. Every function here takes the file's bytes and gives
  * bytes back: the store, not an open session, is the source of truth, so a call opens the file, does its work and closes it.
  */
@@ -42,16 +41,11 @@ export interface NewOffice {
   title: string
   theme?: string
   slides?: DeckSlide[]
-  markdown?: string
   sheets?: z.infer<typeof sheetSchema>[]
 }
 
 /** The bytes of a new file, and problems the agent should fix. `resolveImage` maps a workspace path to a safe absolute one. */
 export async function createOffice(input: NewOffice, resolveImage: (p: string) => string): Promise<{ bytes: Uint8Array; warnings: string[] }> {
-  if (input.format === 'docx') {
-    if (!input.markdown?.trim()) throw new Error('A Word file needs markdown.')
-    return { bytes: new Uint8Array(await writeDocx(input.markdown)), warnings: [] }
-  }
   if (input.format === 'xlsx') {
     if (!input.sheets?.length) throw new Error('An Excel file needs sheets.')
     return { bytes: new Uint8Array(await writeXlsx(input.sheets)), warnings: [] }
@@ -122,7 +116,12 @@ export function compact(value: unknown): string {
 export type Doc = Awaited<ReturnType<typeof openDocument>>
 type PptxDoc = Extract<Doc, { format: 'pptx' }>
 type XlsxDoc = Extract<Doc, { format: 'xlsx' }>
-type DocxDoc = Extract<Doc, { format: 'docx' }>
+
+/** An empty file of each kind, for the user's "new" menu. The deck has one empty title slide, so the editor has something to click into. */
+export async function blankOffice(format: OfficeFormat): Promise<Uint8Array> {
+  if (format === 'xlsx') return writeXlsx([{ name: 'Sheet1', rows: [[]] }] as never)
+  return buildBlankDeck()
+}
 
 /** The engine's ids for every slide, in order. */
 function slideIds(doc: PptxDoc): string[] {
@@ -145,18 +144,9 @@ export function slideId(doc: PptxDoc, n: number): string {
 
 export interface Preview { png: Uint8Array; page: number; pageCount: number; width: number; height: number; warnings: string[] }
 
-/** A picture of one slide (pptx) or page (docx), 1-based, as the user would see it. Excel has no page view. */
+/** A picture of one slide, 1-based, as the user would see it. Excel has no page view. */
 export async function previewOf(bytes: Uint8Array, format: OfficeFormat, page: number, scale = 0.75): Promise<Preview> {
   if (format === 'xlsx') throw new Error('Excel files have no page view. Use office_read with a range to see the cells.')
-  if (format === 'docx') {
-    const doc = await openDocx(bytes, { name: 'file.docx', renderer: renderDocxPage } as never)
-    try {
-      const r = await doc.render(page)
-      return { ...r, warnings: r.warnings ?? [] }
-    } finally {
-      doc.close()
-    }
-  }
   return withDocument(bytes, 'pptx', async (d) => {
     const doc = d as PptxDoc
     const ids = slideIds(doc)
@@ -171,7 +161,6 @@ export interface OutlineArgs { offset?: number; limit?: number; sheet?: string }
 /** The structure of the file: slides and shapes, Word paragraphs with refs, or sheets and their used ranges. */
 export function outlineOf(doc: Doc, a: OutlineArgs): unknown {
   if (doc.format === 'pptx') return { ...doc.overview(), outline: (doc as PptxDoc).outline({ offset: a.offset, limit: a.limit ?? 20, shapeLimit: 12 }) }
-  if (doc.format === 'docx') return { ...doc.overview(), paragraphs: (doc as DocxDoc).list({ offset: a.offset, limit: a.limit ?? 60 }) }
   return { ...doc.overview(), outline: (doc as XlsxDoc).outline({ offset: a.offset, limit: a.limit, sheet: a.sheet }) }
 }
 
@@ -183,10 +172,6 @@ export function readPart(doc: Doc, a: ReadArgs): unknown {
     const d = doc as PptxDoc
     if (!a.slide) throw new Error('Say which slide to read (slide: 1-based number).')
     return d.readSlide({ slide: slideId(d, a.slide) })
-  }
-  if (doc.format === 'docx') {
-    if (!a.ref) throw new Error('Say which paragraph to read (ref from office_outline or office_find, like "p12").')
-    return (doc as DocxDoc).read(a.ref, { start: a.start, length: a.length })
   }
   if (!a.range) throw new Error('Say which cells to read (range like "A1:D20", and sheet if there are several).')
   const d = doc as XlsxDoc
@@ -205,7 +190,7 @@ export function findIn(doc: Doc, query: string, limit = 20): unknown {
 export interface Replacement { find: string; replace: string; slide?: number; all?: boolean }
 
 /**
- * Exact text replacements. A PowerPoint file uses the engine's find and replace; a Word file stages each as a proposal and accepts it.
+ * Exact text replacements. The engine's find and replace.
  * A phrase that occurs more than once is refused unless `all`, so a vague phrase cannot change the wrong place.
  */
 export async function replaceText(doc: Doc, edits: Replacement[]): Promise<{ replaced: number; report: string[] }> {
@@ -227,17 +212,7 @@ export async function replaceText(doc: Doc, edits: Replacement[]): Promise<{ rep
     })
     return { replaced, report }
   }
-  const d = doc as DocxDoc
-  for (const e of edits) {
-    const g = d.grep({ query: e.find, limit: MAX_MATCHES } as never) as { matches: { match: string }[] }
-    if (g.matches.length === 0) throw new Error(`"${e.find}" was not found. Use office_find to see the exact text.`)
-    if (g.matches.length > 1 && !e.all) throw new Error(`"${e.find}" occurs ${g.matches.length} times. Add more of the surrounding text, or set all: true.`)
-    const p = d.propose({ author: 'Mempengy', edits: g.matches.map((m) => ({ match: m.match, newText: e.replace })) } as never)
-    await d.accept(p.id)
-    replaced += g.matches.length
-    report.push(`"${e.find}" → "${e.replace}": ${g.matches.length}`)
-  }
-  return { replaced, report }
+  throw new Error('office_replace works on PowerPoint files only.')
 }
 
 /** Structured PowerPoint edits (slides, shapes, notes, tables, comments): the engine's own batch, applied together or not at all. */

@@ -56,7 +56,7 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
   const model = streamSummaries(b.model as any) as any
   const compaction = summarizationFor(b.contextLimit)
   const extNames = b.externalTools.map((t) => t.name as string)
-  const interruptOn = interruptFor(b.permission, extNames)
+  const interruptOn = interruptFor(b.permission, extNames, b.sandbox)
   const agent = createDeepAgent({
     model,
     backend,

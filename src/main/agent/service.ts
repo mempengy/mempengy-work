@@ -150,7 +150,7 @@ export class AgentService {
   private async agentFor(o: RunOptions): Promise<BuiltAgent> {
     const limit = limitOf(o.model, this.d.contextOverrides())
     const permission = o.permission ?? 'ask'
-    const sandbox = o.sandbox ?? { enabled: true, network: false }
+    const sandbox = o.sandbox ?? { enabled: true, network: true }
     const externalTools = await this.d.externalTools().catch(() => [] as any[])
     // Instructions and skills are part of what the agent is built from: when they change, so does the key.
     const memory = this.d.personal?.memory?.() ?? ''

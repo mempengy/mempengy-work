@@ -1,7 +1,7 @@
 import { shell } from 'electron'
 import type { Deps, Handlers } from './types'
 import { inWorkspace as safePath } from '../agent/doc-tools'
-import { textOf } from '../agent/office'
+import { blankOffice, textOf } from '../agent/office'
 import { listTree } from '../files'
 import { isTree } from '../snapshots'
 import { basename } from 'node:path'
@@ -47,6 +47,25 @@ export const filesHandlers = ({ threads, artifacts, comments, rootIfAny, tracker
     },
     'artifacts:list': (_e, id) => artifacts.list(id),
     'artifacts:get': (_e, id, doc) => artifacts.get(id, doc),
+    'artifacts:new': async (_e, id, what) => {
+      const made =
+        what === 'doc'
+          ? artifacts.create(id, artifacts.freeTitle(id, 'Untitled document', 'doc'), '')
+          : await (async () => {
+              const base = { xlsx: 'Untitled spreadsheet', pptx: 'Untitled presentation' }[what]
+              const bytes = await blankOffice(what)
+              return artifacts.createOffice(id, artifacts.freeTitle(id, base, 'office', what), what, bytes, (await textOf(bytes, what)) || '')
+            })()
+      const s = artifacts.list(id).find((d) => d.id === made.id)
+      if (!s) throw new Error('The new file could not be listed.')
+      return s
+    },
+    'office:blank': (_e, format) => blankOffice(format),
+    'artifacts:rename': (_e, id, doc, title) => {
+      artifacts.rename(id, doc, title)
+      return artifacts.list(id).find((d) => d.id === doc)!
+    },
+    'artifacts:delete': (_e, id, doc) => artifacts.remove(id, doc),
     'artifacts:save': (_e, id, doc, md) => artifacts.save(id, doc, md),
     'artifacts:getBytes': (_e, id, doc, version) => artifacts.getBytes(id, doc, version),
     'artifacts:saveBytes': async (_e, id, doc, bytes) => {
