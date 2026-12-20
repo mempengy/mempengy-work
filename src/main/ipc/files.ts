@@ -3,6 +3,7 @@ import type { Deps, Handlers } from './types'
 import { inWorkspace as safePath } from '../agent/doc-tools'
 import { blankOffice, textOf } from '../agent/office'
 import { listTree } from '../files'
+import { gitChanges, gitState } from '../git-state'
 import { isTree } from '../snapshots'
 import { basename } from 'node:path'
 import { readFileSync, statSync } from 'node:fs'
@@ -37,6 +38,14 @@ export const filesHandlers = ({ threads, artifacts, comments, rootIfAny, tracker
       const root = rootIfAny(id)
       const taskId = threads.resourceThreadId(id)
       return root ? tracker.changes(taskId, root) : []
+    },
+    'git:state': (_e, id) => {
+      const root = rootIfAny(id)
+      return root ? gitState(root) : null
+    },
+    'git:changes': (_e, id) => {
+      const root = rootIfAny(id)
+      return root ? gitChanges(root) : []
     },
     'files:turnChange': async (_e, id, start, end, path) => {
       const root = rootIfAny(id)

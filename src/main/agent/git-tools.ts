@@ -28,6 +28,13 @@ export function runGit(cwd: string, args: string[], git = 'git'): Promise<string
   })
 }
 
+/** Like `runGit`, but throws on failure and does not cut the output: for the app's own reads, not for the model. */
+export function gitRaw(cwd: string, args: string[], git = 'git'): Promise<string> {
+  return new Promise((resolve, reject) => {
+    execFile(git, [...SAFE, ...args], { cwd, timeout: TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024, encoding: 'utf8', env: { ...scrubbedEnv(), GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' } }, (err, stdout, stderr) => (err ? reject(new Error((stderr || err.message).trim())) : resolve(stdout)))
+  })
+}
+
 /** A revision, branch, tag or range typed by the model. It may not look like an option, so it can never add a flag to the command. */
 const rev = z
   .string()

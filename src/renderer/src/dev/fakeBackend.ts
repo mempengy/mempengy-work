@@ -128,6 +128,8 @@ export async function fake(ch: Channel, args: unknown[]): Promise<any> {
       return { name: path, size: bytes.length, mtime: 1, bytes }
     }
     case 'files:open': case 'files:reveal': return
+    case 'git:state': return { branch: 'feature/auth', detached: false, upstream: 'origin/feature/auth', ahead: 2, behind: 0, staged: 1, unstaged: 2, untracked: 1 }
+    case 'git:changes': return [{ path: 'src/auth.ts', status: 'M', before: 'export const a = 1\nexport const b = 2\n', after: 'export const a = 1\nexport const b = 3\nexport const c = 4\n' }, { path: 'src/new.ts', status: 'A', before: '', after: 'export {}\n' }]
     case 'files:changes': return [{ path: 'hello.txt', status: 'A', before: '', after: 'hi from pengy\n' }, { path: 'research/notes.md', status: 'M', before: 'one\ntwo\nthree\n', after: 'one\n2\nthree\nfour\n' }]
     case 'artifacts:list': return fakeDoc(args[0] as string).map(({ markdown, ...d }) => d)
     case 'artifacts:get': { const l = fakeDoc(args[0] as string); return l.find((d) => d.id === args[1]) ?? l[l.length - 1] ?? null }

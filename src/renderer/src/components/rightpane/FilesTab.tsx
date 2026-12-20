@@ -1,6 +1,6 @@
 import { FileText, Files, Folder, ChevronRight } from 'lucide-preact'
 import { useEffect, useState } from 'preact/hooks'
-import { activeId, activeProject, baseName } from '@/state'
+import { activeId, activeProject, activeThread, baseName } from '@/state'
 import { filesTick } from '@/agent'
 import type { FileChange, FileNode } from '../../../../shared/ipc'
 import { openTab } from '@/tabs'
@@ -9,43 +9,51 @@ import { cn } from '@/lib/utils'
 import { api } from '@/api'
 import { DiffView } from './DiffView'
 import { ArtifactsSection } from './ArtifactsSection'
+import { changedCount, useGitState } from '../chat/GitBadge'
+
+/** A list of changed files; picking one shows its diff under it. */
+function ChangeList({ title, changes, empty }: { title: string; changes: FileChange[]; empty?: string }) {
+  const [open, setOpen] = useState<string | null>(null)
+  return (
+    <div class="mb-3">
+      <div class="px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{title}</div>
+      {changes.length === 0 && empty && <div class="px-2 py-1 text-xs text-muted-foreground">{empty}</div>}
+      {changes.map((c) => (
+        <div key={c.path}>
+          <button class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent" onClick={() => setOpen(open === c.path ? null : c.path)}>
+            <ChevronRight size={12} class={cn('text-muted-foreground transition-transform', open === c.path && 'rotate-90')} />
+            <span class="flex-1 truncate">{c.path}</span>
+            <span class={cn('font-mono text-[11px]', c.status === 'A' ? 'text-success' : c.status === 'D' ? 'text-destructive' : 'text-warning')}>{c.status}</span>
+          </button>
+          {open === c.path && <DiffView c={c} />}
+        </div>
+      ))}
+    </div>
+  )
+}
 
 export function FilesTab() {
   const [tree, setTree] = useState<FileNode[]>([])
   const [changes, setChanges] = useState<FileChange[]>([])
-  const [open, setOpen] = useState<string | null>(null)
   const id = activeId.value
+  const isCode = activeThread()?.mode === 'code'
+  const git = useGitState(isCode ? id : null)
+  const [repo, setRepo] = useState<FileChange[]>([])
   const tick = filesTick.value
   const proj = activeProject()
   useEffect(() => {
     let dead = false
     void api.files.tree(id ?? undefined).then((t) => !dead && setTree(t))
     void (id ? api.files.changes(id) : Promise.resolve([])).then((c) => !dead && setChanges(c))
+    void (id && isCode ? api.git.changes(id) : Promise.resolve([])).then((c) => !dead && setRepo(c), () => !dead && setRepo([]))
     return () => void (dead = true)
-  }, [id, tick, proj?.id, proj?.folderPath])
-  const badge = new Map(changes.map((c) => [c.path, c.status]))
-  const sel = changes.find((c) => c.path === open)
+  }, [id, tick, proj?.id, proj?.folderPath, isCode])
+  const badge = new Map([...changes, ...repo].map((c) => [c.path, c.status]))
   return (
     <div class="scroll-y h-full p-3">
       <ArtifactsSection />
-      {changes.length > 0 && (
-        <div class="mb-3">
-          <div class="px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Changed in this chat</div>
-          {changes.map((c) => (
-            <div key={c.path}>
-              <button
-                class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent"
-                onClick={() => setOpen(open === c.path ? null : c.path)}
-              >
-                <ChevronRight size={12} class={cn('text-muted-foreground transition-transform', open === c.path && 'rotate-90')} />
-                <span class="flex-1 truncate">{c.path}</span>
-                <span class={cn('font-mono text-[11px]', c.status === 'A' ? 'text-success' : c.status === 'D' ? 'text-destructive' : 'text-warning')}>{c.status}</span>
-              </button>
-              {open === c.path && sel && <DiffView c={sel} />}
-            </div>
-          ))}
-        </div>
-      )}
+      {isCode && git && <ChangeList title={`Uncommitted on ${git.detached ? 'detached HEAD' : (git.branch ?? 'this branch')}`} changes={repo} empty={changedCount(git) ? 'Only binary or very large files changed.' : 'Working tree clean.'} />}
+      {changes.length > 0 && <ChangeList title="Changed in this chat" changes={changes} />}
       <div class="px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{proj ? (baseName(proj.folderPath) ?? proj.name) : 'Chat files'}</div>
       {tree.length === 0 && (
         <div class="enter-soft flex flex-col items-center gap-1 px-6 py-12 text-center">
