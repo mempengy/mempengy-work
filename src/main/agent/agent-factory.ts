@@ -60,8 +60,11 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
   const agent = createDeepAgent({
     model,
     backend,
+    // Declarative path rules for the file tools, in every permission mode, including `auto`. They do not cover bash.
+    permissions: [{ operations: ['write'], paths: ['/.git/**'], mode: 'deny' }],
     checkpointer: b.checkpointer,
     middleware: [
+      // createDeepAgent does not add this itself (deepagents 1.17.3 only does for Codex profiles), so write_todos needs it here.
       todoListMiddleware(),
       // Same name as the built-in one, so this replaces it with limits that fit the model.
       createSummarizationMiddleware({ model, backend, trigger: compaction.trigger, keep: compaction.keep, truncateArgsSettings: compaction.truncateArgsSettings })
