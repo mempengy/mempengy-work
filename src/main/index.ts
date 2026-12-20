@@ -32,6 +32,11 @@ import { shellTools } from './agent/shell-tools'
 import { SandboxManager } from './sandbox'
 import { SessionStore } from './sessions'
 
+// Keep the data folder from before the rename ("pengy") so existing chats and keys stay put.
+const userData = join(app.getPath('appData'), 'pengy')
+app.setName('Mempengy Work')
+app.setPath('userData', userData)
+
 let browser: BrowserManager | undefined
 let jobs: JobManager | undefined
 let sandboxMgr: SandboxManager | undefined
@@ -46,6 +51,7 @@ function createWindow(): void {
     minWidth: 420,
     minHeight: 600,
     show: false,
+    title: 'Mempengy Work',
     titleBarStyle: 'hiddenInset',
     trafficLightPosition: { x: 16, y: 16 },
     vibrancy: 'sidebar',
@@ -73,6 +79,7 @@ function createWindow(): void {
 }
 
 app.whenReady().then(async () => {
+  if (process.platform === 'darwin') app.dock?.setIcon(join(import.meta.dirname, '../../resources/icon.png'))
   if (await dev.runStandalone()) return
   dev.isolateUserData()
   const dir = app.getPath('userData')

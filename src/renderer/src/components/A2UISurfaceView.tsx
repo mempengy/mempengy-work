@@ -31,7 +31,7 @@ const bindingPath = (v: unknown): string | null => (typeof v === 'string' && v.s
 
 /**
  * Declarative Preact renderer for A2UI surfaces.
- * Renders only allowlisted catalog components styled with Pengy's Tailwind theme tokens — no raw HTML or JS execution.
+ * Renders only allowlisted catalog components styled with Mempengy's Tailwind theme tokens — no raw HTML or JS execution.
  */
 export function A2UISurfaceView({ code, onAction, inline, className }: Props) {
   const parsed = useMemo<{ surface: A2UISurface | null; error: string | null }>(() => {

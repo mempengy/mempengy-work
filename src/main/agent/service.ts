@@ -91,7 +91,7 @@ export class AgentService {
       if (e.type === 'token' || e.type === 'tool_start' || e.type === 'tool_end') return
       emit(e)
     }
-    return this.run(o, { messages: [{ role: 'user', content: '[Pengy] The earlier conversation was just summarized to free up space. Do not use any tools. Reply with "OK" and nothing else.' }] }, quiet)
+    return this.run(o, { messages: [{ role: 'user', content: '[Mempengy] The earlier conversation was just summarized to free up space. Do not use any tools. Reply with "OK" and nothing else.' }] }, quiet)
   }
 
   /** A short title for a conversation, from its first exchange. Null if the model gives nothing usable or takes too long. */

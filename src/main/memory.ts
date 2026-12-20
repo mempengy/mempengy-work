@@ -8,7 +8,7 @@ import { errorMessage } from '../shared/errors'
 export const MAX_NOTES = 100
 export const MAX_NOTE = 400
 
-/** What Pengy remembers about you between chats: short notes, kept in one file in app data. */
+/** What Mempengy remembers about you between chats: short notes, kept in one file in app data. */
 export class MemoryStore {
   private notes: MemoryNote[] = []
   constructor(private file: string) {

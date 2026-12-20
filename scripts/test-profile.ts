@@ -9,18 +9,18 @@ const ok = (c: boolean, m: string) => (c ? console.log('ok  ', m) : (bad++, cons
 const cipher = { available: () => false, encrypt: (s: string) => s, decrypt: (s: string) => s }
 const dir = mkdtempSync(join(tmpdir(), 'profile-'))
 const s = new Settings(dir, cipher)
-ok(s.profile.personaName === 'Pengy' && s.profile.tone === '' && s.profile.userName === '', 'defaults')
+ok(s.profile.personaName === 'Mempengy' && s.profile.tone === '' && s.profile.userName === '', 'defaults')
 s.setProfile({ personaName: '  Nova ', tone: ' warm ', userName: ' Sam ' })
 ok(s.profile.personaName === 'Nova' && s.profile.tone === 'warm' && s.profile.userName === 'Sam', 'values trimmed')
 s.setProfile({ tone: 'dry' })
 ok(s.profile.personaName === 'Nova' && s.profile.tone === 'dry', 'patch keeps other fields')
 ok(new Settings(dir, cipher).profile.personaName === 'Nova', 'persisted')
 s.setProfile({ personaName: '   ' })
-ok(s.profile.personaName === 'Pengy', 'blank name resets')
+ok(s.profile.personaName === 'Mempengy', 'blank name resets')
 let threw = false
 try { s.setProfile({ tone: 'x'.repeat(501) }) } catch { threw = true }
 ok(threw && s.profile.tone === 'dry', 'over-long tone rejected')
-ok(profileBlock({ personaName: 'Pengy', tone: '', userName: '' }) === '', 'defaults add nothing to the prompt')
+ok(profileBlock({ personaName: 'Mempengy', tone: '', userName: '' }) === '', 'defaults add nothing to the prompt')
 const b = profileBlock({ personaName: 'Nova', tone: 'warm', userName: 'Sam' })
 ok(b.includes('Nova') && b.includes('warm') && b.includes('Sam') && b.startsWith('<persona>'), 'block carries all three')
 const base = { workspace: null, model: 'm', variant: '', contextLimit: 1, permission: 'ask', sandbox: { enabled: true, network: false }, externalTools: [], skillSources: [] } as any

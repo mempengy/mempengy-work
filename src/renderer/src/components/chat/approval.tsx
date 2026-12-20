@@ -80,7 +80,7 @@ export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'appro
               <div key={r.call.id}>
                 <p class="flex flex-wrap items-center gap-1.5 text-muted-foreground">
                   <span>
-                    Pengy wants to <span class="font-medium text-foreground">{wants(r.call.name, r.call.args)}</span>.
+                    Mempengy wants to <span class="font-medium text-foreground">{wants(r.call.name, r.call.args)}</span>.
                   </span>
                   {rb && <Badge shape="pill" class={rb.cls}>{rb.label}</Badge>}
                 </p>

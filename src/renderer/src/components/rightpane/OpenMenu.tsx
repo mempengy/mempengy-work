@@ -26,7 +26,7 @@ export function OpenMenu({ id }: { id: string }) {
       </MenuTrigger>
       <MenuContent class="w-72">
         <MenuLabel>Documents</MenuLabel>
-        {docs.length === 0 && <div class="px-2 py-1.5 text-xs text-muted-foreground">None yet. Ask Pengy to write one.</div>}
+        {docs.length === 0 && <div class="px-2 py-1.5 text-xs text-muted-foreground">None yet. Ask Mempengy to write one.</div>}
         {docs.map((d) => (
           <MenuItem key={d.id} onSelect={() => openTab(id, { kind: 'doc', id: d.id })}>
             <FileText size={13} class="shrink-0 text-muted-foreground" />

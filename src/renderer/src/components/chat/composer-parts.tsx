@@ -35,7 +35,7 @@ export function ContextMeter({ used, limit, onCompact, disabled }: { used: numbe
             {used.toLocaleString()} of {limit.toLocaleString()} tokens used, about {left.toLocaleString()} left.
           </p>
           <p class="mt-2 text-xs leading-relaxed text-muted-foreground">
-            When the context gets full, Pengy summarizes older messages so the chat can continue. Your full history stays available.
+            When the context gets full, Mempengy summarizes older messages so the chat can continue. Your full history stays available.
           </p>
         </div>
         <div class="p-2">
@@ -67,7 +67,7 @@ export function PermissionPicker() {
         </Button>
       </MenuTrigger>
       <MenuContent side="top" class="w-72">
-        <MenuLabel>When Pengy wants to act</MenuLabel>
+        <MenuLabel>When Mempengy wants to act</MenuLabel>
         {PERMISSION_MODES.map((m) => (
           <MenuItem key={m.id} onSelect={() => updateSettings({ permissionMode: m.id })} class="items-start">
             <div class="min-w-0 flex-1">
@@ -93,7 +93,7 @@ export function Setup() {
   return (
     <div class="enter mx-auto mb-2 flex max-w-3xl flex-wrap items-center gap-2 rounded-lg border bg-muted/50 px-3 py-2 text-[13px]">
       <Info size={14} class="text-primary" />
-      <span class="flex-1">Pengy needs a model to think with. Connect a provider to start.</span>
+      <span class="flex-1">Mempengy needs a model to think with. Connect a provider to start.</span>
       <Button size="sm" variant="outline" onClick={() => ((settingsTab.value = 'providers'), (settingsOpen.value = true))}>
         Connect a provider
       </Button>

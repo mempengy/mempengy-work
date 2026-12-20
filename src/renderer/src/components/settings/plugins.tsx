@@ -124,7 +124,7 @@ export function PluginDetail({ p, onBack, onDone }: { p: CatalogPlugin | Install
             </section>
             {pv.unsupported.length > 0 && (
               <section>
-                <h4 class="mb-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Not used by Pengy yet</h4>
+                <h4 class="mb-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Not used by Mempengy yet</h4>
                 <div class="flex flex-wrap gap-1">
                   {pv.unsupported.map((u) => (
                     <Badge key={u}>{u}</Badge>
@@ -323,7 +323,7 @@ export function Plugins({ tab, onTabChange }: { tab: 'discover' | 'installed'; o
               </div>
             )
           })}
-          <p class="px-1 text-xs text-muted-foreground">A plugin that is off keeps its files but gives Pengy no skills or connectors. Changes apply from your next message.</p>
+          <p class="px-1 text-xs text-muted-foreground">A plugin that is off keeps its files but gives Mempengy no skills or connectors. Changes apply from your next message.</p>
         </div>
       )}
     </div>

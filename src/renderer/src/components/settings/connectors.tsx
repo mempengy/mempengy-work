@@ -108,7 +108,7 @@ export function Connectors() {
           <Plug size={22} class="text-muted-foreground" />
           <div>
             <div class="text-[13px] font-medium">No connectors yet</div>
-            <div class="mx-auto mt-0.5 max-w-xs text-xs text-muted-foreground">Connectors give Pengy new tools, like search, databases or other apps. Each one asks before it runs.</div>
+            <div class="mx-auto mt-0.5 max-w-xs text-xs text-muted-foreground">Connectors give Mempengy new tools, like search, databases or other apps. Each one asks before it runs.</div>
           </div>
           <Button size="sm" variant="outline" onClick={() => setAdding(true)}>
             <Plus size={13} /> Add a connector
@@ -239,7 +239,7 @@ export function Connectors() {
                     <ChevronDown size={12} class="-rotate-90 transition-transform group-open:rotate-0" /> Advanced: use my own client
                   </summary>
                   <div class="mt-2 grid gap-2">
-                    <p class="text-muted-foreground">Only needed if the server does not register apps automatically. Register Pengy there with the redirect address <code class="rounded-sm bg-muted px-1">http://127.0.0.1:47617/callback</code>.</p>
+                    <p class="text-muted-foreground">Only needed if the server does not register apps automatically. Register Mempengy there with the redirect address <code class="rounded-sm bg-muted px-1">http://127.0.0.1:47617/callback</code>.</p>
                     <div class="grid grid-cols-2 gap-2">
                       <Field text="Client ID">
                         <Input autocomplete="off" spellcheck={false} value={cid} onInput={(e) => setCid((e.target as HTMLInputElement).value)} />

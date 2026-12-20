@@ -55,9 +55,9 @@ export function AskPanel({ b, threadId }: { b: Extract<Block, { kind: 'ask' }>; 
   const next = () => (last ? send() : setStep(step + 1))
 
   return (
-    <div class="enter mx-auto mb-2 max-w-3xl overflow-hidden rounded-xl border border-primary/30 bg-card shadow-lg ring-4 ring-primary/5" role="group" aria-label="Question from Pengy">
+    <div class="enter mx-auto mb-2 max-w-3xl overflow-hidden rounded-xl border border-primary/30 bg-card shadow-lg ring-4 ring-primary/5" role="group" aria-label="Question from Mempengy">
       <div class="flex items-center gap-2 border-b bg-primary/5 px-3.5 py-2 text-[11px] font-medium uppercase tracking-wide text-primary">
-        <CircleHelp size={13} /> Pengy has a question
+        <CircleHelp size={13} /> Mempengy has a question
         {n > 1 && (
           <div class="ml-auto flex items-center gap-1.5 normal-case tracking-normal">
             <Button variant="ghost" size="icon-xs" class="text-foreground hover:bg-primary/10 disabled:opacity-30"  disabled={step === 0} onClick={() => setStep(step - 1)} aria-label="Previous question">

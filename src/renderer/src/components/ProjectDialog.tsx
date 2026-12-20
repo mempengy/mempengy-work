@@ -165,7 +165,7 @@ export function ProjectDialog({
             <div class="flex min-w-0 flex-1 items-center gap-2 rounded-md border bg-muted/40 px-3 py-1.5 text-[13px]">
               <FolderOpen size={14} class="shrink-0 text-muted-foreground" />
               <span class="truncate text-muted-foreground">
-                {folderPath ?? 'No folder linked. Files stay in Pengy’s own storage.'}
+                {folderPath ?? 'No folder linked. Files stay in Mempengy’s own storage.'}
               </span>
             </div>
             <Button type="button" variant="outline" size="sm" onClick={pick}>

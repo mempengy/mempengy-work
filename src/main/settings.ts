@@ -89,7 +89,7 @@ export class Settings {
     this.data.activeVariants = Object.fromEntries(Object.entries(this.data.activeVariants ?? {}).filter(([k, v]) => v && byKey.get(k)?.variants?.includes(v)))
   }
 
-  /** Providers Pengy would refresh on load: every built-in and custom provider that has a key, plus Ollama when it has models. */
+  /** Providers Mempengy would refresh on load: every built-in and custom provider that has a key, plus Ollama when it has models. */
   connectedProviders(): string[] {
     const ids = [...PROVIDERS.filter((p) => !!this.secrets[p.id]).map((p) => p.id), ...this.data.customProviders.filter((c) => !!this.secrets[c.id]).map((c) => c.id)]
     if (this.data.models.some((m) => m.provider === 'ollama')) ids.push('ollama')

@@ -8,7 +8,7 @@ import { Providers } from './providers'
 
 export function Models() {
   const s = settings.value!
-  // The list comes from the providers: Pengy refreshes it on every load, and the user never adds or removes a model.
+  // The list comes from the providers: Mempengy refreshes it on every load, and the user never adds or removes a model.
   const groups = [...PROVIDERS.filter((p) => s.keys[p.id] || p.id === 'ollama').map((p) => ({ id: p.id as string, label: p.label })), ...s.customProviders.map((c) => ({ id: c.id, label: c.name }))]
   if (!s.models.length)
     return (
@@ -53,7 +53,7 @@ export function Models() {
               </div>
             )
           })}
-          <p class="px-1 text-xs text-muted-foreground">Pengy asks each provider for its models on every launch, so this list always matches what your keys can use.</p>
+          <p class="px-1 text-xs text-muted-foreground">Mempengy asks each provider for its models on every launch, so this list always matches what your keys can use.</p>
         </div>
       </section>
     </div>

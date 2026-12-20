@@ -57,7 +57,7 @@ export function CommentsLayer({ id, doc, root, wrap }: { id: string | null; doc:
   const [sel, setSel] = useState<{ quote: string; x: number; y: number } | null>(null)
   const [composing, setComposing] = useState(false)
   const [text, setText] = useState('')
-  const [ask, setAsk] = useState(true) // on by default: Pengy responds and adjusts the document
+  const [ask, setAsk] = useState(true) // on by default: Mempengy responds and adjusts the document
   const parentBusy = !!id && ['running', 'approval'].includes(stateOf(id).status)
 
   // Highlights follow the document as it is edited and as threads open or resolve.
@@ -117,7 +117,7 @@ export function CommentsLayer({ id, doc, root, wrap }: { id: string | null; doc:
     commentsOpen.value = true
     focusedComment.value = c.id
     close()
-    if (ask && (stateOf(id).status === 'running' || stateOf(id).status === 'approval')) notice.value = 'Comment saved. Pengy is busy, so ask again when it finishes.'
+    if (ask && (stateOf(id).status === 'running' || stateOf(id).status === 'approval')) notice.value = 'Comment saved. Mempengy is busy, so ask again when it finishes.'
     else if (ask) void sendMessage(`Please address my comment #${c.id} on "${sel.quote.slice(0, 200)}": ${c.body}`)
   }
 
@@ -177,7 +177,7 @@ export function CommentsLayer({ id, doc, root, wrap }: { id: string | null; doc:
               <label class="flex min-w-0 flex-1 cursor-pointer select-none items-center gap-1.5 text-[11px] text-muted-foreground">
                 <Checkbox checked={ask} onChange={(e) => setAsk((e.target as HTMLInputElement).checked)} />
                 <Sparkles size={11} class="shrink-0" />
-                <span class="truncate">Ask Pengy to respond</span>
+                <span class="truncate">Ask Mempengy to respond</span>
               </label>
               <Button variant="ghost" size="sm" onClick={close}>Cancel</Button>
               <Button size="sm" disabled={!text.trim()} onClick={() => void add()}>Comment</Button>
@@ -228,7 +228,7 @@ export function CommentsPanel({ id, doc, root }: { id: string | null; doc: numbe
               {[t, ...replies].map((c) => (
                 <div key={c.id} class="mb-1.5">
                   <div class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                    <span class={cn('font-medium', c.author === 'agent' ? 'text-primary' : 'text-foreground')}>{c.author === 'agent' ? (settings.value?.profile.personaName ?? 'Pengy') : 'You'}</span>
+                    <span class={cn('font-medium', c.author === 'agent' ? 'text-primary' : 'text-foreground')}>{c.author === 'agent' ? (settings.value?.profile.personaName ?? 'Mempengy') : 'You'}</span>
                     <span>{when(c.createdAt)}</span>
                   </div>
                   <div class="select-text whitespace-pre-wrap text-[13px]">{c.body}</div>

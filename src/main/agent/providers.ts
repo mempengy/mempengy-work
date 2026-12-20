@@ -100,7 +100,7 @@ function parseOpenAIModels(json: any): Omit<ModelEntry, 'provider'>[] {
 
 /**
  * Re-fetches every connected provider's model list (app load). A provider that cannot be reached,
- * or that answers with nothing, keeps its stored list — Pengy must never lose models just for
+ * or that answers with nothing, keeps its stored list — Mempengy must never lose models just for
  * being offline. Returns true when at least one list changed.
  */
 export async function refreshStoredModels(settings: Settings, f: typeof fetch = fetch): Promise<boolean> {

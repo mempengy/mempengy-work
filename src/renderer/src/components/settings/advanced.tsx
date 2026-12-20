@@ -43,7 +43,7 @@ export function WebSearchSettings() {
   return (
     <section>
       <h4 class="text-[13px] font-medium">Web search</h4>
-      <p class="mt-0.5 text-xs text-muted-foreground">Choose how Pengy searches the web. Keys stay on this Mac.</p>
+      <p class="mt-0.5 text-xs text-muted-foreground">Choose how Mempengy searches the web. Keys stay on this Mac.</p>
       <div class="mt-3 space-y-3 rounded-lg border bg-card p-3.5">
         <div class="flex flex-wrap gap-1.5">
           {SEARCH_PROVIDERS.map((p) => (
@@ -127,7 +127,7 @@ export function Advanced() {
               <div class="text-[13px] font-medium">Enable command sandbox</div>
               <div class="text-xs text-muted-foreground">
                 {s.sandboxAvailable
-                  ? 'Writes are limited to the workspace and temp folder; credentials and Pengy secrets are hidden.'
+                  ? 'Writes are limited to the workspace and temp folder; credentials and Mempengy secrets are hidden.'
                   : 'No sandbox engine is available. Commands will fail unless you turn this off or allow them unsandboxed.'}
               </div>
             </div>
@@ -145,7 +145,7 @@ export function Advanced() {
       <WebSearchSettings />
       <section>
         <h4 class="text-[13px] font-medium">Context window</h4>
-        <p class="mt-0.5 text-xs text-muted-foreground">When a chat gets long, Pengy sums up the older messages to make room. Leave this on automatic unless a model reports the wrong size (minimum 16,000).</p>
+        <p class="mt-0.5 text-xs text-muted-foreground">When a chat gets long, Mempengy sums up the older messages to make room. Leave this on automatic unless a model reports the wrong size (minimum 16,000).</p>
         <div class="mt-3 rounded-lg border bg-card p-3.5">
           {model ? (
             <>

@@ -136,7 +136,7 @@ export function AddCustomProvider() {
       </button>
       {open && (
         <div class="enter-soft mt-1 grid gap-2 rounded-lg border bg-card p-3">
-          <p class="text-xs text-muted-foreground">Any service that speaks the OpenAI API: point Pengy at its base URL (ending in /v1) and give it a key. Its model list is loaded from the service.</p>
+          <p class="text-xs text-muted-foreground">Any service that speaks the OpenAI API: point Mempengy at its base URL (ending in /v1) and give it a key. Its model list is loaded from the service.</p>
           <Input placeholder="Name, e.g. Work gateway" aria-label="Provider name" value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
           <Input placeholder="https://api.example.com/v1" aria-label="Base URL" value={url} spellcheck={false} onInput={(e) => setUrl((e.target as HTMLInputElement).value)} />
           <Input type="password" autocomplete="off" spellcheck={false} placeholder="API key" aria-label="API key" value={key} onInput={(e) => setKey((e.target as HTMLInputElement).value)} onKeyDown={(e) => (e.key === 'Enter' ? submit() : escapeOnly(() => setOpen(false))(e))} />
@@ -155,7 +155,7 @@ export function Providers() {
     <div class="grid gap-2">
       <div class={cn('mb-1 flex items-center gap-2 rounded-md px-3 py-2 text-xs', s.encryptionAvailable ? 'bg-muted text-muted-foreground' : 'bg-danger/10 text-danger')}>
         {s.encryptionAvailable ? <ShieldCheck size={14} class="shrink-0 text-success" /> : <KeyRound size={14} class="shrink-0" />}
-        {s.encryptionAvailable ? 'Keys are locked in your Mac’s Keychain. Pengy can’t show them again.' : 'Secure storage is unavailable, so keys cannot be saved.'}
+        {s.encryptionAvailable ? 'Keys are locked in your Mac’s Keychain. Mempengy can’t show them again.' : 'Secure storage is unavailable, so keys cannot be saved.'}
       </div>
       {PROVIDERS.filter((p) => p.needsKey).map((p) => (
         <ProviderCard key={p.id} id={p.id} />

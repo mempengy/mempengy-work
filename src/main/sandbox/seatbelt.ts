@@ -36,7 +36,7 @@ export function buildSeatbeltProfile(policy: SandboxPolicy, sandboxTmpDir: strin
     '(allow file-write* (regex #"^/dev/fd/"))'
   ]
 
-  // Deny reads and writes to sensitive credential directories and Pengy's own userData (last matching rule wins).
+  // Deny reads and writes to sensitive credential directories and Mempengy's own userData (last matching rule wins).
   if (denyReads.length) {
     lines.push(...denyReads.map((p) => `(deny file-read* file-write* (subpath "${escapeSbpl(p)}"))`))
   }

@@ -21,7 +21,7 @@ export const settingsHandlers = ({ settings, memory }: Deps) =>
       }
       settings.setKey(p, k)
       settings.setProviderModels(p, entries)
-      if (warn) throw new Error(`Key saved, but the model list could not be loaded (${warn}) Pengy will try again next launch.`)
+      if (warn) throw new Error(`Key saved, but the model list could not be loaded (${warn}) Mempengy will try again next launch.`)
       return settings.public()
     },
     'settings:connectOllama': async (_e, url) => {
@@ -65,7 +65,7 @@ export const settingsHandlers = ({ settings, memory }: Deps) =>
       } catch (err) {
         warn = err instanceof Error ? err.message : String(err)
       }
-      if (warn) throw new Error(`Provider saved, but the model list could not be loaded (${warn}) Pengy will try again next launch.`)
+      if (warn) throw new Error(`Provider saved, but the model list could not be loaded (${warn}) Mempengy will try again next launch.`)
       return settings.public()
     },
     'providers:removeCustom': (_e, id) => settings.removeCustomProvider(id)

@@ -406,7 +406,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
             ref={input}
             rows={1}
             value={draft}
-            placeholder={blocked ? (asking ? 'Waiting on your answer above. You can line up a message meanwhile.' : 'Waiting on your call above. You can line up a message meanwhile.') : running ? 'Pengy is on it. Type to line up your next message.' : 'What shall we get done?'}
+            placeholder={blocked ? (asking ? 'Waiting on your answer above. You can line up a message meanwhile.' : 'Waiting on your call above. You can line up a message meanwhile.') : running ? 'Mempengy is on it. Type to line up your next message.' : 'What shall we get done?'}
             class="block max-h-48 w-full resize-none overflow-hidden bg-transparent px-4 pt-3 outline-none placeholder:text-muted-foreground"
             onPaste={(e) => {
               const files = [...(e.clipboardData?.files ?? [])]

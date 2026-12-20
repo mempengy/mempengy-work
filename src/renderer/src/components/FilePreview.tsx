@@ -99,7 +99,7 @@ export function FilePreview({ path }: { path: string }) {
         {!canShow && !err && file && (
           <div class="flex h-full flex-col items-center justify-center gap-3 px-8 text-center">
             <div class="text-[13px] font-medium">{file.name}</div>
-            <div class="max-w-xs text-xs text-muted-foreground">Pengy cannot show this kind of file here yet.</div>
+            <div class="max-w-xs text-xs text-muted-foreground">Mempengy cannot show this kind of file here yet.</div>
             <Button size="sm" variant="outline" onClick={() => open('files:open')}>
               Open it
             </Button>

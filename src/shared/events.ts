@@ -54,9 +54,9 @@ export type Decision =
 /** ask: every command and file change waits for approval. edits: file changes in the workspace go through, commands still ask. auto: nothing asks. */
 export type PermissionMode = 'ask' | 'edits' | 'auto'
 export const PERMISSION_MODES: { id: PermissionMode; label: string; hint: string }[] = [
-  { id: 'ask', label: 'Ask first', hint: 'Pengy checks with you before every command and file change.' },
-  { id: 'edits', label: 'Auto-approve edits', hint: 'Pengy edits workspace files on its own. Commands still need your OK.' },
-  { id: 'auto', label: 'Auto-approve everything', hint: 'Pengy won’t ask first. Commands run with your full permissions.' }
+  { id: 'ask', label: 'Ask first', hint: 'Mempengy checks with you before every command and file change.' },
+  { id: 'edits', label: 'Auto-approve edits', hint: 'Mempengy edits workspace files on its own. Commands still need your OK.' },
+  { id: 'auto', label: 'Auto-approve everything', hint: 'Mempengy won’t ask first. Commands run with your full permissions.' }
 ]
 
 export interface SandboxConfig {

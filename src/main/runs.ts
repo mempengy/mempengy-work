@@ -68,7 +68,7 @@ export class RunCoordinator {
         // Background jobs that ended since the agent last heard: told once, not shown in the transcript.
         const done = jobs.takeFinished(threadId)
         if (!done.length) return content
-        const note = `[Pengy] Background jobs finished since your last turn: ${done.map((j) => `${j.id} "${j.name}" ${j.status}${j.exitCode !== null ? ` (exit ${j.exitCode})` : ''}`).join('; ')}. Read their output with bash_output if it matters.`
+        const note = `[Mempengy] Background jobs finished since your last turn: ${done.map((j) => `${j.id} "${j.name}" ${j.status}${j.exitCode !== null ? ` (exit ${j.exitCode})` : ''}`).join('; ')}. Read their output with bash_output if it matters.`
         return typeof content === 'string' ? `${content}\n\n${note}` : [...content, { type: 'text', text: note }]
       })
       .then(async (content) => {

@@ -22,7 +22,7 @@ const fakeSettings: PublicSettings = {
   sandboxLabel: 'macOS Seatbelt',
   search: { provider: 'duckduckgo', searxngUrl: '', keys: { duckduckgo: false, brave: false, tavily: false, exa: false, searxng: false } },
   instructions: '',
-  profile: { personaName: 'Pengy', tone: '', userName: '' },
+  profile: { personaName: 'Mempengy', tone: '', userName: '' },
   encryptionAvailable: true
 }
 const FAKE_PLUGINS = [
@@ -36,7 +36,7 @@ const FAKE_PLUGINS = [
   ['agent-sdk-dev', 'Commands and agents for building with the Agent SDK', 'development', 'Anthropic', '1.0.0']
 ].map(([name, description, category, author, version]) => ({ key: `${name}@official`, name, displayName: undefined, marketplace: 'official', description, category, author, version, installed: false, updateAvailable: false }))
 let fakePlugins: any = { marketplaces: [], catalog: [], installed: [] }
-const fakeSnap = () => ({ marketplaces: [...fakePlugins.marketplaces], catalog: fakePlugins.catalog.map((c: any) => ({ ...c, installed: fakePlugins.installed.some((i: any) => i.key === c.key), unsupported: c.name === 'deploy-helper' ? 'Hosted outside GitHub, which Pengy cannot fetch yet.' : undefined })), installed: [...fakePlugins.installed] })
+const fakeSnap = () => ({ marketplaces: [...fakePlugins.marketplaces], catalog: fakePlugins.catalog.map((c: any) => ({ ...c, installed: fakePlugins.installed.some((i: any) => i.key === c.key), unsupported: c.name === 'deploy-helper' ? 'Hosted outside GitHub, which Mempengy cannot fetch yet.' : undefined })), installed: [...fakePlugins.installed] })
 let fakeMemory: { id: number; text: string; at: number }[] = [{ id: 1, text: 'Prefers short answers, British English', at: Date.now() - 86400000 }, { id: 2, text: 'Works in the finance team at Acme', at: Date.now() - 3600000 }]
 let fakeMcp: any[] = []
 let fakeSkills: any[] = [
@@ -181,7 +181,7 @@ export async function fake(ch: Channel, args: unknown[]): Promise<any> {
       await new Promise((r) => setTimeout(r, 800))
       const n = String(args[0]).split('@')[0]
       const mcpy = n === 'postgres' || n === 'sentry' || n === 'notion-notes'
-      return { key: args[0], name: n, description: FAKE_PLUGINS.find((p) => p.name === n)?.description ?? '', version: '1.2.0', author: 'Acme', homepage: 'https://example.com', skills: n === 'agent-sdk-dev' ? [] : [{ name: n + '-guide', description: 'How to work with ' + n + ' the way this team does it.' }, { name: n + '-checklist', description: 'A short checklist to run before you finish.' }], connectors: mcpy ? [{ name: n, kind: n === 'sentry' ? 'url' : 'command', target: n === 'sentry' ? 'https://mcp.sentry.dev/mcp' : 'npx -y @modelcontextprotocol/server-' + n }] : [], unsupported: n === 'agent-sdk-dev' ? ['1 command', '2 agents'] : n === 'pr-review' ? ['hooks'] : [], warnings: n === 'agent-sdk-dev' ? ['Nothing in this plugin works in Pengy yet.'] : [], fingerprint: 'fp-' + n }
+      return { key: args[0], name: n, description: FAKE_PLUGINS.find((p) => p.name === n)?.description ?? '', version: '1.2.0', author: 'Acme', homepage: 'https://example.com', skills: n === 'agent-sdk-dev' ? [] : [{ name: n + '-guide', description: 'How to work with ' + n + ' the way this team does it.' }, { name: n + '-checklist', description: 'A short checklist to run before you finish.' }], connectors: mcpy ? [{ name: n, kind: n === 'sentry' ? 'url' : 'command', target: n === 'sentry' ? 'https://mcp.sentry.dev/mcp' : 'npx -y @modelcontextprotocol/server-' + n }] : [], unsupported: n === 'agent-sdk-dev' ? ['1 command', '2 agents'] : n === 'pr-review' ? ['hooks'] : [], warnings: n === 'agent-sdk-dev' ? ['Nothing in this plugin works in Mempengy yet.'] : [], fingerprint: 'fp-' + n }
     }
     case 'plugins:install': { await new Promise((r) => setTimeout(r, 600)); const c = fakePlugins.catalog.find((x: any) => x.key === args[0]); fakePlugins.installed = [...fakePlugins.installed.filter((i: any) => i.key !== args[0]), { key: c.key, name: c.name, marketplace: 'official', version: c.version, enabled: true, description: c.description, author: c.author, installedAt: Date.now(), skills: 2, connectors: c.name === 'sentry' || c.name === 'postgres' || c.name === 'notion-notes' ? 1 : 0 }]; return fakeSnap() }
     case 'plugins:discard': return
@@ -197,7 +197,7 @@ export async function fake(ch: Channel, args: unknown[]): Promise<any> {
     case 'memory:list': return fakeMemory
     case 'memory:remove': fakeMemory = fakeMemory.filter((n) => n.id !== args[0]); return fakeMemory
     case 'memory:clear': fakeMemory = []; return fakeMemory
-    case 'profile:set': { const p = args[0] as Partial<Profile>; s.profile = { ...s.profile, ...p, personaName: (p.personaName ?? s.profile.personaName).trim() || 'Pengy' }; return { ...s } }
+    case 'profile:set': { const p = args[0] as Partial<Profile>; s.profile = { ...s.profile, ...p, personaName: (p.personaName ?? s.profile.personaName).trim() || 'Mempengy' }; return { ...s } }
     case 'instructions:setGlobal': s.instructions = args[0] as string; return { ...s }
     case 'instructions:project': return { ...fakeProjectMd }
     case 'instructions:saveProject': fakeProjectMd = { ...fakeProjectMd, exists: true, content: args[0] as string }; return { ...fakeProjectMd }

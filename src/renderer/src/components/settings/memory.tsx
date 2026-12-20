@@ -45,7 +45,7 @@ export function Memory() {
         <div class="flex flex-col items-center gap-2 rounded-lg border border-dashed px-6 py-10 text-center">
           <Brain size={22} class="text-muted-foreground" />
           <div class="text-[13px] font-medium">Nothing remembered yet</div>
-          <div class="max-w-sm text-xs text-muted-foreground">Tell Pengy something that should stick, like how you like answers written, and it can jot a note here. It asks first unless you've set it to auto-approve.</div>
+          <div class="max-w-sm text-xs text-muted-foreground">Tell Mempengy something that should stick, like how you like answers written, and it can jot a note here. It asks first unless you've set it to auto-approve.</div>
         </div>
       ) : (
         <>

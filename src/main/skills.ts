@@ -342,7 +342,7 @@ export class SkillStore {
     const n = name.trim()
     if (!isSkillName(n)) throw new Error('Name: lowercase letters, digits and dashes, such as weekly-report.')
     const d = description.trim().replace(/\s+/g, ' ')
-    if (!d) throw new Error('Describe when Pengy should use this skill.')
+    if (!d) throw new Error('Describe when Mempengy should use this skill.')
     if (d.length > 1024) throw new Error('Keep the description under 1,024 characters.')
     const ws = this.getWorkspace()
     if (where === 'project' && !ws) throw new Error('Open a folder first.')
@@ -350,7 +350,7 @@ export class SkillStore {
     if (existsSync(dir)) throw new Error(`There is already a skill called ${n} there.`)
     mkdirSync(dir, { recursive: true })
     const q = JSON.stringify(d) // a JSON string is a valid YAML string
-    writeFileSync(join(dir, 'SKILL.md'), `---\nname: ${n}\ndescription: ${q}\n---\n\n${body.trim() || `# ${n}\n\nSteps for Pengy to follow.`}\n`)
+    writeFileSync(join(dir, 'SKILL.md'), `---\nname: ${n}\ndescription: ${q}\n---\n\n${body.trim() || `# ${n}\n\nSteps for Mempengy to follow.`}\n`)
     this.changed.emit()
     return this.list()
   }

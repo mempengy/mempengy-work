@@ -31,7 +31,7 @@ export interface Net {
 }
 
 async function get(url: string): Promise<Response> {
-  const r = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(90_000), headers: { 'user-agent': 'Pengy' } })
+  const r = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(90_000), headers: { 'user-agent': 'Mempengy' } })
   if (!r.ok) throw new Error(`${new URL(url).host} answered ${r.status}.`)
   return r
 }
@@ -93,10 +93,10 @@ export function resolveSource(s: unknown): Resolved {
   if (type === 'github' && typeof s.repo === 'string' && REPO.test(s.repo)) return { kind: 'github', repo: s.repo, ref, sha }
   if (type === 'url' || type === 'git-subdir') {
     const repo = typeof s.url === 'string' ? githubRepo(s.url) : null
-    if (!repo) return { kind: 'unsupported', reason: 'Hosted outside GitHub, which Pengy cannot fetch yet.' }
+    if (!repo) return { kind: 'unsupported', reason: 'Hosted outside GitHub, which Mempengy cannot fetch yet.' }
     return { kind: 'github', repo, ref, sha, subdir: type === 'git-subdir' ? str(s.path) : undefined }
   }
-  if (type === 'command') return { kind: 'unsupported', reason: 'Installed by running a command, which Pengy does not do.' }
+  if (type === 'command') return { kind: 'unsupported', reason: 'Installed by running a command, which Mempengy does not do.' }
   return unrecognised
 }
 
@@ -442,7 +442,7 @@ export class PluginManager {
     const missing = new Set<string>()
     const text = expand(JSON.stringify({ mcpServers: raw }), installRoot.replace(/\\/g, '\\\\'), missing)
     const connectors = parseMcpConfig(text)
-    // Parts of Claude plugins Pengy does not use yet, so nothing is silently dropped.
+    // Parts of Claude plugins Mempengy does not use yet, so nothing is silently dropped.
     const count = (sub: string) => (existsSync(join(dir, sub)) ? readdirSync(join(dir, sub)).filter((f) => !f.startsWith('.')).length : 0)
     const unsupported: string[] = []
     if (count('commands')) unsupported.push(`${count('commands')} command${count('commands') === 1 ? '' : 's'}`)
@@ -468,7 +468,7 @@ export class PluginManager {
       const manifest = c.manifest
       const warnings: string[] = []
       if (c.missing.length) warnings.push(`Needs ${c.missing.map((m) => '$' + m).join(', ')} to be set in your environment.`)
-      if (!c.skills.length && !Object.keys(c.connectors).length) warnings.push('Nothing in this plugin works in Pengy yet.')
+      if (!c.skills.length && !Object.keys(c.connectors).length) warnings.push('Nothing in this plugin works in Mempengy yet.')
       const preview: PluginPreview = {
         key,
         name: st.entry.name,

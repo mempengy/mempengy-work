@@ -21,11 +21,11 @@ import { Advanced } from './settings/advanced'
 
 const TABS = [
   { id: 'providers', group: 'Models', label: 'Providers', icon: KeyRound, blurb: 'Connect the services that supply models. Your keys stay on this Mac.' },
-  { id: 'models', group: 'Models', label: 'Models', icon: Cpu, blurb: 'Choose which model Pengy uses by default.' },
-  { id: 'profile', group: 'Personalize', label: 'Profile', icon: UserRound, blurb: 'Give Pengy a name and a voice, and tell it what to call you.' },
-  { id: 'instructions', group: 'Personalize', label: 'Instructions', icon: ScrollText, blurb: 'Tell Pengy how you like to work. It follows this in every chat.' },
-  { id: 'memory', group: 'Personalize', label: 'Memory', icon: Brain, blurb: 'What Pengy remembers about you. Delete anything you’d rather it forgot.' },
-  { id: 'advanced', group: 'System', label: 'Advanced', icon: SlidersHorizontal, blurb: 'Safety, web search and how much Pengy can hold in mind.' }
+  { id: 'models', group: 'Models', label: 'Models', icon: Cpu, blurb: 'Choose which model Mempengy uses by default.' },
+  { id: 'profile', group: 'Personalize', label: 'Profile', icon: UserRound, blurb: 'Give Mempengy a name and a voice, and tell it what to call you.' },
+  { id: 'instructions', group: 'Personalize', label: 'Instructions', icon: ScrollText, blurb: 'Tell Mempengy how you like to work. It follows this in every chat.' },
+  { id: 'memory', group: 'Personalize', label: 'Memory', icon: Brain, blurb: 'What Mempengy remembers about you. Delete anything you’d rather it forgot.' },
+  { id: 'advanced', group: 'System', label: 'Advanced', icon: SlidersHorizontal, blurb: 'Safety, web search and how much Mempengy can hold in mind.' }
 ] as const
 
 export function SettingsDialog() {
@@ -101,8 +101,8 @@ export function PluginsWorkspace() {
   const sections = [
     { id: 'discover', label: 'Discover', icon: Store, description: 'Find plugins from your marketplaces. Review what each one contains before installing.' },
     { id: 'installed', label: 'Installed', icon: Puzzle, description: 'Manage plugin bundles and the skills and connectors they provide.' },
-    { id: 'connectors', label: 'Connectors', icon: Plug, description: 'Connect tools and services for Pengy to use in your chats.' },
-    { id: 'skills', label: 'Skills', icon: Sparkles, description: 'Reusable instructions that Pengy can apply when a task matches.' }
+    { id: 'connectors', label: 'Connectors', icon: Plug, description: 'Connect tools and services for Mempengy to use in your chats.' },
+    { id: 'skills', label: 'Skills', icon: Sparkles, description: 'Reusable instructions that Mempengy can apply when a task matches.' }
   ] as const
   if (!settings.value) return <main class="grid min-w-0 flex-1 place-items-center text-xs text-muted-foreground">Loading plugins…</main>
   return (
