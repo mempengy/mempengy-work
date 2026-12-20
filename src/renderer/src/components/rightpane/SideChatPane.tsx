@@ -10,7 +10,7 @@ import { ThinkingRow } from '../chat/ThinkingRow'
 import { AskPanel } from '../chat/ask'
 import { useStickToBottom } from '../ui/motion'
 import { withQuotes } from '@/quotes'
-import { shouldShowThinking, type Block } from '../../../../shared/transcript'
+import { lastUserAt, shouldShowInitialThinking, type Block } from '../../../../shared/transcript'
 import { api } from '@/api'
 
 export function SideChatPane({ parentId, threadId }: { parentId: string; threadId: string }) {
@@ -38,7 +38,7 @@ export function SideChatPane({ parentId, threadId }: { parentId: string; threadI
   }, [parentId, threadId, threads.value])
   const pendingAsk = [...st.blocks].reverse().find((b): b is Extract<Block, { kind: 'ask' }> => b.kind === 'ask' && b.status === 'pending')
   const busy = st.status === 'running' || st.status === 'approval'
-  const thinking = shouldShowThinking(st)
+  const thinking = shouldShowInitialThinking(st)
   const submit = () => {
     const question = draft.trim()
     if (!question || busy) return
@@ -65,7 +65,7 @@ export function SideChatPane({ parentId, threadId }: { parentId: string; threadI
         ) : (
           <div class="flex flex-col gap-3 px-3 py-4">
             {st.blocks.length > 0 && <Blocks st={st} status={st.status} threadId={threadId} />}
-            {thinking && <ThinkingRow label={st.compacting ? 'Summarizing our conversation' : 'Thinking'} />}
+            {thinking && <ThinkingRow label={st.compacting ? 'Summarizing our conversation' : 'Working on it'} startedAt={lastUserAt(st)} />}
           </div>
         )}
       </div>

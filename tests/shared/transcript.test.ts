@@ -1,7 +1,7 @@
 // Run: npm test
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { applyEvent, applyUser, emptyState, fromItems, type TState } from '../../src/shared/transcript'
+import { applyEvent, applyUser, emptyState, fromItems, shouldShowInitialThinking, type TState } from '../../src/shared/transcript'
 import type { AgentEvent } from '../../src/shared/events'
 import type { ThreadItem } from '../../src/shared/ipc'
 
@@ -60,4 +60,37 @@ test('a run that never ended (app quit mid-run) reads as stopped, not running', 
   ])
   assert.equal(s.status, 'stopped')
   assert.equal(s.blocks.find((b) => b.kind === 'tool')?.kind === 'tool' && (s.blocks.find((b) => b.kind === 'tool') as any).state, 'error')
+})
+
+test('shouldShowInitialThinking shows after finished text or artifact_create, but hides during streaming text or active group', () => {
+  const start = applyUser(emptyState(), 'q', undefined, 100)
+  assert.equal(shouldShowInitialThinking(start), true)
+
+  const streaming = applyEvent(start, { type: 'token', ns: [], text: 'Working...' }, 200)
+  assert.equal(shouldShowInitialThinking(streaming), false)
+
+  const finishedText: TState = {
+    ...streaming,
+    blocks: streaming.blocks.map((b) => (b.kind === 'text' ? { ...b, streaming: false } : b))
+  }
+  assert.equal(shouldShowInitialThinking(finishedText), true)
+
+  const withGroup = fold(
+    [
+      thought('hmm'),
+      { type: 'tool_start', ns: [], call: { id: 't1', name: 'read_file', args: {} } },
+      { type: 'tool_end', ns: [], id: 't1', name: 'read_file', output: 'ok' }
+    ],
+    finishedText
+  )
+  assert.equal(shouldShowInitialThinking(withGroup), false)
+
+  const afterArtifactCreate = fold(
+    [
+      { type: 'tool_start', ns: [], call: { id: 'a1', name: 'artifact_create', args: {} } },
+      { type: 'tool_end', ns: [], id: 'a1', name: 'artifact_create', output: 'ok' }
+    ],
+    finishedText
+  )
+  assert.equal(shouldShowInitialThinking(afterArtifactCreate), true)
 })

@@ -21,7 +21,7 @@ export function TextBlock({ b, sideChatIndex, actions }: { b: Extract<Block, { k
     <div class={useEnter(b.id)} data-side-chat-index={sideChatIndex} data-side-chat-label={sideChatIndex === undefined ? 'Chat history' : `Assistant response ${sideChatIndex}`}>
       <div class={actions && !b.streaming ? 'group/resp' : undefined}>
         <Markdown text={b.text} streaming={b.streaming} />
-        {actions && !b.streaming && (
+        {actions && !actions.busy && !b.streaming && (
           <div class="mt-1 flex items-center gap-0.5 opacity-0 transition-opacity group-hover/resp:opacity-100 focus-within:opacity-100">
             <MsgTime at={actions.at} />
             <CopyButton text={actions.text} />

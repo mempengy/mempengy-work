@@ -1,8 +1,8 @@
-import { ChevronDown, FileText, Globe, Loader2, PanelRight, SquareTerminal, TriangleAlert, Users, Wrench } from 'lucide-preact'
-import { useEffect, useRef, useState } from 'preact/hooks'
-import { summarize } from '@/groups'
+import { ChevronDown, FileText, Globe, Loader2, PanelRight, Sparkles, SquareTerminal, TriangleAlert, Users, Wrench } from 'lucide-preact'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { summarize, type GroupItem } from '@/groups'
 import { activeId } from '@/state'
-import { type Block } from '../../../../shared/transcript'
+import { thoughtSummary, type Block } from '../../../../shared/transcript'
 import { openTab, layoutOf } from '@/tabs'
 import { setPane } from '@/layout'
 import { cn } from '@/lib/utils'
@@ -10,6 +10,8 @@ import { FlowLinkCard } from '../FlowLinkCard'
 import { A2UILinkCard } from '../A2UILinkCard'
 import { HtmlLinkCard } from '../HtmlLinkCard'
 import { AnimatedCheck, Collapse } from '../ui/motion'
+import { ThoughtBlock } from './ThoughtBlock'
+import { useElapsed } from './use-elapsed'
 import { useEnter } from './enter'
 
 // ---------- tool presentation ----------
@@ -130,7 +132,7 @@ export function DelegationRow({ b, threadId }: { b: Extract<Block, { kind: 'tool
         <span class="min-w-0 flex-1 truncate">{running ? 'Delegating a task to subagent' : 'Delegated a task to subagent'}</span>
         {b.state === 'done' && <AnimatedCheck class="text-success/70" />}
         {b.state === 'error' && <TriangleAlert size={13} class="text-danger" />}
-        {b.state === 'running' && <Loader2 size={13} class="animate-spin text-primary" />}
+        {b.state === 'running' && <Loader2 size={13} class="shrink-0 animate-spin text-primary" />}
         {b.state === 'waiting' && <span class="ring-attn size-2 rounded-full bg-warning" />}
         <PanelRight size={12} class="shrink-0 opacity-0 transition-opacity group-hover:opacity-70" />
       </button>
@@ -169,7 +171,7 @@ export function ToolCard({ b, threadId }: { b: Extract<Block, { kind: 'tool' }>;
         <span class="min-w-0 flex-1 truncate">{m.label}</span>
         {b.state === 'done' && <AnimatedCheck class="text-success/70" />}
         {b.state === 'error' && <TriangleAlert size={13} class="text-danger" />}
-        {b.state === 'running' && <Loader2 size={13} class="animate-spin text-primary" />}
+        {b.state === 'running' && <Loader2 size={13} class="shrink-0 animate-spin text-primary" />}
         {b.state === 'waiting' && <span class="ring-attn size-2 rounded-full bg-warning" />}
         {hasBody && <ChevronDown size={12} class={cn('shrink-0 opacity-0 transition-all duration-300 ease-[var(--ease)] group-hover:opacity-70', !open && '-rotate-90')} />}
       </button>
@@ -198,42 +200,132 @@ export function ToolCard({ b, threadId }: { b: Extract<Block, { kind: 'tool' }>;
   )
 }
 
-/** Several tool calls in a row, folded into one line. Open while it is live; the user can toggle it. */
-export function ToolGroup({ tools, threadId }: { tools: Extract<Block, { kind: 'tool' }>[]; threadId?: string }) {
-  const live = tools.some((t) => t.state === 'running' || t.state === 'waiting')
-  const [open, setOpen] = useState(live)
-  const touched = useRef(false)
+/** Holds a value steady for at least `minIntervalMs` so fade-in transitions finish before the next text swap. */
+function useSettledText(value: string | undefined, minIntervalMs = 280): string | undefined {
+  const [shown, setShown] = useState(value)
+  const lastAt = useRef(0)
   useEffect(() => {
-    if (!touched.current) setOpen(live)
-  }, [live])
-  const current = [...tools].reverse().find((t) => t.state === 'running' || t.state === 'waiting')
-  const m = current ? toolMeta(current.name, current.args, true) : null
-  const failed = tools.some((t) => t.state === 'error')
+    if (value === undefined) {
+      setShown(undefined)
+      lastAt.current = 0
+      return
+    }
+    if (value === shown) return
+    const elapsed = Date.now() - lastAt.current
+    if (elapsed >= minIntervalMs) {
+      lastAt.current = Date.now()
+      setShown(value)
+      return
+    }
+    const t = setTimeout(() => {
+      lastAt.current = Date.now()
+      setShown(value)
+    }, minIntervalMs - elapsed)
+    return () => clearTimeout(t)
+  }, [value, shown, minIntervalMs])
+  return shown
+}
+
+/** Uninterrupted thoughts and tool calls folded into one expandable line. Collapsed by default; user can toggle. */
+export function ActivityGroup({ items, active = false, threadId }: { items: GroupItem[]; active?: boolean; threadId?: string }) {
+  const live = items.some((it) => (it.kind === 'tool' ? it.state === 'running' || it.state === 'waiting' : it.streaming))
+  const stayOpen = live || active
+  const [open, setOpen] = useState(false)
+  const listRef = useRef<HTMLDivElement>(null)
+  const [fade, setFade] = useState({ top: false, bottom: false })
+  const updateFade = () => {
+    const el = listRef.current
+    if (!el) return
+    setFade({ top: el.scrollTop > 2, bottom: el.scrollHeight - el.scrollTop - el.clientHeight > 2 })
+  }
+  useEffect(() => {
+    if (!open) return
+    const el = listRef.current
+    if (!el) return
+    if (stayOpen) el.scrollTop = el.scrollHeight
+    updateFade()
+    const ro = new ResizeObserver(updateFade)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [open, items.length, stayOpen])
+  const current = [...items].reverse().find((it) => (it.kind === 'tool' ? it.state === 'running' || it.state === 'waiting' : it.streaming))
+  const lastTool = [...items].reverse().find((it): it is Extract<GroupItem, { kind: 'tool' }> => it.kind === 'tool')
+  const thoughtSecs = useElapsed(current?.kind === 'thought' ? current.startedAt : undefined, current?.kind === 'thought' && current.streaming)
+  const hasTools = items.some((it) => it.kind === 'tool')
+  const failed = items.some((it) => it.kind === 'tool' && it.state === 'error')
+  const working = live || active
+  const liveThought = live && current?.kind === 'thought' ? current : undefined
+  const liveTool = live && current?.kind === 'tool' ? toolMeta(current.name, current.args, true) : undefined
+  const rawThoughtLabel = liveThought ? thoughtSummary(liveThought.text) ?? 'Working on it' : active && !live ? 'Working on it' : undefined
+  const rawActionPeek = lastTool ? toolMeta(lastTool.name, lastTool.args, lastTool.state === 'running' || lastTool.state === 'waiting').label : undefined
+  const liveThoughtLabel = useSettledText(rawThoughtLabel)
+  const actionPeek = useSettledText(rawActionPeek)
+  const liveToolLabel = useSettledText(liveTool?.label)
+  const liveThoughtMeta = liveThought && thoughtSecs >= 1 ? `${thoughtSecs}s` : undefined
+  const peekWrapRef = useRef<HTMLSpanElement>(null)
+  const prevPeekLeft = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    const el = peekWrapRef.current
+    if (!el) {
+      prevPeekLeft.current = null
+      return
+    }
+    const nextLeft = el.getBoundingClientRect().left
+    const prev = prevPeekLeft.current
+    prevPeekLeft.current = nextLeft
+    if (prev === null) return
+    const dx = prev - nextLeft
+    if (Math.abs(dx) < 1) return
+    el.style.transition = 'none'
+    el.style.transform = `translateX(${dx}px)`
+    void el.offsetWidth
+    el.style.transition = 'transform 240ms var(--ease)'
+    el.style.transform = ''
+  }, [liveThoughtLabel, actionPeek])
   return (
-    <div class={useEnter(tools[0].id)}>
+    <div class={useEnter(items[0].id)}>
       <button
+        type="button"
+        aria-expanded={open}
         class="group flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-[13px] text-muted-foreground transition-colors hover:text-foreground"
-        onClick={() => {
-          touched.current = true
-          setOpen((o) => !o)
-        }}
+        onClick={() => setOpen((o) => !o)}
       >
-        <span class="shrink-0 opacity-70">{live ? <Loader2 size={14} class="animate-spin text-primary" /> : <Wrench size={14} />}</span>
-        <span class="min-w-0 flex-1 truncate">
-          {live && m ? (
-            m.label
+        <span class="shrink-0 opacity-70">{working ? <Loader2 size={14} class="animate-spin text-primary" /> : hasTools ? <Wrench size={14} /> : <Sparkles size={14} />}</span>
+        <span class="flex min-w-0 flex-1 items-baseline gap-1.5 overflow-hidden">
+          {liveThoughtLabel ? (
+            <>
+              <span key={liveThoughtLabel} class="ticker-in shimmer shrink-0 truncate font-medium">{liveThoughtLabel}</span>
+              {actionPeek && (
+                <span ref={peekWrapRef} class="min-w-0 flex-1 overflow-hidden">
+                  <span key={actionPeek} class="ticker-in block truncate text-xs text-muted-foreground/70">{actionPeek}</span>
+                </span>
+              )}
+            </>
+          ) : liveToolLabel ? (
+            <span key={liveToolLabel} class="ticker-in truncate">{liveToolLabel}</span>
           ) : (
-            summarize(tools)
+            <span key={summarize(items)} class="ticker-in truncate">{summarize(items)}</span>
           )}
         </span>
-        {!live && failed && <TriangleAlert size={13} class="text-danger" />}
+        {liveThoughtMeta && <span class="shrink-0 text-xs tabular-nums text-muted-foreground/70">{liveThoughtMeta}</span>}
+        {!working && failed && <TriangleAlert size={13} class="text-danger" />}
         <ChevronDown size={12} class={cn('shrink-0 transition-transform duration-300 ease-[var(--ease)]', !open && '-rotate-90')} />
       </button>
       <Collapse open={open}>
-        <div class="ml-[11px] mt-0.5 flex flex-col border-l pl-2">
-          {tools.map((t) => (
-            <ToolCard key={t.id} b={t} threadId={threadId} />
-          ))}
+        <div class="relative ml-[11px] mt-0.5 border-l">
+          <div ref={listRef} onScroll={updateFade} class="scroll-y flex max-h-96 flex-col pl-2">
+            {items.map((it) =>
+              it.kind === 'thought' ? (
+                <div key={it.id} class="px-1 py-1">
+                  <ThoughtBlock b={it} />
+                </div>
+              ) : (
+                <ToolCard key={it.id} b={it} threadId={threadId} />
+              )
+            )}
+          </div>
+          {fade.top && <div class="pointer-events-none absolute inset-x-0 top-0 h-6 bg-gradient-to-b from-background to-transparent" />}
+          {fade.bottom && <div class="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-background to-transparent" />}
         </div>
       </Collapse>
     </div>

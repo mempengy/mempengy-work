@@ -6,10 +6,13 @@ const tool = (name: string, state: any = 'done'): any => ({ id: ++id, kind: 'too
 const text = (): any => ({ id: ++id, kind: 'text', text: 'hi', streaming: false })
 
 const items = groupBlocks([text(), tool('execute'), tool('execute'), tool('browser_navigate'), text(), tool('execute'), text()])
-assert.deepEqual(items.map((i) => i.kind + (i.kind === 'group' ? i.tools.length : '')), ['block', 'group3', 'block', 'block', 'block'], 'two+ fold, one stays plain')
+assert.deepEqual(items.map((i) => i.kind + (i.kind === 'group' ? i.items.length : '')), ['block', 'group3', 'block', 'block', 'block'], 'two+ fold, one stays plain')
 
 const art = groupBlocks([tool('execute'), tool('execute'), tool('artifact_create'), tool('execute'), tool('execute')])
-assert.deepEqual(art.map((i) => i.kind), ['group', 'block', 'group'], 'artifact calls split groups and stay standalone')
+assert.deepEqual(art.map((i) => i.kind), ['group', 'block', 'group'], 'artifact_create splits groups and stays standalone')
+
+const artEdit = groupBlocks([tool('execute'), tool('artifact_edit'), tool('read_file')])
+assert.deepEqual(artEdit.map((i) => i.kind), ['group'], 'artifact_edit stays grouped')
 
 const plan = groupBlocks([tool('read_file'), { id: 99, kind: 'plan', todos: [] } as any, tool('read_file')])
 assert.deepEqual(plan.map((i) => i.kind), ['block', 'block', 'block'])

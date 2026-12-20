@@ -1,0 +1,94 @@
+// Run: npm test
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { groupBlocks, summarize, type GroupItem } from '../../src/renderer/src/groups'
+import type { Block } from '../../src/shared/transcript'
+
+let nextId = 1
+const id = () => nextId++
+const thought = (ms?: number, streaming = false): Extract<Block, { kind: 'thought' }> => ({
+  id: id(),
+  kind: 'thought',
+  text: 'thinking...',
+  streaming,
+  startedAt: 0,
+  ms
+})
+const tool = (name: string, state: 'running' | 'done' | 'error' | 'waiting' = 'done'): Extract<Block, { kind: 'tool' }> => ({
+  id: id(),
+  kind: 'tool',
+  callId: `c-${nextId}`,
+  name,
+  args: {},
+  state,
+  sub: false
+})
+const text = (t: string): Block => ({ id: id(), kind: 'text', text: t, streaming: false })
+const user = (t: string): Block => ({ id: id(), kind: 'user', text: t })
+const approval = (status: 'pending' | 'approved' | 'rejected' | 'edited'): Block => ({ id: id(), kind: 'approval', requests: [], status })
+const plan = (): Block => ({ id: id(), kind: 'plan', todos: [] })
+
+test('groups interleaved thought and tool blocks into a single group', () => {
+  const blocks: Block[] = [user('hi'), thought(2000), tool('read_file'), thought(3000), tool('bash'), tool('edit_file'), text('done')]
+  const grouped = groupBlocks(blocks)
+  assert.equal(grouped.length, 3)
+  assert.equal(grouped[0].kind, 'block')
+  assert.equal(grouped[1].kind, 'group')
+  if (grouped[1].kind === 'group') {
+    assert.equal(grouped[1].items.length, 5)
+    assert.deepEqual(grouped[1].items.map((i) => i.kind), ['thought', 'tool', 'thought', 'tool', 'tool'])
+  }
+  assert.equal(grouped[2].kind, 'block')
+})
+
+test('leaves a single thought or single tool ungrouped', () => {
+  const grouped = groupBlocks([user('a'), thought(1000), text('b'), tool('read_file'), text('c')])
+  assert.ok(grouped.every((it) => it.kind === 'block'))
+  assert.equal(grouped.length, 5)
+})
+
+test('groups consecutive thoughts without tools', () => {
+  const grouped = groupBlocks([thought(1500), thought(2500)])
+  assert.equal(grouped.length, 1)
+  assert.equal(grouped[0].kind, 'group')
+  if (grouped[0].kind === 'group') assert.equal(grouped[0].items.length, 2)
+})
+
+test('approved approvals do not split a group, but other approval statuses do', () => {
+  const uninterrupted = groupBlocks([thought(1000), tool('bash'), approval('approved'), tool('read_file')])
+  assert.equal(uninterrupted.length, 1)
+  assert.equal(uninterrupted[0].kind, 'group')
+  if (uninterrupted[0].kind === 'group') assert.equal(uninterrupted[0].items.length, 3)
+
+  for (const status of ['pending', 'rejected', 'edited'] as const) {
+    const split = groupBlocks([thought(1000), tool('bash'), approval(status), tool('read_file'), tool('ls')])
+    assert.deepEqual(split.map((i) => i.kind), ['group', 'block', 'group'], `status=${status}`)
+  }
+})
+
+test('artifact_create breaks groups, while artifact_edit and other artifact tools stay grouped', () => {
+  const withArtifactEdit = groupBlocks([thought(1000), tool('read_file'), tool('artifact_edit'), tool('artifact_section'), tool('grep')])
+  assert.equal(withArtifactEdit.length, 1)
+  assert.equal(withArtifactEdit[0].kind, 'group')
+  if (withArtifactEdit[0].kind === 'group') assert.equal(withArtifactEdit[0].items.length, 5)
+
+  const breakers: Block[] = [text('mid'), plan(), tool('artifact_create'), tool('task')]
+  for (const breaker of breakers) {
+    const grouped = groupBlocks([thought(1000), tool('read_file'), breaker, tool('grep'), thought(1000)])
+    assert.deepEqual(grouped.map((i) => i.kind), ['group', 'block', 'group'], `breaker=${breaker.kind}`)
+  }
+})
+
+test('summarize formats mixed, tools-only, thoughts-only, short thoughts, and failures', () => {
+  const mixed: GroupItem[] = [thought(2400), tool('read_file'), tool('ls'), tool('grep'), thought(3600), tool('bash'), tool('bash_start'), tool('edit_file', 'error')]
+  assert.equal(summarize(mixed), 'Thought for 6s · Ran 2 commands · Changed 1 file · Read 3 files · 1 failed')
+
+  const shortThought: GroupItem[] = [thought(900), tool('read_file')]
+  assert.equal(summarize(shortThought), 'Thought · Read 1 file')
+
+  const toolsOnly: GroupItem[] = [tool('read_file'), tool('read_file'), tool('write_file')]
+  assert.equal(summarize(toolsOnly), 'Changed 1 file · Read 2 files')
+
+  const thoughtsOnly: GroupItem[] = [thought(1800), thought(2400)]
+  assert.equal(summarize(thoughtsOnly), 'Thought for 4s')
+})

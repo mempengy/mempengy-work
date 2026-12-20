@@ -47,6 +47,37 @@ export function shouldShowThinking(s: TState): boolean {
   return !anyToolRunning && !(last?.kind === 'text' && last.streaming) && !(last?.kind === 'thought' && last.streaming) && !(last?.kind === 'compacted' && last.streaming)
 }
 
+/** Tools that stay standalone on their own row instead of folding into an activity group. */
+export const STANDALONE_TOOLS = new Set(['task', 'artifact_create'])
+
+/** Whether the standalone ThinkingRow should appear: before the turn emits any block, right after a finished AI message or standalone tool while running, or while compacting before its summary streams. */
+export function shouldShowInitialThinking(s: TState): boolean {
+  if (s.status !== 'running') return false
+  const visible = s.blocks.filter((b) => !(b.kind === 'approval' && b.status === 'approved'))
+  const last = visible[visible.length - 1]
+  if (s.compacting) return !(last?.kind === 'compacted' && last.streaming)
+  if (!last || last.kind === 'user') return true
+  if (last.kind === 'text') return !last.streaming
+  if (last.kind === 'thought') return false
+  if (last.kind === 'tool') {
+    if (last.state === 'running' || last.state === 'waiting') return false
+    if (STANDALONE_TOOLS.has(last.name)) return true
+    const prev = visible[visible.length - 2]
+    const inGroup = !!prev && (prev.kind === 'thought' || (prev.kind === 'tool' && !STANDALONE_TOOLS.has(prev.name)))
+    return !inGroup
+  }
+  return !(last.kind === 'compacted' && last.streaming)
+}
+
+/** Timestamp of the latest user message in the transcript, used to anchor the turn's elapsed thinking timer. */
+export function lastUserAt(s: TState): number | undefined {
+  for (let i = s.blocks.length - 1; i >= 0; i--) {
+    const b = s.blocks[i]
+    if (b.kind === 'user') return b.at
+  }
+  return undefined
+}
+
 const closeText = (s: TState, at: number) => {
   const l = s.blocks[s.blocks.length - 1]
   if (l?.kind === 'text' || l?.kind === 'compacted') l.streaming = false

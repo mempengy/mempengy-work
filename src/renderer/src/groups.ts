@@ -1,28 +1,35 @@
-import type { Block } from '../../shared/transcript'
+import { STANDALONE_TOOLS, type Block } from '../../shared/transcript'
 
 type Tool = Extract<Block, { kind: 'tool' }>
-export type Item = { kind: 'block'; b: Block } | { kind: 'group'; id: number; tools: Tool[] }
+type Thought = Extract<Block, { kind: 'thought' }>
+export type GroupItem = Tool | Thought
+export type Item = { kind: 'block'; b: Block } | { kind: 'group'; id: number; items: GroupItem[] }
 
-/** Artifact calls are deliverables, and a delegation opens its own trace, so each stays on its own row. */
-const standalone = (b: Block) => b.kind !== 'tool' || b.name.startsWith('artifact_') || b.name === 'task'
+/** Thoughts and tool calls (except `artifact_create` and sub-agent `task` delegations) fold together. */
+const groupable = (b: Block): b is GroupItem => b.kind === 'thought' || (b.kind === 'tool' && !STANDALONE_TOOLS.has(b.name))
+
+/** Approved approval cards render nothing, so they must not split an uninterrupted run. */
+const isTransparent = (b: Block) => b.kind === 'approval' && b.status === 'approved'
 
 /**
- * Fold each run of two or more consecutive tool calls into one group. Text, plans, approvals and artifact
- * calls end a group. A single tool call stays a plain row.
+ * Fold each run of two or more consecutive thoughts and/or tool calls into one group. Text, plans,
+ * non-approved approvals, `artifact_create`, and delegations end a group. A single block stays a plain row.
  */
 export function groupBlocks(blocks: Block[]): Item[] {
   const out: Item[] = []
-  let run: Tool[] = []
+  let run: GroupItem[] = []
   const flush = () => {
     if (run.length === 1) out.push({ kind: 'block', b: run[0] })
-    else if (run.length > 1) out.push({ kind: 'group', id: run[0].id, tools: run })
+    else if (run.length > 1) out.push({ kind: 'group', id: run[0].id, items: run })
     run = []
   }
   for (const b of blocks) {
-    if (standalone(b)) {
+    if (isTransparent(b)) continue
+    if (groupable(b)) run.push(b)
+    else {
       flush()
       out.push({ kind: 'block', b })
-    } else run.push(b as Tool)
+    }
   }
   flush()
   return out
@@ -30,15 +37,21 @@ export function groupBlocks(blocks: Block[]): Item[] {
 
 const KINDS: [string, (t: Tool) => boolean, (n: number) => string][] = [
   ['browse', (t) => t.name.startsWith('browser_'), (n) => `Used the browser ${n}×`],
-  ['run', (t) => t.name === 'execute' || t.name === 'bash', (n) => `Ran ${n} command${n > 1 ? 's' : ''}`],
+  ['run', (t) => t.name === 'execute' || t.name === 'bash' || t.name === 'bash_start', (n) => `Ran ${n} command${n > 1 ? 's' : ''}`],
   ['edit', (t) => ['write_file', 'edit_file', 'delete'].includes(t.name), (n) => `Changed ${n} file${n > 1 ? 's' : ''}`],
   ['read', (t) => ['read_file', 'ls', 'glob', 'grep'].includes(t.name), (n) => `Read ${n} file${n > 1 ? 's' : ''}`],
   ['agent', (t) => t.name === 'task', (n) => `${n} subagent${n > 1 ? 's' : ''}`]
 ]
 
-/** "Ran 2 commands · Changed 1 file · 1 failed" for a finished group. */
-export function summarize(tools: Tool[]): string {
+/** "Thought for 6s · Ran 2 commands · Changed 1 file · 1 failed" for a finished group. */
+export function summarize(items: GroupItem[]): string {
   const parts: string[] = []
+  const thoughts = items.filter((it): it is Thought => it.kind === 'thought')
+  const tools = items.filter((it): it is Tool => it.kind === 'tool')
+  if (thoughts.length) {
+    const secs = Math.round(thoughts.reduce((sum, t) => sum + (t.ms ?? 0), 0) / 1000)
+    parts.push(secs >= 2 ? `Thought for ${secs}s` : 'Thought')
+  }
   let left = tools
   for (const [, test, label] of KINDS) {
     const hit = left.filter(test)

@@ -2,7 +2,7 @@ import { groupBlocks } from '@/groups'
 import type { Block, Status, TState } from '../../../../shared/transcript'
 import { assertNever } from '../../../../shared/assert-never'
 import { A2UISurfaceView } from '../A2UISurfaceView'
-import { ToolCard, ToolGroup } from './tool-display'
+import { ActivityGroup, ToolCard } from './tool-display'
 import { AskSummary } from './ask'
 import { ApprovalCard } from './approval'
 import { UserMsg } from './UserMsg'
@@ -87,12 +87,20 @@ export function Blocks({ st, status, onRewind, onFork, threadId, actionsFor = th
     flush()
   }
   let userIdx = -1
+  const grouped = groupBlocks(st.blocks)
   return (
     <>
-      {groupBlocks(st.blocks).map((it) => {
+      {grouped.map((it, idx) => {
         const sideChatIndex = userIdx >= 0 && userIdx < userTotal - 1 ? userIdx + 1 : undefined
         const sideChatLabel = sideChatIndex === undefined ? 'Chat history' : `Assistant response ${sideChatIndex}`
-        if (it.kind === 'group') return <div key={it.id} class="contents" data-side-chat-index={sideChatIndex} data-side-chat-label={sideChatLabel}><ToolGroup tools={it.tools} threadId={threadId} /></div>
+        if (it.kind === 'group') {
+          const active = idx === grouped.length - 1 && status === 'running'
+          return (
+            <div key={it.id} class="contents" data-side-chat-index={sideChatIndex} data-side-chat-label={sideChatLabel}>
+              <ActivityGroup items={it.items} active={active} threadId={threadId} />
+            </div>
+          )
+        }
         const b = it.b
         if (b.kind === 'approval' && b.status === 'approved') return null
         if (b.kind === 'user') {
