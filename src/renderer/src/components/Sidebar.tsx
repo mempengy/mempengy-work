@@ -42,7 +42,7 @@ import {
 import { cn } from '@/lib/utils'
 import { states, forkThread } from '@/agent'
 import { runningJobs } from '@/jobs'
-import { clamp, dragging, effSidebarW, SIDEBAR, sidebarMaxW, sidebarW } from '@/layout'
+import { clamp, dragging, effSidebarW, overlayMode, SIDEBAR, sidebarMaxW, sidebarW } from '@/layout'
 import { ResizeHandle } from './ui/resize'
 import { Button } from './ui/button'
 import { Tip } from './ui/tooltip'
@@ -202,6 +202,8 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
     <div
       class={cn(
         'relative shrink-0 border-r bg-sidebar/80',
+        overlayMode() && 'fixed inset-y-0 left-0 z-40 bg-sidebar',
+        overlayMode() && open && 'shadow-2xl',
         !dragging.value && 'transition-[width,opacity] duration-[400ms] ease-[var(--ease)]'
       )}
       style={{ width: open ? effSidebarW() : 0, opacity: open ? 1 : 0, borderRightWidth: open ? 1 : 0 }}

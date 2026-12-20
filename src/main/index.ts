@@ -43,7 +43,7 @@ function createWindow(): void {
   const win = new BrowserWindow({
     width: 1440,
     height: 900,
-    minWidth: 1040,
+    minWidth: 420,
     minHeight: 600,
     show: false,
     titleBarStyle: 'hiddenInset',

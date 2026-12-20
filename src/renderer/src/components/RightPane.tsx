@@ -2,7 +2,7 @@ import { History, Download, MessageSquare, X } from 'lucide-preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { activeId } from '@/state'
 import { stateOf } from '@/agent'
-import { clamp, dragging, PANE, paneMaxW, paneOpen, paneW, vw } from '@/layout'
+import { clamp, dragging, PANE, paneMaxW, overlayMode, paneOpen, paneW, vw } from '@/layout'
 import { docList, useDocSync } from '@/docs'
 import { runningJobs } from '@/jobs'
 import { browserInfo, closeBrowserView } from '@/browser'
@@ -88,7 +88,7 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
 
   return (
     <div
-      class={cn('relative shrink-0 border-l bg-card', !dragging.value && 'transition-[width,opacity,border-color] duration-[400ms] ease-[var(--ease)]')}
+      class={cn('relative shrink-0 border-l bg-card', overlayMode() && 'fixed inset-y-0 right-0 z-40', overlayMode() && open && 'shadow-2xl', !dragging.value && 'transition-[width,opacity,border-color] duration-[400ms] ease-[var(--ease)]')}
       style={{ width: open ? w : 0, opacity: open ? 1 : 0, borderLeftWidth: open ? 1 : 0 }}
     >
       {open && <ResizeHandle edge="left" onDrag={(x) => (paneW.value = clamp(vw.value - x, PANE.min, paneMaxW()))} onReset={() => (paneW.value = PANE.def)} />}

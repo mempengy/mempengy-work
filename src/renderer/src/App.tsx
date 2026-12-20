@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import { Sidebar } from './components/Sidebar'
 import { Chat } from './components/Chat'
-import { paneOpen, setPane, setSidebarOpen, sidebarOpen, vw } from './layout'
+import { overlayMode, paneOpen, setPane, setSidebarOpen, sidebarOpen, vw } from './layout'
 import { RightPane } from './components/RightPane'
 import { activeId, appPage, initState, notice, searchOpen, settingsOpen } from './state'
 import { connectAgent, ensureLoaded } from './agent'
@@ -16,7 +16,7 @@ export function App() {
   }, [dark])
 
   // Narrow windows start with the sidebar tucked away; it stays whatever the user picks afterwards.
-  const narrow = vw.value < 900
+  const narrow = overlayMode()
   useEffect(() => {
     if (narrow) setSidebarOpen(false)
   }, [narrow])
@@ -48,13 +48,22 @@ export function App() {
 
   return (
     <div class="flex h-full">
+      {narrow && (sidebarOpen.value || paneOpen.value) && (
+        <div
+          class="enter-soft fixed inset-0 z-30 bg-black/30"
+          onClick={() => {
+            setSidebarOpen(false)
+            setPane(activeId.value, false)
+          }}
+        />
+      )}
       <Sidebar dark={dark} open={sidebarOpen.value} onToggleTheme={() => setDark((d) => !d)} />
       {appPage.value === 'plugins' ? (
         <PluginsWorkspace />
       ) : (
         <>
           <Chat
-            sidebarOpen={sidebarOpen.value}
+            sidebarOpen={sidebarOpen.value && !narrow}
             paneOpen={paneOpen.value}
             onToggleSidebar={() => setSidebarOpen(!sidebarOpen.value)}
             onTogglePane={() => setPane(activeId.value, !paneOpen.value)}

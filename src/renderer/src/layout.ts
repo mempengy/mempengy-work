@@ -8,6 +8,10 @@ const load = (k: string, d: number) => {
 export const SIDEBAR = { min: 200, max: 420, def: 256 }
 export const PANE = { min: 320, max: 1100, def: 640 }
 export const CHAT_MIN = 400
+/** Below this viewport width the sidebar and right pane float over the chat as drawers instead of squeezing it. */
+export const OVERLAY_BELOW = 900
+/** Edge left uncovered by a drawer so the chat stays visible (and clickable) behind it. */
+const DRAWER_GAP = 48
 
 /** Reactive viewport width: clamps and fit checks re-run on window resize. */
 export const vw = signal(innerWidth)
@@ -21,17 +25,20 @@ export const dragging = signal(false)
 effect(() => localStorage.setItem('pengy.sidebarW', String(sidebarW.value)))
 effect(() => localStorage.setItem('pengy.paneW', String(paneW.value)))
 
+/** True when the sidebar and pane are drawers over the chat. */
+export const overlayMode = () => vw.value < OVERLAY_BELOW
+
 /** Sidebar open state (⌘B / header button). Not persisted: reloads default to open. */
 export const sidebarOpen = signal(true)
 
 /** Widest the sidebar may be: never starves the chat, and leaves room for the pane's minimum when it is open. */
 export const sidebarMaxW = () =>
-  Math.max(SIDEBAR.min, Math.min(SIDEBAR.max, vw.value - CHAT_MIN - (paneOpen.value ? PANE.min : 0)))
+  overlayMode() ? Math.max(SIDEBAR.min, Math.min(SIDEBAR.max, vw.value - DRAWER_GAP)) : Math.max(SIDEBAR.min, Math.min(SIDEBAR.max, vw.value - CHAT_MIN - (paneOpen.value ? PANE.min : 0)))
 /** Effective sidebar width while drawn: the user's width, clamped to what the viewport allows. */
 export const effSidebarW = () => Math.min(sidebarW.value, sidebarMaxW())
 /** Widest the right pane may be: leaves room for the sidebar (if open) and the chat minimum. */
 export const paneMaxW = () =>
-  Math.max(PANE.min, Math.min(PANE.max, vw.value - (sidebarOpen.value ? effSidebarW() : 0) - CHAT_MIN))
+  overlayMode() ? Math.min(PANE.max, vw.value - DRAWER_GAP) : Math.max(PANE.min, Math.min(PANE.max, vw.value - (sidebarOpen.value ? effSidebarW() : 0) - CHAT_MIN))
 
 /** Can sidebar + chat minimum + pane minimum all fit in the viewport right now? */
 const bothFit = () => effSidebarW() + CHAT_MIN + PANE.min <= vw.value
