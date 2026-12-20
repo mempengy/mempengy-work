@@ -7,6 +7,9 @@ import { settings } from '@/state'
 import { type Block, type Request } from '../../../../shared/transcript'
 import { cn } from '@/lib/utils'
 import { Button } from '../ui/button'
+import { Badge } from '../ui/badge'
+import { Checkbox } from '../ui/checkbox'
+import { Textarea } from '../ui/textarea'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '../ui/menu'
 import { AnimatedCheck, Collapse } from '../ui/motion'
 import { toolInput, toolMeta, wants } from './tool-display'
@@ -68,7 +71,7 @@ export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'appro
       <div class="flex items-center gap-2 font-medium">
         <ShieldAlert size={15} class="text-warning" />
         <span>{label}</span>
-        {singleBadge && <span class={cn('ml-auto rounded-full px-2 py-0.5 text-[11px] font-medium', singleBadge.cls)}>{singleBadge.label}</span>}
+        {singleBadge && <Badge shape="pill" class={cn('ml-auto', singleBadge.cls)}>{singleBadge.label}</Badge>}
       </div>
       <Collapse open>
         <div class="space-y-2 pt-2">
@@ -80,20 +83,20 @@ export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'appro
                   <span>
                     Pengy wants to <span class="font-medium text-foreground">{wants(r.call.name, r.call.args)}</span>.
                   </span>
-                  {rb && <span class={cn('rounded-full px-2 py-0.5 text-[11px] font-medium', rb.cls)}>{rb.label}</span>}
+                  {rb && <Badge shape="pill" class={rb.cls}>{rb.label}</Badge>}
                 </p>
                 {r.description && <p class="mt-0.5 text-xs text-muted-foreground">{r.description}</p>}
                 {editing && single ? (
                   <div class="mt-1.5 space-y-2">
-                    <textarea class="h-24 w-full resize-y rounded-md border bg-card p-2.5 font-mono text-xs outline-none focus:ring-2 focus:ring-ring" value={draft} onInput={(e) => setDraft((e.target as HTMLTextAreaElement).value)} spellcheck={false} />
+                    <Textarea class="h-24 p-2.5 font-mono text-xs" value={draft} onInput={(e) => setDraft((e.target as HTMLTextAreaElement).value)} spellcheck={false} />
                     {isSingleShell && (
                       <div class="flex flex-wrap gap-4 text-xs text-muted-foreground">
                         <label class="flex cursor-pointer items-center gap-1.5">
-                          <input type="checkbox" checked={netOpt} onChange={(e) => setNetOpt((e.target as HTMLInputElement).checked)} />
+                          <Checkbox checked={netOpt} onChange={(e) => setNetOpt((e.target as HTMLInputElement).checked)} />
                           Allow network for this command
                         </label>
                         <label class="flex cursor-pointer items-center gap-1.5">
-                          <input type="checkbox" checked={unsandboxedOpt} onChange={(e) => setUnsandboxedOpt((e.target as HTMLInputElement).checked)} />
+                          <Checkbox checked={unsandboxedOpt} onChange={(e) => setUnsandboxedOpt((e.target as HTMLInputElement).checked)} />
                           Run unsandboxed
                         </label>
                       </div>

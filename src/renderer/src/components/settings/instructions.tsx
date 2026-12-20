@@ -1,11 +1,13 @@
-import { AlertCircle, Check } from 'lucide-preact'
+import { Check } from 'lucide-preact'
 import { useEffect, useState } from 'preact/hooks'
 import { type ProjectInstructions } from '../../../../shared/ipc'
 import { baseName, settings } from '@/state'
 import { cn } from '@/lib/utils'
 import { Button } from '../ui/button'
+import { Alert } from '../ui/alert'
 import { api } from '@/api'
-import { area, errText } from './shared'
+import { Textarea } from '../ui/textarea'
+import { errText } from './shared'
 
 export function Instructions() {
   const s = settings.value!
@@ -74,10 +76,7 @@ export function Instructions() {
   return (
     <div class="grid gap-7">
       {err && (
-        <div role="alert" class="flex items-start gap-1.5 rounded-md bg-danger/10 px-2.5 py-2 text-xs text-danger">
-          <AlertCircle size={13} class="mt-px shrink-0" />
-          <span class="select-text break-words">{err}</span>
-        </div>
+        <Alert>{err}</Alert>
       )}
       <section>
         <div class="flex items-baseline justify-between">
@@ -85,7 +84,7 @@ export function Instructions() {
           <span class={cn('text-xs tabular-nums', draft.length > 20_000 ? 'text-danger' : 'text-muted-foreground')}>{draft.length.toLocaleString()} / 20,000</span>
         </div>
         <p class="mb-2 mt-0.5 text-xs text-muted-foreground">Your role, tone, and anything you would otherwise repeat. Applies in every folder.</p>
-        <textarea class={cn(area, 'h-40')} aria-label="Instructions for every chat" placeholder={'I am a product manager. Keep answers short and lead with the conclusion.\nUse plain language, no jargon.\nAsk before sending anything outside this Mac.'} value={draft} onInput={(e) => setDraft((e.target as HTMLTextAreaElement).value)} onKeyDown={submitKey(saveGlobal)} />
+        <Textarea class='h-40' aria-label="Instructions for every chat" placeholder={'I am a product manager. Keep answers short and lead with the conclusion.\nUse plain language, no jargon.\nAsk before sending anything outside this Mac.'} value={draft} onInput={(e) => setDraft((e.target as HTMLTextAreaElement).value)} onKeyDown={submitKey(saveGlobal)} />
         {bar(gDirty && draft.length <= 20_000, 'g', saveGlobal, () => setDraft(saved))}
       </section>
       <section>
@@ -100,7 +99,7 @@ export function Instructions() {
             <p class="mb-2 mt-0.5 text-xs text-muted-foreground">
               Rules for this project, such as conventions or how to run things. Saved as <code class="rounded-sm bg-muted px-1">AGENTS.md</code> in the folder, so it travels with the project and other tools can read it too.
             </p>
-            <textarea class={cn(area, 'h-36')} aria-label="Instructions for this folder" placeholder={'Use TypeScript strict mode.\nRun npm test before saying a change is done.\nNever edit files under /generated.'} value={pdraft} onInput={(e) => setPdraft((e.target as HTMLTextAreaElement).value)} onKeyDown={submitKey(saveProject)} />
+            <Textarea class='h-36' aria-label="Instructions for this folder" placeholder={'Use TypeScript strict mode.\nRun npm test before saying a change is done.\nNever edit files under /generated.'} value={pdraft} onInput={(e) => setPdraft((e.target as HTMLTextAreaElement).value)} onKeyDown={submitKey(saveProject)} />
             {bar(pDirty && pdraft.length <= 20_000, 'p', saveProject, () => setPdraft(proj.content))}
           </>
         )}

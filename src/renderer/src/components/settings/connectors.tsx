@@ -3,8 +3,11 @@ import { useEffect, useState } from 'preact/hooks'
 import { type McpServerInfo } from '../../../../shared/ipc'
 import { cn } from '@/lib/utils'
 import { Button } from '../ui/button'
+import { Badge } from '../ui/badge'
+import { Alert } from '../ui/alert'
 import { api } from '@/api'
-import { Card, ConfirmRemove, Label, errText, field } from './shared'
+import { Input } from '../ui/input'
+import { Card, ConfirmRemove, Field, errText } from './shared'
 import { Plugins } from './plugins'
 import { Advanced, tokens } from './advanced'
 
@@ -84,8 +87,8 @@ export function Connectors() {
     <div class="grid gap-1.5">
       {rows.map((r, i) => (
         <div key={i} class="flex gap-2">
-          <input class={cn(field, 'w-44 font-mono text-xs')} placeholder={placeholder} spellcheck={false} aria-label="Name" value={r.name} onInput={(e) => setRow(i, { name: (e.target as HTMLInputElement).value })} />
-          <input class={cn(field, 'font-mono text-xs')} type="password" autocomplete="off" placeholder="value" aria-label="Value" value={r.value} onInput={(e) => setRow(i, { value: (e.target as HTMLInputElement).value })} />
+          <Input class='w-44 font-mono text-xs' placeholder={placeholder} spellcheck={false} aria-label="Name" value={r.name} onInput={(e) => setRow(i, { name: (e.target as HTMLInputElement).value })} />
+          <Input class='font-mono text-xs' type="password" autocomplete="off" placeholder="value" aria-label="Value" value={r.value} onInput={(e) => setRow(i, { value: (e.target as HTMLInputElement).value })} />
           <Button size="icon" variant="ghost" class="h-9 w-9" aria-label="Remove row" onClick={() => setRows(rows.length > 1 ? rows.filter((_, j) => j !== i) : [{ name: '', value: '' }])}>
             <X size={13} />
           </Button>
@@ -147,7 +150,7 @@ export function Connectors() {
                     <LogOut size={13} /> Sign out
                   </Button>
                 ) : null}
-                {m.plugin ? <span class="rounded-sm bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground" title="Manage it in Plugins">Plugin: {m.plugin}</span> : <ConfirmRemove label={`Remove ${m.name}`} disabled={busy || waiting} onConfirm={() => void run(api.mcp.remove(m.name))} />}
+                {m.plugin ? <Badge title="Manage it in Plugins">Plugin: {m.plugin}</Badge> : <ConfirmRemove label={`Remove ${m.name}`} disabled={busy || waiting} onConfirm={() => void run(api.mcp.remove(m.name))} />}
               </>
             }
           >
@@ -182,12 +185,12 @@ export function Connectors() {
       {adding && (
         <div class="enter-soft grid gap-3 rounded-lg border bg-card p-3.5">
           <div class="grid grid-cols-[9rem_1fr] gap-2">
-            <Label text="Name">
-              <input class={field} placeholder="github" spellcheck={false} value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
-            </Label>
-            <Label text="Command or URL">
-              <input class={field} placeholder="npx -y @org/server   or   https://…/mcp" spellcheck={false} value={target} onInput={(e) => setTarget((e.target as HTMLInputElement).value)} />
-            </Label>
+            <Field text="Name">
+              <Input placeholder="github" spellcheck={false} value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
+            </Field>
+            <Field text="Command or URL">
+              <Input placeholder="npx -y @org/server   or   https://…/mcp" spellcheck={false} value={target} onInput={(e) => setTarget((e.target as HTMLInputElement).value)} />
+            </Field>
           </div>
 
           {isUrl ? (
@@ -204,28 +207,28 @@ export function Connectors() {
                 <p class="text-xs text-muted-foreground">{modes.find((m) => m.id === mode)?.hint}</p>
               </div>
               {mode === 'bearer' && (
-                <Label text="Token">
-                  <input class={cn(field, 'font-mono text-xs')} type="password" autocomplete="off" placeholder="ghp_…" value={token} onInput={(e) => setToken((e.target as HTMLInputElement).value)} />
-                </Label>
+                <Field text="Token">
+                  <Input class='font-mono text-xs' type="password" autocomplete="off" placeholder="ghp_…" value={token} onInput={(e) => setToken((e.target as HTMLInputElement).value)} />
+                </Field>
               )}
               {mode === 'headers' && pairRows('X-API-Key')}
               {mode === 'client_credentials' && (
                 <div class="grid gap-2">
                   <div class="grid grid-cols-2 gap-2">
-                    <Label text="Client ID">
-                      <input class={field} autocomplete="off" spellcheck={false} value={cid} onInput={(e) => setCid((e.target as HTMLInputElement).value)} />
-                    </Label>
-                    <Label text="Client secret">
-                      <input class={field} type="password" autocomplete="off" value={secret} onInput={(e) => setSecret((e.target as HTMLInputElement).value)} />
-                    </Label>
+                    <Field text="Client ID">
+                      <Input autocomplete="off" spellcheck={false} value={cid} onInput={(e) => setCid((e.target as HTMLInputElement).value)} />
+                    </Field>
+                    <Field text="Client secret">
+                      <Input type="password" autocomplete="off" value={secret} onInput={(e) => setSecret((e.target as HTMLInputElement).value)} />
+                    </Field>
                   </div>
                   <div class="grid grid-cols-2 gap-2">
-                    <Label text="Scope" hint="(optional)">
-                      <input class={field} spellcheck={false} value={scope} onInput={(e) => setScope((e.target as HTMLInputElement).value)} />
-                    </Label>
-                    <Label text="Authorization server" hint="(recommended)">
-                      <input class={field} spellcheck={false} placeholder="https://auth.example.com" value={issuer} onInput={(e) => setIssuer((e.target as HTMLInputElement).value)} />
-                    </Label>
+                    <Field text="Scope" hint="(optional)">
+                      <Input spellcheck={false} value={scope} onInput={(e) => setScope((e.target as HTMLInputElement).value)} />
+                    </Field>
+                    <Field text="Authorization server" hint="(recommended)">
+                      <Input spellcheck={false} placeholder="https://auth.example.com" value={issuer} onInput={(e) => setIssuer((e.target as HTMLInputElement).value)} />
+                    </Field>
                   </div>
                   <p class="text-xs text-muted-foreground">Naming the authorization server makes sure the secret is only ever sent there.</p>
                 </div>
@@ -238,16 +241,16 @@ export function Connectors() {
                   <div class="mt-2 grid gap-2">
                     <p class="text-muted-foreground">Only needed if the server does not register apps automatically. Register Pengy there with the redirect address <code class="rounded-sm bg-muted px-1">http://127.0.0.1:47617/callback</code>.</p>
                     <div class="grid grid-cols-2 gap-2">
-                      <Label text="Client ID">
-                        <input class={field} autocomplete="off" spellcheck={false} value={cid} onInput={(e) => setCid((e.target as HTMLInputElement).value)} />
-                      </Label>
-                      <Label text="Client secret" hint="(if it has one)">
-                        <input class={field} type="password" autocomplete="off" value={secret} onInput={(e) => setSecret((e.target as HTMLInputElement).value)} />
-                      </Label>
+                      <Field text="Client ID">
+                        <Input autocomplete="off" spellcheck={false} value={cid} onInput={(e) => setCid((e.target as HTMLInputElement).value)} />
+                      </Field>
+                      <Field text="Client secret" hint="(if it has one)">
+                        <Input type="password" autocomplete="off" value={secret} onInput={(e) => setSecret((e.target as HTMLInputElement).value)} />
+                      </Field>
                     </div>
-                    <Label text="Scope" hint="(optional)">
-                      <input class={field} spellcheck={false} value={scope} onInput={(e) => setScope((e.target as HTMLInputElement).value)} />
-                    </Label>
+                    <Field text="Scope" hint="(optional)">
+                      <Input spellcheck={false} value={scope} onInput={(e) => setScope((e.target as HTMLInputElement).value)} />
+                    </Field>
                   </div>
                 </details>
               )}
@@ -277,10 +280,7 @@ export function Connectors() {
         </div>
       )}
       {err && (
-        <div role="alert" class="flex items-start gap-1.5 rounded-md bg-danger/10 px-2.5 py-2 text-xs text-danger">
-          <AlertCircle size={13} class="mt-px shrink-0" />
-          <span class="select-text break-words">{err}</span>
-        </div>
+        <Alert>{err}</Alert>
       )}
       {!!list?.length && !adding && (
         <div class="mt-1 flex items-center gap-2">

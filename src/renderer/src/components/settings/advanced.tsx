@@ -4,7 +4,9 @@ import { clearKey, notice, saveKey, settings, updateSettings } from '@/state'
 import { cn } from '@/lib/utils'
 import { Button } from '../ui/button'
 import { api } from '@/api'
-import { Dot, Switch, field } from './shared'
+import { Input } from '../ui/input'
+import { Switch } from '../ui/switch'
+import { Dot } from './shared'
 import { errorMessage } from '../../../../shared/errors'
 
 export const PRESETS = [32_000, 128_000, 200_000, 1_000_000]
@@ -68,8 +70,8 @@ export function WebSearchSettings() {
               )}
             </div>
             <div class="flex gap-2">
-              <input
-                class={cn(field, 'h-8 text-xs')}
+              <Input
+                class="h-8 text-xs"
                 type="password"
                 autocomplete="off"
                 spellcheck={false}
@@ -86,8 +88,8 @@ export function WebSearchSettings() {
         )}
         {cur.needsUrl && (
           <div class="flex gap-2">
-            <input
-              class={cn(field, 'h-8 text-xs')}
+            <Input
+              class="h-8 text-xs"
               type="url"
               spellcheck={false}
               placeholder={cur.hint}
@@ -159,7 +161,7 @@ export function Advanced() {
                     {tokens(n)}
                   </button>
                 ))}
-                <input class={cn(field, 'ml-1 h-7 w-28 text-xs')} inputMode="numeric" placeholder="Custom" aria-label="Custom token limit" value={PRESETS.includes(cur) ? '' : v} onInput={(e) => setV((e.target as HTMLInputElement).value)} onBlur={() => v && set(Number(v.replace(/[^\d]/g, '')) || 0)} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
+                <Input class='ml-1 h-7 w-28 text-xs' inputMode="numeric" placeholder="Custom" aria-label="Custom token limit" value={PRESETS.includes(cur) ? '' : v} onInput={(e) => setV((e.target as HTMLInputElement).value)} onBlur={() => v && set(Number(v.replace(/[^\d]/g, '')) || 0)} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
               </div>
             </>
           ) : (

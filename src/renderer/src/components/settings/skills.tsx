@@ -1,11 +1,15 @@
-import { AlertCircle, FolderInput, FolderOpen, GitFork, Plus, Sparkles } from 'lucide-preact'
+import { FolderInput, FolderOpen, GitFork, Plus, Sparkles } from 'lucide-preact'
 import { useEffect, useState } from 'preact/hooks'
 import { type GithubSkillPreview, type SkillInfo } from '../../../../shared/ipc'
 import { baseName, settings } from '@/state'
 import { cn } from '@/lib/utils'
 import { Button } from '../ui/button'
+import { Alert } from '../ui/alert'
 import { api } from '@/api'
-import { ConfirmRemove, Label, Switch, area, errText, field } from './shared'
+import { Input } from '../ui/input'
+import { Textarea } from '../ui/textarea'
+import { Switch } from '../ui/switch'
+import { ConfirmRemove, Field, errText } from './shared'
 import { Plugins } from './plugins'
 
 export function SkillRow({ k, busy, onToggle, onRemove }: { k: SkillInfo; busy: boolean; onToggle: (on: boolean) => void; onRemove?: () => void }) {
@@ -149,16 +153,16 @@ export function Skills() {
       {githubOpen && !githubPreview && (
         <div class="enter-soft grid gap-3 rounded-lg border bg-card p-3.5">
           <p class="text-xs text-muted-foreground">Import a skill directly from a public GitHub repository. The repository does not need to be a plugin marketplace.</p>
-          <Label text="GitHub repository">
-            <input class={field} placeholder="owner/repository or https://github.com/owner/repository" spellcheck={false} value={githubRepo} onInput={(e) => setGithubRepo((e.target as HTMLInputElement).value)} onKeyDown={(e) => e.key === 'Enter' && githubRepo.trim() && void previewGithub()} />
-          </Label>
+          <Field text="GitHub repository">
+            <Input placeholder="owner/repository or https://github.com/owner/repository" spellcheck={false} value={githubRepo} onInput={(e) => setGithubRepo((e.target as HTMLInputElement).value)} onKeyDown={(e) => e.key === 'Enter' && githubRepo.trim() && void previewGithub()} />
+          </Field>
           <div class="grid grid-cols-2 gap-2">
-            <Label text="Branch, tag or commit" hint="(optional)">
-              <input class={field} placeholder="main" spellcheck={false} value={githubRef} onInput={(e) => setGithubRef((e.target as HTMLInputElement).value)} />
-            </Label>
-            <Label text="Skill folder" hint="(optional)">
-              <input class={field} placeholder="skills/my-skill" spellcheck={false} value={githubPath} onInput={(e) => setGithubPath((e.target as HTMLInputElement).value)} />
-            </Label>
+            <Field text="Branch, tag or commit" hint="(optional)">
+              <Input placeholder="main" spellcheck={false} value={githubRef} onInput={(e) => setGithubRef((e.target as HTMLInputElement).value)} />
+            </Field>
+            <Field text="Skill folder" hint="(optional)">
+              <Input placeholder="skills/my-skill" spellcheck={false} value={githubPath} onInput={(e) => setGithubPath((e.target as HTMLInputElement).value)} />
+            </Field>
           </div>
           <div class="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => (setGithubOpen(false), cancelGithubPreview(), setErr(''))}>Cancel</Button>
@@ -185,16 +189,16 @@ export function Skills() {
       {making && (
         <div class="enter-soft grid gap-3 rounded-lg border bg-card p-3.5">
           <div class="grid grid-cols-[11rem_1fr] gap-2">
-            <Label text="Name">
-              <input class={field} placeholder="weekly-report" spellcheck={false} value={name} onInput={(e) => setName((e.target as HTMLInputElement).value.toLowerCase().replace(/\s+/g, '-'))} />
-            </Label>
-            <Label text="When should Pengy use it?">
-              <input class={field} placeholder="Use when the user asks for a weekly status report" value={desc} onInput={(e) => setDesc((e.target as HTMLInputElement).value)} />
-            </Label>
+            <Field text="Name">
+              <Input placeholder="weekly-report" spellcheck={false} value={name} onInput={(e) => setName((e.target as HTMLInputElement).value.toLowerCase().replace(/\s+/g, '-'))} />
+            </Field>
+            <Field text="When should Pengy use it?">
+              <Input placeholder="Use when the user asks for a weekly status report" value={desc} onInput={(e) => setDesc((e.target as HTMLInputElement).value)} />
+            </Field>
           </div>
-          <Label text="What should it do?" hint="(steps, rules, examples)">
-            <textarea class={cn(area, 'h-32')} placeholder={'# Weekly report\n\n1. Start with wins.\n2. Then risks and blockers.\n3. End with next steps.'} value={text} onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} />
-          </Label>
+          <Field text="What should it do?" hint="(steps, rules, examples)">
+            <Textarea class='h-32' placeholder={'# Weekly report\n\n1. Start with wins.\n2. Then risks and blockers.\n3. End with next steps.'} value={text} onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} />
+          </Field>
           <div class="flex flex-wrap items-center gap-3">
             <div role="radiogroup" aria-label="Where to keep it" class="flex gap-1.5">
               {([['user', 'For me, everywhere'], ['project', `Only in ${baseName(s.workspace) ?? 'this folder'}`]] as const).map(([id, label]) => (
@@ -215,10 +219,7 @@ export function Skills() {
         </div>
       )}
       {err && (
-        <div role="alert" class="flex items-start gap-1.5 rounded-md bg-danger/10 px-2.5 py-2 text-xs text-danger">
-          <AlertCircle size={13} class="mt-px shrink-0" />
-          <span class="select-text break-words">{err}</span>
-        </div>
+        <Alert>{err}</Alert>
       )}
       {list === null && busy && <div class="py-6 text-center text-xs text-muted-foreground">Loading skills…</div>}
       {list?.length === 0 && !making && (

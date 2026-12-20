@@ -4,6 +4,7 @@ import { docList } from '@/docs'
 import { setPane } from '@/layout'
 import { openTab } from '@/tabs'
 import { cn } from '@/lib/utils'
+import { cardClass } from './ui/card'
 
 /** Clickable preview card for a `kind: 'a2ui'` artifact. */
 export function A2UILinkCard({ a2uiId, title: fallbackTitle, className }: { a2uiId: number; title?: string; className?: string }) {
@@ -13,7 +14,7 @@ export function A2UILinkCard({ a2uiId, title: fallbackTitle, className }: { a2ui
   const missing = !item && docList.value.length > 0
 
   return (
-    <button
+        <button
       type="button"
       contentEditable={false}
       disabled={missing || !a2uiId}
@@ -23,11 +24,7 @@ export function A2UILinkCard({ a2uiId, title: fallbackTitle, className }: { a2ui
           setPane(tid, true)
         }
       }}
-      class={cn(
-        'my-2 flex w-full items-center gap-3 rounded-lg border bg-card p-3.5 text-left transition-colors',
-        missing ? 'cursor-default opacity-65' : 'cursor-pointer hover:border-primary/50 hover:bg-accent/40',
-        className
-      )}
+      class={cn(cardClass(!missing), 'my-2 flex w-full items-center gap-3 p-3.5 text-left', missing && 'cursor-default opacity-65', className)}
     >
       <div class="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
         <LayoutGrid size={18} />

@@ -7,6 +7,7 @@ import { notice, pluginSection, settings, settingsOpen, settingsTab } from '@/st
 import { overlays } from '@/layout'
 import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
+import { DialogFrame } from './ui/dialog'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs'
 import { Providers } from './settings/providers'
 import { Models } from './settings/models'
@@ -38,9 +39,7 @@ export function SettingsDialog() {
   const tab = TABS.find((t) => t.id === settingsTab.value) ?? TABS[0]
   return (
     <D.Root open={open} onOpenChange={(o) => (settingsOpen.value = o)}>
-      <D.Portal>
-        <D.Overlay class="fixed inset-0 z-40 bg-black/40 backdrop-blur-[2px] data-[state=open]:animate-[fade-in_0.2s_var(--ease)]" />
-        <D.Content aria-describedby={undefined} class="fixed left-1/2 top-1/2 z-50 flex h-[640px] max-h-[90vh] w-[880px] max-w-[94vw] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-2xl outline-none data-[state=open]:animate-[fade-up_0.28s_var(--ease)]">
+      <DialogFrame aria-describedby={undefined} class="h-[640px] max-h-[90vh] w-[880px] max-w-[94vw] flex-row">
           <T.Root orientation="vertical" value={tab.id} onValueChange={(v) => ((settingsTab.value = v as typeof tab.id), (notice.value = null))} class="flex min-h-0 w-full">
             <nav class="flex w-52 shrink-0 flex-col gap-0.5 border-r bg-sidebar p-3">
               <D.Title class="px-2.5 pb-3 pt-1 text-[15px] font-semibold">Settings</D.Title>
@@ -87,8 +86,7 @@ export function SettingsDialog() {
               </div>
             </div>
           </T.Root>
-        </D.Content>
-      </D.Portal>
+        </DialogFrame>
     </D.Root>
   )
 }

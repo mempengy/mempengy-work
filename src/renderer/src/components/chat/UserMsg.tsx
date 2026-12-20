@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils'
 import { Tip } from '../ui/tooltip'
 import { useEnter } from './enter'
 import { Thumb, AttachChip } from './Attachments'
+import { Button } from '../ui/button'
 
 export function UserMsg({ id, text, attachments, onRewind, onFork, busy, sideChatIndex }: { id: number; text: string; attachments?: Attachment[]; onRewind?: () => void; onFork?: () => void; busy?: boolean; sideChatIndex: number }) {
   const { quotes: qs, question } = splitQuotes(text)
@@ -26,28 +27,28 @@ export function UserMsg({ id, text, attachments, onRewind, onFork, busy, sideCha
         <div class="flex items-center gap-0.5 opacity-0 transition-opacity group-hover/msg:opacity-100 focus-within:opacity-100">
           {onRewind && (
             <Tip label="Rewind & edit">
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="xs"
                 disabled={busy}
                 aria-label="Rewind and edit"
-                class="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40"
                 onClick={onRewind}
               >
                 <RotateCcw size={11} /> Rewind
-              </button>
+              </Button>
             </Tip>
           )}
           {onFork && (
             <Tip label="Fork & edit from here">
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="xs"
                 disabled={busy}
                 aria-label="Fork and edit from here"
-                class="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40"
                 onClick={onFork}
               >
                 <GitFork size={11} /> Fork
-              </button>
+              </Button>
             </Tip>
           )}
         </div>

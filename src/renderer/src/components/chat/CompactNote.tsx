@@ -2,6 +2,7 @@ import { ChevronRight } from 'lucide-preact'
 import { useState } from 'preact/hooks'
 import type { Block } from '../../../../shared/transcript'
 import { cn } from '@/lib/utils'
+import { Separator } from '../ui/separator'
 import { Collapse } from '../ui/motion'
 import { useEnter } from './enter'
 import { Stream } from './Stream'
@@ -13,7 +14,7 @@ export function CompactNote({ b }: { b: Extract<Block, { kind: 'compacted' }> })
   return (
     <div class={enter}>
       <div class="flex items-center gap-3 py-1 text-xs text-muted-foreground">
-        <span class="h-px flex-1 bg-border" />
+        <Separator class="flex-1" />
         <button
           type="button"
           disabled={!b.summary}
@@ -25,7 +26,7 @@ export function CompactNote({ b }: { b: Extract<Block, { kind: 'compacted' }> })
           Earlier messages summarized
           {b.summary && <ChevronRight size={11} class={cn('transition-transform duration-200', open && 'rotate-90')} />}
         </button>
-        <span class="h-px flex-1 bg-border" />
+        <Separator class="flex-1" />
       </div>
       {b.summary && (
         <Collapse open={open}>

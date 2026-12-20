@@ -3,6 +3,7 @@ import { docList } from '@/docs'
 import { runningJobs } from '@/jobs'
 import { keyOf, layoutOf, openTab, type Tab } from '@/tabs'
 import { labelOf } from './tab-labels'
+import { Badge } from '../ui/badge'
 
 /** The empty pane: the tabs you can open, mirroring the + menu. */
 export function EmptyState({ id }: { id: string }) {
@@ -44,7 +45,7 @@ export function EmptyState({ id }: { id: string }) {
         <button class={row} onClick={() => openTab(id, { kind: 'jobs' })}>
           <ListTodo size={14} class="shrink-0" />
           <span class="flex-1">Background tasks</span>
-          {runningJobs(id) > 0 && <span class="rounded-full bg-primary px-1.5 text-[11px] text-primary-foreground">{runningJobs(id)}</span>}
+          {runningJobs(id) > 0 && <Badge variant="solid" shape="count">{runningJobs(id)}</Badge>}
         </button>
         <button class={row} onClick={() => openTab(id, { kind: 'sideChats' })}>
           <MessageSquare size={14} class="shrink-0" />

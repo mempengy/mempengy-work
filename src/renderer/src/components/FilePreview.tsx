@@ -4,6 +4,7 @@ import { filesTick } from '@/agent'
 import { activeId } from '@/state'
 import { dropDanglingParts } from '../../../shared/ooxml'
 import { Button } from './ui/button'
+import { Alert } from './ui/alert'
 import { api } from '@/api'
 
 export const PREVIEWABLE = /\.(pptx|docx)$/i
@@ -93,9 +94,7 @@ export function FilePreview({ path }: { path: string }) {
       </div>
       <div ref={box} class="scroll-y min-h-0 flex-1 bg-muted/40">
         {err && (
-          <div role="alert" class="m-3 rounded-md bg-danger/10 px-2.5 py-2 text-xs text-danger">
-            {err}
-          </div>
+          <Alert icon={false} class="m-3">{err}</Alert>
         )}
         {!canShow && !err && file && (
           <div class="flex h-full flex-col items-center justify-center gap-3 px-8 text-center">

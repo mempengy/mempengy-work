@@ -5,6 +5,7 @@ import { answerQuestions, answerThreadQuestions } from '@/agent'
 import { type Block } from '../../../../shared/transcript'
 import { cn } from '@/lib/utils'
 import { Button } from '../ui/button'
+import { Badge } from '../ui/badge'
 import { useEnter } from './enter'
 
 /** Once answered (or skipped), a question stays in the transcript as a short summary. */
@@ -59,19 +60,19 @@ export function AskPanel({ b, threadId }: { b: Extract<Block, { kind: 'ask' }>; 
         <CircleHelp size={13} /> Pengy has a question
         {n > 1 && (
           <div class="ml-auto flex items-center gap-1.5 normal-case tracking-normal">
-            <button class="grid size-5 place-items-center rounded-md hover:bg-primary/10 disabled:opacity-30" disabled={step === 0} onClick={() => setStep(step - 1)} aria-label="Previous question">
+            <Button variant="ghost" size="icon-xs" class="text-foreground hover:bg-primary/10 disabled:opacity-30"  disabled={step === 0} onClick={() => setStep(step - 1)} aria-label="Previous question">
               <ChevronLeft size={14} />
-            </button>
+            </Button>
             <span class="tabular-nums">{step + 1} of {n}</span>
-            <button class="grid size-5 place-items-center rounded-md hover:bg-primary/10 disabled:opacity-30" disabled={last || !answered(step)} onClick={() => setStep(step + 1)} aria-label="Next question">
+            <Button variant="ghost" size="icon-xs" class="text-foreground hover:bg-primary/10 disabled:opacity-30"  disabled={last || !answered(step)} onClick={() => setStep(step + 1)} aria-label="Next question">
               <ChevronRight size={14} />
-            </button>
+            </Button>
           </div>
         )}
       </div>
       <div key={step} class="enter-soft px-3.5 py-3">
         <div class="flex items-start gap-2">
-          <span class="mt-0.5 shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">{q.header}</span>
+          <Badge variant="primary" shape="pill" class="mt-0.5">{q.header}</Badge>
           <p class="select-text text-[13px] font-medium leading-snug">{q.question}</p>
         </div>
         {!open && (

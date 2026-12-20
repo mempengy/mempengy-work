@@ -102,12 +102,12 @@ export function Setup() {
 }
 
 export const CHIP = {
-  thinking: ['Thinking', 'bg-primary/10 text-primary'],
-  summarizing: ['Summarizing', 'bg-primary/10 text-primary'],
-  working: ['Working', 'bg-primary/10 text-primary'],
-  approval: ['Needs approval', 'bg-warning/15 text-warning'],
-  asking: ['Waiting for you', 'bg-warning/15 text-warning'],
-  done: ['Done', 'bg-success/15 text-success'],
-  stopped: ['Stopped', 'bg-muted text-muted-foreground'],
-  error: ['Error', 'bg-danger/10 text-danger']
+  thinking: ['Thinking', 'primary'],
+  summarizing: ['Summarizing', 'primary'],
+  working: ['Working', 'primary'],
+  approval: ['Needs approval', 'warning'],
+  asking: ['Waiting for you', 'warning'],
+  done: ['Done', 'success'],
+  stopped: ['Stopped', 'muted'],
+  error: ['Error', 'danger']
 } as const

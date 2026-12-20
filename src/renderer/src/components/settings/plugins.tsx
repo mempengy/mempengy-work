@@ -4,8 +4,13 @@ import { type CatalogPlugin, type InstalledPlugin, type PluginPreview, type Plug
 import { ago } from '@/state'
 import { cn } from '@/lib/utils'
 import { Button } from '../ui/button'
+import { Badge } from '../ui/badge'
+import { Alert } from '../ui/alert'
 import { api } from '@/api'
-import { ConfirmRemove, Switch, errText, field } from './shared'
+import { Input } from '../ui/input'
+import { Checkbox } from '../ui/checkbox'
+import { Switch } from '../ui/switch'
+import { ConfirmRemove, errText } from './shared'
 import { Connectors } from './connectors'
 import { Skills } from './skills'
 
@@ -22,7 +27,7 @@ export function PluginRow({ p, onOpen }: { p: CatalogPlugin; onOpen: () => void 
       <div class="min-w-0 flex-1">
         <div class="flex items-center gap-2">
           <span class="truncate text-[13px] font-medium">{p.displayName ?? p.name}</span>
-          {p.category && <span class="shrink-0 rounded-sm bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">{p.category}</span>}
+          {p.category && <Badge>{p.category}</Badge>}
         </div>
         <div class="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{p.description || 'No description.'}</div>
         <div class="mt-1 text-[11px] text-muted-foreground/80">{[p.author, p.version && `v${p.version}`].filter(Boolean).join(' · ')}</div>
@@ -82,10 +87,7 @@ export function PluginDetail({ p, onBack, onDone }: { p: CatalogPlugin | Install
 
       {!pv && !err && <div class="animate-pulse rounded-lg border border-dashed px-4 py-8 text-center text-xs text-muted-foreground">Fetching the plugin so you can see what is in it…</div>}
       {err && (
-        <div role="alert" class="flex items-start gap-1.5 rounded-md bg-danger/10 px-2.5 py-2 text-xs text-danger">
-          <AlertCircle size={13} class="mt-px shrink-0" />
-          <span class="select-text break-words">{err}</span>
-        </div>
+        <Alert>{err}</Alert>
       )}
 
       {pv && (
@@ -125,7 +127,7 @@ export function PluginDetail({ p, onBack, onDone }: { p: CatalogPlugin | Install
                 <h4 class="mb-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Not used by Pengy yet</h4>
                 <div class="flex flex-wrap gap-1">
                   {pv.unsupported.map((u) => (
-                    <span key={u} class="rounded-sm bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">{u}</span>
+                    <Badge key={u}>{u}</Badge>
                   ))}
                 </div>
               </section>
@@ -139,7 +141,7 @@ export function PluginDetail({ p, onBack, onDone }: { p: CatalogPlugin | Install
           ))}
           {programs.length > 0 && (
             <label class="flex cursor-pointer items-start gap-2.5 rounded-md border border-warning/40 bg-warning/10 px-3 py-2.5 text-xs">
-              <input type="checkbox" class="mt-0.5" checked={agree} onChange={(e) => setAgree((e.target as HTMLInputElement).checked)} />
+              <Checkbox class="mt-0.5" checked={agree} onChange={(e) => setAgree((e.target as HTMLInputElement).checked)} />
               <span>
                 This plugin starts {programs.length === 1 ? 'a program' : `${programs.length} programs`} on your Mac when it is on, with your permissions. Only install plugins from people you trust. Tools it adds still ask before they run.
               </span>
@@ -199,14 +201,11 @@ export function Plugins({ tab, onTabChange }: { tab: 'discover' | 'installed'; o
     )
 
   const errBox = err && (
-    <div role="alert" class="flex items-start gap-1.5 rounded-md bg-danger/10 px-2.5 py-2 text-xs text-danger">
-      <AlertCircle size={13} class="mt-px shrink-0" />
-      <span class="select-text break-words">{err}</span>
-    </div>
+    <Alert>{err}</Alert>
   )
   const addForm = (
     <div class="flex gap-2">
-      <input class={field} placeholder="owner/repository, or an https address ending in .json" spellcheck={false} aria-label="Marketplace" value={input} onInput={(e) => setInput((e.target as HTMLInputElement).value)} onKeyDown={(e) => e.key === 'Enter' && input.trim() && addMkt(input)} />
+      <Input placeholder="owner/repository, or an https address ending in .json" spellcheck={false} aria-label="Marketplace" value={input} onInput={(e) => setInput((e.target as HTMLInputElement).value)} onKeyDown={(e) => e.key === 'Enter' && input.trim() && addMkt(input)} />
       <Button class="h-9" disabled={!input.trim() || busy !== null} onClick={() => addMkt(input)}>
         {busy === 'add' ? 'Adding…' : 'Add'}
       </Button>
@@ -272,7 +271,7 @@ export function Plugins({ tab, onTabChange }: { tab: 'discover' | 'installed'; o
         <>
           <div class="relative">
             <Search size={14} class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-            <input class={cn(field, 'pl-9')} placeholder={`Search ${st.catalog.length} plugins`} aria-label="Search plugins" value={q} onInput={(e) => (setQ((e.target as HTMLInputElement).value), setLimit(30))} />
+            <Input class='pl-9' placeholder={`Search ${st.catalog.length} plugins`} aria-label="Search plugins" value={q} onInput={(e) => (setQ((e.target as HTMLInputElement).value), setLimit(30))} />
           </div>
           {cats.length > 1 && (
             <div class="flex flex-wrap gap-1.5">

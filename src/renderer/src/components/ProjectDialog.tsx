@@ -4,8 +4,11 @@ import type { ProjectInfo, WorkspaceInfo } from '../../../shared/ipc'
 import { createProject, createWorkspace, pickProjectFolder, renameWorkspace, updateProject, workspaceTree } from '@/state'
 import { Modal } from './ui/dialog'
 import { Button } from './ui/button'
+import { Input } from './ui/input'
+import { Label } from './ui/label'
+import { Select } from './ui/select'
+import { Textarea } from './ui/textarea'
 
-const inputCls = 'w-full rounded-md border bg-background px-3 py-1.5 text-[13px] outline-none focus:border-primary'
 
 export function WorkspaceDialog({
   open,
@@ -45,10 +48,9 @@ export function WorkspaceDialog({
     >
       <form onSubmit={submit} class="space-y-4">
         <div>
-          <label class="mb-1.5 block text-xs font-medium text-muted-foreground">Name</label>
-          <input
+          <Label class="mb-1.5">Name</Label>
+          <Input
             autoFocus
-            class={inputCls}
             placeholder="e.g. Work, Personal, Client Acme"
             value={name}
             onInput={(e) => setName((e.target as HTMLInputElement).value)}
@@ -132,10 +134,9 @@ export function ProjectDialog({
     >
       <form onSubmit={submit} class="space-y-4">
         <div>
-          <label class="mb-1.5 block text-xs font-medium text-muted-foreground">Project name</label>
-          <input
+          <Label class="mb-1.5">Project name</Label>
+          <Input
             autoFocus
-            class={inputCls}
             placeholder="e.g. Q4 Launch, Website Redesign"
             value={name}
             onInput={(e) => setName((e.target as HTMLInputElement).value)}
@@ -144,9 +145,8 @@ export function ProjectDialog({
 
         {project && workspaces.length > 1 && (
           <div>
-            <label class="mb-1.5 block text-xs font-medium text-muted-foreground">Workspace</label>
-            <select
-              class={inputCls}
+            <Label class="mb-1.5">Workspace</Label>
+            <Select
               value={wsId}
               onChange={(e) => setWsId((e.target as HTMLSelectElement).value)}
             >
@@ -155,12 +155,12 @@ export function ProjectDialog({
                   {w.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
         )}
 
         <div>
-          <label class="mb-1.5 block text-xs font-medium text-muted-foreground">Linked folder (optional)</label>
+          <Label class="mb-1.5">Linked folder (optional)</Label>
           <div class="flex items-center gap-2">
             <div class="flex min-w-0 flex-1 items-center gap-2 rounded-md border bg-muted/40 px-3 py-1.5 text-[13px]">
               <FolderOpen size={14} class="shrink-0 text-muted-foreground" />
@@ -180,9 +180,9 @@ export function ProjectDialog({
         </div>
 
         <div>
-          <label class="mb-1.5 block text-xs font-medium text-muted-foreground">Project instructions</label>
-          <textarea
-            class={`${inputCls} h-28 resize-y`}
+          <Label class="mb-1.5">Project instructions</Label>
+          <Textarea
+            class="h-28"
             placeholder="Optional context, conventions, or rules that apply to every chat in this project…"
             value={instructions}
             onInput={(e) => setInstructions((e.target as HTMLTextAreaElement).value)}

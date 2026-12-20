@@ -5,7 +5,8 @@ import { addCustomProvider, clearKey, connectOllama, removeCustomProvider, saveK
 import { cn } from '@/lib/utils'
 import { Button } from '../ui/button'
 import { api } from '@/api'
-import { Card, ConfirmRemove, MARK, escapeOnly, field } from './shared'
+import { Input } from '../ui/input'
+import { Card, ConfirmRemove, MARK, escapeOnly } from './shared'
 
 export function ProviderCard({ id }: { id: ProviderId }) {
   const p = PROVIDERS.find((x) => x.id === id)!
@@ -41,9 +42,8 @@ export function ProviderCard({ id }: { id: ProviderId }) {
     >
       {open && (
         <div class="enter-soft flex gap-2">
-          <input
+          <Input
             ref={input}
-            class={field}
             type="password"
             autocomplete="off"
             spellcheck={false}
@@ -88,7 +88,7 @@ export function OllamaCard() {
     >
       {open && (
         <div class="enter-soft flex gap-2">
-          <input class={field} aria-label="Ollama address" value={url} spellcheck={false} onInput={(e) => setUrl((e.target as HTMLInputElement).value)} onKeyDown={(e) => (e.key === 'Enter' ? go() : escapeOnly(() => setOpen(false))(e))} />
+          <Input aria-label="Ollama address" value={url} spellcheck={false} onInput={(e) => setUrl((e.target as HTMLInputElement).value)} onKeyDown={(e) => (e.key === 'Enter' ? go() : escapeOnly(() => setOpen(false))(e))} />
           <Button class="h-9" disabled={!url.trim() || busy} onClick={go}>
             {busy ? 'Checking…' : 'Connect'}
           </Button>
@@ -137,9 +137,9 @@ export function AddCustomProvider() {
       {open && (
         <div class="enter-soft mt-1 grid gap-2 rounded-lg border bg-card p-3">
           <p class="text-xs text-muted-foreground">Any service that speaks the OpenAI API: point Pengy at its base URL (ending in /v1) and give it a key. Its model list is loaded from the service.</p>
-          <input class={field} placeholder="Name, e.g. Work gateway" aria-label="Provider name" value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
-          <input class={field} placeholder="https://api.example.com/v1" aria-label="Base URL" value={url} spellcheck={false} onInput={(e) => setUrl((e.target as HTMLInputElement).value)} />
-          <input class={field} type="password" autocomplete="off" spellcheck={false} placeholder="API key" aria-label="API key" value={key} onInput={(e) => setKey((e.target as HTMLInputElement).value)} onKeyDown={(e) => (e.key === 'Enter' ? submit() : escapeOnly(() => setOpen(false))(e))} />
+          <Input placeholder="Name, e.g. Work gateway" aria-label="Provider name" value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
+          <Input placeholder="https://api.example.com/v1" aria-label="Base URL" value={url} spellcheck={false} onInput={(e) => setUrl((e.target as HTMLInputElement).value)} />
+          <Input type="password" autocomplete="off" spellcheck={false} placeholder="API key" aria-label="API key" value={key} onInput={(e) => setKey((e.target as HTMLInputElement).value)} onKeyDown={(e) => (e.key === 'Enter' ? submit() : escapeOnly(() => setOpen(false))(e))} />
           <Button class="h-9 justify-self-end" disabled={!valid || busy} onClick={submit}>
             {busy ? 'Checking…' : 'Add'}
           </Button>

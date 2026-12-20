@@ -9,6 +9,8 @@ import { addQuote } from '@/quotes'
 import { cn } from '@/lib/utils'
 import type { Comment } from '../../../shared/ipc'
 import { Button } from './ui/button'
+import { Checkbox } from './ui/checkbox'
+import { Input } from './ui/input'
 import { api } from '@/api'
 
 /** Id of the document shown in the editor; comments belong to it. */
@@ -173,7 +175,7 @@ export function CommentsLayer({ id, doc, root, wrap }: { id: string | null; doc:
             />
             <div class="mt-1.5 flex items-center gap-1.5">
               <label class="flex min-w-0 flex-1 cursor-pointer select-none items-center gap-1.5 text-[11px] text-muted-foreground">
-                <input type="checkbox" checked={ask} class="size-3.5 accent-[var(--primary)]" onChange={(e) => setAsk((e.target as HTMLInputElement).checked)} />
+                <Checkbox checked={ask} onChange={(e) => setAsk((e.target as HTMLInputElement).checked)} />
                 <Sparkles size={11} class="shrink-0" />
                 <span class="truncate">Ask Pengy to respond</span>
               </label>
@@ -263,11 +265,11 @@ function Reply({ id, parent, onDone }: { id: string | null; parent: number; onDo
   }
   return (
     <div class="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-      <input
+      <Input
         ref={ref}
         value={v}
         placeholder="Reply…"
-        class="h-7 min-w-0 flex-1 rounded-md border bg-background px-2 text-xs outline-none focus:ring-2 focus:ring-ring"
+        class="h-7 min-w-0 flex-1 bg-background px-2 text-xs"
         onInput={(e) => setV((e.target as HTMLInputElement).value)}
         onKeyDown={(e) => e.key === 'Enter' && void go()}
       />

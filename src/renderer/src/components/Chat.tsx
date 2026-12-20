@@ -6,6 +6,7 @@ import { clearQueued, forkThread, queueMessage, queueOf, resumeQueue, rewindTo, 
 import { activeId, activeProject, activeWorkspaceId, baseName, draftText, moveThread, notice, selectThread, setDraftProject, setDraftText, threads, workspaceTree } from '@/state'
 import { pendingApproval, shouldShowThinking, type Block } from '../../../shared/transcript'
 import { cn } from '@/lib/utils'
+import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from './ui/menu'
 import { Tip } from './ui/tooltip'
@@ -153,23 +154,25 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
               </button>
             </Tip>
           ) : (
-            <span class="enter-soft flex shrink-0 items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
+            <Badge class="enter-soft gap-1">
               <GitFork size={10} class="shrink-0" />
               <span>Forked</span>
-            </span>
+            </Badge>
           )
         )}
         {chip && (
-          <span
+          <Badge
             key={chip}
             role={chip === 'approval' || chip === 'asking' ? 'button' : undefined}
             title={chip === 'approval' || chip === 'asking' ? 'Jump to the request' : undefined}
             onClick={chip === 'approval' || chip === 'asking' ? () => follow() : undefined}
-            class={cn('enter-soft flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium', (chip === 'approval' || chip === 'asking') && 'cursor-pointer hover:brightness-95', CHIP[chip][1])}
+            variant={CHIP[chip][1]}
+            shape="pill"
+            class={cn('enter-soft gap-1.5 whitespace-nowrap', (chip === 'approval' || chip === 'asking') && 'cursor-pointer hover:brightness-95')}
           >
             {(chip === 'working' || chip === 'thinking' || chip === 'summarizing' || chip === 'approval' || chip === 'asking') && <span class="size-1.5 animate-pulse rounded-full bg-current" />}
             {CHIP[chip][0]}
-          </span>
+          </Badge>
         )}
         <div class="ml-auto flex items-center gap-0.5">
           {id && st.blocks.length > 0 && (
@@ -335,9 +338,9 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
                   <span class="w-3 shrink-0 text-muted-foreground">{i + 1}</span>
                   <span class="min-w-0 flex-1 truncate">{m.text || m.attachments.map((a) => a.name).join(', ')}</span>
                   {m.attachments.length > 0 && m.text && <span class="shrink-0 text-muted-foreground">+{m.attachments.length} file{m.attachments.length > 1 ? 's' : ''}</span>}
-                  <button class="grid size-5 shrink-0 place-items-center rounded-md hover:bg-accent" aria-label="Remove from queue" onClick={() => void unqueue(m.id)}>
+                  <Button variant="ghost" size="icon-xs" class="text-foreground shrink-0"  aria-label="Remove from queue" onClick={() => void unqueue(m.id)}>
                     <X size={12} />
-                  </button>
+                  </Button>
                 </div>
               ))}
             </div>
@@ -357,9 +360,9 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
                     {q.from && <div class="mb-0.5 text-[11px] font-medium uppercase tracking-wide opacity-70">{q.from}</div>}
                     <div class="line-clamp-2 whitespace-pre-wrap">{q.text}</div>
                   </div>
-                  <button class="grid size-5 shrink-0 place-items-center rounded-md hover:bg-accent hover:text-foreground" aria-label="Remove quote" onClick={() => removeQuote(i)}>
+                  <Button variant="ghost" size="icon-xs" class="text-foreground shrink-0"  aria-label="Remove quote" onClick={() => removeQuote(i)}>
                     <X size={12} />
-                  </button>
+                  </Button>
                 </div>
               ))}
             </div>

@@ -6,6 +6,7 @@ import { setPane } from '@/layout'
 import { openTab } from '@/tabs'
 import { parseFlow, type FlowData } from '../../../shared/flow'
 import { cn } from '@/lib/utils'
+import { cardClass } from './ui/card'
 import { api } from '@/api'
 
 /**
@@ -46,7 +47,7 @@ export function FlowLinkCard({ flowId, title: fallbackTitle, className }: { flow
   const extraCount = data && data.nodes.length > 4 ? data.nodes.length - 4 : 0
 
   return (
-    <button
+        <button
       type="button"
       contentEditable={false}
       disabled={missing || !flowId}
@@ -56,11 +57,7 @@ export function FlowLinkCard({ flowId, title: fallbackTitle, className }: { flow
           setPane(tid, true)
         }
       }}
-      class={cn(
-        'my-2 flex w-full flex-col gap-2.5 rounded-lg border bg-card p-3.5 text-left transition-colors',
-        missing ? 'cursor-default opacity-65' : 'cursor-pointer hover:border-primary/50 hover:bg-accent/40',
-        className
-      )}
+      class={cn(cardClass(!missing), 'my-2 flex w-full flex-col gap-2.5 p-3.5 text-left', missing && 'cursor-default opacity-65', className)}
     >
       <div class="flex items-center gap-3">
         <div class="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">

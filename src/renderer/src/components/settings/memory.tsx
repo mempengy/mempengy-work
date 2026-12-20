@@ -3,6 +3,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { type MemoryNote } from '../../../../shared/ipc'
 import { ago } from '@/state'
 import { Button } from '../ui/button'
+import { Alert } from '../ui/alert'
 import { api } from '@/api'
 import { ConfirmRemove, errText } from './shared'
 
@@ -39,7 +40,7 @@ export function Memory() {
   if (!notes) return <div class="py-6 text-center text-xs text-muted-foreground">{err || 'Loading…'}</div>
   return (
     <div class="grid gap-3">
-      {err && <div role="alert" class="rounded-md bg-danger/10 px-2.5 py-2 text-xs text-danger">{err}</div>}
+      {err && <Alert icon={false}>{err}</Alert>}
       {notes.length === 0 ? (
         <div class="flex flex-col items-center gap-2 rounded-lg border border-dashed px-6 py-10 text-center">
           <Brain size={22} class="text-muted-foreground" />

@@ -3,6 +3,13 @@ import { AlertCircle, CheckCircle2, Info, AlertTriangle } from 'lucide-preact'
 import { parseA2UI, resolveBinding, setAtPath, type A2UIComponent, type A2UISurface } from '../../../shared/a2ui'
 import { cn } from '@/lib/utils'
 import { errorMessage } from '../../../shared/errors'
+import { Badge } from './ui/badge'
+import { Checkbox } from './ui/checkbox'
+import { Input } from './ui/input'
+import { Select } from './ui/select'
+import { Separator } from './ui/separator'
+import { Switch } from './ui/switch'
+import { Textarea } from './ui/textarea'
 
 interface Props {
   /** Raw JSON string (from a chat `a2ui_show` event). */
@@ -145,24 +152,15 @@ export function A2UISurfaceView({ code, onAction, inline, className }: Props) {
       case 'Badge': {
         const text = asStr(resolveBinding(p.text ?? p.label, data))
         const v = asStr(p.variant, 'default')
-        const cls =
-          v === 'success'
-            ? 'bg-success/15 text-success border-success/30'
-            : v === 'warning'
-              ? 'bg-warning/15 text-warning border-warning/30'
-              : v === 'danger'
-                ? 'bg-danger/15 text-danger border-danger/30'
-                : v === 'primary'
-                  ? 'bg-primary/15 text-primary border-primary/30'
-                  : 'bg-muted text-muted-foreground border-border'
+        const variant = (['success', 'warning', 'danger', 'primary'] as const).find((x) => x === v) ?? 'muted'
         return (
-          <span key={c.id} class={cn('inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium', cls)}>
+          <Badge key={c.id} variant={variant} shape="pill" class="border border-current/30">
             {text}
-          </span>
+          </Badge>
         )
       }
       case 'Divider':
-        return <hr key={c.id} class="my-1 border-t border-border" />
+        return <Separator key={c.id} class="my-1" />
       case 'Spacer':
         return <div key={c.id} class={p.size === 'lg' ? 'h-6' : p.size === 'sm' ? 'h-2' : 'h-4'} />
       case 'Button': {
@@ -195,13 +193,13 @@ export function A2UISurfaceView({ code, onAction, inline, className }: Props) {
         return (
           <label key={c.id} class="flex min-w-[160px] flex-1 flex-col gap-1">
             {label && <span class="text-xs font-medium text-foreground">{label}</span>}
-            <input
+            <Input
               type={asStr(p.inputType, 'text') as any}
               value={val}
               placeholder={asStr(p.placeholder)}
               readOnly={!path}
               onInput={(e) => updateValue(path, (e.target as HTMLInputElement).value)}
-              class="h-8 w-full rounded-md border bg-background px-2.5 text-xs outline-none focus:ring-2 focus:ring-ring"
+              class="h-8 bg-background px-2.5 text-xs"
             />
           </label>
         )
@@ -213,13 +211,13 @@ export function A2UISurfaceView({ code, onAction, inline, className }: Props) {
         return (
           <label key={c.id} class="flex w-full flex-col gap-1">
             {label && <span class="text-xs font-medium text-foreground">{label}</span>}
-            <textarea
+            <Textarea
               rows={Math.max(2, asNum(p.rows, 3))}
               value={val}
               placeholder={asStr(p.placeholder)}
               readOnly={!path}
               onInput={(e) => updateValue(path, (e.target as HTMLTextAreaElement).value)}
-              class="w-full resize-y rounded-md border bg-background px-2.5 py-1.5 text-xs outline-none focus:ring-2 focus:ring-ring"
+              class="bg-background px-2.5 py-1.5 text-xs"
             />
           </label>
         )
@@ -232,10 +230,10 @@ export function A2UISurfaceView({ code, onAction, inline, className }: Props) {
         return (
           <label key={c.id} class="flex min-w-[160px] flex-1 flex-col gap-1">
             {label && <span class="text-xs font-medium text-foreground">{label}</span>}
-            <select
+            <Select
               value={val}
               onChange={(e) => updateValue(path, (e.target as HTMLSelectElement).value)}
-              class="h-8 w-full rounded-md border bg-background px-2 text-xs outline-none focus:ring-2 focus:ring-ring"
+              class="h-8 bg-background px-2 text-xs"
             >
               {opts.map((o: any, i: number) => {
                 const ov = typeof o === 'object' && o !== null ? asStr(o.value ?? o.label) : asStr(o)
@@ -246,7 +244,7 @@ export function A2UISurfaceView({ code, onAction, inline, className }: Props) {
                   </option>
                 )
               })}
-            </select>
+            </Select>
           </label>
         )
       }
@@ -256,12 +254,7 @@ export function A2UISurfaceView({ code, onAction, inline, className }: Props) {
         const checked = asBool(resolveBinding(p.checked ?? p.value, data))
         return (
           <label key={c.id} class="inline-flex cursor-pointer items-center gap-2 text-xs text-foreground">
-            <input
-              type="checkbox"
-              checked={checked}
-              onChange={(e) => updateValue(path, (e.target as HTMLInputElement).checked)}
-              class="size-3.5 rounded-sm accent-primary"
-            />
+            <Checkbox checked={checked} onChange={(e) => updateValue(path, (e.target as HTMLInputElement).checked)} />
             <span>{label}</span>
           </label>
         )
@@ -272,15 +265,7 @@ export function A2UISurfaceView({ code, onAction, inline, className }: Props) {
         const checked = asBool(resolveBinding(p.checked ?? p.value, data))
         return (
           <label key={c.id} class="inline-flex cursor-pointer items-center gap-2.5 text-xs text-foreground">
-            <button
-              type="button"
-              role="switch"
-              aria-checked={checked}
-              onClick={() => updateValue(path, !checked)}
-              class={cn('relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full transition-colors', checked ? 'bg-primary' : 'bg-muted-foreground/30')}
-            >
-              <span class={cn('inline-block size-3.5 transform rounded-full bg-white shadow transition-transform', checked ? 'translate-x-4.5' : 'translate-x-1')} />
-            </button>
+            <Switch on={checked} onChange={(v) => updateValue(path, v)} label={label} />
             <span>{label}</span>
           </label>
         )

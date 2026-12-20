@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { Check, Code2, Copy, Eye } from 'lucide-preact'
 import { cn } from '@/lib/utils'
 import { errorMessage } from '../../../shared/errors'
+import { Button } from './ui/button'
 
 const svgCache = new Map<string, string>()
 let seq = 0
@@ -84,25 +85,26 @@ export function MermaidDiagram({ code, dark }: { code: string; dark: boolean }) 
         <span class="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Mermaid diagram</span>
         <div class="flex items-center gap-1">
           {svg && (
-            <button
-              type="button"
-              class="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+            <Button
+              variant="ghost"
+              size="xs"
               onClick={() => void copySvg()}
               title="Copy SVG"
             >
               {copied ? <Check size={11} /> : <Copy size={11} />}
               {copied ? 'Copied' : 'SVG'}
-            </button>
+            </Button>
           )}
-          <button
-            type="button"
-            class={cn('flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground', showSource && 'bg-accent text-foreground')}
+          <Button
+            variant="ghost"
+            size="xs"
+            class={showSource ? 'bg-accent text-foreground' : ''}
             onClick={() => setShowSource((v) => !v)}
             title={showSource ? 'Show diagram' : 'Show source'}
           >
             {showSource ? <Eye size={11} /> : <Code2 size={11} />}
             {showSource ? 'Preview' : 'Source'}
-          </button>
+          </Button>
         </div>
       </div>
       {showSource || error ? (

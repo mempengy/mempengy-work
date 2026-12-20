@@ -90,12 +90,12 @@ function TaskRow({ t, projects, workspaces, depth = 0, parentTitle }: { t: Threa
       <div class="hidden items-center gap-0.5 group-hover:flex group-focus-within:flex has-[[data-state=open]]:flex" onClick={(e) => e.stopPropagation()}>
         <Menu>
           <MenuTrigger asChild>
-            <button
-              class="grid size-5 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+            <Button variant="ghost" size="icon-xs"
+              
               aria-label="Chat actions"
             >
               <MoreHorizontal size={12} />
-            </button>
+            </Button>
           </MenuTrigger>
           <MenuContent class="w-48">
             <MenuLabel>Move to project</MenuLabel>
@@ -278,13 +278,13 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
             <span class="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Projects</span>
             {activeWs && (
               <Tip label="New project">
-                <button
-                  class="-mr-1 grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+                <Button variant="ghost" size="icon" class="-mr-1"
+                  
                   aria-label="New project"
                   onClick={() => setProjDialog({ open: true, proj: null })}
                 >
                   <FolderPlus size={13} />
-                </button>
+                </Button>
               </Tip>
             )}
           </div>
@@ -312,22 +312,22 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
                     </button>
                     <div class="hidden items-center gap-0.5 group-hover:flex group-focus-within:flex has-[[data-state=open]]:flex">
                       <Tip label="New chat in project">
-                        <button
-                          class="grid size-5 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+                        <Button variant="ghost" size="icon-xs"
+                          
                           aria-label={`New chat in ${p.name}`}
                           onClick={() => void newThread(p.id)}
                         >
                           <Plus size={12} />
-                        </button>
+                        </Button>
                       </Tip>
                       <Menu>
                         <MenuTrigger asChild>
-                          <button
-                            class="grid size-5 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+                          <Button variant="ghost" size="icon-xs"
+                            
                             aria-label={`Project options for ${p.name}`}
                           >
                             <MoreHorizontal size={12} />
-                          </button>
+                          </Button>
                         </MenuTrigger>
                         <MenuContent class="w-44">
                           <MenuItem onSelect={() => void newThread(p.id)}>
@@ -372,13 +372,13 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
                     />
                     <span class="flex-1 truncate text-[12px] font-medium">No project</span>
                   </button>
-                  <button
-                    class="hidden size-5 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground group-hover:grid"
+                  <Button variant="ghost" size="icon-xs" class="hidden group-hover:grid"
+                    
                     aria-label="New standalone chat"
                     onClick={() => void newThread(null)}
                   >
                     <Plus size={12} />
-                  </button>
+                  </Button>
                 </div>
                 {!collapsed[noneKey] && (
                   <div class="mt-0.5 space-y-0.5 pl-1">

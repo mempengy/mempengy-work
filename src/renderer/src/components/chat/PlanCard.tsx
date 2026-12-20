@@ -3,6 +3,7 @@ import type { Block } from '../../../../shared/transcript'
 import { cn } from '@/lib/utils'
 import { AnimatedCheck } from '../ui/motion'
 import { useEnter } from './enter'
+import { Badge } from '../ui/badge'
 
 /** `live`: the agent is still working on this plan. Otherwise nothing animates, and if the run was stopped the plan says so. */
 export function PlanCard({ b, live, stopped }: { b: Extract<Block, { kind: 'plan' }>; live: boolean; stopped: boolean }) {
@@ -16,7 +17,7 @@ export function PlanCard({ b, live, stopped }: { b: Extract<Block, { kind: 'plan
         <span class="text-xs tabular-nums text-muted-foreground">
           {done} of {b.todos.length}
         </span>
-        {stopped && halted && <span class="enter-soft rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">Stopped</span>}
+        {stopped && halted && <Badge shape="pill" class="enter-soft">Stopped</Badge>}
         <div class="relative ml-auto h-1.5 w-28 overflow-hidden rounded-full bg-muted">
           <div class={cn('relative h-full overflow-hidden rounded-full transition-[width,background-color] duration-700 ease-[var(--ease)]', halted ? 'bg-muted-foreground/40' : 'bg-primary')} style={{ width: `${Math.max(4, (done / Math.max(1, b.todos.length)) * 100)}%` }}>
             {live && done < b.todos.length && <div class="absolute inset-y-0 w-1/2 bg-gradient-to-r from-transparent via-white/40 to-transparent" style={{ animation: 'sweep 1.6s linear infinite' }} />}

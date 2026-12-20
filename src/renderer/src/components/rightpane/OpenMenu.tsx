@@ -3,6 +3,7 @@ import { docList } from '@/docs'
 import { runningJobs } from '@/jobs'
 import { keyOf, layoutOf, openTab } from '@/tabs'
 import { Button } from '../ui/button'
+import { Badge } from '../ui/badge'
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '../ui/menu'
 import { when } from '@/lib/format'
 import { labelOf } from './tab-labels'
@@ -84,7 +85,7 @@ export function OpenMenu({ id }: { id: string }) {
         <MenuItem onSelect={() => openTab(id, { kind: 'jobs' })}>
           <ListTodo size={13} />
           <span class="flex-1">Background tasks</span>
-          {runningJobs(id) > 0 && <span class="rounded-full bg-primary px-1.5 text-[11px] text-primary-foreground">{runningJobs(id)}</span>}
+          {runningJobs(id) > 0 && <Badge variant="solid" shape="count">{runningJobs(id)}</Badge>}
         </MenuItem>
         <MenuItem onSelect={() => openTab(id, { kind: 'sideChats' })}>
           <MessageSquare size={13} />
