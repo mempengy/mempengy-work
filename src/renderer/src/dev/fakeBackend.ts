@@ -49,8 +49,8 @@ let fakeCid = 0
 const fakeDocs: Record<string, any[]> = {}
 const fakeDoc = (thread: string) =>
   (fakeDocs[thread] ??= [
-    { id: 1, title: 'Competitor pricing brief', markdown: '# Competitor pricing brief\n\nQ4 snapshot of team-plan pricing.\n\n## Key findings\n\n- Acme raised prices 12%\n- Globex added a free tier\n', version: 2, updatedAt: Date.now() - 5000 },
-    { id: 2, title: 'Launch checklist', markdown: '# Launch checklist\n\n- Pricing page\n- Announcement email\n', version: 1, updatedAt: Date.now() - 9000 }
+    { id: 1, kind: 'doc', title: 'Competitor pricing brief', markdown: '# Competitor pricing brief\n\nQ4 snapshot of team-plan pricing.\n\n## Key findings\n\n- Acme raised prices 12%\n- Globex added a free tier\n', version: 2, updatedAt: Date.now() - 5000 },
+    { id: 2, kind: 'doc', title: 'Launch checklist', markdown: '# Launch checklist\n\n- Pricing page\n- Announcement email\n', version: 1, updatedAt: Date.now() - 9000 }
   ])
 let fakeTree: WorkspaceTree = {
   workspaces: [{ id: 'ws-personal', name: 'Personal', createdAt: Date.now() - 86_400_000 }],

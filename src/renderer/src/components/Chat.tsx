@@ -11,7 +11,11 @@ import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } fr
 import { Tip } from './ui/tooltip'
 import { Caret, useStickToBottom } from './ui/motion'
 import { api } from '@/api'
-import { AttachChip, Blocks, Calm, QuoteOnSelect, ThinkingRow } from './chat/messages'
+import { AttachChip } from './chat/Attachments'
+import { Blocks } from './chat/Blocks'
+import { Calm } from './chat/enter'
+import { QuoteOnSelect } from './chat/QuoteOnSelect'
+import { ThinkingRow } from './chat/ThinkingRow'
 import { AskPanel } from './chat/ask'
 import { CHIP, ContextMeter, ModelPicker, PermissionPicker, Setup } from './chat/composer-parts'
 

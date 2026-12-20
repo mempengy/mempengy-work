@@ -1,0 +1,74 @@
+import { MessageSquare, MessageSquarePlus, Trash2 } from 'lucide-preact'
+import { useEffect, useState } from 'preact/hooks'
+import { removeThread, threads } from '@/state'
+import { createSideChat, stateOf } from '@/agent'
+import type { SideChatInfo } from '../../../../shared/ipc'
+import { forgetTab, openTab, updateSideChatTitle } from '@/tabs'
+import { Button } from '../ui/button'
+import { api } from '@/api'
+
+export function SideChatsList({ parentId }: { parentId: string }) {
+  const [items, setItems] = useState<SideChatInfo[]>([])
+  const busy = ['running', 'approval'].includes(stateOf(parentId).status)
+  useEffect(() => {
+    let live = true
+    void api.sideChats.list(parentId).then((rows) => {
+      if (!live) return
+      setItems(rows)
+      for (const { thread } of rows) updateSideChatTitle(parentId, thread.id, thread.title)
+    })
+    return () => { live = false }
+  }, [parentId, threads.value])
+  return (
+    <div class="flex h-full flex-col">
+      <div class="flex items-center justify-between border-b px-4 py-3">
+        <div>
+          <div class="text-sm font-medium">Side chats</div>
+          <div class="mt-0.5 text-xs text-muted-foreground">Separate follow-ups linked to this conversation</div>
+        </div>
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => void createSideChat(parentId, { type: 'general', label: 'New side chat', quote: '' })}>
+          <MessageSquarePlus size={13} /> New
+        </Button>
+      </div>
+      <div class="scroll-y flex-1 p-3">
+        {items.length === 0 ? (
+          <div class="grid h-full place-items-center px-6 text-center">
+            <div>
+              <MessageSquarePlus size={20} class="mx-auto mb-2 text-muted-foreground" />
+              <div class="text-sm font-medium">No side chats yet</div>
+              <div class="mt-1 max-w-56 text-xs text-muted-foreground">Select text in the chat or a document and choose Side chat, or start a new one here.</div>
+            </div>
+          </div>
+        ) : (
+          <div class="space-y-1">
+            {items.map(({ thread, source }) => (
+              <div key={thread.id} class="group/side-chat flex items-stretch gap-1 rounded-lg border bg-card p-1 transition-colors hover:bg-accent">
+                <button class="flex min-w-0 flex-1 items-start gap-2 rounded-md px-2 py-1.5 text-left" onClick={() => openTab(parentId, { kind: 'sideChat', id: thread.id, title: thread.title })}>
+                  <MessageSquare size={14} class="mt-0.5 shrink-0 text-primary" />
+                  <span class="min-w-0 flex-1">
+                    <span class="block truncate text-[13px] font-medium">{thread.title}</span>
+                    <span class="mt-0.5 block truncate text-[11px] text-muted-foreground">From {source.label}</span>
+                    {source.quote && <span class="mt-1 block line-clamp-2 text-xs text-muted-foreground">“{source.quote}”</span>}
+                  </span>
+                </button>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  aria-label="Delete side chat"
+                  title="Delete side chat"
+                  class="self-center opacity-0 transition-opacity group-hover/side-chat:opacity-100 focus-visible:opacity-100"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    void removeThread(thread.id).then(() => forgetTab(parentId, `sideChat:${thread.id}`))
+                  }}
+                >
+                  <Trash2 size={13} />
+                </Button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

@@ -10,7 +10,7 @@ import { FlowLinkCard } from '../FlowLinkCard'
 import { A2UILinkCard } from '../A2UILinkCard'
 import { HtmlLinkCard } from '../HtmlLinkCard'
 import { AnimatedCheck, Collapse } from '../ui/motion'
-import { useEnter } from './messages'
+import { useEnter } from './enter'
 
 // ---------- tool presentation ----------
 export const base = (p: string) => p.split('/').filter(Boolean).pop() ?? p

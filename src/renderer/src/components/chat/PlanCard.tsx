@@ -1,0 +1,40 @@
+import { ListChecks, Loader2, Circle, CircleDot } from 'lucide-preact'
+import type { Block } from '../../../../shared/transcript'
+import { cn } from '@/lib/utils'
+import { AnimatedCheck } from '../ui/motion'
+import { useEnter } from './enter'
+
+/** `live`: the agent is still working on this plan. Otherwise nothing animates, and if the run was stopped the plan says so. */
+export function PlanCard({ b, live, stopped }: { b: Extract<Block, { kind: 'plan' }>; live: boolean; stopped: boolean }) {
+  const done = b.todos.filter((t) => t.status === 'completed').length
+  const halted = !live && done < b.todos.length
+  return (
+    <div class={cn(useEnter(b.id), 'rounded-lg border bg-card p-3')}>
+      <div class="mb-2.5 flex items-center gap-2">
+        <ListChecks size={14} class="text-primary" />
+        <span class="font-medium">Plan</span>
+        <span class="text-xs tabular-nums text-muted-foreground">
+          {done} of {b.todos.length}
+        </span>
+        {stopped && halted && <span class="enter-soft rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">Stopped</span>}
+        <div class="relative ml-auto h-1.5 w-28 overflow-hidden rounded-full bg-muted">
+          <div class={cn('relative h-full overflow-hidden rounded-full transition-[width,background-color] duration-700 ease-[var(--ease)]', halted ? 'bg-muted-foreground/40' : 'bg-primary')} style={{ width: `${Math.max(4, (done / Math.max(1, b.todos.length)) * 100)}%` }}>
+            {live && done < b.todos.length && <div class="absolute inset-y-0 w-1/2 bg-gradient-to-r from-transparent via-white/40 to-transparent" style={{ animation: 'sweep 1.6s linear infinite' }} />}
+          </div>
+        </div>
+      </div>
+      <ul class="space-y-1.5">
+        {b.todos.map((t, i) => (
+          <li key={i} class="flex items-center gap-2">
+            <span class="grid size-[14px] place-items-center">
+              {t.status === 'completed' ? <AnimatedCheck class="text-success" /> : t.status === 'in_progress' ? (live ? <Loader2 size={14} class="animate-spin text-primary" /> : <CircleDot size={14} class="text-muted-foreground" />) : <Circle size={14} class="text-muted-foreground/50" />}
+            </span>
+            <span class={cn('strike transition-colors', t.status === 'in_progress' && live ? 'font-medium text-foreground' : 'text-muted-foreground')} data-done={t.status === 'completed'}>
+              {t.content}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}

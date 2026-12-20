@@ -5,7 +5,7 @@ import { answerQuestions, answerThreadQuestions } from '@/agent'
 import { type Block } from '../../../../shared/transcript'
 import { cn } from '@/lib/utils'
 import { Button } from '../ui/button'
-import { useEnter } from './messages'
+import { useEnter } from './enter'
 
 /** Once answered (or skipped), a question stays in the transcript as a short summary. */
 export function AskSummary({ b }: { b: Extract<Block, { kind: 'ask' }> }) {

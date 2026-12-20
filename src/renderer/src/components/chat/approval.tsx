@@ -10,7 +10,7 @@ import { Button } from '../ui/button'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '../ui/menu'
 import { AnimatedCheck, Collapse } from '../ui/motion'
 import { toolInput, toolMeta, wants } from './tool-display'
-import { useEnter } from './messages'
+import { useEnter } from './enter'
 
 export function isShellTool(name: string) {
   return name === 'execute' || name === 'bash' || name === 'bash_start'
