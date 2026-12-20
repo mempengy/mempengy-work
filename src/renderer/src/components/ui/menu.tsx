@@ -3,7 +3,10 @@ import type { ComponentChildren } from 'preact'
 import { ChevronRight } from 'lucide-preact'
 import { cn } from '@/lib/utils'
 
-export const Menu = D.Root
+/** Non-modal so opening a menu doesn't swallow the outside click that should dismiss an open popover. */
+export function Menu(props: D.DropdownMenuProps) {
+  return <D.Root modal={false} {...props} />
+}
 export const MenuTrigger = D.Trigger
 
 export function MenuContent({ children, class: cls, align = 'start', side, onOpenAutoFocus }: { children: ComponentChildren; class?: string; align?: 'start' | 'end'; side?: 'top' | 'bottom'; onOpenAutoFocus?: (e: Event) => void }) {
