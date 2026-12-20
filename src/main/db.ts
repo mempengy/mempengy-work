@@ -43,6 +43,21 @@ export class ThreadStore {
     this.db.exec('PRAGMA foreign_keys = ON')
   }
 
+  /**
+   * Chats whose log says a run started and never ended: the app quit or crashed mid-run. A run that stopped to ask the user
+   * ends with `run_end` too (reason "interrupted"), so those are not listed.
+   */
+  orphanedRuns(): string[] {
+    const rows = this.db
+      .prepare(
+        `SELECT thread_id FROM items i
+         WHERE kind = 'event' AND json_extract(json, '$.type') = 'run_start'
+           AND id = (SELECT MAX(j.id) FROM items j WHERE j.thread_id = i.thread_id AND j.kind = 'event' AND json_extract(j.json, '$.type') IN ('run_start', 'run_end'))`
+      )
+      .all() as { thread_id: string }[]
+    return rows.map((r) => r.thread_id)
+  }
+
   /** What a chat remembers beside its transcript: messages waiting to be sent, and the last context usage. */
   meta(threadId: string): { queue?: Queue; usage?: { input: number; limit: number } } {
     const r = this.db.prepare('SELECT queue, usage FROM thread_meta WHERE thread_id = ?').get(threadId) as { queue: string | null; usage: string | null } | undefined

@@ -185,3 +185,88 @@ test('context usage survives a restart; a rewind forgets it and the queue', () =
   assert.equal(restarted.snapshot(id).state.queue, undefined)
   assert.equal(new SessionStore(threads).snapshot(id).state.queue, undefined, 'and it stays forgotten')
 })
+
+test('startup recovery ends a run the last quit cut short, halts its tools and holds its queue', () => {
+  const { sessions, threads, id } = setup()
+  sessions.user(id, 'q', [], null)
+  sessions.emit(id, { type: 'run_start', threadId: id })
+  sessions.emit(id, { type: 'tool_start', ns: [], call: { id: 'a', name: 'ls', args: {} } })
+  sessions.enqueue(id, 'later', [])
+
+  const restarted = new SessionStore(threads)
+  assert.deepEqual(restarted.recover(), [id])
+  const s = restarted.snapshot(id).state
+  assert.equal(s.status, 'stopped')
+  assert.equal(s.blocks.find((b) => b.kind === 'tool')?.kind === 'tool' && (s.blocks.find((b) => b.kind === 'tool') as any).state, 'error')
+  assert.equal(s.queue?.paused, true)
+  assert.deepEqual(new SessionStore(threads).recover(), [], 'a second start finds nothing more to fix')
+})
+
+test('startup recovery leaves runs that finished or stopped to ask the user alone', () => {
+  const { sessions, threads, id } = setup()
+  const asking = threads.create(null, 'm').id
+  sessions.user(id, 'q', [], null)
+  sessions.emit(id, { type: 'run_start', threadId: id })
+  sessions.emit(id, { type: 'run_end', threadId: id, reason: 'done' })
+  sessions.user(asking, 'q', [], null)
+  sessions.emit(asking, { type: 'run_start', threadId: asking })
+  sessions.emit(asking, { type: 'interrupt', requests: [{ call: { id: 'x', name: 'execute', args: {} }, allowed: ['approve'] }] })
+  sessions.emit(asking, { type: 'run_end', threadId: asking, reason: 'interrupted' })
+  const restarted = new SessionStore(threads)
+  assert.deepEqual(restarted.recover(), [])
+  assert.equal(restarted.snapshot(asking).state.status, 'approval')
+  assert.equal(restarted.snapshot(id).state.status, 'idle')
+})
+
+test('a resumed run is not mistaken for an orphan, and one cut short after resuming is', () => {
+  const { sessions, threads, id } = setup()
+  sessions.emit(id, { type: 'run_start', threadId: id })
+  sessions.emit(id, { type: 'run_end', threadId: id, reason: 'interrupted' })
+  sessions.emit(id, { type: 'decision', decisions: [{ type: 'approve' }] })
+  sessions.emit(id, { type: 'run_start', threadId: id })
+  assert.deepEqual(new SessionStore(threads).recover(), [id])
+})
+
+test('idle chats beyond the limit leave memory, and come back from the log unchanged', () => {
+  const threads = new ThreadStore(':memory:')
+  const sessions = new SessionStore(threads, 2)
+  const ids = [0, 1, 2, 3].map(() => threads.create(null, 'm').id)
+  for (const id of ids) {
+    sessions.user(id, `msg ${id}`, [], null)
+    sessions.emit(id, { type: 'token', ns: [], text: 'hello' })
+    sessions.emit(id, { type: 'run_end', threadId: id, reason: 'done' })
+  }
+  assert.ok(sessions.loaded <= 2)
+  const back = sessions.snapshot(ids[0]).state
+  assert.deepEqual(back.blocks.map((b) => b.kind), ['user', 'text'])
+  assert.equal(back.status, 'idle')
+})
+
+test('a chat that is working or waiting is never evicted', () => {
+  const threads = new ThreadStore(':memory:')
+  const sessions = new SessionStore(threads, 1)
+  const busy = threads.create(null, 'm').id
+  sessions.user(busy, 'q', [], null)
+  sessions.emit(busy, { type: 'run_start', threadId: busy })
+  for (let i = 0; i < 4; i++) sessions.snapshot(threads.create(null, 'm').id)
+  assert.equal(sessions.snapshot(busy).state.status, 'running')
+  assert.deepEqual(sessions.attach({ send() {}, alive: () => true }), [{ threadId: busy, status: 'running' }])
+})
+
+test('numbers stay above what a window has seen after a chat is rebuilt, so the window refetches rather than skipping', () => {
+  const threads = new ThreadStore(':memory:')
+  const sessions = new SessionStore(threads, 1)
+  const a = threads.create(null, 'm').id
+  const b = threads.create(null, 'm').id
+  sessions.user(a, 'q', [], null)
+  sessions.emit(a, { type: 'run_end', threadId: a, reason: 'done' })
+  const seen = sessions.snapshot(a).seq
+  sessions.snapshot(b) // a leaves memory
+  sessions.user(b, 'x', [], null)
+  const rebuilt = sessions.snapshot(a).seq
+  assert.ok(rebuilt >= seen, `${rebuilt} >= ${seen}`)
+  const got: ChatDelta[] = []
+  sessions.attach({ send: (d) => got.push(d), alive: () => true })
+  sessions.enqueue(a, 'next', [])
+  assert.ok(got[got.length - 1].seq > seen)
+})

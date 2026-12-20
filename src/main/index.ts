@@ -104,6 +104,7 @@ app.whenReady().then(async () => {
   const agent = new AgentService((id) => resolveModel(id, settings) as any, () => [...shellTools({ sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox, getPermissionMode: () => settings.permissionMode, rootOf: rootOfThread }), ...browserTools(() => browser), ...artifactTools(artifacts, comments, (id) => threads?.resourceThreadId(id) ?? id), ...askTools(), ...webTools(undefined, undefined, () => ({ provider: settings.searchProvider, apiKey: settings.getSearchKey(settings.searchProvider), searxngUrl: settings.searxngUrl })), ...documentTools(), ...memoryTools(memory), ...jobTools(jobMgr, rootOfThread, { getSandboxSettings: () => settings.sandbox, getPermissionMode: () => settings.permissionMode })], new SqliteSaver(threads.db), join(dir, 'spill'), () => settings.contextLimits, () => mcp.tools(), { instructions: () => settings.instructions, memory: () => memory.block(), skillSources: () => skills.sources(), userSkillsDir: skills.userDir, pluginsDir: plugins.installedRoot }, (m) => settings.variantOf(m))
 
   const sessions = new SessionStore(threads)
+  sessions.recover() // runs cut short by the last quit end as stopped before any window looks
   registerIpc({ settings, threads, artifacts, comments, attachments, agent, mcp, skills, plugins, memory, jobs: jobMgr, projects, sessions, getBrowser: () => browser })
   // Every load re-asks the connected providers what they offer; an unreachable one keeps its stored list.
   void refreshStoredModels(settings).then((changed) => changed && agent.invalidate())

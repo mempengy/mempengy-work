@@ -19,12 +19,19 @@ const TRANSIENT = new Set<AgentEvent['type']>(['artifact_draft', 'title'])
 
 /** One chat's live state, owned by the main process. Windows only ever see copies of it. */
 class ChatSession {
-  state: TState
-  seq = 0
-  constructor(state: TState) {
-    this.state = state
+  lastUsed = Date.now()
+  constructor(
+    public state: TState,
+    public seq: number
+  ) {}
+  /** Working, or waiting on the user: its state exists nowhere else, so it stays in memory. */
+  get busy() {
+    return this.state.status === 'running' || this.state.status === 'approval'
   }
 }
+
+/** Idle chats kept in memory; older ones are rebuilt from the log when next looked at. */
+const MAX_IDLE = 30
 
 /**
  * Holds every chat's authoritative state. Everything that happens in a chat goes through here: it is saved, folded into the
@@ -33,8 +40,35 @@ class ChatSession {
 export class SessionStore {
   private sessions = new Map<string, ChatSession>()
   private sinks = new Set<Sink>()
+  /**
+   * The highest `seq` given out in any chat. A chat rebuilt after being dropped from memory starts from here, so its numbers are
+   * always above what a window has already seen and a window can tell something happened in between.
+   */
+  private highest = 0
 
-  constructor(private threads: ThreadStore) {}
+  constructor(
+    private threads: ThreadStore,
+    private maxIdle = MAX_IDLE
+  ) {}
+
+  /** How many chats are held in memory. */
+  get loaded() {
+    return this.sessions.size
+  }
+
+  /**
+   * Run once at startup. A run that was under way when the app quit has no end in its log: end it as stopped, so it reads
+   * as stopped everywhere, and hold its queue (the user decides whether the waiting messages still make sense). Returns the chats fixed.
+   */
+  recover(): string[] {
+    const fixed = this.threads.orphanedRuns()
+    for (const id of fixed) {
+      this.threads.appendEvent(id, { type: 'run_end', threadId: id, reason: 'stopped' })
+      const { queue } = this.threads.meta(id)
+      if (queue) this.threads.setQueue(id, afterRun(queue, 'stopped'))
+    }
+    return fixed
+  }
 
   /** A window starts listening. Returns the chats that are working now, so it can load them. Attaching twice is harmless. */
   attach(sink: Sink): LiveChat[] {
@@ -135,16 +169,25 @@ export class SessionStore {
     let s = this.sessions.get(threadId)
     if (!s) {
       const { queue, usage } = this.threads.meta(threadId)
-      s = new ChatSession({ ...fromItems(this.threads.load(threadId)), queue, usage })
+      s = new ChatSession({ ...fromItems(this.threads.load(threadId)), queue, usage }, this.highest)
       this.sessions.set(threadId, s)
+      this.evict(threadId)
     }
+    s.lastUsed = Date.now()
     return s
+  }
+
+  /** Past the limit, the idle chats used longest ago leave memory. Never the one just asked for, never one that is working. */
+  private evict(keep: string) {
+    const idle = [...this.sessions].filter(([id, s]) => id !== keep && !s.busy).sort((a, b) => a[1].lastUsed - b[1].lastUsed)
+    for (const [id] of idle.slice(0, Math.max(0, idle.length + 1 - this.maxIdle))) this.sessions.delete(id)
   }
 
   private apply(threadId: string, s: ChatSession, item: SessionItem) {
     const at = Date.now()
     s.state = foldItem(s.state, item, at)
     s.seq++
+    this.highest = Math.max(this.highest, s.seq)
     this.broadcast({ threadId, seq: s.seq, at, item })
   }
 
