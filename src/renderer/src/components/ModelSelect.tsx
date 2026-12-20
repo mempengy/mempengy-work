@@ -65,9 +65,9 @@ export function ModelSelect({ variant }: { variant: 'toolbar' | 'field' }) {
                     </MenuItem>
                   )
                 // A row with variants opens its own flyout on hover; clicking the row (or a variant inside) also selects the model.
-                const pick = (variant: string) => {
-                  void updateSettings({ activeModel: key })
-                  void setVariant(key, variant)
+                const pick = async (variant: string) => {
+                  await updateSettings({ activeModel: key })
+                  await setVariant(key, variant)
                 }
                 return (
                   <MenuSub key={key}>

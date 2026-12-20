@@ -21,6 +21,8 @@ export const collapsedProjects = signal<Record<string, boolean>>((() => {
 })())
 export const settingsOpen = signal(false)
 export const settingsTab = signal<'providers' | 'models' | 'plugins' | 'connectors' | 'skills' | 'memory' | 'instructions' | 'advanced'>('providers')
+export const appPage = signal<'chat' | 'plugins'>('chat')
+export const pluginSection = signal<'discover' | 'installed' | 'connectors' | 'skills'>('discover')
 export const notice = signal<string | null>(null)
 
 // --- Backend: the Electron bridge, or an in-memory stand-in so the UI is usable in a plain browser tab. ---
