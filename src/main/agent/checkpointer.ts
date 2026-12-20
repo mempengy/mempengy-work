@@ -1,4 +1,4 @@
-import { MemorySaver } from '@langchain/langgraph'
+import { MemorySaver, type BaseCheckpointSaver } from '@langchain/langgraph'
 import type { DatabaseSync } from 'node:sqlite'
 
 type Row = Record<string, any>
@@ -170,4 +170,18 @@ export class SqliteSaver extends MemorySaver {
       w[`${r.task_id},${r.idx}`] = [r.task_id, r.channel, u8(r.value), r.path]
     }
   }
+}
+
+/**
+ * What the app asks of a checkpointer beyond what LangGraph needs: a chat's saved graph state can be found, cut back, copied and removed.
+ * `SqliteSaver` is the one that provides it, in memory and on disk.
+ */
+export interface ThreadCheckpointer extends BaseCheckpointSaver {
+  /** The newest root checkpoint of a chat, or null before it has any. */
+  latestCheckpointId(threadId: string): string | null
+  /** Back to exactly that checkpoint, or to nothing when null. */
+  truncateTo(threadId: string, checkpointId: string | null): Promise<void>
+  /** A copy of a chat's state in a new chat: up to a checkpoint, nothing (null), or everything (undefined). */
+  copyThread(fromThreadId: string, toThreadId: string, upToCheckpointId?: string | null): Promise<void>
+  deleteThread(threadId: string): Promise<void>
 }

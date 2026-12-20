@@ -1,4 +1,5 @@
-import { reasoningOf, streamSummaries, summaryText, SUMMARY_TAG } from '../src/main/agent/service'
+import { reasoningOf } from '../src/main/agent/messages'
+import { streamSummaries, summaryText, SUMMARY_TAG } from '../src/main/agent/summaries'
 import { applyEvent, emptyState, fromItems, thoughtSummary } from '../src/shared/transcript'
 let bad = 0
 const ok = (c: boolean, m: string) => (c ? console.log('ok  ', m) : (bad++, console.log('FAIL', m)))

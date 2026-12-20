@@ -44,7 +44,7 @@ const text = (s: string): Chunk => ({ content: s })
 
 function harness(model: Scripted, tools: any[] = [], mode: PermissionMode = 'auto') {
   const workspace = mkdtempSync(join(tmpdir(), 'pengy-run-'))
-  const svc = new AgentService(() => model as any, () => tools)
+  const svc = new AgentService({ resolveModel: () => model as any, tools: () => tools })
   const opts = { threadId: 'T', workspace, model: 'x', permission: mode }
   const events: AgentEvent[] = []
   const emit = (e: AgentEvent) => events.push(e)

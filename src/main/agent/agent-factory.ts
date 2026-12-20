@@ -1,0 +1,84 @@
+import { CompositeBackend, createDeepAgent, createSummarizationMiddleware, FilesystemBackend } from 'deepagents'
+import type { BaseCheckpointSaver } from '@langchain/langgraph'
+import { todoListMiddleware } from 'langchain'
+import { mkdirSync } from 'node:fs'
+import type { PermissionMode, SandboxConfig } from '../../shared/events'
+import { PLUGIN_SKILLS_ROUTE } from '../plugins'
+import { USER_SKILLS_ROUTE } from '../skills'
+import { summarizationFor } from './context'
+import { interruptFor } from './permissions'
+import { RESEARCHER, systemPrompt } from './prompts'
+import { streamSummaries } from './summaries'
+
+export interface AgentBlueprint {
+  workspace: string
+  /** The model, as the provider made it. */
+  model: unknown
+  permission: PermissionMode
+  sandbox: SandboxConfig
+  /** The model's context window, in tokens. */
+  contextLimit: number
+  /** Tools the app provides, and those from connected servers (which always ask unless everything is allowed). */
+  tools: any[]
+  externalTools: any[]
+  /** The user's standing instructions, project notes and memory, as they go into the prompt. */
+  instructions: string
+  skillSources: string[]
+  checkpointer: BaseCheckpointSaver
+  /** Where summarized history and oversized tool results are kept: app data, never the user's workspace. */
+  spillDir?: string
+  /** Where user skills and plugins live, for the routes the agent reads them through. */
+  userSkillsDir?: string
+  pluginsDir?: string
+}
+
+export type BuiltAgent = { agent: ReturnType<typeof createDeepAgent>; compaction: ReturnType<typeof summarizationFor>; limit: number }
+
+/** Where the agent can read and write: the workspace, plus app-data folders it reaches through fixed routes, never by real path. */
+function backendFor(b: AgentBlueprint) {
+  // FilesystemBackend has no built-in execute tool: the sandbox-aware one in shell-tools.ts is used instead.
+  const workspace = new FilesystemBackend({ rootDir: b.workspace, virtualMode: true }) // file tools confined to the workspace
+  const routes: Record<string, any> = {}
+  if (b.spillDir) {
+    mkdirSync(b.spillDir, { recursive: true })
+    const spill = new FilesystemBackend({ rootDir: b.spillDir, virtualMode: true })
+    routes['/conversation_history/'] = spill
+    routes['/large_tool_results/'] = spill
+  }
+  if (b.userSkillsDir && b.skillSources.some((p) => p.startsWith(USER_SKILLS_ROUTE))) routes[USER_SKILLS_ROUTE] = new FilesystemBackend({ rootDir: b.userSkillsDir, virtualMode: true })
+  if (b.pluginsDir && b.skillSources.some((p) => p.startsWith(PLUGIN_SKILLS_ROUTE))) routes[PLUGIN_SKILLS_ROUTE] = new FilesystemBackend({ rootDir: b.pluginsDir, virtualMode: true })
+  return Object.keys(routes).length ? new CompositeBackend(workspace, routes) : workspace
+}
+
+/** Builds the deep agent for one set of inputs: its files, tools, planning, summarizing, researcher and permissions. */
+export function buildAgent(b: AgentBlueprint): BuiltAgent {
+  const backend = backendFor(b)
+  const model = streamSummaries(b.model as any) as any
+  const compaction = summarizationFor(b.contextLimit)
+  const extNames = b.externalTools.map((t) => t.name as string)
+  const interruptOn = interruptFor(b.permission, extNames)
+  const agent = createDeepAgent({
+    model,
+    backend,
+    checkpointer: b.checkpointer,
+    middleware: [
+      todoListMiddleware(),
+      // Same name as the built-in one, so this replaces it with limits that fit the model.
+      createSummarizationMiddleware({ model, backend, trigger: compaction.trigger, keep: compaction.keep, truncateArgsSettings: compaction.truncateArgsSettings })
+    ],
+    ...(b.skillSources.length ? { skills: b.skillSources } : {}),
+    tools: [...b.tools, ...b.externalTools],
+    subagents: [
+      {
+        name: RESEARCHER.name,
+        description: RESEARCHER.description,
+        systemPrompt: RESEARCHER.systemPrompt,
+        tools: b.tools.filter((t: any) => RESEARCHER.tools.includes(t.name)),
+        interruptOn
+      }
+    ],
+    interruptOn,
+    systemPrompt: systemPrompt(b.sandbox, b.instructions)
+  })
+  return { agent, compaction, limit: b.contextLimit }
+}

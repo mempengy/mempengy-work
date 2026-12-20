@@ -36,7 +36,7 @@ export async function runE2e() {
   const bm = new BrowserManager(win, (e) => e.type !== 'state' && console.log('E2E> browser event', e.type, e.id, (e as any).byAgent ?? ''))
   const spill = mkdtempSync(join(tmpdir(), 'pengy-spill-'))
   const limit = Number(process.env['PENGY_E2E_LIMIT'] ?? 0)
-  const svc = new AgentService((id) => resolveModel(id, settings) as any, () => [...artifactTools(store, cs), ...browserTools(() => bm), ...askTools()], undefined, spill, () => (limit ? { [model]: limit } : {}))
+  const svc = new AgentService({ resolveModel: (id) => resolveModel(id, settings) as any, tools: () => [...artifactTools(store, cs), ...browserTools(() => bm), ...askTools()], spillDir: spill, contextOverrides: () => (limit ? { [model]: limit } : {}) })
   const o = { threadId: th.id, workspace: ws, model, permission: (process.env['PENGY_E2E_PERMISSION'] as any) ?? 'ask' }
   const evs: AgentEvent[] = []
   let summaryChars = 0

@@ -149,7 +149,7 @@ class Spy extends BaseChatModel {
   async *_streamResponseChunks(m: any[]): AsyncGenerator<ChatGenerationChunk> { const r = this.reply(m); yield new ChatGenerationChunk({ text: String(r.content), message: new AIMessageChunk({ content: r.content as string, tool_call_chunks: (r.tool_calls ?? []).map((c, i) => ({ name: c.name, args: JSON.stringify(c.args), id: c.id, index: i, type: 'tool_call_chunk' as const })) }) }) }
 }
 const ws = join(root, 'ws'); mkdirSync(ws)
-const svc = new AgentService(() => new Spy({}) as any, () => [], undefined, join(root, 'spill'), () => ({}), async () => [], { instructions: () => '', skillSources: () => store.sources(), userSkillsDir: join(root, 'user'), pluginsDir: pm.installedRoot })
+const svc = new AgentService({ resolveModel: () => new Spy({}) as any, spillDir: join(root, 'spill'), personal: { instructions: () => '', skillSources: () => store.sources(), userSkillsDir: join(root, 'user'), pluginsDir: pm.installedRoot } })
 await svc.send({ threadId: 'T', workspace: ws, model: 'x', permission: 'auto' }, 'go', () => {})
 ok(seen[0].includes('Write the weekly report') && !seen[0].includes('Sort incoming issues'), 'agent is told about enabled plugin skills only')
 ok(seen.some((x) => x.startsWith('TOOL:') && x.includes('# Report')), 'agent can read a plugin skill')

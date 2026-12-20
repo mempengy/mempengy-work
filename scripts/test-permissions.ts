@@ -1,4 +1,4 @@
-import { interruptFor } from '../src/main/agent/service'
+import { interruptFor } from '../src/main/agent/permissions'
 let bad = 0
 const ok = (c: boolean, m: string) => (c ? console.log('ok  ', m) : (bad++, console.log('FAIL', m)))
 ok(Object.keys(interruptFor('ask')).sort().join() === 'bash,bash_start,edit_file,memory_save,write_docx,write_file,write_pptx,write_xlsx', 'ask: commands, file changes and saving to memory wait')

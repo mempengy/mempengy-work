@@ -85,7 +85,7 @@ class Spy extends BaseChatModel {
     yield new ChatGenerationChunk({ text: String(r.content), message: new AIMessageChunk({ content: r.content as string, tool_call_chunks: (r.tool_calls ?? []).map((c, i) => ({ name: c.name, args: JSON.stringify(c.args), id: c.id, index: i, type: 'tool_call_chunk' as const })) }) })
   }
 }
-const svc = new AgentService(() => new Spy({}) as any, () => [], undefined, join(root, 'spill'), () => ({}), async () => [], { instructions: () => 'Answer briefly.', skillSources: () => store.sources(), userSkillsDir: user })
+const svc = new AgentService({ resolveModel: () => new Spy({}) as any, spillDir: join(root, 'spill'), personal: { instructions: () => 'Answer briefly.', skillSources: () => store.sources(), userSkillsDir: user } })
 const ev: AgentEvent[] = []
 await svc.send({ threadId: 'T', workspace: ws, model: 'x', permission: 'auto' }, 'write my report', (e) => ev.push(e))
 const sys = seen[0] ?? ''
@@ -100,7 +100,7 @@ ok(!ev.some((e) => e.type === 'error'), 'no errors in the run: ' + ev.filter((e)
 // changing instructions rebuilds the agent
 let glob = 'One'
 seen.length = 0; step = 1
-const svc2 = new AgentService(() => new Spy({}) as any, () => [], undefined, join(root, 'spill'), () => ({}), async () => [], { instructions: () => glob, skillSources: () => [], userSkillsDir: user })
+const svc2 = new AgentService({ resolveModel: () => new Spy({}) as any, spillDir: join(root, 'spill'), personal: { instructions: () => glob, skillSources: () => [], userSkillsDir: user } })
 await svc2.send({ threadId: 'A', workspace: ws, model: 'x', permission: 'auto' }, 'hi', () => {})
 glob = 'Two'; step = 1
 await svc2.send({ threadId: 'B', workspace: ws, model: 'x', permission: 'auto' }, 'hi', () => {})

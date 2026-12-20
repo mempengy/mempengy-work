@@ -6,7 +6,8 @@ import JSZip from 'jszip'
 import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { AgentService, interruptFor } from '../src/main/agent/service'
+import { AgentService } from '../src/main/agent/service'
+import { interruptFor } from '../src/main/agent/permissions'
 import { buildDeck } from '../src/main/agent/pptx'
 import { documentTools } from '../src/main/agent/doc-tools'
 import { extractText, writeDocx, writeXlsx } from '../src/main/agent/documents'
@@ -169,7 +170,7 @@ class Spy extends BaseChatModel {
   async _generate(m: any[]): Promise<any> { return { generations: [{ message: this.reply(m), text: '' }] } }
   async *_streamResponseChunks(m: any[]): AsyncGenerator<ChatGenerationChunk> { const r = this.reply(m); yield new ChatGenerationChunk({ text: String(r.content), message: new AIMessageChunk({ content: r.content as string, tool_call_chunks: (r.tool_calls ?? []).map((c: any, i: number) => ({ name: c.name, args: JSON.stringify(c.args), id: c.id, index: i, type: 'tool_call_chunk' as const })) }) }) }
 }
-const svc = new AgentService(() => new Spy({}) as any, () => [...webTools(net, pub), ...documentTools(), ...memoryTools(mem)], undefined, undefined, () => ({}), async () => [], { instructions: () => '', memory: () => mem.block(), skillSources: () => [], userSkillsDir: root })
+const svc = new AgentService({ resolveModel: () => new Spy({}) as any, tools: () => [...webTools(net, pub), ...documentTools(), ...memoryTools(mem)], personal: { instructions: () => '', memory: () => mem.block(), skillSources: () => [], userSkillsDir: root } })
 const evs: any[] = []
 await svc.send({ threadId: 'T', workspace: ws, model: 'x', permission: 'auto' }, 'who is?', (e) => evs.push(e))
 ok(['web_search', 'web_fetch', 'read_document', 'write_docx', 'write_xlsx', 'memory_save', 'memory_forget', 'task'].every((n) => toolNames.has(n)), 'agent has the new tools and can delegate: ' + [...toolNames].filter((n) => /web|doc|memory|task|xlsx/.test(n)).join(','))

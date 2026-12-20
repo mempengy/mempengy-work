@@ -38,7 +38,7 @@ const script = [
   new AIMessage({ content: 'Now running a command. ', tool_calls: [{ id: 'c2', name: 'execute', args: { command: 'echo hello > hello.txt && cat hello.txt' } }] }),
   new AIMessage({ content: 'Done: hello.txt contains "hello".' })
 ]
-const svc = new AgentService(() => new ScriptedModel(script) as any)
+const svc = new AgentService({ resolveModel: () => new ScriptedModel(script) as any })
 const opts = { threadId: 't1', workspace: ws, model: 'scripted:x' }
 const log: AgentEvent[] = []
 const emit = (e: AgentEvent) => { log.push(e); const s = JSON.stringify(e); console.log(s.length > 170 ? s.slice(0, 170) + '…' : s) }

@@ -2,7 +2,7 @@ import { writeFileSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { McpManager, parseMcpConfig, splitCommand } from '../src/main/agent/mcp'
-import { interruptFor } from '../src/main/agent/service'
+import { interruptFor } from '../src/main/agent/permissions'
 
 let bad = 0
 const ok = (c: boolean, m: string) => (console.log((c ? 'ok   ' : 'FAIL ') + m), c || bad++)

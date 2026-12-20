@@ -29,7 +29,7 @@ const log: AgentEvent[] = []
 
 // "Session 1": run until the approval interrupt, then drop everything.
 let db = new DatabaseSync(dbPath)
-let svc = new AgentService(() => new Scripted(script) as any, () => [], new SqliteSaver(db))
+let svc = new AgentService({ resolveModel: () => new Scripted(script) as any, checkpointer: new SqliteSaver(db) })
 await svc.send(o, 'go', (e) => log.push(e))
 console.log('session1 events:', log.map((e) => e.type).join(','))
 console.log(log.at(-1)?.type === 'run_end' && (log.at(-1) as any).reason === 'interrupted' ? 'PASS interrupted' : 'FAIL not interrupted')
@@ -38,7 +38,7 @@ db.close()
 // "Session 2": brand-new process state — new db handle, new saver, new service, fresh model (script index 1).
 db = new DatabaseSync(dbPath)
 const m2 = new Scripted(script); m2.i = 1
-svc = new AgentService(() => m2 as any, () => [], new SqliteSaver(db))
+svc = new AgentService({ resolveModel: () => m2 as any, checkpointer: new SqliteSaver(db) })
 const log2: AgentEvent[] = []
 await svc.resume(o, [{ type: 'approve' }], (e) => log2.push(e))
 console.log('session2 events:', log2.map((e) => e.type).join(','))

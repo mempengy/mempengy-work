@@ -36,7 +36,7 @@ class Spy extends BaseChatModel {
 }
 const web = tool(async ({ query }: any) => 'results for ' + query, { name: 'web_search', description: 'search', schema: z.object({ query: z.string() }) })
 const ws = mkdtempSync(join(tmpdir(), 'trace-'))
-const svc = new AgentService(() => new Spy({}) as any, () => [web], undefined, undefined, () => ({}), async () => [], undefined)
+const svc = new AgentService({ resolveModel: () => new Spy({}) as any, tools: () => [web] })
 const evs: AgentEvent[] = []
 const db = new ThreadStore(':memory:')
 const tid = db.create(null, 'x').id
