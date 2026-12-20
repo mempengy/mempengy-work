@@ -3,6 +3,7 @@ import type { AgentEvent, AskAnswer, Decision } from '../shared/events'
 import { splitQuotes } from '../shared/quotes'
 import { pendingApproval, pendingAsk } from '../shared/transcript'
 import { allowChatNetwork } from './agent/chat-network'
+import { PLAN_NOTE } from './agent/plan-mode'
 import type { AgentService } from './agent/service'
 import type { AttachmentStore } from './attachments'
 import type { ThreadStore } from './db'
@@ -21,7 +22,7 @@ export interface RunDeps {
   agent: Pick<AgentService, 'send' | 'resume' | 'answer' | 'compact' | 'stop' | 'latestCheckpointId' | 'title'>
   attachments: Pick<AttachmentStore, 'resolve' | 'content'>
   jobs: Pick<JobManager, 'takeFinished'>
-  projects: Pick<ProjectStore, 'rootOf' | 'instructionsOf'>
+  projects: Pick<ProjectStore, 'rootOf' | 'instructionsOf' | 'allowCommand'>
   tracker: Pick<ChangeTracker, 'snapshot'>
   snapshots: Pick<SnapshotStore, 'track' | 'diff'>
 }
@@ -67,8 +68,11 @@ export class RunCoordinator {
       .then((content) => {
         // Background jobs that ended since the agent last heard: told once, not shown in the transcript.
         const done = jobs.takeFinished(threadId)
-        if (!done.length) return content
-        const note = `[Mempengy] Background jobs finished since your last turn: ${done.map((j) => `${j.id} "${j.name}" ${j.status}${j.exitCode !== null ? ` (exit ${j.exitCode})` : ''}`).join('; ')}. Read their output with bash_output if it matters.`
+        const notes: string[] = []
+        if (threads.get(threadId)?.plan) notes.push(PLAN_NOTE)
+        if (done.length) notes.push(`[Mempengy] Background jobs finished since your last turn: ${done.map((j) => `${j.id} "${j.name}" ${j.status}${j.exitCode !== null ? ` (exit ${j.exitCode})` : ''}`).join('; ')}. Read their output with bash_output if it matters.`)
+        if (!notes.length) return content
+        const note = notes.join('\n')
         return typeof content === 'string' ? `${content}\n\n${note}` : [...content, { type: 'text', text: note }]
       })
       .then(async (content) => {
@@ -99,6 +103,7 @@ export class RunCoordinator {
     if (!opts) return
     const emit = this.emitter(threadId)
     if (decisions.some((d) => d.type === 'edit' && d.scope === 'chat')) allowChatNetwork(threadId)
+    for (const d of decisions) if (d.type === 'approve' && d.alwaysAllow) this.d.projects.allowCommand(threadId, d.alwaysAllow)
     emit({ type: 'decision', decisions })
     void this.d.agent.resume(opts, decisions, emit)
   }

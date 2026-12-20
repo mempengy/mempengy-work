@@ -8,7 +8,15 @@ import type { ProjectInfo, ProjectPatch, WorkspaceInfo, WorkspaceTree } from '..
 import { orm } from './migrations'
 import { projects, sideChats, threads, workspaces } from './schema'
 
-const toProject = (r: typeof projects.$inferSelect): ProjectInfo => ({ id: r.id, workspaceId: r.workspaceId, name: r.name, instructions: r.instructions, folderPath: r.folderPath, mode: r.mode, createdAt: r.createdAt })
+const parseList = (json: string): string[] => {
+  try {
+    const v = JSON.parse(json)
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
+  } catch {
+    return []
+  }
+}
+const toProject = (r: typeof projects.$inferSelect): ProjectInfo => ({ id: r.id, workspaceId: r.workspaceId, name: r.name, instructions: r.instructions, folderPath: r.folderPath, mode: r.mode, allowedCommands: parseList(r.allowedCommands), createdAt: r.createdAt })
 /** A coding agent works in a real folder, so a code project cannot exist without one. */
 export const CODE_NEEDS_FOLDER = 'A code project needs a linked folder.'
 const clean = (n: string, fallback: string) => n.trim().slice(0, 80) || fallback
@@ -112,7 +120,8 @@ export class ProjectStore {
       name: patch.name !== undefined ? clean(patch.name, p.name) : p.name,
       instructions: patch.instructions ?? p.instructions,
       folderPath: patch.folderPath !== undefined ? patch.folderPath || null : p.folderPath,
-      workspaceId: patch.workspaceId ?? p.workspaceId
+      workspaceId: patch.workspaceId ?? p.workspaceId,
+      allowedCommands: patch.allowedCommands ? JSON.stringify([...new Set(patch.allowedCommands.map((c) => c.trim()).filter(Boolean))]) : JSON.stringify(p.allowedCommands)
     }
     this.orm.update(projects).set(next).where(eq(projects.id, id)).run()
     if (next.workspaceId !== p.workspaceId) this.orm.update(threads).set({ workspaceId: next.workspaceId }).where(eq(threads.projectId, id)).run()
@@ -120,9 +129,22 @@ export class ProjectStore {
 
   /** Its chats stay, outside any project. Files in app storage go with it; a linked folder is never touched. */
   deleteProject(id: string) {
+    const chats = this.orm.select({ n: sql<number>`count(*)`.mapWith(Number) }).from(threads).where(eq(threads.projectId, id)).get()!.n
+    if (chats && this.getProject(id)?.mode === 'code') throw new Error(`This project still has ${chats} code chat${chats === 1 ? '' : 's'}. Delete them, or move them to another code project, first.`)
     this.orm.update(threads).set({ projectId: null }).where(eq(threads.projectId, id)).run()
     this.orm.delete(projects).where(eq(projects.id, id)).run()
     rmSync(join(this.dataDir, 'projects', id), { recursive: true, force: true })
+  }
+
+  /** Remembers a command prefix as always allowed in the chat's project. Does nothing for a chat outside any project. */
+  allowCommand(threadId: string, prefix: string) {
+    const p = this.projectOf(threadId)
+    const key = prefix.trim()
+    if (p && key && !p.allowedCommands.includes(key)) this.updateProject(p.id, { allowedCommands: [...p.allowedCommands, key] })
+  }
+
+  allowedCommandsOf(threadId: string | undefined): string[] {
+    return (threadId && this.projectOf(threadId)?.allowedCommands) || []
   }
 
   projectOf(threadId: string): ProjectInfo | undefined {

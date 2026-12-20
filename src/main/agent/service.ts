@@ -31,6 +31,10 @@ export interface AgentDeps {
   contextOverrides?: () => Record<string, number>
   /** The user's own additions: standing instructions, memory, and where the enabled skills are. */
   personal?: { instructions: () => string; profile?: () => Profile; memory?: () => string; skillSources: () => string[]; userSkillsDir: string; pluginsDir?: string }
+  /** Whether a chat is in plan mode. */
+  isPlanning?: (threadId: string) => boolean
+  /** Command prefixes always allowed in the project of a chat. */
+  allowedCommands?: (threadId: string | undefined) => string[]
   /** The chosen variant (reasoning effort etc.) per "provider:model"; part of what a model behaves like. */
   variantOf?: (model: string) => string
 }
@@ -52,7 +56,7 @@ export class AgentService {
   private compacting = new Set<string>() // threads being compacted right now
   private aborts = new Map<string, AbortController>()
   private checkpointer: ThreadCheckpointer
-  private d: Required<Pick<AgentDeps, 'resolveModel' | 'tools' | 'externalTools' | 'contextOverrides' | 'variantOf'>> & Pick<AgentDeps, 'spillDir' | 'personal'>
+  private d: Required<Pick<AgentDeps, 'resolveModel' | 'tools' | 'externalTools' | 'contextOverrides' | 'variantOf'>> & Pick<AgentDeps, 'spillDir' | 'personal' | 'allowedCommands' | 'isPlanning'>
 
   constructor(deps: AgentDeps = {}) {
     this.checkpointer = deps.checkpointer ?? new SqliteSaver(memoryDatabase())
@@ -63,6 +67,8 @@ export class AgentService {
       contextOverrides: deps.contextOverrides ?? (() => ({})),
       variantOf: deps.variantOf ?? (() => ''),
       spillDir: deps.spillDir,
+      allowedCommands: deps.allowedCommands,
+      isPlanning: deps.isPlanning,
       personal: deps.personal
     }
   }
@@ -170,6 +176,8 @@ export class AgentService {
         contextLimit: limit,
         tools: this.d.tools(),
         externalTools,
+        allowedCommands: this.d.allowedCommands,
+        isPlanning: this.d.isPlanning,
         instructions,
         skillSources,
         checkpointer: this.checkpointer,

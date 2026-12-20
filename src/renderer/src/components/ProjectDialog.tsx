@@ -84,6 +84,7 @@ export function ProjectDialog({
   const [wsId, setWsId] = useState(workspaceId)
   const [instructions, setInstructions] = useState('')
   const [folderPath, setFolderPath] = useState<string | null>(null)
+  const [allowed, setAllowed] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   // A code project always works in a folder, so the folder is required and cannot be unlinked.
   const code = (project?.mode ?? appMode.value) === 'code'
@@ -94,6 +95,7 @@ export function ProjectDialog({
     setWsId(project?.workspaceId ?? workspaceId)
     setInstructions(project?.instructions ?? '')
     setFolderPath(project?.folderPath ?? null)
+    setAllowed(project?.allowedCommands ?? [])
   }, [open, project, workspaceId])
 
   const pick = async () => {
@@ -114,7 +116,8 @@ export function ProjectDialog({
           name: name.trim(),
           workspaceId: wsId,
           instructions,
-          folderPath
+          folderPath,
+          allowedCommands: allowed
         })
       } else {
         await createProject(wsId, name.trim(), instructions, folderPath)
@@ -180,6 +183,23 @@ export function ProjectDialog({
             )}
           </div>
         </div>
+
+        {project && allowed.length > 0 && (
+          <div>
+            <Label class="mb-1.5">Commands that run without asking</Label>
+            <div class="flex flex-wrap gap-1.5">
+              {allowed.map((c) => (
+                <span key={c} class="inline-flex items-center gap-1 rounded-md border bg-muted/40 py-0.5 pl-2 pr-1 font-mono text-xs">
+                  {c}
+                  <button type="button" aria-label={`Stop allowing ${c}`} class="rounded p-0.5 text-muted-foreground hover:text-foreground" onClick={() => setAllowed(allowed.filter((x) => x !== c))}>
+                    <X size={11} />
+                  </button>
+                </span>
+              ))}
+            </div>
+            <p class="mt-1.5 text-xs text-muted-foreground">Added from the approval card with “Always allow”. They still run in the sandbox.</p>
+          </div>
+        )}
 
         <div>
           <Label class="mb-1.5">Project instructions</Label>

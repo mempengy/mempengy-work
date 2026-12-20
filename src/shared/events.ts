@@ -46,7 +46,8 @@ export interface AskAnswer {
 }
 
 export type Decision =
-  | { type: 'approve' }
+  /** `alwaysAllow`: also remember this command prefix (or `run_checks`) for the chat's project, so it stops asking. */
+  | { type: 'approve'; alwaysAllow?: string }
   | { type: 'reject'; message?: string }
   /** `scope: 'chat'` also keeps network access on for the rest of this chat (shell commands only). */
   | { type: 'edit'; args: Record<string, unknown>; scope?: 'chat' }

@@ -1,4 +1,5 @@
 import type { PermissionMode, SandboxConfig } from '../../shared/events'
+import { commandAllowed } from '../../shared/command-allow'
 import { chatNetworkAllowed } from './chat-network'
 
 const REVIEW = { allowedDecisions: ['approve', 'edit', 'reject'] as ('approve' | 'edit' | 'reject')[] }
@@ -12,7 +13,7 @@ function threadOf(request: ShellRequest): string | undefined {
 
 /** What the approval middleware hands a `when` predicate: the call, and the runtime it runs in. */
 interface ShellRequest {
-  toolCall?: { args?: { network?: boolean; unsandboxed?: boolean } }
+  toolCall?: { name?: string; args?: { command?: string; network?: boolean; unsandboxed?: boolean } }
   runtime?: { configurable?: { thread_id?: unknown }; config?: { configurable?: { thread_id?: unknown } } }
 }
 
@@ -29,7 +30,7 @@ export function shellNeedsApproval(sandbox: SandboxConfig, args: { network?: boo
 }
 
 /** Which tools wait for the user. File tools are already confined to the workspace. */
-export function interruptFor(mode: PermissionMode, external: string[] = [], sandbox: SandboxConfig = { enabled: true, network: true }): Record<string, Review> {
+export function interruptFor(mode: PermissionMode, external: string[] = [], sandbox: SandboxConfig = { enabled: true, network: true }, allowed: (threadId: string | undefined) => string[] = () => []): Record<string, Review> {
   if (mode === 'auto') return {}
   // Tools from MCP servers have effects we cannot see, so they wait in every mode but auto.
   const ext = Object.fromEntries(external.map((n) => [n, REVIEW]))
@@ -38,5 +39,7 @@ export function interruptFor(mode: PermissionMode, external: string[] = [], sand
     const shell = { ...REVIEW, when: (request: ShellRequest) => shellNeedsApproval(sandbox, request?.toolCall?.args ?? {}, threadOf(request)) }
     return { bash: shell, bash_start: shell, run_checks: shell, memory_save: REVIEW, ...ext }
   }
-  return { bash: REVIEW, bash_start: REVIEW, run_checks: REVIEW, write_file: REVIEW, edit_file: REVIEW, multi_edit: REVIEW, write_docx: REVIEW, write_xlsx: REVIEW, memory_save: REVIEW, ...ext }
+  // A command the user chose to always allow in this project runs without asking, as long as the sandbox is on.
+  const unlessAllowed = (tool: string): Review => ({ ...REVIEW, when: (request: ShellRequest) => !(sandbox.enabled && commandAllowed(tool, request?.toolCall?.args, allowed(threadOf(request)))) })
+  return { bash: unlessAllowed('bash'), bash_start: unlessAllowed('bash_start'), run_checks: unlessAllowed('run_checks'), write_file: REVIEW, edit_file: REVIEW, multi_edit: REVIEW, write_docx: REVIEW, write_xlsx: REVIEW, memory_save: REVIEW, ...ext }
 }

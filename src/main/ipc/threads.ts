@@ -13,6 +13,7 @@ export const threadsHandlers = ({ settings, threads, attachments, projects, thre
       if (m === 'code' && !project?.folderPath) throw new Error('A code chat needs a project with a linked folder.')
       return threads.create(null, settings.activeModel, title, projectId ?? null, null, workspaceId ?? null, m)
     },
+    'threads:setPlan': (_e, id, on) => threads.setPlan(id, !!on),
     'threads:move': (_e, id, projectId) => {
       const to = projectId ? projects.getProject(projectId) : undefined
       const from = threads.get(id)?.mode

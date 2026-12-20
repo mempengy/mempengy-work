@@ -17,6 +17,8 @@ export const projects = sqliteTable('projects', {
   folderPath: text('folder_path'),
   /** Work and code each have their own projects. */
   mode: text().$type<ThreadMode>().notNull().default('work'),
+  /** JSON list of command prefixes the user chose to always allow in this project. */
+  allowedCommands: text('allowed_commands').notNull().default('[]'),
   createdAt: integer('created_at').notNull()
 })
 
@@ -31,7 +33,9 @@ export const threads = sqliteTable('threads', {
   parentThreadId: text('parent_thread_id'),
   workspaceId: text('workspace_id'),
   /** 'work' (documents and artifacts) or 'code' (a coding agent); fixed when the chat is created. */
-  mode: text().$type<ThreadMode>().notNull().default('work')
+  mode: text().$type<ThreadMode>().notNull().default('work'),
+  /** Plan mode: the agent may look but not change anything until the user approves its plan. */
+  plan: integer({ mode: 'boolean' }).notNull().default(false)
 })
 
 export const items = sqliteTable(

@@ -21,6 +21,7 @@ const threadRow = {
   parentId: threads.parentThreadId,
   model: threads.model,
   mode: threads.mode,
+  plan: threads.plan,
   updatedAt: threads.updatedAt
 }
 
@@ -115,7 +116,7 @@ export class ThreadStore {
     const now = Date.now()
     const id = randomUUID()
     this.orm.insert(threads).values({ id, title, workspace, workspaceId, projectId, parentThreadId: parentId, model, mode, createdAt: now, updatedAt: now }).run()
-    return { id, title, workspace, workspaceId, projectId, parentId, model, mode, updatedAt: now }
+    return { id, title, workspace, workspaceId, projectId, parentId, model, mode, plan: false, updatedAt: now }
   }
 
   move(id: string, projectId: string | null) {
@@ -125,6 +126,10 @@ export class ThreadStore {
 
   moveWorkspace(id: string, workspaceId: string | null) {
     this.orm.update(threads).set({ workspaceId, projectId: null }).where(eq(threads.id, id)).run()
+  }
+
+  setPlan(id: string, on: boolean) {
+    this.orm.update(threads).set({ plan: on }).where(eq(threads.id, id)).run()
   }
 
   setModel(id: string, model: string) {

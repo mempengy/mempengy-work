@@ -9,6 +9,7 @@ import { USER_SKILLS_ROUTE } from '../skills'
 import { summarizationFor } from './context'
 import { interruptFor } from './permissions'
 import { toolsForMode } from './modes'
+import { planGuard } from './plan-mode'
 import { codingPrompt, RESEARCHER, systemPrompt } from './prompts'
 import { streamSummaries } from './summaries'
 
@@ -25,6 +26,10 @@ export interface AgentBlueprint {
   /** Tools the app provides, and those from connected servers (which always ask unless everything is allowed). */
   tools: any[]
   externalTools: any[]
+  /** Command prefixes the user chose to always allow, for the project of a chat. */
+  allowedCommands?: (threadId: string | undefined) => string[]
+  /** Whether a chat is in plan mode right now, read on every tool call. */
+  isPlanning?: (threadId: string) => boolean
   /** The user's standing instructions, project notes and memory, as they go into the prompt. */
   instructions: string
   skillSources: string[]
@@ -62,7 +67,7 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
   const model = streamSummaries(b.model as any) as any
   const compaction = summarizationFor(b.contextLimit)
   const extNames = b.externalTools.map((t) => t.name as string)
-  const interruptOn = interruptFor(b.permission, extNames, b.sandbox)
+  const interruptOn = interruptFor(b.permission, extNames, b.sandbox, b.allowedCommands)
   const agent = createDeepAgent({
     model,
     backend,
@@ -72,6 +77,8 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
     middleware: [
       // createDeepAgent does not add this itself (deepagents 1.17.3 only does for Codex profiles), so write_todos needs it here.
       todoListMiddleware(),
+      // Code chats can be put in plan mode: the guard refuses changes while the chat's flag is on.
+      ...(mode === 'code' && b.isPlanning ? [planGuard(b.isPlanning)] : []),
       // Same name as the built-in one, so this replaces it with limits that fit the model.
       createSummarizationMiddleware({ model, backend, trigger: compaction.trigger, keep: compaction.keep, truncateArgsSettings: compaction.truncateArgsSettings })
     ],

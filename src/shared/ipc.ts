@@ -89,6 +89,8 @@ export interface ThreadRow {
   model: string
   /** What the chat is for; chats made before modes existed are `work`. */
   mode: ThreadMode
+  /** Plan mode is on: nothing can be changed until the user approves the agent's plan. */
+  plan: boolean
   updatedAt: number
 }
 
@@ -238,6 +240,7 @@ export interface IpcInvoke {
   'threads:list': () => ThreadRow[]
   'threads:search': (query: string) => ContentHit[]
   'threads:create': (title?: string, projectId?: string | null, workspaceId?: string | null, mode?: ThreadMode) => ThreadRow
+  'threads:setPlan': (id: string, on: boolean) => void
   'threads:move': (id: string, projectId: string | null) => void
   'threads:moveWorkspace': (id: string, workspaceId: string | null) => void
   'workspaces:list': () => WorkspaceTree
@@ -305,6 +308,6 @@ export type JobEvent = { type: 'started' | 'changed'; job: JobInfo }
 
 /** Workspaces group projects; a project groups chats and gives them shared instructions and a place for files. */
 export interface WorkspaceInfo { id: string; name: string; createdAt: number }
-export interface ProjectInfo { id: string; workspaceId: string; name: string; instructions: string; /** A linked folder on disk. Without one, files live in app storage. */ folderPath: string | null; /** Which mode this project belongs to. */ mode: ThreadMode; createdAt: number }
+export interface ProjectInfo { id: string; workspaceId: string; name: string; instructions: string; /** A linked folder on disk. Without one, files live in app storage. */ folderPath: string | null; /** Which mode this project belongs to. */ mode: ThreadMode; /** Command prefixes that no longer ask for approval in this project. */ allowedCommands: string[]; createdAt: number }
 export interface WorkspaceTree { workspaces: WorkspaceInfo[]; projects: ProjectInfo[] }
-export interface ProjectPatch { name?: string; instructions?: string; folderPath?: string | null; workspaceId?: string }
+export interface ProjectPatch { allowedCommands?: string[]; name?: string; instructions?: string; folderPath?: string | null; workspaceId?: string }

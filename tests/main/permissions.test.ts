@@ -26,6 +26,6 @@ test('edits mode gates shell calls with a predicate; ask mode always asks; auto 
   assert.equal(typeof edits.bash.when, 'function')
   assert.equal(edits.bash.when?.({ toolCall: { args: { unsandboxed: true } }, runtime: {} }), true)
   assert.equal(edits.bash_start.when?.({ toolCall: { args: {} }, runtime: { configurable: { thread_id: 'x' } } }), false)
-  assert.equal(interruptFor('ask', [], on).bash.when, undefined)
+  assert.equal(interruptFor('ask', [], on).bash.when?.({ toolCall: { args: { command: 'ls' } }, runtime: {} }), true)
   assert.deepEqual(interruptFor('auto', [], on), {})
 })

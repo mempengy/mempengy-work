@@ -62,11 +62,11 @@ const fakeOfficeBytes = new Map<number, Uint8Array>()
 let fakeTree: WorkspaceTree = {
   workspaces: [{ id: 'ws-personal', name: 'Personal', createdAt: Date.now() - 86_400_000 }],
   projects: [
-    { id: 'proj-demo', workspaceId: 'ws-personal', name: 'pengy-harness', instructions: '', folderPath: '/Users/demo/pengy-harness', mode: 'code', createdAt: Date.now() - 86_400_000 },
-    { id: 'proj-notes', workspaceId: 'ws-personal', name: 'Research notes', instructions: 'Keep summaries concise.', folderPath: null, mode: 'work', createdAt: Date.now() - 43_200_000 }
+    { id: 'proj-demo', workspaceId: 'ws-personal', name: 'pengy-harness', instructions: '', folderPath: '/Users/demo/pengy-harness', mode: 'code', allowedCommands: ['npm test'], createdAt: Date.now() - 86_400_000 },
+    { id: 'proj-notes', workspaceId: 'ws-personal', name: 'Research notes', instructions: 'Keep summaries concise.', folderPath: null, mode: 'work', allowedCommands: [], createdAt: Date.now() - 43_200_000 }
   ]
 }
-let fakeThreads: ThreadRow[] = mockThreads.map((t, i) => ({ id: t.id, title: t.title, workspace: fakeSettings.workspace, workspaceId: 'ws-personal', projectId: /refactor|fix|test/i.test(t.title) ? 'proj-demo' : i === 0 ? 'proj-notes' : null, model: fakeSettings.activeModel, mode: (/refactor|fix|test/i.test(t.title) ? 'code' : 'work') as ThreadMode, updatedAt: Date.now() - i * 3_600_000 }))
+let fakeThreads: ThreadRow[] = mockThreads.map((t, i) => ({ id: t.id, title: t.title, workspace: fakeSettings.workspace, workspaceId: 'ws-personal', projectId: /refactor|fix|test/i.test(t.title) ? 'proj-demo' : i === 0 ? 'proj-notes' : null, model: fakeSettings.activeModel, mode: (/refactor|fix|test/i.test(t.title) ? 'code' : 'work') as ThreadMode, plan: false, updatedAt: Date.now() - i * 3_600_000 }))
 const fakeSideChats = new Map<string, SideChatInfo[]>()
 
 const FAKE_MODELS: Partial<Record<ProviderId, string[]>> = { anthropic: ['claude-opus-5-5', 'claude-sonnet-5-5'], 'opencode-go': ['glm-5.3', 'deepseek-v4-pro'], opencode: ['big-pickle'] }
@@ -255,7 +255,7 @@ export async function fake(ch: Channel, args: unknown[]): Promise<any> {
         return it && it.kind === 'user' ? [{ threadId: t.id, snippet: it.text.slice(0, 120) }] : []
       })
     }
-    case 'threads:create': { const pid = (args[1] as string | null | undefined) ?? null; const proj = fakeTree.projects.find((p) => p.id === pid); const t: ThreadRow = { id: crypto.randomUUID(), title: (args[0] as string) ?? 'New chat', workspace: proj?.folderPath ?? null, workspaceId: proj?.workspaceId ?? (args[2] as string | null) ?? null, projectId: pid, model: s.activeModel, mode: proj?.mode ?? (args[3] as ThreadMode | undefined) ?? 'work', updatedAt: Date.now() }; fakeThreads = [t, ...fakeThreads]; return t }
+    case 'threads:create': { const pid = (args[1] as string | null | undefined) ?? null; const proj = fakeTree.projects.find((p) => p.id === pid); const t: ThreadRow = { id: crypto.randomUUID(), title: (args[0] as string) ?? 'New chat', workspace: proj?.folderPath ?? null, workspaceId: proj?.workspaceId ?? (args[2] as string | null) ?? null, projectId: pid, model: s.activeModel, mode: proj?.mode ?? (args[3] as ThreadMode | undefined) ?? 'work', plan: false, updatedAt: Date.now() }; fakeThreads = [t, ...fakeThreads]; return t }
     case 'threads:move': fakeThreads = fakeThreads.map((t) => (t.id === args[0] ? { ...t, projectId: (args[1] as string | null) ?? null, workspaceId: fakeTree.projects.find((p) => p.id === (args[1] as string | null))?.workspaceId ?? t.workspaceId } : t)); return
     case 'threads:moveWorkspace': fakeThreads = fakeThreads.map((t) => (t.id === args[0] ? { ...t, workspaceId: (args[1] as string | null) ?? null, projectId: null } : t)); return
     case 'workspaces:list': return { workspaces: [...fakeTree.workspaces], projects: [...fakeTree.projects] }
@@ -270,7 +270,7 @@ export async function fake(ch: Channel, args: unknown[]): Promise<any> {
       fakeTree = { workspaces: fakeTree.workspaces.filter((w) => w.id !== args[0]), projects: fakeTree.projects.filter((p) => p.workspaceId !== args[0]) }
       return { workspaces: [...fakeTree.workspaces], projects: [...fakeTree.projects] }
     }
-    case 'projects:create': { const [wsId, name, instructions, folderPath, pmode] = args as [string, string, string?, string?, ThreadMode?]; const p: ProjectInfo = { id: crypto.randomUUID(), workspaceId: wsId, name: (name || 'Project').trim() || 'Project', instructions: instructions ?? '', folderPath: folderPath || null, mode: pmode ?? 'work', createdAt: Date.now() }; fakeTree = { ...fakeTree, projects: [...fakeTree.projects, p] }; return { workspaces: [...fakeTree.workspaces], projects: [...fakeTree.projects] } }
+    case 'projects:create': { const [wsId, name, instructions, folderPath, pmode] = args as [string, string, string?, string?, ThreadMode?]; const p: ProjectInfo = { id: crypto.randomUUID(), workspaceId: wsId, name: (name || 'Project').trim() || 'Project', instructions: instructions ?? '', folderPath: folderPath || null, mode: pmode ?? 'work', allowedCommands: [], createdAt: Date.now() }; fakeTree = { ...fakeTree, projects: [...fakeTree.projects, p] }; return { workspaces: [...fakeTree.workspaces], projects: [...fakeTree.projects] } }
     case 'projects:update': { const [id, patch] = args as [string, ProjectPatch]; fakeTree = { ...fakeTree, projects: fakeTree.projects.map((p) => (p.id === id ? { ...p, ...patch, folderPath: patch.folderPath !== undefined ? patch.folderPath || null : p.folderPath } : p)) }; if (patch.workspaceId) fakeThreads = fakeThreads.map((t) => (t.projectId === id ? { ...t, workspaceId: patch.workspaceId! } : t)); return { workspaces: [...fakeTree.workspaces], projects: [...fakeTree.projects] } }
     case 'projects:delete': fakeThreads = fakeThreads.map((t) => (t.projectId === args[0] ? { ...t, projectId: null } : t)); fakeTree = { ...fakeTree, projects: fakeTree.projects.filter((p) => p.id !== args[0]) }; return { workspaces: [...fakeTree.workspaces], projects: [...fakeTree.projects] }
     case 'projects:pickFolder': return '/Users/demo/new-project'

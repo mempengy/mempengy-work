@@ -40,7 +40,7 @@ function setup(script: (n: number, emit: (e: AgentEvent) => void) => void = (_n,
     agent: agent as unknown as RunDeps['agent'],
     attachments: { resolve: (a) => a, content: async (t) => t },
     jobs: { takeFinished: () => [] },
-    projects: { rootOf: () => '/tmp/work', instructionsOf: () => '' },
+    projects: { allowCommand: () => {}, rootOf: () => '/tmp/work', instructionsOf: () => '' },
     tracker: { snapshot: (_t, _r, p) => void snapshots.push(p) },
     snapshots: { track: async () => null, diff: async () => ({ files: [], additions: 0, deletions: 0, truncated: false }) }
   }

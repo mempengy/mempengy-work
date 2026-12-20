@@ -1,9 +1,10 @@
-import { Globe, MoreHorizontal, Pencil, ShieldAlert, ShieldOff } from 'lucide-preact'
+import { Globe, MoreHorizontal, Pencil, ShieldAlert, ShieldCheck, ShieldOff } from 'lucide-preact'
 import { useState } from 'preact/hooks'
 import { type Decision } from '../../../../shared/events'
+import { allowKey } from '../../../../shared/command-allow'
 import { pending } from '@/attachments'
 import { decide, decideThread } from '@/agent'
-import { settings } from '@/state'
+import { activeProject, settings } from '@/state'
 import { type Block, type Request } from '../../../../shared/transcript'
 import { cn } from '@/lib/utils'
 import { Button } from '../ui/button'
@@ -39,6 +40,10 @@ export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'appro
   const [unsandboxedOpt, setUnsandboxedOpt] = useState(Boolean(single?.call.args.unsandboxed))
   const canNet = isSingleShell && canEdit && sb0.enabled && !sb0.network && !single!.call.args.network && !single!.call.args.unsandboxed
   const canUnsandbox = isSingleShell && canEdit && sb0.enabled && !single!.call.args.unsandboxed
+  // "Always allow" is remembered for the chat's project, so it needs one, and a call that can be allowed for good (not a network or unsandboxed run).
+  const always = single && canEdit ? allowKey(single.call.name, single.call.args) : null
+  const project = activeProject()
+  const canAlways = !!always && !!project
   const send = (d: Decision[]) => void (threadId ? decideThread(threadId, d) : decide(d))
   const label = { pending: 'Needs your OK', approved: 'Allowed', rejected: 'Not allowed', edited: 'Allowed, with your changes' }[b.status]
   const enter = useEnter(b.id)
@@ -120,12 +125,18 @@ export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'appro
               <Button size="sm" variant="ghost" class="hover:text-danger" onClick={() => send(b.requests.map(() => ({ type: 'reject' as const, message: 'The user did not allow this.' })))}>
                 Don't allow
               </Button>
-              {(canEdit || canNet || canUnsandbox) && (
+              {(canEdit || canNet || canUnsandbox || canAlways) && (
                 <Menu>
                   <MenuTrigger asChild>
                     <Button size="icon" variant="ghost" aria-label="More options"><MoreHorizontal size={14} /></Button>
                   </MenuTrigger>
                   <MenuContent class="w-64">
+                    {canAlways && (
+                      <MenuItem onSelect={() => send([{ type: 'approve', alwaysAllow: always! }])}>
+                        <ShieldCheck size={13} class="text-muted-foreground" />
+                        <span class="min-w-0 truncate">Always allow <code class="font-mono text-[12px]">{always}</code> in {project!.name}</span>
+                      </MenuItem>
+                    )}
                     {canEdit && (
                       <MenuItem onSelect={() => setEditing(true)}>
                         <Pencil size={13} class="text-muted-foreground" /> Edit before running

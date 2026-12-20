@@ -1,0 +1,67 @@
+import { randomUUID } from 'node:crypto'
+import { interrupt } from '@langchain/langgraph'
+import { createMiddleware, ToolMessage, tool } from 'langchain'
+import { z } from 'zod'
+import type { AskAnswer } from '../../shared/events'
+
+/** Tools that change something: files, commands, checks (which run project scripts) and Office files. Plan mode refuses them. */
+export const CHANGES_THINGS = new Set(['write_file', 'edit_file', 'multi_edit', 'bash', 'bash_start', 'bash_kill', 'run_checks', 'write_docx', 'write_xlsx'])
+
+export const APPROVE = 'Approve and start'
+export const KEEP_PLANNING = 'Keep planning'
+
+export const PLAN_REFUSAL =
+  'Plan mode is on, so nothing can be changed yet. Look around with the read-only tools (read_file, ls, glob, search, find_files, the git_ tools, the web), write your plan as a message to the user (what you will change, in which files, in what order, how you will check it, and any risks or open questions), then call exit_plan to ask for approval. You may keep notes or a design doc in an artifact.'
+
+/** A note added to each message while plan mode is on, so the agent knows without having to hit a refusal first. */
+export const PLAN_NOTE = '[Mempengy] Plan mode is on for this chat: do not change anything yet. Explore with read-only tools, write the plan as a message, then call exit_plan to ask the user to approve it.'
+
+const threadOf = (rt: { configurable?: { thread_id?: unknown }; config?: { configurable?: { thread_id?: unknown } } } | undefined): string | undefined => {
+  const id = rt?.configurable?.thread_id ?? rt?.config?.configurable?.thread_id
+  return id ? String(id) : undefined
+}
+
+/** Refuses the tools that change things while the chat is in plan mode. It reads the flag on every call, so approving the plan takes effect at once, in the same run. */
+export function planGuard(isPlanning: (threadId: string) => boolean) {
+  return createMiddleware({
+    name: 'planGuard',
+    wrapToolCall: async (request, handler) => {
+      const id = threadOf(request.runtime as never)
+      if (id && CHANGES_THINGS.has(request.toolCall.name) && isPlanning(id)) return new ToolMessage({ content: PLAN_REFUSAL, tool_call_id: request.toolCall.id ?? randomUUID(), name: request.toolCall.name, status: 'error' })
+      return handler(request)
+    }
+  })
+}
+
+export interface PlanToolDeps {
+  isPlanning: (threadId: string) => boolean
+  setPlanning: (threadId: string, on: boolean) => void
+}
+
+/** `exit_plan`: the agent asks the user to approve its plan. Approval turns plan mode off, so the same run can start working. */
+export function planTools(deps: PlanToolDeps) {
+  return [
+    tool(
+      async ({ summary }: { summary: string }, cfg: any): Promise<string> => {
+        const threadId = cfg?.configurable?.thread_id ? String(cfg.configurable.thread_id) : undefined
+        if (!threadId || !deps.isPlanning(threadId)) return 'Plan mode is not on, so there is nothing to approve. Carry on with the work.'
+        const callId = String(cfg?.toolCall?.id ?? randomUUID())
+        const questions = [{ question: summary, header: 'Plan', options: [{ label: APPROVE, description: 'Plan mode turns off and I start making the changes.' }, { label: KEEP_PLANNING, description: 'Tell me what to change in the plan.' }], multiSelect: false }]
+        // Pauses the run on the question card; resumes with the user's answer.
+        const reply = interrupt({ kind: 'ask_user', callId, questions }) as { answers: AskAnswer[] | null } | undefined
+        const a = reply?.answers?.[0]
+        if (a?.selected.includes(APPROVE) && !a.text?.trim()) {
+          deps.setPlanning(threadId, false)
+          return 'The user approved the plan. Plan mode is now off. Start implementing it, then run the checks.'
+        }
+        const words = a?.text?.trim()
+        return `The user did not approve the plan yet.${words ? ` They said: ${words}` : ''} Plan mode stays on. Revise the plan and call exit_plan again.`
+      },
+      {
+        name: 'exit_plan',
+        description: 'Ask the user to approve your plan so you can start making changes. Only in plan mode. First write the full plan as a message to the user; summary is a short (one to three sentences) description of it, shown on the approval card. Do not make any changes until this returns approval.',
+        schema: z.object({ summary: z.string().min(1).describe('One to three sentences: what you will do.') })
+      }
+    )
+  ]
+}
