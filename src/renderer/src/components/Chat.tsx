@@ -1270,7 +1270,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
             rows={1}
             value={draft}
             placeholder={blocked ? (asking ? 'Answer the question above, or queue a message' : 'Approve or reject the action above, or queue a message') : running ? 'Pengy is working… type to queue the next message' : 'Ask Pengy to do something…'}
-            class="block max-h-48 w-full resize-none bg-transparent px-4 pt-3 outline-none placeholder:text-muted-foreground"
+            class="block max-h-48 w-full resize-none overflow-hidden bg-transparent px-4 pt-3 outline-none placeholder:text-muted-foreground"
             onPaste={(e) => {
               const files = [...(e.clipboardData?.files ?? [])]
               if (!files.length) return // plain text pastes as usual
