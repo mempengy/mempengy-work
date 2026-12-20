@@ -14,6 +14,7 @@ import { planGuard } from './plan-mode'
 import { toolNudges } from './nudges'
 import { EXPLORER, onlyTools, READ_TOOLS, REVIEWER, withoutTools } from './subagents'
 import { ignoredArguments } from './arg-check'
+import { runNotes } from './run-notes'
 import { diagnosticsMiddleware, type DiagnosticsDeps } from './diagnostics-middleware'
 import { codingPrompt, RESEARCHER, systemPrompt } from './prompts'
 import { streamSummaries } from './summaries'
@@ -91,6 +92,8 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
       ...(mode === 'code' ? [withoutTools(['grep', 'glob'], 'Use search (a regular expression, skipping ignored folders) to look inside files and find_files to list files by name.')] : []),
       // A short tip when bash is used for something a dedicated tool does better (git reads, finding code). Outside the plan guard, so a refusal carries it too.
       ...(mode === 'code' ? [toolNudges()] : []),
+      // Notes on the result of a call: ran unsandboxed, changed code not yet reviewed, too many lookups in a row.
+      ...(mode === 'code' ? [runNotes()] : []),
       // createDeepAgent does not add this itself (deepagents 1.17.3 only does for Codex profiles), so write_todos needs it here.
       todoListMiddleware(),
       // Code chats can be put in plan mode: the guard refuses changes while the chat's flag is on.

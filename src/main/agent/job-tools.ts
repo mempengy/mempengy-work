@@ -9,6 +9,17 @@ const ago = (t: number) => `${Math.max(0, Math.round((Date.now() - t) / 1000))}s
 const line = (j: { id: string; name: string; status: string; exitCode: number | null; startedAt: number; endedAt: number | null }) =>
   `${j.id} "${j.name}" ${j.status}${j.exitCode !== null ? ` (exit ${j.exitCode})` : ''}, ${ago(j.startedAt)}${j.endedAt ? ` run` : ' so far'}`
 
+/** The longest one wait may take: under the 60 s a bash call is allowed, so a wait never looks like a hang. */
+export const MAX_WAIT_SEC = 50
+
+/** Waits until `done()` is true, the time is up or the run is stopped. Polls, since a job has no completion event to subscribe to. */
+export async function waitUntil(done: () => boolean, seconds: number | undefined, signal?: AbortSignal, step = 250): Promise<void> {
+  const end = Date.now() + Math.min(Math.max(seconds ?? 0, 0), MAX_WAIT_SEC) * 1000
+  while (!done() && Date.now() < end && !signal?.aborted) await new Promise((r) => setTimeout(r, Math.min(step, Math.max(1, end - Date.now()))))
+}
+
+const waitArg = z.number().min(1).max(MAX_WAIT_SEC).optional()
+
 export interface JobToolPolicy {
   getSandboxSettings?: () => SandboxSettings
 }
@@ -37,30 +48,33 @@ export function jobTools(jobs: JobManager, rootOf: (threadId: string) => string 
         unsandboxed: z.boolean().optional().describe('Request running outside the sandbox for this background job (default false). The user may be asked to approve it when the sandbox is enabled.')
       })
     }),
-    tool(safe(async ({ job_id }, cfg) => {
+    tool(safe(async ({ job_id, wait_seconds }, cfg) => {
       const t = threadOf(cfg)
       if (job_id) {
         const j = jobs.get(job_id)
         if (!j || j.threadId !== t) throw new Error('No such job in this chat.')
+        await waitUntil(() => j.status !== 'running', wait_seconds, cfg?.signal)
         return line(j)
       }
       const l = jobs.list(t)
       return l.length ? l.map(line).join('\n') : 'No background jobs in this chat.'
     }), {
       name: 'bash_status',
-      description: 'Status of one background job, or of all this chat\'s jobs when job_id is left out.',
-      schema: z.object({ job_id: z.string().optional() })
+      description: `Status of one background job, or of all this chat's jobs when job_id is left out. With job_id and wait_seconds (up to ${MAX_WAIT_SEC}) it waits for the job to finish and returns early when it does; use that instead of sleeping in bash.`,
+      schema: z.object({ job_id: z.string().optional(), wait_seconds: waitArg.describe('Wait up to this long for the job to finish.') })
     }),
-    tool(safe(async ({ job_id, from }, cfg) => {
+    tool(safe(async ({ job_id, from, wait_seconds }, cfg) => {
       const j = jobs.get(job_id)
       if (!j || j.threadId !== threadOf(cfg)) throw new Error('No such job in this chat.')
+      // Nothing new yet: wait for output or for the job to end.
+      await waitUntil(() => j.status !== 'running' || jobs.output(job_id, from ?? 0).text.length > 0, wait_seconds, cfg?.signal)
       const o = jobs.output(job_id, from ?? 0)
       const text = o.text.length > 20_000 ? '...' + o.text.slice(-20_000) : o.text
       return `${o.skipped ? `[${o.skipped} earlier bytes were dropped]\n` : ''}${text || '(no new output)'}\n[status: ${j.status}${j.exitCode !== null ? `, exit ${j.exitCode}` : ''}; next offset ${o.next}]`
     }), {
       name: 'bash_output',
-      description: 'Read output of a background job from a byte offset. Pass the "next offset" from the last read to get only new output.',
-      schema: z.object({ job_id: z.string(), from: z.number().optional().describe('Byte offset, default 0') })
+      description: 'Read output of a background job from a byte offset. Pass the "next offset" from the last read to get only new output. With wait_seconds (up to ' + MAX_WAIT_SEC + ') and nothing new yet, it waits for new output or for the job to end.',
+      schema: z.object({ job_id: z.string(), from: z.number().optional().describe('Byte offset, default 0'), wait_seconds: waitArg.describe('Wait up to this long for new output.') })
     }),
     tool(safe(async ({ job_id }, cfg) => {
       const j = jobs.get(job_id)

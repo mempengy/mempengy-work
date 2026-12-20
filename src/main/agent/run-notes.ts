@@ -1,0 +1,90 @@
+import { createMiddleware, ToolMessage } from 'langchain'
+import { textOf } from './messages'
+
+/** Tools that look at things without changing them. */
+const LOOKUPS = new Set(['read_file', 'ls', 'search', 'find_files', 'symbols', 'definition', 'references', 'git_status', 'git_diff', 'git_log', 'git_show', 'git_blame', 'grep', 'glob'])
+const EDITS = new Set(['write_file', 'edit_file', 'multi_edit'])
+/** A shell command that runs the project's tests or build: the usual last step before saying the work is done. */
+const VERIFYING = /\b(test|tests|check|verify|build|compile|package|lint)\b/
+
+/** How many lookups in a row before the model is told it probably knows enough. The trace that prompted this took 43 calls to change one constant. */
+export const LOOKUP_BUDGET = 20
+const BUDGET_NOTES_MAX = 2
+
+interface ChatState {
+  lookups: number
+  budgetNotes: number
+  edited: boolean
+  reviewed: boolean
+  reviewNotes: number
+}
+
+const stateFor = (map: Map<string, ChatState>, thread: string): ChatState => {
+  let s = map.get(thread)
+  if (!s) map.set(thread, (s = { lookups: 0, budgetNotes: 0, edited: false, reviewed: false, reviewNotes: 0 }))
+  return s
+}
+
+const REVIEW_NOTE = 'You changed code in this chat and have not asked the reviewer to look at it. Before you report the work as done, call task with subagent_type "reviewer" (skip that only if every change was a comment, docs or formatting).'
+const BUDGET_NOTE = (n: number) => `You have made ${n} lookups since the last change. That is usually enough: write the plan or make the change now, unless one specific thing is still missing. Say what it is before you look further.`
+const UNSANDBOXED_NOTE = 'This command ran outside the sandbox, with the user\'s approval. Say so in your final message, and why it was needed.'
+
+/**
+ * Three things the prompt asks for and models skip, done by watching the calls instead:
+ * a call that ran outside the sandbox says so in its own result, so the final report can include it;
+ * after changes, the first test or build run reminds the model that the reviewer has not looked yet;
+ * and a long run of lookups with no change in between gets a nudge to stop reading and act.
+ * Notes are added to the result of the call, never refused calls, and a few times per chat at most.
+ */
+export function runNotes() {
+  const chats = new Map<string, ChatState>()
+  return createMiddleware({
+    name: 'runNotes',
+    wrapToolCall: async (request, handler) => {
+      const result = await handler(request)
+      try {
+        if (!(result instanceof ToolMessage)) return result
+        const name = request.toolCall.name
+        const args = (request.toolCall.args ?? {}) as { command?: unknown; unsandboxed?: unknown; subagent_type?: unknown }
+        const thread = String((request.runtime as { configurable?: { thread_id?: unknown } } | undefined)?.configurable?.thread_id ?? '')
+        const state = stateFor(chats, thread)
+        const failed = result.status === 'error'
+        const notes: string[] = []
+
+        if (name === 'task' && args.subagent_type === 'reviewer') state.reviewed = true
+        if (EDITS.has(name) && !failed) {
+          state.edited = true
+          state.reviewed = false
+          state.reviewNotes = 0
+          state.lookups = 0
+          state.budgetNotes = 0
+        }
+        if (name === 'exit_plan') {
+          state.lookups = 0
+          state.budgetNotes = 0
+        }
+
+        if (!failed && args.unsandboxed === true && ['bash', 'bash_start', 'run_checks'].includes(name) && !/^(Plan mode is on|Error)/.test(textOf(result.content))) notes.push(UNSANDBOXED_NOTE)
+
+        if (LOOKUPS.has(name) || (name === 'bash' && !VERIFYING.test(String(args.command ?? '')))) {
+          state.lookups++
+          if (state.lookups >= LOOKUP_BUDGET * (state.budgetNotes + 1) && state.budgetNotes < BUDGET_NOTES_MAX) {
+            state.budgetNotes++
+            notes.push(BUDGET_NOTE(state.lookups))
+          }
+        }
+
+        const verifying = name === 'run_checks' || (name === 'bash' && VERIFYING.test(String(args.command ?? '')))
+        if (verifying && state.edited && !state.reviewed && state.reviewNotes < 2) {
+          state.reviewNotes++
+          notes.push(REVIEW_NOTE)
+        }
+
+        if (!notes.length) return result
+        return new ToolMessage({ content: `${textOf(result.content)}\n\n${notes.map((n) => `[${n}]`).join('\n')}`, tool_call_id: result.tool_call_id, name: result.name, status: result.status })
+      } catch {
+        return result
+      }
+    }
+  })
+}

@@ -4,6 +4,8 @@ import { errorMessage } from '../../shared/errors'
 export interface ToolConfig {
   configurable?: { thread_id?: string; workspace?: string; model?: string }
   toolCall?: { id?: string }
+  /** Set when the user stops the run. */
+  signal?: AbortSignal
 }
 
 /** The chat a tool call belongs to. `resolve` maps it to the thread that owns the resource, when that differs. */
