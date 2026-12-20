@@ -19,7 +19,6 @@ import {
   MessageSquare,
   MessageSquarePlus,
   ChevronRight,
-  Check,
   ListTodo,
   Square,
   Trash2,
@@ -569,7 +568,6 @@ const when = (t: number) => new Date(t).toLocaleString([], { month: 'short', day
 /** The + menu: everything that exists (open or not) and what was closed recently. */
 function OpenMenu({ id }: { id: string }) {
   const lay = layoutOf(id)
-  const isOpen = (t: Tab) => lay.open.some((x) => keyOf(x) === keyOf(t))
   const titleOf = labelOf
   const allArtifacts = [...docList.value].sort((a, b) => b.updatedAt - a.updatedAt)
   const docs = allArtifacts.filter((d) => d.kind === 'doc')
@@ -588,7 +586,7 @@ function OpenMenu({ id }: { id: string }) {
         {docs.length === 0 && <div class="px-2 py-1.5 text-xs text-muted-foreground">None yet. Ask Pengy to write one.</div>}
         {docs.map((d) => (
           <MenuItem key={d.id} onSelect={() => openTab(id, { k: 'doc', id: d.id })}>
-            <Check size={13} class={cn('shrink-0', isOpen({ k: 'doc', id: d.id }) ? 'opacity-100' : 'opacity-0')} />
+            <FileText size={13} class="shrink-0 text-muted-foreground" />
             <span class="min-w-0 flex-1 truncate">{d.title}</span>
             <span class="shrink-0 text-[11px] text-muted-foreground">{when(d.updatedAt)}</span>
           </MenuItem>
@@ -599,7 +597,6 @@ function OpenMenu({ id }: { id: string }) {
             <MenuLabel>Flows</MenuLabel>
             {flows.map((f) => (
               <MenuItem key={f.id} onSelect={() => openTab(id, { k: 'flow', id: f.id })}>
-                <Check size={13} class={cn('shrink-0', isOpen({ k: 'flow', id: f.id }) ? 'opacity-100' : 'opacity-0')} />
                 <Workflow size={13} class="shrink-0 text-muted-foreground" />
                 <span class="min-w-0 flex-1 truncate">{f.title}</span>
                 <span class="shrink-0 text-[11px] text-muted-foreground">{when(f.updatedAt)}</span>
@@ -613,7 +610,6 @@ function OpenMenu({ id }: { id: string }) {
             <MenuLabel>Visual artifacts</MenuLabel>
             {a2uis.map((u) => (
               <MenuItem key={u.id} onSelect={() => openTab(id, { k: 'a2ui', id: u.id })}>
-                <Check size={13} class={cn('shrink-0', isOpen({ k: 'a2ui', id: u.id }) ? 'opacity-100' : 'opacity-0')} />
                 <LayoutGrid size={13} class="shrink-0 text-muted-foreground" />
                 <span class="min-w-0 flex-1 truncate">{u.title}</span>
                 <span class="shrink-0 text-[11px] text-muted-foreground">{when(u.updatedAt)}</span>
@@ -627,7 +623,6 @@ function OpenMenu({ id }: { id: string }) {
             <MenuLabel>Canvases</MenuLabel>
             {htmls.map((h) => (
               <MenuItem key={h.id} onSelect={() => openTab(id, { k: 'html', id: h.id })}>
-                <Check size={13} class={cn('shrink-0', isOpen({ k: 'html', id: h.id }) ? 'opacity-100' : 'opacity-0')} />
                 <Monitor size={13} class="shrink-0 text-muted-foreground" />
                 <span class="min-w-0 flex-1 truncate">{h.title}</span>
                 <span class="shrink-0 text-[11px] text-muted-foreground">{when(h.updatedAt)}</span>
@@ -637,23 +632,19 @@ function OpenMenu({ id }: { id: string }) {
         )}
         <MenuSeparator />
         <MenuItem onSelect={() => openTab(id, { k: 'browser', id: `b_${Math.random().toString(16).slice(2, 8)}` })}>
-          <Check size={13} class="shrink-0 opacity-0" />
           <Globe size={13} />
           <span class="flex-1">New browser tab</span>
         </MenuItem>
         <MenuItem onSelect={() => openTab(id, { k: 'files' })}>
-          <Check size={13} class={cn('shrink-0', isOpen({ k: 'files' }) ? 'opacity-100' : 'opacity-0')} />
           <Files size={13} />
           <span class="flex-1">Files</span>
         </MenuItem>
         <MenuItem onSelect={() => openTab(id, { k: 'jobs' })}>
-          <Check size={13} class={cn('shrink-0', isOpen({ k: 'jobs' }) ? 'opacity-100' : 'opacity-0')} />
           <ListTodo size={13} />
           <span class="flex-1">Background tasks</span>
           {runningJobs(id) > 0 && <span class="rounded-full bg-primary px-1.5 text-[10px] text-primary-foreground">{runningJobs(id)}</span>}
         </MenuItem>
         <MenuItem onSelect={() => openTab(id, { k: 'sideChats' })}>
-          <Check size={13} class={cn('shrink-0', isOpen({ k: 'sideChats' }) ? 'opacity-100' : 'opacity-0')} />
           <MessageSquare size={13} />
           <span class="flex-1">Side chats</span>
         </MenuItem>
