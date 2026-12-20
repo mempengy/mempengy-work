@@ -2,6 +2,8 @@ import type { AgentEvent, AskAnswer, Decision } from '../../shared/events'
 import type { ThreadItem } from '../../shared/ipc'
 import type { SessionItem } from '../../shared/session'
 import { fromItems } from '../../shared/transcript'
+import { afterRun, clearQueue, dequeue, emptyQueue, enqueue, nextToSend, resume, type Queue } from '../../shared/queue'
+import type { Attachment } from '../../shared/attachments'
 import { onDelta } from './agent'
 
 // Stand-in for the main-process agent so the UI runs in a plain browser tab. Emits the same AgentEvents.
@@ -10,16 +12,46 @@ const timers: Record<string, ReturnType<typeof setTimeout>[]> = {}
 
 const seqs: Record<string, number> = {}
 /** What the main process would give: a chat's state and where it is in its sequence. */
-export const fakeSnapshot = (threadId: string) => ({ state: fromItems(fakeItems[threadId] ?? []), seq: seqs[threadId] ?? 0 })
+export const fakeSnapshot = (threadId: string) => ({ state: { ...fromItems(fakeItems[threadId] ?? []), queue: queues[threadId] }, seq: seqs[threadId] ?? 0 })
+const queues: Record<string, Queue> = {}
 
 function deliver(threadId: string, item: Exclude<SessionItem, { kind: 'reset' }>) {
   const at = Date.now()
-  ;(fakeItems[threadId] ??= []).push(item.kind === 'user' ? { kind: 'user', text: item.text, attachments: item.attachments, at } : { kind: 'event', event: item.event, at })
+  if (item.kind !== 'queue') (fakeItems[threadId] ??= []).push(item.kind === 'user' ? { kind: 'user', text: item.text, attachments: item.attachments, at } : { kind: 'event', event: item.event, at })
   onDelta({ threadId, seq: (seqs[threadId] = (seqs[threadId] ?? 0) + 1), at, item })
 }
 
 function emit(threadId: string, event: AgentEvent) {
   deliver(threadId, { kind: 'event', event })
+  if (event.type === 'run_end' || event.type === 'error') drain(threadId)
+}
+
+// The queue the main process would keep.
+const queueOf = (id: string) => queues[id] ?? emptyQueue()
+function setQueue(id: string, q: Queue) {
+  queues[id] = q
+  deliver(id, { kind: 'queue', queue: q })
+}
+function drain(id: string, resumed = false) {
+  const status = fakeSnapshot(id).state.status
+  const q = resumed ? queueOf(id) : afterRun(queueOf(id), status)
+  const n = nextToSend(q, resumed && (status === 'stopped' || status === 'error') ? 'idle' : status)
+  if (n || q !== queueOf(id)) setQueue(id, n ? n.rest : q)
+  if (n) fakeSend(id, n.item.text)
+}
+export function fakeQueue(op: 'add' | 'remove' | 'clear' | 'resume', id: string, a?: string, atts: Attachment[] = []): boolean {
+  if (op === 'add') {
+    const q = enqueue(queueOf(id), { id: crypto.randomUUID(), text: a ?? '', attachments: atts })
+    if (q) setQueue(id, q)
+    return !!q
+  }
+  if (op === 'remove') setQueue(id, dequeue(queueOf(id), a ?? ''))
+  if (op === 'clear') setQueue(id, clearQueue())
+  if (op === 'resume') {
+    setQueue(id, resume(queueOf(id)))
+    drain(id, true)
+  }
+  return true
 }
 
 function script(threadId: string, steps: [number, AgentEvent][]) {

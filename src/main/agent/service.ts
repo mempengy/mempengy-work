@@ -395,7 +395,8 @@ export class AgentService {
       else emit({ type: 'error', message: e?.message ?? String(e) })
     } finally {
       restore?.()
-      this.aborts.delete(o.threadId)
+      // A queued message can start the next run as this one ends: only clear our own controller.
+      if (this.aborts.get(o.threadId) === ac) this.aborts.delete(o.threadId)
     }
   }
 }

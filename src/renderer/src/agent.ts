@@ -10,7 +10,7 @@ import { loadJobs, onJobEvent } from './jobs'
 import { openTab } from './tabs'
 import { setPane } from './layout'
 import { emptyState, type TState } from '../../shared/transcript'
-import { afterRun, clearQueue, dequeue, emptyQueue, enqueue, nextToSend, resume, type Queue } from '../../shared/queue'
+import { MAX_QUEUED, emptyQueue, type Queue } from '../../shared/queue'
 
 /**
  * Per-thread transcript state. The main process owns it: this is a copy, made from a snapshot and kept current by the
@@ -33,18 +33,6 @@ export const filesTick = signal(0)
 /** A section the agent is writing right now, shown in the editor before the tool call finishes. */
 export const draft = signal<{ threadId: string; artifactId?: number; heading: string; markdown: string } | null>(null)
 
-const usageKey = (id: string) => `pengy.usage.${id}`
-/** Usage is not saved with the chat, so a chat rebuilt after a restart shows the last one this window remembers. */
-const withUsage = (id: string, s: TState): TState => {
-  if (s.usage || !s.blocks.length) return s
-  try {
-    const usage = JSON.parse(localStorage.getItem(usageKey(id)) ?? 'null') ?? undefined
-    return usage ? { ...s, usage } : s
-  } catch {
-    return s
-  }
-}
-
 /** Fetch the chat's current state and carry on from there. Used for a first look, and whenever the copy cannot be trusted (a delta was missed). */
 function sync(id: string, early: ChatDelta[] = []): Promise<void> {
   held.set(id, [...(held.get(id) ?? []), ...early])
@@ -54,7 +42,7 @@ function sync(id: string, early: ChatDelta[] = []): Promise<void> {
     try {
       const snap = await invoke('chat:snapshot', id)
       seqs.set(id, snap.seq)
-      put(id, withUsage(id, snap.state))
+      put(id, snap.state)
       const later = (held.get(id) ?? []).filter((d) => d.seq > snap.seq).sort((a, b) => a.seq - b.seq)
       inflight.delete(id)
       held.delete(id)
@@ -81,7 +69,6 @@ export function onDelta(d: ChatDelta) {
   put(id, foldItem(stateOf(id), d.item, d.at))
   if (d.item.kind === 'event' && (d.item.event.type === 'run_end' || d.item.event.type === 'error')) {
     void refreshThreads()
-    drainQueue(id)
   }
 }
 
@@ -95,7 +82,6 @@ function showTransient(d: ChatDelta) {
 
 /** What the rest of the interface does when a chat event goes by. */
 function react(id: string, ev: import('../../shared/events').AgentEvent) {
-  if (ev.type === 'usage') localStorage.setItem(usageKey(id), JSON.stringify({ input: ev.input, limit: ev.limit }))
   if (ev.type === 'tool_end' || ev.type === 'run_end' || ev.type === 'error') draft.value = null
   if (ev.type === 'tool_end' || ev.type === 'run_end') filesTick.value++
   if ((ev.type === 'tool_end' && /^(artifact_|a2ui_|flow_|html_)/.test(ev.name)) || ev.type === 'run_end') artifactTick.value++
@@ -109,51 +95,20 @@ function react(id: string, ev: import('../../shared/events').AgentEvent) {
   }
 }
 
-// ---- Messages typed while the agent is busy. They send one by one, as each run ends. ----
-const queueKey = (id: string) => `pengy.queue.${id}`
-const loadQueue = (id: string): Queue => {
-  try {
-    return JSON.parse(localStorage.getItem(queueKey(id)) ?? 'null') ?? emptyQueue()
-  } catch {
-    return emptyQueue()
-  }
-}
-export const queues = signal<Record<string, Queue>>({})
-export const queueOf = (id: string | null): Queue => (id && (queues.value[id] ?? loadQueue(id))) || emptyQueue()
-const setQueue = (id: string, q: Queue) => {
-  queues.value = { ...queues.value, [id]: q }
-  if (q.items.length || q.paused) localStorage.setItem(queueKey(id), JSON.stringify(q))
-  else localStorage.removeItem(queueKey(id))
-}
-
-/** After a run ends: a stop or error pauses the queue; a clean finish sends the next message. */
-function drainQueue(id: string) {
-  const status = stateOf(id).status
-  const q = afterRun(queueOf(id), status)
-  if (q !== queueOf(id)) setQueue(id, q)
-  const n = nextToSend(q, status)
-  if (!n) return
-  setQueue(id, n.rest)
-  void sendTo(id, n.item.text, n.item.attachments)
-}
+// ---- Messages typed while the agent is busy. The main process keeps them and sends them one by one as runs end. ----
+export const queueOf = (id: string | null): Queue => stateOf(id).queue ?? emptyQueue()
 
 /** Queue a message for the active chat. Returns false when the queue is full. */
 export function queueMessage(text: string, attachments: Attachment[] = []): boolean {
   const id = activeId.value
   if (!id || (!text.trim() && !attachments.length)) return true
-  const q = enqueue(queueOf(id), { id: crypto.randomUUID(), text: text.trim(), attachments })
-  if (!q) return false
-  setQueue(id, q)
+  if (queueOf(id).items.length >= MAX_QUEUED) return false
+  void invoke('queue:add', id, text.trim(), attachments)
   return true
 }
-export const unqueue = (qid: string) => activeId.value && setQueue(activeId.value, dequeue(queueOf(activeId.value), qid))
-export const clearQueued = () => activeId.value && setQueue(activeId.value, clearQueue())
-export function resumeQueue() {
-  const id = activeId.value
-  if (!id) return
-  setQueue(id, resume(queueOf(id)))
-  drainQueue(id)
-}
+export const unqueue = (qid: string) => activeId.value && invoke('queue:remove', activeId.value, qid)
+export const clearQueued = () => activeId.value && invoke('queue:clear', activeId.value)
+export const resumeQueue = () => activeId.value && invoke('queue:resume', activeId.value)
 
 export function connectAgent() {
   const offAgent = window.pengy?.onChatDelta(onDelta)
@@ -200,18 +155,8 @@ export async function stopRun() {
   return stopThread(id)
 }
 
-export async function stopThread(id: string) {
-  const st = stateOf(id)
-  if (st.status === 'approval') {
-    const asking = [...st.blocks].reverse().find((b) => b.kind === 'ask' && b.status === 'pending')
-    if (asking && asking.kind === 'ask') await invoke('agent:answer', id, asking.callId, null)
-    const pending = [...st.blocks].reverse().find((b) => b.kind === 'approval' && b.status === 'pending')
-    if (pending && pending.kind === 'approval') {
-      await invoke('agent:resume', id, pending.requests.map(() => ({ type: 'reject' as const, message: 'Stopped by the user.' })))
-    }
-  }
-  await invoke('agent:stop', id)
-}
+/** The main process lets go of anything the run is waiting on, then stops it. */
+export const stopThread = (id: string) => invoke('agent:stop', id)
 
 export async function answerQuestions(callId: string, answers: AskAnswer[] | null) {
   if (activeId.value) await invoke('agent:answer', activeId.value, callId, answers)
@@ -253,8 +198,6 @@ export const reloadThread = (id: string) => sync(id)
 export async function rewindTo(threadId: string, userIndex: number): Promise<{ text: string; attachments?: Attachment[] } | null> {
   try {
     const res = await invoke('threads:rewind', threadId, userIndex)
-    setQueue(threadId, clearQueue())
-    localStorage.removeItem(usageKey(threadId))
     await reloadThread(threadId)
     void refreshThreads()
     return res

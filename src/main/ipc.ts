@@ -1,7 +1,9 @@
 import { splitQuotes } from '../shared/quotes'
 import type { AttachmentStore } from './attachments'
 import { BrowserWindow, dialog, ipcMain, shell, type IpcMainInvokeEvent, type WebContents } from 'electron'
-import type { AgentEvent } from '../shared/events'
+import type { AgentEvent, AskAnswer, Decision } from '../shared/events'
+import type { Attachment } from '../shared/attachments'
+import { pendingApproval, pendingAsk } from '../shared/transcript'
 import type { Sink, SessionStore } from './sessions'
 import type { Channel, IpcInvoke, ModelEntry } from '../shared/ipc'
 import type { AgentService } from './agent/service'
@@ -71,6 +73,7 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
       if (typeof fp === 'string' && root) tracker.snapshot(threads.resourceThreadId(threadId), root, fp)
     }
     sessions.emit(threadId, ev)
+    if (ev.type === 'run_end' || ev.type === 'error') drainQueue(threadId)
   }
   const titled = new Set<string>()
   const fail = (threadId: string, message: string) => emitter(threadId)({ type: 'error', message })
@@ -86,6 +89,82 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
       sessions.drop(thread.id)
       threads.delete(thread.id)
     }
+  }
+
+  /** Starts a run for a message: records it, then lets the agent work. Everything that follows reaches the windows through the chat's session. */
+  const startRun = (threadId: string, text: string, atts: Attachment[] = []) => {
+    if (!settings.activeModel) return fail(threadId, 'No model yet. Connect a provider in Settings.')
+    const opts = runOpts(threadId)
+    if (!opts) return
+    const model = opts.model
+    const files = attachments.resolve(atts)
+    const checkpointId = agent.latestCheckpointId(threadId)
+    const previousModel = threads.get(threadId)?.model
+    if (previousModel && previousModel !== model) {
+      threads.setModel(threadId, model)
+      emitter(threadId)({ type: 'model_change', from: previousModel, to: model })
+    }
+    sessions.user(threadId, text, files, checkpointId)
+    const emit = emitter(threadId)
+    // The first exchange of a thread gets a written title once the reply is in (once per thread per session).
+    const sideChatTitle = threads.sideChatTitlePending(threadId)
+    const wantsTitle = !titled.has(threadId) && (threads.untitled(threadId) || sideChatTitle)
+    let reply = ''
+    let finished = false
+    void attachments
+      .content(text, files)
+      .then((content) => {
+        // Background jobs that ended since the agent last heard: told once, not shown in the transcript.
+        const done = jobs.takeFinished(threadId)
+        if (!done.length) return content
+        const note = `[Pengy] Background jobs finished since your last turn: ${done.map((j) => `${j.id} "${j.name}" ${j.status}${j.exitCode !== null ? ` (exit ${j.exitCode})` : ''}`).join('; ')}. Read their output with bash_output if it matters.`
+        return typeof content === 'string' ? `${content}\n\n${note}` : [...content, { type: 'text', text: note }]
+      })
+      .then((content) =>
+        agent.send({ ...opts, model }, content, (ev) => {
+          if (ev.type === 'token' && !ev.ns.length && reply.length < 600) reply += ev.text
+          if (ev.type === 'run_end' && ev.reason === 'done') finished = true
+          emit(ev)
+        })
+      )
+      .then(async () => {
+        if (!wantsTitle || !finished) return
+        titled.add(threadId)
+        const t = await agent.title(model, splitQuotes(text).question || files[0]?.name || text, reply)
+        const updated = t && (sideChatTitle ? threads.setSideChatTitle(threadId, t) : threads.setGeneratedTitle(threadId, t))
+        if (updated && t) emit({ type: 'title', title: t })
+      })
+  }
+
+  const resumeRun = (threadId: string, decisions: Decision[]) => {
+    const opts = runOpts(threadId)
+    if (!opts) return
+    const emit = emitter(threadId)
+    emit({ type: 'decision', decisions })
+    void agent.resume(opts, decisions, emit)
+  }
+  const answerRun = (threadId: string, callId: string, answers: AskAnswer[] | null) => {
+    const opts = runOpts(threadId)
+    if (!opts) return
+    const emit = emitter(threadId)
+    emit({ type: 'answered', callId, answers })
+    void agent.answer(opts, answers, emit)
+  }
+  /** A run waiting on the user is paused, so it is let go first (the approval rejected, the question skipped), then stopped. */
+  const stopChat = (threadId: string) => {
+    const st = sessions.snapshot(threadId).state
+    if (st.status === 'approval') {
+      const asking = pendingAsk(st)
+      if (asking) answerRun(threadId, asking.callId, null)
+      const pending = pendingApproval(st)
+      if (pending) resumeRun(threadId, pending.requests.map(() => ({ type: 'reject' as const, message: 'Stopped by the user.' })))
+    }
+    agent.stop(threadId)
+  }
+  /** The run ended: send the next waiting message, unless a stop or error paused the queue. */
+  const drainQueue = (threadId: string, resumed = false) => {
+    const next = sessions.takeNext(threadId, resumed)
+    if (next) startRun(threadId, next.text, next.attachments)
   }
 
   // A window is one sink for as long as it lives. A reload keeps the window, and the page attaches again on load.
@@ -343,7 +422,7 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
       }
       await agent.rewindTo(id, userIndex === 0 ? null : (row.checkpointId ?? null))
       threads.truncateFromItem(id, row.id)
-      sessions.reload(id)
+      sessions.rewound(id)
       return { text: row.text, attachments: row.attachments }
     },
     'threads:fork': async (_e, id, userIndex) => {
@@ -404,64 +483,17 @@ export function registerIpc({ settings, threads, artifacts, comments, attachment
     'attachments:add': (_e, name, mime, bytes) => attachments.add(name, mime, bytes),
     'attachments:data': (_e, id) => attachments.dataUrl(id) ?? null,
     'attachments:remove': (_e, id) => attachments.remove(id),
-    'agent:send': (e, threadId, text, atts = []) => {
-      if (!settings.activeModel) return fail(threadId, 'No model yet. Connect a provider in Settings.')
-      const opts = runOpts(threadId)
-      if (!opts) return
-      const model = opts.model
-      const files = attachments.resolve(atts)
-      const checkpointId = agent.latestCheckpointId(threadId)
-      const previousModel = threads.get(threadId)?.model
-      if (previousModel && previousModel !== model) {
-        threads.setModel(threadId, model)
-        emitter(threadId)({ type: 'model_change', from: previousModel, to: model })
-      }
-      sessions.user(threadId, text, files, checkpointId)
-      const emit = emitter(threadId)
-      // The first exchange of a thread gets a written title once the reply is in (once per thread per session).
-      const sideChatTitle = threads.sideChatTitlePending(threadId)
-      const wantsTitle = !titled.has(threadId) && (threads.untitled(threadId) || sideChatTitle)
-      let reply = ''
-      let finished = false
-      void attachments
-        .content(text, files)
-        .then((content) => {
-          // Background jobs that ended since the agent last heard: told once, not shown in the transcript.
-          const done = jobs.takeFinished(threadId)
-          if (!done.length) return content
-          const note = `[Pengy] Background jobs finished since your last turn: ${done.map((j) => `${j.id} "${j.name}" ${j.status}${j.exitCode !== null ? ` (exit ${j.exitCode})` : ''}`).join('; ')}. Read their output with bash_output if it matters.`
-          return typeof content === 'string' ? `${content}\n\n${note}` : [...content, { type: 'text', text: note }]
-        })
-        .then((content) =>
-          agent.send({ ...opts, model }, content, (ev) => {
-            if (ev.type === 'token' && !ev.ns.length && reply.length < 600) reply += ev.text
-            if (ev.type === 'run_end' && ev.reason === 'done') finished = true
-            emit(ev)
-          })
-        )
-        .then(async () => {
-          if (!wantsTitle || !finished) return
-          titled.add(threadId)
-          const t = await agent.title(model, splitQuotes(text).question || files[0]?.name || text, reply)
-          const updated = t && (sideChatTitle ? threads.setSideChatTitle(threadId, t) : threads.setGeneratedTitle(threadId, t))
-          if (updated && t) emit({ type: 'title', title: t })
-        })
+    'agent:send': (_e, threadId, text, atts = []) => startRun(threadId, text, atts),
+    'agent:resume': (_e, threadId, decisions) => resumeRun(threadId, decisions),
+    'agent:answer': (_e, threadId, callId, answers) => answerRun(threadId, callId, answers),
+    'agent:stop': (_e, threadId) => stopChat(threadId),
+    'queue:add': (_e, threadId, text, atts) => sessions.enqueue(threadId, text, atts),
+    'queue:remove': (_e, threadId, id) => sessions.unqueue(threadId, id),
+    'queue:clear': (_e, threadId) => sessions.clearQueue(threadId),
+    'queue:resume': (_e, threadId) => {
+      sessions.resumeQueue(threadId)
+      drainQueue(threadId, true)
     },
-    'agent:resume': (e, threadId, decisions) => {
-      const opts = runOpts(threadId)
-      if (!opts) return
-      const emit = emitter(threadId)
-      emit({ type: 'decision', decisions })
-      void agent.resume(opts, decisions, emit)
-    },
-    'agent:answer': (e, threadId, callId, answers) => {
-      const opts = runOpts(threadId)
-      if (!opts) return
-      const emit = emitter(threadId)
-      emit({ type: 'answered', callId, answers })
-      void agent.answer(opts, answers, emit)
-    },
-    'agent:stop': (_e, threadId) => agent.stop(threadId),
     'settings:setContextLimit': (_e, model, tokens) => settings.setContextLimit(model, tokens),
     'settings:setVariant': (_e, model, variant) => {
       const r = settings.setVariant(model, variant)

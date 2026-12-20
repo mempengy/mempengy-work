@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
 import type { AgentEvent } from '../shared/events'
 import type { Attachment } from '../shared/attachments'
+import type { Queue } from '../shared/queue'
 import type { SideChatInfo, SideChatSource, ThreadItem, ThreadRow } from '../shared/ipc'
 
 /** Threads and their transcript. Transcript = user messages + agent events, in order. */
@@ -24,6 +25,11 @@ export class ThreadStore {
         kind TEXT NOT NULL, json TEXT NOT NULL, at INTEGER NOT NULL
       );
       CREATE INDEX IF NOT EXISTS items_thread ON items(thread_id, id);
+      CREATE TABLE IF NOT EXISTS thread_meta (
+        thread_id TEXT PRIMARY KEY REFERENCES threads(id) ON DELETE CASCADE,
+        queue TEXT,
+        usage TEXT
+      );
       CREATE TABLE IF NOT EXISTS side_chats (
         thread_id TEXT PRIMARY KEY REFERENCES threads(id) ON DELETE CASCADE,
         source_type TEXT NOT NULL,
@@ -35,6 +41,25 @@ export class ThreadStore {
     if (!(this.db.prepare('PRAGMA table_info(threads)').all() as any[]).some((c) => c.name === 'parent_thread_id')) this.db.exec('ALTER TABLE threads ADD COLUMN parent_thread_id TEXT')
     if (!(this.db.prepare('PRAGMA table_info(threads)').all() as any[]).some((c) => c.name === 'workspace_id')) this.db.exec('ALTER TABLE threads ADD COLUMN workspace_id TEXT')
     this.db.exec('PRAGMA foreign_keys = ON')
+  }
+
+  /** What a chat remembers beside its transcript: messages waiting to be sent, and the last context usage. */
+  meta(threadId: string): { queue?: Queue; usage?: { input: number; limit: number } } {
+    const r = this.db.prepare('SELECT queue, usage FROM thread_meta WHERE thread_id = ?').get(threadId) as { queue: string | null; usage: string | null } | undefined
+    return { queue: r?.queue ? JSON.parse(r.queue) : undefined, usage: r?.usage ? JSON.parse(r.usage) : undefined }
+  }
+
+  /** An empty queue is not stored. */
+  setQueue(threadId: string, queue: Queue) {
+    this.setMeta(threadId, 'queue', queue.items.length || queue.paused ? JSON.stringify(queue) : null)
+  }
+
+  setUsage(threadId: string, usage: { input: number; limit: number } | null) {
+    this.setMeta(threadId, 'usage', usage ? JSON.stringify(usage) : null)
+  }
+
+  private setMeta(threadId: string, column: 'queue' | 'usage', value: string | null) {
+    this.db.prepare(`INSERT INTO thread_meta (thread_id, ${column}) VALUES (?, ?) ON CONFLICT(thread_id) DO UPDATE SET ${column} = excluded.${column}`).run(threadId, value)
   }
 
   list(): ThreadRow[] {

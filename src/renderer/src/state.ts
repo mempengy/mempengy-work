@@ -2,7 +2,7 @@ import { signal } from '@preact/signals'
 import type { Channel, IpcInvoke, ModelEntry, ProjectInfo, ProjectPatch, ProviderId, PublicSettings, SideChatInfo, SideChatSource, ThreadRow, WorkspaceTree } from '../../shared/ipc'
 import { PROVIDERS } from '../../shared/ipc'
 import { threads as mockThreads } from './mock'
-import { fakeAnswer, fakeItems, fakeSnapshot, fakeResume, fakeSend, fakeStop } from './fakeAgent'
+import { fakeAnswer, fakeItems, fakeSnapshot, fakeQueue, fakeResume, fakeSend, fakeStop } from './fakeAgent'
 
 export const settings = signal<PublicSettings | null>(null)
 export const threads = signal<ThreadRow[]>([])
@@ -301,6 +301,10 @@ async function fake(ch: Channel, args: unknown[]): Promise<any> {
     case 'attachments:remove': return
     case 'agent:answer': fakeAnswer(args[0] as string, args[1] as string, args[2] as any); return
     case 'agent:stop': fakeStop(args[0] as string); return
+    case 'queue:add': return fakeQueue('add', args[0] as string, args[1] as string, args[2] as any)
+    case 'queue:remove': fakeQueue('remove', args[0] as string, args[1] as string); return
+    case 'queue:clear': fakeQueue('clear', args[0] as string); return
+    case 'queue:resume': fakeQueue('resume', args[0] as string); return
     default: return undefined
   }
 }

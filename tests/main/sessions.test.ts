@@ -113,7 +113,7 @@ test('a rewind replaces what windows have', () => {
   sessions.user(id, 'two', [], null)
   const second = threads.userRow(id, 1)!
   threads.truncateFromItem(id, second.id)
-  sessions.reload(id)
+  sessions.rewound(id)
   const last = w.got[w.got.length - 1]
   assert.equal(last.item.kind, 'reset')
   assert.equal(foldItem(emptyState(), last.item, 0).blocks.filter((b) => b.kind === 'user').length, 1)
@@ -128,4 +128,60 @@ test('a window that has gone away is dropped, not sent to', () => {
   alive = false
   sessions.emit(id, { type: 'token', ns: [], text: 'x' })
   assert.equal(sent, 1)
+})
+
+test('queued messages are part of the chat state, shown to windows and kept across a restart', () => {
+  const { sessions, threads, id, window } = setup()
+  const w = window()
+  sessions.attach(w.sink)
+  assert.equal(sessions.enqueue(id, '  next  ', []), true)
+  const last = w.got[w.got.length - 1]
+  assert.equal(last.item.kind, 'queue')
+  assert.deepEqual(sessions.snapshot(id).state.queue?.items.map((i) => i.text), ['next'])
+  const restarted = new SessionStore(threads)
+  assert.deepEqual(restarted.snapshot(id).state.queue?.items.map((i) => i.text), ['next'])
+})
+
+test('a clean finish sends the queued messages one at a time, in order', () => {
+  const { sessions, id } = setup()
+  sessions.enqueue(id, 'a', [])
+  sessions.enqueue(id, 'b', [])
+  sessions.user(id, 'q', [], null)
+  sessions.emit(id, { type: 'run_start', threadId: id })
+  assert.equal(sessions.takeNext(id), null, 'not while the agent is working')
+  sessions.emit(id, { type: 'run_end', threadId: id, reason: 'done' })
+  assert.equal(sessions.takeNext(id)?.text, 'a')
+  assert.deepEqual(sessions.snapshot(id).state.queue?.items.map((i) => i.text), ['b'])
+})
+
+test('a stop pauses the queue; resuming sends the next message even though the chat reads as stopped', () => {
+  const { sessions, id } = setup()
+  sessions.enqueue(id, 'a', [])
+  sessions.emit(id, { type: 'run_start', threadId: id })
+  sessions.emit(id, { type: 'run_end', threadId: id, reason: 'stopped' })
+  assert.equal(sessions.takeNext(id), null)
+  assert.equal(sessions.snapshot(id).state.queue?.paused, true)
+  sessions.resumeQueue(id)
+  assert.equal(sessions.takeNext(id, true)?.text, 'a')
+})
+
+test('a full queue refuses more, and clearing empties it', () => {
+  const { sessions, id } = setup()
+  for (let i = 0; i < 10; i++) assert.equal(sessions.enqueue(id, String(i), []), true)
+  assert.equal(sessions.enqueue(id, 'one too many', []), false)
+  sessions.clearQueue(id)
+  assert.equal(sessions.snapshot(id).state.queue?.items.length, 0)
+})
+
+test('context usage survives a restart; a rewind forgets it and the queue', () => {
+  const { sessions, threads, id } = setup()
+  sessions.user(id, 'q', [], null)
+  sessions.emit(id, { type: 'usage', input: 42, limit: 100 })
+  sessions.enqueue(id, 'later', [])
+  const restarted = new SessionStore(threads)
+  assert.deepEqual(restarted.snapshot(id).state.usage, { input: 42, limit: 100 })
+  restarted.rewound(id)
+  assert.equal(restarted.snapshot(id).state.usage, undefined)
+  assert.equal(restarted.snapshot(id).state.queue, undefined)
+  assert.equal(new SessionStore(threads).snapshot(id).state.queue, undefined, 'and it stays forgotten')
 })

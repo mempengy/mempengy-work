@@ -1,6 +1,7 @@
 import type { Attachment } from './attachments'
 import type { AskAnswer, AskQuestion } from './events'
 import type { AgentEvent, Decision } from './events'
+import type { Queue } from './queue'
 import type { ThreadItem } from './ipc'
 
 export type Todo = { content: string; status: 'pending' | 'in_progress' | 'completed' }
@@ -23,6 +24,8 @@ export type Status = 'idle' | 'running' | 'approval' | 'stopped' | 'error'
 export interface TState {
   /** Tokens sent on the latest model call, against the model's window. */
   usage?: { input: number; limit: number }
+  /** Messages typed while the agent was busy, sent one by one as runs end. Kept by the main process. */
+  queue?: Queue
   /** A summary of the conversation is being written. */
   compacting?: boolean
   blocks: Block[]
@@ -259,6 +262,8 @@ export function findTask(s: TState, callId: string): Extract<Block, { kind: 'too
   }
   return undefined
 }
+
+export const pendingAsk = (s: TState) => [...s.blocks].reverse().find((b) => b.kind === 'ask' && b.status === 'pending') as Extract<Block, { kind: 'ask' }> | undefined
 
 export const pendingApproval = (s: TState) => [...s.blocks].reverse().find((b) => b.kind === 'approval' && b.status === 'pending') as Extract<Block, { kind: 'approval' }> | undefined
 

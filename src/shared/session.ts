@@ -1,5 +1,6 @@
 import type { Attachment } from './attachments'
 import type { AgentEvent } from './events'
+import type { Queue } from './queue'
 import { applyEvent, applyUser, type Status, type TState } from './transcript'
 
 /**
@@ -10,6 +11,8 @@ import { applyEvent, applyUser, type Status, type TState } from './transcript'
 export type SessionItem =
   | { kind: 'user'; text: string; attachments?: Attachment[] }
   | { kind: 'event'; event: AgentEvent }
+  /** The queue of waiting messages changed. */
+  | { kind: 'queue'; queue: Queue }
   /** The chat's history changed under the window (a rewind): replace what it has. */
   | { kind: 'reset'; state: TState }
 
@@ -42,6 +45,8 @@ export function foldItem(s: TState, item: SessionItem, at: number): TState {
       return applyUser(s, item.text, item.attachments, at)
     case 'event':
       return applyEvent(s, item.event, at)
+    case 'queue':
+      return { ...s, queue: item.queue }
     case 'reset':
       return item.state
   }
