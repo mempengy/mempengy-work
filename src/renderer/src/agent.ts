@@ -90,7 +90,7 @@ function react(id: string, ev: import('../../shared/events').AgentEvent) {
   if (ev.type === 'tool_end' && !ev.error && /^write_(pptx|docx)$/.test(ev.name)) {
     const m = /^Wrote (\S+\.(?:pptx|docx))/.exec(ev.output)
     if (m) {
-      openTab(id, { k: 'file', id: m[1] })
+      openTab(id, { kind: 'file', id: m[1] })
       setPane(id, true)
     }
   }
@@ -182,8 +182,8 @@ export async function createSideChat(parentId: string, source: import('../../sha
     const child = await api.threads.createSideChat(parentId, userIndex, source)
     await refreshThreads()
     await ensureLoaded(child.id)
-    openTab(parentId, { k: 'sideChats' }, false)
-    openTab(parentId, { k: 'sideChat', id: child.id, title: child.title })
+    openTab(parentId, { kind: 'sideChats' }, false)
+    openTab(parentId, { kind: 'sideChat', id: child.id, title: child.title })
     setPane(parentId, true)
     return child
   } catch (e: any) {

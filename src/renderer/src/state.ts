@@ -2,22 +2,17 @@ import { signal } from '@preact/signals'
 import type { Channel, IpcInvoke, ModelEntry, ProjectInfo, ProjectPatch, ProviderId, PublicSettings, SideChatInfo, SideChatSource, ThreadRow, WorkspaceTree } from '../../shared/ipc'
 import { PROVIDERS } from '../../shared/ipc'
 import { api } from './api'
+import { store } from '@/lib/store'
 
 export const settings = signal<PublicSettings | null>(null)
 export const threads = signal<ThreadRow[]>([])
 export const activeId = signal<string | null>(null)
 export const workspaceTree = signal<WorkspaceTree>({ workspaces: [], projects: [] })
-export const activeWorkspaceId = signal<string | null>(typeof localStorage !== 'undefined' ? localStorage.getItem('pengy.activeWorkspaceId') : null)
+export const activeWorkspaceId = signal<string | null>(store.get('pengy.activeWorkspaceId'))
 export const activeProjectId = signal<string | null>(null)
-export const draftText = signal<string>(typeof localStorage !== 'undefined' ? localStorage.getItem('pengy.draftText') ?? '' : '')
-export const draftProjectId = signal<string | null>(typeof localStorage !== 'undefined' ? localStorage.getItem('pengy.draftProjectId') : null)
-export const collapsedProjects = signal<Record<string, boolean>>((() => {
-  try {
-    return JSON.parse((typeof localStorage !== 'undefined' && localStorage.getItem('pengy.collapsedProjects')) || '{}')
-  } catch {
-    return {}
-  }
-})())
+export const draftText = signal<string>(store.get('pengy.draftText') ?? '')
+export const draftProjectId = signal<string | null>(store.get('pengy.draftProjectId'))
+export const collapsedProjects = signal<Record<string, boolean>>(store.json('pengy.collapsedProjects', {}))
 export const settingsOpen = signal(false)
 export const settingsTab = signal<'providers' | 'models' | 'plugins' | 'connectors' | 'skills' | 'memory' | 'instructions' | 'advanced'>('providers')
 export const appPage = signal<'chat' | 'plugins'>('chat')
@@ -37,25 +32,18 @@ async function guarded<T>(p: Promise<T>): Promise<T | undefined> {
 /** Remember which chat is open across reloads; an empty value means a new-chat draft. */
 export function setActiveThread(id: string | null) {
   activeId.value = id
-  try {
-    localStorage.setItem('pengy.activeThreadId', id ?? '')
-  } catch {}
+  store.set('pengy.activeThreadId', id ?? '') // empty = the app closed on a new-chat draft
 }
 
 export function setActiveWorkspace(id: string | null) {
   activeWorkspaceId.value = id
-  try {
-    if (id) localStorage.setItem('pengy.activeWorkspaceId', id)
-    else localStorage.removeItem('pengy.activeWorkspaceId')
-  } catch {}
+  store.set('pengy.activeWorkspaceId', id)
 }
 
 export function toggleProjectCollapsed(id: string) {
   const next = { ...collapsedProjects.value, [id]: !collapsedProjects.value[id] }
   collapsedProjects.value = next
-  try {
-    localStorage.setItem('pengy.collapsedProjects', JSON.stringify(next))
-  } catch {}
+  store.set('pengy.collapsedProjects', JSON.stringify(next))
 }
 
 export const projectById = (id: string | null | undefined) => (id ? workspaceTree.value.projects.find((p) => p.id === id) : undefined)
@@ -64,18 +52,12 @@ export const activeProject = () => projectById(activeId.value ? activeThread()?.
 
 export function setDraftText(text: string) {
   draftText.value = text
-  try {
-    if (text) localStorage.setItem('pengy.draftText', text)
-    else localStorage.removeItem('pengy.draftText')
-  } catch {}
+  store.set('pengy.draftText', text || null)
 }
 
 export async function setDraftProject(projectId: string | null) {
   draftProjectId.value = projectId
-  try {
-    if (projectId) localStorage.setItem('pengy.draftProjectId', projectId)
-    else localStorage.removeItem('pengy.draftProjectId')
-  } catch {}
+  store.set('pengy.draftProjectId', projectId)
   if (activeId.value === null) {
     activeProjectId.value = projectId
     const r = await guarded(api.projects.activate(projectId))
@@ -112,10 +94,7 @@ export async function initState() {
   settings.value = await api.settings.get()
   await refreshWorkspaces()
   await refreshThreads()
-  let saved: string | null = null
-  try {
-    saved = localStorage.getItem('pengy.activeThreadId')
-  } catch {}
+  const saved = store.get('pengy.activeThreadId')
   if (saved === '') {
     // The app closed on a new-chat draft: restore it, draft text and project already persisted.
     setActiveThread(null)
@@ -152,10 +131,9 @@ export async function materializeDraftThread(): Promise<ThreadRow> {
   setActiveThread(t.id)
   activeProjectId.value = t.projectId
   setDraftText('')
+  // Not setDraftProject(null): that would re-activate a project, but the new chat already carries its own.
   draftProjectId.value = null
-  try {
-    localStorage.removeItem('pengy.draftProjectId')
-  } catch {}
+  store.set('pengy.draftProjectId', null)
   return t
 }
 

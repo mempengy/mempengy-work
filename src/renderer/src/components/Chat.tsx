@@ -322,8 +322,8 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
               <div class="flex items-center gap-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
                 <span>{queue.paused ? `Queue paused · ${queue.items.length}` : `Queued · ${queue.items.length}`}</span>
                 <span class="ml-auto flex gap-1 normal-case tracking-normal">
-                  {queue.paused && <button class="rounded px-1.5 py-0.5 text-primary hover:bg-primary/10" onClick={resumeQueue}>Resume</button>}
-                  <button class="rounded px-1.5 py-0.5 hover:bg-accent" onClick={clearQueued}>Clear</button>
+                  {queue.paused && <button class="rounded-md px-1.5 py-0.5 text-primary hover:bg-primary/10" onClick={resumeQueue}>Resume</button>}
+                  <button class="rounded-md px-1.5 py-0.5 hover:bg-accent" onClick={clearQueued}>Clear</button>
                 </span>
               </div>
               {queue.items.map((m, i) => (
@@ -331,7 +331,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
                   <span class="w-3 shrink-0 text-muted-foreground">{i + 1}</span>
                   <span class="min-w-0 flex-1 truncate">{m.text || m.attachments.map((a) => a.name).join(', ')}</span>
                   {m.attachments.length > 0 && m.text && <span class="shrink-0 text-muted-foreground">+{m.attachments.length} file{m.attachments.length > 1 ? 's' : ''}</span>}
-                  <button class="grid size-5 shrink-0 place-items-center rounded hover:bg-accent" aria-label="Remove from queue" onClick={() => void unqueue(m.id)}>
+                  <button class="grid size-5 shrink-0 place-items-center rounded-md hover:bg-accent" aria-label="Remove from queue" onClick={() => void unqueue(m.id)}>
                     <X size={12} />
                   </button>
                 </div>
@@ -353,7 +353,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
                     {q.from && <div class="mb-0.5 text-[11px] font-medium uppercase tracking-wide opacity-70">{q.from}</div>}
                     <div class="line-clamp-2 whitespace-pre-wrap">{q.text}</div>
                   </div>
-                  <button class="grid size-5 shrink-0 place-items-center rounded hover:bg-accent hover:text-foreground" aria-label="Remove quote" onClick={() => removeQuote(i)}>
+                  <button class="grid size-5 shrink-0 place-items-center rounded-md hover:bg-accent hover:text-foreground" aria-label="Remove quote" onClick={() => removeQuote(i)}>
                     <X size={12} />
                   </button>
                 </div>

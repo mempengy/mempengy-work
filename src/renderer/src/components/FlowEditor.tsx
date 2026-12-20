@@ -241,7 +241,7 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
             <>
               <button
                 type="button"
-                class="flex items-center gap-1 rounded px-2 py-1 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                class="flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
                 onClick={autoLayout}
                 title="Re-run automatic layout"
               >
@@ -249,7 +249,7 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
               </button>
               <button
                 type="button"
-                class="flex items-center gap-1 rounded px-2 py-1 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                class="flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
                 onClick={() => void fitView({ padding: 0.2, duration: 250 })}
                 title="Fit diagram to view"
               >
@@ -259,7 +259,7 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
           )}
           <button
             type="button"
-            class={cn('flex items-center gap-1 rounded px-2 py-1 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground', showSource && 'bg-accent text-foreground')}
+            class={cn('flex items-center gap-1 rounded-md px-2 py-1 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground', showSource && 'bg-accent text-foreground')}
             onClick={() => setShowSource((v) => !v)}
             title={showSource ? 'Show canvas' : 'Show JSON'}
           >

@@ -54,6 +54,9 @@ import { useStickToBottom } from './ui/motion'
 import { withQuotes } from '@/quotes'
 import { shouldShowThinking, type Block } from '../../../shared/transcript'
 import { api } from '@/api'
+import { assertNever } from '../../../shared/assert-never'
+import { elapsed, roundedBounds, sameBounds, when, type Bounds } from '@/lib/format'
+import { FakeBrowserPage } from '../dev/FakeBrowserPage'
 
 /** In Electron, the page is a native WebContentsView laid over this slot; we only report its bounds. */
 function BrowserSlot({ tabId, visible }: { tabId: string; visible: boolean }) {
@@ -63,14 +66,14 @@ function BrowserSlot({ tabId, visible }: { tabId: string; visible: boolean }) {
     if (!el || !window.pengy) return
     // Position changes (pane/sidebar animations) don't trigger ResizeObserver, so poll per frame
     // and only message main when the rect actually changed.
-    let last = ''
+    let last: Bounds | null | undefined // undefined until the first report, so a hidden slot still tells main once
     let raf = 0
     const tick = () => {
       const r = el.getBoundingClientRect()
-      const b = visible && !dragging.value && overlays.value === 0 && r.width > 0 ? { x: Math.round(r.x), y: Math.round(r.y), width: Math.round(r.width), height: Math.round(r.height) } : null
-      const key = JSON.stringify(b)
-      if (key !== last) {
-        last = key
+      const shown = visible && !dragging.value && overlays.value === 0 && r.width > 0
+      const b = shown ? roundedBounds(r) : null
+      if (last === undefined || !sameBounds(b, last)) {
+        last = b
         void api.browser.bounds(tabId, b)
       }
       raf = requestAnimationFrame(tick)
@@ -85,7 +88,7 @@ function BrowserSlot({ tabId, visible }: { tabId: string; visible: boolean }) {
 }
 
 /** One browser tab: address bar and navigation on top, the page below. The page is created on first show, from the saved address. */
-function Browser({ tab, live }: { tab: Extract<Tab, { k: 'browser' }>; live: boolean }) {
+function Browser({ tab, live }: { tab: Extract<Tab, { kind: 'browser' }>; live: boolean }) {
   const thread = activeId.value
   const info = browserInfo.value[tab.id]
   const url = info?.url ?? tab.url ?? ''
@@ -130,37 +133,7 @@ function Browser({ tab, live }: { tab: Extract<Tab, { k: 'browser' }>; live: boo
           <Hand size={12} /> {info?.controlled ? 'Hand back' : info?.busy ? 'Stop' : 'Take over'}
         </Button>
       </div>
-      {window.pengy ? <BrowserSlot tabId={tab.id} visible={live} /> : <div class="relative m-3 flex-1 overflow-hidden rounded-lg border-2 border-primary bg-white text-neutral-800 shadow-sm">
-        <div class="absolute left-3 top-3 z-10 flex items-center gap-1.5 rounded-full bg-primary px-2.5 py-1 text-[11px] font-medium text-primary-foreground">
-          <span class="size-1.5 animate-pulse rounded-full bg-white" /> Agent is controlling this tab
-        </div>
-        <div class="px-10 pb-6 pt-16 text-center">
-          <div class="text-2xl font-bold">Simple, transparent pricing</div>
-          <div class="mt-1 text-sm text-neutral-500">Pick the plan that fits your team</div>
-          <div class="mt-6 grid grid-cols-3 gap-3 text-left">
-            {[
-              ['Starter', '$0'],
-              ['Business', '$24'],
-              ['Enterprise', 'Custom']
-            ].map(([n, p], i) => (
-              <div
-                key={n}
-                class={cn(
-                  'rounded-lg border p-3',
-                  i === 1 && 'border-2 border-sky-500 ring-4 ring-amber-300/60'
-                )}
-              >
-                <div class="text-xs text-neutral-500">{n}</div>
-                <div class="mt-1 text-xl font-bold">{p}</div>
-                <div class="mt-2 space-y-1 text-[11px] text-neutral-500">
-                  <div>Unlimited projects</div>
-                  <div>Priority support</div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>}
+      {window.pengy ? <BrowserSlot tabId={tab.id} visible={live} /> : <FakeBrowserPage />}
     </div>
   )
 }
@@ -215,7 +188,7 @@ function FilesTab() {
             class={cn('flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-accent', !f.dir && PREVIEWABLE.test(f.name) && 'cursor-pointer')}
             style={{ paddingLeft: `${8 + f.depth * 16}px` }}
             title={!f.dir && PREVIEWABLE.test(f.name) ? 'Preview' : undefined}
-            onClick={() => !f.dir && PREVIEWABLE.test(f.name) && id && openTab(id, { k: 'file', id: f.path })}
+            onClick={() => !f.dir && PREVIEWABLE.test(f.name) && id && openTab(id, { kind: 'file', id: f.path })}
           >
             {f.dir ? <Folder size={14} class="text-primary" /> : <FileText size={14} class="text-muted-foreground" />}
             <span class="flex-1 truncate">{f.name}</span>
@@ -225,11 +198,6 @@ function FilesTab() {
       </div>
     </div>
   )
-}
-
-const elapsed = (a: number, b: number | null) => {
-  const s = Math.max(0, Math.round(((b ?? Date.now()) - a) / 1000))
-  return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`
 }
 
 /** Live output of one job: fetched by offset, so a long log is read in pieces. */
@@ -353,7 +321,7 @@ function SideChatsList({ parentId }: { parentId: string }) {
           <div class="space-y-1">
             {items.map(({ thread, source }) => (
               <div key={thread.id} class="group/side-chat flex items-stretch gap-1 rounded-lg border bg-card p-1 transition-colors hover:bg-accent">
-                <button class="flex min-w-0 flex-1 items-start gap-2 rounded-md px-2 py-1.5 text-left" onClick={() => openTab(parentId, { k: 'sideChat', id: thread.id, title: thread.title })}>
+                <button class="flex min-w-0 flex-1 items-start gap-2 rounded-md px-2 py-1.5 text-left" onClick={() => openTab(parentId, { kind: 'sideChat', id: thread.id, title: thread.title })}>
                   <MessageSquare size={14} class="mt-0.5 shrink-0 text-primary" />
                   <span class="min-w-0 flex-1">
                     <span class="block truncate text-[13px] font-medium">{thread.title}</span>
@@ -465,26 +433,33 @@ function SideChatPane({ parentId, threadId }: { parentId: string; threadId: stri
   )
 }
 
-const tabMeta = (t: Tab): { icon: typeof FileText; fallback: string } =>
-  t.k === 'trace'
-    ? { icon: Users, fallback: 'Subagent' }
-    : t.k === 'sideChats'
-      ? { icon: MessageSquare, fallback: 'Side chats' }
-      : t.k === 'sideChat'
-        ? { icon: MessageSquare, fallback: 'Side chat' }
-    : t.k === 'flow'
-      ? { icon: Workflow, fallback: 'Flow' }
-      : t.k === 'a2ui'
-        ? { icon: LayoutGrid, fallback: 'Visual' }
-        : t.k === 'html'
-        ? { icon: Monitor, fallback: 'Canvas' }
-          : t.k === 'doc' || t.k === 'file'
-            ? { icon: FileText, fallback: 'Document' }
-            : t.k === 'browser'
-              ? { icon: Globe, fallback: 'Browser' }
-              : t.k === 'jobs'
-                ? { icon: ListTodo, fallback: 'Background tasks' }
-                : { icon: Files, fallback: 'Files' }
+const tabMeta = (t: Tab): { icon: typeof FileText; fallback: string } => {
+  switch (t.kind) {
+    case 'trace':
+      return { icon: Users, fallback: 'Subagent' }
+    case 'sideChats':
+      return { icon: MessageSquare, fallback: 'Side chats' }
+    case 'sideChat':
+      return { icon: MessageSquare, fallback: 'Side chat' }
+    case 'flow':
+      return { icon: Workflow, fallback: 'Flow' }
+    case 'a2ui':
+      return { icon: LayoutGrid, fallback: 'Visual' }
+    case 'html':
+      return { icon: Monitor, fallback: 'Canvas' }
+    case 'doc':
+    case 'file':
+      return { icon: FileText, fallback: 'Document' }
+    case 'browser':
+      return { icon: Globe, fallback: 'Browser' }
+    case 'jobs':
+      return { icon: ListTodo, fallback: 'Background tasks' }
+    case 'files':
+      return { icon: Files, fallback: 'Files' }
+    default:
+      return assertNever(t)
+  }
+}
 
 /** The empty pane: the tabs you can open, mirroring the + menu. */
 function EmptyState({ id }: { id: string }) {
@@ -493,7 +468,7 @@ function EmptyState({ id }: { id: string }) {
   const head = 'px-2.5 pb-1 pt-2 text-[11px] font-medium text-muted-foreground'
   const all = [...docList.value].sort((a, b) => b.updatedAt - a.updatedAt)
   const items = (kind: 'doc' | 'flow' | 'a2ui' | 'html') =>
-    all.filter((d) => d.kind === kind).map((d) => ({ t: { k: kind, id: d.id } as Tab, icon: kind === 'flow' ? Workflow : kind === 'a2ui' ? LayoutGrid : kind === 'html' ? Monitor : FileText, label: d.title }))
+    all.filter((d) => d.kind === kind).map((d) => ({ t: { kind: kind, id: d.id } as Tab, icon: kind === 'flow' ? Workflow : kind === 'a2ui' ? LayoutGrid : kind === 'html' ? Monitor : FileText, label: d.title }))
   const groups = [
     { label: 'Documents', items: items('doc') },
     { label: 'Flows', items: items('flow') },
@@ -515,20 +490,20 @@ function EmptyState({ id }: { id: string }) {
           </div>
         ))}
         <div class={head}>Open</div>
-        <button class={row} onClick={() => openTab(id, { k: 'browser', id: `b_${Math.random().toString(16).slice(2, 8)}` })}>
+        <button class={row} onClick={() => openTab(id, { kind: 'browser', id: `b_${Math.random().toString(16).slice(2, 8)}` })}>
           <Globe size={14} class="shrink-0" />
           <span class="flex-1">New browser tab</span>
         </button>
-        <button class={row} onClick={() => openTab(id, { k: 'files' })}>
+        <button class={row} onClick={() => openTab(id, { kind: 'files' })}>
           <Files size={14} class="shrink-0" />
           <span class="flex-1">Files</span>
         </button>
-        <button class={row} onClick={() => openTab(id, { k: 'jobs' })}>
+        <button class={row} onClick={() => openTab(id, { kind: 'jobs' })}>
           <ListTodo size={14} class="shrink-0" />
           <span class="flex-1">Background tasks</span>
           {runningJobs(id) > 0 && <span class="rounded-full bg-primary px-1.5 text-[11px] text-primary-foreground">{runningJobs(id)}</span>}
         </button>
-        <button class={row} onClick={() => openTab(id, { k: 'sideChats' })}>
+        <button class={row} onClick={() => openTab(id, { kind: 'sideChats' })}>
           <MessageSquare size={14} class="shrink-0" />
           <span class="flex-1">Side chats</span>
         </button>
@@ -554,24 +529,33 @@ const traceLabel = (callId: string): string => {
   return d ? `Subagent: ${d.length > 28 ? d.slice(0, 27) + '…' : d}` : 'Subagent'
 }
 
-const labelOf = (t: Tab): string =>
-  t.k === 'trace'
-    ? traceLabel(t.id)
-    : t.k === 'sideChats'
-      ? 'Side chats'
-      : t.k === 'sideChat'
-        ? t.title ?? 'Side chat'
-    : t.k === 'doc' || t.k === 'flow' || t.k === 'a2ui' || t.k === 'html'
-      ? docList.value.find((d) => d.id === t.id)?.title ?? (t.k === 'flow' ? 'Flow' : t.k === 'a2ui' ? 'Visual' : t.k === 'html' ? 'Canvas' : 'Document')
-      : t.k === 'file'
-        ? t.id.split('/').pop() ?? t.id
-        : t.k === 'browser'
-          ? browserLabel({ ...t, ...(browserInfo.value[t.id] ? { title: browserInfo.value[t.id].title || t.title, url: browserInfo.value[t.id].url || t.url } : {}) })
-          : t.k === 'jobs'
-            ? 'Background tasks'
-            : 'Files'
-
-const when = (t: number) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+const labelOf = (t: Tab): string => {
+  switch (t.kind) {
+    case 'trace':
+      return traceLabel(t.id)
+    case 'sideChats':
+      return 'Side chats'
+    case 'sideChat':
+      return t.title ?? 'Side chat'
+    case 'doc':
+    case 'flow':
+    case 'a2ui':
+    case 'html':
+      return docList.value.find((d) => d.id === t.id)?.title ?? tabMeta(t).fallback
+    case 'file':
+      return t.id.split('/').pop() ?? t.id
+    case 'browser': {
+      const live = browserInfo.value[t.id]
+      return browserLabel({ ...t, ...(live ? { title: live.title || t.title, url: live.url || t.url } : {}) })
+    }
+    case 'jobs':
+      return 'Background tasks'
+    case 'files':
+      return 'Files'
+    default:
+      return assertNever(t)
+  }
+}
 
 /** The + menu: everything that exists (open or not) and what was closed recently. */
 function OpenMenu({ id }: { id: string }) {
@@ -593,7 +577,7 @@ function OpenMenu({ id }: { id: string }) {
         <MenuLabel>Documents</MenuLabel>
         {docs.length === 0 && <div class="px-2 py-1.5 text-xs text-muted-foreground">None yet. Ask Pengy to write one.</div>}
         {docs.map((d) => (
-          <MenuItem key={d.id} onSelect={() => openTab(id, { k: 'doc', id: d.id })}>
+          <MenuItem key={d.id} onSelect={() => openTab(id, { kind: 'doc', id: d.id })}>
             <FileText size={13} class="shrink-0 text-muted-foreground" />
             <span class="min-w-0 flex-1 truncate">{d.title}</span>
             <span class="shrink-0 text-[11px] text-muted-foreground">{when(d.updatedAt)}</span>
@@ -604,7 +588,7 @@ function OpenMenu({ id }: { id: string }) {
             <MenuSeparator />
             <MenuLabel>Flows</MenuLabel>
             {flows.map((f) => (
-              <MenuItem key={f.id} onSelect={() => openTab(id, { k: 'flow', id: f.id })}>
+              <MenuItem key={f.id} onSelect={() => openTab(id, { kind: 'flow', id: f.id })}>
                 <Workflow size={13} class="shrink-0 text-muted-foreground" />
                 <span class="min-w-0 flex-1 truncate">{f.title}</span>
                 <span class="shrink-0 text-[11px] text-muted-foreground">{when(f.updatedAt)}</span>
@@ -617,7 +601,7 @@ function OpenMenu({ id }: { id: string }) {
             <MenuSeparator />
             <MenuLabel>Visual artifacts</MenuLabel>
             {a2uis.map((u) => (
-              <MenuItem key={u.id} onSelect={() => openTab(id, { k: 'a2ui', id: u.id })}>
+              <MenuItem key={u.id} onSelect={() => openTab(id, { kind: 'a2ui', id: u.id })}>
                 <LayoutGrid size={13} class="shrink-0 text-muted-foreground" />
                 <span class="min-w-0 flex-1 truncate">{u.title}</span>
                 <span class="shrink-0 text-[11px] text-muted-foreground">{when(u.updatedAt)}</span>
@@ -630,7 +614,7 @@ function OpenMenu({ id }: { id: string }) {
             <MenuSeparator />
             <MenuLabel>Canvases</MenuLabel>
             {htmls.map((h) => (
-              <MenuItem key={h.id} onSelect={() => openTab(id, { k: 'html', id: h.id })}>
+              <MenuItem key={h.id} onSelect={() => openTab(id, { kind: 'html', id: h.id })}>
                 <Monitor size={13} class="shrink-0 text-muted-foreground" />
                 <span class="min-w-0 flex-1 truncate">{h.title}</span>
                 <span class="shrink-0 text-[11px] text-muted-foreground">{when(h.updatedAt)}</span>
@@ -639,20 +623,20 @@ function OpenMenu({ id }: { id: string }) {
           </>
         )}
         <MenuSeparator />
-        <MenuItem onSelect={() => openTab(id, { k: 'browser', id: `b_${Math.random().toString(16).slice(2, 8)}` })}>
+        <MenuItem onSelect={() => openTab(id, { kind: 'browser', id: `b_${Math.random().toString(16).slice(2, 8)}` })}>
           <Globe size={13} />
           <span class="flex-1">New browser tab</span>
         </MenuItem>
-        <MenuItem onSelect={() => openTab(id, { k: 'files' })}>
+        <MenuItem onSelect={() => openTab(id, { kind: 'files' })}>
           <Files size={13} />
           <span class="flex-1">Files</span>
         </MenuItem>
-        <MenuItem onSelect={() => openTab(id, { k: 'jobs' })}>
+        <MenuItem onSelect={() => openTab(id, { kind: 'jobs' })}>
           <ListTodo size={13} />
           <span class="flex-1">Background tasks</span>
           {runningJobs(id) > 0 && <span class="rounded-full bg-primary px-1.5 text-[11px] text-primary-foreground">{runningJobs(id)}</span>}
         </MenuItem>
-        <MenuItem onSelect={() => openTab(id, { k: 'sideChats' })}>
+        <MenuItem onSelect={() => openTab(id, { kind: 'sideChats' })}>
           <MessageSquare size={13} />
           <span class="flex-1">Side chats</span>
         </MenuItem>
@@ -673,6 +657,36 @@ function OpenMenu({ id }: { id: string }) {
   )
 }
 
+/** What the pane shows for the active tab. */
+function TabBody({ tab, threadId, open, dark }: { tab: Tab; threadId: string | null; open: boolean; dark: boolean }) {
+  switch (tab.kind) {
+    case 'doc':
+      return <ArtifactEditor key={tab.id} dark={dark} docId={tab.id} />
+    case 'flow':
+      return <FlowEditor key={tab.id} dark={dark} docId={tab.id} />
+    case 'a2ui':
+      return <A2UIEditor key={tab.id} docId={tab.id} />
+    case 'html':
+      return <HtmlPreview key={tab.id} docId={tab.id} />
+    case 'browser':
+      return <Browser key={tab.id} tab={tab} live={open} />
+    case 'trace':
+      return <TraceView key={tab.id} callId={tab.id} />
+    case 'sideChats':
+      return threadId ? <SideChatsList parentId={threadId} /> : null
+    case 'sideChat':
+      return threadId ? <SideChatPane key={tab.id} parentId={threadId} threadId={tab.id} /> : null
+    case 'file':
+      return <FilePreview key={tab.id} path={tab.id} />
+    case 'files':
+      return <FilesTab />
+    case 'jobs':
+      return <JobsTab />
+    default:
+      return assertNever(tab)
+  }
+}
+
 export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
   const w = Math.min(paneW.value, paneMaxW())
   useDocSync()
@@ -683,28 +697,38 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
   const close = (t: Tab) => {
     if (!id) return
     closeTab(id, keyOf(t))
-    if (t.k === 'browser') closeBrowserView(t.id)
+    if (t.kind === 'browser') closeBrowserView(t.id)
   }
   const [ind, setInd] = useState({ x: 0, w: 0, ready: false })
   const titleOf = labelOf
   // A dot on a background tab while the agent is actively using it.
   const runningTools = stateOf(id).blocks.filter((b) => b.kind === 'tool' && b.state === 'running') as { name: string }[]
-  const busy = (t: Tab) =>
-    t.k === 'flow'
-      ? runningTools.some((x) => x.name.startsWith('flow_'))
-      : t.k === 'a2ui'
-        ? runningTools.some((x) => x.name.startsWith('a2ui_'))
-        : t.k === 'html'
-          ? runningTools.some((x) => x.name.startsWith('html_'))
-          : t.k === 'doc'
-            ? runningTools.some((x) => x.name.startsWith('artifact_')) || (stateOf(id).status === 'running' && (docList.value.find((d) => d.id === t.id)?.pending ?? 0) > 0)
-            : t.k === 'browser'
-              ? !!browserInfo.value[t.id]?.busy
-              : t.k === 'trace'
-                ? findTask(stateOf(id), t.id)?.state === 'running'
-                : t.k === 'jobs'
-                  ? runningJobs(id) > 0
-                  : runningTools.some((x) => ['write_file', 'edit_file', 'read_file', 'delete'].includes(x.name))
+  const toolRunning = (prefix: string) => runningTools.some((x) => x.name.startsWith(prefix))
+  const busy = (t: Tab): boolean => {
+    switch (t.kind) {
+      case 'flow':
+        return toolRunning('flow_')
+      case 'a2ui':
+        return toolRunning('a2ui_')
+      case 'html':
+        return toolRunning('html_')
+      case 'doc':
+        return toolRunning('artifact_') || (stateOf(id).status === 'running' && (docList.value.find((d) => d.id === t.id)?.pending ?? 0) > 0)
+      case 'browser':
+        return !!browserInfo.value[t.id]?.busy
+      case 'trace':
+        return findTask(stateOf(id), t.id)?.state === 'running'
+      case 'jobs':
+        return runningJobs(id) > 0
+      case 'files':
+      case 'file':
+      case 'sideChats':
+      case 'sideChat':
+        return runningTools.some((x) => ['write_file', 'edit_file', 'read_file', 'delete'].includes(x.name))
+      default:
+        return assertNever(t)
+    }
+  }
 
   useLayoutEffect(() => {
     const el = strip.current?.querySelector<HTMLElement>(`[data-key="${lay.active}"]`)
@@ -752,17 +776,17 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
                     data-key={k}
                     tabIndex={0}
                     title={titleOf(t)}
-                    class={cn('enter-soft group relative z-10 flex h-8 min-w-0 shrink-0 cursor-default items-center gap-1.5 rounded-md pl-2.5 pr-1 text-[13px] transition-colors', on ? 'text-foreground' : 'text-muted-foreground hover:text-foreground', t.k !== 'files' && t.k !== 'jobs' && 'max-w-[190px]')}
+                    class={cn('enter-soft group relative z-10 flex h-8 min-w-0 shrink-0 cursor-default items-center gap-1.5 rounded-md pl-2.5 pr-1 text-[13px] transition-colors', on ? 'text-foreground' : 'text-muted-foreground hover:text-foreground', t.kind !== 'files' && t.kind !== 'jobs' && 'max-w-[190px]')}
                     onClick={() => id && activateTab(id, k)}
                     onAuxClick={(e) => e.button === 1 && id && (e.preventDefault(), close(t))}
                     onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && id && activateTab(id, k)}
                   >
                     <Icon size={14} class="shrink-0" />
                     <span class="truncate">{titleOf(t)}</span>
-                    <span class={cn('size-1.5 shrink-0 rounded-full bg-primary transition-all duration-300', busy(t) && (!on || t.k === 'browser') ? 'scale-100 animate-pulse opacity-100' : 'w-0 scale-0 opacity-0')} />
+                    <span class={cn('size-1.5 shrink-0 rounded-full bg-primary transition-all duration-300', busy(t) && (!on || t.kind === 'browser') ? 'scale-100 animate-pulse opacity-100' : 'w-0 scale-0 opacity-0')} />
                     <button
                       aria-label="Close tab"
-                      class={cn('flex size-5 shrink-0 items-center justify-center rounded transition-opacity hover:bg-foreground/10', on ? 'opacity-70' : 'opacity-0 group-hover:opacity-70')}
+                      class={cn('flex size-5 shrink-0 items-center justify-center rounded-md transition-opacity hover:bg-foreground/10', on ? 'opacity-70' : 'opacity-0 group-hover:opacity-70')}
                       onClick={(e) => {
                         e.stopPropagation()
                         close(t)
@@ -775,7 +799,7 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
               })}
             </div>
             {id && <OpenMenu id={id} />}
-            {active?.k === 'doc' && (
+            {active?.kind === 'doc' && (
               <div class="no-drag ml-auto flex shrink-0 items-center gap-0.5">
                 <Button variant="ghost" size="icon" class="relative" title="Comments" onClick={() => (commentsOpen.value = !commentsOpen.value)}>
                   <MessageSquare size={14} />
@@ -789,7 +813,7 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
                 </Button>
               </div>
             )}
-            {active?.k === 'flow' && (
+            {active?.kind === 'flow' && (
               <div class="no-drag ml-auto flex shrink-0 items-center gap-0.5">
                 <Button variant="ghost" size="icon" title="Version history" onClick={() => (flowHistoryOpen.value = !flowHistoryOpen.value)}>
                   <History size={14} />
@@ -799,7 +823,7 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
                 </Button>
               </div>
             )}
-            {active?.k === 'a2ui' && (
+            {active?.kind === 'a2ui' && (
               <div class="no-drag ml-auto flex shrink-0 items-center gap-0.5">
                 <Button variant="ghost" size="icon" title="Version history" onClick={() => (a2uiHistoryOpen.value = !a2uiHistoryOpen.value)}>
                   <History size={14} />
@@ -809,7 +833,7 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
                 </Button>
               </div>
             )}
-            {active?.k === 'html' && (
+            {active?.kind === 'html' && (
               <div class="no-drag ml-auto flex shrink-0 items-center gap-0.5">
                 <Button variant="ghost" size="icon" title="Version history" onClick={() => (htmlHistoryOpen.value = !htmlHistoryOpen.value)}>
                   <History size={14} />
@@ -821,17 +845,7 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
             )}
           </div>
           <div class="min-h-0 flex-1">
-            {active?.k === 'doc' && <ArtifactEditor key={active.id} dark={dark} docId={active.id} />}
-            {active?.k === 'flow' && <FlowEditor key={active.id} dark={dark} docId={active.id} />}
-            {active?.k === 'a2ui' && <A2UIEditor key={active.id} docId={active.id} />}
-            {active?.k === 'html' && <HtmlPreview key={active.id} docId={active.id} />}
-            {active?.k === 'browser' && <Browser key={active.id} tab={active} live={open} />}
-            {active?.k === 'trace' && <TraceView key={active.id} callId={active.id} />}
-            {active?.k === 'sideChats' && id && <SideChatsList parentId={id} />}
-            {active?.k === 'sideChat' && id && <SideChatPane key={active.id} parentId={id} threadId={active.id} />}
-            {active?.k === 'file' && <FilePreview key={active.id} path={active.id} />}
-            {active?.k === 'files' && <FilesTab />}
-            {active?.k === 'jobs' && <JobsTab />}
+            {active && <TabBody tab={active} threadId={id} open={open} dark={dark} />}
             {!active && id && <EmptyState id={id} />}
           </div>
         </div>

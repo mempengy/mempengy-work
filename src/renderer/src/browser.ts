@@ -26,8 +26,8 @@ export function onBrowserEvent(e: BrowserEvent) {
     return
   }
   browserInfo.value = { ...browserInfo.value, [e.id]: e }
-  const isOpen = layoutOf(e.threadId).open.some((t) => t.k === 'browser' && t.id === e.id)
-  const tab = { k: 'browser' as const, id: e.id, url: e.url || undefined, title: e.title || undefined }
+  const isOpen = layoutOf(e.threadId).open.some((t) => t.kind === 'browser' && t.id === e.id)
+  const tab = { kind: 'browser' as const, id: e.id, url: e.url || undefined, title: e.title || undefined }
   if (e.type === 'opened' && e.byAgent && !isOpen) {
     // The agent works in the background: the tab joins the strip but does not take focus or open the pane.
     openTab(e.threadId, tab, false)

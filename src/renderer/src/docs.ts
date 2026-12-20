@@ -46,13 +46,13 @@ export function useDocSync() {
       if (switched) {
         if (!hasLayout(id) && list.length) {
           const newest = [...list].sort((a, b) => b.updatedAt - a.updatedAt)[0]
-          openTab(id, { k: newest.kind, id: newest.id })
+          openTab(id, { kind: newest.kind, id: newest.id })
         }
         return
       }
       const changed = list.filter((d) => !prev.has(d.id) || d.updatedAt > prev.get(d.id)!).sort((a, b) => b.updatedAt - a.updatedAt)[0]
       if (changed) {
-        openTab(id, { k: changed.kind, id: changed.id })
+        openTab(id, { kind: changed.kind, id: changed.id })
         setPane(id, true)
       }
     })

@@ -38,7 +38,7 @@ export function TraceView({ callId }: { callId: string }) {
         <div class="flex items-center gap-2 text-[13px]">
           <Users size={14} class="shrink-0 text-muted-foreground" />
           <span class="font-medium">Subagent</span>
-          <span class="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">{kind}</span>
+          <span class="rounded-sm bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">{kind}</span>
           <span class="ml-auto flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
             {status.icon} {status.label}
           </span>

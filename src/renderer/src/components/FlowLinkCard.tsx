@@ -52,7 +52,7 @@ export function FlowLinkCard({ flowId, title: fallbackTitle, className }: { flow
       disabled={missing || !flowId}
       onClick={() => {
         if (tid && flowId && !missing) {
-          openTab(tid, { k: 'flow', id: flowId })
+          openTab(tid, { kind: 'flow', id: flowId })
           setPane(tid, true)
         }
       }}
@@ -84,7 +84,7 @@ export function FlowLinkCard({ flowId, title: fallbackTitle, className }: { flow
             <div key={n.id} class="flex items-center gap-1.5">
               <span
                 class={cn(
-                  'max-w-[140px] truncate rounded border bg-card px-2 py-0.5 text-[11px] font-medium text-foreground',
+                  'max-w-[140px] truncate rounded-md border bg-card px-2 py-0.5 text-[11px] font-medium text-foreground',
                   n.type === 'input' && 'border-primary/50 bg-primary/5',
                   n.type === 'output' && 'border-success/50 bg-success/5',
                   n.type === 'decision' && 'border-warning/60 bg-warning/10'

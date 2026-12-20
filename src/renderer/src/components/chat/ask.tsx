@@ -59,11 +59,11 @@ export function AskPanel({ b, threadId }: { b: Extract<Block, { kind: 'ask' }>; 
         <CircleHelp size={13} /> Pengy has a question
         {n > 1 && (
           <div class="ml-auto flex items-center gap-1.5 normal-case tracking-normal">
-            <button class="grid size-5 place-items-center rounded hover:bg-primary/10 disabled:opacity-30" disabled={step === 0} onClick={() => setStep(step - 1)} aria-label="Previous question">
+            <button class="grid size-5 place-items-center rounded-md hover:bg-primary/10 disabled:opacity-30" disabled={step === 0} onClick={() => setStep(step - 1)} aria-label="Previous question">
               <ChevronLeft size={14} />
             </button>
             <span class="tabular-nums">{step + 1} of {n}</span>
-            <button class="grid size-5 place-items-center rounded hover:bg-primary/10 disabled:opacity-30" disabled={last || !answered(step)} onClick={() => setStep(step + 1)} aria-label="Next question">
+            <button class="grid size-5 place-items-center rounded-md hover:bg-primary/10 disabled:opacity-30" disabled={last || !answered(step)} onClick={() => setStep(step + 1)} aria-label="Next question">
               <ChevronRight size={14} />
             </button>
           </div>
@@ -87,7 +87,7 @@ export function AskPanel({ b, threadId }: { b: Extract<Block, { kind: 'ask' }>; 
                   onClick={() => choose(o.label)}
                   class={cn('flex items-start gap-2.5 rounded-lg border px-3 py-2 text-left transition-colors', on ? 'border-primary bg-primary/5' : 'hover:bg-accent/60')}
                 >
-                  <span class={cn('mt-0.5 grid size-4 shrink-0 place-items-center border transition-colors', q.multiSelect ? 'rounded' : 'rounded-full', on ? 'border-primary bg-primary text-primary-foreground' : 'border-muted-foreground/40')}>
+                  <span class={cn('mt-0.5 grid size-4 shrink-0 place-items-center border transition-colors', q.multiSelect ? 'rounded-sm' : 'rounded-full', on ? 'border-primary bg-primary text-primary-foreground' : 'border-muted-foreground/40')}>
                     {on && <Check size={11} strokeWidth={3} />}
                   </span>
                   <span class="min-w-0">

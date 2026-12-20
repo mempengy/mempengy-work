@@ -2,6 +2,7 @@ import type { Attachment } from './attachments'
 import type { AskAnswer, AskQuestion } from './events'
 import type { AgentEvent, Decision } from './events'
 import type { Queue } from './queue'
+import { assertNever } from './assert-never'
 import type { ThreadItem } from './ipc'
 
 export type Todo = { content: string; status: 'pending' | 'in_progress' | 'completed' }
@@ -228,6 +229,11 @@ export function applyEvent(prev: TState, ev: AgentEvent, at: number = Date.now()
       s.blocks.push({ id: id(), kind: 'error', message: ev.message })
       s.status = 'error'
       break
+    case 'artifact_draft': // shown in the artifact editor, not in the transcript
+    case 'title': // saved on the thread, not a transcript block
+      break
+    default:
+      assertNever(ev)
   }
   return s
 }

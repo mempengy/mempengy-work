@@ -85,7 +85,7 @@ export function MermaidDiagram({ code, dark }: { code: string; dark: boolean }) 
           {svg && (
             <button
               type="button"
-              class="flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+              class="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
               onClick={() => void copySvg()}
               title="Copy SVG"
             >
@@ -95,7 +95,7 @@ export function MermaidDiagram({ code, dark }: { code: string; dark: boolean }) 
           )}
           <button
             type="button"
-            class={cn('flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground', showSource && 'bg-accent text-foreground')}
+            class={cn('flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground', showSource && 'bg-accent text-foreground')}
             onClick={() => setShowSource((v) => !v)}
             title={showSource ? 'Show diagram' : 'Show source'}
           >

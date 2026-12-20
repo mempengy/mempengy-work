@@ -22,11 +22,11 @@ export function ArtifactLink({ artifactId, kind: fallbackKind, title: fallbackTi
       title={missing ? `Artifact #${artifactId} was not found` : `Open ${title}`}
       onClick={() => {
         if (threadId && artifactId && !missing) {
-          openTab(threadId, { k: kind, id: artifactId })
+          openTab(threadId, { kind: kind, id: artifactId })
           setPane(threadId, true)
         }
       }}
-      class="my-1 inline-flex max-w-full items-center gap-1 rounded px-1 py-0.5 text-[13px] text-primary underline decoration-primary/40 underline-offset-2 transition-colors hover:bg-primary/5 hover:decoration-primary disabled:cursor-not-allowed disabled:opacity-60"
+      class="my-1 inline-flex max-w-full items-center gap-1 rounded-md px-1 py-0.5 text-[13px] text-primary underline decoration-primary/40 underline-offset-2 transition-colors hover:bg-primary/5 hover:decoration-primary disabled:cursor-not-allowed disabled:opacity-60"
     >
       <span class="shrink-0">{icon}</span>
       <span class="truncate">{title}</span>

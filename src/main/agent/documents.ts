@@ -10,14 +10,19 @@ export function kindOf(path: string): DocKind | null {
   return m ? (m[1].toLowerCase() as DocKind) : null
 }
 
+/** The character an XML numeric reference names, or null when the number is not a real code point (so it can be left as written). */
+function codePointChar(n: number): string | null {
+  return Number.isInteger(n) && n >= 0 && n <= 0x10ffff ? String.fromCodePoint(n) : null
+}
+
 const unxml = (s: string) =>
   s
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'")
-    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
-    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n))
+    .replace(/&#x([0-9a-f]+);/gi, (whole, h: string) => codePointChar(parseInt(h, 16)) ?? whole)
+    .replace(/&#(\d+);/g, (whole, n: string) => codePointChar(Number(n)) ?? whole)
     .replace(/&amp;/g, '&')
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -55,18 +60,30 @@ async function docx(zip: JSZip): Promise<string> {
     .trim()
 }
 
+const A_T = /<a:t>([\s\S]*?)<\/a:t>/g
+
+/** The text of each paragraph (`a:p`) in a slide or notes page, empty paragraphs dropped. */
+const paragraphTexts = (xml: string): string[] =>
+  runs(xml, 'a:p')
+    .map((p) => [...p.matchAll(A_T)].map((m) => unxml(m[1])).join(''))
+    .filter(Boolean)
+
+const bySlideNumber = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true })
+
 async function pptx(zip: JSZip): Promise<string> {
-  const slides = Object.keys(zip.files).filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n)).sort((a, b) => parseInt(a.replace(/\D/g, '')) - parseInt(b.replace(/\D/g, '')))
+  const slides = Object.keys(zip.files)
+    .filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n))
+    .sort(bySlideNumber) // the filter made a fresh array, so sorting in place is safe
   if (!slides.length) throw new Error('This is not a PowerPoint file (no slides).')
-  const out: string[] = []
-  for (const [i, name] of slides.entries()) {
-    const xml = (await entry(zip, name)) ?? ''
-    const lines = runs(xml, 'a:p').map((p) => [...p.matchAll(/<a:t>([\s\S]*?)<\/a:t>/g)].map((m) => unxml(m[1])).join('')).filter(Boolean)
-    const notesXml = await entry(zip, name.replace('slides/slide', 'notesSlides/notesSlide'))
-    const notes = notesXml ? runs(notesXml, 'a:p').map((p) => [...p.matchAll(/<a:t>([\s\S]*?)<\/a:t>/g)].map((m) => unxml(m[1])).join('')).filter((l) => l && !/^\d+$/.test(l)) : []
-    out.push(`--- Slide ${i + 1} ---\n${lines.join('\n')}${notes.length ? `\n[Notes] ${notes.join(' ')}` : ''}`)
-  }
-  return out.join('\n\n')
+  const texts = await Promise.all(
+    slides.map(async (name) => {
+      const [xml, notesXml] = await Promise.all([entry(zip, name), entry(zip, name.replace('slides/slide', 'notesSlides/notesSlide'))])
+      const lines = paragraphTexts(xml ?? '')
+      const notes = notesXml ? paragraphTexts(notesXml).filter((l) => !/^\d+$/.test(l)) : [] // a notes page repeats the slide number
+      return { lines, notes }
+    })
+  )
+  return texts.map(({ lines, notes }, i) => `--- Slide ${i + 1} ---\n${lines.join('\n')}${notes.length ? `\n[Notes] ${notes.join(' ')}` : ''}`).join('\n\n')
 }
 
 const colIndex = (ref: string) => [...ref.replace(/\d+/g, '')].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1

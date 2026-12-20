@@ -98,7 +98,7 @@ export function Instructions() {
         ) : (
           <>
             <p class="mb-2 mt-0.5 text-xs text-muted-foreground">
-              Rules for this project, such as conventions or how to run things. Saved as <code class="rounded bg-muted px-1">AGENTS.md</code> in the folder, so it travels with the project and other tools can read it too.
+              Rules for this project, such as conventions or how to run things. Saved as <code class="rounded-sm bg-muted px-1">AGENTS.md</code> in the folder, so it travels with the project and other tools can read it too.
             </p>
             <textarea class={cn(area, 'h-36')} aria-label="Instructions for this folder" placeholder={'Use TypeScript strict mode.\nRun npm test before saying a change is done.\nNever edit files under /generated.'} value={pdraft} onInput={(e) => setPdraft((e.target as HTMLTextAreaElement).value)} onKeyDown={submitKey(saveProject)} />
             {bar(pDirty && pdraft.length <= 20_000, 'p', saveProject, () => setPdraft(proj.content))}

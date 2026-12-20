@@ -19,7 +19,7 @@ export function HtmlLinkCard({ htmlId, title: fallbackTitle, className }: { html
       disabled={missing || !htmlId}
       onClick={() => {
         if (tid && htmlId && !missing) {
-          openTab(tid, { k: 'html', id: htmlId })
+          openTab(tid, { kind: 'html', id: htmlId })
           setPane(tid, true)
         }
       }}

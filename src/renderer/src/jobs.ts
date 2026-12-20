@@ -17,7 +17,7 @@ export function onJobEvent(e: JobEvent) {
   jobs.value = { ...jobs.value, [e.job.id]: e.job }
   // The first job a task starts opens the tab, without taking focus from what the user is reading.
   if (e.type === 'started') {
-    openTab(e.job.threadId, { k: 'jobs' }, false)
+    openTab(e.job.threadId, { kind: 'jobs' }, false)
     setPane(e.job.threadId, true)
   }
 }

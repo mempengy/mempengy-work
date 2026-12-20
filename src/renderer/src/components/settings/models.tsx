@@ -45,7 +45,7 @@ export function Models() {
                     return (
                       <div key={modelKey(m)} class="flex items-center gap-2 pr-2">
                         <div class="min-w-0 flex-1 truncate px-3.5 py-2.5 font-mono text-xs">{m.id}</div>
-                        {active && <span class="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary">Default</span>}
+                        {active && <span class="rounded-sm bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary">Default</span>}
                       </div>
                     )
                   })}

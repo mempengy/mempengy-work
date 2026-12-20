@@ -1,8 +1,27 @@
 import { signal } from '@preact/signals'
+import { assertNever } from '../../shared/assert-never'
 
 /** What the right pane can show. Documents exist whether or not they are open; a tab is just a view of one. */
-export type Tab = { k: 'doc'; id: number } | { k: 'flow'; id: number } | { k: 'a2ui'; id: number } | { k: 'html'; id: number } | { k: 'browser'; id: string; url?: string; title?: string } | { k: 'files' } | { k: 'jobs' } | { k: 'sideChats' } | { k: 'sideChat'; id: string; title?: string } | { k: 'file'; id: string } | { k: 'trace'; id: string }
-export const keyOf = (t: Tab) => (t.k === 'files' || t.k === 'jobs' || t.k === 'sideChats' ? t.k : `${t.k}:${t.id}`)
+export type Tab = { kind: 'doc'; id: number } | { kind: 'flow'; id: number } | { kind: 'a2ui'; id: number } | { kind: 'html'; id: number } | { kind: 'browser'; id: string; url?: string; title?: string } | { kind: 'files' } | { kind: 'jobs' } | { kind: 'sideChats' } | { kind: 'sideChat'; id: string; title?: string } | { kind: 'file'; id: string } | { kind: 'trace'; id: string }
+export function keyOf(t: Tab): string {
+  switch (t.kind) {
+    case 'files':
+    case 'jobs':
+    case 'sideChats':
+      return t.kind // there is only one of each
+    case 'doc':
+    case 'flow':
+    case 'a2ui':
+    case 'html':
+    case 'browser':
+    case 'sideChat':
+    case 'file':
+    case 'trace':
+      return `${t.kind}:${t.id}`
+    default:
+      return assertNever(t)
+  }
+}
 
 export interface Layout {
   open: Tab[]
@@ -51,7 +70,7 @@ export const activated = (l: Layout, key: string): Layout => (l.open.some((x) =>
 export function retitledSideChat(l: Layout, id: string, title: string): Layout {
   let changed = false
   const apply = (t: Tab): Tab => {
-    if (t.k !== 'sideChat' || t.id !== id || t.title === title) return t
+    if (t.kind !== 'sideChat' || t.id !== id || t.title === title) return t
     changed = true
     return { ...t, title }
   }
@@ -62,7 +81,7 @@ export function retitledSideChat(l: Layout, id: string, title: string): Layout {
 
 /** Forget document/flow/a2ui/html tabs whose artifact no longer exists. */
 export function pruned(l: Layout, docIds: Set<number>): Layout {
-  const keep = (t: Tab) => (t.k !== 'doc' && t.k !== 'flow' && t.k !== 'a2ui' && t.k !== 'html') || docIds.has(t.id)
+  const keep = (t: Tab) => (t.kind !== 'doc' && t.kind !== 'flow' && t.kind !== 'a2ui' && t.kind !== 'html') || docIds.has(t.id)
   if (l.open.every(keep) && l.closed.every(keep)) return l
   const open = l.open.filter(keep)
   const active = l.active && open.some((x) => keyOf(x) === l.active) ? l.active : open.length ? keyOf(open[0]) : null
@@ -74,19 +93,28 @@ export function pruned(l: Layout, docIds: Set<number>): Layout {
 const KEY = (thread: string) => `pengy.tabs.${thread}`
 export const layouts = signal<Record<string, Layout>>({})
 
+/**
+ * Layouts saved by older versions: the tag was called `k`, and before there were several browser tabs a
+ * browser tab had no id. Entries without any tag would draw an empty tab, so they come back as null.
+ */
+function migrateTab(raw: any): Tab | null {
+  if (!raw || typeof raw !== 'object') return null
+  const { k, ...rest } = raw
+  const tab = typeof raw.kind === 'string' ? raw : typeof k === 'string' ? { ...rest, kind: k } : null
+  if (!tab) return null
+  return tab.kind === 'browser' && !tab.id ? { ...tab, id: 'legacy' } : tab
+}
+const isTab = (t: Tab | null): t is Tab => t !== null
+
 const read = (thread: string): Layout | null => {
   try {
     const raw = globalThis.localStorage?.getItem(KEY(thread))
     const j = raw ? JSON.parse(raw) : null
     if (!j || !Array.isArray(j.open) || !Array.isArray(j.closed)) return null
-    // Layouts saved before there were several browser tabs have a browser tab without an id.
-    const fix = (t: any): Tab => (t.k === 'browser' && !t.id ? { ...t, id: 'legacy' } : t)
-    // Entries from older layouts that have no tab kind would draw an empty tab; drop them.
-    const valid = (t: { k?: unknown } | null) => !!t && typeof t.k === "string"
-    const open = j.open.map(fix).filter(valid)
+    const open = j.open.map(migrateTab).filter(isTab)
     let active = j.active === 'browser' ? 'browser:legacy' : j.active ?? null
     if (active && !open.some((t: Tab) => keyOf(t) === active)) active = open.length ? keyOf(open[open.length - 1]) : null
-    return { open, active, closed: j.closed.map(fix).filter(valid) }
+    return { open, active, closed: j.closed.map(migrateTab).filter(isTab) }
   } catch {
     return null
   }
@@ -125,9 +153,9 @@ export function updateSideChatTitle(thread: string, id: string, title: string) {
 }
 /** Remember a browser tab's latest URL and title, so it can be reopened and labelled. */
 export function patchBrowser(thread: string, id: string, patch: { url?: string; title?: string }) {
-  const hit = (t: Tab) => t.k === 'browser' && t.id === id
+  const hit = (t: Tab) => t.kind === 'browser' && t.id === id
   const l = layoutOf(thread)
-  const cur = [...l.open, ...l.closed].find(hit) as Extract<Tab, { k: 'browser' }> | undefined
+  const cur = [...l.open, ...l.closed].find(hit) as Extract<Tab, { kind: 'browser' }> | undefined
   if (!cur || ((patch.url === undefined || patch.url === cur.url) && (patch.title === undefined || patch.title === cur.title))) return
   const apply = (t: Tab): Tab => (hit(t) ? { ...(t as any), ...patch } : t)
   update(thread, (l) => ({ ...l, open: l.open.map(apply), closed: l.closed.map(apply) }))

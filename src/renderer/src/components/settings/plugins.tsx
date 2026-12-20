@@ -22,7 +22,7 @@ export function PluginRow({ p, onOpen }: { p: CatalogPlugin; onOpen: () => void 
       <div class="min-w-0 flex-1">
         <div class="flex items-center gap-2">
           <span class="truncate text-[13px] font-medium">{p.displayName ?? p.name}</span>
-          {p.category && <span class="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">{p.category}</span>}
+          {p.category && <span class="shrink-0 rounded-sm bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">{p.category}</span>}
         </div>
         <div class="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{p.description || 'No description.'}</div>
         <div class="mt-1 text-[11px] text-muted-foreground/80">{[p.author, p.version && `v${p.version}`].filter(Boolean).join(' · ')}</div>
@@ -114,7 +114,7 @@ export function PluginDetail({ p, onBack, onDone }: { p: CatalogPlugin | Install
                   {pv.connectors.map((c) => (
                     <li key={c.name} class="text-xs">
                       <span class="font-medium">{c.name}</span> <span class="text-muted-foreground">{c.kind === 'command' ? 'runs a program' : 'remote server'}</span>
-                      <code class="mt-0.5 block select-text break-all rounded bg-muted px-1.5 py-1 font-mono text-[11px]">{c.target}</code>
+                      <code class="mt-0.5 block select-text break-all rounded-sm bg-muted px-1.5 py-1 font-mono text-[11px]">{c.target}</code>
                     </li>
                   ))}
                 </ul>
@@ -125,7 +125,7 @@ export function PluginDetail({ p, onBack, onDone }: { p: CatalogPlugin | Install
                 <h4 class="mb-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Not used by Pengy yet</h4>
                 <div class="flex flex-wrap gap-1">
                   {pv.unsupported.map((u) => (
-                    <span key={u} class="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">{u}</span>
+                    <span key={u} class="rounded-sm bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">{u}</span>
                   ))}
                 </div>
               </section>

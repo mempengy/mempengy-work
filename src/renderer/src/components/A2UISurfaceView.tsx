@@ -259,7 +259,7 @@ export function A2UISurfaceView({ code, onAction, inline, className }: Props) {
               type="checkbox"
               checked={checked}
               onChange={(e) => updateValue(path, (e.target as HTMLInputElement).checked)}
-              class="size-3.5 rounded accent-primary"
+              class="size-3.5 rounded-sm accent-primary"
             />
             <span>{label}</span>
           </label>

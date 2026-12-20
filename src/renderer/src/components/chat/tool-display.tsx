@@ -103,7 +103,7 @@ export function DelegationRow({ b, threadId }: { b: Extract<Block, { kind: 'tool
   const canOpen = !threadId || threadId === activeId.value
   const open = () => {
     if (!thread) return
-    openTab(thread, { k: 'trace', id: b.callId })
+    openTab(thread, { kind: 'trace', id: b.callId })
     setPane(thread, true)
   }
   const on = !!thread && layoutOf(thread).active === `trace:${b.callId}`

@@ -8,6 +8,7 @@ import { createSideChat, stateOf } from '@/agent'
 import { activeId, providerLabel } from '@/state'
 import { thoughtSummary, type Block, type Status, type TState } from '../../../../shared/transcript'
 import { cn } from '@/lib/utils'
+import { assertNever } from '../../../../shared/assert-never'
 import { FadeText, Markdown } from '../Markdown'
 import { A2UISurfaceView } from '../A2UISurfaceView'
 import { Tip } from '../ui/tooltip'
@@ -40,7 +41,7 @@ export function AttachChip({ a, preview, onRemove }: { a: Attachment; preview?: 
         <div class="text-[11px] text-muted-foreground">{sizeLabel(a.size)}</div>
       </div>
       {onRemove && (
-        <button class="grid size-5 shrink-0 place-items-center rounded hover:bg-accent" aria-label={`Remove ${a.name}`} onClick={onRemove}>
+        <button class="grid size-5 shrink-0 place-items-center rounded-md hover:bg-accent" aria-label={`Remove ${a.name}`} onClick={onRemove}>
           <X size={12} />
         </button>
       )}
@@ -63,7 +64,7 @@ export function UserMsg({ id, text, attachments, onRewind, onFork, busy, sideCha
           <div class="line-clamp-4 select-text whitespace-pre-wrap">{q.text}</div>
         </div>
       ))}
-      {question && <div class="select-text whitespace-pre-wrap rounded-2xl rounded-br-md bg-accent px-3.5 py-2.5 leading-relaxed">{question}</div>}
+      {question && <div class="select-text whitespace-pre-wrap rounded-xl rounded-br-md bg-accent px-3.5 py-2.5 leading-relaxed">{question}</div>}
       {(onRewind || onFork) && (
         <div class="flex items-center gap-0.5 opacity-0 transition-opacity group-hover/msg:opacity-100 focus-within:opacity-100">
           {onRewind && (
@@ -72,7 +73,7 @@ export function UserMsg({ id, text, attachments, onRewind, onFork, busy, sideCha
                 type="button"
                 disabled={busy}
                 aria-label="Rewind and edit"
-                class="flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40"
+                class="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40"
                 onClick={onRewind}
               >
                 <RotateCcw size={11} /> Rewind
@@ -85,7 +86,7 @@ export function UserMsg({ id, text, attachments, onRewind, onFork, busy, sideCha
                 type="button"
                 disabled={busy}
                 aria-label="Fork and edit from here"
-                class="flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40"
+                class="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40"
                 onClick={onFork}
               >
                 <GitFork size={11} /> Fork
@@ -153,6 +154,34 @@ export function TextBlock({ b, sideChatIndex }: { b: Extract<Block, { kind: 'tex
   )
 }
 
+/** One non-user block of the transcript. A new block kind that is not handled here fails the build. */
+function BlockContent({ b, status, livePlan, threadId, sideChatIndex }: { b: Exclude<Block, { kind: 'user' }>; status: Status; livePlan: boolean; threadId?: string; sideChatIndex?: number }) {
+  switch (b.kind) {
+    case 'text':
+      return <TextBlock b={b} sideChatIndex={sideChatIndex} />
+    case 'model_change':
+      return <ModelChange b={b} />
+    case 'tool':
+      return <ToolCard b={b} threadId={threadId} />
+    case 'plan':
+      return <PlanCard b={b} live={livePlan && (status === 'running' || status === 'approval')} stopped={livePlan && (status === 'stopped' || status === 'error')} />
+    case 'approval':
+      return <ApprovalCard b={b} threadId={threadId} />
+    case 'thought':
+      return <ThoughtBlock b={b} />
+    case 'a2ui':
+      return <A2UISurfaceView code={b.surface} className="overflow-auto rounded-lg border bg-card p-4" />
+    case 'compacted':
+      return <CompactNote b={b} />
+    case 'ask':
+      return <AskSummary b={b} />
+    case 'error':
+      return <ErrorCard id={b.id} message={b.message} />
+    default:
+      return assertNever(b)
+  }
+}
+
 /** The blocks of a transcript, folded and drawn. The same view serves the conversation and a sub-agent's read-only trace. */
 export function Blocks({ st, status, onRewind, onFork, threadId }: { st: TState; status: Status; onRewind?: (userIndex: number) => void; onFork?: (userIndex: number, text: string) => void; threadId?: string }) {
   const lastPlanId = [...st.blocks].reverse().find((b) => b.kind === 'plan')?.id
@@ -171,7 +200,7 @@ export function Blocks({ st, status, onRewind, onFork, threadId }: { st: TState;
           const idx = ++userIdx
           return <UserMsg key={b.id} id={b.id} text={b.text} attachments={b.attachments} busy={busy} sideChatIndex={idx} onRewind={onRewind ? () => onRewind(idx) : undefined} onFork={onFork ? () => onFork(idx, b.text) : undefined} />
         }
-        const content = b.kind === 'text' ? <TextBlock b={b} sideChatIndex={sideChatIndex} /> : b.kind === 'model_change' ? <ModelChange b={b} /> : b.kind === 'tool' ? <ToolCard b={b} threadId={threadId} /> : b.kind === 'plan' ? <PlanCard b={b} live={b.id === lastPlanId && (status === 'running' || status === 'approval')} stopped={b.id === lastPlanId && (status === 'stopped' || status === 'error')} /> : b.kind === 'approval' ? <ApprovalCard b={b} threadId={threadId} /> : b.kind === 'thought' ? <ThoughtBlock b={b} /> : b.kind === 'a2ui' ? <A2UISurfaceView code={b.surface} className="overflow-auto rounded-lg border bg-card p-4" /> : b.kind === 'compacted' ? <CompactNote b={b} /> : b.kind === 'ask' ? <AskSummary b={b} /> : <ErrorCard id={b.id} message={b.message} />
+        const content = <BlockContent b={b} status={status} livePlan={b.id === lastPlanId} threadId={threadId} sideChatIndex={sideChatIndex} />
         return <div key={b.id} class="contents" data-side-chat-index={sideChatIndex} data-side-chat-label={sideChatLabel}>{content}</div>
       })}
     </>

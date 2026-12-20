@@ -44,9 +44,9 @@ const PriceChart = createReactBlockSpec(
             {rows.map(([name, v], i) => (
               <div key={name} class="flex items-center gap-3">
                 <span class="w-14 text-xs text-muted-foreground">{name}</span>
-                <div class="h-5 flex-1 overflow-hidden rounded bg-muted">
+                <div class="h-5 flex-1 overflow-hidden rounded-sm bg-muted">
                   <div
-                    class="h-full origin-left rounded bg-primary/80"
+                    class="h-full origin-left rounded-sm bg-primary/80"
                     style={{ width: `${(v / (max * 1.25)) * 100}%`, animation: `grow-x 0.9s ${300 + i * 150}ms var(--ease) both` }}
                   />
                 </div>

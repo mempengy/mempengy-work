@@ -19,7 +19,7 @@ export function A2UILinkCard({ a2uiId, title: fallbackTitle, className }: { a2ui
       disabled={missing || !a2uiId}
       onClick={() => {
         if (tid && a2uiId && !missing) {
-          openTab(tid, { k: 'a2ui', id: a2uiId })
+          openTab(tid, { kind: 'a2ui', id: a2uiId })
           setPane(tid, true)
         }
       }}

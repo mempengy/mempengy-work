@@ -147,7 +147,7 @@ export function Connectors() {
                     <LogOut size={13} /> Sign out
                   </Button>
                 ) : null}
-                {m.plugin ? <span class="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground" title="Manage it in Plugins">Plugin: {m.plugin}</span> : <ConfirmRemove label={`Remove ${m.name}`} disabled={busy || waiting} onConfirm={() => void run(api.mcp.remove(m.name))} />}
+                {m.plugin ? <span class="rounded-sm bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground" title="Manage it in Plugins">Plugin: {m.plugin}</span> : <ConfirmRemove label={`Remove ${m.name}`} disabled={busy || waiting} onConfirm={() => void run(api.mcp.remove(m.name))} />}
               </>
             }
           >
@@ -169,7 +169,7 @@ export function Connectors() {
                   {openTools === m.name && (
                     <div class="enter-soft flex flex-wrap gap-1">
                       {m.tools.map((t) => (
-                        <code class="rounded bg-muted px-1.5 py-0.5 text-[11px]">{t}</code>
+                        <code class="rounded-sm bg-muted px-1.5 py-0.5 text-[11px]">{t}</code>
                       ))}
                     </div>
                   )}
@@ -236,7 +236,7 @@ export function Connectors() {
                     <ChevronDown size={12} class="-rotate-90 transition-transform group-open:rotate-0" /> Advanced: use my own client
                   </summary>
                   <div class="mt-2 grid gap-2">
-                    <p class="text-muted-foreground">Only needed if the server does not register apps automatically. Register Pengy there with the redirect address <code class="rounded bg-muted px-1">http://127.0.0.1:47617/callback</code>.</p>
+                    <p class="text-muted-foreground">Only needed if the server does not register apps automatically. Register Pengy there with the redirect address <code class="rounded-sm bg-muted px-1">http://127.0.0.1:47617/callback</code>.</p>
                     <div class="grid grid-cols-2 gap-2">
                       <Label text="Client ID">
                         <input class={field} autocomplete="off" spellcheck={false} value={cid} onInput={(e) => setCid((e.target as HTMLInputElement).value)} />

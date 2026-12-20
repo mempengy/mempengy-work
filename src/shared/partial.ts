@@ -20,6 +20,11 @@ export function partialString(json: string, key: string): { value: string; close
     if (n === 'u') {
       const hex = json.slice(i + 2, i + 6)
       if (hex.length < 4) break
+      if (!/^[0-9a-fA-F]{4}$/.test(hex)) {
+        out += n // not a real escape: keep the letter, like any other unknown escape
+        i += 2
+        continue
+      }
       out += String.fromCharCode(parseInt(hex, 16))
       i += 6
       continue
