@@ -93,4 +93,12 @@ test('shouldShowInitialThinking shows after finished text or artifact_create, bu
     finishedText
   )
   assert.equal(shouldShowInitialThinking(afterArtifactCreate), true)
+
+  const loneStreamingThought = applyEvent(finishedText, thought('hmm'), 300)
+  assert.equal(shouldShowInitialThinking(loneStreamingThought), false)
+  const loneFinishedThought: TState = {
+    ...loneStreamingThought,
+    blocks: loneStreamingThought.blocks.map((b) => (b.kind === 'thought' ? { ...b, streaming: false, ms: 500 } : b))
+  }
+  assert.equal(shouldShowInitialThinking(loneFinishedThought), true)
 })

@@ -280,12 +280,10 @@ export function ActivityGroup({ items, active = false, threadId }: { items: Grou
   const thoughtSecs = useElapsed(current?.kind === 'thought' ? current.startedAt : undefined, current?.kind === 'thought' && current.streaming)
   const working = live || active
   const liveThought = live && current?.kind === 'thought' ? current : undefined
-  const liveTool = useMemo(() => (live && current?.kind === 'tool' ? toolMeta(current.name, current.args, true) : undefined), [live, current])
-  const rawThoughtLabel = liveThought ? thoughtSummary(liveThought.text) ?? 'Working on it' : active && !live ? 'Working on it' : undefined
+  const rawThoughtLabel = working ? (liveThought ? thoughtSummary(liveThought.text) ?? 'Working on it' : 'Working on it') : undefined
   const rawActionPeek = lastTool ? toolMeta(lastTool.name, lastTool.args, lastTool.state === 'running' || lastTool.state === 'waiting').label : undefined
   const liveThoughtLabel = useSettledText(rawThoughtLabel)
   const actionPeek = useSettledText(rawActionPeek)
-  const liveToolLabel = useSettledText(liveTool?.label)
   const liveThoughtMeta = liveThought && thoughtSecs >= 1 ? `${thoughtSecs}s` : undefined
   const peekWrapRef = useRef<HTMLSpanElement>(null)
   const prevPeekLeft = useRef<number | null>(null)
@@ -316,18 +314,16 @@ export function ActivityGroup({ items, active = false, threadId }: { items: Grou
         onClick={() => setOpen((o) => !o)}
       >
         <span class="shrink-0 opacity-70">{working ? <Loader2 size={14} class="animate-spin text-primary" /> : hasTools ? <Wrench size={14} /> : <Sparkles size={14} />}</span>
-        <span class="flex min-w-0 flex-1 items-baseline gap-1.5 overflow-hidden">
+        <span class="flex min-w-0 flex-1 items-baseline gap-2.5 overflow-hidden">
           {liveThoughtLabel ? (
             <>
               <span key={liveThoughtLabel} class="ticker-in shimmer shrink-0 truncate font-medium">{liveThoughtLabel}</span>
               {actionPeek && (
                 <span ref={peekWrapRef} class="min-w-0 flex-1 overflow-hidden">
-                  <span key={actionPeek} class="ticker-in block truncate text-xs text-muted-foreground/70">{actionPeek}</span>
+                  <span key={actionPeek} class="ticker-in block truncate text-muted-foreground/70">{actionPeek}</span>
                 </span>
               )}
             </>
-          ) : liveToolLabel ? (
-            <span key={liveToolLabel} class="ticker-in truncate">{liveToolLabel}</span>
           ) : (
             <span key={summary} class="ticker-in truncate">{summary}</span>
           )}

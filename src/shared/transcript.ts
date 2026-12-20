@@ -58,7 +58,12 @@ export function shouldShowInitialThinking(s: TState): boolean {
   if (s.compacting) return !(last?.kind === 'compacted' && last.streaming)
   if (!last || last.kind === 'user') return true
   if (last.kind === 'text') return !last.streaming
-  if (last.kind === 'thought') return false
+  if (last.kind === 'thought') {
+    if (last.streaming) return false
+    const prev = visible[visible.length - 2]
+    const inGroup = !!prev && (prev.kind === 'thought' || (prev.kind === 'tool' && !STANDALONE_TOOLS.has(prev.name)))
+    return !inGroup
+  }
   if (last.kind === 'tool') {
     if (last.state === 'running' || last.state === 'waiting') return false
     if (STANDALONE_TOOLS.has(last.name)) return true
