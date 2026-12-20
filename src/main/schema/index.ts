@@ -15,6 +15,8 @@ export const projects = sqliteTable('projects', {
   name: text().notNull(),
   instructions: text().notNull().default(''),
   folderPath: text('folder_path'),
+  /** Work and code each have their own projects. */
+  mode: text().$type<ThreadMode>().notNull().default('work'),
   createdAt: integer('created_at').notNull()
 })
 

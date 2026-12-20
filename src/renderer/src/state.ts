@@ -13,8 +13,11 @@ export const workspaceTree = signal<WorkspaceTree>({ workspaces: [], projects: [
 export const activeWorkspaceId = signal<string | null>(store.get('pengy.activeWorkspaceId'))
 export const activeProjectId = signal<string | null>(null)
 export const draftText = signal<string>(store.get('pengy.draftText') ?? '')
-/** What the chat being drafted will be for; it becomes the chat's mode when the first message creates it. */
-export const draftMode = signal<ThreadMode>('work')
+/** The app-wide mode. Work and code each have their own chats and projects; workspaces are shared. */
+export const appMode = signal<ThreadMode>(store.get('pengy.appMode') === 'code' ? 'code' : 'work')
+/** Everything the app has, in every mode; `threads` and `workspaceTree` show only the current mode's. */
+let rawThreads: ThreadRow[] = []
+let rawTree: WorkspaceTree = { workspaces: [], projects: [] }
 export const draftProjectId = signal<string | null>(store.get('pengy.draftProjectId'))
 export const collapsedProjects = signal<Record<string, boolean>>(store.json('pengy.collapsedProjects', {}))
 export const settingsOpen = signal(false)
@@ -71,8 +74,16 @@ export async function setDraftProject(projectId: string | null) {
   }
 }
 
-function syncWorkspaceSelection(tree: WorkspaceTree) {
-  workspaceTree.value = tree
+/** Shows the current mode's chats and projects. */
+function applyMode() {
+  threads.value = rawThreads.filter((t) => t.mode === appMode.value)
+  workspaceTree.value = { workspaces: rawTree.workspaces, projects: rawTree.projects.filter((p) => p.mode === appMode.value) }
+}
+
+function syncWorkspaceSelection(full: WorkspaceTree) {
+  rawTree = full
+  applyMode()
+  const tree = workspaceTree.value
   const valid = tree.workspaces.some((w) => w.id === activeWorkspaceId.value)
   if (!valid) setActiveWorkspace(tree.workspaces[0]?.id ?? null)
   if (draftProjectId.value && !tree.projects.some((p) => p.id === draftProjectId.value)) {
@@ -101,6 +112,9 @@ export async function initState() {
   await refreshWorkspaces()
   await refreshThreads()
   const saved = store.get('pengy.activeThreadId')
+  // The app closed in a chat of the other mode: reopen in that mode.
+  const savedRow = saved ? rawThreads.find((t) => t.id === saved) : undefined
+  if (savedRow && savedRow.mode !== appMode.value) setAppModeSilently(savedRow.mode)
   if (saved === '') {
     // The app closed on a new-chat draft: restore it, draft text and project already persisted.
     setActiveThread(null)
@@ -117,12 +131,29 @@ export async function initState() {
 }
 
 export async function refreshThreads() {
-  threads.value = await api.threads.list()
+  rawThreads = await api.threads.list()
+  applyMode()
 }
 
-export async function newThread(projectId?: string | null, mode: ThreadMode = 'work') {
+function setAppModeSilently(mode: ThreadMode) {
+  appMode.value = mode
+  store.set('pengy.appMode', mode)
+  applyMode()
+}
+
+/** Switch between work and code: the sidebar shows that mode's chats and projects, and the app opens its latest chat (or a new one). */
+export async function setAppMode(mode: ThreadMode) {
+  if (mode === appMode.value) return
+  setAppModeSilently(mode)
   appPage.value = 'chat'
-  draftMode.value = mode
+  draftProjectId.value = null
+  store.set('pengy.draftProjectId', null)
+  if (!threads.value.length) await newThread(null)
+  else await selectThread(threads.value[0].id)
+}
+
+export async function newThread(projectId?: string | null) {
+  appPage.value = 'chat'
   setActiveThread(null)
   const pid = projectId !== undefined ? projectId : draftProjectId.value
   await setDraftProject(pid)
@@ -133,8 +164,7 @@ export async function newThread(projectId?: string | null, mode: ThreadMode = 'w
 export async function materializeDraftThread(): Promise<ThreadRow> {
   const pid = draftProjectId.value
   const wid = pid ? projectById(pid)?.workspaceId ?? activeWorkspaceId.value : activeWorkspaceId.value
-  const t = await api.threads.create(undefined, pid, wid, draftMode.value)
-  draftMode.value = 'work'
+  const t = await api.threads.create(undefined, pid, wid, appMode.value)
   await refreshThreads()
   setActiveThread(t.id)
   activeProjectId.value = t.projectId
@@ -190,7 +220,7 @@ export async function deleteWorkspace(id: string) {
 
 export async function createProject(workspaceId: string, name: string, instructions = '', folderPath: string | null = null) {
   const prev = new Set(workspaceTree.value.projects.map((p) => p.id))
-  const tree = await guarded(api.projects.create(workspaceId, name, instructions, folderPath))
+  const tree = await guarded(api.projects.create(workspaceId, name, instructions, folderPath, appMode.value))
   if (!tree) return undefined
   syncWorkspaceSelection(tree)
   return tree.projects.find((p) => !prev.has(p.id))
@@ -219,6 +249,16 @@ export async function deleteProject(id: string) {
 }
 
 export const pickProjectFolder = () => guarded(api.projects.pickFolder())
+
+/** Code needs a folder: pick one, make a project from it in the current workspace, and make it the project for the chat being drafted. */
+export async function addCodeProjectFromFolder() {
+  const folder = await pickProjectFolder()
+  const wid = activeWorkspaceId.value ?? workspaceTree.value.workspaces[0]?.id
+  if (!folder || !wid) return
+  const existing = workspaceTree.value.projects.find((p) => p.folderPath === folder && p.workspaceId === wid)
+  const project = existing ?? (await createProject(wid, folder.split('/').filter(Boolean).pop() ?? 'Project', '', folder))
+  if (project && activeId.value === null) await setDraftProject(project.id)
+}
 
 export async function removeThread(id: string) {
   await api.threads.delete(id)

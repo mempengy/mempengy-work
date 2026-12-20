@@ -244,7 +244,7 @@ export interface IpcInvoke {
   'workspaces:create': (name: string) => WorkspaceTree
   'workspaces:rename': (id: string, name: string) => WorkspaceTree
   'workspaces:delete': (id: string) => WorkspaceTree
-  'projects:create': (workspaceId: string, name: string, instructions?: string, folderPath?: string | null) => WorkspaceTree
+  'projects:create': (workspaceId: string, name: string, instructions?: string, folderPath?: string | null, mode?: ThreadMode) => WorkspaceTree
   'projects:update': (id: string, patch: ProjectPatch) => WorkspaceTree
   'projects:delete': (id: string) => WorkspaceTree
   /** Ask for a folder to link to a project. Null if the user cancels. */
@@ -305,6 +305,6 @@ export type JobEvent = { type: 'started' | 'changed'; job: JobInfo }
 
 /** Workspaces group projects; a project groups chats and gives them shared instructions and a place for files. */
 export interface WorkspaceInfo { id: string; name: string; createdAt: number }
-export interface ProjectInfo { id: string; workspaceId: string; name: string; instructions: string; /** A linked folder on disk. Without one, files live in app storage. */ folderPath: string | null; createdAt: number }
+export interface ProjectInfo { id: string; workspaceId: string; name: string; instructions: string; /** A linked folder on disk. Without one, files live in app storage. */ folderPath: string | null; /** Which mode this project belongs to. */ mode: ThreadMode; createdAt: number }
 export interface WorkspaceTree { workspaces: WorkspaceInfo[]; projects: ProjectInfo[] }
 export interface ProjectPatch { name?: string; instructions?: string; folderPath?: string | null; workspaceId?: string }

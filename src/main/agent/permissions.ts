@@ -38,5 +38,5 @@ export function interruptFor(mode: PermissionMode, external: string[] = [], sand
     const shell = { ...REVIEW, when: (request: ShellRequest) => shellNeedsApproval(sandbox, request?.toolCall?.args ?? {}, threadOf(request)) }
     return { bash: shell, bash_start: shell, memory_save: REVIEW, ...ext }
   }
-  return { bash: REVIEW, bash_start: REVIEW, write_file: REVIEW, edit_file: REVIEW, write_docx: REVIEW, write_xlsx: REVIEW, memory_save: REVIEW, ...ext }
+  return { bash: REVIEW, bash_start: REVIEW, write_file: REVIEW, edit_file: REVIEW, multi_edit: REVIEW, write_docx: REVIEW, write_xlsx: REVIEW, memory_save: REVIEW, ...ext }
 }

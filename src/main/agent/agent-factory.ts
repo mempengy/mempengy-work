@@ -1,4 +1,5 @@
 import { CompositeBackend, createDeepAgent, createSummarizationMiddleware, FilesystemBackend } from 'deepagents'
+import { GuardedFilesystemBackend } from './guarded-backend'
 import type { BaseCheckpointSaver } from '@langchain/langgraph'
 import { todoListMiddleware } from 'langchain'
 import { mkdirSync } from 'node:fs'
@@ -40,7 +41,7 @@ export type BuiltAgent = { agent: ReturnType<typeof createDeepAgent>; compaction
 /** Where the agent can read and write: the workspace, plus app-data folders it reaches through fixed routes, never by real path. */
 function backendFor(b: AgentBlueprint) {
   // FilesystemBackend has no built-in execute tool: the sandbox-aware one in shell-tools.ts is used instead.
-  const workspace = new FilesystemBackend({ rootDir: b.workspace, virtualMode: true }) // file tools confined to the workspace
+  const workspace = new GuardedFilesystemBackend({ rootDir: b.workspace, virtualMode: true }) // file tools confined to the workspace; edits refused when the file changed since it was read
   const routes: Record<string, any> = {}
   if (b.spillDir) {
     mkdirSync(b.spillDir, { recursive: true })

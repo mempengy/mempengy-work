@@ -1,7 +1,7 @@
 import { FolderOpen, X } from 'lucide-preact'
 import { useEffect, useState } from 'preact/hooks'
 import type { ProjectInfo, WorkspaceInfo } from '../../../shared/ipc'
-import { createProject, createWorkspace, pickProjectFolder, renameWorkspace, updateProject, workspaceTree } from '@/state'
+import { appMode, createProject, createWorkspace, pickProjectFolder, renameWorkspace, updateProject, workspaceTree } from '@/state'
 import { Modal } from './ui/dialog'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
@@ -85,6 +85,8 @@ export function ProjectDialog({
   const [instructions, setInstructions] = useState('')
   const [folderPath, setFolderPath] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  // A code project always works in a folder, so the folder is required and cannot be unlinked.
+  const code = (project?.mode ?? appMode.value) === 'code'
 
   useEffect(() => {
     if (!open) return
@@ -104,7 +106,7 @@ export function ProjectDialog({
 
   const submit = async (e: Event) => {
     e.preventDefault()
-    if (!name.trim() || busy) return
+    if (!name.trim() || busy || (code && !folderPath)) return
     setBusy(true)
     try {
       if (project) {
@@ -130,7 +132,7 @@ export function ProjectDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={project ? 'Project settings' : 'New project'}
-      description="Projects group related chats, share instructions, and can optionally link to a folder on disk."
+      description={code ? 'A code project works in a folder on your computer. Chats in it read, edit and run commands there.' : 'Projects group related chats, share instructions, and can optionally link to a folder on disk.'}
     >
       <form onSubmit={submit} class="space-y-4">
         <div>
@@ -160,18 +162,18 @@ export function ProjectDialog({
         )}
 
         <div>
-          <Label class="mb-1.5">Linked folder (optional)</Label>
+          <Label class="mb-1.5">{code ? 'Project folder' : 'Linked folder (optional)'}</Label>
           <div class="flex items-center gap-2">
             <div class="flex min-w-0 flex-1 items-center gap-2 rounded-md border bg-muted/40 px-3 py-1.5 text-[13px]">
               <FolderOpen size={14} class="shrink-0 text-muted-foreground" />
               <span class="truncate text-muted-foreground">
-                {folderPath ?? 'No folder linked. Files stay in Mempengy’s own storage.'}
+                {folderPath ?? (code ? 'Choose the folder this project works in.' : 'No folder linked. Files stay in Mempengy’s own storage.')}
               </span>
             </div>
             <Button type="button" variant="outline" size="sm" onClick={pick}>
               {folderPath ? 'Change…' : 'Link folder…'}
             </Button>
-            {folderPath && (
+            {folderPath && !code && (
               <Button type="button" variant="ghost" size="icon" aria-label="Unlink folder" onClick={() => setFolderPath(null)}>
                 <X size={14} />
               </Button>
@@ -193,7 +195,7 @@ export function ProjectDialog({
           <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button type="submit" disabled={busy || !name.trim()}>
+          <Button type="submit" disabled={busy || !name.trim() || (code && !folderPath)}>
             {project ? 'Save changes' : 'Create project'}
           </Button>
         </div>

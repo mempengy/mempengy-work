@@ -26,6 +26,9 @@ import { PluginManager } from './plugins'
 import { MemoryStore, memoryTools } from './memory'
 import { webTools } from './agent/web-tools'
 import { documentTools } from './agent/doc-tools'
+import { editTools } from './agent/edit-tools'
+import { searchTools } from './agent/search-tools'
+import { SearchService } from './search'
 import { JobManager } from './jobs'
 import { ProjectStore } from './projects'
 import { jobTools } from './agent/job-tools'
@@ -115,9 +118,10 @@ app.whenReady().then(async () => {
   mcpManager = mcp
   jobs = jobMgr
   const rootOfThread = (t: string) => { try { return projects.rootOf(t) } catch { return null } }
+  const searchService = new SearchService()
   const agent = new AgentService({
     resolveModel: (id) => resolveModel(id, settings) as any,
-    tools: () => [...shellTools({ sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox, rootOf: rootOfThread }), ...browserTools(() => browser), ...artifactTools(artifacts, comments, (id) => threads?.resourceThreadId(id) ?? id), ...officeTools(artifacts, (id) => threads?.resourceThreadId(id) ?? id), ...askTools(), ...webTools(undefined, undefined, () => ({ provider: settings.searchProvider, apiKey: settings.getSearchKey(settings.searchProvider), searxngUrl: settings.searxngUrl })), ...documentTools(), ...memoryTools(memory), ...jobTools(jobMgr, rootOfThread, { getSandboxSettings: () => settings.sandbox })],
+    tools: () => [...shellTools({ sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox, rootOf: rootOfThread }), ...browserTools(() => browser), ...artifactTools(artifacts, comments, (id) => threads?.resourceThreadId(id) ?? id), ...officeTools(artifacts, (id) => threads?.resourceThreadId(id) ?? id), ...askTools(), ...webTools(undefined, undefined, () => ({ provider: settings.searchProvider, apiKey: settings.getSearchKey(settings.searchProvider), searxngUrl: settings.searxngUrl })), ...documentTools(), ...searchTools(searchService), ...editTools(), ...memoryTools(memory), ...jobTools(jobMgr, rootOfThread, { getSandboxSettings: () => settings.sandbox })],
     checkpointer: new SqliteSaver(threads.db),
     spillDir: join(dir, 'spill'),
     contextOverrides: () => settings.contextLimits,

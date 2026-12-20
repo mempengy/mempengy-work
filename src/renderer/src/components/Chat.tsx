@@ -1,9 +1,9 @@
-import { ArrowUp, Check, ChevronDown, FileText, Folder, Search, Terminal, GitFork, ListPlus, Paperclip, PanelLeft, PanelRight, Sparkles, Square, X } from 'lucide-preact'
+import { ArrowUp, Check, ChevronDown, FileText, Folder, FolderPlus, Search, Terminal, GitFork, ListPlus, Paperclip, PanelLeft, PanelRight, Sparkles, Square, X } from 'lucide-preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { addFiles, pending, releasePending, removePending } from '@/attachments'
 import { clearQuotes, quotes, removeQuote, splitQuotes, withQuotes } from '@/quotes'
 import { clearQueued, forkThread, queueMessage, queueOf, resumeQueue, rewindTo, sendMessage, stateOf, states, stopRun, unqueue } from '@/agent'
-import { activeId, activeProject, activeWorkspaceId, baseName, draftMode, draftText, moveThread, notice, selectThread, setDraftProject, setDraftText, threads, workspaceTree } from '@/state'
+import { activeId, activeProject, activeWorkspaceId, addCodeProjectFromFolder, appMode, baseName, draftText, moveThread, notice, selectThread, setDraftProject, setDraftText, threads, workspaceTree } from '@/state'
 import { pendingApproval, shouldShowThinking, type Block } from '../../../shared/transcript'
 import type { RewindPreview } from '../../../shared/ipc'
 import { cn } from '@/lib/utils'
@@ -21,18 +21,24 @@ import { QuoteOnSelect } from './chat/QuoteOnSelect'
 import { ThinkingRow } from './chat/ThinkingRow'
 import { AskPanel } from './chat/ask'
 import { RewindDialog } from './chat/RewindDialog'
-import { CHIP, ContextMeter, ModePicker, ModelPicker, PermissionPicker, Setup } from './chat/composer-parts'
+import { CHIP, ContextMeter, ModelPicker, PermissionPicker, Setup } from './chat/composer-parts'
 
 interface Command {
   name: string
   hint: string
 }
 
-const SUGGESTIONS: { icon: typeof Search; label: string; text: string; mode?: ThreadMode }[] = [
-  { icon: Search, label: 'Research a topic', text: 'Research the topic and write a short brief with sources: ' },
-  { icon: FileText, label: 'Write a document', text: 'Write a document about ' },
-  { icon: Terminal, label: 'Work on my code', mode: 'code', text: 'Look through this project and explain how it is structured.' }
-]
+const SUGGESTIONS: Record<ThreadMode, { icon: typeof Search; label: string; text: string }[]> = {
+  work: [
+    { icon: Search, label: 'Research a topic', text: 'Research the topic and write a short brief with sources: ' },
+    { icon: FileText, label: 'Write a document', text: 'Write a document about ' }
+  ],
+  code: [
+    { icon: Search, label: 'Explain this project', text: 'Look through this project and explain how it is structured.' },
+    { icon: Terminal, label: 'Fix a bug', text: 'Find and fix the bug: ' },
+    { icon: FileText, label: 'Write tests', text: 'Write tests for ' }
+  ]
+}
 
 const COMMANDS: Command[] = [{ name: '/compact', hint: 'Summarize earlier messages now to free up space' }]
 
@@ -86,8 +92,11 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
   const typed = draft.startsWith('/') && !/\s/.test(draft) ? draft.toLowerCase() : null
   const matches = typed ? COMMANDS.filter((c) => c.name.startsWith(typed)) : []
   const menuOpen = matches.length > 0 && !running && !blocked
+  // A code chat works in a project folder: until one is chosen, nothing can be sent.
+  const needsFolder = appMode.value === 'code' && !activeProject()?.folderPath
   const submit = () => {
     if (!draft.trim() && !pending.value.length) return
+    if (needsFolder) return void (notice.value = 'Choose a project folder first. A code chat works in a folder on your computer.')
     const cmd = COMMANDS.find((c) => c.name === draft.trim())
     if (cmd) return running || blocked ? undefined : runCommand(cmd)
     follow() // glide down to the new message and keep following the reply
@@ -231,7 +240,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
                       <MenuTrigger asChild>
                         <button class="flex items-center gap-2 rounded-lg border bg-card px-3 py-1.5 text-[13px] text-foreground shadow-xs transition-colors hover:bg-accent">
                           <Folder size={13} class={cn(p?.folderPath ? 'text-primary' : 'text-muted-foreground')} />
-                          <span class="max-w-[220px] truncate">{p ? p.name : 'No project'}</span>
+                          <span class="max-w-[220px] truncate">{p ? p.name : appMode.value === 'code' ? 'Choose a project folder' : 'No project'}</span>
                           {p?.folderPath && baseName(p.folderPath) !== p.name && <span class="text-xs text-muted-foreground">({baseName(p.folderPath)})</span>}
                           <ChevronDown size={13} class="text-muted-foreground" />
                         </button>
@@ -246,22 +255,28 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
                           </MenuItem>
                         ))}
                         <MenuSeparator />
-                        <MenuItem onSelect={() => pickProject(null)}>
-                          <span class="flex-1 truncate">No project</span>
-                          {!p && <Check size={13} class="text-primary" />}
-                        </MenuItem>
+                        {appMode.value === 'code' ? (
+                          <MenuItem onSelect={() => void addCodeProjectFromFolder()}>
+                            <FolderPlus size={13} class="text-muted-foreground" />
+                            <span class="flex-1 truncate">Add project folder…</span>
+                          </MenuItem>
+                        ) : (
+                          <MenuItem onSelect={() => pickProject(null)}>
+                            <span class="flex-1 truncate">No project</span>
+                            {!p && <Check size={13} class="text-primary" />}
+                          </MenuItem>
+                        )}
                       </MenuContent>
                     </Menu>
                   )
                 })()}
               </div>
               <div class="mx-auto mt-5 flex max-w-md flex-wrap justify-center gap-2">
-                {SUGGESTIONS.map((s) => (
+                {SUGGESTIONS[appMode.value].map((s) => (
                   <button
                     key={s.text}
                     class="flex items-center gap-1.5 rounded-full border bg-card px-3 py-1.5 text-xs text-muted-foreground shadow-xs transition-colors hover:bg-accent hover:text-foreground"
                     onClick={() => {
-                      draftMode.value = s.mode ?? 'work'
                       setDraft(s.text)
                       requestAnimationFrame(() => {
                         const el = input.current
@@ -460,7 +475,6 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
                 <Paperclip size={14} />
               </Button>
             </Tip>
-            <ModePicker />
             <ModelPicker />
             <PermissionPicker />
             <div class="ml-auto flex shrink-0 items-center gap-1.5">
@@ -475,7 +489,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
                   <Square size={11} fill="currentColor" />
                 </Button>
               ) : (
-                <Button size="icon" class="rounded-full" disabled={!draft.trim() && !pending.value.length} onClick={submit} aria-label="Send" title={draft.trim() || pending.value.length ? undefined : 'Type a message to send'}>
+                <Button size="icon" class="rounded-full" disabled={(!draft.trim() && !pending.value.length) || needsFolder} onClick={submit} aria-label="Send" title={needsFolder ? 'Choose a project folder to start a code chat' : draft.trim() || pending.value.length ? undefined : 'Type a message to send'}>
                   <ArrowUp size={14} />
                 </Button>
               )}

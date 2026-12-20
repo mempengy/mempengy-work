@@ -6,14 +6,26 @@ export const threadsHandlers = ({ settings, threads, attachments, projects, thre
   ({
     'threads:list': () => threads.list(),
     'threads:search': (_e, query) => threads.search(query),
-    'threads:create': (_e, title, projectId, workspaceId, mode) => threads.create(null, settings.activeModel, title, projectId ?? null, null, workspaceId ?? null, mode === 'code' ? 'code' : 'work'),
-    'threads:move': (_e, id, projectId) => threads.move(id, projectId),
+    // A chat in a project is always in the project's mode, whatever the caller says.
+    'threads:create': (_e, title, projectId, workspaceId, mode) => {
+      const project = projectId ? projects.getProject(projectId) : undefined
+      const m = project?.mode ?? (mode === 'code' ? 'code' : 'work')
+      if (m === 'code' && !project?.folderPath) throw new Error('A code chat needs a project with a linked folder.')
+      return threads.create(null, settings.activeModel, title, projectId ?? null, null, workspaceId ?? null, m)
+    },
+    'threads:move': (_e, id, projectId) => {
+      const to = projectId ? projects.getProject(projectId) : undefined
+      const from = threads.get(id)?.mode
+      if (to && to.mode !== from) throw new Error(`A ${to.mode} project cannot hold a ${from} chat.`)
+      if (from === 'code' && !to) throw new Error('A code chat needs a project with a linked folder.')
+      return threads.move(id, projectId)
+    },
     'threads:moveWorkspace': (_e, id, workspaceId) => threads.moveWorkspace(id, workspaceId),
     'workspaces:list': () => projects.tree(),
     'workspaces:create': (_e, name) => (projects.createWorkspace(name), projects.tree()),
     'workspaces:rename': (_e, id, name) => (projects.renameWorkspace(id, name), projects.tree()),
     'workspaces:delete': (_e, id) => (projects.deleteWorkspace(id), projects.tree()),
-    'projects:create': (_e, workspaceId, name, instructions, folderPath) => (projects.createProject(workspaceId, name, instructions, folderPath), projects.tree()),
+    'projects:create': (_e, workspaceId, name, instructions, folderPath, mode) => (projects.createProject(workspaceId, name, instructions, folderPath, mode === 'code' ? 'code' : 'work'), projects.tree()),
     'projects:update': (_e, id, patch) => (projects.updateProject(id, patch), projects.tree()),
     'projects:delete': (_e, id) => (projects.deleteProject(id), projects.tree()),
     'projects:pickFolder': async (e) => {

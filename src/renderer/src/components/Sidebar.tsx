@@ -1,7 +1,9 @@
 import {
+  Briefcase,
   Check,
   ChevronDown,
   ChevronRight,
+  Code,
   Folder,
   FolderPlus,
   GitFork,
@@ -18,12 +20,14 @@ import {
   Trash2
 } from 'lucide-preact'
 import { useState } from 'preact/hooks'
+import { THREAD_MODES } from '../../../shared/events'
 import type { ProjectInfo, ThreadRow, WorkspaceInfo } from '../../../shared/ipc'
 import {
   activeId,
   appPage,
   activeWorkspaceId,
   ago,
+  appMode,
   collapsedProjects,
   deleteProject,
   deleteWorkspace,
@@ -34,6 +38,7 @@ import {
   removeThread,
   selectThread,
   setActiveWorkspace,
+  setAppMode,
   settingsOpen,
   threads,
   toggleProjectCollapsed,
@@ -218,6 +223,25 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
         <aside class="flex h-full min-w-0 flex-col" style={{ width: effSidebarW() }}>
           <div class="drag h-12 shrink-0" />
           <div class="space-y-2 px-3">
+            <div role="tablist" aria-label="Mode" class="grid grid-cols-2 gap-0.5 rounded-lg bg-muted p-0.5">
+              {THREAD_MODES.map((m) => {
+                const Icon = m.id === 'code' ? Code : Briefcase
+                const on = appMode.value === m.id
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={on}
+                    title={m.hint}
+                    class={cn('flex h-7 items-center justify-center gap-1.5 rounded-md text-[13px] transition-colors', on ? 'bg-background font-medium text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground')}
+                    onClick={() => void setAppMode(m.id)}
+                  >
+                    <Icon size={13} /> {m.label}
+                  </button>
+                )
+              })}
+            </div>
             <Button class="w-full justify-start" variant="outline" onClick={() => void newThread()}>
               <Plus size={14} /> New chat
             </Button>

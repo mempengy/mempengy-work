@@ -3,11 +3,14 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { and, asc, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm'
+import type { ThreadMode } from '../shared/events'
 import type { ProjectInfo, ProjectPatch, WorkspaceInfo, WorkspaceTree } from '../shared/ipc'
 import { orm } from './migrations'
 import { projects, sideChats, threads, workspaces } from './schema'
 
-const toProject = (r: typeof projects.$inferSelect): ProjectInfo => ({ id: r.id, workspaceId: r.workspaceId, name: r.name, instructions: r.instructions, folderPath: r.folderPath, createdAt: r.createdAt })
+const toProject = (r: typeof projects.$inferSelect): ProjectInfo => ({ id: r.id, workspaceId: r.workspaceId, name: r.name, instructions: r.instructions, folderPath: r.folderPath, mode: r.mode, createdAt: r.createdAt })
+/** A coding agent works in a real folder, so a code project cannot exist without one. */
+export const CODE_NEEDS_FOLDER = 'A code project needs a linked folder.'
 const clean = (n: string, fallback: string) => n.trim().slice(0, 80) || fallback
 const firstWorkspaceFirst = [asc(workspaces.createdAt), asc(sql`rowid`)]
 
@@ -60,8 +63,8 @@ export class ProjectStore {
     tx.insert(workspaces).values(w).run()
     return w
   }
-  private insertProject(workspaceId: string, name: string, instructions: string, folderPath: string | null, tx: Pick<typeof this.orm, 'insert'> = this.orm): ProjectInfo {
-    const row = tx.insert(projects).values({ id: randomUUID(), workspaceId, name: clean(name, 'Project'), instructions, folderPath, createdAt: Date.now() }).returning().get()
+  private insertProject(workspaceId: string, name: string, instructions: string, folderPath: string | null, tx: Pick<typeof this.orm, 'insert'> = this.orm, mode: ThreadMode = 'work'): ProjectInfo {
+    const row = tx.insert(projects).values({ id: randomUUID(), workspaceId, name: clean(name, 'Project'), instructions, folderPath, mode, createdAt: Date.now() }).returning().get()
     return toProject(row)
   }
 
@@ -95,14 +98,16 @@ export class ProjectStore {
     this.orm.delete(workspaces).where(eq(workspaces.id, id)).run()
   }
 
-  createProject(workspaceId: string, name: string, instructions = '', folderPath: string | null = null): ProjectInfo {
+  createProject(workspaceId: string, name: string, instructions = '', folderPath: string | null = null, mode: ThreadMode = 'work'): ProjectInfo {
     if (!this.orm.select({ id: workspaces.id }).from(workspaces).where(eq(workspaces.id, workspaceId)).get()) throw new Error('No such workspace.')
-    return this.insertProject(workspaceId, name, instructions, folderPath || null)
+    if (mode === 'code' && !folderPath) throw new Error(CODE_NEEDS_FOLDER)
+    return this.insertProject(workspaceId, name, instructions, folderPath || null, this.orm, mode)
   }
 
   updateProject(id: string, patch: ProjectPatch) {
     const p = this.getProject(id)
     if (!p) throw new Error('No such project.')
+    if (p.mode === 'code' && patch.folderPath !== undefined && !patch.folderPath) throw new Error(CODE_NEEDS_FOLDER)
     const next = {
       name: patch.name !== undefined ? clean(patch.name, p.name) : p.name,
       instructions: patch.instructions ?? p.instructions,
@@ -148,6 +153,8 @@ export class ProjectStore {
   rootOf(threadId: string): string {
     const taskId = this.resourceThreadId(threadId)
     const p = this.projectOf(threadId)
+    const mode = this.orm.select({ mode: threads.mode }).from(threads).where(eq(threads.id, taskId)).get()?.mode
+    if (mode === 'code' && !p?.folderPath) throw new Error('A code chat needs a project with a linked folder. Move it into one.')
     const dir = p?.folderPath ?? (p ? join(this.dataDir, 'projects', p.id, 'files') : join(this.dataDir, 'scratch', taskId))
     if (p?.folderPath) {
       if (!existsSync(dir)) throw new Error(`The folder ${dir} no longer exists. Link another folder in the project's settings.`)

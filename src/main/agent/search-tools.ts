@@ -1,0 +1,66 @@
+import { tool } from 'langchain'
+import { z } from 'zod'
+import type { SearchService } from '../search'
+import { inWorkspace, relativeTo } from './workspace-path'
+
+const errorText = (e: unknown) => `Error: ${e instanceof Error ? e.message : String(e)}`
+
+/** Search the workspace for code: text by regular expression, and files by name. Read-only; paths are confined to the workspace. */
+export function searchTools(search: SearchService) {
+  const scope = (cfg: any, path?: string): { workspace: string; path: string | undefined } => {
+    const workspace = cfg?.configurable?.workspace
+    if (!workspace) throw new Error('This chat has no working folder.')
+    return { workspace, path: path ? relativeTo(workspace, inWorkspace(workspace, path)) : undefined }
+  }
+  return [
+    tool(
+      async (input: { pattern: string; path?: string; glob?: string; ignore_case?: boolean; fixed?: boolean; context?: number; limit?: number }, cfg: any): Promise<string> => {
+        try {
+          const { workspace, path } = scope(cfg, input.path)
+          const backend = await search.backend()
+          const r = await backend.text(workspace, { pattern: input.pattern, path, glob: input.glob, ignoreCase: input.ignore_case, fixed: input.fixed, context: input.context, limit: input.limit })
+          if (!r.matches) return `No matches for ${JSON.stringify(input.pattern)}${path ? ` in ${path}` : ''}.`
+          return `${r.text}\n\n[${r.matches} match${r.matches === 1 ? '' : 'es'}${r.truncated ? ', output truncated: narrow the pattern, path or glob' : ''}]`
+        } catch (e) {
+          return errorText(e)
+        }
+      },
+      {
+        name: 'search',
+        description:
+          'Search file contents in the workspace with a regular expression (ripgrep syntax). It skips .git, node_modules and anything in .gitignore. Returns path:line:text. Use glob to limit files (e.g. "*.ts"), path to limit a folder, context for surrounding lines, fixed for plain text. Prefer this to grep.',
+        schema: z.object({
+          pattern: z.string().min(1).describe('Regular expression, or plain text with fixed: true.'),
+          path: z.string().optional().describe('Folder or file to search, relative to the workspace.'),
+          glob: z.string().optional().describe('Only files matching this glob, e.g. "*.tsx" or "src/**/*.ts".'),
+          ignore_case: z.boolean().optional(),
+          fixed: z.boolean().optional().describe('Match the pattern as literal text.'),
+          context: z.number().int().min(0).max(10).optional().describe('Lines of context around each match.'),
+          limit: z.number().int().min(1).max(1000).optional().describe('Most matching lines to return (default 200).')
+        })
+      }
+    ),
+    tool(
+      async (input: { glob?: string; path?: string; limit?: number }, cfg: any): Promise<string> => {
+        try {
+          const { workspace, path } = scope(cfg, input.path)
+          const backend = await search.backend()
+          const r = await backend.files(workspace, { glob: input.glob, path, limit: input.limit })
+          if (!r.files.length) return 'No files found.'
+          return `${r.files.join('\n')}${r.truncated ? `\n\n[Listing truncated at ${r.files.length} files: narrow the glob or path]` : ''}`
+        } catch (e) {
+          return errorText(e)
+        }
+      },
+      {
+        name: 'find_files',
+        description: 'List files in the workspace by glob (e.g. "**/*.test.ts" or "package.json"), skipping .git, node_modules and anything in .gitignore. Paths are relative to the workspace.',
+        schema: z.object({
+          glob: z.string().optional().describe('Glob to match file paths. Omit to list everything (capped).'),
+          path: z.string().optional().describe('Folder to list, relative to the workspace.'),
+          limit: z.number().int().min(1).max(500).optional()
+        })
+      }
+    )
+  ]
+}
