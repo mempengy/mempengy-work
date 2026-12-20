@@ -22,6 +22,15 @@ export function saveProject(workspace: string | null, content: string) {
   writeFileSync(join(workspace, PROJECT_FILE), content.endsWith('\n') || !content ? content : content + '\n')
 }
 
+/** Who the agent is and who it talks to. Empty when nothing differs from the defaults. */
+export function profileBlock(p: { personaName: string; tone: string; userName: string }): string {
+  const parts: string[] = []
+  if (p.personaName.trim() && p.personaName.trim() !== 'Pengy') parts.push(`Your name is ${p.personaName.trim()}. Use it when you refer to yourself.`)
+  if (p.tone.trim()) parts.push(`Tone of voice for your chat replies: ${p.tone.trim()}. This shapes how you talk to the user; keep documents, code, commit messages and tool inputs neutral unless the user asks otherwise.`)
+  if (p.userName.trim()) parts.push(`The user's name is ${p.userName.trim()}. Use it naturally and sparingly, not in every message. This is authoritative; do not save it with memory_save.`)
+  return parts.length ? `<persona>\n${parts.join('\n')}\n</persona>` : ''
+}
+
 /** The extra part of the system prompt: your standing instructions, then the folder's. Empty when there are none. */
 export function instructionBlock(global: string, project: string): string {
   const parts: string[] = []

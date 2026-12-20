@@ -110,7 +110,7 @@ app.whenReady().then(async () => {
     spillDir: join(dir, 'spill'),
     contextOverrides: () => settings.contextLimits,
     externalTools: () => mcp.tools(),
-    personal: { instructions: () => settings.instructions, memory: () => memory.block(), skillSources: () => skills.sources(), userSkillsDir: skills.userDir, pluginsDir: plugins.installedRoot },
+    personal: { instructions: () => settings.instructions, profile: () => settings.profile, memory: () => memory.block(), skillSources: () => skills.sources(), userSkillsDir: skills.userDir, pluginsDir: plugins.installedRoot },
     variantOf: (m) => settings.variantOf(m)
   })
 

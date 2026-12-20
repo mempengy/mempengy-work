@@ -1,5 +1,5 @@
 // A stand-in for the Electron backend, so the UI runs in a plain browser tab (design work, previews). Never loaded inside Electron.
-import type { Channel, ModelEntry, ProjectInfo, ProjectPatch, ProviderId, PublicSettings, SideChatInfo, SideChatSource, ThreadRow, WorkspaceTree } from '../../../shared/ipc'
+import type { Channel, ModelEntry, Profile, ProjectInfo, ProjectPatch, ProviderId, PublicSettings, SideChatInfo, SideChatSource, ThreadRow, WorkspaceTree } from '../../../shared/ipc'
 import { PROVIDERS } from '../../../shared/ipc'
 import { threads as mockThreads } from './mock'
 import { fakeAnswer, fakeItems, fakeSnapshot, fakeQueue, fakeResume, fakeSend, fakeStop } from './fakeAgent'
@@ -22,6 +22,7 @@ const fakeSettings: PublicSettings = {
   sandboxLabel: 'macOS Seatbelt',
   search: { provider: 'duckduckgo', searxngUrl: '', keys: { duckduckgo: false, brave: false, tavily: false, exa: false, searxng: false } },
   instructions: '',
+  profile: { personaName: 'Pengy', tone: '', userName: '' },
   encryptionAvailable: true
 }
 const FAKE_PLUGINS = [
@@ -196,6 +197,7 @@ export async function fake(ch: Channel, args: unknown[]): Promise<any> {
     case 'memory:list': return fakeMemory
     case 'memory:remove': fakeMemory = fakeMemory.filter((n) => n.id !== args[0]); return fakeMemory
     case 'memory:clear': fakeMemory = []; return fakeMemory
+    case 'profile:set': { const p = args[0] as Partial<Profile>; s.profile = { ...s.profile, ...p, personaName: (p.personaName ?? s.profile.personaName).trim() || 'Pengy' }; return { ...s } }
     case 'instructions:setGlobal': s.instructions = args[0] as string; return { ...s }
     case 'instructions:project': return { ...fakeProjectMd }
     case 'instructions:saveProject': fakeProjectMd = { ...fakeProjectMd, exists: true, content: args[0] as string }; return { ...fakeProjectMd }

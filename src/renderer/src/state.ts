@@ -15,7 +15,7 @@ export const draftText = signal<string>(store.get('pengy.draftText') ?? '')
 export const draftProjectId = signal<string | null>(store.get('pengy.draftProjectId'))
 export const collapsedProjects = signal<Record<string, boolean>>(store.json('pengy.collapsedProjects', {}))
 export const settingsOpen = signal(false)
-export const settingsTab = signal<'providers' | 'models' | 'plugins' | 'connectors' | 'skills' | 'memory' | 'instructions' | 'advanced'>('providers')
+export const settingsTab = signal<'providers' | 'models' | 'plugins' | 'connectors' | 'skills' | 'memory' | 'profile' | 'instructions' | 'advanced'>('providers')
 export const appPage = signal<'chat' | 'plugins'>('chat')
 export const pluginSection = signal<'discover' | 'installed' | 'connectors' | 'skills'>('discover')
 

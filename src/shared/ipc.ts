@@ -71,6 +71,8 @@ export interface PublicSettings {
   search: SearchSettings
   /** Standing instructions that apply to every chat. */
   instructions: string
+  /** Who the agent is called, how it talks, and what to call the user. */
+  profile: Profile
   encryptionAvailable: boolean
 }
 
@@ -146,6 +148,10 @@ export interface PluginPreview { key: string; name: string; displayName?: string
 
 export interface ProjectInstructions { path: string; exists: boolean; content: string }
 
+export interface Profile { personaName: string; tone: string; userName: string }
+export const DEFAULT_PERSONA = 'Pengy'
+export const PROFILE_LIMITS = { name: 40, tone: 500 } as const
+
 /** The renderer may change the active model and modes; model lists come from the providers and are never edited here. */
 export type SettingsPatch = Partial<Pick<PublicSettings, 'activeModel' | 'permissionMode' | 'sandbox'>>
 
@@ -190,6 +196,7 @@ export interface IpcInvoke {
   'memory:list': () => MemoryNote[]
   'memory:remove': (id: number) => MemoryNote[]
   'memory:clear': () => MemoryNote[]
+  'profile:set': (patch: Partial<Profile>) => PublicSettings
   'instructions:setGlobal': (text: string) => PublicSettings
   'instructions:project': () => ProjectInstructions | null
   'instructions:saveProject': (content: string) => ProjectInstructions | null

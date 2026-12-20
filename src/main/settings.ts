@@ -2,8 +2,8 @@ import { mkdirSync, readFileSync, writeFileSync, existsSync, renameSync } from '
 import { randomBytes } from 'node:crypto'
 import { Changed } from './changes'
 import { join } from 'node:path'
-import type { CustomProvider, ModelEntry, ProviderId, PublicSettings, SearchProviderId, SettingsPatch } from '../shared/ipc'
-import { PROVIDERS, SEARCH_PROVIDERS } from '../shared/ipc'
+import type { CustomProvider, ModelEntry, Profile, ProviderId, PublicSettings, SearchProviderId, SettingsPatch } from '../shared/ipc'
+import { DEFAULT_PERSONA, PROFILE_LIMITS, PROVIDERS, SEARCH_PROVIDERS } from '../shared/ipc'
 import type { PermissionMode, SandboxConfig } from '../shared/events'
 import { readJson, writeAtomic } from './json-file'
 
@@ -31,6 +31,7 @@ interface Stored {
   searchProvider: SearchProviderId
   searxngUrl: string
   instructions: string
+  profile: Profile
   /** Skill ids ("user:name" / "project:name") the user switched off. */
   disabledSkills: string[]
 }
@@ -49,6 +50,7 @@ const DEFAULTS: Stored = {
   searchProvider: 'duckduckgo',
   searxngUrl: '',
   instructions: '',
+  profile: { personaName: DEFAULT_PERSONA, tone: '', userName: '' },
   disabledSkills: []
 }
 
@@ -69,7 +71,7 @@ export class Settings {
     this.sFile = join(dir, 'settings.json')
     this.kFile = join(dir, 'secrets.json')
     const raw = readJson<Partial<Stored>>(this.sFile, {})
-    this.data = { ...DEFAULTS, ...raw, sandbox: { ...DEFAULTS.sandbox, ...(raw.sandbox ?? {}) } }
+    this.data = { ...DEFAULTS, ...raw, sandbox: { ...DEFAULTS.sandbox, ...(raw.sandbox ?? {}) }, profile: { ...DEFAULTS.profile, ...(raw.profile ?? {}) } }
     this.secrets = readJson(this.kFile, {})
     this.normalize()
   }
@@ -219,6 +221,24 @@ export class Settings {
   setInstructions(text: string) {
     if (text.length > 20_000) throw new Error('Keep it under 20,000 characters.')
     this.data.instructions = text
+    this.save()
+    return this.public()
+  }
+  get profile(): Profile {
+    return this.data.profile
+  }
+  /** Values are trimmed; a blank persona name goes back to the default. */
+  setProfile(patch: Partial<Profile>) {
+    const p = { ...this.data.profile }
+    const take = (v: unknown, max: number, label: string) => {
+      const t = typeof v === 'string' ? v.trim() : ''
+      if (t.length > max) throw new Error(`${label} must be ${max} characters or fewer.`)
+      return t
+    }
+    if (patch.personaName !== undefined) p.personaName = take(patch.personaName, PROFILE_LIMITS.name, 'The name') || DEFAULT_PERSONA
+    if (patch.tone !== undefined) p.tone = take(patch.tone, PROFILE_LIMITS.tone, 'The tone of voice')
+    if (patch.userName !== undefined) p.userName = take(patch.userName, PROFILE_LIMITS.name, 'Your name')
+    this.data.profile = p
     this.save()
     return this.public()
   }

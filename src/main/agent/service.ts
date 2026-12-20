@@ -4,8 +4,9 @@ import { initChatModel } from 'langchain/chat_models/universal'
 import { DatabaseSync } from 'node:sqlite'
 import { migrateDatabase } from '../migrations'
 import type { AskAnswer, Decision, RunOptions } from '../../shared/events'
+import type { Profile } from '../../shared/ipc'
 import { cleanTitle } from '../../shared/title'
-import { instructionBlock, readProject } from '../instructions'
+import { instructionBlock, profileBlock, readProject } from '../instructions'
 import { agentKey } from './agent-key'
 import { buildAgent, type BuiltAgent } from './agent-factory'
 import { SqliteSaver, type ThreadCheckpointer } from './checkpointer'
@@ -29,7 +30,7 @@ export interface AgentDeps {
   /** Context window overrides by "provider:model". */
   contextOverrides?: () => Record<string, number>
   /** The user's own additions: standing instructions, memory, and where the enabled skills are. */
-  personal?: { instructions: () => string; memory?: () => string; skillSources: () => string[]; userSkillsDir: string; pluginsDir?: string }
+  personal?: { instructions: () => string; profile?: () => Profile; memory?: () => string; skillSources: () => string[]; userSkillsDir: string; pluginsDir?: string }
   /** The chosen variant (reasoning effort etc.) per "provider:model"; part of what a model behaves like. */
   variantOf?: (model: string) => string
 }
@@ -153,7 +154,8 @@ export class AgentService {
     const externalTools = await this.d.externalTools().catch(() => [] as any[])
     // Instructions and skills are part of what the agent is built from: when they change, so does the key.
     const memory = this.d.personal?.memory?.() ?? ''
-    const instructions = [instructionBlock(this.d.personal?.instructions() ?? '', [o.instructions, readProject(o.workspace)?.content].filter(Boolean).join('\n\n')), memory].filter(Boolean).join('\n\n')
+    const profile = this.d.personal?.profile ? profileBlock(this.d.personal.profile()) : ''
+    const instructions = [profile, instructionBlock(this.d.personal?.instructions() ?? '', [o.instructions, readProject(o.workspace)?.content].filter(Boolean).join('\n\n')), memory].filter(Boolean).join('\n\n')
     const skillSources = this.d.personal?.skillSources() ?? []
     const key = agentKey({ workspace: o.workspace, model: o.model, variant: this.d.variantOf(o.model), contextLimit: limit, permission, sandbox, externalTools: externalTools.map((t) => t.name as string), instructions, skillSources })
     let built = this.agents.get(key)
