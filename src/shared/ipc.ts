@@ -98,6 +98,8 @@ export interface ThreadRow {
   mode: ThreadMode
   /** Plan mode is on: nothing can be changed until the user approves the agent's plan. */
   plan: boolean
+  /** What the agent may do without asking in this chat; null follows the default in settings. */
+  permission: PermissionMode | null
   updatedAt: number
 }
 
@@ -266,8 +268,9 @@ export interface IpcInvoke {
   'comments:delete': (threadId: string, id: number) => void
   'threads:list': () => ThreadRow[]
   'threads:search': (query: string) => ContentHit[]
-  'threads:create': (title?: string, projectId?: string | null, workspaceId?: string | null, mode?: ThreadMode, deferCodeProject?: boolean) => ThreadRow
+  'threads:create': (title?: string, projectId?: string | null, workspaceId?: string | null, mode?: ThreadMode, deferCodeProject?: boolean, permission?: PermissionMode) => ThreadRow
   'threads:setPlan': (id: string, on: boolean) => void
+  'threads:setPermission': (id: string, permission: PermissionMode) => void
   'threads:move': (id: string, projectId: string | null) => void
   'threads:moveWorkspace': (id: string, workspaceId: string | null) => void
   'workspaces:list': () => WorkspaceTree

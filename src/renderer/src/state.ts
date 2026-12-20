@@ -1,5 +1,5 @@
 import { signal } from '@preact/signals'
-import type { ThreadMode } from '../../shared/events'
+import type { PermissionMode, ThreadMode } from '../../shared/events'
 import type { Channel, IpcInvoke, ModelEntry, ProjectInfo, ProjectPatch, ProviderId, PublicSettings, SideChatInfo, SideChatSource, ThreadRow, WorkspaceTree } from '../../shared/ipc'
 import { PROVIDERS } from '../../shared/ipc'
 import { api } from './api'
@@ -67,6 +67,14 @@ export async function setPlanMode(id: string, on: boolean) {
   await guarded(api.threads.setPlan(id, on))
   await refreshThreads()
 }
+/** Sets what the agent may do without asking in one chat. Applies from the next message. */
+export async function setThreadPermission(id: string, permission: PermissionMode) {
+  await guarded(api.threads.setPermission(id, permission))
+  await refreshThreads()
+}
+
+/** The mode in force for the open chat; on the new-chat page, the default a new chat starts with. */
+export const effectivePermission = (): PermissionMode => activeThread()?.permission ?? settings.value?.permissionMode ?? 'ask'
 export const activeProject = () => projectById(activeId.value ? activeThread()?.projectId : draftProjectId.value)
 
 export function setDraftText(text: string) {

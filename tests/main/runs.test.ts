@@ -12,9 +12,11 @@ function setup(script: (n: number, emit: (e: AgentEvent) => void) => void = (_n,
   const sessions = new SessionStore(threads)
   const id = threads.create(null, model).id
   const calls: string[] = []
+  const permissions: unknown[] = []
   let sends = 0
   const agent = {
-    send: async (_o: unknown, content: unknown, emit: (e: AgentEvent) => void) => {
+    send: async (o: unknown, content: unknown, emit: (e: AgentEvent) => void) => {
+      permissions.push((o as { permission?: unknown }).permission)
       calls.push(`send:${typeof content === 'string' ? content : '[parts]'}`)
       script(++sends, emit)
     },
@@ -44,7 +46,7 @@ function setup(script: (n: number, emit: (e: AgentEvent) => void) => void = (_n,
     tracker: { snapshot: (_t, _r, p) => void snapshots.push(p) },
     snapshots: { track: async () => null, diff: async () => ({ files: [], additions: 0, deletions: 0, truncated: false }) }
   }
-  return { runs: new RunCoordinator(deps), threads, sessions, id, calls, settings, snapshots, deps }
+  return { runs: new RunCoordinator(deps), threads, sessions, id, calls, settings, snapshots, deps, permissions }
 }
 
 test('a message is recorded, the run streams into the chat, and the chat ends idle', async () => {
@@ -172,4 +174,18 @@ test('a turn that changed nothing shows no summary', async () => {
   runs.start(id, 'go')
   await tick(); await tick(); await tick(); await tick()
   assert.ok(!sessions.snapshot(id).state.blocks.some((b) => b.kind === 'changes'))
+})
+
+test('a chat runs with its own permission mode; one without follows the default in settings', async () => {
+  const { runs, threads, id, permissions, settings } = setup()
+  settings.permissionMode = 'edits' as never
+  runs.start(id, 'one', [])
+  await tick()
+  threads.setPermission(id, 'auto')
+  runs.start(id, 'two', [])
+  await tick()
+  assert.deepEqual(permissions, ['edits', 'auto'])
+  const other = threads.create(null, 'p:m', 'x', null, null, null, 'work', 'ask').id
+  assert.equal(threads.get(other)?.permission, 'ask')
+  assert.equal(threads.clone(id).permission, 'auto')
 })

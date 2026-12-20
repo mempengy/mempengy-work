@@ -1,7 +1,10 @@
 import { BrowserWindow, dialog } from 'electron'
 import { writeFileSync } from 'node:fs'
 import { exportFileName, threadToMarkdown } from '../../shared/export'
+import { PERMISSION_MODES, type PermissionMode } from '../../shared/events'
 import type { Deps, Handlers } from './types'
+
+const PERMISSIONS: string[] = PERMISSION_MODES.map((m) => m.id)
 
 /** The `threads` channels. */
 export const threadsHandlers = ({ settings, threads, attachments, projects, threadService }: Deps) =>
@@ -9,14 +12,18 @@ export const threadsHandlers = ({ settings, threads, attachments, projects, thre
     'threads:list': () => threads.list(),
     'threads:search': (_e, query) => threads.search(query),
     // A chat in a project is always in the project's mode, whatever the caller says.
-    'threads:create': (_e, title, projectId, workspaceId, mode, deferCodeProject) => {
+    'threads:create': (_e, title, projectId, workspaceId, mode, deferCodeProject, permission) => {
       const project = projectId ? projects.getProject(projectId) : undefined
       const m = project?.mode ?? (mode === 'code' ? 'code' : 'work')
       // A new-chat draft may opt in to a brief projectless state while its folder-backed project is created.
       if (m === 'code' && !project?.folderPath && !deferCodeProject) throw new Error('A code chat needs a project with a linked folder.')
-      return threads.create(null, settings.activeModel, title, projectId ?? null, null, workspaceId ?? null, m)
+      return threads.create(null, settings.activeModel, title, projectId ?? null, null, workspaceId ?? null, m, PERMISSIONS.includes(permission as PermissionMode) ? (permission as PermissionMode) : settings.permissionMode)
     },
     'threads:setPlan': (_e, id, on) => threads.setPlan(id, !!on),
+    'threads:setPermission': (_e, id, permission) => {
+      if (!PERMISSIONS.includes(permission)) throw new Error('Unknown permission mode.')
+      threads.setPermission(id, permission)
+    },
     'threads:move': (_e, id, projectId) => {
       const to = projectId ? projects.getProject(projectId) : undefined
       const from = threads.get(id)?.mode

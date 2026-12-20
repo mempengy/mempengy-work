@@ -1,6 +1,6 @@
 // A stand-in for the Electron backend, so the UI runs in a plain browser tab (design work, previews). Never loaded inside Electron.
 import { FIXTURE_BLANK_PPTX, FIXTURE_XLSX } from './fixture-xlsx'
-import type { ThreadMode } from '../../../shared/events'
+import type { PermissionMode, ThreadMode } from '../../../shared/events'
 import type { Channel, ModelEntry, Profile, ProjectInfo, ProjectPatch, ProviderId, PublicSettings, SideChatInfo, SideChatSource, ThreadRow, WorkspaceTree } from '../../../shared/ipc'
 import { PROVIDERS } from '../../../shared/ipc'
 import { threads as mockThreads } from './mock'
@@ -67,7 +67,7 @@ let fakeTree: WorkspaceTree = {
     { id: 'proj-notes', workspaceId: 'ws-personal', name: 'Research notes', instructions: 'Keep summaries concise.', folderPath: null, mode: 'work', allowedCommands: [], createdAt: Date.now() - 43_200_000 }
   ]
 }
-let fakeThreads: ThreadRow[] = mockThreads.map((t, i) => ({ id: t.id, title: t.title, workspace: fakeSettings.workspace, workspaceId: 'ws-personal', projectId: /refactor|fix|test/i.test(t.title) ? 'proj-demo' : i === 0 ? 'proj-notes' : null, model: fakeSettings.activeModel, mode: (/refactor|fix|test/i.test(t.title) ? 'code' : 'work') as ThreadMode, plan: false, updatedAt: Date.now() - i * 3_600_000 }))
+let fakeThreads: ThreadRow[] = mockThreads.map((t, i) => ({ id: t.id, title: t.title, workspace: fakeSettings.workspace, workspaceId: 'ws-personal', projectId: /refactor|fix|test/i.test(t.title) ? 'proj-demo' : i === 0 ? 'proj-notes' : null, model: fakeSettings.activeModel, mode: (/refactor|fix|test/i.test(t.title) ? 'code' : 'work') as ThreadMode, plan: false, permission: null, updatedAt: Date.now() - i * 3_600_000 }))
 const fakeSideChats = new Map<string, SideChatInfo[]>()
 
 const FAKE_MODELS: Partial<Record<ProviderId, string[]>> = { anthropic: ['claude-opus-5-5', 'claude-sonnet-5-5'], 'opencode-go': ['glm-5.3', 'deepseek-v4-pro'], opencode: ['big-pickle'] }
@@ -264,7 +264,7 @@ export async function fake(ch: Channel, args: unknown[]): Promise<any> {
         return it && it.kind === 'user' ? [{ threadId: t.id, snippet: it.text.slice(0, 120) }] : []
       })
     }
-    case 'threads:create': { const pid = (args[1] as string | null | undefined) ?? null; const proj = fakeTree.projects.find((p) => p.id === pid); const t: ThreadRow = { id: crypto.randomUUID(), title: (args[0] as string) ?? 'New chat', workspace: proj?.folderPath ?? null, workspaceId: proj?.workspaceId ?? (args[2] as string | null) ?? null, projectId: pid, model: s.activeModel, mode: proj?.mode ?? (args[3] as ThreadMode | undefined) ?? 'work', plan: false, updatedAt: Date.now() }; fakeThreads = [t, ...fakeThreads]; return t }
+    case 'threads:create': { const pid = (args[1] as string | null | undefined) ?? null; const proj = fakeTree.projects.find((p) => p.id === pid); const t: ThreadRow = { id: crypto.randomUUID(), title: (args[0] as string) ?? 'New chat', workspace: proj?.folderPath ?? null, workspaceId: proj?.workspaceId ?? (args[2] as string | null) ?? null, projectId: pid, model: s.activeModel, mode: proj?.mode ?? (args[3] as ThreadMode | undefined) ?? 'work', plan: false, permission: (args[5] as PermissionMode | undefined) ?? s.permissionMode, updatedAt: Date.now() }; fakeThreads = [t, ...fakeThreads]; return t }
     case 'threads:move': fakeThreads = fakeThreads.map((t) => (t.id === args[0] ? { ...t, projectId: (args[1] as string | null) ?? null, workspaceId: fakeTree.projects.find((p) => p.id === (args[1] as string | null))?.workspaceId ?? t.workspaceId } : t)); return
     case 'threads:moveWorkspace': fakeThreads = fakeThreads.map((t) => (t.id === args[0] ? { ...t, workspaceId: (args[1] as string | null) ?? null, projectId: null } : t)); return
     case 'workspaces:list': return { workspaces: [...fakeTree.workspaces], projects: [...fakeTree.projects] }
@@ -284,6 +284,7 @@ export async function fake(ch: Channel, args: unknown[]): Promise<any> {
     case 'projects:delete': fakeThreads = fakeThreads.map((t) => (t.projectId === args[0] ? { ...t, projectId: null } : t)); fakeTree = { ...fakeTree, projects: fakeTree.projects.filter((p) => p.id !== args[0]) }; return { workspaces: [...fakeTree.workspaces], projects: [...fakeTree.projects] }
     case 'projects:pickFolder': return '/Users/demo/new-project'
     case 'projects:activate': { const p = fakeTree.projects.find((x) => x.id === args[0]); s.workspace = p?.folderPath ?? null; return { ...s } }
+    case 'threads:setPermission': fakeThreads = fakeThreads.map((t) => (t.id === args[0] ? { ...t, permission: args[1] as PermissionMode } : t)); return
     case 'threads:setPlan': fakeThreads = fakeThreads.map((t) => (t.id === args[0] ? { ...t, plan: !!args[1] } : t)); return
     case 'threads:rename': fakeThreads = fakeThreads.map((t) => (t.id === args[0] ? { ...t, title: args[1] as string } : t)); return
     case 'threads:delete': {

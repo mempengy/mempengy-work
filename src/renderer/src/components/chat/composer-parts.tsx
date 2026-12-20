@@ -1,7 +1,7 @@
 import { Check, ChevronDown, ClipboardList, Info, Shield, TriangleAlert } from 'lucide-preact'
-import { PERMISSION_MODES } from '../../../../shared/events'
+import { PERMISSION_MODES, type PermissionMode } from '../../../../shared/events'
 import { summarize } from '../../../../shared/policy'
-import { activeThread, appMode, draftPlan, setPlanMode, settings, settingsOpen, settingsTab, updateSettings } from '@/state'
+import { activeThread, appMode, draftPlan, effectivePermission, setPlanMode, setThreadPermission, settings, settingsOpen, settingsTab, updateSettings } from '@/state'
 import { cn } from '@/lib/utils'
 import { Button } from '../ui/button'
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '../ui/menu'
@@ -72,30 +72,34 @@ export function PlanToggle() {
 export function PermissionPicker() {
   const s = settings.value
   if (!s) return null
-  const cur = PERMISSION_MODES.find((m) => m.id === s.permissionMode) ?? PERMISSION_MODES[0]
+  const t = activeThread()
+  const current = effectivePermission()
+  // In a chat the choice belongs to that chat; on the new-chat page it is the default the next chat starts with.
+  const setPermissionFor = (m: PermissionMode) => (t ? void setThreadPermission(t.id, m) : void updateSettings({ permissionMode: m }))
+  const cur = PERMISSION_MODES.find((m) => m.id === current) ?? PERMISSION_MODES[0]
   return (
     <Menu>
       <MenuTrigger asChild>
-        <Button variant="ghost" size="sm" aria-label={`Permissions: ${cur.label}`} title={cur.label} class={cn('min-w-0 shrink', s.permissionMode === 'auto' && 'text-warning hover:text-warning')}>
-          {s.permissionMode === 'auto' ? <TriangleAlert size={12} class="shrink-0" /> : <Shield size={12} class="hidden shrink-0 @max-md:block" />}
+        <Button variant="ghost" size="sm" aria-label={`Permissions: ${cur.label}`} title={cur.label} class={cn('min-w-0 shrink', current === 'auto' && 'text-warning hover:text-warning')}>
+          {current === 'auto' ? <TriangleAlert size={12} class="shrink-0" /> : <Shield size={12} class="hidden shrink-0 @max-md:block" />}
           <span class="truncate @max-md:hidden">{cur.label}</span> <ChevronDown size={12} class="shrink-0" />
         </Button>
       </MenuTrigger>
       <MenuContent side="top" class="w-72">
-        <MenuLabel>When Mempengy wants to act</MenuLabel>
+        <MenuLabel>{t ? 'When Mempengy wants to act in this chat' : 'When Mempengy wants to act in new chats'}</MenuLabel>
         {PERMISSION_MODES.map((m) => (
-          <MenuItem key={m.id} onSelect={() => updateSettings({ permissionMode: m.id })} class="items-start">
+          <MenuItem key={m.id} onSelect={() => setPermissionFor(m.id)} class="items-start">
             <div class="min-w-0 flex-1">
               <div class={cn('font-medium', m.id === 'auto' && 'text-warning')}>{m.label}</div>
               <div class="text-xs text-muted-foreground">{m.hint}</div>
             </div>
-            {m.id === s.permissionMode && <Check size={13} class="mt-0.5 text-primary" />}
+            {m.id === current && <Check size={13} class="mt-0.5 text-primary" />}
           </MenuItem>
         ))}
         <MenuSeparator />
         <div class="space-y-0.5 px-2 py-1.5 text-xs">
-          {summarize(s.permissionMode).map((r) => {
-            const asks = r.status === 'asks' || (r.status === 'mixed' && s.permissionMode === 'ask')
+          {summarize(current).map((r) => {
+            const asks = r.status === 'asks' || (r.status === 'mixed' && current === 'ask')
             return (
               <div key={r.label} class="flex justify-between gap-3">
                 <span class="min-w-0 text-muted-foreground">
@@ -108,7 +112,7 @@ export function PermissionPicker() {
           })}
         </div>
         <MenuSeparator />
-        <div class={cn('px-2 py-1.5 text-xs', !s.sandbox.enabled && s.permissionMode === 'auto' ? 'text-warning' : 'text-muted-foreground')}>
+        <div class={cn('px-2 py-1.5 text-xs', !s.sandbox.enabled && current === 'auto' ? 'text-warning' : 'text-muted-foreground')}>
           {s.sandbox.enabled ? (s.sandbox.network ? 'Commands run in a sandbox with internet access.' : (s.sandbox.registries ? 'Commands run in a sandbox with no internet except package registries.' : 'Commands run in a sandbox with no internet.')) : 'The sandbox is off. You can turn it on in Settings, under Advanced.'}{' '}
           Changes take effect on your next message.
         </div>

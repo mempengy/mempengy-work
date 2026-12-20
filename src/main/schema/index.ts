@@ -1,4 +1,4 @@
-import type { ThreadMode } from '../../shared/events'
+import type { PermissionMode, ThreadMode } from '../../shared/events'
 import { index, integer, primaryKey, sqliteTable, text, blob, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core'
 
 /** The one description of the database. Change it here, run `npm run db:generate`, and commit the SQL it writes to `drizzle/`. */
@@ -35,7 +35,9 @@ export const threads = sqliteTable('threads', {
   /** 'work' (documents and artifacts) or 'code' (a coding agent); fixed when the chat is created. */
   mode: text().$type<ThreadMode>().notNull().default('work'),
   /** Plan mode: the agent may look but not change anything until the user approves its plan. */
-  plan: integer({ mode: 'boolean' }).notNull().default(false)
+  plan: integer({ mode: 'boolean' }).notNull().default(false),
+  /** What the agent may do without asking, for this chat. Null (chats from before this existed) follows the default in settings. */
+  permission: text().$type<PermissionMode>()
 })
 
 export const items = sqliteTable(

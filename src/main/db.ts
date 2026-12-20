@@ -2,7 +2,7 @@ import { splitQuotes } from '../shared/quotes'
 import { provisionalTitle } from '../shared/title'
 import { DatabaseSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
-import type { AgentEvent, ThreadMode } from '../shared/events'
+import type { AgentEvent, PermissionMode, ThreadMode } from '../shared/events'
 import type { Attachment } from '../shared/attachments'
 import type { Queue } from '../shared/queue'
 import { HIT_END, HIT_START } from '../shared/search'
@@ -22,6 +22,7 @@ const threadRow = {
   model: threads.model,
   mode: threads.mode,
   plan: threads.plan,
+  permission: threads.permission,
   updatedAt: threads.updatedAt
 }
 
@@ -112,11 +113,11 @@ export class ThreadStore {
     return this.orm.select(threadRow).from(threads).where(eq(threads.id, id)).get() ?? null
   }
 
-  create(workspace: string | null, model: string, title = 'New chat', projectId: string | null = null, parentId: string | null = null, workspaceId: string | null = null, mode: ThreadMode = 'work'): ThreadRow {
+  create(workspace: string | null, model: string, title = 'New chat', projectId: string | null = null, parentId: string | null = null, workspaceId: string | null = null, mode: ThreadMode = 'work', permission: PermissionMode | null = null): ThreadRow {
     const now = Date.now()
     const id = randomUUID()
-    this.orm.insert(threads).values({ id, title, workspace, workspaceId, projectId, parentThreadId: parentId, model, mode, createdAt: now, updatedAt: now }).run()
-    return { id, title, workspace, workspaceId, projectId, parentId, model, mode, plan: false, updatedAt: now }
+    this.orm.insert(threads).values({ id, title, workspace, workspaceId, projectId, parentThreadId: parentId, model, mode, permission, createdAt: now, updatedAt: now }).run()
+    return { id, title, workspace, workspaceId, projectId, parentId, model, mode, plan: false, permission, updatedAt: now }
   }
 
   move(id: string, projectId: string | null) {
@@ -130,6 +131,10 @@ export class ThreadStore {
 
   setPlan(id: string, on: boolean) {
     this.orm.update(threads).set({ plan: on }).where(eq(threads.id, id)).run()
+  }
+
+  setPermission(id: string, permission: PermissionMode) {
+    this.orm.update(threads).set({ permission }).where(eq(threads.id, id)).run()
   }
 
   setModel(id: string, model: string) {
@@ -242,7 +247,7 @@ export class ThreadStore {
     const src = this.get(sourceId)
     if (!src) throw new Error('Conversation not found.')
     const forkTitle = title ?? (src.title.endsWith(' (fork)') ? src.title : `${src.title} (fork)`)
-    const row = this.create(src.workspace, src.model, forkTitle, src.projectId, sourceId, src.workspaceId, src.mode)
+    const row = this.create(src.workspace, src.model, forkTitle, src.projectId, sourceId, src.workspaceId, src.mode, src.permission)
     const source = !copyTranscript ? [] : this.orm
       .select({ kind: items.kind, json: items.json, at: items.at })
       .from(items)

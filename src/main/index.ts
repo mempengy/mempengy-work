@@ -132,7 +132,7 @@ app.whenReady().then(async () => {
   const startWorker = (parent: string, name: string, wt: { branch: string; path: string; baseCommit: string; deps: boolean }, task: string): string => {
     const p = threads!.get(parent)
     if (!p) throw new Error('The chat that started this worker is gone.')
-    const child = threads!.create(null, settings.activeModel, `Worker · ${name}`, p.projectId, parent, p.workspaceId, 'code')
+    const child = threads!.create(null, settings.activeModel, `Worker · ${name}`, p.projectId, parent, p.workspaceId, 'code', p.permission ?? settings.permissionMode)
     workers.register({ threadId: child.id, parentThreadId: parent, name, branch: wt.branch, path: wt.path, baseCommit: wt.baseCommit })
     runs.start(child.id, workerBrief(name, wt.branch, task, wt.deps))
     return child.id
