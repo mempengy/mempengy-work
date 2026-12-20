@@ -1,0 +1,55 @@
+import { createMiddleware, ToolMessage } from 'langchain'
+import { describeDiagnostics, diagnosticsPlan } from '../diagnostics'
+import { scrubbedEnv, type ExecResult, type SandboxSettings } from '../sandbox'
+import { inWorkspace, relativeTo } from './workspace-path'
+
+const EDIT_TOOLS = new Set(['write_file', 'edit_file', 'multi_edit'])
+const TIMEOUT_SEC = 25
+/** A project whose check takes longer than this is left alone for the rest of the session: it would slow every edit. */
+const SLOW_MS = 15_000
+
+export interface DiagnosticsDeps {
+  sandboxManager: { execute(req: { command: string; cwd: string; env: Record<string, string>; timeoutSec?: number }, workspace: string, settings: SandboxSettings, call?: object): Promise<ExecResult> }
+  getSandboxSettings: () => SandboxSettings
+  /** Whether this chat may run project commands without asking, so a check never runs behind the user's back. */
+  allowed: (threadId: string | undefined) => boolean
+}
+
+const textOf = (c: unknown): string => (typeof c === 'string' ? c : Array.isArray(c) ? c.map((p) => (typeof p === 'string' ? p : ((p as { text?: string })?.text ?? ''))).join('') : '')
+
+/**
+ * After a successful edit of a source file, runs the project's type check (or a syntax check) in the sandbox and appends the edited
+ * file's problems to the tool result, so the agent sees a mistake in the same step instead of after a long run of checks.
+ */
+export function diagnosticsMiddleware(deps: DiagnosticsDeps) {
+  const slow = new Set<string>()
+  return createMiddleware({
+    name: 'diagnostics',
+    wrapToolCall: async (request, handler) => {
+      const result = await handler(request)
+      try {
+        const name = request.toolCall.name
+        if (!EDIT_TOOLS.has(name) || !(result instanceof ToolMessage) || result.status === 'error') return result
+        const content = textOf(result.content)
+        if (/^Error/i.test(content)) return result
+        const cfg = (request.runtime as { configurable?: { workspace?: string; thread_id?: unknown } } | undefined)?.configurable
+        const workspace = cfg?.workspace
+        const given = (request.toolCall.args as { file_path?: string; path?: string } | undefined)?.file_path ?? (request.toolCall.args as { path?: string } | undefined)?.path
+        if (!workspace || !given || slow.has(workspace) || !deps.allowed(cfg?.thread_id ? String(cfg.thread_id) : undefined)) return result
+        const settings = deps.getSandboxSettings()
+        if (!settings.enabled) return result
+        const rel = relativeTo(workspace, inWorkspace(workspace, given))
+        const plan = diagnosticsPlan(workspace, rel)
+        if (!plan) return result
+        const started = Date.now()
+        const r = await deps.sandboxManager.execute({ command: plan.command, cwd: workspace, env: scrubbedEnv(), timeoutSec: TIMEOUT_SEC }, workspace, settings, {})
+        if (Date.now() - started > SLOW_MS || r.exitCode === null) slow.add(workspace)
+        const note = describeDiagnostics(plan, r.output, rel)
+        if (!note) return result
+        return new ToolMessage({ content: `${content}\n\n${note}`, tool_call_id: result.tool_call_id, name: result.name, status: result.status })
+      } catch {
+        return result // diagnostics are a courtesy: never fail an edit because of them
+      }
+    }
+  })
+}

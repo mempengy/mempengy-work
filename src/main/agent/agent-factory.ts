@@ -10,6 +10,7 @@ import { summarizationFor } from './context'
 import { interruptFor } from './permissions'
 import { toolsForMode } from './modes'
 import { planGuard } from './plan-mode'
+import { diagnosticsMiddleware, type DiagnosticsDeps } from './diagnostics-middleware'
 import { codingPrompt, RESEARCHER, systemPrompt } from './prompts'
 import { streamSummaries } from './summaries'
 
@@ -28,6 +29,8 @@ export interface AgentBlueprint {
   externalTools: any[]
   /** Command prefixes the user chose to always allow, for the project of a chat. */
   allowedCommands?: (threadId: string | undefined) => string[]
+  /** Runs checks on edited files in code chats; absent in tests. */
+  diagnostics?: Pick<DiagnosticsDeps, 'sandboxManager' | 'getSandboxSettings'>
   /** Whether a chat is in plan mode right now, read on every tool call. */
   isPlanning?: (threadId: string) => boolean
   /** The user's standing instructions, project notes and memory, as they go into the prompt. */
@@ -85,6 +88,8 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
       todoListMiddleware(),
       // Code chats can be put in plan mode: the guard refuses changes while the chat's flag is on.
       ...(mode === 'code' && b.isPlanning ? [planGuard(b.isPlanning)] : []),
+      // Edited source files are checked in the sandbox, only where the chat may run commands without asking.
+      ...(mode === 'code' && b.diagnostics ? [diagnosticsMiddleware({ ...b.diagnostics, allowed: (id) => b.permission !== 'ask' || !!b.allowedCommands?.(id).includes('run_checks') })] : []),
       // Same name as the built-in one, so this replaces it with limits that fit the model.
       createSummarizationMiddleware({ model, backend, trigger: compaction.trigger, keep: compaction.keep, truncateArgsSettings: compaction.truncateArgsSettings })
     ],

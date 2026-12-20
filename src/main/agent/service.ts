@@ -8,7 +8,7 @@ import type { Profile } from '../../shared/ipc'
 import { cleanTitle } from '../../shared/title'
 import { instructionBlock, profileBlock, readProject } from '../instructions'
 import { agentKey } from './agent-key'
-import { buildAgent, type BuiltAgent } from './agent-factory'
+import { buildAgent, type AgentBlueprint, type BuiltAgent } from './agent-factory'
 import { SqliteSaver, type ThreadCheckpointer } from './checkpointer'
 import { contextLimit as limitOf } from './context'
 import { textOf } from './messages'
@@ -31,6 +31,8 @@ export interface AgentDeps {
   contextOverrides?: () => Record<string, number>
   /** The user's own additions: standing instructions, memory, and where the enabled skills are. */
   personal?: { instructions: () => string; profile?: () => Profile; memory?: () => string; skillSources: () => string[]; userSkillsDir: string; pluginsDir?: string }
+  /** Sandbox access for checking edited files in code chats. */
+  diagnostics?: AgentBlueprint['diagnostics']
   /** Whether a chat is in plan mode. */
   isPlanning?: (threadId: string) => boolean
   /** Command prefixes always allowed in the project of a chat. */
@@ -56,7 +58,7 @@ export class AgentService {
   private compacting = new Set<string>() // threads being compacted right now
   private aborts = new Map<string, AbortController>()
   private checkpointer: ThreadCheckpointer
-  private d: Required<Pick<AgentDeps, 'resolveModel' | 'tools' | 'externalTools' | 'contextOverrides' | 'variantOf'>> & Pick<AgentDeps, 'spillDir' | 'personal' | 'allowedCommands' | 'isPlanning'>
+  private d: Required<Pick<AgentDeps, 'resolveModel' | 'tools' | 'externalTools' | 'contextOverrides' | 'variantOf'>> & Pick<AgentDeps, 'spillDir' | 'personal' | 'allowedCommands' | 'isPlanning' | 'diagnostics'>
 
   constructor(deps: AgentDeps = {}) {
     this.checkpointer = deps.checkpointer ?? new SqliteSaver(memoryDatabase())
@@ -69,6 +71,7 @@ export class AgentService {
       spillDir: deps.spillDir,
       allowedCommands: deps.allowedCommands,
       isPlanning: deps.isPlanning,
+      diagnostics: deps.diagnostics,
       personal: deps.personal
     }
   }
@@ -178,6 +181,7 @@ export class AgentService {
         externalTools,
         allowedCommands: this.d.allowedCommands,
         isPlanning: this.d.isPlanning,
+        diagnostics: this.d.diagnostics,
         instructions,
         skillSources,
         checkpointer: this.checkpointer,
