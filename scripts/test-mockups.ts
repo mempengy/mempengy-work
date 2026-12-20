@@ -11,6 +11,7 @@ import {
 } from '../src/shared/a2ui'
 import { buildMockupSrcDoc, htmlLinkMarker, MOCKUP_CSP, parseHtmlLink, validateHtml } from '../src/shared/html'
 import { ArtifactStore } from '../src/main/artifacts'
+import { migrateDatabase } from '../src/main/migrations'
 
 let pass = 0
 const ok = (name: string, fn: () => void) => {
@@ -132,8 +133,8 @@ ok('html validateHtml rejects blank input', () => {
 
 ok('ArtifactStore preserves a2ui and html kinds separately', () => {
   const db = new DatabaseSync(':memory:')
-  db.exec('CREATE TABLE threads (id TEXT PRIMARY KEY)')
-  db.exec("INSERT INTO threads (id) VALUES ('t1')")
+  migrateDatabase(db)
+  db.exec("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 't', 'm', 1, 1)")
   const store = new ArtifactStore(db)
   const ui = store.create('t1', 'Signup', JSON.stringify({ root: 'r', components: [{ id: 'r', type: 'Text', props: { text: 'Hi' } }] }), 'a2ui')
   const html = store.create('t1', 'Signup', '<div>Mockup</div>', 'html')

@@ -10,7 +10,7 @@ import { Button } from '../ui/button'
 export function UserMsg({ id, text, attachments, onRewind, onFork, busy, sideChatIndex }: { id: number; text: string; attachments?: Attachment[]; onRewind?: () => void; onFork?: () => void; busy?: boolean; sideChatIndex: number }) {
   const { quotes: qs, question } = splitQuotes(text)
   return (
-    <div data-side-chat-index={sideChatIndex} data-side-chat-label={`User message ${sideChatIndex + 1}`} class={cn(useEnter(id), 'group/msg ml-auto flex max-w-[80%] flex-col items-end gap-1.5')}>
+    <div data-side-chat-index={sideChatIndex} data-side-chat-label={`User message ${sideChatIndex + 1}`} class={cn(useEnter(id), 'group/msg ml-auto mt-8 flex max-w-[80%] flex-col items-end gap-1.5')}>
       {attachments && attachments.length > 0 && (
         <div class="flex flex-wrap justify-end gap-1.5">
           {attachments.map((a) => (a.kind === 'image' ? <Thumb key={a.id} id={a.id} name={a.name} class="max-h-40 max-w-64 rounded-xl border" /> : <AttachChip key={a.id} a={a} />))}

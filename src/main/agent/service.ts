@@ -2,6 +2,7 @@ import { Command } from '@langchain/langgraph'
 import type { BaseLanguageModel } from '@langchain/core/language_models/base'
 import { initChatModel } from 'langchain/chat_models/universal'
 import { DatabaseSync } from 'node:sqlite'
+import { migrateDatabase } from '../migrations'
 import type { AskAnswer, Decision, RunOptions } from '../../shared/events'
 import { cleanTitle } from '../../shared/title'
 import { instructionBlock, readProject } from '../instructions'
@@ -37,6 +38,13 @@ export interface AgentDeps {
  * Owns one deep agent per set of inputs and runs chats on them. Building an agent is `agent-factory`'s job, turning its stream
  * into events is `StreamNormalizer`'s; this keeps the agents, the chats' saved state, and what is running.
  */
+/** A throwaway database with the app's tables, for runs that keep no history. */
+const memoryDatabase = () => {
+  const db = new DatabaseSync(':memory:')
+  migrateDatabase(db)
+  return db
+}
+
 export class AgentService {
   private agents = new Map<string, BuiltAgent>()
   private streams = new Map<string, ThreadStream>()
@@ -46,7 +54,7 @@ export class AgentService {
   private d: Required<Pick<AgentDeps, 'resolveModel' | 'tools' | 'externalTools' | 'contextOverrides' | 'variantOf'>> & Pick<AgentDeps, 'spillDir' | 'personal'>
 
   constructor(deps: AgentDeps = {}) {
-    this.checkpointer = deps.checkpointer ?? new SqliteSaver(new DatabaseSync(':memory:'))
+    this.checkpointer = deps.checkpointer ?? new SqliteSaver(memoryDatabase())
     this.d = {
       resolveModel: deps.resolveModel ?? ((id) => initChatModel(id) as any),
       tools: deps.tools ?? (() => []),

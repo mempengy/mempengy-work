@@ -1,0 +1,128 @@
+import { index, integer, primaryKey, sqliteTable, text, blob, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core'
+
+/** The one description of the database. Change it here, run `npm run db:generate`, and commit the SQL it writes to `drizzle/`. */
+
+export const workspaces = sqliteTable('workspaces', {
+  id: text().primaryKey(),
+  name: text().notNull(),
+  createdAt: integer('created_at').notNull()
+})
+
+export const projects = sqliteTable('projects', {
+  id: text().primaryKey(),
+  workspaceId: text('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
+  name: text().notNull(),
+  instructions: text().notNull().default(''),
+  folderPath: text('folder_path'),
+  createdAt: integer('created_at').notNull()
+})
+
+export const threads = sqliteTable('threads', {
+  id: text().primaryKey(),
+  title: text().notNull(),
+  workspace: text(),
+  model: text().notNull(),
+  createdAt: integer('created_at').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+  projectId: text('project_id'),
+  parentThreadId: text('parent_thread_id'),
+  workspaceId: text('workspace_id')
+})
+
+export const items = sqliteTable(
+  'items',
+  {
+    id: integer().primaryKey({ autoIncrement: true }),
+    threadId: text('thread_id').notNull().references(() => threads.id, { onDelete: 'cascade' }),
+    kind: text().notNull(),
+    json: text().notNull(),
+    at: integer().notNull()
+  },
+  (t) => [index('items_thread').on(t.threadId, t.id)]
+)
+
+export const threadMeta = sqliteTable('thread_meta', {
+  threadId: text('thread_id').primaryKey().references(() => threads.id, { onDelete: 'cascade' }),
+  queue: text(),
+  usage: text()
+})
+
+export const sideChats = sqliteTable('side_chats', {
+  threadId: text('thread_id').primaryKey().references(() => threads.id, { onDelete: 'cascade' }),
+  sourceType: text('source_type').notNull(),
+  sourceLabel: text('source_label').notNull(),
+  quote: text().notNull()
+})
+
+export const artifacts = sqliteTable(
+  'artifacts',
+  {
+    id: integer().primaryKey({ autoIncrement: true }),
+    threadId: text('thread_id').notNull().references(() => threads.id, { onDelete: 'cascade' }),
+    title: text().notNull(),
+    markdown: text().notNull(),
+    version: integer().notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    userEdited: integer('user_edited').notNull().default(0),
+    kind: text().notNull().default('doc')
+  },
+  (t) => [index('artifacts_thread').on(t.threadId, t.updatedAt)]
+)
+
+export const artifactVersions = sqliteTable(
+  'artifact_versions',
+  {
+    id: integer().primaryKey({ autoIncrement: true }),
+    docId: integer('doc_id').notNull().references(() => artifacts.id, { onDelete: 'cascade' }),
+    version: integer().notNull(),
+    title: text().notNull(),
+    markdown: text().notNull(),
+    at: integer().notNull()
+  },
+  (t) => [index('artifact_versions_doc').on(t.docId, t.id)]
+)
+
+export const comments = sqliteTable(
+  'comments',
+  {
+    id: integer().primaryKey({ autoIncrement: true }),
+    threadId: text('thread_id').notNull().references(() => threads.id, { onDelete: 'cascade' }),
+    parentId: integer('parent_id').references((): AnySQLiteColumn => comments.id, { onDelete: 'cascade' }),
+    quote: text().notNull().default(''),
+    body: text().notNull(),
+    author: text().notNull(),
+    resolved: integer().notNull().default(0),
+    createdAt: integer('created_at').notNull(),
+    docId: integer('doc_id').notNull().default(0)
+  },
+  (t) => [index('comments_thread').on(t.threadId, t.id)]
+)
+
+/** LangGraph checkpoints, written through by SqliteSaver. */
+export const lgCheckpoints = sqliteTable(
+  'lg_checkpoints',
+  {
+    thread: text().notNull(),
+    ns: text().notNull(),
+    id: text().notNull(),
+    checkpoint: blob({ mode: 'buffer' }).notNull(),
+    metadata: blob({ mode: 'buffer' }).notNull(),
+    parent: text()
+  },
+  (t) => [primaryKey({ columns: [t.thread, t.ns, t.id] })]
+)
+
+export const lgWrites = sqliteTable(
+  'lg_writes',
+  {
+    thread: text().notNull(),
+    ns: text().notNull(),
+    checkpointId: text('checkpoint_id').notNull(),
+    taskId: text('task_id').notNull(),
+    idx: integer().notNull(),
+    channel: text().notNull(),
+    value: blob({ mode: 'buffer' }).notNull(),
+    path: text().notNull()
+  },
+  (t) => [primaryKey({ columns: [t.thread, t.ns, t.checkpointId, t.taskId, t.idx] })]
+)

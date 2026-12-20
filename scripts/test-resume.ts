@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { AgentService } from '../src/main/agent/service'
 import { SqliteSaver } from '../src/main/agent/checkpointer'
+import { migrateDatabase } from '../src/main/migrations'
 import type { AgentEvent } from '../src/shared/events'
 
 class Scripted extends BaseChatModel {
@@ -29,6 +30,7 @@ const log: AgentEvent[] = []
 
 // "Session 1": run until the approval interrupt, then drop everything.
 let db = new DatabaseSync(dbPath)
+migrateDatabase(db)
 let svc = new AgentService({ resolveModel: () => new Scripted(script) as any, checkpointer: new SqliteSaver(db) })
 await svc.send(o, 'go', (e) => log.push(e))
 console.log('session1 events:', log.map((e) => e.type).join(','))
@@ -37,6 +39,7 @@ db.close()
 
 // "Session 2": brand-new process state — new db handle, new saver, new service, fresh model (script index 1).
 db = new DatabaseSync(dbPath)
+migrateDatabase(db)
 const m2 = new Scripted(script); m2.i = 1
 svc = new AgentService({ resolveModel: () => m2 as any, checkpointer: new SqliteSaver(db) })
 const log2: AgentEvent[] = []

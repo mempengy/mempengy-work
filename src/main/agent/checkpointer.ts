@@ -1,7 +1,11 @@
 import { MemorySaver, type BaseCheckpointSaver } from '@langchain/langgraph'
 import type { DatabaseSync } from 'node:sqlite'
+import { and, asc, desc, eq, sql } from 'drizzle-orm'
+import { orm } from '../migrations'
+import { lgCheckpoints, lgWrites } from '../schema'
 
-type Row = Record<string, any>
+type CheckpointRow = typeof lgCheckpoints.$inferSelect
+type WriteRow = typeof lgWrites.$inferSelect
 const buf = (b: Uint8Array) => Buffer.from(b)
 const u8 = (b: Uint8Array) => new Uint8Array(b)
 
@@ -11,34 +15,28 @@ const u8 = (b: Uint8Array) => new Uint8Array(b)
  * then rebuilds the in-memory maps on startup. Uses the built-in node:sqlite, so no native module.
  */
 export class SqliteSaver extends MemorySaver {
-  constructor(private db: DatabaseSync) {
+  private orm
+  constructor(db: DatabaseSync) {
     super()
-    db.exec(`
-      CREATE TABLE IF NOT EXISTS lg_checkpoints (
-        thread TEXT NOT NULL, ns TEXT NOT NULL, id TEXT NOT NULL,
-        checkpoint BLOB NOT NULL, metadata BLOB NOT NULL, parent TEXT,
-        PRIMARY KEY (thread, ns, id)
-      );
-      CREATE TABLE IF NOT EXISTS lg_writes (
-        thread TEXT NOT NULL, ns TEXT NOT NULL, checkpoint_id TEXT NOT NULL,
-        task_id TEXT NOT NULL, idx INTEGER NOT NULL, channel TEXT NOT NULL, value BLOB NOT NULL, path TEXT NOT NULL,
-        PRIMARY KEY (thread, ns, checkpoint_id, task_id, idx)
-      );
-    `)
+    this.orm = orm(db)
     this.hydrate()
   }
 
   private hydrate() {
-    for (const r of this.db.prepare('SELECT * FROM lg_checkpoints').all() as Row[]) {
-      const t = (this.storage[r.thread] ??= Object.create(null))
-      const n = (t[r.ns] ??= Object.create(null))
-      n[r.id] = [u8(r.checkpoint), u8(r.metadata), r.parent ?? undefined]
-    }
-    for (const r of this.db.prepare('SELECT * FROM lg_writes').all() as Row[]) {
-      const key = JSON.stringify([r.thread, r.ns, r.checkpoint_id])
-      const w = (this.writes[key] ??= Object.create(null))
-      w[`${r.task_id},${r.idx}`] = [r.task_id, r.channel, u8(r.value), r.path]
-    }
+    for (const r of this.orm.select().from(lgCheckpoints).all()) this.remember(r)
+    for (const r of this.orm.select().from(lgWrites).all()) this.rememberWrite(r)
+  }
+
+  private remember(r: Pick<CheckpointRow, 'thread' | 'ns' | 'id' | 'checkpoint' | 'metadata' | 'parent'>) {
+    const t = (this.storage[r.thread] ??= Object.create(null))
+    const n = (t[r.ns] ??= Object.create(null))
+    n[r.id] = [u8(r.checkpoint), u8(r.metadata), r.parent ?? undefined]
+  }
+
+  private rememberWrite(r: WriteRow) {
+    const key = JSON.stringify([r.thread, r.ns, r.checkpointId])
+    const w = (this.writes[key] ??= Object.create(null))
+    w[`${r.taskId},${r.idx}`] = [r.taskId, r.channel, u8(r.value), r.path]
   }
 
   override async put(config: any, checkpoint: any, metadata: any) {
@@ -46,8 +44,12 @@ export class SqliteSaver extends MemorySaver {
     const thread = config.configurable.thread_id as string
     const ns = (config.configurable.checkpoint_ns ?? '') as string
     const [c, m, parent] = this.storage[thread][ns][checkpoint.id] as [Uint8Array, Uint8Array, string | undefined]
-    this.db.prepare('INSERT OR REPLACE INTO lg_checkpoints (thread, ns, id, checkpoint, metadata, parent) VALUES (?,?,?,?,?,?)').run(thread, ns, checkpoint.id, buf(c), buf(m), parent ?? null)
+    this.saveCheckpoint(this.orm, { thread, ns, id: checkpoint.id, checkpoint: buf(c), metadata: buf(m), parent: parent ?? null })
     return out
+  }
+
+  private saveCheckpoint(tx: Pick<typeof this.orm, 'insert'>, row: CheckpointRow) {
+    tx.insert(lgCheckpoints).values(row).onConflictDoUpdate({ target: [lgCheckpoints.thread, lgCheckpoints.ns, lgCheckpoints.id], set: { checkpoint: row.checkpoint, metadata: row.metadata, parent: row.parent } }).run()
   }
 
   override async putWrites(config: any, writes: any, taskId: string, taskPath?: string) {
@@ -56,21 +58,20 @@ export class SqliteSaver extends MemorySaver {
     const ns = (config.configurable.checkpoint_ns ?? '') as string
     const cid = config.configurable.checkpoint_id as string
     const stored = this.writes[JSON.stringify([thread, ns, cid])] ?? {}
-    const ins = this.db.prepare('INSERT OR IGNORE INTO lg_writes (thread, ns, checkpoint_id, task_id, idx, channel, value, path) VALUES (?,?,?,?,?,?,?,?)')
-    for (const [k, [tid, channel, value, path]] of Object.entries(stored) as [string, [string, string, Uint8Array, string]][]) {
-      ins.run(thread, ns, cid, tid, Number(k.slice(k.lastIndexOf(',') + 1)), channel, buf(value), path ?? '')
+    for (const [k, [taskId, channel, value, path]] of Object.entries(stored) as [string, [string, string, Uint8Array, string]][]) {
+      this.orm.insert(lgWrites).values({ thread, ns, checkpointId: cid, taskId, idx: Number(k.slice(k.lastIndexOf(',') + 1)), channel, value: buf(value), path: path ?? '' }).onConflictDoNothing().run()
     }
   }
 
   override async deleteThread(threadId: string) {
     await super.deleteThread(threadId)
-    this.db.prepare('DELETE FROM lg_checkpoints WHERE thread = ?').run(threadId)
-    this.db.prepare('DELETE FROM lg_writes WHERE thread = ?').run(threadId)
+    this.orm.delete(lgCheckpoints).where(eq(lgCheckpoints.thread, threadId)).run()
+    this.orm.delete(lgWrites).where(eq(lgWrites.thread, threadId)).run()
   }
 
   /** Latest root checkpoint id for a thread, or null if the thread has no saved graph state yet. */
   latestCheckpointId(threadId: string): string | null {
-    const row = this.db.prepare("SELECT id FROM lg_checkpoints WHERE thread = ? AND ns = '' ORDER BY rowid DESC LIMIT 1").get(threadId) as { id: string } | undefined
+    const row = this.orm.select({ id: lgCheckpoints.id }).from(lgCheckpoints).where(and(eq(lgCheckpoints.thread, threadId), eq(lgCheckpoints.ns, ''))).orderBy(desc(sql`rowid`)).limit(1).get()
     return row?.id ?? null
   }
 
@@ -96,23 +97,16 @@ export class SqliteSaver extends MemorySaver {
     const keep = this.ancestors(threadId, checkpointId)
     if (!keep.size) throw new Error(`Checkpoint ${checkpointId} was not found for this conversation.`)
     // Prune SQLite rows inside a transaction.
-    this.db.exec('BEGIN')
-    try {
-      const delCp = this.db.prepare('DELETE FROM lg_checkpoints WHERE thread = ? AND ns = ? AND id = ?')
-      const rows = this.db.prepare('SELECT ns, id FROM lg_checkpoints WHERE thread = ?').all(threadId) as { ns: string; id: string }[]
+    this.orm.transaction((tx) => {
+      const rows = tx.select({ ns: lgCheckpoints.ns, id: lgCheckpoints.id }).from(lgCheckpoints).where(eq(lgCheckpoints.thread, threadId)).all()
       for (const r of rows) {
-        if (r.ns !== '' || !keep.has(r.id)) delCp.run(threadId, r.ns, r.id)
+        if (r.ns !== '' || !keep.has(r.id)) tx.delete(lgCheckpoints).where(and(eq(lgCheckpoints.thread, threadId), eq(lgCheckpoints.ns, r.ns), eq(lgCheckpoints.id, r.id))).run()
       }
-      const delW = this.db.prepare('DELETE FROM lg_writes WHERE thread = ? AND ns = ? AND checkpoint_id = ?')
-      const wrows = this.db.prepare('SELECT DISTINCT ns, checkpoint_id FROM lg_writes WHERE thread = ?').all(threadId) as { ns: string; checkpoint_id: string }[]
+      const wrows = tx.selectDistinct({ ns: lgWrites.ns, checkpointId: lgWrites.checkpointId }).from(lgWrites).where(eq(lgWrites.thread, threadId)).all()
       for (const r of wrows) {
-        if (r.ns !== '' || !keep.has(r.checkpoint_id)) delW.run(threadId, r.ns, r.checkpoint_id)
+        if (r.ns !== '' || !keep.has(r.checkpointId)) tx.delete(lgWrites).where(and(eq(lgWrites.thread, threadId), eq(lgWrites.ns, r.ns), eq(lgWrites.checkpointId, r.checkpointId))).run()
       }
-      this.db.exec('COMMIT')
-    } catch (e) {
-      this.db.exec('ROLLBACK')
-      throw e
-    }
+    })
     // Prune in-memory MemorySaver maps to match.
     const t = this.storage[threadId]
     if (t) {
@@ -142,33 +136,14 @@ export class SqliteSaver extends MemorySaver {
     if (upToCheckpointId === null) return
     const keep = upToCheckpointId !== undefined ? this.ancestors(fromThreadId, upToCheckpointId) : null
     if (keep && !keep.size) throw new Error(`Checkpoint ${upToCheckpointId} was not found for this conversation.`)
-    const cpRows = (this.db.prepare('SELECT ns, id, checkpoint, metadata, parent FROM lg_checkpoints WHERE thread = ? ORDER BY rowid').all(fromThreadId) as Row[]).filter(
-      (r) => !keep || (r.ns === '' && keep.has(r.id))
-    )
-    const wRows = (this.db.prepare('SELECT ns, checkpoint_id, task_id, idx, channel, value, path FROM lg_writes WHERE thread = ?').all(fromThreadId) as Row[]).filter(
-      (r) => !keep || (r.ns === '' && keep.has(r.checkpoint_id))
-    )
-    this.db.exec('BEGIN')
-    try {
-      const insCp = this.db.prepare('INSERT OR REPLACE INTO lg_checkpoints (thread, ns, id, checkpoint, metadata, parent) VALUES (?,?,?,?,?,?)')
-      for (const r of cpRows) insCp.run(toThreadId, r.ns, r.id, r.checkpoint, r.metadata, r.parent)
-      const insW = this.db.prepare('INSERT OR IGNORE INTO lg_writes (thread, ns, checkpoint_id, task_id, idx, channel, value, path) VALUES (?,?,?,?,?,?,?,?)')
-      for (const r of wRows) insW.run(toThreadId, r.ns, r.checkpoint_id, r.task_id, r.idx, r.channel, r.value, r.path)
-      this.db.exec('COMMIT')
-    } catch (e) {
-      this.db.exec('ROLLBACK')
-      throw e
-    }
-    for (const r of cpRows) {
-      const t = (this.storage[toThreadId] ??= Object.create(null))
-      const n = (t[r.ns] ??= Object.create(null))
-      n[r.id] = [u8(r.checkpoint), u8(r.metadata), r.parent ?? undefined]
-    }
-    for (const r of wRows) {
-      const key = JSON.stringify([toThreadId, r.ns, r.checkpoint_id])
-      const w = (this.writes[key] ??= Object.create(null))
-      w[`${r.task_id},${r.idx}`] = [r.task_id, r.channel, u8(r.value), r.path]
-    }
+    const cpRows = this.orm.select().from(lgCheckpoints).where(eq(lgCheckpoints.thread, fromThreadId)).orderBy(asc(sql`rowid`)).all().filter((r) => !keep || (r.ns === '' && keep.has(r.id)))
+    const wRows = this.orm.select().from(lgWrites).where(eq(lgWrites.thread, fromThreadId)).all().filter((r) => !keep || (r.ns === '' && keep.has(r.checkpointId)))
+    this.orm.transaction((tx) => {
+      for (const r of cpRows) this.saveCheckpoint(tx, { ...r, thread: toThreadId })
+      for (const r of wRows) tx.insert(lgWrites).values({ ...r, thread: toThreadId }).onConflictDoNothing().run()
+    })
+    for (const r of cpRows) this.remember({ ...r, thread: toThreadId })
+    for (const r of wRows) this.rememberWrite({ ...r, thread: toThreadId })
   }
 }
 

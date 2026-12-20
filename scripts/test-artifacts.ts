@@ -1,5 +1,4 @@
 import assert from 'node:assert'
-import { DatabaseSync } from 'node:sqlite'
 import { ThreadStore } from '../src/main/db'
 import { ArtifactStore } from '../src/main/artifacts'
 import { CommentStore } from '../src/main/comments'
@@ -76,25 +75,6 @@ assert.match(await sideTools.artifact_comment_add.invoke({ artifact_id: a.id, qu
 assert.equal(cs.list(t.id, a.id).length, 1, 'side-chat comments are attached to the shared parent artifact')
 assert.equal(cs.list(side.id).length, 0)
 
-// migration from the one-document-per-task layout
-const old = new DatabaseSync(':memory:')
-old.exec(`PRAGMA foreign_keys = ON;
-  CREATE TABLE threads (id TEXT PRIMARY KEY, title TEXT, workspace TEXT, model TEXT, created_at INTEGER, updated_at INTEGER);
-  INSERT INTO threads VALUES ('T','t','/w','m',1,1);
-  CREATE TABLE artifacts (thread_id TEXT PRIMARY KEY REFERENCES threads(id) ON DELETE CASCADE, title TEXT NOT NULL, markdown TEXT NOT NULL, version INTEGER NOT NULL, updated_at INTEGER NOT NULL, user_edited INTEGER NOT NULL DEFAULT 0);
-  CREATE TABLE artifact_versions (id INTEGER PRIMARY KEY AUTOINCREMENT, thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE, version INTEGER NOT NULL, title TEXT NOT NULL, markdown TEXT NOT NULL, at INTEGER NOT NULL);
-  CREATE TABLE comments (id INTEGER PRIMARY KEY AUTOINCREMENT, thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE, parent_id INTEGER REFERENCES comments(id) ON DELETE CASCADE, quote TEXT NOT NULL DEFAULT '', body TEXT NOT NULL, author TEXT NOT NULL, resolved INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);
-  INSERT INTO artifacts VALUES ('T','Old doc','# Old doc\n\ntext',3,5,1);
-  INSERT INTO artifact_versions (thread_id, version, title, markdown, at) VALUES ('T',1,'Old doc','first',2),('T',2,'Old doc','second',3);
-  INSERT INTO comments (thread_id, quote, body, author, created_at) VALUES ('T','text','why?','user',4);`)
-const ms = new ArtifactStore(old as any); const mc = new CommentStore(old as any)
-const doc = ms.get('T')!; assert.equal(doc.title, 'Old doc'); assert.equal(doc.version, 3)
-assert.equal(ms.versions('T', doc.id).length, 2, 'versions carried over')
-assert.equal(mc.list('T', doc.id).length, 1, 'comments attached to the migrated document')
-assert.equal(ms.create('T', 'New', 'n').id !== doc.id, true)
-new ArtifactStore(old as any); new CommentStore(old as any) // reopening is a no-op
-assert.equal(ms.list('T').length, 2)
-old.exec("DELETE FROM threads WHERE id='T'"); assert.equal(ms.list('T').length, 0, 'cascade still works after migration')
 threads.delete(t.id); assert.equal(s.list(t.id).length, 0)
 
 // flow artifacts: create, update preserving positions, validation, and link syntax

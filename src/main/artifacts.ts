@@ -1,85 +1,18 @@
 import type { DatabaseSync } from 'node:sqlite'
+import { and, asc, desc, eq, notInArray } from 'drizzle-orm'
+import { orm } from './migrations'
+import { artifactVersions, artifacts } from './schema'
 import type { Artifact, ArtifactKind, ArtifactSummary, ArtifactVersion } from '../shared/ipc'
 
 const KEEP_VERSIONS = 50
 
 /** The first level-1 heading, if any: the document's name follows it as the user or agent edits. */
 import { pendingCount } from '../shared/outline'
-import { migrate, type Migration } from './migrations'
 export const headingOf = (md: string) => md.match(/^#\s+(.+?)\s*#*\s*$/m)?.[1]?.trim()
 
 const toKind = (k: unknown): ArtifactKind => (k === 'flow' || k === 'a2ui' || k === 'html' ? k : 'doc')
 
-const toArtifact = (r: any): Artifact => ({ id: r.id, kind: toKind(r.kind), title: r.title, markdown: r.markdown, version: r.version, updatedAt: r.updated_at })
-
-/** From the first design (one document per chat, keyed by thread) to many documents with their own ids. */
-function legacyToMultiDoc(db: DatabaseSync) {
-  const cols = (t: string) => (db.prepare(`PRAGMA table_info(${t})`).all() as any[]).map((c) => c.name)
-  const old = cols('artifacts')
-  if (!old.length) return
-  if (old.includes('id')) {
-    if (!old.includes('kind')) db.exec("ALTER TABLE artifacts ADD COLUMN kind TEXT NOT NULL DEFAULT 'doc'")
-    return
-  }
-  db.exec('PRAGMA foreign_keys = OFF')
-  db.exec('BEGIN')
-  try {
-    db.exec(`
-      ALTER TABLE artifacts RENAME TO artifacts_old;
-      CREATE TABLE artifacts (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
-        title TEXT NOT NULL, markdown TEXT NOT NULL, version INTEGER NOT NULL, updated_at INTEGER NOT NULL,
-        user_edited INTEGER NOT NULL DEFAULT 0,
-        kind TEXT NOT NULL DEFAULT 'doc'
-      );
-      INSERT INTO artifacts (thread_id, title, markdown, version, updated_at, user_edited)
-        SELECT thread_id, title, markdown, version, updated_at, ${old.includes('user_edited') ? 'user_edited' : '0'} FROM artifacts_old;
-    `)
-    if (cols('artifact_versions').length && !cols('artifact_versions').includes('doc_id')) {
-      db.exec(`
-        ALTER TABLE artifact_versions RENAME TO artifact_versions_old;
-        CREATE TABLE artifact_versions (
-          id INTEGER PRIMARY KEY AUTOINCREMENT, doc_id INTEGER NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE,
-          version INTEGER NOT NULL, title TEXT NOT NULL, markdown TEXT NOT NULL, at INTEGER NOT NULL
-        );
-        INSERT INTO artifact_versions (doc_id, version, title, markdown, at)
-          SELECT (SELECT a.id FROM artifacts a WHERE a.thread_id = v.thread_id), v.version, v.title, v.markdown, v.at
-          FROM artifact_versions_old v WHERE EXISTS (SELECT 1 FROM artifacts a WHERE a.thread_id = v.thread_id) ORDER BY v.id;
-        DROP TABLE artifact_versions_old;
-      `)
-    }
-    db.exec('DROP TABLE artifacts_old')
-    db.exec('COMMIT')
-  } catch (e) {
-    db.exec('ROLLBACK')
-    throw e
-  } finally {
-    db.exec('PRAGMA foreign_keys = ON')
-  }
-}
-
-/** Step 1 is safe on databases made before versioning. */
-const ARTIFACT_MIGRATIONS: Migration[] = [
-  (db) => {
-    legacyToMultiDoc(db)
-    db.exec(`
-      CREATE TABLE IF NOT EXISTS artifacts (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
-        title TEXT NOT NULL, markdown TEXT NOT NULL, version INTEGER NOT NULL, updated_at INTEGER NOT NULL,
-        user_edited INTEGER NOT NULL DEFAULT 0,
-        kind TEXT NOT NULL DEFAULT 'doc'
-      );
-      CREATE INDEX IF NOT EXISTS artifacts_thread ON artifacts(thread_id, updated_at);
-      CREATE TABLE IF NOT EXISTS artifact_versions (
-        id INTEGER PRIMARY KEY AUTOINCREMENT, doc_id INTEGER NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE,
-        version INTEGER NOT NULL, title TEXT NOT NULL, markdown TEXT NOT NULL, at INTEGER NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS artifact_versions_doc ON artifact_versions(doc_id, id);
-    `)
-  }
-]
+const toArtifact = (r: typeof artifacts.$inferSelect): Artifact => ({ id: r.id, kind: toKind(r.kind), title: r.title, markdown: r.markdown, version: r.version, updatedAt: r.updatedAt })
 
 /**
  * The documents of a chat. The agent writes them through tools; the user edits them in BlockNote and the editor
@@ -87,23 +20,25 @@ const ARTIFACT_MIGRATIONS: Migration[] = [
  * doc id also checks it belongs to the chat, so one chat can never reach another's documents.
  */
 export class ArtifactStore {
-  constructor(private db: DatabaseSync) {
-    migrate(db, 'artifacts', ARTIFACT_MIGRATIONS)
+  private orm
+  constructor(db: DatabaseSync) {
+    this.orm = orm(db)
   }
 
   list(threadId: string): ArtifactSummary[] {
-    const rows = this.db.prepare('SELECT id, kind, title, version, updated_at, markdown FROM artifacts WHERE thread_id = ? ORDER BY id').all(threadId) as any[]
+    const rows = this.orm.select().from(artifacts).where(eq(artifacts.threadId, threadId)).orderBy(asc(artifacts.id)).all()
     return rows.map((r) => {
       const kind: ArtifactKind = toKind(r.kind)
-      return { id: r.id, kind, title: r.title, version: r.version, updatedAt: r.updated_at, pending: kind === 'doc' ? pendingCount(r.markdown) : 0 }
+      return { id: r.id, kind, title: r.title, version: r.version, updatedAt: r.updatedAt, pending: kind === 'doc' ? pendingCount(r.markdown) : 0 }
     })
   }
 
   /** A document by id, or, with no id, the one touched most recently. */
   get(threadId: string, docId?: number): Artifact | null {
+    const q = this.orm.select().from(artifacts)
     const r = docId
-      ? this.db.prepare('SELECT * FROM artifacts WHERE id = ? AND thread_id = ?').get(docId, threadId)
-      : this.db.prepare('SELECT * FROM artifacts WHERE thread_id = ? ORDER BY updated_at DESC, id DESC LIMIT 1').get(threadId)
+      ? q.where(and(eq(artifacts.id, docId), eq(artifacts.threadId, threadId))).get()
+      : q.where(eq(artifacts.threadId, threadId)).orderBy(desc(artifacts.updatedAt), desc(artifacts.id)).limit(1).get()
     return r ? toArtifact(r) : null
   }
 
@@ -134,10 +69,8 @@ export class ArtifactStore {
     const name = title.trim() || (kind === 'doc' ? headingOf(markdown) : undefined) || 'Untitled'
     const same = this.list(threadId).find((d) => d.kind === kind && d.title.toLowerCase() === name.toLowerCase())
     if (same) return this.write(threadId, same.id, same.title, markdown, kind)
-    const r = this.db
-      .prepare('INSERT INTO artifacts (thread_id, title, markdown, version, updated_at, kind) VALUES (?, ?, ?, 1, ?, ?)')
-      .run(threadId, name, markdown, Date.now(), kind)
-    return this.need(threadId, Number(r.lastInsertRowid))
+    const r = this.orm.insert(artifacts).values({ threadId, title: name, markdown, version: 1, updatedAt: Date.now(), kind }).returning({ id: artifacts.id }).get()
+    return this.need(threadId, r.id)
   }
 
   /** Agent write to an existing document: replaces the whole text and records the old text as a version. */
@@ -146,9 +79,7 @@ export class ArtifactStore {
     this.snapshot(cur)
     const nextKind = kind ?? cur.kind
     const next = { kind: nextKind, title: title?.trim() || (nextKind === 'doc' ? headingOf(markdown) : undefined) || cur.title, version: cur.version + 1, updatedAt: Date.now() }
-    this.db
-      .prepare('UPDATE artifacts SET title = ?, markdown = ?, version = ?, updated_at = ?, user_edited = 0, kind = ? WHERE id = ?')
-      .run(next.title, markdown, next.version, next.updatedAt, next.kind, cur.id)
+    this.orm.update(artifacts).set({ title: next.title, markdown, version: next.version, updatedAt: next.updatedAt, userEdited: 0, kind: next.kind }).where(eq(artifacts.id, cur.id)).run()
     return { ...cur, ...next, markdown }
   }
 
@@ -166,54 +97,42 @@ export class ArtifactStore {
   save(threadId: string, docId: number, markdown: string) {
     const cur = this.get(threadId, docId)
     if (!cur) return
-    const fresh = (this.db.prepare('SELECT user_edited FROM artifacts WHERE id = ?').get(cur.id) as any).user_edited === 0
+    const fresh = this.orm.select({ edited: artifacts.userEdited }).from(artifacts).where(eq(artifacts.id, cur.id)).get()?.edited === 0
     if (fresh) this.snapshot(cur)
     const h = cur.kind === 'doc' ? headingOf(markdown) : undefined
-    this.db.prepare('UPDATE artifacts SET markdown = ?, title = COALESCE(?, title), updated_at = ?, user_edited = 1 WHERE id = ?').run(markdown, h ?? null, Date.now(), cur.id)
+    this.orm.update(artifacts).set({ markdown, title: h ?? cur.title, updatedAt: Date.now(), userEdited: 1 }).where(eq(artifacts.id, cur.id)).run()
   }
 
   versions(threadId: string, docId: number): ArtifactVersion[] {
     if (!this.get(threadId, docId)) return []
-    const rows = this.db.prepare('SELECT id, version, title, at FROM artifact_versions WHERE doc_id = ? ORDER BY id DESC').all(docId) as any[]
-    return rows.map((r) => ({ id: r.id, version: r.version, title: r.title, at: r.at }))
+    return this.orm.select({ id: artifactVersions.id, version: artifactVersions.version, title: artifactVersions.title, at: artifactVersions.at }).from(artifactVersions).where(eq(artifactVersions.docId, docId)).orderBy(desc(artifactVersions.id)).all()
   }
 
   /** Restoring is itself a write, so it can be undone. */
   restore(threadId: string, docId: number, versionId: number): Artifact | null {
-    const r = this.db.prepare('SELECT title, markdown FROM artifact_versions WHERE id = ? AND doc_id = ?').get(versionId, docId) as any
+    const r = this.orm.select({ title: artifactVersions.title, markdown: artifactVersions.markdown }).from(artifactVersions).where(and(eq(artifactVersions.id, versionId), eq(artifactVersions.docId, docId))).get()
     return r ? this.write(threadId, docId, r.title, r.markdown) : this.get(threadId, docId)
   }
 
   /** Copy all artifacts (and their version history) from one thread to another. Returns oldDocId -> newDocId. */
   copyThread(fromThreadId: string, toThreadId: string): Map<number, number> {
     const docMap = new Map<number, number>()
-    const docs = this.db.prepare('SELECT id, title, markdown, version, updated_at, user_edited, kind FROM artifacts WHERE thread_id = ? ORDER BY id').all(fromThreadId) as any[]
+    const docs = this.orm.select().from(artifacts).where(eq(artifacts.threadId, fromThreadId)).orderBy(asc(artifacts.id)).all()
     if (!docs.length) return docMap
-    const insDoc = this.db.prepare('INSERT INTO artifacts (thread_id, title, markdown, version, updated_at, user_edited, kind) VALUES (?, ?, ?, ?, ?, ?, ?)')
-    const selVer = this.db.prepare('SELECT version, title, markdown, at FROM artifact_versions WHERE doc_id = ? ORDER BY id')
-    const insVer = this.db.prepare('INSERT INTO artifact_versions (doc_id, version, title, markdown, at) VALUES (?, ?, ?, ?, ?)')
-    this.db.exec('BEGIN')
-    try {
-      for (const d of docs) {
-        const r = insDoc.run(toThreadId, d.title, d.markdown, d.version, d.updated_at, d.user_edited, d.kind)
-        const newId = Number(r.lastInsertRowid)
-        docMap.set(d.id, newId)
-        for (const v of selVer.all(d.id) as any[]) {
-          insVer.run(newId, v.version, v.title, v.markdown, v.at)
-        }
+    this.orm.transaction((tx) => {
+      for (const { id, ...d } of docs) {
+        const newId = tx.insert(artifacts).values({ ...d, threadId: toThreadId }).returning({ id: artifacts.id }).get().id
+        docMap.set(id, newId)
+        const versions = tx.select().from(artifactVersions).where(eq(artifactVersions.docId, id)).orderBy(asc(artifactVersions.id)).all()
+        if (versions.length) tx.insert(artifactVersions).values(versions.map(({ id: _, ...v }) => ({ ...v, docId: newId }))).run()
       }
-      this.db.exec('COMMIT')
-    } catch (e) {
-      this.db.exec('ROLLBACK')
-      throw e
-    }
+    })
     return docMap
   }
 
   private snapshot(a: Artifact) {
-    this.db.prepare('INSERT INTO artifact_versions (doc_id, version, title, markdown, at) VALUES (?, ?, ?, ?, ?)').run(a.id, a.version, a.title, a.markdown, Date.now())
-    this.db
-      .prepare('DELETE FROM artifact_versions WHERE doc_id = ? AND id NOT IN (SELECT id FROM artifact_versions WHERE doc_id = ? ORDER BY id DESC LIMIT ?)')
-      .run(a.id, a.id, KEEP_VERSIONS)
+    this.orm.insert(artifactVersions).values({ docId: a.id, version: a.version, title: a.title, markdown: a.markdown, at: Date.now() }).run()
+    const keep = this.orm.select({ id: artifactVersions.id }).from(artifactVersions).where(eq(artifactVersions.docId, a.id)).orderBy(desc(artifactVersions.id)).limit(KEEP_VERSIONS)
+    this.orm.delete(artifactVersions).where(and(eq(artifactVersions.docId, a.id), notInArray(artifactVersions.id, keep))).run()
   }
 }

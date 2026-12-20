@@ -2,85 +2,77 @@ import type { DatabaseSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { basename, join } from 'node:path'
+import { and, asc, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm'
 import type { ProjectInfo, ProjectPatch, WorkspaceInfo, WorkspaceTree } from '../shared/ipc'
-import { migrate, type Migration } from './migrations'
+import { orm } from './migrations'
+import { projects, sideChats, threads, workspaces } from './schema'
 
-const toProject = (r: any): ProjectInfo => ({ id: r.id, workspaceId: r.workspace_id, name: r.name, instructions: r.instructions ?? '', folderPath: r.folder_path ?? null, createdAt: r.created_at })
+const toProject = (r: typeof projects.$inferSelect): ProjectInfo => ({ id: r.id, workspaceId: r.workspaceId, name: r.name, instructions: r.instructions, folderPath: r.folderPath, createdAt: r.createdAt })
 const clean = (n: string, fallback: string) => n.trim().slice(0, 80) || fallback
-
-/** Step 1 is safe on databases made before versioning. */
-const PROJECT_MIGRATIONS: Migration[] = [
-  (db) => {
-    db.exec(`
-      CREATE TABLE IF NOT EXISTS workspaces (id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS projects (
-        id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
-        name TEXT NOT NULL, instructions TEXT NOT NULL DEFAULT '', folder_path TEXT, created_at INTEGER NOT NULL
-      );
-    `)
-  }
-]
+const firstWorkspaceFirst = [asc(workspaces.createdAt), asc(sql`rowid`)]
 
 /**
  * Workspaces hold projects; projects hold chats. A project needs no folder: its files live in app storage unless the
  * user links one. A chat outside any project gets a scratch directory of its own.
  */
 export class ProjectStore {
-  constructor(private db: DatabaseSync, private dataDir: string) {
-    migrate(db, 'projects', PROJECT_MIGRATIONS)
-    this.migrate()
+  private orm
+  constructor(db: DatabaseSync, private dataDir: string) {
+    this.orm = orm(db)
+    this.seed()
     this.backfillWorkspaceIds()
   }
 
   /** Every chat belongs to a workspace: project chats follow their project, the rest go to the first one. */
   private backfillWorkspaceIds() {
-    this.db
-      .prepare('UPDATE threads SET workspace_id = (SELECT workspace_id FROM projects WHERE projects.id = threads.project_id) WHERE workspace_id IS NULL AND project_id IS NOT NULL')
+    this.orm
+      .update(threads)
+      .set({ workspaceId: sql`(SELECT ${projects.workspaceId} FROM ${projects} WHERE ${projects.id} = ${threads.projectId})` })
+      .where(and(isNull(threads.workspaceId), isNotNull(threads.projectId)))
       .run()
-    this.db
-      .prepare('UPDATE threads SET workspace_id = (SELECT id FROM workspaces ORDER BY created_at, rowid LIMIT 1) WHERE workspace_id IS NULL')
+    this.orm
+      .update(threads)
+      .set({ workspaceId: sql`(SELECT ${workspaces.id} FROM ${workspaces} ORDER BY ${workspaces.createdAt}, rowid LIMIT 1)` })
+      .where(isNull(threads.workspaceId))
       .run()
   }
 
   /** First run: a Personal workspace, and one project per folder that existing chats were using. */
-  private migrate() {
-    const any = this.db.prepare('SELECT id FROM workspaces LIMIT 1').get()
-    if (any) return
-    this.db.exec('BEGIN')
-    try {
-      const ws = this.insertWorkspace('Personal')
-      const rows = this.db.prepare("SELECT DISTINCT workspace FROM threads WHERE workspace IS NOT NULL AND workspace != '' AND project_id IS NULL").all() as { workspace: string }[]
+  private seed() {
+    if (this.orm.select({ id: workspaces.id }).from(workspaces).limit(1).get()) return
+    this.orm.transaction((tx) => {
+      const ws = this.insertWorkspace('Personal', tx)
+      const rows = tx
+        .selectDistinct({ workspace: threads.workspace })
+        .from(threads)
+        .where(and(isNotNull(threads.workspace), ne(threads.workspace, ''), isNull(threads.projectId)))
+        .all()
       for (const r of rows) {
-        const p = this.insertProject(ws.id, basename(r.workspace) || r.workspace, '', r.workspace)
-        this.db.prepare('UPDATE threads SET project_id = ? WHERE workspace = ? AND project_id IS NULL').run(p.id, r.workspace)
+        const folder = r.workspace!
+        const p = this.insertProject(ws.id, basename(folder) || folder, '', folder, tx)
+        tx.update(threads).set({ projectId: p.id }).where(and(eq(threads.workspace, folder), isNull(threads.projectId))).run()
       }
-      this.db.exec('COMMIT')
-    } catch (e) {
-      this.db.exec('ROLLBACK')
-      throw e
-    }
+    })
   }
 
-  private insertWorkspace(name: string): WorkspaceInfo {
+  private insertWorkspace(name: string, tx: Pick<typeof this.orm, 'insert'> = this.orm): WorkspaceInfo {
     const w = { id: randomUUID(), name: clean(name, 'Workspace'), createdAt: Date.now() }
-    this.db.prepare('INSERT INTO workspaces (id, name, created_at) VALUES (?,?,?)').run(w.id, w.name, w.createdAt)
+    tx.insert(workspaces).values(w).run()
     return w
   }
-  private insertProject(workspaceId: string, name: string, instructions: string, folderPath: string | null): ProjectInfo {
-    const id = randomUUID()
-    const now = Date.now()
-    this.db.prepare('INSERT INTO projects (id, workspace_id, name, instructions, folder_path, created_at) VALUES (?,?,?,?,?,?)').run(id, workspaceId, clean(name, 'Project'), instructions, folderPath, now)
-    return this.getProject(id)!
+  private insertProject(workspaceId: string, name: string, instructions: string, folderPath: string | null, tx: Pick<typeof this.orm, 'insert'> = this.orm): ProjectInfo {
+    const row = tx.insert(projects).values({ id: randomUUID(), workspaceId, name: clean(name, 'Project'), instructions, folderPath, createdAt: Date.now() }).returning().get()
+    return toProject(row)
   }
 
   tree(): WorkspaceTree {
-    const workspaces = (this.db.prepare('SELECT id, name, created_at AS createdAt FROM workspaces ORDER BY created_at, rowid').all() as unknown as WorkspaceInfo[])
-    const projects = (this.db.prepare('SELECT * FROM projects ORDER BY created_at, rowid').all() as any[]).map(toProject)
-    return { workspaces, projects }
+    const ws = this.orm.select().from(workspaces).orderBy(...firstWorkspaceFirst).all()
+    const ps = this.orm.select().from(projects).orderBy(asc(projects.createdAt), asc(sql`rowid`)).all()
+    return { workspaces: ws, projects: ps.map(toProject) }
   }
 
   getProject(id: string): ProjectInfo | undefined {
-    const r = this.db.prepare('SELECT * FROM projects WHERE id = ?').get(id)
+    const r = this.orm.select().from(projects).where(eq(projects.id, id)).get()
     return r ? toProject(r) : undefined
   }
 
@@ -88,21 +80,23 @@ export class ProjectStore {
     this.insertWorkspace(name)
   }
   renameWorkspace(id: string, name: string) {
-    this.db.prepare('UPDATE workspaces SET name = ? WHERE id = ?').run(clean(name, 'Workspace'), id)
+    this.orm.update(workspaces).set({ name: clean(name, 'Workspace') }).where(eq(workspaces.id, id)).run()
   }
   /** Deleting a workspace deletes its projects (and their app-storage files); their chats stay, outside any project, now in the first workspace. The last workspace cannot go. */
   deleteWorkspace(id: string) {
-    const n = (this.db.prepare('SELECT COUNT(*) AS n FROM workspaces').get() as { n: number }).n
+    const n = this.orm.select({ n: sql<number>`count(*)`.mapWith(Number) }).from(workspaces).get()!.n
     if (n <= 1) throw new Error('Keep at least one workspace.')
     for (const p of this.tree().projects.filter((p) => p.workspaceId === id)) this.deleteProject(p.id)
-    this.db
-      .prepare('UPDATE threads SET workspace_id = (SELECT id FROM workspaces WHERE id != ? ORDER BY created_at, rowid LIMIT 1) WHERE workspace_id = ?')
-      .run(id, id)
-    this.db.prepare('DELETE FROM workspaces WHERE id = ?').run(id)
+    this.orm
+      .update(threads)
+      .set({ workspaceId: sql`(SELECT ${workspaces.id} FROM ${workspaces} WHERE ${workspaces.id} != ${id} ORDER BY ${workspaces.createdAt}, rowid LIMIT 1)` })
+      .where(eq(threads.workspaceId, id))
+      .run()
+    this.orm.delete(workspaces).where(eq(workspaces.id, id)).run()
   }
 
   createProject(workspaceId: string, name: string, instructions = '', folderPath: string | null = null): ProjectInfo {
-    if (!this.db.prepare('SELECT 1 FROM workspaces WHERE id = ?').get(workspaceId)) throw new Error('No such workspace.')
+    if (!this.orm.select({ id: workspaces.id }).from(workspaces).where(eq(workspaces.id, workspaceId)).get()) throw new Error('No such workspace.')
     return this.insertProject(workspaceId, name, instructions, folderPath || null)
   }
 
@@ -112,24 +106,24 @@ export class ProjectStore {
     const next = {
       name: patch.name !== undefined ? clean(patch.name, p.name) : p.name,
       instructions: patch.instructions ?? p.instructions,
-      folder: patch.folderPath !== undefined ? patch.folderPath || null : p.folderPath,
-      ws: patch.workspaceId ?? p.workspaceId
+      folderPath: patch.folderPath !== undefined ? patch.folderPath || null : p.folderPath,
+      workspaceId: patch.workspaceId ?? p.workspaceId
     }
-    this.db.prepare('UPDATE projects SET name = ?, instructions = ?, folder_path = ?, workspace_id = ? WHERE id = ?').run(next.name, next.instructions, next.folder, next.ws, id)
-    if (next.ws !== p.workspaceId) this.db.prepare('UPDATE threads SET workspace_id = ? WHERE project_id = ?').run(next.ws, id)
+    this.orm.update(projects).set(next).where(eq(projects.id, id)).run()
+    if (next.workspaceId !== p.workspaceId) this.orm.update(threads).set({ workspaceId: next.workspaceId }).where(eq(threads.projectId, id)).run()
   }
 
   /** Its chats stay, outside any project. Files in app storage go with it; a linked folder is never touched. */
   deleteProject(id: string) {
-    this.db.prepare('UPDATE threads SET project_id = NULL WHERE project_id = ?').run(id)
-    this.db.prepare('DELETE FROM projects WHERE id = ?').run(id)
+    this.orm.update(threads).set({ projectId: null }).where(eq(threads.projectId, id)).run()
+    this.orm.delete(projects).where(eq(projects.id, id)).run()
     rmSync(join(this.dataDir, 'projects', id), { recursive: true, force: true })
   }
 
   projectOf(threadId: string): ProjectInfo | undefined {
     const taskId = this.resourceThreadId(threadId)
-    const r = this.db.prepare('SELECT project_id FROM threads WHERE id = ?').get(taskId) as { project_id: string | null } | undefined
-    return r?.project_id ? this.getProject(r.project_id) : undefined
+    const r = this.orm.select({ projectId: threads.projectId }).from(threads).where(eq(threads.id, taskId)).get()
+    return r?.projectId ? this.getProject(r.projectId) : undefined
   }
 
   /** Side chats execute separately, but use the owning chat's files and project. */
@@ -138,11 +132,12 @@ export class ProjectStore {
     const seen = new Set<string>()
     while (!seen.has(current)) {
       seen.add(current)
-      const row = this.db.prepare(`
-        SELECT t.parent_thread_id AS parentId
-        FROM side_chats s JOIN threads t ON t.id = s.thread_id
-        WHERE s.thread_id = ?
-      `).get(current) as { parentId: string | null } | undefined
+      const row = this.orm
+        .select({ parentId: threads.parentThreadId })
+        .from(sideChats)
+        .innerJoin(threads, eq(threads.id, sideChats.threadId))
+        .where(eq(sideChats.threadId, current))
+        .get()
       if (!row?.parentId) break
       current = row.parentId
     }

@@ -1,26 +1,47 @@
-import type { DatabaseSync } from 'node:sqlite'
+import { DatabaseSync } from 'node:sqlite'
+import { fileURLToPath } from 'node:url'
+import { drizzle } from 'drizzle-orm/node-sqlite'
+import { migrate } from 'drizzle-orm/node-sqlite/migrator'
 
-/** One change to a store's tables. Steps are numbered by position and run once, in order. Never edit a step that has shipped: add a new one. */
-export type Migration = (db: DatabaseSync) => void
+/** Where `drizzle-kit generate` writes the SQL. From both src/main and out/main this is `<project>/drizzle`. */
+const MIGRATIONS_FOLDER = fileURLToPath(new URL('../../drizzle', import.meta.url))
+
+/** Columns that were added by hand-written steps before Drizzle took over: databases made by an older build may lack them. */
+const LEGACY_COLUMNS: [table: string, column: string, definition: string][] = [
+  ['threads', 'project_id', 'TEXT'],
+  ['threads', 'parent_thread_id', 'TEXT'],
+  ['threads', 'workspace_id', 'TEXT'],
+  ['comments', 'doc_id', 'INTEGER NOT NULL DEFAULT 0'],
+  ['artifacts', 'kind', "TEXT NOT NULL DEFAULT 'doc'"]
+]
+
+const hasTable = (db: DatabaseSync, name: string) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE name = ?").get(name)
+const columnsOf = (db: DatabaseSync, table: string) => (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name)
 
 /**
- * Brings one store's tables up to date. Stores share a database but not a version, so each is tracked by name.
- * A database from before versioning has no record: the first step of every store is written to be safe on tables that already exist.
+ * A database made before Drizzle has its tables but no migration record. The baseline migration is written with IF NOT EXISTS,
+ * so adopting it only needs the columns that older builds added later; the old version table is then dropped.
  */
-export function migrate(db: DatabaseSync, store: string, steps: Migration[]) {
-  db.exec('CREATE TABLE IF NOT EXISTS schema_versions (store TEXT PRIMARY KEY, version INTEGER NOT NULL)')
-  const row = db.prepare('SELECT version FROM schema_versions WHERE store = ?').get(store) as { version: number } | undefined
-  const from = row?.version ?? 0
-  if (from > steps.length) throw new Error(`The database was made by a newer version of Pengy (${store} is at ${from}, this version knows ${steps.length}).`)
-  for (let v = from; v < steps.length; v++) {
-    steps[v](db)
-    db.prepare('INSERT INTO schema_versions (store, version) VALUES (?, ?) ON CONFLICT(store) DO UPDATE SET version = excluded.version').run(store, v + 1)
+function adoptLegacy(db: DatabaseSync) {
+  if (hasTable(db, '__drizzle_migrations')) return
+  for (const [table, column, definition] of LEGACY_COLUMNS) {
+    if (hasTable(db, table) && !columnsOf(db, table).includes(column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`)
   }
+  db.exec('DROP TABLE IF EXISTS schema_versions')
 }
 
-export const columnsOf = (db: DatabaseSync, table: string): string[] => (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name)
+/** Opens `path` and brings its tables up to date with the SQL in `drizzle/`. Run by every start; applied steps are skipped. */
+export function migrateDatabase(db: DatabaseSync) {
+  adoptLegacy(db)
+  migrate(drizzle({ client: db }), { migrationsFolder: MIGRATIONS_FOLDER })
+}
 
-/** Add a column unless the table has it. */
-export function addColumn(db: DatabaseSync, table: string, column: string, definition: string) {
-  if (!columnsOf(db, table).includes(column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`)
+const instances = new WeakMap<DatabaseSync, ReturnType<typeof create>>()
+const create = (db: DatabaseSync) => drizzle({ client: db })
+
+/** The query builder for a database, one per connection. Tables are in `./schema`. */
+export const orm = (db: DatabaseSync) => {
+  let o = instances.get(db)
+  if (!o) instances.set(db, (o = create(db)))
+  return o
 }
