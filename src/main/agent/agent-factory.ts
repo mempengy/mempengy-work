@@ -77,7 +77,7 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
   const model = streamSummaries(b.model as any) as any
   const compaction = summarizationFor(b.contextLimit)
   const extNames = b.externalTools.map((t) => t.name as string)
-  const interruptOn = interruptFor(b.permission, extNames, b.sandbox, b.allowedCommands)
+  const interruptOn = interruptFor(b.permission, extNames, b.sandbox, b.allowedCommands, mode, b.isPlanning)
   const prompt = mode === 'code' ? codingPrompt(b.sandbox, b.instructions) : systemPrompt(b.sandbox, b.instructions)
   const agent = createDeepAgent({
     model,

@@ -1,0 +1,88 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { TOOLS, decide, describeMatrix, effectOf, type Context } from '../../src/shared/policy'
+
+const base: Context = { mode: 'ask', planning: false, sandboxOn: true, network: false, unsandboxed: false, sensitivePath: false, readOnly: false, allowlisted: false }
+const d = (tool: string, c: Partial<Context> = {}, chat: 'work' | 'code' = 'code') => decide(tool, chat, { ...base, ...c })
+
+test('the matrix, as one snapshot', () => {
+  assert.deepEqual(describeMatrix().map((r) => `${r.effect}: ${r.ask}/${r.edits}/${r.auto} plan ${r.plan}`), [
+    'read: allow/allow/allow plan -',
+    'internal: allow/allow/allow plan -',
+    'web: allow/allow/allow plan -',
+    'browser-act: ask/ask/allow plan deny',
+    'workspace-write: ask/depends/allow plan deny',
+    'document-write: ask/allow/allow plan deny',
+    'shell: depends/depends/allow plan depends',
+    'process: allow/allow/allow plan deny',
+    'repo-change: ask/ask/allow plan deny',
+    'persist: ask/ask/allow plan -',
+    'external: ask/ask/allow plan ask'
+  ])
+})
+
+test('file edits: ask asks, edits asks only for sensitive files, auto allows', () => {
+  assert.equal(d('write_file'), 'ask')
+  assert.equal(d('write_file', { mode: 'edits' }), 'allow')
+  assert.equal(d('write_file', { mode: 'edits', sensitivePath: true }), 'ask')
+  assert.equal(d('write_file', { mode: 'auto', sensitivePath: true }), 'allow')
+})
+
+test('shell: allowlist only in ask, sandbox rules in edits, auto allows', () => {
+  assert.equal(d('bash'), 'ask')
+  assert.equal(d('bash', { allowlisted: true }), 'allow')
+  assert.equal(d('bash', { allowlisted: true, sandboxOn: false }), 'ask')
+  assert.equal(d('bash', { mode: 'edits' }), 'allow')
+  assert.equal(d('bash', { mode: 'edits', network: true }), 'ask')
+  assert.equal(d('bash', { mode: 'edits', unsandboxed: true }), 'ask')
+  assert.equal(d('bash', { mode: 'edits', sandboxOn: false }), 'ask')
+  assert.equal(d('bash', { mode: 'auto', unsandboxed: true }), 'allow')
+  assert.equal(d('bash_kill'), 'allow')
+})
+
+test('plan mode refuses changes and lets read-only bash through', () => {
+  for (const mode of ['ask', 'edits', 'auto'] as const) {
+    assert.equal(d('write_file', { mode, planning: true }), 'deny')
+    assert.equal(d('git_commit', { mode, planning: true }), 'deny')
+    assert.equal(d('bash_start', { mode, planning: true, readOnly: false }), 'deny')
+    assert.equal(d('bash', { mode, planning: true, readOnly: true }), d('bash', { mode, readOnly: true }))
+    assert.equal(d('bash', { mode, planning: true, readOnly: true, unsandboxed: true }), 'deny')
+    assert.equal(d('browser_click', { mode, planning: true }), 'deny')
+    assert.equal(d('slack_post', { mode, planning: true }), 'ask')
+    assert.equal(d('bash', { mode, planning: true, readOnly: false }), 'deny')
+    assert.equal(d('read_file', { mode, planning: true }), 'allow')
+  }
+  assert.equal(d('bash', { mode: 'auto', planning: true, readOnly: true }), 'allow')
+})
+
+test('MCP and unknown tools ask except in auto; memory asks except in auto', () => {
+  assert.equal(effectOf('slack_post'), 'external')
+  assert.equal(d('slack_post', { mode: 'edits' }), 'ask')
+  assert.equal(d('slack_post', { mode: 'auto' }), 'allow')
+  assert.equal(d('memory_save', { mode: 'edits' }), 'ask')
+})
+
+test('code tools are not offered to a work chat', () => {
+  assert.equal(d('git_commit', {}, 'work'), 'deny')
+  assert.equal(d('search', {}, 'work'), 'deny')
+  assert.equal(d('write_file', {}, 'work'), 'ask')
+})
+
+test('every tool the app registers has an entry in the table', () => {
+  const files = ['agent/artifact-tools', 'agent/office-tools', 'agent/ask-tools', 'agent/doc-tools', 'agent/edit-tools', 'agent/git-tools', 'agent/instruction-tools', 'agent/job-tools', 'agent/lsp-tools', 'agent/plan-mode', 'agent/search-tools', 'agent/shell-tools', 'agent/check-tools', 'agent/web-tools', 'agent/worker-tools', 'browser/tools', 'memory']
+  const missing: string[] = []
+  for (const f of files) {
+    const src = readFileSync(join(process.cwd(), 'src/main', f + '.ts'), 'utf8')
+    for (const m of src.matchAll(/\bname: '([a-z][a-z0-9]*(?:_[a-z0-9]+)*)',\s*\n?\s*description/g)) if (!TOOLS[m[1]]) missing.push(`${f}: ${m[1]}`)
+  }
+  assert.deepEqual(missing, [])
+})
+
+test('browser actions ask in ask and edits, and run in auto', () => {
+  assert.equal(d('browser_click'), 'ask')
+  assert.equal(d('browser_type', { mode: 'edits' }), 'ask')
+  assert.equal(d('browser_click', { mode: 'auto' }), 'allow')
+  assert.equal(d('browser_navigate'), 'allow')
+})

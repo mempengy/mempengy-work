@@ -29,3 +29,18 @@ test('edits mode gates shell calls with a predicate; ask mode always asks; auto 
   assert.equal(interruptFor('ask', [], on).bash.when?.({ toolCall: { args: { command: 'ls' } }, runtime: {} }), true)
   assert.deepEqual(interruptFor('auto', [], on), {})
 })
+
+test('a call that plan mode refuses does not ask; MCP tools ask in plan mode even in auto', () => {
+  const planning = (id: string) => id === 'p'
+  const req = (id: string, args: object) => ({ toolCall: { args }, runtime: { configurable: { thread_id: id } } })
+  const ask = interruptFor('ask', ['slack_post'], on, () => [], 'code', planning)
+  assert.equal(ask.write_file.when?.(req('p', {})), false)
+  assert.equal(ask.write_file.when?.(req('q', {})), true)
+  assert.equal(ask.bash.when?.(req('p', { command: 'ls' })), true)
+  assert.equal(ask.bash.when?.(req('p', { command: 'rm -rf x' })), false)
+  assert.equal(ask.bash.when?.(req('p', { command: 'ls', unsandboxed: true })), false)
+  const auto = interruptFor('auto', ['slack_post'], on, () => [], 'code', planning)
+  assert.deepEqual(Object.keys(auto), ['slack_post'])
+  assert.equal(auto.slack_post.when?.(req('p', {})), true)
+  assert.equal(auto.slack_post.when?.(req('q', {})), false)
+})

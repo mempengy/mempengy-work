@@ -3,10 +3,11 @@ import { interrupt } from '@langchain/langgraph'
 import { createMiddleware, ToolMessage, tool } from 'langchain'
 import { z } from 'zod'
 import type { AskAnswer } from '../../shared/events'
+import { PLAN_REFUSED_TOOLS, decide, type Context } from '../../shared/policy'
 import { readOnlyCommand } from './read-only-shell'
 
 /** Tools that change something: files, commands, checks (which run project scripts) and Office files. Plan mode refuses them. */
-export const CHANGES_THINGS = new Set(['write_file', 'edit_file', 'multi_edit', 'bash', 'bash_start', 'bash_kill', 'run_checks', 'git_add', 'git_commit', 'git_switch', 'spawn_worker', 'worker_merge', 'worker_discard', 'write_docx', 'write_xlsx', 'propose_instructions'])
+export const CHANGES_THINGS = new Set(PLAN_REFUSED_TOOLS)
 
 export const APPROVE = 'Approve and start'
 export const KEEP_PLANNING = 'Keep planning'
@@ -31,12 +32,16 @@ export function planGuard(isPlanning: (threadId: string) => boolean) {
     name: 'planGuard',
     wrapToolCall: async (request, handler) => {
       const id = threadOf(request.runtime as never)
-      if (id && request.toolCall.name === 'bash' && isPlanning(id)) {
-        const verdict = readOnlyCommand(String((request.toolCall.args as { command?: unknown } | undefined)?.command ?? ''))
-        if (verdict.ok) return handler(request)
-        return new ToolMessage({ content: bashRefusal(verdict.reason, verdict.use), tool_call_id: request.toolCall.id ?? randomUUID(), name: request.toolCall.name, status: 'error' })
+      if (id && isPlanning(id)) {
+        const name = request.toolCall.name
+        // Only `bash` may run, and only when the command reads.
+        const verdict = name === 'bash' ? readOnlyCommand(String((request.toolCall.args as { command?: unknown } | undefined)?.command ?? '')) : null
+        const ctx: Context = { mode: 'ask', planning: true, sandboxOn: true, network: false, unsandboxed: !!(request.toolCall.args as { unsandboxed?: unknown } | undefined)?.unsandboxed, sensitivePath: false, readOnly: !!verdict?.ok, allowlisted: false }
+        if (decide(name, 'code', ctx) === 'deny') {
+          const content = verdict && !verdict.ok ? bashRefusal(verdict.reason, verdict.use) : PLAN_REFUSAL
+          return new ToolMessage({ content, tool_call_id: request.toolCall.id ?? randomUUID(), name, status: 'error' })
+        }
       }
-      if (id && CHANGES_THINGS.has(request.toolCall.name) && isPlanning(id)) return new ToolMessage({ content: PLAN_REFUSAL, tool_call_id: request.toolCall.id ?? randomUUID(), name: request.toolCall.name, status: 'error' })
       return handler(request)
     }
   })

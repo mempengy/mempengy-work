@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { createMiddleware, ToolMessage } from 'langchain'
+import { READ_ONLY_TOOLS } from '../../shared/policy'
 
 /** What the reading helpers may use: the file readers and search, git reads, and the web for the researcher. Nothing that changes anything. */
-export const READ_TOOLS = ['ls', 'read_file', 'glob', 'grep', 'search', 'find_files', 'symbols', 'definition', 'references', 'git_status', 'git_diff', 'git_log', 'git_show', 'git_blame', 'read_document']
+export const READ_TOOLS = READ_ONLY_TOOLS
 
 /**
  * Limits a sub-agent to a list of tools. Sub-agents inherit the file and shell tools from the framework, so naming the tools it

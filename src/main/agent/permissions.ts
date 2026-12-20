@@ -1,4 +1,6 @@
-import type { PermissionMode, SandboxConfig } from '../../shared/events'
+import type { PermissionMode, SandboxConfig, ThreadMode } from '../../shared/events'
+import { TOOLS, alwaysAsks, decide, effectOf, mayAsk, offeredIn, planMayAsk, type Context } from '../../shared/policy'
+import { readOnlyCommand } from './read-only-shell'
 import { commandAllowed } from '../../shared/command-allow'
 import { sensitivePath } from '../../shared/sensitive-paths'
 import { chatNetworkAllowed } from './chat-network'
@@ -18,9 +20,6 @@ interface ShellRequest {
   runtime?: { configurable?: { thread_id?: unknown }; config?: { configurable?: { thread_id?: unknown } } }
 }
 
-/** Git commands that change the repository wait in every mode but auto. */
-const GIT_WRITES = { git_add: REVIEW, git_commit: REVIEW, git_switch: REVIEW, spawn_worker: REVIEW, worker_merge: REVIEW, worker_discard: REVIEW, propose_instructions: REVIEW }
-
 type Review = typeof REVIEW & { when?: (request: ShellRequest) => boolean }
 
 /**
@@ -33,19 +32,38 @@ export function shellNeedsApproval(sandbox: SandboxConfig, args: { network?: boo
   return false
 }
 
-/** Which tools wait for the user. File tools are already confined to the workspace. */
-export function interruptFor(mode: PermissionMode, external: string[] = [], sandbox: SandboxConfig = { enabled: true, network: true }, allowed: (threadId: string | undefined) => string[] = () => []): Record<string, Review> {
-  if (mode === 'auto') return {}
-  // Tools from MCP servers have effects we cannot see, so they wait in every mode but auto.
-  const ext = Object.fromEntries(external.map((n) => [n, REVIEW]))
-  // A note is kept across chats, so it waits too: text from a web page must not be able to plant one silently.
-  if (mode === 'edits') {
-    const shell = { ...REVIEW, when: (request: ShellRequest) => shellNeedsApproval(sandbox, request?.toolCall?.args ?? {}, threadOf(request)) }
-    // File edits run on their own, except into files that later run as commands or hold secrets.
-    const file = { ...REVIEW, when: (request: ShellRequest) => sensitivePath(request?.toolCall?.args?.file_path ?? request?.toolCall?.args?.path) }
-    return { bash: shell, bash_start: shell, run_checks: shell, write_file: file, edit_file: file, multi_edit: file, ...GIT_WRITES, memory_save: REVIEW, ...ext }
+/** The facts the policy needs about one call, read from its arguments and the chat's settings. */
+function contextOf(mode: PermissionMode, tool: string, request: ShellRequest, sandbox: SandboxConfig, allowed: (threadId: string | undefined) => string[], isPlanning?: (threadId: string) => boolean): Context {
+  const args = request?.toolCall?.args ?? {}
+  const threadId = threadOf(request)
+  return {
+    mode,
+    planning: !!threadId && !!isPlanning?.(threadId),
+    sandboxOn: sandbox.enabled,
+    network: !!args.network && !sandbox.network && !chatNetworkAllowed(threadId),
+    unsandboxed: !!args.unsandboxed,
+    sensitivePath: sensitivePath(args.file_path ?? args.path),
+    readOnly: tool === 'bash' && readOnlyCommand(String(args.command ?? '')).ok,
+    allowlisted: commandAllowed(tool, args, allowed(threadId))
   }
-  // A command the user chose to always allow in this project runs without asking, as long as the sandbox is on.
-  const unlessAllowed = (tool: string): Review => ({ ...REVIEW, when: (request: ShellRequest) => !(sandbox.enabled && commandAllowed(tool, request?.toolCall?.args, allowed(threadOf(request)))) })
-  return { bash: unlessAllowed('bash'), bash_start: unlessAllowed('bash_start'), run_checks: unlessAllowed('run_checks'), write_file: REVIEW, edit_file: REVIEW, multi_edit: REVIEW, ...GIT_WRITES, write_docx: REVIEW, write_xlsx: REVIEW, memory_save: REVIEW, ...ext }
+}
+
+/**
+ * Which tools wait for the user, read from the policy table. File tools are already confined to the workspace.
+ * With `isPlanning` (code chats), a call that plan mode refuses does not ask: the plan guard refuses it, so no card shows for it.
+ */
+export function interruptFor(mode: PermissionMode, external: string[] = [], sandbox: SandboxConfig = { enabled: true, network: true }, allowed: (threadId: string | undefined) => string[] = () => [], chat: ThreadMode = 'code', isPlanning?: (threadId: string) => boolean): Record<string, Review> {
+  const planAware = chat === 'code' && !!isPlanning
+  const needs = (effect: ReturnType<typeof effectOf>) => mayAsk(effect, mode) || (planAware && planMayAsk(effect))
+  const review = (tool: string, effect: ReturnType<typeof effectOf>): Review =>
+    alwaysAsks(effect, mode) && !planAware ? REVIEW : { ...REVIEW, when: (request: ShellRequest) => decide(tool, chat, contextOf(mode, tool, request, sandbox, allowed, planAware ? isPlanning : undefined)) === 'ask' }
+  const out: Record<string, Review> = {}
+  for (const tool of Object.keys(TOOLS)) {
+    if (!offeredIn(tool, chat)) continue
+    const effect = effectOf(tool)
+    if (needs(effect)) out[tool] = review(tool, effect)
+  }
+  // Tools from MCP servers have effects we cannot see.
+  if (needs('external')) for (const n of external) out[n] = review(n, 'external')
+  return out
 }
