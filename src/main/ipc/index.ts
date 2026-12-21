@@ -5,6 +5,7 @@ import { browserHandlers } from './browser'
 import { chatHandlers } from './chat'
 import { extensionsHandlers } from './extensions'
 import { filesHandlers } from './files'
+import { huddleHandlers } from './huddles'
 import { settingsHandlers } from './settings'
 import { threadsHandlers } from './threads'
 import type { Deps, Handlers } from './types'
@@ -31,6 +32,7 @@ export function registerIpc(base: IpcDeps) {
     ...settingsHandlers(deps),
     ...extensionsHandlers(deps),
     ...filesHandlers(deps),
+    ...huddleHandlers(deps),
     ...threadsHandlers(deps),
     ...browserHandlers(deps)
   }

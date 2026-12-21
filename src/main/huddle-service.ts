@@ -116,8 +116,36 @@ export class HuddleService {
   publish(huddleId: string) {
     const h = this.d.huddles.get(huddleId)
     if (!h) return
+    this.d.emit?.(h.threadId, { type: 'huddle_state', huddle: this.infoOf(huddleId) })
+  }
+
+  /** The chat's running (or ending or paused) huddle, as the window shows it. */
+  info(threadId: string): HuddleInfo | null {
+    const h = this.d.huddles.active(threadId)
+    return h ? this.infoOf(h.id) : null
+  }
+
+  /** Member thread id to name, for every member the chat has had, so the window can label old messages. */
+  memberNames(threadId: string): Record<string, string> {
+    return Object.fromEntries(this.d.huddles.allMembers(threadId).map((m) => [m.threadId, m.name]))
+  }
+
+  /** The user speaks to one member: its words arrive as the user's own, in its thread. */
+  tell(threadId: string, name: string, text: string): void {
+    const huddle = this.d.huddles.active(threadId)
+    if (!huddle) throw new Error('This chat has no huddle.')
+    const m = this.d.huddles.memberByName(huddle.id, name)
+    if (!m) throw new Error(`There is no member named "${name}".`)
+    const body = text.trim()
+    if (!body) return
+    this.send(huddle.id, { from: 'user', to: m.threadId, rootId: null, artifactId: null, quote: '', body, depth: 0 }, [m.threadId])
+  }
+
+  private infoOf(huddleId: string): HuddleInfo | null {
+    const h = this.d.huddles.get(huddleId)
+    if (!h) return null
     const members = this.d.huddles.members(huddleId)
-    const info: HuddleInfo | null = h.status === 'ended' ? null : {
+    return h.status === 'ended' ? null : {
       id: h.id,
       status: h.status,
       goal: h.goal,
@@ -129,7 +157,6 @@ export class HuddleService {
         return { threadId: m.threadId, hatId: m.hatId, name: m.name, initials: hat?.initials ?? m.name.slice(0, 2), color: hat?.color ?? 2, status: m.status, note: m.note, doing: this.doing.get(m.threadId) ?? '' }
       })
     }
-    this.d.emit?.(h.threadId, { type: 'huddle_state', huddle: info })
   }
 
   /** Reads a member's tool calls from its run, to say what it is doing now. */

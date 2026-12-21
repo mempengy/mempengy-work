@@ -106,6 +106,18 @@ export class HuddleStore {
   }
 
   /** A member of an ended huddle in this chat with this hat, newest first: used to rejoin it with what it knew. */
+  /** Every member a chat has had in any huddle, removed ones included, for the names the window shows. */
+  allMembers(threadId: string): MemberRow[] {
+    return this.orm
+      .select({ m: huddleMembers })
+      .from(huddleMembers)
+      .innerJoin(huddles, eq(huddles.id, huddleMembers.huddleId))
+      .where(eq(huddles.threadId, threadId))
+      .orderBy(asc(huddleMembers.createdAt))
+      .all()
+      .map((r) => r.m)
+  }
+
   pastMember(threadId: string, hatId: string): MemberRow | undefined {
     return this.orm
       .select({ m: huddleMembers })

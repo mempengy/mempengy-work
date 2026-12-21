@@ -215,3 +215,17 @@ test('the window hears the huddle state, the members\' messages, and what a memb
   const after = events.filter((e) => e.ev.type === 'huddle_state').pop()!.ev.huddle as unknown as { members: { name: string; doing: string }[] }
   assert.equal(after.members.find((m) => m.name === 'Legal')!.doing, 'waiting on Critic')
 })
+
+test('the window reads the huddle, its member names, and can speak to one member', () => {
+  const { parent, service, hat, memberOf, runs } = setup()
+  assert.equal(service.info(parent.id), null)
+  service.start(parent.id, 'Review', [hat('critic')])
+  const info = service.info(parent.id)!
+  assert.equal(info.status, 'running')
+  assert.deepEqual(info.members.map((m) => m.name), ['Critic'])
+  const critic = memberOf('Critic')
+  assert.deepEqual(service.memberNames(parent.id), { [critic]: 'Critic' })
+  runs.starts = []
+  service.tell(parent.id, 'Critic', 'Focus on the price.')
+  assert.ok(runs.starts.some(([t, text]) => t === critic && text.includes('[Huddle] The user says to you:\nFocus on the price.')))
+})

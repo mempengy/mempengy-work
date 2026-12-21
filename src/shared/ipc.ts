@@ -1,5 +1,6 @@
 import type { AgentEvent, AskAnswer, Decision, PermissionMode, SandboxConfig, ThreadMode } from './events'
 import type { Actor } from './actor'
+import type { Hat } from './hats'
 import type { Attachment } from './attachments'
 import type { ChatSnapshot, LiveChat } from './session'
 import type { ModelModalities, ProviderAuthState, ProviderAuthStatus, ProviderMeta, ProviderUsage, UsageWindow } from './provider'
@@ -282,6 +283,21 @@ export interface IpcInvoke {
   /** The branch and uncommitted counts of the chat's project folder, or null when it is not a git repository. */
   /** The background workers started from this chat, newest first. */
   'workers:list': (threadId: string) => WorkerInfo[]
+  /** The expert roles a huddle can use (custom ones join in Phase 4). */
+  'hats:list': () => Hat[]
+  /** The chat's running huddle, or null. */
+  'huddle:get': (threadId: string) => HuddleInfo | null
+  /** Member thread id to name, for every member the chat has had. */
+  'huddle:names': (threadId: string) => Record<string, string>
+  'huddle:start': (threadId: string, goal: string, hatIds: string[]) => HuddleInfo
+  'huddle:add': (threadId: string, hatId: string) => HuddleInfo
+  'huddle:remove': (threadId: string, name: string) => HuddleInfo | null
+  /** The user's own words to one member, in its thread. */
+  'huddle:tell': (threadId: string, name: string, text: string) => void
+  'huddle:end': (threadId: string) => void
+  'huddle:stop': (threadId: string) => void
+  'huddle:resume': (threadId: string) => void
+  'huddle:keepGoing': (threadId: string) => void
   'git:state': (threadId: string) => GitState | null
   /** Every uncommitted change in the chat's project folder against HEAD, as text diffs (binary and very large files are left out). */
   'git:changes': (threadId: string) => FileChange[]

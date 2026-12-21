@@ -22,6 +22,8 @@ import type { SnapshotStore } from '../snapshots'
 import type { UsageStore } from '../usage'
 import type { ThreadService } from '../thread-service'
 import type { WorkerStore } from '../workers'
+import type { HuddleStore } from '../huddles'
+import type { HuddleService } from '../huddle-service'
 import type { WebContents } from 'electron'
 
 /** What the handlers work with. Each domain's file takes what it needs from here. */
@@ -46,6 +48,8 @@ export interface Deps {
   runs: RunCoordinator
   threadService: ThreadService
   workers: WorkerStore
+  huddles: HuddleStore
+  huddleService: HuddleService
   tracker: ChangeTracker
   snapshots: SnapshotStore
   getBrowser: () => BrowserManager | undefined
