@@ -26,6 +26,21 @@ export function officeTools(store: ArtifactStore, resourceThreadId: (threadId: s
   /** The actor of a call: the chat that is working, as in artifactTools. */
   const actorFor = (cfg: ToolConfig) => actorOf(threadOf(cfg))
 
+  /**
+   * Writes to one file run one after another, so two edits started together both land: each reads the file as the last one left it.
+   * A failed write does not hold up the next one.
+   */
+  const queues = new Map<number, Promise<unknown>>()
+  const serial = <T>(fileId: number, fn: () => Promise<T>): Promise<T> => {
+    const next = (queues.get(fileId) ?? Promise.resolve()).catch(() => undefined).then(fn)
+    queues.set(fileId, next)
+    const done = () => {
+      if (queues.get(fileId) === next) queues.delete(fileId)
+    }
+    next.then(done, done)
+    return next
+  }
+
   /** The Office artifact a call refers to, and its file. */
   const target = (t: string, id: number | undefined): { a: Artifact & { format: OfficeFormat }; bytes: Uint8Array } => {
     const all = store.list(t).filter((d) => d.kind === 'office')
@@ -44,61 +59,63 @@ export function officeTools(store: ArtifactStore, resourceThreadId: (threadId: s
    * Opens the file, lets `fn` change it, and stores the result as a new version. Nothing is stored if `fn` throws.
    * A file the user has open also gets the change merged into its editor. For Excel that takes `writes`, the cells written.
    */
-  const change = async (t: string, id: number | undefined, fn: (doc: Doc, a: Artifact) => Promise<string[]> | string[], writes: { sheet?: string; cells: CellWrite[] } | undefined, opts: WriteOpts) => {
-    // Saves what the user typed before the file is read.
-    const open = await live?.begin(target(t, id).a.id)
-    const { a, bytes } = target(t, id)
-    try {
-      let sheet = writes?.sheet
-      let update: Uint8Array | undefined
-      let at: SlideSpot | undefined
-      let out: Uint8Array
-      let notes: string[]
-      if (a.format === 'pptx' && open?.seed && open.state) {
-        const r = await withReplica(open.seed, open.state, (doc) => fn(doc, a))
-        ;({ out, update, at, result: notes } = r)
-      } else {
-        ;({ out, notes } = await withDocument(bytes, a.format, async (doc) => {
-          if (writes) sheet ??= firstSheet(doc)
-          const notes = await fn(doc, a)
-          return { out: await doc.export(), notes }
-        }))
+  const change = async (t: string, id: number | undefined, fn: (doc: Doc, a: Artifact) => Promise<string[]> | string[], writes: { sheet?: string; cells: CellWrite[] } | undefined, opts: WriteOpts) =>
+    serial(target(t, id).a.id, async () => {
+      // Saves what the user typed before the file is read.
+      const open = await live?.begin(target(t, id).a.id)
+      const { a, bytes } = target(t, id)
+      try {
+        let sheet = writes?.sheet
+        let update: Uint8Array | undefined
+        let at: SlideSpot | undefined
+        let out: Uint8Array
+        let notes: string[]
+        if (a.format === 'pptx' && open?.seed && open.state) {
+          const r = await withReplica(open.seed, open.state, (doc) => fn(doc, a))
+          ;({ out, update, at, result: notes } = r)
+        } else {
+          ;({ out, notes } = await withDocument(bytes, a.format, async (doc) => {
+            if (writes) sheet ??= firstSheet(doc)
+            const notes = await fn(doc, a)
+            return { out: await doc.export(), notes }
+          }))
+        }
+        const text = await textOf(out, a.format)
+        // Nothing waits between this read and the write, so the file's version cannot change in between.
+        const now = store.get(t, a.id)
+        if (!now || now.version !== a.version) throw new Error('The file changed while this edit was prepared. Read it again with office_outline and retry.')
+        const next = store.writeOffice(t, a.id, out, text, undefined, opts)
+        // If the editor cannot take the change, its pane reopens the stored file instead.
+        if (open && update) await live!.apply(a.id, next.version, { format: 'pptx', update, at })
+        else if (open && writes && sheet) await live!.apply(a.id, next.version, { format: 'xlsx', sheet, cells: writes.cells })
+        return [`Updated #${next.id} "${next.title}" to version ${next.version}.`, ...notes, `Link it in chat with ${officeLinkMarker(next.id, next.title)} on its own line.`].join('\n')
+      } catch (e) {
+        throw explain(e)
       }
-      const text = await textOf(out, a.format)
-      // Nothing waits between this read and the write, so the file's version cannot change in between.
-      const now = store.get(t, a.id)
-      if (!now || now.version !== a.version) throw new Error('The file changed while this edit was prepared. Read it again with office_outline and retry.')
-      const next = store.writeOffice(t, a.id, out, text, undefined, opts)
-      // If the editor cannot take the change, its pane reopens the stored file instead.
-      if (open && update) await live!.apply(a.id, next.version, { format: 'pptx', update, at })
-      else if (open && writes && sheet) await live!.apply(a.id, next.version, { format: 'xlsx', sheet, cells: writes.cells })
-      return [`Updated #${next.id} "${next.title}" to version ${next.version}.`, ...notes, `Link it in chat with ${officeLinkMarker(next.id, next.title)} on its own line.`].join('\n')
-    } catch (e) {
-      throw explain(e)
-    }
-  }
+  })
 
   /**
    * Renders one slide again. An open editor cannot merge a rebuilt slide, so the file is stored and the pane reopens it.
    */
-  const replaceOne = async (t: string, id: number | undefined, slide: number, spec: DeckSlide, cfg: ToolConfig, redo: Redo) => {
-    // Saves what the user typed before the file is read.
-    const open = await live?.begin(target(t, id).a.id)
-    const { a, bytes } = target(t, id)
-    if (a.format !== 'pptx') throw new Error('pptx_replace_slide works on PowerPoint files only.')
-    try {
-      const current = open?.seed && open.state ? (await withReplica(open.seed, open.state, () => null)).out : bytes
-      const r = await redoSlide(current, slide, spec, (p) => inFolders(cfg, p), redo)
-      const text = await textOf(r.bytes, 'pptx')
-      const now = store.get(t, a.id)
-      if (!now || now.version !== a.version) throw new Error('The file changed while this edit was prepared. Read it again with office_outline and retry.')
-      const next = store.writeOffice(t, a.id, r.bytes, text, undefined, { actor: actorFor(cfg) })
-      const lint = r.warnings.length ? [`Layout problems to fix:\n- ${r.warnings.join('\n- ')}`] : []
-      return [`${redo.insert ? 'Inserted' : 'Replaced'} slide ${slide} of #${next.id} "${next.title}" (theme ${r.theme}), now version ${next.version}.`, ...lint, `Link it in chat with ${officeLinkMarker(next.id, next.title)} on its own line.`].join('\n')
-    } catch (e) {
-      throw explain(e)
-    }
-  }
+  const replaceOne = async (t: string, id: number | undefined, slide: number, spec: DeckSlide, cfg: ToolConfig, redo: Redo) =>
+    serial(target(t, id).a.id, async () => {
+      // Saves what the user typed before the file is read.
+      const open = await live?.begin(target(t, id).a.id)
+      const { a, bytes } = target(t, id)
+      if (a.format !== 'pptx') throw new Error('pptx_replace_slide works on PowerPoint files only.')
+      try {
+        const current = open?.seed && open.state ? (await withReplica(open.seed, open.state, () => null)).out : bytes
+        const r = await redoSlide(current, slide, spec, (p) => inFolders(cfg, p), redo)
+        const text = await textOf(r.bytes, 'pptx')
+        const now = store.get(t, a.id)
+        if (!now || now.version !== a.version) throw new Error('The file changed while this edit was prepared. Read it again with office_outline and retry.')
+        const next = store.writeOffice(t, a.id, r.bytes, text, undefined, { actor: actorFor(cfg) })
+        const lint = r.warnings.length ? [`Layout problems to fix:\n- ${r.warnings.join('\n- ')}`] : []
+        return [`${redo.insert ? 'Inserted' : 'Replaced'} slide ${slide} of #${next.id} "${next.title}" (theme ${r.theme}), now version ${next.version}.`, ...lint, `Link it in chat with ${officeLinkMarker(next.id, next.title)} on its own line.`].join('\n')
+      } catch (e) {
+        throw explain(e)
+      }
+  })
 
   /** Reads from the file without changing it. */
   const read = async <T>(t: string, id: number | undefined, fn: (doc: Doc, a: Artifact) => T | Promise<T>) => {

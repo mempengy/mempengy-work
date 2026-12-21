@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 import { migrateDatabase } from '../../src/main/migrations'
 import { ArtifactStore } from '../../src/main/artifacts'
+import { officeTools } from '../../src/main/agent/office-tools'
+import { blankOffice, textOf } from '../../src/main/agent/office'
 
 function setup() {
   const db = new DatabaseSync(':memory:')
@@ -136,4 +138,20 @@ test('a document save is merged with what the agent wrote meanwhile, and the age
   assert.equal(saved?.markdown, '# Doc\n\none typed\n\ntwo by agent\n')
   assert.equal(saved?.version, 2)
   assert.ok(store.versions('t1', a.id).some((v) => v.version === 2))
+})
+
+test('two Excel writes started together on one file both land', async () => {
+  const { store } = setup()
+  const tools = Object.fromEntries(officeTools(store).map((t) => [t.name, t]))
+  const write = (args: Record<string, unknown>) => (tools.xlsx_write as unknown as { invoke: (a: unknown, c: unknown) => Promise<unknown> }).invoke(args, { configurable: { thread_id: 't1', workspace: '' } })
+  const bytes = await blankOffice('xlsx')
+  const a = store.createOffice('t1', 'Budget', 'xlsx', bytes, await textOf(bytes, 'xlsx'))
+  await Promise.all([
+    write({ artifact_id: a.id, cells: [{ cell: 'A1', value: 'first' }] }),
+    write({ artifact_id: a.id, cells: [{ cell: 'B1', value: 'second' }] })
+  ])
+  const text = store.get('t1', a.id)!.markdown
+  assert.match(text, /first/)
+  assert.match(text, /second/)
+  assert.equal(store.get('t1', a.id)!.version, 3)
 })
