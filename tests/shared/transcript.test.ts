@@ -100,5 +100,14 @@ test('shouldShowInitialThinking shows after finished text or artifact_create, bu
     ...loneStreamingThought,
     blocks: loneStreamingThought.blocks.map((b) => (b.kind === 'thought' ? { ...b, streaming: false, ms: 500 } : b))
   }
-  assert.equal(shouldShowInitialThinking(loneFinishedThought), true)
+  assert.equal(shouldShowInitialThinking(loneFinishedThought), false)
+
+  const loneFinishedTool = fold(
+    [
+      { type: 'tool_start', ns: [], call: { id: 'r1', name: 'read_file', args: {} } },
+      { type: 'tool_end', ns: [], id: 'r1', name: 'read_file', output: 'ok' }
+    ],
+    finishedText
+  )
+  assert.equal(shouldShowInitialThinking(loneFinishedTool), false)
 })

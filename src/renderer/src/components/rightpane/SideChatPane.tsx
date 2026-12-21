@@ -1,11 +1,12 @@
 import { ArrowRight, Square } from 'lucide-preact'
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { threads } from '@/state'
-import { ensureLoaded, sendThreadMessage, stateOf, stopThread } from '@/agent'
+import { ensureLoaded, sendThreadMessage, stateOf, states, stopThread } from '@/agent'
 import type { SideChatInfo } from '../../../../shared/ipc'
 import { updateSideChatTitle } from '@/tabs'
 import { Button } from '../ui/button'
 import { Blocks } from '../chat/Blocks'
+import { Calm } from '../chat/enter'
 import { ThinkingRow } from '../chat/ThinkingRow'
 import { AskPanel } from '../chat/ask'
 import { useStickToBottom } from '../ui/motion'
@@ -19,6 +20,12 @@ export function SideChatPane({ parentId, threadId }: { parentId: string; threadI
   const [draft, setDraft] = useState('')
   const { ref: scrollRef } = useStickToBottom<HTMLDivElement>()
   const st = stateOf(threadId)
+  const loaded = states.value[threadId]
+  const calm = useRef<{ id: string; seq: number | null }>({ id: threadId, seq: null })
+  if (calm.current.id !== threadId) calm.current = { id: threadId, seq: null }
+  if (calm.current.seq === null && loaded) calm.current.seq = loaded.status === 'running' && loaded.blocks.length <= 1 ? 0 : loaded.seq
+  const running = st.status === 'running'
+  const calmSeq = running ? (calm.current.seq ?? 0) : Infinity
   const row = info?.thread
   const source = info?.source
   useEffect(() => { void ensureLoaded(threadId) }, [threadId])
@@ -63,10 +70,12 @@ export function SideChatPane({ parentId, threadId }: { parentId: string; threadI
             <div class="text-sm text-muted-foreground">Ask a question about this conversation.</div>
           </div>
         ) : (
-          <div class="flex flex-col gap-3 px-3 py-4">
-            {st.blocks.length > 0 && <Blocks st={st} status={st.status} threadId={threadId} />}
-            {thinking && <ThinkingRow label={st.compacting ? 'Summarizing our conversation' : 'Working on it'} startedAt={lastUserAt(st)} />}
-          </div>
+          <Calm.Provider value={calmSeq}>
+            <div class="flex flex-col gap-3 px-3 py-4">
+              {st.blocks.length > 0 && <Blocks st={st} status={st.status} threadId={threadId} />}
+              {thinking && <ThinkingRow label={st.compacting ? 'Summarizing our conversation' : 'Working on it'} startedAt={lastUserAt(st)} />}
+            </div>
+          </Calm.Provider>
         )}
       </div>
       {pendingAsk && <div class="shrink-0 px-3"><AskPanel b={pendingAsk} threadId={threadId} /></div>}

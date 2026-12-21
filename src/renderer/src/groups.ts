@@ -6,7 +6,18 @@ export type GroupItem = Tool | Thought
 export type Item = { kind: 'block'; b: Block } | { kind: 'group'; id: number; items: GroupItem[] }
 
 /** Thoughts and tool calls (except `artifact_create` and sub-agent `task` delegations) fold together. */
-const groupable = (b: Block): b is GroupItem => b.kind === 'thought' || (b.kind === 'tool' && !STANDALONE_TOOLS.has(b.name))
+export const isGroupable = (b: Block): b is GroupItem => b.kind === 'thought' || (b.kind === 'tool' && !STANDALONE_TOOLS.has(b.name))
+
+/** Whether a thought or tool block is currently in progress. */
+export const isItemLive = (it: GroupItem): boolean => (it.kind === 'tool' ? it.state === 'running' || it.state === 'waiting' : it.streaming)
+
+/** The item whose status should appear in an active ActivityGroup's peek text: the newest live item, or else the latest item. */
+export function activityPeekItem(items: GroupItem[]): GroupItem | undefined {
+  for (let i = items.length - 1; i >= 0; i--) {
+    if (isItemLive(items[i])) return items[i]
+  }
+  return items[items.length - 1]
+}
 
 /** Approved approval cards render nothing, so they must not split an uninterrupted run. */
 const isTransparent = (b: Block) => b.kind === 'approval' && b.status === 'approved'
@@ -25,7 +36,7 @@ export function groupBlocks(blocks: Block[]): Item[] {
   }
   for (const b of blocks) {
     if (isTransparent(b)) continue
-    if (groupable(b)) run.push(b)
+    if (isGroupable(b)) run.push(b)
     else {
       flush()
       out.push({ kind: 'block', b })

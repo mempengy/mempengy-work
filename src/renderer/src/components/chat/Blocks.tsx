@@ -2,7 +2,7 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import type { RefObject } from 'preact'
 import { memo } from 'preact/compat'
 import { useMemo } from 'preact/hooks'
-import { groupBlocks, type Item } from '@/groups'
+import { groupBlocks, isGroupable, isItemLive, type Item } from '@/groups'
 import type { Block, Status, TState } from '../../../../shared/transcript'
 import { assertNever } from '../../../../shared/assert-never'
 import { A2UISurfaceView } from '../A2UISurfaceView'
@@ -161,11 +161,14 @@ export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threa
 
   const renderRow = (row: PreparedRow, idx: number) => {
     const { it, userIdx, sideChatIndex, sideChatLabel } = row
+    const active = idx === rows.length - 1 && status === 'running'
     if (it.kind === 'group') {
-      const active = idx === rows.length - 1 && status === 'running'
       return <ActivityGroup items={it.items} active={active} threadId={threadId} />
     }
     const b = it.b
+    if (isGroupable(b) && (active || isItemLive(b))) {
+      return <ActivityGroup items={[b]} active={active} threadId={threadId} />
+    }
     if (b.kind === 'user') {
       return <UserMsg key={row.key} id={b.id} text={b.text} attachments={b.attachments} at={b.at} busy={busy} sideChatIndex={userIdx} onRewind={onRewind ? () => onRewind(userIdx) : undefined} onFork={onFork ? () => onFork(userIdx, b.text) : undefined} />
     }

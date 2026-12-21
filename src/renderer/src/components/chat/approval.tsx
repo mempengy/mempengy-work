@@ -14,7 +14,7 @@ import { Textarea } from '../ui/textarea'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '../ui/menu'
 import { AnimatedCheck, Collapse } from '../ui/motion'
 import { toolInput, toolMeta, wants } from './tool-display'
-import { useEnter } from './enter'
+import { useCanAnimate } from './enter'
 
 export function isShellTool(name: string) {
   return name === 'execute' || name === 'bash' || name === 'bash_start'
@@ -46,13 +46,14 @@ export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'appro
   const canAlways = !!always && !!project
   const send = (d: Decision[]) => void (threadId ? decideThread(threadId, d) : decide(d))
   const label = { pending: 'Needs your OK', approved: 'Allowed', rejected: 'Not allowed', edited: 'Allowed, with your changes' }[b.status]
-  const enter = useEnter(b.id)
+  const canAnimate = useCanAnimate(b.id)
+  const enter = canAnimate ? 'enter' : ''
   const singleBadge = isSingleShell ? sandboxBadge(single!.call.args) : null
   // Once decided, it is a record, not a prompt: one quiet line like a tool call, no box.
   if (!pending)
     return (
       <div class={cn(enter, 'activity-row flex items-center gap-2 px-1 py-1 text-muted-foreground')}>
-        <span class="activity-icon shrink-0">{b.status === 'rejected' ? <ShieldAlert size={14} class="text-danger/80" /> : <AnimatedCheck size={14} class="text-success/70" />}</span>
+        <span class="activity-icon shrink-0">{b.status === 'rejected' ? <ShieldAlert size={14} class="text-danger/80" /> : <AnimatedCheck animate={canAnimate} size={14} class="text-success/70" />}</span>
         <span class="shrink-0">{label}</span>
         <span class="min-w-0 flex-1 truncate opacity-80">{b.requests.map((r) => toolMeta(r.call.name, r.call.args).label).join(', ')}</span>
       </div>

@@ -1,7 +1,7 @@
 // Run: npm test
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { groupBlocks, summarize, type GroupItem } from '../../src/renderer/src/groups'
+import { activityPeekItem, groupBlocks, summarize, type GroupItem } from '../../src/renderer/src/groups'
 import type { Block } from '../../src/shared/transcript'
 
 let nextId = 1
@@ -91,4 +91,20 @@ test('summarize formats mixed, tools-only, thoughts-only, short thoughts, and fa
 
   const thoughtsOnly: GroupItem[] = [thought(1800), thought(2400)]
   assert.equal(summarize(thoughtsOnly), 'Thought for 4s')
+})
+
+test('activityPeekItem returns trailing thought instead of earlier tool, and prefers live items', () => {
+  const t1 = thought(1000)
+  const webFetch = tool('web_fetch', 'done')
+  const t2 = thought(undefined, true)
+  assert.equal(activityPeekItem([t1, webFetch, t2]), t2)
+
+  const t2Done = thought(500, false)
+  assert.equal(activityPeekItem([t1, webFetch, t2Done]), t2Done)
+
+  const runningRead = tool('read_file', 'running')
+  assert.equal(activityPeekItem([t1, runningRead, webFetch]), runningRead)
+
+  assert.equal(activityPeekItem([t1]), t1)
+  assert.equal(activityPeekItem([webFetch]), webFetch)
 })

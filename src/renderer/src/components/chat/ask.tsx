@@ -1,5 +1,5 @@
 import { Check, ChevronLeft, ChevronRight, CircleHelp } from 'lucide-preact'
-import { useState } from 'preact/hooks'
+import { useRef, useState } from 'preact/hooks'
 import { pending } from '@/attachments'
 import { answerQuestions, answerThreadQuestions } from '@/agent'
 import { type Block } from '../../../../shared/transcript'
@@ -34,6 +34,9 @@ export function AskSummary({ b }: { b: Extract<Block, { kind: 'ask' }> }) {
 export function AskPanel({ b, threadId }: { b: Extract<Block, { kind: 'ask' }>; threadId?: string }) {
   const n = b.questions.length
   const [step, setStep] = useState(0)
+  const prevStep = useRef(0)
+  const stepChanged = prevStep.current !== step
+  prevStep.current = step
   const [sel, setSel] = useState<string[][]>(() => b.questions.map(() => []))
   const [own, setOwn] = useState<string[]>(() => b.questions.map(() => ''))
   const patch = <T,>(arr: T[], i: number, v: T) => arr.map((x, j) => (j === i ? v : x))
@@ -55,7 +58,7 @@ export function AskPanel({ b, threadId }: { b: Extract<Block, { kind: 'ask' }>; 
   const next = () => (last ? send() : setStep(step + 1))
 
   return (
-    <div class="enter mx-auto mb-2 max-w-3xl overflow-hidden rounded-xl border border-primary/30 bg-card shadow-lg ring-4 ring-primary/5" role="group" aria-label="Question from Mempengy">
+    <div class="mx-auto mb-2 max-w-3xl overflow-hidden rounded-xl border border-primary/30 bg-card shadow-lg ring-4 ring-primary/5" role="group" aria-label="Question from Mempengy">
       <div class="flex items-center gap-2 border-b bg-primary/5 px-3.5 py-2 text-[11px] font-medium uppercase tracking-wide text-primary">
         <CircleHelp size={13} /> Mempengy has a question
         {n > 1 && (
@@ -70,7 +73,7 @@ export function AskPanel({ b, threadId }: { b: Extract<Block, { kind: 'ask' }>; 
           </div>
         )}
       </div>
-      <div key={step} class="enter-soft px-3.5 py-3">
+      <div key={step} class={cn(stepChanged && 'enter-soft', 'px-3.5 py-3')}>
         <div class="flex items-start gap-2">
           <Badge variant="primary" shape="pill" class="mt-0.5">{q.header}</Badge>
           <p class="select-text text-[13px] font-medium leading-snug">{q.question}</p>

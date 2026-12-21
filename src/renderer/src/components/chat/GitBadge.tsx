@@ -44,7 +44,7 @@ export function GitBadge({ threadId }: { threadId: string }) {
           openTab(threadId, { kind: 'changes' })
           setPane(threadId, true)
         }}
-        class="enter-soft flex h-6 max-w-56 min-w-0 shrink items-center gap-1.5 overflow-hidden rounded-full border border-border/60 bg-muted/80 px-2 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+        class="flex h-6 max-w-56 min-w-0 shrink items-center gap-1.5 overflow-hidden rounded-full border border-border/60 bg-muted/80 px-2 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
       >
         {s.worktree ? <GitFork size={11} class="shrink-0" aria-label="Worktree" /> : <GitBranch size={11} class="shrink-0" />}
         <span class="truncate font-mono @max-[500px]:hidden">{label}</span>

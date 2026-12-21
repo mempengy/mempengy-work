@@ -3,7 +3,9 @@ import { useState } from 'preact/hooks'
 import { activeId } from '@/state'
 import { setPane } from '@/layout'
 import { openTab } from '@/tabs'
-import type { TurnChanges } from '../../../../shared/events'
+import type { Block } from '../../../../shared/transcript'
+import { cn } from '@/lib/utils'
+import { useEnter } from './enter'
 
 const SHOWN = 3
 const num = (n: number) => n.toLocaleString('en-US')
@@ -24,7 +26,7 @@ function Bar({ additions, deletions }: { additions: number | null; deletions: nu
 }
 
 /** What a turn changed in the workspace. A file opens its diff in the right pane. */
-export function ChangesCard({ b, threadId: given }: { b: TurnChanges; threadId?: string }) {
+export function ChangesCard({ b, threadId: given }: { b: Extract<Block, { kind: 'changes' }>; threadId?: string }) {
   const threadId = given ?? activeId.value ?? undefined
   const [all, setAll] = useState(false)
   const files = all ? b.files : b.files.slice(0, SHOWN)
@@ -34,7 +36,7 @@ export function ChangesCard({ b, threadId: given }: { b: TurnChanges; threadId?:
     setPane(threadId, true)
   }
   return (
-    <div class="enter-soft overflow-hidden rounded-lg border bg-card text-[13px] shadow-card">
+    <div class={cn(useEnter(b.id, 'enter-soft'), 'overflow-hidden rounded-lg border bg-card text-[13px] shadow-card')}>
       <div class="flex items-baseline gap-2.5 border-b px-4 py-2.5">
         <span class="font-medium">Changed {b.files.length}{b.truncated ? '+' : ''} {b.files.length === 1 ? 'file' : 'files'}</span>
         <span class="font-mono text-xs text-success">+{num(b.additions)}</span>

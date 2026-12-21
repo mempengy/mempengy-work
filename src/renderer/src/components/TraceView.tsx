@@ -1,6 +1,6 @@
 import { AlertCircle, Check, Loader2, Square, Users } from 'lucide-preact'
 import { useEffect, useRef } from 'preact/hooks'
-import { stateOf } from '@/agent'
+import { stateOf, states } from '@/agent'
 import { activeId } from '@/state'
 import { emptyState, findTask } from '../../../shared/transcript'
 import { Blocks } from './chat/Blocks'
@@ -20,7 +20,11 @@ export function TraceView({ callId }: { callId: string }) {
   const running = task?.state === 'running' || task?.state === 'waiting'
   const stopped = task?.state === 'error' && st.status === 'stopped'
   const { ref, follow } = useStickToBottom<HTMLDivElement>()
-  const calm = useRef(sub.seq) // what was there when the tab opened shows at once
+  const loaded = id ? states.value[id] : undefined
+  const calm = useRef<{ id: string | null; callId: string; seq: number | null }>({ id: null, callId: '', seq: null })
+  if (calm.current.id !== id || calm.current.callId !== callId) calm.current = { id, callId, seq: null }
+  if (calm.current.seq === null && loaded) calm.current.seq = loaded.subs?.[callId]?.seq ?? 0
+  const calmSeq = running ? (calm.current.seq ?? 0) : Infinity
   useEffect(() => follow?.(), [sub.blocks, task?.state])
 
   if (!task)
@@ -47,7 +51,7 @@ export function TraceView({ callId }: { callId: string }) {
         {task.args.description != null && <p class="mt-2 max-h-28 select-text overflow-auto whitespace-pre-wrap text-[13px] text-muted-foreground">{String(task.args.description)}</p>}
       </div>
       <div ref={ref} class="scroll-y min-h-0 flex-1">
-        <Calm.Provider value={calm.current}>
+        <Calm.Provider value={calmSeq}>
           <div class="flex flex-col gap-4 px-6 py-5">
             {sub.blocks.length === 0 && !running && <div class="text-xs text-muted-foreground">No activity was recorded for this task.</div>}
             <Blocks st={sub} status={running ? 'running' : 'idle'} scrollRef={ref} />

@@ -1,5 +1,5 @@
-import type { ComponentChildren } from 'preact'
-import { useEffect, useRef, useState } from 'preact/hooks'
+import type { ComponentChildren, RefObject } from 'preact'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { cn } from '@/lib/utils'
 import { api } from '@/api'
 
@@ -16,9 +16,9 @@ export function Collapse({ open, children, class: cls }: { open: boolean; childr
   )
 }
 
-export function AnimatedCheck({ size = 14, class: cls }: { size?: number; class?: string }) {
+export function AnimatedCheck({ size = 14, animate = true, class: cls }: { size?: number; animate?: boolean; class?: string }) {
   return (
-    <svg class={cn('check pop', cls)} width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <svg class={cn(animate && 'check pop', cls)} width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
       <path d="M3 8.5l3.2 3.2L13 5" />
     </svg>
   )
@@ -66,12 +66,28 @@ export function Typewriter({ text, cps = 140 }: { text: string; cps?: number }) 
  * Scrolling up (wheel, touch, keys) lets go; scrolling back near the bottom, or calling follow(), picks it up again.
  */
 export function useStickToBottom<T extends HTMLElement>() {
-  const ref = useRef<T>(null)
+  const [el, setEl] = useState<T | null>(null)
+  const elRef = useRef<T | null>(null)
+  const ref = useMemo<RefObject<T | null>>(
+    () => ({
+      get current() {
+        return elRef.current
+      },
+      set current(next: T | null) {
+        if (elRef.current === next) return
+        elRef.current = next
+        setEl(next)
+      }
+    }),
+    []
+  )
   const api = useRef<{ follow: () => void }>({ follow: () => {} })
   const [atBottom, setAtBottom] = useState(true)
   useEffect(() => {
-    const el = ref.current
-    if (!el) return
+    if (!el) {
+      api.current.follow = () => {}
+      return
+    }
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
     let pinned = true
     let near = true
@@ -110,13 +126,14 @@ export function useStickToBottom<T extends HTMLElement>() {
     el.addEventListener('wheel', onWheel, { passive: true })
     el.addEventListener('touchmove', release, { passive: true })
     el.addEventListener('keydown', onKey)
-    // Content is swapped (empty state <-> messages), so watch the scroller's children as well as their size.
+    // Content is swapped (empty state <-> messages), so watch the scroller and its children.
     const ro = new ResizeObserver(() => {
       syncNear()
       kick()
     })
     const watch = () => {
       ro.disconnect()
+      ro.observe(el)
       for (const c of Array.from(el.children)) ro.observe(c)
       syncNear()
       kick()
@@ -139,6 +156,6 @@ export function useStickToBottom<T extends HTMLElement>() {
       ro.disconnect()
       mo.disconnect()
     }
-  }, [])
+  }, [el])
   return { ref, follow: () => api.current.follow(), atBottom }
 }

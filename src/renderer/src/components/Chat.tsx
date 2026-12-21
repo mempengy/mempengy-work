@@ -178,8 +178,9 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
     addEventListener('keydown', h)
     return () => removeEventListener('keydown', h)
   }, [st.status])
-  // Focus the composer when switching chats, and fit textarea height to any persisted draft.
+  // Focus the composer when switching chats, re-pin to the bottom, and fit textarea height to any persisted draft.
   useEffect(() => {
+    follow()
     input.current?.focus()
     if (input.current) {
       input.current.style.height = 'auto'
@@ -413,14 +414,14 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
               <button
                 type="button"
                 onClick={() => void selectThread(parentThread.id)}
-                class="enter-soft flex h-6 max-w-44 min-w-0 shrink items-center gap-1 rounded-full border border-border/60 bg-muted/80 px-2.5 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                class="flex h-6 max-w-44 min-w-0 shrink items-center gap-1 rounded-full border border-border/60 bg-muted/80 px-2.5 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
               >
                 <GitFork size={10} class="shrink-0" />
                 <span class="truncate">from {parentThread.title}</span>
               </button>
             </Tip>
           ) : (
-            <Badge shape="pill" class="enter-soft h-6 gap-1">
+            <Badge shape="pill" class="h-6 gap-1">
               <GitFork size={10} class="shrink-0" />
               <span>Forked</span>
             </Badge>
@@ -434,7 +435,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
             onClick={chip === 'approval' || chip === 'asking' ? () => follow() : undefined}
             variant={CHIP[chip][1]}
             shape="pill"
-            class={cn('enter-soft h-6 gap-1.5 whitespace-nowrap px-2.5', (chip === 'approval' || chip === 'asking') && 'cursor-pointer hover:brightness-95')}
+            class={cn(running && 'enter-soft', 'h-6 gap-1.5 whitespace-nowrap px-2.5', (chip === 'approval' || chip === 'asking') && 'cursor-pointer hover:brightness-95')}
           >
             {(chip === 'working' || chip === 'thinking' || chip === 'summarizing' || chip === 'approval' || chip === 'asking') && <span class="size-1.5 animate-pulse rounded-full bg-current" />}
             {CHIP[chip][0]}
@@ -577,7 +578,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
       ) : (
         <>
           <div ref={scroller} class="scroll-y flex-1">
-            <Calm.Provider value={calmSeq}>
+            <Calm.Provider value={running ? calmSeq : Infinity}>
             <div key={id} class="mx-auto flex max-w-3xl flex-col gap-3 px-6 pt-6 pb-[10vh]">
               <Blocks
                 st={st}
@@ -588,13 +589,13 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
                 scrollRef={scroller}
               />
               {st.status === 'stopped' && (
-                <div class="enter flex items-center gap-2 text-xs text-muted-foreground">
+                <div class="flex items-center gap-2 text-xs text-muted-foreground">
                   <Square size={10} fill="currentColor" /> Stopped. Send a message to continue.
                 </div>
               )}
               {thinking && <ThinkingRow label={st.compacting ? 'Summarizing our conversation' : 'Working on it'} startedAt={lastUserAt(st)} />}
               {blocked && pendingApproval(st) && (
-                <p class="enter flex items-center gap-1 text-muted-foreground">
+                <p class="flex items-center gap-1 text-muted-foreground">
                   Waiting for your decision <Caret />
                 </p>
               )}

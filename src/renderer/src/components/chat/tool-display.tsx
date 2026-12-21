@@ -1,6 +1,6 @@
 import { ChevronDown, FileText, Globe, Loader2, PanelRight, Sparkles, SquareTerminal, TriangleAlert, Users, Wrench } from 'lucide-preact'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { summarize, type GroupItem } from '@/groups'
+import { activityPeekItem, isItemLive, summarize, type GroupItem } from '@/groups'
 import { activeId } from '@/state'
 import { thoughtSummary, type Block } from '../../../../shared/transcript'
 import { openTab, layoutOf } from '@/tabs'
@@ -12,7 +12,7 @@ import { HtmlLinkCard } from '../HtmlLinkCard'
 import { AnimatedCheck, Collapse } from '../ui/motion'
 import { ThoughtBlock } from './ThoughtBlock'
 import { useElapsed } from './use-elapsed'
-import { useEnter } from './enter'
+import { useCanAnimate, useEnter } from './enter'
 
 // ---------- tool presentation ----------
 export const base = (p: string) => p.split('/').filter(Boolean).pop() ?? p
@@ -120,8 +120,9 @@ export function DelegationRow({ b, threadId }: { b: Extract<Block, { kind: 'tool
     setPane(thread, true)
   }
   const on = !!thread && layoutOf(thread).active === `trace:${b.callId}`
+  const canAnimate = useCanAnimate(b.id)
   return (
-    <div class={useEnter(b.id)}>
+    <div class={canAnimate ? 'enter' : ''}>
       <button
         class={cn('activity-row group flex w-full items-center gap-2 rounded-md px-1 py-1 text-left transition-colors hover:text-foreground', on ? 'text-foreground' : 'text-muted-foreground')}
         title={String(b.args.description ?? '') || undefined}
@@ -132,7 +133,7 @@ export function DelegationRow({ b, threadId }: { b: Extract<Block, { kind: 'tool
           <Users size={14} />
         </span>
         <span class="min-w-0 flex-1 truncate">{running ? 'Delegating a task to subagent' : 'Delegated a task to subagent'}</span>
-        {b.state === 'done' && <AnimatedCheck class="text-success/70" />}
+        {b.state === 'done' && <AnimatedCheck animate={canAnimate} class="text-success/70" />}
         {b.state === 'error' && <TriangleAlert size={13} class="text-danger" />}
         {b.state === 'running' && <Loader2 size={13} class="shrink-0 animate-spin text-primary" />}
         {b.state === 'waiting' && <span class="ring-attn size-2 rounded-full bg-warning" />}
@@ -178,15 +179,16 @@ export function ToolCard({ b, threadId }: { b: Extract<Block, { kind: 'tool' }>;
     }),
     [b.name, b.state, b.output, b.args.title]
   )
+  const canAnimate = useCanAnimate(b.id)
   return (
-    <div class={cn(useEnter(b.id), b.sub && 'ml-5')}>
+    <div class={cn(canAnimate && 'enter', b.sub && 'ml-5')}>
       <button
         class="activity-row group flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-muted-foreground transition-colors hover:text-foreground"
         onClick={() => hasBody && setOpen((o) => !o)}
       >
         <span class="activity-icon shrink-0 opacity-70">{m.icon}</span>
         <span class="min-w-0 flex-1 truncate">{m.label}</span>
-        {b.state === 'done' && <AnimatedCheck class="text-success/70" />}
+        {b.state === 'done' && <AnimatedCheck animate={canAnimate} class="text-success/70" />}
         {b.state === 'error' && <TriangleAlert size={13} class="text-danger" />}
         {b.state === 'running' && <Loader2 size={13} class="shrink-0 animate-spin text-primary" />}
         {b.state === 'waiting' && <span class="ring-attn size-2 rounded-full bg-warning" />}
@@ -245,22 +247,19 @@ function useSettledText(value: string | undefined, minIntervalMs = 280): string 
 
 /** Uninterrupted thoughts and tool calls folded into one expandable line. Collapsed by default; user can toggle. */
 export function ActivityGroup({ items, active = false, threadId }: { items: GroupItem[]; active?: boolean; threadId?: string }) {
-  const { live, current, lastTool, hasTools, failed, summary } = useMemo(() => {
+  const { live, current, peekItem, hasTools, failed, summary } = useMemo(() => {
     let cur: GroupItem | undefined
-    let last: Extract<GroupItem, { kind: 'tool' }> | undefined
     let tools = false
     let err = false
     for (let i = items.length - 1; i >= 0; i--) {
       const it = items[i]
-      const isLive = it.kind === 'tool' ? it.state === 'running' || it.state === 'waiting' : it.streaming
-      if (!cur && isLive) cur = it
+      if (!cur && isItemLive(it)) cur = it
       if (it.kind === 'tool') {
         tools = true
-        if (!last) last = it
         if (it.state === 'error') err = true
       }
     }
-    return { live: !!cur, current: cur, lastTool: last, hasTools: tools, failed: err, summary: summarize(items) }
+    return { live: !!cur, current: cur, peekItem: activityPeekItem(items), hasTools: tools, failed: err, summary: summarize(items) }
   }, [items])
   const stayOpen = live || active
   const [open, setOpen] = useState(false)
@@ -285,7 +284,7 @@ export function ActivityGroup({ items, active = false, threadId }: { items: Grou
   const working = live || active
   const liveThought = live && current?.kind === 'thought' ? current : undefined
   const rawThoughtLabel = working ? (liveThought ? thoughtSummary(liveThought.text) ?? 'Working on it' : 'Working on it') : undefined
-  const rawActionPeek = lastTool ? toolMeta(lastTool.name, lastTool.args, lastTool.state === 'running' || lastTool.state === 'waiting').label : undefined
+  const rawActionPeek = working && peekItem ? (peekItem.kind === 'thought' ? 'Thinking' : toolMeta(peekItem.name, peekItem.args, peekItem.state === 'running' || peekItem.state === 'waiting').label) : undefined
   const liveThoughtLabel = useSettledText(rawThoughtLabel)
   const actionPeek = useSettledText(rawActionPeek)
   const liveThoughtMeta = liveThought && thoughtSecs >= 1 ? `${thoughtSecs}s` : undefined
@@ -329,7 +328,7 @@ export function ActivityGroup({ items, active = false, threadId }: { items: Grou
               )}
             </>
           ) : (
-            <span key={summary} class="ticker-in truncate">{summary}</span>
+            <span key={summary} class={cn(useEnter(items[0].id, 'ticker-in'), 'truncate')}>{summary}</span>
           )}
         </span>
         {liveThoughtMeta && <span class="shrink-0 text-xs tabular-nums text-muted-foreground/70">{liveThoughtMeta}</span>}
