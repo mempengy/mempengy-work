@@ -13,7 +13,7 @@ export function Tip({ label, children }: { label: string; children: ComponentChi
         <T.Portal>
           <T.Content
             sideOffset={10}
-            class="z-50 rounded-md bg-foreground px-2 py-1 text-xs text-background shadow-md"
+            class="popover-motion z-50 rounded-md bg-foreground px-2 py-1 text-xs text-background shadow-md"
           >
             {label}
           </T.Content>

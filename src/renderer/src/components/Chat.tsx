@@ -316,7 +316,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
                   <button
                     key={s.text}
                     style={{ '--d': `${105 + idx * 35}ms` }}
-                    class="enter flex items-center gap-1.5 rounded-full border bg-card px-3.5 py-1.5 text-xs text-muted-foreground shadow-card transition-colors hover:bg-accent hover:text-foreground"
+                    class="enter press flex items-center gap-1.5 rounded-full border bg-card px-3.5 py-1.5 text-xs text-muted-foreground shadow-card hover:bg-accent hover:text-foreground"
                     onClick={() => {
                       setDraft(s.text)
                       requestAnimationFrame(() => {
@@ -472,7 +472,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
             rows={1}
             value={draft}
             placeholder={blocked ? (asking ? 'Waiting on your answer above. You can line up a message meanwhile.' : 'Waiting on your call above. You can line up a message meanwhile.') : running ? 'Mempengy is on it. Type to line up your next message.' : 'What shall we get done?'}
-            class="block max-h-48 w-full resize-none overflow-hidden bg-transparent px-4 pt-3.5 outline-none transition-[height] duration-150 ease-[var(--ease)] placeholder:text-muted-foreground"
+            class="block max-h-48 w-full resize-none overflow-hidden bg-transparent px-4 pt-3.5 outline-none placeholder:text-muted-foreground"
             onPaste={(e) => {
               const files = [...(e.clipboardData?.files ?? [])]
               if (!files.length) return // plain text pastes as usual

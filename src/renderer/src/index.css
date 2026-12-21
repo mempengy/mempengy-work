@@ -204,17 +204,16 @@ body {
   display: inline-block; width: 7px; height: 14px; margin-left: 2px; vertical-align: -2px;
   background: var(--primary); border-radius: 1px; animation: blink 1s steps(1) infinite;
 }
-button { transition: background-color 0.15s, color 0.15s, transform 0.15s var(--ease), opacity 0.15s; }
-button:active:not(:disabled) { transform: scale(0.97); }
-.workspace-selector:active:not(:disabled) { transform: none; }
-.workspace-selector-surface { transition: transform 0.15s var(--ease); }
-.workspace-selector:active:not(:disabled) .workspace-selector-surface { transform: scale(0.97); }
+button { transition: background-color 0.15s, color 0.15s, opacity 0.15s; }
+.press { transition: background-color 0.15s, color 0.15s, border-color 0.15s, opacity 0.15s, transform 0.15s var(--ease); }
+.press:active:not(:disabled):not([aria-haspopup]) { transform: scale(0.97); }
+.workspace-selector-surface { transition: background-color 0.15s; }
 .workspace-selector:hover .workspace-selector-surface,
 .workspace-selector[data-state='open'] .workspace-selector-surface { background-color: var(--color-accent); }
 .activity-row { font-size: 14px; line-height: 1.45; }
 .activity-nested .activity-row { font-size: 13px; line-height: 1.4; }
 .activity-nested .activity-icon > svg { width: 13px; height: 13px; }
-.scroll-y { overflow-y: auto; overscroll-behavior: contain; will-change: scroll-position; }
+.scroll-y { overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; will-change: scroll-position; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
