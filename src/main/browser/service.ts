@@ -1,4 +1,5 @@
 import { BrowserWindow, WebContentsView, type Rectangle } from 'electron'
+import { AGENT_CURSOR_INNER_HTML, AGENT_CURSOR_RING_KEYFRAMES, AGENT_CURSOR_TRANSITION } from '../agent-cursor'
 
 export interface BrowserOptions {
   /** Permit localhost / private-network targets (off by default; on for tests). */
@@ -20,6 +21,7 @@ const PRIVATE_HOST = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\
 export class BrowserService {
   readonly view: WebContentsView
   private refs = new Map<string, number>() // ref -> backendDOMNodeId
+  private refNames = new Map<string, string>() // ref -> accessible name for cursor label
   private attached = false
   controlling = false
 
@@ -112,6 +114,7 @@ export class BrowserService {
     const { nodes } = await this.cdp<{ nodes: any[] }>('Accessibility.getFullAXTree')
     const byId = new Map(nodes.map((n) => [n.nodeId, n]))
     this.refs.clear()
+    this.refNames.clear()
     const lines: string[] = []
     let n = 0
     const walk = (id: string, depth: number, parentRole?: string) => {
@@ -128,6 +131,8 @@ export class BrowserService {
       if (shown) {
         const ref = `ref_${++n}`
         this.refs.set(ref, node.backendDOMNodeId)
+        const trimmedName = name.trim()
+        if (trimmedName) this.refNames.set(ref, trimmedName)
         const value = node.value?.value ? ` value=${JSON.stringify(node.value.value)}` : ''
         lines.push(`${'  '.repeat(depth)}[${ref}] ${role === 'StaticText' ? 'text' : role}${name ? ` ${JSON.stringify(name.slice(0, 120))}` : ''}${value}`)
         nextDepth = depth + 1
@@ -148,27 +153,35 @@ export class BrowserService {
     return { x: (q[0] + q[2] + q[4] + q[6]) / 4, y: (q[1] + q[3] + q[5] + q[7]) / 4, backendNodeId }
   }
 
-  /** Draw the AI's cursor in the page, glide it to (x, y), and fade it out after a pause. Purely visual and never blocks an action. */
-  private async showCursor(x: number, y: number, click = false) {
+  private cursorTarget(ref: string): string {
+    const raw = this.refNames.get(ref)?.replace(/\s+/g, ' ').trim()
+    if (!raw) return ''
+    return raw.length > 24 ? `${raw.slice(0, 23)}…` : raw
+  }
+
+  /** Draw the AI's cursor in the page, glide it to (x, y) with an action label, and fade it out after a pause. Purely visual and never blocks an action. */
+  private async showCursor(x: number, y: number, label: string, click = false) {
     const expression = `(() => {
       const ID = '__pengy_ai_cursor__'
       let el = document.getElementById(ID)
       if (!el) {
         el = document.createElement('div')
         el.id = ID
-        el.style.cssText = 'position:fixed;left:0;top:0;width:24px;height:24px;z-index:2147483647;pointer-events:none;transition:transform .35s cubic-bezier(.2,.8,.2,1),opacity .3s;opacity:0;filter:drop-shadow(0 1px 2px rgba(0,0,0,.4));transform:translate(' + (innerWidth / 2) + 'px,' + (innerHeight / 2) + 'px)'
-        el.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24"><path d="M3 2l7.5 19 2.6-7.9L21 10.5z" fill="#d97757" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg>'
+        el.style.cssText = 'position:fixed;left:0;top:0;z-index:2147483647;pointer-events:none;transition:${AGENT_CURSOR_TRANSITION};opacity:0;transform:translate(' + (innerWidth / 2) + 'px,' + (innerHeight / 2) + 'px)'
+        el.innerHTML = ${JSON.stringify(AGENT_CURSOR_INNER_HTML)}
         ;(document.documentElement || document.body).appendChild(el)
         el.getBoundingClientRect()
+      }
+      const labelEl = el.querySelector('[data-role="label"]')
+      if (labelEl) {
+        labelEl.textContent = ${JSON.stringify(label)}
+        labelEl.style.display = ${label ? "''" : "'none'"}
       }
       el.style.opacity = '1'
       el.style.transform = 'translate(${x}px,${y}px)'
       if (${click}) {
-        const r = document.createElement('div')
-        r.style.cssText = 'position:fixed;left:${x - 14}px;top:${y - 14}px;width:28px;height:28px;border-radius:50%;border:2px solid #d97757;z-index:2147483646;pointer-events:none;opacity:.9;transition:transform .5s ease-out,opacity .5s ease-out'
-        document.documentElement.appendChild(r)
-        setTimeout(() => { r.style.transform = 'scale(2)'; r.style.opacity = '0' }, 360)
-        setTimeout(() => r.remove(), 900)
+        const ringEl = el.querySelector('[data-role="ring"]')
+        if (ringEl) setTimeout(() => { ringEl.animate(${JSON.stringify(AGENT_CURSOR_RING_KEYFRAMES)}, { duration: 500, easing: 'ease-out' }) }, 380)
       }
       clearTimeout(window.__pengyCursorT)
       window.__pengyCursorT = setTimeout(() => { el.style.opacity = '0' }, 3000)
@@ -180,7 +193,8 @@ export class BrowserService {
   async click(ref: string) {
     const { x, y } = await this.center(ref)
     this.wc.focus()
-    await this.showCursor(x, y, true)
+    const target = this.cursorTarget(ref)
+    await this.showCursor(x, y, target ? `Clicking "${target}"` : 'Clicking', true)
     await this.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
     await this.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 })
     await this.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 })
@@ -190,7 +204,9 @@ export class BrowserService {
 
   async type(ref: string, text: string, submit = false) {
     const { backendNodeId, x, y } = await this.center(ref)
-    await this.showCursor(x, y)
+    const target = this.cursorTarget(ref)
+    const verb = submit ? 'Typing & submitting' : 'Typing'
+    await this.showCursor(x, y, target ? `${verb} in "${target}"` : verb)
     await this.cdp('DOM.focus', { backendNodeId })
     await this.cdp('Input.insertText', { text })
     if (submit) {
