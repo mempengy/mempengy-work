@@ -3,7 +3,7 @@ import { Fragment } from 'preact'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { addFiles, pending, releasePending, removePending } from '@/attachments'
 import { clearQuotes, quotes, removeQuote, splitQuotes, withQuotes } from '@/quotes'
-import { clearQueued, forkThread, queueMessage, queueOf, resumeQueue, rewindTo, sendMessage, stateOf, states, stopRun, unqueue } from '@/agent'
+import { clearQueued, forkThread, queueMessage, queueOf, resumeQueue, rewindTo, sendMessage, sendNow, stateOf, states, stopRun, unqueue } from '@/agent'
 import { activeId, activeProject, activeWorkspaceId, addCodeProjectFromFolder, appMode, baseName, composerFocusTick, draftFolderPath, draftText, moveThread, notice, selectThread, setDraftProject, setDraftText, settings, threads, workspaceTree } from '@/state'
 import { HEADER_COLLAPSED_PL, HEADER_RIGHT_CLEARANCE } from '@/layout'
 import { pendingApproval, shouldShowInitialThinking, thinkingStartedAt, type Block } from '../../../shared/transcript'
@@ -175,7 +175,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
     follow() // glide down to the new message and keep following the reply
     const text = withQuotes(draft.trim(), quotes.value)
     const atts = pending.value.map((p) => p.att)
-    // While the agent works, or waits on the user, the message joins the queue and goes out when the run ends.
+    // While the agent works, or waits on the user, the message joins the queue: the run picks it up after its next step.
     if (running || blocked) {
       if (!queueMessage(text, atts)) return void (notice.value = 'The queue is full (10 messages).')
     } else void sendMessage(text, atts)
@@ -291,6 +291,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
               <span class="w-3 shrink-0 text-muted-foreground">{i + 1}</span>
               <span class="min-w-0 flex-1 truncate">{m.text || m.attachments.map((a) => a.name).join(', ')}</span>
               {m.attachments.length > 0 && m.text && <span class="shrink-0 text-muted-foreground">+{m.attachments.length} file{m.attachments.length > 1 ? 's' : ''}</span>}
+              <button class="shrink-0 rounded-md px-1.5 py-0.5 text-primary hover:bg-primary/10" title={running || blocked ? 'Stop the current work and send this' : 'Send this message'} onClick={() => (follow(), void sendNow(m.id))}>Send now</button>
               <Button variant="ghost" size="icon-xs" class="text-foreground shrink-0" aria-label="Remove from queue" onClick={() => void unqueue(m.id)}>
                 <X size={12} />
               </Button>

@@ -320,8 +320,8 @@ export class AgentService {
         }
       })
       const stream = await agent.stream(input as any, {
-        configurable: { thread_id: o.threadId, workspace: o.workspace, folders: o.folders ?? [], readOnlyFolders: !!o.readOnlyFolders, model: o.model, vision: this.d.seesImages(o.model) },
-        streamMode: ['messages', 'updates', 'tasks'],
+        configurable: { thread_id: o.threadId, workspace: o.workspace, folders: o.folders ?? [], readOnlyFolders: !!o.readOnlyFolders, model: o.model, vision: this.d.seesImages(o.model), steer: o.steer },
+        streamMode: ['messages', 'updates', 'tasks', 'custom'],
         subgraphs: true,
         signal: ac.signal,
         ...(this.d.callbacks ? { callbacks: this.d.callbacks } : {})

@@ -1,5 +1,5 @@
 import type { Attachment } from '../shared/attachments'
-import { afterRun, clearQueue, dequeue, emptyQueue, enqueue, nextToSend, resume, type Queue, type Queued } from '../shared/queue'
+import { afterRun, clearQueue, dequeue, emptyQueue, enqueue, nextToSend, resume, take, type Queue, type Queued } from '../shared/queue'
 import type { AgentEvent } from '../shared/events'
 import { foldItem, type ChatDelta, type ChatSnapshot, type LiveChat, type SessionItem } from '../shared/session'
 import { fromItems, type TState } from '../shared/transcript'
@@ -127,6 +127,13 @@ export class SessionStore {
 
   unqueue(threadId: string, id: string) {
     this.setQueue(threadId, dequeue(this.queueOf(threadId), id))
+  }
+
+  /** One waiting message, taken off the queue wherever it is in it. Null if it is gone. */
+  take(threadId: string, id: string): Queued | null {
+    const taken = take(this.queueOf(threadId), id)
+    if (taken) this.setQueue(threadId, taken.rest)
+    return taken?.item ?? null
   }
 
   clearQueue(threadId: string) {

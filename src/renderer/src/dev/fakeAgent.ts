@@ -2,9 +2,9 @@ import type { AgentEvent, AskAnswer, Decision } from '../../../shared/events'
 import type { ThreadItem } from '../../../shared/ipc'
 import type { SessionItem } from '../../../shared/session'
 import { fromItems } from '../../../shared/transcript'
-import { afterRun, clearQueue, dequeue, emptyQueue, enqueue, nextToSend, resume, type Queue } from '../../../shared/queue'
+import { afterRun, clearQueue, dequeue, emptyQueue, enqueue, nextToSend, resume, take, type Queue } from '../../../shared/queue'
 import type { Attachment } from '../../../shared/attachments'
-import { onDelta } from '../agent'
+import { onDelta, stateOf } from '../agent'
 
 // Stand-in for the main-process agent so the UI runs in a plain browser tab. Emits the same AgentEvents.
 export const fakeItems: Record<string, ThreadItem[]> = {}
@@ -24,8 +24,17 @@ function deliver(threadId: string, item: Exclude<SessionItem, { kind: 'reset' }>
 /** Chats whose `computer demo` is waiting to be allowed. */
 const computerWaiting = new Set<string>()
 
+const sendingNow: Record<string, string> = {}
+
 function emit(threadId: string, event: AgentEvent) {
   deliver(threadId, { kind: 'event', event })
+  // As in the real app, waiting messages join a run once a tool call has finished.
+  if (event.type === 'tool_end' && !event.ns?.length && !queueOf(threadId).paused) {
+    for (const m of queueOf(threadId).items) {
+      setQueue(threadId, dequeue(queueOf(threadId), m.id))
+      deliver(threadId, { kind: 'user', text: m.text, attachments: m.attachments })
+    }
+  }
   if (event.type === 'run_end' || event.type === 'error') drain(threadId)
 }
 
@@ -35,20 +44,38 @@ function setQueue(id: string, q: Queue) {
   queues[id] = q
   deliver(id, { kind: 'queue', queue: q })
 }
+function sendTaken(id: string, qid: string) {
+  const t = take(queueOf(id), qid)
+  if (!t) return false
+  setQueue(id, t.rest)
+  fakeSend(id, t.item.text)
+  return true
+}
 function drain(id: string, resumed = false) {
+  const now = sendingNow[id]
+  delete sendingNow[id]
+  if (now && sendTaken(id, now)) return
   const status = fakeSnapshot(id).state.status
   const q = resumed ? queueOf(id) : afterRun(queueOf(id), status)
   const n = nextToSend(q, resumed && (status === 'stopped' || status === 'error') ? 'idle' : status)
   if (n || q !== queueOf(id)) setQueue(id, n ? n.rest : q)
   if (n) fakeSend(id, n.item.text)
 }
-export function fakeQueue(op: 'add' | 'remove' | 'clear' | 'resume', id: string, a?: string, atts: Attachment[] = []): boolean {
+export function fakeQueue(op: 'add' | 'remove' | 'clear' | 'resume' | 'sendNow', id: string, a?: string, atts: Attachment[] = []): boolean {
   if (op === 'add') {
     const q = enqueue(queueOf(id), { id: crypto.randomUUID(), text: a ?? '', attachments: atts })
     if (q) setQueue(id, q)
     return !!q
   }
   if (op === 'remove') setQueue(id, dequeue(queueOf(id), a ?? ''))
+  if (op === 'sendNow') {
+    // The window's live state: a snapshot rebuilt from the items reads an unfinished run as stopped.
+    const { status } = stateOf(id)
+    if (status === 'running' || status === 'approval') {
+      sendingNow[id] = a ?? ''
+      fakeStop(id)
+    } else sendTaken(id, a ?? '')
+  }
   if (op === 'clear') setQueue(id, clearQueue())
   if (op === 'resume') {
     setQueue(id, resume(queueOf(id)))

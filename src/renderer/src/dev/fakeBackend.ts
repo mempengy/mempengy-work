@@ -403,6 +403,7 @@ export async function fake(ch: Channel, args: unknown[]): Promise<any> {
     case 'agent:stop': fakeStop(args[0] as string); return
     case 'queue:add': return fakeQueue('add', args[0] as string, args[1] as string, args[2] as any)
     case 'queue:remove': fakeQueue('remove', args[0] as string, args[1] as string); return
+    case 'queue:sendNow': fakeQueue('sendNow', args[0] as string, args[1] as string); return
     case 'queue:clear': fakeQueue('clear', args[0] as string); return
     case 'queue:resume': fakeQueue('resume', args[0] as string); return
     default: return undefined

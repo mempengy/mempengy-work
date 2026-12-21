@@ -212,3 +212,28 @@ test('two delegations at once keep their events apart and tied to the call that 
   assert.deepEqual(top, ['task', 'task'])
   assert.deepEqual(h.events.at(-1), { type: 'run_end', threadId: 'T', reason: 'done' })
 })
+
+test('a message sent mid-run reaches the model after the tool results, and rewinding to it keeps them', async () => {
+  const seen: string[][] = []
+  const h = harness(new Scripted((m, n) => {
+    seen.push(m.filter((x) => x.getType() !== 'system').map((x) => `${x.getType()}:${typeof x.content === 'string' ? x.content : x.content.map((c: any) => c.text).join('')}`))
+    return n === 0 ? [call('c1', 'echo', { word: 'hi' })] : [text('Done.')]
+  }), [echo])
+  let checkpoint: string | null = null
+  let waiting = true
+  const steer = async () => {
+    if (!waiting) return []
+    waiting = false
+    checkpoint = h.svc.latestCheckpointId('T')
+    return [{ content: 'also this', record: () => h.events.push({ type: 'title', title: 'recorded' }) }]
+  }
+  await h.svc.send({ ...h.opts, steer }, 'go', h.emit)
+  assert.deepEqual(seen[1], ['human:go', 'ai:', 'tool:echo:hi', 'human:also this'])
+  const at = types(h.events).indexOf('title')
+  assert.ok(at > types(h.events).indexOf('tool_end'), 'recorded after the tool finished')
+  assert.ok(at < types(h.events).lastIndexOf('token'), 'and before the reply to it')
+
+  await h.svc.rewindTo('T', checkpoint)
+  await h.svc.send(h.opts, 'instead', h.emit)
+  assert.deepEqual(seen.at(-1), ['human:go', 'ai:', 'tool:echo:hi', 'human:instead'])
+})

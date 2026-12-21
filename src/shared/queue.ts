@@ -1,4 +1,4 @@
-// Messages typed while the agent is busy. Pure transitions, so the rules are tested without a UI.
+// Messages typed while the agent is busy: handed to the run at its next step, or sent when it ends. Pure transitions, so the rules are tested without a UI.
 import type { Attachment } from './attachments'
 
 export const MAX_QUEUED = 10
@@ -18,6 +18,12 @@ export const emptyQueue = (): Queue => ({ items: [], paused: false })
 /** Add a message at the end. Returns null when the queue is full. */
 export function enqueue(q: Queue, item: Queued): Queue | null {
   return q.items.length >= MAX_QUEUED ? null : { ...q, items: [...q.items, item] }
+}
+
+/** Take one message out, whatever its place. A paused queue stays paused. */
+export function take(q: Queue, id: string): { item: Queued; rest: Queue } | null {
+  const item = q.items.find((i) => i.id === id)
+  return item ? { item, rest: dequeue(q, id) } : null
 }
 
 export const dequeue = (q: Queue, id: string): Queue => ({ ...q, items: q.items.filter((i) => i.id !== id) })

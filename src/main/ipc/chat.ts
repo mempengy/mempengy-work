@@ -21,6 +21,7 @@ export const chatHandlers = ({ jobs, sessions, runs, sinkFor }: Deps) =>
     'agent:stop': (_e, threadId) => runs.stop(threadId),
     'queue:add': (_e, threadId, text, atts) => sessions.enqueue(threadId, text, atts),
     'queue:remove': (_e, threadId, id) => sessions.unqueue(threadId, id),
+    'queue:sendNow': (_e, threadId, id) => runs.sendNow(threadId, id),
     'queue:clear': (_e, threadId) => sessions.clearQueue(threadId),
     'queue:resume': (_e, threadId) => {
       sessions.resumeQueue(threadId)

@@ -77,6 +77,12 @@ export interface SandboxConfig {
   registries?: boolean
 }
 
+/** A waiting message handed to a run that is under way. `record` puts it in the transcript, at its place in the run's stream. */
+export interface Steer {
+  content: string | unknown[]
+  record: () => void
+}
+
 export interface RunOptions {
   threadId: string
   workspace: string
@@ -92,4 +98,6 @@ export interface RunOptions {
   permission?: PermissionMode // defaults to ask
   mode?: ThreadMode // defaults to work
   sandbox?: SandboxConfig
+  /** Messages the user sent since the run began, asked for after each round of tool calls. */
+  steer?: () => Promise<Steer[]>
 }

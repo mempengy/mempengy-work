@@ -100,7 +100,7 @@ function react(id: string, ev: import('../../shared/events').AgentEvent) {
   }
 }
 
-// ---- Messages typed while the agent is busy. The main process keeps them and sends them one by one as runs end. ----
+// ---- Messages typed while the agent is busy. The main process keeps them, hands them to the run between steps, and sends what is left when it ends. ----
 export const queueOf = (id: string | null): Queue => stateOf(id).queue ?? emptyQueue()
 
 /** Queue a message for the active chat. Returns false when the queue is full. */
@@ -111,6 +111,7 @@ export function queueMessage(text: string, attachments: Attachment[] = []): bool
   void api.queue.add(id, text.trim(), attachments)
   return true
 }
+export const sendNow = (qid: string) => activeId.value && api.queue.sendNow(activeId.value, qid)
 export const unqueue = (qid: string) => activeId.value && api.queue.remove(activeId.value, qid)
 export const clearQueued = () => activeId.value && api.queue.clear(activeId.value)
 export const resumeQueue = () => activeId.value && api.queue.resume(activeId.value)

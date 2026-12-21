@@ -325,9 +325,11 @@ export interface IpcInvoke {
   'agent:answer': (threadId: string, callId: string, answers: AskAnswer[] | null) => void
   /** Stops the run. If it is waiting on an approval or a question, that is rejected or skipped first. */
   'agent:stop': (threadId: string) => void
-  /** Holds a message until the agent is free. False when the queue is full. */
+  /** Holds a message until the run's next step, or until the agent is free. False when the queue is full. */
   'queue:add': (threadId: string, text: string, attachments: Attachment[]) => boolean
   'queue:remove': (threadId: string, id: string) => void
+  /** Stops the run under way, if any, and sends this waiting message. */
+  'queue:sendNow': (threadId: string, id: string) => void
   'queue:clear': (threadId: string) => void
   /** Lifts the pause a stop or error put on the queue, and sends the next message if the agent is free. */
   'queue:resume': (threadId: string) => void

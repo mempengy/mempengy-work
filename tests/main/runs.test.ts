@@ -242,3 +242,64 @@ test('a chat runs with its own permission mode; one without follows the default 
   assert.equal(threads.get(other)?.permission, 'ask')
   assert.equal(threads.clone(id).permission, 'auto')
 })
+
+/** A run that stays under way until the test ends it. */
+const hanging = (n: number, emit: (e: AgentEvent) => void) => {
+  emit({ type: 'run_start', threadId: 't' })
+  if (n > 1) emit({ type: 'run_end', threadId: 't', reason: 'done' })
+}
+
+async function busy() {
+  const s = setup(hanging)
+  s.runs.start(s.id, 'first', [])
+  await tick()
+  await tick()
+  s.sessions.enqueue(s.id, 'second', [])
+  s.sessions.enqueue(s.id, 'third', [])
+  const [second, third] = s.sessions.snapshot(s.id).state.queue!.items
+  // The fake agent's stop only records the call: this is the run ending because of it.
+  const stopped = () => (s.runs as unknown as { emitter: (id: string) => (e: AgentEvent) => void }).emitter(s.id)({ type: 'run_end', threadId: s.id, reason: 'stopped' })
+  const sent = () => s.calls.filter((c) => c.startsWith('send:'))
+  return { ...s, second, third, stopped, sent }
+}
+
+test('send now stops the run, sends that message, and the rest still follow', async () => {
+  const s = await busy()
+  s.runs.sendNow(s.id, s.third.id)
+  assert.ok(s.calls.includes('stop'))
+  s.stopped()
+  for (let i = 0; i < 8; i++) await tick()
+  assert.deepEqual(s.sent(), ['send:first', 'send:third', 'send:second'])
+})
+
+test('stop after send now cancels it and pauses the queue', async () => {
+  const s = await busy()
+  s.runs.sendNow(s.id, s.third.id)
+  s.runs.stop(s.id)
+  s.stopped()
+  for (let i = 0; i < 4; i++) await tick()
+  assert.deepEqual(s.sent(), ['send:first'])
+  assert.equal(s.sessions.snapshot(s.id).state.queue?.paused, true)
+})
+
+test('send now from a paused queue sends one message and leaves the others held', async () => {
+  const s = await busy()
+  s.runs.stop(s.id)
+  s.stopped()
+  for (let i = 0; i < 4; i++) await tick()
+  s.runs.sendNow(s.id, s.third.id)
+  for (let i = 0; i < 8; i++) await tick()
+  assert.deepEqual(s.sent(), ['send:first', 'send:third'])
+  const queue = s.sessions.snapshot(s.id).state.queue
+  assert.deepEqual(queue?.items.map((i) => i.text), ['second'])
+  assert.equal(queue?.paused, true)
+})
+
+test('a stop while the message is still being prepared keeps the run from starting', async () => {
+  const s = setup(hanging)
+  s.runs.start(s.id, 'first', [])
+  s.runs.stop(s.id)
+  for (let i = 0; i < 4; i++) await tick()
+  assert.ok(!s.calls.some((c) => c.startsWith('send:')))
+  assert.equal(s.sessions.snapshot(s.id).state.status, 'stopped')
+})

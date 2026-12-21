@@ -37,7 +37,8 @@ type VisualArgs = { title?: string; root?: string; components?: unknown[]; data?
 const DRAFT_EVERY_MS = 120
 
 /**
- * Turns LangGraph's three streams (message chunks, state updates, task starts) into the AgentEvents the interface understands.
+ * Turns LangGraph's streams (message chunks, state updates, task starts) into the AgentEvents the interface understands.
+ * A `custom` chunk marks where a mid-run message joined.
  * One instance per run; what must outlive a run is kept in the chat's `ThreadStream`.
  */
 export class StreamNormalizer {
@@ -52,6 +53,7 @@ export class StreamNormalizer {
 
   accept([ns, mode, data]: StreamChunk) {
     if (mode === 'tasks') return this.onTask(data)
+    if (mode === 'custom') return data?.steered?.()
     if (mode === 'messages') return this.onMessage(ns, data)
     this.onUpdates(ns, data)
   }

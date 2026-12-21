@@ -16,6 +16,7 @@ import { toolNudges } from './nudges'
 import { EXPLORER, onlyTools, READ_TOOLS, REVIEWER, withoutTools } from './subagents'
 import { ignoredArguments } from './arg-check'
 import { runNotes } from './run-notes'
+import { steering } from './steering'
 import { clearOldResults, clearThreshold, KEEP_RECENT, STEP } from './clear-results'
 import { dedupeReads } from './read-dedup'
 import { loopGuard } from './loop-guard'
@@ -169,6 +170,8 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
       ...[loopGuard(mode, tuning.loop)],
       // A long run asks before it goes past its token ceiling.
       ...(ceiling ? [runBudget(ceiling)] : []),
+      // Messages the user sent mid-run join the conversation between steps.
+      steering(),
       // createDeepAgent does not add this itself (deepagents 1.17.3 only does for Codex profiles), so write_todos needs it here.
       todoListMiddleware(),
       // Code chats can be put in plan mode: the guard refuses changes while the chat's flag is on.

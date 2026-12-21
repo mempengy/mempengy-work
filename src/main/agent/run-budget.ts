@@ -27,7 +27,7 @@ const kindOf = (m: unknown): string | undefined => (m as { _getType?: () => stri
 export function tokensThisRun(messages: unknown[]): { used: number; runId: string } {
   let start = 0
   for (let i = messages.length - 1; i >= 0; i--) {
-    if (kindOf(messages[i]) === 'human') {
+    if (kindOf(messages[i]) === 'human' && !(messages[i] as { additional_kwargs?: { steered?: boolean } }).additional_kwargs?.steered) {
       start = i
       break
     }

@@ -1,5 +1,5 @@
 import type { Attachment } from '../shared/attachments'
-import type { AgentEvent, AskAnswer, Decision } from '../shared/events'
+import type { AgentEvent, AskAnswer, Decision, Steer } from '../shared/events'
 import { splitQuotes } from '../shared/quotes'
 import { pendingApproval, pendingAsk } from '../shared/transcript'
 import { allowChatNetwork } from './agent/chat-network'
@@ -22,7 +22,7 @@ import type { TurnChanges } from '../shared/events'
 export interface RunDeps {
   settings: Pick<Settings, 'activeModel' | 'helperFor' | 'permissionMode' | 'sandbox'>
   threads: Pick<ThreadStore, 'get' | 'setModel' | 'untitled' | 'sideChatTitlePending' | 'setGeneratedTitle' | 'setSideChatTitle' | 'resourceThreadId' | 'setTurnTrees' | 'turnOf' | 'latestUserItem'>
-  sessions: Pick<SessionStore, 'emit' | 'user' | 'snapshot' | 'takeNext'>
+  sessions: Pick<SessionStore, 'emit' | 'user' | 'snapshot' | 'takeNext' | 'take'>
   agent: Pick<AgentService, 'send' | 'resume' | 'answer' | 'compact' | 'stop' | 'latestCheckpointId' | 'title'>
   attachments: Pick<AttachmentStore, 'resolve' | 'content'>
   jobs: Pick<JobManager, 'takeFinished'>
@@ -39,13 +39,23 @@ const NO_MODEL = 'No model yet. Connect a provider in Settings.'
 
 /**
  * Starts, continues and stops the agent's runs. Every event a run produces goes to the chat's session, which saves it and
- * shows it to the windows; when a run ends, the next waiting message is sent.
+ * shows it to the windows. Messages sent meanwhile join the run after its next tool calls; any still waiting when it ends
+ * are sent next, one at a time.
  */
 export class RunCoordinator {
   /** Chats that already had a title written this session, so a long chat is not re-titled. */
   private titled = new Set<string>()
-  /** The user message each chat's running turn started from, so the turn's end is saved with it. */
-  private turns = new Map<string, number>()
+  /**
+   * The user messages of each chat's running turn: the one that started it, whose changes the turn shows, and the latest,
+   * which the turn's end is saved with. They differ once a message has joined mid-run.
+   */
+  private turns = new Map<string, { first: number; last: number }>()
+  /** Runs still being prepared, which the agent cannot stop yet. */
+  private preparing = new Map<string, { cancelled: boolean }>()
+  /** The waiting message each chat sends as soon as the run it is stopping has ended. */
+  private sendingNow = new Map<string, string>()
+  /** Waiting messages already handed to a run, until they reach its transcript. */
+  private handed = new Set<string>()
 
   constructor(private d: RunDeps) {}
 
@@ -65,7 +75,9 @@ export class RunCoordinator {
       emit({ type: 'model_change', from: previousModel, to: model })
     }
     const itemId = sessions.user(threadId, text, files, checkpointId)
-    this.turns.set(threadId, itemId)
+    this.turns.set(threadId, { first: itemId, last: itemId })
+    const prep = { cancelled: false }
+    this.preparing.set(threadId, prep)
     // Name the thread from its first user message right away, without waiting for the reply (once per thread per session).
     const sideChatTitle = threads.sideChatTitlePending(threadId)
     if (!this.titled.has(threadId) && (!!threads.untitled(threadId) || sideChatTitle)) {
@@ -76,6 +88,7 @@ export class RunCoordinator {
     void attachments
       .content(text, files)
       .then((content) => {
+        if (prep.cancelled) return content
         // Background jobs that ended since the agent last heard: told once, not shown in the transcript.
         const done = jobs.takeFinished(threadId)
         const notes: string[] = []
@@ -98,7 +111,11 @@ export class RunCoordinator {
         if (start || Object.keys(folders).length) threads.setTurnTrees(itemId, { start, root: opts.workspace, ...(Object.keys(folders).length ? { folders } : {}) })
         return content
       })
-      .then((content) => agent.send({ ...opts, model }, content, emit))
+      .then((content) => {
+        if (prep.cancelled) return
+        this.preparing.delete(threadId)
+        return agent.send({ ...opts, model }, content, emit)
+      })
   }
 
   private async generateTitle(threadId: string, model: string, prompt: string, sideChatTitle: boolean, emit: (ev: AgentEvent) => void) {
@@ -136,6 +153,26 @@ export class RunCoordinator {
 
   /** A run waiting on the user is paused, so it is let go first (the approval rejected, the question skipped), then stopped. */
   stop(threadId: string) {
+    this.sendingNow.delete(threadId)
+    this.halt(threadId)
+  }
+
+  /** Stop what is running and send this waiting message now. The others stay as they were. */
+  sendNow(threadId: string, id: string) {
+    const st = this.d.sessions.snapshot(threadId).state
+    if (st.status !== 'running' && st.status !== 'approval') return void this.sendTaken(threadId, id)
+    if (!st.queue?.items.some((i) => i.id === id)) return
+    this.sendingNow.set(threadId, id)
+    this.halt(threadId)
+  }
+
+  private halt(threadId: string) {
+    const prep = this.preparing.get(threadId)
+    if (prep) {
+      prep.cancelled = true
+      this.preparing.delete(threadId)
+      return this.emitter(threadId)({ type: 'run_end', threadId, reason: 'stopped' })
+    }
     const st = this.d.sessions.snapshot(threadId).state
     if (st.status === 'approval') {
       const asking = pendingAsk(st)
@@ -165,11 +202,59 @@ export class RunCoordinator {
       const row = this.d.threads.get(threadId)
       const mode = row?.mode ?? 'work'
       const added = projects.foldersOf(threadId)
-      return { threadId, workspace: projects.rootOf(threadId), folders: added.folders, readOnlyFolders: added.readOnly, missingFolders: added.missing, instructions: projects.instructionsOf(threadId), model: settings.activeModel, permission: row?.permission ?? settings.permissionMode, sandbox: settings.sandbox, mode }
+      const folders = added.readOnly ? [] : added.folders
+      return { threadId, workspace: projects.rootOf(threadId), folders: added.folders, readOnlyFolders: added.readOnly, missingFolders: added.missing, instructions: projects.instructionsOf(threadId), model: settings.activeModel, permission: row?.permission ?? settings.permissionMode, sandbox: settings.sandbox, mode, steer: () => this.steer(threadId, folders) }
     } catch (err) {
       this.fail(threadId, errorMessage(err))
       return null
     }
+  }
+
+  /**
+   * The waiting messages, for a run that is between steps. None while the queue is paused or the run is about to be stopped.
+   * Each one's place in the transcript also marks the folders as they are now, so a rewind to it can put them back.
+   */
+  private async steer(threadId: string, folders: string[]): Promise<Steer[]> {
+    const { sessions, attachments, agent, projects } = this.d
+    const queue = sessions.snapshot(threadId).state.queue
+    if (!queue || queue.paused || this.sendingNow.has(threadId)) return []
+    const waiting = queue.items.filter((i) => !this.handed.has(i.id))
+    if (!waiting.length) return []
+    for (const i of waiting) this.handed.add(i.id)
+    const root = projects.rootOf(threadId)
+    const track = (folder: string) => this.d.snapshots.track(folder).catch(() => null)
+    const tree = await track(root)
+    const trees: Record<string, string> = {}
+    for (const dir of folders) {
+      const t = await track(dir)
+      if (t) trees[dir] = t
+    }
+    const checkpointId = agent.latestCheckpointId(threadId)
+    return Promise.all(
+      waiting.map(async (m) => {
+        const files = attachments.resolve(m.attachments)
+        return {
+          content: await attachments.content(m.text, files),
+          record: () => {
+            sessions.take(threadId, m.id)
+            this.handed.delete(m.id)
+            const itemId = sessions.user(threadId, m.text, files, checkpointId)
+            const turn = this.turns.get(threadId)
+            if (turn) this.endSegment(turn.last, tree, trees)
+            this.turns.set(threadId, { first: turn?.first ?? itemId, last: itemId })
+            if (tree || Object.keys(trees).length) this.d.threads.setTurnTrees(itemId, { start: tree, root, ...(Object.keys(trees).length ? { folders: Object.fromEntries(Object.entries(trees).map(([d, start]) => [d, { start, end: null }])) } : {}) })
+          }
+        }
+      })
+    )
+  }
+
+  /** A message joined mid-turn: what came before it ends with the folders as they were then. */
+  private endSegment(itemId: number, end: string | null, trees: Record<string, string>) {
+    const before = this.d.threads.turnOf(itemId)
+    if (!before) return
+    const folders = Object.fromEntries(Object.entries(before.folders ?? {}).map(([dir, t]) => [dir, { start: t.start, end: trees[dir] ?? null }]))
+    this.d.threads.setTurnTrees(itemId, { end, ...(Object.keys(folders).length ? { folders } : {}) })
   }
 
   /** What the chat last said (or the error that ended it), for a worker's report. */
@@ -201,17 +286,19 @@ export class RunCoordinator {
     if (ev.type === 'run_end' && ev.reason === 'interrupted') return
     try {
       const live = this.turns.get(threadId)
-      const itemId = live ?? (ev.type === 'run_end' ? this.d.threads.latestUserItem(threadId) : null)
+      const itemId = live?.last ?? (ev.type === 'run_end' ? this.d.threads.latestUserItem(threadId) : null)
       if (itemId == null) return
-      const trees = this.d.threads.turnOf(itemId)
-      if (!trees || (!live && trees.end)) return // gone (rewound), or an earlier turn that already ended
+      const last = this.d.threads.turnOf(itemId)
+      if (!last || (!live && last.end)) return // gone (rewound), or an earlier turn that already ended
       this.turns.delete(threadId)
+      // What the turn changed is measured from the message that started it.
+      const trees = (live && live.first !== itemId && this.d.threads.turnOf(live.first)) || last
       const root = trees.root ?? this.d.projects.rootOf(threadId)
       const end = await this.d.snapshots.track(root)
       const ends: Record<string, TurnTrees> = {}
       for (const [dir, t] of Object.entries(trees.folders ?? {})) {
         const tree = await this.d.snapshots.track(dir).catch(() => null)
-        if (tree) ends[dir] = { start: t.start, end: tree }
+        if (tree) ends[dir] = { start: last.folders?.[dir]?.start ?? t.start, end: tree }
       }
       if (end || Object.keys(ends).length) this.d.threads.setTurnTrees(itemId, { ...(end ? { end } : {}), ...(Object.keys(ends).length ? { folders: ends } : {}) })
       const changes: TurnChanges = { files: [], additions: 0, deletions: 0, truncated: false, start: trees.start ?? '', end: end ?? '' }
@@ -224,7 +311,7 @@ export class RunCoordinator {
         changes.truncated ||= d.truncated
       }
       await collect(root, trees.start, end, false)
-      for (const [dir, t] of Object.entries(ends)) await collect(dir, t.start, t.end, true)
+      for (const [dir, t] of Object.entries(ends)) await collect(dir, trees.folders?.[dir]?.start ?? t.start, t.end, true)
       if (changes.files.length) this.d.sessions.emit(threadId, { type: 'turn_changes', changes })
     } catch {
       /* the folder or the chat is gone: there is nothing to show */
@@ -241,12 +328,25 @@ export class RunCoordinator {
     }
   }
 
+  private sendTaken(threadId: string, id: string): boolean {
+    const item = this.d.sessions.take(threadId, id)
+    if (item) this.start(threadId, item.text, item.attachments)
+    return !!item
+  }
+
   private fail(threadId: string, message: string) {
     this.emitter(threadId)({ type: 'error', message })
   }
 
-  /** The run ended: send the next waiting message, unless a stop or error paused the queue. */
+  /** The run ended: send the message asked for now, or else the next one waiting unless a stop or error paused the queue. */
   private drain(threadId: string, resumed = false) {
+    const st = this.d.sessions.snapshot(threadId).state
+    if (st.status !== 'running' && st.status !== 'approval') {
+      for (const i of st.queue?.items ?? []) this.handed.delete(i.id)
+      const now = this.sendingNow.get(threadId)
+      this.sendingNow.delete(threadId)
+      if (now && this.sendTaken(threadId, now)) return
+    }
     const next = this.d.sessions.takeNext(threadId, resumed)
     if (next) this.start(threadId, next.text, next.attachments)
   }
