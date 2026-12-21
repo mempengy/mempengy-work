@@ -5,6 +5,7 @@ import type { Queue } from './queue'
 import type { Shown } from './shown'
 import { assertNever } from './assert-never'
 import type { ThreadItem } from './ipc'
+import type { Actor } from './actor'
 
 export type Todo = { content: string; status: 'pending' | 'in_progress' | 'completed' }
 export type Request = { call: { id: string; name: string; args: Record<string, unknown> }; allowed: string[]; description?: string }
@@ -12,7 +13,9 @@ export type Request = { call: { id: string; name: string; args: Record<string, u
 export type Block =
   | { id: number; kind: 'user'; text: string; attachments?: Attachment[]; at?: number }
   | { id: number; kind: 'model_change'; from: string; to: string }
-  | { id: number; kind: 'text'; text: string; streaming: boolean; at?: number }
+  | { id: number; kind: 'text'; text: string; streaming: boolean; at?: number; /** Written during a huddle: the persona's words get its name and avatar. */ inHuddle?: boolean }
+  | { id: number; kind: 'huddle_post'; from: Actor; name: string; text: string; mentions: string[] }
+  | { id: number; kind: 'huddle_marker'; at: 'start' | 'end'; huddleId: string }
   | { id: number; kind: 'tool'; callId: string; name: string; args: Record<string, unknown>; state: 'running' | 'done' | 'error' | 'waiting'; output?: string; image?: string; sub: boolean }
   | { id: number; kind: 'plan'; todos: Todo[] }
   | { id: number; kind: 'approval'; requests: Request[]; status: 'pending' | 'approved' | 'rejected' | 'edited' }
@@ -39,6 +42,8 @@ export interface TState {
   blocks: Block[]
   status: Status
   seq: number
+  /** A huddle started and has not ended yet: the persona's text is part of it. */
+  inHuddle?: boolean
   /** What each sub-agent did, keyed by the id of the `task` tool call that delegated the work. Read-only traces. */
   subs?: Record<string, TState>
 }
@@ -200,7 +205,7 @@ export function applyEvent(prev: TState, ev: AgentEvent, at: number = Date.now()
       const l = s.blocks[s.blocks.length - 1]
       if (l?.kind === 'thought') closeText(s, at) // the answer starts: the thought is done
       if (l?.kind === 'text' && l.streaming) l.text += ev.text
-      else s.blocks.push({ id: id(), kind: 'text', text: ev.text, streaming: true, at })
+      else s.blocks.push({ id: id(), kind: 'text', text: ev.text, streaming: true, at, ...(s.inHuddle ? { inHuddle: true } : {}) })
       break
     }
     case 'tool_start': {
@@ -285,6 +290,15 @@ export function applyEvent(prev: TState, ev: AgentEvent, at: number = Date.now()
       s.status = ev.reason === 'interrupted' ? 'approval' : ev.reason === 'stopped' ? 'stopped' : 'idle'
       if (ev.reason === 'stopped') haltRunning(s, at)
       break
+    case 'huddle_post':
+      closeText(s, at)
+      s.blocks.push({ id: id(), kind: 'huddle_post', from: ev.from, name: ev.name, text: ev.text, mentions: ev.mentions })
+      break
+    case 'huddle_marker':
+      closeText(s, at)
+      s.inHuddle = ev.at === 'start'
+      s.blocks.push({ id: id(), kind: 'huddle_marker', at: ev.at, huddleId: ev.huddleId })
+      break
     case 'turn_changes':
       closeText(s, at)
       s.blocks.push({ id: id(), kind: 'changes', ...ev.changes })
@@ -301,7 +315,6 @@ export function applyEvent(prev: TState, ev: AgentEvent, at: number = Date.now()
     case 'artifact_draft': // shown in the artifact editor, not in the transcript
     case 'artifact_changed': // the artifact editor refreshes, not the transcript
     case 'huddle_state': // the roster in the chat header, not the transcript
-    case 'huddle_post': // shown as a huddle message once the huddle blocks are drawn (T1.13)
     case 'title': // saved on the thread, not a transcript block
       break
     default:

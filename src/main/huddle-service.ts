@@ -225,6 +225,7 @@ export class HuddleService {
     if (hatIds.length > MAX_MEMBERS) throw new Error(`A huddle has at most ${MAX_MEMBERS} members.`)
     for (const id of hatIds) this.hatById(id)
     const huddle = this.d.huddles.create(threadId, goal.trim())
+    this.d.emit?.(threadId, { type: 'huddle_marker', at: 'start', huddleId: huddle.id })
     for (const id of hatIds) this.addMember(threadId, id)
     return this.d.huddles.get(huddle.id)!
   }
@@ -412,6 +413,7 @@ export class HuddleService {
     this.summaryAsked.delete(huddleId)
     this.clearTimer(huddleId)
     this.d.huddles.end(huddleId, (this.d.summaryOf?.(huddle.threadId) ?? '').trim())
+    this.d.emit?.(huddle.threadId, { type: 'huddle_marker', at: 'end', huddleId })
     this.publish(huddleId)
   }
 

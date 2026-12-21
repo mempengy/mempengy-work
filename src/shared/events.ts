@@ -15,6 +15,7 @@ export type AgentEvent =
   | { type: 'artifact_changed'; artifactId: number; version: number; actor: Actor } // a document or file changed; the window refreshes (not persisted)
   | { type: 'huddle_state'; huddle: HuddleInfo | null } // the huddle in this chat, as it is now (not persisted)
   | { type: 'huddle_post'; from: Actor; name: string; text: string; mentions: string[] } // a message on the huddle floor or in a member thread (saved, so it stays in the transcript)
+  | { type: 'huddle_marker'; at: 'start' | 'end'; huddleId: string } // a huddle began or ended in this chat (saved)
   | { type: 'usage'; input: number; limit: number } // tokens sent on the latest model call, and the model's window
   | { type: 'title'; title: string } // the thread got a written title (not saved)
   | { type: 'thought'; ns: string[]; task?: string; text: string } // the model's reasoning, as it streams
