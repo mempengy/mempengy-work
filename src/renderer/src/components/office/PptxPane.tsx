@@ -1,14 +1,44 @@
-import { useRef } from 'preact/hooks'
+import { useEffect, useMemo, useRef } from 'preact/hooks'
 import { PptxEditor } from '@betteroffice/pptx-react'
 import { Floating } from './Floating'
+import type { SlideSpot } from '../../../../shared/office'
 import { PptxToolbar } from './PptxToolbar'
-import type { PaneProps } from './types'
+import { AGENT, fading, type PaneProps } from './types'
 
 /** The slide being shown. The editor offers no callback for it, but its slide list marks the current one. */
 const currentSlideId = (): string | undefined =>
   document.querySelector<HTMLElement>("[data-testid='pptx-worker-editor'] button[data-slide-id][aria-current='page']")?.dataset['slideId']
 
 type Api = NonNullable<ReturnType<typeof useRef<Parameters<NonNullable<React.ComponentProps<typeof PptxEditor>['onReady']>>[0] | null>>['current']>
+
+interface Replica {
+  encodeStateAsUpdate: () => Uint8Array | Promise<Uint8Array>
+  applyUpdate: (update: Uint8Array) => unknown
+  onUpdate: (listener: (update: Uint8Array, origin: 'local' | 'remote') => void) => () => void
+}
+
+/** The agent as a collaborator: the editor outlines the shape a peer is on and labels it with their name. */
+function agentPresence() {
+  const mark = fading<SlideSpot>()
+  let seen: SlideSpot | null = null
+  let peers: unknown[] = []
+  const read = () => {
+    const at = mark.get()
+    if (at !== seen) {
+      seen = at
+      peers = at ? [{ state: { clientId: 0, clock: Date.now(), user: AGENT, cursor: at }, lastSeen: Date.now(), cursorMovedAt: Date.now() }] : []
+    }
+    return peers
+  }
+  return {
+    get peers() {
+      return read()
+    },
+    setCursor: () => undefined,
+    onPresence: (listener: (p: unknown[]) => void) => mark.subscribe(() => listener(read())),
+    show: mark.show
+  }
+}
 
 /** Sets (or, with `null`, clears) the current slide's own background through the editor, so it can be undone with the rest. */
 async function setBackground(api: Api | null, rgb: string | null): Promise<void> {
@@ -27,7 +57,41 @@ const makeBar = (apply: (rgb: string | null) => void, comment: PaneProps['commen
 )
 
 /** PowerPoint. The slide itself stays white, like a slide on a desk; the panels around it follow the app's light or dark theme. */
-export default function PptxPane({ file, onSave, onState, onReady, onEmpty, comment }: PaneProps) {
+export default function PptxPane({ file, onSave, onState, onReady, onLive, onEmpty, comment }: PaneProps) {
+  // The agent's edits arrive as another collaborator's updates. The editor turns its own autosave off then, so saving is done here.
+  const replica = useRef<Replica | null>(null)
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const off = useRef<(() => void) | undefined>(undefined)
+  const save = async () => {
+    clearTimeout(timer.current)
+    if (!editor.current) return
+    onState('saving')
+    try {
+      await editor.current.save()
+      onState('saved')
+    } catch (e) {
+      onState('error', e as Error)
+    }
+  }
+  const presence = useMemo(agentPresence, [])
+  const collaboration = useMemo(
+    () => ({
+      presence,
+      clientId: 1 + Math.floor(Math.random() * 0x7fffffff),
+      onReplica: (r: Replica | null) => {
+        off.current?.()
+        replica.current = r
+        off.current = r?.onUpdate((_, origin) => {
+          if (origin !== 'local') return
+          onState('dirty')
+          clearTimeout(timer.current)
+          timer.current = setTimeout(() => void save(), 1500)
+        })
+      }
+    }),
+    []
+  )
+  useEffect(() => () => clearTimeout(timer.current), [])
   /** Deleting the last slide removes the slide list too, with its Add button, so the user cannot get another slide. Tell the shell. */
   const check = async (api: { readContent: () => Promise<{ ok: boolean; slides?: unknown[] }> }) => {
     const r = await api.readContent().catch(() => null)
@@ -48,12 +112,21 @@ export default function PptxPane({ file, onSave, onState, onReady, onEmpty, comm
     <PptxEditor
       file={file}
       toolbar={bar}
-      autosave={{ idleMs: 1500 }}
+      collaboration={collaboration as never}
       onSave={onSave}
-      onSaveState={(s, info) => onState(s, info.error)}
       onReady={(api) => {
         editor.current = api
-        onReady(async () => void (await api.save()))
+        onReady(save)
+        onLive({
+          begin: async () => (replica.current ? { seed: file, state: await replica.current.encodeStateAsUpdate() } : null),
+          apply: async (change) => {
+            if (change.format !== 'pptx' || !replica.current) return false
+            await replica.current.applyUpdate(change.update)
+            if (change.at) presence.show(change.at)
+            await save()
+            return true
+          }
+        })
         void check(api as never)
       }}
       onDocumentChange={() => editor.current && void check(editor.current as never)}

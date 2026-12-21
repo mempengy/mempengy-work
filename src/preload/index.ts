@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
+import type { OfficeLiveRequest } from '../shared/office'
 import type { ChatDelta } from '../shared/session'
 import type { BrowserEvent, Channel, IpcInvoke, JobEvent } from '../shared/ipc'
 
@@ -19,6 +20,12 @@ const api = {
     const h = (_: unknown, e: BrowserEvent) => cb(e)
     ipcRenderer.on('browser:event', h)
     return () => ipcRenderer.removeListener('browser:event', h)
+  },
+  /** Requests from the agent's tools to the open Office editor; answer with `office:liveReply`. */
+  onOfficeLive: (cb: (r: OfficeLiveRequest) => void) => {
+    const h = (_: unknown, r: OfficeLiveRequest) => cb(r)
+    ipcRenderer.on('office:live', h)
+    return () => ipcRenderer.removeListener('office:live', h)
   },
   /** Background job changes pushed from main. */
   onJobEvent: (cb: (e: JobEvent) => void) => {

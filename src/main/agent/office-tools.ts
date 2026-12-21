@@ -2,9 +2,10 @@ import { tool } from 'langchain'
 import { z } from 'zod'
 import type { ArtifactStore } from '../artifacts'
 import type { Artifact, OfficeFormat } from '../../shared/ipc'
-import { officeLinkMarker } from '../../shared/office'
+import { officeLinkMarker, type CellWrite, type SlideSpot } from '../../shared/office'
+import type { OfficeLive } from '../office-live'
 import { THEMES } from './pptx'
-import { compact, createOffice, editDeck, explain, findIn, outlineOf, previewOf, readPart, replaceText, sheetSchema, slideSchema, textOf, withDocument, writeCells, type Doc } from './office'
+import { compact, createOffice, editDeck, explain, findIn, outlineOf, previewOf, readPart, replaceText, sheetSchema, slideSchema, textOf, firstSheet, withDocument, withReplica, writeCells, type Doc } from './office'
 import { inWorkspace } from './doc-tools'
 import { safe, threadOf, workspaceOf } from './tool-helpers'
 
@@ -20,7 +21,7 @@ const idArg = z.number().optional().describe('Artifact id from artifact_list. Ne
  */
 export const canSeeImages = (model: string | undefined): boolean => /^(anthropic|google):/.test(model ?? '')
 
-export function officeTools(store: ArtifactStore, resourceThreadId: (threadId: string) => string = (id) => id) {
+export function officeTools(store: ArtifactStore, resourceThreadId: (threadId: string) => string = (id) => id, live?: OfficeLive) {
   const taskOf = (cfg: Parameters<typeof threadOf>[0]) => threadOf(cfg, resourceThreadId)
 
   /** The Office artifact a call refers to, and its file. */
@@ -37,19 +38,38 @@ export function officeTools(store: ArtifactStore, resourceThreadId: (threadId: s
     return { a: a as Artifact & { format: OfficeFormat }, bytes }
   }
 
-  /** Opens the file, lets `fn` change it, and stores the result as a new version. Nothing is stored if `fn` throws. */
-  const change = async (t: string, id: number | undefined, fn: (doc: Doc, a: Artifact) => Promise<string[]> | string[]) => {
+  /**
+   * Opens the file, lets `fn` change it, and stores the result as a new version. Nothing is stored if `fn` throws.
+   * A file the user has open also gets the change merged into its editor. For Excel that takes `writes`, the cells written.
+   */
+  const change = async (t: string, id: number | undefined, fn: (doc: Doc, a: Artifact) => Promise<string[]> | string[], writes?: { sheet?: string; cells: CellWrite[] }) => {
+    // Saves what the user typed before the file is read.
+    const open = await live?.begin(target(t, id).a.id)
     const { a, bytes } = target(t, id)
     try {
-      const { out, notes } = await withDocument(bytes, a.format, async (doc) => {
-        const notes = await fn(doc, a)
-        return { out: await doc.export(), notes }
-      })
+      let sheet = writes?.sheet
+      let update: Uint8Array | undefined
+      let at: SlideSpot | undefined
+      let out: Uint8Array
+      let notes: string[]
+      if (a.format === 'pptx' && open?.seed && open.state) {
+        const r = await withReplica(open.seed, open.state, (doc) => fn(doc, a))
+        ;({ out, update, at, result: notes } = r)
+      } else {
+        ;({ out, notes } = await withDocument(bytes, a.format, async (doc) => {
+          if (writes) sheet ??= firstSheet(doc)
+          const notes = await fn(doc, a)
+          return { out: await doc.export(), notes }
+        }))
+      }
       const text = await textOf(out, a.format)
-      // Nothing waits between this read and the write, so the user's own save cannot slip in between.
+      // Nothing waits between this read and the write, so the file's version cannot change in between.
       const now = store.get(t, a.id)
       if (!now || now.version !== a.version) throw new Error('The file changed while this edit was prepared. Read it again with office_outline and retry.')
       const next = store.writeOffice(t, a.id, out, text)
+      // If the editor cannot take the change, its pane reopens the stored file instead.
+      if (open && update) await live!.apply(a.id, next.version, { format: 'pptx', update, at })
+      else if (open && writes && sheet) await live!.apply(a.id, next.version, { format: 'xlsx', sheet, cells: writes.cells })
       return [`Updated #${next.id} "${next.title}" to version ${next.version}.`, ...notes, `Link it in chat with ${officeLinkMarker(next.id, next.title)} on its own line.`].join('\n')
     } catch (e) {
       throw explain(e)
@@ -178,7 +198,7 @@ export function officeTools(store: ArtifactStore, resourceThreadId: (threadId: s
     ),
     tool(
       safe(async ({ artifact_id, sheet, cells }, cfg) =>
-        change(taskOf(cfg), artifact_id, (doc) => [compact(writeCells(doc, sheet, cells))])
+        change(taskOf(cfg), artifact_id, (doc) => [compact(writeCells(doc, sheet, cells))], { sheet, cells })
       ),
       {
         name: 'xlsx_write',

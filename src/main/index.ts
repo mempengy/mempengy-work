@@ -15,6 +15,7 @@ import { CommentStore } from './comments'
 import { artifactTools } from './agent/artifact-tools'
 import { officeTools } from './agent/office-tools'
 import { registerIpc } from './ipc'
+import { OfficeLive } from './office-live'
 import { RunCoordinator } from './runs'
 import { ThreadService } from './thread-service'
 import { ChangeTracker } from './files'
@@ -145,10 +146,16 @@ app.whenReady().then(async () => {
   const searchService = new SearchService()
   // Language servers run in the same sandbox as shell commands, with no network.
   const lspService = (lspSvc = new LspService({ spawn: (cwd, command) => sandbox.spawn({ command, cwd, env: scrubbedEnv(), interactive: true }, cwd, { ...settings.sandbox, network: false }) }))
+  const officeLive = new OfficeLive((r) => {
+    const wc = BrowserWindow.getAllWindows()[0]?.webContents
+    if (!wc || wc.isDestroyed()) return false
+    wc.send('office:live', r)
+    return true
+  })
   const agent = new AgentService({
     resolveModel: (id, variant) => resolveModel(id, settings, variant) as any,
     helperModels: () => settings.public().helperModels,
-    tools: () => [...shellTools({ sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox, rootOf: rootOfThread }), ...browserTools(() => browser), ...artifactTools(artifacts, comments, (id) => threads?.resourceThreadId(id) ?? id), ...officeTools(artifacts, (id) => threads?.resourceThreadId(id) ?? id), ...askTools(), ...toolGroupTools(), ...webTools(undefined, undefined, () => ({ provider: settings.searchProvider, apiKey: settings.getSearchKey(settings.searchProvider), searxngUrl: settings.searxngUrl })), ...documentTools(), ...searchTools(searchService), ...lspTools(lspService), ...instructionTools(), ...editTools(), ...gitTools(), ...gitWriteTools(), ...workerTools({ workers, rootOf: rootOfThread, stop: (id) => runs.stop(id), startChat: (parent, name, wt, task) => startWorker(parent, name, wt, task) }), ...planTools({ isPlanning: (id) => !!threads?.get(id)?.plan, setPlanning: (id, on) => threads?.setPlan(id, on) }), ...checkTools({ sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox, rootOf: rootOfThread }), ...memoryTools(memory), ...jobTools(jobMgr, rootOfThread, { getSandboxSettings: () => settings.sandbox })],
+    tools: () => [...shellTools({ sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox, rootOf: rootOfThread }), ...browserTools(() => browser), ...artifactTools(artifacts, comments, (id) => threads?.resourceThreadId(id) ?? id), ...officeTools(artifacts, (id) => threads?.resourceThreadId(id) ?? id, officeLive), ...askTools(), ...toolGroupTools(), ...webTools(undefined, undefined, () => ({ provider: settings.searchProvider, apiKey: settings.getSearchKey(settings.searchProvider), searxngUrl: settings.searxngUrl })), ...documentTools(), ...searchTools(searchService), ...lspTools(lspService), ...instructionTools(), ...editTools(), ...gitTools(), ...gitWriteTools(), ...workerTools({ workers, rootOf: rootOfThread, stop: (id) => runs.stop(id), startChat: (parent, name, wt, task) => startWorker(parent, name, wt, task) }), ...planTools({ isPlanning: (id) => !!threads?.get(id)?.plan, setPlanning: (id, on) => threads?.setPlan(id, on) }), ...checkTools({ sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox, rootOf: rootOfThread }), ...memoryTools(memory), ...jobTools(jobMgr, rootOfThread, { getSandboxSettings: () => settings.sandbox })],
     checkpointer: new SqliteSaver(threads.db),
     spillDir: join(dir, 'spill'),
     contextOverrides: () => settings.contextLimits,
@@ -177,7 +184,7 @@ app.whenReady().then(async () => {
       })
   })
   const threadService = new ThreadService({ threads, sessions, agent, jobs: jobMgr, tracker, projects, snapshots, artifacts, comments, closeBrowserTabs: (id) => browser?.closeThread(id), workerChats: (id) => workers.list(id).map((w) => w.threadId), onDelete: async (id) => { const w = workers.get(id); if (w && w.status !== 'merged' && w.status !== 'discarded') await workers.remove(rootOfThread(w.parentThreadId) ?? '', w, 'discarded') } })
-  registerIpc({ settings, threads, artifacts, comments, attachments, agent, mcp, skills, plugins, memory, jobs: jobMgr, projects, sessions, runs, threadService, workers, tracker, snapshots, getBrowser: () => browser })
+  registerIpc({ settings, threads, artifacts, officeLive, comments, attachments, agent, mcp, skills, plugins, memory, jobs: jobMgr, projects, sessions, runs, threadService, workers, tracker, snapshots, getBrowser: () => browser })
   // Every load re-asks the connected providers what they offer; an unreachable one keeps its stored list.
   void refreshStoredModels(settings)
   createWindow()

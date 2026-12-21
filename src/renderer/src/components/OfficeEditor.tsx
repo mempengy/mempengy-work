@@ -9,7 +9,8 @@ import { goToCell } from './office/cell-ref'
 import { goToSlide } from './office/slide-ref'
 import { artifactTick } from './ArtifactEditor'
 import { officeMeta } from './rightpane/tab-labels'
-import type { PaneProps, SaveState } from './office/types'
+import type { PaneLive, PaneProps, SaveState } from './office/types'
+import type { OfficeLiveRequest } from '../../../shared/office'
 
 // Each editor is a large download (an engine and fonts), so only the format being opened is loaded.
 const PANES = {
@@ -20,6 +21,13 @@ const PANES = {
 /** Set by the mounted editor: saves any unsaved changes now. */
 let flush: (() => Promise<void>) | null = null
 export const flushOffice = () => flush?.() ?? Promise.resolve()
+
+/** Set by the mounted pane: answers the agent's tools, so their edit shows in the open editor. */
+let answer: ((r: OfficeLiveRequest) => Promise<unknown>) | null = null
+window.pengy?.onOfficeLive(async (r) => {
+  const value = await answer?.(r).catch((e) => void console.error('Live edit failed', e))
+  void api.office.liveReply(r.rid, value ?? null)
+})
 
 interface Loaded { bytes: Uint8Array; version: number }
 
@@ -39,6 +47,8 @@ export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) 
   const [epoch, setEpoch] = useState(0) // bumped to open the same version again, after the file was replaced from here
   const saveNow = useRef<(() => Promise<void>) | null>(null)
   const dirtyRef = useRef(false)
+  const live = useRef<PaneLive | null>(null)
+  const saving = useRef<Promise<void>>(Promise.resolve())
 
   // Comments on cells and slides are the same threads documents use; the agent can see, answer and act on them.
   const sheet = meta?.format === 'xlsx' || meta?.format === 'pptx'
@@ -58,7 +68,8 @@ export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) 
 
   // First open, and again when the agent changes the file. A save by the user does not change the version, so it never reloads itself.
   // With unsaved edits it waits (the banner offers the choice); once they are saved it catches up. Both files stay in the version history.
-  const behind = loaded !== null && !!meta && meta.version !== loaded.version
+  // The list of artifacts can trail a change merged into the open editor, so only a newer version counts.
+  const behind = loaded !== null && !!meta && meta.version > loaded.version
   useEffect(() => {
     if (!tid) return
     if (!loaded || (behind && !dirtyRef.current)) void open()
@@ -66,8 +77,25 @@ export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) 
 
   // The saved file goes to the store; the main process makes its text rendering from it.
   const save = (bytes: Uint8Array) => {
-    if (tid) void api.artifacts.saveBytes(tid, docId, bytes)
+    if (tid) saving.current = api.artifacts.saveBytes(tid, docId, bytes)
   }
+
+  useEffect(() => {
+    answer = async (r) => {
+      const pane = live.current
+      if (r.docId !== docId || !pane || !loaded) return null
+      if (r.op === 'begin') {
+        // The main process reads the stored file next, so what the user typed has to be in it.
+        if (dirtyRef.current) await saveNow.current?.()
+        await saving.current
+        return pane.begin()
+      }
+      if (!(await pane.apply(r.change))) return false
+      setLoaded({ ...loaded, version: r.version })
+      return true
+    }
+    return () => void (answer = null)
+  }, [docId, loaded])
 
   const onState: PaneProps['onState'] = (s: SaveState, error) => {
     const d = s === 'dirty' || s === 'saving' || s === 'error'
@@ -121,12 +149,13 @@ export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) 
       <div class="relative min-h-0 flex-1">
         <Suspense fallback={<Centered title="Opening…" />}>
           <Pane
-            key={`${meta.format}:${loaded.version}:${epoch}`}
+            key={`${meta.format}:${docId}:${epoch}`}
             file={loaded.bytes}
             dark={dark}
             onSave={save}
             onState={onState}
             onEmpty={setEmpty}
+            onLive={(l) => (live.current = l)}
             comment={tid ? { threadId: tid, docId } : undefined}
             onReady={(fn) => {
               saveNow.current = fn // kept until the next editor replaces it, so leaving the tab can still save

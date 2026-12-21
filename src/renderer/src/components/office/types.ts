@@ -1,3 +1,13 @@
+import type { OfficeLiveChange, OfficeLiveSession } from '../../../../shared/office'
+
+/** How an agent's edit gets into an open editor. */
+export interface PaneLive {
+  /** What the main process needs to prepare an edit. Null when this editor cannot take one. */
+  begin: () => Promise<OfficeLiveSession | null>
+  /** Puts the edit in. False when it did not go in, and the file should be reopened. */
+  apply: (change: OfficeLiveChange) => Promise<boolean>
+}
+
 /** What an editor reports about saving the user's changes. */
 export type SaveState = 'idle' | 'dirty' | 'saving' | 'saved' | 'error'
 
@@ -11,8 +21,37 @@ export interface PaneProps {
   onState: (state: SaveState, error?: Error) => void
   /** Hands the shell a way to save right now, for leaving the tab or sending a message. */
   onReady: (saveNow: () => Promise<void>) => void
+  /** Hands the shell the editor's way of taking an agent's edit. */
+  onLive: (live: PaneLive) => void
   /** The deck has no slides (the editor leaves nothing to click to add one). Only PowerPoint reports this. */
   onEmpty?: (empty: boolean) => void
   /** Where this file's comment threads live. Only spreadsheets use it. */
   comment?: { threadId: string; docId: number }
+}
+
+/** How the agent is shown in an open editor, and for how long after each change. */
+export const AGENT = { name: 'Mempengy', color: '#7c3aed' }
+export const MARK_MS = 6000
+
+/** A value the pane changes and the editor's own layers follow. It empties itself after `MARK_MS`. */
+export function fading<T>() {
+  let value: T | null = null
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const listeners = new Set<() => void>()
+  const set = (next: T | null) => {
+    value = next
+    listeners.forEach((l) => l())
+  }
+  return {
+    get: () => value,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener)
+      return () => void listeners.delete(listener)
+    },
+    show: (next: T) => {
+      clearTimeout(timer)
+      set(next)
+      timer = setTimeout(() => set(null), MARK_MS)
+    }
+  }
 }

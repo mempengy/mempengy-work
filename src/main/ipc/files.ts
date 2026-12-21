@@ -9,7 +9,7 @@ import { basename } from 'node:path'
 import { readFileSync, statSync } from 'node:fs'
 
 /** The `files` channels. */
-export const filesHandlers = ({ threads, artifacts, comments, rootIfAny, tracker, snapshots, workers, sessions }: Deps) =>
+export const filesHandlers = ({ threads, artifacts, officeLive, comments, rootIfAny, tracker, snapshots, workers, sessions }: Deps) =>
   ({
     'files:read': (_e, path, threadId) => {
       const root = rootIfAny(threadId)
@@ -84,6 +84,7 @@ export const filesHandlers = ({ threads, artifacts, comments, rootIfAny, tracker
       const text = a?.kind === 'office' && a.format ? (await textOf(bytes, a.format)) || undefined : undefined
       artifacts.saveBytes(id, doc, bytes, text)
     },
+    'office:liveReply': (_e, rid, value) => officeLive.reply(rid, value),
     'artifacts:versions': (_e, id, doc) => artifacts.versions(id, doc),
     'artifacts:restore': (_e, id, doc, v) => artifacts.restore(id, doc, v),
     'comments:list': (_e, id, doc) => comments.list(id, doc),

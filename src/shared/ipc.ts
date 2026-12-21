@@ -259,6 +259,8 @@ export interface IpcInvoke {
   'artifacts:getBytes': (threadId: string, docId: number, versionId?: number) => Uint8Array | null
   /** The user's edit of an `office` artifact: the saved file. The main process makes the text rendering from it. */
   'artifacts:saveBytes': (threadId: string, docId: number, bytes: Uint8Array) => Promise<void>
+  /** The open Office editor's answer to an `office:live` request. */
+  'office:liveReply': (rid: number, value: unknown) => void
   'artifacts:versions': (threadId: string, docId: number) => ArtifactVersion[]
   'artifacts:restore': (threadId: string, docId: number, versionId: number) => Artifact | null
   'comments:list': (threadId: string, docId: number) => Comment[]

@@ -1,7 +1,9 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { z } from 'zod'
-import { DocumentToolError, openDocument } from '@betteroffice/agents'
+import { attachPptx, DocumentToolError, openDocument } from '@betteroffice/agents'
+import { initWasm, openPresentation } from '@betteroffice/pptx-native'
 import type { OfficeFormat } from '../../shared/ipc'
+import type { CellWrite, SlideSpot } from '../../shared/office'
 import { buildBlankDeck, buildDeck, LAYOUTS, THEMES, type SlideSpec } from './pptx'
 import { lintDeck } from './deck-lint'
 import { writeXlsx } from './documents'
@@ -82,6 +84,40 @@ export async function withDocument<T>(bytes: Uint8Array, format: OfficeFormat, f
   } finally {
     doc.close()
   }
+}
+
+type Deck = ReturnType<ReturnType<typeof openPresentation>['snapshot']>
+
+/**
+ * Runs `fn` on a copy of the presentation an editor has open, built from the file the editor opened (`seed`) and its current state.
+ * `update` holds only what `fn` changed, for the editor to merge in, and `at` says where that was.
+ */
+export async function withReplica<T>(seed: Uint8Array, state: Uint8Array, fn: (doc: Doc) => Promise<T> | T): Promise<{ out: Uint8Array; result: T; update: Uint8Array; at?: SlideSpot }> {
+  await initWasm()
+  const handle = openPresentation(seed, { initialUpdate: state })
+  const doc = attachPptx(handle, { name: 'file.pptx' })
+  try {
+    const before = handle.encodeStateVector()
+    const deck = handle.snapshot()
+    const result = await fn(doc as Doc)
+    return { out: await doc.export(), result, update: handle.encodeStateAsUpdate(before), at: changedSpot(deck, handle.snapshot()) }
+  } finally {
+    doc.close()
+    handle.dispose()
+  }
+}
+
+/** The last shape that is new or different, or else just the slide that changed. */
+function changedSpot(before: Deck, after: Deck): SlideSpot | undefined {
+  let spot: SlideSpot | undefined
+  for (const slide of after.slides) {
+    const old = before.slides.find((s) => s.id === slide.id)
+    if (old && JSON.stringify(old) === JSON.stringify(slide)) continue
+    const shapes = new Map(old?.shapes.map((s) => [s.id, JSON.stringify(s)]))
+    const shape = slide.shapes.filter((s) => shapes.get(s.id) !== JSON.stringify(s)).at(-1)
+    spot = { slideId: slide.id, ...(shape && { shapeId: shape.id }) }
+  }
+  return spot
 }
 
 /** Position markers the engine puts in its Markdown so edits can be traced; they mean nothing to a reader. */
@@ -229,13 +265,14 @@ export function editDeck(doc: Doc, edits: unknown[]): unknown {
   return d.edit({ version: d.overview().version, edits: fixed as never })
 }
 
-export interface CellWrite { cell: string; value?: string | number | boolean | null; formula?: string }
+/** The sheet a write without a sheet name goes to. */
+export const firstSheet = (doc: Doc): string => (doc as XlsxDoc).outline({ limit: 1 }).items[0]?.name
 
 /** Writes single cells; a formula is given with its leading "=". */
 export function writeCells(doc: Doc, sheet: string | undefined, cells: CellWrite[]): unknown {
   if (doc.format !== 'xlsx') throw new Error('xlsx_write works on Excel files only.')
   const d = doc as XlsxDoc
-  const name = sheet ?? d.outline({ limit: 1 }).items[0]?.name
+  const name = sheet ?? firstSheet(d)
   // Strings in `values` are literal text; a formula goes in its own matrix.
   const edits = cells.map((c) => (c.formula ? { range: c.cell, formulas: [[c.formula.startsWith('=') ? c.formula : `=${c.formula}`]] } : { range: c.cell, values: [[c.value ?? null]] }))
   return d.writeRanges({ version: d.overview().version, sheet: name, edits } as never)
