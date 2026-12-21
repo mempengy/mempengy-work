@@ -6,7 +6,7 @@ import { BlockNoteView } from '@blocknote/shadcn'
 import '@blocknote/shadcn/style.css'
 import { signal } from '@preact/signals'
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { activeId } from '@/state'
+import { actorName, activeId } from '@/state'
 import { markSeen } from '@/docs'
 import { draft, stateOf } from '@/agent'
 import { PENDING, fillSection, pendingCount } from '../../../shared/outline'
@@ -606,7 +606,7 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
                 }}
               >
                 <span>Version {v.version}</span>
-                <span class="text-muted-foreground">{ago(v.at)}</span>
+                <span class="text-muted-foreground">{actorName(v.actor)} · {ago(v.at)}</span>
               </button>
             ))}
           </div>
