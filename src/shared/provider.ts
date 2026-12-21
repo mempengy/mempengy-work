@@ -5,9 +5,34 @@ export interface ModelModalities {
   output?: Modality[]
 }
 
-export type ProviderAuth =
+export type ProviderAuthMethod =
   | { kind: 'apiKey'; hint: string }
   | { kind: 'url'; defaultUrl: string; label?: string }
+  | { kind: 'deviceCode'; label?: string; supportsRefresh?: boolean }
+
+export type ProviderAuth = ProviderAuthMethod
+
+/** Public (secret-free) connection state for one provider, safe to send to the renderer. */
+export interface ProviderAuthStatus {
+  connected: boolean
+  method?: 'apiKey' | 'oauth' | 'url'
+  account?: string
+  needsReauth?: boolean
+}
+
+/** Live state of an interactive provider sign-in flow (e.g. OAuth device code). */
+export type ProviderAuthState =
+  | { providerId: string; status: 'idle' }
+  | {
+      providerId: string
+      status: 'pending'
+      userCode: string
+      verificationUri: string
+      verificationUriComplete?: string
+      expiresAt: number
+    }
+  | { providerId: string; status: 'authorized' }
+  | { providerId: string; status: 'error'; message: string }
 
 /** Static metadata supplied by a ModelProvider implementation; drives Settings UI and runtime capabilities. */
 export interface ProviderMeta {
@@ -15,8 +40,8 @@ export interface ProviderMeta {
   label: string
   /** Short 2-character badge shown on provider cards in Settings. */
   mark: string
-  /** How the user connects this provider (API key or local server URL). */
-  auth: ProviderAuth
+  /** Supported auth methods in display order; the first element is the default shown in the UI. */
+  auth: [ProviderAuthMethod, ...ProviderAuthMethod[]]
   /** Whether the provider accepts images directly inside tool result messages. */
   supportsToolResultImages: boolean
   /** Whether this provider exposes usage / rate-limit windows. */

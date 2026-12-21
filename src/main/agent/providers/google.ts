@@ -9,7 +9,7 @@ export class GoogleProvider implements ModelProvider {
     id: 'google',
     label: 'Google Gemini',
     mark: 'Gm',
-    auth: { kind: 'apiKey', hint: 'AIza…' },
+    auth: [{ kind: 'apiKey', hint: 'AIza…' }],
     supportsToolResultImages: true,
     supportsUsageLimits: false
   }

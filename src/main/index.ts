@@ -8,7 +8,7 @@ import { AttachmentStore } from './attachments'
 import { app, BrowserWindow, Notification, safeStorage, screen, shell, globalShortcut, nativeImage } from 'electron'
 import { join } from 'node:path'
 import { AgentService } from './agent/service'
-import { ProviderRegistry, createBuiltinProviders } from './agent/providers'
+import { ProviderAuthManager, ProviderRegistry, createBuiltinProviders } from './agent/providers'
 import { createRejectedRequestFetch } from './agent/providers/rejected-requests'
 import { BrowserManager } from './browser/manager'
 import { browserTools } from './browser/tools'
@@ -66,6 +66,7 @@ let browser: BrowserManager | undefined
 let jobs: JobManager | undefined
 let sandboxMgr: SandboxManager | undefined
 let lspSvc: LspService | undefined
+let providerAuthMgr: ProviderAuthManager | undefined
 let threads: ThreadStore | undefined
 let mcpManager: McpManager | undefined
 let pluginManager: PluginManager | undefined
@@ -140,9 +141,15 @@ app.whenReady().then(async () => {
   )
   let usage: UsageStore | undefined
   const providers = new ProviderRegistry(settings, { providers: builtinProviders, fetch: createRejectedRequestFetch(join(dir, 'rejected-requests')), callbacksFor: (provider, model) => (usage ? [usage.recorder(provider, model)] : []) })
+  const providerAuth = (providerAuthMgr = new ProviderAuthManager(settings, providers, { openExternal: (url) => void shell.openExternal(url) }))
   providers.onUsage((usage) => {
     for (const win of BrowserWindow.getAllWindows()) {
       if (!win.webContents.isDestroyed()) win.webContents.send('providers:usage', usage)
+    }
+  })
+  providerAuth.onStateChange((state) => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.webContents.isDestroyed()) win.webContents.send('providers:authState', state)
     }
   })
   threads = new ThreadStore(join(dir, 'pengy.db'))
@@ -267,7 +274,7 @@ app.whenReady().then(async () => {
     }
   })
   const threadService = new ThreadService({ threads, sessions, agent, jobs: jobMgr, tracker, projects, snapshots, artifacts, comments, closeBrowserTabs: (id) => browser?.closeThread(id), pruneShown: () => shown.prune((id) => !!threads?.get(id), (id) => !!threads?.mentions(id)), workerChats: (id) => workers.list(id).map((w) => w.threadId), onDelete: async (id) => { const w = workers.get(id); if (w && w.status !== 'merged' && w.status !== 'discarded') await workers.remove(rootOfThread(w.parentThreadId) ?? '', w, 'discarded') } })
-  registerIpc({ settings, providers, usage: usageStore, threads, artifacts, officeLive, comments, attachments, agent, mcp, skills, plugins, memory, jobs: jobMgr, projects, sessions, runs, threadService, workers, tracker, snapshots, getBrowser: () => browser })
+  registerIpc({ settings, providers, providerAuth, usage: usageStore, threads, artifacts, officeLive, comments, attachments, agent, mcp, skills, plugins, memory, jobs: jobMgr, projects, sessions, runs, threadService, workers, tracker, snapshots, getBrowser: () => browser })
   // Every load re-asks the connected providers what they offer; an unreachable one keeps its stored list.
   void providers.refreshStoredModels()
   createWindow()
@@ -277,6 +284,7 @@ app.whenReady().then(async () => {
 })
 
 app.on('before-quit', () => {
+  providerAuthMgr?.cancel()
   globalShortcut.unregisterAll()
   jobs?.killAll()
   lspSvc?.dispose()

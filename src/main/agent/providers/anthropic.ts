@@ -47,7 +47,7 @@ export class AnthropicProvider implements ModelProvider {
     id: 'anthropic',
     label: 'Anthropic',
     mark: 'An',
-    auth: { kind: 'apiKey', hint: 'sk-ant-…' },
+    auth: [{ kind: 'apiKey', hint: 'sk-ant-…' }],
     supportsToolResultImages: true,
     supportsUsageLimits: true
   }

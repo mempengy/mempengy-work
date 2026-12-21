@@ -11,7 +11,7 @@ export class OpenRouterProvider implements ModelProvider {
     id: 'openrouter',
     label: 'OpenRouter',
     mark: 'OR',
-    auth: { kind: 'apiKey', hint: 'sk-or-…' },
+    auth: [{ kind: 'apiKey', hint: 'sk-or-…' }],
     supportsToolResultImages: false,
     supportsUsageLimits: true
   }

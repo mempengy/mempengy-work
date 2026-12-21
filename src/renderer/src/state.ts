@@ -1,6 +1,6 @@
 import { signal } from '@preact/signals'
 import type { PermissionMode, ThreadMode } from '../../shared/events'
-import type { Channel, IpcInvoke, ModelEntry, ProjectInfo, ProjectPatch, ProviderId, ProviderUsage, PublicSettings, SideChatInfo, SideChatSource, ThreadRow, WorkspaceTree } from '../../shared/ipc'
+import type { Channel, IpcInvoke, ModelEntry, ProjectInfo, ProjectPatch, ProviderAuthState, ProviderId, ProviderUsage, PublicSettings, SideChatInfo, SideChatSource, ThreadRow, WorkspaceTree } from '../../shared/ipc'
 import { DEFAULT_PERSONA } from '../../shared/ipc'
 import { api } from './api'
 import { store } from '@/lib/store'
@@ -12,6 +12,7 @@ export const settings = signal<PublicSettings | null>(null)
 export const personaName = () => settings.value?.profile.personaName || DEFAULT_PERSONA
 export const providerUsage = signal<Record<string, ProviderUsage>>({})
 export const usageLoading = signal<Record<string, boolean>>({})
+export const providerAuthStates = signal<Record<string, ProviderAuthState>>({})
 export const threads = signal<ThreadRow[]>([])
 export const activeId = signal<string | null>(null)
 export const workspaceTree = signal<WorkspaceTree>({ workspaces: [], projects: [] })
@@ -408,6 +409,37 @@ export function connectProviderUsage() {
   return window.pengy?.onProviderUsage((u) => {
     providerUsage.value = { ...providerUsage.value, [u.providerId]: u }
   })
+}
+
+/** Subscribe to live provider device-code OAuth state updates pushed from the main process. */
+export function connectProviderAuthState() {
+  return window.pengy?.onProviderAuthState((st) => {
+    providerAuthStates.value = { ...providerAuthStates.value, [st.providerId]: st }
+    if (st.status === 'authorized') {
+      void api.settings.get().then((next) => {
+        settings.value = next
+      })
+      void refreshProviderUsage(st.providerId, true)
+    }
+  })
+}
+
+export async function startDeviceAuth(p: ProviderId) {
+  const st = await guarded(api.providers.startDeviceAuth(p))
+  if (st) {
+    providerAuthStates.value = { ...providerAuthStates.value, [p]: st }
+    if (st.status === 'pending') void guarded(api.providers.openAuthUrl(p))
+  }
+  return st
+}
+
+export async function cancelDeviceAuth(p: ProviderId) {
+  await guarded(api.providers.cancelDeviceAuth(p))
+  providerAuthStates.value = { ...providerAuthStates.value, [p]: { providerId: p, status: 'idle' } }
+}
+
+export async function openProviderAuthUrl(p: ProviderId) {
+  await guarded(api.providers.openAuthUrl(p))
 }
 
 /** Fetches usage limits for one provider (or all connected providers when omitted). */

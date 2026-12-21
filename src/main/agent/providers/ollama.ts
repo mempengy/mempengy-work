@@ -12,7 +12,7 @@ export class OllamaProvider implements ModelProvider {
     id: 'ollama',
     label: 'Ollama (local)',
     mark: 'Ol',
-    auth: { kind: 'url', defaultUrl: DEFAULT_OLLAMA_URL, label: 'Ollama address' },
+    auth: [{ kind: 'url', defaultUrl: DEFAULT_OLLAMA_URL, label: 'Ollama address' }],
     supportsToolResultImages: false,
     supportsUsageLimits: false
   }

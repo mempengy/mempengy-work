@@ -10,7 +10,7 @@ function computerStatus(): ComputerStatus {
 }
 
 /** The `settings` channels. */
-export const settingsHandlers = ({ settings, providers, memory, usage }: Deps) =>
+export const settingsHandlers = ({ settings, providers, providerAuth, memory, usage }: Deps) =>
   ({
     'settings:get': () => settings.public(),
     'usage:daily': (_e, days) => usage.daily(days),
@@ -40,6 +40,7 @@ export const settingsHandlers = ({ settings, providers, memory, usage }: Deps) =
       return settings.setProviderModels('ollama', entries)
     },
     'settings:clearKey': (_e, p) => {
+      providerAuth.cancel(p)
       providers.clearUsageCache(p)
       return settings.clearKey(p)
     },
@@ -100,5 +101,8 @@ export const settingsHandlers = ({ settings, providers, memory, usage }: Deps) =
         return usage ? { [providerId]: usage } : {}
       }
       return providers.getAllUsageLimits({ force })
-    }
+    },
+    'providers:startDeviceAuth': (_e, providerId) => providerAuth.startDeviceAuth(providerId),
+    'providers:cancelDeviceAuth': (_e, providerId) => providerAuth.cancel(providerId),
+    'providers:openAuthUrl': (_e, providerId) => providerAuth.openAuthUrl(providerId)
   }) satisfies Partial<Handlers>

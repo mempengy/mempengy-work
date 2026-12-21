@@ -1,7 +1,7 @@
 import type { IpcMainInvokeEvent } from 'electron'
 import type { Channel, IpcInvoke } from '../../shared/ipc'
 import type { AgentService } from '../agent/service'
-import type { ProviderRegistry } from '../agent/providers'
+import type { ProviderAuthManager, ProviderRegistry } from '../agent/providers'
 import type { McpManager } from '../agent/mcp'
 import type { ArtifactStore } from '../artifacts'
 import type { AttachmentStore } from '../attachments'
@@ -28,6 +28,7 @@ import type { WebContents } from 'electron'
 export interface Deps {
   settings: Settings
   providers: ProviderRegistry
+  providerAuth: ProviderAuthManager
   threads: ThreadStore
   usage: UsageStore
   artifacts: ArtifactStore

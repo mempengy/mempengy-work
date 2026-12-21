@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import type { BaseLanguageModel } from '@langchain/core/language_models/base'
 import { initChatModel } from 'langchain/chat_models/universal'
 import type { Modality, ModelEntry, ProviderMeta, ProviderUsage, UsagePeriod, UsageWindow } from '../../../shared/ipc'
+import { DeviceAuthError, isSafeAuthUrl, type DeviceCodeFlowConfig } from './auth/device-code'
 import { clampPercent, dedupeModels, defaultContextWindow, defaultSupportsModality, fetchJson, parseOpenAIModels, parseResetTime } from './helpers'
 import type { ModelProvider, ProviderModelEntry, ProviderRequestContext } from './types'
 
@@ -12,6 +13,86 @@ export const OPENCODE_URL = {
 } as const
 
 const OPENCODE_GO_USAGE_URL = 'https://opencode.ai/inference/go/v1/usage'
+const OPENCODE_CONSOLE_SERVER = 'https://opencode.ai/console'
+const OPENCODE_CONSOLE_ALIAS_HOST = 'console.opencode.ai'
+const OPENCODE_OAUTH_CLIENT_ID = 'opencode-cli'
+
+/**
+ * Resolve OpenCode Console's verification URL against the Console base.
+ * The live API returns an origin-absolute `/console/device?...` path, and `console.opencode.ai`
+ * 302-prefixes `/console`, so naive concatenation doubles `/console`.
+ */
+export function resolveOpenCodeVerificationUrl(server: string, verification: string): string {
+  const base = `${server.replace(/\/+$/, '')}/`
+  let url: URL
+  try {
+    url = new URL(verification, base)
+  } catch {
+    throw new DeviceAuthError('OpenCode Console returned an invalid verification URL.')
+  }
+  if (url.hostname === OPENCODE_CONSOLE_ALIAS_HOST) {
+    url.hostname = 'opencode.ai'
+    if (url.pathname !== '/console' && !url.pathname.startsWith('/console/')) {
+      url.pathname = `/console${url.pathname.startsWith('/') ? url.pathname : `/${url.pathname}`}`
+    }
+  }
+  if (!isSafeAuthUrl(url.href)) {
+    throw new DeviceAuthError('OpenCode Console returned an unsafe verification URL (must use https://).')
+  }
+  return url.href
+}
+
+/**
+ * OAuth 2.0 Device Authorization Grant (RFC 8628) configuration for OpenCode Console.
+ * Uses the same endpoints, JSON encoding, and `opencode-cli` client id as `pi-provider-opencode-console`.
+ * Overrideable via OPENCODE_CONSOLE_SERVER / OPENCODE_OAUTH_DEVICE_URL / OPENCODE_OAUTH_TOKEN_URL / OPENCODE_OAUTH_CLIENT_ID.
+ */
+export function createOpenCodeDeviceFlow(_variant: 'opencode-go' | 'opencode'): DeviceCodeFlowConfig {
+  const server = (process.env.OPENCODE_CONSOLE_SERVER || OPENCODE_CONSOLE_SERVER).replace(/\/+$/, '')
+  return {
+    deviceAuthorizationUrl: process.env.OPENCODE_OAUTH_DEVICE_URL || `${server}/auth/device/code`,
+    tokenUrl: process.env.OPENCODE_OAUTH_TOKEN_URL || `${server}/auth/device/token`,
+    clientId: process.env.OPENCODE_OAUTH_CLIENT_ID || OPENCODE_OAUTH_CLIENT_ID,
+    encoding: 'json',
+    extraDeviceParams: { supports_org_scope: true },
+    parseDeviceResponse: (json, now = Date.now()) => {
+      const data = (json && typeof json === 'object' ? json : {}) as Record<string, unknown>
+      const deviceCode = typeof data.device_code === 'string' ? data.device_code : ''
+      const userCode = typeof data.user_code === 'string' ? data.user_code : ''
+      const rawComplete = typeof data.verification_uri_complete === 'string' ? data.verification_uri_complete : ''
+      const rawUri = typeof data.verification_uri === 'string' ? data.verification_uri : ''
+      if (!deviceCode || !userCode || (!rawComplete && !rawUri)) {
+        throw new DeviceAuthError('OpenCode Console returned an incomplete device authorization response.')
+      }
+      const verificationUriComplete = rawComplete ? resolveOpenCodeVerificationUrl(server, rawComplete) : undefined
+      const verificationUri = rawUri
+        ? resolveOpenCodeVerificationUrl(server, rawUri)
+        : (() => {
+            const u = new URL(verificationUriComplete!)
+            return `${u.origin}${u.pathname}`
+          })()
+      const expiresIn = typeof data.expires_in === 'number' && Number.isFinite(data.expires_in) && data.expires_in > 0 ? data.expires_in : 600
+      const interval = Math.max(1, typeof data.interval === 'number' && Number.isFinite(data.interval) && data.interval > 0 ? data.interval : 5)
+      return {
+        deviceCode,
+        userCode,
+        verificationUri,
+        ...(verificationUriComplete ? { verificationUriComplete } : {}),
+        expiresAt: Math.round(now + expiresIn * 1000),
+        intervalMs: Math.round(interval * 1000)
+      }
+    },
+    resolveAccount: async (accessToken, fetchFn, signal) => {
+      const res = await fetchFn(`${server}/api/user`, {
+        headers: { accept: 'application/json', authorization: `Bearer ${accessToken}` },
+        signal
+      })
+      if (!res.ok) return undefined
+      const user = (await res.json()) as { email?: unknown }
+      return typeof user.email === 'string' && user.email ? user.email : undefined
+    }
+  }
+}
 
 /** The gateways reject requests without `x-opencode-session: ses_…` (12 hex + 14 base62, like OpenCode's own ids). */
 export function sessionHeader(): Record<string, string> {
@@ -100,18 +181,23 @@ function parseOpenCodeUsage(json: any, now = Date.now()): UsageWindow[] {
 
 export class OpenCodeProvider implements ModelProvider {
   readonly meta: ProviderMeta
+  readonly deviceCodeFlow: DeviceCodeFlowConfig
   private readonly baseUrl: string
   private readonly usageUrl?: string
 
-  constructor(variant: 'opencode-go' | 'opencode') {
+  constructor(variant: 'opencode-go' | 'opencode', deviceCodeFlow?: DeviceCodeFlowConfig) {
     const isGo = variant === 'opencode-go'
     this.baseUrl = OPENCODE_URL[variant]
     this.usageUrl = isGo ? OPENCODE_GO_USAGE_URL : undefined
+    this.deviceCodeFlow = deviceCodeFlow ?? createOpenCodeDeviceFlow(variant)
     this.meta = {
       id: variant,
       label: isGo ? 'OpenCode Go' : 'OpenCode Zen',
       mark: isGo ? 'Go' : 'Zn',
-      auth: { kind: 'apiKey', hint: isGo ? 'OpenCode Go API key' : 'OpenCode Zen API key' },
+      auth: [
+        { kind: 'deviceCode', label: 'Sign in with OpenCode', supportsRefresh: true },
+        { kind: 'apiKey', hint: isGo ? 'OpenCode Go API key' : 'OpenCode Zen API key' }
+      ],
       supportsToolResultImages: false,
       supportsUsageLimits: isGo
     }
@@ -123,7 +209,7 @@ export class OpenCodeProvider implements ModelProvider {
   }
 
   async createChatModel(modelId: string, variant: string, ctx: ProviderRequestContext): Promise<BaseLanguageModel> {
-    if (!ctx.apiKey) throw new Error(`No API key saved for ${this.meta.id}. Add one in Settings.`)
+    if (!ctx.apiKey) throw new Error(`Not connected to ${this.meta.label}. Sign in or add an API key in Settings.`)
     return (await initChatModel(modelId, {
       modelProvider: 'openai',
       callbacks: ctx.callbacks,

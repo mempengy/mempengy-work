@@ -1,9 +1,9 @@
 import type { AgentEvent, AskAnswer, Decision, PermissionMode, SandboxConfig, ThreadMode } from './events'
 import type { Attachment } from './attachments'
 import type { ChatSnapshot, LiveChat } from './session'
-import type { ModelModalities, ProviderMeta, ProviderUsage, UsageWindow } from './provider'
+import type { ModelModalities, ProviderAuthState, ProviderAuthStatus, ProviderMeta, ProviderUsage, UsageWindow } from './provider'
 
-export type { Modality, ModelModalities, ProviderAuth, ProviderMeta, ProviderUsage, UsagePeriod, UsageUnit, UsageWindow } from './provider'
+export type { Modality, ModelModalities, ProviderAuth, ProviderAuthMethod, ProviderAuthState, ProviderAuthStatus, ProviderMeta, ProviderUsage, UsagePeriod, UsageUnit, UsageWindow } from './provider'
 
 export type ProviderId = string
 
@@ -82,8 +82,10 @@ export interface UsageReport {
 export interface PublicSettings {
   /** Metadata for all built-in providers, supplied by their ModelProvider implementations. */
   providers: ProviderMeta[]
-  /** Built-ins always present; custom providers as added. */
+  /** Built-ins always present; custom providers as added. True when an API key or OAuth credential is stored. */
   keys: Record<string, boolean>
+  /** Secret-free connection metadata per provider (method used, optional account label, reauth flag). */
+  authStatus: Record<string, ProviderAuthStatus>
   ollamaUrl: string
   customProviders: CustomProvider[]
   models: ModelEntry[]
@@ -365,6 +367,12 @@ export interface IpcInvoke {
   'usage:daily': (days: number) => UsageReport
   /** Fetches usage / rate-limit windows for one or all connected providers that support it. */
   'providers:usage': (providerId?: string, force?: boolean) => Record<string, ProviderUsage>
+  /** Starts an OAuth device-code sign-in flow for a provider. Progress arrives via `providers:authState`. */
+  'providers:startDeviceAuth': (providerId: ProviderId) => ProviderAuthState
+  /** Cancels an in-progress device-code sign-in flow for a provider. */
+  'providers:cancelDeviceAuth': (providerId: ProviderId) => void
+  /** Opens the pending device-code verification URL in the user's browser (https only). */
+  'providers:openAuthUrl': (providerId: ProviderId) => void
   'agent:compact': (threadId: string) => void
   'browser:open': (threadId: string, tabId: string, url?: string) => BrowserTabInfo
   'browser:close': (tabId: string) => void

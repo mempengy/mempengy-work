@@ -8,19 +8,20 @@ import { threads as mockThreads } from './mock'
 import { fakeAnswer, fakeItems, fakeSnapshot, fakeQueue, fakeResume, fakeSend, fakeStop } from './fakeAgent'
 
 const FAKE_PROVIDERS: ProviderMeta[] = [
-  { id: 'anthropic', label: 'Anthropic', mark: 'An', auth: { kind: 'apiKey', hint: 'sk-ant-…' }, supportsToolResultImages: true, supportsUsageLimits: true },
-  { id: 'openai', label: 'OpenAI', mark: 'AI', auth: { kind: 'apiKey', hint: 'sk-…' }, supportsToolResultImages: false, supportsUsageLimits: true },
-  { id: 'google', label: 'Google Gemini', mark: 'Gm', auth: { kind: 'apiKey', hint: 'AIza…' }, supportsToolResultImages: true, supportsUsageLimits: false },
-  { id: 'openrouter', label: 'OpenRouter', mark: 'OR', auth: { kind: 'apiKey', hint: 'sk-or-…' }, supportsToolResultImages: false, supportsUsageLimits: true },
-  { id: 'opencode-go', label: 'OpenCode Go', mark: 'Go', auth: { kind: 'apiKey', hint: 'OpenCode Go API key' }, supportsToolResultImages: false, supportsUsageLimits: true },
-  { id: 'opencode', label: 'OpenCode Zen', mark: 'Zn', auth: { kind: 'apiKey', hint: 'OpenCode Zen API key' }, supportsToolResultImages: false, supportsUsageLimits: false },
-  { id: 'ollama', label: 'Ollama (local)', mark: 'Ol', auth: { kind: 'url', defaultUrl: 'http://127.0.0.1:11434', label: 'Ollama address' }, supportsToolResultImages: false, supportsUsageLimits: false }
+  { id: 'anthropic', label: 'Anthropic', mark: 'An', auth: [{ kind: 'apiKey', hint: 'sk-ant-…' }], supportsToolResultImages: true, supportsUsageLimits: true },
+  { id: 'openai', label: 'OpenAI', mark: 'AI', auth: [{ kind: 'apiKey', hint: 'sk-…' }], supportsToolResultImages: false, supportsUsageLimits: true },
+  { id: 'google', label: 'Google Gemini', mark: 'Gm', auth: [{ kind: 'apiKey', hint: 'AIza…' }], supportsToolResultImages: true, supportsUsageLimits: false },
+  { id: 'openrouter', label: 'OpenRouter', mark: 'OR', auth: [{ kind: 'apiKey', hint: 'sk-or-…' }], supportsToolResultImages: false, supportsUsageLimits: true },
+  { id: 'opencode-go', label: 'OpenCode Go', mark: 'Go', auth: [{ kind: 'deviceCode', label: 'Sign in with OpenCode', supportsRefresh: true }, { kind: 'apiKey', hint: 'OpenCode Go API key' }], supportsToolResultImages: false, supportsUsageLimits: true },
+  { id: 'opencode', label: 'OpenCode Zen', mark: 'Zn', auth: [{ kind: 'deviceCode', label: 'Sign in with OpenCode', supportsRefresh: true }, { kind: 'apiKey', hint: 'OpenCode Zen API key' }], supportsToolResultImages: false, supportsUsageLimits: false },
+  { id: 'ollama', label: 'Ollama (local)', mark: 'Ol', auth: [{ kind: 'url', defaultUrl: 'http://127.0.0.1:11434', label: 'Ollama address' }], supportsToolResultImages: false, supportsUsageLimits: false }
 ]
 
 // --- Backend: the Electron bridge, or an in-memory stand-in so the UI is usable in a plain browser tab. ---
 const fakeSettings: PublicSettings = {
   providers: FAKE_PROVIDERS,
   keys: Object.fromEntries(FAKE_PROVIDERS.map((p) => [p.id, false])) as Record<string, boolean>,
+  authStatus: Object.fromEntries(FAKE_PROVIDERS.map((p) => [p.id, { connected: false }])),
   ollamaUrl: 'http://127.0.0.1:11434',
   customProviders: [],
   models: [],

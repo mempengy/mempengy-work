@@ -4,10 +4,10 @@ import { PROFILE_LIMITS, type ProviderId, type PublicSettings } from '../../../s
 import { api } from '@/api'
 import { overlays } from '@/layout'
 import { cn } from '@/lib/utils'
-import { appMode, composerFocusTick, draftText, newThread, refreshProviderUsage, setDraftText, settings } from '@/state'
+import { appMode, composerFocusTick, draftText, newThread, providerAuthStates, setDraftText, settings } from '@/state'
 import { SUGGESTIONS } from './Chat'
 import { OnboardingArt, type OnboardingStep } from './OnboardingArt'
-import { Providers } from './settings/providers'
+import { ProviderAuthPicker, Providers } from './settings/providers'
 import { errText } from './settings/shared'
 import { Alert } from './ui/alert'
 import { Button } from './ui/button'
@@ -31,7 +31,6 @@ export function Onboarding() {
   const [name, setName] = useState(s.profile.userName)
   // With a model already connected (a replay), nothing is preselected: the step is only for adding another.
   const [provider, setProvider] = useState<ProviderId | null>(s.models.length > 0 || !s.encryptionAvailable ? null : 'anthropic')
-  const [value, setValue] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [others, setOthers] = useState(false)
@@ -54,7 +53,13 @@ export function Onboarding() {
   const hasModel = s.models.length > 0
   const featured = s.providers.filter((p) => FEATURED.includes(p.id))
   const chosen = featured.find((p) => p.id === provider)
-  const hint = chosen?.auth.kind === 'apiKey' ? chosen.auth.hint : ''
+  const chosenAuthState = chosen ? providerAuthStates.value[chosen.id] : undefined
+
+  useEffect(() => {
+    if (step === 'model' && chosenAuthState?.status === 'authorized') {
+      setStep('ready')
+    }
+  }, [step, chosenAuthState?.status])
 
   const run = async (work: () => Promise<void>) => {
     if (busy) return
@@ -81,22 +86,6 @@ export function Onboarding() {
       setStep('model')
     })
 
-  const connect = () =>
-    run(async () => {
-      if (!provider) return
-      const hadKey = s.keys[provider]
-      try {
-        settings.value = await api.settings.setKey(provider, value)
-        void refreshProviderUsage(provider, true)
-      } catch (e) {
-        // A new key is kept when only the model list failed to load; that is good enough to move on.
-        settings.value = await api.settings.get()
-        if (hadKey || !settings.value.keys[provider]) throw e
-      }
-      setValue('')
-      setStep('ready')
-    })
-
   // Onboarding steps aside while the full provider list is up, and moves on only if something was added there.
   const before = useRef(new Set<string>())
   const openOthers = () => {
@@ -119,7 +108,6 @@ export function Onboarding() {
 
   const pick = (id: ProviderId) => {
     setProvider(id)
-    setValue('')
     setError('')
   }
 
@@ -127,8 +115,7 @@ export function Onboarding() {
     e.preventDefault()
     if (step === 'hello') void saveName()
     else if (step === 'model' && !chosen) setStep('ready')
-    else if (step === 'model') void (value.trim() ? connect() : undefined)
-    else void finish()
+    else if (step === 'ready') void finish()
   }
 
   const heading = step === 'hello' ? 'Welcome to Mempengy Work' : step === 'model' ? `Nice to meet you${user ? `, ${user}` : ''}` : `The ice is broken${user ? `, ${user}` : ''}`
@@ -183,12 +170,10 @@ export function Onboarding() {
                       Other…
                     </button>
                   </div>
-                    {chosen && (
-                    <label class="mt-3 grid gap-1.5">
-                      <span class="text-[13px] font-semibold">{chosen.label} API key</span>
-                      <Input class="h-11 text-sm" type="password" autocomplete="off" spellcheck={false} placeholder={hint} value={value} onInput={(e) => setValue(e.currentTarget.value)} />
-                      <span class="text-xs text-muted-foreground">Locked in your Mac’s Keychain.</span>
-                    </label>
+                  {chosen && (
+                    <div class="mt-3 rounded-lg border bg-card p-3">
+                      <ProviderAuthPicker provider={chosen} autoFocusKey onConnected={() => setStep('ready')} />
+                    </div>
                   )}
                 </>
               )}
@@ -230,9 +215,11 @@ export function Onboarding() {
                           {hasModel ? 'Skip' : 'I’ll do this later'}
                         </Button>
                       )}
-                      <Button type="submit" class={PRIMARY} disabled={busy || (chosen ? !value.trim() : !hasModel)}>
-                        {busy ? 'Checking…' : chosen ? 'Connect' : 'Continue'}
-                      </Button>
+                      {!chosen && (
+                        <Button type="submit" class={PRIMARY} disabled={busy || !hasModel}>
+                          {busy ? 'Checking…' : 'Continue'}
+                        </Button>
+                      )}
                     </>
                   )}
                   {step === 'ready' && (

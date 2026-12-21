@@ -4,6 +4,7 @@ import type { Modality, ProviderMeta, ProviderUsage } from '../../../shared/ipc'
 import type { Settings } from '../../settings'
 import { DEFAULT_LIMIT, MIN_LIMIT } from '../context'
 import { AnthropicProvider } from './anthropic'
+import { DeviceAuthError, refreshAccessToken } from './auth/device-code'
 import { CustomOpenAIProvider } from './custom'
 import { GoogleProvider } from './google'
 import { OllamaProvider } from './ollama'
@@ -13,6 +14,7 @@ import { OpenRouterProvider } from './openrouter'
 import { ProviderError, type ModelProvider, type ProviderModelEntry, type ProviderRequestContext } from './types'
 
 const DEFAULT_USAGE_TTL_MS = 60_000
+const TOKEN_REFRESH_BUFFER_MS = 60_000
 
 /**
  * Default list of built-in providers.
@@ -48,6 +50,7 @@ export class ProviderRegistry {
   private readonly customs = new Map<string, { url: string; name: string; provider: CustomOpenAIProvider }>()
   private readonly usageCache = new Map<string, { usage: ProviderUsage; fetchedAt: number }>()
   private readonly usageListeners = new Set<(usage: ProviderUsage) => void>()
+  private readonly refreshInflight = new Map<string, Promise<string | undefined>>()
   private readonly defaultFetch: typeof fetch
   private readonly usageTtlMs: number
   private readonly callbacksFor?: ProviderRegistryOptions['callbacksFor']
@@ -95,15 +98,60 @@ export class ProviderRegistry {
     for (const fn of this.usageListeners) fn(usage)
   }
 
-  private contextFor(providerId: string, override?: Partial<ProviderRequestContext>): ProviderRequestContext {
+  private async resolveApiKey(providerId: string, provider: ModelProvider | undefined, overrideKey?: string): Promise<string | undefined> {
+    if (overrideKey !== undefined) return overrideKey
+    const cred = this.settings.getCredential(providerId)
+    if (!cred) return undefined
+    if (cred.kind === 'apiKey') return cred.apiKey
+    const needsRefresh =
+      cred.refreshToken &&
+      provider?.deviceCodeFlow &&
+      cred.expiresAt !== undefined &&
+      Date.now() >= cred.expiresAt - TOKEN_REFRESH_BUFFER_MS
+    if (!needsRefresh) return cred.accessToken
+
+    const existing = this.refreshInflight.get(providerId)
+    if (existing) return existing
+
+    const cfg = provider.deviceCodeFlow!
+    const refreshToken = cred.refreshToken!
+    const task = refreshAccessToken(cfg, refreshToken, this.defaultFetch)
+      .then((next) => {
+        this.settings.setCredential(providerId, {
+          kind: 'oauth',
+          accessToken: next.accessToken,
+          ...(next.refreshToken ? { refreshToken: next.refreshToken } : {}),
+          ...(next.expiresAt !== undefined ? { expiresAt: next.expiresAt } : {}),
+          ...(next.scope ? { scope: next.scope } : cred.scope ? { scope: cred.scope } : {}),
+          ...(next.account ? { account: next.account } : cred.account ? { account: cred.account } : {}),
+          needsReauth: false
+        })
+        return next.accessToken
+      })
+      .catch((err) => {
+        if (err instanceof DeviceAuthError && err.invalidGrant) {
+          this.settings.setNeedsReauth(providerId, true)
+        }
+        return cred.accessToken
+      })
+      .finally(() => {
+        if (this.refreshInflight.get(providerId) === task) this.refreshInflight.delete(providerId)
+      })
+
+    this.refreshInflight.set(providerId, task)
+    return task
+  }
+
+  private async contextFor(providerId: string, override?: Partial<ProviderRequestContext>): Promise<ProviderRequestContext> {
     const provider = this.get(providerId)
+    const isUrlOnly = !!provider && provider.meta.auth.length === 1 && provider.meta.auth[0].kind === 'url'
     const baseUrl =
       override?.baseUrl ??
-      (provider?.meta.auth.kind === 'url'
+      (isUrlOnly
         ? this.settings.ollamaUrl
         : this.settings.customProvider(providerId)?.baseUrl)
     return {
-      apiKey: override?.apiKey !== undefined ? override.apiKey : this.settings.getKey(providerId),
+      apiKey: await this.resolveApiKey(providerId, provider, override?.apiKey),
       baseUrl,
       fetch: override?.fetch ?? this.defaultFetch,
       onUsage: (u) => {
@@ -117,7 +165,7 @@ export class ProviderRegistry {
   async listModels(providerId: string, override?: Partial<ProviderRequestContext>): Promise<ProviderModelEntry[]> {
     const provider = this.get(providerId)
     if (!provider) throw new ProviderError(`Unknown provider "${providerId}".`)
-    const entries = await provider.listModels(this.contextFor(providerId, override))
+    const entries = await provider.listModels(await this.contextFor(providerId, override))
     return entries.map((e) => {
       if (e.contextWindow && e.contextWindow > 0) return e
       const cw = provider.getContextWindow({ ...e, provider: providerId }, e.id)
@@ -133,7 +181,7 @@ export class ProviderRegistry {
     const modelId = fullModelId.slice(i + 1)
     const provider = this.get(providerId)
     if (!provider) throw new Error(`Unknown provider in model id "${fullModelId}"`)
-    return provider.createChatModel(modelId, variant, { ...this.contextFor(providerId), callbacks: this.callbacksFor?.(providerId, modelId) })
+    return provider.createChatModel(modelId, variant, { ...(await this.contextFor(providerId)), callbacks: this.callbacksFor?.(providerId, modelId) })
   }
 
   /** Whether "provider:model" supports a given input modality (e.g. 'image'). */
@@ -180,14 +228,15 @@ export class ProviderRegistry {
   async getUsageLimits(providerId: string, opts: { force?: boolean } = {}): Promise<ProviderUsage | null> {
     const provider = this.get(providerId)
     if (!provider || !provider.meta.supportsUsageLimits) return null
-    if (provider.meta.auth.kind === 'apiKey' && !this.settings.getKey(providerId)) return null
+    const isUrlOnly = provider.meta.auth.length === 1 && provider.meta.auth[0].kind === 'url'
+    if (!isUrlOnly && !this.settings.getCredential(providerId)) return null
 
     const cached = this.usageCache.get(providerId)
     if (!opts.force && cached && Date.now() - cached.fetchedAt < this.usageTtlMs) {
       return cached.usage
     }
 
-    const usage = await provider.getUsageLimits(this.contextFor(providerId))
+    const usage = await provider.getUsageLimits(await this.contextFor(providerId))
     if (usage) {
       this.emitUsage(usage)
     }

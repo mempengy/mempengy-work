@@ -4,7 +4,7 @@ import { Sidebar } from './components/Sidebar'
 import { Chat } from './components/Chat'
 import { overlayMode, paneOpen, setPane, setSidebarOpen, sidebarOpen, TRAFFIC_LIGHT_W } from './layout'
 import { RightPane } from './components/RightPane'
-import { activeId, appPage, connectProviderUsage, goBack, goForward, initState, newThread, notice, searchOpen, settings, settingsOpen } from './state'
+import { activeId, appPage, connectProviderAuthState, connectProviderUsage, goBack, goForward, initState, newThread, notice, searchOpen, settings, settingsOpen } from './state'
 import { canGoBack, canGoForward } from './history'
 import { connectAgent, ensureLoaded } from './agent'
 import { SearchDialog } from './components/SearchDialog'
@@ -31,6 +31,7 @@ export function App() {
     void initState()
     const off = connectAgent()
     const offUsage = connectProviderUsage()
+    const offAuth = connectProviderAuthState()
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || (!e.metaKey && !e.ctrlKey) || settings.value?.onboarded === false) return
       if (e.key === 'k') {
@@ -75,6 +76,7 @@ export function App() {
       removeEventListener('mouseup', onMouseUp)
       off?.()
       offUsage?.()
+      offAuth?.()
     }
   }, [])
 

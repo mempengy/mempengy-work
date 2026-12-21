@@ -16,7 +16,7 @@ export class CustomOpenAIProvider implements ModelProvider {
       id: custom.id,
       label: custom.name,
       mark: custom.name.slice(0, 2).toUpperCase(),
-      auth: { kind: 'apiKey', hint: 'API key' },
+      auth: [{ kind: 'apiKey', hint: 'API key' }],
       supportsToolResultImages: false,
       supportsUsageLimits: false
     }

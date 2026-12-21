@@ -3,7 +3,7 @@ import { seesImages } from '../shared/vision'
 import { randomBytes } from 'node:crypto'
 import { Changed } from './changes'
 import { join } from 'node:path'
-import type { CustomProvider, HelperModels, HelperRole, ModelEntry, Profile, ProviderId, ProviderMeta, PublicSettings, SearchProviderId, SettingsPatch } from '../shared/ipc'
+import type { CustomProvider, HelperModels, HelperRole, ModelEntry, Profile, ProviderAuthStatus, ProviderId, ProviderMeta, PublicSettings, SearchProviderId, SettingsPatch } from '../shared/ipc'
 import { DEFAULT_PERSONA, HELPER_ROLES, PROFILE_LIMITS, SEARCH_PROVIDERS } from '../shared/ipc'
 import type { PermissionMode, SandboxConfig } from '../shared/events'
 import { readJson, writeAtomic } from './json-file'
@@ -14,6 +14,48 @@ export interface Cipher {
   encrypt(plain: string): string // base64
   decrypt(b64: string): string
 }
+
+/** Stored credential for a model provider. Legacy plain-string entries in secrets.json deserialize as `apiKey`. */
+export type ProviderCredential =
+  | { kind: 'apiKey'; apiKey: string }
+  | {
+      kind: 'oauth'
+      accessToken: string
+      refreshToken?: string
+      expiresAt?: number
+      scope?: string
+      account?: string
+      needsReauth?: boolean
+    }
+
+const CREDENTIAL_PREFIX = '__cred__:'
+
+function serializeCredential(cred: ProviderCredential): string {
+  if (cred.kind === 'apiKey') return cred.apiKey
+  return `${CREDENTIAL_PREFIX}${JSON.stringify(cred)}`
+}
+
+function parseCredential(raw: string): ProviderCredential | undefined {
+  if (!raw) return undefined
+  if (raw.startsWith(CREDENTIAL_PREFIX)) {
+    try {
+      const parsed = JSON.parse(raw.slice(CREDENTIAL_PREFIX.length)) as Partial<ProviderCredential>
+      if (parsed.kind === 'oauth' && typeof parsed.accessToken === 'string' && parsed.accessToken) {
+        return parsed as ProviderCredential
+      }
+      if (parsed.kind === 'apiKey' && typeof parsed.apiKey === 'string' && parsed.apiKey) {
+        return parsed as ProviderCredential
+      }
+    } catch {
+      return undefined
+    }
+    return undefined
+  }
+  return { kind: 'apiKey', apiKey: raw }
+}
+
+const isUrlOnly = (meta: ProviderMeta) => meta.auth.length === 1 && meta.auth[0].kind === 'url'
+const hasUrlAuth = (meta: ProviderMeta) => meta.auth.some((a) => a.kind === 'url')
 
 interface Stored {
   ollamaUrl: string
@@ -91,12 +133,12 @@ export class Settings {
     this.normalize()
   }
 
-  /** A model is offered only while its provider is connected (has a key; URL-based providers need none; customs must exist too). The active model must be one of them. */
+  /** A model is offered only while its provider is connected (has a credential; URL-based providers need none; customs must exist too). The active model must be one of them. */
   private normalize() {
     const builtins = this.providersMeta()
     this.data.models = this.data.models.filter((m) => {
       const builtin = builtins.find((p) => p.id === m.provider)
-      if (builtin) return builtin.auth.kind === 'url' || !!this.secrets[m.provider]
+      if (builtin) return isUrlOnly(builtin) || !!this.secrets[m.provider]
       return this.data.customProviders.some((c) => c.id === m.provider && !!this.secrets[c.id])
     })
     const key = (m: ModelEntry) => `${m.provider}:${m.id}`
@@ -112,15 +154,15 @@ export class Settings {
     this.data.activeVariants = Object.fromEntries(Object.entries(this.data.activeVariants ?? {}).filter(([k, v]) => v && byKey.get(k)?.variants?.includes(v)))
   }
 
-  /** Providers Mempengy would refresh on load: every built-in and custom provider that has a key, plus URL-based providers when they have models. */
+  /** Providers Mempengy would refresh on load: every built-in and custom provider that has a credential, plus URL-based providers when they have models. */
   connectedProviders(): string[] {
     const builtins = this.providersMeta()
     const ids = [
-      ...builtins.filter((p) => p.auth.kind === 'apiKey' && !!this.secrets[p.id]).map((p) => p.id),
+      ...builtins.filter((p) => !isUrlOnly(p) && !!this.secrets[p.id]).map((p) => p.id),
       ...this.data.customProviders.filter((c) => !!this.secrets[c.id]).map((c) => c.id),
-      ...builtins.filter((p) => p.auth.kind === 'url' && this.data.models.some((m) => m.provider === p.id)).map((p) => p.id)
+      ...builtins.filter((p) => hasUrlAuth(p) && this.data.models.some((m) => m.provider === p.id)).map((p) => p.id)
     ]
-    return ids
+    return [...new Set(ids)]
   }
 
   /** Replaces one provider's models (what the provider reported), keeping everyone else's. Blanks and duplicates are dropped. */
@@ -159,15 +201,41 @@ export class Settings {
     writeAtomic(this.sFile, JSON.stringify(this.data, null, 2))
   }
 
-  /** Main-process only. Never forwarded to the renderer. */
-  getKey(p: string): string | undefined {
+  /** Main-process only. Returns the decoded credential (API key or OAuth token bundle). Never forwarded to the renderer. */
+  getCredential(p: string): ProviderCredential | undefined {
     const enc = this.secrets[p]
     if (!enc) return undefined
     try {
-      return this.cipher.decrypt(enc)
+      return parseCredential(this.cipher.decrypt(enc))
     } catch {
       return undefined
     }
+  }
+
+  /** Main-process only. Returns the bearer/API token for a provider regardless of whether it came from an API key or OAuth. */
+  getKey(p: string): string | undefined {
+    const cred = this.getCredential(p)
+    if (!cred) return undefined
+    return cred.kind === 'oauth' ? cred.accessToken : cred.apiKey
+  }
+
+  /** Stores an encrypted credential (API key or OAuth token bundle) for a provider. */
+  setCredential(p: ProviderId, cred: ProviderCredential) {
+    if (!this.cipher.available()) throw new Error('Secure storage is not available on this system; refusing to store credentials in plain text.')
+    if (cred.kind === 'apiKey' && !cred.apiKey.trim()) throw new Error('Empty key')
+    if (cred.kind === 'oauth' && !cred.accessToken) throw new Error('Empty access token')
+    const normalized: ProviderCredential = cred.kind === 'apiKey' ? { kind: 'apiKey', apiKey: cred.apiKey.trim() } : cred
+    this.secrets[p] = this.cipher.encrypt(serializeCredential(normalized))
+    writeAtomic(this.kFile, JSON.stringify(this.secrets), 0o600)
+    this.changed.emit()
+    return this.public()
+  }
+
+  /** Flags (or clears) `needsReauth` on an existing OAuth credential without dropping metadata. */
+  setNeedsReauth(p: ProviderId, needsReauth: boolean) {
+    const cred = this.getCredential(p)
+    if (!cred || cred.kind !== 'oauth' || !!cred.needsReauth === needsReauth) return this.public()
+    return this.setCredential(p, { ...cred, needsReauth })
   }
 
   get permissionMode() {
@@ -321,13 +389,7 @@ export class Settings {
   }
 
   setKey(p: ProviderId, key: string) {
-    if (!this.cipher.available()) throw new Error('Secure storage is not available on this system; refusing to store the key in plain text.')
-    const k = key.trim()
-    if (!k) throw new Error('Empty key')
-    this.secrets[p] = this.cipher.encrypt(k)
-    writeAtomic(this.kFile, JSON.stringify(this.secrets), 0o600)
-    this.changed.emit()
-    return this.public()
+    return this.setCredential(p, { kind: 'apiKey', apiKey: key })
   }
 
   clearKey(p: ProviderId) {
@@ -416,12 +478,37 @@ export class Settings {
   public(): PublicSettings {
     const providers = this.providersMeta()
     const keys = Object.fromEntries([...providers.map((p) => [p.id, !!this.secrets[p.id]]), ...this.data.customProviders.map((c) => [c.id, !!this.secrets[c.id]])]) as Record<string, boolean>
+    const authStatus: Record<string, ProviderAuthStatus> = {}
+    for (const p of providers) {
+      if (isUrlOnly(p)) {
+        const connected = this.data.models.some((m) => m.provider === p.id)
+        authStatus[p.id] = { connected, ...(connected ? { method: 'url' as const } : {}) }
+        continue
+      }
+      const cred = this.getCredential(p.id)
+      if (!cred) {
+        authStatus[p.id] = { connected: false }
+      } else if (cred.kind === 'oauth') {
+        authStatus[p.id] = {
+          connected: true,
+          method: 'oauth',
+          ...(cred.account ? { account: cred.account } : {}),
+          ...(cred.needsReauth ? { needsReauth: true } : {})
+        }
+      } else {
+        authStatus[p.id] = { connected: true, method: 'apiKey' }
+      }
+    }
+    for (const c of this.data.customProviders) {
+      authStatus[c.id] = { connected: !!this.secrets[c.id], ...(this.secrets[c.id] ? { method: 'apiKey' as const } : {}) }
+    }
     const searchKeys = Object.fromEntries(SEARCH_PROVIDERS.map((p) => [p.id, !!this.secrets[`search:${p.id}`]])) as Record<SearchProviderId, boolean>
     const { disabledSkills: _d, searchProvider, searxngUrl, ...visible } = this.data
     const sb = this.sandboxInfo()
     return {
       providers,
       keys,
+      authStatus,
       ...visible,
       search: { provider: searchProvider, searxngUrl, keys: searchKeys },
       sandboxAvailable: sb.available,

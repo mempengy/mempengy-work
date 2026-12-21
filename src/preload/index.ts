@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { OfficeLiveRequest } from '../shared/office'
 import type { ChatDelta } from '../shared/session'
-import type { BrowserEvent, Channel, IpcInvoke, JobEvent, ProviderUsage } from '../shared/ipc'
+import type { BrowserEvent, Channel, IpcInvoke, JobEvent, ProviderAuthState, ProviderUsage } from '../shared/ipc'
 
 type Result<K extends Channel> = Promise<Awaited<ReturnType<IpcInvoke[K]>>>
 
@@ -38,6 +38,12 @@ const api = {
     const h = (_: unknown, u: ProviderUsage) => cb(u)
     ipcRenderer.on('providers:usage', h)
     return () => ipcRenderer.removeListener('providers:usage', h)
+  },
+  /** Provider device-code OAuth state updates pushed from main. */
+  onProviderAuthState: (cb: (state: ProviderAuthState) => void) => {
+    const h = (_: unknown, state: ProviderAuthState) => cb(state)
+    ipcRenderer.on('providers:authState', h)
+    return () => ipcRenderer.removeListener('providers:authState', h)
   }
 }
 
