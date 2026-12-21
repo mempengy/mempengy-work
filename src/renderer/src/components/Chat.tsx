@@ -1,4 +1,5 @@
 import { ArrowDown, ArrowUp, Check, ChevronDown, FileText, Folder, FolderPlus, ListTodo, Search, Terminal, GitFork, ListPlus, Paperclip, Square, X } from 'lucide-preact'
+import { Fragment } from 'preact'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { addFiles, pending, releasePending, removePending } from '@/attachments'
 import { clearQuotes, quotes, removeQuote, splitQuotes, withQuotes } from '@/quotes'
@@ -6,7 +7,7 @@ import { clearQueued, forkThread, queueMessage, queueOf, resumeQueue, rewindTo, 
 import { activeId, activeProject, activeWorkspaceId, addCodeProjectFromFolder, appMode, baseName, composerFocusTick, draftFolderPath, draftText, moveThread, notice, selectThread, setDraftProject, setDraftText, settings, threads, workspaceTree } from '@/state'
 import { HEADER_COLLAPSED_PL, HEADER_RIGHT_CLEARANCE } from '@/layout'
 import { pendingApproval, shouldShowInitialThinking, thinkingStartedAt, type Block } from '../../../shared/transcript'
-import type { RewindPreview } from '../../../shared/ipc'
+import type { RewindPreview, SkillInfo } from '../../../shared/ipc'
 import { cn } from '@/lib/utils'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
@@ -28,6 +29,7 @@ import { CHIP, ContextMeter, ForkButton, ModelPicker, PermissionPicker, PlanTogg
 import { MempengyMark } from './MempengyMark'
 
 interface Command {
+  group: 'Commands' | 'Skills'
   name: string
   hint: string
 }
@@ -74,7 +76,17 @@ function pickGreeting(mode: ThreadMode, name?: string) {
   return pick(name?.trim() || undefined)
 }
 
-const COMMANDS: Command[] = [{ name: '/compact', hint: 'Summarize earlier messages now to free up space' }]
+const COMMANDS: Command[] = [{ group: 'Commands', name: '/compact', hint: 'Summarize earlier messages now to free up space' }]
+
+/** One entry per enabled skill name. The list puts the folder's first, then yours, then plugins', so the first of a name is the one the agent gets. */
+function skillCommands(skills: SkillInfo[]): Command[] {
+  const byName = new Map<string, Command>()
+  for (const s of skills) {
+    const name = `/${s.name}`
+    if (s.enabled && !byName.has(name) && !COMMANDS.some((c) => c.name === name)) byName.set(name, { group: 'Skills', name, hint: s.description })
+  }
+  return [...byName.values()]
+}
 
 export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen: boolean }) {
   const id = activeId.value
@@ -128,14 +140,27 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
     void api.agent.compact(id)
   }
   const runCommand = (c: Command) => {
+    // A skill goes into the box, for the user to add their request to.
+    if (!COMMANDS.includes(c)) {
+      setDraft(`${c.name} `)
+      input.current?.focus()
+      return
+    }
     setDraft('')
     if (input.current) input.current.style.height = ''
-    if (c.name === '/compact') compactNow()
+    compactNow()
   }
-  // Typing "/" at the start offers the commands that match so far.
+  // Typing "/" at the start offers the commands and skills that match so far.
   const typed = draft.startsWith('/') && !/\s/.test(draft) ? draft.toLowerCase() : null
-  const matches = typed ? COMMANDS.filter((c) => c.name.startsWith(typed)) : []
-  const menuOpen = matches.length > 0 && !running && !blocked
+  const [skills, setSkills] = useState<SkillInfo[]>([])
+  const slashing = typed !== null
+  useEffect(() => {
+    if (slashing) void api.skills.list().then(setSkills, () => setSkills([]))
+  }, [slashing, id])
+  // Skills can be queued while a run is going; built-in commands cannot.
+  const available = [...(running || blocked ? [] : COMMANDS), ...skillCommands(skills)]
+  const matches = typed ? available.filter((c) => c.name.startsWith(typed)) : []
+  const menuOpen = matches.length > 0
   const menuPresence = useAnimatedPresence(menuOpen)
   const lastMatches = useRef(matches)
   if (matches.length) lastMatches.current = matches
@@ -301,23 +326,28 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
           data-state={menuPresence.state}
           data-side="top"
           onAnimationEnd={menuPresence.onAnimationEnd}
-          class="popover-motion absolute inset-x-0 bottom-full mb-2 origin-bottom overflow-hidden rounded-lg border bg-popover p-1.5 shadow-popover"
+          class="popover-motion absolute inset-x-0 bottom-full z-20 mb-2 max-h-72 origin-bottom overflow-y-auto rounded-lg border bg-popover p-1.5 shadow-popover"
         >
           {shownMatches.map((c, i) => (
-            <button
-              key={c.name}
-              role="option"
-              aria-selected={i === pick}
-              class={cn('flex w-full items-baseline gap-3 rounded-sm px-3 py-2 text-left text-[13px] transition-colors', i === pick ? 'bg-accent' : 'hover:bg-accent/60')}
-              onMouseEnter={() => setPick(i)}
-              onMouseDown={(e) => {
-                e.preventDefault()
-                runCommand(c)
-              }}
-            >
-              <span class="font-medium">{c.name}</span>
-              <span class="text-muted-foreground">{c.hint}</span>
-            </button>
+            <Fragment key={c.name}>
+              {c.group !== shownMatches[i - 1]?.group && (
+                <div role="presentation" class="px-3 py-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{c.group}</div>
+              )}
+              <button
+                ref={i === pick ? (el: HTMLButtonElement | null) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
+                role="option"
+                aria-selected={i === pick}
+                class={cn('flex w-full scroll-mt-7 items-baseline gap-3 rounded-sm px-3 py-2 text-left text-[13px] transition-colors', i === pick ? 'bg-accent' : 'hover:bg-accent/60')}
+                onMouseEnter={() => setPick(i)}
+                onMouseDown={(e) => {
+                  e.preventDefault()
+                  runCommand(c)
+                }}
+              >
+                <span class="shrink-0 font-medium">{c.name}</span>
+                <span class="min-w-0 truncate text-muted-foreground">{c.hint}</span>
+              </button>
+            </Fragment>
           ))}
         </div>
       )}
