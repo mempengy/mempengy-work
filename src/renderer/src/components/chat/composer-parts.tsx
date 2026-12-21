@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ClipboardList, Gauge, Info, Shield, TriangleAlert } from 'lucide-preact'
+import { Check, ChevronDown, ClipboardList, Info, Shield, TriangleAlert } from 'lucide-preact'
 import { PERMISSION_MODES, type PermissionMode } from '../../../../shared/events'
 import { activeThread, appMode, draftPlan, effectivePermission, providerLabel, providerUsage, refreshProviderUsage, setPlanMode, setThreadPermission, settings, settingsOpen, settingsTab, updateSettings, usageLoading } from '@/state'
 import { cn } from '@/lib/utils'
@@ -6,32 +6,38 @@ import { Button } from '../ui/button'
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '../ui/menu'
 import { Tip } from '../ui/tooltip'
 import { ModelSelect } from '../ModelSelect'
-import { UsageWindowRows, peakWindow, textTone } from '../UsageWindows'
+import { UsageWindowRows, barTone, peakWindow, textTone } from '../UsageWindows'
 import { wants } from './tool-display'
 
 /** How full the model's context window is, as of the last model call. Opens a short explanation with a Summarize action. */
 export function ContextMeter({ used, limit, onCompact, disabled }: { used: number; limit: number; onCompact: () => void; disabled: boolean }) {
-  const pct = Math.min(100, Math.round((used / limit) * 100))
-  const hot = pct >= 75
+  const pct = Math.min(100, Math.max(0, Math.round((used / limit) * 100)))
   const left = Math.max(0, limit - used)
   return (
     <Menu>
       <MenuTrigger asChild>
-        <button type="button" aria-label="Context window" class="grid size-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent data-[state=open]:bg-accent">
-          <svg width="14" height="14" viewBox="0 0 14 14" class="-rotate-90">
-            <circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" stroke-opacity="0.2" stroke-width="2" />
-            <circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray={`${(pct / 100) * 34.56} 34.56`} class={hot ? 'text-warning' : ''} style={{ transition: 'stroke-dasharray 400ms ease' }} />
-          </svg>
+        <button
+          type="button"
+          aria-label="Context window"
+          title={`Context window: ${pct}% full`}
+          class="no-drag flex h-7 items-center justify-center rounded-md px-1.5 text-muted-foreground transition-colors hover:bg-accent data-[state=open]:bg-accent"
+        >
+          <span class="block h-2 w-5 overflow-hidden rounded-full bg-muted-foreground/20 p-[1.5px]">
+            <span
+              class={cn('block h-full rounded-full transition-[width,background-color] duration-400 ease-[var(--ease)]', barTone(pct))}
+              style={{ width: `${pct}%` }}
+            />
+          </span>
         </button>
       </MenuTrigger>
-      <MenuContent align="end" side="top" class="w-72 p-0">
+      <MenuContent align="end" side="bottom" class="w-72 p-0">
         <div class="p-4">
           <div class="flex items-baseline justify-between">
             <span class="text-[13px] font-medium">Context window</span>
-            <span class="text-xs tabular-nums text-muted-foreground">{pct}% full</span>
+            <span class={cn('text-xs tabular-nums', textTone(pct))}>{pct}% full</span>
           </div>
           <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
-            <div class={cn('h-full rounded-full transition-[width] duration-500 ease-[var(--ease)]', hot ? 'bg-warning' : 'bg-primary')} style={{ width: `${Math.max(2, pct)}%` }} />
+            <div class={cn('h-full rounded-full transition-[width] duration-500 ease-[var(--ease)]', barTone(pct))} style={{ width: `${Math.max(2, pct)}%` }} />
           </div>
           <p class="mt-2 text-xs tabular-nums text-muted-foreground">
             {used.toLocaleString()} of {limit.toLocaleString()} tokens used, about {left.toLocaleString()} left.
@@ -51,7 +57,7 @@ export function ContextMeter({ used, limit, onCompact, disabled }: { used: numbe
   )
 }
 
-/** Quota / rate-limit summary for the active model's provider. Shown only when the provider supports usage limits. */
+/** Quota / rate-limit summary for the active model's provider. Shown as a circular ring using the max percentage across all windows. */
 export function ProviderUsageMeter() {
   const s = settings.value
   if (!s?.activeModel) return null
@@ -63,7 +69,7 @@ export function ProviderUsageMeter() {
   const usage = providerUsage.value[providerId]
   const peak = peakWindow(usage)
   const loading = !!usageLoading.value[providerId] || !!usageLoading.value['__all__']
-  const pct = peak ? Math.min(100, Math.max(0, Math.round(peak.usedPercent))) : null
+  const pct = peak ? Math.min(100, Math.max(0, Math.round(peak.usedPercent))) : 0
   return (
     <Menu onOpenChange={(open) => open && void refreshProviderUsage(providerId)}>
       <MenuTrigger asChild>
@@ -71,13 +77,23 @@ export function ProviderUsageMeter() {
           type="button"
           aria-label={`${providerLabel(providerId)} usage limits`}
           title={peak ? `${providerLabel(providerId)} · ${peak.label}: ${pct}%` : `${providerLabel(providerId)} usage limits`}
-          class={cn(
-            'flex h-7 items-center gap-1 rounded-md px-1.5 text-[11px] tabular-nums transition-colors hover:bg-accent data-[state=open]:bg-accent',
-            pct !== null ? textTone(pct) : 'text-muted-foreground'
-          )}
+          class="grid size-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent data-[state=open]:bg-accent"
         >
-          <Gauge size={13} class="shrink-0" />
-          {pct !== null && <span>{pct}%</span>}
+          <svg width="14" height="14" viewBox="0 0 14 14" class="-rotate-90">
+            <circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" stroke-opacity="0.2" stroke-width="2" />
+            <circle
+              cx="7"
+              cy="7"
+              r="5.5"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-dasharray={`${(pct / 100) * 34.56} 34.56`}
+              class={peak ? textTone(pct) : ''}
+              style={{ transition: 'stroke-dasharray 400ms ease' }}
+            />
+          </svg>
         </button>
       </MenuTrigger>
       <MenuContent align="end" side="top" class="w-72 p-4">

@@ -380,7 +380,6 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
         <PlanToggle />
         <div class="ml-auto flex shrink-0 items-center gap-1.5">
           <ProviderUsageMeter />
-          {st.usage && <ContextMeter used={st.usage.input} limit={st.usage.limit} onCompact={compactNow} disabled={running || blocked} />}
           {(running || blocked) && (draft.trim() || pending.value.length > 0) && (
             <Button size="icon" class="size-8 rounded-full" onClick={submit} aria-label="Add to queue" title="Add to queue  Enter">
               <ListPlus size={15} />
@@ -458,6 +457,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
           </Badge>
         )}
         <div class="ml-auto flex items-center gap-0.5">
+          {st.usage && <ContextMeter used={st.usage.input} limit={st.usage.limit} onCompact={compactNow} disabled={running || blocked} />}
           {id && st.blocks.length > 0 && (
             <Tip label="Fork chat">
               <Button variant="ghost" size="icon" disabled={running || blocked} aria-label="Fork chat" onClick={() => void forkThread(id)}>

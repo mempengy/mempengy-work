@@ -37,14 +37,14 @@ export function formatWindowDetail(w: UsageWindow): string | null {
 }
 
 export function windowSeverity(pct: number): 'danger' | 'warning' | 'normal' {
-  if (pct >= 90) return 'danger'
-  if (pct >= 75) return 'warning'
+  if (pct > 90) return 'danger'
+  if (pct > 80) return 'warning'
   return 'normal'
 }
 
 export function barTone(pct: number): string {
   const s = windowSeverity(pct)
-  return s === 'danger' ? 'bg-danger' : s === 'warning' ? 'bg-warning' : 'bg-primary'
+  return s === 'danger' ? 'bg-danger' : s === 'warning' ? 'bg-warning' : 'bg-muted-foreground/70'
 }
 
 export function textTone(pct: number): string {
