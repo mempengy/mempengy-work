@@ -10,5 +10,5 @@
     "noEmit": true,
     "paths": { "@/*": ["./src/renderer/src/*"], "react": ["./node_modules/preact/compat"], "react-dom": ["./node_modules/preact/compat"] }
   },
-  "include": ["src", "tests", "electron.vite.config.ts"]
+  "include": ["src", "tests", "evals", "electron.vite.config.ts"]
 }
