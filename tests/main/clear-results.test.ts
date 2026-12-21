@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { AIMessage, HumanMessage, ToolMessage } from '@langchain/core/messages'
-import { clearedNote, clearOldResults, KEEP_RECENT, MIN_CHARS, STEP } from '../../src/main/agent/clear-results'
+import { CLEAR_MAX_TOKENS, clearedNote, clearOldResults, clearThreshold, KEEP_RECENT, MIN_CHARS, STEP } from '../../src/main/agent/clear-results'
 
 const big = 'x'.repeat(MIN_CHARS + 100)
 const tool = (i: number, name = 'read_file', text = big) => new ToolMessage({ content: text, tool_call_id: `c${i}`, name })
@@ -40,6 +40,24 @@ test('small results and results that cannot be had again stay', () => {
   assert.equal(clearOldResults(small), small)
 })
 
+test('clearThreshold caps at CLEAR_MAX_TOKENS on huge windows and cleared notes preserve the call target', () => {
+  assert.equal(clearThreshold(32_000), 14_400)
+  assert.equal(clearThreshold(400_000), CLEAR_MAX_TOKENS)
+  assert.equal(clearThreshold(1_000_000), CLEAR_MAX_TOKENS)
+  const h = [
+    new HumanMessage('go'),
+    new AIMessage({ content: '', tool_calls: [{ id: 'c0', name: 'read_file', args: { file_path: '/src/app.ts', offset: 10, limit: 40 } }] }),
+    tool(0, 'read_file'),
+    new AIMessage({ content: '', tool_calls: [{ id: 'c1', name: 'search', args: { pattern: 'foo', path: 'src' } }] }),
+    tool(1, 'search'),
+    ...Array.from({ length: KEEP_RECENT + STEP }, (_, i) => [new AIMessage({ content: '', tool_calls: [{ id: `k${i}`, name: 'read_file', args: {} }] }), new ToolMessage({ content: big, tool_call_id: `k${i}`, name: 'read_file' })]).flat()
+  ]
+  const out = clearOldResults(h)
+  const results = out.filter((m) => m._getType() === 'tool')
+  assert.equal(String(results[0].content), clearedNote('read_file', big.length, '/src/app.ts:10-50'))
+  assert.equal(String(results[1].content), clearedNote('search', big.length, '"foo" in src'))
+})
+
 test('clearing twice changes nothing more', () => {
   const once = clearOldResults(history(30))
   assert.equal(clearOldResults(once), once)
@@ -70,16 +88,16 @@ test('in a real run, the model gets notes for old results once the history is bi
     async *_streamResponseChunks(m: unknown[]): AsyncGenerator<InstanceType<typeof ChatGenerationChunk>> {
       seen = m
       const n = ++calls
-      const message = n > 24 ? new AIMessageChunk({ content: 'done' }) : new AIMessageChunk({ content: '', tool_call_chunks: [{ id: `r${n}`, name: 'read_document', args: JSON.stringify({ n }), index: 0 }] })
+      const message = n > 24 ? new AIMessageChunk({ content: 'done' }) : new AIMessageChunk({ content: '', tool_call_chunks: [{ id: `r${n}`, name: 'search', args: JSON.stringify({ n }), index: 0 }] })
       yield new ChatGenerationChunk({ text: typeof message.content === 'string' ? message.content : '', message })
     }
   }
-  const read = mkTool(async ({ n }: { n: number }) => `doc ${n} ` + 'y'.repeat(3000), { name: 'read_document', description: 'reads', schema: z.object({ n: z.number() }) })
+  const read = mkTool(async ({ n }: { n: number }) => `doc ${n} ` + 'y'.repeat(3000), { name: 'search', description: 'reads', schema: z.object({ n: z.number() }) })
   const svc = new AgentService({ resolveModel: () => new Reader({}) as never, tools: () => [read], contextOverrides: () => ({ x: 32_000 }) })
   const events: { type: string }[] = []
   await svc.send({ threadId: 'T', workspace: mkdtempSync(join(tmpdir(), 'clear-')), model: 'x', permission: 'auto', mode: 'code' } as never, 'go', (e) => events.push(e))
   const results = (seen as { _getType: () => string; content: unknown }[]).filter((m) => m._getType() === 'tool')
-  const notes = results.filter((m) => String(m.content).startsWith('[Earlier read_document result cleared'))
+  const notes = results.filter((m) => String(m.content).startsWith('[Earlier search result cleared'))
   assert.equal(results.length, 24)
   assert.ok(notes.length >= 6, `${notes.length} results were cleared`)
   assert.ok(String(results.at(-1)!.content).startsWith('doc 24'), 'the newest result is whole')

@@ -23,6 +23,7 @@ const textOf = (c: unknown): string => (typeof c === 'string' ? c : Array.isArra
  */
 export function diagnosticsMiddleware(deps: DiagnosticsDeps) {
   const slow = new Set<string>()
+  const inFlight = new Map<string, Promise<ExecResult>>()
   return createMiddleware({
     name: 'diagnostics',
     wrapToolCall: async (request, handler) => {
@@ -41,9 +42,22 @@ export function diagnosticsMiddleware(deps: DiagnosticsDeps) {
         const rel = relativeTo(workspace, inWorkspace(workspace, given))
         const plan = diagnosticsPlan(workspace, rel)
         if (!plan) return result
-        const started = Date.now()
-        const r = await deps.sandboxManager.execute({ command: plan.command, cwd: workspace, env: scrubbedEnv(), timeoutSec: TIMEOUT_SEC }, workspace, settings, {})
-        if (Date.now() - started > SLOW_MS || r.exitCode === null) slow.add(workspace)
+        const key = `${workspace}\0${plan.command}`
+        let run = inFlight.get(key)
+        if (!run) {
+          const started = Date.now()
+          run = deps.sandboxManager
+            .execute({ command: plan.command, cwd: workspace, env: scrubbedEnv(), timeoutSec: TIMEOUT_SEC }, workspace, settings, {})
+            .then((res) => {
+              if (Date.now() - started > SLOW_MS || res.exitCode === null) slow.add(workspace)
+              return res
+            })
+            .finally(() => {
+              if (inFlight.get(key) === run) inFlight.delete(key)
+            })
+          inFlight.set(key, run)
+        }
+        const r = await run
         const note = describeDiagnostics(plan, r.output, rel)
         if (!note) return result
         return new ToolMessage({ content: `${content}\n\n${note}`, tool_call_id: result.tool_call_id, name: result.name, status: result.status })

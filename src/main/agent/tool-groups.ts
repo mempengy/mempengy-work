@@ -27,8 +27,8 @@ const DECK_GUIDE = `Making a good deck:
 
 export const TOOL_GROUPS: Record<string, ToolGroup> = {
   documents: {
-    summary: 'written deliverables that are not part of the project: design docs, plans, reports (artifacts, with comments), and Word or Excel files',
-    tools: ['artifact_create', 'artifact_read', 'artifact_edit', 'artifact_list', 'artifact_rename', 'artifact_section', 'artifact_comments', 'artifact_comment_add', 'artifact_comment_reply', 'artifact_comment_resolve', 'write_docx', 'write_xlsx']
+    summary: 'written deliverables that are not part of the project: design docs, plans, reports (artifacts, with comments), and Word, Excel or PDF files',
+    tools: ['artifact_create', 'artifact_read', 'artifact_edit', 'artifact_list', 'artifact_rename', 'artifact_section', 'artifact_comments', 'artifact_comment_add', 'artifact_comment_reply', 'artifact_comment_resolve', 'read_document', 'write_docx', 'write_xlsx']
   },
   visuals: {
     summary: 'diagrams and mockups: interactive flow diagrams, small UI panels (a2ui) and HTML prototypes',
@@ -44,6 +44,11 @@ export const TOOL_GROUPS: Record<string, ToolGroup> = {
     summary: 'a real browser, to look at a running app or a page that needs scripts, sign-in or clicking',
     tools: ['browser_list_tabs', 'browser_navigate', 'browser_open_tab', 'browser_snapshot', 'browser_extract_text', 'browser_click', 'browser_type', 'browser_show', 'browser_hide', 'browser_close_tab'],
     guide: "Reuse your existing browser tab with browser_navigate; open a new tab (browser_open_tab) only when you need two pages open side by side, and close tabs you no longer need. Browser tabs work in the background by default and the user does not see them; call browser_show only when the user needs to look at or act on a page (a result, a form to review, a sign-in), and browser_hide afterwards."
+  },
+  workers: {
+    summary: 'background coding workers in isolated git worktrees for independent pieces of a larger job',
+    tools: ['spawn_worker', 'worker_status', 'worker_merge', 'worker_discard'],
+    guide: 'For independent pieces of a larger job that touch different files, hand one to a background worker with spawn_worker: it works in its own git worktree and branch from the last commit, so commit what it needs first. Check on it with worker_status, review its changes with git_diff, and bring them in with worker_merge (or worker_discard); do not edit the files you gave it meanwhile. Do not use workers for small or tightly coupled changes.'
   }
 }
 

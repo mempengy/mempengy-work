@@ -110,3 +110,23 @@ test('ast_search tool runs end-to-end through SearchService', { skip: !hasSg }, 
   assert.match(out, /src\/a\.ts:4:/)
   assert.match(out, /\[2 matches\]/)
 })
+
+test('ast-grep outline lists classes and methods for non-LSP languages and powers symbols(path) fallback', { skip: !hasSg }, async () => {
+  const { lspTools } = await import('../../src/main/agent/lsp-tools')
+  const root = project()
+  writeFileSync(join(root, 'src', 'App.java'), 'public class App {\n  public App() {}\n  public int add(int a, int b) {\n    return a + b;\n  }\n}\n')
+  const b = new AstGrepBackend(sgBin)
+  const javaOutline = await b.outline(root, 'src/App.java')
+  assert.ok(javaOutline && javaOutline.length >= 3)
+  assert.deepEqual(
+    javaOutline.map((s) => `${s.line}:${s.kind}`),
+    ['1:class', '2:constructor', '3:method']
+  )
+  assert.equal(await b.outline(root, 'README.md'), null)
+
+  const fakeLsp = { symbols: async () => 'No language server for src/App.java.' }
+  const symbolsTool = lspTools(fakeLsp as never, new SearchService()).find((t) => t.name === 'symbols')!
+  const out = String(await symbolsTool.invoke({ path: 'src/App.java' }, { configurable: { workspace: root } }))
+  assert.match(out, /1\tclass\tpublic class App/)
+  assert.match(out, /3\tmethod\tpublic int add/)
+})

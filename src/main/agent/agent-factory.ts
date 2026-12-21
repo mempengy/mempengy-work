@@ -15,7 +15,8 @@ import { toolNudges } from './nudges'
 import { EXPLORER, onlyTools, READ_TOOLS, REVIEWER, withoutTools } from './subagents'
 import { ignoredArguments } from './arg-check'
 import { runNotes } from './run-notes'
-import { clearOldResults, CLEAR_AT, KEEP_RECENT, STEP } from './clear-results'
+import { clearOldResults, clearThreshold, KEEP_RECENT, STEP } from './clear-results'
+import { dedupeReads } from './read-dedup'
 import { loopGuard } from './loop-guard'
 import { deferTools, WORK_DEFERRED } from './tool-groups'
 import { RUN_LIMITS } from '../../shared/limits'
@@ -91,7 +92,7 @@ function withClearedResults<T extends { wrapModelCall?: (request: never, handler
     ...summarization,
     wrapModelCall: (request: { messages?: Parameters<typeof clearOldResults>[0] }, handler: unknown) => {
       const messages = request.messages ?? []
-      if (messages.length > KEEP_RECENT + STEP && countTokensApproximately(messages as never) >= limit * CLEAR_AT) {
+      if (messages.length > KEEP_RECENT + STEP && countTokensApproximately(messages as never) >= clearThreshold(limit)) {
         const cleared = clearOldResults(messages)
         if (cleared !== messages) return inner.call(summarization, { ...request, messages: cleared }, handler)
       }
@@ -126,6 +127,8 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
       deferTools(mode === 'code' ? undefined : WORK_DEFERRED),
       // A short tip when bash is used for something a dedicated tool does better (git reads, finding code). Outside the plan guard, so a refusal carries it too.
       ...(mode === 'code' ? [toolNudges()] : []),
+      // Deduplicate identical read_file calls when the earlier read is still in recent history and unchanged on disk.
+      dedupeReads(),
       // Notes on the result of a call: ran unsandboxed, changed code not yet reviewed, too many lookups in a row.
       ...(mode === 'code' ? [runNotes()] : []),
       // The same call giving the same result again and again, with nothing changed: a note, then a refusal.

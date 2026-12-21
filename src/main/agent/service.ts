@@ -63,6 +63,7 @@ const memoryDatabase = () => {
 export class AgentService {
   private agents = new Map<string, BuiltAgent>()
   private streams = new Map<string, ThreadStream>()
+  private threadRepoMaps = new Map<string, string>() // pinned per thread+workspace so new subfolders mid-chat never bust the prompt cache
   private compacting = new Set<string>() // threads being compacted right now
   private aborts = new Map<string, AbortController>()
   private checkpointer: ThreadCheckpointer
@@ -133,6 +134,7 @@ export class AgentService {
   /** Drop cached agents so the next run rebuilds with fresh credentials or settings. */
   invalidate() {
     this.agents.clear()
+    this.threadRepoMaps.clear()
   }
 
   // ---- a chat's saved state ----
@@ -163,6 +165,7 @@ export class AgentService {
   resetThread(threadId: string) {
     this.streams.delete(threadId)
     this.compacting.delete(threadId)
+    for (const k of this.threadRepoMaps.keys()) if (k.startsWith(`${threadId}\0`)) this.threadRepoMaps.delete(k)
   }
 
   // ---- building and running ----
@@ -176,7 +179,16 @@ export class AgentService {
     // Instructions and skills are part of what the agent is built from: when they change, so does the key.
     const memory = this.d.personal?.memory?.() ?? ''
     const profile = this.d.personal?.profile ? profileBlock(this.d.personal.profile()) : ''
-    const map = mode === 'code' ? await repoMap(o.workspace) : ''
+    let map = ''
+    if (mode === 'code') {
+      const mapKey = `${o.threadId}\0${o.workspace}`
+      const pinned = this.threadRepoMaps.get(mapKey)
+      if (pinned !== undefined) map = pinned
+      else {
+        map = await repoMap(o.workspace)
+        this.threadRepoMaps.set(mapKey, map)
+      }
+    }
     const instructions = [profile, instructionBlock(this.d.personal?.instructions() ?? '', [o.instructions, readProject(o.workspace)?.content].filter(Boolean).join('\n\n')), map, memory].filter(Boolean).join('\n\n')
     const skillSources = this.d.personal?.skillSources() ?? []
     // Helper models: each is used only while it can be built. Summaries also need a window at least as big as the chat's, since they read all of it.

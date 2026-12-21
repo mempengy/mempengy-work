@@ -1,6 +1,8 @@
 import { tool } from 'langchain'
 import { z } from 'zod'
 import type { LspService, Place } from '../lsp/service'
+import type { SearchService } from '../search'
+import { inWorkspace, relativeTo } from './workspace-path'
 
 const errorText = (e: unknown) => `Error: ${e instanceof Error ? e.message : String(e)}`
 const SYMBOL_LIMIT = 80
@@ -14,15 +16,28 @@ const root = (cfg: any): string => {
 
 const show = (p: Place) => `${p.path}:${p.line}${p.text ? `  ${p.text}` : ''}`
 
-/** Code navigation from language servers (TypeScript, JavaScript, Python): outline, definition, references. Read-only. */
-export function lspTools(lsp: LspService) {
+/** Code navigation from language servers (TypeScript, JavaScript, Python), with an ast-grep file outline fallback for other languages. Read-only. */
+export function lspTools(lsp: LspService, search?: SearchService) {
   return [
     tool(
       async (input: { path?: string; query?: string }, cfg: any): Promise<string> => {
         try {
           if (!input.path && !input.query) return 'Give a path (the outline of one file) or a query (symbols by name across the project).'
-          const r = await lsp.symbols(root(cfg), input)
-          if (typeof r === 'string') return r
+          const workspace = root(cfg)
+          const r = await lsp.symbols(workspace, input)
+          if (typeof r === 'string') {
+            if (input.path && search) {
+              const ast = await search.astGrep()
+              const rel = relativeTo(workspace, inWorkspace(workspace, input.path))
+              const outline = ast ? await ast.outline(workspace, rel) : null
+              if (outline) {
+                if (!outline.length) return `No symbols found in ${input.path}.`
+                const rows = outline.slice(0, SYMBOL_LIMIT).map((p) => `${p.line}\t${p.kind}\t${p.name}`)
+                return `${rows.join('\n')}${outline.length > SYMBOL_LIMIT ? `\n\n[${outline.length - SYMBOL_LIMIT} more]` : ''}`
+              }
+            }
+            return r
+          }
           if (!r.length) return input.path ? `No symbols found in ${input.path}.` : `No symbols match "${input.query}".`
           const rows = r.slice(0, SYMBOL_LIMIT).map((p) => (input.path ? `${p.line}\t${p.kind}\t${p.name}` : `${p.path}:${p.line}\t${p.kind}\t${p.container ? `${p.container}.` : ''}${p.name}`))
           return `${rows.join('\n')}${r.length > SYMBOL_LIMIT ? `\n\n[${r.length - SYMBOL_LIMIT} more: narrow the query]` : ''}`
@@ -33,7 +48,7 @@ export function lspTools(lsp: LspService) {
       {
         name: 'symbols',
         description:
-          'List symbols with a language server (TypeScript, JavaScript, Python). With path: the outline of that file (functions, classes, methods, with line numbers). With query: symbols matching a name across the project, with where they are declared. Cheaper and more exact than reading files or searching text to find where something is declared.',
+          'List symbols in a file or project. With path: the outline of that file (functions, classes, methods, types with line numbers) using a language server for TypeScript/JavaScript/Python and an AST outline for other languages (Java, Go, Rust, Kotlin, C/C++, C#, Ruby, Swift, PHP). With query: symbols matching a name across the project via a language server. Cheaper and more exact than reading whole files to find where something is declared.',
         schema: z.object({
           path: z.string().optional().describe('A file, relative to the workspace, to outline.'),
           query: z.string().optional().describe('A name or part of one, to look for across the project.')

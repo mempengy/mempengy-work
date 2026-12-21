@@ -65,3 +65,16 @@ test('only code chats get the git tools', () => {
   assert.equal(toolsForMode('work', all).length, 0)
   assert.equal(toolsForMode('code', all).length, 5)
 })
+
+test('git_diff skips lockfiles by default unless named in path', async () => {
+  const { dir, g } = repo()
+  writeFileSync(join(dir, 'package-lock.json'), '{"v":1}\n')
+  g('add', 'package-lock.json')
+  g('commit', '-q', '-m', 'add lock')
+  writeFileSync(join(dir, 'package-lock.json'), '{"v":2}\n')
+  const whole = await call('git_diff', {}, dir)
+  assert.match(whole, /a\.ts/)
+  assert.doesNotMatch(whole, /package-lock\.json/)
+  const explicit = await call('git_diff', { path: 'package-lock.json' }, dir)
+  assert.match(explicit, /package-lock\.json/)
+})

@@ -3,6 +3,9 @@ import { z } from 'zod'
 import { chatNetworkAllowed } from './chat-network'
 import { withPipefail } from '../sandbox/pipefail'
 import { scrubbedEnv, type BlockedHint, type SandboxManager, type SandboxSettings } from '../sandbox'
+import { shapeShellOutput } from '../sandbox/local'
+
+export const BASH_MAX_CHARS = 30_000
 
 /** What the end of a command says. 141 is a command cut off by `head` or similar closing the pipe: usually not a failure. */
 export function exitNote(code: number): string {
@@ -63,11 +66,12 @@ export function shellTools(deps: ShellToolDeps) {
           sandbox,
           { network: args.network, unsandboxed: args.unsandboxed }
         )
-        const parts = [result.output]
+        const shaped = shapeShellOutput(result.output, BASH_MAX_CHARS)
+        const parts = [shaped.text]
         if (result.exitCode !== null) {
           parts.push(exitNote(result.exitCode))
         }
-        if (result.truncated) parts.push('\n[Output was truncated due to size limits]')
+        if (result.truncated || shaped.truncated) parts.push('\n[Output was truncated: showing head and tail]')
         parts.push(blockedHintMessage(result.blockedHint))
         return parts.join('')
       },

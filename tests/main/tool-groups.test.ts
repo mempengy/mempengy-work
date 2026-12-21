@@ -13,12 +13,12 @@ import { GROUP_NAMES, TOOL_GROUPS, deferTools, groupIndex, groupOf, loadedGroups
 import { codingPrompt, systemPrompt } from '../../src/main/agent/prompts'
 import { TOOLS } from '../../src/shared/policy'
 
-test('every grouped tool is a tool the policy knows, offered in both chat types, and in one group only', () => {
+test('every grouped tool is a tool the policy knows and in one group only', () => {
   const seen = new Set<string>()
   for (const [g, { tools }] of Object.entries(TOOL_GROUPS)) {
     for (const t of tools) {
       assert.ok(TOOLS[t], `${g}: ${t} has no policy entry`)
-      assert.ok(TOOLS[t].chats.includes('work') && TOOLS[t].chats.includes('code'), `${t} is code-only; it does not need holding back`)
+      if (g !== 'workers') assert.ok(TOOLS[t].chats.includes('work') && TOOLS[t].chats.includes('code'), `${t} is code-only; it belongs in a code-only group`)
       assert.ok(!seen.has(t), `${t} is in two groups`)
       seen.add(t)
     }
@@ -26,8 +26,10 @@ test('every grouped tool is a tool the policy knows, offered in both chat types,
   assert.ok(seen.size >= 30)
 })
 
-test('the code tools and the core tools are never held back', () => {
-  for (const t of ['bash', 'read_file', 'edit_file', 'multi_edit', 'search', 'git_diff', 'run_checks', 'task', 'ask_user', 'web_fetch', 'read_document', 'use_tools', 'memory_save']) assert.equal(groupOf(t), undefined, t)
+test('the core code tools are never held back', () => {
+  for (const t of ['bash', 'read_file', 'edit_file', 'multi_edit', 'search', 'ast_search', 'git_diff', 'run_checks', 'task', 'ask_user', 'web_fetch', 'use_tools', 'memory_save']) assert.equal(groupOf(t), undefined, t)
+  assert.equal(groupOf('read_document'), 'documents')
+  assert.equal(groupOf('spawn_worker'), 'workers')
 })
 
 test('groups are read from the use_tools calls in the chat, and only valid ones count', () => {

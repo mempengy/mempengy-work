@@ -3,6 +3,27 @@ import type { BlockedHint, ExecRequest, ExecResult, SandboxHandle, SandboxPolicy
 
 const DEFAULT_TIMEOUT_SEC = 60
 const DEFAULT_MAX_OUTPUT = 100_000
+const ANSI_RE = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g
+
+/** Strips ANSI escape codes, collapses `\r` progress overwrites, and keeps head (20%) + tail (80%) when over `maxChars`. */
+export function shapeShellOutput(raw: string, maxChars: number): { text: string; truncated: boolean } {
+  const cleaned = raw
+    .replace(ANSI_RE, '')
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .map((line) => {
+      if (!line.includes('\r')) return line
+      const parts = line.split('\r').filter((p) => p.length > 0)
+      return parts.length ? parts[parts.length - 1] : ''
+    })
+    .join('\n')
+  if (cleaned.length <= maxChars) return { text: cleaned, truncated: false }
+  const head = Math.floor(maxChars * 0.2)
+  const tail = Math.max(0, maxChars - head)
+  const dropped = cleaned.length - head - tail
+  const text = `${cleaned.slice(0, head)}\n\n... [${dropped.toLocaleString('en-US')} characters truncated from middle] ...\n\n${cleaned.slice(cleaned.length - tail)}`
+  return { text, truncated: true }
+}
 
 /** Detect common sandbox-denial signatures so the agent gets an actionable hint. */
 export function detectBlockedHint(output: string, exitCode: number | null, policy: SandboxPolicy): BlockedHint | undefined {
@@ -147,12 +168,9 @@ export function executeShellCommand({ file, args, req, sandboxed, policy, onClea
         )
       }
       if (timedOut) parts.push(`[Command timed out after ${timeoutSec}s]`)
-      let output = parts.join('\n')
-      let truncated = false
-      if (Buffer.byteLength(output, 'utf8') > maxBytes) {
-        output = output.slice(0, maxBytes)
-        truncated = true
-      }
+      const shaped = shapeShellOutput(parts.join('\n'), maxBytes)
+      const output = shaped.text
+      const truncated = shaped.truncated
       const exitCode = timedOut ? null : code
       done({
         output: output || '(no output)',

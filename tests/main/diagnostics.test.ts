@@ -73,3 +73,23 @@ test('no check runs when the chat may not run commands unasked, the sandbox is o
   await make(true).wrapToolCall(call('edit_file', { file_path: 'src/a.ts' }, dir), ok)
   assert.equal(ran, 1)
 })
+
+test('parallel edits in the same workspace coalesce into a single diagnostic run', async () => {
+  const dir = project()
+  let ran = 0
+  const spy = {
+    execute: () =>
+      new Promise((res) => {
+        ran++
+        setTimeout(() => res({ exitCode: 1, output: "src/b.ts(1,14): error TS2322: Type 'number' is not assignable to type 'string'." }), 25)
+      })
+  }
+  const mw = diagnosticsMiddleware({ sandboxManager: spy as any, getSandboxSettings: () => ({ enabled: true, network: false }) as any, allowed: () => true }) as any
+  const [r1, r2] = await Promise.all([
+    mw.wrapToolCall(call('edit_file', { file_path: '/src/a.ts' }, dir), ok),
+    mw.wrapToolCall(call('edit_file', { file_path: '/src/b.ts' }, dir), ok)
+  ])
+  assert.equal(ran, 1)
+  assert.match(String(r1.content), /no problems in src\/a\.ts/)
+  assert.match(String(r2.content), /1 problem in src\/b\.ts/)
+})

@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { join, sep } from 'node:path'
+import { extname, join, sep } from 'node:path'
 import { MAX_CHARS } from './ripgrep'
 import type { AstQuery, AstSearchResult } from './types'
 
@@ -150,6 +150,57 @@ function extractWarning(stderr: string): string | undefined {
   return line?.trim()
 }
 
+export interface OutlineSymbol {
+  /** 1-based line number. */
+  line: number
+  kind: string
+  /** First signature line, trimmed of body braces. */
+  name: string
+}
+
+interface OutlineSpec {
+  lang: string
+  kinds: readonly [kind: string, astKind: string][]
+}
+
+const TS_KINDS: readonly [string, string][] = [['function', 'function_declaration'], ['class', 'class_declaration'], ['interface', 'interface_declaration'], ['type', 'type_alias_declaration'], ['enum', 'enum_declaration'], ['method', 'method_definition']]
+const JS_KINDS: readonly [string, string][] = [['function', 'function_declaration'], ['class', 'class_declaration'], ['method', 'method_definition']]
+const JAVA_KINDS: readonly [string, string][] = [['class', 'class_declaration'], ['interface', 'interface_declaration'], ['enum', 'enum_declaration'], ['record', 'record_declaration'], ['method', 'method_declaration'], ['constructor', 'constructor_declaration']]
+const C_KINDS: readonly [string, string][] = [['function', 'function_definition'], ['struct', 'struct_specifier'], ['enum', 'enum_specifier']]
+const CPP_KINDS: readonly [string, string][] = [['function', 'function_definition'], ['class', 'class_specifier'], ['struct', 'struct_specifier'], ['enum', 'enum_specifier']]
+
+const OUTLINE_BY_EXT: Record<string, OutlineSpec> = {
+  '.ts': { lang: 'TypeScript', kinds: TS_KINDS },
+  '.mts': { lang: 'TypeScript', kinds: TS_KINDS },
+  '.cts': { lang: 'TypeScript', kinds: TS_KINDS },
+  '.tsx': { lang: 'Tsx', kinds: TS_KINDS },
+  '.js': { lang: 'JavaScript', kinds: JS_KINDS },
+  '.mjs': { lang: 'JavaScript', kinds: JS_KINDS },
+  '.cjs': { lang: 'JavaScript', kinds: JS_KINDS },
+  '.jsx': { lang: 'JavaScript', kinds: JS_KINDS },
+  '.py': { lang: 'Python', kinds: [['class', 'class_definition'], ['function', 'function_definition']] },
+  '.java': { lang: 'Java', kinds: JAVA_KINDS },
+  '.kt': { lang: 'Kotlin', kinds: [['class', 'class_declaration'], ['object', 'object_declaration'], ['function', 'function_declaration']] },
+  '.kts': { lang: 'Kotlin', kinds: [['class', 'class_declaration'], ['object', 'object_declaration'], ['function', 'function_declaration']] },
+  '.go': { lang: 'Go', kinds: [['function', 'function_declaration'], ['method', 'method_declaration'], ['type', 'type_spec']] },
+  '.rs': { lang: 'Rust', kinds: [['function', 'function_item'], ['struct', 'struct_item'], ['enum', 'enum_item'], ['trait', 'trait_item'], ['impl', 'impl_item']] },
+  '.c': { lang: 'C', kinds: C_KINDS },
+  '.h': { lang: 'C', kinds: C_KINDS },
+  '.cpp': { lang: 'Cpp', kinds: CPP_KINDS },
+  '.cc': { lang: 'Cpp', kinds: CPP_KINDS },
+  '.cxx': { lang: 'Cpp', kinds: CPP_KINDS },
+  '.hpp': { lang: 'Cpp', kinds: CPP_KINDS },
+  '.cs': { lang: 'CSharp', kinds: [['class', 'class_declaration'], ['interface', 'interface_declaration'], ['struct', 'struct_declaration'], ['enum', 'enum_declaration'], ['method', 'method_declaration']] },
+  '.rb': { lang: 'Ruby', kinds: [['class', 'class'], ['module', 'module'], ['method', 'method']] },
+  '.swift': { lang: 'Swift', kinds: [['class', 'class_declaration'], ['protocol', 'protocol_declaration'], ['function', 'function_declaration']] },
+  '.php': { lang: 'Php', kinds: [['class', 'class_declaration'], ['interface', 'interface_declaration'], ['trait', 'trait_declaration'], ['function', 'function_definition'], ['method', 'method_declaration']] }
+}
+
+function signatureOf(text: string): string {
+  const first = text.split(/\r?\n/, 1)[0]?.trim() ?? ''
+  return first.replace(/\s*\{.*$/, '').replace(/:$/, '').trim().slice(0, 120)
+}
+
 /** Structural code search with ast-grep: matches AST patterns across 20+ languages, honors .gitignore, skips .git and node_modules. */
 export class AstGrepBackend {
   readonly name = 'ast-grep'
@@ -163,5 +214,26 @@ export class AstGrepBackend {
     args.push('--', q.path || '.')
     const { stdout, stderr } = await run(this.bin, args, root)
     return formatAstMatches(parseAstMatches(stdout), limit, extractWarning(stderr))
+  }
+
+  /** Fast structural outline of one file (classes, functions, methods, types with 1-based line numbers). Null when the extension is unsupported. */
+  async outline(root: string, filePath: string): Promise<OutlineSymbol[] | null> {
+    const spec = OUTLINE_BY_EXT[extname(filePath).toLowerCase()]
+    if (!spec) return null
+    const rules = spec.kinds.map(([kind, astKind]) => `id: ${kind}\nlanguage: ${spec.lang}\nrule:\n  kind: ${astKind}`).join('\n---\n')
+    const { stdout } = await run(this.bin, ['scan', '--inline-rules', rules, '--json=stream', '--', filePath], root)
+    const out: OutlineSymbol[] = []
+    for (const raw of stdout.split('\n')) {
+      const trimmed = raw.trim()
+      if (!trimmed) continue
+      const m = JSON.parse(trimmed) as RawMatch & { ruleId?: unknown }
+      const line = typeof m.range?.start?.line === 'number' ? m.range.start.line + 1 : 1
+      const kind = typeof m.ruleId === 'string' ? m.ruleId : 'symbol'
+      const text = typeof m.text === 'string' ? m.text : typeof m.lines === 'string' ? m.lines : ''
+      const name = signatureOf(text)
+      if (name) out.push({ line, kind, name })
+    }
+    out.sort((a, b) => a.line - b.line)
+    return out
   }
 }

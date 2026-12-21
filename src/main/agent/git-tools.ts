@@ -5,7 +5,19 @@ import { scrubbedEnv } from '../sandbox'
 import { inWorkspace, relativeTo } from './workspace-path'
 
 const TIMEOUT_MS = 20_000
-const MAX_CHARS = 40_000
+const MAX_CHARS = 30_000
+
+/** Lockfiles skipped from whole-repo `git_diff` by default so dependency churn does not flood context; still visible when named in `path`. */
+const LOCKFILE_EXCLUDES = [
+  ':!package-lock.json', ':!**/package-lock.json',
+  ':!yarn.lock', ':!**/yarn.lock',
+  ':!pnpm-lock.yaml', ':!**/pnpm-lock.yaml',
+  ':!Cargo.lock', ':!**/Cargo.lock',
+  ':!poetry.lock', ':!**/poetry.lock',
+  ':!uv.lock', ':!**/uv.lock',
+  ':!Gemfile.lock', ':!**/Gemfile.lock',
+  ':!composer.lock', ':!**/composer.lock'
+]
 
 /**
  * Settings that stop a repository's own configuration from running programs while we only read it: no file-system monitor,
@@ -64,13 +76,22 @@ export function gitTools(git = 'git') {
       schema: z.object({})
     }),
     tool(
-      guard((i: { staged?: boolean; base?: string; path?: string; stat?: boolean }, cwd) => {
+      guard(async (i: { staged?: boolean; base?: string; path?: string; stat?: boolean }, cwd) => {
         const args = ['diff', '--no-ext-diff', '--no-textconv', '--no-color']
         if (i.stat) args.push('--stat')
         if (i.staged) args.push('--cached')
         if (i.base) args.push(rev.parse(i.base))
         const p = pathArg(cwd, i.path)
-        return runGit(cwd, p ? [...args, '--', p] : args, git)
+        const fullArgs = p ? [...args, '--', p] : i.stat ? args : [...args, '--', '.', ...LOCKFILE_EXCLUDES]
+        const out = await runGit(cwd, fullArgs, git)
+        if (!i.stat && out.includes('[Output truncated at ')) {
+          const statArgs = ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--stat']
+          if (i.staged) statArgs.push('--cached')
+          if (i.base) statArgs.push(rev.parse(i.base))
+          const stat = await runGit(cwd, p ? [...statArgs, '--', p] : statArgs, git)
+          if (stat && !stat.startsWith('Error:')) return `[Diff summary (full diff truncated below):]\n${stat.trimEnd()}\n\n${out}`
+        }
+        return out
       }),
       {
         name: 'git_diff',
