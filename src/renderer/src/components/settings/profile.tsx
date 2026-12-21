@@ -1,7 +1,7 @@
 import { Check } from 'lucide-preact'
 import { useState } from 'preact/hooks'
 import { DEFAULT_PERSONA, PROFILE_LIMITS } from '../../../../shared/ipc'
-import { settings } from '@/state'
+import { restartOnboarding, settings } from '@/state'
 import { api } from '@/api'
 import { Button } from '../ui/button'
 import { Alert } from '../ui/alert'
@@ -63,6 +63,11 @@ export function ProfileTab() {
           <span class="text-xs text-muted-foreground">Name</span>
           <Input aria-label="Your name" maxLength={PROFILE_LIMITS.name} placeholder="What should it call you?" value={draft.userName} onInput={set('userName')} onKeyDown={submitKey} />
         </label>
+        {/* Closing Settings would drop unsaved edits, so they are saved or discarded first. */}
+        <Button size="sm" variant="outline" class="justify-self-start" disabled={dirty || busy} title={dirty ? 'Save or discard your changes first' : undefined} onClick={() => void restartOnboarding()}>
+          Run setup again
+        </Button>
+        <p class="-mt-2.5 text-xs text-muted-foreground">Update your name or connect another model. Your chats and keys stay put.</p>
       </section>
       <div class="flex h-7 items-center gap-2">
         {flash ? (

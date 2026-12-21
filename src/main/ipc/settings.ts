@@ -66,6 +66,8 @@ export const settingsHandlers = ({ settings, providers, memory }: Deps) =>
     'memory:remove': (_e, id) => memory.remove(id),
     'memory:clear': () => memory.clear(),
     'profile:set': (_e, patch) => settings.setProfile(patch),
+    'settings:finishOnboarding': () => settings.finishOnboarding(),
+    'settings:restartOnboarding': () => settings.restartOnboarding(),
     'instructions:setGlobal': (_e, text) => settings.setInstructions(text),
     'instructions:project': () => readProject(settings.workspace),
     'instructions:saveProject': (_e, content) => {

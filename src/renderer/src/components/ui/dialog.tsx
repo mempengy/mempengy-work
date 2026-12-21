@@ -8,7 +8,7 @@ import { Button } from './button'
 import { UNMOUNT_ON_CLOSE } from './motion'
 
 /** Overlay plus centred content panel. Use inside a Radix Dialog root; Modal wraps it with a header. */
-export function DialogFrame({ class: cls, children, ...props }: { class?: string; children: ComponentChildren; 'aria-describedby'?: string }) {
+export function DialogFrame({ class: cls, children, ...props }: { class?: string; children: ComponentChildren; 'aria-describedby'?: string; onInteractOutside?: (e: Event) => void }) {
   return (
     <D.Portal forceMount>
       <D.Overlay forceMount={UNMOUNT_ON_CLOSE} class="fixed inset-0 z-40 bg-black/40 backdrop-blur-[2px] data-[state=open]:animate-[fade-in_0.18s_var(--ease)] data-[state=closed]:animate-[fade-out_0.14s_ease-in]" />

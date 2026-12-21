@@ -4,10 +4,11 @@ import { Sidebar } from './components/Sidebar'
 import { Chat } from './components/Chat'
 import { overlayMode, paneOpen, setPane, setSidebarOpen, sidebarOpen, TRAFFIC_LIGHT_W } from './layout'
 import { RightPane } from './components/RightPane'
-import { activeId, appPage, connectProviderUsage, goBack, goForward, initState, newThread, notice, searchOpen, settingsOpen } from './state'
+import { activeId, appPage, connectProviderUsage, goBack, goForward, initState, newThread, notice, searchOpen, settings, settingsOpen } from './state'
 import { canGoBack, canGoForward } from './history'
 import { connectAgent, ensureLoaded } from './agent'
 import { SearchDialog } from './components/SearchDialog'
+import { Onboarding } from './components/Onboarding'
 import { PluginsWorkspace, SettingsDialog } from './components/SettingsDialog'
 import { Button } from './components/ui/button'
 import { Tip } from './components/ui/tooltip'
@@ -31,7 +32,7 @@ export function App() {
     const off = connectAgent()
     const offUsage = connectProviderUsage()
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || (!e.metaKey && !e.ctrlKey)) return
+      if (e.defaultPrevented || (!e.metaKey && !e.ctrlKey) || settings.value?.onboarded === false) return
       if (e.key === 'k') {
         e.preventDefault()
         searchOpen.value = !searchOpen.value
@@ -161,6 +162,7 @@ export function App() {
       )}
       <SettingsDialog />
       <SearchDialog />
+      {settings.value && !settings.value.onboarded && <Onboarding />}
       {notice.value && !settingsOpen.value && (
         <div class="enter fixed bottom-5 left-1/2 z-[60] flex max-w-md -translate-x-1/2 items-center gap-3 rounded-lg border border-danger/40 bg-popover px-4 py-2.5 text-[13px] shadow-lg">
           <span class="flex-1 select-text">{notice.value}</span>

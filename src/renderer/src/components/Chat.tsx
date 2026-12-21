@@ -32,7 +32,7 @@ interface Command {
   hint: string
 }
 
-const SUGGESTIONS: Record<ThreadMode, { icon: typeof Search; label: string; hint: string; text: string }[]> = {
+export const SUGGESTIONS: Record<ThreadMode, { icon: typeof Search; label: string; hint: string; text: string }[]> = {
   work: [
     { icon: Search, label: 'Research a topic', hint: 'Gather sources into a crisp brief', text: 'Research the topic and write a short brief with sources: ' },
     { icon: FileText, label: 'Write a document', hint: 'Draft, structure, or polish copy', text: 'Write a document about ' },
@@ -190,7 +190,8 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
     const fitAndFocus = () => {
       const el = input.current
       if (!el) return
-      el.focus()
+      // Not while the onboarding dialog is up: the composer would take the typing meant for it.
+      if (settings.value?.onboarded !== false) el.focus()
       el.style.height = 'auto'
       el.style.height = Math.min(el.scrollHeight, 192) + 'px'
     }

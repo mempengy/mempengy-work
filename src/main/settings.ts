@@ -36,6 +36,7 @@ interface Stored {
   searxngUrl: string
   instructions: string
   profile: Profile
+  onboarded: boolean
   /** Skill ids ("user:name" / "project:name") the user switched off. */
   disabledSkills: string[]
 }
@@ -57,7 +58,8 @@ const DEFAULTS: Stored = {
   searxngUrl: '',
   instructions: '',
   profile: { personaName: DEFAULT_PERSONA, tone: '', userName: '' },
-  disabledSkills: []
+  disabledSkills: [],
+  onboarded: false
 }
 
 export class Settings {
@@ -79,6 +81,12 @@ export class Settings {
     this.kFile = join(dir, 'secrets.json')
     const raw = readJson<Partial<Stored>>(this.sFile, {})
     this.data = { ...DEFAULTS, ...raw, sandbox: { ...DEFAULTS.sandbox, ...(raw.sandbox ?? {}) }, profile: { ...DEFAULTS.profile, ...(raw.profile ?? {}) } }
+    // Settings saved before onboarding existed belong to someone already using the app.
+    if (raw.onboarded === undefined && Object.keys(raw).length > 0) {
+      this.data.onboarded = true
+      // 'Mempengy' was the default persona name back then.
+      if (this.data.profile.personaName === 'Mempengy') this.data.profile.personaName = DEFAULT_PERSONA
+    }
     this.secrets = readJson(this.kFile, {})
     this.normalize()
   }
@@ -276,6 +284,17 @@ export class Settings {
     if (patch.tone !== undefined) p.tone = take(patch.tone, PROFILE_LIMITS.tone, 'The tone of voice')
     if (patch.userName !== undefined) p.userName = take(patch.userName, PROFILE_LIMITS.name, 'Your name')
     this.data.profile = p
+    this.save()
+    return this.public()
+  }
+  finishOnboarding() {
+    this.data.onboarded = true
+    this.save()
+    return this.public()
+  }
+  /** Shows the welcome dialog again. Nothing else is reset. */
+  restartOnboarding() {
+    this.data.onboarded = false
     this.save()
     return this.public()
   }

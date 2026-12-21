@@ -411,6 +411,14 @@ export async function refreshProviderUsage(providerId?: string, force = false) {
   }
 }
 
+/** Brings the welcome dialog back over wherever the user is. */
+export async function restartOnboarding() {
+  const r = await guarded(api.settings.restartOnboarding())
+  if (!r) return
+  settingsOpen.value = false
+  settings.value = r
+}
+
 export const saveKey = async (p: ProviderId, key: string) => {
   const r = await guarded(api.settings.setKey(p, key))
   if (r) {

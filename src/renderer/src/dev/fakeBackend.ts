@@ -37,7 +37,9 @@ const fakeSettings: PublicSettings = {
   computerUse: false,
   search: { provider: 'duckduckgo', searxngUrl: '', keys: { duckduckgo: false, brave: false, tavily: false, exa: false, searxng: false } },
   instructions: '',
-  profile: { personaName: 'Mempengy', tone: '', userName: '' },
+  profile: { personaName: 'Pengy', tone: '', userName: '' },
+  // Add ?onboarding to the preview URL to see the first-launch dialog.
+  onboarded: typeof location === 'undefined' || !location.search.includes('onboarding'),
   encryptionAvailable: true
 }
 const FAKE_PLUGINS = [
@@ -297,7 +299,9 @@ export async function fake(ch: Channel, args: unknown[]): Promise<any> {
     case 'memory:list': return fakeMemory
     case 'memory:remove': fakeMemory = fakeMemory.filter((n) => n.id !== args[0]); return fakeMemory
     case 'memory:clear': fakeMemory = []; return fakeMemory
-    case 'profile:set': { const p = args[0] as Partial<Profile>; s.profile = { ...s.profile, ...p, personaName: (p.personaName ?? s.profile.personaName).trim() || 'Mempengy' }; return { ...s } }
+    case 'profile:set': { const p = args[0] as Partial<Profile>; s.profile = { ...s.profile, ...p, personaName: (p.personaName ?? s.profile.personaName).trim() || 'Pengy' }; return { ...s } }
+    case 'settings:finishOnboarding': s.onboarded = true; return { ...s }
+    case 'settings:restartOnboarding': s.onboarded = false; return { ...s }
     case 'instructions:setGlobal': s.instructions = args[0] as string; return { ...s }
     case 'instructions:project': return { ...fakeProjectMd }
     case 'instructions:saveProject': fakeProjectMd = { ...fakeProjectMd, exists: true, content: args[0] as string }; return { ...fakeProjectMd }

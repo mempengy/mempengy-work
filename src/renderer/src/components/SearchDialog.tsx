@@ -1,12 +1,12 @@
 import * as D from '@radix-ui/react-dialog'
 import { memo } from 'preact/compat'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { FolderOpen, MessageSquare, PanelLeft, PanelRight, Plus, Puzzle, Search, Settings } from 'lucide-preact'
+import { FolderOpen, MessageSquare, PanelLeft, PanelRight, Plus, Puzzle, Search, Settings, Sparkles } from 'lucide-preact'
 import type { ComponentChildren } from 'preact'
 import type { ContentHit } from '../../../shared/ipc'
 import { matchesWords, splitSnippet } from '../../../shared/search'
 import { api } from '../api'
-import { activeId, newThread, openPlugins, projectById, searchOpen, selectThread, settingsOpen, threads, workspaceTree } from '../state'
+import { activeId, newThread, openPlugins, projectById, restartOnboarding, searchOpen, selectThread, settingsOpen, threads, workspaceTree } from '../state'
 import { overlays, paneOpen, setPane, setSidebarOpen, sidebarOpen } from '../layout'
 import { cn } from '@/lib/utils'
 import { UNMOUNT_ON_CLOSE } from './ui/motion'
@@ -17,6 +17,7 @@ const ACTIONS: { id: string; label: string; icon: ComponentChildren; run: () => 
   { id: 'new', label: 'New chat', icon: <Plus size={15} />, run: () => void newThread() },
   { id: 'plugins', label: 'Plugins', icon: <Puzzle size={15} />, run: () => openPlugins() },
   { id: 'settings', label: 'Settings', icon: <Settings size={15} />, run: () => (settingsOpen.value = true) },
+  { id: 'welcome', label: 'Run setup again', icon: <Sparkles size={15} />, run: () => void restartOnboarding() },
   { id: 'sidebar', label: 'Toggle sidebar', icon: <PanelLeft size={15} />, run: () => setSidebarOpen(!sidebarOpen.value) },
   { id: 'pane', label: 'Toggle side panel', icon: <PanelRight size={15} />, run: () => setPane(activeId.value, !paneOpen.value) }
 ]

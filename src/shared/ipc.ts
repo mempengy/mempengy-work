@@ -88,6 +88,8 @@ export interface PublicSettings {
   instructions: string
   /** Who the agent is called, how it talks, and what to call the user. */
   profile: Profile
+  /** False until the first-launch dialog has been finished or dismissed. */
+  onboarded: boolean
   encryptionAvailable: boolean
 }
 
@@ -189,7 +191,7 @@ export interface PluginPreview { key: string; name: string; displayName?: string
 export interface ProjectInstructions { path: string; exists: boolean; content: string }
 
 export interface Profile { personaName: string; tone: string; userName: string }
-export const DEFAULT_PERSONA = 'Mempengy'
+export const DEFAULT_PERSONA = 'Pengy'
 export const PROFILE_LIMITS = { name: 40, tone: 500 } as const
 
 /** The renderer may change the active model and modes; model lists come from the providers and are never edited here. */
@@ -239,6 +241,8 @@ export interface IpcInvoke {
   'memory:remove': (id: number) => MemoryNote[]
   'memory:clear': () => MemoryNote[]
   'profile:set': (patch: Partial<Profile>) => PublicSettings
+  'settings:finishOnboarding': () => PublicSettings
+  'settings:restartOnboarding': () => PublicSettings
   'instructions:setGlobal': (text: string) => PublicSettings
   'instructions:project': () => ProjectInstructions | null
   'instructions:saveProject': (content: string) => ProjectInstructions | null
