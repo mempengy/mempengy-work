@@ -210,7 +210,8 @@ app.whenReady().then(async () => {
   })
   // Computer use: macOS only, and off until switched on in Settings.
   let stopComputer = () => {}
-  const overlay = new ComputerOverlay(() => stopComputer(), () => settings.profile.personaName)
+  const computerDriver = process.platform === 'darwin' ? cuaDriver() : null
+  const overlay = new ComputerOverlay(() => stopComputer(), () => settings.profile.personaName, computerDriver ? () => computerDriver.windows() : undefined)
   const computerLock = new ControlLock((holder) => {
     // While a chat holds the computer, the pill's button and one shortcut stop it from whatever app is in front.
     stopComputer = holder ? () => runs.stop(holder) : () => {}
@@ -220,9 +221,9 @@ app.whenReady().then(async () => {
     }
     if (!globalShortcut.register(STOP_COMPUTER, () => runs.stop(holder))) console.warn(`[computer] The stop shortcut ${STOP_COMPUTER} is taken by another app.`)
   })
-  const computer = process.platform === 'darwin'
+  const computer = computerDriver
     ? computerTools({
-        driver: cuaDriver(),
+        driver: computerDriver,
         lock: computerLock,
         isWorker: (id) => workers.isWorker(id),
         ownPid: process.pid,

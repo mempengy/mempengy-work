@@ -47,9 +47,19 @@ export async function targetWindow(driver: ComputerDriver, app: string, windowId
   return { window, appName: owner.name, windows }
 }
 
-/** Whether another app's window lies over a point of this one, so a cursor drawn there would seem to point at the wrong app. */
-export function covered(windows: WindowInfo[], window: WindowInfo, point: { x: number; y: number }, ownPid: number): boolean {
-  return !window.onScreen || windows.some((w) => w.onScreen && w.layer === 0 && w.pid !== window.pid && w.pid !== ownPid && w.z > window.z && point.x >= w.x && point.x < w.x + w.width && point.y >= w.y && point.y < w.y + w.height)
+export interface Rect {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+/** Windows in the same layer that sit in front of `window` and should occlude the cursor where they overlap it. */
+export function occluders(windows: WindowInfo[], window: WindowInfo): Rect[] {
+  if (!window.onScreen) return []
+  return windows
+    .filter((w) => w.onScreen && w.windowId !== window.windowId && w.layer === window.layer && w.z > window.z && w.width > 0 && w.height > 0)
+    .map(({ x, y, width, height }) => ({ x, y, width, height }))
 }
 
 /** Key chords that act on the whole session (log out, lock, force quit), which an app would pass on to the system. */
