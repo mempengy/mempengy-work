@@ -29,6 +29,7 @@ import { CHIP, ContextMeter, ForkButton, ModelPicker, PermissionPicker, PlanTogg
 import { MempengyMark } from './MempengyMark'
 import { HuddleRoster } from './huddle/HuddleRoster'
 import { huddle, huddleDialog, memberNames } from '../huddle-state'
+import { openTab } from '@/tabs'
 import { actOnMentions } from '../huddle-mention'
 import { HuddleDialog } from './huddle/HuddleDialog'
 import { mentionItems, mentionQuery, applyMention, type MentionItem } from '../../../shared/huddle-mentions'
@@ -636,7 +637,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
           )}
         </div>
       </header>
-      {huddle.value && huddle.value.status !== 'ended' && curThread && <HuddleRoster threadId={curThread.id} info={huddle.value} />}
+      {huddle.value && huddle.value.status !== 'ended' && curThread && <HuddleRoster threadId={curThread.id} info={huddle.value} onOpenMember={(m) => openTab(curThread.id, { kind: 'sideChat', id: m.threadId, title: m.name })} />}
       {id && <HuddleDialog open={huddleDialog.value !== null} threadId={id} start={huddleDialog.value ?? undefined} onClose={() => (huddleDialog.value = null)} />}
 
       <QuoteOnSelect root={scroller} onAdd={() => input.current?.focus()} />

@@ -13,6 +13,10 @@ import { useStickToBottom } from '../ui/motion'
 import { withQuotes } from '@/quotes'
 import { shouldShowInitialThinking, thinkingStartedAt, type Block } from '../../../../shared/transcript'
 import { api } from '@/api'
+import { huddle } from '@/huddle-state'
+import { memberActor } from '../../../../shared/actor'
+import { memberLook } from '../huddle/HuddleMessages'
+import { MemberAvatar } from '../huddle/MemberAvatar'
 
 export function SideChatPane({ parentId, threadId }: { parentId: string; threadId: string }) {
   const [info, setInfo] = useState<SideChatInfo | null>(null)
@@ -27,6 +31,9 @@ export function SideChatPane({ parentId, threadId }: { parentId: string; threadI
   const running = st.status === 'running'
   const calmSeq = running ? (calm.current.seq ?? 0) : Infinity
   const row = info?.thread
+  // A huddle member's thread: its messages go to the member, not to the facilitator.
+  const member = huddle.value?.members.find((m) => m.threadId === threadId) ?? null
+  const look = member ? memberLook(memberActor(threadId)) : null
   const source = info?.source
   useEffect(() => { void ensureLoaded(threadId) }, [threadId])
   useEffect(() => {
@@ -52,12 +59,20 @@ export function SideChatPane({ parentId, threadId }: { parentId: string; threadI
     const first = !st.blocks.some((b) => b.kind === 'user')
     const message = first && source?.quote ? withQuotes(question, [{ text: source.quote, from: source.label }]) : question
     setDraft('')
-    void sendThreadMessage(threadId, message)
+    if (member) void api.huddle.tell(parentId, member.name, question)
+    else void sendThreadMessage(threadId, message)
   }
   if (!sourceLoaded) return <div class="grid h-full place-items-center text-xs text-muted-foreground">Loading side chat…</div>
-  if (!row) return <div class="grid h-full place-items-center text-xs text-muted-foreground">This side chat is no longer available.</div>
+  if (!row && !member) return <div class="grid h-full place-items-center text-xs text-muted-foreground">This side chat is no longer available.</div>
   return (
     <div class="flex h-full flex-col">
+      {member && look && (
+        <div class="flex shrink-0 items-center gap-2 border-b px-3 py-2.5">
+          <MemberAvatar initials={look.initials} color={look.color} size={24} working={member.status === 'running'} />
+          <span class="text-sm font-semibold" style={{ color: look.color }}>{member.name}</span>
+          <span class="min-w-0 truncate text-xs text-muted-foreground">{member.doing || member.status}</span>
+        </div>
+      )}
       {source && (
         <div class="shrink-0 border-b px-3 py-2.5">
           <div class="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{source.label}</div>
@@ -84,7 +99,7 @@ export function SideChatPane({ parentId, threadId }: { parentId: string; threadI
           <textarea
             rows={2}
             value={draft}
-            placeholder={!sourceLoaded ? 'Loading side chat…' : busy ? 'Side chat is working…' : 'Ask a follow-up…'}
+            placeholder={member ? `Tell ${member.name}…` : !sourceLoaded ? 'Loading side chat…' : busy ? 'Side chat is working…' : 'Ask a follow-up…'}
             disabled={busy || !sourceLoaded}
             class="max-h-36 min-h-10 flex-1 resize-none bg-transparent px-1 py-1 text-[13px] outline-none placeholder:text-muted-foreground disabled:opacity-60"
             onInput={(e) => setDraft((e.target as HTMLTextAreaElement).value)}
