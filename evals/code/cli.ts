@@ -10,7 +10,7 @@
  * Runs cost money: start with one model, one task, one rep.
  */
 import { readFileSync, appendFileSync, mkdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { initChatModel } from 'langchain/chat_models/universal'
 import { runTask, type RunResult } from './run'
 import { summarize } from './report'
@@ -53,7 +53,9 @@ async function main() {
   if (cmd === 'report') {
     const files = rest.filter((a) => !a.startsWith('--'))
     if (!files.length) throw new Error('Give one or more result files.')
-    console.log(summarize(files.flatMap((f) => readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as RunResult))))
+    // Several files: keep them apart by tagging each model with its file, so two runs of one model are two rows.
+    const tag = (f: string) => (files.length > 1 ? `@${basename(f, '.jsonl')}` : '')
+    console.log(summarize(files.flatMap((f) => readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => { const r = JSON.parse(l) as RunResult; return { ...r, model: r.model + tag(f) } }))))
     return
   }
   if (cmd !== 'run') {
