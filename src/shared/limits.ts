@@ -95,6 +95,7 @@ export const LIMITS: Record<string, Limits> = {
   show_frame: free(),
   flow_create: edits(),
   flow_update: edits(),
+  flow_patch: edits(),
   html_create: edits(),
   html_update: edits(),
   // Files in the workspace
