@@ -27,3 +27,12 @@ export async function actOnMentions(threadId: string, text: string) {
     notice.value = ipcErrorMessage(e)
   }
 }
+
+/** After a comment or reply is saved, each @Name of an active member hears it in the huddle and answers on the thread. */
+export function mentionMembersInComment(threadId: string, commentId: number, text: string) {
+  const members = (huddle.value?.members ?? []).filter((m) => m.status !== 'removed')
+  for (const m of members) {
+    if (!new RegExp(`@${m.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'i').test(text)) continue
+    api.huddle.mentionInComment(threadId, m.name, commentId).catch((e) => (notice.value = ipcErrorMessage(e)))
+  }
+}

@@ -21,6 +21,7 @@ export interface NewMessage {
   quote: string
   body: string
   depth: number
+  commentId?: number | null
 }
 
 /**

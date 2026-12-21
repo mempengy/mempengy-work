@@ -21,6 +21,7 @@ export function huddleHandlers(deps: Deps): Pick<Handlers, Extract<keyof Handler
       return service.info(threadId)
     },
     'huddle:tell': (_e, threadId, name, text) => service.tell(threadId, name, text),
+    'huddle:mentionInComment': (_e, threadId, name, commentId) => service.mentionInComment(threadId, name, commentId),
     'huddle:end': (_e, threadId) => {
       const h = huddles.active(threadId)
       if (h) service.end(h.id, 'user')

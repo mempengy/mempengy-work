@@ -32,7 +32,7 @@ function setup() {
     huddles,
     threads,
     artifacts: { list: () => [] },
-    comments: { add: () => ({}) as never },
+    comments: { add: () => ({ id: 1 }) as never, reply: () => ({}) as never, resolve: () => undefined, list: () => [] },
     runs,
     usage: () => 0,
     personaName: () => 'Pengy',

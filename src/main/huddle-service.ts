@@ -19,7 +19,7 @@ export interface HuddleServiceDeps {
   huddles: HuddleStore
   threads: Pick<ThreadStore, 'create' | 'get'>
   artifacts: Pick<ArtifactStore, 'list'>
-  comments: Pick<CommentStore, 'add'>
+  comments: Pick<CommentStore, 'add' | 'reply' | 'resolve' | 'list'>
   runs: HuddleRunner
   /** Tokens spent by these chats since a time. */
   usage: (threadIds: string[], since: number) => number
@@ -301,8 +301,8 @@ export class HuddleService {
     const depth = (this.depthOf.get(me.threadId) ?? 0) + 1
     if (depth > MENTION_DEPTH_LIMIT) throw new Error('This exchange has gone too deep. Post to the floor with huddle_post so the facilitator can decide.')
     const body = question.trim()
-    if (artifactId && quote) this.d.comments.add(huddle.threadId, artifactId, quote, `@${target.name} ${body}`, memberActor(me.threadId))
-    return this.send(huddle.id, { from: memberActor(me.threadId), to: target.threadId, rootId: null, artifactId: artifactId ?? null, quote: quote ?? '', body, depth }, [target.threadId])
+    const commentId = artifactId && quote ? this.d.comments.add(huddle.threadId, artifactId, quote, `@${target.name} ${body}`, memberActor(me.threadId)).id : null
+    return this.send(huddle.id, { from: memberActor(me.threadId), to: target.threadId, rootId: null, artifactId: artifactId ?? null, quote: quote ?? '', body, depth, commentId }, [target.threadId])
   }
 
   /** Replies in a member-to-member thread, up to its limit. A thread that fills is reported to the facilitator. */
@@ -319,8 +319,11 @@ export class HuddleService {
     const myActor = memberActor(me.threadId)
     const partner = root.from === myActor ? root.to! : (memberIdOf(root.from) ?? huddle.threadId)
     const row = this.send(huddle.id, { from: myActor, to: partner, rootId: root.id, artifactId: null, quote: '', body, depth: (this.depthOf.get(me.threadId) ?? 0) + 1 }, [partner])
+    // A thread that started on a document comment answers on that comment, as the member.
+    if (root.commentId) this.d.comments.reply(huddle.threadId, root.commentId, body, myActor)
     const messages = this.d.huddles.thread(root.id)
     if (messages.length >= THREAD_MESSAGE_LIMIT) {
+      if (root.commentId) this.d.comments.resolve(huddle.threadId, root.commentId, true)
       const other = this.nameOf(memberActor(partner) as Actor)
       const last = messages.slice(-2).map((m) => `${this.nameOf(m.from as Actor)}: ${m.body}`).join('\n')
       this.send(huddle.id, { from: 'persona', to: huddle.threadId, rootId: null, artifactId: null, quote: '', body: `[Huddle] Thread ${root.id} between ${this.nameOf(root.from as Actor)} and ${other} is full. Last two messages:\n${last}`, depth: 0 }, [huddle.threadId])
@@ -479,6 +482,18 @@ export class HuddleService {
     const huddle = this.d.huddles.active(threadId)
     if (!huddle) return ''
     return `Members: ${this.names(huddle.id)}.`
+  }
+
+  /** The user mentioned a member in a comment: the member hears it in the huddle and answers on that comment thread. */
+  mentionInComment(threadId: string, name: string, commentId: number): void {
+    const huddle = this.d.huddles.active(threadId)
+    if (!huddle) return
+    const m = this.d.huddles.memberByName(huddle.id, name)
+    if (!m) return
+    const c = this.d.comments.list(threadId).find((x) => x.id === commentId)
+    if (!c) throw new Error(`There is no comment #${commentId}.`)
+    const body = `[Huddle] The user mentioned you in comment thread #${commentId} on "${c.quote.slice(0, 200)}": ${c.body}\nAnswer with artifact_comment_reply id ${commentId}.`
+    this.send(huddle.id, { from: 'persona', to: m.threadId, rootId: null, artifactId: null, quote: '', body, depth: 0 }, [m.threadId])
   }
 
   /** The facilitator ends its chat's huddle, after the members have wrapped up. */

@@ -121,6 +121,8 @@ export const huddleMessages = sqliteTable('huddle_messages', {
   to: text(),
   rootId: integer('root_id'),
   artifactId: integer('artifact_id'),
+  /** The document comment this message belongs to, when it was asked about one. */
+  commentId: integer('comment_id'),
   quote: text().notNull().default(''),
   body: text().notNull(),
   depth: integer().notNull().default(0),

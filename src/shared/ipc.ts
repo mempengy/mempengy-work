@@ -295,6 +295,8 @@ export interface IpcInvoke {
   /** The user's own words to one member, in its thread. */
   'huddle:tell': (threadId: string, name: string, text: string) => void
   'huddle:end': (threadId: string) => void
+  /** The user mentioned a member in a document comment. */
+  'huddle:mentionInComment': (threadId: string, name: string, commentId: number) => void
   'huddle:stop': (threadId: string) => void
   'huddle:resume': (threadId: string) => void
   'huddle:keepGoing': (threadId: string) => void

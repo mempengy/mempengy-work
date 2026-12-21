@@ -17,7 +17,7 @@ function setup() {
     huddles: new HuddleStore(threads.db),
     threads,
     artifacts: { list: () => [] },
-    comments: { add: () => ({}) as never },
+    comments: { add: () => ({ id: 1 }) as never, reply: () => ({}) as never, resolve: () => undefined, list: () => [] },
     runs: { start: (t) => void started.push(t), stop: () => undefined, isBusy: () => false },
     usage: () => 0,
     personaName: () => 'Pengy'
