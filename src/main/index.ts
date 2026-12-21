@@ -42,8 +42,9 @@ import { workerBrief, workerTools } from './agent/worker-tools'
 import { WorkerStore } from './workers'
 import { HuddleStore } from './huddles'
 import { HuddleService } from './huddle-service'
+import { ClaimStore } from './claims'
 import { huddleTools } from './agent/huddle-tools'
-import { memberActor } from '../shared/actor'
+import { memberActor, memberIdOf } from '../shared/actor'
 import { cuaDriver } from './computer/driver'
 import { ControlLock } from './computer/guard'
 import { computerTools } from './computer/tools'
@@ -164,6 +165,7 @@ app.whenReady().then(async () => {
   const projects = new ProjectStore(threads.db, workspaceRoot, [dir, skillsMirrorRoot, `${dir}-cache`])
   const workers = new WorkerStore(threads.db, workspaceRoot)
   const huddles = new HuddleStore(threads.db)
+  const claims = new ClaimStore(threads.db, (a) => (huddles.member(memberIdOf(a) ?? '') ? huddles.member(memberIdOf(a)!)!.name : 'a member'))
   // The last thing each chat said in its latest run: a facilitator's summary is what it writes when a huddle ends.
   const lastSaid = new Map<string, string>()
   // The huddle service is made once the run coordinator exists (it starts runs); tools reach it through this.
@@ -249,7 +251,7 @@ app.whenReady().then(async () => {
   const agent = new AgentService({
     resolveModel: (id, variant) => providers.resolveModel(id, variant) as any,
     helperModels: () => settings.public().helperModels,
-    tools: () => [...(settings.computerUse ? computer : []), ...shellTools({ sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox, rootOf: rootOfThread }), ...browserTools(() => browser), ...artifactTools(artifacts, comments, (id) => threads?.resourceThreadId(id) ?? id, actorOf), ...officeTools(artifacts, (id) => threads?.resourceThreadId(id) ?? id, officeLive, actorOf), ...(huddleService ? huddleTools(huddleService) : []), ...askTools(), ...showTools(shown), ...toolGroupTools(), ...webTools(undefined, undefined, () => ({ provider: settings.searchProvider, apiKey: settings.getSearchKey(settings.searchProvider), searxngUrl: settings.searxngUrl })), ...documentTools(), ...searchTools(searchService), ...lspTools(lspService, searchService), ...instructionTools(), ...editTools(), ...gitTools(), ...gitWriteTools(), ...workerTools({ workers, rootOf: rootOfThread, stop: (id) => runs.stop(id), startChat: (parent, name, wt, task) => startWorker(parent, name, wt, task) }), ...planTools({ isPlanning: (id) => !!threads?.get(id)?.plan, setPlanning: (id, on) => threads?.setPlan(id, on) }), ...checkTools({ sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox, rootOf: rootOfThread }), ...memoryTools(memory), ...jobTools(jobMgr, rootOfThread, { getSandboxSettings: () => settings.sandbox })],
+    tools: () => [...(settings.computerUse ? computer : []), ...shellTools({ sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox, rootOf: rootOfThread }), ...browserTools(() => browser), ...artifactTools(artifacts, comments, (id) => threads?.resourceThreadId(id) ?? id, actorOf, { store: claims, huddleOn: (id) => !!huddles.active(id) }), ...officeTools(artifacts, (id) => threads?.resourceThreadId(id) ?? id, officeLive, actorOf), ...(huddleService ? huddleTools(huddleService) : []), ...askTools(), ...showTools(shown), ...toolGroupTools(), ...webTools(undefined, undefined, () => ({ provider: settings.searchProvider, apiKey: settings.getSearchKey(settings.searchProvider), searxngUrl: settings.searxngUrl })), ...documentTools(), ...searchTools(searchService), ...lspTools(lspService, searchService), ...instructionTools(), ...editTools(), ...gitTools(), ...gitWriteTools(), ...workerTools({ workers, rootOf: rootOfThread, stop: (id) => runs.stop(id), startChat: (parent, name, wt, task) => startWorker(parent, name, wt, task) }), ...planTools({ isPlanning: (id) => !!threads?.get(id)?.plan, setPlanning: (id, on) => threads?.setPlan(id, on) }), ...checkTools({ sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox, rootOf: rootOfThread }), ...memoryTools(memory), ...jobTools(jobMgr, rootOfThread, { getSandboxSettings: () => settings.sandbox })],
     checkpointer: new SqliteSaver(threads.db),
     spillDir: join(dir, 'spill'),
     contextOverrides: () => settings.contextLimits,
@@ -292,7 +294,7 @@ app.whenReady().then(async () => {
     }
   })
   huddleService = new HuddleService({
-    huddles, threads, artifacts, comments, runs,
+    huddles, threads, artifacts, comments, runs, claims,
     usage: (ids, since) => usageStore.spentBy(ids, since),
     personaName: () => settings.profile.personaName,
     summaryOf: (id) => lastSaid.get(id) ?? '',

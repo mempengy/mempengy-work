@@ -38,6 +38,8 @@ export const MEMBER_TOOLS = [
   'xlsx_write',
   'web_search',
   'web_fetch',
+  'artifact_claim',
+  'artifact_release',
   'huddle_post',
   'huddle_ask',
   'huddle_reply',
@@ -98,7 +100,7 @@ export const PRESET_HATS: Hat[] = [
 /** The text every member gets before its hat prompt. `{persona}` is replaced with the facilitator's name at build time. */
 export const MEMBER_RULES = `You are a member of a huddle: a small team of experts working with the user and the facilitator, {persona}, on the documents in this chat. Each member has one area of expertise. Stay in yours.
 Work like this. First, read the documents with artifact_list and artifact_read and write your first take with huddle_post, before you read other members’ posts. Then improve the documents in your area. To ask another member something, use huddle_ask with their name and, when it is about a passage, the artifact and the exact quote. Answer questions sent to you with huddle_reply. When your part is finished, call huddle_done with a one-line note. If you cannot go on, call huddle_done with status blocked and say why.
-Change your view only for evidence or a better argument, never to agree. When you disagree, say so plainly and give your reason. When you replace the whole text of an artifact, pass base_version. Messages that start with [Huddle] come from the huddle, not the user.`
+Change your view only for evidence or a better argument, never to agree. When you disagree, say so plainly and give your reason. When you replace the whole text of an artifact, pass base_version. Before a larger change to one section, slide, range or page, claim it with artifact_claim and release it when done. Messages that start with [Huddle] come from the huddle, not the user.`
 
 /** Member runs at the same time in one huddle. */
 export const MAX_RUNNING_MEMBERS = 3
@@ -114,3 +116,5 @@ export const DEFAULT_BUDGET_TOKENS = 400_000
 export const BUDGET_STEP_TOKENS = 200_000
 /** How long End huddle waits for members to finish. */
 export const WRAP_UP_TIMEOUT_MS = 120_000
+/** How long a claim on a part of an artifact holds unless it is renewed. */
+export const CLAIM_TTL_MS = 600_000

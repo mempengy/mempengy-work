@@ -82,6 +82,8 @@ export const TOOLS: Record<string, Entry> = {
   artifact_comment_add: t('internal'),
   artifact_comment_reply: t('internal'),
   artifact_comment_resolve: t('internal'),
+  artifact_claim: t('internal'),
+  artifact_release: t('internal'),
   a2ui_create: t('internal'),
   a2ui_show: t('internal'),
   a2ui_update: t('internal'),

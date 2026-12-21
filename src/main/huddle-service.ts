@@ -25,6 +25,8 @@ export interface HuddleServiceDeps {
   personaName: () => string
   /** The facilitator's latest answer: the summary, once a huddle is asked to end. */
   summaryOf?: (threadId: string) => string
+  /** Claims a member holds are dropped when its run ends and when the huddle ends. */
+  claims?: { releaseAll(actor: Actor): void }
   /** Tells the window: the huddle's state (to the chat) and a member's messages (saved in the chat). */
   emit?: (threadId: string, ev: AgentEvent) => void
 }
@@ -340,6 +342,7 @@ export class HuddleService {
   onTurnEnd(threadId: string) {
     const m = this.member(threadId)
     if (m) {
+      if (!this.d.huddles.hasInbox(threadId)) this.d.claims?.releaseAll(memberActor(threadId))
       const unfinished = m.status !== 'done' && m.status !== 'blocked' && m.status !== 'removed'
       if (this.d.huddles.hasInbox(threadId)) this.wake(threadId)
       else if (unfinished) {
@@ -412,6 +415,7 @@ export class HuddleService {
     const huddle = this.d.huddles.get(huddleId)!
     this.summaryAsked.delete(huddleId)
     this.clearTimer(huddleId)
+    for (const m of this.d.huddles.members(huddleId)) this.d.claims?.releaseAll(memberActor(m.threadId))
     this.d.huddles.end(huddleId, (this.d.summaryOf?.(huddle.threadId) ?? '').trim())
     this.d.emit?.(huddle.threadId, { type: 'huddle_marker', at: 'end', huddleId })
     this.publish(huddleId)

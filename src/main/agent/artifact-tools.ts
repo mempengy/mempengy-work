@@ -4,6 +4,8 @@ import type { ArtifactStore } from '../artifacts'
 import type { ArtifactKind } from '../../shared/ipc'
 import type { Actor } from '../../shared/actor'
 import type { CommentStore } from '../comments'
+import type { ClaimStore } from '../claims'
+import { CLAIM_TTL_MS } from '../../shared/hats'
 import { buildOutline, fillSection, pendingCount } from '../../shared/outline'
 import { blankDoc } from '../../shared/blank-doc'
 import { docLinkMarker } from '../../shared/doc-link'
@@ -50,11 +52,22 @@ const a2uiComponentArg = z.object({
 })
 
 /** Tools for the chat's artifacts: markdown documents (`doc`), interactive React Flow graphs (`flow`), declarative A2UI surfaces (`a2ui`), and sandboxed HTML/CSS mockups (`html`). A chat can hold several. */
-export function artifactTools(store: ArtifactStore, comments: CommentStore, resourceThreadId: (threadId: string) => string = (id) => id, actorOf: (threadId: string) => Actor = () => 'persona') {
+export function artifactTools(store: ArtifactStore, comments: CommentStore, resourceThreadId: (threadId: string) => string = (id) => id, actorOf: (threadId: string) => Actor = () => 'persona', claims?: { store: ClaimStore; huddleOn: (threadId: string) => boolean }) {
   const titles = (t: string) => new Map(store.list(t).map((d) => [d.id, d.title]))
   const taskOf = (cfg: any) => threadOf(cfg, resourceThreadId)
   /** The actor of a call is the chat that is working (not the one that owns the documents): a member's own thread writes as the member. */
   const actorFor = (cfg: ToolConfig) => actorOf(threadOf(cfg))
+  /**
+   * While a huddle runs in the chat, a member that replaces a whole canvas or surface must hold its page claim first: two members
+   * rewriting the same page would lose one another's work.
+   */
+  // A claim's owner is named from the huddle the chat is in; the window's names are the same ones.
+  const claimName = (a: Actor) => (claims ? claims.store.nameOf(a) : 'a member')
+  const pageRule = (cfg: ToolConfig, artifactId: number) => {
+    if (!claims || !claims.huddleOn(taskOf(cfg)) || !actorFor(cfg).startsWith('member:')) return
+    const actor = actorFor(cfg)
+    if (!claims.store.holds(artifactId, 'page', actor)) throw new Error('Claim this page first with artifact_claim part page.')
+  }
   /** Appended to a write's result, so broken syntax is fixed without anyone asking for a check. A failed check never fails the write. */
   const lintNote = async (t: string, a: { kind: ArtifactKind; markdown: string }) => {
     if (a.kind !== 'doc') return ''
@@ -211,6 +224,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
       const cur = store.resolve(t, artifact_id)
       if (!cur) throw new Error('There is no A2UI artifact yet. Call a2ui_create first.')
       if (cur.kind !== 'a2ui') throw new Error(`Artifact #${cur.id} "${cur.title}" is a ${cur.kind}, not an a2ui surface.`)
+      pageRule(cfg, cur.id)
       let prevData: Record<string, unknown> | undefined
       try {
         prevData = parseA2UI(cur.markdown).data
@@ -255,6 +269,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
       const cur = store.resolve(t, artifact_id)
       if (!cur) throw new Error('There is no canvas artifact yet. Call html_create first.')
       if (cur.kind !== 'html') throw new Error(`Artifact #${cur.id} "${cur.title}" is a ${cur.kind}, not a canvas.`)
+      pageRule(cfg, cur.id)
       const next = store.write(t, cur.id, title, validateHtml(html), 'html', { actor: actorFor(cfg), baseVersion: base_version })
       return `Updated canvas #${next.id} "${next.title}" (version ${next.version}). Link it in chat or a doc with ${htmlLinkMarker(next.id, next.title)} on its own line.`
     }), {
@@ -266,6 +281,28 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
         html: z.string().describe('Complete updated self-contained HTML with inline CSS/SVG and optional vanilla JS.'),
         base_version: baseVersionArg
       })
+    }),
+    tool(safe(async ({ artifact_id, part }, cfg) => {
+      if (!claims) throw new Error('Claims are not available here.')
+      const a = store.resolve(taskOf(cfg), artifact_id)
+      if (!a) throw new Error('There is no artifact with that id in this chat.')
+      const c = claims.store.claim(a.id, part.trim(), actorFor(cfg), CLAIM_TTL_MS)
+      return `Claimed ${c.part} of #${a.id} "${a.title}" until ${new Date(c.expiresAt).toTimeString().slice(0, 5)}. Release it with artifact_release when done.`
+    }), {
+      name: 'artifact_claim',
+      description: 'Say you are working on one part of an artifact: heading:<heading text> for a document section, slide:<number>, range:<Sheet>!<A1:C9> for a spreadsheet, node:<id> for a flow node, or page for a whole canvas or surface. The claim lasts ten minutes unless renewed. Claiming a part another member holds is refused.',
+      schema: z.object({ artifact_id: idArg, part: z.string().min(1) })
+    }),
+    tool(safe(async ({ artifact_id, part }, cfg) => {
+      if (!claims) throw new Error('Claims are not available here.')
+      const a = store.resolve(taskOf(cfg), artifact_id)
+      if (!a) throw new Error('There is no artifact with that id in this chat.')
+      claims.store.release(a.id, part.trim(), actorFor(cfg))
+      return `Released ${part.trim()} of #${a.id}.`
+    }), {
+      name: 'artifact_release',
+      description: 'Give up a claim you made with artifact_claim, once your change to that part is saved.',
+      schema: z.object({ artifact_id: idArg, part: z.string().min(1) })
     }),
     tool(safe(async (_i, cfg) => {
       const l = store.list(taskOf(cfg))
@@ -280,7 +317,10 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
       const a = store.resolve(t, artifact_id)
       if (!a) return 'There is no artifact yet.'
       const note = a.kind === 'office' ? ` — text of a ${String(a.format).toUpperCase()} file; change the file with the office_*, pptx_* and xlsx_write tools` : ''
-      return `# artifact #${a.id} "${a.title}" (version ${a.version})${note}\n\n${a.markdown}`
+      const live = claims ? claims.store.list(a.id) : []
+      const lines = live.map((c) => `Being edited: ${c.part.replace(/^heading:/, '')} by ${claimName(c.actor)} (until ${new Date(c.expiresAt).toTimeString().slice(0, 5)}).`)
+      const head = `# artifact #${a.id} "${a.title}" (version ${a.version})${note}`
+      return `${head}${lines.length ? `\n${lines.join('\n')}` : ''}\n\n${a.markdown}`
     }), {
       name: 'artifact_read',
       description: 'Read an artifact, including any edits the user made. Do this before editing it.',

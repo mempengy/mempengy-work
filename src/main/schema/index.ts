@@ -1,5 +1,5 @@
 import type { PermissionMode, ThreadMode } from '../../shared/events'
-import { index, integer, primaryKey, sqliteTable, text, blob, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core'
+import { index, integer, primaryKey, sqliteTable, text, blob, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core'
 
 /** The one description of the database. Change it here, run `npm run db:generate`, and commit the SQL it writes to `drizzle/`. */
 
@@ -239,4 +239,19 @@ export const tokenUsage = sqliteTable(
     reported: integer({ mode: 'boolean' }).notNull()
   },
   (t) => [index('token_usage_at').on(t.at)]
+)
+
+/** A member's claim on part of an artifact: "I am working on this section". Advice only; it expires unless renewed. */
+export const artifactClaims = sqliteTable(
+  'artifact_claims',
+  {
+    id: integer().primaryKey({ autoIncrement: true }),
+    artifactId: integer('artifact_id').notNull().references(() => artifacts.id, { onDelete: 'cascade' }),
+    /** heading:<text>, slide:<n>, range:<Sheet>!<A1:C9>, node:<id>, or page. */
+    part: text().notNull(),
+    /** The member, as an actor ('member:<thread id>'). */
+    actor: text().notNull(),
+    expiresAt: integer('expires_at').notNull()
+  },
+  (t) => [uniqueIndex('artifact_claims_part').on(t.artifactId, t.part)]
 )

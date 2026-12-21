@@ -73,6 +73,8 @@ export const LIMITS: Record<string, Limits> = {
   office_outline: reads(),
   office_find: reads(),
   office_preview: once(),
+  artifact_claim: once(),
+  artifact_release: once(),
   artifact_create: edits(),
   artifact_edit: edits(),
   artifact_rename: edits(),
