@@ -76,6 +76,10 @@ export interface AgentBlueprint {
 
 export type BuiltAgent = { agent: ReturnType<typeof createDeepAgent>; compaction: ReturnType<typeof summarizationFor>; limit: number }
 
+/** The skills list gives paths only the file tools understand; this says where the same files are for the shell. */
+const SKILL_SHELL_NOTE =
+  'Skill paths that start with /skills/ work only in the file tools. In bash and bash_start, replace the leading /skills/ with "$PENGY_SKILLS/" and keep the double quotes, because the real folder has spaces: /skills/user/x/scripts/a.py becomes "$PENGY_SKILLS/user/x/scripts/a.py". That copy is read-only, so stay in the working folder and call scripts by their full path, also where a skill writes a path relative to its own folder. For skills under /.pengy/skills/, drop the leading slash.'
+
 /** Where the agent can read and write: the workspace, plus app-data folders it reaches through fixed routes, never by real path. */
 function backendFor(b: AgentBlueprint) {
   // FilesystemBackend has no built-in execute tool: the sandbox-aware one in shell-tools.ts is used instead.
@@ -141,7 +145,7 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
   const interruptOn = interruptFor(b.permission, extNames, b.sandbox, b.allowedCommands, mode, b.isPlanning, tools.some((t: { name: string }) => t.name.startsWith('computer_')))
   const ceiling = b.runBudget ?? tuning.runBudget ?? RUN_LIMITS[mode].tokens
   const withSuffix = (text: string, suffix = tuning.promptSuffix) => (suffix ? `${text}\n\n${suffix}` : text)
-  const instructions = b.skillSources.length ? [b.instructions, 'A message that starts with /name, where name is one of your skills, asks you to use that skill.'].filter(Boolean).join('\n\n') : b.instructions
+  const instructions = b.skillSources.length ? [b.instructions, 'A message that starts with /name, where name is one of your skills, asks you to use that skill.', SKILL_SHELL_NOTE].filter(Boolean).join('\n\n') : b.instructions
   const prompt = withSuffix(mode === 'code' ? codingPrompt(b.sandbox, instructions) : systemPrompt(b.sandbox, instructions))
   const offered = (name: string) => tuning.subagents?.includes(name) ?? true
   const suffixFor = (helper?: ModelProfile) => (helper ? helper.settings.promptSuffix : tuning.promptSuffix)

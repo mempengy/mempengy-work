@@ -46,6 +46,13 @@ export interface SandboxCallOptions {
   folders?: string[]
 }
 
+/** What the app adds to every command for one workspace. */
+export interface ToolSetup {
+  env: Record<string, string>
+  /** Only for sandboxed commands: caches kept in folders of the app's own, which the sandbox lets them write. */
+  sandboxed?: { env: Record<string, string>; writePaths: string[] }
+}
+
 /**
  * Registry and fail-closed router over SandboxProviders.
  * Future providers (Linux bwrap, Windows AppContainer, Docker, Apple container, cloud) register here.
@@ -54,12 +61,14 @@ export class SandboxManager {
   private providers: SandboxProvider[]
   private unsandboxed = new LocalUnsandboxedProvider()
   private denyReadPaths: string[]
+  private toolSetup?: (workspace: string) => ToolSetup
   private proxy: RegistryProxy | null = null
   private proxyPort = 0
   /** Resolves when the registry proxy is listening. */
   readonly proxyReady: Promise<number>
 
-  constructor(opts: { denyReadPaths?: string[]; providers?: SandboxProvider[]; registryProxy?: RegistryProxy } = {}) {
+  constructor(opts: { denyReadPaths?: string[]; providers?: SandboxProvider[]; registryProxy?: RegistryProxy; toolSetup?: (workspace: string) => ToolSetup } = {}) {
+    this.toolSetup = opts.toolSetup
     this.proxy = opts.registryProxy ?? new RegistryProxy()
     this.proxyReady = this.proxy.ready.then((p) => (this.proxyPort = p))
     this.denyReadPaths = defaultDenyReadPaths(opts.denyReadPaths)
@@ -108,7 +117,8 @@ export class SandboxManager {
   async execute(req: ExecRequest, workspace: string, settings: SandboxSettings, call: SandboxCallOptions = {}): Promise<ExecResult> {
     try {
       const { provider, policy } = this.resolve(workspace, settings, call)
-      return await provider.execute(withProxy(req, policy), policy)
+      const run = this.prepare(req, policy, provider)
+      return await provider.execute(withProxy(run.req, run.policy), run.policy)
     } catch (e: any) {
       return {
         output: `Error: ${e?.message ?? String(e)}`,
@@ -122,7 +132,18 @@ export class SandboxManager {
 
   spawn(req: ExecRequest, workspace: string, settings: SandboxSettings, call: SandboxCallOptions = {}): SandboxHandle {
     const { provider, policy } = this.resolve(workspace, settings, call)
-    return provider.spawn(withProxy(req, policy), policy)
+    const run = this.prepare(req, policy, provider)
+    return provider.spawn(withProxy(run.req, run.policy), run.policy)
+  }
+
+  private prepare(req: ExecRequest, policy: SandboxPolicy, provider: SandboxProvider): { req: ExecRequest; policy: SandboxPolicy } {
+    const setup = this.toolSetup?.(policy.workspace)
+    if (!setup) return { req, policy }
+    const confined = provider === this.unsandboxed ? undefined : setup.sandboxed
+    return {
+      req: { ...req, env: { ...req.env, ...setup.env, ...confined?.env } },
+      policy: confined ? { ...policy, extraWritePaths: [...(policy.extraWritePaths ?? []), ...confined.writePaths] } : policy
+    }
   }
 
   async dispose() {

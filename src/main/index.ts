@@ -23,6 +23,8 @@ import { Settings } from './settings'
 import { SqliteSaver } from './agent/checkpointer'
 import { McpManager } from './agent/mcp'
 import { SkillStore } from './skills'
+import { SkillMirror } from './skill-mirror'
+import { toolSetup } from './tool-setup'
 import { PluginManager } from './plugins'
 import { MemoryStore, memoryTools } from './memory'
 import { webTools } from './agent/web-tools'
@@ -118,7 +120,9 @@ app.whenReady().then(async () => {
     encrypt: (s: string) => safeStorage.encryptString(s).toString('base64'),
     decrypt: (b: string) => safeStorage.decryptString(Buffer.from(b, 'base64'))
   }
-  const sandbox = new SandboxManager({ denyReadPaths: [dir] })
+  // Both are siblings of userData, which the sandbox hides: commands read the skills there and keep their caches there.
+  const skillsMirrorRoot = `${dir}-skills`
+  const sandbox = new SandboxManager({ denyReadPaths: [dir], toolSetup: toolSetup(`${dir}-cache`, skillsMirrorRoot) })
   sandboxMgr = sandbox
   const builtinProviders = createBuiltinProviders()
   const settings = new Settings(
@@ -136,13 +140,26 @@ app.whenReady().then(async () => {
   threads = new ThreadStore(join(dir, 'pengy.db'))
   const artifacts = new ArtifactStore(threads.db)
   const comments = new CommentStore(threads.db)
-  const projects = new ProjectStore(threads.db, workspaceRoot, [dir])
+  const projects = new ProjectStore(threads.db, workspaceRoot, [dir, skillsMirrorRoot, `${dir}-cache`])
   const workers = new WorkerStore(threads.db, workspaceRoot)
   projects.worktreeOf = (id) => workers.pathOf(id)
   const attachments = new AttachmentStore(join(dir, 'attachments'))
   const plugins = new PluginManager(join(dir, 'plugins'))
   pluginManager = plugins
   const skills = new SkillStore(join(dir, 'skills'), () => settings.workspace, () => settings.disabledSkills, (ids) => settings.setDisabledSkills(ids), () => ({ items: plugins.skillItems(), enabled: (f) => plugins.isEnabled(f) }))
+  const skillMirror = new SkillMirror(skillsMirrorRoot, { user: skills.userDir, plugins: plugins.installedRoot })
+  /** The enabled skills, with the shell's copy brought up to date first. A failed copy must not stop a run. */
+  const skillSources = () => {
+    const sources = skills.sources()
+    try {
+      skillMirror.sync(sources)
+    } catch (e) {
+      console.warn('[skills] Could not update the copy the shell reads:', e)
+    }
+    return sources
+  }
+  skillSources()
+  for (const store of [skills, plugins]) store.changed.on(() => void skillSources())
   const memory = new MemoryStore(join(dir, 'memory.json'))
   const jobMgr = new JobManager((e) => {
     const win = mainWindow()
@@ -207,7 +224,7 @@ app.whenReady().then(async () => {
     contextOverrides: () => settings.contextLimits,
     contextLimit: (m) => providers.contextLimit(m),
     externalTools: () => mcp.tools(),
-    personal: { instructions: () => settings.instructions, profile: () => settings.profile, memory: () => memory.block(), skillSources: () => skills.sources(), userSkillsDir: skills.userDir, pluginsDir: plugins.installedRoot },
+    personal: { instructions: () => settings.instructions, profile: () => settings.profile, memory: () => memory.block(), skillSources, userSkillsDir: skills.userDir, pluginsDir: plugins.installedRoot },
     variantOf: (m) => settings.variantOf(m),
     seesImages: (m) => providers.seesImages(m),
     takesImagesInToolResults: (m) => providers.takesImagesInToolResults(m),
