@@ -5,7 +5,9 @@ import { ProjectBackend } from './project-backend'
 import type { BaseCheckpointSaver } from '@langchain/langgraph'
 import { todoListMiddleware } from 'langchain'
 import { mkdirSync } from 'node:fs'
-import type { PermissionMode, SandboxConfig, ThreadMode } from '../../shared/events'
+import type { PermissionMode, RunOptions, SandboxConfig, ThreadMode } from '../../shared/events'
+import { MEMBER_RULES, MEMBER_TOOLS } from '../../shared/hats'
+import { DEFAULT_PERSONA } from '../../shared/ipc'
 import { PLUGIN_SKILLS_ROUTE } from '../plugins'
 import { USER_SKILLS_ROUTE } from '../skills'
 import { CODE_SUMMARY_PROMPT, summarizationFor } from './context'
@@ -35,6 +37,8 @@ export interface AgentBlueprint {
   /** What the model can do with pictures from tools. */
   images?: ImageSupport
   workspace: string
+  /** A huddle member: its hat's rules and prompt, the member tools only, and no sub-agents. */
+  hat?: RunOptions['hat']
   /** The project's added folders, reached by their absolute paths. */
   folders?: string[]
   readOnlyFolders?: boolean
@@ -148,7 +152,9 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
   const ceiling = b.runBudget ?? tuning.runBudget ?? RUN_LIMITS[mode].tokens
   const withSuffix = (text: string, suffix = tuning.promptSuffix) => (suffix ? `${text}\n\n${suffix}` : text)
   const instructions = b.skillSources.length ? [b.instructions, 'A message that starts with /name, where name is one of your skills, asks you to use that skill.', SKILL_SHELL_NOTE].filter(Boolean).join('\n\n') : b.instructions
-  const prompt = withSuffix(mode === 'code' ? codingPrompt(b.sandbox, instructions, b.personaName) : systemPrompt(b.sandbox, instructions, b.personaName))
+  const basePrompt = withSuffix(mode === 'code' ? codingPrompt(b.sandbox, instructions, b.personaName) : systemPrompt(b.sandbox, instructions, b.personaName))
+  // A member's prompt is the chat's prompt, then the rules every member gets, then its hat.
+  const prompt = b.hat ? `${basePrompt}\n\n${MEMBER_RULES.replace('{persona}', b.personaName || DEFAULT_PERSONA)}\n\n${b.hat.prompt}` : basePrompt
   const offered = (name: string) => tuning.subagents?.includes(name) ?? true
   const suffixFor = (helper?: ModelProfile) => (helper ? helper.settings.promptSuffix : tuning.promptSuffix)
   const agent = createDeepAgent({
@@ -158,6 +164,8 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
     permissions: [{ operations: ['write'], paths: ['/.git/**', ...(b.folders ?? []).map((f) => `${f.replace(/[*?[\]{}()!+@|\\]/g, '\\$&')}/.git/**`)], mode: 'deny' }],
     checkpointer: b.checkpointer,
     middleware: [
+      // A member sees only the tools its role needs; the rest are hidden and refused.
+      ...(b.hat ? [onlyTools(MEMBER_TOOLS)] : []),
       // Says which arguments a tool dropped because it does not declare them.
       ignoredArguments(),
       // Code chats find things with search and find_files; the framework's grep (plain text only) and glob (no ignore rules) mislead.
@@ -193,7 +201,7 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
     ],
     ...(b.skillSources.length ? { skills: b.skillSources } : {}),
     tools: [...tools, ...b.externalTools],
-    subagents: [
+    subagents: b.hat ? [] : [
       {
         name: RESEARCHER.name,
         description: RESEARCHER.description,

@@ -105,6 +105,8 @@ export interface RunOptions {
   permission?: PermissionMode // defaults to ask
   mode?: ThreadMode // defaults to work
   sandbox?: SandboxConfig
+  /** A huddle member's hat: its expertise and rules are added to the prompt, and only the member tools are offered. */
+  hat?: { id: string; name: string; prompt: string }
   /** Messages the user sent since the run began, asked for after each round of tool calls. */
   steer?: () => Promise<Steer[]>
 }

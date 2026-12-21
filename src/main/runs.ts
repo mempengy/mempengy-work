@@ -12,6 +12,8 @@ import type { JobManager } from './jobs'
 import type { ProjectStore } from './projects'
 import type { SnapshotStore } from './snapshots'
 import type { WorkerStore } from './workers'
+import type { HuddleStore } from './huddles'
+import { PRESET_HATS } from '../shared/hats'
 import type { SessionStore } from './sessions'
 import type { Settings } from './settings'
 import { errorMessage } from '../shared/errors'
@@ -21,6 +23,8 @@ import type { TurnChanges } from '../shared/events'
 import { worthShowing } from './turn-changes'
 
 export interface RunDeps {
+  /** Huddle members are told apart from other chats by this. Optional, so a test can run without huddles. */
+  huddles?: Pick<HuddleStore, 'member' | 'get'>
   settings: Pick<Settings, 'activeModel' | 'helperFor' | 'permissionMode' | 'sandbox'>
   threads: Pick<ThreadStore, 'get' | 'setModel' | 'untitled' | 'sideChatTitlePending' | 'setGeneratedTitle' | 'setSideChatTitle' | 'resourceThreadId' | 'setTurnTrees' | 'turnOf' | 'latestUserItem'>
   sessions: Pick<SessionStore, 'emit' | 'user' | 'snapshot' | 'takeNext' | 'take'>
@@ -204,7 +208,13 @@ export class RunCoordinator {
       const mode = row?.mode ?? 'work'
       const added = projects.foldersOf(threadId)
       const folders = added.readOnly ? [] : added.folders
-      return { threadId, workspace: projects.rootOf(threadId), folders: added.folders, readOnlyFolders: added.readOnly, missingFolders: added.missing, instructions: projects.instructionsOf(threadId), model: settings.activeModel, permission: row?.permission ?? settings.permissionMode, sandbox: settings.sandbox, mode, steer: () => this.steer(threadId, folders) }
+      // A huddle member runs with its hat, under its huddle chat's permission.
+      const member = this.d.huddles?.member(threadId)
+      const huddle = member && member.status !== 'removed' ? this.d.huddles?.get(member.huddleId) : undefined
+      const preset = huddle ? PRESET_HATS.find((h) => h.id === member?.hatId) : undefined
+      const hat = preset ? { id: preset.id, name: preset.name, prompt: preset.prompt } : undefined
+      const permission = hat && huddle ? (this.d.threads.get(huddle.threadId)?.permission ?? settings.permissionMode) : (row?.permission ?? settings.permissionMode)
+      return { threadId, workspace: projects.rootOf(threadId), folders: added.folders, readOnlyFolders: added.readOnly, missingFolders: added.missing, instructions: projects.instructionsOf(threadId), model: settings.activeModel, permission, sandbox: settings.sandbox, mode, hat, steer: () => this.steer(threadId, folders) }
     } catch (err) {
       this.fail(threadId, errorMessage(err))
       return null
