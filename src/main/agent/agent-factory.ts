@@ -6,7 +6,7 @@ import type { BaseCheckpointSaver } from '@langchain/langgraph'
 import { todoListMiddleware } from 'langchain'
 import { mkdirSync } from 'node:fs'
 import type { PermissionMode, RunOptions, SandboxConfig, ThreadMode } from '../../shared/events'
-import { MEMBER_RULES, MEMBER_TOOLS } from '../../shared/hats'
+import { MEMBER_RULES, MEMBER_RULES_OPEN, MEMBER_TOOLS } from '../../shared/hats'
 import { DEFAULT_PERSONA } from '../../shared/ipc'
 import { PLUGIN_SKILLS_ROUTE } from '../plugins'
 import { USER_SKILLS_ROUTE } from '../skills'
@@ -39,6 +39,7 @@ export interface AgentBlueprint {
   workspace: string
   /** A huddle member: its hat's rules and prompt, the member tools only, and no sub-agents. */
   hat?: RunOptions['hat']
+  openRules?: boolean
   /** The project's added folders, reached by their absolute paths. */
   folders?: string[]
   readOnlyFolders?: boolean
@@ -154,7 +155,8 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
   const instructions = b.skillSources.length ? [b.instructions, 'A message that starts with /name, where name is one of your skills, asks you to use that skill.', SKILL_SHELL_NOTE].filter(Boolean).join('\n\n') : b.instructions
   const basePrompt = withSuffix(mode === 'code' ? codingPrompt(b.sandbox, instructions, b.personaName) : systemPrompt(b.sandbox, instructions, b.personaName) + (b.hat ? '' : HUDDLE_NOTE))
   // A member's prompt is the chat's prompt, then the rules every member gets, then its hat.
-  const prompt = b.hat ? `${basePrompt}\n\n${MEMBER_RULES.replace('{persona}', b.personaName || DEFAULT_PERSONA)}\n\n${b.hat.prompt}` : basePrompt
+  const rules = b.openRules ? MEMBER_RULES_OPEN : MEMBER_RULES
+  const prompt = b.hat ? `${basePrompt}\n\n${rules.replace('{persona}', b.personaName || DEFAULT_PERSONA)}\n\n${b.hat.prompt}` : basePrompt
   const offered = (name: string) => tuning.subagents?.includes(name) ?? true
   const suffixFor = (helper?: ModelProfile) => (helper ? helper.settings.promptSuffix : tuning.promptSuffix)
   const agent = createDeepAgent({

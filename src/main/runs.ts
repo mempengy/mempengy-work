@@ -29,6 +29,8 @@ export interface RunDeps {
   huddleInbox?: (threadId: string) => string[]
   /** Huddle members are told apart from other chats by this. Optional, so a test can run without huddles. */
   huddles?: Pick<HuddleStore, 'member' | 'get'>
+  /** The switches the huddle runs with (see HuddleOptions). Only the blind round changes a member's run. */
+  huddleSettings?: () => { blindRound: boolean }
   /** Finds a member's expert by id: a preset, or one the user made. */
   hatOf?: (id: string) => Hat | undefined
   settings: Pick<Settings, 'activeModel' | 'helperFor' | 'permissionMode' | 'sandbox'>
@@ -228,7 +230,8 @@ export class RunCoordinator {
       // An expert with its own model runs on it; the chat's model is the default.
       const model = preset?.model || settings.activeModel
       const permission = hat && huddle ? (this.d.threads.get(huddle.threadId)?.permission ?? settings.permissionMode) : (row?.permission ?? settings.permissionMode)
-      return { threadId, workspace: projects.rootOf(threadId), folders: added.folders, readOnlyFolders: added.readOnly, missingFolders: added.missing, instructions: projects.instructionsOf(threadId), model, permission, sandbox: settings.sandbox, mode, hat, steer: () => this.steer(threadId, folders) }
+      const openRules = !!hat && this.d.huddleSettings?.().blindRound === false
+      return { threadId, openRules, workspace: projects.rootOf(threadId), folders: added.folders, readOnlyFolders: added.readOnly, missingFolders: added.missing, instructions: projects.instructionsOf(threadId), model, permission, sandbox: settings.sandbox, mode, hat, steer: () => this.steer(threadId, folders) }
     } catch (err) {
       this.fail(threadId, errorMessage(err))
       return null

@@ -150,6 +150,7 @@ export async function runHuddle(task: HuddleTask, setup: Setup, o: HuddleRunOpti
     huddles,
     hatOf,
     huddleInbox: (id: string) => service?.inboxFor(id) ?? [],
+    huddleSettings: () => ({ blindRound: service?.blindRound() ?? true }),
     onEvent
   } as unknown as RunDeps
   runs = new RunCoordinator(deps)

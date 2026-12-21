@@ -281,7 +281,7 @@ app.whenReady().then(async () => {
   const snapshots = new SnapshotStore(join(dir, 'snapshots'))
   const runs = new RunCoordinator({
     settings, threads, sessions, agent, attachments, jobs: jobMgr, projects, tracker, snapshots, workers,
-    huddles, hatOf, huddleInbox: (id) => huddleService?.inboxFor(id) ?? [],
+    huddles, hatOf, huddleInbox: (id) => huddleService?.inboxFor(id) ?? [], huddleSettings: () => ({ blindRound: huddleService?.blindRound() ?? true }),
     onEvent: (id, ev) => huddleService?.onEvent(id, ev),
     // A worker's run ended: save its work as a commit on its branch, and let the user know if they are elsewhere.
     onTurnEnd: (id, outcome, text) => {

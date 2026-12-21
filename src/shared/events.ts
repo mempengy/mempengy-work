@@ -111,6 +111,8 @@ export interface RunOptions {
   sandbox?: SandboxConfig
   /** A huddle member's hat: its expertise and rules are added to the prompt, and only the member tools are offered. */
   hat?: { id: string; name: string; prompt: string }
+  /** A member without the blind round: it reads the others' posts before its first take (the eval's blindRound: false). */
+  openRules?: boolean
   /** Messages the user sent since the run began, asked for after each round of tool calls. */
   steer?: () => Promise<Steer[]>
 }

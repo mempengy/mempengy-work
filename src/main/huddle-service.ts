@@ -310,6 +310,11 @@ export class HuddleService {
   }
 
   /** Asks one member a question, in a new thread. With an artifact and a quote, also leaves a comment on that passage. */
+  /** Whether members take their first turn without the others' posts (the default). */
+  blindRound(): boolean {
+    return this.options.blindRound
+  }
+
   ask(threadId: string, name: string, question: string, artifactId?: number, quote?: string): MessageRow {
     const me = this.requireMember(threadId)
     const huddle = this.d.huddles.get(me.huddleId)!
