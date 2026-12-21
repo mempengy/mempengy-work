@@ -103,3 +103,11 @@ test('in a real run, the model gets notes for old results once the history is bi
   assert.ok(String(results.at(-1)!.content).startsWith('doc 24'), 'the newest result is whole')
   assert.ok(!events.some((e) => e.type === 'compacted'), 'clearing came before any summary')
 })
+
+test('CODE_SUMMARY_PROMPT carries the {conversation} placeholder and preserves coding state headings', async () => {
+  const { CODE_SUMMARY_PROMPT } = await import('../../src/main/agent/context')
+  assert.ok(CODE_SUMMARY_PROMPT.includes('{conversation}'))
+  for (const heading of ['Files modified', 'Key findings', 'Checks & verification', 'Next steps']) {
+    assert.ok(CODE_SUMMARY_PROMPT.includes(heading), heading)
+  }
+})

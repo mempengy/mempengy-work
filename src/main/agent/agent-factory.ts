@@ -7,7 +7,7 @@ import { mkdirSync } from 'node:fs'
 import type { PermissionMode, SandboxConfig, ThreadMode } from '../../shared/events'
 import { PLUGIN_SKILLS_ROUTE } from '../plugins'
 import { USER_SKILLS_ROUTE } from '../skills'
-import { summarizationFor } from './context'
+import { CODE_SUMMARY_PROMPT, summarizationFor } from './context'
 import { interruptFor } from './permissions'
 import { toolsForMode } from './modes'
 import { planGuard } from './plan-mode'
@@ -156,7 +156,7 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
       // Edited source files are checked in the sandbox, only where the chat may run commands without asking.
       ...(mode === 'code' && b.diagnostics ? [diagnosticsMiddleware({ ...b.diagnostics, allowed: (id) => b.permission !== 'ask' || !!b.allowedCommands?.(id).includes('run_checks') })] : []),
       // Same name as the built-in one, so this replaces it with limits that fit the model.
-      withClearedResults(createSummarizationMiddleware({ model: b.helpers?.quick ? (streamSummaries(b.helpers.quick as any) as any) : model, backend, trigger: compaction.trigger, keep: compaction.keep, truncateArgsSettings: compaction.truncateArgsSettings }), b.contextLimit),
+      withClearedResults(createSummarizationMiddleware({ model: b.helpers?.quick ? (streamSummaries(b.helpers.quick as any) as any) : model, backend, trigger: compaction.trigger, keep: compaction.keep, truncateArgsSettings: compaction.truncateArgsSettings, ...(mode === 'code' ? { summaryPrompt: CODE_SUMMARY_PROMPT } : {}) }), b.contextLimit),
       // Screenshots are large and soon stale: only the newest few are sent.
       pruneScreenshots(),
       // Last, so it works on exactly what is about to be sent.

@@ -32,6 +32,25 @@ export interface Trigger {
   value: number
 }
 
+/**
+ * Structured compaction prompt for Code chats so summarization preserves the exact facts a coding agent
+ * needs to continue without re-exploring: file paths, symbol names, edits made, check status, and next steps.
+ * Must keep the `{conversation}` placeholder expected by `createSummarizationMiddleware`.
+ */
+export const CODE_SUMMARY_PROMPT = `Summarize the coding session below so the agent can continue seamlessly without re-reading everything. Be concise, factual, and preserve exact identifiers.
+
+Use these headings (omit any that are empty):
+- **Goal & constraints**: What the user asked for, explicit requirements, and any decisions or user answers.
+- **Files modified**: Exact paths created or edited, and what changed in each.
+- **Key findings & files read**: Exact paths, symbol names, line numbers, and architectural facts already established.
+- **Checks & verification**: Which commands or checks (typecheck, lint, tests) ran, what passed, and the exact error messages of anything still failing.
+- **Next steps & open questions**: Remaining work, active plan items, and any blockers.
+
+Do not invent paths, results, or code. Keep it compact.
+
+Conversation:
+{conversation}`
+
 /** Compact at 75% of the window, keep the most recent ~10%, and trim old tool arguments from 60%. */
 export function summarizationFor(limit: number) {
   const trigger: Trigger = { type: 'tokens', value: Math.floor(limit * 0.75) }
