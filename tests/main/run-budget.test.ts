@@ -24,6 +24,8 @@ test('only the model calls since the last user message are counted', () => {
 /** Each model call reports 1000 tokens and asks for the same kind of tool call again, until told to stop. */
 class Busy extends BaseChatModel {
   calls = 0
+  /** What each call reports using. */
+  tokens = 1000
   _llmType() {
     return 'busy'
   }
@@ -35,7 +37,7 @@ class Busy extends BaseChatModel {
   }
   async *_streamResponseChunks(): AsyncGenerator<ChatGenerationChunk> {
     const n = ++this.calls
-    const message = n >= 20 ? new AIMessageChunk({ content: 'done', usage_metadata: { input_tokens: 990, output_tokens: 10, total_tokens: 1000 } }) : new AIMessageChunk({ content: '', tool_call_chunks: [{ id: `c${n}`, name: 'step', args: JSON.stringify({ n }), index: 0 }], usage_metadata: { input_tokens: 990, output_tokens: 10, total_tokens: 1000 } })
+    const message = n >= 20 ? new AIMessageChunk({ content: 'done', usage_metadata: { input_tokens: this.tokens - 10, output_tokens: 10, total_tokens: this.tokens } }) : new AIMessageChunk({ content: '', tool_call_chunks: [{ id: `c${n}`, name: 'step', args: JSON.stringify({ n }), index: 0 }], usage_metadata: { input_tokens: this.tokens - 10, output_tokens: 10, total_tokens: this.tokens } })
     yield new ChatGenerationChunk({ text: typeof message.content === 'string' ? message.content : '', message })
   }
 }
@@ -82,4 +84,22 @@ test('a run under the ceiling never asks', async () => {
   await svc.send({ threadId: 'T', workspace: mkdtempSync(join(tmpdir(), 'budget-')), model: 'x', permission: 'auto', mode: 'code' } as never, 'go', (e) => events.push(e))
   assert.equal(asks(events).length, 0)
   assert.equal((events.at(-1) as { reason: string }).reason, 'done')
+})
+
+test('without an override, a code chat has the default ceiling and a work chat has none', async () => {
+  for (const mode of ['code', 'work'] as const) {
+    const model = new Busy({})
+    model.tokens = 3_000_000
+    const svc = new AgentService({ resolveModel: () => model as never, tools: () => [step] })
+    const events: AgentEvent[] = []
+    await svc.send({ threadId: `T-${mode}`, workspace: mkdtempSync(join(tmpdir(), 'budget-')), model: 'x', permission: 'auto', mode }, 'go', (e) => events.push(e))
+    if (mode === 'code') {
+      assert.equal(asks(events).length, 1, 'code stops to ask after about 4 million tokens')
+      assert.ok(model.calls <= 3)
+    } else {
+      assert.equal(asks(events).length, 0, 'work has no ceiling yet')
+      assert.equal(model.calls, 20, 'ran to the end')
+      assert.equal((events.at(-1) as { reason: string }).reason, 'done')
+    }
+  }
 })

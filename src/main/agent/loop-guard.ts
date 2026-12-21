@@ -1,5 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { createMiddleware, ToolMessage } from 'langchain'
+import type { ThreadMode } from '../../shared/events'
+import { limitsOf, RUN_LIMITS } from '../../shared/limits'
 import { textOf } from './messages'
 
 /**
@@ -7,16 +9,6 @@ import { textOf } from './messages'
  * again. Each try costs a model call with a full window. This watches for the exact same call giving the exact same result, with
  * nothing changed in between, and first says so in the result, then refuses to run it again.
  */
-
-/** Calls that are meant to be repeated (polling, plan updates) or that change what the next call would give. */
-const REPEATABLE = new Set(['bash_output', 'bash_status', 'worker_status', 'write_todos', 'ask_user', 'exit_plan', 'task', 'browser_snapshot', 'browser_extract_text', 'browser_navigate', 'browser_click', 'browser_type', 'a2ui_show', 'memory_save', 'memory_forget'])
-/** A successful call of one of these changes the project, so what an earlier call returned may no longer be true. */
-const CHANGES_STATE = new Set(['write_file', 'edit_file', 'multi_edit', 'git_add', 'git_commit', 'git_switch', 'worker_merge', 'worker_discard', 'spawn_worker', 'bash_kill', 'write_docx', 'write_xlsx', 'office_replace', 'pptx_edit', 'xlsx_write', 'artifact_edit'])
-
-/** The same call and result this many times in a row: add a note to the result. */
-export const WARN_AT = 3
-/** This many times: the next identical call is refused. */
-export const REFUSE_AT = 5
 
 interface Seen {
   result: string
@@ -35,7 +27,9 @@ function stable(v: unknown): string {
 const WARNING = (n: number) => `[You have made this exact call ${n} times and got this exact result each time, with nothing changed in between. Doing it again will not help. Change something first (read different code, change the command, fix what the error says) or tell the user what is blocking you.]`
 const REFUSAL = (name: string, n: number) => `Refused: ${name} was called ${n} times with these exact arguments and returned the same result each time, and nothing has changed since. Do not run it again. Say what is blocking you, or take a different approach.`
 
-export function loopGuard() {
+/** Which calls are meant to be repeated, which ones change the project, and when to note and refuse: see `src/shared/limits.ts`. */
+export function loopGuard(mode: ThreadMode = 'code') {
+  const { warnAt, refuseAt } = RUN_LIMITS[mode]
   const chats = new Map<string, Map<string, Seen>>()
   return createMiddleware({
     name: 'loopGuard',
@@ -44,15 +38,16 @@ export function loopGuard() {
       const thread = String((request.runtime as { configurable?: { thread_id?: unknown } } | undefined)?.configurable?.thread_id ?? '')
       let seen = chats.get(thread)
       if (!seen) chats.set(thread, (seen = new Map()))
-      const key = REPEATABLE.has(name) ? '' : `${name}:${hash(stable(request.toolCall.args ?? {}))}`
+      const limits = limitsOf(name)
+      const key = limits.repeat === 'free' ? '' : `${name}:${hash(stable(request.toolCall.args ?? {}))}`
       if (key) {
         const before = seen.get(key)
-        if (before && before.count >= REFUSE_AT) return new ToolMessage({ content: REFUSAL(name, before.count), tool_call_id: request.toolCall.id ?? randomUUID(), name, status: 'error' })
+        if (before && refuseAt !== null && before.count >= refuseAt) return new ToolMessage({ content: REFUSAL(name, before.count), tool_call_id: request.toolCall.id ?? randomUUID(), name, status: 'error' })
       }
       const result = await handler(request)
       try {
         if (!(result instanceof ToolMessage)) return result
-        if (CHANGES_STATE.has(name) && result.status !== 'error' && !/^Error/.test(textOf(result.content))) {
+        if (limits.changes && result.status !== 'error' && !/^Error/.test(textOf(result.content))) {
           seen.clear()
           return result
         }
@@ -61,7 +56,8 @@ export function loopGuard() {
         const before = seen.get(key)
         const entry: Seen = before && before.result === text ? { result: text, count: before.count + 1 } : { result: text, count: 1 }
         seen.set(key, entry)
-        if (entry.count !== WARN_AT) return result
+        // With no refusal the note is all the guard has, so it repeats on every identical result from the threshold on.
+        if (refuseAt === null ? entry.count < warnAt : entry.count !== warnAt) return result
         return new ToolMessage({ content: `${textOf(result.content)}\n\n${WARNING(entry.count)}`, tool_call_id: result.tool_call_id, name: result.name, status: result.status })
       } catch {
         return result

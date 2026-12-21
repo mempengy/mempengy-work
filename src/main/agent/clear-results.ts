@@ -1,4 +1,5 @@
 import { ToolMessage } from 'langchain'
+import { limitsOf } from '../../shared/limits'
 import { textOf } from './messages'
 
 /**
@@ -9,9 +10,6 @@ import { textOf } from './messages'
  * It works on the copy of the history sent to the model. Nothing is removed from the saved chat, and every message stays in its
  * place (only its text becomes a short note), so the summarizer's positions still line up.
  */
-
-/** Tools whose output can be had again by calling them. Anything else (reports from helpers, answers to questions, plans) stays. */
-const RE_READABLE = new Set(['read_file', 'ls', 'glob', 'grep', 'search', 'find_files', 'symbols', 'definition', 'references', 'git_status', 'git_diff', 'git_log', 'git_show', 'git_blame', 'bash', 'bash_output', 'bash_status', 'run_checks', 'web_fetch', 'web_search', 'read_document', 'office_read', 'office_outline', 'office_find', 'browser_snapshot', 'browser_extract_text', 'artifact_read'])
 
 /** Start clearing once the history is this share of the window. Summarizing starts at 75%. */
 export const CLEAR_AT = 0.45
@@ -37,7 +35,7 @@ export function clearOldResults<M extends { content?: unknown; name?: string; st
   for (const i of tools.slice(0, cut)) {
     const m = out[i]
     const name = String(m.name ?? '')
-    if (!RE_READABLE.has(name)) continue
+    if (!limitsOf(name).rereadable) continue
     const text = textOf(m.content)
     if (text.length < MIN_CHARS || text.startsWith('[Earlier ')) continue
     out[i] = new ToolMessage({ content: clearedNote(name, text.length), tool_call_id: String(m.tool_call_id ?? ''), name, status: m.status === 'error' ? 'error' : 'success', ...(m.id ? { id: m.id } : {}) }) as unknown as M

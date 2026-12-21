@@ -12,9 +12,6 @@ import type { AskAnswer } from '../../shared/events'
  * Only the main agent's own calls are counted. Helpers (explorer, reviewer, researcher) run separately and are not.
  */
 
-/** About forty calls on a full 100k-token window. */
-export const RUN_TOKEN_BUDGET = 4_000_000
-
 export const CONTINUE = 'Keep going'
 export const STOP = 'Stop here'
 
@@ -48,7 +45,7 @@ export function tokensThisRun(messages: unknown[]): { used: number; runId: strin
 const millions = (n: number) => `${(n / 1_000_000).toFixed(1)} million`
 
 /** `budget` is the ceiling in tokens; each time the user says to carry on, it goes up by that much again. */
-export function runBudget(budget = RUN_TOKEN_BUDGET) {
+export function runBudget(budget: number) {
   // Where the ceiling stands for the run a chat is in. A new user message is a new run, which starts from the base again.
   const ceilings = new Map<string, { runId: string; at: number; stopped: boolean }>()
   return createMiddleware({

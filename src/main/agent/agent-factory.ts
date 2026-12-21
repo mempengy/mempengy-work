@@ -18,6 +18,7 @@ import { runNotes } from './run-notes'
 import { clearOldResults, CLEAR_AT, KEEP_RECENT, STEP } from './clear-results'
 import { loopGuard } from './loop-guard'
 import { deferTools, WORK_DEFERRED } from './tool-groups'
+import { RUN_LIMITS } from '../../shared/limits'
 import { runBudget } from './run-budget'
 import { countTokensApproximately } from 'langchain'
 import { diagnosticsMiddleware, type DiagnosticsDeps } from './diagnostics-middleware'
@@ -51,7 +52,7 @@ export interface AgentBlueprint {
   checkpointer: BaseCheckpointSaver
   /** Where summarized history and oversized tool results are kept: app data, never the user's workspace. */
   spillDir?: string
-  /** Tokens one run may use before it asks whether to go on. Defaults to `RUN_TOKEN_BUDGET`. */
+  /** Tokens one run may use before it asks whether to go on. Defaults to the chat type's ceiling in `RUN_LIMITS`; none for Work chats. */
   runBudget?: number
   /** Where user skills and plugins live, for the routes the agent reads them through. */
   userSkillsDir?: string
@@ -105,6 +106,7 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
   const compaction = summarizationFor(b.contextLimit)
   const extNames = b.externalTools.map((t) => t.name as string)
   const interruptOn = interruptFor(b.permission, extNames, b.sandbox, b.allowedCommands, mode, b.isPlanning)
+  const ceiling = b.runBudget ?? RUN_LIMITS[mode].tokens
   const prompt = mode === 'code' ? codingPrompt(b.sandbox, b.instructions) : systemPrompt(b.sandbox, b.instructions)
   const agent = createDeepAgent({
     model,
@@ -124,9 +126,9 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
       // Notes on the result of a call: ran unsandboxed, changed code not yet reviewed, too many lookups in a row.
       ...(mode === 'code' ? [runNotes()] : []),
       // The same call giving the same result again and again, with nothing changed: a note, then a refusal.
-      ...(mode === 'code' ? [loopGuard()] : []),
+      ...[loopGuard(mode)],
       // A long run asks before it goes past its token ceiling.
-      ...(mode === 'code' ? [runBudget(b.runBudget)] : []),
+      ...(ceiling ? [runBudget(ceiling)] : []),
       // createDeepAgent does not add this itself (deepagents 1.17.3 only does for Codex profiles), so write_todos needs it here.
       todoListMiddleware(),
       // Code chats can be put in plan mode: the guard refuses changes while the chat's flag is on.

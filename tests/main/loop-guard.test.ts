@@ -1,7 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { ToolMessage } from '@langchain/core/messages'
-import { loopGuard, REFUSE_AT, WARN_AT } from '../../src/main/agent/loop-guard'
+import { loopGuard } from '../../src/main/agent/loop-guard'
+import { RUN_LIMITS } from '../../src/shared/limits'
+
+const WARN_AT = RUN_LIMITS.code.warnAt
+const REFUSE_AT = RUN_LIMITS.code.refuseAt as number
 
 type Handler = (request: unknown) => Promise<unknown>
 const guard = loopGuard() as unknown as { wrapToolCall: (request: unknown, handler: Handler) => Promise<ToolMessage> }
@@ -66,4 +70,33 @@ test('argument order does not matter, other arguments are other calls, other cha
 test('polling and plan updates may repeat', async () => {
   const d = drive('f')
   for (let i = 0; i < REFUSE_AT + 3; i++) assert.equal(text(await d.call('bash_output', { job_id: 1 }, 'running')), 'running')
+})
+
+/** A guard for a work chat, driven the same way. */
+function driveWork(thread: string) {
+  const g = loopGuard('work') as unknown as { wrapToolCall: (request: unknown, handler: Handler) => Promise<ToolMessage> }
+  let n = 0
+  return (name: string, args: object, result: string, status: 'success' | 'error' = 'success') =>
+    g.wrapToolCall({ toolCall: { name, args, id: `w${n}` }, runtime: { configurable: { thread_id: thread } } }, async () => new ToolMessage({ content: result, tool_call_id: `w${n++}`, name, status }))
+}
+
+test('in a work chat the note comes at the third identical result and on every one after, and nothing is ever refused', async () => {
+  const call = driveWork('w1')
+  assert.equal(RUN_LIMITS.work.refuseAt, null)
+  for (let i = 1; i < WARN_AT; i++) assert.equal(text(await call('artifact_read', { id: 1 }, 'same text')), 'same text')
+  for (let i = WARN_AT; i <= 12; i++) assert.match(text(await call('artifact_read', { id: 1 }, 'same text')), /same text[\s\S]*exact call \d+ times/)
+})
+
+test('in a work chat an edit to a document starts the count over, and a failing one does not', async () => {
+  const call = driveWork('w2')
+  for (let i = 0; i < 2; i++) await call('office_read', { path: 'a.docx' }, 'text')
+  await call('office_replace', { path: 'a.docx', find: 'x', replace: 'y' }, 'Replaced 1')
+  for (let i = 0; i < 2; i++) assert.equal(text(await call('office_read', { path: 'a.docx' }, 'text')), 'text')
+  for (let i = 1; i < WARN_AT; i++) await call('office_replace', { path: 'a.docx', find: 'q', replace: 'z' }, 'Error: no match', 'error')
+  assert.match(text(await call('office_replace', { path: 'a.docx', find: 'q', replace: 'z' }, 'Error: no match', 'error')), /exact call 3 times/)
+})
+
+test('in a work chat, browsing and plan updates are never flagged', async () => {
+  const call = driveWork('w3')
+  for (const name of ['browser_snapshot', 'browser_click', 'browser_list_tabs', 'write_todos']) for (let i = 0; i < 10; i++) assert.equal(text(await call(name, { a: 1 }, 'same')), 'same', name)
 })
