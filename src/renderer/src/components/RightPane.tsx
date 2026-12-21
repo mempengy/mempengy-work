@@ -100,7 +100,7 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
 
   return (
     <div
-      class={cn('relative shrink-0 border-l bg-card', overlayMode() && 'fixed inset-y-0 right-0 z-40', overlayMode() && open && 'shadow-2xl', !dragging.value && 'transition-[width,opacity,border-color] duration-[400ms] ease-[var(--ease)]')}
+      class={cn('relative shrink-0 border-l bg-card', overlayMode() && 'fixed inset-y-0 right-0 z-40', overlayMode() && open && 'shadow-popover', !dragging.value && 'transition-[width,opacity,border-color] duration-[400ms] ease-[var(--ease)]')}
       style={{ width: open ? w : 0, opacity: open ? 1 : 0, borderLeftWidth: open ? 1 : 0 }}
     >
       {open && <ResizeHandle edge="left" onDrag={(x) => (paneW.value = clamp(vw.value - x, PANE.min, paneMaxW()))} onReset={() => (paneW.value = PANE.def)} />}

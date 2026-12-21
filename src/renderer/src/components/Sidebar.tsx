@@ -66,8 +66,10 @@ function TaskRow({ t, projects, workspaces, wsIds, depth = 0, parentTitle }: { t
       tabIndex={0}
       onClick={() => void selectThread(t.id)}
       class={cn(
-        'group flex min-h-8 w-full cursor-default items-center gap-2 rounded-md px-2 py-1 text-left transition-colors',
-        active ? 'bg-accent text-foreground' : 'text-muted-foreground hover:bg-accent/60'
+        'group relative flex min-h-8 w-full cursor-default items-center gap-2 rounded-md px-2.5 py-1 text-left transition-colors',
+        active
+          ? 'bg-card font-medium text-foreground shadow-card before:absolute before:inset-y-1.5 before:left-0 before:w-[2.5px] before:rounded-full before:bg-primary dark:bg-accent dark:shadow-none'
+          : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'
       )}
     >
       {t.parentId && (

@@ -387,7 +387,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
         {pendingAsk && <AskPanel key={pendingAsk.callId} b={pendingAsk} />}
         <div
           data-attach-zone
-          class={cn('@container relative mx-auto max-w-3xl rounded-2xl border bg-card shadow-composer transition-[border-color,box-shadow] duration-200 focus-within:border-foreground/20 focus-within:shadow-[var(--shadow-composer),0_0_0_3px_oklch(0.54_0.17_256/0.09)] dark:focus-within:border-white/20 dark:focus-within:shadow-[var(--shadow-composer),0_0_0_3px_oklch(0.7_0.15_250/0.12)]', over && 'border-primary ring-2 ring-primary/30')}
+          class={cn('@container relative mx-auto max-w-3xl rounded-2xl border bg-card shadow-composer transition-[border-color,box-shadow] duration-200 focus-within:border-primary/40 focus-within:shadow-[var(--shadow-composer),0_0_0_3px_color-mix(in_oklch,var(--primary)_10%,transparent)] dark:focus-within:border-primary/45 dark:focus-within:shadow-[var(--shadow-composer),0_0_0_3px_color-mix(in_oklch,var(--primary)_14%,transparent)]', over && 'border-primary ring-2 ring-primary/30')}
           onDragOver={(e) => {
             if (!e.dataTransfer?.types.includes('Files')) return
             e.preventDefault()

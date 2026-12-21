@@ -1,4 +1,5 @@
 import { signal } from '@preact/signals'
+import hljs from 'highlight.js/lib/common'
 import { Check, Copy } from 'lucide-preact'
 import type { ComponentChildren, JSX } from 'preact'
 import { memo } from 'preact/compat'
@@ -32,12 +33,41 @@ function useIsDark() {
   return darkSignal.value
 }
 
-function PreBlock({ code, children, ...p }: JSX.IntrinsicElements['pre'] & { code: string; children?: ComponentChildren }) {
+function PreBlock({ code, lang, children, ...p }: JSX.IntrinsicElements['pre'] & { code: string; lang?: string; children?: ComponentChildren }) {
   const [copied, setCopied] = useState(false)
+  const highlighted = useMemo(() => {
+    if (!lang || !hljs.getLanguage(lang)) return null
+    try {
+      return hljs.highlight(code, { language: lang, ignoreIllegals: true }).value
+    } catch {
+      return null
+    }
+  }, [code, lang])
   const copy = () => {
     void navigator.clipboard?.writeText(code)
     setCopied(true)
     setTimeout(() => setCopied(false), 1500)
+  }
+  if (lang) {
+    return (
+      <div class="my-3 overflow-hidden rounded-md border bg-muted/50">
+        <div class="flex items-center justify-between border-b border-border/70 bg-muted/60 px-3 py-1.5 text-[11px] text-muted-foreground">
+          <span class="font-mono">{lang}</span>
+          <button
+            type="button"
+            aria-label={copied ? 'Copied' : 'Copy code'}
+            onClick={copy}
+            class="press flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+          >
+            {copied ? <Check size={11} class="text-success" /> : <Copy size={11} />}
+            <span>{copied ? 'Copied' : 'Copy'}</span>
+          </button>
+        </div>
+        <pre {...p} class="!m-0 !rounded-none !border-0 !bg-transparent">
+          {highlighted ? <code class="hljs" dangerouslySetInnerHTML={{ __html: highlighted }} /> : children}
+        </pre>
+      </div>
+    )
   }
   return (
     <div class="group/code relative my-3">
@@ -48,7 +78,7 @@ function PreBlock({ code, children, ...p }: JSX.IntrinsicElements['pre'] & { cod
         type="button"
         aria-label={copied ? 'Copied' : 'Copy code'}
         onClick={copy}
-        class="absolute right-2 top-2 grid size-6 place-items-center rounded-sm border bg-card/90 text-muted-foreground opacity-0 shadow-card transition-all hover:bg-accent hover:text-foreground group-hover/code:opacity-100 focus-visible:opacity-100"
+        class="press absolute right-2 top-2 grid size-6 place-items-center rounded-sm border bg-card/90 text-muted-foreground opacity-0 shadow-card transition-[opacity,background-color,color,transform] hover:bg-accent hover:text-foreground group-hover/code:opacity-100 focus-visible:opacity-100"
       >
         {copied ? <Check size={12} class="text-success" /> : <Copy size={12} />}
       </button>
@@ -74,9 +104,10 @@ const makeComponents = (dark: boolean, live: boolean) => ({
   pre: ({ node, children, ...p }: any) => {
     const codeNode = node?.children?.[0]
     const cls = codeNode?.properties?.className
-    const hasLang = (lang: string) => (Array.isArray(cls) ? cls.includes(`language-${lang}`) : typeof cls === 'string' && cls.includes(`language-${lang}`))
+    const clsList = Array.isArray(cls) ? cls.map(String) : typeof cls === 'string' ? cls.split(/\s+/) : []
+    const lang = clsList.find((c) => c.startsWith('language-'))?.slice('language-'.length)
     const raw = String(codeNode?.children?.[0]?.value ?? textFromChildren(children)).replace(/\n$/, '')
-    if (hasLang('mermaid')) {
+    if (lang === 'mermaid') {
       if (!live) return <MermaidDiagram code={raw} dark={dark} />
       return (
         <div class="my-3 overflow-hidden rounded-md border bg-card">
@@ -87,7 +118,7 @@ const makeComponents = (dark: boolean, live: boolean) => ({
         </div>
       )
     }
-    return <PreBlock code={raw} {...p}>{children}</PreBlock>
+    return <PreBlock code={raw} lang={lang} {...p}>{children}</PreBlock>
   }
 })
 

@@ -10,8 +10,8 @@ import { Button } from './button'
 export function DialogFrame({ class: cls, children, ...props }: { class?: string; children: ComponentChildren; 'aria-describedby'?: string }) {
   return (
     <D.Portal>
-      <D.Overlay class="fixed inset-0 z-40 bg-black/40 backdrop-blur-[2px] data-[state=open]:animate-[fade-in_0.2s_var(--ease)]" />
-      <D.Content {...props} class={cn('fixed left-1/2 top-1/2 z-50 flex max-h-[86vh] w-[640px] max-w-[92vw] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-2xl outline-none data-[state=open]:animate-[fade-up_0.28s_var(--ease)]', cls)}>
+      <D.Overlay class="fixed inset-0 z-40 bg-black/40 backdrop-blur-[2px] data-[state=open]:animate-[fade-in_0.18s_var(--ease)] data-[state=closed]:animate-[fade-out_0.14s_ease-in]" />
+      <D.Content {...props} class={cn('fixed left-1/2 top-1/2 z-50 flex max-h-[86vh] w-[640px] max-w-[92vw] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-popover outline-none data-[state=open]:animate-[dialog-in_0.2s_var(--ease)] data-[state=closed]:animate-[dialog-out_0.14s_ease-in]', cls)}>
         {children}
       </D.Content>
     </D.Portal>
