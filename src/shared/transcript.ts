@@ -2,6 +2,7 @@ import type { Attachment } from './attachments'
 import type { AskAnswer, AskQuestion } from './events'
 import type { AgentEvent, Decision, TurnChanges } from './events'
 import type { Queue } from './queue'
+import type { Shown } from './shown'
 import { assertNever } from './assert-never'
 import type { ThreadItem } from './ipc'
 
@@ -18,6 +19,7 @@ export type Block =
   | { id: number; kind: 'ask'; callId: string; questions: AskQuestion[]; answers?: AskAnswer[] | null; status: 'pending' | 'answered' | 'skipped' }
   | { id: number; kind: 'thought'; text: string; streaming: boolean; startedAt: number; ms?: number }
   | { id: number; kind: 'a2ui'; surface: string }
+  | { id: number; kind: 'show'; shown: Shown }
   | { id: number; kind: 'compacted'; summary?: string; streaming?: boolean; startedAt?: number }
   | ({ id: number; kind: 'changes' } & TurnChanges)
   | { id: number; kind: 'error'; message: string }
@@ -129,7 +131,7 @@ const eachSub = (s: TState, f: (sub: TState) => TState) => {
  */
 export function applyEvent(prev: TState, ev: AgentEvent, at: number = Date.now()): TState {
   // A sub-agent's work is kept in its own transcript, shown on demand, not in the conversation.
-  if ((ev.type === 'token' || ev.type === 'thought' || ev.type === 'tool_start' || ev.type === 'tool_end' || ev.type === 'todos' || ev.type === 'a2ui') && ev.ns?.length) {
+  if ((ev.type === 'token' || ev.type === 'thought' || ev.type === 'tool_start' || ev.type === 'tool_end' || ev.type === 'todos' || ev.type === 'a2ui' || ev.type === 'show') && ev.ns?.length) {
     const key = delegationOf(prev, ev)
     if (!key) return prev
     const inner = prev.subs?.[key] ?? emptyState()
@@ -229,6 +231,11 @@ export function applyEvent(prev: TState, ev: AgentEvent, at: number = Date.now()
     case 'a2ui': {
       closeText(s, at)
       s.blocks.push({ id: id(), kind: 'a2ui', surface: ev.surface })
+      break
+    }
+    case 'show': {
+      closeText(s, at)
+      s.blocks.push({ id: id(), kind: 'show', shown: ev.show })
       break
     }
     case 'interrupt': {

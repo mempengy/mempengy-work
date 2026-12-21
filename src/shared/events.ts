@@ -1,3 +1,4 @@
+import type { Shown } from './shown'
 // One event union shared by main and renderer. The UI only ever sees these.
 export type ToolCall = { id: string; name: string; args: Record<string, unknown> }
 
@@ -17,6 +18,7 @@ export type AgentEvent =
   | { type: 'compacted'; summary?: string; checkpointId?: string | null } // older messages were summarized to make room (manual compacts record the pre-compaction checkpoint)
   | { type: 'todos'; ns?: string[]; task?: string; todos: { content: string; status: 'pending' | 'in_progress' | 'completed' }[] }
   | { type: 'a2ui'; ns?: string[]; task?: string; surface: string } // a validated visual surface shown in chat
+  | { type: 'show'; ns?: string[]; task?: string; show: Shown } // a picture or pre-built page shown in chat
   | { type: 'ask'; callId: string; questions: AskQuestion[] } // the agent is waiting for the user's choices
   | { type: 'answered'; callId: string; answers: AskAnswer[] | null } // null: the user skipped
   | { type: 'interrupt'; requests: { call: ToolCall; allowed: string[]; description?: string }[] }

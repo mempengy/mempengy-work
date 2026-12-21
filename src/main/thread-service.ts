@@ -25,6 +25,8 @@ export interface ThreadDeps {
   comments: Pick<CommentStore, 'copyThread'>
   /** Closes the chat's browser tabs. The browser may not exist yet. */
   closeBrowserTabs: (threadId: string) => void
+  /** Removes shown pictures and pages no chat refers to any more. */
+  pruneShown?: () => void
   /** The chats of the background workers this chat started. They go with it. */
   workerChats?: (threadId: string) => string[]
   /** The chat is being removed: clean up anything outside the database that belongs to it (a worker's worktree). */
@@ -62,6 +64,7 @@ export class ThreadService {
     this.d.closeBrowserTabs(id)
     sessions.drop(id)
     threads.delete(id)
+    this.d.pruneShown?.()
   }
 
   /** The files a rewind to this message would put back: only those the chat changed from there on. */

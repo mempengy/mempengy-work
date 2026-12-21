@@ -86,6 +86,8 @@ export const TOOLS: Record<string, Entry> = {
   flow_update: t('internal'),
   html_create: t('internal'),
   html_update: t('internal'),
+  show_image: t('internal'),
+  show_frame: t('internal'),
   office_create: t('internal'),
   office_find: t('internal'),
   office_outline: t('internal'),

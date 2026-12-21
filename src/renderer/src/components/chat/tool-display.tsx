@@ -66,6 +66,8 @@ export const WORDS: Record<string, [string, string, ((a: (k: string) => string) 
   flow_update: ['Updated the flow', 'Updating the flow'],
   a2ui_create: ['Created visual “{x}”', 'Creating visual “{x}”', (a) => a('title')],
   a2ui_update: ['Updated the visual', 'Updating the visual'],
+  show_image: ['Showed a picture', 'Showing a picture'],
+  show_frame: ['Showed “{x}”', 'Showing “{x}”', (a) => a('title')],
   html_create: ['Created canvas “{x}”', 'Creating canvas “{x}”', (a) => a('title')],
   html_update: ['Updated the canvas', 'Updating the canvas'],
   office_create: ['Created “{x}”', 'Creating “{x}”', (a) => a('title')],

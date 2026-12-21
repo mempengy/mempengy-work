@@ -1,0 +1,18 @@
+/** A picture or a pre-built page the agent put in its reply. The files are served from `pengy-frame://<id>/`. */
+export interface Shown {
+  id: string
+  kind: 'image' | 'page'
+  title: string
+  /** The picture, or the page's HTML file, relative to the id's root. */
+  entry: string
+  /** A page's fixed height in px. Without one the page sizes the frame itself. */
+  height?: number
+  caption?: string
+}
+
+export const FRAME_SCHEME = 'pengy-frame'
+export const FRAME_HEIGHT = { min: 120, start: 360, max: 720 }
+
+export const shownUrl = (s: Pick<Shown, 'id' | 'entry'>): string => `${FRAME_SCHEME}://${s.id}/${s.entry.split('/').map(encodeURIComponent).join('/')}`
+
+export const clampHeight = (h: number): number => Math.min(FRAME_HEIGHT.max, Math.max(FRAME_HEIGHT.min, Math.round(h)))

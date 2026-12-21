@@ -7,7 +7,7 @@ import type { Attachment } from '../shared/attachments'
 import type { Queue } from '../shared/queue'
 import { HIT_END, HIT_START } from '../shared/search'
 import type { ContentHit, SideChatInfo, SideChatSource, ThreadItem, ThreadRow } from '../shared/ipc'
-import { and, asc, desc, eq, gte, lt, notExists, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, like, gte, lt, notExists, sql } from 'drizzle-orm'
 import { migrateDatabase, orm } from './migrations'
 import { items, sideChats, threadMeta, threads } from './schema'
 import type { TurnRecord } from './snapshots'
@@ -168,6 +168,11 @@ export class ThreadStore {
   delete(id: string) {
     this.pending.delete(id)
     this.orm.delete(threads).where(eq(threads.id, id)).run()
+  }
+
+  /** Whether any saved transcript still refers to this shown item. */
+  mentions(shownId: string): boolean {
+    return !!this.orm.select({ id: items.id }).from(items).where(like(items.json, `%${shownId}%`)).limit(1).get()
   }
 
   private touch(id: string) {

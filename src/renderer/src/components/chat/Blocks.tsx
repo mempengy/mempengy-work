@@ -6,6 +6,7 @@ import { groupBlocks, isGroupable, isItemLive, type Item } from '@/groups'
 import type { Block, Status, TState } from '../../../../shared/transcript'
 import { assertNever } from '../../../../shared/assert-never'
 import { A2UISurfaceView } from '../A2UISurfaceView'
+import { ShownBlock } from './ShownBlock'
 import { ActivityGroup, ToolCard } from './tool-display'
 import { AskSummary } from './ask'
 import { ApprovalCard } from './approval'
@@ -47,6 +48,8 @@ function BlockContent({ b, status, livePlan, threadId, sideChatIndex, actions }:
       return <ThoughtBlock b={b} />
     case 'a2ui':
       return <A2UISurfaceView code={b.surface} className="overflow-auto rounded-lg border bg-card p-4" />
+    case 'show':
+      return <ShownBlock shown={b.shown} />
     case 'compacted':
       return <CompactNote b={b} />
     case 'ask':
@@ -105,6 +108,8 @@ const estimateRowHeight = (it: Item): number => {
       return 140
     case 'a2ui':
       return 220
+    case 'show':
+      return it.b.shown.height ?? 360
     default:
       return assertNever(it.b)
   }

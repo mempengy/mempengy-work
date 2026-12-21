@@ -90,6 +90,8 @@ export const LIMITS: Record<string, Limits> = {
   a2ui_create: edits(),
   a2ui_update: edits(),
   a2ui_show: free(),
+  show_image: free(),
+  show_frame: free(),
   flow_create: edits(),
   flow_update: edits(),
   html_create: edits(),

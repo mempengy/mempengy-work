@@ -173,6 +173,9 @@ export class StreamNormalizer {
     const thumbnail = m.name?.startsWith('computer_') ? m.artifact?.thumbnail : undefined
     const image = typeof thumbnail === 'string' && thumbnail.startsWith('data:image/') ? { image: thumbnail } : {}
     this.o.emit({ type: 'tool_end', ns, ...this.origin(ns), id: m.tool_call_id, name: m.name, output: out, error: m.status === 'error', ...image })
+    // show_image and show_frame put what to draw beside their reply.
+    const show = m.name?.startsWith('show_') ? m.artifact?.show : undefined
+    if (show) this.o.emit({ type: 'show', ...(ns.length ? { ns, ...this.origin(ns) } : {}), show })
     const vis = this.visuals.get(m.tool_call_id)
     if (!vis) return
     this.visuals.delete(m.tool_call_id)
