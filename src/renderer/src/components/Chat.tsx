@@ -643,7 +643,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
         </div>
       </header>
       {huddle.value && huddle.value.status !== 'ended' && curThread && <HuddleRoster threadId={curThread.id} info={huddle.value} onOpenMember={(m) => openTab(curThread.id, { kind: 'sideChat', id: m.threadId, title: m.name })} />}
-      {id && <HuddleDialog open={huddleDialog.value !== null} threadId={id} start={huddleDialog.value ?? undefined} onClose={() => (huddleDialog.value = null)} />}
+      <HuddleDialog open={huddleDialog.value !== null} threadId={id} start={huddleDialog.value ?? undefined} onClose={() => (huddleDialog.value = null)} />
 
       <QuoteOnSelect root={scroller} onAdd={() => input.current?.focus()} />
       {empty ? (
@@ -733,6 +733,12 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
             </div>
 
             <Setup class="mt-3 mb-0 w-full max-w-2xl" />
+
+            {id === null && (
+              <button type="button" class="enter mt-3 text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline" style={{ '--d': '120ms' }} onClick={() => (huddleDialog.value = { draft: true })}>
+                Start with a huddle
+              </button>
+            )}
 
             <div class="mt-4 grid w-full grid-cols-1 gap-2 sm:grid-cols-3">
               {SUGGESTIONS[appMode.value].map((s, idx) => (
