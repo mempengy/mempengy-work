@@ -6,6 +6,13 @@ import { colorOf } from '../../hat-colors'
 import { personaName } from '../../state'
 import { MemberAvatar } from './MemberAvatar'
 
+/** A member's penguin, small, for a label in the editor or in a claim. Empty for the user and the assistant. */
+export function ActorMark({ actor, size = 14 }: { actor: Actor; size?: number }) {
+  if (!memberIdOf(actor)) return null
+  const look = memberLook(actor)
+  return <MemberAvatar initials={look.initials} color={look.color} size={size} avatar={look.avatar} />
+}
+
 /** The initials for a name: its first letter and the first letter of the next word, or the first two letters. */
 export const initialsOf = (name: string): string => {
   const words = name.trim().split(/\s+/).filter(Boolean)

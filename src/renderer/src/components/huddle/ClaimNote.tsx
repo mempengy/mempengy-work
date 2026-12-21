@@ -1,5 +1,5 @@
 import { huddle } from '../../huddle-state'
-import { memberLook } from './HuddleMessages'
+import { ActorMark, memberLook } from './HuddleMessages'
 
 /** What a claim's part reads as to the user: a heading's text, "slide 3", a range, a node, or the whole page. */
 export const partLabel = (part: string): string => {
@@ -21,6 +21,7 @@ export function ClaimNote({ artifactId, class: cls }: { artifactId: number; clas
         const who = memberLook(c.actor)
         return (
           <span key={`${c.part}:${c.actor}`} class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium text-white" style={{ background: who.color }}>
+            <ActorMark actor={c.actor} size={16} />
             {who.name} is editing {partLabel(c.part)}
           </span>
         )

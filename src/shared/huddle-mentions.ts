@@ -68,10 +68,11 @@ export function applyItem(draft: string, item: MentionItem): string {
 
 /** The experts a message names with @. Names match hats in any case; a name that is no expert is left out. */
 export function mentionedHats(text: string, hats: Hat[]): Hat[] {
+  // A name can have spaces (the user's own experts do), so each expert's name is looked for in full, longest first.
   const out: Hat[] = []
-  for (const m of text.matchAll(/@([A-Za-z][\w-]*)/g)) {
-    const hat = hats.find((h) => h.name.toLowerCase() === m[1].toLowerCase())
-    if (hat && !out.includes(hat)) out.push(hat)
+  for (const h of [...hats].sort((a, b) => b.name.length - a.name.length)) {
+    const name = h.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    if (new RegExp(`(^|[^\\w-])@${name}(?![\\w-])`, 'i').test(text) && !out.includes(h)) out.push(h)
   }
   return out
 }

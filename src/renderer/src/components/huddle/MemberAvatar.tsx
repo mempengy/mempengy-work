@@ -2,7 +2,8 @@ import { PenguinAvatar } from './PenguinAvatar'
 
 /** A member's circle: its initials on a light tint of its colour, with a border in that colour, or its penguin when it has one and is shown large enough. While it works, a dashed ring goes round it. */
 export function MemberAvatar({ initials, color, size = 28, working = false, avatar }: { initials: string; color: string; size?: number; working?: boolean; avatar?: { headwear: string; outfit: string } }) {
-  if (avatar && size >= 22) {
+  // Small labels (14 px and up) get the penguin too, so every place that shows a member shows it.
+  if (avatar && size >= 14) {
     return (
       <span class="relative inline-flex shrink-0 rounded-full" aria-label={working ? `${initials}, working` : initials}>
         <PenguinAvatar color={color} headwear={avatar.headwear} outfit={avatar.outfit} size={size} />

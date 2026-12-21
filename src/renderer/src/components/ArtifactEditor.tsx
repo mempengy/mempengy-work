@@ -27,6 +27,7 @@ import type { Artifact, ArtifactVersion } from '../../../shared/ipc'
 import { api } from '@/api'
 import { useAnimatedPresence } from './ui/motion'
 import { ClaimNote } from './huddle/ClaimNote'
+import { ActorMark } from './huddle/HuddleMessages'
 
 const editorDark = signal(false)
 
@@ -569,6 +570,7 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
               {s.first && (
                 <span class="absolute right-0 top-0 flex -translate-y-1/2 items-center gap-0.5 rounded px-1.5 text-[10px] font-medium leading-4 text-white" style={{ background: actorColor(who) }}>
                   {who === 'persona' && <Sparkles size={9} aria-hidden />}
+                  <ActorMark actor={who} size={14} />
                   {actorName(who)}
                 </span>
               )}
@@ -583,6 +585,7 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
           onClick={() => body.current?.querySelector<HTMLElement>(`[data-id="${away.id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })}
         >
           {who === 'persona' && <Sparkles size={11} aria-hidden />}
+          <ActorMark actor={who} size={16} />
           {actorName(who)} edited {away.below ? 'below ↓' : 'above ↑'}
         </button>
       )}
@@ -612,7 +615,7 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
                 }}
               >
                 <span>Version {v.version}</span>
-                <span class="text-muted-foreground">{actorName(v.actor)} · {ago(v.at)}</span>
+                <span class="flex items-center gap-1 text-muted-foreground"><ActorMark actor={v.actor} size={14} />{actorName(v.actor)} · {ago(v.at)}</span>
               </button>
             ))}
           </div>

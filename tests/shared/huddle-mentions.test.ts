@@ -45,3 +45,14 @@ test('a saved team is one menu item, and choosing it writes each expert name', a
   assert.equal(team.name, 'Launch')
   assert.equal(applyItem('Review this @la', team), 'Review this @Critic @Legal ')
 })
+
+test('an expert whose name has spaces is found in full, and a prefix of a name is not', async () => {
+  const { mentionedHats } = await import('../../src/shared/huddle-mentions')
+  const hats = [
+    { id: 'custom-1', name: 'Brand Voice', initials: 'BV', color: 4, short: '', prompt: '' },
+    { id: 'legal', name: 'Legal', initials: 'L', color: 4, short: '', prompt: '' }
+  ] as never[]
+  assert.deepEqual(mentionedHats('Check it @Brand Voice please', hats).map((h) => h.id), ['custom-1'])
+  assert.deepEqual(mentionedHats('@Brand please', hats), [], 'a partial name is not a mention')
+  assert.deepEqual(mentionedHats('ask @legal and @Brand Voice', hats).map((h) => h.id).sort(), ['custom-1', 'legal'])
+})
