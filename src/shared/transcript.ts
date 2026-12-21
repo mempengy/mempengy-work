@@ -299,6 +299,7 @@ export function applyEvent(prev: TState, ev: AgentEvent, at: number = Date.now()
       s.status = 'error'
       break
     case 'artifact_draft': // shown in the artifact editor, not in the transcript
+    case 'artifact_changed': // the artifact editor refreshes, not the transcript
     case 'title': // saved on the thread, not a transcript block
       break
     default:

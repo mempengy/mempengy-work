@@ -89,7 +89,7 @@ function react(id: string, ev: import('../../shared/events').AgentEvent) {
   // Approving the plan turns plan mode off in the main process, mid-run: fetch the chat list so the Plan toggle shows it at once, not at the end of the run.
   if (ev.type === 'tool_end' && ev.name === 'exit_plan') void refreshThreads()
   if (ev.type === 'tool_end' || ev.type === 'run_end') filesTick.value++
-  if ((ev.type === 'tool_end' && /^(artifact_|a2ui_|flow_|html_|office_|pptx_|xlsx_)/.test(ev.name)) || ev.type === 'run_end') artifactTick.value++
+  if ((ev.type === 'tool_end' && /^(artifact_|a2ui_|flow_|html_|office_|pptx_|xlsx_)/.test(ev.name)) || ev.type === 'run_end' || ev.type === 'artifact_changed') artifactTick.value++
   // A Word file the agent just wrote to the workspace opens in the pane. (Office artifacts open through the document list.)
   if (ev.type === 'tool_end' && !ev.error && ev.name === 'write_docx') {
     const m = /^Wrote (\S+\.docx)/.exec(ev.output)

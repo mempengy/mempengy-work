@@ -255,6 +255,8 @@ app.whenReady().then(async () => {
 
   const sessions = new SessionStore(threads)
   sessions.recover() // runs cut short by the last quit end as stopped before any window looks
+  // Every change to a document or file tells the window, so an open editor shows what an agent (or a huddle member) wrote.
+  artifacts.onChange = (t, artifactId, version, actor) => sessions.emit(t, { type: 'artifact_changed', artifactId, version, actor })
   // What an agent is built from changes only when one of these says so (the rest is part of its cache key).
   for (const store of [settings, mcp, plugins, skills]) store.changed.on(() => agent.invalidate())
 

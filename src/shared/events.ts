@@ -1,4 +1,5 @@
 import type { Shown } from './shown'
+import type { Actor } from './actor'
 // One event union shared by main and renderer. The UI only ever sees these.
 export type ToolCall = { id: string; name: string; args: Record<string, unknown> }
 
@@ -10,6 +11,7 @@ export type AgentEvent =
   | { type: 'tool_start'; ns: string[]; task?: string; call: ToolCall }
   | { type: 'tool_end'; ns: string[]; task?: string; id: string; name: string; output: string; error?: boolean; image?: string }
   | { type: 'artifact_draft'; artifactId?: number; heading: string; markdown: string } // a section being written, before the tool call completes; not persisted
+  | { type: 'artifact_changed'; artifactId: number; version: number; actor: Actor } // a document or file changed; the window refreshes (not persisted)
   | { type: 'usage'; input: number; limit: number } // tokens sent on the latest model call, and the model's window
   | { type: 'title'; title: string } // the thread got a written title (not saved)
   | { type: 'thought'; ns: string[]; task?: string; text: string } // the model's reasoning, as it streams

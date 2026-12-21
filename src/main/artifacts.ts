@@ -39,8 +39,14 @@ const toBytes = (b: Uint8Array | null | undefined): Uint8Array | null => (b ? ne
  */
 export class ArtifactStore {
   private orm
+  /** Set by the app: told after each change to a chat's documents or files, with the chat, the artifact, its new version and who changed it. */
+  onChange?: (threadId: string, artifactId: number, version: number, actor: Actor) => void
   constructor(db: DatabaseSync) {
     this.orm = orm(db)
+  }
+
+  private changed(threadId: string, artifactId: number, version: number, actor: Actor) {
+    this.onChange?.(threadId, artifactId, version, actor)
   }
 
   list(threadId: string): ArtifactSummary[] {
@@ -88,7 +94,9 @@ export class ArtifactStore {
     const name = title.trim() || (kind === 'doc' ? headingOf(markdown) : undefined) || 'Untitled'
     const same = this.list(threadId).find((d) => d.kind === kind && d.title.toLowerCase() === name.toLowerCase())
     if (same) return this.write(threadId, same.id, same.title, markdown, kind, opts)
-    const r = this.orm.insert(artifacts).values({ threadId, title: name, markdown, version: 1, updatedAt: Date.now(), kind, actor: opts.actor ?? 'persona' }).returning({ id: artifacts.id }).get()
+    const actor = opts.actor ?? 'persona'
+    const r = this.orm.insert(artifacts).values({ threadId, title: name, markdown, version: 1, updatedAt: Date.now(), kind, actor }).returning({ id: artifacts.id }).get()
+    this.changed(threadId, r.id, 1, actor)
     return this.need(threadId, r.id)
   }
 
@@ -101,6 +109,7 @@ export class ArtifactStore {
     const nextKind = kind ?? cur.kind
     const next = { kind: nextKind, title: title?.trim() || (nextKind === 'doc' ? headingOf(markdown) : undefined) || cur.title, version: cur.version + 1, updatedAt: Date.now(), actor: opts.actor ?? 'persona' }
     this.orm.update(artifacts).set({ title: next.title, markdown, version: next.version, updatedAt: next.updatedAt, userEdited: 0, kind: next.kind, actor: next.actor }).where(eq(artifacts.id, cur.id)).run()
+    this.changed(threadId, cur.id, next.version, next.actor)
     return { ...cur, ...next, markdown }
   }
 
@@ -143,6 +152,7 @@ export class ArtifactStore {
     if (fresh) this.snapshot(cur)
     const h = cur.kind === 'doc' ? headingOf(markdown) : undefined
     this.orm.update(artifacts).set({ markdown, title: h ?? cur.title, updatedAt: Date.now(), userEdited: 1, actor: 'user' }).where(eq(artifacts.id, cur.id)).run()
+    this.changed(threadId, cur.id, cur.version, 'user')
     return this.get(threadId, docId)
   }
 
@@ -160,7 +170,9 @@ export class ArtifactStore {
     const name = title.trim() || 'Untitled'
     const same = this.list(threadId).find((d) => d.kind === 'office' && d.format === format && d.title.toLowerCase() === name.toLowerCase())
     if (same) return this.writeOffice(threadId, same.id, bytes, markdown, undefined, opts)
-    const r = this.orm.insert(artifacts).values({ threadId, title: name, markdown, version: 1, updatedAt: Date.now(), kind: 'office', format, bytes: Buffer.from(bytes), actor: opts.actor ?? 'persona' }).returning({ id: artifacts.id }).get()
+    const actor = opts.actor ?? 'persona'
+    const r = this.orm.insert(artifacts).values({ threadId, title: name, markdown, version: 1, updatedAt: Date.now(), kind: 'office', format, bytes: Buffer.from(bytes), actor }).returning({ id: artifacts.id }).get()
+    this.changed(threadId, r.id, 1, actor)
     return this.need(threadId, r.id)
   }
 
@@ -205,6 +217,7 @@ export class ArtifactStore {
     this.snapshot(cur)
     const next = { title: title?.trim() || cur.title, version: cur.version + 1, updatedAt: Date.now(), actor: opts.actor ?? 'persona' }
     this.orm.update(artifacts).set({ ...next, markdown, bytes: Buffer.from(bytes), userEdited: 0 }).where(eq(artifacts.id, cur.id)).run()
+    this.changed(threadId, cur.id, next.version, next.actor)
     return { ...cur, ...next, markdown }
   }
 
@@ -216,6 +229,7 @@ export class ArtifactStore {
     const fresh = this.orm.select({ edited: artifacts.userEdited }).from(artifacts).where(eq(artifacts.id, cur.id)).get()?.edited === 0
     if (fresh) this.snapshot(cur)
     this.orm.update(artifacts).set({ bytes: Buffer.from(bytes), ...(markdown === undefined ? {} : { markdown }), updatedAt: Date.now(), userEdited: 1, actor: 'user' }).where(eq(artifacts.id, cur.id)).run()
+    this.changed(threadId, cur.id, cur.version, 'user')
   }
 
   /** The file of an Office artifact, or of one of its saved versions. Null for other kinds or an id that is not this chat's. */

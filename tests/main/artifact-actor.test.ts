@@ -60,3 +60,13 @@ test('a user save is recorded as the user, and the earlier text keeps the agent 
   assert.equal(saved.actor, 'user')
   assert.equal(store.versions('t1', doc.id)[0].actor, 'member:m1')
 })
+
+test('each change tells the window the chat, artifact, version and actor', () => {
+  const { store } = setup()
+  const seen: [string, number, number, string][] = []
+  store.onChange = (t, id, version, actor) => seen.push([t, id, version, actor])
+  const doc = store.create('t1', 'Plan', '# Plan\n\nOne', 'doc', { actor: 'member:m1' })
+  store.edit('t1', doc.id, 'One', 'Two')
+  store.save('t1', doc.id, '# Plan\n\nThree')
+  assert.deepEqual(seen, [['t1', doc.id, 1, 'member:m1'], ['t1', doc.id, 2, 'persona'], ['t1', doc.id, 2, 'user']])
+})
