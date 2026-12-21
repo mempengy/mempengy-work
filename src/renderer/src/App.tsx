@@ -3,7 +3,7 @@ import { Sidebar } from './components/Sidebar'
 import { Chat } from './components/Chat'
 import { overlayMode, paneOpen, setPane, setSidebarOpen, sidebarOpen, vw } from './layout'
 import { RightPane } from './components/RightPane'
-import { activeId, appPage, initState, notice, searchOpen, settingsOpen } from './state'
+import { activeId, appPage, initState, newThread, notice, searchOpen, settingsOpen } from './state'
 import { connectAgent, ensureLoaded } from './agent'
 import { SearchDialog } from './components/SearchDialog'
 import { PluginsWorkspace, SettingsDialog } from './components/SettingsDialog'
@@ -25,10 +25,17 @@ export function App() {
     void initState()
     const off = connectAgent()
     const onKey = (e: KeyboardEvent) => {
-      if (!e.metaKey && !e.ctrlKey) return
+      if (e.defaultPrevented || (!e.metaKey && !e.ctrlKey)) return
       if (e.key === 'k') {
         e.preventDefault()
         searchOpen.value = !searchOpen.value
+        return
+      }
+      if (!e.shiftKey && !e.altKey && e.key.toLowerCase() === 'n') {
+        e.preventDefault()
+        searchOpen.value = false
+        settingsOpen.value = false
+        void newThread()
         return
       }
       if (!e.metaKey) return

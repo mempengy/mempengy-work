@@ -356,6 +356,7 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
             </div>
             <Button class="w-full justify-start" variant="outline" onClick={() => void newThread()}>
               <Plus size={14} /> New chat
+              <kbd class="ml-auto rounded-sm border px-1 font-mono text-[11px] font-normal text-muted-foreground">⌘N</kbd>
             </Button>
             <div class="space-y-1">
               <button

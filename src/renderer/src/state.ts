@@ -182,11 +182,13 @@ export async function setAppMode(mode: ThreadMode) {
 export const composerFocusTick = signal(0)
 
 export async function newThread(projectId?: string | null) {
+  const openThread = activeId.value ? activeThread() : undefined
   appPage.value = 'chat'
   setActiveThread(null)
-  const pid = projectId !== undefined ? projectId : draftProjectId.value
-  // Keep a newly chosen folder on the draft when the user clicks New chat.
-  if (projectId !== undefined || !draftFolderPath.value) await setDraftProject(pid)
+  const openPid = openThread?.projectId && projectById(openThread.projectId) ? openThread.projectId : null
+  const pid = projectId !== undefined ? projectId : openThread ? openPid : draftProjectId.value
+  // Keep a newly chosen folder on the draft when already drafting a new chat.
+  if (projectId !== undefined || openThread || !draftFolderPath.value) await setDraftProject(pid)
   const p = projectById(pid)
   if (p && p.workspaceId !== activeWorkspaceId.value) setActiveWorkspace(p.workspaceId)
   composerFocusTick.value++
