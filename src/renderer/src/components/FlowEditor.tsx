@@ -37,6 +37,7 @@ import { Textarea } from './ui/textarea'
 import { Modal } from './ui/dialog'
 import { Tip } from './ui/tooltip'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
+import { useAnimatedPresence } from './ui/motion'
 
 export const flowHistoryOpen = signal(false)
 
@@ -812,6 +813,10 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
     [editingId]
   )
   const canvasMode = !showSource && !error
+  const historyPresence = useAnimatedPresence(flowHistoryOpen.value)
+  const lastEdgeDraft = useRef(edgeDraft)
+  if (edgeDraft) lastEdgeDraft.current = edgeDraft
+  const shownEdgeDraft = edgeDraft ?? lastEdgeDraft.current
 
   return (
     <div class="relative flex h-full flex-col">
@@ -870,9 +875,9 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
           </PopoverTrigger>
           <PopoverContent align="start" side="bottom" collisionPadding={12} class="w-72 p-4" onInteractOutside={closeEditors}>
             <div class="mb-3 text-sm font-semibold">Edit connection</div>
-            {edgeDraft && <div class="space-y-3" onKeyDown={submitOnEnter(saveEdge)}>
-              <label class="block space-y-1 text-xs font-medium">Label<Input autoFocus value={edgeDraft.label} placeholder="Optional" onInput={(e) => setEdgeDraft((draft) => draft && ({ ...draft, label: e.currentTarget.value }))} /></label>
-              <label class="flex items-center gap-2 text-xs"><input type="checkbox" checked={edgeDraft.animated} onChange={(e) => setEdgeDraft((draft) => draft && ({ ...draft, animated: e.currentTarget.checked }))} /> Animate connection</label>
+            {shownEdgeDraft && <div class="space-y-3" onKeyDown={submitOnEnter(saveEdge)}>
+              <label class="block space-y-1 text-xs font-medium">Label<Input autoFocus value={shownEdgeDraft.label} placeholder="Optional" onInput={(e) => setEdgeDraft((draft) => draft && ({ ...draft, label: e.currentTarget.value }))} /></label>
+              <label class="flex items-center gap-2 text-xs"><input type="checkbox" checked={shownEdgeDraft.animated} onChange={(e) => setEdgeDraft((draft) => draft && ({ ...draft, animated: e.currentTarget.checked }))} /> Animate connection</label>
               <div class="flex justify-between gap-2 pt-2"><Button variant="danger" onClick={deleteEdgeFromPopover}><Trash2 size={13} /> Delete</Button><div class="flex gap-2"><Button variant="ghost" onClick={() => setEdgeDraft(null)}>Cancel</Button><Button onClick={saveEdge}>Save</Button></div></div>
             </div>}
           </PopoverContent>
@@ -955,8 +960,13 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
           </NodeCtx.Provider>
         )}
       </div>
-      {flowHistoryOpen.value && (
-        <div class="enter-soft absolute right-3 top-10 z-20 w-64 rounded-lg border bg-popover p-1 shadow-lg">
+      {historyPresence.mounted && (
+        <div
+          data-state={historyPresence.state}
+          data-side="bottom"
+          onAnimationEnd={historyPresence.onAnimationEnd}
+          class="popover-motion absolute right-3 top-10 z-20 w-64 origin-top-right rounded-lg border bg-popover p-1 shadow-lg"
+        >
           <div class="px-2 py-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Earlier versions</div>
           {versions.length === 0 && <div class="px-2 py-2 text-xs text-muted-foreground">No earlier versions yet.</div>}
           <div class="max-h-64 overflow-auto">

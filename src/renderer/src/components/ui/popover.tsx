@@ -1,14 +1,16 @@
 import * as P from '@radix-ui/react-popover'
 import type { ComponentChildren } from 'preact'
 import { cn } from '@/lib/utils'
+import { UNMOUNT_ON_CLOSE } from './motion'
 
 export const Popover = P.Root
 export const PopoverTrigger = P.Trigger
 
 export function PopoverContent({ children, class: cls, align = 'start', side, onOpenAutoFocus, onInteractOutside, collisionPadding }: { children: ComponentChildren; class?: string; align?: 'start' | 'center' | 'end'; side?: 'top' | 'bottom'; onOpenAutoFocus?: (e: Event) => void; onInteractOutside?: (e: Event) => void; collisionPadding?: number }) {
   return (
-    <P.Portal>
+    <P.Portal forceMount>
       <P.Content
+        forceMount={UNMOUNT_ON_CLOSE}
         align={align}
         side={side}
         sideOffset={6}

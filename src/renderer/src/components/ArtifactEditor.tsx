@@ -23,6 +23,7 @@ import { a2uiLinkMarker, parseA2UILink } from '../../../shared/a2ui'
 import { htmlLinkMarker, parseHtmlLink } from '../../../shared/html'
 import type { Artifact, ArtifactVersion } from '../../../shared/ipc'
 import { api } from '@/api'
+import { useAnimatedPresence } from './ui/motion'
 
 const editorDark = signal(false)
 
@@ -522,6 +523,7 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
     }
   }, [])
 
+  const historyPresence = useAnimatedPresence(historyOpen.value)
   return (
     <div ref={wrap} class="relative h-full">
       {!has && (
@@ -577,8 +579,13 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
       )}
       {has && <CommentsLayer id={id} doc={docId} root={body} wrap={wrap} />}
       {has && <CommentsPanel id={id} doc={docId} root={body} />}
-      {historyOpen.value && (
-        <div class="enter-soft absolute right-3 top-2 z-20 w-64 rounded-lg border bg-popover p-1 shadow-lg">
+      {historyPresence.mounted && (
+        <div
+          data-state={historyPresence.state}
+          data-side="bottom"
+          onAnimationEnd={historyPresence.onAnimationEnd}
+          class="popover-motion absolute right-3 top-2 z-20 w-64 origin-top-right rounded-lg border bg-popover p-1 shadow-lg"
+        >
           <div class="px-2 py-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Earlier versions</div>
           {versions.length === 0 && <div class="px-2 py-2 text-xs text-muted-foreground">No earlier versions yet.</div>}
           <div class="max-h-64 overflow-auto">

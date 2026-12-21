@@ -9,6 +9,7 @@ import { api } from '../api'
 import { activeId, newThread, openPlugins, projectById, searchOpen, selectThread, settingsOpen, threads, workspaceTree } from '../state'
 import { overlays, paneOpen, setPane, setSidebarOpen, sidebarOpen } from '../layout'
 import { cn } from '@/lib/utils'
+import { UNMOUNT_ON_CLOSE } from './ui/motion'
 
 type Row = { key: string; group: string; icon: ComponentChildren; label: string; detail?: string; snippet?: string; run: () => void }
 
@@ -118,9 +119,10 @@ export function SearchDialog() {
   let lastGroup = ''
   return (
     <D.Root open={open} onOpenChange={(o) => (searchOpen.value = o)}>
-      <D.Portal>
-        <D.Overlay class="fixed inset-0 z-40 bg-black/35 backdrop-blur-[2px] data-[state=open]:animate-[fade-in_0.16s_var(--ease)] data-[state=closed]:animate-[fade-out_0.12s_ease-in]" />
+      <D.Portal forceMount>
+        <D.Overlay forceMount={UNMOUNT_ON_CLOSE} class="fixed inset-0 z-40 bg-black/35 backdrop-blur-[2px] data-[state=open]:animate-[fade-in_0.16s_var(--ease)] data-[state=closed]:animate-[fade-out_0.12s_ease-in]" />
         <D.Content
+          forceMount={UNMOUNT_ON_CLOSE}
           aria-describedby={undefined}
           class="fixed left-1/2 top-[16vh] z-50 flex max-h-[min(520px,70vh)] w-[640px] max-w-[92vw] -translate-x-1/2 flex-col overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-popover outline-none data-[state=open]:animate-[dialog-in_0.18s_var(--ease)] data-[state=closed]:animate-[dialog-out_0.12s_ease-in]"
         >

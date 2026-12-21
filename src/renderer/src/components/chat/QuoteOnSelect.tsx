@@ -1,8 +1,9 @@
 import { MessageSquarePlus, Quote as QuoteIcon } from 'lucide-preact'
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { addQuote } from '@/quotes'
 import { createSideChat, stateOf } from '@/agent'
 import { activeId } from '@/state'
+import { useAnimatedPresence } from '../ui/motion'
 
 /** A "Quote" button that appears over a text selection inside `root`; it adds the passage to the next message. */
 export function QuoteOnSelect({ root, onAdd }: { root: { current: HTMLElement | null }; onAdd: () => void }) {
@@ -65,31 +66,42 @@ export function QuoteOnSelect({ root, onAdd }: { root: { current: HTMLElement | 
       document.removeEventListener('selectionchange', read)
     }
   }, [])
-  if (!pos) return null
+  const posPresence = useAnimatedPresence(!!pos)
+  const lastPos = useRef(pos)
+  if (pos) lastPos.current = pos
+  const shownPos = pos ?? lastPos.current
+  if (!posPresence.mounted || !shownPos) return null
   return (
     <div
       data-quote-popover
-      class="enter-soft fixed z-40 flex items-center gap-1 rounded-lg border bg-popover p-1.5 text-xs font-medium shadow-popover"
-      style={{ left: pos.x, top: pos.y, transform: 'translateX(-50%)' }}
+      class="fixed z-40"
+      style={{ left: shownPos.x, top: shownPos.y, transform: 'translateX(-50%)' }}
       onMouseDown={(e) => e.preventDefault()}
     >
-      <button class="press flex items-center gap-1.5 rounded-sm px-2 py-1 hover:bg-accent" onClick={() => {
-        addQuote(pos.text)
-        window.getSelection()?.removeAllRanges()
-        setPos(null)
-        onAdd()
-      }}>
-        <QuoteIcon size={13} /> Quote
-      </button>
-      <span class="mx-0.5 h-4 w-px bg-border" />
-      <button disabled={parentBusy} title={parentBusy ? 'Wait for the main chat to finish first' : 'Start a side chat from this passage'} class="press flex items-center gap-1.5 rounded-sm px-2 py-1 hover:bg-accent disabled:opacity-40" onClick={() => {
-        const id = activeId.value
-        if (id) void createSideChat(id, { type: 'chat', label: pos.label, quote: pos.text }, pos.userIndex)
-        window.getSelection()?.removeAllRanges()
-        setPos(null)
-      }}>
-        <MessageSquarePlus size={13} /> Ask in side chat
-      </button>
+      <div
+        data-state={posPresence.state}
+        data-side="bottom"
+        onAnimationEnd={posPresence.onAnimationEnd}
+        class="popover-motion flex items-center gap-1 rounded-lg border bg-popover p-1.5 text-xs font-medium shadow-popover"
+      >
+        <button class="press flex items-center gap-1.5 rounded-sm px-2 py-1 hover:bg-accent" onClick={() => {
+          addQuote(shownPos.text)
+          window.getSelection()?.removeAllRanges()
+          setPos(null)
+          onAdd()
+        }}>
+          <QuoteIcon size={13} /> Quote
+        </button>
+        <span class="mx-0.5 h-4 w-px bg-border" />
+        <button disabled={parentBusy} title={parentBusy ? 'Wait for the main chat to finish first' : 'Start a side chat from this passage'} class="press flex items-center gap-1.5 rounded-sm px-2 py-1 hover:bg-accent disabled:opacity-40" onClick={() => {
+          const id = activeId.value
+          if (id) void createSideChat(id, { type: 'chat', label: shownPos.label, quote: shownPos.text }, shownPos.userIndex)
+          window.getSelection()?.removeAllRanges()
+          setPos(null)
+        }}>
+          <MessageSquarePlus size={13} /> Ask in side chat
+        </button>
+      </div>
     </div>
   )
 }

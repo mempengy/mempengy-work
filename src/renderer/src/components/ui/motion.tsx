@@ -3,6 +3,35 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { cn } from '@/lib/utils'
 import { api } from '@/api'
 
+/**
+ * Keeps Radix Content's own Presence in charge of unmounting while its Portal stays mounted (`forceMount`).
+ * Under Preact, Context flushes shallowest-first so Portal's Presence runs its layout effect before Content writes
+ * `data-state="closed"`, causing uncontrolled menus and popovers to unmount immediately without playing exit animations.
+ */
+export const UNMOUNT_ON_CLOSE = false as unknown as true
+
+/**
+ * Keeps a non-Radix popover mounted while its CSS exit animation plays, unmounting on `animationend`.
+ * Pair with `class="popover-motion"`, `data-state={state}`, and `data-side="..."`.
+ */
+export function useAnimatedPresence(open: boolean) {
+  const [mounted, setMounted] = useState(open)
+  if (open && !mounted) setMounted(true)
+  useEffect(() => {
+    if (open) {
+      setMounted(true)
+      return
+    }
+    if (!mounted) return
+    const timer = window.setTimeout(() => setMounted(false), 220)
+    return () => window.clearTimeout(timer)
+  }, [open, mounted])
+  const onAnimationEnd = (e: AnimationEvent) => {
+    if (!open && e.target === e.currentTarget) setMounted(false)
+  }
+  return { mounted: open || mounted, state: (open ? 'open' : 'closed') as 'open' | 'closed', onAnimationEnd }
+}
+
 /** Height-animated disclosure using the grid 0fr→1fr trick: no JS measuring, no layout jank. */
 export function Collapse({ open, children, class: cls }: { open: boolean; children: ComponentChildren; class?: string }) {
   return (

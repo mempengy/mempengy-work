@@ -173,7 +173,13 @@ body {
 @keyframes fade-up { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes pop-in-down { from { opacity: 0; transform: translateY(-4px) scale(0.96); } to { opacity: 1; transform: none; } }
 @keyframes pop-in-up { from { opacity: 0; transform: translateY(4px) scale(0.96); } to { opacity: 1; transform: none; } }
-@keyframes pop-out { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(0.97); } }
+@keyframes pop-in-left { from { opacity: 0; transform: translateX(4px) scale(0.96); } to { opacity: 1; transform: none; } }
+@keyframes pop-in-right { from { opacity: 0; transform: translateX(-4px) scale(0.96); } to { opacity: 1; transform: none; } }
+@keyframes pop-out-down { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-4px) scale(0.96); } }
+@keyframes pop-out-up { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(4px) scale(0.96); } }
+@keyframes pop-out-left { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(4px) scale(0.96); } }
+@keyframes pop-out-right { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(-4px) scale(0.96); } }
+@keyframes pop-out { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(0.96); } }
 @keyframes dialog-in { from { opacity: 0; transform: translateY(6px) scale(0.97); } to { opacity: 1; transform: none; } }
 @keyframes dialog-out { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: translateY(4px) scale(0.98); } }
 @keyframes fade-out { from { opacity: 1; } to { opacity: 0; } }
@@ -195,10 +201,16 @@ body {
 
 .enter { animation: fade-up 0.28s var(--ease) both; animation-delay: var(--d, 0ms); }
 .enter-soft { animation: fade-in 0.2s var(--ease) both; }
-.popover-motion[data-state='open'][data-side='top'] { animation: pop-in-up 0.16s var(--ease) both; }
-.popover-motion[data-state='open'][data-side='bottom'],
-.popover-motion[data-state='open']:not([data-side]) { animation: pop-in-down 0.16s var(--ease) both; }
-.popover-motion[data-state='closed'] { animation: pop-out 0.11s ease-in both; }
+.popover-motion:is([data-state='open'], [data-state='delayed-open'], [data-state='instant-open'])[data-side='top'] { animation: pop-in-up 0.16s var(--ease) both; }
+.popover-motion:is([data-state='open'], [data-state='delayed-open'], [data-state='instant-open'])[data-side='bottom'],
+.popover-motion:is([data-state='open'], [data-state='delayed-open'], [data-state='instant-open']):not([data-side]) { animation: pop-in-down 0.16s var(--ease) both; }
+.popover-motion:is([data-state='open'], [data-state='delayed-open'], [data-state='instant-open'])[data-side='left'] { animation: pop-in-left 0.16s var(--ease) both; }
+.popover-motion:is([data-state='open'], [data-state='delayed-open'], [data-state='instant-open'])[data-side='right'] { animation: pop-in-right 0.16s var(--ease) both; }
+.popover-motion[data-state='closed'] { animation: pop-out 0.13s ease-in both; pointer-events: none; }
+.popover-motion[data-state='closed'][data-side='top'] { animation: pop-out-up 0.13s ease-in both; }
+.popover-motion[data-state='closed'][data-side='bottom'] { animation: pop-out-down 0.13s ease-in both; }
+.popover-motion[data-state='closed'][data-side='left'] { animation: pop-out-left 0.13s ease-in both; }
+.popover-motion[data-state='closed'][data-side='right'] { animation: pop-out-right 0.13s ease-in both; }
 .ticker-in { animation: ticker-in 0.22s var(--ease) both; }
 .flash { animation: flash 1.8s ease-out both; animation-delay: var(--d, 0ms); }
 .pop { animation: pop 0.4s var(--ease-spring) both; }

@@ -12,6 +12,7 @@ import { Button } from './ui/button'
 import { Checkbox } from './ui/checkbox'
 import { Input } from './ui/input'
 import { api } from '@/api'
+import { useAnimatedPresence } from './ui/motion'
 
 /** Id of the document shown in the editor; comments belong to it. */
 export const currentDoc = signal<number | null>(null)
@@ -121,12 +122,22 @@ export function CommentsLayer({ id, doc, root, wrap }: { id: string | null; doc:
     else if (ask) void sendMessage(`Please address my comment #${c.id} on "${sel.quote.slice(0, 200)}": ${c.body}`)
   }
 
-  if (!sel) return null
+  const selPresence = useAnimatedPresence(!!sel)
+  const lastSel = useRef(sel)
+  if (sel) lastSel.current = sel
+  const shownSel = sel ?? lastSel.current
+
+  if (!selPresence.mounted || !shownSel) return null
   return (
-    <div class="pointer-events-none absolute inset-x-0 top-0 z-30" style={{ transform: `translateY(${sel.y}px)` }}>
-      <div class="absolute" style={{ left: sel.x, transform: 'translateX(-50%)' }}>
+    <div class="pointer-events-none absolute inset-x-0 top-0 z-30" style={{ transform: `translateY(${shownSel.y}px)` }}>
+      <div class="absolute" style={{ left: shownSel.x, transform: 'translateX(-50%)' }}>
         {!composing ? (
-          <div class="enter-soft pointer-events-auto flex items-center rounded-lg border bg-popover p-0.5 text-xs font-medium shadow-lg">
+          <div
+            data-state={selPresence.state}
+            data-side="top"
+            onAnimationEnd={selPresence.onAnimationEnd}
+            class="popover-motion pointer-events-auto flex items-center rounded-lg border bg-popover p-0.5 text-xs font-medium shadow-lg"
+          >
             <button class="flex items-center gap-1.5 rounded-md px-2 py-1 transition-colors hover:bg-accent" onMouseDown={(e) => e.preventDefault()} onClick={() => setComposing(true)}>
               <MessageSquarePlus size={13} /> Comment
             </button>
@@ -135,7 +146,7 @@ export function CommentsLayer({ id, doc, root, wrap }: { id: string | null; doc:
               class="flex items-center gap-1.5 rounded-md px-2 py-1 transition-colors hover:bg-accent"
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => {
-                addQuote(sel.quote, docList.value.find((d) => d.id === doc)?.title)
+                addQuote(shownSel.quote, docList.value.find((d) => d.id === doc)?.title)
                 window.getSelection()?.removeAllRanges()
                 setSel(null)
               }}
@@ -150,7 +161,7 @@ export function CommentsLayer({ id, doc, root, wrap }: { id: string | null; doc:
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => {
                 const title = docList.value.find((d) => d.id === doc)?.title ?? 'Document'
-                if (id) void createSideChat(id, { type: 'doc', label: title, quote: sel.quote })
+                if (id) void createSideChat(id, { type: 'doc', label: title, quote: shownSel.quote })
                 window.getSelection()?.removeAllRanges()
                 setSel(null)
               }}
@@ -159,8 +170,14 @@ export function CommentsLayer({ id, doc, root, wrap }: { id: string | null; doc:
             </button>
           </div>
         ) : (
-          <div class="enter-soft pointer-events-auto w-80 rounded-lg border bg-popover p-2 shadow-lg" onMouseDown={(e) => e.stopPropagation()}>
-            <div class="mb-1.5 line-clamp-2 border-l-2 border-primary/50 pl-2 text-[11px] text-muted-foreground">{sel.quote}</div>
+          <div
+            data-state={selPresence.state}
+            data-side="top"
+            onAnimationEnd={selPresence.onAnimationEnd}
+            class="popover-motion pointer-events-auto w-80 rounded-lg border bg-popover p-2 shadow-lg"
+            onMouseDown={(e) => e.stopPropagation()}
+          >
+            <div class="mb-1.5 line-clamp-2 border-l-2 border-primary/50 pl-2 text-[11px] text-muted-foreground">{shownSel.quote}</div>
             <textarea
               autoFocus
               rows={3}

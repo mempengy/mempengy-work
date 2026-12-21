@@ -12,7 +12,7 @@ import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from './ui/menu'
 import { Tip } from './ui/tooltip'
-import { Caret, useStickToBottom } from './ui/motion'
+import { Caret, useAnimatedPresence, useStickToBottom } from './ui/motion'
 import { api } from '@/api'
 import { AttachChip } from './chat/Attachments'
 import type { ThreadMode } from '../../../shared/events'
@@ -136,6 +136,10 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
   const typed = draft.startsWith('/') && !/\s/.test(draft) ? draft.toLowerCase() : null
   const matches = typed ? COMMANDS.filter((c) => c.name.startsWith(typed)) : []
   const menuOpen = matches.length > 0 && !running && !blocked
+  const menuPresence = useAnimatedPresence(menuOpen)
+  const lastMatches = useRef(matches)
+  if (matches.length) lastMatches.current = matches
+  const shownMatches = menuOpen ? matches : lastMatches.current
   // A code chat works in a project folder: until one is chosen, nothing can be sent.
   const needsFolder = appMode.value === 'code' && !activeProject()?.folderPath && !(id === null && draftFolderPath.value)
   const submit = () => {
@@ -290,9 +294,15 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
           ))}
         </div>
       )}
-      {menuOpen && (
-        <div role="listbox" class="enter-soft absolute inset-x-0 bottom-full mb-2 overflow-hidden rounded-lg border bg-popover p-1.5 shadow-popover">
-          {matches.map((c, i) => (
+      {menuPresence.mounted && (
+        <div
+          role="listbox"
+          data-state={menuPresence.state}
+          data-side="top"
+          onAnimationEnd={menuPresence.onAnimationEnd}
+          class="popover-motion absolute inset-x-0 bottom-full mb-2 origin-bottom overflow-hidden rounded-lg border bg-popover p-1.5 shadow-popover"
+        >
+          {shownMatches.map((c, i) => (
             <button
               key={c.name}
               role="option"

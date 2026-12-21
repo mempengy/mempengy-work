@@ -2,6 +2,7 @@ import * as D from '@radix-ui/react-dropdown-menu'
 import type { ComponentChildren } from 'preact'
 import { ChevronRight } from 'lucide-preact'
 import { cn } from '@/lib/utils'
+import { UNMOUNT_ON_CLOSE } from './motion'
 
 /** Non-modal so opening a menu doesn't swallow the outside click that should dismiss an open popover. */
 export function Menu(props: D.DropdownMenuProps) {
@@ -11,8 +12,9 @@ export const MenuTrigger = D.Trigger
 
 export function MenuContent({ children, class: cls, align = 'start', side, onOpenAutoFocus }: { children: ComponentChildren; class?: string; align?: 'start' | 'end'; side?: 'top' | 'bottom'; onOpenAutoFocus?: (e: Event) => void }) {
   return (
-    <D.Portal>
+    <D.Portal forceMount>
       <D.Content
+        forceMount={UNMOUNT_ON_CLOSE}
         align={align}
         side={side}
         sideOffset={6}
@@ -45,8 +47,9 @@ export const MenuSeparator = () => <D.Separator class="my-1 h-px bg-border" />
 /** A second-level menu that opens from a MenuSubTrigger inside MenuContent. */
 export const MenuSub = D.Sub
 export const MenuSubContent = (props: { children: ComponentChildren; class?: string }) => (
-  <D.Portal>
+  <D.Portal forceMount>
     <D.SubContent
+      forceMount={UNMOUNT_ON_CLOSE}
       sideOffset={4}
       class={cn('popover-motion z-50 min-w-32 rounded-lg border bg-popover p-1.5 text-popover-foreground shadow-popover', props.class)}
     >
