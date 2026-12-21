@@ -15,6 +15,7 @@ import { formatFindings, lintDoc } from './doc-lint'
 
 
 const replaceArg = z.boolean().optional().describe('Only when the user asked to start over: replace the artifact that already has this title.')
+const baseVersionArg = z.number().int().optional().describe('The version you read (artifact_read shows it). Pass it whenever you replace the whole text, so changes made since are kept or reported.')
 
 const idArg = z.number().optional().describe('Artifact id from artifact_list. Required when the chat has more than one artifact.')
 
@@ -64,13 +65,13 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
       throw new Error(`#${same.id} "${same.title}" already exists, so nothing was changed. Change it with ${edit}. Pass replace: true only if the user asked you to start it over, or use another title for a separate one.`)
   }
   return [
-    tool(safe(async ({ title, markdown, outline, replace }, cfg) => {
+    tool(safe(async ({ title, markdown, outline, replace, base_version }, cfg) => {
       if (!markdown && !outline?.length) throw new Error('Give either an outline or the full markdown.')
       markdown = markdown ?? buildOutline(title, outline!)
       const t = taskOf(cfg)
       guardReplace(t, title, 'doc', replace, 'artifact_edit or artifact_section')
       const before = store.list(t).length
-      const a = store.create(t, title, markdown, 'doc', { actor: actorFor(cfg) })
+      const a = store.create(t, title, markdown, 'doc', { actor: actorFor(cfg), baseVersion: base_version })
       const made = store.list(t).length > before
       const left = pendingCount(a.markdown)
       return `${made ? 'Created' : 'Replaced'} artifact #${a.id} "${a.title}" (version ${a.version}). If you link this document in chat, put ${docLinkMarker(a.id, a.title)} alone on a line.${left ? ` ${left} sections are pending: write them one by one with artifact_section.` : ''}${await lintNote(t, a)}`
@@ -82,6 +83,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
         title: z.string().describe('Short document title'),
         markdown: z.string().optional().describe('The full document in Markdown. Omit when giving an outline.'),
         replace: replaceArg,
+        base_version: baseVersionArg,
         outline: z.array(z.object({ heading: z.string(), intent: z.string().optional().describe('One line on what the section will cover'), level: z.number().min(2).max(4).optional() })).optional().describe('Section headings to start from; each is created pending.')
       })
     }),
@@ -116,7 +118,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
         edges: z.array(flowEdgeArg).default([])
       })
     }),
-    tool(safe(async ({ artifact_id, title, direction, nodes, edges, reset_layout }, cfg) => {
+    tool(safe(async ({ artifact_id, title, direction, nodes, edges, reset_layout, base_version }, cfg) => {
       const t = taskOf(cfg)
       const cur = store.resolve(t, artifact_id)
       if (!cur) throw new Error('There is no flow artifact yet. Call flow_create first.')
@@ -134,7 +136,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
         return old && old.x !== undefined && old.y !== undefined ? { ...n, x: old.x, y: old.y } : n
       })
       const json = serializeFlow({ direction, nodes: mergedNodes, edges })
-      const next = store.write(t, cur.id, title, json, 'flow', { actor: actorFor(cfg) })
+      const next = store.write(t, cur.id, title, json, 'flow', { actor: actorFor(cfg), baseVersion: base_version })
       return `Updated flow artifact #${next.id} "${next.title}" (version ${next.version}). Link it in chat or a doc with ${flowLinkMarker(next.id, next.title)} on its own line.`
     }), {
       name: 'flow_update',
@@ -145,7 +147,8 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
         direction: z.enum(['LR', 'TB', 'RL', 'BT']).optional(),
         nodes: z.array(flowNodeArg).min(1),
         edges: z.array(flowEdgeArg).default([]),
-        reset_layout: z.boolean().optional().describe('Set true to recompute automatic layout for all nodes')
+        reset_layout: z.boolean().optional().describe('Set true to recompute automatic layout for all nodes'),
+        base_version: baseVersionArg,
       })
     }),
     tool(safe(async ({ title, root, components, data, replace }, cfg) => {
@@ -181,7 +184,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
         data: z.record(z.string(), z.unknown()).optional().describe('Optional initial data model bound via @path in component props')
       })
     }),
-    tool(safe(async ({ artifact_id, title, root, components, data }, cfg) => {
+    tool(safe(async ({ artifact_id, title, root, components, data, base_version }, cfg) => {
       const t = taskOf(cfg)
       const cur = store.resolve(t, artifact_id)
       if (!cur) throw new Error('There is no A2UI artifact yet. Call a2ui_create first.')
@@ -194,7 +197,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
       }
       const nextSurface = { root, components, data: data ?? prevData }
       const json = serializeA2UI(nextSurface as any)
-      const next = store.write(t, cur.id, title, json, 'a2ui', { actor: actorFor(cfg) })
+      const next = store.write(t, cur.id, title, json, 'a2ui', { actor: actorFor(cfg), baseVersion: base_version })
       return `Updated A2UI artifact #${next.id} "${next.title}" (version ${next.version}). Link it in chat or a doc with ${a2uiLinkMarker(next.id, next.title)} on its own line.`
     }), {
       name: 'a2ui_update',
@@ -204,7 +207,8 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
         title: z.string().optional(),
         root: z.string().describe('Id of the root component'),
         components: z.array(a2uiComponentArg).min(1),
-        data: z.record(z.string(), z.unknown()).optional()
+        data: z.record(z.string(), z.unknown()).optional(),
+        base_version: baseVersionArg
       })
     }),
     tool(safe(async ({ title, html, replace }, cfg) => {
@@ -224,12 +228,12 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
         html: z.string().describe('Self-contained HTML document (or fragment) with inline CSS/SVG and optional vanilla JS. No external URLs or CDNs.')
       })
     }),
-    tool(safe(async ({ artifact_id, title, html }, cfg) => {
+    tool(safe(async ({ artifact_id, title, html, base_version }, cfg) => {
       const t = taskOf(cfg)
       const cur = store.resolve(t, artifact_id)
       if (!cur) throw new Error('There is no canvas artifact yet. Call html_create first.')
       if (cur.kind !== 'html') throw new Error(`Artifact #${cur.id} "${cur.title}" is a ${cur.kind}, not a canvas.`)
-      const next = store.write(t, cur.id, title, validateHtml(html), 'html', { actor: actorFor(cfg) })
+      const next = store.write(t, cur.id, title, validateHtml(html), 'html', { actor: actorFor(cfg), baseVersion: base_version })
       return `Updated canvas #${next.id} "${next.title}" (version ${next.version}). Link it in chat or a doc with ${htmlLinkMarker(next.id, next.title)} on its own line.`
     }), {
       name: 'html_update',
@@ -237,7 +241,8 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
       schema: z.object({
         artifact_id: idArg,
         title: z.string().optional(),
-        html: z.string().describe('Complete updated self-contained HTML with inline CSS/SVG and optional vanilla JS.')
+        html: z.string().describe('Complete updated self-contained HTML with inline CSS/SVG and optional vanilla JS.'),
+        base_version: baseVersionArg
       })
     }),
     tool(safe(async (_i, cfg) => {

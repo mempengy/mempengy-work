@@ -96,11 +96,26 @@ export class ArtifactStore {
   write(threadId: string, docId: number | undefined, title: string | undefined, markdown: string, kind?: ArtifactKind, opts: WriteOpts = {}): Artifact {
     const cur = this.need(threadId, docId)
     if (cur.kind === 'office' || kind === 'office') throw new Error(`#${cur.id} is an Office file; its text cannot be rewritten as markdown.`)
+    if (opts.baseVersion !== undefined) markdown = this.reconcile(cur, opts.baseVersion, markdown)
     this.snapshot(cur)
     const nextKind = kind ?? cur.kind
     const next = { kind: nextKind, title: title?.trim() || (nextKind === 'doc' ? headingOf(markdown) : undefined) || cur.title, version: cur.version + 1, updatedAt: Date.now(), actor: opts.actor ?? 'persona' }
     this.orm.update(artifacts).set({ title: next.title, markdown, version: next.version, updatedAt: next.updatedAt, userEdited: 0, kind: next.kind, actor: next.actor }).where(eq(artifacts.id, cur.id)).run()
     return { ...cur, ...next, markdown }
+  }
+
+  /**
+   * A write that says which version it was based on must not silently overwrite a newer one. A document merges the change with what is
+   * stored now (the user's edits included), as far as the blocks allow. Anything else is refused, so the agent reads the text again.
+   */
+  private reconcile(cur: Artifact, base: number, incoming: string): string {
+    if (base > cur.version) throw new Error(`Version ${base} of #${cur.id} does not exist; it is at version ${cur.version}. Call artifact_read.`)
+    const userEdited = this.orm.select({ edited: artifacts.userEdited }).from(artifacts).where(eq(artifacts.id, cur.id)).get()?.edited === 1
+    if (base === cur.version && !userEdited) return incoming
+    const baseRow = this.orm.select({ markdown: artifactVersions.markdown }).from(artifactVersions).where(and(eq(artifactVersions.docId, cur.id), eq(artifactVersions.version, base))).orderBy(asc(artifactVersions.id)).limit(1).get()
+    if (base === cur.version && !baseRow) return incoming
+    if (cur.kind === 'doc' && baseRow) return mergeMarkdown(baseRow.markdown, incoming, cur.markdown)
+    throw new Error(`#${cur.id} changed since you read it (you read version ${base}, it is now version ${cur.version}). Call artifact_read and make your change again on the current text.`)
   }
 
   /** Agent edit: replace one exact occurrence. Throws a message the model can act on. */
