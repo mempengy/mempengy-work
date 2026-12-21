@@ -43,6 +43,7 @@ import { WorkerStore } from './workers'
 import { HuddleStore } from './huddles'
 import { HuddleService } from './huddle-service'
 import { ClaimStore } from './claims'
+import { HatStore, TeamStore, hatLookup } from './hat-store'
 import { huddleTools } from './agent/huddle-tools'
 import { memberActor, memberIdOf } from '../shared/actor'
 import { cuaDriver } from './computer/driver'
@@ -165,6 +166,9 @@ app.whenReady().then(async () => {
   const projects = new ProjectStore(threads.db, workspaceRoot, [dir, skillsMirrorRoot, `${dir}-cache`])
   const workers = new WorkerStore(threads.db, workspaceRoot)
   const huddles = new HuddleStore(threads.db)
+  const hatStore = new HatStore(threads.db)
+  const teamStore = new TeamStore(threads.db)
+  const hatOf = hatLookup(hatStore)
   const claims = new ClaimStore(threads.db, (a) => (huddles.member(memberIdOf(a) ?? '') ? huddles.member(memberIdOf(a)!)!.name : 'a member'))
   // The last thing each chat said in its latest run: a facilitator's summary is what it writes when a huddle ends.
   const lastSaid = new Map<string, string>()
@@ -277,7 +281,7 @@ app.whenReady().then(async () => {
   const snapshots = new SnapshotStore(join(dir, 'snapshots'))
   const runs = new RunCoordinator({
     settings, threads, sessions, agent, attachments, jobs: jobMgr, projects, tracker, snapshots, workers,
-    huddles, huddleInbox: (id) => huddleService?.inboxFor(id) ?? [],
+    huddles, hatOf, huddleInbox: (id) => huddleService?.inboxFor(id) ?? [],
     onEvent: (id, ev) => huddleService?.onEvent(id, ev),
     // A worker's run ended: save its work as a commit on its branch, and let the user know if they are elsewhere.
     onTurnEnd: (id, outcome, text) => {
@@ -294,14 +298,14 @@ app.whenReady().then(async () => {
     }
   })
   huddleService = new HuddleService({
-    huddles, threads, artifacts, comments, runs, claims,
+    huddles, threads, artifacts, comments, runs, claims, hatOf,
     usage: (ids, since) => usageStore.spentBy(ids, since),
     personaName: () => settings.profile.personaName,
     summaryOf: (id) => lastSaid.get(id) ?? '',
     emit: (id, ev) => sessions.emit(id, ev)
   })
   const threadService = new ThreadService({ threads, sessions, agent, jobs: jobMgr, tracker, projects, snapshots, artifacts, comments, closeBrowserTabs: (id) => browser?.closeThread(id), pruneShown: () => shown.prune((id) => !!threads?.get(id), (id) => !!threads?.mentions(id)), workerChats: (id) => workers.list(id).map((w) => w.threadId), onDelete: async (id) => { const w = workers.get(id); if (w && w.status !== 'merged' && w.status !== 'discarded') await workers.remove(rootOfThread(w.parentThreadId) ?? '', w, 'discarded') } })
-  registerIpc({ settings, providers, providerAuth, usage: usageStore, threads, artifacts, officeLive, comments, attachments, agent, mcp, skills, plugins, memory, jobs: jobMgr, projects, sessions, runs, threadService, workers, huddles, huddleService, tracker, snapshots, getBrowser: () => browser })
+  registerIpc({ settings, providers, providerAuth, usage: usageStore, threads, artifacts, officeLive, comments, attachments, agent, mcp, skills, plugins, memory, jobs: jobMgr, projects, sessions, runs, threadService, workers, huddles, huddleService, hats: hatStore, teams: teamStore, tracker, snapshots, getBrowser: () => browser })
   // Every load re-asks the connected providers what they offer; an unreachable one keeps its stored list.
   void providers.refreshStoredModels()
   createWindow()

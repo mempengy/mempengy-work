@@ -11,6 +11,8 @@ export interface Hat {
   color: number
   short: string
   prompt: string
+  /** The model this expert runs on. Null, or absent, is the chat's own model. Custom hats only. */
+  model?: string | null
   /** The penguin's dress: a headwear and an outfit id (see penguin-parts). Absent, the member shows its initials. */
   avatar?: { headwear: string; outfit: string }
 }

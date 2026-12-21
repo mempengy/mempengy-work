@@ -13,7 +13,7 @@ import type { ProjectStore } from './projects'
 import type { SnapshotStore } from './snapshots'
 import type { WorkerStore } from './workers'
 import type { HuddleStore } from './huddles'
-import { PRESET_HATS } from '../shared/hats'
+import { PRESET_HATS, type Hat } from '../shared/hats'
 import type { SessionStore } from './sessions'
 import type { Settings } from './settings'
 import { errorMessage } from '../shared/errors'
@@ -29,6 +29,8 @@ export interface RunDeps {
   huddleInbox?: (threadId: string) => string[]
   /** Huddle members are told apart from other chats by this. Optional, so a test can run without huddles. */
   huddles?: Pick<HuddleStore, 'member' | 'get'>
+  /** Finds a member's expert by id: a preset, or one the user made. */
+  hatOf?: (id: string) => Hat | undefined
   settings: Pick<Settings, 'activeModel' | 'helperFor' | 'permissionMode' | 'sandbox'>
   threads: Pick<ThreadStore, 'get' | 'setModel' | 'untitled' | 'sideChatTitlePending' | 'setGeneratedTitle' | 'setSideChatTitle' | 'resourceThreadId' | 'setTurnTrees' | 'turnOf' | 'latestUserItem'>
   sessions: Pick<SessionStore, 'emit' | 'user' | 'snapshot' | 'takeNext' | 'take'>
@@ -221,10 +223,12 @@ export class RunCoordinator {
       // A huddle member runs with its hat, under its huddle chat's permission.
       const member = this.d.huddles?.member(threadId)
       const huddle = member && member.status !== 'removed' ? this.d.huddles?.get(member.huddleId) : undefined
-      const preset = huddle ? PRESET_HATS.find((h) => h.id === member?.hatId) : undefined
+      const preset = huddle ? (this.d.hatOf?.(member!.hatId) ?? PRESET_HATS.find((h) => h.id === member?.hatId)) : undefined
       const hat = preset ? { id: preset.id, name: preset.name, prompt: preset.prompt } : undefined
+      // An expert with its own model runs on it; the chat's model is the default.
+      const model = preset?.model || settings.activeModel
       const permission = hat && huddle ? (this.d.threads.get(huddle.threadId)?.permission ?? settings.permissionMode) : (row?.permission ?? settings.permissionMode)
-      return { threadId, workspace: projects.rootOf(threadId), folders: added.folders, readOnlyFolders: added.readOnly, missingFolders: added.missing, instructions: projects.instructionsOf(threadId), model: settings.activeModel, permission, sandbox: settings.sandbox, mode, hat, steer: () => this.steer(threadId, folders) }
+      return { threadId, workspace: projects.rootOf(threadId), folders: added.folders, readOnlyFolders: added.readOnly, missingFolders: added.missing, instructions: projects.instructionsOf(threadId), model, permission, sandbox: settings.sandbox, mode, hat, steer: () => this.steer(threadId, folders) }
     } catch (err) {
       this.fail(threadId, errorMessage(err))
       return null

@@ -2,10 +2,15 @@ import { PRESET_HATS } from '../../shared/hats'
 import type { Handlers, Deps } from './types'
 
 /** The huddle channels. Calls from the window are the user's own choice, so none of them asks for approval. */
-export function huddleHandlers(deps: Deps): Pick<Handlers, Extract<keyof Handlers, `huddle:${string}` | 'hats:list'>> {
-  const { huddleService: service, huddles } = deps
+export function huddleHandlers(deps: Deps): Pick<Handlers, Extract<keyof Handlers, `huddle:${string}` | `hats:${string}` | `teams:${string}`>> {
+  const { huddleService: service, huddles, hats, teams } = deps
   return {
-    'hats:list': () => PRESET_HATS,
+    'hats:list': () => [...PRESET_HATS, ...hats.list()],
+    'hats:save': (_e, input) => hats.save(input),
+    'hats:remove': (_e, id) => hats.remove(id),
+    'teams:list': () => teams.list(),
+    'teams:save': (_e, team) => teams.save(team),
+    'teams:remove': (_e, id) => teams.remove(id),
     'huddle:get': (_e, threadId) => service.info(threadId),
     'huddle:names': (_e, threadId) => service.memberNames(threadId),
     'huddle:start': (_e, threadId, goal, hatIds) => {

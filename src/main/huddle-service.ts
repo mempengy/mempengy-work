@@ -38,6 +38,8 @@ export interface HuddleServiceDeps {
   summaryOf?: (threadId: string) => string
   /** Claims a member holds are dropped when its run ends and when the huddle ends. */
   claims?: Pick<ClaimStore, 'releaseAll' | 'list'>
+  /** Finds an expert by id: a preset, or one the user made. */
+  hatOf?: (id: string) => Hat | undefined
   /** Tells the window: the huddle's state (to the chat) and a member's messages (saved in the chat). */
   emit?: (threadId: string, ev: AgentEvent) => void
 }
@@ -177,7 +179,7 @@ export class HuddleService {
       budgetReached: this.budgetReached.has(h.id),
       claims: this.claimsOf(h.threadId),
       members: members.map((m) => {
-        const hat = PRESET_HATS.find((x) => x.id === m.hatId)
+        const hat = this.d.hatOf?.(m.hatId) ?? PRESET_HATS.find((x) => x.id === m.hatId)
         const held = this.claimsOf(h.threadId).find((c) => c.actor === memberActor(m.threadId))
         const doing = held ? `editing "${held.part.replace(/^(heading|slide|range|node):/, '')}"` : this.doing.get(m.threadId) ?? ''
         return { threadId: m.threadId, hatId: m.hatId, name: m.name, initials: hat?.initials ?? m.name.slice(0, 2), color: hat?.color ?? 2, avatar: hat?.avatar, status: m.status, note: m.note, doing }
@@ -285,7 +287,7 @@ export class HuddleService {
   }
 
   private hatById(id: string): Hat {
-    const hat = PRESET_HATS.find((h) => h.id === id)
+    const hat = this.d.hatOf?.(id) ?? PRESET_HATS.find((h) => h.id === id)
     if (!hat) throw new Error(`There is no expert "${id}". Use one of: ${PRESET_HATS.map((h) => h.id).join(', ')}.`)
     return hat
   }

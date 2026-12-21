@@ -1,6 +1,11 @@
 import type { AgentEvent, AskAnswer, Decision, PermissionMode, SandboxConfig, ThreadMode } from './events'
 import type { Actor } from './actor'
 import type { Hat } from './hats'
+
+/** A saved set of experts. */
+export interface HuddleTeam { id: string; name: string; hatIds: string[] }
+/** What the settings page sends for an expert. */
+export type HatInput = { id?: string; name: string; initials?: string; color: number; short: string; prompt: string; avatar?: { headwear: string; outfit: string } | null; model?: string | null }
 import type { Attachment } from './attachments'
 import type { ChatSnapshot, LiveChat } from './session'
 import type { ModelModalities, ProviderAuthState, ProviderAuthStatus, ProviderMeta, ProviderUsage, UsageWindow } from './provider'
@@ -285,6 +290,12 @@ export interface IpcInvoke {
   'workers:list': (threadId: string) => WorkerInfo[]
   /** The expert roles a huddle can use (custom ones join in Phase 4). */
   'hats:list': () => Hat[]
+  /** Makes or changes one of the user's own experts. */
+  'hats:save': (hat: HatInput) => Hat
+  'hats:remove': (id: string) => void
+  'teams:list': () => HuddleTeam[]
+  'teams:save': (team: { id?: string; name: string; hatIds: string[] }) => HuddleTeam
+  'teams:remove': (id: string) => void
   /** The chat's running huddle, or null. */
   'huddle:get': (threadId: string) => HuddleInfo | null
   /** Member thread id to name, for every member the chat has had. */

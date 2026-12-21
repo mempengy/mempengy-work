@@ -257,3 +257,25 @@ export const artifactClaims = sqliteTable(
   },
   (t) => [uniqueIndex('artifact_claims_part').on(t.artifactId, t.part)]
 )
+
+/** A custom expert the user made. Presets live in code (shared/hats). `model` null means the chat's own model. */
+export const hats = sqliteTable('hats', {
+  id: text().primaryKey(),
+  name: text().notNull(),
+  initials: text().notNull(),
+  color: integer().notNull(),
+  short: text().notNull().default(''),
+  prompt: text().notNull(),
+  /** JSON: { headwear, outfit }, or null for initials. */
+  avatar: text(),
+  model: text(),
+  createdAt: integer('created_at').notNull()
+})
+
+/** A saved set of experts: one click in the huddle dialog or one @ in the composer starts it. `hatIds` is a JSON array. */
+export const huddleTeams = sqliteTable('huddle_teams', {
+  id: text().primaryKey(),
+  name: text().notNull(),
+  hatIds: text('hat_ids').notNull(),
+  createdAt: integer('created_at').notNull()
+})
