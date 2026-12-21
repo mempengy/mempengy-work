@@ -21,7 +21,8 @@ export function Hats() {
   const [list, setList] = useState<Hat[]>([])
   const [editing, setEditing] = useState<HatInput | null>(null)
   const [busy, setBusy] = useState(false)
-  const load = () => void api.hats.list().then(setList, (e) => (notice.value = ipcErrorMessage(e)))
+  // A reply that is not a list shows the presets alone, so the page always renders.
+  const load = () => void api.hats.list().then((l) => setList(Array.isArray(l) ? l : PRESET_HATS), (e) => (notice.value = ipcErrorMessage(e)))
   useEffect(load, [])
   const presetIds = new Set(PRESET_HATS.map((h) => h.id))
   const presets = list.filter((h) => presetIds.has(h.id))
@@ -81,7 +82,7 @@ export function Hats() {
         <form class="space-y-4" onSubmit={(e) => (e.preventDefault(), void save())}>
           <div class="flex items-center gap-4">
             <PenguinAvatar color={colorOf(editing.color)} headwear={avatar.headwear} outfit={avatar.outfit} size={72} />
-            <MemberAvatar initials={editing.name.slice(0, 2).toUpperCase() || '?'} color={colorOf(editing.color)} size={24} />
+            <MemberAvatar initials={editing.name.slice(0, 2).toUpperCase() || '?'} color={colorOf(editing.color)} size={24} avatar={avatar} />
           </div>
           <label class="block text-sm">
             <span class="mb-1 block text-muted-foreground">Name</span>

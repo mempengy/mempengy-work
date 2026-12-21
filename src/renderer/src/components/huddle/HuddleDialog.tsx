@@ -36,13 +36,14 @@ export function HuddleDialog({ open, threadId, start, onClose }: { open: boolean
   const current = !draft && huddle.value && huddle.value.status !== 'ended' ? huddle.value : null
   const present = new Set((current?.members ?? []).filter((m) => m.status !== 'removed').map((m) => m.hatId))
 
-  const loadTeams = () => void api.teams.list().then(setTeams, () => setTeams([]))
+  // A reply that is not a list leaves the dialog as it was, so a missing channel cannot break the render.
+  const loadTeams = () => void api.teams.list().then((list) => setTeams(Array.isArray(list) ? list : []), () => setTeams([]))
   useEffect(() => {
     if (!open) return
     setGoal(start?.goal ?? '')
     setPicked(start?.hatIds ?? [])
     setTeamName('')
-    void api.hats.list().then(setHats, () => setHats(PRESET_HATS))
+    void api.hats.list().then((list) => setHats(Array.isArray(list) && list.length ? list : PRESET_HATS), () => setHats(PRESET_HATS))
     loadTeams()
     // Only when the dialog opens: the parent's changing props must not reset what the user is ticking.
     // eslint-disable-next-line react-hooks/exhaustive-deps
