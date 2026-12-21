@@ -304,7 +304,10 @@ app.whenReady().then(async () => {
     summaryOf: (id) => lastSaid.get(id) ?? '',
     emit: (id, ev) => sessions.emit(id, ev)
   })
-  const threadService = new ThreadService({ threads, sessions, agent, jobs: jobMgr, tracker, projects, snapshots, artifacts, comments, closeBrowserTabs: (id) => browser?.closeThread(id), pruneShown: () => shown.prune((id) => !!threads?.get(id), (id) => !!threads?.mentions(id)), workerChats: (id) => workers.list(id).map((w) => w.threadId), onDelete: async (id) => { const w = workers.get(id); if (w && w.status !== 'merged' && w.status !== 'discarded') await workers.remove(rootOfThread(w.parentThreadId) ?? '', w, 'discarded') } })
+  huddleService.recover()
+  const threadService = new ThreadService({ threads, sessions, agent, jobs: jobMgr, tracker, projects, snapshots, artifacts, comments, closeBrowserTabs: (id) => browser?.closeThread(id), pruneShown: () => shown.prune((id) => !!threads?.get(id), (id) => !!threads?.mentions(id)), workerChats: (id) => workers.list(id).map((w) => w.threadId), huddleChats: (id) => huddles.allMembers(id).map((m) => m.threadId), onDelete: async (id) => { const w = workers.get(id); if (w && w.status !== 'merged' && w.status !== 'discarded') await workers.remove(rootOfThread(w.parentThreadId) ?? '', w, 'discarded') } })
+  // Work logs of huddle experts whose conversation was deleted before their chats were deleted with it.
+  void (async () => { for (const id of threads.orphanedMemberChats()) await threadService.delete(id).catch(() => undefined) })()
   registerIpc({ settings, providers, providerAuth, usage: usageStore, threads, artifacts, officeLive, comments, attachments, agent, mcp, skills, plugins, memory, jobs: jobMgr, projects, sessions, runs, threadService, workers, huddles, huddleService, hats: hatStore, teams: teamStore, tracker, snapshots, getBrowser: () => browser })
   // Every load re-asks the connected providers what they offer; an unreachable one keeps its stored list.
   void providers.refreshStoredModels()

@@ -7,7 +7,7 @@ import type { Attachment } from '../shared/attachments'
 import type { Queue } from '../shared/queue'
 import { HIT_END, HIT_START } from '../shared/search'
 import type { ContentHit, SideChatInfo, SideChatSource, ThreadItem, ThreadRow } from '../shared/ipc'
-import { and, asc, desc, eq, like, gte, lt, notExists, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, like, gte, isNotNull, lt, notExists, sql } from 'drizzle-orm'
 import { migrateDatabase, orm } from './migrations'
 import { huddleMembers, huddles, items, sideChats, threadMeta, threads } from './schema'
 import type { TurnRecord } from './snapshots'
@@ -74,6 +74,27 @@ export class ThreadStore {
 
   list(): ThreadRow[] {
     return this.orm.select(threadRow).from(threads).where(and(notExists(sql`(SELECT 1 FROM ${sideChats} WHERE ${sideChats.threadId} = ${threads.id})`), notExists(sql`(SELECT 1 FROM ${huddleMembers} WHERE ${huddleMembers.threadId} = ${threads.id})`))).orderBy(desc(threads.updatedAt), desc(sql`rowid`)).all()
+  }
+
+  /**
+   * Chats that were a huddle member's work log whose parent chat is gone: their huddle records went with the parent, and the only mark
+   * left is that the first thing said in them is the huddle's brief. A fork also has a missing parent, but never starts that way.
+   */
+  orphanedMemberChats(): string[] {
+    return this.orm
+      .select({ id: threads.id })
+      .from(threads)
+      .where(
+        and(
+          isNotNull(threads.parentThreadId),
+          notExists(sql`(SELECT 1 FROM threads p WHERE p.id = ${threads.parentThreadId})`),
+          notExists(sql`(SELECT 1 FROM ${sideChats} WHERE ${sideChats.threadId} = ${threads.id})`),
+          notExists(sql`(SELECT 1 FROM ${huddleMembers} WHERE ${huddleMembers.threadId} = ${threads.id})`),
+          sql`(SELECT json_extract(i.json, '$.text') FROM ${items} i WHERE i.thread_id = ${threads.id} AND i.kind = 'user' ORDER BY i.id LIMIT 1) LIKE '[Huddle] Goal:%'`
+        )
+      )
+      .all()
+      .map((r) => r.id)
   }
 
   /** Chats whose messages match `query`, best first, one hit per chat. Words match by prefix, so results follow the typing. */

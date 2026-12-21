@@ -39,6 +39,10 @@ export function huddleHandlers(deps: Deps): Pick<Handlers, Extract<keyof Handler
       const h = huddles.active(threadId)
       if (h) service.resume(h.id)
     },
+    'huddle:forceStop': (_e, threadId) => {
+      const h = huddles.active(threadId)
+      if (h) service.forceStop(h.id)
+    },
     'huddle:keepGoing': (_e, threadId) => {
       const h = huddles.active(threadId)
       if (h) service.keepGoing(h.id)

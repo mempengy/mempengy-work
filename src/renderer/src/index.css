@@ -265,6 +265,14 @@ button:focus, button:focus-visible, [role='button']:focus, [role='button']:focus
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
 @keyframes grow-x { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes ring-spin { to { transform: rotate(360deg); } }
+@keyframes ring-breathe { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+@keyframes banner-in { from { grid-template-rows: 0fr; opacity: 0; } to { grid-template-rows: 1fr; opacity: 1; } }
+/* The ring that shows a member is working: it turns slowly and breathes. */
+.ring-work { border-color: transparent !important; border-top-color: currentColor !important; border-style: solid !important; animation: ring-spin 1.2s linear infinite; }
+/* A banner opens its height instead of pushing the chat down. */
+.banner-in { display: grid; animation: banner-in 0.26s var(--ease) both; }
+.draw-line { animation: grow-x 0.5s var(--ease) both; }
 
 /* BlockNote: blend into the pane */
 .pengy-editor, .pengy-editor .bn-editor, .pengy-editor .bn-container { background: transparent !important; }

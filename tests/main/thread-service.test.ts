@@ -1,3 +1,4 @@
+import { HuddleStore } from '../../src/main/huddles'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { ThreadStore } from '../../src/main/db'
@@ -30,7 +31,7 @@ function setup() {
     sessions.user(id, text, [], checkpoint)
     sessions.emit(id, { type: 'run_end', threadId: id, reason: 'done' })
   }
-  return { service: new ThreadService(deps), threads, sessions, log, id, turn }
+  return { service: new ThreadService(deps), deps, threads, sessions, log, id, turn }
 }
 
 test('deleting a chat removes its side chats first, and everything that belonged to each', async () => {
@@ -166,4 +167,33 @@ test('forking also strips pre-existing trailing compactions that lack checkpoint
   assert.equal(items.filter((i) => i.kind === 'event' && i.event.type === 'compacted').length, 0)
   assert.equal(items.filter((i) => i.kind === 'event' && i.event.type === 'thought').length, 0)
   assert.ok(log.includes(`fork ${id}>${forked.id} cp-resolved-from-saver`))
+})
+
+test('deleting a chat also deletes its huddle members\' chats, the removed ones too', async () => {
+  const { deps, threads, id } = setup()
+  const huddles = new HuddleStore(threads.db)
+  const h = huddles.create(id, 'Goal')
+  const a = threads.create(null, 'm', 'Critic', null, id)
+  const b = threads.create(null, 'm', 'Legal', null, id)
+  const hat = { id: 'critic', name: 'Critic' } as never
+  huddles.addMember(h.id, a.id, hat)
+  huddles.addMember(h.id, b.id, { id: 'legal', name: 'Legal' } as never)
+  huddles.setMemberStatus(b.id, 'removed')
+  const service = new ThreadService({ ...deps, huddleChats: (t) => huddles.allMembers(t).map((m) => m.threadId) })
+  await service.delete(id)
+  assert.ok(!threads.get(id))
+  assert.ok(!threads.get(a.id))
+  assert.ok(!threads.get(b.id))
+})
+
+test('chats left behind by a deleted huddle are found, and forks of a deleted chat are not', () => {
+  const { threads, sessions, id } = setup()
+  const parent = threads.create(null, 'm', 'Parent')
+  const member = threads.create(null, 'm', 'Critic', null, parent.id)
+  sessions.user(member.id, '[Huddle] Goal: price it\nDocuments in this chat: none yet.\nStart with your first take.', [], null)
+  const fork = threads.create(null, 'm', 'A fork', null, parent.id)
+  sessions.user(fork.id, 'Try another angle', [], null)
+  threads.delete(parent.id)
+  void id
+  assert.deepEqual(threads.orphanedMemberChats(), [member.id])
 })

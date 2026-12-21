@@ -3,7 +3,7 @@ import { assertNever } from '../../shared/assert-never'
 import { isRecord } from '../../shared/guards'
 
 /** What the right pane can show. Documents exist whether or not they are open; a tab is just a view of one. */
-export type Tab = { kind: 'doc'; id: number } | { kind: 'flow'; id: number } | { kind: 'a2ui'; id: number } | { kind: 'html'; id: number } | { kind: 'office'; id: number } | { kind: 'browser'; id: string; url?: string; title?: string } | { kind: 'artifacts' } | { kind: 'files' } | { kind: 'changes' } | { kind: 'jobs' } | { kind: 'sideChats' } | { kind: 'sideChat'; id: string; title?: string } | { kind: 'file'; id: string } | { kind: 'trace'; id: string } | { kind: 'diff'; id: string; start: string; end: string; path: string }
+export type Tab = { kind: 'doc'; id: number } | { kind: 'flow'; id: number } | { kind: 'a2ui'; id: number } | { kind: 'html'; id: number } | { kind: 'office'; id: number } | { kind: 'browser'; id: string; url?: string; title?: string } | { kind: 'artifacts' } | { kind: 'files' } | { kind: 'changes' } | { kind: 'jobs' } | { kind: 'sideChats' } | { kind: 'sideChat'; id: string; title?: string } | { kind: 'file'; id: string } | { kind: 'trace'; id: string } | { kind: 'moderator' } | { kind: 'experts' } | { kind: 'diff'; id: string; start: string; end: string; path: string }
 type BrowserTab = Extract<Tab, { kind: 'browser' }>
 
 export function keyOf(t: Tab): string {
@@ -13,6 +13,8 @@ export function keyOf(t: Tab): string {
     case 'artifacts':
     case 'jobs':
     case 'sideChats':
+    case 'moderator':
+    case 'experts':
       return t.kind // there is only one of each
     case 'doc':
     case 'flow':

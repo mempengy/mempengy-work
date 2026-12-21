@@ -7,7 +7,7 @@ export function MemberAvatar({ initials, color, size = 28, working = false, avat
     return (
       <span class="relative inline-flex shrink-0 rounded-full" aria-label={working ? `${initials}, working` : initials}>
         <PenguinAvatar color={color} headwear={avatar.headwear} outfit={avatar.outfit} size={size} />
-        {working && <span class="pointer-events-none absolute -inset-[4px] rounded-full" style={{ border: `2px dashed ${color}` }} />}
+        {working && <span class="ring-work pointer-events-none absolute -inset-[3px] rounded-full" style={{ border: `2px solid ${color}`, color }} />}
       </span>
     )
   }
@@ -19,7 +19,7 @@ export function MemberAvatar({ initials, color, size = 28, working = false, avat
     >
       {initials}
       {working && (
-        <span class="pointer-events-none absolute -inset-[4px] rounded-full" style={{ border: `2px dashed ${color}` }} />
+        <span class="ring-work pointer-events-none absolute -inset-[3px] rounded-full" style={{ border: `2px solid ${color}`, color }} />
       )}
     </span>
   )

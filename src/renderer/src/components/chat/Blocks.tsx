@@ -2,7 +2,7 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import type { RefObject } from 'preact'
 import { memo } from 'preact/compat'
 import { useMemo } from 'preact/hooks'
-import { foldHuddles, groupBlocks, isGroupable, isItemLive, type Item } from '@/groups'
+import { groupBlocks, isGroupable, isItemLive, type Item } from '@/groups'
 import type { Block, Status, TState } from '../../../../shared/transcript'
 import { assertNever } from '../../../../shared/assert-never'
 import { A2UISurfaceView } from '../A2UISurfaceView'
@@ -12,9 +12,9 @@ import { AskSummary } from './ask'
 import { ApprovalCard } from './approval'
 import { UserMsg } from './UserMsg'
 import { TextBlock } from './TextBlock'
-import { HuddleMarker, HuddleMessage } from '../huddle/HuddleMessages'
-import { FoldedHuddle } from '../huddle/FoldedHuddle'
-import { huddle as huddleState } from '../../huddle-state'
+import { WorkLog } from './enter'
+import { HuddleMarker, HuddleMessage, HuddleNote, type HuddleStats } from '../huddle/HuddleMessages'
+import { huddleNoteText, isHuddleEcho, isHuddleLine } from '../../../../shared/huddle-lines'
 import { ModelChange } from './ModelChange'
 import { PlanCard } from './PlanCard'
 import { ThoughtBlock } from './ThoughtBlock'
@@ -33,16 +33,20 @@ interface BlockContentProps {
   threadId?: string
   sideChatIndex?: number
   actions?: ResponseActions
+  /** The facilitator's name above its text is left out: its thinking or tools just above already carry it. */
+  hideHeader?: boolean
+  continued?: boolean
+  huddleStats?: HuddleStats
 }
 
-function BlockContent({ b, status, livePlan, threadId, sideChatIndex, actions }: BlockContentProps) {
+function BlockContent({ b, status, livePlan, threadId, sideChatIndex, actions, hideHeader, continued, huddleStats }: BlockContentProps) {
   switch (b.kind) {
     case 'text':
-      return <TextBlock b={b} sideChatIndex={sideChatIndex} actions={actions} />
+      return <TextBlock b={b} sideChatIndex={sideChatIndex} actions={actions} hideHeader={hideHeader} />
     case 'huddle_post':
-      return <HuddleMessage b={b} />
+      return <HuddleMessage b={b} continued={continued} />
     case 'huddle_marker':
-      return <HuddleMarker b={b} />
+      return <HuddleMarker b={b} stats={huddleStats} />
     case 'model_change':
       return <ModelChange b={b} />
     case 'tool':
@@ -81,6 +85,8 @@ interface BlocksProps {
   actionsFor?: string
   /** Scroll container element; enables virtualization once the transcript reaches the threshold. */
   scrollRef?: RefObject<HTMLElement | null>
+  /** A work log: steps are not folded into groups, and a thought is open while it is written. */
+  workLog?: boolean
 }
 
 interface PreparedRow {
@@ -89,17 +95,23 @@ interface PreparedRow {
   userIdx: number
   sideChatIndex: number | undefined
   sideChatLabel: string
+  /** During a huddle: this row is the facilitator's thinking, tools or words, and it comes right after someone else's row, so it says whose it is. */
+  lead?: boolean
+  /** The facilitator's row follows another of its own rows: the name is not repeated. */
+  cont?: boolean
+  /** A huddle message right after another from the same member: the avatar and name are not repeated. */
+  continued?: boolean
+  /** Facilitator thinking and tool calls inside a huddle: not drawn here, shown in the moderator's trace. */
+  hidden?: boolean
+  /** On a huddle marker: the huddle so far (start) or in all (end). */
+  huddleStats?: HuddleStats
 }
 
 const VIRTUALIZE_THRESHOLD = 40
 const ITEM_GAP = 12 // matches gap-3
 
-/** The goal of a huddle the window knows about; empty for one it has forgotten (the row then just says Huddle). */
-const huddleGoal = (huddleId: string) => (huddleState.value?.id === huddleId ? huddleState.value.goal : '')
-
 const estimateRowHeight = (it: Item): number => {
   if (it.kind === 'group') return 36
-  if (it.kind === 'huddle') return 40
   switch (it.b.kind) {
     case 'user':
       return 64
@@ -129,7 +141,7 @@ const estimateRowHeight = (it: Item): number => {
   }
 }
 
-export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threadId, actionsFor = threadId, scrollRef }: BlocksProps) {
+export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threadId, actionsFor = threadId, scrollRef, workLog = false }: BlocksProps) {
   const busy = status === 'running' || status === 'approval'
   const { lastPlanId, turnEnds, rows } = useMemo(() => {
     let planId: number | undefined
@@ -149,24 +161,65 @@ export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threa
       } else if (b.kind === 'text') texts.push(b)
     }
     flush()
-    const grouped = foldHuddles(groupBlocks(st.blocks))
+    const grouped = groupBlocks(st.blocks, workLog)
     let userIdx = -1
     const prepared: PreparedRow[] = []
+    let inHuddle = false
+    let facilitatorBefore = false
+    let lastFrom: string | null = null
+    let startTs: number | undefined
+    let posts = 0
+    const speakers = new Set<string>()
     for (const it of grouped) {
       if (it.kind === 'block' && it.b.kind === 'approval' && it.b.status === 'approved') continue
       const sideChatIndex = userIdx >= 0 && userIdx < users - 1 ? userIdx + 1 : undefined
       const sideChatLabel = sideChatIndex === undefined ? 'Chat history' : `Assistant response ${sideChatIndex}`
       if (it.kind === 'block' && it.b.kind === 'user') userIdx++
+      // Whose is a row inside a huddle? The facilitator's thinking and tool calls are its own business: the band leaves them out and the
+      // moderator's trace shows them. Its words are a message like any member's.
+      let lead = false
+      let cont = false
+      let hidden = false
+      let continued = false
+      let huddleStats: HuddleStats | undefined
+      if (it.kind === 'block' && it.b.kind === 'huddle_marker') {
+        inHuddle = it.b.at === 'start'
+        if (inHuddle) { startTs = it.b.ts; posts = 0; speakers.clear() }
+        else huddleStats = { posts, experts: speakers.size, ms: startTs && it.b.ts ? it.b.ts - startTs : undefined }
+      }
+      if (inHuddle && it.kind === 'block') {
+        if (it.b.kind === 'huddle_post') { posts++; speakers.add(String(it.b.from)) }
+        else if (it.b.kind === 'text') posts++
+      }
+      const isEcho = it.kind === 'block' && it.b.kind === 'user' && isHuddleLine(it.b.text)
+      const isWork = it.kind === 'group' || (it.kind === 'block' && isGroupable(it.b))
+      if (inHuddle && isWork) hidden = true
+      else if (!isEcho) {
+        const speaker = inHuddle && it.kind === 'block' && it.b.kind === 'text'
+        if (speaker) {
+          lead = !facilitatorBefore
+          cont = facilitatorBefore
+        }
+        facilitatorBefore = speaker
+        const from = it.kind === 'block' && it.b.kind === 'huddle_post' ? String(it.b.from) : null
+        continued = from !== null && from === lastFrom
+        lastFrom = from
+      }
       prepared.push({
         key: it.kind === 'block' ? it.b.id : it.id,
         it,
         userIdx,
         sideChatIndex,
-        sideChatLabel
+        sideChatLabel,
+        lead,
+        cont,
+        continued,
+        hidden,
+        huddleStats
       })
     }
     return { lastPlanId: planId, turnEnds: ends, rows: prepared }
-  }, [st.blocks])
+  }, [st.blocks, workLog])
 
   const virtualize = !!scrollRef && rows.length >= VIRTUALIZE_THRESHOLD
   const virtualizer = useVirtualizer({
@@ -178,29 +231,18 @@ export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threa
     overscan: 8
   })
 
-  // Inside a folded huddle the items render as they would in the chat, without the user's message actions (there are none inside).
-  const renderFolded = (items: Item[]) =>
-    items.map((x) =>
-      x.kind === 'group' ? (
-        <ActivityGroup key={x.id} items={x.items} active={false} threadId={threadId} />
-      ) : x.kind === 'block' && x.b.kind !== 'user' ? (
-        <BlockContent key={x.b.id} b={x.b} status={status} livePlan={false} threadId={threadId} />
-      ) : null
-    )
-
   const renderRow = (row: PreparedRow, idx: number) => {
     const { it, userIdx, sideChatIndex, sideChatLabel } = row
     const active = idx === rows.length - 1 && status === 'running'
+    if (row.hidden) return null
     if (it.kind === 'group') {
       return <ActivityGroup items={it.items} active={active} threadId={threadId} />
-    }
-    if (it.kind === 'huddle') {
-      return <FoldedHuddle key={row.key} goal={huddleGoal(it.huddleId)} messages={it.messages} body={() => renderFolded(it.items)} />
     }
     const b = it.b
     if (isGroupable(b) && (active || isItemLive(b))) {
       return <ActivityGroup items={[b]} active={active} threadId={threadId} />
     }
+    if (b.kind === 'user' && isHuddleLine(b.text)) return isHuddleEcho(b.text) ? null : <HuddleNote text={huddleNoteText(b.text)} />
     if (b.kind === 'user') {
       return <UserMsg key={row.key} id={b.id} text={b.text} attachments={b.attachments} at={b.at} busy={busy} sideChatIndex={userIdx} onRewind={onRewind ? () => onRewind(userIdx) : undefined} onFork={onFork ? () => onFork(userIdx, b.text) : undefined} />
     }
@@ -212,11 +254,12 @@ export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threa
       onFork: () => void forkThread(actionsFor, sideChatIndex),
       onSideChat: () => void createSideChat(actionsFor, { type: 'chat', label: `Assistant response ${turn}`, quote: end.text }, sideChatIndex)
     } : undefined
-    return <BlockContent b={b} status={status} livePlan={b.id === lastPlanId} threadId={threadId} sideChatIndex={sideChatIndex} actions={actions} />
+    return <BlockContent b={b} status={status} livePlan={b.id === lastPlanId} threadId={threadId} sideChatIndex={sideChatIndex} actions={actions} hideHeader={row.cont} continued={row.continued} huddleStats={row.huddleStats} />
   }
 
   if (virtualize) {
     return (
+      <WorkLog.Provider value={workLog}>
       <div class="relative w-full" style={{ height: `${virtualizer.getTotalSize()}px` }}>
         {virtualizer.getVirtualItems().map((vRow) => {
           const row = rows[vRow.index]
@@ -235,11 +278,12 @@ export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threa
           )
         })}
       </div>
+      </WorkLog.Provider>
     )
   }
 
   return (
-    <>
+    <WorkLog.Provider value={workLog}>
       {rows.map((row, idx) => (
         row.it.kind === 'block' && row.it.b.kind === 'user' ? (
           renderRow(row, idx)
@@ -249,6 +293,6 @@ export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threa
           </div>
         )
       ))}
-    </>
+    </WorkLog.Provider>
   )
 })

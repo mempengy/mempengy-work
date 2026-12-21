@@ -62,14 +62,14 @@ export function huddleTools(service: HuddleService) {
       }
     ),
     tool(
-      safe(({ goal, hats }, cfg) => {
-        const h = service.start(threadOf(cfg), goal, hats)
+      safe(({ goal, hats, title }, cfg) => {
+        const h = service.start(threadOf(cfg), goal, hats, title)
         return `Huddle started: ${h.goal}. ${service.members(threadOf(cfg))}`
       }),
       {
         name: 'huddle_start',
-        description: `Start a huddle: experts join this chat and work on its documents, at a cost in tokens. hats is a list of expert ids: ${hatIds}. The user approves before anything starts.`,
-        schema: z.object({ goal: z.string().describe('What the huddle must settle or produce'), hats: z.array(z.string()).min(1).describe(`Expert ids: ${hatIds}`) })
+        description: `Start a huddle: experts join this chat and work on its documents, at a cost in tokens. hats is a list of expert ids: ${hatIds}. The user approves before anything starts. Give it a short title; the user sees the title first and the goal as the full brief.`,
+        schema: z.object({ title: z.string().optional().describe('A short title for the huddle, 3 to 8 words, sentence case, no trailing period'), goal: z.string().describe('What the huddle must settle or produce'), hats: z.array(z.string()).min(1).describe(`Expert ids: ${hatIds}`) })
       }
     ),
     tool(

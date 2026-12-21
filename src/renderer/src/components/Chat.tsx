@@ -28,6 +28,7 @@ import { WorkersWaiting } from './rightpane/WorkersSection'
 import { CHIP, ContextMeter, ForkButton, ModelPicker, PermissionPicker, PlanToggle, ProviderUsageMeter, Setup } from './chat/composer-parts'
 import { MempengyMark } from './MempengyMark'
 import { HuddleRoster } from './huddle/HuddleRoster'
+import { HuddleDrafts, openTrace } from './huddle/HuddleMessages'
 import { huddle, huddleDialog, memberNames } from '../huddle-state'
 import { openTab } from '@/tabs'
 import { actOnMentions } from '../huddle-mention'
@@ -155,6 +156,8 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
 
   const running = st.status === 'running'
   const thinking = shouldShowInitialThinking(st)
+  // During a huddle the moderator's work is its own business (its avatar shows it, its trace has the detail): no "Working on it" line.
+  const huddleLive = !!huddle.value && huddle.value.status !== 'ended'
   const { hasAssistant, pendingAsk } = useMemo(() => {
     let assistant = false
     let ask: Extract<Block, { kind: 'ask' }> | undefined
@@ -642,7 +645,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
           )}
         </div>
       </header>
-      {huddle.value && huddle.value.status !== 'ended' && curThread && <HuddleRoster threadId={curThread.id} info={huddle.value} onOpenMember={(m) => openTab(curThread.id, { kind: 'sideChat', id: m.threadId, title: m.name })} />}
+      {huddle.value && huddle.value.status !== 'ended' && curThread && <HuddleRoster threadId={curThread.id} info={huddle.value} working={st.status === 'running'} onOpenMember={(m) => openTrace(m.threadId, m.name)} />}
       <HuddleDialog open={huddleDialog.value !== null} threadId={id} start={huddleDialog.value ?? undefined} onClose={() => (huddleDialog.value = null)} />
 
       <QuoteOnSelect root={scroller} onAdd={() => input.current?.focus()} />
@@ -782,12 +785,13 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
                 onFork={id ? handleFork : undefined}
                 scrollRef={scroller}
               />
+              <HuddleDrafts threadId={id} />
               {st.status === 'stopped' && (
                 <div class="flex items-center gap-2 text-xs text-muted-foreground">
                   <Square size={10} fill="currentColor" /> Stopped. Send a message to continue.
                 </div>
               )}
-              {thinking && <ThinkingRow label={st.compacting ? 'Summarizing our conversation' : 'Working on it'} startedAt={thinkingStartedAt(st)} />}
+              {thinking && !huddleLive && <ThinkingRow label={st.compacting ? 'Summarizing our conversation' : 'Working on it'} startedAt={thinkingStartedAt(st)} />}
               {blocked && pendingApproval(st) && (
                 <p class="flex items-center gap-1 text-muted-foreground">
                   Waiting for your decision <Caret />

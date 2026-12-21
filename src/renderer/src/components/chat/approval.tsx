@@ -1,5 +1,6 @@
 import { PRESET_HATS, type Hat } from '../../../../shared/hats'
 import { huddleDialog } from '../../huddle-state'
+import { huddleHeading } from '../../huddle-title'
 import { MemberAvatar } from '../huddle/MemberAvatar'
 import { colorOf } from '../../hat-colors'
 import { ChevronDown, Globe, MoreHorizontal, Pencil, ShieldAlert, ShieldCheck, ShieldOff } from 'lucide-preact'
@@ -283,27 +284,64 @@ function HuddleSuggestion({ b, threadId, call }: { b: Extract<Block, { kind: 'ap
   const hats = hatIds.map((id) => PRESET_HATS.find((h) => h.id === id)).filter((h): h is Hat => !!h)
   const goal = typeof call.args.goal === 'string' ? call.args.goal : ''
   const send = (d: Decision[]) => void (threadId ? decideThread(threadId, d) : decide(d))
-  const title = call.name === 'huddle_start' ? 'Start a huddle?' : 'Add to the huddle?'
+  const adding = call.name !== 'huddle_start'
+  const cost = hats.length + 1
+  const [open, setOpen] = useState(false)
+  const { title, long: rest } = huddleHeading(goal, typeof call.args.title === 'string' ? call.args.title : undefined)
   return (
-    <div class="rounded-xl border bg-card p-4 shadow-sm">
-      <div class="text-sm font-semibold">{title}</div>
-      {goal && <div class="mt-1 text-sm text-muted-foreground">{goal}</div>}
-      <div class="mt-3 flex flex-wrap gap-1.5">
-        {hats.map((h) => (
-          <span key={h.id} class="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs">
-            <MemberAvatar initials={h.initials} color={colorOf(h.color)} size={18} avatar={h.avatar} />
-            {h.name}
+    <div class="overflow-hidden rounded-2xl border bg-card">
+      <div class="px-6 pb-1 pt-5">
+        <div class="flex items-center gap-2 text-xs tracking-wide text-muted-foreground">
+          <span>{persona} proposes {adding ? 'an addition' : 'a huddle'}</span>
+          <span class="ml-auto flex items-center gap-1.5">
+            <span class="size-1.5 animate-pulse rounded-full bg-primary" />
+            Waiting for you
           </span>
-        ))}
+        </div>
+        <div role="heading" aria-level={3} class="mt-3 font-serif text-[21px] font-normal leading-snug tracking-normal">{title || (adding ? 'Add to the huddle' : 'Start a huddle')}</div>
+        {rest && (
+          <>
+            <Collapse open={open}>
+              <p class="mt-2 text-sm leading-relaxed text-muted-foreground">{goal}</p>
+            </Collapse>
+            <button type="button" class="mt-2 inline-flex items-center gap-1 text-[13px] text-muted-foreground hover:text-foreground" onClick={() => setOpen(!open)}>
+              <ChevronDown class={cn('size-3.5 transition-transform', open && 'rotate-180')} />
+              {open ? 'Hide full brief' : 'Show full brief'}
+            </button>
+          </>
+        )}
       </div>
-      <p class="mt-3 text-xs text-muted-foreground">About {hats.length + 1}× a normal reply. Nothing starts until you say so.</p>
-      <div class="mt-3 flex flex-wrap justify-end gap-2">
-        <Button variant="ghost" size="sm" onClick={() => send([{ type: 'reject', message: `The user wants to continue without a huddle.` }])}>Just you, {persona}</Button>
+      <div class="px-6 pt-2">
+        <div class="pb-1 pt-2 text-xs tracking-wide text-muted-foreground">Who joins</div>
+        <ul class="divide-y">
+          {hats.map((h) => (
+            <li key={h.id} class="flex items-start gap-3 py-2.5">
+              <MemberAvatar initials={h.initials} color={colorOf(h.color)} size={30} avatar={h.avatar} />
+              <div class="min-w-0 flex-1">
+                <div class="text-sm font-medium">{h.name}</div>
+                <div class="text-[13px] leading-snug text-muted-foreground">{h.short}</div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div class="mx-6 mt-3 flex items-center gap-4 rounded-[10px] bg-muted/60 px-3.5 py-3">
+        <div class="min-w-0 flex-1">
+          <div class="text-[13px] font-medium">About {cost}× a normal reply</div>
+          <div class="mt-0.5 text-xs text-muted-foreground">Nothing starts until you say so.</div>
+        </div>
+        <div class="flex w-28 gap-[3px]" aria-hidden="true">
+          {Array.from({ length: Math.min(cost, 8) }, (_, i) => <span key={i} class="h-1 flex-1 rounded-full bg-foreground" />)}
+        </div>
+      </div>
+      <div class="flex items-center gap-1.5 px-6 pb-5 pt-4">
+        <Button variant="ghost" size="sm" class="-ml-2 text-muted-foreground" onClick={() => send([{ type: 'reject', message: `The user wants to continue without a huddle.` }])}>Just you and {persona}</Button>
+        <span class="flex-1" />
         <Button variant="outline" size="sm" onClick={() => {
           send([{ type: 'reject', message: 'The user chose hats in the picker.' }])
           huddleDialog.value = { goal, hatIds }
-        }}>Change hats</Button>
-        <Button size="sm" onClick={() => send([{ type: 'approve' }])}>{call.name === 'huddle_start' ? 'Start huddle' : 'Add to huddle'}</Button>
+        }}>Edit hats</Button>
+        <Button size="sm" onClick={() => send([{ type: 'approve' }])}>{adding ? 'Add to huddle' : 'Start huddle'}</Button>
       </div>
     </div>
   )

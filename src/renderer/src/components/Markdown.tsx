@@ -87,9 +87,15 @@ function PreBlock({ code, lang, children, ...p }: JSX.IntrinsicElements['pre'] &
 }
 
 const remark = [remarkGfm, remarkArtifactLinks]
-const makeComponents = (dark: boolean, live: boolean) => ({
+const MENTION = '#mention:'
+const makeComponents = (dark: boolean, live: boolean, mentions?: Record<string, string>) => ({
   // Links leave the app (the main process hands them to the system browser). Only the safe schemes survive urlTransform.
-  a: ({ node: _n, ...p }: any) => <a {...p} target="_blank" rel="noreferrer noopener" />,
+  // A "@Name" of a huddle member is written as a link to #mention:Name, and drawn in that member's colour.
+  a: ({ node: _n, ...p }: any) => {
+    const name = typeof p.href === 'string' && p.href.startsWith(MENTION) ? p.href.slice(MENTION.length) : null
+    if (name !== null) return <span style={{ color: mentions?.[name.toLowerCase()], fontWeight: 600 }}>{p.children}</span>
+    return <a {...p} target="_blank" rel="noreferrer noopener" />
+  },
   'pengy-artifact-link': ({ node, ...p }: any) => {
     const props = node?.properties ?? p
     return <ArtifactLink artifactId={Number(props['data-artifact-id'])} kind={props['data-artifact-kind'] as ArtifactKind} title={props['data-artifact-title']} />
@@ -148,8 +154,14 @@ const rehypeLive = [fadeWords]
  * Smooths a bursty token stream: words are released at a steady pace (faster when the backlog grows), only whole
  * words, so each one can fade in. A message that is already complete on mount is shown at once.
  */
-export function useReveal(full: string, streaming: boolean) {
-  const [n, setN] = useState(streaming ? 0 : full.length)
+/** How much of each keyed message has been revealed, so a message that replaces a draft can carry on from where the draft got to. */
+export const revealed = new Map<string, number>()
+
+export function useReveal(full: string, streaming: boolean, startAt?: number, key?: string) {
+  const [n, setN] = useState(startAt ?? (streaming ? 0 : full.length))
+  useEffect(() => {
+    if (key) revealed.set(key, n)
+  }, [key, n])
   const latest = useRef({ full, streaming })
   latest.current = { full, streaming }
   const caughtUp = n >= full.length
@@ -188,10 +200,11 @@ export function useReveal(full: string, streaming: boolean) {
 }
 
 /** Renders model output as Markdown. Raw HTML in the text is not rendered (react-markdown escapes it). */
-export const Markdown = memo(function Markdown({ text, streaming = false }: { text: string; streaming?: boolean }) {
-  const { shown, live } = useReveal(text, streaming)
+export const Markdown = memo(function Markdown({ text, streaming = false, startAt, revealKey, mentions }: { text: string; streaming?: boolean; startAt?: number; revealKey?: string; mentions?: Record<string, string> }) {
+  const { shown: raw, live } = useReveal(text, streaming, startAt, revealKey)
+  const shown = mentions ? raw.replace(/@([A-Za-z][\w-]*)/g, (m, name: string) => (mentions[name.toLowerCase()] ? `[${m}](${MENTION}${name})` : m)) : raw
   const dark = useIsDark()
-  const components = useMemo(() => makeComponents(dark, live), [dark, live])
+  const components = useMemo(() => makeComponents(dark, live, mentions), [dark, live, mentions])
   return (
     <div class={'md select-text' + (live ? ' live' : '')}>
       <ReactMarkdown remarkPlugins={remark} rehypePlugins={live ? rehypeLive : undefined} components={components}>

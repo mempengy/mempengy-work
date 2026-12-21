@@ -27,6 +27,7 @@ import type { Artifact, ArtifactVersion } from '../../../shared/ipc'
 import { api } from '@/api'
 import { useAnimatedPresence } from './ui/motion'
 import { ClaimNote } from './huddle/ClaimNote'
+import { ClaimGlow } from './huddle/ClaimGlow'
 import { ActorMark } from './huddle/HuddleMessages'
 
 const editorDark = signal(false)
@@ -555,6 +556,7 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
       >
         {has && <div class="mx-auto flex max-w-[680px] justify-end"><ClaimNote artifactId={docId} /></div>}
         <div ref={body} class="relative mx-auto max-w-[680px] select-text py-6">
+          {has && <ClaimGlow artifactId={docId} body={body} />}
           <BlockNoteView editor={editor} theme={dark ? 'dark' : 'light'} className="pengy-editor" onChange={onChange} />
           {marks.map((m, i) => (
             <div

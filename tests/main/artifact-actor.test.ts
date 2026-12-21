@@ -70,3 +70,12 @@ test('each change tells the window the chat, artifact, version and actor', () =>
   store.save('t1', doc.id, '# Plan\n\nThree')
   assert.deepEqual(seen, [['t1', doc.id, 1, 'member:m1'], ['t1', doc.id, 2, 'persona'], ['t1', doc.id, 2, 'user']])
 })
+
+test('the document list says who made each one, so the window can leave an expert\'s work alone', () => {
+  const { store } = setup()
+  const mine = store.create('t1', 'Mine', '# Mine\n\nText')
+  const theirs = store.create('t1', 'Theirs', '# Theirs\n\nText', 'doc', { actor: 'member:m1' })
+  const list = store.list('t1')
+  assert.equal(list.find((d) => d.id === mine.id)?.actor, 'persona')
+  assert.equal(list.find((d) => d.id === theirs.id)?.actor, 'member:m1')
+})

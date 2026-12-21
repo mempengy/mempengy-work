@@ -27,6 +27,8 @@ export interface ThreadDeps {
   closeBrowserTabs: (threadId: string) => void
   /** Removes shown pictures and pages no chat refers to any more. */
   pruneShown?: () => void
+  /** The chats of the huddle members this chat has had, removed ones too: their work logs go with it. */
+  huddleChats?: (threadId: string) => string[]
   /** The chats of the background workers this chat started. They go with it. */
   workerChats?: (threadId: string) => string[]
   /** The chat is being removed: clean up anything outside the database that belongs to it (a worker's worktree). */
@@ -54,6 +56,8 @@ export class ThreadService {
   async delete(id: string) {
     for (const { thread } of this.d.threads.sideChats(id)) await this.delete(thread.id)
     for (const child of this.d.workerChats?.(id) ?? []) await this.delete(child)
+    // Members' chats are kept out of lists only by their huddle records, which go with this chat: delete them while those still say what they are.
+    for (const member of this.d.huddleChats?.(id) ?? []) await this.delete(member)
     await this.d.onDelete?.(id).catch(() => undefined)
     const { agent, jobs, tracker, projects, sessions, threads } = this.d
     agent.stop(id)

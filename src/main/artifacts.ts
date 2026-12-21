@@ -50,10 +50,10 @@ export class ArtifactStore {
   }
 
   list(threadId: string): ArtifactSummary[] {
-    const rows = this.orm.select({ id: artifacts.id, kind: artifacts.kind, format: artifacts.format, title: artifacts.title, markdown: artifacts.markdown, version: artifacts.version, updatedAt: artifacts.updatedAt }).from(artifacts).where(eq(artifacts.threadId, threadId)).orderBy(asc(artifacts.id)).all()
+    const rows = this.orm.select({ id: artifacts.id, kind: artifacts.kind, format: artifacts.format, title: artifacts.title, markdown: artifacts.markdown, version: artifacts.version, updatedAt: artifacts.updatedAt, actor: artifacts.actor }).from(artifacts).where(eq(artifacts.threadId, threadId)).orderBy(asc(artifacts.id)).all()
     return rows.map((r) => {
       const kind: ArtifactKind = toKind(r.kind)
-      return { id: r.id, kind, title: r.title, version: r.version, updatedAt: r.updatedAt, ...(kind === 'office' ? { format: toFormat(r.format) } : {}), pending: kind === 'doc' ? pendingCount(r.markdown) : 0 }
+      return { id: r.id, kind, title: r.title, version: r.version, updatedAt: r.updatedAt, actor: toActor(r.actor), ...(kind === 'office' ? { format: toFormat(r.format) } : {}), pending: kind === 'doc' ? pendingCount(r.markdown) : 0 }
     })
   }
 

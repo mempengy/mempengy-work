@@ -5,7 +5,7 @@ import { foldItem, type ChatDelta } from '../../shared/session'
 import { activeId, materializeDraftThread, notice, refreshThreads, selectThread } from './state'
 import { releasePending } from './attachments'
 import { artifactTick, flushArtifact } from './components/ArtifactEditor'
-import { huddle } from './huddle-state'
+import { huddle, huddleDrafts, setHuddleDraft } from './huddle-state'
 import { loadMemberNames } from './huddle'
 import { flushOffice } from './components/OfficeEditor'
 import { onBrowserEvent } from './browser'
@@ -77,20 +77,30 @@ export function onDelta(d: ChatDelta) {
   }
 }
 
+/** The roster changed. A member that is no longer working has no message in the making. */
+function onHuddleState(id: string, h: import('../../shared/ipc').HuddleInfo | null) {
+  if (activeId.value !== id) return // another chat is open: its roster is loaded when it opens
+  huddle.value = h
+  void loadMemberNames(id)
+  for (const k of Object.keys(huddleDrafts.value)) if (h?.members.find((m) => m.threadId === k.replace(/^member:/, ''))?.status !== 'running') setHuddleDraft(null, k)
+}
+
 /** Things that are shown or acted on once and are not part of the transcript. */
 function showTransient(d: ChatDelta) {
   if (d.item.kind !== 'event') return
   const ev = d.item.event
   if (ev.type === 'title') void refreshThreads()
+  if (ev.type === 'huddle_state') onHuddleState(d.threadId, ev.huddle)
+  if (ev.type === 'huddle_draft' && ev.from) {
+    if (ev.done) setHuddleDraft(null, ev.from)
+    else setHuddleDraft({ threadId: d.threadId, from: ev.from, name: ev.name ?? 'Member', text: ev.text, to: ev.to })
+  }
   if (ev.type === 'artifact_draft') draft.value = { threadId: d.threadId, ...ev }
 }
 
 /** What the rest of the interface does when a chat event goes by. */
 function react(id: string, ev: import('../../shared/events').AgentEvent) {
-  if (ev.type === 'huddle_state') {
-    huddle.value = ev.huddle
-    void loadMemberNames(id)
-  }
+  if (ev.type === 'huddle_post') setHuddleDraft(null, ev.from)
   if (ev.type === 'tool_end' || ev.type === 'run_end' || ev.type === 'error') draft.value = null
   // Approving the plan turns plan mode off in the main process, mid-run: fetch the chat list so the Plan toggle shows it at once, not at the end of the run.
   if (ev.type === 'tool_end' && ev.name === 'exit_plan') void refreshThreads()

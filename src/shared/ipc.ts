@@ -181,7 +181,7 @@ export type NewArtifact = 'doc' | OfficeFormat
 export type OfficeFormat = 'xlsx' | 'pptx'
 /** `markdown` is the document's text; for an `office` artifact it is a plain-text rendering of the file (the file itself comes from `artifacts:getBytes`). */
 export interface Artifact { id: number; kind: ArtifactKind; title: string; markdown: string; version: number; updatedAt: number; /** Who made the current text. */ actor: Actor; /** Set on `office` artifacts. */ format?: OfficeFormat }
-export type ArtifactSummary = Pick<Artifact, 'id' | 'kind' | 'title' | 'version' | 'updatedAt' | 'format'> & { /** Sections still marked pending (outline-first writing). */ pending: number }
+export type ArtifactSummary = Pick<Artifact, 'id' | 'kind' | 'title' | 'version' | 'updatedAt' | 'format'> & Partial<Pick<Artifact, 'actor'>> & { /** Sections still marked pending (outline-first writing). */ pending: number }
 /** One member of a huddle, as the window shows it. `doing` is a short text: editing "Pricing", waiting on Critic, thinking, or ''. */
 export interface HuddleMemberInfo { threadId: string; hatId: string; name: string; initials: string; color: number; /** The penguin's dress, when the expert has one. */ avatar?: { headwear: string; outfit: string }; status: 'idle' | 'running' | 'queued' | 'done' | 'blocked' | 'removed'; note: string; doing: string }
 /** A huddle in a chat, as the window shows it. */
@@ -311,6 +311,8 @@ export interface IpcInvoke {
   'huddle:stop': (threadId: string) => void
   'huddle:resume': (threadId: string) => void
   'huddle:keepGoing': (threadId: string) => void
+  /** Stops every run of the huddle at once and ends it with no summary, so no more tokens are spent. */
+  'huddle:forceStop': (threadId: string) => void
   'git:state': (threadId: string) => GitState | null
   /** Every uncommitted change in the chat's project folder against HEAD, as text diffs (binary and very large files are left out). */
   'git:changes': (threadId: string) => FileChange[]

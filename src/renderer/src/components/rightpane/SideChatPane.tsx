@@ -13,7 +13,7 @@ import { useStickToBottom } from '../ui/motion'
 import { withQuotes } from '@/quotes'
 import { shouldShowInitialThinking, thinkingStartedAt, type Block } from '../../../../shared/transcript'
 import { api } from '@/api'
-import { huddle } from '@/huddle-state'
+import { huddle, memberNames } from '@/huddle-state'
 import { memberActor } from '../../../../shared/actor'
 import { memberLook } from '../huddle/HuddleMessages'
 import { MemberAvatar } from '../huddle/MemberAvatar'
@@ -87,7 +87,7 @@ export function SideChatPane({ parentId, threadId }: { parentId: string; threadI
         ) : (
           <Calm.Provider value={calmSeq}>
             <div class="flex flex-col gap-3 px-3 py-4">
-              {st.blocks.length > 0 && <Blocks st={st} status={st.status} threadId={threadId} />}
+              {st.blocks.length > 0 && <Blocks st={st} status={st.status} threadId={threadId} workLog={!!member || threadId in memberNames.value} />}
               {thinking && <ThinkingRow label={st.compacting ? 'Summarizing our conversation' : 'Working on it'} startedAt={thinkingStartedAt(st)} />}
             </div>
           </Calm.Provider>

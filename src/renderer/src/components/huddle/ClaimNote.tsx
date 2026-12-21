@@ -20,9 +20,9 @@ export function ClaimNote({ artifactId, class: cls }: { artifactId: number; clas
       {claims.map((c) => {
         const who = memberLook(c.actor)
         return (
-          <span key={`${c.part}:${c.actor}`} class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium text-white" style={{ background: who.color }}>
+          <span key={`${c.part}:${c.actor}`} class="pop inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium text-white" style={{ background: who.color }}>
             <ActorMark actor={c.actor} size={16} />
-            {who.name} is editing {partLabel(c.part)}
+            <span key={partLabel(c.part)} class="ticker-in">{who.name} is editing {partLabel(c.part)}</span>
           </span>
         )
       })}

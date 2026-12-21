@@ -49,6 +49,11 @@ export class HuddleStore {
     return this.orm.select().from(huddles).where(and(eq(huddles.threadId, threadId), ne(huddles.status, 'ended'))).get()
   }
 
+  /** Every huddle that has not ended, in any chat. */
+  unfinished(): HuddleRow[] {
+    return this.orm.select().from(huddles).where(ne(huddles.status, 'ended')).all()
+  }
+
   get(huddleId: string): HuddleRow | undefined {
     return this.orm.select().from(huddles).where(eq(huddles.id, huddleId)).get()
   }

@@ -15,6 +15,8 @@ import { JobsTab } from './JobsTab'
 import { SideChatsList } from './SideChatsList'
 import { SideChatPane } from './SideChatPane'
 import { ArtifactsTab } from './ArtifactsTab'
+import { ModeratorTrace } from '../huddle/ModeratorTrace'
+import { ExpertsList } from '../huddle/ExpertsList'
 
 /** What the pane shows for the active tab. */
 interface TabBodyProps {
@@ -41,6 +43,10 @@ export function TabBody({ tab, threadId, open, dark }: TabBodyProps) {
       return <Browser key={tab.id} tab={tab} live={open} />
     case 'trace':
       return <TraceView key={tab.id} callId={tab.id} />
+    case 'moderator':
+      return <ModeratorTrace />
+    case 'experts':
+      return <ExpertsList />
     case 'sideChats':
       return threadId ? <SideChatsList parentId={threadId} /> : null
     case 'sideChat':

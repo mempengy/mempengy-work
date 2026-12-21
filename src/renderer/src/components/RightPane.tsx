@@ -64,6 +64,10 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
         return !!browserInfo.value[t.id]?.busy
       case 'trace':
         return findTask(stateOf(id), t.id)?.state === 'running'
+      case 'moderator':
+        return stateOf(id).status === 'running'
+      case 'experts':
+        return false
       case 'jobs':
         return runningBackground(id) > 0
       case 'files':

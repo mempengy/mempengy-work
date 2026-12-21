@@ -33,6 +33,13 @@ interface Options {
 type PendingCall = { name: string; args: string; at: number }
 type VisualArgs = { title?: string; root?: string; components?: unknown[]; data?: Record<string, unknown> }
 
+/** The huddle tools that write a message, and which argument holds its words (and who it is for). */
+const HUDDLE_WORDS: Record<string, { key: string; to?: string }> = {
+  huddle_post: { key: 'text' },
+  huddle_ask: { key: 'question', to: 'member' },
+  huddle_reply: { key: 'text' }
+}
+
 /** How often a growing section is reported while its tool call is still being written. */
 const DRAFT_EVERY_MS = 120
 
@@ -93,9 +100,16 @@ export class StreamNormalizer {
   /** A piece of a tool call the model is writing. Only the main agent's section drafts are followed. */
   private onCallChunk(c: { name?: string; args?: string; index?: number }) {
     const k = c.index ?? 0
-    if (c.name) this.pending.set(k, { name: c.name, args: '', at: 0 })
+    if (c.name) {
+      this.pending.set(k, { name: c.name, args: '', at: 0 })
+      // A huddle member starts a message: the floor can show it is typing before the first word.
+      if (HUDDLE_WORDS[c.name]) this.o.emit({ type: 'huddle_draft', text: '' })
+    }
     const cur = this.pending.get(k)
-    if (!cur || cur.name !== 'artifact_section') return
+    if (!cur) return
+    const words = HUDDLE_WORDS[cur.name]
+    if (words) return this.onHuddleChunk(cur, words, c.args ?? '')
+    if (cur.name !== 'artifact_section') return
     cur.args += c.args ?? ''
     const now = Date.now()
     if (now - cur.at < DRAFT_EVERY_MS) return
@@ -106,6 +120,18 @@ export class StreamNormalizer {
       cur.at = now
       this.o.emit({ type: 'artifact_draft', artifactId: idm ? Number(idm[1]) : undefined, heading: heading.value, markdown: body.value })
     }
+  }
+
+  /** The words of a huddle message grow as the model writes them; report them as they come, a little at a time. */
+  private onHuddleChunk(cur: PendingCall, words: { key: string; to?: string }, piece: string) {
+    cur.args += piece
+    const now = Date.now()
+    if (now - cur.at < DRAFT_EVERY_MS) return
+    const text = partialString(cur.args, words.key)
+    if (!text?.value) return
+    cur.at = now
+    const to = words.to ? partialString(cur.args, words.to)?.value : undefined
+    this.o.emit({ type: 'huddle_draft', text: text.value, ...(to ? { to } : {}) })
   }
 
   // ---- "updates": what changed in the agent's state ----

@@ -15,7 +15,7 @@ export type Block =
   | { id: number; kind: 'model_change'; from: string; to: string }
   | { id: number; kind: 'text'; text: string; streaming: boolean; at?: number; /** Written during a huddle: the persona's words get its name and avatar. */ inHuddle?: boolean }
   | { id: number; kind: 'huddle_post'; from: Actor; name: string; text: string; mentions: string[] }
-  | { id: number; kind: 'huddle_marker'; at: 'start' | 'end'; huddleId: string }
+  | { id: number; kind: 'huddle_marker'; at: 'start' | 'end'; huddleId: string; goal?: string; title?: string; ts?: number }
   | { id: number; kind: 'tool'; callId: string; name: string; args: Record<string, unknown>; state: 'running' | 'done' | 'error' | 'waiting'; output?: string; image?: string; sub: boolean }
   | { id: number; kind: 'plan'; todos: Todo[] }
   | { id: number; kind: 'approval'; requests: Request[]; status: 'pending' | 'approved' | 'rejected' | 'edited' }
@@ -297,7 +297,7 @@ export function applyEvent(prev: TState, ev: AgentEvent, at: number = Date.now()
     case 'huddle_marker':
       closeText(s, at)
       s.inHuddle = ev.at === 'start'
-      s.blocks.push({ id: id(), kind: 'huddle_marker', at: ev.at, huddleId: ev.huddleId })
+      s.blocks.push({ id: id(), kind: 'huddle_marker', at: ev.at, huddleId: ev.huddleId, goal: ev.goal, title: ev.title, ts: ev.ts })
       break
     case 'turn_changes':
       closeText(s, at)
@@ -315,6 +315,7 @@ export function applyEvent(prev: TState, ev: AgentEvent, at: number = Date.now()
     case 'artifact_draft': // shown in the artifact editor, not in the transcript
     case 'artifact_changed': // the artifact editor refreshes, not the transcript
     case 'huddle_state': // the roster in the chat header, not the transcript
+    case 'huddle_draft': // a ghost message on the floor, not the transcript
     case 'title': // saved on the thread, not a transcript block
       break
     default:

@@ -16,18 +16,22 @@ export function ArtifactLink({ artifactId, kind: fallbackKind, title: fallbackTi
   const missing = !artifact && docList.value.length > 0
   const icon = kind === 'flow' ? <Workflow size={13} /> : kind === 'a2ui' ? <LayoutGrid size={13} /> : kind === 'html' ? <Monitor size={13} /> : kind === 'office' ? <OfficeIcon size={13} /> : <FileText size={13} />
 
+  const open = () => {
+    if (threadId && artifactId && !missing) {
+      openTab(threadId, { kind: kind, id: artifactId })
+      setPane(threadId, true)
+    }
+  }
+  const disabled = !threadId || !artifactId || missing
+  const tip = missing ? `Artifact #${artifactId} was not found` : `Open ${title}`
+
   return (
     <button
       type="button"
       contentEditable={false}
-      disabled={!threadId || !artifactId || missing}
-      title={missing ? `Artifact #${artifactId} was not found` : `Open ${title}`}
-      onClick={() => {
-        if (threadId && artifactId && !missing) {
-          openTab(threadId, { kind: kind, id: artifactId })
-          setPane(threadId, true)
-        }
-      }}
+      disabled={disabled}
+      title={tip}
+      onClick={open}
       class="my-1 inline-flex max-w-full items-center gap-1 rounded-md px-1 py-0.5 text-[13px] text-primary underline decoration-primary/40 underline-offset-2 transition-colors hover:bg-primary/5 hover:decoration-primary disabled:cursor-not-allowed disabled:opacity-60"
     >
       <span class="shrink-0">{icon}</span>

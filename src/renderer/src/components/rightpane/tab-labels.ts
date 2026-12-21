@@ -1,6 +1,6 @@
 import { FileDiff, GitCompareArrows, FileSpreadsheet, FileText, Files, Globe, LayoutGrid, Monitor, Presentation, Users, MessageSquare, ListTodo, Workflow } from 'lucide-preact'
 import type { OfficeFormat } from '../../../../shared/ipc'
-import { activeId } from '@/state'
+import { activeId, personaName } from '@/state'
 import { stateOf } from '@/agent'
 import { docList } from '@/docs'
 import { browserInfo, browserLabel } from '@/browser'
@@ -16,6 +16,10 @@ export const tabMeta = (t: Tab): { icon: typeof FileText; fallback: string } => 
   switch (t.kind) {
     case 'trace':
       return { icon: Users, fallback: 'Subagent' }
+    case 'moderator':
+      return { icon: Users, fallback: 'Moderator' }
+    case 'experts':
+      return { icon: Users, fallback: 'Experts' }
     case 'sideChats':
       return { icon: MessageSquare, fallback: 'Side chats' }
     case 'sideChat':
@@ -60,6 +64,10 @@ export const labelOf = (t: Tab): string => {
   switch (t.kind) {
     case 'trace':
       return traceLabel(t.id)
+    case 'moderator':
+      return `${personaName()} · Work log`
+    case 'experts':
+      return 'Experts'
     case 'sideChats':
       return 'Side chats'
     case 'sideChat':

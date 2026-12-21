@@ -1,4 +1,4 @@
-import { Files, GitCompareArrows, Globe, Plus, LayoutGrid, MessageSquare, ListTodo, Undo2 } from 'lucide-preact'
+import { Files, GitCompareArrows, Globe, Plus, LayoutGrid, MessageSquare, Users, ListTodo, Undo2 } from 'lucide-preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { overlays } from '@/layout'
 import { api } from '@/api'
@@ -94,6 +94,10 @@ export function OpenMenu({ id, browserTabId }: { id: string; browserTabId?: stri
           <ListTodo size={13} />
           <span class="flex-1">Background tasks</span>
           {runningBackground(id) > 0 && <Badge variant="solid" shape="count">{runningBackground(id)}</Badge>}
+        </MenuItem>
+        <MenuItem onSelect={() => openTab(id, { kind: 'experts' })}>
+          <Users size={13} />
+          <span class="flex-1">Experts</span>
         </MenuItem>
         <MenuItem onSelect={() => openTab(id, { kind: 'sideChats' })}>
           <MessageSquare size={13} />

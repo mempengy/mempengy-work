@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { ThreadStore } from '../../src/main/db'
 import { HuddleStore } from '../../src/main/huddles'
 import { HuddleService } from '../../src/main/huddle-service'
-import { PRESET_HATS } from '../../src/shared/hats'
+import { HUDDLE_POST_LIMIT, PRESET_HATS } from '../../src/shared/hats'
 
 /** Records what the service starts and stops. A thread is busy only when a test says so. */
 class FakeRuns {
@@ -274,4 +274,67 @@ test('with the blind round off, a member joining later gets the floor so far in 
   service.addMember(parent.id, PRESET_HATS.find((h) => h.id === 'legal')!.id)
   const legal = huddles.memberByName(huddles.active(parent.id)!.id, 'Legal')!.threadId
   assert.ok(started.some(([t, text]) => t === legal && text.includes('So far:') && text.includes('My first take.')))
+})
+
+test('a message over the limit is refused with a pointer to documents', () => {
+  const threads = new ThreadStore(':memory:')
+  const parent = threads.create(null, 'm', 'Chat')
+  const huddles = new HuddleStore(threads.db)
+  const service = new HuddleService({
+    huddles,
+    threads,
+    artifacts: { list: () => [] },
+    comments: { add: () => ({ id: 1 }) as never, reply: () => ({}) as never, resolve: () => undefined, list: () => [] },
+    runs: { start: () => undefined, stop: () => undefined, isBusy: () => false },
+    usage: () => 0,
+    personaName: () => 'Pengy'
+  }, { directThreads: true, blindRound: false, threadLimit: 4 })
+  service.start(parent.id, 'Review', [PRESET_HATS.find((h) => h.id === 'critic')!.id])
+  const critic = huddles.memberByName(huddles.active(parent.id)!.id, 'Critic')!.threadId
+  assert.throws(() => service.post(critic, 'x'.repeat(HUDDLE_POST_LIMIT + 1)), /document/)
+  assert.ok(service.post(critic, 'See [[doc:3|Review]]: the main risk is the survey.').id)
+})
+
+test('while the huddle is ending, members cannot wake each other, and a finished run does not start again', () => {
+  const { parent, runs, service, hat, memberOf, huddles } = setup()
+  service.start(parent.id, 'Review the price', [hat('critic'), hat('legal')])
+  const critic = memberOf('Critic')
+  const legal = memberOf('Legal')
+  service.onTurnEnd(critic)
+  service.onTurnEnd(legal)
+  service.end(huddles.active(parent.id)!.id, 'user')
+  runs.starts = []
+  // Critic answers the wrap-up request while asking Legal something: Legal must not be woken for it.
+  service.ask(critic, 'Legal', 'One more thing?')
+  assert.equal(runs.starts.filter(([t]) => t === legal).length, 0)
+  // Critic's run ends with nothing reported: it is finished, not restarted.
+  service.onTurnEnd(critic)
+  assert.equal(huddles.member(critic)!.status, 'done')
+  assert.equal(runs.starts.filter(([t]) => t === critic).length, 0)
+})
+
+test('a huddle the last session left running is paused at start-up, and its working members are idle', () => {
+  const { parent, service, hat, memberOf, huddles } = setup()
+  service.start(parent.id, 'Review the price', [hat('critic')])
+  const critic = memberOf('Critic')
+  assert.equal(huddles.member(critic)!.status, 'running')
+  service.recover()
+  assert.equal(huddles.active(parent.id)!.status, 'paused')
+  assert.equal(huddles.member(critic)!.status, 'idle')
+})
+
+test('force stop stops every run, asks for no summary and ends the huddle at once', () => {
+  const { parent, runs, service, hat, memberOf, huddles } = setup()
+  service.start(parent.id, 'Review the price', [hat('critic'), hat('legal')])
+  const critic = memberOf('Critic')
+  const legal = memberOf('Legal')
+  runs.busy.add(critic).add(parent.id)
+  runs.starts = []
+  service.end(huddles.active(parent.id)!.id, 'user')
+  const id = huddles.active(parent.id)!.id
+  service.forceStop(id)
+  assert.equal(huddles.get(id)!.status, 'ended')
+  assert.ok(runs.stops.includes(critic) && runs.stops.includes(parent.id))
+  assert.equal(huddles.member(legal)!.status, 'blocked')
+  assert.ok(!runs.starts.some(([, text]) => /write the summary/i.test(text)), 'no summary is requested')
 })
