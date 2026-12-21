@@ -5,6 +5,7 @@ import { PROVIDERS } from '../../shared/ipc'
 import { api } from './api'
 import { store } from '@/lib/store'
 import { ipcErrorMessage } from '@/lib/errors'
+import { pruneNavThread, recordNav, replaceNav, resetNav, stepNav, type NavEntry } from './history'
 
 export const settings = signal<PublicSettings | null>(null)
 export const threads = signal<ThreadRow[]>([])
@@ -115,16 +116,47 @@ export async function refreshWorkspaces() {
   syncWorkspaceSelection(await api.workspaces.list())
 }
 
-export async function selectThread(id: string) {
+export async function selectThread(id: string, record = true) {
   appPage.value = 'chat'
   setActiveThread(id)
   const t = threads.value.find((x) => x.id === id)
+  if (record) recordNav({ kind: 'thread', threadId: id, mode: t?.mode ?? appMode.value })
   const pid = t?.projectId ?? null
   activeProjectId.value = pid
   const wid = pid ? projectById(pid)?.workspaceId ?? t?.workspaceId ?? null : t?.workspaceId ?? null
   if (wid && wid !== activeWorkspaceId.value) setActiveWorkspace(wid)
   const r = await guarded(api.projects.activate(pid))
   if (r) settings.value = r
+}
+
+export function openPlugins(record = true) {
+  appPage.value = 'plugins'
+  if (record) recordNav({ kind: 'plugins' })
+}
+
+const isNavValid = (entry: NavEntry) => entry.kind !== 'thread' || rawThreads.some((t) => t.id === entry.threadId)
+
+async function applyNavEntry(entry: NavEntry) {
+  if (entry.kind === 'plugins') {
+    openPlugins(false)
+    return
+  }
+  if (entry.mode !== appMode.value) setAppModeSilently(entry.mode)
+  if (entry.kind === 'thread') {
+    await selectThread(entry.threadId, false)
+    return
+  }
+  await newThread(entry.projectId, false)
+}
+
+export async function goBack() {
+  const entry = stepNav(-1, isNavValid)
+  if (entry) await applyNavEntry(entry)
+}
+
+export async function goForward() {
+  const entry = stepNav(1, isNavValid)
+  if (entry) await applyNavEntry(entry)
 }
 
 export async function initState() {
@@ -143,15 +175,23 @@ export async function initState() {
       const r = await guarded(api.projects.activate(null))
       if (r) settings.value = r
     } else await setDraftProject(draftProjectId.value)
+    resetNav({ kind: 'draft', mode: appMode.value, projectId: draftProjectId.value })
     return
   }
   const remembered = saved ? threads.value.find((t) => t.id === saved) : null
   if (remembered) {
-    await selectThread(remembered.id)
+    await selectThread(remembered.id, false)
+    resetNav({ kind: 'thread', threadId: remembered.id, mode: remembered.mode })
     return
   }
-  if (!threads.value.length) await newThread(null)
-  else await selectThread(threads.value[0].id)
+  if (!threads.value.length) {
+    await newThread(null, false)
+    resetNav({ kind: 'draft', mode: appMode.value, projectId: null })
+  } else {
+    const first = threads.value[0]
+    await selectThread(first.id, false)
+    resetNav({ kind: 'thread', threadId: first.id, mode: first.mode })
+  }
 }
 
 export async function refreshThreads() {
@@ -181,12 +221,13 @@ export async function setAppMode(mode: ThreadMode) {
 /** Incremented whenever the UI wants the chat composer focused (e.g. clicking New chat even when already on a draft). */
 export const composerFocusTick = signal(0)
 
-export async function newThread(projectId?: string | null) {
+export async function newThread(projectId?: string | null, record = true) {
   const openThread = activeId.value ? activeThread() : undefined
   appPage.value = 'chat'
   setActiveThread(null)
   const openPid = openThread?.projectId && projectById(openThread.projectId) ? openThread.projectId : null
   const pid = projectId !== undefined ? projectId : openThread ? openPid : draftProjectId.value
+  if (record) recordNav({ kind: 'draft', mode: appMode.value, projectId: pid })
   // Keep a newly chosen folder on the draft when already drafting a new chat.
   if (projectId !== undefined || openThread || !draftFolderPath.value) await setDraftProject(pid)
   const p = projectById(pid)
@@ -227,6 +268,7 @@ export async function materializeDraftThread(): Promise<ThreadRow | null> {
   }
   await refreshThreads()
   setActiveThread(t.id)
+  replaceNav({ kind: 'thread', threadId: t.id, mode: appMode.value })
   activeProjectId.value = projectId
   setDraftText('')
   // Not setDraftProject(null): that would re-activate a project, but the new chat already carries its own.
@@ -279,7 +321,7 @@ export async function deleteWorkspace(id: string) {
   if (!tree) return
   syncWorkspaceSelection(tree)
   await refreshThreads()
-  if (activeId.value) await selectThread(activeId.value)
+  if (activeId.value) await selectThread(activeId.value, false)
 }
 
 export async function createProject(workspaceId: string, name: string, instructions = '', folderPath: string | null = null, mode: ThreadMode = appMode.value) {
@@ -338,6 +380,7 @@ export async function addCodeProjectFromFolder() {
 export async function removeThread(id: string) {
   await api.threads.delete(id)
   await refreshThreads()
+  pruneNavThread(id)
   if (activeId.value === id) {
     if (!threads.value.length) await newThread(null)
     else await selectThread(threads.value[0].id)
@@ -373,6 +416,11 @@ export const setWorkspace = async (path: string) => void (settings.value = (awai
 export const modelKey = (m: ModelEntry) => `${m.provider}:${m.id}`
 export const providerLabel = (id: string) => settings.value?.customProviders.find((c) => c.id === id)?.name ?? PROVIDERS.find((p) => p.id === id)?.label ?? id
 export const baseName = (p: string | null) => (p ? p.split(/[\\/]/).filter(Boolean).pop() ?? p : null)
+/** A file's path as people read it: an added folder's files start with that folder's name, not its full location. */
+export const shortPath = (path: string) => {
+  const folder = workspaceTree.value.projects.flatMap((p) => p.extraFolders).find((f) => path === f || path.startsWith(f + '/'))
+  return folder ? baseName(folder) + path.slice(folder.length) : path
+}
 export function ago(t: number) {
   const m = Math.floor((Date.now() - t) / 60000)
   if (m < 1) return 'now'

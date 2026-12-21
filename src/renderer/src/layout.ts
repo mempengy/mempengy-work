@@ -8,6 +8,12 @@ const load = (k: string, d: number) => {
 export const SIDEBAR = { min: 200, max: 420, def: 256 }
 export const PANE = { min: 320, max: 1100, def: 640 }
 export const CHAT_MIN = 400
+/** Left inset clearing the macOS traffic lights in the hiddenInset titlebar. */
+export const TRAFFIC_LIGHT_W = 84
+/** Chat header left padding when the sidebar is collapsed, clearing traffic lights + anchored window nav cluster. */
+export const HEADER_COLLAPSED_PL = 184
+/** Header right padding when it reaches the window's right edge, clearing the anchored right-pane toggle button. */
+export const HEADER_RIGHT_CLEARANCE = 44
 /** Below this viewport width the sidebar and right pane float over the chat as drawers instead of squeezing it. */
 export const OVERLAY_BELOW = 600
 /** Edge left uncovered by a drawer so the chat stays visible (and clickable) behind it. */

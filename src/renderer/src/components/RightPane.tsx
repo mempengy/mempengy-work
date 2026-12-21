@@ -2,7 +2,7 @@ import { History, Download, MessageSquare, X } from 'lucide-preact'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { activeId, notice } from '@/state'
 import { stateOf } from '@/agent'
-import { clamp, dragging, PANE, paneMaxW, overlayMode, paneOpen, paneW, vw } from '@/layout'
+import { clamp, dragging, HEADER_RIGHT_CLEARANCE, PANE, paneMaxW, overlayMode, paneOpen, paneW, vw } from '@/layout'
 import { docList, useDocSync } from '@/docs'
 import { runningBackground } from '@/background'
 import { browserInfo, closeBrowserView } from '@/browser'
@@ -100,13 +100,13 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
 
   return (
     <div
-      class={cn('relative shrink-0 border-l bg-card', overlayMode() && 'fixed inset-y-0 right-0 z-40', overlayMode() && open && 'shadow-popover', !dragging.value && 'transition-[width,opacity,border-color] duration-[400ms] ease-[var(--ease)]')}
+      class={cn('relative shrink-0 border-l bg-card', !open && 'pointer-events-none', overlayMode() && 'fixed inset-y-0 right-0 z-40', overlayMode() && open && 'shadow-popover', !dragging.value && 'transition-[width,opacity,border-color] duration-[400ms] ease-[var(--ease)]')}
       style={{ width: open ? w : 0, opacity: open ? 1 : 0, borderLeftWidth: open ? 1 : 0 }}
     >
       {open && <ResizeHandle edge="left" onDrag={(x) => (paneW.value = clamp(vw.value - x, PANE.min, paneMaxW()))} onReset={() => (paneW.value = PANE.def)} />}
       <div class="h-full overflow-hidden">
         <div class="flex h-full flex-col" style={{ width: w }}>
-          <div class="drag flex h-12 shrink-0 items-center gap-1 border-b px-3">
+          <div class={cn('flex h-12 shrink-0 items-center gap-1 border-b pl-3', open && 'drag')} style={{ paddingRight: HEADER_RIGHT_CLEARANCE }}>
             <div ref={strip} role="tablist" class="no-drag no-scrollbar relative flex min-w-0 items-center gap-1 overflow-x-auto">
               <div
                 class={cn('absolute left-0 top-0 h-8 rounded-md bg-accent', ind.ready ? 'transition-[transform,width] duration-300 ease-[var(--ease)]' : '')}

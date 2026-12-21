@@ -35,6 +35,7 @@ import {
   moveThread,
   moveThreadWorkspace,
   newThread,
+  openPlugins,
   searchOpen,
   removeThread,
   selectThread,
@@ -311,6 +312,7 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
     <div
       class={cn(
         'relative shrink-0 border-r bg-sidebar/80',
+        !open && 'pointer-events-none',
         overlayMode() && 'fixed inset-y-0 left-0 z-40 bg-sidebar',
         overlayMode() && open && 'shadow-2xl',
         !dragging.value && 'transition-[width,opacity] duration-[400ms] ease-[var(--ease)]'
@@ -326,7 +328,7 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
       )}
       <div class="h-full overflow-hidden">
         <aside class="flex h-full min-w-0 flex-col" style={{ width: effSidebarW() }}>
-          <div class="drag h-12 shrink-0" />
+          <div class={cn('h-12 shrink-0', open && 'drag')} />
           <div class="space-y-2 px-3">
             <div role="tablist" aria-label="Mode" class="relative grid grid-cols-2 rounded-lg bg-muted p-1">
               <div
@@ -371,7 +373,7 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
               <button
                 class={cn('flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-[13px] transition-colors', appPage.value === 'plugins' ? 'bg-accent font-medium text-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground')}
                 aria-current={appPage.value === 'plugins' ? 'page' : undefined}
-                onClick={() => (appPage.value = 'plugins')}
+                onClick={() => openPlugins()}
               >
                 <Puzzle size={13} />
                 <span>Plugins</span>

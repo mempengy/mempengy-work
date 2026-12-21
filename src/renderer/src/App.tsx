@@ -1,12 +1,17 @@
+import { ArrowLeft, ArrowRight, PanelLeft, PanelRight } from 'lucide-preact'
 import { useEffect, useState } from 'preact/hooks'
 import { Sidebar } from './components/Sidebar'
 import { Chat } from './components/Chat'
-import { overlayMode, paneOpen, setPane, setSidebarOpen, sidebarOpen, vw } from './layout'
+import { overlayMode, paneOpen, setPane, setSidebarOpen, sidebarOpen, TRAFFIC_LIGHT_W } from './layout'
 import { RightPane } from './components/RightPane'
-import { activeId, appPage, initState, newThread, notice, searchOpen, settingsOpen } from './state'
+import { activeId, appPage, goBack, goForward, initState, newThread, notice, searchOpen, settingsOpen } from './state'
+import { canGoBack, canGoForward } from './history'
 import { connectAgent, ensureLoaded } from './agent'
 import { SearchDialog } from './components/SearchDialog'
 import { PluginsWorkspace, SettingsDialog } from './components/SettingsDialog'
+import { Button } from './components/ui/button'
+import { Tip } from './components/ui/tooltip'
+import { cn } from './lib/utils'
 
 export function App() {
   const [dark, setDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches)
@@ -41,10 +46,31 @@ export function App() {
       if (!e.metaKey) return
       if (e.key === 'b') setSidebarOpen(!sidebarOpen.value)
       if (e.key === '\\') setPane(activeId.value, !paneOpen.value)
+      if (!searchOpen.value && !settingsOpen.value && !e.shiftKey && !e.altKey) {
+        if (e.key === '[') {
+          e.preventDefault()
+          void goBack()
+        } else if (e.key === ']') {
+          e.preventDefault()
+          void goForward()
+        }
+      }
+    }
+    const onMouseUp = (e: MouseEvent) => {
+      if (searchOpen.value || settingsOpen.value) return
+      if (e.button === 3) {
+        e.preventDefault()
+        void goBack()
+      } else if (e.button === 4) {
+        e.preventDefault()
+        void goForward()
+      }
     }
     addEventListener('keydown', onKey)
+    addEventListener('mouseup', onMouseUp)
     return () => {
       removeEventListener('keydown', onKey)
+      removeEventListener('mouseup', onMouseUp)
       off?.()
     }
   }, [])
@@ -71,12 +97,65 @@ export function App() {
         <>
           <Chat
             sidebarOpen={sidebarOpen.value && !narrow}
-            paneOpen={paneOpen.value}
-            onToggleSidebar={() => setSidebarOpen(!sidebarOpen.value)}
-            onTogglePane={() => setPane(activeId.value, !paneOpen.value)}
+            paneOpen={paneOpen.value && !narrow}
           />
           <RightPane open={paneOpen.value} dark={dark} />
         </>
+      )}
+      <div
+        class="no-drag fixed top-2.5 z-40 flex h-7 items-center gap-1"
+        style={{ left: TRAFFIC_LIGHT_W }}
+      >
+        <Tip label="Toggle sidebar  ⌘B">
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Toggle sidebar"
+            onClick={() => setSidebarOpen(!sidebarOpen.value)}
+          >
+            <PanelLeft size={15} />
+          </Button>
+        </Tip>
+        <div class="flex items-center gap-0.5">
+          <Tip label="Back  ⌘[">
+            <Button
+              variant="ghost"
+              size="icon"
+              class="disabled:opacity-35"
+              disabled={!canGoBack.value}
+              aria-label="Back"
+              onClick={() => void goBack()}
+            >
+              <ArrowLeft size={15} />
+            </Button>
+          </Tip>
+          <Tip label="Forward  ⌘]">
+            <Button
+              variant="ghost"
+              size="icon"
+              class="disabled:opacity-35"
+              disabled={!canGoForward.value}
+              aria-label="Forward"
+              onClick={() => void goForward()}
+            >
+              <ArrowRight size={15} />
+            </Button>
+          </Tip>
+        </div>
+      </div>
+      {appPage.value !== 'plugins' && (
+        <div class="no-drag fixed right-3 top-2.5 z-40 flex h-7 items-center">
+          <Tip label="Toggle panel  ⌘\">
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Toggle panel"
+              onClick={() => setPane(activeId.value, !paneOpen.value)}
+            >
+              <PanelRight size={15} class={cn('transition-colors', paneOpen.value && 'text-primary')} />
+            </Button>
+          </Tip>
+        </div>
       )}
       <SettingsDialog />
       <SearchDialog />

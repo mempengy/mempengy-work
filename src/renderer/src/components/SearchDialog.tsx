@@ -6,7 +6,7 @@ import type { ComponentChildren } from 'preact'
 import type { ContentHit } from '../../../shared/ipc'
 import { matchesWords, splitSnippet } from '../../../shared/search'
 import { api } from '../api'
-import { activeId, appPage, newThread, projectById, searchOpen, selectThread, settingsOpen, threads, workspaceTree } from '../state'
+import { activeId, newThread, openPlugins, projectById, searchOpen, selectThread, settingsOpen, threads, workspaceTree } from '../state'
 import { overlays, paneOpen, setPane, setSidebarOpen, sidebarOpen } from '../layout'
 import { cn } from '@/lib/utils'
 
@@ -14,7 +14,7 @@ type Row = { key: string; group: string; icon: ComponentChildren; label: string;
 
 const ACTIONS: { id: string; label: string; icon: ComponentChildren; run: () => void }[] = [
   { id: 'new', label: 'New chat', icon: <Plus size={15} />, run: () => void newThread() },
-  { id: 'plugins', label: 'Plugins', icon: <Puzzle size={15} />, run: () => (appPage.value = 'plugins') },
+  { id: 'plugins', label: 'Plugins', icon: <Puzzle size={15} />, run: () => openPlugins() },
   { id: 'settings', label: 'Settings', icon: <Settings size={15} />, run: () => (settingsOpen.value = true) },
   { id: 'sidebar', label: 'Toggle sidebar', icon: <PanelLeft size={15} />, run: () => setSidebarOpen(!sidebarOpen.value) },
   { id: 'pane', label: 'Toggle side panel', icon: <PanelRight size={15} />, run: () => setPane(activeId.value, !paneOpen.value) }

@@ -1,9 +1,10 @@
-import { ArrowDown, ArrowUp, Check, ChevronDown, FileText, Folder, FolderPlus, ListTodo, Search, Terminal, GitFork, ListPlus, Paperclip, PanelLeft, PanelRight, Square, X } from 'lucide-preact'
+import { ArrowDown, ArrowUp, Check, ChevronDown, FileText, Folder, FolderPlus, ListTodo, Search, Terminal, GitFork, ListPlus, Paperclip, Square, X } from 'lucide-preact'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { addFiles, pending, releasePending, removePending } from '@/attachments'
 import { clearQuotes, quotes, removeQuote, splitQuotes, withQuotes } from '@/quotes'
 import { clearQueued, forkThread, queueMessage, queueOf, resumeQueue, rewindTo, sendMessage, stateOf, states, stopRun, unqueue } from '@/agent'
 import { activeId, activeProject, activeWorkspaceId, addCodeProjectFromFolder, appMode, baseName, composerFocusTick, draftFolderPath, draftText, moveThread, notice, selectThread, setDraftProject, setDraftText, settings, threads, workspaceTree } from '@/state'
+import { HEADER_COLLAPSED_PL, HEADER_RIGHT_CLEARANCE } from '@/layout'
 import { lastUserAt, pendingApproval, shouldShowInitialThinking, type Block } from '../../../shared/transcript'
 import type { RewindPreview } from '../../../shared/ipc'
 import { cn } from '@/lib/utils'
@@ -75,7 +76,7 @@ function pickGreeting(mode: ThreadMode, name?: string) {
 
 const COMMANDS: Command[] = [{ name: '/compact', hint: 'Summarize earlier messages now to free up space' }]
 
-export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: { sidebarOpen: boolean; paneOpen: boolean; onToggleSidebar: () => void; onTogglePane: () => void }) {
+export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen: boolean }) {
   const id = activeId.value
   const st = stateOf(id)
   // What was already in the chat when it was opened shows at once; see Calm.
@@ -405,12 +406,10 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
           if (ask && choice) doRewind(ask.id, ask.idx, choice === 'files')
         }}
       />
-      <header class={cn('@container drag flex h-12 shrink-0 items-center gap-2 border-b pr-3 transition-[padding,border-color] duration-300 ease-[var(--ease)]', empty ? 'border-transparent' : 'border-border')} style={{ paddingLeft: sidebarOpen ? 12 : 84 }}>
-        <Tip label="Toggle sidebar  ⌘B">
-          <Button variant="ghost" size="icon" onClick={onToggleSidebar}>
-            <PanelLeft size={15} />
-          </Button>
-        </Tip>
+      <header
+        class={cn('@container drag flex h-12 shrink-0 items-center gap-2 border-b transition-[padding,border-color] duration-[400ms] ease-[var(--ease)]', empty ? 'border-transparent' : 'border-border')}
+        style={{ paddingLeft: sidebarOpen ? 12 : HEADER_COLLAPSED_PL, paddingRight: paneOpen ? 12 : HEADER_RIGHT_CLEARANCE }}
+      >
         <span key={title} class={cn('min-w-[88px] truncate font-medium', titleChanged && 'enter-soft')}>{title}</span>
         {curThread?.mode === 'code' && curThread.id && <GitBadge key={curThread.id} threadId={curThread.id} />}
         {curThread?.mode === 'code' && curThread.id && <WorkersWaiting key={`w-${curThread.id}`} threadId={curThread.id} />}
@@ -455,11 +454,6 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
               </Button>
             </Tip>
           )}
-          <Tip label="Toggle panel  ⌘\">
-            <Button variant="ghost" size="icon" onClick={onTogglePane}>
-              <PanelRight size={15} class={cn('transition-colors', paneOpen && 'text-primary')} />
-            </Button>
-          </Tip>
         </div>
       </header>
 
