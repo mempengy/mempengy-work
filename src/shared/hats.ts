@@ -116,5 +116,8 @@ export const DEFAULT_BUDGET_TOKENS = 400_000
 export const BUDGET_STEP_TOKENS = 200_000
 /** How long End huddle waits for members to finish. */
 export const WRAP_UP_TIMEOUT_MS = 120_000
+/** The member rules without the blind round: a member reads the others' posts as they come. The eval's blindRound: false setup uses them. */
+export const MEMBER_RULES_OPEN = MEMBER_RULES.replace('First, read the documents with artifact_list and artifact_read and write your first take with huddle_post, before you read other members’ posts. Then improve', 'First, read the documents with artifact_list and artifact_read. Then improve')
+
 /** How long a claim on a part of an artifact holds unless it is renewed. */
 export const CLAIM_TTL_MS = 600_000

@@ -15,6 +15,16 @@ export interface HuddleRunner {
   isBusy(threadId: string): boolean
 }
 
+/** How a huddle talks. `directThreads: false` is the facilitator-only setup: members pass questions through the facilitator. */
+export interface HuddleOptions {
+  directThreads: boolean
+  /** When false, a member's brief carries the floor so far, so it need not read the posts before its first take. */
+  blindRound: boolean
+  threadLimit: number
+}
+
+export const DEFAULT_HUDDLE_OPTIONS: HuddleOptions = { directThreads: true, blindRound: true, threadLimit: THREAD_MESSAGE_LIMIT }
+
 export interface HuddleServiceDeps {
   huddles: HuddleStore
   threads: Pick<ThreadStore, 'create' | 'get'>
@@ -56,7 +66,11 @@ export class HuddleService {
   /** What each member is doing now, as its latest tool call says: editing, waiting, thinking. */
   private doing = new Map<string, string>()
 
-  constructor(private d: HuddleServiceDeps) {}
+  constructor(
+    private d: HuddleServiceDeps,
+    /** The experiment switches. The defaults are the product's behaviour; the evals change them one at a time. */
+    private options: HuddleOptions = DEFAULT_HUDDLE_OPTIONS
+  ) {}
 
   // Who is who
 
@@ -263,7 +277,9 @@ export class HuddleService {
       memberThreadId = thread.id
     }
     const docs = this.d.artifacts.list(threadId).map((a) => `#${a.id} "${a.title}"`).join(', ') || 'none yet'
-    const brief = `[Huddle] Goal: ${huddle.goal}\nDocuments in this chat: ${docs}.\nStart with your first take.`
+    // With the blind round off, the brief carries the floor so far, so the member reads the others before its first take.
+    const so = this.options.blindRound ? '' : this.d.huddles.floor(huddle.id).map((m) => this.formatFor(m)).join('\n\n')
+    const brief = `[Huddle] Goal: ${huddle.goal}\nDocuments in this chat: ${docs}.${so ? `\nSo far:\n${so}` : ''}\nStart with your first take.`
     this.send(huddle.id, { from: 'persona', to: memberThreadId, rootId: null, artifactId: null, quote: '', body: brief, depth: 0 }, [memberThreadId])
     return this.d.huddles.member(memberThreadId)!
   }
@@ -301,6 +317,9 @@ export class HuddleService {
     const depth = (this.depthOf.get(me.threadId) ?? 0) + 1
     if (depth > MENTION_DEPTH_LIMIT) throw new Error('This exchange has gone too deep. Post to the floor with huddle_post so the facilitator can decide.')
     const body = question.trim()
+    if (!this.options.directThreads) {
+      return this.send(huddle.id, { from: 'persona', to: null, rootId: null, artifactId: null, quote: '', body: `[Huddle] ${this.nameOf(memberActor(me.threadId))} wants to ask ${target.name}: ${body}`, depth: 0 }, [huddle.threadId])
+    }
     const commentId = artifactId && quote ? this.d.comments.add(huddle.threadId, artifactId, quote, `@${target.name} ${body}`, memberActor(me.threadId)).id : null
     return this.send(huddle.id, { from: memberActor(me.threadId), to: target.threadId, rootId: null, artifactId: artifactId ?? null, quote: quote ?? '', body, depth, commentId }, [target.threadId])
   }
@@ -311,7 +330,7 @@ export class HuddleService {
     const huddle = this.d.huddles.get(me.huddleId)!
     const root = this.d.huddles.message(rootId)
     if (!root || root.huddleId !== huddle.id) throw new Error(`There is no thread ${rootId} in this huddle.`)
-    if (this.d.huddles.threadLength(root.id) >= THREAD_MESSAGE_LIMIT) {
+    if (this.d.huddles.threadLength(root.id) >= this.options.threadLimit) {
       throw new Error(`Thread ${root.id} has reached its limit. If you still disagree, say so in one huddle_post to the facilitator.`)
     }
     const body = text.trim()
@@ -322,7 +341,7 @@ export class HuddleService {
     // A thread that started on a document comment answers on that comment, as the member.
     if (root.commentId) this.d.comments.reply(huddle.threadId, root.commentId, body, myActor)
     const messages = this.d.huddles.thread(root.id)
-    if (messages.length >= THREAD_MESSAGE_LIMIT) {
+    if (messages.length >= this.options.threadLimit) {
       if (root.commentId) this.d.comments.resolve(huddle.threadId, root.commentId, true)
       const other = this.nameOf(memberActor(partner) as Actor)
       const last = messages.slice(-2).map((m) => `${this.nameOf(m.from as Actor)}: ${m.body}`).join('\n')

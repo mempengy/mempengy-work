@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
-import { and, asc, eq, ne, sql } from 'drizzle-orm'
+import { and, asc, eq, isNull, ne, sql } from 'drizzle-orm'
 import type { Actor } from '../shared/actor'
 import { DEFAULT_BUDGET_TOKENS, type Hat } from '../shared/hats'
 import { orm } from './migrations'
@@ -146,6 +146,11 @@ export class HuddleStore {
 
   post(msg: NewMessage): MessageRow {
     return this.orm.insert(huddleMessages).values({ ...msg, createdAt: Date.now() }).returning().get()
+  }
+
+  /** The floor's messages so far, oldest first: posts and questions to the facilitator, not thread replies. */
+  floor(huddleId: string): MessageRow[] {
+    return this.orm.select().from(huddleMessages).where(and(eq(huddleMessages.huddleId, huddleId), isNull(huddleMessages.rootId))).orderBy(asc(huddleMessages.id)).all()
   }
 
   queue(recipient: string, messageId: number) {

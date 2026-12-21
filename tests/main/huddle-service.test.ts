@@ -229,3 +229,49 @@ test('the window reads the huddle, its member names, and can speak to one member
   service.tell(parent.id, 'Critic', 'Focus on the price.')
   assert.ok(runs.starts.some(([t, text]) => t === critic && text.includes('[Huddle] The user says to you:\nFocus on the price.')))
 })
+
+test('the facilitator-only setup sends a question to the facilitator, not the member', () => {
+  const threads = new ThreadStore(':memory:')
+  const parent = threads.create(null, 'm', 'Chat')
+  const huddles = new HuddleStore(threads.db)
+  const started: string[] = []
+  const service = new HuddleService({
+    huddles,
+    threads,
+    artifacts: { list: () => [] },
+    comments: { add: () => ({ id: 1 }) as never, reply: () => ({}) as never, resolve: () => undefined, list: () => [] },
+    runs: { start: (t) => void started.push(t), stop: () => undefined, isBusy: () => false },
+    usage: () => 0,
+    personaName: () => 'Pengy'
+  }, { directThreads: false, blindRound: true, threadLimit: 4 })
+  service.start(parent.id, 'Review', [PRESET_HATS.find((h) => h.id === 'critic')!.id, PRESET_HATS.find((h) => h.id === 'legal')!.id])
+  const critic = huddles.memberByName(huddles.active(parent.id)!.id, 'Critic')!.threadId
+  const legal = huddles.memberByName(huddles.active(parent.id)!.id, 'Legal')!.threadId
+  started.length = 0
+  service.ask(critic, 'Legal', 'Is it binding?')
+  assert.ok(!started.includes(legal), 'Legal is not woken directly')
+  assert.ok(started.includes(parent.id), 'the facilitator hears it')
+  assert.ok(huddles.floor(huddles.active(parent.id)!.id).some((m) => m.body.includes('wants to ask Legal: Is it binding?')))
+})
+
+test('with the blind round off, a member joining later gets the floor so far in its brief', () => {
+  const threads = new ThreadStore(':memory:')
+  const parent = threads.create(null, 'm', 'Chat')
+  const huddles = new HuddleStore(threads.db)
+  const started: [string, string][] = []
+  const service = new HuddleService({
+    huddles,
+    threads,
+    artifacts: { list: () => [] },
+    comments: { add: () => ({ id: 1 }) as never, reply: () => ({}) as never, resolve: () => undefined, list: () => [] },
+    runs: { start: (t, text) => void started.push([t, text]), stop: () => undefined, isBusy: () => false },
+    usage: () => 0,
+    personaName: () => 'Pengy'
+  }, { directThreads: true, blindRound: false, threadLimit: 4 })
+  service.start(parent.id, 'Review', [PRESET_HATS.find((h) => h.id === 'critic')!.id])
+  const critic = huddles.memberByName(huddles.active(parent.id)!.id, 'Critic')!.threadId
+  service.post(critic, 'My first take.')
+  service.addMember(parent.id, PRESET_HATS.find((h) => h.id === 'legal')!.id)
+  const legal = huddles.memberByName(huddles.active(parent.id)!.id, 'Legal')!.threadId
+  assert.ok(started.some(([t, text]) => t === legal && text.includes('So far:') && text.includes('My first take.')))
+})
