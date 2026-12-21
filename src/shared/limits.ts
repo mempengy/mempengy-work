@@ -66,6 +66,7 @@ export const LIMITS: Record<string, Limits> = {
   computer_set_value: free(),
   // Documents, artifacts and Office files
   artifact_read: reads(),
+  artifact_lint: reads(),
   artifact_list: reads(),
   artifact_comments: reads(),
   office_read: reads(),

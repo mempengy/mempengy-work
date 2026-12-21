@@ -71,6 +71,7 @@ export const TOOLS: Record<string, Entry> = {
   use_tools: t('internal'),
   artifact_create: t('internal'),
   artifact_read: t('internal'),
+  artifact_lint: t('internal'),
   artifact_edit: t('internal'),
   artifact_list: t('internal'),
   artifact_rename: t('internal'),

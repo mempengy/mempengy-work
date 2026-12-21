@@ -83,6 +83,7 @@ export const WORDS: Record<string, [string, string, ((a: (k: string) => string) 
   artifact_edit: ['Edited the document', 'Editing the document'],
   artifact_rename: ['Renamed an artifact', 'Renaming an artifact'],
   artifact_read: ['Read the document', 'Reading the document'],
+  artifact_lint: ['Checked the document’s syntax', 'Checking the document’s syntax'],
   artifact_list: ['Checked the documents', 'Checking the documents'],
   artifact_comments: ['Read the comments', 'Reading the comments'],
   artifact_comment_reply: ['Replied to a comment', 'Replying to a comment'],

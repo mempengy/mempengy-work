@@ -10,6 +10,7 @@ import { flowLinkMarker, parseFlow, serializeFlow } from '../../shared/flow'
 import { A2UI_COMPONENT_TYPES, a2uiLinkMarker, parseA2UI, serializeA2UI } from '../../shared/a2ui'
 import { htmlLinkMarker, validateHtml } from '../../shared/html'
 import { safe, threadOf } from './tool-helpers'
+import { formatFindings, lintDoc } from './doc-lint'
 
 
 const replaceArg = z.boolean().optional().describe('Only when the user asked to start over: replace the artifact that already has this title.')
@@ -42,6 +43,16 @@ const a2uiComponentArg = z.object({
 export function artifactTools(store: ArtifactStore, comments: CommentStore, resourceThreadId: (threadId: string) => string = (id) => id) {
   const titles = (t: string) => new Map(store.list(t).map((d) => [d.id, d.title]))
   const taskOf = (cfg: any) => threadOf(cfg, resourceThreadId)
+  /** Appended to a write's result, so broken syntax is fixed without anyone asking for a check. A failed check never fails the write. */
+  const lintNote = async (t: string, a: { kind: ArtifactKind; markdown: string }) => {
+    if (a.kind !== 'doc') return ''
+    try {
+      const problems = (await lintDoc(a.markdown, store.list(t))).filter((f) => f.level !== 'note')
+      return problems.length ? `\n\nProblems found in this document; fix them with artifact_edit:\n${formatFindings(problems)}` : ''
+    } catch {
+      return ''
+    }
+  }
   /** A create with a title in use would swap out what the user may be editing, so it has to be asked for. An empty or untouched placeholder one can be filled. */
   const guardReplace = (t: string, title: string, kind: ArtifactKind, replace: boolean | undefined, edit: string) => {
     const same = store.list(t).find((d) => d.kind === kind && d.title.toLowerCase() === title.trim().toLowerCase())
@@ -59,7 +70,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
       const a = store.create(t, title, markdown)
       const made = store.list(t).length > before
       const left = pendingCount(a.markdown)
-      return `${made ? 'Created' : 'Replaced'} artifact #${a.id} "${a.title}" (version ${a.version}). If you link this document in chat, put ${docLinkMarker(a.id, a.title)} alone on a line.${left ? ` ${left} sections are pending: write them one by one with artifact_section.` : ''}`
+      return `${made ? 'Created' : 'Replaced'} artifact #${a.id} "${a.title}" (version ${a.version}). If you link this document in chat, put ${docLinkMarker(a.id, a.title)} alone on a line.${left ? ` ${left} sections are pending: write them one by one with artifact_section.` : ''}${await lintNote(t, a)}`
     }), {
       name: 'artifact_create',
       description:
@@ -77,7 +88,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
       if (!a) throw new Error('There is no artifact yet.')
       const next = store.write(t, a.id, undefined, fillSection(a.markdown, heading, markdown))
       const left = pendingCount(next.markdown)
-      return `Wrote "${heading}" in artifact #${next.id} (version ${next.version}). Link it in chat with ${docLinkMarker(next.id, next.title)} on its own line. ${left ? `${left} sections still pending.` : 'No sections pending.'}`
+      return `Wrote "${heading}" in artifact #${next.id} (version ${next.version}). Link it in chat with ${docLinkMarker(next.id, next.title)} on its own line. ${left ? `${left} sections still pending.` : 'No sections pending.'}${await lintNote(t, next)}`
     }), {
       name: 'artifact_section',
       description: 'Write the body of one pending section of an artifact, by its heading text. Do not repeat the heading in markdown. Works only on sections still marked pending, so it never overwrites what the user wrote; use artifact_edit for changes to written text. Fill sections top to bottom.',
@@ -245,10 +256,23 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
       description: 'Read an artifact, including any edits the user made. Do this before editing it.',
       schema: z.object({ artifact_id: idArg })
     }),
+    tool(safe(async ({ artifact_id }, cfg) => {
+      const t = taskOf(cfg)
+      const a = store.resolve(t, artifact_id)
+      if (!a) return 'There is no artifact yet.'
+      if (a.kind !== 'doc') throw new Error(`Artifact #${a.id} "${a.title}" is a ${a.kind} artifact; only documents can be linted.`)
+      const found = await lintDoc(a.markdown, store.list(t))
+      return found.length ? `Artifact #${a.id} "${a.title}" (version ${a.version}):\n${formatFindings(found)}` : `No problems found in artifact #${a.id} "${a.title}" (version ${a.version}).`
+    }), {
+      name: 'artifact_lint',
+      description: 'Check a document artifact for faulty syntax: Mermaid diagrams that do not parse, unclosed code fences, broken or misplaced [[flow:]], [[a2ui:]] and [[html:]] links, unsupported blocks, table rows with extra cells, and sections still pending. artifact_create, artifact_section and artifact_edit already report these, so use this after the user has edited the document or when asked to check it.',
+      schema: z.object({ artifact_id: idArg })
+    }),
     tool(safe(async ({ artifact_id, old_text, new_text }, cfg) => {
-      const a = store.edit(taskOf(cfg), artifact_id, old_text, new_text)
+      const t = taskOf(cfg)
+      const a = store.edit(t, artifact_id, old_text, new_text)
       const link = a.kind === 'flow' ? flowLinkMarker(a.id, a.title) : a.kind === 'a2ui' ? a2uiLinkMarker(a.id, a.title) : a.kind === 'html' ? htmlLinkMarker(a.id, a.title) : docLinkMarker(a.id, a.title)
-      return `Artifact #${a.id} updated to version ${a.version}. Link it in chat with ${link} on its own line.`
+      return `Artifact #${a.id} updated to version ${a.version}. Link it in chat with ${link} on its own line.${await lintNote(t, a)}`
     }), {
       name: 'artifact_edit',
       description: 'Replace one exact piece of an artifact\'s text with new text. old_text must appear exactly once; include surrounding text if needed. To append, replace the last line with itself plus the new content. When linking the updated document in chat, use [[doc:<id>|<title>]] alone on a line.',

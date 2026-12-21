@@ -30,7 +30,7 @@ const DECK_GUIDE = `Making a good deck:
 export const TOOL_GROUPS: Record<string, ToolGroup> = {
   documents: {
     summary: 'written deliverables that are not part of the project: design docs, plans, reports (artifacts, with comments), and Word, Excel or PDF files',
-    tools: ['artifact_create', 'artifact_read', 'artifact_edit', 'artifact_list', 'artifact_rename', 'artifact_section', 'artifact_comments', 'artifact_comment_add', 'artifact_comment_reply', 'artifact_comment_resolve', 'read_document', 'write_docx', 'write_xlsx']
+    tools: ['artifact_create', 'artifact_read', 'artifact_lint', 'artifact_edit', 'artifact_list', 'artifact_rename', 'artifact_section', 'artifact_comments', 'artifact_comment_add', 'artifact_comment_reply', 'artifact_comment_resolve', 'read_document', 'write_docx', 'write_xlsx']
   },
   visuals: {
     summary: 'diagrams and mockups: interactive flow diagrams, small UI panels (a2ui) and HTML prototypes',
