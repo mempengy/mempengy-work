@@ -84,6 +84,61 @@ export const workers = sqliteTable('workers', {
   createdAt: integer('created_at').notNull()
 })
 
+/** A huddle: a small team of hats working in one chat on its documents. One active huddle per chat. */
+export const huddles = sqliteTable('huddles', {
+  id: text().primaryKey(),
+  /** The parent chat the huddle works in. */
+  threadId: text('thread_id').notNull().references(() => threads.id, { onDelete: 'cascade' }),
+  /** running | paused | ending | ended */
+  status: text().notNull(),
+  goal: text().notNull().default(''),
+  budgetTokens: integer('budget_tokens').notNull(),
+  /** Tokens are counted from here, so a new huddle does not count the chat's earlier work. */
+  startedAt: integer('started_at').notNull(),
+  endedAt: integer('ended_at'),
+  summary: text().notNull().default('')
+})
+
+/** One member: a hat with its own chat, which is the member's agent thread. */
+export const huddleMembers = sqliteTable('huddle_members', {
+  threadId: text('thread_id').primaryKey().references(() => threads.id, { onDelete: 'cascade' }),
+  huddleId: text('huddle_id').notNull().references(() => huddles.id, { onDelete: 'cascade' }),
+  hatId: text('hat_id').notNull(),
+  name: text().notNull(),
+  /** idle | running | queued | done | blocked | removed */
+  status: text().notNull(),
+  note: text().notNull().default(''),
+  createdAt: integer('created_at').notNull()
+})
+
+/** Messages on the floor (to: null) and in member-to-member threads (rootId names the first message). */
+export const huddleMessages = sqliteTable('huddle_messages', {
+  id: integer().primaryKey({ autoIncrement: true }),
+  huddleId: text('huddle_id').notNull().references(() => huddles.id, { onDelete: 'cascade' }),
+  /** The sender, as an actor: 'persona', 'user' or 'member:<thread id>'. */
+  from: text().notNull(),
+  /** Null for the floor; else a member thread id or 'persona'. */
+  to: text(),
+  rootId: integer('root_id'),
+  artifactId: integer('artifact_id'),
+  quote: text().notNull().default(''),
+  body: text().notNull(),
+  depth: integer().notNull().default(0),
+  createdAt: integer('created_at').notNull()
+})
+
+/** Messages waiting for a recipient: a member's thread, or the parent chat for the facilitator. */
+export const huddleInbox = sqliteTable(
+  'huddle_inbox',
+  {
+    id: integer().primaryKey({ autoIncrement: true }),
+    recipient: text().notNull(),
+    messageId: integer('message_id').notNull().references(() => huddleMessages.id, { onDelete: 'cascade' }),
+    delivered: integer({ mode: 'boolean' }).notNull().default(false)
+  },
+  (t) => [index('huddle_inbox_recipient').on(t.recipient, t.delivered)]
+)
+
 export const artifacts = sqliteTable(
   'artifacts',
   {
