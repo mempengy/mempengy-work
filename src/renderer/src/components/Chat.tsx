@@ -28,7 +28,10 @@ import { WorkersWaiting } from './rightpane/WorkersSection'
 import { CHIP, ContextMeter, ForkButton, ModelPicker, PermissionPicker, PlanToggle, ProviderUsageMeter, Setup } from './chat/composer-parts'
 import { MempengyMark } from './MempengyMark'
 import { HuddleRoster } from './huddle/HuddleRoster'
-import { huddle } from '../huddle-state'
+import { huddle, memberNames } from '../huddle-state'
+import { actOnMentions } from '../huddle-mention'
+import { mentionItems, mentionQuery, applyMention, type MentionItem } from '../../../shared/huddle-mentions'
+import type { Hat } from '../../../shared/hats'
 import { personaName } from '../state'
 
 interface Command {
@@ -195,6 +198,18 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
   const available = [...(running || blocked ? [] : COMMANDS), ...skillCommands(skills)]
   const matches = typed ? available.filter((c) => c.name.startsWith(typed)) : []
   const menuOpen = matches.length > 0
+  // An @ word at the end of the draft offers the huddle's members, the experts it had, and the experts not yet in it.
+  const mention = slashing ? null : mentionQuery(draft)
+  const [hats, setHats] = useState<Hat[]>([])
+  useEffect(() => {
+    if (mention !== null) void api.hats.list().then(setHats, () => setHats([]))
+  }, [mention !== null])
+  const mentionList: MentionItem[] = mention === null || menuOpen ? [] : mentionItems(mention, {
+    members: (huddle.value?.members ?? []).filter((m) => m.status !== 'removed').map((m) => ({ name: m.name, hatId: m.hatId, doing: m.doing, status: m.status })),
+    past: Object.values(memberNames.value).flatMap((name) => { const h = hats.find((x) => x.name === name); return h ? [{ name, hatId: h.id }] : [] }),
+    hats
+  })
+  const mentionOpen = mentionList.length > 0
   const menuPresence = useAnimatedPresence(menuOpen)
   const lastMatches = useRef(matches)
   if (matches.length) lastMatches.current = matches
@@ -209,6 +224,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
     follow() // glide down to the new message and keep following the reply
     const text = withQuotes(draft.trim(), quotes.value)
     const atts = pending.value.map((p) => p.att)
+    if (id) void actOnMentions(id, text)
     // While the agent works, or waits on the user, the message joins the queue: the run picks it up after its next step.
     if (running || blocked) {
       if (!queueMessage(text, atts)) return void (notice.value = 'The queue is full (10 messages).')
@@ -355,6 +371,32 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
           ))}
         </div>
       )}
+      {!menuOpen && mentionOpen && (
+        <div role="listbox" aria-label="Mention" class="absolute inset-x-0 bottom-full z-20 mb-2 max-h-72 origin-bottom overflow-y-auto rounded-lg border bg-popover p-1.5 shadow-popover">
+          {mentionList.map((c, i) => (
+            <Fragment key={`${c.group}-${c.hatId}`}>
+              {c.group !== mentionList[i - 1]?.group && (
+                <div role="presentation" class="px-3 py-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{c.group}</div>
+              )}
+              <button
+                role="option"
+                aria-selected={i === pick}
+                class={cn('flex w-full items-baseline gap-3 rounded-sm px-3 py-2 text-left text-[13px] transition-colors', i === pick ? 'bg-accent' : 'hover:bg-accent/60')}
+                onMouseEnter={() => setPick(i)}
+                onMouseDown={(e) => {
+                  e.preventDefault()
+                  setDraft(applyMention(draft, c.name))
+                  setPick(0)
+                }}
+              >
+                <span class="shrink-0 font-medium">@{c.name}</span>
+                <span class="min-w-0 truncate text-muted-foreground">{c.hint}</span>
+              </button>
+            </Fragment>
+          ))}
+          <div class="px-3 pt-1.5 pb-0.5 text-[11px] text-muted-foreground">Enter to add. The member joins this chat and works on its documents.</div>
+        </div>
+      )}
       {menuPresence.mounted && (
         <div
           role="listbox"
@@ -406,6 +448,25 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
           t.style.height = Math.min(t.scrollHeight, 192) + 'px'
         }}
         onKeyDown={(e) => {
+          if (!menuOpen && mentionOpen) {
+            const n = mentionList.length
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+              e.preventDefault()
+              setPick((p) => (p + (e.key === 'ArrowDown' ? 1 : n - 1)) % n)
+              return
+            }
+            if ((e.key === 'Enter' && !e.shiftKey && !e.isComposing) || e.key === 'Tab') {
+              e.preventDefault()
+              setDraft(applyMention(draft, mentionList[Math.min(pick, n - 1)].name))
+              setPick(0)
+              return
+            }
+            if (e.key === 'Escape') {
+              e.preventDefault()
+              setDraft(draft.replace(/\s?@[A-Za-z0-9_-]*$/, ''))
+              return
+            }
+          }
           if (menuOpen) {
             const n = matches.length
             if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
