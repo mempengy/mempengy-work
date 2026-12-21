@@ -20,7 +20,7 @@ import {
   Sun,
   Trash2
 } from 'lucide-preact'
-import { useMemo, useState } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { THREAD_MODES } from '../../../shared/events'
 import type { ProjectInfo, ThreadRow, WorkspaceInfo } from '../../../shared/ipc'
 import {
@@ -153,8 +153,46 @@ function TaskRow({ t, projects, workspaces, wsIds, depth = 0, parentTitle }: { t
   )
 }
 
+const MAX_VISIBLE_PROJECT_CHATS = 5
+const PROJECT_CHATS_BATCH_SIZE = 10
+
+function collectSubtreeIds(roots: ThreadRow[], children: Map<string, ThreadRow[]>): Set<string> {
+  const ids = new Set<string>()
+  const stack = [...roots]
+  while (stack.length > 0) {
+    const cur = stack.pop()!
+    if (ids.has(cur.id)) continue
+    ids.add(cur.id)
+    const kids = children.get(cur.id)
+    if (kids) stack.push(...kids)
+  }
+  return ids
+}
+
+function findRootIndex(roots: ThreadRow[], children: Map<string, ThreadRow[]>, targetId: string): number {
+  for (let i = 0; i < roots.length; i++) {
+    if (collectSubtreeIds([roots[i]], children).has(targetId)) return i
+  }
+  return -1
+}
+
 /** Render a group of threads with forks nested under their parent (when the parent is in the same list). */
-function TaskTree({ list, projects, workspaces, wsIds, allThreads }: { list: ThreadRow[]; projects: ProjectInfo[]; workspaces: WorkspaceInfo[]; wsIds: Set<string>; allThreads: ThreadRow[] }) {
+function TaskTree({
+  list,
+  projects,
+  workspaces,
+  wsIds,
+  allThreads,
+  limit = MAX_VISIBLE_PROJECT_CHATS
+}: {
+  list: ThreadRow[]
+  projects: ProjectInfo[]
+  workspaces: WorkspaceInfo[]
+  wsIds: Set<string>
+  allThreads: ThreadRow[]
+  limit?: number
+}) {
+  const [visibleLimit, setVisibleLimit] = useState(limit)
   const { byId, children, roots } = useMemo(() => {
     const inList = new Set(list.map((t) => t.id))
     const byId = new Map(allThreads.map((t) => [t.id, t]))
@@ -172,6 +210,21 @@ function TaskTree({ list, projects, workspaces, wsIds, allThreads }: { list: Thr
     }
     return { byId, children, roots }
   }, [list, allThreads])
+
+  const treeRef = useRef({ roots, children })
+  treeRef.current = { roots, children }
+  const curActiveId = activeId.value
+  useEffect(() => {
+    if (!curActiveId) return
+    const idx = findRootIndex(treeRef.current.roots, treeRef.current.children, curActiveId)
+    if (idx >= 0) setVisibleLimit((v) => (idx >= v ? idx + 1 : v))
+  }, [curActiveId])
+
+  const visibleRoots = roots.slice(0, visibleLimit)
+  const remainingRoots = roots.slice(visibleLimit)
+  const hasMore = remainingRoots.length > 0
+  const isExpanded = visibleLimit > limit && roots.length > limit
+  const nextBatchCount = hasMore ? collectSubtreeIds(remainingRoots.slice(0, PROJECT_CHATS_BATCH_SIZE), children).size : 0
 
   const renderNode = (t: ThreadRow, depth: number, visited: Set<string>): preact.JSX.Element => {
     if (visited.has(t.id)) return <></>
@@ -191,7 +244,36 @@ function TaskTree({ list, projects, workspaces, wsIds, allThreads }: { list: Thr
     )
   }
 
-  return <>{roots.map((r) => renderNode(r, 0, new Set()))}</>
+  return (
+    <>
+      {visibleRoots.map((r) => renderNode(r, 0, new Set()))}
+      {(hasMore || isExpanded) && (
+        <div class="flex min-h-7 w-full items-center gap-1">
+          {hasMore && (
+            <button
+              type="button"
+              onClick={() => setVisibleLimit((v) => v + PROJECT_CHATS_BATCH_SIZE)}
+              class="flex min-h-7 flex-1 items-center rounded-md px-2.5 py-1 text-left text-xs text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
+            >
+              Show {nextBatchCount} more
+            </button>
+          )}
+          {isExpanded && (
+            <button
+              type="button"
+              onClick={() => setVisibleLimit(limit)}
+              class={cn(
+                'flex min-h-7 items-center rounded-md px-2.5 py-1 text-left text-xs text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground',
+                !hasMore && 'flex-1'
+              )}
+            >
+              Show less
+            </button>
+          )}
+        </div>
+      )}
+    </>
+  )
 }
 
 export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggleTheme: () => void; open: boolean }) {
