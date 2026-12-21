@@ -48,21 +48,21 @@ const GREETINGS: Record<ThreadMode, ((name?: string) => string)[]> = {
     (n) => (n ? `Ready when you are, ${n}` : 'Ready when you are'),
     (n) => (n ? `What’s on your mind, ${n}?` : 'What’s on your mind?'),
     (n) => (n ? `Where should we start, ${n}?` : 'Where should we start?'),
-    () => 'What are we tackling today?',
-    () => 'Let’s make something good',
-    () => 'What shall we figure out?',
-    () => 'Fresh canvas, fresh start',
-    () => 'Let’s break the ice'
+    (n) => (n ? `What are we tackling today, ${n}?` : 'What are we tackling today?'),
+    (n) => (n ? `Let’s make something good, ${n}` : 'Let’s make something good'),
+    (n) => (n ? `What shall we figure out, ${n}?` : 'What shall we figure out?'),
+    (n) => (n ? `Fresh canvas, ${n}` : 'Fresh canvas, fresh start'),
+    (n) => (n ? `Let’s break the ice, ${n}` : 'Let’s break the ice')
   ],
   code: [
     (n) => (n ? `Ready when you are, ${n}` : 'Ready when you are'),
     (n) => (n ? `Ready to dive in, ${n}?` : 'Ready to dive in?'),
-    () => 'What are we shipping today?',
-    () => 'Let’s build something',
-    () => 'What’s next in the codebase?',
-    () => 'Let’s untangle something',
-    () => 'What needs fixing or building?',
-    () => 'Fresh ice, clean slate'
+    (n) => (n ? `What are we shipping today, ${n}?` : 'What are we shipping today?'),
+    (n) => (n ? `Let’s build something, ${n}` : 'Let’s build something'),
+    (n) => (n ? `What’s next in the codebase, ${n}?` : 'What’s next in the codebase?'),
+    (n) => (n ? `Let’s untangle something, ${n}` : 'Let’s untangle something'),
+    (n) => (n ? `What are we building, ${n}?` : 'What needs fixing or building?'),
+    (n) => (n ? `Fresh ice, clean slate, ${n}` : 'Fresh ice, clean slate')
   ]
 }
 
