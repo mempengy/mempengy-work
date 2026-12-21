@@ -63,11 +63,13 @@ export class RunCoordinator {
     }
     const itemId = sessions.user(threadId, text, files, checkpointId)
     this.turns.set(threadId, itemId)
-    // The first exchange of a thread gets a written title once the reply is in (once per thread per session).
+    // Name the thread from its first user message right away, without waiting for the reply (once per thread per session).
     const sideChatTitle = threads.sideChatTitlePending(threadId)
-    const wantsTitle = !this.titled.has(threadId) && (!!threads.untitled(threadId) || sideChatTitle)
-    let reply = ''
-    let finished = false
+    if (!this.titled.has(threadId) && (!!threads.untitled(threadId) || sideChatTitle)) {
+      this.titled.add(threadId)
+      const prompt = splitQuotes(text).question || files[0]?.name || text
+      void this.generateTitle(threadId, model, prompt, sideChatTitle, emit)
+    }
     void attachments
       .content(text, files)
       .then((content) => {
@@ -87,20 +89,20 @@ export class RunCoordinator {
         if (start) threads.setTurnTrees(itemId, { start })
         return content
       })
-      .then((content) =>
-        agent.send({ ...opts, model }, content, (ev) => {
-          if (ev.type === 'token' && !ev.ns.length && reply.length < 600) reply += ev.text
-          if (ev.type === 'run_end' && ev.reason === 'done') finished = true
-          emit(ev)
-        })
-      )
-      .then(async () => {
-        if (!wantsTitle || !finished) return
-        this.titled.add(threadId)
-        const t = await agent.title(settings.helperFor('quick') || model, splitQuotes(text).question || files[0]?.name || text, reply, !!settings.helperFor('quick'))
-        const updated = t && (sideChatTitle ? threads.setSideChatTitle(threadId, t) : threads.setGeneratedTitle(threadId, t))
-        if (updated && t) emit({ type: 'title', title: t })
-      })
+      .then((content) => agent.send({ ...opts, model }, content, emit))
+  }
+
+  private async generateTitle(threadId: string, model: string, prompt: string, sideChatTitle: boolean, emit: (ev: AgentEvent) => void) {
+    try {
+      const { settings, threads, agent } = this.d
+      const quick = settings.helperFor('quick')
+      let t = await agent.title(quick || model, prompt)
+      if (!t && quick && quick !== model) t = await agent.title(model, prompt)
+      const updated = t && (sideChatTitle ? threads.setSideChatTitle(threadId, t) : threads.setGeneratedTitle(threadId, t))
+      if (updated && t) emit({ type: 'title', title: t })
+    } catch {
+      /* title generation is best-effort; never disrupt the run */
+    }
   }
 
   /** The user decided on a tool call the run was waiting on. */

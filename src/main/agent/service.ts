@@ -114,11 +114,11 @@ export class AgentService {
     return this.run(o, { messages: [{ role: 'user', content: '[Mempengy] The earlier conversation was just summarized to free up space. Do not use any tools. Reply with "OK" and nothing else.' }] }, quiet)
   }
 
-  /** A short title for a conversation, from its first exchange. Null if the model gives nothing usable or takes too long. */
-  async title(model: string, user: string, reply: string, helper = false): Promise<string | null> {
+  /** A short title for a conversation, from its first message. Null if the model gives nothing usable or takes too long. */
+  async title(model: string, user: string): Promise<string | null> {
     try {
-      const m = await this.d.resolveModel(model, helper ? '' : undefined)
-      const prompt = `Write a title for this conversation: 3 to 6 words, plain text, no quotes, no trailing punctuation. Reply with the title only.\n\nUser: ${user.slice(0, 600)}${reply.trim() ? `\n\nAssistant: ${reply.trim().slice(0, 400)}` : ''}`
+      const m = await this.d.resolveModel(model, '')
+      const prompt = `Write a title for this conversation based on the user's first message: 3 to 6 words, plain text, no quotes, no trailing punctuation. Reply with the title only.\n\nUser: ${user.slice(0, 600)}`
       const out = await m.invoke(prompt, { tags: ['nostream'], signal: AbortSignal.timeout(20_000) } as any)
       return cleanTitle(textOf((out as any).content))
     } catch {

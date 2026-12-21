@@ -128,12 +128,65 @@ test('a stop with nothing waiting only stops', async () => {
   assert.deepEqual(calls, ['stop'])
 })
 
-test('the first reply gives the chat a written title, once', async () => {
-  const { runs, threads, id } = setup()
+test('the first message gives the chat a written title right away without waiting for a reply, once', async () => {
+  let finishSend!: () => void
+  const titleCalls: [string, string][] = []
+  const { runs, threads, id, deps } = setup()
+  deps.agent = {
+    ...deps.agent,
+    send: async (_o, _content, emit) => {
+      emit({ type: 'run_start', threadId: id })
+      await new Promise<void>((r) => { finishSend = r })
+      emit({ type: 'run_end', threadId: id, reason: 'done' })
+    },
+    title: async (model, user) => {
+      titleCalls.push([model, user])
+      return 'A written title'
+    }
+  }
   runs.start(id, 'help me plan a trip to Lisbon', [])
   await tick()
   await tick()
   assert.equal(threads.list().find((t) => t.id === id)?.title, 'A written title')
+  assert.deepEqual(titleCalls, [['p:m', 'help me plan a trip to Lisbon']])
+  finishSend()
+  await tick()
+  runs.start(id, 'what about hotels?', [])
+  await tick()
+  assert.equal(titleCalls.length, 1)
+})
+
+test('a manual rename while title generation is in flight is not overwritten', async () => {
+  let finishTitle!: (t: string | null) => void
+  const { runs, threads, id, deps } = setup()
+  deps.agent = {
+    ...deps.agent,
+    title: () => new Promise<string | null>((r) => { finishTitle = r })
+  }
+  runs.start(id, 'draft a launch email', [])
+  threads.rename(id, 'My own title')
+  finishTitle('A written title')
+  await tick()
+  await tick()
+  assert.equal(threads.list().find((t) => t.id === id)?.title, 'My own title')
+})
+
+test('title generation falls back to the chat model if the quick helper model fails', async () => {
+  const models: string[] = []
+  const { runs, threads, id, settings, deps } = setup()
+  settings.helperFor = () => 'p:quick'
+  deps.agent = {
+    ...deps.agent,
+    title: async (model) => {
+      models.push(model)
+      return model === 'p:quick' ? null : 'Fallback title'
+    }
+  }
+  runs.start(id, 'fix the login redirect bug', [])
+  await tick()
+  await tick()
+  assert.deepEqual(models, ['p:quick', 'p:m'])
+  assert.equal(threads.list().find((t) => t.id === id)?.title, 'Fallback title')
 })
 
 test('switching models is noted in the chat before the message', async () => {
