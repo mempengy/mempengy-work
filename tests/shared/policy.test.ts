@@ -21,7 +21,8 @@ test('the matrix, as one snapshot', () => {
     'process: allow/allow/allow plan deny',
     'repo-change: ask/ask/allow plan deny',
     'persist: ask/ask/allow plan -',
-    'external: ask/ask/allow plan ask'
+    'external: ask/ask/allow plan ask',
+    'spend: ask/ask/ask plan deny'
   ])
 })
 

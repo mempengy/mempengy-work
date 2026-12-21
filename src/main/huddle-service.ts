@@ -372,6 +372,20 @@ export class HuddleService {
     this.resume(huddleId)
   }
 
+  /** A short line on who is in a chat's huddle, for the facilitator's reply. */
+  members(threadId: string): string {
+    const huddle = this.d.huddles.active(threadId)
+    if (!huddle) return ''
+    return `Members: ${this.names(huddle.id)}.`
+  }
+
+  /** The facilitator ends its chat's huddle, after the members have wrapped up. */
+  endFor(threadId: string) {
+    const huddle = this.d.huddles.active(threadId)
+    if (!huddle) throw new Error('This chat has no huddle.')
+    this.end(huddle.id, 'natural')
+  }
+
   /** Removes a member: its run is stopped. Removing the last one ends the huddle. */
   remove(threadId: string, name: string) {
     const huddle = this.d.huddles.active(threadId)

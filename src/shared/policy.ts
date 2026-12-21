@@ -24,11 +24,13 @@ export type Effect =
   | 'repo-change' // git writes, workers, project instructions
   | 'persist' // lasts beyond this chat (memory)
   | 'external' // MCP tools and anything unclassified: the effects are unknown
+  | 'spend' // starts work that costs the user money: always asks, in every mode; plan mode refuses it
 
 export type Decision = 'allow' | 'ask' | 'deny'
 
 const BOTH: ThreadMode[] = ['work', 'code']
 const CODE: ThreadMode[] = ['code']
+const WORK: ThreadMode[] = ['work']
 
 interface Entry {
   effect: Effect
@@ -148,6 +150,16 @@ export const TOOLS: Record<string, Entry> = {
   worker_discard: t('repo-change', CODE),
   propose_instructions: t('repo-change', CODE),
 
+  // Huddles: the members' calls, and the facilitator's. Starting or adding an expert costs the user money and always asks.
+  huddle_post: t('internal', WORK),
+  huddle_ask: t('internal', WORK),
+  huddle_reply: t('internal', WORK),
+  huddle_done: t('internal', WORK),
+  huddle_start: t('spend', WORK),
+  huddle_add: t('spend', WORK),
+  huddle_remove: t('internal', WORK),
+  huddle_end: t('internal', WORK),
+
   // Kept across chats
   memory_save: t('persist'),
   memory_forget: t('internal') // forgetting never asked; kept as it was
@@ -193,7 +205,8 @@ const MATRIX: Record<Effect, Record<PermissionMode, Cell>> = {
   process: { ask: 'allow', edits: 'allow', auto: 'allow' },
   'repo-change': { ask: 'ask', edits: 'ask', auto: 'allow' },
   persist: { ask: 'ask', edits: 'ask', auto: 'allow' },
-  external: { ask: 'ask', edits: 'ask', auto: 'allow' }
+  external: { ask: 'ask', edits: 'ask', auto: 'allow' },
+  spend: { ask: 'ask', edits: 'ask', auto: 'ask' }
 }
 
 /** Plan mode comes first. `pass` leaves the call to the permission mode; anything else decides it whatever the mode is. */
@@ -208,7 +221,8 @@ const PLAN: Partial<Record<Effect, PlanCell>> = {
   process: 'deny',
   'repo-change': 'deny',
   // The effects of an MCP tool are unknown, so it asks in every mode, auto included.
-  external: 'ask'
+  external: 'ask',
+  spend: 'deny'
 }
 
 const resolve = (cell: Cell, c: Context): Decision => (typeof cell === 'function' ? cell(c) : cell)
