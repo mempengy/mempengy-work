@@ -17,7 +17,7 @@ export function MenuContent({ children, class: cls, align = 'start', side, onOpe
         side={side}
         sideOffset={6}
         {...(onOpenAutoFocus ? ({ onOpenAutoFocus } as any) : {})}
-        class={cn('z-50 min-w-56 origin-[var(--radix-dropdown-menu-content-transform-origin)] rounded-lg border bg-popover p-1 text-popover-foreground shadow-lg data-[state=open]:animate-[fade-up_0.18s_var(--ease)]', cls)}
+        class={cn('z-50 min-w-56 origin-[var(--radix-dropdown-menu-content-transform-origin)] rounded-lg border bg-popover p-1.5 text-popover-foreground shadow-popover data-[state=open]:animate-[fade-up_0.18s_var(--ease)]', cls)}
       >
         {children}
       </D.Content>
@@ -30,7 +30,7 @@ export function MenuItem({ children, onSelect, disabled, class: cls }: { childre
     <D.Item
       disabled={disabled}
       onSelect={onSelect}
-      class={cn('flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-[13px] outline-none data-[highlighted]:bg-accent data-[disabled]:opacity-50', cls)}
+      class={cn('flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-[13px] outline-none data-[highlighted]:bg-accent data-[disabled]:opacity-50', cls)}
     >
       {children}
     </D.Item>
@@ -48,7 +48,7 @@ export const MenuSubContent = (props: { children: ComponentChildren; class?: str
   <D.Portal>
     <D.SubContent
       sideOffset={4}
-      class={cn('z-50 min-w-32 rounded-lg border bg-popover p-1 text-popover-foreground shadow-lg', props.class)}
+      class={cn('z-50 min-w-32 rounded-lg border bg-popover p-1.5 text-popover-foreground shadow-popover', props.class)}
     >
       {props.children}
     </D.SubContent>
@@ -58,7 +58,7 @@ export function MenuSubTrigger({ children, onClick }: { children: ComponentChild
   return (
     <D.SubTrigger
       onClick={onClick}
-      class="flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-[13px] outline-none data-[state=open]:bg-accent data-[highlighted]:bg-accent"
+      class="flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-[13px] outline-none data-[state=open]:bg-accent data-[highlighted]:bg-accent"
     >
       {children} <ChevronRight size={12} class="ml-auto text-muted-foreground" />
     </D.SubTrigger>

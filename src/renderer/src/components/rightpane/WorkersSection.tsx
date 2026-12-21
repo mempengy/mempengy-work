@@ -48,9 +48,9 @@ export function WorkersWaiting({ threadId }: { threadId: string }) {
       type="button"
       onClick={() => void selectThread(first.threadId)}
       title={`${first.name} is waiting for your OK. Open it.`}
-      class="enter-soft flex max-w-48 shrink-0 items-center gap-1 rounded-md bg-warning/15 px-1.5 py-0.5 text-[11px] text-warning transition-colors hover:brightness-95"
+      class="enter-soft flex h-6 max-w-44 min-w-0 shrink items-center gap-1.5 rounded-full bg-warning/15 px-2.5 text-[11px] font-medium text-warning transition-colors hover:brightness-95 @max-md:max-w-28"
     >
-      <ShieldAlert size={10} class="shrink-0" />
+      <ShieldAlert size={11} class="shrink-0" />
       <span class="truncate">{waiting.length > 1 ? `${waiting.length} workers need you` : `${first.name} needs you`}</span>
     </button>
   )

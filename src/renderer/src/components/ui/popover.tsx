@@ -15,7 +15,7 @@ export function PopoverContent({ children, class: cls, align = 'start', side, on
         collisionPadding={collisionPadding}
         {...(onOpenAutoFocus ? ({ onOpenAutoFocus } as any) : {})}
         {...(onInteractOutside ? ({ onInteractOutside } as any) : {})}
-        class={cn('z-50 w-72 origin-[var(--radix-popover-content-transform-origin)] rounded-lg border bg-popover p-1 text-popover-foreground shadow-lg outline-none data-[state=open]:animate-[fade-up_0.18s_var(--ease)]', cls)}
+        class={cn('z-50 w-72 origin-[var(--radix-popover-content-transform-origin)] rounded-lg border bg-popover p-1.5 text-popover-foreground shadow-popover outline-none data-[state=open]:animate-[fade-up_0.18s_var(--ease)]', cls)}
       >
         {children}
       </P.Content>

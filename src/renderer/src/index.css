@@ -40,7 +40,10 @@
   --destructive: oklch(0.58 0.19 25);
 
   /* Layout & Motion */
-  --radius: 0.6rem;
+  --radius: 0.75rem;
+  --shadow-card: 0 1px 2px oklch(0.2 0.01 75 / 0.04);
+  --shadow-composer: 0 2px 10px -2px oklch(0.2 0.01 75 / 0.06), 0 1px 2px oklch(0.2 0.01 75 / 0.04);
+  --shadow-popover: 0 12px 32px -8px oklch(0.2 0.01 75 / 0.14), 0 4px 10px -2px oklch(0.2 0.01 75 / 0.06);
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 }
@@ -51,7 +54,7 @@
   --card: oklch(0.205 0.009 255);
   --muted: oklch(0.24 0.01 255);
   --muted-foreground: oklch(0.74 0.012 255);
-  --border: oklch(0.3 0.012 255);
+  --border: oklch(1 0 0 / 0.09);
   --sidebar: oklch(0.15 0.008 255);
   --primary: oklch(0.7 0.15 250);
   --primary-foreground: oklch(0.15 0.01 255);
@@ -66,8 +69,11 @@
   --secondary-foreground: oklch(0.95 0.004 250);
   --accent-foreground: oklch(0.95 0.004 250);
   --card-foreground: oklch(0.95 0.004 250);
-  --input: oklch(0.3 0.012 255);
+  --input: oklch(1 0 0 / 0.1);
   --destructive: oklch(0.7 0.17 25);
+  --shadow-card: 0 1px 2px oklch(0 0 0 / 0.25), inset 0 1px 0 oklch(1 0 0 / 0.04);
+  --shadow-composer: 0 4px 16px -4px oklch(0 0 0 / 0.35), inset 0 1px 0 oklch(1 0 0 / 0.05);
+  --shadow-popover: 0 16px 36px -8px oklch(0 0 0 / 0.5), 0 4px 12px -2px oklch(0 0 0 / 0.3), inset 0 1px 0 oklch(1 0 0 / 0.06);
 }
 
 @theme {
@@ -103,8 +109,11 @@
   --color-input: var(--input);
   --color-destructive: var(--destructive);
   --radius-lg: var(--radius);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 4px);
+  --radius-sm: calc(var(--radius) - 6px);
+  --shadow-card: var(--shadow-card);
+  --shadow-composer: var(--shadow-composer);
+  --shadow-popover: var(--shadow-popover);
 }
 
 
@@ -227,14 +236,15 @@ button:active:not(:disabled) { transform: scale(0.97); }
 .md a { color: var(--primary); text-decoration: underline; text-underline-offset: 2px; }
 .md blockquote { margin: 0.6em 0; padding-left: 0.9em; border-left: 3px solid var(--border); color: var(--muted-foreground); }
 .md hr { border: 0; border-top: 1px solid var(--border); margin: 1em 0; }
-.md code { font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 0.88em; background: var(--muted); padding: 0.12em 0.35em; border-radius: 5px; }
-.md pre { margin: 0.7em 0; padding: 0.75em 0.9em; background: var(--muted); border: 1px solid var(--border); border-radius: 8px; overflow-x: auto; }
+.md code { font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 0.87em; background: color-mix(in oklch, var(--muted) 85%, transparent); padding: 0.14em 0.38em; border-radius: 5px; }
+.md pre { margin: 0.75em 0; padding: 0.65em 0.9em; background: color-mix(in oklch, var(--muted) 65%, transparent); border: 1px solid var(--border); border-radius: var(--radius-md); overflow-x: auto; }
 .md pre code { background: none; padding: 0; font-size: 0.85em; }
-.md .md-table { margin: 0.7em 0; overflow-x: auto; }
-.md table { border-collapse: collapse; font-size: 0.92em; width: 100%; max-width: 100%; }
-.md tbody tr:hover td { background: color-mix(in oklch, var(--muted) 55%, transparent); }
-.md th, .md td { border: 1px solid var(--border); padding: 0.35em 0.7em; text-align: left; }
-.md th { background: var(--muted); font-weight: 600; position: sticky; top: 0; }
+.md .md-table { margin: 0.85em 0; overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--card); }
+.md table { border-collapse: separate; border-spacing: 0; font-size: 0.92em; width: 100%; max-width: 100%; }
+.md tbody tr:hover td { background: color-mix(in oklch, var(--muted) 45%, transparent); }
+.md th, .md td { border-bottom: 1px solid color-mix(in oklch, var(--border) 75%, transparent); padding: 0.5em 0.85em; text-align: left; }
+.md tbody tr:last-child td { border-bottom: 0; }
+.md th { background: color-mix(in oklch, var(--muted) 70%, transparent); font-weight: 600; font-size: 0.9em; color: var(--muted-foreground); position: sticky; top: 0; }
 .md input[type='checkbox'] { margin-right: 0.4em; }
 
 /* Words fade in as they are revealed (streaming text) */

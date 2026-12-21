@@ -34,7 +34,7 @@ export function ChangesCard({ b, threadId: given }: { b: TurnChanges; threadId?:
     setPane(threadId, true)
   }
   return (
-    <div class="enter-soft overflow-hidden rounded-xl border bg-card text-[13px]">
+    <div class="enter-soft overflow-hidden rounded-lg border bg-card text-[13px] shadow-card">
       <div class="flex items-baseline gap-2.5 border-b px-4 py-2.5">
         <span class="font-medium">Changed {b.files.length}{b.truncated ? '+' : ''} {b.files.length === 1 ? 'file' : 'files'}</span>
         <span class="font-mono text-xs text-success">+{num(b.additions)}</span>

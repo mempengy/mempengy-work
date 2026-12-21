@@ -10,7 +10,7 @@ export function PlanCard({ b, live, stopped }: { b: Extract<Block, { kind: 'plan
   const done = b.todos.filter((t) => t.status === 'completed').length
   const halted = !live && done < b.todos.length
   return (
-    <div class={cn(useEnter(b.id), 'rounded-lg border bg-card p-3')}>
+    <div class={cn(useEnter(b.id), 'rounded-lg border bg-card p-3.5 shadow-card')}>
       <div class="mb-2.5 flex items-center gap-2">
         <ListChecks size={14} class="text-primary" />
         <span class="font-medium">Plan</span>
@@ -30,7 +30,7 @@ export function PlanCard({ b, live, stopped }: { b: Extract<Block, { kind: 'plan
             <span class="grid size-[14px] place-items-center">
               {t.status === 'completed' ? <AnimatedCheck class="text-success" /> : t.status === 'in_progress' ? (live ? <Loader2 size={14} class="animate-spin text-primary" /> : <CircleDot size={14} class="text-muted-foreground" />) : <Circle size={14} class="text-muted-foreground/50" />}
             </span>
-            <span class={cn('strike transition-colors', t.status === 'in_progress' && live ? 'font-medium text-foreground' : 'text-muted-foreground')} data-done={t.status === 'completed'}>
+            <span class={cn('strike transition-colors', t.status === 'in_progress' && live ? 'font-medium text-foreground' : t.status === 'completed' ? 'text-muted-foreground/65' : 'text-muted-foreground')} data-done={t.status === 'completed'}>
               {t.content}
             </span>
           </li>

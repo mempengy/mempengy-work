@@ -23,7 +23,7 @@ export function UserMsg({ id, text, attachments, at, onRewind, onFork, busy, sid
           <div class="line-clamp-4 select-text whitespace-pre-wrap">{q.text}</div>
         </div>
       ))}
-      {question && <div class="select-text whitespace-pre-wrap rounded-xl rounded-br-md bg-accent px-3.5 py-2.5 leading-relaxed">{question}</div>}
+      {question && <div class="select-text whitespace-pre-wrap rounded-2xl bg-accent px-4 py-2.5 leading-relaxed">{question}</div>}
       <div class="flex items-center gap-0.5 opacity-0 transition-opacity group-hover/msg:opacity-100 focus-within:opacity-100">
           <MsgTime at={at} />
           {onRewind && (

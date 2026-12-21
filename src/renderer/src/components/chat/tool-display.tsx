@@ -162,10 +162,12 @@ export function ToolCard({ b, threadId }: { b: Extract<Block, { kind: 'tool' }>;
   const input = useMemo(() => toolInput(b.name, b.args), [b.name, b.args])
   const shell = b.name === 'bash' || b.name === 'bash_start' || b.name === 'execute'
   // A command's end is what matters (the error, the summary), so a long output keeps its tail; anything else keeps its start.
-  const output = useMemo(
-    () => (b.output ? (b.output.length <= 2000 ? b.output : shell ? '… earlier output hidden\n' + b.output.slice(-4000) : b.output.slice(0, 2000) + '\n… (truncated)') : ''),
-    [b.output, shell]
-  )
+  const output = useMemo(() => {
+    if (!b.output) return ''
+    let raw = b.output.length <= 2000 ? b.output : shell ? '… earlier output hidden\n' + b.output.slice(-4000) : b.output.slice(0, 2000) + '\n… (truncated)'
+    if (shell && input && raw.startsWith(`$ ${input}\n`)) raw = raw.slice(input.length + 3)
+    return raw
+  }, [b.output, shell, input])
   const hasBody = !!(input || output)
   const { flowCard, a2uiCard, htmlCard } = useMemo(
     () => ({
@@ -194,14 +196,14 @@ export function ToolCard({ b, threadId }: { b: Extract<Block, { kind: 'tool' }>;
       {htmlCard && <HtmlLinkCard htmlId={htmlCard.id} title={htmlCard.title} className="mt-1.5" />}
       <Collapse open={open && hasBody}>
         {shell ? (
-          <div class="ml-[11px] mt-1 max-h-80 select-text overflow-auto rounded-md bg-zinc-950 px-3 py-2 font-mono text-xs leading-5 text-zinc-300">
+          <div class="ml-[11px] mt-1.5 max-h-80 select-text overflow-auto rounded-md border border-white/10 bg-[oklch(0.20_0.008_255)] px-3.5 py-2.5 font-mono text-xs leading-5 text-zinc-200 shadow-card">
             {input && (
               <pre class="whitespace-pre-wrap text-zinc-100">
                 <span class="select-none text-emerald-400">$ </span>
                 {input}
               </pre>
             )}
-            {output && <pre class="mt-1 whitespace-pre-wrap text-zinc-400">{output}</pre>}
+            {output && <pre class="mt-1.5 whitespace-pre-wrap text-zinc-400">{output}</pre>}
           </div>
         ) : (
           <div class="ml-[11px] mt-0.5 flex max-h-72 select-text flex-col gap-2 overflow-auto border-l pl-3 font-mono text-xs text-muted-foreground">

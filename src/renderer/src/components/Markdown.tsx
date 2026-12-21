@@ -1,4 +1,6 @@
 import { signal } from '@preact/signals'
+import { Check, Copy } from 'lucide-preact'
+import type { ComponentChildren, JSX } from 'preact'
 import { memo } from 'preact/compat'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import ReactMarkdown from 'react-markdown'
@@ -30,6 +32,30 @@ function useIsDark() {
   return darkSignal.value
 }
 
+function PreBlock({ code, children, ...p }: JSX.IntrinsicElements['pre'] & { code: string; children?: ComponentChildren }) {
+  const [copied, setCopied] = useState(false)
+  const copy = () => {
+    void navigator.clipboard?.writeText(code)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1500)
+  }
+  return (
+    <div class="group/code relative my-3">
+      <pre {...p} class="!my-0 pr-10">
+        {children}
+      </pre>
+      <button
+        type="button"
+        aria-label={copied ? 'Copied' : 'Copy code'}
+        onClick={copy}
+        class="absolute right-2 top-2 grid size-6 place-items-center rounded-sm border bg-card/90 text-muted-foreground opacity-0 shadow-card transition-all hover:bg-accent hover:text-foreground group-hover/code:opacity-100 focus-visible:opacity-100"
+      >
+        {copied ? <Check size={12} class="text-success" /> : <Copy size={12} />}
+      </button>
+    </div>
+  )
+}
+
 const remark = [remarkGfm, remarkArtifactLinks]
 const makeComponents = (dark: boolean, live: boolean) => ({
   // Links leave the app (the main process hands them to the system browser). Only the safe schemes survive urlTransform.
@@ -49,19 +75,19 @@ const makeComponents = (dark: boolean, live: boolean) => ({
     const codeNode = node?.children?.[0]
     const cls = codeNode?.properties?.className
     const hasLang = (lang: string) => (Array.isArray(cls) ? cls.includes(`language-${lang}`) : typeof cls === 'string' && cls.includes(`language-${lang}`))
+    const raw = String(codeNode?.children?.[0]?.value ?? textFromChildren(children)).replace(/\n$/, '')
     if (hasLang('mermaid')) {
-      const code = String(codeNode?.children?.[0]?.value ?? textFromChildren(children)).replace(/\n$/, '')
-      if (!live) return <MermaidDiagram code={code} dark={dark} />
+      if (!live) return <MermaidDiagram code={raw} dark={dark} />
       return (
-        <div class="my-2 overflow-hidden rounded-lg border bg-card">
+        <div class="my-3 overflow-hidden rounded-md border bg-card">
           <div class="border-b bg-muted/40 px-3 py-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Drawing the diagram…</div>
           <pre class="!m-0 !rounded-none !border-0">
-            <code>{code}</code>
+            <code>{raw}</code>
           </pre>
         </div>
       )
     }
-    return <pre {...p}>{children}</pre>
+    return <PreBlock code={raw} {...p}>{children}</PreBlock>
   }
 })
 

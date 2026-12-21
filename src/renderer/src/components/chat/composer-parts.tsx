@@ -115,10 +115,10 @@ export function Setup() {
   const s = settings.value
   if (!s || s.models.length > 0) return null
   return (
-    <div class="enter mx-auto mb-2 flex max-w-3xl flex-wrap items-center gap-2 rounded-lg border bg-muted/50 px-3 py-2 text-[13px]">
-      <Info size={14} class="text-primary" />
-      <span class="flex-1">Mempengy needs a model to think with. Connect a provider to start.</span>
-      <Button size="sm" variant="outline" onClick={() => ((settingsTab.value = 'providers'), (settingsOpen.value = true))}>
+    <div class="enter mx-auto mb-2.5 flex max-w-3xl flex-wrap items-center gap-2.5 rounded-2xl border bg-muted/50 px-3.5 py-2 text-[13px]">
+      <Info size={14} class="shrink-0 text-primary" />
+      <span class="flex-1 text-muted-foreground">Mempengy needs a model to think with. Connect a provider to start.</span>
+      <Button size="sm" variant="outline" class="rounded-lg shadow-card" onClick={() => ((settingsTab.value = 'providers'), (settingsOpen.value = true))}>
         Connect a provider
       </Button>
     </div>

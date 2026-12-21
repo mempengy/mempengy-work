@@ -243,7 +243,7 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
         <aside class="flex h-full min-w-0 flex-col" style={{ width: effSidebarW() }}>
           <div class="drag h-12 shrink-0" />
           <div class="space-y-2 px-3">
-            <div role="tablist" aria-label="Mode" class="grid grid-cols-2 gap-0.5 rounded-lg bg-muted p-0.5">
+            <div role="tablist" aria-label="Mode" class="grid grid-cols-2 gap-0.5 rounded-lg bg-muted p-1">
               {THREAD_MODES.map((m) => {
                 const Icon = m.id === 'code' ? Code : Briefcase
                 const on = appMode.value === m.id
@@ -254,7 +254,7 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
                     role="tab"
                     aria-selected={on}
                     title={m.hint}
-                    class={cn('flex h-7 items-center justify-center gap-1.5 rounded-md text-[13px] transition-colors', on ? 'bg-background font-medium text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground')}
+                    class={cn('flex h-7 items-center justify-center gap-1.5 rounded-md text-[13px] transition-colors', on ? 'bg-background font-medium text-foreground shadow-card' : 'text-muted-foreground hover:text-foreground')}
                     onClick={() => void setAppMode(m.id)}
                   >
                     <Icon size={13} /> {m.label}
@@ -445,7 +445,7 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
           </nav>
 
           <div class="flex items-center gap-2 border-t p-3">
-            <div class="grid size-7 place-items-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
+            <div class="grid size-7 place-items-center rounded-full bg-primary/12 text-xs font-semibold text-primary">
               H
             </div>
             <span class="flex-1 truncate">Hilmy</span>

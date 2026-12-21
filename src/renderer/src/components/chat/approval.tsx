@@ -72,7 +72,8 @@ export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'appro
     send([{ type: 'edit', args: { ...single.call.args, ...extra }, ...(scope ? { scope } : {}) }])
   }
   return (
-    <div class={cn(enter, 'rounded-lg border border-l-2 border-l-warning bg-card p-3')}>
+    <div class={cn(enter, 'relative overflow-hidden rounded-lg border border-warning/35 bg-card p-3.5 pl-4 shadow-card')}>
+      <div class="pointer-events-none absolute inset-y-0 left-0 w-[3px] bg-warning" />
       <div class="flex items-center gap-2 font-medium">
         <span>{label}</span>
         {singleBadge && <Badge shape="pill" class={cn('ml-auto', singleBadge.cls)}>{singleBadge.label}</Badge>}
@@ -107,7 +108,7 @@ export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'appro
                     )}
                   </div>
                 ) : (
-                  <pre class="mt-1.5 select-text overflow-x-auto whitespace-pre-wrap rounded-md bg-muted/40 p-2.5 font-mono text-xs">{toolInput(r.call.name, r.call.args)}</pre>
+                  <pre class="mt-2 select-text overflow-x-auto whitespace-pre-wrap rounded-md border border-border/70 bg-muted/50 px-3 py-2 font-mono text-xs">{toolInput(r.call.name, r.call.args)}</pre>
                 )}
               </div>
             )
@@ -122,7 +123,7 @@ export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'appro
           ) : (
             <>
               <Button size="sm" onClick={() => send(b.requests.map(() => ({ type: 'approve' as const })))}>Allow</Button>
-              <Button size="sm" variant="ghost" class="hover:text-danger" onClick={() => send(b.requests.map(() => ({ type: 'reject' as const, message: 'The user did not allow this.' })))}>
+              <Button size="sm" variant="outline" class="hover:border-danger/40 hover:bg-danger/5 hover:text-danger" onClick={() => send(b.requests.map(() => ({ type: 'reject' as const, message: 'The user did not allow this.' })))}>
                 Don't allow
               </Button>
               {(canEdit || canNet || canUnsandbox || canAlways) && (

@@ -193,13 +193,13 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
           if (ask && choice) doRewind(ask.id, ask.idx, choice === 'files')
         }}
       />
-      <header class="drag flex h-12 shrink-0 items-center gap-2 border-b pr-3 transition-[padding] duration-300 ease-[var(--ease)]" style={{ paddingLeft: sidebarOpen ? 12 : 84 }}>
+      <header class="@container drag flex h-12 shrink-0 items-center gap-2 border-b pr-3 transition-[padding] duration-300 ease-[var(--ease)]" style={{ paddingLeft: sidebarOpen ? 12 : 84 }}>
         <Tip label="Toggle sidebar  ⌘B">
           <Button variant="ghost" size="icon" onClick={onToggleSidebar}>
             <PanelLeft size={15} />
           </Button>
         </Tip>
-        <span key={title} class={cn('min-w-0 truncate font-medium', titleChanged && 'enter-soft')}>{title}</span>
+        <span key={title} class={cn('min-w-[88px] truncate font-medium', titleChanged && 'enter-soft')}>{title}</span>
         {curThread?.mode === 'code' && curThread.id && <GitBadge key={curThread.id} threadId={curThread.id} />}
         {curThread?.mode === 'code' && curThread.id && <WorkersWaiting key={`w-${curThread.id}`} threadId={curThread.id} />}
         {curThread?.parentId && (
@@ -208,14 +208,14 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
               <button
                 type="button"
                 onClick={() => void selectThread(parentThread.id)}
-                class="enter-soft flex max-w-44 shrink-0 items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                class="enter-soft flex h-6 max-w-44 min-w-0 shrink items-center gap-1 rounded-full border border-border/60 bg-muted/80 px-2.5 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
               >
                 <GitFork size={10} class="shrink-0" />
                 <span class="truncate">from {parentThread.title}</span>
               </button>
             </Tip>
           ) : (
-            <Badge class="enter-soft gap-1">
+            <Badge shape="pill" class="enter-soft h-6 gap-1">
               <GitFork size={10} class="shrink-0" />
               <span>Forked</span>
             </Badge>
@@ -229,7 +229,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
             onClick={chip === 'approval' || chip === 'asking' ? () => follow() : undefined}
             variant={CHIP[chip][1]}
             shape="pill"
-            class={cn('enter-soft gap-1.5 whitespace-nowrap', (chip === 'approval' || chip === 'asking') && 'cursor-pointer hover:brightness-95')}
+            class={cn('enter-soft h-6 gap-1.5 whitespace-nowrap px-2.5', (chip === 'approval' || chip === 'asking') && 'cursor-pointer hover:brightness-95')}
           >
             {(chip === 'working' || chip === 'thinking' || chip === 'summarizing' || chip === 'approval' || chip === 'asking') && <span class="size-1.5 animate-pulse rounded-full bg-current" />}
             {CHIP[chip][0]}
@@ -256,7 +256,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
         {st.blocks.length === 0 ? (
           <div class="enter grid h-full place-items-center px-6">
             <div class="text-center">
-              <div class="mx-auto mb-3 grid size-10 place-items-center rounded-xl bg-primary/10 text-primary">
+              <div class="mx-auto mb-3.5 grid size-11 place-items-center rounded-2xl border border-primary/15 bg-primary/10 text-primary">
                 <Sparkles size={20} />
               </div>
               <div class="text-lg font-semibold tracking-tight">What should we work on?</div>
@@ -271,7 +271,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
                   return (
                     <Menu>
                       <MenuTrigger asChild>
-                        <button class="flex items-center gap-2 rounded-lg border bg-card px-3 py-1.5 text-[13px] text-foreground shadow-xs transition-colors hover:bg-accent">
+                        <button class="flex items-center gap-2 rounded-full border bg-card px-3.5 py-1.5 text-[13px] text-foreground shadow-card transition-colors hover:bg-accent">
                           <Folder size={13} class={cn(p?.folderPath || pendingFolder ? 'text-primary' : 'text-muted-foreground')} />
                           <span class="max-w-[220px] truncate">{p ? p.name : pendingFolder ? `${baseName(pendingFolder)} · new project` : appMode.value === 'code' ? 'Choose a project folder' : 'No project'}</span>
                           {p?.folderPath && baseName(p.folderPath) !== p.name && <span class="text-xs text-muted-foreground">({baseName(p.folderPath)})</span>}
@@ -315,7 +315,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
                 {SUGGESTIONS[appMode.value].map((s) => (
                   <button
                     key={s.text}
-                    class="flex items-center gap-1.5 rounded-full border bg-card px-3 py-1.5 text-xs text-muted-foreground shadow-xs transition-colors hover:bg-accent hover:text-foreground"
+                    class="flex items-center gap-1.5 rounded-full border bg-card px-3.5 py-1.5 text-xs text-muted-foreground shadow-card transition-colors hover:bg-accent hover:text-foreground"
                     onClick={() => {
                       setDraft(s.text)
                       requestAnimationFrame(() => {
@@ -361,12 +361,13 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
         )}
       </div>
 
-      <div class="shrink-0 px-6 pb-5">
+      <div class="relative shrink-0 px-6 pb-5 pt-1">
+        <div class="pointer-events-none absolute inset-x-0 -top-6 h-6 bg-gradient-to-t from-background to-transparent" />
         {st.blocks.length === 0 && <Setup />}
         {pendingAsk && <AskPanel key={pendingAsk.callId} b={pendingAsk} />}
         <div
           data-attach-zone
-          class={cn('@container relative mx-auto max-w-3xl rounded-xl border bg-card shadow-sm transition-shadow focus-within:ring-2 focus-within:ring-ring', over && 'ring-2 ring-primary')}
+          class={cn('@container relative mx-auto max-w-3xl rounded-2xl border bg-card shadow-composer transition-[border-color,box-shadow] duration-200 focus-within:border-foreground/20 focus-within:shadow-[var(--shadow-composer),0_0_0_3px_oklch(0.54_0.17_256/0.09)] dark:focus-within:border-white/20 dark:focus-within:shadow-[var(--shadow-composer),0_0_0_3px_oklch(0.7_0.15_250/0.12)]', over && 'border-primary ring-2 ring-primary/30')}
           onDragOver={(e) => {
             if (!e.dataTransfer?.types.includes('Files')) return
             e.preventDefault()
@@ -382,7 +383,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
             void addFiles([...e.dataTransfer.files])
           }}
         >
-          {over && <div class="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-xl bg-card/90 text-[13px] font-medium text-primary">Drop it here to attach</div>}
+          {over && <div class="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-2xl bg-card/90 text-[13px] font-medium text-primary">Drop it here to attach</div>}
           {queue.items.length > 0 && (
             <div class="space-y-1 border-b px-3 py-2">
               <div class="flex items-center gap-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
@@ -427,13 +428,13 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
             </div>
           )}
           {menuOpen && (
-            <div role="listbox" class="enter-soft absolute inset-x-0 bottom-full mb-2 overflow-hidden rounded-xl border bg-popover p-1 shadow-lg">
+            <div role="listbox" class="enter-soft absolute inset-x-0 bottom-full mb-2 overflow-hidden rounded-lg border bg-popover p-1.5 shadow-popover">
               {matches.map((c, i) => (
                 <button
                   key={c.name}
                   role="option"
                   aria-selected={i === pick}
-                  class={cn('flex w-full items-baseline gap-3 rounded-lg px-3 py-2 text-left text-[13px] transition-colors', i === pick ? 'bg-accent' : 'hover:bg-accent/60')}
+                  class={cn('flex w-full items-baseline gap-3 rounded-sm px-3 py-2 text-left text-[13px] transition-colors', i === pick ? 'bg-accent' : 'hover:bg-accent/60')}
                   onMouseEnter={() => setPick(i)}
                   onMouseDown={(e) => {
                     e.preventDefault()
@@ -451,7 +452,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
             rows={1}
             value={draft}
             placeholder={blocked ? (asking ? 'Waiting on your answer above. You can line up a message meanwhile.' : 'Waiting on your call above. You can line up a message meanwhile.') : running ? 'Mempengy is on it. Type to line up your next message.' : 'What shall we get done?'}
-            class="block max-h-48 w-full resize-none overflow-hidden bg-transparent px-4 pt-3 outline-none placeholder:text-muted-foreground"
+            class="block max-h-48 w-full resize-none overflow-hidden bg-transparent px-4 pt-3.5 outline-none placeholder:text-muted-foreground"
             onPaste={(e) => {
               const files = [...(e.clipboardData?.files ?? [])]
               if (!files.length) return // plain text pastes as usual
@@ -507,17 +508,17 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
             <div class="ml-auto flex shrink-0 items-center gap-1.5">
               {st.usage && <ContextMeter used={st.usage.input} limit={st.usage.limit} onCompact={compactNow} disabled={running || blocked} />}
               {(running || blocked) && (draft.trim() || pending.value.length > 0) && (
-                <Button size="icon" class="rounded-full" onClick={submit} aria-label="Add to queue" title="Add to queue  Enter">
-                  <ListPlus size={14} />
+                <Button size="icon" class="size-8 rounded-full" onClick={submit} aria-label="Add to queue" title="Add to queue  Enter">
+                  <ListPlus size={15} />
                 </Button>
               )}
               {running || blocked ? (
-                <Button size="icon" variant="outline" class="pop rounded-full" onClick={() => void stopRun()} aria-label="Stop" title="Stop  Esc">
+                <Button size="icon" variant="outline" class="pop size-8 rounded-full" onClick={() => void stopRun()} aria-label="Stop" title="Stop  Esc">
                   <Square size={11} fill="currentColor" />
                 </Button>
               ) : (
-                <Button size="icon" class="rounded-full" disabled={(!draft.trim() && !pending.value.length) || needsFolder} onClick={submit} aria-label="Send" title={needsFolder ? 'Choose a project folder to start a code chat' : draft.trim() || pending.value.length ? undefined : 'Type a message to send'}>
-                  <ArrowUp size={14} />
+                <Button size="icon" class="size-8 rounded-full" disabled={(!draft.trim() && !pending.value.length) || needsFolder} onClick={submit} aria-label="Send" title={needsFolder ? 'Choose a project folder to start a code chat' : draft.trim() || pending.value.length ? undefined : 'Type a message to send'}>
+                  <ArrowUp size={15} />
                 </Button>
               )}
             </div>

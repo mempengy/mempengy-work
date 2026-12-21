@@ -44,14 +44,19 @@ export function GitBadge({ threadId }: { threadId: string }) {
           openTab(threadId, { kind: 'changes' })
           setPane(threadId, true)
         }}
-        class="enter-soft flex max-w-56 shrink-0 items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+        class="enter-soft flex h-6 max-w-56 min-w-0 shrink items-center gap-1.5 overflow-hidden rounded-full border border-border/60 bg-muted/80 px-2 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
       >
-        {s.worktree ? <GitFork size={10} class="shrink-0" aria-label="Worktree" /> : <GitBranch size={10} class="shrink-0" />}
-        <span class="truncate font-mono">{label}</span>
-        {s.worktree && <span class="shrink-0 rounded bg-background/60 px-1 text-[10px]">worktree</span>}
-        {s.ahead > 0 && <span class="flex shrink-0 items-center"><ArrowUp size={9} />{s.ahead}</span>}
-        {s.behind > 0 && <span class="flex shrink-0 items-center"><ArrowDown size={9} />{s.behind}</span>}
-        {n > 0 && <span class="shrink-0 text-warning">● {n}</span>}
+        {s.worktree ? <GitFork size={11} class="shrink-0" aria-label="Worktree" /> : <GitBranch size={11} class="shrink-0" />}
+        <span class="truncate font-mono @max-[500px]:hidden">{label}</span>
+        {s.worktree && <span class="shrink-0 rounded-full bg-background/70 px-1.5 py-px text-[10px] @max-[720px]:hidden">worktree</span>}
+        {s.ahead > 0 && <span class="flex shrink-0 items-center tabular-nums"><ArrowUp size={9} />{s.ahead}</span>}
+        {s.behind > 0 && <span class="flex shrink-0 items-center tabular-nums"><ArrowDown size={9} />{s.behind}</span>}
+        {n > 0 && (
+          <span class="flex shrink-0 items-center gap-1 font-medium tabular-nums text-warning">
+            <span class="size-1.5 rounded-full bg-warning" />
+            {n}
+          </span>
+        )}
       </button>
     </Tip>
   )
