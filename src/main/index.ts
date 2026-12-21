@@ -40,6 +40,10 @@ import { gitTools, gitWriteTools } from './agent/git-tools'
 import { planTools } from './agent/plan-mode'
 import { workerBrief, workerTools } from './agent/worker-tools'
 import { WorkerStore } from './workers'
+import { HuddleStore } from './huddles'
+import { HuddleService } from './huddle-service'
+import { huddleTools } from './agent/huddle-tools'
+import { memberActor } from '../shared/actor'
 import { cuaDriver } from './computer/driver'
 import { ControlLock } from './computer/guard'
 import { computerTools } from './computer/tools'
@@ -159,6 +163,11 @@ app.whenReady().then(async () => {
   const comments = new CommentStore(threads.db)
   const projects = new ProjectStore(threads.db, workspaceRoot, [dir, skillsMirrorRoot, `${dir}-cache`])
   const workers = new WorkerStore(threads.db, workspaceRoot)
+  const huddles = new HuddleStore(threads.db)
+  // The last thing each chat said in its latest run: a facilitator's summary is what it writes when a huddle ends.
+  const lastSaid = new Map<string, string>()
+  // The huddle service is made once the run coordinator exists (it starts runs); tools reach it through this.
+  let huddleService: HuddleService | undefined
   projects.worktreeOf = (id) => workers.pathOf(id)
   const attachments = new AttachmentStore(join(dir, 'attachments'))
   const shown = new ShownStore(join(dir, 'shown'))
@@ -235,10 +244,12 @@ app.whenReady().then(async () => {
         }
       })
     : []
+  // A huddle member's writes are signed by the member; everything else is the persona's.
+  const actorOf = (id: string) => (huddles.member(id) ? memberActor(id) : 'persona') as import('../shared/actor').Actor
   const agent = new AgentService({
     resolveModel: (id, variant) => providers.resolveModel(id, variant) as any,
     helperModels: () => settings.public().helperModels,
-    tools: () => [...(settings.computerUse ? computer : []), ...shellTools({ sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox, rootOf: rootOfThread }), ...browserTools(() => browser), ...artifactTools(artifacts, comments, (id) => threads?.resourceThreadId(id) ?? id), ...officeTools(artifacts, (id) => threads?.resourceThreadId(id) ?? id, officeLive), ...askTools(), ...showTools(shown), ...toolGroupTools(), ...webTools(undefined, undefined, () => ({ provider: settings.searchProvider, apiKey: settings.getSearchKey(settings.searchProvider), searxngUrl: settings.searxngUrl })), ...documentTools(), ...searchTools(searchService), ...lspTools(lspService, searchService), ...instructionTools(), ...editTools(), ...gitTools(), ...gitWriteTools(), ...workerTools({ workers, rootOf: rootOfThread, stop: (id) => runs.stop(id), startChat: (parent, name, wt, task) => startWorker(parent, name, wt, task) }), ...planTools({ isPlanning: (id) => !!threads?.get(id)?.plan, setPlanning: (id, on) => threads?.setPlan(id, on) }), ...checkTools({ sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox, rootOf: rootOfThread }), ...memoryTools(memory), ...jobTools(jobMgr, rootOfThread, { getSandboxSettings: () => settings.sandbox })],
+    tools: () => [...(settings.computerUse ? computer : []), ...shellTools({ sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox, rootOf: rootOfThread }), ...browserTools(() => browser), ...artifactTools(artifacts, comments, (id) => threads?.resourceThreadId(id) ?? id, actorOf), ...officeTools(artifacts, (id) => threads?.resourceThreadId(id) ?? id, officeLive, actorOf), ...(huddleService ? huddleTools(huddleService) : []), ...askTools(), ...showTools(shown), ...toolGroupTools(), ...webTools(undefined, undefined, () => ({ provider: settings.searchProvider, apiKey: settings.getSearchKey(settings.searchProvider), searxngUrl: settings.searxngUrl })), ...documentTools(), ...searchTools(searchService), ...lspTools(lspService, searchService), ...instructionTools(), ...editTools(), ...gitTools(), ...gitWriteTools(), ...workerTools({ workers, rootOf: rootOfThread, stop: (id) => runs.stop(id), startChat: (parent, name, wt, task) => startWorker(parent, name, wt, task) }), ...planTools({ isPlanning: (id) => !!threads?.get(id)?.plan, setPlanning: (id, on) => threads?.setPlan(id, on) }), ...checkTools({ sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox, rootOf: rootOfThread }), ...memoryTools(memory), ...jobTools(jobMgr, rootOfThread, { getSandboxSettings: () => settings.sandbox })],
     checkpointer: new SqliteSaver(threads.db),
     spillDir: join(dir, 'spill'),
     contextOverrides: () => settings.contextLimits,
@@ -264,9 +275,13 @@ app.whenReady().then(async () => {
   const snapshots = new SnapshotStore(join(dir, 'snapshots'))
   const runs = new RunCoordinator({
     settings, threads, sessions, agent, attachments, jobs: jobMgr, projects, tracker, snapshots, workers,
+    huddles, huddleInbox: (id) => huddleService?.inboxFor(id) ?? [],
+    onEvent: (id, ev) => huddleService?.onEvent(id, ev),
     // A worker's run ended: save its work as a commit on its branch, and let the user know if they are elsewhere.
     onTurnEnd: (id, outcome, text) => {
       computerLock.release(id)
+      lastSaid.set(id, text)
+      huddleService?.onTurnEnd(id)
       const model = threads?.get(id)?.model || settings.activeModel
       const providerId = model?.includes(':') ? model.slice(0, model.indexOf(':')) : ''
       if (providerId) void providers.getUsageLimits(providerId, { force: true })
@@ -275,6 +290,13 @@ app.whenReady().then(async () => {
         if (w && win && !win.isFocused() && Notification.isSupported()) new Notification({ title: `Worker ${outcome === 'done' ? 'finished' : outcome}`, body: w.name }).show()
       })
     }
+  })
+  huddleService = new HuddleService({
+    huddles, threads, artifacts, comments, runs,
+    usage: (ids, since) => usageStore.spentBy(ids, since),
+    personaName: () => settings.profile.personaName,
+    summaryOf: (id) => lastSaid.get(id) ?? '',
+    emit: (id, ev) => sessions.emit(id, ev)
   })
   const threadService = new ThreadService({ threads, sessions, agent, jobs: jobMgr, tracker, projects, snapshots, artifacts, comments, closeBrowserTabs: (id) => browser?.closeThread(id), pruneShown: () => shown.prune((id) => !!threads?.get(id), (id) => !!threads?.mentions(id)), workerChats: (id) => workers.list(id).map((w) => w.threadId), onDelete: async (id) => { const w = workers.get(id); if (w && w.status !== 'merged' && w.status !== 'discarded') await workers.remove(rootOfThread(w.parentThreadId) ?? '', w, 'discarded') } })
   registerIpc({ settings, providers, providerAuth, usage: usageStore, threads, artifacts, officeLive, comments, attachments, agent, mcp, skills, plugins, memory, jobs: jobMgr, projects, sessions, runs, threadService, workers, tracker, snapshots, getBrowser: () => browser })

@@ -29,7 +29,7 @@ import { runBudget } from './run-budget'
 import { countTokensApproximately } from 'langchain'
 import { diagnosticsMiddleware, type DiagnosticsDeps } from './diagnostics-middleware'
 import { toolImages, type ImageSupport } from './tool-images'
-import { codingPrompt, RESEARCHER, systemPrompt } from './prompts'
+import { codingPrompt, HUDDLE_NOTE, RESEARCHER, systemPrompt } from './prompts'
 import { streamSummaries } from './summaries'
 import { base, type ModelProfile, type ProfileSettings } from './profiles'
 
@@ -152,7 +152,7 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
   const ceiling = b.runBudget ?? tuning.runBudget ?? RUN_LIMITS[mode].tokens
   const withSuffix = (text: string, suffix = tuning.promptSuffix) => (suffix ? `${text}\n\n${suffix}` : text)
   const instructions = b.skillSources.length ? [b.instructions, 'A message that starts with /name, where name is one of your skills, asks you to use that skill.', SKILL_SHELL_NOTE].filter(Boolean).join('\n\n') : b.instructions
-  const basePrompt = withSuffix(mode === 'code' ? codingPrompt(b.sandbox, instructions, b.personaName) : systemPrompt(b.sandbox, instructions, b.personaName))
+  const basePrompt = withSuffix(mode === 'code' ? codingPrompt(b.sandbox, instructions, b.personaName) : systemPrompt(b.sandbox, instructions, b.personaName) + (b.hat ? '' : HUDDLE_NOTE))
   // A member's prompt is the chat's prompt, then the rules every member gets, then its hat.
   const prompt = b.hat ? `${basePrompt}\n\n${MEMBER_RULES.replace('{persona}', b.personaName || DEFAULT_PERSONA)}\n\n${b.hat.prompt}` : basePrompt
   const offered = (name: string) => tuning.subagents?.includes(name) ?? true
