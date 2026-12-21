@@ -1,7 +1,8 @@
 import { tool } from 'langchain'
 import { z } from 'zod'
-import type { ArtifactStore } from '../artifacts'
+import type { ArtifactStore, WriteOpts } from '../artifacts'
 import type { Artifact, OfficeFormat } from '../../shared/ipc'
+import type { Actor } from '../../shared/actor'
 import { officeLinkMarker, type CellWrite, type SlideSpot } from '../../shared/office'
 import type { OfficeLive } from '../office-live'
 import { THEMES } from './pptx'
@@ -20,8 +21,10 @@ const idArg = z.number().optional().describe('Artifact id from artifact_list. Ne
 /** Whether the chat's model can be shown pictures. APIs that refuse them in tool results are handled by the ToolImages middleware. */
 const canSeeImages = (configurable: { model?: string; vision?: boolean } | undefined): boolean => configurable?.vision ?? seesImages(configurable?.model)
 
-export function officeTools(store: ArtifactStore, resourceThreadId: (threadId: string) => string = (id) => id, live?: OfficeLive) {
+export function officeTools(store: ArtifactStore, resourceThreadId: (threadId: string) => string = (id) => id, live?: OfficeLive, actorOf: (threadId: string) => Actor = () => 'persona') {
   const taskOf = (cfg: Parameters<typeof threadOf>[0]) => threadOf(cfg, resourceThreadId)
+  /** The actor of a call: the chat that is working, as in artifactTools. */
+  const actorFor = (cfg: ToolConfig) => actorOf(threadOf(cfg))
 
   /** The Office artifact a call refers to, and its file. */
   const target = (t: string, id: number | undefined): { a: Artifact & { format: OfficeFormat }; bytes: Uint8Array } => {
@@ -41,7 +44,7 @@ export function officeTools(store: ArtifactStore, resourceThreadId: (threadId: s
    * Opens the file, lets `fn` change it, and stores the result as a new version. Nothing is stored if `fn` throws.
    * A file the user has open also gets the change merged into its editor. For Excel that takes `writes`, the cells written.
    */
-  const change = async (t: string, id: number | undefined, fn: (doc: Doc, a: Artifact) => Promise<string[]> | string[], writes?: { sheet?: string; cells: CellWrite[] }) => {
+  const change = async (t: string, id: number | undefined, fn: (doc: Doc, a: Artifact) => Promise<string[]> | string[], writes: { sheet?: string; cells: CellWrite[] } | undefined, opts: WriteOpts) => {
     // Saves what the user typed before the file is read.
     const open = await live?.begin(target(t, id).a.id)
     const { a, bytes } = target(t, id)
@@ -65,7 +68,7 @@ export function officeTools(store: ArtifactStore, resourceThreadId: (threadId: s
       // Nothing waits between this read and the write, so the file's version cannot change in between.
       const now = store.get(t, a.id)
       if (!now || now.version !== a.version) throw new Error('The file changed while this edit was prepared. Read it again with office_outline and retry.')
-      const next = store.writeOffice(t, a.id, out, text)
+      const next = store.writeOffice(t, a.id, out, text, undefined, opts)
       // If the editor cannot take the change, its pane reopens the stored file instead.
       if (open && update) await live!.apply(a.id, next.version, { format: 'pptx', update, at })
       else if (open && writes && sheet) await live!.apply(a.id, next.version, { format: 'xlsx', sheet, cells: writes.cells })
@@ -89,7 +92,7 @@ export function officeTools(store: ArtifactStore, resourceThreadId: (threadId: s
       const text = await textOf(r.bytes, 'pptx')
       const now = store.get(t, a.id)
       if (!now || now.version !== a.version) throw new Error('The file changed while this edit was prepared. Read it again with office_outline and retry.')
-      const next = store.writeOffice(t, a.id, r.bytes, text)
+      const next = store.writeOffice(t, a.id, r.bytes, text, undefined, { actor: actorFor(cfg) })
       const lint = r.warnings.length ? [`Layout problems to fix:\n- ${r.warnings.join('\n- ')}`] : []
       return [`${redo.insert ? 'Inserted' : 'Replaced'} slide ${slide} of #${next.id} "${next.title}" (theme ${r.theme}), now version ${next.version}.`, ...lint, `Link it in chat with ${officeLinkMarker(next.id, next.title)} on its own line.`].join('\n')
     } catch (e) {
@@ -118,7 +121,7 @@ export function officeTools(store: ArtifactStore, resourceThreadId: (threadId: s
           throw new Error(`#${same.id} "${same.title}" already exists, so nothing was changed. Change it with ${format === 'xlsx' ? 'xlsx_write' : 'office_replace, pptx_edit or pptx_replace_slide'}. Pass replace: true only if the user asked you to start it over, or use another title for a separate file.`)
         const before = store.list(t).length
         const { bytes, warnings } = await createOffice({ format, title, theme, brand, template, slides, sheets }, (p) => inFolders(cfg, p))
-        const a = store.createOffice(t, title, format, bytes, await textOf(bytes, format))
+        const a = store.createOffice(t, title, format, bytes, await textOf(bytes, format), { actor: actorFor(cfg) })
         const made = store.list(t).length > before
         const lint = warnings.length ? `\nLayout problems to fix (use pptx_replace_slide or pptx_edit):\n- ${warnings.slice(0, 16).join('\n- ')}` : ''
         const made_ = `${made ? 'Created' : 'Replaced'} ${format.toUpperCase()} file #${a.id} "${a.title}" (version ${a.version}). The user sees and edits it in the pane. Change it with office_replace, pptx_replace_slide, pptx_edit or xlsx_write; read it with office_outline. Link it in chat with ${officeLinkMarker(a.id, a.title)} on its own line.${lint}`
@@ -209,7 +212,7 @@ export function officeTools(store: ArtifactStore, resourceThreadId: (threadId: s
         change(taskOf(cfg), artifact_id, async (doc) => {
           const { replaced, report } = await replaceText(doc, edits)
           return [`${replaced} replacement${replaced === 1 ? '' : 's'}:`, ...report]
-        })
+        }, undefined, { actor: actorFor(cfg) })
       ),
       {
         name: 'office_replace',
@@ -223,7 +226,7 @@ export function officeTools(store: ArtifactStore, resourceThreadId: (threadId: s
     tool(
       safe(async ({ artifact_id, edits }, cfg) => {
         const theme = await themeOfDeck(target(taskOf(cfg), artifact_id).bytes)
-        return change(taskOf(cfg), artifact_id, (doc) => [compact(editDeck(doc, edits, (p) => inFolders(cfg, p), theme))])
+        return change(taskOf(cfg), artifact_id, (doc) => [compact(editDeck(doc, edits, (p) => inFolders(cfg, p), theme))], undefined, { actor: actorFor(cfg) })
       }),
       {
         name: 'pptx_edit',
@@ -258,7 +261,7 @@ export function officeTools(store: ArtifactStore, resourceThreadId: (threadId: s
     ),
     tool(
       safe(async ({ artifact_id, sheet, cells }, cfg) =>
-        change(taskOf(cfg), artifact_id, (doc) => [compact(writeCells(doc, sheet, cells))], { sheet, cells })
+        change(taskOf(cfg), artifact_id, (doc) => [compact(writeCells(doc, sheet, cells))], { sheet, cells }, { actor: actorFor(cfg) })
       ),
       {
         name: 'xlsx_write',

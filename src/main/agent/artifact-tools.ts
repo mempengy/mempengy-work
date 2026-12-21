@@ -2,6 +2,7 @@ import { tool } from 'langchain'
 import { z } from 'zod'
 import type { ArtifactStore } from '../artifacts'
 import type { ArtifactKind } from '../../shared/ipc'
+import type { Actor } from '../../shared/actor'
 import type { CommentStore } from '../comments'
 import { buildOutline, fillSection, pendingCount } from '../../shared/outline'
 import { blankDoc } from '../../shared/blank-doc'
@@ -9,7 +10,7 @@ import { docLinkMarker } from '../../shared/doc-link'
 import { flowLinkMarker, parseFlow, serializeFlow } from '../../shared/flow'
 import { A2UI_COMPONENT_TYPES, a2uiLinkMarker, parseA2UI, serializeA2UI } from '../../shared/a2ui'
 import { htmlLinkMarker, validateHtml } from '../../shared/html'
-import { safe, threadOf } from './tool-helpers'
+import { safe, threadOf, type ToolConfig } from './tool-helpers'
 import { formatFindings, lintDoc } from './doc-lint'
 
 
@@ -40,9 +41,11 @@ const a2uiComponentArg = z.object({
 })
 
 /** Tools for the chat's artifacts: markdown documents (`doc`), interactive React Flow graphs (`flow`), declarative A2UI surfaces (`a2ui`), and sandboxed HTML/CSS mockups (`html`). A chat can hold several. */
-export function artifactTools(store: ArtifactStore, comments: CommentStore, resourceThreadId: (threadId: string) => string = (id) => id) {
+export function artifactTools(store: ArtifactStore, comments: CommentStore, resourceThreadId: (threadId: string) => string = (id) => id, actorOf: (threadId: string) => Actor = () => 'persona') {
   const titles = (t: string) => new Map(store.list(t).map((d) => [d.id, d.title]))
   const taskOf = (cfg: any) => threadOf(cfg, resourceThreadId)
+  /** The actor of a call is the chat that is working (not the one that owns the documents): a member's own thread writes as the member. */
+  const actorFor = (cfg: ToolConfig) => actorOf(threadOf(cfg))
   /** Appended to a write's result, so broken syntax is fixed without anyone asking for a check. A failed check never fails the write. */
   const lintNote = async (t: string, a: { kind: ArtifactKind; markdown: string }) => {
     if (a.kind !== 'doc') return ''
@@ -67,7 +70,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
       const t = taskOf(cfg)
       guardReplace(t, title, 'doc', replace, 'artifact_edit or artifact_section')
       const before = store.list(t).length
-      const a = store.create(t, title, markdown)
+      const a = store.create(t, title, markdown, 'doc', { actor: actorFor(cfg) })
       const made = store.list(t).length > before
       const left = pendingCount(a.markdown)
       return `${made ? 'Created' : 'Replaced'} artifact #${a.id} "${a.title}" (version ${a.version}). If you link this document in chat, put ${docLinkMarker(a.id, a.title)} alone on a line.${left ? ` ${left} sections are pending: write them one by one with artifact_section.` : ''}${await lintNote(t, a)}`
@@ -86,7 +89,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
       const t = taskOf(cfg)
       const a = store.resolve(t, artifact_id)
       if (!a) throw new Error('There is no artifact yet.')
-      const next = store.write(t, a.id, undefined, fillSection(a.markdown, heading, markdown))
+      const next = store.write(t, a.id, undefined, fillSection(a.markdown, heading, markdown), undefined, { actor: actorFor(cfg) })
       const left = pendingCount(next.markdown)
       return `Wrote "${heading}" in artifact #${next.id} (version ${next.version}). Link it in chat with ${docLinkMarker(next.id, next.title)} on its own line. ${left ? `${left} sections still pending.` : 'No sections pending.'}${await lintNote(t, next)}`
     }), {
@@ -99,7 +102,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
       const t = taskOf(cfg)
       guardReplace(t, title, 'flow', replace, 'flow_update')
       const before = store.list(t).length
-      const a = store.create(t, title, json, 'flow')
+      const a = store.create(t, title, json, 'flow', { actor: actorFor(cfg) })
       const made = store.list(t).length > before
       return `${made ? 'Created' : 'Replaced'} flow artifact #${a.id} "${a.title}" (version ${a.version}). Link it in chat or a doc with ${flowLinkMarker(a.id, a.title)} on its own line.`
     }), {
@@ -131,7 +134,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
         return old && old.x !== undefined && old.y !== undefined ? { ...n, x: old.x, y: old.y } : n
       })
       const json = serializeFlow({ direction, nodes: mergedNodes, edges })
-      const next = store.write(t, cur.id, title, json, 'flow')
+      const next = store.write(t, cur.id, title, json, 'flow', { actor: actorFor(cfg) })
       return `Updated flow artifact #${next.id} "${next.title}" (version ${next.version}). Link it in chat or a doc with ${flowLinkMarker(next.id, next.title)} on its own line.`
     }), {
       name: 'flow_update',
@@ -150,7 +153,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
       const t = taskOf(cfg)
       guardReplace(t, title, 'a2ui', replace, 'a2ui_update')
       const before = store.list(t).length
-      const a = store.create(t, title, json, 'a2ui')
+      const a = store.create(t, title, json, 'a2ui', { actor: actorFor(cfg) })
       const made = store.list(t).length > before
       return `${made ? 'Created' : 'Replaced'} visual artifact #${a.id} "${a.title}" (version ${a.version}). Link it in chat or a doc with ${a2uiLinkMarker(a.id, a.title)} on its own line.`
     }), {
@@ -191,7 +194,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
       }
       const nextSurface = { root, components, data: data ?? prevData }
       const json = serializeA2UI(nextSurface as any)
-      const next = store.write(t, cur.id, title, json, 'a2ui')
+      const next = store.write(t, cur.id, title, json, 'a2ui', { actor: actorFor(cfg) })
       return `Updated A2UI artifact #${next.id} "${next.title}" (version ${next.version}). Link it in chat or a doc with ${a2uiLinkMarker(next.id, next.title)} on its own line.`
     }), {
       name: 'a2ui_update',
@@ -209,7 +212,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
       const t = taskOf(cfg)
       guardReplace(t, title, 'html', replace, 'html_update or artifact_edit')
       const before = store.list(t).length
-      const a = store.create(t, title, content, 'html')
+      const a = store.create(t, title, content, 'html', { actor: actorFor(cfg) })
       const made = store.list(t).length > before
       return `${made ? 'Created' : 'Replaced'} canvas #${a.id} "${a.title}" (version ${a.version}). Link it in chat or a doc with ${htmlLinkMarker(a.id, a.title)} on its own line.`
     }), {
@@ -226,7 +229,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
       const cur = store.resolve(t, artifact_id)
       if (!cur) throw new Error('There is no canvas artifact yet. Call html_create first.')
       if (cur.kind !== 'html') throw new Error(`Artifact #${cur.id} "${cur.title}" is a ${cur.kind}, not a canvas.`)
-      const next = store.write(t, cur.id, title, validateHtml(html), 'html')
+      const next = store.write(t, cur.id, title, validateHtml(html), 'html', { actor: actorFor(cfg) })
       return `Updated canvas #${next.id} "${next.title}" (version ${next.version}). Link it in chat or a doc with ${htmlLinkMarker(next.id, next.title)} on its own line.`
     }), {
       name: 'html_update',
@@ -270,7 +273,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
     }),
     tool(safe(async ({ artifact_id, old_text, new_text }, cfg) => {
       const t = taskOf(cfg)
-      const a = store.edit(t, artifact_id, old_text, new_text)
+      const a = store.edit(t, artifact_id, old_text, new_text, { actor: actorFor(cfg) })
       const link = a.kind === 'flow' ? flowLinkMarker(a.id, a.title) : a.kind === 'a2ui' ? a2uiLinkMarker(a.id, a.title) : a.kind === 'html' ? htmlLinkMarker(a.id, a.title) : docLinkMarker(a.id, a.title)
       return `Artifact #${a.id} updated to version ${a.version}. Link it in chat with ${link} on its own line.${await lintNote(t, a)}`
     }), {
@@ -298,7 +301,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
       schema: z.object({})
     }),
     tool(safe(async ({ id, text }, cfg) => {
-      comments.reply(taskOf(cfg), id, text, 'persona')
+      comments.reply(taskOf(cfg), id, text, actorFor(cfg))
       return `Replied on comment #${id}.`
     }), {
       name: 'artifact_comment_reply',
@@ -317,7 +320,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
       const t = taskOf(cfg)
       const a = store.resolve(t, artifact_id)
       if (!a) return 'There is no artifact to comment on. Create one first.'
-      const c = comments.add(t, a.id, quote, text, 'persona')
+      const c = comments.add(t, a.id, quote, text, actorFor(cfg))
       return `Added comment #${c.id} on artifact #${a.id}.`
     }), {
       name: 'artifact_comment_add',
