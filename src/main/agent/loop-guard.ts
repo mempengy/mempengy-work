@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { createMiddleware, ToolMessage } from 'langchain'
 import type { ThreadMode } from '../../shared/events'
-import { limitsOf, RUN_LIMITS } from '../../shared/limits'
+import { limitsOf, RUN_LIMITS, type RunLimits } from '../../shared/limits'
 import { textOf } from './messages'
 
 /**
@@ -28,8 +28,8 @@ const WARNING = (n: number) => `[You have made this exact call ${n} times and go
 const REFUSAL = (name: string, n: number) => `Refused: ${name} was called ${n} times with these exact arguments and returned the same result each time, and nothing has changed since. Do not run it again. Say what is blocking you, or take a different approach.`
 
 /** Which calls are meant to be repeated, which ones change the project, and when to note and refuse: see `src/shared/limits.ts`. */
-export function loopGuard(mode: ThreadMode = 'code') {
-  const { warnAt, refuseAt } = RUN_LIMITS[mode]
+export function loopGuard(mode: ThreadMode = 'code', override: Partial<Pick<RunLimits, 'warnAt' | 'refuseAt'>> = {}) {
+  const { warnAt, refuseAt } = { ...RUN_LIMITS[mode], ...override }
   const chats = new Map<string, Map<string, Seen>>()
   return createMiddleware({
     name: 'loopGuard',

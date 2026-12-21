@@ -1,0 +1,28 @@
+import { base } from './base'
+import { claude } from './claude'
+import { claudeSmall } from './claude-small'
+import { gemini } from './gemini'
+import { gpt } from './gpt'
+import { local } from './local'
+import { open } from './open'
+import type { ModelInfo, ModelProfile } from './types'
+
+export type { ModelInfo, ModelProfile, ProfileSettings } from './types'
+export { base }
+
+/**
+ * Asked in order; the first that applies wins, and `base` takes what is left. The name-based ones never claim the same model, so the
+ * only order that matters is `local` first: a local or small-window model needs its limits whatever its name is.
+ */
+export const PROFILES: readonly ModelProfile[] = [local, claudeSmall, claude, gemini, gpt, open]
+
+/** `id` is "provider:model", as everywhere in the app. */
+export function modelInfo(id: string, contextWindow: number): ModelInfo {
+  const i = id.indexOf(':')
+  const model = id.slice(i + 1)
+  return { provider: i < 0 ? '' : id.slice(0, i), name: model.slice(model.lastIndexOf('/') + 1), contextWindow }
+}
+
+export const profileById = (id: string): ModelProfile | undefined => [...PROFILES, base].find((p) => p.id === id)
+
+export const profileFor = (model: ModelInfo): ModelProfile => PROFILES.find((p) => p.appliesTo(model)) ?? base

@@ -51,9 +51,9 @@ Do not invent paths, results, or code. Keep it compact.
 Conversation:
 {conversation}`
 
-/** Compact at 75% of the window, keep the most recent ~10%, and trim old tool arguments from 60%. */
-export function summarizationFor(limit: number) {
-  const trigger: Trigger = { type: 'tokens', value: Math.floor(limit * 0.75) }
+/** Compact at 75% of the window (a model's profile may say otherwise), keep the most recent ~10%, and trim old tool arguments from 60%. */
+export function summarizationFor(limit: number, compactAt = 0.75) {
+  const trigger: Trigger = { type: 'tokens', value: Math.floor(limit * compactAt) }
   const keep = { type: 'tokens' as const, value: Math.floor(limit * 0.1) }
   return {
     trigger: [trigger],

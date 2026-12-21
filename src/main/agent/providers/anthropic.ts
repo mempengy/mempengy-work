@@ -36,6 +36,12 @@ function parseAnthropicRateHeaders(headers: Headers, now = Date.now()): UsageWin
   return windows
 }
 
+/**
+ * LangChain caps output by a table of model names and falls back to 4,096 tokens for one it does not know, which cuts off large
+ * file writes. Haiku 5.x is not in it, so it gets what the table gives the other 5.x models.
+ */
+const outputCap = (modelId: string): number | undefined => (modelId.startsWith('claude-haiku-5') ? 16_384 : undefined)
+
 export class AnthropicProvider implements ModelProvider {
   readonly meta: ProviderMeta = {
     id: 'anthropic',
@@ -74,8 +80,10 @@ export class AnthropicProvider implements ModelProvider {
   async createChatModel(modelId: string, _variant: string, ctx: ProviderRequestContext): Promise<BaseLanguageModel> {
     if (!ctx.apiKey) throw new Error(`No API key saved for ${this.meta.id}. Add one in Settings.`)
     const tracked = createHeaderCapturingFetch(ctx.fetch ?? fetch, (h) => this.captureHeaders(h, ctx.onUsage))
+    const maxTokens = outputCap(modelId)
     return (await initChatModel(modelId, {
       modelProvider: 'anthropic',
+      ...(maxTokens ? { maxTokens } : {}),
       apiKey: ctx.apiKey,
       clientOptions: { fetch: tracked }
     })) as unknown as BaseLanguageModel

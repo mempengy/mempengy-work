@@ -22,7 +22,7 @@ export const STEP = 6
 /** Results shorter than this are not worth a note. */
 export const MIN_CHARS = 600
 
-export const clearThreshold = (limit: number): number => Math.min(Math.floor(limit * CLEAR_AT), CLEAR_MAX_TOKENS)
+export const clearThreshold = (limit: number, at = CLEAR_AT, max = CLEAR_MAX_TOKENS): number => Math.min(Math.floor(limit * at), max)
 
 export const clearedNote = (name: string, chars: number, detail?: string) =>
   `[Earlier ${detail ? `${name}(${detail})` : name} result cleared to save space (${chars.toLocaleString('en-US')} characters). Call ${name} again if you still need it.]`
@@ -77,12 +77,12 @@ function callDetails(messages: readonly unknown[]): Map<string, string> {
 }
 
 /** The messages with the older re-readable tool results replaced by notes. Returns the same array when there is nothing to clear. Pure. */
-export function clearOldResults<M extends { content?: unknown; name?: string; status?: string; tool_call_id?: string; id?: string; _getType?: () => string }>(messages: M[]): M[] {
+export function clearOldResults<M extends { content?: unknown; name?: string; status?: string; tool_call_id?: string; id?: string; _getType?: () => string }>(messages: M[], keepRecent = KEEP_RECENT): M[] {
   const tools: number[] = []
   messages.forEach((m, i) => {
     if (m?._getType?.() === 'tool') tools.push(i)
   })
-  const cut = Math.floor((tools.length - KEEP_RECENT) / STEP) * STEP
+  const cut = Math.floor((tools.length - keepRecent) / STEP) * STEP
   if (cut <= 0) return messages
   const details = callDetails(messages)
   let changed = false

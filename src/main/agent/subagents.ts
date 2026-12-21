@@ -26,10 +26,10 @@ export function onlyTools(allowed: readonly string[]) {
  * `grep` matches plain text only (a regular expression finds nothing, with no error) and neither skips ignored folders, so they
  * return false "no matches" and thousands of lines from build output. `search` and `find_files` do the same job properly.
  */
-export function withoutTools(hidden: readonly string[], instead: string) {
+export function withoutTools(hidden: readonly string[], instead: string, name = 'withoutTools') {
   const no = new Set(hidden)
   return createMiddleware({
-    name: 'withoutTools',
+    name,
     wrapModelCall: (request, handler) => handler({ ...request, tools: request.tools.filter((t) => !no.has((t as { name?: string }).name ?? '')) }),
     wrapToolCall: (request, handler) =>
       no.has(request.toolCall.name)

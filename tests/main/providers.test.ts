@@ -276,3 +276,13 @@ test('parseContextWindow and per-provider getContextWindow resolve API values, f
   settings.setContextLimit('openai:gpt-5', 4_000)
   assert.equal(registry.contextLimit('openai:gpt-5'), 16_000)
 })
+
+test('Haiku 5.x gets a real output cap instead of the 4,096 fallback; other models keep the library default', async () => {
+  const cap = async (id: string) => {
+    const m = (await new AnthropicProvider().createChatModel(id, '', { apiKey: 'sk-ant-1' })) as any
+    return (await m._getModelInstance()).maxTokens
+  }
+  assert.equal(await cap('claude-haiku-5-5'), 16_384)
+  assert.equal(await cap('claude-sonnet-5-5'), 16_384)
+  assert.equal(await cap('claude-3-haiku-20240307'), 4096)
+})

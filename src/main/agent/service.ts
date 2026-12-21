@@ -1,4 +1,5 @@
 import { Command } from '@langchain/langgraph'
+import type { BaseCallbackHandler } from '@langchain/core/callbacks/base'
 import type { BaseLanguageModel } from '@langchain/core/language_models/base'
 import { initChatModel } from 'langchain/chat_models/universal'
 import { DatabaseSync } from 'node:sqlite'
@@ -14,6 +15,7 @@ import { SqliteSaver, type ThreadCheckpointer } from './checkpointer'
 import { contextLimit as limitOf } from './context'
 import { seesImages, takesImagesInToolResults } from '../../shared/vision'
 import { textOf } from './messages'
+import { modelInfo, profileFor, type ModelProfile } from './profiles'
 import { StreamNormalizer, ThreadStream, type Emit, type StreamChunk } from './stream-normalizer'
 import { errorMessage } from '../../shared/errors'
 import { folderNote } from './prompts'
@@ -30,6 +32,8 @@ export interface AgentDeps {
   checkpointer?: ThreadCheckpointer
   /** Where summarized history and oversized tool results are kept: app data, never the user's workspace. */
   spillDir?: string
+  /** How the harness is tuned for a model; by default the profile that applies to it. The eval runner sets it, to compare profiles. */
+  profileFor?: (model: string, contextWindow: number) => ModelProfile
   /** Context window overrides by "provider:model". */
   contextOverrides?: () => Record<string, number>
   /** Resolves a model's context window in tokens (provider metadata + user overrides). */
@@ -52,6 +56,8 @@ export interface AgentDeps {
   helperModels?: () => Partial<HelperModels>
   /** Tokens one run in a code chat may use before it asks whether to go on. */
   runBudget?: number
+  /** Told of every model call in a run, helpers and summaries included. The eval runner meters with it. */
+  callbacks?: BaseCallbackHandler[]
 }
 
 /**
@@ -72,7 +78,7 @@ export class AgentService {
   private compacting = new Set<string>() // threads being compacted right now
   private aborts = new Map<string, AbortController>()
   private checkpointer: ThreadCheckpointer
-  private d: Required<Pick<AgentDeps, 'resolveModel' | 'tools' | 'externalTools' | 'contextOverrides' | 'contextLimit' | 'variantOf' | 'helperModels' | 'seesImages' | 'takesImagesInToolResults'>> & Pick<AgentDeps, 'spillDir' | 'personal' | 'allowedCommands' | 'isPlanning' | 'diagnostics' | 'runBudget'>
+  private d: Required<Pick<AgentDeps, 'resolveModel' | 'tools' | 'externalTools' | 'contextOverrides' | 'contextLimit' | 'variantOf' | 'helperModels' | 'seesImages' | 'takesImagesInToolResults' | 'profileFor'>> & Pick<AgentDeps, 'spillDir' | 'personal' | 'allowedCommands' | 'isPlanning' | 'diagnostics' | 'runBudget' | 'callbacks'>
 
   constructor(deps: AgentDeps = {}) {
     this.checkpointer = deps.checkpointer ?? new SqliteSaver(memoryDatabase())
@@ -84,6 +90,7 @@ export class AgentService {
       contextOverrides,
       contextLimit: deps.contextLimit ?? ((m) => limitOf(m, contextOverrides())),
       variantOf: deps.variantOf ?? (() => ''),
+      profileFor: deps.profileFor ?? ((m, window) => profileFor(modelInfo(m, window))),
       seesImages: deps.seesImages ?? ((m) => seesImages(m)),
       takesImagesInToolResults: deps.takesImagesInToolResults ?? ((m) => takesImagesInToolResults(m)),
       helperModels: deps.helperModels ?? (() => ({})),
@@ -92,7 +99,8 @@ export class AgentService {
       isPlanning: deps.isPlanning,
       diagnostics: deps.diagnostics,
       personal: deps.personal,
-      runBudget: deps.runBudget
+      runBudget: deps.runBudget,
+      callbacks: deps.callbacks
     }
   }
 
@@ -232,6 +240,12 @@ export class AgentService {
         readOnlyFolders: o.readOnlyFolders,
         model: await this.d.resolveModel(o.model),
         helpers,
+        // Which profile applies follows from the model and its window, both of which are in the key.
+        profile: this.d.profileFor(o.model, limit),
+        helperProfiles: {
+          explore: helpers.explore ? this.d.profileFor(chosen.explore!, this.d.contextLimit(chosen.explore!)) : undefined,
+          research: helpers.research ? this.d.profileFor(chosen.research!, this.d.contextLimit(chosen.research!)) : undefined
+        },
         images: { vision: this.d.seesImages(o.model), inToolResults: this.d.takesImagesInToolResults(o.model) },
         permission,
         mode,
@@ -291,7 +305,8 @@ export class AgentService {
         configurable: { thread_id: o.threadId, workspace: o.workspace, folders: o.folders ?? [], readOnlyFolders: !!o.readOnlyFolders, model: o.model, vision: this.d.seesImages(o.model) },
         streamMode: ['messages', 'updates', 'tasks'],
         subgraphs: true,
-        signal: ac.signal
+        signal: ac.signal,
+        ...(this.d.callbacks ? { callbacks: this.d.callbacks } : {})
       })
       for await (const chunk of stream as AsyncIterable<StreamChunk>) normalizer.accept(chunk)
       emit({ type: 'run_end', threadId: o.threadId, reason: normalizer.interrupted ? 'interrupted' : 'done' })

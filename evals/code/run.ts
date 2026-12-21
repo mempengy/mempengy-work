@@ -18,6 +18,9 @@ import { lspTools } from '../../src/main/agent/lsp-tools'
 import { searchTools } from '../../src/main/agent/search-tools'
 import { shellTools } from '../../src/main/agent/shell-tools'
 import { toolGroupTools } from '../../src/main/agent/tool-groups'
+import { contextLimit } from '../../src/main/agent/context'
+import { modelInfo, profileFor, type ModelProfile } from '../../src/main/agent/profiles'
+import type { AppModels } from './models'
 import { LspService } from '../../src/main/lsp/service'
 import { SandboxManager, scrubbedEnv } from '../../src/main/sandbox'
 import { SearchService } from '../../src/main/search'
@@ -27,6 +30,8 @@ import type { EvalTask } from './tasks'
 export interface RunResult {
   task: string
   model: string
+  /** The profile the run used. Missing in results saved before profiles. */
+  profile?: string
   rep: number
   pass: boolean
   detail: string
@@ -54,6 +59,10 @@ export interface RunOptions {
   model: string
   resolveModel: (id: string) => Promise<BaseLanguageModel> | BaseLanguageModel
   rep?: number
+  /** What the app knows about the model (window, images). Without it, guesses from the model's name. */
+  facts?: Pick<AppModels, 'contextLimit' | 'seesImages' | 'takesImagesInToolResults'>
+  /** Use this profile in place of the one that applies to the model. */
+  profile?: ModelProfile
   /** Stop a run after this long. */
   timeoutMs?: number
   /** Tokens before the agent asks whether to go on (the app's own limit by default). */
@@ -108,20 +117,22 @@ export async function runTask(task: EvalTask, o: RunOptions): Promise<RunResult>
   const rootOf = () => dir
   const search = new SearchService()
   const lsp = new LspService({ spawn: (cwd, command) => sandbox.spawn({ command, cwd, env: scrubbedEnv(), interactive: true }, cwd, settings()) })
+  const windowOf = (id: string) => o.facts?.contextLimit(id) ?? contextLimit(id)
+  // Matched on the model's real window: a task that shrinks the window to force summaries must not turn every model into `local`.
+  const profile = o.profile ?? profileFor(modelInfo(o.model, windowOf(o.model)))
   const svc = new AgentService({
-    resolveModel: async (id) => {
-      const m = (await o.resolveModel(id)) as BaseLanguageModel & { callbacks?: unknown }
-      m.callbacks = [...(Array.isArray(m.callbacks) ? m.callbacks : []), meter]
-      return m
-    },
+    profileFor: () => profile,
+    ...(o.facts ? { seesImages: o.facts.seesImages, takesImagesInToolResults: o.facts.takesImagesInToolResults } : {}),
+    resolveModel: o.resolveModel,
+    callbacks: [meter],
     tools: () => [...shellTools({ sandboxManager: sandbox, getSandboxSettings: settings, rootOf }), ...editTools(), ...searchTools(search), ...lspTools(lsp, search), ...gitTools(), ...gitWriteTools(), ...checkTools({ sandboxManager: sandbox, getSandboxSettings: settings, rootOf }), ...askTools(), ...toolGroupTools()],
     diagnostics: { sandboxManager: sandbox, getSandboxSettings: settings },
-    contextOverrides: () => (task.contextLimit ? { [o.model]: task.contextLimit } : {}),
+    contextLimit: (id) => (id === o.model && task.contextLimit ? task.contextLimit : windowOf(id)),
     spillDir: spill,
     runBudget: o.runBudget
   })
 
-  const r: RunResult = { task: task.id, model: o.model, rep: o.rep ?? 0, pass: false, detail: '', ended: 'done', seconds: 0, modelCalls: 0, inputTokens: 0, outputTokens: 0, cachedTokens: 0, toolCalls: 0, toolErrors: 0, tools: {}, loopWarnings: 0, loopRefusals: 0, compactions: 0, peakInput: 0, at: new Date().toISOString() }
+  const r: RunResult = { task: task.id, model: o.model, profile: profile.id, rep: o.rep ?? 0, pass: false, detail: '', ended: 'done', seconds: 0, modelCalls: 0, inputTokens: 0, outputTokens: 0, cachedTokens: 0, toolCalls: 0, toolErrors: 0, tools: {}, loopWarnings: 0, loopRefusals: 0, compactions: 0, peakInput: 0, at: new Date().toISOString() }
   let answer = ''
   const emit = (e: AgentEvent) => {
     if (e.type === 'token' && !e.ns.length) answer += e.text

@@ -27,6 +27,7 @@ import { diagnosticsMiddleware, type DiagnosticsDeps } from './diagnostics-middl
 import { toolImages, type ImageSupport } from './tool-images'
 import { codingPrompt, RESEARCHER, systemPrompt } from './prompts'
 import { streamSummaries } from './summaries'
+import { base, type ModelProfile, type ProfileSettings } from './profiles'
 
 export interface AgentBlueprint {
   /** What the model can do with pictures from tools. */
@@ -39,6 +40,10 @@ export interface AgentBlueprint {
   model: unknown
   /** Models of their own for helper work. A missing one means the helper uses `model`. */
   helpers?: { explore?: unknown; research?: unknown; quick?: unknown }
+  /** How the harness is tuned for `model`; `base` when not given. */
+  profile?: ModelProfile
+  /** Profiles of the helpers' own models. A missing one means the helper follows `profile`. */
+  helperProfiles?: { explore?: ModelProfile; research?: ModelProfile }
   permission: PermissionMode
   /** `code` drops the document and artifact tools and uses the coding prompt. Defaults to `work`. */
   mode?: ThreadMode
@@ -91,15 +96,16 @@ function backendFor(b: AgentBlueprint) {
  * The summarizer, with old tool results cleared first. It sits in the summarizer's own place in the stack, so what it measures against
  * its trigger is the history after clearing: most long runs then never need a summary, and one that does has less to read.
  */
-function withClearedResults<T extends { wrapModelCall?: (request: never, handler: never) => unknown }>(summarization: T, limit: number): T {
+function withClearedResults<T extends { wrapModelCall?: (request: never, handler: never) => unknown }>(summarization: T, limit: number, tuning: ProfileSettings): T {
   const inner = summarization.wrapModelCall as ((request: unknown, handler: unknown) => unknown) | undefined
   if (!inner) return summarization
   return {
     ...summarization,
     wrapModelCall: (request: { messages?: Parameters<typeof clearOldResults>[0] }, handler: unknown) => {
       const messages = request.messages ?? []
-      if (messages.length > KEEP_RECENT + STEP && countTokensApproximately(messages as never) >= clearThreshold(limit)) {
-        const cleared = clearOldResults(messages)
+      const keep = tuning.keepRecent ?? KEEP_RECENT
+      if (messages.length > keep + STEP && countTokensApproximately(messages as never) >= clearThreshold(limit, tuning.clearAt, tuning.clearMax)) {
+        const cleared = clearOldResults(messages, keep)
         if (cleared !== messages) return inner.call(summarization, { ...request, messages: cleared }, handler)
       }
       return inner.call(summarization, request, handler)
@@ -121,11 +127,15 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
   const mode = b.mode ?? 'work'
   const tools = withComputer(toolsForMode(mode, b.tools), !!b.images?.vision)
   const model = streamSummaries(b.model as any) as any
-  const compaction = summarizationFor(b.contextLimit)
+  const tuning = (b.profile ?? base).settings
+  const compaction = summarizationFor(b.contextLimit, tuning.compactAt)
   const extNames = b.externalTools.map((t) => t.name as string)
   const interruptOn = interruptFor(b.permission, extNames, b.sandbox, b.allowedCommands, mode, b.isPlanning, tools.some((t: { name: string }) => t.name.startsWith('computer_')))
-  const ceiling = b.runBudget ?? RUN_LIMITS[mode].tokens
-  const prompt = mode === 'code' ? codingPrompt(b.sandbox, b.instructions) : systemPrompt(b.sandbox, b.instructions)
+  const ceiling = b.runBudget ?? tuning.runBudget ?? RUN_LIMITS[mode].tokens
+  const withSuffix = (text: string, suffix = tuning.promptSuffix) => (suffix ? `${text}\n\n${suffix}` : text)
+  const prompt = withSuffix(mode === 'code' ? codingPrompt(b.sandbox, b.instructions) : systemPrompt(b.sandbox, b.instructions))
+  const offered = (name: string) => tuning.subagents?.includes(name) ?? true
+  const suffixFor = (helper?: ModelProfile) => (helper ? helper.settings.promptSuffix : tuning.promptSuffix)
   const agent = createDeepAgent({
     model,
     backend,
@@ -138,7 +148,9 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
       // Code chats find things with search and find_files; the framework's grep (plain text only) and glob (no ignore rules) mislead.
       ...(mode === 'code' ? [withoutTools(['grep', 'glob'], 'Use search (a regular expression, skipping ignored folders) to look inside files and find_files to list files by name.')] : []),
       // Code chats start without the document, diagram, Office and browser tools, work chats without the diagram, Office and browser ones: use_tools switches a group on.
-      deferTools(mode === 'code' ? undefined : WORK_DEFERRED),
+      deferTools(tuning.deferredGroups ?? (mode === 'code' ? undefined : WORK_DEFERRED)),
+      // Tools this model's profile leaves out.
+      ...(tuning.excludedTools?.length ? [withoutTools(tuning.excludedTools, 'Do the work with your other tools.', 'profileTools')] : []),
       // A short tip when bash is used for something a dedicated tool does better (git reads, finding code). Outside the plan guard, so a refusal carries it too.
       ...(mode === 'code' ? [toolNudges()] : []),
       // Deduplicate identical read_file calls when the earlier read is still in recent history and unchanged on disk.
@@ -146,7 +158,7 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
       // Notes on the result of a call: ran unsandboxed, changed code not yet reviewed, too many lookups in a row.
       ...(mode === 'code' ? [runNotes()] : []),
       // The same call giving the same result again and again, with nothing changed: a note, then a refusal.
-      ...[loopGuard(mode)],
+      ...[loopGuard(mode, tuning.loop)],
       // A long run asks before it goes past its token ceiling.
       ...(ceiling ? [runBudget(ceiling)] : []),
       // createDeepAgent does not add this itself (deepagents 1.17.3 only does for Codex profiles), so write_todos needs it here.
@@ -156,7 +168,7 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
       // Edited source files are checked in the sandbox, only where the chat may run commands without asking.
       ...(mode === 'code' && b.diagnostics ? [diagnosticsMiddleware({ ...b.diagnostics, allowed: (id) => b.permission !== 'ask' || !!b.allowedCommands?.(id).includes('run_checks') })] : []),
       // Same name as the built-in one, so this replaces it with limits that fit the model.
-      withClearedResults(createSummarizationMiddleware({ model: b.helpers?.quick ? (streamSummaries(b.helpers.quick as any) as any) : model, backend, trigger: compaction.trigger, keep: compaction.keep, truncateArgsSettings: compaction.truncateArgsSettings, ...(mode === 'code' ? { summaryPrompt: CODE_SUMMARY_PROMPT } : {}) }), b.contextLimit),
+      withClearedResults(createSummarizationMiddleware({ model: b.helpers?.quick ? (streamSummaries(b.helpers.quick as any) as any) : model, backend, trigger: compaction.trigger, keep: compaction.keep, truncateArgsSettings: compaction.truncateArgsSettings, ...(mode === 'code' ? { summaryPrompt: CODE_SUMMARY_PROMPT } : {}) }), b.contextLimit, tuning),
       // Screenshots are large and soon stale: only the newest few are sent.
       pruneScreenshots(),
       // Last, so it works on exactly what is about to be sent.
@@ -168,7 +180,7 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
       {
         name: RESEARCHER.name,
         description: RESEARCHER.description,
-        systemPrompt: RESEARCHER.systemPrompt,
+        systemPrompt: withSuffix(RESEARCHER.systemPrompt, suffixFor(b.helperProfiles?.research)),
         tools: tools.filter((t: any) => RESEARCHER.tools.includes(t.name)),
         ...(b.helpers?.research ? { model: b.helpers.research as any } : {}),
         // Reading only: the sub-agent would otherwise inherit the file-writing and shell tools.
@@ -180,14 +192,14 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
         ? [EXPLORER, REVIEWER].map((s) => ({
             name: s.name,
             description: s.description,
-            systemPrompt: s.systemPrompt,
+            systemPrompt: withSuffix(s.systemPrompt, suffixFor(b.helperProfiles?.explore)),
             tools: tools.filter((t: any) => s.tools.includes(t.name)),
             ...(b.helpers?.explore ? { model: b.helpers.explore as any } : {}),
             middleware: [onlyTools(s.tools)],
             interruptOn
           }))
         : [])
-    ],
+    ].filter((s) => offered(s.name)),
     interruptOn,
     systemPrompt: prompt
   })

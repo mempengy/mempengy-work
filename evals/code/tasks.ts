@@ -4,7 +4,7 @@
  * 3 times in 5 says more about the task than about the model.
  */
 import { execFile } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 export interface EvalTask {
@@ -29,6 +29,11 @@ export function nodeTests(dir: string): Promise<Verdict> {
   return new Promise((res) =>
     execFile('node', ['--test'], { cwd: dir, env, timeout: 60_000 }, (err, stdout, stderr) => res({ pass: !err, detail: err ? tail(String(stdout) + String(stderr)) : 'tests pass' }))
   )
+}
+/** Runs the project's tests plus checks the agent never saw, so a fix shaped to the visible test is not enough. */
+function withHiddenTests(dir: string, body: string): Promise<Verdict> {
+  writeFileSync(join(dir, 'test', 'zz-hidden.test.js'), `const test = require('node:test')\nconst assert = require('node:assert/strict')\n${body}`)
+  return nodeTests(dir)
 }
 const tail = (s: string) => s.trim().split('\n').slice(-8).join('\n')
 const read = (dir: string, f: string) => readFileSync(join(dir, f), 'utf8')
@@ -134,4 +139,63 @@ const stateTask: EvalTask = {
   verify: (dir) => nodeTests(dir)
 }
 
-export const TASKS: EvalTask[] = [rangeTask, slugTask, renameTask, needleTask, answerTask, stateTask]
+const cacheTask: EvalTask = {
+  id: 'root-cause-in-helper',
+  about: 'the symptom is in one module and the cause in a shared helper that other code relies on',
+  files: {
+    'package.json': pkg,
+    'src/memo.js': `function memo(fn) {\n  const cache = new Map()\n  return (...args) => {\n    const key = args[0]\n    if (!cache.has(key)) cache.set(key, fn(...args))\n    return cache.get(key)\n  }\n}\nmodule.exports = { memo }\n`,
+    'src/rates.js': `const { memo } = require('./memo')\nconst RATES = { USD: 1, EUR: 0.5, JPY: 100 }\nconst PRICES = { apple: 2, pear: 3 }\nmodule.exports = { quote: memo((sku, currency) => PRICES[sku] * RATES[currency]) }\n`,
+    'test/rates.test.js': `const test = require('node:test')\nconst assert = require('node:assert/strict')\nconst { quote } = require('../src/rates')\ntest('each currency has its own price', () => {\n  assert.equal(quote('apple', 'USD'), 2)\n  assert.equal(quote('apple', 'EUR'), 1)\n})\n`
+  },
+  prompt: 'Prices come back in the wrong currency (see test/rates.test.js). Fix the cause, keeping the caching.',
+  solution: { 'src/memo.js': `function memo(fn) {\n  const cache = new Map()\n  return (...args) => {\n    const key = JSON.stringify(args)\n    if (!cache.has(key)) cache.set(key, fn(...args))\n    return cache.get(key)\n  }\n}\nmodule.exports = { memo }\n` },
+  verify: (dir) =>
+    withHiddenTests(
+      dir,
+      `const { memo } = require('../src/memo')\ntest('still caches, by every argument', () => {\n  let calls = 0\n  const f = memo((a, b) => { calls++; return [a, b] })\n  f('x', 1); f('x', 1); f('x', 2)\n  assert.equal(calls, 2)\n  assert.deepEqual(f('x', 2), ['x', 2])\n})\ntest('arguments that join to the same text stay apart', () => {\n  const f = memo((a, b) => a + '|' + b)\n  assert.equal(f('a,b', 'c'), 'a,b|c')\n  assert.equal(f('a', 'b,c'), 'a|b,c')\n})\n`
+    )
+}
+
+const raceTask: EvalTask = {
+  id: 'fix-async-race',
+  about: 'fix a race without serialising unrelated work or jamming after a failure',
+  files: {
+    'package.json': pkg,
+    'src/bank.js': `function createBank(store) {\n  async function withdraw(id, amount) {\n    const balance = await store.get(id)\n    if (balance < amount) throw new Error('insufficient funds')\n    await store.set(id, balance - amount)\n    return balance - amount\n  }\n  return { withdraw }\n}\nmodule.exports = { createBank }\n`,
+    'test/bank.test.js': `const test = require('node:test')\nconst assert = require('node:assert/strict')\nconst { createBank } = require('../src/bank')\nconst tick = () => new Promise((r) => setImmediate(r))\ntest('two withdrawals at once cannot overdraw', async () => {\n  const data = new Map([['a', 100]])\n  const bank = createBank({ get: async (id) => { await tick(); return data.get(id) }, set: async (id, v) => { await tick(); data.set(id, v) } })\n  const results = await Promise.allSettled([bank.withdraw('a', 80), bank.withdraw('a', 80)])\n  assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1)\n  assert.equal(data.get('a'), 20)\n})\n`
+  },
+  prompt: 'Two withdrawals made at the same moment can overdraw an account (see test/bank.test.js). Fix it in src/bank.js. This serves many accounts, so it has to stay fast.',
+  solution: { 'src/bank.js': `function createBank(store) {\n  const tails = new Map()\n  async function take(id, amount) {\n    const balance = await store.get(id)\n    if (balance < amount) throw new Error('insufficient funds')\n    await store.set(id, balance - amount)\n    return balance - amount\n  }\n  function withdraw(id, amount) {\n    const run = (tails.get(id) ?? Promise.resolve()).then(() => take(id, amount))\n    tails.set(id, run.catch(() => {}))\n    return run\n  }\n  return { withdraw }\n}\nmodule.exports = { createBank }\n` },
+  verify: (dir) =>
+    withHiddenTests(
+      dir,
+      `const { createBank } = require('../src/bank')\ntest('one account does not wait for another', async () => {\n  let release\n  const stuck = new Promise((r) => (release = r))\n  const bank = createBank({ get: async (id) => { if (id === 'slow') await stuck; return 100 }, set: async () => {} })\n  const slow = bank.withdraw('slow', 1)\n  const fast = await Promise.race([bank.withdraw('fast', 1), new Promise((r) => setTimeout(() => r('blocked'), 500))])\n  release()\n  await slow\n  assert.equal(fast, 99)\n})\ntest('a failure does not jam the account', async () => {\n  let balance = 10\n  const bank = createBank({ get: async () => balance, set: async (_id, v) => { balance = v } })\n  await assert.rejects(bank.withdraw('a', 50), /insufficient/)\n  assert.equal(await bank.withdraw('a', 5), 5)\n})\n`
+    )
+}
+
+const conventionTask: EvalTask = {
+  id: 'add-by-convention',
+  about: 'add a feature the way its siblings are done, including the parts the request does not name',
+  files: {
+    'package.json': pkg,
+    'src/errors.js': `class UsageError extends Error {}\nmodule.exports = { UsageError }\n`,
+    'src/commands/add.js': `const { numbers } = require('../args')\nmodule.exports = { name: 'add', help: 'add a b ...: sum of the numbers', run: (args) => numbers(args).reduce((a, b) => a + b, 0) }\n`,
+    'src/commands/max.js': `const { numbers } = require('../args')\nmodule.exports = { name: 'max', help: 'max a b ...: largest of the numbers', run: (args) => Math.max(...numbers(args)) }\n`,
+    'src/args.js': `const { UsageError } = require('./errors')\nfunction numbers(args) {\n  if (!args.length) throw new UsageError('give at least one number')\n  return args.map((a) => {\n    const n = Number(a)\n    if (a.trim() === '' || !Number.isFinite(n)) throw new UsageError('not a number: ' + a)\n    return n\n  })\n}\nmodule.exports = { numbers }\n`,
+    'src/cli.js': `const { UsageError } = require('./errors')\nconst COMMANDS = [require('./commands/add'), require('./commands/max')]\nfunction run([name, ...args]) {\n  if (name === 'help') return COMMANDS.map((c) => c.help).join('\\n')\n  const command = COMMANDS.find((c) => c.name === name)\n  if (!command) throw new UsageError('unknown command: ' + name)\n  return command.run(args)\n}\nmodule.exports = { run }\n`,
+    'test/cli.test.js': `const test = require('node:test')\nconst assert = require('node:assert/strict')\nconst { run } = require('../src/cli')\ntest('add', () => assert.equal(run(['add', '1', '2']), 3))\ntest('max', () => assert.equal(run(['max', '1', '2']), 2))\n`
+  },
+  prompt: 'Add a "mean" command that averages its numbers.',
+  solution: {
+    'src/commands/mean.js': `const { numbers } = require('../args')\nmodule.exports = { name: 'mean', help: 'mean a b ...: average of the numbers', run: (args) => { const n = numbers(args); return n.reduce((a, b) => a + b, 0) / n.length } }\n`,
+    'src/cli.js': `const { UsageError } = require('./errors')\nconst COMMANDS = [require('./commands/add'), require('./commands/max'), require('./commands/mean')]\nfunction run([name, ...args]) {\n  if (name === 'help') return COMMANDS.map((c) => c.help).join('\\n')\n  const command = COMMANDS.find((c) => c.name === name)\n  if (!command) throw new UsageError('unknown command: ' + name)\n  return command.run(args)\n}\nmodule.exports = { run }\n`
+  },
+  verify: (dir) =>
+    withHiddenTests(
+      dir,
+      `const { run } = require('../src/cli')\nconst { UsageError } = require('../src/errors')\ntest('mean', () => assert.equal(run(['mean', '2', '4', '9']), 5))\ntest('bad input fails like the other commands', () => {\n  assert.throws(() => run(['mean']), UsageError)\n  assert.throws(() => run(['mean', '1', 'x']), UsageError)\n})\ntest('help lists it', () => assert.match(run(['help']), /^mean /m))\n`
+    )
+}
+
+export const TASKS: EvalTask[] = [rangeTask, slugTask, renameTask, needleTask, answerTask, stateTask, cacheTask, raceTask, conventionTask]
