@@ -1,0 +1,39 @@
+appId: com.mempengy.work
+productName: Mempengy Work
+directories:
+  output: release
+  buildResources: build
+files:
+  - out/**
+  - drizzle/**
+  - resources/**
+  - THIRD-PARTY-NOTICES.md
+  - package.json
+asar: true
+asarUnpack:
+  - "node_modules/@vscode/ripgrep-*/**"
+  - "node_modules/@ast-grep/cli-*/**"
+  - "node_modules/@napi-rs/canvas-*/**"
+  - "node_modules/@betteroffice/pptx-native*/**"
+  - "node_modules/@trycua/cua-driver*/**"
+  - "**/*.node"
+mac:
+  category: public.app-category.developer-tools
+  icon: resources/icon.png
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  target:
+    - dmg
+    - zip
+dmg:
+  title: "${productName} ${version}"
+win:
+  icon: resources/icon.png
+  target:
+    - nsis
+linux:
+  icon: resources/icon.png
+  target:
+    - AppImage
