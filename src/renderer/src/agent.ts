@@ -111,6 +111,8 @@ export function queueMessage(text: string, attachments: Attachment[] = []): bool
   void api.queue.add(id, text.trim(), attachments)
   return true
 }
+/** Queue a message for any chat. False when the queue is full. */
+export const queueMessageTo = (id: string, text: string, attachments: Attachment[] = []) => api.queue.add(id, text.trim(), attachments)
 export const sendNow = (qid: string) => activeId.value && api.queue.sendNow(activeId.value, qid)
 export const unqueue = (qid: string) => activeId.value && api.queue.remove(activeId.value, qid)
 export const clearQueued = () => activeId.value && api.queue.clear(activeId.value)

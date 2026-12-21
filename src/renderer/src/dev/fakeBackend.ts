@@ -237,6 +237,16 @@ export async function fake(ch: Channel, args: unknown[]): Promise<any> {
     case 'browser:open': return { id: args[1] as string, threadId: args[0] as string, url: (args[2] as string) ?? '', title: '', loading: false, canBack: false, canForward: false, busy: false, controlled: false }
     case 'browser:control': case 'browser:close': case 'browser:bounds': case 'browser:nav': return
     case 'browser:still': return ''
+    case 'browser:screenshot': {
+      const c = Object.assign(document.createElement('canvas'), { width: 1200, height: 900 })
+      const g = c.getContext('2d')!
+      g.fillStyle = '#fff'
+      g.fillRect(0, 0, c.width, c.height)
+      g.fillStyle = '#222'
+      g.font = 'bold 48px sans-serif'
+      g.fillText('Simple, transparent pricing', 280, 140)
+      return c.toDataURL('image/png').split(',')[1]
+    }
     case 'browser:navigate': return args[1] as string
     case 'jobs:list': return [{ id: 'j1', threadId: args[0] as string, command: 'npm run dev', name: 'dev server', status: 'running', exitCode: null, startedAt: Date.now() - 90_000, endedAt: null, bytes: 120, sandboxed: true, port: 5173 }]
     case 'jobs:output': return { text: '', next: 0 }

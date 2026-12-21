@@ -1,6 +1,10 @@
-import { ArrowLeft, ArrowRight, Globe, Lock, RotateCw, Hand, X } from 'lucide-preact'
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { activeId } from '@/state'
+import { ArrowLeft, ArrowRight, CircleStop, Globe, Lock, RotateCw, Hand, SquareDashedMousePointer, X } from 'lucide-preact'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { activeId, modelKey, notice, settings } from '@/state'
+import { ipcErrorMessage } from '@/lib/errors'
+import { seesImages } from '../../../../shared/vision'
+import { Tip } from '../ui/tooltip'
+import { AreaAsk, type Shot } from './AreaAsk'
 import { dragging, overlays, resizeIntent } from '@/layout'
 import { browserInfo, browserLabel, browserPreviews, navigateTab } from '@/browser'
 import type { Tab } from '@/tabs'
@@ -72,11 +76,40 @@ export function Browser({ tab, live }: { tab: Extract<Tab, { kind: 'browser' }>;
   useEffect(() => {
     if (thread) void api.browser.open(thread, tab.id, tab.url).catch(() => {})
   }, [thread, tab.id])
+  // Selecting an area: the screenshot being drawn on, else null.
+  const [shot, setShot] = useState<Shot | null>(null)
+  const wanted = useRef(0) // bumped to drop a screenshot that arrives after the user moved on
+  const endSelect = useCallback(() => {
+    wanted.current++
+    setShot(null)
+  }, [])
+  useEffect(() => endSelect, [thread, tab.id, live, endSelect])
+  const startSelect = async () => {
+    const mine = ++wanted.current
+    try {
+      const png = await api.browser.screenshot(tab.id)
+      if (!png) throw new Error('There is no page to capture yet.')
+      const image = new Image()
+      image.src = `data:image/png;base64,${png}`
+      await image.decode()
+      if (mine === wanted.current) setShot({ image, url })
+    } catch (e) {
+      notice.value = ipcErrorMessage(e)
+    }
+  }
+  const model = settings.value?.activeModel
+  const vision = seesImages(model, settings.value?.models.find((m) => modelKey(m) === model)?.vision)
+  const askLabel = !vision ? "This model can't read images" : shot ? 'Cancel selection' : 'Ask about an area of the page'
+  const controlLabel = info?.controlled ? 'Hand back to the agent' : info?.busy ? 'Stop the agent using this tab' : 'Take over this tab'
   const go = (v: string) => {
+    endSelect()
     setDraft(null)
     if (v.trim()) void navigateTab(tab.id, v.trim())
   }
-  const nav = (a: 'back' | 'forward' | 'reload' | 'stop') => void api.browser.nav(tab.id, a)
+  const nav = (a: 'back' | 'forward' | 'reload' | 'stop') => {
+    endSelect()
+    void api.browser.nav(tab.id, a)
+  }
   return (
     <div class="flex h-full flex-col">
       <div class="flex items-center gap-1 border-b px-2 py-1.5">
@@ -105,11 +138,22 @@ export function Browser({ tab, live }: { tab: Extract<Tab, { kind: 'browser' }>;
             }}
           />
         </label>
-        <Button size="sm" variant={info?.controlled ? 'default' : 'outline'} onClick={() => void api.browser.control(tab.id, !info?.controlled)} title={info?.controlled ? 'Let the agent use this tab again' : info?.busy ? 'Stop the agent using this tab' : 'Use this tab yourself; the agent is paused on it'}>
-          <Hand size={12} /> {info?.controlled ? 'Hand back' : info?.busy ? 'Stop' : 'Take over'}
-        </Button>
+        <Tip label={askLabel} side="top">
+          {/* aria-disabled rather than disabled, so the tooltip can still say why. */}
+          <Button variant={shot ? 'default' : 'ghost'} size="icon" aria-label={askLabel} aria-pressed={!!shot} aria-disabled={!vision || !url} class="aria-disabled:opacity-50" onClick={() => (shot ? endSelect() : vision && url && void startSelect())}>
+            <SquareDashedMousePointer size={14} />
+          </Button>
+        </Tip>
+        <Tip label={controlLabel} side="top">
+          <Button variant={info?.controlled ? 'default' : 'ghost'} size="icon" aria-label={controlLabel} aria-pressed={!!info?.controlled} onClick={() => void api.browser.control(tab.id, !info?.controlled)}>
+            {!info?.controlled && info?.busy ? <CircleStop size={14} /> : <Hand size={14} />}
+          </Button>
+        </Tip>
       </div>
-      {window.pengy ? <BrowserSlot tabId={tab.id} visible={live} title={browserLabel({ url, title: info?.title ?? tab.title })} /> : <FakeBrowserPage />}
+      <div class="relative flex min-h-0 flex-1 flex-col">
+        {window.pengy ? <BrowserSlot tabId={tab.id} visible={live && !shot} title={browserLabel({ url, title: info?.title ?? tab.title })} /> : <FakeBrowserPage />}
+        {shot && thread && <AreaAsk shot={shot} threadId={thread} tabId={tab.id} onClose={endSelect} />}
+      </div>
     </div>
   )
 }
