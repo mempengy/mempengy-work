@@ -7,7 +7,7 @@ import { clearQueued, forkThread, queueMessage, queueOf, resumeQueue, rewindTo, 
 import { activeId, activeProject, activeWorkspaceId, addCodeProjectFromFolder, appMode, baseName, composerFocusTick, draftFolderPath, draftText, moveThread, notice, renameThread, selectThread, setDraftProject, setDraftText, settings, threads, workspaceTree } from '@/state'
 import { HEADER_COLLAPSED_PL, HEADER_RIGHT_CLEARANCE } from '@/layout'
 import { pendingApproval, shouldShowInitialThinking, thinkingStartedAt, type Block } from '../../../shared/transcript'
-import type { RewindPreview, SkillInfo } from '../../../shared/ipc'
+import type { HuddleTeam, RewindPreview, SkillInfo } from '../../../shared/ipc'
 import { cn } from '@/lib/utils'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
@@ -32,7 +32,7 @@ import { huddle, huddleDialog, memberNames } from '../huddle-state'
 import { openTab } from '@/tabs'
 import { actOnMentions } from '../huddle-mention'
 import { HuddleDialog } from './huddle/HuddleDialog'
-import { mentionItems, mentionQuery, applyMention, type MentionItem } from '../../../shared/huddle-mentions'
+import { mentionItems, mentionQuery, applyMention, applyItem, type MentionItem } from '../../../shared/huddle-mentions'
 import type { Hat } from '../../../shared/hats'
 import { personaName } from '../state'
 
@@ -203,13 +203,18 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
   // An @ word at the end of the draft offers the huddle's members, the experts it had, and the experts not yet in it.
   const mention = slashing ? null : mentionQuery(draft)
   const [hats, setHats] = useState<Hat[]>([])
+  const [teams, setTeams] = useState<HuddleTeam[]>([])
   useEffect(() => {
-    if (mention !== null) void api.hats.list().then(setHats, () => setHats([]))
+    if (mention !== null) {
+      void api.hats.list().then(setHats, () => setHats([]))
+      void api.teams.list().then(setTeams, () => setTeams([]))
+    }
   }, [mention !== null])
   const mentionList: MentionItem[] = mention === null || menuOpen ? [] : mentionItems(mention, {
     members: (huddle.value?.members ?? []).filter((m) => m.status !== 'removed').map((m) => ({ name: m.name, hatId: m.hatId, doing: m.doing, status: m.status })),
     past: Object.values(memberNames.value).flatMap((name) => { const h = hats.find((x) => x.name === name); return h ? [{ name, hatId: h.id }] : [] }),
-    hats
+    hats,
+    teams
   })
   const mentionOpen = mentionList.length > 0
   const menuPresence = useAnimatedPresence(menuOpen)
@@ -387,7 +392,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
                 onMouseEnter={() => setPick(i)}
                 onMouseDown={(e) => {
                   e.preventDefault()
-                  setDraft(applyMention(draft, c.name))
+                  setDraft(applyItem(draft, c))
                   setPick(0)
                 }}
               >
@@ -459,7 +464,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
             }
             if ((e.key === 'Enter' && !e.shiftKey && !e.isComposing) || e.key === 'Tab') {
               e.preventDefault()
-              setDraft(applyMention(draft, mentionList[Math.min(pick, n - 1)].name))
+              setDraft(applyItem(draft, mentionList[Math.min(pick, n - 1)]))
               setPick(0)
               return
             }

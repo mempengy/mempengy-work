@@ -2,9 +2,12 @@ import type { Hat } from './hats'
 
 /** A line of the @ menu: a member of this huddle, one that was in this chat before, or an expert not yet in it. */
 export interface MentionItem {
-  group: 'In this huddle' | 'In this chat before' | 'Bring in an expert'
+  group: 'In this huddle' | 'In this chat before' | 'Bring in an expert' | 'Teams'
   name: string
+  /** Empty for a team: its experts are in `names`. */
   hatId: string
+  /** A team's experts, in order: choosing the team writes each one's name. */
+  names?: string[]
   hint: string
   /** The member is in this huddle now. */
   active: boolean
@@ -16,6 +19,8 @@ export interface MentionContext {
   /** Member names this chat had before, with the expert each one is. */
   past: { name: string; hatId: string }[]
   hats: Hat[]
+  /** The user's saved teams. */
+  teams?: { name: string; hatIds: string[] }[]
 }
 
 /** The word after an @ at the end of the draft, or null when the draft does not end in one. */
@@ -43,12 +48,22 @@ export function mentionItems(query: string, ctx: MentionContext): MentionItem[] 
     if (seen.has(h.id) || !starts(h.name)) continue
     items.push({ group: 'Bring in an expert', name: h.name, hatId: h.id, hint: h.short, active: false })
   }
+  for (const t of ctx.teams ?? []) {
+    if (!starts(t.name)) continue
+    const names = t.hatIds.map((id) => ctx.hats.find((h) => h.id === id)?.name).filter((n): n is string => !!n)
+    if (names.length) items.push({ group: 'Teams', name: t.name, hatId: '', hint: names.join(', '), active: false, names })
+  }
   return items
 }
 
 /** Replaces the @ word at the end of the draft with @Name and a space. */
 export function applyMention(draft: string, name: string): string {
   return draft.replace(/@([A-Za-z0-9_-]*)$/, `@${name} `)
+}
+
+/** What choosing a menu item writes: its name, or for a team, each of its experts' names. */
+export function applyItem(draft: string, item: MentionItem): string {
+  return item.names ? item.names.reduce((d, n, i) => (i === 0 ? applyMention(d, n) : `${d}@${n} `), draft) : applyMention(draft, item.name)
 }
 
 /** The experts a message names with @. Names match hats in any case; a name that is no expert is left out. */

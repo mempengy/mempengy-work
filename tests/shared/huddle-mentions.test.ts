@@ -33,3 +33,15 @@ test('choosing an item replaces the typed word, and a message names the experts 
   const critic = PRESET_HATS.find((h) => h.id === 'critic')!
   assert.deepEqual(mentionedHats('@Critic and @nobody and @critic again', PRESET_HATS), [critic])
 })
+
+test('a saved team is one menu item, and choosing it writes each expert name', async () => {
+  const { mentionItems, applyItem } = await import('../../src/shared/huddle-mentions')
+  const hats = [
+    { id: 'critic', name: 'Critic', initials: 'Cr', color: 2, short: 'Finds holes', prompt: '' },
+    { id: 'legal', name: 'Legal', initials: 'L', color: 4, short: 'Reads terms', prompt: '' }
+  ] as never[]
+  const items = mentionItems('la', { members: [], past: [], hats, teams: [{ name: 'Launch', hatIds: ['critic', 'legal'] }] })
+  const team = items.find((i) => i.group === 'Teams')!
+  assert.equal(team.name, 'Launch')
+  assert.equal(applyItem('Review this @la', team), 'Review this @Critic @Legal ')
+})
