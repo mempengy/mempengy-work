@@ -1,8 +1,10 @@
+import { ChevronRight } from 'lucide-preact'
 import { useEffect, useState } from 'preact/hooks'
 import type { TokenTotals, UsageReport } from '../../../../shared/ipc'
 import { api } from '@/api'
 import { providerLabel } from '@/state'
 import { cn } from '@/lib/utils'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/collapsible'
 import { errText } from './shared'
 
 const RANGES = [7, 30, 90] as const
@@ -77,12 +79,15 @@ export function Usage() {
             </p>
           )}
           <Totals title="By model" head="Model" rows={report.models.map((m) => ({ ...m, key: `${m.provider}:${m.model}`, name: m.model, note: providerLabel(m.provider) }))} />
-          <details>
-            <summary class="cursor-pointer text-[13px] font-medium">Daily numbers</summary>
-            <div class="mt-2">
+          <Collapsible>
+            <CollapsibleTrigger class="group flex items-center gap-1 text-[13px] font-medium outline-none">
+              <ChevronRight size={14} class="transition-transform group-data-[state=open]:rotate-90" />
+              Daily numbers
+            </CollapsibleTrigger>
+            <CollapsibleContent class="mt-2">
               <Totals head="Day" rows={[...report.days].reverse().filter((d) => d.calls).map((d) => ({ ...d, key: d.day, name: dayLabel(d.day) }))} />
-            </div>
-          </details>
+            </CollapsibleContent>
+          </Collapsible>
         </>
       )}
     </div>
