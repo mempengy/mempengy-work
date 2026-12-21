@@ -29,7 +29,7 @@ type Result = [string, { show: Shown } | undefined]
 const showing = <A>(f: (args: A, cfg: ToolConfig) => Shown) => async (args: A, cfg: ToolConfig): Promise<Result> => {
   try {
     const show = f(args, cfg)
-    return ['Shown to the user.', { show }]
+    return ['Shown to the user. It is already on screen at this point in the chat: do not add a link, marker or [[...]] for it.', { show }]
   } catch (e) {
     return [`Error: ${errorMessage(e)}`, undefined]
   }
@@ -49,7 +49,7 @@ export function showTools(store: ShownStore) {
       {
         name: 'show_image',
         responseFormat: 'content_and_artifact',
-        description: 'Show the user a picture file in the chat (png, jpg, gif, webp or svg), such as a plot or diagram you generated. It only shows it to the user; you get no view of it.',
+        description: 'Show the user a picture file in the chat (png, jpg, gif, webp or svg), such as a plot or diagram you generated. It appears in the chat at the point of the call, with no link or [[...]] marker needed. You get no view of it.',
         schema: z.object({
           path: z.string().describe('The picture file, in the chat’s folders.'),
           alt: z.string().min(1).describe('A short description of what the picture shows.'),
@@ -75,7 +75,7 @@ export function showTools(store: ShownStore) {
         name: 'show_frame',
         responseFormat: 'content_and_artifact',
         description:
-          'Show the user a pre-built HTML page live in the chat, in a sandboxed frame: an interactive viewer, plot or simulation. The frame has NO network access: no CDNs, no APIs, no remote images or fonts. Build the page first as files (bundle libraries into local scripts, save the data beside them), then pass the page and every file it loads; refer to them by relative URL. ES module scripts and fetch() of the listed files work. You get no view of the result.',
+          'Show the user a pre-built HTML page live in the chat, in a sandboxed frame: an interactive viewer, plot or simulation. The frame has NO network access: no CDNs, no APIs, no remote images or fonts. Build the page first as files (bundle libraries into local scripts, save the data beside them), then pass the page and every file it loads; refer to them by relative URL. ES module scripts and fetch() of the listed files work. The frame appears in the chat at the point of the call, with no link or [[...]] marker needed. You get no view of the result.',
         schema: z.object({
           title: z.string().min(1).describe('Short title shown above the frame.'),
           path: z.string().describe('The .html file.'),

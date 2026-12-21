@@ -33,7 +33,7 @@ function setup() {
 test('a page is copied in with its files and served offline, and nothing else is', async () => {
   const { store, run, frame } = setup()
   const { show, text } = await run(frame, { title: 'Demo', path: 'out/index.html', files: ['out/lib/a b.js'], height: 9000 })
-  assert.equal(text, 'Shown to the user.')
+  assert.match(text, /^Shown to the user\. .*do not add a link, marker/)
   assert.equal(show!.height, 720)
   const page = store.respond(shownUrl(show!))
   assert.equal(page.status, 200)
