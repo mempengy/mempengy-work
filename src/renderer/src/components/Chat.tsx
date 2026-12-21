@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { addFiles, pending, releasePending, removePending } from '@/attachments'
 import { clearQuotes, quotes, removeQuote, splitQuotes, withQuotes } from '@/quotes'
 import { clearQueued, forkThread, queueMessage, queueOf, resumeQueue, rewindTo, sendMessage, stateOf, states, stopRun, unqueue } from '@/agent'
-import { activeId, activeProject, activeWorkspaceId, addCodeProjectFromFolder, appMode, baseName, draftFolderPath, draftText, moveThread, notice, selectThread, setDraftProject, setDraftText, settings, threads, workspaceTree } from '@/state'
+import { activeId, activeProject, activeWorkspaceId, addCodeProjectFromFolder, appMode, baseName, composerFocusTick, draftFolderPath, draftText, moveThread, notice, selectThread, setDraftProject, setDraftText, settings, threads, workspaceTree } from '@/state'
 import { lastUserAt, pendingApproval, shouldShowInitialThinking, type Block } from '../../../shared/transcript'
 import type { RewindPreview } from '../../../shared/ipc'
 import { cn } from '@/lib/utils'
@@ -178,16 +178,22 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
     addEventListener('keydown', h)
     return () => removeEventListener('keydown', h)
   }, [st.status])
-  // Focus the composer when switching chats, re-pin to the bottom, and fit textarea height to any persisted draft.
+  // Focus the composer when switching chats or starting a new chat, re-pin to the bottom, and fit textarea height to any persisted draft.
+  const focusTick = composerFocusTick.value
   useEffect(() => {
     follow()
-    input.current?.focus()
-    if (input.current) {
-      input.current.style.height = 'auto'
-      input.current.style.height = Math.min(input.current.scrollHeight, 192) + 'px'
+    const fitAndFocus = () => {
+      const el = input.current
+      if (!el) return
+      el.focus()
+      el.style.height = 'auto'
+      el.style.height = Math.min(el.scrollHeight, 192) + 'px'
     }
+    fitAndFocus()
+    const raf = requestAnimationFrame(fitAndFocus)
     clearQuotes()
-  }, [id])
+    return () => cancelAnimationFrame(raf)
+  }, [id, focusTick])
 
   const doRewind = useCallback((tid: string, idx: number, restoreFiles: boolean) =>
     void rewindTo(tid, idx, restoreFiles).then((res) => {
@@ -223,7 +229,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
   const composer = (
     <div
       data-attach-zone
-      class={cn('@container relative mx-auto w-full rounded-2xl border bg-card shadow-composer transition-[border-color,box-shadow] duration-200 focus-within:border-primary/40 focus-within:shadow-[var(--shadow-composer),0_0_0_3px_color-mix(in_oklch,var(--primary)_10%,transparent)] dark:focus-within:border-primary/45 dark:focus-within:shadow-[var(--shadow-composer),0_0_0_3px_color-mix(in_oklch,var(--primary)_14%,transparent)]', empty ? 'max-w-2xl' : 'max-w-3xl', over && 'border-primary ring-2 ring-primary/30')}
+      class={cn('@container relative mx-auto w-full rounded-2xl border bg-card shadow-composer transition-[border-color,box-shadow] duration-200 focus-within:border-foreground/20 focus-within:shadow-composer-focus dark:focus-within:border-white/20', empty ? 'max-w-2xl' : 'max-w-3xl', over && 'border-primary ring-2 ring-primary/30')}
       onDragOver={(e) => {
         if (!e.dataTransfer?.types.includes('Files')) return
         e.preventDefault()
@@ -308,7 +314,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
         rows={1}
         value={draft}
         placeholder={blocked ? (asking ? 'Waiting on your answer above. You can line up a message meanwhile.' : 'Waiting on your call above. You can line up a message meanwhile.') : running ? 'Mempengy is on it. Type to line up your next message.' : appMode.value === 'code' ? 'Ask about this codebase, or describe what to build…' : 'What shall we get done?'}
-        class="block max-h-48 w-full resize-none overflow-hidden bg-transparent px-4 pt-3.5 outline-none placeholder:text-muted-foreground"
+        class="block max-h-48 w-full resize-none overflow-hidden bg-transparent px-4 pt-3.5 caret-primary outline-none placeholder:text-muted-foreground"
         onPaste={(e) => {
           const files = [...(e.clipboardData?.files ?? [])]
           if (!files.length) return // plain text pastes as usual
@@ -347,7 +353,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
           }
         }}
       />
-      <div class="mt-3 flex min-w-0 items-center gap-1.5 px-2 pb-2">
+      <div class="mt-3 flex min-w-0 items-center gap-1.5 px-2.5 pb-2.5">
         <input ref={picker} type="file" multiple hidden onChange={(e) => {
           const el = e.target as HTMLInputElement
           void addFiles([...(el.files ?? [])])
@@ -461,11 +467,6 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
       {empty ? (
         <div ref={scroller} class="scroll-y flex flex-1 flex-col items-center justify-center px-6 pb-[8vh] pt-4">
           <div class="relative flex w-full max-w-2xl flex-col items-center">
-            <div
-              aria-hidden
-              class="pointer-events-none absolute -top-12 left-1/2 h-40 w-80 -translate-x-1/2 rounded-full opacity-50 blur-3xl dark:opacity-100"
-              style={{ background: 'radial-gradient(ellipse at center, color-mix(in oklch, var(--primary) 12%, transparent), transparent 70%)' }}
-            />
             <button
               type="button"
               aria-label="Mempengy"

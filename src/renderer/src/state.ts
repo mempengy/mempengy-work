@@ -178,6 +178,9 @@ export async function setAppMode(mode: ThreadMode) {
   else await selectThread(threads.value[0].id)
 }
 
+/** Incremented whenever the UI wants the chat composer focused (e.g. clicking New chat even when already on a draft). */
+export const composerFocusTick = signal(0)
+
 export async function newThread(projectId?: string | null) {
   appPage.value = 'chat'
   setActiveThread(null)
@@ -186,6 +189,7 @@ export async function newThread(projectId?: string | null) {
   if (projectId !== undefined || !draftFolderPath.value) await setDraftProject(pid)
   const p = projectById(pid)
   if (p && p.workspaceId !== activeWorkspaceId.value) setActiveWorkspace(p.workspaceId)
+  composerFocusTick.value++
 }
 
 export async function materializeDraftThread(): Promise<ThreadRow | null> {
