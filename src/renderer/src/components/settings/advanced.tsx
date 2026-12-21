@@ -11,7 +11,7 @@ import { errorMessage } from '../../../../shared/errors'
 
 export const PRESETS = [32_000, 128_000, 200_000, 1_000_000]
 
-export const tokens = (n: number) => (n >= 1_000_000 ? `${n / 1_000_000}M` : `${n / 1000}k`)
+export const tokens = (n: number) => (n >= 1_000_000 ? `${+(n / 1_000_000).toFixed(1)}M` : `${Math.round(n / 1000)}k`)
 
 export function WebSearchSettings() {
   const s = settings.value!
@@ -111,6 +111,8 @@ export function WebSearchSettings() {
 export function Advanced() {
   const s = settings.value!
   const model = s.activeModel
+  const modelEntry = s.models.find((m) => `${m.provider}:${m.id}` === model)
+  const detectedCtx = modelEntry?.contextWindow
   const cur = s.contextLimits[model] ?? 0
   const [v, setV] = useState('')
   useEffect(() => setV(cur ? String(cur) : ''), [model, cur])
@@ -163,7 +165,7 @@ export function Advanced() {
               </div>
               <div class="flex flex-wrap items-center gap-1.5">
                 <button class={cn('h-7 rounded-md border px-2.5 text-xs transition-colors', !cur ? 'border-primary bg-primary/10 text-primary' : 'hover:bg-accent')} aria-pressed={!cur} onClick={() => set(0)}>
-                  Automatic
+                  {detectedCtx ? `Automatic (${tokens(detectedCtx)})` : 'Automatic'}
                 </button>
                 {PRESETS.map((n) => (
                   <button key={n} class={cn('h-7 rounded-md border px-2.5 text-xs transition-colors', cur === n ? 'border-primary bg-primary/10 text-primary' : 'hover:bg-accent')} aria-pressed={cur === n} onClick={() => set(n)}>

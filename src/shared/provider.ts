@@ -21,8 +21,6 @@ export interface ProviderMeta {
   supportsToolResultImages: boolean
   /** Whether this provider exposes usage / rate-limit windows. */
   supportsUsageLimits: boolean
-  /** Default context window in tokens when a model does not report one. */
-  defaultContextLimit?: number
 }
 
 export type UsagePeriod = 'minute' | 'hour' | '5h' | 'daily' | 'weekly' | 'monthly' | 'total' | 'custom'

@@ -41,6 +41,9 @@ export interface ModelProvider {
   /** Whether a model on this provider supports a given input modality (e.g. 'image'). */
   supportsModality(model: ModelEntry | undefined, modelId: string, modality: Modality): boolean
 
+  /** Returns the context window size (in tokens) for a model on this provider. */
+  getContextWindow(model: ModelEntry | undefined, modelId: string): number
+
   /** Returns the provider's current usage / rate-limit windows, or null when unsupported. */
   getUsageLimits(ctx: ProviderRequestContext): Promise<ProviderUsage | null>
 

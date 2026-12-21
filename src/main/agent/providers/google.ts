@@ -40,6 +40,11 @@ export class GoogleProvider implements ModelProvider {
     return defaultSupportsModality(model, modelId, modality, this.meta.id)
   }
 
+  getContextWindow(model: ModelEntry | undefined, modelId: string): number {
+    if (model?.contextWindow && model.contextWindow > 0) return model.contextWindow
+    return /gemini/i.test(modelId) ? 1_000_000 : 128_000
+  }
+
   async getUsageLimits(): Promise<ProviderUsage | null> {
     return null
   }

@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import type { BaseLanguageModel } from '@langchain/core/language_models/base'
 import { initChatModel } from 'langchain/chat_models/universal'
 import type { Modality, ModelEntry, ProviderMeta, ProviderUsage, UsagePeriod, UsageWindow } from '../../../shared/ipc'
-import { clampPercent, dedupeModels, defaultSupportsModality, fetchJson, parseOpenAIModels, parseResetTime } from './helpers'
+import { clampPercent, dedupeModels, defaultContextWindow, defaultSupportsModality, fetchJson, parseOpenAIModels, parseResetTime } from './helpers'
 import type { ModelProvider, ProviderModelEntry, ProviderRequestContext } from './types'
 
 /** OpenAI-compatible endpoints of OpenCode's hosted gateways. */
@@ -138,6 +138,10 @@ export class OpenCodeProvider implements ModelProvider {
 
   supportsModality(model: ModelEntry | undefined, modelId: string, modality: Modality): boolean {
     return defaultSupportsModality(model, modelId, modality, this.meta.id)
+  }
+
+  getContextWindow(model: ModelEntry | undefined, modelId: string): number {
+    return defaultContextWindow(model, modelId, this.meta.id)
   }
 
   async getUsageLimits(ctx: ProviderRequestContext): Promise<ProviderUsage | null> {

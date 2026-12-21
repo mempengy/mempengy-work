@@ -4,7 +4,7 @@ import { modelKey, settings, settingsTab } from '@/state'
 import { Button } from '../ui/button'
 import { Badge } from '../ui/badge'
 import { ModelSelect } from '../ModelSelect'
-import { Providers } from './providers'
+import { tokens } from './advanced'
 
 const HELPERS: { role: HelperRole; label: string; set: string; empty: string }[] = [
   { role: 'explore', label: 'Code reading and review', set: 'Used by the explorer and reviewer in Code chats.', empty: 'The explorer and reviewer use the chat model. Pick a smaller one to save cost.' },
@@ -64,6 +64,7 @@ export function Models() {
                     return (
                       <div key={modelKey(m)} class="flex items-center gap-2 pr-2">
                         <div class="min-w-0 flex-1 truncate px-3.5 py-2.5 font-mono text-xs">{m.id}</div>
+                        {m.contextWindow && <span class="shrink-0 text-[11px] tabular-nums text-muted-foreground">{tokens(m.contextWindow)}</span>}
                         {active && <Badge variant="primary">Default</Badge>}
                       </div>
                     )

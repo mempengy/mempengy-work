@@ -1,7 +1,7 @@
 import type { BaseLanguageModel } from '@langchain/core/language_models/base'
 import { initChatModel } from 'langchain/chat_models/universal'
 import type { CustomProvider, Modality, ModelEntry, ProviderMeta, ProviderUsage } from '../../../shared/ipc'
-import { createHeaderCapturingFetch, dedupeModels, defaultSupportsModality, fetchJson, parseOpenAIModels } from './helpers'
+import { createHeaderCapturingFetch, dedupeModels, defaultContextWindow, defaultSupportsModality, fetchJson, parseOpenAIModels } from './helpers'
 import { parseOpenAIRateHeaders } from './openai'
 import type { ModelProvider, ProviderModelEntry, ProviderRequestContext } from './types'
 
@@ -48,6 +48,10 @@ export class CustomOpenAIProvider implements ModelProvider {
 
   supportsModality(model: ModelEntry | undefined, modelId: string, modality: Modality): boolean {
     return defaultSupportsModality(model, modelId, modality, this.meta.id)
+  }
+
+  getContextWindow(model: ModelEntry | undefined, modelId: string): number {
+    return defaultContextWindow(model, modelId, this.meta.id)
   }
 
   async getUsageLimits(): Promise<ProviderUsage | null> {

@@ -13,6 +13,7 @@ import {
   OpenRouterProvider,
   ProviderRegistry,
   createBuiltinProviders,
+  parseContextWindow,
   type ModelProvider
 } from '../../src/main/agent/providers'
 import { Settings, type Cipher } from '../../src/main/settings'
@@ -178,8 +179,7 @@ test('ProviderRegistry supports heterogeneous custom providers, TTL caching, met
       mark: 'Ac',
       auth: { kind: 'apiKey', hint: 'acme-…' },
       supportsToolResultImages: true,
-      supportsUsageLimits: true,
-      defaultContextLimit: 64_000
+      supportsUsageLimits: true
     },
     async listModels() {
       return [{ id: 'acme-1', modalities: { input: ['text', 'image'] }, vision: true, contextWindow: 100_000 }]
@@ -189,6 +189,9 @@ test('ProviderRegistry supports heterogeneous custom providers, TTL caching, met
     },
     supportsModality(model, _id, modality) {
       return model?.modalities?.input.includes(modality) ?? false
+    },
+    getContextWindow(model) {
+      return model?.contextWindow ?? 64_000
     },
     async getUsageLimits() {
       calls++
@@ -238,4 +241,38 @@ test('ProviderRegistry supports heterogeneous custom providers, TTL caching, met
   registry.clearUsageCache('acme')
   await registry.getUsageLimits('acme')
   assert.equal(calls, 3)
+})
+
+test('parseContextWindow and per-provider getContextWindow resolve API values, fallbacks, and overrides', async () => {
+  assert.equal(parseContextWindow({ context_length: 131_072 }), 131_072)
+  assert.equal(parseContextWindow({ top_provider: { context_length: 200_000 } }), 200_000)
+  assert.equal(parseContextWindow({ limit: { context: 256_000 } }), 256_000)
+  assert.equal(parseContextWindow({ max_input_tokens: 1_000_000 }), 1_000_000)
+  assert.equal(parseContextWindow({}), undefined)
+
+  // Provider-specific fallbacks vs API-reported values
+  assert.equal(new AnthropicProvider().getContextWindow(undefined), 200_000)
+  assert.equal(new AnthropicProvider().getContextWindow({ provider: 'anthropic', id: 'claude-sonnet', contextWindow: 1_000_000 }), 1_000_000)
+  assert.equal(new OpenAIProvider().getContextWindow(undefined, 'gpt-5'), 400_000)
+  assert.equal(new OpenAIProvider().getContextWindow(undefined, 'o3'), 200_000)
+  assert.equal(new OpenAIProvider().getContextWindow(undefined, 'gpt-4o'), 128_000)
+  assert.equal(new GoogleProvider().getContextWindow(undefined, 'gemini-2.5-pro'), 1_000_000)
+  assert.equal(new OllamaProvider().getContextWindow(undefined), 32_000)
+  assert.equal(new OllamaProvider().getContextWindow({ provider: 'ollama', id: 'qwen3', contextWindow: 65_536 }), 65_536)
+
+  // Registry populates contextWindow during listModels and respects user overrides + MIN_LIMIT floor
+  const { settings, providers } = makeSettings()
+  const mockFetch: typeof fetch = async () => jsonResponse({ data: [{ id: 'gpt-5' }] })
+  const registry = new ProviderRegistry(settings, { providers, fetch: mockFetch })
+  settings.setKey('openai', 'sk-test')
+  const entries = await registry.listModels('openai')
+  assert.equal(entries[0].contextWindow, 400_000)
+  settings.setProviderModels('openai', entries)
+  assert.equal(registry.contextLimit('openai:gpt-5'), 400_000)
+
+  settings.setContextLimit('openai:gpt-5', 64_000)
+  assert.equal(registry.contextLimit('openai:gpt-5'), 64_000)
+
+  settings.setContextLimit('openai:gpt-5', 4_000)
+  assert.equal(registry.contextLimit('openai:gpt-5'), 16_000)
 })

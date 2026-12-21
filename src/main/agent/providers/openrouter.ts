@@ -1,7 +1,7 @@
 import type { BaseLanguageModel } from '@langchain/core/language_models/base'
 import { initChatModel } from 'langchain/chat_models/universal'
 import type { Modality, ModelEntry, ProviderMeta, ProviderUsage, UsageWindow } from '../../../shared/ipc'
-import { clampPercent, dedupeModels, defaultSupportsModality, fetchJson, parseContextWindow, parseModelModalities } from './helpers'
+import { clampPercent, dedupeModels, defaultContextWindow, defaultSupportsModality, fetchJson, parseContextWindow, parseModelModalities } from './helpers'
 import type { ModelProvider, ProviderModelEntry, ProviderRequestContext } from './types'
 
 const OPENROUTER_BASE = 'https://openrouter.ai/api/v1'
@@ -43,6 +43,10 @@ export class OpenRouterProvider implements ModelProvider {
 
   supportsModality(model: ModelEntry | undefined, modelId: string, modality: Modality): boolean {
     return defaultSupportsModality(model, modelId, modality, this.meta.id)
+  }
+
+  getContextWindow(model: ModelEntry | undefined, modelId: string): number {
+    return defaultContextWindow(model, modelId, this.meta.id)
   }
 
   async getUsageLimits(ctx: ProviderRequestContext): Promise<ProviderUsage | null> {

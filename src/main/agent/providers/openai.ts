@@ -79,6 +79,13 @@ export class OpenAIProvider implements ModelProvider {
     return defaultSupportsModality(model, modelId, modality, this.meta.id)
   }
 
+  getContextWindow(model: ModelEntry | undefined, modelId: string): number {
+    if (model?.contextWindow && model.contextWindow > 0) return model.contextWindow
+    if (/gpt-5|gpt-4\.1/i.test(modelId)) return 400_000
+    if (/(^|[^a-z])o[134]([^a-z]|$)/i.test(modelId)) return 200_000
+    return 128_000
+  }
+
   async getUsageLimits(): Promise<ProviderUsage | null> {
     return this.lastUsage ?? { providerId: this.meta.id, windows: [], source: 'headers', updatedAt: Date.now() }
   }

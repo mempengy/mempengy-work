@@ -14,8 +14,7 @@ export class OllamaProvider implements ModelProvider {
     mark: 'Ol',
     auth: { kind: 'url', defaultUrl: DEFAULT_OLLAMA_URL, label: 'Ollama address' },
     supportsToolResultImages: false,
-    supportsUsageLimits: false,
-    defaultContextLimit: OLLAMA_LIMIT
+    supportsUsageLimits: false
   }
 
   async listModels(ctx: ProviderRequestContext): Promise<ProviderModelEntry[]> {
@@ -54,6 +53,11 @@ export class OllamaProvider implements ModelProvider {
 
   supportsModality(model: ModelEntry | undefined, modelId: string, modality: Modality): boolean {
     return defaultSupportsModality(model, modelId, modality, this.meta.id)
+  }
+
+  getContextWindow(model: ModelEntry | undefined): number {
+    if (model?.contextWindow && model.contextWindow > 0) return model.contextWindow
+    return OLLAMA_LIMIT
   }
 
   async getUsageLimits(): Promise<ProviderUsage | null> {

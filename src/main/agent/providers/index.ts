@@ -1,6 +1,7 @@
 export { AnthropicProvider } from './anthropic'
 export { CustomOpenAIProvider } from './custom'
 export { GoogleProvider } from './google'
+export { defaultContextWindow, parseContextWindow } from './helpers'
 export { OllamaProvider } from './ollama'
 export { OpenAIProvider, parseOpenAIRateHeaders } from './openai'
 export { OPENCODE_URL, OpenCodeProvider, createStripMessageNamesFetch, sessionHeader, stripMessageNames } from './opencode'

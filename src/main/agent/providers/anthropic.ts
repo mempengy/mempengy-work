@@ -1,7 +1,7 @@
 import type { BaseLanguageModel } from '@langchain/core/language_models/base'
 import { initChatModel } from 'langchain/chat_models/universal'
 import type { Modality, ModelEntry, ProviderMeta, ProviderUsage, UsageWindow } from '../../../shared/ipc'
-import { clampPercent, createHeaderCapturingFetch, dedupeModels, defaultSupportsModality, fetchJson, parseResetTime } from './helpers'
+import { clampPercent, createHeaderCapturingFetch, dedupeModels, defaultSupportsModality, fetchJson, parseContextWindow, parseResetTime } from './helpers'
 import type { ModelProvider, ProviderModelEntry, ProviderRequestContext } from './types'
 
 function parseAnthropicRateHeaders(headers: Headers, now = Date.now()): UsageWindow[] {
@@ -59,11 +59,15 @@ export class AnthropicProvider implements ModelProvider {
     const base = ctx.fetch ?? fetch
     const tracked = createHeaderCapturingFetch(base, (h) => this.captureHeaders(h, ctx.onUsage))
     const json = await fetchJson('https://api.anthropic.com/v1/models?limit=100', { 'x-api-key': ctx.apiKey!, 'anthropic-version': '2023-06-01' }, tracked)
-    const entries: ProviderModelEntry[] = (json.data ?? []).map((m: any) => ({
-      id: String(m.id ?? ''),
-      modalities: { input: ['text', 'image', 'pdf'], output: ['text'] },
-      vision: true
-    }))
+    const entries: ProviderModelEntry[] = (json.data ?? []).map((m: any) => {
+      const contextWindow = parseContextWindow(m)
+      return {
+        id: String(m.id ?? ''),
+        modalities: { input: ['text', 'image', 'pdf'], output: ['text'] },
+        vision: true,
+        ...(contextWindow !== undefined ? { contextWindow } : {})
+      }
+    })
     return dedupeModels(entries)
   }
 
@@ -80,6 +84,11 @@ export class AnthropicProvider implements ModelProvider {
   supportsModality(model: ModelEntry | undefined, modelId: string, modality: Modality): boolean {
     if (modality === 'image') return model?.vision ?? true
     return defaultSupportsModality(model, modelId, modality, this.meta.id)
+  }
+
+  getContextWindow(model: ModelEntry | undefined): number {
+    if (model?.contextWindow && model.contextWindow > 0) return model.contextWindow
+    return 200_000
   }
 
   async getUsageLimits(): Promise<ProviderUsage | null> {

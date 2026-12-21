@@ -1,7 +1,7 @@
 import type { BaseLanguageModel } from '@langchain/core/language_models/base'
 import type { Modality, ProviderMeta, ProviderUsage } from '../../../shared/ipc'
 import type { Settings } from '../../settings'
-import { contextLimit as fallbackContextLimit, MIN_LIMIT } from '../context'
+import { DEFAULT_LIMIT, MIN_LIMIT } from '../context'
 import { AnthropicProvider } from './anthropic'
 import { CustomOpenAIProvider } from './custom'
 import { GoogleProvider } from './google'
@@ -108,11 +108,16 @@ export class ProviderRegistry {
     }
   }
 
-  /** Discovers models for one provider through its ModelProvider implementation. */
+  /** Discovers models for one provider through its ModelProvider implementation, filling in provider-resolved context windows. */
   async listModels(providerId: string, override?: Partial<ProviderRequestContext>): Promise<ProviderModelEntry[]> {
     const provider = this.get(providerId)
     if (!provider) throw new ProviderError(`Unknown provider "${providerId}".`)
-    return provider.listModels(this.contextFor(providerId, override))
+    const entries = await provider.listModels(this.contextFor(providerId, override))
+    return entries.map((e) => {
+      if (e.contextWindow && e.contextWindow > 0) return e
+      const cw = provider.getContextWindow({ ...e, provider: providerId }, e.id)
+      return cw > 0 ? { ...e, contextWindow: cw } : e
+    })
   }
 
   /** Creates a LangChain chat model for "provider:model" through its ModelProvider implementation. */
@@ -149,7 +154,7 @@ export class ProviderRegistry {
     return provider?.meta.supportsToolResultImages ?? false
   }
 
-  /** Context window in tokens: user override -> provider-reported model window -> provider/family fallback. */
+  /** Context window in tokens: user override -> provider.getContextWindow() -> DEFAULT_LIMIT. */
   contextLimit(fullModelId: string): number {
     const overrides = this.settings.contextLimits
     if (overrides[fullModelId] > 0) return Math.max(overrides[fullModelId], MIN_LIMIT)
@@ -157,14 +162,13 @@ export class ProviderRegistry {
     if (i > 0) {
       const providerId = fullModelId.slice(0, i)
       const modelId = fullModelId.slice(i + 1)
-      const entry = this.settings.public().models.find((m) => m.provider === providerId && m.id === modelId)
-      if (entry?.contextWindow && entry.contextWindow > 0) return Math.max(entry.contextWindow, MIN_LIMIT)
       const provider = this.get(providerId)
-      if (provider?.meta.defaultContextLimit) {
-        return Math.min(fallbackContextLimit(fullModelId, overrides), provider.meta.defaultContextLimit)
+      if (provider) {
+        const entry = this.settings.public().models.find((m) => m.provider === providerId && m.id === modelId)
+        return Math.max(provider.getContextWindow(entry, modelId), MIN_LIMIT)
       }
     }
-    return fallbackContextLimit(fullModelId, overrides)
+    return DEFAULT_LIMIT
   }
 
   /** Fetches (or returns cached) usage limits for one provider. Returns null if unsupported or disconnected. */

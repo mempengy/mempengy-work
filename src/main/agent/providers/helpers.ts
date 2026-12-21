@@ -1,6 +1,7 @@
 import type { Modality, ModelEntry, ModelModalities } from '../../../shared/ipc'
 import { effortRank } from '../../../shared/ipc'
 import { seesImages } from '../../../shared/vision'
+import { contextLimit as familyContextLimit, DEFAULT_LIMIT } from '../context'
 import { ProviderError, type ProviderModelEntry } from './types'
 
 const VALID_MODALITIES = new Set<Modality>(['text', 'image', 'audio', 'video', 'pdf'])
@@ -49,6 +50,9 @@ interface ReportedModel {
   context_length?: unknown
   context_window?: unknown
   max_context_length?: unknown
+  max_input_tokens?: unknown
+  top_provider?: { context_length?: unknown }
+  limit?: { context?: unknown }
 }
 
 function toModalities(raw: unknown): Modality[] | undefined {
@@ -84,8 +88,18 @@ export function parseModelModalities(m: ReportedModel): { modalities?: ModelModa
 
 /** Extracts context window size in tokens when reported by an endpoint. */
 export function parseContextWindow(m: ReportedModel): number | undefined {
-  const n = m.context_length ?? m.context_window ?? m.max_context_length
-  return typeof n === 'number' && Number.isFinite(n) && n > 0 ? Math.round(n) : undefined
+  const candidates = [
+    m.context_length,
+    m.top_provider?.context_length,
+    m.context_window,
+    m.max_context_length,
+    m.max_input_tokens,
+    m.limit?.context
+  ]
+  for (const n of candidates) {
+    if (typeof n === 'number' && Number.isFinite(n) && n > 0) return Math.round(n)
+  }
+  return undefined
 }
 
 /** Parses an OpenAI-shaped model list ({ data: [...] } or a bare array). */
@@ -144,6 +158,13 @@ export function defaultSupportsModality(model: ModelEntry | undefined, modelId: 
   if (model?.modalities?.input) return model.modalities.input.includes(modality)
   if (modality === 'image') return seesImages(`${providerId}:${modelId}`, model?.vision)
   return false
+}
+
+/** Default context window: uses provider-reported size first, falling back to known model family sizes or fallbackLimit. */
+export function defaultContextWindow(model: ModelEntry | undefined, modelId: string, providerId: string, fallbackLimit = DEFAULT_LIMIT): number {
+  if (model?.contextWindow && model.contextWindow > 0) return model.contextWindow
+  const byFamily = familyContextLimit(`${providerId}:${modelId}`)
+  return byFamily !== DEFAULT_LIMIT ? byFamily : fallbackLimit
 }
 
 export function clampPercent(value: number): number {

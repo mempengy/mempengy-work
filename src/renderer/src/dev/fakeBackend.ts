@@ -14,7 +14,7 @@ const FAKE_PROVIDERS: ProviderMeta[] = [
   { id: 'openrouter', label: 'OpenRouter', mark: 'OR', auth: { kind: 'apiKey', hint: 'sk-or-…' }, supportsToolResultImages: false, supportsUsageLimits: true },
   { id: 'opencode-go', label: 'OpenCode Go', mark: 'Go', auth: { kind: 'apiKey', hint: 'OpenCode Go API key' }, supportsToolResultImages: false, supportsUsageLimits: true },
   { id: 'opencode', label: 'OpenCode Zen', mark: 'Zn', auth: { kind: 'apiKey', hint: 'OpenCode Zen API key' }, supportsToolResultImages: false, supportsUsageLimits: false },
-  { id: 'ollama', label: 'Ollama (local)', mark: 'Ol', auth: { kind: 'url', defaultUrl: 'http://127.0.0.1:11434', label: 'Ollama address' }, supportsToolResultImages: false, supportsUsageLimits: false, defaultContextLimit: 32_000 }
+  { id: 'ollama', label: 'Ollama (local)', mark: 'Ol', auth: { kind: 'url', defaultUrl: 'http://127.0.0.1:11434', label: 'Ollama address' }, supportsToolResultImages: false, supportsUsageLimits: false }
 ]
 
 // --- Backend: the Electron bridge, or an in-memory stand-in so the UI is usable in a plain browser tab. ---
