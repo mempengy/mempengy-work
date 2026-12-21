@@ -59,7 +59,8 @@ function toModalities(raw: unknown): Modality[] | undefined {
   if (!Array.isArray(raw)) return undefined
   const list = raw
     .map((x) => String(x).toLowerCase())
-    .map((x) => (x === 'file' ? 'pdf' : x))
+    // Some gateways list file types ("image/png", "video/mp4") instead of the plain kind.
+    .map((x) => (x === 'file' || x === 'application/pdf' ? 'pdf' : x.replace(/^(image|audio|video)\/.*/, '$1')))
     .filter((x): x is Modality => VALID_MODALITIES.has(x as Modality))
   return list.length ? [...new Set(list)] : undefined
 }
