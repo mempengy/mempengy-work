@@ -1,3 +1,4 @@
+import { ClaimNote } from '../huddle/ClaimNote'
 import { useEffect, useState } from 'preact/hooks'
 import { AlignCenter, AlignLeft, AlignRight, Bold, ChevronDown, Check, Grid2x2, Italic, List, Merge, PaintBucket, Pencil, Plus, Redo2, Strikethrough, Trash2, TriangleAlert, X, Type, Undo2, WrapText } from 'lucide-preact'
 import type { ComponentChildren } from 'preact'
@@ -376,10 +377,11 @@ export function XlsxSheetControls() {
 }
 
 /** The formatting pill that floats over the bottom of the grid. Every button runs one editor command and reads its state from it, so only the look is ours. */
-export function XlsxToolbar({ comment }: { comment?: PaneProps['comment'] }) {
+export function XlsxToolbar({ comment, artifactId }: { comment?: PaneProps['comment']; artifactId?: number }) {
   return (
     <Floating bottom={52} plain>
       <div class="flex max-w-full items-center gap-0.5 overflow-x-auto whitespace-nowrap px-1" role="toolbar" aria-label="Spreadsheet">
+        {artifactId !== undefined && <ClaimNote artifactId={artifactId} class="ml-2 flex items-center gap-1" />}
         <Cmd id="undo" label="Undo" icon={<Undo2 size={18} />} />
         <Cmd id="redo" label="Redo" icon={<Redo2 size={18} />} />
         <Sep />

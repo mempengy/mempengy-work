@@ -51,14 +51,14 @@ async function setBackground(api: Api | null, rgb: string | null): Promise<void>
   } as never)
 }
 
-const makeBar = (apply: (rgb: string | null) => void, comment: PaneProps['comment']) => (
+const makeBar = (apply: (rgb: string | null) => void, comment: PaneProps['comment'], artifactId?: number) => (
   <Floating bottom={8} plain>
-    <PptxToolbar setBackground={apply} comment={comment} />
+    <PptxToolbar setBackground={apply} comment={comment} artifactId={artifactId} />
   </Floating>
 )
 
 /** PowerPoint. The slide itself stays white, like a slide on a desk; the panels around it follow the app's light or dark theme. */
-export default function PptxPane({ file, place, onSave, onState, onReady, onLive, onEmpty, comment }: PaneProps) {
+export default function PptxPane({ file, place, onSave, onState, onReady, onLive, onEmpty, comment, artifactId }: PaneProps) {
   // The agent's edits arrive as another collaborator's updates. The editor turns its own autosave off then, so saving is done here.
   const replica = useRef<Replica | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -99,7 +99,7 @@ export default function PptxPane({ file, place, onSave, onState, onReady, onLive
     if (r?.ok) onEmpty?.((r.slides?.length ?? 0) === 0)
   }
   const editor = useRef<Parameters<NonNullable<React.ComponentProps<typeof PptxEditor>['onReady']>>[0] | null>(null)
-  const bar = makeBar((rgb) => void setBackground(editor.current, rgb).catch(() => undefined), comment)
+  const bar = makeBar((rgb) => void setBackground(editor.current, rgb).catch(() => undefined), comment, artifactId)
   return (
     <>
     {/* The editor has no switch for its speaker-notes box, which is the only <label> directly under its root; a light editor does without. Its slate-blue panels become a darker shade of the app's warm gray (same hue, so the slide still stands out; the editor is light-only, so it is fixed, not themed). */}

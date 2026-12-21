@@ -154,6 +154,7 @@ export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) 
           <Pane
             key={`${meta.format}:${docId}:${epoch}`}
             file={loaded.bytes}
+            artifactId={docId}
             place={loaded.place}
             dark={dark}
             onSave={save}

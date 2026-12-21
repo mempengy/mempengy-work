@@ -1,3 +1,4 @@
+import { ClaimNote } from '../huddle/ClaimNote'
 import { Trash2, Shapes, ChevronDown, AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, Circle, Image as ImageIcon, Italic, PaintBucket, Plus, Square, Type, Underline, Palette, Undo2, Redo2 } from 'lucide-preact'
 import type { ComponentChildren } from 'preact'
 import { usePptxCommand, type PptxCommandId } from '@betteroffice/pptx-react'
@@ -203,9 +204,10 @@ function Background({ apply }: { apply: (rgb: string | null) => void }) {
 const Sep = () => <Separator orientation="vertical" class="mx-1.5 h-6" />
 
 /** The presentation toolbar, built from the app's own components. The editor still does the work: every button runs one of its commands and reads its state from it, so only the look is ours. */
-export function PptxToolbar({ setBackground, comment }: { setBackground: (rgb: string | null) => void; comment?: PaneProps['comment'] }) {
+export function PptxToolbar({ setBackground, comment, artifactId }: { setBackground: (rgb: string | null) => void; comment?: PaneProps['comment']; artifactId?: number }) {
   return (
     <div class="flex items-center gap-0.5 whitespace-nowrap px-1 py-0" role="toolbar" aria-label="Presentation">
+      {artifactId !== undefined && <ClaimNote artifactId={artifactId} class="ml-2 flex items-center gap-1" />}
       <Cmd id="undo" label="Undo" icon={<Undo2 size={18} />} />
       <Cmd id="redo" label="Redo" icon={<Redo2 size={18} />} />
       <Sep />

@@ -52,7 +52,7 @@ const a2uiComponentArg = z.object({
 })
 
 /** Tools for the chat's artifacts: markdown documents (`doc`), interactive React Flow graphs (`flow`), declarative A2UI surfaces (`a2ui`), and sandboxed HTML/CSS mockups (`html`). A chat can hold several. */
-export function artifactTools(store: ArtifactStore, comments: CommentStore, resourceThreadId: (threadId: string) => string = (id) => id, actorOf: (threadId: string) => Actor = () => 'persona', claims?: { store: ClaimStore; huddleOn: (threadId: string) => boolean }) {
+export function artifactTools(store: ArtifactStore, comments: CommentStore, resourceThreadId: (threadId: string) => string = (id) => id, actorOf: (threadId: string) => Actor = () => 'persona', claims?: { store: ClaimStore; huddleOn: (threadId: string) => boolean; /** The window hears of a claim change in this chat. */ changed: (threadId: string) => void }) {
   const titles = (t: string) => new Map(store.list(t).map((d) => [d.id, d.title]))
   const taskOf = (cfg: any) => threadOf(cfg, resourceThreadId)
   /** The actor of a call is the chat that is working (not the one that owns the documents): a member's own thread writes as the member. */
@@ -287,6 +287,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
       const a = store.resolve(taskOf(cfg), artifact_id)
       if (!a) throw new Error('There is no artifact with that id in this chat.')
       const c = claims.store.claim(a.id, part.trim(), actorFor(cfg), CLAIM_TTL_MS)
+      claims.changed(taskOf(cfg))
       return `Claimed ${c.part} of #${a.id} "${a.title}" until ${new Date(c.expiresAt).toTimeString().slice(0, 5)}. Release it with artifact_release when done.`
     }), {
       name: 'artifact_claim',
@@ -298,6 +299,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
       const a = store.resolve(taskOf(cfg), artifact_id)
       if (!a) throw new Error('There is no artifact with that id in this chat.')
       claims.store.release(a.id, part.trim(), actorFor(cfg))
+      claims.changed(taskOf(cfg))
       return `Released ${part.trim()} of #${a.id}.`
     }), {
       name: 'artifact_release',

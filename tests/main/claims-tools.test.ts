@@ -19,7 +19,7 @@ function setup(huddleOn: boolean) {
   const names: Record<string, string> = { 'member:m1': 'Critic', 'member:m2': 'Legal' }
   const claims = new ClaimStore(db, (a: Actor) => names[a] ?? 'Member')
   const tools = Object.fromEntries(
-    artifactTools(store, new CommentStore(db), (id) => (id.startsWith('m') ? 't1' : id), (id) => (id.startsWith('m') ? (`member:${id}` as Actor) : 'persona'), { store: claims, huddleOn: () => huddleOn }).map((t) => [t.name, t])
+    artifactTools(store, new CommentStore(db), (id) => (id.startsWith('m') ? 't1' : id), (id) => (id.startsWith('m') ? (`member:${id}` as Actor) : 'persona'), { store: claims, huddleOn: () => huddleOn, changed: () => undefined }).map((t) => [t.name, t])
   )
   const call = async (name: string, args: Record<string, unknown>, thread: string) =>
     String(await (tools[name] as unknown as { invoke: (a: unknown, c: unknown) => Promise<unknown> }).invoke(args, { configurable: { thread_id: thread } }))

@@ -5,6 +5,7 @@ import type { AgentEvent } from '../shared/events'
 import type { HuddleInfo } from '../shared/ipc'
 import type { CommentStore } from './comments'
 import type { ThreadStore } from './db'
+import type { ClaimStore } from './claims'
 import type { HuddleRow, HuddleStore, MemberRow, MessageRow, NewMessage } from './huddles'
 
 /** The part of the run coordinator a huddle uses: starting a member or the facilitator, and asking whether one is busy. */
@@ -26,7 +27,7 @@ export interface HuddleServiceDeps {
   /** The facilitator's latest answer: the summary, once a huddle is asked to end. */
   summaryOf?: (threadId: string) => string
   /** Claims a member holds are dropped when its run ends and when the huddle ends. */
-  claims?: { releaseAll(actor: Actor): void }
+  claims?: Pick<ClaimStore, 'releaseAll' | 'list'>
   /** Tells the window: the huddle's state (to the chat) and a member's messages (saved in the chat). */
   emit?: (threadId: string, ev: AgentEvent) => void
 }
@@ -143,6 +144,12 @@ export class HuddleService {
     this.send(huddle.id, { from: 'user', to: m.threadId, rootId: null, artifactId: null, quote: '', body, depth: 0 }, [m.threadId])
   }
 
+  /** The live claims on every artifact of a chat. */
+  private claimsOf(threadId: string): HuddleInfo['claims'] {
+    if (!this.d.claims) return []
+    return this.d.artifacts.list(threadId).flatMap((a) => this.d.claims!.list(a.id).map((c) => ({ artifactId: c.artifactId, part: c.part, actor: c.actor, expiresAt: c.expiresAt })))
+  }
+
   private infoOf(huddleId: string): HuddleInfo | null {
     const h = this.d.huddles.get(huddleId)
     if (!h) return null
@@ -154,9 +161,12 @@ export class HuddleService {
       budgetTokens: h.budgetTokens,
       usedTokens: this.d.usage([h.threadId, ...members.map((m) => m.threadId)], h.startedAt),
       budgetReached: this.budgetReached.has(h.id),
+      claims: this.claimsOf(h.threadId),
       members: members.map((m) => {
         const hat = PRESET_HATS.find((x) => x.id === m.hatId)
-        return { threadId: m.threadId, hatId: m.hatId, name: m.name, initials: hat?.initials ?? m.name.slice(0, 2), color: hat?.color ?? 2, status: m.status, note: m.note, doing: this.doing.get(m.threadId) ?? '' }
+        const held = this.claimsOf(h.threadId).find((c) => c.actor === memberActor(m.threadId))
+        const doing = held ? `editing "${held.part.replace(/^(heading|slide|range|node):/, '')}"` : this.doing.get(m.threadId) ?? ''
+        return { threadId: m.threadId, hatId: m.hatId, name: m.name, initials: hat?.initials ?? m.name.slice(0, 2), color: hat?.color ?? 2, status: m.status, note: m.note, doing }
       })
     }
   }

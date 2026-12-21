@@ -13,10 +13,10 @@ const GRID_SCROLL_CSS = `
   min-height: 25165824px !important;
 }`
 
-const makeBar = (comment: PaneProps['comment']) => (
+const makeBar = (comment: PaneProps['comment'], artifactId?: number) => (
   <>
     <XlsxFormulaBar />
-    <XlsxToolbar comment={comment} />
+    <XlsxToolbar comment={comment} artifactId={artifactId} />
     <XlsxSheetControls />
     <XlsxSnackbar />
   </>
@@ -82,7 +82,7 @@ async function write(api: Api, change: Extract<OfficeLiveChange, { format: 'xlsx
 }
 
 /** Excel. Like PowerPoint it has no theme, so the grid stays light; the toolbar around it is the app's own. */
-export default function XlsxPane({ file, onSave, onState, onReady, onLive, comment }: PaneProps) {
+export default function XlsxPane({ file, onSave, onState, onReady, onLive, comment, artifactId }: PaneProps) {
   const editor = useRef<Api | null>(null)
   const mark = useMemo(agentMark, [])
   const plugins = useMemo(() => [mark.plugin], [mark])
@@ -91,7 +91,7 @@ export default function XlsxPane({ file, onSave, onState, onReady, onLive, comme
       <style>{GRID_SCROLL_CSS}</style>
       <XlsxEditor
         file={file}
-        toolbar={makeBar(comment)}
+        toolbar={makeBar(comment, artifactId)}
         showSheetHeaders
         plugins={plugins}
         autosave={{ idleMs: 1500 }}
