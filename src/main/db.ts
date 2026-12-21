@@ -9,7 +9,7 @@ import { HIT_END, HIT_START } from '../shared/search'
 import type { ContentHit, SideChatInfo, SideChatSource, ThreadItem, ThreadRow } from '../shared/ipc'
 import { and, asc, desc, eq, like, gte, lt, notExists, sql } from 'drizzle-orm'
 import { migrateDatabase, orm } from './migrations'
-import { items, sideChats, threadMeta, threads } from './schema'
+import { huddleMembers, huddles, items, sideChats, threadMeta, threads } from './schema'
 import type { TurnRecord } from './snapshots'
 
 /** What a chat list row carries. */
@@ -73,7 +73,7 @@ export class ThreadStore {
   }
 
   list(): ThreadRow[] {
-    return this.orm.select(threadRow).from(threads).where(notExists(sql`(SELECT 1 FROM ${sideChats} WHERE ${sideChats.threadId} = ${threads.id})`)).orderBy(desc(threads.updatedAt), desc(sql`rowid`)).all()
+    return this.orm.select(threadRow).from(threads).where(and(notExists(sql`(SELECT 1 FROM ${sideChats} WHERE ${sideChats.threadId} = ${threads.id})`), notExists(sql`(SELECT 1 FROM ${huddleMembers} WHERE ${huddleMembers.threadId} = ${threads.id})`))).orderBy(desc(threads.updatedAt), desc(sql`rowid`)).all()
   }
 
   /** Chats whose messages match `query`, best first, one hit per chat. Words match by prefix, so results follow the typing. */
@@ -86,7 +86,7 @@ export class ThreadStore {
     const rows = this.orm.all<ContentHit>(sql`
       SELECT f.thread_id AS threadId, snippet(items_fts, 0, ${HIT_START}, ${HIT_END}, '…', 14) AS snippet
       FROM items_fts f JOIN threads t ON t.id = f.thread_id
-      WHERE items_fts MATCH ${match} AND NOT EXISTS (SELECT 1 FROM side_chats WHERE side_chats.thread_id = t.id)
+      WHERE items_fts MATCH ${match} AND NOT EXISTS (SELECT 1 FROM side_chats WHERE side_chats.thread_id = t.id) AND NOT EXISTS (SELECT 1 FROM huddle_members WHERE huddle_members.thread_id = t.id)
       ORDER BY rank LIMIT ${limit * 5}`)
     const seen = new Set<string>()
     return rows.filter((r) => !seen.has(r.threadId) && !!seen.add(r.threadId)).slice(0, limit)
@@ -98,6 +98,17 @@ export class ThreadStore {
     const seen = new Set<string>()
     while (!seen.has(current)) {
       seen.add(current)
+      // A huddle member works in its parent chat's documents, so it resolves to that chat.
+      const member = this.orm
+        .select({ threadId: huddles.threadId })
+        .from(huddleMembers)
+        .innerJoin(huddles, eq(huddles.id, huddleMembers.huddleId))
+        .where(eq(huddleMembers.threadId, current))
+        .get()
+      if (member) {
+        current = member.threadId
+        continue
+      }
       const row = this.orm
         .select({ parentId: threads.parentThreadId })
         .from(sideChats)
