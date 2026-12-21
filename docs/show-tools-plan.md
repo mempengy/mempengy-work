@@ -31,7 +31,7 @@ Both tools get effect `internal` in `src/shared/policy.ts`, for work and code ch
 | Frame sends data by WebRTC | **Open, see below** |
 | Frame asks for camera, mic, location | No `allow` attribute; the permission handler refuses the frame scheme |
 | Tool reads a secret file | Paths are confined to the chat's folders (symlinks resolved), and `sensitivePath` matches are refused |
-| Frame imitates an app prompt | A header outside the frame shows the title and marks it as agent-made |
+| Frame imitates an app prompt | A header outside the frame shows the title |
 
 ## How it works
 

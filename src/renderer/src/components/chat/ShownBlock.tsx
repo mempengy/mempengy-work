@@ -30,10 +30,7 @@ function ShownFrame({ shown }: { shown: Shown }) {
 
   return (
     <div class="overflow-hidden rounded-lg border bg-card">
-      <div class="flex items-center justify-between gap-2 border-b px-3 py-1.5 text-xs">
-        <span class="truncate font-medium">{shown.title}</span>
-        <span class="shrink-0 text-muted-foreground">Made by the agent · offline</span>
-      </div>
+      <div class="truncate border-b px-3 py-1.5 text-xs font-medium">{shown.title}</div>
       <iframe ref={frame} title={shown.title} src={shownUrl(shown)} sandbox="allow-scripts" referrerPolicy="no-referrer" loading="lazy" style={{ height: `${shown.height ?? fitted}px` }} class="block w-full border-0 bg-white" />
     </div>
   )
