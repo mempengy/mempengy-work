@@ -25,7 +25,7 @@ import { personaName } from '../state'
 const tabs = (name: string) => [
   { id: 'providers', group: 'Models', label: 'Providers', icon: KeyRound, blurb: 'Connect the services that supply models. Your keys stay on this Mac.' },
   { id: 'models', group: 'Models', label: 'Models', icon: Cpu, blurb: `Choose which model ${name} uses by default.` },
-  { id: 'usage', group: 'Models', label: 'Usage', icon: ChartColumn, blurb: `Tokens ${name}’s model calls used each day, counted on this Mac.` },
+  { id: 'usage', group: 'Models', label: 'Usage', icon: ChartColumn, blurb: 'How many tokens you used each day, counted on this computer.' },
   { id: 'profile', group: 'Personalize', label: 'Profile', icon: UserRound, blurb: `Give ${name} a name and a voice, and tell it what to call you.` },
   { id: 'instructions', group: 'Personalize', label: 'Instructions', icon: ScrollText, blurb: `Tell ${name} how you like to work. It follows this in every chat.` },
   { id: 'memory', group: 'Personalize', label: 'Memory', icon: Brain, blurb: `What ${name} remembers about you. Delete anything you’d rather it forgot.` },
