@@ -18,6 +18,7 @@ import { errorMessage } from '../shared/errors'
 import { join } from 'node:path'
 import type { TurnTrees } from './snapshots'
 import type { TurnChanges } from '../shared/events'
+import { worthShowing } from './turn-changes'
 
 export interface RunDeps {
   settings: Pick<Settings, 'activeModel' | 'helperFor' | 'permissionMode' | 'sandbox'>
@@ -26,7 +27,7 @@ export interface RunDeps {
   agent: Pick<AgentService, 'send' | 'resume' | 'answer' | 'compact' | 'stop' | 'latestCheckpointId' | 'title'>
   attachments: Pick<AttachmentStore, 'resolve' | 'content'>
   jobs: Pick<JobManager, 'takeFinished'>
-  projects: Pick<ProjectStore, 'foldersOf' | 'rootOf' | 'instructionsOf' | 'allowCommand'>
+  projects: Pick<ProjectStore, 'foldersOf' | 'rootOf' | 'instructionsOf' | 'allowCommand' | 'projectOf'>
   tracker: Pick<ChangeTracker, 'snapshot'>
   snapshots: Pick<SnapshotStore, 'track' | 'diff'>
   /** Background workers, for telling a chat what finished. Absent in tests. */
@@ -302,9 +303,12 @@ export class RunCoordinator {
       }
       if (end || Object.keys(ends).length) this.d.threads.setTurnTrees(itemId, { ...(end ? { end } : {}), ...(Object.keys(ends).length ? { folders: ends } : {}) })
       const changes: TurnChanges = { files: [], additions: 0, deletions: 0, truncated: false, start: trees.start ?? '', end: end ?? '' }
+      const mode = this.d.threads.get(threadId)?.mode
+      let relevant = false
       const collect = async (folder: string, from: string | null, to: string | null, added: boolean) => {
         if (!from || !to || from === to) return
         const d = await this.d.snapshots.diff(folder, from, to)
+        relevant ||= worthShowing(mode, added || !!this.d.projects.projectOf(threadId)?.folderPath, d.files)
         changes.files.push(...(added ? d.files.map((f) => ({ ...f, path: join(folder, f.path), start: from, end: to })) : d.files))
         changes.additions += d.additions
         changes.deletions += d.deletions
@@ -312,7 +316,7 @@ export class RunCoordinator {
       }
       await collect(root, trees.start, end, false)
       for (const [dir, t] of Object.entries(ends)) await collect(dir, trees.folders?.[dir]?.start ?? t.start, t.end, true)
-      if (changes.files.length) this.d.sessions.emit(threadId, { type: 'turn_changes', changes })
+      if (changes.files.length && relevant) this.d.sessions.emit(threadId, { type: 'turn_changes', changes })
     } catch {
       /* the folder or the chat is gone: there is nothing to show */
     }

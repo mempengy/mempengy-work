@@ -42,7 +42,7 @@ function setup(script: (n: number, emit: (e: AgentEvent) => void) => void = (_n,
     agent: agent as unknown as RunDeps['agent'],
     attachments: { resolve: (a) => a, content: async (t) => t },
     jobs: { takeFinished: () => [] },
-    projects: { allowCommand: () => {}, foldersOf: () => ({ folders: [], missing: [], readOnly: false }), rootOf: () => '/tmp/work', instructionsOf: () => '' },
+    projects: { projectOf: () => undefined, allowCommand: () => {}, foldersOf: () => ({ folders: [], missing: [], readOnly: false }), rootOf: () => '/tmp/work', instructionsOf: () => '' },
     tracker: { snapshot: (_t, _r, p) => void snapshots.push(p) },
     snapshots: { track: async () => null, diff: async () => ({ files: [], additions: 0, deletions: 0, truncated: false }) }
   }
@@ -212,13 +212,26 @@ test('a turn that changed files is saved with its message and ends with a change
   let n = 0
   deps.snapshots = {
     track: async () => (++n === 1 ? 'a'.repeat(40) : 'b'.repeat(40)),
-    diff: async () => ({ files: [{ path: 'x.txt', status: 'A', additions: 2, deletions: 0 }], additions: 2, deletions: 0, truncated: false })
+    diff: async () => ({ files: [{ path: 'x.txt', status: 'M', additions: 2, deletions: 0 }], additions: 2, deletions: 0, truncated: false })
   }
   runs.start(id, 'go')
   await tick(); await tick(); await tick(); await tick()
   assert.deepEqual(threads.turnsFrom(id, 0).map((t) => [t.start?.[0], t.end?.[0]]), [['a', 'b']])
   const last = sessions.snapshot(id).state.blocks.at(-1)
   assert.equal(last?.kind, 'changes')
+})
+
+test('a work turn that only added scratch files shows no summary, but still saves its snapshots', async () => {
+  const { runs, sessions, threads, id, deps } = setup()
+  let n = 0
+  deps.snapshots = {
+    track: async () => (++n === 1 ? 'a'.repeat(40) : 'b'.repeat(40)),
+    diff: async () => ({ files: [{ path: 'x.txt', status: 'A', additions: 2, deletions: 0 }], additions: 2, deletions: 0, truncated: false })
+  }
+  runs.start(id, 'go')
+  await tick(); await tick(); await tick(); await tick()
+  assert.deepEqual(threads.turnsFrom(id, 0).map((t) => [t.start?.[0], t.end?.[0]]), [['a', 'b']])
+  assert.notEqual(sessions.snapshot(id).state.blocks.at(-1)?.kind, 'changes')
 })
 
 test('a turn that changed nothing shows no summary', async () => {
