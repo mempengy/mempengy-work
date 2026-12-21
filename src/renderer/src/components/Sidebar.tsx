@@ -57,6 +57,7 @@ import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } fr
 import { ProjectDialog, WorkspaceDialog } from './ProjectDialog'
 import { ExportDialog, exportTarget } from './ExportDialog'
 import { MempengyMark } from './MempengyMark'
+import { PengyPeek } from './PengyPeek'
 
 function TaskRow({ t, projects, workspaces, wsIds, depth = 0, parentTitle }: { t: ThreadRow; projects: ProjectInfo[]; workspaces: WorkspaceInfo[]; wsIds: Set<string>; depth?: number; parentTitle?: string }) {
   const active = t.id === activeId.value && appPage.value === 'chat'
@@ -305,6 +306,7 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
     }
     return { activeWs, wsProjects, wsIds, threadsByProject: byProject, standaloneTasks: standalone }
   }, [tree, activeWsId, allThreads])
+  const [peeking, setPeeking] = useState(false)
   const noneKey = `__none__:${activeWs?.id ?? 'default'}`
   const collapsed = collapsedProjects.value
 
@@ -539,8 +541,9 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
             )}
           </nav>
 
-          <div class="flex items-center gap-2 border-t p-3">
-            <div class="group/pengy flex min-w-0 flex-1 items-center gap-2">
+          <div class="relative flex items-center gap-2 border-t p-3">
+            {peeking && <PengyPeek onDone={() => setPeeking(false)} />}
+            <div class="group/pengy flex min-w-0 flex-1 select-none items-center gap-2" onDblClick={() => setPeeking(true)}>
               <div class="grid size-7 shrink-0 place-items-center rounded-lg bg-primary/10 text-foreground">
                 <MempengyMark size={20} blink={false} />
               </div>
