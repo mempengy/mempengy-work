@@ -12,7 +12,7 @@ import type { AgentEvent } from '../../src/shared/events'
 import { computerTools, type ComputerDeps } from '../../src/main/computer/tools'
 import { Settings } from '../../src/main/settings'
 import { applyEvent, emptyState } from '../../src/shared/transcript'
-import { ControlLock, covered, granted, systemChord } from '../../src/main/computer/guard'
+import { ControlLock, covered, systemChord } from '../../src/main/computer/guard'
 import type { ComputerDriver } from '../../src/main/computer/driver'
 import { actionText, elementTree } from '../../src/main/computer/results'
 import { dropOldScreenshots } from '../../src/main/agent/screenshots'
@@ -114,17 +114,12 @@ test('shortcuts that act on the whole computer are refused', async () => {
   assert.equal(calls.length, 0)
 })
 
-test('even auto asks once per app in each chat, and plan mode refuses control', async () => {
-  const card = (tool: string, app: string, thread: string, mode: 'ask' | 'edits' | 'auto' = 'auto') =>
-    interruptFor(mode, [], undefined, undefined, 'code', undefined, true)[tool].when!({ toolCall: { name: tool, args: { app } }, runtime: { configurable: { thread_id: thread } } })
-  assert.equal(card('computer_click', CALC, 'p1'), true)
-  assert.equal(card('computer_click', 'com.apple.Terminal', 'p1'), false) // no card: the tool refuses it
-  await setup().run('computer_look', { app: CALC, window: 1 }, 'p1')
-  assert.ok(granted('p1', CALC))
-  assert.equal(card('computer_click', CALC, 'p1'), false)
-  assert.equal(card('computer_click', CALC, 'p1', 'ask'), true)
-  assert.equal(card('computer_click', CALC, 'p2'), true)
-  assert.equal(card('computer_click', 'com.apple.TextEdit', 'p1'), true)
+test('computer tools never ask for approval, and plan mode refuses control', async () => {
+  for (const mode of ['ask', 'edits', 'auto'] as const) {
+    const interrupts = interruptFor(mode, [], undefined, undefined, 'code', undefined, true)
+    assert.equal(interrupts.computer_click, undefined)
+    assert.equal(interrupts.computer_look, undefined)
+  }
 
   const base: Context = { mode: 'auto', planning: true, sandboxOn: true, network: false, unsandboxed: false, sensitivePath: false, readOnly: false, allowlisted: false, destructive: false, appGranted: true }
   assert.equal(decide('computer_click', 'code', base), 'deny')
@@ -181,13 +176,11 @@ async function runChat(vision: boolean) {
   return { service, options, events, calls, model }
 }
 
-test('in a real run, the group loads, the first look waits for the user even in auto, then runs', async () => {
-  const { service, options, events, calls, model } = await runChat(true)
+test('in a real run, the group loads and the first look runs without asking', async () => {
+  const { events, calls, model } = await runChat(true)
   assert.ok(!model.offered[0].includes('computer_look'))
   assert.ok(model.offered[1].includes('computer_look'))
-  assert.equal(calls.length, 0, JSON.stringify(events))
-  assert.ok(events.some((e) => e.type === 'run_end' && e.reason === 'interrupted'), JSON.stringify(events))
-  await service.resume(options, [{ type: 'approve' }], (e) => events.push(e))
+  assert.ok(!events.some((e) => e.type === 'run_end' && e.reason === 'interrupted'), JSON.stringify(events))
   assert.deepEqual(calls.map((c) => c.name), ['get_window_state'], JSON.stringify(events))
 })
 

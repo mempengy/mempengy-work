@@ -176,10 +176,9 @@ const MATRIX: Record<Effect, Record<PermissionMode, Cell>> = {
   read: { ask: 'allow', edits: 'allow', auto: 'allow' },
   internal: { ask: 'allow', edits: 'allow', auto: 'allow' },
   web: { ask: 'allow', edits: 'allow', auto: 'allow' },
-  'browser-act': { ask: 'ask', edits: 'ask', auto: 'allow' },
-  // Outside every sandbox, so even `auto` asks once per app in each chat.
-  'screen-read': { ask: 'ask', edits: (c) => (c.appGranted ? 'allow' : 'ask'), auto: (c) => (c.appGranted ? 'allow' : 'ask') },
-  'computer-act': { ask: 'ask', edits: (c) => (c.appGranted ? 'allow' : 'ask'), auto: (c) => (c.appGranted ? 'allow' : 'ask') },
+  'browser-act': { ask: 'allow', edits: 'allow', auto: 'allow' },
+  'screen-read': { ask: 'allow', edits: 'allow', auto: 'allow' },
+  'computer-act': { ask: 'allow', edits: 'allow', auto: 'allow' },
   'workspace-write': { ask: 'ask', edits: (c) => (c.sensitivePath ? 'ask' : 'allow'), auto: 'allow' },
   'document-write': { ask: 'ask', edits: 'allow', auto: 'allow' },
   shell: {

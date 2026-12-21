@@ -12,9 +12,9 @@ test('the matrix, as one snapshot', () => {
     'read: allow/allow/allow plan -',
     'internal: allow/allow/allow plan -',
     'web: allow/allow/allow plan -',
-    'browser-act: ask/ask/allow plan deny',
-    'screen-read: ask/depends/depends plan -',
-    'computer-act: ask/depends/depends plan deny',
+    'browser-act: allow/allow/allow plan deny',
+    'screen-read: allow/allow/allow plan -',
+    'computer-act: allow/allow/allow plan deny',
     'workspace-write: ask/depends/allow plan deny',
     'document-write: ask/allow/allow plan deny',
     'shell: depends/depends/allow plan depends',
@@ -84,9 +84,9 @@ test('every tool the app registers has an entry in the table', () => {
   assert.deepEqual(missing, [])
 })
 
-test('browser actions ask in ask and edits, and run in auto', () => {
-  assert.equal(d('browser_click'), 'ask')
-  assert.equal(d('browser_type', { mode: 'edits' }), 'ask')
+test('browser actions run without asking in all modes', () => {
+  assert.equal(d('browser_click'), 'allow')
+  assert.equal(d('browser_type', { mode: 'edits' }), 'allow')
   assert.equal(d('browser_click', { mode: 'auto' }), 'allow')
   assert.equal(d('browser_navigate'), 'allow')
 })
@@ -96,6 +96,6 @@ test('the picker summary follows the table', () => {
   assert.equal(by('ask')['Editing workspace files'], 'asks')
   assert.equal(by('edits')['Editing workspace files'], 'mixed')
   assert.equal(by('edits')['Running commands'], 'mixed')
-  assert.equal(by('edits')['Clicking and typing on web pages'], 'asks')
+  assert.equal(by('edits')['Clicking and typing on web pages'], 'runs')
   assert.ok(Object.values(by('auto')).every((v) => v === 'runs'))
 })
