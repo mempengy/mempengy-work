@@ -1,4 +1,5 @@
 import type { OfficeLiveChange, OfficeLiveSession } from '../../../../shared/office'
+import type { SlidePlace } from './slide-ref'
 
 /** How an agent's edit gets into an open editor. */
 export interface PaneLive {
@@ -15,6 +16,8 @@ export type SaveState = 'idle' | 'dirty' | 'saving' | 'saved' | 'error'
 export interface PaneProps {
   /** The file to open. A pane is remounted (by key) to open a different one. */
   file: Uint8Array
+  /** Where to start, when the same deck is opened again. Only PowerPoint uses this. */
+  place?: SlidePlace
   dark: boolean
   /** Called with the saved file, after the editor's own quiet period. */
   onSave: (bytes: Uint8Array) => void

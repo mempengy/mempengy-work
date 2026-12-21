@@ -15,3 +15,25 @@ export function goToSlide(quote: string): void {
   const n = Number(/^Slide (\d+)/.exec(quote.trim())?.[1])
   if (n) [...document.querySelectorAll<HTMLElement>(SLIDES)][n - 1]?.click()
 }
+
+/** Where the user is in a deck, to come back to after it is opened again. */
+export interface SlidePlace {
+  /** 1-based, as the editor takes it. */
+  number: number
+  /** The slide's own id in the file, which stays when slides are added or removed around it. */
+  key: string
+}
+
+const slideKey = (button: HTMLElement) => button.dataset['slideId']?.split(':').pop() ?? ''
+
+export function slidePlace(): SlidePlace | undefined {
+  const all = [...document.querySelectorAll<HTMLElement>(SLIDES)]
+  const i = all.findIndex((b) => b.getAttribute('aria-current') === 'page')
+  return i >= 0 ? { number: i + 1, key: slideKey(all[i]) } : undefined
+}
+
+/** The number that slide has now. Falls back to the old number when it is gone. */
+export function slideNumberOf(place: SlidePlace): number {
+  const i = [...document.querySelectorAll<HTMLElement>(SLIDES)].findIndex((b) => slideKey(b) === place.key)
+  return i >= 0 ? i + 1 : place.number
+}

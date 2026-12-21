@@ -6,7 +6,7 @@ import { api } from '@/api'
 import { Button } from './ui/button'
 import { CommentsPanel, loadComments } from './Comments'
 import { goToCell } from './office/cell-ref'
-import { goToSlide } from './office/slide-ref'
+import { goToSlide, slidePlace, type SlidePlace } from './office/slide-ref'
 import { artifactTick } from './ArtifactEditor'
 import { officeMeta } from './rightpane/tab-labels'
 import type { PaneLive, PaneProps, SaveState } from './office/types'
@@ -29,7 +29,7 @@ window.pengy?.onOfficeLive(async (r) => {
   void api.office.liveReply(r.rid, value ?? null)
 })
 
-interface Loaded { bytes: Uint8Array; version: number }
+interface Loaded { bytes: Uint8Array; version: number; place?: SlidePlace }
 
 /**
  * The pane for an `office` artifact. The file lives in the store; the editor opens it, autosaves the user's changes back, and reopens it
@@ -63,7 +63,9 @@ export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) 
     setEpoch((n) => n + 1)
     dirtyRef.current = false
     setDirty(false)
-    setLoaded({ bytes, version: a.version })
+    // Opening the same deck again keeps the user on their slide. Read now, while the old editor is still up.
+    const place = loaded && a.format === 'pptx' ? slidePlace() : undefined
+    setLoaded({ bytes, version: a.version, place })
   }
 
   // First open, and again when the agent changes the file. A save by the user does not change the version, so it never reloads itself.
@@ -151,6 +153,7 @@ export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) 
           <Pane
             key={`${meta.format}:${docId}:${epoch}`}
             file={loaded.bytes}
+            place={loaded.place}
             dark={dark}
             onSave={save}
             onState={onState}

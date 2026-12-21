@@ -3,6 +3,7 @@ import { PptxEditor } from '@betteroffice/pptx-react'
 import { Floating } from './Floating'
 import type { SlideSpot } from '../../../../shared/office'
 import { PptxToolbar } from './PptxToolbar'
+import { slideNumberOf } from './slide-ref'
 import { AGENT, fading, type PaneProps } from './types'
 
 /** The slide being shown. The editor offers no callback for it, but its slide list marks the current one. */
@@ -57,7 +58,7 @@ const makeBar = (apply: (rgb: string | null) => void, comment: PaneProps['commen
 )
 
 /** PowerPoint. The slide itself stays white, like a slide on a desk; the panels around it follow the app's light or dark theme. */
-export default function PptxPane({ file, onSave, onState, onReady, onLive, onEmpty, comment }: PaneProps) {
+export default function PptxPane({ file, place, onSave, onState, onReady, onLive, onEmpty, comment }: PaneProps) {
   // The agent's edits arrive as another collaborator's updates. The editor turns its own autosave off then, so saving is done here.
   const replica = useRef<Replica | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -111,11 +112,14 @@ export default function PptxPane({ file, onSave, onState, onReady, onLive, onEmp
       [data-testid='pptx-worker-editor'] div[style*='flex-wrap: wrap'][style*='padding-top: 8px'] { display: none !important; }`}</style>
     <PptxEditor
       file={file}
+      initialSlide={place?.number}
       toolbar={bar}
       collaboration={collaboration as never}
       onSave={onSave}
       onReady={(api) => {
         editor.current = api
+        // Slides may have been added or removed before the one the user was on.
+        if (place) api.goToSlide(slideNumberOf(place))
         onReady(save)
         onLive({
           begin: async () => (replica.current ? { seed: file, state: await replica.current.encodeStateAsUpdate() } : null),
