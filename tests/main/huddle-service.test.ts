@@ -1,0 +1,136 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { ThreadStore } from '../../src/main/db'
+import { HuddleStore } from '../../src/main/huddles'
+import { HuddleService } from '../../src/main/huddle-service'
+import { PRESET_HATS } from '../../src/shared/hats'
+
+/** Records what the service starts and stops. A thread is busy only when a test says so. */
+class FakeRuns {
+  starts: [string, string][] = []
+  stops: string[] = []
+  busy = new Set<string>()
+  start(threadId: string, text: string) {
+    this.starts.push([threadId, text])
+  }
+  stop(threadId: string) {
+    this.stops.push(threadId)
+  }
+  isBusy(threadId: string) {
+    return this.busy.has(threadId)
+  }
+}
+
+function setup() {
+  const threads = new ThreadStore(':memory:')
+  const parent = threads.create(null, 'm', 'Chat')
+  const runs = new FakeRuns()
+  const huddles = new HuddleStore(threads.db)
+  const service = new HuddleService({
+    huddles,
+    threads,
+    artifacts: threads.db ? { list: () => [] } : { list: () => [] },
+    comments: { add: () => ({}) as never },
+    runs,
+    usage: () => 0,
+    personaName: () => 'Pengy'
+  })
+  const hat = (id: string) => PRESET_HATS.find((h) => h.id === id)!.id
+  /** The member thread for a hat, by name. */
+  const memberOf = (name: string) => huddles.memberByName(huddles.active(parent.id)!.id, name)!.threadId
+  return { threads, parent, runs, huddles, service, hat, memberOf }
+}
+
+test('an ask wakes an idle member with the question, formatted as a message from the asker', () => {
+  const { parent, runs, service, hat, memberOf, huddles } = setup()
+  service.start(parent.id, 'Review the price', [hat('critic'), hat('legal')])
+  const legal = memberOf('Legal')
+  const critic = memberOf('Critic')
+  service.onTurnEnd(critic)
+  service.onTurnEnd(legal)
+  runs.starts = []
+  service.ask(critic, 'Legal', 'Is the clause binding?')
+  assert.equal(runs.starts.length, 1)
+  assert.equal(runs.starts[0][0], legal)
+  assert.match(runs.starts[0][1], /^\[Huddle\] Critic asks you in thread \d+:\nIs the clause binding\?$/)
+  assert.equal(huddles.member(legal)!.status, 'running')
+})
+
+test('a busy member gets the message through its inbox at its next step, not as a second run', () => {
+  const { parent, runs, service, hat, memberOf, huddles } = setup()
+  service.start(parent.id, 'Review', [hat('critic'), hat('legal')])
+  const legal = memberOf('Legal')
+  const critic = memberOf('Critic')
+  service.onTurnEnd(critic)
+  service.onTurnEnd(legal)
+  runs.starts = []
+  runs.busy.add(legal)
+  service.ask(critic, 'Legal', 'Check the term?')
+  assert.equal(runs.starts.length, 0, 'no second run for a busy member')
+  assert.equal(huddles.hasInbox(legal), true)
+  const taken = service.inboxFor(legal)
+  assert.equal(taken.length, 1)
+  assert.match(taken[0], /asks you/)
+  assert.equal(huddles.hasInbox(legal), false)
+})
+
+test('a fourth runnable member waits in queue and starts when a running one ends', () => {
+  const { parent, runs, service, hat, memberOf, huddles } = setup()
+  service.start(parent.id, 'Review', [hat('critic'), hat('finance'), hat('legal'), hat('researcher')])
+  const huddleId = huddles.active(parent.id)!.id
+  const researcher = memberOf('Researcher')
+  const critic = memberOf('Critic')
+  assert.equal(huddles.members(huddleId).find((m) => m.threadId === researcher)!.status, 'queued')
+  assert.ok(!runs.starts.some(([t]) => t === researcher))
+  service.onTurnEnd(critic)
+  assert.ok(runs.starts.some(([t]) => t === researcher), 'the queued member starts once one ends')
+  assert.equal(huddles.members(huddleId).find((m) => m.threadId === researcher)!.status, 'running')
+})
+
+test('a thread stops taking replies at its limit, and the facilitator is told once it is full', () => {
+  const { parent, runs, service, hat, memberOf, huddles } = setup()
+  service.start(parent.id, 'Review', [hat('critic'), hat('legal')])
+  const legal = memberOf('Legal')
+  const critic = memberOf('Critic')
+  service.onTurnEnd(critic)
+  service.onTurnEnd(legal)
+  const root = service.ask(critic, 'Legal', 'q1')
+  service.reply(legal, root.id, 'a1')
+  service.reply(critic, root.id, 'a2')
+  service.reply(legal, root.id, 'a3')
+  assert.equal(huddles.threadLength(root.id), 4)
+  assert.throws(() => service.reply(critic, root.id, 'a4'), /has reached its limit/)
+  assert.equal(huddles.thread(root.id).length, 4)
+  assert.ok(runs.starts.some(([t, text]) => t === parent.id && text.includes(`Thread ${root.id}`) && text.includes('is full')), 'the facilitator was sent the full-thread notice')
+})
+
+test('a question deeper than the limit is refused', () => {
+  const { parent, service, hat, memberOf } = setup()
+  service.start(parent.id, 'Review', [hat('critic'), hat('legal')])
+  const legal = memberOf('Legal')
+  const critic = memberOf('Critic')
+  service.onTurnEnd(critic)
+  service.onTurnEnd(legal)
+  for (let i = 0; i < 6; i++) {
+    const from = i % 2 === 0 ? critic : legal
+    const to = i % 2 === 0 ? 'Legal' : 'Critic'
+    service.ask(from, to, `step ${i + 1}`)
+    service.inboxFor(i % 2 === 0 ? legal : critic) // the other member reads it and is now one step deeper
+  }
+  assert.throws(() => service.ask(critic, 'Legal', 'step 7'), /gone too deep/)
+})
+
+test('a member cannot ask itself, and an unknown name lists the members', () => {
+  const { parent, service, hat, memberOf } = setup()
+  service.start(parent.id, 'Review', [hat('critic'), hat('legal')])
+  const critic = memberOf('Critic')
+  assert.throws(() => service.ask(critic, 'Critic', 'hi'), /cannot ask yourself/)
+  assert.throws(() => service.ask(critic, 'Nobody', 'hi'), /Members: Critic, Legal/)
+})
+
+test('a huddle cannot start twice in one chat, and each expert joins once', () => {
+  const { parent, service, hat } = setup()
+  service.start(parent.id, 'Review', [hat('critic')])
+  assert.throws(() => service.start(parent.id, 'Again', [hat('legal')]), /already has a huddle/)
+  assert.throws(() => service.addMember(parent.id, hat('critic')), /already in this huddle/)
+})

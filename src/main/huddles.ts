@@ -100,6 +100,11 @@ export class HuddleStore {
       .run()
   }
 
+  /** A member that was in an ended huddle joins this one again, keeping its thread and its context. */
+  moveMember(memberThreadId: string, huddleId: string) {
+    this.orm.update(huddleMembers).set({ huddleId, status: 'idle', note: '', createdAt: Date.now() }).where(eq(huddleMembers.threadId, memberThreadId)).run()
+  }
+
   /** A member of an ended huddle in this chat with this hat, newest first: used to rejoin it with what it knew. */
   pastMember(threadId: string, hatId: string): MemberRow | undefined {
     return this.orm
@@ -110,6 +115,20 @@ export class HuddleStore {
       // Members made in the same millisecond keep their insertion order, so the rowid decides which is newest.
       .orderBy(sql`huddle_members.rowid DESC`)
       .get()?.m
+  }
+
+  message(id: number): MessageRow | undefined {
+    return this.orm.select().from(huddleMessages).where(eq(huddleMessages.id, id)).get()
+  }
+
+  /** A member-to-member thread in order: its first message, then the replies. */
+  thread(rootId: number): MessageRow[] {
+    return this.orm
+      .select()
+      .from(huddleMessages)
+      .where(sql`${huddleMessages.id} = ${rootId} OR ${huddleMessages.rootId} = ${rootId}`)
+      .orderBy(asc(huddleMessages.id))
+      .all()
   }
 
   post(msg: NewMessage): MessageRow {

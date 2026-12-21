@@ -23,6 +23,8 @@ import type { TurnChanges } from '../shared/events'
 import { worthShowing } from './turn-changes'
 
 export interface RunDeps {
+  /** Formatted huddle messages waiting for this chat; they are taken when its run next looks at its queue. */
+  huddleInbox?: (threadId: string) => string[]
   /** Huddle members are told apart from other chats by this. Optional, so a test can run without huddles. */
   huddles?: Pick<HuddleStore, 'member' | 'get'>
   settings: Pick<Settings, 'activeModel' | 'helperFor' | 'permissionMode' | 'sandbox'>
@@ -162,6 +164,12 @@ export class RunCoordinator {
     this.halt(threadId)
   }
 
+  /** Whether a chat is between steps of a run, or has one going: a message sent now would start a second run. */
+  isBusy(threadId: string): boolean {
+    const status = this.d.sessions.snapshot(threadId).state.status
+    return this.preparing.has(threadId) || status === 'running' || status === 'approval'
+  }
+
   /** Stop what is running and send this waiting message now. The others stay as they were. */
   sendNow(threadId: string, id: string) {
     const st = this.d.sessions.snapshot(threadId).state
@@ -228,9 +236,11 @@ export class RunCoordinator {
   private async steer(threadId: string, folders: string[]): Promise<Steer[]> {
     const { sessions, attachments, agent, projects } = this.d
     const queue = sessions.snapshot(threadId).state.queue
-    if (!queue || queue.paused || this.sendingNow.has(threadId)) return []
-    const waiting = queue.items.filter((i) => !this.handed.has(i.id))
-    if (!waiting.length) return []
+    const paused = !queue || queue.paused || this.sendingNow.has(threadId)
+    const waiting = paused ? [] : queue.items.filter((i) => !this.handed.has(i.id))
+    // Huddle messages that arrived while this chat was running join it here, as the user's queued messages do.
+    const huddle = this.d.huddleInbox?.(threadId) ?? []
+    if (!waiting.length && !huddle.length) return []
     for (const i of waiting) this.handed.add(i.id)
     const root = projects.rootOf(threadId)
     const track = (folder: string) => this.d.snapshots.track(folder).catch(() => null)
@@ -241,7 +251,7 @@ export class RunCoordinator {
       if (t) trees[dir] = t
     }
     const checkpointId = agent.latestCheckpointId(threadId)
-    return Promise.all(
+    const fromUsers = await Promise.all(
       waiting.map(async (m) => {
         const files = attachments.resolve(m.attachments)
         return {
@@ -258,6 +268,16 @@ export class RunCoordinator {
         }
       })
     )
+    const fromHuddle: Steer[] = huddle.map((text) => ({
+      content: text,
+      record: () => {
+        const itemId = sessions.user(threadId, text, [], checkpointId)
+        const turn = this.turns.get(threadId)
+        if (turn) this.endSegment(turn.last, tree, trees)
+        this.turns.set(threadId, { first: turn?.first ?? itemId, last: itemId })
+      }
+    }))
+    return [...fromUsers, ...fromHuddle]
   }
 
   /** A message joined mid-turn: what came before it ends with the folders as they were then. */
