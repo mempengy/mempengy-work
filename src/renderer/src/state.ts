@@ -2,7 +2,9 @@ import { signal } from '@preact/signals'
 import type { PermissionMode, ThreadMode } from '../../shared/events'
 import type { Channel, IpcInvoke, ModelEntry, ProjectInfo, ProjectPatch, ProviderAuthState, ProviderId, ProviderUsage, PublicSettings, SideChatInfo, SideChatSource, ThreadRow, WorkspaceTree } from '../../shared/ipc'
 import { DEFAULT_PERSONA } from '../../shared/ipc'
-import type { Actor } from '../../shared/actor'
+import { memberIdOf, type Actor } from '../../shared/actor'
+import { huddle, memberNames } from './huddle-state'
+import { colorOf } from './hat-colors'
 import { api } from './api'
 import { store } from '@/lib/store'
 import { ipcErrorMessage } from '@/lib/errors'
@@ -12,7 +14,14 @@ export const settings = signal<PublicSettings | null>(null)
 /** What the assistant is called: the persona name from Settings. Use it wherever the UI speaks of the agent; "Mempengy" is the app. */
 export const personaName = () => settings.value?.profile.personaName || DEFAULT_PERSONA
 /** Who a change is by, as the window names it. A member's name comes with the huddle work (T1.12); until then it says Member. */
-export const actorName = (a: Actor) => (a === 'user' ? 'You' : a === 'persona' ? personaName() : 'Member')
+export const actorName = (a: Actor) => (a === 'user' ? 'You' : a === 'persona' ? personaName() : memberNames.value[memberIdOf(a) ?? ''] ?? 'Member')
+/** The colour an actor's messages wear: the persona's, a member's own hat colour, or the text colour for the user. */
+export const actorColor = (a: Actor): string => {
+  if (a === 'user') return 'var(--foreground)'
+  if (a === 'persona') return '#7c3aed'
+  const m = huddle.value?.members.find((x) => x.threadId === memberIdOf(a))
+  return m ? colorOf(m.color) : colorOf(2)
+}
 export const providerUsage = signal<Record<string, ProviderUsage>>({})
 export const usageLoading = signal<Record<string, boolean>>({})
 export const providerAuthStates = signal<Record<string, ProviderAuthState>>({})

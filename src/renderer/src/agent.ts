@@ -5,6 +5,8 @@ import { foldItem, type ChatDelta } from '../../shared/session'
 import { activeId, materializeDraftThread, notice, refreshThreads, selectThread } from './state'
 import { releasePending } from './attachments'
 import { artifactTick, flushArtifact } from './components/ArtifactEditor'
+import { huddle } from './huddle-state'
+import { loadMemberNames } from './huddle'
 import { flushOffice } from './components/OfficeEditor'
 import { onBrowserEvent } from './browser'
 import { loadJobs, onJobEvent } from './jobs'
@@ -85,6 +87,10 @@ function showTransient(d: ChatDelta) {
 
 /** What the rest of the interface does when a chat event goes by. */
 function react(id: string, ev: import('../../shared/events').AgentEvent) {
+  if (ev.type === 'huddle_state') {
+    huddle.value = ev.huddle
+    void loadMemberNames(id)
+  }
   if (ev.type === 'tool_end' || ev.type === 'run_end' || ev.type === 'error') draft.value = null
   // Approving the plan turns plan mode off in the main process, mid-run: fetch the chat list so the Plan toggle shows it at once, not at the end of the run.
   if (ev.type === 'tool_end' && ev.name === 'exit_plan') void refreshThreads()
