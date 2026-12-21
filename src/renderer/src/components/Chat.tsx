@@ -5,7 +5,7 @@ import { clearQuotes, quotes, removeQuote, splitQuotes, withQuotes } from '@/quo
 import { clearQueued, forkThread, queueMessage, queueOf, resumeQueue, rewindTo, sendMessage, stateOf, states, stopRun, unqueue } from '@/agent'
 import { activeId, activeProject, activeWorkspaceId, addCodeProjectFromFolder, appMode, baseName, composerFocusTick, draftFolderPath, draftText, moveThread, notice, selectThread, setDraftProject, setDraftText, settings, threads, workspaceTree } from '@/state'
 import { HEADER_COLLAPSED_PL, HEADER_RIGHT_CLEARANCE } from '@/layout'
-import { lastUserAt, pendingApproval, shouldShowInitialThinking, type Block } from '../../../shared/transcript'
+import { pendingApproval, shouldShowInitialThinking, thinkingStartedAt, type Block } from '../../../shared/transcript'
 import type { RewindPreview } from '../../../shared/ipc'
 import { cn } from '@/lib/utils'
 import { Badge } from './ui/badge'
@@ -601,7 +601,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
                   <Square size={10} fill="currentColor" /> Stopped. Send a message to continue.
                 </div>
               )}
-              {thinking && <ThinkingRow label={st.compacting ? 'Summarizing our conversation' : 'Working on it'} startedAt={lastUserAt(st)} />}
+              {thinking && <ThinkingRow label={st.compacting ? 'Summarizing our conversation' : 'Working on it'} startedAt={thinkingStartedAt(st)} />}
               {blocked && pendingApproval(st) && (
                 <p class="flex items-center gap-1 text-muted-foreground">
                   Waiting for your decision <Caret />

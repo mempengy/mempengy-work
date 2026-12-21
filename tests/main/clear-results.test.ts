@@ -111,3 +111,41 @@ test('CODE_SUMMARY_PROMPT carries the {conversation} placeholder and preserves c
     assert.ok(CODE_SUMMARY_PROMPT.includes(heading), heading)
   }
 })
+
+test('stripCompactNotes removes internal compaction check-in turns without touching real messages', async () => {
+  const { stripCompactNotes, streamSummaries, SUMMARY_TAG } = await import('../../src/main/agent/summaries')
+  const { HumanMessage } = await import('@langchain/core/messages')
+  const prompt = [
+    'Summarize:',
+    'Human: How do I build this?',
+    'AI: Run npm run build.',
+    'Human: [Mempengy] The earlier conversation was just summarized to free up space. Do not use any tools. Reply with "OK" and nothing else.',
+    'AI: OK',
+    'Human: Now run tests'
+  ].join('\n')
+  const cleaned = stripCompactNotes(prompt)
+  assert.ok(!cleaned.includes('[Mempengy]'))
+  assert.ok(!cleaned.includes('AI: OK'))
+  assert.ok(cleaned.includes('Human: How do I build this?'))
+  assert.ok(cleaned.includes('Human: Now run tests'))
+
+  let seenPrompt = ''
+  let seenTags: string[] | undefined
+  const fakeModel = {
+    invoke: async (_input: unknown, _opts?: { tags?: string[] }) => {
+      throw new Error('should stream')
+    },
+    stream: async (input: any, opts?: { tags?: string[] }) => {
+      seenPrompt = input[0].content
+      seenTags = opts?.tags
+      return (async function* () {
+        yield { content: 'summary', concat: (x: any) => x }
+      })()
+    }
+  }
+  const wrapped = streamSummaries(fakeModel)
+  await wrapped.invoke([new HumanMessage({ content: prompt })], { tags: ['nostream'] })
+  assert.deepEqual(seenTags, [SUMMARY_TAG])
+  assert.ok(!seenPrompt.includes('[Mempengy]'))
+  assert.ok(seenPrompt.includes('Human: How do I build this?'))
+})

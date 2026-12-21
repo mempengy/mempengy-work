@@ -124,8 +124,18 @@ export class AgentService {
   compact(o: RunOptions, emit: Emit) {
     this.compacting.add(o.threadId)
     emit({ type: 'compacting' })
+    const before = this.checkpointer.latestCheckpointId(o.threadId)
+    let compacted: Parameters<Emit>[0] | undefined
     const quiet: Emit = (e) => {
-      if (e.type === 'token' || e.type === 'tool_start' || e.type === 'tool_end') return
+      if (e.type === 'token' || e.type === 'thought' || e.type === 'tool_start' || e.type === 'tool_end') return
+      if (e.type === 'compacted') {
+        compacted = { ...e, checkpointId: before }
+        return
+      }
+      if ((e.type === 'run_end' || e.type === 'error') && compacted) {
+        emit(compacted)
+        compacted = undefined
+      }
       emit(e)
     }
     return this.run(o, { messages: [{ role: 'user', content: '[Mempengy] The earlier conversation was just summarized to free up space. Do not use any tools. Reply with "OK" and nothing else.' }] }, quiet)
@@ -175,6 +185,11 @@ export class AgentService {
   /** Copy a thread's saved graph state into a new thread, optionally truncated at a checkpoint. */
   forkThread(fromThreadId: string, toThreadId: string, upToCheckpointId?: string | null) {
     return this.checkpointer.copyThread(fromThreadId, toThreadId, upToCheckpointId)
+  }
+
+  /** Walk back past any trailing manual-compaction turns to find the pre-compaction checkpoint. */
+  checkpointBeforeCompact(threadId: string): Promise<string | null> {
+    return this.checkpointer.checkpointBeforeCompact ? this.checkpointer.checkpointBeforeCompact(threadId) : Promise.resolve(this.checkpointer.latestCheckpointId(threadId))
   }
 
   /** Clear per-thread in-memory tracking so a rewound run replays cleanly. */

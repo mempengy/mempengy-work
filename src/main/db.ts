@@ -224,6 +224,35 @@ export class ThreadStore {
     })
   }
 
+  /**
+   * If the chat ends with one or more manual compactions (no user message, text or tool work after them),
+   * returns the cut just before the earliest of them so a fork keeps the uncompacted conversation.
+   */
+  trailingCompactionCut(threadId: string): { beforeItemId: number; upToCheckpointId?: string | null } | null {
+    this.flush(threadId)
+    const rows = this.orm.select({ id: items.id, kind: items.kind, json: items.json }).from(items).where(eq(items.threadId, threadId)).orderBy(desc(items.id)).all()
+    let cut: { beforeItemId: number; upToCheckpointId?: string | null } | null = null
+    let inCompactRun = false
+    for (const r of rows) {
+      if (r.kind !== 'event') break
+      const ev = JSON.parse(r.json) as { type?: string; checkpointId?: string | null }
+      if (ev.type === 'run_end') continue
+      if (ev.type === 'compacted') {
+        cut = { beforeItemId: r.id, upToCheckpointId: ev.checkpointId }
+        inCompactRun = true
+        continue
+      }
+      if (ev.type === 'thought' && inCompactRun) continue
+      if (ev.type === 'run_start' && inCompactRun && cut) {
+        cut.beforeItemId = r.id
+        inCompactRun = false
+        continue
+      }
+      break
+    }
+    return cut
+  }
+
   /** Locate the Nth user message row (0-based) for a thread. */
   userRow(threadId: string, userIndex: number): { id: number; text: string; attachments?: Attachment[]; checkpointId?: string | null } | null {
     this.flush(threadId)

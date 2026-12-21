@@ -14,9 +14,9 @@ import { join } from 'node:path'
 import { turnsByFolder } from './snapshots'
 
 export interface ThreadDeps {
-  threads: Pick<ThreadStore, 'get' | 'userRow' | 'truncateFromItem' | 'clone' | 'delete' | 'markSideChat' | 'sideChats' | 'turnsFrom'>
+  threads: Pick<ThreadStore, 'get' | 'userRow' | 'truncateFromItem' | 'clone' | 'delete' | 'markSideChat' | 'sideChats' | 'turnsFrom'> & Partial<Pick<ThreadStore, 'trailingCompactionCut'>>
   sessions: Pick<SessionStore, 'rewound' | 'drop'>
-  agent: Pick<AgentService, 'stop' | 'forget' | 'rewindTo' | 'forkThread'>
+  agent: Pick<AgentService, 'stop' | 'forget' | 'rewindTo' | 'forkThread'> & Partial<Pick<AgentService, 'checkpointBeforeCompact'>>
   jobs: Pick<JobManager, 'killThread'>
   tracker: Pick<ChangeTracker, 'forget'>
   projects: Pick<ProjectStore, 'forgetThread' | 'rootOf'>
@@ -105,10 +105,11 @@ export class ThreadService {
 
   /** A copy of the chat: all of it, or up to just before the given user message. */
   async fork(id: string, userIndex?: number): Promise<ThreadRow> {
-    const cut = userIndex === undefined ? {} : this.cutAt(id, userIndex, { missing: 'Message not found.', noCheckpoint: 'This older message does not have a saved checkpoint to fork from.' })
+    const cut: Cut = userIndex === undefined ? (this.d.threads.trailingCompactionCut?.(id) ?? {}) : this.cutAt(id, userIndex, { missing: 'Message not found.', noCheckpoint: 'This older message does not have a saved checkpoint to fork from.' })
+    const upToCheckpointId = cut.beforeItemId !== undefined && cut.upToCheckpointId === undefined && this.d.agent.checkpointBeforeCompact ? await this.d.agent.checkpointBeforeCompact(id) : cut.upToCheckpointId
     const forked = this.d.threads.clone(id, cut.beforeItemId)
     try {
-      await this.d.agent.forkThread(id, forked.id, cut.upToCheckpointId)
+      await this.d.agent.forkThread(id, forked.id, upToCheckpointId)
       const docMap = this.d.artifacts.copyThread(id, forked.id)
       this.d.comments.copyThread(id, forked.id, docMap)
     } catch (err) {

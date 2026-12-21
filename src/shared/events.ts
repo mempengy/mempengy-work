@@ -14,7 +14,7 @@ export type AgentEvent =
   | { type: 'thought'; ns: string[]; task?: string; text: string } // the model's reasoning, as it streams
   | { type: 'summary_token'; text: string } // the summary of older messages, as it is written (not saved)
   | { type: 'compacting' } // a summary is being written (not saved)
-  | { type: 'compacted'; summary?: string } // older messages were summarized to make room
+  | { type: 'compacted'; summary?: string; checkpointId?: string | null } // older messages were summarized to make room (manual compacts record the pre-compaction checkpoint)
   | { type: 'todos'; ns?: string[]; task?: string; todos: { content: string; status: 'pending' | 'in_progress' | 'completed' }[] }
   | { type: 'a2ui'; ns?: string[]; task?: string; surface: string } // a validated visual surface shown in chat
   | { type: 'ask'; callId: string; questions: AskQuestion[] } // the agent is waiting for the user's choices

@@ -125,3 +125,45 @@ test('rewinding with files puts the files back before anything else is cut, and 
   assert.equal(threads.load(id).filter((i) => i.kind === 'user').length, 2)
   void sessions
 })
+
+test('forking a chat that ends with manual compactions drops them and forks from the pre-compaction checkpoint', async () => {
+  const { service, threads, log, id, turn } = setup()
+  turn('one', null)
+  threads.appendEvent(id, { type: 'run_start', threadId: id })
+  threads.appendEvent(id, { type: 'compacted', summary: 'first summary', checkpointId: 'cp-before-compact' })
+  threads.appendEvent(id, { type: 'run_end', threadId: id, reason: 'done' })
+  threads.appendEvent(id, { type: 'run_start', threadId: id })
+  threads.appendEvent(id, { type: 'compacted', summary: 'second summary', checkpointId: 'cp-after-first' })
+  threads.appendEvent(id, { type: 'run_end', threadId: id, reason: 'done' })
+
+  const forked = await service.fork(id)
+  const items = threads.load(forked.id)
+  assert.equal(items.filter((i) => i.kind === 'user').length, 1)
+  assert.equal(items.filter((i) => i.kind === 'event' && i.event.type === 'compacted').length, 0)
+  assert.ok(log.includes(`fork ${id}>${forked.id} cp-before-compact`))
+
+  // If a real user turn follows a compaction, forking keeps everything.
+  turn('two', 'cp-2')
+  const forkedAfter = await service.fork(id)
+  assert.equal(threads.load(forkedAfter.id).filter((i) => i.kind === 'user').length, 2)
+  assert.equal(threads.load(forkedAfter.id).filter((i) => i.kind === 'event' && i.event.type === 'compacted').length, 2)
+  assert.ok(log.includes(`fork ${id}>${forkedAfter.id} undefined`))
+})
+
+test('forking also strips pre-existing trailing compactions that lack checkpointId and had a stray thought', async () => {
+  const { service, threads, log, id, turn } = setup()
+  const d = (service as unknown as { d: ThreadDeps }).d
+  d.agent.checkpointBeforeCompact = async () => 'cp-resolved-from-saver'
+  turn('one', null)
+  threads.appendEvent(id, { type: 'run_start', threadId: id })
+  threads.appendEvent(id, { type: 'thought', ns: [], text: 'stray' })
+  threads.appendEvent(id, { type: 'compacted', summary: 'legacy summary' })
+  threads.appendEvent(id, { type: 'run_end', threadId: id, reason: 'done' })
+
+  const forked = await service.fork(id)
+  const items = threads.load(forked.id)
+  assert.equal(items.filter((i) => i.kind === 'user').length, 1)
+  assert.equal(items.filter((i) => i.kind === 'event' && i.event.type === 'compacted').length, 0)
+  assert.equal(items.filter((i) => i.kind === 'event' && i.event.type === 'thought').length, 0)
+  assert.ok(log.includes(`fork ${id}>${forked.id} cp-resolved-from-saver`))
+})

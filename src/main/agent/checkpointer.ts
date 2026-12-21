@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import { and, asc, desc, eq, sql } from 'drizzle-orm'
 import { orm } from '../migrations'
 import { lgCheckpoints, lgWrites } from '../schema'
+import { textOf } from './messages'
 
 type CheckpointRow = typeof lgCheckpoints.$inferSelect
 type WriteRow = typeof lgWrites.$inferSelect
@@ -73,6 +74,28 @@ export class SqliteSaver extends MemorySaver {
   latestCheckpointId(threadId: string): string | null {
     const row = this.orm.select({ id: lgCheckpoints.id }).from(lgCheckpoints).where(and(eq(lgCheckpoints.thread, threadId), eq(lgCheckpoints.ns, ''))).orderBy(desc(sql`rowid`)).limit(1).get()
     return row?.id ?? null
+  }
+
+  /** Walk back from the latest root checkpoint past any trailing manual-compaction (`[Mempengy]`) turns. */
+  async checkpointBeforeCompact(threadId: string): Promise<string | null> {
+    const root = this.storage[threadId]?.['']
+    let cur = this.latestCheckpointId(threadId)
+    if (!root || !cur) return cur
+    type MsgLike = { getType?: () => string; _getType?: () => string; content?: unknown }
+    const seen = new Set<string>()
+    const isCompactHuman = (m: MsgLike | undefined) => (m?.getType?.() ?? m?._getType?.()) === 'human' && textOf(m?.content).startsWith('[Mempengy] ')
+    while (cur && !seen.has(cur) && root[cur]) {
+      seen.add(cur)
+      const [raw, , parent] = root[cur] as [Uint8Array, Uint8Array, string | undefined]
+      const cp = (await this.serde.loadsTyped('json', raw)) as { channel_values?: { messages?: MsgLike[] } }
+      const msgs = cp?.channel_values?.messages
+      if (!Array.isArray(msgs) || !msgs.length) return cur
+      const last = msgs[msgs.length - 1]
+      const prev = msgs[msgs.length - 2]
+      if (!isCompactHuman(last) && !((last?.getType?.() ?? last?._getType?.()) === 'ai' && isCompactHuman(prev))) return cur
+      cur = parent ?? null
+    }
+    return cur
   }
 
   /** Collect checkpointId and all of its ancestors in the root namespace. */
@@ -154,6 +177,8 @@ export class SqliteSaver extends MemorySaver {
 export interface ThreadCheckpointer extends BaseCheckpointSaver {
   /** The newest root checkpoint of a chat, or null before it has any. */
   latestCheckpointId(threadId: string): string | null
+  /** Walk back past any trailing manual-compaction turns in the root checkpoint chain. */
+  checkpointBeforeCompact?(threadId: string): Promise<string | null>
   /** Back to exactly that checkpoint, or to nothing when null. */
   truncateTo(threadId: string, checkpointId: string | null): Promise<void>
   /** A copy of a chat's state in a new chat: up to a checkpoint, nothing (null), or everything (undefined). */

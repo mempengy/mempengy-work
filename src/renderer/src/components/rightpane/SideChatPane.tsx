@@ -11,7 +11,7 @@ import { ThinkingRow } from '../chat/ThinkingRow'
 import { AskPanel } from '../chat/ask'
 import { useStickToBottom } from '../ui/motion'
 import { withQuotes } from '@/quotes'
-import { lastUserAt, shouldShowInitialThinking, type Block } from '../../../../shared/transcript'
+import { shouldShowInitialThinking, thinkingStartedAt, type Block } from '../../../../shared/transcript'
 import { api } from '@/api'
 
 export function SideChatPane({ parentId, threadId }: { parentId: string; threadId: string }) {
@@ -73,7 +73,7 @@ export function SideChatPane({ parentId, threadId }: { parentId: string; threadI
           <Calm.Provider value={calmSeq}>
             <div class="flex flex-col gap-3 px-3 py-4">
               {st.blocks.length > 0 && <Blocks st={st} status={st.status} threadId={threadId} />}
-              {thinking && <ThinkingRow label={st.compacting ? 'Summarizing our conversation' : 'Working on it'} startedAt={lastUserAt(st)} />}
+              {thinking && <ThinkingRow label={st.compacting ? 'Summarizing our conversation' : 'Working on it'} startedAt={thinkingStartedAt(st)} />}
             </div>
           </Calm.Provider>
         )}

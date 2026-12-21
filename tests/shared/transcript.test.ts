@@ -1,7 +1,7 @@
 // Run: npm test
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { applyEvent, applyUser, emptyState, fromItems, shouldShowInitialThinking, type TState } from '../../src/shared/transcript'
+import { applyEvent, applyUser, emptyState, fromItems, shouldShowInitialThinking, thinkingStartedAt, type TState } from '../../src/shared/transcript'
 import type { AgentEvent } from '../../src/shared/events'
 import type { ThreadItem } from '../../src/shared/ipc'
 
@@ -110,4 +110,74 @@ test('shouldShowInitialThinking shows after finished text or artifact_create, bu
     finishedText
   )
   assert.equal(shouldShowInitialThinking(loneFinishedTool), false)
+})
+
+test('compacting shows a live compacted divider immediately, ignores leading whitespace, and cleans up if unfinalized', () => {
+  let s = applyEvent(emptyState(), { type: 'run_start', threadId: 't' }, 100)
+  s = applyEvent(s, { type: 'compacting' }, 110)
+  const initial = s.blocks.filter((b) => b.kind === 'compacted')
+  assert.equal(initial.length, 1)
+  assert.equal(initial[0].kind === 'compacted' && initial[0].streaming, true)
+  assert.equal(initial[0].kind === 'compacted' && initial[0].startedAt, 110)
+  assert.equal(initial[0].kind === 'compacted' && initial[0].summary, undefined)
+  assert.equal(shouldShowInitialThinking(s), false)
+
+  // Leading whitespace does not populate summary until real text arrives.
+  s = applyEvent(s, { type: 'summary_token', text: '\n\n  ' }, 120)
+  assert.equal(s.blocks[0].kind === 'compacted' && s.blocks[0].summary, undefined)
+
+  s = applyEvent(s, { type: 'summary_token', text: 'Summary starts' }, 200)
+  s = applyEvent(s, { type: 'summary_token', text: ' here' }, 210)
+  const compacted = s.blocks.filter((b) => b.kind === 'compacted')
+  assert.equal(compacted.length, 1)
+  assert.equal(compacted[0].kind === 'compacted' && compacted[0].summary, 'Summary starts here')
+
+  // If compaction ends or errors without ever finalizing, the placeholder divider is removed.
+  const stopped = applyEvent(s, { type: 'run_end', threadId: 't', reason: 'stopped' }, 300)
+  assert.equal(stopped.blocks.some((b) => b.kind === 'compacted'), false)
+  const errored = applyEvent(s, { type: 'error', message: 'boom' }, 300)
+  assert.equal(errored.blocks.some((b) => b.kind === 'compacted'), false)
+})
+
+test('a thought arriving between summary_token and compacted does not duplicate the compacted block', () => {
+  let s = applyUser(emptyState(), 'q', undefined, 100)
+  s = applyEvent(s, { type: 'run_start', threadId: 't' }, 110)
+  s = applyEvent(s, { type: 'summary_token', text: 'partial ' }, 200)
+  s = applyEvent(s, thought('replying...'), 300)
+  s = applyEvent(s, { type: 'compacted', summary: 'final summary' }, 400)
+
+  const compacted = s.blocks.filter((b) => b.kind === 'compacted')
+  assert.equal(compacted.length, 1)
+  assert.equal(compacted[0].kind === 'compacted' && compacted[0].summary, 'final summary')
+  assert.equal(compacted[0].kind === 'compacted' && compacted[0].streaming, false)
+
+  // A second compaction later in the conversation still produces its own block.
+  s = applyEvent(s, { type: 'compacted', summary: 'second summary' }, 900)
+  const compacted2 = s.blocks.filter((b) => b.kind === 'compacted')
+  assert.equal(compacted2.length, 2)
+  assert.equal(compacted2[1].kind === 'compacted' && compacted2[1].summary, 'second summary')
+})
+
+test('thinkingStartedAt anchors to compaction start or run start instead of an old user message', () => {
+  const oldUser = applyUser(emptyState(), 'old question', undefined, 1_000)
+  let s = applyEvent(oldUser, { type: 'run_end', threadId: 't', reason: 'done' }, 2_000)
+  assert.equal(thinkingStartedAt(s), 1_000)
+
+  // Manual compaction starts 7001s later with no new user message.
+  const compactAt = 7_002_000
+  s = applyEvent(s, { type: 'compacting' }, compactAt)
+  assert.equal(thinkingStartedAt(s), compactAt)
+
+  s = applyEvent(s, { type: 'run_start', threadId: 't' }, compactAt + 50)
+  assert.equal(thinkingStartedAt(s), compactAt)
+
+  // After compaction finishes, the run is still anchored to runStartedAt, not the old user message.
+  s = applyEvent(s, { type: 'compacted', summary: 'done' }, compactAt + 3_000)
+  assert.equal(thinkingStartedAt(s), compactAt + 50)
+
+  // Once the run ends, transient run timestamps are cleared.
+  s = applyEvent(s, { type: 'run_end', threadId: 't', reason: 'done' }, compactAt + 4_000)
+  assert.equal(s.compactingAt, undefined)
+  assert.equal(s.runStartedAt, undefined)
+  assert.equal(thinkingStartedAt(s), 1_000)
 })

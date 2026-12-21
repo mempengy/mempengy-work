@@ -30,6 +30,10 @@ export interface TState {
   queue?: Queue
   /** A summary of the conversation is being written. */
   compacting?: boolean
+  /** When the current compaction started (ms). */
+  compactingAt?: number
+  /** When the current run started (ms). */
+  runStartedAt?: number
   blocks: Block[]
   status: Status
   seq: number
@@ -73,6 +77,12 @@ export function lastUserAt(s: TState): number | undefined {
     if (b.kind === 'user') return b.at
   }
   return undefined
+}
+
+/** Timestamp that anchors the ThinkingRow elapsed timer: the current compaction start, current run start, or latest user message. */
+export function thinkingStartedAt(s: TState): number | undefined {
+  if (s.compacting && s.compactingAt !== undefined) return s.compactingAt
+  return s.runStartedAt ?? lastUserAt(s)
 }
 
 const closeText = (s: TState, at: number) => {
@@ -130,6 +140,7 @@ export function applyEvent(prev: TState, ev: AgentEvent, at: number = Date.now()
   switch (ev.type) {
     case 'run_start':
       s.status = 'running'
+      s.runStartedAt = at
       break
     case 'model_change':
       closeText(s, at)
@@ -138,9 +149,16 @@ export function applyEvent(prev: TState, ev: AgentEvent, at: number = Date.now()
     case 'usage':
       s.usage = { input: ev.input, limit: ev.limit }
       break
-    case 'compacting':
+    case 'compacting': {
       s.compacting = true
+      s.compactingAt ??= at
+      const l = s.blocks[s.blocks.length - 1]
+      if (!(l?.kind === 'compacted' && l.streaming)) {
+        closeText(s, at)
+        s.blocks.push({ id: id(), kind: 'compacted', streaming: true, startedAt: at })
+      }
       break
+    }
     case 'thought': {
       const l = s.blocks[s.blocks.length - 1]
       if (l?.kind === 'thought' && l.streaming) l.text += ev.text
@@ -152,19 +170,23 @@ export function applyEvent(prev: TState, ev: AgentEvent, at: number = Date.now()
     }
     case 'summary_token': {
       s.compacting = true
+      s.compactingAt ??= at
       const l = s.blocks[s.blocks.length - 1]
-      if (l?.kind === 'compacted' && l.streaming) l.summary = (l.summary ?? '') + ev.text
-      else {
+      if (l?.kind === 'compacted' && l.streaming) {
+        if (l.summary || ev.text.trim()) l.summary = (l.summary ?? '') + ev.text
+      } else if (ev.text.trim()) {
         closeText(s, at)
-        s.blocks.push({ id: id(), kind: 'compacted', summary: ev.text, streaming: true, startedAt: at })
+        s.blocks.push({ id: id(), kind: 'compacted', summary: ev.text, streaming: true, startedAt: s.compactingAt ?? at })
       }
       break
     }
     case 'compacted': {
       s.compacting = false
-      const live = [...s.blocks].reverse().find((b) => b.kind === 'compacted' && b.streaming)
+      s.compactingAt = undefined
+      const live = [...s.blocks].reverse().find((b) => b.kind === 'compacted' && (b.streaming || b.startedAt !== undefined))
       if (live?.kind === 'compacted') {
         live.streaming = false
+        live.startedAt = undefined
         live.summary = ev.summary ?? live.summary
       } else {
         closeText(s, at)
@@ -248,7 +270,10 @@ export function applyEvent(prev: TState, ev: AgentEvent, at: number = Date.now()
       break
     }
     case 'run_end':
+      if (s.compacting) s.blocks = s.blocks.filter((b) => !(b.kind === 'compacted' && (b.streaming || b.startedAt !== undefined)))
       s.compacting = false
+      s.compactingAt = undefined
+      s.runStartedAt = undefined
       closeText(s, at)
       s.status = ev.reason === 'interrupted' ? 'approval' : ev.reason === 'stopped' ? 'stopped' : 'idle'
       if (ev.reason === 'stopped') haltRunning(s, at)
@@ -258,7 +283,10 @@ export function applyEvent(prev: TState, ev: AgentEvent, at: number = Date.now()
       s.blocks.push({ id: id(), kind: 'changes', ...ev.changes })
       break
     case 'error':
+      if (s.compacting) s.blocks = s.blocks.filter((b) => !(b.kind === 'compacted' && (b.streaming || b.startedAt !== undefined)))
       s.compacting = false
+      s.compactingAt = undefined
+      s.runStartedAt = undefined
       haltRunning(s, at)
       s.blocks.push({ id: id(), kind: 'error', message: ev.message })
       s.status = 'error'
