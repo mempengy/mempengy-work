@@ -12,7 +12,7 @@ export type Block =
   | { id: number; kind: 'user'; text: string; attachments?: Attachment[]; at?: number }
   | { id: number; kind: 'model_change'; from: string; to: string }
   | { id: number; kind: 'text'; text: string; streaming: boolean; at?: number }
-  | { id: number; kind: 'tool'; callId: string; name: string; args: Record<string, unknown>; state: 'running' | 'done' | 'error' | 'waiting'; output?: string; sub: boolean }
+  | { id: number; kind: 'tool'; callId: string; name: string; args: Record<string, unknown>; state: 'running' | 'done' | 'error' | 'waiting'; output?: string; image?: string; sub: boolean }
   | { id: number; kind: 'plan'; todos: Todo[] }
   | { id: number; kind: 'approval'; requests: Request[]; status: 'pending' | 'approved' | 'rejected' | 'edited' }
   | { id: number; kind: 'ask'; callId: string; questions: AskQuestion[]; answers?: AskAnswer[] | null; status: 'pending' | 'answered' | 'skipped' }
@@ -191,6 +191,7 @@ export function applyEvent(prev: TState, ev: AgentEvent, at: number = Date.now()
       if (t?.kind === 'tool') {
         t.state = ev.error ? 'error' : 'done'
         t.output = ev.output
+        if (ev.image) t.image = ev.image
       }
       break
     }

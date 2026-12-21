@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { TOOLS, decide, summarize, describeMatrix, effectOf, type Context } from '../../src/shared/policy'
 
-const base: Context = { mode: 'ask', planning: false, sandboxOn: true, network: false, unsandboxed: false, sensitivePath: false, readOnly: false, allowlisted: false, destructive: false }
+const base: Context = { mode: 'ask', planning: false, sandboxOn: true, network: false, unsandboxed: false, sensitivePath: false, readOnly: false, allowlisted: false, destructive: false, appGranted: false }
 const d = (tool: string, c: Partial<Context> = {}, chat: 'work' | 'code' = 'code') => decide(tool, chat, { ...base, ...c })
 
 test('the matrix, as one snapshot', () => {
@@ -13,6 +13,8 @@ test('the matrix, as one snapshot', () => {
     'internal: allow/allow/allow plan -',
     'web: allow/allow/allow plan -',
     'browser-act: ask/ask/allow plan deny',
+    'screen-read: ask/depends/depends plan -',
+    'computer-act: ask/depends/depends plan deny',
     'workspace-write: ask/depends/allow plan deny',
     'document-write: ask/allow/allow plan deny',
     'shell: depends/depends/allow plan depends',

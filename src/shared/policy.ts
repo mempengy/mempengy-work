@@ -15,6 +15,8 @@ export type Effect =
   | 'internal' // app-owned content and control: artifacts, todos, questions, browser tabs
   | 'web' // reads the internet
   | 'browser-act' // clicks or types on a real page
+  | 'screen-read' // looks at another app's windows
+  | 'computer-act' // clicks, types or opens things in another app
   | 'workspace-write' // writes files inside the workspace
   | 'document-write' // saves a Word or Excel file in the workspace (never a path that runs or holds secrets)
   | 'shell' // runs a command; the context decides how risky
@@ -108,6 +110,18 @@ export const TOOLS: Record<string, Entry> = {
   browser_click: t('browser-act'),
   browser_type: t('browser-act'),
 
+  // Other apps on this computer (off unless switched on)
+  computer_list: t('screen-read'),
+  computer_look: t('screen-read'),
+  computer_zoom: t('screen-read'),
+  computer_open_app: t('computer-act'),
+  computer_click: t('computer-act'),
+  computer_drag: t('computer-act'),
+  computer_scroll: t('computer-act'),
+  computer_type: t('computer-act'),
+  computer_key: t('computer-act'),
+  computer_set_value: t('computer-act'),
+
   // Files in the workspace
   write_file: t('workspace-write'),
   edit_file: t('workspace-write'),
@@ -151,6 +165,8 @@ export interface Context {
   allowlisted: boolean
   /** The command cannot be undone from a snapshot or sends data to another machine (see `destructiveCommand`). */
   destructive: boolean
+  /** The chat was already allowed the app the call names (or listing apps). */
+  appGranted: boolean
 }
 
 type Cell = Decision | ((c: Context) => Decision)
@@ -161,6 +177,9 @@ const MATRIX: Record<Effect, Record<PermissionMode, Cell>> = {
   internal: { ask: 'allow', edits: 'allow', auto: 'allow' },
   web: { ask: 'allow', edits: 'allow', auto: 'allow' },
   'browser-act': { ask: 'ask', edits: 'ask', auto: 'allow' },
+  // Outside every sandbox, so even `auto` asks once per app in each chat.
+  'screen-read': { ask: 'ask', edits: (c) => (c.appGranted ? 'allow' : 'ask'), auto: (c) => (c.appGranted ? 'allow' : 'ask') },
+  'computer-act': { ask: 'ask', edits: (c) => (c.appGranted ? 'allow' : 'ask'), auto: (c) => (c.appGranted ? 'allow' : 'ask') },
   'workspace-write': { ask: 'ask', edits: (c) => (c.sensitivePath ? 'ask' : 'allow'), auto: 'allow' },
   'document-write': { ask: 'ask', edits: 'allow', auto: 'allow' },
   shell: {
@@ -177,6 +196,7 @@ const MATRIX: Record<Effect, Record<PermissionMode, Cell>> = {
 /** Plan mode comes first. `pass` leaves the call to the permission mode; anything else decides it whatever the mode is. */
 type PlanCell = Decision | 'pass' | ((c: Context) => Decision | 'pass')
 const PLAN: Partial<Record<Effect, PlanCell>> = {
+  'computer-act': 'deny',
   'browser-act': 'deny',
   'workspace-write': 'deny',
   'document-write': 'deny',
@@ -211,9 +231,9 @@ export const alwaysAsks = (effect: Effect, mode: PermissionMode): boolean => MAT
 export function mayAsk(effect: Effect, mode: PermissionMode): boolean {
   const cell = MATRIX[effect][mode]
   if (typeof cell !== 'function') return cell === 'ask'
-  for (let bits = 0; bits < 64; bits++) {
+  for (let bits = 0; bits < 128; bits++) {
     const b = (n: number) => !!(bits & (1 << n))
-    if (cell({ mode, planning: false, sandboxOn: b(0), network: b(1), unsandboxed: b(2), sensitivePath: b(3), readOnly: false, allowlisted: b(4), destructive: b(5) }) === 'ask') return true
+    if (cell({ mode, planning: false, sandboxOn: b(0), network: b(1), unsandboxed: b(2), sensitivePath: b(3), readOnly: false, allowlisted: b(4), destructive: b(5), appGranted: b(6) }) === 'ask') return true
   }
   return false
 }
@@ -223,7 +243,7 @@ export function planMayAsk(effect: Effect): boolean {
   const cell = PLAN[effect]
   if (cell === undefined) return false
   if (typeof cell !== 'function') return cell === 'ask'
-  const c: Context = { mode: 'auto', planning: true, sandboxOn: true, network: false, unsandboxed: false, sensitivePath: false, readOnly: false, allowlisted: false, destructive: false }
+  const c: Context = { mode: 'auto', planning: true, sandboxOn: true, network: false, unsandboxed: false, sensitivePath: false, readOnly: false, allowlisted: false, destructive: false, appGranted: false }
   return [true, false].some((readOnly) => cell({ ...c, readOnly }) === 'ask')
 }
 

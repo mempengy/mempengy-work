@@ -18,7 +18,8 @@ import { runNotes } from './run-notes'
 import { clearOldResults, clearThreshold, KEEP_RECENT, STEP } from './clear-results'
 import { dedupeReads } from './read-dedup'
 import { loopGuard } from './loop-guard'
-import { deferTools, WORK_DEFERRED } from './tool-groups'
+import { deferTools, GROUP_NAMES, toolGroupTools, WORK_DEFERRED } from './tool-groups'
+import { pruneScreenshots } from './screenshots'
 import { RUN_LIMITS } from '../../shared/limits'
 import { runBudget } from './run-budget'
 import { countTokensApproximately } from 'langchain'
@@ -106,15 +107,23 @@ function withClearedResults<T extends { wrapModelCall?: (request: never, handler
   }
 }
 
+/** The computer tools need a model that can see. Where they are offered, `use_tools` has to offer their group too. */
+function withComputer<T extends { name: string }>(tools: T[], vision: boolean): T[] {
+  const isComputer = (t: { name: string }) => t.name.startsWith('computer_')
+  if (!tools.some(isComputer)) return tools
+  if (!vision) return tools.filter((t) => !isComputer(t))
+  return tools.map((t) => (t.name === 'use_tools' ? (toolGroupTools([...GROUP_NAMES, 'computer'])[0] as unknown as T) : t))
+}
+
 /** Builds the deep agent for one set of inputs: its files, tools, planning, summarizing, researcher and permissions. */
 export function buildAgent(b: AgentBlueprint): BuiltAgent {
   const backend = backendFor(b)
   const mode = b.mode ?? 'work'
-  const tools = toolsForMode(mode, b.tools)
+  const tools = withComputer(toolsForMode(mode, b.tools), !!b.images?.vision)
   const model = streamSummaries(b.model as any) as any
   const compaction = summarizationFor(b.contextLimit)
   const extNames = b.externalTools.map((t) => t.name as string)
-  const interruptOn = interruptFor(b.permission, extNames, b.sandbox, b.allowedCommands, mode, b.isPlanning)
+  const interruptOn = interruptFor(b.permission, extNames, b.sandbox, b.allowedCommands, mode, b.isPlanning, tools.some((t: { name: string }) => t.name.startsWith('computer_')))
   const ceiling = b.runBudget ?? RUN_LIMITS[mode].tokens
   const prompt = mode === 'code' ? codingPrompt(b.sandbox, b.instructions) : systemPrompt(b.sandbox, b.instructions)
   const agent = createDeepAgent({
@@ -148,6 +157,8 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
       ...(mode === 'code' && b.diagnostics ? [diagnosticsMiddleware({ ...b.diagnostics, allowed: (id) => b.permission !== 'ask' || !!b.allowedCommands?.(id).includes('run_checks') })] : []),
       // Same name as the built-in one, so this replaces it with limits that fit the model.
       withClearedResults(createSummarizationMiddleware({ model: b.helpers?.quick ? (streamSummaries(b.helpers.quick as any) as any) : model, backend, trigger: compaction.trigger, keep: compaction.keep, truncateArgsSettings: compaction.truncateArgsSettings }), b.contextLimit),
+      // Screenshots are large and soon stale: only the newest few are sent.
+      pruneScreenshots(),
       // Last, so it works on exactly what is about to be sent.
       ...(b.images ? [toolImages(b.images)] : [])
     ],

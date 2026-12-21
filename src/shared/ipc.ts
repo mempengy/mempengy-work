@@ -56,6 +56,11 @@ export const HELPER_ROLES = ['explore', 'research', 'quick'] as const
 export type HelperRole = (typeof HELPER_ROLES)[number]
 export type HelperModels = Record<HelperRole, string>
 
+export type ComputerPermission = 'accessibility' | 'screen'
+
+/** Whether this computer can be controlled, and which of the macOS permissions Mempengy has. */
+export type ComputerStatus = { supported: boolean } & Record<ComputerPermission, boolean>
+
 export interface PublicSettings {
   /** Metadata for all built-in providers, supplied by their ModelProvider implementations. */
   providers: ProviderMeta[]
@@ -76,6 +81,8 @@ export interface PublicSettings {
   sandbox: SandboxConfig
   sandboxAvailable: boolean
   sandboxLabel: string | null
+  /** Whether chats may see and control other apps (macOS). */
+  computerUse: boolean
   search: SearchSettings
   /** Standing instructions that apply to every chat. */
   instructions: string
@@ -186,7 +193,7 @@ export const DEFAULT_PERSONA = 'Mempengy'
 export const PROFILE_LIMITS = { name: 40, tone: 500 } as const
 
 /** The renderer may change the active model and modes; model lists come from the providers and are never edited here. */
-export type SettingsPatch = Partial<Pick<PublicSettings, 'activeModel' | 'permissionMode' | 'sandbox'>> & { helperModels?: Partial<HelperModels> }
+export type SettingsPatch = Partial<Pick<PublicSettings, 'activeModel' | 'permissionMode' | 'sandbox' | 'computerUse'>> & { helperModels?: Partial<HelperModels> }
 
 /** The single source of truth for request/response IPC. Main implements it; preload and renderer call it. */
 export interface IpcInvoke {
@@ -198,6 +205,8 @@ export interface IpcInvoke {
   'settings:setSearch': (patch: { provider?: SearchProviderId; searxngUrl?: string }) => PublicSettings
   'settings:connectOllama': (url: string) => PublicSettings
   'settings:update': (patch: SettingsPatch) => PublicSettings
+  'computer:status': () => ComputerStatus
+  'computer:openPermission': (which: ComputerPermission) => ComputerStatus
   'workspace:pick': () => PublicSettings
   'workspace:set': (path: string) => PublicSettings
   'mcp:list': () => McpServerInfo[]

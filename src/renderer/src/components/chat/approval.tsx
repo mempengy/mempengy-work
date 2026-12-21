@@ -49,6 +49,7 @@ export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'appro
   const canAnimate = useCanAnimate(b.id)
   const enter = canAnimate ? 'enter' : ''
   const singleBadge = isSingleShell ? sandboxBadge(single!.call.args) : null
+  const usesComputer = b.requests.some((r) => r.call.name.startsWith('computer_'))
   // Once decided, it is a record, not a prompt: one quiet line like a tool call, no box.
   if (!pending)
     return (
@@ -78,6 +79,7 @@ export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'appro
       <div class="flex items-center gap-2 font-medium">
         <span>{label}</span>
         {singleBadge && <Badge shape="pill" class={cn('ml-auto', singleBadge.cls)}>{singleBadge.label}</Badge>}
+        {usesComputer && <Badge shape="pill" class="ml-auto bg-danger/15 text-danger">Outside the sandbox</Badge>}
       </div>
       <Collapse open>
         <div class="space-y-2 pt-2">
@@ -115,6 +117,7 @@ export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'appro
             )
           })}
         </div>
+        {usesComputer && <p class="mt-2 text-xs text-muted-foreground">This is another app on your Mac. What Mempengy sees of it is sent to your model provider.</p>}
         <div class="mt-3 flex flex-wrap gap-2 pb-0.5">
           {editing ? (
             <>

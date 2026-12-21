@@ -5,6 +5,8 @@ import { commandAllowed } from '../../shared/command-allow'
 import { destructiveCommand } from '../../shared/destructive'
 import { sensitivePath } from '../../shared/sensitive-paths'
 import { chatNetworkAllowed } from './chat-network'
+import { LIST_GRANT, refusedApp } from '../../shared/computer'
+import { granted } from '../computer/guard'
 
 const REVIEW = { allowedDecisions: ['approve', 'edit', 'reject'] as ('approve' | 'edit' | 'reject')[] }
 
@@ -17,7 +19,7 @@ function threadOf(request: ShellRequest): string | undefined {
 
 /** What the approval middleware hands a `when` predicate: the call, and the runtime it runs in. */
 interface ShellRequest {
-  toolCall?: { name?: string; args?: { command?: string; network?: boolean; unsandboxed?: boolean; file_path?: string; path?: string } }
+  toolCall?: { name?: string; args?: { command?: string; network?: boolean; unsandboxed?: boolean; file_path?: string; path?: string; app?: string } }
   runtime?: { configurable?: { thread_id?: unknown }; config?: { configurable?: { thread_id?: unknown } } }
 }
 
@@ -46,7 +48,8 @@ function contextOf(mode: PermissionMode, tool: string, request: ShellRequest, sa
     sensitivePath: sensitivePath(args.file_path ?? args.path),
     readOnly: tool === 'bash' && readOnlyCommand(String(args.command ?? '')).ok,
     allowlisted: commandAllowed(tool, args, allowed(threadId)),
-    destructive: (tool === 'bash' || tool === 'bash_start') && !!destructiveCommand(String(args.command ?? ''))
+    destructive: (tool === 'bash' || tool === 'bash_start') && !!destructiveCommand(String(args.command ?? '')),
+    appGranted: granted(threadId, tool === 'computer_list' ? LIST_GRANT : String(args.app ?? ''))
   }
 }
 
@@ -54,15 +57,21 @@ function contextOf(mode: PermissionMode, tool: string, request: ShellRequest, sa
  * Which tools wait for the user, read from the policy table. File tools are already confined to the workspace.
  * With `isPlanning` (code chats), a call that plan mode refuses does not ask: the plan guard refuses it, so no card shows for it.
  */
-export function interruptFor(mode: PermissionMode, external: string[] = [], sandbox: SandboxConfig = { enabled: true, network: false }, allowed: (threadId: string | undefined) => string[] = () => [], chat: ThreadMode = 'code', isPlanning?: (threadId: string) => boolean): Record<string, Review> {
+export function interruptFor(mode: PermissionMode, external: string[] = [], sandbox: SandboxConfig = { enabled: true, network: false }, allowed: (threadId: string | undefined) => string[] = () => [], chat: ThreadMode = 'code', isPlanning?: (threadId: string) => boolean, computer = false): Record<string, Review> {
   const planAware = chat === 'code' && !!isPlanning
   const needs = (effect: ReturnType<typeof effectOf>) => mayAsk(effect, mode) || (planAware && planMayAsk(effect))
-  const review = (tool: string, effect: ReturnType<typeof effectOf>): Review =>
-    alwaysAsks(effect, mode) && !planAware ? REVIEW : { ...REVIEW, when: (request: ShellRequest) => decide(tool, chat, contextOf(mode, tool, request, sandbox, allowed, planAware ? isPlanning : undefined)) === 'ask' }
+  const review = (tool: string, effect: ReturnType<typeof effectOf>): Review => {
+    const asks = (request: ShellRequest) => decide(tool, chat, contextOf(mode, tool, request, sandbox, allowed, planAware ? isPlanning : undefined)) === 'ask'
+    // A call on an app that is off limits shows no card: the tool itself refuses it.
+    if ((effect === 'screen-read' || effect === 'computer-act') && tool !== 'computer_list') return { ...REVIEW, when: (request: ShellRequest) => !refusedApp(request.toolCall?.args?.app) && asks(request) }
+    return alwaysAsks(effect, mode) && !planAware ? REVIEW : { ...REVIEW, when: asks }
+  }
   const out: Record<string, Review> = {}
   for (const tool of Object.keys(TOOLS)) {
     if (!offeredIn(tool, chat)) continue
     const effect = effectOf(tool)
+    // Computer tools are not in every build of the agent, and the approval middleware should only list what is.
+    if (!computer && (effect === 'screen-read' || effect === 'computer-act')) continue
     if (needs(effect)) out[tool] = review(tool, effect)
   }
   // Tools from MCP servers have effects we cannot see.

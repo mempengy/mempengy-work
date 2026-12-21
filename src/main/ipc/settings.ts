@@ -1,8 +1,13 @@
-import { BrowserWindow, dialog } from 'electron'
+import { BrowserWindow, desktopCapturer, dialog, shell, systemPreferences } from 'electron'
 import type { Deps, Handlers } from './types'
-import type { ModelEntry } from '../../shared/ipc'
+import type { ComputerStatus, ModelEntry } from '../../shared/ipc'
 import { ProviderError } from '../agent/providers'
 import { readProject, saveProject } from '../instructions'
+
+function computerStatus(): ComputerStatus {
+  const supported = process.platform === 'darwin'
+  return { supported, accessibility: supported && systemPreferences.isTrustedAccessibilityClient(false), screen: supported && systemPreferences.getMediaAccessStatus('screen') === 'granted' }
+}
 
 /** The `settings` channels. */
 export const settingsHandlers = ({ settings, providers, memory }: Deps) =>
@@ -41,6 +46,15 @@ export const settingsHandlers = ({ settings, providers, memory }: Deps) =>
     'settings:clearSearchKey': (_e, p) => settings.clearSearchKey(p),
     'settings:setSearch': (_e, patch) => settings.setSearch(patch),
     'settings:update': (_e, patch) => settings.update(patch),
+    'computer:status': () => computerStatus(),
+    'computer:openPermission': async (_e, which) => {
+      if (process.platform !== 'darwin') return computerStatus()
+      // Each of these puts Mempengy into the list in System Settings, where the user then switches it on.
+      if (which === 'accessibility') systemPreferences.isTrustedAccessibilityClient(true)
+      else await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1, height: 1 } }).catch(() => [])
+      await shell.openExternal(`x-apple.systempreferences:com.apple.preference.security?${which === 'accessibility' ? 'Privacy_Accessibility' : 'Privacy_ScreenCapture'}`)
+      return computerStatus()
+    },
     'workspace:pick': async (e) => {
       const win = BrowserWindow.fromWebContents(e.sender)
       const opts = { title: 'Choose a workspace folder', properties: ['openDirectory', 'createDirectory'] as ('openDirectory' | 'createDirectory')[] }

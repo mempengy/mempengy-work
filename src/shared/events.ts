@@ -7,7 +7,7 @@ export type AgentEvent =
   // `ns` is non-empty for a sub-agent's events; `task` is then the id of the `task` tool call that delegated the work.
   | { type: 'token'; ns: string[]; task?: string; text: string }
   | { type: 'tool_start'; ns: string[]; task?: string; call: ToolCall }
-  | { type: 'tool_end'; ns: string[]; task?: string; id: string; name: string; output: string; error?: boolean }
+  | { type: 'tool_end'; ns: string[]; task?: string; id: string; name: string; output: string; error?: boolean; image?: string }
   | { type: 'artifact_draft'; artifactId?: number; heading: string; markdown: string } // a section being written, before the tool call completes; not persisted
   | { type: 'usage'; input: number; limit: number } // tokens sent on the latest model call, and the model's window
   | { type: 'title'; title: string } // the thread got a written title (not saved)

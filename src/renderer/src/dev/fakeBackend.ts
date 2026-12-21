@@ -34,6 +34,7 @@ const fakeSettings: PublicSettings = {
   sandbox: { enabled: true, network: false, registries: true },
   sandboxAvailable: true,
   sandboxLabel: 'macOS Seatbelt',
+  computerUse: false,
   search: { provider: 'duckduckgo', searxngUrl: '', keys: { duckduckgo: false, brave: false, tavily: false, exa: false, searxng: false } },
   instructions: '',
   profile: { personaName: 'Mempengy', tone: '', userName: '' },
@@ -149,6 +150,8 @@ export async function fake(ch: Channel, args: unknown[]): Promise<any> {
       if (target) return s.keys[target] && sample[target] ? { [target]: sample[target] } : {}
       return Object.fromEntries(Object.entries(sample).filter(([k]) => s.keys[k]))
     }
+    case 'computer:status': return { supported: true, accessibility: true, screen: false }
+    case 'computer:openPermission': return { supported: true, accessibility: true, screen: true }
     case 'settings:update': {
       const { helperModels, ...rest } = args[0] as { helperModels?: Partial<typeof s.helperModels> } & Record<string, unknown>
       Object.assign(s, rest)

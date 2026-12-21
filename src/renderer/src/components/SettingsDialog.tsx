@@ -1,6 +1,6 @@
 import * as D from '@radix-ui/react-dialog'
 import * as T from '@radix-ui/react-tabs'
-import { AlertCircle, Cpu, KeyRound, Plug, Brain, Puzzle, ScrollText, SlidersHorizontal, Sparkles, Store, UserRound, X } from 'lucide-preact'
+import { AlertCircle, Cpu, KeyRound, Plug, Brain, Puzzle, ScrollText, SlidersHorizontal, Sparkles, Store, UserRound, X, MonitorSmartphone } from 'lucide-preact'
 import { Fragment } from 'preact'
 import { useEffect } from 'preact/hooks'
 import { notice, pluginSection, settings, settingsOpen, settingsTab } from '@/state'
@@ -18,6 +18,7 @@ import { ProfileTab } from './settings/profile'
 import { Memory } from './settings/memory'
 import { Plugins } from './settings/plugins'
 import { Advanced } from './settings/advanced'
+import { ComputerUseSettings } from './settings/computer'
 
 const TABS = [
   { id: 'providers', group: 'Models', label: 'Providers', icon: KeyRound, blurb: 'Connect the services that supply models. Your keys stay on this Mac.' },
@@ -25,6 +26,7 @@ const TABS = [
   { id: 'profile', group: 'Personalize', label: 'Profile', icon: UserRound, blurb: 'Give Mempengy a name and a voice, and tell it what to call you.' },
   { id: 'instructions', group: 'Personalize', label: 'Instructions', icon: ScrollText, blurb: 'Tell Mempengy how you like to work. It follows this in every chat.' },
   { id: 'memory', group: 'Personalize', label: 'Memory', icon: Brain, blurb: 'What Mempengy remembers about you. Delete anything you’d rather it forgot.' },
+  { id: 'computer', group: 'System', label: 'Computer use', icon: MonitorSmartphone, blurb: 'Let Mempengy work in other apps on this Mac.' },
   { id: 'advanced', group: 'System', label: 'Advanced', icon: SlidersHorizontal, blurb: 'Safety, web search and how much Mempengy can hold in mind.' }
 ] as const
 
@@ -85,6 +87,7 @@ export function SettingsDialog() {
                 <T.Content value="memory" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]"><Memory /></T.Content>
                 <T.Content value="profile" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]"><ProfileTab /></T.Content>
                 <T.Content value="instructions" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]"><Instructions /></T.Content>
+                <T.Content value="computer" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]"><ComputerUseSettings /></T.Content>
                 <T.Content value="advanced" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]"><Advanced /></T.Content>
               </div>
             </div>

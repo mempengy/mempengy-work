@@ -2,7 +2,7 @@ import * as dev from './dev'
 import { askTools } from './agent/ask-tools'
 import { toolGroupTools } from './agent/tool-groups'
 import { AttachmentStore } from './attachments'
-import { app, BrowserWindow, Notification, safeStorage, screen, shell } from 'electron'
+import { app, BrowserWindow, Notification, safeStorage, screen, shell, globalShortcut, nativeImage } from 'electron'
 import { join } from 'node:path'
 import { AgentService } from './agent/service'
 import { ProviderRegistry, createBuiltinProviders } from './agent/providers'
@@ -33,6 +33,10 @@ import { gitTools, gitWriteTools } from './agent/git-tools'
 import { planTools } from './agent/plan-mode'
 import { workerBrief, workerTools } from './agent/worker-tools'
 import { WorkerStore } from './workers'
+import { cuaDriver } from './computer/driver'
+import { ControlLock } from './computer/guard'
+import { computerTools } from './computer/tools'
+import { ComputerOverlay, isOverlay } from './computer/overlay'
 import { searchTools } from './agent/search-tools'
 import { lspTools } from './agent/lsp-tools'
 import { instructionTools } from './agent/instruction-tools'
@@ -58,6 +62,11 @@ let lspSvc: LspService | undefined
 let threads: ThreadStore | undefined
 let mcpManager: McpManager | undefined
 let pluginManager: PluginManager | undefined
+
+const STOP_COMPUTER = 'Control+Alt+Command+Escape'
+
+/** The app's window. The computer overlay's windows are not it. */
+const mainWindow = () => BrowserWindow.getAllWindows().find((w) => !isOverlay(w))
 
 function createWindow(): void {
   const { x, y, width, height } = screen.getPrimaryDisplay().workArea
@@ -136,7 +145,7 @@ app.whenReady().then(async () => {
   const skills = new SkillStore(join(dir, 'skills'), () => settings.workspace, () => settings.disabledSkills, (ids) => settings.setDisabledSkills(ids), () => ({ items: plugins.skillItems(), enabled: (f) => plugins.isEnabled(f) }))
   const memory = new MemoryStore(join(dir, 'memory.json'))
   const jobMgr = new JobManager((e) => {
-    const win = BrowserWindow.getAllWindows()[0]
+    const win = mainWindow()
     if (win && !win.webContents.isDestroyed()) win.webContents.send('jobs:event', e)
     // A job that ends while the user is elsewhere is worth a nudge.
     if (e.type === 'changed' && win && !win.isFocused() && Notification.isSupported()) new Notification({ title: e.job.status === 'exited' ? 'Background task finished' : e.job.status === 'killed' ? 'Background task stopped' : 'Background task failed', body: e.job.name }).show()
@@ -158,15 +167,41 @@ app.whenReady().then(async () => {
   // Language servers run in the same sandbox as shell commands, with no network.
   const lspService = (lspSvc = new LspService({ spawn: (cwd, command) => sandbox.spawn({ command, cwd, env: scrubbedEnv(), interactive: true }, cwd, { ...settings.sandbox, network: false }) }))
   const officeLive = new OfficeLive((r) => {
-    const wc = BrowserWindow.getAllWindows()[0]?.webContents
+    const wc = mainWindow()?.webContents
     if (!wc || wc.isDestroyed()) return false
     wc.send('office:live', r)
     return true
   })
+  // Computer use: macOS only, and off until switched on in Settings.
+  let stopComputer = () => {}
+  const overlay = new ComputerOverlay(() => stopComputer())
+  const computerLock = new ControlLock((holder) => {
+    // While a chat holds the computer, the pill's button and one shortcut stop it from whatever app is in front.
+    stopComputer = holder ? () => runs.stop(holder) : () => {}
+    if (!holder) {
+      overlay.hide()
+      return globalShortcut.unregister(STOP_COMPUTER)
+    }
+    if (!globalShortcut.register(STOP_COMPUTER, () => runs.stop(holder))) console.warn(`[computer] The stop shortcut ${STOP_COMPUTER} is taken by another app.`)
+  })
+  const computer = process.platform === 'darwin'
+    ? computerTools({
+        driver: cuaDriver(),
+        lock: computerLock,
+        isWorker: (id) => workers.isWorker(id),
+        ownPid: process.pid,
+        enabled: () => settings.computerUse,
+        show: (step) => overlay.show(step),
+        thumbnail: (base64) => {
+          const image = nativeImage.createFromBuffer(Buffer.from(base64, 'base64'))
+          return image.isEmpty() ? undefined : `data:image/jpeg;base64,${image.resize({ width: Math.min(360, image.getSize().width) }).toJPEG(70).toString('base64')}`
+        }
+      })
+    : []
   const agent = new AgentService({
     resolveModel: (id, variant) => providers.resolveModel(id, variant) as any,
     helperModels: () => settings.public().helperModels,
-    tools: () => [...shellTools({ sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox, rootOf: rootOfThread }), ...browserTools(() => browser), ...artifactTools(artifacts, comments, (id) => threads?.resourceThreadId(id) ?? id), ...officeTools(artifacts, (id) => threads?.resourceThreadId(id) ?? id, officeLive), ...askTools(), ...toolGroupTools(), ...webTools(undefined, undefined, () => ({ provider: settings.searchProvider, apiKey: settings.getSearchKey(settings.searchProvider), searxngUrl: settings.searxngUrl })), ...documentTools(), ...searchTools(searchService), ...lspTools(lspService, searchService), ...instructionTools(), ...editTools(), ...gitTools(), ...gitWriteTools(), ...workerTools({ workers, rootOf: rootOfThread, stop: (id) => runs.stop(id), startChat: (parent, name, wt, task) => startWorker(parent, name, wt, task) }), ...planTools({ isPlanning: (id) => !!threads?.get(id)?.plan, setPlanning: (id, on) => threads?.setPlan(id, on) }), ...checkTools({ sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox, rootOf: rootOfThread }), ...memoryTools(memory), ...jobTools(jobMgr, rootOfThread, { getSandboxSettings: () => settings.sandbox })],
+    tools: () => [...(settings.computerUse ? computer : []), ...shellTools({ sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox, rootOf: rootOfThread }), ...browserTools(() => browser), ...artifactTools(artifacts, comments, (id) => threads?.resourceThreadId(id) ?? id), ...officeTools(artifacts, (id) => threads?.resourceThreadId(id) ?? id, officeLive), ...askTools(), ...toolGroupTools(), ...webTools(undefined, undefined, () => ({ provider: settings.searchProvider, apiKey: settings.getSearchKey(settings.searchProvider), searxngUrl: settings.searxngUrl })), ...documentTools(), ...searchTools(searchService), ...lspTools(lspService, searchService), ...instructionTools(), ...editTools(), ...gitTools(), ...gitWriteTools(), ...workerTools({ workers, rootOf: rootOfThread, stop: (id) => runs.stop(id), startChat: (parent, name, wt, task) => startWorker(parent, name, wt, task) }), ...planTools({ isPlanning: (id) => !!threads?.get(id)?.plan, setPlanning: (id, on) => threads?.setPlan(id, on) }), ...checkTools({ sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox, rootOf: rootOfThread }), ...memoryTools(memory), ...jobTools(jobMgr, rootOfThread, { getSandboxSettings: () => settings.sandbox })],
     checkpointer: new SqliteSaver(threads.db),
     spillDir: join(dir, 'spill'),
     contextOverrides: () => settings.contextLimits,
@@ -192,11 +227,12 @@ app.whenReady().then(async () => {
     settings, threads, sessions, agent, attachments, jobs: jobMgr, projects, tracker, snapshots, workers,
     // A worker's run ended: save its work as a commit on its branch, and let the user know if they are elsewhere.
     onTurnEnd: (id, outcome, text) => {
+      computerLock.release(id)
       const model = threads?.get(id)?.model || settings.activeModel
       const providerId = model?.includes(':') ? model.slice(0, model.indexOf(':')) : ''
       if (providerId) void providers.getUsageLimits(providerId, { force: true })
       void workers.finish(id, outcome, text).then((w) => {
-        const win = BrowserWindow.getAllWindows()[0]
+        const win = mainWindow()
         if (w && win && !win.isFocused() && Notification.isSupported()) new Notification({ title: `Worker ${outcome === 'done' ? 'finished' : outcome}`, body: w.name }).show()
       })
     }
@@ -207,11 +243,12 @@ app.whenReady().then(async () => {
   void providers.refreshStoredModels()
   createWindow()
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+    if (!mainWindow()) createWindow()
   })
 })
 
 app.on('before-quit', () => {
+  globalShortcut.unregisterAll()
   jobs?.killAll()
   lspSvc?.dispose()
   void sandboxMgr?.dispose()

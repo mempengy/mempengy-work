@@ -31,6 +31,7 @@ interface Stored {
   activeVariants: Record<string, string>
   permissionMode: PermissionMode
   sandbox: SandboxConfig
+  computerUse: boolean
   searchProvider: SearchProviderId
   searxngUrl: string
   instructions: string
@@ -51,6 +52,7 @@ const DEFAULTS: Stored = {
   activeVariants: {},
   permissionMode: 'ask',
   sandbox: { enabled: true, network: false, registries: true },
+  computerUse: false,
   searchProvider: 'duckduckgo',
   searxngUrl: '',
   instructions: '',
@@ -163,6 +165,10 @@ export class Settings {
   get permissionMode() {
     return this.data.permissionMode
   }
+  get computerUse(): boolean {
+    return this.data.computerUse === true
+  }
+
   get sandbox(): SandboxConfig {
     return this.data.sandbox
   }
@@ -372,8 +378,12 @@ export class Settings {
         registries: typeof patch.sandbox.registries === 'boolean' ? patch.sandbox.registries : this.data.sandbox.registries
       }
     }
+    const computer = typeof patch.computerUse === 'boolean' && patch.computerUse !== this.data.computerUse
+    if (computer) this.data.computerUse = patch.computerUse!
     this.normalize()
     this.save()
+    // It changes which tools an agent is built with, so built agents are dropped.
+    if (computer) this.changed.emit()
     return this.public()
   }
 

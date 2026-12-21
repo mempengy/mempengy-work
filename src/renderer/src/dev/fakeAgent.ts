@@ -21,6 +21,9 @@ function deliver(threadId: string, item: Exclude<SessionItem, { kind: 'reset' }>
   onDelta({ threadId, seq: (seqs[threadId] = (seqs[threadId] ?? 0) + 1), at, item })
 }
 
+/** Chats whose `computer demo` is waiting to be allowed. */
+const computerWaiting = new Set<string>()
+
 function emit(threadId: string, event: AgentEvent) {
   deliver(threadId, { kind: 'event', event })
   if (event.type === 'run_end' || event.type === 'error') drain(threadId)
@@ -111,6 +114,18 @@ export function fakeSend(threadId: string, text: string) {
     ])
     return
   }
+  if (/\bcomputer demo\b/i.test(text)) {
+    computerWaiting.add(threadId)
+    const call = { id: 'c1', name: 'computer_look', args: { app: 'com.apple.calculator', window: 1 } }
+    script(threadId, [
+      [200, { type: 'run_start', threadId }],
+      ...stream('I need to look at Calculator. '),
+      [300, { type: 'tool_start', ns: [], call }],
+      [200, { type: 'interrupt', requests: [{ call, allowed: ['approve', 'edit', 'reject'] }] }],
+      [50, { type: 'run_end', threadId, reason: 'interrupted' }]
+    ])
+    return
+  }
   if (/\bask me\b/i.test(text)) {
     script(threadId, [
       [200, { type: 'run_start', threadId }],
@@ -146,6 +161,15 @@ export function fakeResume(threadId: string, decisions: Decision[]) {
   emit(threadId, { type: 'decision', decisions })
   const rejected = decisions.every((d) => d.type === 'reject')
   emit(threadId, { type: 'run_start', threadId })
+  if (computerWaiting.delete(threadId) && !rejected) {
+    const screen = '<svg xmlns="http://www.w3.org/2000/svg" width="230" height="300"><rect width="230" height="300" rx="14" fill="#2b2b2e"/><text x="212" y="70" text-anchor="end" font-size="40" fill="#fff">12</text></svg>'
+    script(threadId, [
+      [800, { type: 'tool_end', ns: [], id: 'c1', name: 'computer_look', output: 'Screenshot 230×300.', image: `data:image/svg+xml,${encodeURIComponent(screen)}` }],
+      ...stream('Calculator shows 12.'),
+      [200, { type: 'run_end', threadId, reason: 'done' }]
+    ])
+    return
+  }
   const cmd = (decisions[0] as any)?.args?.command ?? 'python scripts/scrape.py --out research/vendors.csv'
   script(threadId, rejected
     ? [...stream("Understood, I won't run it. I'll summarize with what I have. "), [200, { type: 'run_end', threadId, reason: 'done' }]]

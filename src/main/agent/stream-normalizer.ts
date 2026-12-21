@@ -166,7 +166,10 @@ export class StreamNormalizer {
   /** A tool finished. A visual that was shown without error also goes to the chat as its surface. */
   private onToolMessage(ns: string[], m: any) {
     const out = textOf(m.content)
-    this.o.emit({ type: 'tool_end', ns, ...this.origin(ns), id: m.tool_call_id, name: m.name, output: out, error: m.status === 'error' })
+    // A small copy of a computer screenshot, to show beside the call.
+    const thumbnail = m.name?.startsWith('computer_') ? m.artifact?.thumbnail : undefined
+    const image = typeof thumbnail === 'string' && thumbnail.startsWith('data:image/') ? { image: thumbnail } : {}
+    this.o.emit({ type: 'tool_end', ns, ...this.origin(ns), id: m.tool_call_id, name: m.name, output: out, error: m.status === 'error', ...image })
     const vis = this.visuals.get(m.tool_call_id)
     if (!vis) return
     this.visuals.delete(m.tool_call_id)

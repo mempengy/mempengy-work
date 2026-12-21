@@ -1,4 +1,4 @@
-import { ChevronDown, FileText, Globe, Loader2, PanelRight, Sparkles, SquareTerminal, TriangleAlert, Users, Wrench } from 'lucide-preact'
+import { ChevronDown, FileText, Globe, Loader2, Monitor, PanelRight, Sparkles, SquareTerminal, TriangleAlert, Users, Wrench } from 'lucide-preact'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { activityPeekItem, isItemLive, summarize, type GroupItem } from '@/groups'
 import { activeId } from '@/state'
@@ -25,6 +25,9 @@ export const host = (u: string) => {
   }
 }
 
+/** A readable name from a bundle id: com.apple.TextEdit is TextEdit. */
+export const appName = (bundleId: string) => humanize(bundleId.split('.').pop() ?? bundleId)
+
 /** [done, while running] wording per tool. {x} is a short, human subject (a file, a site, a title) when the call has one. */
 export const WORDS: Record<string, [string, string, ((a: (k: string) => string) => string)?]> = {
   bash: ['Ran a command', 'Running a command'],
@@ -38,6 +41,16 @@ export const WORDS: Record<string, [string, string, ((a: (k: string) => string) 
   grep: ['Searched in files', 'Searching in files'],
   task: ['Delegated a task', 'Delegating a task'],
   use_tools: ['Loaded more tools', 'Loading more tools'],
+  computer_list: ['Checked the open apps', 'Checking the open apps'],
+  computer_open_app: ['Opened {x}', 'Opening {x}', (a) => appName(a('app'))],
+  computer_look: ['Looked at {x}', 'Looking at {x}', (a) => appName(a('app'))],
+  computer_zoom: ['Zoomed in on {x}', 'Zooming in on {x}', (a) => appName(a('app'))],
+  computer_click: ['Clicked in {x}', 'Clicking in {x}', (a) => appName(a('app'))],
+  computer_drag: ['Dragged in {x}', 'Dragging in {x}', (a) => appName(a('app'))],
+  computer_scroll: ['Scrolled {x}', 'Scrolling {x}', (a) => appName(a('app'))],
+  computer_type: ['Typed into {x}', 'Typing into {x}', (a) => appName(a('app'))],
+  computer_key: ['Pressed a key in {x}', 'Pressing a key in {x}', (a) => appName(a('app'))],
+  computer_set_value: ['Filled in a field in {x}', 'Filling in a field in {x}', (a) => appName(a('app'))],
   browser_navigate: ['Opened {x}', 'Opening {x}', (a) => host(a('url'))],
   browser_snapshot: ['Looked at the page', 'Looking at the page'],
   browser_click: ['Clicked on the page', 'Clicking on the page'],
@@ -83,7 +96,7 @@ export const humanize = (name: string) => {
 /** Icon and plain-language label for a call. The raw payload is not part of it; it is shown on expand. */
 export function toolMeta(name: string, args: Record<string, unknown>, running = false) {
   const str = (k: string) => (typeof args[k] === 'string' ? (args[k] as string) : '')
-  const icon = name === 'execute' || name === 'bash' || name === 'bash_start' ? <SquareTerminal size={14} /> : name.startsWith('browser_') ? <Globe size={14} /> : name === 'task' ? <Users size={14} /> : ['read_file', 'write_file', 'edit_file', 'delete', 'ls', 'glob', 'grep'].includes(name) || name.startsWith('artifact_') ? <FileText size={14} /> : <Wrench size={14} />
+  const icon = name === 'execute' || name === 'bash' || name === 'bash_start' ? <SquareTerminal size={14} /> : name.startsWith('browser_') ? <Globe size={14} /> : name.startsWith('computer_') ? <Monitor size={14} /> : name === 'task' ? <Users size={14} /> : ['read_file', 'write_file', 'edit_file', 'delete', 'ls', 'glob', 'grep'].includes(name) || name.startsWith('artifact_') ? <FileText size={14} /> : <Wrench size={14} />
   const w = WORDS[name]
   if (!w) return { icon, label: humanize(name) }
   const x = w[2]?.(str) ?? ''
@@ -99,6 +112,12 @@ export function wants(name: string, args: Record<string, unknown>) {
   if (name === 'write_file') return `write ${f || 'a file'}`
   if (name === 'edit_file') return `edit ${f || 'a file'}`
   if (name === 'delete') return `delete ${f || 'a file'}`
+  if (name === 'computer_list') return 'see which apps and windows are open'
+  if (name.startsWith('computer_')) {
+    const app = appName(String(args.app ?? 'an app'))
+    const verb: Record<string, string> = { computer_open_app: 'open', computer_look: 'look at', computer_zoom: 'look at', computer_click: 'click in', computer_drag: 'drag in', computer_scroll: 'scroll', computer_type: 'type into', computer_key: 'press keys in', computer_set_value: 'fill in a field in' }
+    return `${verb[name] ?? 'use'} ${app}`
+  }
   return `use ${humanize(name).toLowerCase()}`
 }
 
@@ -107,6 +126,16 @@ export function toolInput(name: string, args: Record<string, unknown>) {
   if ((name === 'execute' || name === 'bash' || name === 'bash_start') && typeof args.command === 'string') return args.command
   const long = Object.entries(args).filter(([, v]) => v !== undefined && v !== '')
   return long.length ? JSON.stringify(Object.fromEntries(long), null, 2) : ''
+}
+
+/** What a computer tool saw, small; a click makes it larger. */
+function Screenshot({ src, label }: { src: string; label: string }) {
+  const [large, setLarge] = useState(false)
+  return (
+    <button type="button" class="ml-[22px] mt-1 block" aria-label={large ? 'Make screenshot smaller' : 'Make screenshot larger'} aria-pressed={large} onClick={() => setLarge((v) => !v)}>
+      <img src={src} alt={label} class={cn('rounded-md border object-contain', large ? 'max-h-[32rem]' : 'max-h-32')} />
+    </button>
+  )
 }
 
 /** A delegation to a sub-agent: one line in the conversation. Clicking it opens what the sub-agent did, in the right pane. */
@@ -197,6 +226,7 @@ export function ToolCard({ b, threadId }: { b: Extract<Block, { kind: 'tool' }>;
       {flowCard && <FlowLinkCard flowId={flowCard.id} title={flowCard.title} className="mt-1.5" />}
       {a2uiCard && <A2UILinkCard a2uiId={a2uiCard.id} title={a2uiCard.title} className="mt-1.5" />}
       {htmlCard && <HtmlLinkCard htmlId={htmlCard.id} title={htmlCard.title} className="mt-1.5" />}
+      {b.image && <Screenshot src={b.image} label={m.label} />}
       <Collapse open={open && hasBody}>
         {shell ? (
           <div class="ml-[11px] mt-1.5 max-h-80 select-text overflow-auto rounded-md border border-white/10 bg-[oklch(0.20_0.006_60)] px-3.5 py-2.5 font-mono text-xs leading-5 text-zinc-200 shadow-card">
@@ -262,6 +292,8 @@ export function ActivityGroup({ items, active = false, threadId }: { items: Grou
     return { live: !!cur, current: cur, peekItem: activityPeekItem(items), hasTools: tools, failed: err, summary: summarize(items) }
   }, [items])
   const stayOpen = live || active
+  // While the computer is in use, the newest look stays in view even with the list closed.
+  const latest = stayOpen ? [...items].reverse().find((i) => i.kind === 'tool' && !!i.image) : undefined
   const [open, setOpen] = useState(false)
   const listRef = useRef<HTMLDivElement>(null)
   const [fade, setFade] = useState({ top: false, bottom: false })
@@ -335,6 +367,7 @@ export function ActivityGroup({ items, active = false, threadId }: { items: Grou
         {!working && failed && <TriangleAlert size={13} class="text-danger" />}
         <ChevronDown size={12} class={cn('shrink-0 transition-transform duration-300 ease-[var(--ease)]', !open && '-rotate-90')} />
       </button>
+      {!open && latest?.kind === 'tool' && latest.image && <Screenshot src={latest.image} label={toolMeta(latest.name, latest.args).label} />}
       <Collapse open={open}>
         <div class="relative ml-[11px] mt-0.5 border-l">
           <div ref={listRef} onScroll={updateFade} class="activity-nested scroll-y flex max-h-96 flex-col pl-2">

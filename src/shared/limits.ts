@@ -53,6 +53,17 @@ export const LIMITS: Record<string, Limits> = {
   worker_status: free(),
   bash_output: polls(),
   bash_status: polls(),
+  // Other apps: looking again is normal, and an old look can be had again
+  computer_list: polls(),
+  computer_look: polls(),
+  computer_zoom: polls(),
+  computer_open_app: free(),
+  computer_click: free(),
+  computer_drag: free(),
+  computer_scroll: free(),
+  computer_type: free(),
+  computer_key: free(),
+  computer_set_value: free(),
   // Documents, artifacts and Office files
   artifact_read: reads(),
   artifact_list: reads(),
