@@ -28,7 +28,7 @@ export type AgentEvent =
 /** One file a turn changed. Line counts are null for a binary file. */
 export interface ChangedFile { path: string; status: 'A' | 'M' | 'D'; additions: number | null; deletions: number | null }
 /** What a turn did to the workspace. `start` and `end` name the snapshots the diff of a file is read from. */
-export interface TurnChanges { files: ChangedFile[]; additions: number; deletions: number; truncated: boolean; start: string; end: string }
+export interface TurnChanges { /** A file of an added folder has an absolute path and its own snapshots. */ files: (ChangedFile & { start?: string; end?: string })[]; additions: number; deletions: number; truncated: boolean; start: string; end: string }
 
 export interface AskQuestion {
   question: string
@@ -80,6 +80,12 @@ export interface SandboxConfig {
 export interface RunOptions {
   threadId: string
   workspace: string
+  /** The project's added folders that exist now, as absolute paths. */
+  folders?: string[]
+  /** The added folders may be read but not changed (a background worker). */
+  readOnlyFolders?: boolean
+  /** Added folders that could not be found, so the agent can say so. */
+  missingFolders?: string[]
   /** Instructions of the chat's project, added to the system prompt. */
   instructions?: string
   model: string // "provider:model", resolved with initChatModel

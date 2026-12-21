@@ -324,9 +324,9 @@ export async function deleteWorkspace(id: string) {
   if (activeId.value) await selectThread(activeId.value, false)
 }
 
-export async function createProject(workspaceId: string, name: string, instructions = '', folderPath: string | null = null, mode: ThreadMode = appMode.value) {
+export async function createProject(workspaceId: string, name: string, instructions = '', folderPath: string | null = null, mode: ThreadMode = appMode.value, extraFolders: string[] = []) {
   const prev = new Set(rawTree.projects.map((p) => p.id))
-  const tree = await guarded(api.projects.create(workspaceId, name, instructions, folderPath, mode))
+  const tree = await guarded(api.projects.create(workspaceId, name, instructions, folderPath, mode, extraFolders))
   if (!tree) return undefined
   syncWorkspaceSelection(tree)
   return tree.projects.find((p) => !prev.has(p.id) && p.workspaceId === workspaceId && p.mode === mode && p.folderPath === folderPath)
@@ -334,12 +334,13 @@ export async function createProject(workspaceId: string, name: string, instructi
 
 export async function updateProject(id: string, patch: ProjectPatch) {
   const tree = await guarded(api.projects.update(id, patch))
-  if (!tree) return
+  if (!tree) return false
   syncWorkspaceSelection(tree)
   if (activeProject()?.id === id) {
     const r = await guarded(api.projects.activate(id))
     if (r) settings.value = r
   }
+  return true
 }
 
 export async function deleteProject(id: string) {

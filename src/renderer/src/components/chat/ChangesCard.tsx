@@ -1,6 +1,6 @@
 import { FileCode } from 'lucide-preact'
 import { useState } from 'preact/hooks'
-import { activeId } from '@/state'
+import { activeId, shortPath } from '@/state'
 import { setPane } from '@/layout'
 import { openTab } from '@/tabs'
 import type { Block } from '../../../../shared/transcript'
@@ -30,9 +30,9 @@ export function ChangesCard({ b, threadId: given }: { b: Extract<Block, { kind: 
   const threadId = given ?? activeId.value ?? undefined
   const [all, setAll] = useState(false)
   const files = all ? b.files : b.files.slice(0, SHOWN)
-  const show = (path: string) => {
+  const show = ({ path, start = b.start, end = b.end }: (typeof b.files)[number]) => {
     if (!threadId) return
-    openTab(threadId, { kind: 'diff', id: `${b.start}:${b.end}:${path}`, start: b.start, end: b.end, path })
+    openTab(threadId, { kind: 'diff', id: `${start}:${end}:${path}`, start, end, path })
     setPane(threadId, true)
   }
   return (
@@ -50,9 +50,9 @@ export function ChangesCard({ b, threadId: given }: { b: Extract<Block, { kind: 
       <div class="py-1">
         {files.map((f) => (
           <div key={f.path}>
-            <button class="flex w-full items-center gap-2.5 px-4 py-1.5 text-left transition-colors hover:bg-accent/60" onClick={() => show(f.path)}>
+            <button class="flex w-full items-center gap-2.5 px-4 py-1.5 text-left transition-colors hover:bg-accent/60" title={f.path} onClick={() => show(f)}>
               <FileCode size={13} class="shrink-0 text-muted-foreground" />
-              <span class="min-w-0 flex-1 truncate">{f.path}</span>
+              <span class="min-w-0 flex-1 truncate">{shortPath(f.path)}</span>
               <Bar additions={f.additions} deletions={f.deletions} />
             </button>
           </div>

@@ -9,6 +9,9 @@ import type { JobManager } from './jobs'
 import type { ProjectStore } from './projects'
 import type { SessionStore } from './sessions'
 import type { SnapshotStore } from './snapshots'
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { turnsByFolder } from './snapshots'
 
 export interface ThreadDeps {
   threads: Pick<ThreadStore, 'get' | 'userRow' | 'truncateFromItem' | 'clone' | 'delete' | 'markSideChat' | 'sideChats' | 'turnsFrom'>
@@ -64,9 +67,26 @@ export class ThreadService {
   /** The files a rewind to this message would put back: only those the chat changed from there on. */
   async rewindPreview(id: string, userIndex: number): Promise<RewindPreview> {
     const turns = this.d.threads.turnsFrom(id, userIndex)
-    if (!turns[0]?.start) return { recorded: false, files: [] }
-    const files = await this.d.snapshots.preview(this.d.projects.rootOf(id), turns)
-    return { recorded: true, files: files.map((f) => ({ path: f.path, status: f.status })) }
+    if (!turns[0]?.start && !Object.keys(turns[0]?.folders ?? {}).length) return { recorded: false, files: [] }
+    const main = this.d.projects.rootOf(id)
+    const files: RewindPreview['files'] = []
+    const skipped: string[] = []
+    for (const [folder, list] of turnsByFolder(main, turns)) {
+      if (folder !== main && !existsSync(folder)) {
+        skipped.push(folder)
+        continue
+      }
+      for (const f of await this.d.snapshots.preview(folder, list)) files.push({ path: folder === main ? f.path : join(folder, f.path), status: f.status })
+    }
+    return { recorded: true, files, ...(skipped.length ? { skipped } : {}) }
+  }
+
+  /** Puts back, folder by folder, what the chat changed from this message on. A folder that no longer exists is left out. */
+  private async restoreFiles(id: string, userIndex: number) {
+    const main = this.d.projects.rootOf(id)
+    for (const [folder, list] of turnsByFolder(main, this.d.threads.turnsFrom(id, userIndex))) {
+      if (folder === main || existsSync(folder)) await this.d.snapshots.revert(folder, list)
+    }
   }
 
   /** Goes back to just before the given user message, which is returned for editing. With `restoreFiles`, the files the chat changed since are put back too. */
@@ -76,7 +96,7 @@ export class ThreadService {
     const cut = this.cutAt(id, userIndex, { missing: 'Message not found.', noCheckpoint: 'This older message does not have a saved checkpoint to rewind to.' })
     const row = cut.row!
     // Files first: if they cannot be put back, nothing else has changed yet.
-    if (restoreFiles) await this.d.snapshots.revert(this.d.projects.rootOf(id), threads.turnsFrom(id, userIndex))
+    if (restoreFiles) await this.restoreFiles(id, userIndex)
     await agent.rewindTo(id, cut.upToCheckpointId ?? null)
     threads.truncateFromItem(id, row.id)
     sessions.rewound(id)

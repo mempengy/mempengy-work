@@ -497,7 +497,12 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
                       <button class="flex items-center gap-1.5 rounded-full border bg-card px-3 py-1 text-xs text-foreground shadow-card transition-colors hover:bg-accent">
                         <Folder size={12} class={cn(p?.folderPath || pendingFolder ? 'text-primary' : 'text-muted-foreground')} />
                         <span class="max-w-[220px] truncate font-medium">{p ? p.name : pendingFolder ? `${baseName(pendingFolder)} · new project` : appMode.value === 'code' ? 'Choose a project folder' : 'No project'}</span>
-                        {p?.folderPath && baseName(p.folderPath) !== p.name && <span class="text-muted-foreground">({baseName(p.folderPath)})</span>}
+                        {p?.folderPath && (baseName(p.folderPath) !== p.name || p.extraFolders.length > 0) && (
+                          <span class="text-muted-foreground">
+                            ({baseName(p.folderPath)}
+                            {p.extraFolders.length > 0 && ` +${p.extraFolders.length}`})
+                          </span>
+                        )}
                         <ChevronDown size={12} class="text-muted-foreground" />
                       </button>
                     </MenuTrigger>

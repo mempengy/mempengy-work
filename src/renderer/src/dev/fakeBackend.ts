@@ -64,8 +64,8 @@ const fakeOfficeBytes = new Map<number, Uint8Array>()
 let fakeTree: WorkspaceTree = {
   workspaces: [{ id: 'ws-personal', name: 'Personal', createdAt: Date.now() - 86_400_000 }],
   projects: [
-    { id: 'proj-demo', workspaceId: 'ws-personal', name: 'pengy-harness', instructions: '', folderPath: '/Users/demo/pengy-harness', mode: 'code', allowedCommands: ['npm test'], createdAt: Date.now() - 86_400_000 },
-    { id: 'proj-notes', workspaceId: 'ws-personal', name: 'Research notes', instructions: 'Keep summaries concise.', folderPath: null, mode: 'work', allowedCommands: [], createdAt: Date.now() - 43_200_000 }
+    { id: 'proj-demo', workspaceId: 'ws-personal', name: 'pengy-harness', instructions: '', folderPath: '/Users/demo/pengy-harness', extraFolders: ['/Users/demo/design-system'], mode: 'code', allowedCommands: ['npm test'], createdAt: Date.now() - 86_400_000 },
+    { id: 'proj-notes', workspaceId: 'ws-personal', name: 'Research notes', instructions: 'Keep summaries concise.', folderPath: null, extraFolders: [], mode: 'work', allowedCommands: [], createdAt: Date.now() - 43_200_000 }
   ]
 }
 let fakeThreads: ThreadRow[] = mockThreads.map((t, i) => ({ id: t.id, title: t.title, workspace: fakeSettings.workspace, workspaceId: 'ws-personal', projectId: /refactor|fix|test/i.test(t.title) ? 'proj-demo' : i === 0 ? 'proj-notes' : null, model: fakeSettings.activeModel, mode: (/refactor|fix|test/i.test(t.title) ? 'code' : 'work') as ThreadMode, plan: false, permission: null, updatedAt: Date.now() - i * 3_600_000 }))
@@ -280,7 +280,8 @@ export async function fake(ch: Channel, args: unknown[]): Promise<any> {
       fakeTree = { workspaces: fakeTree.workspaces.filter((w) => w.id !== args[0]), projects: fakeTree.projects.filter((p) => p.workspaceId !== args[0]) }
       return { workspaces: [...fakeTree.workspaces], projects: [...fakeTree.projects] }
     }
-    case 'projects:create': { const [wsId, name, instructions, folderPath, pmode] = args as [string, string, string?, string?, ThreadMode?]; const p: ProjectInfo = { id: crypto.randomUUID(), workspaceId: wsId, name: (name || 'Project').trim() || 'Project', instructions: instructions ?? '', folderPath: folderPath || null, mode: pmode ?? 'work', allowedCommands: [], createdAt: Date.now() }; fakeTree = { ...fakeTree, projects: [...fakeTree.projects, p] }; return { workspaces: [...fakeTree.workspaces], projects: [...fakeTree.projects] } }
+    case 'projects:create': { const [wsId, name, instructions, folderPath, pmode, extra] = args as [string, string, string?, string?, ThreadMode?, string[]?]; const p: ProjectInfo = { id: crypto.randomUUID(), workspaceId: wsId, name: (name || 'Project').trim() || 'Project', instructions: instructions ?? '', folderPath: folderPath || null, extraFolders: extra ?? [], mode: pmode ?? 'work', allowedCommands: [], createdAt: Date.now() }; fakeTree = { ...fakeTree, projects: [...fakeTree.projects, p] }; return { workspaces: [...fakeTree.workspaces], projects: [...fakeTree.projects] } }
+    case 'projects:missingFolders': return []
     case 'projects:update': { const [id, patch] = args as [string, ProjectPatch]; fakeTree = { ...fakeTree, projects: fakeTree.projects.map((p) => (p.id === id ? { ...p, ...patch, folderPath: patch.folderPath !== undefined ? patch.folderPath || null : p.folderPath } : p)) }; if (patch.workspaceId) fakeThreads = fakeThreads.map((t) => (t.projectId === id ? { ...t, workspaceId: patch.workspaceId! } : t)); return { workspaces: [...fakeTree.workspaces], projects: [...fakeTree.projects] } }
     case 'projects:delete': fakeThreads = fakeThreads.map((t) => (t.projectId === args[0] ? { ...t, projectId: null } : t)); fakeTree = { ...fakeTree, projects: fakeTree.projects.filter((p) => p.id !== args[0]) }; return { workspaces: [...fakeTree.workspaces], projects: [...fakeTree.projects] }
     case 'projects:pickFolder': return '/Users/demo/new-project'

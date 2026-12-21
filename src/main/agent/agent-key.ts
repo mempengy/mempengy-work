@@ -8,6 +8,8 @@ import type { SandboxConfig, PermissionMode, ThreadMode } from '../../shared/eve
  */
 export interface AgentInputs {
   workspace: string
+  folders?: string[]
+  readOnlyFolders?: boolean
   model: string
   /** The models chosen for helpers (explore, research, quick), "" for the chat's own. */
   helpers: string[]
@@ -25,6 +27,6 @@ export interface AgentInputs {
 }
 
 export function agentKey(i: AgentInputs): string {
-  const stable = [i.workspace, i.model, i.helpers, i.variant, !!i.vision, i.contextLimit, i.permission, i.mode, !!i.sandbox.enabled, !!i.sandbox.network, !!i.sandbox.registries, i.externalTools, i.instructions, i.skillSources]
+  const stable = [i.workspace, i.model, i.helpers, i.variant, !!i.vision, i.contextLimit, i.permission, i.mode, !!i.sandbox.enabled, !!i.sandbox.network, !!i.sandbox.registries, i.externalTools, i.instructions, i.skillSources, i.folders ?? [], !!i.readOnlyFolders]
   return createHash('sha256').update(JSON.stringify(stable)).digest('hex')
 }

@@ -1,0 +1,91 @@
+import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { CompositeBackend } from 'deepagents'
+import { GuardedFilesystemBackend } from '../../src/main/agent/guarded-backend'
+import { inFolders } from '../../src/main/agent/doc-tools'
+import { rootFor } from '../../src/main/agent/roots'
+import { ThreadStore } from '../../src/main/db'
+import { ProjectStore } from '../../src/main/projects'
+import { buildSeatbeltProfile } from '../../src/main/sandbox/seatbelt'
+import { SnapshotStore, turnsByFolder } from '../../src/main/snapshots'
+
+const setup = () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'folders-')))
+  const make = (name: string) => (mkdirSync(join(dir, name), { recursive: true }), join(dir, name))
+  return { dir, make, web: make('web'), api: make('api'), data: make('data') }
+}
+
+test('a project keeps added folders, and refuses ones that overlap or are private', () => {
+  const { dir, make, web, api, data } = setup()
+  const threads = new ThreadStore(join(dir, 'a.db'))
+  const projects = new ProjectStore(threads.db, data)
+  const ws = projects.tree().workspaces[0].id
+  const p = projects.createProject(ws, 'Shop', '', web, 'code', [api, api])
+  assert.deepEqual(projects.getProject(p.id)!.extraFolders, [api])
+  assert.throws(() => projects.updateProject(p.id, { extraFolders: [make('web/inner')] }), /overlaps/)
+  assert.throws(() => projects.updateProject(p.id, { extraFolders: [dir] }), /overlaps/)
+  assert.throws(() => projects.updateProject(p.id, { extraFolders: [join(data)] }), /cannot be added/)
+  assert.throws(() => projects.updateProject(p.id, { extraFolders: [join(dir, 'nope')] }), /not a folder/)
+  symlinkSync(web, join(dir, 'alias'))
+  assert.throws(() => projects.updateProject(p.id, { extraFolders: [join(dir, 'alias')] }), /overlaps/)
+  // "Set as main" swaps the two.
+  projects.updateProject(p.id, { folderPath: api, extraFolders: [web] })
+  assert.equal(projects.getProject(p.id)!.folderPath, api)
+  const t = threads.create(null, 'm', 'x', p.id, null, ws, 'code')
+  assert.deepEqual(projects.foldersOf(t.id), { folders: [web], missing: [], readOnly: false })
+})
+
+test('relative and virtual paths stay in the main folder; absolute ones reach their added folder and no further', () => {
+  const { web, api, dir } = setup()
+  assert.deepEqual(rootFor(web, [api], '/src/a.ts'), { root: web, path: '/src/a.ts', added: false })
+  assert.deepEqual(rootFor(web, [api], `${api}/src/a.ts`), { root: api, path: 'src/a.ts', added: true })
+  assert.equal(rootFor(web, [api], `${api}-other/a.ts`).added, false)
+  assert.equal(rootFor(web, [api], `${api}/../web/a.ts`).added, false)
+  const cfg = { configurable: { workspace: web, folders: [api] } }
+  assert.equal(inFolders(cfg, `${api}/a.txt`, true), join(api, 'a.txt'))
+  symlinkSync(dir, join(api, 'out'))
+  assert.throws(() => inFolders(cfg, `${api}/out/x`), /outside/)
+  assert.throws(() => inFolders({ configurable: { ...cfg.configurable, readOnlyFolders: true } }, `${api}/a.txt`, true), /read-only/)
+})
+
+test('the file tools read and write an added folder by its absolute path, never its .git', async () => {
+  const { web, api } = setup()
+  writeFileSync(join(web, 'w.txt'), 'web')
+  const files = new CompositeBackend(new GuardedFilesystemBackend({ rootDir: web, virtualMode: true }), {
+    [`${api}/`]: new GuardedFilesystemBackend({ rootDir: api, virtualMode: true })
+  })
+  await files.write(`${api}/a.txt`, 'from the agent')
+  assert.equal(readFileSync(join(api, 'a.txt'), 'utf8'), 'from the agent')
+  assert.match(JSON.stringify(await files.read(`${api}/a.txt`)), /from the agent/)
+  assert.ok((await files.write(`${api}/.git/config`, 'x')).error)
+  assert.match(JSON.stringify(await files.grep('agent', '/')), new RegExp(`${api}/a.txt`))
+  assert.match(JSON.stringify(await files.ls(api)), new RegExp(`${api}/a.txt`))
+})
+
+test('the sandbox lets commands write to added folders but not to their git data', () => {
+  const { web, api, dir } = setup()
+  const profile = buildSeatbeltProfile({ workspace: web, folders: [api], network: false, denyReadPaths: [] }, dir)
+  assert.ok(profile.includes(`(allow file-write* (subpath "${api}"))`))
+  assert.ok(profile.includes(`(deny file-write* (subpath "${api}/.git"))`))
+})
+
+test('rewind history is split by folder, and follows the folder a turn recorded', async () => {
+  const { dir, web, api } = setup()
+  const snaps = new SnapshotStore(join(dir, 'snaps'))
+  writeFileSync(join(api, 'a.txt'), 'before')
+  const start = (await snaps.track(api))!
+  writeFileSync(join(api, 'a.txt'), 'after')
+  const end = (await snaps.track(api))!
+  const turns = turnsByFolder(web, [
+    { start: null, end: null },
+    { start: 'm', end: 'm', root: api, folders: { [web]: { start: null, end: null } } },
+    { start: null, end: null, folders: { [api]: { start, end } } }
+  ])
+  assert.equal(turns.get(web)!.length, 3)
+  assert.equal(turns.get(api)!.length, 2)
+  await snaps.revert(api, [{ start, end }])
+  assert.equal(readFileSync(join(api, 'a.txt'), 'utf8'), 'before')
+})

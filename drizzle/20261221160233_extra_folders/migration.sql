@@ -1,0 +1,1 @@
+ALTER TABLE `projects` ADD `extra_folders` text DEFAULT '[]' NOT NULL;

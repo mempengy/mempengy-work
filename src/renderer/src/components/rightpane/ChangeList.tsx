@@ -4,6 +4,7 @@ import type { FileChange } from '../../../../shared/ipc'
 import { lineDelta } from '../../../../shared/line-diff'
 import { cn } from '@/lib/utils'
 import { DiffView } from './DiffView'
+import { shortPath } from '@/state'
 
 /** `+12 −3`, the lines a change adds and removes. */
 export function Delta({ added, removed }: { added: number; removed: number }) {
@@ -33,7 +34,7 @@ export function ChangeList({ title, changes, empty, openAll, tall }: { title?: s
           <div key={c.path}>
             <button class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent" aria-expanded={shown} onClick={() => setOpen(open === c.path ? null : c.path)}>
               <ChevronRight size={12} class={cn('text-muted-foreground transition-transform', shown && 'rotate-90')} />
-              <span class="flex-1 truncate" title={c.path}>{c.path}</span>
+              <span class="flex-1 truncate" title={c.path}>{shortPath(c.path)}</span>
               <Delta {...d} />
               <span class={cn('w-3 text-center font-mono text-[11px]', c.status === 'A' ? 'text-success' : c.status === 'D' ? 'text-destructive' : 'text-warning')}>{c.status}</span>
             </button>

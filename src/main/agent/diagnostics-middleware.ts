@@ -2,6 +2,7 @@ import { createMiddleware, ToolMessage } from 'langchain'
 import { describeDiagnostics, diagnosticsPlan } from '../diagnostics'
 import { scrubbedEnv, type ExecResult, type SandboxSettings } from '../sandbox'
 import { inWorkspace, relativeTo } from './workspace-path'
+import { foldersOf, rootFor } from './roots'
 
 const EDIT_TOOLS = new Set(['write_file', 'edit_file', 'multi_edit'])
 const TIMEOUT_SEC = 25
@@ -33,13 +34,16 @@ export function diagnosticsMiddleware(deps: DiagnosticsDeps) {
         if (!EDIT_TOOLS.has(name) || !(result instanceof ToolMessage) || result.status === 'error') return result
         const content = textOf(result.content)
         if (/^Error/i.test(content)) return result
-        const cfg = (request.runtime as { configurable?: { workspace?: string; thread_id?: unknown } } | undefined)?.configurable
-        const workspace = cfg?.workspace
+        const cfg = (request.runtime as { configurable?: { workspace?: string; folders?: string[]; readOnlyFolders?: boolean; thread_id?: unknown } } | undefined)?.configurable
         const given = (request.toolCall.args as { file_path?: string; path?: string } | undefined)?.file_path ?? (request.toolCall.args as { path?: string } | undefined)?.path
-        if (!workspace || !given || slow.has(workspace) || !deps.allowed(cfg?.thread_id ? String(cfg.thread_id) : undefined)) return result
+        if (!cfg?.workspace || !given) return result
+        // The check runs in whichever folder holds the edited file.
+        const at = rootFor(cfg.workspace, foldersOf({ configurable: cfg }), given)
+        const workspace = at.root
+        if (slow.has(workspace) || !deps.allowed(cfg?.thread_id ? String(cfg.thread_id) : undefined)) return result
         const settings = deps.getSandboxSettings()
         if (!settings.enabled) return result
-        const rel = relativeTo(workspace, inWorkspace(workspace, given))
+        const rel = relativeTo(workspace, inWorkspace(workspace, at.path))
         const plan = diagnosticsPlan(workspace, rel)
         if (!plan) return result
         const key = `${workspace}\0${plan.command}`
@@ -47,7 +51,7 @@ export function diagnosticsMiddleware(deps: DiagnosticsDeps) {
         if (!run) {
           const started = Date.now()
           run = deps.sandboxManager
-            .execute({ command: plan.command, cwd: workspace, env: scrubbedEnv(), timeoutSec: TIMEOUT_SEC }, workspace, settings, {})
+            .execute({ command: plan.command, cwd: workspace, env: scrubbedEnv(), timeoutSec: TIMEOUT_SEC }, workspace, settings, { folders: cfg.readOnlyFolders ? [] : [...(cfg.folders ?? [])] })
             .then((res) => {
               if (Date.now() - started > SLOW_MS || res.exitCode === null) slow.add(workspace)
               return res

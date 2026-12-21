@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { noteFile, staleMessage } from './file-stamps'
 import { notFoundHint } from './edit-hints'
 import { inWorkspace } from './workspace-path'
+import { assertWritable, foldersOf, rootFor } from './roots'
 
 const EditSchema = z.object({
   old_string: z.string().describe('Exact text to replace, including whitespace. Must match once unless replace_all is true.'),
@@ -41,7 +42,9 @@ export function editTools() {
         const workspace = cfg?.configurable?.workspace
         if (!workspace) return 'Error: This chat has no working folder.'
         try {
-          const abs = inWorkspace(workspace, input.path)
+          const at = rootFor(workspace, foldersOf(cfg), input.path)
+          assertWritable(cfg, at.added)
+          const abs = inWorkspace(at.root, at.path)
           if (!statSync(abs).isFile()) return `Error: '${input.path}' is not a file.`
           const thread = String(cfg?.configurable?.thread_id ?? '')
           const stale = staleMessage(abs, input.path, thread)

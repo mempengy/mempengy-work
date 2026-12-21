@@ -36,12 +36,13 @@ export const threadsHandlers = ({ settings, threads, attachments, projects, thre
     'workspaces:create': (_e, name) => (projects.createWorkspace(name), projects.tree()),
     'workspaces:rename': (_e, id, name) => (projects.renameWorkspace(id, name), projects.tree()),
     'workspaces:delete': (_e, id) => (projects.deleteWorkspace(id), projects.tree()),
-    'projects:create': (_e, workspaceId, name, instructions, folderPath, mode) => (projects.createProject(workspaceId, name, instructions, folderPath, mode === 'code' ? 'code' : 'work'), projects.tree()),
+    'projects:missingFolders': (_e, id) => projects.missingFolders(id),
+    'projects:create': (_e, workspaceId, name, instructions, folderPath, mode, extraFolders) => (projects.createProject(workspaceId, name, instructions, folderPath, mode === 'code' ? 'code' : 'work', extraFolders), projects.tree()),
     'projects:update': (_e, id, patch) => (projects.updateProject(id, patch), projects.tree()),
     'projects:delete': (_e, id) => (projects.deleteProject(id), projects.tree()),
     'projects:pickFolder': async (e) => {
       const win = BrowserWindow.fromWebContents(e.sender)
-      const opts = { title: 'Link a folder to this project', properties: ['openDirectory', 'createDirectory'] as ('openDirectory' | 'createDirectory')[] }
+      const opts = { title: 'Add a folder to this project', properties: ['openDirectory', 'createDirectory'] as ('openDirectory' | 'createDirectory')[] }
       const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
       return r.canceled || !r.filePaths[0] ? null : r.filePaths[0]
     },

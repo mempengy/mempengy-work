@@ -4,6 +4,7 @@ import { chatNetworkAllowed } from './chat-network'
 import { withPipefail } from '../sandbox/pipefail'
 import { scrubbedEnv, type BlockedHint, type SandboxManager, type SandboxSettings } from '../sandbox'
 import { shapeShellOutput } from '../sandbox/local'
+import { writableFoldersOf } from './roots'
 
 export const BASH_MAX_CHARS = 30_000
 
@@ -64,7 +65,7 @@ export function shellTools(deps: ShellToolDeps) {
           { command: withPipefail(args.command), cwd, env: scrubbedEnv(), timeoutSec: Math.min(Math.max(Math.round(input.timeout_sec ?? 60), 1), MAX_TIMEOUT_SEC) },
           cwd,
           sandbox,
-          { network: args.network, unsandboxed: args.unsandboxed }
+          { network: args.network, unsandboxed: args.unsandboxed, folders: writableFoldersOf(cfg) }
         )
         const shaped = shapeShellOutput(result.output, BASH_MAX_CHARS)
         const parts = [shaped.text]

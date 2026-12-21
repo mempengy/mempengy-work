@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { FileChange, FileNode } from '../shared/ipc'
+import { rootFor } from './agent/roots'
 
 const SKIP = new Set(['.git', 'node_modules', '.DS_Store', 'out', 'dist', '.venv', '__pycache__'])
 const MAX_NODES = 500
@@ -49,8 +50,9 @@ export class ChangeTracker {
   private before = new Map<string, Map<string, string | null>>()
 
   /** Call before a write_file/edit_file runs. Only the first snapshot per file counts. */
-  snapshot(threadId: string, root: string, path: string) {
-    const real = inWorkspace(root, path)
+  snapshot(threadId: string, root: string, path: string, folders: string[] = []) {
+    const at = rootFor(root, folders, path)
+    const real = inWorkspace(at.root, at.path)
     if (!real) return
     const m = this.before.get(threadId) ?? new Map()
     this.before.set(threadId, m)
@@ -62,7 +64,7 @@ export class ChangeTracker {
     for (const [real, before] of this.before.get(threadId) ?? []) {
       const after = read(real)
       if (after === null || after === before) continue
-      out.push({ path: relative(root, real), status: before === null ? 'A' : 'M', before: before ?? '', after })
+      out.push({ path: real.startsWith(root + sep) ? relative(root, real) : real, status: before === null ? 'A' : 'M', before: before ?? '', after })
     }
     return out
   }

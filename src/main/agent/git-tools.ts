@@ -3,6 +3,7 @@ import { tool } from 'langchain'
 import { z } from 'zod'
 import { scrubbedEnv } from '../sandbox'
 import { inWorkspace, relativeTo } from './workspace-path'
+import { assertWritable, foldersOf, rootFor } from './roots'
 
 const TIMEOUT_MS = 20_000
 const MAX_CHARS = 30_000
@@ -54,17 +55,31 @@ const rev = z
   .max(200)
   .refine((s) => !s.startsWith('-') && !/[\s\0]/.test(s), 'Not a valid revision.')
 
+/** The repository a call is about: `folder` if given, else the added folder its path points into, else the main folder. */
+function repoOf(cfg: any, input: { folder?: string; path?: string; paths?: string[] }): string {
+  const main = cfg?.configurable?.workspace
+  if (!main) throw new Error('This chat has no working folder.')
+  const folders = foldersOf(cfg)
+  if (input?.folder) {
+    const at = rootFor(main, folders, input.folder)
+    if (at.added) return at.root
+    if (input.folder !== main) throw new Error(`${input.folder} is not one of the project's folders.`)
+    return main
+  }
+  return rootFor(main, folders, input?.path ?? input?.paths?.[0]).root
+}
+
+/** A path as the repository knows it: an added folder's absolute path becomes relative to it. */
+const inRepo = (cwd: string, p: string): string => relativeTo(cwd, inWorkspace(cwd, p === cwd || p.startsWith(cwd + '/') ? p.slice(cwd.length) || '.' : p))
+
+const folder = z.string().optional().describe('An added folder of the project, as its absolute path. Omit for the main folder.')
+
 /** Read-only git for code chats: status, diff, history and blame. Nothing here changes the repository. */
 export function gitTools(git = 'git') {
-  const root = (cfg: any): string => {
-    const workspace = cfg?.configurable?.workspace
-    if (!workspace) throw new Error('This chat has no working folder.')
-    return workspace
-  }
-  const pathArg = (workspace: string, p?: string) => (p ? relativeTo(workspace, inWorkspace(workspace, p)) : undefined)
+  const pathArg = (workspace: string, p?: string) => (p ? inRepo(workspace, p) : undefined)
   const guard = (fn: (input: any, workspace: string) => Promise<string>) => async (input: any, cfg: any): Promise<string> => {
     try {
-      return (await fn(input, root(cfg))) || '(no output)'
+      return (await fn(input, repoOf(cfg, input))) || '(no output)'
     } catch (e) {
       return `Error: ${e instanceof Error ? e.message : String(e)}`
     }
@@ -73,7 +88,7 @@ export function gitTools(git = 'git') {
     tool(guard((_i, cwd) => runGit(cwd, ['status', '--porcelain=v1', '--branch', '--untracked-files=normal'], git).then((o) => (o.startsWith('Error') ? o : `${o}\n(Lines: XY path. X is staged, Y is unstaged, ?? is untracked.)`))), {
       name: 'git_status',
       description: 'Show the current branch and which files are changed, staged or untracked in the project repository.',
-      schema: z.object({})
+      schema: z.object({ folder })
     }),
     tool(
       guard(async (i: { staged?: boolean; base?: string; path?: string; stat?: boolean }, cwd) => {
@@ -96,7 +111,7 @@ export function gitTools(git = 'git') {
       {
         name: 'git_diff',
         description: 'Show changes in the repository. By default the unstaged changes in the working tree; staged: true shows what is staged; base compares the working tree to a revision (e.g. "main" or "HEAD~3"); base "A..B" compares two revisions. Use stat: true for a summary and path to limit to one file or folder.',
-        schema: z.object({ staged: z.boolean().optional(), base: z.string().optional(), path: z.string().optional(), stat: z.boolean().optional() })
+        schema: z.object({ folder, staged: z.boolean().optional(), base: z.string().optional(), path: z.string().optional(), stat: z.boolean().optional() })
       }
     ),
     tool(
@@ -111,7 +126,7 @@ export function gitTools(git = 'git') {
       {
         name: 'git_log',
         description: 'Show recent commits, one per line (hash, date, author, subject). Filter by path, author or a message search; rev picks the branch or range to start from.',
-        schema: z.object({ limit: z.number().int().min(1).max(100).optional(), path: z.string().optional(), author: z.string().optional(), grep: z.string().optional(), rev: z.string().optional() })
+        schema: z.object({ folder, limit: z.number().int().min(1).max(100).optional(), path: z.string().optional(), author: z.string().optional(), grep: z.string().optional(), rev: z.string().optional() })
       }
     ),
     tool(
@@ -123,7 +138,7 @@ export function gitTools(git = 'git') {
       {
         name: 'git_show',
         description: 'Show one commit: its message and its changes. Use stat: true for just the list of files, and path to see the change to one file.',
-        schema: z.object({ rev: z.string(), path: z.string().optional(), stat: z.boolean().optional() })
+        schema: z.object({ folder, rev: z.string(), path: z.string().optional(), stat: z.boolean().optional() })
       }
     ),
     tool(
@@ -136,7 +151,7 @@ export function gitTools(git = 'git') {
       {
         name: 'git_blame',
         description: 'Show who last changed each line of a file, and in which commit. Give start (and end) to blame only a range of lines.',
-        schema: z.object({ path: z.string(), start: z.number().int().min(1).optional(), end: z.number().int().min(1).optional(), rev: z.string().optional() })
+        schema: z.object({ folder, path: z.string(), start: z.number().int().min(1).optional(), end: z.number().int().min(1).optional(), rev: z.string().optional() })
       }
     )
   ]
@@ -156,14 +171,11 @@ const branchName = z
  * Repository hooks stay off (see SAFE), so a hook cannot run code through these. They wait for approval in every mode but auto.
  */
 export function gitWriteTools(git = 'git') {
-  const root = (cfg: any): string => {
-    const workspace = cfg?.configurable?.workspace
-    if (!workspace) throw new Error('This chat has no working folder.')
-    return workspace
-  }
   const guard = (fn: (input: any, workspace: string) => Promise<string>) => async (input: any, cfg: any): Promise<string> => {
     try {
-      return (await fn(input, root(cfg))) || '(done)'
+      const cwd = repoOf(cfg, input)
+      assertWritable(cfg, cwd !== cfg.configurable.workspace)
+      return (await fn(input, cwd)) || '(done)'
     } catch (e) {
       return `Error: ${e instanceof Error ? e.message : String(e)}`
     }
@@ -171,14 +183,14 @@ export function gitWriteTools(git = 'git') {
   return [
     tool(
       guard(async (i: { paths: string[] }, cwd) => {
-        const paths = i.paths.map((p) => relativeTo(cwd, inWorkspace(cwd, p)))
+        const paths = i.paths.map((p) => inRepo(cwd, p))
         const out = await runGit(cwd, ['add', '--', ...paths], git)
         return out.startsWith('Error') ? out : `Staged: ${paths.join(', ')}\n${await runGit(cwd, ['status', '--porcelain=v1', '--branch'], git)}`
       }),
       {
         name: 'git_add',
         description: 'Stage files for the next commit. Give the paths of the files or folders to stage (use "." for everything under the project). Stage only what belongs in the commit; check git_status and git_diff first.',
-        schema: z.object({ paths: z.array(z.string().min(1)).min(1).max(100) })
+        schema: z.object({ folder, paths: z.array(z.string().min(1)).min(1).max(100) })
       }
     ),
     tool(
@@ -191,7 +203,7 @@ export function gitWriteTools(git = 'git') {
       {
         name: 'git_commit',
         description: 'Commit the staged changes with a message (all: true also includes changes to files git already tracks, but never new files). Write a short subject line, then a blank line and a body if the change needs explaining. Repository hooks do not run. Only commit when the user asked you to.',
-        schema: z.object({ message: z.string().min(1).max(5000), all: z.boolean().optional() })
+        schema: z.object({ folder, message: z.string().min(1).max(5000), all: z.boolean().optional() })
       }
     ),
     tool(
@@ -205,7 +217,7 @@ export function gitWriteTools(git = 'git') {
       {
         name: 'git_switch',
         description: 'Switch to an existing branch, or create a new one with create: true (from picks the starting point, default the current commit). Git refuses the switch if uncommitted changes would be overwritten; do not work around that, tell the user.',
-        schema: z.object({ branch: z.string(), create: z.boolean().optional(), from: z.string().optional() })
+        schema: z.object({ folder, branch: z.string(), create: z.boolean().optional(), from: z.string().optional() })
       }
     )
   ]

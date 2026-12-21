@@ -21,6 +21,8 @@ export const DEFAULT_SANDBOX_SETTINGS: SandboxSettings = {
 /** Resolved confinement policy for a single command invocation. */
 export interface SandboxPolicy {
   workspace: string
+  /** Added project folders: writable like the workspace, with their git data protected the same way. */
+  folders?: string[]
   network: boolean
   /** With `network` off: the port of the local proxy that is the only thing commands may connect to. */
   registryPort?: number

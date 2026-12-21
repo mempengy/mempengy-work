@@ -7,9 +7,9 @@ import type { OfficeLive } from '../office-live'
 import { THEMES } from './pptx'
 import type { Redo } from './pptx-replace'
 import { blankOffice, compact, createOffice, editDeck, explain, findIn, outlineOf, brandSchema, contactSheet, previewOf, readPart, redoSlide, replaceText, themeOfDeck, sheetSchema, slideSchema, textOf, type DeckSlide, firstSheet, withDocument, withReplica, writeCells, type Doc } from './office'
-import { inWorkspace } from './doc-tools'
+import { inFolders } from './doc-tools'
 import { seesImages } from '../../shared/vision'
-import { safe, threadOf, workspaceOf } from './tool-helpers'
+import { safe, threadOf, type ToolConfig } from './tool-helpers'
 
 const idArg = z.number().optional().describe('Artifact id from artifact_list. Needed when the chat has more than one artifact.')
 
@@ -78,14 +78,14 @@ export function officeTools(store: ArtifactStore, resourceThreadId: (threadId: s
   /**
    * Renders one slide again. An open editor cannot merge a rebuilt slide, so the file is stored and the pane reopens it.
    */
-  const replaceOne = async (t: string, id: number | undefined, slide: number, spec: DeckSlide, ws: string, redo: Redo) => {
+  const replaceOne = async (t: string, id: number | undefined, slide: number, spec: DeckSlide, cfg: ToolConfig, redo: Redo) => {
     // Saves what the user typed before the file is read.
     const open = await live?.begin(target(t, id).a.id)
     const { a, bytes } = target(t, id)
     if (a.format !== 'pptx') throw new Error('pptx_replace_slide works on PowerPoint files only.')
     try {
       const current = open?.seed && open.state ? (await withReplica(open.seed, open.state, () => null)).out : bytes
-      const r = await redoSlide(current, slide, spec, (p) => inWorkspace(ws, p), redo)
+      const r = await redoSlide(current, slide, spec, (p) => inFolders(cfg, p), redo)
       const text = await textOf(r.bytes, 'pptx')
       const now = store.get(t, a.id)
       if (!now || now.version !== a.version) throw new Error('The file changed while this edit was prepared. Read it again with office_outline and retry.')
@@ -112,13 +112,12 @@ export function officeTools(store: ArtifactStore, resourceThreadId: (threadId: s
       async ({ format, title, theme, brand, template, slides, sheets, replace }, cfg) => {
         try {
         const t = taskOf(cfg)
-        const ws = workspaceOf(cfg)
         // A title in use would swap out what the user may be editing. A file still blank (one the user just started) can be filled.
         const same = store.list(t).find((d) => d.kind === 'office' && d.format === format && d.title.toLowerCase() === title.trim().toLowerCase())
         if (same && !replace && store.get(t, same.id)?.markdown.trim() !== (await textOf(await blankOffice(format), format)).trim())
           throw new Error(`#${same.id} "${same.title}" already exists, so nothing was changed. Change it with ${format === 'xlsx' ? 'xlsx_write' : 'office_replace, pptx_edit or pptx_replace_slide'}. Pass replace: true only if the user asked you to start it over, or use another title for a separate file.`)
         const before = store.list(t).length
-        const { bytes, warnings } = await createOffice({ format, title, theme, brand, template, slides, sheets }, (p) => inWorkspace(ws, p))
+        const { bytes, warnings } = await createOffice({ format, title, theme, brand, template, slides, sheets }, (p) => inFolders(cfg, p))
         const a = store.createOffice(t, title, format, bytes, await textOf(bytes, format))
         const made = store.list(t).length > before
         const lint = warnings.length ? `\nLayout problems to fix (use pptx_replace_slide or pptx_edit):\n- ${warnings.slice(0, 16).join('\n- ')}` : ''
@@ -223,9 +222,8 @@ export function officeTools(store: ArtifactStore, resourceThreadId: (threadId: s
     ),
     tool(
       safe(async ({ artifact_id, edits }, cfg) => {
-        const ws = workspaceOf(cfg)
         const theme = await themeOfDeck(target(taskOf(cfg), artifact_id).bytes)
-        return change(taskOf(cfg), artifact_id, (doc) => [compact(editDeck(doc, edits, (p) => inWorkspace(ws, p), theme))])
+        return change(taskOf(cfg), artifact_id, (doc) => [compact(editDeck(doc, edits, (p) => inFolders(cfg, p), theme))])
       }),
       {
         name: 'pptx_edit',
@@ -241,7 +239,7 @@ export function officeTools(store: ArtifactStore, resourceThreadId: (threadId: s
       }
     ),
     tool(
-      safe(async ({ artifact_id, slide, spec, theme, brand, insert }, cfg) => replaceOne(taskOf(cfg), artifact_id, slide, spec, workspaceOf(cfg), { theme, brand, insert })),
+      safe(async ({ artifact_id, slide, spec, theme, brand, insert }, cfg) => replaceOne(taskOf(cfg), artifact_id, slide, spec, cfg, { theme, brand, insert })),
       {
         name: 'pptx_replace_slide',
         description:

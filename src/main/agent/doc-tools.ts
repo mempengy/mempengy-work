@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileS
 import { dirname, isAbsolute, relative, resolve } from 'node:path'
 import { extractText, kindOf, MAX_FILE, writeDocx, writeXlsx } from './documents'
 import { safe, workspaceOf as wsOf } from './tool-helpers'
+import { assertWritable, foldersOf, rootFor } from './roots'
 
 const MAX_CHARS = 60_000
 
@@ -23,12 +24,19 @@ export function inWorkspace(workspace: string, p: string): string {
   return abs
 }
 
+/** `inWorkspace` for a call: in the main folder or an added one. `write` refuses a folder the chat may only read. */
+export function inFolders(cfg: Parameters<typeof wsOf>[0], p: string, write = false): string {
+  const at = rootFor(wsOf(cfg), foldersOf(cfg), p)
+  if (write) assertWritable(cfg, at.added)
+  return inWorkspace(at.root, at.path)
+}
+
 /** Open PDF and Office files, and make Word and Excel files, inside the workspace. (PowerPoint decks are made as artifacts: see office-tools.) */
 export function documentTools() {
   return [
     tool(
       safe(async ({ path, offset }: { path: string; offset?: number }, cfg) => {
-        const abs = inWorkspace(wsOf(cfg), path)
+        const abs = inFolders(cfg, path)
         const kind = kindOf(abs)
         if (!kind) throw new Error('Supported files: .pdf, .docx, .xlsx, .pptx. Use read_file for text files.')
         if (!existsSync(abs)) throw new Error(`No file at ${path}.`)
@@ -46,7 +54,7 @@ export function documentTools() {
     ),
     tool(
       safe(async ({ path, markdown }: { path: string; markdown: string }, cfg) => {
-        const abs = inWorkspace(wsOf(cfg), path.endsWith('.docx') ? path : path + '.docx')
+        const abs = inFolders(cfg, path.endsWith('.docx') ? path : path + '.docx', true)
         mkdirSync(dirname(abs), { recursive: true })
         writeFileSync(abs, await writeDocx(markdown))
         return `Wrote ${relative(realpathSync(wsOf(cfg)), abs)} (${markdown.length} characters of content).`
@@ -59,7 +67,7 @@ export function documentTools() {
     ),
     tool(
       safe(async ({ path, sheets }: { path: string; sheets: { name: string; rows: (string | number | boolean | null)[][] }[] }, cfg) => {
-        const abs = inWorkspace(wsOf(cfg), path.endsWith('.xlsx') ? path : path + '.xlsx')
+        const abs = inFolders(cfg, path.endsWith('.xlsx') ? path : path + '.xlsx', true)
         mkdirSync(dirname(abs), { recursive: true })
         writeFileSync(abs, await writeXlsx(sheets))
         return `Wrote ${relative(realpathSync(wsOf(cfg)), abs)} with ${sheets.length} sheet${sheets.length === 1 ? '' : 's'}.`

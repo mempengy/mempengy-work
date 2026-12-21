@@ -4,6 +4,7 @@ import type { JobManager } from '../jobs'
 import { DEFAULT_SANDBOX_SETTINGS, type SandboxSettings } from '../sandbox'
 import { withChatNetwork } from './shell-tools'
 import { safe, threadOf } from './tool-helpers'
+import { writableFoldersOf } from './roots'
 
 const ago = (t: number) => `${Math.max(0, Math.round((Date.now() - t) / 1000))}s`
 const line = (j: { id: string; name: string; status: string; exitCode: number | null; startedAt: number; endedAt: number | null }) =>
@@ -36,7 +37,7 @@ export function jobTools(jobs: JobManager, rootOf: (threadId: string) => string 
       if (!cwd) throw new Error('This chat has no working folder.')
       const sandbox = policy.getSandboxSettings?.() ?? DEFAULT_SANDBOX_SETTINGS
       const a = withChatNetwork(t, sandbox, input)
-      const j = jobs.start(t, cwd, a.command, a.name, { sandbox, call: { network: a.network, unsandboxed: a.unsandboxed } })
+      const j = jobs.start(t, cwd, a.command, a.name, { sandbox, call: { network: a.network, unsandboxed: a.unsandboxed, folders: writableFoldersOf(cfg) } })
       return `Started job ${j.id}. It keeps running while you work; read it with bash_output and check it with bash_status.`
     }), {
       name: 'bash_start',

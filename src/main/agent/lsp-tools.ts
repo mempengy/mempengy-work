@@ -3,6 +3,8 @@ import { z } from 'zod'
 import type { LspService, Place } from '../lsp/service'
 import type { SearchService } from '../search'
 import { inWorkspace, relativeTo } from './workspace-path'
+import { foldersOf, rootFor } from './roots'
+import type { ToolConfig } from './tool-helpers'
 
 const errorText = (e: unknown) => `Error: ${e instanceof Error ? e.message : String(e)}`
 const SYMBOL_LIMIT = 80
@@ -14,6 +16,12 @@ const root = (cfg: any): string => {
   return w
 }
 
+/** The folder a call is about, from its path, and a note when the answer's paths are relative to an added folder. */
+const at = (cfg: ToolConfig, path?: string) => {
+  const found = rootFor(root(cfg), foldersOf(cfg), path)
+  return { root: found.root, path: path ? found.path : undefined, note: found.added ? `[Paths below are relative to ${found.root}.]\n` : '' }
+}
+
 const show = (p: Place) => `${p.path}:${p.line}${p.text ? `  ${p.text}` : ''}`
 
 /** Code navigation from language servers (TypeScript, JavaScript, Python), with an ast-grep file outline fallback for other languages. Read-only. */
@@ -23,12 +31,12 @@ export function lspTools(lsp: LspService, search?: SearchService) {
       async (input: { path?: string; query?: string }, cfg: any): Promise<string> => {
         try {
           if (!input.path && !input.query) return 'Give a path (the outline of one file) or a query (symbols by name across the project).'
-          const workspace = root(cfg)
-          const r = await lsp.symbols(workspace, input)
+          const { root: workspace, path, note } = at(cfg, input.path)
+          const r = await lsp.symbols(workspace, { ...input, path })
           if (typeof r === 'string') {
-            if (input.path && search) {
+            if (path && search) {
               const ast = await search.astGrep()
-              const rel = relativeTo(workspace, inWorkspace(workspace, input.path))
+              const rel = relativeTo(workspace, inWorkspace(workspace, path))
               const outline = ast ? await ast.outline(workspace, rel) : null
               if (outline) {
                 if (!outline.length) return `No symbols found in ${input.path}.`
@@ -40,7 +48,7 @@ export function lspTools(lsp: LspService, search?: SearchService) {
           }
           if (!r.length) return input.path ? `No symbols found in ${input.path}.` : `No symbols match "${input.query}".`
           const rows = r.slice(0, SYMBOL_LIMIT).map((p) => (input.path ? `${p.line}\t${p.kind}\t${p.name}` : `${p.path}:${p.line}\t${p.kind}\t${p.container ? `${p.container}.` : ''}${p.name}`))
-          return `${rows.join('\n')}${r.length > SYMBOL_LIMIT ? `\n\n[${r.length - SYMBOL_LIMIT} more: narrow the query]` : ''}`
+          return `${note}${rows.join('\n')}${r.length > SYMBOL_LIMIT ? `\n\n[${r.length - SYMBOL_LIMIT} more: narrow the query]` : ''}`
         } catch (e) {
           return errorText(e)
         }
@@ -58,9 +66,10 @@ export function lspTools(lsp: LspService, search?: SearchService) {
     tool(
       async (input: { symbol: string; path?: string; line?: number }, cfg: any): Promise<string> => {
         try {
-          const r = await lsp.locate(root(cfg), 'definition', input)
+          const { root: workspace, path, note } = at(cfg, input.path)
+          const r = await lsp.locate(workspace, 'definition', { ...input, path })
           if (typeof r === 'string') return r
-          return r.length ? r.map(show).join('\n') : `No definition found for "${input.symbol}".`
+          return r.length ? note + r.map(show).join('\n') : `No definition found for "${input.symbol}".`
         } catch (e) {
           return errorText(e)
         }
@@ -79,11 +88,12 @@ export function lspTools(lsp: LspService, search?: SearchService) {
     tool(
       async (input: { symbol: string; path?: string; line?: number }, cfg: any): Promise<string> => {
         try {
-          const r = await lsp.locate(root(cfg), 'references', input)
+          const { root: workspace, path, note } = at(cfg, input.path)
+          const r = await lsp.locate(workspace, 'references', { ...input, path })
           if (typeof r === 'string') return r
           if (!r.length) return `No references found for "${input.symbol}".`
           const files = new Set(r.map((p) => p.path)).size
-          return `${r.slice(0, REF_LIMIT).map(show).join('\n')}\n\n[${r.length} reference${r.length === 1 ? '' : 's'} in ${files} file${files === 1 ? '' : 's'}${r.length > REF_LIMIT ? `, first ${REF_LIMIT} shown` : ''}]`
+          return `${note}${r.slice(0, REF_LIMIT).map(show).join('\n')}\n\n[${r.length} reference${r.length === 1 ? '' : 's'} in ${files} file${files === 1 ? '' : 's'}${r.length > REF_LIMIT ? `, first ${REF_LIMIT} shown` : ''}]`
         } catch (e) {
           return errorText(e)
         }

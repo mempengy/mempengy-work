@@ -6,7 +6,7 @@ import { migrateDatabase } from '../migrations'
 import type { AskAnswer, Decision, RunOptions } from '../../shared/events'
 import type { HelperModels, Profile } from '../../shared/ipc'
 import { cleanTitle } from '../../shared/title'
-import { instructionBlock, profileBlock, readProject } from '../instructions'
+import { instructionBlock, profileBlock, readProject, MAX_INSTRUCTIONS } from '../instructions'
 import { repoMap } from '../repo-map'
 import { agentKey } from './agent-key'
 import { buildAgent, type AgentBlueprint, type BuiltAgent } from './agent-factory'
@@ -16,6 +16,7 @@ import { seesImages, takesImagesInToolResults } from '../../shared/vision'
 import { textOf } from './messages'
 import { StreamNormalizer, ThreadStream, type Emit, type StreamChunk } from './stream-normalizer'
 import { errorMessage } from '../../shared/errors'
+import { folderNote } from './prompts'
 
 /** What an AgentService is made of. Everything is optional, so a test can make one from a model alone. */
 export interface AgentDeps {
@@ -179,17 +180,27 @@ export class AgentService {
     // Instructions and skills are part of what the agent is built from: when they change, so does the key.
     const memory = this.d.personal?.memory?.() ?? ''
     const profile = this.d.personal?.profile ? profileBlock(this.d.personal.profile()) : ''
+    const added = o.folders ?? []
     let map = ''
     if (mode === 'code') {
-      const mapKey = `${o.threadId}\0${o.workspace}`
+      const mapKey = `${o.threadId}\0${[o.workspace, ...added].join('\0')}`
       const pinned = this.threadRepoMaps.get(mapKey)
       if (pinned !== undefined) map = pinned
       else {
-        map = await repoMap(o.workspace)
+        const maps = await Promise.all([o.workspace, ...added].map(async (dir) => {
+          const text = await repoMap(dir)
+          return text && added.length ? `Folder ${dir}:\n${text}` : text
+        }))
+        map = maps.filter(Boolean).join('\n\n')
         this.threadRepoMaps.set(mapKey, map)
       }
     }
-    const instructions = [profile, instructionBlock(this.d.personal?.instructions() ?? '', [o.instructions, readProject(o.workspace)?.content].filter(Boolean).join('\n\n')), map, memory].filter(Boolean).join('\n\n')
+    // The main folder's instructions come first; together the folders' files stay within one file's limit.
+    const folderDocs = added.flatMap((dir) => {
+      const content = readProject(dir)?.content
+      return content ? [`## From ${dir}\n${content}`] : []
+    })
+    const instructions = [profile, instructionBlock(this.d.personal?.instructions() ?? '', [o.instructions, [readProject(o.workspace)?.content, ...folderDocs].filter(Boolean).join('\n\n').slice(0, MAX_INSTRUCTIONS)].filter(Boolean).join('\n\n')), folderNote(o.workspace, added, o.missingFolders ?? [], !!o.readOnlyFolders), map, memory].filter(Boolean).join('\n\n')
     const skillSources = this.d.personal?.skillSources() ?? []
     // Helper models: each is used only while it can be built. Summaries also need a window at least as big as the chat's, since they read all of it.
     const chosen = this.d.helperModels()
@@ -205,11 +216,13 @@ export class AgentService {
       }
     }
     const helperIds = (['explore', 'research', 'quick'] as const).map((r) => (helpers[r] ? (chosen[r] ?? '') : ''))
-    const key = agentKey({ workspace: o.workspace, model: o.model, helpers: helperIds, variant: this.d.variantOf(o.model), vision: this.d.seesImages(o.model), contextLimit: limit, permission, mode, sandbox, externalTools: externalTools.map((t) => t.name as string), instructions, skillSources })
+    const key = agentKey({ workspace: o.workspace, folders: o.folders, readOnlyFolders: o.readOnlyFolders, model: o.model, helpers: helperIds, variant: this.d.variantOf(o.model), vision: this.d.seesImages(o.model), contextLimit: limit, permission, mode, sandbox, externalTools: externalTools.map((t) => t.name as string), instructions, skillSources })
     let built = this.agents.get(key)
     if (!built) {
       built = buildAgent({
         workspace: o.workspace,
+        folders: o.folders,
+        readOnlyFolders: o.readOnlyFolders,
         model: await this.d.resolveModel(o.model),
         helpers,
         images: { vision: this.d.seesImages(o.model), inToolResults: takesImagesInToolResults(o.model) },
@@ -268,7 +281,7 @@ export class AgentService {
         }
       })
       const stream = await agent.stream(input as any, {
-        configurable: { thread_id: o.threadId, workspace: o.workspace, model: o.model, vision: this.d.seesImages(o.model) },
+        configurable: { thread_id: o.threadId, workspace: o.workspace, folders: o.folders ?? [], readOnlyFolders: !!o.readOnlyFolders, model: o.model, vision: this.d.seesImages(o.model) },
         streamMode: ['messages', 'updates', 'tasks'],
         subgraphs: true,
         signal: ac.signal

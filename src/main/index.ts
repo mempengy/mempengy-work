@@ -116,7 +116,7 @@ app.whenReady().then(async () => {
   threads = new ThreadStore(join(dir, 'pengy.db'))
   const artifacts = new ArtifactStore(threads.db)
   const comments = new CommentStore(threads.db)
-  const projects = new ProjectStore(threads.db, workspaceRoot)
+  const projects = new ProjectStore(threads.db, workspaceRoot, [dir])
   const workers = new WorkerStore(threads.db, workspaceRoot)
   projects.worktreeOf = (id) => workers.pathOf(id)
   const attachments = new AttachmentStore(join(dir, 'attachments'))

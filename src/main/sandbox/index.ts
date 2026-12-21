@@ -42,6 +42,8 @@ export interface SandboxCallOptions {
   /** Override settings for this call (e.g. one-shot approved escalation). */
   network?: boolean
   unsandboxed?: boolean
+  /** Added project folders the command may also write to. */
+  folders?: string[]
 }
 
 /**
@@ -87,6 +89,7 @@ export class SandboxManager {
     const network = !!(settings.network || call.network)
     const policy: SandboxPolicy = {
       workspace,
+      ...(call.folders?.length ? { folders: call.folders } : {}),
       network,
       ...(!network && settings.registries && this.proxyPort ? { registryPort: this.proxyPort } : {}),
       denyReadPaths: this.denyReadPaths

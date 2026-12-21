@@ -26,6 +26,32 @@ export interface TurnTrees {
   end: string | null
 }
 
+/**
+ * What is saved with the message that started a turn. `start` and `end` belong to the main folder, `root` says which folder that
+ * was (absent on turns saved before it was kept), and `folders` holds the same for each added folder.
+ */
+export interface TurnRecord extends TurnTrees {
+  root?: string
+  folders?: Record<string, TurnTrees>
+}
+
+/** The turns that concern each folder, oldest first. `main` stands in for turns that did not record their main folder. */
+export function turnsByFolder(main: string, turns: TurnRecord[]): Map<string, TurnTrees[]> {
+  const out = new Map<string, TurnTrees[]>()
+  const add = (folder: string, t: TurnTrees, main: boolean) => {
+    const list = out.get(folder)
+    // An added folder's history begins at the first turn that could snapshot it. The main folder keeps every turn, so that a first
+    // message with nothing recorded is refused rather than half restored.
+    if (list) list.push({ start: t.start, end: t.end })
+    else if (main || t.start) out.set(folder, [{ start: t.start, end: t.end }])
+  }
+  for (const t of turns) {
+    add(t.root ?? main, t, true)
+    for (const [folder, trees] of Object.entries(t.folders ?? {})) add(folder, trees, false)
+  }
+  return out
+}
+
 const IGNORED = ['.git', 'node_modules', '.DS_Store', '.venv', 'venv', '__pycache__']
 const MAX_FILE_BYTES = 2 * 1024 * 1024
 const MAX_NEW_FILES = 20_000

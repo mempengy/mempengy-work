@@ -117,7 +117,7 @@ export interface SideChatInfo { thread: ThreadRow; source: SideChatSource }
 
 export type ThreadItem = { kind: 'user'; text: string; attachments?: Attachment[]; at: number } | { kind: 'event'; event: AgentEvent; at: number }
 
-export interface FileNode { path: string; name: string; dir: boolean; depth: number }
+export interface FileNode { path: string; name: string; dir: boolean; depth: number; /** A project folder heading a group, when the project has more than one. */ folder?: 'main' | 'added' | 'missing' }
 /** Where a project's git repository stands: the branch and how much is uncommitted. `null` for a folder that is not a repository. */
 export interface GitState { /** The folder is a linked worktree (a worker's), not the main checkout. */ worktree: boolean; branch: string | null; detached: boolean; upstream: string | null; ahead: number; behind: number; staged: number; unstaged: number; untracked: number }
 export type WorkerStatus = 'running' | 'done' | 'failed' | 'stopped' | 'interrupted' | 'merged' | 'discarded'
@@ -134,7 +134,7 @@ export interface WorkerInfo {
 }
 export interface FileChange { path: string; status: 'A' | 'M' | 'D'; before: string; after: string }
 /** What rewinding with files would do: each file as it would end up (A comes back, D is deleted, M is overwritten). `recorded` is false for a message sent before file changes were kept. */
-export interface RewindPreview { recorded: boolean; files: { path: string; status: 'A' | 'M' | 'D' }[] }
+export interface RewindPreview { recorded: boolean; files: { path: string; status: 'A' | 'M' | 'D' }[]; /** Added folders that are gone, so their files stay as they are. */ skipped?: string[] }
 
 export interface BrowserTabInfo { id: string; threadId: string; url: string; title: string; loading: boolean; canBack: boolean; canForward: boolean; busy: boolean; controlled: boolean }
 /** Pushed from main: a tab appeared (the agent may have opened it), changed, or was closed by the agent. */
@@ -282,7 +282,9 @@ export interface IpcInvoke {
   'workspaces:create': (name: string) => WorkspaceTree
   'workspaces:rename': (id: string, name: string) => WorkspaceTree
   'workspaces:delete': (id: string) => WorkspaceTree
-  'projects:create': (workspaceId: string, name: string, instructions?: string, folderPath?: string | null, mode?: ThreadMode) => WorkspaceTree
+  /** The project's folders that cannot be found on disk right now. */
+  'projects:missingFolders': (id: string) => string[]
+  'projects:create': (workspaceId: string, name: string, instructions?: string, folderPath?: string | null, mode?: ThreadMode, extraFolders?: string[]) => WorkspaceTree
   'projects:update': (id: string, patch: ProjectPatch) => WorkspaceTree
   'projects:delete': (id: string) => WorkspaceTree
   /** Ask for a folder to link to a project. Null if the user cancels. */
@@ -346,6 +348,6 @@ export type JobEvent = { type: 'started' | 'changed'; job: JobInfo }
 
 /** Workspaces group projects; a project groups chats and gives them shared instructions and a place for files. */
 export interface WorkspaceInfo { id: string; name: string; createdAt: number }
-export interface ProjectInfo { id: string; workspaceId: string; name: string; instructions: string; /** A linked folder on disk. Without one, files live in app storage. */ folderPath: string | null; /** Which mode this project belongs to. */ mode: ThreadMode; /** Command prefixes that no longer ask for approval in this project. */ allowedCommands: string[]; createdAt: number }
+export interface ProjectInfo { id: string; workspaceId: string; name: string; instructions: string; /** The main linked folder on disk. Without one, files live in app storage. */ folderPath: string | null; /** Further folders the chats may read and edit, addressed by absolute path. */ extraFolders: string[]; /** Which mode this project belongs to. */ mode: ThreadMode; /** Command prefixes that no longer ask for approval in this project. */ allowedCommands: string[]; createdAt: number }
 export interface WorkspaceTree { workspaces: WorkspaceInfo[]; projects: ProjectInfo[] }
-export interface ProjectPatch { allowedCommands?: string[]; name?: string; instructions?: string; folderPath?: string | null; workspaceId?: string }
+export interface ProjectPatch { allowedCommands?: string[]; name?: string; instructions?: string; folderPath?: string | null; extraFolders?: string[]; workspaceId?: string }

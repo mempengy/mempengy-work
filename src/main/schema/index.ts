@@ -15,6 +15,8 @@ export const projects = sqliteTable('projects', {
   name: text().notNull(),
   instructions: text().notNull().default(''),
   folderPath: text('folder_path'),
+  /** JSON list of further folders the project's chats may work in, beside the main one (`folderPath`). */
+  extraFolders: text('extra_folders').notNull().default('[]'),
   /** Work and code each have their own projects. */
   mode: text().$type<ThreadMode>().notNull().default('work'),
   /** JSON list of command prefixes the user chose to always allow in this project. */

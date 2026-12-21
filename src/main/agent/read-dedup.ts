@@ -5,6 +5,7 @@ import { KEEP_RECENT } from './clear-results'
 import { staleMessage } from './file-stamps'
 import { textOf } from './messages'
 import { inWorkspace } from './workspace-path'
+import { foldersOf, rootFor } from './roots'
 
 interface CallLike {
   id?: unknown
@@ -77,13 +78,14 @@ export function dedupeReads() {
     wrapToolCall: async (request, handler) => {
       if (request.toolCall.name !== 'read_file') return handler(request)
       const args = (request.toolCall.args ?? {}) as Record<string, unknown>
-      const cfg = (request.runtime as { configurable?: { workspace?: string; thread_id?: unknown } } | undefined)?.configurable
+      const cfg = (request.runtime as { configurable?: { workspace?: string; folders?: string[]; thread_id?: unknown } } | undefined)?.configurable
       const workspace = cfg?.workspace
       const shown = typeof args.file_path === 'string' ? args.file_path : typeof args.path === 'string' ? args.path : ''
       const messages = (request.state as { messages?: unknown[] } | undefined)?.messages
       if (workspace && shown && Array.isArray(messages) && hasRecentUnchangedRead(messages, args)) {
         try {
-          const abs = inWorkspace(workspace, shown)
+          const at = rootFor(workspace, foldersOf({ configurable: cfg }), shown)
+          const abs = inWorkspace(at.root, at.path)
           const thread = cfg?.thread_id ? String(cfg.thread_id) : ''
           if (staleMessage(abs, shown, thread) === null) {
             return new ToolMessage({

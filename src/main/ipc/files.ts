@@ -5,16 +5,24 @@ import { blankOffice, textOf } from '../agent/office'
 import { listTree } from '../files'
 import { gitChanges, gitState } from '../git-state'
 import { isTree } from '../snapshots'
-import { basename } from 'node:path'
+import { basename, join } from 'node:path'
+import type { FileNode } from '../../shared/ipc'
+import { rootFor } from '../agent/roots'
 import { readFileSync, statSync } from 'node:fs'
 
 /** The `files` channels. */
-export const filesHandlers = ({ threads, artifacts, officeLive, comments, rootIfAny, tracker, snapshots, workers, sessions }: Deps) =>
-  ({
+export const filesHandlers = ({ threads, artifacts, officeLive, comments, rootIfAny, tracker, snapshots, workers, sessions, projects }: Deps) => {
+  const addedTo = (threadId?: string) => (threadId ? projects.foldersOf(threadId) : { folders: [], missing: [] })
+  /** A path from the interface, made safe in whichever of the chat's folders it names. */
+  const resolveIn = (root: string, path: string, threadId?: string) => {
+    const at = rootFor(root, addedTo(threadId).folders, path)
+    return safePath(at.root, at.path)
+  }
+  return {
     'files:read': (_e, path, threadId) => {
       const root = rootIfAny(threadId)
       if (!root) throw new Error('This chat has no folder yet.')
-      const abs = safePath(root, path)
+      const abs = resolveIn(root, path, threadId)
       const st = statSync(abs)
       if (!st.isFile()) throw new Error('Not a file.')
       if (st.size > 30_000_000) throw new Error('That file is larger than 30 MB.')
@@ -23,16 +31,21 @@ export const filesHandlers = ({ threads, artifacts, officeLive, comments, rootIf
     'files:open': async (_e, path, threadId) => {
       const root = rootIfAny(threadId)
       if (!root) return
-      const err = await shell.openPath(safePath(root, path))
+      const err = await shell.openPath(resolveIn(root, path, threadId))
       if (err) throw new Error(err)
     },
     'files:reveal': (_e, path, threadId) => {
       const root = rootIfAny(threadId)
-      if (root) shell.showItemInFolder(safePath(root, path))
+      if (root) shell.showItemInFolder(resolveIn(root, path, threadId))
     },
     'files:tree': (_e, threadId) => {
       const root = rootIfAny(threadId)
-      return root ? listTree(root) : []
+      if (!root) return []
+      const { folders, missing } = addedTo(threadId)
+      if (!folders.length && !missing.length) return listTree(root)
+      const group = (dir: string, folder: 'main' | 'added' | 'missing', files: FileNode[]): FileNode[] => [{ path: dir, name: basename(dir), dir: true, depth: 0, folder }, ...files.map((f) => ({ ...f, depth: f.depth + 1 }))]
+      // Paths in the main folder stay relative; an added folder's are absolute, as the agent writes them.
+      return [...group(root, 'main', listTree(root)), ...folders.flatMap((dir) => group(dir, 'added', listTree(dir).map((f) => ({ ...f, path: join(dir, f.path) })))), ...missing.flatMap((dir) => group(dir, 'missing', []))]
     },
     'files:changes': (_e, id) => {
       const root = rootIfAny(id)
@@ -46,12 +59,14 @@ export const filesHandlers = ({ threads, artifacts, officeLive, comments, rootIf
     },
     'git:changes': (_e, id) => {
       const root = rootIfAny(id)
-      return root ? gitChanges(root) : []
+      if (!root) return []
+      return Promise.all([gitChanges(root), ...addedTo(id).folders.map(async (dir) => (await gitChanges(dir)).map((c) => ({ ...c, path: join(dir, c.path) })))]).then((all) => all.flat())
     },
     'files:turnChange': async (_e, id, start, end, path) => {
       const root = rootIfAny(id)
       if (!root || !isTree(start) || !isTree(end)) return null
-      const [before, after] = await Promise.all([snapshots.readAt(root, start, path), snapshots.readAt(root, end, path)])
+      const at = rootFor(root, addedTo(id).folders, path)
+      const [before, after] = await Promise.all([snapshots.readAt(at.root, start, at.path), snapshots.readAt(at.root, end, at.path)])
       if (before === null && after === null) return null
       return { path, status: before === null ? 'A' : after === null ? 'D' : 'M', before: before ?? '', after: after ?? '' }
     },
@@ -92,4 +107,5 @@ export const filesHandlers = ({ threads, artifacts, officeLive, comments, rootIf
     'comments:reply': (_e, id, parent, body) => comments.reply(id, parent, body, 'user'),
     'comments:resolve': (_e, id, c, r) => comments.resolve(id, c, r),
     'comments:delete': (_e, id, c) => comments.delete(id, c)
-  }) satisfies Partial<Handlers>
+    } satisfies Partial<Handlers>
+}

@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs'
-import { basename, join } from 'node:path'
+import { existsSync, mkdirSync, readdirSync, realpathSync, renameSync, rmSync, statSync } from 'node:fs'
+import { basename, isAbsolute, join, resolve, sep } from 'node:path'
 import { and, asc, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm'
 import type { ThreadMode } from '../shared/events'
 import type { ProjectInfo, ProjectPatch, WorkspaceInfo, WorkspaceTree } from '../shared/ipc'
@@ -16,10 +16,25 @@ const parseList = (json: string): string[] => {
     return []
   }
 }
-const toProject = (r: typeof projects.$inferSelect): ProjectInfo => ({ id: r.id, workspaceId: r.workspaceId, name: r.name, instructions: r.instructions, folderPath: r.folderPath, mode: r.mode, allowedCommands: parseList(r.allowedCommands), createdAt: r.createdAt })
+const toProject = (r: typeof projects.$inferSelect): ProjectInfo => ({ id: r.id, workspaceId: r.workspaceId, name: r.name, instructions: r.instructions, folderPath: r.folderPath, extraFolders: parseList(r.extraFolders), mode: r.mode, allowedCommands: parseList(r.allowedCommands), createdAt: r.createdAt })
 /** A coding agent works in a real folder, so a code project cannot exist without one. */
 export const CODE_NEEDS_FOLDER = 'A code project needs a linked folder.'
 const clean = (n: string, fallback: string) => n.trim().slice(0, 80) || fallback
+const realOf = (p: string) => {
+  try {
+    return realpathSync(p)
+  } catch {
+    return resolve(p)
+  }
+}
+const within = (p: string, base: string) => p === base || p.startsWith(base.endsWith(sep) ? base : base + sep)
+const isFolder = (p: string) => {
+  try {
+    return statSync(p).isDirectory()
+  } catch {
+    return false
+  }
+}
 const firstWorkspaceFirst = [asc(workspaces.createdAt), asc(sql`rowid`)]
 
 /**
@@ -50,7 +65,7 @@ export function migrateLegacyWorkspaces(userDataDir: string, workspaceRoot: stri
  */
 export class ProjectStore {
   private orm
-  constructor(db: DatabaseSync, private dataDir: string) {
+  constructor(db: DatabaseSync, private dataDir: string, private privateDirs: string[] = []) {
     this.orm = orm(db)
     this.seed()
     this.backfillWorkspaceIds()
@@ -98,6 +113,27 @@ export class ProjectStore {
     return toProject(row)
   }
 
+  /**
+   * The added folders as they will be saved, or a readable refusal. A new one must exist and lie outside the app's own data; no folder
+   * of a project may sit inside another, or one file would have two addresses. One already saved may be missing for now.
+   */
+  private checkFolders(main: string | null, extra: string[], known: string[] = []): string[] {
+    const out = [...new Set(extra.filter(Boolean).map((f) => resolve(f)))]
+    const taken: [string, string][] = main ? [[main, realOf(main)]] : []
+    const off = [this.dataDir, ...this.privateDirs].map(realOf)
+    for (const f of out) {
+      if (!known.includes(f)) {
+        if (!isAbsolute(f) || !isFolder(f)) throw new Error(`${f} is not a folder.`)
+        if (realOf(f) === resolve('/') || off.some((d) => within(realOf(f), d))) throw new Error(`${f} cannot be added to a project.`)
+      }
+      const real = realOf(f)
+      const clash = taken.find(([, r]) => within(real, r) || within(r, real))
+      if (clash) throw new Error(`${basename(f)} overlaps ${clash[0]}. A project's folders cannot contain one another.`)
+      taken.push([f, real])
+    }
+    return out
+  }
+
   tree(): WorkspaceTree {
     const ws = this.orm.select().from(workspaces).orderBy(...firstWorkspaceFirst).all()
     const ps = this.orm.select().from(projects).orderBy(asc(projects.createdAt), asc(sql`rowid`)).all()
@@ -137,20 +173,27 @@ export class ProjectStore {
     this.orm.delete(workspaces).where(eq(workspaces.id, id)).run()
   }
 
-  createProject(workspaceId: string, name: string, instructions = '', folderPath: string | null = null, mode: ThreadMode = 'work'): ProjectInfo {
+  createProject(workspaceId: string, name: string, instructions = '', folderPath: string | null = null, mode: ThreadMode = 'work', extraFolders: string[] = []): ProjectInfo {
     if (!this.orm.select({ id: workspaces.id }).from(workspaces).where(eq(workspaces.id, workspaceId)).get()) throw new Error('No such workspace.')
     if (mode === 'code' && !folderPath) throw new Error(CODE_NEEDS_FOLDER)
-    return this.insertProject(workspaceId, name, instructions, folderPath || null, this.orm, mode)
+    const extra = this.checkFolders(folderPath || null, extraFolders)
+    const p = this.insertProject(workspaceId, name, instructions, folderPath || null, this.orm, mode)
+    if (!extra.length) return p
+    this.orm.update(projects).set({ extraFolders: JSON.stringify(extra) }).where(eq(projects.id, p.id)).run()
+    return { ...p, extraFolders: extra }
   }
 
   updateProject(id: string, patch: ProjectPatch) {
     const p = this.getProject(id)
     if (!p) throw new Error('No such project.')
     if (p.mode === 'code' && patch.folderPath !== undefined && !patch.folderPath) throw new Error(CODE_NEEDS_FOLDER)
+    const main = patch.folderPath !== undefined ? patch.folderPath || null : p.folderPath
+    const extra = patch.folderPath !== undefined || patch.extraFolders ? this.checkFolders(main, patch.extraFolders ?? p.extraFolders, p.extraFolders) : p.extraFolders
     const next = {
+      extraFolders: JSON.stringify(extra),
       name: patch.name !== undefined ? clean(patch.name, p.name) : p.name,
       instructions: patch.instructions ?? p.instructions,
-      folderPath: patch.folderPath !== undefined ? patch.folderPath || null : p.folderPath,
+      folderPath: main,
       workspaceId: patch.workspaceId ?? p.workspaceId,
       allowedCommands: patch.allowedCommands ? JSON.stringify([...new Set(patch.allowedCommands.map((c) => c.trim()).filter(Boolean))]) : JSON.stringify(p.allowedCommands)
     }
@@ -217,6 +260,18 @@ export class ProjectStore {
       if (!existsSync(dir)) throw new Error(`The folder ${dir} no longer exists. Link another folder in the project's settings.`)
     } else mkdirSync(dir, { recursive: true })
     return dir
+  }
+
+  /** The added folders this chat can reach: those that exist, those that are missing, and whether it may only read them. */
+  foldersOf(threadId: string): { folders: string[]; missing: string[]; readOnly: boolean } {
+    const all = this.projectOf(threadId)?.extraFolders ?? []
+    // A worker edits its own copy of the main folder; writing to the user's other folders would break that isolation.
+    return { folders: all.filter(isFolder), missing: all.filter((f) => !isFolder(f)), readOnly: !!this.worktreeOf(threadId) }
+  }
+
+  missingFolders(id: string): string[] {
+    const p = this.getProject(id)
+    return p ? [p.folderPath, ...p.extraFolders].filter((f): f is string => !!f && !isFolder(f)) : []
   }
 
   instructionsOf(threadId: string): string {

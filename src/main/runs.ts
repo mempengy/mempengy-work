@@ -15,6 +15,9 @@ import type { WorkerStore } from './workers'
 import type { SessionStore } from './sessions'
 import type { Settings } from './settings'
 import { errorMessage } from '../shared/errors'
+import { join } from 'node:path'
+import type { TurnTrees } from './snapshots'
+import type { TurnChanges } from '../shared/events'
 
 export interface RunDeps {
   settings: Pick<Settings, 'activeModel' | 'helperFor' | 'permissionMode' | 'sandbox'>
@@ -23,7 +26,7 @@ export interface RunDeps {
   agent: Pick<AgentService, 'send' | 'resume' | 'answer' | 'compact' | 'stop' | 'latestCheckpointId' | 'title'>
   attachments: Pick<AttachmentStore, 'resolve' | 'content'>
   jobs: Pick<JobManager, 'takeFinished'>
-  projects: Pick<ProjectStore, 'rootOf' | 'instructionsOf' | 'allowCommand'>
+  projects: Pick<ProjectStore, 'foldersOf' | 'rootOf' | 'instructionsOf' | 'allowCommand'>
   tracker: Pick<ChangeTracker, 'snapshot'>
   snapshots: Pick<SnapshotStore, 'track' | 'diff'>
   /** Background workers, for telling a chat what finished. Absent in tests. */
@@ -85,8 +88,14 @@ export class RunCoordinator {
       })
       .then(async (content) => {
         // What the folder looks like before the agent touches it, so this turn's changes can be shown and undone.
-        const start = await this.d.snapshots.track(opts.workspace).catch(() => null)
-        if (start) threads.setTurnTrees(itemId, { start })
+        const track = (folder: string) => this.d.snapshots.track(folder).catch(() => null)
+        const start = await track(opts.workspace)
+        const folders: Record<string, TurnTrees> = {}
+        for (const dir of opts.readOnlyFolders ? [] : opts.folders) {
+          const tree = await track(dir)
+          if (tree) folders[dir] = { start: tree, end: null }
+        }
+        if (start || Object.keys(folders).length) threads.setTurnTrees(itemId, { start, root: opts.workspace, ...(Object.keys(folders).length ? { folders } : {}) })
         return content
       })
       .then((content) => agent.send({ ...opts, model }, content, emit))
@@ -155,7 +164,8 @@ export class RunCoordinator {
     try {
       const row = this.d.threads.get(threadId)
       const mode = row?.mode ?? 'work'
-      return { threadId, workspace: projects.rootOf(threadId), instructions: projects.instructionsOf(threadId), model: settings.activeModel, permission: row?.permission ?? settings.permissionMode, sandbox: settings.sandbox, mode }
+      const added = projects.foldersOf(threadId)
+      return { threadId, workspace: projects.rootOf(threadId), folders: added.folders, readOnlyFolders: added.readOnly, missingFolders: added.missing, instructions: projects.instructionsOf(threadId), model: settings.activeModel, permission: row?.permission ?? settings.permissionMode, sandbox: settings.sandbox, mode }
     } catch (err) {
       this.fail(threadId, errorMessage(err))
       return null
@@ -196,13 +206,26 @@ export class RunCoordinator {
       const trees = this.d.threads.turnOf(itemId)
       if (!trees || (!live && trees.end)) return // gone (rewound), or an earlier turn that already ended
       this.turns.delete(threadId)
-      const root = this.d.projects.rootOf(threadId)
+      const root = trees.root ?? this.d.projects.rootOf(threadId)
       const end = await this.d.snapshots.track(root)
-      if (!end) return
-      this.d.threads.setTurnTrees(itemId, { end })
-      if (!trees.start || trees.start === end) return
-      const d = await this.d.snapshots.diff(root, trees.start, end)
-      if (d.files.length) this.d.sessions.emit(threadId, { type: 'turn_changes', changes: { ...d, start: trees.start, end } })
+      const ends: Record<string, TurnTrees> = {}
+      for (const [dir, t] of Object.entries(trees.folders ?? {})) {
+        const tree = await this.d.snapshots.track(dir).catch(() => null)
+        if (tree) ends[dir] = { start: t.start, end: tree }
+      }
+      if (end || Object.keys(ends).length) this.d.threads.setTurnTrees(itemId, { ...(end ? { end } : {}), ...(Object.keys(ends).length ? { folders: ends } : {}) })
+      const changes: TurnChanges = { files: [], additions: 0, deletions: 0, truncated: false, start: trees.start ?? '', end: end ?? '' }
+      const collect = async (folder: string, from: string | null, to: string | null, added: boolean) => {
+        if (!from || !to || from === to) return
+        const d = await this.d.snapshots.diff(folder, from, to)
+        changes.files.push(...(added ? d.files.map((f) => ({ ...f, path: join(folder, f.path), start: from, end: to })) : d.files))
+        changes.additions += d.additions
+        changes.deletions += d.deletions
+        changes.truncated ||= d.truncated
+      }
+      await collect(root, trees.start, end, false)
+      for (const [dir, t] of Object.entries(ends)) await collect(dir, t.start, t.end, true)
+      if (changes.files.length) this.d.sessions.emit(threadId, { type: 'turn_changes', changes })
     } catch {
       /* the folder or the chat is gone: there is nothing to show */
     }
@@ -212,7 +235,7 @@ export class RunCoordinator {
   private snapshotFile(threadId: string, path: unknown) {
     if (typeof path !== 'string') return
     try {
-      this.d.tracker.snapshot(this.d.threads.resourceThreadId(threadId), this.d.projects.rootOf(threadId), path)
+      this.d.tracker.snapshot(this.d.threads.resourceThreadId(threadId), this.d.projects.rootOf(threadId), path, this.d.projects.foldersOf(threadId).folders)
     } catch {
       /* the folder is gone: the run is about to fail with a plain message */
     }

@@ -29,7 +29,8 @@ function escapeSbpl(p: string): string {
 export function buildSeatbeltProfile(policy: SandboxPolicy, sandboxTmpDir: string): string {
   const workspace = canonical(policy.workspace)
   const tmp = canonical(sandboxTmpDir)
-  const writePaths = [workspace, tmp, ...(policy.extraWritePaths ?? []).map(canonical)]
+  const folders = (policy.folders ?? []).map(canonical)
+  const writePaths = [workspace, ...folders, tmp, ...(policy.extraWritePaths ?? []).map(canonical)]
   const denyReads = policy.denyReadPaths.map(canonical)
 
   const lines: string[] = [
@@ -45,7 +46,7 @@ export function buildSeatbeltProfile(policy: SandboxPolicy, sandboxTmpDir: strin
   // The repository's own data is changed through the git tools, which run outside the sandbox and ask where they need to. A command
   // that could rewrite it here (reset --hard, a deleted branch, a planted hook) is undoable only by hand, so the sandbox keeps it read-only.
   // Both forms: a `.git` folder, and the `.git` file of a linked worktree. Folders of the same name deeper in the tree (submodules) too.
-  lines.push(`(deny file-write* (subpath "${escapeSbpl(join(workspace, '.git'))}"))`, `(deny file-write* (regex #"^${escapeRegex(workspace)}/(.*/)?\\.git(/|$)"))`)
+  for (const dir of [workspace, ...folders]) lines.push(`(deny file-write* (subpath "${escapeSbpl(join(dir, '.git'))}"))`, `(deny file-write* (regex #"^${escapeRegex(dir)}/(.*/)?\\.git(/|$)"))`)
 
   // Deny reads and writes to sensitive credential directories and Mempengy's own userData (last matching rule wins).
   if (denyReads.length) {

@@ -31,6 +31,9 @@ export interface AgentBlueprint {
   /** What the model can do with pictures from tools. */
   images?: ImageSupport
   workspace: string
+  /** The project's added folders, reached by their absolute paths. */
+  folders?: string[]
+  readOnlyFolders?: boolean
   /** The model, as the provider made it. */
   model: unknown
   /** Models of their own for helper work. A missing one means the helper uses `model`. */
@@ -70,6 +73,8 @@ function backendFor(b: AgentBlueprint) {
   // FilesystemBackend has no built-in execute tool: the sandbox-aware one in shell-tools.ts is used instead.
   const workspace = new GuardedFilesystemBackend({ rootDir: b.workspace, virtualMode: true }) // file tools confined to the workspace; edits refused when the file changed since it was read
   const routes: Record<string, any> = {}
+  // Each added folder is mounted at its own absolute path, so the file tools and the shell name a file the same way.
+  for (const dir of b.folders ?? []) routes[`${dir}/`] = new GuardedFilesystemBackend({ rootDir: dir, virtualMode: true, readOnly: b.readOnlyFolders })
   if (b.spillDir) {
     mkdirSync(b.spillDir, { recursive: true })
     const spill = new FilesystemBackend({ rootDir: b.spillDir, virtualMode: true })
@@ -116,7 +121,7 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
     model,
     backend,
     // Declarative path rules for the file tools, in every permission mode, including `auto`. They do not cover bash.
-    permissions: [{ operations: ['write'], paths: ['/.git/**'], mode: 'deny' }],
+    permissions: [{ operations: ['write'], paths: ['/.git/**', ...(b.folders ?? []).map((f) => `${f.replace(/[*?[\]{}()!+@|\\]/g, '\\$&')}/.git/**`)], mode: 'deny' }],
     checkpointer: b.checkpointer,
     middleware: [
       // Says which arguments a tool dropped because it does not declare them.
