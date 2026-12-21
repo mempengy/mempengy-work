@@ -3,7 +3,10 @@ import { and, asc, desc, eq, notInArray } from 'drizzle-orm'
 import { orm } from './migrations'
 import { artifactVersions, artifacts, comments } from './schema'
 import type { Artifact, ArtifactKind, ArtifactSummary, ArtifactVersion, OfficeFormat } from '../shared/ipc'
-import { toActor } from '../shared/actor'
+import { toActor, type Actor } from '../shared/actor'
+
+/** Who a write is by, and (later) the text it was based on. Every agent write takes one; the default is the persona. */
+export interface WriteOpts { actor?: Actor; baseVersion?: number }
 
 const KEEP_VERSIONS = 50
 /** Office files are whole copies, not text, so fewer are kept. */
@@ -80,35 +83,35 @@ export class ArtifactStore {
    * Agent create. A title that matches an existing artifact of the same kind (ignoring case) replaces that one, so rewriting
    * does not leave duplicates; a new title or a different kind starts a new artifact.
    */
-  create(threadId: string, title: string, markdown: string, kind: ArtifactKind = 'doc'): Artifact {
+  create(threadId: string, title: string, markdown: string, kind: ArtifactKind = 'doc', opts: WriteOpts = {}): Artifact {
     if (kind === 'office') throw new Error('Office files are made with createOffice.')
     const name = title.trim() || (kind === 'doc' ? headingOf(markdown) : undefined) || 'Untitled'
     const same = this.list(threadId).find((d) => d.kind === kind && d.title.toLowerCase() === name.toLowerCase())
-    if (same) return this.write(threadId, same.id, same.title, markdown, kind)
-    const r = this.orm.insert(artifacts).values({ threadId, title: name, markdown, version: 1, updatedAt: Date.now(), kind }).returning({ id: artifacts.id }).get()
+    if (same) return this.write(threadId, same.id, same.title, markdown, kind, opts)
+    const r = this.orm.insert(artifacts).values({ threadId, title: name, markdown, version: 1, updatedAt: Date.now(), kind, actor: opts.actor ?? 'persona' }).returning({ id: artifacts.id }).get()
     return this.need(threadId, r.id)
   }
 
   /** Agent write to an existing document: replaces the whole text and records the old text as a version. */
-  write(threadId: string, docId: number | undefined, title: string | undefined, markdown: string, kind?: ArtifactKind): Artifact {
+  write(threadId: string, docId: number | undefined, title: string | undefined, markdown: string, kind?: ArtifactKind, opts: WriteOpts = {}): Artifact {
     const cur = this.need(threadId, docId)
     if (cur.kind === 'office' || kind === 'office') throw new Error(`#${cur.id} is an Office file; its text cannot be rewritten as markdown.`)
     this.snapshot(cur)
     const nextKind = kind ?? cur.kind
-    const next = { kind: nextKind, title: title?.trim() || (nextKind === 'doc' ? headingOf(markdown) : undefined) || cur.title, version: cur.version + 1, updatedAt: Date.now() }
-    this.orm.update(artifacts).set({ title: next.title, markdown, version: next.version, updatedAt: next.updatedAt, userEdited: 0, kind: next.kind }).where(eq(artifacts.id, cur.id)).run()
+    const next = { kind: nextKind, title: title?.trim() || (nextKind === 'doc' ? headingOf(markdown) : undefined) || cur.title, version: cur.version + 1, updatedAt: Date.now(), actor: opts.actor ?? 'persona' }
+    this.orm.update(artifacts).set({ title: next.title, markdown, version: next.version, updatedAt: next.updatedAt, userEdited: 0, kind: next.kind, actor: next.actor }).where(eq(artifacts.id, cur.id)).run()
     return { ...cur, ...next, markdown }
   }
 
   /** Agent edit: replace one exact occurrence. Throws a message the model can act on. */
-  edit(threadId: string, docId: number | undefined, oldText: string, newText: string): Artifact {
+  edit(threadId: string, docId: number | undefined, oldText: string, newText: string, opts: WriteOpts = {}): Artifact {
     const cur = this.need(threadId, docId)
     if (cur.kind === 'office') throw new Error(`#${cur.id} is an Office file. Change it with the Office tools, not artifact_edit.`)
     if (!oldText) throw new Error('old_text must not be empty.')
     const n = cur.markdown.split(oldText).length - 1
     if (n === 0) throw new Error('old_text was not found. Call artifact_read and copy the text exactly.')
     if (n > 1) throw new Error(`old_text matches ${n} places. Include more surrounding text so it is unique.`)
-    return this.write(threadId, cur.id, undefined, cur.markdown.replace(oldText, () => newText))
+    return this.write(threadId, cur.id, undefined, cur.markdown.replace(oldText, () => newText), undefined, opts)
   }
 
   /**
@@ -124,7 +127,7 @@ export class ArtifactStore {
     const fresh = this.orm.select({ edited: artifacts.userEdited }).from(artifacts).where(eq(artifacts.id, cur.id)).get()?.edited === 0
     if (fresh) this.snapshot(cur)
     const h = cur.kind === 'doc' ? headingOf(markdown) : undefined
-    this.orm.update(artifacts).set({ markdown, title: h ?? cur.title, updatedAt: Date.now(), userEdited: 1 }).where(eq(artifacts.id, cur.id)).run()
+    this.orm.update(artifacts).set({ markdown, title: h ?? cur.title, updatedAt: Date.now(), userEdited: 1, actor: 'user' }).where(eq(artifacts.id, cur.id)).run()
     return this.get(threadId, docId)
   }
 
@@ -137,12 +140,12 @@ export class ArtifactStore {
    * Agent create of a Word, Excel or PowerPoint file. `markdown` is its text rendering (the engine's export), kept for search and for
    * reading without opening the file. Like `create`, a title that already exists for an office file replaces it as a new version.
    */
-  createOffice(threadId: string, title: string, format: OfficeFormat, bytes: Uint8Array, markdown: string): Artifact {
+  createOffice(threadId: string, title: string, format: OfficeFormat, bytes: Uint8Array, markdown: string, opts: WriteOpts = {}): Artifact {
     this.checkBytes(bytes)
     const name = title.trim() || 'Untitled'
     const same = this.list(threadId).find((d) => d.kind === 'office' && d.format === format && d.title.toLowerCase() === name.toLowerCase())
-    if (same) return this.writeOffice(threadId, same.id, bytes, markdown)
-    const r = this.orm.insert(artifacts).values({ threadId, title: name, markdown, version: 1, updatedAt: Date.now(), kind: 'office', format, bytes: Buffer.from(bytes) }).returning({ id: artifacts.id }).get()
+    if (same) return this.writeOffice(threadId, same.id, bytes, markdown, undefined, opts)
+    const r = this.orm.insert(artifacts).values({ threadId, title: name, markdown, version: 1, updatedAt: Date.now(), kind: 'office', format, bytes: Buffer.from(bytes), actor: opts.actor ?? 'persona' }).returning({ id: artifacts.id }).get()
     return this.need(threadId, r.id)
   }
 
@@ -180,12 +183,12 @@ export class ArtifactStore {
   }
 
   /** Agent write to an Office file: replaces the file and records the old one as a version. */
-  writeOffice(threadId: string, docId: number | undefined, bytes: Uint8Array, markdown: string, title?: string): Artifact {
+  writeOffice(threadId: string, docId: number | undefined, bytes: Uint8Array, markdown: string, title?: string, opts: WriteOpts = {}): Artifact {
     this.checkBytes(bytes)
     const cur = this.need(threadId, docId)
     if (cur.kind !== 'office') throw new Error(`#${cur.id} is not an Office file.`)
     this.snapshot(cur)
-    const next = { title: title?.trim() || cur.title, version: cur.version + 1, updatedAt: Date.now() }
+    const next = { title: title?.trim() || cur.title, version: cur.version + 1, updatedAt: Date.now(), actor: opts.actor ?? 'persona' }
     this.orm.update(artifacts).set({ ...next, markdown, bytes: Buffer.from(bytes), userEdited: 0 }).where(eq(artifacts.id, cur.id)).run()
     return { ...cur, ...next, markdown }
   }
@@ -197,7 +200,7 @@ export class ArtifactStore {
     if (!cur || cur.kind !== 'office') return
     const fresh = this.orm.select({ edited: artifacts.userEdited }).from(artifacts).where(eq(artifacts.id, cur.id)).get()?.edited === 0
     if (fresh) this.snapshot(cur)
-    this.orm.update(artifacts).set({ bytes: Buffer.from(bytes), ...(markdown === undefined ? {} : { markdown }), updatedAt: Date.now(), userEdited: 1 }).where(eq(artifacts.id, cur.id)).run()
+    this.orm.update(artifacts).set({ bytes: Buffer.from(bytes), ...(markdown === undefined ? {} : { markdown }), updatedAt: Date.now(), userEdited: 1, actor: 'user' }).where(eq(artifacts.id, cur.id)).run()
   }
 
   /** The file of an Office artifact, or of one of its saved versions. Null for other kinds or an id that is not this chat's. */
@@ -214,12 +217,12 @@ export class ArtifactStore {
   }
 
   /** Restoring is itself a write, so it can be undone. */
-  restore(threadId: string, docId: number, versionId: number): Artifact | null {
+  restore(threadId: string, docId: number, versionId: number, opts: WriteOpts = {}): Artifact | null {
     const r = this.orm.select({ title: artifactVersions.title, markdown: artifactVersions.markdown, bytes: artifactVersions.bytes }).from(artifactVersions).where(and(eq(artifactVersions.id, versionId), eq(artifactVersions.docId, docId))).get()
     if (!r) return this.get(threadId, docId)
     const cur = this.get(threadId, docId)
-    if (cur?.kind === 'office') return r.bytes ? this.writeOffice(threadId, docId, r.bytes, r.markdown, r.title) : cur
-    return this.write(threadId, docId, r.title, r.markdown)
+    if (cur?.kind === 'office') return r.bytes ? this.writeOffice(threadId, docId, r.bytes, r.markdown, r.title, opts) : cur
+    return this.write(threadId, docId, r.title, r.markdown, undefined, opts)
   }
 
   /** Copy all artifacts (and their version history) from one thread to another. Returns oldDocId -> newDocId. */

@@ -43,3 +43,20 @@ test('a version keeps the actor of the text it held', () => {
   assert.equal(versions.length, 1)
   assert.equal(versions[0].actor, 'persona')
 })
+
+test('an agent write records the actor it was given, and the default is the persona', () => {
+  const { store } = setup()
+  const doc = store.create('t1', 'Plan', '# Plan\n\nOne', 'doc', { actor: 'member:m1' })
+  assert.equal(doc.actor, 'member:m1')
+  const next = store.edit('t1', doc.id, 'One', 'Two')
+  assert.equal(next.actor, 'persona')
+  assert.equal(store.get('t1', doc.id)!.actor, 'persona')
+})
+
+test('a user save is recorded as the user, and the earlier text keeps the agent that wrote it', () => {
+  const { store } = setup()
+  const doc = store.create('t1', 'Plan', '# Plan\n\nOne', 'doc', { actor: 'member:m1' })
+  const saved = store.save('t1', doc.id, '# Plan\n\nTwo')!
+  assert.equal(saved.actor, 'user')
+  assert.equal(store.versions('t1', doc.id)[0].actor, 'member:m1')
+})
