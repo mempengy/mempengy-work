@@ -9,6 +9,12 @@ files:
   - resources/**
   - THIRD-PARTY-NOTICES.md
   - package.json
+  # @langchain/langgraph-sdk bundles p-retry/p-queue/etc. under dist/node_modules/.pnpm,
+  # which electron-builder's NodeModuleCopyHelper skips unconditionally ("node_modules").
+  - from: node_modules/@langchain/langgraph-sdk/dist/node_modules
+    to: node_modules/@langchain/langgraph-sdk/dist/node_modules
+    filter:
+      - "**/*"
 asar: true
 asarUnpack:
   - "node_modules/@vscode/ripgrep-*/**"
@@ -16,6 +22,7 @@ asarUnpack:
   - "node_modules/@napi-rs/canvas-*/**"
   - "node_modules/@betteroffice/pptx-native*/**"
   - "node_modules/@trycua/cua-driver*/**"
+  - "node_modules/@ubjs/**"
   - "**/*.node"
 mac:
   category: public.app-category.developer-tools

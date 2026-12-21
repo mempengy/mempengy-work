@@ -23,7 +23,7 @@ function platformPackages(): string[] {
 /** The binary the `@ast-grep/cli-<platform>-<arch>` package ships for this machine, found from the app's own folder. */
 function packagedAstGrep(): string | null {
   const name = process.platform === 'win32' ? 'ast-grep.exe' : 'ast-grep'
-  const req = createRequire(join(process.cwd(), 'package.json'))
+  const req = createRequire(import.meta.url)
   for (const pkg of platformPackages()) {
     try {
       const found = req.resolve(`${pkg}/${name}`)
