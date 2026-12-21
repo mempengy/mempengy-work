@@ -2,7 +2,7 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import type { RefObject } from 'preact'
 import { memo } from 'preact/compat'
 import { useMemo } from 'preact/hooks'
-import { groupBlocks, isGroupable, isItemLive, type Item } from '@/groups'
+import { foldHuddles, groupBlocks, isGroupable, isItemLive, type Item } from '@/groups'
 import type { Block, Status, TState } from '../../../../shared/transcript'
 import { assertNever } from '../../../../shared/assert-never'
 import { A2UISurfaceView } from '../A2UISurfaceView'
@@ -13,6 +13,8 @@ import { ApprovalCard } from './approval'
 import { UserMsg } from './UserMsg'
 import { TextBlock } from './TextBlock'
 import { HuddleMarker, HuddleMessage } from '../huddle/HuddleMessages'
+import { FoldedHuddle } from '../huddle/FoldedHuddle'
+import { huddle as huddleState } from '../../huddle-state'
 import { ModelChange } from './ModelChange'
 import { PlanCard } from './PlanCard'
 import { ThoughtBlock } from './ThoughtBlock'
@@ -92,8 +94,12 @@ interface PreparedRow {
 const VIRTUALIZE_THRESHOLD = 40
 const ITEM_GAP = 12 // matches gap-3
 
+/** The goal of a huddle the window knows about; empty for one it has forgotten (the row then just says Huddle). */
+const huddleGoal = (huddleId: string) => (huddleState.value?.id === huddleId ? huddleState.value.goal : '')
+
 const estimateRowHeight = (it: Item): number => {
   if (it.kind === 'group') return 36
+  if (it.kind === 'huddle') return 40
   switch (it.b.kind) {
     case 'user':
       return 64
@@ -143,7 +149,7 @@ export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threa
       } else if (b.kind === 'text') texts.push(b)
     }
     flush()
-    const grouped = groupBlocks(st.blocks)
+    const grouped = foldHuddles(groupBlocks(st.blocks))
     let userIdx = -1
     const prepared: PreparedRow[] = []
     for (const it of grouped) {
@@ -152,7 +158,7 @@ export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threa
       const sideChatLabel = sideChatIndex === undefined ? 'Chat history' : `Assistant response ${sideChatIndex}`
       if (it.kind === 'block' && it.b.kind === 'user') userIdx++
       prepared.push({
-        key: it.kind === 'group' ? it.id : it.b.id,
+        key: it.kind === 'block' ? it.b.id : it.id,
         it,
         userIdx,
         sideChatIndex,
@@ -172,11 +178,24 @@ export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threa
     overscan: 8
   })
 
+  // Inside a folded huddle the items render as they would in the chat, without the user's message actions (there are none inside).
+  const renderFolded = (items: Item[]) =>
+    items.map((x) =>
+      x.kind === 'group' ? (
+        <ActivityGroup key={x.id} items={x.items} active={false} threadId={threadId} />
+      ) : x.kind === 'block' && x.b.kind !== 'user' ? (
+        <BlockContent key={x.b.id} b={x.b} status={status} livePlan={false} threadId={threadId} />
+      ) : null
+    )
+
   const renderRow = (row: PreparedRow, idx: number) => {
     const { it, userIdx, sideChatIndex, sideChatLabel } = row
     const active = idx === rows.length - 1 && status === 'running'
     if (it.kind === 'group') {
       return <ActivityGroup items={it.items} active={active} threadId={threadId} />
+    }
+    if (it.kind === 'huddle') {
+      return <FoldedHuddle key={row.key} goal={huddleGoal(it.huddleId)} messages={it.messages} body={() => renderFolded(it.items)} />
     }
     const b = it.b
     if (isGroupable(b) && (active || isItemLive(b))) {

@@ -3,7 +3,11 @@ import { STANDALONE_TOOLS, type Block } from '../../shared/transcript'
 type Tool = Extract<Block, { kind: 'tool' }>
 type Thought = Extract<Block, { kind: 'thought' }>
 export type GroupItem = Tool | Thought
-export type Item = { kind: 'block'; b: Block } | { kind: 'group'; id: number; items: GroupItem[] }
+export type Item =
+  | { kind: 'block'; b: Block }
+  | { kind: 'group'; id: number; items: GroupItem[] }
+  /** A huddle that has ended: its start and end markers and everything between them, folded into one row. */
+  | { kind: 'huddle'; id: number; huddleId: string; items: Item[]; messages: number }
 
 /** Thoughts and tool calls (except `artifact_create` and sub-agent `task` delegations) fold together. */
 export const isGroupable = (b: Block): b is GroupItem => b.kind === 'thought' || (b.kind === 'tool' && !STANDALONE_TOOLS.has(b.name))
@@ -26,6 +30,31 @@ const isTransparent = (b: Block) => b.kind === 'approval' && b.status === 'appro
  * Fold each run of two or more consecutive thoughts and/or tool calls into one group. Text, plans,
  * non-approved approvals, `artifact_create`, and delegations end a group. A single block stays a plain row.
  */
+/**
+ * Folds each ended huddle into one item. A huddle with no end marker yet (still running), or with a user message inside it, stays unfolded.
+ */
+export function foldHuddles(items: Item[]): Item[] {
+  const out: Item[] = []
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i]
+    if (it.kind !== 'block' || it.b.kind !== 'huddle_marker' || it.b.at !== 'start') {
+      out.push(it)
+      continue
+    }
+    const huddleId = it.b.huddleId
+    const end = items.findIndex((x, j) => j > i && x.kind === 'block' && x.b.kind === 'huddle_marker' && x.b.at === 'end' && x.b.huddleId === huddleId)
+    const span = end < 0 ? [] : items.slice(i + 1, end)
+    if (end < 0 || span.some((x) => x.kind === 'block' && x.b.kind === 'user')) {
+      out.push(it)
+      continue
+    }
+    const messages = span.filter((x) => x.kind === 'block' && x.b.kind === 'huddle_post').length
+    out.push({ kind: 'huddle', id: it.b.id, huddleId, items: foldHuddles(span), messages })
+    i = end
+  }
+  return out
+}
+
 export function groupBlocks(blocks: Block[]): Item[] {
   const out: Item[] = []
   let run: GroupItem[] = []
