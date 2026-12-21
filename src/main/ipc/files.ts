@@ -2,6 +2,7 @@ import { shell } from 'electron'
 import type { Deps, Handlers } from './types'
 import { inWorkspace as safePath } from '../agent/doc-tools'
 import { blankOffice, textOf } from '../agent/office'
+import { blankDoc } from '../../shared/blank-doc'
 import { listTree } from '../files'
 import { gitChanges, gitState } from '../git-state'
 import { isTree } from '../snapshots'
@@ -75,7 +76,10 @@ export const filesHandlers = ({ threads, artifacts, officeLive, comments, rootIf
     'artifacts:new': async (_e, id, what) => {
       const made =
         what === 'doc'
-          ? artifacts.create(id, artifacts.freeTitle(id, 'Untitled document', 'doc'), '')
+          ? (() => {
+              const title = artifacts.freeTitle(id, 'Untitled document', 'doc')
+              return artifacts.create(id, title, blankDoc(title))
+            })()
           : await (async () => {
               const base = { xlsx: 'Untitled spreadsheet', pptx: 'Untitled presentation' }[what]
               const bytes = await blankOffice(what)

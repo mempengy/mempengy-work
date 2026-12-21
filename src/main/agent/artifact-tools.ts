@@ -4,6 +4,7 @@ import type { ArtifactStore } from '../artifacts'
 import type { ArtifactKind } from '../../shared/ipc'
 import type { CommentStore } from '../comments'
 import { buildOutline, fillSection, pendingCount } from '../../shared/outline'
+import { blankDoc } from '../../shared/blank-doc'
 import { docLinkMarker } from '../../shared/doc-link'
 import { flowLinkMarker, parseFlow, serializeFlow } from '../../shared/flow'
 import { A2UI_COMPONENT_TYPES, a2uiLinkMarker, parseA2UI, serializeA2UI } from '../../shared/a2ui'
@@ -41,10 +42,11 @@ const a2uiComponentArg = z.object({
 export function artifactTools(store: ArtifactStore, comments: CommentStore, resourceThreadId: (threadId: string) => string = (id) => id) {
   const titles = (t: string) => new Map(store.list(t).map((d) => [d.id, d.title]))
   const taskOf = (cfg: any) => threadOf(cfg, resourceThreadId)
-  /** A create with a title in use would swap out what the user may be editing, so it has to be asked for. An empty one can be filled. */
+  /** A create with a title in use would swap out what the user may be editing, so it has to be asked for. An empty or untouched placeholder one can be filled. */
   const guardReplace = (t: string, title: string, kind: ArtifactKind, replace: boolean | undefined, edit: string) => {
     const same = store.list(t).find((d) => d.kind === kind && d.title.toLowerCase() === title.trim().toLowerCase())
-    if (!replace && same && store.get(t, same.id)?.markdown.trim())
+    const text = same ? store.get(t, same.id)?.markdown.trim() : ''
+    if (!replace && same && text && !(kind === 'doc' && text === blankDoc(same.title).trim()))
       throw new Error(`#${same.id} "${same.title}" already exists, so nothing was changed. Change it with ${edit}. Pass replace: true only if the user asked you to start it over, or use another title for a separate one.`)
   }
   return [

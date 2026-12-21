@@ -1,5 +1,6 @@
 // A stand-in for the Electron backend, so the UI runs in a plain browser tab (design work, previews). Never loaded inside Electron.
 import { mergeMarkdown } from '../../../shared/block-merge'
+import { blankDoc } from '../../../shared/blank-doc'
 import { FIXTURE_BLANK_PPTX, FIXTURE_XLSX } from './fixture-xlsx'
 import type { PermissionMode, ThreadMode } from '../../../shared/events'
 import type { Channel, ModelEntry, Profile, ProjectInfo, ProjectPatch, ProviderId, PublicSettings, SideChatInfo, SideChatSource, ThreadRow, WorkspaceTree } from '../../../shared/ipc'
@@ -149,7 +150,7 @@ export async function fake(ch: Channel, args: unknown[]): Promise<any> {
       let title = base
       for (let n = 2; list.some((d) => d.title === title); n++) title = `${base} ${n}`
       const id = Math.max(0, ...list.map((d) => d.id)) + 1
-      const row = { id, kind: what === 'doc' ? 'doc' : 'office', format: what === 'doc' ? undefined : what, title, markdown: '', version: 1, updatedAt: Date.now() }
+      const row = { id, kind: what === 'doc' ? 'doc' : 'office', format: what === 'doc' ? undefined : what, title, markdown: what === 'doc' ? blankDoc(title) : '', version: 1, updatedAt: Date.now() }
       list.push(row as never)
       if (what === 'pptx') {
         fakeOfficeBytes.set(id, Uint8Array.from(atob(FIXTURE_BLANK_PPTX), (c) => c.charCodeAt(0)))
