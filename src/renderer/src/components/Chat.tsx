@@ -28,9 +28,9 @@ import { WorkersWaiting } from './rightpane/WorkersSection'
 import { CHIP, ContextMeter, ForkButton, ModelPicker, PermissionPicker, PlanToggle, ProviderUsageMeter, Setup } from './chat/composer-parts'
 import { MempengyMark } from './MempengyMark'
 import { HuddleRoster } from './huddle/HuddleRoster'
-import { huddle, memberNames } from '../huddle-state'
+import { huddle, huddleDialog, memberNames } from '../huddle-state'
 import { actOnMentions } from '../huddle-mention'
-import { HuddleDialog, type HuddleDialogStart } from './huddle/HuddleDialog'
+import { HuddleDialog } from './huddle/HuddleDialog'
 import { mentionItems, mentionQuery, applyMention, type MentionItem } from '../../../shared/huddle-mentions'
 import type { Hat } from '../../../shared/hats'
 import { personaName } from '../state'
@@ -201,7 +201,6 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
   const menuOpen = matches.length > 0
   // An @ word at the end of the draft offers the huddle's members, the experts it had, and the experts not yet in it.
   const mention = slashing ? null : mentionQuery(draft)
-  const [huddleStart, setHuddleStart] = useState<HuddleDialogStart | null>(null)
   const [hats, setHats] = useState<Hat[]>([])
   useEffect(() => {
     if (mention !== null) void api.hats.list().then(setHats, () => setHats([]))
@@ -508,7 +507,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
         <PermissionPicker />
         {id && curThread?.mode === 'work' && (
           <Tip label="Start a huddle: experts join this chat">
-            <Button variant="ghost" size="sm" class="h-7 shrink-0 gap-1.5 px-2 text-xs" aria-label="Huddle" onClick={() => setHuddleStart({})}>
+            <Button variant="ghost" size="sm" class="h-7 shrink-0 gap-1.5 px-2 text-xs" aria-label="Huddle" onClick={() => (huddleDialog.value = {})}>
               Huddle
             </Button>
           </Tip>
@@ -638,7 +637,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
         </div>
       </header>
       {huddle.value && huddle.value.status !== 'ended' && curThread && <HuddleRoster threadId={curThread.id} info={huddle.value} />}
-      {id && <HuddleDialog open={huddleStart !== null} threadId={id} start={huddleStart ?? undefined} onClose={() => setHuddleStart(null)} />}
+      {id && <HuddleDialog open={huddleDialog.value !== null} threadId={id} start={huddleDialog.value ?? undefined} onClose={() => (huddleDialog.value = null)} />}
 
       <QuoteOnSelect root={scroller} onAdd={() => input.current?.focus()} />
       {empty ? (

@@ -1,3 +1,7 @@
+import { PRESET_HATS, type Hat } from '../../../../shared/hats'
+import { huddleDialog } from '../../huddle-state'
+import { MemberAvatar } from '../huddle/MemberAvatar'
+import { colorOf } from '../../hat-colors'
 import { ChevronDown, Globe, MoreHorizontal, Pencil, ShieldAlert, ShieldCheck, ShieldOff } from 'lucide-preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Decision } from '../../../../shared/events'
@@ -112,7 +116,7 @@ function RequestPreview({ name, args }: { name: string; args: Record<string, unk
   )
 }
 
-export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'approval' }>; threadId?: string }) {
+function ApprovalCardDefault({ b, threadId }: { b: Extract<Block, { kind: 'approval' }>; threadId?: string }) {
   const sb0 = settings.value?.sandbox ?? { enabled: true, network: true }
   const pending = b.status === 'pending'
   const [editing, setEditing] = useState(false)
@@ -262,6 +266,45 @@ export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'appro
           )}
         </div>
       </Collapse>
+    </div>
+  )
+}
+
+/** A huddle the persona wants to start (or add an expert to) waits for the user's word; other requests get the default card. */
+export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'approval' }>; threadId?: string }) {
+  const r = b.requests.length === 1 ? b.requests[0] : null
+  if (r && b.status === 'pending' && (r.call.name === 'huddle_start' || r.call.name === 'huddle_add')) return <HuddleSuggestion b={b} threadId={threadId} call={r.call} />
+  return <ApprovalCardDefault b={b} threadId={threadId} />
+}
+
+function HuddleSuggestion({ b, threadId, call }: { b: Extract<Block, { kind: 'approval' }>; threadId?: string; call: { id: string; name: string; args: Record<string, unknown> } }) {
+  const persona = personaName()
+  const hatIds = call.name === 'huddle_start' ? (Array.isArray(call.args.hats) ? (call.args.hats as string[]) : []) : typeof call.args.hat === 'string' ? [call.args.hat] : []
+  const hats = hatIds.map((id) => PRESET_HATS.find((h) => h.id === id)).filter((h): h is Hat => !!h)
+  const goal = typeof call.args.goal === 'string' ? call.args.goal : ''
+  const send = (d: Decision[]) => void (threadId ? decideThread(threadId, d) : decide(d))
+  const title = call.name === 'huddle_start' ? 'Start a huddle?' : 'Add to the huddle?'
+  return (
+    <div class="rounded-xl border bg-card p-4 shadow-sm">
+      <div class="text-sm font-semibold">{title}</div>
+      {goal && <div class="mt-1 text-sm text-muted-foreground">{goal}</div>}
+      <div class="mt-3 flex flex-wrap gap-1.5">
+        {hats.map((h) => (
+          <span key={h.id} class="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs">
+            <MemberAvatar initials={h.initials} color={colorOf(h.color)} size={18} />
+            {h.name}
+          </span>
+        ))}
+      </div>
+      <p class="mt-3 text-xs text-muted-foreground">About {hats.length + 1}× a normal reply. Nothing starts until you say so.</p>
+      <div class="mt-3 flex flex-wrap justify-end gap-2">
+        <Button variant="ghost" size="sm" onClick={() => send([{ type: 'reject', message: `The user wants to continue without a huddle.` }])}>Just you, {persona}</Button>
+        <Button variant="outline" size="sm" onClick={() => {
+          send([{ type: 'reject', message: 'The user chose hats in the picker.' }])
+          huddleDialog.value = { goal, hatIds }
+        }}>Change hats</Button>
+        <Button size="sm" onClick={() => send([{ type: 'approve' }])}>{call.name === 'huddle_start' ? 'Start huddle' : 'Add to huddle'}</Button>
+      </div>
     </div>
   )
 }
