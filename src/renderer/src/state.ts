@@ -294,6 +294,15 @@ export async function moveThread(id: string, projectId: string | null) {
   }
 }
 
+export async function renameThread(id: string, title: string) {
+  const name = title.trim()
+  if (!name) return
+  const cur = threads.value.find((t) => t.id === id)
+  if (cur && cur.title === name) return
+  await guarded(api.threads.rename(id, name))
+  await refreshThreads()
+}
+
 /** Moving a chat to another workspace takes it out of its project. */
 export async function moveThreadWorkspace(id: string, workspaceId: string | null) {
   await guarded(api.threads.moveWorkspace(id, workspaceId))

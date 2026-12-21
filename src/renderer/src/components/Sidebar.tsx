@@ -38,6 +38,7 @@ import {
   openPlugins,
   searchOpen,
   removeThread,
+  renameThread,
   selectThread,
   setActiveWorkspace,
   setAppMode,
@@ -52,6 +53,7 @@ import { runningJobs } from '@/jobs'
 import { clamp, dragging, effSidebarW, overlayMode, SIDEBAR, sidebarMaxW, sidebarW } from '@/layout'
 import { ResizeHandle } from './ui/resize'
 import { Button } from './ui/button'
+import { Input } from './ui/input'
 import { Tip } from './ui/tooltip'
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from './ui/menu'
 import { ProjectDialog, WorkspaceDialog } from './ProjectDialog'
@@ -63,6 +65,55 @@ function TaskRow({ t, projects, workspaces, wsIds, depth = 0, parentTitle }: { t
   const active = t.id === activeId.value && appPage.value === 'chat'
   const st = states.value[t.id]?.status
   const effWsId = t.workspaceId && wsIds.has(t.workspaceId) ? t.workspaceId : workspaces[0]?.id ?? null
+  const [renaming, setRenaming] = useState(false)
+  const renameRef = useRef<HTMLInputElement>(null)
+  const renameDone = useRef(false)
+  useEffect(() => {
+    if (!renaming) return
+    renameDone.current = false
+    renameRef.current?.focus()
+    renameRef.current?.select()
+  }, [renaming])
+  const commitRename = (value: string) => {
+    if (renameDone.current) return
+    renameDone.current = true
+    setRenaming(false)
+    void renameThread(t.id, value)
+  }
+  const cancelRename = () => {
+    if (renameDone.current) return
+    renameDone.current = true
+    setRenaming(false)
+  }
+  if (renaming) {
+    return (
+      <div class="flex min-h-8 w-full items-center gap-2 rounded-md px-1.5 py-0.5" onClick={(e) => e.stopPropagation()}>
+        {t.parentId && (
+          <span class="grid size-[13px] shrink-0 place-items-center text-muted-foreground/70">
+            <GitFork size={11} />
+          </span>
+        )}
+        <Input
+          ref={renameRef}
+          class="h-7 px-2 text-[13px]"
+          defaultValue={t.title}
+          maxLength={120}
+          aria-label="Chat title"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              commitRename((e.currentTarget as HTMLInputElement).value)
+            }
+            if (e.key === 'Escape') {
+              e.preventDefault()
+              cancelRename()
+            }
+          }}
+          onBlur={(e) => commitRename((e.currentTarget as HTMLInputElement).value)}
+        />
+      </div>
+    )
+  }
   return (
     <div
       role="button"
@@ -138,6 +189,9 @@ function TaskRow({ t, projects, workspaces, wsIds, depth = 0, parentTitle }: { t
                 </>
               )}
               <MenuSeparator />
+              <MenuItem onSelect={() => setRenaming(true)}>
+                <Pencil size={12} /> Rename chat
+              </MenuItem>
               <MenuItem onSelect={() => void forkThread(t.id)}>
                 <GitFork size={12} /> Fork chat
               </MenuItem>

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { addFiles, pending, releasePending, removePending } from '@/attachments'
 import { clearQuotes, quotes, removeQuote, splitQuotes, withQuotes } from '@/quotes'
 import { clearQueued, forkThread, queueMessage, queueOf, resumeQueue, rewindTo, sendMessage, sendNow, stateOf, states, stopRun, unqueue } from '@/agent'
-import { activeId, activeProject, activeWorkspaceId, addCodeProjectFromFolder, appMode, baseName, composerFocusTick, draftFolderPath, draftText, moveThread, notice, selectThread, setDraftProject, setDraftText, settings, threads, workspaceTree } from '@/state'
+import { activeId, activeProject, activeWorkspaceId, addCodeProjectFromFolder, appMode, baseName, composerFocusTick, draftFolderPath, draftText, moveThread, notice, renameThread, selectThread, setDraftProject, setDraftText, settings, threads, workspaceTree } from '@/state'
 import { HEADER_COLLAPSED_PL, HEADER_RIGHT_CLEARANCE } from '@/layout'
 import { pendingApproval, shouldShowInitialThinking, thinkingStartedAt, type Block } from '../../../shared/transcript'
 import type { RewindPreview, SkillInfo } from '../../../shared/ipc'
@@ -113,6 +113,37 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
   const lastTitle = useRef({ id, title })
   const titleChanged = lastTitle.current.id === id && lastTitle.current.title !== title
   lastTitle.current = { id, title }
+  const [renamingTitle, setRenamingTitle] = useState(false)
+  const [titleDraft, setTitleDraft] = useState(title)
+  const titleInputRef = useRef<HTMLInputElement>(null)
+  const titleRenameDone = useRef(false)
+  useEffect(() => {
+    setRenamingTitle(false)
+  }, [id])
+  useEffect(() => {
+    if (!renamingTitle) return
+    titleRenameDone.current = false
+    setTitleDraft(title)
+    titleInputRef.current?.focus()
+    const onPointerDown = (e: PointerEvent) => {
+      if (titleInputRef.current && !titleInputRef.current.contains(e.target as Node)) {
+        commitTitleRename(titleInputRef.current.value)
+      }
+    }
+    addEventListener('pointerdown', onPointerDown, true)
+    return () => removeEventListener('pointerdown', onPointerDown, true)
+  }, [renamingTitle])
+  const commitTitleRename = (value: string) => {
+    if (titleRenameDone.current) return
+    titleRenameDone.current = true
+    setRenamingTitle(false)
+    if (curThread) void renameThread(curThread.id, value)
+  }
+  const cancelTitleRename = () => {
+    if (titleRenameDone.current) return
+    titleRenameDone.current = true
+    setRenamingTitle(false)
+  }
 
   const running = st.status === 'running'
   const thinking = shouldShowInitialThinking(st)
@@ -449,10 +480,48 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
         }}
       />
       <header
-        class={cn('@container drag flex h-12 shrink-0 items-center gap-2 border-b transition-[padding,border-color] duration-[400ms] ease-[var(--ease)]', empty ? 'border-transparent' : 'border-border')}
+        class={cn('@container flex h-12 shrink-0 items-center gap-2 border-b transition-[padding,border-color] duration-[400ms] ease-[var(--ease)]', !renamingTitle && 'drag', empty ? 'border-transparent' : 'border-border')}
         style={{ paddingLeft: sidebarOpen ? 12 : HEADER_COLLAPSED_PL, paddingRight: paneOpen ? 12 : HEADER_RIGHT_CLEARANCE }}
       >
-        <span key={title} class={cn('min-w-[88px] truncate font-medium', titleChanged && 'enter-soft')}>{title}</span>
+        {renamingTitle && curThread ? (
+          <span class="no-drag -mx-1.5 inline-grid h-7 min-w-[88px] items-center rounded-md bg-accent/50 text-[14px] leading-7 font-medium">
+            <span aria-hidden class="invisible col-start-1 row-start-1 truncate whitespace-pre px-1.5">
+              {titleDraft || ' '}
+            </span>
+            <input
+              ref={titleInputRef}
+              value={titleDraft}
+              onInput={(e) => setTitleDraft((e.currentTarget as HTMLInputElement).value)}
+              class="col-start-1 row-start-1 h-7 w-full min-w-0 bg-transparent px-1.5 text-[14px] leading-7 font-medium caret-primary outline-none"
+              maxLength={120}
+              aria-label="Chat title"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  commitTitleRename((e.currentTarget as HTMLInputElement).value)
+                }
+                if (e.key === 'Escape') {
+                  e.preventDefault()
+                  cancelTitleRename()
+                }
+              }}
+              onBlur={(e) => commitTitleRename((e.currentTarget as HTMLInputElement).value)}
+            />
+          </span>
+        ) : (
+          <span
+            key={title}
+            title={curThread ? 'Click to rename' : undefined}
+            onClick={curThread ? () => (setTitleDraft(title), setRenamingTitle(true)) : undefined}
+            class={cn(
+              'min-w-[88px] truncate font-medium',
+              curThread && 'no-drag -mx-1.5 h-7 cursor-text rounded-md px-1.5 text-[14px] leading-7 transition-colors hover:bg-accent/50',
+              titleChanged && 'enter-soft'
+            )}
+          >
+            {title}
+          </span>
+        )}
         {curThread?.mode === 'code' && curThread.id && <GitBadge key={curThread.id} threadId={curThread.id} />}
         {curThread?.mode === 'code' && curThread.id && <WorkersWaiting key={`w-${curThread.id}`} threadId={curThread.id} />}
         {curThread?.parentId && (
