@@ -1,5 +1,5 @@
-import { Globe, MoreHorizontal, Pencil, ShieldAlert, ShieldCheck, ShieldOff } from 'lucide-preact'
-import { useState } from 'preact/hooks'
+import { ChevronDown, Globe, MoreHorizontal, Pencil, ShieldAlert, ShieldCheck, ShieldOff } from 'lucide-preact'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Decision } from '../../../../shared/events'
 import { allowKey } from '../../../../shared/command-allow'
 import { pending } from '@/attachments'
@@ -13,7 +13,7 @@ import { Checkbox } from '../ui/checkbox'
 import { Textarea } from '../ui/textarea'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '../ui/menu'
 import { AnimatedCheck, Collapse } from '../ui/motion'
-import { toolInput, toolMeta, wants } from './tool-display'
+import { base, toolInput, toolMeta, wants } from './tool-display'
 import { useCanAnimate } from './enter'
 
 export function isShellTool(name: string) {
@@ -25,6 +25,90 @@ export function sandboxBadge(args: Record<string, unknown>) {
   if (!sb.enabled || args.unsandboxed === true) return { label: 'Unsandboxed', cls: 'bg-danger/15 text-danger' }
   if (sb.network || args.network === true) return { label: 'Sandboxed, online', cls: 'bg-muted text-muted-foreground' }
   return { label: 'Sandboxed, offline', cls: 'bg-muted text-muted-foreground' }
+}
+
+const BOILERPLATE_DESC = /^Tool execution requires approval\b/i
+
+function customDescription(desc?: string): string | undefined {
+  const trimmed = desc?.trim()
+  return trimmed && !BOILERPLATE_DESC.test(trimmed) ? trimmed : undefined
+}
+
+function shellMetaChips(args: Record<string, unknown>): string[] {
+  const chips: string[] = []
+  if (typeof args.timeout_sec === 'number' && Number.isFinite(args.timeout_sec) && args.timeout_sec > 0) {
+    chips.push(`${args.timeout_sec}s timeout`)
+  }
+  return chips
+}
+
+function summarizeCommand(text: string): string | null {
+  const match = text.match(/cat\s+>>?\s*([^\s;&|'"]+)\s*<<-?\s*['"]?[A-Za-z_]\w*['"]?/)
+  if (!match) return null
+  const lines = text.split('\n').length
+  return `Writes ${base(match[1])} · ${lines} ${lines === 1 ? 'line' : 'lines'}`
+}
+
+function RequestPreview({ name, args }: { name: string; args: Record<string, unknown> }) {
+  const input = toolInput(name, args)
+  const [expanded, setExpanded] = useState(false)
+  const [overflows, setOverflows] = useState(false)
+  const preRef = useRef<HTMLPreElement>(null)
+  const isShell = isShellTool(name)
+  const lines = input ? input.split('\n').length : 0
+  const summary = isShell && input ? summarizeCommand(input) : null
+  const chips = isShell ? shellMetaChips(args) : []
+
+  useEffect(() => {
+    if (expanded) return
+    const el = preRef.current
+    if (!el) return
+    const check = () => setOverflows(el.scrollHeight > el.clientHeight + 2)
+    check()
+    const ro = new ResizeObserver(check)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [input, expanded])
+
+  if (!input) return null
+  const showToggle = expanded || overflows
+
+  return (
+    <div class="mt-2">
+      {(summary || chips.length > 0) && (
+        <div class="mb-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          {summary && <span>{summary}</span>}
+          {chips.map((c) => (
+            <span key={c} class="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]">{c}</span>
+          ))}
+        </div>
+      )}
+      <div class="relative overflow-hidden rounded-md border border-border/70 bg-muted/50">
+        <pre
+          ref={preRef}
+          class={cn(
+            'select-text overflow-auto whitespace-pre-wrap px-3 py-2 font-mono text-xs',
+            !expanded && 'max-h-48'
+          )}
+        >
+          {input}
+        </pre>
+        {!expanded && overflows && (
+          <div class="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-muted/95 to-transparent" />
+        )}
+      </div>
+      {showToggle && (
+        <button
+          type="button"
+          class="mt-1 inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+          onClick={() => setExpanded((v) => !v)}
+        >
+          <ChevronDown size={12} class={cn('transition-transform', expanded && 'rotate-180')} />
+          {expanded ? 'Show less' : `Show all (${lines} ${lines === 1 ? 'line' : 'lines'})`}
+        </button>
+      )}
+    </div>
+  )
 }
 
 export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'approval' }>; threadId?: string }) {
@@ -84,9 +168,10 @@ export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'appro
         {usesComputer && <Badge shape="pill" class="ml-auto bg-danger/15 text-danger">Outside the sandbox</Badge>}
       </div>
       <Collapse open>
-        <div class="space-y-2 pt-2">
+        <div class={cn('space-y-2 pt-2', b.requests.length > 1 && 'max-h-[50vh] overflow-y-auto pr-1')}>
           {b.requests.map((r: Request) => {
             const rb = !single && isShellTool(r.call.name) ? sandboxBadge(r.call.args) : null
+            const desc = customDescription(r.description)
             return (
               <div key={r.call.id}>
                 <p class="flex flex-wrap items-center gap-1.5 text-muted-foreground">
@@ -95,10 +180,10 @@ export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'appro
                   </span>
                   {rb && <Badge shape="pill" class={rb.cls}>{rb.label}</Badge>}
                 </p>
-                {r.description && <p class="mt-0.5 text-xs text-muted-foreground">{r.description}</p>}
+                {desc && <p class="mt-0.5 text-xs text-muted-foreground">{desc}</p>}
                 {editing && single ? (
                   <div class="mt-1.5 space-y-2">
-                    <Textarea class="h-24 p-2.5 font-mono text-xs" value={draft} onInput={(e) => setDraft((e.target as HTMLTextAreaElement).value)} spellcheck={false} />
+                    <Textarea class="min-h-24 max-h-80 resize-y p-2.5 font-mono text-xs" value={draft} onInput={(e) => setDraft((e.target as HTMLTextAreaElement).value)} spellcheck={false} />
                     {isSingleShell && (
                       <div class="flex flex-wrap gap-4 text-xs text-muted-foreground">
                         <label class="flex cursor-pointer items-center gap-1.5">
@@ -113,7 +198,7 @@ export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'appro
                     )}
                   </div>
                 ) : (
-                  <pre class="mt-2 select-text overflow-x-auto whitespace-pre-wrap rounded-md border border-border/70 bg-muted/50 px-3 py-2 font-mono text-xs">{toolInput(r.call.name, r.call.args)}</pre>
+                  <RequestPreview name={r.call.name} args={r.call.args} />
                 )}
               </div>
             )

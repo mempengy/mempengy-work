@@ -138,11 +138,15 @@ export class StreamNormalizer {
     const cfgs = value?.reviewConfigs ?? value?.review_configs ?? []
     this.o.emit({
       type: 'interrupt',
-      requests: reqs.map((r: any, i: number): { call: ToolCall; allowed: string[]; description?: string } => ({
-        call: { id: r.id ?? r.name + i, name: r.name, args: r.args ?? r.arguments ?? {} },
-        allowed: cfgs[i]?.allowedDecisions ?? cfgs[i]?.allowed_decisions ?? ['approve', 'reject'],
-        description: r.description
-      }))
+      requests: reqs.map((r: any, i: number): { call: ToolCall; allowed: string[]; description?: string } => {
+        const desc = typeof r.description === 'string' ? r.description.trim() : ''
+        const description = desc && !/^Tool execution requires approval\b/i.test(desc) ? desc : undefined
+        return {
+          call: { id: r.id ?? r.name + i, name: r.name, args: r.args ?? r.arguments ?? {} },
+          allowed: cfgs[i]?.allowedDecisions ?? cfgs[i]?.allowed_decisions ?? ['approve', 'reject'],
+          description
+        }
+      })
     })
   }
 
