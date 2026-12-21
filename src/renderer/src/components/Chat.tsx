@@ -27,6 +27,8 @@ import { GitBadge } from './chat/GitBadge'
 import { WorkersWaiting } from './rightpane/WorkersSection'
 import { CHIP, ContextMeter, ForkButton, ModelPicker, PermissionPicker, PlanToggle, ProviderUsageMeter, Setup } from './chat/composer-parts'
 import { MempengyMark } from './MempengyMark'
+import { HuddleRoster } from './huddle/HuddleRoster'
+import { huddle } from '../huddle-state'
 import { personaName } from '../state'
 
 interface Command {
@@ -565,6 +567,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
           )}
         </div>
       </header>
+      {huddle.value && huddle.value.status !== 'ended' && curThread && <HuddleRoster threadId={curThread.id} info={huddle.value} />}
 
       <QuoteOnSelect root={scroller} onAdd={() => input.current?.focus()} />
       {empty ? (

@@ -167,6 +167,8 @@ async function sendTo(id: string, text: string, attachments: Attachment[] = []) 
 export async function stopRun() {
   const id = activeId.value
   if (!id) return
+  // While a huddle runs, stopping it pauses the members too.
+  if (huddle.value?.status === 'running') void api.huddle.stop(id)
   return stopThread(id)
 }
 
