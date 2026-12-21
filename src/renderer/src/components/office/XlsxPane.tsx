@@ -64,7 +64,8 @@ async function write(api: Api, change: Extract<OfficeLiveChange, { format: 'xlsx
     applyEdits: (r: unknown) => Promise<{ ok: boolean }>
   }
   const read = await e.readCells({ ranges: [] })
-  const sheetId = read.ok ? read.sheets.find((s) => s.name === change.sheet)?.sheetId : undefined
+  // The agent names a sheet as the engine does: by its name or by its id (`sheet:0`).
+  const sheetId = read.ok ? read.sheets.find((s) => s.name === change.sheet || s.sheetId === change.sheet)?.sheetId : undefined
   if (!sheetId) return false
   const steps = change.cells.map(({ cell, value = null, formula }) => {
     // The default editor takes only this form of range, though the types also allow a plain string.
