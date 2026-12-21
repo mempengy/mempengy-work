@@ -9,6 +9,7 @@ import { app, BrowserWindow, Notification, safeStorage, screen, shell, globalSho
 import { join } from 'node:path'
 import { AgentService } from './agent/service'
 import { ProviderRegistry, createBuiltinProviders } from './agent/providers'
+import { createRejectedRequestFetch } from './agent/providers/rejected-requests'
 import { BrowserManager } from './browser/manager'
 import { browserTools } from './browser/tools'
 import { ThreadStore } from './db'
@@ -138,7 +139,7 @@ app.whenReady().then(async () => {
     () => builtinProviders.map((p) => p.meta)
   )
   let usage: UsageStore | undefined
-  const providers = new ProviderRegistry(settings, { providers: builtinProviders, callbacksFor: (provider, model) => (usage ? [usage.recorder(provider, model)] : []) })
+  const providers = new ProviderRegistry(settings, { providers: builtinProviders, fetch: createRejectedRequestFetch(join(dir, 'rejected-requests')), callbacksFor: (provider, model) => (usage ? [usage.recorder(provider, model)] : []) })
   providers.onUsage((usage) => {
     for (const win of BrowserWindow.getAllWindows()) {
       if (!win.webContents.isDestroyed()) win.webContents.send('providers:usage', usage)
