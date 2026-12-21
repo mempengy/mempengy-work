@@ -7,7 +7,7 @@ import type { CommentStore } from '../comments'
 import { buildOutline, fillSection, pendingCount } from '../../shared/outline'
 import { blankDoc } from '../../shared/blank-doc'
 import { docLinkMarker } from '../../shared/doc-link'
-import { flowLinkMarker, parseFlow, serializeFlow } from '../../shared/flow'
+import { applyFlowOps, flowLinkMarker, parseFlow, serializeFlow } from '../../shared/flow'
 import { A2UI_COMPONENT_TYPES, a2uiLinkMarker, parseA2UI, serializeA2UI } from '../../shared/a2ui'
 import { htmlLinkMarker, validateHtml } from '../../shared/html'
 import { safe, threadOf, type ToolConfig } from './tool-helpers'
@@ -32,6 +32,14 @@ const flowEdgeArg = z.object({
   label: z.string().optional().describe('Optional label on the edge'),
   animated: z.boolean().optional()
 })
+
+const flowOpArg = z.discriminatedUnion('op', [
+  z.object({ op: z.literal('add_node'), node: flowNodeArg.describe('A new node with an id no other node has') }),
+  z.object({ op: z.literal('update_node'), id: z.string().describe('Id of the node to change'), changes: flowNodeArg.omit({ id: true }).partial().describe('The fields to set; others stay as they are') }),
+  z.object({ op: z.literal('remove_node'), id: z.string().describe('Id of the node to remove; its edges go too') }),
+  z.object({ op: z.literal('add_edge'), edge: flowEdgeArg }),
+  z.object({ op: z.literal('remove_edge'), source: z.string(), target: z.string().describe('The edge to remove, by its two ends') })
+])
 
 const a2uiComponentArg = z.object({
   id: z.string().describe('Unique component id'),
@@ -140,7 +148,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
       return `Updated flow artifact #${next.id} "${next.title}" (version ${next.version}). Link it in chat or a doc with ${flowLinkMarker(next.id, next.title)} on its own line.`
     }), {
       name: 'flow_update',
-      description: 'Update an existing flow artifact. Existing node positions are kept for nodes with matching ids unless reset_layout is true.',
+      description: 'Update an existing flow artifact. Existing node positions are kept for nodes with matching ids unless reset_layout is true. To change a few nodes or edges, use flow_patch instead.',
       schema: z.object({
         artifact_id: idArg,
         title: z.string().optional(),
@@ -150,6 +158,20 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
         reset_layout: z.boolean().optional().describe('Set true to recompute automatic layout for all nodes'),
         base_version: baseVersionArg,
       })
+    }),
+    tool(safe(async ({ artifact_id, ops }, cfg) => {
+      const t = taskOf(cfg)
+      const cur = store.resolve(t, artifact_id)
+      if (!cur) throw new Error('There is no flow artifact yet. Call flow_create first.')
+      if (cur.kind !== 'flow') throw new Error(`Artifact #${cur.id} "${cur.title}" is a ${cur.kind}, not a flow.`)
+      // Read, change and write with nothing in between, so the flow cannot change under the patch.
+      const json = serializeFlow(applyFlowOps(parseFlow(cur.markdown), ops))
+      const next = store.write(t, cur.id, undefined, json, 'flow', { actor: actorFor(cfg) })
+      return `Patched flow artifact #${next.id} "${next.title}" with ${ops.length} change${ops.length === 1 ? '' : 's'} (version ${next.version}). Link it in chat or a doc with ${flowLinkMarker(next.id, next.title)} on its own line.`
+    }), {
+      name: 'flow_patch',
+      description: 'Change a few nodes or edges of a flow artifact without resending the whole flow. Changes apply in order; if one cannot apply, none is made and the message says which. Removing a node also removes its edges. Other nodes keep their positions.',
+      schema: z.object({ artifact_id: idArg, ops: z.array(flowOpArg).min(1) })
     }),
     tool(safe(async ({ title, root, components, data, replace }, cfg) => {
       const json = serializeA2UI({ root, components, data } as any)

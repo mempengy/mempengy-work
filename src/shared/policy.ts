@@ -85,6 +85,7 @@ export const TOOLS: Record<string, Entry> = {
   a2ui_update: t('internal'),
   flow_create: t('internal'),
   flow_update: t('internal'),
+  flow_patch: t('internal'),
   html_create: t('internal'),
   html_update: t('internal'),
   show_image: t('internal'),
