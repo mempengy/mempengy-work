@@ -24,6 +24,7 @@ import { RewindDialog } from './chat/RewindDialog'
 import { GitBadge } from './chat/GitBadge'
 import { WorkersWaiting } from './rightpane/WorkersSection'
 import { CHIP, ContextMeter, ModelPicker, PermissionPicker, PlanToggle, Setup } from './chat/composer-parts'
+import { MempengyMark } from './MempengyMark'
 
 interface Command {
   name: string
@@ -73,24 +74,6 @@ function pickGreeting(mode: ThreadMode, name?: string) {
 }
 
 const COMMANDS: Command[] = [{ name: '/compact', hint: 'Summarize earlier messages now to free up space' }]
-
-function MempengyMark({ size = 56, hop = false }: { size?: number; hop?: boolean }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden class={cn('overflow-visible', hop && 'animate-[pengy-hop_0.44s_var(--ease)]')}>
-      <path d="M9.5 26.2C6.5 23.2 6.8 16.2 9.8 11.6C11.8 8.4 14.2 5.6 17.8 5.6C21 5.6 22.8 7.6 22.8 10.2C22.8 12 22 13 23.2 15.2C25.2 18.8 25.2 23.2 22.4 26.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-      <path
-        d="M13.5 14.5C11.2 17.2 11.6 21.2 14.8 23"
-        stroke="currentColor"
-        stroke-width="1.75"
-        stroke-linecap="round"
-        class={cn('origin-[13.5px_14.5px] transition-transform duration-300 ease-[var(--ease-spring)] group-hover/pengy:-rotate-12', hop && 'animate-[pengy-wing_0.44s_var(--ease)]')}
-      />
-      <path d="M8.8 26.2H23.2" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
-      <path d="M22.5 8.8L27.4 10.2L22.5 11.7Z" fill="var(--primary)" class="origin-[22.5px_10.2px] transition-transform duration-200 ease-[var(--ease-spring)] group-hover/pengy:scale-110" />
-      <circle cx="19.2" cy="9.3" r="1.25" fill="currentColor" class="origin-[19.2px_9.3px] animate-[pengy-blink_5.5s_ease-in-out_infinite]" />
-    </svg>
-  )
-}
 
 export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: { sidebarOpen: boolean; paneOpen: boolean; onToggleSidebar: () => void; onTogglePane: () => void }) {
   const id = activeId.value

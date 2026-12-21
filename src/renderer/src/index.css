@@ -1,3 +1,4 @@
+@import '@fontsource-variable/fraunces/standard.css';
 @import '@fontsource-variable/google-sans-flex';
 @import 'tailwindcss';
 
@@ -77,8 +78,8 @@
 }
 
 @theme {
-  --font-brand: 'Fraunces', Georgia, serif;
-  --font-serif: 'Fraunces', Georgia, serif;
+  --font-brand: 'Fraunces Variable', 'Fraunces', Georgia, serif;
+  --font-serif: 'Fraunces Variable', 'Fraunces', Georgia, serif;
   --font-sans: 'Google Sans Flex Variable', 'Google Sans', system-ui, -apple-system, sans-serif;
   --font-heading: var(--font-sans);
   --text-xs: 0.75rem;
@@ -137,6 +138,14 @@ body {
   -webkit-font-smoothing: antialiased;
   user-select: none;
   overflow: hidden;
+}
+
+@layer components {
+  .font-brand {
+    font-family: var(--font-brand);
+    font-optical-sizing: auto;
+    letter-spacing: -0.015em;
+  }
 }
 
 .drag {

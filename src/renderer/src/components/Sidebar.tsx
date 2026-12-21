@@ -55,6 +55,7 @@ import { Tip } from './ui/tooltip'
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from './ui/menu'
 import { ProjectDialog, WorkspaceDialog } from './ProjectDialog'
 import { ExportDialog, exportTarget } from './ExportDialog'
+import { MempengyMark } from './MempengyMark'
 
 function TaskRow({ t, projects, workspaces, wsIds, depth = 0, parentTitle }: { t: ThreadRow; projects: ProjectInfo[]; workspaces: WorkspaceInfo[]; wsIds: Set<string>; depth?: number; parentTitle?: string }) {
   const active = t.id === activeId.value && appPage.value === 'chat'
@@ -454,10 +455,12 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
           </nav>
 
           <div class="flex items-center gap-2 border-t p-3">
-            <div class="grid size-7 place-items-center rounded-full bg-primary/12 text-xs font-semibold text-primary">
-              H
+            <div class="group/pengy flex min-w-0 flex-1 items-center gap-2">
+              <div class="grid size-7 shrink-0 place-items-center rounded-lg bg-primary/10 text-foreground">
+                <MempengyMark size={20} blink={false} />
+              </div>
+              <span class="min-w-0 flex-1 truncate font-brand text-[15px] font-medium">Mempengy</span>
             </div>
-            <span class="flex-1 truncate">Hilmy</span>
             <Tip label={dark ? 'Light mode' : 'Dark mode'}>
               <Button variant="ghost" size="icon" onClick={onToggleTheme}>
                 {dark ? <Sun size={14} /> : <Moon size={14} />}
