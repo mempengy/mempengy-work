@@ -70,6 +70,7 @@ export const LIMITS: Record<string, Limits> = {
   office_create: edits(),
   office_replace: edits(),
   pptx_edit: edits(),
+  pptx_replace_slide: edits(),
   xlsx_write: edits(),
   write_docx: edits(),
   write_xlsx: edits(),

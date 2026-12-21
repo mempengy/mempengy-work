@@ -5,7 +5,8 @@ import type { Artifact, OfficeFormat } from '../../shared/ipc'
 import { officeLinkMarker, type CellWrite, type SlideSpot } from '../../shared/office'
 import type { OfficeLive } from '../office-live'
 import { THEMES } from './pptx'
-import { compact, createOffice, editDeck, explain, findIn, outlineOf, previewOf, readPart, replaceText, sheetSchema, slideSchema, textOf, firstSheet, withDocument, withReplica, writeCells, type Doc } from './office'
+import type { Redo } from './pptx-replace'
+import { compact, createOffice, editDeck, explain, findIn, outlineOf, brandSchema, contactSheet, previewOf, readPart, redoSlide, replaceText, themeOfDeck, sheetSchema, slideSchema, textOf, type DeckSlide, firstSheet, withDocument, withReplica, writeCells, type Doc } from './office'
 import { inWorkspace } from './doc-tools'
 import { safe, threadOf, workspaceOf } from './tool-helpers'
 
@@ -76,6 +77,28 @@ export function officeTools(store: ArtifactStore, resourceThreadId: (threadId: s
     }
   }
 
+  /**
+   * Renders one slide again. An open editor cannot merge a rebuilt slide, so the file is stored and the pane reopens it.
+   */
+  const replaceOne = async (t: string, id: number | undefined, slide: number, spec: DeckSlide, ws: string, redo: Redo) => {
+    // Saves what the user typed before the file is read.
+    const open = await live?.begin(target(t, id).a.id)
+    const { a, bytes } = target(t, id)
+    if (a.format !== 'pptx') throw new Error('pptx_replace_slide works on PowerPoint files only.')
+    try {
+      const current = open?.seed && open.state ? (await withReplica(open.seed, open.state, () => null)).out : bytes
+      const r = await redoSlide(current, slide, spec, (p) => inWorkspace(ws, p), redo)
+      const text = await textOf(r.bytes, 'pptx')
+      const now = store.get(t, a.id)
+      if (!now || now.version !== a.version) throw new Error('The file changed while this edit was prepared. Read it again with office_outline and retry.')
+      const next = store.writeOffice(t, a.id, r.bytes, text)
+      const lint = r.warnings.length ? [`Layout problems to fix:\n- ${r.warnings.join('\n- ')}`] : []
+      return [`${redo.insert ? 'Inserted' : 'Replaced'} slide ${slide} of #${next.id} "${next.title}" (theme ${r.theme}), now version ${next.version}.`, ...lint, `Link it in chat with ${officeLinkMarker(next.id, next.title)} on its own line.`].join('\n')
+    } catch (e) {
+      throw explain(e)
+    }
+  }
+
   /** Reads from the file without changing it. */
   const read = async <T>(t: string, id: number | undefined, fn: (doc: Doc, a: Artifact) => T | Promise<T>) => {
     const { a, bytes } = target(t, id)
@@ -88,30 +111,40 @@ export function officeTools(store: ArtifactStore, resourceThreadId: (threadId: s
 
   return [
     tool(
-      safe(async ({ format, title, theme, slides, sheets }, cfg) => {
+      async ({ format, title, theme, brand, template, slides, sheets }, cfg) => {
+        try {
         const t = taskOf(cfg)
         const ws = workspaceOf(cfg)
         const before = store.list(t).length
-        const { bytes, warnings } = await createOffice({ format, title, theme, slides, sheets }, (p) => inWorkspace(ws, p))
+        const { bytes, warnings } = await createOffice({ format, title, theme, brand, template, slides, sheets }, (p) => inWorkspace(ws, p))
         const a = store.createOffice(t, title, format, bytes, await textOf(bytes, format))
         const made = store.list(t).length > before
-        const lint = warnings.length ? `\nLayout problems to fix (use pptx_edit or create it again):\n- ${warnings.slice(0, 12).join('\n- ')}` : ''
-        return `${made ? 'Created' : 'Replaced'} ${format.toUpperCase()} file #${a.id} "${a.title}" (version ${a.version}). The user sees and edits it in the pane. Change it with office_replace, pptx_edit or xlsx_write; read it with office_outline. Link it in chat with ${officeLinkMarker(a.id, a.title)} on its own line.${lint}`
-      }),
+        const lint = warnings.length ? `\nLayout problems to fix (use pptx_replace_slide or create it again):\n- ${warnings.slice(0, 16).join('\n- ')}` : ''
+        const made_ = `${made ? 'Created' : 'Replaced'} ${format.toUpperCase()} file #${a.id} "${a.title}" (version ${a.version}). The user sees and edits it in the pane. Change it with office_replace, pptx_replace_slide, pptx_edit or xlsx_write; read it with office_outline. Link it in chat with ${officeLinkMarker(a.id, a.title)} on its own line.${lint}`
+        if (format !== 'pptx' || !canSeeImages(cfg?.configurable?.model)) return made_
+        const sheet = await contactSheet(bytes)
+        const head = `${made_}\nAll ${sheet.shown === sheet.count ? '' : `first ${sheet.shown} of ${sheet.count} `}slides are below. Look them over as a critic would and fix what is weak with pptx_replace_slide.`
+        return [{ type: 'text', text: head }, { type: 'image_url', image_url: { url: `data:image/png;base64,${Buffer.from(sheet.png).toString('base64')}` } }]
+        } catch (e) {
+          return `Error: ${e instanceof Error ? e.message : String(e)}`
+        }
+      },
       {
         name: 'office_create',
         description:
           'Create an Excel (xlsx) or PowerPoint (pptx) file as an artifact: the user sees it beside the chat, edits it, and downloads it. Use this whenever the user wants a real Office file, including slide decks: it needs no shell, npm install, network or folders outside the workspace, so do not build the file with a script (pptxgenjs, python-docx and the like) and do not use unsandboxed commands for it. Use artifact_create for a written deliverable that is just text. A title that already exists for the same format replaces that file as a new version. ' +
           'To write into a file that already exists (for example an empty deck the user started), call this again with its exact title: it becomes a new version of that file and the old one stays in its history. ' +
           'xlsx: pass sheets; each is a list of rows, the first row is the bold header, numbers stay numbers, and a text cell that starts with = is a formula like "=SUM(B2:B9)". ' +
-          'pptx: pass slides, each with a layout and the theme does the design. Layouts: title (title, subtitle), section (title, subtitle), bullets (title, bullets), two_column (title, leftTitle, left, rightTitle, right), table (title, rows with a header first), chart (title, chart {type bar|column|line|pie|doughnut, labels, series[{name, values}]}, optional bullets = up to 4 takeaways), image (title, image path of a png/jpg in the workspace, caption), quote (quote, attribution), kpi (title, stats[{value, label}], 2-4 big numbers), closing (title, subtitle). ' +
-          'Good decks: one idea per slide, a headline that states the point ("Revenue grew 18% in Q3", not "Revenue"), at most 5 short bullets (under 12 words), numbers in a chart or table instead of prose, a section slide between parts, speaker notes (notes) for detail you would otherwise cram onto a slide. Start with a title slide, end with a closing slide. Themes: ' +
+          'pptx: pass slides, each with a layout and its content; the theme does the design. Layouts: title, section, statement (title = one big sentence, subtitle), closing (title, subtitle); agenda, cards, process, timeline, funnel, matrix (title, items[{title, text, icon}]; matrix also xAxis, yAxis); bullets (title, bullets); two_column (title, leftTitle, left, rightTitle, right); table (title, rows with a header first); chart (title, chart {type bar|column|line|pie|doughnut, labels, series[{name, values}], highlight, sort, prefix, suffix}, callout, bullets = up to 4 takeaways); kpi (title, stats[{value, label, delta, icon}]); diagram (title, nodes[{id, label}], edges[{from, to, label}]); image, image_text, image_full (image = path of a png/jpg in the workspace); quote (quote, attribution). ' +
+          'Themes: ' +
           Object.keys(THEMES).join(', ') +
-          ' (default first). The result lists layout problems to fix.',
+          ' (default first); brand overrides its accent colors and font. template = path of the user\'s own .pptx/.potx in the workspace (16:9) to use its masters, colors and fonts instead. The result lists layout problems to fix.',
         schema: z.object({
           format: z.enum(['xlsx', 'pptx']),
           title: z.string().min(1).describe('The name shown on the tab, and the document title.'),
           theme: z.enum(Object.keys(THEMES) as [string, ...string[]]).optional().describe('pptx only.'),
+          brand: brandSchema.optional().describe('pptx only.'),
+          template: z.string().optional().describe('pptx only: workspace path of a .pptx or .potx to build on.'),
           slides: z.array(slideSchema).min(1).max(60).optional().describe('pptx only.'),
           sheets: z.array(sheetSchema).min(1).max(20).optional().describe('xlsx only.')
         })
@@ -137,6 +170,11 @@ export function officeTools(store: ArtifactStore, resourceThreadId: (threadId: s
       async ({ artifact_id, page }, cfg) => {
         try {
           const { a, bytes } = target(taskOf(cfg), artifact_id)
+          if (a.format === 'pptx' && !page && canSeeImages(cfg?.configurable?.model)) {
+            const s = await contactSheet(bytes)
+            const head = `${s.shown} of ${s.count} slides of #${a.id} "${a.title}" (version ${a.version}). Pass page for one slide at full size.`
+            return [{ type: 'text', text: head }, { type: 'image_url', image_url: { url: `data:image/png;base64,${Buffer.from(s.png).toString('base64')}` } }]
+          }
           const p = await previewOf(bytes, a.format, page ?? 1).catch((e) => Promise.reject(explain(e)))
           const what = a.format === 'pptx' ? 'Slide' : 'Page'
           const head = `${what} ${p.page} of ${p.pageCount} of #${a.id} "${a.title}" (version ${a.version}), ${p.width}x${p.height}.${p.warnings.length ? ' ' + p.warnings.join(' ') : ''}`
@@ -152,8 +190,8 @@ export function officeTools(store: ArtifactStore, resourceThreadId: (threadId: s
       {
         name: 'office_preview',
         description:
-          'Look at one slide of a PowerPoint artifact as a picture, the way the user sees it. Use it after creating or editing a deck or document to check the layout: text that overflows or is cut off, crowded or empty slides, overlapping shapes, a chart that is hard to read. Fix what you see with pptx_edit or office_replace. Pages and slides are 1-based. One picture per call, so check the slides you changed and the ones most likely to be crowded rather than all of them. Excel has no page view.',
-        schema: z.object({ artifact_id: idArg, page: z.number().int().min(1).max(500).optional().describe('Slide or page number, from 1. Default 1.') })
+          'Look at a PowerPoint artifact as a picture, the way the user sees it: all slides as thumbnails, or one slide with page. Use it after creating or editing a deck or document to check the layout: text that overflows or is cut off, crowded or empty slides, overlapping shapes, a chart that is hard to read. Fix what you see with pptx_replace_slide, pptx_edit or office_replace. Pages and slides are 1-based. Start with the thumbnails, then open a slide that looks wrong. Excel has no page view.',
+        schema: z.object({ artifact_id: idArg, page: z.number().int().min(1).max(500).optional().describe('One slide, from 1. Leave out for all slides at once.') })
       }
     ),
     tool(
@@ -173,7 +211,7 @@ export function officeTools(store: ArtifactStore, resourceThreadId: (threadId: s
       ),
       {
         name: 'office_replace',
-        description: 'Replace exact text in a PowerPoint artifact and keep its formatting. Each find must be the exact wording (check with office_find) and must occur once, unless you set all: true or, for pptx, name the slide. All edits apply together or not at all. For Excel use xlsx_write; for slides, shapes, notes or tables use pptx_edit.',
+        description: 'Replace exact text in a PowerPoint artifact and keep its formatting. Each find must be the exact wording (check with office_find) and must occur once, unless you set all: true or, for pptx, name the slide. All edits apply together or not at all. For Excel use xlsx_write; for slides, shapes, notes or tables use pptx_edit, and to redo a whole slide use pptx_replace_slide.',
         schema: z.object({
           artifact_id: idArg,
           edits: z.array(z.object({ find: z.string().min(1), replace: z.string(), slide: z.number().int().min(1).optional().describe('pptx: only this slide (1-based).'), all: z.boolean().optional() })).min(1).max(32)
@@ -183,7 +221,8 @@ export function officeTools(store: ArtifactStore, resourceThreadId: (threadId: s
     tool(
       safe(async ({ artifact_id, edits }, cfg) => {
         const ws = workspaceOf(cfg)
-        return change(taskOf(cfg), artifact_id, (doc) => [compact(editDeck(doc, edits, (p) => inWorkspace(ws, p)))])
+        const theme = await themeOfDeck(target(taskOf(cfg), artifact_id).bytes)
+        return change(taskOf(cfg), artifact_id, (doc) => [compact(editDeck(doc, edits, (p) => inWorkspace(ws, p), theme))])
       }),
       {
         name: 'pptx_edit',
@@ -193,8 +232,27 @@ export function officeTools(store: ArtifactStore, resourceThreadId: (threadId: s
           'add_slide {index?, layout?}; duplicate_slide {slide, after?}; delete_slide {slide}; move_slide {slide, index or after or before}; ' +
           'add_text_box {slide, name, rect, text, style?}; add_shape {slide, name, rect, geometry, fill?}; add_image_file {slide, name, rect, path} (a png/jpg/gif in the workspace); set_notes {slide, text}; ' +
           'add_comment {slide, author, text}; reply_comment {comment, author, text}; resolve_comment {comment, resolved?}; insert_table_row / delete_table_row / insert_table_column / delete_table_column {shape + row or column index, position, cells?}. ' +
+          'To stay on the deck\'s theme, write colors as bg, panel, text, muted, accent or accent2 (fill, or style.color) and give style.role heading, body or muted instead of a font. ' +
           'Shape ids come from office_outline or office_read. Rectangles are in points (a slide is usually 720 x 405). Put a bullet list in one shape with set_paragraphs and bullet: true. add_slide makes an empty slide: add text boxes to it. For wording changes prefer office_replace.',
         schema: z.object({ artifact_id: idArg, edits: z.array(z.record(z.string(), z.unknown())).min(1).max(32) })
+      }
+    ),
+    tool(
+      safe(async ({ artifact_id, slide, spec, theme, brand, insert }, cfg) => replaceOne(taskOf(cfg), artifact_id, slide, spec, workspaceOf(cfg), { theme, brand, insert })),
+      {
+        name: 'pptx_replace_slide',
+        description:
+          'Redo one slide of a PowerPoint artifact, or insert a new one (insert: true puts it before that number; one past the end appends), from a slide spec, the same fields as a slide in office_create, designed by the deck\'s theme. Use it to fix or redesign a slide (a crowded layout, bullets that should be a chart, table or big numbers) instead of placing shapes by hand with pptx_edit. ' +
+          'Everything on the old slide is replaced, including shapes the user added, so read it first with office_read and carry over what should stay. Speaker notes are kept unless the spec has notes. Other slides are not touched. ' +
+          'The theme is picked up from the deck; pass theme only when it was not made by office_create or you want a different look for this slide.',
+        schema: z.object({
+          artifact_id: idArg,
+          slide: z.number().int().min(1).describe('Which slide, from 1.'),
+          spec: slideSchema,
+          insert: z.boolean().optional(),
+          theme: z.enum(Object.keys(THEMES) as [string, ...string[]]).optional(),
+          brand: brandSchema.optional().describe('Only with theme.')
+        })
       }
     ),
     tool(

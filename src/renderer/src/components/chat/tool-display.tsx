@@ -62,6 +62,7 @@ export const WORDS: Record<string, [string, string, ((a: (k: string) => string) 
   office_preview: ['Looked at the file', 'Looking at the file'],
   office_replace: ['Replaced text in the file', 'Replacing text in the file'],
   pptx_edit: ['Edited the deck', 'Editing the deck'],
+  pptx_replace_slide: ['Redid a slide', 'Redoing a slide'],
   xlsx_write: ['Wrote cells', 'Writing cells'],
   artifact_section: ['Wrote “{x}”', 'Writing “{x}”', (a) => a('heading')],
   artifact_edit: ['Edited the document', 'Editing the document'],

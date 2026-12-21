@@ -1,6 +1,6 @@
 import type { SlideSpec } from './pptx'
 
-type LintSlide = Pick<SlideSpec, 'layout' | 'title' | 'bullets' | 'stats' | 'left' | 'right' | 'rows' | 'chart' | 'notes' | 'quote'> & { image?: unknown }
+type LintSlide = Pick<SlideSpec, 'layout' | 'title' | 'bullets' | 'stats' | 'left' | 'right' | 'rows' | 'chart' | 'notes' | 'quote' | 'items'> & { image?: unknown }
 
 const wrapped = (s: string, perLine: number) => Math.max(1, Math.ceil(s.trim().length / perLine))
 
@@ -11,7 +11,7 @@ export function lintDeck(slides: LintSlide[]): string[] {
   slides.forEach((s, i) => {
     const n = i + 1
     const at = `Slide ${n}${s.title ? ` ("${s.title.slice(0, 40)}")` : ''}`
-    const content = ['bullets', 'two_column', 'table', 'chart', 'image', 'quote', 'kpi'].includes(s.layout)
+    const content = ['bullets', 'two_column', 'table', 'chart', 'image', 'quote', 'kpi', 'cards', 'process', 'timeline', 'funnel', 'matrix', 'agenda', 'image_text', 'diagram'].includes(s.layout)
     if (content && s.layout !== 'quote' && !s.title) out.push(`${at}: content slide without a headline.`)
     if (s.title) {
       if (content && wrapped(s.title, 45) > 2) out.push(`${at}: title is ${s.title.length} characters and will wrap to 3 or more lines. Shorten it to one clear sentence.`)
@@ -36,7 +36,11 @@ export function lintDeck(slides: LintSlide[]): string[] {
       if (s.rows.some((r) => r.length !== w)) out.push(`${at}: table rows have different numbers of cells.`)
       if (w > 6) out.push(`${at}: table has ${w} columns; more than 6 is hard to read.`)
     }
+    const wordy = s.items?.filter((it) => (it.text?.length ?? 0) > 90 || it.title.length > 34)
+    if (wordy?.length) out.push(`${at}: ${wordy.length} item${wordy.length > 1 ? 's' : ''} too long for a box; keep titles under 5 words and text under 15.`)
     if (s.chart) {
+      if (s.chart.type === 'column' && s.chart.labels.length > 7) out.push(`${at}: ${s.chart.labels.length} columns; use a bar chart so the labels stay readable.`)
+      if (s.chart.highlight && !s.chart.labels.includes(s.chart.highlight)) out.push(`${at}: highlight "${s.chart.highlight}" is not one of the labels.`)
       if (s.chart.type === 'pie' || s.chart.type === 'doughnut') {
         if (s.chart.labels.length > 6) out.push(`${at}: ${s.chart.labels.length} slices in a pie; group the small ones.`)
         if (s.chart.series.length > 1) out.push(`${at}: a pie shows only the first series.`)

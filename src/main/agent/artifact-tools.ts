@@ -219,7 +219,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
       const t = taskOf(cfg)
       const a = store.resolve(t, artifact_id)
       if (!a) return 'There is no artifact yet.'
-      const note = a.kind === 'office' ? ` — text of a ${String(a.format).toUpperCase()} file; change the file with the office_*, pptx_edit and xlsx_write tools` : ''
+      const note = a.kind === 'office' ? ` — text of a ${String(a.format).toUpperCase()} file; change the file with the office_*, pptx_* and xlsx_write tools` : ''
       return `# artifact #${a.id} "${a.title}" (version ${a.version})${note}\n\n${a.markdown}`
     }), {
       name: 'artifact_read',
@@ -251,7 +251,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
       return comments.describeOpen(t, titles(t))
     }), {
       name: 'artifact_comments',
-      description: 'List the open comment threads on all of this chat\'s artifacts: thread id, which artifact, the quoted text each is about, and the conversation. Check this when the user mentions a comment. On a spreadsheet the quote is the cell or range the comment is on, such as Sheet1!B2 or \'Q3 Sales\'!A1:C4: read those cells with office_read, and when asked to change them, do it with xlsx_write before replying. On a presentation the quote is the slide, like Slide 3: read it with office_read and change it with pptx_edit.',
+      description: 'List the open comment threads on all of this chat\'s artifacts: thread id, which artifact, the quoted text each is about, and the conversation. Check this when the user mentions a comment. On a spreadsheet the quote is the cell or range the comment is on, such as Sheet1!B2 or \'Q3 Sales\'!A1:C4: read those cells with office_read, and when asked to change them, do it with xlsx_write before replying. On a presentation the quote is the slide, like Slide 3: read it with office_read and change it with pptx_edit or pptx_replace_slide.',
       schema: z.object({})
     }),
     tool(safe(async ({ id, text }, cfg) => {

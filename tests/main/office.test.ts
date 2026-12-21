@@ -4,9 +4,11 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import JSZip from 'jszip'
 import { migrateDatabase } from '../../src/main/migrations'
 import { ArtifactStore } from '../../src/main/artifacts'
 import { officeTools } from '../../src/main/agent/office-tools'
+import { buildDeck, numberFormat } from '../../src/main/agent/pptx'
 import { blankOffice, stripAnchors, textOf } from '../../src/main/agent/office'
 
 function setup(workspace = '') {
@@ -170,4 +172,130 @@ test('a blank file the user starts is one the agent can read and fill in, and na
   assert.doesNotMatch(d.markdown, /Click to add/i)
   assert.match(await call('office_outline', { artifact_id: d.id }), /slide/i)
   assert.equal(store.freeTitle('t1', 'Untitled document', 'doc'), 'Untitled document') // a Markdown document is a different kind
+})
+
+const zipOf = async (store: ArtifactStore) => JSZip.loadAsync(store.getBytes('t1', 1)!)
+const partNames = async (store: ArtifactStore, dir: string) => Object.keys((await zipOf(store)).files).filter((p) => p.startsWith(dir) && !p.endsWith('/') && !p.includes('_rels'))
+const chart = { type: 'column', labels: ['Q1', 'Q2'], series: [{ name: 'Revenue', values: [1, 2] }] }
+
+test('pptx_replace_slide redoes one slide in the deck theme, keeping notes, comments and the other slides', async () => {
+  const { store, call } = setup()
+  await call('office_create', { ...deck, theme: 'paper' })
+  await call('pptx_edit', { edits: [{ op: 'add_comment', slide: 2, author: 'Sam', text: 'Chart this.' }] })
+  const r = await call('pptx_replace_slide', { slide: 2, spec: { layout: 'chart', title: 'Revenue doubled', chart } })
+  assert.match(r, /Replaced slide 2 of #1 .*theme paper.*version 3/)
+  const read = JSON.stringify(JSON.parse(await call('office_read', { slide: 2 })))
+  assert.match(read, /Revenue doubled/)
+  assert.match(read, /Say thanks/)
+  assert.doesNotMatch(read, /Renewals up/)
+  assert.equal(JSON.parse(await call('office_outline', {})).slides, 3)
+  assert.equal((await partNames(store, 'ppt/charts/')).length, 1)
+  assert.ok((await partNames(store, 'ppt/comments')).length, 'the comment stays')
+  const zip = await zipOf(store)
+  assert.match(await zip.file('ppt/slides/slide2.xml')!.async('string'), /<p:bg>.*FBF7F0/s)
+
+  // Away from a chart again: its parts go, and new notes replace the old ones.
+  await call('pptx_replace_slide', { slide: 2, spec: { layout: 'kpi', title: 'Two numbers', stats: [{ value: '18%', label: 'growth' }, { value: '$4M', label: 'revenue' }], notes: 'New notes.' } })
+  assert.equal((await partNames(store, 'ppt/charts/')).length, 0)
+  const after = JSON.stringify(JSON.parse(await call('office_read', { slide: 2 })))
+  assert.match(after, /New notes/)
+  assert.doesNotMatch(after, /Say thanks/)
+})
+
+test('pptx_replace_slide works on a deck it did not design, and refuses what it cannot do', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'deck-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  writeFileSync(join(dir, 'dot.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'))
+  const { store, call } = setup(dir)
+  store.createOffice('t1', 'Mine', 'pptx', await blankOffice('pptx'), '')
+  assert.match(await call('pptx_replace_slide', { slide: 1, spec: { layout: 'image', title: 'A dot', image: 'dot.png' } }), /theme clean/)
+  assert.equal((await partNames(store, 'ppt/media/')).length, 1)
+  await call('pptx_replace_slide', { slide: 1, spec: { layout: 'table', title: 'Numbers', rows: [['a', 'b'], ['1', '2']] } })
+  assert.equal((await partNames(store, 'ppt/media/')).length, 0)
+  assert.match(JSON.stringify(JSON.parse(await call('office_read', { slide: 1 }))), /Numbers/)
+  assert.match(await call('pptx_replace_slide', { slide: 5, spec: { layout: 'quote', quote: 'x' } }), /^Error: There is no slide 5/)
+  assert.match(await call('pptx_replace_slide', { slide: 1, spec: { layout: 'chart', title: 'x' } }), /^Error/)
+  assert.equal(store.get('t1', 1)!.version, 3, 'a refused replacement stores nothing')
+})
+
+test('chart labels keep the decimals of the data', async () => {
+  assert.equal(numberFormat([1, 2000]), '#,##0')
+  assert.equal(numberFormat([1, 1.4, 2]), '#,##0.0')
+  assert.equal(numberFormat([0.25, 0.1 + 0.2]), '#,##0.00')
+  const { store, call } = setup()
+  await call('office_create', { format: 'pptx', title: 'C', slides: [{ layout: 'chart', title: 'Up', chart: { ...chart, series: [{ name: 'Revenue', values: [1.4, 2] }] } }] })
+  const zip = await zipOf(store)
+  const [part] = await partNames(store, 'ppt/charts/')
+  assert.match(await zip.file(part)!.async('string'), /formatCode="#,##0\.0"/)
+})
+
+const items = (n: number) => Array.from({ length: n }, (_, i) => ({ title: `Item ${i + 1}`, text: 'Short line', icon: 'rocket' }))
+
+test('every box layout builds with its theme, and passes the layout checks', async () => {
+  const { store, call } = setup()
+  const r = await call('office_create', {
+    format: 'pptx', title: 'Boxes', theme: 'forest', brand: { accent: '#7A1FA2' },
+    slides: [
+      { layout: 'title', title: 'Boxes', notes: 'n' },
+      { layout: 'agenda', title: 'Agenda', items: items(3) },
+      { layout: 'cards', title: 'Cards', items: items(3) },
+      { layout: 'process', title: 'Process', items: items(4) },
+      { layout: 'timeline', title: 'Timeline', items: items(4) },
+      { layout: 'funnel', title: 'Funnel', items: items(4) },
+      { layout: 'matrix', title: 'Matrix', xAxis: 'Effort', yAxis: 'Value', items: items(4) },
+      { layout: 'diagram', title: 'Flow', nodes: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }], edges: [{ from: 'a', to: 'b', label: 'go' }] },
+      { layout: 'statement', title: 'One big claim.' },
+      { layout: 'closing', title: 'Thanks' }
+    ]
+  })
+  assert.doesNotMatch(r, /reaches off|runs \d+px|overlaps/)
+  assert.equal((await partNames(store, 'ppt/slides/')).length, 10)
+  const theme = await (await zipOf(store)).file('ppt/theme/theme1.xml')!.async('string')
+  assert.match(theme, /Pengy forest/)
+  assert.match(theme, /7A1FA2/)
+  assert.match(await call('office_create', { format: 'pptx', title: 'Bad', slides: [{ layout: 'matrix', title: 'x', items: items(3) }] }), /needs 4 items/)
+})
+
+test('pptx_replace_slide inserts a slide, and hand edits can name the theme colours', async () => {
+  const { store, call } = setup()
+  await call('office_create', { ...deck, theme: 'paper' })
+  assert.match(await call('pptx_replace_slide', { slide: 2, insert: true, spec: { layout: 'cards', title: 'Inserted', items: items(2), notes: 'why' } }), /Inserted slide 2 .*theme paper/)
+  await call('pptx_replace_slide', { slide: 5, insert: true, spec: { layout: 'statement', title: 'At the end' } })
+  const titles = async () => JSON.stringify(JSON.parse(await call('office_outline', {})).outline.slides)
+  assert.match(await titles(), /Q3 Review.*Inserted.*Revenue grew.*Thank you.*At the end/)
+  assert.match(JSON.stringify(JSON.parse(await call('office_read', { slide: 2 }))), /why/)
+  assert.match(await call('pptx_edit', { edits: [{ op: 'add_text_box', slide: 3, name: 'n', rect: { x: 40, y: 360, width: 200, height: 30 }, text: 'Note', style: { role: 'heading', color: 'accent' } }, { op: 'add_shape', slide: 3, name: 's', rect: { x: 300, y: 360, width: 30, height: 30 }, geometry: 'ellipse', fill: 'accent2' }] }), /Updated/)
+  const xml = await (await zipOf(store)).file('ppt/slides/slide2.xml')!.async('string')
+  assert.match(xml, /B4491F/)
+  assert.match(xml, /3C7A6B/)
+})
+
+test('office_create builds on the user template, keeping its layouts and colours', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'tpl-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const made = await buildDeck({ theme: 'editorial', slides: [{ layout: 'bullets', title: 'Sample slide', bullets: ['sample'], notes: 'sample notes' }] })
+  const tpl = await JSZip.loadAsync(made)
+  // A file from elsewhere has no mark of ours.
+  tpl.file('ppt/theme/theme1.xml', (await tpl.file('ppt/theme/theme1.xml')!.async('string')).replace('Pengy editorial', 'Acme'))
+  writeFileSync(join(dir, 'brand.potx'), await tpl.generateAsync({ type: 'nodebuffer' }))
+  const { store, call } = setup(dir)
+  await call('office_create', { ...deck, template: 'brand.potx' })
+  const outline = await call('office_outline', {})
+  assert.equal(JSON.parse(outline).slides, 3)
+  assert.doesNotMatch(store.get('t1', 1)!.markdown, /Sample slide/)
+  assert.match(JSON.stringify(JSON.parse(await call('office_read', { slide: 2 }))), /Say thanks/)
+  const zip = await zipOf(store)
+  assert.match(await zip.file('ppt/theme/theme1.xml')!.async('string'), /Pengy template-FFFFFF.*C8102E/s)
+  assert.match(await call('pptx_replace_slide', { slide: 2, spec: { layout: 'cards', title: 'Again', items: items(2) } }), /theme template/)
+  assert.match(await call('office_create', { ...deck, title: 'No', template: 'missing.pptx' }), /No template/)
+})
+
+test('office_preview without a page shows every slide at once', async () => {
+  const { call, raw } = setup()
+  await call('office_create', deck)
+  const parts = (await raw('office_preview', {}, 'anthropic:x')) as { type: string; text?: string }[]
+  assert.match(parts[0].text!, /3 of 3 slides/)
+  assert.equal(parts[1].type, 'image_url')
+  const created = (await raw('office_create', { ...deck, title: 'Seen' }, 'anthropic:x')) as { type: string }[]
+  assert.equal(created[1].type, 'image_url')
 })

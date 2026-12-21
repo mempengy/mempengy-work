@@ -6,6 +6,13 @@ import type { OfficeFormat } from '../../shared/ipc'
 import type { CellWrite, SlideSpot } from '../../shared/office'
 import { buildBlankDeck, buildDeck, LAYOUTS, THEMES, type SlideSpec } from './pptx'
 import { lintDeck } from './deck-lint'
+import { deckTheme, type Theme } from './pptx-theme'
+import { checkLayout } from './deck-check'
+import { COVER_LAYOUTS } from './pptx'
+import { createCanvas, loadImage } from '@napi-rs/canvas'
+import JSZip from 'jszip'
+import { deckFromTemplate, replaceSlide, type Redo } from './pptx-replace'
+import { ICON_NAMES } from './pptx-icons'
 import { writeXlsx } from './documents'
 
 /**
@@ -15,6 +22,14 @@ import { writeXlsx } from './documents'
  */
 
 // ---- making files ----
+
+const itemSchema = z.object({ title: z.string(), text: z.string().optional(), icon: z.string().optional().describe(`One of: ${ICON_NAMES.join(', ')}.`) })
+
+export const brandSchema = z.object({
+  accent: z.string().optional().describe('Hex colour like "1F6F50".'),
+  accent2: z.string().optional(),
+  font: z.string().optional().describe('One font for headings and text. Use one that PowerPoint has.')
+})
 
 export const slideSchema = z.object({
   layout: z.enum(LAYOUTS),
@@ -26,12 +41,18 @@ export const slideSchema = z.object({
   rightTitle: z.string().optional(),
   right: z.array(z.string()).max(7).optional(),
   rows: z.array(z.array(z.string())).max(16).optional(),
-  chart: z.object({ type: z.enum(['bar', 'column', 'line', 'pie', 'doughnut']), labels: z.array(z.string()).min(1).max(24), series: z.array(z.object({ name: z.string(), values: z.array(z.number()) })).min(1).max(6) }).optional(),
+  chart: z.object({ type: z.enum(['bar', 'column', 'line', 'pie', 'doughnut']), labels: z.array(z.string()).min(1).max(24), series: z.array(z.object({ name: z.string(), values: z.array(z.number()) })).min(1).max(6), highlight: z.string().optional().describe('A label to pick out; the rest turn grey.'), sort: z.enum(['asc', 'desc']).optional(), prefix: z.string().optional().describe('Before each number, like "$".'), suffix: z.string().optional().describe('After each number, like "%" or "M".') }).optional(),
   image: z.string().optional().describe('Path of a png/jpg/gif in the workspace.'),
-  stats: z.array(z.object({ value: z.string(), label: z.string() })).min(2).max(4).optional().describe('For kpi: big numbers like {value:"$4.2M", label:"Q3 revenue, +18% YoY"}.'),
+  stats: z.array(z.object({ value: z.string(), label: z.string(), icon: z.string().optional(), delta: z.string().optional().describe('Change, like "+18%".') })).min(2).max(4).optional().describe('For kpi: big numbers like {value:"$4.2M", label:"Q3 revenue, +18% YoY"}.'),
   caption: z.string().optional(),
   quote: z.string().optional(),
   attribution: z.string().optional(),
+  items: z.array(itemSchema).min(2).max(7).optional().describe('For cards (2-6), process (2-6 steps), timeline (2-6, title = date), funnel (2-6 stages), matrix (exactly 4: top left, top right, bottom left, bottom right), agenda (2-7).'),
+  xAxis: z.string().optional(),
+  yAxis: z.string().optional(),
+  nodes: z.array(z.object({ id: z.string(), label: z.string() })).min(2).max(14).optional().describe('For diagram.'),
+  edges: z.array(z.object({ from: z.string(), to: z.string(), label: z.string().optional() })).max(20).optional(),
+  callout: z.string().optional().describe('For chart: the point of the chart in one line.'),
   notes: z.string().optional().describe('Speaker notes for this slide.')
 })
 export type DeckSlide = z.infer<typeof slideSchema>
@@ -42,6 +63,9 @@ export interface NewOffice {
   format: OfficeFormat
   title: string
   theme?: string
+  brand?: z.infer<typeof brandSchema>
+  /** Path of the user's own .pptx or .potx in the workspace, to build on. */
+  template?: string
   slides?: DeckSlide[]
   sheets?: z.infer<typeof sheetSchema>[]
 }
@@ -56,6 +80,27 @@ function readImage(resolveImage: (p: string) => string, path: string, at: string
   return { data: readFileSync(img), mime }
 }
 
+/** A slide as the builder takes it: its picture read and its chart checked. `at` starts error messages. */
+function toSpec({ image, ...rest }: DeckSlide, at: string, resolveImage: (p: string) => string): SlideSpec {
+  const spec: SlideSpec = { ...rest }
+  if (image) spec.image = readImage(resolveImage, image, at, 10_000_000)
+  if (rest.chart?.series.some((x) => x.values.length !== rest.chart!.labels.length)) throw new Error(`${at}: every chart series needs one value per label (${rest.chart.labels.length}).`)
+  return spec
+}
+
+/**
+ * A deck with one slide rendered again from a slide spec, in the deck's theme. Speaker notes given in the spec replace the old ones;
+ * layout problems of the new slide come back as warnings.
+ */
+export async function redoSlide(bytes: Uint8Array, n: number, slide: DeckSlide, resolveImage: (p: string) => string, redo: Redo = {}): Promise<{ bytes: Uint8Array; theme: string; warnings: string[] }> {
+  const spec = toSpec(slide, `Slide ${n}`, resolveImage)
+  const { notes, ...content } = spec
+  const made = await replaceSlide(bytes, n, content, redo)
+  const out = await withNotes(made.bytes, notes === undefined ? [] : [{ slide: n, text: notes }], resolveImage)
+  const covers = new Set(COVER_LAYOUTS.includes(slide.layout) || slide.layout === 'quote' ? [n] : [])
+  return { bytes: out, theme: made.theme, warnings: [...lintDeck([slide]).map((w) => w.replace(/^Slide 1\b/, `Slide ${n}`)), ...(await checkLayout(out, n, covers))] }
+}
+
 /** The bytes of a new file, and problems the agent should fix. `resolveImage` maps a workspace path to a safe absolute one. */
 export async function createOffice(input: NewOffice, resolveImage: (p: string) => string): Promise<{ bytes: Uint8Array; warnings: string[] }> {
   if (input.format === 'xlsx') {
@@ -65,18 +110,68 @@ export async function createOffice(input: NewOffice, resolveImage: (p: string) =
   const slides = input.slides
   if (!slides?.length) throw new Error('A PowerPoint file needs slides.')
   if (input.theme && !(input.theme in THEMES)) throw new Error(`Unknown theme "${input.theme}". Themes: ${Object.keys(THEMES).join(', ')}.`)
-  const specs: SlideSpec[] = slides.map((sl, i) => {
-    const at = `Slide ${i + 1}${sl.title ? ` ("${sl.title}")` : ''}`
-    const { image, ...rest } = sl
-    const spec: SlideSpec = { ...rest }
-    if (image) {
-      spec.image = readImage(resolveImage, image, at, 10_000_000)
-    }
-    if (sl.chart?.series.some((x) => x.values.length !== sl.chart!.labels.length)) throw new Error(`${at}: every chart series needs one value per label (${sl.chart.labels.length}).`)
-    return spec
+  const specs = slides.map((sl, i) => toSpec(sl, `Slide ${i + 1}${sl.title ? ` ("${sl.title}")` : ''}`, resolveImage))
+  let bytes: Uint8Array
+  if (input.template) {
+    const path = resolveImage(input.template)
+    if (!/\.(pptx|potx)$/i.test(path)) throw new Error(`${input.template} must be a .pptx or .potx file.`)
+    if (!existsSync(path)) throw new Error(`No template at ${input.template}.`)
+    if (statSync(path).size > 40_000_000) throw new Error(`${input.template} is larger than 40 MB.`)
+    bytes = await deckFromTemplate(readFileSync(path), specs)
+    bytes = await withNotes(bytes, specs.flatMap((sp, i) => (sp.notes ? [{ slide: i + 1, text: sp.notes }] : [])), resolveImage)
+  } else {
+    bytes = new Uint8Array(await buildDeck({ title: input.title, theme: input.theme, brand: input.brand, slides: specs }))
+  }
+  const covers = new Set(slides.flatMap((s, i) => (COVER_LAYOUTS.includes(s.layout) || s.layout === 'quote' ? [i + 1] : [])))
+  return { bytes, warnings: [...lintDeck(slides), ...(await checkLayout(bytes, undefined, covers))] }
+}
+
+/** The colours and fonts of a deck, for hand edits that name them. */
+export async function themeOfDeck(bytes: Uint8Array): Promise<Theme> {
+  const zip = await JSZip.loadAsync(bytes)
+  const slides = await Promise.all(Object.keys(zip.files).filter((p) => /^ppt\/slides\/[^/]+\.xml$/.test(p)).map((p) => zip.file(p)!.async('string')))
+  return (await deckTheme(zip, slides.join(''))).theme
+}
+
+/** Most slides one contact sheet shows. */
+const SHEET_MAX = 30
+
+/** All slides of a deck as numbered thumbnails in one picture. */
+export async function contactSheet(bytes: Uint8Array): Promise<{ png: Uint8Array; shown: number; count: number }> {
+  return withDocument(bytes, 'pptx', async (d) => {
+    const doc = d as PptxDoc
+    const ids = slideIds(doc)
+    if (!ids.length) throw new Error('The deck has no slides.')
+    const shown = ids.slice(0, SHEET_MAX)
+    const thumbs = []
+    for (const id of shown) thumbs.push(await loadImage(Buffer.from((await doc.preview(id, { scale: 0.3 })).png)))
+    const cols = Math.min(3, shown.length)
+    const gap = 12
+    const label = 22
+    const { width: w, height: h } = thumbs[0]
+    const canvas = createCanvas(cols * (w + gap) + gap, Math.ceil(shown.length / cols) * (h + label + gap) + gap)
+    const g = canvas.getContext('2d')
+    g.fillStyle = '#8a8f98'
+    g.fillRect(0, 0, canvas.width, canvas.height)
+    g.font = 'bold 15px sans-serif'
+    thumbs.forEach((img, i) => {
+      const x = gap + (i % cols) * (w + gap)
+      const y = gap + Math.floor(i / cols) * (h + label + gap)
+      g.fillStyle = '#ffffff'
+      g.fillText(`Slide ${i + 1}`, x, y + 15)
+      g.drawImage(img, x, y + label)
+    })
+    return { png: await canvas.encode('png'), shown: shown.length, count: ids.length }
   })
-  const bytes = await buildDeck({ title: input.title, theme: input.theme, slides: specs })
-  return { bytes: new Uint8Array(bytes), warnings: lintDeck(slides) }
+}
+
+/** Speaker notes on slides that were put together from parts. */
+async function withNotes(bytes: Uint8Array, notes: { slide: number; text: string }[], resolveImage: (p: string) => string): Promise<Uint8Array> {
+  if (!notes.length) return bytes
+  return withDocument(bytes, 'pptx', async (doc) => {
+    editDeck(doc, notes.map((n) => ({ op: 'set_notes', ...n })), resolveImage)
+    return doc.export()
+  })
 }
 
 // ---- opening files ----
@@ -256,14 +351,29 @@ export async function replaceText(doc: Doc, edits: Replacement[]): Promise<{ rep
   throw new Error('office_replace works on PowerPoint files only.')
 }
 
+const COLOR_NAMES = ['bg', 'panel', 'text', 'muted', 'accent', 'accent2'] as const
+
+/** Lets an edit name the deck's colours and fonts ("accent", "heading") where it would otherwise give a hex code or a font. */
+function themed(edit: Record<string, unknown>, t: Theme): void {
+  const color = (v: unknown) => (COLOR_NAMES.includes(v as never) ? `#${t[v as (typeof COLOR_NAMES)[number]]}` : v)
+  if (edit.op === 'add_shape' && edit.fill !== undefined) edit.fill = color(edit.fill)
+  if (edit.op !== 'add_text_box' || typeof edit.style !== 'object' || !edit.style) return
+  const { role, ...style } = edit.style as Record<string, unknown>
+  const preset = role === 'heading' ? { fontFamily: t.heading, fontSizePt: 24, bold: true, color: 'text' } : role === 'body' ? { fontFamily: t.body, fontSizePt: 16, color: 'text' } : role === 'muted' ? { fontFamily: t.body, fontSizePt: 13, color: 'muted' } : {}
+  const out: Record<string, unknown> = { ...preset, ...style }
+  if (out.color !== undefined) out.color = color(out.color)
+  edit.style = out
+}
+
 /** Structured PowerPoint edits (slides, shapes, notes, tables, comments): the engine's own batch, applied together or not at all. */
-export function editDeck(doc: Doc, edits: unknown[], resolveImage: (p: string) => string): unknown {
+export function editDeck(doc: Doc, edits: unknown[], resolveImage: (p: string) => string, theme?: Theme): unknown {
   if (doc.format !== 'pptx') throw new Error('pptx_edit works on PowerPoint files only.')
   const d = doc as PptxDoc
   // Slide numbers are what the agent sees; the engine wants ids.
   const fixed = edits.map((e, i) => {
     if (typeof e !== 'object' || e === null) return e
     const o = { ...(e as Record<string, unknown>) }
+    if (theme) themed(o, theme)
     for (const k of ['slide', 'after', 'before'] as const) if (typeof o[k] === 'number' && (k === 'slide' || o.op === 'move_slide' || o.op === 'duplicate_slide')) o[k] = slideId(d, o[k] as number)
     // The engine takes picture bytes only; reading them from a path is ours to do.
     if (o.op === 'add_image_file') {

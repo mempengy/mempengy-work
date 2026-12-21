@@ -90,6 +90,7 @@ export const TOOLS: Record<string, Entry> = {
   office_read: t('internal'),
   office_replace: t('internal'),
   pptx_edit: t('internal'),
+  pptx_replace_slide: t('internal'),
   xlsx_write: t('internal'),
   browser_list_tabs: t('internal'),
   browser_show: t('internal'),

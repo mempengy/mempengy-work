@@ -19,6 +19,12 @@ export interface ToolGroup {
   guide?: string
 }
 
+const DECK_GUIDE = `Making a good deck:
+1. Outline first: write one headline per slide that states the point ("Revenue grew 18% in Q3", not "Revenue"). Read the headlines in order; if they do not tell the story, fix them before building.
+2. Pick the layout from the shape of the content: parallel ideas = cards with icons; steps = process; dates = timeline; narrowing stages = funnel; two-by-two = matrix; how things connect = diagram; 2 to 4 numbers = kpi; a comparison or trend = chart, with highlight on the bar that matters and a callout saying why; one big claim = statement. Bullets are the last resort.
+3. One idea per slide, at most 5 bullets under 12 words, detail in speaker notes. Do not use the same layout three times running. Open with a title slide and close with a closing slide; a longer deck gets an agenda and section slides.
+4. After building, look at all the slides together and fix the weakest ones with pptx_replace_slide: crowded or blank slides, hard-to-read charts, layouts that repeat.`
+
 export const TOOL_GROUPS: Record<string, ToolGroup> = {
   documents: {
     summary: 'written deliverables that are not part of the project: design docs, plans, reports (artifacts, with comments), and Word or Excel files',
@@ -31,8 +37,8 @@ export const TOOL_GROUPS: Record<string, ToolGroup> = {
   },
   office: {
     summary: 'Excel and PowerPoint files the user can edit beside the chat',
-    tools: ['office_create', 'office_find', 'office_outline', 'office_preview', 'office_read', 'office_replace', 'pptx_edit', 'xlsx_write'],
-    guide: "When the user wants an Excel or PowerPoint file, make it with office_create (not with a script, npm packages or other shell commands, which would need the network and extra folders): it becomes an artifact in the app's artifact store (not a file in the workspace folder) that the user sees and edits beside the chat and can download, and you link it with [[office:<id>|<title>]] on its own line. Never search the filesystem or use shell or unsandboxed commands to locate, inspect or restyle an Office artifact. Read it with office_outline, office_read and office_find (the user may have changed it), and change it with office_replace for wording, pptx_edit for slides, shapes, notes and tables, and xlsx_write for cells, instead of creating it again; fix the layout problems office_create reports, and after you build or change a deck or document look at the slides most likely to be crowded (and any you changed) with office_preview, then fix what looks wrong. For a deck, plan the storyline first (one point per slide, headline titles) and use charts and tables for numbers."
+    tools: ['office_create', 'office_find', 'office_outline', 'office_preview', 'office_read', 'office_replace', 'pptx_edit', 'pptx_replace_slide', 'xlsx_write'],
+    guide: "When the user wants an Excel or PowerPoint file, make it with office_create (not with a script, npm packages or other shell commands, which would need the network and extra folders): it becomes an artifact in the app's artifact store (not a file in the workspace folder) that the user sees and edits beside the chat and can download, and you link it with [[office:<id>|<title>]] on its own line. Never search the filesystem or use shell or unsandboxed commands to locate, inspect or restyle an Office artifact. Read it with office_outline, office_read and office_find (the user may have changed it), and change it with office_replace for wording, pptx_replace_slide to redo or redesign a whole slide in the deck's theme, pptx_edit for smaller changes to slides, shapes, notes and tables, and xlsx_write for cells, instead of creating it again; fix the layout problems office_create reports, and after you build or change a deck or document look at the slides you changed with office_preview, then fix what looks wrong.\n\n" + DECK_GUIDE
   },
   browser: {
     summary: 'a real browser, to look at a running app or a page that needs scripts, sign-in or clicking',
