@@ -26,7 +26,8 @@ import { TabBody } from './rightpane/TabBody'
 const focusSelect = (el: HTMLInputElement | null) => { if (el) queueMicrotask(() => { el.focus(); el.select() }) }
 
 export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
-  const w = Math.min(paneW.value, paneMaxW())
+  // Whole pixels: the native browser view can't sit on a fraction, and rounding it would overlap the border.
+  const w = Math.round(Math.min(paneW.value, paneMaxW()))
   useDocSync()
   const id = activeId.value
   const lay = layoutOf(id)
@@ -104,8 +105,10 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
       style={{ width: open ? w : 0, opacity: open ? 1 : 0, borderLeftWidth: open ? 1 : 0 }}
     >
       {open && <ResizeHandle edge="left" onDrag={(x) => (paneW.value = clamp(vw.value - x, PANE.min, paneMaxW()))} onReset={() => (paneW.value = PANE.def)} />}
-      <div class="h-full overflow-hidden">
-        <div class="flex h-full flex-col" style={{ width: w }}>
+      {/* Clip, not hidden: a hidden box can still be scrolled (by scrollIntoView or focus), sliding the native browser view over the border. */}
+      <div class="h-full overflow-clip">
+        {/* The border takes 1px of the pane's width. */}
+        <div class="flex h-full flex-col" style={{ width: w - 1 }}>
           <div class={cn('flex h-12 shrink-0 items-center gap-1 border-b pl-3', open && 'drag')} style={{ paddingRight: HEADER_RIGHT_CLEARANCE }}>
             <div ref={strip} role="tablist" class="no-drag no-scrollbar relative flex min-w-0 items-center gap-1 overflow-x-auto">
               <div
