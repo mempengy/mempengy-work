@@ -23,6 +23,8 @@ import type { TurnChanges } from '../shared/events'
 import { worthShowing } from './turn-changes'
 
 export interface RunDeps {
+  /** Every event of a chat's run, as it happens. The huddle reads a member's tool calls from it to say what the member is doing. */
+  onEvent?: (threadId: string, ev: AgentEvent) => void
   /** Formatted huddle messages waiting for this chat; they are taken when its run next looks at its queue. */
   huddleInbox?: (threadId: string) => string[]
   /** Huddle members are told apart from other chats by this. Optional, so a test can run without huddles. */
@@ -303,6 +305,7 @@ export class RunCoordinator {
     return (ev: AgentEvent) => {
       if (ev.type === 'tool_start' && (ev.call.name === 'write_file' || ev.call.name === 'edit_file')) this.snapshotFile(threadId, (ev.call.args as { file_path?: unknown })?.file_path)
       this.d.sessions.emit(threadId, ev)
+      this.d.onEvent?.(threadId, ev)
       if (this.d.onTurnEnd && ((ev.type === 'run_end' && ev.reason !== 'interrupted') || ev.type === 'error')) this.d.onTurnEnd(threadId, ev.type === 'error' ? 'failed' : ev.reason === 'stopped' ? 'stopped' : 'done', this.lastText(threadId, ev))
       if (ev.type === 'run_end' || ev.type === 'error') void this.endTurn(threadId, ev).finally(() => this.drain(threadId))
     }

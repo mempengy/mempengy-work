@@ -300,6 +300,8 @@ export function applyEvent(prev: TState, ev: AgentEvent, at: number = Date.now()
       break
     case 'artifact_draft': // shown in the artifact editor, not in the transcript
     case 'artifact_changed': // the artifact editor refreshes, not the transcript
+    case 'huddle_state': // the roster in the chat header, not the transcript
+    case 'huddle_post': // shown as a huddle message once the huddle blocks are drawn (T1.13)
     case 'title': // saved on the thread, not a transcript block
       break
     default:

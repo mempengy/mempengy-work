@@ -90,7 +90,7 @@ export const huddles = sqliteTable('huddles', {
   /** The parent chat the huddle works in. */
   threadId: text('thread_id').notNull().references(() => threads.id, { onDelete: 'cascade' }),
   /** running | paused | ending | ended */
-  status: text().notNull(),
+  status: text().$type<'running' | 'paused' | 'ending' | 'ended'>().notNull(),
   goal: text().notNull().default(''),
   budgetTokens: integer('budget_tokens').notNull(),
   /** Tokens are counted from here, so a new huddle does not count the chat's earlier work. */
@@ -106,7 +106,7 @@ export const huddleMembers = sqliteTable('huddle_members', {
   hatId: text('hat_id').notNull(),
   name: text().notNull(),
   /** idle | running | queued | done | blocked | removed */
-  status: text().notNull(),
+  status: text().$type<'idle' | 'running' | 'queued' | 'done' | 'blocked' | 'removed'>().notNull(),
   note: text().notNull().default(''),
   createdAt: integer('created_at').notNull()
 })

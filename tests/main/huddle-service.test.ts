@@ -26,6 +26,7 @@ function setup() {
   const parent = threads.create(null, 'm', 'Chat')
   const runs = new FakeRuns()
   const summary = { text: 'Decided: ship.' }
+  const events: { threadId: string; ev: { type: string; [k: string]: unknown } }[] = []
   const huddles = new HuddleStore(threads.db)
   const service = new HuddleService({
     huddles,
@@ -35,12 +36,13 @@ function setup() {
     runs,
     usage: () => 0,
     personaName: () => 'Pengy',
-    summaryOf: () => summary.text
+    summaryOf: () => summary.text,
+    emit: (threadId, ev) => events.push({ threadId, ev })
   })
   const hat = (id: string) => PRESET_HATS.find((h) => h.id === id)!.id
   /** The member thread for a hat, by name. */
   const memberOf = (name: string) => huddles.memberByName(huddles.active(parent.id)!.id, name)!.threadId
-  return { threads, parent, runs, huddles, service, hat, memberOf, summary }
+  return { threads, parent, runs, huddles, service, hat, memberOf, summary, events }
 }
 
 test('an ask wakes an idle member with the question, formatted as a message from the asker', () => {
@@ -192,4 +194,24 @@ test('removing the last member ends the huddle', () => {
   service.onTurnEnd(parent.id)
   assert.equal(huddles.get(huddleId)!.status, 'ended')
   assert.equal(huddles.get(huddleId)!.summary, summary.text)
+})
+
+test('the window hears the huddle state, the members\' messages, and what a member is doing', () => {
+  const { parent, service, hat, memberOf, events } = setup()
+  service.start(parent.id, 'Review', [hat('critic'), hat('legal')])
+  const states = events.filter((e) => e.ev.type === 'huddle_state')
+  assert.ok(states.length > 0)
+  const last = states[states.length - 1].ev.huddle as unknown as { status: string; members: { name: string; initials: string }[] }
+  assert.equal(last.status, 'running')
+  assert.deepEqual(last.members.map((m) => [m.name, m.initials]), [['Critic', 'Cr'], ['Legal', 'L']])
+  const critic = memberOf('Critic')
+  const legal = memberOf('Legal')
+  service.ask(critic, 'Legal', 'Is it binding?')
+  const post = events.find((e) => e.ev.type === 'huddle_post')!
+  assert.equal(post.threadId, parent.id)
+  assert.equal(post.ev.name, 'Critic')
+  assert.deepEqual(post.ev.mentions, ['Legal'])
+  service.onEvent(legal, { type: 'tool_start', ns: [], call: { id: 'c1', name: 'huddle_ask', args: { member: 'Critic' } } } as never)
+  const after = events.filter((e) => e.ev.type === 'huddle_state').pop()!.ev.huddle as unknown as { members: { name: string; doing: string }[] }
+  assert.equal(after.members.find((m) => m.name === 'Legal')!.doing, 'waiting on Critic')
 })

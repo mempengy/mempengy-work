@@ -176,6 +176,10 @@ export type OfficeFormat = 'xlsx' | 'pptx'
 /** `markdown` is the document's text; for an `office` artifact it is a plain-text rendering of the file (the file itself comes from `artifacts:getBytes`). */
 export interface Artifact { id: number; kind: ArtifactKind; title: string; markdown: string; version: number; updatedAt: number; /** Who made the current text. */ actor: Actor; /** Set on `office` artifacts. */ format?: OfficeFormat }
 export type ArtifactSummary = Pick<Artifact, 'id' | 'kind' | 'title' | 'version' | 'updatedAt' | 'format'> & { /** Sections still marked pending (outline-first writing). */ pending: number }
+/** One member of a huddle, as the window shows it. `doing` is a short text: editing "Pricing", waiting on Critic, thinking, or ''. */
+export interface HuddleMemberInfo { threadId: string; hatId: string; name: string; initials: string; color: number; status: 'idle' | 'running' | 'queued' | 'done' | 'blocked' | 'removed'; note: string; doing: string }
+/** A huddle in a chat, as the window shows it. */
+export interface HuddleInfo { id: string; status: 'running' | 'paused' | 'ending' | 'ended'; goal: string; budgetTokens: number; usedTokens: number; budgetReached: boolean; members: HuddleMemberInfo[] }
 export interface ArtifactVersion { id: number; version: number; title: string; at: number; /** Who made the text this version holds. */ actor: Actor }
 
 export interface Comment { id: number; docId: number; parentId: number | null; quote: string; body: string; author: Actor; resolved: boolean; createdAt: number }

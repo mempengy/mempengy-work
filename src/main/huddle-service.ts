@@ -1,6 +1,8 @@
 import { memberActor, memberIdOf, type Actor } from '../shared/actor'
 import { BUDGET_STEP_TOKENS, MAX_MEMBERS, MAX_RUNNING_MEMBERS, MENTION_DEPTH_LIMIT, PRESET_HATS, THREAD_MESSAGE_LIMIT, WRAP_UP_TIMEOUT_MS, type Hat } from '../shared/hats'
 import type { ArtifactStore } from './artifacts'
+import type { AgentEvent } from '../shared/events'
+import type { HuddleInfo } from '../shared/ipc'
 import type { CommentStore } from './comments'
 import type { ThreadStore } from './db'
 import type { HuddleRow, HuddleStore, MemberRow, MessageRow, NewMessage } from './huddles'
@@ -23,6 +25,8 @@ export interface HuddleServiceDeps {
   personaName: () => string
   /** The facilitator's latest answer: the summary, once a huddle is asked to end. */
   summaryOf?: (threadId: string) => string
+  /** Tells the window: the huddle's state (to the chat) and a member's messages (saved in the chat). */
+  emit?: (threadId: string, ev: AgentEvent) => void
 }
 
 type Draft = Omit<NewMessage, 'huddleId'>
@@ -46,6 +50,8 @@ export class HuddleService {
   private summaryAsked = new Set<string>()
   /** Wrap-up timers, one per huddle that is ending. */
   private timers = new Map<string, ReturnType<typeof setTimeout>>()
+  /** What each member is doing now, as its latest tool call says: editing, waiting, thinking. */
+  private doing = new Map<string, string>()
 
   constructor(private d: HuddleServiceDeps) {}
 
@@ -93,10 +99,58 @@ export class HuddleService {
   /** Stores a message, queues it for each recipient and wakes them. */
   private send(huddleId: string, draft: Draft, recipients: string[]): MessageRow {
     const row = this.d.huddles.post({ ...draft, huddleId })
+    const huddle = this.d.huddles.get(huddleId)!
+    // A member's message is shown in the chat as a huddle message; the facilitator's own lines are shown as they are.
+    if (draft.from !== 'persona') {
+      const to = draft.to ? this.d.huddles.member(draft.to)?.name : undefined
+      this.d.emit?.(huddle.threadId, { type: 'huddle_post', from: draft.from as Actor, name: this.nameOf(draft.from as Actor), text: draft.body, mentions: to ? [to] : [] })
+    }
     const unique = [...new Set(recipients)]
     for (const r of unique) this.d.huddles.queue(r, row.id)
     for (const r of unique) this.wake(r)
+    this.publish(huddleId)
     return row
+  }
+
+  /** The huddle as the window shows it, to the chat it works in. Nothing is shown once it has ended. */
+  publish(huddleId: string) {
+    const h = this.d.huddles.get(huddleId)
+    if (!h) return
+    const members = this.d.huddles.members(huddleId)
+    const info: HuddleInfo | null = h.status === 'ended' ? null : {
+      id: h.id,
+      status: h.status,
+      goal: h.goal,
+      budgetTokens: h.budgetTokens,
+      usedTokens: this.d.usage([h.threadId, ...members.map((m) => m.threadId)], h.startedAt),
+      budgetReached: this.budgetReached.has(h.id),
+      members: members.map((m) => {
+        const hat = PRESET_HATS.find((x) => x.id === m.hatId)
+        return { threadId: m.threadId, hatId: m.hatId, name: m.name, initials: hat?.initials ?? m.name.slice(0, 2), color: hat?.color ?? 2, status: m.status, note: m.note, doing: this.doing.get(m.threadId) ?? '' }
+      })
+    }
+    this.d.emit?.(h.threadId, { type: 'huddle_state', huddle: info })
+  }
+
+  /** Reads a member's tool calls from its run, to say what it is doing now. */
+  onEvent(threadId: string, ev: AgentEvent) {
+    const m = this.member(threadId)
+    if (!m) return
+    if (ev.type === 'run_end') {
+      this.doing.delete(threadId)
+      this.publish(m.huddleId)
+    } else if (ev.type === 'tool_start') {
+      const args = (ev.call.args ?? {}) as Record<string, unknown>
+      const name = ev.call.name
+      let doing = 'thinking'
+      if (/^(artifact_|flow_|a2ui_|html_|office_|pptx_|xlsx_)/.test(name)) {
+        const parent = this.d.huddles.get(m.huddleId)!.threadId
+        const title = this.d.artifacts.list(parent).find((a) => a.id === Number(args.artifact_id))?.title
+        doing = `editing "${title ?? 'a document'}"`
+      } else if (name === 'huddle_ask') doing = `waiting on ${String(args.member ?? 'a member')}`
+      this.doing.set(threadId, doing)
+      this.publish(m.huddleId)
+    }
   }
 
   private runningMembers(huddleId: string): number {
@@ -279,6 +333,7 @@ export class HuddleService {
       if (queued) this.wake(queued.threadId)
       this.checkBudget(huddle)
     }
+    this.publish(huddle.id)
   }
 
   // Ending, stopping and resuming
@@ -295,6 +350,7 @@ export class HuddleService {
     this.clearTimer(huddleId)
     this.timers.set(huddleId, setTimeout(() => this.forceWrapUp(huddleId), WRAP_UP_TIMEOUT_MS).unref())
     this.maybeAskSummary(huddleId)
+    this.publish(huddleId)
   }
 
   /** Waiting for members is over: any still running is stopped, and the summary is asked for. */
@@ -329,6 +385,7 @@ export class HuddleService {
     this.summaryAsked.delete(huddleId)
     this.clearTimer(huddleId)
     this.d.huddles.end(huddleId, (this.d.summaryOf?.(huddle.threadId) ?? '').trim())
+    this.publish(huddleId)
   }
 
   private clearTimer(huddleId: string) {
@@ -349,6 +406,7 @@ export class HuddleService {
       this.d.huddles.setMemberStatus(m.threadId, 'idle')
     }
     this.d.huddles.setStatus(huddleId, 'paused')
+    this.publish(huddleId)
   }
 
   /** Carries on after a pause: members that were stopped are told to continue where they stopped. */
@@ -363,6 +421,7 @@ export class HuddleService {
     }
     this.stopped.clear()
     this.wakeFloor(huddleId)
+    this.publish(huddleId)
   }
 
   /** The user lets a huddle that used its budget go on, with one more step of tokens. */
@@ -396,6 +455,7 @@ export class HuddleService {
     this.stopped.delete(m.threadId)
     this.d.huddles.setMemberStatus(m.threadId, 'removed')
     if (!this.d.huddles.members(huddle.id).length) this.end(huddle.id, 'user')
+    this.publish(huddle.id)
   }
 
   /** Pauses the huddle when it has used its budget: members are stopped, and the user decides what happens next. */
