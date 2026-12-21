@@ -4,7 +4,7 @@ import { readOnlyCommand } from './read-only-shell'
 import { commandAllowed } from '../../shared/command-allow'
 import { destructiveCommand } from '../../shared/destructive'
 import { sensitivePath } from '../../shared/sensitive-paths'
-import { chatNetworkAllowed } from './chat-network'
+import { callNeedsNetworkOk, chatNetworkAllowed } from './chat-network'
 import { LIST_GRANT, refusedApp } from '../../shared/computer'
 import { granted } from '../computer/guard'
 
@@ -19,7 +19,7 @@ function threadOf(request: ShellRequest): string | undefined {
 
 /** What the approval middleware hands a `when` predicate: the call, and the runtime it runs in. */
 interface ShellRequest {
-  toolCall?: { name?: string; args?: { command?: string; network?: boolean; unsandboxed?: boolean; file_path?: string; path?: string; app?: string } }
+  toolCall?: { id?: string; name?: string; args?: { command?: string; network?: boolean; unsandboxed?: boolean; file_path?: string; path?: string; app?: string } }
   runtime?: { configurable?: { thread_id?: unknown }; config?: { configurable?: { thread_id?: unknown } } }
 }
 
@@ -43,7 +43,7 @@ function contextOf(mode: PermissionMode, tool: string, request: ShellRequest, sa
     mode,
     planning: !!threadId && !!isPlanning?.(threadId),
     sandboxOn: sandbox.enabled,
-    network: !!args.network && !sandbox.network && !chatNetworkAllowed(threadId),
+    network: !!args.network && !sandbox.network && callNeedsNetworkOk(threadId, request?.toolCall?.id),
     unsandboxed: !!args.unsandboxed,
     sensitivePath: sensitivePath(args.file_path ?? args.path),
     readOnly: tool === 'bash' && readOnlyCommand(String(args.command ?? '')).ok,

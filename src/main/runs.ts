@@ -136,7 +136,7 @@ export class RunCoordinator {
     const opts = this.optionsFor(threadId)
     if (!opts) return
     const emit = this.emitter(threadId)
-    if (decisions.some((d) => d.type === 'edit' && d.scope === 'chat')) allowChatNetwork(threadId)
+    if (decisions.some((d) => d.type !== 'reject' && d.scope === 'chat')) allowChatNetwork(threadId)
     for (const d of decisions) if (d.type === 'approve' && d.alwaysAllow) this.d.projects.allowCommand(threadId, d.alwaysAllow)
     emit({ type: 'decision', decisions })
     void this.d.agent.resume(opts, decisions, emit)

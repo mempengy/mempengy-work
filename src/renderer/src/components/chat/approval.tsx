@@ -39,6 +39,8 @@ export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'appro
   const [netOpt, setNetOpt] = useState(Boolean(single?.call.args.network))
   const [unsandboxedOpt, setUnsandboxedOpt] = useState(Boolean(single?.call.args.unsandboxed))
   const canNet = isSingleShell && canEdit && sb0.enabled && !sb0.network && !single!.call.args.network && !single!.call.args.unsandboxed
+  // The command itself asks for the network: offer to stop asking for it, right beside Allow.
+  const wantsNet = sb0.enabled && !sb0.network && b.requests.some((r) => isShellTool(r.call.name) && !!r.call.args.network && !r.call.args.unsandboxed)
   const canUnsandbox = isSingleShell && canEdit && sb0.enabled && !single!.call.args.unsandboxed
   // "Always allow" is remembered for the chat's project, so it needs one, and a call that can be allowed for good (not a network or unsandboxed run).
   const always = single && canEdit ? allowKey(single.call.name, single.call.args) : null
@@ -127,6 +129,11 @@ export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'appro
           ) : (
             <>
               <Button size="sm" onClick={() => send(b.requests.map(() => ({ type: 'approve' as const })))}>Allow</Button>
+              {wantsNet && (
+                <Button size="sm" variant="outline" onClick={() => send(b.requests.map(() => ({ type: 'approve' as const, scope: 'chat' as const })))}>
+                  Allow network for this conversation
+                </Button>
+              )}
               <Button size="sm" variant="outline" class="hover:border-danger/40 hover:bg-danger/5 hover:text-danger" onClick={() => send(b.requests.map(() => ({ type: 'reject' as const, message: 'The user did not allow this.' })))}>
                 Don't allow
               </Button>
@@ -154,7 +161,7 @@ export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'appro
                     )}
                     {canNet && (
                       <MenuItem onSelect={() => approveWith({ network: true }, 'chat')}>
-                        <Globe size={13} class="text-muted-foreground" /> Always allow network in this chat
+                        <Globe size={13} class="text-muted-foreground" /> Allow network for this conversation
                       </MenuItem>
                     )}
                     {canUnsandbox && (

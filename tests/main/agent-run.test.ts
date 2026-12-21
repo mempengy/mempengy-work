@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { AgentService } from '../../src/main/agent/service'
+import { allowChatNetwork } from '../../src/main/agent/chat-network'
 import { askTools } from '../../src/main/agent/ask-tools'
 import type { AgentEvent, PermissionMode } from '../../src/shared/events'
 
@@ -236,4 +237,24 @@ test('a message sent mid-run reaches the model after the tool results, and rewin
   await h.svc.rewindTo('T', checkpoint)
   await h.svc.send(h.opts, 'instead', h.emit)
   assert.deepEqual(seen.at(-1), ['human:go', 'ai:', 'tool:echo:hi', 'human:instead'])
+})
+
+test('allowing network for the chat answers a mixed batch of waiting commands, and stops asking afterwards', async () => {
+  const bash = tool(async ({ command }: any) => 'ran:' + command, { name: 'bash', description: 'shell', schema: z.object({ command: z.string(), network: z.boolean().optional(), unsandboxed: z.boolean().optional() }) })
+  const two = [
+    { content: '', tool_call_chunks: [{ id: 'n1', name: 'bash', args: JSON.stringify({ command: 'curl a', network: true }), index: 0 }] },
+    { content: '', tool_call_chunks: [{ id: 'u1', name: 'bash', args: JSON.stringify({ command: 'ls', unsandboxed: true }), index: 1 }] }
+  ]
+  const h = harness(new Scripted([two, [call('n2', 'bash', { command: 'curl b', network: true })], [text('Done.')]]), [bash], 'edits')
+  const opts = { ...h.opts, threadId: 'net-batch', sandbox: { enabled: true, network: false } }
+  await h.svc.send(opts, 'go', h.emit)
+  const ask = h.events.find((e) => e.type === 'interrupt') as any
+  assert.equal(ask.requests.length, 2)
+
+  allowChatNetwork('net-batch')
+  const after: AgentEvent[] = []
+  await h.svc.resume(opts, [{ type: 'approve', scope: 'chat' }, { type: 'approve' }], (e) => after.push(e))
+  assert.ok(!after.some((e) => e.type === 'error' || e.type === 'interrupt'), JSON.stringify(after))
+  assert.equal(after.filter((e) => e.type === 'tool_end').length, 3)
+  assert.deepEqual(after.at(-1), { type: 'run_end', threadId: 'net-batch', reason: 'done' })
 })
