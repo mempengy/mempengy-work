@@ -17,7 +17,7 @@ export function MenuContent({ children, class: cls, align = 'start', side, onOpe
         side={side}
         sideOffset={6}
         {...(onOpenAutoFocus ? ({ onOpenAutoFocus } as any) : {})}
-        class={cn('z-50 min-w-56 origin-[var(--radix-dropdown-menu-content-transform-origin)] rounded-lg border bg-popover p-1.5 text-popover-foreground shadow-popover data-[state=open]:animate-[fade-up_0.18s_var(--ease)]', cls)}
+        class={cn('popover-motion z-50 min-w-56 origin-[var(--radix-dropdown-menu-content-transform-origin)] rounded-lg border bg-popover p-1.5 text-popover-foreground shadow-popover', cls)}
       >
         {children}
       </D.Content>
@@ -48,7 +48,7 @@ export const MenuSubContent = (props: { children: ComponentChildren; class?: str
   <D.Portal>
     <D.SubContent
       sideOffset={4}
-      class={cn('z-50 min-w-32 rounded-lg border bg-popover p-1.5 text-popover-foreground shadow-popover', props.class)}
+      class={cn('popover-motion z-50 min-w-32 rounded-lg border bg-popover p-1.5 text-popover-foreground shadow-popover', props.class)}
     >
       {props.children}
     </D.SubContent>

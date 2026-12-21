@@ -68,25 +68,41 @@ export function Typewriter({ text, cps = 140 }: { text: string; cps?: number }) 
 export function useStickToBottom<T extends HTMLElement>() {
   const ref = useRef<T>(null)
   const api = useRef<{ follow: () => void }>({ follow: () => {} })
+  const [atBottom, setAtBottom] = useState(true)
   useEffect(() => {
     const el = ref.current
     if (!el) return
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
     let pinned = true
+    let near = true
     let raf = 0
+    const syncNear = () => {
+      const next = el.scrollHeight - el.scrollTop - el.clientHeight < 72
+      if (next !== near) {
+        near = next
+        setAtBottom(next)
+      }
+      return next
+    }
     const step = () => {
       raf = 0
       const gap = el.scrollHeight - el.clientHeight - el.scrollTop
-      if (!pinned || gap < 0.5) return
+      if (!pinned || gap < 0.5) {
+        syncNear()
+        return
+      }
       el.scrollTop += reduced ? gap : Math.max(1, gap * 0.16) // ease out: big gaps close fast, the last pixels glide
       raf = requestAnimationFrame(step)
     }
     const kick = () => {
       if (!raf) raf = requestAnimationFrame(step)
     }
-    const release = () => (pinned = false)
+    const release = () => {
+      pinned = false
+      syncNear()
+    }
     const onScroll = () => {
-      if (el.scrollHeight - el.scrollTop - el.clientHeight < 72) pinned = true
+      if (syncNear()) pinned = true
     }
     const onWheel = (e: WheelEvent) => e.deltaY < 0 && release()
     const onKey = (e: KeyboardEvent) => ['ArrowUp', 'PageUp', 'Home'].includes(e.key) && release()
@@ -95,10 +111,14 @@ export function useStickToBottom<T extends HTMLElement>() {
     el.addEventListener('touchmove', release, { passive: true })
     el.addEventListener('keydown', onKey)
     // Content is swapped (empty state <-> messages), so watch the scroller's children as well as their size.
-    const ro = new ResizeObserver(kick)
+    const ro = new ResizeObserver(() => {
+      syncNear()
+      kick()
+    })
     const watch = () => {
       ro.disconnect()
       for (const c of Array.from(el.children)) ro.observe(c)
+      syncNear()
       kick()
     }
     const mo = new MutationObserver(watch)
@@ -106,6 +126,8 @@ export function useStickToBottom<T extends HTMLElement>() {
     watch()
     api.current.follow = () => {
       pinned = true
+      near = true
+      setAtBottom(true)
       kick()
     }
     return () => {
@@ -118,5 +140,5 @@ export function useStickToBottom<T extends HTMLElement>() {
       mo.disconnect()
     }
   }, [])
-  return { ref, follow: () => api.current.follow() }
+  return { ref, follow: () => api.current.follow(), atBottom }
 }

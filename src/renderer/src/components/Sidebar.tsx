@@ -243,7 +243,14 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
         <aside class="flex h-full min-w-0 flex-col" style={{ width: effSidebarW() }}>
           <div class="drag h-12 shrink-0" />
           <div class="space-y-2 px-3">
-            <div role="tablist" aria-label="Mode" class="grid grid-cols-2 gap-0.5 rounded-lg bg-muted p-1">
+            <div role="tablist" aria-label="Mode" class="relative grid grid-cols-2 rounded-lg bg-muted p-1">
+              <div
+                aria-hidden
+                class={cn(
+                  'pointer-events-none absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-md bg-background shadow-card transition-transform duration-200 ease-[var(--ease)]',
+                  appMode.value === 'code' && 'translate-x-full'
+                )}
+              />
               {THREAD_MODES.map((m) => {
                 const Icon = m.id === 'code' ? Code : Briefcase
                 const on = appMode.value === m.id
@@ -254,7 +261,7 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
                     role="tab"
                     aria-selected={on}
                     title={m.hint}
-                    class={cn('flex h-7 items-center justify-center gap-1.5 rounded-md text-[13px] transition-colors', on ? 'bg-background font-medium text-foreground shadow-card' : 'text-muted-foreground hover:text-foreground')}
+                    class={cn('relative z-10 flex h-7 items-center justify-center gap-1.5 rounded-md text-[13px] transition-colors', on ? 'font-medium text-foreground' : 'text-muted-foreground hover:text-foreground')}
                     onClick={() => void setAppMode(m.id)}
                   >
                     <Icon size={13} /> {m.label}

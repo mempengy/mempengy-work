@@ -1,4 +1,4 @@
-import { ArrowUp, Check, ChevronDown, FileText, Folder, FolderPlus, Search, Terminal, GitFork, ListPlus, Paperclip, PanelLeft, PanelRight, Sparkles, Square, X } from 'lucide-preact'
+import { ArrowDown, ArrowUp, Check, ChevronDown, FileText, Folder, FolderPlus, Search, Terminal, GitFork, ListPlus, Paperclip, PanelLeft, PanelRight, Sparkles, Square, X } from 'lucide-preact'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { addFiles, pending, releasePending, removePending } from '@/attachments'
 import { clearQuotes, quotes, removeQuote, splitQuotes, withQuotes } from '@/quotes'
@@ -53,7 +53,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
   const loaded = id ? states.value[id] : undefined
   if (calm.current.seq === null && loaded) calm.current.seq = loaded.status === 'running' && loaded.blocks.length <= 1 ? 0 : loaded.seq // a message just sent in a new chat still animates in
   const calmSeq = calm.current.seq ?? 0
-  const { ref: scroller, follow } = useStickToBottom<HTMLDivElement>()
+  const { ref: scroller, follow, atBottom } = useStickToBottom<HTMLDivElement>()
   const [threadDraft, setThreadDraft] = useState('')
   const [rewindAsk, setRewindAsk] = useState<{ id: string; idx: number; preview: RewindPreview } | null>(null)
   const draft = id === null ? draftText.value : threadDraft
@@ -254,13 +254,13 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
       <QuoteOnSelect root={scroller} onAdd={() => input.current?.focus()} />
       <div ref={scroller} class="scroll-y flex-1">
         {st.blocks.length === 0 ? (
-          <div class="enter grid h-full place-items-center px-6">
+          <div class="grid h-full place-items-center px-6">
             <div class="text-center">
-              <div class="mx-auto mb-3.5 grid size-11 place-items-center rounded-2xl border border-primary/15 bg-primary/10 text-primary">
+              <div class="enter mx-auto mb-3.5 grid size-11 place-items-center rounded-2xl border border-primary/15 bg-primary/10 text-primary" style={{ '--d': '0ms' }}>
                 <Sparkles size={20} />
               </div>
-              <div class="text-lg font-semibold tracking-tight">What should we work on?</div>
-              <div class="mt-3 flex justify-center">
+              <div class="enter text-lg font-semibold tracking-tight" style={{ '--d': '35ms' }}>What should we work on?</div>
+              <div class="enter mt-3 flex justify-center" style={{ '--d': '70ms' }}>
                 {(() => {
                   const p = activeProject()
                   const pendingFolder = id === null ? draftFolderPath.value : null
@@ -312,10 +312,11 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
                 })()}
               </div>
               <div class="mx-auto mt-5 flex max-w-md flex-wrap justify-center gap-2">
-                {SUGGESTIONS[appMode.value].map((s) => (
+                {SUGGESTIONS[appMode.value].map((s, idx) => (
                   <button
                     key={s.text}
-                    class="flex items-center gap-1.5 rounded-full border bg-card px-3.5 py-1.5 text-xs text-muted-foreground shadow-card transition-colors hover:bg-accent hover:text-foreground"
+                    style={{ '--d': `${105 + idx * 35}ms` }}
+                    class="enter flex items-center gap-1.5 rounded-full border bg-card px-3.5 py-1.5 text-xs text-muted-foreground shadow-card transition-colors hover:bg-accent hover:text-foreground"
                     onClick={() => {
                       setDraft(s.text)
                       requestAnimationFrame(() => {
@@ -363,6 +364,25 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
 
       <div class="relative shrink-0 px-6 pb-5 pt-1">
         <div class="pointer-events-none absolute inset-x-0 -top-6 h-6 bg-gradient-to-t from-background to-transparent" />
+        <div
+          class={cn(
+            'pointer-events-none absolute inset-x-0 -top-11 z-10 flex justify-center transition-[opacity,transform] duration-200 ease-[var(--ease)]',
+            st.blocks.length > 0 && !atBottom ? 'translate-y-0 scale-100 opacity-100' : 'translate-y-2 scale-90 opacity-0'
+          )}
+        >
+          <button
+            type="button"
+            tabIndex={st.blocks.length > 0 && !atBottom ? 0 : -1}
+            aria-label="Jump to latest message"
+            onClick={follow}
+            class={cn(
+              'grid size-8 place-items-center rounded-full border bg-card/90 text-muted-foreground shadow-popover backdrop-blur-md transition-colors hover:bg-accent hover:text-foreground',
+              st.blocks.length > 0 && !atBottom && 'pointer-events-auto'
+            )}
+          >
+            <ArrowDown size={14} />
+          </button>
+        </div>
         {st.blocks.length === 0 && <Setup />}
         {pendingAsk && <AskPanel key={pendingAsk.callId} b={pendingAsk} />}
         <div
@@ -452,7 +472,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
             rows={1}
             value={draft}
             placeholder={blocked ? (asking ? 'Waiting on your answer above. You can line up a message meanwhile.' : 'Waiting on your call above. You can line up a message meanwhile.') : running ? 'Mempengy is on it. Type to line up your next message.' : 'What shall we get done?'}
-            class="block max-h-48 w-full resize-none overflow-hidden bg-transparent px-4 pt-3.5 outline-none placeholder:text-muted-foreground"
+            class="block max-h-48 w-full resize-none overflow-hidden bg-transparent px-4 pt-3.5 outline-none transition-[height] duration-150 ease-[var(--ease)] placeholder:text-muted-foreground"
             onPaste={(e) => {
               const files = [...(e.clipboardData?.files ?? [])]
               if (!files.length) return // plain text pastes as usual
@@ -517,7 +537,14 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
                   <Square size={11} fill="currentColor" />
                 </Button>
               ) : (
-                <Button size="icon" class="size-8 rounded-full" disabled={(!draft.trim() && !pending.value.length) || needsFolder} onClick={submit} aria-label="Send" title={needsFolder ? 'Choose a project folder to start a code chat' : draft.trim() || pending.value.length ? undefined : 'Type a message to send'}>
+                <Button
+                  size="icon"
+                  class={cn('size-8 rounded-full transition-[background-color,color,transform] duration-200 ease-[var(--ease)]', (draft.trim() || pending.value.length) && !needsFolder ? 'scale-100' : 'scale-95')}
+                  disabled={(!draft.trim() && !pending.value.length) || needsFolder}
+                  onClick={submit}
+                  aria-label="Send"
+                  title={needsFolder ? 'Choose a project folder to start a code chat' : draft.trim() || pending.value.length ? undefined : 'Type a message to send'}
+                >
                   <ArrowUp size={15} />
                 </Button>
               )}

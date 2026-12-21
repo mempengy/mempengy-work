@@ -22,7 +22,7 @@ export function TextBlock({ b, sideChatIndex, actions }: { b: Extract<Block, { k
       <div class={actions && !b.streaming ? 'group/resp' : undefined}>
         <Markdown text={b.text} streaming={b.streaming} />
         {actions && !actions.busy && !b.streaming && (
-          <div class="mt-1 flex items-center gap-0.5 opacity-0 transition-opacity group-hover/resp:opacity-100 focus-within:opacity-100">
+          <div class="mt-1 flex translate-y-0.5 items-center gap-0.5 opacity-0 transition-[opacity,transform] duration-200 ease-[var(--ease)] group-hover/resp:translate-y-0 group-hover/resp:opacity-100 focus-within:translate-y-0 focus-within:opacity-100">
             <MsgTime at={actions.at} />
             <CopyButton text={actions.text} />
             {actions.onFork && (

@@ -158,8 +158,11 @@ body {
 }
 
 @keyframes blink { 50% { opacity: 0; } }
-@keyframes fade-up { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-@keyframes ticker-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes fade-up { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes pop-in-down { from { opacity: 0; transform: translateY(-4px) scale(0.96); } to { opacity: 1; transform: none; } }
+@keyframes pop-in-up { from { opacity: 0; transform: translateY(4px) scale(0.96); } to { opacity: 1; transform: none; } }
+@keyframes pop-out { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(0.97); } }
+@keyframes ticker-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes pop { 0% { transform: scale(0.5); opacity: 0; } 60% { transform: scale(1.18); opacity: 1; } 100% { transform: scale(1); } }
 @keyframes draw { to { stroke-dashoffset: 0; } }
@@ -169,9 +172,13 @@ body {
 @keyframes dot { 0%, 80%, 100% { transform: translateY(0); opacity: 0.4; } 40% { transform: translateY(-3px); opacity: 1; } }
 @keyframes ring { from { box-shadow: 0 0 0 0 color-mix(in oklch, var(--warning) 45%, transparent); } to { box-shadow: 0 0 0 8px transparent; } }
 
-.enter { animation: fade-up 0.5s var(--ease) both; animation-delay: var(--d, 0ms); }
-.enter-soft { animation: fade-in 0.25s var(--ease) both; }
-.ticker-in { animation: ticker-in 0.24s var(--ease) both; }
+.enter { animation: fade-up 0.28s var(--ease) both; animation-delay: var(--d, 0ms); }
+.enter-soft { animation: fade-in 0.2s var(--ease) both; }
+.popover-motion[data-state='open'][data-side='top'] { animation: pop-in-up 0.16s var(--ease) both; }
+.popover-motion[data-state='open'][data-side='bottom'],
+.popover-motion[data-state='open']:not([data-side]) { animation: pop-in-down 0.16s var(--ease) both; }
+.popover-motion[data-state='closed'] { animation: pop-out 0.11s ease-in both; }
+.ticker-in { animation: ticker-in 0.22s var(--ease) both; }
 .flash { animation: flash 1.8s ease-out both; animation-delay: var(--d, 0ms); }
 .pop { animation: pop 0.4s var(--ease-spring) both; }
 .ring-attn { animation: ring 1.6s ease-out infinite; }
