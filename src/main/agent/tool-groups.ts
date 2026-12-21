@@ -15,6 +15,8 @@ export interface ToolGroup {
   /** What the group is for, as the agent reads it. */
   summary: string
   tools: string[]
+  /** How to use the group, given to the agent when it loads it. Kept out of the system prompt so a chat that never needs the group never pays for it. */
+  guide?: string
 }
 
 export const TOOL_GROUPS: Record<string, ToolGroup> = {
@@ -24,19 +26,25 @@ export const TOOL_GROUPS: Record<string, ToolGroup> = {
   },
   visuals: {
     summary: 'diagrams and mockups: interactive flow diagrams, small UI panels (a2ui) and HTML prototypes',
-    tools: ['flow_create', 'flow_update', 'a2ui_create', 'a2ui_show', 'a2ui_update', 'html_create', 'html_update']
+    tools: ['flow_create', 'flow_update', 'a2ui_create', 'a2ui_show', 'a2ui_update', 'html_create', 'html_update'],
+    guide: "Show small contextual visualizations (KPI stat grids, comparison cards, compact tables, progress bars, status panels, small interactive widgets) with validated a2ui tools instead of fenced code: call a2ui_show to render one directly in your chat reply (keep it small, at most a handful of components, and reserve it for visuals that support the surrounding text), and for a visual that belongs inside a written deliverable create it with a2ui_create and link it on its own line in the doc with [[a2ui:<id>|<title>]]. Never emit a fenced ```a2ui JSON code block; the renderer no longer supports inline blocks. For an interactive node-and-edge flow diagram that the user can pan, zoom, and rearrange, create a flow artifact with flow_create (update with flow_update) and link it on its own line in a doc with [[flow:<id>|<title>]]. For a standalone structured visual artifact (wireframe, dashboard, form, settings screen, or interactive widget that matches the app theme)\u2014or any visual that is the deliverable itself, is larger than a handful of components, or the user will iterate on\u2014create it with a2ui_create (update with a2ui_update) and link it on its own line in a doc with [[a2ui:<id>|<title>]]; never duplicate the same visual as both a chat visual and an artifact. For a bespoke, freeform visual design or interactive prototype (custom landing page, brand exploration, custom CSS/gradients/SVGs, interactive vanilla JS), create a Canvas with html_create (update with html_update; inline all CSS, SVG, and JS with no external URLs or CDNs) and link it on its own line in a doc with [[html:<id>|<title>]]."
   },
   office: {
     summary: 'Excel and PowerPoint files the user can edit beside the chat',
-    tools: ['office_create', 'office_find', 'office_outline', 'office_preview', 'office_read', 'office_replace', 'pptx_edit', 'xlsx_write']
+    tools: ['office_create', 'office_find', 'office_outline', 'office_preview', 'office_read', 'office_replace', 'pptx_edit', 'xlsx_write'],
+    guide: "When the user wants an Excel or PowerPoint file, make it with office_create (not with a script, npm packages or other shell commands, which would need the network and extra folders): it becomes an artifact in the app's artifact store (not a file in the workspace folder) that the user sees and edits beside the chat and can download, and you link it with [[office:<id>|<title>]] on its own line. Never search the filesystem or use shell or unsandboxed commands to locate, inspect or restyle an Office artifact. Read it with office_outline, office_read and office_find (the user may have changed it), and change it with office_replace for wording, pptx_edit for slides, shapes, notes and tables, and xlsx_write for cells, instead of creating it again; fix the layout problems office_create reports, and after you build or change a deck or document look at the slides most likely to be crowded (and any you changed) with office_preview, then fix what looks wrong. For a deck, plan the storyline first (one point per slide, headline titles) and use charts and tables for numbers."
   },
   browser: {
     summary: 'a real browser, to look at a running app or a page that needs scripts, sign-in or clicking',
-    tools: ['browser_list_tabs', 'browser_navigate', 'browser_open_tab', 'browser_snapshot', 'browser_extract_text', 'browser_click', 'browser_type', 'browser_show', 'browser_hide', 'browser_close_tab']
+    tools: ['browser_list_tabs', 'browser_navigate', 'browser_open_tab', 'browser_snapshot', 'browser_extract_text', 'browser_click', 'browser_type', 'browser_show', 'browser_hide', 'browser_close_tab'],
+    guide: "Reuse your existing browser tab with browser_navigate; open a new tab (browser_open_tab) only when you need two pages open side by side, and close tabs you no longer need. Browser tabs work in the background by default and the user does not see them; call browser_show only when the user needs to look at or act on a page (a result, a form to review, a sign-in), and browser_hide afterwards."
   }
 }
 
 export const GROUP_NAMES = Object.keys(TOOL_GROUPS)
+
+/** The groups a work chat starts without. Documents are what a work chat is for, so they are always there; a code chat starts without all four. */
+export const WORK_DEFERRED = ['visuals', 'office', 'browser']
 
 const GROUP_OF = new Map<string, string>(Object.entries(TOOL_GROUPS).flatMap(([g, v]) => v.tools.map((t) => [t, g] as [string, string])))
 
@@ -44,7 +52,7 @@ const GROUP_OF = new Map<string, string>(Object.entries(TOOL_GROUPS).flatMap(([g
 export const groupOf = (tool: string): string | undefined => GROUP_OF.get(tool)
 
 /** One line per group, for the prompt. */
-export const groupIndex = (): string => GROUP_NAMES.map((g) => `${g} (${TOOL_GROUPS[g].summary})`).join('; ')
+export const groupIndex = (names: readonly string[] = GROUP_NAMES): string => names.map((g) => `${g} (${TOOL_GROUPS[g].summary})`).join('; ')
 
 interface CallLike {
   name?: string
@@ -66,8 +74,6 @@ export function loadedGroups(messages: readonly unknown[] | undefined): Set<stri
   return on
 }
 
-const hiddenFor = (loaded: Set<string>): Set<string> => new Set([...GROUP_OF].filter(([, g]) => !loaded.has(g)).map(([t]) => t))
-
 /** `use_tools`: switches groups on. The call itself is what the chat remembers; see `loadedGroups`. */
 export function toolGroupTools() {
   return [
@@ -75,7 +81,8 @@ export function toolGroupTools() {
       async ({ groups }: { groups: string[] }): Promise<string> => {
         const bad = groups.filter((g) => !TOOL_GROUPS[g])
         if (bad.length) return `Error: no tool group named ${bad.map((g) => `"${g}"`).join(', ')}. The groups are: ${GROUP_NAMES.join(', ')}.`
-        return `Now available: ${groups.map((g) => `${g}: ${TOOL_GROUPS[g].tools.join(', ')}`).join('; ')}. Use them from your next step.`
+        const guides = groups.map((g) => TOOL_GROUPS[g].guide).filter(Boolean)
+        return `Now available: ${groups.map((g) => `${g}: ${TOOL_GROUPS[g].tools.join(', ')}`).join('; ')}. Use them from your next step.${guides.length ? `\n\n${guides.join('\n\n')}` : ''}`
       },
       {
         name: 'use_tools',
@@ -89,7 +96,9 @@ export function toolGroupTools() {
 const NOT_LOADED = (name: string, group: string) => `${name} is in the "${group}" tool group, which is not loaded yet. Call use_tools with groups: ["${group}"] first, then use it.`
 
 /** Hides the tool groups that this chat has not switched on, and refuses a call to one. */
-export function deferTools() {
+export function deferTools(deferred: readonly string[] = GROUP_NAMES) {
+  const starts = new Set(deferred)
+  const hiddenFor = (loaded: Set<string>): Set<string> => new Set([...GROUP_OF].filter(([, g]) => starts.has(g) && !loaded.has(g)).map(([t]) => t))
   return createMiddleware({
     name: 'deferTools',
     wrapModelCall: (request, handler) => {
@@ -99,7 +108,7 @@ export function deferTools() {
     wrapToolCall: (request, handler) => {
       const name = request.toolCall.name
       const group = groupOf(name)
-      if (!group || loadedGroups((request.state as { messages?: unknown[] } | undefined)?.messages).has(group)) return handler(request)
+      if (!group || !starts.has(group) || loadedGroups((request.state as { messages?: unknown[] } | undefined)?.messages).has(group)) return handler(request)
       return new ToolMessage({ content: NOT_LOADED(name, group), tool_call_id: request.toolCall.id ?? randomUUID(), name, status: 'error' })
     }
   })

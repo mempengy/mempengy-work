@@ -65,7 +65,7 @@ export const TOOLS: Record<string, Entry> = {
   task: t('internal'),
   ask_user: t('internal'),
   exit_plan: t('internal', CODE),
-  use_tools: t('internal', CODE),
+  use_tools: t('internal'),
   artifact_create: t('internal'),
   artifact_read: t('internal'),
   artifact_edit: t('internal'),

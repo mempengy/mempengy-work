@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { AgentService } from '../../src/main/agent/service'
 import { GROUP_NAMES, TOOL_GROUPS, deferTools, groupIndex, groupOf, loadedGroups, toolGroupTools } from '../../src/main/agent/tool-groups'
-import { codingPrompt } from '../../src/main/agent/prompts'
+import { codingPrompt, systemPrompt } from '../../src/main/agent/prompts'
 import { TOOLS } from '../../src/shared/policy'
 
 test('every grouped tool is a tool the policy knows, offered in both chat types, and in one group only', () => {
@@ -92,13 +92,27 @@ test('in a code chat the grouped tools are hidden until use_tools; a call before
   assert.ok(last.includes('artifact_create') && !last.includes('browser_navigate'), last.join(','))
 })
 
-test('a work chat is offered everything, and has no use_tools', async () => {
+test('a work chat starts with documents but without visuals, office and browser, and can load them', async () => {
   const model = new Script({})
-  const tools = [fake('artifact_create'), fake('browser_navigate'), ...toolGroupTools()]
+  const tools = [fake('artifact_create', 'artifact made'), fake('flow_create'), fake('office_create'), fake('browser_navigate'), fake('web_search'), ...toolGroupTools()]
   const svc = new AgentService({ resolveModel: () => model as never, tools: () => tools })
   await svc.send({ threadId: 'W', workspace: mkdtempSync(join(tmpdir(), 'groups-')), model: 'x', permission: 'auto', mode: 'work' } as never, 'go', () => {})
-  assert.ok(model.offered[0].includes('artifact_create') && model.offered[0].includes('browser_navigate'))
-  assert.ok(!model.offered[0].includes('use_tools'))
+  const first = model.offered[0]
+  for (const t of ['artifact_create', 'web_search', 'use_tools']) assert.ok(first.includes(t), t)
+  for (const t of ['flow_create', 'office_create', 'browser_navigate']) assert.ok(!first.includes(t), t)
+})
+
+test('loading a group hands over its guide, and the work prompt no longer carries it', async () => {
+  const t = toolGroupTools()[0] as unknown as { invoke: (a: unknown) => Promise<string> }
+  const out = await t.invoke({ groups: ['visuals', 'office'] })
+  assert.match(out, /a2ui_show to render one directly in your chat reply/)
+  assert.match(out, /\[\[html:<id>\|<title>\]\]/)
+  assert.match(out, /office_create \(not with a script/)
+  assert.doesNotMatch(await t.invoke({ groups: ['documents'] }), /a2ui|office_create/)
+  const work = systemPrompt({ enabled: true, network: false }, '')
+  for (const gone of ['a2ui_show', 'flow_create', 'html_create', 'office_create', 'pptx_edit', 'browser_show']) assert.ok(!work.includes(gone), gone)
+  for (const kept of ['artifact_create', 'artifact_section', 'web_fetch', 'use_tools', 'visuals (', 'office (', 'browser (']) assert.ok(work.includes(kept), kept)
+  assert.ok(!work.includes('documents ('), 'documents are not held back in a work chat')
 })
 
 test('the middleware leaves other tools alone', async () => {

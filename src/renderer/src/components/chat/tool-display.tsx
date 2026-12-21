@@ -37,6 +37,7 @@ export const WORDS: Record<string, [string, string, ((a: (k: string) => string) 
   glob: ['Searched for files', 'Searching for files'],
   grep: ['Searched in files', 'Searching in files'],
   task: ['Delegated a task', 'Delegating a task'],
+  use_tools: ['Loaded more tools', 'Loading more tools'],
   browser_navigate: ['Opened {x}', 'Opening {x}', (a) => host(a('url'))],
   browser_snapshot: ['Looked at the page', 'Looking at the page'],
   browser_click: ['Clicked on the page', 'Clicking on the page'],
