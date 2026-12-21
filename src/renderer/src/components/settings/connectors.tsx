@@ -184,12 +184,12 @@ export function Connectors() {
       })}
       {adding && (
         <div class="enter-soft grid gap-3 rounded-lg border bg-card p-3.5">
-          <div class="grid grid-cols-[9rem_1fr] gap-2">
+          <div class="grid grid-cols-1 gap-2 sm:grid-cols-[9rem_1fr]">
             <Field text="Name">
               <Input placeholder="github" spellcheck={false} value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
             </Field>
             <Field text="Command or URL">
-              <Input placeholder="npx -y @org/server   or   https://…/mcp" spellcheck={false} value={target} onInput={(e) => setTarget((e.target as HTMLInputElement).value)} />
+              <Input placeholder="npx -y @org/server or https://…/mcp" spellcheck={false} value={target} onInput={(e) => setTarget((e.target as HTMLInputElement).value)} />
             </Field>
           </div>
 
@@ -266,9 +266,11 @@ export function Connectors() {
             )
           )}
 
-          <p class="text-xs text-muted-foreground">
-            {mode === 'oauth' && isUrl ? 'Sign-in tokens are encrypted with the macOS Keychain. ' : ''}Other secrets are kept in a private file on this Mac and never shown again.
-          </p>
+          {((isUrl && mode !== 'none') || (!isUrl && target.trim())) && (
+            <p class="text-xs text-muted-foreground">
+              {mode === 'oauth' && isUrl ? 'Sign-in tokens are encrypted with the macOS Keychain. ' : ''}Other secrets are kept in a private file on this Mac and never shown again.
+            </p>
+          )}
           <div class="flex items-center justify-end gap-2">
             <Button variant="ghost" onClick={() => (setAdding(false), setErr(''), reset())}>
               Cancel

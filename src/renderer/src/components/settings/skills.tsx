@@ -135,7 +135,7 @@ export function Skills() {
         <h4 class="mb-1.5 px-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
           {title} {hint && <span class="block font-normal normal-case tracking-normal">{hint}</span>}
         </h4>
-        <div class="grid gap-2">
+        <div class="grid grid-cols-1 items-start gap-2.5 md:grid-cols-2">
           {items.map((k) => (
             <SkillRow key={k.id} k={k} busy={busy} onToggle={(on) => void run(api.skills.toggle(k.id, on))} onRemove={k.source === 'plugin' ? undefined : () => void run(api.skills.remove(k.id))} />
           ))}
@@ -221,7 +221,7 @@ export function Skills() {
       >
         <div class="grid gap-3">
           {err && <Alert>{err}</Alert>}
-          <div class="grid grid-cols-[11rem_1fr] gap-2">
+          <div class="grid gap-3">
             <Field text="Name">
               <Input placeholder="weekly-report" spellcheck={false} value={name} onInput={(e) => setName((e.target as HTMLInputElement).value.toLowerCase().replace(/\s+/g, '-'))} />
             </Field>
@@ -232,22 +232,26 @@ export function Skills() {
           <Field text="What should it do?" hint="(steps, rules, examples)">
             <Textarea class='h-32' placeholder={'# Weekly report\n\n1. Start with wins.\n2. Then risks and blockers.\n3. End with next steps.'} value={text} onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} />
           </Field>
-          <div class="flex flex-wrap items-center gap-3">
-            <div role="radiogroup" aria-label="Where to keep it" class="flex gap-1.5">
-              {([['user', 'For me, everywhere'], ['project', `Only in ${baseName(s.workspace) ?? 'this folder'}`]] as const).map(([id, label]) => (
-                <button key={id} role="radio" aria-checked={where === id} disabled={id === 'project' && !s.workspace} class={cn('h-7 rounded-md border px-2.5 text-xs transition-colors disabled:opacity-40', where === id ? 'border-primary bg-primary/10 font-medium text-primary' : 'hover:bg-accent')} onClick={() => setWhere(id)}>
-                  {label}
-                </button>
-              ))}
+          <div class="grid gap-1.5">
+            <div class="text-xs font-medium">Where to keep it</div>
+            <div class="flex flex-wrap items-center gap-3">
+              <div role="radiogroup" aria-label="Where to keep it" class="flex flex-wrap gap-1.5">
+                {([['user', 'For me, everywhere'], ['project', `Only in ${baseName(s.workspace) ?? 'this folder'}`]] as const).map(([id, label]) => (
+                  <button key={id} role="radio" aria-checked={where === id} disabled={id === 'project' && !s.workspace} class={cn('h-7 rounded-md border px-2.5 text-xs transition-colors disabled:opacity-40', where === id ? 'border-primary bg-primary/10 font-medium text-primary' : 'hover:bg-accent')} onClick={() => setWhere(id)}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div class="ml-auto flex gap-2">
+                <Button variant="ghost" onClick={() => (setMaking(false), setErr(''))}>
+                  Cancel
+                </Button>
+                <Button disabled={busy || !name.trim() || !desc.trim()} onClick={create}>
+                  Create skill
+                </Button>
+              </div>
             </div>
-            <div class="ml-auto flex gap-2">
-              <Button variant="ghost" onClick={() => (setMaking(false), setErr(''))}>
-                Cancel
-              </Button>
-              <Button disabled={busy || !name.trim() || !desc.trim()} onClick={create}>
-                Create skill
-              </Button>
-            </div>
+            {!s.workspace && <p class="text-[11px] text-muted-foreground">Open a project folder to save a skill just for that project.</p>}
           </div>
         </div>
       </Modal>

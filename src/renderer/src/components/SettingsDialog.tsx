@@ -129,12 +129,15 @@ export function PluginsWorkspace() {
               ))}
             </TabsList>
             {sections.map((s) => (
-              <TabsContent key={s.id} value={s.id} class="py-5">
-                <div class="mb-4">
-                  <h2 class="text-[15px] font-semibold">{s.label}</h2>
-                  <p class="mt-0.5 text-xs text-muted-foreground">{s.description}</p>
-                </div>
-                {s.id === 'discover' || s.id === 'installed' ? <Plugins tab={s.id} onTabChange={(tab) => (pluginSection.value = tab)} /> : s.id === 'connectors' ? <Connectors /> : <Skills />}
+              <TabsContent key={s.id} value={s.id} class="mt-0 pb-8 pt-3.5">
+                {s.id === 'discover' || s.id === 'installed' ? (
+                  <Plugins tab={s.id} description={s.description} onTabChange={(tab) => (pluginSection.value = tab)} />
+                ) : (
+                  <>
+                    <p class="mb-4 text-[13px] text-muted-foreground">{s.description}</p>
+                    {s.id === 'connectors' ? <Connectors /> : <Skills />}
+                  </>
+                )}
               </TabsContent>
             ))}
           </Tabs>
