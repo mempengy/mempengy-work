@@ -1,5 +1,5 @@
 import { memberActor, memberIdOf, type Actor } from '../shared/actor'
-import { MAX_MEMBERS, MAX_RUNNING_MEMBERS, MENTION_DEPTH_LIMIT, PRESET_HATS, THREAD_MESSAGE_LIMIT, type Hat } from '../shared/hats'
+import { BUDGET_STEP_TOKENS, MAX_MEMBERS, MAX_RUNNING_MEMBERS, MENTION_DEPTH_LIMIT, PRESET_HATS, THREAD_MESSAGE_LIMIT, WRAP_UP_TIMEOUT_MS, type Hat } from '../shared/hats'
 import type { ArtifactStore } from './artifacts'
 import type { CommentStore } from './comments'
 import type { ThreadStore } from './db'
@@ -21,9 +21,14 @@ export interface HuddleServiceDeps {
   /** Tokens spent by these chats since a time. */
   usage: (threadIds: string[], since: number) => number
   personaName: () => string
+  /** The facilitator's latest answer: the summary, once a huddle is asked to end. */
+  summaryOf?: (threadId: string) => string
 }
 
 type Draft = Omit<NewMessage, 'huddleId'>
+
+const WRAP_UP = '[Huddle] Wrapping up. Finish the edit you are making, then call huddle_done with a one-line note. Start nothing new.'
+const SUMMARY_REQUEST = '[Huddle] The huddle has ended. Write the summary for the user with three headings: Decided, Still open (each disagreement, with who holds which view and why), Next. Do not call any tools.'
 
 /**
  * The bus of a huddle. Every message is stored, then queued for each recipient; a recipient that is idle is started with its
@@ -33,6 +38,14 @@ type Draft = Omit<NewMessage, 'huddleId'>
 export class HuddleService {
   /** The depth of the message that last woke each chat: a message it sends next is one deeper. */
   private depthOf = new Map<string, number>()
+  /** Members whose runs a pause stopped, so a resume can tell them to go on. */
+  private stopped = new Set<string>()
+  /** Huddles that used up their budget, until the user keeps going. */
+  readonly budgetReached = new Set<string>()
+  /** Huddles whose summary has been asked for. */
+  private summaryAsked = new Set<string>()
+  /** Wrap-up timers, one per huddle that is ending. */
+  private timers = new Map<string, ReturnType<typeof setTimeout>>()
 
   constructor(private d: HuddleServiceDeps) {}
 
@@ -90,15 +103,18 @@ export class HuddleService {
     return this.d.huddles.members(huddleId).filter((m) => m.status === 'running').length
   }
 
-  /** Starts a recipient with its waiting messages, if it is free to run. Nothing happens while the huddle is paused or ending. */
+  /**
+   * Starts a recipient with its waiting messages, if it is free to run. Nothing happens while the huddle is paused or ended. While it
+   * is ending, members still wake to finish and report, but the floor is not reopened.
+   */
   private wake(recipient: string) {
     const huddle = this.huddleOf(recipient)
-    if (!huddle || huddle.status !== 'running') return
+    if (!huddle || (huddle.status !== 'running' && huddle.status !== 'ending')) return
     if (this.d.runs.isBusy(recipient)) return // its run takes the inbox at the next step
     const member = this.member(recipient)
     if (member) {
       if (member.status === 'removed') return
-      if (this.runningMembers(huddle.id) >= MAX_RUNNING_MEMBERS) {
+      if (huddle.status === 'running' && this.runningMembers(huddle.id) >= MAX_RUNNING_MEMBERS) {
         this.d.huddles.setMemberStatus(recipient, 'queued')
         return
       }
@@ -110,9 +126,10 @@ export class HuddleService {
     this.d.runs.start(recipient, msgs.map((m) => this.formatFor(m)).join('\n\n'))
   }
 
-  /** The waiting messages of a chat, formatted, taken now. Used by its run at the next step. */
+  /** The waiting messages of a chat, formatted, taken now. Its run takes them at the next step. */
   inboxFor(threadId: string): string[] {
-    if (this.huddleOf(threadId)?.status !== 'running') return [] // paused or ended: the messages wait
+    const status = this.huddleOf(threadId)?.status
+    if (status !== 'running' && status !== 'ending') return [] // paused or ended: the messages wait
     const msgs = this.d.huddles.takeInbox(threadId)
     if (msgs.length) this.depthOf.set(threadId, Math.max(...msgs.map((m) => m.depth)))
     return msgs.map((m) => this.formatFor(m))
@@ -140,20 +157,21 @@ export class HuddleService {
     if (current.length >= MAX_MEMBERS) throw new Error(`A huddle has at most ${MAX_MEMBERS} members.`)
     if (current.some((m) => m.hatId === hat.id)) throw new Error(`${hat.name} is already in this huddle.`)
     const past = this.d.huddles.pastMember(threadId, hat.id)
-    let member: MemberRow
+    let memberThreadId: string
     if (past) {
       this.d.huddles.moveMember(past.threadId, huddle.id)
-      member = this.d.huddles.member(past.threadId)!
+      memberThreadId = past.threadId
     } else {
       const parent = this.d.threads.get(threadId)
       if (!parent) throw new Error('This chat no longer exists.')
       const thread = this.d.threads.create(parent.workspace, parent.model, hat.name, parent.projectId, threadId, parent.workspaceId, 'work', parent.permission)
-      member = this.d.huddles.addMember(huddle.id, thread.id, hat)
+      this.d.huddles.addMember(huddle.id, thread.id, hat)
+      memberThreadId = thread.id
     }
     const docs = this.d.artifacts.list(threadId).map((a) => `#${a.id} "${a.title}"`).join(', ') || 'none yet'
     const brief = `[Huddle] Goal: ${huddle.goal}\nDocuments in this chat: ${docs}.\nStart with your first take.`
-    this.send(huddle.id, { from: 'persona', to: member.threadId, rootId: null, artifactId: null, quote: '', body: brief, depth: 0 }, [member.threadId])
-    return this.d.huddles.member(member.threadId)!
+    this.send(huddle.id, { from: 'persona', to: memberThreadId, rootId: null, artifactId: null, quote: '', body: brief, depth: 0 }, [memberThreadId])
+    return this.d.huddles.member(memberThreadId)!
   }
 
   private hatById(id: string): Hat {
@@ -202,14 +220,14 @@ export class HuddleService {
     if (this.d.huddles.threadLength(root.id) >= THREAD_MESSAGE_LIMIT) {
       throw new Error(`Thread ${root.id} has reached its limit. If you still disagree, say so in one huddle_post to the facilitator.`)
     }
-    const myActor = memberActor(me.threadId)
-    const partner = root.from === myActor ? root.to! : (memberIdOf(root.from) ?? huddle.threadId)
     const body = text.trim()
     if (!body) throw new Error('A reply needs some text.')
+    const myActor = memberActor(me.threadId)
+    const partner = root.from === myActor ? root.to! : (memberIdOf(root.from) ?? huddle.threadId)
     const row = this.send(huddle.id, { from: myActor, to: partner, rootId: root.id, artifactId: null, quote: '', body, depth: (this.depthOf.get(me.threadId) ?? 0) + 1 }, [partner])
     const messages = this.d.huddles.thread(root.id)
     if (messages.length >= THREAD_MESSAGE_LIMIT) {
-      const other = this.nameOf(partner === huddle.threadId ? 'persona' : memberActor(partner))
+      const other = this.nameOf(memberActor(partner) as Actor)
       const last = messages.slice(-2).map((m) => `${this.nameOf(m.from as Actor)}: ${m.body}`).join('\n')
       this.send(huddle.id, { from: 'persona', to: huddle.threadId, rootId: null, artifactId: null, quote: '', body: `[Huddle] Thread ${root.id} between ${this.nameOf(root.from as Actor)} and ${other} is full. Last two messages:\n${last}`, depth: 0 }, [huddle.threadId])
     }
@@ -222,6 +240,8 @@ export class HuddleService {
     const huddle = this.d.huddles.get(me.huddleId)!
     this.d.huddles.setMemberStatus(me.threadId, status, note)
     this.send(huddle.id, { from: memberActor(me.threadId), to: null, rootId: null, artifactId: null, quote: '', body: `${status === 'blocked' ? 'Blocked' : 'Done'}. ${note}`, depth: 0 }, [huddle.threadId])
+    if (huddle.status === 'running' && this.d.huddles.members(huddle.id).every((m) => m.status === 'done' || m.status === 'blocked')) this.end(huddle.id, 'natural')
+    else this.maybeAskSummary(huddle.id)
   }
 
   /** The names of the members still in a huddle, for error messages. */
@@ -232,18 +252,149 @@ export class HuddleService {
   // A run ended
 
   /**
-   * A chat's run has ended. A member with unread messages is woken again, otherwise it goes idle unless it is finished. Then the
-   * oldest queued member gets its turn.
+   * A chat's run has ended. A member with unread messages is woken again; otherwise it goes idle unless it is finished. The oldest
+   * queued member gets its turn, the budget is checked, and a facilitator whose summary is in ends the huddle.
    */
   onTurnEnd(threadId: string) {
     const m = this.member(threadId)
     if (m) {
+      const unfinished = m.status !== 'done' && m.status !== 'blocked' && m.status !== 'removed'
       if (this.d.huddles.hasInbox(threadId)) this.wake(threadId)
-      else if (m.status !== 'done' && m.status !== 'blocked' && m.status !== 'removed') this.d.huddles.setMemberStatus(threadId, 'idle')
+      else if (unfinished) {
+        const ending = this.d.huddles.get(m.huddleId)?.status === 'ending'
+        // A member whose run ends while the huddle winds up is finished: it cannot go on.
+        if (ending) this.d.huddles.setMemberStatus(threadId, 'done', m.note || 'Stopped at the end of the huddle.')
+        else this.d.huddles.setMemberStatus(threadId, 'idle')
+        if (ending) this.maybeAskSummary(m.huddleId)
+      }
     }
     const huddle = this.huddleOf(threadId)
     if (!huddle) return
-    const queued = this.d.huddles.members(huddle.id).filter((x) => x.status === 'queued').sort((a, b) => a.createdAt - b.createdAt)[0]
-    if (queued) this.wake(queued.threadId)
+    if (huddle.status === 'ending' && huddle.threadId === threadId && this.summaryAsked.has(huddle.id)) {
+      this.finish(huddle.id)
+      return
+    }
+    if (huddle.status === 'running') {
+      const queued = this.d.huddles.members(huddle.id).filter((x) => x.status === 'queued').sort((a, b) => a.createdAt - b.createdAt)[0]
+      if (queued) this.wake(queued.threadId)
+      this.checkBudget(huddle)
+    }
+  }
+
+  // Ending, stopping and resuming
+
+  /** The huddle ends: members wrap up, and once they have all reported, the facilitator writes the summary. */
+  end(huddleId: string, how: 'natural' | 'user' | 'budget') {
+    const huddle = this.d.huddles.get(huddleId)
+    if (!huddle || huddle.status === 'ended' || huddle.status === 'ending') return
+    this.d.huddles.setStatus(huddleId, 'ending')
+    this.stopped.clear()
+    if (how === 'budget') this.budgetReached.add(huddleId)
+    const live = this.d.huddles.members(huddleId).filter((m) => m.status === 'running' || m.status === 'idle' || m.status === 'queued')
+    for (const m of live) this.send(huddleId, { from: 'persona', to: m.threadId, rootId: null, artifactId: null, quote: '', body: WRAP_UP, depth: 0 }, [m.threadId])
+    this.clearTimer(huddleId)
+    this.timers.set(huddleId, setTimeout(() => this.forceWrapUp(huddleId), WRAP_UP_TIMEOUT_MS).unref())
+    this.maybeAskSummary(huddleId)
+  }
+
+  /** Waiting for members is over: any still running is stopped, and the summary is asked for. */
+  private forceWrapUp(huddleId: string) {
+    for (const m of this.d.huddles.members(huddleId)) {
+      if (m.status === 'running' && this.d.runs.isBusy(m.threadId)) this.d.runs.stop(m.threadId)
+      if (m.status !== 'done' && m.status !== 'blocked' && m.status !== 'removed') this.d.huddles.setMemberStatus(m.threadId, 'blocked', 'Did not finish before the huddle ended.')
+    }
+    this.askSummary(huddleId)
+  }
+
+  /** Asks for the summary once no member is still working. */
+  private maybeAskSummary(huddleId: string) {
+    const huddle = this.d.huddles.get(huddleId)
+    if (!huddle || huddle.status !== 'ending') return
+    const waiting = this.d.huddles.members(huddleId).some((m) => m.status === 'running' || m.status === 'idle' || m.status === 'queued')
+    if (!waiting) this.askSummary(huddleId)
+  }
+
+  private askSummary(huddleId: string) {
+    if (this.summaryAsked.has(huddleId)) return
+    const huddle = this.d.huddles.get(huddleId)
+    if (!huddle) return
+    this.summaryAsked.add(huddleId)
+    this.clearTimer(huddleId)
+    this.send(huddleId, { from: 'persona', to: huddle.threadId, rootId: null, artifactId: null, quote: '', body: SUMMARY_REQUEST, depth: 0 }, [huddle.threadId])
+  }
+
+  /** The facilitator's summary is in: the huddle is recorded as ended with it. */
+  private finish(huddleId: string) {
+    const huddle = this.d.huddles.get(huddleId)!
+    this.summaryAsked.delete(huddleId)
+    this.clearTimer(huddleId)
+    this.d.huddles.end(huddleId, (this.d.summaryOf?.(huddle.threadId) ?? '').trim())
+  }
+
+  private clearTimer(huddleId: string) {
+    const t = this.timers.get(huddleId)
+    if (t) clearTimeout(t)
+    this.timers.delete(huddleId)
+  }
+
+  /** Pauses the huddle: running members are stopped mid-task and no summary is written. */
+  stopAll(huddleId: string) {
+    const huddle = this.d.huddles.get(huddleId)
+    if (!huddle || huddle.status === 'ended') return
+    this.clearTimer(huddleId)
+    for (const m of this.d.huddles.members(huddleId)) {
+      if (m.status !== 'running') continue
+      this.d.runs.stop(m.threadId)
+      this.stopped.add(m.threadId)
+      this.d.huddles.setMemberStatus(m.threadId, 'idle')
+    }
+    this.d.huddles.setStatus(huddleId, 'paused')
+  }
+
+  /** Carries on after a pause: members that were stopped are told to continue where they stopped. */
+  resume(huddleId: string) {
+    const huddle = this.d.huddles.get(huddleId)
+    if (!huddle || huddle.status !== 'paused') return
+    this.d.huddles.setStatus(huddleId, 'running')
+    for (const threadId of this.stopped) {
+      const m = this.member(threadId)
+      if (!m || m.huddleId !== huddleId || m.status === 'removed') continue
+      this.send(huddleId, { from: 'persona', to: threadId, rootId: null, artifactId: null, quote: '', body: '[Huddle] Resumed. Continue where you stopped.', depth: 0 }, [threadId])
+    }
+    this.stopped.clear()
+    this.wakeFloor(huddleId)
+  }
+
+  /** The user lets a huddle that used its budget go on, with one more step of tokens. */
+  keepGoing(huddleId: string) {
+    this.d.huddles.addBudget(huddleId, BUDGET_STEP_TOKENS)
+    this.budgetReached.delete(huddleId)
+    this.resume(huddleId)
+  }
+
+  /** Removes a member: its run is stopped. Removing the last one ends the huddle. */
+  remove(threadId: string, name: string) {
+    const huddle = this.d.huddles.active(threadId)
+    if (!huddle) throw new Error('This chat has no huddle.')
+    const m = this.d.huddles.memberByName(huddle.id, name)
+    if (!m) throw new Error(`There is no member named "${name}".`)
+    if (this.d.runs.isBusy(m.threadId)) this.d.runs.stop(m.threadId)
+    this.stopped.delete(m.threadId)
+    this.d.huddles.setMemberStatus(m.threadId, 'removed')
+    if (!this.d.huddles.members(huddle.id).length) this.end(huddle.id, 'user')
+  }
+
+  /** Pauses the huddle when it has used its budget: members are stopped, and the user decides what happens next. */
+  private checkBudget(huddle: HuddleRow) {
+    const threads = [huddle.threadId, ...this.d.huddles.members(huddle.id).map((m) => m.threadId)]
+    if (this.d.usage(threads, huddle.startedAt) < huddle.budgetTokens) return
+    this.budgetReached.add(huddle.id)
+    this.stopAll(huddle.id)
+  }
+
+  /** The facilitator gets its waiting messages when a paused huddle resumes. */
+  private wakeFloor(huddleId: string) {
+    const huddle = this.d.huddles.get(huddleId)
+    if (huddle) this.wake(huddle.threadId)
   }
 }
