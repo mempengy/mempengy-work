@@ -1,5 +1,5 @@
 /**
- * What the user sees while a chat controls the computer: a pill at the top of the screen with a Stop button, and Mempengy's own
+ * What the user sees while a chat controls the computer: a pill at the top of the screen with a Stop button, and the agent's own
  * cursor moving to each target. Both are windows of ours, which the agent is refused and window screenshots leave out. The cursor
  * is for show only: it lets every click through, and never takes focus.
  */
@@ -44,12 +44,12 @@ export class ComputerOverlay {
   private pill: Promise<BrowserWindow> | null = null
   private cursor: Promise<BrowserWindow> | null = null
 
-  constructor(private onStop: () => void) {}
+  constructor(private onStop: () => void, private name: () => string) {}
 
   async show({ text, point }: Step): Promise<void> {
     const pill = await (this.pill ??= this.openPill())
     if (pill.isDestroyed()) return
-    await pill.webContents.executeJavaScript(`t.textContent = ${JSON.stringify(`Mempengy: ${text}`)}`)
+    await pill.webContents.executeJavaScript(`t.textContent = ${JSON.stringify(`${this.name()}: ${text}`)}`)
     if (!point) {
       const cursor = await this.cursor
       if (cursor && !cursor.isDestroyed()) await cursor.webContents.executeJavaScript(`c.style.opacity = 0`)

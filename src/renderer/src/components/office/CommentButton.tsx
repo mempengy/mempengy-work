@@ -10,6 +10,7 @@ import { Tip } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { comments, commentsOpen, focusedComment, loadComments } from '../Comments'
 import type { PaneProps } from './types'
+import { personaName } from '../../state'
 
 /**
  * A toolbar button that comments on what is selected in an office editor (`current` names it: a cell, a slide). The thread is the same kind a
@@ -37,7 +38,7 @@ export function CommentButton({ comment, label, current }: { comment: NonNullabl
     setOpen(false)
     setText('')
     const busy = ['running', 'approval'].includes(stateOf(comment.threadId).status)
-    if (ask && busy) notice.value = 'Comment saved. Mempengy is busy, so ask again when it finishes.'
+    if (ask && busy) notice.value = `Comment saved. ${personaName()} is busy, so ask again when it finishes.`
     else if (ask) void sendMessage(`Please address my comment #${c.id} on ${quote}: ${c.body}`)
   }
   return (
@@ -61,7 +62,7 @@ export function CommentButton({ comment, label, current }: { comment: NonNullabl
         <div class="mt-1.5 flex items-center gap-1.5">
           <label class="flex min-w-0 flex-1 cursor-pointer select-none items-center gap-1.5 text-[11px] text-muted-foreground">
             <Checkbox checked={ask} onChange={(e) => setAsk((e.target as HTMLInputElement).checked)} />
-            <span class="truncate">Ask Mempengy to respond</span>
+            <span class="truncate">Ask {personaName()} to respond</span>
           </label>
           <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>Cancel</Button>
           <Button size="sm" disabled={!quote || !text.trim()} onClick={() => void submit()}>Comment</Button>

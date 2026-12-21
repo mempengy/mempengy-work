@@ -10,6 +10,7 @@ import { Input } from '../ui/input'
 import { Card, ConfirmRemove, Field, errText } from './shared'
 import { Plugins } from './plugins'
 import { Advanced, tokens } from './advanced'
+import { personaName } from '../../state'
 
 export const AUTH_MODES: { id: AuthMode; label: string; hint: string }[] = [
   { id: 'none', label: 'None', hint: 'The server is open, or you will add headers yourself.' },
@@ -108,7 +109,7 @@ export function Connectors() {
           <Plug size={22} class="text-muted-foreground" />
           <div>
             <div class="text-[13px] font-medium">No connectors yet</div>
-            <div class="mx-auto mt-0.5 max-w-xs text-xs text-muted-foreground">Connectors give Mempengy new tools, like search, databases or other apps. Each one asks before it runs.</div>
+            <div class="mx-auto mt-0.5 max-w-xs text-xs text-muted-foreground">Connectors give {personaName()} new tools, like search, databases or other apps. Each one asks before it runs.</div>
           </div>
           <Button size="sm" variant="outline" onClick={() => setAdding(true)}>
             <Plus size={13} /> Add a connector

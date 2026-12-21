@@ -12,6 +12,7 @@ import { Switch } from '../ui/switch'
 import { ConfirmRemove, Field, errText } from './shared'
 import { Plugins } from './plugins'
 import { Modal } from '../ui/dialog'
+import { personaName } from '../../state'
 
 export function SkillRow({ k, busy, onToggle, onRemove }: { k: SkillInfo; busy: boolean; onToggle: (on: boolean) => void; onRemove?: () => void }) {
   const [open, setOpen] = useState(false)
@@ -225,7 +226,7 @@ export function Skills() {
             <Field text="Name">
               <Input placeholder="weekly-report" spellcheck={false} value={name} onInput={(e) => setName((e.target as HTMLInputElement).value.toLowerCase().replace(/\s+/g, '-'))} />
             </Field>
-            <Field text="When should Mempengy use it?">
+            <Field text={`When should ${personaName()} use it?`}>
               <Input placeholder="Use when the user asks for a weekly status report" value={desc} onInput={(e) => setDesc((e.target as HTMLInputElement).value)} />
             </Field>
           </div>
@@ -262,7 +263,7 @@ export function Skills() {
           <Sparkles size={22} class="text-muted-foreground" />
           <div>
             <div class="text-[13px] font-medium">No skills yet</div>
-            <div class="mx-auto mt-0.5 max-w-sm text-xs text-muted-foreground">A skill is a short how-to for one kind of job, like writing a report your way. Mempengy reads the full text only when a task needs it.</div>
+            <div class="mx-auto mt-0.5 max-w-sm text-xs text-muted-foreground">A skill is a short how-to for one kind of job, like writing a report your way. {personaName()} reads the full text only when a task needs it.</div>
           </div>
         </div>
       )}
@@ -270,7 +271,7 @@ export function Skills() {
       {group('Yours', 'available in every folder', mine)}
       {group('From GitHub', 'installed from a repository', fromGithub)}
       {group('From plugins', 'turn a whole plugin off in Plugins', fromPlugins)}
-      {!!list?.length && <p class="px-1 text-xs text-muted-foreground">Skills you turn off stay installed but are hidden from Mempengy. Changes apply from your next message.</p>}
+      {!!list?.length && <p class="px-1 text-xs text-muted-foreground">Skills you turn off stay installed but are hidden from {personaName()}. Changes apply from your next message.</p>}
     </div>
   )
 }

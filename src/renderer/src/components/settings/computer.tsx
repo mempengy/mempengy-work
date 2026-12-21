@@ -5,6 +5,7 @@ import { settings, updateSettings } from '@/state'
 import { Button } from '../ui/button'
 import { Switch } from '../ui/switch'
 import { Dot } from './shared'
+import { personaName } from '../../state'
 
 const PERMISSIONS: { id: ComputerPermission; label: string; why: string }[] = [
   { id: 'accessibility', label: 'Accessibility', why: 'To click and type in other apps.' },
@@ -30,7 +31,7 @@ export function ComputerUseSettings() {
             <div class="text-[13px] font-medium">Let chats use other apps</div>
             <div class="text-xs text-muted-foreground">
               {supported
-                ? 'Mempengy can see and control the windows of apps you allow. This is outside the command sandbox, and screenshots of those windows are sent to your model provider.'
+                ? `${personaName()} can see and control the windows of apps you allow. This is outside the command sandbox, and screenshots of those windows are sent to your model provider.`
                 : 'Only available on a Mac.'}
             </div>
           </div>

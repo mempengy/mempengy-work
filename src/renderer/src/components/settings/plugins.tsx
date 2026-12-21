@@ -14,6 +14,7 @@ import { ConfirmRemove, errText } from './shared'
 import { Connectors } from './connectors'
 import { Skills } from './skills'
 import { Modal } from '../ui/dialog'
+import { personaName } from '../../state'
 
 export const OFFICIAL = 'anthropics/claude-plugins-official'
 
@@ -406,7 +407,7 @@ export function Plugins({ tab, description, onTabChange }: { tab: 'discover' | '
               </div>
             )
           })}
-          <p class="px-1 text-xs text-muted-foreground">A plugin that is off keeps its files but gives Mempengy no skills or connectors. Changes apply from your next message.</p>
+          <p class="px-1 text-xs text-muted-foreground">A plugin that is off keeps its files but gives {personaName()} no skills or connectors. Changes apply from your next message.</p>
         </div>
       )}
     </div>

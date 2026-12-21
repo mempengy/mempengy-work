@@ -38,6 +38,8 @@ export interface AgentBlueprint {
   /** The project's added folders, reached by their absolute paths. */
   folders?: string[]
   readOnlyFolders?: boolean
+  /** What the assistant is called. Also part of `instructions` when renamed, so the cache key covers it. */
+  personaName?: string
   /** The model, as the provider made it. */
   model: unknown
   /** Models of their own for helper work. A missing one means the helper uses `model`. */
@@ -146,7 +148,7 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
   const ceiling = b.runBudget ?? tuning.runBudget ?? RUN_LIMITS[mode].tokens
   const withSuffix = (text: string, suffix = tuning.promptSuffix) => (suffix ? `${text}\n\n${suffix}` : text)
   const instructions = b.skillSources.length ? [b.instructions, 'A message that starts with /name, where name is one of your skills, asks you to use that skill.', SKILL_SHELL_NOTE].filter(Boolean).join('\n\n') : b.instructions
-  const prompt = withSuffix(mode === 'code' ? codingPrompt(b.sandbox, instructions) : systemPrompt(b.sandbox, instructions))
+  const prompt = withSuffix(mode === 'code' ? codingPrompt(b.sandbox, instructions, b.personaName) : systemPrompt(b.sandbox, instructions, b.personaName))
   const offered = (name: string) => tuning.subagents?.includes(name) ?? true
   const suffixFor = (helper?: ModelProfile) => (helper ? helper.settings.promptSuffix : tuning.promptSuffix)
   const agent = createDeepAgent({

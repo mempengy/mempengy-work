@@ -1,12 +1,15 @@
 import { signal } from '@preact/signals'
 import type { PermissionMode, ThreadMode } from '../../shared/events'
 import type { Channel, IpcInvoke, ModelEntry, ProjectInfo, ProjectPatch, ProviderId, ProviderUsage, PublicSettings, SideChatInfo, SideChatSource, ThreadRow, WorkspaceTree } from '../../shared/ipc'
+import { DEFAULT_PERSONA } from '../../shared/ipc'
 import { api } from './api'
 import { store } from '@/lib/store'
 import { ipcErrorMessage } from '@/lib/errors'
 import { pruneNavThread, recordNav, replaceNav, resetNav, stepNav, type NavEntry } from './history'
 
 export const settings = signal<PublicSettings | null>(null)
+/** What the assistant is called: the persona name from Settings. Use it wherever the UI speaks of the agent; "Mempengy" is the app. */
+export const personaName = () => settings.value?.profile.personaName || DEFAULT_PERSONA
 export const providerUsage = signal<Record<string, ProviderUsage>>({})
 export const usageLoading = signal<Record<string, boolean>>({})
 export const threads = signal<ThreadRow[]>([])

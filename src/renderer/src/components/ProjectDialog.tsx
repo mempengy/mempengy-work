@@ -10,6 +10,7 @@ import { Select } from './ui/select'
 import { Textarea } from './ui/textarea'
 import { api } from '@/api'
 import { cn } from '@/lib/utils'
+import { personaName } from '../state'
 
 
 export function WorkspaceDialog({
@@ -209,7 +210,7 @@ export function ProjectDialog({
             Add folder…
           </Button>
           {folderError && <p class="mt-1.5 text-xs text-warning" role="alert">{folderError}</p>}
-          {folders.length > 1 && <p class="mt-1.5 text-xs text-muted-foreground">Commands run in the main folder. Mempengy can read and edit all of them.</p>}
+          {folders.length > 1 && <p class="mt-1.5 text-xs text-muted-foreground">Commands run in the main folder. {personaName()} can read and edit all of them.</p>}
         </div>
 
         {project && allowed.length > 0 && (

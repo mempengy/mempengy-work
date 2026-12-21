@@ -1,5 +1,6 @@
 import type { OfficeLiveChange, OfficeLiveSession } from '../../../../shared/office'
 import type { SlidePlace } from './slide-ref'
+import { personaName } from '../../state'
 
 /** How an agent's edit gets into an open editor. */
 export interface PaneLive {
@@ -33,7 +34,7 @@ export interface PaneProps {
 }
 
 /** How the agent is shown in an open editor, and for how long after each change. */
-export const AGENT = { name: 'Mempengy', color: '#7c3aed' }
+export const AGENT = { get name() { return personaName() }, color: '#7c3aed' }
 export const MARK_MS = 6000
 
 /** A value the pane changes and the editor's own layers follow. It empties itself after `MARK_MS`. */

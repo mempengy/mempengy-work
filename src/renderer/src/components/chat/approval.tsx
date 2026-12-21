@@ -15,6 +15,7 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from '../ui/menu'
 import { AnimatedCheck, Collapse } from '../ui/motion'
 import { base, toolInput, toolMeta, wants } from './tool-display'
 import { useCanAnimate } from './enter'
+import { personaName } from '../../state'
 
 export function isShellTool(name: string) {
   return name === 'execute' || name === 'bash' || name === 'bash_start'
@@ -176,7 +177,7 @@ export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'appro
               <div key={r.call.id}>
                 <p class="flex flex-wrap items-center gap-1.5 text-muted-foreground">
                   <span>
-                    Mempengy wants to <span class="font-medium text-foreground">{wants(r.call.name, r.call.args)}</span>.
+                    {personaName()} wants to <span class="font-medium text-foreground">{wants(r.call.name, r.call.args)}</span>.
                   </span>
                   {rb && <Badge shape="pill" class={rb.cls}>{rb.label}</Badge>}
                 </p>
@@ -204,7 +205,7 @@ export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'appro
             )
           })}
         </div>
-        {usesComputer && <p class="mt-2 text-xs text-muted-foreground">This is another app on your Mac. What Mempengy sees of it is sent to your model provider.</p>}
+        {usesComputer && <p class="mt-2 text-xs text-muted-foreground">This is another app on your Mac. What {personaName()} sees of it is sent to your model provider.</p>}
         <div class="mt-3 flex flex-wrap gap-2 pb-0.5">
           {editing ? (
             <>

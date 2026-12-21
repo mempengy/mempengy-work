@@ -10,6 +10,7 @@ import { Tip } from '../ui/tooltip'
 import { ModelSelect } from '../ModelSelect'
 import { UsageWindowRows, barTone, peakWindow, textTone } from '../UsageWindows'
 import { wants } from './tool-display'
+import { personaName } from '../../state'
 
 /** Header fork button with an anchored confirmation popover to prevent accidental forks. */
 export function ForkButton({ disabled, onFork }: { disabled: boolean; onFork: () => void | Promise<unknown> }) {
@@ -97,7 +98,7 @@ export function ContextMeter({ used, limit, onCompact, disabled }: { used: numbe
             {used.toLocaleString()} of {limit.toLocaleString()} tokens used, about {left.toLocaleString()} left.
           </p>
           <p class="mt-2 text-xs leading-relaxed text-muted-foreground">
-            When the context gets full, Mempengy summarizes older messages so the chat can continue. Your full history stays available.
+            When the context gets full, {personaName()} summarizes older messages so the chat can continue. Your full history stays available.
           </p>
         </div>
         <div class="p-2">
@@ -204,8 +205,8 @@ export function PermissionPicker() {
           <MenuItem key={m.id} onSelect={() => setPermissionFor(m.id)} class="items-center">
             <span class={cn('min-w-0 flex-1 truncate font-medium', m.id === 'auto' && 'text-warning')}>{m.label}</span>
             {m.id === current && <Check size={13} class="shrink-0 text-primary" />}
-            <Tip label={m.hint}>
-              <span class="grid size-5 shrink-0 place-items-center rounded text-muted-foreground/70 hover:text-foreground" aria-label={m.hint} onClick={(e) => e.stopPropagation()}>
+            <Tip label={m.hint(personaName())}>
+              <span class="grid size-5 shrink-0 place-items-center rounded text-muted-foreground/70 hover:text-foreground" aria-label={m.hint(personaName())} onClick={(e) => e.stopPropagation()}>
                 <Info size={12} />
               </span>
             </Tip>
@@ -230,7 +231,7 @@ export function Setup({ class: cls }: { class?: string } = {}) {
   return (
     <div class={cn('enter mx-auto mb-2.5 flex max-w-3xl flex-wrap items-center gap-2.5 rounded-xl border border-primary/20 bg-primary/[0.04] px-3.5 py-2 text-[13px]', cls)}>
       <Info size={14} class="shrink-0 text-primary" />
-      <span class="flex-1 text-muted-foreground">Mempengy needs a model to think with. Connect a provider to start.</span>
+      <span class="flex-1 text-muted-foreground">{personaName()} needs a model to think with. Connect a provider to start.</span>
       <Button size="sm" variant="outline" class="rounded-lg shadow-card" onClick={() => ((settingsTab.value = 'providers'), (settingsOpen.value = true))}>
         Connect a provider
       </Button>

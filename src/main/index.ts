@@ -203,7 +203,7 @@ app.whenReady().then(async () => {
   })
   // Computer use: macOS only, and off until switched on in Settings.
   let stopComputer = () => {}
-  const overlay = new ComputerOverlay(() => stopComputer())
+  const overlay = new ComputerOverlay(() => stopComputer(), () => settings.profile.personaName)
   const computerLock = new ControlLock((holder) => {
     // While a chat holds the computer, the pill's button and one shortcut stop it from whatever app is in front.
     stopComputer = holder ? () => runs.stop(holder) : () => {}

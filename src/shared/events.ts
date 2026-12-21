@@ -59,10 +59,10 @@ export type Decision =
 
 /** What each mode asks about is defined in policy.ts. ask: changes, commands, page actions and connectors wait. edits: workspace edits and sandboxed commands go through. auto: nothing asks. */
 export type PermissionMode = 'ask' | 'edits' | 'auto'
-export const PERMISSION_MODES: { id: PermissionMode; label: string; hint: string }[] = [
-  { id: 'ask', label: 'Ask first', hint: 'Mempengy checks with you before it changes files, runs commands, acts on web pages or uses connectors.' },
-  { id: 'edits', label: 'Auto-approve edits', hint: 'Mempengy edits workspace files and runs sandboxed commands on its own. Network access, git changes and connectors still need your OK.' },
-  { id: 'auto', label: 'Auto-approve everything', hint: 'Mempengy won’t ask first. Commands run with your full permissions.' }
+export const PERMISSION_MODES: { id: PermissionMode; label: string; hint: (name: string) => string }[] = [
+  { id: 'ask', label: 'Ask first', hint: (name) => `${name} checks with you before it changes files, runs commands, acts on web pages or uses connectors.` },
+  { id: 'edits', label: 'Auto-approve edits', hint: (name) => `${name} edits workspace files and runs sandboxed commands on its own. Network access, git changes and connectors still need your OK.` },
+  { id: 'auto', label: 'Auto-approve everything', hint: (name) => `${name} won’t ask first. Commands run with your full permissions.` }
 ]
 
 /** What a chat is for: `work` (documents, artifacts, research) or `code` (a coding agent in a folder). Fixed when the chat is created. */

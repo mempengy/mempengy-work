@@ -5,6 +5,7 @@ import { type Block } from '../../../../shared/transcript'
 import { cn } from '@/lib/utils'
 import { Button } from '../ui/button'
 import { useEnter } from './enter'
+import { personaName } from '../../state'
 
 /** Once answered (or skipped), a question stays in the transcript as a short summary. */
 export function AskSummary({ b }: { b: Extract<Block, { kind: 'ask' }> }) {
@@ -100,7 +101,7 @@ export function AskPanel({ b, threadId }: { b: Extract<Block, { kind: 'ask' }>; 
   })
 
   return (
-    <div class="enter mx-auto mb-2.5 max-w-3xl overflow-hidden rounded-2xl border bg-card shadow-composer" role="group" aria-label="Question from Mempengy">
+    <div class="enter mx-auto mb-2.5 max-w-3xl overflow-hidden rounded-2xl border bg-card shadow-composer" role="group" aria-label={`Question from ${personaName()}`}>
       {n > 1 && (
         <div class="h-[2px] w-full bg-muted/70">
           <div class="h-full bg-primary transition-[width] duration-300 ease-[var(--ease)]" style={{ width: `${((step + 1) / n) * 100}%` }} />

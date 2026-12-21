@@ -11,6 +11,7 @@ import { artifactTick } from './ArtifactEditor'
 import { officeMeta } from './rightpane/tab-labels'
 import type { PaneLive, PaneProps, SaveState } from './office/types'
 import type { OfficeLiveRequest } from '../../../shared/office'
+import { personaName } from '../state'
 
 // Each editor is a large download (an engine and fonts), so only the format being opened is loaded.
 const PANES = {
@@ -127,7 +128,7 @@ export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) 
     <div class="flex h-full flex-col">
       {behind && dirty && (
         <div class="flex items-center gap-2 border-b bg-amber-500/10 px-3 py-1.5 text-xs">
-          <span class="flex-1">Mempengy changed this file while you have unsaved edits.</span>
+          <span class="flex-1">{personaName()} changed this file while you have unsaved edits.</span>
           <Button size="sm" variant="outline" onClick={() => void open()}>Reload (discard my edits)</Button>
         </div>
       )}

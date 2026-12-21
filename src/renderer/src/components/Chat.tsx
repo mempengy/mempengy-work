@@ -27,6 +27,7 @@ import { GitBadge } from './chat/GitBadge'
 import { WorkersWaiting } from './rightpane/WorkersSection'
 import { CHIP, ContextMeter, ForkButton, ModelPicker, PermissionPicker, PlanToggle, ProviderUsageMeter, Setup } from './chat/composer-parts'
 import { MempengyMark } from './MempengyMark'
+import { personaName } from '../state'
 
 interface Command {
   group: 'Commands' | 'Skills'
@@ -387,7 +388,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
         ref={input}
         rows={1}
         value={draft}
-        placeholder={blocked ? (asking ? 'Waiting on your answer above. You can line up a message meanwhile.' : 'Waiting on your call above. You can line up a message meanwhile.') : running ? 'Mempengy is on it. Type to line up your next message.' : appMode.value === 'code' ? 'Ask about this codebase, or describe what to build…' : 'What shall we get done?'}
+        placeholder={blocked ? (asking ? 'Waiting on your answer above. You can line up a message meanwhile.' : 'Waiting on your call above. You can line up a message meanwhile.') : running ? `${personaName()} is on it. Type to line up your next message.` : appMode.value === 'code' ? 'Ask about this codebase, or describe what to build…' : 'What shall we get done?'}
         class="block max-h-48 w-full resize-none overflow-hidden bg-transparent px-4 pt-3.5 caret-primary outline-none placeholder:text-muted-foreground"
         onPaste={(e) => {
           const files = [...(e.clipboardData?.files ?? [])]

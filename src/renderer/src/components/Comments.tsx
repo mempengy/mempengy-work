@@ -1,4 +1,3 @@
-import { DEFAULT_PERSONA } from '../../../shared/ipc'
 import { computed, signal } from '@preact/signals'
 import { Check, MessageSquarePlus, Quote, Send, Sparkles, Trash2, Undo2, X } from 'lucide-preact'
 import type { RefObject } from 'preact'
@@ -14,6 +13,7 @@ import { Checkbox } from './ui/checkbox'
 import { Input } from './ui/input'
 import { api } from '@/api'
 import { useAnimatedPresence } from './ui/motion'
+import { personaName } from '../state'
 
 /** Id of the document shown in the editor; comments belong to it. */
 export const currentDoc = signal<number | null>(null)
@@ -119,7 +119,7 @@ export function CommentsLayer({ id, doc, root, wrap }: { id: string | null; doc:
     commentsOpen.value = true
     focusedComment.value = c.id
     close()
-    if (ask && (stateOf(id).status === 'running' || stateOf(id).status === 'approval')) notice.value = 'Comment saved. Mempengy is busy, so ask again when it finishes.'
+    if (ask && (stateOf(id).status === 'running' || stateOf(id).status === 'approval')) notice.value = `Comment saved. ${personaName()} is busy, so ask again when it finishes.`
     else if (ask) void sendMessage(`Please address my comment #${c.id} on "${sel.quote.slice(0, 200)}": ${c.body}`)
   }
 
@@ -195,7 +195,7 @@ export function CommentsLayer({ id, doc, root, wrap }: { id: string | null; doc:
               <label class="flex min-w-0 flex-1 cursor-pointer select-none items-center gap-1.5 text-[11px] text-muted-foreground">
                 <Checkbox checked={ask} onChange={(e) => setAsk((e.target as HTMLInputElement).checked)} />
                 <Sparkles size={11} class="shrink-0" />
-                <span class="truncate">Ask Mempengy to respond</span>
+                <span class="truncate">Ask {personaName()} to respond</span>
               </label>
               <Button variant="ghost" size="sm" onClick={close}>Cancel</Button>
               <Button size="sm" disabled={!text.trim()} onClick={() => void add()}>Comment</Button>
@@ -268,7 +268,7 @@ export function CommentsPanel({ id, doc, root, onJump, empty = 'Select text in t
               {[t, ...replies].map((c) => (
                 <div key={c.id} class="mb-1.5">
                   <div class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                    <span class={cn('font-medium', c.author === 'agent' ? 'text-primary' : 'text-foreground')}>{c.author === 'agent' ? (settings.value?.profile.personaName ?? DEFAULT_PERSONA) : 'You'}</span>
+                    <span class={cn('font-medium', c.author === 'agent' ? 'text-primary' : 'text-foreground')}>{c.author === 'agent' ? personaName() : 'You'}</span>
                     <span>{when(c.createdAt)}</span>
                   </div>
                   <div class="select-text whitespace-pre-wrap text-[13px]">{c.body}</div>

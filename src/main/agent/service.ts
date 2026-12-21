@@ -253,6 +253,7 @@ export class AgentService {
         workspace: o.workspace,
         folders: o.folders,
         readOnlyFolders: o.readOnlyFolders,
+        personaName: this.d.personal?.profile?.().personaName,
         model: await this.d.resolveModel(o.model),
         helpers,
         // Which profile applies follows from the model and its window, both of which are in the key.

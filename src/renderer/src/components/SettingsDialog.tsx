@@ -20,19 +20,21 @@ import { Plugins } from './settings/plugins'
 import { Advanced } from './settings/advanced'
 import { ComputerUseSettings } from './settings/computer'
 import { Usage } from './settings/usage'
+import { personaName } from '../state'
 
-const TABS = [
+const tabs = (name: string) => [
   { id: 'providers', group: 'Models', label: 'Providers', icon: KeyRound, blurb: 'Connect the services that supply models. Your keys stay on this Mac.' },
-  { id: 'models', group: 'Models', label: 'Models', icon: Cpu, blurb: 'Choose which model Mempengy uses by default.' },
-  { id: 'usage', group: 'Models', label: 'Usage', icon: ChartColumn, blurb: 'Tokens Mempengy’s model calls used each day, counted on this Mac.' },
-  { id: 'profile', group: 'Personalize', label: 'Profile', icon: UserRound, blurb: 'Give Mempengy a name and a voice, and tell it what to call you.' },
-  { id: 'instructions', group: 'Personalize', label: 'Instructions', icon: ScrollText, blurb: 'Tell Mempengy how you like to work. It follows this in every chat.' },
-  { id: 'memory', group: 'Personalize', label: 'Memory', icon: Brain, blurb: 'What Mempengy remembers about you. Delete anything you’d rather it forgot.' },
-  { id: 'computer', group: 'System', label: 'Computer use', icon: MonitorSmartphone, blurb: 'Let Mempengy work in other apps on this Mac.' },
-  { id: 'advanced', group: 'System', label: 'Advanced', icon: SlidersHorizontal, blurb: 'Safety, web search and how much Mempengy can hold in mind.' }
+  { id: 'models', group: 'Models', label: 'Models', icon: Cpu, blurb: `Choose which model ${name} uses by default.` },
+  { id: 'usage', group: 'Models', label: 'Usage', icon: ChartColumn, blurb: `Tokens ${name}’s model calls used each day, counted on this Mac.` },
+  { id: 'profile', group: 'Personalize', label: 'Profile', icon: UserRound, blurb: `Give ${name} a name and a voice, and tell it what to call you.` },
+  { id: 'instructions', group: 'Personalize', label: 'Instructions', icon: ScrollText, blurb: `Tell ${name} how you like to work. It follows this in every chat.` },
+  { id: 'memory', group: 'Personalize', label: 'Memory', icon: Brain, blurb: `What ${name} remembers about you. Delete anything you’d rather it forgot.` },
+  { id: 'computer', group: 'System', label: 'Computer use', icon: MonitorSmartphone, blurb: `Let ${name} work in other apps on this Mac.` },
+  { id: 'advanced', group: 'System', label: 'Advanced', icon: SlidersHorizontal, blurb: `Safety, web search and how much ${name} can hold in mind.` }
 ] as const
 
 export function SettingsDialog() {
+  const TABS = tabs(personaName())
   const s = settings.value
   const open = settingsOpen.value
   useEffect(() => {
@@ -107,8 +109,8 @@ export function PluginsWorkspace() {
   const sections = [
     { id: 'discover', label: 'Discover', icon: Store, description: 'Find plugins from your marketplaces. Review what each one contains before installing.' },
     { id: 'installed', label: 'Installed', icon: Puzzle, description: 'Manage plugin bundles and the skills and connectors they provide.' },
-    { id: 'connectors', label: 'Connectors', icon: Plug, description: 'Connect tools and services for Mempengy to use in your chats.' },
-    { id: 'skills', label: 'Skills', icon: Sparkles, description: 'Reusable instructions that Mempengy can apply when a task matches.' }
+    { id: 'connectors', label: 'Connectors', icon: Plug, description: `Connect tools and services for ${personaName()} to use in your chats.` },
+    { id: 'skills', label: 'Skills', icon: Sparkles, description: `Reusable instructions that ${personaName()} can apply when a task matches.` }
   ] as const
   if (!settings.value) return <main class="grid min-w-0 flex-1 place-items-center text-xs text-muted-foreground">Loading plugins…</main>
   return (
