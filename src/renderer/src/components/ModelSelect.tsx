@@ -3,7 +3,6 @@ import type { HelperRole } from '../../../shared/ipc'
 import { useMemo, useState } from 'preact/hooks'
 import { modelKey, providerLabel, selectModelVariant, settings, settingsOpen, settingsTab, updateSettings } from '@/state'
 import { Button } from './ui/button'
-import { cn } from '@/lib/utils'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from './ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 
@@ -47,7 +46,7 @@ export function ModelSelect({ variant, helper }: { variant: 'toolbar' | 'field';
           </Button>
         ) : (
           <Button variant="outline" class="w-full justify-between font-normal">
-            <span class="min-w-0 truncate font-mono text-xs">{active ? `${providerLabel(active.provider)} · ${label(active)}` : label(undefined)}</span>
+            <span class="min-w-0 truncate text-xs">{active ? `${providerLabel(active.provider)} · ${label(active)}` : label(undefined)}</span>
             <ChevronDown size={13} class="shrink-0 text-muted-foreground" />
           </Button>
         )}
@@ -68,7 +67,7 @@ export function ModelSelect({ variant, helper }: { variant: 'toolbar' | 'field';
                   if (helper || !m.variants?.length)
                     return (
                       <CommandItem key={key} value={search} onSelect={() => (updateSettings(helper ? { helperModels: { [helper]: key } } : { activeModel: key }), setOpen(false))}>
-                        <div class="min-w-0 flex-1 truncate font-mono text-xs">{m.id}</div>
+                        <div class="min-w-0 flex-1 truncate text-xs">{m.id}</div>
                         {selected && <Check size={13} class="text-primary" />}
                       </CommandItem>
                     )
@@ -80,7 +79,7 @@ export function ModelSelect({ variant, helper }: { variant: 'toolbar' | 'field';
                   return (
                     <div key={key}>
                       <CommandItem value={search} onSelect={() => setExpandedModel(expanded ? null : key)} aria-expanded={expanded}>
-                        <span class="min-w-0 flex-1 truncate font-mono text-xs">
+                        <span class="min-w-0 flex-1 truncate text-xs">
                           {m.id}
                           <span class="text-muted-foreground"> {v || 'Default'}</span>
                         </span>
@@ -90,7 +89,7 @@ export function ModelSelect({ variant, helper }: { variant: 'toolbar' | 'field';
                       {expanded && (
                         <div class="ml-3 border-l border-border/70 py-0.5 pl-2">
                           {['', ...m.variants].map((x) => (
-                            <CommandItem key={x || 'default'} value={`${search} ${x || 'Default'}`} class={cn('text-[12px]', x && 'font-mono')} onSelect={() => pick(x)}>
+                            <CommandItem key={x || 'default'} value={`${search} ${x || 'Default'}`} class="text-[12px]" onSelect={() => pick(x)}>
                               <span class="flex-1">{x || 'Default'}</span>
                               {v === x && <Check size={13} class="text-primary" />}
                             </CommandItem>
