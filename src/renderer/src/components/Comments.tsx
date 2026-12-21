@@ -272,7 +272,7 @@ export function CommentsPanel({ id, doc, root, onJump, empty = 'Select text in t
               {[t, ...replies].map((c) => (
                 <div key={c.id} class="mb-1.5">
                   <div class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                    <span class={cn('flex items-center gap-1 font-medium', c.author !== 'user' && c.author === 'persona' ? 'text-primary' : 'text-foreground')} style={c.author.startsWith('member:') ? { color: memberLook(c.author).color } : undefined}>{c.author === 'persona' && <Sparkles size={11} aria-hidden />}{c.author.startsWith('member:') && <MemberAvatar initials={memberLook(c.author).initials} color={memberLook(c.author).color} size={16} />}{actorName(c.author)}</span>
+                    <span class={cn('flex items-center gap-1 font-medium', c.author !== 'user' && c.author === 'persona' ? 'text-primary' : 'text-foreground')} style={c.author.startsWith('member:') ? { color: memberLook(c.author).color } : undefined}>{c.author === 'persona' && <Sparkles size={11} aria-hidden />}{c.author.startsWith('member:') && <MemberAvatar initials={memberLook(c.author).initials} color={memberLook(c.author).color} size={16} avatar={memberLook(c.author).avatar} />}{actorName(c.author)}</span>
                     <span>{when(c.createdAt)}</span>
                   </div>
                   <div class="select-text whitespace-pre-wrap text-[13px]">{c.body}</div>

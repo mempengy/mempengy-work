@@ -1,5 +1,15 @@
-/** A member's circle: its initials on a light tint of its colour, with a border in that colour. While it works, a dashed ring goes round it. */
-export function MemberAvatar({ initials, color, size = 28, working = false }: { initials: string; color: string; size?: number; working?: boolean }) {
+import { PenguinAvatar } from './PenguinAvatar'
+
+/** A member's circle: its initials on a light tint of its colour, with a border in that colour, or its penguin when it has one and is shown large enough. While it works, a dashed ring goes round it. */
+export function MemberAvatar({ initials, color, size = 28, working = false, avatar }: { initials: string; color: string; size?: number; working?: boolean; avatar?: { headwear: string; outfit: string } }) {
+  if (avatar && size >= 22) {
+    return (
+      <span class="relative inline-flex shrink-0 rounded-full" aria-label={working ? `${initials}, working` : initials}>
+        <PenguinAvatar color={color} headwear={avatar.headwear} outfit={avatar.outfit} size={size} />
+        {working && <span class="pointer-events-none absolute -inset-[4px] rounded-full" style={{ border: `2px dashed ${color}` }} />}
+      </span>
+    )
+  }
   return (
     <span
       class="relative inline-flex shrink-0 items-center justify-center rounded-full font-semibold"

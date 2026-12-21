@@ -14,11 +14,11 @@ export const initialsOf = (name: string): string => {
 }
 
 /** The member's avatar colour, from the huddle when the member is in it. */
-export const memberLook = (a: Actor): { initials: string; color: string; name: string } => {
+export const memberLook = (a: Actor): { initials: string; color: string; name: string; avatar?: { headwear: string; outfit: string } } => {
   const id = memberIdOf(a)
   const m = id ? huddle.value?.members.find((x) => x.threadId === id) : undefined
   const name = id ? memberNames.value[id] ?? m?.name ?? 'Member' : 'Member'
-  return { initials: m?.initials ?? initialsOf(name), color: m ? colorOf(m.color) : colorOf(2), name }
+  return { initials: m?.initials ?? initialsOf(name), color: m ? colorOf(m.color) : colorOf(2), name, avatar: m?.avatar }
 }
 
 /** Splits text so each @Name of a known member is shown in that member's colour. */
@@ -41,7 +41,7 @@ export function HuddleMessage({ b }: { b: Extract<Block, { kind: 'huddle_post' }
   const look = memberLook(b.from)
   return (
     <div class="flex gap-2.5">
-      <MemberAvatar initials={look.initials} color={look.color} size={28} />
+      <MemberAvatar initials={look.initials} color={look.color} size={28} avatar={look.avatar} />
       <div class="min-w-0">
         <div class="text-sm font-semibold" style={{ color: look.color }}>{b.name || look.name}</div>
         <div class="whitespace-pre-wrap text-sm leading-relaxed text-foreground"><Mentioned text={b.text} /></div>

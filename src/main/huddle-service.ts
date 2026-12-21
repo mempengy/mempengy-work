@@ -180,7 +180,7 @@ export class HuddleService {
         const hat = PRESET_HATS.find((x) => x.id === m.hatId)
         const held = this.claimsOf(h.threadId).find((c) => c.actor === memberActor(m.threadId))
         const doing = held ? `editing "${held.part.replace(/^(heading|slide|range|node):/, '')}"` : this.doing.get(m.threadId) ?? ''
-        return { threadId: m.threadId, hatId: m.hatId, name: m.name, initials: hat?.initials ?? m.name.slice(0, 2), color: hat?.color ?? 2, status: m.status, note: m.note, doing }
+        return { threadId: m.threadId, hatId: m.hatId, name: m.name, initials: hat?.initials ?? m.name.slice(0, 2), color: hat?.color ?? 2, avatar: hat?.avatar, status: m.status, note: m.note, doing }
       })
     }
   }

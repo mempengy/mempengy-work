@@ -32,7 +32,7 @@ export function HuddleRoster({ threadId, info, onOpenMember }: { threadId: strin
           {members.map((m) => (
             <div key={m.threadId} class="relative flex flex-col items-center gap-0.5">
               <button type="button" class="rounded-full" aria-label={`${m.name} options`} onClick={() => setMenu(menu === m.threadId ? null : m.threadId)}>
-                <MemberAvatar initials={m.initials} color={colorOf(m.color)} size={28} working={m.status === 'running'} />
+                <MemberAvatar initials={m.initials} color={colorOf(m.color)} size={28} working={m.status === 'running'} avatar={m.avatar} />
               </button>
               <span class="max-w-20 truncate text-[10px] font-medium" style={{ color: colorOf(m.color) }}>{m.name}</span>
               <span class="max-w-24 truncate text-[10px] text-muted-foreground">{m.doing || m.status}</span>

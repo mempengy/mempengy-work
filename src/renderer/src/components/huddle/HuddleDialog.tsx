@@ -78,7 +78,7 @@ export function HuddleDialog({ open, threadId, start, onClose }: { open: boolean
               class="flex items-start gap-2.5 rounded-lg border p-2.5 text-left transition-colors hover:bg-accent/60 disabled:opacity-60"
               style={on ? { borderColor: colorOf(h.color) } : undefined}
             >
-              <MemberAvatar initials={h.initials} color={colorOf(h.color)} size={28} />
+              <MemberAvatar initials={h.initials} color={colorOf(h.color)} size={28} avatar={h.avatar} />
               <span class="min-w-0 flex-1">
                 <span class="block text-sm font-medium">{h.name}{already && <span class="ml-1 text-xs text-muted-foreground">(in the huddle)</span>}</span>
                 <span class="block truncate text-xs text-muted-foreground">{h.short}</span>

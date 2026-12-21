@@ -68,7 +68,7 @@ export function SideChatPane({ parentId, threadId }: { parentId: string; threadI
     <div class="flex h-full flex-col">
       {member && look && (
         <div class="flex shrink-0 items-center gap-2 border-b px-3 py-2.5">
-          <MemberAvatar initials={look.initials} color={look.color} size={24} working={member.status === 'running'} />
+          <MemberAvatar initials={look.initials} color={look.color} size={24} working={member.status === 'running'} avatar={look.avatar} />
           <span class="text-sm font-semibold" style={{ color: look.color }}>{member.name}</span>
           <span class="min-w-0 truncate text-xs text-muted-foreground">{member.doing || member.status}</span>
         </div>

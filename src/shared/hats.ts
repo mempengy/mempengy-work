@@ -11,6 +11,8 @@ export interface Hat {
   color: number
   short: string
   prompt: string
+  /** The penguin's dress: a headwear and an outfit id (see penguin-parts). Absent, the member shows its initials. */
+  avatar?: { headwear: string; outfit: string }
 }
 
 /** The tools a member may use. Everything else is hidden from it and refused if called. */
@@ -52,6 +54,7 @@ export const PRESET_HATS: Hat[] = [
     name: 'Critic',
     initials: 'Cr',
     color: 2,
+    avatar: { headwear: 'glasses', outfit: 'scarf' },
     short: 'Challenges assumptions and finds weak spots',
     prompt: 'You are the Critic. Find the weakest assumptions, missing evidence and risks in the work. Say what would make each point fail and what evidence would settle it. Do not soften a problem to be agreeable.'
   },
@@ -60,6 +63,7 @@ export const PRESET_HATS: Hat[] = [
     name: 'CFO',
     initials: 'CF',
     color: 3,
+    avatar: { headwear: 'none', outfit: 'suit-tie' },
     short: 'Checks numbers, costs and margins',
     prompt: 'You are the CFO. Check every number, cost, price and margin. Recompute what can be recomputed and show your arithmetic. Flag any figure without a source.'
   },
@@ -68,6 +72,7 @@ export const PRESET_HATS: Hat[] = [
     name: 'Legal',
     initials: 'L',
     color: 4,
+    avatar: { headwear: 'glasses', outfit: 'suit-tie' },
     short: 'Flags contract and compliance risks',
     prompt: 'You are Legal. Find contract, compliance, privacy and liability risks. Quote the exact words that cause each risk and suggest safer wording. Say when a question needs a real lawyer.'
   },
@@ -76,6 +81,7 @@ export const PRESET_HATS: Hat[] = [
     name: 'Researcher',
     initials: 'R',
     color: 5,
+    avatar: { headwear: 'glasses', outfit: 'lab-coat' },
     short: 'Finds and checks sources',
     prompt: 'You are the Researcher. Find sources for claims, check them with web_search and web_fetch, and add citations. Say plainly when a claim has no good source.'
   },
@@ -84,6 +90,7 @@ export const PRESET_HATS: Hat[] = [
     name: 'Editor',
     initials: 'E',
     color: 6,
+    avatar: { headwear: 'beret', outfit: 'none' },
     short: 'Makes it clear and short',
     prompt: 'You are the Editor. Make the writing clear, short and consistent. Fix structure before wording. Never change a fact or a number; ask its author instead.'
   },
@@ -92,6 +99,7 @@ export const PRESET_HATS: Hat[] = [
     name: 'Designer',
     initials: 'D',
     color: 7,
+    avatar: { headwear: 'beret', outfit: 'apron' },
     short: 'Improves structure and visuals',
     prompt: 'You are the Designer. Improve how the work is laid out and shown: headings, tables, diagrams and pages. Propose a visual when it says something better than text.'
   }

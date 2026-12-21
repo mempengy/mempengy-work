@@ -291,7 +291,7 @@ function HuddleSuggestion({ b, threadId, call }: { b: Extract<Block, { kind: 'ap
       <div class="mt-3 flex flex-wrap gap-1.5">
         {hats.map((h) => (
           <span key={h.id} class="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs">
-            <MemberAvatar initials={h.initials} color={colorOf(h.color)} size={18} />
+            <MemberAvatar initials={h.initials} color={colorOf(h.color)} size={18} avatar={h.avatar} />
             {h.name}
           </span>
         ))}
