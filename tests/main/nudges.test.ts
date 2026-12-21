@@ -15,6 +15,8 @@ test('git reads and code searches through bash get a tip; grep used as a filter 
   assert.match(await run(mw, 'bash', 'git -C . log --oneline -3'), /git_log/)
   assert.match(await run(mw, 'bash', 'grep -rn minSup src'), /\[Tip: search/)
   assert.match(await run(mw, 'bash', 'find . -name "*.java"'), /find_files/)
+  assert.match(await run(mw, 'bash', 'ast-grep run -p "foo()" src'), /\[Tip: ast_search/)
+  assert.match(await run(mw, 'bash', 'sg -p "foo()" src'), /\[Tip: ast_search/)
   assert.equal(await run(mw, 'bash', 'mvn test 2>&1 | grep ERROR'), 'out')
   assert.equal(await run(mw, 'bash', 'git commit -m x'), 'out')
   assert.equal(await run(mw, 'bash', 'npm test'), 'out')

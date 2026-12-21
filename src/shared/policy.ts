@@ -48,6 +48,7 @@ export const TOOLS: Record<string, Entry> = {
   read_document: t('read', BOTH, true),
   search: t('read', CODE, true),
   find_files: t('read', CODE, true),
+  ast_search: t('read', CODE, true),
   symbols: t('read', CODE, true),
   definition: t('read', CODE, true),
   references: t('read', CODE, true),

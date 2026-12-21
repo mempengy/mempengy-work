@@ -67,6 +67,8 @@ test('MCP and unknown tools ask except in auto; memory asks except in auto', () 
 test('code tools are not offered to a work chat', () => {
   assert.equal(d('git_commit', {}, 'work'), 'deny')
   assert.equal(d('search', {}, 'work'), 'deny')
+  assert.equal(d('ast_search', {}, 'work'), 'deny')
+  assert.equal(d('ast_search', { planning: true }, 'code'), 'allow')
   assert.equal(d('write_file', {}, 'work'), 'ask')
 })
 

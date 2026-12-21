@@ -62,6 +62,32 @@ export function searchTools(search: SearchService) {
           limit: z.number().int().min(1).max(500).optional()
         })
       }
+    ),
+    tool(
+      async (input: { pattern: string; lang?: string; path?: string; glob?: string; limit?: number }, cfg: { configurable?: { workspace?: string } }): Promise<string> => {
+        try {
+          const { workspace, path } = scope(cfg, input.path)
+          const backend = await search.astGrep()
+          if (!backend) return 'Error: ast-grep is not available on this machine. Use search instead.'
+          const r = await backend.search(workspace, { pattern: input.pattern, lang: input.lang, path, glob: input.glob, limit: input.limit })
+          if (!r.matches) return `No AST matches for ${JSON.stringify(input.pattern)}${path ? ` in ${path}` : ''}.${r.warning ? ` (${r.warning})` : ''}`
+          return `${r.text}\n\n[${r.matches} match${r.matches === 1 ? '' : 'es'}${r.truncated ? ', output truncated: narrow the pattern, path or glob' : ''}]${r.warning ? `\n[${r.warning}]` : ''}`
+        } catch (e) {
+          return errorText(e)
+        }
+      },
+      {
+        name: 'ast_search',
+        description:
+          'Search code structurally by AST pattern using ast-grep across 20+ languages (TypeScript, JavaScript, Python, Java, Go, Rust, Kotlin, C/C++, etc.). Ignores comments, formatting and whitespace; skips .git, node_modules and .gitignore. Use $VAR to match a single AST node and $$$ARGS to match zero or more nodes (e.g. "fetch($URL, $$$OPTS)" or "export function $NAME($$$) { $$$ }"). Prefer this over search when matching code structure or multi-line syntax, and over symbols/references for languages without a language server.',
+        schema: z.object({
+          pattern: z.string().min(1).describe('ast-grep code pattern, e.g. "console.log($$$ARGS)" or "class $NAME extends $BASE { $$$ }".'),
+          lang: z.string().optional().describe('Language name (e.g. "ts", "tsx", "js", "py", "java", "go", "rs"). Optional: inferred from file extensions when omitted.'),
+          path: z.string().optional().describe('Folder or file to search, relative to the workspace.'),
+          glob: z.string().optional().describe('Only files matching this glob, e.g. "*.ts" or "src/**/*.tsx".'),
+          limit: z.number().int().min(1).max(500).optional().describe('Most matches to return (default 100).')
+        })
+      }
     )
   ]
 }

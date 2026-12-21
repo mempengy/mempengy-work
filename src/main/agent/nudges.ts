@@ -18,6 +18,11 @@ const NUDGES: Nudge[] = [
     name: 'search',
     matches: (c) => /^\s*(grep|egrep|fgrep|rg|ag|find)\s/.test(c),
     tip: 'search (text, with regular expressions) and find_files (by name) skip .git, node_modules and ignored files, and need no approval. Use them to find code, and keep bash for running things.'
+  },
+  {
+    name: 'ast-grep',
+    matches: (c) => /^\s*(ast-grep|sg)\s/.test(c),
+    tip: 'ast_search runs ast-grep structurally without asking for approval and returns output sized for you. Use it instead of running ast-grep or sg in bash.'
   }
 ]
 

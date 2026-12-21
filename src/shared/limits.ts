@@ -41,6 +41,7 @@ export const LIMITS: Record<string, Limits> = {
   read_document: reads(),
   search: reads(),
   find_files: reads(),
+  ast_search: reads(),
   symbols: reads(),
   definition: reads(),
   references: reads(),

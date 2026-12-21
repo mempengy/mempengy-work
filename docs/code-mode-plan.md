@@ -7,7 +7,7 @@ A second mode beside Work. It is an app-wide switch (Work or Code, like Claude D
 | Done | Notes |
 |---|---|
 | Mode plumbing | `threads.mode` and `projects.mode`, app-wide switch, per-mode sidebar and starters, `agentKey` includes mode, `codingPrompt` |
-| Search | `search` and `find_files` behind `SearchBackend`; ripgrep bundled through `@vscode/ripgrep` (platform package), Node fallback |
+| Search | `search`, `find_files` and `ast_search` behind `SearchService`; ripgrep bundled through `@vscode/ripgrep` (Node fallback), ast-grep bundled through `@ast-grep/cli` |
 | Editing | `multi_edit`, read-before-write stale guard, no writes inside `.git`, sensitive files (`.env`, workflows, `package.json`, `.pengy/`) ask in Edits mode |
 | Git | Read tools (`git_status`, `git_diff`, `git_log`, `git_show`, `git_blame`); gated write tools `git_add`, `git_commit`, `git_switch` (hooks off, no push, reset or force) |
 | Verify loop | `run_checks` (detected or `.pengy/checks.json`); a bracketed type or syntax note on the edited file after every edit (project `tsc` or Python syntax, in the sandbox) |

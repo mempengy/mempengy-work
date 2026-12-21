@@ -20,12 +20,30 @@ export interface FilesQuery {
   limit?: number
 }
 
+/** What a structural (AST) search asks for. Paths are relative to the workspace and never leave it. */
+export interface AstQuery {
+  pattern: string
+  /** Language name (e.g. ts, tsx, js, py, java, go, rs). Optional: inferred per file when omitted. */
+  lang?: string
+  /** A folder or file inside the workspace. Defaults to the whole workspace. */
+  path?: string
+  /** Only files whose path matches, such as `*.ts` or `src/**\/*.tsx`. */
+  glob?: string
+  /** Most matches to return. */
+  limit?: number
+}
+
 /** The answer, already shaped for the model: capped, with a note when something was left out. */
 export interface SearchResult {
   /** `path:line:text` lines, with `--` between context groups. Empty when nothing matched. */
   text: string
   matches: number
   truncated: boolean
+}
+
+export interface AstSearchResult extends SearchResult {
+  /** Non-fatal diagnostic from ast-grep (for example, a pattern containing an ERROR node). */
+  warning?: string
 }
 
 export interface FilesResult {
