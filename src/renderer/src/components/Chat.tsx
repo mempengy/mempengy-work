@@ -625,7 +625,9 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
               </button>
             </div>
             {pendingAsk && <AskPanel key={pendingAsk.callId} b={pendingAsk} />}
-            {composer}
+            <div class={cn(pendingAsk && 'opacity-60 transition-opacity hover:opacity-100 focus-within:opacity-100')}>
+              {composer}
+            </div>
           </div>
         </>
       )}
