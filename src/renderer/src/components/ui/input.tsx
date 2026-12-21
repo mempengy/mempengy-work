@@ -5,7 +5,7 @@ export function Input({ class: cls, className, ...props }: JSX.IntrinsicElements
   return (
     <input
       {...props}
-      class={cn('h-9 w-full rounded-md border bg-card px-3 text-[13px] outline-none transition-shadow placeholder:text-muted-foreground/70 focus:ring-2 focus:ring-ring disabled:opacity-50', cls as string, className as string)}
+      class={cn('h-9 w-full rounded-md border bg-card px-3 text-[13px] caret-primary outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-foreground/30 dark:focus:border-white/25 disabled:opacity-50', cls as string, className as string)}
     />
   )
 }

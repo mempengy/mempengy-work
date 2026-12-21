@@ -80,7 +80,7 @@ export function SideChatPane({ parentId, threadId }: { parentId: string; threadI
       </div>
       {pendingAsk && <div class="shrink-0 px-3"><AskPanel b={pendingAsk} threadId={threadId} /></div>}
       <div class="shrink-0 border-t p-2.5">
-        <div class="flex items-end gap-2 rounded-lg border bg-background p-2 focus-within:ring-2 focus-within:ring-ring">
+        <div class="flex items-end gap-2 rounded-lg border bg-background p-2 transition-colors focus-within:border-foreground/25 dark:focus-within:border-white/20">
           <textarea
             rows={2}
             value={draft}

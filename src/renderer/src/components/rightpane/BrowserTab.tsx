@@ -70,7 +70,7 @@ export function Browser({ tab, live }: { tab: Extract<Tab, { kind: 'browser' }>;
         <Button variant="ghost" size="icon" onClick={() => nav(info?.loading ? 'stop' : 'reload')} title={info?.loading ? 'Stop' : 'Reload'}>
           {info?.loading ? <X size={14} /> : <RotateCw size={13} />}
         </Button>
-        <label class="mx-1 flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md bg-muted px-2.5 text-xs focus-within:ring-2 focus-within:ring-ring">
+        <label class="mx-1 flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md border border-transparent bg-muted px-2.5 text-xs transition-colors focus-within:border-foreground/25 focus-within:bg-card dark:focus-within:border-white/20">
           <Lock size={11} class={cn('shrink-0', url.startsWith('https:') ? 'text-success' : 'text-muted-foreground')} />
           <input
             value={draft ?? url}

@@ -29,7 +29,7 @@
   /* Brand & Accent (Mempengy warm orange) */
   --primary: oklch(0.60 0.165 44);
   --primary-foreground: oklch(0.99 0.002 78);
-  --ring: oklch(0.60 0.165 44 / 0.35);
+  --ring: oklch(0.22 0.01 75 / 0.16);
 
   --accent: oklch(0.945 0.005 78);
   --accent-foreground: oklch(0.2 0.01 75);
@@ -64,7 +64,7 @@
   --success: oklch(0.72 0.15 150);
   --warning: oklch(0.8 0.14 80);
   --danger: oklch(0.7 0.17 25);
-  --ring: oklch(0.74 0.155 52 / 0.42);
+  --ring: oklch(1 0 0 / 0.18);
   --popover: oklch(0.225 0.007 60);
   --popover-foreground: oklch(0.95 0.004 70);
   --secondary: oklch(0.265 0.008 60);
@@ -226,6 +226,7 @@ body {
   background: var(--primary); border-radius: 1px; animation: blink 1s steps(1) infinite;
 }
 button { transition: background-color 0.15s, color 0.15s, opacity 0.15s; }
+button:focus, button:focus-visible, [role='button']:focus, [role='button']:focus-visible { outline: none; }
 .press { transition: background-color 0.15s, color 0.15s, border-color 0.15s, opacity 0.15s, transform 0.15s var(--ease); }
 .press:active:not(:disabled):not([aria-haspopup]) { transform: scale(0.97); }
 .workspace-selector-surface { transition: background-color 0.15s; }

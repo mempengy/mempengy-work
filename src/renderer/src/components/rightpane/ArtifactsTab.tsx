@@ -67,7 +67,7 @@ export function ArtifactsTab({ threadId }: { threadId: string }) {
           {NEW_ITEMS.map((item) => (
             <button
               key={item.what}
-              class="flex min-w-0 items-center gap-2 rounded-lg border bg-card px-3 py-2.5 text-left text-[12px] transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              class="flex min-w-0 items-center gap-2 rounded-lg border bg-card px-3 py-2.5 text-left text-[12px] transition-colors hover:bg-accent focus-visible:outline-none"
               onClick={() => void createArtifact(threadId, item.what)}
             >
               <item.icon size={15} class="shrink-0 text-muted-foreground" />
@@ -84,7 +84,7 @@ export function ArtifactsTab({ threadId }: { threadId: string }) {
             return (
               <div key={artifact.id} class="group relative min-h-36 rounded-xl border bg-card transition-colors hover:border-primary/40 hover:bg-accent/50">
                 <button
-                  class="flex min-h-36 w-full flex-col p-3 pr-10 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                  class="flex min-h-36 w-full flex-col p-3 pr-10 text-left focus-visible:outline-none"
                   title={`Open ${artifact.title}`}
                   onClick={() => openTab(threadId, tab)}
                 >

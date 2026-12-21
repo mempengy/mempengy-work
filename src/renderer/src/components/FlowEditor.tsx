@@ -885,7 +885,7 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
             ) : (
               <>
                 <textarea
-                  class="min-h-0 flex-1 resize-none rounded-lg border bg-muted/40 p-3 font-mono text-[11px] leading-5 outline-none focus:ring-2 focus:ring-ring select-text"
+                  class="min-h-0 flex-1 resize-none rounded-lg border bg-muted/40 p-3 font-mono text-[11px] leading-5 caret-primary outline-none transition-colors focus:border-foreground/30 dark:focus:border-white/25 select-text"
                   spellcheck={false}
                   aria-label="Flow JSON"
                   value={sourceDraft}
