@@ -76,7 +76,7 @@ export const filesHandlers = ({ threads, artifacts, officeLive, comments, rootIf
       return artifacts.list(id).find((d) => d.id === doc)!
     },
     'artifacts:delete': (_e, id, doc) => artifacts.remove(id, doc),
-    'artifacts:save': (_e, id, doc, md) => artifacts.save(id, doc, md),
+    'artifacts:save': (_e, id, doc, md, base) => artifacts.save(id, doc, md, base),
     'artifacts:getBytes': (_e, id, doc, version) => artifacts.getBytes(id, doc, version),
     'artifacts:saveBytes': async (_e, id, doc, bytes) => {
       const a = artifacts.get(id, doc)

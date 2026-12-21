@@ -10,6 +10,8 @@ import { activeId } from '@/state'
 import { markSeen } from '@/docs'
 import { draft, stateOf } from '@/agent'
 import { PENDING, fillSection, pendingCount } from '../../../shared/outline'
+import { diffBlocks } from '../../../shared/block-merge'
+import { AGENT, MARK_MS } from './office/types'
 import { flowLinkMarker, parseFlowLink } from '../../../shared/flow'
 import { cn } from '@/lib/utils'
 import { CommentsLayer, CommentsPanel, currentDoc, loadComments } from './Comments'
@@ -195,28 +197,34 @@ function blocksOut(blocks: any[]): any[] {
 
 const toMarkdown = (editor: any): Promise<string> => editor.blocksToMarkdownLossy(blocksOut(editor.document))
 
+const emptyLine = (b: { type: string; children?: unknown[] }) => b.type === 'paragraph' && !textOf(b) && !b.children?.length
+
 /**
  * Bring the editor to new markdown by replacing only the blocks that changed, so the cursor, selection and
- * scroll stay where they are while the agent writes. Returns the blocks that changed, for the fade-in.
+ * scroll stay where they are while the agent writes. Returns the blocks that changed, or null when `stale` says
+ * the editor moved on while the markdown was being read (a newer version arrived, or the user typed).
  */
-async function applyMarkdown(editor: any, md: string, stale: () => boolean): Promise<Changed[] | null> {
+async function applyMarkdown(editor: any, md: string, stale: () => Promise<boolean>): Promise<Changed[] | null> {
   const next: any[] = blocksIn(await editor.tryParseMarkdownToBlocks(md))
-  if (stale()) return null // a newer version arrived while this one was being parsed
+  if (await stale()) return null
   const cur: any[] = editor.document
-  let a = 0
-  while (a < cur.length && a < next.length && sig(cur[a]) === sig(next[a])) a++
-  let b = 0
-  while (b < cur.length - a && b < next.length - a && sig(cur[cur.length - 1 - b]) === sig(next[next.length - 1 - b])) b++
-  const oldMid = cur.slice(a, cur.length - b)
-  const newMid = next.slice(a, next.length - b)
-  if (!oldMid.length && !newMid.length) return []
-  if (oldMid.length) editor.replaceBlocks(oldMid, newMid.length ? newMid : [{ type: 'paragraph' }])
-  else editor.insertBlocks(newMid, cur[a - 1], 'after')
-  return editor.document.slice(a, a + newMid.length).map((blk: any, i: number): Changed => {
-    const now = textOf(newMid[i])
-    const was = textOf(oldMid[i])
-    return { id: blk.id, plain: now !== null, from: now !== null && was && now.startsWith(was) && newMid[i].type === oldMid[i].type ? was.length : 0 }
-  })
+  // Markdown has no empty lines to keep, so the ones in the editor (where the user is about to type) are left alone.
+  const hunks = diffBlocks(cur, next, (x, y) => sig(x) === sig(y)).filter((h) => h.insert.length || !cur.slice(h.from, h.to).every(emptyLine))
+  const changed: Changed[] = []
+  // Last first, so the positions of the earlier runs still hold.
+  for (const h of hunks.reverse()) {
+    const old = cur.slice(h.from, h.to)
+    let added: { id: string }[] = []
+    if (old.length && h.insert.length) added = editor.replaceBlocks(old, h.insert).insertedBlocks
+    else if (h.insert.length) added = editor.insertBlocks(h.insert, cur[h.from - 1] ?? cur[0], h.from ? 'after' : 'before')
+    else editor.removeBlocks(old)
+    changed.unshift(...added.map((blk, i): Changed => {
+      const now = textOf(h.insert[i])
+      const was = textOf(old[i])
+      return { id: blk.id, plain: now !== null, from: now !== null && was && now.startsWith(was) && h.insert[i].type === old[i].type ? was.length : 0 }
+    }))
+  }
+  return changed
 }
 
 // New words fade in like the chat's streamed text. The fade is a ProseMirror decoration, so the editor owns the DOM it lives in.
@@ -254,6 +262,36 @@ function fadeWords(editor: any, changed: Changed[]) {
 
 interface Mark { top: number; left: number; width: number; height: number; intent: string }
 
+/** Where a block the agent changed is, and whether it starts a run of them (which carries the name). */
+interface Spot { id: string; top: number; left: number; width: number; height: number; first: boolean }
+
+function findSpots(root: HTMLElement | null, ids: Iterable<string>): Spot[] {
+  if (!root) return []
+  const base = root.getBoundingClientRect()
+  const out: Spot[] = []
+  for (const id of ids) {
+    const el = root.querySelector<HTMLElement>(`[data-id="${id}"]`)
+    if (!el) continue
+    const r = el.getBoundingClientRect()
+    out.push({ id, top: Math.round(r.top - base.top), left: Math.round(r.left - base.left), width: Math.round(r.width), height: Math.round(r.height), first: true })
+  }
+  out.sort((a, b) => a.top - b.top)
+  return out.map((s, i) => ({ ...s, first: i === 0 || s.top - (out[i - 1].top + out[i - 1].height) > 8 }))
+}
+
+/** What the editor and the store last agreed on, for the document on screen. */
+interface Synced {
+  /** The editor's markdown then. Empty before the first load. The user's changes are what differs from it. */
+  text: string
+  /** The store's markdown then, which keeps its own spelling. */
+  stored: string
+  version: number
+  /** Saves run one after another, each building on the one before. */
+  saving: Promise<void>
+}
+
+const synced = (): Synced => ({ text: '', stored: '', version: 0, saving: Promise.resolve() })
+
 /**
  * Where the pending-section markers are on screen. Read only: the editor's own DOM is never touched, because
  * ProseMirror rebuilds nodes whose attributes it did not set, which would loop with anything that writes there.
@@ -282,47 +320,71 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
   const tick = artifactTick.value
   const [has, setHas] = useState(false)
   const [versions, setVersions] = useState<ArtifactVersion[]>([])
-  const last = useRef('') // markdown the editor and the store agree on
+  const sync = useRef<Synced>(synced())
   const shownFor = useRef('')
   const timer = useRef<number | undefined>(undefined)
   const scroller = useRef<HTMLDivElement>(null)
   const wrap = useRef<HTMLDivElement>(null)
   const body = useRef<HTMLDivElement>(null)
   const streaming = useRef(false) // a draft section has been laid over the document since the last real load
-  const base = useRef('') // the stored markdown, which a streamed section is laid over
   const seq = useRef(0) // orders concurrent loads so an older one never lands after a newer one
   const manual = useRef(false) // the user scrolled by hand, so stop following the agent
   const [pending, setPending] = useState(0)
   const [marks, setMarks] = useState<Mark[]>([])
   const marksEqual = (a: Mark[], b: Mark[]) =>
     a.length === b.length && a.every((m, i) => m.top === b[i].top && m.left === b[i].left && m.width === b[i].width && m.height === b[i].height && m.intent === b[i].intent)
+  const fresh = useRef(new Map<string, number>()) // blocks the agent changed -> when their mark ends
+  const [spots, setSpots] = useState<Spot[]>([])
+  const [away, setAway] = useState<{ id: string; below: boolean } | null>(null) // a marked change that is off screen
   const measure = () => {
     const next = findMarks(body.current)
     setMarks((cur) => (marksEqual(cur, next) ? cur : next))
+    const at = findSpots(body.current, fresh.current.keys())
+    setSpots((cur) => (JSON.stringify(cur) === JSON.stringify(at) ? cur : at))
+    const view = scroller.current?.getBoundingClientRect()
+    const top = body.current?.getBoundingClientRect().top ?? 0
+    const seen = !view || at.some((s) => top + s.top + s.height > view.top && top + s.top < view.bottom)
+    const hidden = seen || !at.length ? null : { id: at[0].id, below: top + at[0].top >= view.bottom }
+    setAway((cur) => (cur?.id === hidden?.id && cur?.below === hidden?.below ? cur : hidden))
+  }
+  const highlight = (changed: Changed[]) => {
+    for (const c of changed) fresh.current.set(c.id, Date.now() + MARK_MS)
+    setTimeout(() => {
+      for (const [block, until] of fresh.current) if (until <= Date.now()) fresh.current.delete(block)
+      measure()
+    }, MARK_MS + 50)
   }
   const writing = stateOf(id ?? '').status === 'running'
+
+  /** The user has typed something the store does not have. */
+  const typed = async (s: Synced) => s.text !== '' && (await toMarkdown(editor)) !== s.text
 
   const show = async (a: Artifact | null) => {
     currentDoc.value = a?.id ?? null
     setHas(!!a)
+    const s = sync.current
     if (!a) {
-      last.current = ''
+      Object.assign(s, { text: '', stored: '', version: 0 })
       editor.replaceBlocks(editor.document, [{ type: 'paragraph' }])
       return
     }
-    base.current = a.markdown
-    if (a.markdown === last.current) return
-    const first = !last.current
+    if (a.markdown === s.stored && a.version === s.version && !streaming.current) return
+    const first = !s.text
+    // Only a new version is the agent's writing; a rename or a reload is not marked.
+    const wrote = !first && a.version > s.version
     const mine = ++seq.current
-    last.current = a.markdown
-    setPending(pendingCount(a.markdown))
-    const changed = await applyMarkdown(editor, a.markdown, () => mine !== seq.current)
+    // Never laid over unsaved typing: the save that is due merges the two, then shows the result.
+    const changed = await applyMarkdown(editor, a.markdown, async () => mine !== seq.current || (await typed(s)))
     if (changed === null) return
     const streamed = streaming.current
     streaming.current = false
+    setPending(pendingCount(a.markdown))
+    s.stored = a.markdown
+    s.version = a.version
     // What the editor now holds counts as saved, so applying the agent's text never saves back over a newer write.
-    last.current = await toMarkdown(editor)
+    s.text = await toMarkdown(editor)
     requestAnimationFrame(() => {
+      if (wrote) highlight(changed)
       measure()
       if (first || !changed.length) return
       fadeWords(editor, changed)
@@ -335,31 +397,34 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
           setTimeout(() => el.classList.remove('fresh-block'), 1400)
         }
       }
-      // Follow the writing unless the user has scrolled on their own.
+      // Follow the writing unless the user has scrolled or typed on their own.
       if (!manual.current && !streamed) els[0]?.scrollIntoView({ block: 'center', behavior: 'smooth' })
     })
   }
 
-  // A section the agent is still writing: lay its text so far over the stored document. Never saved; the finished write replaces it.
+  // A section the agent is still writing: lay its text so far over the stored document. The store's text stays as it is until the
+  // finished write replaces it.
   const d = draft.value
   useEffect(() => {
     if (!d) return
-    if (d.threadId !== id || (d.artifactId && d.artifactId !== docId) || !base.current) return
+    const s = sync.current
+    if (d.threadId !== id || (d.artifactId && d.artifactId !== docId) || !s.stored) return
     // Only whole words are shown, as in the chat; the last, possibly half-typed word waits for the next update.
     const text = d.markdown.replace(/\S+$/, '')
     if (!text.trim()) return
     let md: string
     try {
-      md = fillSection(base.current, d.heading, text)
+      md = fillSection(s.stored, d.heading, text)
     } catch {
       return // the heading is not pending (yet): show nothing until the real write lands
     }
     const mine = ++seq.current
-    void applyMarkdown(editor, md, () => mine !== seq.current).then(async (changed) => {
+    void applyMarkdown(editor, md, async () => mine !== seq.current || (await typed(s))).then(async (changed) => {
       if (changed === null) return
       streaming.current = true
-      last.current = await toMarkdown(editor) // counts as saved, so it is never written back
+      s.text = await toMarkdown(editor) // counts as saved, so it is never written back
       requestAnimationFrame(() => {
+        highlight(changed)
         measure()
         fadeWords(editor, changed)
         if (manual.current || !changed.length) return
@@ -375,7 +440,9 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
     const key = `${id}:${docId}`
     if (shownFor.current !== key) {
       shownFor.current = key
-      last.current = ''
+      sync.current = synced()
+      streaming.current = false
+      fresh.current.clear()
     }
     void api.artifacts.get(id, docId).then((a) => { if (!dead) void show(a) })
     return () => void (dead = true)
@@ -387,15 +454,28 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
     if (historyOpen.value && id) void api.artifacts.versions(id, docId).then(setVersions)
   }, [historyOpen.value, id, docId, tick])
 
-  const save = async () => {
+  const save = () => {
     clearTimeout(timer.current)
     timer.current = undefined
-    if (!id || !has) return
-    const md = await toMarkdown(editor)
-    if (md === last.current) return
-    last.current = md
-    await api.artifacts.save(id, docId, md)
-    markSeen(await api.artifacts.list(id)) // the title may have followed the first heading
+    const s = sync.current
+    if (!id || !has) return s.saving
+    const text = toMarkdown(editor) // read now: by the time it is this save's turn the editor may show another document
+    s.saving = s.saving.then(async () => {
+      const md = await text
+      const from = s.text
+      if (md === from) return
+      s.text = md
+      const a = await api.artifacts.save(id, docId, md, from).catch((e) => {
+        s.text = from // try again with the next save
+        throw e
+      })
+      markSeen(await api.artifacts.list(id)) // the title may have followed the first heading
+      if (!a) return
+      // The agent wrote while the user was typing: bring its changes, now merged with the user's, into the editor.
+      if (a.version === s.version) s.stored = a.markdown
+      else if (sync.current === s) await show(a)
+    }).catch((e) => console.error('Could not save the document', e))
+    return s.saving
   }
   const onChange = () => {
     clearTimeout(timer.current)
@@ -404,7 +484,7 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
   // Typing not yet saved is written before the agent can read or change the document, and when leaving the document or task.
   useEffect(() => {
     flush = async () => {
-      if (timer.current !== undefined) await save()
+      await (timer.current !== undefined ? save() : sync.current.saving)
     }
     return () => {
       const f = flush
@@ -415,6 +495,8 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
   useEffect(() => {
     manual.current = false
     scroller.current?.scrollTo({ top: 0 })
+    setSpots([])
+    setAway(null)
   }, [id, docId])
   // Placeholders are redrawn when the editor re-renders blocks (typing, undo, paste) or the width changes.
   useEffect(() => {
@@ -458,6 +540,8 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
         ref={scroller}
         onWheel={() => (manual.current = true)}
         onTouchMove={() => (manual.current = true)}
+        onKeyDown={() => (manual.current = true)}
+        onScroll={() => fresh.current.size && measure()}
         class={cn('scroll-y h-full transition-opacity duration-300', !has && 'pointer-events-none opacity-0')}
       >
         <div ref={body} class="relative mx-auto max-w-[680px] select-text py-6">
@@ -471,8 +555,26 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
               <span class="truncate">Writing: {m.intent}…</span>
             </div>
           ))}
+          {spots.map((s) => (
+            <div key={s.id} class="enter-soft pointer-events-none absolute border-l-2" style={{ top: s.top, left: s.left - 8, width: s.width + 8, height: s.height, borderColor: AGENT.color, background: `${AGENT.color}12` }}>
+              {s.first && (
+                <span class="absolute right-0 top-0 -translate-y-1/2 rounded px-1.5 text-[10px] font-medium leading-4 text-white" style={{ background: AGENT.color }}>
+                  {AGENT.name}
+                </span>
+              )}
+            </div>
+          ))}
         </div>
       </div>
+      {has && away && (
+        <button
+          class="enter-soft absolute left-1/2 z-10 -translate-x-1/2 rounded-full px-3 py-1 text-[11px] font-medium text-white shadow-sm"
+          style={{ background: AGENT.color, ...(away.below ? { bottom: 8 } : { top: 36 }) }}
+          onClick={() => body.current?.querySelector<HTMLElement>(`[data-id="${away.id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })}
+        >
+          {AGENT.name} edited {away.below ? 'below ↓' : 'above ↑'}
+        </button>
+      )}
       {has && <CommentsLayer id={id} doc={docId} root={body} wrap={wrap} />}
       {has && <CommentsPanel id={id} doc={docId} root={body} />}
       {historyOpen.value && (
@@ -486,9 +588,10 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
                 class="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-accent"
                 onClick={async () => {
                   if (!id) return
+                  await flushArtifact() // so it is in the history too
                   const a = await api.artifacts.restore(id, docId, v.id)
                   historyOpen.value = false
-                  last.current = ''
+                  sync.current.text = ''
                   await show(a)
                 }}
               >

@@ -256,7 +256,8 @@ export interface IpcInvoke {
   'office:blank': (format: OfficeFormat) => Promise<Uint8Array>
   'artifacts:rename': (threadId: string, docId: number, title: string) => ArtifactSummary
   'artifacts:delete': (threadId: string, docId: number) => void
-  'artifacts:save': (threadId: string, docId: number, markdown: string) => void
+  /** The user's edit. With `base` (the editor's text when last in step) it is merged into the stored document; returns what is stored. */
+  'artifacts:save': (threadId: string, docId: number, markdown: string, base?: string) => Artifact | null
   /** The file of an `office` artifact, or of one of its versions; null for other kinds or an unknown id. */
   'artifacts:getBytes': (threadId: string, docId: number, versionId?: number) => Uint8Array | null
   /** The user's edit of an `office` artifact: the saved file. The main process makes the text rendering from it. */

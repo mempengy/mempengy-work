@@ -127,3 +127,13 @@ test('the user can rename and delete artifacts', async () => {
   // an autosave that arrives after the delete is ignored rather than failing
   assert.doesNotThrow(() => store.saveBytes('t1', b.id, new Uint8Array([1])))
 })
+
+test('a document save is merged with what the agent wrote meanwhile, and the agent text stays in history', () => {
+  const { store } = setup()
+  const a = store.create('t1', 'Doc', '# Doc\n\none\n\ntwo\n')
+  store.edit('t1', a.id, 'two', 'two by agent')
+  const saved = store.save('t1', a.id, '# Doc\n\none typed\n\ntwo\n', '# Doc\n\none\n\ntwo\n')
+  assert.equal(saved?.markdown, '# Doc\n\none typed\n\ntwo by agent\n')
+  assert.equal(saved?.version, 2)
+  assert.ok(store.versions('t1', a.id).some((v) => v.version === 2))
+})

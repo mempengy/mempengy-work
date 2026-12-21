@@ -12,6 +12,7 @@ export const MAX_OFFICE_BYTES = 30 * 1024 * 1024
 
 /** The first level-1 heading, if any: the document's name follows it as the user or agent edits. */
 import { pendingCount } from '../shared/outline'
+import { mergeMarkdown } from '../shared/block-merge'
 export const headingOf = (md: string) => md.match(/^#\s+(.+?)\s*#*\s*$/m)?.[1]?.trim()
 
 const toKind = (k: unknown): ArtifactKind => (k === 'flow' || k === 'a2ui' || k === 'html' || k === 'office' ? k : 'doc')
@@ -109,14 +110,21 @@ export class ArtifactStore {
     return this.write(threadId, cur.id, undefined, cur.markdown.replace(oldText, () => newText))
   }
 
-  /** User edit from the editor: updates in place. Only the first edit after an agent write snapshots, so typing does not flood the history. */
-  save(threadId: string, docId: number, markdown: string) {
+  /**
+   * User edit from the editor: updates in place. Only the first edit after an agent write snapshots, so typing does not flood the history.
+   * A document editor also gives `base`, its text when it was last in step with the store, and its changes since are merged into what
+   * is stored now, so a save never undoes a write it has not seen.
+   */
+  save(threadId: string, docId: number, edited: string, base?: string): Artifact | null {
     const cur = this.get(threadId, docId)
-    if (!cur || cur.kind === 'office') return // a file is saved with saveBytes
+    if (!cur || cur.kind === 'office') return null // a file is saved with saveBytes
+    const markdown = cur.kind === 'doc' && base !== undefined ? mergeMarkdown(base, edited, cur.markdown) : edited
+    if (markdown === cur.markdown) return cur
     const fresh = this.orm.select({ edited: artifacts.userEdited }).from(artifacts).where(eq(artifacts.id, cur.id)).get()?.edited === 0
     if (fresh) this.snapshot(cur)
     const h = cur.kind === 'doc' ? headingOf(markdown) : undefined
     this.orm.update(artifacts).set({ markdown, title: h ?? cur.title, updatedAt: Date.now(), userEdited: 1 }).where(eq(artifacts.id, cur.id)).run()
+    return this.get(threadId, docId)
   }
 
   private checkBytes(bytes: Uint8Array) {

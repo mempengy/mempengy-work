@@ -1,4 +1,5 @@
 // A stand-in for the Electron backend, so the UI runs in a plain browser tab (design work, previews). Never loaded inside Electron.
+import { mergeMarkdown } from '../../../shared/block-merge'
 import { FIXTURE_BLANK_PPTX, FIXTURE_XLSX } from './fixture-xlsx'
 import type { PermissionMode, ThreadMode } from '../../../shared/events'
 import type { Channel, ModelEntry, Profile, ProjectInfo, ProjectPatch, ProviderId, PublicSettings, SideChatInfo, SideChatSource, ThreadRow, WorkspaceTree } from '../../../shared/ipc'
@@ -140,7 +141,7 @@ export async function fake(ch: Channel, args: unknown[]): Promise<any> {
     case 'files:changes': return [{ path: 'hello.txt', status: 'A', before: '', after: 'hi from pengy\n' }, { path: 'research/notes.md', status: 'M', before: 'one\ntwo\nthree\n', after: 'one\n2\nthree\nfour\n' }]
     case 'artifacts:list': return fakeDoc(args[0] as string).map(({ markdown, ...d }) => d)
     case 'artifacts:get': { const l = fakeDoc(args[0] as string); return l.find((d) => d.id === args[1]) ?? l[l.length - 1] ?? null }
-    case 'artifacts:save': { const d = fakeDoc(args[0] as string).find((x) => x.id === args[1]); if (d) { d.markdown = args[2] as string; d.updatedAt = Date.now() } return }
+    case 'artifacts:save': { const d = fakeDoc(args[0] as string).find((x) => x.id === args[1]); if (d) { d.markdown = args[3] === undefined ? args[2] as string : mergeMarkdown(args[3] as string, args[2] as string, d.markdown); d.updatedAt = Date.now() } return d ? { ...d } : null }
     case 'artifacts:new': {
       const [tid, what] = args as [string, string]
       const list = fakeDoc(tid)
