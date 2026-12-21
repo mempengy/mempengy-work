@@ -230,11 +230,12 @@ export async function newThread(projectId?: string | null, record = true) {
   const openPid = openThread?.projectId && projectById(openThread.projectId) ? openThread.projectId : null
   const pid = projectId !== undefined ? projectId : openThread ? openPid : draftProjectId.value
   if (record) recordNav({ kind: 'draft', mode: appMode.value, projectId: pid })
+  // Focus immediately rather than waiting on the projects:activate IPC round-trip.
+  composerFocusTick.value++
   // Keep a newly chosen folder on the draft when already drafting a new chat.
   if (projectId !== undefined || openThread || !draftFolderPath.value) await setDraftProject(pid)
   const p = projectById(pid)
   if (p && p.workspaceId !== activeWorkspaceId.value) setActiveWorkspace(p.workspaceId)
-  composerFocusTick.value++
 }
 
 export async function materializeDraftThread(): Promise<ThreadRow | null> {
