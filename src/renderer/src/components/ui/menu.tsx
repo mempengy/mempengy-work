@@ -1,6 +1,7 @@
 import * as D from '@radix-ui/react-dropdown-menu'
 import type { ComponentChildren } from 'preact'
 import { ChevronRight } from 'lucide-preact'
+import { useEffect, useRef } from 'preact/hooks'
 import { cn } from '@/lib/utils'
 import { UNMOUNT_ON_CLOSE } from './motion'
 
@@ -10,7 +11,15 @@ export function Menu(props: D.DropdownMenuProps) {
 }
 export const MenuTrigger = D.Trigger
 
-export function MenuContent({ children, class: cls, align = 'start', side, onOpenAutoFocus }: { children: ComponentChildren; class?: string; align?: 'start' | 'end'; side?: 'top' | 'bottom'; onOpenAutoFocus?: (e: Event) => void }) {
+/** Calls `f` when unmounted. Inside menu content that is after the exit animation, not when `open` turns false. */
+function OnUnmount({ f }: { f: () => void }) {
+  const latest = useRef(f)
+  latest.current = f
+  useEffect(() => () => latest.current(), [])
+  return null
+}
+
+export function MenuContent({ onExited, children, class: cls, align = 'start', side, onOpenAutoFocus }: { onExited?: () => void; children: ComponentChildren; class?: string; align?: 'start' | 'end'; side?: 'top' | 'bottom'; onOpenAutoFocus?: (e: Event) => void }) {
   return (
     <D.Portal forceMount>
       <D.Content
@@ -21,6 +30,7 @@ export function MenuContent({ children, class: cls, align = 'start', side, onOpe
         {...(onOpenAutoFocus ? ({ onOpenAutoFocus } as any) : {})}
         class={cn('popover-motion z-50 min-w-56 origin-[var(--radix-dropdown-menu-content-transform-origin)] rounded-lg border bg-popover p-1.5 text-popover-foreground shadow-popover', cls)}
       >
+        {onExited && <OnUnmount f={onExited} />}
         {children}
       </D.Content>
     </D.Portal>

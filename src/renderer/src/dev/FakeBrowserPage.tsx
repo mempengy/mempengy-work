@@ -9,7 +9,7 @@ const PLANS = [
 /** Stands in for the native browser view when the app runs in a plain web page (no Electron), so the tab can still be designed. */
 export function FakeBrowserPage() {
   return (
-    <div class="relative m-3 flex-1 overflow-hidden rounded-lg border-2 border-primary bg-white text-neutral-800 shadow-sm">
+    <div class="relative flex-1 overflow-hidden border-2 border-primary bg-white text-neutral-800 shadow-sm">
       <div class="absolute left-3 top-3 z-10 flex items-center gap-1.5 rounded-full bg-primary px-2.5 py-1 text-[11px] font-medium text-primary-foreground">
         <span class="size-1.5 animate-pulse rounded-full bg-white" /> Agent is controlling this tab
       </div>

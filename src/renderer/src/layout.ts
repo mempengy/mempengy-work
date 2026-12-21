@@ -27,6 +27,8 @@ export const sidebarW = signal(load('pengy.sidebarW', SIDEBAR.def))
 export const paneW = signal(load('pengy.paneW', PANE.def))
 /** True while a pane divider is being dragged: transitions off, native browser view hidden. */
 export const dragging = signal(false)
+/** True while the pointer is over a divider, so work a drag needs can start early. */
+export const resizeIntent = signal(false)
 
 effect(() => localStorage.setItem('pengy.sidebarW', String(sidebarW.value)))
 effect(() => localStorage.setItem('pengy.paneW', String(paneW.value)))

@@ -1,45 +1,64 @@
-import { ArrowLeft, ArrowRight, Lock, RotateCw, Hand, X } from 'lucide-preact'
+import { ArrowLeft, ArrowRight, Globe, Lock, RotateCw, Hand, X } from 'lucide-preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { activeId } from '@/state'
-import { dragging, overlays } from '@/layout'
-import { browserInfo, browserPreviews, navigateTab } from '@/browser'
+import { dragging, overlays, resizeIntent } from '@/layout'
+import { browserInfo, browserLabel, browserPreviews, navigateTab } from '@/browser'
 import type { Tab } from '@/tabs'
 import { cn } from '@/lib/utils'
 import { Button } from '../ui/button'
 import { api } from '@/api'
-import { roundedBounds, sameBounds, type Bounds } from '@/lib/format'
+import { createResizeFreeze, type Still } from './resize-freeze'
 import { FakeBrowserPage } from '../../dev/FakeBrowserPage'
 
+async function captureStill(tabId: string, size?: { width: number; height: number }) {
+  const src = await api.browser.still(tabId, size)
+  if (!src) return null
+  const image = new Image()
+  image.src = src
+  await image.decode()
+  return src
+}
+
 /** In Electron, the page is a native WebContentsView laid over this slot; we only report its bounds. */
-function BrowserSlot({ tabId, visible }: { tabId: string; visible: boolean }) {
+function BrowserSlot({ tabId, visible, title }: { tabId: string; visible: boolean; title: string }) {
   const ref = useRef<HTMLDivElement>(null)
   const preview = browserPreviews.value[tabId]
+  const [still, setStill] = useState<Still | null>(null)
   useLayoutEffect(() => {
     const el = ref.current
     if (!el || !window.pengy) return
-    // Position changes (pane/sidebar animations) don't trigger ResizeObserver, so poll per frame
-    // and only message main when the rect actually changed.
-    let last: Bounds | null | undefined // undefined until the first report, so a hidden slot still tells main once
+    const freeze = createResizeFreeze({
+      capture: (size) => captureStill(tabId, size),
+      bounds: (b) => api.browser.bounds(tabId, b),
+      show: setStill,
+      wait: (ms) => new Promise((r) => setTimeout(r, ms))
+    })
+    // Position changes (pane/sidebar animations) don't trigger ResizeObserver, so check per frame;
+    // main is only messaged when something changed.
     let raf = 0
     const tick = () => {
-      const r = el.getBoundingClientRect()
-      const shown = visible && !dragging.value && overlays.value === 0 && r.width > 0
-      const b = shown ? roundedBounds(r) : null
-      if (last === undefined || !sameBounds(b, last)) {
-        last = b
-        void api.browser.bounds(tabId, b)
-      }
+      freeze.tick({ rect: el.getBoundingClientRect(), visible: visible && overlays.value === 0, dragging: dragging.value, intent: resizeIntent.value })
       raf = requestAnimationFrame(tick)
     }
     tick()
     return () => {
       cancelAnimationFrame(raf)
-      void api.browser.bounds(tabId, null)
+      freeze.dispose()
     }
   }, [visible, tabId])
   return (
-    <div ref={ref} class={cn('relative m-3 flex-1 overflow-hidden', preview ? 'rounded-none' : 'rounded-lg')}>
+    <div ref={ref} class="relative flex-1 overflow-hidden">
       {preview && <img src={`data:image/png;base64,${preview}`} class="absolute inset-0 size-full object-fill" />}
+      {still && (
+        <>
+          {/* Kept at the size it was taken and cropped by the slot, so the page never looks stretched. */}
+          <img src={still.src} alt="" class="absolute left-0 top-0 max-w-none" style={{ width: still.width, height: still.height }} />
+          <div class={cn('absolute inset-0 flex flex-col items-center justify-center gap-2 bg-card/40 px-6 backdrop-blur-md transition-opacity duration-150 motion-reduce:transition-none', still.blurred ? 'opacity-100' : 'opacity-0')}>
+            <Globe size={20} class="text-muted-foreground" />
+            <span class="max-w-full truncate text-xs text-muted-foreground">{title}</span>
+          </div>
+        </>
+      )}
     </div>
   )
 }
@@ -90,7 +109,7 @@ export function Browser({ tab, live }: { tab: Extract<Tab, { kind: 'browser' }>;
           <Hand size={12} /> {info?.controlled ? 'Hand back' : info?.busy ? 'Stop' : 'Take over'}
         </Button>
       </div>
-      {window.pengy ? <BrowserSlot tabId={tab.id} visible={live} /> : <FakeBrowserPage />}
+      {window.pengy ? <BrowserSlot tabId={tab.id} visible={live} title={browserLabel({ url, title: info?.title ?? tab.title })} /> : <FakeBrowserPage />}
     </div>
   )
 }

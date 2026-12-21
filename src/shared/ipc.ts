@@ -345,6 +345,8 @@ export interface IpcInvoke {
   'jobs:kill': (id: string) => void
   'browser:bounds': (tabId: string, rect: { x: number; y: number; width: number; height: number } | null) => void
   'browser:screenshot': (tabId: string) => string
+  /** The page as a data URL, to stand in for the native view during a resize; with `size`, resized out of sight first. */
+  'browser:still': (tabId: string, size?: { width: number; height: number }) => string
   'browser:navigate': (tabId: string, url: string) => string | undefined
   'browser:control': (tabId: string, on: boolean) => void
   'browser:nav': (tabId: string, action: 'back' | 'forward' | 'reload' | 'stop') => void

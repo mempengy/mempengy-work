@@ -1,6 +1,6 @@
 import { useRef } from 'preact/hooks'
 import { cn } from '@/lib/utils'
-import { dragging } from '@/layout'
+import { dragging, resizeIntent } from '@/layout'
 
 /** Thin draggable divider. `onDrag` gets the pointer's clientX; double-click resets. */
 export function ResizeHandle({ edge, onDrag, onReset }: { edge: 'left' | 'right'; onDrag: (x: number) => void; onReset: () => void }) {
@@ -24,6 +24,8 @@ export function ResizeHandle({ edge, onDrag, onReset }: { edge: 'left' | 'right'
         document.body.style.cursor = ''
       }}
       onDblClick={onReset}
+      onPointerEnter={() => (resizeIntent.value = true)}
+      onPointerLeave={() => (resizeIntent.value = false)}
     >
       <div class="mx-auto h-full w-px bg-transparent transition-colors duration-200 group-hover:bg-primary/60 group-active:bg-primary" />
     </div>

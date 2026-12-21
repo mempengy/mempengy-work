@@ -234,6 +234,7 @@ export async function fake(ch: Channel, args: unknown[]): Promise<any> {
     case 'comments:delete': fakeComments = fakeComments.filter((c) => c.id !== args[1] && c.parentId !== args[1]); return
     case 'browser:open': return { id: args[1] as string, threadId: args[0] as string, url: (args[2] as string) ?? '', title: '', loading: false, canBack: false, canForward: false, busy: false, controlled: false }
     case 'browser:control': case 'browser:close': case 'browser:bounds': case 'browser:nav': return
+    case 'browser:still': return ''
     case 'browser:navigate': return args[1] as string
     case 'jobs:list': return [{ id: 'j1', threadId: args[0] as string, command: 'npm run dev', name: 'dev server', status: 'running', exitCode: null, startedAt: Date.now() - 90_000, endedAt: null, bytes: 120, sandboxed: true, port: 5173 }]
     case 'jobs:output': return { text: '', next: 0 }

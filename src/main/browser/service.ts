@@ -67,6 +67,30 @@ export class BrowserService {
     this.view.setVisible(true)
   }
 
+  /**
+   * A JPEG of the page for the UI to show while it resizes a tab. With `size`, the view is first resized out of sight,
+   * so the image is of the new layout. It is parked with one pixel inside the window: a view wholly outside it (or
+   * hidden) does not lay out again.
+   */
+  async still(size?: { width: number; height: number }): Promise<string> {
+    if (size) {
+      const [width, height] = this.win.getContentSize()
+      this.view.setBounds({ x: width - 1, y: height - 1, ...size })
+      this.view.setVisible(true)
+      await this.painted()
+    }
+    const image = await this.wc.capturePage()
+    return image.isEmpty() ? '' : `data:image/jpeg;base64,${image.toJPEG(85).toString('base64')}`
+  }
+
+  /** Give the page time to react to a resize. Bounded, since a busy page may never answer. */
+  private async painted() {
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+    const frames = this.wc.executeJavaScript('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))').catch(() => {})
+    await wait(100)
+    await Promise.race([frames, wait(400)])
+  }
+
   destroy() {
     if (this.wc.isDestroyed()) return
     if (this.attached) this.wc.debugger.detach()

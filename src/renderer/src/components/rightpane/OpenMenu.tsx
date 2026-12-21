@@ -1,5 +1,5 @@
 import { Files, GitCompareArrows, Globe, Plus, LayoutGrid, MessageSquare, ListTodo, Undo2 } from 'lucide-preact'
-import { useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { overlays } from '@/layout'
 import { api } from '@/api'
 import { clearBrowserPreview, showBrowserPreview } from '@/browser'
@@ -18,42 +18,47 @@ const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() 
 export function OpenMenu({ id, browserTabId }: { id: string; browserTabId?: string }) {
   const [open, setOpen] = useState(false)
   const pending = useRef(false)
-  const previewTabId = useRef<string | undefined>(undefined)
-  useLayoutEffect(() => {
-    if (!open) return
-    return () => {
-      overlays.value--
-      if (previewTabId.current) clearBrowserPreview(previewTabId.current)
-      previewTabId.current = undefined
-    }
-  }, [open])
+  // Set while the native browser view is hidden for this menu, which lasts until the menu has animated out.
+  const held = useRef<{ tabId?: string } | null>(null)
+  const clearTimer = useRef<number | undefined>(undefined)
+  const release = () => {
+    if (!held.current) return
+    const { tabId } = held.current
+    held.current = null
+    overlays.value--
+    // Keep the picture until the native view is back over it, so the slot never flashes empty.
+    if (tabId) clearTimer.current = window.setTimeout(() => clearBrowserPreview(tabId), 100)
+  }
+  useEffect(() => release, [])
   const onOpenChange = (next: boolean) => {
-    if (!next) {
-      setOpen(false)
+    // Reopened while still animating out: the view is already hidden.
+    if (!next || held.current) {
+      setOpen(next)
       return
     }
-    if (open || pending.current) return
+    if (pending.current) return
     pending.current = true
+    window.clearTimeout(clearTimer.current)
+    const tabId = window.pengy ? browserTabId : undefined
     void (async () => {
-      if (window.pengy && browserTabId) {
-        const image = await api.browser.screenshot(browserTabId)
+      if (tabId) {
+        const image = await api.browser.screenshot(tabId)
         if (!image) throw new Error('Could not capture browser preview')
         const preview = new Image()
         preview.src = `data:image/png;base64,${image}`
         await preview.decode()
-        showBrowserPreview(browserTabId, image)
-        previewTabId.current = browserTabId
+        showBrowserPreview(tabId, image)
         await nextFrame()
-        await api.browser.bounds(browserTabId, null)
+        await api.browser.bounds(tabId, null)
       }
+      held.current = { tabId }
       overlays.value++ // hide the native browser view before the HTML menu is rendered
-      if (window.pengy && browserTabId) await afterPaint()
+      if (tabId) await afterPaint()
       pending.current = false
       setOpen(true)
     })().catch(() => {
       pending.current = false
-      if (browserTabId) clearBrowserPreview(browserTabId)
-      previewTabId.current = undefined
+      if (tabId) clearBrowserPreview(tabId)
     })
   }
   const lay = layoutOf(id)
@@ -65,7 +70,7 @@ export function OpenMenu({ id, browserTabId }: { id: string; browserTabId?: stri
           <Plus size={14} />
         </Button>
       </MenuTrigger>
-      <MenuContent align="end" class="w-72">
+      <MenuContent align="end" class="w-72" onExited={release}>
         <MenuItem onSelect={() => openTab(id, { kind: 'artifacts' })}>
           <LayoutGrid size={13} class="shrink-0 text-muted-foreground" />
           <span class="flex-1">Artifacts</span>
