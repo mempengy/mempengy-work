@@ -1,13 +1,67 @@
-import { Check, ChevronDown, ClipboardList, Info, Shield, TriangleAlert } from 'lucide-preact'
+import { Check, ChevronDown, ClipboardList, GitFork, Info, Shield, TriangleAlert } from 'lucide-preact'
+import { useRef, useState } from 'preact/hooks'
 import { PERMISSION_MODES, type PermissionMode } from '../../../../shared/events'
 import { activeThread, appMode, draftPlan, effectivePermission, providerLabel, providerUsage, refreshProviderUsage, setPlanMode, setThreadPermission, settings, settingsOpen, settingsTab, updateSettings, usageLoading } from '@/state'
 import { cn } from '@/lib/utils'
 import { Button } from '../ui/button'
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '../ui/menu'
+import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover'
 import { Tip } from '../ui/tooltip'
 import { ModelSelect } from '../ModelSelect'
 import { UsageWindowRows, barTone, peakWindow, textTone } from '../UsageWindows'
 import { wants } from './tool-display'
+
+/** Header fork button with an anchored confirmation popover to prevent accidental forks. */
+export function ForkButton({ disabled, onFork }: { disabled: boolean; onFork: () => void | Promise<unknown> }) {
+  const [open, setOpen] = useState(false)
+  const [forking, setForking] = useState(false)
+  const bodyRef = useRef<HTMLDivElement>(null)
+
+  const confirm = async () => {
+    if (disabled || forking) return
+    setForking(true)
+    try {
+      await onFork()
+      setOpen(false)
+    } finally {
+      setForking(false)
+    }
+  }
+
+  return (
+    <Popover open={open} onOpenChange={(next) => !forking && setOpen(next)}>
+      <PopoverTrigger asChild>
+        <Button variant="ghost" size="icon" disabled={disabled} aria-label="Fork chat" title="Fork chat" class="data-[state=open]:bg-accent data-[state=open]:text-foreground">
+          <GitFork size={14} />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="end"
+        side="bottom"
+        class="w-64 p-3"
+        onOpenAutoFocus={(e) => {
+          e.preventDefault()
+          bodyRef.current?.querySelector<HTMLButtonElement>('[data-confirm]')?.focus()
+        }}
+      >
+        <div ref={bodyRef}>
+          <div class="text-[13px] font-medium">Fork this chat?</div>
+          <p class="mt-1 text-xs leading-relaxed text-muted-foreground">
+            Create a copy of this conversation to explore a different path.
+          </p>
+          <div class="mt-3 flex items-center justify-end gap-1.5">
+            <Button variant="ghost" size="sm" disabled={forking} onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+            <Button data-confirm size="sm" disabled={disabled || forking} onClick={() => void confirm()}>
+              <GitFork size={12} /> {forking ? 'Forking…' : 'Fork chat'}
+            </Button>
+          </div>
+        </div>
+      </PopoverContent>
+    </Popover>
+  )
+}
 
 /** How full the model's context window is, as of the last model call. Opens a short explanation with a Summarize action. */
 export function ContextMeter({ used, limit, onCompact, disabled }: { used: number; limit: number; onCompact: () => void; disabled: boolean }) {

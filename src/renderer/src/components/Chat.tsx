@@ -24,7 +24,7 @@ import { AskPanel } from './chat/ask'
 import { RewindDialog } from './chat/RewindDialog'
 import { GitBadge } from './chat/GitBadge'
 import { WorkersWaiting } from './rightpane/WorkersSection'
-import { CHIP, ContextMeter, ModelPicker, PermissionPicker, PlanToggle, ProviderUsageMeter, Setup } from './chat/composer-parts'
+import { CHIP, ContextMeter, ForkButton, ModelPicker, PermissionPicker, PlanToggle, ProviderUsageMeter, Setup } from './chat/composer-parts'
 import { MempengyMark } from './MempengyMark'
 
 interface Command {
@@ -459,11 +459,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
         <div class="ml-auto flex items-center gap-0.5">
           {st.usage && <ContextMeter used={st.usage.input} limit={st.usage.limit} onCompact={compactNow} disabled={running || blocked} />}
           {id && st.blocks.length > 0 && (
-            <Tip label="Fork chat">
-              <Button variant="ghost" size="icon" disabled={running || blocked} aria-label="Fork chat" onClick={() => void forkThread(id)}>
-                <GitFork size={14} />
-              </Button>
-            </Tip>
+            <ForkButton disabled={running || blocked} onFork={() => forkThread(id)} />
           )}
         </div>
       </header>
