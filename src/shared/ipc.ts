@@ -269,6 +269,8 @@ export interface IpcInvoke {
   'files:read': (path: string, threadId?: string) => { name: string; size: number; mtime: number; bytes: Uint8Array }
   'files:open': (path: string, threadId?: string) => void
   'files:reveal': (path: string, threadId?: string) => void
+  /** Permanently delete a file or folder inside the workspace. Refuses workspace roots and paths outside them. */
+  'files:delete': (path: string, threadId?: string) => void
   'files:changes': (threadId: string) => FileChange[]
   /** The branch and uncommitted counts of the chat's project folder, or null when it is not a git repository. */
   /** The background workers started from this chat, newest first. */

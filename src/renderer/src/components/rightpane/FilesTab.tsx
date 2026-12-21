@@ -1,13 +1,15 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { ChevronRight, Eye, FileText, Files, Folder, FolderOpen } from 'lucide-preact'
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { ChevronRight, Eye, FileText, Files, Folder, FolderOpen, RefreshCw, Trash2 } from 'lucide-preact'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { activeId, activeProject, activeThread, baseName, notice } from '@/state'
 import { filesTick } from '@/agent'
 import type { FileChange, FileNode } from '../../../../shared/ipc'
-import { openTab } from '@/tabs'
+import { forgetTab, layoutOf, openTab } from '@/tabs'
 import { cn } from '@/lib/utils'
 import { api } from '@/api'
-import { Menu, MenuContent, MenuItem, MenuTrigger } from '../ui/menu'
+import { Button } from '../ui/button'
+import { Modal } from '../ui/dialog'
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '../ui/menu'
 import { ChangeList } from './ChangeList'
 import { ArtifactsSection } from './ArtifactsSection'
 import { changedCount, useGitState } from '../chat/GitBadge'
@@ -19,8 +21,13 @@ const errText = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Err
 export function FilesTab() {
   const [tree, setTree] = useState<FileNode[]>([])
   const [changes, setChanges] = useState<FileChange[]>([])
-  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
   const [menu, setMenu] = useState<{ node: FileNode; x: number; y: number } | null>(null)
+  const [confirmDelete, setConfirmDelete] = useState<FileNode | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const [reloadTick, setReloadTick] = useState(0)
+  const [refreshing, setRefreshing] = useState(false)
+  const lastDelete = useRef<FileNode | null>(null) // kept so the modal title/description don't blink while closing
   const scrollRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const [scrollMargin, setScrollMargin] = useState(0)
@@ -30,19 +37,32 @@ export function FilesTab() {
   const [repo, setRepo] = useState<FileChange[]>([])
   const tick = filesTick.value
   const proj = activeProject()
+
+  const refresh = useCallback(() => setReloadTick((n) => n + 1), [])
+
   useEffect(() => {
-    setCollapsed(new Set())
+    window.addEventListener('focus', refresh)
+    return () => window.removeEventListener('focus', refresh)
+  }, [refresh])
+
+  useEffect(() => {
+    setExpanded(new Set())
     setMenu(null)
+    setConfirmDelete(null)
   }, [id])
+
   useEffect(() => {
     let dead = false
-    void api.files.tree(id ?? undefined).then((t) => !dead && setTree(t))
-    void (id ? api.files.changes(id) : Promise.resolve([])).then((c) => !dead && setChanges(c))
-    void (id && isCode ? api.git.changes(id) : Promise.resolve([])).then((c) => !dead && setRepo(c), () => !dead && setRepo([]))
+    setRefreshing(true)
+    const pTree = api.files.tree(id ?? undefined).then((t) => !dead && setTree(t))
+    const pChanges = (id ? api.files.changes(id) : Promise.resolve([])).then((c) => !dead && setChanges(c))
+    const pRepo = (id && isCode ? api.git.changes(id) : Promise.resolve([])).then((c) => !dead && setRepo(c), () => !dead && setRepo([]))
+    void Promise.allSettled([pTree, pChanges, pRepo]).then(() => !dead && setRefreshing(false))
     return () => void (dead = true)
-  }, [id, tick, proj?.id, proj?.folderPath, proj?.extraFolders.join('\n'), isCode])
+  }, [id, tick, reloadTick, proj?.id, proj?.folderPath, proj?.extraFolders.join('\n'), isCode])
+
   const toggleDir = (path: string) =>
-    setCollapsed((prev) => {
+    setExpanded((prev) => {
       const next = new Set(prev)
       if (next.has(path)) next.delete(path)
       else next.add(path)
@@ -57,10 +77,10 @@ export function FilesTab() {
         hideDepth = null
       }
       out.push(f)
-      if (f.dir && collapsed.has(f.path)) hideDepth = f.depth
+      if (f.dir && !expanded.has(f.path)) hideDepth = f.depth
     }
     return out
-  }, [tree, collapsed])
+  }, [tree, expanded])
   const badge = useMemo(() => new Map([...changes, ...repo].map((c) => [c.path, c.status])), [changes, repo])
   const virtualize = visibleTree.length > VIRTUALIZE_THRESHOLD
   useEffect(() => {
@@ -86,9 +106,32 @@ export function FilesTab() {
     if (!id) return
     void api.files.reveal(node.path, id).catch((e) => { notice.value = errText(e) })
   }
+  const remove = async (node: FileNode) => {
+    if (!id || deleting) return
+    setDeleting(true)
+    try {
+      await api.files.delete(node.path, id)
+      const prefix = node.path.endsWith('/') ? node.path : `${node.path}/`
+      const lay = layoutOf(id)
+      for (const t of [...lay.open, ...lay.closed]) {
+        if (t.kind === 'file' && (t.id === node.path || (node.dir && t.id.startsWith(prefix)))) {
+          forgetTab(id, `file:${t.id}`)
+        }
+      }
+      setConfirmDelete(null)
+      filesTick.value++
+    } catch (e) {
+      notice.value = errText(e)
+    } finally {
+      setDeleting(false)
+    }
+  }
+  if (confirmDelete) lastDelete.current = confirmDelete
+  const target = confirmDelete ?? lastDelete.current
+
   const renderRow = (f: FileNode) => {
     const canToggle = f.dir && f.folder !== 'missing'
-    const isOpen = canToggle && !collapsed.has(f.path)
+    const isOpen = canToggle && expanded.has(f.path)
     return (
       <div
         key={f.path}
@@ -128,7 +171,18 @@ export function FilesTab() {
       <ArtifactsSection />
       {isCode && git && <ChangeList title={`Uncommitted on ${git.detached ? 'detached HEAD' : (git.branch ?? 'this branch')}`} changes={repo} empty={changedCount(git) ? 'Only binary or very large files changed.' : 'Working tree clean.'} />}
       {changes.length > 0 && <ChangeList title="Changed in this chat" changes={changes} />}
-      <div class="px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{proj ? (proj.extraFolders.length ? 'Folders' : (baseName(proj.folderPath) ?? proj.name)) : 'Chat files'}</div>
+      <div class="flex items-center justify-between px-2 pb-1">
+        <span class="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{proj ? (proj.extraFolders.length ? 'Folders' : (baseName(proj.folderPath) ?? proj.name)) : 'Chat files'}</span>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          title="Reload files"
+          aria-label="Reload files"
+          onClick={refresh}
+        >
+          <RefreshCw size={12} class={cn(refreshing && 'animate-spin')} />
+        </Button>
+      </div>
       {tree.length === 0 && (
         <div class="enter-soft flex flex-col items-center gap-1 px-6 py-12 text-center">
           <Files size={20} class="mb-1 text-muted-foreground/60" />
@@ -169,8 +223,33 @@ export function FilesTab() {
           <MenuItem onSelect={() => menu && reveal(menu.node)}>
             <FolderOpen size={14} />Show in Finder
           </MenuItem>
+          {menu && !menu.node.folder && (
+            <>
+              <MenuSeparator />
+              <MenuItem class="text-danger focus:text-danger" onSelect={() => setConfirmDelete(menu.node)}>
+                <Trash2 size={14} />Delete
+              </MenuItem>
+            </>
+          )}
         </MenuContent>
       </Menu>
+      <Modal
+        open={confirmDelete !== null}
+        onOpenChange={(o) => !o && !deleting && setConfirmDelete(null)}
+        title={target ? (target.dir ? `Delete folder “${target.name}”?` : `Delete “${target.name}”?`) : 'Delete?'}
+        description={
+          target?.dir
+            ? 'This permanently deletes the folder and everything inside it from your computer. This action cannot be undone.'
+            : 'This permanently deletes the file from your computer. This action cannot be undone.'
+        }
+      >
+        <div class="flex justify-end gap-2">
+          <Button variant="ghost" disabled={deleting} onClick={() => setConfirmDelete(null)}>Cancel</Button>
+          <Button variant="danger" disabled={deleting} onClick={() => confirmDelete && void remove(confirmDelete)}>
+            {deleting ? 'Deleting…' : target?.dir ? 'Delete folder' : 'Delete'}
+          </Button>
+        </div>
+      </Modal>
     </div>
   )
 }

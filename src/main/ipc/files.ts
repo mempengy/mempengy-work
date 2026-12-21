@@ -9,7 +9,7 @@ import { isTree } from '../snapshots'
 import { basename, join } from 'node:path'
 import type { FileNode } from '../../shared/ipc'
 import { rootFor } from '../agent/roots'
-import { readFileSync, statSync } from 'node:fs'
+import { readFileSync, rmSync, statSync } from 'node:fs'
 
 /** The `files` channels. */
 export const filesHandlers = ({ threads, artifacts, officeLive, comments, rootIfAny, tracker, snapshots, workers, sessions, projects }: Deps) => {
@@ -38,6 +38,14 @@ export const filesHandlers = ({ threads, artifacts, officeLive, comments, rootIf
     'files:reveal': (_e, path, threadId) => {
       const root = rootIfAny(threadId)
       if (root) shell.showItemInFolder(resolveIn(root, path, threadId))
+    },
+    'files:delete': (_e, path, threadId) => {
+      const root = rootIfAny(threadId)
+      if (!root) throw new Error('This chat has no folder yet.')
+      const abs = resolveIn(root, path, threadId)
+      const roots = [root, ...addedTo(threadId).folders]
+      if (roots.some((r) => abs === r)) throw new Error('Cannot delete a workspace root folder.')
+      rmSync(abs, { recursive: true, force: true })
     },
     'files:tree': (_e, threadId) => {
       const root = rootIfAny(threadId)

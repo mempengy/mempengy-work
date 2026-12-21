@@ -201,7 +201,7 @@ export async function fake(ch: Channel, args: unknown[]): Promise<any> {
       const bytes = (await writeDocx('# Quarterly summary\n\nRevenue grew **18%** on strong renewals.\n\n## Highlights\n\n- Renewals up 22%\n- Churn at 2.1%\n\n| Region | Revenue |\n| --- | --- |\n| EMEA | $4.2M |\n| APAC | $3.1M |', 'uint8array')) as unknown as Uint8Array
       return { name: path, size: bytes.length, mtime: 1, bytes }
     }
-    case 'files:open': case 'files:reveal': return
+    case 'files:open': case 'files:reveal': case 'files:delete': return
     case 'workers:list': return [{ threadId: 'w1', name: 'auth-tests', branch: 'pengy/auth-tests-a1b2c3', status: 'running', summary: '', createdAt: Date.now() - 60_000, waiting: true }, { threadId: 'w2', name: 'docs', branch: 'pengy/docs-d4e5f6', status: 'done', summary: 'Wrote the API docs.', createdAt: Date.now() - 600_000, waiting: false }]
     case 'git:state': return { worktree: true, branch: 'feature/auth', detached: false, upstream: 'origin/feature/auth', ahead: 2, behind: 0, staged: 1, unstaged: 2, untracked: 1 }
     case 'git:changes': return [{ path: 'src/auth.ts', status: 'M', before: 'export const a = 1\nexport const b = 2\n', after: 'export const a = 1\nexport const b = 3\nexport const c = 4\n' }, { path: 'src/new.ts', status: 'A', before: '', after: 'export {}\n' }]
