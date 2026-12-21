@@ -2,6 +2,7 @@ import type { BaseCallbackHandler } from '@langchain/core/callbacks/base'
 import type { BaseLanguageModel } from '@langchain/core/language_models/base'
 import type { Modality, ModelEntry, ProviderMeta, ProviderUsage } from '../../../shared/ipc'
 import type { DeviceCodeFlowConfig } from './auth/device-code'
+import type { PkceFlowConfig } from './auth/pkce'
 
 export class ProviderError extends Error {
   constructor(
@@ -38,6 +39,9 @@ export interface ModelProvider {
 
   /** Optional OAuth 2.0 Device Authorization Grant (RFC 8628) configuration for providers that support browser sign-in. */
   readonly deviceCodeFlow?: DeviceCodeFlowConfig
+
+  /** Optional OAuth Authorization Code + PKCE configuration for providers that redirect to a loopback callback. */
+  readonly pkceFlow?: PkceFlowConfig
 
   /** Discovers available models and their metadata (variants, modalities, context window). */
   listModels(ctx: ProviderRequestContext): Promise<ProviderModelEntry[]>

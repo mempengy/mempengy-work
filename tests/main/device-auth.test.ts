@@ -6,9 +6,15 @@ import { join } from 'node:path'
 import {
   DeviceAuthError,
   OpenCodeProvider,
+  OpenRouterProvider,
   ProviderAuthManager,
   ProviderRegistry,
+  buildPkceAuthorizeUrl,
   createOpenCodeDeviceFlow,
+  createOpenRouterPkceFlow,
+  exchangePkceCode,
+  generatePkcePair,
+  listenForPkceCallback,
   pollDeviceToken,
   refreshAccessToken,
   resolveOpenCodeVerificationUrl,
@@ -281,4 +287,101 @@ test('createOpenCodeDeviceFlow uses Console JSON endpoints, resolves /console/de
   assert.deepEqual(JSON.parse(seen[0].body), { client_id: 'opencode-cli', supports_org_scope: true })
   assert.equal(auth.verificationUri, 'https://opencode.ai/console/device')
   assert.equal(auth.verificationUriComplete, 'https://opencode.ai/console/device?user_code=EF56-GH78&client_id=opencode-cli')
+})
+
+test('OpenRouterProvider puts pkce first and apiKey second and builds valid PKCE S256 URL', () => {
+  const provider = new OpenRouterProvider()
+  assert.deepEqual(
+    provider.meta.auth.map((a) => a.kind),
+    ['pkce', 'apiKey']
+  )
+  const { verifier, challenge, method } = generatePkcePair()
+  assert.equal(method, 'S256')
+  assert.ok(verifier.length >= 43)
+  assert.notEqual(verifier, challenge)
+
+  const cfg = createOpenRouterPkceFlow()
+  const authUrl = new URL(buildPkceAuthorizeUrl(cfg, 'http://127.0.0.1:54321/callback', challenge))
+  assert.equal(authUrl.origin, 'https://openrouter.ai')
+  assert.equal(authUrl.pathname, '/auth')
+  assert.equal(authUrl.searchParams.get('callback_url'), 'http://127.0.0.1:54321/callback')
+  assert.equal(authUrl.searchParams.get('code_challenge'), challenge)
+  assert.equal(authUrl.searchParams.get('code_challenge_method'), 'S256')
+})
+
+test('exchangePkceCode exchanges OpenRouter code for API key and user_id', async () => {
+  const seen: { url: string; body: Record<string, unknown> }[] = []
+  const cfg = createOpenRouterPkceFlow()
+  const tokens = await exchangePkceCode(
+    cfg,
+    'auth-code-1',
+    'verifier-1',
+    'http://127.0.0.1:54321/callback',
+    async (input, init) => {
+      seen.push({ url: String(input), body: JSON.parse(String(init?.body ?? '{}')) })
+      return jsonRes({ key: 'sk-or-v1-issued', user_id: 'user_42' })
+    }
+  )
+  assert.equal(seen[0].url, 'https://openrouter.ai/api/v1/auth/keys')
+  assert.deepEqual(seen[0].body, {
+    code: 'auth-code-1',
+    code_verifier: 'verifier-1',
+    code_challenge_method: 'S256'
+  })
+  assert.equal(tokens.accessToken, 'sk-or-v1-issued')
+  assert.equal(tokens.account, 'user_42')
+})
+
+test('listenForPkceCallback receives authorization code and closes cleanly', async () => {
+  const listener = await listenForPkceCallback({ timeoutMs: 5_000 })
+  try {
+    const resp = await fetch(`${listener.callbackUrl}?code=hello-pkce`)
+    assert.equal(resp.status, 200)
+    const code = await listener.result
+    assert.equal(code, 'hello-pkce')
+  } finally {
+    listener.close()
+  }
+})
+
+test('ProviderAuthManager drives OpenRouter PKCE flow through callback to saved credential', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pengy-openrouter-pkce-test-'))
+  const provider = new OpenRouterProvider()
+  const settings = new Settings(dir, plainCipher, undefined, () => [provider.meta])
+  const events: ProviderAuthState[] = []
+
+  const mockFetch: typeof fetch = async (input) => {
+    const url = String(input)
+    if (url === 'https://openrouter.ai/api/v1/auth/keys') {
+      return jsonRes({ key: 'sk-or-v1-live', user_id: 'or_user_1' })
+    }
+    if (url === 'https://openrouter.ai/api/v1/models') {
+      return jsonRes({ data: [{ id: 'anthropic/claude-sonnet-4' }] })
+    }
+    return jsonRes({ data: { limit: 10, limit_remaining: 10 } })
+  }
+
+  const registry = new ProviderRegistry(settings, { providers: [provider], fetch: mockFetch })
+  const mgr = new ProviderAuthManager(settings, registry, { fetch: mockFetch })
+
+  const done = new Promise<void>((resolve) => {
+    mgr.onStateChange((st) => {
+      events.push(st)
+      if (st.status === 'authorized') resolve()
+    })
+  })
+
+  const pending = await mgr.startDeviceAuth('openrouter')
+  assert.equal(pending.status, 'pending')
+  if (pending.status !== 'pending') return
+  assert.equal(pending.userCode, undefined)
+  const callbackUrl = new URL(pending.verificationUriComplete!).searchParams.get('callback_url')!
+  const cbRes = await fetch(`${callbackUrl}?code=cb-code-123`)
+  assert.equal(cbRes.status, 200)
+
+  await done
+  assert.equal(settings.getKey('openrouter'), 'sk-or-v1-live')
+  assert.deepEqual(settings.public().authStatus.openrouter, { connected: true, method: 'oauth', account: 'or_user_1' })
+  assert.deepEqual(settings.public().models.map((m) => m.id), ['anthropic/claude-sonnet-4'])
+  assert.deepEqual(events.map((e) => e.status), ['pending', 'authorized'])
 })

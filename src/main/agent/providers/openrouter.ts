@@ -1,19 +1,43 @@
 import type { BaseLanguageModel } from '@langchain/core/language_models/base'
 import { initChatModel } from 'langchain/chat_models/universal'
 import type { Modality, ModelEntry, ProviderMeta, ProviderUsage, UsageWindow } from '../../../shared/ipc'
+import type { PkceFlowConfig } from './auth/pkce'
 import { clampPercent, dedupeModels, defaultContextWindow, defaultSupportsModality, fetchJson, parseContextWindow, parseModelModalities } from './helpers'
 import type { ModelProvider, ProviderModelEntry, ProviderRequestContext } from './types'
 
 const OPENROUTER_BASE = 'https://openrouter.ai/api/v1'
+const OPENROUTER_AUTH_URL = 'https://openrouter.ai/auth'
+
+/**
+ * OpenRouter OAuth PKCE configuration: opens `https://openrouter.ai/auth` with an S256 challenge,
+ * receives `?code=...` on a loopback callback, and exchanges it at `/api/v1/auth/keys`.
+ */
+export function createOpenRouterPkceFlow(): PkceFlowConfig {
+  return {
+    authorizeUrl: OPENROUTER_AUTH_URL,
+    tokenUrl: `${OPENROUTER_BASE}/auth/keys`,
+    callbackParam: 'callback_url',
+    useState: false,
+    encoding: 'json'
+  }
+}
 
 export class OpenRouterProvider implements ModelProvider {
+  readonly pkceFlow: PkceFlowConfig
   readonly meta: ProviderMeta = {
     id: 'openrouter',
     label: 'OpenRouter',
     mark: 'OR',
-    auth: [{ kind: 'apiKey', hint: 'sk-or-…' }],
+    auth: [
+      { kind: 'pkce', label: 'Sign in with OpenRouter' },
+      { kind: 'apiKey', hint: 'sk-or-…' }
+    ],
     supportsToolResultImages: false,
     supportsUsageLimits: true
+  }
+
+  constructor(pkceFlow?: PkceFlowConfig) {
+    this.pkceFlow = pkceFlow ?? createOpenRouterPkceFlow()
   }
 
   async listModels(ctx: ProviderRequestContext): Promise<ProviderModelEntry[]> {

@@ -27,11 +27,13 @@ import { Card, ConfirmRemove, escapeOnly } from './shared'
 
 const isUrlOnly = (p: ProviderMeta) => p.auth.length === 1 && p.auth[0].kind === 'url'
 
+const isBrowserAuth = (kind: ProviderAuthMethod['kind']) => kind === 'deviceCode' || kind === 'pkce'
+
 const methodTabLabel = (kind: ProviderAuthMethod['kind']) =>
-  kind === 'deviceCode' ? 'Browser sign-in' : kind === 'apiKey' ? 'API key' : 'Server URL'
+  isBrowserAuth(kind) ? 'Browser sign-in' : kind === 'apiKey' ? 'API key' : 'Server URL'
 
 const methodTabIcon = (kind: ProviderAuthMethod['kind']) =>
-  kind === 'deviceCode' ? <Globe size={13} class="shrink-0" /> : kind === 'apiKey' ? <KeyRound size={13} class="shrink-0" /> : null
+  isBrowserAuth(kind) ? <Globe size={13} class="shrink-0" /> : kind === 'apiKey' ? <KeyRound size={13} class="shrink-0" /> : null
 
 export function DeviceCodePanel({
   providerId,
@@ -59,6 +61,7 @@ export function DeviceCodePanel({
   }
 
   if (state?.status === 'pending') {
+    const hasCode = !!state.userCode
     return (
       <div class="enter-soft grid gap-3 rounded-lg border bg-muted/30 p-3">
         <div class="flex items-center justify-between gap-2">
@@ -70,27 +73,39 @@ export function DeviceCodePanel({
             Cancel
           </Button>
         </div>
-        <div class="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-background px-3 py-2.5 shadow-xs">
-          <div class="grid gap-0.5">
-            <span class="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Verification code</span>
-            <code class="font-mono text-base font-semibold leading-none tracking-[0.18em]">{state.userCode}</code>
-          </div>
-          <div class="flex items-center gap-1.5">
-            <Button type="button" size="sm" variant="outline" class="h-8 px-2.5 text-xs" onClick={() => void copyCode(state.userCode)}>
-              {copied ? <Check size={12} class="text-success" /> : <Copy size={12} />}
-              {copied ? 'Copied' : 'Copy'}
-            </Button>
-            <Button type="button" size="sm" class="h-8 px-2.5 text-xs" onClick={() => void openProviderAuthUrl(providerId)}>
+        {hasCode ? (
+          <>
+            <div class="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-background px-3 py-2.5 shadow-xs">
+              <div class="grid gap-0.5">
+                <span class="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Verification code</span>
+                <code class="font-mono text-base font-semibold leading-none tracking-[0.18em]">{state.userCode}</code>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <Button type="button" size="sm" variant="outline" class="h-8 px-2.5 text-xs" onClick={() => void copyCode(state.userCode!)}>
+                  {copied ? <Check size={12} class="text-success" /> : <Copy size={12} />}
+                  {copied ? 'Copied' : 'Copy'}
+                </Button>
+                <Button type="button" size="sm" class="h-8 px-2.5 text-xs" onClick={() => void openProviderAuthUrl(providerId)}>
+                  <ExternalLink size={12} />
+                  Open browser
+                </Button>
+              </div>
+            </div>
+            <p class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+              <span class="truncate">
+                Or visit <span class="font-mono text-foreground/80">{state.verificationUri}</span> and enter the code above.
+              </span>
+            </p>
+          </>
+        ) : (
+          <div class="flex items-center justify-between gap-2 rounded-md border bg-background px-3 py-2.5 shadow-xs">
+            <span class="text-xs text-muted-foreground">Complete sign-in in the opened browser tab.</span>
+            <Button type="button" size="sm" variant="outline" class="h-8 shrink-0 px-2.5 text-xs" onClick={() => void openProviderAuthUrl(providerId)}>
               <ExternalLink size={12} />
               Open browser
             </Button>
           </div>
-        </div>
-        <p class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-          <span class="truncate">
-            Or visit <span class="font-mono text-foreground/80">{state.verificationUri}</span> and enter the code above.
-          </span>
-        </p>
+        )}
       </div>
     )
   }
@@ -108,7 +123,7 @@ export function DeviceCodePanel({
               Sign in{providerLabel ? ` to ${providerLabel}` : ''}
             </div>
             <div class="truncate text-[11px] text-muted-foreground">
-              Approve a one-time code in your browser.
+              Approve access in your browser to connect.
             </div>
           </div>
         </div>
@@ -158,8 +173,11 @@ export function ProviderAuthPicker({
   }, [p.id])
 
   useEffect(() => {
-    if (pending) setSelectedKind('deviceCode')
-  }, [pending])
+    if (pending) {
+      const browserMethod = p.auth.find((a) => isBrowserAuth(a.kind))
+      if (browserMethod) setSelectedKind(browserMethod.kind)
+    }
+  }, [pending, p.auth])
 
   useEffect(() => {
     if (autoFocusKey && selectedKind === 'apiKey') input.current?.focus()
@@ -184,7 +202,7 @@ export function ProviderAuthPicker({
   }
 
   const renderMethod = (method: ProviderAuthMethod) => {
-    if (method.kind === 'deviceCode') {
+    if (isBrowserAuth(method.kind)) {
       return <DeviceCodePanel providerId={p.id} providerLabel={p.label} state={authState} onStart={() => void beginDeviceAuth()} starting={busy} />
     }
     if (method.kind === 'apiKey') {
@@ -226,7 +244,7 @@ export function ProviderAuthPicker({
     <Tabs value={selectedKind} onValueChange={(v: string) => setSelectedKind(v as ProviderAuthMethod['kind'])} class="grid gap-2.5">
       <TabsList class="grid h-9 w-full p-1" style={{ gridTemplateColumns: `repeat(${p.auth.length}, minmax(0, 1fr))` }}>
         {p.auth.map((method) => (
-          <TabsTrigger key={method.kind} value={method.kind} class="h-7 gap-1.5 text-xs" disabled={pending && method.kind !== 'deviceCode'}>
+          <TabsTrigger key={method.kind} value={method.kind} class="h-7 gap-1.5 text-xs" disabled={pending && !isBrowserAuth(method.kind)}>
             {methodTabIcon(method.kind)}
             {methodTabLabel(method.kind)}
           </TabsTrigger>
@@ -259,14 +277,24 @@ export function ProviderCard({ provider: p }: { provider: ProviderMeta }) {
   const loading = !!usageLoading.value[p.id] || !!usageLoading.value['__all__']
   const showUsage = has && p.supportsUsageLimits
 
-  const statusText = !has ? (
-    'Not connected'
+  const statusContent = !has ? (
+    <span>Not connected</span>
   ) : status?.needsReauth ? (
-    <span class="text-warning">Sign-in expired · Reconnect required</span>
-  ) : status?.account ? (
-    `${status.account} · ${n} model${n === 1 ? '' : 's'}`
+    <span class="truncate text-warning">Sign-in expired · Reconnect required</span>
   ) : (
-    `${n} model${n === 1 ? '' : 's'}`
+    <>
+      {status?.account && (
+        <>
+          <span class="min-w-0 truncate" title={status.account}>
+            {status.account}
+          </span>
+          <span class="shrink-0">·</span>
+        </>
+      )}
+      <span class="shrink-0">
+        {n} model{n === 1 ? '' : 's'}
+      </span>
+    </>
   )
 
   const actionLabel = open
@@ -285,8 +313,8 @@ export function ProviderCard({ provider: p }: { provider: ProviderMeta }) {
       title={p.label}
       on={has && !status?.needsReauth}
       status={
-        <span class="flex items-center gap-1.5">
-          <span>{statusText}</span>
+        <span class="flex min-w-0 items-center gap-1.5">
+          {statusContent}
           {has && status?.method === 'oauth' && <Badge variant={status.needsReauth ? 'warning' : 'muted'}>OAuth</Badge>}
           {has && status?.method === 'apiKey' && <Badge variant="muted">API key</Badge>}
         </span>
@@ -449,7 +477,7 @@ export function Providers() {
   const renderCard = (p: ProviderMeta) => (isUrlOnly(p) ? <UrlProviderCard key={p.id} provider={p} /> : <ProviderCard key={p.id} provider={p} />)
 
   return (
-    <div class="grid gap-4">
+    <div class="grid min-w-0 gap-4">
       {!s.encryptionAvailable && (
         <Alert>
           <span class="flex items-center gap-1.5">
@@ -459,18 +487,18 @@ export function Providers() {
         </Alert>
       )}
       {connected.length > 0 && (
-        <section class="grid gap-2">
+        <section class="grid min-w-0 grid-cols-1 gap-2">
           <SectionHeading>Connected</SectionHeading>
           {connected.map(renderCard)}
         </section>
       )}
       {available.length > 0 && (
-        <section class="grid gap-2">
+        <section class="grid min-w-0 grid-cols-1 gap-2">
           <SectionHeading>Available</SectionHeading>
           {available.map(renderCard)}
         </section>
       )}
-      <section class="grid gap-2">
+      <section class="grid min-w-0 grid-cols-1 gap-2">
         <SectionHeading>Custom providers</SectionHeading>
         {s.customProviders.map((c) => (
           <CustomCard key={c.id} id={c.id} />

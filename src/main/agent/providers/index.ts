@@ -16,7 +16,16 @@ export {
   type PollOptions
 } from './auth/device-code'
 export { ProviderAuthManager, type ProviderAuthManagerOptions } from './auth/manager'
+export {
+  buildPkceAuthorizeUrl,
+  exchangePkceCode,
+  generatePkcePair,
+  listenForPkceCallback,
+  type PkceCallbackListener,
+  type PkceFlowConfig,
+  type PkcePair
+} from './auth/pkce'
 export { OPENCODE_URL, OpenCodeProvider, createOpenCodeDeviceFlow, createStripMessageNamesFetch, resolveOpenCodeVerificationUrl, sessionHeader, stripMessageNames } from './opencode'
-export { OpenRouterProvider } from './openrouter'
+export { OpenRouterProvider, createOpenRouterPkceFlow } from './openrouter'
 export { ProviderRegistry, createBuiltinProviders, type ProviderRegistryOptions } from './registry'
 export { ProviderError, type ModelProvider, type ProviderModelEntry, type ProviderRequestContext } from './types'

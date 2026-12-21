@@ -13,19 +13,19 @@ export const escapeOnly = (fn: () => void) => (e: KeyboardEvent) => {
   }
 }
 
-export const Dot = ({ on }: { on: boolean }) => <span class={cn('inline-block h-1.5 w-1.5 rounded-full', on ? 'bg-success' : 'bg-muted-foreground/40')} />
+export const Dot = ({ on }: { on: boolean }) => <span class={cn('inline-block h-1.5 w-1.5 shrink-0 rounded-full', on ? 'bg-success' : 'bg-muted-foreground/40')} />
 
 /** A card for one item in a list: avatar, title and status on the left, actions on the right, optional expanding body. */
 export function Card({ avatar, title, status, on, actions, children }: { avatar: ComponentChildren; title: string; status: ComponentChildren; on: boolean; actions?: ComponentChildren; children?: ComponentChildren }) {
   return (
-    <Surface>
-      <div class="flex items-center gap-3 px-3.5 py-3">
+    <Surface class="min-w-0 overflow-hidden">
+      <div class="flex min-w-0 items-center gap-3 px-3.5 py-3">
         <div class={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[12px] font-semibold', on ? 'bg-success/15 text-success' : 'bg-muted text-muted-foreground')}>{avatar}</div>
         <div class="min-w-0 flex-1">
           <div class="truncate text-[13px] font-medium">{title}</div>
-          <div class="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <div class="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
             <Dot on={on} />
-            {status}
+            <div class="min-w-0 flex-1">{status}</div>
           </div>
         </div>
         <div class="flex shrink-0 items-center gap-1">{actions}</div>

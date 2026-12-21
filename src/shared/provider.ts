@@ -9,6 +9,7 @@ export type ProviderAuthMethod =
   | { kind: 'apiKey'; hint: string }
   | { kind: 'url'; defaultUrl: string; label?: string }
   | { kind: 'deviceCode'; label?: string; supportsRefresh?: boolean }
+  | { kind: 'pkce'; label?: string }
 
 export type ProviderAuth = ProviderAuthMethod
 
@@ -20,13 +21,14 @@ export interface ProviderAuthStatus {
   needsReauth?: boolean
 }
 
-/** Live state of an interactive provider sign-in flow (e.g. OAuth device code). */
+/** Live state of an interactive provider sign-in flow (OAuth device-code or PKCE). */
 export type ProviderAuthState =
   | { providerId: string; status: 'idle' }
   | {
       providerId: string
       status: 'pending'
-      userCode: string
+      /** Present for RFC 8628 device-code flows; omitted for browser PKCE redirect flows. */
+      userCode?: string
       verificationUri: string
       verificationUriComplete?: string
       expiresAt: number
