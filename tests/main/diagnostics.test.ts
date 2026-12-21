@@ -93,3 +93,30 @@ test('parallel edits in the same workspace coalesce into a single diagnostic run
   assert.match(String(r1.content), /no problems in src\/a\.ts/)
   assert.match(String(r2.content), /1 problem in src\/b\.ts/)
 })
+
+test('JSON, plain JS, and shell files get instant syntax diagnostics', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'diag-syntax-'))
+  writeFileSync(join(dir, 'bad.json'), '{"a": 1,}\n')
+  writeFileSync(join(dir, 'ok.json'), '{"a": 1}\n')
+  writeFileSync(join(dir, 'bad.js'), 'function broken( {\n}\n')
+  writeFileSync(join(dir, 'ok.js'), 'function fine() { return 1 }\n')
+  writeFileSync(join(dir, 'bad.sh'), 'if [ 1 -eq 1 ]; then\n  echo hi\n')
+  const mw = diagnosticsMiddleware({
+    sandboxManager: sandbox as any,
+    getSandboxSettings: () => ({ enabled: true, network: false }) as any,
+    allowed: () => true
+  }) as any
+
+  const badJson = await mw.wrapToolCall(call('edit_file', { file_path: '/bad.json' }, dir), ok)
+  assert.match(String(badJson.content), /\[json: syntax error in bad\.json/)
+  const okJson = await mw.wrapToolCall(call('edit_file', { file_path: '/ok.json' }, dir), ok)
+  assert.doesNotMatch(String(okJson.content), /\[json:/)
+
+  const badJs = await mw.wrapToolCall(call('edit_file', { file_path: '/bad.js' }, dir), ok)
+  assert.match(String(badJs.content), /\[node: 1 problem in bad\.js[\s\S]*SyntaxError/)
+  const okJs = await mw.wrapToolCall(call('edit_file', { file_path: '/ok.js' }, dir), ok)
+  assert.doesNotMatch(String(okJs.content), /\[node:/)
+
+  const badSh = await mw.wrapToolCall(call('edit_file', { file_path: '/bad.sh' }, dir), ok)
+  assert.match(String(badSh.content), /\[sh: 1 problem in bad\.sh/)
+})

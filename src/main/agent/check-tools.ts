@@ -10,6 +10,9 @@ import { foldersOf, rootFor, writableFoldersOf } from './roots'
 
 const CHECK_TIMEOUT_SEC = 300
 const MAX_CHARS = 30_000
+const STATIC_CHECK = /^(typecheck|lint|vet|check|compile|build)$/i
+const COMPILE_CHECK = /^(typecheck|compile|build)$/i
+const TEST_CHECK = /^tests?$/i
 
 export interface CheckToolDeps {
   sandboxManager: { execute(req: { command: string; cwd: string; env: Record<string, string>; timeoutSec?: number }, workspace: string, settings: SandboxSettings, call?: object): Promise<ExecResult> }
@@ -71,8 +74,22 @@ export function checkTools(deps: CheckToolDeps) {
         const wanted = input.only?.map((n) => n.toLowerCase())
         const checks = wanted ? all.filter((c) => wanted.includes(c.name.toLowerCase())) : all
         if (!checks.length) return `No check named ${input.only?.join(', ')}. Available: ${all.map((c) => c.name).join(', ')}.`
-        const results = []
-        for (const c of checks) results.push(await runCheck(deps, c, cwd, writableFoldersOf(cfg)))
+        const folders = writableFoldersOf(cfg)
+        const staticChecks = checks.filter((c) => STATIC_CHECK.test(c.name))
+        const otherChecks = checks.filter((c) => !STATIC_CHECK.test(c.name))
+        const byName = new Map<string, { ok: boolean; summary: string; detail: string }>()
+        // Run independent static checks (e.g. typecheck + lint) in parallel.
+        const staticResults = await Promise.all(staticChecks.map(async (c) => [c.name, await runCheck(deps, c, cwd, folders)] as const))
+        for (const [name, res] of staticResults) byName.set(name, res)
+        const failedCompile = staticChecks.find((c) => COMPILE_CHECK.test(c.name) && !byName.get(c.name)?.ok)
+        for (const c of otherChecks) {
+          if (failedCompile && TEST_CHECK.test(c.name) && !wanted) {
+            byName.set(c.name, { ok: true, summary: `⊘ ${c.name} (skipped: ${failedCompile.name} failed)`, detail: '' })
+          } else {
+            byName.set(c.name, await runCheck(deps, c, cwd, folders))
+          }
+        }
+        const results = checks.map((c) => byName.get(c.name)!)
         const failed = results.filter((r) => !r.ok)
         const head = `${failed.length ? `${failed.length} of ${results.length} checks failed` : `All ${results.length} checks passed`}: ${results.map((r) => r.summary).join(', ')}`
         const out = [head, ...failed.map((r) => r.detail)].join('\n\n')

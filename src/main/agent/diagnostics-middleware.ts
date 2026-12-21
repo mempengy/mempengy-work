@@ -1,5 +1,5 @@
 import { createMiddleware, ToolMessage } from 'langchain'
-import { describeDiagnostics, diagnosticsPlan } from '../diagnostics'
+import { describeDiagnostics, diagnosticsPlan, jsonSyntaxCheck } from '../diagnostics'
 import { scrubbedEnv, type ExecResult, type SandboxSettings } from '../sandbox'
 import { inWorkspace, relativeTo } from './workspace-path'
 import { foldersOf, rootFor } from './roots'
@@ -43,26 +43,31 @@ export function diagnosticsMiddleware(deps: DiagnosticsDeps) {
         if (slow.has(workspace) || !deps.allowed(cfg?.thread_id ? String(cfg.thread_id) : undefined)) return result
         const settings = deps.getSandboxSettings()
         if (!settings.enabled) return result
-        const rel = relativeTo(workspace, inWorkspace(workspace, at.path))
+        const abs = inWorkspace(workspace, at.path)
+        const rel = relativeTo(workspace, abs)
         const plan = diagnosticsPlan(workspace, rel)
-        if (!plan) return result
-        const key = `${workspace}\0${plan.command}`
-        let run = inFlight.get(key)
-        if (!run) {
-          const started = Date.now()
-          run = deps.sandboxManager
-            .execute({ command: plan.command, cwd: workspace, env: scrubbedEnv(), timeoutSec: TIMEOUT_SEC }, workspace, settings, { folders: cfg.readOnlyFolders ? [] : [...(cfg.folders ?? [])] })
-            .then((res) => {
-              if (Date.now() - started > SLOW_MS || res.exitCode === null) slow.add(workspace)
-              return res
-            })
-            .finally(() => {
-              if (inFlight.get(key) === run) inFlight.delete(key)
-            })
-          inFlight.set(key, run)
+        let note: string | null = null
+        if (plan) {
+          const key = `${workspace}\0${plan.command}`
+          let run = inFlight.get(key)
+          if (!run) {
+            const started = Date.now()
+            run = deps.sandboxManager
+              .execute({ command: plan.command, cwd: workspace, env: scrubbedEnv(), timeoutSec: TIMEOUT_SEC }, workspace, settings, { folders: cfg.readOnlyFolders ? [] : [...(cfg.folders ?? [])] })
+              .then((res) => {
+                if (Date.now() - started > SLOW_MS || res.exitCode === null) slow.add(workspace)
+                return res
+              })
+              .finally(() => {
+                if (inFlight.get(key) === run) inFlight.delete(key)
+              })
+            inFlight.set(key, run)
+          }
+          const r = await run
+          note = describeDiagnostics(plan, r.output, rel)
+        } else {
+          note = jsonSyntaxCheck(abs, rel)
         }
-        const r = await run
-        const note = describeDiagnostics(plan, r.output, rel)
         if (!note) return result
         return new ToolMessage({ content: `${content}\n\n${note}`, tool_call_id: result.tool_call_id, name: result.name, status: result.status })
       } catch {

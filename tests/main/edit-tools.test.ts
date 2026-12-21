@@ -64,3 +64,27 @@ test('a file the user changed after the agent read it is not overwritten', async
   assert.equal((await backend.edit('/f.ts', 'a = 1', 'a = 2')).error, undefined)
   assert.equal(readFileSync(file, 'utf8'), 'let a = 2 // user note')
 })
+
+test('duplicate match errors report the 1-based line numbers', async () => {
+  assert.throws(() => applyEdits('foo\nbar\nfoo\nbaz\nfoo\n', [{ old_string: 'foo', new_string: 'x' }]), /appears 3 times \(at lines 1, 3, 5\)/)
+  const dir = mkdtempSync(join(tmpdir(), 'edit-dup-'))
+  writeFileSync(join(dir, 'd.ts'), 'dup()\nother()\ndup()\n')
+  const backend = new GuardedFilesystemBackend({ rootDir: dir, virtualMode: true })
+  await backend.read('/d.ts')
+  const res = await backend.edit('/d.ts', 'dup()', 'ok()')
+  assert.match(String(res.error), /at lines 1, 3/)
+})
+
+test('unpaged reads on large files are capped with an outline hint, while paged reads work', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'read-cap-'))
+  const body = Array.from({ length: 400 }, (_, i) => `const line${i + 1} = ${i + 1}`).join('\n') + '\n'
+  writeFileSync(join(dir, 'big.ts'), body)
+  const backend = new GuardedFilesystemBackend({ rootDir: dir, virtualMode: true })
+  const unpaged = await backend.read('/big.ts')
+  assert.match(String(unpaged.content), /File has 400 lines; showing lines 1-250/)
+  assert.match(String(unpaged.content), /symbols\("big\.ts"\)/)
+  assert.doesNotMatch(String(unpaged.content), /const line350 = 350/)
+  const paged = await backend.read('/big.ts', 340, 20)
+  assert.match(String(paged.content), /const line350 = 350/)
+  assert.doesNotMatch(String(paged.content), /File has 400 lines/)
+})

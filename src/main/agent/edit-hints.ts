@@ -84,3 +84,31 @@ export function notFoundHint(text: string, needle: string): string {
   const why = c.whitespaceOnly ? 'The words are the same; only the spacing, indentation or line breaks differ. Copy the text exactly as it is here.' : `It is ${Math.round(c.similarity * 100)}% similar. Compare it with what you wrote, and copy the real text.`
   return `\nClosest text in the file (${where}). ${why}\n${body}${more}`
 }
+
+/** 1-based starting line numbers of up to `max` occurrences of `needle` in `text`. */
+export function matchLineNumbers(text: string, needle: string, max = 10): number[] {
+  if (!needle) return []
+  const out: number[] = []
+  let idx = 0
+  let line = 1
+  let pos = 0
+  while (out.length < max) {
+    idx = text.indexOf(needle, pos)
+    if (idx === -1) break
+    for (let i = pos; i < idx; i++) if (text.charCodeAt(i) === 10) line++
+    out.push(line)
+    const nextPos = idx + needle.length
+    for (let i = idx; i < nextPos; i++) if (text.charCodeAt(i) === 10) line++
+    pos = nextPos
+  }
+  return out
+}
+
+/** Short parenthetical listing where duplicate matches occur, e.g. ` (at lines 12, 48, 91)`. */
+export function duplicateHint(text: string, needle: string, max = 10): string {
+  const lines = matchLineNumbers(text, needle, max + 1)
+  if (!lines.length) return ''
+  const shown = lines.slice(0, max)
+  const suffix = lines.length > max ? ', …' : ''
+  return ` (at lines ${shown.join(', ')}${suffix})`
+}

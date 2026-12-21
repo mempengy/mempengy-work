@@ -14,10 +14,12 @@ import { askTools } from '../../src/main/agent/ask-tools'
 import { checkTools } from '../../src/main/agent/check-tools'
 import { editTools } from '../../src/main/agent/edit-tools'
 import { gitTools, gitWriteTools } from '../../src/main/agent/git-tools'
+import { lspTools } from '../../src/main/agent/lsp-tools'
 import { searchTools } from '../../src/main/agent/search-tools'
 import { shellTools } from '../../src/main/agent/shell-tools'
 import { toolGroupTools } from '../../src/main/agent/tool-groups'
-import { SandboxManager } from '../../src/main/sandbox'
+import { LspService } from '../../src/main/lsp/service'
+import { SandboxManager, scrubbedEnv } from '../../src/main/sandbox'
 import { SearchService } from '../../src/main/search'
 import type { AgentEvent } from '../../src/shared/events'
 import type { EvalTask } from './tasks'
@@ -105,13 +107,15 @@ export async function runTask(task: EvalTask, o: RunOptions): Promise<RunResult>
   const settings = () => ({ enabled: true, network: false })
   const rootOf = () => dir
   const search = new SearchService()
+  const lsp = new LspService({ spawn: (cwd, command) => sandbox.spawn({ command, cwd, env: scrubbedEnv(), interactive: true }, cwd, settings()) })
   const svc = new AgentService({
     resolveModel: async (id) => {
       const m = (await o.resolveModel(id)) as BaseLanguageModel & { callbacks?: unknown }
       m.callbacks = [...(Array.isArray(m.callbacks) ? m.callbacks : []), meter]
       return m
     },
-    tools: () => [...shellTools({ sandboxManager: sandbox, getSandboxSettings: settings, rootOf }), ...editTools(), ...searchTools(search), ...gitTools(), ...gitWriteTools(), ...checkTools({ sandboxManager: sandbox, getSandboxSettings: settings, rootOf }), ...askTools(), ...toolGroupTools()],
+    tools: () => [...shellTools({ sandboxManager: sandbox, getSandboxSettings: settings, rootOf }), ...editTools(), ...searchTools(search), ...lspTools(lsp, search), ...gitTools(), ...gitWriteTools(), ...checkTools({ sandboxManager: sandbox, getSandboxSettings: settings, rootOf }), ...askTools(), ...toolGroupTools()],
+    diagnostics: { sandboxManager: sandbox, getSandboxSettings: settings },
     contextOverrides: () => (task.contextLimit ? { [o.model]: task.contextLimit } : {}),
     spillDir: spill,
     runBudget: o.runBudget
@@ -148,6 +152,7 @@ export async function runTask(task: EvalTask, o: RunOptions): Promise<RunResult>
     r.error = String((e as Error)?.message ?? e).slice(0, 300)
   } finally {
     clearTimeout(timer)
+    lsp.dispose()
   }
   r.seconds = Math.round((Date.now() - t0) / 100) / 10
   r.modelCalls = meter.calls

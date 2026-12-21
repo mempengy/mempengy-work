@@ -79,14 +79,38 @@ function deps(results: Record<string, { code: number | null; output: string }>) 
 }
 const invoke = (t: unknown, input: unknown, workspace: string) => (t as { invoke: (i: unknown, c: unknown) => Promise<string> }).invoke(input, { configurable: { workspace } })
 
-test('run_checks reports what passed and what failed', async () => {
+test('parseFailures keeps assertion and diff detail lines directly under a failure headline', () => {
+  const out = [
+    '✖ computes total (1.2ms)',
+    '  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:',
+    '  + actual - expected',
+    '  + 6',
+    '  - 10',
+    '',
+    'FAILED tests/test_math.py::test_sum',
+    'E   AssertionError: assert 6 == 10',
+    'noise line after'
+  ].join('\n')
+  const found = parseFailures(out)
+  assert.equal(found.length, 2)
+  assert.match(found[0], /✖ computes total[\s\S]*AssertionError[\s\S]*\+ 6[\s\S]*- 10/)
+  assert.match(found[1], /FAILED tests\/test_math\.py::test_sum\n  E   AssertionError: assert 6 == 10/)
+  assert.doesNotMatch(found[1], /noise line/)
+})
+
+test('run_checks fast-fails test when typecheck fails, and runs lint + test when lint fails', async () => {
   const d = dir()
-  write(d, '.pengy/checks.json', JSON.stringify({ checks: [{ name: 'typecheck', command: 'tc' }, { name: 'test', command: 'tt' }] }))
-  const { d: dp, ran } = deps({ tc: { code: 2, output: 'src/a.ts(1,1): error TS1005: ; expected.' }, tt: { code: 0, output: '' } })
+  write(d, '.pengy/checks.json', JSON.stringify({ checks: [{ name: 'typecheck', command: 'tc' }, { name: 'lint', command: 'll' }, { name: 'test', command: 'tt' }] }))
+  const { d: dp, ran } = deps({ tc: { code: 2, output: 'src/a.ts(1,1): error TS1005: ; expected.' }, ll: { code: 0, output: '' }, tt: { code: 0, output: '' } })
   const out = await invoke(checkTools(dp)[0], {}, d)
-  assert.deepEqual(ran, ['tc', 'tt'])
-  assert.match(out, /^1 of 2 checks failed: ✖ typecheck \([\d.]+s, exit 2\), ✔ test/)
+  assert.deepEqual(ran.sort(), ['ll', 'tc'])
+  assert.match(out, /^1 of 3 checks failed: ✖ typecheck \([\d.]+s, exit 2\), ✔ lint .*, ⊘ test \(skipped: typecheck failed\)/)
   assert.match(out, /--- typecheck: tc\nsrc\/a\.ts\(1,1\): error TS1005/)
+
+  const { d: dp2, ran: ran2 } = deps({ tc: { code: 0, output: '' }, ll: { code: 1, output: 'src/a.ts\n  1:1  error  bad  rule\n' }, tt: { code: 0, output: '' } })
+  const out2 = await invoke(checkTools(dp2)[0], {}, d)
+  assert.deepEqual(ran2.sort(), ['ll', 'tc', 'tt'])
+  assert.match(out2, /^1 of 3 checks failed: ✔ typecheck .*, ✖ lint .*, ✔ test/)
 })
 
 test('run_checks runs a subset, says so when nothing matches, and when nothing is detected', async () => {

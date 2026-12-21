@@ -1,11 +1,29 @@
 import { FilesystemBackend } from 'deepagents'
 import { resolve } from 'node:path'
 import { inGitDir } from '../../shared/sensitive-paths'
-import { readFileSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import { noteFile, staleMessage } from './file-stamps'
-import { notFoundHint } from './edit-hints'
+import { duplicateHint, notFoundHint } from './edit-hints'
+
+export const UNPAGED_READ_THRESHOLD = 300
+export const UNPAGED_READ_LIMIT = 250
+const MAX_COUNT_BYTES = 2 * 1024 * 1024
 
 const GIT_REFUSAL = (p: string) => `'${p}' is inside .git, which the file tools never write. Use the git tools to read history.`
+
+function countLines(abs: string): number | null {
+  try {
+    const s = statSync(abs)
+    if (!s.isFile() || s.size > MAX_COUNT_BYTES) return null
+    const text = readFileSync(abs, 'utf8')
+    if (!text) return 0
+    let lines = 1
+    for (let i = 0; i < text.length; i++) if (text.charCodeAt(i) === 10) lines++
+    return text.endsWith('\n') ? lines - 1 : lines
+  } catch {
+    return null
+  }
+}
 
 const READ_ONLY = 'This folder is read-only for a background worker. Change files in the main folder only.'
 
@@ -34,8 +52,16 @@ export class GuardedFilesystemBackend extends FilesystemBackend {
   }
 
   async read(filePath: string, offset?: number, limit?: number) {
-    const out = await super.read(filePath, offset, limit)
-    noteFile(this.real(filePath))
+    const abs = this.real(filePath)
+    const unpaged = (offset === undefined || offset === 0) && (limit === undefined || limit >= UNPAGED_READ_THRESHOLD)
+    const total = unpaged ? countLines(abs) : null
+    const capped = total !== null && total > UNPAGED_READ_THRESHOLD
+    const out = await super.read(filePath, capped ? 0 : offset, capped ? UNPAGED_READ_LIMIT : limit)
+    noteFile(abs)
+    if (capped && typeof out.content === 'string') {
+      const note = `\n\n[File has ${total} lines; showing lines 1-${UNPAGED_READ_LIMIT}. Use symbols("${filePath.replace(/^\/+/, '')}") for an outline, or read_file with offset and limit to read specific sections.]`
+      return { ...out, content: out.content + note }
+    }
     return out
   }
 
@@ -46,12 +72,21 @@ export class GuardedFilesystemBackend extends FilesystemBackend {
     if (stale) return { error: stale }
     const out = await super.edit(filePath, oldString, newString, replaceAll)
     noteFile(this.real(filePath))
-    if (out.error && /not found in file/i.test(out.error) && !/^Error: File /.test(out.error)) {
-      try {
-        const hint = notFoundHint(readFileSync(this.real(filePath), 'utf8'), oldString)
-        if (hint) return { ...out, error: out.error + hint }
-      } catch {
-        // the plain error stands
+    if (out.error && !/^Error: File /.test(out.error)) {
+      if (/not found in file/i.test(out.error)) {
+        try {
+          const hint = notFoundHint(readFileSync(this.real(filePath), 'utf8'), oldString)
+          if (hint) return { ...out, error: out.error + hint }
+        } catch {
+          // the plain error stands
+        }
+      } else if (/appears \d+ times|multiple times/i.test(out.error)) {
+        try {
+          const hint = duplicateHint(readFileSync(this.real(filePath), 'utf8'), oldString)
+          if (hint) return { ...out, error: out.error + hint }
+        } catch {
+          // the plain error stands
+        }
       }
     }
     return out
