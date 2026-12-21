@@ -7,7 +7,7 @@
   "src/main/agent/mcp.ts": 10,
   "src/main/agent/messages.ts": 4,
   "src/main/agent/pptx.ts": 5,
-  "src/main/agent/providers.ts": 6,
+  "src/main/agent/providers.ts": 5,
   "src/main/agent/service.ts": 7,
   "src/main/agent/shell-tools.ts": 1,
   "src/main/agent/stream-normalizer.ts": 11,

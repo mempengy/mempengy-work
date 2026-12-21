@@ -162,6 +162,7 @@ app.whenReady().then(async () => {
     externalTools: () => mcp.tools(),
     personal: { instructions: () => settings.instructions, profile: () => settings.profile, memory: () => memory.block(), skillSources: () => skills.sources(), userSkillsDir: skills.userDir, pluginsDir: plugins.installedRoot },
     variantOf: (m) => settings.variantOf(m),
+    seesImages: (m) => settings.seesImages(m),
     allowedCommands: (id) => projects.allowedCommandsOf(id),
     isPlanning: (id) => !!threads?.get(id)?.plan,
     diagnostics: { sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox }

@@ -12,6 +12,7 @@ import { agentKey } from './agent-key'
 import { buildAgent, type AgentBlueprint, type BuiltAgent } from './agent-factory'
 import { SqliteSaver, type ThreadCheckpointer } from './checkpointer'
 import { contextLimit as limitOf } from './context'
+import { seesImages, takesImagesInToolResults } from '../../shared/vision'
 import { textOf } from './messages'
 import { StreamNormalizer, ThreadStream, type Emit, type StreamChunk } from './stream-normalizer'
 import { errorMessage } from '../../shared/errors'
@@ -39,6 +40,8 @@ export interface AgentDeps {
   /** Command prefixes always allowed in the project of a chat. */
   allowedCommands?: (threadId: string | undefined) => string[]
   /** The chosen variant (reasoning effort etc.) per "provider:model"; part of what a model behaves like. */
+  /** Whether "provider:model" can be shown pictures. */
+  seesImages?: (model: string) => boolean
   variantOf?: (model: string) => string
   /** The models chosen for helper work; empty means the chat's own model. */
   helperModels?: () => Partial<HelperModels>
@@ -63,7 +66,7 @@ export class AgentService {
   private compacting = new Set<string>() // threads being compacted right now
   private aborts = new Map<string, AbortController>()
   private checkpointer: ThreadCheckpointer
-  private d: Required<Pick<AgentDeps, 'resolveModel' | 'tools' | 'externalTools' | 'contextOverrides' | 'variantOf' | 'helperModels'>> & Pick<AgentDeps, 'spillDir' | 'personal' | 'allowedCommands' | 'isPlanning' | 'diagnostics' | 'runBudget'>
+  private d: Required<Pick<AgentDeps, 'resolveModel' | 'tools' | 'externalTools' | 'contextOverrides' | 'variantOf' | 'helperModels' | 'seesImages'>> & Pick<AgentDeps, 'spillDir' | 'personal' | 'allowedCommands' | 'isPlanning' | 'diagnostics' | 'runBudget'>
 
   constructor(deps: AgentDeps = {}) {
     this.checkpointer = deps.checkpointer ?? new SqliteSaver(memoryDatabase())
@@ -73,6 +76,7 @@ export class AgentService {
       externalTools: deps.externalTools ?? (async () => []),
       contextOverrides: deps.contextOverrides ?? (() => ({})),
       variantOf: deps.variantOf ?? (() => ''),
+      seesImages: deps.seesImages ?? ((m) => seesImages(m)),
       helperModels: deps.helperModels ?? (() => ({})),
       spillDir: deps.spillDir,
       allowedCommands: deps.allowedCommands,
@@ -189,13 +193,14 @@ export class AgentService {
       }
     }
     const helperIds = (['explore', 'research', 'quick'] as const).map((r) => (helpers[r] ? (chosen[r] ?? '') : ''))
-    const key = agentKey({ workspace: o.workspace, model: o.model, helpers: helperIds, variant: this.d.variantOf(o.model), contextLimit: limit, permission, mode, sandbox, externalTools: externalTools.map((t) => t.name as string), instructions, skillSources })
+    const key = agentKey({ workspace: o.workspace, model: o.model, helpers: helperIds, variant: this.d.variantOf(o.model), vision: this.d.seesImages(o.model), contextLimit: limit, permission, mode, sandbox, externalTools: externalTools.map((t) => t.name as string), instructions, skillSources })
     let built = this.agents.get(key)
     if (!built) {
       built = buildAgent({
         workspace: o.workspace,
         model: await this.d.resolveModel(o.model),
         helpers,
+        images: { vision: this.d.seesImages(o.model), inToolResults: takesImagesInToolResults(o.model) },
         permission,
         mode,
         sandbox,
@@ -251,7 +256,7 @@ export class AgentService {
         }
       })
       const stream = await agent.stream(input as any, {
-        configurable: { thread_id: o.threadId, workspace: o.workspace, model: o.model },
+        configurable: { thread_id: o.threadId, workspace: o.workspace, model: o.model, vision: this.d.seesImages(o.model) },
         streamMode: ['messages', 'updates', 'tasks'],
         subgraphs: true,
         signal: ac.signal

@@ -58,14 +58,14 @@ export async function listModels(provider: string, key: string | undefined, olla
         .map((m: any) => ({ id: String(m.name).replace(/^models\//, '') }))
       break
     case 'openrouter':
-      entries = (await get('https://openrouter.ai/api/v1/models', bearer)).data.map((m: any) => ({ id: m.id }))
+      entries = (await get('https://openrouter.ai/api/v1/models', bearer)).data.map((m: any) => ({ id: m.id, ...reportedVision(m) }))
       break
     case 'opencode':
     case 'opencode-go':
       entries = parseOpenAIModels(await get(OPENCODE_URL[provider] + '/models', { ...bearer, ...sessionHeader() }))
       break
     case 'ollama':
-      entries = (await get(ollamaUrl.replace(/\/+$/, '') + '/api/tags')).models.map((m: any) => ({ id: m.name }))
+      entries = await ollamaModels(ollamaUrl.replace(/\/+$/, ''), await get(ollamaUrl.replace(/\/+$/, '') + '/api/tags'), f)
       break
     default:
       throw new ProviderError(`Unknown provider "${provider}".`)
@@ -95,7 +95,37 @@ export async function listCustomModels(baseUrl: string, key: string | undefined,
 /** Parses an OpenAI-shaped model list ({data:[…]} or a bare array), taking effort variants where offered. */
 function parseOpenAIModels(json: any): Omit<ModelEntry, 'provider'>[] {
   const rows = Array.isArray(json?.data) ? json.data : Array.isArray(json) ? json : []
-  return rows.map((m: any) => ({ id: String(m.id ?? ''), variants: sortVariants(((m.capabilities ?? {}).reasoning ?? {}).effort) }))
+  return rows.map((m: any) => ({ id: String(m.id ?? ''), variants: sortVariants(((m.capabilities ?? {}).reasoning ?? {}).effort), ...reportedVision(m) }))
+}
+
+interface ReportedModel {
+  architecture?: { input_modalities?: unknown }
+  input_modalities?: unknown
+  modalities?: { input?: unknown }
+  capabilities?: { input_modalities?: unknown; vision?: unknown; input?: { image?: unknown } }
+}
+
+/** What a model entry says about taking pictures, in the shapes endpoints use; empty when it says nothing. */
+function reportedVision(m: ReportedModel): { vision?: boolean } {
+  const inputs = m.architecture?.input_modalities ?? m.input_modalities ?? m.modalities?.input ?? m.capabilities?.input_modalities
+  if (Array.isArray(inputs)) return { vision: inputs.includes('image') }
+  const flag = m.capabilities?.vision ?? m.capabilities?.input?.image
+  return typeof flag === 'boolean' ? { vision: flag } : {}
+}
+
+/** Ollama lists only names; what each model can do is asked one by one, and left unknown when that fails. */
+async function ollamaModels(base: string, tags: { models: { name: string }[] }, f: typeof fetch): Promise<Omit<ModelEntry, 'provider'>[]> {
+  return Promise.all(
+    tags.models.map(async (m) => {
+      try {
+        const r = await f(`${base}/api/show`, { method: 'POST', body: JSON.stringify({ model: m.name }), signal: AbortSignal.timeout(5_000) })
+        const capabilities = r.ok ? ((await r.json()) as { capabilities?: unknown }).capabilities : undefined
+        return { id: m.name, ...(Array.isArray(capabilities) ? { vision: capabilities.includes('vision') } : {}) }
+      } catch {
+        return { id: m.name }
+      }
+    })
+  )
 }
 
 /**
@@ -132,10 +162,10 @@ function dedupe(entries: Omit<ModelEntry, 'provider'>[]): Omit<ModelEntry, 'prov
   for (const e of entries) {
     if (!e.id) continue
     const kept = byId.get(e.id)
-    byId.set(e.id, kept ? { ...kept, ...(kept.variants?.length ? {} : { variants: e.variants }) } : e)
+    byId.set(e.id, kept ? { ...kept, ...(kept.variants?.length ? {} : { variants: e.variants }), ...(kept.vision === undefined && e.vision !== undefined ? { vision: e.vision } : {}) } : e)
   }
   const out: Omit<ModelEntry, 'provider'>[] = []
-  for (const e of byId.values()) out.push(e.variants?.length ? e : { id: e.id })
+  for (const e of byId.values()) out.push({ id: e.id, ...(e.variants?.length ? { variants: e.variants } : {}), ...(e.vision !== undefined ? { vision: e.vision } : {}) })
   return out.sort((a, b) => a.id.localeCompare(b.id))
 }
 

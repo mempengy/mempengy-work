@@ -12,6 +12,7 @@ export interface AgentInputs {
   /** The models chosen for helpers (explore, research, quick), "" for the chat's own. */
   helpers: string[]
   variant: string
+  vision?: boolean
   contextLimit: number
   permission: PermissionMode
   /** Work and code chats get different tools and prompts, so they never share an agent. */
@@ -24,6 +25,6 @@ export interface AgentInputs {
 }
 
 export function agentKey(i: AgentInputs): string {
-  const stable = [i.workspace, i.model, i.helpers, i.variant, i.contextLimit, i.permission, i.mode, !!i.sandbox.enabled, !!i.sandbox.network, !!i.sandbox.registries, i.externalTools, i.instructions, i.skillSources]
+  const stable = [i.workspace, i.model, i.helpers, i.variant, !!i.vision, i.contextLimit, i.permission, i.mode, !!i.sandbox.enabled, !!i.sandbox.network, !!i.sandbox.registries, i.externalTools, i.instructions, i.skillSources]
   return createHash('sha256').update(JSON.stringify(stable)).digest('hex')
 }

@@ -141,7 +141,7 @@ test('office_preview returns a picture to models that can see one, and text to t
   const png = Buffer.from(parts[1].image_url!.url.split(',')[1], 'base64')
   assert.equal(png.subarray(1, 4).toString(), 'PNG')
   assert.ok(png.length > 2000)
-  const text = await raw('office_preview', { page: 2 }, 'openai:gpt-5')
+  const text = await raw('office_preview', { page: 2 }, 'openai:gpt-3.5-turbo')
   assert.equal(typeof text, 'string')
   assert.match(text as string, /cannot be shown pictures/)
   assert.match((await raw('office_preview', { page: 9 }, 'anthropic:x')) as string, /Error: There is no slide 9; the deck has 3/)

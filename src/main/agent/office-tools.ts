@@ -8,6 +8,7 @@ import { THEMES } from './pptx'
 import type { Redo } from './pptx-replace'
 import { compact, createOffice, editDeck, explain, findIn, outlineOf, brandSchema, contactSheet, previewOf, readPart, redoSlide, replaceText, themeOfDeck, sheetSchema, slideSchema, textOf, type DeckSlide, firstSheet, withDocument, withReplica, writeCells, type Doc } from './office'
 import { inWorkspace } from './doc-tools'
+import { seesImages } from '../../shared/vision'
 import { safe, threadOf, workspaceOf } from './tool-helpers'
 
 const idArg = z.number().optional().describe('Artifact id from artifact_list. Needed when the chat has more than one artifact.')
@@ -16,11 +17,8 @@ const idArg = z.number().optional().describe('Artifact id from artifact_list. Ne
  * Tools for Excel and PowerPoint artifacts. The file lives in the chat's artifacts, the user edits it in the pane, and these
  * tools read and change the same file. Each change is one new version, so the user can undo it from the history.
  */
-/**
- * Whether a model's provider takes pictures inside a tool result. Anthropic and Google do; the OpenAI-style APIs (OpenAI, OpenRouter,
- * the gateways, Ollama) only accept text from a tool, so a picture there would fail the whole turn.
- */
-export const canSeeImages = (model: string | undefined): boolean => /^(anthropic|google):/.test(model ?? '')
+/** Whether the chat's model can be shown pictures. APIs that refuse them in tool results are handled by the ToolImages middleware. */
+const canSeeImages = (configurable: { model?: string; vision?: boolean } | undefined): boolean => configurable?.vision ?? seesImages(configurable?.model)
 
 export function officeTools(store: ArtifactStore, resourceThreadId: (threadId: string) => string = (id) => id, live?: OfficeLive) {
   const taskOf = (cfg: Parameters<typeof threadOf>[0]) => threadOf(cfg, resourceThreadId)
@@ -121,7 +119,7 @@ export function officeTools(store: ArtifactStore, resourceThreadId: (threadId: s
         const made = store.list(t).length > before
         const lint = warnings.length ? `\nLayout problems to fix (use pptx_replace_slide or create it again):\n- ${warnings.slice(0, 16).join('\n- ')}` : ''
         const made_ = `${made ? 'Created' : 'Replaced'} ${format.toUpperCase()} file #${a.id} "${a.title}" (version ${a.version}). The user sees and edits it in the pane. Change it with office_replace, pptx_replace_slide, pptx_edit or xlsx_write; read it with office_outline. Link it in chat with ${officeLinkMarker(a.id, a.title)} on its own line.${lint}`
-        if (format !== 'pptx' || !canSeeImages(cfg?.configurable?.model)) return made_
+        if (format !== 'pptx' || !canSeeImages(cfg?.configurable)) return made_
         const sheet = await contactSheet(bytes)
         const head = `${made_}\nAll ${sheet.shown === sheet.count ? '' : `first ${sheet.shown} of ${sheet.count} `}slides are below. Look them over as a critic would and fix what is weak with pptx_replace_slide.`
         return [{ type: 'text', text: head }, { type: 'image_url', image_url: { url: `data:image/png;base64,${Buffer.from(sheet.png).toString('base64')}` } }]
@@ -170,7 +168,7 @@ export function officeTools(store: ArtifactStore, resourceThreadId: (threadId: s
       async ({ artifact_id, page }, cfg) => {
         try {
           const { a, bytes } = target(taskOf(cfg), artifact_id)
-          if (a.format === 'pptx' && !page && canSeeImages(cfg?.configurable?.model)) {
+          if (a.format === 'pptx' && !page && canSeeImages(cfg?.configurable)) {
             const s = await contactSheet(bytes)
             const head = `${s.shown} of ${s.count} slides of #${a.id} "${a.title}" (version ${a.version}). Pass page for one slide at full size.`
             return [{ type: 'text', text: head }, { type: 'image_url', image_url: { url: `data:image/png;base64,${Buffer.from(s.png).toString('base64')}` } }]
@@ -178,7 +176,7 @@ export function officeTools(store: ArtifactStore, resourceThreadId: (threadId: s
           const p = await previewOf(bytes, a.format, page ?? 1).catch((e) => Promise.reject(explain(e)))
           const what = a.format === 'pptx' ? 'Slide' : 'Page'
           const head = `${what} ${p.page} of ${p.pageCount} of #${a.id} "${a.title}" (version ${a.version}), ${p.width}x${p.height}.${p.warnings.length ? ' ' + p.warnings.join(' ') : ''}`
-          if (!canSeeImages(cfg?.configurable?.model)) {
+          if (!canSeeImages(cfg?.configurable)) {
             return `${head}\nThis model cannot be shown pictures from tools, so there is no image. Check the layout from the text: office_read slide ${p.page} for shapes and positions.`
           }
           const url = `data:image/png;base64,${Buffer.from(p.png).toString('base64')}`

@@ -42,6 +42,8 @@ export interface ModelEntry {
   id: string
   /** Selectable variants (reasoning effort etc.), provider-defined; absent when the provider reports none. */
   variants?: string[]
+  /** Whether the model takes pictures, when the provider says; absent means unknown. */
+  vision?: boolean
 }
 
 /** Canonical order for effort-style variants; variants outside it sort last, alphabetically. */

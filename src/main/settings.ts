@@ -1,4 +1,5 @@
 import { mkdirSync, readFileSync, writeFileSync, existsSync, renameSync } from 'node:fs'
+import { seesImages } from '../shared/vision'
 import { randomBytes } from 'node:crypto'
 import { Changed } from './changes'
 import { join } from 'node:path'
@@ -114,7 +115,7 @@ export class Settings {
       seen.add(id)
       return true
     })
-    this.data.models = [...this.data.models.filter((m) => m.provider !== provider), ...clean.map((e) => ({ provider, id: (e.id ?? '').trim(), ...(e.variants?.length ? { variants: e.variants } : {}) }))]
+    this.data.models = [...this.data.models.filter((m) => m.provider !== provider), ...clean.map((e) => ({ provider, id: (e.id ?? '').trim(), ...(e.variants?.length ? { variants: e.variants } : {}), ...(e.vision !== undefined ? { vision: e.vision } : {}) }))]
     this.normalize()
     this.save()
     this.changed.emit()
@@ -197,6 +198,10 @@ export class Settings {
   }
 
   /** The model's chosen variant (reasoning effort etc.); "" when the provider default applies. */
+  /** Whether "provider:model" can be shown pictures. */
+  seesImages(model: string): boolean {
+    return seesImages(model, this.data.models.find((m) => `${m.provider}:${m.id}` === model)?.vision)
+  }
   variantOf(model: string): string {
     return this.data.activeVariants[model] ?? ''
   }

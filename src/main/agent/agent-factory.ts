@@ -22,10 +22,13 @@ import { RUN_LIMITS } from '../../shared/limits'
 import { runBudget } from './run-budget'
 import { countTokensApproximately } from 'langchain'
 import { diagnosticsMiddleware, type DiagnosticsDeps } from './diagnostics-middleware'
+import { toolImages, type ImageSupport } from './tool-images'
 import { codingPrompt, RESEARCHER, systemPrompt } from './prompts'
 import { streamSummaries } from './summaries'
 
 export interface AgentBlueprint {
+  /** What the model can do with pictures from tools. */
+  images?: ImageSupport
   workspace: string
   /** The model, as the provider made it. */
   model: unknown
@@ -136,7 +139,9 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
       // Edited source files are checked in the sandbox, only where the chat may run commands without asking.
       ...(mode === 'code' && b.diagnostics ? [diagnosticsMiddleware({ ...b.diagnostics, allowed: (id) => b.permission !== 'ask' || !!b.allowedCommands?.(id).includes('run_checks') })] : []),
       // Same name as the built-in one, so this replaces it with limits that fit the model.
-      withClearedResults(createSummarizationMiddleware({ model: b.helpers?.quick ? (streamSummaries(b.helpers.quick as any) as any) : model, backend, trigger: compaction.trigger, keep: compaction.keep, truncateArgsSettings: compaction.truncateArgsSettings }), b.contextLimit)
+      withClearedResults(createSummarizationMiddleware({ model: b.helpers?.quick ? (streamSummaries(b.helpers.quick as any) as any) : model, backend, trigger: compaction.trigger, keep: compaction.keep, truncateArgsSettings: compaction.truncateArgsSettings }), b.contextLimit),
+      // Last, so it works on exactly what is about to be sent.
+      ...(b.images ? [toolImages(b.images)] : [])
     ],
     ...(b.skillSources.length ? { skills: b.skillSources } : {}),
     tools: [...tools, ...b.externalTools],
