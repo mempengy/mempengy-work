@@ -1,12 +1,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { migrateDatabase } from '../../src/main/migrations'
 import { ArtifactStore } from '../../src/main/artifacts'
 import { officeTools } from '../../src/main/agent/office-tools'
 import { blankOffice, stripAnchors, textOf } from '../../src/main/agent/office'
 
-function setup() {
+function setup(workspace = '') {
   const db = new DatabaseSync(':memory:')
   db.exec('PRAGMA foreign_keys = ON')
   migrateDatabase(db)
@@ -14,12 +17,12 @@ function setup() {
   const store = new ArtifactStore(db)
   const tools = Object.fromEntries(officeTools(store).map((t) => [t.name, t]))
   /** Calls a tool as the agent would, in chat `thread`. */
-  const call = async (name: string, args: Record<string, unknown>, thread = 't1') => String(await (tools[name] as unknown as { invoke: (a: unknown, c: unknown) => Promise<unknown> }).invoke(args, { configurable: { thread_id: thread, workspace: '' } }))
+  const call = async (name: string, args: Record<string, unknown>, thread = 't1') => String(await (tools[name] as unknown as { invoke: (a: unknown, c: unknown) => Promise<unknown> }).invoke(args, { configurable: { thread_id: thread, workspace } }))
   /** The raw result, which is a list of parts when it carries a picture. */
   const raw = async (name: string, args: Record<string, unknown>, model?: string) =>
     (await (tools[name] as unknown as { invoke: (a: unknown, c: unknown) => Promise<{ content: unknown }> }).invoke(
       { id: 'c1', name, args, type: 'tool_call' },
-      { configurable: { thread_id: 't1', workspace: '', model } }
+      { configurable: { thread_id: 't1', workspace, model } }
     )).content
   return { store, call, raw }
 }
@@ -92,6 +95,24 @@ test('pptx_edit takes slide numbers as the user sees them', async () => {
   const bad = await call('pptx_edit', { edits: [{ op: 'no_such_op' }] })
   assert.match(bad, /^Error/)
   assert.equal(store.get('t1', 1)!.version, 3, 'a refused edit stores nothing')
+})
+
+test('pptx_edit adds a picture from the workspace, and only from there', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'office-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const ws = join(dir, 'ws')
+  mkdirSync(ws)
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+  writeFileSync(join(ws, 'dot.png'), png)
+  writeFileSync(join(dir, 'secret.png'), png)
+  const { store, call } = setup(ws)
+  await call('office_create', deck)
+  const add = (path: string) => call('pptx_edit', { edits: [{ op: 'add_image_file', slide: 2, name: 'Dot', rect: { x: 10, y: 10, width: 50, height: 50 }, path }] })
+  assert.match(await add('dot.png'), /Updated #1 .* to version 2/)
+  assert.match(await call('office_read', { slide: 2 }), /"Dot"/)
+  assert.match(await add('../secret.png'), /^Error: That path is outside the folder/)
+  assert.match(await add('missing.png'), /^Error: Edit 1: no picture at missing.png/)
+  assert.equal(store.get('t1', 1)!.version, 2, 'a refused edit stores nothing')
 })
 
 test('several files need an id, and a chat only sees its own', async () => {

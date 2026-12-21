@@ -181,16 +181,17 @@ export function officeTools(store: ArtifactStore, resourceThreadId: (threadId: s
       }
     ),
     tool(
-      safe(async ({ artifact_id, edits }, cfg) =>
-        change(taskOf(cfg), artifact_id, (doc) => [compact(editDeck(doc, edits))])
-      ),
+      safe(async ({ artifact_id, edits }, cfg) => {
+        const ws = workspaceOf(cfg)
+        return change(taskOf(cfg), artifact_id, (doc) => [compact(editDeck(doc, edits, (p) => inWorkspace(ws, p)))])
+      }),
       {
         name: 'pptx_edit',
         description:
           'Change a PowerPoint artifact with 1-32 structured edits, applied together or not at all. The deck lives in the app\'s artifact store, not as a file on disk in the workspace, so never use shell commands or unsandboxed access to find or edit it. Slides are numbered from 1, as the user sees them, and a number after a delete or insert shifts. Ops: ' +
           'replace_text {shape, text} (whole shape; \\n starts a paragraph); set_paragraphs {shape, paragraphs:[{runs:[{text}], bullet?}]}; find_replace {query, replacement, shape?, slide?, caseSensitive?}; ' +
           'add_slide {index?, layout?}; duplicate_slide {slide, after?}; delete_slide {slide}; move_slide {slide, index or after or before}; ' +
-          'add_text_box {slide, name, rect, text, style?}; add_shape {slide, name, rect, geometry, fill?}; add_image_file {slide, name, rect, path}; set_notes {slide, text}; ' +
+          'add_text_box {slide, name, rect, text, style?}; add_shape {slide, name, rect, geometry, fill?}; add_image_file {slide, name, rect, path} (a png/jpg/gif in the workspace); set_notes {slide, text}; ' +
           'add_comment {slide, author, text}; reply_comment {comment, author, text}; resolve_comment {comment, resolved?}; insert_table_row / delete_table_row / insert_table_column / delete_table_column {shape + row or column index, position, cells?}. ' +
           'Shape ids come from office_outline or office_read. Rectangles are in points (a slide is usually 720 x 405). Put a bullet list in one shape with set_paragraphs and bullet: true. add_slide makes an empty slide: add text boxes to it. For wording changes prefer office_replace.',
         schema: z.object({ artifact_id: idArg, edits: z.array(z.record(z.string(), z.unknown())).min(1).max(32) })

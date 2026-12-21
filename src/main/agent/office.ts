@@ -46,6 +46,16 @@ export interface NewOffice {
   sheets?: z.infer<typeof sheetSchema>[]
 }
 
+/** A workspace picture's bytes. `at` says where it was asked for, to start error messages with. */
+function readImage(resolveImage: (p: string) => string, path: string, at: string, maxBytes: number): { data: Buffer; mime: 'image/png' | 'image/jpeg' | 'image/gif' } {
+  const img = resolveImage(path)
+  const mime = /\.png$/i.test(img) ? 'image/png' : /\.jpe?g$/i.test(img) ? 'image/jpeg' : /\.gif$/i.test(img) ? 'image/gif' : null
+  if (!mime) throw new Error(`${at}: ${path} must be a png, jpg or gif picture.`)
+  if (!existsSync(img)) throw new Error(`${at}: no picture at ${path}.`)
+  if (statSync(img).size > maxBytes) throw new Error(`${path} is larger than ${Math.floor(maxBytes / 1_000_000)} MB.`)
+  return { data: readFileSync(img), mime }
+}
+
 /** The bytes of a new file, and problems the agent should fix. `resolveImage` maps a workspace path to a safe absolute one. */
 export async function createOffice(input: NewOffice, resolveImage: (p: string) => string): Promise<{ bytes: Uint8Array; warnings: string[] }> {
   if (input.format === 'xlsx') {
@@ -60,12 +70,7 @@ export async function createOffice(input: NewOffice, resolveImage: (p: string) =
     const { image, ...rest } = sl
     const spec: SlideSpec = { ...rest }
     if (image) {
-      const img = resolveImage(image)
-      const mime = /\.png$/i.test(img) ? 'image/png' : /\.jpe?g$/i.test(img) ? 'image/jpeg' : /\.gif$/i.test(img) ? 'image/gif' : null
-      if (!mime) throw new Error(`${at}: ${image} must be a png, jpg or gif picture.`)
-      if (!existsSync(img)) throw new Error(`${at}: no picture at ${image}.`)
-      if (statSync(img).size > 10_000_000) throw new Error(`${image} is larger than 10 MB.`)
-      spec.image = { data: readFileSync(img), mime }
+      spec.image = readImage(resolveImage, image, at, 10_000_000)
     }
     if (sl.chart?.series.some((x) => x.values.length !== sl.chart!.labels.length)) throw new Error(`${at}: every chart series needs one value per label (${sl.chart.labels.length}).`)
     return spec
@@ -252,14 +257,22 @@ export async function replaceText(doc: Doc, edits: Replacement[]): Promise<{ rep
 }
 
 /** Structured PowerPoint edits (slides, shapes, notes, tables, comments): the engine's own batch, applied together or not at all. */
-export function editDeck(doc: Doc, edits: unknown[]): unknown {
+export function editDeck(doc: Doc, edits: unknown[], resolveImage: (p: string) => string): unknown {
   if (doc.format !== 'pptx') throw new Error('pptx_edit works on PowerPoint files only.')
   const d = doc as PptxDoc
   // Slide numbers are what the agent sees; the engine wants ids.
-  const fixed = edits.map((e) => {
+  const fixed = edits.map((e, i) => {
     if (typeof e !== 'object' || e === null) return e
     const o = { ...(e as Record<string, unknown>) }
     for (const k of ['slide', 'after', 'before'] as const) if (typeof o[k] === 'number' && (k === 'slide' || o.op === 'move_slide' || o.op === 'duplicate_slide')) o[k] = slideId(d, o[k] as number)
+    // The engine takes picture bytes only; reading them from a path is ours to do.
+    if (o.op === 'add_image_file') {
+      const { path, ...shape } = o
+      if (typeof path !== 'string') throw new Error(`Edit ${i + 1}: add_image_file needs a path.`)
+      // 8 MiB is the engine's own limit on a picture.
+      const { data, mime } = readImage(resolveImage, path, `Edit ${i + 1}`, 8 * 1024 * 1024)
+      return { ...shape, op: 'add_image', contentType: mime, base64: data.toString('base64') }
+    }
     return o
   })
   return d.edit({ version: d.overview().version, edits: fixed as never })
