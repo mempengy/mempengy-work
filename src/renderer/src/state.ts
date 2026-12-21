@@ -2,6 +2,7 @@ import { signal } from '@preact/signals'
 import type { PermissionMode, ThreadMode } from '../../shared/events'
 import type { Channel, IpcInvoke, ModelEntry, ProjectInfo, ProjectPatch, ProviderAuthState, ProviderId, ProviderUsage, PublicSettings, SideChatInfo, SideChatSource, ThreadRow, WorkspaceTree } from '../../shared/ipc'
 import { DEFAULT_PERSONA } from '../../shared/ipc'
+import type { Actor } from '../../shared/actor'
 import { api } from './api'
 import { store } from '@/lib/store'
 import { ipcErrorMessage } from '@/lib/errors'
@@ -10,6 +11,8 @@ import { pruneNavThread, recordNav, replaceNav, resetNav, stepNav, type NavEntry
 export const settings = signal<PublicSettings | null>(null)
 /** What the assistant is called: the persona name from Settings. Use it wherever the UI speaks of the agent; "Mempengy" is the app. */
 export const personaName = () => settings.value?.profile.personaName || DEFAULT_PERSONA
+/** Who a change is by, as the window names it. A member's name comes with the huddle work (T1.12); until then it says Member. */
+export const actorName = (a: Actor) => (a === 'user' ? 'You' : a === 'persona' ? personaName() : 'Member')
 export const providerUsage = signal<Record<string, ProviderUsage>>({})
 export const usageLoading = signal<Record<string, boolean>>({})
 export const providerAuthStates = signal<Record<string, ProviderAuthState>>({})

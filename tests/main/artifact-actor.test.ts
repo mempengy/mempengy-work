@@ -1,0 +1,45 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { DatabaseSync } from 'node:sqlite'
+import { migrateDatabase } from '../../src/main/migrations'
+import { ArtifactStore } from '../../src/main/artifacts'
+import { CommentStore } from '../../src/main/comments'
+
+function setup() {
+  const db = new DatabaseSync(':memory:')
+  db.exec('PRAGMA foreign_keys = ON')
+  migrateDatabase(db)
+  db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run()
+  return { db, store: new ArtifactStore(db), comments: new CommentStore(db) }
+}
+
+test('a comment stored with the old author agent reads back as the persona', () => {
+  const { db, comments } = setup()
+  const doc = new ArtifactStore(db).create('t1', 'Plan', '# Plan\n\nText')
+  db.prepare("INSERT INTO comments (thread_id, doc_id, body, author, created_at) VALUES ('t1', ?, 'old', 'agent', 1)").run(doc.id)
+  assert.equal(comments.list('t1', doc.id)[0].author, 'persona')
+})
+
+test('a comment written by the user reads back as the user', () => {
+  const { comments, store } = setup()
+  const doc = store.create('t1', 'Plan', '# Plan\n\nText')
+  const c = comments.add('t1', doc.id, 'Text', 'hello', 'user')
+  assert.equal(c.author, 'user')
+  assert.equal(comments.list('t1', doc.id)[0].author, 'user')
+})
+
+test('a new artifact has actor persona', () => {
+  const { store } = setup()
+  const doc = store.create('t1', 'Plan', '# Plan')
+  assert.equal(doc.actor, 'persona')
+  assert.equal(store.get('t1', doc.id)!.actor, 'persona')
+})
+
+test('a version keeps the actor of the text it held', () => {
+  const { store } = setup()
+  const doc = store.create('t1', 'Plan', '# Plan\n\nOne')
+  store.write('t1', doc.id, undefined, '# Plan\n\nTwo')
+  const versions = store.versions('t1', doc.id)
+  assert.equal(versions.length, 1)
+  assert.equal(versions[0].actor, 'persona')
+})

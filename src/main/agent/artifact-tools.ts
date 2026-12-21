@@ -298,7 +298,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
       schema: z.object({})
     }),
     tool(safe(async ({ id, text }, cfg) => {
-      comments.reply(taskOf(cfg), id, text, 'agent')
+      comments.reply(taskOf(cfg), id, text, 'persona')
       return `Replied on comment #${id}.`
     }), {
       name: 'artifact_comment_reply',
@@ -317,7 +317,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
       const t = taskOf(cfg)
       const a = store.resolve(t, artifact_id)
       if (!a) return 'There is no artifact to comment on. Create one first.'
-      const c = comments.add(t, a.id, quote, text, 'agent')
+      const c = comments.add(t, a.id, quote, text, 'persona')
       return `Added comment #${c.id} on artifact #${a.id}.`
     }), {
       name: 'artifact_comment_add',

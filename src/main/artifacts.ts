@@ -3,6 +3,7 @@ import { and, asc, desc, eq, notInArray } from 'drizzle-orm'
 import { orm } from './migrations'
 import { artifactVersions, artifacts, comments } from './schema'
 import type { Artifact, ArtifactKind, ArtifactSummary, ArtifactVersion, OfficeFormat } from '../shared/ipc'
+import { toActor } from '../shared/actor'
 
 const KEEP_VERSIONS = 50
 /** Office files are whole copies, not text, so fewer are kept. */
@@ -19,12 +20,12 @@ const toKind = (k: unknown): ArtifactKind => (k === 'flow' || k === 'a2ui' || k 
 const toFormat = (f: unknown): OfficeFormat | undefined => (f === 'xlsx' || f === 'pptx' ? f : undefined)
 
 /** `bytes` stays out of this: the file travels on its own so listing and reading never haul megabytes around. */
-const toArtifact = (r: Pick<typeof artifacts.$inferSelect, 'id' | 'kind' | 'format' | 'title' | 'markdown' | 'version' | 'updatedAt'>): Artifact => {
+const toArtifact = (r: Pick<typeof artifacts.$inferSelect, 'id' | 'kind' | 'format' | 'title' | 'markdown' | 'version' | 'updatedAt' | 'actor'>): Artifact => {
   const kind = toKind(r.kind)
-  return { id: r.id, kind, title: r.title, markdown: r.markdown, version: r.version, updatedAt: r.updatedAt, ...(kind === 'office' ? { format: toFormat(r.format) } : {}) }
+  return { id: r.id, kind, title: r.title, markdown: r.markdown, version: r.version, updatedAt: r.updatedAt, actor: toActor(r.actor), ...(kind === 'office' ? { format: toFormat(r.format) } : {}) }
 }
 
-const META = { id: artifacts.id, threadId: artifacts.threadId, kind: artifacts.kind, format: artifacts.format, title: artifacts.title, markdown: artifacts.markdown, version: artifacts.version, updatedAt: artifacts.updatedAt, userEdited: artifacts.userEdited }
+const META = { id: artifacts.id, threadId: artifacts.threadId, kind: artifacts.kind, format: artifacts.format, title: artifacts.title, markdown: artifacts.markdown, version: artifacts.version, updatedAt: artifacts.updatedAt, userEdited: artifacts.userEdited, actor: artifacts.actor }
 
 const toBytes = (b: Uint8Array | null | undefined): Uint8Array | null => (b ? new Uint8Array(b.buffer, b.byteOffset, b.byteLength) : null)
 
@@ -209,7 +210,7 @@ export class ArtifactStore {
 
   versions(threadId: string, docId: number): ArtifactVersion[] {
     if (!this.get(threadId, docId)) return []
-    return this.orm.select({ id: artifactVersions.id, version: artifactVersions.version, title: artifactVersions.title, at: artifactVersions.at }).from(artifactVersions).where(eq(artifactVersions.docId, docId)).orderBy(desc(artifactVersions.id)).all()
+    return this.orm.select({ id: artifactVersions.id, version: artifactVersions.version, title: artifactVersions.title, at: artifactVersions.at, actor: artifactVersions.actor }).from(artifactVersions).where(eq(artifactVersions.docId, docId)).orderBy(desc(artifactVersions.id)).all().map((v) => ({ ...v, actor: toActor(v.actor) }))
   }
 
   /** Restoring is itself a write, so it can be undone. */
@@ -239,7 +240,7 @@ export class ArtifactStore {
 
   private snapshot(a: Artifact) {
     const bytes = a.kind === 'office' ? this.orm.select({ bytes: artifacts.bytes }).from(artifacts).where(eq(artifacts.id, a.id)).get()?.bytes ?? null : null
-    this.orm.insert(artifactVersions).values({ docId: a.id, version: a.version, title: a.title, markdown: a.markdown, bytes, at: Date.now() }).run()
+    this.orm.insert(artifactVersions).values({ docId: a.id, version: a.version, title: a.title, markdown: a.markdown, bytes, at: Date.now(), actor: a.actor }).run()
     const keep = this.orm.select({ id: artifactVersions.id }).from(artifactVersions).where(eq(artifactVersions.docId, a.id)).orderBy(desc(artifactVersions.id)).limit(a.kind === 'office' ? KEEP_OFFICE_VERSIONS : KEEP_VERSIONS)
     this.orm.delete(artifactVersions).where(and(eq(artifactVersions.docId, a.id), notInArray(artifactVersions.id, keep))).run()
   }

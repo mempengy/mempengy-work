@@ -65,7 +65,7 @@ async function main() {
   const doc = artifacts.create(src.id, 'Brief', '# Brief\n\nVersion 1')
   artifacts.write(src.id, doc.id, 'Brief', '# Brief\n\nVersion 2')
   const cRoot = comments.add(src.id, doc.id, 'Version 2', 'Tighten this', 'user')
-  comments.reply(src.id, cRoot.id, 'Will do', 'agent')
+  comments.reply(src.id, cRoot.id, 'Will do', 'persona')
 
   // Verify userRow lookups
   assert.equal(threads.userRow(src.id, 0)?.text, 'First question')
