@@ -343,6 +343,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
               actionsFor={id ?? undefined}
               onRewind={id ? handleRewind : undefined}
               onFork={id ? handleFork : undefined}
+              scrollRef={scroller}
             />
             {st.status === 'stopped' && (
               <div class="enter flex items-center gap-2 text-xs text-muted-foreground">

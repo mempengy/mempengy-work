@@ -1,6 +1,8 @@
+import { useVirtualizer } from '@tanstack/react-virtual'
+import type { RefObject } from 'preact'
 import { memo } from 'preact/compat'
 import { useMemo } from 'preact/hooks'
-import { groupBlocks } from '@/groups'
+import { groupBlocks, type Item } from '@/groups'
 import type { Block, Status, TState } from '../../../../shared/transcript'
 import { assertNever } from '../../../../shared/assert-never'
 import { A2UISurfaceView } from '../A2UISurfaceView'
@@ -67,11 +69,50 @@ interface BlocksProps {
   threadId?: string
   /** The chat whose responses get the hover row (fork, side chat). Defaults to `threadId`. */
   actionsFor?: string
+  /** Scroll container element; enables virtualization once the transcript reaches the threshold. */
+  scrollRef?: RefObject<HTMLElement | null>
 }
 
-export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threadId, actionsFor = threadId }: BlocksProps) {
+interface PreparedRow {
+  key: number
+  it: Item
+  userIdx: number
+  sideChatIndex: number | undefined
+  sideChatLabel: string
+}
+
+const VIRTUALIZE_THRESHOLD = 40
+const ITEM_GAP = 12 // matches gap-3
+
+const estimateRowHeight = (it: Item): number => {
+  if (it.kind === 'group') return 36
+  switch (it.b.kind) {
+    case 'user':
+      return 64
+    case 'text':
+      return Math.min(480, Math.max(48, Math.ceil(it.b.text.length / 72) * 24))
+    case 'tool':
+    case 'thought':
+    case 'model_change':
+    case 'compacted':
+      return 36
+    case 'changes':
+      return 120
+    case 'plan':
+    case 'approval':
+    case 'ask':
+    case 'error':
+      return 140
+    case 'a2ui':
+      return 220
+    default:
+      return assertNever(it.b)
+  }
+}
+
+export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threadId, actionsFor = threadId, scrollRef }: BlocksProps) {
   const busy = status === 'running' || status === 'approval'
-  const { lastPlanId, userTotal, turnEnds, grouped } = useMemo(() => {
+  const { lastPlanId, turnEnds, rows } = useMemo(() => {
     let planId: number | undefined
     let users = 0
     const ends = new Map<number, { text: string; at?: number }>()
@@ -89,39 +130,90 @@ export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threa
       } else if (b.kind === 'text') texts.push(b)
     }
     flush()
-    return { lastPlanId: planId, userTotal: users, turnEnds: ends, grouped: groupBlocks(st.blocks) }
+    const grouped = groupBlocks(st.blocks)
+    let userIdx = -1
+    const prepared: PreparedRow[] = []
+    for (const it of grouped) {
+      if (it.kind === 'block' && it.b.kind === 'approval' && it.b.status === 'approved') continue
+      const sideChatIndex = userIdx >= 0 && userIdx < users - 1 ? userIdx + 1 : undefined
+      const sideChatLabel = sideChatIndex === undefined ? 'Chat history' : `Assistant response ${sideChatIndex}`
+      if (it.kind === 'block' && it.b.kind === 'user') userIdx++
+      prepared.push({
+        key: it.kind === 'group' ? it.id : it.b.id,
+        it,
+        userIdx,
+        sideChatIndex,
+        sideChatLabel
+      })
+    }
+    return { lastPlanId: planId, turnEnds: ends, rows: prepared }
   }, [st.blocks])
-  let userIdx = -1
-  return (
-    <>
-      {grouped.map((it, idx) => {
-        const sideChatIndex = userIdx >= 0 && userIdx < userTotal - 1 ? userIdx + 1 : undefined
-        const sideChatLabel = sideChatIndex === undefined ? 'Chat history' : `Assistant response ${sideChatIndex}`
-        if (it.kind === 'group') {
-          const active = idx === grouped.length - 1 && status === 'running'
+
+  const virtualize = !!scrollRef && rows.length >= VIRTUALIZE_THRESHOLD
+  const virtualizer = useVirtualizer({
+    count: virtualize ? rows.length : 0,
+    getScrollElement: () => scrollRef?.current ?? null,
+    getItemKey: (i) => rows[i].key,
+    estimateSize: (i) => estimateRowHeight(rows[i].it),
+    gap: ITEM_GAP,
+    overscan: 8
+  })
+
+  const renderRow = (row: PreparedRow, idx: number) => {
+    const { it, userIdx, sideChatIndex, sideChatLabel } = row
+    if (it.kind === 'group') {
+      const active = idx === rows.length - 1 && status === 'running'
+      return <ActivityGroup items={it.items} active={active} threadId={threadId} />
+    }
+    const b = it.b
+    if (b.kind === 'user') {
+      return <UserMsg key={row.key} id={b.id} text={b.text} attachments={b.attachments} at={b.at} busy={busy} sideChatIndex={userIdx} onRewind={onRewind ? () => onRewind(userIdx) : undefined} onFork={onFork ? () => onFork(userIdx, b.text) : undefined} />
+    }
+    const end = b.kind === 'text' ? turnEnds.get(b.id) : undefined
+    const turn = userIdx + 1
+    const actions: ResponseActions | undefined = end && actionsFor ? {
+      ...end,
+      busy,
+      onFork: () => void forkThread(actionsFor, sideChatIndex),
+      onSideChat: () => void createSideChat(actionsFor, { type: 'chat', label: `Assistant response ${turn}`, quote: end.text }, sideChatIndex)
+    } : undefined
+    return <BlockContent b={b} status={status} livePlan={b.id === lastPlanId} threadId={threadId} sideChatIndex={sideChatIndex} actions={actions} />
+  }
+
+  if (virtualize) {
+    return (
+      <div class="relative w-full" style={{ height: `${virtualizer.getTotalSize()}px` }}>
+        {virtualizer.getVirtualItems().map((vRow) => {
+          const row = rows[vRow.index]
           return (
-            <div key={it.id} class="contents" data-side-chat-index={sideChatIndex} data-side-chat-label={sideChatLabel}>
-              <ActivityGroup items={it.items} active={active} threadId={threadId} />
+            <div
+              key={row.key}
+              data-index={vRow.index}
+              ref={virtualizer.measureElement}
+              class="absolute inset-x-0 top-0"
+              style={{ transform: `translateY(${vRow.start}px)` }}
+              data-side-chat-index={row.sideChatIndex}
+              data-side-chat-label={row.sideChatLabel}
+            >
+              {renderRow(row, vRow.index)}
             </div>
           )
-        }
-        const b = it.b
-        if (b.kind === 'approval' && b.status === 'approved') return null
-        if (b.kind === 'user') {
-          const idx = ++userIdx
-          return <UserMsg key={b.id} id={b.id} text={b.text} attachments={b.attachments} at={b.at} busy={busy} sideChatIndex={idx} onRewind={onRewind ? () => onRewind(idx) : undefined} onFork={onFork ? () => onFork(idx, b.text) : undefined} />
-        }
-        const end = b.kind === 'text' ? turnEnds.get(b.id) : undefined
-        const turn = userIdx + 1
-        const actions: ResponseActions | undefined = end && actionsFor ? {
-          ...end,
-          busy,
-          onFork: () => void forkThread(actionsFor, sideChatIndex),
-          onSideChat: () => void createSideChat(actionsFor, { type: 'chat', label: `Assistant response ${turn}`, quote: end.text }, sideChatIndex)
-        } : undefined
-        const content = <BlockContent b={b} status={status} livePlan={b.id === lastPlanId} threadId={threadId} sideChatIndex={sideChatIndex} actions={actions} />
-        return <div key={b.id} class="contents" data-side-chat-index={sideChatIndex} data-side-chat-label={sideChatLabel}>{content}</div>
-      })}
+        })}
+      </div>
+    )
+  }
+
+  return (
+    <>
+      {rows.map((row, idx) => (
+        row.it.kind === 'block' && row.it.b.kind === 'user' ? (
+          renderRow(row, idx)
+        ) : (
+          <div key={row.key} class="contents" data-side-chat-index={row.sideChatIndex} data-side-chat-label={row.sideChatLabel}>
+            {renderRow(row, idx)}
+          </div>
+        )
+      ))}
     </>
   )
 })
