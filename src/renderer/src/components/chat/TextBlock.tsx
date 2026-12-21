@@ -5,6 +5,7 @@ import { Tip } from '../ui/tooltip'
 import { Button } from '../ui/button'
 import { useEnter } from './enter'
 import { CopyButton, MsgTime } from './msg-actions'
+import { PersonaHeader } from '../huddle/HuddleMessages'
 
 /** What the hover row under the last text of a turn needs. */
 export interface ResponseActions {
@@ -20,6 +21,7 @@ export function TextBlock({ b, sideChatIndex, actions }: { b: Extract<Block, { k
   return (
     <div class={useEnter(b.id)} data-side-chat-index={sideChatIndex} data-side-chat-label={sideChatIndex === undefined ? 'Chat history' : `Assistant response ${sideChatIndex}`}>
       <div class={actions && !b.streaming ? 'group/resp' : undefined}>
+        {b.inHuddle && <PersonaHeader />}
         <Markdown text={b.text} streaming={b.streaming} />
         {actions && !actions.busy && !b.streaming && (
           <div class="mt-1 flex translate-y-0.5 items-center gap-0.5 opacity-0 transition-[opacity,transform] duration-200 ease-[var(--ease)] group-hover/resp:translate-y-0 group-hover/resp:opacity-100 focus-within:translate-y-0 focus-within:opacity-100">

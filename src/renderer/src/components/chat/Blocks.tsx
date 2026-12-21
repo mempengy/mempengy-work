@@ -12,6 +12,7 @@ import { AskSummary } from './ask'
 import { ApprovalCard } from './approval'
 import { UserMsg } from './UserMsg'
 import { TextBlock } from './TextBlock'
+import { HuddleMarker, HuddleMessage } from '../huddle/HuddleMessages'
 import { ModelChange } from './ModelChange'
 import { PlanCard } from './PlanCard'
 import { ThoughtBlock } from './ThoughtBlock'
@@ -36,6 +37,10 @@ function BlockContent({ b, status, livePlan, threadId, sideChatIndex, actions }:
   switch (b.kind) {
     case 'text':
       return <TextBlock b={b} sideChatIndex={sideChatIndex} actions={actions} />
+    case 'huddle_post':
+      return <HuddleMessage b={b} />
+    case 'huddle_marker':
+      return <HuddleMarker b={b} />
     case 'model_change':
       return <ModelChange b={b} />
     case 'tool':
@@ -98,7 +103,10 @@ const estimateRowHeight = (it: Item): number => {
     case 'thought':
     case 'model_change':
     case 'compacted':
+    case 'huddle_marker':
       return 36
+    case 'huddle_post':
+      return 64
     case 'changes':
       return 120
     case 'plan':
