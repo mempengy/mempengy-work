@@ -197,7 +197,7 @@ export function ToolCard({ b, threadId }: { b: Extract<Block, { kind: 'tool' }>;
       {htmlCard && <HtmlLinkCard htmlId={htmlCard.id} title={htmlCard.title} className="mt-1.5" />}
       <Collapse open={open && hasBody}>
         {shell ? (
-          <div class="ml-[11px] mt-1.5 max-h-80 select-text overflow-auto rounded-md border border-white/10 bg-[oklch(0.20_0.008_255)] px-3.5 py-2.5 font-mono text-xs leading-5 text-zinc-200 shadow-card">
+          <div class="ml-[11px] mt-1.5 max-h-80 select-text overflow-auto rounded-md border border-white/10 bg-[oklch(0.20_0.006_60)] px-3.5 py-2.5 font-mono text-xs leading-5 text-zinc-200 shadow-card">
             {input && (
               <pre class="whitespace-pre-wrap text-zinc-100">
                 <span class="select-none text-emerald-400">$ </span>

@@ -26,7 +26,7 @@ const MAX_TITLES = 8
 const Snippet = memo(function Snippet({ text }: { text: string }) {
   return (
     <>
-      {splitSnippet(text).map((p, i) => (p.hit ? <mark key={i} class="rounded-[3px] bg-transparent font-semibold text-foreground">{p.text}</mark> : <span key={i}>{p.text}</span>))}
+      {splitSnippet(text).map((p, i) => (p.hit ? <mark key={i} class="rounded-[3px] bg-primary/15 px-0.5 font-semibold text-foreground">{p.text}</mark> : <span key={i}>{p.text}</span>))}
     </>
   )
 })
@@ -119,14 +119,14 @@ export function SearchDialog() {
   return (
     <D.Root open={open} onOpenChange={(o) => (searchOpen.value = o)}>
       <D.Portal>
-        <D.Overlay class="fixed inset-0 z-40 bg-black/30 backdrop-blur-[2px] data-[state=open]:animate-[fade-in_0.15s_var(--ease)]" />
+        <D.Overlay class="fixed inset-0 z-40 bg-black/35 backdrop-blur-[2px] data-[state=open]:animate-[fade-in_0.16s_var(--ease)] data-[state=closed]:animate-[fade-out_0.12s_ease-in]" />
         <D.Content
           aria-describedby={undefined}
-          class="fixed left-1/2 top-[16vh] z-50 flex max-h-[min(520px,70vh)] w-[640px] max-w-[92vw] -translate-x-1/2 flex-col overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-2xl outline-none data-[state=open]:animate-[fade-up_0.22s_var(--ease)]"
+          class="fixed left-1/2 top-[16vh] z-50 flex max-h-[min(520px,70vh)] w-[640px] max-w-[92vw] -translate-x-1/2 flex-col overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-popover outline-none data-[state=open]:animate-[dialog-in_0.18s_var(--ease)] data-[state=closed]:animate-[dialog-out_0.12s_ease-in]"
         >
           <D.Title class="sr-only">Search</D.Title>
           <div class="flex items-center gap-3 border-b px-4">
-            <Search size={17} class="shrink-0 text-muted-foreground" />
+            <Search size={17} class={cn('shrink-0 transition-colors', query.trim() ? 'text-primary' : 'text-muted-foreground')} />
             <input
               autoFocus
               role="combobox"
@@ -153,11 +153,11 @@ export function SearchDialog() {
                     id={`sr-${i}`}
                     role="option"
                     aria-selected={i === cursor}
-                    class={cn('flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-[14px]', i === cursor ? 'bg-accent text-foreground' : 'text-foreground/90')}
+                    class={cn('flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-[14px] transition-colors', i === cursor ? 'bg-accent text-foreground' : 'text-foreground/90')}
                     onMouseMove={() => i !== cursor && setCursor(i)}
                     onClick={r.run}
                   >
-                    <span class="shrink-0 text-muted-foreground">{r.icon}</span>
+                    <span class={cn('shrink-0 transition-colors', i === cursor ? 'text-primary' : 'text-muted-foreground')}>{r.icon}</span>
                     <div class="min-w-0 flex-1">
                       <div class="truncate">{r.label}</div>
                       {r.snippet && <div class="truncate text-[12px] text-muted-foreground"><Snippet text={r.snippet} /></div>}

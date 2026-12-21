@@ -49,7 +49,7 @@ export function SettingsDialog() {
                 {TABS.map((t, i) => (
                   <Fragment key={t.id}>
                     {(i === 0 || TABS[i - 1].group !== t.group) && <div class={cn('px-2.5 pb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground/80', i > 0 && 'pt-3')}>{t.group}</div>}
-                    <T.Trigger value={t.id} class="flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[13px] text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[state=active]:bg-accent data-[state=active]:font-medium data-[state=active]:text-foreground">
+                    <T.Trigger value={t.id} class="relative flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[13px] text-muted-foreground outline-none transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring data-[state=active]:bg-card data-[state=active]:font-medium data-[state=active]:text-foreground data-[state=active]:shadow-card dark:data-[state=active]:bg-accent dark:data-[state=active]:shadow-none [&>svg]:opacity-75 data-[state=active]:[&>svg]:text-primary data-[state=active]:[&>svg]:opacity-100">
                       <t.icon size={15} />
                       {t.label}
                     </T.Trigger>
@@ -80,12 +80,12 @@ export function SettingsDialog() {
                     </button>
                   </div>
                 )}
-                <T.Content value="providers" class="outline-none"><Providers /></T.Content>
-                <T.Content value="models" class="outline-none"><Models /></T.Content>
-                <T.Content value="memory" class="outline-none"><Memory /></T.Content>
-                <T.Content value="profile" class="outline-none"><ProfileTab /></T.Content>
-                <T.Content value="instructions" class="outline-none"><Instructions /></T.Content>
-                <T.Content value="advanced" class="outline-none"><Advanced /></T.Content>
+                <T.Content value="providers" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]"><Providers /></T.Content>
+                <T.Content value="models" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]"><Models /></T.Content>
+                <T.Content value="memory" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]"><Memory /></T.Content>
+                <T.Content value="profile" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]"><ProfileTab /></T.Content>
+                <T.Content value="instructions" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]"><Instructions /></T.Content>
+                <T.Content value="advanced" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]"><Advanced /></T.Content>
               </div>
             </div>
           </T.Root>
