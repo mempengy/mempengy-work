@@ -11,6 +11,7 @@ import { markSeen } from '@/docs'
 import { draft, stateOf } from '@/agent'
 import { PENDING, fillSection, pendingCount } from '../../../shared/outline'
 import { diffBlocks } from '../../../shared/block-merge'
+import { Sparkles } from 'lucide-preact'
 import { AGENT, MARK_MS } from './office/types'
 import { flowLinkMarker, parseFlowLink } from '../../../shared/flow'
 import { cn } from '@/lib/utils'
@@ -560,7 +561,8 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
           {spots.map((s) => (
             <div key={s.id} class="enter-soft pointer-events-none absolute border-l-2" style={{ top: s.top, left: s.left - 8, width: s.width + 8, height: s.height, borderColor: AGENT.color, background: `${AGENT.color}12` }}>
               {s.first && (
-                <span class="absolute right-0 top-0 -translate-y-1/2 rounded px-1.5 text-[10px] font-medium leading-4 text-white" style={{ background: AGENT.color }}>
+                <span class="absolute right-0 top-0 flex -translate-y-1/2 items-center gap-0.5 rounded px-1.5 text-[10px] font-medium leading-4 text-white" style={{ background: AGENT.color }}>
+                  <Sparkles size={9} aria-hidden />
                   {AGENT.name}
                 </span>
               )}
@@ -570,10 +572,11 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
       </div>
       {has && away && (
         <button
-          class="enter-soft absolute left-1/2 z-10 -translate-x-1/2 rounded-full px-3 py-1 text-[11px] font-medium text-white shadow-sm"
+          class="enter-soft absolute left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-full px-3 py-1 text-[11px] font-medium text-white shadow-sm"
           style={{ background: AGENT.color, ...(away.below ? { bottom: 8 } : { top: 36 }) }}
           onClick={() => body.current?.querySelector<HTMLElement>(`[data-id="${away.id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })}
         >
+          <Sparkles size={11} aria-hidden />
           {AGENT.name} edited {away.below ? 'below ↓' : 'above ↑'}
         </button>
       )}

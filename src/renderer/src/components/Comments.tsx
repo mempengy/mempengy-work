@@ -268,7 +268,7 @@ export function CommentsPanel({ id, doc, root, onJump, empty = 'Select text in t
               {[t, ...replies].map((c) => (
                 <div key={c.id} class="mb-1.5">
                   <div class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                    <span class={cn('font-medium', c.author === 'agent' ? 'text-primary' : 'text-foreground')}>{c.author === 'agent' ? personaName() : 'You'}</span>
+                    <span class={cn('flex items-center gap-1 font-medium', c.author === 'agent' ? 'text-primary' : 'text-foreground')}>{c.author === 'agent' && <Sparkles size={11} aria-hidden />}{c.author === 'agent' ? personaName() : 'You'}</span>
                     <span>{when(c.createdAt)}</span>
                   </div>
                   <div class="select-text whitespace-pre-wrap text-[13px]">{c.body}</div>
