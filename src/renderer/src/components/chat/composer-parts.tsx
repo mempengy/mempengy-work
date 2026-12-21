@@ -111,11 +111,11 @@ export function PermissionPicker() {
   )
 }
 
-export function Setup() {
+export function Setup({ class: cls }: { class?: string } = {}) {
   const s = settings.value
   if (!s || s.models.length > 0) return null
   return (
-    <div class="enter mx-auto mb-2.5 flex max-w-3xl flex-wrap items-center gap-2.5 rounded-2xl border bg-muted/50 px-3.5 py-2 text-[13px]">
+    <div class={cn('enter mx-auto mb-2.5 flex max-w-3xl flex-wrap items-center gap-2.5 rounded-xl border border-primary/20 bg-primary/[0.04] px-3.5 py-2 text-[13px]', cls)}>
       <Info size={14} class="shrink-0 text-primary" />
       <span class="flex-1 text-muted-foreground">Mempengy needs a model to think with. Connect a provider to start.</span>
       <Button size="sm" variant="outline" class="rounded-lg shadow-card" onClick={() => ((settingsTab.value = 'providers'), (settingsOpen.value = true))}>

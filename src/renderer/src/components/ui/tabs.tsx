@@ -8,7 +8,7 @@ export function TabsList({ class: cls, className, ...props }: any) {
 }
 
 export function TabsTrigger({ class: cls, className, ...props }: any) {
-  return <T.Trigger {...props} className={cn('inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md px-3 py-1 text-[13px] font-medium ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm', cls, className)} />
+  return <T.Trigger {...props} className={cn('inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md px-3 py-1 text-[13px] font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-card', cls, className)} />
 }
 
 export function TabsContent({ class: cls, className, ...props }: any) {

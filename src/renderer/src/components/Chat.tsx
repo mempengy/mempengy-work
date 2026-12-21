@@ -1,9 +1,9 @@
-import { ArrowDown, ArrowUp, Check, ChevronDown, FileText, Folder, FolderPlus, Search, Terminal, GitFork, ListPlus, Paperclip, PanelLeft, PanelRight, Square, X } from 'lucide-preact'
+import { ArrowDown, ArrowUp, Check, ChevronDown, FileText, Folder, FolderPlus, ListTodo, Search, Terminal, GitFork, ListPlus, Paperclip, PanelLeft, PanelRight, Square, X } from 'lucide-preact'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { addFiles, pending, releasePending, removePending } from '@/attachments'
 import { clearQuotes, quotes, removeQuote, splitQuotes, withQuotes } from '@/quotes'
 import { clearQueued, forkThread, queueMessage, queueOf, resumeQueue, rewindTo, sendMessage, stateOf, states, stopRun, unqueue } from '@/agent'
-import { activeId, activeProject, activeWorkspaceId, addCodeProjectFromFolder, appMode, baseName, draftFolderPath, draftText, moveThread, notice, selectThread, setDraftProject, setDraftText, threads, workspaceTree } from '@/state'
+import { activeId, activeProject, activeWorkspaceId, addCodeProjectFromFolder, appMode, baseName, draftFolderPath, draftText, moveThread, notice, selectThread, setDraftProject, setDraftText, settings, threads, workspaceTree } from '@/state'
 import { lastUserAt, pendingApproval, shouldShowInitialThinking, type Block } from '../../../shared/transcript'
 import type { RewindPreview } from '../../../shared/ipc'
 import { cn } from '@/lib/utils'
@@ -30,28 +30,64 @@ interface Command {
   hint: string
 }
 
-const SUGGESTIONS: Record<ThreadMode, { icon: typeof Search; label: string; text: string }[]> = {
+const SUGGESTIONS: Record<ThreadMode, { icon: typeof Search; label: string; hint: string; text: string }[]> = {
   work: [
-    { icon: Search, label: 'Research a topic', text: 'Research the topic and write a short brief with sources: ' },
-    { icon: FileText, label: 'Write a document', text: 'Write a document about ' }
+    { icon: Search, label: 'Research a topic', hint: 'Gather sources into a crisp brief', text: 'Research the topic and write a short brief with sources: ' },
+    { icon: FileText, label: 'Write a document', hint: 'Draft, structure, or polish copy', text: 'Write a document about ' },
+    { icon: ListTodo, label: 'Summarize notes', hint: 'Turn raw notes into clear actions', text: 'Summarize these notes into key takeaways and next steps:\n\n' }
   ],
   code: [
-    { icon: Search, label: 'Explain this project', text: 'Look through this project and explain how it is structured.' },
-    { icon: Terminal, label: 'Fix a bug', text: 'Find and fix the bug: ' },
-    { icon: FileText, label: 'Write tests', text: 'Write tests for ' }
+    { icon: Search, label: 'Explain this project', hint: 'Map the architecture and key files', text: 'Look through this project and explain how it is structured.' },
+    { icon: Terminal, label: 'Fix a bug', hint: 'Track down and patch an issue', text: 'Find and fix the bug: ' },
+    { icon: FileText, label: 'Write tests', hint: 'Add coverage for a module or fix', text: 'Write tests for ' }
   ]
+}
+
+const GREETINGS: Record<ThreadMode, ((name?: string) => string)[]> = {
+  work: [
+    (n) => (n ? `Ready when you are, ${n}` : 'Ready when you are'),
+    (n) => (n ? `What’s on your mind, ${n}?` : 'What’s on your mind?'),
+    (n) => (n ? `Where should we start, ${n}?` : 'Where should we start?'),
+    () => 'What are we tackling today?',
+    () => 'Let’s make something good',
+    () => 'What shall we figure out?',
+    () => 'Fresh canvas, fresh start',
+    () => 'Let’s break the ice'
+  ],
+  code: [
+    (n) => (n ? `Ready when you are, ${n}` : 'Ready when you are'),
+    (n) => (n ? `Ready to dive in, ${n}?` : 'Ready to dive in?'),
+    () => 'What are we shipping today?',
+    () => 'Let’s build something',
+    () => 'What’s next in the codebase?',
+    () => 'Let’s untangle something',
+    () => 'What needs fixing or building?',
+    () => 'Fresh ice, clean slate'
+  ]
+}
+
+function pickGreeting(mode: ThreadMode, name?: string) {
+  const pool = GREETINGS[mode]
+  const pick = pool[Math.floor(Math.random() * pool.length)]
+  return pick(name?.trim() || undefined)
 }
 
 const COMMANDS: Command[] = [{ name: '/compact', hint: 'Summarize earlier messages now to free up space' }]
 
-function MempengyMark({ size = 24 }: { size?: number }) {
+function MempengyMark({ size = 56, hop = false }: { size?: number; hop?: boolean }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden>
-      <path d="M9.5 26.2C6.5 23.2 6.8 16.2 9.8 11.6C11.8 8.4 14.2 5.6 17.8 5.6C21 5.6 22.8 7.6 22.8 10.2C22.8 12 22 13 23.2 15.2C25.2 18.8 25.2 23.2 22.4 26.2" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
-      <path d="M13.5 14.5C11.2 17.2 11.6 21.2 14.8 23" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-      <path d="M8.8 26.2H23.2" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-      <path d="M22.5 8.8L27.4 10.2L22.5 11.7Z" fill="var(--primary)" />
-      <circle cx="19.2" cy="9.3" r="1.3" fill="currentColor" />
+    <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden class={cn('overflow-visible', hop && 'animate-[pengy-hop_0.44s_var(--ease)]')}>
+      <path d="M9.5 26.2C6.5 23.2 6.8 16.2 9.8 11.6C11.8 8.4 14.2 5.6 17.8 5.6C21 5.6 22.8 7.6 22.8 10.2C22.8 12 22 13 23.2 15.2C25.2 18.8 25.2 23.2 22.4 26.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+      <path
+        d="M13.5 14.5C11.2 17.2 11.6 21.2 14.8 23"
+        stroke="currentColor"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        class={cn('origin-[13.5px_14.5px] transition-transform duration-300 ease-[var(--ease-spring)] group-hover/pengy:-rotate-12', hop && 'animate-[pengy-wing_0.44s_var(--ease)]')}
+      />
+      <path d="M8.8 26.2H23.2" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
+      <path d="M22.5 8.8L27.4 10.2L22.5 11.7Z" fill="var(--primary)" class="origin-[22.5px_10.2px] transition-transform duration-200 ease-[var(--ease-spring)] group-hover/pengy:scale-110" />
+      <circle cx="19.2" cy="9.3" r="1.25" fill="currentColor" class="origin-[19.2px_9.3px] animate-[pengy-blink_5.5s_ease-in-out_infinite]" />
     </svg>
   )
 }
@@ -73,6 +109,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
   const input = useRef<HTMLTextAreaElement>(null)
   const picker = useRef<HTMLInputElement>(null)
   const [over, setOver] = useState(false)
+  const [hop, setHop] = useState(0)
   const curThread = threads.value.find((t) => t.id === id)
   const parentThread = curThread?.parentId ? threads.value.find((t) => t.id === curThread.parentId) : undefined
   const title = curThread?.title ?? 'New chat'
@@ -195,6 +232,179 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
     })
   }, [id])
 
+  const empty = st.blocks.length === 0
+  const userName = settings.value?.profile.userName
+  const welcomeLine = useMemo(() => pickGreeting(appMode.value, userName), [id, appMode.value, userName])
+
+  const composer = (
+    <div
+      data-attach-zone
+      class={cn('@container relative mx-auto w-full rounded-2xl border bg-card shadow-composer transition-[border-color,box-shadow] duration-200 focus-within:border-primary/40 focus-within:shadow-[var(--shadow-composer),0_0_0_3px_color-mix(in_oklch,var(--primary)_10%,transparent)] dark:focus-within:border-primary/45 dark:focus-within:shadow-[var(--shadow-composer),0_0_0_3px_color-mix(in_oklch,var(--primary)_14%,transparent)]', empty ? 'max-w-2xl' : 'max-w-3xl', over && 'border-primary ring-2 ring-primary/30')}
+      onDragOver={(e) => {
+        if (!e.dataTransfer?.types.includes('Files')) return
+        e.preventDefault()
+        setOver(true)
+      }}
+      onDragLeave={(e) => {
+        if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) setOver(false)
+      }}
+      onDrop={(e) => {
+        if (!e.dataTransfer?.files.length) return
+        e.preventDefault()
+        setOver(false)
+        void addFiles([...e.dataTransfer.files])
+      }}
+    >
+      {over && <div class="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-2xl bg-card/90 text-[13px] font-medium text-primary">Drop it here to attach</div>}
+      {queue.items.length > 0 && (
+        <div class="space-y-1 border-b px-3 py-2">
+          <div class="flex items-center gap-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+            <span>{queue.paused ? `Queue paused · ${queue.items.length}` : `Queued · ${queue.items.length}`}</span>
+            <span class="ml-auto flex gap-1 normal-case tracking-normal">
+              {queue.paused && <button class="rounded-md px-1.5 py-0.5 text-primary hover:bg-primary/10" onClick={resumeQueue}>Resume</button>}
+              <button class="rounded-md px-1.5 py-0.5 hover:bg-accent" onClick={clearQueued}>Clear</button>
+            </span>
+          </div>
+          {queue.items.map((m, i) => (
+            <div key={m.id} class="enter-soft flex items-center gap-2 rounded-md bg-muted/60 py-1 pl-2.5 pr-1 text-xs">
+              <span class="w-3 shrink-0 text-muted-foreground">{i + 1}</span>
+              <span class="min-w-0 flex-1 truncate">{m.text || m.attachments.map((a) => a.name).join(', ')}</span>
+              {m.attachments.length > 0 && m.text && <span class="shrink-0 text-muted-foreground">+{m.attachments.length} file{m.attachments.length > 1 ? 's' : ''}</span>}
+              <Button variant="ghost" size="icon-xs" class="text-foreground shrink-0" aria-label="Remove from queue" onClick={() => void unqueue(m.id)}>
+                <X size={12} />
+              </Button>
+            </div>
+          ))}
+        </div>
+      )}
+      {pending.value.length > 0 && (
+        <div class="flex flex-wrap gap-1.5 px-3 pt-3">
+          {pending.value.map((p) => (
+            <AttachChip key={p.att.id} a={p.att} preview={p.preview} onRemove={() => removePending(p.att.id)} />
+          ))}
+        </div>
+      )}
+      {quotes.value.length > 0 && (
+        <div class="flex flex-col gap-1.5 px-3 pt-3">
+          {quotes.value.map((q, i) => (
+            <div key={q.text + i} class="enter-soft group/q flex items-start gap-2 rounded-md border-l-2 border-primary/50 bg-muted/60 py-1.5 pl-2.5 pr-1.5 text-xs text-muted-foreground">
+              <div class="min-w-0 flex-1">
+                {q.from && <div class="mb-0.5 text-[11px] font-medium uppercase tracking-wide opacity-70">{q.from}</div>}
+                <div class="line-clamp-2 whitespace-pre-wrap">{q.text}</div>
+              </div>
+              <Button variant="ghost" size="icon-xs" class="text-foreground shrink-0" aria-label="Remove quote" onClick={() => removeQuote(i)}>
+                <X size={12} />
+              </Button>
+            </div>
+          ))}
+        </div>
+      )}
+      {menuOpen && (
+        <div role="listbox" class="enter-soft absolute inset-x-0 bottom-full mb-2 overflow-hidden rounded-lg border bg-popover p-1.5 shadow-popover">
+          {matches.map((c, i) => (
+            <button
+              key={c.name}
+              role="option"
+              aria-selected={i === pick}
+              class={cn('flex w-full items-baseline gap-3 rounded-sm px-3 py-2 text-left text-[13px] transition-colors', i === pick ? 'bg-accent' : 'hover:bg-accent/60')}
+              onMouseEnter={() => setPick(i)}
+              onMouseDown={(e) => {
+                e.preventDefault()
+                runCommand(c)
+              }}
+            >
+              <span class="font-medium">{c.name}</span>
+              <span class="text-muted-foreground">{c.hint}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      <textarea
+        ref={input}
+        rows={1}
+        value={draft}
+        placeholder={blocked ? (asking ? 'Waiting on your answer above. You can line up a message meanwhile.' : 'Waiting on your call above. You can line up a message meanwhile.') : running ? 'Mempengy is on it. Type to line up your next message.' : appMode.value === 'code' ? 'Ask about this codebase, or describe what to build…' : 'What shall we get done?'}
+        class="block max-h-48 w-full resize-none overflow-hidden bg-transparent px-4 pt-3.5 outline-none placeholder:text-muted-foreground"
+        onPaste={(e) => {
+          const files = [...(e.clipboardData?.files ?? [])]
+          if (!files.length) return // plain text pastes as usual
+          e.preventDefault()
+          void addFiles(files)
+        }}
+        onInput={(e) => {
+          const t = e.target as HTMLTextAreaElement
+          setDraft(t.value)
+          setPick(0)
+          t.style.height = 'auto'
+          t.style.height = Math.min(t.scrollHeight, 192) + 'px'
+        }}
+        onKeyDown={(e) => {
+          if (menuOpen) {
+            const n = matches.length
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+              e.preventDefault()
+              setPick((p) => (p + (e.key === 'ArrowDown' ? 1 : n - 1)) % n)
+              return
+            }
+            if ((e.key === 'Enter' && !e.shiftKey && !e.isComposing) || e.key === 'Tab') {
+              e.preventDefault()
+              runCommand(matches[Math.min(pick, n - 1)])
+              return
+            }
+            if (e.key === 'Escape') {
+              e.preventDefault()
+              setDraft('')
+              return
+            }
+          }
+          if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+            e.preventDefault()
+            submit()
+          }
+        }}
+      />
+      <div class="mt-3 flex min-w-0 items-center gap-1.5 px-2 pb-2">
+        <input ref={picker} type="file" multiple hidden onChange={(e) => {
+          const el = e.target as HTMLInputElement
+          void addFiles([...(el.files ?? [])])
+          el.value = ''
+        }} />
+        <Tip label="Attach files or images">
+          <Button variant="ghost" size="icon" class="shrink-0" aria-label="Attach" onClick={() => picker.current?.click()}>
+            <Paperclip size={14} />
+          </Button>
+        </Tip>
+        <ModelPicker />
+        <PermissionPicker />
+        <PlanToggle />
+        <div class="ml-auto flex shrink-0 items-center gap-1.5">
+          {st.usage && <ContextMeter used={st.usage.input} limit={st.usage.limit} onCompact={compactNow} disabled={running || blocked} />}
+          {(running || blocked) && (draft.trim() || pending.value.length > 0) && (
+            <Button size="icon" class="size-8 rounded-full" onClick={submit} aria-label="Add to queue" title="Add to queue  Enter">
+              <ListPlus size={15} />
+            </Button>
+          )}
+          {running || blocked ? (
+            <Button size="icon" variant="outline" class="pop size-8 rounded-full" onClick={() => void stopRun()} aria-label="Stop" title="Stop  Esc">
+              <Square size={11} fill="currentColor" />
+            </Button>
+          ) : (
+            <Button
+              size="icon"
+              class={cn('size-8 rounded-full transition-[background-color,color,transform] duration-200 ease-[var(--ease)]', (draft.trim() || pending.value.length) && !needsFolder ? 'scale-100' : 'scale-95')}
+              disabled={(!draft.trim() && !pending.value.length) || needsFolder}
+              onClick={submit}
+              aria-label="Send"
+              title={needsFolder ? 'Choose a project folder to start a code chat' : draft.trim() || pending.value.length ? undefined : 'Type a message to send'}
+            >
+              <ArrowUp size={15} />
+            </Button>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+
   return (
     <main class="flex min-w-0 flex-1 flex-col bg-background">
       <RewindDialog
@@ -205,7 +415,7 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
           if (ask && choice) doRewind(ask.id, ask.idx, choice === 'files')
         }}
       />
-      <header class="@container drag flex h-12 shrink-0 items-center gap-2 border-b pr-3 transition-[padding] duration-300 ease-[var(--ease)]" style={{ paddingLeft: sidebarOpen ? 12 : 84 }}>
+      <header class={cn('@container drag flex h-12 shrink-0 items-center gap-2 border-b pr-3 transition-[padding,border-color] duration-300 ease-[var(--ease)]', empty ? 'border-transparent' : 'border-border')} style={{ paddingLeft: sidebarOpen ? 12 : 84 }}>
         <Tip label="Toggle sidebar  ⌘B">
           <Button variant="ghost" size="icon" onClick={onToggleSidebar}>
             <PanelLeft size={15} />
@@ -264,306 +474,177 @@ export function Chat({ sidebarOpen, paneOpen, onToggleSidebar, onTogglePane }: {
       </header>
 
       <QuoteOnSelect root={scroller} onAdd={() => input.current?.focus()} />
-      <div ref={scroller} class="scroll-y flex-1">
-        {st.blocks.length === 0 ? (
-          <div class="grid h-full place-items-center px-6">
-            <div class="text-center">
-              <div class="enter mx-auto mb-3.5 grid size-12 place-items-center rounded-2xl border border-primary/20 bg-card text-foreground shadow-card" style={{ '--d': '0ms' }}>
-                <MempengyMark size={26} />
-              </div>
-              <div class="enter text-lg font-semibold tracking-tight" style={{ '--d': '35ms' }}>What should we work on?</div>
-              <div class="enter mt-3 flex justify-center" style={{ '--d': '70ms' }}>
-                {(() => {
-                  const p = activeProject()
-                  const pendingFolder = id === null ? draftFolderPath.value : null
-                  const tree = workspaceTree.value
-                  const wsId = activeWorkspaceId.value ?? tree.workspaces[0]?.id
-                  const wsProjects = wsId ? tree.projects.filter((x) => x.workspaceId === wsId) : tree.projects
-                  const pickProject = (pid: string | null) => (id === null ? void setDraftProject(pid) : void moveThread(id, pid))
-                  return (
-                    <Menu>
-                      <MenuTrigger asChild>
-                        <button class="flex items-center gap-2 rounded-full border bg-card px-3.5 py-1.5 text-[13px] text-foreground shadow-card transition-colors hover:bg-accent">
-                          <Folder size={13} class={cn(p?.folderPath || pendingFolder ? 'text-primary' : 'text-muted-foreground')} />
-                          <span class="max-w-[220px] truncate">{p ? p.name : pendingFolder ? `${baseName(pendingFolder)} · new project` : appMode.value === 'code' ? 'Choose a project folder' : 'No project'}</span>
-                          {p?.folderPath && baseName(p.folderPath) !== p.name && <span class="text-xs text-muted-foreground">({baseName(p.folderPath)})</span>}
-                          <ChevronDown size={13} class="text-muted-foreground" />
-                        </button>
-                      </MenuTrigger>
-                      <MenuContent class="w-60">
-                        <MenuLabel>Project</MenuLabel>
-                        {pendingFolder && (
-                          <MenuItem disabled>
-                            <Folder size={13} class="text-primary" />
-                            <span class="flex-1 truncate">{baseName(pendingFolder)} · new project</span>
-                            <Check size={13} class="text-primary" />
-                          </MenuItem>
-                        )}
-                        {wsProjects.map((proj) => (
-                          <MenuItem key={proj.id} onSelect={() => pickProject(proj.id)}>
-                            <Folder size={13} class={cn(proj.folderPath ? 'text-primary' : 'text-muted-foreground')} />
-                            <span class="flex-1 truncate">{proj.name}</span>
-                            {p?.id === proj.id && <Check size={13} class="text-primary" />}
-                          </MenuItem>
-                        ))}
-                        <MenuSeparator />
-                        {appMode.value === 'code' ? (
-                          <MenuItem onSelect={() => void addCodeProjectFromFolder()}>
-                            <FolderPlus size={13} class="text-muted-foreground" />
-                            <span class="flex-1 truncate">Add project folder…</span>
-                          </MenuItem>
-                        ) : (
-                          <MenuItem onSelect={() => pickProject(null)}>
-                            <span class="flex-1 truncate">No project</span>
-                            {!p && <Check size={13} class="text-primary" />}
-                          </MenuItem>
-                        )}
-                      </MenuContent>
-                    </Menu>
-                  )
-                })()}
-              </div>
-              <div class="mx-auto mt-5 flex max-w-md flex-wrap justify-center gap-2">
-                {SUGGESTIONS[appMode.value].map((s, idx) => (
-                  <button
-                    key={s.text}
-                    style={{ '--d': `${105 + idx * 35}ms` }}
-                    class="enter press flex items-center gap-1.5 rounded-full border bg-card px-3.5 py-1.5 text-xs text-muted-foreground shadow-card hover:bg-accent hover:text-foreground"
-                    onClick={() => {
-                      setDraft(s.text)
-                      requestAnimationFrame(() => {
-                        const el = input.current
-                        if (!el) return
-                        el.focus()
-                        el.style.height = 'auto'
-                        el.style.height = Math.min(el.scrollHeight, 192) + 'px'
-                      })
-                    }}
-                  >
-                    <s.icon size={12} class="shrink-0" />
-                    {s.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-        ) : (
-          <Calm.Provider value={calmSeq}>
-          <div key={id} class="mx-auto flex max-w-3xl flex-col gap-3 px-6 pt-6 pb-[10vh]">
-            <Blocks
-              st={st}
-              status={st.status}
-              actionsFor={id ?? undefined}
-              onRewind={id ? handleRewind : undefined}
-              onFork={id ? handleFork : undefined}
-              scrollRef={scroller}
+      {empty ? (
+        <div ref={scroller} class="scroll-y flex flex-1 flex-col items-center justify-center px-6 pb-[8vh] pt-4">
+          <div class="relative flex w-full max-w-2xl flex-col items-center">
+            <div
+              aria-hidden
+              class="pointer-events-none absolute -top-12 left-1/2 h-40 w-80 -translate-x-1/2 rounded-full opacity-50 blur-3xl dark:opacity-100"
+              style={{ background: 'radial-gradient(ellipse at center, color-mix(in oklch, var(--primary) 12%, transparent), transparent 70%)' }}
             />
-            {st.status === 'stopped' && (
-              <div class="enter flex items-center gap-2 text-xs text-muted-foreground">
-                <Square size={10} fill="currentColor" /> Stopped. Send a message to continue.
-              </div>
-            )}
-            {thinking && <ThinkingRow label={st.compacting ? 'Summarizing our conversation' : 'Working on it'} startedAt={lastUserAt(st)} />}
-            {blocked && pendingApproval(st) && (
-              <p class="enter flex items-center gap-1 text-muted-foreground">
-                Waiting for your decision <Caret />
-              </p>
-            )}
-          </div>
-          </Calm.Provider>
-        )}
-      </div>
+            <button
+              type="button"
+              aria-label="Mempengy"
+              onClick={() => setHop((n) => n + 1)}
+              class="enter group/pengy relative mb-3 flex cursor-pointer flex-col items-center text-foreground transition-transform duration-300 ease-[var(--ease-spring)] hover:-rotate-2 hover:scale-[1.04] focus-visible:outline-none"
+              style={{ '--d': '0ms' }}
+            >
+              <MempengyMark key={hop} size={56} hop={hop > 0} />
+              <span
+                aria-hidden
+                key={`s-${hop}`}
+                class={cn('-mt-1 h-1.5 w-8 rounded-full bg-foreground/12 blur-[2px] dark:bg-black/45', hop > 0 && 'animate-[pengy-shadow_0.44s_var(--ease)]')}
+              />
+            </button>
+            <h1 class="enter text-center text-[26px] font-medium tracking-[-0.03em] text-foreground" style={{ '--d': '35ms' }}>
+              {welcomeLine}
+            </h1>
+            <p class="enter mt-1 text-center text-[14px] text-muted-foreground" style={{ '--d': '60ms' }}>
+              {appMode.value === 'code' ? 'What shall we build today?' : 'What shall we work on today?'}
+            </p>
 
-      <div class="relative shrink-0 px-6 pb-5 pt-1">
-        <div class="pointer-events-none absolute inset-x-0 -top-6 h-6 bg-gradient-to-t from-background to-transparent" />
-        <div
-          class={cn(
-            'pointer-events-none absolute inset-x-0 -top-11 z-10 flex justify-center transition-[opacity,transform] duration-200 ease-[var(--ease)]',
-            st.blocks.length > 0 && !atBottom ? 'translate-y-0 scale-100 opacity-100' : 'translate-y-2 scale-90 opacity-0'
-          )}
-        >
-          <button
-            type="button"
-            tabIndex={st.blocks.length > 0 && !atBottom ? 0 : -1}
-            aria-label="Jump to latest message"
-            onClick={follow}
-            class={cn(
-              'grid size-8 place-items-center rounded-full border bg-card/90 text-muted-foreground shadow-popover backdrop-blur-md transition-colors hover:bg-accent hover:text-foreground',
-              st.blocks.length > 0 && !atBottom && 'pointer-events-auto'
-            )}
-          >
-            <ArrowDown size={14} />
-          </button>
-        </div>
-        {st.blocks.length === 0 && <Setup />}
-        {pendingAsk && <AskPanel key={pendingAsk.callId} b={pendingAsk} />}
-        <div
-          data-attach-zone
-          class={cn('@container relative mx-auto max-w-3xl rounded-2xl border bg-card shadow-composer transition-[border-color,box-shadow] duration-200 focus-within:border-primary/40 focus-within:shadow-[var(--shadow-composer),0_0_0_3px_color-mix(in_oklch,var(--primary)_10%,transparent)] dark:focus-within:border-primary/45 dark:focus-within:shadow-[var(--shadow-composer),0_0_0_3px_color-mix(in_oklch,var(--primary)_14%,transparent)]', over && 'border-primary ring-2 ring-primary/30')}
-          onDragOver={(e) => {
-            if (!e.dataTransfer?.types.includes('Files')) return
-            e.preventDefault()
-            setOver(true)
-          }}
-          onDragLeave={(e) => {
-            if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) setOver(false)
-          }}
-          onDrop={(e) => {
-            if (!e.dataTransfer?.files.length) return
-            e.preventDefault()
-            setOver(false)
-            void addFiles([...e.dataTransfer.files])
-          }}
-        >
-          {over && <div class="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-2xl bg-card/90 text-[13px] font-medium text-primary">Drop it here to attach</div>}
-          {queue.items.length > 0 && (
-            <div class="space-y-1 border-b px-3 py-2">
-              <div class="flex items-center gap-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-                <span>{queue.paused ? `Queue paused · ${queue.items.length}` : `Queued · ${queue.items.length}`}</span>
-                <span class="ml-auto flex gap-1 normal-case tracking-normal">
-                  {queue.paused && <button class="rounded-md px-1.5 py-0.5 text-primary hover:bg-primary/10" onClick={resumeQueue}>Resume</button>}
-                  <button class="rounded-md px-1.5 py-0.5 hover:bg-accent" onClick={clearQueued}>Clear</button>
-                </span>
-              </div>
-              {queue.items.map((m, i) => (
-                <div key={m.id} class="enter-soft flex items-center gap-2 rounded-md bg-muted/60 py-1 pl-2.5 pr-1 text-xs">
-                  <span class="w-3 shrink-0 text-muted-foreground">{i + 1}</span>
-                  <span class="min-w-0 flex-1 truncate">{m.text || m.attachments.map((a) => a.name).join(', ')}</span>
-                  {m.attachments.length > 0 && m.text && <span class="shrink-0 text-muted-foreground">+{m.attachments.length} file{m.attachments.length > 1 ? 's' : ''}</span>}
-                  <Button variant="ghost" size="icon-xs" class="text-foreground shrink-0"  aria-label="Remove from queue" onClick={() => void unqueue(m.id)}>
-                    <X size={12} />
-                  </Button>
-                </div>
-              ))}
+            <div class="enter mt-6 flex w-full items-center gap-2 px-1" style={{ '--d': '85ms' }}>
+              <span class="text-xs text-muted-foreground">{appMode.value === 'code' ? 'Working in' : 'Project'}</span>
+              {(() => {
+                const p = activeProject()
+                const pendingFolder = id === null ? draftFolderPath.value : null
+                const tree = workspaceTree.value
+                const wsId = activeWorkspaceId.value ?? tree.workspaces[0]?.id
+                const wsProjects = wsId ? tree.projects.filter((x) => x.workspaceId === wsId) : tree.projects
+                const pickProject = (pid: string | null) => (id === null ? void setDraftProject(pid) : void moveThread(id, pid))
+                return (
+                  <Menu>
+                    <MenuTrigger asChild>
+                      <button class="flex items-center gap-1.5 rounded-full border bg-card px-3 py-1 text-xs text-foreground shadow-card transition-colors hover:bg-accent">
+                        <Folder size={12} class={cn(p?.folderPath || pendingFolder ? 'text-primary' : 'text-muted-foreground')} />
+                        <span class="max-w-[220px] truncate font-medium">{p ? p.name : pendingFolder ? `${baseName(pendingFolder)} · new project` : appMode.value === 'code' ? 'Choose a project folder' : 'No project'}</span>
+                        {p?.folderPath && baseName(p.folderPath) !== p.name && <span class="text-muted-foreground">({baseName(p.folderPath)})</span>}
+                        <ChevronDown size={12} class="text-muted-foreground" />
+                      </button>
+                    </MenuTrigger>
+                    <MenuContent align="start" class="w-60">
+                      <MenuLabel>Project</MenuLabel>
+                      {pendingFolder && (
+                        <MenuItem disabled>
+                          <Folder size={13} class="text-primary" />
+                          <span class="flex-1 truncate">{baseName(pendingFolder)} · new project</span>
+                          <Check size={13} class="text-primary" />
+                        </MenuItem>
+                      )}
+                      {wsProjects.map((proj) => (
+                        <MenuItem key={proj.id} onSelect={() => pickProject(proj.id)}>
+                          <Folder size={13} class={cn(proj.folderPath ? 'text-primary' : 'text-muted-foreground')} />
+                          <span class="flex-1 truncate">{proj.name}</span>
+                          {p?.id === proj.id && <Check size={13} class="text-primary" />}
+                        </MenuItem>
+                      ))}
+                      <MenuSeparator />
+                      {appMode.value === 'code' ? (
+                        <MenuItem onSelect={() => void addCodeProjectFromFolder()}>
+                          <FolderPlus size={13} class="text-muted-foreground" />
+                          <span class="flex-1 truncate">Add project folder…</span>
+                        </MenuItem>
+                      ) : (
+                        <MenuItem onSelect={() => pickProject(null)}>
+                          <span class="flex-1 truncate">No project</span>
+                          {!p && <Check size={13} class="text-primary" />}
+                        </MenuItem>
+                      )}
+                    </MenuContent>
+                  </Menu>
+                )
+              })()}
             </div>
-          )}
-          {pending.value.length > 0 && (
-            <div class="flex flex-wrap gap-1.5 px-3 pt-3">
-              {pending.value.map((p) => (
-                <AttachChip key={p.att.id} a={p.att} preview={p.preview} onRemove={() => removePending(p.att.id)} />
-              ))}
+
+            <div class="enter mt-2 w-full" style={{ '--d': '105ms' }}>
+              {composer}
             </div>
-          )}
-          {quotes.value.length > 0 && (
-            <div class="flex flex-col gap-1.5 px-3 pt-3">
-              {quotes.value.map((q, i) => (
-                <div key={q.text + i} class="enter-soft group/q flex items-start gap-2 rounded-md border-l-2 border-primary/50 bg-muted/60 py-1.5 pl-2.5 pr-1.5 text-xs text-muted-foreground">
-                  <div class="min-w-0 flex-1">
-                    {q.from && <div class="mb-0.5 text-[11px] font-medium uppercase tracking-wide opacity-70">{q.from}</div>}
-                    <div class="line-clamp-2 whitespace-pre-wrap">{q.text}</div>
-                  </div>
-                  <Button variant="ghost" size="icon-xs" class="text-foreground shrink-0"  aria-label="Remove quote" onClick={() => removeQuote(i)}>
-                    <X size={12} />
-                  </Button>
-                </div>
-              ))}
-            </div>
-          )}
-          {menuOpen && (
-            <div role="listbox" class="enter-soft absolute inset-x-0 bottom-full mb-2 overflow-hidden rounded-lg border bg-popover p-1.5 shadow-popover">
-              {matches.map((c, i) => (
+
+            <Setup class="mt-3 mb-0 w-full max-w-2xl" />
+
+            <div class="mt-4 grid w-full grid-cols-1 gap-2 sm:grid-cols-3">
+              {SUGGESTIONS[appMode.value].map((s, idx) => (
                 <button
-                  key={c.name}
-                  role="option"
-                  aria-selected={i === pick}
-                  class={cn('flex w-full items-baseline gap-3 rounded-sm px-3 py-2 text-left text-[13px] transition-colors', i === pick ? 'bg-accent' : 'hover:bg-accent/60')}
-                  onMouseEnter={() => setPick(i)}
-                  onMouseDown={(e) => {
-                    e.preventDefault()
-                    runCommand(c)
+                  key={s.text}
+                  style={{ '--d': `${135 + idx * 35}ms` }}
+                  class="enter press group flex flex-col items-start gap-1.5 rounded-xl border bg-card/75 p-3 text-left shadow-card transition-colors hover:border-primary/30 hover:bg-card"
+                  onClick={() => {
+                    setDraft(s.text)
+                    requestAnimationFrame(() => {
+                      const el = input.current
+                      if (!el) return
+                      el.focus()
+                      el.style.height = 'auto'
+                      el.style.height = Math.min(el.scrollHeight, 192) + 'px'
+                    })
                   }}
                 >
-                  <span class="font-medium">{c.name}</span>
-                  <span class="text-muted-foreground">{c.hint}</span>
+                  <span class="grid size-7 place-items-center rounded-md bg-primary/10 text-primary transition-colors group-hover:bg-primary/15">
+                    <s.icon size={14} />
+                  </span>
+                  <div class="min-w-0 w-full">
+                    <div class="truncate text-[13px] font-medium text-foreground">{s.label}</div>
+                    <div class="mt-0.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">{s.hint}</div>
+                  </div>
                 </button>
               ))}
             </div>
-          )}
-          <textarea
-            ref={input}
-            rows={1}
-            value={draft}
-            placeholder={blocked ? (asking ? 'Waiting on your answer above. You can line up a message meanwhile.' : 'Waiting on your call above. You can line up a message meanwhile.') : running ? 'Mempengy is on it. Type to line up your next message.' : 'What shall we get done?'}
-            class="block max-h-48 w-full resize-none overflow-hidden bg-transparent px-4 pt-3.5 outline-none placeholder:text-muted-foreground"
-            onPaste={(e) => {
-              const files = [...(e.clipboardData?.files ?? [])]
-              if (!files.length) return // plain text pastes as usual
-              e.preventDefault()
-              void addFiles(files)
-            }}
-            onInput={(e) => {
-              const t = e.target as HTMLTextAreaElement
-              setDraft(t.value)
-              setPick(0)
-              t.style.height = 'auto'
-              t.style.height = Math.min(t.scrollHeight, 192) + 'px'
-            }}
-            onKeyDown={(e) => {
-              if (menuOpen) {
-                const n = matches.length
-                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-                  e.preventDefault()
-                  setPick((p) => (p + (e.key === 'ArrowDown' ? 1 : n - 1)) % n)
-                  return
-                }
-                if ((e.key === 'Enter' && !e.shiftKey && !e.isComposing) || e.key === 'Tab') {
-                  e.preventDefault()
-                  runCommand(matches[Math.min(pick, n - 1)])
-                  return
-                }
-                if (e.key === 'Escape') {
-                  e.preventDefault()
-                  setDraft('')
-                  return
-                }
-              }
-              if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
-                e.preventDefault()
-                submit()
-              }
-            }}
-          />
-          <div class="mt-3 flex min-w-0 items-center gap-1.5 px-2 pb-2">
-            <input ref={picker} type="file" multiple hidden onChange={(e) => {
-              const el = e.target as HTMLInputElement
-              void addFiles([...(el.files ?? [])])
-              el.value = ''
-            }} />
-            <Tip label="Attach files or images">
-              <Button variant="ghost" size="icon" class="shrink-0" aria-label="Attach" onClick={() => picker.current?.click()}>
-                <Paperclip size={14} />
-              </Button>
-            </Tip>
-            <ModelPicker />
-            <PermissionPicker />
-            <PlanToggle />
-            <div class="ml-auto flex shrink-0 items-center gap-1.5">
-              {st.usage && <ContextMeter used={st.usage.input} limit={st.usage.limit} onCompact={compactNow} disabled={running || blocked} />}
-              {(running || blocked) && (draft.trim() || pending.value.length > 0) && (
-                <Button size="icon" class="size-8 rounded-full" onClick={submit} aria-label="Add to queue" title="Add to queue  Enter">
-                  <ListPlus size={15} />
-                </Button>
-              )}
-              {running || blocked ? (
-                <Button size="icon" variant="outline" class="pop size-8 rounded-full" onClick={() => void stopRun()} aria-label="Stop" title="Stop  Esc">
-                  <Square size={11} fill="currentColor" />
-                </Button>
-              ) : (
-                <Button
-                  size="icon"
-                  class={cn('size-8 rounded-full transition-[background-color,color,transform] duration-200 ease-[var(--ease)]', (draft.trim() || pending.value.length) && !needsFolder ? 'scale-100' : 'scale-95')}
-                  disabled={(!draft.trim() && !pending.value.length) || needsFolder}
-                  onClick={submit}
-                  aria-label="Send"
-                  title={needsFolder ? 'Choose a project folder to start a code chat' : draft.trim() || pending.value.length ? undefined : 'Type a message to send'}
-                >
-                  <ArrowUp size={15} />
-                </Button>
-              )}
-            </div>
           </div>
         </div>
-      </div>
+      ) : (
+        <>
+          <div ref={scroller} class="scroll-y flex-1">
+            <Calm.Provider value={calmSeq}>
+            <div key={id} class="mx-auto flex max-w-3xl flex-col gap-3 px-6 pt-6 pb-[10vh]">
+              <Blocks
+                st={st}
+                status={st.status}
+                actionsFor={id ?? undefined}
+                onRewind={id ? handleRewind : undefined}
+                onFork={id ? handleFork : undefined}
+                scrollRef={scroller}
+              />
+              {st.status === 'stopped' && (
+                <div class="enter flex items-center gap-2 text-xs text-muted-foreground">
+                  <Square size={10} fill="currentColor" /> Stopped. Send a message to continue.
+                </div>
+              )}
+              {thinking && <ThinkingRow label={st.compacting ? 'Summarizing our conversation' : 'Working on it'} startedAt={lastUserAt(st)} />}
+              {blocked && pendingApproval(st) && (
+                <p class="enter flex items-center gap-1 text-muted-foreground">
+                  Waiting for your decision <Caret />
+                </p>
+              )}
+            </div>
+            </Calm.Provider>
+          </div>
+
+          <div class="relative shrink-0 px-6 pb-5 pt-1">
+            <div class="pointer-events-none absolute inset-x-0 -top-6 h-6 bg-gradient-to-t from-background to-transparent" />
+            <div
+              class={cn(
+                'pointer-events-none absolute inset-x-0 -top-11 z-10 flex justify-center transition-[opacity,transform] duration-200 ease-[var(--ease)]',
+                !atBottom ? 'translate-y-0 scale-100 opacity-100' : 'translate-y-2 scale-90 opacity-0'
+              )}
+            >
+              <button
+                type="button"
+                tabIndex={!atBottom ? 0 : -1}
+                aria-label="Jump to latest message"
+                onClick={follow}
+                class={cn(
+                  'grid size-8 place-items-center rounded-full border bg-card/90 text-muted-foreground shadow-popover backdrop-blur-md transition-colors hover:bg-accent hover:text-foreground',
+                  !atBottom && 'pointer-events-auto'
+                )}
+              >
+                <ArrowDown size={14} />
+              </button>
+            </div>
+            {pendingAsk && <AskPanel key={pendingAsk.callId} b={pendingAsk} />}
+            {composer}
+          </div>
+        </>
+      )}
     </main>
   )
 }

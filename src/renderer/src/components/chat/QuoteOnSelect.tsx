@@ -69,11 +69,11 @@ export function QuoteOnSelect({ root, onAdd }: { root: { current: HTMLElement | 
   return (
     <div
       data-quote-popover
-      class="enter-soft fixed z-40 flex items-center gap-1 rounded-lg border bg-popover px-1.5 py-1.5 text-xs font-medium shadow-lg"
+      class="enter-soft fixed z-40 flex items-center gap-1 rounded-lg border bg-popover p-1.5 text-xs font-medium shadow-popover"
       style={{ left: pos.x, top: pos.y, transform: 'translateX(-50%)' }}
       onMouseDown={(e) => e.preventDefault()}
     >
-      <button class="flex items-center gap-1.5 rounded-md px-2 py-1 transition-colors hover:bg-accent" onClick={() => {
+      <button class="press flex items-center gap-1.5 rounded-sm px-2 py-1 hover:bg-accent" onClick={() => {
         addQuote(pos.text)
         window.getSelection()?.removeAllRanges()
         setPos(null)
@@ -82,7 +82,7 @@ export function QuoteOnSelect({ root, onAdd }: { root: { current: HTMLElement | 
         <QuoteIcon size={13} /> Quote
       </button>
       <span class="mx-0.5 h-4 w-px bg-border" />
-      <button disabled={parentBusy} title={parentBusy ? 'Wait for the main chat to finish first' : 'Start a side chat from this passage'} class="flex items-center gap-1.5 rounded-md px-2 py-1 transition-colors hover:bg-accent disabled:opacity-40" onClick={() => {
+      <button disabled={parentBusy} title={parentBusy ? 'Wait for the main chat to finish first' : 'Start a side chat from this passage'} class="press flex items-center gap-1.5 rounded-sm px-2 py-1 hover:bg-accent disabled:opacity-40" onClick={() => {
         const id = activeId.value
         if (id) void createSideChat(id, { type: 'chat', label: pos.label, quote: pos.text }, pos.userIndex)
         window.getSelection()?.removeAllRanges()
