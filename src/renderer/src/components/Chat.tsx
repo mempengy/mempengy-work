@@ -24,7 +24,7 @@ import { AskPanel } from './chat/ask'
 import { RewindDialog } from './chat/RewindDialog'
 import { GitBadge } from './chat/GitBadge'
 import { WorkersWaiting } from './rightpane/WorkersSection'
-import { CHIP, ContextMeter, ModelPicker, PermissionPicker, PlanToggle, Setup } from './chat/composer-parts'
+import { CHIP, ContextMeter, ModelPicker, PermissionPicker, PlanToggle, ProviderUsageMeter, Setup } from './chat/composer-parts'
 import { MempengyMark } from './MempengyMark'
 
 interface Command {
@@ -379,6 +379,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
         <PermissionPicker />
         <PlanToggle />
         <div class="ml-auto flex shrink-0 items-center gap-1.5">
+          <ProviderUsageMeter />
           {st.usage && <ContextMeter used={st.usage.input} limit={st.usage.limit} onCompact={compactNow} disabled={running || blocked} />}
           {(running || blocked) && (draft.trim() || pending.value.length > 0) && (
             <Button size="icon" class="size-8 rounded-full" onClick={submit} aria-label="Add to queue" title="Add to queue  Enter">

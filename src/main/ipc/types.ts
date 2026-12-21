@@ -1,6 +1,7 @@
 import type { IpcMainInvokeEvent } from 'electron'
 import type { Channel, IpcInvoke } from '../../shared/ipc'
 import type { AgentService } from '../agent/service'
+import type { ProviderRegistry } from '../agent/providers'
 import type { McpManager } from '../agent/mcp'
 import type { ArtifactStore } from '../artifacts'
 import type { AttachmentStore } from '../attachments'
@@ -25,6 +26,7 @@ import type { WebContents } from 'electron'
 /** What the handlers work with. Each domain's file takes what it needs from here. */
 export interface Deps {
   settings: Settings
+  providers: ProviderRegistry
   threads: ThreadStore
   artifacts: ArtifactStore
   officeLive: OfficeLive

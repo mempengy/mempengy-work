@@ -1,0 +1,89 @@
+import type { BaseLanguageModel } from '@langchain/core/language_models/base'
+import { initChatModel } from 'langchain/chat_models/universal'
+import type { Modality, ModelEntry, ProviderMeta, ProviderUsage, UsageWindow } from '../../../shared/ipc'
+import { clampPercent, createHeaderCapturingFetch, dedupeModels, defaultSupportsModality, fetchJson, parseResetTime } from './helpers'
+import type { ModelProvider, ProviderModelEntry, ProviderRequestContext } from './types'
+
+const NOT_CHAT = /embed|whisper|tts|dall-e|moderation|image|audio|realtime|transcribe|davinci|babbage/i
+
+export function parseOpenAIRateHeaders(headers: Headers, now = Date.now()): UsageWindow[] {
+  const specs: { id: string; label: string; unit: 'tokens' | 'requests'; suffix: string }[] = [
+    { id: 'tokens', label: 'Tokens / min', unit: 'tokens', suffix: 'tokens' },
+    { id: 'requests', label: 'Requests / min', unit: 'requests', suffix: 'requests' }
+  ]
+  const windows: UsageWindow[] = []
+  for (const s of specs) {
+    const limitRaw = headers.get(`x-ratelimit-limit-${s.suffix}`)
+    const remRaw = headers.get(`x-ratelimit-remaining-${s.suffix}`)
+    if (limitRaw == null || remRaw == null) continue
+    const limit = Number(limitRaw)
+    const remaining = Number(remRaw)
+    if (!Number.isFinite(limit) || limit <= 0 || !Number.isFinite(remaining)) continue
+    const used = Math.max(0, limit - remaining)
+    const resetsAt = parseResetTime(headers.get(`x-ratelimit-reset-${s.suffix}`), now)
+    windows.push({
+      id: s.id,
+      label: s.label,
+      period: 'minute',
+      unit: s.unit,
+      usedPercent: clampPercent((used / limit) * 100),
+      used,
+      limit,
+      remaining: Math.max(0, remaining),
+      ...(resetsAt !== undefined ? { resetsAt } : {})
+    })
+  }
+  return windows
+}
+
+export class OpenAIProvider implements ModelProvider {
+  readonly meta: ProviderMeta = {
+    id: 'openai',
+    label: 'OpenAI',
+    mark: 'AI',
+    auth: { kind: 'apiKey', hint: 'sk-…' },
+    supportsToolResultImages: false,
+    supportsUsageLimits: true
+  }
+
+  private lastUsage: ProviderUsage | null = null
+
+  private captureHeaders(headers: Headers, onUsage?: (u: ProviderUsage) => void) {
+    const windows = parseOpenAIRateHeaders(headers)
+    if (!windows.length) return
+    this.lastUsage = { providerId: this.meta.id, windows, source: 'headers', updatedAt: Date.now() }
+    onUsage?.(this.lastUsage)
+  }
+
+  async listModels(ctx: ProviderRequestContext): Promise<ProviderModelEntry[]> {
+    const tracked = createHeaderCapturingFetch(ctx.fetch ?? fetch, (h) => this.captureHeaders(h, ctx.onUsage))
+    const json = await fetchJson('https://api.openai.com/v1/models', { authorization: `Bearer ${ctx.apiKey}` }, tracked)
+    const entries: ProviderModelEntry[] = (json.data ?? [])
+      .map((m: any) => ({ id: String(m.id ?? '') }))
+      .filter((e: ProviderModelEntry) => e.id && !NOT_CHAT.test(e.id))
+    return dedupeModels(entries)
+  }
+
+  async createChatModel(modelId: string, variant: string, ctx: ProviderRequestContext): Promise<BaseLanguageModel> {
+    if (!ctx.apiKey) throw new Error(`No API key saved for ${this.meta.id}. Add one in Settings.`)
+    const tracked = createHeaderCapturingFetch(ctx.fetch ?? fetch, (h) => this.captureHeaders(h, ctx.onUsage))
+    return (await initChatModel(modelId, {
+      modelProvider: 'openai',
+      apiKey: ctx.apiKey,
+      configuration: { fetch: tracked },
+      ...(variant ? { reasoningEffort: variant } : {})
+    })) as unknown as BaseLanguageModel
+  }
+
+  supportsModality(model: ModelEntry | undefined, modelId: string, modality: Modality): boolean {
+    return defaultSupportsModality(model, modelId, modality, this.meta.id)
+  }
+
+  async getUsageLimits(): Promise<ProviderUsage | null> {
+    return this.lastUsage ?? { providerId: this.meta.id, windows: [], source: 'headers', updatedAt: Date.now() }
+  }
+
+  clearCache() {
+    this.lastUsage = null
+  }
+}

@@ -1,13 +1,14 @@
 import { signal } from '@preact/signals'
 import type { PermissionMode, ThreadMode } from '../../shared/events'
-import type { Channel, IpcInvoke, ModelEntry, ProjectInfo, ProjectPatch, ProviderId, PublicSettings, SideChatInfo, SideChatSource, ThreadRow, WorkspaceTree } from '../../shared/ipc'
-import { PROVIDERS } from '../../shared/ipc'
+import type { Channel, IpcInvoke, ModelEntry, ProjectInfo, ProjectPatch, ProviderId, ProviderUsage, PublicSettings, SideChatInfo, SideChatSource, ThreadRow, WorkspaceTree } from '../../shared/ipc'
 import { api } from './api'
 import { store } from '@/lib/store'
 import { ipcErrorMessage } from '@/lib/errors'
 import { pruneNavThread, recordNav, replaceNav, resetNav, stepNav, type NavEntry } from './history'
 
 export const settings = signal<PublicSettings | null>(null)
+export const providerUsage = signal<Record<string, ProviderUsage>>({})
+export const usageLoading = signal<Record<string, boolean>>({})
 export const threads = signal<ThreadRow[]>([])
 export const activeId = signal<string | null>(null)
 export const workspaceTree = signal<WorkspaceTree>({ workspaces: [], projects: [] })
@@ -161,6 +162,7 @@ export async function goForward() {
 
 export async function initState() {
   settings.value = await api.settings.get()
+  void refreshProviderUsage()
   await refreshWorkspaces()
   await refreshThreads()
   const saved = store.get('pengy.activeThreadId')
@@ -388,10 +390,33 @@ export async function removeThread(id: string) {
   }
 }
 
+/** Subscribe to live provider usage updates pushed from the main process. */
+export function connectProviderUsage() {
+  return window.pengy?.onProviderUsage((u) => {
+    providerUsage.value = { ...providerUsage.value, [u.providerId]: u }
+  })
+}
+
+/** Fetches usage limits for one provider (or all connected providers when omitted). */
+export async function refreshProviderUsage(providerId?: string, force = false) {
+  const key = providerId ?? '__all__'
+  usageLoading.value = { ...usageLoading.value, [key]: true }
+  try {
+    const res = await api.providers.usage(providerId, force)
+    providerUsage.value = providerId ? { ...providerUsage.value, ...res } : { ...providerUsage.value, ...res }
+  } catch {
+    /* non-fatal: keep last known usage */
+  } finally {
+    usageLoading.value = { ...usageLoading.value, [key]: false }
+  }
+}
+
 export const saveKey = async (p: ProviderId, key: string) => {
   const r = await guarded(api.settings.setKey(p, key))
-  if (r) settings.value = r
-  else settings.value = await api.settings.get() // the key may have been saved even though the model list failed
+  if (r) {
+    settings.value = r
+    void refreshProviderUsage(p, true)
+  } else settings.value = await api.settings.get() // the key may have been saved even though the model list failed
   return !!r
 }
 export async function connectOllama(url: string) {
@@ -399,7 +424,15 @@ export async function connectOllama(url: string) {
   if (r) settings.value = r
   return !!r
 }
-export const clearKey = async (p: ProviderId) => void (settings.value = (await guarded(api.settings.clearKey(p))) ?? settings.value)
+export const clearKey = async (p: ProviderId) => {
+  const r = await guarded(api.settings.clearKey(p))
+  if (r) {
+    settings.value = r
+    const next = { ...providerUsage.value }
+    delete next[p]
+    providerUsage.value = next
+  }
+}
 export const addCustomProvider = async (name: string, baseUrl: string, key: string) => {
   const r = await guarded(api.providers.addCustom(name, baseUrl, key))
   if (r) settings.value = r
@@ -415,7 +448,10 @@ export const setWorkspace = async (path: string) => void (settings.value = (awai
 
 
 export const modelKey = (m: ModelEntry) => `${m.provider}:${m.id}`
-export const providerLabel = (id: string) => settings.value?.customProviders.find((c) => c.id === id)?.name ?? PROVIDERS.find((p) => p.id === id)?.label ?? id
+export const providerLabel = (id: string) =>
+  settings.value?.customProviders.find((c) => c.id === id)?.name ??
+  settings.value?.providers.find((p) => p.id === id)?.label ??
+  id
 export const baseName = (p: string | null) => (p ? p.split(/[\\/]/).filter(Boolean).pop() ?? p : null)
 /** A file's path as people read it: an added folder's files start with that folder's name, not its full location. */
 export const shortPath = (path: string) => {

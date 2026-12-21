@@ -1,5 +1,5 @@
 import { Cpu } from 'lucide-preact'
-import { PROVIDERS, type HelperRole } from '../../../../shared/ipc'
+import type { HelperRole } from '../../../../shared/ipc'
 import { modelKey, settings, settingsTab } from '@/state'
 import { Button } from '../ui/button'
 import { Badge } from '../ui/badge'
@@ -15,7 +15,7 @@ const HELPERS: { role: HelperRole; label: string; set: string; empty: string }[]
 export function Models() {
   const s = settings.value!
   // The list comes from the providers: Mempengy refreshes it on every load, and the user never adds or removes a model.
-  const groups = [...PROVIDERS.filter((p) => s.keys[p.id] || p.id === 'ollama').map((p) => ({ id: p.id as string, label: p.label })), ...s.customProviders.map((c) => ({ id: c.id, label: c.name }))]
+  const groups = [...s.providers.filter((p) => s.keys[p.id] || p.auth.kind === 'url').map((p) => ({ id: p.id, label: p.label })), ...s.customProviders.map((c) => ({ id: c.id, label: c.name }))]
   if (!s.models.length)
     return (
       <div class="flex flex-col items-center gap-3 rounded-lg border border-dashed px-6 py-12 text-center">

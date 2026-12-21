@@ -1,11 +1,12 @@
-import { Check, ChevronDown, ClipboardList, Info, Shield, TriangleAlert } from 'lucide-preact'
+import { Check, ChevronDown, ClipboardList, Gauge, Info, Shield, TriangleAlert } from 'lucide-preact'
 import { PERMISSION_MODES, type PermissionMode } from '../../../../shared/events'
-import { activeThread, appMode, draftPlan, effectivePermission, setPlanMode, setThreadPermission, settings, settingsOpen, settingsTab, updateSettings } from '@/state'
+import { activeThread, appMode, draftPlan, effectivePermission, providerLabel, providerUsage, refreshProviderUsage, setPlanMode, setThreadPermission, settings, settingsOpen, settingsTab, updateSettings, usageLoading } from '@/state'
 import { cn } from '@/lib/utils'
 import { Button } from '../ui/button'
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '../ui/menu'
 import { Tip } from '../ui/tooltip'
 import { ModelSelect } from '../ModelSelect'
+import { UsageWindowRows, peakWindow, textTone } from '../UsageWindows'
 import { wants } from './tool-display'
 
 /** How full the model's context window is, as of the last model call. Opens a short explanation with a Summarize action. */
@@ -45,6 +46,48 @@ export function ContextMeter({ used, limit, onCompact, disabled }: { used: numbe
             Summarize now
           </MenuItem>
         </div>
+      </MenuContent>
+    </Menu>
+  )
+}
+
+/** Quota / rate-limit summary for the active model's provider. Shown only when the provider supports usage limits. */
+export function ProviderUsageMeter() {
+  const s = settings.value
+  if (!s?.activeModel) return null
+  const i = s.activeModel.indexOf(':')
+  if (i <= 0) return null
+  const providerId = s.activeModel.slice(0, i)
+  const meta = s.providers.find((p) => p.id === providerId)
+  if (!meta?.supportsUsageLimits) return null
+  const usage = providerUsage.value[providerId]
+  const peak = peakWindow(usage)
+  const loading = !!usageLoading.value[providerId] || !!usageLoading.value['__all__']
+  const pct = peak ? Math.min(100, Math.max(0, Math.round(peak.usedPercent))) : null
+  return (
+    <Menu onOpenChange={(open) => open && void refreshProviderUsage(providerId)}>
+      <MenuTrigger asChild>
+        <button
+          type="button"
+          aria-label={`${providerLabel(providerId)} usage limits`}
+          title={peak ? `${providerLabel(providerId)} · ${peak.label}: ${pct}%` : `${providerLabel(providerId)} usage limits`}
+          class={cn(
+            'flex h-7 items-center gap-1 rounded-md px-1.5 text-[11px] tabular-nums transition-colors hover:bg-accent data-[state=open]:bg-accent',
+            pct !== null ? textTone(pct) : 'text-muted-foreground'
+          )}
+        >
+          <Gauge size={13} class="shrink-0" />
+          {pct !== null && <span>{pct}%</span>}
+        </button>
+      </MenuTrigger>
+      <MenuContent align="end" side="top" class="w-72 p-4">
+        <div class="mb-2.5 text-[13px] font-medium">{providerLabel(providerId)}</div>
+        <UsageWindowRows
+          usage={usage}
+          loading={loading}
+          onRefresh={() => void refreshProviderUsage(providerId, true)}
+          compact
+        />
       </MenuContent>
     </Menu>
   )

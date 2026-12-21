@@ -5,8 +5,7 @@ import { AttachmentStore } from './attachments'
 import { app, BrowserWindow, Notification, safeStorage, screen, shell } from 'electron'
 import { join } from 'node:path'
 import { AgentService } from './agent/service'
-import { resolveModel } from './agent/models'
-import { refreshStoredModels } from './agent/providers'
+import { ProviderRegistry, createBuiltinProviders } from './agent/providers'
 import { BrowserManager } from './browser/manager'
 import { browserTools } from './browser/tools'
 import { ThreadStore } from './db'
@@ -112,7 +111,19 @@ app.whenReady().then(async () => {
   }
   const sandbox = new SandboxManager({ denyReadPaths: [dir] })
   sandboxMgr = sandbox
-  const settings = new Settings(dir, cipher, () => ({ available: sandbox.isAvailable(), label: sandbox.availableLabel() }))
+  const builtinProviders = createBuiltinProviders()
+  const settings = new Settings(
+    dir,
+    cipher,
+    () => ({ available: sandbox.isAvailable(), label: sandbox.availableLabel() }),
+    () => builtinProviders.map((p) => p.meta)
+  )
+  const providers = new ProviderRegistry(settings, { providers: builtinProviders })
+  providers.onUsage((usage) => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.webContents.isDestroyed()) win.webContents.send('providers:usage', usage)
+    }
+  })
   threads = new ThreadStore(join(dir, 'pengy.db'))
   const artifacts = new ArtifactStore(threads.db)
   const comments = new CommentStore(threads.db)
@@ -153,16 +164,18 @@ app.whenReady().then(async () => {
     return true
   })
   const agent = new AgentService({
-    resolveModel: (id, variant) => resolveModel(id, settings, variant) as any,
+    resolveModel: (id, variant) => providers.resolveModel(id, variant) as any,
     helperModels: () => settings.public().helperModels,
     tools: () => [...shellTools({ sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox, rootOf: rootOfThread }), ...browserTools(() => browser), ...artifactTools(artifacts, comments, (id) => threads?.resourceThreadId(id) ?? id), ...officeTools(artifacts, (id) => threads?.resourceThreadId(id) ?? id, officeLive), ...askTools(), ...toolGroupTools(), ...webTools(undefined, undefined, () => ({ provider: settings.searchProvider, apiKey: settings.getSearchKey(settings.searchProvider), searxngUrl: settings.searxngUrl })), ...documentTools(), ...searchTools(searchService), ...lspTools(lspService, searchService), ...instructionTools(), ...editTools(), ...gitTools(), ...gitWriteTools(), ...workerTools({ workers, rootOf: rootOfThread, stop: (id) => runs.stop(id), startChat: (parent, name, wt, task) => startWorker(parent, name, wt, task) }), ...planTools({ isPlanning: (id) => !!threads?.get(id)?.plan, setPlanning: (id, on) => threads?.setPlan(id, on) }), ...checkTools({ sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox, rootOf: rootOfThread }), ...memoryTools(memory), ...jobTools(jobMgr, rootOfThread, { getSandboxSettings: () => settings.sandbox })],
     checkpointer: new SqliteSaver(threads.db),
     spillDir: join(dir, 'spill'),
     contextOverrides: () => settings.contextLimits,
+    contextLimit: (m) => providers.contextLimit(m),
     externalTools: () => mcp.tools(),
     personal: { instructions: () => settings.instructions, profile: () => settings.profile, memory: () => memory.block(), skillSources: () => skills.sources(), userSkillsDir: skills.userDir, pluginsDir: plugins.installedRoot },
     variantOf: (m) => settings.variantOf(m),
-    seesImages: (m) => settings.seesImages(m),
+    seesImages: (m) => providers.seesImages(m),
+    takesImagesInToolResults: (m) => providers.takesImagesInToolResults(m),
     allowedCommands: (id) => projects.allowedCommandsOf(id),
     isPlanning: (id) => !!threads?.get(id)?.plan,
     diagnostics: { sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox }
@@ -178,16 +191,20 @@ app.whenReady().then(async () => {
   const runs = new RunCoordinator({
     settings, threads, sessions, agent, attachments, jobs: jobMgr, projects, tracker, snapshots, workers,
     // A worker's run ended: save its work as a commit on its branch, and let the user know if they are elsewhere.
-    onTurnEnd: (id, outcome, text) =>
+    onTurnEnd: (id, outcome, text) => {
+      const model = threads?.get(id)?.model || settings.activeModel
+      const providerId = model?.includes(':') ? model.slice(0, model.indexOf(':')) : ''
+      if (providerId) void providers.getUsageLimits(providerId, { force: true })
       void workers.finish(id, outcome, text).then((w) => {
         const win = BrowserWindow.getAllWindows()[0]
         if (w && win && !win.isFocused() && Notification.isSupported()) new Notification({ title: `Worker ${outcome === 'done' ? 'finished' : outcome}`, body: w.name }).show()
       })
+    }
   })
   const threadService = new ThreadService({ threads, sessions, agent, jobs: jobMgr, tracker, projects, snapshots, artifacts, comments, closeBrowserTabs: (id) => browser?.closeThread(id), workerChats: (id) => workers.list(id).map((w) => w.threadId), onDelete: async (id) => { const w = workers.get(id); if (w && w.status !== 'merged' && w.status !== 'discarded') await workers.remove(rootOfThread(w.parentThreadId) ?? '', w, 'discarded') } })
-  registerIpc({ settings, threads, artifacts, officeLive, comments, attachments, agent, mcp, skills, plugins, memory, jobs: jobMgr, projects, sessions, runs, threadService, workers, tracker, snapshots, getBrowser: () => browser })
+  registerIpc({ settings, providers, threads, artifacts, officeLive, comments, attachments, agent, mcp, skills, plugins, memory, jobs: jobMgr, projects, sessions, runs, threadService, workers, tracker, snapshots, getBrowser: () => browser })
   // Every load re-asks the connected providers what they offer; an unreachable one keeps its stored list.
-  void refreshStoredModels(settings)
+  void providers.refreshStoredModels()
   createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

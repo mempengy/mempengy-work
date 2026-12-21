@@ -32,6 +32,8 @@ export interface AgentDeps {
   spillDir?: string
   /** Context window overrides by "provider:model". */
   contextOverrides?: () => Record<string, number>
+  /** Resolves a model's context window in tokens (provider metadata + user overrides). */
+  contextLimit?: (model: string) => number
   /** The user's own additions: standing instructions, memory, and where the enabled skills are. */
   personal?: { instructions: () => string; profile?: () => Profile; memory?: () => string; skillSources: () => string[]; userSkillsDir: string; pluginsDir?: string }
   /** Sandbox access for checking edited files in code chats. */
@@ -40,9 +42,11 @@ export interface AgentDeps {
   isPlanning?: (threadId: string) => boolean
   /** Command prefixes always allowed in the project of a chat. */
   allowedCommands?: (threadId: string | undefined) => string[]
-  /** The chosen variant (reasoning effort etc.) per "provider:model"; part of what a model behaves like. */
   /** Whether "provider:model" can be shown pictures. */
   seesImages?: (model: string) => boolean
+  /** Whether the provider accepts images directly inside tool result messages. */
+  takesImagesInToolResults?: (model: string) => boolean
+  /** The chosen variant (reasoning effort etc.) per "provider:model"; part of what a model behaves like. */
   variantOf?: (model: string) => string
   /** The models chosen for helper work; empty means the chat's own model. */
   helperModels?: () => Partial<HelperModels>
@@ -68,17 +72,20 @@ export class AgentService {
   private compacting = new Set<string>() // threads being compacted right now
   private aborts = new Map<string, AbortController>()
   private checkpointer: ThreadCheckpointer
-  private d: Required<Pick<AgentDeps, 'resolveModel' | 'tools' | 'externalTools' | 'contextOverrides' | 'variantOf' | 'helperModels' | 'seesImages'>> & Pick<AgentDeps, 'spillDir' | 'personal' | 'allowedCommands' | 'isPlanning' | 'diagnostics' | 'runBudget'>
+  private d: Required<Pick<AgentDeps, 'resolveModel' | 'tools' | 'externalTools' | 'contextOverrides' | 'contextLimit' | 'variantOf' | 'helperModels' | 'seesImages' | 'takesImagesInToolResults'>> & Pick<AgentDeps, 'spillDir' | 'personal' | 'allowedCommands' | 'isPlanning' | 'diagnostics' | 'runBudget'>
 
   constructor(deps: AgentDeps = {}) {
     this.checkpointer = deps.checkpointer ?? new SqliteSaver(memoryDatabase())
+    const contextOverrides = deps.contextOverrides ?? (() => ({}))
     this.d = {
       resolveModel: deps.resolveModel ?? ((id) => initChatModel(id) as any),
       tools: deps.tools ?? (() => []),
       externalTools: deps.externalTools ?? (async () => []),
-      contextOverrides: deps.contextOverrides ?? (() => ({})),
+      contextOverrides,
+      contextLimit: deps.contextLimit ?? ((m) => limitOf(m, contextOverrides())),
       variantOf: deps.variantOf ?? (() => ''),
       seesImages: deps.seesImages ?? ((m) => seesImages(m)),
+      takesImagesInToolResults: deps.takesImagesInToolResults ?? ((m) => takesImagesInToolResults(m)),
       helperModels: deps.helperModels ?? (() => ({})),
       spillDir: deps.spillDir,
       allowedCommands: deps.allowedCommands,
@@ -172,7 +179,7 @@ export class AgentService {
   // ---- building and running ----
 
   private async agentFor(o: RunOptions): Promise<BuiltAgent> {
-    const limit = limitOf(o.model, this.d.contextOverrides())
+    const limit = this.d.contextLimit(o.model)
     const permission = o.permission ?? 'ask'
     const mode = o.mode ?? 'work'
     const sandbox = o.sandbox ?? { enabled: true, network: false }
@@ -208,7 +215,7 @@ export class AgentService {
     for (const role of ['explore', 'research', 'quick'] as const) {
       const id = chosen[role]
       if (!id) continue
-      if (role === 'quick' && limitOf(id, this.d.contextOverrides()) < limit) continue
+      if (role === 'quick' && this.d.contextLimit(id) < limit) continue
       try {
         helpers[role] = await this.d.resolveModel(id, '')
       } catch {
@@ -225,7 +232,7 @@ export class AgentService {
         readOnlyFolders: o.readOnlyFolders,
         model: await this.d.resolveModel(o.model),
         helpers,
-        images: { vision: this.d.seesImages(o.model), inToolResults: takesImagesInToolResults(o.model) },
+        images: { vision: this.d.seesImages(o.model), inToolResults: this.d.takesImagesInToolResults(o.model) },
         permission,
         mode,
         sandbox,

@@ -1,0 +1,102 @@
+import type { BaseLanguageModel } from '@langchain/core/language_models/base'
+import { initChatModel } from 'langchain/chat_models/universal'
+import type { Modality, ModelEntry, ProviderMeta, ProviderUsage, UsageWindow } from '../../../shared/ipc'
+import { clampPercent, dedupeModels, defaultSupportsModality, fetchJson, parseContextWindow, parseModelModalities } from './helpers'
+import type { ModelProvider, ProviderModelEntry, ProviderRequestContext } from './types'
+
+const OPENROUTER_BASE = 'https://openrouter.ai/api/v1'
+
+export class OpenRouterProvider implements ModelProvider {
+  readonly meta: ProviderMeta = {
+    id: 'openrouter',
+    label: 'OpenRouter',
+    mark: 'OR',
+    auth: { kind: 'apiKey', hint: 'sk-or-…' },
+    supportsToolResultImages: false,
+    supportsUsageLimits: true
+  }
+
+  async listModels(ctx: ProviderRequestContext): Promise<ProviderModelEntry[]> {
+    const json = await fetchJson(`${OPENROUTER_BASE}/models`, { authorization: `Bearer ${ctx.apiKey}` }, ctx.fetch ?? fetch)
+    const entries: ProviderModelEntry[] = (json.data ?? []).map((m: any) => {
+      const { modalities, vision } = parseModelModalities(m)
+      const contextWindow = parseContextWindow(m)
+      return {
+        id: String(m.id ?? ''),
+        ...(modalities ? { modalities } : {}),
+        ...(vision !== undefined ? { vision } : {}),
+        ...(contextWindow !== undefined ? { contextWindow } : {})
+      }
+    })
+    return dedupeModels(entries)
+  }
+
+  async createChatModel(modelId: string, variant: string, ctx: ProviderRequestContext): Promise<BaseLanguageModel> {
+    if (!ctx.apiKey) throw new Error(`No API key saved for ${this.meta.id}. Add one in Settings.`)
+    return (await initChatModel(modelId, {
+      modelProvider: 'openai',
+      apiKey: ctx.apiKey,
+      configuration: { baseURL: OPENROUTER_BASE, ...(ctx.fetch ? { fetch: ctx.fetch } : {}) },
+      ...(variant ? { reasoningEffort: variant } : {})
+    })) as unknown as BaseLanguageModel
+  }
+
+  supportsModality(model: ModelEntry | undefined, modelId: string, modality: Modality): boolean {
+    return defaultSupportsModality(model, modelId, modality, this.meta.id)
+  }
+
+  async getUsageLimits(ctx: ProviderRequestContext): Promise<ProviderUsage | null> {
+    if (!ctx.apiKey) return null
+    try {
+      const json = await fetchJson(`${OPENROUTER_BASE}/key`, { authorization: `Bearer ${ctx.apiKey}` }, ctx.fetch ?? fetch)
+      const data = json?.data ?? json ?? {}
+      const windows: UsageWindow[] = []
+      const limit = typeof data.limit === 'number' && data.limit > 0 ? data.limit : undefined
+      const remaining = typeof data.limit_remaining === 'number' ? Math.max(0, data.limit_remaining) : undefined
+      const usage = typeof data.usage === 'number' ? data.usage : limit !== undefined && remaining !== undefined ? Math.max(0, limit - remaining) : undefined
+
+      if (limit !== undefined) {
+        const used = usage ?? (remaining !== undefined ? Math.max(0, limit - remaining) : 0)
+        windows.push({
+          id: 'credits',
+          label: 'Key credit limit',
+          period: 'total',
+          unit: 'credits',
+          usedPercent: clampPercent((used / limit) * 100),
+          used,
+          limit,
+          remaining: remaining ?? Math.max(0, limit - used)
+        })
+      }
+
+      const periods: { key: string; id: string; label: string; period: 'daily' | 'weekly' | 'monthly' }[] = [
+        { key: 'usage_daily', id: 'daily', label: 'Daily spend', period: 'daily' },
+        { key: 'usage_weekly', id: 'weekly', label: 'Weekly spend', period: 'weekly' },
+        { key: 'usage_monthly', id: 'monthly', label: 'Monthly spend', period: 'monthly' }
+      ]
+      for (const p of periods) {
+        const val = data[p.key]
+        if (typeof val !== 'number' || !Number.isFinite(val)) continue
+        windows.push({
+          id: p.id,
+          label: p.label,
+          period: p.period,
+          unit: 'credits',
+          usedPercent: limit ? clampPercent((val / limit) * 100) : 0,
+          used: val,
+          ...(limit ? { limit } : {})
+        })
+      }
+
+      return { providerId: this.meta.id, windows, source: 'api', updatedAt: Date.now() }
+    } catch (err) {
+      return {
+        providerId: this.meta.id,
+        windows: [],
+        source: 'api',
+        updatedAt: Date.now(),
+        error: err instanceof Error ? err.message : String(err)
+      }
+    }
+  }
+}

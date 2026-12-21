@@ -1,0 +1,92 @@
+import type { BaseLanguageModel } from '@langchain/core/language_models/base'
+import { initChatModel } from 'langchain/chat_models/universal'
+import type { Modality, ModelEntry, ProviderMeta, ProviderUsage, UsageWindow } from '../../../shared/ipc'
+import { clampPercent, createHeaderCapturingFetch, dedupeModels, defaultSupportsModality, fetchJson, parseResetTime } from './helpers'
+import type { ModelProvider, ProviderModelEntry, ProviderRequestContext } from './types'
+
+function parseAnthropicRateHeaders(headers: Headers, now = Date.now()): UsageWindow[] {
+  const specs: { id: string; label: string; unit: 'tokens' | 'requests'; prefix: string }[] = [
+    { id: 'tokens', label: 'Tokens / min', unit: 'tokens', prefix: 'anthropic-ratelimit-tokens' },
+    { id: 'input-tokens', label: 'Input tokens / min', unit: 'tokens', prefix: 'anthropic-ratelimit-input-tokens' },
+    { id: 'output-tokens', label: 'Output tokens / min', unit: 'tokens', prefix: 'anthropic-ratelimit-output-tokens' },
+    { id: 'requests', label: 'Requests / min', unit: 'requests', prefix: 'anthropic-ratelimit-requests' }
+  ]
+  const windows: UsageWindow[] = []
+  for (const s of specs) {
+    const limitRaw = headers.get(`${s.prefix}-limit`)
+    const remRaw = headers.get(`${s.prefix}-remaining`)
+    if (limitRaw == null || remRaw == null) continue
+    const limit = Number(limitRaw)
+    const remaining = Number(remRaw)
+    if (!Number.isFinite(limit) || limit <= 0 || !Number.isFinite(remaining)) continue
+    const used = Math.max(0, limit - remaining)
+    const resetsAt = parseResetTime(headers.get(`${s.prefix}-reset`), now)
+    windows.push({
+      id: s.id,
+      label: s.label,
+      period: 'minute',
+      unit: s.unit,
+      usedPercent: clampPercent((used / limit) * 100),
+      used,
+      limit,
+      remaining: Math.max(0, remaining),
+      ...(resetsAt !== undefined ? { resetsAt } : {})
+    })
+  }
+  return windows
+}
+
+export class AnthropicProvider implements ModelProvider {
+  readonly meta: ProviderMeta = {
+    id: 'anthropic',
+    label: 'Anthropic',
+    mark: 'An',
+    auth: { kind: 'apiKey', hint: 'sk-ant-…' },
+    supportsToolResultImages: true,
+    supportsUsageLimits: true
+  }
+
+  private lastUsage: ProviderUsage | null = null
+
+  private captureHeaders(headers: Headers, onUsage?: (u: ProviderUsage) => void) {
+    const windows = parseAnthropicRateHeaders(headers)
+    if (!windows.length) return
+    this.lastUsage = { providerId: this.meta.id, windows, source: 'headers', updatedAt: Date.now() }
+    onUsage?.(this.lastUsage)
+  }
+
+  async listModels(ctx: ProviderRequestContext): Promise<ProviderModelEntry[]> {
+    const base = ctx.fetch ?? fetch
+    const tracked = createHeaderCapturingFetch(base, (h) => this.captureHeaders(h, ctx.onUsage))
+    const json = await fetchJson('https://api.anthropic.com/v1/models?limit=100', { 'x-api-key': ctx.apiKey!, 'anthropic-version': '2023-06-01' }, tracked)
+    const entries: ProviderModelEntry[] = (json.data ?? []).map((m: any) => ({
+      id: String(m.id ?? ''),
+      modalities: { input: ['text', 'image', 'pdf'], output: ['text'] },
+      vision: true
+    }))
+    return dedupeModels(entries)
+  }
+
+  async createChatModel(modelId: string, _variant: string, ctx: ProviderRequestContext): Promise<BaseLanguageModel> {
+    if (!ctx.apiKey) throw new Error(`No API key saved for ${this.meta.id}. Add one in Settings.`)
+    const tracked = createHeaderCapturingFetch(ctx.fetch ?? fetch, (h) => this.captureHeaders(h, ctx.onUsage))
+    return (await initChatModel(modelId, {
+      modelProvider: 'anthropic',
+      apiKey: ctx.apiKey,
+      clientOptions: { fetch: tracked }
+    })) as unknown as BaseLanguageModel
+  }
+
+  supportsModality(model: ModelEntry | undefined, modelId: string, modality: Modality): boolean {
+    if (modality === 'image') return model?.vision ?? true
+    return defaultSupportsModality(model, modelId, modality, this.meta.id)
+  }
+
+  async getUsageLimits(): Promise<ProviderUsage | null> {
+    return this.lastUsage ?? { providerId: this.meta.id, windows: [], source: 'headers', updatedAt: Date.now() }
+  }
+
+  clearCache() {
+    this.lastUsage = null
+  }
+}

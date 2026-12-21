@@ -1,8 +1,11 @@
 import type { AgentEvent, AskAnswer, Decision, PermissionMode, SandboxConfig, ThreadMode } from './events'
 import type { Attachment } from './attachments'
 import type { ChatSnapshot, LiveChat } from './session'
+import type { ModelModalities, ProviderMeta, ProviderUsage, UsageWindow } from './provider'
 
-export type ProviderId = 'anthropic' | 'openai' | 'google' | 'openrouter' | 'ollama' | 'opencode' | 'opencode-go'
+export type { Modality, ModelModalities, ProviderAuth, ProviderMeta, ProviderUsage, UsagePeriod, UsageUnit, UsageWindow } from './provider'
+
+export type ProviderId = string
 
 /** A user-added OpenAI-compatible provider. Its id is "custom-<uid>" (no colon, so "provider:model" keeps splitting); models come from GET {baseUrl}/models. */
 export interface CustomProvider {
@@ -10,16 +13,6 @@ export interface CustomProvider {
   name: string
   baseUrl: string
 }
-
-export const PROVIDERS: { id: ProviderId; label: string; needsKey: boolean; hint: string }[] = [
-  { id: 'anthropic', label: 'Anthropic', needsKey: true, hint: 'sk-ant-…' },
-  { id: 'openai', label: 'OpenAI', needsKey: true, hint: 'sk-…' },
-  { id: 'google', label: 'Google Gemini', needsKey: true, hint: 'AIza…' },
-  { id: 'openrouter', label: 'OpenRouter', needsKey: true, hint: 'sk-or-…' },
-  { id: 'ollama', label: 'Ollama (local)', needsKey: false, hint: '' },
-  { id: 'opencode-go', label: 'OpenCode Go', needsKey: true, hint: 'OpenCode Go API key' },
-  { id: 'opencode', label: 'OpenCode Zen', needsKey: true, hint: 'OpenCode Zen API key' }
-]
 
 export type SearchProviderId = 'duckduckgo' | 'brave' | 'tavily' | 'exa' | 'searxng'
 
@@ -38,12 +31,16 @@ export interface SearchSettings {
 }
 
 export interface ModelEntry {
-  provider: ProviderId | string // "custom-<uid>" for user-added providers
+  provider: ProviderId // built-in id or "custom-<uid>" for user-added providers
   id: string
   /** Selectable variants (reasoning effort etc.), provider-defined; absent when the provider reports none. */
   variants?: string[]
+  /** Supported input/output modalities when the provider reports them. */
+  modalities?: ModelModalities
   /** Whether the model takes pictures, when the provider says; absent means unknown. */
   vision?: boolean
+  /** Context window in tokens when reported by the provider. */
+  contextWindow?: number
 }
 
 /** Canonical order for effort-style variants; variants outside it sort last, alphabetically. */
@@ -60,6 +57,8 @@ export type HelperRole = (typeof HELPER_ROLES)[number]
 export type HelperModels = Record<HelperRole, string>
 
 export interface PublicSettings {
+  /** Metadata for all built-in providers, supplied by their ModelProvider implementations. */
+  providers: ProviderMeta[]
   /** Built-ins always present; custom providers as added. */
   keys: Record<string, boolean>
   ollamaUrl: string
@@ -327,6 +326,8 @@ export interface IpcInvoke {
   'providers:addCustom': (name: string, baseUrl: string, key: string) => PublicSettings
   /** Removes a user provider, its key and its models. */
   'providers:removeCustom': (id: string) => PublicSettings
+  /** Fetches usage / rate-limit windows for one or all connected providers that support it. */
+  'providers:usage': (providerId?: string, force?: boolean) => Record<string, ProviderUsage>
   'agent:compact': (threadId: string) => void
   'browser:open': (threadId: string, tabId: string, url?: string) => BrowserTabInfo
   'browser:close': (tabId: string) => void

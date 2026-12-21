@@ -1,18 +1,17 @@
 import { KeyRound, Plug, Plus, ShieldCheck } from 'lucide-preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { PROVIDERS, type ProviderId } from '../../../../shared/ipc'
-import { addCustomProvider, clearKey, connectOllama, removeCustomProvider, saveKey, settings } from '@/state'
+import type { ProviderMeta } from '../../../../shared/ipc'
+import { addCustomProvider, clearKey, connectOllama, providerUsage, refreshProviderUsage, removeCustomProvider, saveKey, settings, usageLoading } from '@/state'
 import { cn } from '@/lib/utils'
 import { Button } from '../ui/button'
-import { api } from '@/api'
 import { Input } from '../ui/input'
-import { Card, ConfirmRemove, MARK, escapeOnly } from './shared'
+import { UsageWindowRows } from '../UsageWindows'
+import { Card, ConfirmRemove, escapeOnly } from './shared'
 
-export function ProviderCard({ id }: { id: ProviderId }) {
-  const p = PROVIDERS.find((x) => x.id === id)!
+export function ProviderCard({ provider: p }: { provider: ProviderMeta }) {
   const s = settings.value!
-  const has = s.keys[id]
-  const n = s.models.filter((m) => m.provider === id).length
+  const has = !!s.keys[p.id]
+  const n = s.models.filter((m) => m.provider === p.id).length
   const [open, setOpen] = useState(false)
   const [val, setVal] = useState('')
   const [busy, setBusy] = useState(false)
@@ -21,13 +20,17 @@ export function ProviderCard({ id }: { id: ProviderId }) {
   const submit = async () => {
     if (!val.trim() || busy) return
     setBusy(true)
-    const ok = await saveKey(id, val)
+    const ok = await saveKey(p.id, val)
     setBusy(false)
     if (ok) (setVal(''), setOpen(false))
   }
+  const usage = providerUsage.value[p.id]
+  const loading = !!usageLoading.value[p.id] || !!usageLoading.value['__all__']
+  const showUsage = has && p.supportsUsageLimits
+  const hint = p.auth.kind === 'apiKey' ? p.auth.hint : ''
   return (
     <Card
-      avatar={MARK[id]}
+      avatar={p.mark}
       title={p.label}
       on={has}
       status={has ? `Connected · ${n} model${n === 1 ? '' : 's'}` : 'Not connected'}
@@ -36,37 +39,50 @@ export function ProviderCard({ id }: { id: ProviderId }) {
           <Button size="sm" variant={has ? 'ghost' : 'outline'} onClick={() => setOpen(!open)} aria-expanded={open}>
             {has ? 'Replace key' : 'Connect'}
           </Button>
-          {has && <ConfirmRemove label={`Disconnect ${p.label}`} onConfirm={() => void clearKey(id)} />}
+          {has && <ConfirmRemove label={`Disconnect ${p.label}`} onConfirm={() => void clearKey(p.id)} />}
         </>
       }
     >
-      {open && (
-        <div class="enter-soft flex gap-2">
-          <Input
-            ref={input}
-            type="password"
-            autocomplete="off"
-            spellcheck={false}
-            placeholder={`API key (${p.hint})`}
-            aria-label={`${p.label} API key`}
-            value={val}
-            onInput={(e) => setVal((e.target as HTMLInputElement).value)}
-            onKeyDown={(e) => (e.key === 'Enter' ? submit() : escapeOnly(() => setOpen(false))(e))}
-          />
-          <Button class="h-9" disabled={!val.trim() || busy} onClick={submit}>
-            {busy ? 'Checking…' : 'Save'}
-          </Button>
+      {(open || showUsage) && (
+        <div class="grid gap-3">
+          {open && (
+            <div class="enter-soft flex gap-2">
+              <Input
+                ref={input}
+                type="password"
+                autocomplete="off"
+                spellcheck={false}
+                placeholder={hint ? `API key (${hint})` : 'API key'}
+                aria-label={`${p.label} API key`}
+                value={val}
+                onInput={(e) => setVal((e.target as HTMLInputElement).value)}
+                onKeyDown={(e) => (e.key === 'Enter' ? submit() : escapeOnly(() => setOpen(false))(e))}
+              />
+              <Button class="h-9" disabled={!val.trim() || busy} onClick={submit}>
+                {busy ? 'Checking…' : 'Save'}
+              </Button>
+            </div>
+          )}
+          {showUsage && (
+            <UsageWindowRows
+              usage={usage}
+              loading={loading}
+              onRefresh={() => void refreshProviderUsage(p.id, true)}
+            />
+          )}
         </div>
       )}
     </Card>
   )
 }
 
-export function OllamaCard() {
+export function UrlProviderCard({ provider: p }: { provider: ProviderMeta }) {
   const s = settings.value!
-  const n = s.models.filter((m) => m.provider === 'ollama').length
+  const n = s.models.filter((m) => m.provider === p.id).length
+  const defaultUrl = p.auth.kind === 'url' ? p.auth.defaultUrl : ''
+  const urlLabel = p.auth.kind === 'url' ? p.auth.label ?? `${p.label} address` : `${p.label} address`
   const [open, setOpen] = useState(false)
-  const [url, setUrl] = useState(s.ollamaUrl)
+  const [url, setUrl] = useState(p.id === 'ollama' ? s.ollamaUrl : defaultUrl)
   const [busy, setBusy] = useState(false)
   const go = async () => {
     setBusy(true)
@@ -76,8 +92,8 @@ export function OllamaCard() {
   }
   return (
     <Card
-      avatar={MARK.ollama}
-      title="Ollama (local)"
+      avatar={p.mark}
+      title={p.label}
       on={n > 0}
       status={n ? `Connected · ${n} model${n === 1 ? '' : 's'}` : 'Not connected'}
       actions={
@@ -88,7 +104,7 @@ export function OllamaCard() {
     >
       {open && (
         <div class="enter-soft flex gap-2">
-          <Input aria-label="Ollama address" value={url} spellcheck={false} onInput={(e) => setUrl((e.target as HTMLInputElement).value)} onKeyDown={(e) => (e.key === 'Enter' ? go() : escapeOnly(() => setOpen(false))(e))} />
+          <Input aria-label={urlLabel} value={url} spellcheck={false} onInput={(e) => setUrl((e.target as HTMLInputElement).value)} onKeyDown={(e) => (e.key === 'Enter' ? go() : escapeOnly(() => setOpen(false))(e))} />
           <Button class="h-9" disabled={!url.trim() || busy} onClick={go}>
             {busy ? 'Checking…' : 'Connect'}
           </Button>
@@ -151,16 +167,16 @@ export function AddCustomProvider() {
 
 export function Providers() {
   const s = settings.value!
+  useEffect(() => {
+    void refreshProviderUsage()
+  }, [])
   return (
     <div class="grid gap-2">
       <div class={cn('mb-1 flex items-center gap-2 rounded-md px-3 py-2 text-xs', s.encryptionAvailable ? 'bg-muted text-muted-foreground' : 'bg-danger/10 text-danger')}>
         {s.encryptionAvailable ? <ShieldCheck size={14} class="shrink-0 text-success" /> : <KeyRound size={14} class="shrink-0" />}
         {s.encryptionAvailable ? 'Keys are locked in your Mac’s Keychain. Mempengy can’t show them again.' : 'Secure storage is unavailable, so keys cannot be saved.'}
       </div>
-      {PROVIDERS.filter((p) => p.needsKey).map((p) => (
-        <ProviderCard key={p.id} id={p.id} />
-      ))}
-      <OllamaCard />
+      {s.providers.map((p) => (p.auth.kind === 'apiKey' ? <ProviderCard key={p.id} provider={p} /> : <UrlProviderCard key={p.id} provider={p} />))}
       <div class="mt-3">
         <h4 class="mb-1.5 px-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Custom providers</h4>
         {s.customProviders.map((c) => (

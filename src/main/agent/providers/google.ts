@@ -1,0 +1,46 @@
+import type { BaseLanguageModel } from '@langchain/core/language_models/base'
+import { initChatModel } from 'langchain/chat_models/universal'
+import type { Modality, ModelEntry, ProviderMeta, ProviderUsage } from '../../../shared/ipc'
+import { dedupeModels, defaultSupportsModality, fetchJson } from './helpers'
+import type { ModelProvider, ProviderModelEntry, ProviderRequestContext } from './types'
+
+export class GoogleProvider implements ModelProvider {
+  readonly meta: ProviderMeta = {
+    id: 'google',
+    label: 'Google Gemini',
+    mark: 'Gm',
+    auth: { kind: 'apiKey', hint: 'AIza…' },
+    supportsToolResultImages: true,
+    supportsUsageLimits: false
+  }
+
+  async listModels(ctx: ProviderRequestContext): Promise<ProviderModelEntry[]> {
+    const json = await fetchJson('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100', { 'x-goog-api-key': ctx.apiKey! }, ctx.fetch ?? fetch)
+    const entries: ProviderModelEntry[] = (json.models ?? [])
+      .filter((m: any) => (m.supportedGenerationMethods ?? []).includes('generateContent'))
+      .map((m: any) => ({
+        id: String(m.name ?? '').replace(/^models\//, ''),
+        modalities: { input: ['text', 'image', 'audio', 'video', 'pdf'], output: ['text'] },
+        vision: true,
+        ...(typeof m.inputTokenLimit === 'number' && m.inputTokenLimit > 0 ? { contextWindow: Math.round(m.inputTokenLimit) } : {})
+      }))
+    return dedupeModels(entries)
+  }
+
+  async createChatModel(modelId: string, _variant: string, ctx: ProviderRequestContext): Promise<BaseLanguageModel> {
+    if (!ctx.apiKey) throw new Error(`No API key saved for ${this.meta.id}. Add one in Settings.`)
+    return (await initChatModel(modelId, {
+      modelProvider: 'google-genai',
+      apiKey: ctx.apiKey
+    })) as unknown as BaseLanguageModel
+  }
+
+  supportsModality(model: ModelEntry | undefined, modelId: string, modality: Modality): boolean {
+    if (modality === 'image') return model?.vision ?? true
+    return defaultSupportsModality(model, modelId, modality, this.meta.id)
+  }
+
+  async getUsageLimits(): Promise<ProviderUsage | null> {
+    return null
+  }
+}

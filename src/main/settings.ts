@@ -3,8 +3,8 @@ import { seesImages } from '../shared/vision'
 import { randomBytes } from 'node:crypto'
 import { Changed } from './changes'
 import { join } from 'node:path'
-import type { CustomProvider, HelperModels, HelperRole, ModelEntry, Profile, ProviderId, PublicSettings, SearchProviderId, SettingsPatch } from '../shared/ipc'
-import { DEFAULT_PERSONA, HELPER_ROLES, PROFILE_LIMITS, PROVIDERS, SEARCH_PROVIDERS } from '../shared/ipc'
+import type { CustomProvider, HelperModels, HelperRole, ModelEntry, Profile, ProviderId, ProviderMeta, PublicSettings, SearchProviderId, SettingsPatch } from '../shared/ipc'
+import { DEFAULT_PERSONA, HELPER_ROLES, PROFILE_LIMITS, SEARCH_PROVIDERS } from '../shared/ipc'
 import type { PermissionMode, SandboxConfig } from '../shared/events'
 import { readJson, writeAtomic } from './json-file'
 
@@ -69,7 +69,8 @@ export class Settings {
   constructor(
     dir: string,
     private cipher: Cipher,
-    private sandboxInfo: () => { available: boolean; label: string | null } = () => ({ available: false, label: null })
+    private sandboxInfo: () => { available: boolean; label: string | null } = () => ({ available: false, label: null }),
+    private providersMeta: () => ProviderMeta[] = () => []
   ) {
     mkdirSync(dir, { recursive: true })
     this.sFile = join(dir, 'settings.json')
@@ -80,10 +81,12 @@ export class Settings {
     this.normalize()
   }
 
-  /** A model is offered only while its provider is connected (has a key; Ollama needs none; customs must exist too). The active model must be one of them. */
+  /** A model is offered only while its provider is connected (has a key; URL-based providers need none; customs must exist too). The active model must be one of them. */
   private normalize() {
+    const builtins = this.providersMeta()
     this.data.models = this.data.models.filter((m) => {
-      if (PROVIDERS.find((p) => p.id === m.provider)) return m.provider === 'ollama' || !!this.secrets[m.provider]
+      const builtin = builtins.find((p) => p.id === m.provider)
+      if (builtin) return builtin.auth.kind === 'url' || !!this.secrets[m.provider]
       return this.data.customProviders.some((c) => c.id === m.provider && !!this.secrets[c.id])
     })
     const key = (m: ModelEntry) => `${m.provider}:${m.id}`
@@ -99,10 +102,14 @@ export class Settings {
     this.data.activeVariants = Object.fromEntries(Object.entries(this.data.activeVariants ?? {}).filter(([k, v]) => v && byKey.get(k)?.variants?.includes(v)))
   }
 
-  /** Providers Mempengy would refresh on load: every built-in and custom provider that has a key, plus Ollama when it has models. */
+  /** Providers Mempengy would refresh on load: every built-in and custom provider that has a key, plus URL-based providers when they have models. */
   connectedProviders(): string[] {
-    const ids = [...PROVIDERS.filter((p) => !!this.secrets[p.id]).map((p) => p.id), ...this.data.customProviders.filter((c) => !!this.secrets[c.id]).map((c) => c.id)]
-    if (this.data.models.some((m) => m.provider === 'ollama')) ids.push('ollama')
+    const builtins = this.providersMeta()
+    const ids = [
+      ...builtins.filter((p) => p.auth.kind === 'apiKey' && !!this.secrets[p.id]).map((p) => p.id),
+      ...this.data.customProviders.filter((c) => !!this.secrets[c.id]).map((c) => c.id),
+      ...builtins.filter((p) => p.auth.kind === 'url' && this.data.models.some((m) => m.provider === p.id)).map((p) => p.id)
+    ]
     return ids
   }
 
@@ -115,7 +122,17 @@ export class Settings {
       seen.add(id)
       return true
     })
-    this.data.models = [...this.data.models.filter((m) => m.provider !== provider), ...clean.map((e) => ({ provider, id: (e.id ?? '').trim(), ...(e.variants?.length ? { variants: e.variants } : {}), ...(e.vision !== undefined ? { vision: e.vision } : {}) }))]
+    this.data.models = [
+      ...this.data.models.filter((m) => m.provider !== provider),
+      ...clean.map((e) => ({
+        provider,
+        id: (e.id ?? '').trim(),
+        ...(e.variants?.length ? { variants: e.variants } : {}),
+        ...(e.modalities ? { modalities: e.modalities } : {}),
+        ...(e.vision !== undefined ? { vision: e.vision } : {}),
+        ...(e.contextWindow !== undefined ? { contextWindow: e.contextWindow } : {})
+      }))
+    ]
     this.normalize()
     this.save()
     this.changed.emit()
@@ -368,11 +385,13 @@ export class Settings {
   }
 
   public(): PublicSettings {
-    const keys = Object.fromEntries([...PROVIDERS.map((p) => [p.id, !!this.secrets[p.id]]), ...this.data.customProviders.map((c) => [c.id, !!this.secrets[c.id]])]) as Record<string, boolean>
+    const providers = this.providersMeta()
+    const keys = Object.fromEntries([...providers.map((p) => [p.id, !!this.secrets[p.id]]), ...this.data.customProviders.map((c) => [c.id, !!this.secrets[c.id]])]) as Record<string, boolean>
     const searchKeys = Object.fromEntries(SEARCH_PROVIDERS.map((p) => [p.id, !!this.secrets[`search:${p.id}`]])) as Record<SearchProviderId, boolean>
     const { disabledSkills: _d, searchProvider, searxngUrl, ...visible } = this.data
     const sb = this.sandboxInfo()
     return {
+      providers,
       keys,
       ...visible,
       search: { provider: searchProvider, searxngUrl, keys: searchKeys },

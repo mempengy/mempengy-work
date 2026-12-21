@@ -6,7 +6,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { AgentService } from '../agent/service'
-import { resolveModel } from '../agent/models'
+import { ProviderRegistry, createBuiltinProviders } from '../agent/providers'
 import { Settings } from '../settings'
 import { ThreadStore } from '../db'
 import { ArtifactStore } from '../artifacts'
@@ -17,11 +17,18 @@ import { artifactTools } from '../agent/artifact-tools'
 import type { AgentEvent } from '../../shared/events'
 
 export async function runE2e() {
-  const settings = new Settings(app.getPath('userData'), {
-    available: () => safeStorage.isEncryptionAvailable(),
-    encrypt: (s) => safeStorage.encryptString(s).toString('base64'),
-    decrypt: (b) => safeStorage.decryptString(Buffer.from(b, 'base64'))
-  })
+  const builtinProviders = createBuiltinProviders()
+  const settings = new Settings(
+    app.getPath('userData'),
+    {
+      available: () => safeStorage.isEncryptionAvailable(),
+      encrypt: (s) => safeStorage.encryptString(s).toString('base64'),
+      decrypt: (b) => safeStorage.decryptString(Buffer.from(b, 'base64'))
+    },
+    undefined,
+    () => builtinProviders.map((p) => p.meta)
+  )
+  const providers = new ProviderRegistry(settings, { providers: builtinProviders })
   const pub = settings.public()
   const want = process.env['PENGY_E2E_MODEL']
   const model = want ?? pub.activeModel
@@ -36,7 +43,7 @@ export async function runE2e() {
   const bm = new BrowserManager(win, (e) => e.type !== 'state' && console.log('E2E> browser event', e.type, e.id, (e as any).byAgent ?? ''))
   const spill = mkdtempSync(join(tmpdir(), 'pengy-spill-'))
   const limit = Number(process.env['PENGY_E2E_LIMIT'] ?? 0)
-  const svc = new AgentService({ resolveModel: (id) => resolveModel(id, settings) as any, tools: () => [...artifactTools(store, cs), ...browserTools(() => bm), ...askTools()], spillDir: spill, contextOverrides: () => (limit ? { [model]: limit } : {}) })
+  const svc = new AgentService({ resolveModel: (id) => providers.resolveModel(id) as any, tools: () => [...artifactTools(store, cs), ...browserTools(() => bm), ...askTools()], spillDir: spill, contextOverrides: () => (limit ? { [model]: limit } : {}) })
   const o = { threadId: th.id, workspace: ws, model, permission: (process.env['PENGY_E2E_PERMISSION'] as any) ?? 'ask' }
   const evs: AgentEvent[] = []
   let summaryChars = 0

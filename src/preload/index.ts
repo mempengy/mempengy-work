@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { OfficeLiveRequest } from '../shared/office'
 import type { ChatDelta } from '../shared/session'
-import type { BrowserEvent, Channel, IpcInvoke, JobEvent } from '../shared/ipc'
+import type { BrowserEvent, Channel, IpcInvoke, JobEvent, ProviderUsage } from '../shared/ipc'
 
 type Result<K extends Channel> = Promise<Awaited<ReturnType<IpcInvoke[K]>>>
 
@@ -32,6 +32,12 @@ const api = {
     const h = (_: unknown, e: JobEvent) => cb(e)
     ipcRenderer.on('jobs:event', h)
     return () => ipcRenderer.removeListener('jobs:event', h)
+  },
+  /** Provider usage / rate-limit updates pushed from main. */
+  onProviderUsage: (cb: (u: ProviderUsage) => void) => {
+    const h = (_: unknown, u: ProviderUsage) => cb(u)
+    ipcRenderer.on('providers:usage', h)
+    return () => ipcRenderer.removeListener('providers:usage', h)
   }
 }
 

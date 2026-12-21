@@ -5,8 +5,6 @@ import { cn } from '@/lib/utils'
 import { Button } from '../ui/button'
 import { Card as Surface } from '../ui/card'
 
-export const MARK: Record<string, string> = { anthropic: 'An', openai: 'AI', google: 'Gm', openrouter: 'OR', 'opencode-go': 'Go', opencode: 'Zn', ollama: 'Ol' }
-
 /** Radix closes the whole dialog on Esc; inside an inline editor Esc should only close the editor. */
 export const escapeOnly = (fn: () => void) => (e: KeyboardEvent) => {
   if (e.key === 'Escape') {

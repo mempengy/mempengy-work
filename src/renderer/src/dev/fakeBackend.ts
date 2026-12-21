@@ -3,15 +3,24 @@ import { mergeMarkdown } from '../../../shared/block-merge'
 import { blankDoc } from '../../../shared/blank-doc'
 import { FIXTURE_BLANK_PPTX, FIXTURE_XLSX } from './fixture-xlsx'
 import type { PermissionMode, ThreadMode } from '../../../shared/events'
-import type { Channel, ModelEntry, Profile, ProjectInfo, ProjectPatch, ProviderId, PublicSettings, SideChatInfo, SideChatSource, ThreadRow, WorkspaceTree } from '../../../shared/ipc'
-import { PROVIDERS } from '../../../shared/ipc'
+import type { Channel, ModelEntry, Profile, ProjectInfo, ProjectPatch, ProviderId, ProviderMeta, ProviderUsage, PublicSettings, SideChatInfo, SideChatSource, ThreadRow, WorkspaceTree } from '../../../shared/ipc'
 import { threads as mockThreads } from './mock'
 import { fakeAnswer, fakeItems, fakeSnapshot, fakeQueue, fakeResume, fakeSend, fakeStop } from './fakeAgent'
 
+const FAKE_PROVIDERS: ProviderMeta[] = [
+  { id: 'anthropic', label: 'Anthropic', mark: 'An', auth: { kind: 'apiKey', hint: 'sk-ant-…' }, supportsToolResultImages: true, supportsUsageLimits: true },
+  { id: 'openai', label: 'OpenAI', mark: 'AI', auth: { kind: 'apiKey', hint: 'sk-…' }, supportsToolResultImages: false, supportsUsageLimits: true },
+  { id: 'google', label: 'Google Gemini', mark: 'Gm', auth: { kind: 'apiKey', hint: 'AIza…' }, supportsToolResultImages: true, supportsUsageLimits: false },
+  { id: 'openrouter', label: 'OpenRouter', mark: 'OR', auth: { kind: 'apiKey', hint: 'sk-or-…' }, supportsToolResultImages: false, supportsUsageLimits: true },
+  { id: 'opencode-go', label: 'OpenCode Go', mark: 'Go', auth: { kind: 'apiKey', hint: 'OpenCode Go API key' }, supportsToolResultImages: false, supportsUsageLimits: true },
+  { id: 'opencode', label: 'OpenCode Zen', mark: 'Zn', auth: { kind: 'apiKey', hint: 'OpenCode Zen API key' }, supportsToolResultImages: false, supportsUsageLimits: false },
+  { id: 'ollama', label: 'Ollama (local)', mark: 'Ol', auth: { kind: 'url', defaultUrl: 'http://127.0.0.1:11434', label: 'Ollama address' }, supportsToolResultImages: false, supportsUsageLimits: false, defaultContextLimit: 32_000 }
+]
 
 // --- Backend: the Electron bridge, or an in-memory stand-in so the UI is usable in a plain browser tab. ---
 const fakeSettings: PublicSettings = {
-  keys: Object.fromEntries(PROVIDERS.map((p) => [p.id, false])) as Record<string, boolean>,
+  providers: FAKE_PROVIDERS,
+  keys: Object.fromEntries(FAKE_PROVIDERS.map((p) => [p.id, false])) as Record<string, boolean>,
   ollamaUrl: 'http://127.0.0.1:11434',
   customProviders: [],
   models: [],
@@ -104,6 +113,41 @@ export async function fake(ch: Channel, args: unknown[]): Promise<any> {
       s.models = s.models.filter((m) => m.provider !== id)
       if (!s.models.some((m) => `${m.provider}:${m.id}` === s.activeModel)) s.activeModel = s.models[0] ? `${s.models[0].provider}:${s.models[0].id}` : ''
       return { ...s }
+    }
+    case 'providers:usage': {
+      const target = args[0] as string | undefined
+      const now = Date.now()
+      const sample: Record<string, ProviderUsage> = {
+        'opencode-go': {
+          providerId: 'opencode-go',
+          source: 'api',
+          updatedAt: now,
+          windows: [
+            { id: 'rolling', label: '5-hour', period: '5h', unit: 'percent', usedPercent: 18, resetsAt: now + 3 * 3600_000, status: 'ok' },
+            { id: 'weekly', label: 'Weekly', period: 'weekly', unit: 'percent', usedPercent: 42, resetsAt: now + 3 * 86_400_000, status: 'ok' },
+            { id: 'monthly', label: 'Monthly', period: 'monthly', unit: 'percent', usedPercent: 64, resetsAt: now + 12 * 86_400_000, status: 'ok' }
+          ]
+        },
+        openrouter: {
+          providerId: 'openrouter',
+          source: 'api',
+          updatedAt: now,
+          windows: [
+            { id: 'credits', label: 'Key credit limit', period: 'total', unit: 'credits', usedPercent: 31, used: 3.1, limit: 10, remaining: 6.9 },
+            { id: 'daily', label: 'Daily spend', period: 'daily', unit: 'credits', usedPercent: 8, used: 0.8, limit: 10 }
+          ]
+        },
+        anthropic: {
+          providerId: 'anthropic',
+          source: 'headers',
+          updatedAt: now,
+          windows: [
+            { id: 'tokens', label: 'Tokens / min', period: 'minute', unit: 'tokens', usedPercent: 25, used: 20_000, limit: 80_000, remaining: 60_000, resetsAt: now + 45_000 }
+          ]
+        }
+      }
+      if (target) return s.keys[target] && sample[target] ? { [target]: sample[target] } : {}
+      return Object.fromEntries(Object.entries(sample).filter(([k]) => s.keys[k]))
     }
     case 'settings:update': {
       const { helperModels, ...rest } = args[0] as { helperModels?: Partial<typeof s.helperModels> } & Record<string, unknown>
