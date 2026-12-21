@@ -61,6 +61,24 @@ export type ComputerPermission = 'accessibility' | 'screen'
 /** Whether this computer can be controlled, and which of the macOS permissions Mempengy has. */
 export type ComputerStatus = { supported: boolean } & Record<ComputerPermission, boolean>
 
+/** Token counts, summed. `input` excludes what was read from the cache, which is `cached`. */
+export interface TokenTotals {
+  input: number
+  cached: number
+  output: number
+  /** Model calls, and how many of them came back without token counts. */
+  calls: number
+  unreported: number
+}
+
+/** Token usage over the last days, by the computer's local date. */
+export interface UsageReport {
+  /** Oldest first, one for every day in the range, including days with nothing. `day` is YYYY-MM-DD. */
+  days: (TokenTotals & { day: string })[]
+  /** Most tokens first. */
+  models: (TokenTotals & { provider: string; model: string })[]
+}
+
 export interface PublicSettings {
   /** Metadata for all built-in providers, supplied by their ModelProvider implementations. */
   providers: ProviderMeta[]
@@ -341,6 +359,8 @@ export interface IpcInvoke {
   'providers:addCustom': (name: string, baseUrl: string, key: string) => PublicSettings
   /** Removes a user provider, its key and its models. */
   'providers:removeCustom': (id: string) => PublicSettings
+  /** Tokens this app's model calls used on each of the last `days` days. */
+  'usage:daily': (days: number) => UsageReport
   /** Fetches usage / rate-limit windows for one or all connected providers that support it. */
   'providers:usage': (providerId?: string, force?: boolean) => Record<string, ProviderUsage>
   'agent:compact': (threadId: string) => void

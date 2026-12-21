@@ -117,6 +117,23 @@ export async function fake(ch: Channel, args: unknown[]): Promise<any> {
       if (!s.models.some((m) => `${m.provider}:${m.id}` === s.activeModel)) s.activeModel = s.models[0] ? `${s.models[0].provider}:${s.models[0].id}` : ''
       return { ...s }
     }
+    case 'usage:daily': {
+      const now = new Date()
+      const two = (n: number) => String(n).padStart(2, '0')
+      const days = Array.from({ length: args[0] as number }, (_, i) => {
+        const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (args[0] as number) + 1 + i)
+        const k = i % 7 === 3 ? 0 : 1 + ((i * 37) % 11)
+        return { day: `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`, input: k * 42_000, cached: k * 91_000, output: k * 6_500, calls: k * 4, unreported: 0 }
+      })
+      const all = days.reduce((a, d) => ({ input: a.input + d.input, cached: a.cached + d.cached, output: a.output + d.output, calls: a.calls + d.calls }), { input: 0, cached: 0, output: 0, calls: 0 })
+      return {
+        days,
+        models: [
+          { provider: 'anthropic', model: 'claude-sonnet-5-5', ...all, unreported: 0 },
+          { provider: 'ollama', model: 'llama3', input: 0, cached: 0, output: 0, calls: 3, unreported: 3 }
+        ]
+      }
+    }
     case 'providers:usage': {
       const target = args[0] as string | undefined
       const now = Date.now()

@@ -161,3 +161,23 @@ export const lgWrites = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.thread, t.ns, t.checkpointId, t.taskId, t.idx] })]
 )
+
+/** One row per finished model call. No link to `threads`: what was spent stays counted after a chat is deleted. */
+export const tokenUsage = sqliteTable(
+  'token_usage',
+  {
+    id: integer().primaryKey({ autoIncrement: true }),
+    at: integer().notNull(),
+    threadId: text('thread_id'),
+    provider: text().notNull(),
+    model: text().notNull(),
+    /** All tokens sent, including the cached ones counted again below. */
+    input: integer().notNull(),
+    output: integer().notNull(),
+    cacheRead: integer('cache_read').notNull(),
+    cacheWrite: integer('cache_write').notNull(),
+    /** False when the provider answered without token counts; the numbers above are then zero. */
+    reported: integer({ mode: 'boolean' }).notNull()
+  },
+  (t) => [index('token_usage_at').on(t.at)]
+)

@@ -10,9 +10,10 @@ function computerStatus(): ComputerStatus {
 }
 
 /** The `settings` channels. */
-export const settingsHandlers = ({ settings, providers, memory }: Deps) =>
+export const settingsHandlers = ({ settings, providers, memory, usage }: Deps) =>
   ({
     'settings:get': () => settings.public(),
+    'usage:daily': (_e, days) => usage.daily(days),
     // Connecting = the provider accepts the key. Its model list then becomes the picker's entries for that provider.
     'settings:setKey': async (_e, p, key) => {
       const k = key.trim()

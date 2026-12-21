@@ -83,6 +83,7 @@ export class AnthropicProvider implements ModelProvider {
     const maxTokens = outputCap(modelId)
     return (await initChatModel(modelId, {
       modelProvider: 'anthropic',
+      callbacks: ctx.callbacks,
       ...(maxTokens ? { maxTokens } : {}),
       apiKey: ctx.apiKey,
       clientOptions: { fetch: tracked }

@@ -1,3 +1,4 @@
+import type { BaseCallbackHandler } from '@langchain/core/callbacks/base'
 import type { BaseLanguageModel } from '@langchain/core/language_models/base'
 import type { Modality, ModelEntry, ProviderMeta, ProviderUsage } from '../../../shared/ipc'
 
@@ -22,6 +23,8 @@ export interface ProviderRequestContext {
   fetch?: typeof fetch
   /** Called by header-based providers when a request response yields updated rate-limit / usage data. */
   onUsage?: (usage: ProviderUsage) => void
+  /** Given to the chat model's constructor, so they survive `bindTools` and `withConfig`, which rebuild the model. */
+  callbacks?: BaseCallbackHandler[]
 }
 
 /**

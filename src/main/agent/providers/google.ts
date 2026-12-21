@@ -31,6 +31,7 @@ export class GoogleProvider implements ModelProvider {
     if (!ctx.apiKey) throw new Error(`No API key saved for ${this.meta.id}. Add one in Settings.`)
     return (await initChatModel(modelId, {
       modelProvider: 'google-genai',
+      callbacks: ctx.callbacks,
       apiKey: ctx.apiKey
     })) as unknown as BaseLanguageModel
   }

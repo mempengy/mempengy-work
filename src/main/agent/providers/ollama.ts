@@ -47,6 +47,7 @@ export class OllamaProvider implements ModelProvider {
   async createChatModel(modelId: string, _variant: string, ctx: ProviderRequestContext): Promise<BaseLanguageModel> {
     return (await initChatModel(modelId, {
       modelProvider: 'ollama',
+      callbacks: ctx.callbacks,
       baseUrl: ctx.baseUrl || DEFAULT_OLLAMA_URL
     })) as unknown as BaseLanguageModel
   }

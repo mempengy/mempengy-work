@@ -35,6 +35,7 @@ export class OpenRouterProvider implements ModelProvider {
     if (!ctx.apiKey) throw new Error(`No API key saved for ${this.meta.id}. Add one in Settings.`)
     return (await initChatModel(modelId, {
       modelProvider: 'openai',
+      callbacks: ctx.callbacks,
       apiKey: ctx.apiKey,
       configuration: { baseURL: OPENROUTER_BASE, ...(ctx.fetch ? { fetch: ctx.fetch } : {}) },
       ...(variant ? { reasoningEffort: variant } : {})

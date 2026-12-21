@@ -1,3 +1,4 @@
+import type { BaseCallbackHandler } from '@langchain/core/callbacks/base'
 import type { BaseLanguageModel } from '@langchain/core/language_models/base'
 import type { Modality, ProviderMeta, ProviderUsage } from '../../../shared/ipc'
 import type { Settings } from '../../settings'
@@ -33,6 +34,8 @@ export interface ProviderRegistryOptions {
   providers?: ModelProvider[]
   fetch?: typeof fetch
   usageTtlMs?: number
+  /** Callbacks for every chat model this creates, such as the token usage recorder. */
+  callbacksFor?: (providerId: string, modelId: string) => BaseCallbackHandler[]
 }
 
 /**
@@ -47,6 +50,7 @@ export class ProviderRegistry {
   private readonly usageListeners = new Set<(usage: ProviderUsage) => void>()
   private readonly defaultFetch: typeof fetch
   private readonly usageTtlMs: number
+  private readonly callbacksFor?: ProviderRegistryOptions['callbacksFor']
 
   constructor(
     private readonly settings: Settings,
@@ -56,6 +60,7 @@ export class ProviderRegistry {
     for (const p of this.builtins) this.byId.set(p.meta.id, p)
     this.defaultFetch = opts.fetch ?? fetch
     this.usageTtlMs = opts.usageTtlMs ?? DEFAULT_USAGE_TTL_MS
+    this.callbacksFor = opts.callbacksFor
   }
 
   /** Ordered metadata for all built-in providers, supplied by their implementations. */
@@ -128,7 +133,7 @@ export class ProviderRegistry {
     const modelId = fullModelId.slice(i + 1)
     const provider = this.get(providerId)
     if (!provider) throw new Error(`Unknown provider in model id "${fullModelId}"`)
-    return provider.createChatModel(modelId, variant, this.contextFor(providerId))
+    return provider.createChatModel(modelId, variant, { ...this.contextFor(providerId), callbacks: this.callbacksFor?.(providerId, modelId) })
   }
 
   /** Whether "provider:model" supports a given input modality (e.g. 'image'). */

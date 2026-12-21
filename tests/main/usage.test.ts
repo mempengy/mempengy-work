@@ -1,0 +1,84 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { DatabaseSync } from 'node:sqlite'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { HumanMessage } from '@langchain/core/messages'
+import { migrateDatabase } from '../../src/main/migrations'
+import { UsageStore } from '../../src/main/usage'
+import { ProviderRegistry, createBuiltinProviders } from '../../src/main/agent/providers'
+import { Settings, type Cipher } from '../../src/main/settings'
+
+const store = () => {
+  const db = new DatabaseSync(':memory:')
+  migrateDatabase(db)
+  return new UsageStore(db)
+}
+const call = { threadId: 't1', provider: 'anthropic', model: 'm', input: 100, output: 10, cacheRead: 60, cacheWrite: 5, reported: true }
+
+test('calls are summed by local day, with cached tokens taken out of input', () => {
+  const s = store()
+  const now = new Date(2026, 2, 10, 12)
+  s.record(call, new Date(2026, 2, 10, 0, 1).getTime())
+  s.record(call, new Date(2026, 2, 10, 23, 59).getTime())
+  s.record({ ...call, model: 'other', input: 0, output: 0, cacheRead: 0, cacheWrite: 0, reported: false }, new Date(2026, 2, 9, 23, 59).getTime())
+  s.record(call, new Date(2026, 2, 3, 23, 59).getTime()) // the day before the range
+  const r = s.daily(7, now)
+  assert.equal(r.days.length, 7)
+  assert.equal(r.days[0].day, '2026-03-04')
+  assert.deepEqual(r.days[6], { day: '2026-03-10', input: 80, cached: 120, output: 20, calls: 2, unreported: 0 })
+  assert.equal(r.days[5].unreported, 1)
+  assert.deepEqual(r.models.map((m) => [m.model, m.calls]), [['m', 2], ['other', 1]])
+})
+
+test('calls older than a year are deleted, and newer ones kept', () => {
+  const db = new DatabaseSync(':memory:')
+  migrateDatabase(db)
+  const s = new UsageStore(db)
+  const now = new Date(2026, 2, 10, 12)
+  s.record(call, new Date(2025, 2, 8, 23, 59).getTime())
+  s.record(call, new Date(2025, 2, 9, 0, 1).getTime())
+  s.prune(now)
+  assert.equal((db.prepare('SELECT COUNT(*) AS n FROM token_usage').get() as { n: number }).n, 1)
+})
+
+const cipher: Cipher = { available: () => true, encrypt: (s) => Buffer.from(s).toString('base64'), decrypt: (b) => Buffer.from(b, 'base64').toString() }
+
+/** An OpenAI-compatible endpoint that answers every request with one short reply. */
+const endpoint = (usage: object | undefined) =>
+  (async (_url: unknown, init?: { body?: unknown }) => {
+    const body = JSON.parse(String(init?.body))
+    const base = { id: 'x', object: 'chat.completion', created: 0, model: 'm' }
+    if (!body.stream) return new Response(JSON.stringify({ ...base, choices: [{ index: 0, message: { role: 'assistant', content: 'OK' }, finish_reason: 'stop' }], usage }), { headers: { 'content-type': 'application/json' } })
+    const chunks = [
+      { ...base, object: 'chat.completion.chunk', choices: [{ index: 0, delta: { role: 'assistant', content: 'OK' }, finish_reason: 'stop' }] },
+      ...(usage ? [{ ...base, object: 'chat.completion.chunk', choices: [], usage }] : [])
+    ]
+    return new Response(chunks.map((c) => `data: ${JSON.stringify(c)}\n\n`).join('') + 'data: [DONE]\n\n', { headers: { 'content-type': 'text/event-stream' } })
+  }) as typeof fetch
+
+async function modelFor(usage: object | undefined) {
+  const s = store()
+  const settings = new Settings(mkdtempSync(join(tmpdir(), 'usage-')), cipher)
+  settings.setKey('openrouter', 'test-key')
+  const providers = new ProviderRegistry(settings, { providers: createBuiltinProviders(), fetch: endpoint(usage), callbacksFor: (p, m) => [s.recorder(p, m)] })
+  return { s, model: (await providers.resolveModel('openrouter:vendor/m', '')) as any }
+}
+const counts = { prompt_tokens: 100, completion_tokens: 7, total_tokens: 107, prompt_tokens_details: { cached_tokens: 40 } }
+
+test('a model is recorded when invoked, streamed, or rebuilt with tools', async () => {
+  const { s, model } = await modelFor(counts)
+  await model.invoke([new HumanMessage('hi')], { configurable: { thread_id: 't9' } })
+  for await (const _ of await model.stream([new HumanMessage('hi')])) void _
+  await model.bindTools([{ type: 'function', function: { name: 'f', description: 'f', parameters: { type: 'object', properties: {} } } }]).invoke([new HumanMessage('hi')])
+  const [day] = s.daily(1).days
+  assert.deepEqual([day.calls, day.input, day.cached, day.output, day.unreported], [3, 180, 120, 21, 0])
+  assert.deepEqual(s.daily(1).models.map((m) => `${m.provider}:${m.model}`), ['openrouter:vendor/m'])
+})
+
+test('a reply without token counts is marked as not reported', async () => {
+  const { s, model } = await modelFor(undefined)
+  await model.invoke('hi')
+  assert.deepEqual([s.daily(1).days[0].calls, s.daily(1).days[0].unreported], [1, 1])
+})

@@ -40,6 +40,7 @@ export class CustomOpenAIProvider implements ModelProvider {
     const tracked = createHeaderCapturingFetch(ctx.fetch ?? fetch, (h) => this.captureHeaders(h, ctx.onUsage))
     return (await initChatModel(modelId, {
       modelProvider: 'openai',
+      callbacks: ctx.callbacks,
       apiKey: ctx.apiKey,
       configuration: { baseURL: this.baseUrl, fetch: tracked },
       ...(variant ? { reasoningEffort: variant } : {})

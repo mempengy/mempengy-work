@@ -1,6 +1,6 @@
 import * as D from '@radix-ui/react-dialog'
 import * as T from '@radix-ui/react-tabs'
-import { AlertCircle, Cpu, KeyRound, Plug, Brain, Puzzle, ScrollText, SlidersHorizontal, Sparkles, Store, UserRound, X, MonitorSmartphone } from 'lucide-preact'
+import { AlertCircle, ChartColumn, Cpu, KeyRound, Plug, Brain, Puzzle, ScrollText, SlidersHorizontal, Sparkles, Store, UserRound, X, MonitorSmartphone } from 'lucide-preact'
 import { Fragment } from 'preact'
 import { useEffect } from 'preact/hooks'
 import { notice, pluginSection, settings, settingsOpen, settingsTab } from '@/state'
@@ -19,10 +19,12 @@ import { Memory } from './settings/memory'
 import { Plugins } from './settings/plugins'
 import { Advanced } from './settings/advanced'
 import { ComputerUseSettings } from './settings/computer'
+import { Usage } from './settings/usage'
 
 const TABS = [
   { id: 'providers', group: 'Models', label: 'Providers', icon: KeyRound, blurb: 'Connect the services that supply models. Your keys stay on this Mac.' },
   { id: 'models', group: 'Models', label: 'Models', icon: Cpu, blurb: 'Choose which model Mempengy uses by default.' },
+  { id: 'usage', group: 'Models', label: 'Usage', icon: ChartColumn, blurb: 'Tokens Mempengy’s model calls used each day, counted on this Mac.' },
   { id: 'profile', group: 'Personalize', label: 'Profile', icon: UserRound, blurb: 'Give Mempengy a name and a voice, and tell it what to call you.' },
   { id: 'instructions', group: 'Personalize', label: 'Instructions', icon: ScrollText, blurb: 'Tell Mempengy how you like to work. It follows this in every chat.' },
   { id: 'memory', group: 'Personalize', label: 'Memory', icon: Brain, blurb: 'What Mempengy remembers about you. Delete anything you’d rather it forgot.' },
@@ -84,6 +86,7 @@ export function SettingsDialog() {
                 )}
                 <T.Content value="providers" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]"><Providers /></T.Content>
                 <T.Content value="models" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]"><Models /></T.Content>
+                <T.Content value="usage" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]"><Usage /></T.Content>
                 <T.Content value="memory" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]"><Memory /></T.Content>
                 <T.Content value="profile" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]"><ProfileTab /></T.Content>
                 <T.Content value="instructions" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]"><Instructions /></T.Content>

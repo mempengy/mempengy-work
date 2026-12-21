@@ -19,6 +19,7 @@ import type { SessionStore, Sink } from '../sessions'
 import type { Settings } from '../settings'
 import type { SkillStore } from '../skills'
 import type { SnapshotStore } from '../snapshots'
+import type { UsageStore } from '../usage'
 import type { ThreadService } from '../thread-service'
 import type { WorkerStore } from '../workers'
 import type { WebContents } from 'electron'
@@ -28,6 +29,7 @@ export interface Deps {
   settings: Settings
   providers: ProviderRegistry
   threads: ThreadStore
+  usage: UsageStore
   artifacts: ArtifactStore
   officeLive: OfficeLive
   comments: CommentStore

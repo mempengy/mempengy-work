@@ -12,6 +12,7 @@ import { ProviderRegistry, createBuiltinProviders } from './agent/providers'
 import { BrowserManager } from './browser/manager'
 import { browserTools } from './browser/tools'
 import { ThreadStore } from './db'
+import { UsageStore } from './usage'
 import { ArtifactStore } from './artifacts'
 import { CommentStore } from './comments'
 import { artifactTools } from './agent/artifact-tools'
@@ -136,13 +137,16 @@ app.whenReady().then(async () => {
     () => ({ available: sandbox.isAvailable(), label: sandbox.availableLabel() }),
     () => builtinProviders.map((p) => p.meta)
   )
-  const providers = new ProviderRegistry(settings, { providers: builtinProviders })
+  let usage: UsageStore | undefined
+  const providers = new ProviderRegistry(settings, { providers: builtinProviders, callbacksFor: (provider, model) => (usage ? [usage.recorder(provider, model)] : []) })
   providers.onUsage((usage) => {
     for (const win of BrowserWindow.getAllWindows()) {
       if (!win.webContents.isDestroyed()) win.webContents.send('providers:usage', usage)
     }
   })
   threads = new ThreadStore(join(dir, 'pengy.db'))
+  const usageStore = (usage = new UsageStore(threads.db))
+  usageStore.prune()
   const artifacts = new ArtifactStore(threads.db)
   const comments = new CommentStore(threads.db)
   const projects = new ProjectStore(threads.db, workspaceRoot, [dir, skillsMirrorRoot, `${dir}-cache`])
@@ -262,7 +266,7 @@ app.whenReady().then(async () => {
     }
   })
   const threadService = new ThreadService({ threads, sessions, agent, jobs: jobMgr, tracker, projects, snapshots, artifacts, comments, closeBrowserTabs: (id) => browser?.closeThread(id), pruneShown: () => shown.prune((id) => !!threads?.get(id), (id) => !!threads?.mentions(id)), workerChats: (id) => workers.list(id).map((w) => w.threadId), onDelete: async (id) => { const w = workers.get(id); if (w && w.status !== 'merged' && w.status !== 'discarded') await workers.remove(rootOfThread(w.parentThreadId) ?? '', w, 'discarded') } })
-  registerIpc({ settings, providers, threads, artifacts, officeLive, comments, attachments, agent, mcp, skills, plugins, memory, jobs: jobMgr, projects, sessions, runs, threadService, workers, tracker, snapshots, getBrowser: () => browser })
+  registerIpc({ settings, providers, usage: usageStore, threads, artifacts, officeLive, comments, attachments, agent, mcp, skills, plugins, memory, jobs: jobMgr, projects, sessions, runs, threadService, workers, tracker, snapshots, getBrowser: () => browser })
   // Every load re-asks the connected providers what they offer; an unreachable one keeps its stored list.
   void providers.refreshStoredModels()
   createWindow()
