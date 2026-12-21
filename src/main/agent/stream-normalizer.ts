@@ -27,7 +27,7 @@ interface Options {
   thread: ThreadStream
   emit: Emit
   /** A summary of older messages was just reported. */
-  onCompacted?: () => void
+  onCompacted?: (summary?: string) => void
 }
 
 type PendingCall = { name: string; args: string; at: number }
@@ -147,8 +147,9 @@ export class StreamNormalizer {
   private onCompaction(ev: any) {
     if (!ev || ev.cutoffIndex === this.o.thread.lastCut) return
     this.o.thread.lastCut = ev.cutoffIndex
-    this.o.emit({ type: 'compacted', summary: summaryText(ev.summaryMessage) })
-    this.o.onCompacted?.()
+    const summary = summaryText(ev.summaryMessage)
+    this.o.emit({ type: 'compacted', summary })
+    this.o.onCompacted?.(summary)
   }
 
   /** The model finished a message: report its size, and announce each tool call it made. */

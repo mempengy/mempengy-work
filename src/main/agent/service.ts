@@ -298,12 +298,14 @@ export class AgentService {
     try {
       const { agent, compaction, limit } = await this.agentFor(o)
       if (this.compacting.delete(o.threadId)) {
-        // Compact before this reply whatever the size, keeping only the newest message.
+        // Compact before this reply whatever the size, keeping only the newest message, and skip the follow-up model call.
         compaction.forced.value = 1
         compaction.keepNow.value = 1
+        compaction.skipReply.value = true
         restore = () => {
           compaction.forced.value = compaction.normal
           compaction.keepNow.value = compaction.keepNormal
+          compaction.skipReply.value = false
         }
       }
       // A manual compaction is one summary; later calls in this run use the normal limits.
@@ -311,7 +313,8 @@ export class AgentService {
         limit,
         thread: this.threadStream(o.threadId),
         emit,
-        onCompacted: () => {
+        onCompacted: (summary) => {
+          if (compaction.skipReply.value) emit({ type: 'usage', input: Math.ceil((summary?.length ?? 0) / 4), limit })
           restore?.()
           restore = undefined
         }

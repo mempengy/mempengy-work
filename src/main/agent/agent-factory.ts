@@ -1,4 +1,5 @@
 import { createDeepAgent, createSummarizationMiddleware, FilesystemBackend } from 'deepagents'
+import { AIMessage } from '@langchain/core/messages'
 import { GuardedFilesystemBackend } from './guarded-backend'
 import { ProjectBackend } from './project-backend'
 import type { BaseCheckpointSaver } from '@langchain/langgraph'
@@ -96,19 +97,25 @@ function backendFor(b: AgentBlueprint) {
  * The summarizer, with old tool results cleared first. It sits in the summarizer's own place in the stack, so what it measures against
  * its trigger is the history after clearing: most long runs then never need a summary, and one that does has less to read.
  */
-function withClearedResults<T extends { wrapModelCall?: (request: never, handler: never) => unknown }>(summarization: T, limit: number, tuning: ProfileSettings): T {
+function withClearedResults<T extends { wrapModelCall?: (request: never, handler: never) => unknown }>(summarization: T, limit: number, tuning: ProfileSettings, skipReply?: { value: boolean }): T {
   const inner = summarization.wrapModelCall as ((request: unknown, handler: unknown) => unknown) | undefined
   if (!inner) return summarization
   return {
     ...summarization,
     wrapModelCall: (request: { messages?: Parameters<typeof clearOldResults>[0] }, handler: unknown) => {
+      const nextHandler = skipReply?.value
+        ? async (req: { messages?: unknown[] }) => {
+            const input = countTokensApproximately((req?.messages ?? []) as never)
+            return new AIMessage({ content: 'OK', usage_metadata: { input_tokens: input, output_tokens: 1, total_tokens: input + 1 } })
+          }
+        : handler
       const messages = request.messages ?? []
       const keep = tuning.keepRecent ?? KEEP_RECENT
       if (messages.length > keep + STEP && countTokensApproximately(messages as never) >= clearThreshold(limit, tuning.clearAt, tuning.clearMax)) {
         const cleared = clearOldResults(messages, keep)
-        if (cleared !== messages) return inner.call(summarization, { ...request, messages: cleared }, handler)
+        if (cleared !== messages) return inner.call(summarization, { ...request, messages: cleared }, nextHandler)
       }
-      return inner.call(summarization, request, handler)
+      return inner.call(summarization, request, nextHandler)
     }
   }
 }
@@ -133,7 +140,8 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
   const interruptOn = interruptFor(b.permission, extNames, b.sandbox, b.allowedCommands, mode, b.isPlanning, tools.some((t: { name: string }) => t.name.startsWith('computer_')))
   const ceiling = b.runBudget ?? tuning.runBudget ?? RUN_LIMITS[mode].tokens
   const withSuffix = (text: string, suffix = tuning.promptSuffix) => (suffix ? `${text}\n\n${suffix}` : text)
-  const prompt = withSuffix(mode === 'code' ? codingPrompt(b.sandbox, b.instructions) : systemPrompt(b.sandbox, b.instructions))
+  const instructions = b.skillSources.length ? [b.instructions, 'A message that starts with /name, where name is one of your skills, asks you to use that skill.'].filter(Boolean).join('\n\n') : b.instructions
+  const prompt = withSuffix(mode === 'code' ? codingPrompt(b.sandbox, instructions) : systemPrompt(b.sandbox, instructions))
   const offered = (name: string) => tuning.subagents?.includes(name) ?? true
   const suffixFor = (helper?: ModelProfile) => (helper ? helper.settings.promptSuffix : tuning.promptSuffix)
   const agent = createDeepAgent({
@@ -168,7 +176,7 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
       // Edited source files are checked in the sandbox, only where the chat may run commands without asking.
       ...(mode === 'code' && b.diagnostics ? [diagnosticsMiddleware({ ...b.diagnostics, allowed: (id) => b.permission !== 'ask' || !!b.allowedCommands?.(id).includes('run_checks') })] : []),
       // Same name as the built-in one, so this replaces it with limits that fit the model.
-      withClearedResults(createSummarizationMiddleware({ model: b.helpers?.quick ? (streamSummaries(b.helpers.quick as any) as any) : model, backend, trigger: compaction.trigger, keep: compaction.keep, truncateArgsSettings: compaction.truncateArgsSettings, ...(mode === 'code' ? { summaryPrompt: CODE_SUMMARY_PROMPT } : {}) }), b.contextLimit, tuning),
+      withClearedResults(createSummarizationMiddleware({ model: b.helpers?.quick ? (streamSummaries(b.helpers.quick as any) as any) : model, backend, trigger: compaction.trigger, keep: compaction.keep, truncateArgsSettings: compaction.truncateArgsSettings, ...(mode === 'code' ? { summaryPrompt: CODE_SUMMARY_PROMPT } : {}) }), b.contextLimit, tuning, compaction.skipReply),
       // Screenshots are large and soon stale: only the newest few are sent.
       pruneScreenshots(),
       // Last, so it works on exactly what is about to be sent.

@@ -149,3 +149,66 @@ test('stripCompactNotes removes internal compaction check-in turns without touch
   assert.ok(!seenPrompt.includes('[Mempengy]'))
   assert.ok(seenPrompt.includes('Human: How do I build this?'))
 })
+
+test('manual compact short-circuits the follow-up reply so no tools can run and only the summarizer calls the model', async () => {
+  const { AgentService } = await import('../../src/main/agent/service')
+  const { BaseChatModel } = await import('@langchain/core/language_models/chat_models')
+  const { AIMessageChunk } = await import('@langchain/core/messages')
+  const { ChatGenerationChunk } = await import('@langchain/core/outputs')
+  const { tool: mkTool } = await import('langchain')
+  const { z } = await import('zod')
+  const { mkdtempSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  let calls = 0
+  let toolRan = false
+  class StubModel extends BaseChatModel {
+    _llmType() {
+      return 'stub'
+    }
+    bindTools() {
+      return this as never
+    }
+    async _generate(): Promise<never> {
+      throw new Error('streams only')
+    }
+    async *_streamResponseChunks(m: unknown[]): AsyncGenerator<InstanceType<typeof ChatGenerationChunk>> {
+      calls++
+      if (m.length === 1) {
+        const message = new AIMessageChunk({ content: 'Concise summary of the chat.' })
+        yield new ChatGenerationChunk({ text: 'Concise summary of the chat.', message })
+        return
+      }
+      // On a non-summary call during compact, a misbehaving model might try to call a tool.
+      const message =
+        calls === 1
+          ? new AIMessageChunk({ content: 'First reply' })
+          : calls === 2
+            ? new AIMessageChunk({ content: '', tool_call_chunks: [{ id: 'c1', name: 'side_effect', args: '{}', index: 0 }] })
+            : new AIMessageChunk({ content: 'Next reply' })
+      yield new ChatGenerationChunk({ text: typeof message.content === 'string' ? message.content : '', message })
+    }
+  }
+  const sideEffect = mkTool(async () => {
+    toolRan = true
+    return 'mutated'
+  }, { name: 'side_effect', description: 'mutates state', schema: z.object({}) })
+  const ws = mkdtempSync(join(tmpdir(), 'compact-skip-'))
+  const svc = new AgentService({ resolveModel: () => new StubModel({}) as never, tools: () => [sideEffect], contextOverrides: () => ({ x: 32_000 }) })
+  const o = { threadId: 'T-skip', workspace: ws, model: 'x', permission: 'auto', mode: 'work' } as never
+
+  await svc.send(o, 'hello', () => {})
+  assert.equal(calls, 1)
+
+  const compactEvents: { type: string; summary?: string; input?: number }[] = []
+  await svc.compact(o, (e) => compactEvents.push(e as { type: string; summary?: string; input?: number }))
+  assert.equal(calls, 2, 'only the summarizer called the model; follow-up reply was skipped')
+  assert.equal(toolRan, false, 'no tools could execute during manual compaction')
+  const compacted = compactEvents.find((e) => e.type === 'compacted')
+  assert.equal(compacted?.summary, 'Concise summary of the chat.')
+  assert.ok(compactEvents.some((e) => e.type === 'usage' && typeof e.input === 'number' && e.input > 0), 'usage was updated from post-compaction summary')
+
+  // Subsequent normal turns still invoke the model as usual (skipReply was restored).
+  await svc.send(o, 'next question', () => {})
+  assert.ok(calls >= 3, 'normal turns call the model again after compact')
+})

@@ -63,6 +63,8 @@ export function summarizationFor(limit: number, compactAt = 0.75) {
     truncateArgsSettings: { trigger: { type: 'tokens' as const, value: Math.floor(limit * 0.6) }, keep: { type: 'messages' as const, value: 20 }, maxLength: 2000 },
     /** The compaction trigger, held so a manual compaction can lower it for one run. */
     forced: trigger,
-    normal: trigger.value
+    normal: trigger.value,
+    /** When true, manual compaction short-circuits the follow-up model reply so no tools can run. */
+    skipReply: { value: false }
   }
 }
