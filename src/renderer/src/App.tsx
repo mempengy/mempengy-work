@@ -145,7 +145,7 @@ export function App() {
           </Tip>
         </div>
       </div>
-      {appPage.value !== 'plugins' && (
+      {appPage.value !== 'plugins' && activeId.value !== null && (
         <div class="no-drag fixed right-3 top-2.5 z-40 flex h-7 items-center">
           <Tip label="Toggle panel  ⌘\">
             <Button
