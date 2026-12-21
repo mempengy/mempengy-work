@@ -8,7 +8,7 @@ The user drags a box over a page in the browser pane, types a question in an "As
 
 1. Click the area-select icon in the browser toolbar (tooltip: "Ask about an area of the page"), next to the take-over icon. `Esc` or a second click leaves the mode.
 2. The page freezes to a picture with a crosshair cursor. Drag to draw a box; everything outside it dims.
-3. On release, a popup opens next to the box: an "Ask Pengy" textbox (the persona name from settings) and a send button. `Enter` sends, `Shift+Enter` adds a line, `Esc` cancels. Dragging again replaces the box.
+3. On release, a popup opens next to the box: an "Ask Pengy" title (the persona name from settings), a textbox with example questions as its placeholder, and a send button. `Enter` sends, `Shift+Enter` adds a line, `Esc` cancels. Dragging again replaces the box.
 4. On send, the mode closes, the page comes back, and the message appears in the chat with the crop attached. If the agent is busy, it joins the queue, like a typed message.
 
 ## Decisions

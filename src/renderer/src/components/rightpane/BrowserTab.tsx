@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preac
 import { activeId, modelKey, notice, settings } from '@/state'
 import { ipcErrorMessage } from '@/lib/errors'
 import { seesImages } from '../../../../shared/vision'
+import { useAnimatedPresence } from '../ui/motion'
 import { Tip } from '../ui/tooltip'
 import { AreaAsk, type Shot } from './AreaAsk'
 import { dragging, overlays, resizeIntent } from '@/layout'
@@ -84,6 +85,10 @@ export function Browser({ tab, live }: { tab: Extract<Tab, { kind: 'browser' }>;
     setShot(null)
   }, [])
   useEffect(() => endSelect, [thread, tab.id, live, endSelect])
+  // The overlay outlives `shot` while it animates out, and the native view waits for it.
+  const overlay = useAnimatedPresence(!!shot)
+  const lastShot = useRef<Shot | null>(null)
+  if (shot) lastShot.current = shot
   const startSelect = async () => {
     const mine = ++wanted.current
     try {
@@ -92,7 +97,7 @@ export function Browser({ tab, live }: { tab: Extract<Tab, { kind: 'browser' }>;
       const image = new Image()
       image.src = `data:image/png;base64,${png}`
       await image.decode()
-      if (mine === wanted.current) setShot({ image, url })
+      if (mine === wanted.current) setShot({ id: mine, image, url })
     } catch (e) {
       notice.value = ipcErrorMessage(e)
     }
@@ -151,8 +156,8 @@ export function Browser({ tab, live }: { tab: Extract<Tab, { kind: 'browser' }>;
         </Tip>
       </div>
       <div class="relative flex min-h-0 flex-1 flex-col">
-        {window.pengy ? <BrowserSlot tabId={tab.id} visible={live && !shot} title={browserLabel({ url, title: info?.title ?? tab.title })} /> : <FakeBrowserPage />}
-        {shot && thread && <AreaAsk shot={shot} threadId={thread} tabId={tab.id} onClose={endSelect} />}
+        {window.pengy ? <BrowserSlot tabId={tab.id} visible={live && !overlay.mounted} title={browserLabel({ url, title: info?.title ?? tab.title })} /> : <FakeBrowserPage />}
+        {overlay.mounted && thread && <AreaAsk key={lastShot.current!.id} shot={lastShot.current!} threadId={thread} tabId={tab.id} presence={overlay} onClose={endSelect} />}
       </div>
     </div>
   )

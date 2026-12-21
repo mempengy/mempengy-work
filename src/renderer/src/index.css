@@ -183,6 +183,10 @@ body {
 @keyframes dialog-in { from { opacity: 0; transform: translateY(6px) scale(0.97); } to { opacity: 1; transform: none; } }
 @keyframes dialog-out { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: translateY(4px) scale(0.98); } }
 @keyframes fade-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes dim-box { from { box-shadow: 0 0 0 9999px rgb(0 0 0 / 0.2); background: rgb(0 0 0 / 0.2); } to { box-shadow: 0 0 0 9999px rgb(0 0 0 / 0.4); background: rgb(0 0 0 / 0); } }
+@keyframes dim-back { from { background: rgb(0 0 0 / 0.4); } to { background: rgb(0 0 0 / 0.2); } }
+@keyframes hint-in { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: none; } }
+@keyframes hint-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-10px); } }
 @keyframes pengy-blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(0.12); } }
 @keyframes pengy-hop { 0% { transform: translateY(0) rotate(0deg); } 28% { transform: translateY(-7px) rotate(-6deg); } 58% { transform: translateY(0) rotate(4deg); } 80% { transform: translateY(-2.5px) rotate(-2deg); } 100% { transform: translateY(0) rotate(0deg); } }
 @keyframes pengy-shadow { 0%, 100% { transform: scaleX(1); opacity: 1; } 28% { transform: scaleX(0.7); opacity: 0.4; } 58% { transform: scaleX(1.06); opacity: 0.95; } 80% { transform: scaleX(0.86); opacity: 0.7; } }
