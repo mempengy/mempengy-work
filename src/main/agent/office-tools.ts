@@ -6,7 +6,7 @@ import { officeLinkMarker, type CellWrite, type SlideSpot } from '../../shared/o
 import type { OfficeLive } from '../office-live'
 import { THEMES } from './pptx'
 import type { Redo } from './pptx-replace'
-import { compact, createOffice, editDeck, explain, findIn, outlineOf, brandSchema, contactSheet, previewOf, readPart, redoSlide, replaceText, themeOfDeck, sheetSchema, slideSchema, textOf, type DeckSlide, firstSheet, withDocument, withReplica, writeCells, type Doc } from './office'
+import { blankOffice, compact, createOffice, editDeck, explain, findIn, outlineOf, brandSchema, contactSheet, previewOf, readPart, redoSlide, replaceText, themeOfDeck, sheetSchema, slideSchema, textOf, type DeckSlide, firstSheet, withDocument, withReplica, writeCells, type Doc } from './office'
 import { inWorkspace } from './doc-tools'
 import { seesImages } from '../../shared/vision'
 import { safe, threadOf, workspaceOf } from './tool-helpers'
@@ -109,15 +109,19 @@ export function officeTools(store: ArtifactStore, resourceThreadId: (threadId: s
 
   return [
     tool(
-      async ({ format, title, theme, brand, template, slides, sheets }, cfg) => {
+      async ({ format, title, theme, brand, template, slides, sheets, replace }, cfg) => {
         try {
         const t = taskOf(cfg)
         const ws = workspaceOf(cfg)
+        // A title in use would swap out what the user may be editing. A file still blank (one the user just started) can be filled.
+        const same = store.list(t).find((d) => d.kind === 'office' && d.format === format && d.title.toLowerCase() === title.trim().toLowerCase())
+        if (same && !replace && store.get(t, same.id)?.markdown.trim() !== (await textOf(await blankOffice(format), format)).trim())
+          throw new Error(`#${same.id} "${same.title}" already exists, so nothing was changed. Change it with ${format === 'xlsx' ? 'xlsx_write' : 'office_replace, pptx_edit or pptx_replace_slide'}. Pass replace: true only if the user asked you to start it over, or use another title for a separate file.`)
         const before = store.list(t).length
         const { bytes, warnings } = await createOffice({ format, title, theme, brand, template, slides, sheets }, (p) => inWorkspace(ws, p))
         const a = store.createOffice(t, title, format, bytes, await textOf(bytes, format))
         const made = store.list(t).length > before
-        const lint = warnings.length ? `\nLayout problems to fix (use pptx_replace_slide or create it again):\n- ${warnings.slice(0, 16).join('\n- ')}` : ''
+        const lint = warnings.length ? `\nLayout problems to fix (use pptx_replace_slide or pptx_edit):\n- ${warnings.slice(0, 16).join('\n- ')}` : ''
         const made_ = `${made ? 'Created' : 'Replaced'} ${format.toUpperCase()} file #${a.id} "${a.title}" (version ${a.version}). The user sees and edits it in the pane. Change it with office_replace, pptx_replace_slide, pptx_edit or xlsx_write; read it with office_outline. Link it in chat with ${officeLinkMarker(a.id, a.title)} on its own line.${lint}`
         if (format !== 'pptx' || !canSeeImages(cfg?.configurable)) return made_
         const sheet = await contactSheet(bytes)
@@ -130,8 +134,8 @@ export function officeTools(store: ArtifactStore, resourceThreadId: (threadId: s
       {
         name: 'office_create',
         description:
-          'Create an Excel (xlsx) or PowerPoint (pptx) file as an artifact: the user sees it beside the chat, edits it, and downloads it. Use this whenever the user wants a real Office file, including slide decks: it needs no shell, npm install, network or folders outside the workspace, so do not build the file with a script (pptxgenjs, python-docx and the like) and do not use unsandboxed commands for it. Use artifact_create for a written deliverable that is just text. A title that already exists for the same format replaces that file as a new version. ' +
-          'To write into a file that already exists (for example an empty deck the user started), call this again with its exact title: it becomes a new version of that file and the old one stays in its history. ' +
+          'Create an Excel (xlsx) or PowerPoint (pptx) file as an artifact: the user sees it beside the chat, edits it, and downloads it. Use this whenever the user wants a real Office file, including slide decks: it needs no shell, npm install, network or folders outside the workspace, so do not build the file with a script (pptxgenjs, python-docx and the like) and do not use unsandboxed commands for it. Use artifact_create for a written deliverable that is just text. A title that already exists for the same format is refused: change that file with xlsx_write, office_replace, pptx_edit or pptx_replace_slide. ' +
+          'To fill a blank file the user started, call this with its exact title. Pass replace: true only when the user asked you to start an existing file over; the old version stays in its history. ' +
           'xlsx: pass sheets; each is a list of rows, the first row is the bold header, numbers stay numbers, and a text cell that starts with = is a formula like "=SUM(B2:B9)". ' +
           'pptx: pass slides, each with a layout and its content; the theme does the design. Layouts: title, section, statement (title = one big sentence, subtitle), closing (title, subtitle); agenda, cards, process, timeline, funnel, matrix (title, items[{title, text, icon}]; matrix also xAxis, yAxis); bullets (title, bullets); two_column (title, leftTitle, left, rightTitle, right); table (title, rows with a header first); chart (title, chart {type bar|column|line|pie|doughnut, labels, series[{name, values}], highlight, sort, prefix, suffix}, callout, bullets = up to 4 takeaways); kpi (title, stats[{value, label, delta, icon}]); diagram (title, nodes[{id, label}], edges[{from, to, label}]); image, image_text, image_full (image = path of a png/jpg in the workspace); quote (quote, attribution). ' +
           'Themes: ' +
@@ -144,7 +148,8 @@ export function officeTools(store: ArtifactStore, resourceThreadId: (threadId: s
           brand: brandSchema.optional().describe('pptx only.'),
           template: z.string().optional().describe('pptx only: workspace path of a .pptx or .potx to build on.'),
           slides: z.array(slideSchema).min(1).max(60).optional().describe('pptx only.'),
-          sheets: z.array(sheetSchema).min(1).max(20).optional().describe('xlsx only.')
+          sheets: z.array(sheetSchema).min(1).max(20).optional().describe('xlsx only.'),
+          replace: z.boolean().optional().describe('Only when the user asked to start over: replace the file that already has this title.')
         })
       }
     ),

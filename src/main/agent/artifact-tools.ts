@@ -1,6 +1,7 @@
 import { tool } from 'langchain'
 import { z } from 'zod'
 import type { ArtifactStore } from '../artifacts'
+import type { ArtifactKind } from '../../shared/ipc'
 import type { CommentStore } from '../comments'
 import { buildOutline, fillSection, pendingCount } from '../../shared/outline'
 import { docLinkMarker } from '../../shared/doc-link'
@@ -9,6 +10,8 @@ import { A2UI_COMPONENT_TYPES, a2uiLinkMarker, parseA2UI, serializeA2UI } from '
 import { htmlLinkMarker, validateHtml } from '../../shared/html'
 import { safe, threadOf } from './tool-helpers'
 
+
+const replaceArg = z.boolean().optional().describe('Only when the user asked to start over: replace the artifact that already has this title.')
 
 const idArg = z.number().optional().describe('Artifact id from artifact_list. Required when the chat has more than one artifact.')
 
@@ -38,11 +41,18 @@ const a2uiComponentArg = z.object({
 export function artifactTools(store: ArtifactStore, comments: CommentStore, resourceThreadId: (threadId: string) => string = (id) => id) {
   const titles = (t: string) => new Map(store.list(t).map((d) => [d.id, d.title]))
   const taskOf = (cfg: any) => threadOf(cfg, resourceThreadId)
+  /** A create with a title in use would swap out what the user may be editing, so it has to be asked for. An empty one can be filled. */
+  const guardReplace = (t: string, title: string, kind: ArtifactKind, replace: boolean | undefined, edit: string) => {
+    const same = store.list(t).find((d) => d.kind === kind && d.title.toLowerCase() === title.trim().toLowerCase())
+    if (!replace && same && store.get(t, same.id)?.markdown.trim())
+      throw new Error(`#${same.id} "${same.title}" already exists, so nothing was changed. Change it with ${edit}. Pass replace: true only if the user asked you to start it over, or use another title for a separate one.`)
+  }
   return [
-    tool(safe(async ({ title, markdown, outline }, cfg) => {
+    tool(safe(async ({ title, markdown, outline, replace }, cfg) => {
       if (!markdown && !outline?.length) throw new Error('Give either an outline or the full markdown.')
       markdown = markdown ?? buildOutline(title, outline!)
       const t = taskOf(cfg)
+      guardReplace(t, title, 'doc', replace, 'artifact_edit or artifact_section')
       const before = store.list(t).length
       const a = store.create(t, title, markdown)
       const made = store.list(t).length > before
@@ -51,10 +61,11 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
     }), {
       name: 'artifact_create',
       description:
-        'Create an artifact, the deliverable the user reads and edits beside the chat (a report, brief, plan, summary), in GitHub-flavored Markdown: headings, lists, tables, code blocks, bold. Inside docs, draw inline diagrams (flowcharts, sequence, ER, state, class, Gantt) with fenced ```mermaid code blocks. Small contextual visuals never go into docs or chat as fenced code: show one in chat with a2ui_show, and put one inside a doc by creating it with a2ui_create (or a2ui_show plus a2ui_create) and placing [[a2ui:<id>|<title>]] on its own line. For standalone artifacts: use flow_create for pan/zoom node-and-edge diagrams (link with [[flow:<id>|<title>]]), a2ui_create for standalone structured visual artifacts/wireframes (link with [[a2ui:<id>|<title>]]), and html_create for standalone Canvases (bespoke freeform visual designs/prototypes rendered in a sandboxed iframe; link with [[html:<id>|<title>]]). In chat, link documents with [[doc:<id>|<title>]] and visuals with their matching marker on its own line; these render as compact clickable links. The same visual markers inside documents render as preview cards. Use artifact_create for substantial written output instead of pasting it in chat. A chat can have several artifacts: a new title makes a new one, and a title that already exists for the same kind (doc/flow/a2ui/html) replaces that artifact. Prefer artifact_edit for small changes. For anything longer than a couple of sections, pass an outline instead of markdown: the document appears with every section marked pending, and you then write each section with artifact_section so the user watches it take shape.',
+        'Create an artifact, the deliverable the user reads and edits beside the chat (a report, brief, plan, summary), in GitHub-flavored Markdown: headings, lists, tables, code blocks, bold. Inside docs, draw inline diagrams (flowcharts, sequence, ER, state, class, Gantt) with fenced ```mermaid code blocks. Small contextual visuals never go into docs or chat as fenced code: show one in chat with a2ui_show, and put one inside a doc by creating it with a2ui_create (or a2ui_show plus a2ui_create) and placing [[a2ui:<id>|<title>]] on its own line. For standalone artifacts: use flow_create for pan/zoom node-and-edge diagrams (link with [[flow:<id>|<title>]]), a2ui_create for standalone structured visual artifacts/wireframes (link with [[a2ui:<id>|<title>]]), and html_create for standalone Canvases (bespoke freeform visual designs/prototypes rendered in a sandboxed iframe; link with [[html:<id>|<title>]]). In chat, link documents with [[doc:<id>|<title>]] and visuals with their matching marker on its own line; these render as compact clickable links. The same visual markers inside documents render as preview cards. Use artifact_create for substantial written output instead of pasting it in chat. A chat can have several artifacts: a new title makes a new one, and a title that already exists for the same kind is refused: change that artifact with its edit or update tool instead. Prefer artifact_edit for small changes. For anything longer than a couple of sections, pass an outline instead of markdown: the document appears with every section marked pending, and you then write each section with artifact_section so the user watches it take shape.',
       schema: z.object({
         title: z.string().describe('Short document title'),
         markdown: z.string().optional().describe('The full document in Markdown. Omit when giving an outline.'),
+        replace: replaceArg,
         outline: z.array(z.object({ heading: z.string(), intent: z.string().optional().describe('One line on what the section will cover'), level: z.number().min(2).max(4).optional() })).optional().describe('Section headings to start from; each is created pending.')
       })
     }),
@@ -70,9 +81,10 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
       description: 'Write the body of one pending section of an artifact, by its heading text. Do not repeat the heading in markdown. Works only on sections still marked pending, so it never overwrites what the user wrote; use artifact_edit for changes to written text. Fill sections top to bottom.',
       schema: z.object({ artifact_id: idArg, heading: z.string().describe('The section heading, as written'), markdown: z.string().describe('The section body in Markdown, without its heading') })
     }),
-    tool(safe(async ({ title, direction, nodes, edges }, cfg) => {
+    tool(safe(async ({ title, direction, nodes, edges, replace }, cfg) => {
       const json = serializeFlow({ direction, nodes, edges })
       const t = taskOf(cfg)
+      guardReplace(t, title, 'flow', replace, 'flow_update')
       const before = store.list(t).length
       const a = store.create(t, title, json, 'flow')
       const made = store.list(t).length > before
@@ -82,6 +94,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
       description: 'Create an interactive React Flow diagram artifact (nodes and edges with automatic layout). Users can pan, zoom, drag, add, and edit nodes and create or edit connections. You do not need to supply x/y coordinates. Link it in chat or in a doc by placing [[flow:<id>|<title>]] on its own line; chat renders a compact link and docs render a preview card.',
       schema: z.object({
         title: z.string().describe('Short diagram title'),
+        replace: replaceArg,
         direction: z.enum(['LR', 'TB', 'RL', 'BT']).optional().describe('Layout direction (default LR)'),
         nodes: z.array(flowNodeArg).min(1),
         edges: z.array(flowEdgeArg).default([])
@@ -119,9 +132,10 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
         reset_layout: z.boolean().optional().describe('Set true to recompute automatic layout for all nodes')
       })
     }),
-    tool(safe(async ({ title, root, components, data }, cfg) => {
+    tool(safe(async ({ title, root, components, data, replace }, cfg) => {
       const json = serializeA2UI({ root, components, data } as any)
       const t = taskOf(cfg)
+      guardReplace(t, title, 'a2ui', replace, 'a2ui_update')
       const before = store.list(t).length
       const a = store.create(t, title, json, 'a2ui')
       const made = store.list(t).length > before
@@ -131,6 +145,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
       description: `Create a standalone structured visual artifact (wireframe, form, dashboard, settings screen, or interactive widget) that the user opens in its own tab, with version history. Uses only allowlisted native components styled with the app theme—no raw HTML/CSS/JS needed. Use it when the visual is the deliverable (the user asked for a UI/dashboard/form/screen/wireframe/mockup), when it is large (more than about a dozen components or has multiple tabs/sections), or when the user will likely iterate on it. For a quick, small contextual visual in chat, call a2ui_show instead. Link it in chat or inside a doc with [[a2ui:<id>|<title>]] on its own line; chat renders a compact link and docs render a preview card. For bespoke visual mockups (custom brand styling, landing pages, gradients, custom SVGs), use html_create instead. Component types: ${A2UI_COMPONENT_TYPES.join(', ')}. Surface shape: { root: "<id>", components: [{ id, type, children?, props?, action? }], data?: { ... } }.`,
       schema: z.object({
         title: z.string().describe('Short UI title'),
+        replace: replaceArg,
         root: z.string().describe('Id of the root component'),
         components: z.array(a2uiComponentArg).min(1).describe('Flat list of components referencing children by id'),
         data: z.record(z.string(), z.unknown()).optional().describe('Optional initial data model bound via @path in component props')
@@ -176,9 +191,10 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
         data: z.record(z.string(), z.unknown()).optional()
       })
     }),
-    tool(safe(async ({ title, html }, cfg) => {
+    tool(safe(async ({ title, html, replace }, cfg) => {
       const content = validateHtml(html)
       const t = taskOf(cfg)
+      guardReplace(t, title, 'html', replace, 'html_update or artifact_edit')
       const before = store.list(t).length
       const a = store.create(t, title, content, 'html')
       const made = store.list(t).length > before
@@ -188,6 +204,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
       description: 'Create a standalone Canvas rendered in a sandboxed iframe with a strict CSP (no network access, no external CDNs, no remote images/fonts). Use this for bespoke visual designs: custom landing pages, marketing heroes, brand explorations, custom CSS layouts, inline SVG art, and interactive prototypes with vanilla JS. Always inline all CSS (<style>), SVG icons, and JS (<script>); use system font stacks. For structured, theme-consistent product wireframes, forms, or dashboards—or UI embedded directly inside a doc or chat—prefer a2ui_create or fenced ```a2ui blocks instead. Link it in chat or inside a doc with [[html:<id>|<title>]] on its own line; chat renders a compact link and docs render a preview card.',
       schema: z.object({
         title: z.string().describe('Short mockup title'),
+        replace: replaceArg,
         html: z.string().describe('Self-contained HTML document (or fragment) with inline CSS/SVG and optional vanilla JS. No external URLs or CDNs.')
       })
     }),

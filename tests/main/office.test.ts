@@ -39,7 +39,7 @@ const deck = {
   ]
 }
 
-test('office_create makes a stored pptx with a text rendering, and the same title replaces it', async () => {
+test('office_create makes a stored pptx with a text rendering, and the same title replaces it only when asked', async () => {
   const { store, call } = setup()
   const r = await call('office_create', deck)
   assert.match(r, /Created PPTX file #1 "Q3 review"/)
@@ -50,7 +50,8 @@ test('office_create makes a stored pptx with a text rendering, and the same titl
   assert.match(a.markdown, /Revenue grew 18% on renewals/)
   assert.doesNotMatch(a.markdown, /pptx-export/)
   assert.equal(Buffer.from(store.getBytes('t1', 1)!.subarray(0, 2)).toString(), 'PK')
-  assert.match(await call('office_create', deck), /Replaced PPTX file #1 .*\(version 2\)/)
+  assert.match(await call('office_create', deck), /already exists, so nothing was changed/)
+  assert.match(await call('office_create', { ...deck, replace: true }), /Replaced PPTX file #1 .*\(version 2\)/)
   assert.equal(store.list('t1').length, 1)
 })
 
@@ -298,4 +299,18 @@ test('office_preview without a page shows every slide at once', async () => {
   assert.equal(parts[1].type, 'image_url')
   const created = (await raw('office_create', { ...deck, title: 'Seen' }, 'anthropic:x')) as { type: string }[]
   assert.equal(created[1].type, 'image_url')
+})
+
+test('office_create fills a blank file the user started without being asked to replace it', async () => {
+  const db = new DatabaseSync(':memory:')
+  migrateDatabase(db)
+  db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run()
+  const store = new ArtifactStore(db)
+  const create = officeTools(store).find((t) => t.name === 'office_create')!
+  for (const format of ['pptx', 'xlsx'] as const) {
+    const bytes = await blankOffice(format)
+    store.createOffice('t1', 'Untitled', format, bytes, await textOf(bytes, format))
+    const body = format === 'pptx' ? { slides: [{ layout: 'title', title: 'Hi' }] } : { sheets: [{ name: 'A', rows: [['x']] }] }
+    assert.match(String(await create.invoke({ format, title: 'Untitled', ...body } as never, { configurable: { thread_id: 't1' } })), /^Replaced /)
+  }
 })

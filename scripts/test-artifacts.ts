@@ -50,7 +50,8 @@ const createdDocMessage = await tools.artifact_create.invoke({ title: 'One', mar
 assert.match(createdDocMessage, /Created artifact #\d+ "One"/)
 assert.match(createdDocMessage, /\[\[doc:\d+\|One\]\]/)
 assert.match(await tools.artifact_create.invoke({ title: 'Two', markdown: 'x' }, cfg), /Created/)
-assert.match(await tools.artifact_create.invoke({ title: 'two', markdown: 'y' }, cfg), /Replaced/)
+assert.match(await tools.artifact_create.invoke({ title: 'two', markdown: 'y' }, cfg), /already exists, so nothing was changed/)
+assert.match(await tools.artifact_create.invoke({ title: 'two', markdown: 'y', replace: true }, cfg), /Replaced/)
 assert.equal((await tools.artifact_list.invoke({}, cfg)).split('\n').length, 2)
 const one = s.list(t2.id).find((d) => d.title === 'One')!
 assert.ok((await tools.artifact_read.invoke({ artifact_id: one.id }, cfg)).includes('body'))
