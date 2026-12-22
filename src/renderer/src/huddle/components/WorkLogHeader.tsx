@@ -1,9 +1,10 @@
 import { Check, Loader2, X } from 'lucide-preact'
 import { MemberAvatar } from './MemberAvatar'
+import { copy } from '../../../../themes/active'
 
 export type WorkLogState = 'working' | 'idle' | 'done' | 'blocked'
 
-const STATE_LABEL: Record<WorkLogState, string> = { working: 'Working', idle: 'Idle', done: 'Done', blocked: 'Blocked' }
+const STATE_LABEL: Record<WorkLogState, string> = { working: copy.common.working, idle: copy.huddle.status.idle, done: copy.common.done, blocked: copy.huddle.status.blocked }
 
 /** The head of a work log, the same for the moderator and for each expert: the penguin, the name with its role, what it is doing, and where it stands. */
 export function WorkLogHeader({ look, role, line, state }: { look: { initials: string; color: string; name: string; avatar?: { headwear: string; outfit: string } }; role: 'Moderator' | 'Expert'; line: string; state: WorkLogState }) {

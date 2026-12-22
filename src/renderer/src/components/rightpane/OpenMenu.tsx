@@ -10,6 +10,7 @@ import { Button } from '../ui/button'
 import { Badge } from '../ui/badge'
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '../ui/menu'
 import { labelOf } from './tab-labels'
+import { copy } from '../../../../themes/active'
 
 const afterPaint = () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
@@ -43,7 +44,7 @@ export function OpenMenu({ id, browserTabId }: { id: string; browserTabId?: stri
     void (async () => {
       if (tabId) {
         const image = await api.browser.screenshot(tabId)
-        if (!image) throw new Error('Could not capture browser preview')
+        if (!image) throw new Error(copy.pane.browser.captureFailed)
         const preview = new Image()
         preview.src = `data:image/png;base64,${image}`
         await preview.decode()
@@ -66,47 +67,47 @@ export function OpenMenu({ id, browserTabId }: { id: string; browserTabId?: stri
   return (
     <Menu open={open} onOpenChange={onOpenChange}>
       <MenuTrigger asChild>
-        <Button variant="ghost" size="icon" class="no-drag shrink-0" title="Open a tab">
+        <Button variant="ghost" size="icon" class="no-drag shrink-0" title={copy.pane.tabs.open}>
           <Plus size={14} />
         </Button>
       </MenuTrigger>
       <MenuContent align="end" class="w-72" onExited={release}>
         <MenuItem onSelect={() => openTab(id, { kind: 'artifacts' })}>
           <LayoutGrid size={13} class="shrink-0 text-muted-foreground" />
-          <span class="flex-1">Artifacts</span>
+          <span class="flex-1">{copy.pane.tabs.artifacts}</span>
         </MenuItem>
         <MenuSeparator />
         <MenuItem onSelect={() => openTab(id, { kind: 'browser', id: `b_${Math.random().toString(16).slice(2, 8)}` })}>
           <Globe size={13} />
-          <span class="flex-1">New browser tab</span>
+          <span class="flex-1">{copy.pane.tabs.browser}</span>
         </MenuItem>
         <MenuItem onSelect={() => openTab(id, { kind: 'files' })}>
           <Files size={13} />
-          <span class="flex-1">Files</span>
+          <span class="flex-1">{copy.pane.tabs.files}</span>
         </MenuItem>
         {activeThread()?.mode === 'code' && (
           <MenuItem onSelect={() => openTab(id, { kind: 'changes' })}>
             <GitCompareArrows size={13} />
-            <span class="flex-1">Changes</span>
+            <span class="flex-1">{copy.pane.tabs.changes}</span>
           </MenuItem>
         )}
         <MenuItem onSelect={() => openTab(id, { kind: 'jobs' })}>
           <ListTodo size={13} />
-          <span class="flex-1">Background tasks</span>
+          <span class="flex-1">{copy.pane.tabs.jobs}</span>
           {runningBackground(id) > 0 && <Badge variant="solid" shape="count">{runningBackground(id)}</Badge>}
         </MenuItem>
         <MenuItem onSelect={() => openTab(id, { kind: 'experts' })}>
           <Users size={13} />
-          <span class="flex-1">Experts</span>
+          <span class="flex-1">{copy.pane.tabs.experts}</span>
         </MenuItem>
         <MenuItem onSelect={() => openTab(id, { kind: 'sideChats' })}>
           <MessageSquare size={13} />
-          <span class="flex-1">Side chats</span>
+          <span class="flex-1">{copy.pane.tabs.sideChats}</span>
         </MenuItem>
         {lay.closed.length > 0 && (
           <>
             <MenuSeparator />
-            <MenuLabel>Recently closed</MenuLabel>
+            <MenuLabel>{copy.pane.tabs.recent}</MenuLabel>
             {lay.closed.slice(0, 5).map((t) => (
               <MenuItem key={keyOf(t)} onSelect={() => openTab(id, t)}>
                 <Undo2 size={13} class="shrink-0 text-muted-foreground" />

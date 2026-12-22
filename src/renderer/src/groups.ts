@@ -1,4 +1,5 @@
 import { STANDALONE_TOOLS, type Block } from '../../shared/transcript'
+import { copy } from '../../themes/active'
 
 type Tool = Extract<Block, { kind: 'tool' }>
 type Thought = Extract<Block, { kind: 'thought' }>
@@ -49,11 +50,11 @@ export function groupBlocks(blocks: Block[]): Item[] {
 }
 
 const KINDS: [string, (t: Tool) => boolean, (n: number) => string][] = [
-  ['browse', (t) => t.name.startsWith('browser_'), (n) => `Used the browser ${n}×`],
-  ['run', (t) => t.name === 'execute' || t.name === 'bash' || t.name === 'bash_start', (n) => `Ran ${n} command${n > 1 ? 's' : ''}`],
-  ['edit', (t) => ['write_file', 'edit_file', 'delete'].includes(t.name), (n) => `Changed ${n} file${n > 1 ? 's' : ''}`],
-  ['read', (t) => ['read_file', 'ls', 'glob', 'grep'].includes(t.name), (n) => `Read ${n} file${n > 1 ? 's' : ''}`],
-  ['agent', (t) => t.name === 'task', (n) => `${n} subagent${n > 1 ? 's' : ''}`]
+  ['browse', (t) => t.name.startsWith('browser_'), (n) => copy.chat.groups.browser(n)],
+  ['run', (t) => t.name === 'execute' || t.name === 'bash' || t.name === 'bash_start', (n) => copy.chat.groups.ran(n)],
+  ['edit', (t) => ['write_file', 'edit_file', 'delete'].includes(t.name), (n) => copy.chat.groups.changed(n)],
+  ['read', (t) => ['read_file', 'ls', 'glob', 'grep'].includes(t.name), (n) => copy.chat.groups.read(n)],
+  ['agent', (t) => t.name === 'task', (n) => copy.chat.groups.subagents(n)]
 ]
 
 /** "Ran for 6s · Ran 2 commands · Changed 1 file · 1 failed" for a finished group. */
@@ -63,7 +64,7 @@ export function summarize(items: GroupItem[]): string {
   const tools = items.filter((it): it is Tool => it.kind === 'tool')
   if (thoughts.length) {
     const secs = Math.round(thoughts.reduce((sum, t) => sum + (t.ms ?? 0), 0) / 1000)
-    parts.push(secs >= 2 ? `Ran for ${secs}s` : 'Ran')
+    parts.push(secs >= 2 ? copy.chat.groups.ranFor(secs) : copy.chat.groups.ranOnly)
   }
   let left = tools
   for (const [, test, label] of KINDS) {
@@ -71,8 +72,8 @@ export function summarize(items: GroupItem[]): string {
     if (hit.length) parts.push(label(hit.length))
     left = left.filter((t) => !test(t))
   }
-  if (left.length) parts.push(`${left.length} other call${left.length > 1 ? 's' : ''}`)
+  if (left.length) parts.push(copy.chat.groups.otherCalls(left.length))
   const failed = tools.filter((t) => t.state === 'error').length
-  if (failed) parts.push(`${failed} failed`)
+  if (failed) parts.push(copy.chat.groups.failed(failed))
   return parts.join(' · ')
 }

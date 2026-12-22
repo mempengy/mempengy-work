@@ -19,6 +19,7 @@ import { EmptyState } from './rightpane/EmptyState'
 import { OpenMenu } from './rightpane/OpenMenu'
 import { renameArtifact } from './rightpane/rename-artifact'
 import { TabBody } from './rightpane/TabBody'
+import { copy } from '../../../themes/active'
 
 const focusSelect = (el: HTMLInputElement | null) => { if (el) queueMicrotask(() => { el.focus(); el.select() }) }
 
@@ -133,7 +134,7 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
                         ref={focusSelect}
                         defaultValue={titleOf(t)}
                         maxLength={120}
-                        aria-label="Rename"
+                        aria-label={copy.common.rename}
                         class="h-6 w-36 min-w-0 rounded border border-foreground/30 bg-background px-1.5 text-[13px] text-foreground caret-primary outline-none dark:border-highlight/25"
                         onClick={(e) => e.stopPropagation()}
                         onDblClick={(e) => e.stopPropagation()}
@@ -153,7 +154,7 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
                     )}
                     <span class={cn('size-1.5 shrink-0 rounded-full bg-primary transition-all duration-300', busy(t) && (!on || t.kind === 'browser') ? 'scale-100 animate-pulse opacity-100' : 'w-0 scale-0 opacity-0')} />
                     <button
-                      aria-label="Close tab"
+                      aria-label={copy.pane.closeTab}
                       class={cn('flex size-5 shrink-0 items-center justify-center rounded-md transition-opacity hover:bg-foreground/10', on ? 'opacity-70' : 'opacity-0 group-hover:opacity-70')}
                       onClick={(e) => {
                         e.stopPropagation()
@@ -170,7 +171,7 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
             <div class={cn('h-full min-w-2 flex-1', open && 'drag')} />
             {active?.kind === 'office' && ['xlsx', 'pptx'].includes(docList.value.find((d) => d.id === active.id)?.format ?? '') && (
               <div class="no-drag ml-auto flex shrink-0 items-center gap-0.5">
-                <Button variant="ghost" size="icon" class="relative" title="Comments" aria-label="Comments" onClick={() => (commentsOpen.value = !commentsOpen.value)}>
+                <Button variant="ghost" size="icon" class="relative" title={copy.pane.comments} aria-label={copy.pane.comments} onClick={() => (commentsOpen.value = !commentsOpen.value)}>
                   <MessageSquare size={14} />
                   {openCount.value > 0 && <span class="absolute -right-0.5 -top-0.5 flex size-3.5 items-center justify-center rounded-full bg-primary text-[9px] text-primary-foreground">{openCount.value}</span>}
                 </Button>
@@ -184,52 +185,52 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
                   size="icon"
                   data-popover="outline"
                   class={cn(outlineListed.value && (outlineRail.value ? !outlineHidden.value : outlineOpen.value) && 'bg-accent text-foreground')}
-                  title={outlineListed.value ? 'Contents' : 'Contents (needs two or more headings)'}
-                  aria-label="Contents"
+                  title={outlineListed.value ? copy.pane.contents : copy.pane.contentsNeeds}
+                  aria-label={copy.pane.contents}
                   aria-pressed={outlineListed.value && (outlineRail.value ? !outlineHidden.value : outlineOpen.value)}
                   disabled={!outlineListed.value}
                   onClick={() => (outlineRail.value ? (outlineHidden.value = !outlineHidden.value) : (outlineOpen.value = !outlineOpen.value))}
                 >
                   <ListTree size={14} />
                 </Button>
-                <Button variant="ghost" size="icon" class={cn('relative', commentsOpen.value && 'bg-accent text-foreground')} title="Comments" aria-label="Comments" aria-pressed={commentsOpen.value} onClick={() => (commentsOpen.value = !commentsOpen.value)}>
+                <Button variant="ghost" size="icon" class={cn('relative', commentsOpen.value && 'bg-accent text-foreground')} title={copy.pane.comments} aria-label={copy.pane.comments} aria-pressed={commentsOpen.value} onClick={() => (commentsOpen.value = !commentsOpen.value)}>
                   <MessageSquare size={14} />
                   {openCount.value > 0 && <span class="absolute -right-0.5 -top-0.5 flex size-3.5 items-center justify-center rounded-full bg-primary text-[9px] text-primary-foreground">{openCount.value}</span>}
                 </Button>
-                <Button variant="ghost" size="icon" data-popover="history" class={cn(historyOpen.value && 'bg-accent text-foreground')} title="Version history" aria-label="Version history" aria-pressed={historyOpen.value} onClick={() => (historyOpen.value = !historyOpen.value)}>
+                <Button variant="ghost" size="icon" data-popover="history" class={cn(historyOpen.value && 'bg-accent text-foreground')} title={copy.common.history.title} aria-label={copy.common.history.title} aria-pressed={historyOpen.value} onClick={() => (historyOpen.value = !historyOpen.value)}>
                   <History size={14} />
                 </Button>
-                <Button variant="ghost" size="icon" title="Download as Markdown" aria-label="Download as Markdown" onClick={() => void downloadArtifact()}>
+                <Button variant="ghost" size="icon" title={copy.pane.downloadMarkdown} aria-label={copy.pane.downloadMarkdown} onClick={() => void downloadArtifact()}>
                   <Download size={14} />
                 </Button>
               </div>
             )}
             {active?.kind === 'flow' && (
               <div class="no-drag ml-auto flex shrink-0 items-center gap-0.5">
-                <Button variant="ghost" size="icon" title="Version history" aria-label="Version history" onClick={() => (flowHistoryOpen.value = !flowHistoryOpen.value)}>
+                <Button variant="ghost" size="icon" title={copy.common.history.title} aria-label={copy.common.history.title} onClick={() => (flowHistoryOpen.value = !flowHistoryOpen.value)}>
                   <History size={14} />
                 </Button>
-                <Button variant="ghost" size="icon" title="Download as JSON" aria-label="Download as JSON" onClick={() => void downloadFlow(active.id)}>
+                <Button variant="ghost" size="icon" title={copy.pane.downloadJson} aria-label={copy.pane.downloadJson} onClick={() => void downloadFlow(active.id)}>
                   <Download size={14} />
                 </Button>
               </div>
             )}
             {active?.kind === 'a2ui' && (
               <div class="no-drag ml-auto flex shrink-0 items-center gap-0.5">
-                <Button variant="ghost" size="icon" title="Version history" aria-label="Version history" onClick={() => (a2uiHistoryOpen.value = !a2uiHistoryOpen.value)}>
+                <Button variant="ghost" size="icon" title={copy.common.history.title} aria-label={copy.common.history.title} onClick={() => (a2uiHistoryOpen.value = !a2uiHistoryOpen.value)}>
                   <History size={14} />
                 </Button>
-                <Button variant="ghost" size="icon" title="Download as JSON" aria-label="Download as JSON" onClick={() => void downloadA2UI(active.id)}>
+                <Button variant="ghost" size="icon" title={copy.pane.downloadJson} aria-label={copy.pane.downloadJson} onClick={() => void downloadA2UI(active.id)}>
                   <Download size={14} />
                 </Button>
               </div>
             )}
             {active?.kind === 'html' && (
               <div class="no-drag ml-auto flex shrink-0 items-center gap-0.5">
-                <Button variant="ghost" size="icon" title="Version history" aria-label="Version history" onClick={() => (htmlHistoryOpen.value = !htmlHistoryOpen.value)}>
+                <Button variant="ghost" size="icon" title={copy.common.history.title} aria-label={copy.common.history.title} onClick={() => (htmlHistoryOpen.value = !htmlHistoryOpen.value)}>
                   <History size={14} />
                 </Button>
-                <Button variant="ghost" size="icon" title="Download canvas" aria-label="Download canvas" onClick={() => void downloadHtml(active.id)}>
+                <Button variant="ghost" size="icon" title={copy.pane.downloadCanvas} aria-label={copy.pane.downloadCanvas} onClick={() => void downloadHtml(active.id)}>
                   <Download size={14} />
                 </Button>
               </div>

@@ -1,9 +1,11 @@
+import { copy } from '../../../themes/active'
+
 /** "42s", "3m 05s", "2h 10m": how long something has run. `end` of null means it is still running. */
 export function elapsed(start: number, end: number | null): string {
   const s = Math.max(0, Math.round(((end ?? Date.now()) - start) / 1000))
-  if (s < 60) return `${s}s`
-  if (s < 3600) return `${Math.floor(s / 60)}m ${s % 60}s`
-  return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`
+  if (s < 60) return copy.common.time.seconds(s)
+  if (s < 3600) return copy.common.time.minutesSeconds(Math.floor(s / 60), s % 60)
+  return copy.common.time.hoursMinutes(Math.floor(s / 3600), Math.floor((s % 3600) / 60))
 }
 
 /** "Dec 20, 09:41": a timestamp for lists. Without the time, "Dec 20". The year shows when it is not this one. */
@@ -16,9 +18,9 @@ export function when(t: number, time = true): string {
 /** "just now", "5 min ago", "2 h ago", then the date. */
 export function ago(t: number): string {
   const min = Math.floor((Date.now() - t) / 60_000)
-  if (min < 1) return 'just now'
-  if (min < 60) return `${min} min ago`
-  if (min < 24 * 60) return `${Math.floor(min / 60)} h ago`
+  if (min < 1) return copy.common.time.justNow
+  if (min < 60) return copy.common.time.minAgo(min)
+  if (min < 24 * 60) return copy.common.time.hourAgo(Math.floor(min / 60))
   return when(t, false)
 }
 

@@ -4,6 +4,7 @@ import { runningBackground } from '@/background'
 import { keyOf, layoutOf, openTab } from '@/tabs'
 import { labelOf } from './tab-labels'
 import { Badge } from '../ui/badge'
+import { copy } from '../../../../themes/active'
 
 /** The empty pane: the tabs you can open, mirroring the + menu. */
 export function EmptyState({ id }: { id: string }) {
@@ -15,39 +16,39 @@ export function EmptyState({ id }: { id: string }) {
       <div class="no-scrollbar max-h-full w-64 overflow-y-auto rounded-lg text-left">
         <button class={row} onClick={() => openTab(id, { kind: 'artifacts' })}>
           <LayoutGrid size={14} class="shrink-0" />
-          <span class="flex-1">Artifacts</span>
+          <span class="flex-1">{copy.pane.tabs.artifacts}</span>
         </button>
-        <div class={head}>Open</div>
+        <div class={head}>{copy.common.open}</div>
         <button class={row} onClick={() => openTab(id, { kind: 'browser', id: `b_${Math.random().toString(16).slice(2, 8)}` })}>
           <Globe size={14} class="shrink-0" />
-          <span class="flex-1">New browser tab</span>
+          <span class="flex-1">{copy.pane.tabs.browser}</span>
         </button>
         <button class={row} onClick={() => openTab(id, { kind: 'files' })}>
           <Files size={14} class="shrink-0" />
-          <span class="flex-1">Files</span>
+          <span class="flex-1">{copy.pane.tabs.files}</span>
         </button>
         {activeThread()?.mode === 'code' && (
           <button class={row} onClick={() => openTab(id, { kind: 'changes' })}>
             <GitCompareArrows size={14} class="shrink-0" />
-            <span class="flex-1">Changes</span>
+            <span class="flex-1">{copy.pane.tabs.changes}</span>
           </button>
         )}
         <button class={row} onClick={() => openTab(id, { kind: 'jobs' })}>
           <ListTodo size={14} class="shrink-0" />
-          <span class="flex-1">Background tasks</span>
+          <span class="flex-1">{copy.pane.tabs.jobs}</span>
           {runningBackground(id) > 0 && <Badge variant="solid" shape="count">{runningBackground(id)}</Badge>}
         </button>
         <button class={row} onClick={() => openTab(id, { kind: 'sideChats' })}>
           <MessageSquare size={14} class="shrink-0" />
-          <span class="flex-1">Side chats</span>
+          <span class="flex-1">{copy.pane.tabs.sideChats}</span>
         </button>
         <button class={row} onClick={() => openTab(id, { kind: 'experts' })}>
           <Users size={14} class="shrink-0" />
-          <span class="flex-1">Experts</span>
+          <span class="flex-1">{copy.pane.tabs.experts}</span>
         </button>
         {lay.closed.length > 0 && (
           <>
-            <div class={head}>Recently closed</div>
+            <div class={head}>{copy.pane.tabs.recent}</div>
             {lay.closed.slice(0, 5).map((t) => (
               <button key={keyOf(t)} class={row} title={labelOf(t)} onClick={() => openTab(id, t)}>
                 <Undo2 size={14} class="shrink-0 text-muted-foreground" />

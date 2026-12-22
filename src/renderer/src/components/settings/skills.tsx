@@ -190,7 +190,7 @@ export function Skills() {
           ) : (
             <>
               <Field text={copy.settings.skills.github.repository}>
-                <Input placeholder="owner/repository or https://github.com/owner/repository" spellcheck={false} value={githubRepo} onInput={(e) => setGithubRepo((e.target as HTMLInputElement).value)} onKeyDown={(e) => e.key === 'Enter' && githubRepo.trim() && void previewGithub()} />
+                <Input placeholder={copy.settings.skills.github.repositoryExample} spellcheck={false} value={githubRepo} onInput={(e) => setGithubRepo((e.target as HTMLInputElement).value)} onKeyDown={(e) => e.key === 'Enter' && githubRepo.trim() && void previewGithub()} />
               </Field>
               <div class="grid grid-cols-2 gap-2">
                 <Field text={copy.settings.skills.github.ref} hint={copy.common.optional}>

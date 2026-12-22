@@ -109,7 +109,7 @@ function ProgressRow({ p, onCancel }: { p: DataProgress; onCancel: () => void })
   const elapsed = (Date.now() - started) / 1000
   const left = elapsed > 10 && p.bytes > 0 && p.totalBytes > p.bytes ? (elapsed * (p.totalBytes - p.bytes)) / p.bytes : 0
   const eta = left ? (left < 60 ? copy.settings.data.progress.underMinute : copy.settings.data.progress.minutes(Math.round(left / 60))) : ''
-  const lead = finishing ? copy.settings.data.progress.finishing : p.phase ? `${p.phase}${p.total ? `: ${Math.min(p.done ?? 0, p.total).toLocaleString()} of ${p.total.toLocaleString()}` : ''}` : copy.common.starting
+  const lead = finishing ? copy.settings.data.progress.finishing : p.phase ? `${p.phase}${p.total ? copy.settings.data.progress.counted(Math.min(p.done ?? 0, p.total).toLocaleString(), p.total.toLocaleString()) : ''}` : copy.common.starting
   return (
     <div class="flex items-center gap-3 rounded-lg border bg-card px-3.5 py-3">
       <div class="min-w-0 flex-1">

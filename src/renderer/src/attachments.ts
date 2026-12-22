@@ -3,6 +3,7 @@ import { classify, MAX_PER_MESSAGE, type Attachment } from '../../shared/attachm
 import { activeId, notice } from './state'
 import { api } from './api'
 import { ipcErrorMessage } from '@/lib/errors'
+import { copy } from '../../themes/active'
 
 export type { Attachment }
 
@@ -19,7 +20,7 @@ export const pending = computed(() => pendingByKey.value[keyOf()] ?? [])
 export async function addFiles(files: File[]) {
   for (const f of files) {
     if (pending.value.length >= MAX_PER_MESSAGE) {
-      notice.value = `Up to ${MAX_PER_MESSAGE} files per message.`
+      notice.value = copy.app.tooManyFiles(MAX_PER_MESSAGE)
       break
     }
     try {

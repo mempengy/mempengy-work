@@ -175,7 +175,10 @@ export default {
     flow: 'Flow',
     visual: 'Visual',
     canvas: 'Canvas',
-    document: 'Document'
+    document: 'Document',
+    artifact: 'Artifact',
+    visualArtifact: 'Visual artifact',
+    presentation: 'Presentation'
   },
   link: {
     open: (name: string) => `Open ${name}`,

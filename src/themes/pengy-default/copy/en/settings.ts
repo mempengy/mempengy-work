@@ -301,7 +301,8 @@ export default {
       underMinute: 'Less than a minute left',
       finishing: 'Packing and checking the file',
       minutes: (n: number) => `About ${n} min left`,
-      bytes: (done: string | number | null | undefined, total: string | number | null | undefined) => `${done} of ${total}`
+      bytes: (done: string | number | null | undefined, total: string | number | null | undefined) => `${done} of ${total}`,
+      counted: (done: string | number | null | undefined, total: string | number | null | undefined) => `: ${done} of ${total}`
     },
     workspaceFiles: 'Workspace files',
     chats: 'Chats and history',
@@ -435,7 +436,8 @@ export default {
       installed: 'installed from a repository',
       reviewHint: 'Review the skill before adding it.',
       intro: 'Import a skill directly from a public GitHub repository. The repository does not need to be a plugin marketplace.',
-      summary: (repo: string, path: string | undefined, ref: string | undefined, files: number) => `${repo}${path ? `/${path}` : ''}${ref ? ` · ${ref}` : ''} · ${files} file${files === 1 ? '' : 's'}`
+      summary: (repo: string, path: string | undefined, ref: string | undefined, files: number) => `${repo}${path ? `/${path}` : ''}${ref ? ` · ${ref}` : ''} · ${files} file${files === 1 ? '' : 's'}`,
+      repositoryExample: 'owner/repository or https://github.com/owner/repository'
     },
     new2: 'New skill',
     empty: 'No skills yet',

@@ -15,6 +15,7 @@ import { Tip } from './components/ui/tooltip'
 import { ipcErrorMessage } from './lib/errors'
 import { cn } from './lib/utils'
 import { finishSplash, splashUp } from './splash'
+import { copy } from '../../themes/active'
 
 export function App() {
   const [dark, setDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches)
@@ -115,36 +116,36 @@ export function App() {
         class="no-drag fixed top-2.5 z-40 flex h-7 items-center gap-1"
         style={{ left: TRAFFIC_LIGHT_W }}
       >
-        <Tip label="Toggle sidebar  ⌘B">
+        <Tip label={copy.app.sidebarTitle}>
           <Button
             variant="ghost"
             size="icon"
-            aria-label="Toggle sidebar"
+            aria-label={copy.app.sidebar}
             onClick={() => setSidebarOpen(!sidebarOpen.value)}
           >
             <PanelLeft size={15} />
           </Button>
         </Tip>
         <div class="flex items-center gap-0.5">
-          <Tip label="Back  ⌘[">
+          <Tip label={copy.app.backTitle}>
             <Button
               variant="ghost"
               size="icon"
               class="disabled:opacity-35"
               disabled={!canGoBack.value}
-              aria-label="Back"
+              aria-label={copy.common.back}
               onClick={() => void goBack()}
             >
               <ArrowLeft size={15} />
             </Button>
           </Tip>
-          <Tip label="Forward  ⌘]">
+          <Tip label={copy.app.forwardTitle}>
             <Button
               variant="ghost"
               size="icon"
               class="disabled:opacity-35"
               disabled={!canGoForward.value}
-              aria-label="Forward"
+              aria-label={copy.app.forward}
               onClick={() => void goForward()}
             >
               <ArrowRight size={15} />
@@ -154,11 +155,11 @@ export function App() {
       </div>
       {appPage.value !== 'plugins' && activeId.value !== null && (
         <div class="no-drag fixed right-3 top-2.5 z-40 flex h-7 items-center">
-          <Tip label="Toggle panel  ⌘\">
+          <Tip label={copy.app.panelTitle}>
             <Button
               variant="ghost"
               size="icon"
-              aria-label="Toggle panel"
+              aria-label={copy.app.panel}
               onClick={() => setPane(activeId.value, !paneOpen.value)}
             >
               <PanelRight size={15} class={cn('transition-colors', paneOpen.value && 'text-primary')} />
@@ -172,7 +173,7 @@ export function App() {
       {notice.value && !settingsOpen.value && (
         <div class="enter fixed bottom-5 left-1/2 z-[60] flex max-w-md -translate-x-1/2 items-center gap-3 rounded-lg border border-danger/40 bg-popover px-4 py-2.5 text-[13px] shadow-lg">
           <span class="flex-1 select-text">{notice.value}</span>
-          <button class="text-muted-foreground hover:text-foreground" onClick={() => (notice.value = null)}>Dismiss</button>
+          <button class="text-muted-foreground hover:text-foreground" onClick={() => (notice.value = null)}>{copy.common.dismiss}</button>
         </div>
       )}
     </div>

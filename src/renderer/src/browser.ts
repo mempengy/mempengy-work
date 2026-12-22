@@ -5,6 +5,7 @@ import { activateTab, closeTab, layoutOf, openTab, patchBrowser } from './tabs'
 import type { BrowserEvent, BrowserTabInfo } from '../../shared/ipc'
 import { api } from './api'
 import { ipcErrorMessage } from '@/lib/errors'
+import { copy } from '../../themes/active'
 
 /** Live state (address, title, loading, history) of each browser tab, pushed from main. */
 export const browserInfo = signal<Record<string, BrowserTabInfo>>({})
@@ -24,9 +25,9 @@ export function clearBrowserPreview(id: string) {
 export function browserLabel(t: { url?: string; title?: string }) {
   if (t.title) return t.title
   try {
-    return t.url ? new URL(t.url).host : 'New tab'
+    return t.url ? new URL(t.url).host : copy.browser.newTab
   } catch {
-    return 'New tab'
+    return copy.browser.newTab
   }
 }
 

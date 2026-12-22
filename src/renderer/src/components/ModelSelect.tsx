@@ -5,6 +5,7 @@ import { modelKey, providerLabel, selectModelVariant, settings, settingsOpen, se
 import { Button } from './ui/button'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from './ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
+import { copy } from '../../../themes/active'
 
 /**
  * Searchable model dropdown shared by the chat composer, Settings → Models, and Settings → Experts. Models with variants expand inline so each choice is directly clickable.
@@ -15,7 +16,7 @@ export function ModelSelect({
   helper,
   value,
   onChange,
-  emptyLabel = 'Same as the chat model'
+  emptyLabel = copy.model.sameAsChat
 }: {
   variant: 'toolbar' | 'field'
   helper?: HelperRole
@@ -43,9 +44,9 @@ export function ModelSelect({
   const current = controlled ? (value ?? '') : helper ? s.helperModels[helper] : s.activeModel
   const active = models.find((m) => modelKey(m) === current)
   const label = (m: typeof active) => {
-    if (!m) return plain ? (current || emptyLabel) : 'Choose a model'
+    if (!m) return plain ? (current || emptyLabel) : copy.model.choose
     const v = s.activeVariants?.[modelKey(m)] ?? ''
-    return m.variants?.length && !plain ? `${m.id} · ${v || 'Default'}` : m.id
+    return m.variants?.length && !plain ? `${m.id} · ${v || copy.model.default}` : m.id
   }
   return (
     <Popover open={open} onOpenChange={(next) => {
@@ -66,10 +67,10 @@ export function ModelSelect({
       </PopoverTrigger>
       <PopoverContent align={variant === 'field' ? 'end' : 'start'} class={variant === 'field' ? 'min-w-72 w-(--radix-popover-trigger-width)' : 'w-80'}>
         <Command>
-          <CommandInput placeholder="Search models…" aria-label="Search models" autoFocus />
+          <CommandInput placeholder={copy.model.searchPlaceholder} aria-label={copy.model.search} autoFocus />
           <CommandList>
-            {s.models.length === 0 && <div class="px-2 py-2 text-xs text-muted-foreground">No models yet. Connect a provider and they'll show up here.</div>}
-            {s.models.length > 0 && <CommandEmpty>Nothing matches your search.</CommandEmpty>}
+            {s.models.length === 0 && <div class="px-2 py-2 text-xs text-muted-foreground">{copy.model.none}</div>}
+            {s.models.length > 0 && <CommandEmpty>{copy.model.noMatch}</CommandEmpty>}
             {grouped.map(({ provider: p, items }) => (
               <CommandGroup key={p} heading={providerLabel(p)}>
                 {items.map((m) => {
@@ -102,7 +103,7 @@ export function ModelSelect({
                       <CommandItem value={search} onSelect={() => setExpandedModel(expanded ? null : key)} aria-expanded={expanded}>
                         <span class="min-w-0 flex-1 truncate text-xs">
                           {m.id}
-                          <span class="text-muted-foreground"> {v || 'Default'}</span>
+                          <span class="text-muted-foreground"> {v || copy.model.default}</span>
                         </span>
                         {selected && <Check size={13} class="text-primary" />}
                         <ChevronRight size={12} class={`shrink-0 text-muted-foreground transition-transform ${expanded ? 'rotate-90' : ''}`} />
@@ -110,8 +111,8 @@ export function ModelSelect({
                       {expanded && (
                         <div class="ml-3 border-l border-border/70 py-0.5 pl-2">
                           {['', ...m.variants].map((x) => (
-                            <CommandItem key={x || 'default'} value={`${search} ${x || 'Default'}`} class="text-[12px]" onSelect={() => pick(x)}>
-                              <span class="flex-1">{x || 'Default'}</span>
+                            <CommandItem key={x || 'default'} value={`${search} ${x || copy.model.default}`} class="text-[12px]" onSelect={() => pick(x)}>
+                              <span class="flex-1">{x || copy.model.default}</span>
                               {v === x && <Check size={13} class="text-primary" />}
                             </CommandItem>
                           ))}
@@ -126,19 +127,15 @@ export function ModelSelect({
             {plain && current && (
               <CommandItem
                 forceMount
-                value="same as chat model"
+                value={copy.model.sameAsChatShort}
                 onSelect={() => {
                   if (onChange) onChange(null)
                   else updateSettings({ helperModels: { [helper!]: '' } })
                   setOpen(false)
                 }}
-              >
-                Use the chat model
-              </CommandItem>
+              >{copy.model.useChat}</CommandItem>
             )}
-            <CommandItem forceMount value="connect a provider" onSelect={() => ((settingsTab.value = 'providers'), (settingsOpen.value = true), setOpen(false))}>
-              Connect a provider…
-            </CommandItem>
+            <CommandItem forceMount value={copy.model.connectShort} onSelect={() => ((settingsTab.value = 'providers'), (settingsOpen.value = true), setOpen(false))}>{copy.model.connect}</CommandItem>
           </CommandList>
         </Command>
       </PopoverContent>

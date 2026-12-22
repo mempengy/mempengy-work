@@ -10,16 +10,17 @@ import { activeId, newThread, openPlugins, projectById, restartOnboarding, searc
 import { overlays, paneOpen, setPane, setSidebarOpen, sidebarOpen } from '../layout'
 import { cn } from '@/lib/utils'
 import { UNMOUNT_ON_CLOSE } from './ui/motion'
+import { copy } from '../../../themes/active'
 
 type Row = { key: string; group: string; icon: ComponentChildren; label: string; detail?: string; snippet?: string; run: () => void }
 
 const ACTIONS: { id: string; label: string; icon: ComponentChildren; run: () => void }[] = [
-  { id: 'new', label: 'New chat', icon: <Plus size={15} />, run: () => void newThread() },
-  { id: 'plugins', label: 'Plugins', icon: <Puzzle size={15} />, run: () => openPlugins() },
-  { id: 'settings', label: 'Settings', icon: <Settings size={15} />, run: () => (settingsOpen.value = true) },
-  { id: 'welcome', label: 'Run setup again', icon: <Sparkles size={15} />, run: () => void restartOnboarding() },
-  { id: 'sidebar', label: 'Toggle sidebar', icon: <PanelLeft size={15} />, run: () => setSidebarOpen(!sidebarOpen.value) },
-  { id: 'pane', label: 'Toggle side panel', icon: <PanelRight size={15} />, run: () => setPane(activeId.value, !paneOpen.value) }
+  { id: 'new', label: copy.dialogs.search.newChat, icon: <Plus size={15} />, run: () => void newThread() },
+  { id: 'plugins', label: copy.dialogs.search.plugins, icon: <Puzzle size={15} />, run: () => openPlugins() },
+  { id: 'settings', label: copy.dialogs.search.settings, icon: <Settings size={15} />, run: () => (settingsOpen.value = true) },
+  { id: 'welcome', label: copy.dialogs.search.setup, icon: <Sparkles size={15} />, run: () => void restartOnboarding() },
+  { id: 'sidebar', label: copy.dialogs.search.sidebar, icon: <PanelLeft size={15} />, run: () => setSidebarOpen(!sidebarOpen.value) },
+  { id: 'pane', label: copy.dialogs.search.panel, icon: <PanelRight size={15} />, run: () => setPane(activeId.value, !paneOpen.value) }
 ]
 
 const RECENT = 6
@@ -72,15 +73,15 @@ export function SearchDialog() {
     const q = query.trim()
     const chat = (t: (typeof threads.value)[number], snippet?: string): Row => ({
       key: `t:${t.id}`,
-      group: 'Chats',
+      group: copy.dialogs.search.groups.chats,
       icon: <MessageSquare size={15} />,
       label: t.title,
       detail: (t.projectId && projectById(t.projectId)?.name) || undefined,
       snippet,
       run: go(() => void selectThread(t.id))
     })
-    const actions = ACTIONS.filter((a) => !q || matchesWords(a.label, q)).map<Row>((a) => ({ key: `a:${a.id}`, group: 'Actions', icon: a.icon, label: a.label, run: go(a.run) }))
-    if (!q) return [...threads.value.slice(0, RECENT).map((t) => ({ ...chat(t), group: 'Recent' })), ...actions]
+    const actions = ACTIONS.filter((a) => !q || matchesWords(a.label, q)).map<Row>((a) => ({ key: `a:${a.id}`, group: copy.dialogs.search.groups.actions, icon: a.icon, label: a.label, run: go(a.run) }))
+    if (!q) return [...threads.value.slice(0, RECENT).map((t) => ({ ...chat(t), group: copy.dialogs.search.groups.recent })), ...actions]
     const allThreads = threads.value
     const threadsById = new Map(allThreads.map((t) => [t.id, t]))
     const byTitle = allThreads.filter((t) => matchesWords(t.title, q)).slice(0, MAX_TITLES)
@@ -99,7 +100,7 @@ export function SearchDialog() {
       .slice(0, 4)
       .map<Row>((p) => {
         const first = firstByProject.get(p.id)
-        return { key: `p:${p.id}`, group: 'Projects', icon: <FolderOpen size={15} />, label: p.name, run: go(() => void (first ? selectThread(first.id) : newThread(p.id))) }
+        return { key: `p:${p.id}`, group: copy.dialogs.search.groups.projects, icon: <FolderOpen size={15} />, label: p.name, run: go(() => void (first ? selectThread(first.id) : newThread(p.id))) }
       })
     return [...actions, ...byTitle.map((t) => chat(t, snippets.get(t.id))), ...byContent, ...projects]
   }, [query, hits, threads.value, workspaceTree.value])
@@ -127,7 +128,7 @@ export function SearchDialog() {
           aria-describedby={undefined}
           class="fixed left-1/2 top-[16vh] z-50 flex max-h-[min(520px,70vh)] w-[640px] max-w-[92vw] -translate-x-1/2 flex-col overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-popover outline-none data-[state=open]:animate-[dialog-in_0.18s_var(--ease)] data-[state=closed]:animate-[dialog-out_0.12s_ease-in]"
         >
-          <D.Title class="sr-only">Search</D.Title>
+          <D.Title class="sr-only">{copy.dialogs.search.title}</D.Title>
           <div class="flex items-center gap-3 border-b px-4">
             <Search size={17} class={cn('shrink-0 transition-colors', query.trim() ? 'text-primary' : 'text-muted-foreground')} />
             <input
@@ -137,15 +138,15 @@ export function SearchDialog() {
               aria-controls="search-results"
               aria-activedescendant={rows[cursor] ? `sr-${cursor}` : undefined}
               class="h-14 flex-1 bg-transparent text-[16px] outline-none placeholder:text-muted-foreground"
-              placeholder="Search chats, projects and actions"
+              placeholder={copy.dialogs.search.placeholder}
               value={query}
               onInput={(e) => setQuery(e.currentTarget.value)}
               onKeyDown={onKey}
             />
-            <kbd class="rounded-sm border px-1 font-mono text-[11px] text-muted-foreground">esc</kbd>
+            <kbd class="rounded-sm border px-1 font-mono text-[11px] text-muted-foreground">{copy.dialogs.search.esc}</kbd>
           </div>
           <div ref={list} id="search-results" role="listbox" class="scroll-y flex-1 p-2">
-            {rows.length === 0 && <div class="px-3 py-10 text-center text-[13px] text-muted-foreground">No results for “{query.trim()}”</div>}
+            {rows.length === 0 && <div class="px-3 py-10 text-center text-[13px] text-muted-foreground">{copy.dialogs.search.noResults(query.trim())}</div>}
             {rows.map((r, i) => {
               const header = r.group !== lastGroup ? r.group : null
               lastGroup = r.group
@@ -173,9 +174,9 @@ export function SearchDialog() {
             })}
           </div>
           <div class="flex gap-4 border-t px-4 py-2 text-[11px] text-muted-foreground">
-            <span>↑↓ navigate</span>
-            <span>↵ open</span>
-            <span>esc close</span>
+            <span>{copy.dialogs.search.navigate}</span>
+            <span>{copy.dialogs.search.open}</span>
+            <span>{copy.dialogs.search.close}</span>
           </div>
         </D.Content>
       </D.Portal>

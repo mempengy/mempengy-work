@@ -16,6 +16,7 @@ import { MAX_QUEUED, emptyQueue, type Queue } from '../../shared/queue'
 import { api } from './api'
 import { setModelStatus, setToolDraft } from './tool-drafts'
 import { ipcErrorMessage } from '@/lib/errors'
+import { copy } from '../../themes/active'
 
 /**
  * Per-thread transcript state. The main process owns it: this is a copy, made from a snapshot and kept current by the
@@ -208,7 +209,7 @@ export async function decideThread(threadId: string, decisions: Decision[]) {
 
 export async function createSideChat(parentId: string, source: import('../../shared/ipc').SideChatSource, userIndex?: number) {
   try {
-    if (['running', 'approval'].includes(stateOf(parentId).status)) throw new Error('Wait for the main chat to finish before starting a side chat.')
+    if (['running', 'approval'].includes(stateOf(parentId).status)) throw new Error(copy.app.sideChatWait)
     await Promise.all([flushArtifact(), flushOffice()])
     const child = await api.threads.createSideChat(parentId, userIndex, source)
     await refreshThreads()

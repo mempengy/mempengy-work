@@ -595,5 +595,25 @@ export default {
   subagent: {
     done: 'Delegated a task to subagent',
     doing: 'Delegating a task to subagent'
+  },
+  groups: {
+    ranOnly: 'Ran',
+    ranFor: (secs: string | number | null | undefined) => `Ran for ${secs}s`,
+    failed: (failed: string | number | null | undefined) => `${failed} failed`,
+    browser: (n: string | number | null | undefined) => `Used the browser ${n}×`,
+    subagents: (n: number) => `${n} subagent${n > 1 ? 's' : ''}`,
+    read: (n: number) => `Read ${n} file${n > 1 ? 's' : ''}`,
+    ran: (n: number) => `Ran ${n} command${n > 1 ? 's' : ''}`,
+    changed: (n: number) => `Changed ${n} file${n > 1 ? 's' : ''}`,
+    otherCalls: (n: number) => `${n} other call${n > 1 ? 's' : ''}`
+  },
+  actor: {
+    you: 'You'
+  },
+  drafts: {
+    chars: (n: string | number | null | undefined) => `${n} characters`,
+    plan: 'Drafting a Huddle plan',
+    writing: (what: string | number | null | undefined) => `Writing ${what}`,
+    kChars: (n: string | number | null | undefined) => `${n}k characters`
   }
 }

@@ -15,6 +15,7 @@ import { AskPanel } from '../../components/chat/ask'
 import { Button } from '../../components/ui/button'
 import { memberLook, personaLook } from './HuddleMessages'
 import { WorkLogHeader, type WorkLogState } from './WorkLogHeader'
+import { copy } from '../../../../themes/active'
 
 /**
  * What an expert thought and did during Huddle, drawn like a subagent's trace. Without a `memberId` it is the moderator's:
@@ -34,8 +35,8 @@ export function ExpertTrace({ memberId }: { memberId?: string }) {
   const name = memberId ? memberNames.value[memberId] ?? member?.name ?? look.name : personaName()
   const state: WorkLogState = working ? 'working' : member?.status === 'done' ? 'done' : member?.status === 'blocked' ? 'blocked' : 'idle'
   const line = memberId
-    ? member && (member.status === 'done' || member.status === 'blocked') ? member.note || 'Finished' : member?.doing || 'Thinking and tool calls during Huddle'
-    : 'Thinking and tool calls during Huddle'
+    ? member && (member.status === 'done' || member.status === 'blocked') ? member.note || copy.common.finished : member?.doing || copy.huddle.trace.label
+    : copy.huddle.trace.label
   // Before the model's first words arrive the log has nothing to draw; say so, with how long it has waited, instead of a blank pane.
   const waiting = working && shouldShowInitialThinking(st)
   // An expert between runs is not stuck: it is idle until someone writes to it, or queued behind another expert.
@@ -56,10 +57,10 @@ export function ExpertTrace({ memberId }: { memberId?: string }) {
     <RunTrace header={<WorkLogHeader look={{ ...look, name }} role={memberId ? 'Expert' : 'Moderator'} line={line} state={state} />} calm={working ? calm.current : Infinity} follow={[blocks.length, grown]} ready={!!states.value[threadId ?? '']} bottom={bottom}>
       {(ref) => (
         <>
-          {blocks.length === 0 && !waiting && !idleWait && <div class="text-xs text-muted-foreground">Nothing yet. When {name} thinks or uses a tool during Huddle, it shows here.</div>}
+          {blocks.length === 0 && !waiting && !idleWait && <div class="text-xs text-muted-foreground">{copy.huddle.trace.empty(name)}</div>}
           <Blocks st={{ ...st, blocks }} status={working ? 'running' : 'idle'} scrollRef={ref} threadId={memberId} huddleLines />
-          {idleWait === 'idle' && <ThinkingRow icon={<Waiting />} label={`${name} is waiting for a message`} />}
-          {idleWait === 'queued' && <ThinkingRow icon={<Queue />} label={`Next in line: ${name} starts when the working expert finishes`} />}
+          {idleWait === 'idle' && <ThinkingRow icon={<Waiting />} label={copy.huddle.trace.waiting(name)} />}
+          {idleWait === 'queued' && <ThinkingRow icon={<Queue />} label={copy.huddle.queue.nextInLine(name)} />}
           {waiting && <ModelWait threadId={threadId} compacting={!!st.compacting} startedAt={thinkingStartedAt(st)} />}
           {reported && <ReportCard text={reported} />}
         </>
@@ -72,8 +73,8 @@ export function ExpertTrace({ memberId }: { memberId?: string }) {
 function StopBar({ memberId, name }: { memberId: string; name: string }) {
   return (
     <div class="flex shrink-0 items-center justify-between border-t px-4 py-2">
-      <span class="text-[11px] text-muted-foreground">{name} is working. You can steer Huddle from the chat.</span>
-      <Button size="sm" variant="outline" title={`Stop ${name}`} onClick={() => void stopThread(memberId)}><Square size={12} /> Stop</Button>
+      <span class="text-[11px] text-muted-foreground">{copy.huddle.trace.working(name)}</span>
+      <Button size="sm" variant="outline" title={copy.huddle.trace.stopNamed(name)} onClick={() => void stopThread(memberId)}><Square size={12} />{copy.common.stop2}</Button>
     </div>
   )
 }
@@ -82,6 +83,6 @@ function StopBar({ memberId, name }: { memberId: string; name: string }) {
 function ModelWait({ threadId, compacting, startedAt }: { threadId: string | null; compacting: boolean; startedAt?: number }) {
   const writing = draftLabel(threadId)
   const ms = threadId ? modelStatus.value[threadId] : undefined
-  const problem = ms?.phase === 'retry' ? `The provider asked for a retry${ms.detail ? `: ${ms.detail}` : ''}` : ms?.phase === 'failed' ? `The model call failed${ms.detail ? `: ${ms.detail}` : ''}` : undefined
-  return <ThinkingRow label={compacting ? 'Summarizing our conversation' : problem ?? writing ?? 'Working on it'} startedAt={writing && !problem ? undefined : startedAt} />
+  const problem = ms?.phase === 'retry' ? copy.huddle.trace.retry(ms.detail) : ms?.phase === 'failed' ? copy.huddle.trace.failed(ms.detail) : undefined
+  return <ThinkingRow label={compacting ? copy.chat.status.summarizing : problem ?? writing ?? copy.chat.status.working} startedAt={writing && !problem ? undefined : startedAt} />
 }

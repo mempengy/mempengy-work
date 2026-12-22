@@ -14,6 +14,7 @@ import { withQuotes } from '@/quotes'
 import { shouldShowInitialThinking, thinkingStartedAt, type Block } from '../../../shared/transcript'
 import { api } from '@/api'
 import { draftLabel } from '@/tool-drafts'
+import { copy } from '../../../themes/active'
 
 export function SideChatPane({ parentId, threadId }: { parentId: string; threadId: string }) {
   const [info, setInfo] = useState<SideChatInfo | null>(null)
@@ -56,8 +57,8 @@ export function SideChatPane({ parentId, threadId }: { parentId: string; threadI
     setDraft('')
     void sendThreadMessage(threadId, message)
   }
-  if (!sourceLoaded) return <div class="grid h-full place-items-center text-xs text-muted-foreground">Loading side chat…</div>
-  if (!row) return <div class="grid h-full place-items-center text-xs text-muted-foreground">This side chat is no longer available.</div>
+  if (!sourceLoaded) return <div class="grid h-full place-items-center text-xs text-muted-foreground">{copy.sideChats.loading}</div>
+  if (!row) return <div class="grid h-full place-items-center text-xs text-muted-foreground">{copy.sideChats.gone}</div>
   return (
     <div class="flex h-full flex-col">
       {source && (
@@ -69,13 +70,13 @@ export function SideChatPane({ parentId, threadId }: { parentId: string; threadI
       <div ref={scrollRef} class="scroll-y min-h-0 flex-1">
         {st.blocks.length === 0 && !thinking ? (
           <div class="grid h-full place-items-center px-6 text-center">
-            <div class="text-sm text-muted-foreground">Ask a question about this conversation.</div>
+            <div class="text-sm text-muted-foreground">{copy.sideChats.ask}</div>
           </div>
         ) : (
           <Calm.Provider value={calmSeq}>
             <div class="flex flex-col gap-3 px-3 py-4">
               {st.blocks.length > 0 && <Blocks st={st} status={st.status} threadId={threadId} />}
-              {(thinking || (st.status === 'running' && writing)) && <ThinkingRow label={st.compacting ? 'Summarizing our conversation' : writing ?? 'Working on it'} startedAt={writing && !thinking ? undefined : thinkingStartedAt(st)} />}
+              {(thinking || (st.status === 'running' && writing)) && <ThinkingRow label={st.compacting ? copy.chat.status.summarizing : writing ?? copy.chat.status.working} startedAt={writing && !thinking ? undefined : thinkingStartedAt(st)} />}
             </div>
           </Calm.Provider>
         )}
@@ -86,7 +87,7 @@ export function SideChatPane({ parentId, threadId }: { parentId: string; threadI
           <textarea
             rows={2}
             value={draft}
-            placeholder={!sourceLoaded ? 'Loading side chat…' : busy ? 'Side chat is working…' : 'Ask a follow-up…'}
+            placeholder={!sourceLoaded ? copy.sideChats.loading : busy ? copy.sideChats.working : copy.sideChats.followUp}
             disabled={busy || !sourceLoaded}
             class="max-h-36 min-h-10 flex-1 resize-none bg-transparent px-1 py-1 text-[13px] outline-none placeholder:text-muted-foreground disabled:opacity-60"
             onInput={(e) => setDraft((e.target as HTMLTextAreaElement).value)}
@@ -95,12 +96,12 @@ export function SideChatPane({ parentId, threadId }: { parentId: string; threadI
             }}
           />
           {busy ? (
-            <Button size="icon" variant="outline" title="Stop side chat" onClick={() => void stopThread(threadId)}><Square size={12} /></Button>
+            <Button size="icon" variant="outline" title={copy.sideChats.stop} onClick={() => void stopThread(threadId)}><Square size={12} /></Button>
           ) : (
-            <Button size="icon" disabled={!sourceLoaded || !draft.trim()} title="Send" onClick={submit}><ArrowRight size={14} /></Button>
+            <Button size="icon" disabled={!sourceLoaded || !draft.trim()} title={copy.common.send} onClick={submit}><ArrowRight size={14} /></Button>
           )}
         </div>
-        <div class="mt-1 px-1 text-[11px] text-muted-foreground">Enter sends. Shift+Enter starts a new line.</div>
+        <div class="mt-1 px-1 text-[11px] text-muted-foreground">{copy.sideChats.keys}</div>
       </div>
     </div>
   )

@@ -12,6 +12,7 @@ import { setPane } from '../../layout'
 import { useCanAnimate, useEnter } from '../../components/chat/enter'
 import { Markdown, revealed } from '../../components/Markdown'
 import { huddleHeading } from '../title'
+import { copy } from '../../../../themes/active'
 
 /** A member's penguin, small, for a label in the editor or in a claim. Empty for the user and the assistant. */
 export function ActorMark({ actor, size = 14 }: { actor: Actor; size?: number }) {
@@ -38,7 +39,7 @@ export const personaLook = (): { initials: string; color: string; name: string; 
 export const memberLook = (a: Actor): { initials: string; color: string; name: string; avatar?: { headwear: string; outfit: string } } => {
   const id = memberIdOf(a)
   const m = id ? huddle.value?.members.find((x) => x.threadId === id) : undefined
-  const name = id ? memberNames.value[id] ?? m?.name ?? 'Member' : 'Member'
+  const name = id ? memberNames.value[id] ?? m?.name ?? copy.huddle.member : copy.huddle.member
   // After the huddle the member is no longer in it: its look comes from its expert, found by name.
   loadHats()
   const hat = m ? undefined : hatList.value.find((h) => h.name === name)
@@ -60,13 +61,13 @@ function mentionColors(): Record<string, string> {
 const ROW = '-mx-2 flex gap-3 rounded-xl px-2 py-1.5 transition-colors duration-150 hover:bg-muted/50'
 const BODY = 'text-[15px] leading-relaxed text-foreground'
 const Tag = ({ children }: { children: string }) => <span class="rounded-full border px-1.5 text-[11px] font-normal text-muted-foreground">{children}</span>
-const ExpertTag = () => <Tag>Expert</Tag>
+const ExpertTag = () => <Tag>{copy.huddle.expert}</Tag>
 
 /** Opens a member's own thread beside the chat: its thinking, tool calls and edits, read as a trace. */
 export function openTrace(memberThreadId: string, name: string) {
   const id = activeId.value
   if (!id) return
-  openTab(id, { kind: 'expertLog', id: memberThreadId, title: `${name} · Work log` })
+  openTab(id, { kind: 'expertLog', id: memberThreadId, title: copy.huddle.workLogOf(name) })
   setPane(id, true)
 }
 
@@ -74,7 +75,7 @@ export function openTrace(memberThreadId: string, name: string) {
 function TraceAvatar({ actor, look, working }: { actor: Actor; look: ReturnType<typeof memberLook>; working?: boolean }) {
   const memberId = memberIdOf(actor)
   return (
-    <button type="button" class="shrink-0 self-start rounded-full" title={`${look.name}: open its work log`} aria-label={`Open ${look.name}'s work log`} disabled={!memberId} onClick={() => memberId && openTrace(memberId, look.name)}>
+    <button type="button" class="shrink-0 self-start rounded-full" title={copy.huddle.openWorkLogNamed(look.name)} aria-label={copy.huddle.openWorkLog(look.name)} disabled={!memberId} onClick={() => memberId && openTrace(memberId, look.name)}>
       <MemberAvatar initials={look.initials} color={look.color} size={32} avatar={look.avatar} working={working} />
     </button>
   )
@@ -82,7 +83,7 @@ function TraceAvatar({ actor, look, working }: { actor: Actor; look: ReturnType<
 
 /** A line the huddle sent to the facilitator that the floor does not already show (a wrap-up, a full thread): a quiet note, not the user's bubble. */
 export function HuddleNote({ text }: { text: string }) {
-  return <div class="px-1 text-xs text-muted-foreground">Huddle · {text}</div>
+  return <div class="px-1 text-xs text-muted-foreground">{copy.huddle.messages.tag(text)}</div>
 }
 
 /** A message on the huddle floor or in a member's thread: the member's avatar and name, then its words in a bubble. A run of messages from one member shares the avatar and name. */
@@ -122,7 +123,7 @@ export function openModerator() {
 export function ModeratorAvatar({ size = 32, working = false }: { size?: number; working?: boolean }) {
   const name = personaName()
   return (
-    <button type="button" class="flex shrink-0 self-start rounded-full" title={`${name}: open its work log`} aria-label={`Open ${name}'s work log`} onClick={openModerator}>
+    <button type="button" class="flex shrink-0 self-start rounded-full" title={copy.huddle.openWorkLogNamed(name)} aria-label={copy.huddle.openWorkLog(name)} onClick={openModerator}>
       <MemberAvatar {...personaLook()} size={size} working={working} />
     </button>
   )
@@ -137,7 +138,7 @@ export function ModeratorName() {
   return (
     <div class="mb-0.5 flex items-center gap-1.5 text-sm font-medium" style={{ color: PERSONA_COLOR }}>
       {personaName()}
-      <Tag>Moderator</Tag>
+      <Tag>{copy.huddle.moderator}</Tag>
     </div>
   )
 }
@@ -146,9 +147,9 @@ export interface HuddleStats { posts: number; experts: number; ms?: number }
 
 const duration = (ms: number): string => {
   const m = Math.round(ms / 60000)
-  if (m < 1) return 'under a minute'
-  if (m < 60) return `${m} min`
-  return `${Math.floor(m / 60)} h ${m % 60} min`
+  if (m < 1) return copy.huddle.messages.underMinute
+  if (m < 60) return copy.huddle.messages.minutes(m)
+  return copy.huddle.messages.hours(Math.floor(m / 60), m % 60)
 }
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
 
@@ -165,11 +166,11 @@ export function HuddleMarker({ b, stats }: { b: Extract<Block, { kind: 'huddle_m
       <div class={`py-1 ${fade}`}>
         <div class="flex items-center gap-3 text-[13px] text-muted-foreground">
           {rule('origin-right')}
-          <span>Huddle ended · {parts.join(' · ')}</span>
+          <span>{copy.huddle.messages.ended(parts.join(' · '))}</span>
           {rule('origin-left')}
         </div>
         <div class="mt-1 text-center text-[13px]">
-          <button type="button" class="text-primary underline decoration-border underline-offset-4 hover:decoration-current" onClick={openModerator}>View work log</button>
+          <button type="button" class="text-primary underline decoration-border underline-offset-4 hover:decoration-current" onClick={openModerator}>{copy.huddle.messages.viewLog}</button>
         </div>
       </div>
     )
@@ -184,9 +185,7 @@ export function HuddleMarker({ b, stats }: { b: Extract<Block, { kind: 'huddle_m
       <div class="flex items-center gap-3 text-[13px] text-muted-foreground">
         {rule('origin-right')}
         <span class="flex items-center gap-1.5">
-          <span class={`size-1.5 rounded-full ${running ? 'bg-presence' : 'bg-muted-foreground/40'}`} />
-          Huddle started{at && ` · ${at}`}
-        </span>
+          <span class={`size-1.5 rounded-full ${running ? 'bg-presence' : 'bg-muted-foreground/40'}`} />{copy.huddle.messages.started(at && ` · ${at}`)}</span>
         {rule('origin-left')}
       </div>
       <div class="overflow-hidden rounded-2xl border bg-card">
@@ -203,7 +202,7 @@ export function HuddleMarker({ b, stats }: { b: Extract<Block, { kind: 'huddle_m
             ))}
           </span>
           <span class="min-w-0 flex-1 truncate">{members.map((m) => m.name).join(', ')}</span>
-          {live.budgetTokens > 0 && <span class="shrink-0">{live.budgetTokens >= 1_000_000 ? `${+(live.budgetTokens / 1_000_000).toFixed(1)}M` : `${Math.round(live.budgetTokens / 1000)}k`} token budget</span>}
+          {live.budgetTokens > 0 && <span class="shrink-0">{copy.huddle.messages.budget(live.budgetTokens >= 1_000_000 ? `${+(live.budgetTokens / 1_000_000).toFixed(1)}M` : `${Math.round(live.budgetTokens / 1000)}k`)}</span>}
         </div>
       )}
       </div>

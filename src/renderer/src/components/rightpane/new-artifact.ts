@@ -4,12 +4,13 @@ import { docList, markSeen } from '@/docs'
 import { setPane } from '@/layout'
 import { openTab } from '@/tabs'
 import type { NewArtifact } from '../../../../shared/ipc'
+import { copy } from '../../../../themes/active'
 
 /** What the user can start from the pane, in menu order. */
 export const NEW_ITEMS: { what: NewArtifact; label: string; icon: typeof FileText }[] = [
-  { what: 'doc', label: 'Document', icon: FilePlus },
-  { what: 'xlsx', label: 'Excel spreadsheet', icon: FileSpreadsheet },
-  { what: 'pptx', label: 'PowerPoint presentation', icon: Presentation }
+  { what: 'doc', label: copy.editor.kind.document, icon: FilePlus },
+  { what: 'xlsx', label: copy.pane.newArtifact.spreadsheet, icon: FileSpreadsheet },
+  { what: 'pptx', label: copy.pane.newArtifact.presentation, icon: Presentation }
 ]
 
 /**

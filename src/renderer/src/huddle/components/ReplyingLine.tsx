@@ -2,6 +2,7 @@ import { useRef } from 'preact/hooks'
 import { colorOf } from '../hat-colors'
 import { hatList, replying } from '../state'
 import { MemberAvatar } from './MemberAvatar'
+import { copy } from '../../../../themes/active'
 
 /** "A and 2 others are replying": the experts the user asked who have not answered yet. Plain text, no list; it folds away when nobody is left. */
 export function ReplyingLine() {
@@ -9,7 +10,7 @@ export function ReplyingLine() {
   const kept = useKept(names)
   const shown = names.length ? names : kept
   const [first, second] = shown
-  const text = shown.length === 1 ? 'is replying' : shown.length === 2 ? `and ${second} are replying` : `and ${shown.length - 1} others are replying`
+  const text = shown.length === 1 ? copy.huddle.replying.one : shown.length === 2 ? copy.huddle.replying.two(second) : copy.huddle.replying.more(shown.length - 1)
   return (
     <div class={`grid transition-[grid-template-rows,opacity] duration-200 ease-[var(--ease)] ${names.length ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`} aria-live="polite">
       <div class="overflow-hidden">

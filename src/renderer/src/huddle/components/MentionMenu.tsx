@@ -7,6 +7,7 @@ import type { Hat } from '../../../../shared/huddle/hats'
 import { mentionItems, mentionQuery, type MentionItem } from '../../../../shared/huddle/mentions'
 import { huddle, memberNames } from '../state'
 import { activeId } from '../../state'
+import { copy } from '../../../../themes/active'
 
 /**
  * The @ menu of the message box: the huddle's members, the experts it had, and the experts not yet in it.
@@ -33,7 +34,7 @@ export function useMentionList(draft: string, slashing: boolean, slashMenuOpen: 
 
 export function MentionMenu({ items, pick, onHover, onPick }: { items: MentionItem[]; pick: number; onHover: (i: number) => void; onPick: (c: MentionItem) => void }) {
   return (
-    <div role="listbox" aria-label="Mention" class="absolute inset-x-0 bottom-full z-20 mb-2 max-h-72 origin-bottom overflow-y-auto rounded-lg border bg-popover p-1.5 shadow-popover">
+    <div role="listbox" aria-label={copy.huddle.mention.title} class="absolute inset-x-0 bottom-full z-20 mb-2 max-h-72 origin-bottom overflow-y-auto rounded-lg border bg-popover p-1.5 shadow-popover">
       {items.map((c, i) => (
         <Fragment key={`${c.group}-${c.hatId}`}>
           {c.group !== items[i - 1]?.group && <div role="presentation" class="px-3 py-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{c.group}</div>}
@@ -52,7 +53,7 @@ export function MentionMenu({ items, pick, onHover, onPick }: { items: MentionIt
           </button>
         </Fragment>
       ))}
-      <div class="px-3 pt-1.5 pb-0.5 text-[11px] text-muted-foreground">Enter to add. The member joins this chat and works on its documents.</div>
+      <div class="px-3 pt-1.5 pb-0.5 text-[11px] text-muted-foreground">{copy.huddle.mention.hint}</div>
     </div>
   )
 }

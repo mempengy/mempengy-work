@@ -5,6 +5,7 @@ import { openTab, layoutOf } from '@/tabs'
 import { setPane } from '@/layout'
 import { cn } from '@/lib/utils'
 import { delegationsOf, isActive } from '@/background'
+import { copy } from '../../../themes/active'
 
 const kind = (type: unknown) => (typeof type === 'string' && type && type !== 'general-purpose' ? type : 'subagent')
 
@@ -15,7 +16,7 @@ export function SubagentsSection() {
   if (!id || !list.length) return null
   return (
     <div class="mb-3">
-      <div class="px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Subagents</div>
+      <div class="px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{copy.pane.subagents.title}</div>
       {list.map((d) => {
         const on = layoutOf(id).active === `trace:${d.callId}`
         const task = String(d.args.description ?? '').trim()
@@ -35,7 +36,7 @@ export function SubagentsSection() {
               {task && <span class="block truncate text-[11px] text-muted-foreground">{task}</span>}
             </span>
             <span class={cn('shrink-0 text-[11px]', d.state === 'waiting' ? 'text-warning' : d.state === 'error' ? 'text-destructive' : isActive(d) ? 'text-primary' : 'text-muted-foreground')}>
-              {d.state === 'waiting' ? 'Needs your OK' : d.state === 'error' ? 'Failed' : isActive(d) ? 'Working' : 'Done'}
+              {d.state === 'waiting' ? copy.chat.approval.needsOk : d.state === 'error' ? copy.common.failed : isActive(d) ? copy.common.working : copy.common.done}
             </span>
           </button>
         )

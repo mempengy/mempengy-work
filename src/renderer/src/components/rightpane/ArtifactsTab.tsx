@@ -13,21 +13,22 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from '../ui/menu'
 import { officeMeta } from './office-meta'
 import { tabMeta } from './tab-labels'
 import { createArtifact, NEW_ITEMS } from './new-artifact'
+import { copy } from '../../../../themes/active'
 
 const typeOf = (kind: ArtifactKind, format?: OfficeFormat) => {
   switch (kind) {
     case 'doc':
-      return 'Document'
+      return copy.editor.kind.document
     case 'flow':
-      return 'Flow'
+      return copy.editor.kind.flow
     case 'a2ui':
-      return 'Visual artifact'
+      return copy.editor.kind.visualArtifact
     case 'html':
-      return 'Canvas'
+      return copy.editor.kind.canvas
     case 'office':
       return officeMeta(format).noun
     default:
-      return 'Artifact'
+      return copy.editor.kind.artifact
   }
 }
 
@@ -54,17 +55,17 @@ export function ArtifactsTab({ threadId }: { threadId: string }) {
       <Modal
         open={confirming !== null}
         onOpenChange={(open) => !open && setConfirming(null)}
-        title={`Delete “${artifacts.find((artifact) => artifact.id === confirming)?.title ?? 'artifact'}”?`}
-        description="The artifact and its version history are removed. This cannot be undone."
+        title={copy.pane.artifacts.deleteNamed(artifacts.find((artifact) => artifact.id === confirming)?.title ?? copy.pane.artifacts.fallbackName)}
+        description={copy.pane.artifacts.deleteArtifact}
       >
         <div class="flex justify-end gap-2">
-          <Button variant="ghost" onClick={() => setConfirming(null)}>Cancel</Button>
-          <Button variant="danger" onClick={() => confirming !== null && void remove(confirming)}>Delete</Button>
+          <Button variant="ghost" onClick={() => setConfirming(null)}>{copy.common.cancel}</Button>
+          <Button variant="danger" onClick={() => confirming !== null && void remove(confirming)}>{copy.common.delete2}</Button>
         </div>
       </Modal>
       {error && <div class="mb-3 rounded-md border border-danger/30 bg-danger/5 px-3 py-2 text-xs text-destructive">{error}</div>}
       <div class="mb-5">
-        <div class="mb-2 px-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">New</div>
+        <div class="mb-2 px-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{copy.common.new}</div>
         <div class="grid grid-cols-[repeat(auto-fill,minmax(135px,1fr))] gap-2">
           {NEW_ITEMS.map((item) => (
             <button
@@ -87,7 +88,7 @@ export function ArtifactsTab({ threadId }: { threadId: string }) {
               <div key={artifact.id} class="group relative min-h-36 rounded-xl border bg-card transition-colors hover:border-primary/40 hover:bg-accent/50">
                 <button
                   class="flex min-h-36 w-full flex-col p-3 pr-10 text-left focus-visible:outline-none"
-                  title={`Open ${artifact.title}`}
+                  title={copy.pane.artifacts.open(artifact.title)}
                   onClick={() => openTab(threadId, tab)}
                 >
                   <div class="flex w-full items-center gap-2">
@@ -101,9 +102,7 @@ export function ArtifactsTab({ threadId }: { threadId: string }) {
                   <span class="mt-4 line-clamp-2 min-h-10 w-full break-words text-[13px] font-medium text-foreground">
                     {artifact.title}
                   </span>
-                  <span class="mt-auto w-full truncate pt-3 text-[11px] text-muted-foreground">
-                    Edited {ago(artifact.updatedAt)}{artifact.author && ` · ${actorName(artifact.author, artifact.authorName)}`}
-                  </span>
+                  <span class="mt-auto w-full truncate pt-3 text-[11px] text-muted-foreground">{copy.pane.artifacts.edited(ago(artifact.updatedAt), artifact.author && ` · ${actorName(artifact.author, artifact.authorName)}`)}</span>
                 </button>
                 <Menu>
                   <MenuTrigger asChild>
@@ -111,8 +110,8 @@ export function ArtifactsTab({ threadId }: { threadId: string }) {
                       variant="ghost"
                       size="icon"
                       class="absolute right-2 top-2 size-7 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
-                      title="Artifact actions"
-                      aria-label={`Actions for ${artifact.title}`}
+                      title={copy.pane.artifacts.actions}
+                      aria-label={copy.pane.artifacts.actionsFor(artifact.title)}
                     >
                       <MoreHorizontal size={15} />
                     </Button>
@@ -120,7 +119,7 @@ export function ArtifactsTab({ threadId }: { threadId: string }) {
                   <MenuContent align="end" class="w-36 min-w-0">
                     <MenuItem onSelect={() => setConfirming(artifact.id)}>
                       <Trash2 size={13} />
-                      <span>Delete</span>
+                      <span>{copy.common.delete2}</span>
                     </MenuItem>
                   </MenuContent>
                 </Menu>
@@ -131,8 +130,8 @@ export function ArtifactsTab({ threadId }: { threadId: string }) {
       ) : (
         <div class="flex h-full flex-col items-center justify-center gap-2 px-6 text-center">
           <LayoutGrid size={24} class="text-muted-foreground/60" />
-          <div class="text-[13px] font-medium">No artifacts yet</div>
-          <div class="text-xs text-muted-foreground">Artifacts created in this chat will appear here.</div>
+          <div class="text-[13px] font-medium">{copy.pane.artifacts.none}</div>
+          <div class="text-xs text-muted-foreground">{copy.pane.artifacts.noneDetail}</div>
         </div>
       )}
     </div>

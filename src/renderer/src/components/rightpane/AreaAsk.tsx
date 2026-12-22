@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils'
 import { notice, settings } from '@/state'
 import { Button } from '../ui/button'
 import { useAnimatedPresence } from '../ui/motion'
+import { copy } from '../../../../themes/active'
 
 /** A screenshot of the page, taken when selecting began. */
 export interface Shot {
@@ -27,7 +28,7 @@ async function cropPng(image: HTMLImageElement, box: Box, slot: Size): Promise<U
   canvas.height = out.height
   canvas.getContext('2d')!.drawImage(image, source.x, source.y, source.width, source.height, 0, 0, out.width, out.height)
   const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/png'))
-  if (!blob) throw new Error('Could not cut out that area.')
+  if (!blob) throw new Error(copy.pane.area.failed)
   return new Uint8Array(await blob.arrayBuffer())
 }
 
@@ -37,7 +38,7 @@ async function ask(threadId: string, bytes: Uint8Array, text: string) {
   try {
     const status = stateOf(threadId).status
     if (status === 'running' || status === 'approval') {
-      if (!(await queueMessageTo(threadId, text, [att]))) throw new Error('The queue is full (10 messages).')
+      if (!(await queueMessageTo(threadId, text, [att]))) throw new Error(copy.chat.errors.queueFull)
     } else await sendThreadMessage(threadId, text, [att])
   } catch (e) {
     void api.attachments.remove(att.id)
@@ -139,9 +140,7 @@ export function AreaAsk({ shot, threadId, tabId, presence, onClose }: { shot: Sh
         {!box && <div class={cn('absolute inset-0 bg-scrim/20', hadBox.current && 'animate-[dim-back_0.35s_ease-out_both]')} />}
         {/* The huge shadow dims everything around the box. */}
         {box && <div class="absolute animate-[dim-box_0.35s_ease-out_both] border-2 border-primary shadow-[0_0_0_9999px_color-mix(in_srgb,var(--scrim)_40%,transparent)]" style={{ left: box.x, top: box.y, width: box.width, height: box.height }} />}
-        <div class={cn('relative mx-auto mt-3 w-fit rounded-full bg-foreground px-3 py-1 text-xs text-background shadow-md', open && !box ? 'animate-[hint-in_0.28s_var(--ease)_0.1s_both]' : 'animate-[hint-out_0.15s_ease-in_both]')}>
-          Drag to select an area. Esc to cancel.
-        </div>
+        <div class={cn('relative mx-auto mt-3 w-fit rounded-full bg-foreground px-3 py-1 text-xs text-background shadow-md', open && !box ? 'animate-[hint-in_0.28s_var(--ease)_0.1s_both]' : 'animate-[hint-out_0.15s_ease-in_both]')}>{copy.pane.area.hint}</div>
       </div>
       {card.mounted && (
         <div
@@ -152,13 +151,13 @@ export function AreaAsk({ shot, threadId, tabId, presence, onClose }: { shot: Sh
           style={{ left: last.current.x, top: last.current.y, width: POPUP.width }}
           onPointerDown={(e) => e.stopPropagation()}
         >
-          <div class="px-1 text-[13px] font-semibold">Ask {persona}</div>
+          <div class="px-1 text-[13px] font-semibold">{copy.pane.area.ask(persona)}</div>
           <textarea
             ref={input}
             rows={3}
             value={question}
-            placeholder="e.g. What does this mean? or Why does this look broken?"
-            aria-label={`Ask ${persona}`}
+            placeholder={copy.pane.area.example}
+            aria-label={copy.pane.area.ask(persona)}
             class="w-full resize-none bg-transparent px-1 text-[13px] outline-none"
             onInput={(e) => setQuestion((e.target as HTMLTextAreaElement).value)}
             onKeyDown={(e) => {
@@ -168,7 +167,7 @@ export function AreaAsk({ shot, threadId, tabId, presence, onClose }: { shot: Sh
             }}
           />
           <div class="flex justify-end">
-            <Button size="icon" aria-label="Send" title="Send" disabled={!question.trim() || sending} onClick={() => void submit()}>
+            <Button size="icon" aria-label={copy.common.send} title={copy.common.send} disabled={!question.trim() || sending} onClick={() => void submit()}>
               <ArrowUp size={14} />
             </Button>
           </div>

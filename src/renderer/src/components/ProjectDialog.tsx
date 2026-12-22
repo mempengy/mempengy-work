@@ -11,7 +11,7 @@ import { Textarea } from './ui/textarea'
 import { api } from '@/api'
 import { cn } from '@/lib/utils'
 import { personaName } from '../state'
-import { theme } from '../../../themes/active'
+import { copy } from '../../../themes/active'
 
 
 export function WorkspaceDialog({
@@ -47,25 +47,23 @@ export function WorkspaceDialog({
     <Modal
       open={open}
       onOpenChange={onOpenChange}
-      title={workspace ? 'Rename workspace' : 'New workspace'}
-      description="Workspaces organize your projects without requiring a folder on disk."
+      title={workspace ? copy.dialogs.workspace.rename : copy.dialogs.workspace.new}
+      description={copy.dialogs.workspace.detail}
     >
       <form onSubmit={submit} class="space-y-4">
         <div>
-          <Label class="mb-1.5">Name</Label>
+          <Label class="mb-1.5">{copy.common.name}</Label>
           <Input
             autoFocus
-            placeholder="e.g. Work, Personal, Client Acme"
+            placeholder={copy.dialogs.workspace.example}
             value={name}
             onInput={(e) => setName((e.target as HTMLInputElement).value)}
           />
         </div>
         <div class="flex justify-end gap-2">
-          <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
+          <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{copy.common.cancel}</Button>
           <Button type="submit" disabled={busy || !name.trim()}>
-            {workspace ? 'Save' : 'Create workspace'}
+            {workspace ? copy.common.save : copy.dialogs.workspace.create}
           </Button>
         </div>
       </form>
@@ -114,7 +112,7 @@ export function ProjectDialog({
     const picked = await pickProjectFolder()
     if (!picked) return
     const clash = folders.find((f, i) => i !== at && (f === picked || f.startsWith(picked + '/') || picked.startsWith(f + '/')))
-    if (clash) return setFolderError(clash === picked ? 'That folder is already in the project.' : `${baseName(picked)} overlaps ${baseName(clash)}. A project's folders cannot contain one another.`)
+    if (clash) return setFolderError(clash === picked ? copy.dialogs.project.folderTaken : copy.dialogs.project.overlap(baseName(picked), baseName(clash)))
     setFolderError('')
     setFolders(at < folders.length ? folders.map((f, i) => (i === at ? picked : f)) : [...folders, picked])
     if (!name.trim()) setName(baseName(picked) ?? '')
@@ -143,15 +141,15 @@ export function ProjectDialog({
     <Modal
       open={open}
       onOpenChange={onOpenChange}
-      title={project ? 'Project settings' : 'New project'}
-      description={code ? 'A code project works in a folder on your computer. Chats in it read, edit and run commands there.' : 'Projects group related chats, share instructions, and can optionally use folders on disk.'}
+      title={project ? copy.dialogs.project.settings : copy.dialogs.project.new}
+      description={code ? copy.dialogs.project.codeDetail : copy.dialogs.project.workDetail}
     >
       <form onSubmit={submit} class="space-y-4">
         <div>
-          <Label class="mb-1.5">Project name</Label>
+          <Label class="mb-1.5">{copy.dialogs.project.name}</Label>
           <Input
             autoFocus
-            placeholder="e.g. Q4 Launch, Website Redesign"
+            placeholder={copy.dialogs.project.nameExample}
             value={name}
             onInput={(e) => setName((e.target as HTMLInputElement).value)}
           />
@@ -159,7 +157,7 @@ export function ProjectDialog({
 
         {project && workspaces.length > 1 && (
           <div>
-            <Label class="mb-1.5">Workspace</Label>
+            <Label class="mb-1.5">{copy.dialogs.project.workspace}</Label>
             <Select
               value={wsId}
               onChange={(e) => setWsId((e.target as HTMLSelectElement).value)}
@@ -174,8 +172,8 @@ export function ProjectDialog({
         )}
 
         <div>
-          <Label class="mb-1.5">{code ? 'Folders' : 'Folders (optional)'}</Label>
-          {folders.length === 0 && <p class="mb-2 text-[13px] text-muted-foreground">{code ? 'Choose the folder this project works in.' : `No folder added. Files stay in ${theme.brand.shortName}’s own storage.`}</p>}
+          <Label class="mb-1.5">{code ? copy.dialogs.project.folders : copy.dialogs.project.foldersOptional}</Label>
+          {folders.length === 0 && <p class="mb-2 text-[13px] text-muted-foreground">{code ? copy.dialogs.project.chooseFolder : copy.dialogs.project.noFolder}</p>}
           {folders.length > 0 && (
             <ul class="mb-2 divide-y rounded-md border bg-muted/40">
               {folders.map((f, i) => (
@@ -184,22 +182,20 @@ export function ProjectDialog({
                   <div class="min-w-0 flex-1" title={f}>
                     <div class="flex items-center gap-2">
                       <span class="truncate font-medium">{baseName(f)}</span>
-                      {i === 0 && folders.length > 1 && <span class="rounded-full border px-1.5 text-[10px] text-muted-foreground">Main</span>}
+                      {i === 0 && folders.length > 1 && <span class="rounded-full border px-1.5 text-[10px] text-muted-foreground">{copy.dialogs.project.main}</span>}
                     </div>
-                    <div class={cn('truncate text-xs', missing.includes(f) ? 'text-warning' : 'text-muted-foreground')}>{missing.includes(f) ? `Can't find this folder: ${f}` : f}</div>
+                    <div class={cn('truncate text-xs', missing.includes(f) ? 'text-warning' : 'text-muted-foreground')}>{missing.includes(f) ? copy.dialogs.project.missingFolder(f) : f}</div>
                   </div>
                   {i > 0 && (
-                    <Button type="button" variant="ghost" size="sm" onClick={() => setFolders([f, ...folders.filter((x) => x !== f)])}>
-                      Set as main
-                    </Button>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => setFolders([f, ...folders.filter((x) => x !== f)])}>{copy.dialogs.project.setMain}</Button>
                   )}
                   {(folders.length === 1 || missing.includes(f)) && (
                     <Button type="button" variant="ghost" size="sm" onClick={() => pick(i)}>
-                      {missing.includes(f) ? 'Locate…' : 'Change…'}
+                      {missing.includes(f) ? copy.dialogs.project.locate : copy.dialogs.project.change}
                     </Button>
                   )}
                   {(!code || folders.length > 1) && (
-                    <Button type="button" variant="ghost" size="icon" aria-label={`Remove ${baseName(f)} from project`} title="Remove from project" onClick={() => setFolders(folders.filter((x) => x !== f))}>
+                    <Button type="button" variant="ghost" size="icon" aria-label={copy.dialogs.project.removeNamed(baseName(f))} title={copy.dialogs.project.remove} onClick={() => setFolders(folders.filter((x) => x !== f))}>
                       <X size={14} />
                     </Button>
                   )}
@@ -207,46 +203,42 @@ export function ProjectDialog({
               ))}
             </ul>
           )}
-          <Button type="button" variant="outline" size="sm" onClick={() => pick()}>
-            Add folder…
-          </Button>
+          <Button type="button" variant="outline" size="sm" onClick={() => pick()}>{copy.dialogs.project.addFolder}</Button>
           {folderError && <p class="mt-1.5 text-xs text-warning" role="alert">{folderError}</p>}
-          {folders.length > 1 && <p class="mt-1.5 text-xs text-muted-foreground">Commands run in the main folder. {personaName()} can read and edit all of them.</p>}
+          {folders.length > 1 && <p class="mt-1.5 text-xs text-muted-foreground">{copy.dialogs.project.mainNote(personaName())}</p>}
         </div>
 
         {project && allowed.length > 0 && (
           <div>
-            <Label class="mb-1.5">Commands that run without asking</Label>
+            <Label class="mb-1.5">{copy.dialogs.project.allowedCommands}</Label>
             <div class="flex flex-wrap gap-1.5">
               {allowed.map((c) => (
                 <span key={c} class="inline-flex items-center gap-1 rounded-md border bg-muted/40 py-0.5 pl-2 pr-1 font-mono text-xs">
                   {c}
-                  <button type="button" aria-label={`Stop allowing ${c}`} class="rounded p-0.5 text-muted-foreground hover:text-foreground" onClick={() => setAllowed(allowed.filter((x) => x !== c))}>
+                  <button type="button" aria-label={copy.dialogs.project.stopAllowing(c)} class="rounded p-0.5 text-muted-foreground hover:text-foreground" onClick={() => setAllowed(allowed.filter((x) => x !== c))}>
                     <X size={11} />
                   </button>
                 </span>
               ))}
             </div>
-            <p class="mt-1.5 text-xs text-muted-foreground">Added from the approval card with “Always allow”. They still run in the sandbox.</p>
+            <p class="mt-1.5 text-xs text-muted-foreground">{copy.dialogs.project.allowedNote}</p>
           </div>
         )}
 
         <div>
-          <Label class="mb-1.5">Project instructions</Label>
+          <Label class="mb-1.5">{copy.dialogs.project.instructions}</Label>
           <Textarea
             class="h-28"
-            placeholder="Optional context, conventions, or rules that apply to every chat in this project…"
+            placeholder={copy.dialogs.project.instructionsExample}
             value={instructions}
             onInput={(e) => setInstructions((e.target as HTMLTextAreaElement).value)}
           />
         </div>
 
         <div class="flex justify-end gap-2 pt-1">
-          <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
+          <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{copy.common.cancel}</Button>
           <Button type="submit" disabled={busy || !name.trim() || (code && !folderPath)}>
-            {project ? 'Save changes' : 'Create project'}
+            {project ? copy.common.saveChanges : copy.dialogs.project.create}
           </Button>
         </div>
       </form>

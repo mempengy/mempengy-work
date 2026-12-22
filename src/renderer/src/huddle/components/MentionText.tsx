@@ -2,6 +2,7 @@ import type { ComponentChildren } from 'preact'
 import { colorOf } from '../hat-colors'
 import { hatList, huddle, loadHats, memberNames } from '../state'
 import { openTrace } from './HuddleMessages'
+import { copy } from '../../../../themes/active'
 
 interface Known { name: string; color: string; threadId?: string }
 
@@ -37,7 +38,7 @@ export function MentionText({ text }: { text: string }) {
     const label = `@${m[1]}`
     parts.push(
       e.threadId ? (
-        <button key={m.index} type="button" class="cursor-pointer font-semibold hover:underline" style={{ color: e.color }} title={`Open ${e.name}'s work log`} onClick={() => openTrace(e.threadId!, e.name)}>{label}</button>
+        <button key={m.index} type="button" class="cursor-pointer font-semibold hover:underline" style={{ color: e.color }} title={copy.huddle.openWorkLog(e.name)} onClick={() => openTrace(e.threadId!, e.name)}>{label}</button>
       ) : (
         <span key={m.index} class="font-semibold" style={{ color: e.color }}>{label}</span>
       )

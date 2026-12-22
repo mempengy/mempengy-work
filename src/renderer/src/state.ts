@@ -9,12 +9,13 @@ import { api } from './api'
 import { store } from '@/lib/store'
 import { ipcErrorMessage } from '@/lib/errors'
 import { pruneNavThread, recordNav, replaceNav, resetNav, stepNav, type NavEntry } from './history'
+import { copy } from '../../themes/active'
 
 export const settings = signal<PublicSettings | null>(null)
 /** What the assistant is called: the persona name from Settings. Use it wherever the UI speaks of the agent; "Mempengy" is the app. */
 export const personaName = () => settings.value?.profile.personaName || DEFAULT_PERSONA
 /** Who a change is by, as the window names it. A member's name comes with the huddle work (T1.12); until then it says Member. */
-export const actorName = (a: Actor, saved?: string) => (a === 'user' ? 'You' : a === 'persona' ? personaName() : memberNames.value[memberIdOf(a) ?? ''] ?? saved ?? 'Member')
+export const actorName = (a: Actor, saved?: string) => (a === 'user' ? copy.chat.actor.you : a === 'persona' ? personaName() : memberNames.value[memberIdOf(a) ?? ''] ?? saved ?? copy.huddle.member)
 /** The colour an actor's messages wear: the persona's, a member's own hat colour, or the text colour for the user. */
 export const actorColor = (a: Actor): string => {
   if (a === 'user') return 'var(--foreground)'
@@ -274,9 +275,9 @@ export async function materializeDraftThread(): Promise<ThreadRow | null> {
   let projectId = pid
   if (pendingFolder) {
     const project = workspaceTree.value.projects.find((p) => p.mode === 'code' && p.folderPath === pendingFolder && p.workspaceId === wid)
-      ?? (wid ? await createProject(wid, pendingFolder.split(/[\\/]/).filter(Boolean).pop() ?? 'Project', '', pendingFolder, 'code') : undefined)
+      ?? (wid ? await createProject(wid, pendingFolder.split(/[\\/]/).filter(Boolean).pop() ?? copy.dialogs.search.project, '', pendingFolder, 'code') : undefined)
     if (!project || project.mode !== 'code' || project.folderPath !== pendingFolder) {
-      if (project) notice.value = 'The selected folder did not resolve to a Code project. Please select it again.'
+      if (project) notice.value = copy.dialogs.project.notCode
       await guarded(api.threads.delete(t.id))
       await refreshThreads()
       return null
@@ -412,7 +413,7 @@ export async function addCodeProjectFromFolder() {
     return
   }
   if (activeId.value !== null) {
-    const project = await createProject(wid, folder.split(/[\\/]/).filter(Boolean).pop() ?? 'Project', '', folder, 'code')
+    const project = await createProject(wid, folder.split(/[\\/]/).filter(Boolean).pop() ?? copy.dialogs.search.project, '', folder, 'code')
     if (project) await moveThread(activeId.value, project.id)
     return
   }
@@ -541,7 +542,7 @@ export const shortPath = (path: string) => {
 export function ago(t: number) {
   const m = Math.floor((Date.now() - t) / 60000)
   if (m < 1) return 'now'
-  if (m < 60) return `${m}m`
+  if (m < 60) return copy.common.time.shortMinutes(m)
   const h = Math.floor(m / 60)
-  return h < 24 ? `${h}h` : h < 48 ? 'Yesterday' : new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+  return h < 24 ? copy.common.time.shortHours(h) : h < 48 ? copy.common.time.yesterday : new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 }

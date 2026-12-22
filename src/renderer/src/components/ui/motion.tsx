@@ -2,6 +2,7 @@ import type { ComponentChildren, RefObject } from 'preact'
 import { useEffect, useMemo, useRef, useState, useLayoutEffect } from 'preact/hooks'
 import { cn } from '@/lib/utils'
 import { api } from '@/api'
+import { copy } from '../../../../themes/active'
 
 /**
  * Keeps Radix Content's own Presence in charge of unmounting while its Portal stays mounted (`forceMount`).
@@ -159,7 +160,7 @@ export function useStickToBottom<T extends HTMLElement>(key?: string | null, rea
       if (syncNear()) pinned = true
     }
     const onWheel = (e: WheelEvent) => e.deltaY < 0 && release()
-    const onKey = (e: KeyboardEvent) => ['ArrowUp', 'PageUp', 'Home'].includes(e.key) && release()
+    const onKey = (e: KeyboardEvent) => ['ArrowUp', 'PageUp', copy.app.home].includes(e.key) && release()
     el.addEventListener('scroll', onScroll, { passive: true })
     el.addEventListener('wheel', onWheel, { passive: true })
     el.addEventListener('touchmove', release, { passive: true })

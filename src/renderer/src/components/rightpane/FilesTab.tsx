@@ -13,6 +13,7 @@ import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from '../ui/m
 import { ChangeList } from './ChangeList'
 import { ArtifactsSection } from './ArtifactsSection'
 import { changedCount, useGitState } from '../chat/GitBadge'
+import { copy } from '../../../../themes/active'
 
 const VIRTUALIZE_THRESHOLD = 100
 const FILE_ROW_HEIGHT = 34 // py-1.5 single line + 2px spacing
@@ -137,7 +138,7 @@ export function FilesTab() {
         key={f.path}
         class={cn('flex select-none items-center gap-1.5 rounded-md px-2 py-1.5 hover:bg-accent', (canToggle || !f.dir) && 'cursor-pointer')}
         style={{ paddingLeft: `${8 + f.depth * 16}px` }}
-        title={!f.dir ? 'Preview' : undefined}
+        title={!f.dir ? copy.common.preview2 : undefined}
         onClick={() => {
           if (f.dir) {
             if (canToggle) toggleDir(f.path)
@@ -159,8 +160,8 @@ export function FilesTab() {
         )}
         {f.dir ? (isOpen ? <FolderOpen size={14} class="shrink-0 text-primary" /> : <Folder size={14} class="shrink-0 text-primary" />) : <FileText size={14} class="shrink-0 text-muted-foreground" />}
         <span class={cn('truncate', f.folder ? 'font-medium' : 'flex-1')} title={f.folder ? f.path : undefined}>{f.name}</span>
-        {f.folder === 'main' && <span class="rounded-full border px-1.5 text-[10px] text-muted-foreground">Main</span>}
-        {f.folder === 'missing' && <span class="text-[11px] text-warning">Can't find this folder</span>}
+        {f.folder === 'main' && <span class="rounded-full border px-1.5 text-[10px] text-muted-foreground">{copy.dialogs.project.main}</span>}
+        {f.folder === 'missing' && <span class="text-[11px] text-warning">{copy.pane.files.missingFolder}</span>}
         {f.folder && <span class="flex-1" />}
         {badge.has(f.path) && <span class={cn('font-mono text-[11px]', badge.get(f.path) === 'A' ? 'text-success' : 'text-warning')}>{badge.get(f.path)}</span>}
       </div>
@@ -169,15 +170,15 @@ export function FilesTab() {
   return (
     <div ref={scrollRef} class="scroll-y h-full p-3">
       <ArtifactsSection />
-      {isCode && git && <ChangeList title={`Uncommitted on ${git.detached ? 'detached HEAD' : (git.branch ?? 'this branch')}`} changes={repo} empty={changedCount(git) ? 'Only binary or very large files changed.' : 'Working tree clean.'} />}
-      {changes.length > 0 && <ChangeList title="Changed in this chat" changes={changes} />}
+      {isCode && git && <ChangeList title={copy.pane.files.uncommitted(git.detached ? copy.pane.changes.detached : (git.branch ?? copy.pane.changes.thisBranch))} changes={repo} empty={changedCount(git) ? copy.pane.changes.onlyBinary : copy.pane.files.clean} />}
+      {changes.length > 0 && <ChangeList title={copy.pane.files.changedHere} changes={changes} />}
       <div class="flex items-center justify-between px-2 pb-1">
-        <span class="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{proj ? (proj.extraFolders.length ? 'Folders' : (baseName(proj.folderPath) ?? proj.name)) : 'Chat files'}</span>
+        <span class="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{proj ? (proj.extraFolders.length ? copy.pane.files.folders : (baseName(proj.folderPath) ?? proj.name)) : copy.pane.files.chatFiles}</span>
         <Button
           variant="ghost"
           size="icon-xs"
-          title="Reload files"
-          aria-label="Reload files"
+          title={copy.pane.files.reload}
+          aria-label={copy.pane.files.reload}
           onClick={refresh}
         >
           <RefreshCw size={12} class={cn(refreshing && 'animate-spin')} />
@@ -186,8 +187,8 @@ export function FilesTab() {
       {tree.length === 0 && (
         <div class="enter-soft flex flex-col items-center gap-1 px-6 py-12 text-center">
           <Files size={20} class="mb-1 text-muted-foreground/60" />
-          <div class="text-[13px] font-medium">No files yet</div>
-          <div class="text-xs text-muted-foreground">Files the agent creates or edits in this {proj ? 'project' : 'chat'} will show up here.</div>
+          <div class="text-[13px] font-medium">{copy.pane.files.none}</div>
+          <div class="text-xs text-muted-foreground">{copy.pane.files.noneDetail(proj ? copy.pane.files.project : copy.pane.files.chat)}</div>
         </div>
       )}
       {virtualize ? (
@@ -217,18 +218,15 @@ export function FilesTab() {
         <MenuContent class="min-w-44" side="bottom" onOpenAutoFocus={(e) => e.preventDefault()}>
           {menu && !menu.node.dir && (
             <MenuItem onSelect={() => id && openTab(id, { kind: 'file', id: menu.node.path })}>
-              <Eye size={14} />Preview
-            </MenuItem>
+              <Eye size={14} />{copy.common.preview2}</MenuItem>
           )}
           <MenuItem onSelect={() => menu && reveal(menu.node)}>
-            <FolderOpen size={14} />Show in Finder
-          </MenuItem>
+            <FolderOpen size={14} />{copy.editor.file.showInFinder}</MenuItem>
           {menu && !menu.node.folder && (
             <>
               <MenuSeparator />
               <MenuItem class="text-danger focus:text-danger" onSelect={() => setConfirmDelete(menu.node)}>
-                <Trash2 size={14} />Delete
-              </MenuItem>
+                <Trash2 size={14} />{copy.common.delete2}</MenuItem>
             </>
           )}
         </MenuContent>
@@ -236,17 +234,17 @@ export function FilesTab() {
       <Modal
         open={confirmDelete !== null}
         onOpenChange={(o) => !o && !deleting && setConfirmDelete(null)}
-        title={target ? (target.dir ? `Delete folder “${target.name}”?` : `Delete “${target.name}”?`) : 'Delete?'}
+        title={target ? (target.dir ? copy.pane.files.deleteFolderNamed(target.name) : copy.pane.files.deleteNamed(target.name)) : copy.pane.files.deleteAsk}
         description={
           target?.dir
-            ? 'This permanently deletes the folder and everything inside it from your computer. This action cannot be undone.'
-            : 'This permanently deletes the file from your computer. This action cannot be undone.'
+            ? copy.pane.files.deleteFolderDetail
+            : copy.pane.files.deleteDetail
         }
       >
         <div class="flex justify-end gap-2">
-          <Button variant="ghost" disabled={deleting} onClick={() => setConfirmDelete(null)}>Cancel</Button>
+          <Button variant="ghost" disabled={deleting} onClick={() => setConfirmDelete(null)}>{copy.common.cancel}</Button>
           <Button variant="danger" disabled={deleting} onClick={() => confirmDelete && void remove(confirmDelete)}>
-            {deleting ? 'Deleting…' : target?.dir ? 'Delete folder' : 'Delete'}
+            {deleting ? copy.common.deleting : target?.dir ? copy.pane.files.deleteFolder : copy.common.delete2}
           </Button>
         </div>
       </Modal>

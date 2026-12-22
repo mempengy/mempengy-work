@@ -4,8 +4,9 @@ import { api } from '@/api'
 import { activeId, refreshThreads, selectThread } from '@/state'
 import type { WorkerInfo, WorkerStatus } from '../../../shared/ipc'
 import { cn } from '@/lib/utils'
+import { copy } from '../../../themes/active'
 
-const LABEL: Record<WorkerStatus, string> = { running: 'Working', done: 'Finished', failed: 'Failed', stopped: 'Stopped', interrupted: 'Interrupted', merged: 'Merged', discarded: 'Discarded' }
+const LABEL: Record<WorkerStatus, string> = { running: copy.common.working, done: copy.common.finished, failed: copy.common.failed, stopped: copy.common.stopped, interrupted: copy.pane.workers.interrupted, merged: copy.pane.workers.merged, discarded: copy.pane.workers.discarded }
 const TONE: Partial<Record<WorkerStatus, string>> = { running: 'text-primary', done: 'text-success', failed: 'text-destructive', interrupted: 'text-warning', stopped: 'text-warning' }
 
 /** The live (not merged, not discarded) workers a code chat started, refreshed every few seconds while one is working. */
@@ -47,11 +48,11 @@ export function WorkersWaiting({ threadId }: { threadId: string }) {
     <button
       type="button"
       onClick={() => void selectThread(first.threadId)}
-      title={`${first.name} is waiting for your OK. Open it.`}
+      title={copy.pane.workers.oneWaiting(first.name)}
       class="enter-soft flex h-6 max-w-44 min-w-0 shrink items-center gap-1.5 rounded-full bg-warning/15 px-2.5 text-[11px] font-medium text-warning transition-colors hover:brightness-95 @max-md:max-w-28"
     >
       <ShieldAlert size={11} class="shrink-0" />
-      <span class="truncate">{waiting.length > 1 ? `${waiting.length} workers need you` : `${first.name} needs you`}</span>
+      <span class="truncate">{waiting.length > 1 ? copy.pane.workers.many(waiting.length) : copy.pane.workers.needsYou(first.name)}</span>
     </button>
   )
 }
@@ -62,12 +63,12 @@ export function WorkersSection() {
   if (!shown.length) return null
   return (
     <div class="mb-3">
-      <div class="px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Workers</div>
+      <div class="px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{copy.pane.workers.title}</div>
       {shown.map((w) => (
         <button key={w.threadId} class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent" title={w.summary || w.branch} onClick={() => void selectThread(w.threadId)}>
           {w.waiting ? <ShieldAlert size={12} class="shrink-0 text-warning" /> : w.status === 'running' ? <Loader2 size={12} class="shrink-0 animate-spin text-primary" /> : <GitBranch size={12} class="shrink-0 text-muted-foreground" />}
           <span class="min-w-0 flex-1 truncate">{w.name}</span>
-          <span class={cn('shrink-0 text-[11px]', w.waiting ? 'text-warning' : (TONE[w.status] ?? 'text-muted-foreground'))}>{w.waiting ? 'Needs your OK' : LABEL[w.status]}</span>
+          <span class={cn('shrink-0 text-[11px]', w.waiting ? 'text-warning' : (TONE[w.status] ?? 'text-muted-foreground'))}>{w.waiting ? copy.chat.approval.needsOk : LABEL[w.status]}</span>
         </button>
       ))}
     </div>

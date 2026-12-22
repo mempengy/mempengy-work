@@ -11,6 +11,7 @@ import { Input } from '../ui/input'
 import { Modal } from '../ui/dialog'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '../ui/menu'
 import { tabMeta } from './tab-labels'
+import { copy } from '../../../../themes/active'
 
 const head = 'px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground'
 
@@ -51,17 +52,17 @@ export function ArtifactsSection() {
 
   return (
     <div class="mb-3">
-      <div class={head}>Artifacts</div>
+      <div class={head}>{copy.pane.artifacts.title}</div>
       {error && <div class="px-2 pb-1 text-xs text-destructive">{error}</div>}
       <Modal
         open={confirming !== null}
         onOpenChange={(o) => !o && setConfirming(null)}
-        title={`Delete “${(asked.current = list.find((d) => d.id === confirming)?.title ?? asked.current)}”?`}
-        description="The file and its version history are removed. This cannot be undone."
+        title={copy.pane.artifacts.deleteNamed(asked.current = list.find((d) => d.id === confirming)?.title ?? asked.current)}
+        description={copy.pane.artifacts.deleteFile}
       >
         <div class="flex justify-end gap-2">
-          <Button variant="ghost" onClick={() => setConfirming(null)}>Cancel</Button>
-          <Button variant="danger" onClick={() => confirming !== null && void remove(confirming)}>Delete</Button>
+          <Button variant="ghost" onClick={() => setConfirming(null)}>{copy.common.cancel}</Button>
+          <Button variant="danger" onClick={() => confirming !== null && void remove(confirming)}>{copy.common.delete2}</Button>
         </div>
       </Modal>
       {list.map((d) => {
@@ -70,25 +71,25 @@ export function ArtifactsSection() {
         if (renaming === d.id) return <RenameRow key={d.id} title={d.title} icon={<Icon size={14} class="shrink-0 text-muted-foreground" />} onDone={(t) => void rename(d.id, t)} onCancel={() => setRenaming(null)} />
         return (
           <div key={d.id} class="group flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-accent">
-            <button class="flex min-w-0 flex-1 items-center gap-2 text-left" title="Open" onClick={() => openTab(id, tab)}>
+            <button class="flex min-w-0 flex-1 items-center gap-2 text-left" title={copy.common.open} onClick={() => openTab(id, tab)}>
               <Icon size={14} class="shrink-0 text-muted-foreground" />
               <span class="min-w-0 flex-1 truncate">{d.title}</span>
               <span class="shrink-0 text-[11px] text-muted-foreground">{when(d.updatedAt)}</span>
             </button>
             <Menu>
               <MenuTrigger asChild>
-                <Button variant="ghost" size="icon" class="size-6 shrink-0 opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100" title="More">
+                <Button variant="ghost" size="icon" class="size-6 shrink-0 opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100" title={copy.common.more}>
                   <MoreHorizontal size={14} />
                 </Button>
               </MenuTrigger>
               <MenuContent align="end" class="w-40 min-w-0">
                 <MenuItem onSelect={() => setRenaming(d.id)}>
                   <Pencil size={13} />
-                  <span>Rename</span>
+                  <span>{copy.common.rename}</span>
                 </MenuItem>
                 <MenuItem onSelect={() => setConfirming(d.id)}>
                   <Trash2 size={13} />
-                  <span>Delete</span>
+                  <span>{copy.common.delete2}</span>
                 </MenuItem>
               </MenuContent>
             </Menu>

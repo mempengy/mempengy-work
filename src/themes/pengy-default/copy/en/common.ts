@@ -57,5 +57,30 @@ export default {
   undo: 'Undo',
   redo: 'Redo',
   rename: 'Rename',
-  delete2: 'Delete'
+  delete2: 'Delete',
+  saveChanges: 'Save changes',
+  open: 'Open',
+  more: 'More',
+  new: 'New',
+  stop: 'Stop',
+  deleting: 'Deleting…',
+  stop2: ' Stop',
+  finished: 'Finished',
+  create: 'Create',
+  working: 'Working',
+  time: {
+    seconds: (s: string | number | null | undefined) => `${s}s`,
+    justNow: 'just now',
+    minAgo: (min: string | number | null | undefined) => `${min} min ago`,
+    hourAgo: (h: number) => `${h} h ago`,
+    minutesSeconds: (m: number, s: number) => `${m}m ${s}s`,
+    hoursMinutes: (h: number, m: number) => `${h}h ${m}m`,
+    shortMinutes: (m: string | number | null | undefined) => `${m}m`,
+    shortHours: (h: string | number | null | undefined) => `${h}h`,
+    yesterday: 'Yesterday'
+  },
+  new2: ' New',
+  failed: 'Failed',
+  stopped: 'Stopped',
+  closeThisTab: 'Close this tab.'
 }

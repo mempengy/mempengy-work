@@ -6,6 +6,7 @@ import { overlays } from '@/layout'
 import { cn } from '@/lib/utils'
 import { Button } from './button'
 import { UNMOUNT_ON_CLOSE } from './motion'
+import { copy } from '../../../../themes/active'
 
 /** Overlay plus centred content panel. Use inside a Radix Dialog root; Modal wraps it with a header. */
 export function DialogFrame({ class: cls, children, onPointerDownOutside, ...props }: { class?: string; children: ComponentChildren; 'aria-describedby'?: string; onInteractOutside?: (e: Event) => void; onPointerDownOutside?: (e: Event) => void }) {
@@ -46,7 +47,7 @@ export function Modal({ open, onOpenChange, title, description, children }: { op
               {description && <D.Description class="mt-0.5 text-[13px] text-muted-foreground">{description}</D.Description>}
             </div>
             <D.Close asChild>
-              <Button variant="ghost" size="icon" aria-label="Close">
+              <Button variant="ghost" size="icon" aria-label={copy.common.close}>
                 <X size={15} />
               </Button>
             </D.Close>

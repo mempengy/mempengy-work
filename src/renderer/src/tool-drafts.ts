@@ -1,4 +1,5 @@
 import { signal } from '@preact/signals'
+import { copy } from '../../themes/active'
 
 /** The tool call each chat's model is writing right now, before it starts. A long one takes minutes and has no block until it is whole. */
 export const toolDrafts = signal<Record<string, { name: string; chars: number }>>({})
@@ -12,16 +13,16 @@ export function setToolDraft(threadId: string, draft: { name: string; chars: num
   toolDrafts.value = next
 }
 
-const size = (chars: number) => (chars >= 1000 ? `${(chars / 1000).toFixed(1)}k characters` : `${chars} characters`)
+const size = (chars: number) => (chars >= 1000 ? copy.chat.drafts.kChars((chars / 1000).toFixed(1)) : copy.chat.drafts.chars(chars))
 
 /** What the thinking row says while these tools are being written, where "Writing <tool name>" would read oddly. */
-const DRAFT_VERBS: Record<string, string> = { huddle_hatch: 'Hatching experts', huddle_start: 'Drafting a Huddle plan' }
+const DRAFT_VERBS: Record<string, string> = { huddle_hatch: copy.chat.tools.huddle_hatch.doing, huddle_start: copy.chat.drafts.plan }
 
 /** "Writing artifact edit · 12.4k characters" for the thinking row, or null when nothing is being written. */
 export function draftLabel(threadId: string | null): string | null {
   const d = threadId ? toolDrafts.value[threadId] : undefined
   if (!d) return null
-  return `${DRAFT_VERBS[d.name] ?? `Writing ${d.name.replace(/_/g, ' ')}`}${d.chars > 0 ? ` · ${size(d.chars)}` : ''}`
+  return `${DRAFT_VERBS[d.name] ?? copy.chat.drafts.writing(d.name.replace(/_/g, ' '))}${d.chars > 0 ? ` · ${size(d.chars)}` : ''}`
 }
 
 /** Where each chat's current model call is, from the provider layer. Tells a slow first token from a retry or an error. */

@@ -15,6 +15,7 @@ import { HAT_COLORS, colorOf } from '../hat-colors'
 import { Avatar } from '../../../../themes/active-visuals'
 import { HEADWEAR_IDS, OUTFIT_IDS } from '../../../../themes/avatar-ids'
 import { MemberAvatar } from './MemberAvatar'
+import { copy } from '../../../../themes/active'
 
 const blank = (): HatInput => ({ name: '', color: 2, short: '', prompt: '', avatar: { headwear: 'none', outfit: 'none' }, model: null })
 
@@ -40,7 +41,7 @@ export function Hats({ header }: { header?: preact.ComponentChildren }) {
   const duplicate = (h: Hat) => {
     const { id: _id, initials: _initials, ...rest } = toInput(h)
     setViewing(null)
-    setEditing({ ...rest, name: `${h.name} copy` })
+    setEditing({ ...rest, name: copy.huddle.hats.copyName(h.name) })
   }
   const back = () => (setEditing(null), setViewing(null))
   const save = async () => {
@@ -50,7 +51,7 @@ export function Hats({ header }: { header?: preact.ComponentChildren }) {
       const saved = await api.hats.save(editing)
       setEditing(null)
       load()
-      notice.value = `Saved ${saved.name}.`
+      notice.value = copy.huddle.hats.saved(saved.name)
     } catch (e) {
       notice.value = ipcErrorMessage(e)
     } finally {
@@ -67,7 +68,7 @@ export function Hats({ header }: { header?: preact.ComponentChildren }) {
     }
   }
   const models = settings.value?.models ?? []
-  const modelName = (m?: string | null) => (m ? models.find((x) => `${x.provider}:${x.id}` === m)?.id ?? m : "Chat's model")
+  const modelName = (m?: string | null) => (m ? models.find((x) => `${x.provider}:${x.id}` === m)?.id ?? m : copy.huddle.hats.chatModel)
 
   if (viewing) {
     const h = viewing
@@ -75,7 +76,7 @@ export function Hats({ header }: { header?: preact.ComponentChildren }) {
     return (
       <div>
         <BackBar onBack={back}>
-          <Button variant="outline" size="sm" onClick={() => duplicate(h)}><Copy size={14} /> Duplicate to edit</Button>
+          <Button variant="outline" size="sm" onClick={() => duplicate(h)}><Copy size={14} />{copy.huddle.hats.duplicate}</Button>
         </BackBar>
         <div class="grid gap-7 pt-5 md:grid-cols-[1fr_220px]">
           <div class="min-w-0">
@@ -86,13 +87,13 @@ export function Hats({ header }: { header?: preact.ComponentChildren }) {
                 <div class="mt-0.5 text-[13px] text-muted-foreground">{h.short}</div>
               </div>
             </div>
-            <Label>Instructions</Label>
+            <Label>{copy.huddle.hats.instructions}</Label>
             <div class="rounded-[10px] border bg-muted/50 px-3.5 py-3 text-[13px] leading-relaxed text-muted-foreground">{h.prompt}</div>
-            <p class="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground/80"><Lock size={12} /> Presets are read only. Duplicate one to change it.</p>
+            <p class="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground/80"><Lock size={12} />{copy.huddle.hats.presetNote}</p>
           </div>
           <div class="space-y-4 text-sm">
-            <div><Label first>Model</Label><div class="rounded-md border px-3 py-2">{modelName(h.model)}</div></div>
-            <div><Label first>Look</Label><div class="rounded-md border px-3 py-2 text-[13px] leading-relaxed text-muted-foreground">Headwear: {look.headwear}<br />Outfit: {look.outfit}</div></div>
+            <div><Label first>{copy.huddle.hats.model}</Label><div class="rounded-md border px-3 py-2">{modelName(h.model)}</div></div>
+            <div><Label first>{copy.huddle.hats.look}</Label><div class="rounded-md border px-3 py-2 text-[13px] leading-relaxed text-muted-foreground">{copy.huddle.hats.headwearIs(look.headwear)}<br />{copy.huddle.hats.outfitIs(look.outfit)}</div></div>
           </div>
         </div>
       </div>
@@ -109,44 +110,44 @@ export function Hats({ header }: { header?: preact.ComponentChildren }) {
             <div class="flex items-center gap-4">
               <Avatar color={colorOf(editing.color)} headwear={avatar.headwear} outfit={avatar.outfit} size={72} />
               <div class="min-w-0">
-                <div class="font-serif text-2xl leading-tight">{editing.name || 'New expert'}</div>
-                <div class="mt-0.5 text-[13px] text-muted-foreground">{editing.short || 'Add a one-line role'}</div>
+                <div class="font-serif text-2xl leading-tight">{editing.name || copy.huddle.hats.new2}</div>
+                <div class="mt-0.5 text-[13px] text-muted-foreground">{editing.short || copy.huddle.hats.addRole}</div>
               </div>
             </div>
             <label class="block text-sm">
-              <span class="mb-1 block text-muted-foreground">Name</span>
+              <span class="mb-1 block text-muted-foreground">{copy.common.name}</span>
               <Input value={editing.name} onInput={(e) => setEditing({ ...editing, name: (e.currentTarget as HTMLInputElement).value })} />
             </label>
             <label class="block text-sm">
-              <span class="mb-1 block text-muted-foreground">Role, in one line</span>
+              <span class="mb-1 block text-muted-foreground">{copy.huddle.hats.role}</span>
               <Input value={editing.short} onInput={(e) => setEditing({ ...editing, short: (e.currentTarget as HTMLInputElement).value })} />
             </label>
             <label class="block text-sm">
-              <span class="mb-1 block text-muted-foreground">Instructions: what it looks for and how it works</span>
+              <span class="mb-1 block text-muted-foreground">{copy.huddle.hats.instructionsHint}</span>
               <Textarea rows={8} value={editing.prompt} onInput={(e) => setEditing({ ...editing, prompt: (e.currentTarget as HTMLTextAreaElement).value })} />
             </label>
           </div>
           <div class="space-y-4 text-sm">
             <div>
-              <span class="mb-1 block text-muted-foreground">Model</span>
-              <ModelSelect variant="field" value={editing.model} onChange={(model) => setEditing({ ...editing, model })} emptyLabel="The chat's model" />
+              <span class="mb-1 block text-muted-foreground">{copy.huddle.hats.model}</span>
+              <ModelSelect variant="field" value={editing.model} onChange={(model) => setEditing({ ...editing, model })} emptyLabel={copy.huddle.hats.theChatModel} />
             </div>
             <div>
-              <span class="mb-1 block text-muted-foreground">Colour</span>
+              <span class="mb-1 block text-muted-foreground">{copy.huddle.hats.colour}</span>
               <div class="flex flex-wrap gap-1.5">
                 {HAT_COLORS.slice(1).map((c, i) => (
-                  <button key={c} type="button" aria-label={`Colour ${i + 2}`} aria-pressed={editing.color === i + 2} class={cn('size-6 rounded-full border-2', editing.color === i + 2 ? 'border-foreground' : 'border-transparent')} style={{ background: c }} onClick={() => setEditing({ ...editing, color: i + 2 })} />
+                  <button key={c} type="button" aria-label={copy.huddle.hats.colourN(i + 2)} aria-pressed={editing.color === i + 2} class={cn('size-6 rounded-full border-2', editing.color === i + 2 ? 'border-foreground' : 'border-transparent')} style={{ background: c }} onClick={() => setEditing({ ...editing, color: i + 2 })} />
                 ))}
               </div>
             </div>
             <label class="block">
-              <span class="mb-1 block text-muted-foreground">Headwear</span>
+              <span class="mb-1 block text-muted-foreground">{copy.huddle.hats.headwear}</span>
               <Select value={avatar.headwear} onChange={(e) => setEditing({ ...editing, avatar: { ...avatar, headwear: (e.currentTarget as HTMLSelectElement).value } })}>
                 {HEADWEAR_IDS.map((k) => <option key={k} value={k}>{k}</option>)}
               </Select>
             </label>
             <label class="block">
-              <span class="mb-1 block text-muted-foreground">Outfit</span>
+              <span class="mb-1 block text-muted-foreground">{copy.huddle.hats.outfit}</span>
               <Select value={avatar.outfit} onChange={(e) => setEditing({ ...editing, avatar: { ...avatar, outfit: (e.currentTarget as HTMLSelectElement).value } })}>
                 {OUTFIT_IDS.map((k) => <option key={k} value={k}>{k}</option>)}
               </Select>
@@ -154,9 +155,9 @@ export function Hats({ header }: { header?: preact.ComponentChildren }) {
           </div>
         </div>
         <div class="mt-6 flex items-center gap-2 border-t pt-4">
-          {editing.id && <Button variant="ghost" type="button" onClick={() => void remove(editing.id!)}>Delete</Button>}
-          <Button variant="ghost" type="button" class="ml-auto" onClick={back}>Cancel</Button>
-          <Button type="submit" disabled={busy}>Save expert</Button>
+          {editing.id && <Button variant="ghost" type="button" onClick={() => void remove(editing.id!)}>{copy.common.delete2}</Button>}
+          <Button variant="ghost" type="button" class="ml-auto" onClick={back}>{copy.common.cancel}</Button>
+          <Button type="submit" disabled={busy}>{copy.huddle.hats.save}</Button>
         </div>
       </form>
     )
@@ -166,32 +167,32 @@ export function Hats({ header }: { header?: preact.ComponentChildren }) {
   return (
     <div class="space-y-9">
       {header && (
-        <Section title="Limits" note="How much a Huddle session may spend, and how many experts work at once.">
+        <Section title={copy.huddle.limits.title} note={copy.huddle.limits.detail}>
           {header}
         </Section>
       )}
       <Section
-        title="Experts"
-        note="Each expert has one area to look after. Pick which ones join when you start Huddle."
-        action={<Button size="sm" onClick={() => setEditing({ ...blank() })}><Plus size={14} /> New expert</Button>}
+        title={copy.huddle.hats.experts}
+        note={copy.huddle.hats.expertsDetail}
+        action={<Button size="sm" onClick={() => setEditing({ ...blank() })}><Plus size={14} />{copy.huddle.hats.new}</Button>}
       >
         <div class="relative">
           <Search size={15} class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-          <Input class="pl-9" placeholder="Search experts" value={query} onInput={(e) => setQuery((e.currentTarget as HTMLInputElement).value)} />
+          <Input class="pl-9" placeholder={copy.huddle.hats.search} value={query} onInput={(e) => setQuery((e.currentTarget as HTMLInputElement).value)} />
         </div>
         {!q && custom.length === 0 && (
           <div class="mt-5 flex items-center gap-3 rounded-xl border border-dashed px-4 py-4">
             <UserPlus size={22} class="shrink-0 text-muted-foreground" />
             <div class="min-w-0 flex-1">
-              <div class="text-sm font-medium">Make an expert that knows your work</div>
-              <div class="text-[13px] text-muted-foreground">Start from a preset or from scratch.</div>
+              <div class="text-sm font-medium">{copy.huddle.hats.emptyTitle}</div>
+              <div class="text-[13px] text-muted-foreground">{copy.huddle.hats.emptyDetail}</div>
             </div>
-            <Button variant="outline" size="sm" onClick={() => setEditing(blank())}>Create</Button>
+            <Button variant="outline" size="sm" onClick={() => setEditing(blank())}>{copy.common.create}</Button>
           </div>
         )}
-        {custom.length > 0 && <Group title="Yours" count={custom.length}>{custom.map((h) => <ExpertCard key={h.id} h={h} model={modelName(h.model)} onOpen={() => open(h)} />)}</Group>}
-        {presets.length > 0 && <Group title="Presets" count={presets.length}>{presets.map((h) => <ExpertCard key={h.id} h={h} preset model={modelName(h.model)} onOpen={() => open(h)} />)}</Group>}
-        {nothing && <p class="mt-6 text-sm text-muted-foreground">No expert matches "{query}".</p>}
+        {custom.length > 0 && <Group title={copy.huddle.hats.yours} count={custom.length}>{custom.map((h) => <ExpertCard key={h.id} h={h} model={modelName(h.model)} onOpen={() => open(h)} />)}</Group>}
+        {presets.length > 0 && <Group title={copy.huddle.hats.presets} count={presets.length}>{presets.map((h) => <ExpertCard key={h.id} h={h} preset model={modelName(h.model)} onOpen={() => open(h)} />)}</Group>}
+        {nothing && <p class="mt-6 text-sm text-muted-foreground">{copy.huddle.hats.noMatch(query)}</p>}
       </Section>
     </div>
   )
@@ -223,7 +224,7 @@ const Group = ({ title, count, children }: { title: string; count: number; child
 function BackBar({ onBack, children }: { onBack: () => void; children?: preact.ComponentChildren }) {
   return (
     <div class="flex items-center gap-2 border-b pb-3">
-      <button type="button" class="inline-flex items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground" onClick={onBack}><ArrowLeft size={15} /> All experts</button>
+      <button type="button" class="inline-flex items-center gap-1.5 text-[13px] text-muted-foreground hover:text-foreground" onClick={onBack}><ArrowLeft size={15} />{copy.huddle.hats.all}</button>
       <span class="flex-1" />
       {children}
     </div>
@@ -238,7 +239,7 @@ function ExpertCard({ h, preset = false, model, onOpen }: { h: Hat; preset?: boo
     <button type="button" onClick={onOpen} class="flex flex-col gap-2.5 rounded-xl border bg-card p-3.5 text-left transition-colors hover:border-foreground/25">
       <span class="flex items-start justify-between">
         <MemberAvatar initials={h.initials} color={colorOf(h.color)} size={40} avatar={h.avatar} />
-        {preset && <span class="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">Preset</span>}
+        {preset && <span class="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">{copy.huddle.hats.preset}</span>}
       </span>
       <span class="min-w-0">
         <span class="block text-sm font-medium">{h.name}</span>

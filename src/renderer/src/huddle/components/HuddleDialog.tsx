@@ -12,6 +12,7 @@ import { Modal } from '../../components/ui/dialog'
 import { Input } from '../../components/ui/input'
 import { Checkbox } from '../../components/ui/checkbox'
 import { MemberAvatar } from './MemberAvatar'
+import { copy } from '../../../../themes/active'
 
 const budgetLabel = (n: number) => (n >= 1_000_000 ? `${+(n / 1_000_000).toFixed(1)}M` : `${Math.round(n / 1000)}k`)
 
@@ -63,7 +64,7 @@ export function HuddleDialog({ open, threadId, start, onClose }: { open: boolean
       const t = await api.teams.save({ name: teamName.trim(), hatIds: picked })
       setTeamName('')
       loadTeams()
-      notice.value = `Saved team ${t.name}.`
+      notice.value = copy.huddle.dialog.savedTeam(t.name)
     } catch (e) {
       notice.value = ipcErrorMessage(e)
     }
@@ -102,21 +103,21 @@ export function HuddleDialog({ open, threadId, start, onClose }: { open: boolean
   }
 
   return (
-    <Modal open={open} onOpenChange={(o) => !o && onClose()} title={current ? 'Add to Huddle' : 'Start Huddle'} description={`Experts join this chat and work on its documents with ${personaName()}.`}>
+    <Modal open={open} onOpenChange={(o) => !o && onClose()} title={current ? copy.chat.huddle.addTo : copy.chat.huddle.start} description={copy.huddle.dialog.intro(personaName())}>
       {!current && (
         <label class="mt-3 block text-sm">
-          <span class="mb-1 block text-muted-foreground">Goal</span>
-          <Input value={goal} placeholder="What should Huddle settle or produce?" onInput={(e) => setGoal((e.currentTarget as HTMLInputElement).value)} />
+          <span class="mb-1 block text-muted-foreground">{copy.huddle.dialog.goal}</span>
+          <Input value={goal} placeholder={copy.huddle.dialog.goalHint} onInput={(e) => setGoal((e.currentTarget as HTMLInputElement).value)} />
         </label>
       )}
       {!current && teams.length > 0 && (
         <div class="mt-3">
-          <div class="mb-1 text-xs text-muted-foreground">Saved teams</div>
+          <div class="mb-1 text-xs text-muted-foreground">{copy.huddle.dialog.teams}</div>
           <div class="flex flex-wrap gap-1.5">
             {teams.map((t) => (
               <span key={t.id} class="inline-flex items-center rounded-full border text-xs">
                 <button type="button" class="px-2.5 py-1 hover:bg-accent/60" onClick={() => setPicked(t.hatIds)}>{t.name}</button>
-                <button type="button" aria-label={`Delete team ${t.name}`} class="px-1.5 py-1 text-muted-foreground hover:text-foreground" onClick={() => void removeTeam(t.id)}>×</button>
+                <button type="button" aria-label={copy.huddle.dialog.deleteTeam(t.name)} class="px-1.5 py-1 text-muted-foreground hover:text-foreground" onClick={() => void removeTeam(t.id)}>×</button>
               </span>
             ))}
           </div>
@@ -138,7 +139,7 @@ export function HuddleDialog({ open, threadId, start, onClose }: { open: boolean
             >
               <MemberAvatar initials={h.initials} color={colorOf(h.color)} size={28} avatar={h.avatar} />
               <span class="min-w-0 flex-1">
-                <span class="block text-sm font-medium">{h.name}{already && <span class="ml-1 text-xs text-muted-foreground">(in Huddle)</span>}</span>
+                <span class="block text-sm font-medium">{h.name}{already && <span class="ml-1 text-xs text-muted-foreground">{copy.huddle.dialog.inHuddle}</span>}</span>
                 <span class="block truncate text-xs text-muted-foreground">{h.short}</span>
               </span>
               <Checkbox checked={on} disabled tabIndex={-1} aria-hidden />
@@ -148,16 +149,14 @@ export function HuddleDialog({ open, threadId, start, onClose }: { open: boolean
       </div>
       {!current && picked.length > 0 && (
         <form class="mt-3 flex items-center gap-2" onSubmit={(e) => (e.preventDefault(), void saveTeam())}>
-          <Input class="h-8 text-sm" value={teamName} placeholder="Save these experts as a team…" onInput={(e) => setTeamName((e.currentTarget as HTMLInputElement).value)} />
-          <Button variant="ghost" size="sm" type="submit" disabled={!teamName.trim()}>Save team</Button>
+          <Input class="h-8 text-sm" value={teamName} placeholder={copy.huddle.dialog.saveAs} onInput={(e) => setTeamName((e.currentTarget as HTMLInputElement).value)} />
+          <Button variant="ghost" size="sm" type="submit" disabled={!teamName.trim()}>{copy.huddle.dialog.saveTeam}</Button>
         </form>
       )}
       <div class="mt-4 flex items-center gap-2">
-        <span class="mr-auto text-xs text-muted-foreground">
-          {total} member{total === 1 ? '' : 's'} · about {cost}× a normal reply · {settings.value?.huddleBudget === 0 ? 'no token limit' : `stops at ${budgetLabel(settings.value?.huddleBudget ?? DEFAULT_BUDGET_TOKENS)} tokens`}
-        </span>
-        <Button variant="ghost" onClick={onClose}>Cancel</Button>
-        <Button disabled={!canStart || busy} onClick={() => void submit()}>{current ? 'Add to Huddle' : 'Start Huddle'}</Button>
+        <span class="mr-auto text-xs text-muted-foreground">{copy.huddle.dialog.summary(total, cost, settings.value?.huddleBudget === 0 ? copy.huddle.dialog.noLimit : copy.huddle.dialog.stopsAt(budgetLabel(settings.value?.huddleBudget ?? DEFAULT_BUDGET_TOKENS)))}</span>
+        <Button variant="ghost" onClick={onClose}>{copy.common.cancel}</Button>
+        <Button disabled={!canStart || busy} onClick={() => void submit()}>{current ? copy.chat.huddle.addTo : copy.chat.huddle.start}</Button>
       </div>
     </Modal>
   )

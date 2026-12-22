@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { api } from '@/api'
+import { copy } from '../../../../themes/active'
 
 /** Live output of one job: fetched by offset, so a long log is read in pieces. */
 export function JobOutput({ id, running }: { id: string; running: boolean }) {
@@ -25,7 +26,7 @@ export function JobOutput({ id, running }: { id: string; running: boolean }) {
   }, [id, running])
   return (
     <pre ref={box} class="enter-soft mx-2 mb-2 max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-md border bg-muted/40 p-2 font-mono text-[11px] leading-5 select-text">
-      {text || (running ? 'Waiting for output…' : 'No output.')}
+      {text || (running ? copy.pane.jobs.waiting : copy.pane.jobs.noOutput)}
     </pre>
   )
 }

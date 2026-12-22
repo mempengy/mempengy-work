@@ -1,13 +1,14 @@
 import { huddle } from '../state'
 import { ActorMark, memberLook } from './HuddleMessages'
+import { copy } from '../../../../themes/active'
 
 /** What a claim's part reads as to the user: a heading's text, "slide 3", a range, a node, or the whole page. */
 export const partLabel = (part: string): string => {
-  if (part === 'page') return 'the page'
+  if (part === 'page') return copy.huddle.claim.page
   if (part.startsWith('heading:')) return part.slice('heading:'.length)
-  if (part.startsWith('slide:')) return `slide ${part.slice('slide:'.length)}`
+  if (part.startsWith('slide:')) return copy.huddle.claim.slide(part.slice('slide:'.length))
   if (part.startsWith('range:')) return part.slice('range:'.length)
-  if (part.startsWith('node:')) return `node ${part.slice('node:'.length)}`
+  if (part.startsWith('node:')) return copy.huddle.claim.node(part.slice('node:'.length))
   return part
 }
 
@@ -22,7 +23,7 @@ export function ClaimNote({ artifactId, class: cls }: { artifactId: number; clas
         return (
           <span key={`${c.part}:${c.actor}`} class="pop inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium text-on-color" style={{ background: who.color }}>
             <ActorMark actor={c.actor} size={16} />
-            <span key={partLabel(c.part)} class="ticker-in">{who.name} is editing {partLabel(c.part)}</span>
+            <span key={partLabel(c.part)} class="ticker-in">{copy.huddle.claim.editing(who.name, partLabel(c.part))}</span>
           </span>
         )
       })}

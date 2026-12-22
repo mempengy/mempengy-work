@@ -2,19 +2,20 @@ import { RefreshCw } from 'lucide-preact'
 import type { ProviderUsage, UsageWindow } from '../../../shared/ipc'
 import { ago } from '@/state'
 import { cn } from '@/lib/utils'
+import { copy } from '../../../themes/active'
 
 /** Formats a future reset timestamp as a short countdown (e.g. "Resets in 2h 15m"). */
 export function formatResetIn(resetsAt?: number): string | null {
   if (!resetsAt) return null
   const diff = resetsAt - Date.now()
-  if (diff <= 0) return 'Resetting…'
+  if (diff <= 0) return copy.usage.resetting
   const mins = Math.floor(diff / 60_000)
-  if (mins < 1) return 'Resets in <1m'
+  if (mins < 1) return copy.usage.resetsSoon
   const hours = Math.floor(mins / 60)
-  if (hours < 1) return `Resets in ${mins}m`
+  if (hours < 1) return copy.usage.resetsMinutes(mins)
   const days = Math.floor(hours / 24)
-  if (days < 1) return `Resets in ${hours}h ${mins % 60}m`
-  return `Resets in ${days}d ${hours % 24}h`
+  if (days < 1) return copy.usage.resetsHours(hours, mins % 60)
+  return copy.usage.resetsDays(days, hours % 24)
 }
 
 const fmtCredits = (n: number) => `$${n < 10 ? n.toFixed(2) : n.toFixed(1)}`
@@ -23,14 +24,14 @@ const fmtCredits = (n: number) => `$${n < 10 ? n.toFixed(2) : n.toFixed(1)}`
 export function formatWindowDetail(w: UsageWindow): string | null {
   if (w.unit === 'credits') {
     if (w.used !== undefined && w.limit !== undefined) return `${fmtCredits(w.used)} / ${fmtCredits(w.limit)}`
-    if (w.used !== undefined) return `${fmtCredits(w.used)} spent`
+    if (w.used !== undefined) return copy.usage.spent(fmtCredits(w.used))
     return null
   }
   if (w.unit === 'tokens' && w.used !== undefined && w.limit !== undefined) {
-    return `${w.used.toLocaleString()} / ${w.limit.toLocaleString()} tokens`
+    return copy.usage.tokens(w.used.toLocaleString(), w.limit.toLocaleString())
   }
   if (w.unit === 'requests' && w.used !== undefined && w.limit !== undefined) {
-    return `${w.used.toLocaleString()} / ${w.limit.toLocaleString()} req`
+    return copy.usage.requests(w.used.toLocaleString(), w.limit.toLocaleString())
   }
   if (w.status && w.status !== 'ok') return w.status.replace(/_/g, ' ')
   return null
@@ -73,15 +74,15 @@ export function UsageWindowRows({
   return (
     <div class={cn('grid', compact ? 'gap-2.5' : 'gap-2')}>
       <div class="flex items-center justify-between gap-2">
-        <span class="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Usage limits</span>
+        <span class="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{copy.usage.title}</span>
         <div class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-          {usage && windows.length > 0 && <span>Updated {ago(usage.updatedAt)}</span>}
+          {usage && windows.length > 0 && <span>{copy.usage.updated(ago(usage.updatedAt))}</span>}
           <button
             type="button"
             disabled={loading}
             onClick={onRefresh}
-            aria-label="Refresh usage limits"
-            title="Refresh usage limits"
+            aria-label={copy.usage.refresh}
+            title={copy.usage.refresh}
             class="grid size-5 place-items-center rounded text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-50"
           >
             <RefreshCw size={11} class={cn(loading && 'animate-spin')} />
@@ -96,10 +97,10 @@ export function UsageWindowRows({
       {!usage?.error && windows.length === 0 && (
         <p class="text-xs text-muted-foreground">
           {loading
-            ? 'Checking usage…'
+            ? copy.usage.checking
             : usage?.source === 'headers'
-              ? 'Send a message to see rate-limit usage.'
-              : 'No usage limits reported yet.'}
+              ? copy.usage.sendFirst
+              : copy.usage.none}
         </p>
       )}
 

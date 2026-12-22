@@ -10,6 +10,7 @@ import { JobOutput } from './JobOutput'
 import { WorkersSection, useWorkers } from '../../workers/WorkersSection'
 import { SubagentsSection } from '../../subagents/SubagentsSection'
 import { delegationsOf, hasBackground } from '@/background'
+import { copy } from '../../../../themes/active'
 
 const delegationCount = (id: string | null) => delegationsOf(id).length
 
@@ -29,13 +30,13 @@ export function JobsTab() {
     <div class="scroll-y h-full p-3">
       {!hasWorkers && !hasBackground(id) && (
         <div class="flex h-full flex-col items-center justify-center gap-1 px-8 text-center">
-          <div class="text-sm font-medium">Nothing running in the background</div>
-          <div class="text-xs text-muted-foreground">Builds, tests, dev servers, subagents and workers show up here while they run.</div>
+          <div class="text-sm font-medium">{copy.pane.jobs.none}</div>
+          <div class="text-xs text-muted-foreground">{copy.pane.jobs.noneDetail}</div>
         </div>
       )}
       {isCode && <WorkersSection />}
       <SubagentsSection />
-      {list.length > 0 && (hasWorkers || delegationCount(id) > 0) && <div class="px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Commands</div>}
+      {list.length > 0 && (hasWorkers || delegationCount(id) > 0) && <div class="px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{copy.pane.jobs.commands}</div>}
       {list.map((j) => (
         <div key={j.id}>
           <div class="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-accent">
@@ -47,14 +48,14 @@ export function JobsTab() {
                 <span class="block truncate font-mono text-[11px] text-muted-foreground">{j.command}</span>
               </span>
             </button>
-            <span class="shrink-0 text-[11px] text-muted-foreground">{j.status === 'running' ? elapsed(j.startedAt, null) : j.status === 'exited' ? `done · ${elapsed(j.startedAt, j.endedAt)}` : j.status === 'killed' ? 'stopped' : `exit ${j.exitCode ?? '?'}`}</span>
+            <span class="shrink-0 text-[11px] text-muted-foreground">{j.status === 'running' ? elapsed(j.startedAt, null) : j.status === 'exited' ? copy.pane.jobs.done(elapsed(j.startedAt, j.endedAt)) : j.status === 'killed' ? copy.pane.jobs.stopped : copy.pane.jobs.exit(j.exitCode ?? '?')}</span>
             {j.status === 'running' && j.port && id && (
-              <Button variant="ghost" size="sm" class="h-6 gap-1 px-1.5 text-[11px]" title={`Open http://localhost:${j.port} in a browser tab`} onClick={() => openTab(id, { kind: 'browser', id: `b_${Math.random().toString(16).slice(2, 8)}`, url: `http://localhost:${j.port}` })}>
+              <Button variant="ghost" size="sm" class="h-6 gap-1 px-1.5 text-[11px]" title={copy.pane.jobs.openPort(j.port)} onClick={() => openTab(id, { kind: 'browser', id: `b_${Math.random().toString(16).slice(2, 8)}`, url: `http://localhost:${j.port}` })}>
                 <ExternalLink size={11} /> :{j.port}
               </Button>
             )}
             {j.status === 'running' && (
-              <Button variant="ghost" size="icon" class="size-6" title="Stop" aria-label="Stop job" onClick={() => void killJob(j.id)}>
+              <Button variant="ghost" size="icon" class="size-6" title={copy.common.stop} aria-label={copy.pane.jobs.stop} onClick={() => void killJob(j.id)}>
                 <Square size={11} fill="currentColor" />
               </Button>
             )}

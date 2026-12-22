@@ -14,6 +14,7 @@ import { Button } from '../ui/button'
 import { api } from '@/api'
 import { createResizeFreeze, type Still } from './resize-freeze'
 import { FakeBrowserPage } from '../../dev/FakeBrowserPage'
+import { copy } from '../../../../themes/active'
 
 async function captureStill(tabId: string, size?: { width: number; height: number }) {
   const src = await api.browser.still(tabId, size)
@@ -93,7 +94,7 @@ export function Browser({ tab, live }: { tab: Extract<Tab, { kind: 'browser' }>;
     const mine = ++wanted.current
     try {
       const png = await api.browser.screenshot(tab.id)
-      if (!png) throw new Error('There is no page to capture yet.')
+      if (!png) throw new Error(copy.pane.browser.noPage)
       const image = new Image()
       image.src = `data:image/png;base64,${png}`
       await image.decode()
@@ -104,8 +105,8 @@ export function Browser({ tab, live }: { tab: Extract<Tab, { kind: 'browser' }>;
   }
   const model = settings.value?.activeModel
   const vision = seesImages(model, settings.value?.models.find((m) => modelKey(m) === model)?.vision)
-  const askLabel = !vision ? "This model can't read images" : shot ? 'Cancel selection' : 'Ask about an area of the page'
-  const controlLabel = info?.controlled ? 'Hand back to the agent' : info?.busy ? 'Stop the agent using this tab' : 'Take over this tab'
+  const askLabel = !vision ? copy.pane.browser.noImages : shot ? copy.pane.browser.cancelSelection : copy.pane.browser.askArea
+  const controlLabel = info?.controlled ? copy.pane.browser.handBack : info?.busy ? copy.pane.browser.stopAgent : copy.pane.browser.takeOver
   const go = (v: string) => {
     endSelect()
     setDraft(null)
@@ -118,20 +119,20 @@ export function Browser({ tab, live }: { tab: Extract<Tab, { kind: 'browser' }>;
   return (
     <div class="flex h-full flex-col">
       <div class="flex items-center gap-1 border-b px-2 py-1.5">
-        <Button variant="ghost" size="icon" disabled={!info?.canBack} onClick={() => nav('back')} title="Back">
+        <Button variant="ghost" size="icon" disabled={!info?.canBack} onClick={() => nav('back')} title={copy.common.back}>
           <ArrowLeft size={14} />
         </Button>
-        <Button variant="ghost" size="icon" disabled={!info?.canForward} onClick={() => nav('forward')} title="Forward">
+        <Button variant="ghost" size="icon" disabled={!info?.canForward} onClick={() => nav('forward')} title={copy.app.forward}>
           <ArrowRight size={14} />
         </Button>
-        <Button variant="ghost" size="icon" onClick={() => nav(info?.loading ? 'stop' : 'reload')} title={info?.loading ? 'Stop' : 'Reload'}>
+        <Button variant="ghost" size="icon" onClick={() => nav(info?.loading ? 'stop' : 'reload')} title={info?.loading ? copy.common.stop : copy.pane.browser.reload}>
           {info?.loading ? <X size={14} /> : <RotateCw size={13} />}
         </Button>
         <label class="mx-1 flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md border border-transparent bg-muted px-2.5 text-xs transition-colors focus-within:border-foreground/25 focus-within:bg-card dark:focus-within:border-highlight/20">
           <Lock size={11} class={cn('shrink-0', url.startsWith('https:') ? 'text-success' : 'text-muted-foreground')} />
           <input
             value={draft ?? url}
-            placeholder="Search or enter address"
+            placeholder={copy.pane.browser.address}
             spellcheck={false}
             class="min-w-0 flex-1 bg-transparent outline-none"
             onFocus={(e) => (e.target as HTMLInputElement).select()}
