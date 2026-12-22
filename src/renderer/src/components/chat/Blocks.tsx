@@ -193,6 +193,7 @@ export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threa
       const isEcho = it.kind === 'block' && it.b.kind === 'user' && isHuddleLine(it.b.text)
       const isWork = it.kind === 'group' || (it.kind === 'block' && isGroupable(it.b))
       if (inHuddle && isWork) hidden = true
+      else if (isEcho && !huddleLines && it.kind === 'block' && it.b.kind === 'user' && isHuddleEcho(it.b.text)) hidden = true // drawn as nothing
       else if (!isEcho) {
         const speaker = inHuddle && it.kind === 'block' && it.b.kind === 'text'
         if (speaker) {
@@ -218,14 +219,16 @@ export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threa
       })
     }
     return { lastPlanId: planId, turnEnds: ends, rows: prepared }
-  }, [st.blocks])
+  }, [st.blocks, huddleLines])
 
   const virtualize = !!scrollRef && rows.length >= VIRTUALIZE_THRESHOLD
+  // Hidden rows draw nothing, so they must not take a slot: each one would still add a gap.
+  const shownRows = useMemo(() => (virtualize ? rows.filter((r) => !r.hidden) : rows), [rows, virtualize])
   const virtualizer = useVirtualizer({
-    count: virtualize ? rows.length : 0,
+    count: virtualize ? shownRows.length : 0,
     getScrollElement: () => scrollRef?.current ?? null,
-    getItemKey: (i) => rows[i].key,
-    estimateSize: (i) => estimateRowHeight(rows[i].it),
+    getItemKey: (i) => shownRows[i].key,
+    estimateSize: (i) => estimateRowHeight(shownRows[i].it),
     gap: ITEM_GAP,
     overscan: 8
   })
@@ -261,7 +264,7 @@ export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threa
     return (
       <div class="relative w-full" style={{ height: `${virtualizer.getTotalSize()}px` }}>
         {virtualizer.getVirtualItems().map((vRow) => {
-          const row = rows[vRow.index]
+          const row = shownRows[vRow.index]
           return (
             <div
               key={row.key}
@@ -272,7 +275,7 @@ export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threa
               data-side-chat-index={row.sideChatIndex}
               data-side-chat-label={row.sideChatLabel}
             >
-              {renderRow(row, vRow.index)}
+              {renderRow(row, rows.indexOf(row))}
             </div>
           )
         })}
