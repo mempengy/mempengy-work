@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'preact/hooks'
 import { Square } from 'lucide-preact'
 import { huddle, memberNames } from '../state'
-import { ensureLoaded, stateOf, stopThread } from '@/agent'
+import { ensureLoaded, stateOf, stopThread, states } from '@/agent'
 import { activeId, personaName } from '@/state'
 import { memberActor } from '../../../../shared/actor'
 import { moderatorBlocks } from '../../../../shared/huddle/lines'
@@ -54,7 +54,7 @@ export function ExpertTrace({ memberId }: { memberId?: string }) {
     </>
   )
   return (
-    <RunTrace header={<WorkLogHeader look={{ ...look, name }} role={memberId ? 'Expert' : 'Moderator'} line={line} state={state} />} calm={working ? calm.current : Infinity} follow={[blocks.length, grown]} bottom={bottom}>
+    <RunTrace header={<WorkLogHeader look={{ ...look, name }} role={memberId ? 'Expert' : 'Moderator'} line={line} state={state} />} calm={working ? calm.current : Infinity} follow={[blocks.length, grown]} ready={!!states.value[threadId ?? '']} bottom={bottom}>
       {(ref) => (
         <>
           {blocks.length === 0 && !waiting && !idleWait && <div class="text-xs text-muted-foreground">Nothing yet. When {name} thinks or uses a tool during Huddle, it shows here.</div>}

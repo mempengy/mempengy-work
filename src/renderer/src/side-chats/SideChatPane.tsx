@@ -19,9 +19,9 @@ export function SideChatPane({ parentId, threadId }: { parentId: string; threadI
   const [info, setInfo] = useState<SideChatInfo | null>(null)
   const [sourceLoaded, setSourceLoaded] = useState(false)
   const [draft, setDraft] = useState('')
-  const { ref: scrollRef } = useStickToBottom<HTMLDivElement>()
   const st = stateOf(threadId)
   const loaded = states.value[threadId]
+  const { ref: scrollRef } = useStickToBottom<HTMLDivElement>(threadId, !!loaded)
   const calm = useRef<{ id: string; seq: number | null }>({ id: threadId, seq: null })
   if (calm.current.id !== threadId) calm.current = { id: threadId, seq: null }
   if (calm.current.seq === null && loaded) calm.current.seq = loaded.status === 'running' && loaded.blocks.length <= 1 ? 0 : loaded.seq

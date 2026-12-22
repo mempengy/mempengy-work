@@ -1,5 +1,5 @@
 import type { ComponentChildren, RefObject } from 'preact'
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState, useLayoutEffect } from 'preact/hooks'
 import { cn } from '@/lib/utils'
 import { api } from '@/api'
 
@@ -93,8 +93,9 @@ export function Typewriter({ text, cps = 140 }: { text: string; cps?: number }) 
 /**
  * Keeps a scroller following the bottom while content grows, easing toward it instead of jumping.
  * Scrolling up (wheel, touch, keys) lets go; scrolling back near the bottom, or calling follow(), picks it up again.
+ * Opening is not growth: a new `key` starts at the bottom with no animation, and stays there until `ready` and briefly after.
  */
-export function useStickToBottom<T extends HTMLElement>() {
+export function useStickToBottom<T extends HTMLElement>(key?: string | null, ready = true) {
   const [el, setEl] = useState<T | null>(null)
   const elRef = useRef<T | null>(null)
   const ref = useMemo<RefObject<T | null>>(
@@ -112,7 +113,8 @@ export function useStickToBottom<T extends HTMLElement>() {
   )
   const api = useRef<{ follow: () => void }>({ follow: () => {} })
   const [atBottom, setAtBottom] = useState(true)
-  useEffect(() => {
+  // A layout effect, so that an opened chat is already at the bottom when first painted.
+  useLayoutEffect(() => {
     if (!el) {
       api.current.follow = () => {}
       return
@@ -121,6 +123,10 @@ export function useStickToBottom<T extends HTMLElement>() {
     let pinned = true
     let near = true
     let raf = 0
+    // Late layout (highlighting, images) still counts as part of opening.
+    const settled = ready ? performance.now() + 500 : Infinity
+    const opening = () => performance.now() < settled
+    setAtBottom(true)
     const syncNear = () => {
       const next = el.scrollHeight - el.scrollTop - el.clientHeight < 72
       if (next !== near) {
@@ -136,11 +142,14 @@ export function useStickToBottom<T extends HTMLElement>() {
         syncNear()
         return
       }
-      el.scrollTop += reduced ? gap : Math.max(1, gap * 0.16) // ease out: big gaps close fast, the last pixels glide
+      el.scrollTop += reduced || opening() ? gap : Math.max(1, gap * 0.16) // ease out: big gaps close fast, the last pixels glide
       raf = requestAnimationFrame(step)
     }
     const kick = () => {
-      if (!raf) raf = requestAnimationFrame(step)
+      if (opening()) {
+        cancelAnimationFrame(raf)
+        step() // now, not next frame, so the unscrolled position is never painted
+      } else if (!raf) raf = requestAnimationFrame(step)
     }
     const release = () => {
       pinned = false
@@ -185,6 +194,6 @@ export function useStickToBottom<T extends HTMLElement>() {
       ro.disconnect()
       mo.disconnect()
     }
-  }, [el])
+  }, [el, key, ready])
   return { ref, follow: () => api.current.follow(), atBottom }
 }

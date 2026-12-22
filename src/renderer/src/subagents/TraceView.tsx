@@ -47,7 +47,7 @@ export function TraceView({ callId }: { callId: string }) {
     </div>
   )
   return (
-    <RunTrace header={header} calm={calmSeq} follow={[sub.blocks, task.state]}>
+    <RunTrace header={header} calm={calmSeq} follow={[sub.blocks, task.state]} ready={!!loaded}>
       {(ref) => (
         <>
           {sub.blocks.length === 0 && !running && <div class="text-xs text-muted-foreground">No activity was recorded for this task.</div>}

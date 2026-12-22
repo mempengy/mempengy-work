@@ -110,7 +110,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
   const loaded = id ? states.value[id] : undefined
   if (calm.current.seq === null && loaded) calm.current.seq = loaded.status === 'running' && loaded.blocks.length <= 1 ? 0 : loaded.seq // a message just sent in a new chat still animates in
   const calmSeq = calm.current.seq ?? 0
-  const { ref: scroller, follow, atBottom } = useStickToBottom<HTMLDivElement>()
+  const { ref: scroller, follow, atBottom } = useStickToBottom<HTMLDivElement>(id, !id || !!loaded)
   const [threadDraft, setThreadDraft] = useState('')
   const [rewindAsk, setRewindAsk] = useState<{ id: string; idx: number; preview: RewindPreview } | null>(null)
   const draft = id === null ? draftText.value : threadDraft
