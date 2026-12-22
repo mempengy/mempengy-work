@@ -1,0 +1,76 @@
+/** The chats and projects there are, and which of them is open. Most of the other files here build on this one; it needs only the settings. */
+import { signal } from '@preact/signals'
+import type { PermissionMode, ThreadMode } from '../../../shared/events'
+import type { ThreadRow, WorkspaceTree } from '../../../shared/ipc'
+import { api } from '../api'
+import { store } from '@/lib/store'
+import { settings } from './settings'
+
+export const threads = signal<ThreadRow[]>([])
+export const activeId = signal<string | null>(null)
+export const workspaceTree = signal<WorkspaceTree>({ workspaces: [], projects: [] })
+export const activeWorkspaceId = signal<string | null>(store.get('pengy.activeWorkspaceId'))
+export const activeProjectId = signal<string | null>(null)
+
+/** The app-wide mode. Work and code each have their own chats and projects; workspaces are shared. */
+export const appMode = signal<ThreadMode>(store.get('pengy.appMode') === 'code' ? 'code' : 'work')
+
+/** Everything the app has, in every mode; `threads` and `workspaceTree` show only the current mode's. */
+export let rawThreads: ThreadRow[] = []
+
+export let rawTree: WorkspaceTree = { workspaces: [], projects: [] }
+export const collapsedProjects = signal<Record<string, boolean>>(store.json('pengy.collapsedProjects', {}))
+
+/** Remember which chat is open across reloads; an empty value means a new-chat draft. */
+export function setActiveThread(id: string | null) {
+  activeId.value = id
+  store.set('pengy.activeThreadId', id ?? '') // empty = the app closed on a new-chat draft
+}
+
+export function setActiveWorkspace(id: string | null) {
+  activeWorkspaceId.value = id
+  store.set('pengy.activeWorkspaceId', id)
+}
+
+export function toggleProjectCollapsed(id: string) {
+  const next = { ...collapsedProjects.value, [id]: !collapsedProjects.value[id] }
+  collapsedProjects.value = next
+  store.set('pengy.collapsedProjects', JSON.stringify(next))
+}
+
+export const projectById = (id: string | null | undefined) => (id ? workspaceTree.value.projects.find((p) => p.id === id) : undefined)
+
+export const activeThread = () => threads.value.find((t) => t.id === activeId.value)
+
+/** The mode in force for the open chat; on the new-chat page, the default a new chat starts with. */
+export const effectivePermission = (): PermissionMode => activeThread()?.permission ?? settings.value?.permissionMode ?? 'ask'
+
+/** Shows the current mode's chats and projects. */
+function applyMode() {
+  threads.value = rawThreads.filter((t) => t.mode === appMode.value)
+  workspaceTree.value = { workspaces: rawTree.workspaces, projects: rawTree.projects.filter((p) => p.mode === appMode.value) }
+}
+
+export function showTree(full: WorkspaceTree) {
+  rawTree = full
+  applyMode()
+}
+
+export async function refreshThreads() {
+  rawThreads = await api.threads.list()
+  applyMode()
+}
+
+export function setAppModeSilently(mode: ThreadMode) {
+  appMode.value = mode
+  store.set('pengy.appMode', mode)
+  applyMode()
+}
+
+export const baseName = (p: string | null) => (p ? p.split(/[\\/]/).filter(Boolean).pop() ?? p : null)
+
+/** A file's path as people read it: an added folder's files start with that folder's name, not its full location. */
+export const shortPath = (path: string) => {
+  const folder = workspaceTree.value.projects.flatMap((p) => p.extraFolders).find((f) => path === f || path.startsWith(f + '/'))
+  return folder ? baseName(folder) + path.slice(folder.length) : path
+}

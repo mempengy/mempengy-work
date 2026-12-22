@@ -1,36 +1,22 @@
-import { BlockNoteSchema, defaultBlockSpecs, defaultInlineContentSpecs } from '@blocknote/core'
-import { Plugin, PluginKey } from 'prosemirror-state'
-import { Decoration, DecorationSet } from 'prosemirror-view'
-import { createReactBlockSpec, FormattingToolbarController, useCreateBlockNote } from '@blocknote/react'
+import { FormattingToolbarController, useCreateBlockNote } from '@blocknote/react'
 import { BlockNoteView } from '@blocknote/shadcn'
 import '@blocknote/shadcn/style.css'
-import { signal } from '@preact/signals'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { actorColor, actorName, activeId } from '@/state'
 import type { Actor } from '../../../shared/actor'
 import { markSeen } from '@/docs'
 import { draft, stateOf } from '@/agent'
-import { PENDING, fillSection, pendingCount } from '../../../shared/outline'
-import { diffBlocks } from '../../../shared/block-merge'
+import { fillSection, pendingCount } from '../../../shared/outline'
 import { Sparkles } from 'lucide-preact'
 import { MARK_MS } from './office/types'
-import { flowLinkMarker, parseFlowLink } from '../../../shared/flow'
 import { cn } from '@/lib/utils'
 import { ArtifactMeta } from './ArtifactMeta'
 import { DocFormatBar, FileToolbar } from './DocFormatBar'
 import { DocOutline, type Heading } from './DocOutline'
 import { DocSideMenu } from './DocSideMenu'
-import { ArtifactLinkContent, ArtifactMentions } from './doc-artifact-links'
-import { CHIP, chipMarker, chipsToMarkers, mapContent, markersToChips } from '../../../shared/doc-chips'
-import { escapeMarkerPipes } from '../../../shared/inline-artifact-links'
+import { ArtifactMentions } from './doc-artifact-links'
 import { CommentsLayer, CommentsPanel, currentDoc, loadComments } from './doc-comments'
-import { MermaidDiagram } from './MermaidDiagram'
 import { artifactTick, currentArtifactFlush, flushArtifact, historyOpen, outlineHidden, outlineListed, outlineOpen, outlineRail, setArtifactFlush } from './editor-state'
-import { FlowLinkCard } from './FlowLinkCard'
-import { A2UILinkCard } from './A2UILinkCard'
-import { HtmlLinkCard } from './HtmlLinkCard'
-import { a2uiLinkMarker, parseA2UILink } from '../../../shared/a2ui'
-import { htmlLinkMarker, parseHtmlLink } from '../../../shared/html'
 import type { Artifact, ArtifactVersion } from '../../../shared/ipc'
 import { api } from '@/api'
 import { useAnimatedPresence } from './ui/motion'
@@ -38,243 +24,11 @@ import { useDismiss } from './ui/use-dismiss'
 import { ClaimNote } from '../huddle/components/ClaimNote'
 import { ClaimGlow } from '../huddle/components/ClaimGlow'
 import { ActorMark } from '../huddle/components/huddle-messages'
+import { fadeWords } from './doc-editor/fade'
+import { applyMarkdown, toMarkdown, type Changed } from './doc-editor/markdown'
+import { findByline, findHeadings, findMarks, findSpots, type Mark, type Spot } from './doc-editor/positions'
+import { editorDark, schema } from './doc-editor/schema'
 import { copy } from '../../../themes/active'
-
-const editorDark = signal(false)
-
-// Custom block: a bar chart the agent can insert (data is a JSON string prop).
-const PriceChart = createReactBlockSpec(
-  {
-    type: 'priceChart',
-    propSchema: { title: { default: copy.editor.doc.chart }, data: { default: '[]' } },
-    content: 'none'
-  },
-  {
-    render: (props) => {
-      const rows: [string, number][] = JSON.parse(props.block.props.data)
-      const max = Math.max(...rows.map((r) => r[1]), 1)
-      return (
-        <div class="my-1 w-full rounded-lg border bg-card p-4" contentEditable={false}>
-          <div class="mb-3 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-            {props.block.props.title}
-          </div>
-          <div class="space-y-2.5">
-            {rows.map(([name, v], i) => (
-              <div key={name} class="flex items-center gap-3">
-                <span class="w-14 text-xs text-muted-foreground">{name}</span>
-                <div class="h-5 flex-1 overflow-hidden rounded-sm bg-muted">
-                  <div
-                    class="h-full origin-left rounded-sm bg-primary/80"
-                    style={{ width: `${(v / (max * 1.25)) * 100}%`, animation: `grow-x 0.9s ${300 + i * 150}ms var(--ease) both` }}
-                  />
-                </div>
-                <span class="w-8 text-right font-mono text-xs">${v}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )
-    }
-  }
-)
-
-// Custom block: fenced ```mermaid code block rendered inline, round-tripped back to ```mermaid on save.
-const MermaidBlock = createReactBlockSpec(
-  {
-    type: 'mermaid',
-    propSchema: { code: { default: '' } },
-    content: 'none'
-  },
-  {
-    render: (props) => <MermaidDiagram code={props.block.props.code} dark={editorDark.value} />
-  }
-)
-
-// Custom block: clickable link card to a separate interactive flow artifact (`[[flow:<id>|<title>]]`).
-const FlowLinkBlock = createReactBlockSpec(
-  {
-    type: 'flowLink',
-    propSchema: { flowId: { default: '' }, title: { default: '' } },
-    content: 'none'
-  },
-  {
-    render: (props) => <FlowLinkCard flowId={Number(props.block.props.flowId)} title={props.block.props.title} />
-  }
-)
-
-// Custom block: clickable link card to a separate A2UI artifact (`[[a2ui:<id>|<title>]]`).
-const A2UILinkBlock = createReactBlockSpec(
-  {
-    type: 'a2uiLink',
-    propSchema: { a2uiId: { default: '' }, title: { default: '' } },
-    content: 'none'
-  },
-  {
-    render: (props) => <A2UILinkCard a2uiId={Number(props.block.props.a2uiId)} title={props.block.props.title} />
-  }
-)
-
-// Custom block: clickable link card to a separate HTML mockup artifact (`[[html:<id>|<title>]]`).
-const HtmlLinkBlock = createReactBlockSpec(
-  {
-    type: 'htmlLink',
-    propSchema: { htmlId: { default: '' }, title: { default: '' } },
-    content: 'none'
-  },
-  {
-    render: (props) => <HtmlLinkCard htmlId={Number(props.block.props.htmlId)} title={props.block.props.title} />
-  }
-)
-
-const schema = BlockNoteSchema.create({
-  blockSpecs: { ...defaultBlockSpecs, priceChart: PriceChart(), mermaid: MermaidBlock(), flowLink: FlowLinkBlock(), a2uiLink: A2UILinkBlock(), htmlLink: HtmlLinkBlock() },
-  inlineContentSpecs: { ...defaultInlineContentSpecs, [CHIP]: ArtifactLinkContent }
-})
-
-const sig = (b: any): string => JSON.stringify([b.type, b.props, b.content, (b.children ?? []).map(sig)])
-
-/** A block that just changed, and how much of its text was already there (that part is not faded again). */
-interface Changed {
-  id: string
-  from: number
-  plain: boolean // flowing text we can fade word by word; tables, code and the like are not
-}
-
-const textOf = (b: any): string | null => (Array.isArray(b?.content) ? b.content.map((c: any) => (typeof c.text === 'string' ? c.text : c.type === CHIP ? chipMarker(c) : c.content ? textOf({ content: c.content }) : '')).join('') : null)
-
-/** Convert markdown-parsed blocks so ```mermaid, [[flow:...]], [[a2ui:...]], and [[html:...]] render as custom blocks. */
-function blocksIn(blocks: any[]): any[] {
-  return blocks.map((b) => {
-    const children = Array.isArray(b.children) && b.children.length ? blocksIn(b.children) : b.children
-    if (b.type === 'codeBlock') {
-      const lang = String(b.props?.language ?? '').toLowerCase()
-      if (lang === 'mermaid') return { type: 'mermaid', props: { code: textOf(b) ?? '' }, children }
-    }
-    if (b.type === 'paragraph') {
-      const txt = textOf(b) ?? ''
-      const flowLink = parseFlowLink(txt)
-      if (flowLink) return { type: 'flowLink', props: { flowId: String(flowLink.id), title: flowLink.title }, children }
-      const a2uiLink = parseA2UILink(txt)
-      if (a2uiLink) return { type: 'a2uiLink', props: { a2uiId: String(a2uiLink.id), title: a2uiLink.title }, children }
-      const htmlLink = parseHtmlLink(txt)
-      if (htmlLink) return { type: 'htmlLink', props: { htmlId: String(htmlLink.id), title: htmlLink.title }, children }
-    }
-    const content = b.type === 'codeBlock' ? b.content : mapContent(b.content, markersToChips)
-    return { ...b, content, children }
-  })
-}
-
-/** Convert custom blocks back to standard blocks so blocksToMarkdownLossy preserves them losslessly. */
-function blocksOut(blocks: any[]): any[] {
-  return blocks.map((b) => {
-    const children = Array.isArray(b.children) && b.children.length ? blocksOut(b.children) : b.children
-    if (b.type === 'mermaid') {
-      return { type: 'codeBlock', props: { language: 'mermaid' }, content: [{ type: 'text', text: String(b.props?.code ?? ''), styles: {} }], children }
-    }
-    if (b.type === 'flowLink') {
-      const id = Number(b.props?.flowId)
-      const text = id > 0 ? flowLinkMarker(id, b.props?.title) : ''
-      return { type: 'paragraph', content: [{ type: 'text', text, styles: {} }], children }
-    }
-    if (b.type === 'a2uiLink') {
-      const id = Number(b.props?.a2uiId)
-      const text = id > 0 ? a2uiLinkMarker(id, b.props?.title) : ''
-      return { type: 'paragraph', content: [{ type: 'text', text, styles: {} }], children }
-    }
-    if (b.type === 'htmlLink') {
-      const id = Number(b.props?.htmlId)
-      const text = id > 0 ? htmlLinkMarker(id, b.props?.title) : ''
-      return { type: 'paragraph', content: [{ type: 'text', text, styles: {} }], children }
-    }
-    return { ...b, content: mapContent(b.content, chipsToMarkers), children }
-  })
-}
-
-const readMarkdown = async (editor: { tryParseMarkdownToBlocks(md: string): unknown }, md: string) => blocksIn((await editor.tryParseMarkdownToBlocks(escapeMarkerPipes(md))) as Parameters<typeof blocksIn>[0])
-
-const toMarkdown = (editor: any): Promise<string> => editor.blocksToMarkdownLossy(blocksOut(editor.document))
-
-const emptyLine = (b: { type: string; children?: unknown[] }) => b.type === 'paragraph' && !textOf(b) && !b.children?.length
-
-/**
- * Bring the editor to new markdown by replacing only the blocks that changed, so the cursor, selection and
- * scroll stay where they are while the agent writes. Returns the blocks that changed, or null when `stale` says
- * the editor moved on while the markdown was being read (a newer version arrived, or the user typed).
- */
-async function applyMarkdown(editor: any, md: string, stale: () => Promise<boolean>): Promise<Changed[] | null> {
-  const next = await readMarkdown(editor, md)
-  if (await stale()) return null
-  const cur: any[] = editor.document
-  // Markdown has no empty lines to keep, so the ones in the editor (where the user is about to type) are left alone.
-  const hunks = diffBlocks(cur, next, (x, y) => sig(x) === sig(y)).filter((h) => h.insert.length || !cur.slice(h.from, h.to).every(emptyLine))
-  const changed: Changed[] = []
-  // Last first, so the positions of the earlier runs still hold.
-  for (const h of hunks.reverse()) {
-    const old = cur.slice(h.from, h.to)
-    let added: { id: string }[] = []
-    if (old.length && h.insert.length) added = editor.replaceBlocks(old, h.insert).insertedBlocks
-    else if (h.insert.length) added = editor.insertBlocks(h.insert, cur[h.from - 1] ?? cur[0], h.from ? 'after' : 'before')
-    else editor.removeBlocks(old)
-    changed.unshift(...added.map((blk, i): Changed => {
-      const now = textOf(h.insert[i])
-      const was = textOf(old[i])
-      return { id: blk.id, plain: now !== null, from: now !== null && was && now.startsWith(was) && h.insert[i].type === old[i].type ? was.length : 0 }
-    }))
-  }
-  return changed
-}
-
-// New words fade in like the chat's streamed text. The fade is a ProseMirror decoration, so the editor owns the DOM it lives in.
-const fadeKey = new PluginKey<DecorationSet>('fade')
-const fadePlugin = new Plugin<DecorationSet>({
-  key: fadeKey,
-  state: {
-    init: () => DecorationSet.empty,
-    apply: (tr, set) => (tr.getMeta(fadeKey) as DecorationSet | undefined) ?? set.map(tr.mapping, tr.doc)
-  },
-  props: { decorations: (state) => fadeKey.getState(state) }
-})
-
-/** Fade in the words of `changed` blocks that were not already on screen. */
-function fadeWords(editor: any, changed: Changed[]) {
-  const view = editor.prosemirrorView
-  if (!view) return
-  if (!view.state.plugins.includes(fadePlugin)) view.updateState(view.state.reconfigure({ plugins: [...view.state.plugins, fadePlugin] }))
-  const want = new Map(changed.filter((c) => c.plain).map((c) => [c.id, c.from]))
-  const decos: Decoration[] = []
-  view.state.doc.descendants((node: any, pos: number) => {
-    if (node.type.name !== 'blockContainer') return true
-    const from = want.get(node.attrs.id)
-    if (from === undefined) return false
-    const content = node.firstChild
-    if (!content || !content.isTextblock) return false
-    const start = pos + 2 // inside the container, inside its text block
-    const text: string = content.textContent
-    if (text.length !== content.content.size) return false // inline nodes in the way: skip rather than mis-place
-    for (const m of text.slice(from).matchAll(/\S+/g)) decos.push(Decoration.inline(start + from + m.index!, start + from + m.index! + m[0].length, { class: 'tok-in' }))
-    return false
-  })
-  view.dispatch(view.state.tr.setMeta(fadeKey, DecorationSet.create(view.state.doc, decos)).setMeta('addToHistory', false))
-}
-
-interface Mark { top: number; left: number; width: number; height: number; intent: string }
-
-/** Where a block the agent changed is, and whether it starts a run of them (which carries the name). */
-interface Spot { id: string; top: number; left: number; width: number; height: number; first: boolean }
-
-function findSpots(root: HTMLElement | null, ids: Iterable<string>): Spot[] {
-  if (!root) return []
-  const base = root.getBoundingClientRect()
-  const out: Spot[] = []
-  for (const id of ids) {
-    const el = root.querySelector<HTMLElement>(`[data-id="${id}"]`)
-    if (!el) continue
-    const r = el.getBoundingClientRect()
-    out.push({ id, top: Math.round(r.top - base.top), left: Math.round(r.left - base.left), width: Math.round(r.width), height: Math.round(r.height), first: true })
-  }
-  out.sort((a, b) => a.top - b.top)
-  return out.map((s, i) => ({ ...s, first: i === 0 || s.top - (out[i - 1].top + out[i - 1].height) > 8 }))
-}
 
 /** What the editor and the store last agreed on, for the document on screen. */
 interface Synced {
@@ -289,51 +43,10 @@ interface Synced {
 
 const synced = (): Synced => ({ text: '', stored: '', version: 0, saving: Promise.resolve() })
 
-/**
- * Where the pending-section markers are on screen. Read only: the editor's own DOM is never touched, because
- * ProseMirror rebuilds nodes whose attributes it did not set, which would loop with anything that writes there.
- */
-function findMarks(root: HTMLElement | null): Mark[] {
-  if (!root) return []
-  const only = new RegExp(`^${PENDING.source}$`)
-  const base = root.getBoundingClientRect()
-  const out: Mark[] = []
-  for (const el of root.querySelectorAll<HTMLElement>('.bn-inline-content')) {
-    const m = (el.textContent ?? '').trim().match(only)
-    if (!m) continue
-    const r = el.getBoundingClientRect()
-    out.push({ top: Math.round(r.top - base.top), left: Math.round(r.left - base.left), width: Math.round(el.closest('.bn-block-content')?.getBoundingClientRect().width ?? r.width), height: Math.max(28, Math.round(r.height)), intent: m[1] || copy.editor.doc.toBeWritten })
-  }
-  return out
-}
-
 const ago = (t: number) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 
 /** The pane width from which the list of headings stays beside the text. */
 const RAIL_FROM = 900
-
-/** The headings on screen, without the document's title. */
-function findHeadings(root: HTMLElement | null): Heading[] {
-  const all = [...(root?.querySelectorAll<HTMLElement>(".bn-block-content[data-content-type='heading']") ?? [])]
-  const first = root?.querySelector('.bn-block-content')
-  return all.flatMap((el) => {
-    const level = Number(el.dataset.level ?? 1)
-    const id = el.closest<HTMLElement>('[data-id]')?.dataset.id
-    const text = el.textContent?.trim()
-    return id && text && !(el === first && level === 1) ? [{ id, level, text }] : []
-  })
-}
-
-/** Where the line about the author goes: under the title, or null when the document does not start with one. */
-function findByline(root: HTMLElement | null): { top: number; left: number; width: number } | null {
-  const title = root?.querySelector<HTMLElement>(".bn-editor > .bn-block-group > .bn-block-outer:first-child > .bn-block > .bn-block-content[data-content-type='heading']:not([data-level='2']):not([data-level='3'])")
-  const text = title?.querySelector<HTMLElement>('.bn-inline-content')
-  if (!root || !title || !text) return null
-  const base = root.getBoundingClientRect()
-  const box = title.getBoundingClientRect()
-  const r = text.getBoundingClientRect()
-  return { top: Math.round(box.bottom - base.top) + 2, left: Math.round(r.left - base.left), width: Math.round(r.width) }
-}
 
 /** Shows one document, the one in the active tab. Switching tabs swaps the content; unsaved typing is saved first. */
 export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }) {

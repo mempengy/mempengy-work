@@ -1,0 +1,21 @@
+import type { Actor } from '../actor'
+
+export type ArtifactKind = 'doc' | 'flow' | 'a2ui' | 'html' | 'office'
+
+/** What the user can start from the pane: a Markdown document, or a Word, Excel or PowerPoint file. */
+export type NewArtifact = 'doc' | OfficeFormat
+
+/** The file types an `office` artifact can hold. */
+export type OfficeFormat = 'xlsx' | 'pptx'
+
+/** Who an artifact is by and when it was made and last changed. The names are those saved for huddle members. */
+export interface Authorship { createdAt: number | null; author: Actor | null; authorName?: string; editor: Actor; editorName?: string }
+
+/** `markdown` is the document's text; for an `office` artifact it is a plain-text rendering of the file (the file itself comes from `artifacts:getBytes`). */
+export interface Artifact extends Authorship { id: number; kind: ArtifactKind; title: string; markdown: string; version: number; updatedAt: number; /** Who made the current text. */ actor: Actor; /** Set on `office` artifacts. */ format?: OfficeFormat }
+
+export type ArtifactSummary = Pick<Artifact, 'id' | 'kind' | 'title' | 'version' | 'updatedAt' | 'format'> & Partial<Pick<Artifact, 'actor'> & Authorship> & { /** Sections still marked pending (outline-first writing). */ pending: number }
+
+export interface ArtifactVersion { id: number; version: number; title: string; at: number; /** Who made the text this version holds. */ actor: Actor }
+
+export interface Comment { id: number; docId: number; parentId: number | null; quote: string; body: string; author: Actor; resolved: boolean; createdAt: number }

@@ -1,4 +1,5 @@
 // A stand-in for the Electron backend, so the UI runs in a plain browser tab (design work, previews). Never loaded inside Electron.
+import { PRESET_HATS } from '../../../shared/huddle/hats'
 import { mergeMarkdown } from '../../../shared/block-merge'
 import { blankDoc } from '../../../shared/blank-doc'
 import { FIXTURE_BLANK_PPTX, FIXTURE_XLSX } from './fixture-xlsx'
@@ -403,6 +404,10 @@ export async function fake(ch: Channel, args: unknown[]): Promise<any> {
     case 'threads:load': return [...(fakeItems[args[0] as string] ?? [])]
     case 'threads:export': return null
     case 'huddle:get': return null
+    case 'huddle:focus': return null
+    case 'huddle:replying': return []
+    case 'hats:list': return PRESET_HATS
+    case 'teams:list': return []
     case 'huddle:names': return { m1: 'Critic', m2: 'CFO' }
     case 'chat:attach': return []
     case 'chat:snapshot': return fakeSnapshot(args[0] as string)

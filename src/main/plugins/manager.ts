@@ -1,19 +1,20 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { Changed } from './changes'
+import { Changed } from '../changes'
 import { execFile } from 'node:child_process'
-import { cpSync, createWriteStream, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, join, relative, resolve, sep } from 'node:path'
-import { Readable } from 'node:stream'
-import type { ReadableStream as NodeWebStream } from 'node:stream/web'
-import { pipeline } from 'node:stream/promises'
+import { basename, join, relative, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { parseSkillMetadata } from 'deepagents'
-import type { CatalogPlugin, InstalledPlugin, MarketplaceInfo, PluginPreview, PluginsState } from '../shared/ipc'
-import { parseMcpConfig, type McpServerConfig } from './agent/mcp'
-import { readJson, writeJson } from './json-file'
-import { isRecord, str } from '../shared/guards'
-import { copy, theme } from '../themes/active'
+import type { CatalogPlugin, InstalledPlugin, MarketplaceInfo, PluginPreview, PluginsState } from '../../shared/ipc'
+import { parseMcpConfig, type McpServerConfig } from '../agent/mcp'
+import { writeJson } from '../json-file'
+import { isRecord, str } from '../../shared/guards'
+import { copy } from '../../themes/active'
+import { expand, inside, measure, readOptionalJson, removeLinks } from './files'
+import { realNet, type Net } from './net'
+import type { InstalledRecord, MarketplaceRecord, PluginSkill, StateFile } from './records'
+import { githubRepo, REPO, resolveSource } from './sources'
 
 const run = promisify(execFile)
 
@@ -24,164 +25,6 @@ const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
 const MAX_MARKETPLACE = 120 * 1024 * 1024
 const MAX_PLUGIN = 60 * 1024 * 1024
 const MAX_FILES = 8000
-
-// --- network, replaceable in tests ---
-export interface Net {
-  text(url: string, maxBytes: number): Promise<string>
-  download(url: string, dest: string, maxBytes: number): Promise<void>
-}
-
-async function get(url: string): Promise<Response> {
-  const r = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(90_000), headers: { 'user-agent': theme.brand.shortName } })
-  if (!r.ok) throw new Error(copy.system.plugins.answered(new URL(url).host, r.status))
-  return r
-}
-
-/** Reads a body up to a limit; anything larger is refused rather than stored. */
-async function limited(r: Response, max: number): Promise<NodeWebStream<Uint8Array>> {
-  const len = Number(r.headers.get('content-length') ?? 0)
-  if (len > max) throw new Error(copy.system.plugins.tooLargeDownload)
-  if (!r.body) throw new Error(copy.system.plugins.empty)
-  let seen = 0
-  return r.body.pipeThrough(
-    new TransformStream({
-      transform(chunk, ctl) {
-        seen += chunk.byteLength
-        if (seen > max) ctl.error(new Error(copy.system.plugins.tooLargeDownload))
-        else ctl.enqueue(chunk)
-      }
-    })
-  ) as unknown as NodeWebStream<Uint8Array> // the same stream; Node's types are the ones that know it can be iterated and piped
-}
-
-export const realNet: Net = {
-  async text(url, max) {
-    const r = await get(url)
-    const chunks: Uint8Array[] = []
-    for await (const c of await limited(r, max)) chunks.push(c)
-    return Buffer.concat(chunks).toString('utf8')
-  },
-  async download(url, dest, max) {
-    const r = await get(url)
-    await pipeline(Readable.fromWeb(await limited(r, max)), createWriteStream(dest))
-  }
-}
-
-// --- sources ---
-export type Resolved = { kind: 'relative'; path: string } | { kind: 'github'; repo: string; ref?: string; sha?: string; subdir?: string } | { kind: 'unsupported'; reason: string }
-
-const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
-
-function githubRepo(url: string): string | null {
-  try {
-    const u = new URL(url)
-    if (u.protocol !== 'https:' || u.hostname !== 'github.com') return null
-    const m = /^\/([^/]+)\/([^/]+?)(?:\.git)?\/?$/.exec(u.pathname)
-    return m && REPO.test(`${m[1]}/${m[2]}`) ? `${m[1]}/${m[2]}` : null
-  } catch {
-    return null
-  }
-}
-
-/** The ways a marketplace entry can say where its plugin lives. Only GitHub and in-repo paths are supported. */
-export function resolveSource(s: unknown): Resolved {
-  const unrecognised: Resolved = { kind: 'unsupported', reason: copy.system.plugins.unrecognised }
-  if (typeof s === 'string') return s.startsWith('./') || s === '.' ? { kind: 'relative', path: s } : unrecognised
-  if (!isRecord(s)) return unrecognised
-  const type = s.source
-  const ref = str(s.ref)
-  const sha = typeof s.sha === 'string' && /^[0-9a-f]{7,40}$/i.test(s.sha) ? s.sha : undefined
-  if (type === 'github' && typeof s.repo === 'string' && REPO.test(s.repo)) return { kind: 'github', repo: s.repo, ref, sha }
-  if (type === 'url' || type === 'git-subdir') {
-    const repo = typeof s.url === 'string' ? githubRepo(s.url) : null
-    if (!repo) return { kind: 'unsupported', reason: copy.system.plugins.outsideGithub }
-    return { kind: 'github', repo, ref, sha, subdir: type === 'git-subdir' ? str(s.path) : undefined }
-  }
-  if (type === 'command') return { kind: 'unsupported', reason: copy.system.plugins.byCommand }
-  return unrecognised
-}
-
-// --- files ---
-function removeLinks(dir: string) {
-  for (const e of readdirSync(dir, { withFileTypes: true })) {
-    const p = join(dir, e.name)
-    if (e.isSymbolicLink()) rmSync(p, { force: true })
-    else if (e.isDirectory()) removeLinks(p)
-  }
-}
-
-function measure(dir: string): { bytes: number; files: number } {
-  let bytes = 0
-  let files = 0
-  for (const e of readdirSync(dir, { withFileTypes: true })) {
-    const p = join(dir, e.name)
-    if (e.isSymbolicLink()) throw new Error(copy.system.plugins.hasLink)
-    if (e.isDirectory()) {
-      const m = measure(p)
-      bytes += m.bytes
-      files += m.files
-    } else {
-      bytes += statSync(p).size
-      files++
-    }
-  }
-  return { bytes, files }
-}
-
-const inside = (root: string, p: string) => {
-  const r = relative(resolve(root), resolve(p))
-  return r === '' || (!r.startsWith('..') && !r.startsWith(sep) && !/^[A-Za-z]:/.test(r))
-}
-
-const readOptionalJson = (f: string): any => readJson<any>(f, undefined)
-
-/** `${VAR}` and `${VAR:-default}` from the environment; `${…PLUGIN_ROOT}` is the plugin's own folder. */
-function expand(v: string, root: string, missing: Set<string>): string {
-  return v.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}/g, (_m, name: string, dflt?: string) => {
-    if (name === 'CLAUDE_PLUGIN_ROOT' || name === 'PENGY_PLUGIN_ROOT') return root
-    const e = process.env[name]
-    if (e !== undefined && e !== '') return e
-    if (dflt !== undefined) return dflt
-    missing.add(name)
-    return ''
-  })
-}
-
-// --- model ---
-interface MarketplaceRecord {
-  name: string
-  source: { type: 'github'; repo: string } | { type: 'url'; url: string }
-  addedAt: number
-  updatedAt: number
-}
-interface InstalledRecord {
-  key: string
-  name: string
-  marketplace: string
-  folder: string
-  version?: string
-  sha?: string
-  enabled: boolean
-  installedAt: number
-  description?: string
-  author?: string
-  displayName?: string
-  skills: string[] // skill folders, relative to the plugin
-}
-interface StateFile {
-  marketplaces: MarketplaceRecord[]
-  installed: InstalledRecord[]
-}
-
-export interface PluginSkill {
-  folder: string // the plugin's folder under installed/
-  plugin: string
-  dir: string // skill folder name
-  rel: string // path to the skill folder inside the plugin
-  file: string // absolute path to SKILL.md
-  name: string
-  description: string
-}
 
 const authorOf = (a: unknown): string | undefined => (typeof a === 'string' ? a : isRecord(a) ? str(a.name) : undefined)
 

@@ -85,7 +85,7 @@ Anything a feature throws is logged and skipped.
 
 ### IPC
 
-Declare the types once; no change to `src/shared/ipc.ts` or the preload.
+Declare the types once; no change to `src/shared/ipc/` or the preload.
 
 ```ts
 // shared.ts

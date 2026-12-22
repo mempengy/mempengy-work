@@ -107,3 +107,16 @@ test('a capitalized file exports the component it is named after', () => {
   })
   assert.deepEqual(misnamed, [])
 })
+
+test('the window state files do not import each other in a circle', () => {
+  const state = files('src/renderer/src/state')
+  const next = (f: string) => importsOf(f).filter((i) => i.startsWith('./')).map((i) => join('src/renderer/src/state', `${i.slice(2)}.ts`))
+  const circles: string[] = []
+  const walk = (f: string, path: string[]) => {
+    if (path.includes(f)) return void circles.push([...path, f].join(' -> '))
+    for (const n of next(f)) walk(n, [...path, f])
+  }
+  for (const f of state) walk(f, [])
+  assert.ok(state.some((f) => next(f).length > 1), 'the imports were found')
+  assert.deepEqual(circles, [])
+})
