@@ -5,13 +5,15 @@ import { api } from '../../api'
 import { sendThreadMessage } from '../../agent'
 import { huddle } from '../state'
 import { colorOf } from '../hat-colors'
-import { materializeDraftThread, notice, personaName, selectThread } from '../../state'
+import { materializeDraftThread, notice, personaName, selectThread, settings } from '../../state'
 import { ipcErrorMessage } from '@/lib/errors'
 import { Button } from '../../components/ui/button'
 import { Modal } from '../../components/ui/dialog'
 import { Input } from '../../components/ui/input'
 import { Checkbox } from '../../components/ui/checkbox'
 import { MemberAvatar } from './MemberAvatar'
+
+const budgetLabel = (n: number) => (n >= 1_000_000 ? `${+(n / 1_000_000).toFixed(1)}M` : `${Math.round(n / 1000)}k`)
 
 export interface HuddleDialogStart {
   goal?: string
@@ -152,7 +154,7 @@ export function HuddleDialog({ open, threadId, start, onClose }: { open: boolean
       )}
       <div class="mt-4 flex items-center gap-2">
         <span class="mr-auto text-xs text-muted-foreground">
-          {total} member{total === 1 ? '' : 's'} · about {cost}× a normal reply · stops at {Math.round(DEFAULT_BUDGET_TOKENS / 1000)}k tokens
+          {total} member{total === 1 ? '' : 's'} · about {cost}× a normal reply · stops at {budgetLabel(settings.value?.huddleBudget ?? DEFAULT_BUDGET_TOKENS)} tokens
         </span>
         <Button variant="ghost" onClick={onClose}>Cancel</Button>
         <Button disabled={!canStart || busy} onClick={() => void submit()}>{current ? 'Add to huddle' : 'Start huddle'}</Button>

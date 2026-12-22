@@ -1,0 +1,1 @@
+ALTER TABLE `threads` ADD `huddle` integer DEFAULT false NOT NULL;

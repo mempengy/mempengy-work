@@ -39,6 +39,8 @@ let rawTree: WorkspaceTree = { workspaces: [], projects: [] }
 export const draftProjectId = signal<string | null>(store.get('pengy.draftProjectId'))
 /** Plan mode chosen on the new-chat page, before the chat exists; it is applied when the chat is created. */
 export const draftPlan = signal(false)
+/** Huddle mode chosen on the new-chat page, applied when the first message creates the chat. */
+export const draftHuddle = signal(false)
 /** A folder chosen for a code chat that does not have a project yet. */
 export const draftFolderPath = signal<string | null>(store.get('pengy.draftFolderPath'))
 export const collapsedProjects = signal<Record<string, boolean>>(store.json('pengy.collapsedProjects', {}))
@@ -83,6 +85,11 @@ export const activeThread = () => threads.value.find((t) => t.id === activeId.va
 /** Turns plan mode on or off for a chat. The list refreshes so the toggle shows it. */
 export async function setPlanMode(id: string, on: boolean) {
   await guarded(api.threads.setPlan(id, on))
+  await refreshThreads()
+}
+/** Turns huddle mode on or off for a chat: the agent starts a huddle for the request. */
+export async function setHuddleMode(id: string, on: boolean) {
+  await guarded(api.threads.setHuddleMode(id, on))
   await refreshThreads()
 }
 /** Sets what the agent may do without asking in one chat. Applies from the next message. */
@@ -284,6 +291,10 @@ export async function materializeDraftThread(): Promise<ThreadRow | null> {
   if (draftPlan.value) {
     draftPlan.value = false
     await guarded(api.threads.setPlan(t.id, true))
+  }
+  if (draftHuddle.value) {
+    draftHuddle.value = false
+    await guarded(api.threads.setHuddleMode(t.id, true))
   }
   await refreshThreads()
   setActiveThread(t.id)

@@ -26,6 +26,7 @@ function setup() {
   const parent = threads.create(null, 'm', 'Chat')
   const runs = new FakeRuns()
   const summary = { text: 'Decided: ship.' }
+  const spent = { n: 0 }
   const events: { threadId: string; ev: { type: string; [k: string]: unknown } }[] = []
   const huddles = new HuddleStore(threads.db)
   const service = new HuddleService({
@@ -34,7 +35,7 @@ function setup() {
     artifacts: { list: () => [] },
     comments: { add: () => ({ id: 1 }) as never, reply: () => ({}) as never, resolve: () => undefined, list: () => [] },
     runs,
-    usage: () => 0,
+    usage: () => spent.n,
     personaName: () => 'Pengy',
     summaryOf: () => summary.text,
     emit: (threadId, ev) => events.push({ threadId, ev })
@@ -42,7 +43,7 @@ function setup() {
   const hat = (id: string) => PRESET_HATS.find((h) => h.id === id)!.id
   /** The member thread for a hat, by name. */
   const memberOf = (name: string) => huddles.memberByName(huddles.active(parent.id)!.id, name)!.threadId
-  return { threads, parent, runs, huddles, service, hat, memberOf, summary, events }
+  return { threads, parent, runs, huddles, service, hat, memberOf, summary, events, spent }
 }
 
 test('an ask wakes an idle member with the question, formatted as a message from the asker', () => {
@@ -348,4 +349,20 @@ test('while the huddle is ending, the user can still speak to a member and it an
   runs.starts = []
   service.tell(parent.id, 'Critic', 'What did you mean?')
   assert.ok(runs.starts.some(([t, text]) => t === critic && /What did you mean/.test(text)))
+})
+
+test('a model call is refused once the huddle has used its budget, even mid-run, and the huddle pauses', () => {
+  const { parent, service, hat, memberOf, huddles, spent } = setup()
+  const h = service.start(parent.id, 'Review', [hat('critic'), hat('legal')])
+  const legal = memberOf('Legal')
+  const critic = memberOf('Critic')
+  assert.equal(service.overBudget(legal), false)
+  spent.n = h.budgetTokens
+  assert.equal(service.overBudget(legal), true, 'the call that finds the budget spent is refused')
+  assert.equal(huddles.get(h.id)!.status, 'paused')
+  assert.equal(service.overBudget(critic), true, 'a member still mid-step is refused too')
+  assert.equal(service.overBudget(parent.id), true, 'and so is the facilitator')
+  service.keepGoing(h.id)
+  spent.n = 0
+  assert.equal(service.overBudget(legal), false, 'after Keep going the calls run again')
 })

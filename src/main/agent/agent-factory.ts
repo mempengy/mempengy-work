@@ -27,6 +27,7 @@ import { deferTools, GROUP_NAMES, toolGroupTools, WORK_DEFERRED } from './tool-g
 import { pruneScreenshots } from './screenshots'
 import { RUN_LIMITS } from '../../shared/limits'
 import { runBudget } from './run-budget'
+import { callGate } from './call-gate'
 import { countTokensApproximately } from 'langchain'
 import { diagnosticsMiddleware, type DiagnosticsDeps } from './diagnostics-middleware'
 import { toolImages, type ImageSupport } from './tool-images'
@@ -77,6 +78,8 @@ export interface AgentBlueprint {
   spillDir?: string
   /** Tokens one run may use before it asks whether to go on. Defaults to the chat type's ceiling in `RUN_LIMITS`; none for Work chats. */
   runBudget?: number
+  /** Whether a chat's next model call is refused (a huddle that used its budget). */
+  callRefused?: (threadId: string) => boolean
   /** Where user skills and plugins live, for the routes the agent reads them through. */
   userSkillsDir?: string
   pluginsDir?: string
@@ -187,6 +190,8 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
       ...(mode === 'code' ? [runNotes()] : []),
       // The same call giving the same result again and again, with nothing changed: a note, then a refusal.
       ...[loopGuard(mode, tuning.loop)],
+      // A huddle that used its budget makes no more calls, wherever its runs are.
+      ...(b.callRefused ? [callGate(b.callRefused)] : []),
       // A long run asks before it goes past its token ceiling.
       ...(ceiling ? [runBudget(ceiling)] : []),
       // Messages the user sent mid-run join the conversation between steps.

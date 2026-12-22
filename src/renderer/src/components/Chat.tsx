@@ -26,7 +26,7 @@ import { AskPanel } from './chat/ask'
 import { RewindDialog } from './chat/RewindDialog'
 import { GitBadge } from './chat/GitBadge'
 import { WorkersWaiting } from '../workers/WorkersSection'
-import { CHIP, ContextMeter, ForkButton, ModelPicker, PermissionPicker, PlanToggle, ProviderUsageMeter, Setup } from './chat/composer-parts'
+import { CHIP, ContextMeter, ForkButton, HuddleToggle, ModelPicker, PermissionPicker, PlanToggle, ProviderUsageMeter, Setup } from './chat/composer-parts'
 import { MempengyMark } from './MempengyMark'
 import { HuddleRoster } from '../huddle/components/HuddleRoster'
 import { HuddleDrafts, openTrace } from '../huddle/components/HuddleMessages'
@@ -477,13 +477,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
         </Tip>
         <ModelPicker />
         <PermissionPicker />
-        {id && curThread?.mode === 'work' && (
-          <Tip label="Start a huddle: experts join this chat">
-            <Button variant="ghost" size="sm" class="h-7 shrink-0 gap-1.5 px-2 text-xs" aria-label="Huddle" onClick={() => (huddleDialog.value = {})}>
-              Huddle
-            </Button>
-          </Tip>
-        )}
+        <HuddleToggle />
         <PlanToggle />
         <div class="ml-auto flex shrink-0 items-center gap-1.5">
           <ProviderUsageMeter />

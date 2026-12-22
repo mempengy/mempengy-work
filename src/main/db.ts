@@ -23,6 +23,7 @@ const threadRow = {
   model: threads.model,
   mode: threads.mode,
   plan: threads.plan,
+  huddle: threads.huddle,
   permission: threads.permission,
   updatedAt: threads.updatedAt
 }
@@ -150,7 +151,7 @@ export class ThreadStore {
     const now = Date.now()
     const id = randomUUID()
     this.orm.insert(threads).values({ id, title, workspace, workspaceId, projectId, parentThreadId: parentId, model, mode, permission, createdAt: now, updatedAt: now }).run()
-    return { id, title, workspace, workspaceId, projectId, parentId, model, mode, plan: false, permission, updatedAt: now }
+    return { id, title, workspace, workspaceId, projectId, parentId, model, mode, plan: false, huddle: false, permission, updatedAt: now }
   }
 
   move(id: string, projectId: string | null) {
@@ -164,6 +165,10 @@ export class ThreadStore {
 
   setPlan(id: string, on: boolean) {
     this.orm.update(threads).set({ plan: on }).where(eq(threads.id, id)).run()
+  }
+
+  setHuddleMode(id: string, on: boolean) {
+    this.orm.update(threads).set({ huddle: on }).where(eq(threads.id, id)).run()
   }
 
   setPermission(id: string, permission: PermissionMode) {

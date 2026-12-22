@@ -166,7 +166,7 @@ export function HuddleBanner({ threadId, info }: { threadId: string; info: Huddl
   if (info.status === 'paused' && info.budgetReached) {
     return (
       <Banner>
-        This huddle used its {kTokens(info.budgetTokens)}-token budget.
+        This huddle used its {mTokens(info.budgetTokens)}-token budget.
         <span class="ml-auto flex gap-2">
           <Button size="sm" variant="ghost" class="h-7 rounded-full border" onClick={() => void run(() => api.huddle.keepGoing(threadId))}>Keep going (+200k)</Button>
           <Button size="sm" variant="ghost" class="h-7 rounded-full border" onClick={() => void run(() => api.huddle.end(threadId))}>Stop and summarise</Button>

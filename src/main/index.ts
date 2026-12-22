@@ -254,6 +254,7 @@ app.whenReady().then(async () => {
   // A huddle member's writes are signed by the member; everything else is the persona's.
   const actorOf = (id: string) => (huddles.member(id) ? memberActor(id) : 'persona') as import('../shared/actor').Actor
   const agent = new AgentService({
+    callRefused: (id) => huddleService?.overBudget(id) ?? false,
     resolveModel: (id, variant) => providers.resolveModel(id, variant) as any,
     helperModels: () => settings.public().helperModels,
     tools: () => [...(settings.computerUse ? computer : []), ...shellTools({ sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox, rootOf: rootOfThread }), ...browserTools(() => browser), ...artifactTools(artifacts, comments, (id) => threads?.resourceThreadId(id) ?? id, actorOf, { store: claims, huddleOn: (id) => !!huddles.active(id), changed: (id) => { const h = huddles.active(id); if (h) huddleService?.publish(h.id) } }), ...officeTools(artifacts, (id) => threads?.resourceThreadId(id) ?? id, officeLive, actorOf), ...(huddleService ? huddleTools(huddleService) : []), ...askTools(), ...showTools(shown), ...toolGroupTools(), ...webTools(undefined, undefined, () => ({ provider: settings.searchProvider, apiKey: settings.getSearchKey(settings.searchProvider), searxngUrl: settings.searxngUrl })), ...documentTools(), ...searchTools(searchService), ...lspTools(lspService, searchService), ...instructionTools(), ...editTools(), ...gitTools(), ...gitWriteTools(), ...workerTools({ workers, rootOf: rootOfThread, stop: (id) => runs.stop(id), startChat: (parent, name, wt, task) => startWorker(parent, name, wt, task) }), ...planTools({ isPlanning: (id) => !!threads?.get(id)?.plan, setPlanning: (id, on) => threads?.setPlan(id, on) }), ...checkTools({ sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox, rootOf: rootOfThread }), ...memoryTools(memory), ...jobTools(jobMgr, rootOfThread, { getSandboxSettings: () => settings.sandbox })],
@@ -300,6 +301,7 @@ app.whenReady().then(async () => {
     huddles, threads, artifacts, comments, runs, claims, hatOf,
     usage: (ids, since) => usageStore.spentBy(ids, since),
     personaName: () => settings.profile.personaName,
+    budget: () => settings.huddleBudget,
     summaryOf: (id) => lastSaid.get(id) ?? '',
     emit: (id, ev) => sessions.emit(id, ev)
   })

@@ -200,7 +200,7 @@ export function HuddleMarker({ b, stats }: { b: Extract<Block, { kind: 'huddle_m
             ))}
           </span>
           <span class="min-w-0 flex-1 truncate">{members.map((m) => m.name).join(', ')}</span>
-          {live.budgetTokens > 0 && <span class="shrink-0">{Math.round(live.budgetTokens / 1000)}k token budget</span>}
+          {live.budgetTokens > 0 && <span class="shrink-0">{live.budgetTokens >= 1_000_000 ? `${+(live.budgetTokens / 1_000_000).toFixed(1)}M` : `${Math.round(live.budgetTokens / 1000)}k`} token budget</span>}
         </div>
       )}
       </div>

@@ -38,6 +38,8 @@ export const threads = sqliteTable('threads', {
   mode: text().$type<ThreadMode>().notNull().default('work'),
   /** Plan mode: the agent may look but not change anything until the user approves its plan. */
   plan: integer({ mode: 'boolean' }).notNull().default(false),
+  /** Huddle mode: the agent starts a huddle for the user's request (the user still approves it). */
+  huddle: integer({ mode: 'boolean' }).notNull().default(false),
   /** What the agent may do without asking, for this chat. Null (chats from before this existed) follows the default in settings. */
   permission: text().$type<PermissionMode>()
 })

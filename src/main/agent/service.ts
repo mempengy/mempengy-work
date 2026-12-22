@@ -56,6 +56,8 @@ export interface AgentDeps {
   helperModels?: () => Partial<HelperModels>
   /** Tokens one run in a code chat may use before it asks whether to go on. */
   runBudget?: number
+  /** Whether a chat's next model call is refused (a huddle that used its budget). */
+  callRefused?: (threadId: string) => boolean
   /** Told of every model call in a run, helpers and summaries included. The eval runner meters with it. */
   callbacks?: BaseCallbackHandler[]
 }
@@ -78,7 +80,7 @@ export class AgentService {
   private compacting = new Set<string>() // threads being compacted right now
   private aborts = new Map<string, AbortController>()
   private checkpointer: ThreadCheckpointer
-  private d: Required<Pick<AgentDeps, 'resolveModel' | 'tools' | 'externalTools' | 'contextOverrides' | 'contextLimit' | 'variantOf' | 'helperModels' | 'seesImages' | 'takesImagesInToolResults' | 'profileFor'>> & Pick<AgentDeps, 'spillDir' | 'personal' | 'allowedCommands' | 'isPlanning' | 'diagnostics' | 'runBudget' | 'callbacks'>
+  private d: Required<Pick<AgentDeps, 'resolveModel' | 'tools' | 'externalTools' | 'contextOverrides' | 'contextLimit' | 'variantOf' | 'helperModels' | 'seesImages' | 'takesImagesInToolResults' | 'profileFor'>> & Pick<AgentDeps, 'spillDir' | 'personal' | 'allowedCommands' | 'isPlanning' | 'diagnostics' | 'runBudget' | 'callRefused' | 'callbacks'>
 
   constructor(deps: AgentDeps = {}) {
     this.checkpointer = deps.checkpointer ?? new SqliteSaver(memoryDatabase())
@@ -100,6 +102,7 @@ export class AgentService {
       diagnostics: deps.diagnostics,
       personal: deps.personal,
       runBudget: deps.runBudget,
+      callRefused: deps.callRefused,
       callbacks: deps.callbacks
     }
   }
@@ -279,6 +282,7 @@ export class AgentService {
         checkpointer: this.checkpointer,
         spillDir: this.d.spillDir,
         runBudget: this.d.runBudget,
+        callRefused: this.d.callRefused,
         userSkillsDir: this.d.personal?.userSkillsDir,
         pluginsDir: this.d.personal?.pluginsDir
       })

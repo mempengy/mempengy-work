@@ -126,10 +126,12 @@ export const MAX_MEMBERS = 5
 export const THREAD_MESSAGE_LIMIT = 4
 /** Mentions that may follow from one message before the bus refuses. */
 export const MENTION_DEPTH_LIMIT = 6
-/** Token budget of a new huddle. */
-export const DEFAULT_BUDGET_TOKENS = 400_000
+/** Token budget of a new huddle, unless the user sets another in Settings. */
+export const DEFAULT_BUDGET_TOKENS = 5_000_000
 /** Added by “Keep going”. */
-export const BUDGET_STEP_TOKENS = 200_000
+export const BUDGET_STEP_TOKENS = 1_000_000
+/** The budgets Settings offers. */
+export const BUDGET_CHOICES = [1_000_000, 2_000_000, 5_000_000, 10_000_000, 20_000_000]
 /** How long End huddle waits for members to finish. */
 export const WRAP_UP_TIMEOUT_MS = 120_000
 /** The member rules without the blind round: a member reads the others' posts as they come. The eval's blindRound: false setup uses them. */

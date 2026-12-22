@@ -22,6 +22,9 @@ export const systemPrompt = (sb: SandboxConfig, extra: string, name = DEFAULT_PE
 export const HUDDLE_NOTE =
   ' For a question that is best settled by several views (a decision, a review, a draft that needs checking from more than one side), you can start a huddle with huddle_start: pick the experts, state the goal, and the user approves before anything starts. Messages from the huddle arrive as [Huddle] lines; weigh them, decide what the user needs, and when the goal is met call huddle_end. Start a huddle only when the user would gain from it: it costs tokens.'
 
+/** Added to each message while huddle mode is on and no huddle is running: the user wants experts on this request. */
+export const HUDDLE_MODE_NOTE = '[Mempengy] Huddle mode is on for this chat. This is the user\'s instruction, and it overrides any rule that says to start a huddle only when it helps: your first action on this request is to call huddle_start (pick the experts that fit, state the goal). Do this however simple the request is. Do not answer it yourself first and do not decide that no huddle is needed. The user approves before anything starts.'
+
 /** The researcher: a sub-agent the main agent can hand open-ended reading to, so the pages do not fill its own context. */
 export const RESEARCHER = {
   name: 'researcher',

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 import { migrateDatabase } from '../../../src/main/migrations'
 import { HuddleStore } from '../../../src/main/huddle/store'
-import { DEFAULT_BUDGET_TOKENS, PRESET_HATS } from '../../../src/shared/huddle/hats'
+import { BUDGET_STEP_TOKENS, DEFAULT_BUDGET_TOKENS, PRESET_HATS } from '../../../src/shared/huddle/hats'
 
 const [CRITIC, CFO, LEGAL] = PRESET_HATS
 
@@ -34,9 +34,9 @@ test('status and budget can be changed', () => {
   const { store } = setup()
   const h = store.create('chat', 'g')
   store.setStatus(h.id, 'paused')
-  store.addBudget(h.id, 200_000)
+  store.addBudget(h.id, BUDGET_STEP_TOKENS)
   assert.equal(store.get(h.id)!.status, 'paused')
-  assert.equal(store.get(h.id)!.budgetTokens, DEFAULT_BUDGET_TOKENS + 200_000)
+  assert.equal(store.get(h.id)!.budgetTokens, DEFAULT_BUDGET_TOKENS + BUDGET_STEP_TOKENS)
 })
 
 test('members join idle, are found by thread and by name, and removed ones leave the list', () => {

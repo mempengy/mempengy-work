@@ -4,6 +4,7 @@ import { splitQuotes } from '../shared/quotes'
 import { pendingApproval, pendingAsk } from '../shared/transcript'
 import { allowChatNetwork } from './agent/shell-network-approval'
 import { PLAN_NOTE } from './agent/plan-mode'
+import { HUDDLE_MODE_NOTE } from './agent/prompts'
 import type { AgentService } from './agent/service'
 import type { AttachmentStore } from './attachments'
 import type { ThreadStore } from './db'
@@ -110,6 +111,7 @@ export class RunCoordinator {
         const done = jobs.takeFinished(threadId)
         const notes: string[] = []
         if (threads.get(threadId)?.plan) notes.push(PLAN_NOTE)
+        if (threads.get(threadId)?.huddle) notes.push(HUDDLE_MODE_NOTE)
         if (done.length) notes.push(`[Mempengy] Background jobs finished since your last turn: ${done.map((j) => `${j.id} "${j.name}" ${j.status}${j.exitCode !== null ? ` (exit ${j.exitCode})` : ''}`).join('; ')}. Read their output with bash_output if it matters.`)
         for (const w of this.d.workers?.takeFinished(threadId) ?? []) notes.push(`[Mempengy] Worker "${w.name}" ${w.status}. Review it with worker_status, then merge or discard it.`)
         if (!notes.length) return content

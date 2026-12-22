@@ -30,13 +30,15 @@ export const DEFAULT_HUDDLE_OPTIONS: HuddleOptions = { directThreads: true, blin
 
 export interface HuddleServiceDeps {
   huddles: HuddleStore
-  threads: Pick<ThreadStore, 'create' | 'get'>
+  threads: Pick<ThreadStore, 'create' | 'get'> & Partial<Pick<ThreadStore, 'setHuddleMode'>>
   artifacts: Pick<ArtifactStore, 'list'>
   comments: Pick<CommentStore, 'add' | 'reply' | 'resolve' | 'list'>
   runs: HuddleRunner
   /** Tokens spent by these chats since a time. */
   usage: (threadIds: string[], since: number) => number
   personaName: () => string
+  /** The token budget a new huddle starts with; the default when not given. */
+  budget?: () => number
   /** The facilitator's latest answer: the summary, once a huddle is asked to end. */
   summaryOf?: (threadId: string) => string
   /** Claims a member holds are dropped when its run ends and when the huddle ends. */
@@ -215,7 +217,9 @@ export class HuddleService {
     if (!hatIds.length) throw new Error('Pick at least one expert.')
     if (hatIds.length > MAX_MEMBERS) throw new Error(`A huddle has at most ${MAX_MEMBERS} members.`)
     for (const id of hatIds) this.hatById(id)
-    const huddle = this.d.huddles.create(threadId, goal.trim())
+    const huddle = this.d.huddles.create(threadId, goal.trim(), this.d.budget?.())
+    // Huddle mode did its job: the toggle goes off while the huddle runs and stays off after it.
+    this.d.threads.setHuddleMode?.(threadId, false)
     this.d.emit?.(threadId, { type: 'huddle_marker', at: 'start', huddleId: huddle.id, goal: huddle.goal, title: title?.trim() || undefined, ts: Date.now() })
     for (const id of hatIds) this.addMember(threadId, id)
     return this.d.huddles.get(huddle.id)!
@@ -552,6 +556,22 @@ export class HuddleService {
     this.d.huddles.setMemberStatus(m.threadId, 'removed')
     if (!this.d.huddles.members(huddle.id).length) this.end(huddle.id, 'user')
     this.publish(huddle.id)
+  }
+
+  /**
+   * Asked before every model call of a huddle chat: whether the huddle has used its budget, so that call must not go ahead. The first
+   * call to find it spent pauses the huddle (every member is stopped); a call that comes after, from a run that was mid-step, is refused
+   * too. A huddle that is ending is let finish: its members are wrapping up.
+   */
+  overBudget(threadId: string): boolean {
+    const huddle = this.huddleOf(threadId)
+    if (!huddle) return false
+    if (huddle.status === 'paused') return this.budgetReached.has(huddle.id)
+    if (huddle.status !== 'running') return false
+    const threads = [huddle.threadId, ...this.d.huddles.members(huddle.id).map((m) => m.threadId)]
+    if (this.d.usage(threads, huddle.startedAt) < huddle.budgetTokens) return false
+    this.checkBudget(huddle)
+    return true
   }
 
   /** Pauses the huddle when it has used its budget: members are stopped, and the user decides what happens next. */

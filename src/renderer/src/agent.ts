@@ -82,6 +82,7 @@ export function onDelta(d: ChatDelta) {
 function onHuddleState(id: string, h: import('../../shared/ipc').HuddleInfo | null) {
   if (activeId.value !== id) return // another chat is open: its roster is loaded when it opens
   huddle.value = h
+  void refreshThreads() // starting a huddle turns huddle mode off
   void loadMemberNames(id)
   for (const k of Object.keys(huddleDrafts.value)) if (h?.members.find((m) => m.threadId === k.replace(/^member:/, ''))?.status !== 'running') setHuddleDraft(null, k)
 }

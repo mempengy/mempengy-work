@@ -34,12 +34,12 @@ export class HuddleStore {
     this.orm = orm(db)
   }
 
-  /** A new huddle in a chat, running, with the default budget. The chat must already exist. */
-  create(threadId: string, goal: string): HuddleRow {
+  /** A new huddle in a chat, running, with the given budget (the default if none). The chat must already exist. */
+  create(threadId: string, goal: string, budget: number = DEFAULT_BUDGET_TOKENS): HuddleRow {
     const id = randomUUID()
     return this.orm
       .insert(huddles)
-      .values({ id, threadId, status: 'running', goal, budgetTokens: DEFAULT_BUDGET_TOKENS, startedAt: Date.now(), summary: '' })
+      .values({ id, threadId, status: 'running', goal, budgetTokens: budget, startedAt: Date.now(), summary: '' })
       .returning()
       .get()
   }

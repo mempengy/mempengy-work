@@ -1,8 +1,9 @@
-import { Check, ChevronDown, ClipboardList, GitFork, Info, Shield, TriangleAlert } from 'lucide-preact'
+import { Check, ChevronDown, ClipboardList, GitFork, Info, Shield, TriangleAlert, Users } from 'lucide-preact'
 import { useRef, useState } from 'preact/hooks'
 import { PERMISSION_MODES, type PermissionMode } from '../../../../shared/events'
-import { activeThread, appMode, draftPlan, effectivePermission, providerLabel, providerUsage, refreshProviderUsage, setPlanMode, setThreadPermission, settings, settingsOpen, settingsTab, updateSettings, usageLoading } from '@/state'
+import { activeThread, appMode, draftHuddle, draftPlan, effectivePermission, providerLabel, providerUsage, refreshProviderUsage, setHuddleMode, setPlanMode, setThreadPermission, settings, settingsOpen, settingsTab, updateSettings, usageLoading } from '@/state'
 import { cn } from '@/lib/utils'
+import { huddle } from '../../huddle/state'
 import { Button } from '../ui/button'
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '../ui/menu'
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover'
@@ -180,6 +181,23 @@ export function PlanToggle() {
       <ClipboardList size={12} class="shrink-0" />
       <span class="@max-md:hidden">Plan</span>
     </Button>
+  )
+}
+
+/** Huddle mode switch for work chats: the agent decides who joins and starts the huddle; you approve it. Off-limits while a huddle runs. */
+export function HuddleToggle() {
+  const t = activeThread()
+  if (t ? t.mode !== 'work' : appMode.value !== 'work') return null
+  const live = !!t && !!huddle.value && huddle.value.status !== 'ended'
+  const on = !live && (t ? t.huddle : draftHuddle.value)
+  const title = live ? 'A huddle is running in this chat' : on ? 'Huddle mode is on: experts will join this request' : 'Turn on huddle mode: experts join and work on your request'
+  return (
+    <Tip label={title}>
+      <Button variant="ghost" size="sm" aria-pressed={on} aria-label="Huddle" disabled={live} class={cn('shrink-0', on && 'bg-primary/10 text-primary hover:text-primary')} onClick={() => (t ? void setHuddleMode(t.id, !t.huddle) : (draftHuddle.value = !draftHuddle.value))}>
+        <Users size={12} class="shrink-0" />
+        <span class="@max-md:hidden">Huddle</span>
+      </Button>
+    </Tip>
   )
 }
 

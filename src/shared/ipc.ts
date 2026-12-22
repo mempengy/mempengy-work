@@ -111,6 +111,8 @@ export interface PublicSettings {
   sandboxLabel: string | null
   /** Whether chats may see and control other apps (macOS). */
   computerUse: boolean
+  /** Tokens a new huddle may spend before it pauses and asks. */
+  huddleBudget: number
   search: SearchSettings
   /** Standing instructions that apply to every chat. */
   instructions: string
@@ -136,6 +138,8 @@ export interface ThreadRow {
   mode: ThreadMode
   /** Plan mode is on: nothing can be changed until the user approves the agent's plan. */
   plan: boolean
+  /** Huddle mode is on: the agent starts a huddle for the request. */
+  huddle: boolean
   /** What the agent may do without asking in this chat; null follows the default in settings. */
   permission: PermissionMode | null
   updatedAt: number
@@ -223,7 +227,7 @@ export const DEFAULT_PERSONA = 'Pengy'
 export const PROFILE_LIMITS = { name: 40, tone: 500 } as const
 
 /** The renderer may change the active model and modes; model lists come from the providers and are never edited here. */
-export type SettingsPatch = Partial<Pick<PublicSettings, 'activeModel' | 'permissionMode' | 'sandbox' | 'computerUse'>> & { helperModels?: Partial<HelperModels> }
+export type SettingsPatch = Partial<Pick<PublicSettings, 'activeModel' | 'permissionMode' | 'sandbox' | 'computerUse' | 'huddleBudget'>> & { helperModels?: Partial<HelperModels> }
 
 /** The single source of truth for request/response IPC. Main implements it; preload and renderer call it. */
 export interface IpcInvoke {
@@ -342,6 +346,7 @@ export interface IpcInvoke {
   'threads:search': (query: string) => ContentHit[]
   'threads:create': (title?: string, projectId?: string | null, workspaceId?: string | null, mode?: ThreadMode, deferCodeProject?: boolean, permission?: PermissionMode) => ThreadRow
   'threads:setPlan': (id: string, on: boolean) => void
+  'threads:setHuddleMode': (id: string, on: boolean) => void
   'threads:setPermission': (id: string, permission: PermissionMode) => void
   'threads:move': (id: string, projectId: string | null) => void
   'threads:moveWorkspace': (id: string, workspaceId: string | null) => void
