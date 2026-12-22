@@ -18,7 +18,7 @@ export const actorName = (a: Actor, saved?: string) => (a === 'user' ? 'You' : a
 /** The colour an actor's messages wear: the persona's, a member's own hat colour, or the text colour for the user. */
 export const actorColor = (a: Actor): string => {
   if (a === 'user') return 'var(--foreground)'
-  if (a === 'persona') return '#7c3aed'
+  if (a === 'persona') return colorOf(1)
   const m = huddle.value?.members.find((x) => x.threadId === memberIdOf(a))
   return m ? colorOf(m.color) : colorOf(2)
 }

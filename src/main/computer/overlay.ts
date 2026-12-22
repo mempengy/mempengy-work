@@ -3,6 +3,7 @@
  * cursor moving to each target. Both are windows of ours, which the agent is refused and window screenshots leave out. The cursor
  * is for show only: it lets every click through, and never takes focus.
  */
+import { theme } from '../../themes/active'
 import { BrowserWindow, screen, type Rectangle } from 'electron'
 import { AGENT_CURSOR_COLOR } from '../agent-cursor'
 import type { WindowInfo } from './driver'
@@ -84,7 +85,7 @@ function draw(now) {
   // Arrow pointer
   ctx.save()
   ctx.translate(x, y)
-  ctx.shadowColor = 'rgba(0,0,0,0.4)'
+  ctx.shadowColor = '${theme.colors.cursor.shadow}'
   ctx.shadowBlur = 2
   ctx.shadowOffsetY = 1
   ctx.beginPath()
@@ -93,7 +94,7 @@ function draw(now) {
   ctx.fill()
   ctx.lineWidth = 1.5
   ctx.lineJoin = 'round'
-  ctx.strokeStyle = '#fff'
+  ctx.strokeStyle = '${theme.colors.cursor.onLabel}'
   ctx.stroke()
   ctx.restore()
   // Label pill
@@ -108,15 +109,15 @@ function draw(now) {
     }
     const tw = ctx.measureText(txt).width
     const px = x + 18, py = y + 24, pw = tw + 18, ph = 26
-    ctx.shadowColor = 'rgba(0,0,0,0.25)'
+    ctx.shadowColor = '${theme.colors.cursor.labelShadow}'
     ctx.shadowBlur = 8
     ctx.shadowOffsetY = 2
-    ctx.fillStyle = '#111'
+    ctx.fillStyle = '${theme.colors.cursor.label}'
     ctx.beginPath()
     ctx.roundRect(px, py, pw, ph, 8)
     ctx.fill()
     ctx.shadowColor = 'transparent'
-    ctx.fillStyle = '#fff'
+    ctx.fillStyle = '${theme.colors.cursor.onLabel}'
     ctx.textBaseline = 'middle'
     ctx.fillText(txt, px + 9, py + ph / 2)
     ctx.restore()
@@ -167,10 +168,10 @@ window.__moveCursor = (w, h, nx, ny, text) => {
 </script></body>`
 
 const PILL = `<body style="margin:0;overflow:hidden;font:500 13px -apple-system,system-ui;display:flex;justify-content:center">
-<div style="display:flex;align-items:center;gap:10px;height:36px;margin-top:4px;padding:0 6px 0 14px;background:#111;color:#fff;border-radius:18px;max-width:100%">
+<div style="display:flex;align-items:center;gap:10px;height:36px;margin-top:4px;padding:0 6px 0 14px;background:${theme.colors.cursor.label};color:${theme.colors.cursor.onLabel};border-radius:18px;max-width:100%">
 <span style="width:8px;height:8px;border-radius:50%;background:${AGENT_CURSOR_COLOR};flex:none"></span>
 <span id=t style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></span>
-<a href="https://stop.invalid/" style="flex:none;color:#111;background:#fff;border-radius:13px;padding:4px 10px;text-decoration:none;cursor:default">Stop ${STOP_KEYS}</a>
+<a href="https://stop.invalid/" style="flex:none;color:${theme.colors.cursor.label};background:${theme.colors.cursor.onLabel};border-radius:13px;padding:4px 10px;text-decoration:none;cursor:default">Stop ${STOP_KEYS}</a>
 </div></body>`
 
 const page = (html: string) => `data:text/html;charset=utf-8,${encodeURIComponent(html)}`

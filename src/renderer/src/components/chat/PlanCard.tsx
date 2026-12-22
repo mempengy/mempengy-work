@@ -28,7 +28,7 @@ export function PlanCard({ b, live, stopped }: { b: Extract<Block, { kind: 'plan
         {stopped && halted && <Badge shape="pill">Stopped</Badge>}
         <div class="relative ml-auto h-1.5 w-28 overflow-hidden rounded-full bg-muted">
           <div class={cn('relative h-full overflow-hidden rounded-full transition-[width,background-color] duration-700 ease-[var(--ease)]', halted ? 'bg-muted-foreground/40' : allDone ? 'bg-success' : 'bg-primary')} style={{ width: `${Math.max(4, (done / Math.max(1, b.todos.length)) * 100)}%` }}>
-            {live && done < b.todos.length && <div class="absolute inset-y-0 w-1/2 bg-gradient-to-r from-transparent via-white/40 to-transparent" style={{ animation: 'sweep 1.6s linear infinite' }} />}
+            {live && done < b.todos.length && <div class="absolute inset-y-0 w-1/2 bg-gradient-to-r from-transparent via-highlight/40 to-transparent" style={{ animation: 'sweep 1.6s linear infinite' }} />}
           </div>
         </div>
         <ChevronDown size={13} class={cn('shrink-0 text-muted-foreground transition-transform duration-200 ease-[var(--ease)]', !open && '-rotate-90')} />

@@ -89,7 +89,7 @@ Each phase builds, passes tests and can be committed alone.
 
 **1. Scaffold and tokens.** Create the folder and contract. Move the variables, fonts and syntax colors into `tokens.css`. `index.css` keeps layout and component rules only.
 
-**2. Color cleanup.** Add semantic tokens for what is hardcoded (on-primary, overlay scrim, highlight, agent cursor, hat palette). Replace literals and palette classes. Main-process surfaces read `theme.ts`. Office document canvases stay white on purpose.
+**2. Color cleanup.** Add semantic tokens for what is hardcoded (on-primary, overlay scrim, highlight, agent cursor, hat palette). Replace literals and palette classes. Main-process surfaces read `theme.ts`. Office document canvases stay white on purpose. Left as literals: the mascot's fills (they move with it in phase 3) and the swatches the Office editors offer for document content, which the phase 6 allowlist covers.
 
 **3. Visuals.** Move the mascot and illustrations into `visuals/` behind named slots (`Mark`, `Splash`, `Peek`, `Waiting`, `Queue`, `OnboardingArt`, `Avatar`). Call sites import slots, not penguins. Avatar ids are stored on hats, so the contract fixes the id list.
 

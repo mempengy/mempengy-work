@@ -136,9 +136,9 @@ export function AreaAsk({ shot, threadId, tabId, presence, onClose }: { shot: Sh
       {/* The fades start a moment late: the native view is only hidden a frame or two after this mounts, and would cover them. */}
       <div class={cn('pointer-events-none absolute inset-0', open ? 'animate-[fade-in_0.24s_ease-out_0.06s_both]' : 'animate-[fade-out_0.18s_ease-in_both]')} onAnimationEnd={presence.onAnimationEnd}>
         {/* The dim goes from 20% to 40% and back. Each layer starts at the other's level, so there is no jump or flash. */}
-        {!box && <div class={cn('absolute inset-0 bg-black/20', hadBox.current && 'animate-[dim-back_0.35s_ease-out_both]')} />}
+        {!box && <div class={cn('absolute inset-0 bg-scrim/20', hadBox.current && 'animate-[dim-back_0.35s_ease-out_both]')} />}
         {/* The huge shadow dims everything around the box. */}
-        {box && <div class="absolute animate-[dim-box_0.35s_ease-out_both] border-2 border-primary shadow-[0_0_0_9999px_rgba(0,0,0,0.4)]" style={{ left: box.x, top: box.y, width: box.width, height: box.height }} />}
+        {box && <div class="absolute animate-[dim-box_0.35s_ease-out_both] border-2 border-primary shadow-[0_0_0_9999px_color-mix(in_srgb,var(--scrim)_40%,transparent)]" style={{ left: box.x, top: box.y, width: box.width, height: box.height }} />}
         <div class={cn('relative mx-auto mt-3 w-fit rounded-full bg-foreground px-3 py-1 text-xs text-background shadow-md', open && !box ? 'animate-[hint-in_0.28s_var(--ease)_0.1s_both]' : 'animate-[hint-out_0.15s_ease-in_both]')}>
           Drag to select an area. Esc to cancel.
         </div>

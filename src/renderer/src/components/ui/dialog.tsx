@@ -11,7 +11,7 @@ import { UNMOUNT_ON_CLOSE } from './motion'
 export function DialogFrame({ class: cls, children, onPointerDownOutside, ...props }: { class?: string; children: ComponentChildren; 'aria-describedby'?: string; onInteractOutside?: (e: Event) => void; onPointerDownOutside?: (e: Event) => void }) {
   return (
     <D.Portal forceMount>
-      <D.Overlay forceMount={UNMOUNT_ON_CLOSE} class="fixed inset-0 z-40 bg-black/40 backdrop-blur-[2px] data-[state=open]:animate-[fade-in_0.18s_var(--ease)] data-[state=closed]:animate-[fade-out_0.14s_ease-in]" />
+      <D.Overlay forceMount={UNMOUNT_ON_CLOSE} class="fixed inset-0 z-40 bg-scrim/40 backdrop-blur-[2px] data-[state=open]:animate-[fade-in_0.18s_var(--ease)] data-[state=closed]:animate-[fade-out_0.14s_ease-in]" />
       <D.Content
         forceMount={UNMOUNT_ON_CLOSE}
         {...props}

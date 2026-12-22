@@ -19,14 +19,14 @@ import { personaName } from '../../state'
 export const OFFICIAL = 'anthropics/claude-plugins-official'
 
 const MARK_TONES = [
-  'bg-amber-500/15 text-amber-800 dark:bg-amber-400/15 dark:text-amber-200',
-  'bg-sky-500/15 text-sky-800 dark:bg-sky-400/15 dark:text-sky-200',
-  'bg-emerald-500/15 text-emerald-800 dark:bg-emerald-400/15 dark:text-emerald-200',
-  'bg-violet-500/15 text-violet-800 dark:bg-violet-400/15 dark:text-violet-200',
-  'bg-rose-500/15 text-rose-800 dark:bg-rose-400/15 dark:text-rose-200',
-  'bg-cyan-500/15 text-cyan-800 dark:bg-cyan-400/15 dark:text-cyan-200',
-  'bg-orange-500/15 text-orange-800 dark:bg-orange-400/15 dark:text-orange-200',
-  'bg-slate-500/15 text-slate-700 dark:bg-slate-400/15 dark:text-slate-200'
+  'bg-tag-1/15 text-tag-1-foreground',
+  'bg-tag-2/15 text-tag-2-foreground',
+  'bg-tag-3/15 text-tag-3-foreground',
+  'bg-tag-4/15 text-tag-4-foreground',
+  'bg-tag-5/15 text-tag-5-foreground',
+  'bg-tag-6/15 text-tag-6-foreground',
+  'bg-tag-7/15 text-tag-7-foreground',
+  'bg-tag-8/15 text-tag-8-foreground'
 ]
 
 function markTone(name: string) {

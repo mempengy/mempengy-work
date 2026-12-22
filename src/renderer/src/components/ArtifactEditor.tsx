@@ -645,7 +645,7 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
           {spots.map((s) => (
             <div key={s.id} class="enter-soft pointer-events-none absolute rounded-r-sm border-l-2" style={{ top: s.top, left: s.left - 8, width: s.width + 8, height: s.height, borderColor: actorColor(who), background: `${actorColor(who)}12` }}>
               {s.first && (
-                <span class="absolute right-0 top-0 flex -translate-y-1/2 items-center gap-0.5 rounded-sm px-1.5 text-[10px] font-medium leading-4 text-white" style={{ background: actorColor(who) }}>
+                <span class="absolute right-0 top-0 flex -translate-y-1/2 items-center gap-0.5 rounded-sm px-1.5 text-[10px] font-medium leading-4 text-on-color" style={{ background: actorColor(who) }}>
                   {who === 'persona' && <Sparkles size={9} aria-hidden />}
                   <ActorMark actor={who} size={14} />
                   {actorName(who)}
@@ -657,7 +657,7 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
       </div>
       {has && away && (
         <button
-          class="enter-soft absolute left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-full px-3 py-1 text-[11px] font-medium text-white shadow-popover"
+          class="enter-soft absolute left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-full px-3 py-1 text-[11px] font-medium text-on-color shadow-popover"
           style={{ background: actorColor(who), ...(away.below ? { bottom: 8 } : { top: 36 }) }}
           onClick={() => body.current?.querySelector<HTMLElement>(`[data-id="${away.id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })}
         >

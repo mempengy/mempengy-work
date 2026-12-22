@@ -105,10 +105,8 @@ export default function PptxPane({ file, place, onSave, onState, onUserEdit, onR
     <>
     {/* The editor has no switch for its speaker-notes box, which is the only <label> directly under its root; a light editor does without. Its slate-blue panels become a darker shade of the app's warm gray (same hue, so the slide still stands out; the editor is light-only, so it is fixed, not themed). */}
     <style>{`[data-testid='pptx-worker-editor'] > label { display: none !important; }
-      [data-testid='pptx-worker-editor'] div[style*='rgb(226, 232, 240)'] { background: var(--pptx-canvas) !important; }
-      [data-testid='pptx-worker-editor'] { --pptx-canvas: oklch(0.945 0.006 78); --pptx-list: oklch(0.97 0.005 78); }
-      .dark [data-testid='pptx-worker-editor'] { --pptx-canvas: oklch(0.145 0.008 255); --pptx-list: oklch(0.2 0.009 255); }
-      [data-testid='pptx-worker-editor'] div[style*='rgb(238, 241, 245)'] { background: var(--pptx-list) !important; border-right-color: var(--border) !important; }
+      [data-testid='pptx-worker-editor'] div[style*='rgb(226, 232, 240)'] { background: var(--slide-canvas) !important; }
+      [data-testid='pptx-worker-editor'] div[style*='rgb(238, 241, 245)'] { background: var(--slide-list) !important; border-right-color: var(--border) !important; }
       /* Adding and deleting slides live in the toolbar; hide the editor's own buttons under the list. */
       [data-testid='pptx-worker-editor'] div[style*='flex-wrap: wrap'][style*='padding-top: 8px'] { display: none !important; }`}</style>
     <PptxEditor

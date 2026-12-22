@@ -1,3 +1,4 @@
+import { theme } from '../../themes/active'
 import { randomBytes } from 'node:crypto'
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
@@ -190,7 +191,7 @@ export class PengyOAuthProvider implements OAuthClientProvider {
 }
 
 const PAGE = (title: string, body: string) =>
-  `<!doctype html><meta charset="utf-8"><title>${title}</title><body style="font:15px -apple-system,system-ui,sans-serif;display:grid;place-items:center;height:100vh;margin:0;color:#222"><div style="text-align:center"><h2>${title}</h2><p>${body}</p></div>`
+  `<!doctype html><meta charset="utf-8"><title>${title}</title><body style="font:15px -apple-system,system-ui,sans-serif;display:grid;place-items:center;height:100vh;margin:0;color:${theme.colors.signInText}"><div style="text-align:center"><h2>${title}</h2><p>${body}</p></div>`
 
 /** Waits for the browser to come back to the loopback address with `?code=…&state=…`. Only the matching state is accepted. */
 export function listenForCallback(port: number, expectedState: () => string, timeoutMs = 5 * 60_000) {

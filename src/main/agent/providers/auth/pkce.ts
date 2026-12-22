@@ -1,3 +1,4 @@
+import { theme } from '../../../../themes/active'
 import { createHash, randomBytes } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import { DeviceAuthError, isSafeAuthUrl, type OAuthTokenResult } from './device-code'
@@ -58,7 +59,7 @@ export function buildPkceAuthorizeUrl(cfg: PkceFlowConfig, callbackUrl: string, 
 }
 
 const CALLBACK_PAGE = (title: string, body: string) =>
-  `<!doctype html><meta charset="utf-8"><title>${title}</title><body style="font:15px -apple-system,system-ui,sans-serif;display:grid;place-items:center;height:100vh;margin:0;color:#222"><div style="text-align:center"><h2>${title}</h2><p>${body}</p></div></body>`
+  `<!doctype html><meta charset="utf-8"><title>${title}</title><body style="font:15px -apple-system,system-ui,sans-serif;display:grid;place-items:center;height:100vh;margin:0;color:${theme.colors.signInText}"><div style="text-align:center"><h2>${title}</h2><p>${body}</p></div></body>`
 
 export interface PkceCallbackListener {
   callbackUrl: string

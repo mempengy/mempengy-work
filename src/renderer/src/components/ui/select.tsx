@@ -6,7 +6,7 @@ export function Select({ class: cls, className, ...props }: JSX.IntrinsicElement
   return (
     <select
       {...props}
-      class={cn('h-9 w-full rounded-md border bg-card px-2.5 text-[13px] outline-none transition-colors focus:border-foreground/30 dark:focus:border-white/25 disabled:opacity-50', cls as string, className as string)}
+      class={cn('h-9 w-full rounded-md border bg-card px-2.5 text-[13px] outline-none transition-colors focus:border-foreground/30 dark:focus:border-highlight/25 disabled:opacity-50', cls as string, className as string)}
     />
   )
 }

@@ -50,7 +50,7 @@ function agentMark() {
     return (
       <div data-testid="agent-mark" style={{ position: 'absolute', left: r.x, top: r.y, width: r.width, height: r.height, border: `2px solid ${AGENT.color}`, boxSizing: 'border-box', pointerEvents: 'none' }}>
         {/* Below the cell on the first row, where there is no room above. */}
-        <span style={{ position: 'absolute', left: -2, ...(r.y < 18 ? { top: '100%' } : { bottom: '100%' }), background: AGENT.color, color: '#fff', font: '11px/16px system-ui', padding: '0 5px', whiteSpace: 'nowrap' }}>{AGENT.name}</span>
+        <span style={{ position: 'absolute', left: -2, ...(r.y < 18 ? { top: '100%' } : { bottom: '100%' }), background: AGENT.color, color: 'var(--on-color)', font: '11px/16px system-ui', padding: '0 5px', whiteSpace: 'nowrap' }}>{AGENT.name}</span>
       </div>
     )
   }

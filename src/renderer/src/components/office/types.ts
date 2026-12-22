@@ -1,3 +1,4 @@
+import { theme } from '../../../../themes/active'
 import type { OfficeLiveChange, OfficeLiveSession } from '../../../../shared/office'
 import type { SlidePlace } from './slide-ref'
 import { personaName } from '../../state'
@@ -38,7 +39,7 @@ export interface PaneProps {
 }
 
 /** How the agent is shown in an open editor, and for how long after each change. */
-export const AGENT = { get name() { return personaName() }, color: '#7c3aed' }
+export const AGENT = { get name() { return personaName() }, color: theme.colors.members[0] }
 export const MARK_MS = 6000
 
 /** A value the pane changes and the editor's own layers follow. It empties itself after `MARK_MS`. */

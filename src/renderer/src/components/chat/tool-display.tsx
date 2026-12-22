@@ -236,14 +236,14 @@ export function ToolCard({ b, threadId }: { b: Extract<Block, { kind: 'tool' }>;
       {b.image && <Screenshot src={b.image} label={m.label} />}
       <Collapse open={open && hasBody}>
         {shell ? (
-          <div class="ml-[11px] mt-1.5 select-text overflow-auto rounded-md border border-white/10 bg-[oklch(0.20_0.006_60)] px-3.5 py-2.5 font-mono text-xs leading-5 text-zinc-200 shadow-card">
+          <div class="ml-[11px] mt-1.5 select-text overflow-auto rounded-md border border-highlight/10 bg-terminal px-3.5 py-2.5 font-mono text-xs leading-5 text-terminal-foreground shadow-card">
             {input && (
-              <pre class="whitespace-pre-wrap text-zinc-100">
-                <span class="select-none text-emerald-400">$ </span>
+              <pre class="whitespace-pre-wrap text-terminal-strong">
+                <span class="select-none text-terminal-prompt">$ </span>
                 {input}
               </pre>
             )}
-            {output && <pre class="mt-1.5 whitespace-pre-wrap text-zinc-400">{output}</pre>}
+            {output && <pre class="mt-1.5 whitespace-pre-wrap text-terminal-muted">{output}</pre>}
           </div>
         ) : (
           <div class="ml-[11px] mt-0.5 flex select-text flex-col gap-2 overflow-auto border-l pl-3 font-mono text-xs text-muted-foreground">

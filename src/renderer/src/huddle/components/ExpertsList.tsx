@@ -1,3 +1,4 @@
+import { theme } from '../../../../themes/active'
 import { ChevronRight, Users } from 'lucide-preact'
 import { useEffect, useState } from 'preact/hooks'
 import type { Hat } from '../../../../shared/huddle/hats'
@@ -15,9 +16,7 @@ import { MemberAvatar } from './MemberAvatar'
 import { PERSONA_COLOR, initialsOf, openModerator, openTrace, personaLook } from './HuddleMessages'
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
-const GREEN = '#1d9e75'
-const AMBER = '#ef9f27'
-const RED = '#e24b4a'
+const { done: GREEN, waiting: AMBER, blocked: RED } = theme.colors.status
 
 /** A status such as `reading "Pricing brief"` with the document title picked out. */
 function Status({ text }: { text: string }) {

@@ -92,7 +92,7 @@ export function App() {
     <div class="flex h-full">
       {narrow && (sidebarOpen.value || paneOpen.value) && (
         <div
-          class="enter-soft fixed inset-0 z-30 bg-black/30"
+          class="enter-soft fixed inset-0 z-30 bg-scrim/30"
           onClick={() => {
             setSidebarOpen(false)
             setPane(activeId.value, false)

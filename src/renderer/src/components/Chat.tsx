@@ -335,7 +335,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
   const composer = (
     <div
       data-attach-zone
-      class={cn('@container relative mx-auto w-full rounded-2xl border bg-card shadow-composer transition-[border-color,box-shadow] duration-200 focus-within:border-foreground/20 focus-within:shadow-composer-focus dark:focus-within:border-white/20', empty ? 'max-w-2xl' : 'max-w-3xl', over && 'border-primary ring-2 ring-primary/30')}
+      class={cn('@container relative mx-auto w-full rounded-2xl border bg-card shadow-composer transition-[border-color,box-shadow] duration-200 focus-within:border-foreground/20 focus-within:shadow-composer-focus dark:focus-within:border-highlight/20', empty ? 'max-w-2xl' : 'max-w-3xl', over && 'border-primary ring-2 ring-primary/30')}
       onDragOver={(e) => {
         if (!e.dataTransfer?.types.includes('Files')) return
         e.preventDefault()
@@ -664,7 +664,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
               <span
                 aria-hidden
                 key={`s-${hop}`}
-                class={cn('-mt-1 h-1.5 w-8 rounded-full bg-foreground/12 blur-[2px] dark:bg-black/45', hop > 0 && 'animate-[pengy-shadow_0.44s_var(--ease)]')}
+                class={cn('-mt-1 h-1.5 w-8 rounded-full bg-foreground/12 blur-[2px] dark:bg-scrim/45', hop > 0 && 'animate-[pengy-shadow_0.44s_var(--ease)]')}
               />
             </button>
             <h1 class="enter text-center text-[26px] font-medium tracking-[-0.03em] text-foreground" style={{ '--d': '35ms' }}>

@@ -2,4 +2,14 @@
 export interface Theme {
   /** The folder's name. */
   id: string
+  /** Colours that code needs as values, where a CSS variable cannot reach: drawn on a canvas, built into another page, or joined with an alpha. */
+  colors: {
+    /** What huddle members wear, as six-digit hex. The first is the persona's own. */
+    members: string[]
+    status: { done: string; waiting: string; blocked: string }
+    /** The pointer that shows where the agent is working, in the browser and on the desktop. */
+    cursor: { accent: string; label: string; onLabel: string; shadow: string; labelShadow: string }
+    /** Text on the plain pages a browser shows after signing in. */
+    signInText: string
+  }
 }

@@ -174,7 +174,7 @@ export function A2UISurfaceView({ code, onAction, inline, className }: Props) {
           v === 'primary' || v === 'default'
             ? 'bg-primary text-primary-foreground hover:bg-primary/90 border-transparent'
             : v === 'danger'
-              ? 'bg-danger text-white hover:bg-danger/90 border-transparent'
+              ? 'bg-danger text-on-color hover:bg-danger/90 border-transparent'
               : v === 'ghost'
                 ? 'bg-transparent hover:bg-accent text-foreground border-transparent'
                 : 'bg-background hover:bg-accent text-foreground border-border'

@@ -1,3 +1,4 @@
+import { theme } from '../../../../themes/active'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { HuddleInfo, HuddleMemberInfo } from '../../../../shared/ipc'
 import { api } from '../../api'
@@ -64,9 +65,9 @@ export function HuddleRoster({ threadId, info, onOpenMember, working = false }: 
       ? { who: personaName(), color: PERSONA_COLOR, text: 'thinking', more: 0 }
       : null
   const dot = (m: HuddleMemberInfo): string => {
-    if (m.status === 'done') return '#1d9e75'
-    if (m.status === 'blocked') return '#e24b4a'
-    if (m.status === 'queued' || /^waiting/.test(m.doing)) return '#ef9f27'
+    if (m.status === 'done') return theme.colors.status.done
+    if (m.status === 'blocked') return theme.colors.status.blocked
+    if (m.status === 'queued' || /^waiting/.test(m.doing)) return theme.colors.status.waiting
     if (m.status === 'running') return colorOf(m.color)
     return 'var(--muted-foreground)'
   }

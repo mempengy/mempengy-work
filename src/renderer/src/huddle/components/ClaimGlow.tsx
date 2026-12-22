@@ -65,7 +65,7 @@ export function ClaimGlow({ artifactId, body }: { artifactId: number; body: RefO
     <>
       {boxes.map((b) => (
         <div key={b.key} class="enter-soft pointer-events-none absolute -left-1 right-0 rounded-r-md border-l-[3px] transition-[top,height] duration-300 ease-[var(--ease)]" style={{ top: b.top, height: b.height, borderColor: b.color, background: `${b.color}0f`, boxShadow: `0 0 18px ${b.color}22` }}>
-          <span class="absolute left-0 -top-3 flex items-center gap-1 rounded-full px-1.5 text-[10px] font-medium leading-4 text-white" style={{ background: b.color }}>
+          <span class="absolute left-0 -top-3 flex items-center gap-1 rounded-full px-1.5 text-[10px] font-medium leading-4 text-on-color" style={{ background: b.color }}>
             <ActorMark actor={b.actor as never} size={12} />
             {b.who} is editing
           </span>

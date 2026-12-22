@@ -1,5 +1,5 @@
 // Screenshots of the main screens, light and dark, against the fake backend. Used to check that a refactor changes nothing on screen.
-// Start the renderer first (`npx electron-vite dev --rendererOnly`), then:
+// Start a fresh renderer first (`npx electron-vite dev --rendererOnly`; restart it after switching commits), then:
 //   npx electron scripts/capture-ui.cjs <out-dir> [<baseline-dir>]
 // With a baseline directory, each screenshot is compared to it pixel by pixel and the run fails on any difference.
 const { app, BrowserWindow, nativeImage, nativeTheme } = require('electron')
@@ -65,10 +65,40 @@ const CHAT = [
   ].map((event) => ({ kind: 'event', event }))
 ]
 
-async function openChat(win) {
-  await win.webContents.executeJavaScript(`import('/src/dev/fakeAgent.ts').then((m) => { m.fakeItems.t1 = ${JSON.stringify(CHAT)} })`)
+async function openChat(win, items = CHAT) {
+  await win.webContents.executeJavaScript(`import('/src/dev/fakeAgent.ts').then((m) => { m.fakeItems.t1 = ${JSON.stringify(items)} })`)
   await click(win, 'aside [role=button]', 'Q4 market research brief')
+  // A dev server that has hot-reloaded serves this import as a second copy of the module, which the app never reads.
+  const first = items[0]?.text
+  if (first && !(await win.webContents.executeJavaScript(`document.querySelector('main').textContent.includes(${JSON.stringify(first)})`))) throw new Error('the chat stayed empty: restart the dev server')
 }
+
+/** A shell command and what it printed, for the terminal block. */
+const SHELL = [
+  { kind: 'user', text: 'Run the tests.' },
+  ...[
+    { type: 'run_start', threadId: 't1' },
+    { type: 'tool_start', ns: [], call: { id: 's1', name: 'bash', args: { command: 'npm test' } } },
+    { type: 'tool_end', ns: [], id: 's1', name: 'bash', output: 'tests 12\npass 12' },
+    { type: 'run_end', threadId: 't1', reason: 'done' }
+  ].map((event) => ({ kind: 'event', event }))
+]
+
+/** A finished huddle: the persona and two members, in their colours. */
+const HUDDLE = [
+  { kind: 'user', text: 'Tighten the pricing brief.' },
+  ...[
+    { type: 'run_start', threadId: 't1' },
+    { type: 'huddle_marker', at: 'start', huddleId: 'hd', goal: 'Tighten the pricing brief', ts: 1768460000000 },
+    { type: 'huddle_state', huddle: { id: 'hd', threadId: 't1', goal: 'Tighten the pricing brief', status: 'running', budgetUsed: 60000, budgetLimit: 5000000, members: [
+      { threadId: 'm1', hatId: 'critic', name: 'Critic', initials: 'Cr', color: 2, status: 'done', doing: '' },
+      { threadId: 'm2', hatId: 'cfo', name: 'CFO', initials: 'CF', color: 3, status: 'blocked', doing: '' }
+    ] } },
+    { type: 'huddle_post', from: 'member:m1', name: 'Critic', text: 'The churn figure is thin. @CFO can you check it?', mentions: ['CFO'] },
+    { type: 'huddle_post', from: 'member:m2', name: 'CFO', text: 'It needs a second source.', mentions: [] },
+    { type: 'run_end', threadId: 't1', reason: 'done' }
+  ].map((event) => ({ kind: 'event', event }))
+]
 
 /** Opens the chat with its side panel open, on `tab` if given. */
 const openPanel = (tab) => async (win) => {
@@ -87,6 +117,15 @@ const SCREENS = [
   // The side panel opens as the chat was left: these write that memory first, one per kind of editor.
   { name: 'slides', run: openPanel() },
   { name: 'document', run: openPanel({ kind: 'doc', id: 1 }) },
+  { name: 'terminal', run: async (w) => {
+    await openChat(w, SHELL)
+    await click(w, 'main button.activity-row', '')
+  } },
+  { name: 'huddle', run: (w) => openChat(w, HUDDLE) },
+  { name: 'plugin-catalog', run: async (w) => {
+    await w.webContents.executeJavaScript(`import('/src/dev/fakeBackend.ts').then((m) => m.fake('plugins:addMarketplace', ['anthropics/claude-plugins-official']))`)
+    await click(w, 'aside button', 'Plugins')
+  } },
   { name: 'search', run: (w) => click(w, 'aside button', 'Search') },
   { name: 'plugins', run: (w) => click(w, 'aside button', 'Plugins') },
   ...['Providers', 'Models', 'Usage', 'Profile', 'Instructions', 'Memory', 'Computer use', 'Data', 'Advanced', 'Features', 'Huddle'].map((tab) => ({

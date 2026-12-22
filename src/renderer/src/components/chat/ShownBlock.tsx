@@ -31,7 +31,7 @@ function ShownFrame({ shown }: { shown: Shown }) {
   return (
     <div class="overflow-hidden rounded-lg border bg-card">
       <div class="truncate border-b px-3 py-1.5 text-xs font-medium">{shown.title}</div>
-      <iframe ref={frame} title={shown.title} src={shownUrl(shown)} sandbox="allow-scripts" referrerPolicy="no-referrer" loading="lazy" style={{ height: `${shown.height ?? fitted}px` }} class="block w-full border-0 bg-white" />
+      <iframe ref={frame} title={shown.title} src={shownUrl(shown)} sandbox="allow-scripts" referrerPolicy="no-referrer" loading="lazy" style={{ height: `${shown.height ?? fitted}px` }} class="block w-full border-0 bg-paper" />
     </div>
   )
 }

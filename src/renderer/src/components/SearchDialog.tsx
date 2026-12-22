@@ -121,7 +121,7 @@ export function SearchDialog() {
   return (
     <D.Root open={open} onOpenChange={(o) => (searchOpen.value = o)}>
       <D.Portal forceMount>
-        <D.Overlay forceMount={UNMOUNT_ON_CLOSE} class="fixed inset-0 z-40 bg-black/35 backdrop-blur-[2px] data-[state=open]:animate-[fade-in_0.16s_var(--ease)] data-[state=closed]:animate-[fade-out_0.12s_ease-in]" />
+        <D.Overlay forceMount={UNMOUNT_ON_CLOSE} class="fixed inset-0 z-40 bg-scrim/35 backdrop-blur-[2px] data-[state=open]:animate-[fade-in_0.16s_var(--ease)] data-[state=closed]:animate-[fade-out_0.12s_ease-in]" />
         <D.Content
           forceMount={UNMOUNT_ON_CLOSE}
           aria-describedby={undefined}

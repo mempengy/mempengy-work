@@ -14,10 +14,10 @@ export function Floating({ children, align = 'center', bottom = false, plain = f
         style={{
           pointerEvents: 'auto',
           maxWidth: 'calc(100% - 24px)',
-          background: 'var(--card, #fff)',
-          border: '1px solid rgba(0,0,0,.1)',
+          background: 'var(--card)',
+          border: '1px solid var(--float-border)',
           borderRadius: 10,
-          boxShadow: '0 4px 18px rgba(0,0,0,.12)',
+          boxShadow: 'var(--float-shadow)',
           padding: plain ? 2 : bottom ? '7px 4px 3px' : '2px 4px',
         }}
       >

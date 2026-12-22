@@ -89,7 +89,7 @@ function ClearDialog({ open, onOpenChange, usage, onExport }: { open: boolean; o
         <Button variant="outline" onClick={() => onOpenChange(false)}>
           Cancel
         </Button>
-        <Button variant="danger" class="border-transparent bg-danger text-white hover:bg-danger hover:opacity-90" onClick={() => void submit()}>
+        <Button variant="danger" class="border-transparent bg-danger text-on-color hover:bg-danger hover:opacity-90" onClick={() => void submit()}>
           {busy ? 'Clearing…' : 'Clear all data'}
         </Button>
       </div>

@@ -134,7 +134,7 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
                         defaultValue={titleOf(t)}
                         maxLength={120}
                         aria-label="Rename"
-                        class="h-6 w-36 min-w-0 rounded border border-foreground/30 bg-background px-1.5 text-[13px] text-foreground caret-primary outline-none dark:border-white/25"
+                        class="h-6 w-36 min-w-0 rounded border border-foreground/30 bg-background px-1.5 text-[13px] text-foreground caret-primary outline-none dark:border-highlight/25"
                         onClick={(e) => e.stopPropagation()}
                         onDblClick={(e) => e.stopPropagation()}
                         onBlur={() => setRenaming(null)}

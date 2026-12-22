@@ -45,7 +45,7 @@ function Cmd({ id, label, icon, active }: { id: 'undo' | 'redo' | 'bold' | 'ital
 }
 
 const Swatch = ({ color, label, selected, onClick }: { color: string; label: string; selected?: boolean; onClick: () => void }) => (
-  <button type="button" title={label} aria-label={label} onMouseDown={keepFocus} onClick={onClick} class={cn('size-6 cursor-pointer rounded-md border border-black/15 p-0', selected && 'ring-2 ring-ring ring-offset-1')} style={{ background: color }} />
+  <button type="button" title={label} aria-label={label} onMouseDown={keepFocus} onClick={onClick} class={cn('size-6 cursor-pointer rounded-md border border-scrim/15 p-0', selected && 'ring-2 ring-ring ring-offset-1')} style={{ background: color }} />
 )
 
 function ColorPicker({ id, label, icon, colors, fallback }: { id: 'textColor' | 'fillColor'; label: string; icon: ComponentChildren; colors: string[]; fallback: string }) {
@@ -267,10 +267,10 @@ export function XlsxSnackbar() {
       <style>{`${REFUSAL} { display: none !important; }`}</style>
       {msg && (
         <div class="pointer-events-none absolute inset-x-0 bottom-[112px] z-50 flex justify-center px-3">
-          <div role="status" class="pointer-events-auto flex max-w-full animate-[fade-up_0.22s_var(--ease)] items-center gap-2 rounded-lg border border-amber-500/50 bg-amber-50 py-1.5 pl-3 pr-1.5 text-[13px] text-amber-950 shadow-lg dark:bg-amber-950 dark:text-amber-50">
-            <TriangleAlert size={16} class="shrink-0 text-amber-600 dark:text-amber-400" />
+          <div role="status" class="pointer-events-auto flex max-w-full animate-[fade-up_0.22s_var(--ease)] items-center gap-2 rounded-lg border border-notice/50 bg-notice-surface py-1.5 pl-3 pr-1.5 text-[13px] text-notice-foreground shadow-lg">
+            <TriangleAlert size={16} class="shrink-0 text-notice-icon" />
             <span>{msg}</span>
-            <Button variant="ghost" size="icon" aria-label="Dismiss" onMouseDown={keepFocus} onClick={() => setMsg(null)} class="size-7 shrink-0 hover:bg-amber-500/20"><X size={14} /></Button>
+            <Button variant="ghost" size="icon" aria-label="Dismiss" onMouseDown={keepFocus} onClick={() => setMsg(null)} class="size-7 shrink-0 hover:bg-notice/20"><X size={14} /></Button>
           </div>
         </div>
       )}

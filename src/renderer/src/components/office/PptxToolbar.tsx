@@ -77,7 +77,7 @@ const Swatch = ({ color, label, selected, onClick }: { color: string | null; lab
     aria-label={label}
     onMouseDown={keepFocus}
     onClick={onClick}
-    class={cn('size-6 cursor-pointer rounded-md border border-black/15 p-0', selected && 'ring-2 ring-ring ring-offset-1')}
+    class={cn('size-6 cursor-pointer rounded-md border border-scrim/15 p-0', selected && 'ring-2 ring-ring ring-offset-1')}
     style={{ background: color ?? 'repeating-linear-gradient(45deg,#fff 0 4px,#e5e7eb 4px 8px)' }}
   />
 )

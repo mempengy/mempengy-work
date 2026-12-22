@@ -302,7 +302,7 @@ export function CommentsLayer({ id, doc, root, wrap, format }: { id: string | nu
               rows={3}
               value={text}
               placeholder="Add a comment…"
-              class="w-full resize-none rounded-md border bg-background p-2 text-[13px] caret-primary outline-none transition-colors focus:border-foreground/30 dark:focus:border-white/25"
+              class="w-full resize-none rounded-md border bg-background p-2 text-[13px] caret-primary outline-none transition-colors focus:border-foreground/30 dark:focus:border-highlight/25"
               onInput={(e) => setText((e.target as HTMLTextAreaElement).value)}
               onKeyDown={(e) => {
                 if (e.key === 'Escape') close()

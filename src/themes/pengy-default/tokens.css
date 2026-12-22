@@ -64,6 +64,45 @@
   --syntax-title: #6f42c1;
   --syntax-type: #22863a;
   --syntax-attribute: #e36209;
+
+  /* Fixed inks: scrims, hairlines of light on dark, text on a coloured fill, and the sheet that embedded web pages sit on. */
+  --scrim: #000;
+  --highlight: #fff;
+  --on-color: #fff;
+  --paper: #fff;
+
+  /* States */
+  --presence: oklch(69.6% 0.17 162.48);
+  --notice: oklch(76.9% 0.188 70.08);
+  --notice-surface: oklch(98.7% 0.022 95.277);
+  --notice-foreground: oklch(27.9% 0.077 45.635);
+  --notice-icon: oklch(66.6% 0.179 58.318);
+
+  /* Terminal output, dark in both modes */
+  --terminal: oklch(0.20 0.006 60);
+  --terminal-foreground: oklch(92% 0.004 286.32);
+  --terminal-strong: oklch(96.7% 0.001 286.375);
+  --terminal-muted: oklch(70.5% 0.015 286.067);
+  --terminal-prompt: oklch(76.5% 0.177 163.223);
+
+  /* Tags that tell items apart, such as plugin marks */
+  --tag-1: oklch(76.9% 0.188 70.08); --tag-1-foreground: oklch(47.3% 0.137 46.201);
+  --tag-2: oklch(68.5% 0.169 237.323); --tag-2-foreground: oklch(44.3% 0.11 240.79);
+  --tag-3: oklch(69.6% 0.17 162.48); --tag-3-foreground: oklch(43.2% 0.095 166.913);
+  --tag-4: oklch(60.6% 0.25 292.717); --tag-4-foreground: oklch(43.2% 0.232 292.759);
+  --tag-5: oklch(64.5% 0.246 16.439); --tag-5-foreground: oklch(45.5% 0.188 13.697);
+  --tag-6: oklch(71.5% 0.143 215.221); --tag-6-foreground: oklch(45% 0.085 224.283);
+  --tag-7: oklch(70.5% 0.213 47.604); --tag-7-foreground: oklch(47% 0.157 37.304);
+  --tag-8: oklch(55.4% 0.046 257.417); --tag-8-foreground: oklch(37.2% 0.044 257.287);
+
+  /* Shadows of floating toolbars and previewed pages */
+  --float-border: rgba(0,0,0,.1);
+  --float-shadow: 0 4px 18px rgba(0,0,0,.12);
+  --shadow-page: 0 1px 3px rgb(0 0 0 / 0.18), 0 0 0 1px rgb(0 0 0 / 0.06);
+
+  /* Around the slide in the PowerPoint editor */
+  --slide-canvas: oklch(0.945 0.006 78);
+  --slide-list: oklch(0.97 0.005 78);
 }
 
 .dark {
@@ -104,4 +143,20 @@
   --syntax-title: #d2a8ff;
   --syntax-type: #7ee787;
   --syntax-attribute: #ffa657;
+
+  --notice-surface: oklch(27.9% 0.077 45.635);
+  --notice-foreground: oklch(98.7% 0.022 95.277);
+  --notice-icon: oklch(82.8% 0.189 84.429);
+
+  --tag-1: oklch(82.8% 0.189 84.429); --tag-1-foreground: oklch(92.4% 0.12 95.746);
+  --tag-2: oklch(74.6% 0.16 232.661); --tag-2-foreground: oklch(90.1% 0.058 230.902);
+  --tag-3: oklch(76.5% 0.177 163.223); --tag-3-foreground: oklch(90.5% 0.093 164.15);
+  --tag-4: oklch(70.2% 0.183 293.541); --tag-4-foreground: oklch(89.4% 0.057 293.283);
+  --tag-5: oklch(71.2% 0.194 13.428); --tag-5-foreground: oklch(89.2% 0.058 10.001);
+  --tag-6: oklch(78.9% 0.154 211.53); --tag-6-foreground: oklch(91.7% 0.08 205.041);
+  --tag-7: oklch(75% 0.183 55.934); --tag-7-foreground: oklch(90.1% 0.076 70.697);
+  --tag-8: oklch(70.4% 0.04 256.788); --tag-8-foreground: oklch(92.9% 0.013 255.508);
+
+  --slide-canvas: oklch(0.145 0.008 255);
+  --slide-list: oklch(0.2 0.009 255);
 }

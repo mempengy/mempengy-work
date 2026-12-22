@@ -152,7 +152,7 @@ export function HtmlPreview({ docId }: { docId: number }) {
               referrerPolicy="no-referrer"
               srcDoc={srcDoc}
               style={width ? { width: `${width}px`, maxWidth: '100%' } : { width: '100%' }}
-              class={cn('h-full border-0 bg-white', width && 'rounded-lg border shadow-md')}
+              class={cn('h-full border-0 bg-paper', width && 'rounded-lg border shadow-md')}
             />
           </div>
         )}

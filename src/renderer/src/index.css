@@ -37,6 +37,36 @@
   --color-card-foreground: var(--card-foreground);
   --color-input: var(--input);
   --color-destructive: var(--destructive);
+  --color-scrim: var(--scrim);
+  --color-highlight: var(--highlight);
+  --color-on-color: var(--on-color);
+  --color-paper: var(--paper);
+  --color-presence: var(--presence);
+  --color-notice: var(--notice);
+  --color-notice-surface: var(--notice-surface);
+  --color-notice-foreground: var(--notice-foreground);
+  --color-notice-icon: var(--notice-icon);
+  --color-terminal: var(--terminal);
+  --color-terminal-foreground: var(--terminal-foreground);
+  --color-terminal-strong: var(--terminal-strong);
+  --color-terminal-muted: var(--terminal-muted);
+  --color-terminal-prompt: var(--terminal-prompt);
+  --color-tag-1: var(--tag-1);
+  --color-tag-1-foreground: var(--tag-1-foreground);
+  --color-tag-2: var(--tag-2);
+  --color-tag-2-foreground: var(--tag-2-foreground);
+  --color-tag-3: var(--tag-3);
+  --color-tag-3-foreground: var(--tag-3-foreground);
+  --color-tag-4: var(--tag-4);
+  --color-tag-4-foreground: var(--tag-4-foreground);
+  --color-tag-5: var(--tag-5);
+  --color-tag-5-foreground: var(--tag-5-foreground);
+  --color-tag-6: var(--tag-6);
+  --color-tag-6-foreground: var(--tag-6-foreground);
+  --color-tag-7: var(--tag-7);
+  --color-tag-7-foreground: var(--tag-7-foreground);
+  --color-tag-8: var(--tag-8);
+  --color-tag-8-foreground: var(--tag-8-foreground);
   --radius-lg: var(--radius);
   --radius-md: calc(var(--radius) - 4px);
   --radius-sm: calc(var(--radius) - 6px);
@@ -109,8 +139,8 @@ body {
 @keyframes dialog-in { from { opacity: 0; transform: translateY(6px) scale(0.97); } to { opacity: 1; transform: none; } }
 @keyframes dialog-out { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: translateY(4px) scale(0.98); } }
 @keyframes fade-out { from { opacity: 1; } to { opacity: 0; } }
-@keyframes dim-box { from { box-shadow: 0 0 0 9999px rgb(0 0 0 / 0.2); background: rgb(0 0 0 / 0.2); } to { box-shadow: 0 0 0 9999px rgb(0 0 0 / 0.4); background: rgb(0 0 0 / 0); } }
-@keyframes dim-back { from { background: rgb(0 0 0 / 0.4); } to { background: rgb(0 0 0 / 0.2); } }
+@keyframes dim-box { from { box-shadow: 0 0 0 9999px color-mix(in srgb, var(--scrim) 20%, transparent); background: color-mix(in srgb, var(--scrim) 20%, transparent); } to { box-shadow: 0 0 0 9999px color-mix(in srgb, var(--scrim) 40%, transparent); background: transparent; } }
+@keyframes dim-back { from { background: color-mix(in srgb, var(--scrim) 40%, transparent); } to { background: color-mix(in srgb, var(--scrim) 20%, transparent); } }
 @keyframes hint-in { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: none; } }
 @keyframes hint-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-10px); } }
 @keyframes pengy-blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(0.12); } }
@@ -312,9 +342,9 @@ button:focus, button:focus-visible, [role='button']:focus, [role='button']:focus
 
 /* File previews (pptx-preview, docx-preview): slides and pages stack in the pane and scroll with it. */
 .file-preview .pptx-preview-wrapper { height: auto !important; overflow: visible !important; background: transparent !important; }
-.file-preview .pptx-preview-slide-wrapper { border-radius: 4px; box-shadow: 0 1px 3px rgb(0 0 0 / 0.18), 0 0 0 1px rgb(0 0 0 / 0.06); }
+.file-preview .pptx-preview-slide-wrapper { border-radius: 4px; box-shadow: var(--shadow-page); }
 .file-preview .docx-wrapper { background: transparent !important; padding: 0 !important; }
-.file-preview .docx-wrapper > section.docx { box-shadow: 0 1px 3px rgb(0 0 0 / 0.18), 0 0 0 1px rgb(0 0 0 / 0.06) !important; margin-bottom: 12px !important; }
+.file-preview .docx-wrapper > section.docx { box-shadow: var(--shadow-page) !important; margin-bottom: 12px !important; }
 
 h1, h2, h3 { font-family: var(--font-heading); letter-spacing: -0.025em; }
 

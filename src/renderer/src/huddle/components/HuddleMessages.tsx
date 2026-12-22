@@ -28,7 +28,7 @@ export const initialsOf = (name: string): string => {
 }
 
 /** The persona's look is a member's look: a penguin in its own colour and a headset, in every place a member shows. */
-export const PERSONA_COLOR = '#7c3aed'
+export const PERSONA_COLOR = colorOf(1)
 export const personaLook = (): { initials: string; color: string; name: string; avatar: { headwear: string; outfit: string } } => {
   const name = personaName()
   return { initials: initialsOf(name), color: PERSONA_COLOR, name, avatar: { headwear: 'headset', outfit: 'none' } }
@@ -184,7 +184,7 @@ export function HuddleMarker({ b, stats }: { b: Extract<Block, { kind: 'huddle_m
       <div class="flex items-center gap-3 text-[13px] text-muted-foreground">
         {rule('origin-right')}
         <span class="flex items-center gap-1.5">
-          <span class={`size-1.5 rounded-full ${running ? 'bg-emerald-500' : 'bg-muted-foreground/40'}`} />
+          <span class={`size-1.5 rounded-full ${running ? 'bg-presence' : 'bg-muted-foreground/40'}`} />
           Huddle started{at && ` · ${at}`}
         </span>
         {rule('origin-left')}
