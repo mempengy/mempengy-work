@@ -1,7 +1,7 @@
 import { effect } from '@preact/signals'
 import { api } from '../api'
 import { activeId } from '../state'
-import { hatList, huddle, memberNames } from './state'
+import { focus, hatList, huddle, memberNames, replying } from './state'
 import { PRESET_HATS } from '../../../shared/huddle/hats'
 
 /** The experts the open chat knows: the presets, the user's own, and the ones hatched in this chat. */
@@ -19,17 +19,23 @@ export async function loadHuddle(threadId: string | null) {
   if (!threadId) {
     huddle.value = null
     memberNames.value = {}
+    focus.value = null
+    replying.value = []
     return
   }
   try {
-    const [h, names] = await Promise.all([api.huddle.get(threadId), api.huddle.names(threadId)])
+    const [h, names, f, r] = await Promise.all([api.huddle.get(threadId), api.huddle.names(threadId), api.huddle.focus(threadId), api.huddle.replying(threadId)])
     if (activeId.value !== threadId) return // the chat changed while loading
     huddle.value = h
     memberNames.value = names
+    focus.value = f
+    replying.value = r
     void refreshHats(threadId)
   } catch {
     huddle.value = null
     memberNames.value = {}
+    focus.value = null
+    replying.value = []
   }
 }
 
@@ -47,4 +53,9 @@ export async function loadMemberNames(threadId: string) {
 // Whenever the open chat changes, its huddle is loaded.
 effect(() => {
   void loadHuddle(activeId.value)
+})
+
+// A Huddle session takes over the conversation: nobody is talked to alone once one runs (the main process clears it when it starts).
+effect(() => {
+  if (huddle.value && huddle.value.status !== 'ended') focus.value = null
 })

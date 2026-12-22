@@ -32,7 +32,9 @@ import { HuddleRoster } from '../huddle/components/HuddleRoster'
 import { openTrace } from '../huddle/components/HuddleMessages'
 import { huddle, huddleDialog } from '../huddle/state'
 import { openTab } from '@/tabs'
-import { actOnMentions, consultExpert, directMembers, mayBeSolo, sayToMembers } from '../huddle/mention'
+import { actOnMentions, clearFocus, consultExpert, directMembers, mayBeSolo, sayToMembers } from '../huddle/mention'
+import { focus } from '../huddle/state'
+import { ReplyingLine } from '../huddle/components/ReplyingLine'
 import { HuddleDialog } from '../huddle/components/HuddleDialog'
 import { applyItem } from '../../../shared/huddle/mentions'
 import { MentionMenu, useMentionList } from '../huddle/components/MentionMenu'
@@ -224,6 +226,8 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
     const atts = pending.value.map((p) => p.att)
     // A message that names experts of a running huddle goes to them alone: they answer the user themselves, not through the facilitator.
     const direct = id ? directMembers(text, atts.length > 0) : []
+    // An attachment goes to the facilitator, so it ends a conversation with an expert.
+    if (id && atts.length && focus.value) clearFocus(id)
     // With no huddle running, a message that names one expert of an earlier huddle is a follow-up to it alone: no new huddle, no facilitator.
     const solo = !!id && !direct.length && mayBeSolo(text, atts.length > 0)
     const deliver = () => {
@@ -354,6 +358,16 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
               </Button>
             </div>
           ))}
+        </div>
+      )}
+      {focus.value && !huddleLive && curThread && (
+        <div class="flex px-3 pt-3">
+          <span class="enter-soft inline-flex items-center gap-1 rounded-full bg-primary/10 py-0.5 pl-2.5 pr-1 text-xs text-primary">
+            Talking to {focus.value.name}
+            <Button variant="ghost" size="icon-xs" class="size-4 text-primary" aria-label={`Stop talking to ${focus.value.name}`} onClick={() => clearFocus(curThread.id)}>
+              <X size={10} />
+            </Button>
+          </span>
         </div>
       )}
       {pending.value.length > 0 && (
@@ -789,6 +803,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
               </button>
             </div>
             {pendingAsk && <AskPanel key={pendingAsk.callId} b={pendingAsk} />}
+            <ReplyingLine />
             <div class={cn(pendingAsk && 'opacity-60 transition-opacity hover:opacity-100 focus-within:opacity-100')}>
               {composer}
             </div>

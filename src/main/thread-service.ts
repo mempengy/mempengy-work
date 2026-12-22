@@ -5,6 +5,8 @@ import type { ArtifactStore } from './artifacts'
 import type { CommentStore } from './comments'
 import type { ThreadStore } from './db'
 import type { ChangeTracker } from './files'
+import type { ChatHatStore } from './huddle/hat-store'
+import type { HuddleStore } from './huddle/store'
 import type { JobManager } from './jobs'
 import type { ProjectStore } from './projects'
 import type { SessionStore } from './sessions'
@@ -14,7 +16,7 @@ import { join } from 'node:path'
 import { turnsByFolder } from './snapshots'
 
 export interface ThreadDeps {
-  threads: Pick<ThreadStore, 'get' | 'userRow' | 'truncateFromItem' | 'clone' | 'delete' | 'markSideChat' | 'sideChats' | 'turnsFrom'> & Partial<Pick<ThreadStore, 'trailingCompactionCut'>>
+  threads: Pick<ThreadStore, 'get' | 'focusAfter' | 'transcriptHas' | 'renameInTranscript' | 'userRow' | 'truncateFromItem' | 'clone' | 'delete' | 'markSideChat' | 'sideChats' | 'turnsFrom'> & Partial<Pick<ThreadStore, 'trailingCompactionCut'>>
   sessions: Pick<SessionStore, 'rewound' | 'drop'>
   agent: Pick<AgentService, 'stop' | 'forget' | 'rewindTo' | 'forkThread'> & Partial<Pick<AgentService, 'checkpointBeforeCompact'>>
   jobs: Pick<JobManager, 'killThread'>
@@ -23,6 +25,9 @@ export interface ThreadDeps {
   snapshots: Pick<SnapshotStore, 'preview' | 'revert'>
   artifacts: Pick<ArtifactStore, 'copyThread'>
   comments: Pick<CommentStore, 'copyThread'>
+  /** Where a chat's huddles and hatched experts are kept; a fork takes copies of both. */
+  huddles?: Pick<HuddleStore, 'ofThread' | 'everyMember' | 'copyTo' | 'setFocus'>
+  chatHats?: Pick<ChatHatStore, 'copyThread'>
   /** Closes the chat's browser tabs. The browser may not exist yet. */
   closeBrowserTabs: (threadId: string) => void
   /** Removes shown pictures and pages no chat refers to any more. */
@@ -107,6 +112,8 @@ export class ThreadService {
     await agent.rewindTo(id, cut.upToCheckpointId ?? null)
     threads.truncateFromItem(id, row.id)
     sessions.rewound(id)
+    // Who the user was talking to is put back as it was after the message before this one.
+    this.d.huddles?.setFocus(id, threads.focusAfter(id, userIndex - 1))
     return { text: row.text, attachments: row.attachments }
   }
 
@@ -115,15 +122,46 @@ export class ThreadService {
     const cut: Cut = userIndex === undefined ? (this.d.threads.trailingCompactionCut?.(id) ?? {}) : this.cutAt(id, userIndex, { missing: 'Message not found.', noCheckpoint: 'This older message does not have a saved checkpoint to fork from.' })
     const upToCheckpointId = cut.beforeItemId !== undefined && cut.upToCheckpointId === undefined && this.d.agent.checkpointBeforeCompact ? await this.d.agent.checkpointBeforeCompact(id) : cut.upToCheckpointId
     const forked = this.d.threads.clone(id, cut.beforeItemId)
+    const memberChats: string[] = []
     try {
       await this.d.agent.forkThread(id, forked.id, upToCheckpointId)
       const docMap = this.d.artifacts.copyThread(id, forked.id)
-      this.d.comments.copyThread(id, forked.id, docMap)
+      const commentMap = this.d.comments.copyThread(id, forked.id, docMap)
+      const hatMap = this.d.chatHats?.copyThread(id, forked.id) ?? new Map<string, string>()
+      await this.copyHuddles(id, forked.id, { docMap, commentMap, hatMap }, memberChats)
     } catch (err) {
+      for (const m of memberChats) {
+        await this.d.agent.forget(m).catch(() => undefined)
+        this.d.threads.delete(m)
+      }
       this.d.threads.delete(forked.id)
       throw err
     }
     return forked
+  }
+
+  /**
+   * The huddles the fork still has (those whose start is in the copied transcript) with their members: each member gets a copy of its
+   * own chat and saved state, so the fork's experts know what the originals knew and the two chats never share a run.
+   */
+  private async copyHuddles(from: string, to: string, maps: { docMap: Map<number, number>; commentMap: Map<number, number>; hatMap: Map<string, string> }, created: string[]) {
+    const { huddles, threads, agent } = this.d
+    if (!huddles) return
+    const renames = new Map<string, string>()
+    for (const h of huddles.ofThread(from)) {
+      if (!threads.transcriptHas(to, h.id)) continue
+      const memberMap = new Map<string, string>()
+      for (const m of huddles.everyMember(h.id)) {
+        const copy = threads.clone(m.threadId, undefined, m.name, true, to)
+        created.push(copy.id)
+        await agent.forkThread(m.threadId, copy.id)
+        memberMap.set(m.threadId, copy.id)
+      }
+      const copy = huddles.copyTo(h.id, to, { ...maps, memberMap })
+      renames.set(h.id, copy.id)
+      for (const [a, b] of memberMap) renames.set(a, b)
+    }
+    if (renames.size) threads.renameInTranscript(to, renames)
   }
 
   /** A chat on the side, started from a point in this one, that shares its documents but not its future. */

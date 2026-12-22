@@ -164,7 +164,7 @@ export interface ContentHit { threadId: string; snippet: string }
 export interface SideChatInfo { thread: ThreadRow; source: SideChatSource }
 
 /** `quiet`: a message the user sent to experts of a huddle. It is in the chat, but no run of this chat follows it. */
-export type ThreadItem = { kind: 'user'; text: string; attachments?: Attachment[]; quiet?: boolean; at: number } | { kind: 'event'; event: AgentEvent; at: number }
+export type ThreadItem = { kind: 'user'; text: string; attachments?: Attachment[]; quiet?: boolean; replyTo?: string; at: number } | { kind: 'event'; event: AgentEvent; at: number }
 
 export interface FileNode { path: string; name: string; dir: boolean; depth: number; /** A project folder heading a group, when the project has more than one. */ folder?: 'main' | 'added' | 'missing' }
 /** Where a project's git repository stands: the branch and how much is uncommitted. `null` for a folder that is not a repository. */
@@ -324,6 +324,11 @@ export interface IpcInvoke {
    * also for an expert this chat never had. False when there is no such expert, or a Huddle session is running (the caller goes the usual way).
    */
   'huddle:consult': (threadId: string, hatId: string, text: string) => boolean
+  /** The expert the user is talking to: a message with no @ goes to it. Null when none. */
+  'huddle:focus': (threadId: string) => { hatId: string; name: string } | null
+  'huddle:clearFocus': (threadId: string) => void
+  /** The experts the user asked who have not replied yet, in the order asked. */
+  'huddle:replying': (threadId: string) => string[]
   'huddle:end': (threadId: string) => void
   /** The user mentioned a member in a document comment. */
   'huddle:mentionInComment': (threadId: string, name: string, commentId: number) => void

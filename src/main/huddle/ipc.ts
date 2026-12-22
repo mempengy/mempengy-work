@@ -30,6 +30,9 @@ export function huddleHandlers(deps: Deps): Pick<Handlers, Extract<keyof Handler
     'huddle:say': (_e, threadId, names, text) => service.say(threadId, names, text),
     'huddle:mentionInComment': (_e, threadId, name, commentId) => service.mentionInComment(threadId, name, commentId),
     'huddle:consult': (_e, threadId, hatId, text) => service.consult(threadId, hatId, text),
+    'huddle:focus': (_e, threadId) => service.focusOf(threadId),
+    'huddle:clearFocus': (_e, threadId) => service.clearFocus(threadId),
+    'huddle:replying': (_e, threadId) => service.replyingNames(threadId),
     'huddle:end': (_e, threadId) => {
       const h = huddles.active(threadId)
       if (h) service.end(h.id, 'user')

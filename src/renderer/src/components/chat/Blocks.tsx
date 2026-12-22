@@ -247,7 +247,7 @@ export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threa
     // An expert's own trace is its whole conversation: the huddle's messages to it are what it answers, so they are shown.
     if (b.kind === 'user' && isHuddleLine(b.text) && !huddleLines) return isHuddleEcho(b.text) ? null : <HuddleNote text={huddleNoteText(b.text)} />
     if (b.kind === 'user') {
-      return <UserMsg key={row.key} id={b.id} text={b.text} attachments={b.attachments} at={b.at} busy={busy} sideChatIndex={userIdx} onRewind={onRewind ? () => onRewind(userIdx) : undefined} onFork={onFork ? () => onFork(userIdx, b.text) : undefined} />
+      return <UserMsg key={row.key} id={b.id} text={b.text} attachments={b.attachments} at={b.at} replyTo={b.replyTo} busy={busy} sideChatIndex={userIdx} onRewind={onRewind ? () => onRewind(userIdx) : undefined} onFork={onFork ? () => onFork(userIdx, b.text) : undefined} />
     }
     const end = b.kind === 'text' ? turnEnds.get(b.id) : undefined
     const turn = userIdx + 1

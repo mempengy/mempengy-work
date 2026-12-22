@@ -525,7 +525,7 @@ test('a question is not a consult when there is no such expert, or a huddle is r
 
 test('an expert answering a follow-up after its huddle closed can read and answer, and has no tool that changes a document', async () => {
   const { CONSULT_TOOLS } = await import('../../../src/shared/huddle/hats')
-  for (const t of ['artifact_read', 'artifact_comments', 'huddle_post', 'web_search']) assert.ok((CONSULT_TOOLS as readonly string[]).includes(t), t)
+  for (const t of ['artifact_read', 'artifact_comments', 'huddle_post', 'web_search', 'huddle_suggest']) assert.ok((CONSULT_TOOLS as readonly string[]).includes(t), t)
   for (const t of ['artifact_edit', 'artifact_create', 'artifact_comment_add', 'artifact_comment_reply', 'artifact_section', 'flow_patch', 'office_replace', 'xlsx_write', 'huddle_done']) assert.ok(!(CONSULT_TOOLS as readonly string[]).includes(t), t)
 })
 
@@ -540,4 +540,101 @@ test('a question to an expert the chat never had seats it quietly: no huddle, no
   service.onTurnEnd(first)
   assert.equal(service.consult(parent.id, hat('legal'), 'And Malaysia?'), true)
   assert.equal(runs.starts[1][0], first, 'the same thread answers again')
+})
+
+test('the expert a user asked stays the one they are talking to until a huddle starts or they stop', () => {
+  const { parent, runs, service, hat, huddles } = setup()
+  assert.equal(service.focusOf(parent.id), null)
+  service.consult(parent.id, hat('legal'), 'Is this in Indonesia?')
+  assert.deepEqual(service.focusOf(parent.id), { hatId: hat('legal'), name: 'Legal' })
+  service.consult(parent.id, hat('critic'), 'And you?')
+  assert.equal(service.focusOf(parent.id)!.hatId, hat('critic'), 'a question to another expert moves it')
+  service.clearFocus(parent.id)
+  assert.equal(service.focusOf(parent.id), null)
+  service.consult(parent.id, hat('legal'), 'again')
+  runs.starts = []
+  service.start(parent.id, 'Review', [hat('critic'), hat('legal')])
+  assert.equal(huddles.focus(parent.id), null, 'a huddle takes over')
+})
+
+test('a second question while the expert is still answering waits and goes in when the answer is done', () => {
+  const { parent, runs, service, hat } = setup()
+  service.consult(parent.id, hat('legal'), 'First?')
+  const legal = runs.starts[0][0]
+  runs.busy.add(legal)
+  service.consult(parent.id, hat('legal'), 'Second?')
+  service.consult(parent.id, hat('legal'), 'Third?')
+  assert.equal(runs.starts.length, 1, 'nothing is started on top of the running answer')
+  runs.busy.delete(legal)
+  service.onTurnEnd(legal)
+  assert.equal(runs.starts.length, 2)
+  assert.equal(runs.starts[1][0], legal)
+  assert.match(runs.starts[1][1], /Second\?\n\nThird\?/)
+})
+
+test('a message with no @ to the expert the user is talking to is marked "Reply to" that expert; one that names it is not', () => {
+  const { parent, service, hat } = setup()
+  const repliedTo: (string | undefined)[] = []
+  ;(service as unknown as { d: { recordUser?: (t: string, x: string, to?: string) => void } }).d.recordUser = (_t, _x, to) => { repliedTo.push(to) }
+  service.consult(parent.id, hat('legal'), '@Legal is this in Indonesia?')
+  service.consult(parent.id, hat('legal'), 'and Malaysia?')
+  service.consult(parent.id, hat('critic'), 'hey @Critic, thoughts?')
+  assert.deepEqual(repliedTo, [undefined, 'Legal', undefined])
+})
+
+test('an expert answering a follow-up can ask the facilitator to propose a huddle; the facilitator waits if it is busy; a running member cannot', () => {
+  const { parent, runs, service, hat, memberOf } = setup()
+  service.start(parent.id, 'Review', [hat('critic'), hat('legal')])
+  const running = memberOf('Legal')
+  assert.throws(() => service.suggest(running, 't', 'g', ['Critic']), /Only an expert answering a follow-up/)
+  service.end(service['d'].huddles.active(parent.id)!.id, 'user')
+  for (const t of [memberOf('Critic'), running]) service.onTurnEnd(t)
+  runs.starts = []
+  service.consult(parent.id, hat('legal'), 'bring in the others')
+  const legal = runs.starts[0][0]
+  runs.starts = []
+  service.suggest(legal, 'SEA expansion review', 'Settle the market order', ['Critic', 'Legal'])
+  assert.equal(runs.starts.length, 1)
+  assert.equal(runs.starts[0][0], parent.id, 'the facilitator is woken')
+  assert.match(runs.starts[0][1], /Legal, who the user is talking to, suggests a Huddle session\. Title: SEA expansion review\. Goal: Settle the market order\. Experts it wants: Critic, Legal/)
+  runs.busy.add(parent.id)
+  runs.starts = []
+  service.suggest(legal, 'Again', 'g', ['Critic'])
+  assert.equal(runs.starts.length, 0, 'nothing is started on top of its run')
+  runs.busy.delete(parent.id)
+  service.onTurnEnd(parent.id)
+  assert.equal(runs.starts[0][0], parent.id)
+  assert.match(runs.starts[0][1], /Title: Again/)
+})
+
+test('an expert the user asked is "replying" until its first message or the end of its run, and the line empties when nobody is left', () => {
+  const { parent, runs, service, hat, huddles, events } = setup()
+  const lastNames = () => [...events].reverse().find((e) => e.ev.type === 'huddle_replying')?.ev.names as string[]
+  service.start(parent.id, 'Review', [hat('critic'), hat('legal'), hat('finance')])
+  const m = (n: string) => huddles.memberByName(huddles.active(parent.id)!.id, n)!.threadId
+  service.say(parent.id, ['Legal', 'Critic'], '@Legal @Critic thoughts?')
+  assert.deepEqual(lastNames(), ['Legal', 'Critic'], 'in the order asked')
+  assert.deepEqual(service.replyingNames(parent.id), ['Legal', 'Critic'])
+  service.post(m('Legal'), 'Looking into it.')
+  assert.deepEqual(lastNames(), ['Critic'], 'an expert drops out on its first message')
+  service.post(m('CFO'), 'Unasked, it posts too.')
+  assert.deepEqual(lastNames(), ['Critic'], 'an expert the user did not ask changes nothing')
+  service.onTurnEnd(m('Critic'))
+  assert.deepEqual(lastNames(), [], 'a run that ends with no reply clears it')
+  void runs
+})
+
+test('a question that waits for a busy expert keeps the line up after the first answer', () => {
+  const { parent, runs, service, hat, events } = setup()
+  const lastNames = () => [...events].reverse().find((e) => e.ev.type === 'huddle_replying')?.ev.names as string[]
+  service.consult(parent.id, hat('legal'), 'First?')
+  const legal = runs.starts[0][0]
+  runs.busy.add(legal)
+  service.consult(parent.id, hat('legal'), 'Second?')
+  service.post(legal, 'Answer to the first.')
+  assert.deepEqual(lastNames(), ['Legal'], 'the second question is still waiting for its reply')
+  runs.busy.delete(legal)
+  service.onTurnEnd(legal)
+  service.post(legal, 'Answer to the second.')
+  assert.deepEqual(lastNames(), [])
 })

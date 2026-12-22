@@ -62,6 +62,17 @@ export function huddleTools(service: HuddleService, options: { hatch?: boolean }
       }
     ),
     tool(
+      safe(({ title, goal, experts }, cfg) => {
+        service.suggest(threadOf(cfg), title, goal, experts)
+        return 'Passed to the facilitator, who will propose the Huddle session; the user approves it before anything starts. Tell the user in one short line that you have asked for it. Do not describe the agenda again.'
+      }),
+      {
+        name: 'huddle_suggest',
+        description: 'You cannot start a Huddle session yourself. When the user asks for one, or your answer needs other experts to work on the documents with you, ask the facilitator to propose it. Give a short title, the goal, and the experts to bring in by name (yourself included if you should join). The facilitator proposes it and the user approves it.',
+        schema: z.object({ title: z.string().describe('3 to 8 words'), goal: z.string().describe('What the Huddle session must settle or produce'), experts: z.array(z.string()).min(1).describe('Names of the experts to bring in') })
+      }
+    ),
+    tool(
       safe(({ member, text }, cfg) => {
         service.direct(threadOf(cfg), member, text)
         return `Sent to ${member}. Routing is silent: write no text about it, not even a short confirmation. End your turn now; its answer reaches the chat on its own.`
@@ -111,7 +122,7 @@ export function huddleTools(service: HuddleService, options: { hatch?: boolean }
     tool(
       safe((_input, cfg) => {
         service.endFor(threadOf(cfg))
-        return 'The Huddle session is wrapping up. Members will report, the Huddle session will close, and then you will be asked to write the final report as a Docs artifact, with only a one-line pointer to it in this chat.'
+        return 'The Huddle session is wrapping up. End your turn now with no text, and do not wait: no sleep, no commands, no polling. Your turn ending is what lets the request to write the final report reach you once the members have reported; a run that goes on delays it. That request asks for a Docs artifact, with only a one-line pointer to it in this chat.'
       }),
       {
         name: 'huddle_end',

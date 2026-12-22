@@ -40,6 +40,8 @@ export const threads = sqliteTable('threads', {
   plan: integer({ mode: 'boolean' }).notNull().default(false),
   /** Huddle mode: the agent starts a huddle for the user's request (the user still approves it). */
   huddle: integer({ mode: 'boolean' }).notNull().default(false),
+  /** The expert the user is talking to: a message with no @ goes to it while no Huddle session runs. Null when none. */
+  focusHatId: text('focus_hat_id'),
   /** What the agent may do without asking, for this chat. Null (chats from before this existed) follows the default in settings. */
   permission: text().$type<PermissionMode>()
 })

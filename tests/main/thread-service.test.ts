@@ -1,3 +1,4 @@
+import { ChatHatStore, HatStore } from '../../src/main/huddle/hat-store'
 import { HuddleStore } from '../../src/main/huddle/store'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -23,7 +24,7 @@ function setup() {
     projects: { forgetThread: (id) => void log.push(`scratch ${id}`), rootOf: () => '/tmp/work' },
     snapshots: { preview: async () => [], revert: async () => (void log.push('revert'), []) },
     artifacts: { copyThread: () => new Map() },
-    comments: { copyThread: () => {} },
+    comments: { copyThread: () => new Map() },
     closeBrowserTabs: (id) => void log.push(`browser ${id}`)
   }
   const id = threads.create(null, 'm').id
@@ -196,4 +197,53 @@ test('chats left behind by a deleted huddle are found, and forks of a deleted ch
   threads.delete(parent.id)
   void id
   assert.deepEqual(threads.orphanedMemberChats(), [member.id])
+})
+
+test('forking copies the huddles in the copied transcript with their members, floor and hatched experts', async () => {
+  const { deps, threads, sessions, log, id, turn } = setup()
+  const huddles = new HuddleStore(threads.db)
+  const chatHats = new ChatHatStore(threads.db, new HatStore(threads.db))
+  const hatched = chatHats.create(id, { name: 'Tax Guru', initials: 'TG', color: 3, short: '', prompt: 'p' }, 5)
+  const h = huddles.create(id, 'Goal')
+  const member = threads.create(null, 'm', 'Tax Guru', null, id)
+  sessions.user(member.id, 'brief', [], null)
+  huddles.addMember(h.id, member.id, hatched)
+  const msg = huddles.post({ huddleId: h.id, from: `member:${member.id}`, to: null, rootId: null, artifactId: null, quote: '', body: 'my take', depth: 0 })
+  huddles.queue(member.id, msg.id)
+  sessions.emit(id, { type: 'huddle_marker', at: 'start', huddleId: h.id, goal: 'Goal', ts: 1 })
+  turn('one', 'cp-1')
+  const service = new ThreadService({ ...deps, huddles, chatHats })
+  const forked = await service.fork(id)
+
+  const copy = huddles.ofThread(forked.id)
+  assert.equal(copy.length, 1)
+  assert.equal(copy[0].status, 'paused')
+  const [m] = huddles.everyMember(copy[0].id)
+  assert.notEqual(m.threadId, member.id)
+  assert.equal(threads.load(m.threadId).filter((i) => i.kind === 'user').length, 1)
+  assert.ok(log.includes(`fork ${member.id}>${m.threadId} undefined`))
+  assert.equal(threads.get(m.threadId)?.parentId, forked.id)
+  const [floor] = huddles.floor(copy[0].id)
+  assert.equal(floor.from, `member:${m.threadId}`)
+  assert.equal(huddles.takeInbox(m.threadId).length, 1)
+  const [hat] = chatHats.list(forked.id)
+  assert.equal(hat.name, 'Tax Guru')
+  assert.notEqual(hat.id, hatched.id)
+  assert.equal(m.hatId, hat.id)
+  assert.ok(threads.transcriptHas(forked.id, copy[0].id))
+  assert.ok(!threads.transcriptHas(forked.id, h.id))
+  assert.equal(huddles.ofThread(id).length, 1)
+})
+
+test('rewinding puts back who the user was talking to as of the message before', async () => {
+  const { service, threads, id, deps } = setup()
+  const set: Array<string | null> = []
+  const svc = new ThreadService({ ...deps, huddles: { ofThread: () => [], everyMember: () => [], copyTo: (() => undefined) as never, setFocus: (_t, h) => void set.push(h) } })
+  threads.appendUser(id, 'to Ada', [], 'cp1', true, 'Ada', 'hat-ada')
+  threads.appendUser(id, 'to anyone', [], 'cp2')
+  threads.appendUser(id, 'later', [], 'cp3')
+  await svc.rewind(id, 2)
+  await svc.rewind(id, 1)
+  assert.deepEqual(set, [null, 'hat-ada'])
+  void service
 })

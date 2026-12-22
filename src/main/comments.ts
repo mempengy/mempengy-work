@@ -50,19 +50,20 @@ export class CommentStore {
   }
 
   /** Copy all comment threads from one conversation to another, remapping document ids via docMap. */
-  copyThread(fromThreadId: string, toThreadId: string, docMap: Map<number, number>) {
+  copyThread(fromThreadId: string, toThreadId: string, docMap: Map<number, number>): Map<number, number> {
     const rows = this.orm.select().from(comments).where(eq(comments.threadId, fromThreadId)).orderBy(asc(comments.id)).all()
-    if (!rows.length) return
     const idMap = new Map<number, number>()
+    if (!rows.length) return idMap
     this.orm.transaction((tx) => {
       const copy = (r: typeof rows[number], parentId: number | null) =>
         tx.insert(comments).values({ threadId: toThreadId, docId: r.docId ? (docMap.get(r.docId) ?? 0) : 0, parentId, quote: r.quote, body: r.body, author: r.author, resolved: r.resolved, createdAt: r.createdAt }).returning({ id: comments.id }).get().id
       for (const r of rows.filter((x) => x.parentId === null)) idMap.set(r.id, copy(r, null))
       for (const r of rows.filter((x) => x.parentId !== null)) {
         const newParent = idMap.get(r.parentId!)
-        if (newParent) copy(r, newParent)
+        if (newParent) idMap.set(r.id, copy(r, newParent))
       }
     })
+    return idMap
   }
 
   /** Open threads as text for the model, grouped by the document they are on. */

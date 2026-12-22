@@ -5,8 +5,8 @@ import { foldItem, type ChatDelta } from '../../shared/session'
 import { activeId, materializeDraftThread, notice, refreshThreads, selectThread } from './state'
 import { releasePending } from './attachments'
 import { artifactTick, flushArtifact, flushOffice } from './components/editor-state'
-import { huddle } from './huddle/state'
-import { loadMemberNames } from './huddle/api'
+import { huddle, replying } from './huddle/state'
+import { loadHuddle, loadMemberNames } from './huddle/api'
 import { onBrowserEvent } from './browser'
 import { loadJobs, onJobEvent } from './jobs'
 import { openTab } from './tabs'
@@ -91,6 +91,7 @@ function showTransient(d: ChatDelta) {
   const ev = d.item.event
   if (ev.type === 'title') void refreshThreads()
   if (ev.type === 'huddle_state') onHuddleState(d.threadId, ev.huddle)
+  if (ev.type === 'huddle_replying' && activeId.value === d.threadId) replying.value = ev.names
   if (ev.type === 'model_status') setModelStatus(d.threadId, ev)
   if (ev.type === 'tool_draft') setToolDraft(d.threadId, { name: ev.name, chars: ev.chars })
   if (ev.type === 'artifact_draft') draft.value = { threadId: d.threadId, ...ev }
@@ -230,6 +231,7 @@ export async function rewindTo(threadId: string, userIndex: number, restoreFiles
   try {
     const res = await api.threads.rewind(threadId, userIndex, restoreFiles)
     await reloadThread(threadId)
+    void loadHuddle(threadId) // who the chat is replying to goes back as it was
     void refreshThreads()
     filesTick.value++
     return res

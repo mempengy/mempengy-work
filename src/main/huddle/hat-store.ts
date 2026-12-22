@@ -95,6 +95,20 @@ export class ChatHatStore {
     return row ? toChatHat(row) : undefined
   }
 
+  /** Gives a copy of the chat the same hatched experts, under new ids. Returns old id to new id. */
+  copyThread(fromThreadId: string, toThreadId: string): Map<string, string> {
+    const map = new Map<string, string>()
+    const rows = this.orm.select().from(chatHats).where(eq(chatHats.threadId, fromThreadId)).orderBy(asc(chatHats.createdAt)).all()
+    this.orm.transaction((tx) => {
+      for (const r of rows) {
+        const id = `hatched-${randomUUID().slice(0, 8)}`
+        tx.insert(chatHats).values({ ...r, id, threadId: toThreadId }).run()
+        map.set(r.id, id)
+      }
+    })
+    return map
+  }
+
   /** Hatches an expert for the chat. Names stay unique across presets, the user's experts and the chat's own, so a name finds one expert. */
   create(threadId: string, input: HatInput, limit: number): Hat {
     const row = cleanHat(input)

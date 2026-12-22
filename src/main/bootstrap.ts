@@ -255,7 +255,7 @@ export async function boot(): Promise<void> {
     maxParallelAgents: () => settings.maxParallelAgents,
     budget: () => settings.huddleBudget,
     summaryOf: (id) => lastSaid.get(id) ?? '',
-    recordUser: (id, text) => void sessions.user(id, text, [], null, true),
+    recordUser: (id, text, replyTo, focusHatId) => void sessions.user(id, text, [], null, true, replyTo, focusHatId),
     emit: (id, ev) => sessions.emit(id, ev)
   })
   huddleService.recover()

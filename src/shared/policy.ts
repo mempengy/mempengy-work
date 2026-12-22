@@ -157,6 +157,7 @@ export const TOOLS: Record<string, Entry> = {
   huddle_ask: t('internal', WORK),
   huddle_reply: t('internal', WORK),
   huddle_done: t('internal', WORK),
+  huddle_suggest: t('internal', WORK),
   huddle_start: t('spend', WORK),
   huddle_add: t('spend', WORK),
   huddle_experts: t('internal', WORK),

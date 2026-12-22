@@ -11,7 +11,8 @@ export type Todo = { content: string; status: 'pending' | 'in_progress' | 'compl
 export type Request = { call: { id: string; name: string; args: Record<string, unknown> }; allowed: string[]; description?: string }
 
 export type Block =
-  | { id: number; kind: 'user'; text: string; attachments?: Attachment[]; at?: number }
+  /** `replyTo`: the expert(s) this message was sent to alone. */
+  | { id: number; kind: 'user'; text: string; attachments?: Attachment[]; at?: number; replyTo?: string }
   | { id: number; kind: 'model_change'; from: string; to: string }
   | { id: number; kind: 'text'; text: string; streaming: boolean; at?: number; /** Written during a huddle: the persona's words get its name and avatar. */ inHuddle?: boolean }
   | { id: number; kind: 'huddle_post'; from: Actor; name: string; text: string; mentions: string[] }
@@ -317,6 +318,7 @@ export function applyEvent(prev: TState, ev: AgentEvent, at: number = Date.now()
     case 'artifact_draft': // shown in the artifact editor, not in the transcript
     case 'artifact_changed': // the artifact editor refreshes, not the transcript
     case 'huddle_state': // the roster in the chat header, not the transcript
+    case 'huddle_replying': // the line above the composer, not the transcript
     case 'huddle_draft': // a ghost message on the floor, not the transcript
     case 'title': // saved on the thread, not a transcript block
       break
@@ -327,10 +329,10 @@ export function applyEvent(prev: TState, ev: AgentEvent, at: number = Date.now()
 }
 
 /** A user message. It starts a run, so the chat reads as running, unless it is `quiet`: a message to huddle experts, which no run of this chat follows. */
-export function applyUser(prev: TState, text: string, attachments?: Attachment[], at: number = Date.now(), quiet = false): TState {
+export function applyUser(prev: TState, text: string, attachments?: Attachment[], at: number = Date.now(), quiet = false, replyTo?: string): TState {
   const s: TState = { ...prev, blocks: prev.blocks.map((b) => ({ ...b }) as Block) }
   closeText(s, at)
-  s.blocks.push({ id: ++s.seq, kind: 'user', text, attachments: attachments?.length ? attachments : undefined, at })
+  s.blocks.push({ id: ++s.seq, kind: 'user', text, attachments: attachments?.length ? attachments : undefined, at, ...(replyTo ? { replyTo } : {}) })
   if (!quiet) s.status = 'running'
   return s
 }
@@ -338,7 +340,7 @@ export function applyUser(prev: TState, text: string, attachments?: Attachment[]
 /** Rebuild a transcript from persisted items. A run that never finished (app quit mid-run) reads as stopped. */
 export function fromItems(items: ThreadItem[]): TState {
   let s = emptyState()
-  for (const it of items) s = it.kind === 'user' ? applyUser(s, it.text, it.attachments, it.at, it.quiet) : applyEvent(s, it.event, it.at)
+  for (const it of items) s = it.kind === 'user' ? applyUser(s, it.text, it.attachments, it.at, it.quiet, it.replyTo) : applyEvent(s, it.event, it.at)
   if (s.status === 'running') {
     const stop = (t: TState): TState => ({ ...t, blocks: t.blocks.map((b) => (b.kind === 'tool' && b.state === 'running' ? { ...b, state: 'error' as const } : b)) })
     s = { ...stop(s), status: 'stopped' }

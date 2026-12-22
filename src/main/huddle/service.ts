@@ -55,7 +55,7 @@ export interface HuddleServiceDeps {
   hatchEnabled?: () => boolean
   hatchLimit?: () => number
   /** Shows the user's own message in the chat, without sending it to the facilitator. */
-  recordUser?: (threadId: string, text: string) => void
+  recordUser?: (threadId: string, text: string, replyTo?: string, focusHatId?: string) => void
   /** Tells the window: the huddle's state (to the chat) and a member's messages (saved in the chat). */
   emit?: (threadId: string, ev: AgentEvent) => void
 }
@@ -74,6 +74,12 @@ export class HuddleService {
   private depthOf = new Map<string, number>()
   /** Members whose latest message came from the user: what they post next is their answer to the user, not something for the facilitator to act on. */
   private answeringUser = new Set<string>()
+  /** Follow-up questions to an expert that was still answering, in order, until its run ends. */
+  private consultWaiting = new Map<string, string[]>()
+  /** The experts the user asked in each chat that have not replied yet (member thread ids, in the order asked). */
+  private replying = new Map<string, Set<string>>()
+  /** Suggestions for a Huddle session from a consulted expert, for a facilitator that was busy, until its run ends. */
+  private suggestions = new Map<string, string[]>()
   /** Members whose runs a pause stopped, so a resume can tell them to go on. */
   private stopped = new Set<string>()
   /** Huddles that used up their budget, until the user keeps going. */
@@ -130,6 +136,9 @@ export class HuddleService {
     // A member's message is shown in the chat as a huddle message. The facilitator's own lines are shown as they are, and the user's
     // is already in the chat as their own bubble.
     if (draft.from !== 'persona' && draft.from !== 'user') {
+      // Its first reply to the user ends the wait, unless the user already asked it something else that is waiting its turn.
+      const author = memberIdOf(draft.from as Actor)
+      if (author && !this.consultWaiting.has(author)) this.stopAwaiting(huddle.threadId, author)
       const to = draft.to ? this.d.huddles.member(draft.to)?.name : undefined
       this.d.emit?.(huddle.threadId, { type: 'huddle_post', from: draft.from as Actor, name: this.nameOf(draft.from as Actor), text: draft.body, mentions: to ? [to] : [] })
     }
@@ -187,6 +196,7 @@ export class HuddleService {
     if (!m) throw new Error(`There is no member named "${name}".`)
     const body = text.trim()
     if (!body) return
+    this.awaitReply(threadId, [m.threadId])
     this.send(huddle.id, { from: 'user', to: m.threadId, rootId: null, artifactId: null, quote: '', body, depth: 0 }, [m.threadId])
   }
 
@@ -204,7 +214,8 @@ export class HuddleService {
     })
     const body = text.trim()
     if (!body || !members.length) return
-    this.d.recordUser?.(threadId, body)
+    this.d.recordUser?.(threadId, body) // it names them with @, so the bubble needs no mark
+    this.awaitReply(threadId, members.map((m) => m.threadId))
     for (const m of members) this.send(huddle.id, { from: 'user', to: m.threadId, rootId: null, artifactId: null, quote: '', body, depth: 0 }, [m.threadId])
   }
 
@@ -219,12 +230,86 @@ export class HuddleService {
     if (!m || m.status === 'removed') return false
     const body = text.trim()
     if (!body) return true
-    if (this.d.runs.isBusy(m.threadId)) throw new Error(`${m.name} is still answering. Wait for the answer, then ask again.`)
-    this.d.recordUser?.(threadId, body)
-    this.answeringUser.add(m.threadId)
-    this.depthOf.set(m.threadId, 0)
-    this.d.runs.start(m.threadId, consultRequest(this.nameOf('user') === 'You' ? 'The user' : this.nameOf('user'), body))
+    // A message that names the expert with @ says who it is for; one that does not (the user is talking to it) gets a "Reply to" mark.
+    const named = new RegExp(`(^|[^\\w-])@${m.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'i').test(body)
+    this.d.recordUser?.(threadId, body, named ? undefined : m.name, m.hatId) // the hat is kept so a rewind can put the focus back
+    this.d.huddles.setFocus(threadId, m.hatId)
+    this.awaitReply(threadId, [m.threadId])
+    // Still answering the last question: this one waits and goes in as soon as that answer is done.
+    if (this.d.runs.isBusy(m.threadId)) {
+      this.consultWaiting.set(m.threadId, [...(this.consultWaiting.get(m.threadId) ?? []), body])
+      return true
+    }
+    this.askConsulted(m.threadId, body)
     return true
+  }
+
+  /**
+   * An expert answering a follow-up asks the facilitator to propose a Huddle session. The facilitator is woken with the suggestion (or when
+   * its current run ends) and starts it with huddle_start, which the user approves.
+   */
+  suggest(memberThreadId: string, title: string, goal: string, experts: string[]) {
+    const m = this.member(memberThreadId)
+    const huddle = m && this.d.huddles.get(m.huddleId)
+    if (!m || !huddle || huddle.status !== 'ended') throw new Error('Only an expert answering a follow-up can suggest a Huddle session.')
+    if (this.d.huddles.active(huddle.threadId)) throw new Error('A Huddle session is already running in this chat.')
+    const list = experts.map((e) => e.trim()).filter(Boolean)
+    if (!list.length || !goal.trim()) throw new Error('Give the goal and the experts to bring in.')
+    const text = `[Huddle] ${m.name}, who the user is talking to, suggests a Huddle session. Title: ${title.trim() || 'untitled'}. Goal: ${goal.trim()}. Experts it wants: ${list.join(', ')}. Pick them from huddle_experts, and give ${m.name} a first take if it should join. If it fits what the user asked, start it with huddle_start (the user approves) and say nothing else; if two experts are not needed, do not start one.`
+    if (this.d.runs.isBusy(huddle.threadId)) this.suggestions.set(huddle.threadId, [...(this.suggestions.get(huddle.threadId) ?? []), text])
+    else this.d.runs.start(huddle.threadId, text)
+  }
+
+  /** The user asked these experts something: each is "replying" until its first message or the end of its run. */
+  private awaitReply(chatId: string, memberThreadIds: string[]) {
+    const set = this.replying.get(chatId) ?? new Set<string>()
+    for (const id of memberThreadIds) {
+      set.delete(id) // asked again: it goes to the end
+      set.add(id)
+    }
+    this.replying.set(chatId, set)
+    this.publishReplying(chatId)
+  }
+
+  private stopAwaiting(chatId: string, memberThreadId?: string) {
+    const set = this.replying.get(chatId)
+    if (!set) return
+    if (memberThreadId === undefined) set.clear()
+    else if (!set.delete(memberThreadId)) return
+    if (!set.size) this.replying.delete(chatId)
+    this.publishReplying(chatId)
+  }
+
+  /** Names of the experts the chat is waiting on, in the order asked. */
+  replyingNames(chatId: string): string[] {
+    return [...(this.replying.get(chatId) ?? [])].map((id) => this.d.huddles.member(id)?.name).filter((n): n is string => !!n)
+  }
+
+  private publishReplying(chatId: string) {
+    this.d.emit?.(chatId, { type: 'huddle_replying', names: this.replyingNames(chatId) })
+  }
+
+  private askConsulted(memberThreadId: string, body: string) {
+    this.answeringUser.add(memberThreadId)
+    this.depthOf.set(memberThreadId, 0)
+    const who = this.nameOf('user')
+    this.d.runs.start(memberThreadId, consultRequest(who === 'You' ? 'The user' : who, body))
+  }
+
+  /** The expert the user is talking to, as the window shows it; null when none, or when a Huddle session runs (it takes over). */
+  focusOf(threadId: string): { hatId: string; name: string } | null {
+    const hatId = this.d.huddles.focus(threadId)
+    if (!hatId || this.d.huddles.active(threadId)) return null
+    try {
+      return { hatId, name: this.hatById(hatId, threadId).name }
+    } catch {
+      this.d.huddles.setFocus(threadId, null) // the expert is gone: nothing to talk to
+      return null
+    }
+  }
+
+  clearFocus(threadId: string) {
+    this.d.huddles.setFocus(threadId, null)
   }
 
   /** A thread for an expert the chat never had, kept in a huddle that is closed from the start: no marker, no roster, no brief. */
@@ -318,6 +403,7 @@ export class HuddleService {
     const first = [...named, ...hatIds.filter((id) => !named.includes(id) && this.hatById(id, threadId).hatched)]
     if (!first.length) throw new Error('At least one expert must give a first take: name it in first_take.')
     const huddle = this.d.huddles.create(threadId, goal.trim(), this.d.budget?.())
+    this.d.huddles.setFocus(threadId, null) // a Huddle session takes over the conversation
     // Huddle mode did its job: the toggle goes off while the huddle runs and stays off after it.
     this.d.threads.setHuddleMode?.(threadId, false)
     this.d.emit?.(threadId, { type: 'huddle_marker', at: 'start', huddleId: huddle.id, goal: huddle.goal, title: title?.trim() || undefined, ts: Date.now() })
@@ -469,6 +555,19 @@ export class HuddleService {
    * queued member gets its turn, the budget is checked, and a facilitator whose summary is in ends the huddle.
    */
   onTurnEnd(threadId: string) {
+    const suggested = this.suggestions.get(threadId)
+    if (suggested) {
+      this.suggestions.delete(threadId)
+      this.d.runs.start(threadId, suggested.join('\n\n'))
+      return
+    }
+    // Questions that came in while an expert was answering a follow-up go in now, as one.
+    const queued = this.consultWaiting.get(threadId)
+    if (queued) {
+      this.consultWaiting.delete(threadId)
+      this.askConsulted(threadId, queued.join('\n\n'))
+      return
+    }
     // The summary of a closed huddle is in: it is kept with the huddle. A summary that waited for this run to end is asked for now.
     const summarized = this.summarizing.get(threadId)
     if (summarized) {
@@ -484,6 +583,7 @@ export class HuddleService {
     }
     const m = this.member(threadId)
     if (m) {
+      this.stopAwaiting(this.d.huddles.get(m.huddleId)?.threadId ?? '', m.threadId) // its run is over: no reply is coming
       const ending = this.d.huddles.get(m.huddleId)?.status === 'ending'
       const unfinished = m.status !== 'done' && m.status !== 'blocked' && m.status !== 'removed'
       if (ending) {
@@ -574,6 +674,7 @@ export class HuddleService {
   forceStop(huddleId: string) {
     const huddle = this.d.huddles.get(huddleId)
     if (!huddle || huddle.status === 'ended') return
+    this.stopAwaiting(huddle.threadId)
     this.clearTimer(huddleId)
     this.stopped.clear()
     // Mark first, so a run that ends because of the stop is not woken or restarted by onTurnEnd.
@@ -594,6 +695,7 @@ export class HuddleService {
   /** The members have reported: the huddle is recorded as ended. Its summary is added when the main chat has written it. */
   private finish(huddleId: string) {
     const huddle = this.d.huddles.get(huddleId)!
+    this.stopAwaiting(huddle.threadId)
     this.clearTimer(huddleId)
     for (const m of this.d.huddles.members(huddleId)) this.d.claims?.releaseAll(memberActor(m.threadId))
     this.d.huddles.end(huddleId, '')
@@ -611,6 +713,7 @@ export class HuddleService {
   stopAll(huddleId: string) {
     const huddle = this.d.huddles.get(huddleId)
     if (!huddle || huddle.status === 'ended') return
+    this.stopAwaiting(huddle.threadId)
     this.clearTimer(huddleId)
     for (const m of this.d.huddles.members(huddleId)) {
       if (m.status !== 'running') continue

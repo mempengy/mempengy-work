@@ -1,7 +1,7 @@
 import { api } from '../api'
-import { huddle } from './state'
+import { focus, huddle } from './state'
 import { mentionedHats, mentionedMembers } from '../../../shared/huddle/mentions'
-import { notice } from '../state'
+import { notice, personaName } from '../state'
 import { ipcErrorMessage } from '@/lib/errors'
 
 /**
@@ -15,12 +15,13 @@ export function directMembers(text: string, hasAttachments: boolean): string[] {
 }
 
 /**
- * Whether a message may be a question to one expert: no Huddle session is running and there are no attachments. The expert named is
- * looked up when it is sent; one expert is answered alone, whether or not it was in this chat before.
+ * Whether a message may go to one expert alone: no Huddle session is running and there are no attachments, and it either has an @ or
+ * the user is already talking to an expert (a message with no @ then goes to it).
  */
 export function mayBeSolo(text: string, hasAttachments: boolean): boolean {
   const h = huddle.value
-  return !(h && h.status !== 'ended') && !hasAttachments && text.includes('@')
+  if ((h && h.status !== 'ended') || hasAttachments) return false
+  return text.includes('@') || !!focus.value
 }
 
 /** Asks the main process which experts of this chat the text names, fresh: an expert hatched after the chat opened is not in the cached list. */
@@ -29,15 +30,32 @@ async function namedHatIds(threadId: string, text: string): Promise<string[]> {
   return mentionedHats(text, hats).map((h) => h.id)
 }
 
-/** Asks one expert a question with no Huddle session. `usual` runs when the message names none or several experts, so it goes the usual way. */
+const namesPersona = (text: string) => new RegExp(`(^|[^\\w-])@${personaName().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'i').test(text)
+
+/** Forgets who the user is talking to: the next message goes to the facilitator again. */
+export function clearFocus(threadId: string) {
+  focus.value = null
+  api.huddle.clearFocus(threadId).catch((e) => (notice.value = ipcErrorMessage(e)))
+}
+
+/**
+ * A message with no Huddle session running. One expert named, or none named while the user is talking to one, is answered by that
+ * expert alone (and becomes who the user is talking to). Naming several experts, or the facilitator, ends that and `usual` sends it the
+ * usual way, as does a message that names nobody when the user is not talking to anyone.
+ */
 export async function consultExpert(threadId: string, text: string, usual: () => void) {
   try {
     const ids = await namedHatIds(threadId, text)
-    if (ids.length === 1 && (await api.huddle.consult(threadId, ids[0], text))) return
+    const target = ids.length === 1 ? ids[0] : ids.length === 0 && !namesPersona(text) ? focus.value?.hatId : undefined
+    if (target && (await api.huddle.consult(threadId, target, text))) {
+      focus.value = await api.huddle.focus(threadId)
+      return
+    }
   } catch (e) {
     notice.value = ipcErrorMessage(e)
     return
   }
+  if (focus.value) clearFocus(threadId)
   usual()
 }
 

@@ -100,10 +100,10 @@ export class SessionStore {
   }
 
   /** The user sent a message. */
-  user(threadId: string, text: string, attachments: Attachment[], checkpointId: string | null, quiet = false) {
+  user(threadId: string, text: string, attachments: Attachment[], checkpointId: string | null, quiet = false, replyTo?: string, focusHatId?: string) {
     const s = this.session(threadId)
-    const id = this.threads.appendUser(threadId, text, attachments, checkpointId, quiet)
-    this.apply(threadId, s, { kind: 'user', text, ...(attachments.length ? { attachments } : {}), ...(quiet ? { quiet } : {}) })
+    const id = this.threads.appendUser(threadId, text, attachments, checkpointId, quiet, replyTo, focusHatId)
+    this.apply(threadId, s, { kind: 'user', text, ...(attachments.length ? { attachments } : {}), ...(quiet ? { quiet } : {}), ...(replyTo ? { replyTo } : {}) })
     return id
   }
 

@@ -11,7 +11,7 @@ export const WRAP_UP = '[Huddle] Wrapping up. Finish the edit you are making, th
  * stay as they are unless the user asks for a change.
  */
 export function consultRequest(userName: string, body: string): string {
-  return `[Huddle] The Huddle session is over and you are answering a follow-up on your own. ${userName} says to you:\n${body}\nAnswer with one short huddle_post. This is a question, not a task: read the documents if you need to, but do not edit them, add comments or call huddle_done. If your answer shows a document should change, name the changes in a line or two and say they can ask you to apply them, or to bring the other experts in for a new Huddle session.`
+  return `[Huddle] The Huddle session is over and you are answering a follow-up on your own. ${userName} says to you:\n${body}\nAnswer with one short huddle_post. This is a question, not a task: read the documents if you need to, but do not edit them, add comments or call huddle_done. If your answer shows a document should change, name the changes in a line or two and say they can ask you to apply them. If the user asks for a Huddle session, or the answer needs other experts, you cannot start one yourself: call huddle_suggest so the facilitator proposes it, and tell the user in one line.`
 }
 
 /**

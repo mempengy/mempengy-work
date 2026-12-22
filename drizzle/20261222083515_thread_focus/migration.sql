@@ -1,0 +1,1 @@
+ALTER TABLE `threads` ADD `focus_hat_id` text;

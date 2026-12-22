@@ -216,10 +216,12 @@ export class ThreadStore {
     this.orm.update(threads).set({ updatedAt: Date.now() }).where(eq(threads.id, id)).run()
   }
 
-  appendUser(threadId: string, text: string, attachments: Attachment[] = [], checkpointId?: string | null, quiet = false) {
+  appendUser(threadId: string, text: string, attachments: Attachment[] = [], checkpointId?: string | null, quiet = false, replyTo?: string, focusHatId?: string) {
     this.flush(threadId)
-    const payload: { text: string; attachments?: Attachment[]; checkpointId?: string | null; quiet?: boolean } = { text }
+    const payload: { text: string; attachments?: Attachment[]; checkpointId?: string | null; quiet?: boolean; replyTo?: string; focusHatId?: string } = { text }
+    if (focusHatId) payload.focusHatId = focusHatId
     if (quiet) payload.quiet = true
+    if (replyTo) payload.replyTo = replyTo
     if (attachments.length) payload.attachments = attachments
     if (checkpointId !== undefined) payload.checkpointId = checkpointId
     const id = this.insert(threadId, 'user', payload)
@@ -306,6 +308,14 @@ export class ThreadStore {
     return { id: row.id, text: j.text, attachments: j.attachments, checkpointId: j.checkpointId }
   }
 
+  /** The expert the user was talking to once the Nth user message (0-based) was sent: null when that message went to nobody in particular, or there is no such message. */
+  focusAfter(threadId: string, userIndex: number): string | null {
+    this.flush(threadId)
+    if (userIndex < 0) return null
+    const row = this.orm.select({ json: items.json }).from(items).where(and(eq(items.threadId, threadId), eq(items.kind, 'user'))).orderBy(asc(items.id)).limit(1).offset(userIndex).get()
+    return row ? ((JSON.parse(row.json) as { focusHatId?: string }).focusHatId ?? null) : null
+  }
+
   /** Delete the user message at `itemId` and every item after it in the thread. */
   truncateFromItem(threadId: string, itemId: number) {
     this.pending.delete(threadId)
@@ -317,12 +327,12 @@ export class ThreadStore {
    * Create a new thread containing a copy of `sourceId`'s transcript (either strictly before `beforeItemId`,
    * or the entire transcript when `beforeItemId` is omitted).
    */
-  clone(sourceId: string, beforeItemId?: number, title?: string, copyTranscript = true): ThreadRow {
+  clone(sourceId: string, beforeItemId?: number, title?: string, copyTranscript = true, parentId: string = sourceId): ThreadRow {
     this.flush(sourceId)
     const src = this.get(sourceId)
     if (!src) throw new Error('Conversation not found.')
     const forkTitle = title ?? (src.title.endsWith(' (fork)') ? src.title : `${src.title} (fork)`)
-    const row = this.create(src.workspace, src.model, forkTitle, src.projectId, sourceId, src.workspaceId, src.mode, src.permission)
+    const row = this.create(src.workspace, src.model, forkTitle, src.projectId, parentId, src.workspaceId, src.mode, src.permission)
     const source = !copyTranscript ? [] : this.orm
       .select({ kind: items.kind, json: items.json, at: items.at })
       .from(items)
@@ -334,6 +344,17 @@ export class ThreadStore {
       for (let i = 0; i < source.length; i += 500) tx.insert(items).values(source.slice(i, i + 500).map((it) => ({ ...it, threadId: row.id }))).run()
     })
     return row
+  }
+
+  /** Whether a saved transcript contains this text (an id), so a fork can tell which huddles it still has. */
+  transcriptHas(threadId: string, text: string): boolean {
+    this.flush(threadId)
+    return !!this.orm.select({ id: items.id }).from(items).where(and(eq(items.threadId, threadId), sql`instr(${items.json}, ${text}) > 0`)).limit(1).get()
+  }
+
+  /** Swaps ids in a copied transcript for the ids of their copies (a huddle's marker points at the huddle it opened). */
+  renameInTranscript(threadId: string, renames: Map<string, string>) {
+    for (const [from, to] of renames) this.orm.update(items).set({ json: sql`replace(${items.json}, ${from}, ${to})` }).where(eq(items.threadId, threadId)).run()
   }
 
   markSideChat(threadId: string, source: SideChatSource) {
@@ -401,7 +422,7 @@ export class ThreadStore {
   load(threadId: string): ThreadItem[] {
     this.flush(threadId)
     const rows = this.orm.select({ kind: items.kind, json: items.json, at: items.at }).from(items).where(eq(items.threadId, threadId)).orderBy(asc(items.id)).all()
-    return rows.map((r) => (r.kind === 'user' ? { kind: 'user', text: JSON.parse(r.json).text, attachments: JSON.parse(r.json).attachments, ...(JSON.parse(r.json).quiet ? { quiet: true } : {}), at: r.at } : { kind: 'event', event: JSON.parse(r.json), at: r.at }))
+    return rows.map((r) => (r.kind === 'user' ? { kind: 'user', text: JSON.parse(r.json).text, attachments: JSON.parse(r.json).attachments, ...(JSON.parse(r.json).quiet ? { quiet: true } : {}), ...(JSON.parse(r.json).replyTo ? { replyTo: JSON.parse(r.json).replyTo } : {}), at: r.at } : { kind: 'event', event: JSON.parse(r.json), at: r.at }))
   }
 
   close() {

@@ -102,6 +102,7 @@ export const LIMITS: Record<string, Limits> = {
   huddle_ask: once(),
   huddle_reply: once(),
   huddle_done: once(),
+  huddle_suggest: once(),
   huddle_start: once(),
   huddle_add: once(),
   huddle_hatch: once(),

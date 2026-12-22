@@ -4,7 +4,7 @@ import { and, asc, eq, isNull, ne, sql } from 'drizzle-orm'
 import type { Actor } from '../../shared/actor'
 import { DEFAULT_BUDGET_TOKENS, type Hat } from '../../shared/huddle/hats'
 import { orm } from '../migrations'
-import { huddleInbox, huddleMembers, huddleMessages, huddles } from '../schema'
+import { huddleInbox, huddleMembers, huddleMessages, huddles, threads } from '../schema'
 
 export type HuddleRow = typeof huddles.$inferSelect
 export type MemberRow = typeof huddleMembers.$inferSelect
@@ -44,6 +44,15 @@ export class HuddleStore {
       .get()
   }
 
+  /** The expert the user is talking to in this chat (a hat id), or null. */
+  focus(threadId: string): string | null {
+    return this.orm.select({ f: threads.focusHatId }).from(threads).where(eq(threads.id, threadId)).get()?.f ?? null
+  }
+
+  setFocus(threadId: string, hatId: string | null) {
+    this.orm.update(threads).set({ focusHatId: hatId }).where(eq(threads.id, threadId)).run()
+  }
+
   /** The chat's huddle that has not ended, if any. */
   active(threadId: string): HuddleRow | undefined {
     return this.orm.select().from(huddles).where(and(eq(huddles.threadId, threadId), ne(huddles.status, 'ended'))).get()
@@ -52,6 +61,60 @@ export class HuddleStore {
   /** Every huddle that has not ended, in any chat. */
   unfinished(): HuddleRow[] {
     return this.orm.select().from(huddles).where(ne(huddles.status, 'ended')).all()
+  }
+
+  /** Every huddle a chat has had, oldest first. */
+  ofThread(threadId: string): HuddleRow[] {
+    return this.orm.select().from(huddles).where(eq(huddles.threadId, threadId)).orderBy(asc(huddles.startedAt)).all()
+  }
+
+  /** Every member of a huddle, removed ones too. */
+  everyMember(huddleId: string): MemberRow[] {
+    return this.orm.select().from(huddleMembers).where(eq(huddleMembers.huddleId, huddleId)).orderBy(asc(huddleMembers.createdAt)).all()
+  }
+
+  /**
+   * Copies one huddle into another chat: its members, the floor and the member threads, and what is waiting in inboxes. The members' own
+   * chats are copied by the caller; `memberMap` says which copy stands for which. A huddle that was still going is copied paused, since
+   * no run goes with it.
+   */
+  copyTo(huddleId: string, toThreadId: string, maps: { memberMap: Map<string, string>; hatMap: Map<string, string>; docMap: Map<number, number>; commentMap: Map<number, number> }): HuddleRow {
+    const src = this.get(huddleId)!
+    const id = randomUUID()
+    const actor = (a: string | null) => (a === null ? null : a.startsWith('member:') ? `member:${maps.memberMap.get(a.slice(7)) ?? a.slice(7)}` : (maps.memberMap.get(a) ?? a))
+    return this.orm.transaction((tx) => {
+      const { threadId: _t, id: _i, ...rest } = src
+      const row = tx.insert(huddles).values({ ...rest, id, threadId: toThreadId, status: src.status === 'ended' ? 'ended' : 'paused' }).returning().get()
+      for (const m of this.everyMember(huddleId)) {
+        const threadId = maps.memberMap.get(m.threadId)
+        if (!threadId) continue
+        tx.insert(huddleMembers).values({ ...m, threadId, huddleId: id, hatId: maps.hatMap.get(m.hatId) ?? m.hatId, status: m.status === 'running' || m.status === 'queued' ? 'idle' : m.status }).run()
+      }
+      const msgs = tx.select().from(huddleMessages).where(eq(huddleMessages.huddleId, huddleId)).orderBy(asc(huddleMessages.id)).all()
+      const msgMap = new Map<number, number>()
+      for (const { id: oldId, ...m } of msgs) {
+        const copy = tx
+          .insert(huddleMessages)
+          .values({
+            ...m,
+            huddleId: id,
+            from: actor(m.from)!,
+            to: actor(m.to),
+            rootId: m.rootId === null ? null : (msgMap.get(m.rootId) ?? null),
+            artifactId: m.artifactId === null ? null : (maps.docMap.get(m.artifactId) ?? m.artifactId),
+            commentId: m.commentId === null ? null : (maps.commentMap.get(m.commentId) ?? null)
+          })
+          .returning({ id: huddleMessages.id })
+          .get()
+        msgMap.set(oldId, copy.id)
+      }
+      for (const [oldId, newId] of msgMap) {
+        for (const q of tx.select().from(huddleInbox).where(eq(huddleInbox.messageId, oldId)).all()) {
+          tx.insert(huddleInbox).values({ recipient: maps.memberMap.get(q.recipient) ?? q.recipient, messageId: newId, delivered: q.delivered }).run()
+        }
+      }
+      return row
+    })
   }
 
   get(huddleId: string): HuddleRow | undefined {
