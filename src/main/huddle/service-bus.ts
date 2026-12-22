@@ -1,12 +1,15 @@
 import { memberIdOf, type Actor } from '../../shared/actor';
-import { UNLIMITED_BUDGET } from '../../shared/huddle/hats';
 import { formatMessage, MODERATOR_HINT } from './prompts';
+import type { HuddleEvent } from './state';
 import type { HuddleRow, MessageRow } from './store';
 import { HuddleCore } from './service-core';
 import { type Draft } from './service-core';
 
 /** Delivery: storing a message, waking who it is for, and stopping them when the budget is spent. */
-export class HuddleBus extends HuddleCore {
+export abstract class HuddleBus extends HuddleCore {
+  /** Tells a huddle that something happened to it, and does what follows from that. */
+  protected abstract dispatch(huddleId: string, event: HuddleEvent): void;
+
   // Delivery
 
   /** Stores a message, queues it for each recipient and wakes them. */
@@ -34,6 +37,9 @@ export class HuddleBus extends HuddleCore {
 
     for (const recipient of unique) {
       this.d.huddles.queue(recipient, row.id);
+      if (recipient !== huddle.threadId) {
+        this.dispatch(huddleId, { type: 'messaged', threadId: recipient });
+      }
     }
 
     for (const recipient of unique) {
@@ -56,7 +62,7 @@ export class HuddleBus extends HuddleCore {
 
     // Its first reply to the user ends the wait, unless the user already asked it something else that is waiting its turn.
     const author = memberIdOf(draft.from as Actor);
-    if (author && !this.consultWaiting.has(author)) {
+    if (author && !this.consultations.hasQuestionFor(author)) {
       this.stopAwaiting(huddle.threadId, author);
     }
 
@@ -149,86 +155,5 @@ export class HuddleBus extends HuddleCore {
       ...msgs.map((message) => formatMessage(message, (actor) => this.nameOf(actor))),
       ...(msgs.length && !this.member(threadId) ? [MODERATOR_HINT] : [])
     ];
-  }
-
-  protected noteStopped(huddleId: string, memberThreadId: string) {
-    const members = this.stopped.get(huddleId) ?? new Set<string>();
-    this.stopped.set(huddleId, members.add(memberThreadId));
-  }
-
-  /** Pauses the huddle: running members are stopped mid-task and no summary is written. */
-  stopAll(huddleId: string) {
-    const huddle = this.d.huddles.get(huddleId);
-    if (!huddle || huddle.status === 'ended') {
-      return;
-    }
-
-    this.stopAwaiting(huddle.threadId);
-    this.clearTimer(huddleId);
-    for (const member of this.d.huddles.members(huddleId)) {
-      if (member.status !== 'running') {
-        continue;
-      }
-
-      this.d.runs.stop(member.threadId);
-      this.noteStopped(huddleId, member.threadId);
-      this.d.huddles.setMemberStatus(member.threadId, 'idle');
-    }
-
-    this.d.huddles.setStatus(huddleId, 'paused');
-    // The moderator is part of the pause: it stops too, and wakes again when the huddle resumes.
-    if (this.d.runs.isBusy(huddle.threadId)) {
-      this.d.runs.stop(huddle.threadId);
-    }
-
-    this.publish(huddleId);
-  }
-
-  /**
-   * Asked before every model call of a huddle chat: whether the huddle has used its budget, so that call must not go ahead. The first
-   * call to find it spent pauses the huddle (every member is stopped); a call that comes after, from a run that was mid-step, is refused
-   * too. A huddle that is ending is let finish: its members are wrapping up.
-   */
-  overBudget(threadId: string): boolean {
-    const huddle = this.huddleOf(threadId);
-    if (!huddle) {
-      return false;
-    }
-
-    if (huddle.status === 'paused') {
-      return this.budgetReached.has(huddle.id);
-    }
-
-    if (huddle.status !== 'running') {
-      return false;
-    }
-
-    const threads = [huddle.threadId, ...this.d.huddles.members(huddle.id).map((member) => member.threadId)];
-    if (huddle.budgetTokens === UNLIMITED_BUDGET || this.d.usage(threads, huddle.startedAt) < huddle.budgetTokens) {
-      return false;
-    }
-
-    this.checkBudget(huddle);
-
-    return true;
-  }
-
-  /** Pauses the huddle when it has used its budget: members are stopped, and the user decides what happens next. */
-  protected checkBudget(huddle: HuddleRow) {
-    const threads = [huddle.threadId, ...this.d.huddles.members(huddle.id).map((member) => member.threadId)];
-    if (huddle.budgetTokens === UNLIMITED_BUDGET || this.d.usage(threads, huddle.startedAt) < huddle.budgetTokens) {
-      return;
-    }
-
-    this.budgetReached.add(huddle.id);
-    this.stopAll(huddle.id);
-  }
-
-  /** The facilitator gets its waiting messages when a paused huddle resumes. */
-  protected wakeFloor(huddleId: string) {
-    const huddle = this.d.huddles.get(huddleId);
-    if (huddle) {
-      this.wake(huddle.threadId);
-    }
   }
 }

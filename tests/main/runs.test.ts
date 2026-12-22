@@ -415,7 +415,7 @@ test('an expert of a huddle takes no folder snapshots: its changes belong to the
     return null;
   };
 
-  deps.hooks = { options: () => ({ hat: { id: 'h', name: 'H', prompt: '' }, permission: 'ask', openRules: false, sharesFolder: true }) };
+  deps.hooks = { options: () => ({ role: { id: 'h', prompt: '', tools: [] }, permission: 'ask', sharesFolder: true }) };
   runs.start(id, 'hello', []);
   await tick();
   await tick();

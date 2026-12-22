@@ -1,18 +1,18 @@
-import { app, globalShortcut } from 'electron';
+import { app } from 'electron';
 import { existsSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { createAgent, type Agent } from './boot/agent';
+import { createAgent } from './boot/agent';
 import { createExtensions, type Extensions } from './boot/extensions';
 import { registerHandlers } from './boot/handlers';
 import { createModels, type Models } from './boot/models';
 import { createRuns, createSessions, type Runs } from './boot/runs';
-import { createServices, type Services } from './boot/services';
+import { createServices } from './boot/services';
 import { createStores } from './boot/stores';
 import type { AppPaths } from './paths';
+import { Shutdown } from './shutdown';
 import { applyPendingClear } from './stored-data';
 
-/** What quitting has to shut down, as far as startup got. */
-const running: { models?: Models; extensions?: Extensions; services?: Services; agent?: Agent } = {};
+const shutdown = new Shutdown();
 
 const CHORE_DELAY_MS = 1500;
 const MODEL_REFRESH_MS = 60 * 60 * 1000;
@@ -35,13 +35,10 @@ function doChores(paths: AppPaths, models: Models, extensions: Extensions) {
 /** Everything the app is made of, built after the window is already loading. Handlers are registered last; until then the preload holds requests back. */
 export async function boot(paths: AppPaths): Promise<void> {
   applyPendingClear(paths);
-  const models = createModels(paths);
-  running.models = models;
+  const models = createModels(paths, shutdown);
   const stores = createStores(paths, models);
-  const extensions = createExtensions(paths, models);
-  running.extensions = extensions;
-  const services = createServices(models);
-  running.services = services;
+  const extensions = createExtensions(paths, models, shutdown);
+  const services = createServices(models, shutdown);
   // oxlint-disable-next-line prefer-const -- the agent's callbacks name the run coordinator before it is made
   let runs: Runs | undefined;
   const agent = createAgent({
@@ -51,9 +48,9 @@ export async function boot(paths: AppPaths): Promise<void> {
     extensions,
     services,
     startRun: (id, text) => runs!.runs.start(id, text),
-    stopRun: (id) => runs!.runs.stop(id)
+    stopRun: (id) => runs!.runs.stop(id),
+    shutdown
   });
-  running.agent = agent;
   const sessions = createSessions({ models, stores, extensions, agent: agent.agent });
   runs = createRuns({ paths, models, stores, services, agent, sessions });
   registerHandlers({ paths, models, stores, extensions, services, agent, sessions, runs });
@@ -61,16 +58,4 @@ export async function boot(paths: AppPaths): Promise<void> {
   setTimeout(() => doChores(paths, models, extensions), CHORE_DELAY_MS);
 }
 
-app.on('before-quit', () => {
-  const { models, extensions, services, agent } = running;
-  models?.providerAuth.cancel();
-  globalShortcut.unregisterAll();
-  services?.jobs.killAll();
-  services?.lsp.dispose();
-  void models?.sandbox.dispose();
-  agent?.features.dispose();
-  models?.transcripts.flushAll();
-  models?.db.close();
-  void extensions?.mcp.close();
-  extensions?.plugins.dispose();
-});
+app.on('before-quit', () => shutdown.run());

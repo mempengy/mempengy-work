@@ -1,10 +1,13 @@
 /**
  * The huddle as the rest of the main process sees it. It gives the core what a `contrib/` feature would (tools, run hooks,
- * handlers), and a few things only it needs: authorship of documents, claims on them, and copies for forked chats.
+ * handlers), and a few things only it needs: authorship of documents, and claims on them.
  */
 import type { DatabaseSync } from 'node:sqlite';
 import { memberActor, memberIdOf, type Actor } from '../../shared/actor';
+import { PRESET_HATS } from '../../shared/huddle/hats';
+import { DEFAULT_PERSONA } from '../../shared/ipc';
 import { copy } from '../../themes/active';
+import type { ClaimAccess } from '../agent/tools/artifact-session';
 import type { ArtifactStore } from '../artifacts';
 import { ClaimStore } from '../claims';
 import type { CommentStore } from '../comments';
@@ -12,12 +15,16 @@ import type { ThreadStore } from '../db';
 import type { RunCoordinator } from '../runs';
 import type { SessionStore } from '../sessions';
 import type { Settings } from '../settings';
+import type { TranscriptStore } from '../transcript-store';
 import type { UsageStore } from '../usage';
+import { HuddleAddressing } from './addressing';
+import { huddleAgentExtension } from './agent-extension';
 import { ChatHatStore, HatStore, TeamStore, hatLookup } from './hat-store';
 import { huddleHandlers } from './ipc';
 import { huddleRunHooks } from './run-hooks';
 import { HuddleService } from './service';
 import { HuddleStore } from './store';
+import { huddleThreadHooks } from './thread-hooks';
 import { huddleTools } from './tools';
 
 /** Who can be named in a chat's documents and comments. */
@@ -48,7 +55,26 @@ function peopleOf(huddles: HuddleStore, settings: Settings): ArtifactStore['peop
   };
 }
 
-export function createHuddle({ db, threads, settings }: { db: DatabaseSync; threads: ThreadStore; settings: Settings }) {
+/** Claims matter while a huddle works in the chat, and the window shows who holds them with the huddle. */
+const claimingOf = (huddles: HuddleStore, store: ClaimStore, publish: (huddleId: string) => void): ClaimAccess => ({
+  store,
+  areRequired: (id) => !!huddles.active(id),
+  changed: (id) => {
+    const huddle = huddles.active(id);
+    if (huddle) {
+      publish(huddle.id);
+    }
+  }
+});
+
+export interface HuddleParts {
+  db: DatabaseSync;
+  threads: ThreadStore;
+  transcripts: TranscriptStore;
+  settings: Settings;
+}
+
+export function createHuddle({ db, threads, transcripts, settings }: HuddleParts) {
   const huddles = new HuddleStore(db);
   const hats = new HatStore(db);
   const teams = new TeamStore(db);
@@ -59,6 +85,8 @@ export function createHuddle({ db, threads, settings }: { db: DatabaseSync; thre
   const lastSaid = new Map<string, string>();
   // The service is made once the run coordinator exists (it starts runs); tools and hooks reach it through this.
   let service: HuddleService | undefined;
+  let addressing: HuddleAddressing | undefined;
+  const hatsOf = (id?: string) => [...PRESET_HATS, ...hats.list(), ...(id ? chatHats.list(id) : [])];
   /** A member's writes are signed by the member; everything else is the persona's. */
   const actorOf = (id: string): Actor => (huddles.member(id) ? memberActor(id) : 'persona');
   const people = peopleOf(huddles, settings);
@@ -66,22 +94,28 @@ export function createHuddle({ db, threads, settings }: { db: DatabaseSync; thre
   return {
     actorOf,
     people,
-    claiming: {
-      store: claims,
-      huddleOn: (id: string) => !!huddles.active(id),
-      changed: (id: string) => {
-        const huddle = huddles.active(id);
-        if (huddle) {
-          service?.publish(huddle.id);
-        }
-      }
-    },
+    claiming: claimingOf(huddles, claims, (huddleId) => service?.publish(huddleId)),
     tools: () => (service && settings.huddleEnabled ? huddleTools(service, { hatch: settings.huddleHatch }) : []),
-    hooks: huddleRunHooks({ huddles, threads, hatOf, defaultPermission: () => settings.permissionMode, service: () => service }),
-    callRefused: (id: string) => service?.overBudget(id) ?? false,
+    hooks: huddleRunHooks({
+      huddles,
+      threads,
+      hatOf,
+      defaultPermission: () => settings.permissionMode,
+      personaName: () => settings.profile.personaName || DEFAULT_PERSONA,
+      service: () => service,
+      addressing: () => addressing
+    }),
+    agentExtension: huddleAgentExtension((id) => service?.overBudget(id) ?? false),
     turnEnded: (id: string, text: string) => void lastSaid.set(id, text),
-    /** What deleting and forking a chat need. */
-    threadDeps: { huddles, chatHats, huddleChats: (id: string) => huddles.allMembers(id).map((member) => member.threadId) },
+    threadHooks: huddleThreadHooks({
+      huddles,
+      chatHats,
+      transcripts,
+      forget: (id) => {
+        service?.forget(id);
+        lastSaid.delete(id);
+      }
+    }),
     /** Makes the service, picks up what the last quit left, and returns the window's handlers. */
     start(deps: { artifacts: ArtifactStore; comments: CommentStore; runs: RunCoordinator; sessions: SessionStore; usage: UsageStore }) {
       const started = new HuddleService({
@@ -106,9 +140,10 @@ export function createHuddle({ db, threads, settings }: { db: DatabaseSync; thre
         emit: (id, ev) => deps.sessions.emit(id, ev)
       });
       service = started;
+      addressing = new HuddleAddressing({ service: started, huddles, hatsOf, personaName: () => settings.profile.personaName });
       started.recover();
 
-      return huddleHandlers({ service: started, huddles, hats, chatHats, teams });
+      return huddleHandlers({ service: started, huddles, hatsOf, hats, chatHats, teams });
     }
   };
 }

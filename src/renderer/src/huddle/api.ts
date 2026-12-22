@@ -67,6 +67,18 @@ export async function loadMemberNames(threadId: string) {
   }
 }
 
+/** Refreshes who the user is talking to, after a message that may have changed it. */
+export async function loadFocus(threadId: string) {
+  try {
+    const current = await api.huddle.focus(threadId);
+    if (activeId.value === threadId) {
+      focus.value = current;
+    }
+  } catch {
+    // keep what we have
+  }
+}
+
 // Whenever the open chat changes, its huddle is loaded.
 effect(() => {
   void loadHuddle(activeId.value);

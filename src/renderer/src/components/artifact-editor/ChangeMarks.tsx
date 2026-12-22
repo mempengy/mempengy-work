@@ -3,7 +3,7 @@ import type { RefObject } from 'preact';
 import { actorColor, actorName } from '@/state';
 import type { Actor } from '../../../../shared/actor';
 import { copy } from '../../../../themes/active';
-import { ActorMark } from '../../huddle/components/huddle-messages';
+import { ActorMark } from '../../actors/ActorMark';
 import type { DocLayout } from './use-doc-layout';
 
 /** Where sections are still to be written, and what the agent has just changed. */

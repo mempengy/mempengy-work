@@ -3,7 +3,7 @@ import { api } from '@/api';
 import { actorName } from '@/state';
 import type { ArtifactVersion } from '../../../../shared/ipc';
 import { copy } from '../../../../themes/active';
-import { ActorMark } from '../../huddle/components/huddle-messages';
+import { ActorMark } from '../../actors/ActorMark';
 import { artifactTick, historyOpen } from '../editor-state';
 import { useAnimatedPresence } from '../ui/motion';
 

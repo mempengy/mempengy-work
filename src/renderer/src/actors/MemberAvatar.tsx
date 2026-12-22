@@ -1,5 +1,5 @@
-import { Avatar } from '../../../../themes/active-visuals';
-import { copy } from '../../../../themes/active';
+import { Avatar } from '../../../themes/active-visuals';
+import { copy } from '../../../themes/active';
 
 /** A member's circle: its initials on a light tint of its colour, with a border in that colour, or its penguin when it has one and is shown large enough. While it works, a dashed ring goes round it. */
 export function MemberAvatar({

@@ -28,8 +28,8 @@ export interface AgentInputs {
   /** Standing instructions, the project's instructions and memory, as they will appear in the prompt. */
   instructions: string;
   skillSources: string[];
-  /** A huddle member's hat (its id and prompt), or '' for a chat that is not a member. */
-  hat?: string;
+  /** What the chat's role adds and allows, or '' for a chat without one. */
+  role?: string;
 }
 
 export function agentKey(i: AgentInputs): string {
@@ -52,7 +52,7 @@ export function agentKey(i: AgentInputs): string {
     i.skillSources,
     i.folders ?? [],
     !!i.readOnlyFolders,
-    i.hat ?? ''
+    i.role ?? ''
   ];
 
   return createHash('sha256').update(JSON.stringify(stable)).digest('hex');

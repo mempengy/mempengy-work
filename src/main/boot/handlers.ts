@@ -14,6 +14,7 @@ import type { Models } from './models';
 import type { Runs } from './runs';
 import type { Services } from './services';
 import type { Stores } from './stores';
+import { workerThreadHooks } from './workers';
 
 export interface HandlerParts {
   paths: AppPaths;
@@ -28,7 +29,7 @@ export interface HandlerParts {
 
 function createThreadService({ models, stores, services, agent: { agent, features }, sessions, runs }: HandlerParts) {
   const { threads, transcripts } = models;
-  const { workers, shown } = stores;
+  const { shown } = stores;
 
   return new ThreadService({
     threads,
@@ -42,22 +43,17 @@ function createThreadService({ models, stores, services, agent: { agent, feature
     snapshots: runs.snapshots,
     artifacts: stores.artifacts,
     comments: stores.comments,
-    ...stores.huddle.threadDeps,
     closeBrowserTabs: (id) => getBrowser()?.closeThread(id),
     pruneShown: () =>
       shown.prune(
         (id) => !!threads.get(id),
         (id) => transcripts.mentions(id)
       ),
-    workerChats: (id) => workers.list(id).map((worker) => worker.threadId),
-    onDelete: async (id) => {
-      const worker = workers.get(id);
-      if (worker && worker.status !== 'merged' && worker.status !== 'discarded') {
-        await workers.remove(stores.rootOfThread(worker.parentThreadId) ?? '', worker, 'discarded');
-      }
-    },
-    onDeleted: features.threadDeleted,
-    onForked: features.threadForked
+    hooks: [
+      workerThreadHooks(stores),
+      stores.huddle.threadHooks,
+      { onDeleted: features.threadDeleted, onFork: ({ from, to }) => features.threadForked(from, to) }
+    ]
   });
 }
 
@@ -67,7 +63,7 @@ export function registerHandlers(parts: HandlerParts) {
   const { settings, providers, providerAuth, db, threads, transcripts } = models;
   const { artifacts, comments, memory, projects, workers, attachments } = stores;
   const { agent, features } = parts.agent;
-  const { runs, tracker, snapshots } = parts.runs;
+  const { runs, submission, tracker, snapshots } = parts.runs;
   const huddleIpc = stores.huddle.start({ artifacts, comments, runs, sessions, usage: models.usageStore });
   const threadService = createThreadService(parts);
   // Work logs of huddle experts whose conversation was deleted before their chats were deleted with it.
@@ -113,6 +109,7 @@ export function registerHandlers(parts: HandlerParts) {
       projects,
       sessions,
       runs,
+      submission,
       threadService,
       workers,
       tracker,

@@ -1,6 +1,5 @@
 import { memberActor, memberIdOf, type Actor } from '../../shared/actor';
 import { MENTION_DEPTH_LIMIT } from '../../shared/huddle/hats';
-import { consultRequest } from './prompts';
 import type { MessageRow } from './store';
 import { copy } from '../../themes/active';
 import { HuddleEnding } from './service-ending';
@@ -93,75 +92,13 @@ export class HuddleTalk extends HuddleEnding {
     }
   }
 
-  /**
-   * A question to one expert while no Huddle session runs. The expert answers in its own thread, in the chat, and nothing else starts: a
-   * question to one expert is not a reason for a Huddle session. The facilitator is not woken. An expert this chat never had gets a thread
-   * kept in a closed huddle that shows nothing, so it is the same expert at the next question. False when there is no such expert.
-   */
+  /** A question to one expert while no Huddle session runs: see `Consultations`. */
   consult(threadId: string, hatId: string, text: string): boolean {
-    if (this.d.huddles.active(threadId)) {
-      return false;
-    }
-
-    const member = this.d.huddles.pastMember(threadId, hatId) ?? this.seat(threadId, hatId);
-    if (!member || member.status === 'removed') {
-      return false;
-    }
-
-    const body = text.trim();
-    if (!body) {
-      return true;
-    }
-
-    // A message that names the expert with @ says who it is for; one that does not (the user is talking to it) gets a "Reply to" mark.
-    const named = new RegExp(`(^|[^\\w-])@${member.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'i').test(body);
-    this.d.recordUser?.(threadId, body, named ? undefined : member.name, member.hatId); // the hat is kept so a rewind can put the focus back
-    this.d.huddles.setFocus(threadId, member.hatId);
-    this.awaitReply(threadId, [member.threadId]);
-    // Still answering the last question: this one waits and goes in as soon as that answer is done.
-    if (this.d.runs.isBusy(member.threadId)) {
-      this.consultWaiting.set(member.threadId, [...(this.consultWaiting.get(member.threadId) ?? []), body]);
-
-      return true;
-    }
-
-    this.askConsulted(member.threadId, body);
-
-    return true;
+    return this.consultations.consult(threadId, hatId, text);
   }
 
-  /**
-   * An expert answering a follow-up asks the facilitator to propose a Huddle session. The facilitator is woken with the suggestion (or when
-   * its current run ends) and starts it with huddle_start, which the user approves.
-   */
   suggest(memberThreadId: string, title: string, goal: string, experts: string[]) {
-    const member = this.member(memberThreadId);
-    const huddle = member && this.d.huddles.get(member.huddleId);
-    if (!member || !huddle || huddle.status !== 'ended') {
-      throw new Error('Only an expert answering a follow-up can suggest a Huddle session.');
-    }
-
-    if (this.d.huddles.active(huddle.threadId)) {
-      throw new Error(copy.system.huddle.running);
-    }
-
-    const list = experts.map((e) => e.trim()).filter(Boolean);
-    if (!list.length || !goal.trim()) {
-      throw new Error('Give the goal and the experts to bring in.');
-    }
-
-    const text = `[Huddle] ${member.name}, who the user is talking to, suggests a Huddle session. Title: ${title.trim() || 'untitled'}. Goal: ${goal.trim()}. Experts it wants: ${list.join(', ')}. Pick them from huddle_experts, and give ${member.name} a first take if it should join. If it fits what the user asked, start it with huddle_start (the user approves) and say nothing else; if two experts are not needed, do not start one.`;
-    if (this.d.runs.isBusy(huddle.threadId)) {
-      this.suggestions.set(huddle.threadId, [...(this.suggestions.get(huddle.threadId) ?? []), text]);
-    } else {
-      this.d.runs.start(huddle.threadId, text);
-    }
-  }
-
-  protected askConsulted(memberThreadId: string, body: string) {
-    this.answeringUser.add(memberThreadId);
-    this.depthOf.set(memberThreadId, 0);
-    this.d.runs.start(memberThreadId, consultRequest(this.nameOf('user'), body));
+    this.consultations.suggest(memberThreadId, title, goal, experts);
   }
 
   // The members' calls

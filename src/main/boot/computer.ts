@@ -4,6 +4,7 @@ import { ControlLock } from '../computer/guard';
 import { ComputerOverlay } from '../computer/overlay';
 import { computerTools } from '../computer/tools';
 import type { Settings } from '../settings';
+import type { Shutdown } from '../shutdown';
 import type { WorkerStore } from '../workers/store';
 
 const STOP_COMPUTER = 'Control+Alt+Command+Escape';
@@ -20,8 +21,16 @@ function thumbnail(base64: string): string | undefined {
         .toString('base64')}`;
 }
 
+export interface ComputerParts {
+  settings: Settings;
+  workers: WorkerStore;
+  stopRun: (threadId: string) => void;
+  shutdown: Shutdown;
+}
+
 /** Computer use: macOS only, and off until switched on in Settings. */
-export function createComputer(settings: Settings, workers: WorkerStore, stopRun: (threadId: string) => void) {
+export function createComputer({ settings, workers, stopRun, shutdown }: ComputerParts) {
+  shutdown.add('shortcuts', () => globalShortcut.unregisterAll());
   let stopComputer = () => {};
   const driver = process.platform === 'darwin' ? cuaDriver() : null;
   const overlay = new ComputerOverlay(

@@ -4,14 +4,14 @@ import type { HuddleTeam } from '../../../../shared/ipc';
 import { api } from '../../api';
 import { sendThreadMessage } from '../../agent';
 import { huddle } from '../state';
-import { colorOf } from '../hat-colors';
+import { colorOf } from '../../actors/colors';
 import { materializeDraftThread, notice, personaName, selectThread, settings } from '../../state';
 import { ipcErrorMessage } from '@/lib/errors';
 import { Button } from '../../components/ui/button';
 import { Modal } from '../../components/ui/dialog';
 import { Input } from '../../components/ui/input';
 import { Checkbox } from '../../components/ui/checkbox';
-import { MemberAvatar } from './MemberAvatar';
+import { MemberAvatar } from '../../actors/MemberAvatar';
 import { copy } from '../../../../themes/active';
 
 const budgetLabel = (tokens: number) => (tokens >= 1_000_000 ? `${+(tokens / 1_000_000).toFixed(1)}M` : `${Math.round(tokens / 1000)}k`);

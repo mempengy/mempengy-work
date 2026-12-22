@@ -14,6 +14,7 @@ import type { MemoryStore } from '../memory';
 import type { PluginManager } from '../plugins';
 import type { ProjectStore } from '../projects';
 import type { OfficeLive } from '../office-live';
+import type { MessageSubmission } from '../message-submission';
 import type { RunCoordinator } from '../runs';
 import type { SessionStore, Sink } from '../sessions';
 import type { Settings } from '../settings';
@@ -50,6 +51,7 @@ export interface Deps {
   projects: ProjectStore;
   sessions: SessionStore;
   runs: RunCoordinator;
+  submission: MessageSubmission;
   threadService: ThreadService;
   workers: WorkerStore;
   tracker: ChangeTracker;

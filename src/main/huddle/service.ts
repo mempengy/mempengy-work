@@ -167,11 +167,8 @@ export class HuddleService extends HuddleTalk {
       },
       [huddle.threadId]
     );
-    if (huddle.status === 'running' && this.d.huddles.members(huddle.id).every((member) => member.status === 'done' || member.status === 'blocked')) {
-      this.end(huddle.id, 'natural');
-    } else {
-      this.maybeAskSummary(huddle.id);
-    }
+    const isEveryoneDone = this.d.huddles.members(huddle.id).every((member) => member.status === 'done' || member.status === 'blocked');
+    this.dispatch(huddle.id, { type: huddle.status === 'running' && isEveryoneDone ? 'end' : 'settled' });
   }
 
   // A run ended
@@ -209,20 +206,7 @@ export class HuddleService extends HuddleTalk {
 
   /** Starts what was waiting for this chat's run to end. True when it did, so the turn is not over. */
   private startWaiting(threadId: string): boolean {
-    const suggested = this.suggestions.get(threadId);
-    if (suggested) {
-      this.suggestions.delete(threadId);
-      this.d.runs.start(threadId, suggested.join('\n\n'));
-
-      return true;
-    }
-
-    // Questions that came in while an expert was answering a follow-up go in now, as one.
-    const queued = this.consultWaiting.get(threadId);
-    if (queued) {
-      this.consultWaiting.delete(threadId);
-      this.askConsulted(threadId, queued.join('\n\n'));
-
+    if (this.consultations.startWaiting(threadId)) {
       return true;
     }
 
@@ -259,7 +243,7 @@ export class HuddleService extends HuddleTalk {
         this.d.huddles.setMemberStatus(threadId, 'done', member.note || copy.system.huddle.stoppedAtEnd);
       }
 
-      this.maybeAskSummary(member.huddleId);
+      this.dispatch(member.huddleId, { type: 'settled' });
 
       return;
     }

@@ -6,15 +6,16 @@ import { PRESET_HATS } from '../../../../shared/huddle/hats';
 import type { HuddleMemberInfo } from '../../../../shared/ipc';
 import { memberActor } from '../../../../shared/actor';
 import { api } from '../../api';
-import { colorOf } from '../hat-colors';
+import { colorOf } from '../../actors/colors';
 import { docList } from '../../docs';
 import { huddle, memberNames } from '../state';
 import { activeId, notice, personaName } from '../../state';
 import { ipcErrorMessage } from '@/lib/errors';
 import { loadHuddle } from '../api';
 import { stateOf } from '../../agent';
-import { MemberAvatar } from './MemberAvatar';
-import { PERSONA_COLOR, initialsOf, openModerator, openTrace, personaLook } from './huddle-messages';
+import { MemberAvatar } from '../../actors/MemberAvatar';
+import { PERSONA_COLOR, initialsOf, personaLook } from '../../actors/looks';
+import { openModerator, openTrace } from './huddle-messages';
 
 const { done: GREEN, waiting: AMBER, blocked: RED } = theme.colors.status;
 

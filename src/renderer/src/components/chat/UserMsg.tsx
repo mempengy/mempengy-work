@@ -7,7 +7,7 @@ import { useEnter } from './enter';
 import { Thumb, AttachChip } from './attachment-chips';
 import { Button } from '../ui/button';
 import { CopyButton, MsgTime } from './msg-actions';
-import { MentionText } from '../../huddle/components/MentionText';
+import { chatSlots } from '../../chat-slots';
 import { copy } from '../../../../themes/active';
 
 interface UserActionsProps {
@@ -44,6 +44,8 @@ function UserActions({ text, at, onRewind, onFork, busy }: UserActionsProps) {
   );
 }
 
+const PlainText = ({ text }: { text: string }) => <>{text}</>;
+
 export function UserMsg({
   id,
   text,
@@ -66,6 +68,7 @@ export function UserMsg({
   sideChatIndex: number;
 }) {
   const { quotes: qs, question } = splitQuotes(text);
+  const UserText = chatSlots.transcript?.UserText ?? PlainText;
 
   return (
     <div
@@ -99,7 +102,7 @@ export function UserMsg({
       )}
       {question && (
         <div class="select-text whitespace-pre-wrap rounded-2xl bg-accent px-4 py-2.5 leading-relaxed">
-          <MentionText text={question} />
+          <UserText text={question} />
         </div>
       )}
       <UserActions text={text} at={at} onRewind={onRewind} onFork={onFork} busy={busy} />
