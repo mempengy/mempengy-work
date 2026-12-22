@@ -121,17 +121,17 @@ async function main() {
           }
 
           all.push(r);
-          appendFileSync(file, JSON.stringify(r) + '\n');
+          appendFileSync(file, `${JSON.stringify(r)}\n`);
           const score = r.judge ? Math.round((100 * r.judge.rubric.reduce((a, x) => a + x.score, 0)) / (2 * task.rubric.length)) : '-';
           console.log(
-            `${run.ended.padEnd(8)} ${task.id}  ${model} [${setup}] #${rep}  score ${score}  ${run.seconds}s  ${run.modelCalls} calls  ${run.inputTokens}+${run.outputTokens} tokens${run.error ? '  ' + run.error : ''}`
+            `${run.ended.padEnd(8)} ${task.id}  ${model} [${setup}] #${rep}  score ${score}  ${run.seconds}s  ${run.modelCalls} calls  ${run.inputTokens}+${run.outputTokens} tokens${run.error ? `  ${run.error}` : ''}`
           );
         }
       }
     }
   }
 
-  console.log('\n' + resultsMarkdown(all, new Date().toISOString().slice(0, 10)) + `\nSaved to ${file}`);
+  console.log(`\n${resultsMarkdown(all, new Date().toISOString().slice(0, 10))}\nSaved to ${file}`);
   process.exit(0);
 }
 

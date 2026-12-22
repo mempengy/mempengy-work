@@ -12,7 +12,12 @@ import { PluginManager, resolveSource, type Net } from '../src/main/plugins';
 import { SkillStore } from '../src/main/skills';
 
 let bad = 0;
-const ok = (c: boolean, m: string) => (console.log((c ? 'ok   ' : 'FAIL ') + m), c || bad++);
+const ok = (c: boolean, m: string) => {
+  console.log((c ? 'ok   ' : 'FAIL ') + m);
+
+  return c || bad++;
+};
+
 const rejects = async (p: Promise<unknown>, re?: RegExp) => {
   try {
     await p;
@@ -108,7 +113,7 @@ let tooBig = false;
 const net: Net = {
   async text(url) {
     hits.push(url);
-    throw new Error('no text: ' + url);
+    throw new Error(`no text: ${url}`);
   },
   async download(url, dest) {
     hits.push(url);
@@ -124,7 +129,7 @@ const net: Net = {
       return copyFileSync(join(root, 'ext.tgz'), dest);
     }
 
-    throw new Error('404 ' + url);
+    throw new Error(`404 ${url}`);
   }
 };
 const pm = new PluginManager(join(root, 'data'), net);
@@ -158,9 +163,9 @@ ok(
 );
 ok(pv.connectors.length === 2, 'preview lists connectors');
 const cmd = pv.connectors.find((c) => c.kind === 'command')!;
-ok(cmd.target.startsWith('node ') && !cmd.target.includes('${') && cmd.target.includes('toolbox'), 'plugin root filled in: ' + cmd.target.slice(0, 70));
+ok(cmd.target.startsWith('node ') && !cmd.target.includes('${') && cmd.target.includes('toolbox'), `plugin root filled in: ${cmd.target.slice(0, 70)}`);
 ok(pv.connectors.find((c) => c.kind === 'url')?.target === 'http://127.0.0.1:4321/mcp', 'default for ${VAR:-x} applied');
-ok(pv.unsupported.join() === '2 commands,hooks', 'unused parts reported: ' + pv.unsupported.join());
+ok(pv.unsupported.join() === '2 commands,hooks', `unused parts reported: ${pv.unsupported.join()}`);
 ok(pv.version === '1.0.0' && pv.author === 'Acme', 'details shown');
 ok(!JSON.stringify(pv).includes('/etc/passwd'), 'no link content leaks');
 // --- install ---
@@ -248,7 +253,7 @@ class Spy extends BaseChatModel {
     }
 
     const l = m[m.length - 1];
-    seen.push('TOOL:' + (typeof l.content === 'string' ? l.content : JSON.stringify(l.content)));
+    seen.push(`TOOL:${typeof l.content === 'string' ? l.content : JSON.stringify(l.content)}`);
 
     return new AIMessage({ content: 'done' });
   }

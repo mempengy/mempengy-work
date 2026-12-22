@@ -101,16 +101,15 @@ export function jobTools(jobs: JobManager, rootOf: (threadId: string) => string 
         // Nothing new yet: wait for output or for the job to end.
         await waitUntil(() => j.status !== 'running' || jobs.output(job_id, from ?? 0).text.length > 0, wait_seconds, cfg?.signal);
         const o = jobs.output(job_id, from ?? 0);
-        const text = o.text.length > 20_000 ? '...' + o.text.slice(-20_000) : o.text;
+        const text = o.text.length > 20_000 ? `...${o.text.slice(-20_000)}` : o.text;
 
         return `${o.skipped ? `[${o.skipped} earlier bytes were dropped]\n` : ''}${text || '(no new output)'}\n[status: ${j.status}${j.exitCode !== null ? `, exit ${j.exitCode}` : ''}; next offset ${o.next}]`;
       }),
       {
         name: 'bash_output',
-        description:
-          'Read output of a background job from a byte offset. Pass the "next offset" from the last read to get only new output. With wait_seconds (up to ' +
-          MAX_WAIT_SEC +
-          ') and nothing new yet, it waits for new output or for the job to end.',
+        description: `Read output of a background job from a byte offset. Pass the "next offset" from the last read to get only new output. With wait_seconds (up to ${
+          MAX_WAIT_SEC
+        }) and nothing new yet, it waits for new output or for the job to end.`,
         schema: z.object({
           job_id: z.string(),
           from: z.number().optional().describe('Byte offset, default 0'),

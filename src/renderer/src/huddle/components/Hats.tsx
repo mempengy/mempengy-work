@@ -58,7 +58,12 @@ export function Hats({ header }: { header?: preact.ComponentChildren }) {
     setEditing({ ...rest, name: copy.huddle.hats.copyName(h.name) });
   };
 
-  const back = () => (setEditing(null), setViewing(null));
+  const back = () => {
+    setEditing(null);
+
+    return setViewing(null);
+  };
+
   const save = async () => {
     if (!editing) {
       return;
@@ -141,7 +146,13 @@ export function Hats({ header }: { header?: preact.ComponentChildren }) {
     const avatar = editing.avatar ?? NEW_LOOK;
 
     return (
-      <form onSubmit={(e) => (e.preventDefault(), void save())}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+
+          return void save();
+        }}
+      >
         <BackBar onBack={back} />
         <div class="grid gap-7 pt-5 md:grid-cols-[1fr_220px]">
           <div class="min-w-0 space-y-4">

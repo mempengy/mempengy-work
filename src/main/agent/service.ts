@@ -9,6 +9,7 @@ import type { HelperModels, Profile } from '../../shared/ipc';
 import { cleanTitle } from '../../shared/title';
 import { instructionBlock, profileBlock, readProject, MAX_INSTRUCTIONS } from '../instructions';
 import { repoMap } from '../repo-map';
+import { runInThread } from './providers/thread-context';
 import { agentKey } from './agent-key';
 import { buildAgent, type AgentBlueprint, type BuiltAgent } from './agent-factory';
 import { SqliteSaver, type ThreadCheckpointer } from './checkpointer';
@@ -187,11 +188,11 @@ export class AgentService {
   }
 
   /** A short title for a conversation, from its first message. Null if the model gives nothing usable or takes too long. */
-  async title(model: string, user: string): Promise<string | null> {
+  async title(threadId: string, model: string, user: string): Promise<string | null> {
     try {
       const m = await this.d.resolveModel(model, '');
       const prompt = `Write a title for this conversation based on the user's first message: 3 to 6 words, plain text, no quotes, no trailing punctuation. Reply with the title only.\n\nUser: ${user.slice(0, 600)}`;
-      const out = await m.invoke(prompt, { tags: ['nostream'], signal: AbortSignal.timeout(20_000) } as any);
+      const out = await runInThread(threadId, () => m.invoke(prompt, { tags: ['nostream'], signal: AbortSignal.timeout(20_000) } as any));
 
       return cleanTitle(textOf((out as any).content));
     } catch {
@@ -403,7 +404,7 @@ export class AgentService {
    * sub-agent, which no transcript draws, and its checkpoints nested under the caller's. So it starts with no ambient context.
    */
   private run(o: RunOptions, input: unknown, emit: Emit, compactNow = false) {
-    return AsyncLocalStorageProviderSingleton.getInstance().run(undefined, () => this.runDetached(o, input, emit, compactNow));
+    return AsyncLocalStorageProviderSingleton.getInstance().run(undefined, () => runInThread(o.threadId, () => this.runDetached(o, input, emit, compactNow)));
   }
 
   private async runDetached(o: RunOptions, input: unknown, emit: Emit, compactNow: boolean) {

@@ -142,7 +142,7 @@ export class PluginManager {
 
   private store(name: string, src: MarketplaceRecord['source'], cat: any, tree?: { root: string; cleanup: () => void }) {
     const dest = join(this.mpDir, name);
-    const next = dest + '.new';
+    const next = `${dest}.new`;
     rmSync(next, { recursive: true, force: true });
     mkdirSync(next, { recursive: true });
     writeFileSync(join(next, 'marketplace.json'), JSON.stringify(cat));
@@ -450,7 +450,7 @@ export class PluginManager {
       const manifest = c.manifest;
       const warnings: string[] = [];
       if (c.missing.length) {
-        warnings.push(copy.system.plugins.needsEnv(c.missing.map((m) => '$' + m).join(', ')));
+        warnings.push(copy.system.plugins.needsEnv(c.missing.map((m) => `$${m}`).join(', ')));
       }
 
       if (!c.skills.length && !Object.keys(c.connectors).length) {
@@ -498,7 +498,7 @@ export class PluginManager {
 
     const folder = this.folderOf(key);
     const to = join(this.installedDir, folder);
-    const next = to + '.new';
+    const next = `${to}.new`;
     rmSync(next, { recursive: true, force: true });
     cpSync(s.dir, next, { recursive: true, dereference: false });
     const sz = measure(next);
@@ -611,7 +611,7 @@ export class PluginManager {
       for (const [server, cfg] of Object.entries(this.connectorsOf(r))) {
         let n = (server === r.name ? r.name : `${r.name}-${server}`).replace(/[^A-Za-z0-9_-]/g, '-').slice(0, 32);
         for (let i = 2; out[n]; i++) {
-          n = n.slice(0, 29) + '-' + i;
+          n = `${n.slice(0, 29)}-${i}`;
         }
 
         out[n] = { ...cfg, plugin: r.displayName ?? r.name };

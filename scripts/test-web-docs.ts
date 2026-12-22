@@ -16,7 +16,12 @@ import { MemoryStore, memoryTools } from '../src/main/memory';
 import { checkUrl, formatWebError, htmlToText, parseSearch, privateAddress, runSearch, webTools, type WebNet } from '../src/main/agent/tools/web-tools';
 
 let bad = 0;
-const ok = (c: boolean, m: string) => (console.log((c ? 'ok   ' : 'FAIL ') + m), c || bad++);
+const ok = (c: boolean, m: string) => {
+  console.log((c ? 'ok   ' : 'FAIL ') + m);
+
+  return c || bad++;
+};
+
 const root = mkdtempSync(join(tmpdir(), 'wd-'));
 const rejects = async (p: Promise<unknown>, re: RegExp) => {
   try {
@@ -114,7 +119,7 @@ async function tinyPdf(text: string): Promise<Buffer> {
     out += `${i + 1} 0 obj\n${o}\nendobj\n`;
   });
   const x = out.length;
-  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${off.map((o) => String(o).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<</Size ${objs.length + 1}/Root 1 0 R>>\nstartxref\n${x}\n%%EOF`;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${off.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<</Size ${objs.length + 1}/Root 1 0 R>>\nstartxref\n${x}\n%%EOF`;
 
   return Buffer.from(out);
 }
@@ -151,7 +156,7 @@ ok(
     back.includes('Pears & figs | 5') &&
     back.includes('## Next') &&
     back.includes('Done <ok>'),
-  'docx round trip: ' + JSON.stringify(back.slice(0, 60))
+  `docx round trip: ${JSON.stringify(back.slice(0, 60))}`
 );
 const xbuf = await writeXlsx([
   {
@@ -403,12 +408,12 @@ const evs: any[] = [];
 await svc.send({ threadId: 'T', workspace: ws, model: 'x', permission: 'auto' }, 'who is?', (e) => evs.push(e));
 ok(
   ['web_search', 'web_fetch', 'read_document', 'write_docx', 'write_xlsx', 'memory_save', 'memory_forget', 'task'].every((n) => toolNames.has(n)),
-  'agent has the new tools and can delegate: ' + [...toolNames].filter((n) => /web|doc|memory|task|xlsx/.test(n)).join(',')
+  `agent has the new tools and can delegate: ${[...toolNames].filter((n) => /web|doc|memory|task|xlsx/.test(n)).join(',')}`
 );
 ok(sys[0].includes('<memory>') && sys[0].includes('Works in finance'), 'memory reaches the system prompt');
 ok(
   subSeen.includes('web_search') && subSeen.includes('web_fetch') && !subSeen.includes('memory_save') && !subSeen.includes('write_docx'),
-  'researcher gets web tools only: ' + subSeen
+  `researcher gets web tools only: ${subSeen}`
 );
 ok(
   evs.some((e) => e.type === 'tool_start' && e.call.name === 'task') &&

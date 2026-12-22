@@ -70,7 +70,7 @@ function harness(model: Scripted, tools: any[] = [], mode: PermissionMode = 'aut
 }
 
 const types = (evs: AgentEvent[]) => evs.filter((e) => e.type !== 'model_status').map((e) => e.type);
-const echo = tool(async ({ word }: any) => 'echo:' + word, { name: 'echo', description: 'echo', schema: z.object({ word: z.string() }) });
+const echo = tool(async ({ word }: any) => `echo:${word}`, { name: 'echo', description: 'echo', schema: z.object({ word: z.string() }) });
 
 test('a plain answer streams as tokens between run_start and run_end, with the context usage', async () => {
   const h = harness(new Scripted([[text('Hello '), { content: 'world', usage_metadata: { input_tokens: 42, output_tokens: 2, total_tokens: 44 } }]]));
@@ -276,7 +276,7 @@ test('stopping a run ends it as stopped, not as an error', async () => {
 });
 
 test('two delegations at once keep their events apart and tied to the call that started them', async () => {
-  const research = tool(async ({ query }: any) => 'results for ' + query, {
+  const research = tool(async ({ query }: any) => `results for ${query}`, {
     name: 'web_search',
     description: 'search',
     schema: z.object({ query: z.string() })
@@ -293,13 +293,13 @@ test('two delegations at once keep their events apart and tied to the call that 
         .map((x) => x.content)
         .join('|');
       if (m[m.length - 1]._getType?.() === 'tool') {
-        return [text('REPORT for ' + human)];
+        return [text(`REPORT for ${human}`)];
       }
 
       return [
         {
-          content: 'looking into ' + human,
-          tool_call_chunks: [{ id: 'web-' + human.slice(-1), name: 'web_search', args: JSON.stringify({ query: human }), index: 0 }]
+          content: `looking into ${human}`,
+          tool_call_chunks: [{ id: `web-${human.slice(-1)}`, name: 'web_search', args: JSON.stringify({ query: human }), index: 0 }]
         }
       ];
     }
@@ -311,9 +311,9 @@ test('two delegations at once keep their events apart and tied to the call that 
         {
           content: 'go',
           tool_call_chunks: ['A', 'B'].map((x, i) => ({
-            id: 'call' + x,
+            id: `call${x}`,
             name: 'task',
-            args: JSON.stringify({ description: 'Topic ' + x, subagent_type: 'researcher' }),
+            args: JSON.stringify({ description: `Topic ${x}`, subagent_type: 'researcher' }),
             index: i
           }))
         }
@@ -376,7 +376,7 @@ test('a message sent mid-run reaches the model after the tool results, and rewin
 });
 
 test('allowing network for the chat answers a mixed batch of waiting commands, and stops asking afterwards', async () => {
-  const bash = tool(async ({ command }: any) => 'ran:' + command, {
+  const bash = tool(async ({ command }: any) => `ran:${command}`, {
     name: 'bash',
     description: 'shell',
     schema: z.object({ command: z.string(), network: z.boolean().optional(), unsandboxed: z.boolean().optional() })

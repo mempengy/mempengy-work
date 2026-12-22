@@ -186,7 +186,7 @@ export async function runE2e(paths: AppPaths) {
   console.log('E2E> workspace files:', readdirSync(ws).join(',') || '(none)', '| spill files:', readdirSync(spill, { recursive: true }).join(',') || '(none)');
   const art = store.get(th.id);
   if (art) {
-    console.log('E2E> artifact:', art.title, 'v' + art.version, JSON.stringify(art.markdown.slice(0, 300)));
+    console.log('E2E> artifact:', art.title, `v${art.version}`, JSON.stringify(art.markdown.slice(0, 300)));
   }
 
   for (const c of cs.list(th.id)) {

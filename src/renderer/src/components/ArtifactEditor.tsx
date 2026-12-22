@@ -449,9 +449,21 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
       )}
       <div
         ref={scroller}
-        onWheel={() => ((manual.current = true), (picked.current = false))}
-        onTouchMove={() => ((manual.current = true), (picked.current = false))}
-        onKeyDown={() => ((manual.current = true), (picked.current = false))}
+        onWheel={() => {
+          manual.current = true;
+
+          return (picked.current = false);
+        }}
+        onTouchMove={() => {
+          manual.current = true;
+
+          return (picked.current = false);
+        }}
+        onKeyDown={() => {
+          manual.current = true;
+
+          return (picked.current = false);
+        }}
         onPointerDown={() => (picked.current = false)}
         onScroll={() => (fresh.current.size ? measure() : follow(headings))}
         class={cn('scroll-y @container h-full transition-opacity duration-300', !has && 'pointer-events-none opacity-0', railShown && 'pl-52')}

@@ -60,9 +60,9 @@ const CORE_GROUPS: Record<string, ToolGroup> = {
       'pptx_replace_slide',
       'xlsx_write'
     ],
-    guide:
-      "When the user wants an Excel or PowerPoint file, make it with office_create (not with a script, npm packages or other shell commands, which would need the network and extra folders): it becomes an artifact in the app's artifact store (not a file in the workspace folder) that the user sees and edits beside the chat and can download, and you link it with [[office:<id>|<title>]] on its own line. Never search the filesystem or use shell or unsandboxed commands to locate, inspect or restyle an Office artifact. Read it with office_outline, office_read and office_find (the user may have changed it), and change it with office_replace for wording, pptx_replace_slide to redo or redesign a whole slide in the deck's theme, pptx_edit for smaller changes to slides, shapes, notes and tables, and xlsx_write for cells, instead of creating it again; fix the layout problems office_create reports, and after you build or change a deck or document look at the slides you changed with office_preview, then fix what looks wrong.\n\n" +
+    guide: `When the user wants an Excel or PowerPoint file, make it with office_create (not with a script, npm packages or other shell commands, which would need the network and extra folders): it becomes an artifact in the app's artifact store (not a file in the workspace folder) that the user sees and edits beside the chat and can download, and you link it with [[office:<id>|<title>]] on its own line. Never search the filesystem or use shell or unsandboxed commands to locate, inspect or restyle an Office artifact. Read it with office_outline, office_read and office_find (the user may have changed it), and change it with office_replace for wording, pptx_replace_slide to redo or redesign a whole slide in the deck's theme, pptx_edit for smaller changes to slides, shapes, notes and tables, and xlsx_write for cells, instead of creating it again; fix the layout problems office_create reports, and after you build or change a deck or document look at the slides you changed with office_preview, then fix what looks wrong.\n\n${
       DECK_GUIDE
+    }`
   },
   browser: {
     summary: 'a real browser, to look at a running app or a page that needs scripts, sign-in or clicking',

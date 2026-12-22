@@ -15,7 +15,13 @@ import {
 import { Settings } from '../src/main/settings';
 
 let n = 0;
-const ok = (name: string, cond: unknown) => (assert.ok(cond, name), n++, console.log('  ok', name));
+const ok = (name: string, cond: unknown) => {
+  assert.ok(cond, name);
+  n++;
+
+  return console.log('  ok', name);
+};
+
 const cipher = {
   available: () => true,
   encrypt: (s: string) => Buffer.from(s).toString('base64'),
@@ -34,10 +40,11 @@ const resolveModel = (id: string, s: Settings) => new ProviderRegistry(s).resolv
 // ---- listModels: right URL, right auth header, right parsing ----
 const calls: { url: string; headers: Record<string, string> }[] = [];
 const reply = (body: unknown, status = 200) =>
-  (async (url: any, init: any) => (
-    calls.push({ url: String(url), headers: init?.headers ?? {} }),
-    new Response(JSON.stringify(body), { status })
-  )) as typeof fetch;
+  (async (url: any, init: any) => {
+    calls.push({ url: String(url), headers: init?.headers ?? {} });
+
+    return new Response(JSON.stringify(body), { status });
+  }) as typeof fetch;
 const last = () => calls.at(-1)!;
 
 const ids = (ms: { id: string; variants?: string[] }[]) => ms.map((m) => m.id).join();
@@ -76,7 +83,7 @@ const oc = await listModels('opencode-go', 'K', '', reply({ data: [{ id: 'glm-5.
 ok(
   'opencode-go: its own gateway, bearer key, ses_ routing header, deduped',
   ids(oc) === 'glm-5.3' &&
-    last().url === OPENCODE_URL['opencode-go'] + '/models' &&
+    last().url === `${OPENCODE_URL['opencode-go']}/models` &&
     last().headers['authorization'] === 'Bearer K' &&
     /^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$/.test(last().headers['x-opencode-session'])
 );
@@ -100,7 +107,7 @@ ok(
     .variants!.join() === 'high,turbo'
 );
 await listModels('opencode', 'K', '', reply({ data: [] }));
-ok('opencode (Zen): the other gateway', last().url === OPENCODE_URL['opencode'] + '/models');
+ok('opencode (Zen): the other gateway', last().url === `${OPENCODE_URL['opencode']}/models`);
 const local = await listModels(
   'ollama',
   undefined,
@@ -247,14 +254,18 @@ const s4 = settings();
 s4.setKey('opencode-go', 'KEY-R');
 s4.setProviderModels('opencode-go', [{ id: 'old' }]);
 const seen: string[] = [];
-const probing = ((u: any) => (seen.push(String(u)), new Response(JSON.stringify({ data: [{ id: 'fresh' }] }), { status: 200 }))) as any;
+const probing = ((u: any) => {
+  seen.push(String(u));
+
+  return new Response(JSON.stringify({ data: [{ id: 'fresh' }] }), { status: 200 });
+}) as any;
 ok(
   'a successful refresh replaces the stored list',
   (await refreshStoredModels(s4, probing)) && s4.public().models.some((m) => m.id === 'fresh') && !s4.public().models.some((m) => m.id === 'old')
 );
 ok(
   'the refresh hit the right endpoints',
-  seen.some((u) => u === OPENCODE_URL['opencode-go'] + '/models')
+  seen.some((u) => u === `${OPENCODE_URL['opencode-go']}/models`)
 );
 const failing = (() => {
   throw new Error('offline');
@@ -332,11 +343,14 @@ ok('a model of a removed custom provider is unknown now', /Unknown provider/.tes
 // ---- listCustomModels: GET {baseUrl}/models, bearer key, OpenAI-shaped parsing with variants ----
 let curl = '';
 let cinit: any;
-const cresp = ((u: any, init: any) => (
-  (curl = String(u)),
-  (cinit = init),
-  new Response(JSON.stringify({ data: [{ id: 'a' }, { id: 'a', capabilities: { reasoning: { effort: ['high', 'low'] } } }, { id: 'b' }] }), { status: 200 })
-)) as any;
+const cresp = ((u: any, init: any) => {
+  curl = String(u);
+  cinit = init;
+
+  return new Response(JSON.stringify({ data: [{ id: 'a' }, { id: 'a', capabilities: { reasoning: { effort: ['high', 'low'] } } }, { id: 'b' }] }), {
+    status: 200
+  });
+}) as any;
 const cl = await listCustomModels('https://solo.example.com/v1/', 'KEY-5', cresp);
 ok(
   'listCustomModels hits {baseUrl}/models (slash stripped) with a bearer header',
@@ -352,7 +366,11 @@ const cerr = await listCustomModels('https://solo.example.com/v1', 'KEY-5', (() 
 ok('an unreachable custom endpoint reports it', cerr instanceof ProviderError && /Could not reach/.test(cerr.message));
 // ---- the gateway wrapper drops message names, nothing else ----
 let sent: any;
-const strip = createStripMessageNamesFetch((async (_u: any, init: any) => ((sent = init.body), new Response('{}'))) as any);
+const strip = createStripMessageNamesFetch((async (_u: any, init: any) => {
+  sent = init.body;
+
+  return new Response('{}');
+}) as any);
 await strip('http://x', {
   method: 'POST',
   body: JSON.stringify({

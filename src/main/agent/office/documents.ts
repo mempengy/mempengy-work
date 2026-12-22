@@ -133,7 +133,7 @@ async function xlsx(zip: JSZip): Promise<string> {
   const out: string[] = [];
   for (const [i, s] of sheets.entries()) {
     const t = target.get(s.rid) ?? `worksheets/sheet${i + 1}.xml`;
-    const xml = await entry(zip, t.startsWith('/') ? t.slice(1) : 'xl/' + t);
+    const xml = await entry(zip, t.startsWith('/') ? t.slice(1) : `xl/${t}`);
     if (xml === null) {
       continue;
     }
@@ -270,7 +270,7 @@ export async function writeDocx(markdown: string, outputType: 'nodebuffer' | 'ui
       body.push(`<w:p><w:pPr><w:pStyle w:val="Heading${Math.min(h[1].length, 3)}"/></w:pPr>${inline(h[2])}</w:p>`);
     } else if (li) {
       body.push(
-        `<w:p><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr><w:r><w:t xml:space="preserve">${/^\s*\d/.test(l) ? /^\s*(\d+)/.exec(l)![1] + '.' : '•'}\t</w:t></w:r>${inline(li[1])}</w:p>`
+        `<w:p><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr><w:r><w:t xml:space="preserve">${/^\s*\d/.test(l) ? `${/^\s*(\d+)/.exec(l)![1]}.` : '•'}\t</w:t></w:r>${inline(li[1])}</w:p>`
       );
     } else {
       body.push(`<w:p>${inline(l.trim())}</w:p>`);
@@ -313,8 +313,8 @@ export interface Sheet {
 
 const colName = (i: number) => {
   let s = '';
-  for (i++; i > 0; i = Math.floor((i - 1) / 26)) {
-    s = String.fromCharCode(65 + ((i - 1) % 26)) + s;
+  for (let rest = i + 1; rest > 0; rest = Math.floor((rest - 1) / 26)) {
+    s = String.fromCharCode(65 + ((rest - 1) % 26)) + s;
   }
 
   return s;

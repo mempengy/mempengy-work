@@ -146,7 +146,11 @@ export function ChatHeader({ id, thread, st, hasAssistant, asking, sidebarOpen, 
               type="button"
               title={copy.chat.header.rename}
               aria-label={copy.chat.header.rename}
-              onClick={() => (setTitleDraft(title), setRenamingTitle(true))}
+              onClick={() => {
+                setTitleDraft(title);
+
+                return setRenamingTitle(true);
+              }}
               class="no-drag -ml-1 grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground"
             >
               <Pencil size={12} />

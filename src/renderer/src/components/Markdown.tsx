@@ -299,7 +299,7 @@ export const Markdown = memo(function Markdown({
   const components = useMemo(() => makeComponents(dark, live, mentions), [dark, live, mentions]);
 
   return (
-    <div class={'md select-text' + (live ? ' live' : '')}>
+    <div class={`md select-text${live ? ' live' : ''}`}>
       <ReactMarkdown remarkPlugins={remark} rehypePlugins={live ? rehypeLive : undefined} components={components}>
         {shown}
       </ReactMarkdown>

@@ -253,7 +253,11 @@ export function listenForCallback(port: number, expectedState: () => string, tim
   let abort: (e: Error) => void = () => {};
   const result = new Promise<{ code: string; iss?: string }>((res, rej) => {
     abort = rej;
-    timer = setTimeout(() => (close(), rej(new Error(copy.system.auth.timedOut))), timeoutMs);
+    timer = setTimeout(() => {
+      close();
+
+      return rej(new Error(copy.system.auth.timedOut));
+    }, timeoutMs);
     ready.then(
       () =>
         server!.on('request', (req, resp) => {
@@ -286,7 +290,11 @@ export function listenForCallback(port: number, expectedState: () => string, tim
   });
   result.catch(() => {}); // the caller awaits it; this keeps an early failure from being reported as unhandled
   /** Stop waiting: `result` rejects, and the port is released. */
-  const cancel = () => (abort(new Error(copy.system.auth.cancelled)), close());
+  const cancel = () => {
+    abort(new Error(copy.system.auth.cancelled));
+
+    return close();
+  };
 
   return { ready, result, close, cancel };
 }

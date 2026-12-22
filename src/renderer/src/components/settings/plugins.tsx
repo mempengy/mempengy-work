@@ -283,7 +283,8 @@ export function Plugins({
   useEffect(() => void call('load', api.plugins.state()), []);
   const addMkt = async (value: string) => {
     if (await call('add', api.plugins.addMarketplace(value))) {
-      (setInput(''), setMkts(false));
+      setInput('');
+      setMkts(false);
     }
   };
 
@@ -305,7 +306,18 @@ export function Plugins({
   }
 
   if (detail) {
-    return <PluginDetail p={detail} onBack={() => setDetail(null)} onDone={(s) => (setSt(s), setDetail(null), onTabChange('installed'))} />;
+    return (
+      <PluginDetail
+        p={detail}
+        onBack={() => setDetail(null)}
+        onDone={(s) => {
+          setSt(s);
+          setDetail(null);
+
+          return onTabChange('installed');
+        }}
+      />
+    );
   }
 
   const errBox = err && <Alert>{err}</Alert>;
@@ -406,7 +418,11 @@ export function Plugins({
                 placeholder={copy.settings.plugins.searchCount(st.catalog.length)}
                 aria-label={copy.settings.plugins.search}
                 value={q}
-                onInput={(e) => (setQ((e.target as HTMLInputElement).value), setLimit(30))}
+                onInput={(e) => {
+                  setQ((e.target as HTMLInputElement).value);
+
+                  return setLimit(30);
+                }}
               />
             </div>
             <Button variant="outline" class="h-9 shrink-0" onClick={() => setMkts(true)}>
@@ -424,7 +440,11 @@ export function Plugins({
                     'h-6 rounded-full border px-2.5 text-[11px] transition-colors',
                     cat === c ? 'border-primary bg-primary/10 font-medium text-primary' : 'hover:bg-accent'
                   )}
-                  onClick={() => (setCat(c), setLimit(30))}
+                  onClick={() => {
+                    setCat(c);
+
+                    return setLimit(30);
+                  }}
                 >
                   {c ? formatCategory(c) : copy.common.all}
                 </button>

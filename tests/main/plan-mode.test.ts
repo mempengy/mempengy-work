@@ -10,7 +10,12 @@ const req = (name: string, thread = 'T') =>
 test('while planning, tools that change things are refused and reads pass through', async () => {
   const guard: any = planGuard((id) => id === 'T');
   let ran = 0;
-  const next = async () => (ran++, new ToolMessage({ content: 'ok', tool_call_id: 'c1' }));
+  const next = async () => {
+    ran++;
+
+    return new ToolMessage({ content: 'ok', tool_call_id: 'c1' });
+  };
+
   for (const name of CHANGES_THINGS) {
     const r = await guard.wrapToolCall(req(name), next);
     // bash is judged by its command (none here), the rest by name.

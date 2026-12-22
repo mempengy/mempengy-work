@@ -189,7 +189,14 @@ export function HuddleDialog({ open, threadId, start, onClose }: { open: boolean
         })}
       </div>
       {!current && picked.length > 0 && (
-        <form class="mt-3 flex items-center gap-2" onSubmit={(e) => (e.preventDefault(), void saveTeam())}>
+        <form
+          class="mt-3 flex items-center gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+
+            return void saveTeam();
+          }}
+        >
           <Input
             class="h-8 text-sm"
             value={teamName}

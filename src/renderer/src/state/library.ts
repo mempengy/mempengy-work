@@ -72,7 +72,7 @@ export const baseName = (p: string | null) => (p ? (p.split(/[\\/]/).filter(Bool
 
 /** A file's path as people read it: an added folder's files start with that folder's name, not its full location. */
 export const shortPath = (path: string) => {
-  const folder = workspaceTree.value.projects.flatMap((p) => p.extraFolders).find((f) => path === f || path.startsWith(f + '/'));
+  const folder = workspaceTree.value.projects.flatMap((p) => p.extraFolders).find((f) => path === f || path.startsWith(`${f}/`));
 
   return folder ? baseName(folder) + path.slice(folder.length) : path;
 };

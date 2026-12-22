@@ -11,7 +11,7 @@ const traceLabel = (threadId: string | null, callId: string): string => {
     .replace(/\s+/g, ' ')
     .trim();
 
-  return d ? copy.pane.subagents.named(d.length > 28 ? d.slice(0, 27) + '…' : d) : copy.pane.subagents.one;
+  return d ? copy.pane.subagents.named(d.length > 28 ? `${d.slice(0, 27)}…` : d) : copy.pane.subagents.one;
 };
 
 export const subagentTabInfo: TabInfoSlice<'trace'> = {

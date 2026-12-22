@@ -165,7 +165,7 @@ export function htmlToText(html: string): { title: string; text: string } {
   }
 
   body = body
-    .replace(/<h([1-6])\b[^>]*>/gi, (_, n) => '\n\n' + '#'.repeat(+n) + ' ')
+    .replace(/<h([1-6])\b[^>]*>/gi, (_, n) => `\n\n${'#'.repeat(+n)} `)
     .replace(/<li\b[^>]*>/gi, '\n- ')
     .replace(/<\/(p|div|section|tr|h[1-6]|ul|ol|table|blockquote|pre)>/gi, '\n')
     .replace(/<br\s*\/?>/gi, '\n')
@@ -197,7 +197,7 @@ export function parseSearch(html: string): SearchHit[] {
     }
 
     if (url.startsWith('//')) {
-      url = 'https:' + url;
+      url = `https:${url}`;
     }
 
     if (!/^https?:\/\//.test(url) || /duckduckgo\.com\/y\.js/.test(url)) {
@@ -362,7 +362,7 @@ export async function runSearch(query: string, maxResults: number, cfg: SearchCo
   }
 
   // Default: DuckDuckGo HTML endpoint (no key required, but may be blocked or rate-limited).
-  const r = await net.get('https://html.duckduckgo.com/html/?q=' + encodeURIComponent(query), { accept: 'text/html', maxBytes: 2_000_000, timeoutMs: 15_000 });
+  const r = await net.get(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`, { accept: 'text/html', maxBytes: 2_000_000, timeoutMs: 15_000 });
   if (r.status >= 400) {
     throw new Error(`DuckDuckGo answered ${r.status}. Switch search provider in Settings → Advanced → Web search, or use the browser.`);
   }

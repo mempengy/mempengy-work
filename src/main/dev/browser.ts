@@ -89,7 +89,7 @@ export async function runBrowserSpike() {
 
   console.log('\n=== BROWSER SPIKE ===');
   for (const [n, ok, d] of results) {
-    console.log(`${ok ? 'PASS' : 'FAIL'}  ${n}${!ok && d ? '  → ' + d : ''}`);
+    console.log(`${ok ? 'PASS' : 'FAIL'}  ${n}${!ok && d ? `  → ${d}` : ''}`);
   }
 
   srv.close();

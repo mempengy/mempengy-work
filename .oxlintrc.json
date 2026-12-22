@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["typescript", "import", "react"],
+  "plugins": ["typescript", "import", "react", "unicorn"],
   "categories": {
     "correctness": "off"
   },
@@ -100,7 +100,23 @@
         "exceptions": ["i", "j", "e", "_"]
       }
     ],
-    "id-denylist": ["warn", "data", "tmp", "temp", "obj", "val", "arr", "res", "ret", "info", "stuff", "thing"]
+    "id-denylist": ["warn", "data", "tmp", "temp", "obj", "val", "arr", "res", "ret", "info", "stuff", "thing"],
+    "no-else-return": "error",
+    "no-lonely-if": "error",
+    "no-unneeded-ternary": "error",
+    "react/self-closing-comp": "error",
+    "object-shorthand": "error",
+    "no-param-reassign": "error",
+    "no-sequences": "warn",
+    "no-multi-assign": "warn",
+    "prefer-template": "warn",
+    "unicorn/no-await-expression-member": "warn",
+    "complexity": [
+      "warn",
+      {
+        "max": 15
+      }
+    ]
   },
   "overrides": [
     {

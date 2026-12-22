@@ -112,16 +112,16 @@ async function main() {
         for (let rep = 0; rep < reps; rep++) {
           const r = await runTask(task, { model, rep, profile, facts, resolveModel: facts.resolveModel, keep: f.keep?.[0] === 'true' });
           all.push(r);
-          appendFileSync(file, JSON.stringify(r) + '\n');
+          appendFileSync(file, `${JSON.stringify(r)}\n`);
           console.log(
-            `${r.pass ? 'PASS' : 'FAIL'}  ${task.id}  ${model} [${r.profile}] #${rep}  ${r.seconds}s  ${r.modelCalls} calls  ${r.inputTokens}+${r.outputTokens} tokens  ${r.ended}${r.pass ? '' : '  ' + (r.error ?? r.detail).replace(/\s+/g, ' ').slice(0, 120)}`
+            `${r.pass ? 'PASS' : 'FAIL'}  ${task.id}  ${model} [${r.profile}] #${rep}  ${r.seconds}s  ${r.modelCalls} calls  ${r.inputTokens}+${r.outputTokens} tokens  ${r.ended}${r.pass ? '' : `  ${(r.error ?? r.detail).replace(/\s+/g, ' ').slice(0, 120)}`}`
           );
         }
       }
     }
   }
 
-  console.log('\n' + summarize(all) + `\n\nSaved to ${file}`);
+  console.log(`\n${summarize(all)}\n\nSaved to ${file}`);
   process.exit(0);
 }
 

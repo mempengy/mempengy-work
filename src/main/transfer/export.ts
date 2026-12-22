@@ -124,7 +124,12 @@ export async function exportAll(o: ExportOptions): Promise<{ path: string; bytes
   });
   finished.catch(() => {});
   zip.outputStream.pipe(sink);
-  const onAbort = () => ((zip.outputStream as unknown as Readable).destroy(), sink.destroy());
+  const onAbort = () => {
+    (zip.outputStream as unknown as Readable).destroy();
+
+    return sink.destroy();
+  };
+
   o.signal?.addEventListener('abort', onAbort, { once: true });
 
   /** Adds one entry and waits until the zip has taken all of it, so files are opened one at a time. */
@@ -160,7 +165,7 @@ export async function exportAll(o: ExportOptions): Promise<{ path: string; bytes
     let seen = '';
     let chats = 0;
     for (const row of db.prepare(`SELECT * FROM ${table} ORDER BY ${order}`).iterate()) {
-      buf += JSON.stringify(encodeRow(row)) + '\n';
+      buf += `${JSON.stringify(encodeRow(row))}\n`;
       if (table === 'items' && row.thread_id !== seen) {
         seen = String(row.thread_id);
         chats++;
@@ -213,7 +218,8 @@ export async function exportAll(o: ExportOptions): Promise<{ path: string; bytes
     report({ phase: copy.system.export.readable, done: undefined, total: undefined });
     if (o.readable) {
       for (const r of o.readable()) {
-        (aborted(), await text(r.path, r.content));
+        aborted();
+        await text(r.path, r.content);
       }
     }
 

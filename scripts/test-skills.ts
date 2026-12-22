@@ -11,7 +11,12 @@ import { instructionBlock, readProject, saveProject } from '../src/main/instruct
 import type { AgentEvent } from '../src/shared/events';
 
 let bad = 0;
-const ok = (c: boolean, m: string) => (console.log((c ? 'ok   ' : 'FAIL ') + m), c || bad++);
+const ok = (c: boolean, m: string) => {
+  console.log((c ? 'ok   ' : 'FAIL ') + m);
+
+  return c || bad++;
+};
+
 const fails = (f: () => unknown) => {
   try {
     f();
@@ -137,7 +142,7 @@ class Spy extends BaseChatModel {
       return new AIMessage({ content: 'reading ', tool_calls: [{ id: 'r1', name: 'read_file', args: { file_path: '/skills/user/weekly-report/SKILL.md' } }] });
     }
 
-    seen.push('TOOL:' + (typeof last.content === 'string' ? last.content : JSON.stringify(last.content)));
+    seen.push(`TOOL:${typeof last.content === 'string' ? last.content : JSON.stringify(last.content)}`);
 
     return new AIMessage({ content: 'done' });
   }
@@ -185,11 +190,10 @@ ok(
 );
 ok(
   !ev.some((e) => e.type === 'error'),
-  'no errors in the run: ' +
-    ev
-      .filter((e) => e.type === 'error')
-      .map((e: any) => e.message)
-      .join('; ')
+  `no errors in the run: ${ev
+    .filter((e) => e.type === 'error')
+    .map((e: any) => e.message)
+    .join('; ')}`
 );
 
 // changing instructions rebuilds the agent

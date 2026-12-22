@@ -281,21 +281,18 @@ export class ArtifactStore {
       throw new Error(`#${cur.id} is an Office file; its text cannot be rewritten as markdown.`);
     }
 
-    if (opts.baseVersion !== undefined) {
-      markdown = this.reconcile(cur, opts.baseVersion, markdown);
-    }
-
+    const text = opts.baseVersion === undefined ? markdown : this.reconcile(cur, opts.baseVersion, markdown);
     this.snapshot(cur);
     const nextKind = kind ?? cur.kind;
     const next = {
       kind: nextKind,
-      title: title?.trim() || (nextKind === 'doc' ? headingOf(markdown) : undefined) || cur.title,
+      title: title?.trim() || (nextKind === 'doc' ? headingOf(text) : undefined) || cur.title,
       version: cur.version + 1,
       actor: opts.actor ?? 'persona'
     };
     this.orm
       .update(artifacts)
-      .set({ ...next, ...this.edited(next.actor), ...this.reauthored(opts), markdown, userEdited: 0 })
+      .set({ ...next, ...this.edited(next.actor), ...this.reauthored(opts), markdown: text, userEdited: 0 })
       .where(eq(artifacts.id, cur.id))
       .run();
     this.changed(threadId, cur.id, next.version, next.actor);

@@ -10,7 +10,11 @@ import { SandboxManager, scrubbedEnv } from '../../src/main/sandbox';
 
 /** A server that answers "hello" to whatever connects, standing in for a registry. */
 function echo() {
-  const server = createServer((s) => (s.write('hello'), s.end()));
+  const server = createServer((s) => {
+    s.write('hello');
+
+    return s.end();
+  });
 
   return new Promise<{ port: number; close: () => void }>((res) =>
     server.listen(0, '127.0.0.1', () => res({ port: (server.address() as AddressInfo).port, close: () => server.close() }))
@@ -24,7 +28,11 @@ function tunnel(proxyPort: number, target: string) {
     let data = '';
     s.on('data', (d) => (data += d));
     const done = () => resolve({ status: data.split('\r\n')[0], body: data.split('\r\n\r\n')[1] ?? '' });
-    s.on('end', () => (done(), s.destroy()));
+    s.on('end', () => {
+      done();
+
+      return s.destroy();
+    });
     s.on('close', done);
     setTimeout(() => s.destroy(), 1000);
   });
@@ -53,7 +61,11 @@ test('the proxy tunnels to an allowed host and port, and refuses a host, a port 
       const s = connect(port, '127.0.0.1', () => s.write('GET http://127.0.0.1/ HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n'));
       let d = '';
       s.on('data', (x) => (d += x));
-      s.on('end', () => (res(d.split('\r\n')[0]), s.destroy()));
+      s.on('end', () => {
+        res(d.split('\r\n')[0]);
+
+        return s.destroy();
+      });
     });
     assert.match(plain, /403/);
   } finally {

@@ -258,7 +258,8 @@ export class ComputerOverlay {
       void w?.then((win) => !win.isDestroyed() && win.destroy());
     }
 
-    this.pill = this.cursor = null;
+    this.cursor = null;
+    this.pill = null;
   }
 
   private startTracking(windowId: number): void {

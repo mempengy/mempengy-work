@@ -99,7 +99,11 @@ export class JobManager {
       this.emit({ type: 'changed', job: { ...info } });
     };
 
-    handle.onError((e) => (add(Buffer.from(`\n${e.message}\n`)), end('failed', null)));
+    handle.onError((e) => {
+      add(Buffer.from(`\n${e.message}\n`));
+
+      return end('failed', null);
+    });
     handle.onClose((code) => end(code === 0 ? 'exited' : 'failed', code));
     this.emit({ type: 'started', job: { ...info } });
 

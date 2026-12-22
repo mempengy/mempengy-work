@@ -6,7 +6,11 @@ import { join } from 'node:path';
 import { McpManager } from '../src/main/agent/mcp';
 
 let bad = 0;
-const ok = (c: boolean, m: string) => (console.log((c ? 'ok   ' : 'FAIL ') + m), c || bad++);
+const ok = (c: boolean, m: string) => {
+  console.log((c ? 'ok   ' : 'FAIL ') + m);
+
+  return c || bad++;
+};
 
 // --- A mock MCP server over HTTP with a full OAuth 2.1 authorization server (DCR + PKCE + rotating refresh + client_credentials). ---
 const state = {
@@ -29,15 +33,15 @@ const srv = createServer(async (req, res) => {
   const u = new URL(req.url!, base);
   const json = (o: unknown, code = 200) => res.writeHead(code, { 'content-type': 'application/json' }).end(JSON.stringify(o));
   if (u.pathname === '/.well-known/oauth-protected-resource/mcp' || u.pathname === '/.well-known/oauth-protected-resource') {
-    return json({ resource: base + '/mcp', authorization_servers: [base] });
+    return json({ resource: `${base}/mcp`, authorization_servers: [base] });
   }
 
   if (u.pathname.startsWith('/.well-known/oauth-authorization-server')) {
     return json({
       issuer: base,
-      authorization_endpoint: base + '/authorize',
-      token_endpoint: base + '/token',
-      registration_endpoint: base + '/register',
+      authorization_endpoint: `${base}/authorize`,
+      token_endpoint: `${base}/token`,
+      registration_endpoint: `${base}/register`,
       response_types_supported: ['code'],
       grant_types_supported: ['authorization_code', 'refresh_token', 'client_credentials'],
       code_challenge_methods_supported: ['S256'],
@@ -64,7 +68,7 @@ const srv = createServer(async (req, res) => {
   if (u.pathname === '/token') {
     const p = new URLSearchParams(body);
     const issue = () => {
-      const t = 'tok-' + ++state.issued;
+      const t = `tok-${++state.issued}`;
       state.tokens.add(t);
 
       return t;
@@ -90,7 +94,7 @@ const srv = createServer(async (req, res) => {
       }
 
       state.usedRefresh.add(rt);
-      state.refresh = 'r' + (++state.refreshes + 1);
+      state.refresh = `r${++state.refreshes + 1}`;
 
       return json({ access_token: issue(), token_type: 'Bearer', refresh_token: state.refresh, expires_in: 3600 });
     }
@@ -128,7 +132,7 @@ const srv = createServer(async (req, res) => {
         : r.method === 'tools/list'
           ? { tools: [{ name: 'whoami', description: 'x', inputSchema: { type: 'object', properties: {} } }] }
           : r.method === 'tools/call'
-            ? { content: [{ type: 'text', text: 'authed:' + bearer }] }
+            ? { content: [{ type: 'text', text: `authed:${bearer}` }] }
             : {};
 
     return json({ jsonrpc: '2.0', id: r.id, result });
@@ -166,22 +170,22 @@ const mk = () => new McpManager(cfile, { cipher, open, port: free });
 
 // 1. Bearer token header
 let m = mk();
-let l = await m.save('static', { target: base + '/mcp', secrets: [], auth: { type: 'bearer', token: 'static-token' } });
+let l = await m.save('static', { target: `${base}/mcp`, secrets: [], auth: { type: 'bearer', token: 'static-token' } });
 ok(l[0].ok === true && l[0].auth === 'header', 'bearer token connects');
 ok(JSON.stringify(l).includes('static-token') === false, 'token value not sent to the interface');
-const wrong = await m.save('wrongtok', { target: base + '/mcp', secrets: [], auth: { type: 'bearer', token: 'nope' } });
+const wrong = await m.save('wrongtok', { target: `${base}/mcp`, secrets: [], auth: { type: 'bearer', token: 'nope' } });
 const w = wrong.find((x) => x.name === 'wrongtok')!;
-ok(w.ok === false && /refused access/i.test(w.error ?? ''), 'bad token gives a readable error: ' + w.error?.slice(0, 60));
+ok(w.ok === false && /refused access/i.test(w.error ?? ''), `bad token gives a readable error: ${w.error?.slice(0, 60)}`);
 await m.remove('wrongtok');
 
 // 2. OAuth: loads without opening a browser, reports needsSignIn
-l = await m.save('oauth', { target: base + '/mcp', secrets: [], auth: { type: 'oauth' } });
+l = await m.save('oauth', { target: `${base}/mcp`, secrets: [], auth: { type: 'oauth' } });
 let o = l.find((x) => x.name === 'oauth')!;
 ok(o.ok === false && o.needsSignIn === true && !o.error && opened === '', 'oauth server asks for sign-in without opening a browser');
 // 3. Sign in
 l = await m.signIn('oauth');
 o = l.find((x) => x.name === 'oauth')!;
-ok(opened.startsWith(base + '/authorize') && opened.includes('code_challenge_method=S256'), 'opened the authorization page with PKCE');
+ok(opened.startsWith(`${base}/authorize`) && opened.includes('code_challenge_method=S256'), 'opened the authorization page with PKCE');
 ok(o.ok === true && o.signedIn === true && o.tools[0] === 'oauth_whoami', 'signed in and tools loaded');
 ok(state.registered === 1, 'registered the client dynamically');
 const tools = await m.tools();
@@ -236,13 +240,13 @@ await stateless.close();
 
 // 8. Client credentials
 await m.remove('oauth');
-l = await m.save('svc', { target: base + '/mcp', secrets: [], auth: { type: 'client_credentials', clientId: 'svc', clientSecret: 's3cret' } });
+l = await m.save('svc', { target: `${base}/mcp`, secrets: [], auth: { type: 'client_credentials', clientId: 'svc', clientSecret: 's3cret' } });
 ok(l.find((x) => x.name === 'svc')?.ok === true && l.find((x) => x.name === 'svc')?.auth === 'client_credentials', 'client credentials connect');
 ok(JSON.stringify(l).includes('s3cret') === false, 'client secret not sent to the interface');
-l = await m.save('svcbad', { target: base + '/mcp', secrets: [], auth: { type: 'client_credentials', clientId: 'svc', clientSecret: 'wrong' } });
+l = await m.save('svcbad', { target: `${base}/mcp`, secrets: [], auth: { type: 'client_credentials', clientId: 'svc', clientSecret: 'wrong' } });
 ok(l.find((x) => x.name === 'svcbad')?.ok === false, 'wrong client secret fails');
 ok(
-  (await m.save('x', { target: base + '/mcp', secrets: [], auth: { type: 'client_credentials', clientId: '', clientSecret: '' } }).catch(() => 'rej')) ===
+  (await m.save('x', { target: `${base}/mcp`, secrets: [], auth: { type: 'client_credentials', clientId: '', clientSecret: '' } }).catch(() => 'rej')) ===
     'rej',
   'client credentials need both values'
 );

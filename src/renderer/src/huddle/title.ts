@@ -13,5 +13,5 @@ export function huddleHeading(goal: string, title?: string): { title: string; lo
   const cut = g.slice(0, 90);
   const at = Math.max(cut.lastIndexOf(': '), cut.lastIndexOf(', '), cut.lastIndexOf(' '));
 
-  return { title: cut.slice(0, at > 40 ? at : 90).replace(/[,:;\s]+$/, '') + '…', long: true };
+  return { title: `${cut.slice(0, at > 40 ? at : 90).replace(/[,:;\s]+$/, '')}…`, long: true };
 }

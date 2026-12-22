@@ -517,9 +517,9 @@ export function XlsxSheetControls() {
   const [menu, setMenu] = useState<{ index: number; x: number; y: number } | null>(null);
   const go = (i: number) => document.querySelector<HTMLElement>(`${TABS} [data-sheet-index='${i}']`)?.click();
   /** Renames a sheet: the command acts on the active one, so select it first. A refused name (empty, taken, bad characters) is said in the snackbar. */
-  const rename = async (i: number, name: string, old: string) => {
+  const rename = async (i: number, typed: string, old: string) => {
     setRenaming(null);
-    name = name.trim();
+    const name = typed.trim();
     if (name === old) {
       return;
     }

@@ -124,7 +124,7 @@ function repoOf(cfg: ToolConfig, input: Target): string {
 }
 
 /** A path as the repository knows it: an added folder's absolute path becomes relative to it. */
-const inRepo = (cwd: string, p: string): string => relativeTo(cwd, inWorkspace(cwd, p === cwd || p.startsWith(cwd + '/') ? p.slice(cwd.length) || '.' : p));
+const inRepo = (cwd: string, p: string): string => relativeTo(cwd, inWorkspace(cwd, p === cwd || p.startsWith(`${cwd}/`) ? p.slice(cwd.length) || '.' : p));
 
 const folder = z.string().optional().describe('An added folder of the project, as its absolute path. Omit for the main folder.');
 

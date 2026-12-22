@@ -16,7 +16,7 @@ export function inWorkspace(workspace: string, p: string): string {
   }
 
   const root = realpathSync(workspace);
-  const abs = resolve(root, isAbsolute(p) && !p.startsWith(root) ? '.' + p : p);
+  const abs = resolve(root, isAbsolute(p) && !p.startsWith(root) ? `.${p}` : p);
   const rel = relative(root, abs);
   if (rel.startsWith('..') || isAbsolute(rel)) {
     throw new Error('That path is outside the folder you are working in.');

@@ -24,7 +24,7 @@ function seed(db: DatabaseSync, id = 't1') {
   db.prepare("INSERT OR IGNORE INTO projects (id, workspace_id, name, created_at) VALUES ('p1', 'w1', 'Notes', 1)").run();
   db.prepare(
     "INSERT INTO threads (id, title, model, created_at, updated_at, project_id, workspace_id, workspace) VALUES (?, 'Plan', 'm', 1, 2, 'p1', 'w1', ?)"
-  ).run(id, '/old/root/' + id);
+  ).run(id, `/old/root/${id}`);
   const a = db
     .prepare("INSERT INTO artifacts (thread_id, title, markdown, version, updated_at, bytes) VALUES (?, 'Doc', '# hi', 1, 3, ?)")
     .run(id, Buffer.from([0, 1, 2, 255])).lastInsertRowid;
@@ -193,7 +193,7 @@ test('a cancelled export leaves no file behind', async () => {
     () => exportAll({ db: a, dir: f.dir, workspaceRoot: f.workspaceRoot, appVersion: 't', memory: [], out, signal: ctl.signal }),
     /cancelled/
   );
-  assert.ok(!existsSync(out) && !existsSync(out + '.part'));
+  assert.ok(!existsSync(out) && !existsSync(`${out}.part`));
 });
 
 test('paths inside the old workspace folder follow to the new one', async () => {

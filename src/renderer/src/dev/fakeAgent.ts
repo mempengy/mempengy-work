@@ -253,7 +253,7 @@ export function fakeSend(threadId: string, text: string) {
 
   if (/\bdelegate demo\b/i.test(text)) {
     const sub = (task: string, ns: string, topic: string): [number, AgentEvent][] => {
-      const call = { id: 'w-' + task, name: 'web_search', args: { query: topic + ' pricing 2026' } };
+      const call = { id: `w-${task}`, name: 'web_search', args: { query: `${topic} pricing 2026` } };
 
       return [
         [350, { type: 'thought', ns: [ns], task, text: `I should compare ${topic} on price first, then integrations. ` }],

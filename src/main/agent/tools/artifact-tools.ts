@@ -148,11 +148,11 @@ export function artifactTools(
           throw new Error('Give either an outline or the full markdown.');
         }
 
-        markdown = markdown ?? buildOutline(title, outline!);
+        const body = markdown ?? buildOutline(title, outline!);
         const t = taskOf(cfg);
         const fills = guardReplace(t, title, 'doc', replace, 'artifact_edit or artifact_section');
         const before = store.list(t).length;
-        const a = store.create(t, title, markdown, 'doc', { ...creating(cfg, t, author, fills), baseVersion: base_version });
+        const a = store.create(t, title, body, 'doc', { ...creating(cfg, t, author, fills), baseVersion: base_version });
         const made = store.list(t).length > before;
         const left = pendingCount(a.markdown);
 

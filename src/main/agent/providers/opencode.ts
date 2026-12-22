@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import type { BaseLanguageModel } from '@langchain/core/language_models/base';
 import { initChatModel } from 'langchain/chat_models/universal';
 import type { Modality, ModelEntry, ProviderMeta, ProviderUsage, UsagePeriod, UsageWindow } from '../../../shared/ipc';
@@ -6,6 +6,7 @@ import { DeviceAuthError, isSafeAuthUrl, type DeviceCodeFlowConfig } from './aut
 import { clampPercent, dedupeModels, defaultContextWindow, defaultSupportsModality, fetchJson, parseOpenAIModels, parseResetTime } from './helpers';
 import type { ModelProvider, ProviderModelEntry, ProviderRequestContext } from './types';
 import { copy } from '../../../themes/active';
+import { getCurrentThreadId } from './thread-context';
 
 /** OpenAI-compatible endpoints of OpenCode's hosted gateways. */
 export const OPENCODE_URL = {
@@ -106,11 +107,33 @@ export function createOpenCodeDeviceFlow(_variant: 'opencode-go' | 'opencode'): 
   };
 }
 
-/** The gateways reject requests without `x-opencode-session: ses_…` (12 hex + 14 base62, like OpenCode's own ids). */
-export function sessionHeader(): Record<string, string> {
+/**
+ * The gateways reject requests without `x-opencode-session: ses_…` (12 hex + 14 base62, like OpenCode's own ids).
+ * A thread always gets the same id, derived from its own so nothing has to be stored; without a thread the id is random.
+ */
+export function sessionHeader(threadId?: string): Record<string, string> {
   const b62 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  const bytes = threadId ? createHash('sha256').update(threadId).digest() : randomBytes(20);
+  const suffix = Array.from(bytes.subarray(6, 20), (byte) => b62[byte % 62]).join('');
 
-  return { 'x-opencode-session': 'ses_' + randomBytes(6).toString('hex') + Array.from(randomBytes(14), (x) => b62[x % 62]).join('') };
+  return { 'x-opencode-session': `ses_${bytes.subarray(0, 6).toString('hex')}${suffix}` };
+}
+
+/** Fetch wrapper that gives each request the session id of the thread it is made for. */
+function createThreadSessionFetch(baseFetch: typeof fetch): typeof fetch {
+  return (input, init) => {
+    const threadId = getCurrentThreadId();
+    if (!threadId) {
+      return baseFetch(input, init);
+    }
+
+    const headers = new Headers(init?.headers);
+    for (const [name, value] of Object.entries(sessionHeader(threadId))) {
+      headers.set(name, value);
+    }
+
+    return baseFetch(input, { ...init, headers });
+  };
 }
 
 /**
@@ -244,7 +267,7 @@ export class OpenCodeProvider implements ModelProvider {
       configuration: {
         baseURL: this.baseUrl,
         defaultHeaders: sessionHeader(),
-        fetch: createStripMessageNamesFetch(ctx.fetch ?? fetch)
+        fetch: createThreadSessionFetch(createStripMessageNamesFetch(ctx.fetch ?? fetch))
       },
       ...(variant ? { reasoningEffort: variant } : {})
     })) as unknown as BaseLanguageModel;

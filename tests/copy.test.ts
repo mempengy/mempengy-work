@@ -74,7 +74,7 @@ const baseline = (): Record<string, number> => JSON.parse(readFileSync(baselineF
 
 test('no component gains literal text', () => {
   if (process.env['UPDATE_COPY_BASELINE']) {
-    writeFileSync(baselineFile, JSON.stringify(Object.fromEntries(Object.entries(counts).sort()), null, 2) + '\n');
+    writeFileSync(baselineFile, `${JSON.stringify(Object.fromEntries(Object.entries(counts).sort()), null, 2)}\n`);
 
     return;
   }

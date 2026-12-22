@@ -81,7 +81,7 @@ const log: AgentEvent[] = [];
 const emit = (e: AgentEvent) => {
   log.push(e);
   const s = JSON.stringify(e);
-  console.log(s.length > 170 ? s.slice(0, 170) + '…' : s);
+  console.log(s.length > 170 ? `${s.slice(0, 170)}…` : s);
 };
 
 console.log('--- run 1 ---');

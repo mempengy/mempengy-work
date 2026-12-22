@@ -114,7 +114,7 @@ test('every tool the app registers has an entry in the table', () => {
   ];
   const missing: string[] = [];
   for (const f of files) {
-    const src = readFileSync(join(process.cwd(), 'src/main', f + '.ts'), 'utf8');
+    const src = readFileSync(join(process.cwd(), 'src/main', `${f}.ts`), 'utf8');
     for (const m of src.matchAll(/\bname: '([a-z][a-z0-9]*(?:_[a-z0-9]+)*)',\s*\n?\s*description/g)) {
       if (!TOOLS[m[1]]) {
         missing.push(`${f}: ${m[1]}`);

@@ -73,7 +73,17 @@ export function ConfirmRemove({ label, onConfirm, disabled }: { label: string; o
   }, [armed]);
 
   return armed ? (
-    <Button size="sm" variant="danger" onClick={() => (setArmed(false), onConfirm())} onBlur={() => setArmed(false)} autofocus>
+    <Button
+      size="sm"
+      variant="danger"
+      onClick={() => {
+        setArmed(false);
+
+        return onConfirm();
+      }}
+      onBlur={() => setArmed(false)}
+      autofocus
+    >
       {copy.common.confirm}
     </Button>
   ) : (

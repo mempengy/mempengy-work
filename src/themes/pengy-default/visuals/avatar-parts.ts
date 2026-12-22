@@ -35,10 +35,7 @@ const body = () =>
 export function penguinSvg(color: string, headwear: string, outfit: string): string {
   const tint = (fragment: string) => fragment.replaceAll('__C__', color);
 
-  return (
-    `<circle cx="32" cy="32" r="32" fill="${color}${outfit === 'none' ? '30' : '18'}"/>` +
-    body() +
-    tint(OUTFITS[outfit as OutfitId] ?? '') +
-    tint(HEADWEAR[headwear as HeadwearId] ?? '')
-  );
+  return `<circle cx="32" cy="32" r="32" fill="${color}${outfit === 'none' ? '30' : '18'}"/>${body()}${tint(
+    OUTFITS[outfit as OutfitId] ?? ''
+  )}${tint(HEADWEAR[headwear as HeadwearId] ?? '')}`;
 }

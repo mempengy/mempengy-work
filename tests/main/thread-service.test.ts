@@ -22,7 +22,14 @@ function setup() {
     jobs: { killThread: (id) => void log.push(`jobs ${id}`) },
     tracker: { forget: (id) => void log.push(`tracker ${id}`) },
     projects: { forgetThread: (id) => void log.push(`scratch ${id}`), rootOf: () => '/tmp/work' },
-    snapshots: { preview: async () => [], revert: async () => (void log.push('revert'), []) },
+    snapshots: {
+      preview: async () => [],
+      revert: async () => {
+        void log.push('revert');
+
+        return [];
+      }
+    },
     artifacts: { copyThread: () => new Map() },
     comments: { copyThread: () => new Map() },
     closeBrowserTabs: (id) => void log.push(`browser ${id}`)
@@ -124,7 +131,12 @@ test('rewinding with files puts the files back before anything else is cut, and 
   turn('one', null);
   turn('two', 'cp-2');
   const d = (service as unknown as { d: ThreadDeps }).d;
-  d.snapshots.revert = async () => (void log.push('revert'), []);
+  d.snapshots.revert = async () => {
+    void log.push('revert');
+
+    return [];
+  };
+
   await service.rewind(id, 1, true);
   assert.ok(log.indexOf('revert') < log.findIndex((l) => l.startsWith('rewind ')));
   assert.equal(threads.load(id).filter((i) => i.kind === 'user').length, 1);

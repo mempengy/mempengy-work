@@ -246,13 +246,13 @@ export function officeTools(
       {
         name: 'office_create',
         description:
-          'Create an Excel (xlsx) or PowerPoint (pptx) file as an artifact: the user sees it beside the chat, edits it, and downloads it. Use this whenever the user wants a real Office file, including slide decks: it needs no shell, npm install, network or folders outside the workspace, so do not build the file with a script (pptxgenjs, python-docx and the like) and do not use unsandboxed commands for it. Use artifact_create for a written deliverable that is just text. A title that already exists for the same format is refused: change that file with xlsx_write, office_replace, pptx_edit or pptx_replace_slide. ' +
-          'To fill a blank file the user started, call this with its exact title. Pass replace: true only when the user asked you to start an existing file over; the old version stays in its history. ' +
-          'xlsx: pass sheets; each is a list of rows, the first row is the bold header, numbers stay numbers, and a text cell that starts with = is a formula like "=SUM(B2:B9)". ' +
-          'pptx: pass slides, each with a layout and its content; the theme does the design. Layouts: title, section, statement (title = one big sentence, subtitle), closing (title, subtitle); agenda, cards, process, timeline, funnel, matrix (title, items[{title, text, icon}]; matrix also xAxis, yAxis); bullets (title, bullets); two_column (title, leftTitle, left, rightTitle, right); table (title, rows with a header first); chart (title, chart {type bar|column|line|pie|doughnut, labels, series[{name, values}], highlight, sort, prefix, suffix}, callout, bullets = up to 4 takeaways); kpi (title, stats[{value, label, delta, icon}]); diagram (title, nodes[{id, label}], edges[{from, to, label}]); image, image_text, image_full (image = path of a png/jpg in the workspace); quote (quote, attribution). ' +
-          'Themes: ' +
-          Object.keys(THEMES).join(', ') +
-          " (default first); brand overrides its accent colors and font. template = path of the user's own .pptx/.potx in the workspace (16:9) to use its masters, colors and fonts instead. The result lists layout problems to fix.",
+          `Create an Excel (xlsx) or PowerPoint (pptx) file as an artifact: the user sees it beside the chat, edits it, and downloads it. Use this whenever the user wants a real Office file, including slide decks: it needs no shell, npm install, network or folders outside the workspace, so do not build the file with a script (pptxgenjs, python-docx and the like) and do not use unsandboxed commands for it. Use artifact_create for a written deliverable that is just text. A title that already exists for the same format is refused: change that file with xlsx_write, office_replace, pptx_edit or pptx_replace_slide. ` +
+          `To fill a blank file the user started, call this with its exact title. Pass replace: true only when the user asked you to start an existing file over; the old version stays in its history. ` +
+          `xlsx: pass sheets; each is a list of rows, the first row is the bold header, numbers stay numbers, and a text cell that starts with = is a formula like "=SUM(B2:B9)". ` +
+          `pptx: pass slides, each with a layout and its content; the theme does the design. Layouts: title, section, statement (title = one big sentence, subtitle), closing (title, subtitle); agenda, cards, process, timeline, funnel, matrix (title, items[{title, text, icon}]; matrix also xAxis, yAxis); bullets (title, bullets); two_column (title, leftTitle, left, rightTitle, right); table (title, rows with a header first); chart (title, chart {type bar|column|line|pie|doughnut, labels, series[{name, values}], highlight, sort, prefix, suffix}, callout, bullets = up to 4 takeaways); kpi (title, stats[{value, label, delta, icon}]); diagram (title, nodes[{id, label}], edges[{from, to, label}]); image, image_text, image_full (image = path of a png/jpg in the workspace); quote (quote, attribution). ` +
+          `Themes: ${Object.keys(THEMES).join(
+            ', '
+          )} (default first); brand overrides its accent colors and font. template = path of the user's own .pptx/.potx in the workspace (16:9) to use its masters, colors and fonts instead. The result lists layout problems to fix.`,
         schema: z.object({
           format: z.enum(['xlsx', 'pptx']),
           title: z.string().min(1).describe('The name shown on the tab, and the document title.'),
@@ -318,7 +318,7 @@ export function officeTools(
 
           const p = await previewOf(bytes, a.format, page ?? 1).catch((e) => Promise.reject(explain(e)));
           const what = a.format === 'pptx' ? 'Slide' : 'Page';
-          const head = `${what} ${p.page} of ${p.pageCount} of #${a.id} "${a.title}" (version ${a.version}), ${p.width}x${p.height}.${p.warnings.length ? ' ' + p.warnings.join(' ') : ''}`;
+          const head = `${what} ${p.page} of ${p.pageCount} of #${a.id} "${a.title}" (version ${a.version}), ${p.width}x${p.height}.${p.warnings.length ? ` ${p.warnings.join(' ')}` : ''}`;
           if (!canSeeImages(cfg?.configurable)) {
             return `${head}\nThis model cannot be shown pictures from tools, so there is no image. Check the layout from the text: office_read slide ${p.page} for shapes and positions.`;
           }

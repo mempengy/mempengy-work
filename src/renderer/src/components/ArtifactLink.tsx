@@ -33,7 +33,7 @@ export function ArtifactLink({ artifactId, kind: fallbackKind, title: fallbackTi
 
   const open = () => {
     if (threadId && artifactId && !missing) {
-      openTab(threadId, { kind: kind, id: artifactId });
+      openTab(threadId, { kind, id: artifactId });
       setPane(threadId, true);
     }
   };

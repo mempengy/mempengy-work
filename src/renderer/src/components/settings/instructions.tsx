@@ -20,9 +20,18 @@ export function Instructions() {
   const [err, setErr] = useState('');
   const [flash, setFlash] = useState<'g' | 'p' | null>(null);
   useEffect(() => {
-    void api.instructions.project().then((p) => (setProj(p), setPdraft(p?.content ?? '')));
+    void api.instructions.project().then((p) => {
+      setProj(p);
+
+      return setPdraft(p?.content ?? '');
+    });
   }, [s.workspace]);
-  const done = (w: 'g' | 'p') => (setFlash(w), setTimeout(() => setFlash(null), 1600));
+  const done = (w: 'g' | 'p') => {
+    setFlash(w);
+
+    return setTimeout(() => setFlash(null), 1600);
+  };
+
   const saveGlobal = async () => {
     setBusy('g');
     setErr('');

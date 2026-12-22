@@ -175,7 +175,11 @@ export function Composer({ id, thread, st, empty, huddleLive, draft, setDraft, i
     window.addEventListener('dragover', over);
     window.addEventListener('drop', drop);
 
-    return () => (window.removeEventListener('dragover', over), window.removeEventListener('drop', drop));
+    return () => {
+      window.removeEventListener('dragover', over);
+
+      return window.removeEventListener('drop', drop);
+    };
   }, []);
 
   return (

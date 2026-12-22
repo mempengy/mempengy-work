@@ -167,7 +167,12 @@ export function ModelSelect({
             <CommandItem
               forceMount
               value={copy.model.connectShort}
-              onSelect={() => ((settingsTab.value = 'providers'), (settingsOpen.value = true), setOpen(false))}
+              onSelect={() => {
+                settingsTab.value = 'providers';
+                settingsOpen.value = true;
+
+                return setOpen(false);
+              }}
             >
               {copy.model.connect}
             </CommandItem>

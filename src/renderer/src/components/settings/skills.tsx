@@ -189,11 +189,27 @@ export function Skills() {
     <div class="grid gap-5">
       {list !== null && (
         <div class="flex flex-wrap items-center gap-2">
-          <Button size="sm" onClick={() => (setErr(''), setMaking(true))}>
+          <Button
+            size="sm"
+            onClick={() => {
+              setErr('');
+
+              return setMaking(true);
+            }}
+          >
             <Plus size={13} />
             {copy.settings.skills.new}
           </Button>
-          <Button size="sm" variant="outline" disabled={busy} onClick={() => (setErr(''), setGithubOpen(true))}>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onClick={() => {
+              setErr('');
+
+              return setGithubOpen(true);
+            }}
+          >
             <GitFork size={13} />
             {copy.settings.skills.importGithub}
           </Button>
@@ -270,7 +286,15 @@ export function Skills() {
                 </Field>
               </div>
               <div class="flex justify-end gap-2">
-                <Button variant="ghost" onClick={() => (setGithubOpen(false), cancelGithubPreview(), setErr(''))}>
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    setGithubOpen(false);
+                    cancelGithubPreview();
+
+                    return setErr('');
+                  }}
+                >
                   {copy.common.cancel}
                 </Button>
                 <Button disabled={!githubRepo.trim() || busy} onClick={() => void previewGithub()}>
@@ -342,7 +366,14 @@ export function Skills() {
                 ))}
               </div>
               <div class="ml-auto flex gap-2">
-                <Button variant="ghost" onClick={() => (setMaking(false), setErr(''))}>
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    setMaking(false);
+
+                    return setErr('');
+                  }}
+                >
                   {copy.common.cancel}
                 </Button>
                 <Button disabled={busy || !name.trim() || !desc.trim()} onClick={create}>

@@ -63,17 +63,19 @@ export function Connectors() {
   useEffect(() => void run(api.mcp.list()), []);
   const isUrl = /^https?:\/\//.test(target.trim());
   const modes = isUrl ? AUTH_MODES : [];
-  const reset = () => (
-    setName(''),
-    setTarget(''),
-    setMode('none'),
-    setRows([{ name: '', value: '' }]),
-    setToken(''),
-    setCid(''),
-    setSecret(''),
-    setScope(''),
-    setIssuer('')
-  );
+  const reset = () => {
+    setName('');
+    setTarget('');
+    setMode('none');
+    setRows([{ name: '', value: '' }]);
+    setToken('');
+    setCid('');
+    setSecret('');
+    setScope('');
+
+    return setIssuer('');
+  };
+
   const needsFields = isUrl && ((mode === 'bearer' && !token.trim()) || (mode === 'client_credentials' && (!cid.trim() || !secret.trim())));
 
   const signIn = async (n: string) => {
@@ -294,7 +296,15 @@ export function Connectors() {
                         'h-7 rounded-md border px-2.5 text-xs transition-colors',
                         mode === m.id ? 'border-primary bg-primary/10 font-medium text-primary' : 'hover:bg-accent'
                       )}
-                      onClick={() => (setMode(m.id), setCid(''), setSecret(''), setScope(''), setIssuer(''), setToken(''))}
+                      onClick={() => {
+                        setMode(m.id);
+                        setCid('');
+                        setSecret('');
+                        setScope('');
+                        setIssuer('');
+
+                        return setToken('');
+                      }}
                     >
                       {m.label}
                     </button>
@@ -385,7 +395,15 @@ export function Connectors() {
             </p>
           )}
           <div class="flex items-center justify-end gap-2">
-            <Button variant="ghost" onClick={() => (setAdding(false), setErr(''), reset())}>
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setAdding(false);
+                setErr('');
+
+                return reset();
+              }}
+            >
               {copy.common.cancel}
             </Button>
             <Button disabled={busy || !name.trim() || !target.trim() || needsFields} onClick={add}>

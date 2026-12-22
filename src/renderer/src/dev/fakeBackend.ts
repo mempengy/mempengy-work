@@ -796,7 +796,7 @@ const answers: { [K in Channel]?: (...args: Parameters<IpcInvoke[K]>) => ReturnT
         signedIn: a === 'oauth' ? false : undefined,
         needsSignIn: a === 'oauth' ? true : undefined,
         ok: a !== 'oauth',
-        tools: a === 'oauth' ? [] : [n + '_search', n + '_read']
+        tools: a === 'oauth' ? [] : [`${n}_search`, `${n}_read`]
       }
     ];
 
@@ -805,7 +805,7 @@ const answers: { [K in Channel]?: (...args: Parameters<IpcInvoke[K]>) => ReturnT
   'mcp:signin': async (...args) => {
     await new Promise((r) => setTimeout(r, 1500));
     fakeMcp = fakeMcp.map((m) =>
-      m.name === args[0] ? { ...m, ok: true, needsSignIn: undefined, signedIn: true, tools: [m.name + '_search', m.name + '_read'] } : m
+      m.name === args[0] ? { ...m, ok: true, needsSignIn: undefined, signedIn: true, tools: [`${m.name}_search`, `${m.name}_read`] } : m
     );
 
     return [...fakeMcp];
@@ -867,21 +867,21 @@ const answers: { [K in Channel]?: (...args: Parameters<IpcInvoke[K]>) => ReturnT
         n === 'agent-sdk-dev'
           ? []
           : [
-              { name: n + '-guide', description: 'How to work with ' + n + ' the way this team does it.' },
-              { name: n + '-checklist', description: 'A short checklist to run before you finish.' }
+              { name: `${n}-guide`, description: `How to work with ${n} the way this team does it.` },
+              { name: `${n}-checklist`, description: 'A short checklist to run before you finish.' }
             ],
       connectors: mcpy
         ? [
             {
               name: n,
               kind: n === 'sentry' ? 'url' : 'command',
-              target: n === 'sentry' ? 'https://mcp.sentry.dev/mcp' : 'npx -y @modelcontextprotocol/server-' + n
+              target: n === 'sentry' ? 'https://mcp.sentry.dev/mcp' : `npx -y @modelcontextprotocol/server-${n}`
             }
           ]
         : [],
       unsupported: n === 'agent-sdk-dev' ? ['1 command', '2 agents'] : n === 'pr-review' ? ['hooks'] : [],
       warnings: n === 'agent-sdk-dev' ? ['Nothing in this plugin works in Mempengy yet.'] : [],
-      fingerprint: 'fp-' + n
+      fingerprint: `fp-${n}`
     };
   },
   'plugins:install': async (...args) => {

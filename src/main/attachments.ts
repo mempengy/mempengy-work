@@ -23,19 +23,19 @@ export class AttachmentStore {
 
     const att: Attachment = { id: randomUUID(), name: name1, kind: v.kind, mime: v.mime, size: bytes.byteLength };
     writeFileSync(join(this.dir, att.id), bytes);
-    writeFileSync(join(this.dir, att.id + '.json'), JSON.stringify(att));
+    writeFileSync(join(this.dir, `${att.id}.json`), JSON.stringify(att));
 
     return att;
   }
 
   /** Metadata from disk, so a message can only reference files this store made. */
   get(id: string): Attachment | undefined {
-    if (!ID.test(id) || !existsSync(join(this.dir, id + '.json'))) {
+    if (!ID.test(id) || !existsSync(join(this.dir, `${id}.json`))) {
       return undefined;
     }
 
     try {
-      return JSON.parse(readFileSync(join(this.dir, id + '.json'), 'utf8'));
+      return JSON.parse(readFileSync(join(this.dir, `${id}.json`), 'utf8'));
     } catch {
       return undefined;
     }
@@ -58,7 +58,7 @@ export class AttachmentStore {
     }
 
     rmSync(join(this.dir, id), { force: true });
-    rmSync(join(this.dir, id + '.json'), { force: true });
+    rmSync(join(this.dir, `${id}.json`), { force: true });
   }
 
   /** Check the ids a message claims, and return the stored metadata. */
@@ -94,7 +94,7 @@ export class AttachmentStore {
       }
 
       if (body.length > DOC_CHARS) {
-        body = body.slice(0, DOC_CHARS) + `\n[Cut at ${DOC_CHARS} characters. Save the file in the workspace and read the rest with read_document.]`;
+        body = `${body.slice(0, DOC_CHARS)}\n[Cut at ${DOC_CHARS} characters. Save the file in the workspace and read the rest with read_document.]`;
       }
 
       parts.push({ type: 'text', text: `<attached_file name="${name}">\n${body}\n</attached_file>` });

@@ -47,7 +47,7 @@ export function saveProject(workspace: string | null, content: string) {
     throw new Error(copy.system.instructions.limit(MAX_INSTRUCTIONS.toLocaleString()));
   }
 
-  writeFileSync(projectPath(workspace), content.endsWith('\n') || !content ? content : content + '\n');
+  writeFileSync(projectPath(workspace), content.endsWith('\n') || !content ? content : `${content}\n`);
 }
 
 /** Adds one line to the instructions file, under a heading of its own, never touching what is there. Returns the file it went to. */
@@ -71,7 +71,7 @@ export function appendProjectNote(workspace: string, note: string): string {
     return path;
   } // already there
 
-  const base = current && !current.endsWith('\n') ? current + '\n' : current;
+  const base = current && !current.endsWith('\n') ? `${current}\n` : current;
   const lines = base.split('\n');
   const at = lines.findIndex((l) => l.trim() === NOTE_HEADING);
   if (at < 0) {

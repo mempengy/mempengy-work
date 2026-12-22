@@ -38,7 +38,11 @@ export default function MeetingCard({ output }: ToolViewProps) {
                   tabIndex={row === 0 ? 0 : -1}
                   aria-label={copy.slot(p.name, local)}
                   aria-pressed={h === hour}
-                  onClick={() => (setHour(h), setCopied(false))}
+                  onClick={() => {
+                    setHour(h);
+
+                    return setCopied(false);
+                  }}
                   class={cn(
                     'h-7 rounded-[3px] transition-colors',
                     shared.includes(h) ? 'bg-primary/70' : isWorking(local) ? 'bg-primary/20' : 'bg-muted',

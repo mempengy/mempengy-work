@@ -125,7 +125,13 @@ test('a long answer is cut and says how to narrow it', async () => {
 
 test("the tool asks about the chat's folder and needs one", async () => {
   const asked: string[] = [];
-  const svc = { explore: async (root: string) => (asked.push(root), 'ok') } as unknown as CodeGraphService;
+  const svc = {
+    explore: async (root: string) => {
+      asked.push(root);
+
+      return 'ok';
+    }
+  } as unknown as CodeGraphService;
   const [t] = codegraphTools(svc);
   const ws = mkdtempSync(join(tmpdir(), 'cg-'));
   assert.equal(await t.invoke({ query: 'how' }, { configurable: { workspace: ws } }), 'ok');

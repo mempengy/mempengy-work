@@ -31,7 +31,7 @@ class CliBackend implements SearchBackend {
       execFile(this.bin, ['--no-color', q.pattern, root], { cwd: root, maxBuffer: 64 << 20, timeout: 60_000 }, (_e, out) => res(String(out ?? '')))
     );
 
-    return shape(stdout.split(root + '/').join(''), q.limit ?? 100, 0);
+    return shape(stdout.split(`${root}/`).join(''), q.limit ?? 100, 0);
   }
 
   async files(root: string, q: FilesQuery) {
@@ -148,7 +148,7 @@ async function main() {
           .toFixed(0)
           .padStart(10),
         String(Math.round(chars / 4)).padStart(16),
-        (want ? ((found / want) * 100).toFixed(0) + '%' : 'n/a').padStart(8),
+        (want ? `${((found / want) * 100).toFixed(0)}%` : 'n/a').padStart(8),
         String(trunc).padStart(10)
       ];
       console.log(row.join('  '));

@@ -44,7 +44,9 @@ function ClearDialog({
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (open) {
-      (setWord(''), setError(''), setBusy(false));
+      setWord('');
+      setError('');
+      setBusy(false);
     }
   }, [open]);
   const submit = async () => {
@@ -88,7 +90,14 @@ function ClearDialog({
       </div>
       <p class="mt-3 text-xs text-muted-foreground">
         {copy.settings.data.clear.copyFirst}{' '}
-        <button class="text-primary underline-offset-2 hover:underline" onClick={() => (onOpenChange(false), onExport())}>
+        <button
+          class="text-primary underline-offset-2 hover:underline"
+          onClick={() => {
+            onOpenChange(false);
+
+            return onExport();
+          }}
+        >
           {copy.settings.data.exportAll}
         </button>
       </p>
@@ -104,7 +113,11 @@ function ClearDialog({
         autocomplete="off"
         spellcheck={false}
         value={word}
-        onInput={(e) => (setWord((e.target as HTMLInputElement).value), setError(''))}
+        onInput={(e) => {
+          setWord((e.target as HTMLInputElement).value);
+
+          return setError('');
+        }}
         onKeyDown={(e) => e.key === 'Enter' && void submit()}
       />
       {error && <Alert class="mt-2">{error}</Alert>}

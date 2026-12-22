@@ -117,7 +117,7 @@ export function ProjectDialog({
       return;
     }
 
-    const clash = folders.find((f, i) => i !== at && (f === picked || f.startsWith(picked + '/') || picked.startsWith(f + '/')));
+    const clash = folders.find((f, i) => i !== at && (f === picked || f.startsWith(`${picked}/`) || picked.startsWith(`${f}/`)));
     if (clash) {
       return setFolderError(clash === picked ? copy.dialogs.project.folderTaken : copy.dialogs.project.overlap(baseName(picked), baseName(clash)));
     }

@@ -14,7 +14,7 @@ function project() {
   mkdirSync(join(dir, '.git'));
   writeFileSync(
     join(dir, 'src', 'a.ts'),
-    [
+    `${[
       '// fetch("commented-out")',
       'const label = "fetch(inString)"',
       'export async function load(url: string) {',
@@ -23,7 +23,7 @@ function project() {
       'export function ping() {',
       '  return fetch("/ping")',
       '}'
-    ].join('\n') + '\n'
+    ].join('\n')}\n`
   );
   writeFileSync(join(dir, 'src', 'b.py'), 'def greet(name):\n    return f"hi {name}"\n');
   writeFileSync(join(dir, 'node_modules', 'dep.ts'), 'fetch("dep")\n');

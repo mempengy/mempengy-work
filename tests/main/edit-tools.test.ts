@@ -105,7 +105,7 @@ test('duplicate match errors report the 1-based line numbers', async () => {
 
 test('unpaged reads on large files are capped with an outline hint, while paged reads work', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'read-cap-'));
-  const body = Array.from({ length: 400 }, (_, i) => `const line${i + 1} = ${i + 1}`).join('\n') + '\n';
+  const body = `${Array.from({ length: 400 }, (_, i) => `const line${i + 1} = ${i + 1}`).join('\n')}\n`;
   writeFileSync(join(dir, 'big.ts'), body);
   const backend = new GuardedFilesystemBackend({ rootDir: dir, virtualMode: true });
   const unpaged = await backend.read('/big.ts');

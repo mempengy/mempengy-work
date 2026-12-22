@@ -56,16 +56,37 @@ export const threadsHandlers = ({ settings, threads, attachments, projects, thre
     },
     'threads:moveWorkspace': (_e, id, workspaceId) => threads.moveWorkspace(id, workspaceId),
     'workspaces:list': () => projects.tree(),
-    'workspaces:create': (_e, name) => (projects.createWorkspace(name), projects.tree()),
-    'workspaces:rename': (_e, id, name) => (projects.renameWorkspace(id, name), projects.tree()),
-    'workspaces:delete': (_e, id) => (projects.deleteWorkspace(id), projects.tree()),
+    'workspaces:create': (_e, name) => {
+      projects.createWorkspace(name);
+
+      return projects.tree();
+    },
+    'workspaces:rename': (_e, id, name) => {
+      projects.renameWorkspace(id, name);
+
+      return projects.tree();
+    },
+    'workspaces:delete': (_e, id) => {
+      projects.deleteWorkspace(id);
+
+      return projects.tree();
+    },
     'projects:missingFolders': (_e, id) => projects.missingFolders(id),
-    'projects:create': (_e, workspaceId, name, instructions, folderPath, mode, extraFolders) => (
-      projects.createProject(workspaceId, name, instructions, folderPath, mode === 'code' ? 'code' : 'work', extraFolders),
-      projects.tree()
-    ),
-    'projects:update': (_e, id, patch) => (projects.updateProject(id, patch), projects.tree()),
-    'projects:delete': (_e, id) => (projects.deleteProject(id), projects.tree()),
+    'projects:create': (_e, workspaceId, name, instructions, folderPath, mode, extraFolders) => {
+      projects.createProject(workspaceId, name, instructions, folderPath, mode === 'code' ? 'code' : 'work', extraFolders);
+
+      return projects.tree();
+    },
+    'projects:update': (_e, id, patch) => {
+      projects.updateProject(id, patch);
+
+      return projects.tree();
+    },
+    'projects:delete': (_e, id) => {
+      projects.deleteProject(id);
+
+      return projects.tree();
+    },
     'projects:pickFolder': async (e) => {
       const win = BrowserWindow.fromWebContents(e.sender);
       const opts = { title: copy.system.chats.addFolder, properties: ['openDirectory', 'createDirectory'] as ('openDirectory' | 'createDirectory')[] };

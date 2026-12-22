@@ -577,7 +577,15 @@ export function CommentsPanel({
               ))}
               <Reply id={id} parent={t.id} onDone={reload} />
               <div class="mt-1 flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
-                <Button variant="ghost" size="sm" onClick={async () => (await api.comments.resolve(id!, t.id, !t.resolved), reload())}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={async () => {
+                    await api.comments.resolve(id!, t.id, !t.resolved);
+
+                    return reload();
+                  }}
+                >
                   {t.resolved ? (
                     <>
                       <Undo2 size={12} />
@@ -590,7 +598,15 @@ export function CommentsPanel({
                     </>
                   )}
                 </Button>
-                <Button variant="ghost" size="icon" onClick={async () => (await api.comments.delete(id!, t.id), reload())}>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={async () => {
+                    await api.comments.delete(id!, t.id);
+
+                    return reload();
+                  }}
+                >
                   <Trash2 size={12} />
                 </Button>
               </div>

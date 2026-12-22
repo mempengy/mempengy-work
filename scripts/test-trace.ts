@@ -14,7 +14,11 @@ import { groupBlocks } from '../src/renderer/src/groups';
 import type { AgentEvent } from '../src/shared/events';
 
 let bad = 0;
-const ok = (c: boolean, m: string) => (console.log((c ? 'ok   ' : 'FAIL ') + m), c || bad++);
+const ok = (c: boolean, m: string) => {
+  console.log((c ? 'ok   ' : 'FAIL ') + m);
+
+  return c || bad++;
+};
 
 // ---- a real run with two parallel delegations ----
 let step = 0;
@@ -39,16 +43,16 @@ class Spy extends BaseChatModel {
         .map((x) => x.content)
         .join('|');
       if (m[m.length - 1]._getType?.() === 'tool') {
-        return new AIMessage({ content: 'REPORT for ' + human });
+        return new AIMessage({ content: `REPORT for ${human}` });
       }
 
-      return new AIMessage({ content: 'looking into ' + human, tool_calls: [{ id: 'web-' + human.slice(-1), name: 'web_search', args: { query: human } }] });
+      return new AIMessage({ content: `looking into ${human}`, tool_calls: [{ id: `web-${human.slice(-1)}`, name: 'web_search', args: { query: human } }] });
     }
 
     if (step++ === 0) {
       return new AIMessage({
         content: 'go',
-        tool_calls: ['A', 'B'].map((x) => ({ id: 'call' + x, name: 'task', args: { description: 'Topic ' + x, subagent_type: 'researcher' } }))
+        tool_calls: ['A', 'B'].map((x) => ({ id: `call${x}`, name: 'task', args: { description: `Topic ${x}`, subagent_type: 'researcher' } }))
       });
     }
 
@@ -77,7 +81,7 @@ class Spy extends BaseChatModel {
   }
 }
 
-const web = tool(async ({ query }: any) => 'results for ' + query, { name: 'web_search', description: 'search', schema: z.object({ query: z.string() }) });
+const web = tool(async ({ query }: any) => `results for ${query}`, { name: 'web_search', description: 'search', schema: z.object({ query: z.string() }) });
 const ws = mkdtempSync(join(tmpdir(), 'trace-'));
 const svc = new AgentService({ resolveModel: () => new Spy({}) as any, tools: () => [web] });
 const evs: AgentEvent[] = [];

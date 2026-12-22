@@ -28,5 +28,5 @@ export function cleanTitle(raw: string): string | null {
     return null;
   }
 
-  return t.length > 60 ? t.slice(0, 57).trimEnd() + '…' : t;
+  return t.length > 60 ? `${t.slice(0, 57).trimEnd()}…` : t;
 }

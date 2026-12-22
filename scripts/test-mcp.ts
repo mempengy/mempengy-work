@@ -5,7 +5,11 @@ import { McpManager, parseMcpConfig, splitCommand } from '../src/main/agent/mcp'
 import { interruptFor } from '../src/main/agent/permissions';
 
 let bad = 0;
-const ok = (c: boolean, m: string) => (console.log((c ? 'ok   ' : 'FAIL ') + m), c || bad++);
+const ok = (c: boolean, m: string) => {
+  console.log((c ? 'ok   ' : 'FAIL ') + m);
+
+  return c || bad++;
+};
 
 const cfg = parseMcpConfig(
   '{"mcpServers":{"fs":{"command":"npx","args":["x"]},"web":{"url":"https://a.b/mcp"},"bad name":{"command":"x"},"nope":{"url":"file:///x"}}}'

@@ -120,7 +120,16 @@ test('the tools refuse from inside a worker, cap running workers, and wait for a
   const started: string[] = [];
   const tools = Object.fromEntries(
     (
-      workerTools({ workers: store, rootOf: () => root, startChat: (_p, name) => (started.push(name), 'x'), stop: () => {} }) as unknown as {
+      workerTools({
+        workers: store,
+        rootOf: () => root,
+        startChat: (_p, name) => {
+          started.push(name);
+
+          return 'x';
+        },
+        stop: () => {}
+      }) as unknown as {
         name: string;
         invoke: (i: unknown, c: unknown) => Promise<string>;
       }[]

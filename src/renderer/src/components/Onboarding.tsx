@@ -257,7 +257,17 @@ export function Onboarding() {
                   {step === 'model' && (
                     <>
                       {!(hasModel && !chosen) && (
-                        <Button type="button" variant="ghost" class={QUIET} disabled={busy} onClick={() => (setError(''), setStep('ready'))}>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          class={QUIET}
+                          disabled={busy}
+                          onClick={() => {
+                            setError('');
+
+                            return setStep('ready');
+                          }}
+                        >
                           {hasModel ? copy.common.skip : copy.onboarding.later}
                         </Button>
                       )}

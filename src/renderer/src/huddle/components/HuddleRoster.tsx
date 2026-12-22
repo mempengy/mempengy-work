@@ -154,7 +154,11 @@ export function HuddleRoster({
                           type="button"
                           role="menuitem"
                           class="block w-full rounded-lg px-2.5 py-1.5 text-left hover:bg-accent"
-                          onClick={() => (setMenu(null), onOpenMember(m))}
+                          onClick={() => {
+                            setMenu(null);
+
+                            return onOpenMember(m);
+                          }}
                         >
                           {copy.huddle.messages.viewLog}
                         </button>
@@ -163,7 +167,11 @@ export function HuddleRoster({
                         type="button"
                         role="menuitem"
                         class="block w-full rounded-lg px-2.5 py-1.5 text-left text-muted-foreground hover:bg-accent hover:text-foreground"
-                        onClick={() => (setMenu(null), void run(() => api.huddle.remove(threadId, m.name)))}
+                        onClick={() => {
+                          setMenu(null);
+
+                          return void run(() => api.huddle.remove(threadId, m.name));
+                        }}
                       >
                         {copy.huddle.roster.remove}
                       </button>

@@ -37,7 +37,7 @@ for (const f of [...sources(join(root, 'src')), ...sources(join(root, 'contrib')
 
 test('no file gains explicit any', () => {
   if (process.env['UPDATE_ANY_BASELINE']) {
-    writeFileSync(baselineFile, JSON.stringify(Object.fromEntries(Object.entries(counts).sort()), null, 2) + '\n');
+    writeFileSync(baselineFile, `${JSON.stringify(Object.fromEntries(Object.entries(counts).sort()), null, 2)}\n`);
 
     return;
   }

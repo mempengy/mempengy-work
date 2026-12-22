@@ -23,7 +23,7 @@ export function runIpcSpike(win: BrowserWindow) {
       r.afterDelete = (await p.invoke('threads:list')).length
       return r
     })()`);
-    console.log('IPC>' + JSON.stringify(out));
+    console.log(`IPC>${JSON.stringify(out)}`);
     app.exit(0);
   });
 }

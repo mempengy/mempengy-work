@@ -102,7 +102,12 @@ test('bash_status with wait_seconds waits for a running job to end; bash_output 
   const status: any = tools.find((t) => t.name === 'bash_status');
   const output: any = tools.find((t) => t.name === 'bash_output');
   const cfg = { configurable: { thread_id: 'T' } };
-  setTimeout(() => ((job.status = 'exited'), (job.exitCode = 0), (job.endedAt = Date.now())), 400);
+  setTimeout(() => {
+    job.status = 'exited';
+    job.exitCode = 0;
+
+    return (job.endedAt = Date.now());
+  }, 400);
   const t0 = Date.now();
   assert.match(String(await status.invoke({ job_id: 'j1', wait_seconds: 10 }, cfg)), /exited \(exit 0\)/);
   assert.ok(Date.now() - t0 < 3000);

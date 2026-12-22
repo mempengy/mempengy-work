@@ -16,7 +16,7 @@ export const marker = (intent?: string) => `[[pending: ${(intent ?? 'to be writt
 export function buildOutline(title: string, items: OutlineItem[]): string {
   const body = items.map((i) => `${'#'.repeat(i.level ?? 2)} ${i.heading.trim()}\n\n${marker(i.intent)}`);
 
-  return [`# ${title.trim()}`, ...body].join('\n\n') + '\n';
+  return `${[`# ${title.trim()}`, ...body].join('\n\n')}\n`;
 }
 
 export const pendingCount = (md: string) => (md.match(new RegExp(PENDING.source, 'g')) ?? []).length;
@@ -104,5 +104,5 @@ export function fillSection(md: string, heading: string, body: string): string {
 
   const text = body.replace(/^\s*#{1,6}\s+.*\n+/, (m) => (norm(m.replace(/^\s*#+\s+/, '')) === norm(heading) ? '' : m)).trim(); // drop a repeated heading line
 
-  return md.slice(0, s.bodyStart) + '\n' + text + '\n\n' + md.slice(s.end).replace(/^\n+/, '');
+  return `${md.slice(0, s.bodyStart)}\n${text}\n\n${md.slice(s.end).replace(/^\n+/, '')}`;
 }

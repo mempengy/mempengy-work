@@ -222,7 +222,12 @@ export function connectAgent() {
   // Listening first, then attaching: runs already under way (the page was reloaded) are loaded and carry on live.
   void api.chat.attach().then((live) => live.forEach((c) => void ensureLoaded(c.threadId)));
 
-  return () => (offAgent?.(), offBrowser?.(), offJobs?.());
+  return () => {
+    offAgent?.();
+    offBrowser?.();
+
+    return offJobs?.();
+  };
 }
 
 export async function ensureLoaded(id: string) {

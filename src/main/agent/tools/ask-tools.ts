@@ -29,16 +29,13 @@ export function formatAnswers(answers: AskAnswer[] | null): string {
     return 'The user skipped these questions. Continue with your best judgment, state the assumption you made, or ask in chat.';
   }
 
-  return (
-    'The user answered:\n' +
-    answers
-      .map((a) => {
-        const parts = [...a.selected, ...(a.text?.trim() ? [`(own words) ${a.text.trim()}`] : [])];
+  return `The user answered:\n${answers
+    .map((a) => {
+      const parts = [...a.selected, ...(a.text?.trim() ? [`(own words) ${a.text.trim()}`] : [])];
 
-        return `- ${a.question} → ${parts.length ? parts.join('; ') : '(no answer)'}`;
-      })
-      .join('\n')
-  );
+      return `- ${a.question} → ${parts.length ? parts.join('; ') : '(no answer)'}`;
+    })
+    .join('\n')}`;
 }
 
 /** The agent can pause and ask the user to choose. The run stops at the question and continues with the answer. */

@@ -144,7 +144,7 @@ export class CommentStore {
         const replies = all.filter((c) => c.parentId === t.id).map((c) => `    ${who(c.author)}: ${c.body}`);
         const doc = t.docId ? ` [artifact #${t.docId}${titles.get(t.docId) ? ` "${titles.get(t.docId)}"` : ''}]` : '';
 
-        return `#${t.id}${doc} on "${t.quote}"\n  ${who(t.author)}: ${t.body}${replies.length ? '\n' + replies.join('\n') : ''}`;
+        return `#${t.id}${doc} on "${t.quote}"\n  ${who(t.author)}: ${t.body}${replies.length ? `\n${replies.join('\n')}` : ''}`;
       })
       .join('\n\n');
   }

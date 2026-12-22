@@ -27,7 +27,11 @@ export function JobOutput({ id, running }: { id: string; running: boolean }) {
     void pull();
     const t = running ? setInterval(pull, 800) : undefined;
 
-    return () => (void (dead = true), t && clearInterval(t));
+    return () => {
+      void (dead = true);
+
+      return t && clearInterval(t);
+    };
   }, [id, running]);
 
   return (

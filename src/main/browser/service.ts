@@ -169,7 +169,11 @@ export class BrowserService {
     const u = this.check(raw);
     const done = new Promise<void>((res) => {
       const t = setTimeout(res, 15000);
-      this.wc.once('did-stop-loading', () => (clearTimeout(t), res()));
+      this.wc.once('did-stop-loading', () => {
+        clearTimeout(t);
+
+        return res();
+      });
     });
     await this.wc.loadURL(u.toString()).catch((e) => {
       if (!String(e?.message).includes('ERR_ABORTED')) {

@@ -257,7 +257,11 @@ export function FilePreview({ path }: { path: string }) {
     ro.observe(el);
     setWidth(el.clientWidth);
 
-    return () => (clearTimeout(t), ro.disconnect());
+    return () => {
+      clearTimeout(t);
+
+      return ro.disconnect();
+    };
   }, []);
 
   const info = useMemo(() => classify(path, file?.bytes), [path, file]);

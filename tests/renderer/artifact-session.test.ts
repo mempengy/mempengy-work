@@ -28,7 +28,11 @@ function setup(text = 'one') {
 
       return row();
     },
-    restore: async () => ((db.text = 'old'), row())
+    restore: async () => {
+      db.text = 'old';
+
+      return row();
+    }
   });
 
   return { db, session, now: () => session.state.value };

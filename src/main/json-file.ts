@@ -16,7 +16,7 @@ export function readJson<T>(file: string, fallback: T): T {
 
 /** Write a file so a crash halfway leaves the old one intact: write beside it, then rename over it. */
 export function writeAtomic(file: string, text: string, mode?: number) {
-  const tmp = file + '.tmp';
+  const tmp = `${file}.tmp`;
   writeFileSync(tmp, text, { mode });
   renameSync(tmp, file);
 }

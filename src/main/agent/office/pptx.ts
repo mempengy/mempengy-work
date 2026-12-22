@@ -679,7 +679,7 @@ export async function buildDeck(
         fit: 'shrink'
       });
       if (sp.attribution) {
-        s.addText('— ' + sp.attribution, { x: 1.6, y: 5.2, w: W - 3.2, h: 0.5, fontFace: t.body, fontSize: 18, color: t.muted });
+        s.addText(`— ${sp.attribution}`, { x: 1.6, y: 5.2, w: W - 3.2, h: 0.5, fontFace: t.body, fontSize: 18, color: t.muted });
       }
     } else {
       const needs = sp.layout === 'chart' ? 'chart' : sp.layout.startsWith('image') ? 'image' : sp.layout === 'diagram' ? 'nodes' : 'content';

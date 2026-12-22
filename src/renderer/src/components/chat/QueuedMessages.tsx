@@ -29,7 +29,11 @@ export function QueuedMessages({ queue, busy, onSend }: { queue: Queue; busy: bo
           <button
             class="shrink-0 rounded-md px-1.5 py-0.5 text-primary hover:bg-primary/10"
             title={busy ? copy.chat.queue.sendNowTitle : copy.chat.queue.sendTitle}
-            onClick={() => (onSend(), void sendNow(m.id))}
+            onClick={() => {
+              onSend();
+
+              return void sendNow(m.id);
+            }}
           >
             {copy.chat.queue.sendNow}
           </button>

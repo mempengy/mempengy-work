@@ -79,7 +79,13 @@ test("after an edit the real tsc runs and the edited file's errors are appended"
 test('no check runs when the chat may not run commands unasked, the sandbox is off, or the edit failed', async () => {
   const dir = project();
   let ran = 0;
-  const spy = { execute: async () => (ran++, { exitCode: 0, output: '' }) };
+  const spy = {
+    execute: async () => {
+      ran++;
+
+      return { exitCode: 0, output: '' };
+    }
+  };
   const make = (allowed: boolean, enabled = true) =>
     diagnosticsMiddleware({ sandboxManager: spy as any, getSandboxSettings: () => ({ enabled, network: false }) as any, allowed: () => allowed }) as any;
   await make(false).wrapToolCall(call('edit_file', { file_path: 'src/a.ts' }, dir), ok);

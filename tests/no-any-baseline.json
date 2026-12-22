@@ -11,7 +11,7 @@
   "src/main/agent/tools/ask-tools.ts": 1,
   "src/main/agent/tools/shell-tools.ts": 1,
   "src/main/agent/tools/tool-helpers.ts": 1,
-  "src/main/agent/tools/web-tools.ts": 4,
+  "src/main/agent/tools/web-tools.ts": 5,
   "src/main/bootstrap.ts": 1,
   "src/main/browser/service.ts": 2,
   "src/main/dev/e2e.ts": 6,

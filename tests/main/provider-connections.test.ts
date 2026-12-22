@@ -12,7 +12,15 @@ const cipher = { available: () => true, encrypt: (s: string) => s, decrypt: (s: 
 function connections(listModels: () => Promise<{ id: string }[]>) {
   const settings = new Settings(mkdtempSync(join(tmpdir(), 'pengy-connect-')), cipher, undefined, () => createBuiltinProviders().map((p) => p.meta));
   const asked: string[] = [];
-  const registry = { listModels, clearUsageCache: () => undefined, getUsageLimits: async (p: string) => (asked.push(p), null) };
+  const registry = {
+    listModels,
+    clearUsageCache: () => undefined,
+    getUsageLimits: async (p: string) => {
+      asked.push(p);
+
+      return null;
+    }
+  };
 
   return { settings, asked, on: new ProviderConnections(settings, registry, { cancel: () => undefined }) };
 }

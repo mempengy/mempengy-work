@@ -14,7 +14,11 @@ import { SnapshotStore, turnsByFolder } from '../../src/main/snapshots';
 
 const setup = () => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'folders-')));
-  const make = (name: string) => (mkdirSync(join(dir, name), { recursive: true }), join(dir, name));
+  const make = (name: string) => {
+    mkdirSync(join(dir, name), { recursive: true });
+
+    return join(dir, name);
+  };
 
   return { dir, make, web: make('web'), api: make('api'), data: make('data') };
 };

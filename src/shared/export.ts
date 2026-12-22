@@ -108,11 +108,10 @@ export function threadToMarkdown(title: string, items: ThreadItem[], opts: Expor
   }
 
   flush();
-  const text =
-    out
-      .join('\n')
-      .replace(/\n{3,}/g, '\n\n')
-      .trimEnd() + '\n';
+  const text = `${out
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trimEnd()}\n`;
 
   return text.replace(/\u0000(\d+)\u0000/g, (_m, i) => verbatim[Number(i)]!);
 }

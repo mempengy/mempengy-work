@@ -51,7 +51,7 @@ const r = s.restore(t.id, a.id, oldest.id)!;
 assert.ok(r.version > 1);
 assert.equal(s.restore(t.id, a.id, 99999)!.id, a.id);
 for (let i = 0; i < 60; i++) {
-  s.write(t.id, b.id, undefined, 'v' + i);
+  s.write(t.id, b.id, undefined, `v${i}`);
 }
 
 assert.equal(s.versions(t.id, b.id).length, 50);

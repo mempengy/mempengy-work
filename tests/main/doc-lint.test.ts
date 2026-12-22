@@ -53,7 +53,7 @@ test('broken diagrams are reported with their section and line', async () => {
     fence('mermaid', 'flowchart LR\n  A[Start --> B'),
     '## Other',
     fence('Mermaid', 'flowchat LR\n  A-->B'),
-    '- item\n\n  ' + fence('mermaid', 'pie\n a : x').replace(/\n/g, '\n  ')
+    `- item\n\n  ${fence('mermaid', 'pie\n a : x').replace(/\n/g, '\n  ')}`
   ].join('\n\n');
   const found = await lintDoc(md);
   assert.deepEqual(

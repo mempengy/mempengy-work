@@ -101,10 +101,11 @@ test('the explorer and reviewer see only reading tools, though the framework wou
 test('a call to a tool outside the list is refused with a message', async () => {
   const mw: any = onlyTools(['read_file']);
   let ran = 0;
-  const r = await mw.wrapToolCall(
-    { toolCall: { id: 'c', name: 'write_file', args: {} } },
-    async () => (ran++, new ToolMessage({ content: 'wrote', tool_call_id: 'c' }))
-  );
+  const r = await mw.wrapToolCall({ toolCall: { id: 'c', name: 'write_file', args: {} } }, async () => {
+    ran++;
+
+    return new ToolMessage({ content: 'wrote', tool_call_id: 'c' });
+  });
   assert.equal(ran, 0);
   assert.equal(r.status, 'error');
   assert.match(String(r.content), /not available to you/);

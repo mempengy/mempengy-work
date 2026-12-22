@@ -44,7 +44,7 @@ export async function runBrowserTabsSpike() {
     const sa = await run('browser_snapshot', { tab: a });
     const sb = await run('browser_snapshot', { tab: b });
 
-    return !!b && b !== a && sa.includes('Alpha') && !sa.includes('Beta') && sb.includes('Beta') && sb.includes('[tab ' + b + ']');
+    return !!b && b !== a && sa.includes('Alpha') && !sa.includes('Beta') && sb.includes('Beta') && sb.includes(`[tab ${b}]`);
   });
   await t('omitting tab uses the last one used', async () => (await run('browser_extract_text', {})).includes('Beta'));
   await t('refs are per tab', async () => {
@@ -146,7 +146,7 @@ export async function runBrowserTabsSpike() {
   });
   mgr.destroy();
   for (const [n, ok, e] of results) {
-    console.log(`TABS> ${ok ? 'ok  ' : 'FAIL'} ${n}${e ? ' :: ' + e : ''}`);
+    console.log(`TABS> ${ok ? 'ok  ' : 'FAIL'} ${n}${e ? ` :: ${e}` : ''}`);
   }
 
   console.log(`TABS> ${results.every((r) => r[1]) ? 'ALL PASSED' : 'FAILURES'}`);

@@ -140,7 +140,11 @@ export function SettingsDialog() {
         <T.Root
           orientation="vertical"
           value={tab.id}
-          onValueChange={(v) => ((settingsTab.value = v as typeof tab.id), (notice.value = null))}
+          onValueChange={(v) => {
+            settingsTab.value = v as typeof tab.id;
+
+            return (notice.value = null);
+          }}
           class="flex min-h-0 w-full"
         >
           <nav class="flex w-52 shrink-0 flex-col gap-0.5 border-r bg-sidebar p-3">

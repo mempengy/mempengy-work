@@ -197,7 +197,7 @@ export class SqliteSaver extends MemorySaver {
       }
     }
 
-    const prefix = JSON.stringify([threadId]).slice(0, -1) + ',';
+    const prefix = `${JSON.stringify([threadId]).slice(0, -1)},`;
     for (const key of Object.keys(this.writes)) {
       if (!key.startsWith(prefix)) {
         continue;

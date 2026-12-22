@@ -64,7 +64,7 @@ test('shapeShellOutput strips ANSI codes, collapses carriage-return progress, an
   assert.equal(clean.truncated, false);
   assert.equal(clean.text, 'Building...\n100% done\nError: boom\n');
 
-  const huge = 'HEADER_LINE\n' + 'x'.repeat(2000) + '\nFINAL_ERROR: test failed\n';
+  const huge = `HEADER_LINE\n${'x'.repeat(2000)}\nFINAL_ERROR: test failed\n`;
   const cut = shapeShellOutput(huge, 200);
   assert.equal(cut.truncated, true);
   assert.match(cut.text, /^HEADER_LINE/);

@@ -21,7 +21,17 @@ export function ForgetAll({ onConfirm }: { onConfirm: () => void }) {
   }, [armed]);
 
   return armed ? (
-    <Button size="sm" variant="danger" onClick={() => (setArmed(false), onConfirm())} onBlur={() => setArmed(false)} autofocus>
+    <Button
+      size="sm"
+      variant="danger"
+      onClick={() => {
+        setArmed(false);
+
+        return onConfirm();
+      }}
+      onBlur={() => setArmed(false)}
+      autofocus
+    >
       {copy.settings.memory.confirmForget}
     </Button>
   ) : (

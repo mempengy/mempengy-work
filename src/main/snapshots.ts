@@ -106,7 +106,7 @@ export class SnapshotStore {
           }
         });
         if (big.length) {
-          appendFileSync(this.excludeFile(workspace), big.map((p) => '/' + p.replace(/([\\*?[\]!#\s])/g, '\\$1')).join('\n') + '\n');
+          appendFileSync(this.excludeFile(workspace), `${big.map((p) => `/${p.replace(/([\\*?[\]!#\s])/g, '\\$1')}`).join('\n')}\n`);
         }
 
         await this.run(workspace, ['add', '-A', '--', '.']);
@@ -334,7 +334,7 @@ export class SnapshotStore {
             await this.run(key, ['config', 'core.autocrlf', 'false']);
             await this.run(key, ['config', 'core.symlinks', 'true']);
             mkdirSync(join(repo, 'info'), { recursive: true });
-            writeFileSync(this.excludeFile(key), IGNORED.join('\n') + '\n');
+            writeFileSync(this.excludeFile(key), `${IGNORED.join('\n')}\n`);
           }
 
           return true;

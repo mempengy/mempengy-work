@@ -118,7 +118,7 @@ test('in a real run, the model gets notes for old results once the history is bi
     }
   }
 
-  const read = mkTool(async ({ n }: { n: number }) => `doc ${n} ` + 'y'.repeat(3000), {
+  const read = mkTool(async ({ n }: { n: number }) => `doc ${n} ${'y'.repeat(3000)}`, {
     name: 'search',
     description: 'reads',
     schema: z.object({ n: z.number() })

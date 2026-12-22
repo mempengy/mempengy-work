@@ -323,7 +323,16 @@ export function Setup({ class: cls }: { class?: string } = {}) {
     >
       <Info size={14} class="shrink-0 text-primary" />
       <span class="flex-1 text-muted-foreground">{copy.chat.model.needed(personaName())}</span>
-      <Button size="sm" variant="outline" class="rounded-lg shadow-card" onClick={() => ((settingsTab.value = 'providers'), (settingsOpen.value = true))}>
+      <Button
+        size="sm"
+        variant="outline"
+        class="rounded-lg shadow-card"
+        onClick={() => {
+          settingsTab.value = 'providers';
+
+          return (settingsOpen.value = true);
+        }}
+      >
         {copy.chat.model.connect}
       </Button>
     </div>
