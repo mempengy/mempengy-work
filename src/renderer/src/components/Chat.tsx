@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { addFiles, pending, releasePending, removePending } from '@/attachments'
 import { clearQuotes, quotes, removeQuote, splitQuotes, withQuotes } from '@/quotes'
 import { draftLabel } from '@/tool-drafts'
+import { isGroupable } from '@/groups'
 import { clearQueued, forkThread, queueMessage, queueOf, resumeQueue, rewindTo, sendMessage, sendNow, stateOf, states, stopRun, unqueue } from '@/agent'
 import { activeId, activeProject, activeWorkspaceId, addCodeProjectFromFolder, appMode, baseName, composerFocusTick, draftFolderPath, draftText, moveThread, notice, renameThread, selectThread, setDraftProject, setDraftText, settings, threads, workspaceTree } from '@/state'
 import { HEADER_COLLAPSED_PL, HEADER_RIGHT_CLEARANCE } from '@/layout'
@@ -160,6 +161,9 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
   const running = st.status === 'running'
   const thinking = shouldShowInitialThinking(st)
   const writing = draftLabel(id)
+  // When the last block is a thought or tool call, its activity row is live and shows the draft itself; a second row would repeat it.
+  const lastBlock = st.blocks[st.blocks.length - 1]
+  const groupLive = !!lastBlock && isGroupable(lastBlock)
   // During a huddle the moderator's work is its own business (its avatar shows it, its trace has the detail): no "Working on it" line.
   const huddleLive = !!huddle.value && huddle.value.status !== 'ended'
   const { hasAssistant, pendingAsk } = useMemo(() => {
@@ -771,7 +775,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
                   <Square size={10} fill="currentColor" /> Stopped. Send a message to continue.
                 </div>
               )}
-              {(thinking || (running && writing)) && !huddleLive && <ThinkingRow label={st.compacting ? 'Summarizing our conversation' : writing ?? 'Working on it'} startedAt={writing && !thinking ? undefined : thinkingStartedAt(st)} />}
+              {(thinking || (running && writing && !groupLive)) && !huddleLive && <ThinkingRow label={st.compacting ? 'Summarizing our conversation' : writing ?? 'Working on it'} startedAt={writing && !thinking ? undefined : thinkingStartedAt(st)} />}
               {blocked && pendingApproval(st) && (
                 <p class="flex items-center gap-1 text-muted-foreground">
                   Waiting for your decision <Caret />

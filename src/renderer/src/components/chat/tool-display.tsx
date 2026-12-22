@@ -2,6 +2,7 @@ import { ChevronDown, FileText, Globe, Loader2, Monitor, PanelRight, Sparkles, S
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { activityPeekItem, isItemLive, summarize, type GroupItem } from '@/groups'
 import { activeId } from '@/state'
+import { draftLabel } from '@/tool-drafts'
 import type { Block } from '../../../../shared/transcript'
 import { openTab, layoutOf } from '@/tabs'
 import { setPane } from '@/layout'
@@ -322,7 +323,9 @@ export function ActivityGroup({ items, active = false, threadId }: { items: Grou
   const working = live || active
   const liveThought = live && current?.kind === 'thought' ? current : undefined
   const rawThoughtLabel = working ? (liveThought ? 'Thinking' : 'Working on it') : undefined
-  const rawActionPeek = working && peekItem ? (peekItem.kind === 'thought' ? 'Thinking' : toolMeta(peekItem.name, peekItem.args, peekItem.state === 'running' || peekItem.state === 'waiting').label) : undefined
+  // A long tool call has no block until it is whole. While the model streams it, the draft is what the group is doing, so it takes the peek instead of the last finished action.
+  const draft = active && threadId ? draftLabel(threadId) : null
+  const rawActionPeek = draft ?? (working && peekItem ? (peekItem.kind === 'thought' ? 'Thinking' : toolMeta(peekItem.name, peekItem.args, peekItem.state === 'running' || peekItem.state === 'waiting').label) : undefined)
   const liveThoughtLabel = useSettledText(rawThoughtLabel)
   const actionPeek = useSettledText(rawActionPeek)
   const liveThoughtMeta = liveThought && thoughtSecs >= 1 ? `${thoughtSecs}s` : undefined
