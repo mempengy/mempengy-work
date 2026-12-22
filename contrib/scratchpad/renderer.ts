@@ -2,9 +2,8 @@ import { NotebookPen } from 'lucide-preact';
 import type { RendererFeature } from '@/contrib-host/types';
 import { copy } from './copy';
 import { ScratchpadActions } from './ScratchpadActions';
-import { ScratchpadSettings } from './ScratchpadSettings';
 import { scratchpad } from './shared';
-import { enabled, loadEnabled } from './state';
+import { enabled, loadEnabled, setEnabled } from './state';
 
 const previewNotes = new Map<string, string>();
 let previewEnabled = false;
@@ -22,7 +21,13 @@ export const scratchpadRenderer: RendererFeature = {
       inMenu: () => enabled.value
     }
   ],
-  settings: { label: copy.title, blurb: copy.blurb, icon: NotebookPen, Component: ScratchpadSettings },
+  experimental: {
+    icon: NotebookPen,
+    title: copy.title,
+    body: () => copy.enableDetail,
+    enabled: () => enabled.value,
+    setEnabled
+  },
   toolWords: { scratchpad_read: [...copy.read], scratchpad_write: [...copy.wrote] },
   start: () => void loadEnabled(),
   preview: {

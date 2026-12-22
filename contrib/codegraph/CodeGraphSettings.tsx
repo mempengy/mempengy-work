@@ -1,15 +1,75 @@
-import { Switch } from '@/components/ui/switch';
+import { useEffect, useState } from 'preact/hooks';
+import { RotateCw } from 'lucide-preact';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { copy } from './copy';
-import { enabled, setEnabled } from './state';
+import { DEFAULT_DIR_NAME, isValidDirName } from './shared';
+import { dirName, restartRequired, setDirName } from './state';
 
 export function CodeGraphSettings() {
+  const current = dirName.value;
+  const [draft, setDraft] = useState(current);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    setDraft(current);
+  }, [current]);
+
+  const trimmed = draft.trim() || DEFAULT_DIR_NAME;
+  const dirty = trimmed !== current;
+  const valid = isValidDirName(trimmed);
+
+  const save = async () => {
+    if (!valid) {
+      return void setError(copy.dirInvalid);
+    }
+
+    setError('');
+    try {
+      await setDirName(trimmed);
+    } catch {
+      setError(copy.dirInvalid);
+    }
+  };
+
   return (
-    <div class="flex items-center gap-3.5 rounded-xl border bg-card px-4 py-3.5">
-      <div class="min-w-0 flex-1">
-        <div class="text-[13px] font-medium">{copy.enable}</div>
-        <div class="mt-0.5 text-xs leading-relaxed text-muted-foreground">{copy.enableDetail}</div>
+    <div class="space-y-4">
+      <div class="space-y-3 rounded-xl border bg-card px-4 py-3.5">
+        <div>
+          <div class="text-[13px] font-medium">{copy.dirLabel}</div>
+          <div class="mt-0.5 text-xs leading-relaxed text-muted-foreground">{copy.dirDetail}</div>
+        </div>
+        <div class="flex items-center gap-2">
+          <Input
+            value={draft}
+            placeholder={copy.dirPlaceholder}
+            aria-label={copy.dirLabel}
+            class="max-w-xs font-mono text-xs"
+            onInput={(event) => {
+              setDraft((event.target as HTMLInputElement).value);
+              if (error) {
+                setError('');
+              }
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && dirty) {
+                void save();
+              }
+            }}
+          />
+          <Button size="sm" disabled={!dirty || !valid} onClick={() => void save()}>
+            {copy.save}
+          </Button>
+        </div>
+        {error && <div class="text-xs text-destructive">{error}</div>}
+        {!error && draft.trim() && !valid && <div class="text-xs text-destructive">{copy.dirInvalid}</div>}
       </div>
-      <Switch on={enabled.value} onChange={(on) => void setEnabled(on)} label={copy.enable} />
+      {restartRequired.value && (
+        <div class="flex items-start gap-2.5 rounded-lg bg-muted/60 px-3.5 py-3 text-xs leading-relaxed text-muted-foreground">
+          <RotateCw size={14} class="mt-0.5 shrink-0 text-primary" />
+          <span>{copy.restartNotice}</span>
+        </div>
+      )}
     </div>
   );
 }

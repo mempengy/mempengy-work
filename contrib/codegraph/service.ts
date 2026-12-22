@@ -40,10 +40,17 @@ interface Entry {
 const unpacked = (path: string) => path.replace(`app.asar${sep}`, `app.asar.unpacked${sep}`);
 
 /** Loads CodeGraph's library from the platform package that npm installed beside it. Loaded on first use: it is large, and most chats never need it. */
-export function loadGraphLib(): GraphLib {
+export function loadGraphLib(dirName?: string): GraphLib {
   // CodeGraph reports anonymous usage unless told not to, and this app never sends any.
   process.env.CODEGRAPH_TELEMETRY = '0';
   process.env.DO_NOT_TRACK = '1';
+  const customDir = dirName?.trim();
+  if (customDir && customDir !== '.codegraph') {
+    process.env.CODEGRAPH_DIR = customDir;
+  } else {
+    delete process.env.CODEGRAPH_DIR;
+  }
+
   const req = createRequire(import.meta.url);
   const base = `@colbymchenry/codegraph-${process.platform}-${process.arch}/lib/dist`;
   const path = (file: string) => {

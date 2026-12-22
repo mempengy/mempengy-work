@@ -1,7 +1,5 @@
 export const copy = {
   title: 'Scratchpad',
-  blurb: (name: string) => `A note for each chat that you and ${name} both edit.`,
-  enable: 'Use the scratchpad',
   enableDetail: 'Adds a Scratchpad tab to the side pane and lets the agent read and rewrite it.',
   placeholder: 'Notes for this chat…',
   copyText: 'Copy note',

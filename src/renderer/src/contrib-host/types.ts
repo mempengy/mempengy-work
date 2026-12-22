@@ -24,6 +24,14 @@ export interface FeatureSettings {
   Component: ComponentType;
 }
 
+export interface FeatureToggle {
+  icon: LucideIcon;
+  title: string;
+  body: (personaName: string) => string;
+  enabled: () => boolean;
+  setEnabled: (on: boolean) => void | Promise<void>;
+}
+
 /** [done, while running] wording for a tool's row in the chat; `{x}` is what `subject` returns. */
 export type ToolWords = [done: string, doing: string, subject?: (arg: (key: string) => string) => string];
 
@@ -44,6 +52,8 @@ export interface ToolView {
 export interface RendererFeature {
   manifest: FeatureManifest;
   tabs?: FeatureTab[];
+  /** An opt-in switch in Settings → Experimental → Features. When a feature also has `settings`, that page only appears while it is on. */
+  experimental?: FeatureToggle;
   /** A page in Settings, under Experimental. */
   settings?: FeatureSettings;
   toolWords?: Record<string, ToolWords>;

@@ -1,4 +1,5 @@
 import { FlaskConical, Users } from 'lucide-preact';
+import { experimentalFeatures } from '@/contrib-host/registry';
 import { settings, updateSettings } from '@/state';
 import { Switch } from '../ui/switch';
 import { personaName } from '../../state';
@@ -11,6 +12,24 @@ const FEATURES = [
 /** Switches for features that are still taking shape. Each one that is on gets its own page under Experimental. */
 export function Features() {
   const current = settings.value!;
+  const items = [
+    ...FEATURES.map((feature) => ({
+      id: feature.key,
+      icon: feature.icon,
+      title: feature.title,
+      body: feature.body,
+      enabled: current[feature.key],
+      setEnabled: (isOn: boolean) => void updateSettings({ [feature.key]: isOn })
+    })),
+    ...experimentalFeatures().map((feature) => ({
+      id: `contrib:${feature.id}`,
+      icon: feature.icon,
+      title: feature.title,
+      body: feature.body,
+      enabled: feature.enabled(),
+      setEnabled: (isOn: boolean) => void feature.setEnabled(isOn)
+    }))
+  ];
 
   return (
     <div class="space-y-4">
@@ -19,8 +38,8 @@ export function Features() {
         <span>{copy.settings.features.warning}</span>
       </div>
       <div class="divide-y rounded-xl border bg-card">
-        {FEATURES.map((feature) => (
-          <div key={feature.key} class="flex items-center gap-3.5 px-4 py-3.5">
+        {items.map((feature) => (
+          <div key={feature.id} class="flex items-center gap-3.5 px-4 py-3.5">
             <div class="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
               <feature.icon size={17} />
             </div>
@@ -33,11 +52,7 @@ export function Features() {
               </div>
               <div class="mt-0.5 text-xs leading-relaxed text-muted-foreground">{feature.body(personaName())}</div>
             </div>
-            <Switch
-              on={current[feature.key]}
-              onChange={(isOn) => void updateSettings({ [feature.key]: isOn })}
-              label={copy.settings.features.enable(feature.title)}
-            />
+            <Switch on={feature.enabled} onChange={feature.setEnabled} label={copy.settings.features.enable(feature.title)} />
           </div>
         ))}
       </div>

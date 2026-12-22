@@ -186,19 +186,24 @@ test('the contrib feature starts off, toggles via IPC, and declares read-only co
   host.registerIpc((channel, listener) => void handlers.set(channel, listener));
   const call = (method: string, ...args: unknown[]) => handlers.get(channelOf('codegraph', method))!(null, ...args);
 
-  assert.equal(call('isEnabled'), false);
+  assert.deepEqual(call('getSettings'), { enabled: false, dirName: '.codegraph', restartRequired: false });
   assert.deepEqual(host.tools(), []);
 
   call('setEnabled', true);
-  assert.equal(call('isEnabled'), true);
+  assert.deepEqual(call('getSettings'), { enabled: true, dirName: '.codegraph', restartRequired: false });
   assert.equal(invalidated, 1);
   assert.deepEqual(
     host.tools().map((tool) => tool.name),
     ['codegraph_explore']
   );
 
+  assert.deepEqual(call('setDirName', '.pengy-codegraph'), { enabled: true, dirName: '.pengy-codegraph', restartRequired: true });
+  assert.throws(() => call('setDirName', '../escape'), /path separators/);
+  assert.throws(() => call('setDirName', 'sub/dir'), /path separators/);
+  assert.deepEqual(call('setDirName', ''), { enabled: true, dirName: '.codegraph', restartRequired: false });
+
   call('setEnabled', false);
-  assert.equal(call('isEnabled'), false);
+  assert.deepEqual(call('getSettings'), { enabled: false, dirName: '.codegraph', restartRequired: false });
   assert.equal(invalidated, 2);
   assert.deepEqual(host.tools(), []);
   host.dispose();

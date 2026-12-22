@@ -408,11 +408,9 @@ an `id` to have several of one kind:
 openTab(threadId, { kind: 'contrib:dice', id: 'd20', title: 'D20' })
 ```
 
-### Settings page
+### Settings page and experimental switch
 
-`settings: { label, blurb, icon, Component }` adds one page under Experimental. The component reads and writes through your own IPC, and
-the main half saves with `context.settings`. `scratchpad/` shows an on/off switch end to end: `ScratchpadSettings.tsx`, `state.ts` and
-`main.ts`.
+`experimental: { icon, title, body, enabled, setEnabled }` adds an opt-in switch to Settings → Experimental → Features. `settings: { label, blurb, icon, Component }` adds a dedicated page under Experimental (shown only while `experimental` is on, if both are set). The component or switch reads and writes through your own IPC, and the main half saves with `context.settings`. `scratchpad/` shows an on/off switch end to end: `renderer.ts`, `state.ts` and `main.ts`.
 
 ### Tool wording
 

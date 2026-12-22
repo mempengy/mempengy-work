@@ -1,7 +1,7 @@
 // The window's one way into `contrib/`. Everything is looked up when asked, so a feature may import core modules that import this.
 import { rendererFeatures } from '../../../../contrib/renderer';
 import type { ContribTab } from '@/tabs';
-import type { FeatureSettings, FeatureTab, ToolView, ToolWords } from './types';
+import type { FeatureSettings, FeatureTab, FeatureToggle, ToolView, ToolWords } from './types';
 
 const tabs = (): FeatureTab[] => rendererFeatures.flatMap((feature) => feature.tabs ?? []);
 
@@ -9,8 +9,15 @@ export const featureTab = (kind: ContribTab['kind']): FeatureTab | undefined => 
 
 export const menuTabs = (): FeatureTab[] => tabs().filter((tab) => tab.inMenu?.());
 
+export const experimentalFeatures = (): (FeatureToggle & { id: string })[] =>
+  rendererFeatures.flatMap((feature) => (feature.experimental ? [{ ...feature.experimental, id: feature.manifest.id }] : []));
+
 export const settingsSections = (): (FeatureSettings & { id: `contrib:${string}` })[] =>
-  rendererFeatures.flatMap((feature) => (feature.settings ? [{ ...feature.settings, id: `contrib:${feature.manifest.id}` as const }] : []));
+  rendererFeatures.flatMap((feature) =>
+    feature.settings && (!feature.experimental || feature.experimental.enabled())
+      ? [{ ...feature.settings, id: `contrib:${feature.manifest.id}` as const }]
+      : []
+  );
 
 export const featureToolWords = (tool: string): ToolWords | undefined => rendererFeatures.find((feature) => feature.toolWords?.[tool])?.toolWords?.[tool];
 

@@ -1,5 +1,14 @@
 import { defineContract, type FeatureManifest } from '../../src/shared/contrib';
 
+export const DEFAULT_DIR_NAME = '.codegraph';
+
+/** Plain folder name inside each project root: no path separators, no "..", not ".". */
+export function isValidDirName(raw: string): boolean {
+  const name = raw.trim();
+
+  return name.length > 0 && name !== '.' && !name.includes('..') && !name.includes('/') && !name.includes('\\');
+}
+
 export const codegraph: FeatureManifest = {
   id: 'codegraph',
   tools: {
@@ -12,9 +21,16 @@ export const codegraph: FeatureManifest = {
   }
 };
 
+export interface CodeGraphSettingsState {
+  enabled: boolean;
+  dirName: string;
+  restartRequired: boolean;
+}
+
 export interface CodeGraphApi {
-  isEnabled: () => boolean;
+  getSettings: () => CodeGraphSettingsState;
   setEnabled: (on: boolean) => void;
+  setDirName: (dirName: string) => CodeGraphSettingsState;
 }
 
 export const codegraphContract = defineContract<CodeGraphApi>(codegraph.id);
