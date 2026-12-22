@@ -2,12 +2,13 @@ import { copy, theme } from '../../../../themes/active';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { HuddleInfo, HuddleMemberInfo } from '../../../../shared/ipc';
 import { api } from '../../api';
-import { colorOf } from '../hat-colors';
+import { colorOf } from '../../actors/colors';
 import { notice, personaName } from '../../state';
 import { ipcErrorMessage } from '@/lib/errors';
 import { Button } from '../../components/ui/button';
-import { MemberAvatar } from './MemberAvatar';
-import { ModeratorAvatar, PERSONA_COLOR } from './huddle-messages';
+import { MemberAvatar } from '../../actors/MemberAvatar';
+import { PERSONA_COLOR } from '../../actors/looks';
+import { ModeratorAvatar } from './huddle-messages';
 
 const kTokens = (tokens: number) => `${Math.round(tokens / 1000)}k`;
 /** 5137k reads badly: from a million up, say 5.1M. */

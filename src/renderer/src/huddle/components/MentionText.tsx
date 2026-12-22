@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { colorOf } from '../hat-colors';
+import { colorOf } from '../../actors/colors';
 import { hatList, huddle, loadHats, memberNames } from '../state';
 import { openTrace } from './huddle-messages';
 import { copy } from '../../../../themes/active';

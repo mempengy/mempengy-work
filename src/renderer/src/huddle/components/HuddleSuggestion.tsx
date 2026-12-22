@@ -1,18 +1,18 @@
 import { MAX_MEMBERS, PRESET_HATS, type Hat } from '../../../../shared/huddle/hats';
-import { huddleHeading } from '../../huddle/title';
-import { MemberAvatar } from '../../huddle/components/MemberAvatar';
-import { colorOf } from '../../huddle/hat-colors';
+import type { ApprovalSlotProps } from '../../chat-slots';
+import { huddleHeading } from '../title';
+import { MemberAvatar } from '../../actors/MemberAvatar';
+import { colorOf } from '../../actors/colors';
 import { ChevronDown } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
 import { type Decision } from '../../../../shared/events';
 import { decide, decideThread } from '@/agent';
 import { api } from '@/api';
-import { type Block } from '../../../../shared/transcript';
 import { cn } from '@/lib/utils';
-import { Button } from '../ui/button';
-import { Checkbox } from '../ui/checkbox';
-import { Input } from '../ui/input';
-import { Collapse } from '../ui/motion';
+import { Button } from '../../components/ui/button';
+import { Checkbox } from '../../components/ui/checkbox';
+import { Input } from '../../components/ui/input';
+import { Collapse } from '../../components/ui/motion';
 import { activeId, personaName } from '../../state';
 import { copy } from '../../../../themes/active';
 
@@ -224,13 +224,8 @@ function useKnownHats(chatId: string | undefined) {
   return known;
 }
 
-interface HuddleSuggestionProps {
-  b: Extract<Block, { kind: 'approval' }>;
-  threadId?: string;
-  call: { id: string; name: string; args: Record<string, unknown> };
-}
-
-export function HuddleSuggestion({ threadId, call }: HuddleSuggestionProps) {
+/** A huddle the persona wants to start, or an expert it wants to add: it waits for the user's word. */
+export function HuddleSuggestion({ threadId, call }: ApprovalSlotProps) {
   const hatIds = proposedHatIds(call);
   // Experts the facilitator hatched for this chat are not presets: they come from the chat.
   // The main chat's card has no thread id of its own: it is the open chat.

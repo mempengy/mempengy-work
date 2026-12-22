@@ -1,7 +1,7 @@
 import { useRef } from 'preact/hooks';
-import { colorOf } from '../hat-colors';
+import { colorOf } from '../../actors/colors';
 import { hatList, replying } from '../state';
-import { MemberAvatar } from './MemberAvatar';
+import { MemberAvatar } from '../../actors/MemberAvatar';
 import { copy } from '../../../../themes/active';
 
 /** "A and 2 others are replying": the experts the user asked who have not answered yet. Plain text, no list; it folds away when nobody is left. */

@@ -3,18 +3,13 @@ import { useMemo, useRef, useState } from 'preact/hooks';
 import { stateOf } from '@/agent';
 import { activeId, draftText, setDraftText, threads } from '@/state';
 import type { Block, TState } from '../../../shared/transcript';
-import type { ThreadRow } from '../../../shared/ipc';
 import { cn } from '@/lib/utils';
 import { useStickToBottom } from './ui/motion';
 import { api } from '@/api';
 import { QuoteOnSelect } from './chat/QuoteOnSelect';
 import { AskPanel } from './chat/ask-panel';
 import { RewindDialog } from './chat/RewindDialog';
-import { HuddleRoster } from '../huddle/components/HuddleRoster';
-import { openTrace } from '../huddle/components/huddle-messages';
-import { huddle, huddleDialog } from '../huddle/state';
-import { ReplyingLine } from '../huddle/components/ReplyingLine';
-import { HuddleDialog } from '../huddle/components/HuddleDialog';
+import { chatSlots } from '../chat-slots';
 import { ChatHeader } from './chat/ChatHeader';
 import { Composer } from './chat/Composer';
 import { EmptyChat } from './chat/EmptyChat';
@@ -64,23 +59,6 @@ function useDraft(id: string | null) {
   return { draft, setDraft, setThreadDraft, settleDraft };
 }
 
-/** The faces of a running huddle, under the header. */
-function HuddleStrip({ thread, isRunning }: { thread: ThreadRow | undefined; isRunning: boolean }) {
-  const roster = huddle.value;
-  if (!roster || roster.status === 'ended' || !thread) {
-    return null;
-  }
-
-  return (
-    <HuddleRoster
-      threadId={thread.id}
-      info={roster}
-      working={isRunning && roster.status !== 'paused'}
-      onOpenMember={(member) => openTrace(member.threadId, member.name)}
-    />
-  );
-}
-
 interface ChatFooterProps {
   atBottom: boolean;
   follow: () => void;
@@ -90,12 +68,14 @@ interface ChatFooterProps {
 
 /** The composer under the messages, with the pending question above it. */
 function ChatFooter({ atBottom, follow, pendingAsk, children }: ChatFooterProps) {
+  const { ComposerNote } = chatSlots;
+
   return (
     <div class="relative shrink-0 px-6 pb-5 pt-1">
       <div class="pointer-events-none absolute inset-x-0 -top-6 h-6 bg-gradient-to-t from-background to-transparent" />
       <JumpToLatest atBottom={atBottom} onJump={follow} />
       {pendingAsk && <AskPanel key={pendingAsk.callId} b={pendingAsk} />}
-      <ReplyingLine />
+      {ComposerNote && <ComposerNote />}
       <div class={cn(pendingAsk && 'opacity-60 transition-opacity hover:opacity-100 focus-within:opacity-100')}>{children}</div>
     </div>
   );
@@ -121,8 +101,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
   const input = useRef<HTMLTextAreaElement>(null);
   const curThread = threads.value.find((thread) => thread.id === id);
   const running = st.status === 'running';
-  // During a huddle the moderator's work is its own business (its avatar shows it, its trace has the detail): no "Working on it" line.
-  const huddleLive = !!huddle.value && huddle.value.status !== 'ended';
+  const { ChatStrip } = chatSlots;
   const { hasAssistant, pendingAsk } = useMemo(() => scanBlocks(st.blocks), [st.blocks]);
   const compactNow = () => compact(st.status, follow);
 
@@ -141,7 +120,6 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
       thread={curThread}
       st={st}
       empty={st.blocks.length === 0}
-      huddleLive={huddleLive}
       draft={draft}
       setDraft={setDraft}
       settleDraft={settleDraft}
@@ -165,8 +143,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
         follow={follow}
         onCompact={compactNow}
       />
-      <HuddleStrip thread={curThread} isRunning={running} />
-      <HuddleDialog open={huddleDialog.value !== null} threadId={id} start={huddleDialog.value ?? undefined} onClose={() => (huddleDialog.value = null)} />
+      {ChatStrip && <ChatStrip threadId={id} isRunning={running} />}
 
       <QuoteOnSelect root={scroller} onAdd={() => input.current?.focus()} />
       {st.blocks.length === 0 ? (
@@ -175,7 +152,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
         </EmptyChat>
       ) : (
         <>
-          <Transcript id={id} st={st} scroller={scroller} calmSeq={calmSeq} huddleLive={huddleLive} onRewind={handleRewind} onFork={handleFork} />
+          <Transcript id={id} st={st} scroller={scroller} calmSeq={calmSeq} onRewind={handleRewind} onFork={handleFork} />
 
           <ChatFooter atBottom={atBottom} follow={follow} pendingAsk={pendingAsk}>
             {composer}

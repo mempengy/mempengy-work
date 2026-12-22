@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { addFiles, pending } from '@/attachments';
 import { queueOf } from '@/agent';
-import { activeProject, appMode, draftFolderPath, draftHuddle, draftPlan, notice, personaName, setHuddleMode, setPlanMode, settings } from '@/state';
+import { activeProject, appMode, draftFolderPath, draftPlan, notice, personaName, setPlanMode } from '@/state';
 import type { SkillInfo, ThreadRow } from '../../../../shared/ipc';
 import { cn } from '@/lib/utils';
 import { api } from '@/api';
-import { applyItem } from '../../../../shared/huddle/mentions';
-import { MentionMenu, useMentionList } from '../../huddle/components/MentionMenu';
+import { chatSlots, type MentionEntry } from '@/chat-slots';
 import { copy } from '../../../../themes/active';
 import type { TState } from '../../../../shared/transcript';
 import type { RefObject } from 'preact';
@@ -14,6 +13,7 @@ import { CommandMenu } from './CommandMenu';
 import { COMMANDS, skillCommands, type Command } from './commands';
 import { ComposerAttachments } from './ComposerAttachments';
 import { ComposerToolbar } from './ComposerToolbar';
+import { MentionMenu } from './MentionMenu';
 import { handleListKey } from './composer-keys';
 import { focusFitted } from './chat-hooks';
 import { fitHeight } from './fit-height';
@@ -28,7 +28,6 @@ interface ComposerProps {
   st: TState;
   /** The chat has no messages yet. */
   empty: boolean;
-  huddleLive: boolean;
   draft: string;
   setDraft: (text: string) => void;
   /** Called with a message handed over, and whether it was taken. */
@@ -70,14 +69,15 @@ function useCommandMatches(id: string | null, draft: string, isUsable: (command:
 
 /** Which of the mode commands this chat offers. */
 interface ModeAvailability {
-  canHuddle: boolean;
+  /** The mode a feature adds. */
+  hasFeatureMode: boolean;
   canPlan: boolean;
 }
 
 /** Where a mode cannot be used, typing its command sends an ordinary message. */
-function isCommandOffered(command: Command, { canHuddle, canPlan }: ModeAvailability) {
-  if (command.name === '/huddle') {
-    return canHuddle;
+function isCommandOffered(command: Command, { hasFeatureMode, canPlan }: ModeAvailability) {
+  if (command.name === chatSlots.mode?.command) {
+    return hasFeatureMode;
   }
 
   return command.name === '/plan' ? canPlan : true;
@@ -111,8 +111,8 @@ function createCommandRunner({ thread, input, setDraft, onCompact }: CommandRunn
     clearHeight(input);
     if (command.name === '/compact') {
       onCompact();
-    } else if (command.name === '/huddle') {
-      toggleHuddle(thread);
+    } else if (command.name === chatSlots.mode?.command) {
+      chatSlots.mode.toggle(thread);
     } else {
       togglePlan(thread);
     }
@@ -160,23 +160,16 @@ function createSubmit({ id, draft, settleDraft, input, isSubmitting, follow, isB
   };
 }
 
-type MentionItem = ReturnType<typeof useMentionList>[number];
-
 interface KeyHandlerOptions {
   draft: string;
   setDraft: (text: string) => void;
   pick: number;
   setPick: (pick: number | ((current: number) => number)) => void;
-  mentionList: MentionItem[];
+  mentionList: MentionEntry[];
   mentionOpen: boolean;
   matches: Command[];
   runCommand: (command: Command) => void;
   submit: () => void;
-}
-
-/** Huddle mode is for work chats, with the feature on in Settings and no huddle already running. */
-function canStartHuddle(thread: ThreadRow | undefined, huddleLive: boolean) {
-  return !!settings.value?.huddleEnabled && (thread?.mode ?? appMode.value) === 'work' && !huddleLive;
 }
 
 /** Plan mode is for code chats. */
@@ -187,14 +180,6 @@ function canUsePlan(thread: ThreadRow | undefined) {
 /** A code chat works in a project folder: until one is chosen, nothing can be sent. */
 function isMissingFolder(id: string | null) {
   return appMode.value === 'code' && !activeProject()?.folderPath && !(id === null && draftFolderPath.value);
-}
-
-function toggleHuddle(thread: ThreadRow | undefined) {
-  if (thread) {
-    void setHuddleMode(thread.id, !thread.huddle);
-  } else {
-    draftHuddle.value = !draftHuddle.value;
-  } // no chat yet: applied when the first message creates it
 }
 
 function togglePlan(thread: ThreadRow | undefined) {
@@ -249,8 +234,8 @@ function MessageBox({ input, draft, setDraft, placeholder, setPick, onKeyDown }:
 }
 
 function createKeyHandlers({ draft, setDraft, pick, setPick, mentionList, mentionOpen, matches, runCommand, submit }: KeyHandlerOptions) {
-  const pickMention = (item: MentionItem) => {
-    setDraft(applyItem(draft, item));
+  const pickMention = (item: MentionEntry) => {
+    setDraft(item.applyTo(draft));
     setPick(0);
   };
 
@@ -284,8 +269,12 @@ function createKeyHandlers({ draft, setDraft, pick, setPick, mentionList, mentio
   return { pickMention, onKeyDown };
 }
 
+const useNoMentions = (): MentionEntry[] => [];
+/** The slots are filled before the first render, so this is the same hook on every one. */
+const useMentions: NonNullable<typeof chatSlots.useMentions> = (...typed) => (chatSlots.useMentions ?? useNoMentions)(...typed);
+
 /** The message box, with what is attached to the message and the choices for how it runs. */
-export function Composer({ id, thread, st, empty, huddleLive, draft, setDraft, settleDraft, input, follow, onCompact }: ComposerProps) {
+export function Composer({ id, thread, st, empty, draft, setDraft, settleDraft, input, follow, onCompact }: ComposerProps) {
   const [pick, setPick] = useState(0);
   const isSubmitting = useRef(false);
   const { isOver, dropHandlers } = useComposerDrop();
@@ -294,13 +283,13 @@ export function Composer({ id, thread, st, empty, huddleLive, draft, setDraft, s
   const isBusy = running || blocked;
   const asking = st.blocks.some((block) => block.kind === 'ask' && block.status === 'pending');
   const queue = queueOf(id);
-  const modes = { canHuddle: canStartHuddle(thread, huddleLive), canPlan: canUsePlan(thread) };
+  const modes = { hasFeatureMode: chatSlots.mode?.isOffered(thread) ?? false, canPlan: canUsePlan(thread) };
   const isUsable = (command: Command) => isCommandUsable(command, modes, isBusy);
   const runCommand = createCommandRunner({ thread, input, setDraft, onCompact });
   const { slashing, matches } = useCommandMatches(id, draft, isUsable);
   const menuOpen = matches.length > 0;
-  // An @ word at the end of the draft offers the huddle's members, the experts it had, and the experts not yet in it.
-  const mentionList = useMentionList(draft, slashing, menuOpen);
+  // An @ word at the end of the draft offers whoever a feature lets the user name.
+  const mentionList = useMentions(draft, slashing, menuOpen);
   const mentionOpen = !menuOpen && mentionList.length > 0;
   const needsFolder = isMissingFolder(id);
   const submit = createSubmit({ id, draft, settleDraft, input, isSubmitting, follow, isBusy, modes, needsFolder, runCommand });
@@ -324,7 +313,7 @@ export function Composer({ id, thread, st, empty, huddleLive, draft, setDraft, s
         </div>
       )}
       {queue.items.length > 0 && <QueuedMessages queue={queue} busy={isBusy} onSend={follow} />}
-      <ComposerAttachments thread={thread} huddleLive={huddleLive} />
+      <ComposerAttachments threadId={thread?.id} />
       {mentionOpen && <MentionMenu items={mentionList} pick={pick} onHover={setPick} onPick={pickMention} />}
       <CommandMenu matches={matches} pick={pick} onHover={setPick} onRun={runCommand} />
       <MessageBox

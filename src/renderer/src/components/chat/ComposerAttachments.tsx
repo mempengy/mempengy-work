@@ -1,33 +1,18 @@
 import { X } from 'lucide-preact';
 import { pending, removePending } from '@/attachments';
 import { quotes, removeQuote } from '@/quotes';
-import type { ThreadRow } from '../../../../shared/ipc';
 import { Button } from '../ui/button';
 import { AttachChip } from './attachment-chips';
-import { clearFocus } from '../../huddle/mention';
-import { focus } from '../../huddle/state';
+import { chatSlots } from '../../chat-slots';
 import { copy } from '../../../../themes/active';
 
-/** What goes with the message: the expert it talks to, the attached files and the quoted passages. */
-export function ComposerAttachments({ thread, huddleLive }: { thread: ThreadRow | undefined; huddleLive: boolean }) {
+/** What goes with the message: who it is for when a feature says so, the attached files and the quoted passages. */
+export function ComposerAttachments({ threadId }: { threadId: string | undefined }) {
+  const { ComposerChip } = chatSlots;
+
   return (
     <>
-      {focus.value && !huddleLive && thread && (
-        <div class="flex px-3 pt-3">
-          <span class="enter-soft inline-flex items-center gap-1 rounded-full bg-primary/10 py-0.5 pl-2.5 pr-1 text-xs text-primary">
-            {copy.chat.focus.talkingTo(focus.value.name)}
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              class="size-4 text-primary"
-              aria-label={copy.chat.focus.stop(focus.value.name)}
-              onClick={() => clearFocus(thread.id)}
-            >
-              <X size={10} />
-            </Button>
-          </span>
-        </div>
-      )}
+      {ComposerChip && threadId && <ComposerChip threadId={threadId} />}
       {pending.value.length > 0 && (
         <div class="flex flex-wrap gap-1.5 px-3 pt-3">
           {pending.value.map((attached) => (

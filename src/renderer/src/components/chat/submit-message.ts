@@ -4,7 +4,7 @@ import { submitMessage } from '@/agent';
 import { materializeDraftThread, notice } from '@/state';
 import { ipcErrorMessage } from '@/lib/errors';
 import { copy } from '../../../../themes/active';
-import { loadFocus } from '../../huddle/api';
+import { chatSlots } from '../../chat-slots';
 
 /**
  * Hands what is in the composer, with its quotes and attachments, to the main process, which decides who it is for. False when it was
@@ -26,7 +26,7 @@ export async function submitDraft(openId: string | null, draft: string): Promise
     }
 
     const outcome = await submitMessage(id, text, attachments);
-    void loadFocus(id); // the message may have changed who the user is talking to
+    chatSlots.onSubmitted?.(id);
     if (outcome === 'queueFull') {
       notice.value = copy.chat.errors.queueFull;
     }

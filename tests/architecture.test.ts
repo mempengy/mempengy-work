@@ -50,6 +50,16 @@ test('only the tab maps of the right pane import the features that add tabs', ()
   );
 });
 
+test('the window reaches the huddle only through its registration and the tab maps', () => {
+  const seams = ['src/renderer/src/main.tsx', 'src/renderer/src/components/rightpane/TabBody.tsx', 'src/renderer/src/components/rightpane/tab-labels.ts'];
+  // The preview's stand-in for the main process answers for the huddle too.
+  const core = files('src/renderer/src').filter((file) => !/^src\/renderer\/src\/(huddle|dev)\//.test(file) && !seams.includes(file));
+  assert.deepEqual(
+    offenders(core, (source) => /(^|\/)huddle\//.test(source)),
+    []
+  );
+});
+
 test('huddle code lives in huddle folders, not loose beside unrelated files', () => {
   const loose = ['src/main', 'src/shared', 'src/renderer/src'].flatMap((entry) =>
     readdirSync(join(root, entry))

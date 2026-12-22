@@ -1,16 +1,14 @@
-import { Check, ChevronDown, ClipboardList, GitFork, Info, Shield, TriangleAlert, Users } from 'lucide-preact';
+import { Check, ChevronDown, ClipboardList, GitFork, Info, Shield, TriangleAlert } from 'lucide-preact';
 import { useRef, useState } from 'preact/hooks';
 import { PERMISSION_MODES, type PermissionMode } from '../../../../shared/events';
 import {
   activeThread,
   appMode,
-  draftHuddle,
   draftPlan,
   effectivePermission,
   providerLabel,
   providerUsage,
   refreshProviderUsage,
-  setHuddleMode,
   setPlanMode,
   setThreadPermission,
   settings,
@@ -20,7 +18,6 @@ import {
   usageLoading
 } from '@/state';
 import { cn } from '@/lib/utils';
-import { huddle } from '../../huddle/state';
 import { Button } from '../ui/button';
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '../ui/menu';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
@@ -218,40 +215,6 @@ export function PlanToggle() {
       <ClipboardList size={12} class="shrink-0" />
       <span class="@max-md:hidden">{copy.chat.plan.title}</span>
     </Button>
-  );
-}
-
-/** Huddle mode switch for work chats: the agent decides who joins and starts the huddle; you approve it. Off-limits while a huddle runs. */
-export function HuddleToggle() {
-  const thread = activeThread();
-  if (!settings.value?.huddleEnabled) {
-    return null;
-  }
-
-  if (thread ? thread.mode !== 'work' : appMode.value !== 'work') {
-    return null;
-  }
-
-  const live = !!thread && !!huddle.value && huddle.value.status !== 'ended';
-  const on = !live && (thread ? thread.huddle : draftHuddle.value);
-  const idleTitle = on ? copy.chat.huddleMode.on : copy.chat.huddleMode.off;
-  const title = live ? copy.chat.huddleMode.running : idleTitle;
-
-  return (
-    <Tip label={title}>
-      <Button
-        variant="ghost"
-        size="sm"
-        aria-pressed={on}
-        aria-label={copy.chat.huddleMode.title}
-        disabled={live}
-        class={cn('shrink-0', on && 'bg-primary/10 text-primary hover:text-primary')}
-        onClick={() => (thread ? void setHuddleMode(thread.id, !thread.huddle) : (draftHuddle.value = !draftHuddle.value))}
-      >
-        <Users size={12} class="shrink-0" />
-        <span class="@max-md:hidden">{copy.chat.huddleMode.title}</span>
-      </Button>
-    </Tip>
   );
 }
 

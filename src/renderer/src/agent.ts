@@ -1,12 +1,11 @@
-import type { HuddleInfo, SideChatSource, SubmitResult } from '../../shared/ipc';
+import type { SideChatSource, SubmitResult } from '../../shared/ipc';
 import type { Attachment } from '../../shared/attachments';
 import { signal } from '@preact/signals';
 import type { AgentEvent, AskAnswer, Decision } from '../../shared/events';
 import { foldItem, type ChatDelta } from '../../shared/session';
 import { activeId, notice, refreshThreads, selectThread } from './state';
 import { artifactTick, flushEditors } from './components/editor-state';
-import { huddle, replying } from './huddle/state';
-import { loadHuddle, loadMemberNames } from './huddle/api';
+import { chatSlots } from './chat-slots';
 import { onBrowserEvent } from './browser';
 import { loadJobs, onJobEvent } from './jobs';
 import { openTab } from './tabs';
@@ -101,17 +100,6 @@ export function onDelta(delta: ChatDelta) {
   }
 }
 
-/** The roster changed. */
-function onHuddleState(id: string, huddleState: HuddleInfo | null) {
-  if (activeId.value !== id) {
-    return;
-  } // another chat is open: its roster is loaded when it opens
-
-  huddle.value = huddleState;
-  void refreshThreads(); // starting a huddle turns huddle mode off
-  void loadMemberNames(id);
-}
-
 /** Things that are shown or acted on once and are not part of the transcript. */
 function showTransient(delta: ChatDelta) {
   if (delta.item.kind !== 'event') {
@@ -123,14 +111,7 @@ function showTransient(delta: ChatDelta) {
     void refreshThreads();
   }
 
-  if (ev.type === 'huddle_state') {
-    onHuddleState(delta.threadId, ev.huddle);
-  }
-
-  if (ev.type === 'huddle_replying' && activeId.value === delta.threadId) {
-    replying.value = ev.names;
-  }
-
+  chatSlots.onMoment?.(delta.threadId, ev);
   if (ev.type === 'model_status') {
     setModelStatus(delta.threadId, ev);
   }
@@ -178,12 +159,6 @@ function refreshViews(ev: AgentEvent) {
 
 /** Opens what an event asks to be seen in the right pane. */
 function revealInPane(id: string, ev: AgentEvent) {
-  // A huddle just started: its experts open in the right pane, so the user sees them join.
-  if (ev.type === 'huddle_marker' && ev.at === 'start') {
-    openTab(id, { kind: 'experts' });
-    setPane(id, true);
-  }
-
   // A Word file the agent just wrote to the workspace opens in the pane. (Office artifacts open through the document list.)
   const written = ev.type === 'tool_end' && !ev.error ? ev.files?.find((file) => file.endsWith('.docx')) : undefined;
   if (written) {
@@ -197,6 +172,7 @@ function react(id: string, ev: AgentEvent) {
   clearProgress(id, ev);
   refreshViews(ev);
   revealInPane(id, ev);
+  chatSlots.onEvent?.(id, ev);
 }
 
 // ---- Messages typed while the agent is busy. The main process keeps them, hands them to the run between steps, and sends what is left when it ends. ----
@@ -268,10 +244,7 @@ export async function stopRun() {
     return;
   }
 
-  // While a huddle runs, stopping it pauses the members too.
-  if (huddle.value?.status === 'running') {
-    void api.huddle.stop(id);
-  }
+  chatSlots.onStop?.(id);
 
   return stopThread(id);
 }
@@ -329,7 +302,7 @@ export async function rewindTo(threadId: string, userIndex: number, restoreFiles
   try {
     const result = await api.threads.rewind(threadId, userIndex, restoreFiles);
     await reloadThread(threadId);
-    void loadHuddle(threadId); // who the chat is replying to goes back as it was
+    chatSlots.onRewound?.(threadId);
     void refreshThreads();
     filesTick.value++;
 

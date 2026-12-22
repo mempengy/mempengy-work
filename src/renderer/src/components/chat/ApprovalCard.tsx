@@ -16,7 +16,7 @@ import { toolMeta, wants } from './tool-words';
 import { useCanAnimate } from './enter';
 import { isShellTool } from '@/tool-kinds';
 import { copy } from '../../../../themes/active';
-import { HuddleSuggestion } from './HuddleSuggestion';
+import { chatSlots } from '../../chat-slots';
 import { customDescription, RequestPreview } from './RequestPreview';
 
 type ApprovalBlock = Extract<Block, { kind: 'approval' }>;
@@ -325,11 +325,12 @@ function ApprovalCardDefault({ b, threadId }: { b: ApprovalBlock; threadId?: str
   );
 }
 
-/** A huddle the persona wants to start (or add an expert to) waits for the user's word; other requests get the default card. */
+/** A feature may have a card of its own for its tool; other requests get the default card. */
 export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'approval' }>; threadId?: string }) {
   const request = b.requests.length === 1 ? b.requests[0] : null;
-  if (request && b.status === 'pending' && (request.call.name === 'huddle_start' || request.call.name === 'huddle_add')) {
-    return <HuddleSuggestion b={b} threadId={threadId} call={request.call} />;
+  const FeatureCard = request && b.status === 'pending' ? chatSlots.approvalCards?.[request.call.name] : undefined;
+  if (request && FeatureCard) {
+    return <FeatureCard threadId={threadId} call={request.call} />;
   }
 
   return <ApprovalCardDefault b={b} threadId={threadId} />;

@@ -1,5 +1,5 @@
 import { Check, Loader2, X } from 'lucide-preact';
-import { MemberAvatar } from './MemberAvatar';
+import { MemberAvatar } from '../../actors/MemberAvatar';
 import { copy } from '../../../../themes/active';
 
 export type WorkLogState = 'working' | 'idle' | 'done' | 'blocked';
