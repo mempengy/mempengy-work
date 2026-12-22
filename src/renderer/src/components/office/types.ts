@@ -48,13 +48,13 @@ export const AGENT = {
 export const MARK_MS = 6000;
 
 /** A value the pane changes and the editor's own layers follow. It empties itself after `MARK_MS`. */
-export function fading<T>() {
-  let value: T | null = null;
+export function fading<Value>() {
+  let value: Value | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Set<() => void>();
-  const set = (next: T | null) => {
+  const set = (next: Value | null) => {
     value = next;
-    listeners.forEach((l) => l());
+    listeners.forEach((listener) => listener());
   };
 
   return {
@@ -64,7 +64,7 @@ export function fading<T>() {
 
       return () => void listeners.delete(listener);
     },
-    show: (next: T) => {
+    show: (next: Value) => {
       clearTimeout(timer);
       set(next);
       timer = setTimeout(() => set(null), MARK_MS);

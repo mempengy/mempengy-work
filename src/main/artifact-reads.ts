@@ -1,0 +1,196 @@
+import type { DatabaseSync } from 'node:sqlite';
+import { and, asc, desc, eq, notInArray } from 'drizzle-orm';
+import { orm } from './migrations';
+import { artifactVersions, artifacts } from './schema';
+import type { Artifact, ArtifactKind, ArtifactSummary, ArtifactVersion, OfficeFormat } from '../shared/ipc';
+import { toActor, type Actor } from '../shared/actor';
+import { pendingCount } from '../shared/outline';
+import { authorship, type People, KEEP_VERSIONS, KEEP_OFFICE_VERSIONS, toKind, toFormat, toArtifact, META, toBytes } from './artifact-rows';
+
+/** Reading the documents of a chat, and keeping their history. */
+export class ArtifactReader {
+  protected orm;
+
+  /** Set by the app: told after each change to a chat's documents or files, with the chat, the artifact, its new version and who changed it. */
+  onChange?: (threadId: string, artifactId: number, version: number, actor: Actor) => void;
+
+  /** Set by the app: who else than the user and the persona can be an author. */
+  people?: People;
+
+  constructor(db: DatabaseSync) {
+    this.orm = orm(db);
+  }
+
+  /** Every written document of every chat, for a copy the user can read. */
+  allDocuments(): { id: number; title: string; markdown: string }[] {
+    return this.orm
+      .select({ id: artifacts.id, title: artifacts.title, markdown: artifacts.markdown })
+      .from(artifacts)
+      .where(eq(artifacts.kind, 'doc'))
+      .orderBy(asc(artifacts.id))
+      .all();
+  }
+
+  list(threadId: string): ArtifactSummary[] {
+    const rows = this.orm
+      .select({
+        id: artifacts.id,
+        kind: artifacts.kind,
+        format: artifacts.format,
+        title: artifacts.title,
+        markdown: artifacts.markdown,
+        version: artifacts.version,
+        updatedAt: artifacts.updatedAt,
+        actor: artifacts.actor,
+        createdAt: artifacts.createdAt,
+        author: artifacts.author,
+        authorName: artifacts.authorName,
+        editor: artifacts.editor,
+        editorName: artifacts.editorName
+      })
+      .from(artifacts)
+      .where(eq(artifacts.threadId, threadId))
+      .orderBy(asc(artifacts.id))
+      .all();
+
+    return rows.map((row) => {
+      const kind: ArtifactKind = toKind(row.kind);
+
+      return {
+        id: row.id,
+        kind,
+        title: row.title,
+        version: row.version,
+        updatedAt: row.updatedAt,
+        actor: toActor(row.actor),
+        ...authorship(row),
+        ...(kind === 'office' ? { format: toFormat(row.format) } : {}),
+        pending: kind === 'doc' ? pendingCount(row.markdown) : 0
+      };
+    });
+  }
+
+  /** A document by id, or, with no id, the one touched most recently. */
+  get(threadId: string, docId?: number): Artifact | null {
+    const query = this.orm.select(META).from(artifacts);
+    const row = docId
+      ? query.where(and(eq(artifacts.id, docId), eq(artifacts.threadId, threadId))).get()
+      : query.where(eq(artifacts.threadId, threadId)).orderBy(desc(artifacts.updatedAt), desc(artifacts.id)).limit(1).get();
+
+    return row ? toArtifact(row) : null;
+  }
+
+  /** The document a write refers to. With several documents the agent must say which, so a change never lands on the wrong one. */
+  protected need(threadId: string, docId?: number): Artifact {
+    const all = this.list(threadId);
+    const names = all.map((document) => `#${document.id} "${document.title}"`).join(', ');
+    if (docId) {
+      const artifact = this.get(threadId, docId);
+      if (artifact) {
+        return artifact;
+      }
+
+      throw new Error(`There is no artifact #${docId} in this chat.${names ? ` Existing: ${names}.` : ' Call artifact_create first.'}`);
+    }
+
+    if (!all.length) {
+      throw new Error('There is no artifact yet. Call artifact_create first.');
+    }
+
+    if (all.length > 1) {
+      throw new Error(`This chat has several artifacts, so pass artifact_id. Existing: ${names}.`);
+    }
+
+    return this.get(threadId, all[0].id)!;
+  }
+
+  /** Same rule for the tools' reads: one document needs no id, several do. */
+  resolve(threadId: string, docId?: number): Artifact | null {
+    return docId || this.list(threadId).length > 0 ? this.need(threadId, docId) : null;
+  }
+
+  /** `base`, or `base 2`, `base 3`… when a file of that kind already has the name, since a create with an existing title would replace it. */
+  freeTitle(threadId: string, base: string, kind: ArtifactKind, format?: OfficeFormat): string {
+    const taken = new Set(
+      this.list(threadId)
+        .filter((document) => document.kind === kind && document.format === format)
+        .map((document) => document.title.toLowerCase())
+    );
+    let suffixNumber = 1;
+    let name = base;
+    while (taken.has(name.toLowerCase())) {
+      name = `${base} ${++suffixNumber}`;
+    }
+
+    return name;
+  }
+
+  /** The file of an Office artifact, or of one of its saved versions. Null for other kinds or an id that is not this chat's. */
+  getBytes(threadId: string, docId: number, versionId?: number): Uint8Array | null {
+    const cur = this.get(threadId, docId);
+    if (!cur || cur.kind !== 'office') {
+      return null;
+    }
+
+    if (versionId) {
+      return toBytes(
+        this.orm
+          .select({ bytes: artifactVersions.bytes })
+          .from(artifactVersions)
+          .where(and(eq(artifactVersions.id, versionId), eq(artifactVersions.docId, docId)))
+          .get()?.bytes
+      );
+    }
+
+    return toBytes(this.orm.select({ bytes: artifacts.bytes }).from(artifacts).where(eq(artifacts.id, docId)).get()?.bytes);
+  }
+
+  versions(threadId: string, docId: number): ArtifactVersion[] {
+    if (!this.get(threadId, docId)) {
+      return [];
+    }
+
+    return this.orm
+      .select({
+        id: artifactVersions.id,
+        version: artifactVersions.version,
+        title: artifactVersions.title,
+        at: artifactVersions.at,
+        actor: artifactVersions.actor
+      })
+      .from(artifactVersions)
+      .where(eq(artifactVersions.docId, docId))
+      .orderBy(desc(artifactVersions.id))
+      .all()
+      .map((version) => ({ ...version, actor: toActor(version.actor) }));
+  }
+
+  protected snapshot(artifact: Artifact) {
+    const bytes =
+      artifact.kind === 'office'
+        ? (this.orm.select({ bytes: artifacts.bytes }).from(artifacts).where(eq(artifacts.id, artifact.id)).get()?.bytes ?? null)
+        : null;
+    this.orm
+      .insert(artifactVersions)
+      .values({
+        docId: artifact.id,
+        version: artifact.version,
+        title: artifact.title,
+        markdown: artifact.markdown,
+        bytes,
+        at: Date.now(),
+        actor: artifact.actor
+      })
+      .run();
+    const keep = this.orm
+      .select({ id: artifactVersions.id })
+      .from(artifactVersions)
+      .where(eq(artifactVersions.docId, artifact.id))
+      .orderBy(desc(artifactVersions.id))
+      .limit(artifact.kind === 'office' ? KEEP_OFFICE_VERSIONS : KEEP_VERSIONS);
+    this.orm
+      .delete(artifactVersions)
+      .where(and(eq(artifactVersions.docId, artifact.id), notInArray(artifactVersions.id, keep)))
+      .run();
+  }
+}

@@ -23,6 +23,57 @@ export function createOpenRouterPkceFlow(): PkceFlowConfig {
   };
 }
 
+/** How much of the key's credit limit is gone, when it has one. */
+function keyLimitWindows(payload: Record<string, unknown>, limit: number | undefined): UsageWindow[] {
+  if (limit === undefined) {
+    return [];
+  }
+
+  const remaining = typeof payload.limit_remaining === 'number' ? Math.max(0, payload.limit_remaining) : undefined;
+  const spent = remaining !== undefined ? Math.max(0, limit - remaining) : undefined;
+  const used = (typeof payload.usage === 'number' ? payload.usage : spent) ?? 0;
+
+  return [
+    {
+      id: 'credits',
+      label: copy.system.usage.keyLimit,
+      period: 'total',
+      unit: 'credits',
+      usedPercent: clampPercent((used / limit) * 100),
+      used,
+      limit,
+      remaining: remaining ?? Math.max(0, limit - used)
+    }
+  ];
+}
+
+function spendWindows(payload: Record<string, unknown>, limit: number | undefined): UsageWindow[] {
+  const periods: { key: string; id: string; label: string; period: 'daily' | 'weekly' | 'monthly' }[] = [
+    { key: 'usage_daily', id: 'daily', label: copy.system.usage.dailySpend, period: 'daily' },
+    { key: 'usage_weekly', id: 'weekly', label: copy.system.usage.weeklySpend, period: 'weekly' },
+    { key: 'usage_monthly', id: 'monthly', label: copy.system.usage.monthlySpend, period: 'monthly' }
+  ];
+
+  return periods.flatMap((period): UsageWindow[] => {
+    const value = payload[period.key];
+    if (typeof value !== 'number' || !Number.isFinite(value)) {
+      return [];
+    }
+
+    return [
+      {
+        id: period.id,
+        label: period.label,
+        period: period.period,
+        unit: 'credits',
+        usedPercent: limit ? clampPercent((value / limit) * 100) : 0,
+        used: value,
+        ...(limit ? { limit } : {})
+      }
+    ];
+  });
+}
+
 export class OpenRouterProvider implements ModelProvider {
   readonly pkceFlow: PkceFlowConfig;
   readonly meta: ProviderMeta = {
@@ -44,14 +95,15 @@ export class OpenRouterProvider implements ModelProvider {
   async listModels(ctx: ProviderRequestContext): Promise<ProviderModelEntry[]> {
     const json = await fetchJson(`${OPENROUTER_BASE}/models`, { authorization: `Bearer ${ctx.apiKey}` }, ctx.fetch ?? fetch);
     const { data: models } = json as {
+      // oxlint-disable-next-line id-denylist -- `data` is a property name fixed by the API, schema or caller
       data?: (NonNullable<Parameters<typeof parseContextWindow>[0]> & Parameters<typeof parseModelModalities>[0] & { id?: unknown })[];
     };
-    const entries: ProviderModelEntry[] = (models ?? []).map((m) => {
-      const { modalities, vision } = parseModelModalities(m);
-      const contextWindow = parseContextWindow(m);
+    const entries: ProviderModelEntry[] = (models ?? []).map((model) => {
+      const { modalities, vision } = parseModelModalities(model);
+      const contextWindow = parseContextWindow(model);
 
       return {
-        id: String(m.id ?? ''),
+        id: String(model.id ?? ''),
         ...(modalities ? { modalities } : {}),
         ...(vision !== undefined ? { vision } : {}),
         ...(contextWindow !== undefined ? { contextWindow } : {})
@@ -90,47 +142,10 @@ export class OpenRouterProvider implements ModelProvider {
 
     try {
       const json = await fetchJson(`${OPENROUTER_BASE}/key`, { authorization: `Bearer ${ctx.apiKey}` }, ctx.fetch ?? fetch);
-      const data = ((json as { data?: unknown } | null)?.data ?? json ?? {}) as Record<string, unknown>;
-      const windows: UsageWindow[] = [];
-      const limit = typeof data.limit === 'number' && data.limit > 0 ? data.limit : undefined;
-      const remaining = typeof data.limit_remaining === 'number' ? Math.max(0, data.limit_remaining) : undefined;
-      const usage = typeof data.usage === 'number' ? data.usage : limit !== undefined && remaining !== undefined ? Math.max(0, limit - remaining) : undefined;
-
-      if (limit !== undefined) {
-        const used = usage ?? (remaining !== undefined ? Math.max(0, limit - remaining) : 0);
-        windows.push({
-          id: 'credits',
-          label: copy.system.usage.keyLimit,
-          period: 'total',
-          unit: 'credits',
-          usedPercent: clampPercent((used / limit) * 100),
-          used,
-          limit,
-          remaining: remaining ?? Math.max(0, limit - used)
-        });
-      }
-
-      const periods: { key: string; id: string; label: string; period: 'daily' | 'weekly' | 'monthly' }[] = [
-        { key: 'usage_daily', id: 'daily', label: copy.system.usage.dailySpend, period: 'daily' },
-        { key: 'usage_weekly', id: 'weekly', label: copy.system.usage.weeklySpend, period: 'weekly' },
-        { key: 'usage_monthly', id: 'monthly', label: copy.system.usage.monthlySpend, period: 'monthly' }
-      ];
-      for (const p of periods) {
-        const val = data[p.key];
-        if (typeof val !== 'number' || !Number.isFinite(val)) {
-          continue;
-        }
-
-        windows.push({
-          id: p.id,
-          label: p.label,
-          period: p.period,
-          unit: 'credits',
-          usedPercent: limit ? clampPercent((val / limit) * 100) : 0,
-          used: val,
-          ...(limit ? { limit } : {})
-        });
-      }
+      // oxlint-disable-next-line id-denylist -- `data` is a property name fixed by the API, schema or caller
+      const payload = ((json as { data?: unknown } | null)?.data ?? json ?? {}) as Record<string, unknown>;
+      const limit = typeof payload.limit === 'number' && payload.limit > 0 ? payload.limit : undefined;
+      const windows = [...keyLimitWindows(payload, limit), ...spendWindows(payload, limit)];
 
       return { providerId: this.meta.id, windows, source: 'api', updatedAt: Date.now() };
     } catch (err) {

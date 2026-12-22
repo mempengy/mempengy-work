@@ -10,11 +10,14 @@ const kind = process.env['PENGY_SPIKE'];
 /** A stand-alone check (real model, browser tabs...) that replaces the app. True when one ran. */
 export async function runStandalone(paths: AppPaths): Promise<boolean> {
   if (kind === 'e2e') {
-    await (await import('./e2e')).runE2e(paths);
+    const { runE2e } = await import('./e2e');
+    await runE2e(paths);
   } else if (kind === 'browser-tabs') {
-    await (await import('./browser-tabs')).runBrowserTabsSpike();
+    const { runBrowserTabsSpike } = await import('./browser-tabs');
+    await runBrowserTabsSpike();
   } else if (kind === 'browser') {
-    await (await import('./browser')).runBrowserSpike();
+    const { runBrowserSpike } = await import('./browser');
+    await runBrowserSpike();
   } else {
     return false;
   }
@@ -29,6 +32,6 @@ export function isolatedRoot(): string | undefined {
 
 export function attachToWindow(win: BrowserWindow) {
   if (kind === 'ipc') {
-    void import('./ipc').then((m) => m.runIpcSpike(win));
+    void import('./ipc').then((ipcModule) => ipcModule.runIpcSpike(win));
   }
 }

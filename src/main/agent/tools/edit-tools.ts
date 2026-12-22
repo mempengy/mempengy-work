@@ -23,25 +23,25 @@ export function applyEdits(text: string, edits: z.infer<typeof EditSchema>[]): A
   let out = text;
   let replaced = 0;
   edits.forEach((e, i) => {
-    const n = i + 1;
+    const editNumber = i + 1;
     if (!e.old_string) {
-      throw new Error(`Edit ${n}: old_string is empty.`);
+      throw new Error(`Edit ${editNumber}: old_string is empty.`);
     }
 
     if (e.old_string === e.new_string) {
-      throw new Error(`Edit ${n}: old_string and new_string are the same.`);
+      throw new Error(`Edit ${editNumber}: old_string and new_string are the same.`);
     }
 
     const count = out.split(e.old_string).length - 1;
     if (count === 0) {
       throw new Error(
-        `Edit ${n}: old_string was not found${i ? ' (earlier edits in this call may have changed it)' : ''}. Nothing was changed.${notFoundHint(out, e.old_string)}`
+        `Edit ${editNumber}: old_string was not found${i ? ' (earlier edits in this call may have changed it)' : ''}. Nothing was changed.${notFoundHint(out, e.old_string)}`
       );
     }
 
     if (count > 1 && !e.replace_all) {
       throw new Error(
-        `Edit ${n}: old_string appears ${count} times${duplicateHint(out, e.old_string)}. Add surrounding lines to make it unique, or set replace_all. Nothing was changed.`
+        `Edit ${editNumber}: old_string appears ${count} times${duplicateHint(out, e.old_string)}. Add surrounding lines to make it unique, or set replace_all. Nothing was changed.`
       );
     }
 
@@ -82,9 +82,9 @@ export function editTools() {
 
           return `Applied ${input.edits.length} edit${input.edits.length === 1 ? '' : 's'} to ${input.path} (${replaced} replacement${replaced === 1 ? '' : 's'}).`;
         } catch (e) {
-          const m = e instanceof Error ? e.message : String(e);
+          const message = e instanceof Error ? e.message : String(e);
 
-          return m.startsWith('Error') ? m : `Error: ${m}`;
+          return message.startsWith('Error') ? message : `Error: ${message}`;
         }
       },
       {

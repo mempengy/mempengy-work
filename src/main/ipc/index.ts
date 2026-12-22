@@ -34,7 +34,7 @@ export function registerIpc(base: IpcDeps, huddle: HuddleHandlers) {
   };
 
   for (const ch of Object.keys(handlers) as Channel[]) {
-    ipcMain.handle(ch, (e, ...args) => (handlers[ch] as (e: IpcMainInvokeEvent, ...a: unknown[]) => unknown)(e, ...args));
+    ipcMain.handle(ch, (e, ...args) => (handlers[ch] as (e: IpcMainInvokeEvent, ...rest: unknown[]) => unknown)(e, ...args));
   }
 }
 
@@ -45,7 +45,7 @@ function sinkRegistry() {
   return (wc: WebContents): Sink => {
     let sink = sinks.get(wc);
     if (!sink) {
-      sink = { send: (d) => push(wc, 'chat:delta', d), alive: () => !wc.isDestroyed() };
+      sink = { send: (delta) => push(wc, 'chat:delta', delta), alive: () => !wc.isDestroyed() };
       sinks.set(wc, sink);
     }
 

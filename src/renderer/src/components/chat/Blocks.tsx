@@ -156,22 +156,22 @@ export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threa
     const flush = () => {
       const last = texts[texts.length - 1];
       if (last) {
-        ends.set(last.id, { text: texts.map((t) => t.text).join('\n\n'), at: last.at });
+        ends.set(last.id, { text: texts.map((block) => block.text).join('\n\n'), at: last.at });
       }
 
       texts = [];
     };
 
-    for (const b of st.blocks) {
-      if (b.kind === 'plan') {
-        planId = b.id;
+    for (const block of st.blocks) {
+      if (block.kind === 'plan') {
+        planId = block.id;
       }
 
-      if (b.kind === 'user') {
+      if (block.kind === 'user') {
         users++;
         flush();
-      } else if (b.kind === 'text') {
-        texts.push(b);
+      } else if (block.kind === 'text') {
+        texts.push(block);
       }
     }
 
@@ -262,7 +262,7 @@ export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threa
 
   const virtualize = !!scrollRef && rows.length >= VIRTUALIZE_THRESHOLD;
   // Hidden rows draw nothing, so they must not take a slot: each one would still add a gap.
-  const shownRows = useMemo(() => (virtualize ? rows.filter((r) => !r.hidden) : rows), [rows, virtualize]);
+  const shownRows = useMemo(() => (virtualize ? rows.filter((row) => !row.hidden) : rows), [rows, virtualize]);
   const virtualizer = useVirtualizer({
     count: virtualize ? shownRows.length : 0,
     getScrollElement: () => scrollRef?.current ?? null,
@@ -283,34 +283,34 @@ export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threa
       return <ActivityGroup items={it.items} active={active} threadId={threadId} />;
     }
 
-    const b = it.b;
-    if (isGroupable(b) && (active || isItemLive(b))) {
-      return <ActivityGroup items={[b]} active={active} threadId={threadId} />;
+    const block = it.b;
+    if (isGroupable(block) && (active || isItemLive(block))) {
+      return <ActivityGroup items={[block]} active={active} threadId={threadId} />;
     }
 
     // An expert's own trace is its whole conversation: the huddle's messages to it are what it answers, so they are shown.
-    if (b.kind === 'user' && isHuddleLine(b.text) && !huddleLines) {
-      return isHuddleEcho(b.text) ? null : <HuddleNote text={huddleNoteText(b.text)} />;
+    if (block.kind === 'user' && isHuddleLine(block.text) && !huddleLines) {
+      return isHuddleEcho(block.text) ? null : <HuddleNote text={huddleNoteText(block.text)} />;
     }
 
-    if (b.kind === 'user') {
+    if (block.kind === 'user') {
       return (
         <UserMsg
           key={row.key}
-          id={b.id}
-          text={b.text}
-          attachments={b.attachments}
-          at={b.at}
-          replyTo={b.replyTo}
+          id={block.id}
+          text={block.text}
+          attachments={block.attachments}
+          at={block.at}
+          replyTo={block.replyTo}
           busy={busy}
           sideChatIndex={userIdx}
           onRewind={onRewind ? () => onRewind(userIdx) : undefined}
-          onFork={onFork ? () => onFork(userIdx, b.text) : undefined}
+          onFork={onFork ? () => onFork(userIdx, block.text) : undefined}
         />
       );
     }
 
-    const end = b.kind === 'text' ? turnEnds.get(b.id) : undefined;
+    const end = block.kind === 'text' ? turnEnds.get(block.id) : undefined;
     const turn = userIdx + 1;
     const actions: ResponseActions | undefined =
       end && actionsFor
@@ -324,9 +324,9 @@ export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threa
 
     return (
       <BlockContent
-        b={b}
+        b={block}
         status={status}
-        livePlan={b.id === lastPlanId}
+        livePlan={block.id === lastPlanId}
         threadId={threadId}
         sideChatIndex={sideChatIndex}
         actions={actions}

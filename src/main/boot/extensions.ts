@@ -1,0 +1,43 @@
+import { shell } from 'electron';
+import { join } from 'node:path';
+import { McpManager } from '../agent/mcp';
+import type { AppPaths } from '../paths';
+import { PluginManager } from '../plugins';
+import { SkillMirror } from '../skill-mirror';
+import { SkillStore } from '../skills';
+import type { Models } from './models';
+
+/** Plugins, skills and MCP connectors. */
+export function createExtensions(paths: AppPaths, { settings, cipher }: Models) {
+  const plugins = new PluginManager(join(paths.user, 'plugins'));
+  const skills = new SkillStore(
+    join(paths.user, 'skills'),
+    () => settings.workspace,
+    () => settings.disabledSkills,
+    (ids) => settings.setDisabledSkills(ids),
+    () => ({ items: plugins.skillItems(), enabled: (folder) => plugins.isEnabled(folder) })
+  );
+  const skillMirror = new SkillMirror(paths.skillsMirror, { user: skills.userDir, plugins: plugins.installedRoot });
+  /** The enabled skills for work in a folder, with the shell's copy brought up to date first. A failed copy must not stop a run. */
+  const skillSources = (workspace: string | null) => {
+    const sources = skills.sources(workspace);
+    try {
+      skillMirror.sync(sources);
+    } catch (e) {
+      console.warn('[skills] Could not update the copy the shell reads:', e);
+    }
+
+    return sources;
+  };
+
+  for (const store of [skills, plugins]) {
+    store.changed.on(() => void skillSources(null));
+  }
+
+  const mcp = new McpManager(join(paths.config, 'mcp.json'), { cipher, open: (url) => void shell.openExternal(url), extra: () => plugins.connectors() });
+  plugins.changed.on(() => void mcp.reload()); // a plugin brings connectors
+
+  return { plugins, skills, skillSources, mcp };
+}
+
+export type Extensions = ReturnType<typeof createExtensions>;

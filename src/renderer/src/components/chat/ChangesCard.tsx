@@ -9,13 +9,13 @@ import { useEnter } from './enter';
 import { copy } from '../../../../themes/active';
 
 const SHOWN = 3;
-const num = (n: number) => n.toLocaleString('en-US');
+const num = (count: number) => count.toLocaleString('en-US');
 
 /** A small bar of how much was added and removed: longer for a bigger change, split between green and red. */
 function Bar({ additions, deletions }: { additions: number | null; deletions: number | null }) {
-  const a = additions ?? 0;
-  const d = deletions ?? 0;
-  const total = a + d;
+  const added = additions ?? 0;
+  const deleted = deletions ?? 0;
+  const total = added + deleted;
   if (!total) {
     return <span class="h-1.5 w-1.5 rounded-full bg-muted-foreground/40" />;
   }
@@ -24,8 +24,8 @@ function Bar({ additions, deletions }: { additions: number | null; deletions: nu
 
   return (
     <span class="flex h-1.5 overflow-hidden rounded-full" style={{ width: `${width}px` }}>
-      {a > 0 && <span class="bg-success" style={{ width: `${(a / total) * 100}%` }} />}
-      {d > 0 && <span class="bg-destructive" style={{ width: `${(d / total) * 100}%` }} />}
+      {added > 0 && <span class="bg-success" style={{ width: `${(added / total) * 100}%` }} />}
+      {deleted > 0 && <span class="bg-destructive" style={{ width: `${(deleted / total) * 100}%` }} />}
     </span>
   );
 }
@@ -57,12 +57,16 @@ export function ChangesCard({ b, threadId: given }: { b: Extract<Block, { kind: 
         )}
       </div>
       <div class="py-1">
-        {files.map((f) => (
-          <div key={f.path}>
-            <button class="flex w-full items-center gap-2.5 px-4 py-1.5 text-left transition-colors hover:bg-accent/60" title={f.path} onClick={() => show(f)}>
+        {files.map((file) => (
+          <div key={file.path}>
+            <button
+              class="flex w-full items-center gap-2.5 px-4 py-1.5 text-left transition-colors hover:bg-accent/60"
+              title={file.path}
+              onClick={() => show(file)}
+            >
               <FileCode size={13} class="shrink-0 text-muted-foreground" />
-              <span class="min-w-0 flex-1 truncate">{shortPath(f.path)}</span>
-              <Bar additions={f.additions} deletions={f.deletions} />
+              <span class="min-w-0 flex-1 truncate">{shortPath(file.path)}</span>
+              <Bar additions={file.additions} deletions={file.deletions} />
             </button>
           </div>
         ))}

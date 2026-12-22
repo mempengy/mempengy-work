@@ -29,32 +29,35 @@ const rg = await ripgrepWorks(rgBin);
 for (const [name, make] of [['node', () => new NodeBackend()], ...(rg ? [['ripgrep', () => new RipgrepBackend(rgBin)] as const] : [])] as const) {
   test(`${name}: finds text, skips .git and node_modules, honors glob`, async () => {
     const root = project();
-    const b = make();
-    const all = await b.text(root, { pattern: 'alpha' });
+    const backend = make();
+    const all = await backend.text(root, { pattern: 'alpha' });
     assert.deepEqual(
       all.text
         .split('\n')
-        .map((l) => l.split(':')[0])
+        .map((line) => line.split(':')[0])
         .sort(),
       name === 'node' ? ['ignored.txt', 'src/a.ts', 'src/b.md'] : ['src/a.ts', 'src/b.md']
     );
-    const ts = await b.text(root, { pattern: 'alpha', glob: '*.ts' });
+    const ts = await backend.text(root, { pattern: 'alpha', glob: '*.ts' });
     assert.equal(ts.matches, 1);
     assert.match(ts.text, /^src\/a\.ts:1:/);
   });
 
   test(`${name}: regex, ignore case, fixed text, no match`, async () => {
     const root = project();
-    const b = make();
-    assert.equal((await b.text(root, { pattern: 'func\\w+ beta', ignoreCase: true })).matches, 1);
-    assert.equal((await b.text(root, { pattern: 'a.b', fixed: true })).matches, 0);
-    assert.equal((await b.text(root, { pattern: 'zzz' })).matches, 0);
+    const backend = make();
+    const regexSearch = await backend.text(root, { pattern: 'func\\w+ beta', ignoreCase: true });
+    assert.equal(regexSearch.matches, 1);
+    const literalSearch = await backend.text(root, { pattern: 'a.b', fixed: true });
+    assert.equal(literalSearch.matches, 0);
+    const emptySearch = await backend.text(root, { pattern: 'zzz' });
+    assert.equal(emptySearch.matches, 0);
   });
 
   test(`${name}: lists files by glob`, async () => {
     const root = project();
-    const f = await make().files(root, { glob: '*.ts' });
-    assert.deepEqual(f.files, ['src/a.ts']);
+    const files = await make().files(root, { glob: '*.ts' });
+    assert.deepEqual(files.files, ['src/a.ts']);
   });
 }
 
@@ -68,14 +71,15 @@ test('a bad regular expression is an error, not an empty result', async () => {
 
 test('output is capped by matches and marked truncated', () => {
   const out = Array.from({ length: 10 }, (_, i) => `f.ts:${i + 1}:x`).join('\n');
-  const r = shape(out, 3, 0);
-  assert.equal(r.matches, 3);
-  assert.equal(r.truncated, true);
+  const result = shape(out, 3, 0);
+  assert.equal(result.matches, 3);
+  assert.equal(result.truncated, true);
 });
 
 test('the service falls back to the Node walk when no ripgrep runs', async () => {
-  const s = new SearchService(() => ['/definitely/not/rg']);
-  assert.equal((await s.backend()).name, 'node');
+  const service = new SearchService(() => ['/definitely/not/rg']);
+  const chosen = await service.backend();
+  assert.equal(chosen.name, 'node');
 });
 
 test('a ripgrep ships with the app on supported machines', () => {
@@ -93,27 +97,27 @@ test('byFile puts files in path order and writes plain path:line:text lines, wit
 test('ripgrep lists files in path order on every run, with context, and for a single file', { skip: !rg }, async () => {
   const dir = mkdtempSync(join(tmpdir(), 'code-search-order-'));
   const names = Array.from({ length: 40 }, (_, i) => `f${String((i * 7) % 40).padStart(2, '0')}.ts`);
-  for (const n of names) {
-    writeFileSync(join(dir, n), `before\nneedle ${n}\nafter\n`);
+  for (const fileName of names) {
+    writeFileSync(join(dir, fileName), `before\nneedle ${fileName}\nafter\n`);
   }
 
-  const b = new RipgrepBackend(rgBin);
+  const backend = new RipgrepBackend(rgBin);
   const expected = [...names].sort();
   for (let run = 0; run < 5; run++) {
-    const r = await b.text(dir, { pattern: 'needle' });
+    const result = await backend.text(dir, { pattern: 'needle' });
     assert.deepEqual(
-      r.text.split('\n').map((l) => l.split(':')[0]),
+      result.text.split('\n').map((line) => line.split(':')[0]),
       expected
     );
   }
 
-  const ctx = await b.text(dir, { pattern: 'needle', context: 1, path: '.' });
+  const ctx = await backend.text(dir, { pattern: 'needle', context: 1, path: '.' });
   const lines = ctx.text.split('\n');
   assert.equal(lines[0], 'f00.ts-1-before');
   assert.equal(lines[1], 'f00.ts:2:needle f00.ts');
   assert.equal(lines[3], '--');
   assert.equal(lines[4], 'f01.ts-1-before');
   assert.equal(ctx.matches, 40);
-  const one = await b.text(dir, { pattern: 'needle', path: 'f05.ts' });
+  const one = await backend.text(dir, { pattern: 'needle', path: 'f05.ts' });
   assert.equal(one.text, 'f05.ts:2:needle f05.ts');
 });

@@ -15,9 +15,9 @@ export function ForgetAll({ onConfirm }: { onConfirm: () => void }) {
       return;
     }
 
-    const t = setTimeout(() => setArmed(false), 3000);
+    const timer = setTimeout(() => setArmed(false), 3000);
 
-    return () => clearTimeout(t);
+    return () => clearTimeout(timer);
   }, [armed]);
 
   return armed ? (
@@ -44,9 +44,9 @@ export function ForgetAll({ onConfirm }: { onConfirm: () => void }) {
 export function Memory() {
   const [notes, setNotes] = useState<MemoryNote[] | null>(null);
   const [err, setErr] = useState('');
-  const run = async (p: Promise<MemoryNote[]>) => {
+  const run = async (request: Promise<MemoryNote[]>) => {
     try {
-      setNotes(await p);
+      setNotes(await request);
       setErr('');
     } catch (e) {
       setErr(errText(e));
@@ -70,13 +70,13 @@ export function Memory() {
       ) : (
         <>
           <div class="grid gap-1.5">
-            {notes.map((n) => (
-              <div key={n.id} class="flex items-center gap-3 rounded-lg border bg-card px-3.5 py-2.5">
+            {notes.map((note) => (
+              <div key={note.id} class="flex items-center gap-3 rounded-lg border bg-card px-3.5 py-2.5">
                 <div class="min-w-0 flex-1">
-                  <div class="select-text text-[13px]">{n.text}</div>
-                  <div class="text-[11px] text-muted-foreground">{ago(n.at)}</div>
+                  <div class="select-text text-[13px]">{note.text}</div>
+                  <div class="text-[11px] text-muted-foreground">{ago(note.at)}</div>
                 </div>
-                <ConfirmRemove label={copy.settings.memory.forget} onConfirm={() => void run(api.memory.remove(n.id))} />
+                <ConfirmRemove label={copy.settings.memory.forget} onConfirm={() => void run(api.memory.remove(note.id))} />
               </div>
             ))}
           </div>

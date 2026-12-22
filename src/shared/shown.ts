@@ -13,6 +13,7 @@ export interface Shown {
 export const FRAME_SCHEME = 'pengy-frame';
 export const FRAME_HEIGHT = { min: 120, start: 360, max: 720 };
 
-export const shownUrl = (s: Pick<Shown, 'id' | 'entry'>): string => `${FRAME_SCHEME}://${s.id}/${s.entry.split('/').map(encodeURIComponent).join('/')}`;
+export const shownUrl = (shown: Pick<Shown, 'id' | 'entry'>): string =>
+  `${FRAME_SCHEME}://${shown.id}/${shown.entry.split('/').map(encodeURIComponent).join('/')}`;
 
-export const clampHeight = (h: number): number => Math.min(FRAME_HEIGHT.max, Math.max(FRAME_HEIGHT.min, Math.round(h)));
+export const clampHeight = (height: number): number => Math.min(FRAME_HEIGHT.max, Math.max(FRAME_HEIGHT.min, Math.round(height)));

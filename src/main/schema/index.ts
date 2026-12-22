@@ -59,7 +59,7 @@ export const items = sqliteTable(
     json: text().notNull(),
     at: integer().notNull()
   },
-  (t) => [index('items_thread').on(t.threadId, t.id)]
+  (table) => [index('items_thread').on(table.threadId, table.id)]
 );
 
 export const threadMeta = sqliteTable('thread_meta', {
@@ -164,7 +164,7 @@ export const huddleInbox = sqliteTable(
       .references(() => huddleMessages.id, { onDelete: 'cascade' }),
     delivered: integer({ mode: 'boolean' }).notNull().default(false)
   },
-  (t) => [index('huddle_inbox_recipient').on(t.recipient, t.delivered)]
+  (table) => [index('huddle_inbox_recipient').on(table.recipient, table.delivered)]
 );
 
 export const artifacts = sqliteTable(
@@ -196,7 +196,7 @@ export const artifacts = sqliteTable(
     editor: text(),
     editorName: text('editor_name')
   },
-  (t) => [index('artifacts_thread').on(t.threadId, t.updatedAt)]
+  (table) => [index('artifacts_thread').on(table.threadId, table.updatedAt)]
 );
 
 export const artifactVersions = sqliteTable(
@@ -214,7 +214,7 @@ export const artifactVersions = sqliteTable(
     /** Who made the text this version holds. */
     actor: text().notNull().default('persona')
   },
-  (t) => [index('artifact_versions_doc').on(t.docId, t.id)]
+  (table) => [index('artifact_versions_doc').on(table.docId, table.id)]
 );
 
 export const comments = sqliteTable(
@@ -232,7 +232,7 @@ export const comments = sqliteTable(
     createdAt: integer('created_at').notNull(),
     docId: integer('doc_id').notNull().default(0)
   },
-  (t) => [index('comments_thread').on(t.threadId, t.id)]
+  (table) => [index('comments_thread').on(table.threadId, table.id)]
 );
 
 /** LangGraph checkpoints, written through by SqliteSaver. */
@@ -246,7 +246,7 @@ export const lgCheckpoints = sqliteTable(
     metadata: blob({ mode: 'buffer' }).notNull(),
     parent: text()
   },
-  (t) => [primaryKey({ columns: [t.thread, t.ns, t.id] })]
+  (table) => [primaryKey({ columns: [table.thread, table.ns, table.id] })]
 );
 
 export const lgWrites = sqliteTable(
@@ -261,7 +261,7 @@ export const lgWrites = sqliteTable(
     value: blob({ mode: 'buffer' }).notNull(),
     path: text().notNull()
   },
-  (t) => [primaryKey({ columns: [t.thread, t.ns, t.checkpointId, t.taskId, t.idx] })]
+  (table) => [primaryKey({ columns: [table.thread, table.ns, table.checkpointId, table.taskId, table.idx] })]
 );
 
 /** One row per finished model call. No link to `threads`: what was spent stays counted after a chat is deleted. */
@@ -281,7 +281,7 @@ export const tokenUsage = sqliteTable(
     /** False when the provider answered without token counts; the numbers above are then zero. */
     reported: integer({ mode: 'boolean' }).notNull()
   },
-  (t) => [index('token_usage_at').on(t.at)]
+  (table) => [index('token_usage_at').on(table.at)]
 );
 
 /** A member's claim on part of an artifact: "I am working on this section". Advice only; it expires unless renewed. */
@@ -298,7 +298,7 @@ export const artifactClaims = sqliteTable(
     actor: text().notNull(),
     expiresAt: integer('expires_at').notNull()
   },
-  (t) => [uniqueIndex('artifact_claims_part').on(t.artifactId, t.part)]
+  (table) => [uniqueIndex('artifact_claims_part').on(table.artifactId, table.part)]
 );
 
 /** A custom expert the user made. Presets live in code (shared/hats). `model` null means the chat's own model. */
@@ -332,7 +332,7 @@ export const chatHats = sqliteTable(
     avatar: text(),
     createdAt: integer('created_at').notNull()
   },
-  (t) => [index('chat_hats_thread').on(t.threadId)]
+  (table) => [index('chat_hats_thread').on(table.threadId)]
 );
 
 /** A saved set of experts: one click in the huddle dialog or one @ in the composer starts it. `hatIds` is a JSON array. */

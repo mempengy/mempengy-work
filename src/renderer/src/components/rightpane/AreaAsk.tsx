@@ -27,7 +27,7 @@ async function cropPng(image: HTMLImageElement, box: Box, slot: Size): Promise<U
   canvas.width = out.width;
   canvas.height = out.height;
   canvas.getContext('2d')!.drawImage(image, source.x, source.y, source.width, source.height, 0, 0, out.width, out.height);
-  const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/png'));
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
   if (!blob) {
     throw new Error(copy.pane.area.failed);
   }
@@ -92,9 +92,9 @@ export function AreaAsk({
   const persona = settings.value?.profile.personaName ?? DEFAULT_PERSONA;
   const slot = () => ({ width: ref.current!.clientWidth, height: ref.current!.clientHeight });
   const at = (e: PointerEvent) => {
-    const r = ref.current!.getBoundingClientRect();
+    const rect = ref.current!.getBoundingClientRect();
 
-    return { x: e.clientX - r.left, y: e.clientY - r.top };
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
   };
 
   // Escape leaves the mode. Caught first, so it does not also stop the agent's run.

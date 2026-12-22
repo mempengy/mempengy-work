@@ -20,13 +20,13 @@ import { featureToolWords } from '@/contrib-host/registry';
 import { copy } from '../../../../themes/active';
 
 // ---------- tool presentation ----------
-export const base = (p: string) => p.split('/').filter(Boolean).pop() ?? p;
+export const base = (path: string) => path.split('/').filter(Boolean).pop() ?? path;
 
-export const host = (u: string) => {
+export const host = (url: string) => {
   try {
-    return new URL(/^[a-z][a-z0-9+.-]*:/i.test(u) ? u : `https://${u}`).host;
+    return new URL(/^[a-z][a-z0-9+.-]*:/i.test(url) ? url : `https://${url}`).host;
   } catch {
-    return u;
+    return url;
   }
 };
 
@@ -34,30 +34,30 @@ export const host = (u: string) => {
 export const appName = (bundleId: string) => humanize(bundleId.split('.').pop() ?? bundleId);
 
 /** [done, while running] wording per tool. {x} is a short, human subject (a file, a site, a title) when the call has one. */
-export const WORDS: Record<string, [string, string, ((a: (k: string) => string) => string)?]> = {
+export const WORDS: Record<string, [string, string, ((arg: (key: string) => string) => string)?]> = {
   bash: [copy.chat.tools.bash.done, copy.chat.tools.bash.doing],
   execute: [copy.chat.tools.execute.done, copy.chat.tools.execute.doing],
-  read_file: [copy.chat.tools.read_file.done, copy.chat.tools.read_file.doing, (a) => base(a('file_path') || a('path'))],
-  write_file: [copy.chat.tools.write_file.done, copy.chat.tools.write_file.doing, (a) => base(a('file_path') || a('path'))],
-  edit_file: [copy.chat.tools.edit_file.done, copy.chat.tools.edit_file.doing, (a) => base(a('file_path') || a('path'))],
-  multi_edit: [copy.chat.tools.edit_file.done, copy.chat.tools.edit_file.doing, (a) => base(a('path'))],
-  delete: [copy.chat.tools.delete.done, copy.chat.tools.delete.doing, (a) => base(a('file_path') || a('path'))],
+  read_file: [copy.chat.tools.read_file.done, copy.chat.tools.read_file.doing, (arg) => base(arg('file_path') || arg('path'))],
+  write_file: [copy.chat.tools.write_file.done, copy.chat.tools.write_file.doing, (arg) => base(arg('file_path') || arg('path'))],
+  edit_file: [copy.chat.tools.edit_file.done, copy.chat.tools.edit_file.doing, (arg) => base(arg('file_path') || arg('path'))],
+  multi_edit: [copy.chat.tools.edit_file.done, copy.chat.tools.edit_file.doing, (arg) => base(arg('path'))],
+  delete: [copy.chat.tools.delete.done, copy.chat.tools.delete.doing, (arg) => base(arg('file_path') || arg('path'))],
   ls: [copy.chat.tools.ls.done, copy.chat.tools.ls.doing],
   glob: [copy.chat.tools.glob.done, copy.chat.tools.glob.doing],
   grep: [copy.chat.tools.grep.done, copy.chat.tools.grep.doing],
   task: [copy.chat.tools.task.done, copy.chat.tools.task.doing],
   use_tools: [copy.chat.tools.use_tools.done, copy.chat.tools.use_tools.doing],
   computer_list: [copy.chat.tools.computer_list.done, copy.chat.tools.computer_list.doing],
-  computer_open_app: [copy.chat.tools.computer_open_app.done, copy.chat.tools.computer_open_app.doing, (a) => appName(a('app'))],
-  computer_look: [copy.chat.tools.computer_look.done, copy.chat.tools.computer_look.doing, (a) => appName(a('app'))],
-  computer_zoom: [copy.chat.tools.computer_zoom.done, copy.chat.tools.computer_zoom.doing, (a) => appName(a('app'))],
-  computer_click: [copy.chat.tools.computer_click.done, copy.chat.tools.computer_click.doing, (a) => appName(a('app'))],
-  computer_drag: [copy.chat.tools.computer_drag.done, copy.chat.tools.computer_drag.doing, (a) => appName(a('app'))],
-  computer_scroll: [copy.chat.tools.computer_scroll.done, copy.chat.tools.computer_scroll.doing, (a) => appName(a('app'))],
-  computer_type: [copy.chat.tools.computer_type.done, copy.chat.tools.computer_type.doing, (a) => appName(a('app'))],
-  computer_key: [copy.chat.tools.computer_key.done, copy.chat.tools.computer_key.doing, (a) => appName(a('app'))],
-  computer_set_value: [copy.chat.tools.computer_set_value.done, copy.chat.tools.computer_set_value.doing, (a) => appName(a('app'))],
-  browser_navigate: [copy.chat.tools.browser_navigate.done, copy.chat.tools.browser_navigate.doing, (a) => host(a('url'))],
+  computer_open_app: [copy.chat.tools.computer_open_app.done, copy.chat.tools.computer_open_app.doing, (arg) => appName(arg('app'))],
+  computer_look: [copy.chat.tools.computer_look.done, copy.chat.tools.computer_look.doing, (arg) => appName(arg('app'))],
+  computer_zoom: [copy.chat.tools.computer_zoom.done, copy.chat.tools.computer_zoom.doing, (arg) => appName(arg('app'))],
+  computer_click: [copy.chat.tools.computer_click.done, copy.chat.tools.computer_click.doing, (arg) => appName(arg('app'))],
+  computer_drag: [copy.chat.tools.computer_drag.done, copy.chat.tools.computer_drag.doing, (arg) => appName(arg('app'))],
+  computer_scroll: [copy.chat.tools.computer_scroll.done, copy.chat.tools.computer_scroll.doing, (arg) => appName(arg('app'))],
+  computer_type: [copy.chat.tools.computer_type.done, copy.chat.tools.computer_type.doing, (arg) => appName(arg('app'))],
+  computer_key: [copy.chat.tools.computer_key.done, copy.chat.tools.computer_key.doing, (arg) => appName(arg('app'))],
+  computer_set_value: [copy.chat.tools.computer_set_value.done, copy.chat.tools.computer_set_value.doing, (arg) => appName(arg('app'))],
+  browser_navigate: [copy.chat.tools.browser_navigate.done, copy.chat.tools.browser_navigate.doing, (arg) => host(arg('url'))],
   browser_snapshot: [copy.chat.tools.browser_snapshot.done, copy.chat.tools.browser_snapshot.doing],
   browser_click: [copy.chat.tools.browser_click.done, copy.chat.tools.browser_click.doing],
   browser_type: [copy.chat.tools.browser_type.done, copy.chat.tools.browser_type.doing],
@@ -67,16 +67,16 @@ export const WORDS: Record<string, [string, string, ((a: (k: string) => string) 
   browser_close_tab: [copy.chat.tools.browser_close_tab.done, copy.chat.tools.browser_close_tab.doing],
   browser_show: [copy.chat.tools.browser_show.done, copy.chat.tools.browser_show.doing],
   browser_hide: [copy.chat.tools.browser_hide.done, copy.chat.tools.browser_hide.doing],
-  artifact_create: [copy.chat.tools.artifact_create.done, copy.chat.tools.artifact_create.doing, (a) => a('title')],
-  flow_create: [copy.chat.tools.flow_create.done, copy.chat.tools.flow_create.doing, (a) => a('title')],
+  artifact_create: [copy.chat.tools.artifact_create.done, copy.chat.tools.artifact_create.doing, (arg) => arg('title')],
+  flow_create: [copy.chat.tools.flow_create.done, copy.chat.tools.flow_create.doing, (arg) => arg('title')],
   flow_update: [copy.chat.tools.flow_update.done, copy.chat.tools.flow_update.doing],
-  a2ui_create: [copy.chat.tools.a2ui_create.done, copy.chat.tools.a2ui_create.doing, (a) => a('title')],
+  a2ui_create: [copy.chat.tools.a2ui_create.done, copy.chat.tools.a2ui_create.doing, (arg) => arg('title')],
   a2ui_update: [copy.chat.tools.a2ui_update.done, copy.chat.tools.a2ui_update.doing],
   show_image: [copy.chat.tools.show_image.done, copy.chat.tools.show_image.doing],
-  show_frame: [copy.chat.tools.show_frame.done, copy.chat.tools.show_frame.doing, (a) => a('title')],
-  html_create: [copy.chat.tools.html_create.done, copy.chat.tools.html_create.doing, (a) => a('title')],
+  show_frame: [copy.chat.tools.show_frame.done, copy.chat.tools.show_frame.doing, (arg) => arg('title')],
+  html_create: [copy.chat.tools.html_create.done, copy.chat.tools.html_create.doing, (arg) => arg('title')],
   html_update: [copy.chat.tools.html_update.done, copy.chat.tools.html_update.doing],
-  office_create: [copy.chat.tools.office_create.done, copy.chat.tools.office_create.doing, (a) => a('title')],
+  office_create: [copy.chat.tools.office_create.done, copy.chat.tools.office_create.doing, (arg) => arg('title')],
   office_outline: [copy.chat.tools.office_outline.done, copy.chat.tools.office_outline.doing],
   office_read: [copy.chat.tools.office_read.done, copy.chat.tools.office_read.doing],
   office_find: [copy.chat.tools.office_find.done, copy.chat.tools.office_find.doing],
@@ -85,7 +85,7 @@ export const WORDS: Record<string, [string, string, ((a: (k: string) => string) 
   pptx_edit: [copy.chat.tools.pptx_edit.done, copy.chat.tools.pptx_edit.doing],
   pptx_replace_slide: [copy.chat.tools.pptx_replace_slide.done, copy.chat.tools.pptx_replace_slide.doing],
   xlsx_write: [copy.chat.tools.xlsx_write.done, copy.chat.tools.xlsx_write.doing],
-  artifact_section: [copy.chat.tools.artifact_section.done, copy.chat.tools.artifact_section.doing, (a) => a('heading')],
+  artifact_section: [copy.chat.tools.artifact_section.done, copy.chat.tools.artifact_section.doing, (arg) => arg('heading')],
   artifact_edit: [copy.chat.tools.artifact_edit.done, copy.chat.tools.artifact_edit.doing],
   artifact_rename: [copy.chat.tools.artifact_rename.done, copy.chat.tools.artifact_rename.doing],
   artifact_read: [copy.chat.tools.artifact_read.done, copy.chat.tools.artifact_read.doing],
@@ -100,41 +100,60 @@ export const WORDS: Record<string, [string, string, ((a: (k: string) => string) 
 };
 
 export const humanize = (name: string) => {
-  const t = name.replace(/[_-]+/g, ' ').trim();
+  const spaced = name.replace(/[_-]+/g, ' ').trim();
 
-  return t.charAt(0).toUpperCase() + t.slice(1);
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 };
+
+/** Long output is cut: a shell's from the start (the end is what matters), anything else from the end. */
+function clipOutput(output: string, isShell: boolean): string {
+  if (output.length <= 2000) {
+    return output;
+  }
+
+  return isShell ? copy.chat.output.earlierHidden + output.slice(-4000) : output.slice(0, 2000) + copy.chat.output.truncated;
+}
+
+function toolIcon(name: string) {
+  if (isShellTool(name)) {
+    return <SquareTerminal size={14} />;
+  }
+
+  if (name.startsWith('browser_')) {
+    return <Globe size={14} />;
+  }
+
+  if (name.startsWith('computer_')) {
+    return <Monitor size={14} />;
+  }
+
+  if (name === 'task') {
+    return <Users size={14} />;
+  }
+
+  const isAboutFiles = isFileEdit(name) || ['read_file', 'ls', 'glob', 'grep'].includes(name) || name.startsWith('artifact_');
+
+  return isAboutFiles ? <FileText size={14} /> : <Wrench size={14} />;
+}
 
 /** Icon and plain-language label for a call. The raw payload is not part of it; it is shown on expand. */
 export function toolMeta(name: string, args: Record<string, unknown>, running = false) {
-  const str = (k: string) => (typeof args[k] === 'string' ? (args[k] as string) : '');
-  const icon = isShellTool(name) ? (
-    <SquareTerminal size={14} />
-  ) : name.startsWith('browser_') ? (
-    <Globe size={14} />
-  ) : name.startsWith('computer_') ? (
-    <Monitor size={14} />
-  ) : name === 'task' ? (
-    <Users size={14} />
-  ) : isFileEdit(name) || ['read_file', 'ls', 'glob', 'grep'].includes(name) || name.startsWith('artifact_') ? (
-    <FileText size={14} />
-  ) : (
-    <Wrench size={14} />
-  );
-  const w = WORDS[name] ?? featureToolWords(name);
-  if (!w) {
+  const str = (key: string) => (typeof args[key] === 'string' ? (args[key] as string) : '');
+  const icon = toolIcon(name);
+  const words = WORDS[name] ?? featureToolWords(name);
+  if (!words) {
     return { icon, label: humanize(name) };
   }
 
-  const x = w[2]?.(str) ?? '';
-  const text = w[running ? 1 : 0];
+  const detail = words[2]?.(str) ?? '';
+  const text = words[running ? 1 : 0];
 
-  return { icon, label: x ? text.replace('{x}', x) : text.replace(/ ?\{x\}/, '') };
+  return { icon, label: detail ? text.replace('{x}', detail) : text.replace(/ ?\{x\}/, '') };
 }
 
 /** "The agent wants to …": the action in the infinitive. */
 export function wants(name: string, args: Record<string, unknown>) {
-  const f = base(String(args.file_path ?? args.path ?? ''));
+  const fileName = base(String(args.file_path ?? args.path ?? ''));
   if (name === 'bash_start') {
     return copy.chat.wants.startBackground;
   }
@@ -144,15 +163,15 @@ export function wants(name: string, args: Record<string, unknown>) {
   }
 
   if (name === 'write_file') {
-    return copy.chat.wants.write(f);
+    return copy.chat.wants.write(fileName);
   }
 
   if (name === 'edit_file' || name === 'multi_edit') {
-    return copy.chat.wants.edit(f);
+    return copy.chat.wants.edit(fileName);
   }
 
   if (name === 'delete') {
-    return copy.chat.wants.delete(f);
+    return copy.chat.wants.delete(fileName);
   }
 
   if (name === 'computer_list') {
@@ -175,7 +194,7 @@ export function toolInput(name: string, args: Record<string, unknown>) {
     return args.command;
   }
 
-  const long = Object.entries(args).filter(([, v]) => v !== undefined && v !== '');
+  const long = Object.entries(args).filter(([, value]) => value !== undefined && value !== '');
 
   return long.length ? JSON.stringify(Object.fromEntries(long), null, 2) : '';
 }
@@ -190,7 +209,7 @@ function Screenshot({ src, label }: { src: string; label: string }) {
       class="ml-[22px] mt-1 block"
       aria-label={large ? copy.chat.screenshot.smaller : copy.chat.screenshot.larger}
       aria-pressed={large}
-      onClick={() => setLarge((v) => !v)}
+      onClick={() => setLarge((isLarge) => !isLarge)}
     >
       <img src={src} alt={label} class={cn('rounded-md border object-contain', large ? 'max-h-[32rem]' : 'max-h-32')} />
     </button>
@@ -239,18 +258,18 @@ export function DelegationRow({ b, threadId }: { b: Extract<Block, { kind: 'tool
   );
 }
 
-function parseArtifactCard(b: Extract<Block, { kind: 'tool' }>, names: string[]) {
-  if (!names.includes(b.name) || b.state !== 'done' || !b.output) {
+function parseArtifactCard(block: Extract<Block, { kind: 'tool' }>, names: string[]) {
+  if (!names.includes(block.name) || block.state !== 'done' || !block.output) {
     return null;
   }
 
-  const idMatch = b.output.match(/#(\d+)/);
+  const idMatch = block.output.match(/#(\d+)/);
   if (!idMatch) {
     return null;
   }
 
-  const titleMatch = b.output.match(/"([^"]+)"/);
-  const title = titleMatch?.[1] ?? (typeof b.args.title === 'string' ? b.args.title : undefined);
+  const titleMatch = block.output.match(/"([^"]+)"/);
+  const title = titleMatch?.[1] ?? (typeof block.args.title === 'string' ? block.args.title : undefined);
 
   return { id: Number(idMatch[1]), title };
 }
@@ -269,7 +288,7 @@ export function ToolCard({ b, threadId }: { b: Extract<Block, { kind: 'tool' }>;
 
 function ToolRow({ b, threadId }: { b: Extract<Block, { kind: 'tool' }>; threadId?: string }) {
   const running = b.state === 'running' || b.state === 'waiting';
-  const m = useMemo(() => toolMeta(b.name, b.args, running), [b.name, b.args, running]);
+  const meta = useMemo(() => toolMeta(b.name, b.args, running), [b.name, b.args, running]);
   const [chosen, setOpen] = useState<boolean | null>(null);
   const open = chosen ?? false;
   const input = useMemo(() => toolInput(b.name, b.args), [b.name, b.args]);
@@ -280,12 +299,7 @@ function ToolRow({ b, threadId }: { b: Extract<Block, { kind: 'tool' }>; threadI
       return '';
     }
 
-    let raw =
-      b.output.length <= 2000
-        ? b.output
-        : shell
-          ? copy.chat.output.earlierHidden + b.output.slice(-4000)
-          : b.output.slice(0, 2000) + copy.chat.output.truncated;
+    let raw = clipOutput(b.output, shell);
     if (shell && input && raw.startsWith(`$ ${input}\n`)) {
       raw = raw.slice(input.length + 3);
     }
@@ -299,6 +313,7 @@ function ToolRow({ b, threadId }: { b: Extract<Block, { kind: 'tool' }>; threadI
       a2uiCard: parseArtifactCard(b, A2UI_TOOLS),
       htmlCard: parseArtifactCard(b, HTML_TOOLS)
     }),
+    // oxlint-disable-next-line react/exhaustive-deps -- keyed on the fields the cards are parsed from, not on the block object
     [b.name, b.state, b.output, b.args.title]
   );
   const canAnimate = useCanAnimate(b.id);
@@ -309,8 +324,8 @@ function ToolRow({ b, threadId }: { b: Extract<Block, { kind: 'tool' }>; threadI
         class="activity-row group flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-muted-foreground transition-colors hover:text-foreground"
         onClick={() => hasBody && setOpen(!open)}
       >
-        <span class="activity-icon shrink-0 opacity-70">{m.icon}</span>
-        <span class="min-w-0 flex-1 truncate">{m.label}</span>
+        <span class="activity-icon shrink-0 opacity-70">{meta.icon}</span>
+        <span class="min-w-0 flex-1 truncate">{meta.label}</span>
         {b.state === 'done' && <AnimatedCheck animate={canAnimate} class="text-success/70" />}
         {b.state === 'error' && <TriangleAlert size={13} class="text-danger" />}
         {b.state === 'running' && <Loader2 size={13} class="shrink-0 animate-spin text-primary" />}
@@ -326,7 +341,7 @@ function ToolRow({ b, threadId }: { b: Extract<Block, { kind: 'tool' }>; threadI
       {a2uiCard && <A2UILinkCard a2uiId={a2uiCard.id} title={a2uiCard.title} className="mt-1.5" />}
       {htmlCard && <HtmlLinkCard htmlId={htmlCard.id} title={htmlCard.title} className="mt-1.5" />}
       <FeatureToolView b={b} threadId={threadId ?? activeId.value} />
-      {b.image && <Screenshot src={b.image} label={m.label} />}
+      {b.image && <Screenshot src={b.image} label={meta.label} />}
       <Collapse open={open && hasBody}>
         {shell ? (
           <div class="ml-[11px] mt-1.5 select-text overflow-auto rounded-md border border-highlight/10 bg-terminal px-3.5 py-2.5 font-mono text-xs leading-5 text-terminal-foreground shadow-card">
@@ -373,15 +388,32 @@ function useSettledText(value: string | undefined, minIntervalMs = 280): string 
       return;
     }
 
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       lastAt.current = Date.now();
       setShown(value);
     }, minIntervalMs - elapsed);
 
-    return () => clearTimeout(t);
+    return () => clearTimeout(timer);
   }, [value, shown, minIntervalMs]);
 
   return shown;
+}
+
+/** The group's one-line peek at an item: a thought, or the label of a tool call. */
+function peekLabel(item: GroupItem): string {
+  if (item.kind === 'thought') {
+    return copy.chat.status.thinking;
+  }
+
+  return toolMeta(item.name, item.args, item.state === 'running' || item.state === 'waiting').label;
+}
+
+function groupIcon(isWorking: boolean, hasTools: boolean) {
+  if (isWorking) {
+    return <Loader2 size={14} class="animate-spin text-primary" />;
+  }
+
+  return hasTools ? <Wrench size={14} /> : <Sparkles size={14} />;
 }
 
 /** Uninterrupted thoughts and tool calls folded into one expandable line. Collapsed by default; user can toggle. */
@@ -444,16 +476,11 @@ export function ActivityGroup({ items, active = false, threadId }: { items: Grou
   const thoughtSecs = useElapsed(current?.kind === 'thought' ? current.startedAt : undefined, current?.kind === 'thought' && current.streaming);
   const working = live || active;
   const liveThought = live && current?.kind === 'thought' ? current : undefined;
-  const rawThoughtLabel = working ? (liveThought ? copy.chat.status.thinking : copy.chat.status.working) : undefined;
+  const workingLabel = liveThought ? copy.chat.status.thinking : copy.chat.status.working;
+  const rawThoughtLabel = working ? workingLabel : undefined;
   // A long tool call has no block until it is whole. While the model streams it, the draft is what the group is doing, so it takes the peek instead of the last finished action.
   const draft = active && threadId ? draftLabel(threadId) : null;
-  const rawActionPeek =
-    draft ??
-    (working && peekItem
-      ? peekItem.kind === 'thought'
-        ? copy.chat.status.thinking
-        : toolMeta(peekItem.name, peekItem.args, peekItem.state === 'running' || peekItem.state === 'waiting').label
-      : undefined);
+  const rawActionPeek = draft ?? (working && peekItem ? peekLabel(peekItem) : undefined);
   const liveThoughtLabel = useSettledText(rawThoughtLabel);
   const actionPeek = useSettledText(rawActionPeek);
   const liveThoughtMeta = liveThought && thoughtSecs >= 1 ? copy.common.seconds(thoughtSecs) : undefined;
@@ -495,11 +522,9 @@ export function ActivityGroup({ items, active = false, threadId }: { items: Grou
         type="button"
         aria-expanded={open}
         class="activity-row group flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-muted-foreground transition-colors hover:text-foreground"
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => setOpen((isOpen) => !isOpen)}
       >
-        <span class="activity-icon shrink-0 opacity-70">
-          {working ? <Loader2 size={14} class="animate-spin text-primary" /> : hasTools ? <Wrench size={14} /> : <Sparkles size={14} />}
-        </span>
+        <span class="activity-icon shrink-0 opacity-70">{groupIcon(working, hasTools)}</span>
         <span class="flex min-w-0 flex-1 items-baseline gap-2.5 overflow-hidden">
           {liveThoughtLabel ? (
             <>

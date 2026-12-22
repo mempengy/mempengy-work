@@ -3,19 +3,19 @@ import { rendererFeatures } from '../../../../contrib/renderer';
 import type { ContribTab } from '@/tabs';
 import type { FeatureSettings, FeatureTab, ToolView, ToolWords } from './types';
 
-const tabs = (): FeatureTab[] => rendererFeatures.flatMap((f) => f.tabs ?? []);
+const tabs = (): FeatureTab[] => rendererFeatures.flatMap((feature) => feature.tabs ?? []);
 
-export const featureTab = (kind: ContribTab['kind']): FeatureTab | undefined => tabs().find((t) => t.kind === kind);
+export const featureTab = (kind: ContribTab['kind']): FeatureTab | undefined => tabs().find((tab) => tab.kind === kind);
 
-export const menuTabs = (): FeatureTab[] => tabs().filter((t) => t.inMenu?.());
+export const menuTabs = (): FeatureTab[] => tabs().filter((tab) => tab.inMenu?.());
 
 export const settingsSections = (): (FeatureSettings & { id: `contrib:${string}` })[] =>
-  rendererFeatures.flatMap((f) => (f.settings ? [{ ...f.settings, id: `contrib:${f.manifest.id}` as const }] : []));
+  rendererFeatures.flatMap((feature) => (feature.settings ? [{ ...feature.settings, id: `contrib:${feature.manifest.id}` as const }] : []));
 
-export const featureToolWords = (tool: string): ToolWords | undefined => rendererFeatures.find((f) => f.toolWords?.[tool])?.toolWords?.[tool];
+export const featureToolWords = (tool: string): ToolWords | undefined => rendererFeatures.find((feature) => feature.toolWords?.[tool])?.toolWords?.[tool];
 
-export const featureToolView = (tool: string): ToolView | undefined => rendererFeatures.find((f) => f.toolViews?.[tool])?.toolViews?.[tool];
+export const featureToolView = (tool: string): ToolView | undefined => rendererFeatures.find((feature) => feature.toolViews?.[tool])?.toolViews?.[tool];
 
-export const previewOf = (feature: string) => rendererFeatures.find((f) => f.manifest.id === feature)?.preview;
+export const previewOf = (feature: string) => rendererFeatures.find((candidate) => candidate.manifest.id === feature)?.preview;
 
-export const startFeatures = () => rendererFeatures.forEach((f) => f.start?.());
+export const startFeatures = () => rendererFeatures.forEach((feature) => feature.start?.());

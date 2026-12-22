@@ -9,18 +9,27 @@ import { appPaths } from '../../src/main/paths';
 const policy = (workspace: string) => ({ workspace, network: false, denyReadPaths: [] as string[] });
 
 test('the profile makes .git read-only after the workspace is made writable', () => {
-  const p = buildSeatbeltProfile(policy('/work/app'), '/tmp/sb');
-  const allow = p.indexOf('(allow file-write* (subpath "/work/app"))');
-  const deny = p.indexOf('(deny file-write* (subpath "/work/app/.git"))');
+  const prompt = buildSeatbeltProfile(policy('/work/app'), '/tmp/sb');
+  const allow = prompt.indexOf('(allow file-write* (subpath "/work/app"))');
+  const deny = prompt.indexOf('(deny file-write* (subpath "/work/app/.git"))');
   assert.ok(allow >= 0 && deny > allow, 'the deny must come later: the last matching rule wins');
-  assert.ok(p.includes('(deny file-write* (regex #"^/work/app/(.*/)?\\.git(/|$)"))'), "nested .git folders and a worktree's .git file too");
+  assert.ok(prompt.includes('(deny file-write* (regex #"^/work/app/(.*/)?\\.git(/|$)"))'), "nested .git folders and a worktree's .git file too");
 });
 
 test('credential files of common tools are hidden from commands', () => {
-  const h = homedir();
+  const home = homedir();
   const denied = defaultDenyReadPaths();
-  for (const p of ['.ssh', '.aws', '.git-credentials', '.config/gh/hosts.yml', '.docker/config.json', '.config/gcloud', '.azure', '.cargo/credentials.toml']) {
-    assert.ok(denied.includes(join(h, p)), p);
+  for (const path of [
+    '.ssh',
+    '.aws',
+    '.git-credentials',
+    '.config/gh/hosts.yml',
+    '.docker/config.json',
+    '.config/gcloud',
+    '.azure',
+    '.cargo/credentials.toml'
+  ]) {
+    assert.ok(denied.includes(join(home, path)), path);
   }
 });
 
@@ -36,14 +45,19 @@ test('a sandboxed command cannot change .git, but can change the rest of the wor
   const edit = await run('echo hacked > .git/HEAD');
   assert.notEqual(edit.exitCode, 0);
   assert.equal(readFileSync(join(ws, '.git', 'HEAD'), 'utf8'), 'ref: refs/heads/main\n');
-  assert.notEqual((await run('echo x > .git/hooks-pre-commit')).exitCode, 0);
-  assert.notEqual((await run('rm -rf .git')).exitCode, 0);
+  const hookWrite = await run('echo x > .git/hooks-pre-commit');
+  assert.notEqual(hookWrite.exitCode, 0);
+  const gitRemoval = await run('rm -rf .git');
+  assert.notEqual(gitRemoval.exitCode, 0);
   assert.ok(existsSync(join(ws, '.git', 'HEAD')));
-  assert.notEqual((await run('echo x > sub/.git/HEAD')).exitCode, 0);
+  const nestedWrite = await run('echo x > sub/.git/HEAD');
+  assert.notEqual(nestedWrite.exitCode, 0);
 
-  assert.equal((await run('echo ok > file.txt && cat .git/HEAD')).exitCode, 0);
+  const plainWrite = await run('echo ok > file.txt && cat .git/HEAD');
+  assert.equal(plainWrite.exitCode, 0);
   assert.equal(readFileSync(join(ws, 'file.txt'), 'utf8'), 'ok\n');
-  assert.equal((await run('mkdir .github && echo x > .github/w.yml && echo y > .gitignore')).exitCode, 0, 'names that only start with .git are fine');
+  const lookalikeWrite = await run('mkdir .github && echo x > .github/w.yml && echo y > .gitignore');
+  assert.equal(lookalikeWrite.exitCode, 0, 'names that only start with .git are fine');
 });
 
 test(
@@ -72,9 +86,11 @@ test(
     assert.equal(readFileSync(join(ws, 'note.txt'), 'utf8'), 'hi\n');
 
     for (const file of [paths.db, join(paths.config, 'secrets.json')]) {
-      assert.notEqual((await run(`cat "${file}"`)).exitCode, 0, file);
+      const denied = await run(`cat "${file}"`);
+      assert.notEqual(denied.exitCode, 0, file);
     }
 
-    assert.notEqual((await run(`echo x > "${join(paths.skillsMirror, 'SKILL.md')}"`)).exitCode, 0, 'the skills copy is read-only');
+    const mirrorWrite = await run(`echo x > "${join(paths.skillsMirror, 'SKILL.md')}"`);
+    assert.notEqual(mirrorWrite.exitCode, 0, 'the skills copy is read-only');
   }
 );

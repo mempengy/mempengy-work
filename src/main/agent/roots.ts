@@ -17,7 +17,7 @@ export const writableFoldersOf = (cfg: unknown): string[] => ((cfg as FolderConf
 export function rootFor(workspace: string, folders: string[], given = ''): { root: string; path: string; added: boolean } {
   if (folders.length && isAbsolute(given)) {
     const abs = resolve(given);
-    const root = folders.find((f) => abs === f || abs.startsWith(f + sep));
+    const root = folders.find((folder) => abs === folder || abs.startsWith(folder + sep));
     if (root) {
       return { root, path: relative(root, abs) || '.', added: true };
     }

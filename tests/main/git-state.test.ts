@@ -8,17 +8,17 @@ import { gitChanges, gitState, parseHeader, parseStatus } from '../../src/main/g
 
 function repo() {
   const dir = mkdtempSync(join(tmpdir(), 'git-state-'));
-  const g = (...a: string[]) => execFileSync('git', a, { cwd: dir, stdio: 'pipe' }).toString();
-  g('init', '-q', '-b', 'main');
-  g('config', 'user.email', 't@example.com');
-  g('config', 'user.name', 'T');
-  g('config', 'commit.gpgsign', 'false');
+  const git = (...gitArgs: string[]) => execFileSync('git', gitArgs, { cwd: dir, stdio: 'pipe' }).toString();
+  git('init', '-q', '-b', 'main');
+  git('config', 'user.email', 't@example.com');
+  git('config', 'user.name', 'T');
+  git('config', 'commit.gpgsign', 'false');
   writeFileSync(join(dir, 'a.ts'), 'one\ntwo\n');
   writeFileSync(join(dir, 'gone.ts'), 'bye\n');
-  g('add', '.');
-  g('commit', '-q', '-m', 'first');
+  git('add', '.');
+  git('commit', '-q', '-m', 'first');
 
-  return { dir, g };
+  return { dir, g: git };
 }
 
 test('the status header gives branch, upstream and distance', () => {
@@ -49,10 +49,10 @@ test('state counts staged, unstaged and untracked files, and is null outside a r
   writeFileSync(join(dir, 'staged.ts'), 'x\n');
   g('add', 'staged.ts');
   writeFileSync(join(dir, 'new.ts'), 'n\n');
-  const s = await gitState(dir);
-  assert.equal(s?.staged, 1);
-  assert.equal(s?.unstaged, 1);
-  assert.equal(s?.untracked, 1);
+  const state = await gitState(dir);
+  assert.equal(state?.staged, 1);
+  assert.equal(state?.unstaged, 1);
+  assert.equal(state?.untracked, 1);
   assert.equal(await gitState(mkdtempSync(join(tmpdir(), 'plain-'))), null);
 });
 
@@ -63,26 +63,27 @@ test('changes are every uncommitted file against HEAD, with new folders expanded
   mkdirSync(join(dir, 'pkg'));
   writeFileSync(join(dir, 'pkg/n.ts'), 'new\n');
   writeFileSync(join(dir, 'img.bin'), Buffer.from([0, 1, 2, 0]));
-  const c = await gitChanges(dir);
+  const changes = await gitChanges(dir);
   assert.deepEqual(
-    c.map((x) => [x.path, x.status]),
+    changes.map((change) => [change.path, change.status]),
     [
       ['a.ts', 'M'],
       ['gone.ts', 'D'],
       ['pkg/n.ts', 'A']
     ]
   );
-  assert.deepEqual([c[0].before, c[0].after], ['one\ntwo\n', 'one\nTWO\n']);
-  assert.equal(c[1].after, '');
-  assert.equal(c[2].before, '');
+  assert.deepEqual([changes[0].before, changes[0].after], ['one\ntwo\n', 'one\nTWO\n']);
+  assert.equal(changes[1].after, '');
+  assert.equal(changes[2].before, '');
 });
 
 test('a linked worktree is recognised, the main checkout is not', async () => {
   const { dir, g } = repo();
   const wt = join(mkdtempSync(join(tmpdir(), 'git-wt-')), 'w');
   g('worktree', 'add', '-q', '-b', 'side', wt);
-  assert.equal((await gitState(dir))?.worktree, false);
-  const s = await gitState(wt);
-  assert.equal(s?.worktree, true);
-  assert.equal(s?.branch, 'side');
+  const plainState = await gitState(dir);
+  assert.equal(plainState?.worktree, false);
+  const state = await gitState(wt);
+  assert.equal(state?.worktree, true);
+  assert.equal(state?.branch, 'side');
 });

@@ -5,10 +5,20 @@ import { theme } from '../../themes/active';
 
 /** The words that make the agent what it is. Kept apart from the code that builds it, so they can be read and edited as text. */
 
+function networkNote(sandbox: SandboxConfig): string {
+  if (sandbox.network) {
+    return 'network access is enabled.';
+  }
+
+  return sandbox.registries
+    ? 'network access is disabled by default, except package registries (npm, PyPI, Maven and Gradle, Go modules, crates.io, RubyGems), so installing dependencies works on its own; pass network: true only when a command needs anything else on the internet (the user may be asked to approve it).'
+    : 'network access is disabled by default—pass network: true only when a command genuinely needs the internet (the user may be asked to approve it).';
+}
+
 /** What the shell sandbox allows, in words for the prompt. */
 const sandboxNote = (sb: SandboxConfig): string =>
   sb.enabled
-    ? `Shell commands run in a sandbox that limits writes to the workspace and hides sensitive host files; ${sb.network ? 'network access is enabled.' : sb.registries ? 'network access is disabled by default, except package registries (npm, PyPI, Maven and Gradle, Go modules, crates.io, RubyGems), so installing dependencies works on its own; pass network: true only when a command needs anything else on the internet (the user may be asked to approve it).' : 'network access is disabled by default—pass network: true only when a command genuinely needs the internet (the user may be asked to approve it).'} Pass unsandboxed: true only if a command cannot work inside the sandbox (the user may be asked to approve it); keep scratch files, installs and build folders inside the workspace, never create folders elsewhere such as the home directory, and never use unsandboxed: true to get around a write the sandbox blocked. `
+    ? `Shell commands run in a sandbox that limits writes to the workspace and hides sensitive host files; ${networkNote(sb)} Pass unsandboxed: true only if a command cannot work inside the sandbox (the user may be asked to approve it); keep scratch files, installs and build folders inside the workspace, never create folders elsewhere such as the home directory, and never use unsandboxed: true to get around a write the sandbox blocked. `
     : 'Shell command sandboxing is currently turned off in Settings. ';
 
 /** Added to both prompts: change artifacts in place, and report only edits that happened. */
@@ -68,7 +78,7 @@ export const folderNote = (main: string, folders: string[], missing: string[], r
         ...(folders.length
           ? [
               `Also in the project, ${readOnly ? 'to read only' : 'to read and edit'}. Name files in them by their full path, in file tools and shell commands alike:`,
-              ...folders.map((f) => `- ${f}`),
+              ...folders.map((folder) => `- ${folder}`),
               'Search, git and check tools cover the main folder unless you give them a path or folder inside one of these.'
             ]
           : []),

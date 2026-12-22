@@ -42,7 +42,7 @@ export class ArtifactSession {
     this.state.value = { ...this.state.value, ...patch };
   }
 
-  private enqueue<T>(work: () => Promise<T>): Promise<T> {
+  private enqueue<Result>(work: () => Promise<Result>): Promise<Result> {
     const next = this.queue.then(work);
     this.queue = next.catch(() => undefined);
 

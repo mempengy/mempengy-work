@@ -57,9 +57,9 @@ export const MEMBER_TOOLS = [
 /** What a member may use when it only answers a follow-up after its Huddle session closed: it reads and answers, and changes nothing. */
 export const CONSULT_TOOLS: readonly string[] = [
   ...MEMBER_TOOLS.filter(
-    (t) =>
+    (team) =>
       !/^(artifact_(edit|section|create|comment_add|comment_reply|comment_resolve|claim|release)|flow_|html_update|office_replace|pptx_|xlsx_write|huddle_(ask|reply|done))/.test(
-        t
+        team
       )
   ),
   'huddle_suggest'

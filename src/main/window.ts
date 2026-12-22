@@ -12,7 +12,7 @@ let browser: BrowserManager | undefined;
 export const getBrowser = () => browser;
 
 /** The app's window. The computer overlay's windows are not it. */
-export const mainWindow = () => BrowserWindow.getAllWindows().find((w) => !isOverlay(w));
+export const mainWindow = () => BrowserWindow.getAllWindows().find((window) => !isOverlay(window));
 
 export function createWindow(): void {
   const { x, y, width, height } = screen.getPrimaryDisplay().workArea;

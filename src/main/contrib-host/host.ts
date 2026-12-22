@@ -11,35 +11,35 @@ export interface HostDeps extends Pick<FeatureContext, 'chat' | 'resourceIdOf' |
   send: (event: ContribEvent) => void;
 }
 
-function contextFor(id: string, d: HostDeps): FeatureContext {
-  const settingsFile = join(d.settingsDir, `${id}.json`);
+function contextFor(id: string, deps: HostDeps): FeatureContext {
+  const settingsFile = join(deps.settingsDir, `${id}.json`);
 
   return {
     settings: {
       read: (defaults) => ({ ...defaults, ...readJson(settingsFile, {}) }),
       write: (value) => {
-        mkdirSync(d.settingsDir, { recursive: true });
+        mkdirSync(deps.settingsDir, { recursive: true });
         writeJson(settingsFile, value, { pretty: true });
       }
     },
     dataDir: () => {
-      const dir = join(d.dataDir, id);
+      const dir = join(deps.dataDir, id);
       mkdirSync(dir, { recursive: true });
 
       return dir;
     },
-    chat: d.chat,
-    resourceIdOf: d.resourceIdOf,
-    rootOf: d.rootOf,
-    push: (contract, name, payload) => d.send({ feature: contract.id, name, payload }),
-    invalidateAgents: d.invalidateAgents
+    chat: deps.chat,
+    resourceIdOf: deps.resourceIdOf,
+    rootOf: deps.rootOf,
+    push: (contract, name, payload) => deps.send({ feature: contract.id, name, payload }),
+    invalidateAgents: deps.invalidateAgents
   };
 }
 
 /** A feature that throws is logged and skipped: it must not stop a run, a chat's deletion or the app's start. */
-function guarded<T>(id: string, what: string, f: () => T, otherwise: T): T {
+function guarded<Result>(id: string, what: string, run: () => Result, otherwise: Result): Result {
   try {
-    return f();
+    return run();
   } catch (e) {
     console.warn(`[contrib] ${id}: ${what} failed:`, e);
 
@@ -48,15 +48,16 @@ function guarded<T>(id: string, what: string, f: () => T, otherwise: T): T {
 }
 
 /** Only what a feature may change, even if it returns more. */
-const allowed = (o: RunOverrides | undefined): RunOverrides | undefined => o && { model: o.model, promptExtra: o.promptExtra, permissionCap: o.permissionCap };
+const allowed = (overrides: RunOverrides | undefined): RunOverrides | undefined =>
+  overrides && { model: overrides.model, promptExtra: overrides.promptExtra, permissionCap: overrides.permissionCap };
 
-function guardedHooks(id: string, h: FeatureHooks): RunHooks {
+function guardedHooks(id: string, hooks: FeatureHooks): RunHooks {
   return {
-    options: (t) => guarded(id, 'options', () => allowed(h.options?.(t)), undefined),
-    notes: (t) => guarded(id, 'notes', () => h.notes?.(t) ?? [], []),
-    inbox: (t) => guarded(id, 'inbox', () => h.inbox?.(t) ?? [], []),
-    onEvent: (t, ev) => guarded(id, 'onEvent', () => h.onEvent?.(t, ev), undefined),
-    onTurnEnd: (t, outcome) => guarded(id, 'onTurnEnd', () => h.onTurnEnd?.(t, outcome), undefined)
+    options: (threadId) => guarded(id, 'options', () => allowed(hooks.options?.(threadId)), undefined),
+    notes: (threadId) => guarded(id, 'notes', () => hooks.notes?.(threadId) ?? [], []),
+    inbox: (threadId) => guarded(id, 'inbox', () => hooks.inbox?.(threadId) ?? [], []),
+    onEvent: (threadId, ev) => guarded(id, 'onEvent', () => hooks.onEvent?.(threadId, ev), undefined),
+    onTurnEnd: (threadId, outcome) => guarded(id, 'onTurnEnd', () => hooks.onTurnEnd?.(threadId, outcome), undefined)
   };
 }
 
@@ -67,10 +68,10 @@ export function createFeatureHost(features: readonly MainFeature[], deps: HostDe
     ...guarded(id, 'setup', () => setup?.(contextFor(id, deps)), undefined)
   }));
   /** One feature at a time; one that fails does not stop the rest. */
-  const each = async (what: string, f: (runtime: FeatureRuntime) => void | Promise<void>) => {
+  const each = async (what: string, call: (runtime: FeatureRuntime) => void | Promise<void>) => {
     for (const runtime of running) {
       try {
-        await f(runtime);
+        await call(runtime);
       } catch (e) {
         console.warn(`[contrib] ${runtime.id}: ${what} failed:`, e);
       }
@@ -78,8 +79,8 @@ export function createFeatureHost(features: readonly MainFeature[], deps: HostDe
   };
 
   return {
-    tools: () => running.flatMap((f) => guarded(f.id, 'tools', () => f.tools?.() ?? [], [])),
-    hooks: running.flatMap((f) => (f.hooks ? [guardedHooks(f.id, f.hooks)] : [])),
+    tools: () => running.flatMap((feature) => guarded(feature.id, 'tools', () => feature.tools?.() ?? [], [])),
+    hooks: running.flatMap((feature) => (feature.hooks ? [guardedHooks(feature.id, feature.hooks)] : [])),
     registerIpc(handle: (channel: ContribChannel, listener: (event: unknown, ...args: unknown[]) => unknown) => void) {
       for (const { ipc } of running) {
         if (!ipc) {
@@ -91,11 +92,11 @@ export function createFeatureHost(features: readonly MainFeature[], deps: HostDe
         }
       }
     },
-    threadDeleted: (threadId: string) => each('onThreadDeleted', (f) => f.onThreadDeleted?.(threadId)),
-    threadForked: (from: string, to: string) => each('onThreadForked', (f) => f.onThreadForked?.(from, to)),
+    threadDeleted: (threadId: string) => each('onThreadDeleted', (feature) => feature.onThreadDeleted?.(threadId)),
+    threadForked: (from: string, to: string) => each('onThreadForked', (feature) => feature.onThreadForked?.(from, to)),
     dispose() {
-      for (const f of running) {
-        guarded(f.id, 'onQuit', () => f.onQuit?.(), undefined);
+      for (const feature of running) {
+        guarded(feature.id, 'onQuit', () => feature.onQuit?.(), undefined);
       }
     }
   };

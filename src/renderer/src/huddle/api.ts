@@ -7,9 +7,9 @@ import { PRESET_HATS } from '../../../shared/huddle/hats';
 /** The experts the open chat knows: the presets, the user's own, and the ones hatched in this chat. */
 export async function refreshHats(threadId: string | null) {
   try {
-    const l = await api.hats.list(threadId ?? undefined);
-    if (Array.isArray(l) && l.length && activeId.value === threadId) {
-      hatList.value = l;
+    const listed = await api.hats.list(threadId ?? undefined);
+    if (Array.isArray(listed) && listed.length && activeId.value === threadId) {
+      hatList.value = listed;
     }
   } catch {
     if (!threadId) {
@@ -30,7 +30,7 @@ export async function loadHuddle(threadId: string | null) {
   }
 
   try {
-    const [h, names, f, r] = await Promise.all([
+    const [allHats, names, flags, rest] = await Promise.all([
       api.huddle.get(threadId),
       api.huddle.names(threadId),
       api.huddle.focus(threadId),
@@ -40,10 +40,10 @@ export async function loadHuddle(threadId: string | null) {
       return;
     } // the chat changed while loading
 
-    huddle.value = h;
+    huddle.value = allHats;
     memberNames.value = names;
-    focus.value = f;
-    replying.value = r;
+    focus.value = flags;
+    replying.value = rest;
     void refreshHats(threadId);
   } catch {
     huddle.value = null;

@@ -13,14 +13,14 @@ import { copy } from '../../../../themes/active';
 const TONES = [copy.settings.profile.tones.warm, copy.settings.profile.tones.direct, copy.settings.profile.tones.playful, copy.settings.profile.tones.formal];
 
 export function ProfileTab() {
-  const s = settings.value!;
-  const [saved, setSaved] = useState(s.profile);
-  const [draft, setDraft] = useState(s.profile);
+  const current = settings.value!;
+  const [saved, setSaved] = useState(current.profile);
+  const [draft, setDraft] = useState(current.profile);
   const [busy, setBusy] = useState(false);
   const [flash, setFlash] = useState(false);
   const [err, setErr] = useState('');
   const dirty = draft.personaName !== saved.personaName || draft.tone !== saved.tone || draft.userName !== saved.userName;
-  const set = (k: keyof typeof draft) => (e: Event) => setDraft({ ...draft, [k]: (e.target as HTMLInputElement).value });
+  const set = (key: keyof typeof draft) => (e: Event) => setDraft({ ...draft, [key]: (e.target as HTMLInputElement).value });
   const save = async () => {
     setBusy(true);
     setErr('');
@@ -67,14 +67,14 @@ export function ProfileTab() {
             onKeyDown={submitKey}
           />
           <div class="flex flex-wrap gap-1.5">
-            {TONES.map((t) => (
+            {TONES.map((tone) => (
               <button
-                key={t}
+                key={tone}
                 type="button"
                 class="rounded-full border px-2.5 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-                onClick={() => setDraft({ ...draft, tone: t })}
+                onClick={() => setDraft({ ...draft, tone })}
               >
-                {t}
+                {tone}
               </button>
             ))}
           </div>

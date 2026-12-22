@@ -1,13 +1,13 @@
-import { AlertCircle, ChevronDown, ExternalLink, LogOut, Plug, Plus, RefreshCw, X } from 'lucide-preact';
-import { useEffect, useState } from 'preact/hooks';
-import { type McpServerInfo } from '../../../../shared/ipc';
+import { ChevronDown, Plug, Plus, RefreshCw, X } from 'lucide-preact';
+import { useState } from 'preact/hooks';
 import { cn } from '@/lib/utils';
 import { Button } from '../ui/button';
-import { Badge } from '../ui/badge';
 import { Alert } from '../ui/alert';
 import { api } from '@/api';
 import { Input } from '../ui/input';
-import { Card, ConfirmRemove, Field, errText } from './shared';
+import { Field } from './shared';
+import { ConnectorCard } from './connector-card';
+import { useConnectorList } from './connector-list';
 import { personaName } from '../../state';
 import { copy } from '../../../../themes/active';
 
@@ -28,12 +28,22 @@ export const AUTH_LABEL: Record<string, string> = {
 
 export type AuthMode = 'none' | 'oauth' | 'bearer' | 'client_credentials' | 'headers';
 
-export function Connectors() {
-  const [list, setList] = useState<McpServerInfo[] | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
-  const [adding, setAdding] = useState(false);
-  const [signing, setSigning] = useState<string | null>(null); // connector waiting for the browser
+function authConfig(mode: AuthMode, fields: { token: string; clientId: string; clientSecret: string; scope: string; issuer: string }) {
+  const { token, clientId, clientSecret, scope, issuer } = fields;
+  switch (mode) {
+    case 'bearer':
+      return { type: 'bearer' as const, token };
+    case 'oauth':
+      return { type: 'oauth' as const, clientId, clientSecret, scope };
+    case 'client_credentials':
+      return { type: 'client_credentials' as const, clientId, clientSecret, scope, issuer };
+    default:
+      return undefined;
+  }
+}
+
+/** What the "add a connector" form holds. It lives as long as the list, so closing the form does not lose it. */
+function useConnectorForm() {
   const [name, setName] = useState('');
   const [target, setTarget] = useState('');
   const [mode, setMode] = useState<AuthMode>('none');
@@ -43,26 +53,7 @@ export function Connectors() {
   const [secret, setSecret] = useState('');
   const [scope, setScope] = useState('');
   const [issuer, setIssuer] = useState('');
-  const [openTools, setOpenTools] = useState<string | null>(null);
-  const run = async (p: Promise<McpServerInfo[]>) => {
-    setBusy(true);
-    setErr('');
-    try {
-      setList(await p);
-
-      return true;
-    } catch (e) {
-      setErr(errText(e));
-
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  useEffect(() => void run(api.mcp.list()), []);
   const isUrl = /^https?:\/\//.test(target.trim());
-  const modes = isUrl ? AUTH_MODES : [];
   const reset = () => {
     setName('');
     setTarget('');
@@ -76,58 +67,39 @@ export function Connectors() {
     return setIssuer('');
   };
 
+  const chooseMode = (next: AuthMode) => {
+    setMode(next);
+    setCid('');
+    setSecret('');
+    setScope('');
+    setIssuer('');
+
+    return setToken('');
+  };
+
   const needsFields = isUrl && ((mode === 'bearer' && !token.trim()) || (mode === 'client_credentials' && (!cid.trim() || !secret.trim())));
+  const values = { name, target, mode, rows, token, cid, secret, scope, issuer };
+  const setters = { setName, setTarget, setRows, setToken, setCid, setSecret, setScope, setIssuer };
 
-  const signIn = async (n: string) => {
-    setSigning(n);
-    setErr('');
-    try {
-      setList(await api.mcp.signin(n));
-    } catch (e) {
-      const m = errText(e);
-      if (!/cancelled/i.test(m)) {
-        setErr(m);
-      }
+  return { ...values, ...setters, isUrl, needsFields, reset, chooseMode };
+}
 
-      setList(await api.mcp.list().catch(() => list));
-    } finally {
-      setSigning(null);
-    }
-  };
+type ConnectorForm = ReturnType<typeof useConnectorForm>;
 
-  const add = async () => {
-    const secrets = (mode === 'headers' || !isUrl ? rows : []).filter((r) => r.name.trim());
-    const auth = !isUrl
-      ? undefined
-      : mode === 'bearer'
-        ? { type: 'bearer' as const, token }
-        : mode === 'oauth'
-          ? { type: 'oauth' as const, clientId: cid, clientSecret: secret, scope }
-          : mode === 'client_credentials'
-            ? { type: 'client_credentials' as const, clientId: cid, clientSecret: secret, scope, issuer }
-            : undefined;
-    const n = name.trim();
-    if (await run(api.mcp.add(n, { target, secrets, auth }))) {
-      const wantsSignIn = mode === 'oauth' && isUrl;
-      reset();
-      setAdding(false);
-      if (wantsSignIn) {
-        void signIn(n);
-      } // the next step is always signing in, so start it
-    }
-  };
+function PairRows({ form, placeholder }: { form: ConnectorForm; placeholder: string }) {
+  const { rows, setRows } = form;
+  const setRow = (i: number, patch: Partial<{ name: string; value: string }>) => setRows(rows.map((row, j) => (j === i ? { ...row, ...patch } : row)));
 
-  const setRow = (i: number, patch: Partial<{ name: string; value: string }>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
-  const pairRows = (placeholder: string) => (
+  return (
     <div class="grid gap-1.5">
-      {rows.map((r, i) => (
+      {rows.map((row, i) => (
         <div key={i} class="flex gap-2">
           <Input
             class="w-44 font-mono text-xs"
             placeholder={placeholder}
             spellcheck={false}
             aria-label={copy.settings.connectors.rows.name}
-            value={r.name}
+            value={row.name}
             onInput={(e) => setRow(i, { name: (e.target as HTMLInputElement).value })}
           />
           <Input
@@ -136,7 +108,7 @@ export function Connectors() {
             autocomplete="off"
             placeholder={copy.settings.connectors.rows.valuePlaceholder}
             aria-label={copy.settings.connectors.rows.value}
-            value={r.value}
+            value={row.value}
             onInput={(e) => setRow(i, { value: (e.target as HTMLInputElement).value })}
           />
           <Button
@@ -159,263 +131,234 @@ export function Connectors() {
       </button>
     </div>
   );
+}
+
+function ClientCredentialsFields({ form }: { form: ConnectorForm }) {
+  return (
+    <div class="grid gap-2">
+      <div class="grid grid-cols-2 gap-2">
+        <Field text={copy.settings.connectors.form.clientId}>
+          <Input autocomplete="off" spellcheck={false} value={form.cid} onInput={(e) => form.setCid((e.target as HTMLInputElement).value)} />
+        </Field>
+        <Field text={copy.settings.connectors.form.clientSecret}>
+          <Input type="password" autocomplete="off" value={form.secret} onInput={(e) => form.setSecret((e.target as HTMLInputElement).value)} />
+        </Field>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <Field text={copy.settings.connectors.form.scope} hint={copy.common.optional}>
+          <Input spellcheck={false} value={form.scope} onInput={(e) => form.setScope((e.target as HTMLInputElement).value)} />
+        </Field>
+        <Field text={copy.settings.connectors.form.authServer} hint={copy.common.recommended}>
+          <Input
+            spellcheck={false}
+            placeholder="https://auth.example.com"
+            value={form.issuer}
+            onInput={(e) => form.setIssuer((e.target as HTMLInputElement).value)}
+          />
+        </Field>
+      </div>
+      <p class="text-xs text-muted-foreground">{copy.settings.connectors.form.authServerHint}</p>
+    </div>
+  );
+}
+
+function OAuthClientFields({ form }: { form: ConnectorForm }) {
+  return (
+    <details class="group text-xs">
+      <summary class="flex w-fit cursor-pointer list-none items-center gap-1 text-muted-foreground hover:text-foreground">
+        <ChevronDown size={12} class="-rotate-90 transition-transform group-open:rotate-0" />
+        {copy.settings.connectors.form.ownClient}
+      </summary>
+      <div class="mt-2 grid gap-2">
+        <p class="text-muted-foreground">
+          {copy.settings.connectors.form.ownClientHint}
+          <code class="rounded-sm bg-muted px-1">http://127.0.0.1:47617/callback</code>.
+        </p>
+        <div class="grid grid-cols-2 gap-2">
+          <Field text={copy.settings.connectors.form.clientId}>
+            <Input autocomplete="off" spellcheck={false} value={form.cid} onInput={(e) => form.setCid((e.target as HTMLInputElement).value)} />
+          </Field>
+          <Field text={copy.settings.connectors.form.clientSecret} hint={copy.settings.connectors.form.ifAny}>
+            <Input type="password" autocomplete="off" value={form.secret} onInput={(e) => form.setSecret((e.target as HTMLInputElement).value)} />
+          </Field>
+        </div>
+        <Field text={copy.settings.connectors.form.scope} hint={copy.common.optional}>
+          <Input spellcheck={false} value={form.scope} onInput={(e) => form.setScope((e.target as HTMLInputElement).value)} />
+        </Field>
+      </div>
+    </details>
+  );
+}
+
+function AuthFields({ form }: { form: ConnectorForm }) {
+  const { mode } = form;
+
+  return (
+    <div class="enter-soft grid gap-2.5">
+      <div class="grid gap-1.5">
+        <div class="text-xs font-medium">{copy.settings.connectors.form.auth}</div>
+        <div role="radiogroup" aria-label={copy.settings.connectors.form.auth} class="flex flex-wrap gap-1.5">
+          {AUTH_MODES.map((option) => (
+            <button
+              key={option.id}
+              role="radio"
+              aria-checked={mode === option.id}
+              class={cn(
+                'h-7 rounded-md border px-2.5 text-xs transition-colors',
+                mode === option.id ? 'border-primary bg-primary/10 font-medium text-primary' : 'hover:bg-accent'
+              )}
+              onClick={() => form.chooseMode(option.id)}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+        <p class="text-xs text-muted-foreground">{AUTH_MODES.find((option) => option.id === mode)?.hint}</p>
+      </div>
+      {mode === 'bearer' && (
+        <Field text={copy.settings.connectors.auth.token}>
+          <Input
+            class="font-mono text-xs"
+            type="password"
+            autocomplete="off"
+            placeholder="ghp_…"
+            value={form.token}
+            onInput={(e) => form.setToken((e.target as HTMLInputElement).value)}
+          />
+        </Field>
+      )}
+      {mode === 'headers' && <PairRows form={form} placeholder="X-API-Key" />}
+      {mode === 'client_credentials' && <ClientCredentialsFields form={form} />}
+      {mode === 'oauth' && <OAuthClientFields form={form} />}
+    </div>
+  );
+}
+
+interface AddConnectorFormProps {
+  form: ConnectorForm;
+  isBusy: boolean;
+  onCancel: () => void;
+  onAdd: () => void;
+}
+
+function AddConnectorForm({ form, isBusy, onCancel, onAdd }: AddConnectorFormProps) {
+  const { name, target, mode, isUrl, needsFields } = form;
+  const addLabel = mode === 'oauth' && isUrl ? copy.settings.connectors.form.addAndSignIn : copy.settings.connectors.form.addConnector;
+
+  return (
+    <div class="enter-soft grid gap-3 rounded-lg border bg-card p-3.5">
+      <div class="grid grid-cols-1 gap-2 sm:grid-cols-[9rem_1fr]">
+        <Field text={copy.settings.connectors.form.name}>
+          <Input
+            placeholder={copy.settings.connectors.form.nameExample}
+            spellcheck={false}
+            value={form.name}
+            onInput={(e) => form.setName((e.target as HTMLInputElement).value)}
+          />
+        </Field>
+        <Field text={copy.settings.connectors.form.target}>
+          <Input
+            placeholder={copy.settings.connectors.form.targetExample}
+            spellcheck={false}
+            value={form.target}
+            onInput={(e) => form.setTarget((e.target as HTMLInputElement).value)}
+          />
+        </Field>
+      </div>
+
+      {isUrl ? (
+        <AuthFields form={form} />
+      ) : (
+        target.trim() && (
+          <div class="grid gap-1.5">
+            <div class="text-xs font-medium">
+              {copy.settings.connectors.form.env}
+              <span class="font-normal text-muted-foreground">{copy.settings.connectors.form.envHint}</span>
+            </div>
+            <PairRows form={form} placeholder="API_KEY" />
+          </div>
+        )
+      )}
+
+      {((isUrl && mode !== 'none') || (!isUrl && target.trim())) && (
+        <p class="text-xs text-muted-foreground">
+          {copy.settings.connectors.form.secretsNote(mode === 'oauth' && isUrl ? 'Sign-in tokens are encrypted with the macOS Keychain. ' : '')}
+        </p>
+      )}
+      <div class="flex items-center justify-end gap-2">
+        <Button variant="ghost" onClick={onCancel}>
+          {copy.common.cancel}
+        </Button>
+        <Button disabled={isBusy || !name.trim() || !target.trim() || needsFields} onClick={onAdd}>
+          {isBusy ? copy.common.connecting : addLabel}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function NoConnectors({ onAdd }: { onAdd: () => void }) {
+  return (
+    <div class="flex flex-col items-center gap-3 rounded-lg border border-dashed px-6 py-10 text-center">
+      <Plug size={22} class="text-muted-foreground" />
+      <div>
+        <div class="text-[13px] font-medium">{copy.settings.connectors.empty}</div>
+        <div class="mx-auto mt-0.5 max-w-xs text-xs text-muted-foreground">{copy.settings.connectors.emptyDetail(personaName())}</div>
+      </div>
+      <Button size="sm" variant="outline" onClick={onAdd}>
+        <Plus size={13} />
+        {copy.settings.connectors.add}
+      </Button>
+    </div>
+  );
+}
+
+export function Connectors() {
+  const { list, busy, err, setErr, signing, run, signIn } = useConnectorList();
+  const [adding, setAdding] = useState(false);
+  const form = useConnectorForm();
+  const [openTools, setOpenTools] = useState<string | null>(null);
+  const add = async () => {
+    const { mode, isUrl, target, token, cid, secret, scope, issuer } = form;
+    const secrets = (mode === 'headers' || !isUrl ? form.rows : []).filter((row) => row.name.trim());
+    const auth = isUrl ? authConfig(mode, { token, clientId: cid, clientSecret: secret, scope, issuer }) : undefined;
+    const trimmedName = form.name.trim();
+    if (await run(api.mcp.add(trimmedName, { target, secrets, auth }))) {
+      const wantsSignIn = mode === 'oauth' && isUrl;
+      form.reset();
+      setAdding(false);
+      if (wantsSignIn) {
+        void signIn(trimmedName);
+      } // the next step is always signing in, so start it
+    }
+  };
+
+  const cancel = () => {
+    setAdding(false);
+    setErr('');
+
+    return form.reset();
+  };
 
   return (
     <div class="grid gap-2">
       {list === null && busy && <div class="py-6 text-center text-xs text-muted-foreground">{copy.settings.connectors.connectingAll}</div>}
-      {list?.length === 0 && !adding && (
-        <div class="flex flex-col items-center gap-3 rounded-lg border border-dashed px-6 py-10 text-center">
-          <Plug size={22} class="text-muted-foreground" />
-          <div>
-            <div class="text-[13px] font-medium">{copy.settings.connectors.empty}</div>
-            <div class="mx-auto mt-0.5 max-w-xs text-xs text-muted-foreground">{copy.settings.connectors.emptyDetail(personaName())}</div>
-          </div>
-          <Button size="sm" variant="outline" onClick={() => setAdding(true)}>
-            <Plus size={13} />
-            {copy.settings.connectors.add}
-          </Button>
-        </div>
-      )}
-      {list?.map((m) => {
-        const waiting = signing === m.name;
-        const label = AUTH_LABEL[m.auth];
-
-        return (
-          <Card
-            key={m.name}
-            avatar={m.name[0].toUpperCase()}
-            title={m.name}
-            on={!!m.ok}
-            status={
-              waiting ? (
-                <span class="animate-pulse">{copy.settings.connectors.status.waiting}</span>
-              ) : m.ok ? (
-                copy.settings.connectors.status.connected(m.tools.length, label)
-              ) : m.needsSignIn ? (
-                <span class="text-warning">{copy.settings.connectors.status.needsSignIn}</span>
-              ) : (
-                <span class="text-danger">{copy.settings.connectors.status.failed}</span>
-              )
-            }
-            actions={
-              <>
-                {waiting ? (
-                  <Button size="sm" variant="outline" onClick={() => void api.mcp.cancelsignin(m.name)}>
-                    {copy.common.cancel}
-                  </Button>
-                ) : m.needsSignIn || (m.auth === 'oauth' && !m.ok) ? (
-                  <Button size="sm" disabled={busy || signing !== null} onClick={() => void signIn(m.name)}>
-                    <ExternalLink size={13} />
-                    {copy.settings.connectors.signIn}
-                  </Button>
-                ) : m.auth === 'oauth' && m.signedIn ? (
-                  <Button size="sm" variant="ghost" disabled={busy} onClick={() => void run(api.mcp.signout(m.name))}>
-                    <LogOut size={13} />
-                    {copy.settings.connectors.signOut}
-                  </Button>
-                ) : null}
-                {m.plugin ? (
-                  <Badge title={copy.settings.connectors.manageInPlugins}>{copy.settings.connectors.fromPlugin(m.plugin)}</Badge>
-                ) : (
-                  <ConfirmRemove
-                    label={copy.settings.connectors.remove(m.name)}
-                    disabled={busy || waiting}
-                    onConfirm={() => void run(api.mcp.remove(m.name))}
-                  />
-                )}
-              </>
-            }
-          >
-            <div class="grid gap-1.5">
-              <div class="truncate font-mono text-xs text-muted-foreground" title={m.target}>
-                {m.target}
-              </div>
-              {m.secretNames.length > 0 && <div class="text-xs text-muted-foreground">{copy.settings.connectors.secretsSet(m.secretNames.join(', '))}</div>}
-              {m.needsSignIn && !waiting && <div class="text-xs text-muted-foreground">{copy.settings.connectors.signInHint}</div>}
-              {m.error && (
-                <div class="flex items-start gap-1.5 rounded-md bg-danger/10 px-2 py-1.5 text-xs text-danger">
-                  <AlertCircle size={13} class="mt-px shrink-0" />
-                  <span class="select-text break-words">{m.error}</span>
-                </div>
-              )}
-              {m.tools.length > 0 && (
-                <>
-                  <button
-                    class="flex w-fit items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
-                    aria-expanded={openTools === m.name}
-                    onClick={() => setOpenTools(openTools === m.name ? null : m.name)}
-                  >
-                    <ChevronDown size={12} class={cn('transition-transform', openTools !== m.name && '-rotate-90')} />
-                    {copy.settings.connectors.tools}
-                  </button>
-                  {openTools === m.name && (
-                    <div class="enter-soft flex flex-wrap gap-1">
-                      {m.tools.map((t) => (
-                        <code class="rounded-sm bg-muted px-1.5 py-0.5 text-[11px]">{t}</code>
-                      ))}
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
-          </Card>
-        );
-      })}
-      {adding && (
-        <div class="enter-soft grid gap-3 rounded-lg border bg-card p-3.5">
-          <div class="grid grid-cols-1 gap-2 sm:grid-cols-[9rem_1fr]">
-            <Field text={copy.settings.connectors.form.name}>
-              <Input
-                placeholder={copy.settings.connectors.form.nameExample}
-                spellcheck={false}
-                value={name}
-                onInput={(e) => setName((e.target as HTMLInputElement).value)}
-              />
-            </Field>
-            <Field text={copy.settings.connectors.form.target}>
-              <Input
-                placeholder={copy.settings.connectors.form.targetExample}
-                spellcheck={false}
-                value={target}
-                onInput={(e) => setTarget((e.target as HTMLInputElement).value)}
-              />
-            </Field>
-          </div>
-
-          {isUrl ? (
-            <div class="enter-soft grid gap-2.5">
-              <div class="grid gap-1.5">
-                <div class="text-xs font-medium">{copy.settings.connectors.form.auth}</div>
-                <div role="radiogroup" aria-label={copy.settings.connectors.form.auth} class="flex flex-wrap gap-1.5">
-                  {modes.map((m) => (
-                    <button
-                      key={m.id}
-                      role="radio"
-                      aria-checked={mode === m.id}
-                      class={cn(
-                        'h-7 rounded-md border px-2.5 text-xs transition-colors',
-                        mode === m.id ? 'border-primary bg-primary/10 font-medium text-primary' : 'hover:bg-accent'
-                      )}
-                      onClick={() => {
-                        setMode(m.id);
-                        setCid('');
-                        setSecret('');
-                        setScope('');
-                        setIssuer('');
-
-                        return setToken('');
-                      }}
-                    >
-                      {m.label}
-                    </button>
-                  ))}
-                </div>
-                <p class="text-xs text-muted-foreground">{modes.find((m) => m.id === mode)?.hint}</p>
-              </div>
-              {mode === 'bearer' && (
-                <Field text={copy.settings.connectors.auth.token}>
-                  <Input
-                    class="font-mono text-xs"
-                    type="password"
-                    autocomplete="off"
-                    placeholder="ghp_…"
-                    value={token}
-                    onInput={(e) => setToken((e.target as HTMLInputElement).value)}
-                  />
-                </Field>
-              )}
-              {mode === 'headers' && pairRows('X-API-Key')}
-              {mode === 'client_credentials' && (
-                <div class="grid gap-2">
-                  <div class="grid grid-cols-2 gap-2">
-                    <Field text={copy.settings.connectors.form.clientId}>
-                      <Input autocomplete="off" spellcheck={false} value={cid} onInput={(e) => setCid((e.target as HTMLInputElement).value)} />
-                    </Field>
-                    <Field text={copy.settings.connectors.form.clientSecret}>
-                      <Input type="password" autocomplete="off" value={secret} onInput={(e) => setSecret((e.target as HTMLInputElement).value)} />
-                    </Field>
-                  </div>
-                  <div class="grid grid-cols-2 gap-2">
-                    <Field text={copy.settings.connectors.form.scope} hint={copy.common.optional}>
-                      <Input spellcheck={false} value={scope} onInput={(e) => setScope((e.target as HTMLInputElement).value)} />
-                    </Field>
-                    <Field text={copy.settings.connectors.form.authServer} hint={copy.common.recommended}>
-                      <Input
-                        spellcheck={false}
-                        placeholder="https://auth.example.com"
-                        value={issuer}
-                        onInput={(e) => setIssuer((e.target as HTMLInputElement).value)}
-                      />
-                    </Field>
-                  </div>
-                  <p class="text-xs text-muted-foreground">{copy.settings.connectors.form.authServerHint}</p>
-                </div>
-              )}
-              {mode === 'oauth' && (
-                <details class="group text-xs">
-                  <summary class="flex w-fit cursor-pointer list-none items-center gap-1 text-muted-foreground hover:text-foreground">
-                    <ChevronDown size={12} class="-rotate-90 transition-transform group-open:rotate-0" />
-                    {copy.settings.connectors.form.ownClient}
-                  </summary>
-                  <div class="mt-2 grid gap-2">
-                    <p class="text-muted-foreground">
-                      {copy.settings.connectors.form.ownClientHint}
-                      <code class="rounded-sm bg-muted px-1">http://127.0.0.1:47617/callback</code>.
-                    </p>
-                    <div class="grid grid-cols-2 gap-2">
-                      <Field text={copy.settings.connectors.form.clientId}>
-                        <Input autocomplete="off" spellcheck={false} value={cid} onInput={(e) => setCid((e.target as HTMLInputElement).value)} />
-                      </Field>
-                      <Field text={copy.settings.connectors.form.clientSecret} hint={copy.settings.connectors.form.ifAny}>
-                        <Input type="password" autocomplete="off" value={secret} onInput={(e) => setSecret((e.target as HTMLInputElement).value)} />
-                      </Field>
-                    </div>
-                    <Field text={copy.settings.connectors.form.scope} hint={copy.common.optional}>
-                      <Input spellcheck={false} value={scope} onInput={(e) => setScope((e.target as HTMLInputElement).value)} />
-                    </Field>
-                  </div>
-                </details>
-              )}
-            </div>
-          ) : (
-            target.trim() && (
-              <div class="grid gap-1.5">
-                <div class="text-xs font-medium">
-                  {copy.settings.connectors.form.env}
-                  <span class="font-normal text-muted-foreground">{copy.settings.connectors.form.envHint}</span>
-                </div>
-                {pairRows('API_KEY')}
-              </div>
-            )
-          )}
-
-          {((isUrl && mode !== 'none') || (!isUrl && target.trim())) && (
-            <p class="text-xs text-muted-foreground">
-              {copy.settings.connectors.form.secretsNote(mode === 'oauth' && isUrl ? 'Sign-in tokens are encrypted with the macOS Keychain. ' : '')}
-            </p>
-          )}
-          <div class="flex items-center justify-end gap-2">
-            <Button
-              variant="ghost"
-              onClick={() => {
-                setAdding(false);
-                setErr('');
-
-                return reset();
-              }}
-            >
-              {copy.common.cancel}
-            </Button>
-            <Button disabled={busy || !name.trim() || !target.trim() || needsFields} onClick={add}>
-              {busy
-                ? copy.common.connecting
-                : mode === 'oauth' && isUrl
-                  ? copy.settings.connectors.form.addAndSignIn
-                  : copy.settings.connectors.form.addConnector}
-            </Button>
-          </div>
-        </div>
-      )}
+      {list?.length === 0 && !adding && <NoConnectors onAdd={() => setAdding(true)} />}
+      {list?.map((server) => (
+        <ConnectorCard
+          key={server.name}
+          server={server}
+          authLabel={AUTH_LABEL[server.auth]}
+          signing={signing}
+          isBusy={busy}
+          isToolsOpen={openTools === server.name}
+          onToggleTools={() => setOpenTools(openTools === server.name ? null : server.name)}
+          onSignIn={() => void signIn(server.name)}
+          onSignOut={() => void run(api.mcp.signout(server.name))}
+          onRemove={() => void run(api.mcp.remove(server.name))}
+        />
+      ))}
+      {adding && <AddConnectorForm form={form} isBusy={busy} onCancel={cancel} onAdd={add} />}
       {err && <Alert>{err}</Alert>}
       {!!list?.length && !adding && (
         <div class="mt-1 flex items-center gap-2">

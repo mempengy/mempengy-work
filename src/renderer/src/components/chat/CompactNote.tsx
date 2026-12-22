@@ -22,9 +22,9 @@ export function CompactNote({ b }: { b: Extract<Block, { kind: 'compacted' }> })
       return;
     }
 
-    const t = setInterval(() => body.current && (body.current.scrollTop = body.current.scrollHeight), 120);
+    const timer = setInterval(() => body.current && (body.current.scrollTop = body.current.scrollHeight), 120);
 
-    return () => clearInterval(t);
+    return () => clearInterval(timer);
   }, [streaming, open]);
 
   return (

@@ -6,20 +6,20 @@ import { foldItem, type ChatDelta } from '../../src/shared/session';
 import { emptyState, type TState } from '../../src/shared/transcript';
 import type { AgentEvent } from '../../src/shared/events';
 
-const wire = <T>(x: T): T => JSON.parse(JSON.stringify(x)); // what survives IPC
+const wire = <Value>(value: Value): Value => JSON.parse(JSON.stringify(value)); // what survives IPC
 
 function setup() {
   const threads = new ThreadStore(':memory:');
   const sessions = new SessionStore(threads);
-  const t = threads.create(null, 'm');
+  const thread = threads.create(null, 'm');
   const window = () => {
     const got: ChatDelta[] = [];
-    const sink: Sink = { send: (d) => got.push(wire(d)), alive: () => true };
+    const sink: Sink = { send: (delta) => got.push(wire(delta)), alive: () => true };
 
     return { got, sink };
   };
 
-  return { threads, sessions, id: t.id, window };
+  return { threads, sessions, id: thread.id, window };
 }
 
 const run = (id: string): AgentEvent[] => [
@@ -33,18 +33,18 @@ const run = (id: string): AgentEvent[] => [
 
 test('a window attached before the run sees every change, in order, numbered from 1', () => {
   const { sessions, id, window } = setup();
-  const w = window();
-  sessions.attach(w.sink);
+  const view = window();
+  sessions.attach(view.sink);
   sessions.user(id, 'q', [], null);
   for (const e of run(id)) {
     sessions.emit(id, e);
   }
 
   assert.deepEqual(
-    w.got.map((d) => d.seq),
+    view.got.map((delta) => delta.seq),
     [1, 2, 3, 4, 5, 6, 7]
   );
-  assert.equal(w.got[0].item.kind, 'user');
+  assert.equal(view.got[0].item.kind, 'user');
 });
 
 test('reload mid-run: a fresh window gets the snapshot, then the rest, and ends up where the run is', () => {
@@ -70,15 +70,15 @@ test('reload mid-run: a fresh window gets the snapshot, then the rest, and ends 
   }
 
   let copy: TState = snap.state;
-  for (const d of after.got) {
-    if (d.seq > snap.seq) {
-      copy = foldItem(copy, d.item, d.at);
+  for (const delta of after.got) {
+    if (delta.seq > snap.seq) {
+      copy = foldItem(copy, delta.item, delta.at);
     }
   }
 
   assert.deepEqual(wire(copy), wire(sessions.snapshot(id).state));
   assert.equal(copy.status, 'running');
-  assert.ok(copy.blocks.some((b) => b.kind === 'thought'));
+  assert.ok(copy.blocks.some((block) => block.kind === 'thought'));
 });
 
 test('usage is kept in the live state although it is not saved', () => {
@@ -92,19 +92,19 @@ test('usage is kept in the live state although it is not saved', () => {
   const saved = threads
     .load(id)
     .filter((i) => i.kind === 'event')
-    .map((i: any) => i.event.type);
+    .map((i) => (i as { event: { type: string } }).event.type);
   assert.ok(!saved.includes('usage'));
   assert.ok(saved.includes('tool_end'));
 });
 
 test('a title or artifact draft is shown but never counted or folded', () => {
   const { sessions, id, window } = setup();
-  const w = window();
-  sessions.attach(w.sink);
+  const view = window();
+  sessions.attach(view.sink);
   sessions.user(id, 'q', [], null);
   sessions.emit(id, { type: 'title', title: 'A title' });
   sessions.emit(id, { type: 'token', ns: [], text: 'hi' });
-  const [user, title, token] = w.got;
+  const [user, title, token] = view.got;
   assert.equal(title.transient, true);
   assert.equal(title.seq, user.seq, 'a transient delta repeats the latest seq');
   assert.equal(token.seq, user.seq + 1, 'and does not use one up');
@@ -114,9 +114,9 @@ test('a session made by the first event does not apply that event twice', () => 
   const { sessions, id } = setup();
   sessions.emit(id, { type: 'run_start', threadId: id });
   sessions.emit(id, { type: 'token', ns: [], text: 'a' });
-  const texts = sessions.snapshot(id).state.blocks.filter((b) => b.kind === 'text');
+  const texts = sessions.snapshot(id).state.blocks.filter((block) => block.kind === 'text');
   assert.equal(texts.length, 1);
-  assert.equal((texts[0] as any).text, 'a');
+  assert.equal((texts[0] as { text: string }).text, 'a');
 });
 
 test('after a restart the chat is rebuilt from its log, and a run that never ended reads as stopped', () => {
@@ -130,17 +130,17 @@ test('after a restart the chat is rebuilt from its log, and a run that never end
 
 test('a rewind replaces what windows have', () => {
   const { sessions, threads, id, window } = setup();
-  const w = window();
-  sessions.attach(w.sink);
+  const view = window();
+  sessions.attach(view.sink);
   sessions.user(id, 'one', [], null);
   sessions.emit(id, { type: 'run_end', threadId: id, reason: 'done' });
   sessions.user(id, 'two', [], null);
   const second = threads.userRow(id, 1)!;
   threads.truncateFromItem(id, second.id);
   sessions.rewound(id);
-  const last = w.got[w.got.length - 1];
+  const last = view.got[view.got.length - 1];
   assert.equal(last.item.kind, 'reset');
-  assert.equal(foldItem(emptyState(), last.item, 0).blocks.filter((b) => b.kind === 'user').length, 1);
+  assert.equal(foldItem(emptyState(), last.item, 0).blocks.filter((block) => block.kind === 'user').length, 1);
 });
 
 test('a window that has gone away is dropped, not sent to', () => {
@@ -156,10 +156,10 @@ test('a window that has gone away is dropped, not sent to', () => {
 
 test('queued messages are part of the chat state, shown to windows and kept across a restart', () => {
   const { sessions, threads, id, window } = setup();
-  const w = window();
-  sessions.attach(w.sink);
+  const view = window();
+  sessions.attach(view.sink);
   assert.equal(sessions.enqueue(id, '  next  ', []), true);
-  const last = w.got[w.got.length - 1];
+  const last = view.got[view.got.length - 1];
   assert.equal(last.item.kind, 'queue');
   assert.deepEqual(
     sessions.snapshot(id).state.queue?.items.map((i) => i.text),
@@ -231,10 +231,13 @@ test('startup recovery ends a run the last quit cut short, halts its tools and h
 
   const restarted = new SessionStore(threads);
   assert.deepEqual(restarted.recover(), [id]);
-  const s = restarted.snapshot(id).state;
-  assert.equal(s.status, 'stopped');
-  assert.equal(s.blocks.find((b) => b.kind === 'tool')?.kind === 'tool' && (s.blocks.find((b) => b.kind === 'tool') as any).state, 'error');
-  assert.equal(s.queue?.paused, true);
+  const state = restarted.snapshot(id).state;
+  assert.equal(state.status, 'stopped');
+  assert.equal(
+    state.blocks.find((block) => block.kind === 'tool')?.kind === 'tool' && (state.blocks.find((block) => block.kind === 'tool') as { state: string }).state,
+    'error'
+  );
+  assert.equal(state.queue?.paused, true);
   assert.deepEqual(new SessionStore(threads).recover(), [], 'a second start finds nothing more to fix');
 });
 
@@ -276,7 +279,7 @@ test('idle chats beyond the limit leave memory, and come back from the log uncha
   assert.ok(sessions.loaded <= 2);
   const back = sessions.snapshot(ids[0]).state;
   assert.deepEqual(
-    back.blocks.map((b) => b.kind),
+    back.blocks.map((block) => block.kind),
     ['user', 'text']
   );
   assert.equal(back.status, 'idle');
@@ -299,17 +302,17 @@ test('a chat that is working or waiting is never evicted', () => {
 test('numbers stay above what a window has seen after a chat is rebuilt, so the window refetches rather than skipping', () => {
   const threads = new ThreadStore(':memory:');
   const sessions = new SessionStore(threads, 1);
-  const a = threads.create(null, 'm').id;
-  const b = threads.create(null, 'm').id;
-  sessions.user(a, 'q', [], null);
-  sessions.emit(a, { type: 'run_end', threadId: a, reason: 'done' });
-  const seen = sessions.snapshot(a).seq;
-  sessions.snapshot(b); // a leaves memory
-  sessions.user(b, 'x', [], null);
-  const rebuilt = sessions.snapshot(a).seq;
+  const first = threads.create(null, 'm').id;
+  const second = threads.create(null, 'm').id;
+  sessions.user(first, 'q', [], null);
+  sessions.emit(first, { type: 'run_end', threadId: first, reason: 'done' });
+  const seen = sessions.snapshot(first).seq;
+  sessions.snapshot(second); // a leaves memory
+  sessions.user(second, 'x', [], null);
+  const rebuilt = sessions.snapshot(first).seq;
   assert.ok(rebuilt >= seen, `${rebuilt} >= ${seen}`);
   const got: ChatDelta[] = [];
-  sessions.attach({ send: (d) => got.push(d), alive: () => true });
-  sessions.enqueue(a, 'next', []);
+  sessions.attach({ send: (delta) => got.push(delta), alive: () => true });
+  sessions.enqueue(first, 'next', []);
   assert.ok(got[got.length - 1].seq > seen);
 });

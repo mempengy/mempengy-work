@@ -12,20 +12,26 @@ export function Thumb({ id, name, class: cls }: { id: string; name: string; clas
   return src ? <img src={src} alt={name} class={cn('object-cover', cls)} draggable={false} /> : <div class={cn('animate-pulse bg-muted', cls)} />;
 }
 
+function attachmentIcon(attachment: Attachment, preview?: string) {
+  if (attachment.kind !== 'image') {
+    return (
+      <div class="grid size-8 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground">
+        <FileText size={15} />
+      </div>
+    );
+  }
+
+  return preview ? (
+    <img src={preview} alt="" class="size-8 rounded-md object-cover" />
+  ) : (
+    <Thumb id={attachment.id} name={attachment.name} class="size-8 rounded-md" />
+  );
+}
+
 export function AttachChip({ a, preview, onRemove }: { a: Attachment; preview?: string; onRemove?: () => void }) {
   return (
     <div class="enter-soft flex max-w-56 items-center gap-2 rounded-lg border bg-card py-1 pl-1 pr-2 text-xs shadow-card">
-      {a.kind === 'image' ? (
-        preview ? (
-          <img src={preview} alt="" class="size-8 rounded-md object-cover" />
-        ) : (
-          <Thumb id={a.id} name={a.name} class="size-8 rounded-md" />
-        )
-      ) : (
-        <div class="grid size-8 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground">
-          <FileText size={15} />
-        </div>
-      )}
+      {attachmentIcon(a, preview)}
       <div class="min-w-0 flex-1">
         <div class="truncate font-medium" title={a.name}>
           {a.name}

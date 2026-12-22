@@ -6,7 +6,7 @@ import { allowChatNetwork } from '../../src/main/agent/shell-network-approval';
 const on = { enabled: true, network: false };
 
 test('a sandboxed command with no network runs without asking', () => {
-  assert.equal(shellNeedsApproval(on, { command: 'ls' } as any, 't1'), false);
+  assert.equal(shellNeedsApproval(on, { command: 'ls' } as never, 't1'), false);
 });
 
 test('leaving the sandbox always asks', () => {

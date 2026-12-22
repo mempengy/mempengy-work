@@ -4,13 +4,16 @@ import { ToolMessage } from 'langchain';
 import { toolNudges } from '../../src/main/agent/nudges';
 import { codingPrompt } from '../../src/main/agent/prompts';
 
-const run = async (mw: any, name: string, command: string, thread = 't1') => {
-  const r = await mw.wrapToolCall(
+/** The one hook these tests call, loosely typed so a fake request can be passed. */
+type Middleware = { wrapToolCall: (request: unknown, handler: (request?: unknown) => Promise<ToolMessage>) => Promise<ToolMessage> };
+
+const run = async (mw: unknown, name: string, command: string, thread = 't1') => {
+  const result = await (mw as Middleware).wrapToolCall(
     { toolCall: { id: 'c', name, args: { command } }, runtime: { configurable: { thread_id: thread } } },
     async () => new ToolMessage({ content: 'out', tool_call_id: 'c', name })
   );
 
-  return String(r.content);
+  return String(result.content);
 };
 
 test('git reads and code searches through bash get a tip; grep used as a filter and other commands do not', async () => {
@@ -39,8 +42,8 @@ test('a tip is given a few times per chat and kind, then stops; another chat sta
 });
 
 test('the coding prompt asks for a review of changed behavior and a report limited to what was verified', () => {
-  const p = codingPrompt({ enabled: true, network: false }, '');
-  assert.match(p, /reviewer only for a non-trivial change/);
-  assert.match(p, /Do not use it for a small, local change/);
-  assert.match(p, /say only what you verified/);
+  const prompt = codingPrompt({ enabled: true, network: false }, '');
+  assert.match(prompt, /reviewer only for a non-trivial change/);
+  assert.match(prompt, /Do not use it for a small, local change/);
+  assert.match(prompt, /say only what you verified/);
 });

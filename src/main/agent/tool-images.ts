@@ -9,8 +9,8 @@ import { createMiddleware, HumanMessage, ToolMessage } from 'langchain';
 type Part = { type?: string; text?: string };
 type Message = { content?: unknown; name?: string; status?: string; tool_call_id?: string; id?: string; _getType?: () => string };
 
-const isImage = (p: unknown) => ['image_url', 'image'].includes((p as Part)?.type ?? '');
-const hasImage = (m: Message) => m._getType?.() === 'tool' && Array.isArray(m.content) && m.content.some(isImage);
+const isImage = (part: unknown) => ['image_url', 'image'].includes((part as Part)?.type ?? '');
+const hasImage = (message: Message) => message._getType?.() === 'tool' && Array.isArray(message.content) && message.content.some(isImage);
 
 export interface ImageSupport {
   vision: boolean;
@@ -18,12 +18,12 @@ export interface ImageSupport {
 }
 
 /** The messages as the model can take them. Returns the same array when nothing needs to change. */
-export function fitToolImages<M extends Message>(messages: M[], support: ImageSupport): M[] {
+export function fitToolImages<TMessage extends Message>(messages: TMessage[], support: ImageSupport): TMessage[] {
   if ((support.vision && support.inToolResults) || !messages.some(hasImage)) {
     return messages;
   }
 
-  const out: M[] = [];
+  const out: TMessage[] = [];
   let waiting: unknown[] = [];
   // Every result of one turn of calls has to follow it directly, so the pictures go after the last of them.
   const flush = () => {
@@ -34,35 +34,35 @@ export function fitToolImages<M extends Message>(messages: M[], support: ImageSu
     out.push(
       new HumanMessage({
         content: [{ type: 'text', text: 'Pictures returned by the tool calls above (not a message from the user):' }, ...waiting] as never
-      }) as unknown as M
+      }) as unknown as TMessage
     );
     waiting = [];
   };
 
-  for (const m of messages) {
-    if (m._getType?.() !== 'tool') {
+  for (const message of messages) {
+    if (message._getType?.() !== 'tool') {
       flush();
     }
 
-    if (!hasImage(m)) {
-      out.push(m);
+    if (!hasImage(message)) {
+      out.push(message);
       continue;
     }
 
-    const parts = m.content as unknown[];
+    const parts = message.content as unknown[];
     const text = parts
-      .filter((p) => !isImage(p))
-      .map((p) => (p as Part).text ?? '')
+      .filter((part) => !isImage(part))
+      .map((part) => (part as Part).text ?? '')
       .join('\n');
     const note = support.vision ? '[The picture follows these results.]' : '[A picture was here; this model cannot see pictures.]';
     out.push(
       new ToolMessage({
         content: `${text}\n${note}`,
-        tool_call_id: m.tool_call_id ?? '',
-        name: m.name,
-        status: m.status === 'error' ? 'error' : 'success',
-        ...(m.id ? { id: m.id } : {})
-      }) as unknown as M
+        tool_call_id: message.tool_call_id ?? '',
+        name: message.name,
+        status: message.status === 'error' ? 'error' : 'success',
+        ...(message.id ? { id: message.id } : {})
+      }) as unknown as TMessage
     );
     if (support.vision) {
       waiting.push(...parts.filter(isImage));

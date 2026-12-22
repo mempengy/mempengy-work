@@ -11,19 +11,37 @@ const baselineFile = join(import.meta.dirname, 'copy-baseline.json');
 const ATTRIBUTES = new Set(['title', 'placeholder', 'aria-label', 'label', 'description']);
 
 function sources(dir: string): string[] {
-  return readdirSync(dir).flatMap((n) => {
-    const p = join(dir, n);
-    if (statSync(p).isDirectory()) {
-      return n === 'dev' || n === 'themes' ? [] : sources(p);
+  return readdirSync(dir).flatMap((entry) => {
+    const entryPath = join(dir, entry);
+    if (statSync(entryPath).isDirectory()) {
+      return entry === 'dev' || entry === 'themes' ? [] : sources(entryPath);
     }
 
-    return n.endsWith('.tsx') ? [p] : [];
+    return entry.endsWith('.tsx') ? [entryPath] : [];
   });
 }
 
 type Node = { type: string; [key: string]: unknown };
-const isNode = (v: unknown): v is Node => typeof v === 'object' && v !== null && typeof (v as Node).type === 'string';
-const words = (s: string) => /[A-Za-z]{2}/.test(s);
+const isNode = (value: unknown): value is Node => typeof value === 'object' && value !== null && typeof (value as Node).type === 'string';
+const words = (text: string) => /[A-Za-z]{2}/.test(text);
+
+/** Literal text in one attribute that a person reads. */
+function attributeCount(node: Node): number {
+  const name = (node['name'] as Node)['name'];
+  const value = node['value'] as Node | null;
+  const inner = value?.type === 'JSXExpressionContainer' ? (value['expression'] as Node) : value;
+  if (typeof name !== 'string' || !ATTRIBUTES.has(name) || !inner) {
+    return 0;
+  }
+
+  if (inner.type === 'StringLiteral') {
+    return words(String(inner['value'])) ? 1 : 0;
+  }
+
+  const isWordedTemplate = inner.type === 'TemplateLiteral' && (inner['quasis'] as { value: { raw: string } }[]).some((quasi) => words(quasi.value.raw));
+
+  return isWordedTemplate ? 1 : 0;
+}
 
 /** Literal text in JSX, and in the attributes a person reads. */
 function literalCount(file: string): number {
@@ -34,22 +52,11 @@ function literalCount(file: string): number {
     }
 
     if (node.type === 'JSXAttribute') {
-      const name = (node['name'] as Node)['name'];
-      const value = node['value'] as Node | null;
-      const inner = value?.type === 'JSXExpressionContainer' ? (value['expression'] as Node) : value;
-      if (typeof name === 'string' && ATTRIBUTES.has(name) && inner) {
-        if (inner.type === 'StringLiteral' && words(String(inner['value']))) {
-          count++;
-        }
-
-        if (inner.type === 'TemplateLiteral' && (inner['quasis'] as { value: { raw: string } }[]).some((q) => words(q.value.raw))) {
-          count++;
-        }
-      }
+      count += attributeCount(node);
     }
 
-    for (const v of Object.values(node)) {
-      for (const child of Array.isArray(v) ? v : [v]) {
+    for (const value of Object.values(node)) {
+      for (const child of Array.isArray(value) ? value : [value]) {
         if (isNode(child)) {
           visit(child);
         }
@@ -63,10 +70,10 @@ function literalCount(file: string): number {
 }
 
 const counts: Record<string, number> = {};
-for (const f of [...sources(join(root, 'src')), ...sources(join(root, 'contrib'))]) {
-  const n = literalCount(f);
-  if (n) {
-    counts[relative(root, f)] = n;
+for (const file of [...sources(join(root, 'src')), ...sources(join(root, 'contrib'))]) {
+  const count = literalCount(file);
+  if (count) {
+    counts[relative(root, file)] = count;
   }
 }
 
@@ -81,8 +88,8 @@ test('no component gains literal text', () => {
 
   const base = baseline();
   const worse = Object.entries(counts)
-    .filter(([f, n]) => n > (base[f] ?? 0))
-    .map(([f, n]) => `${f}: ${n} (allowed ${base[f] ?? 0})`);
+    .filter(([file, count]) => count > (base[file] ?? 0))
+    .map(([file, count]) => `${file}: ${count} (allowed ${base[file] ?? 0})`);
   assert.deepEqual(worse, [], 'Put the text in the copy catalog of the theme.');
 });
 
@@ -92,7 +99,7 @@ test('the copy baseline is not out of date', () => {
   }
 
   const stale = Object.entries(baseline())
-    .filter(([f, n]) => (counts[f] ?? 0) < n)
-    .map(([f, n]) => `${f}: ${counts[f] ?? 0} now, baseline ${n}`);
+    .filter(([file, count]) => (counts[file] ?? 0) < count)
+    .map(([file, count]) => `${file}: ${counts[file] ?? 0} now, baseline ${count}`);
   assert.deepEqual(stale, [], 'Less literal text than recorded: run UPDATE_COPY_BASELINE=1 npm test to lock the improvement in.');
 });

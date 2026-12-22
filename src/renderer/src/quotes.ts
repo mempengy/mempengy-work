@@ -10,12 +10,12 @@ export const quotes = signal<Quote[]>([]);
 const MAX = 2000;
 
 export function addQuote(text: string, from?: string) {
-  const t = text.trim().slice(0, MAX);
-  if (!t || quotes.value.some((q) => q.text === t && q.from === from)) {
+  const quoted = text.trim().slice(0, MAX);
+  if (!quoted || quotes.value.some((quote) => quote.text === quoted && quote.from === from)) {
     return;
   }
 
-  quotes.value = [...quotes.value, { text: t, from }];
+  quotes.value = [...quotes.value, { text: quoted, from }];
 }
 
 export const removeQuote = (i: number) => (quotes.value = quotes.value.filter((_, j) => j !== i));

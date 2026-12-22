@@ -31,12 +31,12 @@ export class ModelStatus extends BaseCallbackHandler {
   }
 
   handleLLMNewToken(_token: string, _idx: unknown, runId: string) {
-    const c = this.calls.get(runId);
-    if (!c || c.first) {
+    const call = this.calls.get(runId);
+    if (!call || call.first) {
       return;
     }
 
-    c.first = true;
+    call.first = true;
     this.say('streaming');
   }
 

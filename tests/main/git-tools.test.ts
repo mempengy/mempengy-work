@@ -7,23 +7,23 @@ import { join } from 'node:path';
 import { gitTools } from '../../src/main/agent/tools/git-tools';
 import { toolsForMode } from '../../src/main/agent/modes';
 
-type T = { name: string; invoke: (i: unknown, c: unknown) => Promise<string> };
-const tools = Object.fromEntries((gitTools() as unknown as T[]).map((t) => [t.name, t]));
+type InvokableTool = { name: string; invoke: (input: unknown, config: unknown) => Promise<string> };
+const tools = Object.fromEntries((gitTools() as unknown as InvokableTool[]).map((tool) => [tool.name, tool]));
 const call = (name: string, input: unknown, dir: string) => tools[name].invoke(input, { configurable: { workspace: dir } });
 
 function repo() {
   const dir = mkdtempSync(join(tmpdir(), 'git-tools-'));
-  const g = (...a: string[]) => execFileSync('git', a, { cwd: dir, stdio: 'pipe' });
-  g('init', '-q', '-b', 'main');
-  g('config', 'user.email', 't@example.com');
-  g('config', 'user.name', 'Tester');
-  g('config', 'commit.gpgsign', 'false');
+  const git = (...gitArgs: string[]) => execFileSync('git', gitArgs, { cwd: dir, stdio: 'pipe' });
+  git('init', '-q', '-b', 'main');
+  git('config', 'user.email', 't@example.com');
+  git('config', 'user.name', 'Tester');
+  git('config', 'commit.gpgsign', 'false');
   writeFileSync(join(dir, 'a.ts'), 'one\ntwo\n');
-  g('add', '.');
-  g('commit', '-q', '-m', 'first commit');
+  git('add', '.');
+  git('commit', '-q', '-m', 'first commit');
   writeFileSync(join(dir, 'a.ts'), 'one\nTWO\n');
 
-  return { dir, g };
+  return { dir, g: git };
 }
 
 test('status, diff, log, show and blame read the repository', async () => {

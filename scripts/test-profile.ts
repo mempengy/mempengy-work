@@ -6,29 +6,29 @@ import { profileBlock } from '../src/main/instructions';
 import { agentKey } from '../src/main/agent/agent-key';
 
 let bad = 0;
-const ok = (c: boolean, m: string) => (c ? console.log('ok  ', m) : (bad++, console.log('FAIL', m)));
-const cipher = { available: () => false, encrypt: (s: string) => s, decrypt: (s: string) => s };
+const ok = (isPassing: boolean, label: string) => (isPassing ? console.log('ok  ', label) : (bad++, console.log('FAIL', label)));
+const cipher = { available: () => false, encrypt: (plain: string) => plain, decrypt: (encoded: string) => encoded };
 const dir = mkdtempSync(join(tmpdir(), 'profile-'));
-const s = new Settings(dir, cipher);
-ok(s.profile.personaName === 'Pengy' && s.profile.tone === '' && s.profile.userName === '', 'defaults');
-s.setProfile({ personaName: '  Nova ', tone: ' warm ', userName: ' Sam ' });
-ok(s.profile.personaName === 'Nova' && s.profile.tone === 'warm' && s.profile.userName === 'Sam', 'values trimmed');
-s.setProfile({ tone: 'dry' });
-ok(s.profile.personaName === 'Nova' && s.profile.tone === 'dry', 'patch keeps other fields');
+const settings = new Settings(dir, cipher);
+ok(settings.profile.personaName === 'Pengy' && settings.profile.tone === '' && settings.profile.userName === '', 'defaults');
+settings.setProfile({ personaName: '  Nova ', tone: ' warm ', userName: ' Sam ' });
+ok(settings.profile.personaName === 'Nova' && settings.profile.tone === 'warm' && settings.profile.userName === 'Sam', 'values trimmed');
+settings.setProfile({ tone: 'dry' });
+ok(settings.profile.personaName === 'Nova' && settings.profile.tone === 'dry', 'patch keeps other fields');
 ok(new Settings(dir, cipher).profile.personaName === 'Nova', 'persisted');
-s.setProfile({ personaName: '   ' });
-ok(s.profile.personaName === 'Pengy', 'blank name resets');
+settings.setProfile({ personaName: '   ' });
+ok(settings.profile.personaName === 'Pengy', 'blank name resets');
 let threw = false;
 try {
-  s.setProfile({ tone: 'x'.repeat(501) });
+  settings.setProfile({ tone: 'x'.repeat(501) });
 } catch {
   threw = true;
 }
 
-ok(threw && s.profile.tone === 'dry', 'over-long tone rejected');
+ok(threw && settings.profile.tone === 'dry', 'over-long tone rejected');
 ok(profileBlock({ personaName: 'Pengy', tone: '', userName: '' }) === '', 'defaults add nothing to the prompt');
-const b = profileBlock({ personaName: 'Nova', tone: 'warm', userName: 'Sam' });
-ok(b.includes('Nova') && b.includes('warm') && b.includes('Sam') && b.startsWith('<persona>'), 'block carries all three');
+const block = profileBlock({ personaName: 'Nova', tone: 'warm', userName: 'Sam' });
+ok(block.includes('Nova') && block.includes('warm') && block.includes('Sam') && block.startsWith('<persona>'), 'block carries all three');
 const base = {
   workspace: null,
   model: 'm',
@@ -38,7 +38,7 @@ const base = {
   sandbox: { enabled: true, network: false },
   externalTools: [],
   skillSources: []
-} as any;
-ok(agentKey({ ...base, instructions: b }) !== agentKey({ ...base, instructions: '' }), 'agent key changes with the profile');
+} as unknown as Parameters<typeof agentKey>[0];
+ok(agentKey({ ...base, instructions: block }) !== agentKey({ ...base, instructions: '' }), 'agent key changes with the profile');
 console.log(bad ? `${bad} failed` : 'profile: all checks passed');
 process.exit(bad ? 1 : 0);

@@ -28,7 +28,7 @@ const look = (kind: ArtifactKind, format?: ArtifactSummary['format']) =>
   kind === 'office' ? { noun: officeMeta(format).noun, Icon: officeMeta(format).icon } : { noun: NOUN[kind] ?? NOUN.doc, Icon: ICON[kind] ?? FileText };
 
 function Chip({ artifactId, kind, title }: { artifactId: number; kind: ArtifactKind; title: string }) {
-  const artifact = docList.value.find((d) => d.id === artifactId);
+  const artifact = docList.value.find((candidate) => candidate.id === artifactId);
   const missing = !artifact && docList.value.length > 0;
   const { noun, Icon } = look(artifact?.kind ?? kind, artifact?.format);
   const name = artifact?.title || title || `${noun} #${artifactId}`;
@@ -120,16 +120,16 @@ const CARD: Partial<Record<ArtifactKind, [type: string, idProp: string]>> = {
   html: ['htmlLink', 'htmlId']
 };
 
-function insert(editor: Writer, a: ArtifactSummary) {
+function insert(editor: Writer, artifact: ArtifactSummary) {
   const { block } = editor.getTextCursorPosition();
-  const card = CARD[a.kind];
+  const card = CARD[artifact.kind];
   if (card && block.type === 'paragraph' && Array.isArray(block.content) && !block.content.length) {
-    editor.updateBlock(block, { type: card[0], props: { [card[1]]: String(a.id), title: a.title } });
+    editor.updateBlock(block, { type: card[0], props: { [card[1]]: String(artifact.id), title: artifact.title } });
 
     return;
   }
 
-  editor.insertInlineContent([chip(a.kind, a.id, a.title), ' ']);
+  editor.insertInlineContent([chip(artifact.kind, artifact.id, artifact.title), ' ']);
 }
 
 /** The "@" menu: links to the other artifacts of this chat. `current` is the document being edited. */
@@ -139,11 +139,11 @@ export function ArtifactMentions({ current }: { current: number }) {
     const want = query.trim().toLowerCase();
 
     return sortedDocList.value
-      .filter((a) => a.id !== current && a.title.toLowerCase().includes(want))
-      .map((a) => {
-        const { noun, Icon } = look(a.kind, a.format);
+      .filter((artifact) => artifact.id !== current && artifact.title.toLowerCase().includes(want))
+      .map((artifact) => {
+        const { noun, Icon } = look(artifact.kind, artifact.format);
 
-        return { artifact: a, title: a.title, subtext: noun, icon: <Icon size={14} />, onItemClick: () => insert(editor, a) };
+        return { artifact, title: artifact.title, subtext: noun, icon: <Icon size={14} />, onItemClick: () => insert(editor, artifact) };
       });
   };
 

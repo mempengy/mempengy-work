@@ -67,9 +67,9 @@ export function ConfirmRemove({ label, onConfirm, disabled }: { label: string; o
       return;
     }
 
-    const t = setTimeout(() => setArmed(false), 3000);
+    const timer = setTimeout(() => setArmed(false), 3000);
 
-    return () => clearTimeout(t);
+    return () => clearTimeout(timer);
   }, [armed]);
 
   return armed ? (

@@ -22,13 +22,13 @@ export function clearBrowserPreview(id: string) {
 }
 
 /** A browser tab's label: its title, else its site, else "New tab". */
-export function browserLabel(t: { url?: string; title?: string }) {
-  if (t.title) {
-    return t.title;
+export function browserLabel(tab: { url?: string; title?: string }) {
+  if (tab.title) {
+    return tab.title;
   }
 
   try {
-    return t.url ? new URL(t.url).host : copy.browser.newTab;
+    return tab.url ? new URL(tab.url).host : copy.browser.newTab;
   } catch {
     return copy.browser.newTab;
   }
@@ -44,7 +44,7 @@ export function onBrowserEvent(e: BrowserEvent) {
   }
 
   browserInfo.value = { ...browserInfo.value, [e.id]: e };
-  const isOpen = layoutOf(e.threadId).open.some((t) => t.kind === 'browser' && t.id === e.id);
+  const isOpen = layoutOf(e.threadId).open.some((entry) => entry.kind === 'browser' && entry.id === e.id);
   const tab = { kind: 'browser' as const, id: e.id, url: e.url || undefined, title: e.title || undefined };
   if (e.type === 'opened' && e.byAgent && !isOpen) {
     // The agent works in the background: the tab joins the strip but does not take focus or open the pane.

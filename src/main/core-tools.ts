@@ -58,35 +58,35 @@ export interface CoreToolDeps {
 }
 
 /** Read every time an agent is built, so a setting that switches tools on or off takes effect with the next run. */
-export function coreTools(d: CoreToolDeps): NonNullable<AgentDeps['tools']> {
-  const { settings, threads, artifacts, huddle, rootOf } = d;
+export function coreTools(deps: CoreToolDeps): NonNullable<AgentDeps['tools']> {
+  const { settings, threads, artifacts, huddle, rootOf } = deps;
   const resourceOf = (id: string) => threads.resourceThreadId(id) ?? id;
-  const sandboxed = { sandboxManager: d.sandbox, getSandboxSettings: () => settings.sandbox, rootOf };
+  const sandboxed = { sandboxManager: deps.sandbox, getSandboxSettings: () => settings.sandbox, rootOf };
   const webSearch = () => ({ provider: settings.searchProvider, apiKey: settings.getSearchKey(settings.searchProvider), searxngUrl: settings.searxngUrl });
 
   return () => [
-    ...(settings.computerUse ? d.computer : []),
+    ...(settings.computerUse ? deps.computer : []),
     ...shellTools(sandboxed),
     ...browserTools(getBrowser),
-    ...artifactTools(artifacts, d.comments, resourceOf, huddle.actorOf, huddle.claiming),
-    ...officeTools(artifacts, resourceOf, d.officeLive, huddle.actorOf),
+    ...artifactTools(artifacts, deps.comments, resourceOf, huddle.actorOf, huddle.claiming),
+    ...officeTools(artifacts, resourceOf, deps.officeLive, huddle.actorOf),
     ...huddle.tools(),
     ...askTools(),
-    ...showTools(d.shown),
+    ...showTools(deps.shown),
     ...toolGroupTools(),
     ...webTools(undefined, undefined, webSearch),
     ...documentTools(),
-    ...searchTools(d.search),
-    ...lspTools(d.lsp, d.search),
-    ...(settings.codegraphEnabled ? codegraphTools(d.codegraph) : []),
+    ...searchTools(deps.search),
+    ...lspTools(deps.lsp, deps.search),
+    ...(settings.codegraphEnabled ? codegraphTools(deps.codegraph) : []),
     ...instructionTools(),
     ...editTools(),
     ...gitTools(),
     ...gitWriteTools(),
-    ...workerTools({ workers: d.workers, rootOf, stop: d.stopRun, startChat: d.startWorker }),
+    ...workerTools({ workers: deps.workers, rootOf, stop: deps.stopRun, startChat: deps.startWorker }),
     ...planTools({ isPlanning: (id) => !!threads.get(id)?.plan, setPlanning: (id, on) => threads.setPlan(id, on) }),
     ...checkTools(sandboxed),
-    ...memoryTools(d.memory),
-    ...jobTools(d.jobs, rootOf, { getSandboxSettings: () => settings.sandbox })
+    ...memoryTools(deps.memory),
+    ...jobTools(deps.jobs, rootOf, { getSandboxSettings: () => settings.sandbox })
   ];
 }

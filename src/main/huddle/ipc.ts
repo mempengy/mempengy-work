@@ -53,33 +53,33 @@ export function huddleHandlers({
     'huddle:clearFocus': (_e, threadId) => service.clearFocus(threadId),
     'huddle:replying': (_e, threadId) => service.replyingNames(threadId),
     'huddle:end': (_e, threadId) => {
-      const h = huddles.active(threadId);
-      if (h) {
-        service.end(h.id, 'user');
+      const huddle = huddles.active(threadId);
+      if (huddle) {
+        service.end(huddle.id, 'user');
       }
     },
     'huddle:stop': (_e, threadId) => {
-      const h = huddles.active(threadId);
-      if (h) {
-        service.stopAll(h.id);
+      const huddle = huddles.active(threadId);
+      if (huddle) {
+        service.stopAll(huddle.id);
       }
     },
     'huddle:resume': (_e, threadId) => {
-      const h = huddles.active(threadId);
-      if (h) {
-        service.resume(h.id);
+      const huddle = huddles.active(threadId);
+      if (huddle) {
+        service.resume(huddle.id);
       }
     },
     'huddle:forceStop': (_e, threadId) => {
-      const h = huddles.active(threadId);
-      if (h) {
-        service.forceStop(h.id);
+      const huddle = huddles.active(threadId);
+      if (huddle) {
+        service.forceStop(huddle.id);
       }
     },
     'huddle:keepGoing': (_e, threadId) => {
-      const h = huddles.active(threadId);
-      if (h) {
-        service.keepGoing(h.id);
+      const huddle = huddles.active(threadId);
+      if (huddle) {
+        service.keepGoing(huddle.id);
       }
     }
   };

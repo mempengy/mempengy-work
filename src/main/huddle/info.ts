@@ -18,48 +18,50 @@ export interface InfoDeps {
 }
 
 /** The live claims on every artifact of a chat. */
-function claimsOf(d: InfoDeps, threadId: string): HuddleInfo['claims'] {
-  if (!d.claims) {
+function claimsOf(deps: InfoDeps, threadId: string): HuddleInfo['claims'] {
+  if (!deps.claims) {
     return [];
   }
 
-  return d.artifacts
+  return deps.artifacts
     .list(threadId)
-    .flatMap((a) => d.claims!.list(a.id).map((c) => ({ artifactId: c.artifactId, part: c.part, actor: c.actor, expiresAt: c.expiresAt })));
+    .flatMap((member) =>
+      deps.claims!.list(member.id).map((claim) => ({ artifactId: claim.artifactId, part: claim.part, actor: claim.actor, expiresAt: claim.expiresAt }))
+    );
 }
 
 /** The huddle as the window shows it, or null once it has ended. */
-export function huddleInfo(d: InfoDeps, huddleId: string): HuddleInfo | null {
-  const h = d.huddles.get(huddleId);
-  if (!h || h.status === 'ended') {
+export function huddleInfo(deps: InfoDeps, huddleId: string): HuddleInfo | null {
+  const huddle = deps.huddles.get(huddleId);
+  if (!huddle || huddle.status === 'ended') {
     return null;
   }
 
-  const members = d.huddles.members(huddleId);
-  const claims = claimsOf(d, h.threadId);
+  const members = deps.huddles.members(huddleId);
+  const claims = claimsOf(deps, huddle.threadId);
 
   return {
-    id: h.id,
-    status: h.status,
-    goal: h.goal,
-    budgetTokens: h.budgetTokens,
-    usedTokens: d.usage([h.threadId, ...members.map((m) => m.threadId)], h.startedAt),
-    budgetReached: d.budgetReached(h.id),
+    id: huddle.id,
+    status: huddle.status,
+    goal: huddle.goal,
+    budgetTokens: huddle.budgetTokens,
+    usedTokens: deps.usage([huddle.threadId, ...members.map((member) => member.threadId)], huddle.startedAt),
+    budgetReached: deps.budgetReached(huddle.id),
     claims,
-    members: members.map((m) => {
-      const hat = d.hatOf?.(m.hatId, h.threadId) ?? PRESET_HATS.find((x) => x.id === m.hatId);
-      const held = claims.find((c) => c.actor === memberActor(m.threadId));
-      const doing = held ? `editing "${held.part.replace(/^(heading|slide|range|node):/, '')}"` : d.doing(m.threadId);
+    members: members.map((member) => {
+      const hat = deps.hatOf?.(member.hatId, huddle.threadId) ?? PRESET_HATS.find((preset) => preset.id === member.hatId);
+      const held = claims.find((heldClaim) => heldClaim.actor === memberActor(member.threadId));
+      const doing = held ? `editing "${held.part.replace(/^(heading|slide|range|node):/, '')}"` : deps.doing(member.threadId);
 
       return {
-        threadId: m.threadId,
-        hatId: m.hatId,
-        name: m.name,
-        initials: hat?.initials ?? m.name.slice(0, 2),
+        threadId: member.threadId,
+        hatId: member.hatId,
+        name: member.name,
+        initials: hat?.initials ?? member.name.slice(0, 2),
         color: hat?.color ?? 2,
         avatar: hat?.avatar,
-        status: m.status,
-        note: m.note,
+        status: member.status,
+        note: member.note,
         doing
       };
     })

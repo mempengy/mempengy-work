@@ -35,11 +35,11 @@ export function CommandMenu({
       onAnimationEnd={presence.onAnimationEnd}
       class="popover-motion absolute inset-x-0 bottom-full z-20 mb-2 max-h-72 origin-bottom overflow-y-auto rounded-lg border bg-popover p-1.5 shadow-popover"
     >
-      {shown.map((c, i) => (
-        <Fragment key={c.name}>
-          {c.group !== shown[i - 1]?.group && (
+      {shown.map((command, i) => (
+        <Fragment key={command.name}>
+          {command.group !== shown[i - 1]?.group && (
             <div role="presentation" class="px-3 py-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-              {c.group}
+              {command.group}
             </div>
           )}
           <button
@@ -53,11 +53,11 @@ export function CommandMenu({
             onMouseEnter={() => onHover(i)}
             onMouseDown={(e) => {
               e.preventDefault();
-              onRun(c);
+              onRun(command);
             }}
           >
-            <span class="shrink-0 font-medium">{c.name}</span>
-            <span class="min-w-0 truncate text-muted-foreground">{c.hint}</span>
+            <span class="shrink-0 font-medium">{command.name}</span>
+            <span class="min-w-0 truncate text-muted-foreground">{command.hint}</span>
           </button>
         </Fragment>
       ))}

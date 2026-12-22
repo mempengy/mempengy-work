@@ -33,33 +33,33 @@ function fakeDeps() {
 }
 
 const ipcOf = (host: ReturnType<typeof createFeatureHost>) => {
-  const handlers = new Map<string, (e: unknown, ...a: unknown[]) => unknown>();
+  const handlers = new Map<string, (e: unknown, ...args: unknown[]) => unknown>();
   host.registerIpc((channel, listener) => void handlers.set(channel, listener));
 
   return (feature: string, method: string, ...args: unknown[]) => handlers.get(channelOf(feature, method))!(null, ...args);
 };
 
-type Invokable = { name: string; invoke: (a: object, c: object) => Promise<string> };
+type Invokable = { name: string; invoke: (input: object, config: object) => Promise<string> };
 
 test('every manifest has a unique id and names everything after it', () => {
-  assert.equal(new Set(manifests.map((m) => m.id)).size, manifests.length);
-  for (const m of manifests) {
-    assert.match(m.id, /^[a-z][a-z0-9-]*$/);
-    for (const name of [...Object.keys(m.tools ?? {}), ...Object.keys(m.toolGroups ?? {})]) {
-      assert.ok(name === m.id || name.startsWith(`${m.id}_`), `${m.id}: ${name}`);
+  assert.equal(new Set(manifests.map((manifest) => manifest.id)).size, manifests.length);
+  for (const manifest of manifests) {
+    assert.match(manifest.id, /^[a-z][a-z0-9-]*$/);
+    for (const name of [...Object.keys(manifest.tools ?? {}), ...Object.keys(manifest.toolGroups ?? {})]) {
+      assert.ok(name === manifest.id || name.startsWith(`${manifest.id}_`), `${manifest.id}: ${name}`);
     }
 
-    for (const g of Object.values(m.toolGroups ?? {})) {
-      for (const t of g.tools) {
-        assert.ok(m.tools?.[t], `${m.id}: ${t} is in a group but not in tools`);
+    for (const group of Object.values(manifest.toolGroups ?? {})) {
+      for (const toolName of group.tools) {
+        assert.ok(manifest.tools?.[toolName], `${manifest.id}: ${toolName} is in a group but not in tools`);
       }
     }
   }
 });
 
 test('every main feature is listed in contrib/shared, so its tables reach the core', () => {
-  for (const f of mainFeatures) {
-    assert.ok(manifests.includes(f.manifest), f.manifest.id);
+  for (const feature of mainFeatures) {
+    assert.ok(manifests.includes(feature.manifest), feature.manifest.id);
   }
 });
 
@@ -71,10 +71,10 @@ test("a feature's groups are optional and leave the standard lists alone", () =>
 });
 
 test('the scratchpad: off until switched on, then tools, notes, events and cleanup', async () => {
-  const f = fakeDeps();
+  const deps = fakeDeps();
   const host = createFeatureHost(
-    mainFeatures.filter((m) => m.manifest.id === 'scratchpad'),
-    f.deps
+    mainFeatures.filter((manifest) => manifest.manifest.id === 'scratchpad'),
+    deps.deps
   );
   const call = ipcOf(host);
   const hooks = composeHooks(host.hooks);
@@ -84,29 +84,29 @@ test('the scratchpad: off until switched on, then tools, notes, events and clean
   assert.deepEqual(hooks.notes!('c1'), []);
 
   call('scratchpad', 'setEnabled', true);
-  assert.equal(f.invalidated(), 1);
+  assert.equal(deps.invalidated(), 1);
   assert.equal(hooks.notes!('side').length, 0, 'a chat that shares the note is not told');
   assert.equal(hooks.notes!('c1').length, 1);
   assert.equal(hooks.notes!('c1').length, 0, 'told once');
 
   const tools = host.tools() as unknown as Invokable[];
-  const run = (name: string, args: object) => tools.find((t) => t.name === name)!.invoke(args, { configurable: { thread_id: 'side' } });
-  assert.deepEqual(tools.map((t) => t.name).sort(), Object.keys(manifests.find((m) => m.id === 'scratchpad')!.tools!).sort());
+  const run = (name: string, args: object) => tools.find((tool) => tool.name === name)!.invoke(args, { configurable: { thread_id: 'side' } });
+  assert.deepEqual(tools.map((tool) => tool.name).sort(), Object.keys(manifests.find((manifest) => manifest.id === 'scratchpad')!.tools!).sort());
   assert.equal(await run('scratchpad_read', {}), 'ship on Friday');
   await run('scratchpad_write', { text: 'shipped' });
-  assert.deepEqual(f.sent, [{ feature: 'scratchpad', name: 'changed', payload: { threadId: 'c1', text: 'shipped' } }]);
+  assert.deepEqual(deps.sent, [{ feature: 'scratchpad', name: 'changed', payload: { threadId: 'c1', text: 'shipped' } }]);
   assert.equal(call('scratchpad', 'read', 'c1'), 'shipped');
-  assert.equal(readFileSync(join(f.dir, 'config', 'scratchpad.json'), 'utf8').includes('true'), true);
+  assert.equal(readFileSync(join(deps.dir, 'config', 'scratchpad.json'), 'utf8').includes('true'), true);
 
   assert.throws(() => call('scratchpad', 'read', '../../secrets'), /No such chat/);
   await host.threadForked('c1', 'fork');
-  assert.equal(readFileSync(join(f.dir, 'data', 'scratchpad', 'fork.json'), 'utf8').includes('shipped'), true);
+  assert.equal(readFileSync(join(deps.dir, 'data', 'scratchpad', 'fork.json'), 'utf8').includes('shipped'), true);
   await host.threadDeleted('c1');
-  assert.equal(existsSync(join(f.dir, 'data', 'scratchpad', 'c1.json')), false);
+  assert.equal(existsSync(join(deps.dir, 'data', 'scratchpad', 'c1.json')), false);
 });
 
-test('a feature that throws is skipped, and the others still run', async (t) => {
-  t.mock.method(console, 'warn', () => undefined);
+test('a feature that throws is skipped, and the others still run', async (context) => {
+  context.mock.method(console, 'warn', () => undefined);
   const seen: string[] = [];
   const boom = () => {
     throw new Error('boom');
@@ -153,14 +153,18 @@ test('two definitions of one name are refused', () => {
   assert.deepEqual(mergeUnique('Tool', { a: 1 }, { b: 2 }), { a: 1, b: 2 });
   assert.throws(() => mergeUnique('Tool group', { documents: 1 }, { documents: 2 }), /Tool group "documents" is defined twice/);
   const providers = createBuiltinProviders();
-  const settings = new Settings(mkdtempSync(join(tmpdir(), 'pengy-contrib-')), { available: () => false, encrypt: (s) => s, decrypt: (s) => s });
+  const settings = new Settings(mkdtempSync(join(tmpdir(), 'pengy-contrib-')), {
+    available: () => false,
+    encrypt: (secret) => secret,
+    decrypt: (secret) => secret
+  });
   assert.throws(() => new ProviderRegistry(settings, { providers: [...providers, providers[0]] }), /defined twice/);
 });
 
 test("features' providers and profiles take no built-in id", () => {
   const unique = (ids: string[]) => assert.equal(new Set(ids).size, ids.length, ids.join(', '));
-  unique([...createBuiltinProviders(), ...mainFeatures.flatMap((f) => f.providers?.() ?? [])].map((p) => p.meta.id));
-  unique([base, ...PROFILES, ...mainFeatures.flatMap((f) => f.profiles ?? [])].map((p) => p.id));
+  unique([...createBuiltinProviders(), ...mainFeatures.flatMap((feature) => feature.providers?.() ?? [])].map((provider) => provider.meta.id));
+  unique([base, ...PROFILES, ...mainFeatures.flatMap((feature) => feature.profiles ?? [])].map((provider) => provider.id));
 });
 
 test("a feature's hooks can tighten a chat's permission but never loosen it", () => {
@@ -179,8 +183,8 @@ test("a feature's hooks can tighten a chat's permission but never loosen it", ()
 });
 
 test('a tool that says it has a view has one, and the other way round', () => {
-  const declared = manifests.flatMap((m) => Object.entries(m.tools ?? {}).flatMap(([name, t]) => (t.view ? [name] : [])));
-  assert.deepEqual(rendererFeatures.flatMap((f) => Object.keys(f.toolViews ?? {})).sort(), declared.sort());
+  const declared = manifests.flatMap((manifest) => Object.entries(manifest.tools ?? {}).flatMap(([name, tool]) => (tool.view ? [name] : [])));
+  assert.deepEqual(rendererFeatures.flatMap((feature) => Object.keys(feature.toolViews ?? {})).sort(), declared.sort());
   for (const name of declared) {
     assert.ok(STANDALONE_TOOLS.has(name), name);
   }

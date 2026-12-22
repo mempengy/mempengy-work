@@ -13,56 +13,65 @@ const linesOf = (text: string): string[] => {
   return lines;
 };
 
+/** For huge files: the lines both sides have, counted without regard to order. */
+function sharedLineCount(oldLines: string[], newLines: string[]): number {
+  const seen = new Map<string, number>();
+  for (const line of oldLines) {
+    seen.set(line, (seen.get(line) ?? 0) + 1);
+  }
+
+  let common = 0;
+  for (const line of newLines) {
+    const count = seen.get(line) ?? 0;
+    if (count > 0) {
+      common++;
+      seen.set(line, count - 1);
+    }
+  }
+
+  return common;
+}
+
+/** The length of the longest common subsequence of the two sides. */
+function commonLineCount(oldLines: string[], newLines: string[]): number {
+  let prev = new Uint32Array(newLines.length + 1);
+  let current = new Uint32Array(newLines.length + 1);
+  for (let i = 1; i <= oldLines.length; i++) {
+    for (let j = 1; j <= newLines.length; j++) {
+      current[j] = oldLines[i - 1] === newLines[j - 1] ? prev[j - 1] + 1 : Math.max(prev[j], current[j - 1]);
+    }
+
+    [prev, current] = [current, prev];
+  }
+
+  return prev[newLines.length];
+}
+
 /** How many lines a change adds and removes, like the `+12 -3` of `git diff --stat`. Exact for ordinary files; approximate for huge ones. */
 export function lineDelta(before: string, after: string): { added: number; removed: number } {
-  let a = linesOf(before);
-  let b = linesOf(after);
+  let oldLines = linesOf(before);
+  let newLines = linesOf(after);
   let start = 0;
-  while (start < a.length && start < b.length && a[start] === b[start]) {
+  while (start < oldLines.length && start < newLines.length && oldLines[start] === newLines[start]) {
     start++;
   }
 
-  let endA = a.length;
-  let endB = b.length;
-  while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) {
-    (endA--, endB--);
+  let endA = oldLines.length;
+  let endB = newLines.length;
+  while (endA > start && endB > start && oldLines[endA - 1] === newLines[endB - 1]) {
+    endA--;
+    endB--;
   }
 
-  a = a.slice(start, endA);
-  b = b.slice(start, endB);
-  if (!a.length || !b.length) {
-    return { added: b.length, removed: a.length };
+  oldLines = oldLines.slice(start, endA);
+  newLines = newLines.slice(start, endB);
+  if (!oldLines.length || !newLines.length) {
+    return { added: newLines.length, removed: oldLines.length };
   }
 
-  if (a.length * b.length > LCS_CELLS) {
-    // Too big for an exact answer: count lines that appear on one side more often than the other.
-    const seen = new Map<string, number>();
-    for (const l of a) {
-      seen.set(l, (seen.get(l) ?? 0) + 1);
-    }
+  // Too big for an exact answer: count lines that appear on one side more often than the other.
+  const count = oldLines.length * newLines.length > LCS_CELLS ? sharedLineCount : commonLineCount;
+  const common = count(oldLines, newLines);
 
-    let common = 0;
-    for (const l of b) {
-      const n = seen.get(l) ?? 0;
-      if (n > 0) {
-        (common++, seen.set(l, n - 1));
-      }
-    }
-
-    return { added: b.length - common, removed: a.length - common };
-  }
-
-  let prev = new Uint32Array(b.length + 1);
-  let cur = new Uint32Array(b.length + 1);
-  for (let i = 1; i <= a.length; i++) {
-    for (let j = 1; j <= b.length; j++) {
-      cur[j] = a[i - 1] === b[j - 1] ? prev[j - 1] + 1 : Math.max(prev[j], cur[j - 1]);
-    }
-
-    [prev, cur] = [cur, prev];
-  }
-
-  const common = prev[b.length];
-
-  return { added: b.length - common, removed: a.length - common };
+  return { added: newLines.length - common, removed: oldLines.length - common };
 }

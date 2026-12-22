@@ -10,31 +10,31 @@ import { SandboxManager, scrubbedEnv } from '../../src/main/sandbox';
 
 /** A server that answers "hello" to whatever connects, standing in for a registry. */
 function echo() {
-  const server = createServer((s) => {
-    s.write('hello');
+  const server = createServer((socket) => {
+    socket.write('hello');
 
-    return s.end();
+    return socket.end();
   });
 
-  return new Promise<{ port: number; close: () => void }>((res) =>
-    server.listen(0, '127.0.0.1', () => res({ port: (server.address() as AddressInfo).port, close: () => server.close() }))
+  return new Promise<{ port: number; close: () => void }>((resolve) =>
+    server.listen(0, '127.0.0.1', () => resolve({ port: (server.address() as AddressInfo).port, close: () => server.close() }))
   );
 }
 
 /** Asks the proxy for a tunnel to host:port and returns the first line of its answer plus what came through. */
 function tunnel(proxyPort: number, target: string) {
   return new Promise<{ status: string; body: string }>((resolve) => {
-    const s = connect(proxyPort, '127.0.0.1', () => s.write(`CONNECT ${target} HTTP/1.1\r\nHost: ${target}\r\n\r\n`));
-    let data = '';
-    s.on('data', (d) => (data += d));
-    const done = () => resolve({ status: data.split('\r\n')[0], body: data.split('\r\n\r\n')[1] ?? '' });
-    s.on('end', () => {
+    const socket = connect(proxyPort, '127.0.0.1', () => socket.write(`CONNECT ${target} HTTP/1.1\r\nHost: ${target}\r\n\r\n`));
+    let received = '';
+    socket.on('data', (chunk) => (received += chunk));
+    const done = () => resolve({ status: received.split('\r\n')[0], body: received.split('\r\n\r\n')[1] ?? '' });
+    socket.on('end', () => {
       done();
 
-      return s.destroy();
+      return socket.destroy();
     });
-    s.on('close', done);
-    setTimeout(() => s.destroy(), 1000);
+    socket.on('close', done);
+    setTimeout(() => socket.destroy(), 1000);
   });
 }
 
@@ -55,16 +55,18 @@ test('the proxy tunnels to an allowed host and port, and refuses a host, a port 
     const ok = await tunnel(port, `127.0.0.1:${up.port}`);
     assert.match(ok.status, /200/);
     assert.equal(ok.body, 'hello');
-    assert.match((await tunnel(port, `127.0.0.1:${up.port + 1}`)).status, /403/);
-    assert.match((await tunnel(port, `example.com:${up.port}`)).status, /403/);
-    const plain = await new Promise<string>((res) => {
-      const s = connect(port, '127.0.0.1', () => s.write('GET http://127.0.0.1/ HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n'));
-      let d = '';
-      s.on('data', (x) => (d += x));
-      s.on('end', () => {
-        res(d.split('\r\n')[0]);
+    const otherPort = await tunnel(port, `127.0.0.1:${up.port + 1}`);
+    assert.match(otherPort.status, /403/);
+    const otherHost = await tunnel(port, `example.com:${up.port}`);
+    assert.match(otherHost.status, /403/);
+    const plain = await new Promise<string>((resolve) => {
+      const socket = connect(port, '127.0.0.1', () => socket.write('GET http://127.0.0.1/ HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n'));
+      let received = '';
+      socket.on('data', (chunk) => (received += chunk));
+      socket.on('end', () => {
+        resolve(received.split('\r\n')[0]);
 
-        return s.destroy();
+        return socket.destroy();
       });
     });
     assert.match(plain, /403/);
@@ -93,8 +95,8 @@ test(
   async () => {
     const up = await echo();
     const proxy = new RegistryProxy({ hosts: ['127.0.0.1'], ports: [up.port] });
-    const m = new SandboxManager({ registryProxy: proxy });
-    const port = await m.proxyReady;
+    const manager = new SandboxManager({ registryProxy: proxy });
+    const port = await manager.proxyReady;
     const ws = mkdtempSync(join(tmpdir(), 'rp-'));
     // Connect from inside the sandbox with node, directly and through the proxy tunnel.
     const script = `
@@ -106,7 +108,7 @@ test(
     try {
       // The proxy address is given to the command by hand in both runs, so the second shows the sandbox, not the missing variable, doing the blocking.
       const run = (registries: boolean) =>
-        m.execute(
+        manager.execute(
           {
             command: `${JSON.stringify(process.execPath)} probe.js`,
             cwd: ws,
@@ -116,11 +118,13 @@ test(
           ws,
           { enabled: true, network: false, registries }
         );
-      assert.equal((await run(true)).output.trim(), 'blocked,tunnel');
-      assert.match((await run(false)).output.trim(), /^blocked,(proxy-blocked|timeout)/);
+      const proxied = await run(true);
+      assert.equal(proxied.output.trim(), 'blocked,tunnel');
+      const direct = await run(false);
+      assert.match(direct.output.trim(), /^blocked,(proxy-blocked|timeout)/);
       assert.ok(port > 0);
     } finally {
-      await m.dispose();
+      await manager.dispose();
       up.close();
     }
   }

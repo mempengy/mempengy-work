@@ -13,16 +13,16 @@ import { findModel, parseModelRef } from '../../../../shared/model-ref';
 
 export const PRESETS = [32_000, 128_000, 200_000, 1_000_000];
 
-export const tokens = (n: number) => (n >= 1_000_000 ? `${+(n / 1_000_000).toFixed(1)}M` : `${Math.round(n / 1000)}k`);
+export const tokens = (count: number) => (count >= 1_000_000 ? `${+(count / 1_000_000).toFixed(1)}M` : `${Math.round(count / 1000)}k`);
 
 export function WebSearchSettings() {
-  const s = settings.value!;
-  const cur = SEARCH_PROVIDERS.find((p) => p.id === s.search.provider) ?? SEARCH_PROVIDERS[0];
+  const current = settings.value!;
+  const cur = SEARCH_PROVIDERS.find((chosen) => chosen.id === current.search.provider) ?? SEARCH_PROVIDERS[0];
   const [keyDraft, setKeyDraft] = useState('');
-  const [urlDraft, setUrlDraft] = useState(s.search.searxngUrl);
+  const [urlDraft, setUrlDraft] = useState(current.search.searxngUrl);
   const [busy, setBusy] = useState(false);
-  useEffect(() => setUrlDraft(s.search.searxngUrl), [s.search.searxngUrl]);
-  const select = (provider: SearchProviderId) => void api.settings.setSearch({ provider }).then((r) => (settings.value = r));
+  useEffect(() => setUrlDraft(current.search.searxngUrl), [current.search.searxngUrl]);
+  const select = (provider: SearchProviderId) => void api.settings.setSearch({ provider }).then((next) => (settings.value = next));
   const saveKey = async () => {
     if (!keyDraft.trim() || busy) {
       return;
@@ -54,17 +54,17 @@ export function WebSearchSettings() {
       <p class="mt-0.5 text-xs text-muted-foreground">{copy.settings.advanced.search.detail(personaName())}</p>
       <div class="mt-3 space-y-3 rounded-lg border bg-card p-3.5">
         <div class="flex flex-wrap gap-1.5">
-          {SEARCH_PROVIDERS.map((p) => (
+          {SEARCH_PROVIDERS.map((provider) => (
             <button
-              key={p.id}
+              key={provider.id}
               class={cn(
                 'h-7 rounded-md border px-2.5 text-xs transition-colors',
-                cur.id === p.id ? 'border-primary bg-primary/10 text-primary' : 'hover:bg-accent'
+                cur.id === provider.id ? 'border-primary bg-primary/10 text-primary' : 'hover:bg-accent'
               )}
-              aria-pressed={cur.id === p.id}
-              onClick={() => select(p.id)}
+              aria-pressed={cur.id === provider.id}
+              onClick={() => select(provider.id)}
             >
-              {p.label}
+              {provider.label}
             </button>
           ))}
         </div>
@@ -72,9 +72,9 @@ export function WebSearchSettings() {
         {cur.needsKey && (
           <div class="space-y-2">
             <div class="flex items-center gap-2 text-xs text-muted-foreground">
-              <Dot on={s.search.keys[cur.id]} />
-              <span>{s.search.keys[cur.id] ? copy.settings.advanced.search.keySaved : copy.settings.advanced.search.noKey}</span>
-              {s.search.keys[cur.id] && (
+              <Dot on={current.search.keys[cur.id]} />
+              <span>{current.search.keys[cur.id] ? copy.settings.advanced.search.keySaved : copy.settings.advanced.search.noKey}</span>
+              {current.search.keys[cur.id] && (
                 <Button size="sm" variant="ghost" class="ml-auto h-6 px-2 text-xs" onClick={() => void clearKey()}>
                   {copy.settings.advanced.search.removeKey}
                 </Button>
@@ -92,7 +92,7 @@ export function WebSearchSettings() {
                 onKeyDown={(e) => e.key === 'Enter' && void saveKey()}
               />
               <Button size="sm" disabled={!keyDraft.trim() || busy} onClick={() => void saveKey()}>
-                {s.search.keys[cur.id] ? copy.settings.advanced.search.replace : copy.common.save}
+                {current.search.keys[cur.id] ? copy.settings.advanced.search.replace : copy.common.save}
               </Button>
             </div>
           </div>
@@ -120,57 +120,57 @@ export function WebSearchSettings() {
 }
 
 export function Advanced() {
-  const s = settings.value!;
-  const model = s.activeModel;
-  const modelEntry = findModel(s.models, model);
+  const current = settings.value!;
+  const model = current.activeModel;
+  const modelEntry = findModel(current.models, model);
   const detectedCtx = modelEntry?.contextWindow;
-  const cur = s.contextLimits[model] ?? 0;
-  const [v, setV] = useState('');
-  useEffect(() => setV(cur ? String(cur) : ''), [model, cur]);
-  const set = (n: number) => void api.settings.setContextLimit(model, n).then((r) => (settings.value = r));
-  const setSandbox = (patch: Partial<typeof s.sandbox>) => void updateSettings({ sandbox: { ...s.sandbox, ...patch } });
+  const cur = current.contextLimits[model] ?? 0;
+  const [draft, setDraft] = useState('');
+  useEffect(() => setDraft(cur ? String(cur) : ''), [model, cur]);
+  const set = (limit: number) => void api.settings.setContextLimit(model, limit).then((next) => (settings.value = next));
+  const setSandbox = (patch: Partial<typeof current.sandbox>) => void updateSettings({ sandbox: { ...current.sandbox, ...patch } });
 
   return (
     <div class="space-y-6">
       <section>
         <h4 class="text-[13px] font-medium">{copy.settings.advanced.sandbox.title}</h4>
-        <p class="mt-0.5 text-xs text-muted-foreground">{copy.settings.advanced.sandbox.detail(s.sandboxAvailable)}</p>
+        <p class="mt-0.5 text-xs text-muted-foreground">{copy.settings.advanced.sandbox.detail(current.sandboxAvailable)}</p>
         <div class="mt-3 divide-y rounded-lg border bg-card">
           <div class="flex items-center gap-3 px-3.5 py-3">
             <div class="min-w-0 flex-1">
               <div class="text-[13px] font-medium">{copy.settings.advanced.sandbox.enable}</div>
               <div class="text-xs text-muted-foreground">
-                {s.sandboxAvailable ? copy.settings.advanced.sandbox.limited : copy.settings.advanced.sandbox.noEngine}
+                {current.sandboxAvailable ? copy.settings.advanced.sandbox.limited : copy.settings.advanced.sandbox.noEngine}
               </div>
             </div>
-            <Switch on={s.sandbox.enabled} onChange={(enabled) => setSandbox({ enabled })} label={copy.settings.advanced.sandbox.enable} />
+            <Switch on={current.sandbox.enabled} onChange={(enabled) => setSandbox({ enabled })} label={copy.settings.advanced.sandbox.enable} />
           </div>
           <div class="flex items-center gap-3 px-3.5 py-3">
             <div class="min-w-0 flex-1">
-              <div class={cn('text-[13px] font-medium', !s.sandbox.enabled && 'text-muted-foreground')}>{copy.settings.advanced.network.title}</div>
+              <div class={cn('text-[13px] font-medium', !current.sandbox.enabled && 'text-muted-foreground')}>{copy.settings.advanced.network.title}</div>
               <div class="text-xs text-muted-foreground">{copy.settings.advanced.network.detail}</div>
             </div>
             <Switch
-              on={s.sandbox.network}
+              on={current.sandbox.network}
               onChange={(network) => setSandbox({ network })}
               label={copy.settings.advanced.network.title}
-              disabled={!s.sandbox.enabled}
+              disabled={!current.sandbox.enabled}
             />
           </div>
           <div class="flex items-center gap-3 px-3.5 py-3">
             <div class="min-w-0 flex-1">
-              <div class={cn('text-[13px] font-medium', (!s.sandbox.enabled || s.sandbox.network) && 'text-muted-foreground')}>
+              <div class={cn('text-[13px] font-medium', (!current.sandbox.enabled || current.sandbox.network) && 'text-muted-foreground')}>
                 {copy.settings.advanced.registries.title}
               </div>
               <div class="text-xs text-muted-foreground">
-                {s.sandbox.network ? copy.settings.advanced.registries.notNeeded : copy.settings.advanced.registries.detail}
+                {current.sandbox.network ? copy.settings.advanced.registries.notNeeded : copy.settings.advanced.registries.detail}
               </div>
             </div>
             <Switch
-              on={s.sandbox.registries !== false}
+              on={current.sandbox.registries !== false}
               onChange={(registries) => setSandbox({ registries })}
               label={copy.settings.advanced.registries.title}
-              disabled={!s.sandbox.enabled || s.sandbox.network}
+              disabled={!current.sandbox.enabled || current.sandbox.network}
             />
           </div>
         </div>
@@ -194,17 +194,17 @@ export function Advanced() {
                 >
                   {detectedCtx ? copy.settings.advanced.context.automaticDetected(tokens(detectedCtx)) : copy.settings.advanced.context.automatic}
                 </button>
-                {PRESETS.map((n) => (
+                {PRESETS.map((preset) => (
                   <button
-                    key={n}
+                    key={preset}
                     class={cn(
                       'h-7 rounded-md border px-2.5 text-xs transition-colors',
-                      cur === n ? 'border-primary bg-primary/10 text-primary' : 'hover:bg-accent'
+                      cur === preset ? 'border-primary bg-primary/10 text-primary' : 'hover:bg-accent'
                     )}
-                    aria-pressed={cur === n}
-                    onClick={() => set(n)}
+                    aria-pressed={cur === preset}
+                    onClick={() => set(preset)}
                   >
-                    {tokens(n)}
+                    {tokens(preset)}
                   </button>
                 ))}
                 <Input
@@ -212,9 +212,9 @@ export function Advanced() {
                   inputMode="numeric"
                   placeholder={copy.settings.advanced.context.custom}
                   aria-label={copy.settings.advanced.context.customLimit}
-                  value={PRESETS.includes(cur) ? '' : v}
-                  onInput={(e) => setV((e.target as HTMLInputElement).value)}
-                  onBlur={() => v && set(Number(v.replace(/[^\d]/g, '')) || 0)}
+                  value={PRESETS.includes(cur) ? '' : draft}
+                  onInput={(e) => setDraft((e.target as HTMLInputElement).value)}
+                  onBlur={() => draft && set(Number(draft.replace(/[^\d]/g, '')) || 0)}
                   onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
                 />
               </div>

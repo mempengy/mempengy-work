@@ -13,41 +13,41 @@ import { CHANGES_THINGS } from '../../src/main/agent/plan-mode';
 const dir = () => mkdtempSync(join(tmpdir(), 'ctx-'));
 
 test('CLAUDE.md is read when there is no AGENTS.md, and AGENTS.md wins when both exist', () => {
-  const d = dir();
-  assert.equal(readProject(d)?.exists, false);
-  writeFileSync(join(d, 'CLAUDE.md'), 'use tabs');
-  assert.deepEqual([readProject(d)?.content, readProject(d)?.path.split('/').pop()], ['use tabs', 'CLAUDE.md']);
-  saveProject(d, 'use spaces'); // saving edits the file that is read, so the two never drift apart
-  assert.equal(readFileSync(join(d, 'CLAUDE.md'), 'utf8'), 'use spaces\n');
-  writeFileSync(join(d, 'AGENTS.md'), 'agents wins');
-  assert.equal(readProject(d)?.content, 'agents wins');
+  const directory = dir();
+  assert.equal(readProject(directory)?.exists, false);
+  writeFileSync(join(directory, 'CLAUDE.md'), 'use tabs');
+  assert.deepEqual([readProject(directory)?.content, readProject(directory)?.path.split('/').pop()], ['use tabs', 'CLAUDE.md']);
+  saveProject(directory, 'use spaces'); // saving edits the file that is read, so the two never drift apart
+  assert.equal(readFileSync(join(directory, 'CLAUDE.md'), 'utf8'), 'use spaces\n');
+  writeFileSync(join(directory, 'AGENTS.md'), 'agents wins');
+  assert.equal(readProject(directory)?.content, 'agents wins');
 });
 
 test('a note is added under its own heading, once, and never changes what was there', () => {
-  const d = dir();
-  appendProjectNote(d, 'Run one test with `npm test -- file`.');
-  assert.equal(readFileSync(join(d, 'AGENTS.md'), 'utf8'), `${NOTE_HEADING}\n\n- Run one test with \`npm test -- file\`.\n`);
-  appendProjectNote(d, 'Run one test with `npm test -- file`.');
-  appendProjectNote(d, 'Second\nnote   here');
-  const text = readFileSync(join(d, 'AGENTS.md'), 'utf8');
+  const directory = dir();
+  appendProjectNote(directory, 'Run one test with `npm test -- file`.');
+  assert.equal(readFileSync(join(directory, 'AGENTS.md'), 'utf8'), `${NOTE_HEADING}\n\n- Run one test with \`npm test -- file\`.\n`);
+  appendProjectNote(directory, 'Run one test with `npm test -- file`.');
+  appendProjectNote(directory, 'Second\nnote   here');
+  const text = readFileSync(join(directory, 'AGENTS.md'), 'utf8');
   assert.equal(text.match(/Run one test/g)?.length, 1);
   assert.match(text, /- Second note here\n$/);
   // The user adds sections after ours; later notes still land in ours.
-  writeFileSync(join(d, 'AGENTS.md'), `# Rules\n\nBe kind.\n\n${NOTE_HEADING}\n\n- one\n\n# Other\n\nstuff\n`);
-  appendProjectNote(d, 'two');
-  assert.equal(readFileSync(join(d, 'AGENTS.md'), 'utf8'), `# Rules\n\nBe kind.\n\n${NOTE_HEADING}\n\n- one\n- two\n\n# Other\n\nstuff\n`);
+  writeFileSync(join(directory, 'AGENTS.md'), `# Rules\n\nBe kind.\n\n${NOTE_HEADING}\n\n- one\n\n# Other\n\nstuff\n`);
+  appendProjectNote(directory, 'two');
+  assert.equal(readFileSync(join(directory, 'AGENTS.md'), 'utf8'), `# Rules\n\nBe kind.\n\n${NOTE_HEADING}\n\n- one\n- two\n\n# Other\n\nstuff\n`);
 });
 
 test('a note must be short and non-empty', () => {
-  const d = dir();
-  assert.throws(() => appendProjectNote(d, '   '), /empty/);
-  assert.throws(() => appendProjectNote(d, 'x'.repeat(401)), /400/);
+  const directory = dir();
+  assert.throws(() => appendProjectNote(directory, '   '), /empty/);
+  assert.throws(() => appendProjectNote(directory, 'x'.repeat(401)), /400/);
 });
 
 test('the note tool is for code chats only, asks first (outside auto), and is a change in plan mode', async () => {
   const tools = instructionTools();
   assert.deepEqual(
-    tools.map((t) => t.name),
+    tools.map((tool) => tool.name),
     ['propose_instructions']
   );
   assert.equal(toolsForMode('work', tools).length, 0);
@@ -56,9 +56,17 @@ test('the note tool is for code chats only, asks first (outside auto), and is a 
   assert.ok('propose_instructions' in interruptFor('edits'));
   assert.ok(!('propose_instructions' in interruptFor('auto')));
   assert.ok(CHANGES_THINGS.has('propose_instructions'));
-  const d = dir();
-  assert.match(String(await (tools[0] as any).invoke({ note: 'Use pnpm.' }, { configurable: { workspace: d } })), /Added to AGENTS.md/);
-  assert.match(readFileSync(join(d, 'AGENTS.md'), 'utf8'), /- Use pnpm\./);
+  const directory = dir();
+  assert.match(
+    String(
+      await (tools[0] as unknown as { invoke: (input: object, config: object) => Promise<unknown> }).invoke(
+        { note: 'Use pnpm.' },
+        { configurable: { workspace: directory } }
+      )
+    ),
+    /Added to AGENTS.md/
+  );
+  assert.match(readFileSync(join(directory, 'AGENTS.md'), 'utf8'), /- Use pnpm\./);
 });
 
 test('the repo map names languages, folders, notable files and tests, and stays small and stable', () => {
@@ -84,7 +92,7 @@ test('the repo map names languages, folders, notable files and tests, and stays 
 });
 
 test('the repo map of a folder that is not a git repository lists its top level', async () => {
-  const d = dir();
-  writeFileSync(join(d, 'main.py'), '');
-  assert.match(await repoMap(d), /Top level: main\.py/);
+  const directory = dir();
+  writeFileSync(join(directory, 'main.py'), '');
+  assert.match(await repoMap(directory), /Top level: main\.py/);
 });

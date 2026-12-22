@@ -108,8 +108,8 @@ const CORE_GROUPS: Record<string, ToolGroup> = {
 };
 
 /** A feature's groups are optional: they are offered only in a build of the agent that has their tools. */
-const contributed: Record<string, ToolGroup>[] = manifests.map((m) =>
-  Object.fromEntries(Object.entries(m.toolGroups ?? {}).map(([name, g]): [string, ToolGroup] => [name, { ...g, optional: true }]))
+const contributed: Record<string, ToolGroup>[] = manifests.map((manifest) =>
+  Object.fromEntries(Object.entries(manifest.toolGroups ?? {}).map(([name, group]): [string, ToolGroup] => [name, { ...group, optional: true }]))
 );
 
 export const TOOL_GROUPS: Record<string, ToolGroup> = mergeUnique('Tool group', CORE_GROUPS, ...contributed);
@@ -118,18 +118,20 @@ export const TOOL_GROUPS: Record<string, ToolGroup> = mergeUnique('Tool group', 
 export const CONTRIB_GROUPS: string[] = contributed.flatMap((groups) => Object.keys(groups));
 
 /** The groups every build of the agent has. */
-export const GROUP_NAMES = Object.keys(TOOL_GROUPS).filter((g) => !TOOL_GROUPS[g].optional);
+export const GROUP_NAMES = Object.keys(TOOL_GROUPS).filter((group) => !TOOL_GROUPS[group].optional);
 
 /** The groups a work chat starts without. Documents are what a work chat is for, so they are always there; a code chat starts without all four. */
 export const WORK_DEFERRED = ['visuals', 'office', 'browser', 'computer'];
 
-const GROUP_OF = new Map<string, string>(Object.entries(TOOL_GROUPS).flatMap(([g, v]) => v.tools.map((t) => [t, g] as [string, string])));
+const GROUP_OF = new Map<string, string>(
+  Object.entries(TOOL_GROUPS).flatMap(([group, definition]) => definition.tools.map((tool) => [tool, group] as [string, string]))
+);
 
 /** The group a tool is held back in, or undefined for a tool that is always offered. */
 export const groupOf = (tool: string): string | undefined => GROUP_OF.get(tool);
 
 /** One line per group, for the prompt. */
-export const groupIndex = (names: readonly string[] = GROUP_NAMES): string => names.map((g) => `${g} (${TOOL_GROUPS[g].summary})`).join('; ');
+export const groupIndex = (names: readonly string[] = GROUP_NAMES): string => names.map((group) => `${group} (${TOOL_GROUPS[group].summary})`).join('; ');
 
 interface CallLike {
   name?: string;
@@ -138,30 +140,24 @@ interface CallLike {
 
 /** The groups the chat has switched on: every valid group named in a `use_tools` call in its history. */
 export function loadedGroups(messages: readonly unknown[] | undefined): Set<string> {
-  const on = new Set<string>();
-  for (const m of messages ?? []) {
-    const calls = (m as { tool_calls?: CallLike[] })?.tool_calls;
-    if (!Array.isArray(calls)) {
-      continue;
-    }
+  const named = (messages ?? []).flatMap((message) => {
+    const calls = (message as { tool_calls?: CallLike[] })?.tool_calls;
 
-    for (const c of calls) {
-      if (c?.name !== 'use_tools') {
-        continue;
-      }
+    return Array.isArray(calls) ? calls.flatMap(groupsAskedFor) : [];
+  });
 
-      const groups = (c.args as { groups?: unknown } | undefined)?.groups;
-      if (Array.isArray(groups)) {
-        for (const g of groups) {
-          if (typeof g === 'string' && TOOL_GROUPS[g]) {
-            on.add(g);
-          }
-        }
-      }
-    }
+  return new Set(named);
+}
+
+/** The valid groups a `use_tools` call names. */
+function groupsAskedFor(call: CallLike | undefined): string[] {
+  if (call?.name !== 'use_tools') {
+    return [];
   }
 
-  return on;
+  const groups = (call.args as { groups?: unknown } | undefined)?.groups;
+
+  return Array.isArray(groups) ? groups.filter((group): group is string => typeof group === 'string' && !!TOOL_GROUPS[group]) : [];
 }
 
 /** `use_tools`: switches groups on. The call itself is what the chat remembers; see `loadedGroups`. */
@@ -169,14 +165,14 @@ export function toolGroupTools(names: string[] = GROUP_NAMES) {
   return [
     tool(
       async ({ groups }: { groups: string[] }): Promise<string> => {
-        const bad = groups.filter((g) => !TOOL_GROUPS[g]);
+        const bad = groups.filter((group) => !TOOL_GROUPS[group]);
         if (bad.length) {
-          return `Error: no tool group named ${bad.map((g) => `"${g}"`).join(', ')}. The groups are: ${names.join(', ')}.`;
+          return `Error: no tool group named ${bad.map((group) => `"${group}"`).join(', ')}. The groups are: ${names.join(', ')}.`;
         }
 
-        const guides = groups.map((g) => TOOL_GROUPS[g].guide).filter(Boolean);
+        const guides = groups.map((group) => TOOL_GROUPS[group].guide).filter(Boolean);
 
-        return `Now available: ${groups.map((g) => `${g}: ${TOOL_GROUPS[g].tools.join(', ')}`).join('; ')}. Use them from your next step.${guides.length ? `\n\n${guides.join('\n\n')}` : ''}`;
+        return `Now available: ${groups.map((group) => `${group}: ${TOOL_GROUPS[group].tools.join(', ')}`).join('; ')}. Use them from your next step.${guides.length ? `\n\n${guides.join('\n\n')}` : ''}`;
       },
       {
         name: 'use_tools',
@@ -198,14 +194,15 @@ const NOT_LOADED = (name: string, group: string) =>
 /** Hides the tool groups that this chat has not switched on, and refuses a call to one. */
 export function deferTools(deferred: readonly string[] = Object.keys(TOOL_GROUPS)) {
   const starts = new Set(deferred);
-  const hiddenFor = (loaded: Set<string>): Set<string> => new Set([...GROUP_OF].filter(([, g]) => starts.has(g) && !loaded.has(g)).map(([t]) => t));
+  const hiddenFor = (loaded: Set<string>): Set<string> =>
+    new Set([...GROUP_OF].filter(([, group]) => starts.has(group) && !loaded.has(group)).map(([tool]) => tool));
 
   return createMiddleware({
     name: 'deferTools',
     wrapModelCall: (request, handler) => {
       const hidden = hiddenFor(loadedGroups(request.messages as unknown[]));
 
-      return handler({ ...request, tools: request.tools.filter((t) => !hidden.has((t as { name?: string }).name ?? '')) });
+      return handler({ ...request, tools: request.tools.filter((tool) => !hidden.has((tool as { name?: string }).name ?? '')) });
     },
     wrapToolCall: (request, handler) => {
       const name = request.toolCall.name;

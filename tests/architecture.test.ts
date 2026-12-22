@@ -7,19 +7,23 @@ import { dirname, join, relative } from 'node:path';
 
 const root = join(import.meta.dirname, '..');
 const files = (dir: string): string[] =>
-  readdirSync(join(root, dir)).flatMap((n) => {
-    const p = join(dir, n);
+  readdirSync(join(root, dir)).flatMap((entry) => {
+    const entryPath = join(dir, entry);
 
-    return statSync(join(root, p)).isDirectory() ? files(p) : /\.tsx?$/.test(n) ? [p] : [];
+    if (statSync(join(root, entryPath)).isDirectory()) {
+      return files(entryPath);
+    }
+
+    return /\.tsx?$/.test(entry) ? [entryPath] : [];
   });
-const importsOf = (f: string) => [...readFileSync(join(root, f), 'utf8').matchAll(/(?:from|import\()\s*['"]([^'"]+)['"]/g)].map((m) => m[1]);
-const offenders = (list: string[], bad: (spec: string) => boolean) => list.filter((f) => importsOf(f).some(bad)).map((f) => relative('.', f));
+const importsOf = (file: string) => [...readFileSync(join(root, file), 'utf8').matchAll(/(?:from|import\()\s*['"]([^'"]+)['"]/g)].map((match) => match[1]);
+const offenders = (list: string[], bad: (spec: string) => boolean) => list.filter((file) => importsOf(file).some(bad)).map((file) => relative('.', file));
 
 test('the run coordinator and the agent do not import the huddle: it joins through RunHooks', () => {
   const core = ['src/main/runs.ts', ...files('src/main/agent')];
   // shared/huddle (constants and types) is fine: only the main-process huddle folder is off limits.
   assert.deepEqual(
-    offenders(core, (s) => /^\.\.?\/(\.\.\/)*huddle\//.test(s)),
+    offenders(core, (source) => /^\.\.?\/(\.\.\/)*huddle\//.test(source)),
     []
   );
 });
@@ -27,19 +31,19 @@ test('the run coordinator and the agent do not import the huddle: it joins throu
 // The Jobs tab lists sub-agents and workers, so it shows their sections.
 test('only the tab maps of the right pane import the features that add tabs', () => {
   const pane = [...files('src/renderer/src/components/rightpane'), 'src/renderer/src/components/RightPane.tsx'].filter(
-    (f) => !/(tab-labels\.ts|TabBody\.tsx|JobsTab\.tsx)$/.test(f)
+    (file) => !/(tab-labels\.ts|TabBody\.tsx|JobsTab\.tsx)$/.test(file)
   );
   assert.deepEqual(
-    offenders(pane, (s) => /^@\/(huddle|side-chats|subagents)\//.test(s) || /\/(huddle|side-chats|subagents)\//.test(s)),
+    offenders(pane, (source) => /^@\/(huddle|side-chats|subagents)\//.test(source) || /\/(huddle|side-chats|subagents)\//.test(source)),
     []
   );
 });
 
 test('huddle code lives in huddle folders, not loose beside unrelated files', () => {
-  const loose = ['src/main', 'src/shared', 'src/renderer/src'].flatMap((d) =>
-    readdirSync(join(root, d))
-      .filter((n) => /^(huddle|hat)[-.]/.test(n))
-      .map((n) => join(d, n))
+  const loose = ['src/main', 'src/shared', 'src/renderer/src'].flatMap((entry) =>
+    readdirSync(join(root, entry))
+      .filter((entry) => /^(huddle|hat)[-.]/.test(entry))
+      .map((directoryName) => join(entry, directoryName))
   );
   assert.deepEqual(loose, []);
 });
@@ -49,18 +53,18 @@ test('huddle code lives in huddle folders, not loose beside unrelated files', ()
 /** The three files the core may import: each lists the features for one side. */
 const SEAMS = ['contrib/main', 'contrib/renderer', 'contrib/shared'];
 const features = readdirSync(join(root, 'contrib'), { withFileTypes: true })
-  .filter((d) => d.isDirectory())
-  .map((d) => d.name);
+  .filter((directory) => directory.isDirectory())
+  .map((entry) => entry.name);
 /** Where a relative import lands, from the repository root; a package or `@/` alias stays as written. */
 const target = (file: string, spec: string) => (spec.startsWith('.') ? join(dirname(file), spec) : spec.replace(/^@\//, 'src/renderer/src/'));
 const reaches = (list: string[], bad: (file: string, to: string) => boolean) =>
-  list.flatMap((f) =>
-    importsOf(f)
-      .map((s) => target(f, s))
-      .filter((to) => bad(f, to))
-      .map((to) => `${f}: ${to}`)
+  list.flatMap((file) =>
+    importsOf(file)
+      .map((source) => target(file, source))
+      .filter((to) => bad(file, to))
+      .map((to) => `${file}: ${to}`)
   );
-const featureOf = (path: string) => features.find((n) => path === `contrib/${n}` || path.startsWith(`contrib/${n}/`));
+const featureOf = (path: string) => features.find((feature) => path === `contrib/${feature}` || path.startsWith(`contrib/${feature}/`));
 
 test('the core reaches contrib only through its three registry files', () => {
   assert.deepEqual(
@@ -70,9 +74,9 @@ test('the core reaches contrib only through its three registry files', () => {
 });
 
 test('a contrib feature does not import another one, or the registries', () => {
-  const own = features.flatMap((n) => files(`contrib/${n}`));
+  const own = features.flatMap((feature) => files(`contrib/${feature}`));
   assert.deepEqual(
-    reaches(own, (f, to) => to.startsWith('contrib/') && featureOf(to) !== featureOf(f)),
+    reaches(own, (importer, to) => to.startsWith('contrib/') && featureOf(to) !== featureOf(importer)),
     []
   );
 });
@@ -84,7 +88,7 @@ test('each side of a contrib feature stays on its side', () => {
     'shared.ts': /^(src\/(main|renderer)|contrib\/[^/]+\/(main|renderer)$)/
   };
   for (const [name, bad] of Object.entries(sides)) {
-    const entry = features.map((n) => join('contrib', n, name)).filter((f) => files(dirname(f)).includes(f));
+    const entry = features.map((feature) => join('contrib', feature, name)).filter((file) => files(dirname(file)).includes(file));
     assert.deepEqual(
       reaches(entry, (_, to) => bad.test(to)),
       [],
@@ -92,7 +96,7 @@ test('each side of a contrib feature stays on its side', () => {
     );
   }
 
-  const views = features.flatMap((n) => files(`contrib/${n}`)).filter((f) => f.endsWith('.tsx'));
+  const views = features.flatMap((feature) => files(`contrib/${feature}`)).filter((file) => file.endsWith('.tsx'));
   assert.deepEqual(
     reaches(views, (_, to) => to.startsWith('src/main')),
     []
@@ -100,7 +104,7 @@ test('each side of a contrib feature stays on its side', () => {
 });
 
 test('the registries hold nothing but features', () => {
-  const registries = SEAMS.map((s) => `${s}.ts`);
+  const registries = SEAMS.map((seam) => `${seam}.ts`);
   assert.deepEqual(
     reaches(
       registries,
@@ -131,10 +135,10 @@ const OPEN_TO_CONTRIB = [
 ];
 
 test('a contrib feature imports only the core modules that are open to it', () => {
-  const open = (to: string) => OPEN_TO_CONTRIB.some((m) => (m.endsWith('/') ? to.startsWith(m) : to === m));
+  const open = (to: string) => OPEN_TO_CONTRIB.some((openPath) => (openPath.endsWith('/') ? to.startsWith(openPath) : to === openPath));
   assert.deepEqual(
     reaches(
-      features.flatMap((n) => files(`contrib/${n}`)),
+      features.flatMap((feature) => files(`contrib/${feature}`)),
       (_, to) => to.startsWith('src/') && !open(to)
     ),
     []
@@ -142,46 +146,49 @@ test('a contrib feature imports only the core modules that are open to it', () =
 });
 
 test('every half of a feature is listed in its registry', () => {
-  const missing = features.flatMap((n) =>
+  const missing = features.flatMap((feature) =>
     ['main', 'renderer', 'shared']
-      .filter((side) => files(`contrib/${n}`).includes(join('contrib', n, `${side}.ts`)) && !importsOf(`contrib/${side}.ts`).includes(`./${n}/${side}`))
-      .map((side) => `contrib/${n}/${side}.ts is not listed in contrib/${side}.ts`)
+      .filter(
+        (side) =>
+          files(`contrib/${feature}`).includes(join('contrib', feature, `${side}.ts`)) && !importsOf(`contrib/${side}.ts`).includes(`./${feature}/${side}`)
+      )
+      .map((side) => `contrib/${feature}/${side}.ts is not listed in contrib/${side}.ts`)
   );
   assert.deepEqual(missing, []);
 });
 
 test('a capitalized file exports the component it is named after', () => {
-  const misnamed = [...files('src/renderer'), ...files('contrib')].filter((f) => {
-    const name = f.match(/([A-Z]\w*)\.tsx$/)?.[1];
+  const misnamed = [...files('src/renderer'), ...files('contrib')].filter((file) => {
+    const name = file.match(/([A-Z]\w*)\.tsx$/)?.[1];
 
-    return name && !new RegExp(`^export (default )?(function|const) ${name}\\b`, 'm').test(readFileSync(join(root, f), 'utf8'));
+    return name && !new RegExp(`^export (default )?(function|const) ${name}\\b`, 'm').test(readFileSync(join(root, file), 'utf8'));
   });
   assert.deepEqual(misnamed, []);
 });
 
 test('the window state files do not import each other in a circle', () => {
   const state = files('src/renderer/src/state');
-  const next = (f: string) =>
-    importsOf(f)
+  const next = (file: string) =>
+    importsOf(file)
       .filter((i) => i.startsWith('./'))
       .map((i) => join('src/renderer/src/state', `${i.slice(2)}.ts`));
   const circles: string[] = [];
-  const walk = (f: string, path: string[]) => {
-    if (path.includes(f)) {
-      return void circles.push([...path, f].join(' -> '));
+  const walk = (file: string, path: string[]) => {
+    if (path.includes(file)) {
+      return void circles.push([...path, file].join(' -> '));
     }
 
-    for (const n of next(f)) {
-      walk(n, [...path, f]);
+    for (const nextFile of next(file)) {
+      walk(nextFile, [...path, file]);
     }
   };
 
-  for (const f of state) {
-    walk(f, []);
+  for (const file of state) {
+    walk(file, []);
   }
 
   assert.ok(
-    state.some((f) => next(f).length > 1),
+    state.some((file) => next(file).length > 1),
     'the imports were found'
   );
   assert.deepEqual(circles, []);
@@ -189,11 +196,11 @@ test('the window state files do not import each other in a circle', () => {
 
 test('what main tells the windows goes through the typed push helper, and only the preload listens', () => {
   const sends = files('src/main').filter(
-    (f) => f !== join('src/main', 'push.ts') && /\b(webContents|wc|contents)\??\.send\(/.test(readFileSync(join(root, f), 'utf8'))
+    (file) => file !== join('src/main', 'push.ts') && /\b(webContents|wc|contents)\??\.send\(/.test(readFileSync(join(root, file), 'utf8'))
   );
   assert.deepEqual(sends, []);
   const listens = [...files('src'), ...files('contrib')].filter(
-    (f) => f !== join('src/preload', 'index.ts') && /ipcRenderer/.test(readFileSync(join(root, f), 'utf8'))
+    (file) => file !== join('src/preload', 'index.ts') && /ipcRenderer/.test(readFileSync(join(root, file), 'utf8'))
   );
   assert.deepEqual(listens, []);
 });

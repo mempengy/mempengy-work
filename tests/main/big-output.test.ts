@@ -9,6 +9,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AgentService } from '../../src/main/agent/service';
+import type { ChatResult } from '@langchain/core/outputs';
 
 /** Asks for the `big` tool once, then answers; keeps the messages each call was given. */
 class Probe extends BaseChatModel {
@@ -18,10 +19,10 @@ class Probe extends BaseChatModel {
   }
 
   bindTools() {
-    return this as any;
+    return this;
   }
 
-  async _generate(): Promise<any> {
+  async _generate(): Promise<ChatResult> {
     return { generations: [] };
   }
 
@@ -35,16 +36,16 @@ class Probe extends BaseChatModel {
   }
 }
 
-const lines = (n: number) => Array.from({ length: n }, (_, i) => `src/file${i}.ts:${i}:const value${i} = compute(${i})`).join('\n');
+const lines = (count: number) => Array.from({ length: count }, (_, i) => `src/file${i}.ts:${i}:const value${i} = compute(${i})`).join('\n');
 
 test('a very large tool result reaches the model as a short preview with a pointer to the rest, not whole', async () => {
   const model = new Probe({});
   const big = tool(async () => lines(40_000), { name: 'big', description: 'returns a lot', schema: z.object({}) });
   const spill = mkdtempSync(join(tmpdir(), 'spill-'));
-  const svc = new AgentService({ resolveModel: () => model as any, tools: () => [big], spillDir: spill });
-  await svc.send({ threadId: 'T', workspace: mkdtempSync(join(tmpdir(), 'ws-')), model: 'x', permission: 'auto', mode: 'code' } as any, 'go', () => {});
+  const svc = new AgentService({ resolveModel: () => model, tools: () => [big], spillDir: spill });
+  await svc.send({ threadId: 'T', workspace: mkdtempSync(join(tmpdir(), 'ws-')), model: 'x', permission: 'auto', mode: 'code' }, 'go', () => {});
   const second = model.seen[1];
-  const result = second.find((m) => m.getType() === 'tool');
+  const result = second.find((message) => message.getType() === 'tool');
   assert.ok(result, 'the model was given the tool result');
   const text = typeof result!.content === 'string' ? result!.content : JSON.stringify(result!.content);
   const full = lines(40_000).length;

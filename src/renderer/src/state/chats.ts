@@ -29,56 +29,76 @@ export async function setThreadPermission(id: string, permission: PermissionMode
   await refreshThreads();
 }
 
+/** The code project for a newly picked folder: the one that has it, else a new one. */
+async function projectForFolder(folder: string, wid: string | null | undefined) {
+  const existing = workspaceTree.value.projects.find((project) => project.mode === 'code' && project.folderPath === folder && project.workspaceId === wid);
+  if (existing || !wid) {
+    return existing;
+  }
+
+  return createProject(wid, folder.split(/[\\/]/).filter(Boolean).pop() ?? copy.dialogs.search.project, '', folder, 'code');
+}
+
+/** Puts the new chat in the project of the picked folder. Deletes the chat and returns null when that cannot be done. */
+async function attachToFolder(created: ThreadRow, folder: string, wid: string | null | undefined): Promise<string | null> {
+  const discard = async () => {
+    await guarded(api.threads.delete(created.id));
+    await refreshThreads();
+
+    return null;
+  };
+
+  const project = await projectForFolder(folder, wid);
+  if (!project || project.mode !== 'code' || project.folderPath !== folder) {
+    if (project) {
+      notice.value = copy.dialogs.project.notCode;
+    }
+
+    return discard();
+  }
+
+  if (created.projectId !== project.id) {
+    await moveThread(created.id, project.id);
+    await refreshThreads();
+    if (!threads.value.some((thread) => thread.id === created.id && thread.projectId === project.id)) {
+      return discard();
+    }
+  }
+
+  return project.id;
+}
+
+/** Turns on the modes picked before the chat existed. */
+async function applyDraftModes(id: string) {
+  if (draftPlan.value) {
+    draftPlan.value = false;
+    await guarded(api.threads.setPlan(id, true));
+  }
+
+  if (draftHuddle.value) {
+    draftHuddle.value = false;
+    await guarded(api.threads.setHuddleMode(id, true));
+  }
+}
+
 export async function materializeDraftThread(): Promise<ThreadRow | null> {
   const pendingFolder = draftFolderPath.value;
   const pid = pendingFolder ? null : draftProjectId.value;
   const wid = pid ? (projectById(pid)?.workspaceId ?? activeWorkspaceId.value) : activeWorkspaceId.value;
   // Create the chat first. A newly selected folder becomes a project only after this succeeds.
-  const t = await api.threads.create(undefined, pid, wid, appMode.value, !!pendingFolder);
+  const created = await api.threads.create(undefined, pid, wid, appMode.value, !!pendingFolder);
   let projectId = pid;
   if (pendingFolder) {
-    const project =
-      workspaceTree.value.projects.find((p) => p.mode === 'code' && p.folderPath === pendingFolder && p.workspaceId === wid) ??
-      (wid
-        ? await createProject(wid, pendingFolder.split(/[\\/]/).filter(Boolean).pop() ?? copy.dialogs.search.project, '', pendingFolder, 'code')
-        : undefined);
-    if (!project || project.mode !== 'code' || project.folderPath !== pendingFolder) {
-      if (project) {
-        notice.value = copy.dialogs.project.notCode;
-      }
-
-      await guarded(api.threads.delete(t.id));
-      await refreshThreads();
-
+    projectId = await attachToFolder(created, pendingFolder, wid);
+    if (!projectId) {
       return null;
     }
-
-    projectId = project.id;
-    if (t.projectId !== project.id) {
-      await moveThread(t.id, project.id);
-      await refreshThreads();
-      if (!threads.value.some((thread) => thread.id === t.id && thread.projectId === project.id)) {
-        await guarded(api.threads.delete(t.id));
-        await refreshThreads();
-
-        return null;
-      }
-    }
   }
 
-  if (draftPlan.value) {
-    draftPlan.value = false;
-    await guarded(api.threads.setPlan(t.id, true));
-  }
-
-  if (draftHuddle.value) {
-    draftHuddle.value = false;
-    await guarded(api.threads.setHuddleMode(t.id, true));
-  }
-
+  await applyDraftModes(created.id);
   await refreshThreads();
-  setActiveThread(t.id);
-  replaceNav({ kind: 'thread', threadId: t.id, mode: appMode.value });
+  setActiveThread(created.id);
+  replaceNav({ kind: 'thread', threadId: created.id, mode: appMode.value });
   setDraftText('');
   // Not setDraftProject(null): that would re-activate a project, but the new chat already carries its own.
   draftProjectId.value = null;
@@ -87,7 +107,7 @@ export async function materializeDraftThread(): Promise<ThreadRow | null> {
   store.set('pengy.draftFolderPath', null);
   await setOpenProject(projectId);
 
-  return { ...t, projectId };
+  return { ...created, projectId };
 }
 
 export async function moveThread(id: string, projectId: string | null) {
@@ -104,7 +124,7 @@ export async function renameThread(id: string, title: string) {
     return;
   }
 
-  const cur = threads.value.find((t) => t.id === id);
+  const cur = threads.value.find((thread) => thread.id === id);
   if (cur && cur.title === name) {
     return;
   }
@@ -130,7 +150,7 @@ export async function addCodeProjectFromFolder() {
     return;
   }
 
-  const existing = workspaceTree.value.projects.find((p) => p.mode === 'code' && p.folderPath === folder && p.workspaceId === wid);
+  const existing = workspaceTree.value.projects.find((project) => project.mode === 'code' && project.folderPath === folder && project.workspaceId === wid);
   if (existing) {
     if (activeId.value === null) {
       await setDraftProject(existing.id);

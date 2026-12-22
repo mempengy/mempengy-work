@@ -27,9 +27,9 @@ export function contextLimit(model: string, overrides: Record<string, number> = 
   }
 
   const { provider, id: name } = parseModelRef(model);
-  for (const [re, n] of FAMILIES) {
+  for (const [re, limit] of FAMILIES) {
     if (re.test(name)) {
-      return provider === 'ollama' ? Math.min(n, OLLAMA_LIMIT) : n;
+      return provider === 'ollama' ? Math.min(limit, OLLAMA_LIMIT) : limit;
     }
   }
 

@@ -13,6 +13,6 @@ export class ProjectBackend extends CompositeBackend {
 
     const routes = new Set(this.routePrefixes);
 
-    return { ...out, files: out.files.filter((f) => !routes.has(f.path.endsWith('/') ? f.path : `${f.path}/`)) };
+    return { ...out, files: out.files.filter((file) => !routes.has(file.path.endsWith('/') ? file.path : `${file.path}/`)) };
   }
 }

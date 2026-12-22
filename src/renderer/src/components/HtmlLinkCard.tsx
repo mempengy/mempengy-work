@@ -10,7 +10,7 @@ import { copy } from '../../../themes/active';
 /** Clickable preview card for a `kind: 'html'` sandboxed visual mockup artifact. */
 export function HtmlLinkCard({ htmlId, title: fallbackTitle, className }: { htmlId: number; title?: string; className?: string }) {
   const tid = activeId.value;
-  const item = docList.value.find((d) => d.id === htmlId && d.kind === 'html');
+  const item = docList.value.find((candidate) => candidate.id === htmlId && candidate.kind === 'html');
   const title = item?.title || fallbackTitle || copy.editor.card.canvasNumber(htmlId || '?');
   const missing = !item && docList.value.length > 0;
 

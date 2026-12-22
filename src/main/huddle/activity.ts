@@ -16,70 +16,86 @@ export interface ActivityDeps {
 /** What each member is doing now, as its latest tool call says: editing, waiting, thinking. */
 export class MemberActivity {
   private doing = new Map<string, string>();
-  constructor(private d: ActivityDeps) {}
+  constructor(private deps: ActivityDeps) {}
 
   get(threadId: string): string {
     return this.doing.get(threadId) ?? '';
   }
 
   /** Reads a member's run events and updates what it is doing, telling the window when that changes. */
-  onEvent(m: MemberRow, ev: AgentEvent) {
-    const threadId = m.threadId;
+  onEvent(member: MemberRow, ev: AgentEvent) {
     if (ev.type === 'huddle_draft' && !ev.from) {
-      // The member is writing a message: show it on the floor as it grows, and say so under its avatar.
-      const huddle = this.d.huddles.get(m.huddleId);
-      if (!huddle) {
-        return;
-      }
-
-      const name = this.d.nameOf(memberActor(threadId));
-      this.d.emit?.(huddle.threadId, { ...ev, from: memberActor(threadId), name });
-      const doing = ev.to ? `asking ${ev.to}` : 'writing a post';
-      if (this.doing.get(threadId) !== doing) {
-        this.doing.set(threadId, doing);
-        this.d.publish(m.huddleId);
-      }
+      this.onDraft(member, ev);
     } else if (ev.type === 'run_end') {
-      this.doing.delete(threadId);
-      const huddle = this.d.huddles.get(m.huddleId);
-      if (huddle) {
-        this.d.emit?.(huddle.threadId, { type: 'huddle_draft', from: memberActor(threadId), name: m.name, text: '', done: true });
-      }
-
-      this.d.publish(m.huddleId);
+      this.onRunEnd(member);
     } else if (ev.type === 'tool_start') {
-      const args = (ev.call.args ?? {}) as Record<string, unknown>;
-      const name = ev.call.name;
-      let doing = 'thinking';
-      if (categoryOf(name) === 'artifact') {
-        const title = this.titleOf(m.huddleId, Number(args.artifact_id));
-        doing = /^artifact_(read|list|lint|comments)/.test(name) ? `reading "${title ?? 'the documents'}"` : `editing "${title ?? 'a document'}"`;
-      } else if (name === 'huddle_ask') {
-        doing = `waiting on ${String(args.member ?? 'a member')}`;
-      }
-
-      this.doing.set(threadId, doing);
-      this.d.publish(m.huddleId);
+      this.show(member, this.doingFor(member.huddleId, ev.call));
     } else if (ev.type === 'tool_end') {
       // The call is over: whatever the member does next, it is not still doing this. A status that outlives its call says "reading" while the log shows nothing.
-      if (this.doing.get(threadId) !== 'thinking') {
-        this.doing.set(threadId, 'thinking');
-        this.d.publish(m.huddleId);
-      }
+      this.showIfNew(member, 'thinking');
     } else if (ev.type === 'tool_draft') {
       // The call is still being written, and a long one takes minutes: say so under the avatar until it starts.
-      const title = categoryOf(ev.name) === 'artifact' && ev.artifactId !== undefined ? this.titleOf(m.huddleId, ev.artifactId) : undefined;
-      const doing = categoryOf(ev.name) === 'artifact' ? `writing ${title ? `"${title}"` : 'a document'}` : `writing a ${ev.name.replace(/_/g, ' ')} call`;
-      if (this.doing.get(threadId) !== doing) {
-        this.doing.set(threadId, doing);
-        this.d.publish(m.huddleId);
-      }
+      this.showIfNew(member, this.writingFor(member.huddleId, ev));
     }
   }
 
-  private titleOf(huddleId: string, artifactId: number): string | undefined {
-    const parent = this.d.huddles.get(huddleId)?.threadId;
+  private show(member: MemberRow, doing: string) {
+    this.doing.set(member.threadId, doing);
+    this.deps.publish(member.huddleId);
+  }
 
-    return parent ? this.d.artifacts.list(parent).find((a) => a.id === artifactId)?.title : undefined;
+  private showIfNew(member: MemberRow, doing: string) {
+    if (this.doing.get(member.threadId) !== doing) {
+      this.show(member, doing);
+    }
+  }
+
+  /** The member is writing a message: show it on the floor as it grows, and say so under its avatar. */
+  private onDraft(member: MemberRow, ev: Extract<AgentEvent, { type: 'huddle_draft' }>) {
+    const huddle = this.deps.huddles.get(member.huddleId);
+    if (!huddle) {
+      return;
+    }
+
+    const name = this.deps.nameOf(memberActor(member.threadId));
+    this.deps.emit?.(huddle.threadId, { ...ev, from: memberActor(member.threadId), name });
+    this.showIfNew(member, ev.to ? `asking ${ev.to}` : 'writing a post');
+  }
+
+  private onRunEnd(member: MemberRow) {
+    this.doing.delete(member.threadId);
+    const huddle = this.deps.huddles.get(member.huddleId);
+    if (huddle) {
+      this.deps.emit?.(huddle.threadId, { type: 'huddle_draft', from: memberActor(member.threadId), name: member.name, text: '', done: true });
+    }
+
+    this.deps.publish(member.huddleId);
+  }
+
+  private doingFor(huddleId: string, call: Extract<AgentEvent, { type: 'tool_start' }>['call']): string {
+    const args = (call.args ?? {}) as Record<string, unknown>;
+    if (categoryOf(call.name) === 'artifact') {
+      const title = this.titleOf(huddleId, Number(args.artifact_id));
+
+      return /^artifact_(read|list|lint|comments)/.test(call.name) ? `reading "${title ?? 'the documents'}"` : `editing "${title ?? 'a document'}"`;
+    }
+
+    return call.name === 'huddle_ask' ? `waiting on ${String(args.member ?? 'a member')}` : 'thinking';
+  }
+
+  private writingFor(huddleId: string, ev: Extract<AgentEvent, { type: 'tool_draft' }>): string {
+    if (categoryOf(ev.name) !== 'artifact') {
+      return `writing a ${ev.name.replace(/_/g, ' ')} call`;
+    }
+
+    const title = ev.artifactId !== undefined ? this.titleOf(huddleId, ev.artifactId) : undefined;
+
+    return `writing ${title ? `"${title}"` : 'a document'}`;
+  }
+
+  private titleOf(huddleId: string, artifactId: number): string | undefined {
+    const parent = this.deps.huddles.get(huddleId)?.threadId;
+
+    return parent ? this.deps.artifacts.list(parent).find((artifact) => artifact.id === artifactId)?.title : undefined;
   }
 }

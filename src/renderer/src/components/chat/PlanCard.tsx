@@ -7,9 +7,37 @@ import { useCanAnimate, useEnter } from './enter';
 import { Badge } from '../ui/badge';
 import { copy } from '../../../../themes/active';
 
+function barClass(isHalted: boolean, isAllDone: boolean): string {
+  if (isHalted) {
+    return 'bg-muted-foreground/40';
+  }
+
+  return isAllDone ? 'bg-success' : 'bg-primary';
+}
+
+function todoIcon(status: string, isLive: boolean, shouldAnimate: boolean) {
+  if (status === 'completed') {
+    return <AnimatedCheck animate={shouldAnimate} class="text-success" />;
+  }
+
+  if (status !== 'in_progress') {
+    return <Circle size={14} class="text-muted-foreground/50" />;
+  }
+
+  return isLive ? <Loader2 size={14} class="animate-spin text-primary" /> : <CircleDot size={14} class="text-muted-foreground" />;
+}
+
+function todoTextClass(status: string, isLive: boolean): string {
+  if (status === 'in_progress' && isLive) {
+    return 'font-medium text-foreground';
+  }
+
+  return status === 'completed' ? 'text-muted-foreground/65' : 'text-muted-foreground';
+}
+
 /** `live`: the agent is still working on this plan. Otherwise nothing animates, and if the run was stopped the plan says so. */
 export function PlanCard({ b, live, stopped }: { b: Extract<Block, { kind: 'plan' }>; live: boolean; stopped: boolean }) {
-  const done = b.todos.filter((t) => t.status === 'completed').length;
+  const done = b.todos.filter((todo) => todo.status === 'completed').length;
   const allDone = b.todos.length > 0 && done === b.todos.length;
   const halted = !live && done < b.todos.length;
   const [open, setOpen] = useState(!allDone || live);
@@ -24,7 +52,7 @@ export function PlanCard({ b, live, stopped }: { b: Extract<Block, { kind: 'plan
 
   return (
     <div class={cn(useEnter(b.id), 'rounded-lg border bg-card p-3.5 shadow-card')}>
-      <button type="button" onClick={() => setOpen((o) => !o)} class="flex w-full items-center gap-2 text-left">
+      <button type="button" onClick={() => setOpen((isOpen) => !isOpen)} class="flex w-full items-center gap-2 text-left">
         <ListChecks size={14} class={cn('shrink-0', allDone ? 'text-success' : 'text-primary')} />
         <span class="font-medium">{copy.chat.plan.title}</span>
         <span class="text-xs tabular-nums text-muted-foreground">{copy.chat.plan.progress(done, b.todos.length)}</span>
@@ -33,7 +61,7 @@ export function PlanCard({ b, live, stopped }: { b: Extract<Block, { kind: 'plan
           <div
             class={cn(
               'relative h-full overflow-hidden rounded-full transition-[width,background-color] duration-700 ease-[var(--ease)]',
-              halted ? 'bg-muted-foreground/40' : allDone ? 'bg-success' : 'bg-primary'
+              barClass(halted, allDone)
             )}
             style={{ width: `${Math.max(4, (done / Math.max(1, b.todos.length)) * 100)}%` }}
           >
@@ -49,33 +77,11 @@ export function PlanCard({ b, live, stopped }: { b: Extract<Block, { kind: 'plan
       </button>
       <Collapse open={open}>
         <ul class="space-y-1.5 pt-2.5">
-          {b.todos.map((t, i) => (
+          {b.todos.map((todo, i) => (
             <li key={i} class="flex items-center gap-2">
-              <span class="grid size-[14px] place-items-center">
-                {t.status === 'completed' ? (
-                  <AnimatedCheck animate={live && canAnimate} class="text-success" />
-                ) : t.status === 'in_progress' ? (
-                  live ? (
-                    <Loader2 size={14} class="animate-spin text-primary" />
-                  ) : (
-                    <CircleDot size={14} class="text-muted-foreground" />
-                  )
-                ) : (
-                  <Circle size={14} class="text-muted-foreground/50" />
-                )}
-              </span>
-              <span
-                class={cn(
-                  'strike transition-colors',
-                  t.status === 'in_progress' && live
-                    ? 'font-medium text-foreground'
-                    : t.status === 'completed'
-                      ? 'text-muted-foreground/65'
-                      : 'text-muted-foreground'
-                )}
-                data-done={t.status === 'completed'}
-              >
-                {t.content}
+              <span class="grid size-[14px] place-items-center">{todoIcon(todo.status, live, live && canAnimate)}</span>
+              <span class={cn('strike transition-colors', todoTextClass(todo.status, live))} data-done={todo.status === 'completed'}>
+                {todo.content}
               </span>
             </li>
           ))}

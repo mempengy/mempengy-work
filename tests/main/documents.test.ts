@@ -4,7 +4,7 @@ import JSZip from 'jszip';
 import { extractText } from '../../src/main/agent/office/documents';
 import { partialString } from '../../src/shared/partial';
 
-const slideXml = (...paras: string[]) => `<p:sld>${paras.map((t) => `<a:p><a:r><a:t>${t}</a:t></a:r></a:p>`).join('')}</p:sld>`;
+const slideXml = (...paras: string[]) => `<p:sld>${paras.map((paragraph) => `<a:p><a:r><a:t>${paragraph}</a:t></a:r></a:p>`).join('')}</p:sld>`;
 
 async function deck(files: Record<string, string>): Promise<Buffer> {
   const zip = new JSZip();

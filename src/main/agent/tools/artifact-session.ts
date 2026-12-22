@@ -1,0 +1,124 @@
+import type { ArtifactStore } from '../../artifacts';
+import type { ArtifactKind } from '../../../shared/ipc';
+import type { Actor } from '../../../shared/actor';
+import type { CommentStore } from '../../comments';
+import type { ClaimStore } from '../../claims';
+import { blankDoc } from '../../../shared/blank-doc';
+import { docLinkMarker } from '../../../shared/doc-link';
+import { flowLinkMarker } from '../../../shared/flow';
+import { a2uiLinkMarker } from '../../../shared/a2ui';
+import { htmlLinkMarker } from '../../../shared/html';
+import { threadOf, type ToolConfig } from './tool-helpers';
+import { formatFindings, lintDoc } from '../office/doc-lint';
+
+export interface ClaimAccess {
+  store: ClaimStore;
+  huddleOn: (threadId: string) => boolean;
+  /** The window hears of a claim change in this chat. */ changed: (threadId: string) => void;
+}
+
+export function linkMarkerFor(artifact: { id: number; title: string; kind: ArtifactKind }): string {
+  if (artifact.kind === 'flow') {
+    return flowLinkMarker(artifact.id, artifact.title);
+  }
+
+  if (artifact.kind === 'a2ui') {
+    return a2uiLinkMarker(artifact.id, artifact.title);
+  }
+
+  return artifact.kind === 'html' ? htmlLinkMarker(artifact.id, artifact.title) : docLinkMarker(artifact.id, artifact.title);
+}
+
+/** Whose chat a call is, and who is making it. */
+interface Identity {
+  resourceThreadId: (threadId: string) => string;
+  actorOf: (threadId: string) => Actor;
+}
+
+/** What the artifact tools of a chat share: the stores, who is calling, and the rules every write keeps. */
+export class ArtifactSession {
+  constructor(
+    readonly store: ArtifactStore,
+    readonly comments: CommentStore,
+    readonly claims: ClaimAccess | undefined,
+    private readonly identity: Identity
+  ) {}
+
+  readonly titles = (taskId: string) => new Map(this.store.list(taskId).map((doc) => [doc.id, doc.title]));
+
+  readonly taskOf = (cfg: ToolConfig | undefined) => threadOf(cfg, this.identity.resourceThreadId);
+
+  /** The actor of a call is the chat that is working (not the one that owns the documents): a member's own thread writes as the member. */
+  readonly actorFor = (cfg: ToolConfig) => this.identity.actorOf(threadOf(cfg));
+
+  // A claim's owner is named from the huddle the chat is in; the window's names are the same ones.
+  readonly claimName = (actor: Actor) => (this.claims ? this.claims.store.nameOf(actor) : 'a member');
+
+  /**
+   * While a huddle runs in the chat, a member that replaces a whole canvas or surface must hold its page claim first: two members
+   * rewriting the same page would lose one another's work.
+   */
+  readonly pageRule = (cfg: ToolConfig, artifactId: number) => {
+    if (!this.claims || !this.claims.huddleOn(this.taskOf(cfg)) || !this.actorFor(cfg).startsWith('member:')) {
+      return;
+    }
+
+    const actor = this.actorFor(cfg);
+    if (!this.claims.store.holds(artifactId, 'page', actor)) {
+      throw new Error('Claim this page first with artifact_claim part page.');
+    }
+  };
+
+  /** Appended to a write's result, so broken syntax is fixed without anyone asking for a check. A failed check never fails the write. */
+  readonly lintNote = async (taskId: string, artifact: { kind: ArtifactKind; markdown: string }) => {
+    if (artifact.kind !== 'doc') {
+      return '';
+    }
+
+    try {
+      const findings = await lintDoc(artifact.markdown, this.store.list(taskId));
+      const problems = findings.filter((finding) => finding.level !== 'note');
+
+      return problems.length ? `\n\nProblems found in this document; fix them with artifact_edit:\n${formatFindings(problems)}` : '';
+    } catch {
+      return '';
+    }
+  };
+
+  /** A create with a title in use would swap out what the user may be editing, so it has to be asked for. An empty or untouched placeholder one can be filled. */
+  readonly guardReplace = (taskId: string, request: { title: string; kind: ArtifactKind; replace: boolean | undefined; edit: string }) => {
+    const { title, kind, replace, edit } = request;
+    const same = this.store.list(taskId).find((doc) => doc.kind === kind && doc.title.toLowerCase() === title.trim().toLowerCase());
+    const text = same ? this.store.get(taskId, same.id)?.markdown.trim() : '';
+    const isPlaceholder = !!same && kind === 'doc' && text === blankDoc(same.title).trim();
+    if (!replace && same && text && !isPlaceholder) {
+      throw new Error(
+        `#${same.id} "${same.title}" already exists, so nothing was changed. Change it with ${edit}. Pass replace: true only if the user asked you to start it over, or use another title for a separate one.`
+      );
+    }
+
+    // An empty one that is filled now takes its author from this call; a written one that is replaced keeps its own.
+    return !!same && (!text || isPlaceholder);
+  };
+
+  /** How a create writes: by the chat that is working, for the author it names. */
+  readonly creating = (cfg: ToolConfig, taskId: string, author: string | undefined, reauthor: boolean) => ({
+    actor: this.actorFor(cfg),
+    author: this.store.authorNamed(taskId, author),
+    reauthor
+  });
+
+  private authorLabel(author: Actor, authorName?: string) {
+    if (author === 'user') {
+      return 'the user';
+    }
+
+    if (author === 'persona') {
+      return this.store.people?.nameOf('persona') ?? 'you';
+    }
+
+    return this.store.people?.nameOf(author) ?? authorName ?? 'a member';
+  }
+
+  readonly byLine = (doc: { author?: Actor | null; authorName?: string }) => (doc.author ? `, by ${this.authorLabel(doc.author, doc.authorName)}` : '');
+}

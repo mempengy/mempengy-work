@@ -6,16 +6,20 @@ import { join } from 'node:path';
 import { Settings, type Cipher } from '../../src/main/settings';
 import { createBuiltinProviders } from '../../src/main/agent/providers/registry';
 
-const cipher: Cipher = { available: () => true, encrypt: (s) => Buffer.from(s).toString('base64'), decrypt: (b) => Buffer.from(b, 'base64').toString() };
-const providersMeta = () => createBuiltinProviders().map((p) => p.meta);
+const cipher: Cipher = {
+  available: () => true,
+  encrypt: (secret) => Buffer.from(secret).toString('base64'),
+  decrypt: (encrypted) => Buffer.from(encrypted, 'base64').toString()
+};
+const providersMeta = () => createBuiltinProviders().map((provider) => provider.meta);
 
 function settings(dir = mkdtempSync(join(tmpdir(), 'helper-models-'))) {
-  const s = new Settings(dir, cipher, undefined, providersMeta);
-  s.setKey('ollama', 'x');
-  s.setProviderModels('ollama', [{ id: 'big', variants: ['low', 'high'] }, { id: 'small' }]);
-  s.update({ activeModel: 'ollama:big' });
+  const appSettings = new Settings(dir, cipher, undefined, providersMeta);
+  appSettings.setKey('ollama', 'x');
+  appSettings.setProviderModels('ollama', [{ id: 'big', variants: ['low', 'high'] }, { id: 'small' }]);
+  appSettings.update({ activeModel: 'ollama:big' });
 
-  return { s, dir };
+  return { s: appSettings, dir };
 }
 
 test('helper models start empty, so every helper uses the chat model', () => {

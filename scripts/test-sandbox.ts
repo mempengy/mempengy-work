@@ -15,14 +15,14 @@ mkdirSync(fakeUserData, { recursive: true });
 writeFileSync(join(fakeUserData, 'secrets.json'), '{"secret":"top-secret"}');
 
 const mgr = new SandboxManager({ denyReadPaths: [fakeUserData] });
-const wait = async (f: () => boolean, ms = 5000) => {
-  const t = Date.now();
-  while (!f()) {
-    if (Date.now() - t > ms) {
+const wait = async (isDone: () => boolean, ms = 5000) => {
+  const startedAt = Date.now();
+  while (!isDone()) {
+    if (Date.now() - startedAt > ms) {
       throw new Error('timeout');
     }
 
-    await new Promise((r) => setTimeout(r, 25));
+    await new Promise((done) => setTimeout(done, 25));
   }
 };
 

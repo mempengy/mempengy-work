@@ -186,6 +186,7 @@ export interface IpcInvoke {
   'comments:delete': (threadId: string, id: number) => void;
   'threads:list': () => ThreadRow[];
   'threads:search': (query: string) => ContentHit[];
+  // oxlint-disable-next-line max-params -- IPC contract shared with the main process
   'threads:create': (
     title?: string,
     projectId?: string | null,
@@ -205,6 +206,7 @@ export interface IpcInvoke {
   'workspaces:delete': (id: string) => WorkspaceTree;
   /** The project's folders that cannot be found on disk right now. */
   'projects:missingFolders': (id: string) => string[];
+  // oxlint-disable-next-line max-params -- IPC contract shared with the main process
   'projects:create': (
     workspaceId: string,
     name: string,

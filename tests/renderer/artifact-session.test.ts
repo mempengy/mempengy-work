@@ -125,11 +125,11 @@ test('typing during a save, and a reload waiting behind it, keep what was typed'
   const { db, session, now } = setup();
   await session.refresh();
   let open = () => {};
-  db.gate = new Promise<void>((r) => (open = r));
+  db.gate = new Promise<void>((resolve) => (open = resolve));
   session.edit('two');
   const saving = session.flush();
   const reload = session.refresh();
-  await new Promise((r) => setImmediate(r));
+  await new Promise((resolve) => setImmediate(resolve));
   session.edit('two three');
   open();
   await Promise.all([saving, reload]);
@@ -159,7 +159,7 @@ test('a send waits for every open editor, and one that fails does not hold up th
   ];
   await flushEditors();
   assert.deepEqual(done, ['a', 'b']);
-  off.forEach((f) => f());
+  off.forEach((dispose) => dispose());
   await flushEditors();
   assert.equal(done.length, 2);
 });

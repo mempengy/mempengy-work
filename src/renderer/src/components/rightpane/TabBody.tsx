@@ -17,21 +17,21 @@ import { subagentTabBodies } from '@/subagents/tab-bodies';
 import type { BodyProps, TabBodyDef, TabBodyMap, TabBodySlice } from './tab-def';
 
 // The heavy bodies (rich text, flow canvas, file and diff viewers) are fetched when a tab of that kind first opens, not at start-up.
-const lazyBody = <P extends object>(load: () => Promise<{ default: ComponentType<P> }>) => {
+const lazyBody = <Props extends object>(load: () => Promise<{ default: ComponentType<Props> }>) => {
   const Body = lazy(load);
 
-  return (p: P) => (
+  return (props: Props) => (
     <Suspense fallback={<div class="h-full" />}>
-      <Body {...p} />
+      <Body {...props} />
     </Suspense>
   );
 };
 
-const ArtifactEditor = lazyBody<{ dark: boolean; docId: number }>(() => import('../ArtifactEditor').then((m) => ({ default: m.ArtifactEditor })));
-const FlowEditor = lazyBody<{ dark: boolean; docId: number }>(() => import('../FlowEditor').then((m) => ({ default: m.FlowEditor })));
-const FilePreview = lazyBody<{ path: string }>(() => import('../FilePreview').then((m) => ({ default: m.FilePreview })));
+const ArtifactEditor = lazyBody<{ dark: boolean; docId: number }>(() => import('../ArtifactEditor').then((module) => ({ default: module.ArtifactEditor })));
+const FlowEditor = lazyBody<{ dark: boolean; docId: number }>(() => import('../FlowEditor').then((module) => ({ default: module.FlowEditor })));
+const FilePreview = lazyBody<{ path: string }>(() => import('../FilePreview').then((module) => ({ default: module.FilePreview })));
 const TurnDiffTab = lazyBody<{ dark: boolean; threadId: string | null; start: string; end: string; path: string }>(() =>
-  import('./TurnDiffTab').then((m) => ({ default: m.TurnDiffTab }))
+  import('./TurnDiffTab').then((module) => ({ default: module.TurnDiffTab }))
 );
 
 type Core = 'doc' | 'flow' | 'a2ui' | 'html' | 'office' | 'browser' | 'artifacts' | 'files' | 'changes' | 'jobs' | 'file' | 'diff';
@@ -76,10 +76,10 @@ function featureBody(kind: ContribTab['kind']): TabBodyDef<ContribTab> | undefin
 }
 
 /** What the pane shows for the active tab. */
-export function TabBody(p: BodyProps<Tab>) {
+export function TabBody(props: BodyProps<Tab>) {
   // Correlated by kind, which a lookup by `p.tab.kind` loses: the one cast.
-  const Body = (isContribTab(p.tab) ? featureBody(p.tab.kind) : bodies[(p.tab as CoreTab).kind]) as unknown as TabBodyDef<Tab> | undefined;
+  const Body = (isContribTab(props.tab) ? featureBody(props.tab.kind) : bodies[(props.tab as CoreTab).kind]) as unknown as TabBodyDef<Tab> | undefined;
 
   // Keyed by the tab, so switching between two tabs of one kind starts the new one fresh.
-  return Body ? <Body key={keyOf(p.tab)} {...p} /> : null;
+  return Body ? <Body key={keyOf(props.tab)} {...props} /> : null;
 }

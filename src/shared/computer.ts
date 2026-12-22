@@ -24,4 +24,5 @@ const REFUSED_APPS: RegExp[] = [
 ];
 
 /** True for an app that is off limits, including one with no bundle id to check. */
-export const refusedApp = (bundleId: unknown): boolean => typeof bundleId !== 'string' || !bundleId.trim() || REFUSED_APPS.some((r) => r.test(bundleId.trim()));
+export const refusedApp = (bundleId: unknown): boolean =>
+  typeof bundleId !== 'string' || !bundleId.trim() || REFUSED_APPS.some((refused) => refused.test(bundleId.trim()));

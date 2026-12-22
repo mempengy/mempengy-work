@@ -9,21 +9,21 @@ const UP_Y = 14;
 
 type Step = [ms: number, frame: Keyframe, easing?: string];
 
-const y = (px: number) => ({ transform: `translateY(${px}px)` });
+const shiftDown = (px: number) => ({ transform: `translateY(${px}px)` });
 const scale = (sx: number, sy: number) => ({ transform: `scale(${sx}, ${sy})` });
 const rotate = (deg: number) => ({ transform: `rotate(${deg}deg)` });
 const look = (px: number, open = 1) => ({ transform: `translateX(${px}px) scaleY(${open})` });
 const show = (opacity: number) => ({ opacity });
 
 const RISE: Step[] = [
-  [0, y(HIDDEN_Y), 'cubic-bezier(.22,1,.36,1)'],
-  [450, y(PEEK_Y)],
-  [1300, y(PEEK_Y)],
-  [1450, y(PEEK_Y + 11), 'cubic-bezier(.34,1.56,.64,1)'],
-  [1900, y(UP_Y)],
-  [3500, y(UP_Y), 'ease-out'],
-  [3720, y(UP_Y - 7), 'cubic-bezier(.55,0,1,.45)'],
-  [4100, y(HIDDEN_Y)]
+  [0, shiftDown(HIDDEN_Y), 'cubic-bezier(.22,1,.36,1)'],
+  [450, shiftDown(PEEK_Y)],
+  [1300, shiftDown(PEEK_Y)],
+  [1450, shiftDown(PEEK_Y + 11), 'cubic-bezier(.34,1.56,.64,1)'],
+  [1900, shiftDown(UP_Y)],
+  [3500, shiftDown(UP_Y), 'ease-out'],
+  [3720, shiftDown(UP_Y - 7), 'cubic-bezier(.55,0,1,.45)'],
+  [4100, shiftDown(HIDDEN_Y)]
 ];
 
 const SQUASH: Step[] = [
@@ -90,6 +90,15 @@ function animate(el: Element, steps: Step[]): Animation {
   return el.animate(frames, { duration: DURATION, fill: 'both' });
 }
 
+/** No movement: fade a still penguin in and out. Returns what cancels it. */
+function fadeStill(svg: SVGSVGElement, penguin: SVGElement, onDone: () => void) {
+  penguin.style.transform = `translateY(${UP_Y}px)`;
+  const fade = svg.animate([show(0), show(1), show(1), show(0)], { duration: 2400, fill: 'both' });
+  fade.onfinish = onDone;
+
+  return () => fade.cancel();
+}
+
 /** Plays once on mount, then calls `onDone`. */
 export function Peek({ onDone }: { onDone: () => void }) {
   const root = useRef<SVGSVGElement>(null);
@@ -99,12 +108,7 @@ export function Peek({ onDone }: { onDone: () => void }) {
     const part = (name: string) => svg.querySelector(`[data-part="${name}"]`)!;
 
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      // No movement: fade a still penguin in and out.
-      (part('penguin') as SVGElement).style.transform = `translateY(${UP_Y}px)`;
-      const fade = svg.animate([show(0), show(1), show(1), show(0)], { duration: 2400, fill: 'both' });
-      fade.onfinish = onDone;
-
-      return () => fade.cancel();
+      return fadeStill(svg, part('penguin') as SVGElement, onDone);
     }
 
     const rise = animate(part('penguin'), RISE);
@@ -117,7 +121,8 @@ export function Peek({ onDone }: { onDone: () => void }) {
     ];
     rise.onfinish = onDone;
 
-    return () => [rise, ...others].forEach((a) => a.cancel());
+    return () => [rise, ...others].forEach((animation) => animation.cancel());
+    // oxlint-disable-next-line react/exhaustive-deps -- once on mount: a new `onDone` from the parent must not replay it
   }, []);
 
   return (

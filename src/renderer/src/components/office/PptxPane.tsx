@@ -39,7 +39,7 @@ function agentPresence() {
       return read();
     },
     setCursor: () => undefined,
-    onPresence: (listener: (p: unknown[]) => void) => mark.subscribe(() => listener(read())),
+    onPresence: (listener: (present: unknown[]) => void) => mark.subscribe(() => listener(read())),
     show: mark.show
   };
 }
@@ -89,10 +89,10 @@ export default function PptxPane({ file, place, onSave, onState, onUserEdit, onR
     () => ({
       presence,
       clientId: 1 + Math.floor(Math.random() * 0x7fffffff),
-      onReplica: (r: Replica | null) => {
+      onReplica: (nextReplica: Replica | null) => {
         off.current?.();
-        replica.current = r;
-        off.current = r?.onUpdate((_, origin) => {
+        replica.current = nextReplica;
+        off.current = nextReplica?.onUpdate((_, origin) => {
           if (origin !== 'local') {
             return;
           }
@@ -104,14 +104,15 @@ export default function PptxPane({ file, place, onSave, onState, onUserEdit, onR
         });
       }
     }),
+    // oxlint-disable-next-line react/exhaustive-deps -- the plugin is built once for the life of the pane
     []
   );
   useEffect(() => () => clearTimeout(timer.current), []);
   /** Deleting the last slide removes the slide list too, with its Add button, so the user cannot get another slide. Tell the shell. */
   const check = async (api: { readContent: () => Promise<{ ok: boolean; slides?: unknown[] }> }) => {
-    const r = await api.readContent().catch(() => null);
-    if (r?.ok) {
-      onEmpty?.((r.slides?.length ?? 0) === 0);
+    const replica = await api.readContent().catch(() => null);
+    if (replica?.ok) {
+      onEmpty?.((replica.slides?.length ?? 0) === 0);
     }
   };
 

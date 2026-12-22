@@ -39,17 +39,17 @@ export function toggleProjectCollapsed(id: string) {
   store.set('pengy.collapsedProjects', JSON.stringify(next));
 }
 
-export const projectById = (id: string | null | undefined) => (id ? workspaceTree.value.projects.find((p) => p.id === id) : undefined);
+export const projectById = (id: string | null | undefined) => (id ? workspaceTree.value.projects.find((project) => project.id === id) : undefined);
 
-export const activeThread = () => threads.value.find((t) => t.id === activeId.value);
+export const activeThread = () => threads.value.find((thread) => thread.id === activeId.value);
 
 /** The mode in force for the open chat; on the new-chat page, the default a new chat starts with. */
 export const effectivePermission = (): PermissionMode => activeThread()?.permission ?? settings.value?.permissionMode ?? 'ask';
 
 /** Shows the current mode's chats and projects. */
 function applyMode() {
-  threads.value = rawThreads.filter((t) => t.mode === appMode.value);
-  workspaceTree.value = { workspaces: rawTree.workspaces, projects: rawTree.projects.filter((p) => p.mode === appMode.value) };
+  threads.value = rawThreads.filter((thread) => thread.mode === appMode.value);
+  workspaceTree.value = { workspaces: rawTree.workspaces, projects: rawTree.projects.filter((project) => project.mode === appMode.value) };
 }
 
 export function showTree(full: WorkspaceTree) {
@@ -68,11 +68,13 @@ export function setAppModeSilently(mode: ThreadMode) {
   applyMode();
 }
 
-export const baseName = (p: string | null) => (p ? (p.split(/[\\/]/).filter(Boolean).pop() ?? p) : null);
+export const baseName = (path: string | null) => (path ? (path.split(/[\\/]/).filter(Boolean).pop() ?? path) : null);
 
 /** A file's path as people read it: an added folder's files start with that folder's name, not its full location. */
 export const shortPath = (path: string) => {
-  const folder = workspaceTree.value.projects.flatMap((p) => p.extraFolders).find((f) => path === f || path.startsWith(`${f}/`));
+  const folder = workspaceTree.value.projects
+    .flatMap((project) => project.extraFolders)
+    .find((candidate) => path === candidate || path.startsWith(`${candidate}/`));
 
   return folder ? baseName(folder) + path.slice(folder.length) : path;
 };
@@ -80,8 +82,8 @@ export const shortPath = (path: string) => {
 /** Makes a project the open one (null: none): new chats start in it, and Settings and the skills list show its folder. A run always works in its own chat's folder. */
 export async function setOpenProject(projectId: string | null) {
   activeProjectId.value = projectId;
-  const r = await guarded(api.projects.activate(projectId));
-  if (r) {
-    settings.value = r;
+  const result = await guarded(api.projects.activate(projectId));
+  if (result) {
+    settings.value = result;
   }
 }

@@ -16,7 +16,7 @@ const LEGACY_COLUMNS: [table: string, column: string, definition: string][] = [
 ];
 
 const hasTable = (db: DatabaseSync, name: string) => !!db.prepare('SELECT 1 FROM sqlite_master WHERE name = ?').get(name);
-const columnsOf = (db: DatabaseSync, table: string) => (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
+const columnsOf = (db: DatabaseSync, table: string) => (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((column) => column.name);
 
 /**
  * A database made before Drizzle has its tables but no migration record. The baseline migration is written with IF NOT EXISTS,
@@ -47,10 +47,10 @@ const create = (db: DatabaseSync) => drizzle({ client: db });
 
 /** The query builder for a database, one per connection. Tables are in `./schema`. */
 export const orm = (db: DatabaseSync) => {
-  let o = instances.get(db);
-  if (!o) {
-    instances.set(db, (o = create(db)));
+  let instance = instances.get(db);
+  if (!instance) {
+    instances.set(db, (instance = create(db)));
   }
 
-  return o;
+  return instance;
 };

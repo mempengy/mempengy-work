@@ -10,15 +10,15 @@ export const MAX_ANSWER_CHARS = 16_000;
 
 /** The part of CodeGraph's library this app uses. The package's own types do not cover `ToolHandler`, which is why they are repeated here. */
 export interface GraphLib {
-  open(root: string, o?: { sync?: boolean; readOnly?: boolean }): Promise<GraphHandle>;
-  init(root: string, o?: { index?: boolean }): Promise<GraphHandle>;
+  open(root: string, options?: { sync?: boolean; readOnly?: boolean }): Promise<GraphHandle>;
+  init(root: string, options?: { index?: boolean }): Promise<GraphHandle>;
   isInitialized(root: string): boolean;
   /** Runs a tool of CodeGraph's MCP server against a project it opens or is given. */
   explore(cg: GraphHandle, query: string): Promise<{ text: string; isError: boolean }>;
 }
 
 export interface GraphHandle {
-  indexAll(o?: { onProgress?: (p: { phase: string; current: number; total: number }) => void }): Promise<unknown>;
+  indexAll(options?: { onProgress?: (progress: { phase: string; current: number; total: number }) => void }): Promise<unknown>;
   watch(): void;
   unwatch(): void;
   close(): void;
@@ -37,7 +37,7 @@ interface Entry {
 }
 
 /** Where a platform package keeps its compiled library: inside an asar archive it cannot run, so electron-builder unpacks it next to it. */
-const unpacked = (p: string) => p.replace(`app.asar${sep}`, `app.asar.unpacked${sep}`);
+const unpacked = (path: string) => path.replace(`app.asar${sep}`, `app.asar.unpacked${sep}`);
 
 /** Loads CodeGraph's library from the platform package that npm installed beside it. Loaded on first use: it is large, and most chats never need it. */
 export function loadGraphLib(): GraphLib {
@@ -49,7 +49,7 @@ export function loadGraphLib(): GraphLib {
   const path = (file: string) => {
     const found = req.resolve(`${base}/${file}`);
 
-    return [unpacked(found), found].find((p) => existsSync(p)) ?? found;
+    return [unpacked(found), found].find((path) => existsSync(path)) ?? found;
   };
 
   const CodeGraph = req(path('index.js')).default;
@@ -57,13 +57,13 @@ export function loadGraphLib(): GraphLib {
   const { ToolHandler } = req(path('mcp/tools.js'));
 
   return {
-    open: (root, o) => CodeGraph.open(root, o),
-    init: (root, o) => CodeGraph.init(root, o),
+    open: (root, options) => CodeGraph.open(root, options),
+    init: (root, options) => CodeGraph.init(root, options),
     isInitialized: (root) => CodeGraph.isInitialized(root),
     explore: async (cg, query) => {
-      const r = await new ToolHandler(cg).execute('codegraph_explore', { query });
+      const result = await new ToolHandler(cg).execute('codegraph_explore', { query });
 
-      return { text: (r.content as { text?: string }[]).map((c) => c.text ?? '').join('\n'), isError: !!r.isError };
+      return { text: (result.content as { text?: string }[]).map((part) => part.text ?? '').join('\n'), isError: !!result.isError };
     }
   };
 }
@@ -91,16 +91,16 @@ export class CodeGraphService {
     }
 
     if (e.status.state === 'indexing') {
-      const s = e.status;
+      const status = e.status;
 
-      return `CodeGraph is still building the index for this project (${s.phase} ${s.current}/${s.total}). Use search, ast_search and symbols for now and try again in a minute.`;
+      return `CodeGraph is still building the index for this project (${status.phase} ${status.current}/${status.total}). Use search, ast_search and symbols for now and try again in a minute.`;
     }
 
-    const r = await this.lib!.explore(e.cg!, query);
+    const result = await this.lib!.explore(e.cg!, query);
     const text =
-      r.text.length > MAX_ANSWER_CHARS
-        ? `${r.text.slice(0, MAX_ANSWER_CHARS)}\n\n[Answer cut at ${MAX_ANSWER_CHARS} characters: ask about a narrower area or name a symbol.]`
-        : r.text;
+      result.text.length > MAX_ANSWER_CHARS
+        ? `${result.text.slice(0, MAX_ANSWER_CHARS)}\n\n[Answer cut at ${MAX_ANSWER_CHARS} characters: ask about a narrower area or name a symbol.]`
+        : result.text;
 
     return e.readOnly ? `${text}\n\n[Read-only index: another process is updating it, so very recent edits may be missing.]` : text;
   }
@@ -151,8 +151,8 @@ export class CodeGraphService {
     } else {
       e.cg = await lib.init(root, { index: false });
       await e.cg.indexAll({
-        onProgress: (p) => {
-          e.status = { state: 'indexing', phase: p.phase, current: p.current, total: p.total };
+        onProgress: (progress) => {
+          e.status = { state: 'indexing', phase: progress.phase, current: progress.current, total: progress.total };
         }
       });
       e.status = { state: 'ready', readOnly: false };

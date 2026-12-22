@@ -11,23 +11,23 @@ import { errText } from './shared';
 import { copy } from '../../../../themes/active';
 
 export function Instructions() {
-  const s = settings.value!;
-  const [saved, setSaved] = useState(s.instructions);
-  const [draft, setDraft] = useState(s.instructions);
+  const current = settings.value!;
+  const [saved, setSaved] = useState(current.instructions);
+  const [draft, setDraft] = useState(current.instructions);
   const [proj, setProj] = useState<ProjectInstructions | null | undefined>(undefined);
   const [pdraft, setPdraft] = useState('');
   const [busy, setBusy] = useState<'g' | 'p' | null>(null);
   const [err, setErr] = useState('');
   const [flash, setFlash] = useState<'g' | 'p' | null>(null);
   useEffect(() => {
-    void api.instructions.project().then((p) => {
-      setProj(p);
+    void api.instructions.project().then((project) => {
+      setProj(project);
 
-      return setPdraft(p?.content ?? '');
+      return setPdraft(project?.content ?? '');
     });
-  }, [s.workspace]);
-  const done = (w: 'g' | 'p') => {
-    setFlash(w);
+  }, [current.workspace]);
+  const done = (scope: 'g' | 'p') => {
+    setFlash(scope);
 
     return setTimeout(() => setFlash(null), 1600);
   };
@@ -50,9 +50,9 @@ export function Instructions() {
     setBusy('p');
     setErr('');
     try {
-      const r = await api.instructions.saveProject(pdraft);
-      setProj(r);
-      setPdraft(r?.content ?? pdraft);
+      const result = await api.instructions.saveProject(pdraft);
+      setProj(result);
+      setPdraft(result?.content ?? pdraft);
       done('p');
     } catch (e) {
       setErr(errText(e));
@@ -110,12 +110,13 @@ export function Instructions() {
       </section>
       <section>
         <div class="flex items-baseline justify-between">
-          <h4 class="text-[13px] font-medium">{copy.settings.instructions.forFolder(baseName(s.workspace) ?? copy.common.thisFolder)}</h4>
+          <h4 class="text-[13px] font-medium">{copy.settings.instructions.forFolder(baseName(current.workspace) ?? copy.common.thisFolder)}</h4>
           {proj && <span class="text-xs text-muted-foreground">{proj.exists ? 'AGENTS.md' : copy.settings.instructions.noFile}</span>}
         </div>
-        {proj === undefined ? null : proj === null ? (
+        {proj === null && (
           <div class="mt-2 rounded-lg border border-dashed px-4 py-6 text-center text-xs text-muted-foreground">{copy.settings.instructions.linkFolder}</div>
-        ) : (
+        )}
+        {proj && (
           <>
             <p class="mb-2 mt-0.5 text-xs text-muted-foreground">
               {copy.settings.instructions.rulesBefore}

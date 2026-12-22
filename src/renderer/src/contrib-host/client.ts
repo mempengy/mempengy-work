@@ -1,11 +1,13 @@
 import { CONTRIB_EVENT, channelOf, type ContribEvent, type Contract } from '../../../shared/contrib';
 import { previewOf } from './registry';
 
-type Client<Api> = { [K in keyof Api]: Api[K] extends (...args: infer A) => infer R ? (...args: A) => Promise<Awaited<R>> : never };
+type Client<Api> = {
+  [Method in keyof Api]: Api[Method] extends (...args: infer Params) => infer Result ? (...args: Params) => Promise<Awaited<Result>> : never;
+};
 
 /** Stands in for the main process in a plain browser tab. */
 async function preview(feature: string, method: string, args: unknown[]) {
-  return (previewOf(feature)?.[method] as ((...a: unknown[]) => unknown) | undefined)?.(...args);
+  return (previewOf(feature)?.[method] as ((...params: unknown[]) => unknown) | undefined)?.(...args);
 }
 
 /** The window's side of a contract: `contribClient(contract).method(...)`. */
@@ -22,14 +24,14 @@ export function contribClient<Api, Events>(contract: Contract<Api, Events>): Cli
 }
 
 /** Listens for one of the contract's events. Returns an unsubscribe function. */
-export function onContribEvent<Api, Events, K extends keyof Events & string>(
+export function onContribEvent<Api, Events, Name extends keyof Events & string>(
   contract: Contract<Api, Events>,
-  name: K,
-  cb: (payload: Events[K]) => void
+  name: Name,
+  cb: (payload: Events[Name]) => void
 ): () => void {
   const listen = (e: ContribEvent) => {
     if (e.feature === contract.id && e.name === name) {
-      cb(e.payload as Events[K]);
+      cb(e.payload as Events[Name]);
     }
   };
 

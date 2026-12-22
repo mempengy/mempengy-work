@@ -1,0 +1,281 @@
+/** What each event of a run does to the transcript it belongs to. Sub-agent routing is in `applyEvent`. */
+import type { AgentEvent } from './events';
+import type { TState } from './transcript';
+import { closeText, eachSub, haltRunning } from './transcript-blocks';
+
+type EventOf<Type extends AgentEvent['type']> = Extract<AgentEvent, { type: Type }>;
+/** Edits `state`, which is already a copy. */
+type Handler<Event> = (state: TState, ev: Event, at: number) => void;
+
+const addBlockId = (state: TState) => ++state.seq;
+
+const startCompaction = (state: TState, at: number) => {
+  state.compacting = true;
+  state.compactingAt ??= at;
+};
+
+/** A compaction that did not finish leaves no block behind. */
+const dropLiveCompaction = (state: TState) => {
+  if (state.compacting) {
+    state.blocks = state.blocks.filter((block) => !(block.kind === 'compacted' && (block.streaming || block.startedAt !== undefined)));
+  }
+};
+
+const endRun = (state: TState) => {
+  dropLiveCompaction(state);
+  state.compacting = false;
+  state.compactingAt = undefined;
+  state.runStartedAt = undefined;
+};
+
+const applyCompacting: Handler<EventOf<'compacting'>> = (state, _, at) => {
+  startCompaction(state, at);
+  const last = state.blocks[state.blocks.length - 1];
+  if (!(last?.kind === 'compacted' && last.streaming)) {
+    closeText(state, at);
+    state.blocks.push({ id: addBlockId(state), kind: 'compacted', streaming: true, startedAt: at });
+  }
+};
+
+const applyThought: Handler<EventOf<'thought'>> = (state, ev, at) => {
+  const last = state.blocks[state.blocks.length - 1];
+  if (last?.kind === 'thought' && last.streaming) {
+    last.text += ev.text;
+  } else {
+    closeText(state, at);
+    state.blocks.push({ id: addBlockId(state), kind: 'thought', text: ev.text, streaming: true, startedAt: at });
+  }
+};
+
+const applySummaryToken: Handler<EventOf<'summary_token'>> = (state, ev, at) => {
+  startCompaction(state, at);
+  const last = state.blocks[state.blocks.length - 1];
+  if (last?.kind === 'compacted' && last.streaming) {
+    if (last.summary || ev.text.trim()) {
+      last.summary = (last.summary ?? '') + ev.text;
+    }
+  } else if (ev.text.trim()) {
+    closeText(state, at);
+    state.blocks.push({ id: addBlockId(state), kind: 'compacted', summary: ev.text, streaming: true, startedAt: state.compactingAt ?? at });
+  }
+};
+
+const applyCompacted: Handler<EventOf<'compacted'>> = (state, ev, at) => {
+  state.compacting = false;
+  state.compactingAt = undefined;
+  const live = [...state.blocks].reverse().find((block) => block.kind === 'compacted' && (block.streaming || block.startedAt !== undefined));
+  if (live?.kind === 'compacted') {
+    live.streaming = false;
+    live.startedAt = undefined;
+    live.summary = ev.summary ?? live.summary;
+  } else {
+    closeText(state, at);
+    state.blocks.push({ id: addBlockId(state), kind: 'compacted', summary: ev.summary });
+  }
+};
+
+const applyToken: Handler<EventOf<'token'>> = (state, ev, at) => {
+  const last = state.blocks[state.blocks.length - 1];
+  if (last?.kind === 'thought') {
+    closeText(state, at);
+  } // the answer starts: the thought is done
+
+  if (last?.kind === 'text' && last.streaming) {
+    last.text += ev.text;
+  } else {
+    state.blocks.push({ id: addBlockId(state), kind: 'text', text: ev.text, streaming: true, at, ...(state.inHuddle ? { inHuddle: true } : {}) });
+  }
+};
+
+const applyToolStart: Handler<EventOf<'tool_start'>> = (state, ev, at) => {
+  closeText(state, at);
+  if (ev.call.name === 'write_todos' || ev.call.name === 'ask_user' || ev.call.name === 'a2ui_show') {
+    return;
+  } // shown as the Plan card / the question card / the visual card
+
+  if (state.blocks.some((block) => block.kind === 'tool' && block.callId === ev.call.id)) {
+    return;
+  } // replayed after resume
+
+  state.blocks.push({ id: addBlockId(state), kind: 'tool', callId: ev.call.id, name: ev.call.name, args: ev.call.args, state: 'running', sub: false });
+};
+
+const applyToolEnd: Handler<EventOf<'tool_end'>> = (state, ev) => {
+  const tool = state.blocks.find((block) => block.kind === 'tool' && block.callId === ev.id);
+  if (tool?.kind === 'tool') {
+    tool.state = ev.error ? 'error' : 'done';
+    tool.output = ev.output;
+    if (ev.image) {
+      tool.image = ev.image;
+    }
+  }
+};
+
+const applyTodos: Handler<EventOf<'todos'>> = (state, ev, at) => {
+  const plan = state.blocks.find((block) => block.kind === 'plan');
+  if (plan?.kind === 'plan') {
+    plan.todos = ev.todos;
+  } else {
+    closeText(state, at);
+    state.blocks.push({ id: addBlockId(state), kind: 'plan', todos: ev.todos });
+  }
+};
+
+const applyInterrupt: Handler<EventOf<'interrupt'>> = (state, ev, at) => {
+  closeText(state, at);
+  for (const request of ev.requests) {
+    const tool = state.blocks.find((block) => block.kind === 'tool' && block.callId === request.call.id);
+    if (tool?.kind === 'tool') {
+      tool.state = 'waiting';
+    }
+
+    // Approval for a tool a sub-agent wants to run: the question is asked here, and its trace shows the tool waiting.
+    eachSub(state, (sub) => ({
+      ...sub,
+      blocks: sub.blocks.map((block) => (block.kind === 'tool' && block.callId === request.call.id ? { ...block, state: 'waiting' as const } : block))
+    }));
+  }
+
+  state.blocks.push({ id: addBlockId(state), kind: 'approval', requests: ev.requests, status: 'pending' });
+  state.status = 'approval';
+};
+
+const applyAsk: Handler<EventOf<'ask'>> = (state, ev, at) => {
+  closeText(state, at);
+  if (!state.blocks.some((block) => block.kind === 'ask' && block.callId === ev.callId)) {
+    state.blocks.push({ id: addBlockId(state), kind: 'ask', callId: ev.callId, questions: ev.questions, status: 'pending' });
+  }
+
+  state.status = 'approval'; // paused until the user answers
+};
+
+const applyAnswered: Handler<EventOf<'answered'>> = (state, ev) => {
+  const ask = state.blocks.find((block) => block.kind === 'ask' && block.callId === ev.callId);
+  if (ask?.kind === 'ask') {
+    ask.answers = ev.answers;
+    ask.status = ev.answers ? 'answered' : 'skipped';
+  }
+
+  state.status = 'running';
+};
+
+const decisionStatus = (decisions: EventOf<'decision'>['decisions']) => {
+  if (decisions.every((decision) => decision.type === 'reject')) {
+    return 'rejected';
+  }
+
+  return decisions.some((decision) => decision.type === 'edit') ? 'edited' : 'approved';
+};
+
+const applyDecision: Handler<EventOf<'decision'>> = (state, ev) => {
+  const approval = [...state.blocks].reverse().find((block) => block.kind === 'approval');
+  if (approval?.kind === 'approval') {
+    approval.status = decisionStatus(ev.decisions);
+  }
+
+  for (const block of state.blocks) {
+    if (block.kind === 'tool' && block.state === 'waiting') {
+      block.state = 'running';
+    }
+  }
+
+  eachSub(state, (sub) => ({
+    ...sub,
+    blocks: sub.blocks.map((block) => (block.kind === 'tool' && block.state === 'waiting' ? { ...block, state: 'running' as const } : block))
+  }));
+  state.status = 'running';
+};
+
+const runEndStatus = (reason: EventOf<'run_end'>['reason']) => {
+  if (reason === 'interrupted') {
+    return 'approval';
+  }
+
+  return reason === 'stopped' ? 'stopped' : 'idle';
+};
+
+const applyRunEnd: Handler<EventOf<'run_end'>> = (state, ev, at) => {
+  endRun(state);
+  closeText(state, at);
+  state.status = runEndStatus(ev.reason);
+  if (ev.reason === 'stopped') {
+    haltRunning(state, at);
+  }
+};
+
+const applyError: Handler<EventOf<'error'>> = (state, ev, at) => {
+  endRun(state);
+  haltRunning(state, at);
+  state.blocks.push({ id: addBlockId(state), kind: 'error', message: ev.message });
+  state.status = 'error';
+};
+
+/** Events that are shown somewhere else than in the transcript. */
+const ignore = () => {};
+
+const HANDLERS: { [Type in AgentEvent['type']]: Handler<EventOf<Type>> } = {
+  run_start: (state, _, at) => {
+    state.status = 'running';
+    state.runStartedAt = at;
+  },
+  model_change: (state, ev, at) => {
+    closeText(state, at);
+    state.blocks.push({ id: addBlockId(state), kind: 'model_change', from: ev.from, to: ev.to });
+  },
+  usage: (state, ev) => {
+    state.usage = { input: ev.input, limit: ev.limit };
+  },
+  compacting: applyCompacting,
+  thought: applyThought,
+  summary_token: applySummaryToken,
+  compacted: applyCompacted,
+  token: applyToken,
+  tool_start: applyToolStart,
+  tool_end: applyToolEnd,
+  todos: applyTodos,
+  a2ui: (state, ev, at) => {
+    closeText(state, at);
+    state.blocks.push({ id: addBlockId(state), kind: 'a2ui', surface: ev.surface });
+  },
+  show: (state, ev, at) => {
+    closeText(state, at);
+    state.blocks.push({ id: addBlockId(state), kind: 'show', shown: ev.show });
+  },
+  interrupt: applyInterrupt,
+  ask: applyAsk,
+  answered: applyAnswered,
+  decision: applyDecision,
+  run_end: applyRunEnd,
+  huddle_post: (state, ev, at) => {
+    closeText(state, at);
+    state.blocks.push({ id: addBlockId(state), kind: 'huddle_post', from: ev.from, name: ev.name, text: ev.text, mentions: ev.mentions });
+  },
+  huddle_marker: (state, ev, at) => {
+    closeText(state, at);
+    state.inHuddle = ev.at === 'start';
+    state.blocks.push({ id: addBlockId(state), kind: 'huddle_marker', at: ev.at, huddleId: ev.huddleId, goal: ev.goal, title: ev.title, ts: ev.ts });
+  },
+  turn_changes: (state, ev, at) => {
+    closeText(state, at);
+    state.blocks.push({ id: addBlockId(state), kind: 'changes', ...ev.changes });
+  },
+  error: applyError,
+  model_status: ignore, // where the model call is, shown on the thinking row, not a block
+  tool_draft: ignore, // a line under the transcript while the call is written, not a block
+  artifact_draft: ignore, // shown in the artifact editor, not in the transcript
+  artifact_changed: ignore, // the artifact editor refreshes, not the transcript
+  huddle_state: ignore, // the roster in the chat header, not the transcript
+  huddle_replying: ignore, // the line above the composer, not the transcript
+  huddle_draft: ignore, // a ghost message on the floor, not the transcript
+  title: ignore // saved on the thread, not a transcript block
+};
+
+export function applyOwnEvent(state: TState, ev: AgentEvent, at: number): void {
+  if (!Object.hasOwn(HANDLERS, ev.type)) {
+    throw new Error(`Unhandled variant: ${JSON.stringify(ev)}`);
+  }
+
+  // The table is keyed by type, so the handler found takes this event.
+  const handle = HANDLERS[ev.type] as Handler<AgentEvent>;
+  handle(state, ev, at);
+}

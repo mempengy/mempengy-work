@@ -4,7 +4,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 
 const threadStorage = new AsyncLocalStorage<string>();
 
-export function runInThread<T>(threadId: string, task: () => T): T {
+export function runInThread<TResult>(threadId: string, task: () => TResult): TResult {
   return threadStorage.run(threadId, task);
 }
 

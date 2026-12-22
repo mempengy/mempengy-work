@@ -5,12 +5,12 @@ import { copy } from '../../themes/active';
 export const browserHandlers = ({ getBrowser }: Deps) =>
   ({
     'browser:open': (_e, threadId, tabId, url) => {
-      const m = getBrowser();
-      if (!m) {
+      const manager = getBrowser();
+      if (!manager) {
         throw new Error(copy.system.browserUnavailable);
       }
 
-      return m.open(threadId, tabId, url);
+      return manager.open(threadId, tabId, url);
     },
     'browser:close': (_e, tabId) => getBrowser()?.close(tabId),
     'browser:bounds': (_e, tabId, rect) => getBrowser()?.setBounds(tabId, rect),

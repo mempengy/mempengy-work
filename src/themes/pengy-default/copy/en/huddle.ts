@@ -39,7 +39,7 @@ export default {
     inHuddle: (count: string | number | null | undefined) => `${count} in this Huddle`,
     fromEarlier: (count: string | number | null | undefined) => `${count} from earlier`,
     added: (name: string | number | null | undefined) => `${name} is now one of your experts.`,
-    doneEdited: (n: number) => `Done · last edited ${plural(n, 'document')}`,
+    doneEdited: (count: number) => `Done · last edited ${plural(count, 'document')}`,
     detail: 'Everyone who joins this conversation shows up here.',
     noneDetail: 'Start Huddle, or @-mention an expert in a message, and they show up here.'
   },
@@ -65,7 +65,7 @@ export default {
     copyName: (name: string | number | null | undefined) => `${name} copy`,
     search: 'Search experts',
     role: 'Role, in one line',
-    colourN: (n: string | number | null | undefined) => `Colour ${n}`,
+    colourN: (number: string | number | null | undefined) => `Colour ${number}`,
     duplicate: ' Duplicate to edit',
     theChatModel: "The chat's model",
     outfitIs: (outfit: string | number | null | undefined) => `Outfit: ${outfit}`,
@@ -112,12 +112,12 @@ export default {
   },
   member: 'Member',
   messages: {
-    minutes: (m: string | number | null | undefined) => `${m} min`,
+    minutes: (minutes: string | number | null | undefined) => `${minutes} min`,
     viewLog: 'View work log',
     tag: (text: string | number | null | undefined) => `Huddle · ${text}`,
     underMinute: 'under a minute',
     ended: (parts: string | number | null | undefined) => `Huddle ended · ${parts}`,
-    hours: (h: number, m: number) => `${h} h ${m} min`,
+    hours: (hours: number, minutes: number) => `${hours} h ${minutes} min`,
     started: (at: string | number | null | undefined) => `Huddle started${at}`,
     budget: (amount: string) => `${amount} token budget`
   },

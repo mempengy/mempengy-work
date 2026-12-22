@@ -44,7 +44,7 @@ export default {
     detached: 'detached HEAD',
     nothing: 'Nothing to commit.',
     onlyBinary: 'Only binary or very large files changed.',
-    changedOn: (n: number) => `${n} file${n === 1 ? '' : 's'} changed on `,
+    changedOn: (count: number) => `${count} file${count === 1 ? '' : 's'} changed on `,
     counts: (staged: string | number | null | undefined, unstaged: string | number | null | undefined, untracked: string | number | null | undefined) =>
       `${staged} staged · ${unstaged} modified · ${untracked} new`,
     notRepo: "This chat's folder is not a git repository, so there is nothing to compare against."

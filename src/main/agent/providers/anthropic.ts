@@ -13,9 +13,9 @@ function parseAnthropicRateHeaders(headers: Headers, now = Date.now()): UsageWin
     { id: 'requests', label: copy.system.usage.requestsPerMinute, unit: 'requests', prefix: 'anthropic-ratelimit-requests' }
   ];
   const windows: UsageWindow[] = [];
-  for (const s of specs) {
-    const limitRaw = headers.get(`${s.prefix}-limit`);
-    const remRaw = headers.get(`${s.prefix}-remaining`);
+  for (const spec of specs) {
+    const limitRaw = headers.get(`${spec.prefix}-limit`);
+    const remRaw = headers.get(`${spec.prefix}-remaining`);
     if (limitRaw == null || remRaw == null) {
       continue;
     }
@@ -27,12 +27,12 @@ function parseAnthropicRateHeaders(headers: Headers, now = Date.now()): UsageWin
     }
 
     const used = Math.max(0, limit - remaining);
-    const resetsAt = parseResetTime(headers.get(`${s.prefix}-reset`), now);
+    const resetsAt = parseResetTime(headers.get(`${spec.prefix}-reset`), now);
     windows.push({
-      id: s.id,
-      label: s.label,
+      id: spec.id,
+      label: spec.label,
       period: 'minute',
-      unit: s.unit,
+      unit: spec.unit,
       usedPercent: clampPercent((used / limit) * 100),
       used,
       limit,
@@ -62,7 +62,7 @@ export class AnthropicProvider implements ModelProvider {
 
   private lastUsage: ProviderUsage | null = null;
 
-  private captureHeaders(headers: Headers, onUsage?: (u: ProviderUsage) => void) {
+  private captureHeaders(headers: Headers, onUsage?: (usage: ProviderUsage) => void) {
     const windows = parseAnthropicRateHeaders(headers);
     if (!windows.length) {
       return;
@@ -74,14 +74,15 @@ export class AnthropicProvider implements ModelProvider {
 
   async listModels(ctx: ProviderRequestContext): Promise<ProviderModelEntry[]> {
     const base = ctx.fetch ?? fetch;
-    const tracked = createHeaderCapturingFetch(base, (h) => this.captureHeaders(h, ctx.onUsage));
+    const tracked = createHeaderCapturingFetch(base, (headers) => this.captureHeaders(headers, ctx.onUsage));
     const json = await fetchJson('https://api.anthropic.com/v1/models?limit=100', { 'x-api-key': ctx.apiKey!, 'anthropic-version': '2023-06-01' }, tracked);
-    const { data } = json as { data?: (NonNullable<Parameters<typeof parseContextWindow>[0]> & { id?: unknown })[] };
-    const entries: ProviderModelEntry[] = (data ?? []).map((m) => {
-      const contextWindow = parseContextWindow(m);
+    // oxlint-disable-next-line id-denylist -- `data` is a property name fixed by the API, schema or caller
+    const { data: listed } = json as { data?: (NonNullable<Parameters<typeof parseContextWindow>[0]> & { id?: unknown })[] };
+    const entries: ProviderModelEntry[] = (listed ?? []).map((model) => {
+      const contextWindow = parseContextWindow(model);
 
       return {
-        id: String(m.id ?? ''),
+        id: String(model.id ?? ''),
         modalities: { input: ['text', 'image', 'pdf'], output: ['text'] },
         vision: true,
         ...(contextWindow !== undefined ? { contextWindow } : {})
@@ -96,7 +97,7 @@ export class AnthropicProvider implements ModelProvider {
       throw new Error(copy.system.providers.noKey(this.meta.id));
     }
 
-    const tracked = createHeaderCapturingFetch(ctx.fetch ?? fetch, (h) => this.captureHeaders(h, ctx.onUsage));
+    const tracked = createHeaderCapturingFetch(ctx.fetch ?? fetch, (headers) => this.captureHeaders(headers, ctx.onUsage));
     const maxTokens = outputCap(modelId);
 
     return (await initChatModel(modelId, {

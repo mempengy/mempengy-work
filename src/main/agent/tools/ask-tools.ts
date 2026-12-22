@@ -1,3 +1,4 @@
+import type { ToolConfig } from './tool-helpers';
 import { tool } from 'langchain';
 import { interrupt } from '@langchain/langgraph';
 import { z } from 'zod';
@@ -30,10 +31,10 @@ export function formatAnswers(answers: AskAnswer[] | null): string {
   }
 
   return `The user answered:\n${answers
-    .map((a) => {
-      const parts = [...a.selected, ...(a.text?.trim() ? [`(own words) ${a.text.trim()}`] : [])];
+    .map((answer) => {
+      const parts = [...answer.selected, ...(answer.text?.trim() ? [`(own words) ${answer.text.trim()}`] : [])];
 
-      return `- ${a.question} → ${parts.length ? parts.join('; ') : '(no answer)'}`;
+      return `- ${answer.question} → ${parts.length ? parts.join('; ') : '(no answer)'}`;
     })
     .join('\n')}`;
 }
@@ -42,8 +43,8 @@ export function formatAnswers(answers: AskAnswer[] | null): string {
 export function askTools() {
   return [
     tool(
-      async ({ questions }: { questions: AskQuestion[] }, cfg: any): Promise<string> => {
-        const bad = questions.find((q) => q.options.length === 1);
+      async ({ questions }: { questions: AskQuestion[] }, cfg: ToolConfig): Promise<string> => {
+        const bad = questions.find((question) => question.options.length === 1);
         if (bad) {
           return `Error: "${bad.header}" has one option. Give 2 to 4 options, or none for an open question.`;
         }

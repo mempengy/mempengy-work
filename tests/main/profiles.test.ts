@@ -9,6 +9,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildAgent } from '../../src/main/agent/agent-factory';
 import { base, modelInfo, profileFor, PROFILES, type ModelProfile } from '../../src/main/agent/profiles';
+import type { ChatResult } from '@langchain/core/outputs';
+import type { BaseMessage } from '@langchain/core/messages';
 
 const EXPECTED: [string, string, number?][] = [
   ['anthropic:claude-sonnet-5-5', 'claude'],
@@ -34,9 +36,9 @@ test('each model gets the expected profile', () => {
 });
 
 test('no two name-based profiles claim the same model, so only `local` depends on its place in the list', () => {
-  const byName = PROFILES.filter((p) => p.id !== 'local');
+  const byName = PROFILES.filter((profile) => profile.id !== 'local');
   for (const [id] of EXPECTED) {
-    assert.ok(byName.filter((p) => p.appliesTo(modelInfo(id, 200_000))).length <= 1, id);
+    assert.ok(byName.filter((profile) => profile.appliesTo(modelInfo(id, 200_000))).length <= 1, id);
   }
 });
 
@@ -52,18 +54,18 @@ class Probe extends BaseChatModel {
   }
 
   bindTools(tools: { name?: string }[]) {
-    this.seen.tools = tools.map((t) => t.name ?? '?');
+    this.seen.tools = tools.map((tool) => tool.name ?? '?');
 
-    return this as any;
+    return this;
   }
 
-  async _generate(messages: any[]): Promise<any> {
+  async _generate(messages: BaseMessage[]): Promise<ChatResult> {
     this.seen.system = JSON.stringify(messages[0].content);
 
     return { generations: [{ message: new AIMessage('ok'), text: 'ok' }] };
   }
 
-  async *_streamResponseChunks(messages: any[]): AsyncGenerator<ChatGenerationChunk> {
+  async *_streamResponseChunks(messages: BaseMessage[]): AsyncGenerator<ChatGenerationChunk> {
     this.seen.system = JSON.stringify(messages[0].content);
     yield new ChatGenerationChunk({ text: 'ok', message: new AIMessageChunk('ok') });
   }
@@ -98,6 +100,6 @@ test("a profile's prompt suffix and excluded tools reach the model; `base` chang
   assert.ok(tuned.system.includes('PROFILE-SUFFIX'));
   assert.deepEqual(
     tuned.tools,
-    plain.tools.filter((t) => t !== 'write_file')
+    plain.tools.filter((tool) => tool !== 'write_file')
   );
 });

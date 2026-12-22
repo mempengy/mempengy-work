@@ -30,13 +30,13 @@ export const settingsTab = signal<
 
 /** Brings the welcome dialog back over wherever the user is. */
 export async function restartOnboarding() {
-  const r = await guarded(api.settings.restartOnboarding());
-  if (!r) {
+  const result = await guarded(api.settings.restartOnboarding());
+  if (!result) {
     return;
   }
 
   settingsOpen.value = false;
-  settings.value = r;
+  settings.value = result;
 }
 
 export const updateSettings = async (patch: Parameters<IpcInvoke['settings:update']>[0]) =>
@@ -53,4 +53,4 @@ export const pickWorkspace = async () => void (settings.value = (await guarded(a
 export const setWorkspace = async (path: string) => void (settings.value = (await guarded(api.workspace.set(path))) ?? settings.value);
 
 export const providerLabel = (id: string) =>
-  settings.value?.customProviders.find((c) => c.id === id)?.name ?? settings.value?.providers.find((p) => p.id === id)?.label ?? id;
+  settings.value?.customProviders.find((provider) => provider.id === id)?.name ?? settings.value?.providers.find((provider) => provider.id === id)?.label ?? id;

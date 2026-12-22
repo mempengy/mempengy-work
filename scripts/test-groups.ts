@@ -1,9 +1,20 @@
+import type { Block } from '../src/shared/transcript';
 import assert from 'node:assert/strict';
 import { groupBlocks, summarize } from '../src/renderer/src/groups';
 
+type ToolBlock = Extract<Block, { kind: 'tool' }>;
+
 let id = 0;
-const tool = (name: string, state: any = 'done'): any => ({ id: ++id, kind: 'tool', callId: String(id), name, args: {}, state, sub: false });
-const text = (): any => ({ id: ++id, kind: 'text', text: 'hi', streaming: false });
+const tool = (name: string, state: ToolBlock['state'] = 'done'): ToolBlock => ({
+  id: ++id,
+  kind: 'tool',
+  callId: String(id),
+  name,
+  args: {},
+  state,
+  sub: false
+});
+const text = (): Block => ({ id: ++id, kind: 'text', text: 'hi', streaming: false });
 
 const items = groupBlocks([text(), tool('execute'), tool('execute'), tool('browser_navigate'), text(), tool('execute'), text()]);
 assert.deepEqual(
@@ -26,7 +37,7 @@ assert.deepEqual(
   'artifact_edit stays grouped'
 );
 
-const plan = groupBlocks([tool('read_file'), { id: 99, kind: 'plan', todos: [] } as any, tool('read_file')]);
+const plan = groupBlocks([tool('read_file'), { id: 99, kind: 'plan', todos: [] } as Block, tool('read_file')]);
 assert.deepEqual(
   plan.map((i) => i.kind),
   ['block', 'block', 'block']

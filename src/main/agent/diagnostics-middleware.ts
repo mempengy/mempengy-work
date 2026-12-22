@@ -23,8 +23,47 @@ export interface DiagnosticsDeps {
   allowed: (threadId: string | undefined) => boolean;
 }
 
-const textOf = (c: unknown): string =>
-  typeof c === 'string' ? c : Array.isArray(c) ? c.map((p) => (typeof p === 'string' ? p : ((p as { text?: string })?.text ?? ''))).join('') : '';
+const textOf = (content: unknown): string => {
+  if (typeof content === 'string') {
+    return content;
+  }
+
+  return Array.isArray(content) ? content.map((part) => (typeof part === 'string' ? part : ((part as { text?: string })?.text ?? ''))).join('') : '';
+};
+
+type RunFolders = { workspace: string; folders?: string[]; readOnlyFolders?: boolean; thread_id?: unknown };
+
+function checkRunner(deps: DiagnosticsDeps, slow: Set<string>) {
+  const inFlight = new Map<string, Promise<ExecResult>>();
+
+  /** Runs the planned check in the folder, or joins the one already running there. */
+  return (command: string, workspace: string, settings: SandboxSettings, folders: string[]) => {
+    const key = `${workspace}\0${command}`;
+    const running = inFlight.get(key);
+    if (running) {
+      return running;
+    }
+
+    const started = Date.now();
+    const run: Promise<ExecResult> = deps.sandboxManager
+      .execute({ command, cwd: workspace, env: scrubbedEnv(), timeoutSec: TIMEOUT_SEC }, workspace, settings, { folders })
+      .then((result) => {
+        if (Date.now() - started > SLOW_MS || result.exitCode === null) {
+          slow.add(workspace);
+        }
+
+        return result;
+      })
+      .finally(() => {
+        if (inFlight.get(key) === run) {
+          inFlight.delete(key);
+        }
+      });
+    inFlight.set(key, run);
+
+    return run;
+  };
+}
 
 /**
  * After a successful edit of a source file, runs the project's type check (or a syntax check) in the sandbox and appends the edited
@@ -32,7 +71,33 @@ const textOf = (c: unknown): string =>
  */
 export function diagnosticsMiddleware(deps: DiagnosticsDeps) {
   const slow = new Set<string>();
-  const inFlight = new Map<string, Promise<ExecResult>>();
+  const runCheck = checkRunner(deps, slow);
+
+  /** What is wrong with the edited file, or null when nothing can or should be said. */
+  const diagnose = async (given: string, cfg: RunFolders): Promise<string | null> => {
+    // The check runs in whichever folder holds the edited file.
+    const at = rootFor(cfg.workspace, foldersOf({ configurable: cfg }), given);
+    const workspace = at.root;
+    if (slow.has(workspace) || !deps.allowed(cfg.thread_id ? String(cfg.thread_id) : undefined)) {
+      return null;
+    }
+
+    const settings = deps.getSandboxSettings();
+    if (!settings.enabled) {
+      return null;
+    }
+
+    const abs = inWorkspace(workspace, at.path);
+    const rel = relativeTo(workspace, abs);
+    const plan = diagnosticsPlan(workspace, rel);
+    if (!plan) {
+      return jsonSyntaxCheck(abs, rel);
+    }
+
+    const result = await runCheck(plan.command, workspace, settings, cfg.readOnlyFolders ? [] : [...(cfg.folders ?? [])]);
+
+    return describeDiagnostics(plan, result.output, rel);
+  };
 
   return createMiddleware({
     name: 'diagnostics',
@@ -45,68 +110,16 @@ export function diagnosticsMiddleware(deps: DiagnosticsDeps) {
         }
 
         const content = textOf(result.content);
-        if (/^Error/i.test(content)) {
+        const cfg = (request.runtime as { configurable?: Partial<RunFolders> } | undefined)?.configurable;
+        if (/^Error/i.test(content) || !cfg?.workspace) {
           return result;
         }
 
-        const cfg = (
-          request.runtime as { configurable?: { workspace?: string; folders?: string[]; readOnlyFolders?: boolean; thread_id?: unknown } } | undefined
-        )?.configurable;
-        if (!cfg?.workspace) {
-          return result;
-        }
+        const note = await diagnose(given, { ...cfg, workspace: cfg.workspace });
 
-        // The check runs in whichever folder holds the edited file.
-        const at = rootFor(cfg.workspace, foldersOf({ configurable: cfg }), given);
-        const workspace = at.root;
-        if (slow.has(workspace) || !deps.allowed(cfg?.thread_id ? String(cfg.thread_id) : undefined)) {
-          return result;
-        }
-
-        const settings = deps.getSandboxSettings();
-        if (!settings.enabled) {
-          return result;
-        }
-
-        const abs = inWorkspace(workspace, at.path);
-        const rel = relativeTo(workspace, abs);
-        const plan = diagnosticsPlan(workspace, rel);
-        let note: string | null = null;
-        if (plan) {
-          const key = `${workspace}\0${plan.command}`;
-          let run = inFlight.get(key);
-          if (!run) {
-            const started = Date.now();
-            run = deps.sandboxManager
-              .execute({ command: plan.command, cwd: workspace, env: scrubbedEnv(), timeoutSec: TIMEOUT_SEC }, workspace, settings, {
-                folders: cfg.readOnlyFolders ? [] : [...(cfg.folders ?? [])]
-              })
-              .then((res) => {
-                if (Date.now() - started > SLOW_MS || res.exitCode === null) {
-                  slow.add(workspace);
-                }
-
-                return res;
-              })
-              .finally(() => {
-                if (inFlight.get(key) === run) {
-                  inFlight.delete(key);
-                }
-              });
-            inFlight.set(key, run);
-          }
-
-          const r = await run;
-          note = describeDiagnostics(plan, r.output, rel);
-        } else {
-          note = jsonSyntaxCheck(abs, rel);
-        }
-
-        if (!note) {
-          return result;
-        }
-
-        return new ToolMessage({ content: `${content}\n\n${note}`, tool_call_id: result.tool_call_id, name: result.name, status: result.status });
+        return note
+          ? new ToolMessage({ content: `${content}\n\n${note}`, tool_call_id: result.tool_call_id, name: result.name, status: result.status })
+          : result;
       } catch {
         return result; // diagnostics are a courtesy: never fail an edit because of them
       }

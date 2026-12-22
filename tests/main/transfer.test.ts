@@ -25,15 +25,15 @@ function seed(db: DatabaseSync, id = 't1') {
   db.prepare(
     "INSERT INTO threads (id, title, model, created_at, updated_at, project_id, workspace_id, workspace) VALUES (?, 'Plan', 'm', 1, 2, 'p1', 'w1', ?)"
   ).run(id, `/old/root/${id}`);
-  const a = db
+  const artifactRow = db
     .prepare("INSERT INTO artifacts (thread_id, title, markdown, version, updated_at, bytes) VALUES (?, 'Doc', '# hi', 1, 3, ?)")
     .run(id, Buffer.from([0, 1, 2, 255])).lastInsertRowid;
-  db.prepare("INSERT INTO artifact_versions (doc_id, version, title, markdown, at) VALUES (?, 1, 'Doc', '# hi', 3)").run(a);
-  db.prepare("INSERT INTO comments (thread_id, body, author, created_at, doc_id) VALUES (?, 'nice', 'user', 4, ?)").run(id, a);
+  db.prepare("INSERT INTO artifact_versions (doc_id, version, title, markdown, at) VALUES (?, 1, 'Doc', '# hi', 3)").run(artifactRow);
+  db.prepare("INSERT INTO comments (thread_id, body, author, created_at, doc_id) VALUES (?, 'nice', 'user', 4, ?)").run(id, artifactRow);
   db.prepare("INSERT INTO items (thread_id, kind, json, at) VALUES (?, 'user', ?, 5)").run(id, JSON.stringify({ text: 'hello' }));
   db.prepare("INSERT INTO items (thread_id, kind, json, at) VALUES (?, 'event', ?, 6)").run(
     id,
-    JSON.stringify({ type: 'token', text: `See [[doc:${a}|Doc]] now` })
+    JSON.stringify({ type: 'token', text: `See [[doc:${artifactRow}|Doc]] now` })
   );
   db.prepare("INSERT INTO lg_checkpoints (thread, ns, id, checkpoint, metadata) VALUES (?, '', 'c1', ?, ?)").run(id, Buffer.from('cp'), Buffer.from('md'));
   db.prepare(
@@ -42,7 +42,7 @@ function seed(db: DatabaseSync, id = 't1') {
 }
 
 const dump = (db: DatabaseSync, sql: string) =>
-  JSON.parse(JSON.stringify(db.prepare(sql).all(), (_k, v) => (v instanceof Uint8Array ? Buffer.from(v).toString('base64') : v)));
+  JSON.parse(JSON.stringify(db.prepare(sql).all(), (_k, value) => (value instanceof Uint8Array ? Buffer.from(value).toString('base64') : value)));
 
 function folders() {
   const root = mkdtempSync(join(tmpdir(), 'xfer-'));
@@ -53,12 +53,12 @@ function folders() {
   return { root, dir, workspaceRoot: `${dir}-workspaces` };
 }
 
-async function exportOf(db: DatabaseSync, f: ReturnType<typeof folders>) {
-  const out = join(f.root, 'out.zip');
+async function exportOf(db: DatabaseSync, paths: ReturnType<typeof folders>) {
+  const out = join(paths.root, 'out.zip');
   await exportAll({
     db,
-    dir: f.dir,
-    workspaceRoot: f.workspaceRoot,
+    dir: paths.dir,
+    workspaceRoot: paths.workspaceRoot,
     appVersion: 'test',
     memory: [{ id: 1, text: 'likes tea', at: 1 }],
     out,
@@ -69,25 +69,31 @@ async function exportOf(db: DatabaseSync, f: ReturnType<typeof folders>) {
 }
 
 test('an export imports into an empty app as the same library', async () => {
-  const a = freshDb();
-  seed(a);
-  const f = folders();
-  writeFileSync(join(f.dir, 'attachments', 'x.json'), '{}');
-  mkdirSync(join(f.dir, 'contrib', 'scratchpad'), { recursive: true });
-  writeFileSync(join(f.dir, 'contrib', 'scratchpad', 't1.json'), '{"text":"note"}');
-  writeFileSync(join(f.workspaceRoot, 'p1', 'file.txt'), 'hello');
-  const zip = await exportOf(a, f);
+  const source = freshDb();
+  seed(source);
+  const sourcePaths = folders();
+  writeFileSync(join(sourcePaths.dir, 'attachments', 'x.json'), '{}');
+  mkdirSync(join(sourcePaths.dir, 'contrib', 'scratchpad'), { recursive: true });
+  writeFileSync(join(sourcePaths.dir, 'contrib', 'scratchpad', 't1.json'), '{"text":"note"}');
+  writeFileSync(join(sourcePaths.workspaceRoot, 'p1', 'file.txt'), 'hello');
+  const zip = await exportOf(source, sourcePaths);
 
-  const b = freshDb();
-  const g = folders();
+  const targetDb = freshDb();
+  const targetPaths = folders();
   const notes: string[] = [];
-  const r = await applyImport({ path: zip, db: b, dir: g.dir, workspaceRoot: g.workspaceRoot, memory: { add: (t) => notes.push(t) } });
-  assert.equal(r.chats, 1);
-  assert.equal(r.artifacts, 1);
+  const result = await applyImport({
+    path: zip,
+    db: targetDb,
+    dir: targetPaths.dir,
+    workspaceRoot: targetPaths.workspaceRoot,
+    memory: { add: (note) => notes.push(note) }
+  });
+  assert.equal(result.chats, 1);
+  assert.equal(result.artifacts, 1);
   assert.deepEqual(notes, ['likes tea']);
-  assert.equal(readFileSync(join(g.dir, 'contrib', 'scratchpad', 't1.json'), 'utf8'), '{"text":"note"}', "features' files travel too");
-  assert.equal(r.attachments, 0, 'and are not counted as attachments');
-  assert.equal(readFileSync(join(g.workspaceRoot, 'p1', 'file.txt'), 'utf8'), 'hello');
+  assert.equal(readFileSync(join(targetPaths.dir, 'contrib', 'scratchpad', 't1.json'), 'utf8'), '{"text":"note"}', "features' files travel too");
+  assert.equal(result.attachments, 0, 'and are not counted as attachments');
+  assert.equal(readFileSync(join(targetPaths.workspaceRoot, 'p1', 'file.txt'), 'utf8'), 'hello');
   for (const sql of [
     'SELECT * FROM artifacts',
     'SELECT version, title, markdown FROM artifact_versions',
@@ -96,81 +102,81 @@ test('an export imports into an empty app as the same library', async () => {
     'SELECT * FROM lg_checkpoints',
     'SELECT * FROM projects'
   ]) {
-    assert.deepEqual(dump(b, sql), dump(a, sql), sql);
+    assert.deepEqual(dump(targetDb, sql), dump(source, sql), sql);
   }
 
   assert.equal(
-    (dump(b, 'SELECT workspace FROM threads')[0] as { workspace: string }).workspace,
+    (dump(targetDb, 'SELECT workspace FROM threads')[0] as { workspace: string }).workspace,
     '/old/root/t1',
     'paths outside the old workspace root stay as they were'
   );
 });
 
 test('importing the same file twice adds nothing the second time', async () => {
-  const a = freshDb();
-  seed(a);
-  const f = folders();
-  const zip = await exportOf(a, f);
-  const b = freshDb();
-  const g = folders();
-  const opts = { path: zip, db: b, dir: g.dir, workspaceRoot: g.workspaceRoot, memory: { add: () => {} } };
+  const source = freshDb();
+  seed(source);
+  const sourcePaths = folders();
+  const zip = await exportOf(source, sourcePaths);
+  const targetDb = freshDb();
+  const targetPaths = folders();
+  const opts = { path: zip, db: targetDb, dir: targetPaths.dir, workspaceRoot: targetPaths.workspaceRoot, memory: { add: () => {} } };
   await applyImport(opts);
-  const before = dump(b, 'SELECT (SELECT COUNT(*) FROM items) i, (SELECT COUNT(*) FROM token_usage) u, (SELECT COUNT(*) FROM artifacts) a');
-  const preview = await previewImport(zip, b);
+  const before = dump(targetDb, 'SELECT (SELECT COUNT(*) FROM items) i, (SELECT COUNT(*) FROM token_usage) u, (SELECT COUNT(*) FROM artifacts) a');
+  const preview = await previewImport(zip, targetDb);
   assert.equal(preview.existingChats, 1);
-  const r = await applyImport(opts);
-  assert.equal(r.chats, 0);
-  assert.equal(r.skippedChats, 1);
-  assert.deepEqual(dump(b, 'SELECT (SELECT COUNT(*) FROM items) i, (SELECT COUNT(*) FROM token_usage) u, (SELECT COUNT(*) FROM artifacts) a'), before);
+  const result = await applyImport(opts);
+  assert.equal(result.chats, 0);
+  assert.equal(result.skippedChats, 1);
+  assert.deepEqual(dump(targetDb, 'SELECT (SELECT COUNT(*) FROM items) i, (SELECT COUNT(*) FROM token_usage) u, (SELECT COUNT(*) FROM artifacts) a'), before);
 });
 
 test('into an app that has its own documents, ids shift and links follow', async () => {
-  const a = freshDb();
-  seed(a);
-  const f = folders();
-  const zip = await exportOf(a, f);
-  const b = freshDb();
-  seed(b, 'other');
-  seed(b, 'other2');
-  const g = folders();
-  await applyImport({ path: zip, db: b, dir: g.dir, workspaceRoot: g.workspaceRoot, memory: { add: () => {} } });
-  const art = dump(b, "SELECT id FROM artifacts WHERE thread_id = 't1'")[0] as { id: number };
+  const source = freshDb();
+  seed(source);
+  const sourcePaths = folders();
+  const zip = await exportOf(source, sourcePaths);
+  const targetDb = freshDb();
+  seed(targetDb, 'other');
+  seed(targetDb, 'other2');
+  const targetPaths = folders();
+  await applyImport({ path: zip, db: targetDb, dir: targetPaths.dir, workspaceRoot: targetPaths.workspaceRoot, memory: { add: () => {} } });
+  const art = dump(targetDb, "SELECT id FROM artifacts WHERE thread_id = 't1'")[0] as { id: number };
   assert.equal(art.id, 3);
-  const cm = dump(b, "SELECT doc_id FROM comments WHERE thread_id = 't1'")[0] as { doc_id: number };
+  const cm = dump(targetDb, "SELECT doc_id FROM comments WHERE thread_id = 't1'")[0] as { doc_id: number };
   assert.equal(cm.doc_id, 3);
-  const ev = dump(b, "SELECT json FROM items WHERE thread_id = 't1' AND kind = 'event'")[0] as { json: string };
+  const ev = dump(targetDb, "SELECT json FROM items WHERE thread_id = 't1' AND kind = 'event'")[0] as { json: string };
   assert.match(ev.json, /\[\[doc:3\|Doc\]\]/);
-  assert.equal((dump(b, 'SELECT COUNT(*) n FROM artifact_versions WHERE doc_id = 3')[0] as { n: number }).n, 1);
+  assert.equal((dump(targetDb, 'SELECT COUNT(*) n FROM artifact_versions WHERE doc_id = 3')[0] as { n: number }).n, 1);
 });
 
 test('a damaged export is refused before anything changes', async () => {
-  const a = freshDb();
-  seed(a);
-  const f = folders();
-  const zip = await exportOf(a, f);
+  const source = freshDb();
+  seed(source);
+  const sourcePaths = folders();
+  const zip = await exportOf(source, sourcePaths);
   const bytes = readFileSync(zip);
   // Flip a byte inside the first part's data; the central directory at the end stays readable.
   const bad = Buffer.from(bytes);
   bad[60] ^= 0xff;
-  const badPath = join(f.root, 'bad.zip');
+  const badPath = join(sourcePaths.root, 'bad.zip');
   writeFileSync(badPath, bad);
-  const b = freshDb();
-  const g = folders();
+  const targetDb = freshDb();
+  const targetPaths = folders();
   await assert.rejects(
-    () => applyImport({ path: badPath, db: b, dir: g.dir, workspaceRoot: g.workspaceRoot, memory: { add: () => {} } }),
+    () => applyImport({ path: badPath, db: targetDb, dir: targetPaths.dir, workspaceRoot: targetPaths.workspaceRoot, memory: { add: () => {} } }),
     (e) => e instanceof Error
   );
-  assert.equal((dump(b, 'SELECT COUNT(*) n FROM threads')[0] as { n: number }).n, 0);
+  assert.equal((dump(targetDb, 'SELECT COUNT(*) n FROM threads')[0] as { n: number }).n, 0);
 });
 
 test('a file from a newer Pengy, or not from Pengy, says so', async () => {
   const make = (name: string, manifest: unknown) =>
-    new Promise<string>((res) => {
-      const p = join(mkdtempSync(join(tmpdir(), 'xfer-')), name);
-      const z = new yazl.ZipFile();
-      z.addBuffer(Buffer.from(JSON.stringify(manifest)), 'manifest.json');
-      z.end();
-      z.outputStream.pipe(createWriteStream(p)).on('finish', () => res(p));
+    new Promise<string>((resolve) => {
+      const zipPath = join(mkdtempSync(join(tmpdir(), 'xfer-')), name);
+      const zip = new yazl.ZipFile();
+      zip.addBuffer(Buffer.from(JSON.stringify(manifest)), 'manifest.json');
+      zip.end();
+      zip.outputStream.pipe(createWriteStream(zipPath)).on('finish', () => resolve(zipPath));
     });
   const db = freshDb();
   const newer = await make('n.zip', { format: 'pengy-export', formatVersion: 99, dbSchemaVersion: 1, counts: {}, files: {} });
@@ -183,29 +189,29 @@ test('a file from a newer Pengy, or not from Pengy, says so', async () => {
 });
 
 test('a cancelled export leaves no file behind', async () => {
-  const a = freshDb();
-  seed(a);
-  const f = folders();
+  const source = freshDb();
+  seed(source);
+  const sourcePaths = folders();
   const ctl = new AbortController();
   ctl.abort();
-  const out = join(f.root, 'out.zip');
+  const out = join(sourcePaths.root, 'out.zip');
   await assert.rejects(
-    () => exportAll({ db: a, dir: f.dir, workspaceRoot: f.workspaceRoot, appVersion: 't', memory: [], out, signal: ctl.signal }),
+    () => exportAll({ db: source, dir: sourcePaths.dir, workspaceRoot: sourcePaths.workspaceRoot, appVersion: 't', memory: [], out, signal: ctl.signal }),
     /cancelled/
   );
   assert.ok(!existsSync(out) && !existsSync(`${out}.part`));
 });
 
 test('paths inside the old workspace folder follow to the new one', async () => {
-  const a = freshDb();
-  seed(a);
-  const f = folders();
-  a.prepare('UPDATE threads SET workspace = ?').run(join(f.workspaceRoot, 'p1'));
-  const zip = await exportOf(a, f);
-  const b = freshDb();
-  const g = folders();
-  await applyImport({ path: zip, db: b, dir: g.dir, workspaceRoot: g.workspaceRoot, memory: { add: () => {} } });
-  assert.equal((dump(b, 'SELECT workspace FROM threads')[0] as { workspace: string }).workspace, join(g.workspaceRoot, 'p1'));
+  const source = freshDb();
+  seed(source);
+  const sourcePaths = folders();
+  source.prepare('UPDATE threads SET workspace = ?').run(join(sourcePaths.workspaceRoot, 'p1'));
+  const zip = await exportOf(source, sourcePaths);
+  const targetDb = freshDb();
+  const targetPaths = folders();
+  await applyImport({ path: zip, db: targetDb, dir: targetPaths.dir, workspaceRoot: targetPaths.workspaceRoot, memory: { add: () => {} } });
+  assert.equal((dump(targetDb, 'SELECT workspace FROM threads')[0] as { workspace: string }).workspace, join(targetPaths.workspaceRoot, 'p1'));
 });
 
 test('document links shift by the offset and nothing else changes', () => {
@@ -219,5 +225,5 @@ test('every table is exported, or listed as left out', () => {
       "SELECT name FROM pragma_table_list WHERE schema = 'main' AND type IN ('table', 'virtual') AND name NOT LIKE 'sqlite_%' AND name <> '__drizzle_migrations'"
     )
     .all() as { name: string }[];
-  assert.deepEqual(rows.map((r) => r.name).sort(), [...TABLES, ...NOT_EXPORTED].sort());
+  assert.deepEqual(rows.map((row) => row.name).sort(), [...TABLES, ...NOT_EXPORTED].sort());
 });

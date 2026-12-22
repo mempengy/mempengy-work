@@ -26,11 +26,19 @@ let mermaidMod: Promise<typeof mermaidLibrary> | null = null;
 
 const loadMermaid = () => {
   if (!mermaidMod) {
-    mermaidMod = import('mermaid').then((m) => m.default);
+    mermaidMod = import('mermaid').then((module) => module.default);
   }
 
   return mermaidMod;
 };
+
+function Rendered({ svg }: { svg: string | null }) {
+  if (!svg) {
+    return <div class="flex h-24 items-center justify-center text-xs text-muted-foreground">{copy.editor.mermaid.rendering}</div>;
+  }
+
+  return <div class="flex w-full justify-center overflow-x-auto p-4 [&_svg]:h-auto [&_svg]:max-w-full" dangerouslySetInnerHTML={{ __html: svg }} />;
+}
 
 /**
  * Renders a fenced Mermaid diagram as inline SVG (lazy-loaded, strict security).
@@ -128,7 +136,7 @@ export function MermaidDiagram({ code, dark }: { code: string; dark: boolean }) 
             variant="ghost"
             size="xs"
             class={showSource ? 'bg-accent text-foreground' : ''}
-            onClick={() => setShowSource((v) => !v)}
+            onClick={() => setShowSource((isShown) => !isShown)}
             title={showSource ? copy.editor.mermaid.showDiagram : copy.editor.mermaid.showSource}
           >
             {showSource ? <Eye size={11} /> : <Code2 size={11} />}
@@ -143,10 +151,8 @@ export function MermaidDiagram({ code, dark }: { code: string; dark: boolean }) 
             <code>{trimmed}</code>
           </pre>
         </div>
-      ) : svg ? (
-        <div class="flex w-full justify-center overflow-x-auto p-4 [&_svg]:h-auto [&_svg]:max-w-full" dangerouslySetInnerHTML={{ __html: svg }} />
       ) : (
-        <div class="flex h-24 items-center justify-center text-xs text-muted-foreground">{copy.editor.mermaid.rendering}</div>
+        <Rendered svg={svg} />
       )}
     </div>
   );

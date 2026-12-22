@@ -35,14 +35,14 @@ const keyOf = (abs: string, thread: string) => `${thread || currentThread()}\0${
 
 const stampOf = (abs: string): Stamp | null => {
   try {
-    const s = statSync(abs);
-    if (!s.isFile()) {
+    const stats = statSync(abs);
+    if (!stats.isFile()) {
       return null;
     }
 
-    const hash = s.size <= MAX_HASHED ? createHash('sha1').update(readFileSync(abs)).digest('hex') : null;
+    const hash = stats.size <= MAX_HASHED ? createHash('sha1').update(readFileSync(abs)).digest('hex') : null;
 
-    return { quick: `${s.mtimeMs}:${s.size}`, hash };
+    return { quick: `${stats.mtimeMs}:${stats.size}`, hash };
   } catch {
     return null;
   }
@@ -50,9 +50,9 @@ const stampOf = (abs: string): Stamp | null => {
 
 /** Records the file as the chat now knows it. `thread` is for callers that have the chat's id at hand; otherwise it is read from the run. */
 export const noteFile = (abs: string, thread = '') => {
-  const s = stampOf(abs);
-  if (s) {
-    stamps.set(keyOf(abs, thread), s);
+  const stamp = stampOf(abs);
+  if (stamp) {
+    stamps.set(keyOf(abs, thread), stamp);
   } else {
     stamps.delete(keyOf(abs, thread));
   }

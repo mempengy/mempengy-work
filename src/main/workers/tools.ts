@@ -12,7 +12,7 @@ export interface WorkerToolDeps {
 }
 
 const threadOf = (cfg: ToolConfig): string | undefined => (cfg?.configurable?.thread_id ? String(cfg.configurable.thread_id) : undefined);
-const live = (w: WorkerRow) => w.status !== 'merged' && w.status !== 'discarded';
+const live = (worker: WorkerRow) => worker.status !== 'merged' && worker.status !== 'discarded';
 
 /** The first thing a worker is told: where it is, what to do, and the limits that keep it from stepping on anything. */
 export const workerBrief = (name: string, branch: string, task: string, deps = false) =>
@@ -34,8 +34,8 @@ export function workerTools(deps: WorkerToolDeps) {
   };
 
   const guard =
-    <I>(fn: (input: I, parent: string) => Promise<string>) =>
-    async (input: I, cfg: ToolConfig): Promise<string> => {
+    <Input>(fn: (input: Input, parent: string) => Promise<string>) =>
+    async (input: Input, cfg: ToolConfig): Promise<string> => {
       try {
         return await fn(input, need(cfg));
       } catch (e) {
@@ -44,12 +44,12 @@ export function workerTools(deps: WorkerToolDeps) {
     };
 
   const find = (parent: string, name: string) => {
-    const w = deps.workers.byName(parent, name);
-    if (!w || !live(w)) {
+    const worker = deps.workers.byName(parent, name);
+    if (!worker || !live(worker)) {
       throw new Error(`No worker named "${name}". Use worker_status to see them.`);
     }
 
-    return w;
+    return worker;
   };
 
   return [
@@ -113,15 +113,15 @@ export function workerTools(deps: WorkerToolDeps) {
         }
 
         const parts = await Promise.all(
-          rows.map(async (w) => {
-            const head = `${w.name}: ${w.status} (branch ${w.branch})`;
-            if (w.status === 'running') {
+          rows.map(async (worker) => {
+            const head = `${worker.name}: ${worker.status} (branch ${worker.branch})`;
+            if (worker.status === 'running') {
               return `${head}\nStill working.`;
             }
 
-            const changes = await deps.workers.changes(w);
+            const changes = await deps.workers.changes(worker);
 
-            return `${head}\n${w.summary ? `Report: ${w.summary}\n` : ''}Changes:\n${changes}`;
+            return `${head}\n${worker.summary ? `Report: ${worker.summary}\n` : ''}Changes:\n${changes}`;
           })
         );
 
@@ -135,17 +135,17 @@ export function workerTools(deps: WorkerToolDeps) {
     ),
     tool(
       guard(async (i: { name: string }, parent) => {
-        const w = find(parent, i.name);
+        const worker = find(parent, i.name);
         const root = deps.rootOf(parent);
         if (!root) {
           throw new Error('This chat has no project folder.');
         }
 
-        const r = await deps.workers.merge(root, w);
+        const merged = await deps.workers.merge(root, worker);
 
-        return r.ok
-          ? `Merged "${w.name}" into the current branch (${r.log}). Its worktree and branch are removed. Run run_checks to confirm the combined code works.`
-          : `Error: ${r.reason}`;
+        return merged.ok
+          ? `Merged "${worker.name}" into the current branch (${merged.log}). Its worktree and branch are removed. Run run_checks to confirm the combined code works.`
+          : `Error: ${merged.reason}`;
       }),
       {
         name: 'worker_merge',
@@ -156,19 +156,19 @@ export function workerTools(deps: WorkerToolDeps) {
     ),
     tool(
       guard(async (i: { name: string }, parent) => {
-        const w = find(parent, i.name);
+        const worker = find(parent, i.name);
         const root = deps.rootOf(parent);
         if (!root) {
           throw new Error('This chat has no project folder.');
         }
 
-        if (w.status === 'running') {
-          deps.stop(w.threadId);
+        if (worker.status === 'running') {
+          deps.stop(worker.threadId);
         }
 
-        await deps.workers.remove(root, w, 'discarded');
+        await deps.workers.remove(root, worker, 'discarded');
 
-        return `Discarded "${w.name}": its worktree and branch are deleted and its changes are gone.`;
+        return `Discarded "${worker.name}": its worktree and branch are deleted and its changes are gone.`;
       }),
       {
         name: 'worker_discard',

@@ -23,8 +23,8 @@ const tool = (name: string, state: 'running' | 'done' | 'error' | 'waiting' = 'd
   state,
   sub: false
 });
-const text = (t: string): Block => ({ id: id(), kind: 'text', text: t, streaming: false });
-const user = (t: string): Block => ({ id: id(), kind: 'user', text: t });
+const text = (body: string): Block => ({ id: id(), kind: 'text', text: body, streaming: false });
+const user = (body: string): Block => ({ id: id(), kind: 'user', text: body });
 const approval = (status: 'pending' | 'approved' | 'rejected' | 'edited'): Block => ({ id: id(), kind: 'approval', requests: [], status });
 const plan = (): Block => ({ id: id(), kind: 'plan', todos: [] });
 

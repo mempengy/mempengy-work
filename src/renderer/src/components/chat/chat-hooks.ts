@@ -1,0 +1,154 @@
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import type { RefObject } from 'preact';
+import { clearQuotes, splitQuotes } from '@/quotes';
+import { forkThread, rewindTo, states, stopRun } from '@/agent';
+import { composerFocusTick, settings } from '@/state';
+import type { TState } from '../../../../shared/transcript';
+import type { RewindPreview } from '../../../../shared/ipc';
+import { api } from '@/api';
+import { fitHeight } from './fit-height';
+
+type Input = RefObject<HTMLTextAreaElement | null>;
+
+/** What was already in the chat when it was opened shows at once; see Calm. */
+export function useCalmSeq(id: string | null) {
+  const calm = useRef<{ id: string | null; seq: number | null }>({ id: null, seq: null });
+  if (calm.current.id !== id) {
+    calm.current = { id, seq: null };
+  }
+
+  const loaded = id ? states.value[id] : undefined;
+  if (calm.current.seq === null && loaded) {
+    calm.current.seq = loaded.status === 'running' && loaded.blocks.length <= 1 ? 0 : loaded.seq;
+  } // a message just sent in a new chat still animates in
+
+  return { calmSeq: calm.current.seq ?? 0, isLoaded: !!loaded };
+}
+
+/** Esc stops a run from anywhere, unless a menu or dialog is using it. */
+export function useStopOnEscape(status: TState['status']) {
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('[role=menu],[role=dialog]')) {
+        return;
+      }
+
+      if (status === 'running' || status === 'approval') {
+        void stopRun();
+      }
+    };
+
+    addEventListener('keydown', handleKeyDown);
+
+    return () => removeEventListener('keydown', handleKeyDown);
+  }, [status]);
+}
+
+/** Focuses the composer when switching chats or starting a new chat, re-pins to the bottom, and fits the textarea to a kept draft. */
+export function useComposerFocus(id: string | null, input: Input, follow: () => void) {
+  const focusTick = composerFocusTick.value;
+  useEffect(() => {
+    follow();
+    const fitAndFocus = () => {
+      const el = input.current;
+      if (!el) {
+        return;
+      }
+
+      // Not while the onboarding dialog is up: the composer would take the typing meant for it.
+      if (settings.value?.onboarded !== false) {
+        el.focus();
+      }
+
+      fitHeight(el);
+    };
+
+    fitAndFocus();
+    const raf = requestAnimationFrame(fitAndFocus);
+    clearQuotes();
+
+    return () => cancelAnimationFrame(raf);
+    // oxlint-disable-next-line react/exhaustive-deps -- focus and follow only when the chat changes or focus is asked for
+  }, [id, focusTick]);
+}
+
+/** Focuses the composer and fits it to the text just put into it, once that text has rendered. */
+export function focusFitted(input: Input) {
+  requestAnimationFrame(() => {
+    if (!input.current) {
+      return;
+    }
+
+    input.current.focus();
+    fitHeight(input.current);
+  });
+}
+
+interface HistoryActionOptions {
+  id: string | null;
+  input: Input;
+  setDraft: (text: string) => void;
+  setThreadDraft: (text: string) => void;
+}
+
+/** Rewinding to a message and forking from one, with the question asked first when a rewind would put files back. */
+export function useHistoryActions({ id, input, setDraft, setThreadDraft }: HistoryActionOptions) {
+  const [rewindAsk, setRewindAsk] = useState<{ id: string; idx: number; preview: RewindPreview } | null>(null);
+  const doRewind = useCallback(
+    (tid: string, idx: number, restoreFiles: boolean) =>
+      void rewindTo(tid, idx, restoreFiles).then((outcome) => {
+        if (!outcome) {
+          return;
+        }
+
+        const { question } = splitQuotes(outcome.text);
+        setDraft(question || outcome.text);
+        input.current?.focus();
+      }),
+    // oxlint-disable-next-line react/exhaustive-deps -- `setDraft` writes to the chat named by `id`, so `id` is the dependency that matters
+    [id]
+  );
+  const handleRewind = useCallback(
+    (idx: number) => {
+      if (!id) {
+        return;
+      }
+
+      // With file changes to put back, ask first; otherwise rewind straight away.
+      void api.threads
+        .rewindPreview(id, idx)
+        .catch(() => null)
+        .then((preview) => (preview?.files.length ? setRewindAsk({ id, idx, preview }) : doRewind(id, idx, false)));
+    },
+    [id, doRewind]
+  );
+  const handleFork = useCallback(
+    (idx: number, text: string) => {
+      if (!id) {
+        return;
+      }
+
+      void forkThread(id, idx).then((forked) => {
+        if (!forked) {
+          return;
+        }
+
+        const { question } = splitQuotes(text);
+        setThreadDraft(question || text);
+        focusFitted(input);
+      });
+    },
+    // oxlint-disable-next-line react/exhaustive-deps -- the ref and the state setter never change
+    [id]
+  );
+
+  const chooseRewind = (choice: 'files' | 'chat' | null) => {
+    const ask = rewindAsk;
+    setRewindAsk(null);
+    if (ask && choice) {
+      doRewind(ask.id, ask.idx, choice === 'files');
+    }
+  };
+
+  return { rewindPreview: rewindAsk?.preview ?? null, chooseRewind, handleRewind, handleFork };
+}

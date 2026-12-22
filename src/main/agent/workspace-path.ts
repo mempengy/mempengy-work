@@ -16,10 +16,10 @@ export function inWorkspace(workspace: string, given: string, opts: { allowGit?:
     // A file that does not exist yet: its folder must be inside, which the lexical check below covers.
   }
 
-  const inside = (p: string, base: string) => {
-    const r = relative(base, p);
+  const inside = (path: string, base: string) => {
+    const rest = relative(base, path);
 
-    return r === '' || (!r.startsWith('..') && !isAbsolute(r));
+    return rest === '' || (!rest.startsWith('..') && !isAbsolute(rest));
   };
 
   if (!inside(abs, resolve(workspace)) || !inside(real, root)) {

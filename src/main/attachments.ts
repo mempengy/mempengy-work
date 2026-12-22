@@ -16,12 +16,12 @@ export class AttachmentStore {
 
   add(name: string, mime: string, bytes: Uint8Array): Attachment {
     const name1 = name.replace(/[\\/]/g, '_').slice(0, 120) || 'file';
-    const v = classify(name1, mime, bytes.byteLength, bytes.subarray(0, 8000));
-    if (!v.ok) {
-      throw new Error(v.reason);
+    const verdict = classify(name1, mime, bytes.byteLength, bytes.subarray(0, 8000));
+    if (!verdict.ok) {
+      throw new Error(verdict.reason);
     }
 
-    const att: Attachment = { id: randomUUID(), name: name1, kind: v.kind, mime: v.mime, size: bytes.byteLength };
+    const att: Attachment = { id: randomUUID(), name: name1, kind: verdict.kind, mime: verdict.mime, size: bytes.byteLength };
     writeFileSync(join(this.dir, att.id), bytes);
     writeFileSync(join(this.dir, `${att.id}.json`), JSON.stringify(att));
 
@@ -46,10 +46,10 @@ export class AttachmentStore {
   }
 
   dataUrl(id: string): string | undefined {
-    const a = this.get(id);
-    const b = a && this.bytes(id);
+    const attachment = this.get(id);
+    const bytes = attachment && this.bytes(id);
 
-    return a && b ? `data:${a.mime};base64,${b.toString('base64')}` : undefined;
+    return attachment && bytes ? `data:${attachment.mime};base64,${bytes.toString('base64')}` : undefined;
   }
 
   remove(id: string) {
@@ -63,9 +63,9 @@ export class AttachmentStore {
 
   /** Check the ids a message claims, and return the stored metadata. */
   resolve(atts: Attachment[]): Attachment[] {
-    const out = atts.slice(0, MAX_PER_MESSAGE).map((a) => this.get(a.id));
+    const out = atts.slice(0, MAX_PER_MESSAGE).map((attachment) => this.get(attachment.id));
 
-    return out.filter((a): a is Attachment => !!a);
+    return out.filter((attachment): attachment is Attachment => !!attachment);
   }
 
   /** The message as the model sees it: the question, then each text file inline, then the pictures. */
@@ -79,16 +79,19 @@ export class AttachmentStore {
       parts.push({ type: 'text', text });
     }
 
-    for (const a of atts.filter((x) => x.kind === 'text')) {
-      parts.push({ type: 'text', text: `<attached_file name="${a.name.replace(/"/g, "'")}">\n${this.bytes(a.id)?.toString('utf8') ?? ''}\n</attached_file>` });
+    for (const attachment of atts.filter((attachment) => attachment.kind === 'text')) {
+      parts.push({
+        type: 'text',
+        text: `<attached_file name="${attachment.name.replace(/"/g, "'")}">\n${this.bytes(attachment.id)?.toString('utf8') ?? ''}\n</attached_file>`
+      });
     }
 
-    for (const a of atts.filter((x) => x.kind === 'document')) {
-      const name = a.name.replace(/"/g, "'");
+    for (const attachment of atts.filter((attachment) => attachment.kind === 'document')) {
+      const name = attachment.name.replace(/"/g, "'");
       let body: string;
       try {
-        const kind = kindOf(a.name);
-        body = kind ? await extractText(this.bytes(a.id) ?? Buffer.alloc(0), kind) : '(unsupported file)';
+        const kind = kindOf(attachment.name);
+        body = kind ? await extractText(this.bytes(attachment.id) ?? Buffer.alloc(0), kind) : '(unsupported file)';
       } catch (e) {
         body = `(Could not read this file: ${errorMessage(e)})`;
       }
@@ -100,8 +103,8 @@ export class AttachmentStore {
       parts.push({ type: 'text', text: `<attached_file name="${name}">\n${body}\n</attached_file>` });
     }
 
-    for (const a of atts.filter((x) => x.kind === 'image')) {
-      parts.push({ type: 'image_url', image_url: { url: this.dataUrl(a.id) } });
+    for (const attachment of atts.filter((attachment) => attachment.kind === 'image')) {
+      parts.push({ type: 'image_url', image_url: { url: this.dataUrl(attachment.id) } });
     }
 
     if (!parts.length) {

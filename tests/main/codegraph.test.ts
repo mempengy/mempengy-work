@@ -9,8 +9,8 @@ import { codegraphTools } from '../../src/main/agent/tools/codegraph-tools';
 function fakeLib(over: Partial<GraphLib> & { indexed?: boolean; answer?: string } = {}) {
   const calls: string[] = [];
   const handle: GraphHandle = {
-    indexAll: async (o) => {
-      o?.onProgress?.({ phase: 'parsing', current: 1, total: 2 });
+    indexAll: async (options) => {
+      options?.onProgress?.({ phase: 'parsing', current: 1, total: 2 });
       calls.push('index');
     },
     watch: () => {
@@ -30,12 +30,12 @@ function fakeLib(over: Partial<GraphLib> & { indexed?: boolean; answer?: string 
 
       return handle;
     },
-    open: async (_r, o) => {
-      calls.push(o?.readOnly ? 'open-ro' : 'open');
+    open: async (_r, options) => {
+      calls.push(options?.readOnly ? 'open-ro' : 'open');
 
       return handle;
     },
-    explore: async (_cg, q) => ({ text: over.answer ?? `answer to ${q}`, isError: false })
+    explore: async (_cg, question) => ({ text: over.answer ?? `answer to ${question}`, isError: false })
   };
   if (over.open) {
     lib.open = over.open;
@@ -48,11 +48,11 @@ function fakeLib(over: Partial<GraphLib> & { indexed?: boolean; answer?: string 
   return { lib, calls, handle };
 }
 
-const settle = () => new Promise((r) => setTimeout(r, 20));
+const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 
 test('the first question starts the index and says so; the next one is answered', async () => {
   let release!: () => void;
-  const gate = new Promise<void>((r) => (release = r));
+  const gate = new Promise<void>((resolve) => (release = resolve));
   const { lib, calls, handle } = fakeLib();
   lib.init = async () => ({
     ...handle,
@@ -82,8 +82,8 @@ test('an existing index is opened with a sync and watched', async () => {
 test('a locked index is read without a watcher, and the answer says it may be behind', async () => {
   const { lib, calls, handle } = fakeLib({
     indexed: true,
-    open: async (_r, o) => {
-      if (!o?.readOnly) {
+    open: async (_r, options) => {
+      if (!options?.readOnly) {
         throw new Error('locked');
       }
 
@@ -132,20 +132,20 @@ test("the tool asks about the chat's folder and needs one", async () => {
       return 'ok';
     }
   } as unknown as CodeGraphService;
-  const [t] = codegraphTools(svc);
+  const [tool] = codegraphTools(svc);
   const ws = mkdtempSync(join(tmpdir(), 'cg-'));
-  assert.equal(await t.invoke({ query: 'how' }, { configurable: { workspace: ws } }), 'ok');
+  assert.equal(await tool.invoke({ query: 'how' }, { configurable: { workspace: ws } }), 'ok');
   assert.deepEqual(asked, [ws]);
-  assert.match(String(await t.invoke({ query: 'how' }, {})), /no working folder/);
+  assert.match(String(await tool.invoke({ query: 'how' }, {})), /no working folder/);
 });
 
 // The real library. It also guards the pinned version, since `ToolHandler` is not part of CodeGraph's public API.
-test('the real CodeGraph indexes a project and answers from it', { timeout: 120_000 }, async (t) => {
+test('the real CodeGraph indexes a project and answers from it', { timeout: 120_000 }, async (context) => {
   let lib: GraphLib;
   try {
     lib = loadGraphLib();
   } catch (e) {
-    return t.skip(`CodeGraph is not installed for this platform: ${(e as Error).message}`);
+    return context.skip(`CodeGraph is not installed for this platform: ${(e as Error).message}`);
   }
 
   const root = mkdtempSync(join(tmpdir(), 'cg-real-'));
@@ -155,7 +155,7 @@ test('the real CodeGraph indexes a project and answers from it', { timeout: 120_
   const svc = new CodeGraphService(() => lib);
   let text = await svc.explore(root, 'who calls greet?');
   for (let i = 0; i < 100 && /still building/.test(text); i++) {
-    await new Promise((r) => setTimeout(r, 200));
+    await new Promise((resolve) => setTimeout(resolve, 200));
     text = await svc.explore(root, 'who calls greet?');
   }
 

@@ -9,24 +9,24 @@ export function provisionalTitle(text: string, attachmentName?: string): string 
 
 /** Tidy a model's answer into a sidebar title: one line, no quotes, markdown or closing punctuation. Null if nothing usable is left. */
 export function cleanTitle(raw: string): string | null {
-  let t = raw
+  let title = raw
     .replace(/<think>[\s\S]*?<\/think>/gi, '')
     .split('\n')
-    .map((l) => l.trim())
-    .find((l) => l.length > 0);
-  if (!t) {
+    .map((line) => line.trim())
+    .find((line) => line.length > 0);
+  if (!title) {
     return null;
   }
 
-  t = t
+  title = title
     .replace(/^(title|conversation title)\s*[:\-–]\s*/i, '')
     .replace(/^[#>*_\s"'“”‘’`]+/, '')
     .replace(/[.!?:;,*_\s"'“”‘’`]+$/, '')
     .replace(/\s+/g, ' ')
     .trim();
-  if (t.length < 2) {
+  if (title.length < 2) {
     return null;
   }
 
-  return t.length > 60 ? `${t.slice(0, 57).trimEnd()}…` : t;
+  return title.length > 60 ? `${title.slice(0, 57).trimEnd()}…` : title;
 }

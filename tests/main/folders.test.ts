@@ -20,27 +20,28 @@ const setup = () => {
     return join(dir, name);
   };
 
+  // oxlint-disable-next-line id-denylist -- `data` is the fixture property the tests read, and property keys are kept
   return { dir, make, web: make('web'), api: make('api'), data: make('data') };
 };
 
 test('a project keeps added folders, and refuses ones that overlap or are private', () => {
-  const { dir, make, web, api, data } = setup();
+  const { dir, make, web, api, data: dataDir } = setup();
   const threads = new ThreadStore(join(dir, 'a.db'));
-  const projects = new ProjectStore(threads.db, data);
+  const projects = new ProjectStore(threads.db, dataDir);
   const ws = projects.tree().workspaces[0].id;
-  const p = projects.createProject(ws, 'Shop', '', web, 'code', [api, api]);
-  assert.deepEqual(projects.getProject(p.id)!.extraFolders, [api]);
-  assert.throws(() => projects.updateProject(p.id, { extraFolders: [make('web/inner')] }), /overlaps/);
-  assert.throws(() => projects.updateProject(p.id, { extraFolders: [dir] }), /overlaps/);
-  assert.throws(() => projects.updateProject(p.id, { extraFolders: [join(data)] }), /cannot be added/);
-  assert.throws(() => projects.updateProject(p.id, { extraFolders: [join(dir, 'nope')] }), /not a folder/);
+  const project = projects.createProject(ws, 'Shop', '', web, 'code', [api, api]);
+  assert.deepEqual(projects.getProject(project.id)!.extraFolders, [api]);
+  assert.throws(() => projects.updateProject(project.id, { extraFolders: [make('web/inner')] }), /overlaps/);
+  assert.throws(() => projects.updateProject(project.id, { extraFolders: [dir] }), /overlaps/);
+  assert.throws(() => projects.updateProject(project.id, { extraFolders: [join(dataDir)] }), /cannot be added/);
+  assert.throws(() => projects.updateProject(project.id, { extraFolders: [join(dir, 'nope')] }), /not a folder/);
   symlinkSync(web, join(dir, 'alias'));
-  assert.throws(() => projects.updateProject(p.id, { extraFolders: [join(dir, 'alias')] }), /overlaps/);
+  assert.throws(() => projects.updateProject(project.id, { extraFolders: [join(dir, 'alias')] }), /overlaps/);
   // "Set as main" swaps the two.
-  projects.updateProject(p.id, { folderPath: api, extraFolders: [web] });
-  assert.equal(projects.getProject(p.id)!.folderPath, api);
-  const t = threads.create(null, 'm', 'x', p.id, null, ws, 'code');
-  assert.deepEqual(projects.foldersOf(t.id), { folders: [web], missing: [], readOnly: false });
+  projects.updateProject(project.id, { folderPath: api, extraFolders: [web] });
+  assert.equal(projects.getProject(project.id)!.folderPath, api);
+  const thread = threads.create(null, 'm', 'x', project.id, null, ws, 'code');
+  assert.deepEqual(projects.foldersOf(thread.id), { folders: [web], missing: [], readOnly: false });
 });
 
 test('relative and virtual paths stay in the main folder; absolute ones reach their added folder and no further', () => {
@@ -65,7 +66,8 @@ test('the file tools read and write an added folder by its absolute path, never 
   await files.write(`${api}/a.txt`, 'from the agent');
   assert.equal(readFileSync(join(api, 'a.txt'), 'utf8'), 'from the agent');
   assert.match(JSON.stringify(await files.read(`${api}/a.txt`)), /from the agent/);
-  assert.ok((await files.write(`${api}/.git/config`, 'x')).error);
+  const gitWrite = await files.write(`${api}/.git/config`, 'x');
+  assert.ok(gitWrite.error);
   assert.match(JSON.stringify(await files.grep('agent', '/')), new RegExp(`${api}/a.txt`));
   assert.match(JSON.stringify(await files.ls(api)), new RegExp(`${api}/a.txt`));
 });

@@ -12,7 +12,7 @@ export interface FreezeIO {
   /** A decoded picture of the page, or null if it could not be taken. With `size`, the page is laid out at that size first. */
   capture: (size?: { width: number; height: number }) => Promise<string | null>;
   /** Place the native view, or hide it. */
-  bounds: (b: Bounds | null) => unknown;
+  bounds: (bounds: Bounds | null) => unknown;
   show: (still: Still | null) => void;
   wait: (ms: number) => Promise<unknown>;
 }
@@ -43,13 +43,13 @@ export function createResizeFreeze(io: FreezeIO) {
   let pressed = { width: 0, height: 0 };
   let target: Bounds | null = null;
 
-  const place = (b: Bounds | null) => {
-    if (sent !== undefined && sameBounds(b, sent)) {
+  const place = (bounds: Bounds | null) => {
+    if (sent !== undefined && sameBounds(bounds, sent)) {
       return;
     }
 
-    sent = b;
-    void io.bounds(b);
+    sent = bounds;
+    void io.bounds(bounds);
   };
 
   const show = (next: Still | null) => {

@@ -3,8 +3,8 @@
  * so "edits" mode asks first, and `.git` is never writable by the file tools.
  */
 
-const norm = (p: string) =>
-  p
+const norm = (path: string) =>
+  path
     .replace(/\\/g, '/')
     .replace(/^\.?\/+/, '')
     .replace(/\/{2,}/g, '/');

@@ -8,22 +8,22 @@ import { gitWriteTools } from '../../src/main/agent/tools/git-tools';
 import { interruptFor } from '../../src/main/agent/permissions';
 import { toolsForMode } from '../../src/main/agent/modes';
 
-type T = { name: string; invoke: (i: unknown, c: unknown) => Promise<string> };
-const tools = Object.fromEntries((gitWriteTools() as unknown as T[]).map((t) => [t.name, t]));
+type InvokableTool = { name: string; invoke: (input: unknown, config: unknown) => Promise<string> };
+const tools = Object.fromEntries((gitWriteTools() as unknown as InvokableTool[]).map((tool) => [tool.name, tool]));
 const call = (name: string, input: unknown, dir: string) => tools[name].invoke(input, { configurable: { workspace: dir } });
 
 function repo() {
   const dir = mkdtempSync(join(tmpdir(), 'git-write-'));
-  const g = (...a: string[]) => execFileSync('git', a, { cwd: dir, stdio: 'pipe' }).toString();
-  g('init', '-q', '-b', 'main');
-  g('config', 'user.email', 't@example.com');
-  g('config', 'user.name', 'Tester');
-  g('config', 'commit.gpgsign', 'false');
+  const git = (...gitArgs: string[]) => execFileSync('git', gitArgs, { cwd: dir, stdio: 'pipe' }).toString();
+  git('init', '-q', '-b', 'main');
+  git('config', 'user.email', 't@example.com');
+  git('config', 'user.name', 'Tester');
+  git('config', 'commit.gpgsign', 'false');
   writeFileSync(join(dir, 'a.ts'), 'one\n');
-  g('add', '.');
-  g('commit', '-q', '-m', 'first');
+  git('add', '.');
+  git('commit', '-q', '-m', 'first');
 
-  return { dir, g };
+  return { dir, g: git };
 }
 
 test('stage, commit and branch change the repository', async () => {
@@ -62,8 +62,8 @@ test('a repository hook does not run when the agent commits', async () => {
 
 test('they wait for approval in ask and edits mode, not auto, and only code chats get them', () => {
   for (const mode of ['ask', 'edits'] as const) {
-    for (const n of ['git_add', 'git_commit', 'git_switch']) {
-      assert.ok(interruptFor(mode)[n], `${mode} ${n}`);
+    for (const toolName of ['git_add', 'git_commit', 'git_switch']) {
+      assert.ok(interruptFor(mode)[toolName], `${mode} ${toolName}`);
     }
   }
 

@@ -10,7 +10,7 @@ test('a reload closes the connections it found, and leaves those opened meanwhil
   const closed: string[] = [];
   const client = (name: string) => ({
     close: async () => {
-      await new Promise((r) => setTimeout(r, 5));
+      await new Promise((resolve) => setTimeout(resolve, 5));
       closed.push(name);
     }
   });

@@ -19,7 +19,7 @@ export function listTree(root: string): FileNode[] {
       return;
     }
 
-    ents.sort((a, b) => Number(b.isDirectory()) - Number(a.isDirectory()) || a.name.localeCompare(b.name));
+    ents.sort((left, right) => Number(right.isDirectory()) - Number(left.isDirectory()) || left.name.localeCompare(right.name));
     for (const e of ents) {
       if (out.length >= MAX_NODES) {
         return;
@@ -29,10 +29,10 @@ export function listTree(root: string): FileNode[] {
         continue;
       }
 
-      const p = join(dir, e.name);
-      out.push({ path: relative(root, p), name: e.name, dir: e.isDirectory(), depth });
+      const path = join(dir, e.name);
+      out.push({ path: relative(root, path), name: e.name, dir: e.isDirectory(), depth });
       if (e.isDirectory() && depth < 6) {
-        walk(p, depth + 1);
+        walk(path, depth + 1);
       }
     }
   };
@@ -43,19 +43,19 @@ export function listTree(root: string): FileNode[] {
 }
 
 /** Map a path the agent used (virtual "/a.txt", relative, or absolute) to a real path inside the workspace, or null. */
-export function inWorkspace(root: string, p: string): string | null {
-  const real = isAbsolute(p) && p.startsWith(root + sep) ? p : resolve(root, p.replace(/^\/+/, ''));
+export function inWorkspace(root: string, path: string): string | null {
+  const real = isAbsolute(path) && path.startsWith(root + sep) ? path : resolve(root, path.replace(/^\/+/, ''));
 
   return real === root || real.startsWith(root + sep) ? real : null;
 }
 
-function read(p: string): string | null {
+function read(path: string): string | null {
   try {
-    if (!existsSync(p) || statSync(p).size > MAX_BYTES) {
+    if (!existsSync(path) || statSync(path).size > MAX_BYTES) {
       return null;
     }
 
-    return readFileSync(p, 'utf8');
+    return readFileSync(path, 'utf8');
   } catch {
     return null;
   }
@@ -73,10 +73,10 @@ export class ChangeTracker {
       return;
     }
 
-    const m = this.before.get(threadId) ?? new Map();
-    this.before.set(threadId, m);
-    if (!m.has(real)) {
-      m.set(real, read(real));
+    const snapshot = this.before.get(threadId) ?? new Map();
+    this.before.set(threadId, snapshot);
+    if (!snapshot.has(real)) {
+      snapshot.set(real, read(real));
     }
   }
 

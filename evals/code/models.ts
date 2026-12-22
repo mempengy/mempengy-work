@@ -21,8 +21,8 @@ const PROVIDERS = [...Object.keys(ENV_KEY), 'ollama'];
 export async function appModels(ids: string[], env: NodeJS.ProcessEnv = process.env, options: ProviderRegistryOptions = {}) {
   const models: ModelEntry[] = [];
   const settings = {
-    getCredential: (p: string) => {
-      const apiKey = ENV_KEY[p] ? env[ENV_KEY[p]] : undefined;
+    getCredential: (provider: string) => {
+      const apiKey = ENV_KEY[provider] ? env[ENV_KEY[provider]] : undefined;
 
       return apiKey ? { kind: 'apiKey' as const, apiKey } : undefined;
     },
@@ -48,11 +48,12 @@ export async function appModels(ids: string[], env: NodeJS.ProcessEnv = process.
   }
 
   // The app knows each model's window from the provider's list, so ask for it here too. Listing costs nothing.
-  for (const p of providers) {
+  for (const provider of providers) {
     try {
-      models.push(...(await registry.listModels(p)).map((m) => ({ ...m, provider: p as ProviderId })));
+      const listed = await registry.listModels(provider);
+      models.push(...listed.map((model) => ({ ...model, provider: provider as ProviderId })));
     } catch (e) {
-      console.warn(`Could not list ${p} models, so their context windows are guesses: ${(e as Error).message}`);
+      console.warn(`Could not list ${provider} models, so their context windows are guesses: ${(e as Error).message}`);
     }
   }
 

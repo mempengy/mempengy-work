@@ -8,28 +8,29 @@ const TS_EXT = new Set(['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.
 export function langOf(path: string): LangId | null {
   const e = extname(path).toLowerCase();
 
-  return TS_EXT.has(e) ? 'ts' : e === '.py' ? 'py' : null;
+  if (TS_EXT.has(e)) {
+    return 'ts';
+  }
+
+  return e === '.py' ? 'py' : null;
 }
 
-export const languageIdOf = (path: string): string => {
-  const e = extname(path).toLowerCase();
-
-  return e === '.tsx'
-    ? 'typescriptreact'
-    : e === '.jsx'
-      ? 'javascriptreact'
-      : e === '.py'
-        ? 'python'
-        : e === '.js' || e === '.mjs' || e === '.cjs'
-          ? 'javascript'
-          : 'typescript';
+const LANGUAGE_IDS: Record<string, string> = {
+  '.tsx': 'typescriptreact',
+  '.jsx': 'javascriptreact',
+  '.py': 'python',
+  '.js': 'javascript',
+  '.mjs': 'javascript',
+  '.cjs': 'javascript'
 };
+
+export const languageIdOf = (path: string): string => LANGUAGE_IDS[extname(path).toLowerCase()] ?? 'typescript';
 
 const onPath = (bin: string): string | null => {
   for (const dir of (process.env.PATH ?? '').split(delimiter)) {
-    const p = join(dir, bin);
-    if (dir && existsSync(p)) {
-      return p;
+    const candidate = join(dir, bin);
+    if (dir && existsSync(candidate)) {
+      return candidate;
     }
   }
 
@@ -40,25 +41,26 @@ const onPath = (bin: string): string | null => {
 function nativeTsc(root: string): string | null {
   const exe = `node_modules/@typescript/typescript-${process.platform}-${process.arch}/lib/tsc${process.platform === 'win32' ? '.exe' : ''}`;
   // The package does not export its binary for require.resolve, so look for it the way node does: in each parent folder's node_modules.
-  for (const start of [root, process.cwd()]) {
-    for (let dir = start; ; dir = dirname(dir)) {
-      for (const base of [dir.replace('app.asar', 'app.asar.unpacked'), dir]) {
-        const p = join(base, exe);
-        if (existsSync(p)) {
-          return p;
-        }
-      }
 
-      if (dirname(dir) === dir) {
-        break;
-      }
-    }
-  }
-
-  return null;
+  return findUpwards(root, exe) ?? findUpwards(process.cwd(), exe);
 }
 
-const quote = (p: string) => `'${p.replace(/'/g, `'\\''`)}'`;
+function findUpwards(start: string, file: string): string | null {
+  for (let dir = start; ; dir = dirname(dir)) {
+    for (const base of [dir.replace('app.asar', 'app.asar.unpacked'), dir]) {
+      const candidate = join(base, file);
+      if (existsSync(candidate)) {
+        return candidate;
+      }
+    }
+
+    if (dirname(dir) === dir) {
+      return null;
+    }
+  }
+}
+
+const quote = (path: string) => `'${path.replace(/'/g, `'\\''`)}'`;
 
 /** The command that starts a language server for this language in this project, or null when none is installed. */
 export function serverCommand(lang: LangId, root: string): string | null {
@@ -88,11 +90,11 @@ export function languagesIn(root: string): LangId[] {
   }
 
   const out: LangId[] = [];
-  if (names.some((n) => /^(tsconfig.*\.json|jsconfig\.json|package\.json)$/.test(n))) {
+  if (names.some((name) => /^(tsconfig.*\.json|jsconfig\.json|package\.json)$/.test(name))) {
     out.push('ts');
   }
 
-  if (names.some((n) => /^(pyproject\.toml|setup\.py|setup\.cfg|requirements.*\.txt|Pipfile)$/.test(n)) || names.some((n) => n.endsWith('.py'))) {
+  if (names.some((name) => /^(pyproject\.toml|setup\.py|setup\.cfg|requirements.*\.txt|Pipfile)$/.test(name)) || names.some((name) => name.endsWith('.py'))) {
     out.push('py');
   }
 

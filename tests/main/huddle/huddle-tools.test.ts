@@ -29,13 +29,15 @@ function setup() {
     threads,
     artifacts: { list: () => [] },
     comments: { add: () => ({ id: 1 }) as never, reply: () => ({}) as never, resolve: () => undefined, list: () => [] },
-    runs: { start: (t) => void started.push(t), stop: () => undefined, isBusy: () => false },
+    runs: { start: (threadId) => void started.push(threadId), stop: () => undefined, isBusy: () => false },
     usage: () => 0,
     personaName: () => 'Pengy'
   });
-  const tools = Object.fromEntries(huddleTools(service).map((t) => [t.name, t]));
+  const tools = Object.fromEntries(huddleTools(service).map((tool) => [tool.name, tool]));
   const call = async (name: string, args: Record<string, unknown>, thread: string) =>
-    String(await (tools[name] as unknown as { invoke: (a: unknown, c: unknown) => Promise<unknown> }).invoke(args, { configurable: { thread_id: thread } }));
+    String(
+      await (tools[name] as unknown as { invoke: (input: unknown, config: unknown) => Promise<unknown> }).invoke(args, { configurable: { thread_id: thread } })
+    );
 
   return { parent, call, started, service };
 }

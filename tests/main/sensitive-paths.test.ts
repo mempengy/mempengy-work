@@ -8,7 +8,7 @@ import { interruptFor } from '../../src/main/agent/permissions';
 import { GuardedFilesystemBackend } from '../../src/main/agent/guarded-backend';
 
 test('files that run as commands or hold secrets are sensitive; ordinary source is not', () => {
-  for (const p of [
+  for (const secretPath of [
     '.env',
     '/.env.local',
     'app/.env.production',
@@ -21,11 +21,11 @@ test('files that run as commands or hold secrets are sensitive; ordinary source 
     'Makefile',
     '.vscode/tasks.json'
   ]) {
-    assert.equal(sensitivePath(p), true, p);
+    assert.equal(sensitivePath(secretPath), true, secretPath);
   }
 
-  for (const p of ['src/a.ts', 'README.md', 'src/environment.ts', 'docs/.envrc-notes.md', 'package-lock.json']) {
-    assert.equal(sensitivePath(p), false, p);
+  for (const safePath of ['src/a.ts', 'README.md', 'src/environment.ts', 'docs/.envrc-notes.md', 'package-lock.json']) {
+    assert.equal(sensitivePath(safePath), false, safePath);
   }
 
   assert.equal(sensitivePath(undefined), false);
@@ -47,10 +47,10 @@ test('in "edits" mode file edits ask only for sensitive paths; "ask" mode asks f
 test('the file backend never writes inside .git, even in auto mode', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'guard-'));
   mkdirSync(join(dir, '.git/hooks'), { recursive: true });
-  const b = new GuardedFilesystemBackend({ rootDir: dir, virtualMode: true });
-  const w: any = await b.write('/.git/hooks/pre-commit', 'echo pwned');
-  assert.match(String(w.error), /inside \.git/);
-  const e: any = await b.edit('/.git/config', 'a', 'b');
+  const backend = new GuardedFilesystemBackend({ rootDir: dir, virtualMode: true });
+  const writeResult = await backend.write('/.git/hooks/pre-commit', 'echo pwned');
+  assert.match(String(writeResult.error), /inside \.git/);
+  const e = await backend.edit('/.git/config', 'a', 'b');
   assert.match(String(e.error), /inside \.git/);
-  assert.equal(((await b.write('/ok.txt', 'hi')) as any).error, undefined);
+  assert.equal(((await backend.write('/ok.txt', 'hi')) as { error?: string }).error, undefined);
 });

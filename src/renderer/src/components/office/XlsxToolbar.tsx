@@ -99,14 +99,14 @@ function Cmd({
   icon: ComponentChildren;
   active?: boolean;
 }) {
-  const c = useXlsxCommand(id as XlsxCommandId);
+  const command = useXlsxCommand(id as XlsxCommandId);
 
   return (
     <IconButton
-      label={c.shortcut ? `${label} (${c.shortcut})` : label}
-      disabled={!c.state.enabled}
-      active={active ?? c.state.active === true}
-      onClick={() => void runCommand(c.execute(null as never))}
+      label={command.shortcut ? `${label} (${command.shortcut})` : label}
+      disabled={!command.state.enabled}
+      active={active ?? command.state.active === true}
+      onClick={() => void runCommand(command.execute(null as never))}
     >
       {icon}
     </IconButton>
@@ -138,14 +138,14 @@ function ColorPicker({
   colors: string[];
   fallback: string;
 }) {
-  const c = useXlsxCommand(id);
-  const cur = (c.state.value ?? '').toString().toLowerCase();
+  const command = useXlsxCommand(id);
+  const cur = (command.state.value ?? '').toString().toLowerCase();
 
   return (
     <Popover>
       <Tip label={label}>
         <PopoverTrigger asChild>
-          <Button variant="ghost" size="icon" disabled={!c.state.enabled} onMouseDown={keepFocus} aria-label={label} class="size-9">
+          <Button variant="ghost" size="icon" disabled={!command.state.enabled} onMouseDown={keepFocus} aria-label={label} class="size-9">
             <span class="flex flex-col items-center gap-px">
               {icon}
               <span class="h-0.5 w-4 rounded" style={{ background: cur || fallback }} />
@@ -156,12 +156,12 @@ function ColorPicker({
       <PopoverContent class="w-auto p-2" align="center" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
         <div class="flex flex-wrap gap-1.5" style={{ width: 4 * 30 }}>
           {colors.map((col) => (
-            <Swatch key={col} color={col} label={col} selected={cur === col.toLowerCase()} onClick={() => void runCommand(c.execute({ color: col }))} />
+            <Swatch key={col} color={col} label={col} selected={cur === col.toLowerCase()} onClick={() => void runCommand(command.execute({ color: col }))} />
           ))}
         </div>
         <label class="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
           {copy.editor.office.custom}
-          <input type="color" value={cur || fallback} onChange={(e) => void runCommand(c.execute({ color: (e.target as HTMLInputElement).value }))} />
+          <input type="color" value={cur || fallback} onChange={(e) => void runCommand(command.execute({ color: (e.target as HTMLInputElement).value }))} />
         </label>
       </PopoverContent>
     </Popover>
@@ -190,16 +190,16 @@ function FontSize() {
       </Tip>
       <PopoverContent class="w-20 p-1" align="center" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
         <div class="grid max-h-60 gap-0.5 overflow-auto">
-          {SIZES.map((n) => (
+          {SIZES.map((fontSize) => (
             <Button
-              key={n}
+              key={fontSize}
               variant="ghost"
               size="sm"
               onMouseDown={keepFocus}
-              onClick={() => void runCommand(size.execute({ points: n }))}
-              class={cn('justify-start', size.state.value === n && 'bg-accent text-foreground')}
+              onClick={() => void runCommand(size.execute({ points: fontSize }))}
+              class={cn('justify-start', size.state.value === fontSize && 'bg-accent text-foreground')}
             >
-              {n}
+              {fontSize}
             </Button>
           ))}
         </div>
@@ -209,27 +209,34 @@ function FontSize() {
 }
 
 function Align() {
-  const a = useXlsxCommand('horizontalAlignment');
+  const command = useXlsxCommand('horizontalAlignment');
   const items = [
     ['left', copy.editor.office.alignLeft, AlignLeft],
     ['center', copy.editor.office.center, AlignCenter],
     ['right', copy.editor.office.alignRight, AlignRight]
   ] as const;
-  const Current = (items.find(([v]) => v === a.state.value) ?? items[0])[2];
+  const Current = (items.find(([value]) => value === command.state.value) ?? items[0])[2];
 
   return (
     <Popover>
       <Tip label={copy.editor.office.alignment}>
         <PopoverTrigger asChild>
-          <Button variant="ghost" size="icon" disabled={!a.state.enabled} onMouseDown={keepFocus} aria-label={copy.editor.office.alignment} class="size-9">
+          <Button
+            variant="ghost"
+            size="icon"
+            disabled={!command.state.enabled}
+            onMouseDown={keepFocus}
+            aria-label={copy.editor.office.alignment}
+            class="size-9"
+          >
             <Current size={18} />
           </Button>
         </PopoverTrigger>
       </Tip>
       <PopoverContent class="w-auto p-1" align="center" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
         <div class="flex gap-0.5">
-          {items.map(([v, label, Icon]) => (
-            <IconButton key={v} label={label} active={a.state.value === v} onClick={() => void runCommand(a.execute({ value: v }))}>
+          {items.map(([value, label, Icon]) => (
+            <IconButton key={value} label={label} active={command.state.value === value} onClick={() => void runCommand(command.execute({ value }))}>
               <Icon size={18} />
             </IconButton>
           ))}
@@ -240,15 +247,15 @@ function Align() {
 }
 
 function Wrap() {
-  const w = useXlsxCommand('textWrapping');
-  const on = w.state.value === 'wrap';
+  const command = useXlsxCommand('textWrapping');
+  const on = command.state.value === 'wrap';
 
   return (
     <IconButton
       label={copy.editor.sheet.wrap}
-      disabled={!w.state.enabled}
+      disabled={!command.state.enabled}
       active={on}
-      onClick={() => void runCommand(w.execute({ value: on ? 'overflow' : 'wrap' }))}
+      onClick={() => void runCommand(command.execute({ value: on ? 'overflow' : 'wrap' }))}
     >
       <WrapText size={18} />
     </IconButton>
@@ -256,8 +263,8 @@ function Wrap() {
 }
 
 function Format() {
-  const f = useXlsxCommand('numberFormat');
-  const kind = f.state.value?.kind;
+  const command = useXlsxCommand('numberFormat');
+  const kind = command.state.value?.kind;
 
   return (
     <Popover>
@@ -266,7 +273,7 @@ function Format() {
           <Button
             variant="ghost"
             size="sm"
-            disabled={!f.state.enabled}
+            disabled={!command.state.enabled}
             onMouseDown={keepFocus}
             aria-label={copy.editor.sheet.numberFormat}
             class="h-9 gap-1 px-2 text-foreground"
@@ -278,14 +285,14 @@ function Format() {
       </Tip>
       <PopoverContent class="w-40 p-1" align="start" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
         <div class="grid gap-0.5">
-          {FORMATS.map(([v, label]) => (
+          {FORMATS.map(([value, label]) => (
             <Button
-              key={v}
+              key={value}
               variant="ghost"
               size="sm"
               onMouseDown={keepFocus}
-              onClick={() => void runCommand(f.execute({ value: v }))}
-              class={cn('justify-start', kind === v && 'bg-accent text-foreground')}
+              onClick={() => void runCommand(command.execute({ value }))}
+              class={cn('justify-start', kind === value && 'bg-accent text-foreground')}
             >
               {label}
             </Button>
@@ -297,7 +304,7 @@ function Format() {
 }
 
 function Borders() {
-  const b = useXlsxCommand('borderPreset');
+  const command = useXlsxCommand('borderPreset');
   const items = [
     ['all', copy.editor.sheet.borders.all],
     ['outer', copy.editor.sheet.borders.outer],
@@ -313,15 +320,29 @@ function Borders() {
     <Popover>
       <Tip label={copy.editor.sheet.borders.title}>
         <PopoverTrigger asChild>
-          <Button variant="ghost" size="icon" disabled={!b.state.enabled} onMouseDown={keepFocus} aria-label={copy.editor.sheet.borders.title} class="size-9">
+          <Button
+            variant="ghost"
+            size="icon"
+            disabled={!command.state.enabled}
+            onMouseDown={keepFocus}
+            aria-label={copy.editor.sheet.borders.title}
+            class="size-9"
+          >
             <Grid2x2 size={18} />
           </Button>
         </PopoverTrigger>
       </Tip>
       <PopoverContent class="w-36 p-1" align="center" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
         <div class="grid gap-0.5">
-          {items.map(([v, label]) => (
-            <Button key={v} variant="ghost" size="sm" onMouseDown={keepFocus} onClick={() => void runCommand(b.execute({ value: v }))} class="justify-start">
+          {items.map(([value, label]) => (
+            <Button
+              key={value}
+              variant="ghost"
+              size="sm"
+              onMouseDown={keepFocus}
+              onClick={() => void runCommand(command.execute({ value }))}
+              class="justify-start"
+            >
               {label}
             </Button>
           ))}
@@ -332,7 +353,7 @@ function Borders() {
 }
 
 function MergeCells() {
-  const m = useXlsxCommand('merge');
+  const command = useXlsxCommand('merge');
   const items = [
     ['all', copy.editor.sheet.merge.all],
     ['horizontal', copy.editor.sheet.merge.horizontal],
@@ -344,15 +365,29 @@ function MergeCells() {
     <Popover>
       <Tip label={copy.editor.sheet.merge.title}>
         <PopoverTrigger asChild>
-          <Button variant="ghost" size="icon" disabled={!m.state.enabled} onMouseDown={keepFocus} aria-label={copy.editor.sheet.merge.title} class="size-9">
+          <Button
+            variant="ghost"
+            size="icon"
+            disabled={!command.state.enabled}
+            onMouseDown={keepFocus}
+            aria-label={copy.editor.sheet.merge.title}
+            class="size-9"
+          >
             <Merge size={18} />
           </Button>
         </PopoverTrigger>
       </Tip>
       <PopoverContent class="w-48 p-1" align="center" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
         <div class="grid gap-0.5">
-          {items.map(([v, label]) => (
-            <Button key={v} variant="ghost" size="sm" onMouseDown={keepFocus} onClick={() => void runCommand(m.execute({ value: v }))} class="justify-start">
+          {items.map(([value, label]) => (
+            <Button
+              key={value}
+              variant="ghost"
+              size="sm"
+              onMouseDown={keepFocus}
+              onClick={() => void runCommand(command.execute({ value }))}
+              class="justify-start"
+            >
               {label}
             </Button>
           ))}
@@ -398,10 +433,10 @@ function useSheets(): Sheet[] {
     let last = '';
     const read = () => {
       raf = 0;
-      const next = [...document.querySelectorAll<HTMLElement>(`${TABS} [role='tab']`)].map((t, i) => ({
-        index: Number(t.dataset['sheetIndex'] ?? i),
-        name: t.textContent ?? '',
-        active: t.getAttribute('aria-selected') === 'true'
+      const next = [...document.querySelectorAll<HTMLElement>(`${TABS} [role='tab']`)].map((tab, i) => ({
+        index: Number(tab.dataset['sheetIndex'] ?? i),
+        name: tab.textContent ?? '',
+        active: tab.getAttribute('aria-selected') === 'true'
       }));
       const key = JSON.stringify(next);
       if (key !== last) {
@@ -439,7 +474,7 @@ const focusOnMount = (el: HTMLInputElement | null) => {
   }
 };
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Other parts of the toolbar say things through the snackbar with this event. */
 const NOTICE = 'pengy-xlsx-notice';
@@ -474,9 +509,9 @@ export function XlsxSnackbar() {
       return;
     }
 
-    const t = setTimeout(() => setMsg(null), 6000);
+    const timer = setTimeout(() => setMsg(null), 6000);
 
-    return () => clearTimeout(t);
+    return () => clearTimeout(timer);
   }, [msg]);
 
   return (
@@ -526,8 +561,8 @@ export function XlsxSheetControls() {
 
     go(i);
     await sleep(40);
-    const r = await store.execute('renameSheet', { name }).catch(() => null);
-    if (r && !r.ok) {
+    const result = await store.execute('renameSheet', { name }).catch(() => null);
+    if (result && !result.ok) {
       window.dispatchEvent(new CustomEvent(NOTICE, { detail: copy.editor.sheet.badName }));
     }
   };
@@ -535,8 +570,8 @@ export function XlsxSheetControls() {
   const remove = async (i: number) => {
     go(i);
     await sleep(40);
-    const r = await store.execute('deleteSheet', null as never).catch(() => null);
-    if (r && !r.ok) {
+    const result = await store.execute('deleteSheet', null as never).catch(() => null);
+    if (result && !result.ok) {
       window.dispatchEvent(new CustomEvent(NOTICE, { detail: copy.editor.sheet.needOne }));
     }
   };
@@ -550,7 +585,7 @@ export function XlsxSheetControls() {
     go(from);
     await sleep(40);
     const dir = to > from ? 'right' : 'left';
-    for (let n = Math.abs(to - from); n > 0; n--) {
+    for (let remaining = Math.abs(to - from); remaining > 0; remaining--) {
       if (!(await runCommand(store.execute('moveSheet', { direction: dir })))) {
         return;
       }
@@ -665,7 +700,7 @@ export function XlsxSheetControls() {
           )
         )}
       </div>
-      <Menu open={menu !== null} onOpenChange={(o) => !o && setMenu(null)}>
+      <Menu open={menu !== null} onOpenChange={(isOpen) => !isOpen && setMenu(null)}>
         <MenuTrigger asChild>
           <span aria-hidden style={{ position: 'fixed', left: menu?.x ?? 0, top: menu?.y ?? 0, width: 1, height: 1, pointerEvents: 'none' }} />
         </MenuTrigger>
@@ -713,9 +748,9 @@ export function XlsxToolbar({ comment, artifactId }: { comment?: PaneProps['comm
               comment={comment}
               label={copy.editor.sheet.comment}
               current={() => {
-                const c = currentCell();
+                const cell = currentCell();
 
-                return c ? cellQuote(c.sheet, c.ref) : '';
+                return cell ? cellQuote(cell.sheet, cell.ref) : '';
               }}
             />
           </>

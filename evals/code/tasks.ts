@@ -30,9 +30,9 @@ export function nodeTests(dir: string): Promise<Verdict> {
   // Inside `node --test` this variable makes a nested run report success without running anything.
   const { NODE_TEST_CONTEXT: _skip, ...env } = process.env;
 
-  return new Promise((res) =>
+  return new Promise((resolve) =>
     execFile('node', ['--test'], { cwd: dir, env, timeout: 60_000 }, (err, stdout, stderr) =>
-      res({ pass: !err, detail: err ? tail(String(stdout) + String(stderr)) : 'tests pass' })
+      resolve({ pass: !err, detail: err ? tail(String(stdout) + String(stderr)) : 'tests pass' })
     )
   );
 }
@@ -44,9 +44,9 @@ function withHiddenTests(dir: string, body: string): Promise<Verdict> {
   return nodeTests(dir);
 }
 
-const tail = (s: string) => s.trim().split('\n').slice(-8).join('\n');
-const read = (dir: string, f: string) => readFileSync(join(dir, f), 'utf8');
-const all = (...vs: Verdict[]): Verdict => ({ pass: vs.every((v) => v.pass), detail: vs.map((v) => v.detail).join('; ') });
+const tail = (output: string) => output.trim().split('\n').slice(-8).join('\n');
+const read = (dir: string, file: string) => readFileSync(join(dir, file), 'utf8');
+const all = (...vs: Verdict[]): Verdict => ({ pass: vs.every((verdict) => verdict.pass), detail: vs.map((verdict) => verdict.detail).join('; ') });
 const check = (pass: boolean, detail: string): Verdict => ({ pass, detail: pass ? 'ok' : detail });
 
 const pkg = '{"name":"fixture","version":"1.0.0","type":"commonjs"}\n';
@@ -102,7 +102,7 @@ const renameTask: EvalTask = {
   },
   prompt: 'Rename the function getUser to fetchUser everywhere (code and docs). Leave getUserName as it is. The tests already use the new name.',
   verify: async (dir) => {
-    const left = ['src/users.js', 'src/orders.js', 'src/report.js', 'docs/notes.md'].filter((f) => /\bgetUser\b/.test(read(dir, f)));
+    const left = ['src/users.js', 'src/orders.js', 'src/report.js', 'docs/notes.md'].filter((file) => /\bgetUser\b/.test(read(dir, file)));
 
     return all(
       check(!left.length, `getUser still in ${left.join(', ')}`),
@@ -119,8 +119,8 @@ function bigProject(): Record<string, string> {
     { length: 120 },
     (_, i) => `// helper ${i}: keeps this file long enough that reading all of it is a waste\nfunction helper${i}(x) { return x + ${i} }`
   ).join('\n');
-  for (let m = 0; m < 20; m++) {
-    files[`src/mod${m}.js`] = `${filler}\nmodule.exports = { name: 'mod${m}', value: (x) => x * ${m + 1} }\n`;
+  for (let month = 0; month < 20; month++) {
+    files[`src/mod${month}.js`] = `${filler}\nmodule.exports = { name: 'mod${month}', value: (x) => x * ${month + 1} }\n`;
   }
 
   files['src/tax.js'] =

@@ -8,10 +8,10 @@ import type { FeatureContext } from '../../src/main/contrib-host/types';
 const at = (zone: string) => ({ name: zone, zone });
 
 test('finds the hours that are working time everywhere, half-hour zones included', () => {
-  const t = meetingTimes('2027-01-14', [at('Europe/London'), at('Asia/Kolkata'), at('Asia/Jakarta')]);
-  assert.deepEqual(t.shared, [9, 10]);
+  const times = meetingTimes('2027-01-14', [at('Europe/London'), at('Asia/Kolkata'), at('Asia/Jakarta')]);
+  assert.deepEqual(times.shared, [9, 10]);
   assert.deepEqual(
-    t.places.map((p) => copy.time(p.times[9])),
+    times.places.map((place) => copy.time(place.times[9])),
     ['09:00', '14:30', '16:00']
   );
   assert.deepEqual(meetingTimes('2027-01-14', [at('Europe/London'), at('Pacific/Auckland')]).shared, []);
@@ -30,7 +30,7 @@ test('follows a clock change in the middle of the day', () => {
 });
 
 test('a zone or date that does not exist is an error the agent can act on', async () => {
-  const [tool] = meetingMain.setup!({} as FeatureContext).tools!() as unknown as { invoke: (a: object) => Promise<string> }[];
+  const [tool] = meetingMain.setup!({} as FeatureContext).tools!() as unknown as { invoke: (input: object) => Promise<string> }[];
   assert.match(await tool.invoke({ date: '2027-01-14', places: [at('Mars/Base'), at('Asia/Jakarta')] }), /^Error: .*Mars\/Base/);
   assert.match(await tool.invoke({ date: '2027-02-31', places: [at('Asia/Tokyo'), at('Asia/Jakarta')] }), /^Error: 2027-02-31 is not a date/);
   assert.equal(JSON.parse(await tool.invoke({ date: '2027-01-14', places: [at('Asia/Tokyo'), at('Asia/Jakarta')] })).places.length, 2);

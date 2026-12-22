@@ -62,13 +62,13 @@ export class ProviderRegistry {
     opts: ProviderRegistryOptions = {}
   ) {
     this.builtins = opts.providers ?? createBuiltinProviders();
-    for (const p of this.builtins) {
+    for (const provider of this.builtins) {
       // A `contrib/` provider with a built-in's id would otherwise take its place and be sent its key.
-      if (this.byId.has(p.meta.id)) {
-        throw new Error(`Provider "${p.meta.id}" is defined twice.`);
+      if (this.byId.has(provider.meta.id)) {
+        throw new Error(`Provider "${provider.meta.id}" is defined twice.`);
       }
 
-      this.byId.set(p.meta.id, p);
+      this.byId.set(provider.meta.id, provider);
     }
 
     this.defaultFetch = opts.fetch ?? fetch;
@@ -78,7 +78,7 @@ export class ProviderRegistry {
 
   /** Ordered metadata for all built-in providers, supplied by their implementations. */
   builtinMeta(): ProviderMeta[] {
-    return this.builtins.map((p) => p.meta);
+    return this.builtins.map((provider) => provider.meta);
   }
 
   /** Resolves a built-in or user-added custom provider by id. */
@@ -154,8 +154,8 @@ export class ProviderRegistry {
           accessToken: next.accessToken,
           ...(next.refreshToken ? { refreshToken: next.refreshToken } : {}),
           ...(next.expiresAt !== undefined ? { expiresAt: next.expiresAt } : {}),
-          ...(next.scope ? { scope: next.scope } : cred.scope ? { scope: cred.scope } : {}),
-          ...(next.account ? { account: next.account } : cred.account ? { account: cred.account } : {}),
+          ...(next.scope || cred.scope ? { scope: next.scope || cred.scope } : {}),
+          ...(next.account || cred.account ? { account: next.account || cred.account } : {}),
           needsReauth: false
         });
 
@@ -188,9 +188,9 @@ export class ProviderRegistry {
       apiKey: await this.resolveApiKey(providerId, provider, override?.apiKey),
       baseUrl,
       fetch: override?.fetch ?? this.defaultFetch,
-      onUsage: (u) => {
-        this.emitUsage(u);
-        override?.onUsage?.(u);
+      onUsage: (usage) => {
+        this.emitUsage(usage);
+        override?.onUsage?.(usage);
       }
     };
   }
@@ -306,12 +306,12 @@ export class ProviderRegistry {
       this.get(providerId)?.clearCache?.();
     } else {
       this.usageCache.clear();
-      for (const p of this.builtins) {
-        p.clearCache?.();
+      for (const provider of this.builtins) {
+        provider.clearCache?.();
       }
 
-      for (const c of this.customs.values()) {
-        c.provider.clearCache?.();
+      for (const custom of this.customs.values()) {
+        custom.provider.clearCache?.();
       }
     }
   }
@@ -322,11 +322,11 @@ export class ProviderRegistry {
    */
   async refreshStoredModels(): Promise<boolean> {
     let changed = false;
-    for (const p of this.settings.connectedProviders()) {
+    for (const provider of this.settings.connectedProviders()) {
       try {
-        const entries = await this.listModels(p);
+        const entries = await this.listModels(provider);
         if (entries.length) {
-          this.settings.setProviderModels(p, entries);
+          this.settings.setProviderModels(provider, entries);
           changed = true;
         }
       } catch {

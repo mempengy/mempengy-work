@@ -1,0 +1,33 @@
+import { copy } from '../../../../themes/active';
+import { DocOutline } from '../DocOutline';
+import { outlineOpen } from '../editor-state';
+import { useAnimatedPresence } from '../ui/motion';
+import type { DocLayout } from './use-doc-layout';
+
+/** The list of headings beside the text, or over it when the pane is narrow. */
+export function OutlinePanels({ outline, isRailShown }: { outline: DocLayout['outline']; isRailShown: boolean }) {
+  const { headings, current, rail, goTo } = outline;
+  const outlinePresence = useAnimatedPresence(outlineOpen.value);
+
+  return (
+    <>
+      {isRailShown && (
+        <div class="enter-soft scroll-y absolute bottom-0 left-0 top-0 w-52 px-3 py-8">
+          <div class="px-2 pb-1 text-xs font-medium text-muted-foreground">{copy.editor.doc.contents}</div>
+          <DocOutline headings={headings} current={current} onPick={goTo} />
+        </div>
+      )}
+      {outlinePresence.mounted && !rail && (
+        <div
+          data-popover="outline"
+          data-state={outlinePresence.state}
+          data-side="bottom"
+          onAnimationEnd={outlinePresence.onAnimationEnd}
+          class="popover-motion absolute right-3 top-2 z-20 max-h-[70%] w-64 origin-top-right overflow-auto rounded-lg border bg-popover p-1 shadow-popover"
+        >
+          <DocOutline headings={headings} current={current} onPick={goTo} />
+        </div>
+      )}
+    </>
+  );
+}

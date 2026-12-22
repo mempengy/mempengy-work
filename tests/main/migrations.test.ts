@@ -7,15 +7,15 @@ import { join } from 'node:path';
 import { migrateDatabase } from '../../src/main/migrations';
 import { ThreadStore } from '../../src/main/db';
 
-const names = (db: DatabaseSync) => (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((r) => r.name);
-const columns = (db: DatabaseSync, t: string) => (db.prepare(`PRAGMA table_info(${t})`).all() as { name: string }[]).map((c) => c.name);
+const names = (db: DatabaseSync) => (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((row) => row.name);
+const columns = (db: DatabaseSync, table: string) => (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((column) => column.name);
 
 test('a new database gets every table, and running again changes nothing', () => {
   const db = new DatabaseSync(':memory:');
   migrateDatabase(db);
   migrateDatabase(db);
-  for (const t of ['threads', 'items', 'items_fts', 'projects', 'workspaces', 'artifacts', 'comments', 'lg_checkpoints']) {
-    assert.ok(names(db).includes(t), t);
+  for (const toolName of ['threads', 'items', 'items_fts', 'projects', 'workspaces', 'artifacts', 'comments', 'lg_checkpoints']) {
+    assert.ok(names(db).includes(toolName), toolName);
   }
 });
 
@@ -27,7 +27,7 @@ test('a database from before Drizzle upgrades in place and keeps its data', () =
   old.close();
   const store = new ThreadStore(file);
   assert.ok(columns(store.db, 'threads').includes('workspace_id'));
-  assert.equal((store.db.prepare("SELECT title FROM threads WHERE id = 't1'").get() as any).title, 'Old chat');
+  assert.equal((store.db.prepare("SELECT title FROM threads WHERE id = 't1'").get() as { title: string }).title, 'Old chat');
 });
 
 test('a database that already has the old version table and search index is adopted without duplicating the index', () => {
@@ -45,10 +45,10 @@ test('a database that already has the old version table and search index is adop
   const store = new ThreadStore(file);
   assert.ok(!names(store.db).includes('schema_versions'));
   assert.deepEqual(
-    store.search('pangol').map((h) => h.threadId),
+    store.search('pangol').map((hit) => hit.threadId),
     ['t1']
   );
-  assert.equal((store.db.prepare('SELECT COUNT(*) n FROM items_fts').get() as any).n, 1);
+  assert.equal((store.db.prepare('SELECT COUNT(*) n FROM items_fts').get() as { n: number }).n, 1);
 });
 
 test('chats written before the search index existed are indexed on upgrade', () => {
@@ -63,7 +63,7 @@ test('chats written before the search index existed are indexed on upgrade', () 
   old.close();
   const store = new ThreadStore(file);
   assert.deepEqual(
-    store.search('pangol').map((h) => h.threadId),
+    store.search('pangol').map((hit) => hit.threadId),
     ['t1']
   );
 });

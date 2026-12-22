@@ -3,7 +3,7 @@ import { app, type BrowserWindow } from 'electron';
 // Dev check: call the real IPC surface from the real renderer with an isolated profile.
 export function runIpcSpike(win: BrowserWindow) {
   win.webContents.once('did-finish-load', async () => {
-    await new Promise((r) => setTimeout(r, 1200));
+    await new Promise((resolve) => setTimeout(resolve, 1200));
     const out = await win.webContents.executeJavaScript(`(async () => {
       const p = window.pengy, r = {}
       r.bridge = !!p && typeof p.invoke === 'function'

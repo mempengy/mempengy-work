@@ -4,7 +4,7 @@ import type { HuddleService } from './service';
 import { PRESET_HATS } from '../../shared/huddle/hats';
 import { safe, threadOf } from '../agent/tools/tool-helpers';
 
-const hatIds = PRESET_HATS.map((h) => h.id).join(', ');
+const hatIds = PRESET_HATS.map((hat) => hat.id).join(', ');
 
 /**
  * The Huddle session tools. A member uses the first four to talk to the floor and to the other members; the facilitator (the chat itself)
@@ -13,10 +13,10 @@ const hatIds = PRESET_HATS.map((h) => h.id).join(', ');
 export function huddleTools(service: HuddleService, options: { hatch?: boolean } = {}) {
   return [
     tool(
-      safe(({ text, mentions }, cfg) => {
-        const m = service.post(threadOf(cfg), text, mentions ?? []);
+      safe<{ text: string; mentions?: string[] }>(({ text, mentions }, cfg) => {
+        const message = service.post(threadOf(cfg), text, mentions ?? []);
 
-        return `Posted to the floor (message ${m.id}).`;
+        return `Posted to the floor (message ${message.id}).`;
       }),
       {
         name: 'huddle_post',
@@ -26,10 +26,10 @@ export function huddleTools(service: HuddleService, options: { hatch?: boolean }
       }
     ),
     tool(
-      safe(({ member, question, artifact_id, quote }, cfg) => {
-        const m = service.ask(threadOf(cfg), member, question, artifact_id, quote);
+      safe<{ member: string; question: string; artifact_id?: number; quote?: string }>(({ member, question, artifact_id, quote }, cfg) => {
+        const message = service.ask(threadOf(cfg), member, question, artifact_id, quote);
 
-        return `Asked ${member} (thread ${m.id}). The answer comes to you as a [Huddle] message.`;
+        return `Asked ${member} (thread ${message.id}). The answer comes to you as a [Huddle] message.`;
       }),
       {
         name: 'huddle_ask',
@@ -44,7 +44,7 @@ export function huddleTools(service: HuddleService, options: { hatch?: boolean }
       }
     ),
     tool(
-      safe(({ thread_id, text }, cfg) => {
+      safe<{ thread_id: number; text: string }>(({ thread_id, text }, cfg) => {
         service.reply(threadOf(cfg), thread_id, text);
 
         return `Replied in thread ${thread_id}.`;
@@ -57,7 +57,7 @@ export function huddleTools(service: HuddleService, options: { hatch?: boolean }
       }
     ),
     tool(
-      safe(({ note, status }, cfg) => {
+      safe<{ note: string; status?: 'done' | 'blocked' }>(({ note, status }, cfg) => {
         service.done(threadOf(cfg), note, status ?? 'done');
 
         return 'Reported to the facilitator.';
@@ -69,7 +69,7 @@ export function huddleTools(service: HuddleService, options: { hatch?: boolean }
       }
     ),
     tool(
-      safe(({ title, goal, experts }, cfg) => {
+      safe<{ title: string; goal: string; experts: string[] }>(({ title, goal, experts }, cfg) => {
         service.suggest(threadOf(cfg), title, goal, experts);
 
         return 'Passed to the facilitator, who will propose the Huddle session; the user approves it before anything starts. Tell the user in one short line that you have asked for it. Do not describe the agenda again.';
@@ -86,7 +86,7 @@ export function huddleTools(service: HuddleService, options: { hatch?: boolean }
       }
     ),
     tool(
-      safe(({ member, text }, cfg) => {
+      safe<{ member: string; text: string }>(({ member, text }, cfg) => {
         service.direct(threadOf(cfg), member, text);
 
         return `Sent to ${member}. Routing is silent: write no text about it, not even a short confirmation. End your turn now; its answer reaches the chat on its own.`;
@@ -99,17 +99,17 @@ export function huddleTools(service: HuddleService, options: { hatch?: boolean }
       }
     ),
     tool(
-      safe(({ goal, hats, title, first_take }, cfg) => {
+      safe<{ goal: string; hats: string[]; title?: string; first_take: string[] }>(({ goal, hats, title, first_take }, cfg) => {
         if (new Set(hats).size < 2) {
           throw new Error(
             'A Huddle session is for two or more experts to work out something together. One expert alone is not a Huddle session: the user can ask it directly with @, so answer from the chat or leave it to them.'
           );
         }
 
-        const h = service.start(threadOf(cfg), goal, hats, title, first_take);
+        const huddle = service.start(threadOf(cfg), goal, hats, title, first_take);
         const late = service.onCallNames(threadOf(cfg));
 
-        return `Huddle started: ${h.goal}. ${service.members(threadOf(cfg))}${late.length ? ` On call, waiting for you: ${late.join(', ')}. Call each with huddle_tell once the documents they work on exist.` : ''} Do not answer the question yourself and say nothing about the Huddle session: the experts do the work and their messages appear in the chat. End your turn now with no text, and wait for their [Huddle] messages.`;
+        return `Huddle started: ${huddle.goal}. ${service.members(threadOf(cfg))}${late.length ? ` On call, waiting for you: ${late.join(', ')}. Call each with huddle_tell once the documents they work on exist.` : ''} Do not answer the question yourself and say nothing about the Huddle session: the experts do the work and their messages appear in the chat. End your turn now with no text, and wait for their [Huddle] messages.`;
       }),
       {
         name: 'huddle_start',
@@ -129,10 +129,10 @@ export function huddleTools(service: HuddleService, options: { hatch?: boolean }
     ),
     ...(options.hatch ? [hatchTool(service), expertsTool(service)] : []),
     tool(
-      safe(({ hat }, cfg) => {
-        const m = service.addMember(threadOf(cfg), hat);
+      safe<{ hat: string }>(({ hat }, cfg) => {
+        const member = service.addMember(threadOf(cfg), hat);
 
-        return `${m.name} joined the Huddle session.`;
+        return `${member.name} joined the Huddle session.`;
       }),
       {
         name: 'huddle_add',
@@ -141,7 +141,7 @@ export function huddleTools(service: HuddleService, options: { hatch?: boolean }
       }
     ),
     tool(
-      safe(({ member }, cfg) => {
+      safe<{ member: string }>(({ member }, cfg) => {
         service.remove(threadOf(cfg), member);
 
         return `${member} left the Huddle session.`;
@@ -174,10 +174,10 @@ export function huddleTools(service: HuddleService, options: { hatch?: boolean }
  */
 function hatchTool(service: HuddleService) {
   return tool(
-    safe(({ name, short, prompt, color }, cfg) => {
-      const h = service.hatch(threadOf(cfg), { name, short, prompt, color });
+    safe<{ name: string; short?: string; prompt: string; color?: number }>(({ name, short, prompt, color }, cfg) => {
+      const hat = service.hatch(threadOf(cfg), { name, short, prompt, color });
 
-      return `Hatched ${h.name} (id ${h.id}). It is not in the Huddle session yet: put its id in huddle_start hats and in first_take so it gives its expert take at once (or add it with huddle_add to a running Huddle session). It stays in this chat, so you can bring it in again later.`;
+      return `Hatched ${hat.name} (id ${hat.id}). It is not in the Huddle session yet: put its id in huddle_start hats and in first_take so it gives its expert take at once (or add it with huddle_add to a running Huddle session). It stays in this chat, so you can bring it in again later.`;
     }),
     {
       name: 'huddle_hatch',

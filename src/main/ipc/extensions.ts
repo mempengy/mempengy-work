@@ -30,16 +30,16 @@ export const extensionsHandlers = ({ mcp, skills, plugins, rootIfAny }: Deps) =>
     'skills:read': (_e, id) => skills.read(id),
     'skills:import': async (e) => {
       const win = BrowserWindow.fromWebContents(e.sender);
-      const r = await dialog.showOpenDialog(win!, {
+      const choice = await dialog.showOpenDialog(win!, {
         title: copy.system.skills.chooseTitle,
         message: copy.system.skills.chooseMessage,
         properties: ['openDirectory']
       });
-      if (r.canceled || !r.filePaths[0]) {
+      if (choice.canceled || !choice.filePaths[0]) {
         return null;
       }
 
-      return skills.importFolder(r.filePaths[0]);
+      return skills.importFolder(choice.filePaths[0]);
     },
     'skills:previewGithub': (_e, repo, ref, path) => skills.previewGithub(repo, ref, path),
     'skills:installGithub': (_e, key, fingerprint) => skills.installGithub(key, fingerprint),

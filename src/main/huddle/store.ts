@@ -90,8 +90,17 @@ export class HuddleStore {
   ): HuddleRow {
     const src = this.get(huddleId)!;
     const id = randomUUID();
-    const actor = (a: string | null) =>
-      a === null ? null : a.startsWith('member:') ? `member:${maps.memberMap.get(a.slice(7)) ?? a.slice(7)}` : (maps.memberMap.get(a) ?? a);
+    const actor = (value: string | null) => {
+      if (value === null) {
+        return null;
+      }
+
+      if (value.startsWith('member:')) {
+        return `member:${maps.memberMap.get(value.slice(7)) ?? value.slice(7)}`;
+      }
+
+      return maps.memberMap.get(value) ?? value;
+    };
 
     return this.orm.transaction((tx) => {
       const { threadId: _t, id: _i, ...rest } = src;
@@ -100,49 +109,9 @@ export class HuddleStore {
         .values({ ...rest, id, threadId: toThreadId, status: src.status === 'ended' ? 'ended' : 'paused' })
         .returning()
         .get();
-      for (const m of this.everyMember(huddleId)) {
-        const threadId = maps.memberMap.get(m.threadId);
-        if (!threadId) {
-          continue;
-        }
-
-        tx.insert(huddleMembers)
-          .values({
-            ...m,
-            threadId,
-            huddleId: id,
-            hatId: maps.hatMap.get(m.hatId) ?? m.hatId,
-            status: m.status === 'running' || m.status === 'queued' ? 'idle' : m.status
-          })
-          .run();
-      }
-
-      const msgs = tx.select().from(huddleMessages).where(eq(huddleMessages.huddleId, huddleId)).orderBy(asc(huddleMessages.id)).all();
-      const msgMap = new Map<number, number>();
-      for (const { id: oldId, ...m } of msgs) {
-        const copy = tx
-          .insert(huddleMessages)
-          .values({
-            ...m,
-            huddleId: id,
-            from: actor(m.from)!,
-            to: actor(m.to),
-            rootId: m.rootId === null ? null : (msgMap.get(m.rootId) ?? null),
-            artifactId: m.artifactId === null ? null : (maps.docMap.get(m.artifactId) ?? m.artifactId),
-            commentId: m.commentId === null ? null : (maps.commentMap.get(m.commentId) ?? null)
-          })
-          .returning({ id: huddleMessages.id })
-          .get();
-        msgMap.set(oldId, copy.id);
-      }
-
-      for (const [oldId, newId] of msgMap) {
-        for (const q of tx.select().from(huddleInbox).where(eq(huddleInbox.messageId, oldId)).all()) {
-          tx.insert(huddleInbox)
-            .values({ recipient: maps.memberMap.get(q.recipient) ?? q.recipient, messageId: newId, delivered: q.delivered })
-            .run();
-        }
-      }
+      this.copyMembers(tx, huddleId, id, maps);
+      const msgMap = copyMessages(tx, huddleId, id, actor, maps);
+      copyInboxes(tx, msgMap, maps.memberMap);
 
       return row;
     });
@@ -203,7 +172,7 @@ export class HuddleStore {
 
   /** The member with this name, ignoring case. Removed members are left out. */
   memberByName(huddleId: string, name: string): MemberRow | undefined {
-    return this.members(huddleId).find((m) => m.name.toLowerCase() === name.trim().toLowerCase());
+    return this.members(huddleId).find((member) => member.name.toLowerCase() === name.trim().toLowerCase());
   }
 
   setMemberStatus(memberThreadId: string, status: MemberStatus, note?: string) {
@@ -233,7 +202,7 @@ export class HuddleStore {
       .where(eq(huddles.threadId, threadId))
       .orderBy(asc(huddleMembers.createdAt))
       .all()
-      .map((r) => r.m);
+      .map((row) => row.m);
   }
 
   pastMember(threadId: string, hatId: string): MemberRow | undefined {
@@ -295,7 +264,7 @@ export class HuddleStore {
         .where(and(eq(huddleInbox.recipient, recipient), eq(huddleInbox.delivered, false)))
         .orderBy(asc(huddleInbox.id))
         .all()
-        .map((r) => r.m);
+        .map((row) => row.m);
       if (rows.length) {
         tx.update(huddleInbox)
           .set({ delivered: true })

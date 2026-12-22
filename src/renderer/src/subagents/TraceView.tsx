@@ -2,22 +2,14 @@ import { AlertCircle, Check, Loader2, Square, Users } from 'lucide-preact';
 import { useRef } from 'preact/hooks';
 import { stateOf, states } from '@/agent';
 import { activeId } from '@/state';
-import { emptyState, findTask } from '../../../shared/transcript';
+import { emptyState, findTask, type TState } from '../../../shared/transcript';
 import { Blocks } from '../components/chat/Blocks';
 import { ReportCard, RunTrace } from '../components/chat/RunTrace';
 import { Badge } from '../components/ui/badge';
 import { copy } from '../../../themes/active';
 
-/** What a sub-agent did, drawn like the conversation but read-only: nothing here can be answered, approved or edited. */
-export function TraceView({ callId }: { callId: string }) {
-  const id = activeId.value;
-  const st = stateOf(id);
-  const task = findTask(st, callId);
-  const sub = st.subs?.[callId] ?? emptyState();
-  const lastText = [...sub.blocks].reverse().find((b) => b.kind === 'text');
-  const repeats = lastText?.kind === 'text' && lastText.text.trim() === (task?.kind === 'tool' ? task.output?.trim() : undefined);
-  const running = task?.state === 'running' || task?.state === 'waiting';
-  const stopped = task?.state === 'error' && st.status === 'stopped';
+/** How many blocks of a running trace were already there when it was opened: those do not animate in. */
+function useCalmSeq(id: string | null, callId: string, running: boolean) {
   const loaded = id ? states.value[id] : undefined;
   const calm = useRef<{ id: string | null; callId: string; seq: number | null }>({ id: null, callId: '', seq: null });
   if (calm.current.id !== id || calm.current.callId !== callId) {
@@ -28,7 +20,56 @@ export function TraceView({ callId }: { callId: string }) {
     calm.current.seq = loaded.subs?.[callId]?.seq ?? 0;
   }
 
-  const calmSeq = running ? (calm.current.seq ?? 0) : Infinity;
+  return { calmSeq: running ? (calm.current.seq ?? 0) : Infinity, isLoaded: !!loaded };
+}
+
+function statusOf(taskState: string, chatStatus: string) {
+  if (taskState === 'running' || taskState === 'waiting') {
+    return { label: copy.common.working, icon: <Loader2 size={12} class="animate-spin text-primary" /> };
+  }
+
+  if (taskState !== 'error') {
+    return { label: copy.common.done, icon: <Check size={12} class="text-success" /> };
+  }
+
+  return chatStatus === 'stopped'
+    ? { label: copy.common.stopped, icon: <Square size={10} fill="currentColor" /> }
+    : { label: copy.common.failed, icon: <AlertCircle size={12} class="text-danger" /> };
+}
+
+/** Whether the sub-agent's last words are its report, so the report is not shown twice. */
+function repeatsReport(sub: TState, output: string | undefined): boolean {
+  const lastText = [...sub.blocks].reverse().find((block) => block.kind === 'text');
+
+  return lastText?.kind === 'text' && lastText.text.trim() === output?.trim();
+}
+
+function TraceHeader({ args, status }: { args: Record<string, unknown>; status: ReturnType<typeof statusOf> }) {
+  return (
+    <div class="shrink-0 border-b px-6 py-4">
+      <div class="flex items-center gap-2 text-[13px]">
+        <Users size={14} class="shrink-0 text-muted-foreground" />
+        <span class="font-medium">{copy.pane.subagents.one}</span>
+        <Badge>{String(args.subagent_type ?? 'general-purpose')}</Badge>
+        <span class="ml-auto flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+          {status.icon} {status.label}
+        </span>
+      </div>
+      {args.description != null && (
+        <p class="mt-2 max-h-28 select-text overflow-auto whitespace-pre-wrap text-[13px] text-muted-foreground">{String(args.description)}</p>
+      )}
+    </div>
+  );
+}
+
+/** What a sub-agent did, drawn like the conversation but read-only: nothing here can be answered, approved or edited. */
+export function TraceView({ callId }: { callId: string }) {
+  const id = activeId.value;
+  const st = stateOf(id);
+  const task = findTask(st, callId);
+  const sub = st.subs?.[callId] ?? emptyState();
+  const running = task?.state === 'running' || task?.state === 'waiting';
+  const { calmSeq, isLoaded } = useCalmSeq(id, callId, running);
 
   if (!task) {
     return (
@@ -39,37 +80,16 @@ export function TraceView({ callId }: { callId: string }) {
     );
   }
 
-  const kind = String(task.args.subagent_type ?? 'general-purpose');
-  const status = running
-    ? { label: copy.common.working, icon: <Loader2 size={12} class="animate-spin text-primary" /> }
-    : stopped
-      ? { label: copy.common.stopped, icon: <Square size={10} fill="currentColor" /> }
-      : task.state === 'error'
-        ? { label: copy.common.failed, icon: <AlertCircle size={12} class="text-danger" /> }
-        : { label: copy.common.done, icon: <Check size={12} class="text-success" /> };
-  const header = (
-    <div class="shrink-0 border-b px-6 py-4">
-      <div class="flex items-center gap-2 text-[13px]">
-        <Users size={14} class="shrink-0 text-muted-foreground" />
-        <span class="font-medium">{copy.pane.subagents.one}</span>
-        <Badge>{kind}</Badge>
-        <span class="ml-auto flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
-          {status.icon} {status.label}
-        </span>
-      </div>
-      {task.args.description != null && (
-        <p class="mt-2 max-h-28 select-text overflow-auto whitespace-pre-wrap text-[13px] text-muted-foreground">{String(task.args.description)}</p>
-      )}
-    </div>
-  );
+  const header = <TraceHeader args={task.args} status={statusOf(task.state, st.status)} />;
+  const report = !running && task.output && !repeatsReport(sub, task.output) ? task.output : undefined;
 
   return (
-    <RunTrace header={header} calm={calmSeq} follow={[sub.blocks, task.state]} ready={!!loaded}>
+    <RunTrace header={header} calm={calmSeq} follow={[sub.blocks, task.state]} ready={isLoaded}>
       {(ref) => (
         <>
           {sub.blocks.length === 0 && !running && <div class="text-xs text-muted-foreground">{copy.pane.subagents.noActivity}</div>}
           <Blocks st={sub} status={running ? 'running' : 'idle'} scrollRef={ref} />
-          {!running && task.output && !repeats && <ReportCard text={task.output} />}
+          {report && <ReportCard text={report} />}
         </>
       )}
     </RunTrace>

@@ -1,0 +1,170 @@
+import { X } from 'lucide-preact';
+import { notice } from '@/state';
+import { activateTab, keyOf, moveTab, type Tab } from '@/tabs';
+import { cn } from '@/lib/utils';
+import { tabMeta, labelOf } from './tab-labels';
+import { renameArtifact } from './rename-artifact';
+import { copy } from '../../../../themes/active';
+
+/** The tab being dragged, and where it would land: before the tab `over` (null: at the end). */
+export interface TabDrag {
+  key: string;
+  over: string | null | undefined;
+}
+
+const focusSelect = (el: HTMLInputElement | null) => {
+  if (el) {
+    queueMicrotask(() => {
+      el.focus();
+      el.select();
+    });
+  }
+};
+
+/** Only artifacts can be renamed. */
+const isRenamable = (tab: Tab) => tab.kind === 'doc' || tab.kind === 'flow' || tab.kind === 'a2ui' || tab.kind === 'html' || tab.kind === 'office';
+
+function RenameInput({ id, tab, onDone }: { id: string | null; tab: Tab; onDone: () => void }) {
+  return (
+    <input
+      ref={focusSelect}
+      defaultValue={labelOf(tab)}
+      maxLength={120}
+      aria-label={copy.common.rename}
+      class="h-6 w-36 min-w-0 rounded border border-foreground/30 bg-background px-1.5 text-[13px] text-foreground caret-primary outline-none dark:border-highlight/25"
+      onClick={(e) => e.stopPropagation()}
+      onDblClick={(e) => e.stopPropagation()}
+      onBlur={onDone}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === 'Escape') {
+          onDone();
+        }
+
+        if (e.key === 'Enter') {
+          const title = (e.currentTarget as HTMLInputElement).value;
+          onDone();
+          if (id) {
+            void renameArtifact(id, (tab as { id: number }).id, title).then((err) => {
+              if (err) {
+                notice.value = err;
+              }
+            });
+          }
+        }
+      }}
+    />
+  );
+}
+
+function chipClass(tab: Tab, isActive: boolean, drag: TabDrag, isLast: boolean) {
+  const tabKey = keyOf(tab);
+  const isDropTarget = !!drag.key && drag.key !== tabKey;
+
+  return cn(
+    'enter-soft group relative z-10 flex h-8 min-w-0 shrink-0 cursor-default items-center gap-1.5 rounded-md pl-2.5 pr-1 text-[13px] transition-colors',
+    isActive ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
+    tab.kind !== 'files' && tab.kind !== 'jobs' && 'max-w-[190px]',
+    drag.key === tabKey && 'opacity-50',
+    isDropTarget && drag.over === tabKey && 'before:absolute before:-left-0.5 before:inset-y-1 before:w-0.5 before:rounded-full before:bg-primary',
+    isDropTarget && drag.over === null && isLast && 'after:absolute after:-right-0.5 after:inset-y-1 after:w-0.5 after:rounded-full after:bg-primary'
+  );
+}
+
+interface TabChipProps {
+  id: string | null;
+  tab: Tab;
+  /** The tab after this one in the strip, if there is one. */
+  following: Tab | undefined;
+  isActive: boolean;
+  isRenaming: boolean;
+  isBusy: boolean;
+  drag: TabDrag;
+  onDrag: (drag: TabDrag) => void;
+  onRename: (key: string | null) => void;
+  onClose: (tab: Tab) => void;
+}
+
+function dragHandlers({ id, tab, following, drag, onDrag }: TabChipProps) {
+  const tabKey = keyOf(tab);
+  const endDrag = () => onDrag({ key: '', over: undefined });
+
+  return {
+    onDragStart: (e: DragEvent) => {
+      e.dataTransfer?.setData('text/plain', tabKey);
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = 'move';
+      }
+
+      onDrag({ key: tabKey, over: undefined });
+    },
+    onDragOver: (e: DragEvent) => {
+      if (!drag.key) {
+        return;
+      }
+
+      e.preventDefault();
+      const bounds = (e.currentTarget as HTMLElement).getBoundingClientRect();
+      const after = e.clientX > bounds.left + bounds.width / 2;
+      const followingKey = following ? keyOf(following) : null;
+      const next = after ? followingKey : tabKey;
+      if (next !== drag.over) {
+        onDrag({ key: drag.key, over: next });
+      }
+    },
+    onDrop: (e: DragEvent) => {
+      e.preventDefault();
+      if (id && drag.key && drag.over !== undefined) {
+        moveTab(id, drag.key, drag.over);
+      }
+
+      endDrag();
+    },
+    onDragEnd: endDrag
+  };
+}
+
+export function TabChip(props: TabChipProps) {
+  const { id, tab, following, isActive, isRenaming, isBusy, drag, onRename, onClose } = props;
+  const tabKey = keyOf(tab);
+  const Icon = tabMeta(tab).icon;
+
+  return (
+    <div
+      role="tab"
+      aria-selected={isActive}
+      data-key={tabKey}
+      tabIndex={0}
+      draggable={!isRenaming}
+      {...dragHandlers(props)}
+      title={labelOf(tab)}
+      class={chipClass(tab, isActive, drag, !following)}
+      onClick={() => id && activateTab(id, tabKey)}
+      onDblClick={() => isRenamable(tab) && onRename(tabKey)}
+      onAuxClick={(e) => e.button === 1 && id && (e.preventDefault(), onClose(tab))}
+      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && id && activateTab(id, tabKey)}
+    >
+      <Icon size={14} class="shrink-0" />
+      {isRenaming && isRenamable(tab) ? <RenameInput id={id} tab={tab} onDone={() => onRename(null)} /> : <span class="truncate">{labelOf(tab)}</span>}
+      <span
+        class={cn(
+          'size-1.5 shrink-0 rounded-full bg-primary transition-all duration-300',
+          isBusy && (!isActive || tab.kind === 'browser') ? 'scale-100 animate-pulse opacity-100' : 'w-0 scale-0 opacity-0'
+        )}
+      />
+      <button
+        aria-label={copy.pane.closeTab}
+        class={cn(
+          'flex size-5 shrink-0 items-center justify-center rounded-md transition-opacity hover:bg-foreground/10',
+          isActive ? 'opacity-70' : 'opacity-0 group-hover:opacity-70'
+        )}
+        onClick={(e) => {
+          e.stopPropagation();
+          onClose(tab);
+        }}
+      >
+        <X size={12} />
+      </button>
+    </div>
+  );
+}

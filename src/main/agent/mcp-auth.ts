@@ -11,7 +11,9 @@ import {
   type AuthProvider,
   type OAuthClientMetadata,
   type OAuthClientProvider,
-  type OAuthDiscoveryState
+  type OAuthDiscoveryState,
+  type StoredOAuthClientInformation,
+  type StoredOAuthTokens
 } from '@modelcontextprotocol/client';
 import type { Cipher } from '../settings';
 import { writeAtomic } from '../json-file';
@@ -35,7 +37,7 @@ interface Record_ {
  * Without working encryption it lives in memory only: a token is never written in plain text.
  */
 export class OAuthStore {
-  private data: Record<string, Record_> = {};
+  private records: Record<string, Record_> = {};
   private inflight = new Map<string, Promise<void>>();
 
   constructor(
@@ -44,35 +46,35 @@ export class OAuthStore {
   ) {
     try {
       if (existsSync(file) && cipher.available()) {
-        this.data = JSON.parse(cipher.decrypt(readFileSync(file, 'utf8')));
+        this.records = JSON.parse(cipher.decrypt(readFileSync(file, 'utf8')));
       }
     } catch {
-      this.data = {};
+      this.records = {};
     }
   }
 
   get(name: string): Record_ {
-    return this.data[name] ?? {};
+    return this.records[name] ?? {};
   }
 
   set(name: string, patch: Record_) {
-    this.data[name] = { ...this.data[name], ...patch };
+    this.records[name] = { ...this.records[name], ...patch };
     this.save();
   }
 
   clear(name: string) {
-    delete this.data[name];
+    delete this.records[name];
     this.save();
   }
 
   /** Forgets stored tokens while keeping any dynamically registered client info. */
   clearTokens(name: string) {
-    if (!this.data[name]?.tokens) {
+    if (!this.records[name]?.tokens) {
       return;
     }
 
-    const { tokens: _t, ...rest } = this.data[name];
-    this.data[name] = rest;
+    const { tokens: _t, ...rest } = this.records[name];
+    this.records[name] = rest;
     this.save();
   }
 
@@ -83,14 +85,14 @@ export class OAuthStore {
       return existing;
     }
 
-    const p = fn().finally(() => {
-      if (this.inflight.get(name) === p) {
+    const pending = fn().finally(() => {
+      if (this.inflight.get(name) === pending) {
         this.inflight.delete(name);
       }
     });
-    this.inflight.set(name, p);
+    this.inflight.set(name, pending);
 
-    return p;
+    return pending;
   }
 
   private save() {
@@ -98,7 +100,7 @@ export class OAuthStore {
       return;
     }
 
-    writeAtomic(this.file, this.cipher.encrypt(JSON.stringify(this.data)), 0o600);
+    writeAtomic(this.file, this.cipher.encrypt(JSON.stringify(this.records)), 0o600);
   }
 }
 
@@ -147,29 +149,29 @@ export class PengyOAuthProvider implements OAuthClientProvider {
     return (this.pendingState = randomBytes(16).toString('hex'));
   }
 
-  clientInformation(): any {
+  clientInformation(): StoredOAuthClientInformation | undefined {
     // A client the user registered by hand wins over one the server registered for us.
     if (this.cfg.clientId) {
       return { client_id: this.cfg.clientId, ...(this.cfg.clientSecret ? { client_secret: this.cfg.clientSecret } : {}) };
     }
 
-    return this.store.get(this.name).clientInfo;
+    return this.store.get(this.name).clientInfo as StoredOAuthClientInformation | undefined;
   }
 
-  saveClientInformation(info: unknown) {
-    this.store.set(this.name, { clientInfo: info });
+  saveClientInformation(clientInformation: unknown) {
+    this.store.set(this.name, { clientInfo: clientInformation });
   }
 
-  tokens(): any {
-    return this.store.get(this.name).tokens;
+  tokens(): StoredOAuthTokens | undefined {
+    return this.store.get(this.name).tokens as StoredOAuthTokens | undefined;
   }
 
   saveTokens(tokens: unknown) {
     this.store.set(this.name, { tokens });
   }
 
-  saveCodeVerifier(v: string) {
-    this.verifier = v;
+  saveCodeVerifier(verifier: string) {
+    this.verifier = verifier;
   }
 
   codeVerifier() {
@@ -178,8 +180,8 @@ export class PengyOAuthProvider implements OAuthClientProvider {
 
   // Lets the SDK check that the code comes back from the same authorization server that was asked (mix-up defense).
   // Kept in memory: a sign-in starts and finishes within one provider.
-  saveDiscoveryState(s: OAuthDiscoveryState) {
-    this.discovery = s;
+  saveDiscoveryState(state: OAuthDiscoveryState) {
+    this.discovery = state;
   }
 
   discoveryState() {
@@ -205,18 +207,18 @@ export class PengyOAuthProvider implements OAuthClientProvider {
    */
   asAuthProvider(): AuthProvider {
     return {
-      token: () => this.tokens()?.access_token,
+      token: async () => this.tokens()?.access_token,
       onUnauthorized: (ctx) =>
         this.store.refreshing(this.name, async () => {
           const { resourceMetadataUrl, scope } = extractWWWAuthenticateParams(ctx.response);
           try {
-            const res = await auth(this, {
+            const outcome = await auth(this, {
               serverUrl: ctx.serverUrl,
               resourceMetadataUrl,
               scope,
               fetchFn: ctx.fetchFn
             });
-            if (res !== 'AUTHORIZED') {
+            if (outcome !== 'AUTHORIZED') {
               throw new UnauthorizedError();
             }
           } catch (e) {
@@ -245,13 +247,13 @@ export function listenForCallback(port: number, expectedState: () => string, tim
     server?.closeAllConnections?.();
   };
 
-  const ready = new Promise<void>((res, rej) => {
+  const ready = new Promise<void>((resolve, rej) => {
     server = createServer();
     server.once('error', (e: NodeJS.ErrnoException) => rej(new Error(e.code === 'EADDRINUSE' ? copy.system.auth.portInUse(port) : e.message)));
-    server.listen(port, '127.0.0.1', () => res());
+    server.listen(port, '127.0.0.1', () => resolve());
   });
   let abort: (e: Error) => void = () => {};
-  const result = new Promise<{ code: string; iss?: string }>((res, rej) => {
+  const result = new Promise<{ code: string; iss?: string }>((resolve, rej) => {
     abort = rej;
     timer = setTimeout(() => {
       close();
@@ -261,19 +263,19 @@ export function listenForCallback(port: number, expectedState: () => string, tim
     ready.then(
       () =>
         server!.on('request', (req, resp) => {
-          const u = new URL(req.url ?? '/', 'http://127.0.0.1');
-          if (u.pathname !== '/callback') {
+          const requestUrl = new URL(req.url ?? '/', 'http://127.0.0.1');
+          if (requestUrl.pathname !== '/callback') {
             return void resp.writeHead(404).end();
           }
 
           const send = (code: number, title: string, body: string) =>
             resp.writeHead(code, { 'content-type': 'text/html; charset=utf-8' }).end(PAGE(title, body));
-          if (u.searchParams.get('state') !== expectedState()) {
+          if (requestUrl.searchParams.get('state') !== expectedState()) {
             return send(400, copy.system.auth.page.failed, copy.system.auth.page.mismatchRetry);
           }
 
-          const err = u.searchParams.get('error');
-          const code = u.searchParams.get('code');
+          const err = requestUrl.searchParams.get('error');
+          const code = requestUrl.searchParams.get('code');
           if (err || !code) {
             send(400, copy.system.auth.page.failed, err ? copy.system.auth.page.serverSaid(err.replace(/[<>&]/g, '')) : copy.system.auth.page.noCode);
             close();
@@ -283,7 +285,7 @@ export function listenForCallback(port: number, expectedState: () => string, tim
 
           send(200, copy.system.auth.page.signedIn, copy.system.auth.page.close);
           close();
-          res({ code, iss: u.searchParams.get('iss') ?? undefined });
+          resolve({ code, iss: requestUrl.searchParams.get('iss') ?? undefined });
         }),
       () => {}
     );

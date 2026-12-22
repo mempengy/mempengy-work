@@ -7,7 +7,7 @@ import { ArtifactSession, type SessionStore } from './artifact-session';
 import { artifactTick, onFlushEditors } from './editor-state';
 
 const storeOf = (threadId: string, docId: number): SessionStore => {
-  const seen = async (a: Artifact | null) => {
+  const seen = async (artifact: Artifact | null) => {
     // The editor's own saves are not agent changes. A save on leaving a chat finishes when another one is open, whose list this is not.
     void api.artifacts.list(threadId).then(
       (list) => {
@@ -18,7 +18,7 @@ const storeOf = (threadId: string, docId: number): SessionStore => {
       () => undefined
     );
 
-    return a;
+    return artifact;
   };
 
   return {

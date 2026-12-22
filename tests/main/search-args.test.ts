@@ -12,6 +12,10 @@ import { searchTools } from '../../src/main/agent/tools/search-tools';
 import { SearchService } from '../../src/main/search';
 import { ignoredArguments, knownArguments } from '../../src/main/agent/arg-check';
 import { withoutTools } from '../../src/main/agent/tool-filters';
+import type { ChatResult } from '@langchain/core/outputs';
+
+/** The one hook these tests call, loosely typed so a fake request can be passed. */
+type Middleware = { wrapToolCall: (request: unknown, handler: (request?: unknown) => Promise<ToolMessage>) => Promise<ToolMessage> };
 
 /** A model that says "ok" and remembers which tools each binding offered. */
 class Quiet extends BaseChatModel {
@@ -21,12 +25,12 @@ class Quiet extends BaseChatModel {
   }
 
   bindTools(tools: { name?: string; function?: { name: string } }[]) {
-    this.bindings.push(tools.map((t) => t.name ?? t.function?.name ?? '?'));
+    this.bindings.push(tools.map((tool) => tool.name ?? tool.function?.name ?? '?'));
 
-    return this as any;
+    return this;
   }
 
-  async _generate(): Promise<any> {
+  async _generate(): Promise<ChatResult> {
     return { generations: [{ message: new AIMessageChunk({ content: 'ok' }), text: 'ok' }] };
   }
 
@@ -37,8 +41,8 @@ class Quiet extends BaseChatModel {
 
 const toolsOffered = async (mode: 'code' | 'work') => {
   const model = new Quiet({});
-  const svc = new AgentService({ resolveModel: () => model as any, tools: () => searchTools(new SearchService()) as any });
-  await svc.send({ threadId: 'T', workspace: mkdtempSync(join(tmpdir(), 'args-')), model: 'x', permission: 'auto', mode } as any, 'go', () => {});
+  const svc = new AgentService({ resolveModel: () => model, tools: () => searchTools(new SearchService()) });
+  await svc.send({ threadId: 'T', workspace: mkdtempSync(join(tmpdir(), 'args-')), model: 'x', permission: 'auto', mode }, 'go', () => {});
 
   return model.bindings[0];
 };
@@ -52,14 +56,12 @@ test("code chats do not get the framework's grep and glob, work chats keep them"
 });
 
 test('a call to a hidden tool is refused and says what to use', async () => {
-  const mw: any = withoutTools(['grep'], 'Use search.');
-  const r = await mw.wrapToolCall({ toolCall: { id: 'c', name: 'grep', args: {} } }, async () => new ToolMessage({ content: 'ran', tool_call_id: 'c' }));
-  assert.equal(r.status, 'error');
-  assert.match(String(r.content), /grep is not available here\. Use search\./);
-  assert.equal(
-    (await mw.wrapToolCall({ toolCall: { id: 'c', name: 'search', args: {} } }, async () => new ToolMessage({ content: 'ran', tool_call_id: 'c' }))).content,
-    'ran'
-  );
+  const mw = withoutTools(['grep'], 'Use search.') as unknown as Middleware;
+  const result = await mw.wrapToolCall({ toolCall: { id: 'c', name: 'grep', args: {} } }, async () => new ToolMessage({ content: 'ran', tool_call_id: 'c' }));
+  assert.equal(result.status, 'error');
+  assert.match(String(result.content), /grep is not available here\. Use search\./);
+  const reply = await mw.wrapToolCall({ toolCall: { id: 'c', name: 'search', args: {} } }, async () => new ToolMessage({ content: 'ran', tool_call_id: 'c' }));
+  assert.equal(reply.content, 'ran');
 });
 
 test('find_files accepts pattern as glob, so a misnamed argument no longer lists every file', async () => {
@@ -67,7 +69,7 @@ test('find_files accepts pattern as glob, so a misnamed argument no longer lists
   mkdirSync(join(dir, 'src'));
   writeFileSync(join(dir, 'src', 'a.properties'), 'x');
   writeFileSync(join(dir, 'src', 'b.java'), 'x');
-  const find = searchTools(new SearchService()).find((t) => t.name === 'find_files')!;
+  const find = searchTools(new SearchService()).find((tool) => tool.name === 'find_files')!;
   const cfg = { configurable: { workspace: dir } };
   assert.equal(String(await find.invoke({ pattern: '**/*.properties' }, cfg as never)), 'src/a.properties');
   assert.equal(String(await find.invoke({ glob: '**/*.properties' }, cfg as never)), 'src/a.properties');
@@ -75,20 +77,20 @@ test('find_files accepts pattern as glob, so a misnamed argument no longer lists
 });
 
 test('arguments a tool does not declare are reported in its result', async () => {
-  const find = searchTools(new SearchService()).find((t) => t.name === 'find_files')!;
-  assert.deepEqual(knownArguments((find as any).schema)?.sort(), ['glob', 'limit', 'path', 'pattern']);
-  const mw: any = ignoredArguments();
+  const find = searchTools(new SearchService()).find((tool) => tool.name === 'find_files')!;
+  assert.deepEqual(knownArguments((find as { schema: unknown }).schema)?.sort(), ['glob', 'limit', 'path', 'pattern']);
+  const mw = ignoredArguments() as unknown as Middleware;
   const call = (args: object) =>
     mw.wrapToolCall(
       { toolCall: { id: 'c', name: 'find_files', args }, tool: find },
       async () => new ToolMessage({ content: 'listed', tool_call_id: 'c', name: 'find_files' })
     );
-  assert.equal((await call({ glob: '*.ts' })).content, 'listed');
-  const noted = String((await call({ glob: '*.ts', recursive: true, depth: 2 })).content);
+  const listed = await call({ glob: '*.ts' });
+  assert.equal(listed.content, 'listed');
+  const recursive = await call({ glob: '*.ts', recursive: true, depth: 2 });
+  const noted = String(recursive.content);
   assert.match(noted, /^listed\n\n\[Ignored unknown arguments: "recursive", "depth"\. find_files takes: glob, pattern, path, limit\.\]$/);
   // No schema to compare with: nothing is claimed.
-  assert.equal(
-    (await mw.wrapToolCall({ toolCall: { id: 'c', name: 'x', args: { a: 1 } } }, async () => new ToolMessage({ content: 'r', tool_call_id: 'c' }))).content,
-    'r'
-  );
+  const reply = await mw.wrapToolCall({ toolCall: { id: 'c', name: 'x', args: { a: 1 } } }, async () => new ToolMessage({ content: 'r', tool_call_id: 'c' }));
+  assert.equal(reply.content, 'r');
 });

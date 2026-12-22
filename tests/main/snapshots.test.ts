@@ -13,12 +13,12 @@ function setup() {
   return { work, store: new SnapshotStore(join(base, 'data')) };
 }
 
-const put = (w: string, p: string, c: string) => {
-  mkdirSync(join(w, p, '..'), { recursive: true });
-  writeFileSync(join(w, p), c);
+const put = (workspacePath: string, filePath: string, content: string) => {
+  mkdirSync(join(workspacePath, filePath, '..'), { recursive: true });
+  writeFileSync(join(workspacePath, filePath), content);
 };
 
-const text = (w: string, p: string) => readFileSync(join(w, p), 'utf8');
+const text = (workspacePath: string, filePath: string) => readFileSync(join(workspacePath, filePath), 'utf8');
 
 test('a turn in a folder that is not a git repository is diffed and reverted', async () => {
   const { work, store } = setup();
@@ -33,20 +33,20 @@ test('a turn in a folder that is not a git repository is diffed and reverted', a
   const end = await store.track(work);
   assert.ok(end && end !== start);
 
-  const d = await store.diff(work, start, end);
-  const by = Object.fromEntries(d.files.map((f) => [f.path, f]));
+  const diff = await store.diff(work, start, end);
+  const by = Object.fromEntries(diff.files.map((file) => [file.path, file]));
   assert.equal(by['a.txt'].status, 'M');
   assert.equal(by['new/b.txt'].status, 'A');
   assert.equal(by['gone.txt'].status, 'D');
   assert.equal(by['a.txt'].additions, 2);
   assert.equal(by['a.txt'].deletions, 1);
-  assert.equal(d.additions, 3);
+  assert.equal(diff.additions, 3);
   assert.equal(await store.readAt(work, start, 'a.txt'), 'one\ntwo\n');
   assert.equal(await store.readAt(work, start, 'new/b.txt'), null);
 
   put(work, 'keep.txt', 'edited by the user\n'); // not touched by the chat: must survive
   const shown = await store.preview(work, [{ start, end }]);
-  assert.deepEqual(shown.map((f) => `${f.status} ${f.path}`).sort(), ['A gone.txt', 'D new/b.txt', 'M a.txt']);
+  assert.deepEqual(shown.map((file) => `${file.status} ${file.path}`).sort(), ['A gone.txt', 'D new/b.txt', 'M a.txt']);
   await store.revert(work, [{ start, end }]);
   assert.equal(text(work, 'a.txt'), 'one\ntwo\n');
   assert.equal(text(work, 'gone.txt'), 'bye\n');
@@ -74,12 +74,12 @@ test('reverting several turns goes back to the start of the first, and a turn wi
 test("ignored folders, the folder's own .git, and big files are left out", async () => {
   const { work, store } = setup();
   put(work, 'a.txt', 'a');
-  const s = await store.track(work);
+  const snapshot = await store.track(work);
   put(work, 'node_modules/x/index.js', 'x');
   put(work, '.git/config', 'x');
   writeFileSync(join(work, 'huge.bin'), Buffer.alloc(3 * 1024 * 1024));
   const e = await store.track(work);
-  assert.equal(e, s);
+  assert.equal(e, snapshot);
 });
 
 test('without a usable folder snapshots are off', async () => {

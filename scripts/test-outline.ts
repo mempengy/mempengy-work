@@ -1,3 +1,4 @@
+import type { StructuredToolInterface } from '@langchain/core/tools';
 import assert from 'node:assert/strict';
 import { ThreadStore } from '../src/main/db';
 import { ArtifactStore } from '../src/main/artifacts';
@@ -11,18 +12,18 @@ assert.equal(pendingCount(md), 3);
 assert.ok(md.includes('[[pending: one paragraph]]') && md.includes('[[pending: to be written]]'));
 
 // fill one section, leave the others
-let a = fillSection(md, 'Pricing', 'Three tiers.\n\n- Free\n- Pro');
-assert.equal(pendingCount(a), 2);
-assert.ok(a.includes('## Pricing\n\nThree tiers.') && a.includes('## Risks\n\n[[pending'));
-assert.ok(a.indexOf('## Summary') < a.indexOf('## Pricing') && a.indexOf('## Pricing') < a.indexOf('## Risks'));
+let filled = fillSection(md, 'Pricing', 'Three tiers.\n\n- Free\n- Pro');
+assert.equal(pendingCount(filled), 2);
+assert.ok(filled.includes('## Pricing\n\nThree tiers.') && filled.includes('## Risks\n\n[[pending'));
+assert.ok(filled.indexOf('## Summary') < filled.indexOf('## Pricing') && filled.indexOf('## Pricing') < filled.indexOf('## Risks'));
 
 // a repeated heading in the body is dropped; case and markup in the heading match
-a = fillSection(a, '**summary**', '## Summary\n\nShort.');
-assert.ok(a.includes('## Summary\n\nShort.') && !a.includes('## Summary\n\n## Summary'));
+filled = fillSection(filled, '**summary**', '## Summary\n\nShort.');
+assert.ok(filled.includes('## Summary\n\nShort.') && !filled.includes('## Summary\n\n## Summary'));
 
 // written text is protected, unknown heading lists the headings
-assert.throws(() => fillSection(a, 'Pricing', 'again'), /already has content/);
-assert.throws(() => fillSection(a, 'Nope', 'x'), /There is no heading "Nope".*"Summary"/);
+assert.throws(() => fillSection(filled, 'Pricing', 'again'), /already has content/);
+assert.throws(() => fillSection(filled, 'Nope', 'x'), /There is no heading "Nope".*"Summary"/);
 
 // markers that came back from the editor with escaped brackets still count and still fill
 const esc = md.replace(/\[\[pending: tiers\]\]/, '\\[\\[pending: tiers\\]\\]');
@@ -41,15 +42,15 @@ assert.throws(() => fillSection(code, 'comment', 'x'), /There is no heading/);
 
 // through the tools
 const threads = new ThreadStore(':memory:');
-const T = threads.create('/w', 'm', 'x').id;
+const outlineThreadId = threads.create('/w', 'm', 'x').id;
 const store = new ArtifactStore(threads.db);
-const tools: any = Object.fromEntries(artifactTools(store, new CommentStore(threads.db)).map((t: any) => [t.name, t]));
-const run = (n: string, args: object) => tools[n].invoke(args, { configurable: { thread_id: T } }) as Promise<string>;
+const tools: Record<string, StructuredToolInterface> = Object.fromEntries(artifactTools(store, new CommentStore(threads.db)).map((tool) => [tool.name, tool]));
+const run = (toolName: string, args: object) => tools[toolName].invoke(args, { configurable: { thread_id: outlineThreadId } }) as Promise<string>;
 const made = await run('artifact_create', { title: 'Brief', outline: [{ heading: 'One', intent: 'a' }, { heading: 'Two' }] });
 assert.match(made, /Created artifact #\d+ "Brief".*2 sections are pending/);
 assert.match(await run('artifact_section', { heading: 'One', markdown: 'First.' }), /Wrote "One".*1 sections still pending/);
 assert.match(await run('artifact_section', { heading: 'Two', markdown: 'Second.' }), /No sections pending/);
 assert.match(await run('artifact_section', { heading: 'Two', markdown: 'again' }), /^Error: Section "Two" already has content/);
 assert.match(await run('artifact_create', { title: 'X' }), /^Error: Give either/);
-assert.equal(store.get(T)!.markdown.includes('[[pending'), false);
+assert.equal(store.get(outlineThreadId)!.markdown.includes('[[pending'), false);
 console.log('outline: all checks passed');

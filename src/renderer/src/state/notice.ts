@@ -4,9 +4,9 @@ import { ipcErrorMessage } from '@/lib/errors';
 
 export const notice = signal<string | null>(null);
 
-export async function guarded<T>(p: Promise<T>): Promise<T | undefined> {
+export async function guarded<Value>(pending: Promise<Value>): Promise<Value | undefined> {
   try {
-    return await p;
+    return await pending;
   } catch (e) {
     notice.value = ipcErrorMessage(e);
 

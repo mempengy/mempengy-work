@@ -23,8 +23,8 @@ test('a failing command in a pipeline fails the pipeline, and a plain command is
 
 test('a shell that refuses pipefail still runs the command', () => {
   // Stand-in for a sh without it (an option it does not know): the guard must not end the command.
-  const r = spawnSync('/bin/sh', ['-c', withPipefail('echo still runs').replaceAll('pipefail', 'nosuchoption')], { encoding: 'utf8' });
-  assert.equal(r.stdout.trim(), 'still runs');
+  const result = spawnSync('/bin/sh', ['-c', withPipefail('echo still runs').replaceAll('pipefail', 'nosuchoption')], { encoding: 'utf8' });
+  assert.equal(result.stdout.trim(), 'still runs');
 });
 
 test('exit notes: 141 is explained as a cut-off pipe, not reported as a plain failure', () => {
@@ -43,7 +43,7 @@ test("the project listing hides the app's own routes, which stay readable", asyn
   };
   const plain = await new CompositeBackend(new FilesystemBackend({ rootDir: dir, virtualMode: true }), routes).ls('/');
   assert.ok(
-    plain.files!.some((f) => f.path.startsWith('/conversation_history')),
+    plain.files!.some((file) => file.path.startsWith('/conversation_history')),
     'the stock backend lists the routes, which is what we hide'
   );
   const mine = await new ProjectBackend(new FilesystemBackend({ rootDir: dir, virtualMode: true }), routes).ls('/');

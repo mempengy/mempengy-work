@@ -1,8 +1,14 @@
 import { DAY, minuteOf } from './shared';
 
-const two = (n: number) => String(n).padStart(2, '0');
+const two = (value: number) => String(value).padStart(2, '0');
 const clock = (time: number) => `${two(Math.floor(minuteOf(time) / 60))}:${two(minuteOf(time) % 60)}`;
-const day = (time: number) => (time < 0 ? ' (day before)' : time >= DAY ? ' (next day)' : '');
+const day = (time: number) => {
+  if (time < 0) {
+    return ' (day before)';
+  }
+
+  return time >= DAY ? ' (next day)' : '';
+};
 
 export const copy = {
   found: ['Compared time zones', 'Comparing time zones'],

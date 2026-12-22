@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { Settings } from '../../src/main/settings';
 
-const cipher = { available: () => false, encrypt: (v: string) => v, decrypt: (v: string) => v };
+const cipher = { available: () => false, encrypt: (value: string) => value, decrypt: (value: string) => value };
 const folder = (stored?: object) => {
   const dir = mkdtempSync(join(tmpdir(), 'pengy-onboarding-'));
   if (stored) {
@@ -28,14 +28,14 @@ test('a fresh install is onboarded once, as Pengy', () => {
 });
 
 test('an existing install skips it and moves off the old default name', () => {
-  const s = new Settings(folder({ profile: { personaName: 'Mempengy', tone: '', userName: '' } }), cipher);
-  assert.equal(s.public().onboarded, true);
-  assert.equal(s.profile.personaName, 'Pengy');
+  const settings = new Settings(folder({ profile: { personaName: 'Mempengy', tone: '', userName: '' } }), cipher);
+  assert.equal(settings.public().onboarded, true);
+  assert.equal(settings.profile.personaName, 'Pengy');
 });
 
 test('a chosen persona name is kept', () => {
-  const s = new Settings(folder({ profile: { personaName: 'Skipper', tone: '', userName: '' } }), cipher);
-  assert.equal(s.profile.personaName, 'Skipper');
+  const settings = new Settings(folder({ profile: { personaName: 'Skipper', tone: '', userName: '' } }), cipher);
+  assert.equal(settings.profile.personaName, 'Skipper');
 });
 
 test('the welcome can be shown again without resetting anything', () => {

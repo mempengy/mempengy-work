@@ -7,12 +7,18 @@ import { CommentStore } from '../../src/main/comments';
 import { artifactTools } from '../../src/main/agent/tools/artifact-tools';
 import { lintDoc, type LinkTarget } from '../../src/main/agent/office/doc-lint';
 
+type Invokable = { invoke: (input: object, config: object) => Promise<unknown> };
+
 const artifacts: LinkTarget[] = [
   { id: 1, kind: 'doc' },
   { id: 2, kind: 'flow' }
 ];
 const fence = (lang: string, code: string) => `\`\`\`${lang}\n${code}\n\`\`\``;
-const lint = async (md: string) => (await lintDoc(md, artifacts)).map((f) => `${f.level}:${f.line}`);
+const lint = async (md: string) => {
+  const findings = await lintDoc(md, artifacts);
+
+  return findings.map((finding) => `${finding.level}:${finding.line}`);
+};
 
 test('a tidy document has no findings', async () => {
   const md = [
@@ -44,7 +50,7 @@ test('common diagram types parse without a browser', async () => {
     'flowchart TD\n  A --> B\n  click A "https://example.com" "tip"',
     '---\ntitle: T\n---\nflowchart LR\n  A-->B'
   ];
-  assert.deepEqual(await lintDoc(codes.map((c) => fence('mermaid', c)).join('\n\n')), []);
+  assert.deepEqual(await lintDoc(codes.map((code) => fence('mermaid', code)).join('\n\n')), []);
 });
 
 test('broken diagrams are reported with their section and line', async () => {
@@ -57,7 +63,7 @@ test('broken diagrams are reported with their section and line', async () => {
   ].join('\n\n');
   const found = await lintDoc(md);
   assert.deepEqual(
-    found.map((f) => [f.level, f.line, f.section]),
+    found.map((finding) => [finding.level, finding.line, finding.section]),
     [
       ['error', 3, 'Flow'],
       ['error', 10, 'Other'],
@@ -97,7 +103,7 @@ test('writes report broken syntax, and artifact_lint checks what is there', asyn
   db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();
   const tools = artifactTools(new ArtifactStore(db), new CommentStore(db));
   const call = async (name: string, args: object) =>
-    String(await (tools.find((t) => t.name === name) as any).invoke(args, { configurable: { thread_id: 't1' } }));
+    String(await (tools.find((tool) => tool.name === name) as unknown as Invokable).invoke(args, { configurable: { thread_id: 't1' } }));
   const broken = fence('mermaid', 'flowchart LR\n  A[Start --> B');
   assert.match(await call('artifact_create', { title: 'D', markdown: `# D\n\n${broken}` }), /Problems found[\s\S]*line 3 \(under "D"\)/);
   assert.match(await call('artifact_lint', {}), /does not parse/);
@@ -114,7 +120,7 @@ test('doc and office links are checked, and a link inside a sentence is fine', a
   assert.deepEqual(await lintDoc('See [[doc:1|A]] and [[office:3|B]] for more.\n\n## About [[doc:1]]', targets), []);
   const found = await lintDoc('Gone: [[doc:9]].\n\nWrong: [[office:1]].', targets);
   assert.deepEqual(
-    found.map((f) => [f.level, f.line]),
+    found.map((finding) => [finding.level, finding.line]),
     [
       ['error', 1],
       ['error', 3]

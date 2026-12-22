@@ -17,21 +17,21 @@ test('a tab with an id is one per kind and id; one without is one per kind', () 
 
 test("a contrib feature's tab is keyed like any other", () => {
   assert.deepEqual(
-    [{ kind: 'contrib:a' }, { kind: 'contrib:a', id: '1' }, { kind: 'contrib:a', id: undefined }].map((t) => keyOf(t as Tab)),
+    [{ kind: 'contrib:a' }, { kind: 'contrib:a', id: '1' }, { kind: 'contrib:a', id: undefined }].map((tab) => keyOf(tab as Tab)),
     ['contrib:a', 'contrib:a:1', 'contrib:a']
   );
 });
 
 test('moving a tab puts it before another, or last', () => {
-  const l: Layout = { ...emptyLayout(), open: [{ kind: 'files' }, { kind: 'doc', id: 1 }, { kind: 'doc', id: 2 }], active: 'files' };
-  const order = (x: Layout) => x.open.map(keyOf);
-  assert.deepEqual(order(moved(l, 'doc:2', 'files')), ['doc:2', 'files', 'doc:1']);
-  assert.deepEqual(order(moved(l, 'files', null)), ['doc:1', 'doc:2', 'files']);
-  assert.deepEqual(order(moved(l, 'files', 'doc:2')), ['doc:1', 'files', 'doc:2']);
-  assert.equal(moved(l, 'doc:1', 'doc:2'), l, 'already there: nothing changes');
-  assert.equal(moved(l, 'doc:2', null), l, 'already last');
-  assert.equal(moved(l, 'doc:1', 'doc:1'), l);
-  assert.equal(moved(l, 'nope', 'files'), l);
-  assert.equal(moved(l, 'files', 'nope'), l);
-  assert.equal(moved(l, 'files', null).active, 'files', 'the active tab stays');
+  const layout: Layout = { ...emptyLayout(), open: [{ kind: 'files' }, { kind: 'doc', id: 1 }, { kind: 'doc', id: 2 }], active: 'files' };
+  const order = (current: Layout) => current.open.map(keyOf);
+  assert.deepEqual(order(moved(layout, 'doc:2', 'files')), ['doc:2', 'files', 'doc:1']);
+  assert.deepEqual(order(moved(layout, 'files', null)), ['doc:1', 'doc:2', 'files']);
+  assert.deepEqual(order(moved(layout, 'files', 'doc:2')), ['doc:1', 'files', 'doc:2']);
+  assert.equal(moved(layout, 'doc:1', 'doc:2'), layout, 'already there: nothing changes');
+  assert.equal(moved(layout, 'doc:2', null), layout, 'already last');
+  assert.equal(moved(layout, 'doc:1', 'doc:1'), layout);
+  assert.equal(moved(layout, 'nope', 'files'), layout);
+  assert.equal(moved(layout, 'files', 'nope'), layout);
+  assert.equal(moved(layout, 'files', null).active, 'files', 'the active tab stays');
 });

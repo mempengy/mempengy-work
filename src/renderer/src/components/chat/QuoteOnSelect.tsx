@@ -55,7 +55,7 @@ export function QuoteOnSelect({ root, onAdd }: { root: { current: HTMLElement | 
     };
 
     const read = () => {
-      const s = window.getSelection();
+      const selection = window.getSelection();
       const el = root.current;
       const keyboardSelection = !!el && el.contains(document.activeElement);
       if (pointerSelecting) {
@@ -66,21 +66,21 @@ export function QuoteOnSelect({ root, onAdd }: { root: { current: HTMLElement | 
         return setPos(null);
       }
 
-      if (!s || s.isCollapsed || !el || !el.contains(s.anchorNode) || !el.contains(s.focusNode)) {
+      if (!selection || selection.isCollapsed || !el || !el.contains(selection.anchorNode) || !el.contains(selection.focusNode)) {
         return setPos(null);
       }
 
-      const text = s.toString().trim();
+      const text = selection.toString().trim();
       if (!text) {
         return setPos(null);
       }
 
-      const node = s.anchorNode?.nodeType === Node.ELEMENT_NODE ? (s.anchorNode as Element) : s.anchorNode?.parentElement;
+      const node = selection.anchorNode?.nodeType === Node.ELEMENT_NODE ? (selection.anchorNode as Element) : selection.anchorNode?.parentElement;
       const source = node?.closest<HTMLElement>('[data-side-chat-index]');
-      const r = s.getRangeAt(0).getBoundingClientRect();
+      const rect = selection.getRangeAt(0).getBoundingClientRect();
       setPos({
-        x: Math.min(Math.max(r.left + r.width / 2, 60), window.innerWidth - 60),
-        y: Math.min(Math.max(r.bottom + 8, 56), window.innerHeight - 56),
+        x: Math.min(Math.max(rect.left + rect.width / 2, 60), window.innerWidth - 60),
+        y: Math.min(Math.max(rect.bottom + 8, 56), window.innerHeight - 56),
         text,
         userIndex: source?.dataset.sideChatIndex ? Number(source.dataset.sideChatIndex) : undefined,
         label: source?.dataset.sideChatLabel || copy.chat.history.label
@@ -96,6 +96,7 @@ export function QuoteOnSelect({ root, onAdd }: { root: { current: HTMLElement | 
       document.removeEventListener('pointerup', onPointerUp, true);
       document.removeEventListener('selectionchange', read);
     };
+    // oxlint-disable-next-line react/exhaustive-deps -- `root` is a ref; its listeners attach once
   }, []);
   const posPresence = useAnimatedPresence(!!pos);
   const lastPos = useRef(pos);

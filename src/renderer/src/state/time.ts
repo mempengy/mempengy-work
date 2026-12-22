@@ -1,20 +1,20 @@
 import { copy } from '../../../themes/active';
 
-export function ago(t: number) {
-  const m = Math.floor((Date.now() - t) / 60000);
-  if (m < 1) {
+export function ago(timestamp: number) {
+  const minutes = Math.floor((Date.now() - timestamp) / 60000);
+  if (minutes < 1) {
     return 'now';
   }
 
-  if (m < 60) {
-    return copy.common.time.shortMinutes(m);
+  if (minutes < 60) {
+    return copy.common.time.shortMinutes(minutes);
   }
 
-  const h = Math.floor(m / 60);
+  const hours = Math.floor(minutes / 60);
 
-  return h < 24
-    ? copy.common.time.shortHours(h)
-    : h < 48
-      ? copy.common.time.yesterday
-      : new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  if (hours < 24) {
+    return copy.common.time.shortHours(hours);
+  }
+
+  return hours < 48 ? copy.common.time.yesterday : new Date(timestamp).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }

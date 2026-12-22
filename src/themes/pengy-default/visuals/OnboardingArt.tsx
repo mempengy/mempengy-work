@@ -1,7 +1,9 @@
 import type { OnboardingStep } from '../../visuals';
 import { PENGY_PATHS } from './Mark';
 
-const stars = (points: [number, number][]) => <path stroke-width="1.5" d={points.map(([x, y]) => `M${x} ${y - 3}v6M${x - 3} ${y}h6`).join('')} />;
+const stars = (points: [number, number][]) => (
+  <path stroke-width="1.5" d={points.map(([left, top]) => `M${left} ${top - 3}v6M${left - 3} ${top}h6`).join('')} />
+);
 
 function Scene({ step }: { step: OnboardingStep }) {
   if (step === 'hello') {

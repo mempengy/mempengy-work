@@ -19,6 +19,30 @@ const VIRTUALIZE_THRESHOLD = 100;
 const FILE_ROW_HEIGHT = 34; // py-1.5 single line + 2px spacing
 const errText = (e: unknown) => String((e as Error)?.message ?? e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 
+function deleteTitle(target: FileNode | null): string {
+  if (!target) {
+    return copy.pane.files.deleteAsk;
+  }
+
+  return target.dir ? copy.pane.files.deleteFolderNamed(target.name) : copy.pane.files.deleteNamed(target.name);
+}
+
+function treeHeading(project: ReturnType<typeof activeProject>): string {
+  if (!project) {
+    return copy.pane.files.chatFiles;
+  }
+
+  return project.extraFolders.length ? copy.pane.files.folders : (baseName(project.folderPath) ?? project.name);
+}
+
+function nodeIcon(isFolder: boolean, isOpen: boolean) {
+  if (!isFolder) {
+    return <FileText size={14} class="shrink-0 text-muted-foreground" />;
+  }
+
+  return isOpen ? <FolderOpen size={14} class="shrink-0 text-primary" /> : <Folder size={14} class="shrink-0 text-primary" />;
+}
+
 export function FilesTab() {
   const [tree, setTree] = useState<FileNode[]>([]);
   const [changes, setChanges] = useState<FileChange[]>([]);
@@ -39,7 +63,7 @@ export function FilesTab() {
   const tick = filesTick.value;
   const proj = activeProject();
 
-  const refresh = useCallback(() => setReloadTick((n) => n + 1), []);
+  const refresh = useCallback(() => setReloadTick((tick) => tick + 1), []);
 
   useEffect(() => {
     window.addEventListener('focus', refresh);
@@ -56,15 +80,16 @@ export function FilesTab() {
   useEffect(() => {
     let dead = false;
     setRefreshing(true);
-    const pTree = api.files.tree(id ?? undefined).then((t) => !dead && setTree(t));
-    const pChanges = (id ? api.files.changes(id) : Promise.resolve([])).then((c) => !dead && setChanges(c));
+    const pTree = api.files.tree(id ?? undefined).then((next) => !dead && setTree(next));
+    const pChanges = (id ? api.files.changes(id) : Promise.resolve([])).then((next) => !dead && setChanges(next));
     const pRepo = (id && isCode ? api.git.changes(id) : Promise.resolve([])).then(
-      (c) => !dead && setRepo(c),
+      (next) => !dead && setRepo(next),
       () => !dead && setRepo([])
     );
     void Promise.allSettled([pTree, pChanges, pRepo]).then(() => !dead && setRefreshing(false));
 
     return () => void (dead = true);
+    // oxlint-disable-next-line react/exhaustive-deps -- the joined string keeps the effect from re-running on a new but equal folder list
   }, [id, tick, reloadTick, proj?.id, proj?.folderPath, proj?.extraFolders.join('\n'), isCode]);
 
   const toggleDir = (path: string) =>
@@ -81,24 +106,24 @@ export function FilesTab() {
   const visibleTree = useMemo(() => {
     const out: FileNode[] = [];
     let hideDepth: number | null = null;
-    for (const f of tree) {
+    for (const file of tree) {
       if (hideDepth !== null) {
-        if (f.depth > hideDepth) {
+        if (file.depth > hideDepth) {
           continue;
         }
 
         hideDepth = null;
       }
 
-      out.push(f);
-      if (f.dir && !expanded.has(f.path)) {
-        hideDepth = f.depth;
+      out.push(file);
+      if (file.dir && !expanded.has(file.path)) {
+        hideDepth = file.depth;
       }
     }
 
     return out;
   }, [tree, expanded]);
-  const badge = useMemo(() => new Map([...changes, ...repo].map((c) => [c.path, c.status])), [changes, repo]);
+  const badge = useMemo(() => new Map([...changes, ...repo].map((change) => [change.path, change.status])), [changes, repo]);
   const virtualize = visibleTree.length > VIRTUALIZE_THRESHOLD;
   useEffect(() => {
     if (!virtualize) {
@@ -149,9 +174,9 @@ export function FilesTab() {
       await api.files.delete(node.path, id);
       const prefix = node.path.endsWith('/') ? node.path : `${node.path}/`;
       const lay = layoutOf(id);
-      for (const t of [...lay.open, ...lay.closed]) {
-        if (t.kind === 'file' && (t.id === node.path || (node.dir && t.id.startsWith(prefix)))) {
-          forgetTab(id, `file:${t.id}`);
+      for (const tab of [...lay.open, ...lay.closed]) {
+        if (tab.kind === 'file' && (tab.id === node.path || (node.dir && tab.id.startsWith(prefix)))) {
+          forgetTab(id, `file:${tab.id}`);
         }
       }
 
@@ -169,34 +194,35 @@ export function FilesTab() {
   }
 
   const target = confirmDelete ?? lastDelete.current;
+  const deleteVerb = target?.dir ? copy.pane.files.deleteFolder : copy.common.deleteAction;
 
-  const renderRow = (f: FileNode) => {
-    const canToggle = f.dir && f.folder !== 'missing';
-    const isOpen = canToggle && expanded.has(f.path);
+  const renderRow = (node: FileNode) => {
+    const canToggle = node.dir && node.folder !== 'missing';
+    const isOpen = canToggle && expanded.has(node.path);
 
     return (
       <div
-        key={f.path}
-        class={cn('flex select-none items-center gap-1.5 rounded-md px-2 py-1.5 hover:bg-accent', (canToggle || !f.dir) && 'cursor-pointer')}
-        style={{ paddingLeft: `${8 + f.depth * 16}px` }}
-        title={!f.dir ? copy.common.previewTab : undefined}
+        key={node.path}
+        class={cn('flex select-none items-center gap-1.5 rounded-md px-2 py-1.5 hover:bg-accent', (canToggle || !node.dir) && 'cursor-pointer')}
+        style={{ paddingLeft: `${8 + node.depth * 16}px` }}
+        title={!node.dir ? copy.common.previewTab : undefined}
         onClick={() => {
-          if (f.dir) {
+          if (node.dir) {
             if (canToggle) {
-              toggleDir(f.path);
+              toggleDir(node.path);
             }
           } else if (id) {
-            openTab(id, { kind: 'file', id: f.path });
+            openTab(id, { kind: 'file', id: node.path });
           }
         }}
         onContextMenu={(e) => {
-          if (f.folder === 'missing') {
+          if (node.folder === 'missing') {
             return;
           }
 
           e.preventDefault();
           e.stopPropagation();
-          setMenu({ node: f, x: e.clientX, y: e.clientY });
+          setMenu({ node, x: e.clientX, y: e.clientY });
         }}
       >
         {canToggle ? (
@@ -204,22 +230,16 @@ export function FilesTab() {
         ) : (
           <span class="w-3 shrink-0" aria-hidden />
         )}
-        {f.dir ? (
-          isOpen ? (
-            <FolderOpen size={14} class="shrink-0 text-primary" />
-          ) : (
-            <Folder size={14} class="shrink-0 text-primary" />
-          )
-        ) : (
-          <FileText size={14} class="shrink-0 text-muted-foreground" />
-        )}
-        <span class={cn('truncate', f.folder ? 'font-medium' : 'flex-1')} title={f.folder ? f.path : undefined}>
-          {f.name}
+        {nodeIcon(!!node.dir, isOpen)}
+        <span class={cn('truncate', node.folder ? 'font-medium' : 'flex-1')} title={node.folder ? node.path : undefined}>
+          {node.name}
         </span>
-        {f.folder === 'main' && <span class="rounded-full border px-1.5 text-[10px] text-muted-foreground">{copy.dialogs.project.main}</span>}
-        {f.folder === 'missing' && <span class="text-[11px] text-warning">{copy.pane.files.missingFolder}</span>}
-        {f.folder && <span class="flex-1" />}
-        {badge.has(f.path) && <span class={cn('font-mono text-[11px]', badge.get(f.path) === 'A' ? 'text-success' : 'text-warning')}>{badge.get(f.path)}</span>}
+        {node.folder === 'main' && <span class="rounded-full border px-1.5 text-[10px] text-muted-foreground">{copy.dialogs.project.main}</span>}
+        {node.folder === 'missing' && <span class="text-[11px] text-warning">{copy.pane.files.missingFolder}</span>}
+        {node.folder && <span class="flex-1" />}
+        {badge.has(node.path) && (
+          <span class={cn('font-mono text-[11px]', badge.get(node.path) === 'A' ? 'text-success' : 'text-warning')}>{badge.get(node.path)}</span>
+        )}
       </div>
     );
   };
@@ -236,9 +256,7 @@ export function FilesTab() {
       )}
       {changes.length > 0 && <ChangeList title={copy.pane.files.changedHere} changes={changes} />}
       <div class="flex items-center justify-between px-2 pb-1">
-        <span class="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-          {proj ? (proj.extraFolders.length ? copy.pane.files.folders : (baseName(proj.folderPath) ?? proj.name)) : copy.pane.files.chatFiles}
-        </span>
+        <span class="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{treeHeading(proj)}</span>
         <Button variant="ghost" size="icon-xs" title={copy.pane.files.reload} aria-label={copy.pane.files.reload} onClick={refresh}>
           <RefreshCw size={12} class={cn(refreshing && 'animate-spin')} />
         </Button>
@@ -253,17 +271,17 @@ export function FilesTab() {
       {virtualize ? (
         <div ref={listRef} class="relative w-full" style={{ height: `${virtualizer.getTotalSize()}px` }}>
           {virtualizer.getVirtualItems().map((vRow) => {
-            const f = visibleTree[vRow.index];
+            const node = visibleTree[vRow.index];
 
             return (
               <div
-                key={f.path}
+                key={node.path}
                 data-index={vRow.index}
                 ref={virtualizer.measureElement}
                 class="absolute inset-x-0 top-0"
                 style={{ transform: `translateY(${vRow.start - scrollMargin}px)` }}
               >
-                {renderRow(f)}
+                {renderRow(node)}
               </div>
             );
           })}
@@ -271,7 +289,7 @@ export function FilesTab() {
       ) : (
         <div class="space-y-0.5">{visibleTree.map(renderRow)}</div>
       )}
-      <Menu open={menu !== null} onOpenChange={(o) => !o && setMenu(null)}>
+      <Menu open={menu !== null} onOpenChange={(isOpen) => !isOpen && setMenu(null)}>
         <MenuTrigger asChild>
           <span aria-hidden style={{ position: 'fixed', left: menu?.x ?? 0, top: menu?.y ?? 0, width: 1, height: 1, pointerEvents: 'none' }} />
         </MenuTrigger>
@@ -299,8 +317,8 @@ export function FilesTab() {
       </Menu>
       <Modal
         open={confirmDelete !== null}
-        onOpenChange={(o) => !o && !deleting && setConfirmDelete(null)}
-        title={target ? (target.dir ? copy.pane.files.deleteFolderNamed(target.name) : copy.pane.files.deleteNamed(target.name)) : copy.pane.files.deleteAsk}
+        onOpenChange={(isOpen) => !isOpen && !deleting && setConfirmDelete(null)}
+        title={deleteTitle(target)}
         description={target?.dir ? copy.pane.files.deleteFolderDetail : copy.pane.files.deleteDetail}
       >
         <div class="flex justify-end gap-2">
@@ -308,7 +326,7 @@ export function FilesTab() {
             {copy.common.cancel}
           </Button>
           <Button variant="danger" disabled={deleting} onClick={() => confirmDelete && void remove(confirmDelete)}>
-            {deleting ? copy.common.deleting : target?.dir ? copy.pane.files.deleteFolder : copy.common.deleteAction}
+            {deleting ? copy.common.deleting : deleteVerb}
           </Button>
         </div>
       </Modal>

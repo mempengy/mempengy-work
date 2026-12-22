@@ -12,7 +12,7 @@ test('a create with a title in use changes nothing unless replace is passed', as
   migrateDatabase(db);
   db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();
   const store = new ArtifactStore(db);
-  const create = artifactTools(store, new CommentStore(db)).find((t) => t.name === 'artifact_create')!;
+  const create = artifactTools(store, new CommentStore(db)).find((tool) => tool.name === 'artifact_create')!;
   const call = async (args: { title: string; markdown: string; replace?: boolean }) => String(await create.invoke(args, { configurable: { thread_id: 't1' } }));
   store.create('t1', 'Untitled document', '');
   assert.match(await call({ title: 'Untitled document', markdown: 'filled' }), /^Replaced/);
@@ -26,7 +26,7 @@ test('a new doc with only the placeholder title and body can be filled without r
   migrateDatabase(db);
   db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();
   const store = new ArtifactStore(db);
-  const create = artifactTools(store, new CommentStore(db)).find((t) => t.name === 'artifact_create')!;
+  const create = artifactTools(store, new CommentStore(db)).find((tool) => tool.name === 'artifact_create')!;
   const call = async (args: { title: string; markdown: string; replace?: boolean }) => String(await create.invoke(args, { configurable: { thread_id: 't1' } }));
   store.create('t1', 'Untitled document', blankDoc('Untitled document'));
   assert.match(await call({ title: 'Untitled document', markdown: '# Filled\n\nBody' }), /^Replaced/);

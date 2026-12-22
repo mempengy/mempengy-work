@@ -15,34 +15,34 @@ const old1 = threads.create(folder, 'm', 'old one');
 const old2 = threads.create(folder, 'm', 'old two');
 const old3 = threads.create(null, 'm', 'no folder');
 const ps = new ProjectStore(threads.db, dir);
-let t = ps.tree();
-assert.equal(t.workspaces.length, 1);
-assert.equal(t.workspaces[0].name, 'Personal');
-assert.equal(t.projects.length, 1);
-assert.equal(t.projects[0].name, 'client-site');
-assert.equal(t.projects[0].folderPath, folder);
-const rows = Object.fromEntries(threads.list().map((r) => [r.id, r.projectId]));
-assert.equal(rows[old1.id], t.projects[0].id);
-assert.equal(rows[old2.id], t.projects[0].id);
+let tree = ps.tree();
+assert.equal(tree.workspaces.length, 1);
+assert.equal(tree.workspaces[0].name, 'Personal');
+assert.equal(tree.projects.length, 1);
+assert.equal(tree.projects[0].name, 'client-site');
+assert.equal(tree.projects[0].folderPath, folder);
+const rows = Object.fromEntries(threads.list().map((row) => [row.id, row.projectId]));
+assert.equal(rows[old1.id], tree.projects[0].id);
+assert.equal(rows[old2.id], tree.projects[0].id);
 assert.equal(rows[old3.id], null);
 // Every task belongs to a workspace: project tasks follow their project, the rest get the first one.
-const wsOf = Object.fromEntries(threads.list().map((r) => [r.id, r.workspaceId]));
-assert.equal(wsOf[old1.id], t.workspaces[0].id);
-assert.equal(wsOf[old2.id], t.workspaces[0].id);
-assert.equal(wsOf[old3.id], t.workspaces[0].id);
+const wsOf = Object.fromEntries(threads.list().map((row) => [row.id, row.workspaceId]));
+assert.equal(wsOf[old1.id], tree.workspaces[0].id);
+assert.equal(wsOf[old2.id], tree.workspaces[0].id);
+assert.equal(wsOf[old3.id], tree.workspaces[0].id);
 assert.equal(ps.rootOf(old1.id), folder);
 // Running the migration again changes nothing.
 new ProjectStore(threads.db, dir);
 assert.equal(ps.tree().projects.length, 1);
 
 // A project with no folder works out of app storage.
-const ws = t.workspaces[0].id;
-const p = ps.createProject(ws, '  Launch  ', 'Always answer in French.');
-const th = threads.create(null, 'm', 'x', p.id);
+const ws = tree.workspaces[0].id;
+const project = ps.createProject(ws, '  Launch  ', 'Always answer in French.');
+const th = threads.create(null, 'm', 'x', project.id);
 const root = ps.rootOf(th.id);
-assert.ok(root.startsWith(join(dir, 'projects', p.id)) && existsSync(root));
+assert.ok(root.startsWith(join(dir, 'projects', project.id)) && existsSync(root));
 assert.equal(ps.instructionsOf(th.id), 'Always answer in French.');
-assert.equal(p.name, 'Launch');
+assert.equal(project.name, 'Launch');
 const projectSide = threads.clone(th.id, undefined, 'Project side chat', false);
 threads.markSideChat(projectSide.id, { type: 'doc', label: 'Brief', quote: '' });
 assert.equal(ps.rootOf(projectSide.id), root, 'side chats share linked or project-storage roots');
@@ -63,40 +63,40 @@ ps.forgetThread(old3.id);
 assert.ok(!existsSync(scratch));
 
 // Linking a folder later switches the root; a vanished folder is a clear error.
-ps.updateProject(p.id, { folderPath: folder });
+ps.updateProject(project.id, { folderPath: folder });
 assert.equal(ps.rootOf(th.id), folder);
-ps.updateProject(p.id, { folderPath: join(dir, 'gone') });
+ps.updateProject(project.id, { folderPath: join(dir, 'gone') });
 assert.throws(() => ps.rootOf(th.id), /no longer exists/);
 
 // Moving a task, renaming, and deleting: tasks survive, storage goes, a linked folder is untouched.
-ps.updateProject(p.id, { folderPath: null, name: 'Launch 2' });
+ps.updateProject(project.id, { folderPath: null, name: 'Launch 2' });
 const file = join(ps.rootOf(th.id), 'a.txt');
 writeFileSync(file, 'x');
-threads.move(old2.id, p.id);
-assert.equal(threads.list().find((r) => r.id === old2.id)!.projectId, p.id);
-ps.deleteProject(p.id);
+threads.move(old2.id, project.id);
+assert.equal(threads.list().find((row) => row.id === old2.id)!.projectId, project.id);
+ps.deleteProject(project.id);
 assert.ok(!existsSync(file));
-assert.equal(threads.list().find((r) => r.id === th.id)!.projectId, null);
-ps.deleteProject(t.projects[0].id);
+assert.equal(threads.list().find((row) => row.id === th.id)!.projectId, null);
+ps.deleteProject(tree.projects[0].id);
 assert.ok(existsSync(folder));
 
 // Workspaces: the last one cannot be deleted; deleting one removes its projects.
 assert.throws(() => ps.deleteWorkspace(ws), /at least one/);
 ps.createWorkspace('Work');
-t = ps.tree();
-const work = t.workspaces.find((w) => w.name === 'Work')!;
+tree = ps.tree();
+const work = tree.workspaces.find((workspace) => workspace.name === 'Work')!;
 const wp = ps.createProject(work.id, 'Q4');
 
 // A no-project task can be moved between workspaces; moving takes it out of its project.
 const loose = threads.create(null, 'm', 'loose', null, null, ws);
-assert.equal(threads.list().find((r) => r.id === loose.id)!.workspaceId, ws);
+assert.equal(threads.list().find((row) => row.id === loose.id)!.workspaceId, ws);
 threads.moveWorkspace(loose.id, work.id);
-const moved = threads.list().find((r) => r.id === loose.id)!;
+const moved = threads.list().find((row) => row.id === loose.id)!;
 assert.equal(moved.workspaceId, work.id);
 assert.equal(moved.projectId, null);
 // Moving a task into a project follows that project's workspace.
 threads.move(loose.id, wp.id);
-const inProj = threads.list().find((r) => r.id === loose.id)!;
+const inProj = threads.list().find((row) => row.id === loose.id)!;
 assert.equal(inProj.workspaceId, work.id);
 assert.equal(inProj.projectId, wp.id);
 
@@ -104,8 +104,8 @@ assert.equal(inProj.projectId, wp.id);
 const qs = threads.create(null, 'm', 'in work', null, null, work.id);
 ps.deleteWorkspace(work.id);
 assert.equal(ps.getProject(wp.id), undefined);
-assert.equal(threads.list().find((r) => r.id === loose.id)!.workspaceId, ws);
-assert.equal(threads.list().find((r) => r.id === qs.id)!.workspaceId, ws);
-assert.equal(threads.list().find((r) => r.id === loose.id)!.projectId, null);
+assert.equal(threads.list().find((row) => row.id === loose.id)!.workspaceId, ws);
+assert.equal(threads.list().find((row) => row.id === qs.id)!.workspaceId, ws);
+assert.equal(threads.list().find((row) => row.id === loose.id)!.projectId, null);
 assert.throws(() => ps.createProject(work.id, 'x'), /No such workspace/);
 console.log('projects ok');

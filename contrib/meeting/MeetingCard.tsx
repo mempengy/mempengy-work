@@ -6,11 +6,20 @@ import { cn } from '@/lib/utils';
 import { copy } from './copy';
 import { isWorking, type MeetingTimes } from './shared';
 
+/** An hour's background: everyone at work, this place at work, or neither. */
+function hourColor(isShared: boolean, local: number) {
+  if (isShared) {
+    return 'bg-primary/70';
+  }
+
+  return isWorking(local) ? 'bg-primary/20' : 'bg-muted';
+}
+
 export default function MeetingCard({ output }: ToolViewProps) {
   const { date, places, shared } = useMemo(() => JSON.parse(output) as MeetingTimes, [output]);
   const [hour, setHour] = useState(shared[0] ?? 9);
   const [copied, setCopied] = useState(false);
-  const slots = places.map((p) => copy.slot(p.name, p.times[hour]));
+  const slots = places.map((place) => copy.slot(place.name, place.times[hour]));
   const day = new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
   const copyTime = async () => {
     await navigator.clipboard.writeText(`${day}: ${slots.join(', ')}`);
@@ -24,30 +33,26 @@ export default function MeetingCard({ output }: ToolViewProps) {
         <span class="text-xs text-muted-foreground">{day}</span>
       </div>
       <div class="mt-3 flex flex-col gap-2">
-        {places.map((p, row) => (
-          <div key={p.name} class="flex items-center gap-3">
+        {places.map((place, row) => (
+          <div key={place.name} class="flex items-center gap-3">
             <div class="w-28 shrink-0">
-              <div class="truncate text-[13px]">{p.name}</div>
-              <div class="text-xs tabular-nums text-muted-foreground">{copy.time(p.times[hour])}</div>
+              <div class="truncate text-[13px]">{place.name}</div>
+              <div class="text-xs tabular-nums text-muted-foreground">{copy.time(place.times[hour])}</div>
             </div>
             <div class="grid flex-1 grid-cols-[repeat(24,minmax(0,1fr))] gap-px">
-              {p.times.map((local, h) => (
+              {place.times.map((local, column) => (
                 <button
-                  key={h}
+                  key={column}
                   type="button"
                   tabIndex={row === 0 ? 0 : -1}
-                  aria-label={copy.slot(p.name, local)}
-                  aria-pressed={h === hour}
+                  aria-label={copy.slot(place.name, local)}
+                  aria-pressed={column === hour}
                   onClick={() => {
-                    setHour(h);
+                    setHour(column);
 
                     return setCopied(false);
                   }}
-                  class={cn(
-                    'h-7 rounded-[3px] transition-colors',
-                    shared.includes(h) ? 'bg-primary/70' : isWorking(local) ? 'bg-primary/20' : 'bg-muted',
-                    h === hour && 'ring-2 ring-foreground'
-                  )}
+                  class={cn('h-7 rounded-[3px] transition-colors', hourColor(shared.includes(column), local), column === hour && 'ring-2 ring-foreground')}
                 />
               ))}
             </div>

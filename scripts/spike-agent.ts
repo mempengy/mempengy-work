@@ -2,7 +2,7 @@
 // Run: npx tsx scripts/spike-agent.ts
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { AIMessage, AIMessageChunk } from '@langchain/core/messages';
-import { ChatGenerationChunk } from '@langchain/core/outputs';
+import { ChatGenerationChunk, type ChatResult } from '@langchain/core/outputs';
 import { mkdtempSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -20,30 +20,30 @@ class ScriptedModel extends BaseChatModel {
   }
 
   bindTools() {
-    return this as any;
+    return this;
   }
 
-  async _generate(): Promise<any> {
-    const m = this.script[Math.min(this.i++, this.script.length - 1)];
+  async _generate(): Promise<ChatResult> {
+    const message = this.script[Math.min(this.i++, this.script.length - 1)];
 
-    return { generations: [{ message: m, text: typeof m.content === 'string' ? m.content : '' }] };
+    return { generations: [{ message, text: typeof message.content === 'string' ? message.content : '' }] };
   }
 
   async *_streamResponseChunks(): AsyncGenerator<ChatGenerationChunk> {
-    const m = this.script[Math.min(this.i++, this.script.length - 1)];
-    const words = (typeof m.content === 'string' ? m.content : '').split(/(?<= )/);
-    for (const w of words) {
-      yield new ChatGenerationChunk({ text: w, message: new AIMessageChunk({ content: w }) });
+    const message = this.script[Math.min(this.i++, this.script.length - 1)];
+    const words = (typeof message.content === 'string' ? message.content : '').split(/(?<= )/);
+    for (const word of words) {
+      yield new ChatGenerationChunk({ text: word, message: new AIMessageChunk({ content: word }) });
     }
 
     yield new ChatGenerationChunk({
       text: '',
       message: new AIMessageChunk({
         content: '',
-        tool_call_chunks: (m.tool_calls ?? []).map((c, idx) => ({
-          name: c.name,
-          args: JSON.stringify(c.args),
-          id: c.id,
+        tool_call_chunks: (message.tool_calls ?? []).map((call, idx) => ({
+          name: call.name,
+          args: JSON.stringify(call.args),
+          id: call.id,
           index: idx,
           type: 'tool_call_chunk' as const
         }))
@@ -75,13 +75,13 @@ const script = [
   }),
   new AIMessage({ content: 'Done: hello.txt contains "hello".' })
 ];
-const svc = new AgentService({ resolveModel: () => new ScriptedModel(script) as any });
+const svc = new AgentService({ resolveModel: () => new ScriptedModel(script) });
 const opts = { threadId: 't1', workspace: ws, model: 'scripted:x' };
 const log: AgentEvent[] = [];
 const emit = (e: AgentEvent) => {
   log.push(e);
-  const s = JSON.stringify(e);
-  console.log(s.length > 170 ? `${s.slice(0, 170)}…` : s);
+  const serialized = JSON.stringify(e);
+  console.log(serialized.length > 170 ? `${serialized.slice(0, 170)}…` : serialized);
 };
 
 console.log('--- run 1 ---');

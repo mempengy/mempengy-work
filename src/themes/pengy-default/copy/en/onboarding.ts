@@ -10,7 +10,7 @@ export default {
   ready: (user?: string | null) => `The ice is broken${user ? `, ${user}` : ''}`,
   providersHint: 'Connect any provider and I’ll use it to think.',
   other: 'Other…',
-  step: (n: string | number | null | undefined, total: string | number | null | undefined) => `Step ${n} of ${total}`,
+  step: (current: string | number | null | undefined, total: string | number | null | undefined) => `Step ${current} of ${total}`,
   finish: 'Start working',
   start: 'Pick somewhere to start, or just tell me what’s on your mind.',
   needModel: 'I need a model to think with. Pick a provider and I’ll take it from there.',

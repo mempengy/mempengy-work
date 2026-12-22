@@ -140,13 +140,13 @@ export function ContextMeter({ used, limit, onCompact, disabled }: { used: numbe
 
 /** Quota / rate-limit summary for the active model's provider. Shown as a circular ring using the max percentage across all windows. */
 export function ProviderUsageMeter() {
-  const s = settings.value;
-  if (!s?.activeModel) {
+  const current = settings.value;
+  if (!current?.activeModel) {
     return null;
   }
 
-  const { provider: providerId } = parseModelRef(s.activeModel);
-  const meta = s.providers.find((p) => p.id === providerId);
+  const { provider: providerId } = parseModelRef(current.activeModel);
+  const meta = current.providers.find((provider) => provider.id === providerId);
   if (!meta?.supportsUsageLimits) {
     return null;
   }
@@ -197,13 +197,13 @@ export function ModelPicker() {
 
 /** Plan mode switch for code chats: the agent looks around and proposes a plan, and nothing changes until you approve it. */
 export function PlanToggle() {
-  const t = activeThread();
+  const thread = activeThread();
   // On the new-chat page there is no chat yet: the choice is kept and applied when the first message creates it.
-  if (t ? t.mode !== 'code' : appMode.value !== 'code') {
+  if (thread ? thread.mode !== 'code' : appMode.value !== 'code') {
     return null;
   }
 
-  const on = t ? t.plan : draftPlan.value;
+  const on = thread ? thread.plan : draftPlan.value;
 
   return (
     <Button
@@ -213,7 +213,7 @@ export function PlanToggle() {
       aria-label={copy.chat.planMode.title}
       title={on ? copy.chat.planMode.on : copy.chat.planMode.off}
       class={cn('shrink-0', on && 'bg-primary/10 text-primary hover:text-primary')}
-      onClick={() => (t ? void setPlanMode(t.id, !t.plan) : (draftPlan.value = !draftPlan.value))}
+      onClick={() => (thread ? void setPlanMode(thread.id, !thread.plan) : (draftPlan.value = !draftPlan.value))}
     >
       <ClipboardList size={12} class="shrink-0" />
       <span class="@max-md:hidden">{copy.chat.plan.title}</span>
@@ -223,18 +223,19 @@ export function PlanToggle() {
 
 /** Huddle mode switch for work chats: the agent decides who joins and starts the huddle; you approve it. Off-limits while a huddle runs. */
 export function HuddleToggle() {
-  const t = activeThread();
+  const thread = activeThread();
   if (!settings.value?.huddleEnabled) {
     return null;
   }
 
-  if (t ? t.mode !== 'work' : appMode.value !== 'work') {
+  if (thread ? thread.mode !== 'work' : appMode.value !== 'work') {
     return null;
   }
 
-  const live = !!t && !!huddle.value && huddle.value.status !== 'ended';
-  const on = !live && (t ? t.huddle : draftHuddle.value);
-  const title = live ? copy.chat.huddleMode.running : on ? copy.chat.huddleMode.on : copy.chat.huddleMode.off;
+  const live = !!thread && !!huddle.value && huddle.value.status !== 'ended';
+  const on = !live && (thread ? thread.huddle : draftHuddle.value);
+  const idleTitle = on ? copy.chat.huddleMode.on : copy.chat.huddleMode.off;
+  const title = live ? copy.chat.huddleMode.running : idleTitle;
 
   return (
     <Tip label={title}>
@@ -245,7 +246,7 @@ export function HuddleToggle() {
         aria-label={copy.chat.huddleMode.title}
         disabled={live}
         class={cn('shrink-0', on && 'bg-primary/10 text-primary hover:text-primary')}
-        onClick={() => (t ? void setHuddleMode(t.id, !t.huddle) : (draftHuddle.value = !draftHuddle.value))}
+        onClick={() => (thread ? void setHuddleMode(thread.id, !thread.huddle) : (draftHuddle.value = !draftHuddle.value))}
       >
         <Users size={12} class="shrink-0" />
         <span class="@max-md:hidden">{copy.chat.huddleMode.title}</span>
@@ -255,16 +256,16 @@ export function HuddleToggle() {
 }
 
 export function PermissionPicker() {
-  const s = settings.value;
-  if (!s) {
+  const currentSettings = settings.value;
+  if (!currentSettings) {
     return null;
   }
 
-  const t = activeThread();
+  const thread = activeThread();
   const current = effectivePermission();
   // In a chat the choice belongs to that chat; on the new-chat page it is the default the next chat starts with.
-  const setPermissionFor = (m: PermissionMode) => (t ? void setThreadPermission(t.id, m) : void updateSettings({ permissionMode: m }));
-  const cur = PERMISSION_MODES.find((m) => m.id === current) ?? PERMISSION_MODES[0];
+  const setPermissionFor = (mode: PermissionMode) => (thread ? void setThreadPermission(thread.id, mode) : void updateSettings({ permissionMode: mode }));
+  const cur = PERMISSION_MODES.find((mode) => mode.id === current) ?? PERMISSION_MODES[0];
 
   return (
     <Menu>
@@ -281,15 +282,15 @@ export function PermissionPicker() {
         </Button>
       </MenuTrigger>
       <MenuContent side="top" class="w-60">
-        <MenuLabel>{t ? copy.chat.permissions.thisChat : copy.chat.permissions.newChats}</MenuLabel>
-        {PERMISSION_MODES.map((m) => (
-          <MenuItem key={m.id} onSelect={() => setPermissionFor(m.id)} class="items-center">
-            <span class={cn('min-w-0 flex-1 truncate font-medium', m.id === 'auto' && 'text-warning')}>{m.label}</span>
-            {m.id === current && <Check size={13} class="shrink-0 text-primary" />}
-            <Tip label={m.hint(personaName())}>
+        <MenuLabel>{thread ? copy.chat.permissions.thisChat : copy.chat.permissions.newChats}</MenuLabel>
+        {PERMISSION_MODES.map((mode) => (
+          <MenuItem key={mode.id} onSelect={() => setPermissionFor(mode.id)} class="items-center">
+            <span class={cn('min-w-0 flex-1 truncate font-medium', mode.id === 'auto' && 'text-warning')}>{mode.label}</span>
+            {mode.id === current && <Check size={13} class="shrink-0 text-primary" />}
+            <Tip label={mode.hint(personaName())}>
               <span
                 class="grid size-5 shrink-0 place-items-center rounded text-muted-foreground/70 hover:text-foreground"
-                aria-label={m.hint(personaName())}
+                aria-label={mode.hint(personaName())}
                 onClick={(e) => e.stopPropagation()}
               >
                 <Info size={12} />
@@ -297,7 +298,7 @@ export function PermissionPicker() {
             </Tip>
           </MenuItem>
         ))}
-        {!s.sandbox.enabled && current === 'auto' && (
+        {!currentSettings.sandbox.enabled && current === 'auto' && (
           <>
             <MenuSeparator />
             <div class="px-2 py-1.5 text-xs text-warning">{copy.chat.permissions.sandboxOff}</div>
@@ -309,8 +310,8 @@ export function PermissionPicker() {
 }
 
 export function Setup({ class: cls }: { class?: string } = {}) {
-  const s = settings.value;
-  if (!s || s.models.length > 0) {
+  const current = settings.value;
+  if (!current || current.models.length > 0) {
     return null;
   }
 

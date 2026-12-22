@@ -1,0 +1,231 @@
+import type { ArtifactStore, WriteOpts } from '../../artifacts';
+import type { Artifact, OfficeFormat } from '../../../shared/ipc';
+import type { Actor } from '../../../shared/actor';
+import { officeLinkMarker, type CellWrite, type SlideSpot } from '../../../shared/office';
+import type { OfficeLive } from '../../office-live';
+import type { Redo } from '../office/pptx-replace';
+import { blankOffice, explain, firstSheet, redoSlide, textOf, withDocument, withReplica, type DeckSlide, type Doc } from '../office/office';
+import { inFolders } from './doc-tools';
+import { threadOf, type ToolConfig } from './tool-helpers';
+
+type OfficeArtifact = Artifact & { format: OfficeFormat };
+type Edit = (doc: Doc, artifact: Artifact) => Promise<string[]> | string[];
+type Writes = { sheet?: string; cells: CellWrite[] };
+type OpenEditor = Awaited<ReturnType<OfficeLive['begin']>> | undefined;
+
+interface OpenFile {
+  artifact: OfficeArtifact;
+  bytes: Uint8Array;
+  open: OpenEditor;
+}
+
+interface Edited {
+  out: Uint8Array;
+  notes: string[];
+  /** What an open editor merges to show a deck change. */
+  update?: Uint8Array;
+  at?: SlideSpot;
+  /** The sheet that was written to. */
+  sheet?: string;
+}
+
+interface SlideRequest {
+  taskId: string;
+  id: number | undefined;
+  slide: number;
+  spec: DeckSlide;
+  cfg: ToolConfig;
+  redo: Redo;
+}
+
+const CHANGED_MEANWHILE = 'The file changed while this edit was prepared. Read it again with office_outline and retry.';
+
+/** Runs the edit on the open editor's replica when there is one, so what the user typed is part of the result. */
+async function applyEdit(file: OpenFile, fn: Edit, writes: Writes | undefined): Promise<Edited> {
+  const { artifact, bytes, open } = file;
+  let sheet = writes?.sheet;
+  if (artifact.format === 'pptx' && open?.seed && open.state) {
+    const { out, update, at, result } = await withReplica(open.seed, open.state, (doc) => fn(doc, artifact));
+
+    return { out, update, at, notes: result, sheet };
+  }
+
+  const { out, notes } = await withDocument(bytes, artifact.format, async (doc) => {
+    if (writes) {
+      sheet ??= firstSheet(doc);
+    }
+
+    const notes = await fn(doc, artifact);
+
+    return { out: await doc.export(), notes };
+  });
+
+  return { out, notes, sheet };
+}
+
+/** The chat's Excel and PowerPoint files, as the tools read and change them. */
+export class OfficeFiles {
+  /**
+   * Writes to one file run one after another, so two edits started together both land: each reads the file as the last one left it.
+   * A failed write does not hold up the next one.
+   */
+  private readonly queues = new Map<number, Promise<unknown>>();
+
+  constructor(
+    readonly store: ArtifactStore,
+    private readonly resourceThreadId: (threadId: string) => string,
+    private readonly live: OfficeLive | undefined,
+    private readonly actorOf: (threadId: string) => Actor
+  ) {}
+
+  readonly taskOf = (cfg: Parameters<typeof threadOf>[0]) => threadOf(cfg, this.resourceThreadId);
+
+  /** The actor of a call: the chat that is working, as in artifactTools. */
+  readonly actorFor = (cfg: ToolConfig) => this.actorOf(threadOf(cfg));
+
+  private serial<TResult>(fileId: number, fn: () => Promise<TResult>): Promise<TResult> {
+    const next = (this.queues.get(fileId) ?? Promise.resolve()).catch(() => undefined).then(fn);
+    this.queues.set(fileId, next);
+    const done = () => {
+      if (this.queues.get(fileId) === next) {
+        this.queues.delete(fileId);
+      }
+    };
+
+    next.then(done, done);
+
+    return next;
+  }
+
+  /** The Office artifact a call refers to, and its file. */
+  readonly target = (taskId: string, id: number | undefined): { artifact: OfficeArtifact; bytes: Uint8Array } => {
+    const all = this.store.list(taskId).filter((doc) => doc.kind === 'office');
+    const onlyId = all.length === 1 ? all[0].id : undefined;
+    const chosenId = id || onlyId;
+    const artifact = chosenId ? this.store.get(taskId, chosenId) : null;
+    if (!artifact || artifact.kind !== 'office' || !artifact.format) {
+      if (id) {
+        throw new Error(`#${id} is not an Excel or PowerPoint file in this chat. Use artifact_list.`);
+      }
+
+      if (!all.length) {
+        throw new Error('There is no Office file in this chat yet. Create one with office_create.');
+      }
+
+      throw new Error(`This chat has several Office files, so pass artifact_id: ${all.map((doc) => `#${doc.id} "${doc.title}" (${doc.format})`).join(', ')}.`);
+    }
+
+    const bytes = this.store.getBytes(taskId, artifact.id);
+    if (!bytes) {
+      throw new Error(`#${artifact.id} has no file stored.`);
+    }
+
+    return { artifact: artifact as OfficeArtifact, bytes };
+  };
+
+  /** Nothing waits between this read and the write that follows, so the file's version cannot change in between. */
+  private assertUnchanged(taskId: string, artifact: OfficeArtifact): void {
+    const now = this.store.get(taskId, artifact.id);
+    if (!now || now.version !== artifact.version) {
+      throw new Error(CHANGED_MEANWHILE);
+    }
+  }
+
+  /**
+   * Opens the file, lets `fn` change it, and stores the result as a new version. Nothing is stored if `fn` throws.
+   * A file the user has open also gets the change merged into its editor. For Excel that takes `writes`, the cells written.
+   */
+  readonly change = async (taskId: string, id: number | undefined, fn: Edit, how: { writes?: Writes; opts: WriteOpts }) =>
+    this.serial(this.target(taskId, id).artifact.id, async () => {
+      // Saves what the user typed before the file is read.
+      const open = await this.live?.begin(this.target(taskId, id).artifact.id);
+      const { artifact, bytes } = this.target(taskId, id);
+      try {
+        const edited = await applyEdit({ artifact, bytes, open }, fn, how.writes);
+        const text = await textOf(edited.out, artifact.format);
+        this.assertUnchanged(taskId, artifact);
+        const next = this.store.writeOffice(taskId, artifact.id, edited.out, text, undefined, how.opts);
+        await this.showInEditor(next, edited, open, how.writes);
+
+        return [
+          `Updated #${next.id} "${next.title}" to version ${next.version}.`,
+          ...edited.notes,
+          `Link it in chat with ${officeLinkMarker(next.id, next.title)} on its own line.`
+        ].join('\n');
+      } catch (e) {
+        throw explain(e);
+      }
+    });
+
+  /** If the editor cannot take the change, its pane reopens the stored file instead. */
+  private async showInEditor(next: { id: number; version: number }, edited: Edited, open: OpenEditor, writes: Writes | undefined) {
+    if (!open) {
+      return;
+    }
+
+    if (edited.update) {
+      await this.live!.apply(next.id, next.version, { format: 'pptx', update: edited.update, at: edited.at });
+    } else if (writes && edited.sheet) {
+      await this.live!.apply(next.id, next.version, { format: 'xlsx', sheet: edited.sheet, cells: writes.cells });
+    }
+  }
+
+  /** Renders one slide again. An open editor cannot merge a rebuilt slide, so the file is stored and the pane reopens it. */
+  readonly replaceOne = async (request: SlideRequest) => {
+    const { taskId, id } = request;
+
+    return this.serial(this.target(taskId, id).artifact.id, async () => {
+      // Saves what the user typed before the file is read.
+      const open = await this.live?.begin(this.target(taskId, id).artifact.id);
+      const { artifact, bytes } = this.target(taskId, id);
+      if (artifact.format !== 'pptx') {
+        throw new Error('pptx_replace_slide works on PowerPoint files only.');
+      }
+
+      try {
+        return await this.redo(request, artifact, bytes, open);
+      } catch (e) {
+        throw explain(e);
+      }
+    });
+  };
+
+  private async redo(request: SlideRequest, artifact: OfficeArtifact, bytes: Uint8Array, open: OpenEditor): Promise<string> {
+    const { taskId, slide, spec, cfg, redo } = request;
+    let current = bytes;
+    if (open?.seed && open.state) {
+      const replica = await withReplica(open.seed, open.state, () => null);
+      current = replica.out;
+    }
+
+    const redone = await redoSlide(current, slide, spec, (path) => inFolders(cfg, path), redo);
+    const text = await textOf(redone.bytes, 'pptx');
+    this.assertUnchanged(taskId, artifact);
+    const next = this.store.writeOffice(taskId, artifact.id, redone.bytes, text, undefined, { actor: this.actorFor(cfg) });
+    const lint = redone.warnings.length ? [`Layout problems to fix:\n- ${redone.warnings.join('\n- ')}`] : [];
+
+    return [
+      `${redo.insert ? 'Inserted' : 'Replaced'} slide ${slide} of #${next.id} "${next.title}" (theme ${redone.theme}), now version ${next.version}.`,
+      ...lint,
+      `Link it in chat with ${officeLinkMarker(next.id, next.title)} on its own line.`
+    ].join('\n');
+  }
+
+  /** A file the user just started, with nothing in it yet. */
+  readonly isBlankFile = async (taskId: string, id: number, format: OfficeFormat) => {
+    const stored = this.store.get(taskId, id)?.markdown.trim();
+    const blank = await textOf(await blankOffice(format), format);
+
+    return stored === blank.trim();
+  };
+
+  /** Reads from the file without changing it. */
+  readonly read = async <TResult>(taskId: string, id: number | undefined, fn: (doc: Doc, artifact: Artifact) => TResult | Promise<TResult>) => {
+    const { artifact, bytes } = this.target(taskId, id);
+    try {
+      return await withDocument(bytes, artifact.format, (doc) => fn(doc, artifact));
+    } catch (e) {
+      throw explain(e);
+    }
+  };
+}

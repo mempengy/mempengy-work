@@ -10,9 +10,10 @@ export function useElapsed(startedAt: number | undefined, active: boolean) {
     }
 
     setSecs(calc());
-    const t = setInterval(() => setSecs(calc()), 1000);
+    const timer = setInterval(() => setSecs(calc()), 1000);
 
-    return () => clearInterval(t);
+    return () => clearInterval(timer);
+    // oxlint-disable-next-line react/exhaustive-deps -- `calc` only reads `startedAt`, which is listed
   }, [active, startedAt]);
 
   return secs;

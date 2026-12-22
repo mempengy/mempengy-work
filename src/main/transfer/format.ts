@@ -49,31 +49,39 @@ export const TABLES = [
 export const NOT_EXPORTED: readonly string[] = ['artifact_claims', 'items_fts'];
 export type TableName = (typeof TABLES)[number];
 
-export const tablePath = (t: TableName) => `data/${t}.jsonl`;
+export const tablePath = (table: TableName) => `data/${table}.jsonl`;
 export const MANIFEST = 'manifest.json';
 export const MEMORY = 'memory.json';
+
+function encodeValue(value: SQLOutputValue): unknown {
+  if (value instanceof Uint8Array) {
+    return { $b64: Buffer.from(value).toString('base64') };
+  }
+
+  return typeof value === 'bigint' ? Number(value) : value;
+}
 
 /** Blobs travel as `{ "$b64": "..." }` so every row stays one line of plain JSON. */
 export function encodeRow(row: Record<string, SQLOutputValue>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(row)) {
-    out[k] = v instanceof Uint8Array ? { $b64: Buffer.from(v).toString('base64') } : typeof v === 'bigint' ? Number(v) : v;
+  for (const [key, value] of Object.entries(row)) {
+    out[key] = encodeValue(value);
   }
 
   return out;
 }
 
-export function decodeValue(v: unknown): SQLInputValue {
-  if (v && typeof v === 'object' && '$b64' in v && typeof v.$b64 === 'string') {
-    return Buffer.from(v.$b64, 'base64');
+export function decodeValue(value: unknown): SQLInputValue {
+  if (value && typeof value === 'object' && '$b64' in value && typeof value.$b64 === 'string') {
+    return Buffer.from(value.$b64, 'base64');
   }
 
-  if (v === null || typeof v === 'number' || typeof v === 'string') {
-    return v;
+  if (value === null || typeof value === 'number' || typeof value === 'string') {
+    return value;
   }
 
-  if (typeof v === 'boolean') {
-    return v ? 1 : 0;
+  if (typeof value === 'boolean') {
+    return value ? 1 : 0;
   }
 
   throw new Error('The file has a value this version cannot read.');

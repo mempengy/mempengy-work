@@ -4,126 +4,173 @@ type LintSlide = Pick<SlideSpec, 'layout' | 'title' | 'bullets' | 'stats' | 'lef
   image?: unknown;
 };
 
-const wrapped = (s: string, perLine: number) => Math.max(1, Math.ceil(s.trim().length / perLine));
+const wrapped = (text: string, perLine: number) => Math.max(1, Math.ceil(text.trim().length / perLine));
 
-/** Problems a person would notice when they open the deck. Each warning names the slide, so the model can fix it. */
-export function lintDeck(slides: LintSlide[]): string[] {
+const CONTENT_LAYOUTS = [
+  'bullets',
+  'two_column',
+  'table',
+  'chart',
+  'image',
+  'quote',
+  'kpi',
+  'cards',
+  'process',
+  'timeline',
+  'funnel',
+  'matrix',
+  'agenda',
+  'image_text',
+  'diagram'
+];
+
+/** The headline: present, short enough, and not used twice. `seen` holds the titles of the slides before. */
+function titleProblems(slide: LintSlide, slideNumber: number, seen: Map<string, number>): string[] {
+  const problems: string[] = [];
+  const isContent = CONTENT_LAYOUTS.includes(slide.layout);
+  if (isContent && slide.layout !== 'quote' && !slide.title) {
+    problems.push('content slide without a headline.');
+  }
+
+  if (!slide.title) {
+    return problems;
+  }
+
+  if (isContent && wrapped(slide.title, 45) > 2) {
+    problems.push(`title is ${slide.title.length} characters and will wrap to 3 or more lines. Shorten it to one clear sentence.`);
+  }
+
+  const dup = seen.get(slide.title.toLowerCase());
+  if (dup) {
+    problems.push(`same title as slide ${dup}.`);
+  } else {
+    seen.set(slide.title.toLowerCase(), slideNumber);
+  }
+
+  return problems;
+}
+
+function listProblems(name: string, lines: string[] | undefined, max: number): string[] {
+  if (!lines?.length) {
+    return [];
+  }
+
+  const problems: string[] = [];
+  if (lines.length > max) {
+    problems.push(`${lines.length} lines in ${name}; keep it to ${max} or move detail to notes.`);
+  }
+
+  const long = lines.filter((line) => line.trim().split(/\s+/).length > 18);
+  if (long.length) {
+    problems.push(`${long.length} line${long.length > 1 ? 's' : ''} in ${name} over 18 words ("${long[0].trim().slice(0, 40)}…").`);
+  }
+
+  const rendered = lines.reduce((total, line) => total + wrapped(line, 70), 0);
+  if (rendered > 12) {
+    problems.push(`${name} needs about ${rendered} lines of text and the font will shrink below 16pt.`);
+  }
+
+  return problems;
+}
+
+function tableProblems(rows: LintSlide['rows']): string[] {
+  if (!rows) {
+    return [];
+  }
+
+  const problems: string[] = [];
+  if (rows.length > 12) {
+    problems.push(`table has ${rows.length} rows; text will be 13pt or smaller. Split it or chart it.`);
+  }
+
+  const columnCount = Math.max(...rows.map((row) => row.length));
+  if (rows.some((row) => row.length !== columnCount)) {
+    problems.push('table rows have different numbers of cells.');
+  }
+
+  if (columnCount > 6) {
+    problems.push(`table has ${columnCount} columns; more than 6 is hard to read.`);
+  }
+
+  return problems;
+}
+
+/** Takeaways and numbers that are too long to show at a readable size. */
+function numberProblems(slide: LintSlide): string[] {
+  const problems: string[] = [];
+  if (slide.layout === 'chart' && slide.bullets && slide.bullets.length > 4) {
+    problems.push(`${slide.bullets.length} takeaways beside the chart; keep it to 4.`);
+  }
+
+  if (slide.stats?.some((stat) => stat.value.length > 10)) {
+    problems.push('a stat value over 10 characters will shrink; use a short number like "$4.2M".');
+  }
+
+  return problems;
+}
+
+function itemProblems(items: LintSlide['items']): string[] {
+  const wordy = items?.filter((it) => (it.text?.length ?? 0) > 90 || it.title.length > 34);
+
+  return wordy?.length ? [`${wordy.length} item${wordy.length > 1 ? 's' : ''} too long for a box; keep titles under 5 words and text under 15.`] : [];
+}
+
+function pieProblems({ labels, series }: NonNullable<LintSlide['chart']>): string[] {
+  const problems: string[] = [];
+  if (labels.length > 6) {
+    problems.push(`${labels.length} slices in a pie; group the small ones.`);
+  }
+
+  if (series.length > 1) {
+    problems.push('a pie shows only the first series.');
+  }
+
+  return problems;
+}
+
+function chartProblems(chart: LintSlide['chart']): string[] {
+  if (!chart) {
+    return [];
+  }
+
+  const problems: string[] = [];
+  if (chart.type === 'column' && chart.labels.length > 7) {
+    problems.push(`${chart.labels.length} columns; use a bar chart so the labels stay readable.`);
+  }
+
+  if (chart.highlight && !chart.labels.includes(chart.highlight)) {
+    problems.push(`highlight "${chart.highlight}" is not one of the labels.`);
+  }
+
+  if (chart.type === 'pie' || chart.type === 'doughnut') {
+    problems.push(...pieProblems(chart));
+  }
+
+  if (chart.type === 'line' && chart.labels.length < 3) {
+    problems.push(`a line chart with ${chart.labels.length} points; use a column chart.`);
+  }
+
+  return problems;
+}
+
+function slideProblems(slide: LintSlide, slideNumber: number, seen: Map<string, number>): string[] {
+  const at = `Slide ${slideNumber}${slide.title ? ` ("${slide.title.slice(0, 40)}")` : ''}`;
+
+  return [
+    ...titleProblems(slide, slideNumber, seen),
+    ...listProblems('bullets', slide.bullets, 5),
+    ...listProblems('left column', slide.left, 5),
+    ...listProblems('right column', slide.right, 5),
+    ...numberProblems(slide),
+    ...tableProblems(slide.rows),
+    ...itemProblems(slide.items),
+    ...chartProblems(slide.chart)
+  ].map((problem) => `${at}: ${problem}`);
+}
+
+/** Problems with the deck as a whole: how it opens, closes and flows. */
+function deckProblems(slides: LintSlide[]): string[] {
   const out: string[] = [];
-  const seen = new Map<string, number>();
-  slides.forEach((s, i) => {
-    const n = i + 1;
-    const at = `Slide ${n}${s.title ? ` ("${s.title.slice(0, 40)}")` : ''}`;
-    const content = [
-      'bullets',
-      'two_column',
-      'table',
-      'chart',
-      'image',
-      'quote',
-      'kpi',
-      'cards',
-      'process',
-      'timeline',
-      'funnel',
-      'matrix',
-      'agenda',
-      'image_text',
-      'diagram'
-    ].includes(s.layout);
-    if (content && s.layout !== 'quote' && !s.title) {
-      out.push(`${at}: content slide without a headline.`);
-    }
-
-    if (s.title) {
-      if (content && wrapped(s.title, 45) > 2) {
-        out.push(`${at}: title is ${s.title.length} characters and will wrap to 3 or more lines. Shorten it to one clear sentence.`);
-      }
-
-      const dup = seen.get(s.title.toLowerCase());
-      if (dup) {
-        out.push(`${at}: same title as slide ${dup}.`);
-      } else {
-        seen.set(s.title.toLowerCase(), n);
-      }
-    }
-
-    const lists: [string, string[] | undefined, number][] = [
-      ['bullets', s.bullets, 5],
-      ['left column', s.left, 5],
-      ['right column', s.right, 5]
-    ];
-    for (const [name, lines, max] of lists) {
-      if (!lines?.length) {
-        continue;
-      }
-
-      if (lines.length > max) {
-        out.push(`${at}: ${lines.length} lines in ${name}; keep it to ${max} or move detail to notes.`);
-      }
-
-      const long = lines.filter((l) => l.trim().split(/\s+/).length > 18);
-      if (long.length) {
-        out.push(`${at}: ${long.length} line${long.length > 1 ? 's' : ''} in ${name} over 18 words ("${long[0].trim().slice(0, 40)}…").`);
-      }
-
-      const rendered = lines.reduce((t, l) => t + wrapped(l, 70), 0);
-      if (rendered > 12) {
-        out.push(`${at}: ${name} needs about ${rendered} lines of text and the font will shrink below 16pt.`);
-      }
-    }
-
-    if (s.layout === 'chart' && s.bullets && s.bullets.length > 4) {
-      out.push(`${at}: ${s.bullets.length} takeaways beside the chart; keep it to 4.`);
-    }
-
-    if (s.stats?.some((x) => x.value.length > 10)) {
-      out.push(`${at}: a stat value over 10 characters will shrink; use a short number like "$4.2M".`);
-    }
-
-    if (s.rows) {
-      if (s.rows.length > 12) {
-        out.push(`${at}: table has ${s.rows.length} rows; text will be 13pt or smaller. Split it or chart it.`);
-      }
-
-      const w = Math.max(...s.rows.map((r) => r.length));
-      if (s.rows.some((r) => r.length !== w)) {
-        out.push(`${at}: table rows have different numbers of cells.`);
-      }
-
-      if (w > 6) {
-        out.push(`${at}: table has ${w} columns; more than 6 is hard to read.`);
-      }
-    }
-
-    const wordy = s.items?.filter((it) => (it.text?.length ?? 0) > 90 || it.title.length > 34);
-    if (wordy?.length) {
-      out.push(`${at}: ${wordy.length} item${wordy.length > 1 ? 's' : ''} too long for a box; keep titles under 5 words and text under 15.`);
-    }
-
-    if (s.chart) {
-      if (s.chart.type === 'column' && s.chart.labels.length > 7) {
-        out.push(`${at}: ${s.chart.labels.length} columns; use a bar chart so the labels stay readable.`);
-      }
-
-      if (s.chart.highlight && !s.chart.labels.includes(s.chart.highlight)) {
-        out.push(`${at}: highlight "${s.chart.highlight}" is not one of the labels.`);
-      }
-
-      if (s.chart.type === 'pie' || s.chart.type === 'doughnut') {
-        if (s.chart.labels.length > 6) {
-          out.push(`${at}: ${s.chart.labels.length} slices in a pie; group the small ones.`);
-        }
-
-        if (s.chart.series.length > 1) {
-          out.push(`${at}: a pie shows only the first series.`);
-        }
-      }
-
-      if (s.chart.type === 'line' && s.chart.labels.length < 3) {
-        out.push(`${at}: a line chart with ${s.chart.labels.length} points; use a column chart.`);
-      }
-    }
-  });
   const first = slides[0];
   if (slides.length > 2 && first && first.layout !== 'title') {
     out.push('Slide 1: a deck of more than 2 slides should open with a title slide.');
@@ -134,14 +181,21 @@ export function lintDeck(slides: LintSlide[]): string[] {
     out.push(`Slide ${slides.length}: end with a closing slide (next steps or thanks).`);
   }
 
-  const bulletRun = slides.findIndex((_, i) => i >= 2 && [0, 1, 2].every((k) => slides[i - k].layout === 'bullets'));
+  const bulletRun = slides.findIndex((_, i) => i >= 2 && [0, 1, 2].every((offset) => slides[i - offset].layout === 'bullets'));
   if (bulletRun >= 0) {
     out.push(`Slides ${bulletRun - 1}-${bulletRun + 1}: three bullet slides in a row. Mix in a chart, table, quote or section slide.`);
   }
 
-  if (slides.length > 4 && !slides.some((s) => s.notes)) {
+  if (slides.length > 4 && !slides.some((slide) => slide.notes)) {
     out.push('No speaker notes anywhere; add notes for the detail that does not fit on slides.');
   }
 
   return out;
+}
+
+/** Problems a person would notice when they open the deck. Each warning names the slide, so the model can fix it. */
+export function lintDeck(slides: LintSlide[]): string[] {
+  const seen = new Map<string, number>();
+
+  return [...slides.flatMap((slide, i) => slideProblems(slide, i + 1, seen)), ...deckProblems(slides)];
 }

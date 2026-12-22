@@ -26,7 +26,9 @@ const resolve = (part: string, target: string) => (target.startsWith('/') ? targ
 const text = async (zip: JSZip, path: string): Promise<string> => (await zip.file(path)?.async('string')) ?? '';
 
 async function relsOf(zip: JSZip, part: string): Promise<Rel[]> {
-  return [...(await text(zip, relsPath(part))).matchAll(/<Relationship\b[^>]*>/g)].map(([tag]) => ({
+  const rels = await text(zip, relsPath(part));
+
+  return [...rels.matchAll(/<Relationship\b[^>]*>/g)].map(([tag]) => ({
     id: attr(tag, 'Id'),
     type: attr(tag, 'Type').split('/').pop()!,
     target: attr(tag, 'Target'),
@@ -34,45 +36,46 @@ async function relsOf(zip: JSZip, part: string): Promise<Rel[]> {
   }));
 }
 
-const relXml = (r: Rel & { fullType: string }) =>
-  `<Relationship Id="${r.id}" Type="${r.fullType}" Target="${r.target}"${r.external ? ' TargetMode="External"' : ''}/>`;
+const relXml = (rel: Rel & { fullType: string }) =>
+  `<Relationship Id="${rel.id}" Type="${rel.fullType}" Target="${rel.target}"${rel.external ? ' TargetMode="External"' : ''}/>`;
 
 /** The slide parts in the order the user sees them. */
 async function slideParts(zip: JSZip): Promise<string[]> {
   const rels = await relsOf(zip, 'ppt/presentation.xml');
-  const ids = [...(await text(zip, 'ppt/presentation.xml')).matchAll(/<p:sldId\b[^>]*>/g)].map(([tag]) => attr(tag, 'r:id'));
+  const presentation = await text(zip, 'ppt/presentation.xml');
+  const ids = [...presentation.matchAll(/<p:sldId\b[^>]*>/g)].map(([tag]) => attr(tag, 'r:id'));
 
-  return ids.map((id) => resolve('ppt/presentation.xml', rels.find((r) => r.id === id)!.target));
+  return ids.map((id) => resolve('ppt/presentation.xml', rels.find((rel) => rel.id === id)!.target));
 }
 
 /** A free part name like the given one: chart1.xml may become chart3.xml. */
 function freeName(zip: JSZip, path: string): string {
   const ext = posix.extname(path);
   const stem = path.slice(0, -ext.length).replace(/[\d-]+$/, '');
-  let n = 1;
-  while (zip.file(`${stem}${n}${ext}`)) {
-    n++;
+  let next = 1;
+  while (zip.file(`${stem}${next}${ext}`)) {
+    next++;
   }
 
-  return `${stem}${n}${ext}`;
+  return `${stem}${next}${ext}`;
 }
 
 /** Copies a part, and the parts it points to, under free names. Gives the new path. */
 async function copyPart(from: JSZip, to: JSZip, path: string, types: string): Promise<{ path: string; types: string }> {
   const name = freeName(to, path);
   to.file(name, await from.file(path)!.async('uint8array'));
-  const override = [...types.matchAll(/<Override\b[^>]*>/g)].map(([t]) => t).find((t) => attr(t, 'PartName') === `/${path}`);
+  const override = [...types.matchAll(/<Override\b[^>]*>/g)].map(([match]) => match).find((element) => attr(element, 'PartName') === `/${path}`);
   let added = override ? override.replace(`PartName="/${path}"`, `PartName="/${name}"`) : '';
   let rels = await text(from, relsPath(path));
   if (rels) {
-    for (const r of await relsOf(from, path)) {
-      if (r.external) {
+    for (const rel of await relsOf(from, path)) {
+      if (rel.external) {
         continue;
       }
 
-      const child = await copyPart(from, to, resolve(path, r.target), types);
+      const child = await copyPart(from, to, resolve(path, rel.target), types);
       added += child.types;
-      rels = rels.replace(`Target="${r.target}"`, `Target="/${child.path}"`);
+      rels = rels.replace(`Target="${rel.target}"`, `Target="/${child.path}"`);
     }
 
     to.file(relsPath(name), rels);
@@ -87,7 +90,7 @@ const EMPTY_SLIDE = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<p
 /** The first slide layout whose XML matches. */
 async function findLayout(zip: JSZip, match: RegExp): Promise<string | undefined> {
   for (const path of Object.keys(zip.files)
-    .filter((p) => /^ppt\/slideLayouts\/[^/]+\.xml$/.test(p))
+    .filter((path) => /^ppt\/slideLayouts\/[^/]+\.xml$/.test(path))
     .sort()) {
     if (match.test(await text(zip, path))) {
       return path;
@@ -98,7 +101,7 @@ async function findLayout(zip: JSZip, match: RegExp): Promise<string | undefined
 }
 
 /** Adds an empty slide so it becomes number `n`, on the given layout. */
-async function addSlide(zip: JSZip, n: number, layout: string): Promise<string> {
+async function addSlide(zip: JSZip, slideNumber: number, layout: string): Promise<string> {
   const part = freeName(zip, 'ppt/slides/slide1.xml');
   zip.file(part, EMPTY_SLIDE);
   zip.file(
@@ -106,26 +109,27 @@ async function addSlide(zip: JSZip, n: number, layout: string): Promise<string> 
     `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="${REL_NS}"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="/${layout}"/></Relationships>`
   );
   const presRels = await text(zip, 'ppt/_rels/presentation.xml.rels');
-  let r = 1;
-  while (presRels.includes(`Id="rId${r}"`)) {
-    r++;
+  let relNumber = 1;
+  while (presRels.includes(`Id="rId${relNumber}"`)) {
+    relNumber++;
   }
 
   zip.file(
     'ppt/_rels/presentation.xml.rels',
     presRels.replace(
       '</Relationships>',
-      `<Relationship Id="rId${r}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="/${part}"/></Relationships>`
+      `<Relationship Id="rId${relNumber}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="/${part}"/></Relationships>`
     )
   );
   let pres = await text(zip, 'ppt/presentation.xml');
   const ids = [...pres.matchAll(/<p:sldId\b[^>]*>/g)].map(([tag]) => tag);
   const id = Math.max(255, ...ids.map((tag) => Number(attr(tag, 'id')))) + 1;
-  const entry = `<p:sldId id="${id}" r:id="rId${r}"/>`;
+  const entry = `<p:sldId id="${id}" r:id="rId${relNumber}"/>`;
   if (!ids.length) {
     pres = pres.replace(/<p:sldIdLst\s*\/>|<p:sldIdLst>\s*<\/p:sldIdLst>/, '').replace('<p:sldSz', `<p:sldIdLst>${entry}</p:sldIdLst><p:sldSz`);
   } else {
-    pres = n > ids.length ? pres.replace('</p:sldIdLst>', `${entry}</p:sldIdLst>`) : pres.replace(ids[n - 1], `${entry}${ids[n - 1]}`);
+    pres =
+      slideNumber > ids.length ? pres.replace('</p:sldIdLst>', `${entry}</p:sldIdLst>`) : pres.replace(ids[slideNumber - 1], `${entry}${ids[slideNumber - 1]}`);
   }
 
   zip.file('ppt/presentation.xml', pres);
@@ -138,11 +142,11 @@ async function addSlide(zip: JSZip, n: number, layout: string): Promise<string> 
 /** Moves slide `from` of the donor deck onto the slide part of the target. */
 async function transplant(zip: JSZip, donor: JSZip, from: number, part: string, spec: SlideSpec, look: DeckTheme): Promise<void> {
   const source = `ppt/slides/slide${from}.xml`;
-  const { theme: t, template } = look;
+  const { theme: theme, template } = look;
   const cover = COVER_LAYOUTS.includes(spec.layout);
 
   // The background lives on our layouts, which this deck may not have, so the slide carries its own.
-  const bg = cover && !t.dark ? t.panel : t.bg;
+  const bg = cover && !theme.dark ? theme.panel : theme.bg;
   // A user's template keeps its own background, unless the slide is a full picture.
   let slide = await text(donor, source);
   if (!template) {
@@ -152,20 +156,22 @@ async function transplant(zip: JSZip, donor: JSZip, from: number, part: string, 
     );
   }
 
-  const fullTypes = async (z: JSZip, p: string) => {
-    const xml = await text(z, relsPath(p));
+  const fullTypes = async (archive: JSZip, partPath: string) => {
+    const xml = await text(archive, relsPath(partPath));
     const full = new Map([...xml.matchAll(/<Relationship\b[^>]*>/g)].map(([tag]) => [attr(tag, 'Id'), attr(tag, 'Type')]));
 
-    return (await relsOf(z, p)).map((r) => ({ ...r, fullType: full.get(r.id)! }));
+    const rels = await relsOf(archive, partPath);
+
+    return rels.map((rel) => ({ ...rel, fullType: full.get(rel.id)! }));
   };
 
   const old = await fullTypes(zip, part);
   // What belongs to the slide rather than to its content.
-  const kept = old.filter((r) => !['chart', 'image', 'hyperlink', 'oleObject', 'package', 'video', 'audio', 'media'].includes(r.type));
+  const kept = old.filter((rel) => !['chart', 'image', 'hyperlink', 'oleObject', 'package', 'video', 'audio', 'media'].includes(rel.type));
 
   // Our own layout when the deck has it, for the slide number.
   const ours = await findLayout(zip, new RegExp(`<p:cSld name="${cover ? 'COVER' : 'CONTENT'}"`));
-  const layout = kept.find((r) => r.type === 'slideLayout');
+  const layout = kept.find((rel) => rel.type === 'slideLayout');
   if (!template && ours && layout) {
     layout.target = `/${ours}`;
   }
@@ -174,7 +180,7 @@ async function transplant(zip: JSZip, donor: JSZip, from: number, part: string, 
   let addedTypes = '';
   const free = (() => {
     let i = 1;
-    const taken = new Set(kept.map((r) => r.id));
+    const taken = new Set(kept.map((rel) => rel.id));
 
     return () => {
       while (taken.has(`rId${i}`)) {
@@ -187,40 +193,40 @@ async function transplant(zip: JSZip, donor: JSZip, from: number, part: string, 
     };
   })();
   const renamed = new Map<string, string>();
-  for (const r of await fullTypes(donor, source)) {
-    if (r.type === 'slideLayout' || r.type === 'notesSlide') {
+  for (const rel of await fullTypes(donor, source)) {
+    if (rel.type === 'slideLayout' || rel.type === 'notesSlide') {
       continue;
     }
 
     const id = free();
-    renamed.set(r.id, id);
-    if (r.external) {
-      kept.push({ ...r, id });
+    renamed.set(rel.id, id);
+    if (rel.external) {
+      kept.push({ ...rel, id });
     } else {
-      const copy = await copyPart(donor, zip, resolve(source, r.target), donorTypes);
+      const copy = await copyPart(donor, zip, resolve(source, rel.target), donorTypes);
       addedTypes += copy.types;
-      kept.push({ ...r, id, target: `/${copy.path}` });
+      kept.push({ ...rel, id, target: `/${copy.path}` });
     }
   }
 
-  slide = slide.replace(/\b(r:(?:id|embed|link))="([^"]*)"/g, (m, name, id) => (renamed.has(id) ? `${name}="${renamed.get(id)}"` : m));
+  slide = slide.replace(/\b(r:(?:id|embed|link))="([^"]*)"/g, (match, name, id) => (renamed.has(id) ? `${name}="${renamed.get(id)}"` : match));
 
   // Drop the charts and pictures only the old slide used.
   const others = new Set<string>();
-  for (const p of Object.keys(zip.files).filter((f) => f.endsWith('.xml') && f !== part)) {
-    for (const r of await relsOf(zip, p)) {
-      if (!r.external) {
-        others.add(resolve(p, r.target));
+  for (const path of Object.keys(zip.files).filter((path) => path.endsWith('.xml') && path !== part)) {
+    for (const rel of await relsOf(zip, path)) {
+      if (!rel.external) {
+        others.add(resolve(path, rel.target));
       }
     }
   }
 
-  for (const r of old) {
-    if (kept.some((k) => k.id === r.id && k.type === r.type) || r.external || !['chart', 'image'].includes(r.type)) {
+  for (const rel of old) {
+    if (kept.some((keptRel) => keptRel.id === rel.id && keptRel.type === rel.type) || rel.external || !['chart', 'image'].includes(rel.type)) {
       continue;
     }
 
-    const gone = resolve(part, r.target);
+    const gone = resolve(part, rel.target);
     if (others.has(gone)) {
       continue;
     }
@@ -260,24 +266,25 @@ export interface Redo {
  * The deck with slide `n` (from 1) rendered again from `spec`, or with a new slide put there (`insert`). A replaced slide keeps its
  * place, id and comments, and its speaker notes. The theme defaults to the one the deck already uses.
  */
-export async function replaceSlide(bytes: Uint8Array, n: number, spec: SlideSpec, redo: Redo = {}): Promise<{ bytes: Uint8Array; theme: string }> {
+export async function replaceSlide(bytes: Uint8Array, slideNumber: number, spec: SlideSpec, redo: Redo = {}): Promise<{ bytes: Uint8Array; theme: string }> {
   const zip = await JSZip.loadAsync(bytes);
   let parts = await slideParts(zip);
-  if (n > parts.length + (redo.insert ? 1 : 0)) {
-    throw new Error(`There is no slide ${n}; the deck has ${parts.length}.`);
+  if (slideNumber > parts.length + (redo.insert ? 1 : 0)) {
+    throw new Error(`There is no slide ${slideNumber}; the deck has ${parts.length}.`);
   }
 
-  const xml = (await Promise.all(parts.map((p) => text(zip, p)))).join('');
+  const partXml = await Promise.all(parts.map((path) => text(zip, path)));
+  const xml = partXml.join('');
   const own = await deckTheme(zip, xml);
   const look: DeckTheme = redo.theme ? { theme: themeNamed(redo.theme, redo.brand), name: redo.theme, template: own.template } : own;
   if (redo.insert) {
     const layout = (await findLayout(zip, /type="blank"/)) ?? (await findLayout(zip, /<p:cSld name="Blank"/)) ?? (await findLayout(zip, /./));
-    await addSlide(zip, n, layout!);
+    await addSlide(zip, slideNumber, layout!);
     parts = await slideParts(zip);
   }
 
   const donor = await JSZip.loadAsync(await buildDeck({ theme: look.theme, slides: [spec] }));
-  await transplant(zip, donor, 1, parts[n - 1], spec, look);
+  await transplant(zip, donor, 1, parts[slideNumber - 1], spec, look);
 
   return { bytes: await save(zip), theme: look.name };
 }
@@ -292,10 +299,10 @@ async function backgroundOf(bytes: Uint8Array, layout: string): Promise<string> 
       throw new Error('The template is not a PowerPoint file.');
     }
 
-    const png = (await doc.preview(doc.outline({ limit: 1, shapeLimit: 1 }).slides[0].id, { scale: 0.25 })).png;
+    const { png } = await doc.preview(doc.outline({ limit: 1, shapeLimit: 1 }).slides[0].id, { scale: 0.25 });
     const img = await loadImage(Buffer.from(png));
-    const g = createCanvas(img.width, img.height).getContext('2d');
-    g.drawImage(img, 0, 0);
+    const context = createCanvas(img.width, img.height).getContext('2d');
+    context.drawImage(img, 0, 0);
     // Where our titles and text go.
     const points = [
       [0.1, 0.12],
@@ -303,13 +310,13 @@ async function backgroundOf(bytes: Uint8Array, layout: string): Promise<string> 
       [0.1, 0.5],
       [0.5, 0.5],
       [0.3, 0.8]
-    ].map(([x, y]) => g.getImageData(Math.floor(x * img.width), Math.floor(y * img.height), 1, 1).data);
+    ].map(([xRatio, yRatio]) => context.getImageData(Math.floor(xRatio * img.width), Math.floor(yRatio * img.height), 1, 1).data);
 
     return [0, 1, 2]
-      .map((c) =>
+      .map((channel) =>
         points
-          .map((p) => p[c])
-          .sort((a, b) => a - b)[2]
+          .map((pixel) => pixel[channel])
+          .sort((first, second) => first - second)[2]
           .toString(16)
           .padStart(2, '0')
       )
@@ -339,12 +346,12 @@ export async function deckFromTemplate(template: Uint8Array, specs: SlideSpec[])
   const samples = await slideParts(zip);
   let presRels = await text(zip, 'ppt/_rels/presentation.xml.rels');
   for (const part of samples) {
-    for (const r of await relsOf(zip, part)) {
-      if (r.external || !['notesSlide', 'comments'].includes(r.type)) {
+    for (const rel of await relsOf(zip, part)) {
+      if (rel.external || !['notesSlide', 'comments'].includes(rel.type)) {
         continue;
       }
 
-      const child = resolve(part, r.target);
+      const child = resolve(part, rel.target);
       zip.remove(child);
       zip.remove(relsPath(child));
     }
@@ -361,7 +368,8 @@ export async function deckFromTemplate(template: Uint8Array, specs: SlideSpec[])
     .replace(/<p:ext\b[^>]*>\s*<p14:sectionLst\b.*?<\/p:ext>/s, '');
   zip.file('ppt/presentation.xml', pres);
   // A .potx says it is a template; what we make is a presentation.
-  const types = (await text(zip, '[Content_Types].xml')).replace('presentationml.template.main+xml', 'presentationml.presentation.main+xml');
+  const contentTypes = await text(zip, '[Content_Types].xml');
+  const types = contentTypes.replace('presentationml.template.main+xml', 'presentationml.presentation.main+xml');
   zip.file(
     '[Content_Types].xml',
     types.replace(/<Override\b[^>]*\/>/g, (tag) => (zip.file(attr(tag, 'PartName').slice(1)) ? tag : ''))

@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import { lintDeck } from '../../src/main/agent/office/deck-lint';
 
 test('lintDeck flags crowded, long and repeated slides', () => {
-  const w = lintDeck([
+  const warnings = lintDeck([
     { layout: 'title', title: 'Deck' },
     { layout: 'bullets', title: 'A '.repeat(60), bullets: ['1', '2', '3', '4', '5', '6'] },
     { layout: 'bullets', title: 'A '.repeat(60), bullets: [Array(20).fill('word').join(' ')] },
     { layout: 'bullets', title: 'Four', bullets: ['x'] },
     { layout: 'table', title: 'T', rows: [['a', 'b'], ['c']] }
   ]);
-  const all = w.join('\n');
+  const all = warnings.join('\n');
   assert.match(all, /Slide 2.*wrap to 3/);
   assert.match(all, /Slide 2.*6 lines in bullets/);
   assert.match(all, /Slide 3.*over 18 words/);

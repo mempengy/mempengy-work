@@ -1,4 +1,4 @@
-import * as D from '@radix-ui/react-dialog';
+import * as RadixDialog from '@radix-ui/react-dialog';
 import { X } from 'lucide-preact';
 import type { ComponentChildren } from 'preact';
 import { useEffect } from 'preact/hooks';
@@ -22,18 +22,19 @@ export function DialogFrame({
   onPointerDownOutside?: (e: Event) => void;
 }) {
   return (
-    <D.Portal forceMount>
-      <D.Overlay
+    <RadixDialog.Portal forceMount>
+      <RadixDialog.Overlay
         forceMount={UNMOUNT_ON_CLOSE}
         class="fixed inset-0 z-40 bg-scrim/40 backdrop-blur-[2px] data-[state=open]:animate-[fade-in_0.18s_var(--ease)] data-[state=closed]:animate-[fade-out_0.14s_ease-in]"
       />
-      <D.Content
+      <RadixDialog.Content
         forceMount={UNMOUNT_ON_CLOSE}
         {...props}
         onPointerDownOutside={(e) => {
           // Under Preact, events in portaled popovers/menus don't bubble through the virtual tree to Dialog's DismissableLayer.
           const target = e.detail?.originalEvent?.target;
-          const el = target instanceof Element ? target : target instanceof Node ? target.parentElement : null;
+          const parent = target instanceof Node ? target.parentElement : null;
+          const el = target instanceof Element ? target : parent;
           if (el?.closest('[data-radix-popper-content-wrapper]')) {
             e.preventDefault();
           }
@@ -46,8 +47,8 @@ export function DialogFrame({
         )}
       >
         {children}
-      </D.Content>
-    </D.Portal>
+      </RadixDialog.Content>
+    </RadixDialog.Portal>
   );
 }
 
@@ -60,7 +61,7 @@ export function Modal({
   children
 }: {
   open: boolean;
-  onOpenChange: (o: boolean) => void;
+  onOpenChange: (isOpen: boolean) => void;
   title: string;
   description?: string;
   children: ComponentChildren;
@@ -76,21 +77,21 @@ export function Modal({
   }, [open]);
 
   return (
-    <D.Root open={open} onOpenChange={onOpenChange}>
+    <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
       <DialogFrame>
         <div class="flex items-start gap-3 border-b px-5 py-4">
           <div class="flex-1">
-            <D.Title class="text-[15px] font-semibold">{title}</D.Title>
-            {description && <D.Description class="mt-0.5 text-[13px] text-muted-foreground">{description}</D.Description>}
+            <RadixDialog.Title class="text-[15px] font-semibold">{title}</RadixDialog.Title>
+            {description && <RadixDialog.Description class="mt-0.5 text-[13px] text-muted-foreground">{description}</RadixDialog.Description>}
           </div>
-          <D.Close asChild>
+          <RadixDialog.Close asChild>
             <Button variant="ghost" size="icon" aria-label={copy.common.close}>
               <X size={15} />
             </Button>
-          </D.Close>
+          </RadixDialog.Close>
         </div>
         <div class="scroll-y flex-1 select-text px-5 py-4">{children}</div>
       </DialogFrame>
-    </D.Root>
+    </RadixDialog.Root>
   );
 }

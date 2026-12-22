@@ -27,13 +27,13 @@ export function onFlushEditors(flush: () => Promise<void>): () => void {
 /** Saves what is unsaved in every open editor. One that cannot save says so itself, and does not hold up the rest. */
 export const flushEditors = async () => void (await Promise.allSettled([...flushers].map((flush) => flush())));
 
-let answer: ((r: OfficeLiveRequest) => Promise<unknown>) | null = null;
+let answer: ((request: OfficeLiveRequest) => Promise<unknown>) | null = null;
 
 /** Set by the mounted Office pane: answers the agent's tools, so their edit shows in the open editor. */
-export const setOfficeAnswer = (f: ((r: OfficeLiveRequest) => Promise<unknown>) | null) => void (answer = f);
+export const setOfficeAnswer = (handler: ((request: OfficeLiveRequest) => Promise<unknown>) | null) => void (answer = handler);
 
 // Registered at start-up, not with the editor, so a request from the agent is always answered (with nothing when no editor is open).
-window.pengy?.on('office:live', async (r) => {
-  const value = await answer?.(r).catch((e) => void console.error('Live edit failed', e));
-  void api.office.liveReply(r.rid, value ?? null);
+window.pengy?.on('office:live', async (request) => {
+  const value = await answer?.(request).catch((e) => void console.error('Live edit failed', e));
+  void api.office.liveReply(request.rid, value ?? null);
 });

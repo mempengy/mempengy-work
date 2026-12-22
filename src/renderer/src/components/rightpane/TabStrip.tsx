@@ -1,0 +1,83 @@
+import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { stateOf } from '@/agent';
+import { docList } from '@/docs';
+import { keyOf, type layoutOf, type Tab } from '@/tabs';
+import { isFileEdit } from '@/tool-kinds';
+import { cn } from '@/lib/utils';
+import { labelOf, tabBusy } from './tab-labels';
+import { TabChip, type TabDrag } from './TabChip';
+
+type Layout = ReturnType<typeof layoutOf>;
+
+/** Where the highlight behind the active tab sits. It moves with the tabs, their names and the pane's width. */
+function useTabIndicator(layout: Layout, width: number) {
+  const strip = useRef<HTMLDivElement>(null);
+  const [ind, setInd] = useState({ x: 0, w: 0, ready: false });
+  const tabLabels = layout.open.map(labelOf).join('\0');
+
+  useLayoutEffect(() => {
+    const el = strip.current?.querySelector<HTMLElement>(`[data-key="${layout.active}"]`);
+    if (el) {
+      setInd({ x: el.offsetLeft, w: el.offsetWidth, ready: true });
+      el.scrollIntoView?.({ inline: 'nearest', block: 'nearest', behavior: 'smooth' });
+    } else {
+      setInd((i) => ({ ...i, w: 0 }));
+    }
+    // oxlint-disable-next-line react/exhaustive-deps -- the joined key and the doc list are what move the indicator
+  }, [layout.active, layout.open.length, layout.open.map(keyOf).join('\0'), tabLabels, docList.value, width]);
+
+  return { strip, ind };
+}
+
+/** Whether the agent is actively using what a tab shows. */
+function useTabBusy(threadId: string | null) {
+  const blocks = stateOf(threadId).blocks;
+  const runningTools = useMemo(() => blocks.filter((block) => block.kind === 'tool' && block.state === 'running') as { name: string }[], [blocks]);
+  const toolRunning = (prefix: string) => runningTools.some((tool) => tool.name.startsWith(prefix));
+  const fileToolRunning = () => runningTools.some((tool) => tool.name === 'read_file' || isFileEdit(tool.name));
+
+  return (tab: Tab) => tabBusy(tab, { threadId, toolRunning, fileToolRunning });
+}
+
+interface TabStripProps {
+  id: string | null;
+  layout: Layout;
+  width: number;
+  onClose: (tab: Tab) => void;
+}
+
+export function TabStrip({ id, layout, width, onClose }: TabStripProps) {
+  /** The tab whose title is being edited in place. */
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [drag, setDrag] = useState<TabDrag>({ key: '', over: undefined });
+  const isBusy = useTabBusy(id);
+  const { strip, ind } = useTabIndicator(layout, width);
+
+  return (
+    <div ref={strip} role="tablist" class="no-scrollbar relative flex min-w-0 items-center gap-1 overflow-x-auto">
+      <div
+        class={cn('absolute left-0 top-0 h-8 rounded-md bg-accent', ind.ready ? 'transition-[transform,width] duration-300 ease-[var(--ease)]' : '')}
+        style={{ width: ind.w, transform: `translateX(${ind.x}px)` }}
+      />
+      {layout.open.map((tab, i) => {
+        const tabKey = keyOf(tab);
+
+        return (
+          <TabChip
+            key={tabKey}
+            id={id}
+            tab={tab}
+            following={layout.open[i + 1]}
+            isActive={tabKey === layout.active}
+            isRenaming={renaming === tabKey}
+            isBusy={isBusy(tab)}
+            drag={drag}
+            onDrag={setDrag}
+            onRename={setRenaming}
+            onClose={onClose}
+          />
+        );
+      })}
+    </div>
+  );
+}

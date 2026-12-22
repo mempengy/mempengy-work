@@ -8,10 +8,10 @@ const KEEP = 1024 * 1024; // output kept per job: the last 1 MB
 /** A port a dev server announces: "http://localhost:5173", "Listening on 0.0.0.0:8080", "listening on port 3000". The first one wins. */
 export function detectPort(text: string): number | undefined {
   const clean = text.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '');
-  const m =
+  const match =
     /(?:https?:\/\/)?(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\]):(\d{2,5})\b/i.exec(clean) ??
     /\b(?:listening|running|started|serving)\b[^\n]{0,40}?\bport[ :]+(\d{2,5})\b/i.exec(clean);
-  const port = m ? Number(m[1]) : 0;
+  const port = match ? Number(match[1]) : 0;
 
   return port >= 1024 && port <= 65535 ? port : undefined;
 }
@@ -19,6 +19,7 @@ export function detectPort(text: string): number | undefined {
 const MAX_RUNNING = 8; // per chat: a dev server, a watcher, a build and a few test runs
 
 interface Job {
+  // oxlint-disable-next-line id-denylist -- a property of the job record, not renamed in a pure refactor
   info: JobInfo;
   handle: SandboxHandle;
   buf: Buffer;
@@ -55,7 +56,7 @@ export class JobManager {
     const id = randomUUID().slice(0, 8);
     const sandboxSettings = opts.sandbox ?? DEFAULT_SANDBOX_SETTINGS;
     const handle = this.sandbox.spawn({ command: withPipefail(command), cwd, env: scrubbedEnv() }, cwd, sandboxSettings, opts.call);
-    const info: JobInfo = {
+    const jobInfo: JobInfo = {
       id,
       threadId,
       command,
@@ -67,36 +68,37 @@ export class JobManager {
       bytes: 0,
       sandboxed: handle.sandboxed
     };
-    const job: Job = { info, handle, buf: Buffer.alloc(0), dropped: 0, reported: false };
+    // oxlint-disable-next-line id-denylist -- the job record's property name
+    const job: Job = { info: jobInfo, handle, buf: Buffer.alloc(0), dropped: 0, reported: false };
     this.jobs.set(id, job);
-    const add = (d: Buffer) => {
-      if (info.port === undefined) {
-        const port = detectPort(d.toString('utf8'));
+    const add = (chunk: Buffer) => {
+      if (jobInfo.port === undefined) {
+        const port = detectPort(chunk.toString('utf8'));
         if (port) {
-          info.port = port;
-          this.emit({ type: 'changed', job: { ...info } });
+          jobInfo.port = port;
+          this.emit({ type: 'changed', job: { ...jobInfo } });
         }
       }
 
-      job.buf = Buffer.concat([job.buf, d]);
+      job.buf = Buffer.concat([job.buf, chunk]);
       if (job.buf.length > KEEP) {
         job.dropped += job.buf.length - KEEP;
         job.buf = job.buf.subarray(job.buf.length - KEEP);
       }
 
-      info.bytes = job.dropped + job.buf.length;
+      jobInfo.bytes = job.dropped + job.buf.length;
     };
 
     handle.onOutput(add);
     const end = (status: JobInfo['status'], code: number | null) => {
-      if (info.status !== 'running') {
+      if (jobInfo.status !== 'running') {
         return;
       }
 
-      info.status = job.killRequested ? 'killed' : status;
-      info.exitCode = code;
-      info.endedAt = Date.now();
-      this.emit({ type: 'changed', job: { ...info } });
+      jobInfo.status = job.killRequested ? 'killed' : status;
+      jobInfo.exitCode = code;
+      jobInfo.endedAt = Date.now();
+      this.emit({ type: 'changed', job: { ...jobInfo } });
     };
 
     handle.onError((e) => {
@@ -105,9 +107,9 @@ export class JobManager {
       return end('failed', null);
     });
     handle.onClose((code) => end(code === 0 ? 'exited' : 'failed', code));
-    this.emit({ type: 'started', job: { ...info } });
+    this.emit({ type: 'started', job: { ...jobInfo } });
 
-    return { ...info };
+    return { ...jobInfo };
   }
 
   list(threadId: string): JobInfo[] {

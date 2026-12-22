@@ -73,7 +73,7 @@ export class SandboxManager {
   ) {
     this.toolSetup = opts.toolSetup;
     this.proxy = opts.registryProxy ?? new RegistryProxy();
-    this.proxyReady = this.proxy.ready.then((p) => (this.proxyPort = p));
+    this.proxyReady = this.proxy.ready.then((port) => (this.proxyPort = port));
     this.denyReadPaths = defaultDenyReadPaths(opts.denyReadPaths);
     this.providers = opts.providers ?? [new SeatbeltProvider()];
   }
@@ -93,12 +93,12 @@ export class SandboxManager {
     }
 
     if (engine !== 'auto') {
-      const exact = this.providers.find((p) => p.id === engine && p.isAvailable());
+      const exact = this.providers.find((provider) => provider.id === engine && provider.isAvailable());
 
       return exact ?? null;
     }
 
-    return this.providers.find((p) => p.platforms.includes(process.platform) && p.isAvailable()) ?? null;
+    return this.providers.find((provider) => provider.platforms.includes(process.platform) && provider.isAvailable()) ?? null;
   }
 
   /** Select the provider and effective policy. Fails closed when sandboxing is required but unavailable. */
@@ -132,9 +132,9 @@ export class SandboxManager {
       const run = this.prepare(req, policy, provider);
 
       return await provider.execute(withProxy(run.req, run.policy), run.policy);
-    } catch (e: any) {
+    } catch (e) {
       return {
-        output: `Error: ${e?.message ?? String(e)}`,
+        output: `Error: ${(e as { message?: string } | null | undefined)?.message ?? String(e)}`,
         exitCode: 1,
         truncated: false,
         sandboxed: false,
@@ -166,8 +166,8 @@ export class SandboxManager {
 
   async dispose() {
     this.proxy?.close();
-    for (const p of this.providers) {
-      await p.dispose?.();
+    for (const provider of this.providers) {
+      await provider.dispose?.();
     }
   }
 }

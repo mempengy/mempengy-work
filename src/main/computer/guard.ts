@@ -57,7 +57,7 @@ export async function targetWindow(
   }
 
   const windows = await driver.windows();
-  const window = windows.find((w) => w.windowId === windowId);
+  const window = windows.find((candidate) => candidate.windowId === windowId);
   if (!window) {
     throw new Error(`There is no window ${windowId} any more. Call computer_list again.`);
   }
@@ -66,7 +66,8 @@ export async function targetWindow(
     throw new Error(`${theme.brand.shortName}’s own windows are off limits.`);
   }
 
-  const owner = (await driver.apps()).find((a) => a.pid === window.pid);
+  const apps = await driver.apps();
+  const owner = apps.find((app) => app.pid === window.pid);
   if (owner?.bundleId !== app) {
     throw new Error(`Window ${windowId} does not belong to ${app}. Call computer_list again.`);
   }
@@ -88,17 +89,20 @@ export function occluders(windows: WindowInfo[], window: WindowInfo): Rect[] {
   }
 
   return windows
-    .filter((w) => w.onScreen && w.windowId !== window.windowId && w.layer === window.layer && w.z > window.z && w.width > 0 && w.height > 0)
+    .filter(
+      (other) =>
+        other.onScreen && other.windowId !== window.windowId && other.layer === window.layer && other.z > window.z && other.width > 0 && other.height > 0
+    )
     .map(({ x, y, width, height }) => ({ x, y, width, height }));
 }
 
 /** Key chords that act on the whole session (log out, lock, force quit), which an app would pass on to the system. */
 export function systemChord(key: string, modifiers: string[] = []): boolean {
-  const has = new Set(modifiers.map((m) => m.toLowerCase().replace('command', 'cmd').replace('control', 'ctrl').replace('alt', 'option')));
-  const k = key.toLowerCase();
+  const has = new Set(modifiers.map((modifier) => modifier.toLowerCase().replace('command', 'cmd').replace('control', 'ctrl').replace('alt', 'option')));
+  const pressedKey = key.toLowerCase();
   if (!has.has('cmd')) {
     return false;
   }
 
-  return (k === 'q' && (has.has('shift') || has.has('ctrl'))) || ((k === 'escape' || k === 'esc') && has.has('option'));
+  return (pressedKey === 'q' && (has.has('shift') || has.has('ctrl'))) || ((pressedKey === 'escape' || pressedKey === 'esc') && has.has('option'));
 }

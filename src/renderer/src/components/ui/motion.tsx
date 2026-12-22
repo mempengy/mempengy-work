@@ -91,15 +91,15 @@ export function Caret() {
 
 /** Streams text in, like tokens arriving. */
 export function Typewriter({ text, cps = 140 }: { text: string; cps?: number }) {
-  const [n, setN] = useState(0);
+  const [count, setCount] = useState(0);
   useEffect(() => {
-    setN(0);
+    setCount(0);
     const start = performance.now();
     let raf = 0;
-    const tick = (t: number) => {
-      const v = Math.min(text.length, Math.floor(((t - start) / 1000) * cps));
-      setN(v);
-      if (v < text.length) {
+    const tick = (time: number) => {
+      const shownLength = Math.min(text.length, Math.floor(((time - start) / 1000) * cps));
+      setCount(shownLength);
+      if (shownLength < text.length) {
         raf = requestAnimationFrame(tick);
       }
     };
@@ -107,12 +107,13 @@ export function Typewriter({ text, cps = 140 }: { text: string; cps?: number }) 
     raf = requestAnimationFrame(tick);
 
     return () => cancelAnimationFrame(raf);
+    // oxlint-disable-next-line react/exhaustive-deps -- a new speed must not restart the typing
   }, [text]);
 
   return (
     <>
-      {text.slice(0, n)}
-      {n < text.length && <Caret />}
+      {text.slice(0, count)}
+      {count < text.length && <Caret />}
     </>
   );
 }
@@ -122,15 +123,15 @@ export function Typewriter({ text, cps = 140 }: { text: string; cps?: number }) 
  * Scrolling up (wheel, touch, keys) lets go; scrolling back near the bottom, or calling follow(), picks it up again.
  * Opening is not growth: a new `key` starts at the bottom with no animation, and stays there until `ready` and briefly after.
  */
-export function useStickToBottom<T extends HTMLElement>(key?: string | null, ready = true) {
-  const [el, setEl] = useState<T | null>(null);
-  const elRef = useRef<T | null>(null);
-  const ref = useMemo<RefObject<T | null>>(
+export function useStickToBottom<ScrollElement extends HTMLElement>(key?: string | null, ready = true) {
+  const [el, setEl] = useState<ScrollElement | null>(null);
+  const elRef = useRef<ScrollElement | null>(null);
+  const ref = useMemo<RefObject<ScrollElement | null>>(
     () => ({
       get current() {
         return elRef.current;
       },
-      set current(next: T | null) {
+      set current(next: ScrollElement | null) {
         if (elRef.current === next) {
           return;
         }
@@ -216,8 +217,8 @@ export function useStickToBottom<T extends HTMLElement>(key?: string | null, rea
     const watch = () => {
       ro.disconnect();
       ro.observe(el);
-      for (const c of Array.from(el.children)) {
-        ro.observe(c);
+      for (const child of Array.from(el.children)) {
+        ro.observe(child);
       }
 
       syncNear();

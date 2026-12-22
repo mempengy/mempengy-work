@@ -13,7 +13,7 @@ const PERMISSIONS: { id: ComputerPermission; label: string; why: string }[] = [
 ];
 
 export function ComputerUseSettings() {
-  const s = settings.value!;
+  const current = settings.value!;
   const [status, setStatus] = useState<ComputerStatus | null>(null);
   useEffect(() => {
     // The permissions are switched on in System Settings, so look again whenever the user comes back.
@@ -34,7 +34,7 @@ export function ComputerUseSettings() {
             <div class="text-xs text-muted-foreground">{supported ? copy.settings.computer.detail(personaName()) : copy.settings.computer.macOnly}</div>
           </div>
           <Switch
-            on={s.computerUse}
+            on={current.computerUse}
             onChange={(computerUse) => void updateSettings({ computerUse })}
             label={copy.settings.computer.enable}
             disabled={!supported}
@@ -46,15 +46,15 @@ export function ComputerUseSettings() {
           <h4 class="text-[13px] font-medium">{copy.settings.computer.permissions}</h4>
           <p class="mt-0.5 text-xs text-muted-foreground">{copy.settings.computer.permissionsHint}</p>
           <div class="mt-3 divide-y rounded-lg border bg-card">
-            {PERMISSIONS.map((p) => (
-              <div key={p.id} class="flex items-center gap-3 px-3.5 py-3">
-                <Dot on={!!status?.[p.id]} />
+            {PERMISSIONS.map((permission) => (
+              <div key={permission.id} class="flex items-center gap-3 px-3.5 py-3">
+                <Dot on={!!status?.[permission.id]} />
                 <div class="min-w-0 flex-1">
-                  <div class="text-[13px] font-medium">{p.label}</div>
-                  <div class="text-xs text-muted-foreground">{status?.[p.id] ? copy.settings.computer.allowed : p.why}</div>
+                  <div class="text-[13px] font-medium">{permission.label}</div>
+                  <div class="text-xs text-muted-foreground">{status?.[permission.id] ? copy.settings.computer.allowed : permission.why}</div>
                 </div>
-                {!status?.[p.id] && (
-                  <Button size="sm" variant="outline" onClick={() => void api.computer.openPermission(p.id).then(setStatus)}>
+                {!status?.[permission.id] && (
+                  <Button size="sm" variant="outline" onClick={() => void api.computer.openPermission(permission.id).then(setStatus)}>
                     {copy.settings.computer.openSystem}
                   </Button>
                 )}

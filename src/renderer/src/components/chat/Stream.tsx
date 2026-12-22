@@ -26,16 +26,16 @@ export function Stream({
 }) {
   const [chosen, setChosen] = useState<boolean | null>(null);
   const open = chosen ?? false;
-  const setOpen = (v: boolean) => setChosen(v);
+  const setOpen = (isOpen: boolean) => setChosen(isOpen);
   const body = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!streaming || !open) {
       return;
     }
 
-    const t = setInterval(() => body.current && (body.current.scrollTop = body.current.scrollHeight), 120); // follow the newest words as they are revealed
+    const timer = setInterval(() => body.current && (body.current.scrollTop = body.current.scrollHeight), 120); // follow the newest words as they are revealed
 
-    return () => clearInterval(t);
+    return () => clearInterval(timer);
   }, [streaming, open]);
 
   return (

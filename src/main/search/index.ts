@@ -15,8 +15,8 @@ export class SearchService {
   private ast: Promise<AstGrepBackend | null> | null = null;
 
   constructor(
-    private candidates: () => string[] = () => [process.env.PENGY_RG, bundledRipgrep(), 'rg'].filter((p): p is string => !!p),
-    private astCandidates: () => string[] = () => [process.env.PENGY_SG, bundledAstGrep(), 'ast-grep', 'sg'].filter((p): p is string => !!p)
+    private candidates: () => string[] = () => [process.env.PENGY_RG, bundledRipgrep(), 'rg'].filter((path): path is string => !!path),
+    private astCandidates: () => string[] = () => [process.env.PENGY_SG, bundledAstGrep(), 'ast-grep', 'sg'].filter((path): path is string => !!path)
   ) {}
 
   backend(): Promise<SearchBackend> {

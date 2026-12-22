@@ -80,12 +80,12 @@ export class ClaimStore {
       .from(artifactClaims)
       .where(eq(artifactClaims.artifactId, artifactId))
       .all()
-      .filter((c) => c.expiresAt > now)
-      .map((c) => ({ artifactId: c.artifactId, part: c.part, actor: c.actor as Actor, expiresAt: c.expiresAt }));
+      .filter((claim) => claim.expiresAt > now)
+      .map((claim) => ({ artifactId: claim.artifactId, part: claim.part, actor: claim.actor as Actor, expiresAt: claim.expiresAt }));
   }
 
   /** Whether the actor holds the part right now. */
   holds(artifactId: number, part: string, actor: Actor): boolean {
-    return this.list(artifactId).some((c) => c.part === part && c.actor === actor);
+    return this.list(artifactId).some((claim) => claim.part === part && claim.actor === actor);
   }
 }

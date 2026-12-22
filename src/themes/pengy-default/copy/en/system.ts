@@ -2,6 +2,7 @@ import { theme } from '../../theme';
 
 export default {
   browserUnavailable: 'Browser is not available',
+  // oxlint-disable-next-line id-denylist -- theme copy key
   data: {
     zipFilter: 'Zip archive',
     importTitle: 'Import data',
@@ -153,10 +154,10 @@ export default {
     noFile: 'No .claude-plugin/marketplace.json in that repository.',
     renamed: 'The marketplace changed its name, so it was not updated.',
     changed: 'The plugin changed since you reviewed it. Review it again.',
-    agents: (n: number) => `${n} agent${n === 1 ? '' : 's'}`,
+    agents: (count: number) => `${count} agent${count === 1 ? '' : 's'}`,
     notMarketplace: 'That is not a plugin marketplace (no list of plugins found).',
     nothingWorks: `Nothing in this plugin works in ${theme.brand.shortName} yet.`,
-    commands: (n: number) => `${n} command${n === 1 ? '' : 's'}`,
+    commands: (count: number) => `${count} command${count === 1 ? '' : 's'}`,
     outsideGithub: `Hosted outside GitHub, which ${theme.brand.shortName} cannot fetch yet.`,
     byCommand: `Installed by running a command, which ${theme.brand.shortName} does not do.`,
     enterSource: 'Enter a GitHub repository (owner/name) or an https address ending in .json.',
@@ -174,9 +175,10 @@ export default {
     needFolder: 'A code project needs a linked folder.',
     chatNeedsFolder: 'A code chat needs a project with a linked folder. Move it into one.',
     folderGone: (dir: string | number | null | undefined) => `The folder ${dir} no longer exists. Link another folder in the project's settings.`,
-    overlap: (a: string | number | null | undefined, b: string | number | null | undefined) =>
-      `${a} overlaps ${b}. A project's folders cannot contain one another.`,
-    hasCodeChats: (n: number) => `This project still has ${n} code chat${n === 1 ? '' : 's'}. Delete them, or move them to another code project, first.`
+    overlap: (first: string | number | null | undefined, second: string | number | null | undefined) =>
+      `${first} overlaps ${second}. A project's folders cannot contain one another.`,
+    hasCodeChats: (count: number) =>
+      `This project still has ${count} code chat${count === 1 ? '' : 's'}. Delete them, or move them to another code project, first.`
   },
   memory: {
     empty: 'Nothing to remember.',

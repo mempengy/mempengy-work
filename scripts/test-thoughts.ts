@@ -1,9 +1,14 @@
 import { reasoningOf } from '../src/main/agent/messages';
 import { streamSummaries, summaryText, SUMMARY_TAG } from '../src/main/agent/summaries';
-import { applyEvent, emptyState, fromItems } from '../src/shared/transcript';
+import { applyEvent, emptyState, fromItems, type Block } from '../src/shared/transcript';
+import type { AgentEvent } from '../src/shared/events';
+import type { ThreadItem } from '../src/shared/ipc';
+
+type ThoughtBlock = Extract<Block, { kind: 'thought' }>;
+type CompactedBlock = Extract<Block, { kind: 'compacted' }>;
 
 let bad = 0;
-const ok = (c: boolean, m: string) => (c ? console.log('ok  ', m) : (bad++, console.log('FAIL', m)));
+const ok = (isPassing: boolean, label: string) => (isPassing ? console.log('ok  ', label) : (bad++, console.log('FAIL', label)));
 
 ok(reasoningOf({ additional_kwargs: { reasoning_content: 'hmm' }, content: '' }) === 'hmm', 'reasoning_content');
 ok(
@@ -28,55 +33,63 @@ ok(
 );
 
 // A model whose invoke is tagged nostream is turned into a stream, tagged so it can be shown.
-let seen: any;
-const fake: any = {
+type Chunk = { text: string; concat?: (this: Chunk, chunk: Chunk) => Chunk };
+type FakeModel = {
+  invoke: (input: string, options: { tags?: string[] }) => Promise<Chunk | string>;
+  stream: (input: unknown, options: { tags: string[] }) => Promise<AsyncIterable<Chunk>>;
+};
+let seen: { tags: string[] } | undefined;
+const fake: FakeModel = {
   invoke: async () => 'plain',
-  stream: async (_i: unknown, o: any) => {
-    seen = o;
+  stream: async (_i, options) => {
+    seen = options;
 
-    async function* g() {
+    async function* streamChunks() {
       yield {
-        concat(x: any) {
-          return { ...x, text: this.text + x.text, concat: this.concat };
+        concat(chunk: Chunk): Chunk {
+          return { ...chunk, text: this.text + chunk.text, concat: this.concat };
         },
         text: 'Hel'
       };
       yield { text: 'lo' };
     }
 
-    return g();
+    return streamChunks();
   }
 };
-const w = streamSummaries(fake);
-ok((await w.invoke('x', {})) === 'plain', 'normal calls pass through');
-const r = await w.invoke('x', { tags: ['nostream'] });
-ok(r.text === 'Hello' && seen.tags.includes(SUMMARY_TAG) && !seen.tags.includes('nostream'), 'nostream call streams with the summary tag');
+const wrapped = streamSummaries(fake);
+ok((await wrapped.invoke('x', {})) === 'plain', 'normal calls pass through');
+const reply = await wrapped.invoke('x', { tags: ['nostream'] });
+ok((reply as Chunk).text === 'Hello' && seen!.tags.includes(SUMMARY_TAG) && !seen!.tags.includes('nostream'), 'nostream call streams with the summary tag');
 
-let s = emptyState();
-s = applyEvent(s, { type: 'run_start', threadId: 't' });
-s = applyEvent(s, { type: 'thought', ns: [], text: 'Let me ' });
-s = applyEvent(s, { type: 'thought', ns: [], text: 'think.' });
-let b: any = s.blocks[0];
-ok(s.blocks.length === 1 && b.kind === 'thought' && b.text === 'Let me think.' && b.streaming, 'thought chunks join one streaming block');
-s = applyEvent(s, { type: 'token', ns: [], text: 'Answer' });
-b = s.blocks[0];
-ok(b.streaming === false && s.blocks[1].kind === 'text', 'the answer closes the thought');
-s = applyEvent(s, { type: 'token', ns: [], text: ' more' });
-ok(s.blocks.length === 2 && (s.blocks[1] as any).text === 'Answer more', 'text keeps streaming into one block');
+let state = emptyState();
+state = applyEvent(state, { type: 'run_start', threadId: 't' });
+state = applyEvent(state, { type: 'thought', ns: [], text: 'Let me ' });
+state = applyEvent(state, { type: 'thought', ns: [], text: 'think.' });
+let block = state.blocks[0] as ThoughtBlock;
+ok(state.blocks.length === 1 && block.kind === 'thought' && block.text === 'Let me think.' && block.streaming, 'thought chunks join one streaming block');
+state = applyEvent(state, { type: 'token', ns: [], text: 'Answer' });
+block = state.blocks[0] as ThoughtBlock;
+ok(block.streaming === false && state.blocks[1].kind === 'text', 'the answer closes the thought');
+state = applyEvent(state, { type: 'token', ns: [], text: ' more' });
+ok(state.blocks.length === 2 && (state.blocks[1] as Extract<Block, { kind: 'text' }>).text === 'Answer more', 'text keeps streaming into one block');
 ok(applyEvent(emptyState(), { type: 'thought', ns: ['sub'], text: 'x' }).blocks.length === 0, 'subagent thoughts are not shown');
 
-let c = emptyState();
-c = applyEvent(c, { type: 'summary_token', text: 'The user ' });
-c = applyEvent(c, { type: 'summary_token', text: 'wants X.' });
-ok(c.compacting === true && (c.blocks[0] as any).streaming && (c.blocks[0] as any).summary === 'The user wants X.', 'summary streams into one block');
-c = applyEvent(c, { type: 'compacted', summary: 'The user wants X.' });
-ok(c.compacting === false && c.blocks.length === 1 && (c.blocks[0] as any).streaming === false, 'compacted finishes the same block');
+let live = emptyState();
+live = applyEvent(live, { type: 'summary_token', text: 'The user ' });
+live = applyEvent(live, { type: 'summary_token', text: 'wants X.' });
+ok(
+  live.compacting === true && !!(live.blocks[0] as CompactedBlock).streaming && (live.blocks[0] as CompactedBlock).summary === 'The user wants X.',
+  'summary streams into one block'
+);
+live = applyEvent(live, { type: 'compacted', summary: 'The user wants X.' });
+ok(live.compacting === false && live.blocks.length === 1 && (live.blocks[0] as CompactedBlock).streaming === false, 'compacted finishes the same block');
 const c2 = applyEvent(emptyState(), { type: 'compacted', summary: 'S' });
-ok(c2.blocks.length === 1 && (c2.blocks[0] as any).summary === 'S', 'a replayed compaction keeps its summary');
+ok(c2.blocks.length === 1 && (c2.blocks[0] as CompactedBlock).summary === 'S', 'a replayed compaction keeps its summary');
 const replay = fromItems([
-  { kind: 'event', event: { type: 'thought', ns: [], text: 'old thought' } as any } as any,
-  { kind: 'event', event: { type: 'token', ns: [], text: 'hi' } as any }
+  { kind: 'event', event: { type: 'thought', ns: [], text: 'old thought' } as AgentEvent } as ThreadItem,
+  { kind: 'event', event: { type: 'token', ns: [], text: 'hi' } as AgentEvent } as ThreadItem
 ]);
-ok((replay.blocks[0] as any).streaming === false, 'history shows thoughts collapsed');
+ok((replay.blocks[0] as ThoughtBlock).streaming === false, 'history shows thoughts collapsed');
 console.log(bad ? `${bad} failed` : 'thoughts: all checks passed');
 process.exit(bad ? 1 : 0);

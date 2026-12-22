@@ -21,11 +21,11 @@ function setup() {
     threads,
     artifacts,
     comments,
-    runs: { start: (t, text) => void started.push([t, text]), stop: () => undefined, isBusy: () => false },
+    runs: { start: (threadId, text) => void started.push([threadId, text]), stop: () => undefined, isBusy: () => false },
     usage: () => 0,
     personaName: () => 'Pengy'
   });
-  const hat = (id: string) => PRESET_HATS.find((h) => h.id === id)!.id;
+  const hat = (id: string) => PRESET_HATS.find((preset) => preset.id === id)!.id;
   const memberOf = (name: string) => huddles.memberByName(huddles.active(parent.id)!.id, name)!.threadId;
 
   return { parent, doc, comments, huddles, service, hat, memberOf, started };
@@ -43,9 +43,9 @@ test('a member asks about a passage: the question is a comment, and its answer i
   assert.match(thread[0].body, /^@Legal Is the price binding\?/);
   // Legal answers in the thread: the answer is also a reply on the comment, by Legal.
   service.reply(legal, asked.id, 'Yes, it binds.');
-  const replies = comments.list(parent.id, doc.id).filter((c) => c.parentId === thread[0].id);
+  const replies = comments.list(parent.id, doc.id).filter((comment) => comment.parentId === thread[0].id);
   assert.deepEqual(
-    replies.map((r) => [r.author, r.body]),
+    replies.map((reply) => [reply.author, reply.body]),
     [[`member:${legal}`, 'Yes, it binds.']]
   );
 });
@@ -54,15 +54,15 @@ test('a user comment that mentions a member reaches it in the huddle, and the an
   const { parent, doc, comments, service, hat, memberOf, started } = setup();
   service.start(parent.id, 'Review', [hat('legal')]);
   const legal = memberOf('Legal');
-  const c = comments.add(parent.id, doc.id, 'The price is high.', 'Check the contract terms', 'user');
+  const comment = comments.add(parent.id, doc.id, 'The price is high.', 'Check the contract terms', 'user');
   started.length = 0;
-  service.mentionInComment(parent.id, 'Legal', c.id);
+  service.mentionInComment(parent.id, 'Legal', comment.id);
   assert.ok(
     started.some(
-      ([t, text]) =>
-        t === legal &&
-        text.includes(`[Huddle] The user mentioned you in comment thread #${c.id} on "The price is high.": Check the contract terms`) &&
-        text.includes(`artifact_comment_reply id ${c.id}`)
+      ([startedId, text]) =>
+        startedId === legal &&
+        text.includes(`[Huddle] The user mentioned you in comment thread #${comment.id} on "The price is high.": Check the contract terms`) &&
+        text.includes(`artifact_comment_reply id ${comment.id}`)
     )
   );
 });

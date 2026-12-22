@@ -5,10 +5,10 @@ export interface Quote {
   from?: string;
 }
 
-const block = (q: Quote) =>
-  `${q.from ? `**From “${q.from}”**\n` : ''}${q.text
+const block = (quote: Quote) =>
+  `${quote.from ? `**From “${quote.from}”**\n` : ''}${quote.text
     .split('\n')
-    .map((l) => (l ? `> ${l}` : '>'))
+    .map((line) => (line ? `> ${line}` : '>'))
     .join('\n')}`;
 
 /** The message as sent: each quote as a markdown blockquote ahead of the question. */
@@ -19,16 +19,16 @@ export function splitQuotes(message: string): { quotes: Quote[]; question: strin
   const out: Quote[] = [];
   let rest = message;
   const re = /^(?:\*\*From “(.+?)”\*\*\n)?((?:>[^\n]*(?:\n|$))+)(?:\n+|$)/;
-  for (let m = re.exec(rest); m; m = re.exec(rest)) {
+  for (let match = re.exec(rest); match; match = re.exec(rest)) {
     out.push({
-      from: m[1],
-      text: m[2]
+      from: match[1],
+      text: match[2]
         .split('\n')
-        .map((l) => l.replace(/^> ?/, ''))
+        .map((line) => line.replace(/^> ?/, ''))
         .join('\n')
         .trim()
     });
-    rest = rest.slice(m[0].length);
+    rest = rest.slice(match[0].length);
   }
 
   return { quotes: out, question: rest };

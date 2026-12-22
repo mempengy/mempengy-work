@@ -1,32 +1,33 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { Changed } from '../changes';
-import { execFile } from 'node:child_process';
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { basename, join, relative, resolve } from 'node:path';
-import { promisify } from 'node:util';
-import { parseSkillMetadata } from 'deepagents';
+import { cpSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { CatalogPlugin, InstalledPlugin, MarketplaceInfo, PluginPreview, PluginsState } from '../../shared/ipc';
-import { parseMcpConfig, type McpServerConfig } from '../agent/mcp';
+import type { McpServerConfig } from '../agent/mcp';
 import { writeJson } from '../json-file';
-import { isRecord, str } from '../../shared/guards';
 import { copy } from '../../themes/active';
-import { expand, inside, measure, readOptionalJson, removeLinks } from './files';
+import {
+  catalogPlugin,
+  installedPlugin,
+  isCatalogEntry,
+  marketplaceInfo,
+  NAME,
+  parseSourceInput,
+  validCatalog,
+  type Catalog,
+  type CatalogEntry
+} from './catalog';
+import { pluginContents } from './contents';
+import { measure, readOptionalJson } from './files';
+import { installedSkills, namedConnectors } from './installed';
 import { realNet, type Net } from './net';
 import type { InstalledRecord, MarketplaceRecord, PluginSkill, StateFile } from './records';
-import { githubRepo, REPO, resolveSource } from './sources';
-
-const run = promisify(execFile);
+import { fetchTree, MAX_FILES, MAX_PLUGIN, previewOf, stagePlugin } from './stage';
 
 /** Where the agent sees an installed plugin's skills. */
 export const PLUGIN_SKILLS_ROUTE = '/skills/plugins/';
 
-const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const MAX_MARKETPLACE = 120 * 1024 * 1024;
-const MAX_PLUGIN = 60 * 1024 * 1024;
-const MAX_FILES = 8000;
-
-const authorOf = (a: unknown): string | undefined => (typeof a === 'string' ? a : isRecord(a) ? str(a.name) : undefined);
 
 /**
  * Marketplaces (catalogs on GitHub or at a URL) and the plugins installed from them. A plugin can bring skills and
@@ -40,7 +41,7 @@ export class PluginManager {
   private mpDir: string;
   private state: StateFile;
   private staged = new Map<string, { dir: string; preview: PluginPreview; at: number; sha?: string }>();
-  private catalogCache = new Map<string, any[]>();
+  private catalogCache = new Map<string, CatalogEntry[]>();
 
   constructor(
     private dir: string,
@@ -63,84 +64,27 @@ export class PluginManager {
     writeJson(this.file, this.state, { pretty: true });
   }
 
-  // ---------- fetching ----------
-  private async fetchTree(repo: string, ref: string | undefined, max: number): Promise<{ root: string; cleanup: () => void }> {
-    const tmp = mkdtempSync(join(tmpdir(), 'pengy-dl-'));
-    const cleanup = () => rmSync(tmp, { recursive: true, force: true });
-    try {
-      const tgz = join(tmp, 'src.tgz');
-      await this.net.download(`https://codeload.github.com/${repo}/tar.gz/${ref ?? 'HEAD'}`, tgz, max);
-      const out = join(tmp, 'x');
-      mkdirSync(out);
-      await run('tar', ['-xzf', tgz, '-C', out], { timeout: 120_000 });
-      removeLinks(out);
-      const kids = readdirSync(out);
-
-      return { root: kids.length === 1 && lstatSync(join(out, kids[0])).isDirectory() ? join(out, kids[0]) : out, cleanup };
-    } catch (e) {
-      cleanup();
-      throw e;
-    }
-  }
-
   // ---------- marketplaces ----------
-  private parseInput(input: string): MarketplaceRecord['source'] {
-    const t = input.trim();
-    if (REPO.test(t)) {
-      return { type: 'github', repo: t };
-    }
-
-    const gh = githubRepo(t.replace(/\/tree\/.*$/, ''));
-    if (gh) {
-      return { type: 'github', repo: gh };
-    }
-
-    if (/^https:\/\/\S+\.json$/i.test(t)) {
-      return { type: 'url', url: t };
-    }
-
-    throw new Error(copy.system.plugins.enterSource);
-  }
-
-  private validCatalog(j: any): { name: string; description?: string; owner?: string; plugins: any[] } {
-    if (!j || typeof j !== 'object' || !Array.isArray(j.plugins)) {
-      throw new Error(copy.system.plugins.notMarketplace);
-    }
-
-    if (typeof j.name !== 'string' || !NAME.test(j.name)) {
-      throw new Error(copy.system.plugins.noName);
-    }
-
-    return {
-      name: j.name,
-      description: typeof j.description === 'string' ? j.description : undefined,
-      owner: authorOf(j.owner),
-      plugins: j.plugins.filter((p: any) => p && typeof p.name === 'string' && NAME.test(p.name) && p.source !== undefined)
-    };
-  }
-
-  private async load(
-    src: MarketplaceRecord['source']
-  ): Promise<{ cat: ReturnType<PluginManager['validCatalog']>; tree?: { root: string; cleanup: () => void } }> {
+  private async load(src: MarketplaceRecord['source']): Promise<{ cat: Catalog; tree?: { root: string; cleanup: () => void } }> {
     if (src.type === 'url') {
-      return { cat: this.validCatalog(JSON.parse(await this.net.text(src.url, 5 * 1024 * 1024))) };
+      return { cat: validCatalog(JSON.parse(await this.net.text(src.url, 5 * 1024 * 1024))) };
     }
 
-    const tree = await this.fetchTree(src.repo, undefined, MAX_MARKETPLACE);
+    const tree = await fetchTree(this.net, src.repo, undefined, MAX_MARKETPLACE);
     try {
       const j = readOptionalJson(join(tree.root, '.claude-plugin', 'marketplace.json'));
       if (!j) {
         throw new Error(copy.system.plugins.noFile);
       }
 
-      return { cat: this.validCatalog(j), tree };
+      return { cat: validCatalog(j), tree };
     } catch (e) {
       tree.cleanup();
       throw e;
     }
   }
 
-  private store(name: string, src: MarketplaceRecord['source'], cat: any, tree?: { root: string; cleanup: () => void }) {
+  private store(name: string, src: MarketplaceRecord['source'], cat: Catalog, tree?: { root: string; cleanup: () => void }) {
     const dest = join(this.mpDir, name);
     const next = `${dest}.new`;
     rmSync(next, { recursive: true, force: true });
@@ -157,9 +101,9 @@ export class PluginManager {
   }
 
   async addMarketplace(input: string): Promise<PluginsState> {
-    const src = this.parseInput(input);
+    const src = parseSourceInput(input);
     const { cat, tree } = await this.load(src);
-    if (this.state.marketplaces.some((m) => m.name === cat.name)) {
+    if (this.state.marketplaces.some((marketplace) => marketplace.name === cat.name)) {
       tree?.cleanup();
       throw new Error(copy.system.plugins.alreadyAdded(cat.name));
     }
@@ -172,26 +116,26 @@ export class PluginManager {
   }
 
   async refreshMarketplace(name: string): Promise<PluginsState> {
-    const m = this.state.marketplaces.find((x) => x.name === name);
-    if (!m) {
+    const marketplace = this.state.marketplaces.find((candidate) => candidate.name === name);
+    if (!marketplace) {
       throw new Error(copy.system.plugins.unknownMarketplace);
     }
 
-    const { cat, tree } = await this.load(m.source);
+    const { cat, tree } = await this.load(marketplace.source);
     if (cat.name !== name) {
       tree?.cleanup();
       throw new Error(copy.system.plugins.renamed);
     }
 
-    this.store(name, m.source, cat, tree);
-    m.updatedAt = Date.now();
+    this.store(name, marketplace.source, cat, tree);
+    marketplace.updatedAt = Date.now();
     this.save();
 
     return this.snapshot();
   }
 
   removeMarketplace(name: string): PluginsState {
-    this.state.marketplaces = this.state.marketplaces.filter((m) => m.name !== name);
+    this.state.marketplaces = this.state.marketplaces.filter((marketplace) => marketplace.name !== name);
     rmSync(join(this.mpDir, name), { recursive: true, force: true });
     this.catalogCache.delete(name);
     this.save();
@@ -199,242 +143,36 @@ export class PluginManager {
     return this.snapshot();
   }
 
-  private entries(name: string): any[] {
+  private entries(name: string): CatalogEntry[] {
     const hit = this.catalogCache.get(name);
     if (hit) {
       return hit;
     }
 
     const j = readOptionalJson(join(this.mpDir, name, 'marketplace.json'));
-    const c: any[] = Array.isArray(j?.plugins)
-      ? j.plugins.filter((p: any) => p && typeof p.name === 'string' && NAME.test(p.name) && p.source !== undefined)
-      : [];
-    this.catalogCache.set(name, c);
+    const entries = Array.isArray(j?.plugins) ? j.plugins.filter(isCatalogEntry) : [];
+    this.catalogCache.set(name, entries);
 
-    return c;
+    return entries;
   }
 
   // ---------- state for the interface ----------
   snapshot(): PluginsState {
-    const installed = new Map(this.state.installed.map((i) => [i.key, i]));
-    const marketplaces: MarketplaceInfo[] = this.state.marketplaces.map((m) => {
-      const j = readOptionalJson(join(this.mpDir, m.name, 'marketplace.json'));
+    const marketplaces: MarketplaceInfo[] = this.state.marketplaces.map((marketplace) => {
+      const listed = readOptionalJson(join(this.mpDir, marketplace.name, 'marketplace.json'));
 
-      return {
-        name: m.name,
-        source: m.source.type === 'github' ? m.source.repo : m.source.url,
-        description: typeof j?.description === 'string' ? j.description : undefined,
-        owner: authorOf(j?.owner),
-        pluginCount: this.entries(m.name).length,
-        updatedAt: m.updatedAt
-      };
+      return marketplaceInfo(marketplace, listed, this.entries(marketplace.name).length);
     });
-    const catalog: CatalogPlugin[] = [];
-    for (const m of this.state.marketplaces) {
-      for (const e of this.entries(m.name)) {
-        const key = `${e.name}@${m.name}`;
-        const rec = installed.get(key);
-        const src = resolveSource(e.source);
-        const sha = src.kind === 'github' ? src.sha : undefined;
-        const relativeOk = src.kind !== 'relative' || m.source.type === 'github';
-        catalog.push({
-          key,
-          name: e.name,
-          displayName: typeof e.displayName === 'string' ? e.displayName : undefined,
-          marketplace: m.name,
-          description: typeof e.description === 'string' ? e.description : '',
-          category: typeof e.category === 'string' ? e.category : undefined,
-          author: authorOf(e.author),
-          version: typeof e.version === 'string' ? e.version : undefined,
-          homepage: typeof e.homepage === 'string' && /^https?:\/\//.test(e.homepage) ? e.homepage : undefined,
-          tags: Array.isArray(e.tags) ? e.tags.filter((t: unknown) => typeof t === 'string').slice(0, 6) : undefined,
-          installed: !!rec,
-          updateAvailable: !!rec && ((!!sha && !!rec.sha && sha !== rec.sha) || (!!e.version && !!rec.version && e.version !== rec.version)),
-          unsupported: src.kind === 'unsupported' ? src.reason : !relativeOk ? copy.system.plugins.needsGithub : undefined
-        });
-      }
-    }
-
-    const list: InstalledPlugin[] = this.state.installed.map((i) => ({
-      key: i.key,
-      name: i.name,
-      displayName: i.displayName,
-      marketplace: i.marketplace,
-      version: i.version,
-      enabled: i.enabled,
-      description: i.description,
-      author: i.author,
-      installedAt: i.installedAt,
-      skills: i.skills.length,
-      connectors: Object.keys(this.connectorsOf(i)).length
-    }));
+    const installed = new Map(this.state.installed.map((i) => [i.key, i]));
+    const catalog: CatalogPlugin[] = this.state.marketplaces.flatMap((marketplace) =>
+      this.entries(marketplace.name).map((e) => catalogPlugin(marketplace, e, installed.get(`${e.name}@${marketplace.name}`)))
+    );
+    const list: InstalledPlugin[] = this.state.installed.map((record) => installedPlugin(record, Object.keys(this.connectorsOf(record)).length));
 
     return { marketplaces, catalog, installed: list };
   }
 
   // ---------- inspect and install ----------
-  /** Gets a plugin's files into a temporary folder of their own, without installing or running anything. */
-  private async stage(key: string): Promise<{ dir: string; entry: any; sha?: string; cleanup: () => void }> {
-    const [pname, mname] = key.split('@');
-    const m = this.state.marketplaces.find((x) => x.name === mname);
-    const entry = m && this.entries(mname).find((e) => e.name === pname);
-    if (!m || !entry) {
-      throw new Error(copy.system.plugins.notListed);
-    }
-
-    const src = resolveSource(entry.source);
-    if (src.kind === 'unsupported') {
-      throw new Error(src.reason);
-    }
-
-    const holder = mkdtempSync(join(tmpdir(), 'pengy-plugin-'));
-    const dir = join(holder, 'plugin');
-    const cleanup = () => rmSync(holder, { recursive: true, force: true });
-    try {
-      let from: string;
-      let drop = () => {};
-      if (src.kind === 'relative') {
-        if (m.source.type !== 'github') {
-          throw new Error(copy.system.plugins.needsGithub);
-        }
-
-        const repo = join(this.mpDir, mname, 'repo');
-        from = resolve(repo, src.path);
-        if (!inside(repo, from)) {
-          throw new Error(copy.system.plugins.pathLeavesMarketplace);
-        }
-      } else {
-        const tree = await this.fetchTree(src.repo, src.sha ?? src.ref, MAX_PLUGIN);
-        drop = tree.cleanup;
-        from = src.subdir ? resolve(tree.root, src.subdir) : tree.root;
-        if (!inside(tree.root, from)) {
-          throw new Error(copy.system.plugins.pathLeavesRepo);
-        }
-      }
-
-      if (!existsSync(from) || !statSync(from).isDirectory()) {
-        throw new Error(copy.system.plugins.folderMissing);
-      }
-
-      const sz = measure(from);
-      if (sz.bytes > MAX_PLUGIN || sz.files > MAX_FILES) {
-        throw new Error(copy.system.plugins.tooLarge);
-      }
-
-      cpSync(from, dir, { recursive: true, dereference: false });
-      drop();
-
-      return { dir, entry, sha: src.kind === 'github' ? src.sha : undefined, cleanup };
-    } catch (e) {
-      cleanup();
-      throw e;
-    }
-  }
-
-  /** The skills and connectors inside a plugin folder, as the plugin and its marketplace entry describe them. */
-  private contents(dir: string, entry: any, installRoot: string) {
-    const manifest = readOptionalJson(join(dir, '.claude-plugin', 'plugin.json')) ?? {};
-    // Skills: folders named by the entry or manifest, else everything under skills/.
-    const declared = [entry?.skills, manifest.skills]
-      .flatMap((v) => (Array.isArray(v) ? v : typeof v === 'string' ? [v] : []))
-      .filter((v) => typeof v === 'string');
-    const roots = declared.length ? declared : ['./skills'];
-    const skills: { rel: string; name: string; description: string }[] = [];
-    const seen = new Set<string>();
-    const add = (abs: string) => {
-      const md = join(abs, 'SKILL.md');
-      const rel = relative(dir, abs);
-      if (seen.has(rel) || !/^[A-Za-z0-9._/-]+$/.test(rel) || !existsSync(md)) {
-        return;
-      }
-
-      const meta = (() => {
-        try {
-          return parseSkillMetadata(md, 'user');
-        } catch {
-          return null;
-        }
-      })();
-      if (!meta) {
-        return;
-      }
-
-      seen.add(rel);
-      skills.push({ rel, name: meta.name, description: meta.description });
-    };
-
-    for (const r of roots) {
-      const abs = resolve(dir, r);
-      if (!inside(dir, abs) || !existsSync(abs) || !statSync(abs).isDirectory()) {
-        continue;
-      }
-
-      if (existsSync(join(abs, 'SKILL.md'))) {
-        add(abs);
-      } else {
-        for (const e of readdirSync(abs, { withFileTypes: true })) {
-          if (e.isDirectory() && !e.name.startsWith('.')) {
-            add(join(abs, e.name));
-          }
-        }
-      }
-    }
-
-    // Connectors: .mcp.json, the manifest, or the marketplace entry.
-    const raw: Record<string, any> = {};
-    const take = (v: any) => {
-      const o = v && typeof v === 'object' ? (v.mcpServers && typeof v.mcpServers === 'object' ? v.mcpServers : v) : {};
-      for (const [k, c] of Object.entries(o)) {
-        if (c && typeof c === 'object' && ('command' in (c as any) || 'url' in (c as any))) {
-          raw[k] = c;
-        }
-      }
-    };
-
-    take(readOptionalJson(join(dir, '.mcp.json')));
-    for (const v of [manifest.mcpServers, entry?.mcpServers]) {
-      if (typeof v === 'string') {
-        const f = resolve(dir, v);
-        if (inside(dir, f)) {
-          take(readOptionalJson(f));
-        }
-      } else {
-        take(v);
-      }
-    }
-
-    const missing = new Set<string>();
-    const text = expand(JSON.stringify({ mcpServers: raw }), installRoot.replace(/\\/g, '\\\\'), missing);
-    const connectors = parseMcpConfig(text);
-    // Parts of Claude plugins Mempengy does not use yet, so nothing is silently dropped.
-    const count = (sub: string) => (existsSync(join(dir, sub)) ? readdirSync(join(dir, sub)).filter((f) => !f.startsWith('.')).length : 0);
-    const unsupported: string[] = [];
-    if (count('commands')) {
-      unsupported.push(copy.system.plugins.commands(count('commands')));
-    }
-
-    if (count('agents')) {
-      unsupported.push(copy.system.plugins.agents(count('agents')));
-    }
-
-    if (existsSync(join(dir, 'hooks')) || manifest.hooks || entry?.hooks) {
-      unsupported.push('hooks');
-    }
-
-    if (entry?.lspServers || manifest.lspServers) {
-      unsupported.push(copy.system.plugins.languageServers);
-    }
-
-    return { skills, connectors, missing: [...missing], unsupported, manifest };
-  }
-
-  private fingerprint(skills: { name: string }[], connectors: Record<string, McpServerConfig>, version?: string) {
-    return createHash('sha256')
-      .update(JSON.stringify({ v: version, s: skills.map((s) => s.name).sort(), c: connectors }))
-      .digest('hex')
-      .slice(0, 16);
-  }
-
   async inspect(key: string): Promise<PluginPreview> {
     this.sweep();
     const old = this.staged.get(key);
@@ -442,57 +180,36 @@ export class PluginManager {
       rmSync(join(old.dir, '..'), { recursive: true, force: true });
     }
 
-    const st = await this.stage(key);
+    const stagedFiles = await this.stage(key);
     try {
-      const rec = this.state.installed.find((i) => i.key === key);
-      const folder = this.folderOf(key);
-      const c = this.contents(st.dir, st.entry, join(this.installedDir, folder));
-      const manifest = c.manifest;
-      const warnings: string[] = [];
-      if (c.missing.length) {
-        warnings.push(copy.system.plugins.needsEnv(c.missing.map((m) => `$${m}`).join(', ')));
-      }
-
-      if (!c.skills.length && !Object.keys(c.connectors).length) {
-        warnings.push(copy.system.plugins.nothingWorks);
-      }
-
-      const preview: PluginPreview = {
-        key,
-        name: st.entry.name,
-        displayName: typeof st.entry.displayName === 'string' ? st.entry.displayName : undefined,
-        description: String(st.entry.description ?? manifest.description ?? ''),
-        version: String(st.entry.version ?? manifest.version ?? '') || undefined,
-        author: authorOf(st.entry.author) ?? authorOf(manifest.author),
-        homepage: typeof st.entry.homepage === 'string' && /^https?:\/\//.test(st.entry.homepage) ? st.entry.homepage : undefined,
-        installedVersion: rec?.version,
-        skills: c.skills.map((s) => ({ name: s.name, description: s.description })),
-        connectors: Object.entries(c.connectors).map(([name, cfg]) => ({
-          name,
-          kind: 'url' in cfg ? ('url' as const) : ('command' as const),
-          target: 'url' in cfg ? cfg.url : [cfg.command, ...(cfg.args ?? [])].join(' ')
-        })),
-        unsupported: c.unsupported,
-        warnings,
-        fingerprint: this.fingerprint(c.skills, c.connectors, String(st.entry.version ?? manifest.version ?? ''))
-      };
-      this.staged.set(key, { dir: st.dir, preview, at: Date.now(), sha: st.sha });
+      const record = this.state.installed.find((i) => i.key === key);
+      const contents = pluginContents(stagedFiles.dir, stagedFiles.entry, join(this.installedDir, this.folderOf(key)));
+      const preview = previewOf(key, stagedFiles.entry, contents, record?.version);
+      this.staged.set(key, { dir: stagedFiles.dir, preview, at: Date.now(), sha: stagedFiles.sha });
 
       return preview;
     } catch (e) {
-      st.cleanup();
+      stagedFiles.cleanup();
       throw e;
     }
   }
 
+  private stage(key: string) {
+    const [pluginName, marketplaceName] = key.split('@');
+    const marketplace = this.state.marketplaces.find((candidate) => candidate.name === marketplaceName);
+    const entry = marketplace && this.entries(marketplaceName).find((e) => e.name === pluginName);
+
+    return stagePlugin(this.net, marketplace, entry, join(this.mpDir, marketplaceName ?? '', 'repo'));
+  }
+
   /** Install exactly what `inspect` showed: if the files changed in between, the user must look again. */
   async install(key: string, fingerprint: string): Promise<PluginsState> {
-    const s = this.staged.get(key);
-    if (!s) {
+    const staged = this.staged.get(key);
+    if (!staged) {
       throw new Error(copy.system.plugins.reviewAgain);
     }
 
-    if (s.preview.fingerprint !== fingerprint) {
+    if (staged.preview.fingerprint !== fingerprint) {
       throw new Error(copy.system.plugins.changed);
     }
 
@@ -500,7 +217,7 @@ export class PluginManager {
     const to = join(this.installedDir, folder);
     const next = `${to}.new`;
     rmSync(next, { recursive: true, force: true });
-    cpSync(s.dir, next, { recursive: true, dereference: false });
+    cpSync(staged.dir, next, { recursive: true, dereference: false });
     const sz = measure(next);
     if (sz.bytes > MAX_PLUGIN || sz.files > MAX_FILES) {
       rmSync(next, { recursive: true, force: true });
@@ -517,14 +234,14 @@ export class PluginManager {
       name,
       marketplace,
       folder,
-      version: s.preview.version,
-      sha: s.sha,
+      version: staged.preview.version,
+      sha: staged.sha,
       enabled: prev?.enabled ?? true,
       installedAt: prev?.installedAt ?? Date.now(),
-      description: s.preview.description,
-      author: s.preview.author,
-      displayName: s.preview.displayName,
-      skills: this.contents(to, entry, to).skills.map((x) => x.rel)
+      description: staged.preview.description,
+      author: staged.preview.author,
+      displayName: staged.preview.displayName,
+      skills: pluginContents(to, entry, to).skills.map((skill) => skill.rel)
     };
     this.state.installed = [...this.state.installed.filter((i) => i.key !== key), rec];
     this.save();
@@ -535,35 +252,35 @@ export class PluginManager {
   }
 
   discard(key: string) {
-    const s = this.staged.get(key);
-    if (s) {
-      rmSync(join(s.dir, '..'), { recursive: true, force: true });
+    const staged = this.staged.get(key);
+    if (staged) {
+      rmSync(join(staged.dir, '..'), { recursive: true, force: true });
     }
 
     this.staged.delete(key);
   }
 
   private sweep() {
-    for (const [k, s] of this.staged) {
-      if (Date.now() - s.at > 15 * 60_000) {
-        this.discard(k);
+    for (const [stagedKey, staged] of this.staged) {
+      if (Date.now() - staged.at > 15 * 60_000) {
+        this.discard(stagedKey);
       }
     }
   }
 
   dispose() {
-    for (const k of [...this.staged.keys()]) {
-      this.discard(k);
+    for (const stagedKey of [...this.staged.keys()]) {
+      this.discard(stagedKey);
     }
   }
 
   toggle(key: string, enabled: boolean): PluginsState {
-    const r = this.state.installed.find((i) => i.key === key);
-    if (!r) {
+    const record = this.state.installed.find((i) => i.key === key);
+    if (!record) {
       throw new Error(copy.system.plugins.notInstalled);
     }
 
-    r.enabled = enabled;
+    record.enabled = enabled;
     this.save();
     this.changed.emit();
 
@@ -571,9 +288,9 @@ export class PluginManager {
   }
 
   uninstall(key: string): PluginsState {
-    const r = this.state.installed.find((i) => i.key === key);
-    if (r) {
-      rmSync(join(this.installedDir, r.folder), { recursive: true, force: true });
+    const record = this.state.installed.find((i) => i.key === key);
+    if (record) {
+      rmSync(join(this.installedDir, record.folder), { recursive: true, force: true });
     }
 
     this.state.installed = this.state.installed.filter((i) => i.key !== key);
@@ -584,68 +301,36 @@ export class PluginManager {
   }
 
   private folderOf(key: string) {
-    const [p, m] = key.split('@');
-    if (!NAME.test(p) || !NAME.test(m)) {
+    const [pluginName, marketplaceName] = key.split('@');
+    if (!NAME.test(pluginName) || !NAME.test(marketplaceName)) {
       throw new Error(copy.system.plugins.badName);
     }
 
-    return `${m}__${p}`;
+    return `${marketplaceName}__${pluginName}`;
   }
 
   // ---------- what enabled plugins give the agent ----------
-  private connectorsOf(r: InstalledRecord): Record<string, McpServerConfig> {
-    const dir = join(this.installedDir, r.folder);
+  private connectorsOf(record: InstalledRecord): Record<string, McpServerConfig> {
+    const dir = join(this.installedDir, record.folder);
     if (!existsSync(dir)) {
       return {};
     }
 
-    const entry = this.entries(r.marketplace).find((e) => e.name === r.name);
+    const entry = this.entries(record.marketplace).find((e) => e.name === record.name);
 
-    return this.contents(dir, entry, dir).connectors;
+    return pluginContents(dir, entry, dir).connectors;
   }
 
   /** Connectors of enabled plugins, named `<plugin>` or `<plugin>-<server>`, with the plugin that owns each. */
   connectors(): Record<string, McpServerConfig & { plugin: string }> {
-    const out: Record<string, McpServerConfig & { plugin: string }> = {};
-    for (const r of this.state.installed.filter((i) => i.enabled)) {
-      for (const [server, cfg] of Object.entries(this.connectorsOf(r))) {
-        let n = (server === r.name ? r.name : `${r.name}-${server}`).replace(/[^A-Za-z0-9_-]/g, '-').slice(0, 32);
-        for (let i = 2; out[n]; i++) {
-          n = `${n.slice(0, 29)}-${i}`;
-        }
-
-        out[n] = { ...cfg, plugin: r.displayName ?? r.name };
-      }
-    }
-
-    return out;
+    return namedConnectors(
+      this.state.installed.filter((i) => i.enabled),
+      (record) => this.connectorsOf(record)
+    );
   }
 
   skillItems(): PluginSkill[] {
-    const out: PluginSkill[] = [];
-    for (const r of this.state.installed) {
-      const base = join(this.installedDir, r.folder);
-      for (const rel of r.skills) {
-        const abs = join(base, rel);
-        const file = join(abs, 'SKILL.md');
-        if (!inside(base, abs) || !existsSync(file)) {
-          continue;
-        }
-
-        const meta = (() => {
-          try {
-            return parseSkillMetadata(file, 'user');
-          } catch {
-            return null;
-          }
-        })();
-        if (meta) {
-          out.push({ folder: r.folder, plugin: r.displayName ?? r.name, dir: basename(rel), rel, file, name: meta.name, description: meta.description });
-        }
-      }
-    }
-
-    return out;
+    return this.state.installed.flatMap((record) => installedSkills(this.installedDir, record));
   }
 
   isEnabled(folder: string) {

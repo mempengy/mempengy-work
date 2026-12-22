@@ -13,7 +13,7 @@ import { memberIdOf } from '../../shared/actor';
 export const docList = signal<ArtifactSummary[]>([]);
 
 /** The active chat's documents, newest first. */
-export const sortedDocList = computed(() => [...docList.value].sort((a, b) => b.updatedAt - a.updatedAt));
+export const sortedDocList = computed(() => [...docList.value].sort((left, right) => right.updatedAt - left.updatedAt));
 
 let seen = new Map<number, number>(); // doc id -> updatedAt at the last look, to spot agent changes
 let seenFor: string | null = null;
@@ -21,7 +21,7 @@ let seenFor: string | null = null;
 /** The editor's own saves are not agent changes: call this after saving so they are not mistaken for one. */
 export function markSeen(list: ArtifactSummary[]) {
   docList.value = list;
-  seen = new Map(list.map((d) => [d.id, d.updatedAt]));
+  seen = new Map(list.map((doc) => [doc.id, doc.updatedAt]));
 }
 
 /**
@@ -53,10 +53,10 @@ export function useDocSync() {
       const prev = switched ? new Map<number, number>() : seen;
       seenFor = id;
       markSeen(list);
-      pruneTabs(id, new Set(list.map((d) => d.id)));
+      pruneTabs(id, new Set(list.map((doc) => doc.id)));
       if (switched) {
         if (!hasLayout(id) && list.length) {
-          const newest = [...list].sort((a, b) => b.updatedAt - a.updatedAt)[0];
+          const newest = [...list].sort((left, right) => right.updatedAt - left.updatedAt)[0];
           openTab(id, { kind: newest.kind, id: newest.id });
         }
 
@@ -64,8 +64,8 @@ export function useDocSync() {
       }
 
       const changed = list
-        .filter((d) => (!prev.has(d.id) || d.updatedAt > prev.get(d.id)!) && !(d.actor && memberIdOf(d.actor)))
-        .sort((a, b) => b.updatedAt - a.updatedAt)[0];
+        .filter((doc) => (!prev.has(doc.id) || doc.updatedAt > prev.get(doc.id)!) && !(doc.actor && memberIdOf(doc.actor)))
+        .sort((left, right) => right.updatedAt - left.updatedAt)[0];
       // While a huddle runs, nobody's documents open on their own, the moderator's included: its work is in the work logs and the Artifacts list.
       const inHuddle = !!huddle.value && huddle.value.status !== 'ended';
       if (changed && !inHuddle) {

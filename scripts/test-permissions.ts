@@ -1,7 +1,7 @@
 import { interruptFor } from '../src/main/agent/permissions';
 
 let bad = 0;
-const ok = (c: boolean, m: string) => (c ? console.log('ok  ', m) : (bad++, console.log('FAIL', m)));
+const ok = (isPassing: boolean, label: string) => (isPassing ? console.log('ok  ', label) : (bad++, console.log('FAIL', label)));
 ok(
   Object.keys(interruptFor('ask')).sort().join() ===
     'bash,bash_start,edit_file,git_add,git_commit,git_switch,memory_save,multi_edit,propose_instructions,run_checks,spawn_worker,worker_discard,worker_merge,write_docx,write_file,write_xlsx',

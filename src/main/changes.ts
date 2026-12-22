@@ -13,8 +13,8 @@ export class Changed {
   }
 
   emit() {
-    for (const l of [...this.listeners]) {
-      l();
+    for (const listener of [...this.listeners]) {
+      listener();
     }
   }
 }

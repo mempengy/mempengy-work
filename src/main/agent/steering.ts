@@ -29,12 +29,12 @@ export function steering() {
       }
 
       // Written to the stream, so the transcript gets each message after the tool results that came before it.
-      for (const m of waiting) {
-        writer({ steered: m.record });
+      for (const message of waiting) {
+        writer({ steered: message.record });
       }
 
       // Marked, so it does not count as the start of a new run.
-      return { messages: waiting.map((m) => new HumanMessage({ content: m.content as never, additional_kwargs: { steered: true } })) };
+      return { messages: waiting.map((message) => new HumanMessage({ content: message.content as never, additional_kwargs: { steered: true } })) };
     }
   });
 }

@@ -66,7 +66,7 @@ export class ShownStore {
 
   /** Copies the files in. `files` are [real path, name to serve it under]; the names have been checked to stay below the root. */
   add(threadId: string, shown: Omit<Shown, 'id'>, files: [string, string][]): Shown {
-    const size = files.reduce((n, [from]) => n + statSync(from).size, 0);
+    const size = files.reduce((total, [from]) => total + statSync(from).size, 0);
     if (size > MAX_SHOWN_BYTES) {
       throw new Error(`These files are ${Math.ceil(size / 1024 / 1024)} MB together; the limit is ${MAX_SHOWN_BYTES / 1024 / 1024} MB.`);
     }
@@ -101,9 +101,9 @@ export class ShownStore {
     let id = '';
     let name = '';
     try {
-      const u = new URL(url);
-      id = u.hostname;
-      name = decodeURIComponent(u.pathname.slice(1));
+      const parsed = new URL(url);
+      id = parsed.hostname;
+      name = decodeURIComponent(parsed.pathname.slice(1));
     } catch {
       return new Response('Bad request', { status: 400 });
     }

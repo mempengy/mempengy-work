@@ -98,5 +98,7 @@ export async function iconData(name: string, color: string, px = 192): Promise<s
   const canvas = createCanvas(px, px);
   canvas.getContext('2d').drawImage(await loadImage(Buffer.from(svg)), 0, 0, px, px);
 
-  return `image/png;base64,${(await canvas.encode('png')).toString('base64')}`;
+  const png = await canvas.encode('png');
+
+  return `image/png;base64,${png.toString('base64')}`;
 }

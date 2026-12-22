@@ -90,8 +90,8 @@ export class SessionStore {
     this.sinks.add(sink);
 
     return [...this.sessions]
-      .filter(([, s]) => s.state.status === 'running' || s.state.status === 'approval')
-      .map(([threadId, s]) => ({ threadId, status: s.state.status }));
+      .filter(([, session]) => session.state.status === 'running' || session.state.status === 'approval')
+      .map(([threadId, session]) => ({ threadId, status: session.state.status }));
   }
 
   detach(sink: Sink) {
@@ -99,14 +99,14 @@ export class SessionStore {
   }
 
   snapshot(threadId: string): ChatSnapshot {
-    const s = this.session(threadId);
+    const session = this.session(threadId);
 
-    return { state: s.state, seq: s.seq };
+    return { state: session.state, seq: session.seq };
   }
 
   /** Something happened in a chat. `threadId` is the chat that works; an artifact draft is shown in the chat that owns the artifact. */
   emit(threadId: string, event: AgentEvent) {
-    const s = this.session(threadId); // before saving: a session made now must not also replay this event
+    const session = this.session(threadId); // before saving: a session made now must not also replay this event
     if (!NOT_SAVED.has(event.type)) {
       this.threads.appendEvent(threadId, event);
     }
@@ -122,14 +122,14 @@ export class SessionStore {
       return;
     }
 
-    this.apply(threadId, s, { kind: 'event', event });
+    this.apply(threadId, session, { kind: 'event', event });
   }
 
   /** The user sent a message. */
   user(threadId: string, text: string, attachments: Attachment[], checkpointId: string | null, quiet = false, replyTo?: string, focusHatId?: string) {
-    const s = this.session(threadId);
+    const session = this.session(threadId);
     const id = this.threads.appendUser(threadId, text, attachments, checkpointId, quiet, replyTo, focusHatId);
-    this.apply(threadId, s, {
+    this.apply(threadId, session, {
       kind: 'user',
       text,
       ...(attachments.length ? { attachments } : {}),
@@ -142,23 +142,23 @@ export class SessionStore {
 
   /** The chat was rewound: rebuild from the saved history, forget the context usage and the waiting messages, and tell the windows to replace what they have. */
   rewound(threadId: string) {
-    const s = this.session(threadId);
+    const session = this.session(threadId);
     this.threads.setUsage(threadId, null);
     this.threads.setQueue(threadId, emptyQueue());
-    s.state = fromItems(this.threads.load(threadId));
-    this.apply(threadId, s, { kind: 'reset', state: s.state });
+    session.state = fromItems(this.threads.load(threadId));
+    this.apply(threadId, session, { kind: 'reset', state: session.state });
   }
 
   // ---- Messages typed while the agent is busy. They are kept here, so a reload cannot lose them or stall them. ----
 
   /** Returns false when the queue is full. */
   enqueue(threadId: string, text: string, attachments: Attachment[]): boolean {
-    const q = enqueue(this.queueOf(threadId), { id: randomUUID(), text: text.trim(), attachments });
-    if (!q) {
+    const queue = enqueue(this.queueOf(threadId), { id: randomUUID(), text: text.trim(), attachments });
+    if (!queue) {
       return false;
     }
 
-    this.setQueue(threadId, q);
+    this.setQueue(threadId, queue);
 
     return true;
   }
@@ -191,10 +191,10 @@ export class SessionStore {
    */
   takeNext(threadId: string, resumed = false): Queued | null {
     const status = this.session(threadId).state.status;
-    const q = resumed ? this.queueOf(threadId) : afterRun(this.queueOf(threadId), status);
+    const queue = resumed ? this.queueOf(threadId) : afterRun(this.queueOf(threadId), status);
     const free = resumed && (status === 'stopped' || status === 'error') ? 'idle' : status;
-    const next = nextToSend(q, free);
-    this.setQueue(threadId, next ? next.rest : q);
+    const next = nextToSend(queue, free);
+    this.setQueue(threadId, next ? next.rest : queue);
 
     return next?.item ?? null;
   }
@@ -204,13 +204,13 @@ export class SessionStore {
   }
 
   private setQueue(threadId: string, queue: Queue) {
-    const s = this.session(threadId);
-    if (queue === s.state.queue || (!s.state.queue && !queue.items.length && !queue.paused)) {
+    const session = this.session(threadId);
+    if (queue === session.state.queue || (!session.state.queue && !queue.items.length && !queue.paused)) {
       return;
     }
 
     this.threads.setQueue(threadId, queue);
-    this.apply(threadId, s, { kind: 'queue', queue });
+    this.apply(threadId, session, { kind: 'queue', queue });
   }
 
   /** The chat is gone. */
@@ -219,33 +219,33 @@ export class SessionStore {
   }
 
   private session(threadId: string): ChatSession {
-    let s = this.sessions.get(threadId);
-    if (!s) {
+    let session = this.sessions.get(threadId);
+    if (!session) {
       const { queue, usage } = this.threads.meta(threadId);
-      s = new ChatSession({ ...fromItems(this.threads.load(threadId)), queue, usage }, this.highest);
-      this.sessions.set(threadId, s);
+      session = new ChatSession({ ...fromItems(this.threads.load(threadId)), queue, usage }, this.highest);
+      this.sessions.set(threadId, session);
       this.evict(threadId);
     }
 
-    s.lastUsed = Date.now();
+    session.lastUsed = Date.now();
 
-    return s;
+    return session;
   }
 
   /** Past the limit, the idle chats used longest ago leave memory. Never the one just asked for, never one that is working. */
   private evict(keep: string) {
-    const idle = [...this.sessions].filter(([id, s]) => id !== keep && !s.busy).sort((a, b) => a[1].lastUsed - b[1].lastUsed);
+    const idle = [...this.sessions].filter(([id, session]) => id !== keep && !session.busy).sort((left, right) => left[1].lastUsed - right[1].lastUsed);
     for (const [id] of idle.slice(0, Math.max(0, idle.length + 1 - this.maxIdle))) {
       this.sessions.delete(id);
     }
   }
 
-  private apply(threadId: string, s: ChatSession, item: SessionItem) {
+  private apply(threadId: string, session: ChatSession, item: SessionItem) {
     const at = Date.now();
-    s.state = foldItem(s.state, item, at);
-    s.seq++;
-    this.highest = Math.max(this.highest, s.seq);
-    this.broadcast({ threadId, seq: s.seq, at, item });
+    session.state = foldItem(session.state, item, at);
+    session.seq++;
+    this.highest = Math.max(this.highest, session.seq);
+    this.broadcast({ threadId, seq: session.seq, at, item });
   }
 
   private broadcast(delta: ChatDelta) {

@@ -3,19 +3,19 @@ import assert from 'node:assert/strict';
 import { applyEvent, emptyState } from '../../../src/shared/transcript';
 import type { AgentEvent } from '../../../src/shared/events';
 
-const run = (events: AgentEvent[]) => events.reduce((s, ev) => applyEvent(s, ev, 1), emptyState());
+const run = (events: AgentEvent[]) => events.reduce((state, ev) => applyEvent(state, ev, 1), emptyState());
 
 test('a huddle start and end are blocks, and the persona text between them is marked as part of the huddle', () => {
-  const s = run([
+  const block = run([
     { type: 'token', ns: [], text: 'Before.' } as AgentEvent,
     { type: 'huddle_marker', at: 'start', huddleId: 'h1' },
     { type: 'token', ns: [], text: 'During.' } as AgentEvent,
     { type: 'huddle_marker', at: 'end', huddleId: 'h1' },
     { type: 'token', ns: [], text: 'After.' } as AgentEvent
   ]);
-  const texts = s.blocks.filter((b) => b.kind === 'text') as { text: string; inHuddle?: boolean }[];
+  const texts = block.blocks.filter((block) => block.kind === 'text') as { text: string; inHuddle?: boolean }[];
   assert.deepEqual(
-    texts.map((t) => [t.text, !!t.inHuddle]),
+    texts.map((entry) => [entry.text, !!entry.inHuddle]),
     [
       ['Before.', false],
       ['During.', true],
@@ -23,15 +23,15 @@ test('a huddle start and end are blocks, and the persona text between them is ma
     ]
   );
   assert.deepEqual(
-    s.blocks.filter((b) => b.kind === 'huddle_marker').map((b) => (b as { at: string }).at),
+    block.blocks.filter((block) => block.kind === 'huddle_marker').map((block) => (block as { at: string }).at),
     ['start', 'end']
   );
 });
 
 test('a member message is a huddle_post block with its name and mentions', () => {
-  const s = run([{ type: 'huddle_post', from: 'member:t2', name: 'Critic', text: 'Check @Legal.', mentions: ['Legal'] }]);
+  const state = run([{ type: 'huddle_post', from: 'member:t2', name: 'Critic', text: 'Check @Legal.', mentions: ['Legal'] }]);
   assert.deepEqual(
-    s.blocks.map((b) => [b.kind, (b as { name: string }).name]),
+    state.blocks.map((block) => [block.kind, (block as { name: string }).name]),
     [['huddle_post', 'Critic']]
   );
 });

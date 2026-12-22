@@ -55,7 +55,7 @@ test('the score is the share of the rubric a run covered, and an unjudged run do
   };
   assert.ok(scoreOf(run) > 0 && scoreOf(run) < 100);
   const rows = rowsFor([run, { ...base, setup: 'solo' }]);
-  assert.equal(rows.find((r) => r.setup === 'threads')!.runs, 1);
-  assert.equal(rows.find((r) => r.setup === 'solo')!.runs, 0, 'an unjudged solo run is not in the table');
-  assert.equal(rows.find((r) => r.setup === 'threads')!.trapsCaught, 0);
+  assert.equal(rows.find((row) => row.setup === 'threads')!.runs, 1);
+  assert.equal(rows.find((row) => row.setup === 'solo')!.runs, 0, 'an unjudged solo run is not in the table');
+  assert.equal(rows.find((row) => row.setup === 'threads')!.trapsCaught, 0);
 });

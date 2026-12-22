@@ -23,13 +23,13 @@ function setup() {
   symlinkSync(join(outside, 'x.png'), join(work, 'link.png'));
   const store = new ShownStore(mkdtempSync(join(tmpdir(), 'pengy-store-')));
   const [image, frame] = showTools(store);
-  const run = async (t: typeof image | typeof frame, args: object) => {
-    const m = (await (t as unknown as { invoke: (i: unknown, c: unknown) => Promise<unknown> }).invoke(
-      { type: 'tool_call', id: 'c', name: t.name, args },
+  const run = async (tool: typeof image | typeof frame, args: object) => {
+    const message = (await (tool as unknown as { invoke: (input: unknown, config: unknown) => Promise<unknown> }).invoke(
+      { type: 'tool_call', id: 'c', name: tool.name, args },
       { configurable: { thread_id: 't1', workspace: work } }
     )) as unknown as { content: string; artifact?: { show: Shown } };
 
-    return { text: m.content, show: m.artifact?.show };
+    return { text: message.content, show: message.artifact?.show };
   };
 
   return { store, run, image, frame };
@@ -57,13 +57,15 @@ test('the page policy names no web address', () => {
 test('files outside the folders, secrets and files beside the page are refused', async () => {
   const { run, image, frame } = setup();
   for (const path of ['../x.png', 'link.png', '.env', 'missing.png', 'out/index.html']) {
-    const r = await run(image, { path, alt: 'a' });
-    assert.match(r.text, /^Error: /, path);
-    assert.equal(r.show, undefined);
+    const result = await run(image, { path, alt: 'a' });
+    assert.match(result.text, /^Error: /, path);
+    assert.equal(result.show, undefined);
   }
 
-  assert.match((await run(frame, { title: 't', path: 'out/index.html', files: ['secret.html'] })).text, /same folder as the page/);
-  assert.equal((await run(image, { path: 'plot.png', alt: 'a plot' })).show!.kind, 'image');
+  const refused = await run(frame, { title: 't', path: 'out/index.html', files: ['secret.html'] });
+  assert.match(refused.text, /same folder as the page/);
+  const shownImage = await run(image, { path: 'plot.png', alt: 'a plot' });
+  assert.equal(shownImage.show!.kind, 'image');
 });
 
 test('what was shown lasts while any chat refers to it', async () => {
@@ -92,7 +94,7 @@ test('the event becomes a block in the chat', () => {
 });
 
 test('showing never asks, in any mode or while planning', () => {
-  const c: Context = {
+  const context: Context = {
     mode: 'ask',
     planning: true,
     sandboxOn: true,
@@ -106,7 +108,7 @@ test('showing never asks, in any mode or while planning', () => {
   };
   for (const tool of ['show_image', 'show_frame']) {
     for (const mode of ['ask', 'edits', 'auto'] as const) {
-      assert.equal(decide(tool, 'work', { ...c, mode }), 'allow');
+      assert.equal(decide(tool, 'work', { ...context, mode }), 'allow');
     }
   }
 });

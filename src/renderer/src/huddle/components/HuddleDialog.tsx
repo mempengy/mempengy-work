@@ -14,7 +14,7 @@ import { Checkbox } from '../../components/ui/checkbox';
 import { MemberAvatar } from './MemberAvatar';
 import { copy } from '../../../../themes/active';
 
-const budgetLabel = (n: number) => (n >= 1_000_000 ? `${+(n / 1_000_000).toFixed(1)}M` : `${Math.round(n / 1000)}k`);
+const budgetLabel = (tokens: number) => (tokens >= 1_000_000 ? `${+(tokens / 1_000_000).toFixed(1)}M` : `${Math.round(tokens / 1000)}k`);
 
 export interface HuddleDialogStart {
   goal?: string;
@@ -23,28 +23,92 @@ export interface HuddleDialogStart {
   draft?: boolean;
 }
 
-/**
- * Starts a huddle in a chat, or adds experts to the running one. Each card is one expert; the footer says what it will cost.
- * `start` is set when the approval card asks to change the hats (the dialog opens with those ticked and the goal filled in), or
- * when the new-chat page opens it (`draft`). A saved team fills the picks in one click; the picks can be saved as a new team.
- */
-export function HuddleDialog({ open, threadId, start, onClose }: { open: boolean; threadId: string | null; start?: HuddleDialogStart; onClose: () => void }) {
-  const [hats, setHats] = useState<Hat[]>(PRESET_HATS);
-  const [teams, setTeams] = useState<HuddleTeam[]>([]);
-  const [goal, setGoal] = useState('');
-  const [picked, setPicked] = useState<string[]>([]);
-  const [teamName, setTeamName] = useState('');
-  const [busy, setBusy] = useState(false);
-  const draft = !!start?.draft;
-  const current = !draft && huddle.value && huddle.value.status !== 'ended' ? huddle.value : null;
-  const present = new Set((current?.members ?? []).filter((m) => m.status !== 'removed').map((m) => m.hatId));
+/** Sends what the dialog is for. False when the new chat could not be made, so the dialog stays open. */
+async function sendHuddle({ current, draft, threadId, goal, adding, picked }: Submission): Promise<boolean> {
+  if (current) {
+    for (const id of adding) {
+      await api.huddle.add(threadId!, id);
+    }
+  } else if (draft) {
+    // The chat is made first; the huddle and its goal follow in that chat.
+    const thread = await materializeDraftThread();
+    if (!thread) {
+      return false;
+    }
 
+    await api.huddle.start(thread.id, goal, picked);
+    await selectThread(thread.id);
+    await sendThreadMessage(thread.id, goal);
+  } else {
+    await api.huddle.start(threadId!, goal, picked);
+  }
+
+  return true;
+}
+
+interface Submission {
+  current: boolean;
+  draft: boolean;
+  threadId: string | null;
+  goal: string;
+  adding: string[];
+  picked: string[];
+}
+
+/** The saved teams, and saving and deleting one. */
+function useTeams() {
+  const [teams, setTeams] = useState<HuddleTeam[]>([]);
   // A reply that is not a list leaves the dialog as it was, so a missing channel cannot break the render.
   const loadTeams = () =>
     void api.teams.list().then(
       (list) => setTeams(Array.isArray(list) ? list : []),
       () => setTeams([])
     );
+  const saveTeam = async (name: string, hatIds: string[], onSaved: () => void) => {
+    if (!name.trim() || !hatIds.length) {
+      return;
+    }
+
+    try {
+      const team = await api.teams.save({ name: name.trim(), hatIds });
+      onSaved();
+      loadTeams();
+      notice.value = copy.huddle.dialog.savedTeam(team.name);
+    } catch (e) {
+      notice.value = ipcErrorMessage(e);
+    }
+  };
+
+  const removeTeam = async (id: string) => {
+    try {
+      await api.teams.remove(id);
+      loadTeams();
+    } catch (e) {
+      notice.value = ipcErrorMessage(e);
+    }
+  };
+
+  return { teams, loadTeams, saveTeam, removeTeam };
+}
+
+/** The huddle that experts would be added to, with the ones already in it. None when the dialog starts a new one. */
+function runningHuddle(draft: boolean) {
+  const current = !draft && huddle.value && huddle.value.status !== 'ended' ? huddle.value : null;
+  const present = new Set((current?.members ?? []).filter((member) => member.status !== 'removed').map((member) => member.hatId));
+
+  return { current, present };
+}
+
+/** A new huddle needs experts, a goal and a chat to run in. */
+const hasStartInput = (picked: string[], goal: string, hasChat: boolean) => picked.length > 0 && goal.trim().length > 0 && hasChat;
+
+/** What the user has typed and ticked, reset each time the dialog opens. */
+function useDialogForm(open: boolean, threadId: string | null, start: HuddleDialogStart | undefined) {
+  const [hats, setHats] = useState<Hat[]>(PRESET_HATS);
+  const { teams, loadTeams, saveTeam, removeTeam } = useTeams();
+  const [goal, setGoal] = useState('');
+  const [picked, setPicked] = useState<string[]>([]);
+  const [teamName, setTeamName] = useState('');
   useEffect(() => {
     if (!open) {
       return;
@@ -62,35 +126,43 @@ export function HuddleDialog({ open, threadId, start, onClose }: { open: boolean
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+  return {
+    hats,
+    teams,
+    goal,
+    setGoal,
+    picked,
+    setPicked,
+    teamName,
+    setTeamName,
+    saveTeam: () => saveTeam(teamName, picked, () => setTeamName('')),
+    removeTeam
+  };
+}
+
+/** What the footer says: how many experts, what it costs and where the budget stops it. */
+function costLine(total: number): string {
+  const budget = settings.value?.huddleBudget;
+  const limit = budget === 0 ? copy.huddle.dialog.noLimit : copy.huddle.dialog.stopsAt(budgetLabel(budget ?? DEFAULT_BUDGET_TOKENS));
+
+  return copy.huddle.dialog.summary(total, total + 1, limit);
+}
+
+/**
+ * Starts a huddle in a chat, or adds experts to the running one. Each card is one expert; the footer says what it will cost.
+ * `start` is set when the approval card asks to change the hats (the dialog opens with those ticked and the goal filled in), or
+ * when the new-chat page opens it (`draft`). A saved team fills the picks in one click; the picks can be saved as a new team.
+ */
+export function HuddleDialog({ open, threadId, start, onClose }: { open: boolean; threadId: string | null; start?: HuddleDialogStart; onClose: () => void }) {
+  const { hats, teams, goal, setGoal, picked, setPicked, teamName, setTeamName, saveTeam, removeTeam } = useDialogForm(open, threadId, start);
+  const [busy, setBusy] = useState(false);
+  const draft = !!start?.draft;
+  const { current, present } = runningHuddle(draft);
+
+  const toggle = (id: string) => setPicked((ids) => (ids.includes(id) ? ids.filter((other) => other !== id) : [...ids, id]));
   const adding = picked.filter((id) => !present.has(id));
   const total = current ? present.size + adding.length : picked.length;
-  const cost = total + 1;
-  const canStart = current ? adding.length > 0 : picked.length > 0 && goal.trim().length > 0 && (draft || !!threadId);
-
-  const saveTeam = async () => {
-    if (!teamName.trim() || !picked.length) {
-      return;
-    }
-
-    try {
-      const t = await api.teams.save({ name: teamName.trim(), hatIds: picked });
-      setTeamName('');
-      loadTeams();
-      notice.value = copy.huddle.dialog.savedTeam(t.name);
-    } catch (e) {
-      notice.value = ipcErrorMessage(e);
-    }
-  };
-
-  const removeTeam = async (id: string) => {
-    try {
-      await api.teams.remove(id);
-      loadTeams();
-    } catch (e) {
-      notice.value = ipcErrorMessage(e);
-    }
-  };
+  const canStart = current ? adding.length > 0 : hasStartInput(picked, goal, draft || !!threadId);
 
   const submit = async () => {
     if (!canStart || busy) {
@@ -99,25 +171,9 @@ export function HuddleDialog({ open, threadId, start, onClose }: { open: boolean
 
     setBusy(true);
     try {
-      if (current) {
-        for (const id of adding) {
-          await api.huddle.add(threadId!, id);
-        }
-      } else if (draft) {
-        // The chat is made first; the huddle and its goal follow in that chat.
-        const t = await materializeDraftThread();
-        if (!t) {
-          return;
-        }
-
-        await api.huddle.start(t.id, goal.trim(), picked);
-        await selectThread(t.id);
-        await sendThreadMessage(t.id, goal.trim());
-      } else {
-        await api.huddle.start(threadId!, goal.trim(), picked);
+      if (await sendHuddle({ current: !!current, draft, threadId, goal: goal.trim(), adding, picked })) {
+        onClose();
       }
-
-      onClose();
     } catch (e) {
       notice.value = ipcErrorMessage(e);
     } finally {
@@ -128,96 +184,27 @@ export function HuddleDialog({ open, threadId, start, onClose }: { open: boolean
   return (
     <Modal
       open={open}
-      onOpenChange={(o) => !o && onClose()}
+      onOpenChange={(isOpen) => !isOpen && onClose()}
       title={current ? copy.chat.huddle.addTo : copy.chat.huddle.start}
       description={copy.huddle.dialog.intro(personaName())}
     >
-      {!current && (
-        <label class="mt-3 block text-sm">
-          <span class="mb-1 block text-muted-foreground">{copy.huddle.dialog.goal}</span>
-          <Input value={goal} placeholder={copy.huddle.dialog.goalHint} onInput={(e) => setGoal((e.currentTarget as HTMLInputElement).value)} />
-        </label>
-      )}
-      {!current && teams.length > 0 && (
-        <div class="mt-3">
-          <div class="mb-1 text-xs text-muted-foreground">{copy.huddle.dialog.teams}</div>
-          <div class="flex flex-wrap gap-1.5">
-            {teams.map((t) => (
-              <span key={t.id} class="inline-flex items-center rounded-full border text-xs">
-                <button type="button" class="px-2.5 py-1 hover:bg-accent/60" onClick={() => setPicked(t.hatIds)}>
-                  {t.name}
-                </button>
-                <button
-                  type="button"
-                  aria-label={copy.huddle.dialog.deleteTeam(t.name)}
-                  class="px-1.5 py-1 text-muted-foreground hover:text-foreground"
-                  onClick={() => void removeTeam(t.id)}
-                >
-                  ×
-                </button>
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
+      {!current && <GoalField goal={goal} onGoal={setGoal} />}
+      {!current && teams.length > 0 && <TeamList teams={teams} onPick={setPicked} onRemove={(id) => void removeTeam(id)} />}
       <div class="mt-3 grid grid-cols-2 gap-2">
-        {hats.map((h) => {
-          const already = present.has(h.id);
-          const on = already || picked.includes(h.id);
-
-          return (
-            <button
-              key={h.id}
-              type="button"
-              disabled={already || (!on && total >= MAX_MEMBERS)}
-              onClick={() => toggle(h.id)}
-              aria-pressed={on}
-              class="flex items-start gap-2.5 rounded-lg border p-2.5 text-left transition-colors hover:bg-accent/60 disabled:opacity-60"
-              style={on ? { borderColor: colorOf(h.color) } : undefined}
-            >
-              <MemberAvatar initials={h.initials} color={colorOf(h.color)} size={28} avatar={h.avatar} />
-              <span class="min-w-0 flex-1">
-                <span class="block text-sm font-medium">
-                  {h.name}
-                  {already && <span class="ml-1 text-xs text-muted-foreground">{copy.huddle.dialog.inHuddle}</span>}
-                </span>
-                <span class="block truncate text-xs text-muted-foreground">{h.short}</span>
-              </span>
-              <Checkbox checked={on} disabled tabIndex={-1} aria-hidden />
-            </button>
-          );
-        })}
-      </div>
-      {!current && picked.length > 0 && (
-        <form
-          class="mt-3 flex items-center gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-
-            return void saveTeam();
-          }}
-        >
-          <Input
-            class="h-8 text-sm"
-            value={teamName}
-            placeholder={copy.huddle.dialog.saveAs}
-            onInput={(e) => setTeamName((e.currentTarget as HTMLInputElement).value)}
+        {hats.map((hat) => (
+          <HatOption
+            key={hat.id}
+            hat={hat}
+            isPresent={present.has(hat.id)}
+            isPicked={picked.includes(hat.id)}
+            isFull={total >= MAX_MEMBERS}
+            onToggle={() => toggle(hat.id)}
           />
-          <Button variant="ghost" size="sm" type="submit" disabled={!teamName.trim()}>
-            {copy.huddle.dialog.saveTeam}
-          </Button>
-        </form>
-      )}
+        ))}
+      </div>
+      {!current && picked.length > 0 && <SaveTeamForm name={teamName} onName={setTeamName} onSave={() => void saveTeam()} />}
       <div class="mt-4 flex items-center gap-2">
-        <span class="mr-auto text-xs text-muted-foreground">
-          {copy.huddle.dialog.summary(
-            total,
-            cost,
-            settings.value?.huddleBudget === 0
-              ? copy.huddle.dialog.noLimit
-              : copy.huddle.dialog.stopsAt(budgetLabel(settings.value?.huddleBudget ?? DEFAULT_BUDGET_TOKENS))
-          )}
-        </span>
+        <span class="mr-auto text-xs text-muted-foreground">{costLine(total)}</span>
         <Button variant="ghost" onClick={onClose}>
           {copy.common.cancel}
         </Button>
@@ -226,5 +213,83 @@ export function HuddleDialog({ open, threadId, start, onClose }: { open: boolean
         </Button>
       </div>
     </Modal>
+  );
+}
+
+function GoalField({ goal, onGoal }: { goal: string; onGoal: (goal: string) => void }) {
+  return (
+    <label class="mt-3 block text-sm">
+      <span class="mb-1 block text-muted-foreground">{copy.huddle.dialog.goal}</span>
+      <Input value={goal} placeholder={copy.huddle.dialog.goalHint} onInput={(e) => onGoal((e.currentTarget as HTMLInputElement).value)} />
+    </label>
+  );
+}
+
+function TeamList({ teams, onPick, onRemove }: { teams: HuddleTeam[]; onPick: (hatIds: string[]) => void; onRemove: (id: string) => void }) {
+  return (
+    <div class="mt-3">
+      <div class="mb-1 text-xs text-muted-foreground">{copy.huddle.dialog.teams}</div>
+      <div class="flex flex-wrap gap-1.5">
+        {teams.map((team) => (
+          <span key={team.id} class="inline-flex items-center rounded-full border text-xs">
+            <button type="button" class="px-2.5 py-1 hover:bg-accent/60" onClick={() => onPick(team.hatIds)}>
+              {team.name}
+            </button>
+            <button
+              type="button"
+              aria-label={copy.huddle.dialog.deleteTeam(team.name)}
+              class="px-1.5 py-1 text-muted-foreground hover:text-foreground"
+              onClick={() => onRemove(team.id)}
+            >
+              ×
+            </button>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** One expert's card. One already in the huddle shows ticked and cannot be unticked. */
+function HatOption({ hat, isPresent, isPicked, isFull, onToggle }: { hat: Hat; isPresent: boolean; isPicked: boolean; isFull: boolean; onToggle: () => void }) {
+  const on = isPresent || isPicked;
+
+  return (
+    <button
+      type="button"
+      disabled={isPresent || (!on && isFull)}
+      onClick={onToggle}
+      aria-pressed={on}
+      class="flex items-start gap-2.5 rounded-lg border p-2.5 text-left transition-colors hover:bg-accent/60 disabled:opacity-60"
+      style={on ? { borderColor: colorOf(hat.color) } : undefined}
+    >
+      <MemberAvatar initials={hat.initials} color={colorOf(hat.color)} size={28} avatar={hat.avatar} />
+      <span class="min-w-0 flex-1">
+        <span class="block text-sm font-medium">
+          {hat.name}
+          {isPresent && <span class="ml-1 text-xs text-muted-foreground">{copy.huddle.dialog.inHuddle}</span>}
+        </span>
+        <span class="block truncate text-xs text-muted-foreground">{hat.short}</span>
+      </span>
+      <Checkbox checked={on} disabled tabIndex={-1} aria-hidden />
+    </button>
+  );
+}
+
+function SaveTeamForm({ name, onName, onSave }: { name: string; onName: (name: string) => void; onSave: () => void }) {
+  return (
+    <form
+      class="mt-3 flex items-center gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+
+        return onSave();
+      }}
+    >
+      <Input class="h-8 text-sm" value={name} placeholder={copy.huddle.dialog.saveAs} onInput={(e) => onName((e.currentTarget as HTMLInputElement).value)} />
+      <Button variant="ghost" size="sm" type="submit" disabled={!name.trim()}>
+        {copy.huddle.dialog.saveTeam}
+      </Button>
+    </form>
   );
 }

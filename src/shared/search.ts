@@ -21,9 +21,9 @@ export function splitSnippet(snippet: string): { text: string; hit: boolean }[] 
 
 /** Does every word of the query start a word in the text? Case and accents ignored. */
 export function matchesWords(text: string, query: string): boolean {
-  const norm = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  const norm = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
   const words = norm(text).match(/[\p{L}\p{N}]+/gu) ?? [];
-  const q = norm(query).match(/[\p{L}\p{N}]+/gu) ?? [];
+  const terms = norm(query).match(/[\p{L}\p{N}]+/gu) ?? [];
 
-  return q.length > 0 && q.every((w) => words.some((x) => x.startsWith(w)));
+  return terms.length > 0 && terms.every((term) => words.some((word) => word.startsWith(term)));
 }

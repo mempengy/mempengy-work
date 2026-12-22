@@ -7,15 +7,15 @@ import { applyEdits, editTools } from '../../src/main/agent/tools/edit-tools';
 import { GuardedFilesystemBackend } from '../../src/main/agent/guarded-backend';
 import { inWorkspace } from '../../src/main/agent/workspace-path';
 
-const multi = editTools()[0] as unknown as { invoke: (i: unknown, c: unknown) => Promise<string> };
+const multi = editTools()[0] as unknown as { invoke: (input: unknown, config: unknown) => Promise<string> };
 const cfg = (workspace: string) => ({ configurable: { workspace } });
 
 test('edits apply in order, each to the result of the one before', () => {
-  const r = applyEdits('a b c', [
+  const result = applyEdits('a b c', [
     { old_string: 'a', new_string: 'x' },
     { old_string: 'x b', new_string: 'y' }
   ]);
-  assert.deepEqual(r, { text: 'y c', replaced: 2 });
+  assert.deepEqual(result, { text: 'y c', replaced: 2 });
 });
 
 test('a missing or ambiguous match fails the whole call and names the edit', () => {
@@ -89,7 +89,8 @@ test('a file the user changed after the agent read it is not overwritten', async
   assert.match(await multi.invoke({ path: '/f.ts', edits: [{ old_string: 'a = 1', new_string: 'a = 2' }] }, cfg(dir)), /changed since you last read it/);
   assert.equal(readFileSync(file, 'utf8'), 'let a = 1 // user note');
   await backend.read('/f.ts');
-  assert.equal((await backend.edit('/f.ts', 'a = 1', 'a = 2')).error, undefined);
+  const edit = await backend.edit('/f.ts', 'a = 1', 'a = 2');
+  assert.equal(edit.error, undefined);
   assert.equal(readFileSync(file, 'utf8'), 'let a = 2 // user note');
 });
 
@@ -99,8 +100,8 @@ test('duplicate match errors report the 1-based line numbers', async () => {
   writeFileSync(join(dir, 'd.ts'), 'dup()\nother()\ndup()\n');
   const backend = new GuardedFilesystemBackend({ rootDir: dir, virtualMode: true });
   await backend.read('/d.ts');
-  const res = await backend.edit('/d.ts', 'dup()', 'ok()');
-  assert.match(String(res.error), /at lines 1, 3/);
+  const response = await backend.edit('/d.ts', 'dup()', 'ok()');
+  assert.match(String(response.error), /at lines 1, 3/);
 });
 
 test('unpaged reads on large files are capped with an outline hint, while paged reads work', async () => {

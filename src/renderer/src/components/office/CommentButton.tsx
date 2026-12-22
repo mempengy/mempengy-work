@@ -22,7 +22,7 @@ export function CommentButton({ comment, label, current }: { comment: NonNullabl
   const [quote, setQuote] = useState('');
   const [text, setText] = useState('');
   const [ask, setAsk] = useState(true);
-  const has = comments.value.some((c) => c.parentId === null && !c.resolved && c.quote === quote);
+  const has = comments.value.some((comment) => comment.parentId === null && !comment.resolved && comment.quote === quote);
   useEffect(() => {
     if (open) {
       return;
@@ -30,38 +30,39 @@ export function CommentButton({ comment, label, current }: { comment: NonNullabl
 
     const read = () => setQuote(current());
     read();
-    const t = setInterval(read, 400);
+    const timer = setInterval(read, 400);
 
-    return () => clearInterval(t);
+    return () => clearInterval(timer);
+    // oxlint-disable-next-line react/exhaustive-deps -- `current` is a new function every render; the poll restarts only when the box opens or closes
   }, [open]);
   const submit = async () => {
     if (!quote || !text.trim()) {
       return;
     }
 
-    const c = await api.comments.add(comment.threadId, comment.docId, quote, text.trim());
+    const created = await api.comments.add(comment.threadId, comment.docId, quote, text.trim());
     await loadComments(comment.threadId, comment.docId);
     commentsOpen.value = true;
-    focusedComment.value = c.id;
+    focusedComment.value = created.id;
     setOpen(false);
     setText('');
     const busy = ['running', 'approval'].includes(stateOf(comment.threadId).status);
     if (ask && busy) {
       notice.value = copy.editor.comments.busy(personaName());
     } else if (ask) {
-      void sendMessage(copy.editor.comments.askOn(c.id, quote, c.body));
+      void sendMessage(copy.editor.comments.askOn(created.id, quote, created.body));
     }
   };
 
   return (
     <Popover
       open={open}
-      onOpenChange={(o) => {
-        if (o) {
+      onOpenChange={(isOpen) => {
+        if (isOpen) {
           setQuote(current());
         }
 
-        setOpen(o);
+        setOpen(isOpen);
       }}
     >
       <Tip label={label}>

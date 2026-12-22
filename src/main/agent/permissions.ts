@@ -46,28 +46,35 @@ export function shellNeedsApproval(sandbox: SandboxConfig, args: { network?: boo
   return false;
 }
 
+interface CallToReview {
+  mode: PermissionMode;
+  tool: string;
+  request: ShellRequest;
+  sandbox: SandboxConfig;
+}
+
+/** Whether the call asks for a network the sandbox does not give it, and nobody has said yes yet. */
+function needsNetworkOk({ request, sandbox }: CallToReview, threadId: string | undefined): boolean {
+  return !!request?.toolCall?.args?.network && !sandbox.network && callNeedsNetworkOk(threadId, request?.toolCall?.id);
+}
+
 /** The facts the policy needs about one call, read from its arguments and the chat's settings. */
-function contextOf(
-  mode: PermissionMode,
-  tool: string,
-  request: ShellRequest,
-  sandbox: SandboxConfig,
-  allowed: (threadId: string | undefined) => string[],
-  isPlanning?: (threadId: string) => boolean
-): Context {
+function contextOf(call: CallToReview, allowed: (threadId: string | undefined) => string[], isPlanning?: (threadId: string) => boolean): Context {
+  const { mode, tool, request, sandbox } = call;
   const args = request?.toolCall?.args ?? {};
   const threadId = threadOf(request);
+  const command = String(args.command ?? '');
 
   return {
     mode,
     planning: !!threadId && !!isPlanning?.(threadId),
     sandboxOn: sandbox.enabled,
-    network: !!args.network && !sandbox.network && callNeedsNetworkOk(threadId, request?.toolCall?.id),
+    network: needsNetworkOk(call, threadId),
     unsandboxed: !!args.unsandboxed,
     sensitivePath: sensitivePath(args.file_path ?? args.path),
-    readOnly: tool === 'bash' && readOnlyCommand(String(args.command ?? '')).ok,
+    readOnly: tool === 'bash' && readOnlyCommand(command).ok,
     allowlisted: commandAllowed(tool, args, allowed(threadId)),
-    destructive: categoryOf(tool) === 'command' && !!destructiveCommand(String(args.command ?? '')),
+    destructive: categoryOf(tool) === 'command' && !!destructiveCommand(command),
     appGranted: granted(threadId, tool === 'computer_list' ? LIST_GRANT : String(args.app ?? ''))
   };
 }
@@ -88,7 +95,8 @@ export function interruptFor(
   const planAware = chat === 'code' && !!isPlanning;
   const needs = (effect: ReturnType<typeof effectOf>) => mayAsk(effect, mode) || (planAware && planMayAsk(effect));
   const review = (tool: string, effect: ReturnType<typeof effectOf>): Review => {
-    const asks = (request: ShellRequest) => decide(tool, chat, contextOf(mode, tool, request, sandbox, allowed, planAware ? isPlanning : undefined)) === 'ask';
+    const asks = (request: ShellRequest) =>
+      decide(tool, chat, contextOf({ mode, tool, request, sandbox }, allowed, planAware ? isPlanning : undefined)) === 'ask';
     // A call on an app that is off limits shows no card: the tool itself refuses it.
     if ((effect === 'screen-read' || effect === 'computer-act') && tool !== 'computer_list') {
       return { ...REVIEW, when: (request: ShellRequest) => !refusedApp(request.toolCall?.args?.app) && asks(request) };
@@ -116,8 +124,8 @@ export function interruptFor(
 
   // Tools from MCP servers have effects we cannot see.
   if (needs('external')) {
-    for (const n of external) {
-      out[n] = review(n, 'external');
+    for (const toolName of external) {
+      out[toolName] = review(toolName, 'external');
     }
   }
 

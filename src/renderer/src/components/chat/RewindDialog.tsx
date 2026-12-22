@@ -12,17 +12,17 @@ export function RewindDialog({ preview, onChoose }: { preview: RewindPreview | n
   return (
     <Modal
       open={!!preview}
-      onOpenChange={(o) => !o && onChoose(null)}
+      onOpenChange={(isOpen) => !isOpen && onChoose(null)}
       title={copy.chat.rewind.title}
       description={copy.chat.rewind.changed(preview?.files.length ?? 0)}
     >
       <ul class="max-h-64 space-y-0.5 overflow-auto rounded-md border bg-muted/30 p-1.5 text-[13px]">
-        {preview?.files.map((f) => (
-          <li key={f.path} class="flex items-center gap-2 px-1.5 py-0.5">
-            <span class="min-w-0 flex-1 truncate" title={f.path}>
-              {shortPath(f.path)}
+        {preview?.files.map((file) => (
+          <li key={file.path} class="flex items-center gap-2 px-1.5 py-0.5">
+            <span class="min-w-0 flex-1 truncate" title={file.path}>
+              {shortPath(file.path)}
             </span>
-            <span class={cn('text-xs', f.status === 'D' ? 'text-destructive' : 'text-muted-foreground')}>{WORD[f.status]}</span>
+            <span class={cn('text-xs', file.status === 'D' ? 'text-destructive' : 'text-muted-foreground')}>{WORD[file.status]}</span>
           </li>
         ))}
       </ul>

@@ -2,16 +2,16 @@ import { existsSync, readFileSync } from 'node:fs';
 import { Changed } from '../changes';
 import { dirname, join } from 'node:path';
 import { auth, ClientCredentialsProvider } from '@modelcontextprotocol/client';
-import { MultiServerMCPClient } from '@langchain/mcp-adapters';
+import { MultiServerMCPClient, type Connection } from '@langchain/mcp-adapters';
+import type { StructuredToolInterface } from '@langchain/core/tools';
 import type { McpServerInfo, McpServerInput } from '../../shared/ipc';
 import type { Cipher } from '../settings';
-import { listenForCallback, OAUTH_PORT, OAuthStore, PengyOAuthProvider, type McpAuth } from './mcp-auth';
+import { listenForCallback, OAUTH_PORT, OAuthStore, PengyOAuthProvider } from './mcp-auth';
+import { newServer, parseMcpConfig, type McpServerConfig } from './mcp-config';
 import { writeJson } from '../json-file';
 import { copy } from '../../themes/active';
 
-/** One server in `mcp.json`, in the same shape other MCP clients use: a local command, or a URL. */
-export type McpServerConfig =
-  { command: string; args?: string[]; env?: Record<string, string> } | { url: string; headers?: Record<string, string>; auth?: McpAuth };
+export { parseMcpConfig, splitCommand, type McpServerConfig } from './mcp-config';
 
 export interface McpStatus {
   server: string;
@@ -22,48 +22,17 @@ export interface McpStatus {
   needsSignIn?: boolean;
 }
 
-/** Splits a command line on spaces, keeping "quoted parts" together. */
-export function splitCommand(line: string): string[] {
-  return (line.match(/"[^"]*"|'[^']*'|\S+/g) ?? []).map((p) => p.replace(/^(["'])(.*)\1$/, '$2'));
-}
-
-const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
-
-function parseAuth(a: any): McpAuth | undefined {
-  if (a?.type === 'oauth') {
-    return { type: 'oauth', clientId: str(a.clientId), clientSecret: str(a.clientSecret), scope: str(a.scope) };
+/** What to tell the user to check, by how the server signs in. */
+function refusedCheck(cfg: Extract<McpServerConfig, { url: string }>) {
+  if (cfg.auth?.type === 'client_credentials') {
+    return copy.system.connectors.checkClient;
   }
 
-  if (a?.type === 'client_credentials' && str(a.clientId) && str(a.clientSecret)) {
-    return { type: 'client_credentials', clientId: str(a.clientId)!, clientSecret: str(a.clientSecret)!, scope: str(a.scope), issuer: str(a.issuer) };
+  if (cfg.auth?.type === 'oauth') {
+    return copy.system.connectors.checkOauth;
   }
 
-  return undefined;
-}
-
-/** Reads `{ "mcpServers": { name: config } }`. Anything malformed is dropped; a bad file means no servers. */
-export function parseMcpConfig(raw: string): Record<string, McpServerConfig> {
-  let j: any;
-  try {
-    j = JSON.parse(raw);
-  } catch {
-    return {};
-  }
-
-  const out: Record<string, McpServerConfig> = {};
-  for (const [name, c] of Object.entries<any>(j?.mcpServers ?? {})) {
-    if (!/^[A-Za-z0-9_-]{1,32}$/.test(name) || !c || typeof c !== 'object') {
-      continue;
-    }
-
-    if (typeof c.command === 'string' && c.command) {
-      out[name] = { command: c.command, args: Array.isArray(c.args) ? c.args.map(String) : [], env: c.env && typeof c.env === 'object' ? c.env : undefined };
-    } else if (typeof c.url === 'string' && /^https?:\/\//.test(c.url)) {
-      out[name] = { url: c.url, headers: c.headers && typeof c.headers === 'object' ? c.headers : undefined, auth: parseAuth(c.auth) };
-    }
-  }
-
-  return out;
+  return cfg.headers ? copy.system.connectors.checkToken : copy.system.connectors.checkAuth;
 }
 
 /** Turns a bare "401" into something the user can act on. */
@@ -72,16 +41,24 @@ function hint(cfg: McpServerConfig, msg: string) {
     return msg;
   }
 
-  const what =
-    cfg.auth?.type === 'client_credentials'
-      ? copy.system.connectors.checkClient
-      : cfg.auth?.type === 'oauth'
-        ? copy.system.connectors.checkOauth
-        : cfg.headers
-          ? copy.system.connectors.checkToken
-          : copy.system.connectors.checkAuth;
+  return copy.system.connectors.refused(refusedCheck(cfg), msg.slice(0, 160));
+}
 
-  return copy.system.connectors.refused(what, msg.slice(0, 160));
+function authKind(cfg: McpServerConfig) {
+  if (!('url' in cfg)) {
+    return 'none';
+  }
+
+  return cfg.auth?.type ?? (Object.keys(cfg.headers ?? {}).length ? 'header' : 'none');
+}
+
+/** The command line or address, and which env or header names are set. */
+function whereItPoints(cfg: McpServerConfig): Pick<McpServerInfo, 'kind' | 'target' | 'secretNames'> {
+  if ('url' in cfg) {
+    return { kind: 'url', target: cfg.url, secretNames: Object.keys(cfg.headers ?? {}) };
+  }
+
+  return { kind: 'command', target: [cfg.command, ...(cfg.args ?? [])].join(' '), secretNames: Object.keys(cfg.env ?? {}) };
 }
 
 /**
@@ -91,7 +68,7 @@ function hint(cfg: McpServerConfig, msg: string) {
 export class McpManager {
   /** The servers or their sign-in changed: agents built before now hold stale tools. */
   readonly changed = new Changed();
-  private loaded?: Promise<any[]>;
+  private loaded?: Promise<StructuredToolInterface[]>;
   status: McpStatus[] = [];
   private oauth: OAuthStore;
   private open: (url: string) => void;
@@ -109,35 +86,38 @@ export class McpManager {
       /** Connectors that installed plugins bring, with the plugin that owns each. */ extra?: () => Record<string, McpServerConfig & { plugin: string }>;
     } = {}
   ) {
-    this.oauth = new OAuthStore(join(dirname(file), 'mcp-oauth.json'), opts.cipher ?? { available: () => false, encrypt: (x) => x, decrypt: (x) => x });
+    this.oauth = new OAuthStore(
+      join(dirname(file), 'mcp-oauth.json'),
+      opts.cipher ?? { available: () => false, encrypt: (plain) => plain, decrypt: (sealed) => sealed }
+    );
     this.open = opts.open ?? (() => {});
     this.port = opts.port ?? OAUTH_PORT;
     this.extra = opts.extra ?? (() => ({}));
   }
 
   /** What to put in the connection for a remote server: its headers, plus an auth provider for OAuth. */
-  private connection(name: string, cfg: McpServerConfig): { conn: any; provider?: PengyOAuthProvider } {
+  private connection(name: string, cfg: McpServerConfig): { conn: Record<string, unknown>; provider?: PengyOAuthProvider } {
     if (!('url' in cfg)) {
       return { conn: cfg };
     }
 
-    const { auth: a, ...rest } = cfg;
-    if (a?.type === 'oauth') {
-      const provider = new PengyOAuthProvider(name, a, this.oauth, this.open, this.port);
+    const { auth, ...rest } = cfg;
+    if (auth?.type === 'oauth') {
+      const provider = new PengyOAuthProvider(name, auth, this.oauth, this.open, this.port);
 
       return { conn: { ...rest, authProvider: provider.asAuthProvider() }, provider };
     }
 
-    if (a?.type === 'client_credentials') {
+    if (auth?.type === 'client_credentials') {
       return {
         conn: {
           ...rest,
           authProvider: new ClientCredentialsProvider({
-            clientId: a.clientId,
-            clientSecret: a.clientSecret,
-            scope: a.scope,
-            ...(a.issuer ? { expectedIssuer: a.issuer } : {})
-          } as any)
+            clientId: auth.clientId,
+            clientSecret: auth.clientSecret,
+            scope: auth.scope,
+            ...(auth.issuer ? { expectedIssuer: auth.issuer } : {})
+          } as ConstructorParameters<typeof ClientCredentialsProvider>[0])
         }
       };
     }
@@ -145,36 +125,39 @@ export class McpManager {
     return { conn: rest };
   }
 
-  tools(): Promise<any[]> {
+  tools(): Promise<StructuredToolInterface[]> {
     return (this.loaded ??= this.load());
   }
 
-  private async load(): Promise<any[]> {
+  private async load(): Promise<StructuredToolInterface[]> {
     const servers = this.config();
-    const all: any[] = [];
+    const all: StructuredToolInterface[] = [];
     this.status = [];
     for (const [name, cfg] of Object.entries(servers)) {
       // One client per server, so one failure cannot hide the others.
       const { conn, provider } = this.connection(name, cfg);
-      const c = new MultiServerMCPClient({
-        mcpServers: { [name]: conn },
+      const client = new MultiServerMCPClient({
+        mcpServers: { [name]: conn as Connection },
         prefixToolNameWithServerName: true,
         additionalToolNamePrefix: '',
         throwOnLoadError: true
       });
       try {
-        const t = await Promise.race([c.getTools(), new Promise<never>((_, rej) => setTimeout(() => rej(new Error(copy.system.connectors.timedOut)), 20_000))]);
-        all.push(...t);
-        this.status.push({ server: name, ok: true, tools: t.map((x: any) => x.name) });
-        (this.clients ??= []).push(c);
-      } catch (e: any) {
+        const loadedTools = await Promise.race([
+          client.getTools(),
+          new Promise<never>((_, rej) => setTimeout(() => rej(new Error(copy.system.connectors.timedOut)), 20_000))
+        ]);
+        all.push(...loadedTools);
+        this.status.push({ server: name, ok: true, tools: loadedTools.map((tool) => tool.name) });
+        (this.clients ??= []).push(client);
+      } catch (e) {
         if (provider?.needsSignIn) {
           this.status.push({ server: name, ok: false, tools: [], needsSignIn: true });
         } else {
-          this.status.push({ server: name, ok: false, tools: [], error: hint(cfg, String(e?.message ?? e)) });
+          this.status.push({ server: name, ok: false, tools: [], error: hint(cfg, String((e as { message?: unknown } | undefined)?.message ?? e)) });
         }
 
-        void c.close().catch(() => {});
+        void client.close().catch(() => {});
       }
     }
 
@@ -190,7 +173,9 @@ export class McpManager {
 
   /** Everything in use: the user's own, then those from enabled plugins (a plugin never replaces one of the user's). */
   private config(): Record<string, McpServerConfig> {
-    const plugins = Object.fromEntries(Object.entries(this.extra()).map(([n, { plugin: _p, ...c }]) => [n, c as McpServerConfig]));
+    const plugins = Object.fromEntries(
+      Object.entries(this.extra()).map(([serverName, { plugin: _p, ...serverConfig }]) => [serverName, serverConfig as McpServerConfig])
+    );
 
     return { ...plugins, ...this.fileConfig() };
   }
@@ -203,25 +188,24 @@ export class McpManager {
   async list(): Promise<McpServerInfo[]> {
     await this.tools();
 
-    return Object.entries(this.config()).map(([name, c]) => {
-      const st = this.status.find((x) => x.server === name);
-      const url = 'url' in c;
-      const kind = !url ? 'none' : (c.auth?.type ?? (Object.keys(c.headers ?? {}).length ? 'header' : 'none'));
+    return Object.entries(this.config()).map(([name, serverConfig]) => this.describe(name, serverConfig));
+  }
 
-      return {
-        name,
-        plugin: this.fileConfig()[name] ? undefined : this.extra()[name]?.plugin,
-        kind: url ? 'url' : 'command',
-        target: url ? c.url : [c.command, ...(c.args ?? [])].join(' '),
-        secretNames: Object.keys((url ? c.headers : c.env) ?? {}),
-        auth: kind,
-        needsSignIn: st?.needsSignIn,
-        signedIn: kind === 'oauth' ? !!this.oauth.get(name).tokens : undefined,
-        ok: st?.ok,
-        tools: st?.tools ?? [],
-        error: st?.error
-      } satisfies McpServerInfo;
-    });
+  private describe(name: string, serverConfig: McpServerConfig): McpServerInfo {
+    const state = this.status.find((entry) => entry.server === name);
+    const kind = authKind(serverConfig);
+
+    return {
+      name,
+      plugin: this.fileConfig()[name] ? undefined : this.extra()[name]?.plugin,
+      ...whereItPoints(serverConfig),
+      auth: kind,
+      needsSignIn: state?.needsSignIn,
+      signedIn: kind === 'oauth' ? !!this.oauth.get(name).tokens : undefined,
+      ok: state?.ok,
+      tools: state?.tools ?? [],
+      error: state?.error
+    } satisfies McpServerInfo;
   }
 
   async save(name: string, input: McpServerInput): Promise<McpServerInfo[]> {
@@ -234,45 +218,12 @@ export class McpManager {
       throw new Error(copy.system.connectors.exists(name));
     }
 
-    const t = input.target.trim();
-    if (!t) {
+    const target = input.target.trim();
+    if (!target) {
       throw new Error(copy.system.connectors.needTarget);
     }
 
-    const pairs = Object.fromEntries(input.secrets.filter((p) => p.name.trim()).map((p) => [p.name.trim(), p.value]));
-    const has = Object.keys(pairs).length > 0;
-    if (/^https?:\/\//.test(t)) {
-      const a = input.auth;
-      let headers: Record<string, string> | undefined = has ? pairs : undefined;
-      if (a?.type === 'bearer') {
-        if (!a.token.trim()) {
-          throw new Error(copy.system.connectors.needToken);
-        }
-
-        headers = { ...headers, Authorization: `Bearer ${a.token.trim().replace(/^Bearer\s+/i, '')}` };
-      }
-
-      let authCfg: McpAuth | undefined;
-      if (a?.type === 'oauth') {
-        authCfg = parseAuth({ type: 'oauth', clientId: a.clientId, clientSecret: a.clientSecret, scope: a.scope });
-      }
-
-      if (a?.type === 'client_credentials') {
-        authCfg = parseAuth({ ...a });
-        if (!authCfg) {
-          throw new Error(copy.system.connectors.needCredentials);
-        }
-      }
-
-      if (a?.type === 'oauth' && a.clientSecret?.trim() && !a.clientId?.trim()) {
-        throw new Error(copy.system.connectors.needClientId);
-      }
-
-      servers[name] = { url: t, headers, ...(authCfg ? { auth: authCfg } : {}) };
-    } else {
-      const [command, ...args] = splitCommand(t);
-      servers[name] = { command, args, env: has ? pairs : undefined };
-    }
+    servers[name] = newServer(input, target);
 
     this.write(servers);
     await this.reload();
@@ -358,6 +309,6 @@ export class McpManager {
     // Taken first, so a load that starts meanwhile keeps the clients it opens.
     const clients = this.clients ?? [];
     this.clients = undefined;
-    await Promise.all(clients.map((c) => c.close().catch(() => {})));
+    await Promise.all(clients.map((client) => client.close().catch(() => {})));
   }
 }

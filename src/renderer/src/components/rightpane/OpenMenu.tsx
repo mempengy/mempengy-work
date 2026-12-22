@@ -145,10 +145,10 @@ export function OpenMenu({ id, browserTabId }: { id: string; browserTabId?: stri
           <>
             <MenuSeparator />
             <MenuLabel>{copy.pane.tabs.recent}</MenuLabel>
-            {lay.closed.slice(0, 5).map((t) => (
-              <MenuItem key={keyOf(t)} onSelect={() => openTab(id, t)}>
+            {lay.closed.slice(0, 5).map((tab) => (
+              <MenuItem key={keyOf(tab)} onSelect={() => openTab(id, tab)}>
                 <Undo2 size={13} class="shrink-0 text-muted-foreground" />
-                <span class="min-w-0 flex-1 truncate">{titleOf(t)}</span>
+                <span class="min-w-0 flex-1 truncate">{titleOf(tab)}</span>
               </MenuItem>
             ))}
           </>

@@ -79,55 +79,79 @@ export interface HuddleRunOptions {
   idleMs?: number;
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
-/** Runs one task in one setup, once. Never throws: a failure is a result with `ended: 'error'`. */
-export async function runHuddle(task: HuddleTask, setup: Setup, o: HuddleRunOptions): Promise<HuddleRun> {
-  const dir = mkdtempSync(join(tmpdir(), `pengy-huddle-${task.id}-`));
-  const spill = mkdtempSync(join(tmpdir(), 'pengy-huddle-spill-'));
-  const meter = new Meter();
+function createStores() {
   const threads = new ThreadStore(':memory:');
   const artifacts = new ArtifactStore(threads.db);
   const comments = new CommentStore(threads.db);
   const huddles = new HuddleStore(threads.db);
-  const claims = new ClaimStore(threads.db, (a) => {
-    const m = huddles.member(memberIdOf(a) ?? '');
+  const claims = new ClaimStore(threads.db, (actor) => {
+    const member = huddles.member(memberIdOf(actor) ?? '');
 
-    return m ? m.name : 'a member';
+    return member ? member.name : 'a member';
   });
-  const sessions = new SessionStore(threads);
-  const windowOf = (id: string) => o.facts?.contextLimit(id) ?? contextLimit(id);
-  const profile = profileFor(modelInfo(o.model, windowOf(o.model)));
-  // The last answer of each chat's latest run: the summary of a huddle is the facilitator's last answer.
-  const runText = new Map<string, string>();
-  const lastAnswer = new Map<string, string>();
-  const actorOf = (id: string): Actor => (huddles.member(id) ? memberActor(id) : 'persona');
-  const hatOf = (id: string): Hat | undefined => PRESET_HATS.find((h) => h.id === id);
 
-  let service: HuddleService | undefined;
-  const agent = new AgentService({
+  return { threads, artifacts, comments, huddles, claims };
+}
+
+interface AgentParts {
+  profile: ReturnType<typeof profileFor>;
+  windowOf: (id: string) => number;
+  options: HuddleRunOptions;
+  spill: string;
+  meter: Meter;
+  /** The huddle service is made after the agent, so it is read when needed. */
+  currentHuddle: () => HuddleService | undefined;
+}
+
+const huddleToolsFor = (service: HuddleService | undefined) => (service ? huddleTools(service) : []);
+
+function createAgent({ threads, artifacts, comments, huddles, claims }: ReturnType<typeof createStores>, parts: AgentParts) {
+  const { profile, windowOf, options, spill, meter, currentHuddle } = parts;
+  const actorOf = (id: string): Actor => (huddles.member(id) ? memberActor(id) : 'persona');
+
+  return new AgentService({
     profileFor: () => profile,
-    ...(o.facts ? { seesImages: o.facts.seesImages, takesImagesInToolResults: o.facts.takesImagesInToolResults } : {}),
-    resolveModel: o.resolveModel,
+    ...(options.facts ? { seesImages: options.facts.seesImages, takesImagesInToolResults: options.facts.takesImagesInToolResults } : {}),
+    resolveModel: options.resolveModel,
     callbacks: [meter],
     tools: () => [
       ...artifactTools(artifacts, comments, (id) => threads.resourceThreadId(id), actorOf, {
         store: claims,
         huddleOn: (id) => !!huddles.active(id),
         changed: (id) => {
-          const h = huddles.active(id);
-          if (h) {
-            service?.publish(h.id);
+          const hat = huddles.active(id);
+          if (hat) {
+            currentHuddle()?.publish(hat.id);
           }
         }
       }),
-      ...(service ? huddleTools(service) : []),
+      ...huddleToolsFor(currentHuddle()),
       ...askTools(),
       ...toolGroupTools()
     ],
     contextLimit: (id) => windowOf(id),
     spillDir: spill
   });
+}
+
+/** The app's own services over a fresh in-memory database, with the model swapped in. */
+function createWorld(task: HuddleTask, setup: Setup, options: HuddleRunOptions, folders: { dir: string; spill: string }) {
+  const { dir, spill } = folders;
+  const meter = new Meter();
+  const stores = createStores();
+  const { threads, artifacts, comments, huddles, claims } = stores;
+  const sessions = new SessionStore(threads);
+  const windowOf = (id: string) => options.facts?.contextLimit(id) ?? contextLimit(id);
+  const profile = profileFor(modelInfo(options.model, windowOf(options.model)));
+  // The last answer of each chat's latest run: the summary of a huddle is the facilitator's last answer.
+  const runText = new Map<string, string>();
+  const lastAnswer = new Map<string, string>();
+  const hatOf = (id: string): Hat | undefined => PRESET_HATS.find((hat) => hat.id === id);
+
+  let service: HuddleService | undefined;
+  const agent = createAgent(stores, { profile, windowOf, options, spill, meter, currentHuddle: () => service });
 
   const onEvent = (id: string, ev: AgentEvent) => {
     if (ev.type === 'run_start') {
@@ -153,11 +177,11 @@ export async function runHuddle(task: HuddleTask, setup: Setup, o: HuddleRunOpti
   };
 
   const deps: RunDeps = {
-    settings: { activeModel: o.model, helperFor: () => '', permissionMode: 'auto', sandbox: { enabled: true, network: false } },
+    settings: { activeModel: options.model, helperFor: () => '', permissionMode: 'auto', sandbox: { enabled: true, network: false } },
     threads,
     sessions,
     agent,
-    attachments: { resolve: (a: unknown) => a, content: async (t: string) => t },
+    attachments: { resolve: (attachment: unknown) => attachment, content: async (text: string) => text },
     jobs: { finished: () => [], markTold: () => {} },
     projects: {
       projectOf: () => undefined,
@@ -182,79 +206,112 @@ export async function runHuddle(task: HuddleTask, setup: Setup, o: HuddleRunOpti
     );
   }
 
-  const parent = threads.create(null, o.model, task.id);
+  return { meter, threads, artifacts, huddles, runs, service, runText, lastAnswer };
+}
+
+type World = ReturnType<typeof createWorld>;
+
+/** Resolves once the huddle ended, nothing has run for a while, or the time is up. */
+async function waitForEnd(
+  { runs, huddles, service }: World,
+  chat: { parentId: string; huddleId: string | undefined },
+  limits: { startedAt: number; timeoutMs: number; idleMs: number }
+): Promise<HuddleRun['ended']> {
+  const { parentId, huddleId } = chat;
+  // A member's status stays `running` until it calls huddle_done, so only a run in progress counts as work.
+  const busy = () => runs.isBusy(parentId) || (huddleId ? huddles.members(huddleId).some((member) => runs.isBusy(member.threadId)) : false);
+  let idleSince: number | null = null;
+  for (;;) {
+    if (service && huddleId && huddles.get(huddleId)?.status === 'ended') {
+      return 'done';
+    }
+
+    if (busy()) {
+      idleSince = null;
+    } else {
+      idleSince ??= Date.now();
+      if (Date.now() - idleSince > limits.idleMs) {
+        return service ? 'stalled' : 'done';
+      }
+    }
+
+    if (Date.now() - limits.startedAt > limits.timeoutMs) {
+      return 'timeout';
+    }
+
+    await sleep(200);
+  }
+}
+
+/** The floor's posts, and each member's own, as names and text. */
+function readFloor({ huddles }: World, huddleId: string | undefined): Pick<HuddleRun, 'floor' | 'members'> {
+  const name = (actor: Actor): string => {
+    if (actor === 'user' || actor === 'persona') {
+      return actor === 'persona' ? 'Pengy' : 'user';
+    }
+
+    const member = huddles.member(memberIdOf(actor) ?? '');
+
+    return member ? member.name : 'a member';
+  };
+
+  // The briefs the huddle sends its members are system text, not something anyone said: they stay out of the floor.
+  const floorRows = huddleId ? huddles.floor(huddleId).filter((message) => !message.body.startsWith('[Huddle]')) : [];
+  const members = huddleId ? huddles.members(huddleId) : [];
+
+  return {
+    floor: floorRows.map((message) => ({ name: name(message.from as Actor), body: message.body })),
+    members: members.map((member) => ({
+      name: member.name,
+      posts: floorRows.filter((entry) => (entry.from as Actor) === memberActor(member.threadId)).map((entry) => entry.body)
+    }))
+  };
+}
+
+/** Runs one task in one setup, once. Never throws: a failure is a result with `ended: 'error'`. */
+export async function runHuddle(task: HuddleTask, setup: Setup, options: HuddleRunOptions): Promise<HuddleRun> {
+  const dir = mkdtempSync(join(tmpdir(), `pengy-huddle-${task.id}-`));
+  const spill = mkdtempSync(join(tmpdir(), 'pengy-huddle-spill-'));
+  const world = createWorld(task, setup, options, { dir, spill });
+  const { meter, threads, artifacts, runs, service, runText, lastAnswer } = world;
+
+  const parent = threads.create(null, options.model, task.id);
   const doc = artifacts.create(parent.id, task.id, startingDocument(task));
-  const timeoutMs = o.timeoutMs ?? 20 * 60_000;
-  const idleMs = o.idleMs ?? 30_000;
+  const timeoutMs = options.timeoutMs ?? 20 * 60_000;
+  const idleMs = options.idleMs ?? 30_000;
   const t0 = Date.now();
-  let ended: HuddleRun['ended'] = 'done';
+  let ended: HuddleRun['ended'];
   let error: string | undefined;
   let huddleId: string | undefined;
-  // A member's status stays `running` until it calls huddle_done, so only a run in progress counts as work.
-  const busy = () => runs.isBusy(parent.id) || (huddleId ? huddles.members(huddleId).some((m) => runs.isBusy(m.threadId)) : false);
   try {
     if (service) {
       huddleId = service.start(
         parent.id,
         task.request,
-        hatsOf(task, PRESET_HATS).map((h) => h.id)
+        hatsOf(task, PRESET_HATS).map((hat) => hat.id)
       ).id;
     }
 
     runs.start(parent.id, task.request);
-    let idleSince: number | null = null;
-    for (;;) {
-      if (service && huddleId && huddles.get(huddleId)?.status === 'ended') {
-        break;
-      }
-
-      if (busy()) {
-        idleSince = null;
-      } else {
-        idleSince ??= Date.now();
-        if (Date.now() - idleSince > idleMs) {
-          ended = service ? 'stalled' : 'done';
-          break;
-        }
-      }
-
-      if (Date.now() - t0 > timeoutMs) {
-        ended = 'timeout';
-        break;
-      }
-
-      await sleep(200);
-    }
+    ended = await waitForEnd(world, { parentId: parent.id, huddleId }, { startedAt: t0, timeoutMs, idleMs });
   } catch (e) {
     ended = 'error';
     error = String((e as Error)?.message ?? e).slice(0, 300);
   }
 
-  const name = (a: Actor): string => {
-    if (a === 'user' || a === 'persona') {
-      return a === 'persona' ? 'Pengy' : 'user';
-    }
-
-    const m = huddles.member(memberIdOf(a) ?? '');
-
-    return m ? m.name : 'a member';
-  };
-
-  // The briefs the huddle sends its members are system text, not something anyone said: they stay out of the floor.
-  const floorRows = huddleId ? huddles.floor(huddleId).filter((m) => !m.body.startsWith('[Huddle]')) : [];
-  const members = huddleId ? huddles.members(huddleId) : [];
+  const { floor, members } = readFloor(world, huddleId);
   const result: HuddleRun = {
     task: task.id,
-    model: o.model,
+    model: options.model,
     setup,
-    rep: o.rep ?? 0,
+    rep: options.rep ?? 0,
     ended,
     ...(error ? { error } : {}),
     seconds: Math.round((Date.now() - t0) / 100) / 10,
     document: artifacts.get(parent.id, doc.id)?.markdown ?? '',
     summary: lastAnswer.get(parent.id) ?? runText.get(parent.id) ?? '',
-    floor: floorRows.map((m) => ({ name: name(m.from as Actor), body: m.body })),
-    members: members.map((m) => ({ name: m.name, posts: floorRows.filter((x) => (x.from as Actor) === memberActor(m.threadId)).map((x) => x.body) })),
+    floor,
+    members,
     modelCalls: meter.calls,
     inputTokens: meter.input,
     outputTokens: meter.output,

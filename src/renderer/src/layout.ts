@@ -1,9 +1,9 @@
 import { effect, signal } from '@preact/signals';
 
-const load = (k: string, d: number) => {
-  const v = Number(localStorage.getItem(k));
+const load = (key: string, fallback: number) => {
+  const value = Number(localStorage.getItem(key));
 
-  return v > 0 ? v : d;
+  return value > 0 ? value : fallback;
 };
 
 export const SIDEBAR = { min: 200, max: 420, def: 256 };
@@ -56,7 +56,7 @@ export const paneMaxW = () =>
 /** Can sidebar + chat minimum + pane minimum all fit in the viewport right now? */
 const bothFit = () => effSidebarW() + CHAT_MIN + PANE.min <= vw.value;
 
-export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+export const clamp = (value: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, value));
 
 /** Count of open HTML overlays (dialogs, menus). The native browser view paints above HTML, so it hides while this is > 0. */
 export const overlays = signal(0);

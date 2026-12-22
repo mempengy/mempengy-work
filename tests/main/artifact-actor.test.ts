@@ -24,8 +24,8 @@ test('a comment stored with the old author agent reads back as the persona', () 
 test('a comment written by the user reads back as the user', () => {
   const { comments, store } = setup();
   const doc = store.create('t1', 'Plan', '# Plan\n\nText');
-  const c = comments.add('t1', doc.id, 'Text', 'hello', 'user');
-  assert.equal(c.author, 'user');
+  const comment = comments.add('t1', doc.id, 'Text', 'hello', 'user');
+  assert.equal(comment.author, 'user');
   assert.equal(comments.list('t1', doc.id)[0].author, 'user');
 });
 
@@ -65,7 +65,7 @@ test('a user save is recorded as the user, and the earlier text keeps the agent 
 test('each change tells the window the chat, artifact, version and actor', () => {
   const { store } = setup();
   const seen: [string, number, number, string][] = [];
-  store.onChange = (t, id, version, actor) => seen.push([t, id, version, actor]);
+  store.onChange = (threadId, id, version, actor) => seen.push([threadId, id, version, actor]);
   const doc = store.create('t1', 'Plan', '# Plan\n\nOne', 'doc', { actor: 'member:m1' });
   store.edit('t1', doc.id, 'One', 'Two');
   store.save('t1', doc.id, '# Plan\n\nThree');
@@ -81,6 +81,6 @@ test("the document list says who made each one, so the window can leave an exper
   const mine = store.create('t1', 'Mine', '# Mine\n\nText');
   const theirs = store.create('t1', 'Theirs', '# Theirs\n\nText', 'doc', { actor: 'member:m1' });
   const list = store.list('t1');
-  assert.equal(list.find((d) => d.id === mine.id)?.actor, 'persona');
-  assert.equal(list.find((d) => d.id === theirs.id)?.actor, 'member:m1');
+  assert.equal(list.find((document) => document.id === mine.id)?.actor, 'persona');
+  assert.equal(list.find((document) => document.id === theirs.id)?.actor, 'member:m1');
 });

@@ -13,12 +13,12 @@ export function registerFrameScheme() {
 
 /** Serves shown files, and keeps their frames off the network and away from the camera, microphone and the like. */
 export function serveFrames(store: ShownStore) {
-  const s = session.defaultSession;
-  s.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*', 'file://*/*'] }, (details, callback) => {
+  const defaultSession = session.defaultSession;
+  defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*', 'file://*/*'] }, (details, callback) => {
     let fromFrame = false;
     try {
-      for (let f = details.frame; f; f = f.parent) {
-        fromFrame ||= ofFrame(f.url);
+      for (let frame = details.frame; frame; frame = frame.parent) {
+        fromFrame ||= ofFrame(frame.url);
       }
     } catch {
       // The frame is already gone. Its CSP applied while it lived.
@@ -26,6 +26,6 @@ export function serveFrames(store: ShownStore) {
 
     callback({ cancel: fromFrame });
   });
-  s.setPermissionRequestHandler((_wc, _permission, callback, details) => callback(!ofFrame(details.requestingUrl)));
-  s.protocol.handle(FRAME_SCHEME, (request) => store.respond(request.url));
+  defaultSession.setPermissionRequestHandler((_wc, _permission, callback, details) => callback(!ofFrame(details.requestingUrl)));
+  defaultSession.protocol.handle(FRAME_SCHEME, (request) => store.respond(request.url));
 }

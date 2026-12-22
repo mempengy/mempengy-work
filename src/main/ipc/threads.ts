@@ -5,7 +5,7 @@ import { PERMISSION_MODES, type PermissionMode } from '../../shared/events';
 import type { Deps, Handlers } from './types';
 import { copy } from '../../themes/active';
 
-const PERMISSIONS: string[] = PERMISSION_MODES.map((m) => m.id);
+const PERMISSIONS: string[] = PERMISSION_MODES.map((mode) => mode.id);
 
 /** The `threads` channels. */
 export const threadsHandlers = ({ settings, threads, attachments, projects, threadService }: Deps) =>
@@ -15,9 +15,9 @@ export const threadsHandlers = ({ settings, threads, attachments, projects, thre
     // A chat in a project is always in the project's mode, whatever the caller says.
     'threads:create': (_e, title, projectId, workspaceId, mode, deferCodeProject, permission) => {
       const project = projectId ? projects.getProject(projectId) : undefined;
-      const m = project?.mode ?? (mode === 'code' ? 'code' : 'work');
+      const chosenMode = project?.mode ?? (mode === 'code' ? 'code' : 'work');
       // A new-chat draft may opt in to a brief projectless state while its folder-backed project is created.
-      if (m === 'code' && !project?.folderPath && !deferCodeProject) {
+      if (chosenMode === 'code' && !project?.folderPath && !deferCodeProject) {
         throw new Error(copy.system.chats.needProject);
       }
 
@@ -28,7 +28,7 @@ export const threadsHandlers = ({ settings, threads, attachments, projects, thre
         projectId ?? null,
         null,
         workspaceId ?? null,
-        m,
+        chosenMode,
         PERMISSIONS.includes(permission as PermissionMode) ? (permission as PermissionMode) : settings.permissionMode
       );
     },
@@ -90,14 +90,14 @@ export const threadsHandlers = ({ settings, threads, attachments, projects, thre
     'projects:pickFolder': async (e) => {
       const win = BrowserWindow.fromWebContents(e.sender);
       const opts = { title: copy.system.chats.addFolder, properties: ['openDirectory', 'createDirectory'] as ('openDirectory' | 'createDirectory')[] };
-      const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+      const choice = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
 
-      return r.canceled || !r.filePaths[0] ? null : r.filePaths[0];
+      return choice.canceled || !choice.filePaths[0] ? null : choice.filePaths[0];
     },
     'projects:activate': (_e, id) => {
-      const p = id ? projects.getProject(id) : undefined;
+      const project = id ? projects.getProject(id) : undefined;
 
-      return settings.setWorkspace(p?.folderPath ?? null);
+      return settings.setWorkspace(project?.folderPath ?? null);
     },
     'threads:rename': (_e, id, title) => threads.rename(id, title),
     'threads:delete': (_e, id) => threadService.delete(id),
@@ -114,14 +114,18 @@ export const threadsHandlers = ({ settings, threads, attachments, projects, thre
         defaultPath: exportFileName(row.title),
         filters: [{ name: copy.system.chats.markdown, extensions: ['md'] }]
       };
-      const r = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts);
-      if (r.canceled || !r.filePath) {
+      const choice = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts);
+      if (choice.canceled || !choice.filePath) {
         return null;
       }
 
-      writeFileSync(r.filePath, threadToMarkdown(row.title, threads.load(id), { reasoning: !!options?.reasoning, toolCalls: !!options?.toolCalls }), 'utf8');
+      writeFileSync(
+        choice.filePath,
+        threadToMarkdown(row.title, threads.load(id), { reasoning: !!options?.reasoning, toolCalls: !!options?.toolCalls }),
+        'utf8'
+      );
 
-      return r.filePath;
+      return choice.filePath;
     },
     'threads:rewindPreview': (_e, id, userIndex) => threadService.rewindPreview(id, userIndex),
     'threads:rewind': (_e, id, userIndex, restoreFiles) => threadService.rewind(id, userIndex, restoreFiles),

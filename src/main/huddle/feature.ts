@@ -25,37 +25,37 @@ export function createHuddle({ threads, settings }: { threads: ThreadStore; sett
   const teams = new TeamStore(threads.db);
   const chatHats = new ChatHatStore(threads.db, hats);
   const hatOf = hatLookup(hats, chatHats);
-  const claims = new ClaimStore(threads.db, (a) => huddles.member(memberIdOf(a) ?? '')?.name ?? copy.system.notifications.member);
+  const claims = new ClaimStore(threads.db, (actor) => huddles.member(memberIdOf(actor) ?? '')?.name ?? copy.system.notifications.member);
   // The last thing each chat said in its latest run: a facilitator's summary is what it writes when a huddle ends.
   const lastSaid = new Map<string, string>();
   // The service is made once the run coordinator exists (it starts runs); tools and hooks reach it through this.
   let service: HuddleService | undefined;
-  const membersOf = (chat: string) => huddles.ofThread(chat).flatMap((h) => huddles.everyMember(h.id));
+  const membersOf = (chat: string) => huddles.ofThread(chat).flatMap((huddle) => huddles.everyMember(huddle.id));
 
   /** A member's writes are signed by the member; everything else is the persona's. */
   const actorOf = (id: string): Actor => (huddles.member(id) ? memberActor(id) : 'persona');
 
   const people: ArtifactStore['people'] = {
-    nameOf: (a) => (a === 'persona' ? settings.profile.personaName : huddles.member(memberIdOf(a) ?? '')?.name),
+    nameOf: (actor) => (actor === 'persona' ? settings.profile.personaName : huddles.member(memberIdOf(actor) ?? '')?.name),
     find: (chat, name) => {
-      const n = name.toLowerCase();
-      if (n === settings.profile.personaName.toLowerCase()) {
+      const wanted = name.toLowerCase();
+      if (wanted === settings.profile.personaName.toLowerCase()) {
         return 'persona';
       }
 
       const userName = settings.profile.userName.trim().toLowerCase();
-      if (userName && n === userName) {
+      if (userName && wanted === userName) {
         return 'user';
       }
 
       // The latest of two members with one name.
-      const m = membersOf(chat)
+      const member = membersOf(chat)
         .reverse()
-        .find((x) => x.name.toLowerCase() === n);
+        .find((candidate) => candidate.name.toLowerCase() === wanted);
 
-      return m && memberActor(m.threadId);
+      return member && memberActor(member.threadId);
     },
-    names: (chat) => [...new Set([settings.profile.personaName, ...membersOf(chat).map((m) => m.name)])]
+    names: (chat) => [...new Set([settings.profile.personaName, ...membersOf(chat).map((member) => member.name)])]
   };
 
   return {
@@ -65,9 +65,9 @@ export function createHuddle({ threads, settings }: { threads: ThreadStore; sett
       store: claims,
       huddleOn: (id: string) => !!huddles.active(id),
       changed: (id: string) => {
-        const h = huddles.active(id);
-        if (h) {
-          service?.publish(h.id);
+        const huddle = huddles.active(id);
+        if (huddle) {
+          service?.publish(huddle.id);
         }
       }
     },
@@ -76,29 +76,30 @@ export function createHuddle({ threads, settings }: { threads: ThreadStore; sett
     callRefused: (id: string) => service?.overBudget(id) ?? false,
     turnEnded: (id: string, text: string) => void lastSaid.set(id, text),
     /** What deleting and forking a chat need. */
-    threadDeps: { huddles, chatHats, huddleChats: (id: string) => huddles.allMembers(id).map((m) => m.threadId) },
+    threadDeps: { huddles, chatHats, huddleChats: (id: string) => huddles.allMembers(id).map((member) => member.threadId) },
     /** Makes the service, picks up what the last quit left, and returns the window's handlers. */
-    start(d: { artifacts: ArtifactStore; comments: CommentStore; runs: RunCoordinator; sessions: SessionStore; usage: UsageStore }) {
-      const started = (service = new HuddleService({
+    start(deps: { artifacts: ArtifactStore; comments: CommentStore; runs: RunCoordinator; sessions: SessionStore; usage: UsageStore }) {
+      const started = new HuddleService({
         huddles,
         threads,
-        artifacts: d.artifacts,
-        comments: d.comments,
-        runs: d.runs,
+        artifacts: deps.artifacts,
+        comments: deps.comments,
+        runs: deps.runs,
         claims,
         hatOf,
         chatHats,
         hatchEnabled: () => settings.huddleHatch,
         hatchLimit: () => settings.huddleHatchLimit,
-        usage: (ids, since) => d.usage.spentBy(ids, since),
+        usage: (ids, since) => deps.usage.spentBy(ids, since),
         personaName: () => settings.profile.personaName,
         userName: () => settings.profile.userName,
         maxParallelAgents: () => settings.maxParallelAgents,
         budget: () => settings.huddleBudget,
         summaryOf: (id) => lastSaid.get(id) ?? '',
-        recordUser: (id, text, replyTo, focusHatId) => void d.sessions.user(id, text, [], null, true, replyTo, focusHatId),
-        emit: (id, ev) => d.sessions.emit(id, ev)
-      }));
+        recordUser: (id, text, replyTo, focusHatId) => void deps.sessions.user(id, text, [], null, true, replyTo, focusHatId),
+        emit: (id, ev) => deps.sessions.emit(id, ev)
+      });
+      service = started;
       started.recover();
 
       return huddleHandlers({ service: started, huddles, hats, chatHats, teams });

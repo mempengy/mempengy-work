@@ -5,6 +5,6 @@ import { CODE_ONLY_TOOLS } from '../../shared/policy';
 const CODE_ONLY = new Set(CODE_ONLY_TOOLS);
 
 /** The app's tools a chat of this mode gets. A coding chat has all of them (including artifacts and Office files, for design docs and reports) plus the code tools; a work chat has everything but the code tools. */
-export function toolsForMode<T extends { name: string }>(mode: ThreadMode, tools: T[]): T[] {
-  return mode === 'code' ? tools : tools.filter((t) => !CODE_ONLY.has(t.name));
+export function toolsForMode<TTool extends { name: string }>(mode: ThreadMode, tools: TTool[]): TTool[] {
+  return mode === 'code' ? tools : tools.filter((tool) => !CODE_ONLY.has(tool.name));
 }

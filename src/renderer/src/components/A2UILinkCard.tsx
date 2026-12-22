@@ -10,7 +10,7 @@ import { copy } from '../../../themes/active';
 /** Clickable preview card for a `kind: 'a2ui'` artifact. */
 export function A2UILinkCard({ a2uiId, title: fallbackTitle, className }: { a2uiId: number; title?: string; className?: string }) {
   const tid = activeId.value;
-  const item = docList.value.find((d) => d.id === a2uiId && d.kind === 'a2ui');
+  const item = docList.value.find((candidate) => candidate.id === a2uiId && candidate.kind === 'a2ui');
   const title = item?.title || fallbackTitle || copy.editor.card.uiNumber(a2uiId || '?');
   const missing = !item && docList.value.length > 0;
 

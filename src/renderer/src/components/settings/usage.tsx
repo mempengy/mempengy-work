@@ -17,20 +17,20 @@ const SERIES = [
   { key: 'output', label: copy.settings.usage.output, color: 'var(--series-3)' }
 ] as const;
 
-const total = (t: TokenTotals) => t.input + t.cached + t.output;
-const exact = (n: number) => n.toLocaleString();
-const short = (n: number) => new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 }).format(n);
+const total = (totals: TokenTotals) => totals.input + totals.cached + totals.output;
+const exact = (count: number) => count.toLocaleString();
+const short = (count: number) => new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 }).format(count);
 const dayLabel = (day: string) => new Date(`${day}T00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 
 /** A round number at or above `n` for the top of the axis. */
-function ceiling(n: number) {
-  if (n <= 0) {
+function ceiling(highest: number) {
+  if (highest <= 0) {
     return 1;
   }
 
-  const unit = 10 ** Math.floor(Math.log10(n));
+  const unit = 10 ** Math.floor(Math.log10(highest));
 
-  return [1, 2, 4, 5, 10].map((m) => m * unit).find((v) => v >= n)!;
+  return [1, 2, 4, 5, 10].map((multiple) => multiple * unit).find((step) => step >= highest)!;
 }
 
 export function Usage() {
@@ -41,7 +41,7 @@ export function Usage() {
     let live = true;
     const load = () =>
       void api.usage.daily(range).then(
-        (r) => live && (setReport(r), setError('')),
+        (next) => live && (setReport(next), setError('')),
         (e) => live && setError(errText(e))
       );
     load();
@@ -66,9 +66,9 @@ export function Usage() {
   }
 
   const sum: TokenTotals = { input: 0, cached: 0, output: 0, calls: 0, unreported: 0 };
-  for (const d of report.days) {
-    for (const k of Object.keys(sum) as (keyof TokenTotals)[]) {
-      sum[k] += d[k];
+  for (const day of report.days) {
+    for (const key of Object.keys(sum) as (keyof TokenTotals)[]) {
+      sum[key] += day[key];
     }
   }
 
@@ -82,14 +82,14 @@ export function Usage() {
           <div class="text-xs text-muted-foreground">{copy.settings.usage.totalFor(report.days.length)}</div>
         </div>
         <div role="group" aria-label={copy.settings.usage.range} class="flex gap-0.5 rounded-lg bg-muted p-0.5">
-          {RANGES.map((r) => (
+          {RANGES.map((rangeOption) => (
             <button
-              key={r}
-              aria-pressed={r === range}
-              onClick={() => setRange(r)}
-              class={cn('rounded-md px-2.5 py-1 text-xs text-muted-foreground', r === range && 'bg-card font-medium text-foreground shadow-card')}
+              key={rangeOption}
+              aria-pressed={rangeOption === range}
+              onClick={() => setRange(rangeOption)}
+              class={cn('rounded-md px-2.5 py-1 text-xs text-muted-foreground', rangeOption === range && 'bg-card font-medium text-foreground shadow-card')}
             >
-              {copy.settings.usage.days(r)}
+              {copy.settings.usage.days(rangeOption)}
             </button>
           ))}
         </div>
@@ -104,11 +104,11 @@ export function Usage() {
           <Totals
             title={copy.settings.usage.byModel}
             head={copy.settings.usage.model}
-            rows={report.models.map((m) => ({
-              ...m,
-              key: formatModelRef({ provider: m.provider, id: m.model }),
-              name: m.model,
-              note: providerLabel(m.provider)
+            rows={report.models.map((model) => ({
+              ...model,
+              key: formatModelRef({ provider: model.provider, id: model.model }),
+              name: model.model,
+              note: providerLabel(model.provider)
             }))}
           />
           <Collapsible>
@@ -121,8 +121,8 @@ export function Usage() {
                 head={copy.settings.usage.day}
                 rows={[...report.days]
                   .reverse()
-                  .filter((d) => d.calls)
-                  .map((d) => ({ ...d, key: d.day, name: dayLabel(d.day) }))}
+                  .filter((day) => day.calls)
+                  .map((day) => ({ ...day, key: day.day, name: dayLabel(day.day) }))}
               />
             </CollapsibleContent>
           </Collapsible>
@@ -141,10 +141,10 @@ function Chart({ days }: { days: UsageReport['days'] }) {
   return (
     <figure aria-label={copy.settings.usage.perDay}>
       <ul class="mb-3 flex gap-4 text-xs text-muted-foreground">
-        {SERIES.map((s) => (
-          <li key={s.key} class="flex items-center gap-1.5">
-            <span class="size-2 rounded-sm" style={{ background: s.color }} />
-            {s.label}
+        {SERIES.map((series) => (
+          <li key={series.key} class="flex items-center gap-1.5">
+            <span class="size-2 rounded-sm" style={{ background: series.color }} />
+            {series.label}
           </li>
         ))}
       </ul>
@@ -159,35 +159,35 @@ function Chart({ days }: { days: UsageReport['days'] }) {
             <div class="h-1/2 border-b" />
           </div>
           <div class="relative flex h-44">
-            {days.map((d, i) => (
+            {days.map((day, i) => (
               <button
-                key={d.day}
+                key={day.day}
                 class={cn('flex min-w-0 flex-1 flex-col-reverse items-center gap-0.5 outline-none', active === i && 'bg-accent/60')}
-                aria-label={`${dayLabel(d.day)}: ${SERIES.map((s) => `${s.label} ${exact(d[s.key])}`).join(', ')}`}
+                aria-label={`${dayLabel(day.day)}: ${SERIES.map((series) => `${series.label} ${exact(day[series.key])}`).join(', ')}`}
                 onMouseEnter={() => setActive(i)}
                 onFocus={() => setActive(i)}
                 onBlur={() => setActive(null)}
               >
-                {SERIES.filter((s) => d[s.key] > 0).map((s, n, all) => (
+                {SERIES.filter((series) => day[series.key] > 0).map((segment, series, all) => (
                   <span
-                    key={s.key}
-                    class={cn('min-h-px w-[70%] max-w-6 shrink-0', n === all.length - 1 && 'rounded-t')}
-                    style={{ height: `${(d[s.key] / top) * 100}%`, background: s.color }}
+                    key={segment.key}
+                    class={cn('min-h-px w-[70%] max-w-6 shrink-0', series === all.length - 1 && 'rounded-t')}
+                    style={{ height: `${(day[segment.key] / top) * 100}%`, background: segment.color }}
                   />
                 ))}
               </button>
             ))}
           </div>
           <div class="relative mt-1.5 h-4 text-[11px] text-muted-foreground">
-            {days.map((d, i) =>
+            {days.map((day, i) =>
               // Counted back from today, so the last day is always named.
               (days.length - 1 - i) % every === 0 ? (
                 <span
-                  key={d.day}
+                  key={day.day}
                   class="absolute -translate-x-1/2 whitespace-nowrap"
                   style={{ left: `clamp(1.25rem, ${((i + 0.5) / days.length) * 100}%, calc(100% - 1.25rem))` }}
                 >
-                  {dayLabel(d.day)}
+                  {dayLabel(day.day)}
                 </span>
               ) : null
             )}
@@ -201,11 +201,11 @@ function Chart({ days }: { days: UsageReport['days'] }) {
               }
             >
               <div class="font-medium">{dayLabel(shown.day)}</div>
-              {SERIES.map((s) => (
-                <div key={s.key} class="mt-1 flex items-center gap-1.5">
-                  <span class="size-2 rounded-sm" style={{ background: s.color }} />
-                  <span class="flex-1 text-muted-foreground">{s.label}</span>
-                  <span class="tabular-nums">{exact(shown[s.key])}</span>
+              {SERIES.map((series) => (
+                <div key={series.key} class="mt-1 flex items-center gap-1.5">
+                  <span class="size-2 rounded-sm" style={{ background: series.color }} />
+                  <span class="flex-1 text-muted-foreground">{series.label}</span>
+                  <span class="tabular-nums">{exact(shown[series.key])}</span>
                 </div>
               ))}
               <div class="mt-1.5 flex justify-between border-t pt-1.5 font-medium">
@@ -228,22 +228,22 @@ function Totals({ title, head, rows }: { title?: string; head: string; rows: (To
         <thead class="text-muted-foreground">
           <tr class="border-b">
             <th class="py-1.5 text-left font-medium">{head}</th>
-            {[...SERIES.map((s) => s.label), copy.settings.usage.total].map((h) => (
-              <th key={h} class="w-20 py-1.5 text-right font-medium">
-                {h}
+            {[...SERIES.map((series) => series.label), copy.settings.usage.total].map((heading) => (
+              <th key={heading} class="w-20 py-1.5 text-right font-medium">
+                {heading}
               </th>
             ))}
           </tr>
         </thead>
         <tbody>
-          {rows.map((r) => (
-            <tr key={r.key} class="border-b last:border-0">
-              <td class="max-w-0 truncate py-1.5 pr-2" title={r.name}>
-                {r.name} {r.note && <span class="text-muted-foreground">{r.note}</span>}
+          {rows.map((row) => (
+            <tr key={row.key} class="border-b last:border-0">
+              <td class="max-w-0 truncate py-1.5 pr-2" title={row.name}>
+                {row.name} {row.note && <span class="text-muted-foreground">{row.note}</span>}
               </td>
-              {[...SERIES.map((s) => r[s.key]), total(r)].map((n, i) => (
-                <td key={i} class="py-1.5 text-right tabular-nums" title={exact(n)}>
-                  {r.unreported === r.calls ? <span class="text-muted-foreground">{copy.settings.usage.notReported}</span> : short(n)}
+              {[...SERIES.map((series) => row[series.key]), total(row)].map((count, i) => (
+                <td key={i} class="py-1.5 text-right tabular-nums" title={exact(count)}>
+                  {row.unreported === row.calls ? <span class="text-muted-foreground">{copy.settings.usage.notReported}</span> : short(count)}
                 </td>
               ))}
             </tr>

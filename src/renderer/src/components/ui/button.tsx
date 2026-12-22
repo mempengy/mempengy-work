@@ -1,6 +1,6 @@
 import { Slot } from '@radix-ui/react-slot';
 import { cva, type VariantProps } from 'class-variance-authority';
-import type { ComponentChildren, JSX } from 'preact';
+import type { ComponentChildren, ComponentType as ElementType, JSX } from 'preact';
 import { cn } from '@/lib/utils';
 
 const buttonVariants = cva(
@@ -28,7 +28,7 @@ const buttonVariants = cva(
 type Props = JSX.IntrinsicElements['button'] & VariantProps<typeof buttonVariants> & { asChild?: boolean; children?: ComponentChildren };
 
 export function Button({ className, class: cls, variant, size, asChild, ...props }: Props) {
-  const Comp: any = asChild ? Slot : 'button';
+  const Comp = (asChild ? Slot : 'button') as ElementType<Record<string, unknown>>;
 
   return <Comp {...props} class={cn(buttonVariants({ variant, size }), cls as string, className as string)} />;
 }

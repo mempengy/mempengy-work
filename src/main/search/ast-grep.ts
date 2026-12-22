@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { extname, join, sep } from 'node:path';
 import { MAX_CHARS } from './ripgrep';
 import type { AstQuery, AstSearchResult } from './types';
+import { OUTLINE_BY_EXT } from './outline-kinds';
 
 const TIMEOUT_MS = 20_000;
 const MAX_BUFFER = 16 * 1024 * 1024;
@@ -39,7 +40,7 @@ function packagedAstGrep(): string | null {
       const found = req.resolve(`${pkg}/${name}`);
       // Inside an asar archive a binary cannot run; electron-builder unpacks it next to the archive.
       const unpacked = found.replace(`app.asar${sep}`, `app.asar.unpacked${sep}`);
-      const hit = [unpacked, found].find((p) => existsSync(p));
+      const hit = [unpacked, found].find((path) => existsSync(path));
       if (hit) {
         return hit;
       }
@@ -57,17 +58,30 @@ export function bundledAstGrep(): string | null {
   const name = process.platform === 'win32' ? 'ast-grep.exe' : 'ast-grep';
   const candidates = [resources && join(resources, 'bin', name), join(process.cwd(), 'resources', 'bin', name)];
 
-  return candidates.find((p): p is string => !!p && existsSync(p)) ?? packagedAstGrep();
+  return candidates.find((path): path is string => !!path && existsSync(path)) ?? packagedAstGrep();
+}
+
+/** 0 when the program ran cleanly, and -1 when it failed without an exit code. */
+function exitCodeOf(err: unknown): number {
+  if (!err) {
+    return 0;
+  }
+
+  const { code } = err as { code?: unknown };
+
+  return typeof code === 'number' ? code : -1;
 }
 
 const run = (bin: string, args: string[], cwd: string) =>
   new Promise<{ code: number; stdout: string; stderr: string }>((resolve, reject) => {
     execFile(bin, args, { cwd, timeout: TIMEOUT_MS, maxBuffer: MAX_BUFFER, encoding: 'utf8' }, (err, stdout, stderr) => {
-      const code = err ? (typeof (err as NodeJS.ErrnoException & { code?: unknown }).code === 'number' ? (err as unknown as { code: number }).code : -1) : 0;
+      const code = exitCodeOf(err);
       // Exit 1 means "no matches"; anything else with no stdout is a real failure (bad lang, missing binary, timeout).
       if (err && code !== 1 && !stdout) {
         const msg =
-          stderr?.split('\n').find((l) => l.trim()) ?? err.message.split('\n').find((l) => l.trim() && !l.startsWith('Command failed')) ?? err.message;
+          stderr?.split('\n').find((line) => line.trim()) ??
+          err.message.split('\n').find((line) => line.trim() && !line.startsWith('Command failed')) ??
+          err.message;
 
         return reject(new Error(msg.replace(/^error:\s*/i, '')));
       }
@@ -79,7 +93,9 @@ const run = (bin: string, args: string[], cwd: string) =>
 /** Whether an ast-grep that runs exists at `bin`. Checks `--version` so Linux's `sg` (set-group) is never mistaken for ast-grep. */
 export async function astGrepWorks(bin: string): Promise<boolean> {
   try {
-    return (await run(bin, ['--version'], process.cwd())).stdout.startsWith('ast-grep');
+    const { stdout } = await run(bin, ['--version'], process.cwd());
+
+    return stdout.startsWith('ast-grep');
   } catch {
     return false;
   }
@@ -116,24 +132,37 @@ export function parseAstMatches(stdout: string): AstMatch[] {
       continue;
     }
 
-    const m = JSON.parse(trimmed) as RawMatch;
-    if (typeof m.file !== 'string') {
+    const match = JSON.parse(trimmed) as RawMatch;
+    if (typeof match.file !== 'string') {
       continue;
     }
 
-    const startLine = typeof m.range?.start?.line === 'number' ? m.range.start.line + 1 : 1;
-    const endLine = typeof m.range?.end?.line === 'number' ? m.range.end.line + 1 : startLine;
-    const startCol = typeof m.range?.start?.column === 'number' ? m.range.start.column : 0;
-    const lines = typeof m.lines === 'string' ? m.lines : typeof m.text === 'string' ? m.text : '';
-    out.push({ file: m.file.replace(/^\.\//, ''), startLine, endLine, startCol, lines });
+    const startLine = typeof match.range?.start?.line === 'number' ? match.range.start.line + 1 : 1;
+    const endLine = typeof match.range?.end?.line === 'number' ? match.range.end.line + 1 : startLine;
+    const startCol = typeof match.range?.start?.column === 'number' ? match.range.start.column : 0;
+    const lines = firstString(match.lines, match.text);
+    out.push({ file: match.file.replace(/^\.\//, ''), startLine, endLine, startCol, lines });
   }
 
-  out.sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : a.startLine - b.startLine || a.startCol - b.startCol));
+  out.sort((left, right) => compareText(left.file, right.file) || left.startLine - right.startLine || left.startCol - right.startCol);
 
   return out;
 }
 
-const clipLine = (s: string) => (s.length > MAX_LINE_CHARS ? `${s.slice(0, MAX_LINE_CHARS)}…` : s);
+function compareText(left: string, right: string): number {
+  if (left === right) {
+    return 0;
+  }
+
+  return left < right ? -1 : 1;
+}
+
+/** The first of the values that is a string, or an empty one. */
+function firstString(...values: unknown[]): string {
+  return values.find((value): value is string => typeof value === 'string') ?? '';
+}
+
+const clipLine = (text: string) => (text.length > MAX_LINE_CHARS ? `${text.slice(0, MAX_LINE_CHARS)}…` : text);
 
 /** Formats sorted AST matches into compact `path:line:text` blocks, capped by match count and total characters. */
 export function formatAstMatches(matches: readonly AstMatch[], limit: number, warning?: string): AstSearchResult {
@@ -142,24 +171,24 @@ export function formatAstMatches(matches: readonly AstMatch[], limit: number, wa
   let chars = 0;
   let truncated = false;
 
-  for (const m of matches) {
+  for (const match of matches) {
     if (count >= limit) {
       truncated = true;
       break;
     }
 
-    const split = m.lines.split(/\r?\n/);
+    const split = match.lines.split(/\r?\n/);
     let block: string;
     if (split.length <= 1) {
-      block = `${m.file}:${m.startLine}:${clipLine(split[0] ?? '')}`;
+      block = `${match.file}:${match.startLine}:${clipLine(split[0] ?? '')}`;
     } else {
-      const shown = split.slice(0, MAX_SNIPPET_LINES).map((line, i) => `  ${m.startLine + i}: ${clipLine(line)}`);
+      const shown = split.slice(0, MAX_SNIPPET_LINES).map((line, i) => `  ${match.startLine + i}: ${clipLine(line)}`);
       const extra = split.length - MAX_SNIPPET_LINES;
       if (extra > 0) {
         shown.push(`  … (+${extra} more line${extra === 1 ? '' : 's'})`);
       }
 
-      block = `${m.file}:${m.startLine}-${m.endLine}:\n${shown.join('\n')}`;
+      block = `${match.file}:${match.startLine}-${match.endLine}:\n${shown.join('\n')}`;
     }
 
     const added = block.length + (blocks.length ? 1 : 0);
@@ -177,7 +206,7 @@ export function formatAstMatches(matches: readonly AstMatch[], limit: number, wa
 }
 
 function extractWarning(stderr: string): string | undefined {
-  const line = stderr.split('\n').find((l) => /^Warning:/i.test(l.trim()));
+  const line = stderr.split('\n').find((line) => /^Warning:/i.test(line.trim()));
 
   return line?.trim();
 }
@@ -189,139 +218,6 @@ export interface OutlineSymbol {
   /** First signature line, trimmed of body braces. */
   name: string;
 }
-
-interface OutlineSpec {
-  lang: string;
-  kinds: readonly [kind: string, astKind: string][];
-}
-
-const TS_KINDS: readonly [string, string][] = [
-  ['function', 'function_declaration'],
-  ['class', 'class_declaration'],
-  ['interface', 'interface_declaration'],
-  ['type', 'type_alias_declaration'],
-  ['enum', 'enum_declaration'],
-  ['method', 'method_definition']
-];
-const JS_KINDS: readonly [string, string][] = [
-  ['function', 'function_declaration'],
-  ['class', 'class_declaration'],
-  ['method', 'method_definition']
-];
-const JAVA_KINDS: readonly [string, string][] = [
-  ['class', 'class_declaration'],
-  ['interface', 'interface_declaration'],
-  ['enum', 'enum_declaration'],
-  ['record', 'record_declaration'],
-  ['method', 'method_declaration'],
-  ['constructor', 'constructor_declaration']
-];
-const C_KINDS: readonly [string, string][] = [
-  ['function', 'function_definition'],
-  ['struct', 'struct_specifier'],
-  ['enum', 'enum_specifier']
-];
-const CPP_KINDS: readonly [string, string][] = [
-  ['function', 'function_definition'],
-  ['class', 'class_specifier'],
-  ['struct', 'struct_specifier'],
-  ['enum', 'enum_specifier']
-];
-
-const OUTLINE_BY_EXT: Record<string, OutlineSpec> = {
-  '.ts': { lang: 'TypeScript', kinds: TS_KINDS },
-  '.mts': { lang: 'TypeScript', kinds: TS_KINDS },
-  '.cts': { lang: 'TypeScript', kinds: TS_KINDS },
-  '.tsx': { lang: 'Tsx', kinds: TS_KINDS },
-  '.js': { lang: 'JavaScript', kinds: JS_KINDS },
-  '.mjs': { lang: 'JavaScript', kinds: JS_KINDS },
-  '.cjs': { lang: 'JavaScript', kinds: JS_KINDS },
-  '.jsx': { lang: 'JavaScript', kinds: JS_KINDS },
-  '.py': {
-    lang: 'Python',
-    kinds: [
-      ['class', 'class_definition'],
-      ['function', 'function_definition']
-    ]
-  },
-  '.java': { lang: 'Java', kinds: JAVA_KINDS },
-  '.kt': {
-    lang: 'Kotlin',
-    kinds: [
-      ['class', 'class_declaration'],
-      ['object', 'object_declaration'],
-      ['function', 'function_declaration']
-    ]
-  },
-  '.kts': {
-    lang: 'Kotlin',
-    kinds: [
-      ['class', 'class_declaration'],
-      ['object', 'object_declaration'],
-      ['function', 'function_declaration']
-    ]
-  },
-  '.go': {
-    lang: 'Go',
-    kinds: [
-      ['function', 'function_declaration'],
-      ['method', 'method_declaration'],
-      ['type', 'type_spec']
-    ]
-  },
-  '.rs': {
-    lang: 'Rust',
-    kinds: [
-      ['function', 'function_item'],
-      ['struct', 'struct_item'],
-      ['enum', 'enum_item'],
-      ['trait', 'trait_item'],
-      ['impl', 'impl_item']
-    ]
-  },
-  '.c': { lang: 'C', kinds: C_KINDS },
-  '.h': { lang: 'C', kinds: C_KINDS },
-  '.cpp': { lang: 'Cpp', kinds: CPP_KINDS },
-  '.cc': { lang: 'Cpp', kinds: CPP_KINDS },
-  '.cxx': { lang: 'Cpp', kinds: CPP_KINDS },
-  '.hpp': { lang: 'Cpp', kinds: CPP_KINDS },
-  '.cs': {
-    lang: 'CSharp',
-    kinds: [
-      ['class', 'class_declaration'],
-      ['interface', 'interface_declaration'],
-      ['struct', 'struct_declaration'],
-      ['enum', 'enum_declaration'],
-      ['method', 'method_declaration']
-    ]
-  },
-  '.rb': {
-    lang: 'Ruby',
-    kinds: [
-      ['class', 'class'],
-      ['module', 'module'],
-      ['method', 'method']
-    ]
-  },
-  '.swift': {
-    lang: 'Swift',
-    kinds: [
-      ['class', 'class_declaration'],
-      ['protocol', 'protocol_declaration'],
-      ['function', 'function_declaration']
-    ]
-  },
-  '.php': {
-    lang: 'Php',
-    kinds: [
-      ['class', 'class_declaration'],
-      ['interface', 'interface_declaration'],
-      ['trait', 'trait_declaration'],
-      ['function', 'function_definition'],
-      ['method', 'method_declaration']
-    ]
-  }
-};
 
 function signatureOf(text: string): string {
   const first = text.split(/\r?\n/, 1)[0]?.trim() ?? '';
@@ -338,18 +234,18 @@ export class AstGrepBackend {
   readonly name = 'ast-grep';
   constructor(private bin: string) {}
 
-  async search(root: string, q: AstQuery): Promise<AstSearchResult> {
-    const limit = Math.max(1, Math.min(q.limit ?? AST_DEFAULT_LIMIT, AST_MAX_LIMIT));
-    const args = ['run', '--pattern', q.pattern, '--json=stream', '--globs', '!.git', '--globs', '!node_modules'];
-    if (q.lang) {
-      args.push('--lang', q.lang);
+  async search(root: string, query: AstQuery): Promise<AstSearchResult> {
+    const limit = Math.max(1, Math.min(query.limit ?? AST_DEFAULT_LIMIT, AST_MAX_LIMIT));
+    const args = ['run', '--pattern', query.pattern, '--json=stream', '--globs', '!.git', '--globs', '!node_modules'];
+    if (query.lang) {
+      args.push('--lang', query.lang);
     }
 
-    if (q.glob) {
-      args.push('--globs', q.glob);
+    if (query.glob) {
+      args.push('--globs', query.glob);
     }
 
-    args.push('--', q.path || '.');
+    args.push('--', query.path || '.');
     const { stdout, stderr } = await run(this.bin, args, root);
 
     return formatAstMatches(parseAstMatches(stdout), limit, extractWarning(stderr));
@@ -371,17 +267,17 @@ export class AstGrepBackend {
         continue;
       }
 
-      const m = JSON.parse(trimmed) as RawMatch & { ruleId?: unknown };
-      const line = typeof m.range?.start?.line === 'number' ? m.range.start.line + 1 : 1;
-      const kind = typeof m.ruleId === 'string' ? m.ruleId : 'symbol';
-      const text = typeof m.text === 'string' ? m.text : typeof m.lines === 'string' ? m.lines : '';
+      const match = JSON.parse(trimmed) as RawMatch & { ruleId?: unknown };
+      const line = typeof match.range?.start?.line === 'number' ? match.range.start.line + 1 : 1;
+      const kind = typeof match.ruleId === 'string' ? match.ruleId : 'symbol';
+      const text = firstString(match.text, match.lines);
       const name = signatureOf(text);
       if (name) {
         out.push({ line, kind, name });
       }
     }
 
-    out.sort((a, b) => a.line - b.line);
+    out.sort((left, right) => left.line - right.line);
 
     return out;
   }

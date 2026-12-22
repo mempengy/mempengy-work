@@ -8,8 +8,8 @@ import { WorkspaceFiles } from '../../src/main/workspace-files';
 function setup() {
   const top = realpathSync(mkdtempSync(join(tmpdir(), 'pengy-files-')));
   const [main, added] = [join(top, 'main'), join(top, 'added')];
-  for (const d of [main, added]) {
-    mkdirSync(d);
+  for (const folder of [main, added]) {
+    mkdirSync(folder);
   }
 
   writeFileSync(join(main, 'a.txt'), 'main');
@@ -32,7 +32,7 @@ function setup() {
 
 test('files are read from the main folder and from an added one, and from nowhere else', () => {
   const { files, added } = setup();
-  const text = (p: string) => Buffer.from(files.read(p, 't').bytes).toString();
+  const text = (filePath: string) => Buffer.from(files.read(filePath, 't').bytes).toString();
   assert.equal(text('a.txt'), 'main');
   assert.equal(text(join(added, 'b.txt')), 'added');
   assert.throws(() => files.read('../secret.txt', 't'));
@@ -49,7 +49,7 @@ test('a chat whose folder is gone has no files, and reading one says so', () => 
 test('the tree groups an added folder under its own heading, with absolute paths', () => {
   const { files, main, added } = setup();
   assert.deepEqual(
-    files.tree('t').map((f) => [f.path, f.depth, f.folder]),
+    files.tree('t').map((entry) => [entry.path, entry.depth, entry.folder]),
     [
       [main, 0, 'main'],
       ['a.txt', 1, undefined],

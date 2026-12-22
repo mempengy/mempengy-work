@@ -1,0 +1,90 @@
+import { ArrowUp, ListPlus, Paperclip, Square } from 'lucide-preact';
+import { useRef } from 'preact/hooks';
+import { addFiles, pending } from '@/attachments';
+import { stopRun } from '@/agent';
+import { cn } from '@/lib/utils';
+import { Button } from '../ui/button';
+import { Tip } from '../ui/tooltip';
+import { HuddleToggle, ModelPicker, PermissionPicker, PlanToggle, ProviderUsageMeter } from './composer-parts';
+import { copy } from '../../../../themes/active';
+
+function sendTitle(needsFolder: boolean, hasContent: boolean): string | undefined {
+  if (needsFolder) {
+    return copy.chat.composer.needFolderTitle;
+  }
+
+  return hasContent ? undefined : copy.chat.composer.emptyTitle;
+}
+
+interface ComposerToolbarProps {
+  draft: string;
+  /** The agent is working, or waits on the user. */
+  isBusy: boolean;
+  needsFolder: boolean;
+  onSubmit: () => void;
+}
+
+/** The row under the message box: attach, the choices for the run, and send or stop. */
+export function ComposerToolbar({ draft, isBusy, needsFolder, onSubmit }: ComposerToolbarProps) {
+  const picker = useRef<HTMLInputElement>(null);
+  const hasContent = !!(draft.trim() || pending.value.length);
+
+  return (
+    <div class="mt-3 flex min-w-0 items-center gap-1.5 px-2.5 pb-2.5">
+      <input
+        ref={picker}
+        type="file"
+        multiple
+        hidden
+        onChange={(e) => {
+          const el = e.target as HTMLInputElement;
+          void addFiles([...(el.files ?? [])]);
+          el.value = '';
+        }}
+      />
+      <Tip label={copy.chat.composer.attachTitle}>
+        <Button variant="ghost" size="icon" class="shrink-0" aria-label={copy.chat.composer.attach} onClick={() => picker.current?.click()}>
+          <Paperclip size={14} />
+        </Button>
+      </Tip>
+      <ModelPicker />
+      <PermissionPicker />
+      <HuddleToggle />
+      <PlanToggle />
+      <div class="ml-auto flex shrink-0 items-center gap-1.5">
+        <ProviderUsageMeter />
+        {isBusy && hasContent && (
+          <Button size="icon" class="size-8 rounded-full" onClick={onSubmit} aria-label={copy.chat.composer.queue} title={copy.chat.composer.queueTitle}>
+            <ListPlus size={15} />
+          </Button>
+        )}
+        {isBusy ? (
+          <Button
+            size="icon"
+            variant="outline"
+            class="pop size-8 rounded-full"
+            onClick={() => void stopRun()}
+            aria-label={copy.chat.composer.stop}
+            title={copy.chat.composer.stopTitle}
+          >
+            <Square size={11} fill="currentColor" />
+          </Button>
+        ) : (
+          <Button
+            size="icon"
+            class={cn(
+              'size-8 rounded-full transition-[background-color,color,transform] duration-200 ease-[var(--ease)]',
+              hasContent && !needsFolder ? 'scale-100' : 'scale-95'
+            )}
+            disabled={!hasContent || needsFolder}
+            onClick={onSubmit}
+            aria-label={copy.chat.composer.send}
+            title={sendTitle(needsFolder, hasContent)}
+          >
+            <ArrowUp size={15} />
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}

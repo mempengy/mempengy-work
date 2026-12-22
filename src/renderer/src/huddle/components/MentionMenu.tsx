@@ -17,24 +17,25 @@ export function useMentionList(draft: string, slashing: boolean, slashMenuOpen: 
   const mention = slashing ? null : mentionQuery(draft);
   const [hats, setHats] = useState<Hat[]>([]);
   const [teams, setTeams] = useState<HuddleTeam[]>([]);
+  const hasMention = mention !== null;
   useEffect(() => {
-    if (mention !== null) {
+    if (hasMention) {
       void api.hats.list(activeId.value ?? undefined).then(setHats, () => setHats([]));
       void api.teams.list().then(setTeams, () => setTeams([]));
     }
-  }, [mention !== null]);
+  }, [hasMention]);
   if (mention === null || slashMenuOpen) {
     return [];
   }
 
   return mentionItems(mention, {
     members: (huddle.value?.members ?? [])
-      .filter((m) => m.status !== 'removed')
-      .map((m) => ({ name: m.name, hatId: m.hatId, doing: m.doing, status: m.status })),
+      .filter((member) => member.status !== 'removed')
+      .map((member) => ({ name: member.name, hatId: member.hatId, doing: member.doing, status: member.status })),
     past: Object.values(memberNames.value).flatMap((name) => {
-      const h = hats.find((x) => x.name === name);
+      const hat = hats.find((other) => other.name === name);
 
-      return h ? [{ name, hatId: h.id }] : [];
+      return hat ? [{ name, hatId: hat.id }] : [];
     }),
     hats,
     teams
@@ -50,7 +51,7 @@ export function MentionMenu({
   items: MentionItem[];
   pick: number;
   onHover: (i: number) => void;
-  onPick: (c: MentionItem) => void;
+  onPick: (item: MentionItem) => void;
 }) {
   return (
     <div
@@ -58,11 +59,11 @@ export function MentionMenu({
       aria-label={copy.huddle.mention.title}
       class="absolute inset-x-0 bottom-full z-20 mb-2 max-h-72 origin-bottom overflow-y-auto rounded-lg border bg-popover p-1.5 shadow-popover"
     >
-      {items.map((c, i) => (
-        <Fragment key={`${c.group}-${c.hatId}`}>
-          {c.group !== items[i - 1]?.group && (
+      {items.map((item, i) => (
+        <Fragment key={`${item.group}-${item.hatId}`}>
+          {item.group !== items[i - 1]?.group && (
             <div role="presentation" class="px-3 py-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-              {c.group}
+              {item.group}
             </div>
           )}
           <button
@@ -75,11 +76,11 @@ export function MentionMenu({
             onMouseEnter={() => onHover(i)}
             onMouseDown={(e) => {
               e.preventDefault();
-              onPick(c);
+              onPick(item);
             }}
           >
-            <span class="shrink-0 font-medium">@{c.name}</span>
-            <span class="min-w-0 truncate text-muted-foreground">{c.hint}</span>
+            <span class="shrink-0 font-medium">@{item.name}</span>
+            <span class="min-w-0 truncate text-muted-foreground">{item.hint}</span>
           </button>
         </Fragment>
       ))}

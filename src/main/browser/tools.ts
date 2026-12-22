@@ -14,22 +14,22 @@ const tabArg = z
  */
 export function browserTools(get: () => BrowserManager | undefined) {
   const mgr = () => {
-    const m = get();
-    if (!m) {
+    const manager = get();
+    if (!manager) {
       throw new Error('Browser is not available');
     }
 
-    return m;
+    return manager;
   };
 
   // A page can be huge; the model gets a bounded amount, and is told it was cut.
-  const clip = (b: string, max = 24000) => (b.length > max ? `${b.slice(0, max)}\n… (cut: ${b.length - max} more characters)` : b);
+  const clip = (body: string, max = 24000) => (body.length > max ? `${body.slice(0, max)}\n… (cut: ${body.length - max} more characters)` : body);
   const tag = (id: string, body: string) => `[tab ${id}]\n${clip(body)}`;
 
   return [
     tool(
-      safe(async ({ url, tab }, cfg) => {
-        return mgr().work(threadOf(cfg), tab, async (t) => tag(t.id, await t.svc.navigate(url)));
+      safe<{ url: string; tab?: string }>(async ({ url, tab }, cfg) => {
+        return mgr().work(threadOf(cfg), tab, async (page) => tag(page.id, await page.svc.navigate(url)));
       }),
       {
         name: 'browser_navigate',
@@ -38,8 +38,8 @@ export function browserTools(get: () => BrowserManager | undefined) {
       }
     ),
     tool(
-      safe(async ({ tab }, cfg) => {
-        return mgr().work(threadOf(cfg), tab, async (t) => tag(t.id, await t.svc.snapshot()));
+      safe<{ tab?: string }>(async ({ tab }, cfg) => {
+        return mgr().work(threadOf(cfg), tab, async (page) => tag(page.id, await page.svc.snapshot()));
       }),
       {
         name: 'browser_snapshot',
@@ -49,8 +49,8 @@ export function browserTools(get: () => BrowserManager | undefined) {
       }
     ),
     tool(
-      safe(async ({ ref, tab }, cfg) => {
-        return mgr().work(threadOf(cfg), tab, async (t) => tag(t.id, await t.svc.click(ref)));
+      safe<{ ref: string; tab?: string }>(async ({ ref, tab }, cfg) => {
+        return mgr().work(threadOf(cfg), tab, async (page) => tag(page.id, await page.svc.click(ref)));
       }),
       {
         name: 'browser_click',
@@ -59,8 +59,8 @@ export function browserTools(get: () => BrowserManager | undefined) {
       }
     ),
     tool(
-      safe(async ({ ref, text, submit, tab }, cfg) => {
-        return mgr().work(threadOf(cfg), tab, async (t) => tag(t.id, await t.svc.type(ref, text, submit)));
+      safe<{ ref: string; text: string; submit?: boolean; tab?: string }>(async ({ ref, text, submit, tab }, cfg) => {
+        return mgr().work(threadOf(cfg), tab, async (page) => tag(page.id, await page.svc.type(ref, text, submit)));
       }),
       {
         name: 'browser_type',
@@ -69,8 +69,8 @@ export function browserTools(get: () => BrowserManager | undefined) {
       }
     ),
     tool(
-      safe(async ({ tab }, cfg) => {
-        return mgr().work(threadOf(cfg), tab, async (t) => tag(t.id, await t.svc.text()));
+      safe<{ tab?: string }>(async ({ tab }, cfg) => {
+        return mgr().work(threadOf(cfg), tab, async (page) => tag(page.id, await page.svc.text()));
       }),
       {
         name: 'browser_extract_text',
@@ -79,36 +79,36 @@ export function browserTools(get: () => BrowserManager | undefined) {
       }
     ),
     tool(
-      safe(async ({ url, show }, cfg) => {
+      safe<{ url?: string; show?: boolean }>(async ({ url, show }, cfg) => {
         const thread = threadOf(cfg);
-        const m = mgr();
+        const manager = mgr();
         // Avoid piling up tabs: reuse a blank tab, or the tab that already shows this page.
-        const key = (u: string) => {
+        const key = (address: string) => {
           try {
-            const x = new URL(/^[a-z][a-z0-9+.-]*:/i.test(u) ? u : `https://${u}`);
+            const parsed = new URL(/^[a-z][a-z0-9+.-]*:/i.test(address) ? address : `https://${address}`);
 
-            return x.host + x.pathname.replace(/\/$/, '');
+            return parsed.host + parsed.pathname.replace(/\/$/, '');
           } catch {
-            return u;
+            return address;
           }
         };
 
-        const tabs = m.list(thread);
-        const same = url ? tabs.find((t) => t.url && key(t.url) === key(url)) : undefined;
-        const blank = tabs.find((t) => !t.url);
+        const tabs = manager.list(thread);
+        const same = url ? tabs.find((tab) => tab.url && key(tab.url) === key(url)) : undefined;
+        const blank = tabs.find((tab) => !tab.url);
         const reuse = same ?? blank;
-        const info = reuse ?? m.open(thread, undefined, undefined, true);
+        const openedTab = reuse ?? manager.open(thread, undefined, undefined, true);
         if (show) {
-          m.reveal(info.id, true);
+          manager.reveal(openedTab.id, true);
         }
 
         if (same) {
-          return tag(info.id, `Reused the tab that already shows this page.`);
+          return tag(openedTab.id, `Reused the tab that already shows this page.`);
         }
 
-        const svc = m.service(info.id)!;
+        const svc = manager.service(openedTab.id)!;
 
-        return url ? tag(info.id, await svc.navigate(url)) : `Opened browser tab ${info.id}.`;
+        return url ? tag(openedTab.id, await svc.navigate(url)) : `Opened browser tab ${openedTab.id}.`;
       }),
       {
         name: 'browser_open_tab',
@@ -119,9 +119,9 @@ export function browserTools(get: () => BrowserManager | undefined) {
     ),
     tool(
       safe(async (_a, cfg) => {
-        const l = mgr().list(threadOf(cfg));
+        const tabs = mgr().list(threadOf(cfg));
 
-        return l.length ? l.map((t) => `${t.id}  ${t.title || '(untitled)'}  ${t.url || '(blank)'}`).join('\n') : 'There are no browser tabs.';
+        return tabs.length ? tabs.map((tab) => `${tab.id}  ${tab.title || '(untitled)'}  ${tab.url || '(blank)'}`).join('\n') : 'There are no browser tabs.';
       }),
       {
         name: 'browser_list_tabs',
@@ -130,11 +130,11 @@ export function browserTools(get: () => BrowserManager | undefined) {
       }
     ),
     tool(
-      safe(async ({ tab }, cfg) => {
-        const t = mgr().use(threadOf(cfg), tab);
-        mgr().reveal(t.id, true);
+      safe<{ tab?: string }>(async ({ tab }, cfg) => {
+        const entry = mgr().use(threadOf(cfg), tab);
+        mgr().reveal(entry.id, true);
 
-        return `Showing tab ${t.id} to the user.`;
+        return `Showing tab ${entry.id} to the user.`;
       }),
       {
         name: 'browser_show',
@@ -144,11 +144,11 @@ export function browserTools(get: () => BrowserManager | undefined) {
       }
     ),
     tool(
-      safe(async ({ tab }, cfg) => {
-        const t = mgr().use(threadOf(cfg), tab);
-        mgr().reveal(t.id, false);
+      safe<{ tab?: string }>(async ({ tab }, cfg) => {
+        const entry = mgr().use(threadOf(cfg), tab);
+        mgr().reveal(entry.id, false);
 
-        return `Tab ${t.id} is back in the background.`;
+        return `Tab ${entry.id} is back in the background.`;
       }),
       {
         name: 'browser_hide',
@@ -157,12 +157,12 @@ export function browserTools(get: () => BrowserManager | undefined) {
       }
     ),
     tool(
-      safe(async ({ tab }, cfg) => {
-        const m = mgr();
-        const t = m.use(threadOf(cfg), tab);
-        m.close(t.id, true);
+      safe<{ tab: string }>(async ({ tab }, cfg) => {
+        const manager = mgr();
+        const entry = manager.use(threadOf(cfg), tab);
+        manager.close(entry.id, true);
 
-        return `Closed tab ${t.id}.`;
+        return `Closed tab ${entry.id}.`;
       }),
       {
         name: 'browser_close_tab',

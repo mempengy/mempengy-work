@@ -28,9 +28,9 @@ export interface RegistryProxyOptions {
 }
 
 export function hostAllowed(host: string, hosts: string[]): boolean {
-  const h = host.toLowerCase().replace(/\.$/, '');
+  const hostname = host.toLowerCase().replace(/\.$/, '');
 
-  return hosts.some((a) => h === a || h.endsWith(`.${a}`));
+  return hosts.some((allowed) => hostname === allowed || hostname.endsWith(`.${allowed}`));
 }
 
 /**
@@ -47,10 +47,10 @@ export class RegistryProxy {
   constructor(opts: RegistryProxyOptions = {}) {
     this.hosts = opts.hosts ?? REGISTRY_HOSTS;
     this.ports = opts.ports ?? [443];
-    this.server = createServer((_req, res) => {
+    this.server = createServer((_req, response) => {
       // Plain HTTP through the proxy is not supported: registries use HTTPS.
-      res.writeHead(403, { 'content-type': 'text/plain' });
-      res.end('Only HTTPS to package registries is allowed here.\n');
+      response.writeHead(403, { 'content-type': 'text/plain' });
+      response.end('Only HTTPS to package registries is allowed here.\n');
     });
     this.server.on('connect', (req, client: Socket, head) => {
       const [host, portText] = String(req.url ?? '').split(/:(?=\d+$)/);
@@ -97,8 +97,8 @@ export class RegistryProxy {
   }
 
   close() {
-    for (const s of this.sockets) {
-      s.destroy();
+    for (const socket of this.sockets) {
+      socket.destroy();
     }
 
     this.server.close();

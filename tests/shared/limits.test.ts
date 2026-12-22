@@ -4,32 +4,32 @@ import { LIMITS, RUN_LIMITS, limitsOf } from '../../src/shared/limits';
 import { TOOLS } from '../../src/shared/policy';
 
 test('every tool the policy knows has a row in the limits table, and no row names a tool that does not exist', () => {
-  const missing = Object.keys(TOOLS).filter((t) => !LIMITS[t]);
+  const missing = Object.keys(TOOLS).filter((toolName) => !LIMITS[toolName]);
   assert.deepEqual(missing, [], 'Add these to LIMITS in src/shared/limits.ts, saying how the loop guard and result clearing treat them.');
   assert.deepEqual(
-    Object.keys(LIMITS).filter((t) => !TOOLS[t]),
+    Object.keys(LIMITS).filter((toolName) => !TOOLS[toolName]),
     []
   );
 });
 
 test('a tool that changes things is never cleared from the history, and a poll is never taken for a loop', () => {
-  for (const [name, l] of Object.entries(LIMITS)) {
-    if (l.changes) {
-      assert.ok(!l.rereadable, `${name}: its result describes a change, not something to fetch again`);
+  for (const [name, limit] of Object.entries(LIMITS)) {
+    if (limit.changes) {
+      assert.ok(!limit.rereadable, `${name}: its result describes a change, not something to fetch again`);
     }
 
-    if (l.changes) {
-      assert.equal(l.repeat, 'guard', `${name}: a failing edit repeated is a stuck run`);
+    if (limit.changes) {
+      assert.equal(limit.repeat, 'guard', `${name}: a failing edit repeated is a stuck run`);
     }
   }
 
-  for (const t of ['bash_output', 'bash_status', 'browser_snapshot', 'browser_click', 'write_todos', 'task', 'ask_user']) {
-    assert.equal(LIMITS[t].repeat, 'free', t);
+  for (const toolName of ['bash_output', 'bash_status', 'browser_snapshot', 'browser_click', 'write_todos', 'task', 'ask_user']) {
+    assert.equal(LIMITS[toolName].repeat, 'free', toolName);
   }
 });
 
 test('the tools that edit a document or the project reset the loop guard', () => {
-  for (const t of [
+  for (const toolName of [
     'edit_file',
     'multi_edit',
     'write_file',
@@ -42,11 +42,11 @@ test('the tools that edit a document or the project reset the loop guard', () =>
     'html_update',
     'git_commit'
   ]) {
-    assert.ok(LIMITS[t].changes, t);
+    assert.ok(LIMITS[toolName].changes, toolName);
   }
 
-  for (const t of ['read_file', 'artifact_read', 'office_read', 'bash', 'web_fetch']) {
-    assert.ok(!LIMITS[t].changes, t);
+  for (const toolName of ['read_file', 'artifact_read', 'office_read', 'bash', 'web_fetch']) {
+    assert.ok(!LIMITS[toolName].changes, toolName);
   }
 });
 
@@ -55,15 +55,15 @@ test('a tool the table does not know is guarded and never cleared', () => {
 });
 
 test('thresholds make sense, and Work chats start with a note only and no ceiling', () => {
-  for (const m of ['code', 'work'] as const) {
-    const r = RUN_LIMITS[m];
-    assert.ok(r.warnAt >= 2);
-    if (r.refuseAt !== null) {
-      assert.ok(r.refuseAt > r.warnAt);
+  for (const mode of ['code', 'work'] as const) {
+    const limits = RUN_LIMITS[mode];
+    assert.ok(limits.warnAt >= 2);
+    if (limits.refuseAt !== null) {
+      assert.ok(limits.refuseAt > limits.warnAt);
     }
 
-    if (r.tokens !== null) {
-      assert.ok(r.tokens > 0);
+    if (limits.tokens !== null) {
+      assert.ok(limits.tokens > 0);
     }
   }
 
@@ -73,11 +73,11 @@ test('thresholds make sense, and Work chats start with a note only and no ceilin
 });
 
 test('result clearing reaches the document tools of work chats, and only those that can be called again', () => {
-  for (const t of ['artifact_read', 'office_read', 'office_outline', 'web_fetch', 'read_document']) {
-    assert.ok(LIMITS[t].rereadable, t);
+  for (const toolName of ['artifact_read', 'office_read', 'office_outline', 'web_fetch', 'read_document']) {
+    assert.ok(LIMITS[toolName].rereadable, toolName);
   }
 
-  for (const t of ['artifact_edit', 'office_replace', 'ask_user', 'task', 'memory_save']) {
-    assert.ok(!LIMITS[t].rereadable, t);
+  for (const toolName of ['artifact_edit', 'office_replace', 'ask_user', 'task', 'memory_save']) {
+    assert.ok(!LIMITS[toolName].rereadable, toolName);
   }
 });

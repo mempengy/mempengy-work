@@ -9,7 +9,7 @@ import type { RunHooks, RunOverrides } from '../run-hooks';
 export interface FeatureContext {
   /** The feature's own settings file, so it needs no field in the app's `Settings`. */
   settings: {
-    read<T extends object>(defaults: T): T;
+    read<Value extends object>(defaults: Value): Value;
     write(value: object): void;
   };
   /**
@@ -24,13 +24,13 @@ export interface FeatureContext {
   /** The folder the chat works in, or null when it cannot be found. */
   rootOf(threadId: string): string | null;
   /** Sends one of the contract's events to every window. */
-  push<Api, Events, K extends keyof Events & string>(contract: Contract<Api, Events>, name: K, payload: Events[K]): void;
+  push<Api, Events, Name extends keyof Events & string>(contract: Contract<Api, Events>, name: Name, payload: Events[Name]): void;
   /** Call after a change to which tools the feature offers, so the next run builds its agent again. */
   invalidateAgents(): void;
 }
 
 export type FeatureHandlers<Api> = {
-  [K in keyof Api]: Api[K] extends (...args: infer A) => infer R ? (...args: A) => R | Promise<R> : never;
+  [Method in keyof Api]: Api[Method] extends (...args: infer Args) => infer Result ? (...args: Args) => Result | Promise<Result> : never;
 };
 
 export interface FeatureIpc {

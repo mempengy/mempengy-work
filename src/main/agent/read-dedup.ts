@@ -26,15 +26,24 @@ interface MsgLike {
 const DEDUP_PREFIX = '[Unchanged since your recent read_file';
 
 function readKey(args: Record<string, unknown> | undefined): string | null {
-  const p = typeof args?.file_path === 'string' ? args.file_path : typeof args?.path === 'string' ? args.path : '';
-  if (!p) {
+  const path = pathArgument(args);
+  if (!path) {
     return null;
   }
 
   const off = typeof args?.offset === 'number' ? args.offset : '';
   const lim = typeof args?.limit === 'number' ? args.limit : '';
 
-  return `${p.replace(/^\/+/, '')}\0${off}\0${lim}`;
+  return `${path.replace(/^\/+/, '')}\0${off}\0${lim}`;
+}
+
+/** The file a tool call names, under either argument name. */
+function pathArgument(args: { file_path?: unknown; path?: unknown } | undefined): string {
+  if (typeof args?.file_path === 'string') {
+    return args.file_path;
+  }
+
+  return typeof args?.path === 'string' ? args.path : '';
 }
 
 /**
@@ -50,39 +59,39 @@ export function hasRecentUnchangedRead(messages: readonly unknown[], args: Recor
   const callArgs = new Map<string, Record<string, unknown>>();
   const toolIndices: number[] = [];
   messages.forEach((raw, i) => {
-    const m = raw as MsgLike | undefined;
-    if (Array.isArray(m?.tool_calls)) {
-      for (const c of m.tool_calls) {
-        if (typeof c?.id === 'string' && c.args && typeof c.args === 'object') {
-          callArgs.set(c.id, c.args);
+    const message = raw as MsgLike | undefined;
+    if (Array.isArray(message?.tool_calls)) {
+      for (const call of message.tool_calls) {
+        if (typeof call?.id === 'string' && call.args && typeof call.args === 'object') {
+          callArgs.set(call.id, call.args);
         }
       }
     }
 
-    if (m?._getType?.() === 'tool') {
+    if (message?._getType?.() === 'tool') {
       toolIndices.push(i);
     }
   });
 
   const recent = toolIndices.slice(-KEEP_RECENT);
   for (let i = recent.length - 1; i >= 0; i--) {
-    const m = messages[recent[i]] as MsgLike;
-    const name = String(m.name ?? '');
+    const message = messages[recent[i]] as MsgLike;
+    const name = String(message.name ?? '');
     // Any tool that can modify files invalidates earlier reads (bash may also modify files).
     if (limitsOf(name).changes || effectOf(name) === 'shell') {
       return false;
     }
 
-    if (name !== 'read_file' || m.status === 'error') {
+    if (name !== 'read_file' || message.status === 'error') {
       continue;
     }
 
-    const text = textOf(m.content);
+    const text = textOf(message.content);
     if (text.startsWith('[Earlier ') || text.startsWith(DEDUP_PREFIX) || /^Error/i.test(text)) {
       continue;
     }
 
-    const id = typeof m.tool_call_id === 'string' ? m.tool_call_id : '';
+    const id = typeof message.tool_call_id === 'string' ? message.tool_call_id : '';
     const prev = callArgs.get(id);
     if (prev && readKey(prev) === target) {
       return true;
@@ -107,7 +116,7 @@ export function dedupeReads() {
       const args = (request.toolCall.args ?? {}) as Record<string, unknown>;
       const cfg = (request.runtime as { configurable?: { workspace?: string; folders?: string[]; thread_id?: unknown } } | undefined)?.configurable;
       const workspace = cfg?.workspace;
-      const shown = typeof args.file_path === 'string' ? args.file_path : typeof args.path === 'string' ? args.path : '';
+      const shown = pathArgument(args);
       const messages = (request.state as { messages?: unknown[] } | undefined)?.messages;
       if (workspace && shown && Array.isArray(messages) && hasRecentUnchangedRead(messages, args)) {
         try {

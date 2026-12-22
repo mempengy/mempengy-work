@@ -1,5 +1,5 @@
-import * as T from '@radix-ui/react-tooltip';
-import type { ComponentChildren } from 'preact';
+import * as RadixTooltip from '@radix-ui/react-tooltip';
+import type { ComponentChildren, ComponentProps } from 'preact';
 import { useState } from 'preact/hooks';
 import { UNMOUNT_ON_CLOSE } from './motion';
 
@@ -9,20 +9,20 @@ export function Tip({ label, side, children }: { label: string; side?: 'top' | '
   const [open, setOpen] = useState(false);
 
   return (
-    <T.Provider delayDuration={300}>
-      <T.Root open={open} onOpenChange={setOpen}>
-        <T.Trigger asChild>{children as any}</T.Trigger>
-        <T.Portal forceMount>
-          <T.Content
+    <RadixTooltip.Provider delayDuration={300}>
+      <RadixTooltip.Root open={open} onOpenChange={setOpen}>
+        <RadixTooltip.Trigger asChild>{children as ComponentProps<typeof RadixTooltip.Trigger>['children']}</RadixTooltip.Trigger>
+        <RadixTooltip.Portal forceMount>
+          <RadixTooltip.Content
             forceMount={UNMOUNT_ON_CLOSE}
             side={side}
             sideOffset={10}
             class="popover-motion z-50 rounded-md bg-foreground px-2 py-1 text-xs text-background shadow-md"
           >
             {label}
-          </T.Content>
-        </T.Portal>
-      </T.Root>
-    </T.Provider>
+          </RadixTooltip.Content>
+        </RadixTooltip.Portal>
+      </RadixTooltip.Root>
+    </RadixTooltip.Provider>
   );
 }

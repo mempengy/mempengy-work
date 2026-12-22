@@ -26,24 +26,32 @@ type Api = Parameters<NonNullable<React.ComponentProps<typeof XlsxEditor>['onRea
 
 type Spot = Parameters<XlsxPluginGeometry['getRangeRect']>[0];
 
+function cellKind(value: unknown): 'number' | 'bool' | 'text' {
+  if (typeof value === 'number') {
+    return 'number';
+  }
+
+  return typeof value === 'boolean' ? 'bool' : 'text';
+}
+
 /** The smallest range around the cells written. */
 function around(sheetId: string, cells: { cell: string }[]): Spot | null {
   const at = cells.flatMap(({ cell }) => {
-    const m = /^\$?([A-Z]+)\$?(\d+)$/i.exec(cell);
-    if (!m) {
+    const match = /^\$?([A-Z]+)\$?(\d+)$/i.exec(cell);
+    if (!match) {
       return [];
     }
 
-    const col = [...m[1]!.toUpperCase()].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1;
+    const col = [...match[1]!.toUpperCase()].reduce((total, letter) => total * 26 + letter.charCodeAt(0) - 64, 0) - 1;
 
-    return [{ row: Number(m[2]) - 1, col }];
+    return [{ row: Number(match[2]) - 1, col }];
   });
   if (!at.length) {
     return null;
   }
 
-  const rows = at.map((c) => c.row);
-  const cols = at.map((c) => c.col);
+  const rows = at.map((cell) => cell.row);
+  const cols = at.map((cell) => cell.col);
 
   return { sheetId, range: { top: Math.min(...rows), left: Math.min(...cols), bottom: Math.max(...rows), right: Math.max(...cols) } };
 }
@@ -53,8 +61,8 @@ function agentMark() {
   const mark = fading<Spot>();
   const Overlay = ({ geometry }: { geometry: XlsxPluginGeometry }) => {
     const spot = useSyncExternalStore(mark.subscribe, mark.get);
-    const r = spot && geometry.getRangeRect(spot);
-    if (!r) {
+    const rect = spot && geometry.getRangeRect(spot);
+    if (!rect) {
       return null;
     }
 
@@ -63,10 +71,10 @@ function agentMark() {
         data-testid="agent-mark"
         style={{
           position: 'absolute',
-          left: r.x,
-          top: r.y,
-          width: r.width,
-          height: r.height,
+          left: rect.x,
+          top: rect.y,
+          width: rect.width,
+          height: rect.height,
           border: `2px solid ${AGENT.color}`,
           boxSizing: 'border-box',
           pointerEvents: 'none'
@@ -77,7 +85,7 @@ function agentMark() {
           style={{
             position: 'absolute',
             left: -2,
-            ...(r.y < 18 ? { top: '100%' } : { bottom: '100%' }),
+            ...(rect.y < 18 ? { top: '100%' } : { bottom: '100%' }),
             background: AGENT.color,
             color: 'var(--on-color)',
             font: '11px/16px system-ui',
@@ -97,12 +105,12 @@ function agentMark() {
 /** Writes the agent's cells through the editor, so everything else in the open workbook stays as the user has it. */
 async function write(api: Api, change: Extract<OfficeLiveChange, { format: 'xlsx' }>, show: (spot: Spot) => void): Promise<boolean> {
   const e = api as unknown as {
-    readCells: (r: { ranges: [] }) => Promise<{ ok: boolean; version: string; sheets: { sheetId: string; name: string }[] }>;
-    applyEdits: (r: unknown) => Promise<{ ok: boolean }>;
+    readCells: (request: { ranges: [] }) => Promise<{ ok: boolean; version: string; sheets: { sheetId: string; name: string }[] }>;
+    applyEdits: (request: unknown) => Promise<{ ok: boolean }>;
   };
   const read = await e.readCells({ ranges: [] });
   // The agent names a sheet as the engine does: by its name or by its id (`sheet:0`).
-  const sheetId = read.ok ? read.sheets.find((s) => s.name === change.sheet || s.sheetId === change.sheet)?.sheetId : undefined;
+  const sheetId = read.ok ? read.sheets.find((sheet) => sheet.name === change.sheet || sheet.sheetId === change.sheet)?.sheetId : undefined;
   if (!sheetId) {
     return false;
   }
@@ -114,7 +122,7 @@ async function write(api: Api, change: Extract<OfficeLiveChange, { format: 'xlsx
       return { op: 'setFormulas', target, formulas: [[formula.replace(/^=/, '')]] };
     }
 
-    const typed = value === null ? { kind: 'empty' } : { kind: typeof value === 'number' ? 'number' : typeof value === 'boolean' ? 'bool' : 'text', value };
+    const typed = value === null ? { kind: 'empty' } : { kind: cellKind(value), value };
 
     return { op: 'setCellValues', target, values: [[typed]] };
   });
@@ -147,7 +155,7 @@ export default function XlsxPane({ file, onSave, onState, onUserEdit, onReady, o
         autosave={{ idleMs: 1500 }}
         onSave={onSave}
         onChange={() => !writing.current && onUserEdit()}
-        onSaveState={(s, info) => onState(s, info.error)}
+        onSaveState={(saveState, saveInfo) => onState(saveState, saveInfo.error)}
         onReady={(api) => {
           editor.current = api;
           onReady(async () => onSave(await api.save()));

@@ -12,7 +12,7 @@ export const exportTarget = signal<ThreadRow | null>(null);
 
 /** Says what an export file holds, lets the user add the reasoning, then asks where to save it. */
 export function ExportDialog() {
-  const t = exportTarget.value;
+  const target = exportTarget.value;
   const [reasoning, setReasoning] = useState(false);
   const [toolCalls, setToolCalls] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -23,14 +23,14 @@ export function ExportDialog() {
   };
 
   const save = async () => {
-    if (!t) {
+    if (!target) {
       return;
     }
 
     setBusy(true);
     setError('');
     try {
-      const path = await api.threads.export(t.id, { reasoning, toolCalls });
+      const path = await api.threads.export(target.id, { reasoning, toolCalls });
       if (path) {
         close();
       } // null: the user cancelled the save dialog, so stay here
@@ -42,7 +42,12 @@ export function ExportDialog() {
   };
 
   return (
-    <Modal open={!!t} onOpenChange={(o) => !o && close()} title={copy.editor.export.title} description={t ? copy.editor.export.saved(t.title) : ''}>
+    <Modal
+      open={!!target}
+      onOpenChange={(isOpen) => !isOpen && close()}
+      title={copy.editor.export.title}
+      description={target ? copy.editor.export.saved(target.title) : ''}
+    >
       <div class="space-y-3 text-[13px]">
         <div>
           <p class="font-medium">{copy.editor.export.included}</p>

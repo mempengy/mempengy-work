@@ -19,30 +19,34 @@ export class OllamaProvider implements ModelProvider {
   };
 
   async listModels(ctx: ProviderRequestContext): Promise<ProviderModelEntry[]> {
-    const f = ctx.fetch ?? fetch;
+    const fetchFn = ctx.fetch ?? fetch;
     const base = (ctx.baseUrl || DEFAULT_OLLAMA_URL).replace(/\/+$/, '');
-    const tags = (await fetchJson(`${base}/api/tags`, {}, f)) as { models?: { name: string }[] };
+    const tags = (await fetchJson(`${base}/api/tags`, {}, fetchFn)) as { models?: { name: string }[] };
     const entries = await Promise.all(
-      (tags.models ?? []).map(async (m): Promise<ProviderModelEntry> => {
+      (tags.models ?? []).map(async (model): Promise<ProviderModelEntry> => {
         try {
-          const r = await f(`${base}/api/show`, { method: 'POST', body: JSON.stringify({ model: m.name }), signal: AbortSignal.timeout(5_000) });
-          if (!r.ok) {
-            return { id: m.name };
+          const response = await fetchFn(`${base}/api/show`, {
+            method: 'POST',
+            body: JSON.stringify({ model: model.name }),
+            signal: AbortSignal.timeout(5_000)
+          });
+          if (!response.ok) {
+            return { id: model.name };
           }
 
-          const info = (await r.json()) as { capabilities?: unknown; model_info?: Record<string, unknown> };
-          const caps = Array.isArray(info.capabilities) ? info.capabilities.map(String) : undefined;
+          const details = (await response.json()) as { capabilities?: unknown; model_info?: Record<string, unknown> };
+          const caps = Array.isArray(details.capabilities) ? details.capabilities.map(String) : undefined;
           const vision = caps ? caps.includes('vision') : undefined;
-          const ctxKey = info.model_info ? Object.keys(info.model_info).find((k) => k.endsWith('.context_length')) : undefined;
-          const ctxLen = ctxKey ? info.model_info?.[ctxKey] : undefined;
+          const ctxKey = details.model_info ? Object.keys(details.model_info).find((key) => key.endsWith('.context_length')) : undefined;
+          const ctxLen = ctxKey ? details.model_info?.[ctxKey] : undefined;
 
           return {
-            id: m.name,
+            id: model.name,
             ...(vision !== undefined ? { modalities: { input: vision ? ['text', 'image'] : ['text'] }, vision } : {}),
             ...(typeof ctxLen === 'number' && ctxLen > 0 ? { contextWindow: Math.round(ctxLen) } : {})
           };
         } catch {
-          return { id: m.name };
+          return { id: model.name };
         }
       })
     );

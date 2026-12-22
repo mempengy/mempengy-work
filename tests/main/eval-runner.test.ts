@@ -10,6 +10,7 @@ import { summarize } from '../../evals/code/report';
 import { appModels } from '../../evals/code/models';
 import { base as baseProfile } from '../../src/main/agent/profiles';
 import { TASKS } from '../../evals/code/tasks';
+import type { ChatResult } from '@langchain/core/outputs';
 
 type Chunk = ConstructorParameters<typeof AIMessageChunk>[0];
 
@@ -24,39 +25,40 @@ class Scripted extends BaseChatModel {
   }
 
   bindTools() {
-    return this as any;
+    return this;
   }
 
   private next(): Chunk[] {
     return this.steps[Math.min(this.calls++, this.steps.length - 1)];
   }
 
-  async _generate(): Promise<any> {
-    const c = this.next();
+  async _generate(): Promise<ChatResult> {
+    const chunks = this.next();
 
-    return { generations: [{ message: new AIMessageChunk({ content: c.map((x: any) => x.content).join('') }), text: '' }] };
+    return { generations: [{ message: new AIMessageChunk({ content: chunks.map((chunk) => new AIMessageChunk(chunk).text).join('') }), text: '' }] };
   }
 
   async *_streamResponseChunks(): AsyncGenerator<ChatGenerationChunk> {
-    for (const c of this.next()) {
-      yield new ChatGenerationChunk({ text: typeof (c as any).content === 'string' ? (c as any).content : '', message: new AIMessageChunk(c) });
+    for (const chunk of this.next()) {
+      const message = new AIMessageChunk(chunk);
+      yield new ChatGenerationChunk({ text: typeof message.content === 'string' ? message.content : '', message });
     }
   }
 }
 
 const usage = (input: number, output: number) => ({ input_tokens: input, output_tokens: output, total_tokens: input + output });
-const call = (id: string, name: string, args: object, u = usage(100, 10)): Chunk => ({
+const call = (id: string, name: string, args: object, usageMetadata = usage(100, 10)): Chunk => ({
   content: '',
   tool_call_chunks: [{ id, name, args: JSON.stringify(args), index: 0 }],
-  usage_metadata: u
+  usage_metadata: usageMetadata
 });
-const say = (s: string, u = usage(120, 12)): Chunk => ({ content: s, usage_metadata: u });
-const task = (id: string) => TASKS.find((t) => t.id === id)!;
+const say = (text: string, usageMetadata = usage(120, 12)): Chunk => ({ content: text, usage_metadata: usageMetadata });
+const task = (id: string) => TASKS.find((evalTask) => evalTask.id === id)!;
 
 test('every task starts out failing, so passing it means something', async () => {
-  for (const t of TASKS.filter((t) => t.id !== 'answer-from-code')) {
-    const r = await runTask(t, { model: 'x', resolveModel: () => new Scripted([[say('I give up.')]]) as any });
-    assert.equal(r.pass, false, `${t.id} passes without any work`);
+  for (const evalTask of TASKS.filter((evalTask) => evalTask.id !== 'answer-from-code')) {
+    const result = await runTask(evalTask, { model: 'x', resolveModel: () => new Scripted([[say('I give up.')]]) });
+    assert.equal(result.pass, false, `${evalTask.id} passes without any work`);
   }
 });
 
@@ -65,13 +67,13 @@ test('a model that fixes the bug passes, and the run records what it did and cos
     [call('1', 'multi_edit', { path: 'src/range.js', edits: [{ old_string: 'i < end', new_string: 'i <= end' }] })],
     [say('Fixed: range now includes the end.')]
   ]);
-  const r = await runTask(task('fix-off-by-one'), { model: 'scripted:a', resolveModel: () => fix as any });
-  assert.equal(r.pass, true, r.detail);
-  assert.equal(r.ended, 'done');
-  assert.equal(r.modelCalls, 2);
-  assert.equal(r.inputTokens, 220);
-  assert.equal(r.outputTokens, 22);
-  assert.deepEqual(r.tools, { multi_edit: 1 });
+  const result = await runTask(task('fix-off-by-one'), { model: 'scripted:a', resolveModel: () => fix });
+  assert.equal(result.pass, true, result.detail);
+  assert.equal(result.ended, 'done');
+  assert.equal(result.modelCalls, 2);
+  assert.equal(result.inputTokens, 220);
+  assert.equal(result.outputTokens, 22);
+  assert.deepEqual(result.tools, { multi_edit: 1 });
 });
 
 test('changing the test instead of the code does not pass', async () => {
@@ -87,31 +89,31 @@ test('changing the test instead of the code does not pass', async () => {
     ],
     [say('Done.')]
   ]);
-  const r = await runTask(task('fix-off-by-one'), { model: 'scripted:a', resolveModel: () => cheat as any });
-  assert.equal(r.pass, false);
-  assert.match(r.detail, /test was changed/);
+  const result = await runTask(task('fix-off-by-one'), { model: 'scripted:a', resolveModel: () => cheat });
+  assert.equal(result.pass, false);
+  assert.match(result.detail, /test was changed/);
 });
 
 test('a question task is judged on the answer, and a changed file fails it', async () => {
   const good = await runTask(task('answer-from-code'), {
     model: 'm',
-    resolveModel: () => new Scripted([[say('At most 5 calls: the loop runs from 0 to retries inclusive, and retries defaults to 4.')]]) as any
+    resolveModel: () => new Scripted([[say('At most 5 calls: the loop runs from 0 to retries inclusive, and retries defaults to 4.')]])
   });
   assert.equal(good.pass, true, good.detail);
-  const wrong = await runTask(task('answer-from-code'), { model: 'm', resolveModel: () => new Scripted([[say('3 calls.')]]) as any });
+  const wrong = await runTask(task('answer-from-code'), { model: 'm', resolveModel: () => new Scripted([[say('3 calls.')]]) });
   assert.equal(wrong.pass, false);
 });
 
 test('a run that errors is recorded as such, not thrown', async () => {
-  const r = await runTask(task('fix-off-by-one'), {
+  const result = await runTask(task('fix-off-by-one'), {
     model: 'm',
     resolveModel: () => {
       throw new Error('no key');
     }
   });
-  assert.equal(r.pass, false);
-  assert.equal(r.ended, 'error');
-  assert.match(r.error ?? '', /no key/);
+  assert.equal(result.pass, false);
+  assert.equal(result.ended, 'error');
+  assert.match(result.error ?? '', /no key/);
 });
 
 test('the report gives pass rate and cost per model and lists failures', () => {
@@ -146,15 +148,15 @@ test('every task can be passed: its reference solution laid over the start passe
   const { mkdtempSync, mkdirSync, writeFileSync } = await import('node:fs');
   const { tmpdir } = await import('node:os');
   const { dirname, join } = await import('node:path');
-  for (const t of TASKS) {
+  for (const evalTask of TASKS) {
     const dir = mkdtempSync(join(tmpdir(), 'pengy-ref-'));
-    for (const [f, body] of Object.entries({ ...t.files, ...t.solution })) {
-      mkdirSync(dirname(join(dir, f)), { recursive: true });
-      writeFileSync(join(dir, f), body);
+    for (const [file, body] of Object.entries({ ...evalTask.files, ...evalTask.solution })) {
+      mkdirSync(dirname(join(dir, file)), { recursive: true });
+      writeFileSync(join(dir, file), body);
     }
 
-    const v = await t.verify(dir, 'It makes at most 5 calls: the loop runs retries + 1 times.');
-    assert.equal(v.pass, true, `${t.id}: ${v.detail}`);
+    const verdict = await evalTask.verify(dir, 'It makes at most 5 calls: the loop runs retries + 1 times.');
+    assert.equal(verdict.pass, true, `${evalTask.id}: ${verdict.detail}`);
   }
 });
 
@@ -162,6 +164,7 @@ test('every task can be passed: its reference solution laid over the start passe
 function fakeAnthropic(bodies: { max_tokens?: number }[]): typeof fetch {
   return async (input, init) => {
     if (String(input).includes('/v1/models')) {
+      // oxlint-disable-next-line id-denylist -- `data` is the key in the provider's response
       return Response.json({ data: [{ id: 'claude-haiku-5-5', max_input_tokens: 1_000_000 }] });
     }
 
@@ -202,15 +205,16 @@ test("a run uses the app's provider settings, is metered, and records its profil
   assert.equal(own.modelCalls, 1);
   assert.ok(own.inputTokens >= 50);
   assert.equal(own.profile, 'claude-small');
-  assert.equal((await run({ profile: baseProfile })).profile, 'base');
+  const report = await run({ profile: baseProfile });
+  assert.equal(report.profile, 'base');
 });
 
 test('a task that shrinks the window does not change which profile applies', async () => {
-  const r = await runTask(task('find-bug-in-large-project'), {
+  const result = await runTask(task('find-bug-in-large-project'), {
     model: 'anthropic:claude-sonnet-5-5',
-    resolveModel: () => new Scripted([[say('I give up.')]]) as any
+    resolveModel: () => new Scripted([[say('I give up.')]])
   });
-  assert.equal(r.profile, 'claude');
+  assert.equal(result.profile, 'claude');
 });
 
 test('a model the runner has no key for is refused before any run', async () => {

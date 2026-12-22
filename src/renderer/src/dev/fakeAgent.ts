@@ -5,6 +5,7 @@ import { fromItems } from '../../../shared/transcript';
 import { afterRun, clearQueue, dequeue, emptyQueue, enqueue, nextToSend, resume, take, type Queue } from '../../../shared/queue';
 import type { Attachment } from '../../../shared/attachments';
 import { onDelta, stateOf } from '../agent';
+import { computerWaiting, demoSteps, stream } from './fake-demos';
 
 // Stand-in for the main-process agent so the UI runs in a plain browser tab. Emits the same AgentEvents.
 export const fakeItems: Record<string, ThreadItem[]> = {};
@@ -33,18 +34,15 @@ function deliver(threadId: string, item: Exclude<SessionItem, { kind: 'reset' }>
   onDelta({ threadId, seq: (seqs[threadId] = (seqs[threadId] ?? 0) + 1), at, item });
 }
 
-/** Chats whose `computer demo` is waiting to be allowed. */
-const computerWaiting = new Set<string>();
-
 const sendingNow: Record<string, string> = {};
 
 function emit(threadId: string, event: AgentEvent) {
   deliver(threadId, { kind: 'event', event });
   // As in the real app, waiting messages join a run once a tool call has finished.
   if (event.type === 'tool_end' && !event.ns?.length && !queueOf(threadId).paused) {
-    for (const m of queueOf(threadId).items) {
-      setQueue(threadId, dequeue(queueOf(threadId), m.id));
-      deliver(threadId, { kind: 'user', text: m.text, attachments: m.attachments });
+    for (const message of queueOf(threadId).items) {
+      setQueue(threadId, dequeue(queueOf(threadId), message.id));
+      deliver(threadId, { kind: 'user', text: message.text, attachments: message.attachments });
     }
   }
 
@@ -56,19 +54,19 @@ function emit(threadId: string, event: AgentEvent) {
 // The queue the main process would keep.
 const queueOf = (id: string) => queues[id] ?? emptyQueue();
 
-function setQueue(id: string, q: Queue) {
-  queues[id] = q;
-  deliver(id, { kind: 'queue', queue: q });
+function setQueue(id: string, queue: Queue) {
+  queues[id] = queue;
+  deliver(id, { kind: 'queue', queue });
 }
 
 function sendTaken(id: string, qid: string) {
-  const t = take(queueOf(id), qid);
-  if (!t) {
+  const taken = take(queueOf(id), qid);
+  if (!taken) {
     return false;
   }
 
-  setQueue(id, t.rest);
-  fakeSend(id, t.item.text);
+  setQueue(id, taken.rest);
+  fakeSend(id, taken.item.text);
 
   return true;
 }
@@ -81,39 +79,39 @@ function drain(id: string, resumed = false) {
   }
 
   const status = fakeSnapshot(id).state.status;
-  const q = resumed ? queueOf(id) : afterRun(queueOf(id), status);
-  const n = nextToSend(q, resumed && (status === 'stopped' || status === 'error') ? 'idle' : status);
-  if (n || q !== queueOf(id)) {
-    setQueue(id, n ? n.rest : q);
+  const queue = resumed ? queueOf(id) : afterRun(queueOf(id), status);
+  const next = nextToSend(queue, resumed && (status === 'stopped' || status === 'error') ? 'idle' : status);
+  if (next || queue !== queueOf(id)) {
+    setQueue(id, next ? next.rest : queue);
   }
 
-  if (n) {
-    fakeSend(id, n.item.text);
+  if (next) {
+    fakeSend(id, next.item.text);
   }
 }
 
-export function fakeQueue(op: 'add' | 'remove' | 'clear' | 'resume' | 'sendNow', id: string, a?: string, atts: Attachment[] = []): boolean {
+export function fakeQueue(op: 'add' | 'remove' | 'clear' | 'resume' | 'sendNow', id: string, argument?: string, atts: Attachment[] = []): boolean {
   if (op === 'add') {
-    const q = enqueue(queueOf(id), { id: crypto.randomUUID(), text: a ?? '', attachments: atts });
-    if (q) {
-      setQueue(id, q);
+    const queue = enqueue(queueOf(id), { id: crypto.randomUUID(), text: argument ?? '', attachments: atts });
+    if (queue) {
+      setQueue(id, queue);
     }
 
-    return !!q;
+    return !!queue;
   }
 
   if (op === 'remove') {
-    setQueue(id, dequeue(queueOf(id), a ?? ''));
+    setQueue(id, dequeue(queueOf(id), argument ?? ''));
   }
 
   if (op === 'sendNow') {
     // The window's live state: a snapshot rebuilt from the items reads an unfinished run as stopped.
     const { status } = stateOf(id);
     if (status === 'running' || status === 'approval') {
-      sendingNow[id] = a ?? '';
+      sendingNow[id] = argument ?? '';
       fakeStop(id);
     } else {
-      sendTaken(id, a ?? '');
+      sendTaken(id, argument ?? '');
     }
   }
 
@@ -130,260 +128,18 @@ export function fakeQueue(op: 'add' | 'remove' | 'clear' | 'resume' | 'sendNow',
 }
 
 function script(threadId: string, steps: [number, AgentEvent][]) {
-  let t = 0;
-  timers[threadId] = steps.map(([dt, ev]) => setTimeout(() => emit(threadId, ev), (t += dt)));
+  let elapsed = 0;
+  timers[threadId] = steps.map(([dt, ev]) => setTimeout(() => emit(threadId, ev), (elapsed += dt)));
 }
-
-const words = (s: string): AgentEvent[] => s.split(/(?<= )/).map((w) => ({ type: 'token', ns: [], text: w }));
-const stream = (s: string): [number, AgentEvent][] => words(s).map((w, i) => [i === 0 ? 400 : 35, w]);
 
 export function fakeSend(threadId: string, text: string) {
   deliver(threadId, { kind: 'user', text });
-  if (/\bthink\b/i.test(text)) {
-    const th = (s: string): [number, AgentEvent][] => s.split(/(?<= )/).map((w, i) => [i === 0 ? 300 : 45, { type: 'thought', ns: [], text: w }]);
-    script(threadId, [
-      [200, { type: 'run_start', threadId }],
-      ...th(
-        'The user wants a quick comparison. I should check the three options, weigh price against features, and keep the answer short. Pricing first: the free tier matters most for small teams, then integrations, then support. '
-      ),
-      ...stream('**Short answer:** pick the middle plan. It covers integrations without the enterprise price. '),
-      [200, { type: 'run_end', threadId, reason: 'done' }]
-    ]);
-
-    return;
-  }
-
-  if (/\bhuddle demo\b/i.test(text)) {
-    const member = (doing: string, status = 'running') => ({
-      threadId: 'm1',
-      hatId: 'critic',
-      name: 'Critic',
-      initials: 'Cr',
-      color: 0,
-      status,
-      doing,
-      avatar: { headwear: 'none', outfit: 'none' }
-    });
-    const cfo = (doing: string) => ({
-      threadId: 'm2',
-      hatId: 'cfo',
-      name: 'CFO',
-      initials: 'CF',
-      color: 1,
-      status: 'running',
-      doing,
-      avatar: { headwear: 'none', outfit: 'none' }
-    });
-    const state = (a: string, b: string, used: number): AgentEvent => ({
-      type: 'huddle_state',
-      huddle: {
-        id: 'hd',
-        threadId,
-        goal: 'Tighten the pricing brief',
-        status: 'running',
-        usedTokens: used,
-        budgetTokens: 400000,
-        budgetReached: false,
-        claims: [],
-        members: [member(a), cfo(b)]
-      } as never
-    });
-    const A = 'member:m1';
-    const post =
-      'The brief leans on **one survey**, so the 12% churn figure is thin:\n\n- no margin data behind it\n- the sample skews to enterprise\n\n@CFO can you check the `margin` assumption?';
-    const draft = words(post).map((w, i): [number, AgentEvent] => [
-      i === 0 ? 100 : 70,
-      {
-        type: 'huddle_draft',
-        from: A,
-        name: 'Critic',
-        text: post
-          .split(' ')
-          .slice(0, i + 1)
-          .join(' '),
-        to: 'CFO'
-      }
-    ]);
-    script(threadId, [
-      [200, { type: 'run_start', threadId }],
-      [100, { type: 'huddle_marker', at: 'start', huddleId: 'hd', goal: 'Tighten the pricing brief', ts: Date.now() - 360000 }],
-      [100, state('reading "Pricing brief"', 'reading "Pricing brief"', 60000)],
-      [1200, state('thinking', 'checking margins', 71000)],
-      [900, { type: 'huddle_draft', from: A, name: 'Critic', text: '' }],
-      [900, state('writing a post', 'checking margins', 78000)],
-      ...draft,
-      [250, { type: 'huddle_post', from: A, name: 'Critic', text: post, mentions: ['CFO'] }],
-      [200, state('waiting on CFO', 'editing "Pricing brief"', 96000)],
-      [500, { type: 'huddle_post', from: A, name: 'Critic', text: 'Also, the sample skews to enterprise accounts.', mentions: [] }],
-      [
-        900,
-        {
-          type: 'huddle_post',
-          from: 'member:m2',
-          name: 'CFO',
-          text: 'Margins check out at 38%, but the churn input needs a second source. Full numbers in [[doc:1|Margin review]]. Critic, can you look at section 2?',
-          mentions: ['Critic']
-        }
-      ],
-      [400, { type: 'thought', ns: [], text: 'The Critic doubts the survey. I should look at the margin numbers before deciding. ' }],
-      [500, { type: 'tool_start', ns: [], call: { id: 'hd1', name: 'artifact_read', args: { artifact_id: 1 } } }],
-      [700, { type: 'tool_end', ns: [], id: 'hd1', name: 'artifact_read', output: 'Pricing brief, 4 sections' }],
-      ...stream('Noted. I will wait for the CFO before changing the brief. '),
-      [200, { type: 'huddle_marker', at: 'end', huddleId: 'hd', ts: Date.now() }],
-      [1500, { type: 'run_end', threadId, reason: 'done' }]
-    ]);
-
-    return;
-  }
-
-  if (/\bsummarize demo\b/i.test(text)) {
-    const sm = (s: string): [number, AgentEvent][] => s.split(/(?<= )/).map((w, i) => [i === 0 ? 400 : 40, { type: 'summary_token', text: w }]);
-    const summary =
-      'The user is comparing three calendar apps for a team. Decisions so far: audience is executives, format is a four-section brief, tone is concise. Open items: pricing table and a recommendation.';
-    script(threadId, [
-      [200, { type: 'run_start', threadId }],
-      ...sm(summary),
-      [300, { type: 'compacted', summary }],
-      ...stream('Done. I kept the decisions and open items. '),
-      [200, { type: 'run_end', threadId, reason: 'done' }]
-    ]);
-
-    return;
-  }
-
-  if (/\bdelegate demo\b/i.test(text)) {
-    const sub = (task: string, ns: string, topic: string): [number, AgentEvent][] => {
-      const call = { id: `w-${task}`, name: 'web_search', args: { query: `${topic} pricing 2026` } };
-
-      return [
-        [350, { type: 'thought', ns: [ns], task, text: `I should compare ${topic} on price first, then integrations. ` }],
-        [250, { type: 'tool_start', ns: [ns], task, call }],
-        [
-          900,
-          {
-            type: 'tool_end',
-            ns: [ns],
-            task,
-            id: call.id,
-            name: call.name,
-            output: `1. ${topic} plans and pricing\n   https://example.com/${task}\n2. ${topic} review`
-          }
-        ],
-        ...words(`**${topic}**: the team plan is $18 per seat, with calendar sync and an API. `).map((w, i): [number, AgentEvent] => [
-          i === 0 ? 300 : 30,
-          { ...w, ns: [ns], task } as AgentEvent
-        ])
-      ];
-    };
-
-    const d = (id: string, topic: string) => ({
-      id,
-      name: 'task',
-      args: { subagent_type: 'researcher', description: `Research ${topic}: pricing, integrations and support. Report three bullet points.` }
-    });
-    script(threadId, [
-      [200, { type: 'run_start', threadId }],
-      ...stream("I'll hand the research to two subagents. "),
-      [200, { type: 'tool_start', ns: [], call: d('tA', 'Acme Calendar') }],
-      [50, { type: 'tool_start', ns: [], call: d('tB', 'Cal Pro') }],
-      ...sub('tA', 'tools:a', 'Acme Calendar'),
-      ...sub('tB', 'tools:b', 'Cal Pro'),
-      [200, { type: 'tool_end', ns: [], id: 'tA', name: 'task', output: '- $18 per seat\n- Slack and Zoom\n- Email support' }],
-      [200, { type: 'tool_end', ns: [], id: 'tB', name: 'task', output: '- $22 per seat\n- Slack\n- 24/7 chat support' }],
-      ...stream('Both are in. Acme is cheaper; Cal Pro has better support. '),
-      [200, { type: 'run_end', threadId, reason: 'done' }]
-    ]);
-
-    return;
-  }
-
-  if (/\bcomputer demo\b/i.test(text)) {
-    computerWaiting.add(threadId);
-    const call = { id: 'c1', name: 'computer_look', args: { app: 'com.apple.calculator', window: 1 } };
-    script(threadId, [
-      [200, { type: 'run_start', threadId }],
-      ...stream('I need to look at Calculator. '),
-      [300, { type: 'tool_start', ns: [], call }],
-      [200, { type: 'interrupt', requests: [{ call, allowed: ['approve', 'edit', 'reject'] }] }],
-      [50, { type: 'run_end', threadId, reason: 'interrupted' }]
-    ]);
-
-    return;
-  }
-
-  if (/\bask me\b/i.test(text)) {
-    script(threadId, [
-      [200, { type: 'run_start', threadId }],
-      ...stream('Two quick questions before I start. '),
-      [300, { type: 'tool_start', ns: [], call: { id: 'q1', name: 'ask_user', args: {} } }],
-      [
-        100,
-        {
-          type: 'ask',
-          callId: 'q1',
-          questions: [
-            {
-              header: 'Audience',
-              question: 'Who is this brief for?',
-              multiSelect: false,
-              options: [
-                { label: 'Executives', description: 'Short, decision-focused' },
-                { label: 'Engineers', description: 'Detailed and technical' },
-                { label: 'Customers' }
-              ]
-            },
-            { header: 'Name', question: 'What should the brief be called?', multiSelect: false, options: [], placeholder: 'e.g. Q4 pricing brief' },
-            {
-              header: 'Sections',
-              question: 'Which sections should it include?',
-              multiSelect: true,
-              options: [{ label: 'Pricing' }, { label: 'Risks', description: 'What could go wrong' }, { label: 'Timeline' }, { label: 'Next steps' }]
-            }
-          ]
-        }
-      ],
-      [50, { type: 'run_end', threadId, reason: 'interrupted' }]
-    ]);
-
-    return;
-  }
-
-  const todo = (a: string, b: string, c: string) => ({
-    type: 'todos' as const,
-    todos: [
-      { content: 'Gather pricing pages', status: a as any },
-      { content: 'Summarize findings', status: b as any },
-      { content: 'Scrape the remaining vendor', status: c as any }
-    ]
-  });
-  const nav = { id: 'n1', name: 'browser_navigate', args: { url: 'https://acme.com/pricing' } };
-  const exec = { id: 'x1', name: 'execute', args: { command: 'python scripts/scrape.py --out research/vendors.csv' } };
-  script(threadId, [
-    [200, { type: 'run_start', threadId }],
-    ...stream("I'll gather the pricing pages first, then summarize each vendor. "),
-    [200, todo('in_progress', 'pending', 'pending')],
-    [500, { type: 'tool_start', ns: [], call: nav }],
-    [
-      1400,
-      {
-        type: 'tool_end',
-        ns: [],
-        id: 'n1',
-        name: nav.name,
-        output: '<untrusted_page_content>\nURL: https://acme.com/pricing\n[ref_1] heading "Pricing"\n[ref_2] text "Team $18/seat/mo"\n</untrusted_page_content>'
-      }
-    ],
-    [200, todo('completed', 'in_progress', 'pending')],
-    ...stream('Acme charges $18 per seat. I need to scrape one more vendor, which needs a shell command. '),
-    [300, { type: 'tool_start', ns: [], call: exec }],
-    [200, { type: 'interrupt', requests: [{ call: exec, allowed: ['approve', 'edit', 'reject'] }] }],
-    [50, { type: 'run_end', threadId, reason: 'interrupted' }]
-  ]);
+  script(threadId, demoSteps(threadId, text));
 }
 
 export function fakeResume(threadId: string, decisions: Decision[]) {
   emit(threadId, { type: 'decision', decisions });
-  const rejected = decisions.every((d) => d.type === 'reject');
+  const rejected = decisions.every((decision) => decision.type === 'reject');
   emit(threadId, { type: 'run_start', threadId });
   if (computerWaiting.delete(threadId) && !rejected) {
     const screen =
@@ -400,7 +156,7 @@ export function fakeResume(threadId: string, decisions: Decision[]) {
     return;
   }
 
-  const cmd = (decisions[0] as any)?.args?.command ?? 'python scripts/scrape.py --out research/vendors.csv';
+  const cmd = (decisions[0] as { args?: { command?: string } } | undefined)?.args?.command ?? 'python scripts/scrape.py --out research/vendors.csv';
   script(
     threadId,
     rejected

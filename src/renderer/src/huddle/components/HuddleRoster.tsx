@@ -9,24 +9,24 @@ import { Button } from '../../components/ui/button';
 import { MemberAvatar } from './MemberAvatar';
 import { ModeratorAvatar, PERSONA_COLOR } from './huddle-messages';
 
-const kTokens = (n: number) => `${Math.round(n / 1000)}k`;
+const kTokens = (tokens: number) => `${Math.round(tokens / 1000)}k`;
 /** 5137k reads badly: from a million up, say 5.1M. */
-const mTokens = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : kTokens(n));
+const mTokens = (tokens: number) => (tokens >= 1_000_000 ? `${(tokens / 1_000_000).toFixed(1)}M` : kTokens(tokens));
 
 /** A number that eases to its new value, so a token count climbs instead of jumping. */
 function useTween(target: number, ms = 600): number {
-  const [v, setV] = useState(target);
+  const [value, setValue] = useState(target);
   const from = useRef(target);
   useEffect(() => {
     const start = performance.now();
-    const a = from.current;
+    const origin = from.current;
     let raf = 0;
-    const tick = (t: number) => {
-      const k = Math.min(1, (t - start) / ms);
-      const cur = a + (target - a) * (1 - Math.pow(1 - k, 3));
-      from.current = cur;
-      setV(cur);
-      if (k < 1) {
+    const tick = (now: number) => {
+      const progress = Math.min(1, (now - start) / ms);
+      const current = origin + (target - origin) * (1 - Math.pow(1 - progress, 3));
+      from.current = current;
+      setValue(current);
+      if (progress < 1) {
         raf = requestAnimationFrame(tick);
       }
     };
@@ -36,80 +36,81 @@ function useTween(target: number, ms = 600): number {
     return () => cancelAnimationFrame(raf);
   }, [target, ms]);
 
-  return v;
+  return value;
+}
+
+const runAction = async (action: () => Promise<unknown>) => {
+  try {
+    await action();
+  } catch (e) {
+    notice.value = ipcErrorMessage(e);
+  }
+};
+
+/** The shared activity line shows whoever changed what they are doing most recently, so the roster itself never changes size. */
+function useActivity(members: HuddleMemberInfo[], working: boolean) {
+  const stamps = useRef(new Map<string, { text: string; at: number }>());
+  const now = Date.now();
+  for (const member of members) {
+    const text = member.doing || '';
+    const prev = stamps.current.get(member.threadId);
+    if (!prev || prev.text !== text) {
+      stamps.current.set(member.threadId, { text, at: now });
+    }
+  }
+
+  const changedAt = (member: HuddleMemberInfo) => stamps.current.get(member.threadId)?.at ?? 0;
+  const busy = members.filter((member) => member.status === 'running' || member.status === 'queued');
+  const latest = [...busy].sort((left, right) => changedAt(right) - changedAt(left))[0];
+  if (latest) {
+    const waitingText = latest.status === 'queued' ? copy.huddle.status.waitingTurnLower : 'thinking';
+
+    return { who: latest.name, color: colorOf(latest.color), text: latest.doing || waitingText, more: busy.length - 1 };
+  }
+
+  return working ? { who: personaName(), color: PERSONA_COLOR, text: 'thinking', more: 0 } : null;
+}
+
+function dotOf(member: HuddleMemberInfo): string {
+  if (member.status === 'done') {
+    return theme.colors.status.done;
+  }
+
+  if (member.status === 'blocked') {
+    return theme.colors.status.blocked;
+  }
+
+  if (member.status === 'queued' || /^waiting/.test(member.doing)) {
+    return theme.colors.status.waiting;
+  }
+
+  return member.status === 'running' ? colorOf(member.color) : 'var(--muted-foreground)';
+}
+
+function statusOf(member: HuddleMemberInfo): string {
+  if (member.status === 'done') {
+    return copy.common.done;
+  }
+
+  return member.status === 'blocked' ? copy.huddle.status.blocked : member.doing || member.status;
 }
 
 /** The members in the chat header, with the token budget and End. A banner under it says what state the huddle is in. */
 export function HuddleRoster({
   threadId,
-  info,
+  info: huddleInfo,
   onOpenMember,
   working = false
 }: {
   threadId: string;
+  // oxlint-disable-next-line id-denylist -- prop name used by Chat.tsx
   info: HuddleInfo;
-  onOpenMember?: (m: HuddleMemberInfo) => void;
+  onOpenMember?: (member: HuddleMemberInfo) => void;
   /** The chat (the moderator) is running now. */ working?: boolean;
 }) {
   const [menu, setMenu] = useState<string | null>(null);
-  const run = async (f: () => Promise<unknown>) => {
-    try {
-      await f();
-    } catch (e) {
-      notice.value = ipcErrorMessage(e);
-    }
-  };
-
-  const members = info.members.filter((m) => m.status !== 'removed');
-  const shown = useTween(info.usedTokens);
-  const unlimited = info.budgetTokens === 0;
-  const ratio = unlimited ? 0 : Math.min(1, info.usedTokens / Math.max(1, info.budgetTokens));
-  const over = !unlimited && info.usedTokens > info.budgetTokens;
-  // The shared activity line shows whoever changed what they are doing most recently, so the roster itself never changes size.
-  const stamps = useRef(new Map<string, { text: string; at: number }>());
-  const now = Date.now();
-  for (const m of members) {
-    const text = m.doing || '';
-    const prev = stamps.current.get(m.threadId);
-    if (!prev || prev.text !== text) {
-      stamps.current.set(m.threadId, { text, at: now });
-    }
-  }
-
-  const busy = members.filter((m) => m.status === 'running' || m.status === 'queued');
-  const latest = [...busy].sort((a, b) => (stamps.current.get(b.threadId)?.at ?? 0) - (stamps.current.get(a.threadId)?.at ?? 0))[0];
-  const activity = latest
-    ? {
-        who: latest.name,
-        color: colorOf(latest.color),
-        text: latest.doing || (latest.status === 'queued' ? copy.huddle.status.waitingTurnLower : 'thinking'),
-        more: busy.length - 1
-      }
-    : working
-      ? { who: personaName(), color: PERSONA_COLOR, text: 'thinking', more: 0 }
-      : null;
-  const dot = (m: HuddleMemberInfo): string => {
-    if (m.status === 'done') {
-      return theme.colors.status.done;
-    }
-
-    if (m.status === 'blocked') {
-      return theme.colors.status.blocked;
-    }
-
-    if (m.status === 'queued' || /^waiting/.test(m.doing)) {
-      return theme.colors.status.waiting;
-    }
-
-    if (m.status === 'running') {
-      return colorOf(m.color);
-    }
-
-    return 'var(--muted-foreground)';
-  };
-
-  const statusOf = (m: HuddleMemberInfo) =>
-    m.status === 'done' || m.status === 'blocked' ? (m.status === 'done' ? copy.common.done : copy.huddle.status.blocked) : m.doing || m.status;
+  const members = huddleInfo.members.filter((member) => member.status !== 'removed');
+  const activity = useActivity(members, working);
 
   return (
     <div class="px-3 pb-1 pt-2.5">
@@ -121,127 +122,161 @@ export function HuddleRoster({
               <span class="pointer-events-none absolute -bottom-px -right-px size-2.5 rounded-full border-2 border-card bg-muted-foreground/50" />
             </span>
             {members.length > 0 && <span class="h-6 w-px shrink-0 bg-border" aria-hidden="true" />}
-            {members.map((m) => {
-              const color = colorOf(m.color);
-              const finished = m.status === 'done' || m.status === 'blocked';
-
-              return (
-                <div key={m.threadId} class="relative shrink-0">
-                  <button
-                    type="button"
-                    class={`relative flex rounded-full transition-opacity duration-200 ${finished ? 'opacity-55 hover:opacity-100' : ''}`}
-                    title={copy.huddle.roster.memberMenu(m.name, statusOf(m))}
-                    aria-label={copy.huddle.roster.memberOpen(m.name, statusOf(m))}
-                    onClick={() => onOpenMember?.(m)}
-                    onContextMenu={(e) => {
-                      e.preventDefault();
-                      setMenu(menu === m.threadId ? null : m.threadId);
-                    }}
-                  >
-                    <MemberAvatar initials={m.initials} color={color} size={34} working={m.status === 'running'} avatar={m.avatar} />
-                    <span
-                      class="pointer-events-none absolute -bottom-px -right-px size-2.5 rounded-full border-2 border-card transition-colors duration-300"
-                      style={{ background: dot(m) }}
-                    />
-                  </button>
-                  {menu === m.threadId && (
-                    <div class="enter-soft absolute left-0 top-full z-20 mt-1.5 min-w-44 rounded-xl border bg-popover p-1 text-sm shadow-lg" role="menu">
-                      <div class="px-2.5 pb-1 pt-1.5 text-xs" style={{ color }}>
-                        {m.name} <span class="text-muted-foreground">· {statusOf(m)}</span>
-                      </div>
-                      {onOpenMember && (
-                        <button
-                          type="button"
-                          role="menuitem"
-                          class="block w-full rounded-lg px-2.5 py-1.5 text-left hover:bg-accent"
-                          onClick={() => {
-                            setMenu(null);
-
-                            return onOpenMember(m);
-                          }}
-                        >
-                          {copy.huddle.messages.viewLog}
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        role="menuitem"
-                        class="block w-full rounded-lg px-2.5 py-1.5 text-left text-muted-foreground hover:bg-accent hover:text-foreground"
-                        onClick={() => {
-                          setMenu(null);
-
-                          return void run(() => api.huddle.remove(threadId, m.name));
-                        }}
-                      >
-                        {copy.huddle.roster.remove}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+            {members.map((member) => (
+              <RosterMember
+                key={member.threadId}
+                threadId={threadId}
+                member={member}
+                isMenuOpen={menu === member.threadId}
+                onToggleMenu={() => setMenu(menu === member.threadId ? null : member.threadId)}
+                onCloseMenu={() => setMenu(null)}
+                onOpenMember={onOpenMember}
+              />
+            ))}
           </div>
           <div class="ml-auto flex shrink-0 items-center gap-4">
-            <span class="flex flex-col items-end gap-1.5 text-[11px] text-muted-foreground" title={copy.huddle.roster.tokensTitle}>
-              <span class="tabular-nums">
-                <span class={over ? 'font-medium text-warning' : 'font-medium text-foreground'}>{mTokens(shown)}</span>
-                {unlimited ? copy.huddle.roster.noLimit : ` / ${mTokens(info.budgetTokens)}`}
-              </span>
-              {!unlimited && (
-                <span class="h-[3px] w-20 overflow-hidden rounded-full bg-foreground/10">
-                  <span
-                    class={`block h-full rounded-full transition-[width,background-color] duration-500 ${ratio > 0.85 ? 'bg-warning' : 'bg-foreground/70'}`}
-                    style={{ width: `${Math.round(ratio * 100)}%` }}
-                  />
-                </span>
-              )}
-            </span>
-            {info.status !== 'ending' && (
+            <TokenBudget used={huddleInfo.usedTokens} budget={huddleInfo.budgetTokens} />
+            {huddleInfo.status !== 'ending' && (
               <button
                 type="button"
                 class="rounded-full px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                onClick={() => void run(() => api.huddle.end(threadId))}
+                onClick={() => void runAction(() => api.huddle.end(threadId))}
               >
                 {copy.huddle.roster.end}
               </button>
             )}
           </div>
         </div>
-        {info.status === 'running' ? (
-          <div class="mt-2.5 flex h-9 items-center gap-2 rounded-b-2xl border-t bg-muted/30 px-4 text-xs" aria-live="polite">
-            {activity ? (
-              <span key={`${activity.who}:${activity.text}`} class="ticker-in flex min-w-0 items-center gap-1.5">
-                <span class="size-1.5 shrink-0 animate-pulse rounded-full" style={{ background: activity.color }} />
-                <span class="font-medium" style={{ color: activity.color }}>
-                  {activity.who}
-                </span>
-                <span class="truncate text-muted-foreground">{activity.text}</span>
-              </span>
-            ) : (
-              <span class="text-muted-foreground/70">{copy.huddle.roster.allIdle}</span>
-            )}
-            {activity && activity.more > 0 && <span class="ml-auto shrink-0 text-muted-foreground/70">{copy.huddle.roster.moreWorking(activity.more)}</span>}
-          </div>
-        ) : null}
-        <HuddleBanner threadId={threadId} info={info} />
+        {huddleInfo.status === 'running' ? <ActivityLine activity={activity} /> : null}
+        <HuddleBanner threadId={threadId} info={huddleInfo} />
       </div>
     </div>
   );
 }
 
-/** One banner at a time: wrapping up, a budget that ran out, or a pause. */
-export function HuddleBanner({ threadId, info }: { threadId: string; info: HuddleInfo }) {
-  const run = async (f: () => Promise<unknown>) => {
-    try {
-      await f();
-    } catch (e) {
-      notice.value = ipcErrorMessage(e);
-    }
-  };
+function RosterMember({
+  threadId,
+  member,
+  isMenuOpen,
+  onToggleMenu,
+  onCloseMenu,
+  onOpenMember
+}: {
+  threadId: string;
+  member: HuddleMemberInfo;
+  isMenuOpen: boolean;
+  onToggleMenu: () => void;
+  onCloseMenu: () => void;
+  onOpenMember?: (member: HuddleMemberInfo) => void;
+}) {
+  const color = colorOf(member.color);
+  const finished = member.status === 'done' || member.status === 'blocked';
 
-  if (info.status === 'ending') {
-    const live = info.members.filter((m) => m.status !== 'removed');
-    const done = live.filter((m) => m.status === 'done' || m.status === 'blocked').length;
+  return (
+    <div class="relative shrink-0">
+      <button
+        type="button"
+        class={`relative flex rounded-full transition-opacity duration-200 ${finished ? 'opacity-55 hover:opacity-100' : ''}`}
+        title={copy.huddle.roster.memberMenu(member.name, statusOf(member))}
+        aria-label={copy.huddle.roster.memberOpen(member.name, statusOf(member))}
+        onClick={() => onOpenMember?.(member)}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          onToggleMenu();
+        }}
+      >
+        <MemberAvatar initials={member.initials} color={color} size={34} working={member.status === 'running'} avatar={member.avatar} />
+        <span
+          class="pointer-events-none absolute -bottom-px -right-px size-2.5 rounded-full border-2 border-card transition-colors duration-300"
+          style={{ background: dotOf(member) }}
+        />
+      </button>
+      {isMenuOpen && (
+        <div class="enter-soft absolute left-0 top-full z-20 mt-1.5 min-w-44 rounded-xl border bg-popover p-1 text-sm shadow-lg" role="menu">
+          <div class="px-2.5 pb-1 pt-1.5 text-xs" style={{ color }}>
+            {member.name} <span class="text-muted-foreground">· {statusOf(member)}</span>
+          </div>
+          {onOpenMember && (
+            <button
+              type="button"
+              role="menuitem"
+              class="block w-full rounded-lg px-2.5 py-1.5 text-left hover:bg-accent"
+              onClick={() => {
+                onCloseMenu();
+
+                return onOpenMember(member);
+              }}
+            >
+              {copy.huddle.messages.viewLog}
+            </button>
+          )}
+          <button
+            type="button"
+            role="menuitem"
+            class="block w-full rounded-lg px-2.5 py-1.5 text-left text-muted-foreground hover:bg-accent hover:text-foreground"
+            onClick={() => {
+              onCloseMenu();
+
+              return void runAction(() => api.huddle.remove(threadId, member.name));
+            }}
+          >
+            {copy.huddle.roster.remove}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TokenBudget({ used, budget }: { used: number; budget: number }) {
+  const shown = useTween(used);
+  const unlimited = budget === 0;
+  const ratio = unlimited ? 0 : Math.min(1, used / Math.max(1, budget));
+  const over = !unlimited && used > budget;
+
+  return (
+    <span class="flex flex-col items-end gap-1.5 text-[11px] text-muted-foreground" title={copy.huddle.roster.tokensTitle}>
+      <span class="tabular-nums">
+        <span class={over ? 'font-medium text-warning' : 'font-medium text-foreground'}>{mTokens(shown)}</span>
+        {unlimited ? copy.huddle.roster.noLimit : ` / ${mTokens(budget)}`}
+      </span>
+      {!unlimited && (
+        <span class="h-[3px] w-20 overflow-hidden rounded-full bg-foreground/10">
+          <span
+            class={`block h-full rounded-full transition-[width,background-color] duration-500 ${ratio > 0.85 ? 'bg-warning' : 'bg-foreground/70'}`}
+            style={{ width: `${Math.round(ratio * 100)}%` }}
+          />
+        </span>
+      )}
+    </span>
+  );
+}
+
+function ActivityLine({ activity }: { activity: ReturnType<typeof useActivity> }) {
+  return (
+    <div class="mt-2.5 flex h-9 items-center gap-2 rounded-b-2xl border-t bg-muted/30 px-4 text-xs" aria-live="polite">
+      {activity ? (
+        <span key={`${activity.who}:${activity.text}`} class="ticker-in flex min-w-0 items-center gap-1.5">
+          <span class="size-1.5 shrink-0 animate-pulse rounded-full" style={{ background: activity.color }} />
+          <span class="font-medium" style={{ color: activity.color }}>
+            {activity.who}
+          </span>
+          <span class="truncate text-muted-foreground">{activity.text}</span>
+        </span>
+      ) : (
+        <span class="text-muted-foreground/70">{copy.huddle.roster.allIdle}</span>
+      )}
+      {activity && activity.more > 0 && <span class="ml-auto shrink-0 text-muted-foreground/70">{copy.huddle.roster.moreWorking(activity.more)}</span>}
+    </div>
+  );
+}
+
+/** One banner at a time: wrapping up, a budget that ran out, or a pause. */
+// oxlint-disable-next-line id-denylist -- prop name in the exported signature
+export function HuddleBanner({ threadId, info: huddleInfo }: { threadId: string; info: HuddleInfo }) {
+  if (huddleInfo.status === 'ending') {
+    const live = huddleInfo.members.filter((member) => member.status !== 'removed');
+    const done = live.filter((member) => member.status === 'done' || member.status === 'blocked').length;
 
     return (
       <Banner>
@@ -261,7 +296,7 @@ export function HuddleBanner({ threadId, info }: { threadId: string; info: Huddl
             variant="ghost"
             class="h-7 rounded-full border border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
             title={copy.huddle.roster.stopNow}
-            onClick={() => void run(() => api.huddle.forceStop(threadId))}
+            onClick={() => void runAction(() => api.huddle.forceStop(threadId))}
           >
             {copy.huddle.roster.forceStop}
           </Button>
@@ -270,15 +305,15 @@ export function HuddleBanner({ threadId, info }: { threadId: string; info: Huddl
     );
   }
 
-  if (info.status === 'paused' && info.budgetReached) {
+  if (huddleInfo.status === 'paused' && huddleInfo.budgetReached) {
     return (
       <Banner>
-        {copy.huddle.roster.budgetUsed(mTokens(info.budgetTokens))}
+        {copy.huddle.roster.budgetUsed(mTokens(huddleInfo.budgetTokens))}
         <span class="ml-auto flex gap-2">
-          <Button size="sm" variant="ghost" class="h-7 rounded-full border" onClick={() => void run(() => api.huddle.keepGoing(threadId))}>
+          <Button size="sm" variant="ghost" class="h-7 rounded-full border" onClick={() => void runAction(() => api.huddle.keepGoing(threadId))}>
             {copy.huddle.roster.keepGoing}
           </Button>
-          <Button size="sm" variant="ghost" class="h-7 rounded-full border" onClick={() => void run(() => api.huddle.end(threadId))}>
+          <Button size="sm" variant="ghost" class="h-7 rounded-full border" onClick={() => void runAction(() => api.huddle.end(threadId))}>
             {copy.huddle.roster.summarize}
           </Button>
         </span>
@@ -286,15 +321,15 @@ export function HuddleBanner({ threadId, info }: { threadId: string; info: Huddl
     );
   }
 
-  if (info.status === 'paused') {
+  if (huddleInfo.status === 'paused') {
     return (
       <Banner>
         {copy.huddle.roster.paused}
         <span class="ml-auto flex gap-2">
-          <Button size="sm" variant="ghost" class="h-7 rounded-full border" onClick={() => void run(() => api.huddle.resume(threadId))}>
+          <Button size="sm" variant="ghost" class="h-7 rounded-full border" onClick={() => void runAction(() => api.huddle.resume(threadId))}>
             {copy.huddle.roster.resume}
           </Button>
-          <Button size="sm" variant="ghost" class="h-7 rounded-full border" onClick={() => void run(() => api.huddle.end(threadId))}>
+          <Button size="sm" variant="ghost" class="h-7 rounded-full border" onClick={() => void runAction(() => api.huddle.end(threadId))}>
             {copy.huddle.roster.endSummary}
           </Button>
         </span>

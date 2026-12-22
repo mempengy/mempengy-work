@@ -41,15 +41,19 @@ export function UserMsg({
     >
       {attachments && attachments.length > 0 && (
         <div class="flex flex-wrap justify-end gap-1.5">
-          {attachments.map((a) =>
-            a.kind === 'image' ? <Thumb key={a.id} id={a.id} name={a.name} class="max-h-40 max-w-64 rounded-xl border" /> : <AttachChip key={a.id} a={a} />
+          {attachments.map((attachment) =>
+            attachment.kind === 'image' ? (
+              <Thumb key={attachment.id} id={attachment.id} name={attachment.name} class="max-h-40 max-w-64 rounded-xl border" />
+            ) : (
+              <AttachChip key={attachment.id} a={attachment} />
+            )
           )}
         </div>
       )}
-      {qs.map((q, i) => (
+      {qs.map((quote, i) => (
         <div key={i} class="max-w-full rounded-lg border-l-2 border-primary/50 bg-muted/60 px-2.5 py-1.5 text-xs text-muted-foreground">
-          {q.from && <div class="mb-0.5 text-[11px] font-medium uppercase tracking-wide opacity-70">{q.from}</div>}
-          <div class="line-clamp-4 select-text whitespace-pre-wrap">{q.text}</div>
+          {quote.from && <div class="mb-0.5 text-[11px] font-medium uppercase tracking-wide opacity-70">{quote.from}</div>}
+          <div class="line-clamp-4 select-text whitespace-pre-wrap">{quote.text}</div>
         </div>
       ))}
       {replyTo && (

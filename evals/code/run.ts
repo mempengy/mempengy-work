@@ -86,48 +86,46 @@ export class Meter extends BaseCallbackHandler {
   cached = 0;
   handleLLMEnd(out: LLMResult) {
     this.calls++;
-    for (const g of out.generations.flat() as Partial<ChatGeneration>[]) {
-      const u = (g.message as { usage_metadata?: Usage } | undefined)?.usage_metadata;
-      if (!u) {
+    for (const generation of out.generations.flat() as Partial<ChatGeneration>[]) {
+      const usage = (generation.message as { usage_metadata?: Usage } | undefined)?.usage_metadata;
+      if (!usage) {
         continue;
       }
 
-      this.input += u.input_tokens ?? 0;
-      this.output += u.output_tokens ?? 0;
-      this.cached += u.input_token_details?.cache_read ?? 0;
+      this.input += usage.input_tokens ?? 0;
+      this.output += usage.output_tokens ?? 0;
+      this.cached += usage.input_token_details?.cache_read ?? 0;
     }
   }
 }
 
 function lay(dir: string, files: Record<string, string>) {
-  for (const [f, body] of Object.entries(files)) {
-    mkdirSync(dirname(join(dir, f)), { recursive: true });
-    writeFileSync(join(dir, f), body);
+  for (const [file, body] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, file)), { recursive: true });
+    writeFileSync(join(dir, file), body);
   }
 
-  const git = (...a: string[]) => execFileSync('git', ['-c', 'user.name=eval', '-c', 'user.email=eval@example.com', ...a], { cwd: dir, stdio: 'ignore' });
+  const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=eval', '-c', 'user.email=eval@example.com', ...args], { cwd: dir, stdio: 'ignore' });
   git('init', '-q');
   git('add', '-A');
   git('commit', '-q', '-m', 'start');
 }
 
-export async function runTask(task: EvalTask, o: RunOptions): Promise<RunResult> {
-  const dir = mkdtempSync(join(tmpdir(), `pengy-eval-${task.id}-`));
-  const spill = mkdtempSync(join(tmpdir(), 'pengy-eval-spill-'));
-  lay(dir, task.files);
-  const meter = new Meter();
+/** The agent as the app builds it for code mode, over the run's folder. */
+function createCodeAgent(task: EvalTask, options: RunOptions, run: { dir: string; spill: string; meter: Meter }) {
+  const { dir, spill, meter } = run;
   const sandbox = new SandboxManager();
   const settings = () => ({ enabled: true, network: false });
   const rootOf = () => dir;
   const search = new SearchService();
   const lsp = new LspService({ spawn: (cwd, command) => sandbox.spawn({ command, cwd, env: scrubbedEnv(), interactive: true }, cwd, settings()) });
-  const windowOf = (id: string) => o.facts?.contextLimit(id) ?? contextLimit(id);
+  const windowOf = (id: string) => options.facts?.contextLimit(id) ?? contextLimit(id);
   // Matched on the model's real window: a task that shrinks the window to force summaries must not turn every model into `local`.
-  const profile = o.profile ?? profileFor(modelInfo(o.model, windowOf(o.model)));
+  const profile = options.profile ?? profileFor(modelInfo(options.model, windowOf(options.model)));
   const svc = new AgentService({
     profileFor: () => profile,
-    ...(o.facts ? { seesImages: o.facts.seesImages, takesImagesInToolResults: o.facts.takesImagesInToolResults } : {}),
-    resolveModel: o.resolveModel,
+    ...(options.facts ? { seesImages: options.facts.seesImages, takesImagesInToolResults: options.facts.takesImagesInToolResults } : {}),
+    resolveModel: options.resolveModel,
     callbacks: [meter],
     tools: () => [
       ...shellTools({ sandboxManager: sandbox, getSandboxSettings: settings, rootOf }),
@@ -141,16 +139,21 @@ export async function runTask(task: EvalTask, o: RunOptions): Promise<RunResult>
       ...toolGroupTools()
     ],
     diagnostics: { sandboxManager: sandbox, getSandboxSettings: settings },
-    contextLimit: (id) => (id === o.model && task.contextLimit ? task.contextLimit : windowOf(id)),
+    contextLimit: (id) => (id === options.model && task.contextLimit ? task.contextLimit : windowOf(id)),
     spillDir: spill,
-    runBudget: o.runBudget
+    runBudget: options.runBudget
   });
 
-  const r: RunResult = {
+  return { svc, lsp, profile };
+}
+
+/** A result with nothing counted yet. */
+function blankResult(task: EvalTask, options: RunOptions, profileId: string): RunResult {
+  return {
     task: task.id,
-    model: o.model,
-    profile: profile.id,
-    rep: o.rep ?? 0,
+    model: options.model,
+    profile: profileId,
+    rep: options.rep ?? 0,
     pass: false,
     detail: '',
     ended: 'done',
@@ -168,36 +171,57 @@ export async function runTask(task: EvalTask, o: RunOptions): Promise<RunResult>
     peakInput: 0,
     at: new Date().toISOString()
   };
+}
+
+function recordToolEnd(result: RunResult, e: Extract<AgentEvent, { type: 'tool_end' }>) {
+  if (e.error) {
+    result.toolErrors++;
+  }
+
+  if (e.output.includes('You have made this exact call')) {
+    result.loopWarnings++;
+  }
+
+  if (e.output.startsWith('Refused:')) {
+    result.loopRefusals++;
+  }
+}
+
+/** Counts what one event of the run says about its cost and how it ended. */
+function recordEvent(result: RunResult, e: AgentEvent) {
+  if (e.type === 'tool_start') {
+    result.toolCalls++;
+    result.tools[e.call.name] = (result.tools[e.call.name] ?? 0) + 1;
+  } else if (e.type === 'tool_end') {
+    recordToolEnd(result, e);
+  } else if (e.type === 'compacted') {
+    result.compactions++;
+  } else if (e.type === 'usage') {
+    result.peakInput = Math.max(result.peakInput, e.input);
+  } else if (e.type === 'ask' || e.type === 'interrupt') {
+    result.ended = 'asked';
+  } else if (e.type === 'error') {
+    result.ended = 'error';
+    result.error = e.message.slice(0, 300);
+  } else if (e.type === 'run_end' && e.reason === 'stopped') {
+    result.ended = 'stopped';
+  }
+}
+
+export async function runTask(task: EvalTask, options: RunOptions): Promise<RunResult> {
+  const dir = mkdtempSync(join(tmpdir(), `pengy-eval-${task.id}-`));
+  const spill = mkdtempSync(join(tmpdir(), 'pengy-eval-spill-'));
+  lay(dir, task.files);
+  const meter = new Meter();
+  const { svc, lsp, profile } = createCodeAgent(task, options, { dir, spill, meter });
+
+  const result = blankResult(task, options, profile.id);
   let answer = '';
   const emit = (e: AgentEvent) => {
     if (e.type === 'token' && !e.ns.length) {
       answer += e.text;
-    } else if (e.type === 'tool_start') {
-      r.toolCalls++;
-      r.tools[e.call.name] = (r.tools[e.call.name] ?? 0) + 1;
-    } else if (e.type === 'tool_end') {
-      if (e.error) {
-        r.toolErrors++;
-      }
-
-      if (e.output.includes('You have made this exact call')) {
-        r.loopWarnings++;
-      }
-
-      if (e.output.startsWith('Refused:')) {
-        r.loopRefusals++;
-      }
-    } else if (e.type === 'compacted') {
-      r.compactions++;
-    } else if (e.type === 'usage') {
-      r.peakInput = Math.max(r.peakInput, e.input);
-    } else if (e.type === 'ask' || e.type === 'interrupt') {
-      r.ended = 'asked';
-    } else if (e.type === 'error') {
-      r.ended = 'error';
-      r.error = e.message.slice(0, 300);
-    } else if (e.type === 'run_end' && e.reason === 'stopped') {
-      r.ended = 'stopped';
+    } else {
+      recordEvent(result, e);
     }
   };
 
@@ -205,39 +229,46 @@ export async function runTask(task: EvalTask, o: RunOptions): Promise<RunResult>
   let timer: NodeJS.Timeout | undefined;
   try {
     const run = svc.send(
-      { threadId: `eval-${task.id}-${r.rep}`, workspace: dir, model: o.model, permission: 'auto', mode: 'code', sandbox: { enabled: true, network: false } },
+      {
+        threadId: `eval-${task.id}-${result.rep}`,
+        workspace: dir,
+        model: options.model,
+        permission: 'auto',
+        mode: 'code',
+        sandbox: { enabled: true, network: false }
+      },
       task.prompt,
       emit
     );
-    const timeout = new Promise<'timeout'>((res) => (timer = setTimeout(() => res('timeout'), o.timeoutMs ?? 15 * 60_000)));
+    const timeout = new Promise<'timeout'>((resolve) => (timer = setTimeout(() => resolve('timeout'), options.timeoutMs ?? 15 * 60_000)));
     if ((await Promise.race([run.then(() => 'ok' as const), timeout])) === 'timeout') {
-      r.ended = 'timeout';
+      result.ended = 'timeout';
     }
   } catch (e) {
-    r.ended = 'error';
-    r.error = String((e as Error)?.message ?? e).slice(0, 300);
+    result.ended = 'error';
+    result.error = String((e as Error)?.message ?? e).slice(0, 300);
   } finally {
     clearTimeout(timer);
     lsp.dispose();
   }
 
-  r.seconds = Math.round((Date.now() - t0) / 100) / 10;
-  r.modelCalls = meter.calls;
-  r.inputTokens = meter.input;
-  r.outputTokens = meter.output;
-  r.cachedTokens = meter.cached;
+  result.seconds = Math.round((Date.now() - t0) / 100) / 10;
+  result.modelCalls = meter.calls;
+  result.inputTokens = meter.input;
+  result.outputTokens = meter.output;
+  result.cachedTokens = meter.cached;
   try {
-    const v = await task.verify(dir, answer);
-    r.pass = v.pass && r.ended !== 'error' && r.ended !== 'timeout';
-    r.detail = v.detail;
+    const verdict = await task.verify(dir, answer);
+    result.pass = verdict.pass && result.ended !== 'error' && result.ended !== 'timeout';
+    result.detail = verdict.detail;
   } catch (e) {
-    r.detail = `check failed to run: ${(e as Error).message}`;
+    result.detail = `check failed to run: ${(e as Error).message}`;
   }
 
-  if (!o.keep) {
+  if (!options.keep) {
     rmSync(dir, { recursive: true, force: true });
     rmSync(spill, { recursive: true, force: true });
   }
 
-  return r;
+  return result;
 }

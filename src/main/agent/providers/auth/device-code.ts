@@ -58,9 +58,9 @@ export class DeviceAuthError extends Error {
 
 export function isSafeAuthUrl(raw: string): boolean {
   try {
-    const u = new URL(raw);
+    const url = new URL(raw);
 
-    return u.protocol === 'https:';
+    return url.protocol === 'https:';
   } catch {
     return false;
   }
@@ -71,7 +71,7 @@ function encodeBody(params: Record<string, unknown>, encoding: 'form' | 'json'):
     return { body: JSON.stringify(params), contentType: 'application/json' };
   }
 
-  const entries = Object.entries(params).map(([k, v]) => [k, String(v)]);
+  const entries = Object.entries(params).map(([key, value]) => [key, String(value)]);
 
   return {
     body: new URLSearchParams(entries).toString(),
@@ -79,29 +79,91 @@ function encodeBody(params: Record<string, unknown>, encoding: 'form' | 'json'):
   };
 }
 
+export const asRecord = (json: unknown) => (json && typeof json === 'object' ? json : {}) as Record<string, unknown>;
+
+export const readText = (value: unknown): string | undefined => (typeof value === 'string' && value ? value : undefined);
+
+export const readPositive = (value: unknown): number | undefined => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined);
+
+/** The parts of a token answer that every provider names the same way. */
+export function toTokenResult(body: Record<string, unknown>, accessToken: string, account: string | undefined, now: number): OAuthTokenResult {
+  const refreshToken = readText(body.refresh_token);
+  const expiresIn = readPositive(body.expires_in);
+  const scope = readText(body.scope);
+
+  return {
+    accessToken,
+    ...(refreshToken ? { refreshToken } : {}),
+    ...(expiresIn !== undefined ? { expiresAt: Math.round(now + expiresIn * 1000) } : {}),
+    ...(scope ? { scope } : {}),
+    ...(account ? { account } : {})
+  };
+}
+
+interface TokenRequest {
+  url: string;
+  body: string;
+  contentType: string;
+  headers?: () => Record<string, string>;
+  signal?: AbortSignal;
+}
+
+/** Posts to an auth server. A failure to reach it is reported as such, or as a cancel when the user's signal fired. */
+export async function postAuthRequest(fetchFn: typeof fetch, request: TokenRequest, cancelSignal?: AbortSignal): Promise<Response> {
+  try {
+    return await fetchFn(request.url, {
+      method: 'POST',
+      headers: {
+        accept: 'application/json',
+        'content-type': request.contentType,
+        ...(request.headers?.() ?? {})
+      },
+      body: request.body,
+      signal: request.signal
+    });
+  } catch (err) {
+    if (cancelSignal?.aborted) {
+      throw new DeviceAuthError(copy.system.auth.cancelled, 'cancelled');
+    }
+
+    throw new DeviceAuthError(copy.system.auth.unreachable(new URL(request.url).host, err instanceof Error ? err.message : '').trim());
+  }
+}
+
+/** The answer as JSON. One that is not JSON is reported by its status when that says it failed. */
+export async function readAuthReply(response: Response, failed: string, unreadable: string): Promise<Record<string, unknown>> {
+  try {
+    return (await response.json()) as Record<string, unknown>;
+  } catch {
+    if (!response.ok) {
+      throw new DeviceAuthError(failed, undefined, response.status);
+    }
+
+    throw new DeviceAuthError(unreadable);
+  }
+}
+
+const originAndPath = (address: string) => {
+  const url = new URL(address);
+
+  return `${url.origin}${url.pathname}`;
+};
+
 function defaultParseDeviceResponse(json: unknown, now = Date.now()): DeviceAuthorization {
-  const data = (json && typeof json === 'object' ? json : {}) as Record<string, unknown>;
-  const deviceCode = typeof data.device_code === 'string' ? data.device_code : '';
-  const userCode = typeof data.user_code === 'string' ? data.user_code : '';
-  const verificationUriComplete = typeof data.verification_uri_complete === 'string' ? data.verification_uri_complete : undefined;
-  const rawUri = typeof data.verification_uri === 'string' ? data.verification_uri : '';
-  const verificationUri =
-    rawUri ||
-    (verificationUriComplete && isSafeAuthUrl(verificationUriComplete)
-      ? `${new URL(verificationUriComplete).origin}${new URL(verificationUriComplete).pathname}`
-      : '');
-  const expiresIn = typeof data.expires_in === 'number' && Number.isFinite(data.expires_in) && data.expires_in > 0 ? data.expires_in : 600;
-  const interval = typeof data.interval === 'number' && Number.isFinite(data.interval) && data.interval > 0 ? data.interval : 5;
+  const body = asRecord(json);
+  const deviceCode = readText(body.device_code);
+  const userCode = readText(body.user_code);
+  const verificationUriComplete = readText(body.verification_uri_complete);
+  const derivedUri = verificationUriComplete && isSafeAuthUrl(verificationUriComplete) ? originAndPath(verificationUriComplete) : '';
+  const verificationUri = readText(body.verification_uri) || derivedUri;
+  const expiresIn = readPositive(body.expires_in) ?? 600;
+  const interval = readPositive(body.interval) ?? 5;
 
   if (!deviceCode || !userCode || !verificationUri) {
     throw new DeviceAuthError(copy.system.auth.incompleteDevice);
   }
 
-  if (!isSafeAuthUrl(verificationUri)) {
-    throw new DeviceAuthError(copy.system.auth.unsafeVerification);
-  }
-
-  if (verificationUriComplete && !isSafeAuthUrl(verificationUriComplete)) {
+  if (!isSafeAuthUrl(verificationUri) || (verificationUriComplete && !isSafeAuthUrl(verificationUriComplete))) {
     throw new DeviceAuthError(copy.system.auth.unsafeVerification);
   }
 
@@ -116,24 +178,13 @@ function defaultParseDeviceResponse(json: unknown, now = Date.now()): DeviceAuth
 }
 
 function defaultParseTokenResponse(json: unknown, now = Date.now()): OAuthTokenResult {
-  const data = (json && typeof json === 'object' ? json : {}) as Record<string, unknown>;
-  const accessToken = typeof data.access_token === 'string' ? data.access_token : '';
+  const body = asRecord(json);
+  const accessToken = readText(body.access_token);
   if (!accessToken) {
     throw new DeviceAuthError(copy.system.auth.noToken);
   }
 
-  const refreshToken = typeof data.refresh_token === 'string' && data.refresh_token ? data.refresh_token : undefined;
-  const expiresIn = typeof data.expires_in === 'number' && Number.isFinite(data.expires_in) && data.expires_in > 0 ? data.expires_in : undefined;
-  const scope = typeof data.scope === 'string' && data.scope ? data.scope : undefined;
-  const account = typeof data.account === 'string' && data.account ? data.account : typeof data.email === 'string' && data.email ? data.email : undefined;
-
-  return {
-    accessToken,
-    ...(refreshToken ? { refreshToken } : {}),
-    ...(expiresIn !== undefined ? { expiresAt: Math.round(now + expiresIn * 1000) } : {}),
-    ...(scope ? { scope } : {}),
-    ...(account ? { account } : {})
-  };
+  return toTokenResult(body, accessToken, readText(body.account) ?? readText(body.email), now);
 }
 
 function wait(ms: number, signal?: AbortSignal): Promise<void> {
@@ -163,38 +214,13 @@ export async function startDeviceAuth(cfg: DeviceCodeFlowConfig, fetchFn: typeof
     ...(cfg.scope ? { scope: cfg.scope } : {}),
     ...(cfg.extraDeviceParams ?? {})
   };
-  const { body, contentType } = encodeBody(params, encoding);
-  let res: Response;
-  try {
-    res = await fetchFn(cfg.deviceAuthorizationUrl, {
-      method: 'POST',
-      headers: {
-        accept: 'application/json',
-        'content-type': contentType,
-        ...(cfg.headers?.() ?? {})
-      },
-      body,
-      signal: AbortSignal.timeout(15_000)
-    });
-  } catch (err) {
-    throw new DeviceAuthError(copy.system.auth.unreachable(new URL(cfg.deviceAuthorizationUrl).host, err instanceof Error ? err.message : '').trim());
-  }
-
-  let json: Record<string, unknown> = {};
-  try {
-    json = (await res.json()) as Record<string, unknown>;
-  } catch {
-    if (!res.ok) {
-      throw new DeviceAuthError(copy.system.auth.deviceFailed(res.status), undefined, res.status);
-    }
-
-    throw new DeviceAuthError(copy.system.auth.unreadable);
-  }
-
-  if (!res.ok) {
+  const request = { url: cfg.deviceAuthorizationUrl, ...encodeBody(params, encoding), headers: cfg.headers, signal: AbortSignal.timeout(15_000) };
+  const response = await postAuthRequest(fetchFn, request);
+  const json = await readAuthReply(response, copy.system.auth.deviceFailed(response.status), copy.system.auth.unreadable);
+  if (!response.ok) {
     const code = typeof json.error === 'string' ? json.error : undefined;
-    const desc = typeof json.error_description === 'string' ? json.error_description : copy.system.auth.deviceFailed(res.status);
-    throw new DeviceAuthError(desc, code, res.status);
+    const desc = typeof json.error_description === 'string' ? json.error_description : copy.system.auth.deviceFailed(response.status);
+    throw new DeviceAuthError(desc, code, response.status);
   }
 
   return (cfg.parseDeviceResponse ?? defaultParseDeviceResponse)(json, now);
@@ -208,6 +234,48 @@ export interface PollOptions {
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
 }
 
+/** Stops the polling when the user cancelled or the code ran out. */
+function assertStillWaiting(signal: AbortSignal | undefined, now: number, expiresAt: number): void {
+  if (signal?.aborted) {
+    throw new DeviceAuthError(copy.system.auth.cancelled, 'cancelled');
+  }
+
+  if (now >= expiresAt) {
+    throw new DeviceAuthError(copy.system.auth.expired, 'expired_token');
+  }
+}
+
+/** Why the server refused to hand out a token, for an answer that ends the polling. */
+function pollFailure(code: string | undefined, json: Record<string, unknown>, status: number): DeviceAuthError {
+  if (code === 'access_denied') {
+    return new DeviceAuthError(copy.system.auth.denied, 'access_denied', status);
+  }
+
+  if (code === 'expired_token') {
+    return new DeviceAuthError(copy.system.auth.expired, 'expired_token', status);
+  }
+
+  const fallback = code ? copy.system.auth.failed(code) : copy.system.auth.tokenFailed(status);
+  const desc = typeof json.error_description === 'string' ? json.error_description : fallback;
+
+  return new DeviceAuthError(desc, code, status);
+}
+
+/** Adds the account's name to the tokens where the provider has to be asked for it. */
+async function withAccountLabel(cfg: DeviceCodeFlowConfig, tokens: OAuthTokenResult, fetchFn: typeof fetch, signal?: AbortSignal): Promise<OAuthTokenResult> {
+  if (tokens.account || !cfg.resolveAccount) {
+    return tokens;
+  }
+
+  try {
+    const account = await cfg.resolveAccount(tokens.accessToken, fetchFn, signal);
+
+    return account ? { ...tokens, account } : tokens;
+  } catch {
+    return tokens; /* account label lookup is best-effort */
+  }
+}
+
 /** Step 2 of RFC 8628: polls the token endpoint until authorized, denied, expired, or cancelled. */
 export async function pollDeviceToken(cfg: DeviceCodeFlowConfig, auth: DeviceAuthorization, opts: PollOptions = {}): Promise<OAuthTokenResult> {
   const fetchFn = opts.fetch ?? fetch;
@@ -217,22 +285,9 @@ export async function pollDeviceToken(cfg: DeviceCodeFlowConfig, auth: DeviceAut
   let intervalMs = auth.intervalMs;
 
   while (true) {
-    if (opts.signal?.aborted) {
-      throw new DeviceAuthError(copy.system.auth.cancelled, 'cancelled');
-    }
-
-    if (nowFn() >= auth.expiresAt) {
-      throw new DeviceAuthError(copy.system.auth.expired, 'expired_token');
-    }
-
+    assertStillWaiting(opts.signal, nowFn(), auth.expiresAt);
     await sleepFn(intervalMs, opts.signal);
-    if (opts.signal?.aborted) {
-      throw new DeviceAuthError(copy.system.auth.cancelled, 'cancelled');
-    }
-
-    if (nowFn() >= auth.expiresAt) {
-      throw new DeviceAuthError(copy.system.auth.expired, 'expired_token');
-    }
+    assertStillWaiting(opts.signal, nowFn(), auth.expiresAt);
 
     const params: Record<string, unknown> = {
       grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
@@ -240,75 +295,19 @@ export async function pollDeviceToken(cfg: DeviceCodeFlowConfig, auth: DeviceAut
       client_id: cfg.clientId,
       ...(cfg.extraTokenParams ?? {})
     };
-    const { body, contentType } = encodeBody(params, encoding);
-    let res: Response;
-    try {
-      res = await fetchFn(cfg.tokenUrl, {
-        method: 'POST',
-        headers: {
-          accept: 'application/json',
-          'content-type': contentType,
-          ...(cfg.headers?.() ?? {})
-        },
-        body,
-        signal: opts.signal
-      });
-    } catch (err) {
-      if (opts.signal?.aborted) {
-        throw new DeviceAuthError(copy.system.auth.cancelled, 'cancelled');
-      }
-
-      throw new DeviceAuthError(copy.system.auth.unreachable(new URL(cfg.tokenUrl).host, err instanceof Error ? err.message : '').trim());
-    }
-
-    let json: Record<string, unknown> = {};
-    try {
-      json = (await res.json()) as Record<string, unknown>;
-    } catch {
-      if (!res.ok) {
-        throw new DeviceAuthError(copy.system.auth.tokenFailed(res.status), undefined, res.status);
-      }
-
-      throw new DeviceAuthError(copy.system.auth.unreadableToken);
-    }
-
-    if (res.ok && !json.error) {
-      const parsed = (cfg.parseTokenResponse ?? defaultParseTokenResponse)(json, nowFn());
-      if (!parsed.account && cfg.resolveAccount) {
-        try {
-          const account = await cfg.resolveAccount(parsed.accessToken, fetchFn, opts.signal);
-          if (account) {
-            return { ...parsed, account };
-          }
-        } catch {
-          /* account label lookup is best-effort */
-        }
-      }
-
-      return parsed;
+    const request = { url: cfg.tokenUrl, ...encodeBody(params, encoding), headers: cfg.headers, signal: opts.signal };
+    const response = await postAuthRequest(fetchFn, request, opts.signal);
+    const json = await readAuthReply(response, copy.system.auth.tokenFailed(response.status), copy.system.auth.unreadableToken);
+    if (response.ok && !json.error) {
+      return withAccountLabel(cfg, (cfg.parseTokenResponse ?? defaultParseTokenResponse)(json, nowFn()), fetchFn, opts.signal);
     }
 
     const code = typeof json.error === 'string' ? json.error : undefined;
-    if (code === 'authorization_pending') {
-      continue;
-    }
-
     if (code === 'slow_down') {
       intervalMs += 5_000;
-      continue;
+    } else if (code !== 'authorization_pending') {
+      throw pollFailure(code, json, response.status);
     }
-
-    if (code === 'access_denied') {
-      throw new DeviceAuthError(copy.system.auth.denied, 'access_denied', res.status);
-    }
-
-    if (code === 'expired_token') {
-      throw new DeviceAuthError(copy.system.auth.expired, 'expired_token', res.status);
-    }
-
-    const desc =
-      typeof json.error_description === 'string' ? json.error_description : code ? copy.system.auth.failed(code) : copy.system.auth.tokenFailed(res.status);
-    throw new DeviceAuthError(desc, code, res.status);
   }
 }
 
@@ -326,43 +325,15 @@ export async function refreshAccessToken(
     client_id: cfg.clientId,
     ...(cfg.extraTokenParams ?? {})
   };
-  const { body, contentType } = encodeBody(params, encoding);
-  let res: Response;
-  try {
-    res = await fetchFn(cfg.tokenUrl, {
-      method: 'POST',
-      headers: {
-        accept: 'application/json',
-        'content-type': contentType,
-        ...(cfg.headers?.() ?? {})
-      },
-      body,
-      signal: AbortSignal.timeout(15_000)
-    });
-  } catch (err) {
-    throw new DeviceAuthError(copy.system.auth.unreachable(new URL(cfg.tokenUrl).host, err instanceof Error ? err.message : '').trim());
-  }
+  const request = { url: cfg.tokenUrl, ...encodeBody(params, encoding), headers: cfg.headers, signal: AbortSignal.timeout(15_000) };
+  const response = await postAuthRequest(fetchFn, request);
+  const json = await readAuthReply(response, copy.system.auth.refreshFailed(response.status), copy.system.auth.unreadableRefresh);
 
-  let json: Record<string, unknown> = {};
-  try {
-    json = (await res.json()) as Record<string, unknown>;
-  } catch {
-    if (!res.ok) {
-      throw new DeviceAuthError(copy.system.auth.refreshFailed(res.status), undefined, res.status);
-    }
-
-    throw new DeviceAuthError(copy.system.auth.unreadableRefresh);
-  }
-
-  if (!res.ok || json.error) {
+  if (!response.ok || json.error) {
     const code = typeof json.error === 'string' ? json.error : undefined;
-    const desc =
-      typeof json.error_description === 'string'
-        ? json.error_description
-        : code
-          ? copy.system.auth.refreshFailed(code)
-          : copy.system.auth.refreshFailed(res.status);
-    throw new DeviceAuthError(desc, code, res.status);
+    const fallback = copy.system.auth.refreshFailed(code || response.status);
+    const desc = typeof json.error_description === 'string' ? json.error_description : fallback;
+    throw new DeviceAuthError(desc, code, response.status);
   }
 
   const result = (cfg.parseTokenResponse ?? defaultParseTokenResponse)(json, now);

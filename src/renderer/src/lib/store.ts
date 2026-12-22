@@ -23,14 +23,14 @@ export const store = {
     }
   },
   /** A JSON value, or the fallback when it is missing or unreadable. */
-  json<T>(key: string, fallback: T): T {
+  json<Value>(key: string, fallback: Value): Value {
     const raw = store.get(key);
     if (!raw) {
       return fallback;
     }
 
     try {
-      return JSON.parse(raw) as T;
+      return JSON.parse(raw) as Value;
     } catch {
       return fallback;
     }

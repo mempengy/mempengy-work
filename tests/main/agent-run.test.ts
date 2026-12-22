@@ -15,13 +15,21 @@ import { editTools } from '../../src/main/agent/tools/edit-tools';
 import { documentTools } from '../../src/main/agent/tools/doc-tools';
 import { askTools } from '../../src/main/agent/tools/ask-tools';
 import type { AgentEvent, PermissionMode } from '../../src/shared/events';
+import type { ChatResult } from '@langchain/core/outputs';
+import type { BaseMessage } from '@langchain/core/messages';
+import type { StructuredToolInterface } from '@langchain/core/tools';
+
+/** An event from a subagent, with the fields these tests read from any kind of it. */
+type NestedEvent = AgentEvent & { ns: string[]; task?: string; text?: string; call?: { args?: { query?: string } } };
+
+type EventOf<Type extends AgentEvent['type']> = Extract<AgentEvent, { type: Type }>;
 
 type Chunk = ConstructorParameters<typeof AIMessageChunk>[0];
 
 /** One model call = a list of chunks, streamed in order. Calls beyond the script repeat its last step. */
 class Scripted extends BaseChatModel {
   calls = 0;
-  constructor(private steps: Chunk[][] | ((messages: any[], call: number) => Chunk[])) {
+  constructor(private steps: Chunk[][] | ((messages: BaseMessage[], call: number) => Chunk[])) {
     super({});
   }
 
@@ -30,38 +38,42 @@ class Scripted extends BaseChatModel {
   }
 
   bindTools() {
-    return this as any;
+    return this;
   }
 
-  private next(m: any[]): Chunk[] {
-    const n = this.calls++;
+  private next(messages: BaseMessage[]): Chunk[] {
+    const callIndex = this.calls++;
 
-    return typeof this.steps === 'function' ? this.steps(m, n) : this.steps[Math.min(n, this.steps.length - 1)];
+    return typeof this.steps === 'function' ? this.steps(messages, callIndex) : this.steps[Math.min(callIndex, this.steps.length - 1)];
   }
 
-  async _generate(m: any[]): Promise<any> {
-    const chunks = this.next(m);
+  async _generate(messages: BaseMessage[]): Promise<ChatResult> {
+    const chunks = this.next(messages);
 
     return {
       generations: [
-        { message: new AIMessageChunk({ content: chunks.map((c) => (typeof (c as any).content === 'string' ? (c as any).content : '')).join('') }), text: '' }
+        {
+          message: new AIMessageChunk({ content: chunks.map((chunk) => new AIMessageChunk(chunk).text).join('') }),
+          text: ''
+        }
       ]
     };
   }
 
-  async *_streamResponseChunks(m: any[]): AsyncGenerator<ChatGenerationChunk> {
-    for (const c of this.next(m)) {
-      yield new ChatGenerationChunk({ text: typeof (c as any).content === 'string' ? (c as any).content : '', message: new AIMessageChunk(c) });
+  async *_streamResponseChunks(messages: BaseMessage[]): AsyncGenerator<ChatGenerationChunk> {
+    for (const chunk of this.next(messages)) {
+      const message = new AIMessageChunk(chunk);
+      yield new ChatGenerationChunk({ text: typeof message.content === 'string' ? message.content : '', message });
     }
   }
 }
 
 const call = (id: string, name: string, args: object): Chunk => ({ content: '', tool_call_chunks: [{ id, name, args: JSON.stringify(args), index: 0 }] });
-const text = (s: string): Chunk => ({ content: s });
+const text = (content: string): Chunk => ({ content });
 
-function harness(model: Scripted, tools: any[] = [], mode: PermissionMode = 'auto') {
+function harness(model: Scripted, tools: StructuredToolInterface[] = [], mode: PermissionMode = 'auto') {
   const workspace = mkdtempSync(join(tmpdir(), 'pengy-run-'));
-  const svc = new AgentService({ resolveModel: () => model as any, tools: () => tools });
+  const svc = new AgentService({ resolveModel: () => model, tools: () => tools });
   const opts = { threadId: 'T', workspace, model: 'x', permission: mode };
   const events: AgentEvent[] = [];
   const emit = (e: AgentEvent) => events.push(e);
@@ -70,27 +82,27 @@ function harness(model: Scripted, tools: any[] = [], mode: PermissionMode = 'aut
 }
 
 const types = (evs: AgentEvent[]) => evs.filter((e) => e.type !== 'model_status').map((e) => e.type);
-const echo = tool(async ({ word }: any) => `echo:${word}`, { name: 'echo', description: 'echo', schema: z.object({ word: z.string() }) });
+const echo = tool(async ({ word }: { word: string }) => `echo:${word}`, { name: 'echo', description: 'echo', schema: z.object({ word: z.string() }) });
 
 test('a plain answer streams as tokens between run_start and run_end, with the context usage', async () => {
-  const h = harness(new Scripted([[text('Hello '), { content: 'world', usage_metadata: { input_tokens: 42, output_tokens: 2, total_tokens: 44 } }]]));
-  await h.svc.send(h.opts, 'hi', h.emit);
-  assert.equal(h.events[0].type, 'run_start');
-  assert.deepEqual(h.events.at(-1), { type: 'run_end', threadId: 'T', reason: 'done' });
+  const chat = harness(new Scripted([[text('Hello '), { content: 'world', usage_metadata: { input_tokens: 42, output_tokens: 2, total_tokens: 44 } }]]));
+  await chat.svc.send(chat.opts, 'hi', chat.emit);
+  assert.equal(chat.events[0].type, 'run_start');
+  assert.deepEqual(chat.events.at(-1), { type: 'run_end', threadId: 'T', reason: 'done' });
   assert.equal(
-    h.events
+    chat.events
       .filter((e) => e.type === 'token')
-      .map((e: any) => e.text)
+      .map((e) => (e as EventOf<'token'>).text)
       .join(''),
     'Hello world'
   );
-  const usage = h.events.find((e) => e.type === 'usage') as any;
+  const usage = chat.events.find((e) => e.type === 'usage') as EventOf<'usage'>;
   assert.equal(usage.input, 42);
   assert.ok(usage.limit > 0);
 });
 
 test("the model's reasoning arrives as thought events, apart from the answer", async () => {
-  const h = harness(
+  const chat = harness(
     new Scripted([
       [
         { content: '', additional_kwargs: { reasoning_content: 'Let me think. ' } },
@@ -99,37 +111,37 @@ test("the model's reasoning arrives as thought events, apart from the answer", a
       ]
     ])
   );
-  await h.svc.send(h.opts, 'hi', h.emit);
+  await chat.svc.send(chat.opts, 'hi', chat.emit);
   assert.equal(
-    h.events
+    chat.events
       .filter((e) => e.type === 'thought')
-      .map((e: any) => e.text)
+      .map((e) => (e as EventOf<'thought'>).text)
       .join(''),
     'Let me think. Done.'
   );
   assert.equal(
-    h.events
+    chat.events
       .filter((e) => e.type === 'token')
-      .map((e: any) => e.text)
+      .map((e) => (e as EventOf<'token'>).text)
       .join(''),
     'Answer'
   );
 });
 
 test('a tool call is announced once, finished with its output, and the model carries on', async () => {
-  const h = harness(new Scripted([[call('c1', 'echo', { word: 'hi' })], [text('It said hi.')]]), [echo]);
-  await h.svc.send(h.opts, 'go', h.emit);
-  const start = h.events.filter((e) => e.type === 'tool_start') as any[];
-  const end = h.events.filter((e) => e.type === 'tool_end') as any[];
+  const chat = harness(new Scripted([[call('c1', 'echo', { word: 'hi' })], [text('It said hi.')]]), [echo]);
+  await chat.svc.send(chat.opts, 'go', chat.emit);
+  const start = chat.events.filter((e) => e.type === 'tool_start') as EventOf<'tool_start'>[];
+  const end = chat.events.filter((e) => e.type === 'tool_end') as EventOf<'tool_end'>[];
   assert.equal(start.length, 1);
   assert.deepEqual(start[0].call, { id: 'c1', name: 'echo', args: { word: 'hi' } });
   assert.equal(end.length, 1);
   assert.equal(end[0].output, 'echo:hi');
   assert.equal(end[0].id, 'c1');
   assert.ok(!end[0].error);
-  assert.ok(h.events.indexOf(start[0]) < h.events.indexOf(end[0]));
+  assert.ok(chat.events.indexOf(start[0]) < chat.events.indexOf(end[0]));
   assert.deepEqual(
-    types(h.events).filter((t) => t === 'run_start' || t === 'run_end'),
+    types(chat.events).filter((type) => type === 'run_start' || type === 'run_end'),
     ['run_start', 'run_end']
   );
 });
@@ -141,56 +153,56 @@ test('a tool that throws fails the run with its message (tools report expected p
     },
     { name: 'boom', description: 'fails', schema: z.object({}) }
   );
-  const h = harness(new Scripted([[call('c1', 'boom', {})], [text('ok')]]), [boom]);
-  await h.svc.send(h.opts, 'go', h.emit);
+  const chat = harness(new Scripted([[call('c1', 'boom', {})], [text('ok')]]), [boom]);
+  await chat.svc.send(chat.opts, 'go', chat.emit);
   assert.deepEqual(
-    types(h.events).filter((t) => t !== 'tool_draft'),
+    types(chat.events).filter((type) => type !== 'tool_draft'),
     ['run_start', 'tool_start', 'error']
   );
-  assert.equal((h.events.at(-1) as any).message, 'nope');
+  assert.equal((chat.events.at(-1) as EventOf<'error'>).message, 'nope');
 });
 
 test('a file change waits for approval; approving runs it and the run finishes', async () => {
-  const h = harness(new Scripted([[call('w1', 'write_file', { file_path: '/note.txt', content: 'hello' })], [text('Written.')]]), [], 'ask');
-  await h.svc.send(h.opts, 'write it', h.emit);
-  const ask = h.events.find((e) => e.type === 'interrupt') as any;
+  const chat = harness(new Scripted([[call('w1', 'write_file', { file_path: '/note.txt', content: 'hello' })], [text('Written.')]]), [], 'ask');
+  await chat.svc.send(chat.opts, 'write it', chat.emit);
+  const ask = chat.events.find((e) => e.type === 'interrupt') as EventOf<'interrupt'>;
   assert.equal(ask.requests.length, 1);
   assert.equal(ask.requests[0].call.name, 'write_file');
   assert.deepEqual(ask.requests[0].allowed, ['approve', 'edit', 'reject']);
-  assert.deepEqual(h.events.at(-1), { type: 'run_end', threadId: 'T', reason: 'interrupted' });
-  assert.ok(!existsSync(join(h.workspace, 'note.txt')), 'nothing is written before the decision');
+  assert.deepEqual(chat.events.at(-1), { type: 'run_end', threadId: 'T', reason: 'interrupted' });
+  assert.ok(!existsSync(join(chat.workspace, 'note.txt')), 'nothing is written before the decision');
 
   const after: AgentEvent[] = [];
-  await h.svc.resume(h.opts, [{ type: 'approve' }], (e) => after.push(e));
-  assert.equal(readFileSync(join(h.workspace, 'note.txt'), 'utf8'), 'hello');
+  await chat.svc.resume(chat.opts, [{ type: 'approve' }], (e) => after.push(e));
+  assert.equal(readFileSync(join(chat.workspace, 'note.txt'), 'utf8'), 'hello');
   assert.deepEqual(after.at(-1), { type: 'run_end', threadId: 'T', reason: 'done' });
   assert.ok(after.some((e) => e.type === 'tool_end'));
   assert.equal(after.filter((e) => e.type === 'tool_start').length, 0, 'the call is not announced a second time after the resume');
 });
 
 test('rejecting a file change leaves the disk alone and the model is told', async () => {
-  const h = harness(new Scripted([[call('w1', 'write_file', { file_path: '/note.txt', content: 'hello' })], [text('Understood.')]]), [], 'ask');
-  await h.svc.send(h.opts, 'write it', h.emit);
+  const chat = harness(new Scripted([[call('w1', 'write_file', { file_path: '/note.txt', content: 'hello' })], [text('Understood.')]]), [], 'ask');
+  await chat.svc.send(chat.opts, 'write it', chat.emit);
   const after: AgentEvent[] = [];
-  await h.svc.resume(h.opts, [{ type: 'reject', message: 'No thanks.' }], (e) => after.push(e));
-  assert.ok(!existsSync(join(h.workspace, 'note.txt')));
+  await chat.svc.resume(chat.opts, [{ type: 'reject', message: 'No thanks.' }], (e) => after.push(e));
+  assert.ok(!existsSync(join(chat.workspace, 'note.txt')));
   assert.ok(after.some((e) => e.type === 'token' && e.text.includes('Understood')));
   assert.deepEqual(after.at(-1), { type: 'run_end', threadId: 'T', reason: 'done' });
 });
 
 test('ask_user pauses the run with the questions, and the answers resume it', async () => {
   const questions = [{ header: 'Tone', question: 'Which tone?', multiSelect: false, options: [{ label: 'Warm' }, { label: 'Formal' }] }];
-  const h = harness(new Scripted([[call('q1', 'ask_user', { questions })], [text('Warm it is.')]]), askTools());
-  await h.svc.send(h.opts, 'write', h.emit);
-  const ask = h.events.find((e) => e.type === 'ask') as any;
+  const chat = harness(new Scripted([[call('q1', 'ask_user', { questions })], [text('Warm it is.')]]), askTools());
+  await chat.svc.send(chat.opts, 'write', chat.emit);
+  const ask = chat.events.find((e) => e.type === 'ask') as EventOf<'ask'>;
   assert.equal(ask.callId, 'q1');
   assert.equal(ask.questions[0].question, 'Which tone?');
-  assert.deepEqual(h.events.at(-1), { type: 'run_end', threadId: 'T', reason: 'interrupted' });
-  assert.ok(!h.events.some((e) => e.type === 'interrupt'), 'a question is not an approval');
+  assert.deepEqual(chat.events.at(-1), { type: 'run_end', threadId: 'T', reason: 'interrupted' });
+  assert.ok(!chat.events.some((e) => e.type === 'interrupt'), 'a question is not an approval');
 
   const after: AgentEvent[] = [];
-  await h.svc.answer(h.opts, [{ question: 'Which tone?', selected: ['Warm'] }], (e) => after.push(e));
-  const end = after.find((e) => e.type === 'tool_end') as any;
+  await chat.svc.answer(chat.opts, [{ question: 'Which tone?', selected: ['Warm'] }], (e) => after.push(e));
+  const end = after.find((e) => e.type === 'tool_end') as EventOf<'tool_end'>;
   assert.match(end.output, /Which tone\? → Warm/);
   assert.deepEqual(after.at(-1), { type: 'run_end', threadId: 'T', reason: 'done' });
 });
@@ -199,12 +211,14 @@ test('a successful a2ui_show also sends the validated surface to the chat', asyn
   const show = tool(async () => 'shown', {
     name: 'a2ui_show',
     description: 'show',
+    // oxlint-disable-next-line id-denylist -- `data` is the a2ui tool argument
     schema: z.object({ title: z.string(), root: z.string(), components: z.array(z.any()), data: z.any().optional() })
   });
+  // oxlint-disable-next-line id-denylist -- `data` is the a2ui tool argument
   const args = { title: 'KPIs', root: 'r', components: [{ id: 'r', type: 'Text' }], data: { a: 1 } };
-  const h = harness(new Scripted([[call('v1', 'a2ui_show', args)], [text('Here.')]]), [show]);
-  await h.svc.send(h.opts, 'show', h.emit);
-  const ev = h.events.find((e) => e.type === 'a2ui') as any;
+  const chat = harness(new Scripted([[call('v1', 'a2ui_show', args)], [text('Here.')]]), [show]);
+  await chat.svc.send(chat.opts, 'show', chat.emit);
+  const ev = chat.events.find((e) => e.type === 'a2ui') as EventOf<'a2ui'>;
   assert.deepEqual(JSON.parse(ev.surface), args);
 });
 
@@ -215,52 +229,52 @@ test('a section being written is shown as it grows, before its tool call complet
     schema: z.object({ artifact_id: z.number(), heading: z.string(), markdown: z.string() })
   });
   const pieces = ['{"artifact_id": 7, "heading": "Intro", "markdown": "First ', 'words', ' and more"}'];
-  const chunks: Chunk[] = pieces.map((p, i) => ({
+  const chunks: Chunk[] = pieces.map((piece, i) => ({
     content: '',
-    tool_call_chunks: [{ ...(i === 0 ? { id: 's1', name: 'artifact_section' } : {}), args: p, index: 0 }]
+    tool_call_chunks: [{ ...(i === 0 ? { id: 's1', name: 'artifact_section' } : {}), args: piece, index: 0 }]
   }));
-  const h = harness(new Scripted([chunks, [text('Done.')]]), [section]);
-  await h.svc.send(h.opts, 'write', h.emit);
-  const drafts = h.events.filter((e) => e.type === 'artifact_draft') as any[];
+  const chat = harness(new Scripted([chunks, [text('Done.')]]), [section]);
+  await chat.svc.send(chat.opts, 'write', chat.emit);
+  const drafts = chat.events.filter((e) => e.type === 'artifact_draft') as EventOf<'artifact_draft'>[];
   assert.ok(drafts.length >= 1);
   assert.equal(drafts[0].artifactId, 7);
   assert.equal(drafts[0].heading, 'Intro');
   assert.ok(drafts[0].markdown.startsWith('First'));
-  assert.ok(h.events.findIndex((e) => e.type === 'artifact_draft') < h.events.findIndex((e) => e.type === 'tool_end'));
+  assert.ok(chat.events.findIndex((e) => e.type === 'artifact_draft') < chat.events.findIndex((e) => e.type === 'tool_end'));
 });
 
 test('any tool call being written is reported by name and size before it completes', async () => {
   const edit = tool(async () => 'ok', { name: 'artifact_edit', description: 'e', schema: z.object({ artifact_id: z.number(), text: z.string() }) });
   const pieces = ['{"artifact_id": 9, "text": "', 'x'.repeat(50), '"}'];
-  const chunks: Chunk[] = pieces.map((p, i) => ({
+  const chunks: Chunk[] = pieces.map((piece, i) => ({
     content: '',
-    tool_call_chunks: [{ ...(i === 0 ? { id: 'e1', name: 'artifact_edit' } : {}), args: p, index: 0 }]
+    tool_call_chunks: [{ ...(i === 0 ? { id: 'e1', name: 'artifact_edit' } : {}), args: piece, index: 0 }]
   }));
-  const h = harness(new Scripted([chunks, [text('Done.')]]), [edit]);
-  await h.svc.send(h.opts, 'edit', h.emit);
-  const drafts = h.events.filter((e) => e.type === 'tool_draft') as any[];
+  const chat = harness(new Scripted([chunks, [text('Done.')]]), [edit]);
+  await chat.svc.send(chat.opts, 'edit', chat.emit);
+  const drafts = chat.events.filter((e) => e.type === 'tool_draft') as EventOf<'tool_draft'>[];
   assert.ok(drafts.length >= 1);
   assert.equal(drafts[0].name, 'artifact_edit');
   assert.equal(drafts[0].chars, 0);
-  assert.ok(h.events.findIndex((e) => e.type === 'tool_draft') < h.events.findIndex((e) => e.type === 'tool_start'));
+  assert.ok(chat.events.findIndex((e) => e.type === 'tool_draft') < chat.events.findIndex((e) => e.type === 'tool_start'));
 });
 
 test('a model that fails ends the run with its message', async () => {
   const bad = new Scripted([[]]);
   bad._streamResponseChunks = async function* () {
     throw new Error('model exploded');
-  } as any;
-  const h = harness(bad);
-  await h.svc.send(h.opts, 'hi', h.emit);
-  assert.deepEqual(h.events.at(-1), { type: 'error', message: 'model exploded' });
-  assert.ok(!h.events.some((e) => e.type === 'run_end'));
+  } as typeof bad._streamResponseChunks;
+  const chat = harness(bad);
+  await chat.svc.send(chat.opts, 'hi', chat.emit);
+  assert.deepEqual(chat.events.at(-1), { type: 'error', message: 'model exploded' });
+  assert.ok(!chat.events.some((e) => e.type === 'run_end'));
 });
 
 test('stopping a run ends it as stopped, not as an error', async () => {
-  const h = harness(new Scripted([[text('a')]]), [echo]);
+  const chat = harness(new Scripted([[text('a')]]), [echo]);
   const slow = tool(
     async () => {
-      await new Promise((r) => setTimeout(r, 300));
+      await new Promise((resolve) => setTimeout(resolve, 300));
 
       return 'late';
     },
@@ -268,31 +282,31 @@ test('stopping a run ends it as stopped, not as an error', async () => {
   );
   const h2 = harness(new Scripted([[call('s1', 'slow', {})], [text('x')]]), [slow]);
   const run = h2.svc.send(h2.opts, 'go', h2.emit);
-  await new Promise((r) => setTimeout(r, 100));
+  await new Promise((resolve) => setTimeout(resolve, 100));
   h2.svc.stop('T');
   await run;
   assert.deepEqual(h2.events.at(-1), { type: 'run_end', threadId: 'T', reason: 'stopped' });
-  void h;
+  void chat;
 });
 
 test('two delegations at once keep their events apart and tied to the call that started them', async () => {
-  const research = tool(async ({ query }: any) => `results for ${query}`, {
+  const research = tool(async ({ query }: { query: string }) => `results for ${query}`, {
     name: 'web_search',
     description: 'search',
     schema: z.object({ query: z.string() })
   });
   let first = true;
-  const model = new Scripted((m) => {
-    const sys = m
-      .filter((x) => x._getType?.() === 'system')
-      .map((x) => String(typeof x.content === 'string' ? x.content : JSON.stringify(x.content)))
+  const model = new Scripted((messages) => {
+    const sys = messages
+      .filter((message) => message._getType?.() === 'system')
+      .map((message) => String(typeof message.content === 'string' ? message.content : JSON.stringify(message.content)))
       .join('\n');
     if (sys.includes('research assistant')) {
-      const human = m
-        .filter((x) => x._getType?.() === 'human')
-        .map((x) => x.content)
+      const human = messages
+        .filter((message) => message._getType?.() === 'human')
+        .map((message) => message.content)
         .join('|');
-      if (m[m.length - 1]._getType?.() === 'tool') {
+      if (messages[messages.length - 1]._getType?.() === 'tool') {
         return [text(`REPORT for ${human}`)];
       }
 
@@ -310,10 +324,10 @@ test('two delegations at once keep their events apart and tied to the call that 
       return [
         {
           content: 'go',
-          tool_call_chunks: ['A', 'B'].map((x, i) => ({
-            id: `call${x}`,
+          tool_call_chunks: ['A', 'B'].map((suffix, i) => ({
+            id: `call${suffix}`,
             name: 'task',
-            args: JSON.stringify({ description: `Topic ${x}`, subagent_type: 'researcher' }),
+            args: JSON.stringify({ description: `Topic ${suffix}`, subagent_type: 'researcher' }),
             index: i
           }))
         }
@@ -322,32 +336,35 @@ test('two delegations at once keep their events apart and tied to the call that 
 
     return [text('all done')];
   });
-  const h = harness(model, [research]);
-  await h.svc.send(h.opts, 'go', h.emit);
-  const sub = h.events.filter((e: any) => e.ns?.length) as any[];
+  const chat = harness(model, [research]);
+  await chat.svc.send(chat.opts, 'go', chat.emit);
+  const sub = chat.events.filter((e) => 'ns' in e && e.ns?.length) as NestedEvent[];
   assert.ok(sub.length > 0);
   assert.ok(sub.every((e) => e.task === 'callA' || e.task === 'callB'));
-  const a = sub
+  const taskEvents = sub
     .filter((e) => e.task === 'callA')
     .map((e) => (e.text ?? '') + (e.call?.args?.query ?? ''))
     .join('|');
-  assert.ok(a.includes('Topic A') && !a.includes('Topic B'));
-  const top = h.events.filter((e: any) => !e.ns?.length && e.type === 'tool_start').map((e: any) => e.call.name);
+  assert.ok(taskEvents.includes('Topic A') && !taskEvents.includes('Topic B'));
+  const top = chat.events.filter((e) => e.type === 'tool_start' && !e.ns?.length).map((e) => (e as EventOf<'tool_start'>).call.name);
   assert.deepEqual(top, ['task', 'task']);
-  assert.deepEqual(h.events.at(-1), { type: 'run_end', threadId: 'T', reason: 'done' });
+  assert.deepEqual(chat.events.at(-1), { type: 'run_end', threadId: 'T', reason: 'done' });
 });
 
 test('a message sent mid-run reaches the model after the tool results, and rewinding to it keeps them', async () => {
   const seen: string[][] = [];
-  const h = harness(
-    new Scripted((m, n) => {
+  const chat = harness(
+    new Scripted((messages, callIndex) => {
       seen.push(
-        m
-          .filter((x) => x.getType() !== 'system')
-          .map((x) => `${x.getType()}:${typeof x.content === 'string' ? x.content : x.content.map((c: any) => c.text).join('')}`)
+        messages
+          .filter((message) => message.getType() !== 'system')
+          .map(
+            (message) =>
+              `${message.getType()}:${typeof message.content === 'string' ? message.content : message.content.map((block) => ('text' in block ? block.text : undefined)).join('')}`
+          )
       );
 
-      return n === 0 ? [call('c1', 'echo', { word: 'hi' })] : [text('Done.')];
+      return callIndex === 0 ? [call('c1', 'echo', { word: 'hi' })] : [text('Done.')];
     }),
     [echo]
   );
@@ -359,24 +376,24 @@ test('a message sent mid-run reaches the model after the tool results, and rewin
     }
 
     waiting = false;
-    checkpoint = h.svc.latestCheckpointId('T');
+    checkpoint = chat.svc.latestCheckpointId('T');
 
-    return [{ content: 'also this', record: () => h.events.push({ type: 'title', title: 'recorded' }) }];
+    return [{ content: 'also this', record: () => chat.events.push({ type: 'title', title: 'recorded' }) }];
   };
 
-  await h.svc.send({ ...h.opts, steer }, 'go', h.emit);
+  await chat.svc.send({ ...chat.opts, steer }, 'go', chat.emit);
   assert.deepEqual(seen[1], ['human:go', 'ai:', 'tool:echo:hi', 'human:also this']);
-  const at = types(h.events).indexOf('title');
-  assert.ok(at > types(h.events).indexOf('tool_end'), 'recorded after the tool finished');
-  assert.ok(at < types(h.events).lastIndexOf('token'), 'and before the reply to it');
+  const at = types(chat.events).indexOf('title');
+  assert.ok(at > types(chat.events).indexOf('tool_end'), 'recorded after the tool finished');
+  assert.ok(at < types(chat.events).lastIndexOf('token'), 'and before the reply to it');
 
-  await h.svc.rewindTo('T', checkpoint);
-  await h.svc.send(h.opts, 'instead', h.emit);
+  await chat.svc.rewindTo('T', checkpoint);
+  await chat.svc.send(chat.opts, 'instead', chat.emit);
   assert.deepEqual(seen.at(-1), ['human:go', 'ai:', 'tool:echo:hi', 'human:instead']);
 });
 
 test('allowing network for the chat answers a mixed batch of waiting commands, and stops asking afterwards', async () => {
-  const bash = tool(async ({ command }: any) => `ran:${command}`, {
+  const bash = tool(async ({ command }: { command: string }) => `ran:${command}`, {
     name: 'bash',
     description: 'shell',
     schema: z.object({ command: z.string(), network: z.boolean().optional(), unsandboxed: z.boolean().optional() })
@@ -385,15 +402,15 @@ test('allowing network for the chat answers a mixed batch of waiting commands, a
     { content: '', tool_call_chunks: [{ id: 'n1', name: 'bash', args: JSON.stringify({ command: 'curl a', network: true }), index: 0 }] },
     { content: '', tool_call_chunks: [{ id: 'u1', name: 'bash', args: JSON.stringify({ command: 'ls', unsandboxed: true }), index: 1 }] }
   ];
-  const h = harness(new Scripted([two, [call('n2', 'bash', { command: 'curl b', network: true })], [text('Done.')]]), [bash], 'edits');
-  const opts = { ...h.opts, threadId: 'net-batch', sandbox: { enabled: true, network: false } };
-  await h.svc.send(opts, 'go', h.emit);
-  const ask = h.events.find((e) => e.type === 'interrupt') as any;
+  const chat = harness(new Scripted([two, [call('n2', 'bash', { command: 'curl b', network: true })], [text('Done.')]]), [bash], 'edits');
+  const opts = { ...chat.opts, threadId: 'net-batch', sandbox: { enabled: true, network: false } };
+  await chat.svc.send(opts, 'go', chat.emit);
+  const ask = chat.events.find((e) => e.type === 'interrupt') as EventOf<'interrupt'>;
   assert.equal(ask.requests.length, 2);
 
   allowChatNetwork('net-batch');
   const after: AgentEvent[] = [];
-  await h.svc.resume(opts, [{ type: 'approve', scope: 'chat' }, { type: 'approve' }], (e) => after.push(e));
+  await chat.svc.resume(opts, [{ type: 'approve', scope: 'chat' }, { type: 'approve' }], (e) => after.push(e));
   assert.ok(!after.some((e) => e.type === 'error' || e.type === 'interrupt'), JSON.stringify(after));
   assert.equal(after.filter((e) => e.type === 'tool_end').length, 3);
   assert.deepEqual(after.at(-1), { type: 'run_end', threadId: 'net-batch', reason: 'done' });
@@ -415,7 +432,7 @@ test('a run started from inside a tool call is a run of its own: its events carr
   const tokens = inner.events.filter((e) => e.type === 'token') as Extract<AgentEvent, { type: 'token' }>[];
   assert.ok(tokens.length > 0);
   assert.deepEqual(
-    tokens.map((t) => t.ns),
+    tokens.map((token) => token.ns),
     tokens.map(() => [])
   );
 });
@@ -423,18 +440,18 @@ test('a run started from inside a tool call is a run of its own: its events carr
 test('compacting one chat leaves the run of another chat with the same inputs alone', async () => {
   // Both chats work in one folder with one set of settings. A is inside a tool call while B's summary is being written.
   let release = () => {};
-  const summarizing = new Promise<void>((r) => (release = r));
+  const summarizing = new Promise<void>((resolve) => (release = resolve));
   let summaryStarted = () => {};
-  const inSummary = new Promise<void>((r) => (summaryStarted = r));
+  const inSummary = new Promise<void>((resolve) => (summaryStarted = resolve));
 
   class Slow extends Scripted {
-    override async *_streamResponseChunks(m: any[]): AsyncGenerator<ChatGenerationChunk> {
-      if (m.length === 1) {
+    override async *_streamResponseChunks(messages: BaseMessage[]): AsyncGenerator<ChatGenerationChunk> {
+      if (messages.length === 1) {
         summaryStarted();
         await summarizing;
         yield new ChatGenerationChunk({ text: 'Summary.', message: new AIMessageChunk('Summary.') });
       } else {
-        yield* super._streamResponseChunks(m);
+        yield* super._streamResponseChunks(messages);
       }
     }
   }
@@ -442,57 +459,57 @@ test('compacting one chat leaves the run of another chat with the same inputs al
   let compacting: Promise<unknown> = Promise.resolve();
   const wait = tool(
     async () => {
-      compacting = h.svc.compact({ ...h.opts, threadId: 'B' }, () => {});
+      compacting = chat.svc.compact({ ...chat.opts, threadId: 'B' }, () => {});
       await inSummary;
 
       return 'waited';
     },
     { name: 'wait', description: 'wait', schema: z.object({}) }
   );
-  const h = harness(new Slow([[text('Hello B')], [call('w1', 'wait', {})], [text('The real answer.')]]), [wait]);
-  await h.svc.send({ ...h.opts, threadId: 'B' }, 'hi', () => {});
-  const run = h.svc.send(h.opts, 'go', h.emit);
-  await Promise.race([run, new Promise((r) => setTimeout(r, 3000).unref())]);
+  const chat = harness(new Slow([[text('Hello B')], [call('w1', 'wait', {})], [text('The real answer.')]]), [wait]);
+  await chat.svc.send({ ...chat.opts, threadId: 'B' }, 'hi', () => {});
+  const run = chat.svc.send(chat.opts, 'go', chat.emit);
+  await Promise.race([run, new Promise((resolve) => setTimeout(resolve, 3000).unref())]);
   release();
   await Promise.all([run, compacting]);
   assert.equal(
-    h.events
+    chat.events
       .filter((e) => e.type === 'token')
-      .map((e: any) => e.text)
+      .map((e) => (e as EventOf<'token'>).text)
       .join(''),
     'The real answer.'
   );
-  assert.ok(!h.events.some((e) => e.type === 'compacted'));
+  assert.ok(!chat.events.some((e) => e.type === 'compacted'));
 });
 
 test('a tool switched on between two messages is there for the second', async () => {
   const on = [echo];
   const later = tool(async () => 'late', { name: 'later', description: 'later', schema: z.object({}) });
-  const h = harness(new Scripted([[text('one')], [call('l1', 'later', {})], [text('two')]]), on);
-  await h.svc.send(h.opts, 'first', h.emit);
+  const chat = harness(new Scripted([[text('one')], [call('l1', 'later', {})], [text('two')]]), on);
+  await chat.svc.send(chat.opts, 'first', chat.emit);
   on.push(later as never);
-  await h.svc.send(h.opts, 'second', h.emit);
-  assert.equal((h.events.find((e) => e.type === 'tool_end') as any)?.output, 'late');
+  await chat.svc.send(chat.opts, 'second', chat.emit);
+  assert.equal((chat.events.find((e) => e.type === 'tool_end') as EventOf<'tool_end'>)?.output, 'late');
 });
 
 test('multi_edit is announced before it changes the file, so the file can be remembered as it was', async () => {
-  const h = harness(
+  const chat = harness(
     new Scripted([[call('m1', 'multi_edit', { path: 'a.txt', edits: [{ old_string: 'before', new_string: 'after' }] })], [text('ok')]]),
     editTools()
   );
-  writeFileSync(join(h.workspace, 'a.txt'), 'before');
+  writeFileSync(join(chat.workspace, 'a.txt'), 'before');
   let seen = '';
-  await h.svc.send({ ...h.opts, mode: 'code' }, 'go', (e) => {
+  await chat.svc.send({ ...chat.opts, mode: 'code' }, 'go', (e) => {
     if (e.type === 'tool_start') {
-      seen = readFileSync(join(h.workspace, 'a.txt'), 'utf8');
+      seen = readFileSync(join(chat.workspace, 'a.txt'), 'utf8');
     }
   });
   assert.equal(seen, 'before');
-  assert.equal(readFileSync(join(h.workspace, 'a.txt'), 'utf8'), 'after');
+  assert.equal(readFileSync(join(chat.workspace, 'a.txt'), 'utf8'), 'after');
 });
 
 test('a saved Word file is named beside the reply, whatever is in its name', async () => {
-  const h = harness(
+  const chat = harness(
     new Scripted([
       [call('d1', 'write_docx', { path: 'my report', markdown: '# Hi' })],
       [call('d2', 'write_docx', { path: '../out', markdown: 'x' })],
@@ -500,11 +517,11 @@ test('a saved Word file is named beside the reply, whatever is in its name', asy
     ]),
     documentTools()
   );
-  await h.svc.send(h.opts, 'go', h.emit);
-  const [saved, refused] = h.events.filter((e) => e.type === 'tool_end') as any[];
+  await chat.svc.send(chat.opts, 'go', chat.emit);
+  const [saved, refused] = chat.events.filter((e) => e.type === 'tool_end') as EventOf<'tool_end'>[];
   assert.deepEqual(saved.files, ['my report.docx']);
   assert.match(saved.output, /^Wrote my report\.docx \(4 characters/);
-  assert.ok(existsSync(join(h.workspace, 'my report.docx')));
+  assert.ok(existsSync(join(chat.workspace, 'my report.docx')));
   assert.match(refused.output, /^Error/);
   assert.equal(refused.files, undefined);
 });

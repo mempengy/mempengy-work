@@ -1,13 +1,13 @@
 /** The two ends of a language server's pipe. A sandboxed process provides them; a test provides a fake. */
 export interface LspTransport {
-  write(data: string): void;
+  write(message: string): void;
   onData(cb: (chunk: Buffer) => void): void;
   onClose(cb: () => void): void;
   kill(): void;
 }
 
 interface Pending {
-  resolve: (v: unknown) => void;
+  resolve: (value: unknown) => void;
   reject: (e: Error) => void;
   timer: ReturnType<typeof setTimeout>;
 }
@@ -19,28 +19,28 @@ export class LspClient {
   private buf = Buffer.alloc(0);
   private closed = false;
 
-  constructor(private t: LspTransport) {
-    t.onData((c) => this.feed(c));
-    t.onClose(() => this.fail(new Error('The language server stopped.')));
+  constructor(private transport: LspTransport) {
+    transport.onData((chunk) => this.feed(chunk));
+    transport.onClose(() => this.fail(new Error('The language server stopped.')));
   }
 
   get alive() {
     return !this.closed;
   }
 
-  request<T = unknown>(method: string, params: unknown, timeoutMs = 20_000): Promise<T> {
+  request<Result = unknown>(method: string, params: unknown, timeoutMs = 20_000): Promise<Result> {
     if (this.closed) {
       return Promise.reject(new Error('The language server stopped.'));
     }
 
     const id = this.nextId++;
 
-    return new Promise<T>((resolve, reject) => {
+    return new Promise<Result>((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
         reject(new Error(`The language server did not answer ${method} in ${Math.round(timeoutMs / 1000)}s.`));
       }, timeoutMs);
-      this.pending.set(id, { resolve: resolve as (v: unknown) => void, reject, timer });
+      this.pending.set(id, { resolve: resolve as (value: unknown) => void, reject, timer });
       this.send({ jsonrpc: '2.0', id, method, params });
     });
   }
@@ -53,12 +53,12 @@ export class LspClient {
 
   close() {
     this.fail(new Error('The language server was closed.'));
-    this.t.kill();
+    this.transport.kill();
   }
 
   private send(msg: object) {
     const body = JSON.stringify(msg);
-    this.t.write(`Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`);
+    this.transport.write(`Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`);
   }
 
   private fail(e: Error) {
@@ -67,8 +67,8 @@ export class LspClient {
     }
 
     this.closed = true;
-    for (const p of this.pending.values()) {
-      (clearTimeout(p.timer), p.reject(e));
+    for (const request of this.pending.values()) {
+      (clearTimeout(request.timer), request.reject(e));
     }
 
     this.pending.clear();
@@ -103,29 +103,29 @@ export class LspClient {
     }
   }
 
-  private handle(m: { id?: number; method?: string; result?: unknown; error?: { message?: string } }) {
-    if (m.id !== undefined && m.method) {
+  private handle(message: { id?: number; method?: string; result?: unknown; error?: { message?: string } }) {
+    if (message.id !== undefined && message.method) {
       // The server asks us something (configuration, registering a capability): we have nothing to add.
-      this.send({ jsonrpc: '2.0', id: m.id, result: m.method === 'workspace/configuration' ? [] : null });
+      this.send({ jsonrpc: '2.0', id: message.id, result: message.method === 'workspace/configuration' ? [] : null });
 
       return;
     }
 
-    if (m.id === undefined) {
+    if (message.id === undefined) {
       return;
     } // a notification (logs, diagnostics): not used
 
-    const p = this.pending.get(m.id);
-    if (!p) {
+    const request = this.pending.get(message.id);
+    if (!request) {
       return;
     }
 
-    this.pending.delete(m.id);
-    clearTimeout(p.timer);
-    if (m.error) {
-      p.reject(new Error(m.error.message ?? 'The language server returned an error.'));
+    this.pending.delete(message.id);
+    clearTimeout(request.timer);
+    if (message.error) {
+      request.reject(new Error(message.error.message ?? 'The language server returned an error.'));
     } else {
-      p.resolve(m.result);
+      request.resolve(message.result);
     }
   }
 }

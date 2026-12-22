@@ -1,7 +1,7 @@
 import type commonHighlighter from 'highlight.js/lib/common';
 import { signal } from '@preact/signals';
 import { Check, Copy } from 'lucide-preact';
-import type { ComponentChildren, JSX } from 'preact';
+import type { ComponentChildren, ComponentProps, JSX } from 'preact';
 import { memo } from 'preact/compat';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import ReactMarkdown from 'react-markdown';
@@ -12,7 +12,18 @@ import { ArtifactLink } from './ArtifactLink';
 import type { ArtifactKind } from '../../../shared/ipc';
 import { copy as catalog } from '../../../themes/active';
 
-const textFromChildren = (children: any): string => {
+/** A node of the HTML syntax tree react-markdown builds, as far as this file reads it. */
+interface HastNode {
+  type?: string;
+  tagName?: string;
+  value?: unknown;
+  properties?: Record<string, unknown>;
+  children?: HastNode[];
+}
+
+type LinkElementProps = Record<string, unknown> & { node?: HastNode };
+
+const textFromChildren = (children: unknown): string => {
   if (typeof children === 'string') {
     return children;
   }
@@ -21,8 +32,9 @@ const textFromChildren = (children: any): string => {
     return children.map(textFromChildren).join('');
   }
 
-  if (children?.props?.children !== undefined) {
-    return textFromChildren(children.props.children);
+  const nested = (children as { props?: { children?: unknown } } | null | undefined)?.props?.children;
+  if (nested !== undefined) {
+    return textFromChildren(nested);
   }
 
   return '';
@@ -53,13 +65,13 @@ let hljsLoading = false;
 function useHljs(): Hljs | null {
   if (!hljsLoaded.value && !hljsLoading) {
     hljsLoading = true;
-    void import('highlight.js/lib/common').then((m) => (hljsLoaded.value = m.default));
+    void import('highlight.js/lib/common').then((library) => (hljsLoaded.value = library.default));
   }
 
   return hljsLoaded.value;
 }
 
-function PreBlock({ code, lang, children, ...p }: JSX.IntrinsicElements['pre'] & { code: string; lang?: string; children?: ComponentChildren }) {
+function PreBlock({ code, lang, children, ...preProps }: JSX.IntrinsicElements['pre'] & { code: string; lang?: string; children?: ComponentChildren }) {
   const [copied, setCopied] = useState(false);
   const hljs = useHljs();
   const highlighted = useMemo(() => {
@@ -94,7 +106,7 @@ function PreBlock({ code, lang, children, ...p }: JSX.IntrinsicElements['pre'] &
             <span>{copied ? catalog.common.copied : catalog.common.copy}</span>
           </button>
         </div>
-        <pre {...p} class="!m-0 !rounded-none !border-0 !bg-transparent">
+        <pre {...preProps} class="!m-0 !rounded-none !border-0 !bg-transparent">
           {highlighted ? <code class="hljs" dangerouslySetInnerHTML={{ __html: highlighted }} /> : children}
         </pre>
       </div>
@@ -103,7 +115,7 @@ function PreBlock({ code, lang, children, ...p }: JSX.IntrinsicElements['pre'] &
 
   return (
     <div class="group/code relative my-3">
-      <pre {...p} class="!my-0 pr-10">
+      <pre {...preProps} class="!my-0 pr-10">
         {children}
       </pre>
       <button
@@ -120,36 +132,49 @@ function PreBlock({ code, lang, children, ...p }: JSX.IntrinsicElements['pre'] &
 
 const remark = [remarkGfm, remarkArtifactLinks];
 const MENTION = '#mention:';
+
+function toClassList(value: unknown): string[] {
+  if (Array.isArray(value)) {
+    return value.map(String);
+  }
+
+  return typeof value === 'string' ? value.split(/\s+/) : [];
+}
+
 const makeComponents = (dark: boolean, live: boolean, mentions?: Record<string, string>) => ({
   // Links leave the app (the main process hands them to the system browser). Only the safe schemes survive urlTransform.
   // A "@Name" of a huddle member is written as a link to #mention:Name, and drawn in that member's colour.
-  a: ({ node: _n, ...p }: any) => {
-    const name = typeof p.href === 'string' && p.href.startsWith(MENTION) ? p.href.slice(MENTION.length) : null;
+  a: ({ node: _n, ...anchorProps }: ComponentProps<'a'> & { node?: unknown }) => {
+    const name = typeof anchorProps.href === 'string' && anchorProps.href.startsWith(MENTION) ? anchorProps.href.slice(MENTION.length) : null;
     if (name !== null) {
-      return <span style={{ color: mentions?.[name.toLowerCase()], fontWeight: 600 }}>{p.children}</span>;
+      return <span style={{ color: mentions?.[name.toLowerCase()], fontWeight: 600 }}>{anchorProps.children}</span>;
     }
 
-    return <a {...p} target="_blank" rel="noreferrer noopener" />;
+    return <a {...anchorProps} target="_blank" rel="noreferrer noopener" />;
   },
-  'pengy-artifact-link': ({ node, ...p }: any) => {
-    const props = node?.properties ?? p;
+  'pengy-artifact-link': ({ node, ...linkProps }: LinkElementProps) => {
+    const props = node?.properties ?? linkProps;
 
     return (
-      <ArtifactLink artifactId={Number(props['data-artifact-id'])} kind={props['data-artifact-kind'] as ArtifactKind} title={props['data-artifact-title']} />
+      <ArtifactLink
+        artifactId={Number(props['data-artifact-id'])}
+        kind={props['data-artifact-kind'] as ArtifactKind}
+        title={props['data-artifact-title'] as string | undefined}
+      />
     );
   },
   // Wide tables scroll instead of stretching the chat.
-  table: ({ node: _n, ...p }: any) => (
+  table: ({ node: _n, ...tableProps }: ComponentProps<'table'> & { node?: unknown }) => (
     <div class="md-table">
-      <table {...p} />
+      <table {...tableProps} />
     </div>
   ),
   // Render fenced ```mermaid inline once streaming completes (avoid flashing parse errors mid-stream).
-  pre: ({ node, children, ...p }: any) => {
+  pre: ({ node, children, ...preProps }: ComponentProps<'pre'> & { node?: HastNode }) => {
     const codeNode = node?.children?.[0];
     const cls = codeNode?.properties?.className;
-    const clsList = Array.isArray(cls) ? cls.map(String) : typeof cls === 'string' ? cls.split(/\s+/) : [];
-    const lang = clsList.find((c) => c.startsWith('language-'))?.slice('language-'.length);
+    const clsList = toClassList(cls);
+    const lang = clsList.find((className) => className.startsWith('language-'))?.slice('language-'.length);
     const raw = String(codeNode?.children?.[0]?.value ?? textFromChildren(children)).replace(/\n$/, '');
     if (lang === 'mermaid') {
       if (!live) {
@@ -169,44 +194,46 @@ const makeComponents = (dark: boolean, live: boolean, mentions?: Record<string, 
     }
 
     return (
-      <PreBlock code={raw} lang={lang} {...p}>
+      <PreBlock code={raw} lang={lang} {...(preProps as Omit<JSX.IntrinsicElements['pre'], 'lang'>)}>
         {children}
       </PreBlock>
     );
   }
 });
 
+/** One <span class="tok"> per word; the white space between stays plain text. */
+function toTokens(text: string): HastNode[] {
+  return text
+    .split(/(\s+)/)
+    .filter(Boolean)
+    .map((part) =>
+      /^\s+$/.test(part)
+        ? { type: 'text', value: part }
+        : { type: 'element', tagName: 'span', properties: { className: ['tok'] }, children: [{ type: 'text', value: part }] }
+    );
+}
+
 /** Wraps every word of prose in <span class="tok">, so words that appear later can fade in. Code is left alone. */
 function fadeWords() {
-  const walk = (node: any) => {
+  const walk = (node: HastNode) => {
     if (!node.children || node.tagName === 'pre' || node.tagName === 'code') {
       return;
     }
 
-    const out: any[] = [];
-    for (const c of node.children) {
-      if (c.type === 'text') {
-        for (const part of String(c.value).split(/(\s+)/)) {
-          if (!part) {
-            continue;
-          }
-
-          out.push(
-            /^\s+$/.test(part)
-              ? { type: 'text', value: part }
-              : { type: 'element', tagName: 'span', properties: { className: ['tok'] }, children: [{ type: 'text', value: part }] }
-          );
-        }
+    const out: HastNode[] = [];
+    for (const child of node.children) {
+      if (child.type === 'text') {
+        out.push(...toTokens(String(child.value)));
       } else {
-        walk(c);
-        out.push(c);
+        walk(child);
+        out.push(child);
       }
     }
 
     node.children = out;
   };
 
-  return (tree: any) => walk(tree);
+  return (tree: HastNode) => walk(tree);
 }
 
 const rehypeLive = [fadeWords];
@@ -219,15 +246,15 @@ const rehypeLive = [fadeWords];
 export const revealed = new Map<string, number>();
 
 export function useReveal(full: string, streaming: boolean, startAt?: number, key?: string) {
-  const [n, setN] = useState(startAt ?? (streaming ? 0 : full.length));
+  const [count, setCount] = useState(startAt ?? (streaming ? 0 : full.length));
   useEffect(() => {
     if (key) {
-      revealed.set(key, n);
+      revealed.set(key, count);
     }
-  }, [key, n]);
+  }, [key, count]);
   const latest = useRef({ full, streaming });
   latest.current = { full, streaming };
-  const caughtUp = n >= full.length;
+  const caughtUp = count >= full.length;
   useEffect(() => {
     if (caughtUp && !streaming) {
       return;
@@ -235,15 +262,15 @@ export function useReveal(full: string, streaming: boolean, startAt?: number, ke
 
     let raf = 0;
     let last = 0;
-    const tick = (t: number) => {
+    const tick = (time: number) => {
       raf = requestAnimationFrame(tick);
-      if (t - last < 40) {
+      if (time - last < 40) {
         return;
       } // ~25 releases a second
 
-      last = t;
+      last = time;
       const { full, streaming } = latest.current;
-      setN((cur) => {
+      setCount((cur) => {
         if (cur >= full.length) {
           return cur;
         }
@@ -258,8 +285,8 @@ export function useReveal(full: string, streaming: boolean, startAt?: number, ke
         let i = cur;
         while (words-- > 0) {
           re.lastIndex = i;
-          const m = re.exec(full);
-          if (!m || re.lastIndex > limit) {
+          const match = re.exec(full);
+          if (!match || re.lastIndex > limit) {
             i = limit;
             break;
           }
@@ -276,7 +303,7 @@ export function useReveal(full: string, streaming: boolean, startAt?: number, ke
     return () => cancelAnimationFrame(raf);
   }, [caughtUp, streaming]);
 
-  return { shown: full.slice(0, n), live: streaming || !caughtUp };
+  return { shown: full.slice(0, count), live: streaming || !caughtUp };
 }
 
 /** Renders model output as Markdown. Raw HTML in the text is not rendered (react-markdown escapes it). */
@@ -294,7 +321,9 @@ export const Markdown = memo(function Markdown({
   mentions?: Record<string, string>;
 }) {
   const { shown: raw, live } = useReveal(text, streaming, startAt, revealKey);
-  const shown = mentions ? raw.replace(/@([A-Za-z][\w-]*)/g, (m, name: string) => (mentions[name.toLowerCase()] ? `[${m}](${MENTION}${name})` : m)) : raw;
+  const shown = mentions
+    ? raw.replace(/@([A-Za-z][\w-]*)/g, (match, name: string) => (mentions[name.toLowerCase()] ? `[${match}](${MENTION}${name})` : match))
+    : raw;
   const dark = useIsDark();
   const components = useMemo(() => makeComponents(dark, live, mentions), [dark, live, mentions]);
 
@@ -316,12 +345,12 @@ export function FadeText({ text, streaming }: { text: string; streaming: boolean
 
   return (
     <>
-      {shown.split(/(\s+)/).map((w, i) =>
-        /^\s*$/.test(w) ? (
-          w
+      {shown.split(/(\s+)/).map((word, i) =>
+        /^\s*$/.test(word) ? (
+          word
         ) : (
           <span key={i} class="tw">
-            {w}
+            {word}
           </span>
         )
       )}

@@ -4,16 +4,22 @@ import { ToolMessage } from 'langchain';
 import { LOOKUP_BUDGET, REVIEW_FILES, REVIEW_LINES, runNotes } from '../../src/main/agent/run-notes';
 import { MAX_WAIT_SEC, jobTools, waitUntil } from '../../src/main/agent/tools/job-tools';
 
+/** The one hook these tests call, loosely typed so a fake request can be passed. */
+type Middleware = { wrapToolCall: (request: unknown, handler: (request?: unknown) => Promise<ToolMessage>) => Promise<ToolMessage> };
+
+type Job = { id: string; threadId: string; name: string; status: string; exitCode: number | null; startedAt: number; endedAt: number | null };
+type Invokable = { invoke: (input: object, config: object) => Promise<unknown> };
+
 const mk = () => {
-  const mw: any = runNotes();
+  const mw = runNotes() as unknown as Middleware;
 
   return async (name: string, args: object = {}, opts: { status?: 'error' | 'success'; content?: string; thread?: string } = {}) => {
-    const r = await mw.wrapToolCall(
+    const result = await mw.wrapToolCall(
       { toolCall: { id: 'c', name, args }, runtime: { configurable: { thread_id: opts.thread ?? 'T' } } },
       async () => new ToolMessage({ content: opts.content ?? 'ok', tool_call_id: 'c', name, status: opts.status ?? 'success' })
     );
 
-    return String(r.content);
+    return String(result.content);
   };
 };
 
@@ -79,10 +85,10 @@ test('a long run of lookups gets a nudge to act, twice at most, and a change res
 });
 
 test('a wait returns as soon as the condition holds, and never waits past the cap or an abort', async () => {
-  let n = 0;
+  let count = 0;
   const t0 = Date.now();
-  await waitUntil(() => ++n >= 3, 10, undefined, 10);
-  assert.ok(Date.now() - t0 < 1000 && n === 3);
+  await waitUntil(() => ++count >= 3, 10, undefined, 10);
+  assert.ok(Date.now() - t0 < 1000 && count === 3);
   const t1 = Date.now();
   await waitUntil(() => false, 1, undefined, 10);
   assert.ok(Date.now() - t1 >= 900 && Date.now() - t1 < 1500);
@@ -95,12 +101,12 @@ test('a wait returns as soon as the condition holds, and never waits past the ca
 });
 
 test('bash_status with wait_seconds waits for a running job to end; bash_output waits for new output', async () => {
-  const job: any = { id: 'j1', threadId: 'T', name: 'Build', status: 'running', exitCode: null, startedAt: Date.now(), endedAt: null };
+  const job: Job = { id: 'j1', threadId: 'T', name: 'Build', status: 'running', exitCode: null, startedAt: Date.now(), endedAt: null };
   let out = '';
-  const jobs: any = { get: () => job, list: () => [job], output: (_id: string, from: number) => ({ text: out.slice(from), next: out.length, skipped: 0 }) };
-  const tools = jobTools(jobs, () => '/w');
-  const status: any = tools.find((t) => t.name === 'bash_status');
-  const output: any = tools.find((t) => t.name === 'bash_output');
+  const jobs = { get: () => job, list: () => [job], output: (_id: string, from: number) => ({ text: out.slice(from), next: out.length, skipped: 0 }) };
+  const tools = jobTools(jobs as never, () => '/w');
+  const status = tools.find((tool) => tool.name === 'bash_status') as unknown as Invokable;
+  const output = tools.find((tool) => tool.name === 'bash_output') as unknown as Invokable;
   const cfg = { configurable: { thread_id: 'T' } };
   setTimeout(() => {
     job.status = 'exited';

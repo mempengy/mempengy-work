@@ -19,7 +19,7 @@ export function HuddleLimits() {
 
 function HuddleBudget() {
   const budget = settings.value!.huddleBudget;
-  const choices = [...new Set([...BUDGET_CHOICES, ...(budget === UNLIMITED_BUDGET ? [] : [budget])])].sort((a, b) => a - b);
+  const choices = [...new Set([...BUDGET_CHOICES, ...(budget === UNLIMITED_BUDGET ? [] : [budget])])].sort((left, right) => left - right);
 
   return (
     <div class="rounded-xl border bg-card p-4">
@@ -29,18 +29,20 @@ function HuddleBudget() {
           <p class="mt-0.5 text-xs leading-relaxed text-muted-foreground">{copy.huddle.budget.detail}</p>
         </div>
         <div role="radiogroup" aria-label={copy.huddle.budget.label} class="inline-flex shrink-0 rounded-lg bg-muted p-0.5">
-          {choices.map((n) => (
+          {choices.map((choice) => (
             <button
-              key={n}
+              key={choice}
               role="radio"
-              aria-checked={budget === n}
+              aria-checked={budget === choice}
               class={cn(
                 'h-7 min-w-11 rounded-md px-2.5 text-xs tabular-nums transition-all',
-                budget === n ? 'bg-card font-medium text-foreground shadow-card dark:bg-accent dark:shadow-none' : 'text-muted-foreground hover:text-foreground'
+                budget === choice
+                  ? 'bg-card font-medium text-foreground shadow-card dark:bg-accent dark:shadow-none'
+                  : 'text-muted-foreground hover:text-foreground'
               )}
-              onClick={() => void updateSettings({ huddleBudget: n })}
+              onClick={() => void updateSettings({ huddleBudget: choice })}
             >
-              {tokens(n)}
+              {tokens(choice)}
             </button>
           ))}
           <button
@@ -64,7 +66,7 @@ function HuddleBudget() {
 
 /** The most agents that run at the same time; the rest wait their turn. */
 function ParallelAgents() {
-  const n = settings.value!.maxParallelAgents;
+  const current = settings.value!.maxParallelAgents;
   const choices = Array.from({ length: PARALLEL_AGENTS_RANGE.max - PARALLEL_AGENTS_RANGE.min + 1 }, (_, i) => PARALLEL_AGENTS_RANGE.min + i);
 
   return (
@@ -75,18 +77,20 @@ function ParallelAgents() {
           <p class="mt-0.5 text-xs leading-relaxed text-muted-foreground">{copy.huddle.budget.parallelDetail}</p>
         </div>
         <div role="radiogroup" aria-label={copy.huddle.budget.parallel} class="inline-flex shrink-0 rounded-lg bg-muted p-0.5">
-          {choices.map((c) => (
+          {choices.map((choice) => (
             <button
-              key={c}
+              key={choice}
               role="radio"
-              aria-checked={n === c}
+              aria-checked={current === choice}
               class={cn(
                 'h-7 min-w-7 rounded-md px-2 text-xs tabular-nums transition-all',
-                n === c ? 'bg-card font-medium text-foreground shadow-card dark:bg-accent dark:shadow-none' : 'text-muted-foreground hover:text-foreground'
+                current === choice
+                  ? 'bg-card font-medium text-foreground shadow-card dark:bg-accent dark:shadow-none'
+                  : 'text-muted-foreground hover:text-foreground'
               )}
-              onClick={() => void updateSettings({ maxParallelAgents: c })}
+              onClick={() => void updateSettings({ maxParallelAgents: choice })}
             >
-              {c}
+              {choice}
             </button>
           ))}
         </div>
@@ -97,9 +101,9 @@ function ParallelAgents() {
 
 /** Whether the facilitator may define experts of its own for a chat, and how many. */
 function HatchExperts() {
-  const s = settings.value!;
-  const limit = s.huddleHatchLimit;
-  const choices = [...new Set([...HATCH_LIMIT_CHOICES, limit])].sort((a, b) => a - b);
+  const current = settings.value!;
+  const limit = current.huddleHatchLimit;
+  const choices = [...new Set([...HATCH_LIMIT_CHOICES, limit])].sort((left, right) => left - right);
 
   return (
     <div class="rounded-xl border bg-card p-4">
@@ -108,26 +112,26 @@ function HatchExperts() {
           <h4 class="text-[13px] font-medium">{copy.huddle.budget.hatch}</h4>
           <p class="mt-0.5 text-xs leading-relaxed text-muted-foreground">{copy.huddle.budget.hatchDetail}</p>
         </div>
-        <Switch on={s.huddleHatch} onChange={(huddleHatch) => void updateSettings({ huddleHatch })} label={copy.huddle.budget.hatch} />
+        <Switch on={current.huddleHatch} onChange={(huddleHatch) => void updateSettings({ huddleHatch })} label={copy.huddle.budget.hatch} />
       </div>
-      {s.huddleHatch && (
+      {current.huddleHatch && (
         <div class="mt-3 flex items-center gap-4 border-t pt-3">
           <p class="min-w-0 flex-1 text-xs text-muted-foreground">{copy.huddle.budget.mostHatched}</p>
           <div role="radiogroup" aria-label={copy.huddle.budget.mostHatched} class="inline-flex shrink-0 rounded-lg bg-muted p-0.5">
-            {choices.map((c) => (
+            {choices.map((choice) => (
               <button
-                key={c}
+                key={choice}
                 role="radio"
-                aria-checked={limit === c}
+                aria-checked={limit === choice}
                 class={cn(
                   'h-7 min-w-7 rounded-md px-2 text-xs tabular-nums transition-all',
-                  limit === c
+                  limit === choice
                     ? 'bg-card font-medium text-foreground shadow-card dark:bg-accent dark:shadow-none'
                     : 'text-muted-foreground hover:text-foreground'
                 )}
-                onClick={() => void updateSettings({ huddleHatchLimit: c })}
+                onClick={() => void updateSettings({ huddleHatchLimit: choice })}
               >
-                {c}
+                {choice}
               </button>
             ))}
           </div>

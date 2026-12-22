@@ -7,8 +7,25 @@ import { textOf } from './messages';
 
 type CheckpointRow = typeof lgCheckpoints.$inferSelect;
 type WriteRow = typeof lgWrites.$inferSelect;
-const buf = (b: Uint8Array) => Buffer.from(b);
-const u8 = (b: Uint8Array) => new Uint8Array(b);
+const buf = (bytes: Uint8Array) => Buffer.from(bytes);
+const u8 = (bytes: Uint8Array) => new Uint8Array(bytes);
+
+type MsgLike = { getType?: () => string; _getType?: () => string; content?: unknown };
+
+const typeOf = (message: MsgLike | undefined) => message?.getType?.() ?? message?._getType?.();
+
+const isCompactHuman = (message: MsgLike | undefined) => typeOf(message) === 'human' && textOf(message?.content).startsWith('[Mempengy] ');
+
+/** Whether the last turn in these messages is a manual compaction: its note, or the reply to it. */
+function endsInCompactTurn(msgs: MsgLike[] | undefined): boolean {
+  if (!Array.isArray(msgs) || !msgs.length) {
+    return false;
+  }
+
+  const last = msgs[msgs.length - 1];
+
+  return isCompactHuman(last) || (typeOf(last) === 'ai' && isCompactHuman(msgs[msgs.length - 2]));
+}
 
 /**
  * LangGraph checkpointer that survives restarts. It subclasses MemorySaver (so every read path and
@@ -24,33 +41,36 @@ export class SqliteSaver extends MemorySaver {
   }
 
   private hydrate() {
-    for (const r of this.orm.select().from(lgCheckpoints).all()) {
-      this.remember(r);
+    for (const row of this.orm.select().from(lgCheckpoints).all()) {
+      this.remember(row);
     }
 
-    for (const r of this.orm.select().from(lgWrites).all()) {
-      this.rememberWrite(r);
+    for (const row of this.orm.select().from(lgWrites).all()) {
+      this.rememberWrite(row);
     }
   }
 
-  private remember(r: Pick<CheckpointRow, 'thread' | 'ns' | 'id' | 'checkpoint' | 'metadata' | 'parent'>) {
-    const t = (this.storage[r.thread] ??= Object.create(null));
-    const n = (t[r.ns] ??= Object.create(null));
-    n[r.id] = [u8(r.checkpoint), u8(r.metadata), r.parent ?? undefined];
+  private remember(row: Pick<CheckpointRow, 'thread' | 'ns' | 'id' | 'checkpoint' | 'metadata' | 'parent'>) {
+    this.storage[row.thread] ??= Object.create(null);
+    const threadStorage = this.storage[row.thread];
+    threadStorage[row.ns] ??= Object.create(null);
+    const namespaceStorage = threadStorage[row.ns];
+    namespaceStorage[row.id] = [u8(row.checkpoint), u8(row.metadata), row.parent ?? undefined];
   }
 
-  private rememberWrite(r: WriteRow) {
-    const key = JSON.stringify([r.thread, r.ns, r.checkpointId]);
-    const w = (this.writes[key] ??= Object.create(null));
-    w[`${r.taskId},${r.idx}`] = [r.taskId, r.channel, u8(r.value), r.path];
+  private rememberWrite(row: WriteRow) {
+    const key = JSON.stringify([row.thread, row.ns, row.checkpointId]);
+    this.writes[key] ??= Object.create(null);
+    const checkpointWrites = this.writes[key];
+    checkpointWrites[`${row.taskId},${row.idx}`] = [row.taskId, row.channel, u8(row.value), row.path];
   }
 
-  override async put(config: any, checkpoint: any, metadata: any) {
+  override async put(...[config, checkpoint, metadata]: Parameters<MemorySaver['put']>) {
     const out = await super.put(config, checkpoint, metadata);
-    const thread = config.configurable.thread_id as string;
-    const ns = (config.configurable.checkpoint_ns ?? '') as string;
-    const [c, m, parent] = this.storage[thread][ns][checkpoint.id] as [Uint8Array, Uint8Array, string | undefined];
-    this.saveCheckpoint(this.orm, { thread, ns, id: checkpoint.id, checkpoint: buf(c), metadata: buf(m), parent: parent ?? null });
+    const thread = config.configurable!.thread_id as string;
+    const ns = (config.configurable!.checkpoint_ns ?? '') as string;
+    const [checkpointBytes, metadataBytes, parent] = this.storage[thread][ns][checkpoint.id] as [Uint8Array, Uint8Array, string | undefined];
+    this.saveCheckpoint(this.orm, { thread, ns, id: checkpoint.id, checkpoint: buf(checkpointBytes), metadata: buf(metadataBytes), parent: parent ?? null });
 
     return out;
   }
@@ -65,16 +85,30 @@ export class SqliteSaver extends MemorySaver {
       .run();
   }
 
-  override async putWrites(config: any, writes: any, taskId: string, taskPath?: string) {
+  override async putWrites(
+    config: Parameters<MemorySaver['putWrites']>[0],
+    writes: Parameters<MemorySaver['putWrites']>[1],
+    taskId: string,
+    taskPath?: string
+  ) {
     await super.putWrites(config, writes, taskId, taskPath);
-    const thread = config.configurable.thread_id as string;
-    const ns = (config.configurable.checkpoint_ns ?? '') as string;
-    const cid = config.configurable.checkpoint_id as string;
+    const thread = config.configurable!.thread_id as string;
+    const ns = (config.configurable!.checkpoint_ns ?? '') as string;
+    const cid = config.configurable!.checkpoint_id as string;
     const stored = this.writes[JSON.stringify([thread, ns, cid])] ?? {};
-    for (const [k, [taskId, channel, value, path]] of Object.entries(stored) as [string, [string, string, Uint8Array, string]][]) {
+    for (const [writeKey, [taskId, channel, value, path]] of Object.entries(stored) as [string, [string, string, Uint8Array, string]][]) {
       this.orm
         .insert(lgWrites)
-        .values({ thread, ns, checkpointId: cid, taskId, idx: Number(k.slice(k.lastIndexOf(',') + 1)), channel, value: buf(value), path: path ?? '' })
+        .values({
+          thread,
+          ns,
+          checkpointId: cid,
+          taskId,
+          idx: Number(writeKey.slice(writeKey.lastIndexOf(',') + 1)),
+          channel,
+          value: buf(value),
+          path: path ?? ''
+        })
         .onConflictDoNothing()
         .run();
     }
@@ -107,21 +141,12 @@ export class SqliteSaver extends MemorySaver {
       return cur;
     }
 
-    type MsgLike = { getType?: () => string; _getType?: () => string; content?: unknown };
     const seen = new Set<string>();
-    const isCompactHuman = (m: MsgLike | undefined) => (m?.getType?.() ?? m?._getType?.()) === 'human' && textOf(m?.content).startsWith('[Mempengy] ');
     while (cur && !seen.has(cur) && root[cur]) {
       seen.add(cur);
       const [raw, , parent] = root[cur] as [Uint8Array, Uint8Array, string | undefined];
       const cp = (await this.serde.loadsTyped('json', raw)) as { channel_values?: { messages?: MsgLike[] } };
-      const msgs = cp?.channel_values?.messages;
-      if (!Array.isArray(msgs) || !msgs.length) {
-        return cur;
-      }
-
-      const last = msgs[msgs.length - 1];
-      const prev = msgs[msgs.length - 2];
-      if (!isCompactHuman(last) && !((last?.getType?.() ?? last?._getType?.()) === 'ai' && isCompactHuman(prev))) {
+      if (!endsInCompactTurn(cp?.channel_values?.messages)) {
         return cur;
       }
 
@@ -129,6 +154,26 @@ export class SqliteSaver extends MemorySaver {
     }
 
     return cur;
+  }
+
+  private pruneStorage(threadId: string, keep: Set<string>): void {
+    const namespaces = this.storage[threadId];
+    if (!namespaces) {
+      return;
+    }
+
+    for (const ns of Object.keys(namespaces)) {
+      if (ns !== '') {
+        delete namespaces[ns];
+        continue;
+      }
+
+      for (const id of Object.keys(namespaces[ns])) {
+        if (!keep.has(id)) {
+          delete namespaces[ns][id];
+        }
+      }
+    }
   }
 
   /** Collect checkpointId and all of its ancestors in the root namespace. */
@@ -164,38 +209,25 @@ export class SqliteSaver extends MemorySaver {
     // Prune SQLite rows inside a transaction.
     this.orm.transaction((tx) => {
       const rows = tx.select({ ns: lgCheckpoints.ns, id: lgCheckpoints.id }).from(lgCheckpoints).where(eq(lgCheckpoints.thread, threadId)).all();
-      for (const r of rows) {
-        if (r.ns !== '' || !keep.has(r.id)) {
+      for (const row of rows) {
+        if (row.ns !== '' || !keep.has(row.id)) {
           tx.delete(lgCheckpoints)
-            .where(and(eq(lgCheckpoints.thread, threadId), eq(lgCheckpoints.ns, r.ns), eq(lgCheckpoints.id, r.id)))
+            .where(and(eq(lgCheckpoints.thread, threadId), eq(lgCheckpoints.ns, row.ns), eq(lgCheckpoints.id, row.id)))
             .run();
         }
       }
 
       const wrows = tx.selectDistinct({ ns: lgWrites.ns, checkpointId: lgWrites.checkpointId }).from(lgWrites).where(eq(lgWrites.thread, threadId)).all();
-      for (const r of wrows) {
-        if (r.ns !== '' || !keep.has(r.checkpointId)) {
+      for (const row of wrows) {
+        if (row.ns !== '' || !keep.has(row.checkpointId)) {
           tx.delete(lgWrites)
-            .where(and(eq(lgWrites.thread, threadId), eq(lgWrites.ns, r.ns), eq(lgWrites.checkpointId, r.checkpointId)))
+            .where(and(eq(lgWrites.thread, threadId), eq(lgWrites.ns, row.ns), eq(lgWrites.checkpointId, row.checkpointId)))
             .run();
         }
       }
     });
     // Prune in-memory MemorySaver maps to match.
-    const t = this.storage[threadId];
-    if (t) {
-      for (const ns of Object.keys(t)) {
-        if (ns !== '') {
-          delete t[ns];
-        } else {
-          for (const id of Object.keys(t[ns])) {
-            if (!keep.has(id)) {
-              delete t[ns][id];
-            }
-          }
-        }
-      }
-    }
+    this.pruneStorage(threadId, keep);
 
     const prefix = `${JSON.stringify([threadId]).slice(0, -1)},`;
     for (const key of Object.keys(this.writes)) {
@@ -231,31 +263,31 @@ export class SqliteSaver extends MemorySaver {
       .where(eq(lgCheckpoints.thread, fromThreadId))
       .orderBy(asc(sql`rowid`))
       .all()
-      .filter((r) => !keep || (r.ns === '' && keep.has(r.id)));
+      .filter((row) => !keep || (row.ns === '' && keep.has(row.id)));
     const wRows = this.orm
       .select()
       .from(lgWrites)
       .where(eq(lgWrites.thread, fromThreadId))
       .all()
-      .filter((r) => !keep || (r.ns === '' && keep.has(r.checkpointId)));
+      .filter((row) => !keep || (row.ns === '' && keep.has(row.checkpointId)));
     this.orm.transaction((tx) => {
-      for (const r of cpRows) {
-        this.saveCheckpoint(tx, { ...r, thread: toThreadId });
+      for (const row of cpRows) {
+        this.saveCheckpoint(tx, { ...row, thread: toThreadId });
       }
 
-      for (const r of wRows) {
+      for (const row of wRows) {
         tx.insert(lgWrites)
-          .values({ ...r, thread: toThreadId })
+          .values({ ...row, thread: toThreadId })
           .onConflictDoNothing()
           .run();
       }
     });
-    for (const r of cpRows) {
-      this.remember({ ...r, thread: toThreadId });
+    for (const row of cpRows) {
+      this.remember({ ...row, thread: toThreadId });
     }
 
-    for (const r of wRows) {
-      this.rememberWrite({ ...r, thread: toThreadId });
+    for (const row of wRows) {
+      this.rememberWrite({ ...row, thread: toThreadId });
     }
   }
 }

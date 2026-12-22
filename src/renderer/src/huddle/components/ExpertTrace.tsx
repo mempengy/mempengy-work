@@ -5,7 +5,8 @@ import { ensureLoaded, stateOf, stopThread, states } from '@/agent';
 import { activeId, personaName } from '@/state';
 import { memberActor } from '../../../../shared/actor';
 import { moderatorBlocks } from '../../../../shared/huddle/lines';
-import { shouldShowInitialThinking, thinkingStartedAt } from '../../../../shared/transcript';
+import { shouldShowInitialThinking, thinkingStartedAt, type Block, type Status, type TState } from '../../../../shared/transcript';
+import type { HuddleMemberInfo } from '../../../../shared/ipc';
 import { Queue, Waiting } from '../../../../themes/active-visuals';
 import { ThinkingRow } from '../../components/chat/ThinkingRow';
 import { draftLabel, modelStatus } from '@/tool-drafts';
@@ -17,11 +18,67 @@ import { memberLook, personaLook } from './huddle-messages';
 import { WorkLogHeader, type WorkLogState } from './WorkLogHeader';
 import { copy } from '../../../../themes/active';
 
-/**
- * What an expert thought and did during Huddle, drawn like a subagent's trace. Without a `memberId` it is the moderator's:
- * the chat itself shows only what it said, and the trace is read-only. For an expert it is its own thread, and a bar under it stops it while it runs.
- */
-export function ExpertTrace({ memberId }: { memberId?: string }) {
+type Member = HuddleMemberInfo | null | undefined;
+
+const isFinished = (member: Member) => member?.status === 'done' || member?.status === 'blocked';
+
+/** Whether the log's owner is at work: the expert's own turn, or the chat's run for the moderator. */
+function isWorking(memberId: string | undefined, member: Member, running: boolean, status: Status): boolean {
+  const live = huddle.value?.status !== 'paused';
+  if (!memberId) {
+    return status === 'running' && live;
+  }
+
+  return member?.status === 'running' || member?.status === 'queued' || (running && live);
+}
+
+/** An expert between runs is not stuck: it is idle until someone writes to it, or queued behind another expert. */
+function idleWaitOf(member: Member, running: boolean) {
+  if (running || huddle.value?.status === 'paused') {
+    return null;
+  }
+
+  return member?.status === 'idle' || member?.status === 'queued' ? member.status : null;
+}
+
+function logStateOf(working: boolean, member: Member): WorkLogState {
+  if (working) {
+    return 'working';
+  }
+
+  return member?.status === 'done' || member?.status === 'blocked' ? member.status : 'idle';
+}
+
+/** The line under the name: what an expert is doing, or the note it finished with. */
+function headLineOf(member: Member): string {
+  if (member && isFinished(member)) {
+    return member.note || copy.common.finished;
+  }
+
+  return member?.doing || copy.huddle.trace.label;
+}
+
+function identityOf(memberId: string | undefined, member: Member) {
+  if (!memberId) {
+    return { look: personaLook(), name: personaName() };
+  }
+
+  const look = memberLook(memberActor(memberId));
+
+  return { look, name: memberNames.value[memberId] ?? member?.name ?? look.name };
+}
+
+/** How much the last block has grown, so the log follows it while it is written. */
+function grownBy(block: Block | undefined): number {
+  if (block?.kind === 'thought') {
+    return block.text.length;
+  }
+
+  return block?.kind === 'tool' ? (block.output?.length ?? 0) : 0;
+}
+
+/** The thread the log shows: the expert's own, or the moderator's lines from the chat. */
+function useExpertLog(memberId: string | undefined) {
   const parentId = activeId.value;
   const threadId = memberId ?? parentId;
   const st = stateOf(threadId);
@@ -30,50 +87,44 @@ export function ExpertTrace({ memberId }: { memberId?: string }) {
       void ensureLoaded(memberId);
     }
   }, [memberId]);
-  const member = memberId ? (huddle.value?.members.find((m) => m.threadId === memberId) ?? null) : null;
+  const member = memberId ? (huddle.value?.members.find((item) => item.threadId === memberId) ?? null) : null;
   const blocks = memberId ? st.blocks : moderatorBlocks(st.blocks);
-  const live = huddle.value?.status !== 'paused';
   const running = st.status === 'running' || st.status === 'approval';
-  const working = memberId ? member?.status === 'running' || member?.status === 'queued' || (running && live) : st.status === 'running' && live;
-  const look = memberId ? memberLook(memberActor(memberId)) : personaLook();
-  const name = memberId ? (memberNames.value[memberId] ?? member?.name ?? look.name) : personaName();
-  const state: WorkLogState = working ? 'working' : member?.status === 'done' ? 'done' : member?.status === 'blocked' ? 'blocked' : 'idle';
-  const line = memberId
-    ? member && (member.status === 'done' || member.status === 'blocked')
-      ? member.note || copy.common.finished
-      : member?.doing || copy.huddle.trace.label
-    : copy.huddle.trace.label;
-  // Before the model's first words arrive the log has nothing to draw; say so, with how long it has waited, instead of a blank pane.
-  const waiting = working && shouldShowInitialThinking(st);
-  // An expert between runs is not stuck: it is idle until someone writes to it, or queued behind another expert.
-  const idleWait = memberId && !running && live && (member?.status === 'idle' || member?.status === 'queued') ? member.status : null;
-  const pendingAsk = memberId ? [...st.blocks].reverse().find((b) => b.kind === 'ask' && b.status === 'pending') : undefined;
+  const working = isWorking(memberId, member, running, st.status);
   const calm = useRef(-1);
   if (calm.current < 0) {
     calm.current = blocks.length ? blocks[blocks.length - 1].id : 0;
   }
 
-  const last = blocks[blocks.length - 1];
-  const grown = last?.kind === 'thought' ? last.text.length : last?.kind === 'tool' ? (last.output?.length ?? 0) : 0;
-  const reported = !working && member && (member.status === 'done' || member.status === 'blocked') ? member.note : '';
-  const bottom = (
-    <>
-      {memberId && pendingAsk && pendingAsk.kind === 'ask' && (
-        <div class="shrink-0 px-3">
-          <AskPanel b={pendingAsk} threadId={memberId} />
-        </div>
-      )}
-      {memberId && member && running && <StopBar memberId={memberId} name={name} />}
-    </>
-  );
+  return { threadId, st, member, blocks, running, working, calm: working ? calm.current : Infinity };
+}
+
+/**
+ * What an expert thought and did during Huddle, drawn like a subagent's trace. Without a `memberId` it is the moderator's:
+ * the chat itself shows only what it said, and the trace is read-only. For an expert it is its own thread, and a bar under it stops it while it runs.
+ */
+export function ExpertTrace({ memberId }: { memberId?: string }) {
+  const { threadId, st, member, blocks, running, working, calm } = useExpertLog(memberId);
+  const { look, name } = identityOf(memberId, member);
+  // Before the model's first words arrive the log has nothing to draw; say so, with how long it has waited, instead of a blank pane.
+  const waiting = working && shouldShowInitialThinking(st);
+  const idleWait = memberId ? idleWaitOf(member, running) : null;
+  const reported = !working && member && isFinished(member) ? member.note : '';
 
   return (
     <RunTrace
-      header={<WorkLogHeader look={{ ...look, name }} role={memberId ? 'Expert' : 'Moderator'} line={line} state={state} />}
-      calm={working ? calm.current : Infinity}
-      follow={[blocks.length, grown]}
+      header={
+        <WorkLogHeader
+          look={{ ...look, name }}
+          role={memberId ? 'Expert' : 'Moderator'}
+          line={memberId ? headLineOf(member) : copy.huddle.trace.label}
+          state={logStateOf(working, member)}
+        />
+      }
+      calm={calm}
+      follow={[blocks.length, grownBy(blocks[blocks.length - 1])]}
       ready={!!states.value[threadId ?? '']}
-      bottom={bottom}
+      bottom={<LogFooter memberId={memberId} st={st} canStop={!!member && running} name={name} />}
     >
       {(ref) => (
         <>
@@ -86,6 +137,26 @@ export function ExpertTrace({ memberId }: { memberId?: string }) {
         </>
       )}
     </RunTrace>
+  );
+}
+
+/** Under the log: the expert's open question, and the button that stops it. */
+function LogFooter({ memberId, st, canStop, name }: { memberId: string | undefined; st: TState; canStop: boolean; name: string }) {
+  if (!memberId) {
+    return <></>;
+  }
+
+  const pendingAsk = [...st.blocks].reverse().find((block) => block.kind === 'ask' && block.status === 'pending');
+
+  return (
+    <>
+      {pendingAsk?.kind === 'ask' && (
+        <div class="shrink-0 px-3">
+          <AskPanel b={pendingAsk} threadId={memberId} />
+        </div>
+      )}
+      {canStop && <StopBar memberId={memberId} name={name} />}
+    </>
   );
 }
 
@@ -102,11 +173,20 @@ function StopBar({ memberId, name }: { memberId: string; name: string }) {
   );
 }
 
+/** What to say when the provider is retrying or has failed. */
+function problemText({ phase, detail }: { phase: string; detail?: string }): string | undefined {
+  if (phase === 'retry') {
+    return copy.huddle.trace.retry(detail);
+  }
+
+  return phase === 'failed' ? copy.huddle.trace.failed(detail) : undefined;
+}
+
 /** The same waiting line as the main chat. A provider retry or failure is worth saying, since it explains a long wait. */
 function ModelWait({ threadId, compacting, startedAt }: { threadId: string | null; compacting: boolean; startedAt?: number }) {
   const writing = draftLabel(threadId);
   const ms = threadId ? modelStatus.value[threadId] : undefined;
-  const problem = ms?.phase === 'retry' ? copy.huddle.trace.retry(ms.detail) : ms?.phase === 'failed' ? copy.huddle.trace.failed(ms.detail) : undefined;
+  const problem = ms && problemText(ms);
 
   return (
     <ThinkingRow

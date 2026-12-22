@@ -29,25 +29,25 @@ export const partLabel = (part: string): string => {
 
 /** Who is working on which part of this artifact right now, in each member's colour. Empty when no huddle has a claim here. */
 export function ClaimNote({ artifactId, class: cls }: { artifactId: number; class?: string }) {
-  const claims = (huddle.value?.claims ?? []).filter((c) => c.artifactId === artifactId);
+  const claims = (huddle.value?.claims ?? []).filter((claim) => claim.artifactId === artifactId);
   if (!claims.length) {
     return null;
   }
 
   return (
     <div class={cls ?? 'flex flex-wrap items-center gap-1.5 px-3 py-1'} aria-live="polite">
-      {claims.map((c) => {
-        const who = memberLook(c.actor);
+      {claims.map((claim) => {
+        const who = memberLook(claim.actor);
 
         return (
           <span
-            key={`${c.part}:${c.actor}`}
+            key={`${claim.part}:${claim.actor}`}
             class="pop inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium text-on-color"
             style={{ background: who.color }}
           >
-            <ActorMark actor={c.actor} size={16} />
-            <span key={partLabel(c.part)} class="ticker-in">
-              {copy.huddle.claim.editing(who.name, partLabel(c.part))}
+            <ActorMark actor={claim.actor} size={16} />
+            <span key={partLabel(claim.part)} class="ticker-in">
+              {copy.huddle.claim.editing(who.name, partLabel(claim.part))}
             </span>
           </span>
         );

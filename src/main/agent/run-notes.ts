@@ -39,12 +39,12 @@ interface ChatState {
 }
 
 const stateFor = (map: Map<string, ChatState>, thread: string): ChatState => {
-  let s = map.get(thread);
-  if (!s) {
-    map.set(thread, (s = { lookups: 0, budgetNotes: 0, edited: false, reviewed: false, reviewNotes: 0, files: new Set(), lines: 0 }));
+  let notes = map.get(thread);
+  if (!notes) {
+    map.set(thread, (notes = { lookups: 0, budgetNotes: 0, edited: false, reviewed: false, reviewNotes: 0, files: new Set(), lines: 0 }));
   }
 
-  return s;
+  return notes;
 };
 
 /** A change this big is reviewed whatever its content: this many files, or this many lines added or replaced since the last review. */
@@ -53,7 +53,7 @@ export const REVIEW_LINES = 40;
 const REVIEW_NOTE =
   'You made a sizeable change in this chat (several files or many lines) and have not asked the reviewer to look at it. Before you report the work as done, call task with subagent_type "reviewer". For smaller changes it is your call: skip it for anything you can fully check by reading the diff yourself.';
 
-const linesIn = (s: unknown) => (typeof s === 'string' && s ? s.split('\n').length : 0);
+const linesIn = (text: unknown) => (typeof text === 'string' && text ? text.split('\n').length : 0);
 
 /** Lines a write call adds or replaces, from its arguments: the longer side of each replacement, or the whole content of a write. */
 function changedLines(name: string, args: Record<string, unknown>): number {
@@ -67,12 +67,65 @@ function changedLines(name: string, args: Record<string, unknown>): number {
 
   const edits = Array.isArray(args.edits) ? (args.edits as Record<string, unknown>[]) : [];
 
-  return edits.reduce((n, e) => n + Math.max(linesIn(e?.old_string), linesIn(e?.new_string)), 0);
+  return edits.reduce((total, e) => total + Math.max(linesIn(e?.old_string), linesIn(e?.new_string)), 0);
 }
 
-const BUDGET_NOTE = (n: number) =>
-  `You have made ${n} lookups since the last change. That is usually enough: write the plan or make the change now, unless one specific thing is still missing. Say what it is before you look further.`;
+const BUDGET_NOTE = (count: number) =>
+  `You have made ${count} lookups since the last change. That is usually enough: write the plan or make the change now, unless one specific thing is still missing. Say what it is before you look further.`;
 const UNSANDBOXED_NOTE = "This command ran outside the sandbox, with the user's approval. Say so in your final message, and why it was needed.";
+
+type CallArgs = { command?: unknown; unsandboxed?: unknown; subagent_type?: unknown };
+
+/** Records what a finished call changed about the run so far. */
+function trackProgress(state: ChatState, name: string, args: CallArgs, failed: boolean): void {
+  if (name === 'task' && args.subagent_type === 'reviewer') {
+    state.reviewed = true;
+    state.files.clear();
+    state.lines = 0;
+  }
+
+  if (categoryOf(name) === 'edit' && !failed) {
+    state.edited = true;
+    state.reviewed = false;
+    state.files.add(editedPath(name, args) ?? '');
+    state.lines += changedLines(name, args);
+    state.reviewNotes = 0;
+    state.lookups = 0;
+    state.budgetNotes = 0;
+  }
+
+  if (name === 'exit_plan') {
+    state.lookups = 0;
+    state.budgetNotes = 0;
+  }
+}
+
+/** The notes this call has earned, counted so each is given only a few times. */
+function dueNotes(state: ChatState, name: string, args: CallArgs, call: { failed: boolean; output: string }): string[] {
+  const notes: string[] = [];
+  const runsVerification = name === 'bash' && VERIFYING.test(String(args.command ?? ''));
+  if (!call.failed && args.unsandboxed === true && effectOf(name) === 'shell' && !/^(Plan mode is on|Error)/.test(call.output)) {
+    notes.push(UNSANDBOXED_NOTE);
+  }
+
+  if (LOOKUPS.has(name) || (name === 'bash' && !runsVerification)) {
+    state.lookups++;
+    if (state.lookups >= LOOKUP_BUDGET * (state.budgetNotes + 1) && state.budgetNotes < BUDGET_NOTES_MAX) {
+      state.budgetNotes++;
+      notes.push(BUDGET_NOTE(state.lookups));
+    }
+  }
+
+  if ((name === 'run_checks' || runsVerification) && needsReview(state)) {
+    state.reviewNotes++;
+    notes.push(REVIEW_NOTE);
+  }
+
+  return notes;
+}
+
+const needsReview = (state: ChatState): boolean =>
+  state.edited && !state.reviewed && state.reviewNotes < 2 && (state.files.size >= REVIEW_FILES || state.lines >= REVIEW_LINES);
 
 /**
  * Three things the prompt asks for and models skip, done by watching the calls instead:
@@ -98,53 +151,15 @@ export function runNotes() {
         const thread = String((request.runtime as { configurable?: { thread_id?: unknown } } | undefined)?.configurable?.thread_id ?? '');
         const state = stateFor(chats, thread);
         const failed = result.status === 'error';
-        const notes: string[] = [];
-
-        if (name === 'task' && args.subagent_type === 'reviewer') {
-          state.reviewed = true;
-          state.files.clear();
-          state.lines = 0;
-        }
-
-        if (categoryOf(name) === 'edit' && !failed) {
-          state.edited = true;
-          state.reviewed = false;
-          state.files.add(editedPath(name, args) ?? '');
-          state.lines += changedLines(name, args);
-          state.reviewNotes = 0;
-          state.lookups = 0;
-          state.budgetNotes = 0;
-        }
-
-        if (name === 'exit_plan') {
-          state.lookups = 0;
-          state.budgetNotes = 0;
-        }
-
-        if (!failed && args.unsandboxed === true && effectOf(name) === 'shell' && !/^(Plan mode is on|Error)/.test(textOf(result.content))) {
-          notes.push(UNSANDBOXED_NOTE);
-        }
-
-        if (LOOKUPS.has(name) || (name === 'bash' && !VERIFYING.test(String(args.command ?? '')))) {
-          state.lookups++;
-          if (state.lookups >= LOOKUP_BUDGET * (state.budgetNotes + 1) && state.budgetNotes < BUDGET_NOTES_MAX) {
-            state.budgetNotes++;
-            notes.push(BUDGET_NOTE(state.lookups));
-          }
-        }
-
-        const verifying = name === 'run_checks' || (name === 'bash' && VERIFYING.test(String(args.command ?? '')));
-        if (verifying && state.edited && !state.reviewed && state.reviewNotes < 2 && (state.files.size >= REVIEW_FILES || state.lines >= REVIEW_LINES)) {
-          state.reviewNotes++;
-          notes.push(REVIEW_NOTE);
-        }
+        trackProgress(state, name, args, failed);
+        const notes = dueNotes(state, name, args, { failed, output: textOf(result.content) });
 
         if (!notes.length) {
           return result;
         }
 
         return new ToolMessage({
-          content: `${textOf(result.content)}\n\n${notes.map((n) => `[${n}]`).join('\n')}`,
+          content: `${textOf(result.content)}\n\n${notes.map((note) => `[${note}]`).join('\n')}`,
           tool_call_id: result.tool_call_id,
           name: result.name,
           status: result.status

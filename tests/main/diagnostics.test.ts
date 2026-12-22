@@ -8,6 +8,9 @@ import { ToolMessage } from 'langchain';
 import { describeDiagnostics, diagnosticsPlan, pickPython, pickTsc } from '../../src/main/diagnostics';
 import { diagnosticsMiddleware } from '../../src/main/agent/diagnostics-middleware';
 
+/** The one hook these tests call, loosely typed so a fake request can be passed. */
+type Middleware = { wrapToolCall: (request: unknown, handler: (request?: unknown) => Promise<ToolMessage>) => Promise<ToolMessage> };
+
 const project = () => {
   const dir = mkdtempSync(join(tmpdir(), 'diag-'));
   writeFileSync(
@@ -39,9 +42,9 @@ test('tsc output is cut down to the edited file, and the rest is counted', () =>
     "src/b.ts(1,1): error TS1005: ';' expected.",
     'src/b.ts(2,1): error TS1005: x'
   ].join('\n');
-  const r = pickTsc(out, 'src/a.ts');
-  assert.deepEqual(r.lines, ["src/a.ts:3:5 TS2322 Type 'string' is not assignable to type 'number'.", '  Detail line.']);
-  assert.equal(r.elsewhere, 2);
+  const result = pickTsc(out, 'src/a.ts');
+  assert.deepEqual(result.lines, ["src/a.ts:3:5 TS2322 Type 'string' is not assignable to type 'number'.", '  Detail line.']);
+  assert.equal(result.elsewhere, 2);
   const plan = diagnosticsPlan(project(), 'src/a.ts')!;
   assert.match(describeDiagnostics(plan, out, 'src/a.ts')!, /1 problem in src\/a\.ts[\s\S]*2 more problems in other files/);
   assert.equal(describeDiagnostics(plan, '', 'src/a.ts'), null);
@@ -55,21 +58,21 @@ test('a python syntax error is reported with its line', () => {
 
 const sandbox = {
   execute: (req: { command: string; cwd: string }) =>
-    new Promise<any>((res) =>
-      exec(req.command, { cwd: req.cwd }, (err, stdout, stderr) => res({ exitCode: err ? ((err as any).code ?? 1) : 0, output: stdout + stderr }))
+    new Promise<{ exitCode: number | string; output: string }>((done) =>
+      exec(req.command, { cwd: req.cwd }, (err, stdout, stderr) => done({ exitCode: err ? (err.code ?? 1) : 0, output: stdout + stderr }))
     )
 };
 const call = (name: string, args: object, dir: string) =>
-  ({ toolCall: { id: 'c', name, args }, tool: undefined, state: {}, runtime: { configurable: { workspace: dir, thread_id: 'T' } } }) as any;
+  ({ toolCall: { id: 'c', name, args }, tool: undefined, state: {}, runtime: { configurable: { workspace: dir, thread_id: 'T' } } }) as never;
 const ok = async () => new ToolMessage({ content: 'Updated file /src/b.ts', tool_call_id: 'c', name: 'edit_file' });
 
 test("after an edit the real tsc runs and the edited file's errors are appended", async () => {
   const dir = project();
-  const mw: any = diagnosticsMiddleware({
-    sandboxManager: sandbox as any,
-    getSandboxSettings: () => ({ enabled: true, network: false }) as any,
+  const mw = diagnosticsMiddleware({
+    sandboxManager: sandbox as never,
+    getSandboxSettings: () => ({ enabled: true, network: false }) as never,
     allowed: () => true
-  });
+  }) as unknown as Middleware;
   const bad = await mw.wrapToolCall(call('edit_file', { file_path: '/src/b.ts' }, dir), ok);
   assert.match(String(bad.content), /Updated file[\s\S]*\[tsc: 1 problem in src\/b\.ts\nsrc\/b\.ts:1:14 TS2322/);
   const clean = await mw.wrapToolCall(call('edit_file', { file_path: '/src/a.ts' }, dir), ok);
@@ -87,7 +90,11 @@ test('no check runs when the chat may not run commands unasked, the sandbox is o
     }
   };
   const make = (allowed: boolean, enabled = true) =>
-    diagnosticsMiddleware({ sandboxManager: spy as any, getSandboxSettings: () => ({ enabled, network: false }) as any, allowed: () => allowed }) as any;
+    diagnosticsMiddleware({
+      sandboxManager: spy as never,
+      getSandboxSettings: () => ({ enabled, network: false }) as never,
+      allowed: () => allowed
+    }) as unknown as Middleware;
   await make(false).wrapToolCall(call('edit_file', { file_path: 'src/a.ts' }, dir), ok);
   await make(true, false).wrapToolCall(call('edit_file', { file_path: 'src/a.ts' }, dir), ok);
   await make(true).wrapToolCall(call('read_file', { file_path: 'src/a.ts' }, dir), ok);
@@ -102,16 +109,16 @@ test('parallel edits in the same workspace coalesce into a single diagnostic run
   let ran = 0;
   const spy = {
     execute: () =>
-      new Promise((res) => {
+      new Promise((done) => {
         ran++;
-        setTimeout(() => res({ exitCode: 1, output: "src/b.ts(1,14): error TS2322: Type 'number' is not assignable to type 'string'." }), 25);
+        setTimeout(() => done({ exitCode: 1, output: "src/b.ts(1,14): error TS2322: Type 'number' is not assignable to type 'string'." }), 25);
       })
   };
   const mw = diagnosticsMiddleware({
-    sandboxManager: spy as any,
-    getSandboxSettings: () => ({ enabled: true, network: false }) as any,
+    sandboxManager: spy as never,
+    getSandboxSettings: () => ({ enabled: true, network: false }) as never,
     allowed: () => true
-  }) as any;
+  }) as unknown as Middleware;
   const [r1, r2] = await Promise.all([
     mw.wrapToolCall(call('edit_file', { file_path: '/src/a.ts' }, dir), ok),
     mw.wrapToolCall(call('edit_file', { file_path: '/src/b.ts' }, dir), ok)
@@ -129,10 +136,10 @@ test('JSON, plain JS, and shell files get instant syntax diagnostics', async () 
   writeFileSync(join(dir, 'ok.js'), 'function fine() { return 1 }\n');
   writeFileSync(join(dir, 'bad.sh'), 'if [ 1 -eq 1 ]; then\n  echo hi\n');
   const mw = diagnosticsMiddleware({
-    sandboxManager: sandbox as any,
-    getSandboxSettings: () => ({ enabled: true, network: false }) as any,
+    sandboxManager: sandbox as never,
+    getSandboxSettings: () => ({ enabled: true, network: false }) as never,
     allowed: () => true
-  }) as any;
+  }) as unknown as Middleware;
 
   const badJson = await mw.wrapToolCall(call('edit_file', { file_path: '/bad.json' }, dir), ok);
   assert.match(String(badJson.content), /\[json: syntax error in bad\.json/);

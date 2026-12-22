@@ -20,7 +20,7 @@ export async function initState() {
   globalThis.sessionStorage?.setItem('pengy.booted', '1');
   const saved = isReload ? store.get('pengy.activeThreadId') : '';
   // The app closed in a chat of the other mode: reopen in that mode.
-  const savedRow = saved ? rawThreads.find((t) => t.id === saved) : undefined;
+  const savedRow = saved ? rawThreads.find((thread) => thread.id === saved) : undefined;
   if (savedRow && savedRow.mode !== appMode.value) {
     setAppModeSilently(savedRow.mode);
   }
@@ -39,7 +39,7 @@ export async function initState() {
     return;
   }
 
-  const remembered = saved ? threads.value.find((t) => t.id === saved) : null;
+  const remembered = saved ? threads.value.find((thread) => thread.id === saved) : null;
   if (remembered) {
     await selectThread(remembered.id, false);
     resetNav({ kind: 'thread', threadId: remembered.id, mode: remembered.mode });

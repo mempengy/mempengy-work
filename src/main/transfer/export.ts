@@ -28,7 +28,7 @@ export interface ExportOptions {
   /** Where the zip goes. It is written under a `.part` name first and renamed when complete. */
   out: string;
   signal?: AbortSignal;
-  onProgress?: (p: Progress) => void;
+  onProgress?: (progress: Progress) => void;
   /** Plain-reading copies (Markdown) made from the database; the importer ignores them. */
   readable?: () => Iterable<{ path: string; content: string }>;
 }
@@ -52,21 +52,21 @@ function listFiles(root: string, prefix: string): FileItem[] {
       return;
     }
 
-    for (const n of names) {
-      const p = join(abs, n);
+    for (const name of names) {
+      const path = join(abs, name);
       let st;
       try {
-        st = lstatSync(p);
+        st = lstatSync(path);
       } catch {
         continue;
       }
 
       if (st.isDirectory()) {
-        if (!SKIP_DIRS.has(n)) {
-          walk(p);
+        if (!SKIP_DIRS.has(name)) {
+          walk(path);
         }
       } else if (st.isFile()) {
-        out.push({ abs: p, name: `${prefix}/${relative(root, p).split(sep).join('/')}`, size: st.size });
+        out.push({ abs: path, name: `${prefix}/${relative(root, path).split(sep).join('/')}`, size: st.size });
       }
     }
   };
@@ -89,33 +89,19 @@ export class ExportCancelled extends Error {
   }
 }
 
-export async function exportAll(o: ExportOptions): Promise<{ path: string; bytes: number }> {
-  const { db } = o;
-  const attachments = listFiles(join(o.dir, 'attachments'), 'attachments');
-  const workspace = listFiles(o.workspaceRoot, 'workspaces');
-  const count = (sql: string) => Number((db.prepare(sql).get() as { n: number }).n);
-  const chatsTotal = count('SELECT COUNT(*) AS n FROM threads');
-  const dbBytes = count('SELECT page_count * page_size AS n FROM pragma_page_count, pragma_page_size');
-  const contrib = listFiles(join(o.dir, 'contrib'), 'contrib');
-  const fileBytes = [...attachments, ...contrib, ...workspace].reduce((n, f) => n + f.size, 0);
-  const totalBytes = dbBytes + fileBytes;
+interface Report {
+  (patch?: Partial<Progress>): void;
+}
 
-  const manifestFiles: Record<string, ManifestFile> = {};
-  let bytes = 0;
-  let last: Progress = { phase: copy.system.export.chats, bytes: 0, totalBytes };
-  const report = (patch: Partial<Progress> = {}) => {
-    last = { ...last, ...patch, bytes, totalBytes };
-    o.onProgress?.(last);
-  };
+interface ZipOutput {
+  zip: yazl.ZipFile;
+  finished: Promise<void>;
+  /** Stops writing and closes the file. */
+  abort: () => void;
+}
 
-  const aborted = () => {
-    if (o.signal?.aborted) {
-      throw new ExportCancelled();
-    }
-  };
-
-  const part = `${o.out}.part`;
-  const sink = createWriteStream(part);
+function openZip(file: string): ZipOutput {
+  const sink = createWriteStream(file);
   const zip = new yazl.ZipFile();
   const finished = new Promise<void>((resolve, reject) => {
     sink.once('finish', resolve);
@@ -124,144 +110,214 @@ export async function exportAll(o: ExportOptions): Promise<{ path: string; bytes
   });
   finished.catch(() => {});
   zip.outputStream.pipe(sink);
-  const onAbort = () => {
+  const abort = () => {
     (zip.outputStream as unknown as Readable).destroy();
-
-    return sink.destroy();
+    sink.destroy();
   };
 
-  o.signal?.addEventListener('abort', onAbort, { once: true });
+  return { zip, finished, abort };
+}
 
-  /** Adds one entry and waits until the zip has taken all of it, so files are opened one at a time. */
-  const add = (source: Readable, name: string) =>
-    new Promise<void>((resolve, reject) => {
-      const hash = createHash('sha256');
-      let size = 0;
-      const tap = new Transform({
-        transform(chunk: Buffer, _e, cb) {
-          hash.update(chunk);
-          size += chunk.length;
-          bytes += chunk.length;
-          report();
-          cb(null, chunk);
-        },
-        flush(cb) {
-          manifestFiles[name] = { size, sha256: hash.digest('hex') };
-          cb();
-        }
-      });
-      tap.once('end', resolve);
-      tap.once('error', reject);
-      source.once('error', (e) => tap.destroy(e));
-      zip.addReadStream(source.pipe(tap), name);
-    });
-
-  const text = (name: string, content: string) => add(Readable.from([Buffer.from(content)]), name);
-
-  /** Rows as JSON Lines, in 64 KB pieces. */
-  function* lines(table: TableName): Generator<Buffer> {
-    const order = table === 'items' ? 'thread_id, id' : 'rowid';
-    let buf = '';
-    let seen = '';
-    let chats = 0;
-    for (const row of db.prepare(`SELECT * FROM ${table} ORDER BY ${order}`).iterate()) {
-      buf += `${JSON.stringify(encodeRow(row))}\n`;
-      if (table === 'items' && row.thread_id !== seen) {
-        seen = String(row.thread_id);
-        chats++;
-        if (chats % 5 === 0) {
-          report({ done: chats });
-        }
+/** Adds one entry and waits until the zip has taken all of it, so files are opened one at a time. Returns its size and checksum. */
+function addEntry(zip: yazl.ZipFile, source: Readable, name: string, onBytes: (length: number) => void): Promise<ManifestFile> {
+  return new Promise<ManifestFile>((resolve, reject) => {
+    const hash = createHash('sha256');
+    let size = 0;
+    let written: ManifestFile;
+    const tap = new Transform({
+      transform(chunk: Buffer, _e, cb) {
+        hash.update(chunk);
+        size += chunk.length;
+        onBytes(chunk.length);
+        cb(null, chunk);
+      },
+      flush(cb) {
+        written = { size, sha256: hash.digest('hex') };
+        cb();
       }
+    });
+    tap.once('end', () => resolve(written));
+    tap.once('error', reject);
+    source.once('error', (e) => tap.destroy(e));
+    zip.addReadStream(source.pipe(tap), name);
+  });
+}
 
-      if (buf.length > 65536) {
-        yield Buffer.from(buf);
-        buf = '';
+/** Rows as JSON Lines, in 64 KB pieces. */
+function* tableLines(db: DatabaseSync, table: TableName, report: Report): Generator<Buffer> {
+  const order = table === 'items' ? 'thread_id, id' : 'rowid';
+  let buf = '';
+  let seen = '';
+  let chats = 0;
+  for (const row of db.prepare(`SELECT * FROM ${table} ORDER BY ${order}`).iterate()) {
+    buf += `${JSON.stringify(encodeRow(row))}\n`;
+    if (table === 'items' && row.thread_id !== seen) {
+      seen = String(row.thread_id);
+      chats++;
+      if (chats % 5 === 0) {
+        report({ done: chats });
       }
     }
 
-    if (buf) {
+    if (buf.length > 65536) {
       yield Buffer.from(buf);
+      buf = '';
     }
   }
 
+  if (buf) {
+    yield Buffer.from(buf);
+  }
+}
+
+const isFile = (path: string): boolean => {
   try {
-    for (const t of TABLES) {
-      aborted();
-      const chatsPhase = !PHASE[t];
-      report({ phase: PHASE[t] ?? copy.system.export.chats, ...(chatsPhase ? { done: 0, total: chatsTotal } : { done: undefined, total: undefined }) });
-      await add(Readable.from(lines(t)), tablePath(t));
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+};
+
+/** What one export works with. */
+interface ExportRun {
+  options: ExportOptions;
+  report: Report;
+  aborted: () => void;
+  add: (source: Readable, name: string) => Promise<void>;
+  count: (sql: string) => number;
+}
+
+async function addTables(run: ExportRun, chatsTotal: number) {
+  for (const table of TABLES) {
+    run.aborted();
+    const isChatsPhase = !PHASE[table];
+    run.report({ phase: PHASE[table] ?? copy.system.export.chats, ...(isChatsPhase ? { done: 0, total: chatsTotal } : { done: undefined, total: undefined }) });
+    await run.add(Readable.from(tableLines(run.options.db, table, run.report)), tablePath(table));
+  }
+}
+
+/** The files on disk, one phase at a time. A file that went away since it was listed is left out. */
+async function addFiles(run: ExportRun, phase: string, files: FileItem[]) {
+  run.report({ phase, done: 0, total: files.length });
+  let done = 0;
+  for (const file of files) {
+    run.aborted();
+    if (isFile(file.abs)) {
+      await run.add(createReadStream(file.abs), file.name);
+      run.report({ done: ++done });
     }
+  }
+}
 
-    for (const [phase, files] of [
-      [copy.system.import.attachments, attachments],
-      [copy.system.export.chats, contrib],
-      [copy.system.import.workspaceFiles, workspace]
-    ] as const) {
-      report({ phase, done: 0, total: files.length });
-      let n = 0;
-      for (const f of files) {
-        aborted();
-        try {
-          if (!statSync(f.abs).isFile()) {
-            continue;
-          }
-        } catch {
-          continue;
-        }
-
-        await add(createReadStream(f.abs), f.name);
-        report({ done: ++n });
-      }
+/** The plain-reading copies and the memory notes. */
+async function addTexts(run: ExportRun) {
+  const text = (name: string, content: string) => run.add(Readable.from([Buffer.from(content)]), name);
+  run.report({ phase: copy.system.export.readable, done: undefined, total: undefined });
+  if (run.options.readable) {
+    for (const row of run.options.readable()) {
+      run.aborted();
+      await text(row.path, row.content);
     }
+  }
 
-    report({ phase: copy.system.export.readable, done: undefined, total: undefined });
-    if (o.readable) {
-      for (const r of o.readable()) {
-        aborted();
-        await text(r.path, r.content);
-      }
+  await text(MEMORY, JSON.stringify(run.options.memory, null, 2));
+}
+
+function buildManifest(
+  run: ExportRun,
+  files: Record<string, ManifestFile>,
+  counts: Pick<Manifest['counts'], 'chats' | 'attachments' | 'workspaceFiles'>
+): Manifest {
+  const { options, count } = run;
+
+  return {
+    format: FORMAT,
+    formatVersion: FORMAT_VERSION,
+    appVersion: options.appVersion,
+    dbSchemaVersion: count('SELECT COUNT(*) AS n FROM __drizzle_migrations'),
+    exportedAt: Date.now(),
+    workspaceRoot: options.workspaceRoot,
+    counts: {
+      chats: counts.chats,
+      projects: count('SELECT COUNT(*) AS n FROM projects'),
+      artifacts: count('SELECT COUNT(*) AS n FROM artifacts'),
+      attachments: counts.attachments,
+      workspaceFiles: counts.workspaceFiles,
+      memoryNotes: options.memory.length
+    },
+    files
+  };
+}
+
+export async function exportAll(options: ExportOptions): Promise<{ path: string; bytes: number }> {
+  const { db } = options;
+  const attachments = listFiles(join(options.dir, 'attachments'), 'attachments');
+  const workspace = listFiles(options.workspaceRoot, 'workspaces');
+  const count = (sql: string) => Number((db.prepare(sql).get() as { n: number }).n);
+  const chatsTotal = count('SELECT COUNT(*) AS n FROM threads');
+  const dbBytes = count('SELECT page_count * page_size AS n FROM pragma_page_count, pragma_page_size');
+  const contrib = listFiles(join(options.dir, 'contrib'), 'contrib');
+  const fileBytes = [...attachments, ...contrib, ...workspace].reduce((total, file) => total + file.size, 0);
+  const totalBytes = dbBytes + fileBytes;
+
+  const manifestFiles: Record<string, ManifestFile> = {};
+  let bytes = 0;
+  let last: Progress = { phase: copy.system.export.chats, bytes: 0, totalBytes };
+  const report: Report = (patch = {}) => {
+    last = { ...last, ...patch, bytes, totalBytes };
+    options.onProgress?.(last);
+  };
+
+  const aborted = () => {
+    if (options.signal?.aborted) {
+      throw new ExportCancelled();
     }
+  };
 
-    await text(MEMORY, JSON.stringify(o.memory, null, 2));
+  const part = `${options.out}.part`;
+  const { zip, finished, abort } = openZip(part);
+  options.signal?.addEventListener('abort', abort, { once: true });
+  const add = async (source: Readable, name: string) => {
+    manifestFiles[name] = await addEntry(zip, source, name, (length) => {
+      bytes += length;
+      report();
+    });
+  };
+
+  const run: ExportRun = { options, report, aborted, add, count };
+
+  try {
+    await addTables(run, chatsTotal);
+    await addFiles(run, copy.system.import.attachments, attachments);
+    await addFiles(run, copy.system.export.chats, contrib);
+    await addFiles(run, copy.system.import.workspaceFiles, workspace);
+    await addTexts(run);
 
     aborted();
     report({ finishing: true });
-    const manifest: Manifest = {
-      format: FORMAT,
-      formatVersion: FORMAT_VERSION,
-      appVersion: o.appVersion,
-      dbSchemaVersion: count('SELECT COUNT(*) AS n FROM __drizzle_migrations'),
-      exportedAt: Date.now(),
-      workspaceRoot: o.workspaceRoot,
-      counts: {
-        chats: chatsTotal,
-        projects: count('SELECT COUNT(*) AS n FROM projects'),
-        artifacts: count('SELECT COUNT(*) AS n FROM artifacts'),
-        attachments: attachments.filter((f) => !f.name.endsWith('.json')).length,
-        workspaceFiles: workspace.length,
-        memoryNotes: o.memory.length
-      },
-      files: manifestFiles
-    };
+    const manifest = buildManifest(run, manifestFiles, {
+      chats: chatsTotal,
+      attachments: attachments.filter((file) => !file.name.endsWith('.json')).length,
+      workspaceFiles: workspace.length
+    });
     zip.addBuffer(Buffer.from(JSON.stringify(manifest, null, 2)), MANIFEST);
     zip.addBuffer(Buffer.from(README), 'README.txt');
     zip.end();
     await finished;
     aborted();
-    renameSync(part, o.out);
+    renameSync(part, options.out);
 
-    return { path: o.out, bytes: statSync(o.out).size };
+    return { path: options.out, bytes: statSync(options.out).size };
   } catch (e) {
-    onAbort();
+    abort();
     rmSync(part, { force: true });
-    if (o.signal?.aborted) {
+    if (options.signal?.aborted) {
       throw new ExportCancelled();
     }
 
     throw e;
   } finally {
-    o.signal?.removeEventListener('abort', onAbort);
+    options.signal?.removeEventListener('abort', abort);
   }
 }
 

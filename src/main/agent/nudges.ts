@@ -11,17 +11,17 @@ interface Nudge {
 const NUDGES: Nudge[] = [
   {
     name: 'git',
-    matches: (c) => /^\s*git\s+(-C\s+\S+\s+)?(status|diff|log|show|blame)\b/.test(c),
+    matches: (command) => /^\s*git\s+(-C\s+\S+\s+)?(status|diff|log|show|blame)\b/.test(command),
     tip: 'git_status, git_diff, git_log, git_show and git_blame read the repository without asking for approval and return output sized for you. Use them instead of git in bash.'
   },
   {
     name: 'search',
-    matches: (c) => /^\s*(grep|egrep|fgrep|rg|ag|find)\s/.test(c),
+    matches: (command) => /^\s*(grep|egrep|fgrep|rg|ag|find)\s/.test(command),
     tip: 'search (text, with regular expressions) and find_files (by name) skip .git, node_modules and ignored files, and need no approval. Use them to find code, and keep bash for running things.'
   },
   {
     name: 'ast-grep',
-    matches: (c) => /^\s*(ast-grep|sg)\s/.test(c),
+    matches: (command) => /^\s*(ast-grep|sg)\s/.test(command),
     tip: 'ast_search runs ast-grep structurally without asking for approval and returns output sized for you. Use it instead of running ast-grep or sg in bash.'
   }
 ];
@@ -45,19 +45,19 @@ export function toolNudges() {
         }
 
         const command = String((request.toolCall.args as { command?: unknown } | undefined)?.command ?? '');
-        const nudge = NUDGES.find((n) => n.matches(command));
+        const nudge = NUDGES.find((candidate) => candidate.matches(command));
         if (!nudge) {
           return result;
         }
 
         const thread = String((request.runtime as { configurable?: { thread_id?: unknown } } | undefined)?.configurable?.thread_id ?? '');
         const key = `${thread}:${nudge.name}`;
-        const n = given.get(key) ?? 0;
-        if (n >= MAX_PER_CHAT) {
+        const count = given.get(key) ?? 0;
+        if (count >= MAX_PER_CHAT) {
           return result;
         }
 
-        given.set(key, n + 1);
+        given.set(key, count + 1);
 
         return new ToolMessage({
           content: `${textOf(result.content)}\n\n[Tip: ${nudge.tip}]`,

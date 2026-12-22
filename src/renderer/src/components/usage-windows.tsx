@@ -33,32 +33,32 @@ export function formatResetIn(resetsAt?: number): string | null {
   return copy.usage.resetsDays(days, hours % 24);
 }
 
-const fmtCredits = (n: number) => `$${n < 10 ? n.toFixed(2) : n.toFixed(1)}`;
+const fmtCredits = (amount: number) => `$${amount < 10 ? amount.toFixed(2) : amount.toFixed(1)}`;
 
 /** Formats raw used/limit figures for a usage window when the provider reports them. */
-export function formatWindowDetail(w: UsageWindow): string | null {
-  if (w.unit === 'credits') {
-    if (w.used !== undefined && w.limit !== undefined) {
-      return `${fmtCredits(w.used)} / ${fmtCredits(w.limit)}`;
+export function formatWindowDetail(usageWindow: UsageWindow): string | null {
+  if (usageWindow.unit === 'credits') {
+    if (usageWindow.used !== undefined && usageWindow.limit !== undefined) {
+      return `${fmtCredits(usageWindow.used)} / ${fmtCredits(usageWindow.limit)}`;
     }
 
-    if (w.used !== undefined) {
-      return copy.usage.spent(fmtCredits(w.used));
+    if (usageWindow.used !== undefined) {
+      return copy.usage.spent(fmtCredits(usageWindow.used));
     }
 
     return null;
   }
 
-  if (w.unit === 'tokens' && w.used !== undefined && w.limit !== undefined) {
-    return copy.usage.tokens(w.used.toLocaleString(), w.limit.toLocaleString());
+  if (usageWindow.unit === 'tokens' && usageWindow.used !== undefined && usageWindow.limit !== undefined) {
+    return copy.usage.tokens(usageWindow.used.toLocaleString(), usageWindow.limit.toLocaleString());
   }
 
-  if (w.unit === 'requests' && w.used !== undefined && w.limit !== undefined) {
-    return copy.usage.requests(w.used.toLocaleString(), w.limit.toLocaleString());
+  if (usageWindow.unit === 'requests' && usageWindow.used !== undefined && usageWindow.limit !== undefined) {
+    return copy.usage.requests(usageWindow.used.toLocaleString(), usageWindow.limit.toLocaleString());
   }
 
-  if (w.status && w.status !== 'ok') {
-    return w.status.replace(/_/g, ' ');
+  if (usageWindow.status && usageWindow.status !== 'ok') {
+    return usageWindow.status.replace(/_/g, ' ');
   }
 
   return null;
@@ -76,16 +76,15 @@ export function windowSeverity(pct: number): 'danger' | 'warning' | 'normal' {
   return 'normal';
 }
 
-export function barTone(pct: number): string {
-  const s = windowSeverity(pct);
+const BAR_TONES: Record<string, string> = { danger: 'bg-danger', warning: 'bg-warning' };
+const TEXT_TONES: Record<string, string> = { danger: 'text-danger', warning: 'text-warning' };
 
-  return s === 'danger' ? 'bg-danger' : s === 'warning' ? 'bg-warning' : 'bg-muted-foreground/70';
+export function barTone(pct: number): string {
+  return BAR_TONES[windowSeverity(pct)] ?? 'bg-muted-foreground/70';
 }
 
 export function textTone(pct: number): string {
-  const s = windowSeverity(pct);
-
-  return s === 'danger' ? 'text-danger' : s === 'warning' ? 'text-warning' : 'text-muted-foreground';
+  return TEXT_TONES[windowSeverity(pct)] ?? 'text-muted-foreground';
 }
 
 /** Highest-usage window for a provider, used as the summary indicator in compact UI. */
@@ -94,7 +93,7 @@ export function peakWindow(usage: ProviderUsage | undefined): UsageWindow | unde
     return undefined;
   }
 
-  return usage.windows.reduce((a, b) => (b.usedPercent > a.usedPercent ? b : a));
+  return usage.windows.reduce((highest, usageWindow) => (usageWindow.usedPercent > highest.usedPercent ? usageWindow : highest));
 }
 
 export function UsageWindowRows({
@@ -109,6 +108,7 @@ export function UsageWindowRows({
   compact?: boolean;
 }) {
   const windows = usage?.windows ?? [];
+  const emptyNote = usage?.source === 'headers' ? copy.usage.sendFirst : copy.usage.none;
 
   return (
     <div class={cn('grid', compact ? 'gap-2.5' : 'gap-2')}>
@@ -131,20 +131,18 @@ export function UsageWindowRows({
 
       {usage?.error && <p class="text-xs text-danger/90">{usage.error}</p>}
 
-      {!usage?.error && windows.length === 0 && (
-        <p class="text-xs text-muted-foreground">{loading ? copy.usage.checking : usage?.source === 'headers' ? copy.usage.sendFirst : copy.usage.none}</p>
-      )}
+      {!usage?.error && windows.length === 0 && <p class="text-xs text-muted-foreground">{loading ? copy.usage.checking : emptyNote}</p>}
 
-      {windows.map((w) => {
-        const pct = Math.min(100, Math.max(0, Math.round(w.usedPercent)));
-        const detail = formatWindowDetail(w);
-        const reset = formatResetIn(w.resetsAt);
-        const showBar = w.limit !== undefined || w.unit === 'percent' || w.usedPercent > 0;
+      {windows.map((usageWindow) => {
+        const pct = Math.min(100, Math.max(0, Math.round(usageWindow.usedPercent)));
+        const detail = formatWindowDetail(usageWindow);
+        const reset = formatResetIn(usageWindow.resetsAt);
+        const showBar = usageWindow.limit !== undefined || usageWindow.unit === 'percent' || usageWindow.usedPercent > 0;
 
         return (
-          <div key={w.id} class="grid gap-1">
+          <div key={usageWindow.id} class="grid gap-1">
             <div class="flex items-baseline justify-between gap-2 text-xs">
-              <span class="font-medium text-foreground">{w.label}</span>
+              <span class="font-medium text-foreground">{usageWindow.label}</span>
               <span class={cn('tabular-nums', textTone(pct))}>{showBar ? `${pct}%` : (detail ?? '—')}</span>
             </div>
             {showBar && (

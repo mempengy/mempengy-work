@@ -10,20 +10,28 @@ import { cardClass } from './ui/card';
 import { api } from '@/api';
 import { copy } from '../../../themes/active';
 
+function flowStatusLine(isMissing: boolean, flowId: number, flow: FlowData | null): string {
+  if (isMissing) {
+    return copy.editor.card.flowMissing(flowId);
+  }
+
+  return flow ? copy.editor.card.flowSummary(flow.nodes.length, flow.edges.length) : copy.editor.card.flowOpen;
+}
+
 /**
  * Clickable preview card for a `kind: 'flow'` artifact.
  * Reused in doc artifacts (BlockNote `flowLink` block) and in chat for automatic flow tool-result previews.
  */
 export function FlowLinkCard({ flowId, title: fallbackTitle, className }: { flowId: number; title?: string; className?: string }) {
   const tid = activeId.value;
-  const flow = docList.value.find((d) => d.id === flowId && d.kind === 'flow');
+  const flow = docList.value.find((doc) => doc.id === flowId && doc.kind === 'flow');
   const title = flow?.title || fallbackTitle || copy.editor.card.flowNumber(flowId || '?');
   const missing = !flow && docList.value.length > 0;
-  const [data, setData] = useState<FlowData | null>(null);
+  const [flowData, setFlowData] = useState<FlowData | null>(null);
 
   useEffect(() => {
     if (!tid || !flowId || missing) {
-      setData(null);
+      setFlowData(null);
 
       return;
     }
@@ -31,20 +39,20 @@ export function FlowLinkCard({ flowId, title: fallbackTitle, className }: { flow
     let dead = false;
     void api.artifacts
       .get(tid, flowId)
-      .then((a) => {
-        if (dead || !a || a.kind !== 'flow') {
+      .then((artifact) => {
+        if (dead || !artifact || artifact.kind !== 'flow') {
           return;
         }
 
         try {
-          setData(parseFlow(a.markdown));
+          setFlowData(parseFlow(artifact.markdown));
         } catch {
-          setData(null);
+          setFlowData(null);
         }
       })
       .catch(() => {
         if (!dead) {
-          setData(null);
+          setFlowData(null);
         }
       });
 
@@ -53,8 +61,8 @@ export function FlowLinkCard({ flowId, title: fallbackTitle, className }: { flow
     };
   }, [tid, flowId, missing, flow?.version]);
 
-  const previewNodes = data?.nodes.slice(0, 4) ?? [];
-  const extraCount = data && data.nodes.length > 4 ? data.nodes.length - 4 : 0;
+  const previewNodes = flowData?.nodes.slice(0, 4) ?? [];
+  const extraCount = flowData && flowData.nodes.length > 4 ? flowData.nodes.length - 4 : 0;
 
   return (
     <button
@@ -75,29 +83,23 @@ export function FlowLinkCard({ flowId, title: fallbackTitle, className }: { flow
         </div>
         <div class="min-w-0 flex-1">
           <div class="truncate text-sm font-medium text-foreground">{title}</div>
-          <div class="text-[11px] text-muted-foreground">
-            {missing
-              ? copy.editor.card.flowMissing(flowId)
-              : data
-                ? copy.editor.card.flowSummary(data.nodes.length, data.edges.length)
-                : copy.editor.card.flowOpen}
-          </div>
+          <div class="text-[11px] text-muted-foreground">{flowStatusLine(missing, flowId, flowData)}</div>
         </div>
         {!missing && <ArrowUpRight size={15} class="shrink-0 text-muted-foreground" />}
       </div>
       {previewNodes.length > 0 && (
         <div class="flex flex-wrap items-center gap-1.5 rounded-md border bg-muted/30 px-2.5 py-2">
-          {previewNodes.map((n, i) => (
-            <div key={n.id} class="flex items-center gap-1.5">
+          {previewNodes.map((node, i) => (
+            <div key={node.id} class="flex items-center gap-1.5">
               <span
                 class={cn(
                   'max-w-[140px] truncate rounded-md border bg-card px-2 py-0.5 text-[11px] font-medium text-foreground',
-                  n.type === 'input' && 'border-primary/50 bg-primary/5',
-                  n.type === 'output' && 'border-success/50 bg-success/5',
-                  n.type === 'decision' && 'border-warning/60 bg-warning/10'
+                  node.type === 'input' && 'border-primary/50 bg-primary/5',
+                  node.type === 'output' && 'border-success/50 bg-success/5',
+                  node.type === 'decision' && 'border-warning/60 bg-warning/10'
                 )}
               >
-                {n.label}
+                {node.label}
               </span>
               {i < previewNodes.length - 1 && <span class="text-[11px] text-muted-foreground">→</span>}
             </div>

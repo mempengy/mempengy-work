@@ -36,8 +36,8 @@ test('the folder of a code project cannot be unlinked, but a work project can lo
 
 test('a code chat works in its project folder, and has no scratch folder to fall back on', () => {
   const { projects, threads, ws, dir } = stores();
-  const p = projects.createProject(ws, 'App', '', dir, 'code');
-  const inProject = threads.create(null, 'm', 'Chat', p.id, null, ws, 'code');
+  const project = projects.createProject(ws, 'App', '', dir, 'code');
+  const inProject = threads.create(null, 'm', 'Chat', project.id, null, ws, 'code');
   assert.equal(projects.rootOf(inProject.id), dir);
   const orphan = threads.create(null, 'm', 'Chat', null, null, ws, 'code');
   assert.throws(() => projects.rootOf(orphan.id), /needs a project with a linked folder/);
@@ -47,13 +47,13 @@ test('a code chat works in its project folder, and has no scratch folder to fall
 
 test('a code project with chats cannot be deleted, nor can a workspace holding one', () => {
   const { projects, threads, ws, dir } = stores();
-  const p = projects.createProject(ws, 'App', '', dir, 'code');
+  const project = projects.createProject(ws, 'App', '', dir, 'code');
   projects.createWorkspace('Other');
-  const t = threads.create(dir, 'm', 'chat', p.id, null, ws, 'code');
-  assert.throws(() => projects.deleteProject(p.id), /still has 1 code chat/);
+  const thread = threads.create(dir, 'm', 'chat', project.id, null, ws, 'code');
+  assert.throws(() => projects.deleteProject(project.id), /still has 1 code chat/);
   assert.throws(() => projects.deleteWorkspace(ws), /still has 1 code chat/);
-  assert.ok(projects.getProject(p.id), 'nothing was deleted');
-  threads.delete(t.id);
-  projects.deleteProject(p.id);
-  assert.equal(projects.getProject(p.id), undefined);
+  assert.ok(projects.getProject(project.id), 'nothing was deleted');
+  threads.delete(thread.id);
+  projects.deleteProject(project.id);
+  assert.equal(projects.getProject(project.id), undefined);
 });

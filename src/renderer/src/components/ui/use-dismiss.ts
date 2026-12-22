@@ -33,5 +33,6 @@ export function useDismiss(open: boolean, name: string, close: () => void) {
       window.removeEventListener('pointerdown', press, true);
       window.removeEventListener('keydown', key, true);
     };
+    // oxlint-disable-next-line react/exhaustive-deps -- `close` is a new function every render; listeners are tied to `open` and `name`
   }, [open, name]);
 }

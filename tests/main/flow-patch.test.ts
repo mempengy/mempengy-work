@@ -13,10 +13,13 @@ function setup() {
   migrateDatabase(db);
   db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();
   const store = new ArtifactStore(db);
-  const tools = Object.fromEntries(artifactTools(store, new CommentStore(db)).map((t) => [t.name, t]));
+  const tools = Object.fromEntries(artifactTools(store, new CommentStore(db)).map((tool) => [tool.name, tool]));
   const patch = async (ops: unknown[]) =>
     String(
-      await (tools.flow_patch as unknown as { invoke: (a: unknown, c: unknown) => Promise<unknown> }).invoke({ ops }, { configurable: { thread_id: 't1' } })
+      await (tools.flow_patch as unknown as { invoke: (input: unknown, config: unknown) => Promise<unknown> }).invoke(
+        { ops },
+        { configurable: { thread_id: 't1' } }
+      )
     );
   const flow = store.create(
     't1',
@@ -46,43 +49,43 @@ test('add_node adds a node and add_edge connects it', async () => {
     { op: 'add_edge', edge: { source: 'c', target: 'd' } }
   ]);
   assert.match(out, /Patched flow artifact/);
-  const f = read();
+  const flow = read();
   assert.deepEqual(
-    f.nodes.map((n) => n.id),
+    flow.nodes.map((node) => node.id),
     ['a', 'b', 'c', 'd']
   );
-  assert.ok(f.edges.some((e) => e.source === 'c' && e.target === 'd'));
+  assert.ok(flow.edges.some((e) => e.source === 'c' && e.target === 'd'));
 });
 
 test('update_node changes only the fields it is given and keeps the position', async () => {
   const { patch, read } = setup();
   await patch([{ op: 'update_node', id: 'b', changes: { label: 'Check' } }]);
-  const b = read().nodes.find((n) => n.id === 'b')!;
-  assert.equal(b.label, 'Check');
-  assert.equal(b.x, 200);
-  assert.equal(b.y, 20);
+  const nodeB = read().nodes.find((node) => node.id === 'b')!;
+  assert.equal(nodeB.label, 'Check');
+  assert.equal(nodeB.x, 200);
+  assert.equal(nodeB.y, 20);
 });
 
 test('remove_node removes the node and its edges', async () => {
   const { patch, read } = setup();
   await patch([{ op: 'remove_node', id: 'b' }]);
-  const f = read();
+  const flow = read();
   assert.deepEqual(
-    f.nodes.map((n) => n.id),
+    flow.nodes.map((node) => node.id),
     ['a', 'c']
   );
-  assert.equal(f.edges.length, 0);
+  assert.equal(flow.edges.length, 0);
 });
 
 test('remove_edge removes the edge between two nodes and keeps the nodes', async () => {
   const { patch, read } = setup();
   await patch([{ op: 'remove_edge', source: 'a', target: 'b' }]);
-  const f = read();
+  const flow = read();
   assert.deepEqual(
-    f.edges.map((e) => [e.source, e.target]),
+    flow.edges.map((e) => [e.source, e.target]),
     [['b', 'c']]
   );
-  assert.equal(f.nodes.length, 3);
+  assert.equal(flow.nodes.length, 3);
 });
 
 test('a failing change writes nothing, even when the changes before it applied', async () => {

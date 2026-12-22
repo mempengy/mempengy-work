@@ -19,7 +19,7 @@ function setup() {
   const names: Record<string, string> = { 'member:m1': 'Critic', 'member:m2': 'Legal' };
   const claims = new ClaimStore(
     db,
-    (a: Actor) => names[a] ?? 'Member',
+    (actorId: Actor) => names[actorId] ?? 'Member',
     () => clock.now
   );
 
@@ -33,7 +33,7 @@ test('a member takes a part; a second member is refused with who holds it and un
   const { doc, claims } = setup();
   claims.claim(doc.id, 'heading:Pricing', critic, TTL);
   assert.deepEqual(
-    claims.list(doc.id).map((c) => [c.part, c.actor]),
+    claims.list(doc.id).map((claim) => [claim.part, claim.actor]),
     [['heading:Pricing', critic]]
   );
   assert.throws(
@@ -63,7 +63,7 @@ test('a claim expires unless renewed, and expired ones are dropped when the part
   assert.equal(claims.list(doc.id).length, 0);
   claims.claim(doc.id, 'heading:Pricing', legal, TTL); // no refusal: the old claim expired
   assert.deepEqual(
-    claims.list(doc.id).map((c) => c.actor),
+    claims.list(doc.id).map((claim) => claim.actor),
     [legal]
   );
 });
@@ -79,13 +79,13 @@ test('release frees a part for others, and releaseAll drops every claim of a mem
   assert.deepEqual(
     claims
       .list(doc.id)
-      .map((c) => c.part)
+      .map((claim) => claim.part)
       .sort(),
     ['heading:Scope', 'page']
   );
   claims.releaseAll(critic);
   assert.deepEqual(
-    claims.list(doc.id).map((c) => c.part),
+    claims.list(doc.id).map((claim) => claim.part),
     ['page']
   );
   assert.equal(claims.holds(doc.id, 'page', legal), true);

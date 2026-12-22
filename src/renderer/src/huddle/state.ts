@@ -15,9 +15,9 @@ export function loadHats() {
   hatsAsked = true;
   // This list has no chat's hatched experts: keep the ones already loaded, or their colours would fall back to the default.
   void api.hats.list().then(
-    (l) => {
-      if (Array.isArray(l) && l.length) {
-        hatList.value = [...l, ...hatList.value.filter((h) => h.hatched && !l.some((x) => x.id === h.id))];
+    (listed) => {
+      if (Array.isArray(listed) && listed.length) {
+        hatList.value = [...listed, ...hatList.value.filter((hat) => hat.hatched && !listed.some((other) => other.id === hat.id))];
       }
     },
     () => undefined

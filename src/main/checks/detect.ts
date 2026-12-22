@@ -25,7 +25,7 @@ const cleanEnv = (value: unknown): Record<string, string> | undefined => {
     return undefined;
   }
 
-  const entries = Object.entries(value as Record<string, unknown>).filter(([k, v]) => ENV_NAME.test(k) && typeof v === 'string');
+  const entries = Object.entries(value as Record<string, unknown>).filter(([key, value]) => ENV_NAME.test(key) && typeof value === 'string');
 
   return entries.length ? (Object.fromEntries(entries) as Record<string, string>) : undefined;
 };
@@ -49,17 +49,33 @@ function configured(root: string): Check[] | null {
 
     const shared = cleanEnv(file.env);
     const checks = list
-      .filter((c): c is Check => !!c && typeof (c as Check).name === 'string' && typeof (c as Check).command === 'string' && !!(c as Check).command.trim())
-      .map((c) => {
-        const env = { ...shared, ...cleanEnv(c.env) };
+      .filter(
+        (check): check is Check =>
+          !!check && typeof (check as Check).name === 'string' && typeof (check as Check).command === 'string' && !!(check as Check).command.trim()
+      )
+      .map((check) => {
+        const env = { ...shared, ...cleanEnv(check.env) };
 
-        return { name: c.name.trim(), command: c.command.trim(), ...(Object.keys(env).length ? { env } : {}) };
+        return { name: check.name.trim(), command: check.command.trim(), ...(Object.keys(env).length ? { env } : {}) };
       });
 
     return checks;
   } catch {
     return null;
   }
+}
+
+/** The package manager's command for running a script, from the lockfile in the folder. */
+function runnerOf(root: string): string {
+  if (has(root, 'pnpm-lock.yaml')) {
+    return 'pnpm run';
+  }
+
+  if (has(root, 'yarn.lock')) {
+    return 'yarn';
+  }
+
+  return has(root, 'bun.lockb') || has(root, 'bun.lock') ? 'bun run' : 'npm run';
 }
 
 function nodeChecks(root: string): Check[] {
@@ -75,15 +91,9 @@ function nodeChecks(root: string): Check[] {
     return [];
   }
 
-  const run = has(root, 'pnpm-lock.yaml')
-    ? 'pnpm run'
-    : has(root, 'yarn.lock')
-      ? 'yarn'
-      : has(root, 'bun.lockb') || has(root, 'bun.lock')
-        ? 'bun run'
-        : 'npm run';
+  const run = runnerOf(root);
   const out: Check[] = [];
-  const typecheck = ['typecheck', 'type-check', 'check-types', 'tsc'].find((s) => scripts[s]);
+  const typecheck = ['typecheck', 'type-check', 'check-types', 'tsc'].find((scriptName) => scripts[scriptName]);
   if (typecheck) {
     out.push({ name: 'typecheck', command: `${run} ${typecheck}` });
   } else if (has(root, 'tsconfig.json') && has(root, 'node_modules/.bin/tsc')) {
@@ -151,7 +161,7 @@ function mavenChecks(root: string): Check[] {
 }
 
 function gradleChecks(root: string): Check[] {
-  if (!['build.gradle', 'build.gradle.kts', 'settings.gradle', 'settings.gradle.kts'].some((f) => has(root, f))) {
+  if (!['build.gradle', 'build.gradle.kts', 'settings.gradle', 'settings.gradle.kts'].some((fileName) => has(root, fileName))) {
     return [];
   }
 

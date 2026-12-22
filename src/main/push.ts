@@ -2,7 +2,7 @@ import { BrowserWindow, type WebContents } from 'electron';
 import type { EventChannel, IpcEvents } from '../shared/ipc';
 
 /** Tells one window. False when it is gone. */
-export function push<K extends EventChannel>(to: WebContents | undefined, channel: K, payload: IpcEvents[K]): boolean {
+export function push<Channel extends EventChannel>(to: WebContents | undefined, channel: Channel, payload: IpcEvents[Channel]): boolean {
   if (!to || to.isDestroyed()) {
     return false;
   }
@@ -13,7 +13,7 @@ export function push<K extends EventChannel>(to: WebContents | undefined, channe
 }
 
 /** Tells every window. */
-export function broadcast<K extends EventChannel>(channel: K, payload: IpcEvents[K]): void {
+export function broadcast<Channel extends EventChannel>(channel: Channel, payload: IpcEvents[Channel]): void {
   for (const win of BrowserWindow.getAllWindows()) {
     push(win.webContents, channel, payload);
   }

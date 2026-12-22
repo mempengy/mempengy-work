@@ -28,8 +28,8 @@ interface Span {
   level: number;
 }
 
-const norm = (s: string) =>
-  s
+const norm = (text: string) =>
+  text
     .replace(/[#*_`\\]/g, '')
     .trim()
     .toLowerCase();
@@ -45,21 +45,21 @@ function findSection(md: string, heading: string): Span | null {
       fence = !fence;
     }
 
-    const m = !fence && line.match(/^(#{1,6})\s+(.*?)\s*#*\s*$/);
-    if (m) {
-      heads.push({ at: offset, end: offset + line.length, level: m[1].length, text: m[2] });
+    const match = !fence && line.match(/^(#{1,6})\s+(.*?)\s*#*\s*$/);
+    if (match) {
+      heads.push({ at: offset, end: offset + line.length, level: match[1].length, text: match[2] });
     }
 
     offset += line.length + 1;
   }
 
   const want = norm(heading);
-  const i = heads.findIndex((h) => norm(h.text) === want);
+  const i = heads.findIndex((candidate) => norm(candidate.text) === want);
   if (i < 0) {
     return null;
   }
 
-  const next = heads.slice(i + 1).find((h) => h.level <= heads[i].level);
+  const next = heads.slice(i + 1).find((later) => later.level <= heads[i].level);
 
   return { start: heads[i].at, bodyStart: Math.min(heads[i].end + 1, md.length), end: next ? next.at : md.length, level: heads[i].level };
 }
@@ -72,9 +72,9 @@ export const headings = (md: string) => {
       fence = !fence;
     }
 
-    const m = !fence && line.match(/^#{1,6}\s+(.*?)\s*#*\s*$/);
-    if (m) {
-      out.push(m[1]);
+    const match = !fence && line.match(/^#{1,6}\s+(.*?)\s*#*\s*$/);
+    if (match) {
+      out.push(match[1]);
     }
   }
 
@@ -86,23 +86,23 @@ export const headings = (md: string) => {
  * overwrites text the user typed or an earlier write. Throws a message the model can act on.
  */
 export function fillSection(md: string, heading: string, body: string): string {
-  const s = findSection(md, heading);
-  if (!s) {
+  const section = findSection(md, heading);
+  if (!section) {
     throw new Error(
       `There is no heading "${heading}". Headings: ${
         headings(md)
-          .map((h) => `"${h}"`)
+          .map((title) => `"${title}"`)
           .join(', ') || '(none)'
       }.`
     );
   }
 
-  const current = md.slice(s.bodyStart, s.end).trim();
+  const current = md.slice(section.bodyStart, section.end).trim();
   if (current && !new RegExp(`^${PENDING.source}$`).test(current)) {
     throw new Error(`Section "${heading}" already has content (the user may have written it). Use artifact_edit to change it.`);
   }
 
-  const text = body.replace(/^\s*#{1,6}\s+.*\n+/, (m) => (norm(m.replace(/^\s*#+\s+/, '')) === norm(heading) ? '' : m)).trim(); // drop a repeated heading line
+  const text = body.replace(/^\s*#{1,6}\s+.*\n+/, (match) => (norm(match.replace(/^\s*#+\s+/, '')) === norm(heading) ? '' : match)).trim(); // drop a repeated heading line
 
-  return `${md.slice(0, s.bodyStart)}\n${text}\n\n${md.slice(s.end).replace(/^\n+/, '')}`;
+  return `${md.slice(0, section.bodyStart)}\n${text}\n\n${md.slice(section.end).replace(/^\n+/, '')}`;
 }

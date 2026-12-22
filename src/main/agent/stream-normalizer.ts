@@ -1,3 +1,4 @@
+import type { TaskPayload, MessagePayload, StateMessage, NodeUpdate, CompactionEvent, InterruptValue } from './stream-payloads';
 import { partialString } from '../../shared/partial';
 import type { AgentEvent, ToolCall } from '../../shared/events';
 import { messageKind, reasoningOf, textOf } from './messages';
@@ -6,7 +7,7 @@ import { SUMMARY_TAG, summaryText } from './summaries';
 export type Emit = (e: AgentEvent) => void;
 
 /** One piece of a LangGraph stream: where it came from (empty: the main agent), what kind, and the data. */
-export type StreamChunk = [string[], string, any];
+export type StreamChunk = [string[], string, unknown];
 
 /**
  * What the stream of one chat remembers from run to run. A resumed run replays calls it already announced, and a sub-agent's
@@ -38,6 +39,7 @@ type PendingCall = {
   /** The first of them, enough to read an id from. */ head: string;
   sentAt: number;
 };
+// oxlint-disable-next-line id-denylist -- `data` is a property name fixed by the API, schema or caller
 type VisualArgs = { title?: string; root?: string; components?: unknown[]; data?: Record<string, unknown> };
 
 /** The huddle tools that write a message, and which argument holds its words (and who it is for). */
@@ -66,30 +68,30 @@ export class StreamNormalizer {
   /** a2ui_show args by call id: when the call ends without error, the validated surface is shown in chat. */
   private visuals = new Map<string, VisualArgs>();
 
-  constructor(private o: Options) {}
+  constructor(private options: Options) {}
 
-  accept([ns, mode, data]: StreamChunk) {
+  accept([ns, mode, payload]: StreamChunk) {
     if (mode === 'tasks') {
-      return this.onTask(data);
+      return this.onTask(payload as TaskPayload | undefined);
     }
 
     if (mode === 'custom') {
-      return data?.steered?.();
+      return (payload as { steered?: () => void } | undefined)?.steered?.();
     }
 
     if (mode === 'messages') {
-      return this.onMessage(ns, data);
+      return this.onMessage(ns, payload as MessagePayload);
     }
 
-    this.onUpdates(ns, data);
+    this.onUpdates(ns, payload as Record<string, NodeUpdate> | undefined);
   }
 
   /** The sub-agent's events carry a namespace like "tools:<task id>"; the "tasks" stream says which tool call that task was for. */
-  private onTask(data: any) {
-    const id = data?.id as string | undefined;
-    const call = data?.input?.lg_tool_call?.id as string | undefined;
-    if (data?.name === 'tools' && id && call) {
-      this.o.thread.delegations.set(id, call);
+  private onTask(payload: TaskPayload | undefined) {
+    const id = payload?.id;
+    const call = payload?.input?.lg_tool_call?.id;
+    if (payload?.name === 'tools' && id && call) {
+      this.options.thread.delegations.set(id, call);
     }
   }
 
@@ -99,13 +101,13 @@ export class StreamNormalizer {
       return {};
     }
 
-    return { task: this.o.thread.delegations.get(ns[ns.length - 1].split(':')[1] ?? '') };
+    return { task: this.options.thread.delegations.get(ns[ns.length - 1].split(':')[1] ?? '') };
   }
 
   // ---- "messages": the model writing ----
 
-  private onMessage(ns: string[], data: any) {
-    const [msg, meta] = data;
+  private onMessage(ns: string[], payload: MessagePayload) {
+    const [msg, meta] = payload;
     // Only stream the model's own text, not tool outputs.
     if (messageKind(msg) !== 'ai') {
       return;
@@ -113,9 +115,9 @@ export class StreamNormalizer {
 
     // The summary of older messages is written by the same model, tagged by streamSummaries.
     if ((meta?.tags as string[] | undefined)?.includes(SUMMARY_TAG)) {
-      const t = textOf(msg.content);
-      if (t) {
-        this.o.emit({ type: 'summary_token', text: t });
+      const text = textOf(msg.content);
+      if (text) {
+        this.options.emit({ type: 'summary_token', text });
       }
 
       return;
@@ -123,59 +125,64 @@ export class StreamNormalizer {
 
     const thought = reasoningOf(msg);
     if (thought) {
-      this.o.emit({ type: 'thought', ns, ...this.origin(ns), text: thought });
+      this.options.emit({ type: 'thought', ns, ...this.origin(ns), text: thought });
     }
 
-    const t = textOf(msg.content);
-    if (t) {
-      this.o.emit({ type: 'token', ns, ...this.origin(ns), text: t });
+    const text = textOf(msg.content);
+    if (text) {
+      this.options.emit({ type: 'token', ns, ...this.origin(ns), text });
     }
 
     if (!ns.length) {
-      for (const c of (msg.tool_call_chunks ?? []) as { name?: string; args?: string; index?: number }[]) {
-        this.onCallChunk(c);
+      for (const chunk of (msg.tool_call_chunks ?? []) as { name?: string; args?: string; index?: number }[]) {
+        this.onCallChunk(chunk);
       }
     }
   }
 
   /** A piece of a tool call the model is writing. Only the main agent's section drafts are followed. */
-  private onCallChunk(c: { name?: string; args?: string; index?: number }) {
-    const k = c.index ?? 0;
-    if (c.name) {
-      this.pending.set(k, { name: c.name, args: '', at: 0, chars: 0, head: '', sentAt: 0 });
-      // A huddle member starts a message: the floor can show it is typing before the first word.
-      if (HUDDLE_WORDS[c.name]) {
-        this.o.emit({ type: 'huddle_draft', text: '' });
-      } else {
-        this.draftTool(this.pending.get(k)!, true);
-      }
+  private onCallChunk(chunk: { name?: string; args?: string; index?: number }) {
+    const callIndex = chunk.index ?? 0;
+    if (chunk.name) {
+      this.startCall(callIndex, chunk.name);
     }
 
-    const cur = this.pending.get(k);
+    const cur = this.pending.get(callIndex);
     if (!cur) {
       return;
     }
 
-    const piece = c.args ?? '';
+    const piece = chunk.args ?? '';
     cur.chars += piece.length;
     if (cur.head.length < HEAD_CHARS) {
       cur.head = (cur.head + piece).slice(0, HEAD_CHARS);
     }
 
-    if (!HUDDLE_WORDS[cur.name]) {
-      this.draftTool(cur);
-    }
-
     const words = HUDDLE_WORDS[cur.name];
     if (words) {
-      return this.onHuddleChunk(cur, words, c.args ?? '');
+      return this.onHuddleChunk(cur, words, piece);
     }
 
-    if (cur.name !== 'artifact_section') {
-      return;
+    this.draftTool(cur);
+    if (cur.name === 'artifact_section') {
+      this.draftSection(cur, piece);
     }
+  }
 
-    cur.args += c.args ?? '';
+  private startCall(callIndex: number, name: string) {
+    const call: PendingCall = { name, args: '', at: 0, chars: 0, head: '', sentAt: 0 };
+    this.pending.set(callIndex, call);
+    // A huddle member starts a message: the floor can show it is typing before the first word.
+    if (HUDDLE_WORDS[name]) {
+      this.options.emit({ type: 'huddle_draft', text: '' });
+    } else {
+      this.draftTool(call, true);
+    }
+  }
+
+  /** The section's text is forwarded as it grows, a little at a time. */
+  private draftSection(cur: PendingCall, piece: string) {
+    cur.args += piece;
     const now = Date.now();
     if (now - cur.at < DRAFT_EVERY_MS) {
       return;
@@ -186,7 +193,7 @@ export class StreamNormalizer {
     const idm = /"artifact_id"\s*:\s*(\d+)/.exec(cur.args);
     if (heading?.closed && body?.value) {
       cur.at = now;
-      this.o.emit({ type: 'artifact_draft', artifactId: idm ? Number(idm[1]) : undefined, heading: heading.value, markdown: body.value });
+      this.options.emit({ type: 'artifact_draft', artifactId: idm ? Number(idm[1]) : undefined, heading: heading.value, markdown: body.value });
     }
   }
 
@@ -199,7 +206,7 @@ export class StreamNormalizer {
 
     cur.sentAt = now;
     const id = /"artifact_id"\s*:\s*(\d+)/.exec(cur.head);
-    this.o.emit({ type: 'tool_draft', name: cur.name, chars: cur.chars, ...(id ? { artifactId: Number(id[1]) } : {}) });
+    this.options.emit({ type: 'tool_draft', name: cur.name, chars: cur.chars, ...(id ? { artifactId: Number(id[1]) } : {}) });
   }
 
   /** The words of a huddle message grow as the model writes them; report them as they come, a little at a time. */
@@ -217,54 +224,54 @@ export class StreamNormalizer {
 
     cur.at = now;
     const to = words.to ? partialString(cur.args, words.to)?.value : undefined;
-    this.o.emit({ type: 'huddle_draft', text: text.value, ...(to ? { to } : {}) });
+    this.options.emit({ type: 'huddle_draft', text: text.value, ...(to ? { to } : {}) });
   }
 
   // ---- "updates": what changed in the agent's state ----
 
-  private onUpdates(ns: string[], data: any) {
-    for (const [node, upd] of Object.entries<any>(data ?? {})) {
+  private onUpdates(ns: string[], payload: Record<string, NodeUpdate> | undefined) {
+    for (const [node, upd] of Object.entries(payload ?? {})) {
       if (node === '__interrupt__') {
         this.onInterrupt(upd);
         continue;
       }
 
       if (upd?.todos) {
-        this.o.emit({ type: 'todos', ...(ns.length ? { ns, ...this.origin(ns) } : {}), todos: upd.todos });
+        this.options.emit({ type: 'todos', ...(ns.length ? { ns, ...this.origin(ns) } : {}), todos: upd.todos });
       }
 
       this.onCompaction(upd?._summarizationEvent);
-      for (const m of upd?.messages ?? []) {
-        const kind = messageKind(m);
+      for (const message of upd?.messages ?? []) {
+        const kind = messageKind(message);
         if (kind === 'ai') {
-          this.onAiMessage(ns, m);
+          this.onAiMessage(ns, message);
         } else if (kind === 'tool') {
-          this.onToolMessage(ns, m);
+          this.onToolMessage(ns, message);
         }
       }
     }
   }
 
   /** The run stopped: either to ask the user questions, or to have tool calls approved. */
-  private onInterrupt(upd: any) {
+  private onInterrupt(upd: unknown) {
     this.interrupted = true;
-    const value = (upd as any[])[0]?.value;
+    const value = (upd as { value?: InterruptValue }[])[0]?.value;
     if (value?.kind === 'ask_user') {
-      this.o.emit({ type: 'ask', callId: value.callId, questions: value.questions });
+      this.options.emit({ type: 'ask', callId: value.callId, questions: value.questions });
 
       return;
     }
 
     const reqs = value?.actionRequests ?? value?.action_requests ?? [];
     const cfgs = value?.reviewConfigs ?? value?.review_configs ?? [];
-    this.o.emit({
+    this.options.emit({
       type: 'interrupt',
-      requests: reqs.map((r: any, i: number): { call: ToolCall; allowed: string[]; description?: string } => {
-        const desc = typeof r.description === 'string' ? r.description.trim() : '';
+      requests: reqs.map((request, i): { call: ToolCall; allowed: string[]; description?: string } => {
+        const desc = typeof request.description === 'string' ? request.description.trim() : '';
         const description = desc && !/^Tool execution requires approval\b/i.test(desc) ? desc : undefined;
 
         return {
-          call: { id: r.id ?? r.name + i, name: r.name, args: r.args ?? r.arguments ?? {} },
+          call: { id: request.id ?? request.name + i, name: request.name, args: request.args ?? request.arguments ?? {} },
           allowed: cfgs[i]?.allowedDecisions ?? cfgs[i]?.allowed_decisions ?? ['approve', 'reject'],
           description
         };
@@ -272,60 +279,78 @@ export class StreamNormalizer {
     });
   }
 
-  private onCompaction(ev: any) {
-    if (!ev || ev.cutoffIndex === this.o.thread.lastCut) {
+  private onCompaction(ev: CompactionEvent | undefined) {
+    if (!ev || ev.cutoffIndex === this.options.thread.lastCut) {
       return;
     }
 
-    this.o.thread.lastCut = ev.cutoffIndex;
+    this.options.thread.lastCut = ev.cutoffIndex;
     const summary = summaryText(ev.summaryMessage);
-    this.o.emit({ type: 'compacted', summary });
-    this.o.onCompacted?.(summary);
+    this.options.emit({ type: 'compacted', summary });
+    this.options.onCompacted?.(summary);
   }
 
   /** The model finished a message: report its size, and announce each tool call it made. */
-  private onAiMessage(ns: string[], m: any) {
-    const used = m.usage_metadata?.input_tokens;
+  private onAiMessage(ns: string[], message: StateMessage) {
+    const used = message.usage_metadata?.input_tokens;
     if (!ns.length && typeof used === 'number') {
-      this.o.emit({ type: 'usage', input: used, limit: this.o.limit });
+      this.options.emit({ type: 'usage', input: used, limit: this.options.limit });
     }
 
-    for (const c of m.tool_calls ?? []) {
-      if (this.o.thread.seenCalls.has(c.id)) {
+    for (const call of message.tool_calls ?? []) {
+      if (this.options.thread.seenCalls.has(call.id)) {
         continue;
       }
 
-      this.o.thread.seenCalls.add(c.id);
-      this.o.emit({ type: 'tool_start', ns, ...this.origin(ns), call: { id: c.id, name: c.name, args: c.args } });
-      if (c.name === 'a2ui_show') {
-        this.visuals.set(c.id, c.args as VisualArgs);
+      this.options.thread.seenCalls.add(call.id);
+      this.options.emit({ type: 'tool_start', ns, ...this.origin(ns), call: { id: call.id, name: call.name, args: call.args } });
+      if (call.name === 'a2ui_show') {
+        this.visuals.set(call.id, call.args as VisualArgs);
       }
     }
   }
 
   /** A tool finished. A visual that was shown without error also goes to the chat as its surface. */
-  private onToolMessage(ns: string[], m: any) {
-    const out = textOf(m.content);
+  private onToolMessage(ns: string[], message: StateMessage) {
+    const out = textOf(message.content);
     // A small copy of a computer screenshot, to show beside the call.
-    const thumbnail = m.name?.startsWith('computer_') ? m.artifact?.thumbnail : undefined;
+    const thumbnail = message.name?.startsWith('computer_') ? message.artifact?.thumbnail : undefined;
     const image = typeof thumbnail === 'string' && thumbnail.startsWith('data:image/') ? { image: thumbnail } : {};
-    const files = m.name?.startsWith('write_') && Array.isArray(m.artifact?.files) ? { files: m.artifact.files as string[] } : {};
-    this.o.emit({ type: 'tool_end', ns, ...this.origin(ns), id: m.tool_call_id, name: m.name, output: out, error: m.status === 'error', ...image, ...files });
-    // show_image and show_frame put what to draw beside their reply.
-    const show = m.name?.startsWith('show_') ? m.artifact?.show : undefined;
-    if (show) {
-      this.o.emit({ type: 'show', ...(ns.length ? { ns, ...this.origin(ns) } : {}), show });
-    }
+    const files = message.name?.startsWith('write_') && Array.isArray(message.artifact?.files) ? { files: message.artifact.files as string[] } : {};
+    this.options.emit({
+      type: 'tool_end',
+      ns,
+      ...this.origin(ns),
+      id: message.tool_call_id,
+      name: message.name!,
+      output: out,
+      error: message.status === 'error',
+      ...image,
+      ...files
+    });
+    this.emitShown(ns, message);
+    this.emitVisual(ns, message, out);
+  }
 
-    const vis = this.visuals.get(m.tool_call_id);
+  /** show_image and show_frame put what to draw beside their reply. */
+  private emitShown(ns: string[], message: StateMessage) {
+    const show = message.name?.startsWith('show_') ? message.artifact?.show : undefined;
+    if (show) {
+      this.options.emit({ type: 'show', ...(ns.length ? { ns, ...this.origin(ns) } : {}), show });
+    }
+  }
+
+  private emitVisual(ns: string[], message: StateMessage, out: string) {
+    const vis = this.visuals.get(message.tool_call_id);
     if (!vis) {
       return;
     }
 
-    this.visuals.delete(m.tool_call_id);
+    this.visuals.delete(message.tool_call_id);
     if (out && !out.startsWith('Error:')) {
+      // oxlint-disable-next-line id-denylist -- `data` is a property name fixed by the API, schema or caller
       const surface = JSON.stringify({ title: vis.title, root: vis.root, components: vis.components, data: vis.data });
-      this.o.emit({ type: 'a2ui', ...(ns.length ? { ns, ...this.origin(ns) } : {}), surface });
+      this.options.emit({ type: 'a2ui', ...(ns.length ? { ns, ...this.origin(ns) } : {}), surface });
     }
   }
 }

@@ -1,4 +1,4 @@
-import * as D from '@radix-ui/react-dialog';
+import * as RadixDialog from '@radix-ui/react-dialog';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { PROFILE_LIMITS, type ProviderId, type PublicSettings } from '../../../shared/ipc';
 import { api } from '@/api';
@@ -24,16 +24,39 @@ const PRIMARY = 'h-10 px-5';
 const QUIET = 'h-10 px-3.5';
 
 /** What is connected: each stored key and each usable model. */
-const connections = (s: PublicSettings) => [...Object.keys(s.keys).filter((id) => s.keys[id]), ...s.models.map(formatModelRef)];
+const connections = (publicSettings: PublicSettings) => [
+  ...Object.keys(publicSettings.keys).filter((id) => publicSettings.keys[id]),
+  ...publicSettings.models.map(formatModelRef)
+];
+
+function stepHeading(step: OnboardingStep, user: string): string {
+  if (step === 'hello') {
+    return copy.onboarding.welcome;
+  }
+
+  return step === 'model' ? copy.onboarding.nice(user) : copy.onboarding.ready(user);
+}
+
+function stepBody(step: OnboardingStep, persona: string, hasModel: boolean): string {
+  if (step === 'hello') {
+    return copy.onboarding.intro(persona);
+  }
+
+  if (step === 'model') {
+    return hasModel ? copy.onboarding.haveModel : copy.onboarding.needModel;
+  }
+
+  return hasModel ? copy.onboarding.start : copy.onboarding.lookAround;
+}
 
 /** The first-launch dialog: a name, a model, a first thing to do. Every step can be skipped. */
 export function Onboarding() {
-  const s = settings.value!;
-  const persona = s.profile.personaName;
+  const current = settings.value!;
+  const persona = current.profile.personaName;
   const [step, setStep] = useState<OnboardingStep>('hello');
-  const [name, setName] = useState(s.profile.userName);
+  const [name, setName] = useState(current.profile.userName);
   // With a model already connected (a replay), nothing is preselected: the step is only for adding another.
-  const [provider, setProvider] = useState<ProviderId | null>(s.models.length > 0 || !s.encryptionAvailable ? null : 'anthropic');
+  const [provider, setProvider] = useState<ProviderId | null>(current.models.length > 0 || !current.encryptionAvailable ? null : 'anthropic');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [others, setOthers] = useState(false);
@@ -57,10 +80,10 @@ export function Onboarding() {
     return () => cancelAnimationFrame(raf);
   }, [step, others]);
 
-  const user = s.profile.userName;
-  const hasModel = s.models.length > 0;
-  const featured = s.providers.filter((p) => FEATURED.includes(p.id));
-  const chosen = featured.find((p) => p.id === provider);
+  const user = current.profile.userName;
+  const hasModel = current.models.length > 0;
+  const featured = current.providers.filter((provider) => FEATURED.includes(provider.id));
+  const chosen = featured.find((entry) => entry.id === provider);
   const chosenAuthState = chosen ? providerAuthStates.value[chosen.id] : undefined;
 
   useEffect(() => {
@@ -93,7 +116,7 @@ export function Onboarding() {
 
   const saveName = () =>
     run(async () => {
-      if (name.trim() !== s.profile.userName) {
+      if (name.trim() !== current.profile.userName) {
         settings.value = await api.profile.set({ userName: name });
       }
 
@@ -103,14 +126,14 @@ export function Onboarding() {
   // Onboarding steps aside while the full provider list is up, and moves on only if something was added there.
   const before = useRef(new Set<string>());
   const openOthers = () => {
-    before.current = new Set(connections(s));
+    before.current = new Set(connections(current));
     setError('');
     setOthers(true);
   };
 
   const closeOthers = () => {
     setOthers(false);
-    if (connections(settings.value!).some((c) => !before.current.has(c))) {
+    if (connections(settings.value!).some((connection) => !before.current.has(connection))) {
       setStep('ready');
     }
   };
@@ -142,32 +165,23 @@ export function Onboarding() {
     }
   };
 
-  const heading = step === 'hello' ? copy.onboarding.welcome : step === 'model' ? copy.onboarding.nice(user) : copy.onboarding.ready(user);
-  const body =
-    step === 'hello'
-      ? copy.onboarding.intro(persona)
-      : step === 'model'
-        ? hasModel
-          ? copy.onboarding.haveModel
-          : copy.onboarding.needModel
-        : hasModel
-          ? copy.onboarding.start
-          : copy.onboarding.lookAround;
+  const heading = stepHeading(step, user);
+  const body = stepBody(step, persona, hasModel);
 
   return (
     <>
       <Modal open={others} onOpenChange={(open) => !open && closeOthers()} title={copy.onboarding.providers} description={copy.onboarding.providersHint}>
         <Providers />
       </Modal>
-      <D.Root open={!others} onOpenChange={(open) => !open && void finish()}>
+      <RadixDialog.Root open={!others} onOpenChange={(open) => !open && void finish()}>
         <DialogFrame class="w-[520px]" onInteractOutside={(e) => e.preventDefault()}>
           <form class="flex min-h-0 flex-col overflow-y-auto" onSubmit={submit}>
             <OnboardingArt step={step} name={persona} />
             <div class="px-8 py-6">
-              <D.Title style={{ fontFamily: 'var(--font-brand)' }} class="text-center text-[26px] font-medium leading-tight">
+              <RadixDialog.Title style={{ fontFamily: 'var(--font-brand)' }} class="text-center text-[26px] font-medium leading-tight">
                 {heading}
-              </D.Title>
-              <D.Description class="mx-auto mt-2 max-w-sm text-center text-sm leading-relaxed text-muted-foreground">{body}</D.Description>
+              </RadixDialog.Title>
+              <RadixDialog.Description class="mx-auto mt-2 max-w-sm text-center text-sm leading-relaxed text-muted-foreground">{body}</RadixDialog.Description>
 
               {step === 'hello' && (
                 <label class="mt-5 grid gap-1.5">
@@ -185,21 +199,21 @@ export function Onboarding() {
 
               {step === 'model' && (
                 <>
-                  {!s.encryptionAvailable && <p class="mt-4 text-center text-xs text-danger">{copy.onboarding.noStorage}</p>}
+                  {!current.encryptionAvailable && <p class="mt-4 text-center text-xs text-danger">{copy.onboarding.noStorage}</p>}
                   <div class="mt-5 grid grid-cols-3 gap-2">
-                    {featured.map((p) => (
+                    {featured.map((entry) => (
                       <button
-                        key={p.id}
+                        key={entry.id}
                         type="button"
-                        aria-pressed={p.id === provider}
-                        disabled={busy || !s.encryptionAvailable}
+                        aria-pressed={entry.id === provider}
+                        disabled={busy || !current.encryptionAvailable}
                         class={cn(
                           'press h-12 rounded-lg border text-[13px] font-semibold transition-colors disabled:opacity-40',
-                          p.id === provider ? 'border-primary! bg-primary/[0.07]' : 'bg-card hover:bg-accent'
+                          entry.id === provider ? 'border-primary! bg-primary/[0.07]' : 'bg-card hover:bg-accent'
                         )}
-                        onClick={() => pick(p.id)}
+                        onClick={() => pick(entry.id)}
                       >
-                        {p.label}
+                        {entry.label}
                       </button>
                     ))}
                     <button
@@ -221,15 +235,15 @@ export function Onboarding() {
 
               {step === 'ready' && (
                 <div class="mt-5 grid gap-2">
-                  {SUGGESTIONS[appMode.value].map((x) => (
+                  {SUGGESTIONS[appMode.value].map((suggestion) => (
                     <button
-                      key={x.label}
+                      key={suggestion.label}
                       type="button"
                       class="press grid gap-0.5 rounded-lg border bg-card px-3.5 py-3 text-left hover:bg-accent"
-                      onClick={() => void start(x.text)}
+                      onClick={() => void start(suggestion.text)}
                     >
-                      <span class="text-sm font-semibold">{x.label}</span>
-                      <span class="text-xs text-muted-foreground">{x.hint}</span>
+                      <span class="text-sm font-semibold">{suggestion.label}</span>
+                      <span class="text-xs text-muted-foreground">{suggestion.hint}</span>
                     </button>
                   ))}
                 </div>
@@ -239,8 +253,8 @@ export function Onboarding() {
 
               <div class="mt-6 flex items-center justify-between">
                 <div role="img" aria-label={copy.onboarding.step(STEPS.indexOf(step) + 1, STEPS.length)} class="flex gap-1.5">
-                  {STEPS.map((x) => (
-                    <span key={x} class={cn('h-1.5 rounded-full', x === step ? 'w-5 bg-primary' : 'w-1.5 bg-foreground/15')} />
+                  {STEPS.map((onboardingStep) => (
+                    <span key={onboardingStep} class={cn('h-1.5 rounded-full', onboardingStep === step ? 'w-5 bg-primary' : 'w-1.5 bg-foreground/15')} />
                   ))}
                 </div>
                 <div class="flex gap-1">
@@ -288,7 +302,7 @@ export function Onboarding() {
             </div>
           </form>
         </DialogFrame>
-      </D.Root>
+      </RadixDialog.Root>
     </>
   );
 }

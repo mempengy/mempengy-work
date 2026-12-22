@@ -24,11 +24,11 @@ export function modelInfo(id: string, contextWindow: number): ModelInfo {
   return { provider, name: model.slice(model.lastIndexOf('/') + 1), contextWindow };
 }
 
-export const profileById = (id: string): ModelProfile | undefined => [...PROFILES, base].find((p) => p.id === id);
+export const profileById = (id: string): ModelProfile | undefined => [...PROFILES, base].find((profile) => profile.id === id);
 
 /** `added` are the profiles of `contrib/` features. They are asked before the name-based ones, but after `local`. */
 export function profileFor(model: ModelInfo, added: readonly ModelProfile[] = []): ModelProfile {
   const [first, ...named] = PROFILES;
 
-  return [first, ...added, ...named].find((p) => p.appliesTo(model)) ?? base;
+  return [first, ...added, ...named].find((profile) => profile.appliesTo(model)) ?? base;
 }

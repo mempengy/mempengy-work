@@ -11,17 +11,17 @@ import { formatModelRef } from '../shared/model-ref';
 type Call = Omit<typeof tokenUsage.$inferInsert, 'id' | 'at'>;
 
 const MAX_DAYS = 366;
-const two = (n: number) => String(n).padStart(2, '0');
-const dayOf = (d: Date) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+const two = (value: number) => String(value).padStart(2, '0');
+const dayOf = (date: Date) => `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
 const none = (): TokenTotals => ({ input: 0, cached: 0, output: 0, calls: 0, unreported: 0 });
 
-function add(t: TokenTotals, row: typeof tokenUsage.$inferSelect) {
-  t.input += Math.max(0, row.input - row.cacheRead);
-  t.cached += row.cacheRead;
-  t.output += row.output;
-  t.calls++;
+function add(totals: TokenTotals, row: typeof tokenUsage.$inferSelect) {
+  totals.input += Math.max(0, row.input - row.cacheRead);
+  totals.cached += row.cacheRead;
+  totals.output += row.output;
+  totals.calls++;
   if (!row.reported) {
-    t.unreported++;
+    totals.unreported++;
   }
 }
 
@@ -53,7 +53,7 @@ export class UsageStore {
       .where(and(inArray(tokenUsage.threadId, threadIds), gte(tokenUsage.at, since)))
       .all();
 
-    return rows.reduce((n, r) => n + r.input + r.output, 0);
+    return rows.reduce((total, row) => total + row.input + row.output, 0);
   }
 
   prune(now = new Date()) {
@@ -87,15 +87,29 @@ export class UsageStore {
       add(model, row);
     }
 
-    const total = (t: TokenTotals) => t.input + t.cached + t.output;
+    const total = (totals: TokenTotals) => totals.input + totals.cached + totals.output;
 
-    return { days: [...byDay].map(([day, t]) => ({ day, ...t })), models: [...byModel.values()].sort((a, b) => total(b) - total(a)) };
+    return { days: [...byDay].map(([day, totals]) => ({ day, ...totals })), models: [...byModel.values()].sort((left, right) => total(right) - total(left)) };
   }
 
   /** A callback that records each call of one model. It never throws: a lost count must not break a reply. */
   recorder(provider: string, model: string): BaseCallbackHandler {
     return new UsageRecorder(this, provider, model);
   }
+}
+
+/** The token counts of a model call, zero where the provider did not say. */
+function tokensOf(output: LLMResult) {
+  const generation = output.generations[0]?.[0] as { message?: { usage_metadata?: UsageMetadata } } | undefined;
+  const usage = generation?.message?.usage_metadata;
+
+  return {
+    input: usage?.input_tokens ?? 0,
+    output: usage?.output_tokens ?? 0,
+    cacheRead: usage?.input_token_details?.cache_read ?? 0,
+    cacheWrite: usage?.input_token_details?.cache_creation ?? 0,
+    reported: !!usage && usage.input_tokens + usage.output_tokens > 0
+  };
 }
 
 class UsageRecorder extends BaseCallbackHandler {
@@ -133,18 +147,7 @@ class UsageRecorder extends BaseCallbackHandler {
     const threadId = this.threads.get(runId) ?? null;
     this.threads.delete(runId);
     try {
-      const generation = output.generations[0]?.[0] as { message?: { usage_metadata?: UsageMetadata } } | undefined;
-      const usage = generation?.message?.usage_metadata;
-      this.store.record({
-        threadId,
-        provider: this.provider,
-        model: this.model,
-        input: usage?.input_tokens ?? 0,
-        output: usage?.output_tokens ?? 0,
-        cacheRead: usage?.input_token_details?.cache_read ?? 0,
-        cacheWrite: usage?.input_token_details?.cache_creation ?? 0,
-        reported: !!usage && usage.input_tokens + usage.output_tokens > 0
-      });
+      this.store.record({ threadId, provider: this.provider, model: this.model, ...tokensOf(output) });
     } catch (err) {
       console.warn('[usage] Could not record a model call:', err);
     }

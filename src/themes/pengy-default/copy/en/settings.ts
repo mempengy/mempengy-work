@@ -3,6 +3,7 @@ import { plural } from './plural';
 
 export default {
   tabs: {
+    // oxlint-disable-next-line id-denylist -- theme copy key
     data: {
       label: 'Data',
       blurb: (name: string | number | null | undefined) => `What ${name} keeps on this Mac, and how to start fresh.`
@@ -113,15 +114,15 @@ export default {
     updateTo: (version?: string) => `Update to v${version ?? 'latest'}`,
     browse: 'Browse plugins',
     unused: `Not used by ${theme.brand.shortName} yet`,
-    skillTotal: (n: number) => plural(n, 'skill'),
+    skillTotal: (count: number) => plural(count, 'skill'),
     fetching: 'Fetching the plugin so you can see what is in it…',
-    connectorTotal: (n: number) => plural(n, 'connector'),
+    connectorTotal: (count: number) => plural(count, 'connector'),
     noneInstalledDetail: 'Plugins bundle reusable skills and connectors you can turn on or off together.',
-    orphaned: (n: number) => `You have ${n} installed plugin${n === 1 ? '' : 's'}; their marketplace was removed.`,
+    orphaned: (count: number) => `You have ${count} installed plugin${count === 1 ? '' : 's'}; their marketplace was removed.`,
     offNote: (name: string | number | null | undefined) =>
       `A plugin that is off keeps its files but gives ${name} no skills or connectors. Changes apply from your next message.`,
-    programsWarning: (n: number) =>
-      `This plugin starts ${n === 1 ? 'a program' : `${n} programs`} on your Mac when it is on, with your permissions. Only install plugins from people you trust. Tools it adds still ask before they run.`
+    programsWarning: (count: number) =>
+      `This plugin starts ${count === 1 ? 'a program' : `${count} programs`} on your Mac when it is on, with your permissions. Only install plugins from people you trust. Tools it adds still ask before they run.`
   },
   dialog: {
     title: 'Settings',
@@ -234,7 +235,7 @@ export default {
       needsSignIn: 'Sign-in needed',
       failed: 'Could not connect',
       waiting: 'Waiting for you to sign in in your browser…',
-      connected: (n: number, label?: string) => `Connected · ${n} tool${n === 1 ? '' : 's'}${label ? ` · ${label}` : ''}`
+      connected: (count: number, label?: string) => `Connected · ${count} tool${count === 1 ? '' : 's'}${label ? ` · ${label}` : ''}`
     },
     empty: 'No connectors yet',
     fromPlugin: (plugin: string | number | null | undefined) => `Plugin: ${plugin}`,
@@ -251,6 +252,7 @@ export default {
     emptyDetail: (name: string | number | null | undefined) =>
       `Connectors give ${name} new tools, like search, databases or other apps. Each one asks before it runs.`
   },
+  // oxlint-disable-next-line id-denylist -- theme copy key
   data: {
     clear: {
       stays: 'Stays',
@@ -288,8 +290,8 @@ export default {
         `${file}, made ${date} with ${theme.brand.persona} ${app}.`,
       summary: (fresh: number, name: string) =>
         `${fresh > 0 ? `${plural(fresh, 'chat')} will be added.` : 'Everything in this file is already here, so nothing will be added.'} Nothing you have now is deleted or changed. ${name} restarts when it finishes.`,
-      chats: (n: number) => plural(n, 'chat'),
-      memoryNotes: (n: number) => plural(n, 'memory note')
+      chats: (count: number) => plural(count, 'chat'),
+      memoryNotes: (count: number) => plural(count, 'memory note')
     },
     backup: {
       export: 'Export…',
@@ -311,7 +313,7 @@ export default {
       exporting: 'Exporting your data…',
       underMinute: 'Less than a minute left',
       finishing: 'Packing and checking the file',
-      minutes: (n: number) => `About ${n} min left`,
+      minutes: (minutes: number) => `About ${minutes} min left`,
       bytes: (done: string | number | null | undefined, total: string | number | null | undefined) => `${done} of ${total}`,
       counted: (done: string | number | null | undefined, total: string | number | null | undefined) => `: ${done} of ${total}`
     },
@@ -426,7 +428,7 @@ export default {
     nameExample: 'Name, e.g. Work gateway',
     orVisit: 'Or visit ',
     keyHint: (hint: string | number | null | undefined) => `API key (${hint})`,
-    models: (n: number) => plural(n, 'model'),
+    models: (count: number) => plural(count, 'model'),
     expired: 'Sign-in expired · Reconnect required',
     waiting: 'Waiting for approval in your browser…',
     openBrowser: 'Open browser',
@@ -499,7 +501,7 @@ export default {
     byModel: 'By model',
     notReported: 'not reported',
     perDay: 'Tokens per day',
-    days: (r: string | number | null | undefined) => `${r} days`,
+    days: (retentionDays: string | number | null | undefined) => `${retentionDays} days`,
     daily: 'Daily numbers',
     totalFor: (days: string | number | null | undefined) => `tokens in the last ${days} days`,
     empty: 'No token usage in this range. Counting starts with your next message.',

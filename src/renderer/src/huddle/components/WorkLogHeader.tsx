@@ -33,15 +33,21 @@ export function WorkLogHeader({
         <div class="truncate text-xs text-muted-foreground">{line}</div>
       </div>
       <span class="ml-auto flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
-        {state === 'working' ? (
-          <Loader2 size={12} class="animate-spin text-primary" />
-        ) : state === 'blocked' ? (
-          <X size={12} class="text-destructive" />
-        ) : (
-          <Check size={12} class={state === 'done' ? 'text-success' : 'text-muted-foreground/60'} />
-        )}
+        <StateIcon state={state} />
         {STATE_LABEL[state]}
       </span>
     </div>
   );
+}
+
+function StateIcon({ state }: { state: WorkLogState }) {
+  if (state === 'working') {
+    return <Loader2 size={12} class="animate-spin text-primary" />;
+  }
+
+  if (state === 'blocked') {
+    return <X size={12} class="text-destructive" />;
+  }
+
+  return <Check size={12} class={state === 'done' ? 'text-success' : 'text-muted-foreground/60'} />;
 }

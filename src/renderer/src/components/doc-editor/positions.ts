@@ -34,20 +34,20 @@ export function findSpots(root: HTMLElement | null, ids: Iterable<string>): Spot
       continue;
     }
 
-    const r = el.getBoundingClientRect();
+    const rect = el.getBoundingClientRect();
     out.push({
       id,
-      top: Math.round(r.top - base.top),
-      left: Math.round(r.left - base.left),
-      width: Math.round(r.width),
-      height: Math.round(r.height),
+      top: Math.round(rect.top - base.top),
+      left: Math.round(rect.left - base.left),
+      width: Math.round(rect.width),
+      height: Math.round(rect.height),
       first: true
     });
   }
 
-  out.sort((a, b) => a.top - b.top);
+  out.sort((first, second) => first.top - second.top);
 
-  return out.map((s, i) => ({ ...s, first: i === 0 || s.top - (out[i - 1].top + out[i - 1].height) > 8 }));
+  return out.map((spot, i) => ({ ...spot, first: i === 0 || spot.top - (out[i - 1].top + out[i - 1].height) > 8 }));
 }
 
 /**
@@ -63,18 +63,18 @@ export function findMarks(root: HTMLElement | null): Mark[] {
   const base = root.getBoundingClientRect();
   const out: Mark[] = [];
   for (const el of root.querySelectorAll<HTMLElement>('.bn-inline-content')) {
-    const m = (el.textContent ?? '').trim().match(only);
-    if (!m) {
+    const match = (el.textContent ?? '').trim().match(only);
+    if (!match) {
       continue;
     }
 
-    const r = el.getBoundingClientRect();
+    const rect = el.getBoundingClientRect();
     out.push({
-      top: Math.round(r.top - base.top),
-      left: Math.round(r.left - base.left),
-      width: Math.round(el.closest('.bn-block-content')?.getBoundingClientRect().width ?? r.width),
-      height: Math.max(28, Math.round(r.height)),
-      intent: m[1] || copy.editor.doc.toBeWritten
+      top: Math.round(rect.top - base.top),
+      left: Math.round(rect.left - base.left),
+      width: Math.round(el.closest('.bn-block-content')?.getBoundingClientRect().width ?? rect.width),
+      height: Math.max(28, Math.round(rect.height)),
+      intent: match[1] || copy.editor.doc.toBeWritten
     });
   }
 
@@ -107,7 +107,7 @@ export function findByline(root: HTMLElement | null): { top: number; left: numbe
 
   const base = root.getBoundingClientRect();
   const box = title.getBoundingClientRect();
-  const r = text.getBoundingClientRect();
+  const rect = text.getBoundingClientRect();
 
-  return { top: Math.round(box.bottom - base.top) + 2, left: Math.round(r.left - base.left), width: Math.round(r.width) };
+  return { top: Math.round(box.bottom - base.top) + 2, left: Math.round(rect.left - base.left), width: Math.round(rect.width) };
 }

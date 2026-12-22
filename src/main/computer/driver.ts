@@ -36,6 +36,7 @@ export interface DriverResult {
   /** How sure the driver is that an action took hold: 0 confirmed, 1 partial, 2 unverifiable, 3 probably nothing, 4 refused. */
   effect?: number;
   images: { mimeType: string; base64: string }[];
+  // oxlint-disable-next-line id-denylist -- a property of DriverResult, read outside this file
   data: Record<string, unknown>;
 }
 
@@ -81,48 +82,56 @@ export function cuaDriver(): ComputerDriver {
     })());
 
   const call = async (name: string, args: Record<string, unknown>): Promise<DriverResult> => {
-    const r = await (await load()).callTool(name, JSON.stringify(args));
+    const driver = await load();
+    const result = await driver.callTool(name, JSON.stringify(args));
 
     return {
-      isError: r.isError,
-      errorCode: r.errorCode,
-      effect: r.action?.effect,
-      images: r.images.map((i: { mimeType: string; dataBase64: string }) => ({ mimeType: i.mimeType, base64: i.dataBase64 })),
-      data: r.structuredJson ? JSON.parse(r.structuredJson) : {}
+      isError: result.isError,
+      errorCode: result.errorCode,
+      effect: result.action?.effect,
+      images: result.images.map((i: { mimeType: string; dataBase64: string }) => ({ mimeType: i.mimeType, base64: i.dataBase64 })),
+      // oxlint-disable-next-line id-denylist -- a property of DriverResult
+      data: result.structuredJson ? JSON.parse(result.structuredJson) : {}
     };
   };
 
   const read = async (name: string) => {
-    const r = await call(name, {});
-    if (r.isError) {
-      throw new Error(`The computer could not be read (${r.errorCode ?? 'unknown error'}).`);
+    const result = await call(name, {});
+    if (result.isError) {
+      throw new Error(`The computer could not be read (${result.errorCode ?? 'unknown error'}).`);
     }
 
-    return r.data;
+    return result.data;
   };
 
   return {
     call,
-    apps: async () =>
-      (((await read('list_apps')).apps ?? []) as RawApp[]).map((a: RawApp) => ({
-        pid: a.pid,
-        name: a.name,
-        bundleId: a.bundle_id ?? '',
-        running: !!a.running
-      })),
-    windows: async () =>
-      (((await read('list_windows')).windows ?? []) as RawWindow[]).map((w: RawWindow) => ({
-        windowId: w.window_id,
-        pid: w.pid,
-        appName: w.app_name,
-        title: w.title ?? '',
-        layer: w.layer,
-        onScreen: !!w.is_on_screen,
-        z: w.z_index ?? 0,
-        x: w.bounds?.x ?? 0,
-        y: w.bounds?.y ?? 0,
-        width: w.bounds?.width ?? 0,
-        height: w.bounds?.height ?? 0
-      }))
+    apps: async () => {
+      const listed = await read('list_apps');
+
+      return ((listed.apps ?? []) as RawApp[]).map((app: RawApp) => ({
+        pid: app.pid,
+        name: app.name,
+        bundleId: app.bundle_id ?? '',
+        running: !!app.running
+      }));
+    },
+    windows: async () => {
+      const listed = await read('list_windows');
+
+      return ((listed.windows ?? []) as RawWindow[]).map((window: RawWindow) => ({
+        windowId: window.window_id,
+        pid: window.pid,
+        appName: window.app_name,
+        title: window.title ?? '',
+        layer: window.layer,
+        onScreen: !!window.is_on_screen,
+        z: window.z_index ?? 0,
+        x: window.bounds?.x ?? 0,
+        y: window.bounds?.y ?? 0,
+        width: window.bounds?.width ?? 0,
+        height: window.bounds?.height ?? 0
+      }));
+    }
   };
 }

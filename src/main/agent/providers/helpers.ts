@@ -9,20 +9,20 @@ import { formatModelRef } from '../../../shared/model-ref';
 const VALID_MODALITIES = new Set<Modality>(['text', 'image', 'audio', 'video', 'pdf']);
 
 /** Performs a GET request returning JSON, wrapping network and HTTP errors as ProviderError. */
-export async function fetchJson(url: string, headers: Record<string, string> = {}, f: typeof fetch = fetch, timeoutMs = 10_000): Promise<unknown> {
-  let r: Response;
+export async function fetchJson(url: string, headers: Record<string, string> = {}, fetchFn: typeof fetch = fetch, timeoutMs = 10_000): Promise<unknown> {
+  let response: Response;
   try {
-    r = await f(url, { headers, signal: AbortSignal.timeout(timeoutMs) });
+    response = await fetchFn(url, { headers, signal: AbortSignal.timeout(timeoutMs) });
   } catch {
     throw new ProviderError(copy.system.providers.unreachable(new URL(url).host));
   }
 
-  if (!r.ok) {
-    throw new ProviderError(copy.system.auth.answered(new URL(url).host, r.status), r.status);
+  if (!response.ok) {
+    throw new ProviderError(copy.system.auth.answered(new URL(url).host, response.status), response.status);
   }
 
   try {
-    return await r.json();
+    return await response.json();
   } catch {
     throw new ProviderError(copy.system.providers.unreadable(new URL(url).host));
   }
@@ -31,14 +31,14 @@ export async function fetchJson(url: string, headers: Record<string, string> = {
 /** Wraps fetch so every response's headers are observed without disturbing the response body/stream. */
 export function createHeaderCapturingFetch(baseFetch: typeof fetch, onHeaders: (headers: Headers) => void): typeof fetch {
   return async (input, init) => {
-    const res = await baseFetch(input, init);
+    const response = await baseFetch(input, init);
     try {
-      onHeaders(res.headers);
+      onHeaders(response.headers);
     } catch {
       /* header parsing must never break a model request */
     }
 
-    return res;
+    return response;
   };
 }
 
@@ -48,7 +48,7 @@ export function sortVariants(variants: unknown): string[] | undefined {
     return undefined;
   }
 
-  return variants.map(String).sort((a, b) => effortRank(a) - effortRank(b) || a.localeCompare(b));
+  return variants.map(String).sort((first, second) => effortRank(first) - effortRank(second) || first.localeCompare(second));
 }
 
 interface ReportedModel {
@@ -71,28 +71,34 @@ function toModalities(raw: unknown): Modality[] | undefined {
   }
 
   const list = raw
-    .map((x) => String(x).toLowerCase())
+    .map((value) => String(value).toLowerCase())
     // Some gateways list file types ("image/png", "video/mp4") instead of the plain kind.
-    .map((x) => (x === 'file' || x === 'application/pdf' ? 'pdf' : x.replace(/^(image|audio|video)\/.*/, '$1')))
-    .filter((x): x is Modality => VALID_MODALITIES.has(x as Modality));
+    .map((value) => (value === 'file' || value === 'application/pdf' ? 'pdf' : value.replace(/^(image|audio|video)\/.*/, '$1')))
+    .filter((value): value is Modality => VALID_MODALITIES.has(value as Modality));
 
   return list.length ? [...new Set(list)] : undefined;
 }
 
-/** Extracts modalities and vision flag from the various shapes model list endpoints use. */
-export function parseModelModalities(m: ReportedModel): { modalities?: ModelModalities; vision?: boolean } {
-  const rawIn = m.architecture?.input_modalities ?? m.input_modalities ?? m.modalities?.input ?? m.capabilities?.input_modalities;
-  const rawOut = m.architecture?.output_modalities ?? m.output_modalities ?? m.modalities?.output;
+function reportedModalities(model: ReportedModel): ModelModalities | undefined {
+  const rawIn = model.architecture?.input_modalities ?? model.input_modalities ?? model.modalities?.input ?? model.capabilities?.input_modalities;
   const input = toModalities(rawIn);
-  const output = toModalities(rawOut);
-  if (input) {
-    return {
-      modalities: output ? { input, output } : { input },
-      vision: input.includes('image')
-    };
+  if (!input) {
+    return undefined;
   }
 
-  const flag = m.capabilities?.vision ?? m.capabilities?.input?.image;
+  const output = toModalities(model.architecture?.output_modalities ?? model.output_modalities ?? model.modalities?.output);
+
+  return output ? { input, output } : { input };
+}
+
+/** Extracts modalities and vision flag from the various shapes model list endpoints use. */
+export function parseModelModalities(model: ReportedModel): { modalities?: ModelModalities; vision?: boolean } {
+  const modalities = reportedModalities(model);
+  if (modalities) {
+    return { modalities, vision: modalities.input.includes('image') };
+  }
+
+  const flag = model.capabilities?.vision ?? model.capabilities?.input?.image;
   if (typeof flag === 'boolean') {
     return {
       modalities: { input: flag ? ['text', 'image'] : ['text'] },
@@ -104,11 +110,18 @@ export function parseModelModalities(m: ReportedModel): { modalities?: ModelModa
 }
 
 /** Extracts context window size in tokens when reported by an endpoint. */
-export function parseContextWindow(m: ReportedModel): number | undefined {
-  const candidates = [m.context_length, m.top_provider?.context_length, m.context_window, m.max_context_length, m.max_input_tokens, m.limit?.context];
-  for (const n of candidates) {
-    if (typeof n === 'number' && Number.isFinite(n) && n > 0) {
-      return Math.round(n);
+export function parseContextWindow(model: ReportedModel): number | undefined {
+  const candidates = [
+    model.context_length,
+    model.top_provider?.context_length,
+    model.context_window,
+    model.max_context_length,
+    model.max_input_tokens,
+    model.limit?.context
+  ];
+  for (const candidate of candidates) {
+    if (typeof candidate === 'number' && Number.isFinite(candidate) && candidate > 0) {
+      return Math.round(candidate);
     }
   }
 
@@ -119,14 +132,16 @@ type OpenAIModelRow = ReportedModel & { id?: unknown; capabilities?: { reasoning
 
 /** Parses an OpenAI-shaped model list ({ data: [...] } or a bare array). */
 export function parseOpenAIModels(json: unknown): ProviderModelEntry[] {
-  const data = (json as { data?: unknown } | null)?.data;
-  const rows = (Array.isArray(data) ? data : Array.isArray(json) ? json : []) as OpenAIModelRow[];
+  // oxlint-disable-next-line id-denylist -- `data` is a property name fixed by the API, schema or caller
+  const envelope = (json as { data?: unknown } | null)?.data;
+  const list = Array.isArray(envelope) ? envelope : json;
+  const rows = (Array.isArray(list) ? list : []) as OpenAIModelRow[];
 
-  return rows.map((m) => {
-    const id = String(m.id ?? '');
-    const variants = sortVariants(((m.capabilities ?? {}).reasoning ?? {}).effort);
-    const { modalities, vision } = parseModelModalities(m);
-    const contextWindow = parseContextWindow(m);
+  return rows.map((model) => {
+    const id = String(model.id ?? '');
+    const variants = sortVariants(((model.capabilities ?? {}).reasoning ?? {}).effort);
+    const { modalities, vision } = parseModelModalities(model);
+    const contextWindow = parseContextWindow(model);
 
     return {
       id,
@@ -138,41 +153,41 @@ export function parseOpenAIModels(json: unknown): ProviderModelEntry[] {
   });
 }
 
+/** The first entry for a model, filled in with what a later one knows that it does not. */
+function mergeEntry(kept: ProviderModelEntry, extra: ProviderModelEntry): ProviderModelEntry {
+  return {
+    ...kept,
+    ...(!kept.variants?.length && extra.variants?.length ? { variants: extra.variants } : {}),
+    ...(!kept.modalities && extra.modalities ? { modalities: extra.modalities } : {}),
+    ...(kept.vision === undefined && extra.vision !== undefined ? { vision: extra.vision } : {}),
+    ...(kept.contextWindow === undefined && extra.contextWindow !== undefined ? { contextWindow: extra.contextWindow } : {})
+  };
+}
+
+/** Only the fields that hold something. */
+function withoutEmptyFields(entry: ProviderModelEntry): ProviderModelEntry {
+  return {
+    id: entry.id,
+    ...(entry.variants?.length ? { variants: entry.variants } : {}),
+    ...(entry.modalities ? { modalities: entry.modalities } : {}),
+    ...(entry.vision !== undefined ? { vision: entry.vision } : {}),
+    ...(entry.contextWindow !== undefined ? { contextWindow: entry.contextWindow } : {})
+  };
+}
+
 /** Deduplicates by id (merging richer metadata from duplicates) and sorts alphabetically. */
 export function dedupeModels(entries: ProviderModelEntry[]): ProviderModelEntry[] {
   const byId = new Map<string, ProviderModelEntry>();
-  for (const e of entries) {
-    if (!e.id) {
+  for (const entry of entries) {
+    if (!entry.id) {
       continue;
     }
 
-    const kept = byId.get(e.id);
-    byId.set(
-      e.id,
-      kept
-        ? {
-            ...kept,
-            ...(kept.variants?.length ? {} : e.variants?.length ? { variants: e.variants } : {}),
-            ...(kept.modalities ? {} : e.modalities ? { modalities: e.modalities } : {}),
-            ...(kept.vision === undefined && e.vision !== undefined ? { vision: e.vision } : {}),
-            ...(kept.contextWindow === undefined && e.contextWindow !== undefined ? { contextWindow: e.contextWindow } : {})
-          }
-        : e
-    );
+    const kept = byId.get(entry.id);
+    byId.set(entry.id, kept ? mergeEntry(kept, entry) : entry);
   }
 
-  const out: ProviderModelEntry[] = [];
-  for (const e of byId.values()) {
-    out.push({
-      id: e.id,
-      ...(e.variants?.length ? { variants: e.variants } : {}),
-      ...(e.modalities ? { modalities: e.modalities } : {}),
-      ...(e.vision !== undefined ? { vision: e.vision } : {}),
-      ...(e.contextWindow !== undefined ? { contextWindow: e.contextWindow } : {})
-    });
-  }
-
-  return out.sort((a, b) => a.id.localeCompare(b.id));
+  return [...byId.values()].map(withoutEmptyFields).sort((first, second) => first.id.localeCompare(second.id));
 }
 
 /** Default modality check: uses reported modalities/vision first, falling back to name heuristics for images. */
@@ -211,6 +226,20 @@ export function clampPercent(value: number): number {
   return Math.max(0, Math.min(100, Math.round(value * 10) / 10));
 }
 
+/** Milliseconds in a day, hour, minute, second and millisecond: the order of the groups in `DURATION`. */
+const UNIT_MS = [86_400_000, 3_600_000, 60_000, 1_000, 1];
+const DURATION = /^(?:(\d+(?:\.\d+)?)d)?(?:(\d+(?:\.\d+)?)h)?(?:(\d+(?:\.\d+)?)m(?!s))?(?:(\d+(?:\.\d+)?)s)?(?:(\d+(?:\.\d+)?)ms)?$/i;
+
+/** A duration such as OpenAI's "6m0s", "1h2m3s" or "500ms", or nothing when the text is not one. */
+function parseDuration(text: string): number | undefined {
+  const parts = DURATION.exec(text)?.slice(1);
+  if (!parts?.some(Boolean)) {
+    return undefined;
+  }
+
+  return parts.reduce((total, part, i) => total + parseFloat(part ?? '0') * UNIT_MS[i], 0);
+}
+
 /** Parses an RFC 3339 timestamp, epoch seconds/ms, or duration string (e.g. "6m0s", "2h15m", "500ms") into epoch ms. */
 export function parseResetTime(raw: unknown, now = Date.now()): number | undefined {
   if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) {
@@ -221,25 +250,17 @@ export function parseResetTime(raw: unknown, now = Date.now()): number | undefin
     return undefined;
   }
 
-  const s = raw.trim();
-  if (!s) {
+  const trimmed = raw.trim();
+  if (!trimmed) {
     return undefined;
   }
 
-  // Duration format (e.g. OpenAI "6m0s", "1h2m3s", "500ms")
-  const dur = /^(?:(\d+(?:\.\d+)?)d)?(?:(\d+(?:\.\d+)?)h)?(?:(\d+(?:\.\d+)?)m(?!s))?(?:(\d+(?:\.\d+)?)s)?(?:(\d+(?:\.\d+)?)ms)?$/i.exec(s);
-  if (dur && (dur[1] || dur[2] || dur[3] || dur[4] || dur[5])) {
-    const ms =
-      parseFloat(dur[1] ?? '0') * 86_400_000 +
-      parseFloat(dur[2] ?? '0') * 3_600_000 +
-      parseFloat(dur[3] ?? '0') * 60_000 +
-      parseFloat(dur[4] ?? '0') * 1_000 +
-      parseFloat(dur[5] ?? '0');
-
+  const ms = parseDuration(trimmed);
+  if (ms !== undefined) {
     return ms > 0 ? Math.round(now + ms) : undefined;
   }
 
-  const parsed = Date.parse(s);
+  const parsed = Date.parse(trimmed);
 
   return Number.isFinite(parsed) ? parsed : undefined;
 }

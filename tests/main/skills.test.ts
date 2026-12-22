@@ -9,18 +9,18 @@ import { ChatGenerationChunk } from '@langchain/core/outputs';
 import { AgentService } from '../../src/main/agent/service';
 import { SkillStore } from '../../src/main/skills';
 
-const temp = () => mkdtempSync(join(tmpdir(), 'pengy-skills-'));
+const makeTempDir = () => mkdtempSync(join(tmpdir(), 'pengy-skills-'));
 const skill = (dir: string, name: string) => {
   mkdirSync(join(dir, name), { recursive: true });
   writeFileSync(join(dir, name, 'SKILL.md'), `---\nname: ${name}\ndescription: Steps for ${name}\n---\n\nDo it.\n`);
 };
 
 function setup() {
-  const [user, a, b] = [temp(), temp(), temp()];
+  const [user, firstDir, secondDir] = [makeTempDir(), makeTempDir(), makeTempDir()];
   skill(user, 'mine');
-  skill(join(a, '.pengy/skills'), 'only-a');
-  skill(join(b, '.pengy/skills'), 'only-b');
-  const open = { folder: a as string | null };
+  skill(join(firstDir, '.pengy/skills'), 'only-a');
+  skill(join(secondDir, '.pengy/skills'), 'only-b');
+  const open = { folder: firstDir as string | null };
   const store = new SkillStore(
     user,
     () => open.folder,
@@ -28,21 +28,21 @@ function setup() {
     () => {}
   );
 
-  return { store, open, a, b };
+  return { store, open, a: firstDir, b: secondDir };
 }
 
 test("skills are listed for the folder asked about, and for the open project's when none is given", () => {
   const { store, a, b } = setup();
   assert.deepEqual(
-    store.list().map((s) => s.name),
+    store.list().map((skillEntry) => skillEntry.name),
     ['only-a', 'mine']
   );
   assert.deepEqual(
-    store.list(b).map((s) => s.name),
+    store.list(b).map((skillEntry) => skillEntry.name),
     ['only-b', 'mine']
   );
   assert.deepEqual(
-    store.list(null).map((s) => s.name),
+    store.list(null).map((skillEntry) => skillEntry.name),
     ['mine']
   );
   assert.deepEqual(store.sources(a), ['/skills/user/mine/', '/.pengy/skills/only-a/']);
@@ -73,7 +73,7 @@ test("a run has the skills of its own chat's folder, whichever project is open",
 
   const svc = new AgentService({
     resolveModel: () => new Spy({}) as never,
-    personal: { instructions: () => '', skillSources: (w) => store.sources(w), userSkillsDir: store.userDir }
+    personal: { instructions: () => '', skillSources: (workspacePath) => store.sources(workspacePath), userSkillsDir: store.userDir }
   });
   const send = (threadId: string, workspace: string) => svc.send({ threadId, workspace, model: 'x', permission: 'auto' }, 'hi', () => {});
   await send('B', b); // while A is the open project

@@ -20,12 +20,12 @@ export async function downloadArtifact() {
   }
 
   await flushEditors();
-  const a = await api.artifacts.get(id, currentDoc.value ?? undefined);
-  if (!a) {
+  const artifact = await api.artifacts.get(id, currentDoc.value ?? undefined);
+  if (!artifact) {
     return;
   }
 
-  save(new Blob([a.markdown], { type: 'text/markdown' }), `${a.title.replace(/[^\w .-]+/g, '').trim() || 'document'}.md`);
+  save(new Blob([artifact.markdown], { type: 'text/markdown' }), `${artifact.title.replace(/[^\w .-]+/g, '').trim() || 'document'}.md`);
 }
 
 /** Download the active flow artifact as a .json file. */
@@ -36,10 +36,10 @@ export async function downloadFlow(docId: number) {
   }
 
   await flushEditors();
-  const a = await api.artifacts.get(id, docId);
-  if (!a) {
+  const artifact = await api.artifacts.get(id, docId);
+  if (!artifact) {
     return;
   }
 
-  save(new Blob([a.markdown], { type: 'application/json' }), `${a.title.replace(/[^\w .-]+/g, '').trim() || 'flow'}.json`);
+  save(new Blob([artifact.markdown], { type: 'application/json' }), `${artifact.title.replace(/[^\w .-]+/g, '').trim() || 'flow'}.json`);
 }

@@ -36,9 +36,9 @@ export interface FeatureManifest {
 }
 
 /** Joins tables that must not share a name: a second definition would silently replace the first, so it throws instead. */
-export function mergeUnique<T>(what: string, ...tables: Record<string, T>[]): Record<string, T> {
-  const out: Record<string, T> = {};
-  for (const [name, value] of tables.flatMap((t) => Object.entries(t))) {
+export function mergeUnique<Entry>(what: string, ...tables: Record<string, Entry>[]): Record<string, Entry> {
+  const out: Record<string, Entry> = {};
+  for (const [name, value] of tables.flatMap((table) => Object.entries(table))) {
     if (Object.hasOwn(out, name)) {
       throw new Error(`${what} "${name}" is defined twice.`);
     }

@@ -1,24 +1,24 @@
 export default {
   greetings: {
     work: [
-      (n?: string) => (n ? `Ready when you are, ${n}` : 'Ready when you are'),
-      (n?: string) => (n ? `What’s on your mind, ${n}?` : 'What’s on your mind?'),
-      (n?: string) => (n ? `Where should we start, ${n}?` : 'Where should we start?'),
-      (n?: string) => (n ? `What are we tackling today, ${n}?` : 'What are we tackling today?'),
-      (n?: string) => (n ? `Let’s make something good, ${n}` : 'Let’s make something good'),
-      (n?: string) => (n ? `What shall we figure out, ${n}?` : 'What shall we figure out?'),
-      (n?: string) => (n ? `Fresh canvas, ${n}` : 'Fresh canvas, fresh start'),
-      (n?: string) => (n ? `Let’s break the ice, ${n}` : 'Let’s break the ice')
+      (name?: string) => (name ? `Ready when you are, ${name}` : 'Ready when you are'),
+      (name?: string) => (name ? `What’s on your mind, ${name}?` : 'What’s on your mind?'),
+      (name?: string) => (name ? `Where should we start, ${name}?` : 'Where should we start?'),
+      (name?: string) => (name ? `What are we tackling today, ${name}?` : 'What are we tackling today?'),
+      (name?: string) => (name ? `Let’s make something good, ${name}` : 'Let’s make something good'),
+      (name?: string) => (name ? `What shall we figure out, ${name}?` : 'What shall we figure out?'),
+      (name?: string) => (name ? `Fresh canvas, ${name}` : 'Fresh canvas, fresh start'),
+      (name?: string) => (name ? `Let’s break the ice, ${name}` : 'Let’s break the ice')
     ],
     code: [
-      (n?: string) => (n ? `Ready when you are, ${n}` : 'Ready when you are'),
-      (n?: string) => (n ? `Ready to dive in, ${n}?` : 'Ready to dive in?'),
-      (n?: string) => (n ? `What are we shipping today, ${n}?` : 'What are we shipping today?'),
-      (n?: string) => (n ? `Let’s build something, ${n}` : 'Let’s build something'),
-      (n?: string) => (n ? `What’s next in the codebase, ${n}?` : 'What’s next in the codebase?'),
-      (n?: string) => (n ? `Let’s untangle something, ${n}` : 'Let’s untangle something'),
-      (n?: string) => (n ? `What are we building, ${n}?` : 'What needs fixing or building?'),
-      (n?: string) => (n ? `Fresh ice, clean slate, ${n}` : 'Fresh ice, clean slate')
+      (name?: string) => (name ? `Ready when you are, ${name}` : 'Ready when you are'),
+      (name?: string) => (name ? `Ready to dive in, ${name}?` : 'Ready to dive in?'),
+      (name?: string) => (name ? `What are we shipping today, ${name}?` : 'What are we shipping today?'),
+      (name?: string) => (name ? `Let’s build something, ${name}` : 'Let’s build something'),
+      (name?: string) => (name ? `What’s next in the codebase, ${name}?` : 'What’s next in the codebase?'),
+      (name?: string) => (name ? `Let’s untangle something, ${name}` : 'Let’s untangle something'),
+      (name?: string) => (name ? `What are we building, ${name}?` : 'What needs fixing or building?'),
+      (name?: string) => (name ? `Fresh ice, clean slate, ${name}` : 'Fresh ice, clean slate')
     ]
   },
   queue: {
@@ -30,7 +30,7 @@ export default {
     queued: (count: number) => `Queued · ${count}`,
     sendNowTitle: 'Stop the current work and send this',
     paused: (count: number) => `Queue paused · ${count}`,
-    files: (n: number) => `+${n} file${n > 1 ? 's' : ''}`
+    files: (count: number) => `+${count} file${count > 1 ? 's' : ''}`
   },
   composer: {
     stop: 'Stop',
@@ -403,15 +403,15 @@ export default {
   },
   history: {
     label: 'Chat history',
-    response: (n: string | number) => `Assistant response ${n}`,
-    sideResponse: (n: string | number) => `Assistant response ${n}`
+    response: (number: string | number) => `Assistant response ${number}`,
+    sideResponse: (number: string | number) => `Assistant response ${number}`
   },
   changes: {
     hide: 'Hide changes',
     view: 'View changes',
     partial: 'Some changes may not be listed.',
     showMore: (count: string | number) => `Show ${count} more`,
-    changed: (n: number, more: boolean) => `Changed ${n}${more ? '+' : ''} ${n === 1 ? 'file' : 'files'}`
+    changed: (count: number, more: boolean) => `Changed ${count}${more ? '+' : ''} ${count === 1 ? 'file' : 'files'}`
   },
   compact: {
     done: 'Earlier messages summarized',
@@ -424,12 +424,12 @@ export default {
     noBranch: 'no branch',
     noUpstream: 'no upstream',
     detached: 'detached HEAD',
-    ahead: (n: string | number) => `${n} ahead`,
-    behind: (n: string | number) => `${n} behind`,
+    ahead: (count: string | number) => `${count} ahead`,
+    behind: (count: string | number) => `${count} behind`,
     separateWorktree: 'in a separate worktree',
     tracking: (name: string) => `tracking ${name}`,
     showChanges: (detail: string) => `${detail}. Show changes`,
-    branch: (label: string, n: number) => `Branch ${label}, ${n ? `${n} uncommitted` : 'clean'}`,
+    branch: (label: string, count: number) => `Branch ${label}, ${count ? `${count} uncommitted` : 'clean'}`,
     counts: (staged: string | number, unstaged: string | number, untracked: string | number) => `${staged} staged, ${unstaged} modified, ${untracked} untracked`
   },
   model: {
@@ -455,7 +455,7 @@ export default {
     both: 'Conversation and files',
     missing: (dir: string) => `Can't find ${dir}, so its files will stay as they are.`,
     warning: 'Only files this chat changed are touched. Edits you made to those same files since will be lost.',
-    changed: (n: number) => `${n} file${n === 1 ? '' : 's'} changed since this message.`
+    changed: (count: number) => `${count} file${count === 1 ? '' : 's'} changed since this message.`
   },
   trace: {
     reportedBack: 'Reported back'
@@ -496,16 +496,16 @@ export default {
     inProject: (name: string) => ` in ${name}`,
     offline: 'Sandboxed, offline',
     edited: 'Allowed, with your changes',
-    timeout: (n: string | number) => `${n}s timeout`,
+    timeout: (seconds: string | number) => `${seconds}s timeout`,
     deny: "Don't allow",
     editFirst: ' Edit before running',
     wantsTo: (name: string) => `${name} wants to `,
     onceNetwork: ' Allow once, with network',
     allowUnsandboxed: ' Allow and run unsandboxed',
-    showAll: (n: number) => `Show all (${n} ${n === 1 ? 'line' : 'lines'})`,
+    showAll: (count: number) => `Show all (${count} ${count === 1 ? 'line' : 'lines'})`,
     allowNetworkChatItem: ' Allow network for this conversation',
     runUnsandboxed: 'Run unsandboxed',
-    writes: (file: string, n: number) => `Writes ${file} · ${n} ${n === 1 ? 'line' : 'lines'}`,
+    writes: (file: string, count: number) => `Writes ${file} · ${count} ${count === 1 ? 'line' : 'lines'}`,
     allowNetworkChat: 'Allow network for this conversation',
     allowNetwork: 'Allow network for this command',
     otherApp: (name: string) => `This is another app on your Mac. What ${name} sees of it is sent to your model provider.`
@@ -581,8 +581,8 @@ export default {
   },
   time: {
     justNow: 'Just now',
-    hours: (n: number) => `${n} hour${n === 1 ? '' : 's'} ago`,
-    minutes: (n: number) => `${n} minute${n === 1 ? '' : 's'} ago`
+    hours: (count: number) => `${count} hour${count === 1 ? '' : 's'} ago`,
+    minutes: (count: number) => `${count} minute${count === 1 ? '' : 's'} ago`
   },
   output: {
     truncated: '\n… (truncated)',
@@ -600,20 +600,20 @@ export default {
     ranOnly: 'Ran',
     ranFor: (secs: string | number | null | undefined) => `Ran for ${secs}s`,
     failed: (failed: string | number | null | undefined) => `${failed} failed`,
-    browser: (n: string | number | null | undefined) => `Used the browser ${n}×`,
-    subagents: (n: number) => `${n} subagent${n > 1 ? 's' : ''}`,
-    read: (n: number) => `Read ${n} file${n > 1 ? 's' : ''}`,
-    ran: (n: number) => `Ran ${n} command${n > 1 ? 's' : ''}`,
-    changed: (n: number) => `Changed ${n} file${n > 1 ? 's' : ''}`,
-    otherCalls: (n: number) => `${n} other call${n > 1 ? 's' : ''}`
+    browser: (count: string | number | null | undefined) => `Used the browser ${count}×`,
+    subagents: (count: number) => `${count} subagent${count > 1 ? 's' : ''}`,
+    read: (count: number) => `Read ${count} file${count > 1 ? 's' : ''}`,
+    ran: (count: number) => `Ran ${count} command${count > 1 ? 's' : ''}`,
+    changed: (count: number) => `Changed ${count} file${count > 1 ? 's' : ''}`,
+    otherCalls: (count: number) => `${count} other call${count > 1 ? 's' : ''}`
   },
   actor: {
     you: 'You'
   },
   drafts: {
-    chars: (n: string | number | null | undefined) => `${n} characters`,
+    chars: (count: string | number | null | undefined) => `${count} characters`,
     plan: 'Drafting a Huddle plan',
     writing: (what: string | number | null | undefined) => `Writing ${what}`,
-    kChars: (n: string | number | null | undefined) => `${n}k characters`
+    kChars: (count: string | number | null | undefined) => `${count}k characters`
   }
 };

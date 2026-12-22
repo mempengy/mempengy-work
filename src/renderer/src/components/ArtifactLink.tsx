@@ -7,29 +7,45 @@ import { officeMeta } from './rightpane/office-meta';
 import type { ArtifactKind } from '../../../shared/ipc';
 import { copy } from '../../../themes/active';
 
+function kindNoun(kind: ArtifactKind, format: Parameters<typeof officeMeta>[0]): string {
+  switch (kind) {
+    case 'flow':
+      return copy.editor.kind.flow;
+    case 'a2ui':
+      return copy.editor.kind.visual;
+    case 'html':
+      return copy.editor.kind.canvas;
+    case 'office':
+      return officeMeta(format).noun;
+    default:
+      return copy.editor.kind.document;
+  }
+}
+
+function kindIcon(kind: ArtifactKind, OfficeIcon: ReturnType<typeof officeMeta>['icon']) {
+  switch (kind) {
+    case 'flow':
+      return <Workflow size={13} />;
+    case 'a2ui':
+      return <LayoutGrid size={13} />;
+    case 'html':
+      return <Monitor size={13} />;
+    case 'office':
+      return <OfficeIcon size={13} />;
+    default:
+      return <FileText size={13} />;
+  }
+}
+
 /** Compact chat-body link to an artifact. Document-editor links keep their richer preview cards. */
 export function ArtifactLink({ artifactId, kind: fallbackKind, title: fallbackTitle }: { artifactId: number; kind: ArtifactKind; title?: string }) {
   const threadId = activeId.value;
-  const artifact = docList.value.find((d) => d.id === artifactId);
+  const artifact = docList.value.find((candidate) => candidate.id === artifactId);
   const kind = artifact?.kind ?? fallbackKind;
-  const title =
-    artifact?.title ||
-    fallbackTitle ||
-    `${kind === 'flow' ? copy.editor.kind.flow : kind === 'a2ui' ? copy.editor.kind.visual : kind === 'html' ? copy.editor.kind.canvas : kind === 'office' ? officeMeta(artifact?.format).noun : copy.editor.kind.document} #${artifactId || '?'}`;
+  const title = artifact?.title || fallbackTitle || `${kindNoun(kind, artifact?.format)} #${artifactId || '?'}`;
   const OfficeIcon = officeMeta(artifact?.format).icon;
   const missing = !artifact && docList.value.length > 0;
-  const icon =
-    kind === 'flow' ? (
-      <Workflow size={13} />
-    ) : kind === 'a2ui' ? (
-      <LayoutGrid size={13} />
-    ) : kind === 'html' ? (
-      <Monitor size={13} />
-    ) : kind === 'office' ? (
-      <OfficeIcon size={13} />
-    ) : (
-      <FileText size={13} />
-    );
+  const icon = kindIcon(kind, OfficeIcon);
 
   const open = () => {
     if (threadId && artifactId && !missing) {

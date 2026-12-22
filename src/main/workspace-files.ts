@@ -11,12 +11,12 @@ import { isTree, type SnapshotStore } from './snapshots';
 
 const MAX_READ = 30_000_000;
 
-type Result<K extends keyof IpcInvoke> = ReturnType<IpcInvoke[K]>;
+type Result<Channel extends keyof IpcInvoke> = ReturnType<IpcInvoke[Channel]>;
 
 /** The files of a chat's folders, as the window reads and changes them. Every path is kept inside those folders. */
 export class WorkspaceFiles {
   constructor(
-    private o: {
+    private options: {
       projects: Pick<ProjectStore, 'rootOf' | 'foldersOf'>;
       snapshots: Pick<SnapshotStore, 'readAt'>;
       /** The folder open when no chat is given. */ openFolder: () => string | null;
@@ -26,11 +26,11 @@ export class WorkspaceFiles {
   /** The folder a chat works in, or the open folder when no chat is given. Null when it cannot be found. */
   root(threadId?: string): string | null {
     if (!threadId) {
-      return this.o.openFolder();
+      return this.options.openFolder();
     }
 
     try {
-      return this.o.projects.rootOf(threadId);
+      return this.options.projects.rootOf(threadId);
     } catch {
       return null;
     }
@@ -65,7 +65,7 @@ export class WorkspaceFiles {
   delete(path: string, threadId?: string): void {
     const abs = this.need(path, threadId);
     // `locate` follows links in the root, so the root is compared the same way.
-    if ([this.root(threadId)!, ...this.added(threadId).folders].some((r) => abs === r || abs === inWorkspace(r, '.'))) {
+    if ([this.root(threadId)!, ...this.added(threadId).folders].some((root) => abs === root || abs === inWorkspace(root, '.'))) {
       throw new Error(copy.system.files.rootFolder);
     }
 
@@ -86,7 +86,7 @@ export class WorkspaceFiles {
 
     const group = (dir: string, folder: 'main' | 'added' | 'missing', files: FileNode[]): FileNode[] => [
       { path: dir, name: basename(dir), dir: true, depth: 0, folder },
-      ...files.map((f) => ({ ...f, depth: f.depth + 1 }))
+      ...files.map((file) => ({ ...file, depth: file.depth + 1 }))
     ];
 
     return [
@@ -95,7 +95,7 @@ export class WorkspaceFiles {
         group(
           dir,
           'added',
-          listTree(dir).map((f) => ({ ...f, path: join(dir, f.path) }))
+          listTree(dir).map((file) => ({ ...file, path: join(dir, file.path) }))
         )
       ),
       ...missing.flatMap((dir) => group(dir, 'missing', []))
@@ -108,9 +108,15 @@ export class WorkspaceFiles {
       return [];
     }
 
-    const added = this.added(threadId).folders.map(async (dir) => (await gitChanges(dir)).map((c) => ({ ...c, path: join(dir, c.path) })));
+    const added = this.added(threadId).folders.map(async (dir) => {
+      const changes = await gitChanges(dir);
 
-    return (await Promise.all([gitChanges(root), ...added])).flat();
+      return changes.map((change) => ({ ...change, path: join(dir, change.path) }));
+    });
+
+    const perFolder = await Promise.all([gitChanges(root), ...added]);
+
+    return perFolder.flat();
   }
 
   /** What one turn did to a file, from the snapshots taken at its start and end. */
@@ -121,16 +127,23 @@ export class WorkspaceFiles {
     }
 
     const at = rootFor(root, this.added(threadId).folders, path);
-    const [before, after] = await Promise.all([this.o.snapshots.readAt(at.root, start, at.path), this.o.snapshots.readAt(at.root, end, at.path)]);
+    const [before, after] = await Promise.all([this.options.snapshots.readAt(at.root, start, at.path), this.options.snapshots.readAt(at.root, end, at.path)]);
     if (before === null && after === null) {
       return null;
     }
 
-    return { path, status: before === null ? 'A' : after === null ? 'D' : 'M', before: before ?? '', after: after ?? '' };
+    let status: 'A' | 'D' | 'M' = 'M';
+    if (before === null) {
+      status = 'A';
+    } else if (after === null) {
+      status = 'D';
+    }
+
+    return { path, status, before: before ?? '', after: after ?? '' };
   }
 
   private added(threadId?: string) {
-    return threadId ? this.o.projects.foldersOf(threadId) : { folders: [], missing: [] };
+    return threadId ? this.options.projects.foldersOf(threadId) : { folders: [], missing: [] };
   }
 
   private need(path: string, threadId?: string): string {

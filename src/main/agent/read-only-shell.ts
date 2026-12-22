@@ -72,77 +72,28 @@ function simpleCommands(command: string): string[][] | null {
     return null;
   }
 
-  const commands: string[][] = [];
-  let words: string[] = [];
-  let word = '';
-  let has = false;
+  const list = new CommandList();
   let quote: '"' | "'" | null = null;
-  const endWord = () => {
-    if (has) {
-      words.push(word);
-    }
-
-    word = '';
-    has = false;
-  };
-
-  const endCommand = () => {
-    endWord();
-    if (!words.length) {
-      return false;
-    }
-
-    commands.push(words);
-    words = [];
-
-    return true;
-  };
-
   for (let i = 0; i < text.length; i++) {
-    const c = text[i];
+    const char = text[i];
     if (quote) {
-      if (c === quote) {
+      if (char === quote) {
         quote = null;
       } else {
-        word += c;
+        list.add(char);
       }
-
-      continue;
-    }
-
-    if (c === '"' || c === "'") {
-      quote = c;
-      has = true;
-    } else if (c === '\\') {
-      word += text[++i] ?? '';
-      has = true;
-    } else if (c === '>' || c === '<') {
-      return null;
-    } else if (c === '&') {
-      if (text[i + 1] !== '&') {
-        return null;
-      } // a background job
-
-      if (!endCommand()) {
-        return null;
-      }
-
-      i++;
-    } else if (c === '|') {
-      if (!endCommand()) {
-        return null;
-      }
-
-      if (text[i + 1] === '|') {
-        i++;
-      }
-    } else if (c === ';' || c === '\n') {
-      endCommand(); // an empty piece, as in "a;;" or a trailing newline, is harmless
-    } else if (/\s/.test(c)) {
-      endWord();
+    } else if (char === '"' || char === "'") {
+      quote = char;
+      list.add('');
+    } else if (char === '\\') {
+      list.add(text[++i] ?? '');
     } else {
-      word += c;
-      has = true;
+      const extra = readPlain(list, char, text[i + 1]);
+      if (extra === null) {
+        return null;
+      }
+
+      i += extra;
     }
   }
 
@@ -150,9 +101,75 @@ function simpleCommands(command: string): string[][] | null {
     return null;
   }
 
-  endCommand();
+  list.endCommand();
 
-  return commands.length ? commands : null;
+  return list.commands.length ? list.commands : null;
+}
+
+/** Gathers characters into words, and words into commands, as the line is read. */
+class CommandList {
+  readonly commands: string[][] = [];
+  private words: string[] = [];
+  private word = '';
+  private hasWord = false;
+
+  /** An empty `text` still starts a word, so `""` is one. */
+  add(text: string): void {
+    this.word += text;
+    this.hasWord = true;
+  }
+
+  endWord(): void {
+    if (this.hasWord) {
+      this.words.push(this.word);
+    }
+
+    this.word = '';
+    this.hasWord = false;
+  }
+
+  /** False when there was no command to end. */
+  endCommand(): boolean {
+    this.endWord();
+    if (!this.words.length) {
+      return false;
+    }
+
+    this.commands.push(this.words);
+    this.words = [];
+
+    return true;
+  }
+}
+
+/** Reads a character outside quotes. Returns how many more it used up, or null when the line can write or run something. */
+function readPlain(list: CommandList, char: string, next: string | undefined): number | null {
+  if (char === '>' || char === '<') {
+    return null;
+  }
+
+  if (char === '&') {
+    // A single one starts a background job.
+    return next === '&' && list.endCommand() ? 1 : null;
+  }
+
+  if (char === '|') {
+    if (!list.endCommand()) {
+      return null;
+    }
+
+    return next === '|' ? 1 : 0;
+  }
+
+  if (char === ';' || char === '\n') {
+    list.endCommand(); // an empty piece, as in "a;;" or a trailing newline, is harmless
+  } else if (/\s/.test(char)) {
+    list.endWord();
+  } else {
+    list.add(char);
+  }
+
+  return 0;
 }
 
 function readerProblem(words: string[]): string | null {
@@ -166,35 +183,38 @@ function readerProblem(words: string[]): string | null {
   }
 
   if (name === 'git') {
-    let rest = args;
-    if (rest[0] === '-C' && rest.length > 2) {
-      rest = rest.slice(2);
-    }
-
-    if (!rest[0] || !GIT_READS.has(rest[0])) {
-      return `git ${rest[0] ?? ''} is not a read (allowed: ${[...GIT_READS].join(', ')})`.replace('  ', ' ');
-    }
-
-    const bad = rest.find((a) => /^--(output|ext-diff|textconv|exec-path)(=|$)/.test(a) || a === '-O' || /^-O./.test(a));
-
-    return bad ? `git ${bad} can write or run a program` : null;
+    return gitProblem(args);
   }
 
-  if (!READERS.has(name)) {
-    return `${name} is not one of the read-only commands`;
+  return READERS.has(name) ? writingFlagProblem(name, args) : `${name} is not one of the read-only commands`;
+}
+
+function gitProblem(args: string[]): string | null {
+  const rest = args[0] === '-C' && args.length > 2 ? args.slice(2) : args;
+  if (!rest[0] || !GIT_READS.has(rest[0])) {
+    return `git ${rest[0] ?? ''} is not a read (allowed: ${[...GIT_READS].join(', ')})`.replace('  ', ' ');
   }
 
+  const bad = rest.find((arg) => /^--(output|ext-diff|textconv|exec-path)(=|$)/.test(arg) || arg === '-O' || /^-O./.test(arg));
+
+  return bad ? `git ${bad} can write or run a program` : null;
+}
+
+const SEARCHERS = new Set(['rg', 'grep', 'egrep', 'fgrep']);
+
+/** A flag that makes an otherwise reading command write a file or run a program. */
+function writingFlagProblem(name: string, args: string[]): string | null {
   if (name === 'find') {
-    const bad = args.find((a) => FIND_WRITES.has(a));
+    const bad = args.find((arg) => FIND_WRITES.has(arg));
 
     return bad ? `find ${bad} changes or runs something` : null;
   }
 
-  if (name === 'sort' && args.some((a) => a === '-o' || a.startsWith('--output') || /^-[a-zA-Z]*o/.test(a))) {
+  if (name === 'sort' && args.some((arg) => arg === '-o' || arg.startsWith('--output') || /^-[a-zA-Z]*o/.test(arg))) {
     return 'sort -o writes a file';
   }
 
-  if ((name === 'rg' || name === 'grep' || name === 'egrep' || name === 'fgrep') && args.some((a) => a.startsWith('--pre'))) {
+  if (SEARCHERS.has(name) && args.some((arg) => arg.startsWith('--pre'))) {
     return `${name} --pre runs a program`;
   }
 

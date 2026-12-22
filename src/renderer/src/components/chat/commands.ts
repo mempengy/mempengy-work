@@ -16,10 +16,10 @@ export const COMMANDS: Command[] = [
 /** One entry per enabled skill name. The list puts the folder's first, then yours, then plugins', so the first of a name is the one the agent gets. */
 export function skillCommands(skills: SkillInfo[]): Command[] {
   const byName = new Map<string, Command>();
-  for (const s of skills) {
-    const name = `/${s.name}`;
-    if (s.enabled && !byName.has(name) && !COMMANDS.some((c) => c.name === name)) {
-      byName.set(name, { group: copy.chat.commands.skillsGroup, name, hint: s.description });
+  for (const skill of skills) {
+    const name = `/${skill.name}`;
+    if (skill.enabled && !byName.has(name) && !COMMANDS.some((command) => command.name === name)) {
+      byName.set(name, { group: copy.chat.commands.skillsGroup, name, hint: skill.description });
     }
   }
 

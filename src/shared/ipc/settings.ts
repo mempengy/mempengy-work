@@ -50,8 +50,8 @@ export interface ModelEntry {
 /** Canonical order for effort-style variants; variants outside it sort last, alphabetically. */
 export const EFFORT_ORDER = ['minimal', 'none', 'low', 'medium', 'high', 'xhigh', 'max'];
 
-export const effortRank = (v: string) => {
-  const i = EFFORT_ORDER.indexOf(v);
+export const effortRank = (effort: string) => {
+  const i = EFFORT_ORDER.indexOf(effort);
 
   return i === -1 ? EFFORT_ORDER.length : i;
 };

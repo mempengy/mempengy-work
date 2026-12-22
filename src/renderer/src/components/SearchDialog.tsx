@@ -1,4 +1,4 @@
-import * as D from '@radix-ui/react-dialog';
+import * as RadixDialog from '@radix-ui/react-dialog';
 import { memo } from 'preact/compat';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { FolderOpen, MessageSquare, PanelLeft, PanelRight, Plus, Puzzle, Search, Settings, Sparkles } from 'lucide-preact';
@@ -29,13 +29,13 @@ const MAX_TITLES = 8;
 const Snippet = memo(function Snippet({ text }: { text: string }) {
   return (
     <>
-      {splitSnippet(text).map((p, i) =>
-        p.hit ? (
+      {splitSnippet(text).map((part, i) =>
+        part.hit ? (
           <mark key={i} class="rounded-[3px] bg-primary/15 px-0.5 font-semibold text-foreground">
-            {p.text}
+            {part.text}
           </mark>
         ) : (
-          <span key={i}>{p.text}</span>
+          <span key={i}>{part.text}</span>
         )
       )}
     </>
@@ -66,20 +66,20 @@ export function SearchDialog() {
 
   // Message search goes to the main process, a beat after typing stops; late answers to old queries are dropped.
   useEffect(() => {
-    const q = query.trim();
+    const trimmedQuery = query.trim();
     const mine = ++seq.current;
-    if (!q) {
+    if (!trimmedQuery) {
       return void setHits([]);
     }
 
-    const t = setTimeout(() => {
-      api.threads.search(q).then(
-        (r) => mine === seq.current && setHits(r),
+    const timer = setTimeout(() => {
+      api.threads.search(trimmedQuery).then(
+        (found) => mine === seq.current && setHits(found),
         () => mine === seq.current && setHits([])
       );
     }, 120);
 
-    return () => clearTimeout(t);
+    return () => clearTimeout(timer);
   }, [query]);
 
   const close = () => (searchOpen.value = false);
@@ -89,60 +89,61 @@ export function SearchDialog() {
   };
 
   const rows = useMemo<Row[]>(() => {
-    const q = query.trim();
-    const chat = (t: (typeof threads.value)[number], snippet?: string): Row => ({
-      key: `t:${t.id}`,
+    const trimmedQuery = query.trim();
+    const chat = (thread: (typeof threads.value)[number], snippet?: string): Row => ({
+      key: `t:${thread.id}`,
       group: copy.dialogs.search.groups.chats,
       icon: <MessageSquare size={15} />,
-      label: t.title,
-      detail: (t.projectId && projectById(t.projectId)?.name) || undefined,
+      label: thread.title,
+      detail: (thread.projectId && projectById(thread.projectId)?.name) || undefined,
       snippet,
-      run: go(() => void selectThread(t.id))
+      run: go(() => void selectThread(thread.id))
     });
-    const actions = ACTIONS.filter((a) => !q || matchesWords(a.label, q)).map<Row>((a) => ({
-      key: `a:${a.id}`,
+    const actions = ACTIONS.filter((action) => !trimmedQuery || matchesWords(action.label, trimmedQuery)).map<Row>((action) => ({
+      key: `a:${action.id}`,
       group: copy.dialogs.search.groups.actions,
-      icon: a.icon,
-      label: a.label,
-      run: go(a.run)
+      icon: action.icon,
+      label: action.label,
+      run: go(action.run)
     }));
-    if (!q) {
-      return [...threads.value.slice(0, RECENT).map((t) => ({ ...chat(t), group: copy.dialogs.search.groups.recent })), ...actions];
+    if (!trimmedQuery) {
+      return [...threads.value.slice(0, RECENT).map((thread) => ({ ...chat(thread), group: copy.dialogs.search.groups.recent })), ...actions];
     }
 
     const allThreads = threads.value;
-    const threadsById = new Map(allThreads.map((t) => [t.id, t]));
-    const byTitle = allThreads.filter((t) => matchesWords(t.title, q)).slice(0, MAX_TITLES);
-    const seen = new Set(byTitle.map((t) => t.id));
-    const snippets = new Map(hits.map((h) => [h.threadId, h.snippet]));
-    const byContent = hits.flatMap((h) => {
-      const t = threadsById.get(h.threadId);
+    const threadsById = new Map(allThreads.map((thread) => [thread.id, thread]));
+    const byTitle = allThreads.filter((thread) => matchesWords(thread.title, trimmedQuery)).slice(0, MAX_TITLES);
+    const seen = new Set(byTitle.map((thread) => thread.id));
+    const snippets = new Map(hits.map((hit) => [hit.threadId, hit.snippet]));
+    const byContent = hits.flatMap((hit) => {
+      const thread = threadsById.get(hit.threadId);
 
-      return t && !seen.has(t.id) ? [chat(t, h.snippet)] : [];
+      return thread && !seen.has(thread.id) ? [chat(thread, hit.snippet)] : [];
     });
     const firstByProject = new Map<string, (typeof allThreads)[number]>();
-    for (const t of allThreads) {
-      if (t.projectId && !firstByProject.has(t.projectId)) {
-        firstByProject.set(t.projectId, t);
+    for (const thread of allThreads) {
+      if (thread.projectId && !firstByProject.has(thread.projectId)) {
+        firstByProject.set(thread.projectId, thread);
       }
     }
 
     const projects = workspaceTree.value.projects
-      .filter((p) => matchesWords(p.name, q))
+      .filter((project) => matchesWords(project.name, trimmedQuery))
       .slice(0, 4)
-      .map<Row>((p) => {
-        const first = firstByProject.get(p.id);
+      .map<Row>((project) => {
+        const first = firstByProject.get(project.id);
 
         return {
-          key: `p:${p.id}`,
+          key: `p:${project.id}`,
           group: copy.dialogs.search.groups.projects,
           icon: <FolderOpen size={15} />,
-          label: p.name,
-          run: go(() => void (first ? selectThread(first.id) : newThread(p.id)))
+          label: project.name,
+          run: go(() => void (first ? selectThread(first.id) : newThread(project.id)))
         };
       });
 
-    return [...actions, ...byTitle.map((t) => chat(t, snippets.get(t.id))), ...byContent, ...projects];
+    return [...actions, ...byTitle.map((thread) => chat(thread, snippets.get(thread.id))), ...byContent, ...projects];
+    // oxlint-disable-next-line react/exhaustive-deps -- the signals are read inside, so their values are the triggers
   }, [query, hits, threads.value, workspaceTree.value]);
 
   useEffect(() => setCursor(0), [query]);
@@ -152,9 +153,9 @@ export function SearchDialog() {
 
   const onKey = (e: KeyboardEvent) => {
     if (e.key === 'ArrowDown' || (e.ctrlKey && e.key === 'n')) {
-      setCursor((c) => (rows.length ? (c + 1) % rows.length : 0));
+      setCursor((current) => (rows.length ? (current + 1) % rows.length : 0));
     } else if (e.key === 'ArrowUp' || (e.ctrlKey && e.key === 'p')) {
-      setCursor((c) => (rows.length ? (c - 1 + rows.length) % rows.length : 0));
+      setCursor((current) => (rows.length ? (current - 1 + rows.length) % rows.length : 0));
     } else if (e.key === 'Enter' && !e.isComposing) {
       rows[cursor]?.run();
     } else {
@@ -167,18 +168,18 @@ export function SearchDialog() {
   let lastGroup = '';
 
   return (
-    <D.Root open={open} onOpenChange={(o) => (searchOpen.value = o)}>
-      <D.Portal forceMount>
-        <D.Overlay
+    <RadixDialog.Root open={open} onOpenChange={(isOpen) => (searchOpen.value = isOpen)}>
+      <RadixDialog.Portal forceMount>
+        <RadixDialog.Overlay
           forceMount={UNMOUNT_ON_CLOSE}
           class="fixed inset-0 z-40 bg-scrim/35 backdrop-blur-[2px] data-[state=open]:animate-[fade-in_0.16s_var(--ease)] data-[state=closed]:animate-[fade-out_0.12s_ease-in]"
         />
-        <D.Content
+        <RadixDialog.Content
           forceMount={UNMOUNT_ON_CLOSE}
           aria-describedby={undefined}
           class="fixed left-1/2 top-[16vh] z-50 flex max-h-[min(520px,70vh)] w-[640px] max-w-[92vw] -translate-x-1/2 flex-col overflow-hidden rounded-2xl border bg-popover text-popover-foreground shadow-popover outline-none data-[state=open]:animate-[dialog-in_0.18s_var(--ease)] data-[state=closed]:animate-[dialog-out_0.12s_ease-in]"
         >
-          <D.Title class="sr-only">{copy.dialogs.search.title}</D.Title>
+          <RadixDialog.Title class="sr-only">{copy.dialogs.search.title}</RadixDialog.Title>
           <div class="flex items-center gap-3 border-b px-4">
             <Search size={17} class={cn('shrink-0 transition-colors', query.trim() ? 'text-primary' : 'text-muted-foreground')} />
             <input
@@ -197,12 +198,12 @@ export function SearchDialog() {
           </div>
           <div ref={list} id="search-results" role="listbox" class="scroll-y flex-1 p-2">
             {rows.length === 0 && <div class="px-3 py-10 text-center text-[13px] text-muted-foreground">{copy.dialogs.search.noResults(query.trim())}</div>}
-            {rows.map((r, i) => {
-              const header = r.group !== lastGroup ? r.group : null;
-              lastGroup = r.group;
+            {rows.map((row, i) => {
+              const header = row.group !== lastGroup ? row.group : null;
+              lastGroup = row.group;
 
               return (
-                <div key={r.key}>
+                <div key={row.key}>
                   {header && <div class="px-3 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{header}</div>}
                   <div
                     id={`sr-${i}`}
@@ -213,18 +214,18 @@ export function SearchDialog() {
                       i === cursor ? 'bg-accent text-foreground' : 'text-foreground/90'
                     )}
                     onMouseMove={() => i !== cursor && setCursor(i)}
-                    onClick={r.run}
+                    onClick={row.run}
                   >
-                    <span class={cn('shrink-0 transition-colors', i === cursor ? 'text-primary' : 'text-muted-foreground')}>{r.icon}</span>
+                    <span class={cn('shrink-0 transition-colors', i === cursor ? 'text-primary' : 'text-muted-foreground')}>{row.icon}</span>
                     <div class="min-w-0 flex-1">
-                      <div class="truncate">{r.label}</div>
-                      {r.snippet && (
+                      <div class="truncate">{row.label}</div>
+                      {row.snippet && (
                         <div class="truncate text-[12px] text-muted-foreground">
-                          <Snippet text={r.snippet} />
+                          <Snippet text={row.snippet} />
                         </div>
                       )}
                     </div>
-                    {r.detail && <span class="shrink-0 text-[12px] text-muted-foreground">{r.detail}</span>}
+                    {row.detail && <span class="shrink-0 text-[12px] text-muted-foreground">{row.detail}</span>}
                     {i === cursor && <kbd class="shrink-0 rounded-sm border px-1 font-mono text-[11px] text-muted-foreground">↵</kbd>}
                   </div>
                 </div>
@@ -236,8 +237,8 @@ export function SearchDialog() {
             <span>{copy.dialogs.search.open}</span>
             <span>{copy.dialogs.search.close}</span>
           </div>
-        </D.Content>
-      </D.Portal>
-    </D.Root>
+        </RadixDialog.Content>
+      </RadixDialog.Portal>
+    </RadixDialog.Root>
   );
 }

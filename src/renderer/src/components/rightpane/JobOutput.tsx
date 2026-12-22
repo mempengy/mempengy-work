@@ -12,25 +12,25 @@ export function JobOutput({ id, running }: { id: string; running: boolean }) {
     next.current = 0;
     setText('');
     const pull = async () => {
-      const o = await api.jobs.output(id, next.current).catch(() => null);
-      if (dead || !o) {
+      const chunk = await api.jobs.output(id, next.current).catch(() => null);
+      if (dead || !chunk) {
         return;
       }
 
-      next.current = o.next;
-      if (o.text) {
-        setText((t) => (t + o.text).slice(-100_000));
+      next.current = chunk.next;
+      if (chunk.text) {
+        setText((previous) => (previous + chunk.text).slice(-100_000));
         requestAnimationFrame(() => box.current && (box.current.scrollTop = box.current.scrollHeight));
       }
     };
 
     void pull();
-    const t = running ? setInterval(pull, 800) : undefined;
+    const timer = running ? setInterval(pull, 800) : undefined;
 
     return () => {
       void (dead = true);
 
-      return t && clearInterval(t);
+      return timer && clearInterval(timer);
     };
   }, [id, running]);
 

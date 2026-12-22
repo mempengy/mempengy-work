@@ -18,63 +18,80 @@ interface Primitive extends Box {
   lines?: { y: number; height: number; runs?: { text: string }[] }[];
 }
 
-const words = (p: Primitive) =>
-  (p.lines ?? [])
-    .flatMap((l) => l.runs ?? [])
-    .map((r) => r.text)
+const words = (primitive: Primitive) =>
+  (primitive.lines ?? [])
+    .flatMap((line) => line.runs ?? [])
+    .map((run) => run.text)
     .join(' ')
     .trim();
-const quote = (s: string) => `"${s.length > 32 ? `${s.slice(0, 32)}…` : s}"`;
+const quote = (text: string) => `"${text.length > 32 ? `${text.slice(0, 32)}…` : text}"`;
 
 /** Where the text of a box really is, which can be more or less than the box. */
-function inked(p: Primitive): Box {
-  const lines = p.lines ?? [];
-  const top = Math.min(...lines.map((l) => l.y));
+function inked(primitive: Primitive): Box {
+  const lines = primitive.lines ?? [];
+  const top = Math.min(...lines.map((line) => line.y));
 
-  return { x: p.x, y: top, w: p.w, h: Math.max(...lines.map((l) => l.y + l.height)) - top };
+  return { x: primitive.x, y: top, w: primitive.w, h: Math.max(...lines.map((line) => line.y + line.height)) - top };
 }
 
-export function checkSlide(n: number, width: number, height: number, primitives: Primitive[], sparseMatters: boolean): string[] {
-  const out: string[] = [];
+/** Where a shape's ink ends. An empty text box draws nothing. */
+function bottomOf(primitive: Primitive): number {
+  if (primitive.kind !== 'textBox') {
+    return primitive.y + primitive.h;
+  }
+
+  return words(primitive) ? inked(primitive).y + inked(primitive).h : 0;
+}
+
+export function checkSlide(slideNumber: number, width: number, height: number, primitives: Primitive[], sparseMatters: boolean): string[] {
   // The sideways axis label of a matrix is turned, so its unturned box says nothing.
-  const turned = new Set(primitives.filter((p) => p.name === 'Axis label').map((p) => p.shapeId));
-  const upright = primitives.filter((p) => !turned.has(p.shapeId));
-  const texts = upright.filter((p) => p.kind === 'textBox' && words(p));
-  for (const p of texts) {
-    const ink = inked(p);
-    const over = Math.max(ink.y + ink.h - (p.y + p.h), p.y - ink.y);
-    if (over > 6) {
-      out.push(`Slide ${n}: text ${quote(words(p))} runs ${Math.round(over)}px past its box. Shorten it or give it more room.`);
-    }
+  const turned = new Set(primitives.filter((primitive) => primitive.name === 'Axis label').map((primitive) => primitive.shapeId));
+  const upright = primitives.filter((primitive) => !turned.has(primitive.shapeId));
+  const texts = upright.filter((primitive) => primitive.kind === 'textBox' && words(primitive));
+  const problems = [...overruns(texts), ...offSlide(upright, width, height), ...overlaps(texts)];
+  if (sparseMatters && isLowerHalfEmpty(primitives, height)) {
+    problems.push('the lower half is empty. Use a layout that fills it (cards, kpi, chart, image_text).');
   }
 
-  for (const p of upright) {
-    if (p.x < -2 || p.y < -2 || p.x + p.w > width + 2 || p.y + p.h > height + 2) {
-      out.push(`Slide ${n}: ${words(p) ? quote(words(p)) : (p.name ?? p.kind)} reaches off the slide.`);
-    }
-  }
+  return [...new Set(problems.map((problem) => `Slide ${slideNumber}: ${problem}`))];
+}
 
-  for (let i = 0; i < texts.length; i++) {
-    for (let j = i + 1; j < texts.length; j++) {
-      const a = inked(texts[i]);
-      const b = inked(texts[j]);
-      const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
-      const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
-      // Boxes may touch; lines of text on top of each other may not.
-      if (w > 12 && h > 8) {
-        out.push(`Slide ${n}: text ${quote(words(texts[i]))} overlaps ${quote(words(texts[j]))}.`);
-      }
-    }
-  }
+function overruns(texts: Primitive[]): string[] {
+  return texts.flatMap((primitive) => {
+    const ink = inked(primitive);
+    const over = Math.max(ink.y + ink.h - (primitive.y + primitive.h), primitive.y - ink.y);
 
-  if (sparseMatters) {
-    const bottoms = primitives.map((p) => (p.kind === 'textBox' ? (words(p) ? inked(p).y + inked(p).h : 0) : p.y + p.h)).filter((b) => b < height * 0.88);
-    if (Math.max(0, ...bottoms) < height * 0.45) {
-      out.push(`Slide ${n}: the lower half is empty. Use a layout that fills it (cards, kpi, chart, image_text).`);
-    }
-  }
+    return over > 6 ? [`text ${quote(words(primitive))} runs ${Math.round(over)}px past its box. Shorten it or give it more room.`] : [];
+  });
+}
 
-  return [...new Set(out)];
+function offSlide(shapes: Primitive[], width: number, height: number): string[] {
+  return shapes
+    .filter((shape) => shape.x < -2 || shape.y < -2 || shape.x + shape.w > width + 2 || shape.y + shape.h > height + 2)
+    .map((shape) => `${words(shape) ? quote(words(shape)) : (shape.name ?? shape.kind)} reaches off the slide.`);
+}
+
+/** Boxes may touch; lines of text on top of each other may not. */
+function overlaps(texts: Primitive[]): string[] {
+  return texts.flatMap((one, i) =>
+    texts
+      .slice(i + 1)
+      .filter((other) => collides(inked(one), inked(other)))
+      .map((other) => `text ${quote(words(one))} overlaps ${quote(words(other))}.`)
+  );
+}
+
+function collides(first: Box, second: Box): boolean {
+  const overlapWidth = Math.min(first.x + first.w, second.x + second.w) - Math.max(first.x, second.x);
+  const overlapHeight = Math.min(first.y + first.h, second.y + second.h) - Math.max(first.y, second.y);
+
+  return overlapWidth > 12 && overlapHeight > 8;
+}
+
+function isLowerHalfEmpty(primitives: Primitive[], height: number): boolean {
+  const bottoms = primitives.map(bottomOf).filter((bottom) => bottom < height * 0.88);
+
+  return Math.max(0, ...bottoms) < height * 0.45;
 }
 
 /** The checks over a deck, or over one slide of it. `covers` are slide numbers where empty space is meant. */
@@ -89,8 +106,8 @@ export async function checkLayout(bytes: Uint8Array, only?: number, covers: Read
         continue;
       }
 
-      const l = deck.layoutSlide(i) as unknown as { width: number; height: number; primitives: Primitive[] };
-      out.push(...checkSlide(i + 1, l.width, l.height, l.primitives, !covers.has(i + 1)));
+      const layout = deck.layoutSlide(i) as unknown as { width: number; height: number; primitives: Primitive[] };
+      out.push(...checkSlide(i + 1, layout.width, layout.height, layout.primitives, !covers.has(i + 1)));
     }
 
     return out;

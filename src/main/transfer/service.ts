@@ -18,7 +18,7 @@ export interface DataTransferOptions {
   paths: AppPaths;
   appVersion: string;
   /** Told where the export or import stands, a few times a second. */
-  onProgress: (p: DataProgress) => void;
+  onProgress: (progress: DataProgress) => void;
 }
 
 /** The size, export, import and clearing of everything stored. One export or import runs at a time. */
@@ -29,10 +29,10 @@ export class DataTransfer {
   /** The file last looked at, which is the one `import` brings in. */
   private picked: string | null = null;
 
-  constructor(private o: DataTransferOptions) {}
+  constructor(private options: DataTransferOptions) {}
 
   usage(): DataUsage {
-    return { ...dataSizes(this.o.paths), chats: this.o.threads.list().length };
+    return { ...dataSizes(this.options.paths), chats: this.options.threads.list().length };
   }
 
   status(): DataProgress | null {
@@ -48,11 +48,11 @@ export class DataTransfer {
   }
 
   async export(out: string): Promise<DataProgress> {
-    const { threads, memory, paths, appVersion } = this.o;
+    const { threads, memory, paths, appVersion } = this.options;
 
     return this.run('export', async (signal, onProgress) => {
       threads.flushAll();
-      const res = await exportAll({
+      const exported = await exportAll({
         db: threads.db,
         dir: paths.history,
         workspaceRoot: paths.workspaces,
@@ -64,7 +64,7 @@ export class DataTransfer {
         readable: () => this.readable()
       });
 
-      return { path: res.path, bytes: res.bytes, totalBytes: res.bytes };
+      return { path: exported.path, bytes: exported.bytes, totalBytes: exported.bytes };
     });
   }
 
@@ -72,7 +72,7 @@ export class DataTransfer {
   async preview(path: string): Promise<ImportPreview> {
     this.assertIdle();
     this.picked = null;
-    const preview = await previewImport(path, this.o.threads.db).catch((e) => {
+    const preview = await previewImport(path, this.options.threads.db).catch((e) => {
       throw new Error(errorText(e));
     });
     this.picked = path;
@@ -91,12 +91,12 @@ export class DataTransfer {
       throw new Error(copy.system.data.chooseFirst);
     }
 
-    const { threads, memory, paths } = this.o;
+    const { threads, memory, paths } = this.options;
 
     return this.run('import', async (signal, onProgress) => {
-      const r = await applyImport({ path, db: threads.db, dir: paths.history, workspaceRoot: paths.workspaces, memory, signal, onProgress });
+      const imported = await applyImport({ path, db: threads.db, dir: paths.history, workspaceRoot: paths.workspaces, memory, signal, onProgress });
 
-      return { message: copy.system.data.imported(r.chats, r.skippedChats) };
+      return { message: copy.system.data.imported(imported.chats, imported.skippedChats) };
     });
   }
 
@@ -112,49 +112,50 @@ export class DataTransfer {
       throw new Error(copy.system.data.waitExport);
     }
 
-    scheduleClear(this.o.paths);
+    scheduleClear(this.options.paths);
   }
 
   /** Copies for reading, beside the data the importer uses. */
   private *readable() {
     const used = new Set<string>();
-    for (const t of this.o.threads.list()) {
-      let name = `readable/chats/${exportFileName(t.title).replace(/\.md$/, '')}`;
+    for (const thread of this.options.threads.list()) {
+      let name = `readable/chats/${exportFileName(thread.title).replace(/\.md$/, '')}`;
       if (used.has(name)) {
-        name += `-${t.id.slice(0, 8)}`;
+        name += `-${thread.id.slice(0, 8)}`;
       }
 
       used.add(name);
-      yield { path: `${name}.md`, content: threadToMarkdown(t.title, this.o.threads.load(t.id)) };
+      yield { path: `${name}.md`, content: threadToMarkdown(thread.title, this.options.threads.load(thread.id)) };
     }
 
-    for (const a of this.o.artifacts.allDocuments()) {
-      yield { path: `readable/documents/${a.id}-${exportFileName(a.title)}`, content: a.markdown };
+    for (const artifact of this.options.artifacts.allDocuments()) {
+      yield { path: `readable/documents/${artifact.id}-${exportFileName(artifact.title)}`, content: artifact.markdown };
     }
   }
 
-  private send(p: DataProgress) {
-    this.current = p;
+  private send(progress: DataProgress) {
+    this.current = progress;
     this.sentAt = Date.now();
-    this.o.onProgress(p);
+    this.options.onProgress(progress);
   }
 
   private async run(
     op: DataProgress['op'],
-    work: (signal: AbortSignal, onProgress: (p: Progress) => void) => Promise<Partial<DataProgress>>
+    work: (signal: AbortSignal, onProgress: (progress: Progress) => void) => Promise<Partial<DataProgress>>
   ): Promise<DataProgress> {
     if (this.busy) {
       return this.current!;
     }
 
-    const abort = (this.abort = new AbortController());
-    const tick = (p: Progress) => {
-      const stage = p.finishing ? 'finishing' : 'running';
+    const abort = new AbortController();
+    this.abort = abort;
+    const tick = (progress: Progress) => {
+      const stage = progress.finishing ? 'finishing' : 'running';
       if (stage === this.current?.stage && Date.now() - this.sentAt < SEND_EVERY_MS) {
         return;
       }
 
-      this.send({ op, stage, phase: p.phase, done: p.done, total: p.total, bytes: p.bytes, totalBytes: p.totalBytes });
+      this.send({ op, stage, phase: progress.phase, done: progress.done, total: progress.total, bytes: progress.bytes, totalBytes: progress.totalBytes });
     };
 
     this.send({ op, stage: 'running', bytes: 0, totalBytes: 0 });

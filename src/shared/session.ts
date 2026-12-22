@@ -39,14 +39,14 @@ export interface LiveChat {
 }
 
 /** The one place a delta turns into state. Main and every window use it, so they cannot disagree. */
-export function foldItem(s: TState, item: SessionItem, at: number): TState {
+export function foldItem(state: TState, item: SessionItem, at: number): TState {
   switch (item.kind) {
     case 'user':
-      return applyUser(s, item.text, item.attachments, at, item.quiet, item.replyTo);
+      return applyUser(state, item.text, item.attachments, at, item.quiet, item.replyTo);
     case 'event':
-      return applyEvent(s, item.event, at);
+      return applyEvent(state, item.event, at);
     case 'queue':
-      return { ...s, queue: item.queue };
+      return { ...state, queue: item.queue };
     case 'reset':
       return item.state;
   }

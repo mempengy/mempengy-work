@@ -17,7 +17,7 @@ function setup(huddleOn: boolean) {
   db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();
   const store = new ArtifactStore(db);
   const names: Record<string, string> = { 'member:m1': 'Critic', 'member:m2': 'Legal' };
-  const claims = new ClaimStore(db, (a: Actor) => names[a] ?? 'Member');
+  const claims = new ClaimStore(db, (actorId: Actor) => names[actorId] ?? 'Member');
   const tools = Object.fromEntries(
     artifactTools(
       store,
@@ -25,10 +25,12 @@ function setup(huddleOn: boolean) {
       (id) => (id.startsWith('m') ? 't1' : id),
       (id) => (id.startsWith('m') ? (`member:${id}` as Actor) : 'persona'),
       { store: claims, huddleOn: () => huddleOn, changed: () => undefined }
-    ).map((t) => [t.name, t])
+    ).map((tool) => [tool.name, tool])
   );
   const call = async (name: string, args: Record<string, unknown>, thread: string) =>
-    String(await (tools[name] as unknown as { invoke: (a: unknown, c: unknown) => Promise<unknown> }).invoke(args, { configurable: { thread_id: thread } }));
+    String(
+      await (tools[name] as unknown as { invoke: (input: unknown, config: unknown) => Promise<unknown> }).invoke(args, { configurable: { thread_id: thread } })
+    );
 
   return { store, claims, call };
 }

@@ -16,12 +16,12 @@ export class ProviderConnections {
   ) {}
 
   /** Connecting = the provider accepts the key. Its model list then becomes the picker's entries for that provider. */
-  async connect(p: ProviderId, key: string): Promise<Connected> {
+  async connect(provider: ProviderId, key: string): Promise<Connected> {
     const apiKey = key.trim();
     let entries: Omit<ModelEntry, 'provider'>[] = [];
     let failed: string | undefined;
     try {
-      entries = await this.providers.listModels(p, { apiKey });
+      entries = await this.providers.listModels(provider, { apiKey });
     } catch (e) {
       if (e instanceof ProviderError && e.rejected) {
         throw new Error(copy.system.providers.rejected);
@@ -30,11 +30,11 @@ export class ProviderConnections {
       failed = errorMessage(e);
     }
 
-    this.settings.setKey(p, apiKey);
-    this.providers.clearUsageCache(p);
-    this.settings.setProviderModels(p, entries);
+    this.settings.setKey(provider, apiKey);
+    this.providers.clearUsageCache(provider);
+    this.settings.setProviderModels(provider, entries);
     if (failed === undefined) {
-      void this.providers.getUsageLimits(p, { force: true });
+      void this.providers.getUsageLimits(provider, { force: true });
     }
 
     return this.result(failed, copy.system.providers.keySaved);
@@ -49,20 +49,20 @@ export class ProviderConnections {
     return this.settings.setProviderModels('ollama', entries);
   }
 
-  disconnect(p: ProviderId): PublicSettings {
-    this.auth.cancel(p);
-    this.providers.clearUsageCache(p);
+  disconnect(provider: ProviderId): PublicSettings {
+    this.auth.cancel(provider);
+    this.providers.clearUsageCache(provider);
 
-    return this.settings.clearKey(p);
+    return this.settings.clearKey(provider);
   }
 
   /** The provider is saved first, because the registry can only ask one it knows. */
   async addCustom(name: string, baseUrl: string, key: string): Promise<Connected> {
     const apiKey = key.trim();
-    const p = this.settings.addCustomProvider(name, baseUrl, apiKey);
+    const provider = this.settings.addCustomProvider(name, baseUrl, apiKey);
     let failed: string | undefined;
     try {
-      this.settings.setProviderModels(p.id, await this.providers.listModels(p.id, { apiKey, baseUrl: p.baseUrl }));
+      this.settings.setProviderModels(provider.id, await this.providers.listModels(provider.id, { apiKey, baseUrl: provider.baseUrl }));
     } catch (e) {
       failed = errorMessage(e);
     }

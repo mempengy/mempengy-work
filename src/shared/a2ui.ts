@@ -4,6 +4,7 @@
 
 import { jsonrepair } from 'jsonrepair';
 import { errorMessage } from './errors';
+import { isRecord } from './guards';
 
 export type A2UIComponentType =
   | 'Column'
@@ -72,6 +73,7 @@ export interface A2UISurface {
   title?: string;
   root: string;
   components: A2UIComponent[];
+  // oxlint-disable-next-line id-denylist -- key of the persisted A2UI format
   data?: Record<string, unknown>;
 }
 
@@ -83,17 +85,50 @@ export const A2UI_LINK = /^\\?\[\\?\[a2ui:\s*(\d+)(?:\s*\\?\|\s*([^\]\\]*?))?\s*
 export const a2uiLinkMarker = (id: number, title?: string) => (title?.trim() ? `[[a2ui:${id}|${title.replace(/[\[\]|\n]/g, ' ').trim()}]]` : `[[a2ui:${id}]]`);
 
 export function parseA2UILink(text: string): { id: number; title: string } | null {
-  const m = text.trim().match(A2UI_LINK);
-  if (!m) {
+  const match = text.trim().match(A2UI_LINK);
+  if (!match) {
     return null;
   }
 
-  const id = Number(m[1]);
+  const id = Number(match[1]);
   if (!Number.isInteger(id) || id <= 0) {
     return null;
   }
 
-  return { id, title: (m[2] ?? '').trim() };
+  return { id, title: (match[2] ?? '').trim() };
+}
+
+/** One component, normalized. `seen` collects the ids so far, to refuse a repeat. */
+function validateComponent(component: A2UIComponent, i: number, seen: Set<string>): A2UIComponent {
+  const id = String(component?.id ?? '').trim();
+  if (!id) {
+    throw new Error(`Component at index ${i} is missing an id.`);
+  }
+
+  if (seen.has(id)) {
+    throw new Error(`Duplicate component id "${id}".`);
+  }
+
+  seen.add(id);
+  const type = String(component?.type ?? '').trim();
+  if (!TYPE_SET.has(type)) {
+    throw new Error(`Component "${id}" has unsupported type "${type}". Allowed: ${A2UI_COMPONENT_TYPES.join(', ')}.`);
+  }
+
+  const out: A2UIComponent = { id, type: type as A2UIComponentType };
+  if (Array.isArray(component.children)) {
+    out.children = component.children.map((ch) => String(ch ?? '').trim()).filter(Boolean);
+  }
+
+  if (isRecord(component.props)) {
+    out.props = { ...component.props };
+  }
+
+  if (typeof component.action === 'string' && component.action.trim()) {
+    out.action = component.action.trim();
+  }
+
+  return out;
 }
 
 /** Validate and normalize an A2UI surface payload. Throws a clear message the model can act on. */
@@ -107,44 +142,11 @@ export function validateA2UI(raw: A2UISurface): A2UISurface {
   }
 
   const seen = new Set<string>();
-  const components: A2UIComponent[] = raw.components.map((c, i) => {
-    const id = String(c?.id ?? '').trim();
-    if (!id) {
-      throw new Error(`Component at index ${i} is missing an id.`);
-    }
-
-    if (seen.has(id)) {
-      throw new Error(`Duplicate component id "${id}".`);
-    }
-
-    seen.add(id);
-    const type = String(c?.type ?? '').trim();
-    if (!TYPE_SET.has(type)) {
-      throw new Error(`Component "${id}" has unsupported type "${type}". Allowed: ${A2UI_COMPONENT_TYPES.join(', ')}.`);
-    }
-
-    const out: A2UIComponent = { id, type: type as A2UIComponentType };
-    if (Array.isArray(c.children)) {
-      out.children = c.children.map((ch) => String(ch ?? '').trim()).filter(Boolean);
-    }
-
-    if (c.props && typeof c.props === 'object' && !Array.isArray(c.props)) {
-      out.props = { ...c.props };
-    }
-
-    if (typeof c.action === 'string' && c.action.trim()) {
-      out.action = c.action.trim();
-    }
-
-    return out;
-  });
-  for (const c of components) {
-    if (c.children) {
-      for (const ch of c.children) {
-        if (!seen.has(ch)) {
-          throw new Error(`Component "${c.id}" references unknown child "${ch}".`);
-        }
-      }
+  const components: A2UIComponent[] = raw.components.map((component, i) => validateComponent(component, i, seen));
+  for (const component of components) {
+    const unknownChild = component.children?.find((child) => !seen.has(child));
+    if (unknownChild !== undefined) {
+      throw new Error(`Component "${component.id}" references unknown child "${unknownChild}".`);
     }
   }
 
@@ -158,7 +160,8 @@ export function validateA2UI(raw: A2UISurface): A2UISurface {
     out.title = raw.title.trim();
   }
 
-  if (raw.data && typeof raw.data === 'object' && !Array.isArray(raw.data)) {
+  if (isRecord(raw.data)) {
+    // oxlint-disable-next-line id-denylist -- key of the persisted A2UI format
     out.data = raw.data;
   }
 
@@ -184,53 +187,54 @@ export function parseA2UI(json: string): A2UISurface {
 export const serializeA2UI = (surface: A2UISurface): string => JSON.stringify(validateA2UI(surface), null, 2);
 
 /** Resolve a dotted path like `user.name` or `/user/name` against the surface data model. */
-export function getAtPath(data: Record<string, unknown>, path: string): unknown {
+export function getAtPath(model: Record<string, unknown>, path: string): unknown {
   const clean = path.replace(/^[@/]+/, '');
   if (!clean) {
     return undefined;
   }
 
   const parts = clean.split(/[./]/).filter(Boolean);
-  let cur: any = data;
-  for (const p of parts) {
-    if (cur === null || cur === undefined || typeof cur !== 'object') {
+  let current: unknown = model;
+  for (const part of parts) {
+    if (current === null || current === undefined || typeof current !== 'object') {
       return undefined;
     }
 
-    cur = cur[p];
+    current = (current as Record<string, unknown>)[part];
   }
 
-  return cur;
+  return current;
 }
 
 /** Return a shallow-cloned data model with the value set at a dotted or slash path. */
-export function setAtPath(data: Record<string, unknown>, path: string, value: unknown): Record<string, unknown> {
+export function setAtPath(model: Record<string, unknown>, path: string, value: unknown): Record<string, unknown> {
   const parts = path
     .replace(/^[@/]+/, '')
     .split(/[./]/)
     .filter(Boolean);
   if (!parts.length) {
-    return data;
+    return model;
   }
 
-  const root: Record<string, unknown> = { ...data };
-  let cur: any = root;
+  const root: Record<string, unknown> = { ...model };
+  let current = root;
   for (let i = 0; i < parts.length - 1; i++) {
-    const k = parts[i];
-    const next = cur[k];
-    cur[k] = next && typeof next === 'object' && !Array.isArray(next) ? { ...next } : {};
-    cur = cur[k];
+    const segment = parts[i];
+    const next = current[segment];
+    const child: Record<string, unknown> = next && typeof next === 'object' && !Array.isArray(next) ? { ...next } : {};
+    current[segment] = child;
+    current = child;
   }
 
-  cur[parts[parts.length - 1]] = value;
+  current[parts[parts.length - 1]] = value;
 
   return root;
 }
 
 /** Resolve a prop value that may be a literal or an `@path` binding into the data model. */
-export function resolveBinding(value: unknown, data: Record<string, unknown>): unknown {
+export function resolveBinding(value: unknown, model: Record<string, unknown>): unknown {
   if (typeof value === 'string' && value.startsWith('@') && value.length > 1) {
-    return getAtPath(data, value);
+    return getAtPath(model, value);
   }
 
   return value;

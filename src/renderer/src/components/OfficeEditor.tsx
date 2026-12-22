@@ -32,7 +32,7 @@ interface Loaded {
 export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) {
   const tid = activeId.value;
   const tick = artifactTick.value;
-  const meta = docList.value.find((d) => d.id === docId);
+  const meta = docList.value.find((doc) => doc.id === docId);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [missing, setMissing] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -59,20 +59,20 @@ export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) 
       return;
     }
 
-    const [bytes, a] = await Promise.all([api.artifacts.getBytes(tid, docId), api.artifacts.get(tid, docId)]);
-    if (!bytes || !a) {
+    const [bytes, artifact] = await Promise.all([api.artifacts.getBytes(tid, docId), api.artifacts.get(tid, docId)]);
+    if (!bytes || !artifact) {
       return setMissing(true);
     }
 
     setMissing(false);
     setEmpty(false);
-    setEpoch((n) => n + 1);
+    setEpoch((epoch) => epoch + 1);
     dirtyRef.current = false;
     userEdited.current = false;
     setDirty(false);
     // Opening the same deck again keeps the user on their slide. Read now, while the old editor is still up.
-    const place = loaded && a.format === 'pptx' ? slidePlace() : undefined;
-    setLoaded({ bytes, version: a.version, place });
+    const place = loaded && artifact.format === 'pptx' ? slidePlace() : undefined;
+    setLoaded({ bytes, version: artifact.version, place });
   };
 
   // First open, and again when the agent changes the file. A save by the user does not change the version, so it never reloads itself.
@@ -87,6 +87,7 @@ export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) 
     if (!loaded || (behind && !dirtyRef.current)) {
       void open();
     }
+    // oxlint-disable-next-line react/exhaustive-deps -- `open` and `loaded` are new every render; only whether a file is loaded matters
   }, [tid, docId, tick, loaded === null, behind, dirty]);
 
   // The saved file goes to the store; the main process makes its text rendering from it.
@@ -104,13 +105,13 @@ export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) 
   };
 
   useEffect(() => {
-    setOfficeAnswer(async (r) => {
+    setOfficeAnswer(async (request) => {
       const pane = live.current;
-      if (r.docId !== docId || !pane || !loaded) {
+      if (request.docId !== docId || !pane || !loaded) {
         return null;
       }
 
-      if (r.op === 'begin') {
+      if (request.op === 'begin') {
         // The main process reads the stored file next, so what the user typed has to be in it.
         if (dirtyRef.current) {
           await saveNow.current?.();
@@ -121,11 +122,11 @@ export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) 
         return pane.begin();
       }
 
-      if (!(await pane.apply(r.change))) {
+      if (!(await pane.apply(request.change))) {
         return false;
       }
 
-      setLoaded({ ...loaded, version: r.version });
+      setLoaded({ ...loaded, version: request.version });
 
       return true;
     });
@@ -133,11 +134,11 @@ export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) 
     return () => void setOfficeAnswer(null);
   }, [docId, loaded]);
 
-  const onState: PaneProps['onState'] = (s: SaveState, error) => {
-    const d = s === 'dirty' || s === 'saving' || s === 'error';
-    dirtyRef.current = d;
-    setDirty(d);
-    setSaveError(s === 'error' ? (error?.message ?? copy.editor.office.saveFailed) : '');
+  const onState: PaneProps['onState'] = (saveState: SaveState, error) => {
+    const isDirty = saveState === 'dirty' || saveState === 'saving' || saveState === 'error';
+    dirtyRef.current = isDirty;
+    setDirty(isDirty);
+    setSaveError(saveState === 'error' ? (error?.message ?? copy.editor.office.saveFailed) : '');
   };
 
   useEffect(() => {
@@ -155,13 +156,13 @@ export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) 
     };
   }, []);
 
-  const m = officeMeta(meta?.format);
+  const formatMeta = officeMeta(meta?.format);
   if (missing) {
-    return <Centered icon={<m.icon size={28} />} title={meta?.title ?? m.noun} text={copy.editor.office.noFile} />;
+    return <Centered icon={<formatMeta.icon size={28} />} title={meta?.title ?? formatMeta.noun} text={copy.editor.office.noFile} />;
   }
 
   if (loaded && !meta?.format) {
-    return <Centered icon={<m.icon size={28} />} title={meta?.title ?? copy.editor.office.file} text={copy.editor.office.unsupported} />;
+    return <Centered icon={<formatMeta.icon size={28} />} title={meta?.title ?? copy.editor.office.file} text={copy.editor.office.unsupported} />;
   }
 
   if (!loaded || !meta?.format) {
@@ -212,7 +213,7 @@ export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) 
             onState={onState}
             onUserEdit={() => (userEdited.current = true)}
             onEmpty={setEmpty}
-            onLive={(l) => (live.current = l)}
+            onLive={(replica) => (live.current = replica)}
             comment={tid ? { threadId: tid, docId } : undefined}
             onReady={(fn) => {
               saveNow.current = fn; // kept until the next editor replaces it, so leaving the tab can still save
@@ -223,7 +224,7 @@ export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) 
           <CommentsPanel
             id={tid}
             doc={docId}
-            onJump={(c) => (meta?.format === 'pptx' ? goToSlide(c.quote) : void goToCell(c.quote))}
+            onJump={(comment) => (meta?.format === 'pptx' ? goToSlide(comment.quote) : void goToCell(comment.quote))}
             empty={meta?.format === 'pptx' ? copy.editor.office.commentSlideHint : copy.editor.office.commentCellHint}
           />
         )}

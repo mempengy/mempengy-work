@@ -43,9 +43,9 @@ function BrowserSlot({ tabId, visible, title }: { tabId: string; visible: boolea
 
     const freeze = createResizeFreeze({
       capture: (size) => captureStill(tabId, size),
-      bounds: (b) => api.browser.bounds(tabId, b),
+      bounds: (bounds) => api.browser.bounds(tabId, bounds),
       show: setStill,
-      wait: (ms) => new Promise((r) => setTimeout(r, ms))
+      wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms))
     });
     // Position changes (pane/sidebar animations) don't trigger ResizeObserver, so check per frame;
     // main is only messaged when something changed.
@@ -88,13 +88,14 @@ function BrowserSlot({ tabId, visible, title }: { tabId: string; visible: boolea
 /** One browser tab: address bar and navigation on top, the page below. The page is created on first show, from the saved address. */
 export function BrowserTab({ tab, live }: { tab: Extract<Tab, { kind: 'browser' }>; live: boolean }) {
   const thread = activeId.value;
-  const info = browserInfo.value[tab.id];
-  const url = info?.url ?? tab.url ?? '';
+  const pageInfo = browserInfo.value[tab.id];
+  const url = pageInfo?.url ?? tab.url ?? '';
   const [draft, setDraft] = useState<string | null>(null); // what the user is typing; null = show the page's address
   useEffect(() => {
     if (thread) {
       void api.browser.open(thread, tab.id, tab.url).catch(() => {});
     }
+    // oxlint-disable-next-line react/exhaustive-deps -- `tab.url` only seeds the view; re-running on each navigation would reopen it
   }, [thread, tab.id]);
   // Selecting an area: the screenshot being drawn on, else null.
   const [shot, setShot] = useState<Shot | null>(null);
@@ -132,37 +133,39 @@ export function BrowserTab({ tab, live }: { tab: Extract<Tab, { kind: 'browser' 
 
   const model = settings.value?.activeModel;
   const vision = seesImages(model, findModel(settings.value?.models ?? [], model)?.vision);
-  const askLabel = !vision ? copy.pane.browser.noImages : shot ? copy.pane.browser.cancelSelection : copy.pane.browser.askArea;
-  const controlLabel = info?.controlled ? copy.pane.browser.handBack : info?.busy ? copy.pane.browser.stopAgent : copy.pane.browser.takeOver;
-  const go = (v: string) => {
+  const shotLabel = shot ? copy.pane.browser.cancelSelection : copy.pane.browser.askArea;
+  const askLabel = vision ? shotLabel : copy.pane.browser.noImages;
+  const agentLabel = pageInfo?.busy ? copy.pane.browser.stopAgent : copy.pane.browser.takeOver;
+  const controlLabel = pageInfo?.controlled ? copy.pane.browser.handBack : agentLabel;
+  const go = (value: string) => {
     endSelect();
     setDraft(null);
-    if (v.trim()) {
-      void navigateTab(tab.id, v.trim());
+    if (value.trim()) {
+      void navigateTab(tab.id, value.trim());
     }
   };
 
-  const nav = (a: 'back' | 'forward' | 'reload' | 'stop') => {
+  const nav = (action: 'back' | 'forward' | 'reload' | 'stop') => {
     endSelect();
-    void api.browser.nav(tab.id, a);
+    void api.browser.nav(tab.id, action);
   };
 
   return (
     <div class="flex h-full flex-col">
       <div class="flex items-center gap-1 border-b px-2 py-1.5">
-        <Button variant="ghost" size="icon" disabled={!info?.canBack} onClick={() => nav('back')} title={copy.common.back}>
+        <Button variant="ghost" size="icon" disabled={!pageInfo?.canBack} onClick={() => nav('back')} title={copy.common.back}>
           <ArrowLeft size={14} />
         </Button>
-        <Button variant="ghost" size="icon" disabled={!info?.canForward} onClick={() => nav('forward')} title={copy.app.forward}>
+        <Button variant="ghost" size="icon" disabled={!pageInfo?.canForward} onClick={() => nav('forward')} title={copy.app.forward}>
           <ArrowRight size={14} />
         </Button>
         <Button
           variant="ghost"
           size="icon"
-          onClick={() => nav(info?.loading ? 'stop' : 'reload')}
-          title={info?.loading ? copy.common.stop : copy.pane.browser.reload}
+          onClick={() => nav(pageInfo?.loading ? 'stop' : 'reload')}
+          title={pageInfo?.loading ? copy.common.stop : copy.pane.browser.reload}
         >
-          {info?.loading ? <X size={14} /> : <RotateCw size={13} />}
+          {pageInfo?.loading ? <X size={14} /> : <RotateCw size={13} />}
         </Button>
         <label class="mx-1 flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md border border-transparent bg-muted px-2.5 text-xs transition-colors focus-within:border-foreground/25 focus-within:bg-card dark:focus-within:border-highlight/20">
           <Lock size={11} class={cn('shrink-0', url.startsWith('https:') ? 'text-success' : 'text-muted-foreground')} />
@@ -201,19 +204,19 @@ export function BrowserTab({ tab, live }: { tab: Extract<Tab, { kind: 'browser' 
         </Tip>
         <Tip label={controlLabel} side="top">
           <Button
-            variant={info?.controlled ? 'default' : 'ghost'}
+            variant={pageInfo?.controlled ? 'default' : 'ghost'}
             size="icon"
             aria-label={controlLabel}
-            aria-pressed={!!info?.controlled}
-            onClick={() => void api.browser.control(tab.id, !info?.controlled)}
+            aria-pressed={!!pageInfo?.controlled}
+            onClick={() => void api.browser.control(tab.id, !pageInfo?.controlled)}
           >
-            {!info?.controlled && info?.busy ? <CircleStop size={14} /> : <Hand size={14} />}
+            {!pageInfo?.controlled && pageInfo?.busy ? <CircleStop size={14} /> : <Hand size={14} />}
           </Button>
         </Tip>
       </div>
       <div class="relative flex min-h-0 flex-1 flex-col">
         {window.pengy ? (
-          <BrowserSlot tabId={tab.id} visible={live && !overlay.mounted} title={browserLabel({ url, title: info?.title ?? tab.title })} />
+          <BrowserSlot tabId={tab.id} visible={live && !overlay.mounted} title={browserLabel({ url, title: pageInfo?.title ?? tab.title })} />
         ) : (
           <FakeBrowserPage />
         )}

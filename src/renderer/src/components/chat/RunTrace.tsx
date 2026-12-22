@@ -30,6 +30,7 @@ export function RunTrace({
   children: (scrollRef: ScrollRef) => ComponentChildren;
 }) {
   const { ref, follow: toBottom } = useStickToBottom<HTMLDivElement>(null, ready);
+  // oxlint-disable-next-line react/exhaustive-deps -- the caller chooses what to follow, so the dependency list is passed in
   useEffect(() => toBottom?.(), follow);
 
   return (

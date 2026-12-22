@@ -24,12 +24,12 @@ export class GoogleProvider implements ModelProvider {
   async listModels(ctx: ProviderRequestContext): Promise<ProviderModelEntry[]> {
     const json = await fetchJson('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100', { 'x-goog-api-key': ctx.apiKey! }, ctx.fetch ?? fetch);
     const entries: ProviderModelEntry[] = ((json as { models?: GeminiModel[] }).models ?? [])
-      .filter((m) => (m.supportedGenerationMethods ?? []).includes('generateContent'))
-      .map((m) => ({
-        id: String(m.name ?? '').replace(/^models\//, ''),
+      .filter((model) => (model.supportedGenerationMethods ?? []).includes('generateContent'))
+      .map((model) => ({
+        id: String(model.name ?? '').replace(/^models\//, ''),
         modalities: { input: ['text', 'image', 'audio', 'video', 'pdf'], output: ['text'] },
         vision: true,
-        ...(typeof m.inputTokenLimit === 'number' && m.inputTokenLimit > 0 ? { contextWindow: Math.round(m.inputTokenLimit) } : {})
+        ...(typeof model.inputTokenLimit === 'number' && model.inputTokenLimit > 0 ? { contextWindow: Math.round(model.inputTokenLimit) } : {})
       }));
 
     return dedupeModels(entries);

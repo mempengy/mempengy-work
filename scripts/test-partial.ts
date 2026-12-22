@@ -5,13 +5,13 @@ const full = JSON.stringify({ artifact_id: 3, heading: 'Pricing', markdown: 'Lin
 // every prefix parses without throwing, text only grows, and it ends equal to the real value
 let prev = '';
 for (let i = 0; i <= full.length; i++) {
-  const r = partialString(full.slice(0, i), 'markdown');
-  if (!r) {
+  const parsed = partialString(full.slice(0, i), 'markdown');
+  if (!parsed) {
     continue;
   }
 
-  assert.ok(r.value.startsWith(prev), `monotonic at ${i}`);
-  prev = r.value;
+  assert.ok(parsed.value.startsWith(prev), `monotonic at ${i}`);
+  prev = parsed.value;
 }
 
 assert.equal(prev, 'Line one\n\n| a | b |\n"quoted" \\ café ✓');

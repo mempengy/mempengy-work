@@ -3,7 +3,7 @@ import { cn } from '@/lib/utils';
 import { dragging, resizeIntent } from '@/layout';
 
 /** Thin draggable divider. `onDrag` gets the pointer's clientX; double-click resets. */
-export function ResizeHandle({ edge, onDrag, onReset }: { edge: 'left' | 'right'; onDrag: (x: number) => void; onReset: () => void }) {
+export function ResizeHandle({ edge, onDrag, onReset }: { edge: 'left' | 'right'; onDrag: (clientX: number) => void; onReset: () => void }) {
   const active = useRef(false);
 
   return (

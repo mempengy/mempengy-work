@@ -20,17 +20,17 @@ const file = [
 ].join('\n');
 
 test('different indentation is found and called out as spacing only', () => {
-  const c = closestMatch(file, 'let sum = 0\nfor (const i of items) {\nsum += i.price\n}');
-  assert.ok(c);
-  assert.deepEqual([c.from, c.to, c.whitespaceOnly], [2, 5, true]);
+  const closest = closestMatch(file, 'let sum = 0\nfor (const i of items) {\nsum += i.price\n}');
+  assert.ok(closest);
+  assert.deepEqual([closest.from, closest.to, closest.whitespaceOnly], [2, 5, true]);
 });
 
 test('a slightly different line is found with its line number', () => {
-  const c = closestMatch(file, '    sum += item.price');
-  assert.ok(c);
-  assert.equal(c.from, 4);
-  assert.equal(c.whitespaceOnly, false);
-  assert.ok(c.similarity > 0.7);
+  const closest = closestMatch(file, '    sum += item.price');
+  assert.ok(closest);
+  assert.equal(closest.from, 4);
+  assert.equal(closest.whitespaceOnly, false);
+  assert.ok(closest.similarity > 0.7);
 });
 
 test('text that is not in the file gets no hint', () => {
@@ -40,9 +40,9 @@ test('text that is not in the file gets no hint', () => {
 });
 
 test('the hint shows the real lines with numbers', () => {
-  const h = notFoundHint(file, 'return  sum;');
-  assert.match(h, /Closest text in the file \(line 6\)/);
-  assert.match(h, /6\t {2}return sum/);
+  const hint = notFoundHint(file, 'return  sum;');
+  assert.match(hint, /Closest text in the file \(line 6\)/);
+  assert.match(hint, /6\t {2}return sum/);
 });
 
 test('multi_edit and edit_file add the hint to their error', async () => {
@@ -54,7 +54,7 @@ test('multi_edit and edit_file add the hint to their error', async () => {
   writeFileSync(join(dir, 'a.js'), file);
   const out = await new GuardedFilesystemBackend({ rootDir: dir, virtualMode: true }).edit('/a.js', 'sum += item.price', 'sum += 1');
   assert.match(String((out as { error?: string }).error), /not found[\s\S]*Closest text in the file \(line 4\)/);
-  const multi = editTools()[0] as unknown as { invoke: (i: unknown, c: unknown) => Promise<string> };
+  const multi = editTools()[0] as unknown as { invoke: (input: unknown, config: unknown) => Promise<string> };
   assert.match(
     await multi.invoke({ path: 'a.js', edits: [{ old_string: 'sum += item.price', new_string: 'x' }] }, { configurable: { workspace: dir } }),
     /Closest text/

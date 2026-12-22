@@ -11,8 +11,8 @@ export const providerAuthStates = signal<Record<string, ProviderAuthState>>({});
 
 /** Subscribe to live provider usage updates pushed from the main process. */
 export function connectProviderUsage() {
-  return window.pengy?.on('providers:usage', (u) => {
-    providerUsage.value = { ...providerUsage.value, [u.providerId]: u };
+  return window.pengy?.on('providers:usage', (usage) => {
+    providerUsage.value = { ...providerUsage.value, [usage.providerId]: usage };
   });
 }
 
@@ -29,25 +29,25 @@ export function connectProviderAuthState() {
   });
 }
 
-export async function startDeviceAuth(p: ProviderId) {
-  const st = await guarded(api.providers.startDeviceAuth(p));
+export async function startDeviceAuth(providerId: ProviderId) {
+  const st = await guarded(api.providers.startDeviceAuth(providerId));
   if (st) {
-    providerAuthStates.value = { ...providerAuthStates.value, [p]: st };
+    providerAuthStates.value = { ...providerAuthStates.value, [providerId]: st };
     if (st.status === 'pending') {
-      void guarded(api.providers.openAuthUrl(p));
+      void guarded(api.providers.openAuthUrl(providerId));
     }
   }
 
   return st;
 }
 
-export async function cancelDeviceAuth(p: ProviderId) {
-  await guarded(api.providers.cancelDeviceAuth(p));
-  providerAuthStates.value = { ...providerAuthStates.value, [p]: { providerId: p, status: 'idle' } };
+export async function cancelDeviceAuth(providerId: ProviderId) {
+  await guarded(api.providers.cancelDeviceAuth(providerId));
+  providerAuthStates.value = { ...providerAuthStates.value, [providerId]: { providerId, status: 'idle' } };
 }
 
-export async function openProviderAuthUrl(p: ProviderId) {
-  await guarded(api.providers.openAuthUrl(p));
+export async function openProviderAuthUrl(providerId: ProviderId) {
+  await guarded(api.providers.openAuthUrl(providerId));
 }
 
 /** Fetches usage limits for one provider (or all connected providers when omitted). */
@@ -55,8 +55,8 @@ export async function refreshProviderUsage(providerId?: string, force = false) {
   const key = providerId ?? '__all__';
   usageLoading.value = { ...usageLoading.value, [key]: true };
   try {
-    const res = await api.providers.usage(providerId, force);
-    providerUsage.value = providerId ? { ...providerUsage.value, ...res } : { ...providerUsage.value, ...res };
+    const result = await api.providers.usage(providerId, force);
+    providerUsage.value = providerId ? { ...providerUsage.value, ...result } : { ...providerUsage.value, ...result };
   } catch {
     /* non-fatal: keep last known usage */
   } finally {
@@ -65,49 +65,49 @@ export async function refreshProviderUsage(providerId?: string, force = false) {
 }
 
 /** Shows what was saved, and what about it did not work. */
-function connected(r: Connected) {
-  settings.value = r.settings;
-  if (r.warning) {
-    notice.value = r.warning;
+function connected(connection: Connected) {
+  settings.value = connection.settings;
+  if (connection.warning) {
+    notice.value = connection.warning;
   }
 }
 
-export const saveKey = async (p: ProviderId, key: string) => {
-  const r = await guarded(api.settings.setKey(p, key));
-  if (r) {
-    connected(r);
-    void refreshProviderUsage(p, true);
+export const saveKey = async (providerId: ProviderId, key: string) => {
+  const result = await guarded(api.settings.setKey(providerId, key));
+  if (result) {
+    connected(result);
+    void refreshProviderUsage(providerId, true);
   }
 
-  return !!r;
+  return !!result;
 };
 
 export async function connectOllama(url: string) {
-  const r = await guarded(api.settings.connectOllama(url));
-  if (r) {
-    settings.value = r;
+  const result = await guarded(api.settings.connectOllama(url));
+  if (result) {
+    settings.value = result;
   }
 
-  return !!r;
+  return !!result;
 }
 
-export const clearKey = async (p: ProviderId) => {
-  const r = await guarded(api.settings.clearKey(p));
-  if (r) {
-    settings.value = r;
+export const clearKey = async (providerId: ProviderId) => {
+  const result = await guarded(api.settings.clearKey(providerId));
+  if (result) {
+    settings.value = result;
     const next = { ...providerUsage.value };
-    delete next[p];
+    delete next[providerId];
     providerUsage.value = next;
   }
 };
 
 export const addCustomProvider = async (name: string, baseUrl: string, key: string) => {
-  const r = await guarded(api.providers.addCustom(name, baseUrl, key));
-  if (r) {
-    connected(r);
+  const result = await guarded(api.providers.addCustom(name, baseUrl, key));
+  if (result) {
+    connected(result);
   }
 
-  return !!r;
+  return !!result;
 };
 
 export const removeCustomProvider = async (id: string) => void (settings.value = (await guarded(api.providers.removeCustom(id))) ?? settings.value);

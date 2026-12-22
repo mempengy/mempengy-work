@@ -19,7 +19,7 @@ function* walk(root: string, start: string): Generator<string> {
       continue;
     }
 
-    for (const e of entries.sort((a, b) => b.name.localeCompare(a.name))) {
+    for (const e of entries.sort((left, right) => right.name.localeCompare(left.name))) {
       if (SKIP.has(e.name)) {
         continue;
       }
@@ -50,18 +50,18 @@ const globOk = (path: string, glob?: string) => {
 export class NodeBackend implements SearchBackend {
   readonly name = 'node';
 
-  async text(root: string, q: TextQuery): Promise<SearchResult> {
-    const re = new RegExp(q.fixed ? q.pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : q.pattern, q.ignoreCase ? 'i' : '');
-    const limit = Math.max(1, Math.min(q.limit ?? DEFAULT_LIMIT, 1000));
+  async text(root: string, query: TextQuery): Promise<SearchResult> {
+    const re = new RegExp(query.fixed ? query.pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : query.pattern, query.ignoreCase ? 'i' : '');
+    const limit = Math.max(1, Math.min(query.limit ?? DEFAULT_LIMIT, 1000));
     const out: string[] = [];
     let matches = 0;
     let chars = 0;
     let truncated = false;
-    const start = join(root, q.path || '.');
+    const start = join(root, query.path || '.');
     const single = statSync(start).isFile();
     const paths = single ? [relative(root, start)] : walk(root, start);
     outer: for (const path of paths) {
-      if (!globOk(path, q.glob)) {
+      if (!globOk(path, query.glob)) {
         continue;
       }
 
@@ -101,12 +101,12 @@ export class NodeBackend implements SearchBackend {
     return { text: out.join('\n'), matches, truncated };
   }
 
-  async files(root: string, q: FilesQuery): Promise<FilesResult> {
-    const limit = Math.min(q.limit ?? MAX_FILES, MAX_FILES);
+  async files(root: string, query: FilesQuery): Promise<FilesResult> {
+    const limit = Math.min(query.limit ?? MAX_FILES, MAX_FILES);
     const all: string[] = [];
-    for (const p of walk(root, join(root, q.path || '.'))) {
-      if (globOk(p, q.glob)) {
-        all.push(p);
+    for (const path of walk(root, join(root, query.path || '.'))) {
+      if (globOk(path, query.glob)) {
+        all.push(path);
       }
     }
 

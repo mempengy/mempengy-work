@@ -11,7 +11,7 @@ test('markers in running text become chips, and go back to the same markers', ()
   assert.deepEqual(chips, [text('see '), chip('doc', 1, 'Margin review'), text(' and '), chip('office', 2, ''), text(' here')]);
   assert.equal(
     chipsToMarkers(chips)
-      .map((c) => c.text)
+      .map((marker) => marker.text)
       .join(''),
     'see [[doc:1|Margin review]] and [[office:2]] here'
   );

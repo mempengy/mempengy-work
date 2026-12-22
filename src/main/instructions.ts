@@ -67,13 +67,13 @@ export function appendProjectNote(workspace: string, note: string): string {
     throw new Error(copy.system.instructions.full(MAX_INSTRUCTIONS.toLocaleString()));
   }
 
-  if (current.split('\n').some((l) => l.trim() === `- ${line}`)) {
+  if (current.split('\n').some((existing) => existing.trim() === `- ${line}`)) {
     return path;
   } // already there
 
   const base = current && !current.endsWith('\n') ? `${current}\n` : current;
   const lines = base.split('\n');
-  const at = lines.findIndex((l) => l.trim() === NOTE_HEADING);
+  const at = lines.findIndex((line) => line.trim() === NOTE_HEADING);
   if (at < 0) {
     writeFileSync(path, `${base}${base ? '\n' : ''}${NOTE_HEADING}\n\n- ${line}\n`);
 
@@ -81,7 +81,7 @@ export function appendProjectNote(workspace: string, note: string): string {
   }
 
   // Our section may not be the last one any more: the note goes at the end of ours, before the next heading.
-  let end = lines.findIndex((l, i) => i > at && /^#{1,6}\s/.test(l));
+  let end = lines.findIndex((line, i) => i > at && /^#{1,6}\s/.test(line));
   if (end < 0) {
     end = lines.length;
   }
@@ -97,21 +97,21 @@ export function appendProjectNote(workspace: string, note: string): string {
 }
 
 /** Who the agent is and who it talks to. Empty when nothing differs from the defaults. */
-export function profileBlock(p: { personaName: string; tone: string; userName: string }): string {
+export function profileBlock(profile: { personaName: string; tone: string; userName: string }): string {
   const parts: string[] = [];
-  if (p.personaName.trim() && p.personaName.trim() !== DEFAULT_PERSONA) {
-    parts.push(`Your name is ${p.personaName.trim()}. Use it when you refer to yourself.`);
+  if (profile.personaName.trim() && profile.personaName.trim() !== DEFAULT_PERSONA) {
+    parts.push(`Your name is ${profile.personaName.trim()}. Use it when you refer to yourself.`);
   }
 
-  if (p.tone.trim()) {
+  if (profile.tone.trim()) {
     parts.push(
-      `Tone of voice for your chat replies: ${p.tone.trim()}. This shapes how you talk to the user; keep documents, code, commit messages and tool inputs neutral unless the user asks otherwise.`
+      `Tone of voice for your chat replies: ${profile.tone.trim()}. This shapes how you talk to the user; keep documents, code, commit messages and tool inputs neutral unless the user asks otherwise.`
     );
   }
 
-  if (p.userName.trim()) {
+  if (profile.userName.trim()) {
     parts.push(
-      `The user's name is ${p.userName.trim()}. Use it naturally and sparingly, not in every message. This is authoritative; do not save it with memory_save.`
+      `The user's name is ${profile.userName.trim()}. Use it naturally and sparingly, not in every message. This is authoritative; do not save it with memory_save.`
     );
   }
 

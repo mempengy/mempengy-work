@@ -62,18 +62,18 @@ const IDENTIFIERS: { files: RegExp; pattern: RegExp }[] = [
 ];
 
 function sources(dir: string): string[] {
-  return readdirSync(dir).flatMap((n) => {
-    const p = join(dir, n);
-    if (statSync(p).isDirectory()) {
-      return n === 'themes' || n === 'dev' ? [] : sources(p);
+  return readdirSync(dir).flatMap((entry) => {
+    const entryPath = join(dir, entry);
+    if (statSync(entryPath).isDirectory()) {
+      return entry === 'themes' || entry === 'dev' ? [] : sources(entryPath);
     }
 
-    return /\.(tsx?|css|html)$/.test(n) && !n.endsWith('.d.ts') ? [p] : [];
+    return /\.(tsx?|css|html)$/.test(entry) && !entry.endsWith('.d.ts') ? [entryPath] : [];
   });
 }
 
 type Node = { type: string; [key: string]: unknown };
-const isNode = (v: unknown): v is Node => typeof v === 'object' && v !== null && typeof (v as Node).type === 'string';
+const isNode = (value: unknown): value is Node => typeof value === 'object' && value !== null && typeof (value as Node).type === 'string';
 
 /** The pieces of a file that can reach the screen: its strings and JSX text, or for CSS and HTML all but the comments. */
 function texts(file: string): string[] {
@@ -96,8 +96,8 @@ function texts(file: string): string[] {
       found.push(String(node['pattern']));
     }
 
-    for (const v of Object.values(node)) {
-      for (const child of Array.isArray(v) ? v : [v]) {
+    for (const value of Object.values(node)) {
+      for (const child of Array.isArray(value) ? value : [value]) {
         if (isNode(child)) {
           visit(child);
         }
@@ -111,45 +111,45 @@ function texts(file: string): string[] {
 }
 
 const files = [...sources(join(root, 'src')), ...sources(join(root, 'contrib'))].map((path) => ({ name: relative(root, path), texts: texts(path) }));
-const hits = (list: string[], pattern: RegExp) => list.flatMap((t) => t.match(pattern) ?? []);
+const hits = (list: string[], pattern: RegExp) => list.flatMap((text) => text.match(pattern) ?? []);
 
 test('colours come from the theme', () => {
-  const found = files.flatMap((f) =>
-    hits(f.texts, COLOR)
-      .filter((c) => !COLORS_ALLOWED[f.name]?.values.includes(c))
-      .map((c) => `${f.name}: ${c}`)
+  const found = files.flatMap((file) =>
+    hits(file.texts, COLOR)
+      .filter((color) => !COLORS_ALLOWED[file.name]?.values.includes(color))
+      .map((color) => `${file.name}: ${color}`)
   );
   assert.deepEqual(found, [], 'Add a token to the theme (tokens.css, or theme.ts where code needs the value).');
 });
 
 test('the colour allowlist is not out of date', () => {
   const stale = Object.entries(COLORS_ALLOWED).flatMap(([name, { values }]) => {
-    const used = hits(files.find((f) => f.name === name)?.texts ?? [], COLOR);
+    const used = hits(files.find((file) => file.name === name)?.texts ?? [], COLOR);
 
-    return values.filter((v) => !used.includes(v)).map((v) => `${name}: ${v}`);
+    return values.filter((value) => !used.includes(value)).map((value) => `${name}: ${value}`);
   });
   assert.deepEqual(stale, [], 'Take these off the list.');
 });
 
 test('no palette class is used', () => {
-  const found = files.flatMap((f) => hits(f.texts, PALETTE).map((c) => `${f.name}: ${c}`));
+  const found = files.flatMap((file) => hits(file.texts, PALETTE).map((color) => `${file.name}: ${color}`));
   assert.deepEqual(found, [], "Use one of the theme's colour names, such as bg-card or text-danger.");
 });
 
 test("the app's names come from the theme", () => {
-  const found = files.flatMap((f) => {
-    const allowed = IDENTIFIERS.filter((i) => i.files.test(f.name));
-    const rest = f.texts.map((t) => allowed.reduce((s, i) => s.replace(i.pattern, ''), t));
+  const found = files.flatMap((file) => {
+    const allowed = IDENTIFIERS.filter((i) => i.files.test(file.name));
+    const rest = file.texts.map((file) => allowed.reduce((stripped, i) => stripped.replace(i.pattern, ''), file));
 
-    return hits(rest, BRAND).map((b) => `${f.name}: ${b}`);
+    return hits(rest, BRAND).map((match) => `${file.name}: ${match}`);
   });
   assert.deepEqual(found, [], 'Use theme.brand.');
 });
 
 test('the theme is reached through the active files', () => {
   const themes = readdirSync(join(root, 'src/themes'), { withFileTypes: true })
-    .filter((d) => d.isDirectory())
-    .map((d) => d.name);
+    .filter((directory) => directory.isDirectory())
+    .map((directory) => directory.name);
   const found = [...sources(join(root, 'src')), ...sources(join(root, 'contrib'))].flatMap((path) =>
     themes.filter((name) => readFileSync(path, 'utf8').includes(`themes/${name}/`)).map((name) => `${relative(root, path)}: ${name}`)
   );

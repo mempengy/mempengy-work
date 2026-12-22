@@ -26,7 +26,7 @@ import { copy } from '../../themes/active';
  */
 export const states = signal<Record<string, TState>>({});
 
-const put = (id: string, s: TState) => (states.value = { ...states.value, [id]: s });
+const put = (id: string, next: TState) => (states.value = { ...states.value, [id]: next });
 
 export const stateOf = (id: string | null) => (id && states.value[id]) || emptyState();
 
@@ -50,115 +50,119 @@ function sync(id: string, early: ChatDelta[] = []): Promise<void> {
     return running;
   }
 
-  const p = (async () => {
+  const attach = (async () => {
     try {
       const snap = await api.chat.snapshot(id);
       seqs.set(id, snap.seq);
       put(id, snap.state);
-      const later = (held.get(id) ?? []).filter((d) => d.seq > snap.seq).sort((a, b) => a.seq - b.seq);
+      const later = (held.get(id) ?? []).filter((delta) => delta.seq > snap.seq).sort((left, right) => left.seq - right.seq);
       inflight.delete(id);
       held.delete(id);
-      for (const d of later) {
-        onDelta(d);
+      for (const delta of later) {
+        onDelta(delta);
       }
     } finally {
       inflight.delete(id);
       held.delete(id);
     }
   })();
-  inflight.set(id, p);
+  inflight.set(id, attach);
 
-  return p;
+  return attach;
 }
 
 /** A change to a chat, from the main process. Applied in order; if one is missing, the chat is fetched again. */
-export function onDelta(d: ChatDelta) {
-  if (d.transient) {
-    return showTransient(d);
+export function onDelta(delta: ChatDelta) {
+  if (delta.transient) {
+    return showTransient(delta);
   }
 
-  if (inflight.has(d.threadId)) {
-    return void held.get(d.threadId)?.push(d);
+  if (inflight.has(delta.threadId)) {
+    return void held.get(delta.threadId)?.push(delta);
   }
 
-  const last = seqs.get(d.threadId);
-  if (last === undefined || d.seq > last + 1) {
-    return void sync(d.threadId, [d]);
+  const last = seqs.get(delta.threadId);
+  if (last === undefined || delta.seq > last + 1) {
+    return void sync(delta.threadId, [delta]);
   } // a chat not seen yet (its run is under way), or one we missed part of
 
-  if (d.seq <= last) {
+  if (delta.seq <= last) {
     return;
   } // already in the snapshot
 
-  seqs.set(d.threadId, d.seq);
-  const id = d.threadId;
-  if (d.item.kind === 'event') {
-    react(id, d.item.event);
+  seqs.set(delta.threadId, delta.seq);
+  const id = delta.threadId;
+  if (delta.item.kind === 'event') {
+    react(id, delta.item.event);
   }
 
-  put(id, foldItem(stateOf(id), d.item, d.at));
-  if (d.item.kind === 'event' && (d.item.event.type === 'run_end' || d.item.event.type === 'error')) {
+  put(id, foldItem(stateOf(id), delta.item, delta.at));
+  if (delta.item.kind === 'event' && (delta.item.event.type === 'run_end' || delta.item.event.type === 'error')) {
     void refreshThreads();
   }
 }
 
 /** The roster changed. */
-function onHuddleState(id: string, h: HuddleInfo | null) {
+function onHuddleState(id: string, huddleState: HuddleInfo | null) {
   if (activeId.value !== id) {
     return;
   } // another chat is open: its roster is loaded when it opens
 
-  huddle.value = h;
+  huddle.value = huddleState;
   void refreshThreads(); // starting a huddle turns huddle mode off
   void loadMemberNames(id);
 }
 
 /** Things that are shown or acted on once and are not part of the transcript. */
-function showTransient(d: ChatDelta) {
-  if (d.item.kind !== 'event') {
+function showTransient(delta: ChatDelta) {
+  if (delta.item.kind !== 'event') {
     return;
   }
 
-  const ev = d.item.event;
+  const ev = delta.item.event;
   if (ev.type === 'title') {
     void refreshThreads();
   }
 
   if (ev.type === 'huddle_state') {
-    onHuddleState(d.threadId, ev.huddle);
+    onHuddleState(delta.threadId, ev.huddle);
   }
 
-  if (ev.type === 'huddle_replying' && activeId.value === d.threadId) {
+  if (ev.type === 'huddle_replying' && activeId.value === delta.threadId) {
     replying.value = ev.names;
   }
 
   if (ev.type === 'model_status') {
-    setModelStatus(d.threadId, ev);
+    setModelStatus(delta.threadId, ev);
   }
 
   if (ev.type === 'tool_draft') {
-    setToolDraft(d.threadId, { name: ev.name, chars: ev.chars });
+    setToolDraft(delta.threadId, { name: ev.name, chars: ev.chars });
   }
 
   if (ev.type === 'artifact_draft') {
-    draft.value = { threadId: d.threadId, ...ev };
+    draft.value = { threadId: delta.threadId, ...ev };
   }
 }
 
-/** What the rest of the interface does when a chat event goes by. */
-function react(id: string, ev: AgentEvent) {
-  if (ev.type === 'tool_start' || ev.type === 'tool_end' || ev.type === 'run_end' || ev.type === 'error') {
+/** Drops the lines that describe a call or a model request once it is over. */
+function clearProgress(id: string, ev: AgentEvent) {
+  const isRunOver = ev.type === 'run_end' || ev.type === 'error';
+  if (ev.type === 'tool_start' || ev.type === 'tool_end' || isRunOver) {
     setToolDraft(id, null);
   }
 
-  if (ev.type === 'run_end' || ev.type === 'error') {
+  if (isRunOver) {
     setModelStatus(id, null);
   }
 
-  if (ev.type === 'tool_end' || ev.type === 'run_end' || ev.type === 'error') {
+  if (ev.type === 'tool_end' || isRunOver) {
     draft.value = null;
   }
+}
 
+/** Marks the file list and the artifact views stale after the events that can change them. */
+function refreshViews(ev: AgentEvent) {
   // Approving the plan turns plan mode off in the main process, mid-run: fetch the chat list so the Plan toggle shows it at once, not at the end of the run.
   if (ev.type === 'tool_end' && ev.name === 'exit_plan') {
     void refreshThreads();
@@ -171,7 +175,10 @@ function react(id: string, ev: AgentEvent) {
   if ((ev.type === 'tool_end' && categoryOf(ev.name) === 'artifact') || ev.type === 'run_end' || ev.type === 'artifact_changed') {
     artifactTick.value++;
   }
+}
 
+/** Opens what an event asks to be seen in the right pane. */
+function revealInPane(id: string, ev: AgentEvent) {
   // A huddle just started: its experts open in the right pane, so the user sees them join.
   if (ev.type === 'huddle_marker' && ev.at === 'start') {
     openTab(id, { kind: 'experts' });
@@ -179,11 +186,18 @@ function react(id: string, ev: AgentEvent) {
   }
 
   // A Word file the agent just wrote to the workspace opens in the pane. (Office artifacts open through the document list.)
-  const written = ev.type === 'tool_end' && !ev.error ? ev.files?.find((f) => f.endsWith('.docx')) : undefined;
+  const written = ev.type === 'tool_end' && !ev.error ? ev.files?.find((file) => file.endsWith('.docx')) : undefined;
   if (written) {
     openTab(id, { kind: 'file', id: written });
     setPane(id, true);
   }
+}
+
+/** What the rest of the interface does when a chat event goes by. */
+function react(id: string, ev: AgentEvent) {
+  clearProgress(id, ev);
+  refreshViews(ev);
+  revealInPane(id, ev);
 }
 
 // ---- Messages typed while the agent is busy. The main process keeps them, hands them to the run between steps, and sends what is left when it ends. ----
@@ -220,7 +234,7 @@ export function connectAgent() {
   const offBrowser = window.pengy?.on('browser:event', onBrowserEvent);
   const offJobs = window.pengy?.on('jobs:event', onJobEvent);
   // Listening first, then attaching: runs already under way (the page was reloaded) are loaded and carry on live.
-  void api.chat.attach().then((live) => live.forEach((c) => void ensureLoaded(c.threadId)));
+  void api.chat.attach().then((live) => live.forEach((chat) => void ensureLoaded(chat.threadId)));
 
   return () => {
     offAgent?.();
@@ -250,13 +264,13 @@ export async function sendMessage(text: string, attachments: Attachment[] = []) 
 
   let id = activeId.value;
   if (!id) {
-    const t = await materializeDraftThread();
-    if (!t) {
+    const thread = await materializeDraftThread();
+    if (!thread) {
       return;
     }
 
     releasePending('__draft__');
-    id = t.id;
+    id = thread.id;
   }
 
   return sendTo(id, text, attachments);
@@ -342,13 +356,13 @@ export const reloadThread = (id: string) => sync(id);
 /** Rewind a thread to right before the given user message (0-based), returning its text and attachments for editing. */
 export async function rewindTo(threadId: string, userIndex: number, restoreFiles = false): Promise<{ text: string; attachments?: Attachment[] } | null> {
   try {
-    const res = await api.threads.rewind(threadId, userIndex, restoreFiles);
+    const result = await api.threads.rewind(threadId, userIndex, restoreFiles);
     await reloadThread(threadId);
     void loadHuddle(threadId); // who the chat is replying to goes back as it was
     void refreshThreads();
     filesTick.value++;
 
-    return res;
+    return result;
   } catch (e) {
     notice.value = ipcErrorMessage(e);
 

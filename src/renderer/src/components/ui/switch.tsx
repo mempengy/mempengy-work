@@ -9,7 +9,7 @@ export function Switch({
   class: cls
 }: {
   on: boolean;
-  onChange: (v: boolean) => void;
+  onChange: (isOn: boolean) => void;
   label: string;
   disabled?: boolean;
   class?: string;

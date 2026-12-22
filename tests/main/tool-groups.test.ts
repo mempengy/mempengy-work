@@ -15,15 +15,18 @@ import { TOOLS } from '../../src/shared/policy';
 
 test('every grouped tool is a tool the policy knows and in one group only', () => {
   const seen = new Set<string>();
-  for (const [g, { tools }] of Object.entries(TOOL_GROUPS)) {
-    for (const t of tools) {
-      assert.ok(TOOLS[t], `${g}: ${t} has no policy entry`);
-      if (g !== 'workers') {
-        assert.ok(TOOLS[t].chats.includes('work') && TOOLS[t].chats.includes('code'), `${t} is code-only; it belongs in a code-only group`);
+  for (const [group, { tools }] of Object.entries(TOOL_GROUPS)) {
+    for (const toolName of tools) {
+      assert.ok(TOOLS[toolName], `${group}: ${toolName} has no policy entry`);
+      if (group !== 'workers') {
+        assert.ok(
+          TOOLS[toolName].chats.includes('work') && TOOLS[toolName].chats.includes('code'),
+          `${toolName} is code-only; it belongs in a code-only group`
+        );
       }
 
-      assert.ok(!seen.has(t), `${t} is in two groups`);
-      seen.add(t);
+      assert.ok(!seen.has(toolName), `${toolName} is in two groups`);
+      seen.add(toolName);
     }
   }
 
@@ -31,7 +34,7 @@ test('every grouped tool is a tool the policy knows and in one group only', () =
 });
 
 test('the core code tools are never held back', () => {
-  for (const t of [
+  for (const toolName of [
     'bash',
     'read_file',
     'edit_file',
@@ -46,7 +49,7 @@ test('the core code tools are never held back', () => {
     'use_tools',
     'memory_save'
   ]) {
-    assert.equal(groupOf(t), undefined, t);
+    assert.equal(groupOf(toolName), undefined, toolName);
   }
 
   assert.equal(groupOf('read_document'), 'documents');
@@ -62,16 +65,16 @@ test('groups are read from the use_tools calls in the chat, and only valid ones 
 });
 
 test('use_tools says what became available and rejects an unknown group', async () => {
-  const t = toolGroupTools()[0] as unknown as { invoke: (a: unknown) => Promise<string> };
-  assert.match(await t.invoke({ groups: ['visuals'] }), /Now available: visuals: flow_create/);
-  await assert.rejects(t.invoke({ groups: ['nope'] }));
+  const groupTool = toolGroupTools()[0] as unknown as { invoke: (input: unknown) => Promise<string> };
+  assert.match(await groupTool.invoke({ groups: ['visuals'] }), /Now available: visuals: flow_create/);
+  await assert.rejects(groupTool.invoke({ groups: ['nope'] }));
 });
 
 test('the coding prompt lists the groups', () => {
-  const p = codingPrompt({ enabled: true, network: false }, '');
-  assert.match(p, /use_tools/);
-  for (const g of GROUP_NAMES) {
-    assert.ok(p.includes(g), g);
+  const prompt = codingPrompt({ enabled: true, network: false }, '');
+  assert.match(prompt, /use_tools/);
+  for (const group of GROUP_NAMES) {
+    assert.ok(prompt.includes(group), group);
   }
 
   assert.ok(groupIndex().length < 900);
@@ -86,7 +89,7 @@ class Script extends BaseChatModel {
   }
 
   bindTools(tools: { name?: string; function?: { name: string } }[]) {
-    this.offered.push(tools.map((t) => t.name ?? t.function?.name ?? '?'));
+    this.offered.push(tools.map((groupTool) => groupTool.name ?? groupTool.function?.name ?? '?'));
 
     return this as never;
   }
@@ -96,17 +99,15 @@ class Script extends BaseChatModel {
   }
 
   async *_streamResponseChunks(): AsyncGenerator<ChatGenerationChunk> {
-    const n = this.step++;
+    const callIndex = this.step++;
     const call = (id: string, name: string, args: object) =>
       new AIMessageChunk({ content: '', tool_call_chunks: [{ id, name, args: JSON.stringify(args), index: 0 }] });
-    const message =
-      n === 0
-        ? call('c1', 'artifact_create', { title: 'x' })
-        : n === 1
-          ? call('c2', 'use_tools', { groups: ['documents'] })
-          : n === 2
-            ? call('c3', 'artifact_create', { title: 'x' })
-            : new AIMessageChunk({ content: 'done' });
+    const script = [
+      () => call('c1', 'artifact_create', { title: 'x' }),
+      () => call('c2', 'use_tools', { groups: ['documents'] }),
+      () => call('c3', 'artifact_create', { title: 'x' })
+    ];
+    const message = script[callIndex]?.() ?? new AIMessageChunk({ content: 'done' });
     yield new ChatGenerationChunk({ text: typeof message.content === 'string' ? message.content : '', message });
   }
 }
@@ -145,22 +146,22 @@ test('a work chat starts with documents but without visuals, office and browser,
   const svc = new AgentService({ resolveModel: () => model as never, tools: () => tools });
   await svc.send({ threadId: 'W', workspace: mkdtempSync(join(tmpdir(), 'groups-')), model: 'x', permission: 'auto', mode: 'work' } as never, 'go', () => {});
   const first = model.offered[0];
-  for (const t of ['artifact_create', 'web_search', 'use_tools']) {
-    assert.ok(first.includes(t), t);
+  for (const toolName of ['artifact_create', 'web_search', 'use_tools']) {
+    assert.ok(first.includes(toolName), toolName);
   }
 
-  for (const t of ['flow_create', 'office_create', 'browser_navigate']) {
-    assert.ok(!first.includes(t), t);
+  for (const toolName of ['flow_create', 'office_create', 'browser_navigate']) {
+    assert.ok(!first.includes(toolName), toolName);
   }
 });
 
 test('loading a group hands over its guide, and the work prompt no longer carries it', async () => {
-  const t = toolGroupTools()[0] as unknown as { invoke: (a: unknown) => Promise<string> };
-  const out = await t.invoke({ groups: ['visuals', 'office'] });
+  const groupTool = toolGroupTools()[0] as unknown as { invoke: (input: unknown) => Promise<string> };
+  const out = await groupTool.invoke({ groups: ['visuals', 'office'] });
   assert.match(out, /a2ui_show to render one directly in your chat reply/);
   assert.match(out, /\[\[html:<id>\|<title>\]\]/);
   assert.match(out, /office_create \(not with a script/);
-  assert.doesNotMatch(await t.invoke({ groups: ['documents'] }), /a2ui|office_create/);
+  assert.doesNotMatch(await groupTool.invoke({ groups: ['documents'] }), /a2ui|office_create/);
   const work = systemPrompt({ enabled: true, network: false }, '');
   for (const gone of ['a2ui_show', 'flow_create', 'html_create', 'office_create', 'pptx_edit', 'browser_show']) {
     assert.ok(!work.includes(gone), gone);
@@ -174,6 +175,6 @@ test('loading a group hands over its guide, and the work prompt no longer carrie
 });
 
 test('the middleware leaves other tools alone', async () => {
-  const mw = deferTools() as unknown as { wrapToolCall: (r: unknown, h: () => Promise<string>) => Promise<unknown> };
+  const mw = deferTools() as unknown as { wrapToolCall: (request: unknown, handler: () => Promise<string>) => Promise<unknown> };
   assert.equal(await mw.wrapToolCall({ toolCall: { name: 'bash', id: 'x' }, state: { messages: [] } }, async () => 'ran'), 'ran');
 });

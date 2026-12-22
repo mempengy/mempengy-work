@@ -54,9 +54,9 @@ export class WorkerStore {
 
   /** Where a worker chat works, or null for any other chat (or a worker whose work is merged or thrown away). */
   pathOf(threadId: string): string | null {
-    const w = this.get(threadId);
+    const worker = this.get(threadId);
 
-    return w && LIVE.includes(w.status) && existsSync(w.path) ? w.path : null;
+    return worker && LIVE.includes(worker.status) && existsSync(worker.path) ? worker.path : null;
   }
 
   isWorker(threadId: string) {
@@ -67,26 +67,27 @@ export class WorkerStore {
     return this.orm.select().from(workers).where(eq(workers.parentThreadId, parentThreadId)).orderBy(desc(workers.createdAt)).all() as WorkerRow[];
   }
 
+  // oxlint-disable-next-line id-denylist -- public method name used by other modules
   info(parentThreadId: string, isWaiting: (threadId: string) => boolean = () => false): WorkerInfo[] {
-    return this.list(parentThreadId).map((w) => ({
-      threadId: w.threadId,
-      name: w.name,
-      branch: w.branch,
-      status: w.status,
-      summary: w.summary,
-      createdAt: w.createdAt,
-      waiting: w.status === 'running' && isWaiting(w.threadId)
+    return this.list(parentThreadId).map((worker) => ({
+      threadId: worker.threadId,
+      name: worker.name,
+      branch: worker.branch,
+      status: worker.status,
+      summary: worker.summary,
+      createdAt: worker.createdAt,
+      waiting: worker.status === 'running' && isWaiting(worker.threadId)
     }));
   }
 
   byName(parentThreadId: string, name: string): WorkerRow | undefined {
-    const n = name.trim().toLowerCase();
+    const wanted = name.trim().toLowerCase();
 
-    return this.list(parentThreadId).find((w) => w.name.toLowerCase() === n || w.branch === name || slugOf(w.name) === slugOf(name));
+    return this.list(parentThreadId).find((worker) => worker.name.toLowerCase() === wanted || worker.branch === name || slugOf(worker.name) === slugOf(name));
   }
 
   running(parentThreadId: string) {
-    return this.list(parentThreadId).filter((w) => w.status === 'running').length;
+    return this.list(parentThreadId).filter((worker) => worker.status === 'running').length;
   }
 
   /**
@@ -113,7 +114,8 @@ export class WorkerStore {
 
   /** Makes the worktree and branch for a new worker. The caller creates the worker's chat and then calls `register`. */
   async createWorktree(root: string, name: string): Promise<{ branch: string; path: string; baseCommit: string; deps: boolean }> {
-    const baseCommit = (await gitRaw(root, ['rev-parse', '--verify', 'HEAD']).catch(() => '')).trim();
+    const head = await gitRaw(root, ['rev-parse', '--verify', 'HEAD']).catch(() => '');
+    const baseCommit = head.trim();
     if (!baseCommit) {
       throw new Error('A worker needs a git repository with at least one commit.');
     }
@@ -145,11 +147,12 @@ export class WorkerStore {
   }
 
   /** Saves whatever the worker changed as a commit on its branch. Returns a note when that failed. */
-  private async save(w: WorkerRow, subject: string): Promise<string> {
+  private async save(worker: WorkerRow, subject: string): Promise<string> {
     try {
-      if (existsSync(w.path) && (await gitRaw(w.path, ['status', '--porcelain'])).trim()) {
-        await gitRaw(w.path, ['add', '-A']);
-        await gitRaw(w.path, [
+      const status = existsSync(worker.path) ? await gitRaw(worker.path, ['status', '--porcelain']) : '';
+      if (status.trim()) {
+        await gitRaw(worker.path, ['add', '-A']);
+        await gitRaw(worker.path, [
           '-c',
           `user.name=${theme.brand.shortName} worker`,
           '-c',
@@ -160,7 +163,7 @@ export class WorkerStore {
           '-q',
           '--no-verify',
           '-m',
-          `Worker ${w.name}: ${subject.slice(0, 60) || 'changes'}`
+          `Worker ${worker.name}: ${subject.slice(0, 60) || 'changes'}`
         ]);
       }
 
@@ -175,15 +178,15 @@ export class WorkerStore {
    * that is not a live worker. A worker the user talked to again ends again, and is saved again.
    */
   async finish(threadId: string, outcome: 'done' | 'failed' | 'stopped', summary: string): Promise<WorkerRow | undefined> {
-    const w = this.get(threadId);
-    if (!w || !LIVE.includes(w.status)) {
+    const worker = this.get(threadId);
+    if (!worker || !LIVE.includes(worker.status)) {
       return undefined;
     }
 
     const text = summary.trim().slice(0, 1500);
-    const note = text + (await this.save(w, text.split('\n')[0]));
+    const note = text + (await this.save(worker, text.split('\n')[0]));
     // Tell the parent again only when this is the first end after a run, not a repeat of a finished one.
-    const first = w.status === 'running' || w.status === 'interrupted';
+    const first = worker.status === 'running' || worker.status === 'interrupted';
     this.orm
       .update(workers)
       .set({ status: outcome, summary: note, ...(first ? { notified: false } : {}) })
@@ -210,9 +213,9 @@ export class WorkerStore {
   }
 
   /** What the worker changed, as git's own summary of base..branch. */
-  async changes(w: WorkerRow): Promise<string> {
+  async changes(worker: WorkerRow): Promise<string> {
     try {
-      const out = await gitRaw(w.path, ['diff', '--stat', '--no-color', `${w.baseCommit}..${w.branch}`]);
+      const out = await gitRaw(worker.path, ['diff', '--stat', '--no-color', `${worker.baseCommit}..${worker.branch}`]);
 
       return out.trim() || 'No changes.';
     } catch (e) {
@@ -221,21 +224,22 @@ export class WorkerStore {
   }
 
   /** Brings the worker's branch into the checkout at `root`. A conflict is undone, so the user's folder is never left half merged. */
-  async merge(root: string, w: WorkerRow): Promise<{ ok: true; log: string } | { ok: false; reason: string }> {
-    if (w.status === 'running') {
+  async merge(root: string, worker: WorkerRow): Promise<{ ok: true; log: string } | { ok: false; reason: string }> {
+    if (worker.status === 'running') {
       return { ok: false, reason: 'The worker is still running. Wait for it to finish, or discard it.' };
     }
 
-    if (w.status === 'merged' || w.status === 'discarded') {
-      return { ok: false, reason: `This worker is already ${w.status}.` };
+    if (worker.status === 'merged' || worker.status === 'discarded') {
+      return { ok: false, reason: `This worker is already ${worker.status}.` };
     }
 
     // The worker may have been talked to since its last save.
-    await this.save(w, 'last changes');
+    await this.save(worker, 'last changes');
     try {
-      await gitRaw(root, ['merge', '--no-ff', '--no-edit', '--no-verify', '-m', `Merge worker ${w.name} (${w.branch})`, w.branch]);
+      await gitRaw(root, ['merge', '--no-ff', '--no-edit', '--no-verify', '-m', `Merge worker ${worker.name} (${worker.branch})`, worker.branch]);
     } catch (e) {
-      const conflicted = (await gitRaw(root, ['diff', '--name-only', '--diff-filter=U']).catch(() => '')).trim();
+      const unmerged = await gitRaw(root, ['diff', '--name-only', '--diff-filter=U']).catch(() => '');
+      const conflicted = unmerged.trim();
       await gitRaw(root, ['merge', '--abort']).catch(() => undefined);
       const why = e instanceof Error ? e.message : String(e);
 
@@ -247,21 +251,22 @@ export class WorkerStore {
       };
     }
 
-    const log = (await gitRaw(root, ['log', '-1', '--format=%h %s']).catch(() => '')).trim();
-    await this.remove(root, w, 'merged');
+    const latest = await gitRaw(root, ['log', '-1', '--format=%h %s']).catch(() => '');
+    const log = latest.trim();
+    await this.remove(root, worker, 'merged');
 
     return { ok: true, log };
   }
 
   /** Drops the worktree and its branch, and records why. */
-  async remove(root: string, w: WorkerRow, status: 'merged' | 'discarded') {
-    await gitRaw(root, ['worktree', 'remove', '--force', w.path]).catch(() => undefined);
-    if (existsSync(w.path)) {
-      rmSync(w.path, { recursive: true, force: true });
+  async remove(root: string, worker: WorkerRow, status: 'merged' | 'discarded') {
+    await gitRaw(root, ['worktree', 'remove', '--force', worker.path]).catch(() => undefined);
+    if (existsSync(worker.path)) {
+      rmSync(worker.path, { recursive: true, force: true });
     }
 
     await gitRaw(root, ['worktree', 'prune']).catch(() => undefined);
-    await gitRaw(root, ['branch', status === 'merged' ? '-d' : '-D', w.branch]).catch(() => undefined);
-    this.setStatus(w.threadId, status);
+    await gitRaw(root, ['branch', status === 'merged' ? '-d' : '-D', worker.branch]).catch(() => undefined);
+    this.setStatus(worker.threadId, status);
   }
 }

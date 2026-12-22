@@ -11,7 +11,7 @@ const FEATURES = [
 
 /** Switches for features that are still taking shape. Each one that is on gets its own page under Experimental. */
 export function Features() {
-  const s = settings.value!;
+  const current = settings.value!;
 
   return (
     <div class="space-y-4">
@@ -20,21 +20,25 @@ export function Features() {
         <span>{copy.settings.features.warning}</span>
       </div>
       <div class="divide-y rounded-xl border bg-card">
-        {FEATURES.map((f) => (
-          <div key={f.key} class="flex items-center gap-3.5 px-4 py-3.5">
+        {FEATURES.map((feature) => (
+          <div key={feature.key} class="flex items-center gap-3.5 px-4 py-3.5">
             <div class="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
-              <f.icon size={17} />
+              <feature.icon size={17} />
             </div>
             <div class="min-w-0 flex-1">
               <div class="flex items-center gap-2 text-[13px] font-medium">
-                {f.title}
+                {feature.title}
                 <span class="rounded-full bg-muted px-1.5 py-px text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
                   {copy.settings.tabs.groups.experimental}
                 </span>
               </div>
-              <div class="mt-0.5 text-xs leading-relaxed text-muted-foreground">{f.body(personaName())}</div>
+              <div class="mt-0.5 text-xs leading-relaxed text-muted-foreground">{feature.body(personaName())}</div>
             </div>
-            <Switch on={s[f.key]} onChange={(v) => void updateSettings({ [f.key]: v })} label={copy.settings.features.enable(f.title)} />
+            <Switch
+              on={current[feature.key]}
+              onChange={(isOn) => void updateSettings({ [feature.key]: isOn })}
+              label={copy.settings.features.enable(feature.title)}
+            />
           </div>
         ))}
       </div>

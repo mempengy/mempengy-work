@@ -15,10 +15,10 @@ const write = (root: string, file: string, text: string) => {
 };
 
 test('a node project gets typecheck, lint and test from its scripts, with its package manager', () => {
-  const d = dir();
-  write(d, 'package.json', JSON.stringify({ scripts: { typecheck: 'tsc', lint: 'eslint .', test: 'vitest run', build: 'x' } }));
-  write(d, 'pnpm-lock.yaml', '');
-  assert.deepEqual(detectChecks(d), [
+  const directory = dir();
+  write(directory, 'package.json', JSON.stringify({ scripts: { typecheck: 'tsc', lint: 'eslint .', test: 'vitest run', build: 'x' } }));
+  write(directory, 'pnpm-lock.yaml', '');
+  assert.deepEqual(detectChecks(directory), [
     { name: 'typecheck', command: 'pnpm run typecheck' },
     { name: 'lint', command: 'pnpm run lint' },
     { name: 'test', command: 'pnpm run test' }
@@ -26,37 +26,37 @@ test('a node project gets typecheck, lint and test from its scripts, with its pa
 });
 
 test('the default npm test script is not a check', () => {
-  const d = dir();
-  write(d, 'package.json', JSON.stringify({ scripts: { test: 'echo "Error: no test specified" && exit 1' } }));
-  assert.deepEqual(detectChecks(d), []);
+  const directory = dir();
+  write(directory, 'package.json', JSON.stringify({ scripts: { test: 'echo "Error: no test specified" && exit 1' } }));
+  assert.deepEqual(detectChecks(directory), []);
 });
 
 test('python, rust and go projects are recognized', () => {
   const py = dir();
   write(py, 'pyproject.toml', '[tool.ruff]\n[tool.pytest.ini_options]\n');
   assert.deepEqual(
-    detectChecks(py).map((c) => c.name),
+    detectChecks(py).map((check) => check.name),
     ['lint', 'test']
   );
   const rs = dir();
   write(rs, 'Cargo.toml', '');
   assert.deepEqual(
-    detectChecks(rs).map((c) => c.command),
+    detectChecks(rs).map((check) => check.command),
     ['cargo check --all-targets', 'cargo test']
   );
   const go = dir();
   write(go, 'go.mod', 'module x');
   assert.deepEqual(
-    detectChecks(go).map((c) => c.command),
+    detectChecks(go).map((check) => check.command),
     ['go vet ./...', 'go test ./...']
   );
 });
 
 test('.pengy/checks.json replaces detection', () => {
-  const d = dir();
-  write(d, 'package.json', JSON.stringify({ scripts: { test: 'jest' } }));
-  write(d, '.pengy/checks.json', JSON.stringify({ checks: [{ name: 'verify', command: 'make verify' }, { name: '', command: '' }, 7] }));
-  assert.deepEqual(detectChecks(d), [{ name: 'verify', command: 'make verify' }]);
+  const directory = dir();
+  write(directory, 'package.json', JSON.stringify({ scripts: { test: 'jest' } }));
+  write(directory, '.pengy/checks.json', JSON.stringify({ checks: [{ name: 'verify', command: 'make verify' }, { name: '', command: '' }, 7] }));
+  assert.deepEqual(detectChecks(directory), [{ name: 'verify', command: 'make verify' }]);
 });
 
 test("failures are pulled out of the usual tools' output", () => {
@@ -87,9 +87,9 @@ function deps(results: Record<string, { code: number | null; output: string }>) 
       sandboxManager: {
         execute: async (req: { command: string }) => {
           ran.push(req.command);
-          const r = results[req.command] ?? { code: 0, output: '' };
+          const result = results[req.command] ?? { code: 0, output: '' };
 
-          return { output: r.output, exitCode: r.code, truncated: false, sandboxed: true };
+          return { output: result.output, exitCode: result.code, truncated: false, sandboxed: true };
         }
       },
       getSandboxSettings: () => ({ enabled: true, network: false }),
@@ -98,8 +98,8 @@ function deps(results: Record<string, { code: number | null; output: string }>) 
   };
 }
 
-const invoke = (t: unknown, input: unknown, workspace: string) =>
-  (t as { invoke: (i: unknown, c: unknown) => Promise<string> }).invoke(input, { configurable: { workspace } });
+const invoke = (invokedTool: unknown, input: unknown, workspace: string) =>
+  (invokedTool as { invoke: (input: unknown, config: unknown) => Promise<string> }).invoke(input, { configurable: { workspace } });
 
 test('parseFailures keeps assertion and diff detail lines directly under a failure headline', () => {
   const out = [
@@ -121,9 +121,9 @@ test('parseFailures keeps assertion and diff detail lines directly under a failu
 });
 
 test('run_checks fast-fails test when typecheck fails, and runs lint + test when lint fails', async () => {
-  const d = dir();
+  const directory = dir();
   write(
-    d,
+    directory,
     '.pengy/checks.json',
     JSON.stringify({
       checks: [
@@ -138,7 +138,7 @@ test('run_checks fast-fails test when typecheck fails, and runs lint + test when
     ll: { code: 0, output: '' },
     tt: { code: 0, output: '' }
   });
-  const out = await invoke(checkTools(dp)[0], {}, d);
+  const out = await invoke(checkTools(dp)[0], {}, directory);
   assert.deepEqual(ran.sort(), ['ll', 'tc']);
   assert.match(out, /^1 of 3 checks failed: ✖ typecheck \([\d.]+s, exit 2\), ✔ lint .*, ⊘ test \(skipped: typecheck failed\)/);
   assert.match(out, /--- typecheck: tc\nsrc\/a\.ts\(1,1\): error TS1005/);
@@ -148,25 +148,25 @@ test('run_checks fast-fails test when typecheck fails, and runs lint + test when
     ll: { code: 1, output: 'src/a.ts\n  1:1  error  bad  rule\n' },
     tt: { code: 0, output: '' }
   });
-  const out2 = await invoke(checkTools(dp2)[0], {}, d);
+  const out2 = await invoke(checkTools(dp2)[0], {}, directory);
   assert.deepEqual(ran2.sort(), ['ll', 'tc', 'tt']);
   assert.match(out2, /^1 of 3 checks failed: ✔ typecheck .*, ✖ lint .*, ✔ test/);
 });
 
 test('run_checks runs a subset, says so when nothing matches, and when nothing is detected', async () => {
-  const d = dir();
-  write(d, '.pengy/checks.json', JSON.stringify({ checks: [{ name: 'test', command: 'tt' }] }));
+  const directory = dir();
+  write(directory, '.pengy/checks.json', JSON.stringify({ checks: [{ name: 'test', command: 'tt' }] }));
   const { d: dp, ran } = deps({});
-  assert.match(await invoke(checkTools(dp)[0], { only: ['test'] }, d), /^All 1 checks passed/);
+  assert.match(await invoke(checkTools(dp)[0], { only: ['test'] }, directory), /^All 1 checks passed/);
   assert.deepEqual(ran, ['tt']);
-  assert.match(await invoke(checkTools(dp)[0], { only: ['lint'] }, d), /No check named lint\. Available: test/);
+  assert.match(await invoke(checkTools(dp)[0], { only: ['lint'] }, directory), /No check named lint\. Available: test/);
   assert.match(await invoke(checkTools(dp)[0], {}, dir()), /^No checks found/);
 });
 
 test('an unrecognized failure shows the end of the output; a stop is reported as one', async () => {
-  const d = dir();
-  write(d, '.pengy/checks.json', JSON.stringify({ checks: [{ name: 'build', command: 'bb' }] }));
-  const out = await invoke(checkTools(deps({ bb: { code: null, output: 'one\ntwo\nboom' } }).d)[0], {}, d);
+  const directory = dir();
+  write(directory, '.pengy/checks.json', JSON.stringify({ checks: [{ name: 'build', command: 'bb' }] }));
+  const out = await invoke(checkTools(deps({ bb: { code: null, output: 'one\ntwo\nboom' } }).d)[0], {}, directory);
   assert.match(out, /timed out or was stopped/);
   assert.match(out, /last lines of output\)\none\ntwo\nboom/);
 });
@@ -178,16 +178,16 @@ test('run_checks waits for approval like a command', () => {
 });
 
 test('maven and gradle projects are recognized, offline, using the wrapper when there is one', () => {
-  const m = dir();
-  write(m, 'pom.xml', '<project/>');
-  assert.deepEqual(detectChecks(m), [{ name: 'test', command: 'mvn -B -o -q test' }]);
-  write(m, 'mvnw', '#!/bin/sh');
-  assert.deepEqual(detectChecks(m), [{ name: 'test', command: './mvnw -B -o -q test' }]);
-  const g = dir();
-  write(g, 'build.gradle.kts', '');
-  assert.deepEqual(detectChecks(g), [{ name: 'test', command: 'gradle --offline --console=plain test' }]);
-  write(g, 'gradlew', '');
-  assert.equal(detectChecks(g)[0].command, './gradlew --offline --console=plain test');
+  const mavenDir = dir();
+  write(mavenDir, 'pom.xml', '<project/>');
+  assert.deepEqual(detectChecks(mavenDir), [{ name: 'test', command: 'mvn -B -o -q test' }]);
+  write(mavenDir, 'mvnw', '#!/bin/sh');
+  assert.deepEqual(detectChecks(mavenDir), [{ name: 'test', command: './mvnw -B -o -q test' }]);
+  const gradleDir = dir();
+  write(gradleDir, 'build.gradle.kts', '');
+  assert.deepEqual(detectChecks(gradleDir), [{ name: 'test', command: 'gradle --offline --console=plain test' }]);
+  write(gradleDir, 'gradlew', '');
+  assert.equal(detectChecks(gradleDir)[0].command, './gradlew --offline --console=plain test');
 });
 
 test('maven and gradle failures are picked out of the output', () => {
@@ -202,9 +202,9 @@ test('maven and gradle failures are picked out of the output', () => {
     'FooTest > bar() FAILED'
   ].join('\n');
   const found = parseFailures(out);
-  assert.ok(found.some((l) => l.includes('B.java:[51,48] cannot find symbol')));
-  assert.ok(found.some((l) => l.includes('Failures: 1')));
-  assert.ok(found.some((l) => l.includes('FooTest.bar:42')));
-  assert.ok(found.some((l) => l === 'FooTest > bar() FAILED'));
-  assert.ok(!found.some((l) => l.includes('Failures: 0')));
+  assert.ok(found.some((line) => line.includes('B.java:[51,48] cannot find symbol')));
+  assert.ok(found.some((line) => line.includes('Failures: 1')));
+  assert.ok(found.some((line) => line.includes('FooTest.bar:42')));
+  assert.ok(found.some((line) => line === 'FooTest > bar() FAILED'));
+  assert.ok(!found.some((line) => line.includes('Failures: 0')));
 });

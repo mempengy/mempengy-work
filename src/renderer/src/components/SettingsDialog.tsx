@@ -1,5 +1,5 @@
-import * as D from '@radix-ui/react-dialog';
-import * as T from '@radix-ui/react-tabs';
+import * as RadixDialog from '@radix-ui/react-dialog';
+import * as RadixTabs from '@radix-ui/react-tabs';
 import {
   AlertCircle,
   ChartColumn,
@@ -111,11 +111,17 @@ const tabs = (name: string, huddle: boolean) =>
           } as const
         ]
       : []),
-    ...settingsSections().map((c) => ({ id: c.id, group: copy.settings.tabs.groups.experimental, label: c.label, icon: c.icon, blurb: c.blurb(name) }))
+    ...settingsSections().map((section) => ({
+      id: section.id,
+      group: copy.settings.tabs.groups.experimental,
+      label: section.label,
+      icon: section.icon,
+      blurb: section.blurb(name)
+    }))
   ] as const;
 
 export function SettingsDialog() {
-  const s = settings.value;
+  const current = settings.value;
   const open = settingsOpen.value;
   useEffect(() => {
     if (!open) {
@@ -127,44 +133,44 @@ export function SettingsDialog() {
 
     return () => void overlays.value--;
   }, [open]);
-  if (!s) {
+  if (!current) {
     return null;
   }
 
-  const TABS = tabs(personaName(), s.huddleEnabled);
-  const tab = TABS.find((t) => t.id === settingsTab.value) ?? TABS[0];
+  const TABS = tabs(personaName(), current.huddleEnabled);
+  const tab = TABS.find((tab) => tab.id === settingsTab.value) ?? TABS[0];
 
   return (
-    <D.Root open={open} onOpenChange={(o) => (settingsOpen.value = o)}>
+    <RadixDialog.Root open={open} onOpenChange={(isOpen) => (settingsOpen.value = isOpen)}>
       <DialogFrame aria-describedby={undefined} class="h-[640px] max-h-[90vh] w-[880px] max-w-[94vw] flex-row">
-        <T.Root
+        <RadixTabs.Root
           orientation="vertical"
           value={tab.id}
-          onValueChange={(v) => {
-            settingsTab.value = v as typeof tab.id;
+          onValueChange={(value) => {
+            settingsTab.value = value as typeof tab.id;
 
             return (notice.value = null);
           }}
           class="flex min-h-0 w-full"
         >
           <nav class="flex w-52 shrink-0 flex-col gap-0.5 border-r bg-sidebar p-3">
-            <D.Title class="px-2.5 pb-3 pt-1 text-[15px] font-semibold">{copy.settings.dialog.title}</D.Title>
-            <T.List aria-label={copy.settings.dialog.sections} class="flex flex-col gap-0.5">
-              {TABS.map((t, i) => (
-                <Fragment key={t.id}>
-                  {(i === 0 || TABS[i - 1].group !== t.group) && (
-                    <div class={cn('px-2.5 pb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground/80', i > 0 && 'pt-3')}>{t.group}</div>
+            <RadixDialog.Title class="px-2.5 pb-3 pt-1 text-[15px] font-semibold">{copy.settings.dialog.title}</RadixDialog.Title>
+            <RadixTabs.List aria-label={copy.settings.dialog.sections} class="flex flex-col gap-0.5">
+              {TABS.map((tab, i) => (
+                <Fragment key={tab.id}>
+                  {(i === 0 || TABS[i - 1].group !== tab.group) && (
+                    <div class={cn('px-2.5 pb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground/80', i > 0 && 'pt-3')}>{tab.group}</div>
                   )}
-                  <T.Trigger
-                    value={t.id}
+                  <RadixTabs.Trigger
+                    value={tab.id}
                     class="relative flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[13px] text-muted-foreground outline-none transition-colors hover:bg-accent/60 hover:text-foreground data-[state=active]:bg-card data-[state=active]:font-medium data-[state=active]:text-foreground data-[state=active]:shadow-card dark:data-[state=active]:bg-accent dark:data-[state=active]:shadow-none [&>svg]:opacity-75 data-[state=active]:[&>svg]:text-primary data-[state=active]:[&>svg]:opacity-100"
                   >
-                    <t.icon size={15} />
-                    {t.label}
-                  </T.Trigger>
+                    <tab.icon size={15} />
+                    {tab.label}
+                  </RadixTabs.Trigger>
                 </Fragment>
               ))}
-            </T.List>
+            </RadixTabs.List>
             <div class="mt-auto px-2.5 pb-1 text-[11px] text-muted-foreground">{copy.settings.dialog.escClose}</div>
           </nav>
           <div class="flex min-w-0 flex-1 flex-col">
@@ -173,11 +179,11 @@ export function SettingsDialog() {
                 <h2 class="text-[15px] font-semibold">{tab.label}</h2>
                 <p class="mt-0.5 text-[13px] text-muted-foreground">{tab.blurb}</p>
               </div>
-              <D.Close asChild>
+              <RadixDialog.Close asChild>
                 <Button variant="ghost" size="icon" aria-label={copy.settings.dialog.close}>
                   <X size={15} />
                 </Button>
-              </D.Close>
+              </RadixDialog.Close>
             </header>
             <div class="scroll-y min-h-0 flex-1 select-text px-6 py-5">
               {notice.value && (
@@ -189,51 +195,51 @@ export function SettingsDialog() {
                   </button>
                 </div>
               )}
-              <T.Content value="providers" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]">
+              <RadixTabs.Content value="providers" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]">
                 <Providers />
-              </T.Content>
-              <T.Content value="models" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]">
+              </RadixTabs.Content>
+              <RadixTabs.Content value="models" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]">
                 <Models />
-              </T.Content>
-              <T.Content value="usage" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]">
+              </RadixTabs.Content>
+              <RadixTabs.Content value="usage" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]">
                 <Usage />
-              </T.Content>
-              <T.Content value="memory" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]">
+              </RadixTabs.Content>
+              <RadixTabs.Content value="memory" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]">
                 <Memory />
-              </T.Content>
-              <T.Content value="profile" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]">
+              </RadixTabs.Content>
+              <RadixTabs.Content value="profile" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]">
                 <ProfileTab />
-              </T.Content>
-              <T.Content value="features" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]">
+              </RadixTabs.Content>
+              <RadixTabs.Content value="features" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]">
                 <Features />
-              </T.Content>
-              {s.huddleEnabled && (
-                <T.Content value="huddle" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]">
+              </RadixTabs.Content>
+              {current.huddleEnabled && (
+                <RadixTabs.Content value="huddle" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]">
                   <Hats header={<HuddleLimits />} />
-                </T.Content>
+                </RadixTabs.Content>
               )}
-              {settingsSections().map((c) => (
-                <T.Content key={c.id} value={c.id} class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]">
-                  <c.Component />
-                </T.Content>
+              {settingsSections().map((section) => (
+                <RadixTabs.Content key={section.id} value={section.id} class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]">
+                  <section.Component />
+                </RadixTabs.Content>
               ))}
-              <T.Content value="instructions" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]">
+              <RadixTabs.Content value="instructions" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]">
                 <Instructions />
-              </T.Content>
-              <T.Content value="computer" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]">
+              </RadixTabs.Content>
+              <RadixTabs.Content value="computer" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]">
                 <ComputerUseSettings />
-              </T.Content>
-              <T.Content value="data" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]">
+              </RadixTabs.Content>
+              <RadixTabs.Content value="data" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]">
                 <Data />
-              </T.Content>
-              <T.Content value="advanced" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]">
+              </RadixTabs.Content>
+              <RadixTabs.Content value="advanced" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]">
                 <Advanced />
-              </T.Content>
+              </RadixTabs.Content>
             </div>
           </div>
-        </T.Root>
+        </RadixTabs.Root>
       </DialogFrame>
-    </D.Root>
+    </RadixDialog.Root>
   );
 }
 
@@ -272,20 +278,20 @@ export function PluginsWorkspace() {
           </div>
           <Tabs value={section} onValueChange={(value) => (pluginSection.value = value as PluginSection)} class="flex flex-col">
             <TabsList aria-label={copy.settings.plugins.sections} class="w-fit shrink-0">
-              {sections.map((s) => (
-                <TabsTrigger key={s.id} value={s.id}>
-                  <s.icon size={14} /> {s.label}
+              {sections.map((section) => (
+                <TabsTrigger key={section.id} value={section.id}>
+                  <section.icon size={14} /> {section.label}
                 </TabsTrigger>
               ))}
             </TabsList>
-            {sections.map((s) => (
-              <TabsContent key={s.id} value={s.id} class="mt-0 pb-8 pt-3.5">
-                {s.id === 'discover' || s.id === 'installed' ? (
-                  <Plugins tab={s.id} description={s.description} onTabChange={(tab) => (pluginSection.value = tab)} />
+            {sections.map((section) => (
+              <TabsContent key={section.id} value={section.id} class="mt-0 pb-8 pt-3.5">
+                {section.id === 'discover' || section.id === 'installed' ? (
+                  <Plugins tab={section.id} description={section.description} onTabChange={(tab) => (pluginSection.value = tab)} />
                 ) : (
                   <>
-                    <p class="mb-4 text-[13px] text-muted-foreground">{s.description}</p>
-                    {s.id === 'connectors' ? <Connectors /> : <Skills />}
+                    <p class="mb-4 text-[13px] text-muted-foreground">{section.description}</p>
+                    {section.id === 'connectors' ? <Connectors /> : <Skills />}
                   </>
                 )}
               </TabsContent>

@@ -71,24 +71,29 @@ function IconButton({ label, onClick, disabled, active, children }: IconBtn) {
 }
 
 /** A button wired to one editor command: its enabled and pressed state come from the editor, so it follows the selection. */
-function Cmd<K extends PptxCommandId>({
+function Cmd<CommandId extends PptxCommandId>({
   id,
   args,
   label,
   icon,
   active
 }: {
-  id: K;
-  args?: Parameters<typeof usePptxCommand<K>>[1];
+  id: CommandId;
+  args?: Parameters<typeof usePptxCommand<CommandId>>[1];
   label: string;
   icon: ComponentChildren;
   active?: (value: unknown) => boolean;
 }) {
-  const c = usePptxCommand(id, args);
-  const on = active ? active(c.state.value) : c.state.active === true;
+  const command = usePptxCommand(id, args);
+  const on = active ? active(command.state.value) : command.state.active === true;
 
   return (
-    <IconButton label={c.shortcut ? `${label} (${c.shortcut})` : label} disabled={!c.state.enabled} active={on} onClick={() => void runCommand(c.execute())}>
+    <IconButton
+      label={command.shortcut ? `${label} (${command.shortcut})` : label}
+      disabled={!command.state.enabled}
+      active={on}
+      onClick={() => void runCommand(command.execute())}
+    >
       {icon}
     </IconButton>
   );
@@ -116,16 +121,16 @@ function FontSize() {
       </Tip>
       <PopoverContent class="w-20 p-1" align="center" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
         <div class="grid max-h-60 gap-0.5 overflow-auto">
-          {SIZES.map((n) => (
+          {SIZES.map((fontSize) => (
             <Button
-              key={n}
+              key={fontSize}
               variant="ghost"
               size="sm"
               onMouseDown={keepFocus}
-              onClick={() => void runCommand(size.execute({ points: n }))}
-              class={cn('justify-start', size.state.value === n && 'bg-accent text-foreground')}
+              onClick={() => void runCommand(size.execute({ points: fontSize }))}
+              class={cn('justify-start', size.state.value === fontSize && 'bg-accent text-foreground')}
             >
-              {n}
+              {fontSize}
             </Button>
           ))}
         </div>
@@ -147,14 +152,21 @@ const Swatch = ({ color, label, selected, onClick }: { color: string | null; lab
 );
 
 function TextColor() {
-  const c = usePptxCommand('textColor');
-  const cur = (c.state.value ?? '').toString().toLowerCase();
+  const command = usePptxCommand('textColor');
+  const cur = (command.state.value ?? '').toString().toLowerCase();
 
   return (
     <Popover>
       <Tip label={copy.editor.office.textColor}>
         <PopoverTrigger asChild>
-          <Button variant="ghost" size="icon" disabled={!c.state.enabled} onMouseDown={keepFocus} aria-label={copy.editor.office.textColor} class="size-9">
+          <Button
+            variant="ghost"
+            size="icon"
+            disabled={!command.state.enabled}
+            onMouseDown={keepFocus}
+            aria-label={copy.editor.office.textColor}
+            class="size-9"
+          >
             <span class="flex flex-col items-center gap-px">
               <Palette size={18} />
               <span class="h-0.5 w-4 rounded" style={{ background: cur || 'currentColor' }} />
@@ -165,12 +177,12 @@ function TextColor() {
       <PopoverContent class="w-auto p-2" align="center" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
         <div class="flex flex-wrap gap-1.5" style={{ width: 4 * 30 }}>
           {TEXT_COLORS.map((col) => (
-            <Swatch key={col} color={col} label={col} selected={cur === col.toLowerCase()} onClick={() => void runCommand(c.execute({ color: col }))} />
+            <Swatch key={col} color={col} label={col} selected={cur === col.toLowerCase()} onClick={() => void runCommand(command.execute({ color: col }))} />
           ))}
         </div>
         <label class="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
           {copy.editor.office.custom}
-          <input type="color" value={cur || '#111111'} onChange={(e) => void runCommand(c.execute({ color: (e.target as HTMLInputElement).value }))} />
+          <input type="color" value={cur || '#111111'} onChange={(e) => void runCommand(command.execute({ color: (e.target as HTMLInputElement).value }))} />
         </label>
       </PopoverContent>
     </Popover>
@@ -178,28 +190,35 @@ function TextColor() {
 }
 
 function Align() {
-  const a = usePptxCommand('alignment');
+  const command = usePptxCommand('alignment');
   const items = [
     ['l', copy.editor.office.alignLeft, AlignLeft],
     ['ctr', copy.editor.office.center, AlignCenter],
     ['r', copy.editor.office.alignRight, AlignRight],
     ['just', copy.editor.office.justify, AlignJustify]
   ] as const;
-  const Current = (items.find(([v]) => v === a.state.value) ?? items[0])[2];
+  const Current = (items.find(([value]) => value === command.state.value) ?? items[0])[2];
 
   return (
     <Popover>
       <Tip label={copy.editor.office.alignment}>
         <PopoverTrigger asChild>
-          <Button variant="ghost" size="icon" disabled={!a.state.enabled} onMouseDown={keepFocus} aria-label={copy.editor.office.alignment} class="size-9">
+          <Button
+            variant="ghost"
+            size="icon"
+            disabled={!command.state.enabled}
+            onMouseDown={keepFocus}
+            aria-label={copy.editor.office.alignment}
+            class="size-9"
+          >
             <Current size={18} />
           </Button>
         </PopoverTrigger>
       </Tip>
       <PopoverContent class="w-auto p-1" align="center" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
         <div class="flex gap-0.5">
-          {items.map(([v, label, Icon]) => (
-            <IconButton key={v} label={label} active={a.state.value === v} onClick={() => void runCommand(a.execute({ value: v }))}>
+          {items.map(([value, label, Icon]) => (
+            <IconButton key={value} label={label} active={command.state.value === value} onClick={() => void runCommand(command.execute({ value }))}>
               <Icon size={18} />
             </IconButton>
           ))}
@@ -210,14 +229,14 @@ function Align() {
 }
 
 function Insert() {
-  const t = usePptxCommand('tool');
+  const command = usePptxCommand('tool');
   const img = usePptxCommand('insertImage');
   const items = [
     ['textBox', copy.editor.slides.textBox, Type],
     ['shape:rect', copy.editor.slides.rectangle, Square],
     ['shape:ellipse', copy.editor.slides.ellipse, Circle]
   ] as const;
-  const armed = items.some(([v]) => t.state.value === v);
+  const armed = items.some(([value]) => command.state.value === value);
 
   return (
     <Popover>
@@ -237,13 +256,13 @@ function Insert() {
       </Tip>
       <PopoverContent class="w-auto p-1" align="center" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
         <div class="flex gap-0.5">
-          {items.map(([v, label, Icon]) => (
+          {items.map(([value, label, Icon]) => (
             <IconButton
-              key={v}
+              key={value}
               label={label}
-              disabled={!t.state.enabled}
-              active={t.state.value === v}
-              onClick={() => void runCommand(t.execute({ value: t.state.value === v ? 'select' : v }))}
+              disabled={!command.state.enabled}
+              active={command.state.value === value}
+              onClick={() => void runCommand(command.execute({ value: command.state.value === value ? 'select' : value }))}
             >
               <Icon size={18} />
             </IconButton>
@@ -258,12 +277,12 @@ function Insert() {
 }
 
 function AddSlide() {
-  const s = usePptxCommand('insertSlide');
-  const layouts = (s.state.options ?? []).filter((o) => o.label !== 'DEFAULT');
+  const command = usePptxCommand('insertSlide');
+  const layouts = (command.state.options ?? []).filter((option) => option.label !== 'DEFAULT');
 
   return (
     <div class="flex items-center">
-      <IconButton label={copy.editor.slides.newSlide} disabled={!s.state.enabled} onClick={() => void runCommand(s.execute({}))}>
+      <IconButton label={copy.editor.slides.newSlide} disabled={!command.state.enabled} onClick={() => void runCommand(command.execute({}))}>
         <Plus size={18} />
       </IconButton>
       <Popover>
@@ -272,7 +291,7 @@ function AddSlide() {
             <Button
               variant="ghost"
               size="sm"
-              disabled={!s.state.enabled}
+              disabled={!command.state.enabled}
               onMouseDown={keepFocus}
               aria-label={copy.editor.slides.newLayout}
               class="h-9 w-6 px-0"
@@ -283,17 +302,17 @@ function AddSlide() {
         </Tip>
         <PopoverContent class="w-48" align="start" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
           <div class="grid max-h-72 gap-0.5 overflow-auto">
-            {layouts.map((o) => (
+            {layouts.map((option) => (
               <Button
-                key={o.label}
+                key={option.label}
                 variant="ghost"
                 size="sm"
-                disabled={!o.state.enabled}
+                disabled={!option.state.enabled}
                 onMouseDown={keepFocus}
-                onClick={() => void runCommand(s.execute(o.args))}
-                class={cn('justify-start', o.state.active === true && 'bg-accent text-foreground')}
+                onClick={() => void runCommand(command.execute(option.args))}
+                class={cn('justify-start', option.state.active === true && 'bg-accent text-foreground')}
               >
-                {o.label}
+                {option.label}
               </Button>
             ))}
           </div>
@@ -316,8 +335,8 @@ function Background({ apply }: { apply: (rgb: string | null) => void }) {
       <PopoverContent class="w-auto p-2" align="end" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
         <div class="mb-1.5 text-xs text-muted-foreground">{copy.editor.slides.slideBackground}</div>
         <div class="flex flex-wrap gap-1.5" style={{ width: 4 * 30 }}>
-          {BACKGROUNDS.map((b) => (
-            <Swatch key={b.name} color={b.rgb && `#${b.rgb}`} label={b.name} onClick={() => apply(b.rgb)} />
+          {BACKGROUNDS.map((background) => (
+            <Swatch key={background.name} color={background.rgb && `#${background.rgb}`} label={background.name} onClick={() => apply(background.rgb)} />
           ))}
         </div>
         <label class="mt-2 flex items-center gap-2 text-xs text-muted-foreground">

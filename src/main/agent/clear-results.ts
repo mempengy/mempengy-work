@@ -28,7 +28,58 @@ export const clearThreshold = (limit: number, at = CLEAR_AT, max = CLEAR_MAX_TOK
 export const clearedNote = (name: string, chars: number, detail?: string) =>
   `[Earlier ${detail ? `${name}(${detail})` : name} result cleared to save space (${chars.toLocaleString('en-US')} characters). Call ${name} again if you still need it.]`;
 
-const clip = (s: string, max = 60) => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
+const clip = (text: string, max = 60) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+
+type ReadArgument = (key: string) => string | undefined;
+
+const clipOrNothing = (text: string, max = 60): string | undefined => clip(text, max) || undefined;
+
+function readDetail(str: ReadArgument, args: Record<string, unknown>): string | undefined {
+  const path = str('file_path') ?? str('path');
+  if (!path) {
+    return undefined;
+  }
+
+  const off = typeof args.offset === 'number' ? args.offset : undefined;
+  const lim = typeof args.limit === 'number' ? args.limit : undefined;
+
+  return `${clip(path, 80)}${lineRange(off, lim)}`;
+}
+
+function lineRange(off: number | undefined, lim: number | undefined): string {
+  if (off !== undefined) {
+    return lim !== undefined ? `:${off}-${off + lim}` : `:${off}+`;
+  }
+
+  return lim !== undefined ? `:1-${lim}` : '';
+}
+
+function searchDetail(str: ReadArgument): string | undefined {
+  const pat = str('pattern');
+  const path = str('path');
+  if (pat && path) {
+    return `${clip(JSON.stringify(pat), 40)} in ${clip(path, 40)}`;
+  }
+
+  return pat ? clip(JSON.stringify(pat), 60) : undefined;
+}
+
+const findDetail = (str: ReadArgument) => clipOrNothing(str('glob') ?? str('pattern') ?? str('path') ?? '');
+
+const symbolDetail = (str: ReadArgument) => clipOrNothing(str('symbol') ?? str('query') ?? str('path') ?? '');
+
+const DETAILS: Record<string, (str: ReadArgument, args: Record<string, unknown>) => string | undefined> = {
+  read_file: readDetail,
+  search: searchDetail,
+  ast_search: searchDetail,
+  grep: searchDetail,
+  find_files: findDetail,
+  glob: findDetail,
+  codegraph_explore: (str) => clipOrNothing(str('query') ?? ''),
+  symbols: symbolDetail,
+  definition: symbolDetail,
+  references: symbolDetail
+};
 
 /** Pulls a short, stable label for what a tool call targeted (file path, pattern, command) so the model remembers what was cleared. */
 function callDetail(name: string, args: Record<string, unknown> | undefined): string | undefined {
@@ -36,57 +87,18 @@ function callDetail(name: string, args: Record<string, unknown> | undefined): st
     return undefined;
   }
 
-  const str = (k: string) => (typeof args[k] === 'string' && args[k].trim() ? args[k].trim() : undefined);
-  if (name === 'read_file') {
-    const p = str('file_path') ?? str('path');
-    if (!p) {
-      return undefined;
-    }
-
-    const off = typeof args.offset === 'number' ? args.offset : undefined;
-    const lim = typeof args.limit === 'number' ? args.limit : undefined;
-    if (off !== undefined && lim !== undefined) {
-      return `${clip(p, 80)}:${off}-${off + lim}`;
-    }
-
-    if (off !== undefined) {
-      return `${clip(p, 80)}:${off}+`;
-    }
-
-    if (lim !== undefined) {
-      return `${clip(p, 80)}:1-${lim}`;
-    }
-
-    return clip(p, 80);
-  }
-
-  if (name === 'search' || name === 'ast_search' || name === 'grep') {
-    const pat = str('pattern');
-    const p = str('path');
-    if (pat && p) {
-      return `${clip(JSON.stringify(pat), 40)} in ${clip(p, 40)}`;
-    }
-
-    return pat ? clip(JSON.stringify(pat), 60) : undefined;
-  }
-
-  if (name === 'find_files' || name === 'glob') {
-    return clip(str('glob') ?? str('pattern') ?? str('path') ?? '', 60) || undefined;
+  const str: ReadArgument = (key) => (typeof args[key] === 'string' && args[key].trim() ? args[key].trim() : undefined);
+  if (Object.hasOwn(DETAILS, name)) {
+    return DETAILS[name](str, args);
   }
 
   if (categoryOf(name) === 'command') {
-    return str('command') ? clip(str('command')!, 60) : undefined;
+    const command = str('command');
+
+    return command ? clip(command, 60) : undefined;
   }
 
-  if (name === 'codegraph_explore') {
-    return clip(str('query') ?? '', 60) || undefined;
-  }
-
-  if (name === 'symbols' || name === 'definition' || name === 'references') {
-    return clip(str('symbol') ?? str('query') ?? str('path') ?? '', 60) || undefined;
-  }
-
-  return clip(str('file_path') ?? str('path') ?? str('url') ?? str('rev') ?? str('base') ?? '', 60) || undefined;
+  return clipOrNothing(str('file_path') ?? str('path') ?? str('url') ?? str('rev') ?? str('base') ?? '');
 }
 
 interface CallLike {
@@ -98,20 +110,20 @@ interface CallLike {
 /** Maps each `tool_call_id` in the history to a compact label of its arguments. */
 function callDetails(messages: readonly unknown[]): Map<string, string> {
   const out = new Map<string, string>();
-  for (const m of messages) {
-    const calls = (m as { tool_calls?: CallLike[] } | undefined)?.tool_calls;
+  for (const message of messages) {
+    const calls = (message as { tool_calls?: CallLike[] } | undefined)?.tool_calls;
     if (!Array.isArray(calls)) {
       continue;
     }
 
-    for (const c of calls) {
-      if (typeof c?.id !== 'string' || typeof c?.name !== 'string') {
+    for (const call of calls) {
+      if (typeof call?.id !== 'string' || typeof call?.name !== 'string') {
         continue;
       }
 
-      const d = callDetail(c.name, c.args as Record<string, unknown> | undefined);
-      if (d) {
-        out.set(c.id, d);
+      const detail = callDetail(call.name, call.args as Record<string, unknown> | undefined);
+      if (detail) {
+        out.set(call.id, detail);
       }
     }
   }
@@ -120,13 +132,12 @@ function callDetails(messages: readonly unknown[]): Map<string, string> {
 }
 
 /** The messages with the older re-readable tool results replaced by notes. Returns the same array when there is nothing to clear. Pure. */
-export function clearOldResults<M extends { content?: unknown; name?: string; status?: string; tool_call_id?: string; id?: string; _getType?: () => string }>(
-  messages: M[],
-  keepRecent = KEEP_RECENT
-): M[] {
+export function clearOldResults<
+  TMessage extends { content?: unknown; name?: string; status?: string; tool_call_id?: string; id?: string; _getType?: () => string }
+>(messages: TMessage[], keepRecent = KEEP_RECENT): TMessage[] {
   const tools: number[] = [];
-  messages.forEach((m, i) => {
-    if (m?._getType?.() === 'tool') {
+  messages.forEach((message, i) => {
+    if (message?._getType?.() === 'tool') {
       tools.push(i);
     }
   });
@@ -139,25 +150,25 @@ export function clearOldResults<M extends { content?: unknown; name?: string; st
   let changed = false;
   const out = messages.slice();
   for (const i of tools.slice(0, cut)) {
-    const m = out[i];
-    const name = String(m.name ?? '');
+    const message = out[i];
+    const name = String(message.name ?? '');
     if (!limitsOf(name).rereadable) {
       continue;
     }
 
-    const text = textOf(m.content);
+    const text = textOf(message.content);
     if (text.length < MIN_CHARS || text.startsWith('[Earlier ')) {
       continue;
     }
 
-    const callId = String(m.tool_call_id ?? '');
+    const callId = String(message.tool_call_id ?? '');
     out[i] = new ToolMessage({
       content: clearedNote(name, text.length, details.get(callId)),
       tool_call_id: callId,
       name,
-      status: m.status === 'error' ? 'error' : 'success',
-      ...(m.id ? { id: m.id } : {})
-    }) as unknown as M;
+      status: message.status === 'error' ? 'error' : 'success',
+      ...(message.id ? { id: message.id } : {})
+    }) as unknown as TMessage;
     changed = true;
   }
 

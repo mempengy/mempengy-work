@@ -1,7 +1,7 @@
 // Run: npx tsx scripts/test-plugins.ts  — marketplaces, plugin inspect/install, and what installed plugins give the agent.
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
-import { AIMessage, AIMessageChunk } from '@langchain/core/messages';
-import { ChatGenerationChunk } from '@langchain/core/outputs';
+import { AIMessage, AIMessageChunk, type BaseMessage } from '@langchain/core/messages';
+import { ChatGenerationChunk, type ChatResult } from '@langchain/core/outputs';
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -12,26 +12,26 @@ import { PluginManager, resolveSource, type Net } from '../src/main/plugins';
 import { SkillStore } from '../src/main/skills';
 
 let bad = 0;
-const ok = (c: boolean, m: string) => {
-  console.log((c ? 'ok   ' : 'FAIL ') + m);
+const ok = (isPassing: boolean, label: string) => {
+  console.log((isPassing ? 'ok   ' : 'FAIL ') + label);
 
-  return c || bad++;
+  return isPassing || bad++;
 };
 
-const rejects = async (p: Promise<unknown>, re?: RegExp) => {
+const rejects = async (pending: Promise<unknown>, re?: RegExp) => {
   try {
-    await p;
+    await pending;
 
     return false;
-  } catch (e: any) {
-    return re ? re.test(String(e?.message)) : true;
+  } catch (e) {
+    return re ? re.test(String((e as Error | undefined)?.message)) : true;
   }
 };
 
 const root = mkdtempSync(join(tmpdir(), 'plug-'));
-const w = (f: string, c: string) => {
-  mkdirSync(join(f, '..'), { recursive: true });
-  writeFileSync(f, c);
+const write = (file: string, content: string) => {
+  mkdirSync(join(file, '..'), { recursive: true });
+  writeFileSync(file, content);
 };
 
 const tgz = (parent: string, dirName: string, out: string) => execFileSync('tar', ['-czf', out, '-C', parent, dirName]);
@@ -73,12 +73,12 @@ const manifest = (version: string) => ({
   ]
 });
 const build1 = (version: string) => {
-  w(join(repo, '.claude-plugin/marketplace.json'), JSON.stringify(manifest(version)));
+  write(join(repo, '.claude-plugin/marketplace.json'), JSON.stringify(manifest(version)));
   const tb = join(repo, 'plugins/toolbox');
-  w(join(tb, '.claude-plugin/plugin.json'), JSON.stringify({ name: 'toolbox', description: 'Toolbox', version }));
-  w(join(tb, 'skills/triage/SKILL.md'), '---\nname: triage\ndescription: Sort incoming issues by urgency\n---\n# Triage\nLook at severity first.\n');
-  w(join(tb, 'skills/report/SKILL.md'), '---\nname: report\ndescription: Write the weekly report\n---\n# Report\n');
-  w(
+  write(join(tb, '.claude-plugin/plugin.json'), JSON.stringify({ name: 'toolbox', description: 'Toolbox', version }));
+  write(join(tb, 'skills/triage/SKILL.md'), '---\nname: triage\ndescription: Sort incoming issues by urgency\n---\n# Triage\nLook at severity first.\n');
+  write(join(tb, 'skills/report/SKILL.md'), '---\nname: report\ndescription: Write the weekly report\n---\n# Report\n');
+  write(
     join(tb, '.mcp.json'),
     JSON.stringify({
       mcpServers: {
@@ -87,16 +87,16 @@ const build1 = (version: string) => {
       }
     })
   );
-  w(join(tb, 'srv.mjs'), SRV);
-  w(join(tb, 'commands/one.md'), 'x');
-  w(join(tb, 'commands/two.md'), 'x');
-  w(join(tb, 'hooks/hooks.json'), '{}');
+  write(join(tb, 'srv.mjs'), SRV);
+  write(join(tb, 'commands/one.md'), 'x');
+  write(join(tb, 'commands/two.md'), 'x');
+  write(join(tb, 'hooks/hooks.json'), '{}');
   if (!existsSync(join(tb, 'leak.txt'))) {
     symlinkSync('/etc/passwd', join(tb, 'leak.txt'));
   }
 
-  w(join(repo, 'plugins/inline/skills/one/SKILL.md'), '---\nname: one\ndescription: Inline one\n---\n');
-  w(join(repo, 'plugins/inline/skills/two/SKILL.md'), '---\nname: two\ndescription: Not listed\n---\n');
+  write(join(repo, 'plugins/inline/skills/one/SKILL.md'), '---\nname: one\ndescription: Inline one\n---\n');
+  write(join(repo, 'plugins/inline/skills/two/SKILL.md'), '---\nname: two\ndescription: Not listed\n---\n');
   tgz(repoParent, 'market-abc123', join(root, 'market.tgz'));
 };
 
@@ -105,7 +105,7 @@ build1('1.0.0');
 // --- fixture: the plugin repo "acme/ext" (plugin lives in a subfolder) ---
 const extParent = join(root, 'repo2');
 const ext = join(extParent, 'ext-bbb');
-w(join(ext, 'sub/ext/skills/lint/SKILL.md'), '---\nname: lint\ndescription: Lint things\n---\n');
+write(join(ext, 'sub/ext/skills/lint/SKILL.md'), '---\nname: lint\ndescription: Lint things\n---\n');
 tgz(extParent, 'ext-bbb', join(root, 'ext.tgz'));
 
 const hits: string[] = [];
@@ -146,7 +146,7 @@ ok(await rejects(pm.addMarketplace('acme/missing')), 'unknown repo fails');
 let st = await pm.addMarketplace('acme/market');
 ok(st.marketplaces[0]?.name === 'acme' && st.marketplaces[0].pluginCount === 7 && st.catalog.length === 7, 'marketplace added, catalog listed');
 ok(await rejects(pm.addMarketplace('https://github.com/acme/market'), /already added/), 'adding twice refused');
-const cat = (n: string) => st.catalog.find((c) => c.name === n)!;
+const cat = (name: string) => st.catalog.find((entry) => entry.name === name)!;
 ok(
   !cat('toolbox').unsupported && !cat('ext').unsupported && !!cat('runner').unsupported && !!cat('gitlab-one').unsupported,
   'unsupported sources flagged with a reason'
@@ -156,15 +156,15 @@ ok(
 let pv = await pm.inspect('toolbox@acme');
 ok(
   pv.skills
-    .map((s) => s.name)
+    .map((skill) => skill.name)
     .sort()
     .join() === 'report,triage',
   'preview lists skills'
 );
 ok(pv.connectors.length === 2, 'preview lists connectors');
-const cmd = pv.connectors.find((c) => c.kind === 'command')!;
+const cmd = pv.connectors.find((connector) => connector.kind === 'command')!;
 ok(cmd.target.startsWith('node ') && !cmd.target.includes('${') && cmd.target.includes('toolbox'), `plugin root filled in: ${cmd.target.slice(0, 70)}`);
-ok(pv.connectors.find((c) => c.kind === 'url')?.target === 'http://127.0.0.1:4321/mcp', 'default for ${VAR:-x} applied');
+ok(pv.connectors.find((connector) => connector.kind === 'url')?.target === 'http://127.0.0.1:4321/mcp', 'default for ${VAR:-x} applied');
 ok(pv.unsupported.join() === '2 commands,hooks', `unused parts reported: ${pv.unsupported.join()}`);
 ok(pv.version === '1.0.0' && pv.author === 'Acme', 'details shown');
 ok(!JSON.stringify(pv).includes('/etc/passwd'), 'no link content leaks');
@@ -176,7 +176,7 @@ ok(
     st.installed[0].enabled &&
     st.installed[0].skills === 2 &&
     st.installed[0].connectors === 2 &&
-    st.catalog.find((c) => c.name === 'toolbox')!.installed,
+    st.catalog.find((entry) => entry.name === 'toolbox')!.installed,
   'installed with counts'
 );
 ok(!existsSync(join(pm.installedRoot, 'acme__toolbox/leak.txt')), 'symlink was dropped');
@@ -191,15 +191,19 @@ const store = new SkillStore(
   join(root, 'user'),
   () => null,
   () => disabled,
-  (d) => (disabled = d),
-  () => ({ items: pm.skillItems(), enabled: (f) => pm.isEnabled(f) })
+  (names) => (disabled = names),
+  () => ({ items: pm.skillItems(), enabled: (skillId) => pm.isEnabled(skillId) })
 );
 ok(
-  store.list().filter((s) => s.source === 'plugin').length === 2 && store.sources(null).some((p) => p === '/skills/plugins/acme__toolbox/skills/triage/'),
+  store.list().filter((skill) => skill.source === 'plugin').length === 2 &&
+    store.sources(null).some((source) => source === '/skills/plugins/acme__toolbox/skills/triage/'),
   'skills appear with a route path'
 );
 store.toggle('plugin:acme__toolbox:triage', false);
-ok(!store.sources(null).some((p) => p.includes('triage')) && store.sources(null).some((p) => p.includes('report')), 'one plugin skill can be switched off');
+ok(
+  !store.sources(null).some((source) => source.includes('triage')) && store.sources(null).some((source) => source.includes('report')),
+  'one plugin skill can be switched off'
+);
 ok(store.read('plugin:acme__toolbox:report').includes('# Report'), 'plugin skill can be read');
 ok(
   (() => {
@@ -217,12 +221,13 @@ ok(
 // connectors end to end
 const mcp = new McpManager(join(root, 'mcp.json'), { extra: () => pm.connectors() });
 const lst = await mcp.list();
-const tbn = lst.find((x) => x.name === 'toolbox')!;
+const tbn = lst.find((entry) => entry.name === 'toolbox')!;
 ok(tbn?.plugin === 'toolbox' && tbn.ok === true && tbn.tools.includes('toolbox_echo'), "plugin connector runs and is marked as the plugin's");
-ok(lst.find((x) => x.name === 'toolbox-remote')?.ok === false, 'unreachable connector reported, others fine');
+ok(lst.find((entry) => entry.name === 'toolbox-remote')?.ok === false, 'unreachable connector reported, others fine');
 ok(await rejects(mcp.remove('toolbox'), /plugin/i), 'a plugin connector cannot be removed from Connectors');
-const echo = (await mcp.tools()).find((t) => t.name === 'toolbox_echo');
-ok(JSON.stringify(await echo.invoke({ text: 'hi' })).includes('echo:hi'), 'tool call through a plugin connector');
+const mcpTools = await mcp.tools();
+const echo = mcpTools.find((tool) => tool.name === 'toolbox_echo');
+ok(JSON.stringify(await echo!.invoke({ text: 'hi' })).includes('echo:hi'), 'tool call through a plugin connector');
 await mcp.close();
 
 // the agent reads a plugin skill through its route
@@ -235,13 +240,13 @@ class Spy extends BaseChatModel {
   }
 
   bindTools() {
-    return this as any;
+    return this;
   }
 
-  private reply(m: any[]) {
-    const sys = m
-      .filter((x) => x._getType?.() === 'system')
-      .map((x) => (typeof x.content === 'string' ? x.content : JSON.stringify(x.content)))
+  private reply(messages: BaseMessage[]) {
+    const sys = messages
+      .filter((message) => message._getType?.() === 'system')
+      .map((message) => (typeof message.content === 'string' ? message.content : JSON.stringify(message.content)))
       .join('\n');
     if (step++ === 0) {
       seen.push(sys);
@@ -252,26 +257,26 @@ class Spy extends BaseChatModel {
       });
     }
 
-    const l = m[m.length - 1];
-    seen.push(`TOOL:${typeof l.content === 'string' ? l.content : JSON.stringify(l.content)}`);
+    const lastMessage = messages[messages.length - 1];
+    seen.push(`TOOL:${typeof lastMessage.content === 'string' ? lastMessage.content : JSON.stringify(lastMessage.content)}`);
 
     return new AIMessage({ content: 'done' });
   }
 
-  async _generate(m: any[]): Promise<any> {
-    return { generations: [{ message: this.reply(m), text: '' }] };
+  async _generate(messages: BaseMessage[]): Promise<ChatResult> {
+    return { generations: [{ message: this.reply(messages), text: '' }] };
   }
 
-  async *_streamResponseChunks(m: any[]): AsyncGenerator<ChatGenerationChunk> {
-    const r = this.reply(m);
+  async *_streamResponseChunks(messages: BaseMessage[]): AsyncGenerator<ChatGenerationChunk> {
+    const reply = this.reply(messages);
     yield new ChatGenerationChunk({
-      text: String(r.content),
+      text: String(reply.content),
       message: new AIMessageChunk({
-        content: r.content as string,
-        tool_call_chunks: (r.tool_calls ?? []).map((c, i) => ({
-          name: c.name,
-          args: JSON.stringify(c.args),
-          id: c.id,
+        content: reply.content as string,
+        tool_call_chunks: (reply.tool_calls ?? []).map((call, i) => ({
+          name: call.name,
+          args: JSON.stringify(call.args),
+          id: call.id,
           index: i,
           type: 'tool_call_chunk' as const
         }))
@@ -283,21 +288,21 @@ class Spy extends BaseChatModel {
 const ws = join(root, 'ws');
 mkdirSync(ws);
 const svc = new AgentService({
-  resolveModel: () => new Spy({}) as any,
+  resolveModel: () => new Spy({}),
   spillDir: join(root, 'spill'),
   personal: { instructions: () => '', skillSources: () => store.sources(null), userSkillsDir: join(root, 'user'), pluginsDir: pm.installedRoot }
 });
 await svc.send({ threadId: 'T', workspace: ws, model: 'x', permission: 'auto' }, 'go', () => {});
 ok(seen[0].includes('Write the weekly report') && !seen[0].includes('Sort incoming issues'), 'agent is told about enabled plugin skills only');
 ok(
-  seen.some((x) => x.startsWith('TOOL:') && x.includes('# Report')),
+  seen.some((entry) => entry.startsWith('TOOL:') && entry.includes('# Report')),
   'agent can read a plugin skill'
 );
 
 // --- toggle / external plugin / escape attempts ---
 st = pm.toggle('toolbox@acme', false);
 ok(
-  Object.keys(pm.connectors()).length === 0 && !store.sources(null).some((p) => p.includes('plugins')),
+  Object.keys(pm.connectors()).length === 0 && !store.sources(null).some((source) => source.includes('plugins')),
   'turning a plugin off removes its connectors and skills'
 );
 pm.toggle('toolbox@acme', true);
@@ -310,7 +315,7 @@ ok(await rejects(pm.inspect('gitlab-one@acme'), /outside GitHub/i), 'non-GitHub 
 ok(await rejects(pm.inspect('escape@acme'), /leaves/i), 'relative path escaping the marketplace refused');
 ok(await rejects(pm.inspect('badsub@acme'), /leaves|missing|404/i), 'subfolder escaping its repo refused');
 pv = await pm.inspect('inline@acme');
-ok(pv.skills.map((s) => s.name).join() === 'one', 'skills named in the listing are the ones used');
+ok(pv.skills.map((skill) => skill.name).join() === 'one', 'skills named in the listing are the ones used');
 pm.discard('inline@acme');
 tooBig = true;
 ok(await rejects(pm.inspect('ext@acme'), /too large/), 'oversized download refused');
@@ -319,11 +324,14 @@ tooBig = false;
 // --- updates ---
 build1('1.1.0');
 st = await pm.refreshMarketplace('acme');
-ok(st.catalog.find((c) => c.name === 'toolbox')!.updateAvailable === true, 'new version flagged as an update');
+ok(st.catalog.find((isPassing) => isPassing.name === 'toolbox')!.updateAvailable === true, 'new version flagged as an update');
 pv = await pm.inspect('toolbox@acme');
 ok(pv.installedVersion === '1.0.0' && pv.version === '1.1.0', 'preview shows installed and new version');
 st = await pm.install('toolbox@acme', pv.fingerprint);
-ok(st.installed[0].version === '1.1.0' && !st.catalog.find((c) => c.name === 'toolbox')!.updateAvailable && st.installed[0].enabled, 'updated in place');
+ok(
+  st.installed[0].version === '1.1.0' && !st.catalog.find((entry) => entry.name === 'toolbox')!.updateAvailable && st.installed[0].enabled,
+  'updated in place'
+);
 
 // --- persistence, removal ---
 const pm2 = new PluginManager(join(root, 'data'), net);

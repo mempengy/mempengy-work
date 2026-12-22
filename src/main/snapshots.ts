@@ -39,20 +39,20 @@ export interface TurnRecord extends TurnTrees {
 /** The turns that concern each folder, oldest first. `main` stands in for turns that did not record their main folder. */
 export function turnsByFolder(main: string, turns: TurnRecord[]): Map<string, TurnTrees[]> {
   const out = new Map<string, TurnTrees[]>();
-  const add = (folder: string, t: TurnTrees, main: boolean) => {
+  const add = (folder: string, turn: TurnTrees, main: boolean) => {
     const list = out.get(folder);
     // An added folder's history begins at the first turn that could snapshot it. The main folder keeps every turn, so that a first
     // message with nothing recorded is refused rather than half restored.
     if (list) {
-      list.push({ start: t.start, end: t.end });
-    } else if (main || t.start) {
-      out.set(folder, [{ start: t.start, end: t.end }]);
+      list.push({ start: turn.start, end: turn.end });
+    } else if (main || turn.start) {
+      out.set(folder, [{ start: turn.start, end: turn.end }]);
     }
   };
 
-  for (const t of turns) {
-    add(t.root ?? main, t, true);
-    for (const [folder, trees] of Object.entries(t.folders ?? {})) {
+  for (const turn of turns) {
+    add(turn.root ?? main, turn, true);
+    for (const [folder, trees] of Object.entries(turn.folders ?? {})) {
       add(folder, trees, false);
     }
   }
@@ -66,7 +66,7 @@ const MAX_NEW_FILES = 20_000;
 const MAX_LISTED = 200;
 const GC_EVERY = 25;
 
-export const isTree = (s: unknown): s is string => typeof s === 'string' && /^[0-9a-f]{40}$/.test(s);
+export const isTree = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{40}$/.test(value);
 
 /**
  * Remembers what a folder looked like at chosen moments, so a chat's file changes can be shown and undone.
@@ -75,6 +75,14 @@ export const isTree = (s: unknown): s is string => typeof s === 'string' && /^[0
  * is never read or written, and the folder does not need to be a git repository. A snapshot is a tree hash. When `git` is
  * missing or a folder is too big, snapshots are off for it and `track` returns null.
  */
+function statusOf(letter: string): 'A' | 'D' | 'M' {
+  if (letter === 'A') {
+    return 'A';
+  }
+
+  return letter === 'D' ? 'D' : 'M';
+}
+
 export class SnapshotStore {
   private ready = new Map<string, Promise<boolean>>();
   private queues = new Map<string, Promise<unknown>>();
@@ -93,24 +101,26 @@ export class SnapshotStore {
       }
 
       try {
-        const fresh = (await this.run(workspace, ['ls-files', '--others', '--exclude-standard', '-z'])).toString('utf8').split('\0').filter(Boolean);
+        const listed = await this.run(workspace, ['ls-files', '--others', '--exclude-standard', '-z']);
+        const fresh = listed.toString('utf8').split('\0').filter(Boolean);
         if (fresh.length > MAX_NEW_FILES) {
           return null;
         }
 
-        const big = fresh.filter((p) => {
+        const big = fresh.filter((path) => {
           try {
-            return statSync(join(workspace, p)).size > MAX_FILE_BYTES;
+            return statSync(join(workspace, path)).size > MAX_FILE_BYTES;
           } catch {
             return false;
           }
         });
         if (big.length) {
-          appendFileSync(this.excludeFile(workspace), `${big.map((p) => `/${p.replace(/([\\*?[\]!#\s])/g, '\\$1')}`).join('\n')}\n`);
+          appendFileSync(this.excludeFile(workspace), `${big.map((path) => `/${path.replace(/([\\*?[\]!#\s])/g, '\\$1')}`).join('\n')}\n`);
         }
 
         await this.run(workspace, ['add', '-A', '--', '.']);
-        const tree = (await this.run(workspace, ['write-tree'])).toString('utf8').trim();
+        const written = await this.run(workspace, ['write-tree']);
+        const tree = written.toString('utf8').trim();
         if (++this.tracked % GC_EVERY === 0) {
           void this.run(workspace, ['gc', '--auto', '--quiet']).catch(() => {});
         }
@@ -155,7 +165,11 @@ export class SnapshotStore {
    * Each file is listed as the folder would end up: A comes back, D is deleted, M is overwritten.
    */
   preview(workspace: string, turns: TurnTrees[]): Promise<FileDelta[]> {
-    return this.serial(workspace, async () => (await this.plan(workspace, turns))?.files ?? []);
+    return this.serial(workspace, async () => {
+      const plan = await this.plan(workspace, turns);
+
+      return plan?.files ?? [];
+    });
   }
 
   /** Puts the files these turns touched back as they were at the start of the first one. Returns the files it changed. */
@@ -168,13 +182,13 @@ export class SnapshotStore {
 
       const root = resolve(workspace);
       const at = new Map(plan.target);
-      for (const f of plan.files) {
-        const real = resolve(root, f.path);
+      for (const file of plan.files) {
+        const real = resolve(root, file.path);
         if (!real.startsWith(root + sep)) {
           continue;
         }
 
-        const entry = at.get(f.path);
+        const entry = at.get(file.path);
         if (!entry) {
           rmSync(real, { force: true });
           continue;
@@ -214,22 +228,24 @@ export class SnapshotStore {
 
     const paths = new Set<string>();
     let now: string | null | undefined;
-    for (const t of turns) {
-      if (!t.start || !isTree(t.start)) {
+    for (const turn of turns) {
+      if (!turn.start || !isTree(turn.start)) {
         continue;
       }
 
-      let end = t.end;
+      let end = turn.end;
       if (!end) {
-        end = now ??= await this.trackNow(workspace);
+        now ??= await this.trackNow(workspace);
+        end = now;
       }
 
       if (!end) {
         continue;
       }
 
-      for (const f of (await this.diffNow(workspace, t.start, end, Infinity)).files) {
-        paths.add(f.path);
+      const diff = await this.diffNow(workspace, turn.start, end, Infinity);
+      for (const file of diff.files) {
+        paths.add(file.path);
       }
     }
 
@@ -237,18 +253,19 @@ export class SnapshotStore {
       return { files: [] as FileDelta[], target: [] as [string, Entry][] };
     }
 
-    const current = (now ??= await this.trackNow(workspace));
+    now ??= await this.trackNow(workspace);
+    const current = now;
     if (!current) {
       return null;
     }
 
     // From the folder as it is now to how it was: only the files these turns touched.
     const back = await this.diffNow(workspace, current, first, Infinity);
-    const files = back.files.filter((f) => paths.has(f.path));
+    const files = back.files.filter((file) => paths.has(file.path));
     const target = await this.entries(
       workspace,
       first,
-      files.map((f) => f.path)
+      files.map((file) => file.path)
     );
 
     return { files, target };
@@ -258,7 +275,8 @@ export class SnapshotStore {
   private async trackNow(workspace: string): Promise<string | null> {
     try {
       await this.run(workspace, ['add', '-A', '--', '.']);
-      const tree = (await this.run(workspace, ['write-tree'])).toString('utf8').trim();
+      const written = await this.run(workspace, ['write-tree']);
+      const tree = written.toString('utf8').trim();
 
       return isTree(tree) ? tree : null;
     } catch {
@@ -271,31 +289,31 @@ export class SnapshotStore {
       return [];
     }
 
-    const out = (await this.run(workspace, ['ls-tree', '-r', '-z', tree, '--', ...paths])).toString('utf8').split('\0').filter(Boolean);
+    const listed = await this.run(workspace, ['ls-tree', '-r', '-z', tree, '--', ...paths]);
+    const out = listed.toString('utf8').split('\0').filter(Boolean);
 
-    return out.map((l) => {
-      const tab = l.indexOf('\t');
-      const [mode, , sha] = l.slice(0, tab).split(' ');
+    return out.map((line) => {
+      const tab = line.indexOf('\t');
+      const [mode, , sha] = line.slice(0, tab).split(' ');
 
-      return [l.slice(tab + 1), { mode, sha }] as [string, Entry];
+      return [line.slice(tab + 1), { mode, sha }] as [string, Entry];
     });
   }
 
   private async diffNow(workspace: string, from: string, to: string, limit = MAX_LISTED): Promise<TurnDiff> {
-    const names = (await this.run(workspace, ['diff-tree', '-r', '-z', '--no-renames', '--name-status', from, to]))
-      .toString('utf8')
-      .split('\0')
-      .filter(Boolean);
-    const counts = (await this.run(workspace, ['diff-tree', '-r', '-z', '--no-renames', '--numstat', from, to])).toString('utf8').split('\0').filter(Boolean);
+    const nameStatus = await this.run(workspace, ['diff-tree', '-r', '-z', '--no-renames', '--name-status', from, to]);
+    const names = nameStatus.toString('utf8').split('\0').filter(Boolean);
+    const numstat = await this.run(workspace, ['diff-tree', '-r', '-z', '--no-renames', '--numstat', from, to]);
+    const counts = numstat.toString('utf8').split('\0').filter(Boolean);
     const stat = new Map<string, [number | null, number | null]>();
-    for (const c of counts) {
-      const [a, d, ...rest] = c.split('\t');
-      stat.set(rest.join('\t'), [a === '-' ? null : Number(a), d === '-' ? null : Number(d)]);
+    for (const countLine of counts) {
+      const [added, deleted, ...rest] = countLine.split('\t');
+      stat.set(rest.join('\t'), [added === '-' ? null : Number(added), deleted === '-' ? null : Number(deleted)]);
     }
 
     const all: FileDelta[] = [];
     for (let i = 0; i + 1 < names.length; i += 2) {
-      const status = names[i][0] === 'A' ? 'A' : names[i][0] === 'D' ? 'D' : 'M';
+      const status = statusOf(names[i][0]);
       const path = names[i + 1];
       const [additions, deletions] = stat.get(path) ?? [null, null];
       all.push({ path, status, additions, deletions });
@@ -303,8 +321,8 @@ export class SnapshotStore {
 
     return {
       files: all.slice(0, limit),
-      additions: all.reduce((n, f) => n + (f.additions ?? 0), 0),
-      deletions: all.reduce((n, f) => n + (f.deletions ?? 0), 0),
+      additions: all.reduce((total, file) => total + (file.additions ?? 0), 0),
+      deletions: all.reduce((total, file) => total + (file.deletions ?? 0), 0),
       truncated: all.length > limit
     };
   }
@@ -319,9 +337,9 @@ export class SnapshotStore {
 
   private init(workspace: string): Promise<boolean> {
     const key = resolve(workspace);
-    let r = this.ready.get(key);
-    if (!r) {
-      r = (async () => {
+    let ready = this.ready.get(key);
+    if (!ready) {
+      ready = (async () => {
         try {
           if (!statSync(key).isDirectory()) {
             return false;
@@ -342,15 +360,15 @@ export class SnapshotStore {
           return false;
         }
       })();
-      this.ready.set(key, r);
-      void r.then((ok) => ok || this.ready.delete(key));
+      this.ready.set(key, ready);
+      void ready.then((ok) => ok || this.ready.delete(key));
     }
 
-    return r;
+    return ready;
   }
 
   /** One job at a time per folder: they share an index. */
-  private serial<T>(workspace: string, job: () => Promise<T>): Promise<T> {
+  private serial<Result>(workspace: string, job: () => Promise<Result>): Promise<Result> {
     const key = resolve(workspace);
     const run = (this.queues.get(key) ?? Promise.resolve()).catch(() => {}).then(job);
     this.queues.set(key, run);

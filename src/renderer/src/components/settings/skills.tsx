@@ -62,7 +62,7 @@ export function SkillRow({ k, busy, onToggle, onRemove }: { k: SkillInfo; busy: 
 }
 
 export function Skills() {
-  const s = settings.value!;
+  const current = settings.value!;
   const [list, setList] = useState<SkillInfo[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -76,16 +76,16 @@ export function Skills() {
   const [githubRef, setGithubRef] = useState('');
   const [githubPath, setGithubPath] = useState('');
   const [githubPreview, setGithubPreview] = useState<GithubSkillPreview | null>(null);
-  const run = async (p: Promise<SkillInfo[] | null>) => {
+  const run = async (request: Promise<SkillInfo[] | null>) => {
     setBusy(true);
     setErr('');
     try {
-      const r = await p;
-      if (r) {
-        setList(r);
+      const result = await request;
+      if (result) {
+        setList(result);
       }
 
-      return r !== null;
+      return result !== null;
     } catch (e) {
       setErr(errText(e));
 
@@ -95,7 +95,7 @@ export function Skills() {
     }
   };
 
-  useEffect(() => void run(api.skills.list()), [s.workspace]);
+  useEffect(() => void run(api.skills.list()), [current.workspace]);
   const create = async () => {
     if (await run(api.skills.create(name.trim(), desc, text, where))) {
       setName('');
@@ -151,15 +151,15 @@ export function Skills() {
     const mine: SkillInfo[] = [];
     const fromPlugins: SkillInfo[] = [];
     const fromGithub: SkillInfo[] = [];
-    for (const k of list ?? []) {
-      if (k.source === 'project') {
-        project.push(k);
-      } else if (k.source === 'user') {
-        mine.push(k);
-      } else if (k.source === 'plugin') {
-        fromPlugins.push(k);
-      } else if (k.source === 'github') {
-        fromGithub.push(k);
+    for (const skill of list ?? []) {
+      if (skill.source === 'project') {
+        project.push(skill);
+      } else if (skill.source === 'user') {
+        mine.push(skill);
+      } else if (skill.source === 'plugin') {
+        fromPlugins.push(skill);
+      } else if (skill.source === 'github') {
+        fromGithub.push(skill);
       }
     }
 
@@ -172,13 +172,13 @@ export function Skills() {
           {title} {hint && <span class="block font-normal normal-case tracking-normal">{hint}</span>}
         </h4>
         <div class="grid grid-cols-1 items-start gap-2.5 md:grid-cols-2">
-          {items.map((k) => (
+          {items.map((skill) => (
             <SkillRow
-              key={k.id}
-              k={k}
+              key={skill.id}
+              k={skill}
               busy={busy}
-              onToggle={(on) => void run(api.skills.toggle(k.id, on))}
-              onRemove={k.source === 'plugin' ? undefined : () => void run(api.skills.remove(k.id))}
+              onToggle={(on) => void run(api.skills.toggle(skill.id, on))}
+              onRemove={skill.source === 'plugin' ? undefined : () => void run(api.skills.remove(skill.id))}
             />
           ))}
         </div>
@@ -347,14 +347,14 @@ export function Skills() {
                 {(
                   [
                     ['user', copy.settings.skills.create.everywhere],
-                    ['project', copy.settings.skills.create.onlyIn(baseName(s.workspace) ?? copy.common.thisFolder)]
+                    ['project', copy.settings.skills.create.onlyIn(baseName(current.workspace) ?? copy.common.thisFolder)]
                   ] as const
                 ).map(([id, label]) => (
                   <button
                     key={id}
                     role="radio"
                     aria-checked={where === id}
-                    disabled={id === 'project' && !s.workspace}
+                    disabled={id === 'project' && !current.workspace}
                     class={cn(
                       'h-7 rounded-md border px-2.5 text-xs transition-colors disabled:opacity-40',
                       where === id ? 'border-primary bg-primary/10 font-medium text-primary' : 'hover:bg-accent'
@@ -381,7 +381,7 @@ export function Skills() {
                 </Button>
               </div>
             </div>
-            {!s.workspace && <p class="text-[11px] text-muted-foreground">{copy.settings.skills.create.openProject}</p>}
+            {!current.workspace && <p class="text-[11px] text-muted-foreground">{copy.settings.skills.create.openProject}</p>}
           </div>
         </div>
       </Modal>
@@ -396,7 +396,7 @@ export function Skills() {
           </div>
         </div>
       )}
-      {group(copy.settings.skills.in(baseName(s.workspace) ?? copy.common.thisFolder), copy.settings.skills.travels, project)}
+      {group(copy.settings.skills.in(baseName(current.workspace) ?? copy.common.thisFolder), copy.settings.skills.travels, project)}
       {group(copy.settings.skills.yours, copy.settings.skills.anywhere, mine)}
       {group(copy.settings.skills.github.source, copy.settings.skills.github.installed, fromGithub)}
       {group(copy.settings.skills.plugins, copy.settings.skills.pluginsHint, fromPlugins)}

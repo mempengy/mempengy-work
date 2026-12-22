@@ -43,36 +43,36 @@ test('an ast-grep binary ships with the app on supported machines', () => {
 
 test('ast-grep matches AST structure, ignores comments/strings, skips .git, node_modules and .gitignore', { skip: !hasSg }, async () => {
   const root = project();
-  const b = new AstGrepBackend(sgBin);
-  const r = await b.search(root, { pattern: 'fetch($$$ARGS)', lang: 'ts' });
-  assert.equal(r.matches, 2);
-  assert.equal(r.truncated, false);
-  assert.match(r.text, /src\/a\.ts:4:/);
-  assert.match(r.text, /src\/a\.ts:7:/);
-  assert.doesNotMatch(r.text, /commented-out|inString|node_modules|\.git|ignored/);
+  const backend = new AstGrepBackend(sgBin);
+  const result = await backend.search(root, { pattern: 'fetch($$$ARGS)', lang: 'ts' });
+  assert.equal(result.matches, 2);
+  assert.equal(result.truncated, false);
+  assert.match(result.text, /src\/a\.ts:4:/);
+  assert.match(result.text, /src\/a\.ts:7:/);
+  assert.doesNotMatch(result.text, /commented-out|inString|node_modules|\.git|ignored/);
 });
 
 test('ast-grep works across languages, with path, glob, and limit', { skip: !hasSg }, async () => {
   const root = project();
-  const b = new AstGrepBackend(sgBin);
-  const py = await b.search(root, { pattern: 'def $NAME($$$): $$$', lang: 'py' });
+  const backend = new AstGrepBackend(sgBin);
+  const py = await backend.search(root, { pattern: 'def $NAME($$$): $$$', lang: 'py' });
   assert.equal(py.matches, 1);
   assert.match(py.text, /^src\/b\.py:1-2:/);
-  const limited = await b.search(root, { pattern: 'fetch($$$ARGS)', lang: 'ts', limit: 1 });
+  const limited = await backend.search(root, { pattern: 'fetch($$$ARGS)', lang: 'ts', limit: 1 });
   assert.equal(limited.matches, 1);
   assert.equal(limited.truncated, true);
-  const scoped = await b.search(root, { pattern: 'fetch($$$ARGS)', path: 'src/a.ts' });
+  const scoped = await backend.search(root, { pattern: 'fetch($$$ARGS)', path: 'src/a.ts' });
   assert.equal(scoped.matches, 2);
-  const noMatch = await b.search(root, { pattern: 'nonexistentCall($$$)', lang: 'ts' });
+  const noMatch = await backend.search(root, { pattern: 'nonexistentCall($$$)', lang: 'ts' });
   assert.equal(noMatch.matches, 0);
   assert.equal(noMatch.text, '');
 });
 
 test('ast-grep rejects invalid language and warns on syntax-error patterns', { skip: !hasSg }, async () => {
   const root = project();
-  const b = new AstGrepBackend(sgBin);
-  await assert.rejects(b.search(root, { pattern: 'fetch($$$)', lang: 'notalang' }));
-  const bad = await b.search(root, { pattern: 'export class {{{', lang: 'ts' });
+  const backend = new AstGrepBackend(sgBin);
+  await assert.rejects(backend.search(root, { pattern: 'fetch($$$)', lang: 'notalang' }));
+  const bad = await backend.search(root, { pattern: 'export class {{{', lang: 'ts' });
   assert.equal(bad.matches, 0);
   assert.ok(bad.warning && /ERROR node/i.test(bad.warning));
 });
@@ -89,7 +89,7 @@ test('parseAstMatches sorts deterministically and formatAstMatches caps multi-li
   ].join('\n');
   const parsed = parseAstMatches(raw);
   assert.deepEqual(
-    parsed.map((m) => `${m.file}:${m.startLine}`),
+    parsed.map((match) => `${match.file}:${match.startLine}`),
     ['a.ts:1', 'a.ts:10', 'z.ts:5']
   );
   const formatted = formatAstMatches(parsed, 10);
@@ -105,7 +105,7 @@ test('SearchService.astGrep returns null when unavailable and ast_search tool ha
     () => ['/definitely/not/ast-grep']
   );
   assert.equal(await missing.astGrep(), null);
-  const astTool = searchTools(missing).find((t) => t.name === 'ast_search')!;
+  const astTool = searchTools(missing).find((tool) => tool.name === 'ast_search')!;
   const root = project();
   const out = await astTool.invoke({ pattern: 'fetch($$$)' }, { configurable: { workspace: root } });
   assert.match(String(out), /ast-grep is not available/);
@@ -115,7 +115,7 @@ test('SearchService.astGrep returns null when unavailable and ast_search tool ha
 
 test('ast_search tool runs end-to-end through SearchService', { skip: !hasSg }, async () => {
   const service = new SearchService();
-  const astTool = searchTools(service).find((t) => t.name === 'ast_search')!;
+  const astTool = searchTools(service).find((tool) => tool.name === 'ast_search')!;
   const root = project();
   const out = String(await astTool.invoke({ pattern: 'fetch($$$ARGS)', lang: 'ts' }, { configurable: { workspace: root } }));
   assert.match(out, /src\/a\.ts:4:/);
@@ -126,17 +126,17 @@ test('ast-grep outline lists classes and methods for non-LSP languages and power
   const { lspTools } = await import('../../src/main/agent/tools/lsp-tools');
   const root = project();
   writeFileSync(join(root, 'src', 'App.java'), 'public class App {\n  public App() {}\n  public int add(int a, int b) {\n    return a + b;\n  }\n}\n');
-  const b = new AstGrepBackend(sgBin);
-  const javaOutline = await b.outline(root, 'src/App.java');
+  const backend = new AstGrepBackend(sgBin);
+  const javaOutline = await backend.outline(root, 'src/App.java');
   assert.ok(javaOutline && javaOutline.length >= 3);
   assert.deepEqual(
-    javaOutline.map((s) => `${s.line}:${s.kind}`),
+    javaOutline.map((symbol) => `${symbol.line}:${symbol.kind}`),
     ['1:class', '2:constructor', '3:method']
   );
-  assert.equal(await b.outline(root, 'README.md'), null);
+  assert.equal(await backend.outline(root, 'README.md'), null);
 
   const fakeLsp = { symbols: async () => 'No language server for src/App.java.' };
-  const symbolsTool = lspTools(fakeLsp as never, new SearchService()).find((t) => t.name === 'symbols')!;
+  const symbolsTool = lspTools(fakeLsp as never, new SearchService()).find((tool) => tool.name === 'symbols')!;
   const out = String(await symbolsTool.invoke({ path: 'src/App.java' }, { configurable: { workspace: root } }));
   assert.match(out, /1\tclass\tpublic class App/);
   assert.match(out, /3\tmethod\tpublic int add/);

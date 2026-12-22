@@ -9,16 +9,16 @@ const ROUTE = '/skills/';
 function signature(dir: string): string {
   const hash = createHash('sha256');
   const walk = (at: string) => {
-    for (const e of readdirSync(at, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    for (const e of readdirSync(at, { withFileTypes: true }).sort((left, right) => left.name.localeCompare(right.name))) {
       if (e.isSymbolicLink()) {
         continue;
       }
 
-      const p = join(at, e.name);
-      const s = lstatSync(p);
-      hash.update(`${relative(dir, p)}\0${e.isDirectory() ? 'd' : `${s.size}\0${Math.floor(s.mtimeMs / 1000)}`}\n`);
+      const path = join(at, e.name);
+      const stats = lstatSync(path);
+      hash.update(`${relative(dir, path)}\0${e.isDirectory() ? 'd' : `${stats.size}\0${Math.floor(stats.mtimeMs / 1000)}`}\n`);
       if (e.isDirectory()) {
-        walk(p);
+        walk(path);
       }
     }
   };
@@ -68,21 +68,21 @@ export class SkillMirror {
       }
 
       rmSync(to, { recursive: true, force: true });
-      cpSync(from, to, { recursive: true, preserveTimestamps: true, filter: (p) => !lstatSync(p).isSymbolicLink() });
+      cpSync(from, to, { recursive: true, preserveTimestamps: true, filter: (path) => !lstatSync(path).isSymbolicLink() });
     }
   }
 
   private prune(dir: string, keep: string[]) {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
-      const p = join(dir, e.name);
-      if (keep.includes(p)) {
+      const path = join(dir, e.name);
+      if (keep.includes(path)) {
         continue;
       }
 
-      if (e.isDirectory() && keep.some((k) => k.startsWith(p + sep))) {
-        this.prune(p, keep);
+      if (e.isDirectory() && keep.some((kept) => kept.startsWith(path + sep))) {
+        this.prune(path, keep);
       } else {
-        rmSync(p, { recursive: true, force: true });
+        rmSync(path, { recursive: true, force: true });
       }
     }
   }

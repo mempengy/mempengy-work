@@ -11,28 +11,28 @@ export interface Net {
 }
 
 async function get(url: string): Promise<Response> {
-  const r = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(90_000), headers: { 'user-agent': theme.brand.shortName } });
-  if (!r.ok) {
-    throw new Error(copy.system.plugins.answered(new URL(url).host, r.status));
+  const response = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(90_000), headers: { 'user-agent': theme.brand.shortName } });
+  if (!response.ok) {
+    throw new Error(copy.system.plugins.answered(new URL(url).host, response.status));
   }
 
-  return r;
+  return response;
 }
 
 /** Reads a body up to a limit; anything larger is refused rather than stored. */
-async function limited(r: Response, max: number): Promise<NodeWebStream<Uint8Array>> {
-  const len = Number(r.headers.get('content-length') ?? 0);
+async function limited(response: Response, max: number): Promise<NodeWebStream<Uint8Array>> {
+  const len = Number(response.headers.get('content-length') ?? 0);
   if (len > max) {
     throw new Error(copy.system.plugins.tooLargeDownload);
   }
 
-  if (!r.body) {
+  if (!response.body) {
     throw new Error(copy.system.plugins.empty);
   }
 
   let seen = 0;
 
-  return r.body.pipeThrough(
+  return response.body.pipeThrough(
     new TransformStream({
       transform(chunk, ctl) {
         seen += chunk.byteLength;
@@ -48,16 +48,16 @@ async function limited(r: Response, max: number): Promise<NodeWebStream<Uint8Arr
 
 export const realNet: Net = {
   async text(url, max) {
-    const r = await get(url);
+    const response = await get(url);
     const chunks: Uint8Array[] = [];
-    for await (const c of await limited(r, max)) {
-      chunks.push(c);
+    for await (const chunk of await limited(response, max)) {
+      chunks.push(chunk);
     }
 
     return Buffer.concat(chunks).toString('utf8');
   },
   async download(url, dest, max) {
-    const r = await get(url);
-    await pipeline(Readable.fromWeb(await limited(r, max)), createWriteStream(dest));
+    const response = await get(url);
+    await pipeline(Readable.fromWeb(await limited(response, max)), createWriteStream(dest));
   }
 };

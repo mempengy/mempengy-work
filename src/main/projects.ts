@@ -12,41 +12,41 @@ import { copy } from '../themes/active';
 
 const parseList = (json: string): string[] => {
   try {
-    const v = JSON.parse(json);
+    const parsed = JSON.parse(json);
 
-    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+    return Array.isArray(parsed) ? parsed.filter((entry): entry is string => typeof entry === 'string') : [];
   } catch {
     return [];
   }
 };
 
-const toProject = (r: typeof projects.$inferSelect): ProjectInfo => ({
-  id: r.id,
-  workspaceId: r.workspaceId,
-  name: r.name,
-  instructions: r.instructions,
-  folderPath: r.folderPath,
-  extraFolders: parseList(r.extraFolders),
-  mode: r.mode,
-  allowedCommands: parseList(r.allowedCommands),
-  createdAt: r.createdAt
+const toProject = (row: typeof projects.$inferSelect): ProjectInfo => ({
+  id: row.id,
+  workspaceId: row.workspaceId,
+  name: row.name,
+  instructions: row.instructions,
+  folderPath: row.folderPath,
+  extraFolders: parseList(row.extraFolders),
+  mode: row.mode,
+  allowedCommands: parseList(row.allowedCommands),
+  createdAt: row.createdAt
 });
 
 /** A coding agent works in a real folder, so a code project cannot exist without one. */
 export const CODE_NEEDS_FOLDER = copy.system.projects.needFolder;
-const clean = (n: string, fallback: string) => n.trim().slice(0, 80) || fallback;
-const realOf = (p: string) => {
+const clean = (name: string, fallback: string) => name.trim().slice(0, 80) || fallback;
+const realOf = (path: string) => {
   try {
-    return realpathSync(p);
+    return realpathSync(path);
   } catch {
-    return resolve(p);
+    return resolve(path);
   }
 };
 
-const within = (p: string, base: string) => p === base || p.startsWith(base.endsWith(sep) ? base : base + sep);
-const isFolder = (p: string) => {
+const within = (path: string, base: string) => path === base || path.startsWith(base.endsWith(sep) ? base : base + sep);
+const isFolder = (path: string) => {
   try {
-    return statSync(p).isDirectory();
+    return statSync(path).isDirectory();
   } catch {
     return false;
   }
@@ -97,11 +97,11 @@ export class ProjectStore {
         .from(threads)
         .where(and(isNotNull(threads.workspace), ne(threads.workspace, ''), isNull(threads.projectId)))
         .all();
-      for (const r of rows) {
-        const folder = r.workspace!;
-        const p = this.insertProject(ws.id, basename(folder) || folder, '', folder, tx);
+      for (const row of rows) {
+        const folder = row.workspace!;
+        const project = this.insertProject(ws.id, basename(folder) || folder, '', folder, tx);
         tx.update(threads)
-          .set({ projectId: p.id })
+          .set({ projectId: project.id })
           .where(and(eq(threads.workspace, folder), isNull(threads.projectId)))
           .run();
       }
@@ -109,10 +109,10 @@ export class ProjectStore {
   }
 
   private insertWorkspace(name: string, tx: Pick<typeof this.orm, 'insert'> = this.orm): WorkspaceInfo {
-    const w = { id: randomUUID(), name: clean(name, copy.system.projects.workspace), createdAt: Date.now() };
-    tx.insert(workspaces).values(w).run();
+    const workspace = { id: randomUUID(), name: clean(name, copy.system.projects.workspace), createdAt: Date.now() };
+    tx.insert(workspaces).values(workspace).run();
 
-    return w;
+    return workspace;
   }
 
   private insertProject(
@@ -137,27 +137,27 @@ export class ProjectStore {
    * of a project may sit inside another, or one file would have two addresses. One already saved may be missing for now.
    */
   private checkFolders(main: string | null, extra: string[], known: string[] = []): string[] {
-    const out = [...new Set(extra.filter(Boolean).map((f) => resolve(f)))];
+    const out = [...new Set(extra.filter(Boolean).map((folder) => resolve(folder)))];
     const taken: [string, string][] = main ? [[main, realOf(main)]] : [];
     const off = [this.dataDir, ...this.privateDirs].map(realOf);
-    for (const f of out) {
-      if (!known.includes(f)) {
-        if (!isAbsolute(f) || !isFolder(f)) {
-          throw new Error(copy.system.projects.notFolder(f));
+    for (const folder of out) {
+      if (!known.includes(folder)) {
+        if (!isAbsolute(folder) || !isFolder(folder)) {
+          throw new Error(copy.system.projects.notFolder(folder));
         }
 
-        if (realOf(f) === resolve('/') || off.some((d) => within(realOf(f), d))) {
-          throw new Error(copy.system.projects.cannotAdd(f));
+        if (realOf(folder) === resolve('/') || off.some((deniedFolder) => within(realOf(folder), deniedFolder))) {
+          throw new Error(copy.system.projects.cannotAdd(folder));
         }
       }
 
-      const real = realOf(f);
-      const clash = taken.find(([, r]) => within(real, r) || within(r, real));
+      const real = realOf(folder);
+      const clash = taken.find(([, row]) => within(real, row) || within(row, real));
       if (clash) {
-        throw new Error(copy.system.projects.overlap(basename(f), clash[0]));
+        throw new Error(copy.system.projects.overlap(basename(folder), clash[0]));
       }
 
-      taken.push([f, real]);
+      taken.push([folder, real]);
     }
 
     return out;
@@ -179,9 +179,9 @@ export class ProjectStore {
   }
 
   getProject(id: string): ProjectInfo | undefined {
-    const r = this.orm.select().from(projects).where(eq(projects.id, id)).get();
+    const row = this.orm.select().from(projects).where(eq(projects.id, id)).get();
 
-    return r ? toProject(r) : undefined;
+    return row ? toProject(row) : undefined;
   }
 
   createWorkspace(name: string) {
@@ -210,22 +210,22 @@ export class ProjectStore {
   }
 
   deleteWorkspace(id: string) {
-    const n = this.orm
+    const name = this.orm
       .select({ n: sql<number>`count(*)`.mapWith(Number) })
       .from(workspaces)
       .get()!.n;
-    if (n <= 1) {
+    if (name <= 1) {
       throw new Error(copy.system.projects.keepOne);
     }
 
-    const inside = this.tree().projects.filter((p) => p.workspaceId === id);
+    const inside = this.tree().projects.filter((project) => project.workspaceId === id);
     // Check every project first, so a refusal cannot leave the workspace half deleted.
-    for (const p of inside) {
-      this.assertDeletable(p.id);
+    for (const project of inside) {
+      this.assertDeletable(project.id);
     }
 
-    for (const p of inside) {
-      this.deleteProject(p.id);
+    for (const project of inside) {
+      this.deleteProject(project.id);
     }
 
     this.orm
@@ -253,45 +253,47 @@ export class ProjectStore {
     }
 
     const extra = this.checkFolders(folderPath || null, extraFolders);
-    const p = this.insertProject(workspaceId, name, instructions, folderPath || null, this.orm, mode);
+    const project = this.insertProject(workspaceId, name, instructions, folderPath || null, this.orm, mode);
     if (!extra.length) {
-      return p;
+      return project;
     }
 
     this.orm
       .update(projects)
       .set({ extraFolders: JSON.stringify(extra) })
-      .where(eq(projects.id, p.id))
+      .where(eq(projects.id, project.id))
       .run();
 
-    return { ...p, extraFolders: extra };
+    return { ...project, extraFolders: extra };
   }
 
   updateProject(id: string, patch: ProjectPatch) {
-    const p = this.getProject(id);
-    if (!p) {
+    const project = this.getProject(id);
+    if (!project) {
       throw new Error(copy.system.projects.noProject);
     }
 
-    if (p.mode === 'code' && patch.folderPath !== undefined && !patch.folderPath) {
+    if (project.mode === 'code' && patch.folderPath !== undefined && !patch.folderPath) {
       throw new Error(CODE_NEEDS_FOLDER);
     }
 
-    const main = patch.folderPath !== undefined ? patch.folderPath || null : p.folderPath;
+    const main = patch.folderPath !== undefined ? patch.folderPath || null : project.folderPath;
     const extra =
-      patch.folderPath !== undefined || patch.extraFolders ? this.checkFolders(main, patch.extraFolders ?? p.extraFolders, p.extraFolders) : p.extraFolders;
+      patch.folderPath !== undefined || patch.extraFolders
+        ? this.checkFolders(main, patch.extraFolders ?? project.extraFolders, project.extraFolders)
+        : project.extraFolders;
     const next = {
       extraFolders: JSON.stringify(extra),
-      name: patch.name !== undefined ? clean(patch.name, p.name) : p.name,
-      instructions: patch.instructions ?? p.instructions,
+      name: patch.name !== undefined ? clean(patch.name, project.name) : project.name,
+      instructions: patch.instructions ?? project.instructions,
       folderPath: main,
-      workspaceId: patch.workspaceId ?? p.workspaceId,
+      workspaceId: patch.workspaceId ?? project.workspaceId,
       allowedCommands: patch.allowedCommands
-        ? JSON.stringify([...new Set(patch.allowedCommands.map((c) => c.trim()).filter(Boolean))])
-        : JSON.stringify(p.allowedCommands)
+        ? JSON.stringify([...new Set(patch.allowedCommands.map((command) => command.trim()).filter(Boolean))])
+        : JSON.stringify(project.allowedCommands)
     };
     this.orm.update(projects).set(next).where(eq(projects.id, id)).run();
-    if (next.workspaceId !== p.workspaceId) {
+    if (next.workspaceId !== project.workspaceId) {
       this.orm.update(threads).set({ workspaceId: next.workspaceId }).where(eq(threads.projectId, id)).run();
     }
   }
@@ -306,10 +308,10 @@ export class ProjectStore {
 
   /** Remembers a command prefix as always allowed in the chat's project. Does nothing for a chat outside any project. */
   allowCommand(threadId: string, prefix: string) {
-    const p = this.projectOf(threadId);
+    const project = this.projectOf(threadId);
     const key = prefix.trim();
-    if (p && key && !p.allowedCommands.includes(key)) {
-      this.updateProject(p.id, { allowedCommands: [...p.allowedCommands, key] });
+    if (project && key && !project.allowedCommands.includes(key)) {
+      this.updateProject(project.id, { allowedCommands: [...project.allowedCommands, key] });
     }
   }
 
@@ -319,9 +321,9 @@ export class ProjectStore {
 
   projectOf(threadId: string): ProjectInfo | undefined {
     const taskId = ownerChatOf(this.orm, threadId);
-    const r = this.orm.select({ projectId: threads.projectId }).from(threads).where(eq(threads.id, taskId)).get();
+    const row = this.orm.select({ projectId: threads.projectId }).from(threads).where(eq(threads.id, taskId)).get();
 
-    return r?.projectId ? this.getProject(r.projectId) : undefined;
+    return row?.projectId ? this.getProject(row.projectId) : undefined;
   }
 
   /** A chat that works somewhere else than its project folder (a worker in its worktree). Set once at startup. */
@@ -335,14 +337,14 @@ export class ProjectStore {
       return worktree;
     }
 
-    const p = this.projectOf(threadId);
+    const project = this.projectOf(threadId);
     const mode = this.orm.select({ mode: threads.mode }).from(threads).where(eq(threads.id, taskId)).get()?.mode;
-    if (mode === 'code' && !p?.folderPath) {
+    if (mode === 'code' && !project?.folderPath) {
       throw new Error(copy.system.projects.chatNeedsFolder);
     }
 
-    const dir = p?.folderPath ?? (p ? join(this.dataDir, 'projects', p.id, 'files') : join(this.dataDir, 'scratch', taskId));
-    if (p?.folderPath) {
+    const dir = project?.folderPath ?? (project ? join(this.dataDir, 'projects', project.id, 'files') : join(this.dataDir, 'scratch', taskId));
+    if (project?.folderPath) {
       if (!existsSync(dir)) {
         throw new Error(copy.system.projects.folderGone(dir));
       }
@@ -358,13 +360,13 @@ export class ProjectStore {
     const all = this.projectOf(threadId)?.extraFolders ?? [];
 
     // A worker edits its own copy of the main folder; writing to the user's other folders would break that isolation.
-    return { folders: all.filter(isFolder), missing: all.filter((f) => !isFolder(f)), readOnly: !!this.worktreeOf(ownerChatOf(this.orm, threadId)) };
+    return { folders: all.filter(isFolder), missing: all.filter((folder) => !isFolder(folder)), readOnly: !!this.worktreeOf(ownerChatOf(this.orm, threadId)) };
   }
 
   missingFolders(id: string): string[] {
-    const p = this.getProject(id);
+    const project = this.getProject(id);
 
-    return p ? [p.folderPath, ...p.extraFolders].filter((f): f is string => !!f && !isFolder(f)) : [];
+    return project ? [project.folderPath, ...project.extraFolders].filter((folder): folder is string => !!folder && !isFolder(folder)) : [];
   }
 
   instructionsOf(threadId: string): string {

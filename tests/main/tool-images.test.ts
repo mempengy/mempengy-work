@@ -19,7 +19,7 @@ const history = () => [
   new ToolMessage({ content: [{ type: 'text', text: 'Created.' }, picture] as never, tool_call_id: 'a', name: 'office_create' }),
   new ToolMessage({ content: 'found', tool_call_id: 'b', name: 'office_find' })
 ];
-const kinds = (m: { _getType: () => string }[]) => m.map((x) => x._getType());
+const kinds = (message: { _getType: () => string }[]) => message.map((message) => message._getType());
 
 test('an API that refuses pictures in tool results gets them after all the results', () => {
   const messages = history();
@@ -40,7 +40,7 @@ test('a model that cannot see gets a note, and one that takes them in results is
 });
 
 test('vision goes by what the provider reports, then by provider and name', () => {
-  for (const m of [
+  for (const model of [
     'anthropic:claude-x',
     'google:gemini-x',
     'openai:gpt-5',
@@ -49,11 +49,11 @@ test('vision goes by what the provider reports, then by provider and name', () =
     'opencode-go:glm-4.5v',
     'custom-1:qwen2.5-vl-72b'
   ]) {
-    assert.ok(seesImages(m), m);
+    assert.ok(seesImages(model), model);
   }
 
-  for (const m of ['openai:o3-mini', 'openai:gpt-3.5-turbo', 'opencode-go:deepseek-v4-pro', 'ollama:llama3.2', 'custom-1:my-model']) {
-    assert.ok(!seesImages(m), m);
+  for (const model of ['openai:o3-mini', 'openai:gpt-3.5-turbo', 'opencode-go:deepseek-v4-pro', 'ollama:llama3.2', 'custom-1:my-model']) {
+    assert.ok(!seesImages(model), model);
   }
 
   assert.ok(seesImages('custom-1:my-model', true));
@@ -75,8 +75,8 @@ test('in a running agent, the model is sent the moved pictures, and is retried w
     }
 
     async _generate(messages: BaseMessage[]) {
-      sent.push(messages.map((m) => m.getType()));
-      if (refuse && messages.some((m) => JSON.stringify(m.content).includes('image_url'))) {
+      sent.push(messages.map((message) => message.getType()));
+      if (refuse && messages.some((message) => JSON.stringify(message.content).includes('image_url'))) {
         throw new Error('400 this model does not support image input');
       }
 

@@ -18,15 +18,15 @@ export function parseStatus(out: string): { header: string; entries: Entry[] } {
   const header = parts.shift()?.replace(/^## /, '') ?? '';
   const entries: Entry[] = [];
   for (let i = 0; i < parts.length; i++) {
-    const p = parts[i];
-    if (p.length < 4) {
+    const entry = parts[i];
+    if (entry.length < 4) {
       continue;
     }
 
-    const x = p[0];
-    const y = p[1];
-    entries.push({ x, y, path: p.slice(3) });
-    if (x === 'R' || x === 'C') {
+    const indexStatus = entry[0];
+    const treeStatus = entry[1];
+    entries.push({ x: indexStatus, y: treeStatus, path: entry.slice(3) });
+    if (indexStatus === 'R' || indexStatus === 'C') {
       i++;
     } // the next item is where it was renamed from
   }
@@ -43,13 +43,13 @@ export function parseHeader(header: string): Pick<GitState, 'branch' | 'detached
     return { branch: null, detached: true, upstream: null, ahead: 0, behind: 0 };
   }
 
-  const m = /^(.+?)(?:\.\.\.(\S+))?(?: \[(.*)\])?$/.exec(header);
-  const flags = m?.[3] ?? '';
+  const match = /^(.+?)(?:\.\.\.(\S+))?(?: \[(.*)\])?$/.exec(header);
+  const flags = match?.[3] ?? '';
 
   return {
-    branch: m?.[1] ?? null,
+    branch: match?.[1] ?? null,
     detached: false,
-    upstream: m?.[2] ?? null,
+    upstream: match?.[2] ?? null,
     ahead: Number(/ahead (\d+)/.exec(flags)?.[1] ?? 0),
     behind: Number(/behind (\d+)/.exec(flags)?.[1] ?? 0)
   };
@@ -58,7 +58,8 @@ export function parseHeader(header: string): Pick<GitState, 'branch' | 'detached
 /** A linked worktree has its own git directory, apart from the repository's shared one. */
 async function isLinkedWorktree(root: string): Promise<boolean> {
   try {
-    const [dir, common] = (await gitRaw(root, ['rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir'])).trim().split('\n');
+    const dirs = await gitRaw(root, ['rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir']);
+    const [dir, common] = dirs.trim().split('\n');
 
     return !!dir && !!common && dir !== common;
   } catch {
@@ -97,6 +98,54 @@ async function expand(root: string, e: Entry): Promise<string[]> {
   return out.split('\0').filter(Boolean);
 }
 
+/** The file's text now ('' when it is gone), or null for what is left out: a folder or a very large file. */
+async function textNow(root: string, path: string, deleted: boolean): Promise<{ text: string; isGone: boolean } | null> {
+  const abs = join(root, path);
+  const stats = deleted ? null : await stat(abs).catch(() => null);
+  if (!stats) {
+    return { text: '', isGone: true };
+  }
+
+  if (!stats.isFile() || stats.size > MAX_BYTES) {
+    return null;
+  }
+
+  return { text: await readFile(abs, 'utf8'), isGone: false };
+}
+
+function statusOf(isGone: boolean, isNew: boolean): 'A' | 'D' | 'M' {
+  if (isGone) {
+    return 'D';
+  }
+
+  return isNew ? 'A' : 'M';
+}
+
+/** One entry of `git status` as before and after text, or null when there is nothing to show. */
+async function changeOf(root: string, path: string, e: Entry): Promise<FileChange | null> {
+  if (e.x === '!' || e.y === '!') {
+    return null;
+  }
+
+  const isNew = e.x === '?' || e.x === 'A' || e.x === 'R' || e.x === 'C';
+  const before = isNew ? '' : await gitRaw(root, ['show', `HEAD:${path}`]).catch(() => null);
+  if (before === null) {
+    return null;
+  }
+
+  const now = await textNow(root, path, e.x === 'D' || e.y === 'D');
+  if (!now) {
+    return null;
+  }
+
+  const after = now.text;
+  if (before.length > MAX_BYTES || before.includes('\0') || after.includes('\0') || before === after) {
+    return null;
+  }
+
+  return { path, status: statusOf(now.isGone, isNew), before, after };
+}
+
 /** Every uncommitted change against HEAD as before/after text. Binary and very large files are left out; at most 100 files. */
 export async function gitChanges(root: string): Promise<FileChange[]> {
   let out: string;
@@ -109,50 +158,21 @@ export async function gitChanges(root: string): Promise<FileChange[]> {
   const { entries } = parseStatus(`## x\0${out}`);
   const paths = new Map<string, Entry>();
   for (const e of entries) {
-    for (const p of await expand(root, e)) {
-      paths.set(p, e);
+    for (const path of await expand(root, e)) {
+      paths.set(path, e);
     }
   }
 
   const changes: FileChange[] = [];
-  for (const [path, e] of [...paths].sort(([a], [b]) => a.localeCompare(b))) {
+  for (const [path, e] of [...paths].sort(([left], [right]) => left.localeCompare(right))) {
     if (changes.length >= MAX_FILES) {
       break;
     }
 
-    if (e.x === '!' || e.y === '!') {
-      continue;
+    const change = await changeOf(root, path, e);
+    if (change) {
+      changes.push(change);
     }
-
-    const isNew = e.x === '?' || e.x === 'A' || e.x === 'R' || e.x === 'C';
-    const before = isNew ? '' : await gitRaw(root, ['show', `HEAD:${path}`]).catch(() => null);
-    if (before === null) {
-      continue;
-    }
-
-    let after = '';
-    let gone = e.x === 'D' || e.y === 'D';
-    if (!gone) {
-      const abs = join(root, path);
-      const info = await stat(abs).catch(() => null);
-      if (!info) {
-        gone = true;
-      } else if (!info.isFile() || info.size > MAX_BYTES) {
-        continue;
-      } else {
-        after = await readFile(abs, 'utf8');
-      }
-    }
-
-    if (before.length > MAX_BYTES || before.includes('\0') || after.includes('\0')) {
-      continue;
-    }
-
-    if (before === after) {
-      continue;
-    }
-
-    changes.push({ path, status: gone ? 'D' : isNew ? 'A' : 'M', before, after });
   }
 
   return changes;

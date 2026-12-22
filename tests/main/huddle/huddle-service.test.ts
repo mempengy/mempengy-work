@@ -42,7 +42,7 @@ function setup() {
     summaryOf: () => summary.text,
     emit: (threadId, ev) => events.push({ threadId, ev })
   });
-  const hat = (id: string) => PRESET_HATS.find((h) => h.id === id)!.id;
+  const hat = (id: string) => PRESET_HATS.find((preset) => preset.id === id)!.id;
   /** The member thread for a hat, by name. */
   const memberOf = (name: string) => huddles.memberByName(huddles.active(parent.id)!.id, name)!.threadId;
 
@@ -93,16 +93,16 @@ test('a fourth runnable member waits in queue and starts when a running one ends
   const legal = memberOf('Legal');
   const researcher = memberOf('Researcher');
   const critic = memberOf('Critic');
-  assert.equal(huddles.members(huddleId).find((m) => m.threadId === legal)!.status, 'queued');
-  assert.equal(huddles.members(huddleId).find((m) => m.threadId === researcher)!.status, 'queued');
-  assert.ok(!runs.starts.some(([t]) => t === legal || t === researcher));
+  assert.equal(huddles.members(huddleId).find((member) => member.threadId === legal)!.status, 'queued');
+  assert.equal(huddles.members(huddleId).find((member) => member.threadId === researcher)!.status, 'queued');
+  assert.ok(!runs.starts.some(([startedThreadId]) => startedThreadId === legal || startedThreadId === researcher));
   service.onTurnEnd(critic);
   assert.ok(
-    runs.starts.some(([t]) => t === legal),
+    runs.starts.some(([startedThreadId]) => startedThreadId === legal),
     'the queued member starts once one ends'
   );
-  assert.equal(huddles.members(huddleId).find((m) => m.threadId === legal)!.status, 'running');
-  assert.equal(huddles.members(huddleId).find((m) => m.threadId === researcher)!.status, 'queued');
+  assert.equal(huddles.members(huddleId).find((member) => member.threadId === legal)!.status, 'running');
+  assert.equal(huddles.members(huddleId).find((member) => member.threadId === researcher)!.status, 'queued');
 });
 
 test('while the huddle is ending, members wrap up within the same limit: the rest wait and start as others finish', () => {
@@ -111,19 +111,19 @@ test('while the huddle is ending, members wrap up within the same limit: the res
   const names = ['Critic', 'CFO', 'Legal', 'Researcher'];
   // Every member takes its first turn and goes idle.
   for (let i = 0; i < 4; i++) {
-    for (const n of names) {
-      if (huddles.member(memberOf(n))!.status === 'running') {
-        service.onTurnEnd(memberOf(n));
+    for (const name of names) {
+      if (huddles.member(memberOf(name))!.status === 'running') {
+        service.onTurnEnd(memberOf(name));
       }
     }
   }
 
-  assert.ok(names.every((n) => huddles.member(memberOf(n))!.status === 'idle'));
+  assert.ok(names.every((name) => huddles.member(memberOf(name))!.status === 'idle'));
   runs.starts = [];
   service.end(huddles.active(parent.id)!.id, 'user');
   const wraps = () => (runs.starts as [string, string][]).filter(([, text]) => text.includes('Wrapping up'));
   assert.equal(wraps().length, 2, 'only two run at once');
-  const running = () => names.filter((n) => huddles.member(memberOf(n))!.status === 'running');
+  const running = () => names.filter((name) => huddles.member(memberOf(name))!.status === 'running');
   assert.equal(running().length, 2);
   service.onTurnEnd(memberOf(running()[0]));
   assert.equal(wraps().length, 3, 'a finished one frees a place for the next');
@@ -145,7 +145,7 @@ test('a thread stops taking replies at its limit, and the facilitator is told on
   assert.throws(() => service.reply(critic, root.id, 'a4'), /has reached its limit/);
   assert.equal(huddles.thread(root.id).length, 4);
   assert.ok(
-    runs.starts.some(([t, text]) => t === parent.id && text.includes(`Thread ${root.id}`) && text.includes('is full')),
+    runs.starts.some(([threadId, text]) => threadId === parent.id && text.includes(`Thread ${root.id}`) && text.includes('is full')),
     'the facilitator was sent the full-thread notice'
   );
 });
@@ -191,14 +191,14 @@ test('ending waits for every member to report, then asks the facilitator for the
   runs.starts = [];
   service.end(huddleId, 'user');
   assert.equal(huddles.get(huddleId)!.status, 'ending');
-  assert.ok(runs.starts.some(([t, text]) => t === critic && text.includes('Wrapping up')));
+  assert.ok(runs.starts.some(([threadId, text]) => threadId === critic && text.includes('Wrapping up')));
   assert.ok(!runs.starts.some(([, text]) => text.includes('Write the summary')), 'no summary before the members report');
   service.done(critic, 'Checked.');
   assert.ok(!runs.starts.some(([, text]) => text.includes('Write the summary')));
   service.done(legal, 'Checked too.');
   // The huddle is closed first; only then is the main chat asked to summarize, and it is told what each expert reported.
   assert.equal(huddles.get(huddleId)!.status, 'ended');
-  const ask = (runs.starts as [string, string][]).find(([t, text]) => t === parent.id && text.includes('Write the summary'));
+  const ask = (runs.starts as [string, string][]).find(([threadId, text]) => threadId === parent.id && text.includes('Write the summary'));
   assert.ok(ask, 'the summary is asked for');
   assert.match(ask![1], /- Critic: Checked\./);
   assert.match(ask![1], /- Legal: Checked too\./);
@@ -217,10 +217,10 @@ test('a main chat that is still busy when the huddle closes is asked for the sum
   service.end(huddleId, 'user');
   service.done(critic, 'Checked.');
   assert.equal(huddles.get(huddleId)!.status, 'ended');
-  assert.ok(!runs.starts.some(([t]) => t === parent.id), 'not started over its running turn');
+  assert.ok(!runs.starts.some(([startedThreadId]) => startedThreadId === parent.id), 'not started over its running turn');
   runs.busy.delete(parent.id);
   service.onTurnEnd(parent.id);
-  assert.ok(runs.starts.some(([t, text]) => t === parent.id && text.includes('- Critic: Checked.')));
+  assert.ok(runs.starts.some(([threadId, text]) => threadId === parent.id && text.includes('- Critic: Checked.')));
   service.onTurnEnd(parent.id);
   assert.equal(huddles.get(huddleId)!.summary, summary.text);
 });
@@ -247,7 +247,7 @@ test('resuming a pause restarts the members that were stopped, and only them', (
   runs.starts = [];
   service.resume(huddleId);
   assert.equal(huddles.get(huddleId)!.status, 'running');
-  assert.ok(runs.starts.some(([t, text]) => t === critic && text.includes('Resumed. Continue where you stopped.')));
+  assert.ok(runs.starts.some(([threadId, text]) => threadId === critic && text.includes('Resumed. Continue where you stopped.')));
   assert.equal(runs.starts.filter(([, text]) => text.includes('Resumed.')).length, 2);
 });
 
@@ -269,7 +269,7 @@ for (const how of ['resume', 'end', 'forceStop'] as const) {
     service.resume(second);
     const legal = huddles.members(second)[0].threadId;
     assert.deepEqual(
-      runs.starts.filter(([, text]) => text.includes('Resumed.')).map(([t]) => t),
+      runs.starts.filter(([, text]) => text.includes('Resumed.')).map(([threadId]) => threadId),
       [legal]
     );
   });
@@ -294,7 +294,7 @@ test("the window hears the huddle state, the members' messages, and what a membe
   const last = states[states.length - 1].ev.huddle as unknown as { status: string; members: { name: string; initials: string }[] };
   assert.equal(last.status, 'running');
   assert.deepEqual(
-    last.members.map((m) => [m.name, m.initials]),
+    last.members.map((member) => [member.name, member.initials]),
     [
       ['Critic', 'Cr'],
       ['Legal', 'L']
@@ -309,24 +309,24 @@ test("the window hears the huddle state, the members' messages, and what a membe
   assert.deepEqual(post.ev.mentions, ['Legal']);
   service.onEvent(legal, { type: 'tool_start', ns: [], call: { id: 'c1', name: 'huddle_ask', args: { member: 'Critic' } } } as never);
   const after = events.filter((e) => e.ev.type === 'huddle_state').pop()!.ev.huddle as unknown as { members: { name: string; doing: string }[] };
-  assert.equal(after.members.find((m) => m.name === 'Legal')!.doing, 'waiting on Critic');
+  assert.equal(after.members.find((member) => member.name === 'Legal')!.doing, 'waiting on Critic');
 });
 
 test('the window reads the huddle, its member names, and can speak to one member', () => {
   const { parent, service, hat, memberOf, runs } = setup();
   assert.equal(service.info(parent.id), null);
   service.start(parent.id, 'Review', [hat('critic')]);
-  const info = service.info(parent.id)!;
-  assert.equal(info.status, 'running');
+  const threadInfo = service.info(parent.id)!;
+  assert.equal(threadInfo.status, 'running');
   assert.deepEqual(
-    info.members.map((m) => m.name),
+    threadInfo.members.map((member) => member.name),
     ['Critic']
   );
   const critic = memberOf('Critic');
   assert.deepEqual(service.memberNames(parent.id), { [critic]: 'Critic' });
   runs.starts = [];
   service.tell(parent.id, 'Critic', 'Focus on the price.');
-  assert.ok(runs.starts.some(([t, text]) => t === critic && text.includes('[Huddle] The user says to you:\nFocus on the price.')));
+  assert.ok(runs.starts.some(([startedId, text]) => startedId === critic && text.includes('[Huddle] The user says to you:\nFocus on the price.')));
 });
 
 test('the facilitator-only setup sends a question to the facilitator, not the member', () => {
@@ -340,20 +340,20 @@ test('the facilitator-only setup sends a question to the facilitator, not the me
       threads,
       artifacts: { list: () => [] },
       comments: { add: () => ({ id: 1 }) as never, reply: () => ({}) as never, resolve: () => undefined, list: () => [] },
-      runs: { start: (t) => void started.push(t), stop: () => undefined, isBusy: () => false },
+      runs: { start: (threadId) => void started.push(threadId), stop: () => undefined, isBusy: () => false },
       usage: () => 0,
       personaName: () => 'Pengy'
     },
     { directThreads: false, blindRound: true, threadLimit: 4 }
   );
-  service.start(parent.id, 'Review', [PRESET_HATS.find((h) => h.id === 'critic')!.id, PRESET_HATS.find((h) => h.id === 'legal')!.id]);
+  service.start(parent.id, 'Review', [PRESET_HATS.find((hat) => hat.id === 'critic')!.id, PRESET_HATS.find((hat) => hat.id === 'legal')!.id]);
   const critic = huddles.memberByName(huddles.active(parent.id)!.id, 'Critic')!.threadId;
   const legal = huddles.memberByName(huddles.active(parent.id)!.id, 'Legal')!.threadId;
   started.length = 0;
   service.ask(critic, 'Legal', 'Is it binding?');
   assert.ok(!started.includes(legal), 'Legal is not woken directly');
   assert.ok(started.includes(parent.id), 'the facilitator hears it');
-  assert.ok(huddles.floor(huddles.active(parent.id)!.id).some((m) => m.body.includes('wants to ask Legal: Is it binding?')));
+  assert.ok(huddles.floor(huddles.active(parent.id)!.id).some((message) => message.body.includes('wants to ask Legal: Is it binding?')));
 });
 
 test('with the blind round off, a member joining later gets the floor so far in its brief', () => {
@@ -367,18 +367,18 @@ test('with the blind round off, a member joining later gets the floor so far in 
       threads,
       artifacts: { list: () => [] },
       comments: { add: () => ({ id: 1 }) as never, reply: () => ({}) as never, resolve: () => undefined, list: () => [] },
-      runs: { start: (t, text) => void started.push([t, text]), stop: () => undefined, isBusy: () => false },
+      runs: { start: (threadId, text) => void started.push([threadId, text]), stop: () => undefined, isBusy: () => false },
       usage: () => 0,
       personaName: () => 'Pengy'
     },
     { directThreads: true, blindRound: false, threadLimit: 4 }
   );
-  service.start(parent.id, 'Review', [PRESET_HATS.find((h) => h.id === 'critic')!.id]);
+  service.start(parent.id, 'Review', [PRESET_HATS.find((hat) => hat.id === 'critic')!.id]);
   const critic = huddles.memberByName(huddles.active(parent.id)!.id, 'Critic')!.threadId;
   service.post(critic, 'My first take.');
-  service.addMember(parent.id, PRESET_HATS.find((h) => h.id === 'legal')!.id);
+  service.addMember(parent.id, PRESET_HATS.find((hat) => hat.id === 'legal')!.id);
   const legal = huddles.memberByName(huddles.active(parent.id)!.id, 'Legal')!.threadId;
-  assert.ok(started.some(([t, text]) => t === legal && text.includes('So far:') && text.includes('My first take.')));
+  assert.ok(started.some(([threadId, text]) => threadId === legal && text.includes('So far:') && text.includes('My first take.')));
 });
 
 test('while the huddle is ending, members cannot wake each other, and a finished run does not start again', () => {
@@ -392,11 +392,11 @@ test('while the huddle is ending, members cannot wake each other, and a finished
   runs.starts = [];
   // Critic answers the wrap-up request while asking Legal something: Legal must not be woken for it.
   service.ask(critic, 'Legal', 'One more thing?');
-  assert.equal(runs.starts.filter(([t]) => t === legal).length, 0);
+  assert.equal(runs.starts.filter(([threadId]) => threadId === legal).length, 0);
   // Critic's run ends with nothing reported: it is finished, not restarted.
   service.onTurnEnd(critic);
   assert.equal(huddles.member(critic)!.status, 'done');
-  assert.equal(runs.starts.filter(([t]) => t === critic).length, 0);
+  assert.equal(runs.starts.filter(([threadId]) => threadId === critic).length, 0);
 });
 
 test('a huddle the last session left running is paused at start-up, and its working members are idle', () => {
@@ -433,21 +433,21 @@ test('while the huddle is ending, the user can still speak to a member and it an
   service.end(huddles.active(parent.id)!.id, 'user');
   runs.starts = [];
   service.tell(parent.id, 'Critic', 'What did you mean?');
-  assert.ok(runs.starts.some(([t, text]) => t === critic && /What did you mean/.test(text)));
+  assert.ok(runs.starts.some(([threadId, text]) => threadId === critic && /What did you mean/.test(text)));
 });
 
 test('a model call is refused once the huddle has used its budget, even mid-run, and the huddle pauses', () => {
   const { parent, service, hat, memberOf, huddles, spent } = setup();
-  const h = service.start(parent.id, 'Review', [hat('critic'), hat('legal')]);
+  const huddle = service.start(parent.id, 'Review', [hat('critic'), hat('legal')]);
   const legal = memberOf('Legal');
   const critic = memberOf('Critic');
   assert.equal(service.overBudget(legal), false);
-  spent.n = h.budgetTokens;
+  spent.n = huddle.budgetTokens;
   assert.equal(service.overBudget(legal), true, 'the call that finds the budget spent is refused');
-  assert.equal(huddles.get(h.id)!.status, 'paused');
+  assert.equal(huddles.get(huddle.id)!.status, 'paused');
   assert.equal(service.overBudget(critic), true, 'a member still mid-step is refused too');
   assert.equal(service.overBudget(parent.id), true, 'and so is the facilitator');
-  service.keepGoing(h.id);
+  service.keepGoing(huddle.id);
   spent.n = 0;
   assert.equal(service.overBudget(legal), false, 'after Keep going the calls run again');
 });
@@ -455,7 +455,7 @@ test('a model call is refused once the huddle has used its budget, even mid-run,
 test('the user speaking to an expert reaches that expert alone, and its answer goes to the user without waking the facilitator', () => {
   const { parent, runs, service, hat, memberOf, huddles, events } = setup();
   const recorded: string[] = [];
-  (service as unknown as { d: { recordUser?: (t: string, text: string) => void } }).d.recordUser = (_t, text) => void recorded.push(text);
+  (service as unknown as { d: { recordUser?: (threadId: string, text: string) => void } }).d.recordUser = (_t, text) => void recorded.push(text);
   service.start(parent.id, 'Review the price', [hat('critic'), hat('legal')]);
   const critic = memberOf('Critic');
   service.onTurnEnd(critic);
@@ -466,7 +466,7 @@ test('the user speaking to an expert reaches that expert alone, and its answer g
   assert.ok(!events.some((e) => e.ev.type === 'huddle_post'));
   assert.deepEqual(recorded, ['@Critic is the price fair?']);
   assert.deepEqual(
-    runs.starts.map(([t]) => t),
+    runs.starts.map(([threadId]) => threadId),
     [critic]
   );
   assert.match(runs.starts[0][1], /says to you:\n@Critic is the price fair\?\nAnswer them yourself with huddle_post/);
@@ -480,7 +480,7 @@ test('the user speaking to an expert reaches that expert alone, and its answer g
   // The next post is an ordinary one again: it reaches the facilitator.
   service.post(critic, 'One more thing.');
   assert.deepEqual(
-    (runs.starts as [string, string][]).map(([t]) => t),
+    (runs.starts as [string, string][]).map(([threadId]) => threadId),
     [parent.id]
   );
 });
@@ -495,7 +495,7 @@ test('the moderator can route a message to one expert, and what reaches the mode
   runs.starts = [];
   service.direct(parent.id, 'Legal', 'Please check the clause the user asked about.');
   assert.deepEqual(
-    (runs.starts as [string, string][]).map(([t]) => t),
+    (runs.starts as [string, string][]).map(([threadId]) => threadId),
     [legal]
   );
   assert.match(runs.starts[0][1], /^\[Huddle\] Pengy, the facilitator, says to you:\nPlease check the clause/);
@@ -503,7 +503,7 @@ test('the moderator can route a message to one expert, and what reaches the mode
   // A post to the floor wakes the moderator, with the reminder after it.
   runs.starts = [];
   service.post(critic, 'The price looks high.');
-  const woke = (runs.starts as [string, string][]).find(([t]) => t === parent.id);
+  const woke = (runs.starts as [string, string][]).find(([threadId]) => threadId === parent.id);
   assert.ok(woke && woke[1].includes('Critic posted:') && woke[1].includes('You are the moderator. Speak only when you add new information or a decision'));
   assert.ok(huddles.active(parent.id));
 });
@@ -525,12 +525,12 @@ test('an expert left out of first_take stays on call: no run until called, brief
   service.start(parent.id, 'Review', [hat('critic'), hat('legal')], undefined, ['critic']);
   const critic = memberOf('Critic');
   const legal = memberOf('Legal');
-  assert.ok(runs.starts.some(([t]) => t === critic));
-  assert.ok(!runs.starts.some(([t]) => t === legal), 'Legal is not started');
+  assert.ok(runs.starts.some(([threadId]) => threadId === critic));
+  assert.ok(!runs.starts.some(([threadId]) => threadId === legal), 'Legal is not started');
   assert.deepEqual(service.onCallNames(parent.id), ['Legal']);
   // Called: it gets its brief and the call in one run.
   service.direct(parent.id, 'Legal', 'The draft is ready.');
-  const run = (runs.starts as [string, string][]).find(([t]) => t === legal)!;
+  const run = (runs.starts as [string, string][]).find(([threadId]) => threadId === legal)!;
   assert.match(run[1], /You are on call/);
   assert.match(run[1], /The draft is ready\./);
   assert.deepEqual(service.onCallNames(parent.id), []);
@@ -545,7 +545,7 @@ test('ending does not wake an expert that was never called', () => {
   service.post(memberOf('Critic'), 'Done thinking.');
   runs.starts = [];
   service.endFor(parent.id);
-  assert.ok(!runs.starts.some(([t]) => t === memberOf('Legal')));
+  assert.ok(!runs.starts.some(([threadId]) => threadId === memberOf('Legal')));
   assert.equal(huddles.member(memberOf('Legal'))!.status, 'done');
   service.done(memberOf('Critic'), 'ok');
   assert.equal(huddles.get(huddleId)!.status, 'ended');
@@ -553,11 +553,11 @@ test('ending does not wake an expert that was never called', () => {
 
 test('a huddle with an unlimited budget (0) never pauses for tokens', () => {
   const { parent, service, hat, memberOf, huddles, spent } = setup();
-  const h = service.start(parent.id, 'Review', [hat('critic')]);
-  huddles.addBudget(h.id, -h.budgetTokens);
+  const huddle = service.start(parent.id, 'Review', [hat('critic')]);
+  huddles.addBudget(huddle.id, -huddle.budgetTokens);
   spent.n = 900_000_000;
   assert.equal(service.overBudget(memberOf('Critic')), false);
-  assert.equal(huddles.get(h.id)!.status, 'running');
+  assert.equal(huddles.get(huddle.id)!.status, 'running');
 });
 
 test('a follow-up to an expert of a closed huddle is answered by that expert alone, with no new huddle', () => {
@@ -566,14 +566,14 @@ test('a follow-up to an expert of a closed huddle is answered by that expert alo
   const legal = memberOf('Legal');
   const huddle = huddles.active(parent.id)!;
   service.end(huddle.id, 'user');
-  for (const m of huddles.members(huddle.id)) {
-    service.onTurnEnd(m.threadId);
+  for (const member of huddles.members(huddle.id)) {
+    service.onTurnEnd(member.threadId);
   }
 
   assert.equal(huddles.active(parent.id), undefined, 'the huddle is over');
   runs.starts = [];
   const recorded: string[] = [];
-  (service as unknown as { d: { recordUser?: (t: string, x: string) => void } }).d.recordUser = (_t, x) => recorded.push(x);
+  (service as unknown as { d: { recordUser?: (threadId: string, message: string) => void } }).d.recordUser = (_t, message) => recorded.push(message);
   assert.equal(service.consult(parent.id, hat('legal'), 'Is this in Indonesia?'), true);
   assert.equal(runs.starts.length, 1, 'only the expert runs: the facilitator is not woken');
   assert.equal(runs.starts[0][0], legal);
@@ -596,11 +596,11 @@ test('a question is not a consult when there is no such expert, or a huddle is r
 
 test('an expert answering a follow-up after its huddle closed can read and answer, and has no tool that changes a document', async () => {
   const { CONSULT_TOOLS } = await import('../../../src/shared/huddle/hats');
-  for (const t of ['artifact_read', 'artifact_comments', 'huddle_post', 'web_search', 'huddle_suggest']) {
-    assert.ok((CONSULT_TOOLS as readonly string[]).includes(t), t);
+  for (const toolName of ['artifact_read', 'artifact_comments', 'huddle_post', 'web_search', 'huddle_suggest']) {
+    assert.ok((CONSULT_TOOLS as readonly string[]).includes(toolName), toolName);
   }
 
-  for (const t of [
+  for (const toolName of [
     'artifact_edit',
     'artifact_create',
     'artifact_comment_add',
@@ -611,7 +611,7 @@ test('an expert answering a follow-up after its huddle closed can read and answe
     'xlsx_write',
     'huddle_done'
   ]) {
-    assert.ok(!(CONSULT_TOOLS as readonly string[]).includes(t), t);
+    assert.ok(!(CONSULT_TOOLS as readonly string[]).includes(toolName), toolName);
   }
 });
 
@@ -661,7 +661,7 @@ test('a second question while the expert is still answering waits and goes in wh
 test('a message with no @ to the expert the user is talking to is marked "Reply to" that expert; one that names it is not', () => {
   const { parent, service, hat } = setup();
   const repliedTo: (string | undefined)[] = [];
-  (service as unknown as { d: { recordUser?: (t: string, x: string, to?: string) => void } }).d.recordUser = (_t, _x, to) => {
+  (service as unknown as { d: { recordUser?: (threadId: string, message: string, to?: string) => void } }).d.recordUser = (_t, _x, to) => {
     repliedTo.push(to);
   };
 
@@ -677,8 +677,8 @@ test('an expert answering a follow-up can ask the facilitator to propose a huddl
   const running = memberOf('Legal');
   assert.throws(() => service.suggest(running, 't', 'g', ['Critic']), /Only an expert answering a follow-up/);
   service.end(service['d'].huddles.active(parent.id)!.id, 'user');
-  for (const t of [memberOf('Critic'), running]) {
-    service.onTurnEnd(t);
+  for (const threadId of [memberOf('Critic'), running]) {
+    service.onTurnEnd(threadId);
   }
 
   runs.starts = [];
@@ -706,15 +706,15 @@ test('an expert the user asked is "replying" until its first message or the end 
   const { parent, runs, service, hat, huddles, events } = setup();
   const lastNames = () => [...events].reverse().find((e) => e.ev.type === 'huddle_replying')?.ev.names as string[];
   service.start(parent.id, 'Review', [hat('critic'), hat('legal'), hat('finance')]);
-  const m = (n: string) => huddles.memberByName(huddles.active(parent.id)!.id, n)!.threadId;
+  const memberThread = (memberName: string) => huddles.memberByName(huddles.active(parent.id)!.id, memberName)!.threadId;
   service.say(parent.id, ['Legal', 'Critic'], '@Legal @Critic thoughts?');
   assert.deepEqual(lastNames(), ['Legal', 'Critic'], 'in the order asked');
   assert.deepEqual(service.replyingNames(parent.id), ['Legal', 'Critic']);
-  service.post(m('Legal'), 'Looking into it.');
+  service.post(memberThread('Legal'), 'Looking into it.');
   assert.deepEqual(lastNames(), ['Critic'], 'an expert drops out on its first message');
-  service.post(m('CFO'), 'Unasked, it posts too.');
+  service.post(memberThread('CFO'), 'Unasked, it posts too.');
   assert.deepEqual(lastNames(), ['Critic'], 'an expert the user did not ask changes nothing');
-  service.onTurnEnd(m('Critic'));
+  service.onTurnEnd(memberThread('Critic'));
   assert.deepEqual(lastNames(), [], 'a run that ends with no reply clears it');
   void runs;
 });

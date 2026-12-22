@@ -25,37 +25,38 @@ export function ModelSelect({
   onChange?: (value: string | null) => void;
   emptyLabel?: string;
 }) {
-  const s = settings.value;
+  const currentSettings = settings.value;
   const [open, setOpen] = useState(false);
   const [expandedModel, setExpandedModel] = useState<string | null>(null);
-  const models = s?.models ?? [];
+  const models = useMemo(() => currentSettings?.models ?? [], [currentSettings?.models]);
   const grouped = useMemo(() => {
     const byProvider = new Map<string, typeof models>();
-    for (const m of models) {
-      const arr = byProvider.get(m.provider) ?? [];
-      arr.push(m);
-      byProvider.set(m.provider, arr);
+    for (const model of models) {
+      const group = byProvider.get(model.provider) ?? [];
+      group.push(model);
+      byProvider.set(model.provider, group);
     }
 
     return [...byProvider.entries()].map(([provider, items]) => ({ provider, items }));
   }, [models]);
-  if (!s) {
+  if (!currentSettings) {
     return null;
   }
 
   const controlled = onChange !== undefined;
   const plain = Boolean(helper) || controlled;
   // A blank helper or controlled model means "same as the chat model".
-  const current = controlled ? (value ?? '') : helper ? s.helperModels[helper] : s.activeModel;
+  const settingsModel = helper ? currentSettings.helperModels[helper] : currentSettings.activeModel;
+  const current = controlled ? (value ?? '') : settingsModel;
   const active = findModel(models, current);
-  const label = (m: typeof active) => {
-    if (!m) {
+  const label = (model: typeof active) => {
+    if (!model) {
       return plain ? current || emptyLabel : copy.model.choose;
     }
 
-    const v = s.activeVariants?.[formatModelRef(m)] ?? '';
+    const variant = currentSettings.activeVariants?.[formatModelRef(model)] ?? '';
 
-    return m.variants?.length && !plain ? `${m.id} · ${v || copy.model.default}` : m.id;
+    return model.variants?.length && !plain ? `${model.id} · ${variant || copy.model.default}` : model.id;
   };
 
   return (
@@ -84,16 +85,16 @@ export function ModelSelect({
         <Command>
           <CommandInput placeholder={copy.model.searchPlaceholder} aria-label={copy.model.search} autoFocus />
           <CommandList>
-            {s.models.length === 0 && <div class="px-2 py-2 text-xs text-muted-foreground">{copy.model.none}</div>}
-            {s.models.length > 0 && <CommandEmpty>{copy.model.noMatch}</CommandEmpty>}
-            {grouped.map(({ provider: p, items }) => (
-              <CommandGroup key={p} heading={providerLabel(p)}>
-                {items.map((m) => {
-                  const key = formatModelRef(m);
+            {currentSettings.models.length === 0 && <div class="px-2 py-2 text-xs text-muted-foreground">{copy.model.none}</div>}
+            {currentSettings.models.length > 0 && <CommandEmpty>{copy.model.noMatch}</CommandEmpty>}
+            {grouped.map(({ provider, items }) => (
+              <CommandGroup key={provider} heading={providerLabel(provider)}>
+                {items.map((model) => {
+                  const key = formatModelRef(model);
                   const selected = key === current;
-                  const v = s.activeVariants?.[key] ?? '';
-                  const search = `${providerLabel(p)} ${m.id}`;
-                  if (plain || !m.variants?.length) {
+                  const activeVariant = currentSettings.activeVariants?.[key] ?? '';
+                  const search = `${providerLabel(provider)} ${model.id}`;
+                  if (plain || !model.variants?.length) {
                     return (
                       <CommandItem
                         key={key}
@@ -108,7 +109,7 @@ export function ModelSelect({
                           setOpen(false);
                         }}
                       >
-                        <div class="min-w-0 flex-1 truncate text-xs">{m.id}</div>
+                        <div class="min-w-0 flex-1 truncate text-xs">{model.id}</div>
                         {selected && <Check size={13} class="text-primary" />}
                       </CommandItem>
                     );
@@ -125,18 +126,23 @@ export function ModelSelect({
                     <div key={key}>
                       <CommandItem value={search} onSelect={() => setExpandedModel(expanded ? null : key)} aria-expanded={expanded}>
                         <span class="min-w-0 flex-1 truncate text-xs">
-                          {m.id}
-                          <span class="text-muted-foreground"> {v || copy.model.default}</span>
+                          {model.id}
+                          <span class="text-muted-foreground"> {activeVariant || copy.model.default}</span>
                         </span>
                         {selected && <Check size={13} class="text-primary" />}
                         <ChevronRight size={12} class={`shrink-0 text-muted-foreground transition-transform ${expanded ? 'rotate-90' : ''}`} />
                       </CommandItem>
                       {expanded && (
                         <div class="ml-3 border-l border-border/70 py-0.5 pl-2">
-                          {['', ...m.variants].map((x) => (
-                            <CommandItem key={x || 'default'} value={`${search} ${x || copy.model.default}`} class="text-[12px]" onSelect={() => pick(x)}>
-                              <span class="flex-1">{x || copy.model.default}</span>
-                              {v === x && <Check size={13} class="text-primary" />}
+                          {['', ...model.variants].map((variant) => (
+                            <CommandItem
+                              key={variant || 'default'}
+                              value={`${search} ${variant || copy.model.default}`}
+                              class="text-[12px]"
+                              onSelect={() => pick(variant)}
+                            >
+                              <span class="flex-1">{variant || copy.model.default}</span>
+                              {activeVariant === variant && <Check size={13} class="text-primary" />}
                             </CommandItem>
                           ))}
                         </div>

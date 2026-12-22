@@ -4,13 +4,13 @@ import { textOf } from './messages';
 
 /** The argument names a tool's schema declares, or null when that cannot be told (no schema, or one that accepts anything). */
 export function knownArguments(schema: unknown): string[] | null {
-  const s = schema as { shape?: unknown; properties?: unknown; additionalProperties?: unknown } | undefined;
-  if (s?.shape && typeof s.shape === 'object') {
-    return Object.keys(s.shape);
+  const shaped = schema as { shape?: unknown; properties?: unknown; additionalProperties?: unknown } | undefined;
+  if (shaped?.shape && typeof shaped.shape === 'object') {
+    return Object.keys(shaped.shape);
   }
 
-  if (s?.properties && typeof s.properties === 'object' && s.additionalProperties !== true) {
-    return Object.keys(s.properties);
+  if (shaped?.properties && typeof shaped.properties === 'object' && shaped.additionalProperties !== true) {
+    return Object.keys(shaped.properties);
   }
 
   return null;
@@ -28,12 +28,12 @@ export function ignoredArguments() {
       try {
         const known = knownArguments((request as { tool?: { schema?: unknown } }).tool?.schema);
         const given = request.toolCall.args && typeof request.toolCall.args === 'object' ? Object.keys(request.toolCall.args as object) : [];
-        const unknown = known ? given.filter((k) => !known.includes(k)) : [];
+        const unknown = known ? given.filter((key) => !known.includes(key)) : [];
         if (!unknown.length || !(result instanceof ToolMessage)) {
           return result;
         }
 
-        const note = `[Ignored unknown argument${unknown.length > 1 ? 's' : ''}: ${unknown.map((k) => `"${k}"`).join(', ')}. ${request.toolCall.name} takes: ${known!.join(', ') || 'no arguments'}.]`;
+        const note = `[Ignored unknown argument${unknown.length > 1 ? 's' : ''}: ${unknown.map((key) => `"${key}"`).join(', ')}. ${request.toolCall.name} takes: ${known!.join(', ') || 'no arguments'}.]`;
 
         return new ToolMessage({
           content: `${textOf(result.content)}\n\n${note}`,

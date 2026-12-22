@@ -21,52 +21,120 @@ import { TASKS } from './tasks';
 const here = import.meta.dirname;
 
 function flags(argv: string[]) {
-  const f: Record<string, string[]> = {};
+  const parsed: Record<string, string[]> = {};
   for (let i = 0; i < argv.length; i++) {
     if (!argv[i].startsWith('--')) {
       continue;
     }
 
     const name = argv[i].slice(2);
-    const v = argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[++i] : 'true';
-    (f[name] ??= []).push(v);
+    const value = argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[++i] : 'true';
+    (parsed[name] ??= []).push(value);
   }
 
-  return f;
+  return parsed;
+}
+
+function listTasks() {
+  for (const task of TASKS) {
+    console.log(`${task.id.padEnd(28)} ${task.about}`);
+  }
+}
+
+function printReport(rest: string[]) {
+  const files = rest.filter((arg) => !arg.startsWith('--'));
+  if (!files.length) {
+    throw new Error('Give one or more result files.');
+  }
+
+  // Several files: keep them apart by tagging each model with its file, so two runs of one model are two rows.
+  const tag = (file: string) => (files.length > 1 ? `@${basename(file, '.jsonl')}` : '');
+  console.log(
+    summarize(
+      files.flatMap((file) =>
+        readFileSync(file, 'utf8')
+          .split('\n')
+          .filter(Boolean)
+          .map((line) => {
+            const result = JSON.parse(line) as RunResult;
+
+            return { ...result, model: result.model + tag(file) };
+          })
+      )
+    )
+  );
+}
+
+/** "auto" is the model's own profile, so `--profile auto --profile base` puts the two side by side. */
+function profilesNamed(ids: string[]) {
+  return ids.map((id) => {
+    if (id === 'auto') {
+      return undefined;
+    }
+
+    const found = profileById(id);
+    if (!found) {
+      throw new Error(`No such profile "${id}". Known: auto, ${[...PROFILES.map((profile) => profile.id), 'base'].join(', ')}`);
+    }
+
+    return found;
+  });
+}
+
+function parseRunFlags(rest: string[]) {
+  const options = flags(rest);
+  const models = options.model ?? [];
+  if (!models.length) {
+    throw new Error('Give at least one --model, like anthropic:claude-sonnet-5-5.');
+  }
+
+  const want = options.task;
+  const tasks = want ? TASKS.filter((task) => want.includes(task.id)) : TASKS;
+  if (!tasks.length) {
+    throw new Error(`No such task. Known: ${TASKS.map((task) => task.id).join(', ')}`);
+  }
+
+  const reps = Number(options.reps?.[0] ?? 1);
+  const profiles = profilesNamed(options.profile ?? ['auto']);
+
+  return { models, tasks, reps, profiles, keep: options.keep?.[0] === 'true' };
+}
+
+async function runEvals(rest: string[]) {
+  const { models, tasks, reps, profiles, keep } = parseRunFlags(rest);
+  const facts = await appModels(models);
+  mkdirSync(join(here, '..', 'results'), { recursive: true });
+  const file = join(here, '..', 'results', `${new Date().toISOString().replace(/[:.]/g, '-')}.jsonl`);
+  const all: RunResult[] = [];
+  const repetitions: number[] = [];
+  for (let rep = 0; rep < reps; rep++) {
+    repetitions.push(rep);
+  }
+
+  const cases = models.flatMap((model) => profiles.flatMap((profile) => tasks.flatMap((task) => repetitions.map((rep) => ({ model, profile, task, rep })))));
+  for (const { model, profile, task, rep } of cases) {
+    const result = await runTask(task, { model, rep, profile, facts, resolveModel: facts.resolveModel, keep });
+    all.push(result);
+    appendFileSync(file, `${JSON.stringify(result)}\n`);
+    console.log(
+      `${result.pass ? 'PASS' : 'FAIL'}  ${task.id}  ${model} [${result.profile}] #${rep}  ${result.seconds}s  ${result.modelCalls} calls  ${result.inputTokens}+${result.outputTokens} tokens  ${result.ended}${result.pass ? '' : `  ${(result.error ?? result.detail).replace(/\s+/g, ' ').slice(0, 120)}`}`
+    );
+  }
+
+  console.log(`\n${summarize(all)}\n\nSaved to ${file}`);
+  process.exit(0);
 }
 
 async function main() {
   const [cmd, ...rest] = process.argv.slice(2);
   if (cmd === 'list') {
-    for (const t of TASKS) {
-      console.log(`${t.id.padEnd(28)} ${t.about}`);
-    }
+    listTasks();
 
     return;
   }
 
   if (cmd === 'report') {
-    const files = rest.filter((a) => !a.startsWith('--'));
-    if (!files.length) {
-      throw new Error('Give one or more result files.');
-    }
-
-    // Several files: keep them apart by tagging each model with its file, so two runs of one model are two rows.
-    const tag = (f: string) => (files.length > 1 ? `@${basename(f, '.jsonl')}` : '');
-    console.log(
-      summarize(
-        files.flatMap((f) =>
-          readFileSync(f, 'utf8')
-            .split('\n')
-            .filter(Boolean)
-            .map((l) => {
-              const r = JSON.parse(l) as RunResult;
-
-              return { ...r, model: r.model + tag(f) };
-            })
-        )
-      )
-    );
+    printReport(rest);
 
     return;
   }
@@ -76,53 +144,7 @@ async function main() {
     process.exit(2);
   }
 
-  const f = flags(rest);
-  const models = f.model ?? [];
-  if (!models.length) {
-    throw new Error('Give at least one --model, like anthropic:claude-sonnet-5-5.');
-  }
-
-  const want = f.task;
-  const tasks = want ? TASKS.filter((t) => want.includes(t.id)) : TASKS;
-  if (!tasks.length) {
-    throw new Error(`No such task. Known: ${TASKS.map((t) => t.id).join(', ')}`);
-  }
-
-  const reps = Number(f.reps?.[0] ?? 1);
-  // "auto" is the model's own profile, so `--profile auto --profile base` puts the two side by side.
-  const profiles = (f.profile ?? ['auto']).map((id) => {
-    if (id === 'auto') {
-      return undefined;
-    }
-
-    const p = profileById(id);
-    if (!p) {
-      throw new Error(`No such profile "${id}". Known: auto, ${[...PROFILES.map((x) => x.id), 'base'].join(', ')}`);
-    }
-
-    return p;
-  });
-  const facts = await appModels(models);
-  mkdirSync(join(here, '..', 'results'), { recursive: true });
-  const file = join(here, '..', 'results', `${new Date().toISOString().replace(/[:.]/g, '-')}.jsonl`);
-  const all: RunResult[] = [];
-  for (const model of models) {
-    for (const profile of profiles) {
-      for (const task of tasks) {
-        for (let rep = 0; rep < reps; rep++) {
-          const r = await runTask(task, { model, rep, profile, facts, resolveModel: facts.resolveModel, keep: f.keep?.[0] === 'true' });
-          all.push(r);
-          appendFileSync(file, `${JSON.stringify(r)}\n`);
-          console.log(
-            `${r.pass ? 'PASS' : 'FAIL'}  ${task.id}  ${model} [${r.profile}] #${rep}  ${r.seconds}s  ${r.modelCalls} calls  ${r.inputTokens}+${r.outputTokens} tokens  ${r.ended}${r.pass ? '' : `  ${(r.error ?? r.detail).replace(/\s+/g, ' ').slice(0, 120)}`}`
-          );
-        }
-      }
-    }
-  }
-
-  console.log(`\n${summarize(all)}\n\nSaved to ${file}`);
-  process.exit(0);
+  await runEvals(rest);
 }
 
 main().catch((e) => {

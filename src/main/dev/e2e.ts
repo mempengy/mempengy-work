@@ -15,7 +15,7 @@ import { BrowserManager } from '../browser/manager';
 import { browserTools } from '../browser/tools';
 import { artifactTools } from '../agent/tools/artifact-tools';
 import type { AppPaths } from '../paths';
-import type { AgentEvent } from '../../shared/events';
+import type { AgentEvent, PermissionMode } from '../../shared/events';
 
 export async function runE2e(paths: AppPaths) {
   const builtinProviders = createBuiltinProviders();
@@ -23,11 +23,11 @@ export async function runE2e(paths: AppPaths) {
     paths.config,
     {
       available: () => safeStorage.isEncryptionAvailable(),
-      encrypt: (s) => safeStorage.encryptString(s).toString('base64'),
-      decrypt: (b) => safeStorage.decryptString(Buffer.from(b, 'base64'))
+      encrypt: (plainText) => safeStorage.encryptString(plainText).toString('base64'),
+      decrypt: (encryptedText) => safeStorage.decryptString(Buffer.from(encryptedText, 'base64'))
     },
     undefined,
-    () => builtinProviders.map((p) => p.meta)
+    () => builtinProviders.map((provider) => provider.meta)
   );
   const providers = new ProviderRegistry(settings, { providers: builtinProviders });
   const pub = settings.public();
@@ -36,8 +36,8 @@ export async function runE2e(paths: AppPaths) {
   console.log(
     'E2E> connected providers:',
     Object.entries(pub.keys)
-      .filter(([, v]) => v)
-      .map(([k]) => k)
+      .filter(([, value]) => value)
+      .map(([key]) => key)
       .join(',') || 'none',
     '| models:',
     pub.models.length,
@@ -54,16 +54,19 @@ export async function runE2e(paths: AppPaths) {
   const store = new ArtifactStore(ts.db);
   const cs = new CommentStore(ts.db);
   const win = new BrowserWindow({ width: 900, height: 700, show: false });
-  const bm = new BrowserManager(win, (e) => e.type !== 'state' && console.log('E2E> browser event', e.type, e.id, (e as any).byAgent ?? ''));
+  const bm = new BrowserManager(
+    win,
+    (e) => e.type !== 'state' && console.log('E2E> browser event', e.type, e.id, ('byAgent' in e ? e.byAgent : undefined) ?? '')
+  );
   const spill = mkdtempSync(join(tmpdir(), 'pengy-spill-'));
   const limit = Number(process.env['PENGY_E2E_LIMIT'] ?? 0);
   const svc = new AgentService({
-    resolveModel: (id) => providers.resolveModel(id) as any,
+    resolveModel: (id) => providers.resolveModel(id),
     tools: () => [...artifactTools(store, cs), ...browserTools(() => bm), ...askTools()],
     spillDir: spill,
     contextOverrides: () => (limit ? { [model]: limit } : {})
   });
-  const o = { threadId: th.id, workspace: ws, model, permission: (process.env['PENGY_E2E_PERMISSION'] as any) ?? 'ask' };
+  const runOptions = { threadId: th.id, workspace: ws, model, permission: (process.env['PENGY_E2E_PERMISSION'] as PermissionMode | undefined) ?? 'ask' };
   const evs: AgentEvent[] = [];
   let summaryChars = 0;
   let thoughtChars = 0;
@@ -98,7 +101,7 @@ export async function runE2e(paths: AppPaths) {
     }
 
     if (e.type === 'interrupt') {
-      console.log('E2E> interrupt', e.requests.map((r) => r.call.name).join(','));
+      console.log('E2E> interrupt', e.requests.map((request) => request.call.name).join(','));
     }
 
     if (e.type === 'error') {
@@ -106,7 +109,7 @@ export async function runE2e(paths: AppPaths) {
     }
 
     if (e.type === 'todos') {
-      console.log('E2E> todos', e.todos.map((t) => t.status[0]).join(''));
+      console.log('E2E> todos', e.todos.map((todo) => todo.status[0]).join(''));
     }
   };
 
@@ -120,14 +123,14 @@ export async function runE2e(paths: AppPaths) {
     const { AttachmentStore } = await import('../attachments');
     const st = new AttachmentStore(mkdtempSync(join(tmpdir(), 'pengy-att-')));
     const bytes = readFileSync(att);
-    const a = st.add(att.split('/').pop()!, att.endsWith('.png') ? 'image/png' : 'text/plain', bytes);
-    content = await st.content(prompt, [a]);
+    const attachment = st.add(att.split('/').pop()!, att.endsWith('.png') ? 'image/png' : 'text/plain', bytes);
+    content = await st.content(prompt, [attachment]);
   }
 
-  await svc.send(o, content, emit);
+  await svc.send(runOptions, content, emit);
   for (let round = 0; round < 6; round++) {
     const last = [...evs].reverse().find((e) => e.type === 'run_end');
-    if (!last || (last as any).reason !== 'interrupted') {
+    if (!last || last.type !== 'run_end' || last.reason !== 'interrupted') {
       break;
     }
 
@@ -135,22 +138,25 @@ export async function runE2e(paths: AppPaths) {
     const pending = [...evs].reverse().find((e) => e.type === 'interrupt') as Extract<AgentEvent, { type: 'interrupt' }> | undefined;
     evs.length = 0;
     if (ask) {
-      console.log('E2E> ask', JSON.stringify(ask.questions.map((q) => [q.header, q.multiSelect, q.options.map((o) => o.label)])));
+      console.log(
+        'E2E> ask',
+        JSON.stringify(ask.questions.map((question) => [question.header, question.multiSelect, question.options.map((option) => option.label)]))
+      );
       const skip = process.env['PENGY_E2E_SKIP'] === '1';
       await svc.answer(
-        o,
+        runOptions,
         skip
           ? null
-          : ask.questions.map((q) => ({
-              question: q.question,
-              selected: q.options[0] ? [q.options[0].label] : [],
-              text: q.options[0] ? undefined : 'Acme Cloud'
+          : ask.questions.map((question) => ({
+              question: question.question,
+              selected: question.options[0] ? [question.options[0].label] : [],
+              text: question.options[0] ? undefined : 'Acme Cloud'
             })),
         emit
       );
     } else if (pending) {
       await svc.resume(
-        o,
+        runOptions,
         pending.requests.map(() => ({ type: 'approve' as const })),
         emit
       );
@@ -160,23 +166,22 @@ export async function runE2e(paths: AppPaths) {
   }
 
   if (process.env['PENGY_E2E_TITLE']) {
-    console.log('E2E> title:', JSON.stringify(await svc.title(o.threadId, model, prompt)));
+    console.log('E2E> title:', JSON.stringify(await svc.title(runOptions.threadId, model, prompt)));
   }
 
   const second = process.env['PENGY_E2E_SECOND'];
   if (second) {
     evs.length = 0;
     if (process.env['PENGY_E2E_ARM']) {
-      await svc.compact(o, emit);
+      await svc.compact(runOptions, emit);
     }
 
-    await svc.send(o, second, emit);
+    await svc.send(runOptions, second, emit);
     console.log(
       'E2E> second reply:',
       JSON.stringify(
         evs
-          .filter((e) => e.type === 'token')
-          .map((e: any) => e.text)
+          .flatMap((e) => (e.type === 'token' ? [e.text] : []))
           .join('')
           .slice(0, 300)
       )
@@ -189,8 +194,8 @@ export async function runE2e(paths: AppPaths) {
     console.log('E2E> artifact:', art.title, `v${art.version}`, JSON.stringify(art.markdown.slice(0, 300)));
   }
 
-  for (const c of cs.list(th.id)) {
-    console.log('E2E> comment', c.id, c.parentId, c.author, c.resolved ? 'resolved' : 'open', JSON.stringify(c.body.slice(0, 80)));
+  for (const change of cs.list(th.id)) {
+    console.log('E2E> comment', change.id, change.parentId, change.author, change.resolved ? 'resolved' : 'open', JSON.stringify(change.body.slice(0, 80)));
   }
 
   const file = join(ws, 'hello.txt');
@@ -200,14 +205,13 @@ export async function runE2e(paths: AppPaths) {
     'E2E> reply:',
     JSON.stringify(
       evs
-        .filter((e) => e.type === 'token')
-        .map((e: any) => e.text)
+        .flatMap((e) => (e.type === 'token' ? [e.text] : []))
         .join('')
         .slice(0, 300)
     )
   );
-  for (const t of bm.list(th.id)) {
-    console.log('E2E> tab', t.id, JSON.stringify(t.title), t.url);
+  for (const tab of bm.list(th.id)) {
+    console.log('E2E> tab', tab.id, JSON.stringify(tab.title), tab.url);
   }
 
   console.log('E2E> streamed: thought chars', thoughtChars, '| summary chars', summaryChars);

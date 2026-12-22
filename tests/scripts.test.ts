@@ -10,16 +10,16 @@ import { promisify } from 'node:util';
 const run = promisify(execFile);
 const dir = join(import.meta.dirname, '..', 'scripts');
 const scripts = readdirSync(dir)
-  .filter((f) => /^test-.*\.ts$/.test(f))
+  .filter((file) => /^test-.*\.ts$/.test(file))
   .sort();
 
 describe('scripts', { concurrency: 6 }, () => {
   for (const file of scripts) {
     test(file.replace(/^test-|\.ts$/g, ''), { timeout: 120_000 }, async () => {
-      const r = await run('npx', ['tsx', join(dir, file)], { cwd: join(dir, '..'), maxBuffer: 16 * 1024 * 1024 }).catch((e) => e);
-      const out = String(r.stdout ?? '') + String(r.stderr ?? '');
-      const failed = out.split('\n').filter((l) => /^FAIL\b/.test(l));
-      assert.equal(r.code ?? 0, 0, `exited with ${r.code}\n${out.slice(-1500)}`);
+      const result = await run('npx', ['tsx', join(dir, file)], { cwd: join(dir, '..'), maxBuffer: 16 * 1024 * 1024 }).catch((e) => e);
+      const out = String(result.stdout ?? '') + String(result.stderr ?? '');
+      const failed = out.split('\n').filter((line) => /^FAIL\b/.test(line));
+      assert.equal(result.code ?? 0, 0, `exited with ${result.code}\n${out.slice(-1500)}`);
       assert.deepEqual(failed, []);
     });
   }

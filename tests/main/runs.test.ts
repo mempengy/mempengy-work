@@ -5,10 +5,10 @@ import { RunCoordinator, type RunDeps } from '../../src/main/runs';
 import { SessionStore } from '../../src/main/sessions';
 import type { AgentEvent, Decision } from '../../src/shared/events';
 
-const tick = () => new Promise((r) => setImmediate(r));
+const tick = () => new Promise((resolve) => setImmediate(resolve));
 
 function setup(
-  script: (n: number, emit: (e: AgentEvent) => void) => void = (_n, emit) => {
+  script: (turn: number, emit: (e: AgentEvent) => void) => void = (_n, emit) => {
     emit({ type: 'run_start', threadId: 't' });
     emit({ type: 'token', ns: [], text: 'hi' });
     emit({ type: 'run_end', threadId: 't', reason: 'done' });
@@ -22,17 +22,17 @@ function setup(
   const permissions: unknown[] = [];
   let sends = 0;
   const agent = {
-    send: async (o: unknown, content: unknown, emit: (e: AgentEvent) => void) => {
-      permissions.push((o as { permission?: unknown }).permission);
+    send: async (options: unknown, content: unknown, emit: (e: AgentEvent) => void) => {
+      permissions.push((options as { permission?: unknown }).permission);
       calls.push(`send:${typeof content === 'string' ? content : '[parts]'}`);
       script(++sends, emit);
     },
-    resume: async (_o: unknown, d: Decision[], emit: (e: AgentEvent) => void) => {
-      calls.push(`resume:${d.map((x) => x.type).join(',')}`);
+    resume: async (_o: unknown, decisions: Decision[], emit: (e: AgentEvent) => void) => {
+      calls.push(`resume:${decisions.map((decision) => decision.type).join(',')}`);
       emit({ type: 'run_end', threadId: id, reason: 'done' });
     },
-    answer: async (_o: unknown, a: unknown, emit: (e: AgentEvent) => void) => {
-      calls.push(`answer:${a === null ? 'skipped' : 'given'}`);
+    answer: async (_o: unknown, answers: unknown, emit: (e: AgentEvent) => void) => {
+      calls.push(`answer:${answers === null ? 'skipped' : 'given'}`);
       emit({ type: 'run_end', threadId: id, reason: 'done' });
     },
     compact: async () => void calls.push('compact'),
@@ -47,7 +47,7 @@ function setup(
     threads,
     sessions,
     agent: agent as unknown as RunDeps['agent'],
-    attachments: { resolve: (a) => a, content: async (t) => t },
+    attachments: { resolve: (attachments) => attachments, content: async (content) => content },
     jobs: { finished: () => [], markTold: () => {} },
     projects: {
       projectOf: () => undefined,
@@ -56,7 +56,7 @@ function setup(
       rootOf: () => '/tmp/work',
       instructionsOf: () => ''
     },
-    tracker: { snapshot: (_t, _r, p) => void snapshots.push(p) },
+    tracker: { snapshot: (_t, _r, paths) => void snapshots.push(paths) },
     snapshots: { track: async () => null, diff: async () => ({ files: [], additions: 0, deletions: 0, truncated: false }) }
   };
 
@@ -69,7 +69,7 @@ test('a message is recorded, the run streams into the chat, and the chat ends id
   await tick();
   const st = sessions.snapshot(id).state;
   assert.deepEqual(
-    st.blocks.map((b) => b.kind),
+    st.blocks.map((block) => block.kind),
     ['user', 'text']
   );
   assert.equal(st.status, 'idle');
@@ -83,7 +83,7 @@ test('with no model connected the chat gets a plain error and the agent is never
   assert.deepEqual(calls, []);
   const st = sessions.snapshot(id).state;
   assert.equal(st.status, 'error');
-  assert.match((st.blocks[0] as any).message, /No model yet/);
+  assert.match((st.blocks[0] as { message: string }).message, /No model yet/);
 });
 
 test('when a run ends, the next waiting message is sent, one at a time', async () => {
@@ -107,8 +107,8 @@ test('a failed run holds the waiting messages instead of sending them', async ()
 });
 
 test('resuming a paused queue sends the next message even though the chat reads as failed', async () => {
-  const { runs, sessions, id, calls } = setup((n, emit) =>
-    n === 1 ? emit({ type: 'error', message: 'boom' }) : emit({ type: 'run_end', threadId: id, reason: 'done' })
+  const { runs, sessions, id, calls } = setup((callIndex, emit) =>
+    callIndex === 1 ? emit({ type: 'error', message: 'boom' }) : emit({ type: 'run_end', threadId: id, reason: 'done' })
   );
   sessions.enqueue(id, 'second', []);
   runs.start(id, 'first', []);
@@ -161,8 +161,8 @@ test('the first message gives the chat a written title right away without waitin
     ...deps.agent,
     send: async (_o, _content, emit) => {
       emit({ type: 'run_start', threadId: id });
-      await new Promise<void>((r) => {
-        finishSend = r;
+      await new Promise<void>((resolve) => {
+        finishSend = resolve;
       });
       emit({ type: 'run_end', threadId: id, reason: 'done' });
     },
@@ -175,7 +175,7 @@ test('the first message gives the chat a written title right away without waitin
   runs.start(id, 'help me plan a trip to Lisbon', []);
   await tick();
   await tick();
-  assert.equal(threads.list().find((t) => t.id === id)?.title, 'A written title');
+  assert.equal(threads.list().find((thread) => thread.id === id)?.title, 'A written title');
   assert.deepEqual(titleCalls, [['p:m', 'help me plan a trip to Lisbon']]);
   finishSend();
   await tick();
@@ -185,13 +185,13 @@ test('the first message gives the chat a written title right away without waitin
 });
 
 test('a manual rename while title generation is in flight is not overwritten', async () => {
-  let finishTitle!: (t: string | null) => void;
+  let finishTitle!: (title: string | null) => void;
   const { runs, threads, id, deps } = setup();
   deps.agent = {
     ...deps.agent,
     title: () =>
-      new Promise<string | null>((r) => {
-        finishTitle = r;
+      new Promise<string | null>((resolve) => {
+        finishTitle = resolve;
       })
   };
   runs.start(id, 'draft a launch email', []);
@@ -199,7 +199,7 @@ test('a manual rename while title generation is in flight is not overwritten', a
   finishTitle('A written title');
   await tick();
   await tick();
-  assert.equal(threads.list().find((t) => t.id === id)?.title, 'My own title');
+  assert.equal(threads.list().find((thread) => thread.id === id)?.title, 'My own title');
 });
 
 test('title generation falls back to the chat model if the quick helper model fails', async () => {
@@ -218,7 +218,7 @@ test('title generation falls back to the chat model if the quick helper model fa
   await tick();
   await tick();
   assert.deepEqual(models, ['p:quick', 'p:m']);
-  assert.equal(threads.list().find((t) => t.id === id)?.title, 'Fallback title');
+  assert.equal(threads.list().find((thread) => thread.id === id)?.title, 'Fallback title');
 });
 
 test('switching models is noted in the chat before the message', async () => {
@@ -228,7 +228,7 @@ test('switching models is noted in the chat before the message', async () => {
   assert.deepEqual(
     sessions
       .snapshot(id)
-      .state.blocks.map((b) => b.kind)
+      .state.blocks.map((block) => block.kind)
       .slice(0, 2),
     ['model_change', 'user']
   );
@@ -247,9 +247,9 @@ test('a file the agent is about to write is remembered as it was', async () => {
 
 test('a turn that changed files is saved with its message and ends with a changes summary', async () => {
   const { runs, sessions, threads, id, deps } = setup();
-  let n = 0;
+  let count = 0;
   deps.snapshots = {
-    track: async () => (++n === 1 ? 'a'.repeat(40) : 'b'.repeat(40)),
+    track: async () => (++count === 1 ? 'a'.repeat(40) : 'b'.repeat(40)),
     diff: async () => ({ files: [{ path: 'x.txt', status: 'M', additions: 2, deletions: 0 }], additions: 2, deletions: 0, truncated: false })
   };
   runs.start(id, 'go');
@@ -258,7 +258,7 @@ test('a turn that changed files is saved with its message and ends with a change
   await tick();
   await tick();
   assert.deepEqual(
-    threads.turnsFrom(id, 0).map((t) => [t.start?.[0], t.end?.[0]]),
+    threads.turnsFrom(id, 0).map((turn) => [turn.start?.[0], turn.end?.[0]]),
     [['a', 'b']]
   );
   const last = sessions.snapshot(id).state.blocks.at(-1);
@@ -267,9 +267,9 @@ test('a turn that changed files is saved with its message and ends with a change
 
 test('a work turn that only added scratch files shows no summary, but still saves its snapshots', async () => {
   const { runs, sessions, threads, id, deps } = setup();
-  let n = 0;
+  let count = 0;
   deps.snapshots = {
-    track: async () => (++n === 1 ? 'a'.repeat(40) : 'b'.repeat(40)),
+    track: async () => (++count === 1 ? 'a'.repeat(40) : 'b'.repeat(40)),
     diff: async () => ({ files: [{ path: 'x.txt', status: 'A', additions: 2, deletions: 0 }], additions: 2, deletions: 0, truncated: false })
   };
   runs.start(id, 'go');
@@ -278,7 +278,7 @@ test('a work turn that only added scratch files shows no summary, but still save
   await tick();
   await tick();
   assert.deepEqual(
-    threads.turnsFrom(id, 0).map((t) => [t.start?.[0], t.end?.[0]]),
+    threads.turnsFrom(id, 0).map((turn) => [turn.start?.[0], turn.end?.[0]]),
     [['a', 'b']]
   );
   assert.notEqual(sessions.snapshot(id).state.blocks.at(-1)?.kind, 'changes');
@@ -292,7 +292,7 @@ test('a turn that changed nothing shows no summary', async () => {
   await tick();
   await tick();
   await tick();
-  assert.ok(!sessions.snapshot(id).state.blocks.some((b) => b.kind === 'changes'));
+  assert.ok(!sessions.snapshot(id).state.blocks.some((block) => block.kind === 'changes'));
 });
 
 test('a chat runs with its own permission mode; one without follows the default in settings', async () => {
@@ -310,69 +310,73 @@ test('a chat runs with its own permission mode; one without follows the default 
 });
 
 /** A run that stays under way until the test ends it. */
-const hanging = (n: number, emit: (e: AgentEvent) => void) => {
+const hanging = (callIndex: number, emit: (e: AgentEvent) => void) => {
   emit({ type: 'run_start', threadId: 't' });
-  if (n > 1) {
+  if (callIndex > 1) {
     emit({ type: 'run_end', threadId: 't', reason: 'done' });
   }
 };
 
 async function busy() {
-  const s = setup(hanging);
-  s.runs.start(s.id, 'first', []);
+  const harness = setup(hanging);
+  harness.runs.start(harness.id, 'first', []);
   await tick();
   await tick();
-  s.sessions.enqueue(s.id, 'second', []);
-  s.sessions.enqueue(s.id, 'third', []);
-  const [second, third] = s.sessions.snapshot(s.id).state.queue!.items;
+  harness.sessions.enqueue(harness.id, 'second', []);
+  harness.sessions.enqueue(harness.id, 'third', []);
+  const [second, third] = harness.sessions.snapshot(harness.id).state.queue!.items;
   // The fake agent's stop only records the call: this is the run ending because of it.
   const stopped = () =>
-    (s.runs as unknown as { emitter: (id: string) => (e: AgentEvent) => void }).emitter(s.id)({ type: 'run_end', threadId: s.id, reason: 'stopped' });
-  const sent = () => s.calls.filter((c) => c.startsWith('send:'));
+    (harness.runs as unknown as { emitter: (id: string) => (e: AgentEvent) => void }).emitter(harness.id)({
+      type: 'run_end',
+      threadId: harness.id,
+      reason: 'stopped'
+    });
+  const sent = () => harness.calls.filter((call) => call.startsWith('send:'));
 
-  return { ...s, second, third, stopped, sent };
+  return { ...harness, second, third, stopped, sent };
 }
 
 test('send now stops the run, sends that message, and the rest still follow', async () => {
-  const s = await busy();
-  s.runs.sendNow(s.id, s.third.id);
-  assert.ok(s.calls.includes('stop'));
-  s.stopped();
+  const harness = await busy();
+  harness.runs.sendNow(harness.id, harness.third.id);
+  assert.ok(harness.calls.includes('stop'));
+  harness.stopped();
   for (let i = 0; i < 8; i++) {
     await tick();
   }
 
-  assert.deepEqual(s.sent(), ['send:first', 'send:third', 'send:second']);
+  assert.deepEqual(harness.sent(), ['send:first', 'send:third', 'send:second']);
 });
 
 test('stop after send now cancels it and pauses the queue', async () => {
-  const s = await busy();
-  s.runs.sendNow(s.id, s.third.id);
-  s.runs.stop(s.id);
-  s.stopped();
+  const harness = await busy();
+  harness.runs.sendNow(harness.id, harness.third.id);
+  harness.runs.stop(harness.id);
+  harness.stopped();
   for (let i = 0; i < 4; i++) {
     await tick();
   }
 
-  assert.deepEqual(s.sent(), ['send:first']);
-  assert.equal(s.sessions.snapshot(s.id).state.queue?.paused, true);
+  assert.deepEqual(harness.sent(), ['send:first']);
+  assert.equal(harness.sessions.snapshot(harness.id).state.queue?.paused, true);
 });
 
 test('send now from a paused queue sends one message and leaves the others held', async () => {
-  const s = await busy();
-  s.runs.stop(s.id);
-  s.stopped();
+  const harness = await busy();
+  harness.runs.stop(harness.id);
+  harness.stopped();
   for (let i = 0; i < 4; i++) {
     await tick();
   }
 
-  s.runs.sendNow(s.id, s.third.id);
+  harness.runs.sendNow(harness.id, harness.third.id);
   for (let i = 0; i < 8; i++) {
     await tick();
   }
 
-  assert.deepEqual(s.sent(), ['send:first', 'send:third']);
-  const queue = s.sessions.snapshot(s.id).state.queue;
+  assert.deepEqual(harness.sent(), ['send:first', 'send:third']);
+  const queue = harness.sessions.snapshot(harness.id).state.queue;
   assert.deepEqual(
     queue?.items.map((i) => i.text),
     ['second']
@@ -381,15 +385,15 @@ test('send now from a paused queue sends one message and leaves the others held'
 });
 
 test('a stop while the message is still being prepared keeps the run from starting', async () => {
-  const s = setup(hanging);
-  s.runs.start(s.id, 'first', []);
-  s.runs.stop(s.id);
+  const harness = setup(hanging);
+  harness.runs.start(harness.id, 'first', []);
+  harness.runs.stop(harness.id);
   for (let i = 0; i < 4; i++) {
     await tick();
   }
 
-  assert.ok(!s.calls.some((c) => c.startsWith('send:')));
-  assert.equal(s.sessions.snapshot(s.id).state.status, 'stopped');
+  assert.ok(!harness.calls.some((call) => call.startsWith('send:')));
+  assert.equal(harness.sessions.snapshot(harness.id).state.status, 'stopped');
 });
 
 test('an expert of a huddle takes no folder snapshots: its changes belong to the facilitator turn', async () => {
@@ -460,9 +464,9 @@ test('a message that cannot be prepared ends the run with an error, and the chat
   await tick();
   const st = sessions.snapshot(id).state;
   assert.equal(st.status, 'error');
-  assert.equal(st.blocks.flatMap((b) => (b.kind === 'error' ? [b.message] : []))[0], 'The file is gone.');
+  assert.equal(st.blocks.flatMap((block) => (block.kind === 'error' ? [block.message] : []))[0], 'The file is gone.');
   assert.equal(runs.isBusy(id), false);
-  deps.attachments.content = async (t) => t;
+  deps.attachments.content = async (content) => content;
   runs.start(id, 'again', []);
   await tick();
   assert.deepEqual(calls, ['send:again']);

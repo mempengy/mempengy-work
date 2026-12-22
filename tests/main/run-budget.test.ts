@@ -15,10 +15,10 @@ import type { AgentEvent } from '../../src/shared/events';
 const ai = (tokens: number) => new AIMessage({ content: '', usage_metadata: { input_tokens: tokens - 10, output_tokens: 10, total_tokens: tokens } });
 
 test('only the model calls since the last user message are counted', () => {
-  const a = new HumanMessage({ content: 'one', id: 'h1' });
-  const b = new HumanMessage({ content: 'two', id: 'h2' });
-  assert.deepEqual(tokensThisRun([a, ai(500), ai(700), b, ai(100), ai(250)]), { used: 350, runId: 'h2' });
-  assert.equal(tokensThisRun([a, new AIMessage('no usage')]).used, 0);
+  const firstMessage = new HumanMessage({ content: 'one', id: 'h1' });
+  const secondMessage = new HumanMessage({ content: 'two', id: 'h2' });
+  assert.deepEqual(tokensThisRun([firstMessage, ai(500), ai(700), secondMessage, ai(100), ai(250)]), { used: 350, runId: 'h2' });
+  assert.equal(tokensThisRun([firstMessage, new AIMessage('no usage')]).used, 0);
 });
 
 /** Each model call reports 1000 tokens and asks for the same kind of tool call again, until told to stop. */
@@ -39,13 +39,13 @@ class Busy extends BaseChatModel {
   }
 
   async *_streamResponseChunks(): AsyncGenerator<ChatGenerationChunk> {
-    const n = ++this.calls;
+    const callIndex = ++this.calls;
     const message =
-      n >= 20
+      callIndex >= 20
         ? new AIMessageChunk({ content: 'done', usage_metadata: { input_tokens: this.tokens - 10, output_tokens: 10, total_tokens: this.tokens } })
         : new AIMessageChunk({
             content: '',
-            tool_call_chunks: [{ id: `c${n}`, name: 'step', args: JSON.stringify({ n }), index: 0 }],
+            tool_call_chunks: [{ id: `c${callIndex}`, name: 'step', args: JSON.stringify({ n: callIndex }), index: 0 }],
             usage_metadata: { input_tokens: this.tokens - 10, output_tokens: 10, total_tokens: this.tokens }
           });
     yield new ChatGenerationChunk({ text: typeof message.content === 'string' ? message.content : '', message });
@@ -67,28 +67,28 @@ const asks = (events: AgentEvent[]) => events.filter((e) => e.type === 'ask') as
 const answer = (label: string) => [{ question: 'q', selected: [label] }] as never;
 
 test('a run that goes past the ceiling pauses on a question; keep going carries on and asks again later', async () => {
-  const h = run();
-  await h.svc.send(h.opts, 'go', h.emit);
-  assert.equal(asks(h.events).length, 1);
-  assert.match(asks(h.events)[0].questions[0].question, /used about \d/);
-  assert.deepEqual((h.events.at(-1) as { reason: string }).reason, 'interrupted');
-  const callsAtPause = h.model.calls;
+  const budgetRun = run();
+  await budgetRun.svc.send(budgetRun.opts, 'go', budgetRun.emit);
+  assert.equal(asks(budgetRun.events).length, 1);
+  assert.match(asks(budgetRun.events)[0].questions[0].question, /used about \d/);
+  assert.deepEqual((budgetRun.events.at(-1) as { reason: string }).reason, 'interrupted');
+  const callsAtPause = budgetRun.model.calls;
   assert.ok(callsAtPause <= 4, `paused near the ceiling, after ${callsAtPause} calls`);
 
-  await h.svc.answer(h.opts, answer(CONTINUE), h.emit);
-  assert.equal(asks(h.events).length, 2, 'asks again after another stretch');
-  assert.ok(h.model.calls > callsAtPause);
+  await budgetRun.svc.answer(budgetRun.opts, answer(CONTINUE), budgetRun.emit);
+  assert.equal(asks(budgetRun.events).length, 2, 'asks again after another stretch');
+  assert.ok(budgetRun.model.calls > callsAtPause);
 });
 
 test('stop ends the run without another model call, and a new message starts a fresh budget', async () => {
-  const h = run();
-  await h.svc.send(h.opts, 'go', h.emit);
-  const calls = h.model.calls;
-  await h.svc.answer(h.opts, answer(STOP), h.emit);
-  assert.equal(h.model.calls, calls);
-  assert.equal((h.events.at(-1) as { reason: string }).reason, 'done');
+  const budgetRun = run();
+  await budgetRun.svc.send(budgetRun.opts, 'go', budgetRun.emit);
+  const calls = budgetRun.model.calls;
+  await budgetRun.svc.answer(budgetRun.opts, answer(STOP), budgetRun.emit);
+  assert.equal(budgetRun.model.calls, calls);
+  assert.equal((budgetRun.events.at(-1) as { reason: string }).reason, 'done');
   assert.match(
-    h.events
+    budgetRun.events
       .filter((e) => e.type === 'token')
       .map((e) => (e as { text: string }).text)
       .join(''),

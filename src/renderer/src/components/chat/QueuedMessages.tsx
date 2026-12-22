@@ -21,23 +21,25 @@ export function QueuedMessages({ queue, busy, onSend }: { queue: Queue; busy: bo
           </button>
         </span>
       </div>
-      {queue.items.map((m, i) => (
-        <div key={m.id} class="enter-soft flex items-center gap-2 rounded-md bg-muted/60 py-1 pl-2.5 pr-1 text-xs">
+      {queue.items.map((queued, i) => (
+        <div key={queued.id} class="enter-soft flex items-center gap-2 rounded-md bg-muted/60 py-1 pl-2.5 pr-1 text-xs">
           <span class="w-3 shrink-0 text-muted-foreground">{i + 1}</span>
-          <span class="min-w-0 flex-1 truncate">{m.text || m.attachments.map((a) => a.name).join(', ')}</span>
-          {m.attachments.length > 0 && m.text && <span class="shrink-0 text-muted-foreground">{copy.chat.queue.files(m.attachments.length)}</span>}
+          <span class="min-w-0 flex-1 truncate">{queued.text || queued.attachments.map((attachment) => attachment.name).join(', ')}</span>
+          {queued.attachments.length > 0 && queued.text && (
+            <span class="shrink-0 text-muted-foreground">{copy.chat.queue.files(queued.attachments.length)}</span>
+          )}
           <button
             class="shrink-0 rounded-md px-1.5 py-0.5 text-primary hover:bg-primary/10"
             title={busy ? copy.chat.queue.sendNowTitle : copy.chat.queue.sendTitle}
             onClick={() => {
               onSend();
 
-              return void sendNow(m.id);
+              return void sendNow(queued.id);
             }}
           >
             {copy.chat.queue.sendNow}
           </button>
-          <Button variant="ghost" size="icon-xs" class="text-foreground shrink-0" aria-label={copy.chat.queue.remove} onClick={() => void unqueue(m.id)}>
+          <Button variant="ghost" size="icon-xs" class="text-foreground shrink-0" aria-label={copy.chat.queue.remove} onClick={() => void unqueue(queued.id)}>
             <X size={12} />
           </Button>
         </div>

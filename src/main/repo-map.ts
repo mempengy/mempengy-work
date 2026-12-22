@@ -52,63 +52,83 @@ const gitFiles = (root: string) =>
     )
   );
 
+/** What a file list holds, gathered in one pass. */
+interface Layout {
+  languages: Map<string, number>;
+  folders: Map<string, Set<string>>;
+  topFiles: Set<string>;
+  testFolders: Set<string>;
+}
+
+function addFile(layout: Layout, file: string) {
+  const language = LANGS[extname(file).toLowerCase()];
+  if (language) {
+    layout.languages.set(language, (layout.languages.get(language) ?? 0) + 1);
+  }
+
+  const parts = file.split('/');
+  if (parts.length === 1) {
+    layout.topFiles.add(file);
+  } else {
+    addFolders(layout, parts);
+  }
+}
+
+function addFolders({ folders, testFolders }: Layout, parts: string[]) {
+  if (!folders.has(parts[0])) {
+    folders.set(parts[0], new Set());
+  }
+
+  if (parts.length > 2) {
+    folders.get(parts[0])!.add(parts[1]);
+  }
+
+  for (let i = 0; i < Math.min(parts.length - 1, 3); i++) {
+    if (TESTISH.test(parts[i])) {
+      testFolders.add(parts.slice(0, i + 1).join('/'));
+    }
+  }
+}
+
+function folderLines(folders: Layout['folders']): string[] {
+  const listed = [...folders].sort((left, right) => left[0].localeCompare(right[0])).slice(0, 25);
+  if (!listed.length) {
+    return [];
+  }
+
+  const lines = listed.map(([folder, subs]) => {
+    const shown = [...subs].sort().slice(0, 8);
+
+    return `- ${folder}/${shown.length ? ` (${shown.join(', ')}${subs.size > shown.length ? ', …' : ''})` : ''}`;
+  });
+
+  return ['Folders:', ...lines];
+}
+
 /** The shape of a file list as a few lines: languages, top-level folders with their own subfolders, notable files, where the tests are. Pure, so it can be tested. */
 export function describeLayout(files: string[], rootNames: string[] = []): string {
-  const langs = new Map<string, number>();
-  const dirs = new Map<string, Set<string>>();
-  const top = new Set<string>();
-  const tests = new Set<string>();
-  for (const f of files) {
-    const l = LANGS[extname(f).toLowerCase()];
-    if (l) {
-      langs.set(l, (langs.get(l) ?? 0) + 1);
-    }
-
-    const parts = f.split('/');
-    if (parts.length === 1) {
-      top.add(f);
-    } else {
-      if (!dirs.has(parts[0])) {
-        dirs.set(parts[0], new Set());
-      }
-
-      if (parts.length > 2) {
-        dirs.get(parts[0])!.add(parts[1]);
-      }
-
-      for (let i = 0; i < Math.min(parts.length - 1, 3); i++) {
-        if (TESTISH.test(parts[i])) {
-          tests.add(parts.slice(0, i + 1).join('/'));
-        }
-      }
-    }
+  const layout: Layout = { languages: new Map(), folders: new Map(), topFiles: new Set(), testFolders: new Set() };
+  for (const file of files) {
+    addFile(layout, file);
   }
 
   const lines: string[] = [];
-  const ranked = [...langs]
-    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+  const ranked = [...layout.languages]
+    .sort((left, right) => right[1] - left[1] || left[0].localeCompare(right[0]))
     .slice(0, 4)
-    .map(([n]) => n);
+    .map(([name]) => name);
   if (ranked.length) {
     lines.push(`Languages: ${ranked.join(', ')}.`);
   }
 
-  const notable = NOTABLE.filter((n) => top.has(n) || rootNames.includes(n));
+  const notable = NOTABLE.filter((name) => layout.topFiles.has(name) || rootNames.includes(name));
   if (notable.length) {
     lines.push(`Top-level files: ${notable.join(', ')}.`);
   }
 
-  const folders = [...dirs].sort((a, b) => a[0].localeCompare(b[0])).slice(0, 25);
-  if (folders.length) {
-    lines.push('Folders:');
-    for (const [d, subs] of folders) {
-      const s = [...subs].sort().slice(0, 8);
-      lines.push(`- ${d}/${s.length ? ` (${s.join(', ')}${subs.size > s.length ? ', …' : ''})` : ''}`);
-    }
-  }
-
-  if (tests.size) {
-    lines.push(`Tests: ${[...tests].sort().slice(0, 6).join(', ')}.`);
+  lines.push(...folderLines(layout.folders));
+  if (layout.testFolders.size) {
+    lines.push(`Tests: ${[...layout.testFolders].sort().slice(0, 6).join(', ')}.`);
   }
 
   return lines.join('\n').slice(0, MAX_CHARS);
@@ -140,7 +160,7 @@ export async function repoMap(root: string): Promise<string> {
     layout = describeLayout(files, names);
   } else if (!files) {
     layout = `Top level: ${names
-      .filter((n) => !n.startsWith('.') && n !== 'node_modules')
+      .filter((name) => !name.startsWith('.') && name !== 'node_modules')
       .sort()
       .slice(0, 40)
       .join(', ')}.`;

@@ -74,6 +74,7 @@ interface Wording {
 
 /** Creating, rewinding, forking and deleting chats: the steps that touch the transcript, the agent's saved state and everything that belongs to the chat. */
 export class ThreadService {
+  // oxlint-disable-next-line id-length -- the thread service tests read this field as `d`
   constructor(private d: ThreadDeps) {}
 
   /** Removes a chat, its side chats, and everything that belonged to them. */
@@ -121,8 +122,8 @@ export class ThreadService {
         continue;
       }
 
-      for (const f of await this.d.snapshots.preview(folder, list)) {
-        files.push({ path: folder === main ? f.path : join(folder, f.path), status: f.status });
+      for (const file of await this.d.snapshots.preview(folder, list)) {
+        files.push({ path: folder === main ? file.path : join(folder, file.path), status: file.status });
       }
     }
 
@@ -179,9 +180,9 @@ export class ThreadService {
       await this.copyHuddles(id, forked.id, { docMap, commentMap, hatMap }, memberChats);
       await this.d.onForked?.(id, forked.id);
     } catch (err) {
-      for (const m of memberChats) {
-        await this.d.agent.forget(m).catch(() => undefined);
-        this.d.threads.delete(m);
+      for (const member of memberChats) {
+        await this.d.agent.forget(member).catch(() => undefined);
+        this.d.threads.delete(member);
       }
 
       this.d.threads.delete(forked.id);
@@ -207,23 +208,23 @@ export class ThreadService {
     }
 
     const renames = new Map<string, string>();
-    for (const h of huddles.ofThread(from)) {
-      if (!threads.transcriptHas(to, h.id)) {
+    for (const huddle of huddles.ofThread(from)) {
+      if (!threads.transcriptHas(to, huddle.id)) {
         continue;
       }
 
       const memberMap = new Map<string, string>();
-      for (const m of huddles.everyMember(h.id)) {
-        const copy = threads.clone(m.threadId, undefined, m.name, true, to);
+      for (const member of huddles.everyMember(huddle.id)) {
+        const copy = threads.clone(member.threadId, undefined, member.name, true, to);
         created.push(copy.id);
-        await agent.forkThread(m.threadId, copy.id);
-        memberMap.set(m.threadId, copy.id);
+        await agent.forkThread(member.threadId, copy.id);
+        memberMap.set(member.threadId, copy.id);
       }
 
-      const copy = huddles.copyTo(h.id, to, { ...maps, memberMap });
-      renames.set(h.id, copy.id);
-      for (const [a, b] of memberMap) {
-        renames.set(a, b);
+      const copy = huddles.copyTo(huddle.id, to, { ...maps, memberMap });
+      renames.set(huddle.id, copy.id);
+      for (const [from, to] of memberMap) {
+        renames.set(from, to);
       }
     }
 

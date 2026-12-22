@@ -14,7 +14,7 @@ function localTime(at: number, zone: string, date: string): number {
     minute: 'numeric',
     hourCycle: 'h23'
   }).formatToParts(at);
-  const get = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find((p) => p.type === type)?.value);
+  const get = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find((part) => part.type === type)?.value);
 
   return (Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute')) - Date.parse(`${date}T00:00:00Z`)) / MINUTE;
 }
@@ -38,8 +38,8 @@ function startOfDay(zone: string, date: string): number {
 
 export function meetingTimes(date: string, places: { name: string; zone: string }[]): MeetingTimes {
   const start = startOfDay(places[0].zone, date);
-  const hours = Array.from({ length: 24 }, (_, h) => h);
-  const rows = places.map(({ name, zone }) => ({ name, times: hours.map((h) => localTime(start + h * HOUR, zone, date)) }));
+  const hours = Array.from({ length: 24 }, (_, hour) => hour);
+  const rows = places.map(({ name, zone }) => ({ name, times: hours.map((hour) => localTime(start + hour * HOUR, zone, date)) }));
 
-  return { date, places: rows, shared: hours.filter((h) => rows.every((r) => isWorking(r.times[h]))) };
+  return { date, places: rows, shared: hours.filter((hour) => rows.every((row) => isWorking(row.times[hour]))) };
 }

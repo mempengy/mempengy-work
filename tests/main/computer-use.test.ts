@@ -60,6 +60,7 @@ function fake() {
         isError: false,
         effect: 2,
         images: name === 'get_window_state' ? [{ mimeType: 'image/jpeg', base64: 'AAAA' }] : [],
+        // oxlint-disable-next-line id-denylist -- `data` is a field of the driver result
         data: name === 'get_window_state' ? { elements, tree_markdown, screenshot_width: 400, screenshot_height: 300 } : {}
       };
     }
@@ -73,7 +74,7 @@ function setup(worker = false, more: Partial<ComputerDeps> = {}) {
   const lock = new ControlLock();
   const tools = computerTools({ driver, lock, isWorker: () => worker, ownPid: 99, ...more });
   const run = (name: string, args: object, thread = 't1', configurable: object = {}) =>
-    (tools.find((t) => t.name === name) as unknown as { invoke: (a: unknown, c: unknown) => Promise<unknown> }).invoke(args, {
+    (tools.find((tool) => tool.name === name) as unknown as { invoke: (input: unknown, config: unknown) => Promise<unknown> }).invoke(args, {
       configurable: { thread_id: thread, ...configurable }
     });
 
@@ -180,23 +181,26 @@ test('computer tools never ask for approval, and plan mode refuses control', asy
 });
 
 test('the driver’s own words never reach the model', () => {
+  // oxlint-disable-next-line id-denylist -- `data` is a field of the driver result
   assert.match(actionText({ isError: false, effect: 3, images: [], data: {} }), /may have done nothing/);
+  // oxlint-disable-next-line id-denylist -- `data` is a field of the driver result
   assert.match(actionText({ isError: true, errorCode: 'background_unavailable', images: [], data: {} }), /computer_set_value/);
 });
 
 test('only the newest screenshots are sent, moving in steps', () => {
-  const shot = (n: number) =>
+  const shot = (count: number) =>
     new ToolMessage({
       content: [
-        { type: 'text', text: `look ${n}` },
+        { type: 'text', text: `look ${count}` },
         { type: 'image_url', image_url: { url: 'data:,' } }
       ],
-      tool_call_id: `c${n}`,
+      tool_call_id: `c${count}`,
       name: 'computer_look'
     });
   const slide = new ToolMessage({ content: [{ type: 'image_url', image_url: { url: 'data:,' } }], tool_call_id: 'o', name: 'office_preview' });
   const history = (count: number) => [new HumanMessage('hi'), new AIMessage(''), slide, ...Array.from({ length: count }, (_, i) => shot(i))];
-  const images = (count: number) => dropOldScreenshots(history(count)).filter((m) => m.name === 'computer_look' && Array.isArray(m.content)).length;
+  const images = (count: number) =>
+    dropOldScreenshots(history(count)).filter((message) => message.name === 'computer_look' && Array.isArray(message.content)).length;
   const short = history(5);
   assert.equal(dropOldScreenshots(short), short);
   assert.deepEqual([6, 8, 9, 12].map(images), [3, 5, 3, 3]);
@@ -212,7 +216,7 @@ class Script extends BaseChatModel {
   }
 
   bindTools(tools: { name?: string }[]) {
-    this.offered.push(tools.map((t) => t.name ?? '?'));
+    this.offered.push(tools.map((tool) => tool.name ?? '?'));
 
     return this as never;
   }
@@ -253,7 +257,7 @@ test('in a real run, the group loads and the first look runs without asking', as
   assert.ok(model.offered[1].includes('computer_look'));
   assert.ok(!events.some((e) => e.type === 'run_end' && e.reason === 'interrupted'), JSON.stringify(events));
   assert.deepEqual(
-    calls.map((c) => c.name),
+    calls.map((call) => call.name),
     ['get_window_state'],
     JSON.stringify(events)
   );
@@ -261,13 +265,13 @@ test('in a real run, the group loads and the first look runs without asking', as
 
 test('a model that cannot see is not offered the computer', async () => {
   const { calls, model } = await runChat(false);
-  assert.ok(model.offered.every((tools) => !tools.some((t) => t.startsWith('computer_'))));
+  assert.ok(model.offered.every((tools) => !tools.some((tool) => tool.startsWith('computer_'))));
   assert.equal(calls.length, 0);
 });
 
 test('the cursor is drawn at the target window layer, masked by windows in front of it', async () => {
   const steps: { text: string; point?: unknown; windowId?: number; occluders?: unknown[] }[] = [];
-  const { run } = setup(false, { show: async (s) => void steps.push(s) });
+  const { run } = setup(false, { show: async (step) => void steps.push(step) });
   await run('computer_look', { app: CALC, window: 1 });
   // The screenshot and the window are both 400 wide, and the fake window starts at 0,0.
   await run('computer_click', { app: CALC, window: 1, x: 40, y: 50 });
@@ -282,7 +286,7 @@ test('the cursor is drawn at the target window layer, masked by windows in front
   });
   const at = (
     id: number,
-    z: number,
+    zIndex: number,
     pid: number,
     extra: Partial<{ layer: number; onScreen: boolean; x: number; y: number; width: number; height: number }> = {}
   ) => ({
@@ -292,7 +296,7 @@ test('the cursor is drawn at the target window layer, masked by windows in front
     title: '',
     layer: 0,
     onScreen: true,
-    z,
+    z: zIndex,
     x: 0,
     y: 0,
     width: 100,
@@ -318,7 +322,7 @@ test('an overlay that fails does not stop the work, and Stop during it does', as
   const stop = new AbortController();
   const { driver, calls } = fake();
   const tools = computerTools({ driver, lock: new ControlLock(), isWorker: () => false, ownPid: 99, show: async () => stop.abort() });
-  const click = tools.find((t) => t.name === 'computer_click') as unknown as { invoke: (a: unknown, c: unknown) => Promise<string> };
+  const click = tools.find((tool) => tool.name === 'computer_click') as unknown as { invoke: (input: unknown, config: unknown) => Promise<string> };
   await click.invoke({ app: CALC, window: 1, x: 1, y: 1 }, { configurable: { thread_id: 's' }, signal: stop.signal }).catch(() => {});
   assert.equal(calls.length, 0);
 });
@@ -332,21 +336,35 @@ test('switching computer use off stops the tools at once', async () => {
 test('a screenshot keeps a small copy for the transcript, apart from what the model is sent', async () => {
   const { driver } = fake();
   const tools = computerTools({ driver, lock: new ControlLock(), isWorker: () => false, ownPid: 99, thumbnail: () => 'data:image/jpeg;base64,small' });
-  const look = tools.find((t) => t.name === 'computer_look') as unknown as { invoke: (a: unknown, c: unknown) => Promise<ToolMessage> };
-  const m = await look.invoke({ id: 'k', name: 'computer_look', type: 'tool_call', args: { app: CALC, window: 1 } }, { configurable: { thread_id: 'thumb' } });
-  assert.deepEqual(m.artifact, { thumbnail: 'data:image/jpeg;base64,small' });
-  assert.ok(!JSON.stringify(m.content).includes('small'));
+  const look = tools.find((tool) => tool.name === 'computer_look') as unknown as { invoke: (input: unknown, config: unknown) => Promise<ToolMessage> };
+  const lookMessage = await look.invoke(
+    { id: 'k', name: 'computer_look', type: 'tool_call', args: { app: CALC, window: 1 } },
+    { configurable: { thread_id: 'thumb' } }
+  );
+  assert.deepEqual(lookMessage.artifact, { thumbnail: 'data:image/jpeg;base64,small' });
+  assert.ok(!JSON.stringify(lookMessage.content).includes('small'));
   let state = applyEvent(emptyState(), { type: 'tool_start', ns: [], call: { id: 'k', name: 'computer_look', args: {} } });
-  state = applyEvent(state, { type: 'tool_end', ns: [], id: 'k', name: 'computer_look', output: '', image: (m.artifact as { thumbnail: string }).thumbnail });
-  assert.ok(state.blocks.some((b) => b.kind === 'tool' && b.image === 'data:image/jpeg;base64,small'));
+  state = applyEvent(state, {
+    type: 'tool_end',
+    ns: [],
+    id: 'k',
+    name: 'computer_look',
+    output: '',
+    image: (lookMessage.artifact as { thumbnail: string }).thumbnail
+  });
+  assert.ok(state.blocks.some((block) => block.kind === 'tool' && block.image === 'data:image/jpeg;base64,small'));
 });
 
 test('computer use is off until switched on, and switching it rebuilds agents', () => {
-  const s = new Settings(mkdtempSync(join(tmpdir(), 'pengy-settings-')), { available: () => false, encrypt: (v) => v, decrypt: (v) => v });
+  const settings = new Settings(mkdtempSync(join(tmpdir(), 'pengy-settings-')), {
+    available: () => false,
+    encrypt: (value) => value,
+    decrypt: (value) => value
+  });
   let changes = 0;
-  s.changed.on(() => changes++);
-  assert.equal(s.computerUse, false);
-  s.update({ computerUse: true });
-  s.update({ computerUse: true });
-  assert.deepEqual([s.computerUse, s.public().computerUse, changes], [true, true, 1]);
+  settings.changed.on(() => changes++);
+  assert.equal(settings.computerUse, false);
+  settings.update({ computerUse: true });
+  settings.update({ computerUse: true });
+  assert.deepEqual([settings.computerUse, settings.public().computerUse, changes], [true, true, 1]);
 });

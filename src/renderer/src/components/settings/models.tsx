@@ -15,15 +15,17 @@ const HELPERS: { role: HelperRole; label: string; set: string; empty: string }[]
 ];
 
 export function Models() {
-  const s = settings.value!;
+  const current = settings.value!;
   // The list comes from the providers: Mempengy refreshes it on every load, and the user never adds or removes a model.
   const groups = [
-    ...s.providers
-      .filter((p) => s.keys[p.id] || s.authStatus[p.id]?.connected || (p.auth.length === 1 && p.auth[0].kind === 'url'))
-      .map((p) => ({ id: p.id, label: p.label })),
-    ...s.customProviders.map((c) => ({ id: c.id, label: c.name }))
+    ...current.providers
+      .filter(
+        (provider) => current.keys[provider.id] || current.authStatus[provider.id]?.connected || (provider.auth.length === 1 && provider.auth[0].kind === 'url')
+      )
+      .map((provider) => ({ id: provider.id, label: provider.label })),
+    ...current.customProviders.map((provider) => ({ id: provider.id, label: provider.name }))
   ];
-  if (!s.models.length) {
+  if (!current.models.length) {
     return (
       <div class="flex flex-col items-center gap-3 rounded-lg border border-dashed px-6 py-12 text-center">
         <Cpu size={22} class="text-muted-foreground" />
@@ -48,11 +50,11 @@ export function Models() {
       <section>
         <h4 class="mb-1.5 px-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{copy.settings.models.helpers}</h4>
         <div class="grid gap-3">
-          {HELPERS.map((h) => (
-            <div key={h.role}>
-              <div class="mb-1 px-1 text-xs font-medium">{h.label}</div>
-              <ModelSelect variant="field" helper={h.role} />
-              <p class="mt-1 px-1 text-xs text-muted-foreground">{s.helperModels[h.role] ? h.set : h.empty}</p>
+          {HELPERS.map((helper) => (
+            <div key={helper.role}>
+              <div class="mb-1 px-1 text-xs font-medium">{helper.label}</div>
+              <ModelSelect variant="field" helper={helper.role} />
+              <p class="mt-1 px-1 text-xs text-muted-foreground">{current.helperModels[helper.role] ? helper.set : helper.empty}</p>
             </div>
           ))}
         </div>
@@ -61,23 +63,23 @@ export function Models() {
       <section>
         <h4 class="mb-1.5 px-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{copy.settings.models.all}</h4>
         <div class="grid gap-3">
-          {groups.map((g) => {
-            const ms = s.models.filter((m) => m.provider === g.id);
+          {groups.map((group) => {
+            const ms = current.models.filter((models) => models.provider === group.id);
             if (!ms.length) {
               return null;
             }
 
             return (
-              <div key={g.id}>
-                <h5 class="mb-1 px-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{g.label}</h5>
+              <div key={group.id}>
+                <h5 class="mb-1 px-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{group.label}</h5>
                 <div class="divide-y overflow-hidden rounded-lg border bg-card">
-                  {ms.map((m) => {
-                    const active = formatModelRef(m) === s.activeModel;
+                  {ms.map((model) => {
+                    const active = formatModelRef(model) === current.activeModel;
 
                     return (
-                      <div key={formatModelRef(m)} class="flex items-center gap-2 pr-2">
-                        <div class="min-w-0 flex-1 truncate px-3.5 py-2.5 font-mono text-xs">{m.id}</div>
-                        {m.contextWindow && <span class="shrink-0 text-[11px] tabular-nums text-muted-foreground">{tokens(m.contextWindow)}</span>}
+                      <div key={formatModelRef(model)} class="flex items-center gap-2 pr-2">
+                        <div class="min-w-0 flex-1 truncate px-3.5 py-2.5 font-mono text-xs">{model.id}</div>
+                        {model.contextWindow && <span class="shrink-0 text-[11px] tabular-nums text-muted-foreground">{tokens(model.contextWindow)}</span>}
                         {active && <Badge variant="primary">{copy.settings.models.defaultOption}</Badge>}
                       </div>
                     );

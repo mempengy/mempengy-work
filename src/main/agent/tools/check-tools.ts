@@ -30,7 +30,7 @@ export interface CheckToolDeps {
 
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)}s`;
 
-const quote = (v: string) => `'${v.replace(/'/g, `'\\''`)}'`;
+const quote = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`;
 
 /**
  * The command with its environment set. A check that starts a JVM runs on the JDK the project asks for (its .sdkmanrc, pom, Gradle
@@ -49,8 +49,10 @@ export function withCheckEnv(check: Check, cwd: string, dirs?: string[]): { comm
     }
   }
 
-  const lines = Object.entries(env).map(([k, v]) =>
-    k === 'PATH' && v.includes('$PATH') ? `export PATH="${v.replace(/(["\\`])/g, '\\$1').replace('\\$PATH', '$PATH')}"` : `export ${k}=${quote(v)}`
+  const lines = Object.entries(env).map(([key, value]) =>
+    key === 'PATH' && value.includes('$PATH')
+      ? `export PATH="${value.replace(/(["\\`])/g, '\\$1').replace('\\$PATH', '$PATH')}"`
+      : `export ${key}=${quote(value)}`
   );
 
   return { command: lines.length ? `${lines.join('\n')}\n${check.command}` : check.command, note };
@@ -65,29 +67,71 @@ export async function runCheck(
 ): Promise<{ ok: boolean; summary: string; detail: string }> {
   const started = Date.now();
   const run = withCheckEnv(check, cwd);
-  const r = await deps.sandboxManager.execute(
+  const result = await deps.sandboxManager.execute(
     { command: run.command, cwd, env: scrubbedEnv(), timeoutSec: CHECK_TIMEOUT_SEC },
     cwd,
     deps.getSandboxSettings(),
     { folders }
   );
   const took = seconds(Date.now() - started);
-  const timedOut = r.exitCode === null;
-  if (r.exitCode === 0) {
+  const timedOut = result.exitCode === null;
+  if (result.exitCode === 0) {
     return { ok: true, summary: `✔ ${check.name} (${took})`, detail: '' };
   }
 
-  const failures = parseFailures(r.output);
-  const why = timedOut ? `timed out or was stopped after ${took}` : `exit ${r.exitCode}`;
+  const failures = parseFailures(result.output);
+  const why = timedOut ? `timed out or was stopped after ${took}` : `exit ${result.exitCode}`;
   const body = failures.length
     ? `${failures.join('\n')}${failures.length >= 30 ? '\n[first 30 shown]' : ''}`
-    : `(no known error format; last lines of output)\n${tailLines(r.output)}`;
+    : `(no known error format; last lines of output)\n${tailLines(result.output)}`;
 
   return {
     ok: false,
     summary: `✖ ${check.name} (${took}, ${why})`,
-    detail: `--- ${check.name}: ${check.command}${run.note}\n${body}${blockedHintMessage(r.blockedHint, failures.length > 0)}`
+    detail: `--- ${check.name}: ${check.command}${run.note}\n${body}${blockedHintMessage(result.blockedHint, failures.length > 0)}`
   };
+}
+
+type Outcome = { ok: boolean; summary: string; detail: string };
+
+/** Runs the checks by name. Tests are not worth running on code that does not compile, unless they were asked for. */
+async function runAll(deps: CheckToolDeps, checks: Check[], options: { cwd: string; folders: string[]; skipsTests: boolean }): Promise<Map<string, Outcome>> {
+  const { cwd, folders, skipsTests } = options;
+  const staticChecks = checks.filter((check) => STATIC_CHECK.test(check.name));
+  const otherChecks = checks.filter((check) => !STATIC_CHECK.test(check.name));
+  const byName = new Map<string, Outcome>();
+  // Run independent static checks (e.g. typecheck + lint) in parallel.
+  const staticResults = await Promise.all(staticChecks.map(async (check) => [check.name, await runCheck(deps, check, cwd, folders)] as const));
+  for (const [name, result] of staticResults) {
+    byName.set(name, result);
+  }
+
+  const failedCompile = staticChecks.find((check) => COMPILE_CHECK.test(check.name) && !byName.get(check.name)?.ok);
+  for (const check of otherChecks) {
+    if (failedCompile && TEST_CHECK.test(check.name) && skipsTests) {
+      byName.set(check.name, { ok: true, summary: `⊘ ${check.name} (skipped: ${failedCompile.name} failed)`, detail: '' });
+    } else {
+      byName.set(check.name, await runCheck(deps, check, cwd, folders));
+    }
+  }
+
+  return byName;
+}
+
+/** The folder to check: the chat's own, or the added one that was named. */
+function checkTarget(deps: CheckToolDeps, cfg: ToolConfig, folder: string | undefined): { cwd: string } | { error: string } {
+  const threadId = cfg?.configurable?.thread_id;
+  const main = cfg?.configurable?.workspace ?? (threadId ? deps.rootOf(String(threadId)) : null);
+  if (!main) {
+    return { error: 'Error: This chat has no working folder.' };
+  }
+
+  const at = rootFor(main, foldersOf(cfg), folder);
+  if (folder && !at.added && folder !== main) {
+    return { error: `Error: ${folder} is not one of the project's folders.` };
+  }
+
+  return { cwd: at.root };
 }
 
 /** `run_checks`: runs the project's own type check, lint and tests in the sandbox and reports what failed. */
@@ -95,52 +139,29 @@ export function checkTools(deps: CheckToolDeps) {
   return [
     tool(
       async (input: { only?: string[]; folder?: string }, cfg: ToolConfig): Promise<string> => {
-        const threadId = cfg?.configurable?.thread_id;
-        const main = cfg?.configurable?.workspace ?? (threadId ? deps.rootOf(String(threadId)) : null);
-        if (!main) {
-          return 'Error: This chat has no working folder.';
+        const target = checkTarget(deps, cfg, input.folder);
+        if ('error' in target) {
+          return target.error;
         }
 
-        const at = rootFor(main, foldersOf(cfg), input.folder);
-        if (input.folder && !at.added && input.folder !== main) {
-          return `Error: ${input.folder} is not one of the project's folders.`;
-        }
-
-        const cwd = at.root;
+        const { cwd } = target;
         const all = detectChecks(cwd);
         if (!all.length) {
           return 'No checks found. The project has no test, lint or typecheck script that I recognize. Run the right command with bash, or list them in .pengy/checks.json as {"checks":[{"name":"test","command":"..."}]}.';
         }
 
-        const wanted = input.only?.map((n) => n.toLowerCase());
-        const checks = wanted ? all.filter((c) => wanted.includes(c.name.toLowerCase())) : all;
+        const wanted = input.only?.map((name) => name.toLowerCase());
+        const checks = wanted ? all.filter((check) => wanted.includes(check.name.toLowerCase())) : all;
         if (!checks.length) {
-          return `No check named ${input.only?.join(', ')}. Available: ${all.map((c) => c.name).join(', ')}.`;
+          return `No check named ${input.only?.join(', ')}. Available: ${all.map((check) => check.name).join(', ')}.`;
         }
 
-        const folders = writableFoldersOf(cfg);
-        const staticChecks = checks.filter((c) => STATIC_CHECK.test(c.name));
-        const otherChecks = checks.filter((c) => !STATIC_CHECK.test(c.name));
-        const byName = new Map<string, { ok: boolean; summary: string; detail: string }>();
-        // Run independent static checks (e.g. typecheck + lint) in parallel.
-        const staticResults = await Promise.all(staticChecks.map(async (c) => [c.name, await runCheck(deps, c, cwd, folders)] as const));
-        for (const [name, res] of staticResults) {
-          byName.set(name, res);
-        }
+        const byName = await runAll(deps, checks, { cwd, folders: writableFoldersOf(cfg), skipsTests: !wanted });
 
-        const failedCompile = staticChecks.find((c) => COMPILE_CHECK.test(c.name) && !byName.get(c.name)?.ok);
-        for (const c of otherChecks) {
-          if (failedCompile && TEST_CHECK.test(c.name) && !wanted) {
-            byName.set(c.name, { ok: true, summary: `⊘ ${c.name} (skipped: ${failedCompile.name} failed)`, detail: '' });
-          } else {
-            byName.set(c.name, await runCheck(deps, c, cwd, folders));
-          }
-        }
-
-        const results = checks.map((c) => byName.get(c.name)!);
-        const failed = results.filter((r) => !r.ok);
-        const head = `${failed.length ? `${failed.length} of ${results.length} checks failed` : `All ${results.length} checks passed`}: ${results.map((r) => r.summary).join(', ')}`;
-        const out = [head, ...failed.map((r) => r.detail)].join('\n\n');
+        const results = checks.map((check) => byName.get(check.name)!);
+        const failed = results.filter((result) => !result.ok);
+        const head = `${failed.length ? `${failed.length} of ${results.length} checks failed` : `All ${results.length} checks passed`}: ${results.map((result) => result.summary).join(', ')}`;
+        const out = [head, ...failed.map((result) => result.detail)].join('\n\n');
 
         return out.length > MAX_CHARS ? `${out.slice(0, MAX_CHARS)}\n[Output truncated]` : out;
       },

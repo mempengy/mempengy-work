@@ -22,7 +22,7 @@ function library() {
     memory: new MemoryStore(join(top, 'memory.json')),
     paths,
     appVersion: '1.0.0',
-    onProgress: (p) => seen.push(p)
+    onProgress: (progress) => seen.push(progress)
   });
 
   return { top, threads, artifacts, transfer, seen };
@@ -33,7 +33,7 @@ test('what one library exports another brings in, once the file was looked at', 
   const chat = from.threads.create(null, 'm');
   from.artifacts.create(chat.id, 'Plan', '# Plan', 'doc', { actor: 'user' });
   assert.deepEqual(
-    from.artifacts.allDocuments().map((d) => [d.title, d.markdown]),
+    from.artifacts.allDocuments().map((document) => [document.title, document.markdown]),
     [['Plan', '# Plan']]
   );
   const out = join(from.top, 'out.zip');
@@ -41,14 +41,17 @@ test('what one library exports another brings in, once the file was looked at', 
   assert.equal(from.transfer.busy, true);
   assert.throws(() => from.transfer.scheduleClear(), 'nothing is cleared while an export runs');
   await assert.rejects(from.transfer.preview(out), 'no file is looked at while an export runs');
-  assert.equal((await running).stage, 'done');
+  const finished = await running;
+  assert.equal(finished.stage, 'done');
   assert.equal(from.seen.at(-1)?.stage, 'done');
   assert.ok(existsSync(out));
 
   const to = library();
   await assert.rejects(to.transfer.import(), 'a file must be chosen first');
-  assert.equal((await to.transfer.preview(out)).counts.chats, 1);
-  assert.equal((await to.transfer.import()).stage, 'done');
+  const preview = await to.transfer.preview(out);
+  assert.equal(preview.counts.chats, 1);
+  const imported = await to.transfer.import();
+  assert.equal(imported.stage, 'done');
   assert.equal(to.transfer.usage().chats, 1);
 });
 

@@ -5,7 +5,7 @@
 export const cellQuote = (sheet: string, ref: string): string => `${/^[\w.]+$/.test(sheet) ? sheet : `'${sheet.replace(/'/g, "''")}'`}!${ref}`;
 
 const TABS = "[role='tablist'][aria-label='Sheets']";
-const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** The sheet and cell the user has selected, read back from the editor's own tab strip and name box. */
 export function currentCell(): { sheet: string; ref: string } | null {
@@ -17,13 +17,13 @@ export function currentCell(): { sheet: string; ref: string } | null {
 
 /** Selects the cells a quote names: switches to its sheet, then types the reference into the name box, as a user would. */
 export async function goToCell(quote: string): Promise<void> {
-  const m = /^(?:'((?:[^']|'')+)'|([^!]+))!(.+)$/.exec(quote.trim());
-  if (!m) {
+  const match = /^(?:'((?:[^']|'')+)'|([^!]+))!(.+)$/.exec(quote.trim());
+  if (!match) {
     return;
   }
 
-  const sheet = (m[1] ?? m[2]!).replace(/''/g, "'");
-  const tab = [...document.querySelectorAll<HTMLElement>(`${TABS} [role='tab']`)].find((t) => t.textContent === sheet);
+  const sheet = (match[1] ?? match[2]!).replace(/''/g, "'");
+  const tab = [...document.querySelectorAll<HTMLElement>(`${TABS} [role='tab']`)].find((tab) => tab.textContent === sheet);
   if (tab && tab.getAttribute('aria-selected') !== 'true') {
     tab.click();
     await wait(80);
@@ -35,7 +35,7 @@ export async function goToCell(quote: string): Promise<void> {
   }
 
   box.focus();
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, m[3]);
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, match[3]);
   box.dispatchEvent(new Event('input', { bubbles: true }));
   box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
 }

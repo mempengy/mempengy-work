@@ -40,8 +40,8 @@ test('changing any input builds a new agent', () => {
     { instructions: 'be long' },
     { skillSources: [] }
   ];
-  for (const c of changed) {
-    assert.notEqual(agentKey({ ...base, ...c }), agentKey(base), JSON.stringify(c));
+  for (const change of changed) {
+    assert.notEqual(agentKey({ ...base, ...change }), agentKey(base), JSON.stringify(change));
   }
 });
 

@@ -11,42 +11,23 @@ import { ThinkingRow } from '../components/chat/ThinkingRow';
 import { AskPanel } from '../components/chat/ask';
 import { useStickToBottom } from '../components/ui/motion';
 import { withQuotes } from '@/quotes';
-import { shouldShowInitialThinking, thinkingStartedAt, type Block } from '../../../shared/transcript';
+import { shouldShowInitialThinking, thinkingStartedAt, type Block, type TState } from '../../../shared/transcript';
 import { api } from '@/api';
 import { draftLabel } from '@/tool-drafts';
 import { copy } from '../../../themes/active';
 
-export function SideChatPane({ parentId, threadId }: { parentId: string; threadId: string }) {
-  const [info, setInfo] = useState<SideChatInfo | null>(null);
+/** The side chat's record, with where it was started from. Read again when the chat list changes. */
+function useSideChat(parentId: string, threadId: string) {
+  const [detail, setDetail] = useState<SideChatInfo | null>(null);
   const [sourceLoaded, setSourceLoaded] = useState(false);
-  const [draft, setDraft] = useState('');
-  const st = stateOf(threadId);
-  const loaded = states.value[threadId];
-  const { ref: scrollRef } = useStickToBottom<HTMLDivElement>(threadId, !!loaded);
-  const calm = useRef<{ id: string; seq: number | null }>({ id: threadId, seq: null });
-  if (calm.current.id !== threadId) {
-    calm.current = { id: threadId, seq: null };
-  }
-
-  if (calm.current.seq === null && loaded) {
-    calm.current.seq = loaded.status === 'running' && loaded.blocks.length <= 1 ? 0 : loaded.seq;
-  }
-
-  const running = st.status === 'running';
-  const calmSeq = running ? (calm.current.seq ?? 0) : Infinity;
-  const row = info?.thread;
-  const source = info?.source;
-  useEffect(() => {
-    void ensureLoaded(threadId);
-  }, [threadId]);
   useEffect(() => {
     let live = true;
     void api.sideChats
       .list(parentId)
       .then((rows) => {
         if (live) {
-          const sideChat = rows.find((x) => x.thread.id === threadId) ?? null;
-          setInfo(sideChat);
+          const sideChat = rows.find((item) => item.thread.id === threadId) ?? null;
+          setDetail(sideChat);
           if (sideChat) {
             updateSideChatTitle(parentId, threadId, sideChat.thread.title);
           }
@@ -63,18 +44,47 @@ export function SideChatPane({ parentId, threadId }: { parentId: string; threadI
     return () => {
       live = false;
     };
+    // `threads.value` is a signal read, listed so a rename is picked up.
+    // oxlint-disable-next-line react/exhaustive-deps
   }, [parentId, threadId, threads.value]);
-  const pendingAsk = [...st.blocks].reverse().find((b): b is Extract<Block, { kind: 'ask' }> => b.kind === 'ask' && b.status === 'pending');
+
+  return { detail, sourceLoaded };
+}
+
+/** How much of the chat was already there when it was opened: that part does not animate in. */
+function useCalmSeq(threadId: string, running: boolean) {
+  const loaded = states.value[threadId];
+  const calm = useRef<{ id: string; seq: number | null }>({ id: threadId, seq: null });
+  if (calm.current.id !== threadId) {
+    calm.current = { id: threadId, seq: null };
+  }
+
+  if (calm.current.seq === null && loaded) {
+    calm.current.seq = loaded.status === 'running' && loaded.blocks.length <= 1 ? 0 : loaded.seq;
+  }
+
+  return running ? (calm.current.seq ?? 0) : Infinity;
+}
+
+export function SideChatPane({ parentId, threadId }: { parentId: string; threadId: string }) {
+  const { detail, sourceLoaded } = useSideChat(parentId, threadId);
+  const [draft, setDraft] = useState('');
+  const st = stateOf(threadId);
+  const { ref: scrollRef } = useStickToBottom<HTMLDivElement>(threadId, !!states.value[threadId]);
+  const calmSeq = useCalmSeq(threadId, st.status === 'running');
+  const source = detail?.source;
+  useEffect(() => {
+    void ensureLoaded(threadId);
+  }, [threadId]);
+  const pendingAsk = [...st.blocks].reverse().find((block): block is Extract<Block, { kind: 'ask' }> => block.kind === 'ask' && block.status === 'pending');
   const busy = st.status === 'running' || st.status === 'approval';
-  const thinking = shouldShowInitialThinking(st);
-  const writing = draftLabel(threadId);
   const submit = () => {
     const question = draft.trim();
     if (!question || busy) {
       return;
     }
 
-    const first = !st.blocks.some((b) => b.kind === 'user');
+    const first = !st.blocks.some((block) => block.kind === 'user');
     const message = first && source?.quote ? withQuotes(question, [{ text: source.quote, from: source.label }]) : question;
     setDraft('');
     void sendThreadMessage(threadId, message);
@@ -84,7 +94,7 @@ export function SideChatPane({ parentId, threadId }: { parentId: string; threadI
     return <div class="grid h-full place-items-center text-xs text-muted-foreground">{copy.sideChats.loading}</div>;
   }
 
-  if (!row) {
+  if (!detail?.thread) {
     return <div class="grid h-full place-items-center text-xs text-muted-foreground">{copy.sideChats.gone}</div>;
   }
 
@@ -97,57 +107,86 @@ export function SideChatPane({ parentId, threadId }: { parentId: string; threadI
         </div>
       )}
       <div ref={scrollRef} class="scroll-y min-h-0 flex-1">
-        {st.blocks.length === 0 && !thinking ? (
-          <div class="grid h-full place-items-center px-6 text-center">
-            <div class="text-sm text-muted-foreground">{copy.sideChats.ask}</div>
-          </div>
-        ) : (
-          <Calm.Provider value={calmSeq}>
-            <div class="flex flex-col gap-3 px-3 py-4">
-              {st.blocks.length > 0 && <Blocks st={st} status={st.status} threadId={threadId} />}
-              {(thinking || (st.status === 'running' && writing)) && (
-                <ThinkingRow
-                  label={st.compacting ? copy.chat.status.summarizing : (writing ?? copy.chat.status.working)}
-                  startedAt={writing && !thinking ? undefined : thinkingStartedAt(st)}
-                />
-              )}
-            </div>
-          </Calm.Provider>
-        )}
+        <SideChatLog threadId={threadId} st={st} calmSeq={calmSeq} />
       </div>
       {pendingAsk && (
         <div class="shrink-0 px-3">
           <AskPanel b={pendingAsk} threadId={threadId} />
         </div>
       )}
-      <div class="shrink-0 border-t p-2.5">
-        <div class="flex items-end gap-2 rounded-lg border bg-background p-2 transition-colors focus-within:border-foreground/25 dark:focus-within:border-highlight/20">
-          <textarea
-            rows={2}
-            value={draft}
-            placeholder={!sourceLoaded ? copy.sideChats.loading : busy ? copy.sideChats.working : copy.sideChats.followUp}
-            disabled={busy || !sourceLoaded}
-            class="max-h-36 min-h-10 flex-1 resize-none bg-transparent px-1 py-1 text-[13px] outline-none placeholder:text-muted-foreground disabled:opacity-60"
-            onInput={(e) => setDraft((e.target as HTMLTextAreaElement).value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
-                e.preventDefault();
-                submit();
-              }
-            }}
-          />
-          {busy ? (
-            <Button size="icon" variant="outline" title={copy.sideChats.stop} onClick={() => void stopThread(threadId)}>
-              <Square size={12} />
-            </Button>
-          ) : (
-            <Button size="icon" disabled={!sourceLoaded || !draft.trim()} title={copy.common.send} onClick={submit}>
-              <ArrowRight size={14} />
-            </Button>
-          )}
-        </div>
-        <div class="mt-1 px-1 text-[11px] text-muted-foreground">{copy.sideChats.keys}</div>
+      <SideChatComposer threadId={threadId} draft={draft} busy={busy} onInput={setDraft} onSubmit={submit} />
+    </div>
+  );
+}
+
+function SideChatLog({ threadId, st, calmSeq }: { threadId: string; st: TState; calmSeq: number }) {
+  const thinking = shouldShowInitialThinking(st);
+  const writing = draftLabel(threadId);
+  if (st.blocks.length === 0 && !thinking) {
+    return (
+      <div class="grid h-full place-items-center px-6 text-center">
+        <div class="text-sm text-muted-foreground">{copy.sideChats.ask}</div>
       </div>
+    );
+  }
+
+  return (
+    <Calm.Provider value={calmSeq}>
+      <div class="flex flex-col gap-3 px-3 py-4">
+        {st.blocks.length > 0 && <Blocks st={st} status={st.status} threadId={threadId} />}
+        {(thinking || (st.status === 'running' && writing)) && (
+          <ThinkingRow
+            label={st.compacting ? copy.chat.status.summarizing : (writing ?? copy.chat.status.working)}
+            startedAt={writing && !thinking ? undefined : thinkingStartedAt(st)}
+          />
+        )}
+      </div>
+    </Calm.Provider>
+  );
+}
+
+/** The follow-up box. It is shown only once the chat's source has loaded. */
+function SideChatComposer({
+  threadId,
+  draft,
+  busy,
+  onInput,
+  onSubmit
+}: {
+  threadId: string;
+  draft: string;
+  busy: boolean;
+  onInput: (text: string) => void;
+  onSubmit: () => void;
+}) {
+  return (
+    <div class="shrink-0 border-t p-2.5">
+      <div class="flex items-end gap-2 rounded-lg border bg-background p-2 transition-colors focus-within:border-foreground/25 dark:focus-within:border-highlight/20">
+        <textarea
+          rows={2}
+          value={draft}
+          placeholder={busy ? copy.sideChats.working : copy.sideChats.followUp}
+          disabled={busy}
+          class="max-h-36 min-h-10 flex-1 resize-none bg-transparent px-1 py-1 text-[13px] outline-none placeholder:text-muted-foreground disabled:opacity-60"
+          onInput={(e) => onInput((e.target as HTMLTextAreaElement).value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+              e.preventDefault();
+              onSubmit();
+            }
+          }}
+        />
+        {busy ? (
+          <Button size="icon" variant="outline" title={copy.sideChats.stop} onClick={() => void stopThread(threadId)}>
+            <Square size={12} />
+          </Button>
+        ) : (
+          <Button size="icon" disabled={!draft.trim()} title={copy.common.send} onClick={onSubmit}>
+            <ArrowRight size={14} />
+          </Button>
+        )}
+      </div>
+      <div class="mt-1 px-1 text-[11px] text-muted-foreground">{copy.sideChats.keys}</div>
     </div>
   );
 }

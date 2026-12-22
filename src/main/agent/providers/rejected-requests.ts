@@ -11,27 +11,28 @@ export const KEEP_REJECTED = 5;
  */
 export function createRejectedRequestFetch(dir: string, baseFetch: typeof fetch = fetch): typeof fetch {
   return async (input, init) => {
-    const res = await baseFetch(input, init);
-    if (res.status === 400 && typeof init?.body === 'string') {
+    const response = await baseFetch(input, init);
+    if (response.status === 400 && typeof init?.body === 'string') {
       try {
-        await save(dir, String(input instanceof Request ? input.url : input), init.body, res.clone());
+        await save(dir, String(input instanceof Request ? input.url : input), init.body, response.clone());
       } catch {
         /* diagnostics must never break a model request */
       }
     }
 
-    return res;
+    return response;
   };
 }
 
-async function save(dir: string, url: string, body: string, res: Response) {
+async function save(dir: string, url: string, body: string, response: Response) {
   await mkdir(dir, { recursive: true, mode: 0o700 });
   const at = new Date().toISOString();
   const name = at.replace(/[:.]/g, '-');
-  const info = { at, url: url.split('?')[0], status: res.status, response: await res.text() };
+  const record = { at, url: url.split('?')[0], status: response.status, response: await response.text() };
   await writeFile(join(dir, `${name}.request.json`), body, { mode: 0o600 });
-  await writeFile(join(dir, `${name}.response.json`), JSON.stringify(info, null, 2), { mode: 0o600 });
-  const requests = (await readdir(dir)).filter((f) => f.endsWith('.request.json')).sort();
+  await writeFile(join(dir, `${name}.response.json`), JSON.stringify(record, null, 2), { mode: 0o600 });
+  const names = await readdir(dir);
+  const requests = names.filter((name) => name.endsWith('.request.json')).sort();
   for (const old of requests.slice(0, -KEEP_REJECTED)) {
     await rm(join(dir, old), { force: true });
     await rm(join(dir, old.replace(/request\.json$/, 'response.json')), { force: true });

@@ -28,7 +28,7 @@ export function ArtifactsSection() {
   }
 
   const rename = async (docId: number, title: string) => {
-    const old = list.find((d) => d.id === docId);
+    const old = list.find((doc) => doc.id === docId);
     setRenaming(null);
     if (!old || title.trim() === old.title) {
       return;
@@ -36,7 +36,7 @@ export function ArtifactsSection() {
 
     try {
       const next = await api.artifacts.rename(id, docId, title);
-      markSeen(docList.value.map((d) => (d.id === docId ? { ...d, title: next.title } : d)));
+      markSeen(docList.value.map((doc) => (doc.id === docId ? { ...doc, title: next.title } : doc)));
       setError('');
     } catch (e) {
       setError(errorMessage(e));
@@ -47,9 +47,9 @@ export function ArtifactsSection() {
     setConfirming(null);
     try {
       await api.artifacts.delete(id, docId);
-      const rest = docList.value.filter((d) => d.id !== docId);
+      const rest = docList.value.filter((doc) => doc.id !== docId);
       markSeen(rest);
-      pruneTabs(id, new Set(rest.map((d) => d.id))); // closes its tab
+      pruneTabs(id, new Set(rest.map((doc) => doc.id))); // closes its tab
       setError('');
     } catch (e) {
       setError(errorMessage(e));
@@ -62,8 +62,8 @@ export function ArtifactsSection() {
       {error && <div class="px-2 pb-1 text-xs text-destructive">{error}</div>}
       <Modal
         open={confirming !== null}
-        onOpenChange={(o) => !o && setConfirming(null)}
-        title={copy.pane.artifacts.deleteNamed((asked.current = list.find((d) => d.id === confirming)?.title ?? asked.current))}
+        onOpenChange={(isOpen) => !isOpen && setConfirming(null)}
+        title={copy.pane.artifacts.deleteNamed((asked.current = list.find((doc) => doc.id === confirming)?.title ?? asked.current))}
         description={copy.pane.artifacts.deleteFile}
       >
         <div class="flex justify-end gap-2">
@@ -75,27 +75,27 @@ export function ArtifactsSection() {
           </Button>
         </div>
       </Modal>
-      {list.map((d) => {
-        const tab = { kind: d.kind, id: d.id } as Tab;
+      {list.map((doc) => {
+        const tab = { kind: doc.kind, id: doc.id } as Tab;
         const Icon = tabMeta(tab).icon;
-        if (renaming === d.id) {
+        if (renaming === doc.id) {
           return (
             <RenameRow
-              key={d.id}
-              title={d.title}
+              key={doc.id}
+              title={doc.title}
               icon={<Icon size={14} class="shrink-0 text-muted-foreground" />}
-              onDone={(t) => void rename(d.id, t)}
+              onDone={(title) => void rename(doc.id, title)}
               onCancel={() => setRenaming(null)}
             />
           );
         }
 
         return (
-          <div key={d.id} class="group flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-accent">
+          <div key={doc.id} class="group flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-accent">
             <button class="flex min-w-0 flex-1 items-center gap-2 text-left" title={copy.common.open} onClick={() => openTab(id, tab)}>
               <Icon size={14} class="shrink-0 text-muted-foreground" />
-              <span class="min-w-0 flex-1 truncate">{d.title}</span>
-              <span class="shrink-0 text-[11px] text-muted-foreground">{when(d.updatedAt)}</span>
+              <span class="min-w-0 flex-1 truncate">{doc.title}</span>
+              <span class="shrink-0 text-[11px] text-muted-foreground">{when(doc.updatedAt)}</span>
             </button>
             <Menu>
               <MenuTrigger asChild>
@@ -109,11 +109,11 @@ export function ArtifactsSection() {
                 </Button>
               </MenuTrigger>
               <MenuContent align="end" class="w-40 min-w-0">
-                <MenuItem onSelect={() => setRenaming(d.id)}>
+                <MenuItem onSelect={() => setRenaming(doc.id)}>
                   <Pencil size={13} />
                   <span>{copy.common.rename}</span>
                 </MenuItem>
-                <MenuItem onSelect={() => setConfirming(d.id)}>
+                <MenuItem onSelect={() => setConfirming(doc.id)}>
                   <Trash2 size={13} />
                   <span>{copy.common.deleteAction}</span>
                 </MenuItem>

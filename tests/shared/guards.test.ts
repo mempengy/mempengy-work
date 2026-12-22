@@ -14,8 +14,8 @@ test('errorMessage reads Errors, message-like objects and anything else', () => 
 
 test('isRecord accepts plain objects only; str accepts strings only', () => {
   assert.ok(isRecord({}));
-  for (const v of [null, undefined, [], 'x', 3]) {
-    assert.ok(!isRecord(v));
+  for (const value of [null, undefined, [], 'x', 3]) {
+    assert.ok(!isRecord(value));
   }
 
   assert.equal(str('a'), 'a');
@@ -23,8 +23,8 @@ test('isRecord accepts plain objects only; str accepts strings only', () => {
 });
 
 test('resolveSource treats anything that is not a known shape as unsupported, without throwing', () => {
-  for (const v of [null, undefined, 7, [], {}, { source: 'github' }, { source: 'github', repo: 'not a repo' }, 'elsewhere']) {
-    assert.equal(resolveSource(v).kind, 'unsupported');
+  for (const value of [null, undefined, 7, [], {}, { source: 'github' }, { source: 'github', repo: 'not a repo' }, 'elsewhere']) {
+    assert.equal(resolveSource(value).kind, 'unsupported');
   }
 
   assert.deepEqual(resolveSource({ source: 'github', repo: 'a/b', ref: 'main', sha: 'zz' }), { kind: 'github', repo: 'a/b', ref: 'main', sha: undefined });

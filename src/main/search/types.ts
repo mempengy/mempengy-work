@@ -57,6 +57,6 @@ export interface FilesResult {
  */
 export interface SearchBackend {
   readonly name: string;
-  text(root: string, q: TextQuery): Promise<SearchResult>;
-  files(root: string, q: FilesQuery): Promise<FilesResult>;
+  text(root: string, query: TextQuery): Promise<SearchResult>;
+  files(root: string, query: FilesQuery): Promise<FilesResult>;
 }

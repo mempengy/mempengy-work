@@ -16,7 +16,7 @@ export function shapeShellOutput(raw: string, maxChars: number): { text: string;
         return line;
       }
 
-      const parts = line.split('\r').filter((p) => p.length > 0);
+      const parts = line.split('\r').filter((part) => part.length > 0);
 
       return parts.length ? parts[parts.length - 1] : '';
     })
@@ -33,6 +33,13 @@ export function shapeShellOutput(raw: string, maxChars: number): { text: string;
   return { text, truncated: true };
 }
 
+const NETWORK_SIGNS = ['could not resolve host', 'getaddrinfo', 'enotfound', 'eai_again', 'network is unreachable', 'failed to connect', 'econnrefused'];
+
+const isNetworkDenial = (lower: string): boolean =>
+  NETWORK_SIGNS.some((sign) => lower.includes(sign)) ||
+  (lower.includes('socket') && lower.includes('not permitted')) ||
+  (lower.includes('connect') && lower.includes('operation not permitted'));
+
 /** Detect common sandbox-denial signatures so the agent gets an actionable hint. */
 export function detectBlockedHint(output: string, exitCode: number | null, policy: SandboxPolicy): BlockedHint | undefined {
   if (exitCode === 0) {
@@ -40,18 +47,7 @@ export function detectBlockedHint(output: string, exitCode: number | null, polic
   }
 
   const lower = output.toLowerCase();
-  if (
-    !policy.network &&
-    (lower.includes('could not resolve host') ||
-      lower.includes('getaddrinfo') ||
-      lower.includes('enotfound') ||
-      lower.includes('eai_again') ||
-      lower.includes('network is unreachable') ||
-      lower.includes('failed to connect') ||
-      lower.includes('econnrefused') ||
-      (lower.includes('socket') && lower.includes('not permitted')) ||
-      (lower.includes('connect') && lower.includes('operation not permitted')))
-  ) {
+  if (!policy.network && isNetworkDenial(lower)) {
     return 'network';
   }
 
@@ -59,11 +55,7 @@ export function detectBlockedHint(output: string, exitCode: number | null, polic
     return 'filesystem';
   }
 
-  if (lower.includes('sandbox-exec:')) {
-    return 'sandbox';
-  }
-
-  return undefined;
+  return lower.includes('sandbox-exec:') ? 'sandbox' : undefined;
 }
 
 export function killProcessGroup(pid: number | undefined, fallback: (sig: NodeJS.Signals) => boolean, sig: NodeJS.Signals) {
@@ -126,7 +118,7 @@ export function spawnShellHandle({ file, args, req, sandboxed, policy, onCleanup
   };
 
   proc.stdout?.on('data', remember);
-  proc.stdout?.on('data', (c: Buffer) => stdoutCbs.forEach((cb) => cb(c)));
+  proc.stdout?.on('data', (chunk: Buffer) => stdoutCbs.forEach((cb) => cb(chunk)));
   proc.stderr?.on('data', remember);
   proc.stdin?.on('error', () => {}); // the process ended while we were writing
   proc.on('error', (err) => {
@@ -142,10 +134,10 @@ export function spawnShellHandle({ file, args, req, sandboxed, policy, onCleanup
     sandboxed,
     onOutput: (cb) => outputCbs.push(cb),
     onStdout: (cb) => stdoutCbs.push(cb),
-    write: (data) => void proc.stdin?.write(data),
+    write: (input) => void proc.stdin?.write(input),
     onError: (cb) => errorCbs.push(cb),
     onClose: (cb) => closeCbs.push(cb),
-    kill: (sig: NodeJS.Signals = 'SIGTERM') => killProcessGroup(proc.pid, (s) => proc.kill(s), sig)
+    kill: (sig: NodeJS.Signals = 'SIGTERM') => killProcessGroup(proc.pid, (signal) => proc.kill(signal), sig)
   };
 }
 
@@ -166,8 +158,8 @@ export function executeShellCommand({ file, args, req, sandboxed, policy, onClea
     });
     const timer = setTimeout(() => {
       timedOut = true;
-      killProcessGroup(proc.pid, (s) => proc.kill(s), 'SIGTERM');
-      setTimeout(() => killProcessGroup(proc.pid, (s) => proc.kill(s), 'SIGKILL'), 3000).unref();
+      killProcessGroup(proc.pid, (signal) => proc.kill(signal), 'SIGTERM');
+      setTimeout(() => killProcessGroup(proc.pid, (signal) => proc.kill(signal), 'SIGKILL'), 3000).unref();
     }, timeoutSec * 1000);
 
     const done = (result: ExecResult) => {
@@ -201,8 +193,8 @@ export function executeShellCommand({ file, args, req, sandboxed, policy, onClea
         parts.push(
           stderr
             .split('\n')
-            .filter((l, i, arr) => l || i < arr.length - 1)
-            .map((l) => `[stderr] ${l}`)
+            .filter((line, i, lines) => line || i < lines.length - 1)
+            .map((line) => `[stderr] ${line}`)
             .join('\n')
         );
       }

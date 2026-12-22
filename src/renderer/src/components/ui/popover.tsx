@@ -1,10 +1,10 @@
-import * as P from '@radix-ui/react-popover';
+import * as RadixPopover from '@radix-ui/react-popover';
 import type { ComponentChildren } from 'preact';
 import { cn } from '@/lib/utils';
 import { UNMOUNT_ON_CLOSE } from './motion';
 
-export const Popover = P.Root;
-export const PopoverTrigger = P.Trigger;
+export const Popover = RadixPopover.Root;
+export const PopoverTrigger = RadixPopover.Trigger;
 
 export function PopoverContent({
   children,
@@ -24,8 +24,8 @@ export function PopoverContent({
   collisionPadding?: number;
 }) {
   return (
-    <P.Portal forceMount>
-      <P.Content
+    <RadixPopover.Portal forceMount>
+      <RadixPopover.Content
         forceMount={UNMOUNT_ON_CLOSE}
         align={align}
         side={side}
@@ -39,7 +39,7 @@ export function PopoverContent({
         )}
       >
         {children}
-      </P.Content>
-    </P.Portal>
+      </RadixPopover.Content>
+    </RadixPopover.Portal>
   );
 }

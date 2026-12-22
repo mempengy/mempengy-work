@@ -18,28 +18,28 @@ test("lines the huddle sends to the facilitator are not the user's messages", ()
 
 test("the moderator trace holds its whole mind around a huddle, without the band's own lines", async () => {
   const { moderatorBlocks } = await import('../../../src/shared/huddle/lines');
-  const b = (kind: string, extra = {}) => ({ id: 1, kind, ...extra }) as never;
-  const kinds = (xs: unknown[]) => xs.map((x) => (x as { kind: string }).kind);
-  const user = (text: string) => b('user', { text });
+  const block = (kind: string, extra = {}) => ({ id: 1, kind, ...extra }) as never;
+  const kinds = (xs: unknown[]) => xs.map((entry) => (entry as { kind: string }).kind);
+  const user = (text: string) => block('user', { text });
   const blocks = [
     user('earlier chat'),
-    b('text'),
+    block('text'),
     user('Huddle on pricing'),
-    b('thought'),
-    b('tool'),
-    b('huddle_marker', { at: 'start' }),
-    b('thought'),
-    b('tool'),
-    b('text'),
-    b('huddle_post'),
+    block('thought'),
+    block('tool'),
+    block('huddle_marker', { at: 'start' }),
+    block('thought'),
+    block('tool'),
+    block('text'),
+    block('huddle_post'),
     user('[Huddle] Critic posted:\nx'),
-    b('thought'),
-    b('huddle_marker', { at: 'end' }),
+    block('thought'),
+    block('huddle_marker', { at: 'end' }),
     user('[Huddle] The Huddle session has ended.'),
-    b('tool'),
-    b('text'),
+    block('tool'),
+    block('text'),
     user('thanks'),
-    b('text')
+    block('text')
   ];
   assert.deepEqual(kinds(moderatorBlocks(blocks)), ['user', 'thought', 'tool', 'thought', 'tool', 'text', 'user', 'thought', 'user', 'tool', 'text']);
 });

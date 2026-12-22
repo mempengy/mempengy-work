@@ -13,7 +13,15 @@ import { cn } from '@/lib/utils';
 import { personaName } from '../state';
 import { copy } from '../../../themes/active';
 
-export function WorkspaceDialog({ open, onOpenChange, workspace }: { open: boolean; onOpenChange: (o: boolean) => void; workspace: WorkspaceInfo | null }) {
+export function WorkspaceDialog({
+  open,
+  onOpenChange,
+  workspace
+}: {
+  open: boolean;
+  onOpenChange: (isOpen: boolean) => void;
+  workspace: WorkspaceInfo | null;
+}) {
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -75,7 +83,7 @@ export function ProjectDialog({
   project
 }: {
   open: boolean;
-  onOpenChange: (o: boolean) => void;
+  onOpenChange: (isOpen: boolean) => void;
   workspaceId: string;
   project: ProjectInfo | null;
 }) {
@@ -117,13 +125,13 @@ export function ProjectDialog({
       return;
     }
 
-    const clash = folders.find((f, i) => i !== at && (f === picked || f.startsWith(`${picked}/`) || picked.startsWith(`${f}/`)));
+    const clash = folders.find((folder, i) => i !== at && (folder === picked || folder.startsWith(`${picked}/`) || picked.startsWith(`${folder}/`)));
     if (clash) {
       return setFolderError(clash === picked ? copy.dialogs.project.folderTaken : copy.dialogs.project.overlap(baseName(picked), baseName(clash)));
     }
 
     setFolderError('');
-    setFolders(at < folders.length ? folders.map((f, i) => (i === at ? picked : f)) : [...folders, picked]);
+    setFolders(at < folders.length ? folders.map((folder, i) => (i === at ? picked : folder)) : [...folders, picked]);
     if (!name.trim()) {
       setName(baseName(picked) ?? '');
     }
@@ -171,9 +179,9 @@ export function ProjectDialog({
           <div>
             <Label class="mb-1.5">{copy.dialogs.project.workspace}</Label>
             <Select value={wsId} onChange={(e) => setWsId((e.target as HTMLSelectElement).value)}>
-              {workspaces.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.name}
+              {workspaces.map((workspace) => (
+                <option key={workspace.id} value={workspace.id}>
+                  {workspace.name}
                 </option>
               ))}
             </Select>
@@ -187,28 +195,28 @@ export function ProjectDialog({
           )}
           {folders.length > 0 && (
             <ul class="mb-2 divide-y rounded-md border bg-muted/40">
-              {folders.map((f, i) => (
-                <li key={f} class="flex items-center gap-2 py-1 pl-3 pr-1.5 text-[13px]">
+              {folders.map((folder, i) => (
+                <li key={folder} class="flex items-center gap-2 py-1 pl-3 pr-1.5 text-[13px]">
                   <FolderOpen size={14} class="shrink-0 text-muted-foreground" />
-                  <div class="min-w-0 flex-1" title={f}>
+                  <div class="min-w-0 flex-1" title={folder}>
                     <div class="flex items-center gap-2">
-                      <span class="truncate font-medium">{baseName(f)}</span>
+                      <span class="truncate font-medium">{baseName(folder)}</span>
                       {i === 0 && folders.length > 1 && (
                         <span class="rounded-full border px-1.5 text-[10px] text-muted-foreground">{copy.dialogs.project.main}</span>
                       )}
                     </div>
-                    <div class={cn('truncate text-xs', missing.includes(f) ? 'text-warning' : 'text-muted-foreground')}>
-                      {missing.includes(f) ? copy.dialogs.project.missingFolder(f) : f}
+                    <div class={cn('truncate text-xs', missing.includes(folder) ? 'text-warning' : 'text-muted-foreground')}>
+                      {missing.includes(folder) ? copy.dialogs.project.missingFolder(folder) : folder}
                     </div>
                   </div>
                   {i > 0 && (
-                    <Button type="button" variant="ghost" size="sm" onClick={() => setFolders([f, ...folders.filter((x) => x !== f)])}>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => setFolders([folder, ...folders.filter((other) => other !== folder)])}>
                       {copy.dialogs.project.setMain}
                     </Button>
                   )}
-                  {(folders.length === 1 || missing.includes(f)) && (
+                  {(folders.length === 1 || missing.includes(folder)) && (
                     <Button type="button" variant="ghost" size="sm" onClick={() => pick(i)}>
-                      {missing.includes(f) ? copy.dialogs.project.locate : copy.dialogs.project.change}
+                      {missing.includes(folder) ? copy.dialogs.project.locate : copy.dialogs.project.change}
                     </Button>
                   )}
                   {(!code || folders.length > 1) && (
@@ -216,9 +224,9 @@ export function ProjectDialog({
                       type="button"
                       variant="ghost"
                       size="icon"
-                      aria-label={copy.dialogs.project.removeNamed(baseName(f))}
+                      aria-label={copy.dialogs.project.removeNamed(baseName(folder))}
                       title={copy.dialogs.project.remove}
-                      onClick={() => setFolders(folders.filter((x) => x !== f))}
+                      onClick={() => setFolders(folders.filter((other) => other !== folder))}
                     >
                       <X size={14} />
                     </Button>
@@ -242,14 +250,14 @@ export function ProjectDialog({
           <div>
             <Label class="mb-1.5">{copy.dialogs.project.allowedCommands}</Label>
             <div class="flex flex-wrap gap-1.5">
-              {allowed.map((c) => (
-                <span key={c} class="inline-flex items-center gap-1 rounded-md border bg-muted/40 py-0.5 pl-2 pr-1 font-mono text-xs">
-                  {c}
+              {allowed.map((command) => (
+                <span key={command} class="inline-flex items-center gap-1 rounded-md border bg-muted/40 py-0.5 pl-2 pr-1 font-mono text-xs">
+                  {command}
                   <button
                     type="button"
-                    aria-label={copy.dialogs.project.stopAllowing(c)}
+                    aria-label={copy.dialogs.project.stopAllowing(command)}
                     class="rounded p-0.5 text-muted-foreground hover:text-foreground"
-                    onClick={() => setAllowed(allowed.filter((x) => x !== c))}
+                    onClick={() => setAllowed(allowed.filter((other) => other !== command))}
                   >
                     <X size={11} />
                   </button>

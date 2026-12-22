@@ -6,7 +6,7 @@ import { withChatNetwork } from './shell-tools';
 import { safe, threadOf } from './tool-helpers';
 import { writableFoldersOf } from '../roots';
 
-const ago = (t: number) => `${Math.max(0, Math.round((Date.now() - t) / 1000))}s`;
+const ago = (time: number) => `${Math.max(0, Math.round((Date.now() - time) / 1000))}s`;
 const line = (j: { id: string; name: string; status: string; exitCode: number | null; startedAt: number; endedAt: number | null }) =>
   `${j.id} "${j.name}" ${j.status}${j.exitCode !== null ? ` (exit ${j.exitCode})` : ''}, ${ago(j.startedAt)}${j.endedAt ? ` run` : ' so far'}`;
 
@@ -17,7 +17,7 @@ export const MAX_WAIT_SEC = 50;
 export async function waitUntil(done: () => boolean, seconds: number | undefined, signal?: AbortSignal, step = 250): Promise<void> {
   const end = Date.now() + Math.min(Math.max(seconds ?? 0, 0), MAX_WAIT_SEC) * 1000;
   while (!done() && Date.now() < end && !signal?.aborted) {
-    await new Promise((r) => setTimeout(r, Math.min(step, Math.max(1, end - Date.now()))));
+    await new Promise((resolve) => setTimeout(resolve, Math.min(step, Math.max(1, end - Date.now()))));
   }
 }
 
@@ -27,112 +27,126 @@ export interface JobToolPolicy {
   getSandboxSettings?: () => SandboxSettings;
 }
 
+function startJobTool(jobs: JobManager, rootOf: (threadId: string) => string | null, policy: JobToolPolicy) {
+  return tool(
+    safe(async (input: { command: string; name?: string; network?: boolean; unsandboxed?: boolean }, cfg) => {
+      const threadId = threadOf(cfg);
+      const cwd = rootOf(threadId);
+      if (!cwd) {
+        throw new Error('This chat has no working folder.');
+      }
+
+      const sandbox = policy.getSandboxSettings?.() ?? DEFAULT_SANDBOX_SETTINGS;
+      const args = withChatNetwork(threadId, sandbox, input);
+      const j = jobs.start(threadId, cwd, args.command, args.name, {
+        sandbox,
+        call: { network: args.network, unsandboxed: args.unsandboxed, folders: writableFoldersOf(cfg) }
+      });
+
+      return `Started job ${j.id}. It keeps running while you work; read it with bash_output and check it with bash_status.`;
+    }),
+    {
+      name: 'bash_start',
+      description:
+        'Start a shell command in the background and return at once with a job id. Use it for anything that takes more than about a minute or never ends (builds, test suites, dev servers, watchers). Runs in the workspace sandbox with network access disabled by default. Set network: true or unsandboxed: true only when needed (the user may be asked to approve it). The user sees it under Background tasks. For quick commands use bash instead.',
+      schema: z.object({
+        command: z.string().describe('The shell command'),
+        name: z.string().optional().describe('A short label for the user, such as "Build" or "Dev server"'),
+        network: z
+          .boolean()
+          .optional()
+          .describe('Request network access for this background job (default false). The user may be asked to approve it when network is disabled.'),
+        unsandboxed: z
+          .boolean()
+          .optional()
+          .describe(
+            'Request running outside the sandbox for this background job (default false). The user may be asked to approve it when the sandbox is enabled.'
+          )
+      })
+    }
+  );
+}
+
+function jobStatusTool(jobs: JobManager) {
+  return tool(
+    safe(async ({ job_id, wait_seconds }, cfg) => {
+      const threadId = threadOf(cfg);
+      if (job_id) {
+        const j = jobs.get(job_id);
+        if (!j || j.threadId !== threadId) {
+          throw new Error('No such job in this chat.');
+        }
+
+        await waitUntil(() => j.status !== 'running', wait_seconds, cfg?.signal);
+
+        return line(j);
+      }
+
+      const listed = jobs.list(threadId);
+
+      return listed.length ? listed.map(line).join('\n') : 'No background jobs in this chat.';
+    }),
+    {
+      name: 'bash_status',
+      description: `Status of one background job, or of all this chat's jobs when job_id is left out. With job_id and wait_seconds (up to ${MAX_WAIT_SEC}) it waits for the job to finish and returns early when it does; use that instead of sleeping in bash.`,
+      schema: z.object({ job_id: z.string().optional(), wait_seconds: waitArg.describe('Wait up to this long for the job to finish.') })
+    }
+  );
+}
+
+function jobOutputTool(jobs: JobManager) {
+  return tool(
+    safe(async ({ job_id, from, wait_seconds }, cfg) => {
+      const j = jobs.get(job_id);
+      if (!j || j.threadId !== threadOf(cfg)) {
+        throw new Error('No such job in this chat.');
+      }
+
+      // Nothing new yet: wait for output or for the job to end.
+      await waitUntil(() => j.status !== 'running' || jobs.output(job_id, from ?? 0).text.length > 0, wait_seconds, cfg?.signal);
+      const output = jobs.output(job_id, from ?? 0);
+      const text = output.text.length > 20_000 ? `...${output.text.slice(-20_000)}` : output.text;
+
+      return `${output.skipped ? `[${output.skipped} earlier bytes were dropped]\n` : ''}${text || '(no new output)'}\n[status: ${j.status}${j.exitCode !== null ? `, exit ${j.exitCode}` : ''}; next offset ${output.next}]`;
+    }),
+    {
+      name: 'bash_output',
+      description: `Read output of a background job from a byte offset. Pass the "next offset" from the last read to get only new output. With wait_seconds (up to ${
+        MAX_WAIT_SEC
+      }) and nothing new yet, it waits for new output or for the job to end.`,
+      schema: z.object({
+        job_id: z.string(),
+        from: z.number().optional().describe('Byte offset, default 0'),
+        wait_seconds: waitArg.describe('Wait up to this long for new output.')
+      })
+    }
+  );
+}
+
+function killJobTool(jobs: JobManager) {
+  return tool(
+    safe(async ({ job_id }, cfg) => {
+      const j = jobs.get(job_id);
+      if (!j || j.threadId !== threadOf(cfg)) {
+        throw new Error('No such job in this chat.');
+      }
+
+      jobs.kill(job_id);
+
+      return `Stopping job ${job_id}.`;
+    }),
+    {
+      name: 'bash_kill',
+      description: 'Stop a background job and its child processes.',
+      schema: z.object({ job_id: z.string() })
+    }
+  );
+}
+
 /**
  * Long commands that outlive one tool call: a build, a dev server, a test run. The command runs in the chat's folder
  * inside the configured sandbox. Output is read in pieces, by offset, so a chatty job never floods the conversation.
  */
 export function jobTools(jobs: JobManager, rootOf: (threadId: string) => string | null, policy: JobToolPolicy = {}) {
-  return [
-    tool(
-      safe(async (input: { command: string; name?: string; network?: boolean; unsandboxed?: boolean }, cfg) => {
-        const t = threadOf(cfg);
-        const cwd = rootOf(t);
-        if (!cwd) {
-          throw new Error('This chat has no working folder.');
-        }
-
-        const sandbox = policy.getSandboxSettings?.() ?? DEFAULT_SANDBOX_SETTINGS;
-        const a = withChatNetwork(t, sandbox, input);
-        const j = jobs.start(t, cwd, a.command, a.name, { sandbox, call: { network: a.network, unsandboxed: a.unsandboxed, folders: writableFoldersOf(cfg) } });
-
-        return `Started job ${j.id}. It keeps running while you work; read it with bash_output and check it with bash_status.`;
-      }),
-      {
-        name: 'bash_start',
-        description:
-          'Start a shell command in the background and return at once with a job id. Use it for anything that takes more than about a minute or never ends (builds, test suites, dev servers, watchers). Runs in the workspace sandbox with network access disabled by default. Set network: true or unsandboxed: true only when needed (the user may be asked to approve it). The user sees it under Background tasks. For quick commands use bash instead.',
-        schema: z.object({
-          command: z.string().describe('The shell command'),
-          name: z.string().optional().describe('A short label for the user, such as "Build" or "Dev server"'),
-          network: z
-            .boolean()
-            .optional()
-            .describe('Request network access for this background job (default false). The user may be asked to approve it when network is disabled.'),
-          unsandboxed: z
-            .boolean()
-            .optional()
-            .describe(
-              'Request running outside the sandbox for this background job (default false). The user may be asked to approve it when the sandbox is enabled.'
-            )
-        })
-      }
-    ),
-    tool(
-      safe(async ({ job_id, wait_seconds }, cfg) => {
-        const t = threadOf(cfg);
-        if (job_id) {
-          const j = jobs.get(job_id);
-          if (!j || j.threadId !== t) {
-            throw new Error('No such job in this chat.');
-          }
-
-          await waitUntil(() => j.status !== 'running', wait_seconds, cfg?.signal);
-
-          return line(j);
-        }
-
-        const l = jobs.list(t);
-
-        return l.length ? l.map(line).join('\n') : 'No background jobs in this chat.';
-      }),
-      {
-        name: 'bash_status',
-        description: `Status of one background job, or of all this chat's jobs when job_id is left out. With job_id and wait_seconds (up to ${MAX_WAIT_SEC}) it waits for the job to finish and returns early when it does; use that instead of sleeping in bash.`,
-        schema: z.object({ job_id: z.string().optional(), wait_seconds: waitArg.describe('Wait up to this long for the job to finish.') })
-      }
-    ),
-    tool(
-      safe(async ({ job_id, from, wait_seconds }, cfg) => {
-        const j = jobs.get(job_id);
-        if (!j || j.threadId !== threadOf(cfg)) {
-          throw new Error('No such job in this chat.');
-        }
-
-        // Nothing new yet: wait for output or for the job to end.
-        await waitUntil(() => j.status !== 'running' || jobs.output(job_id, from ?? 0).text.length > 0, wait_seconds, cfg?.signal);
-        const o = jobs.output(job_id, from ?? 0);
-        const text = o.text.length > 20_000 ? `...${o.text.slice(-20_000)}` : o.text;
-
-        return `${o.skipped ? `[${o.skipped} earlier bytes were dropped]\n` : ''}${text || '(no new output)'}\n[status: ${j.status}${j.exitCode !== null ? `, exit ${j.exitCode}` : ''}; next offset ${o.next}]`;
-      }),
-      {
-        name: 'bash_output',
-        description: `Read output of a background job from a byte offset. Pass the "next offset" from the last read to get only new output. With wait_seconds (up to ${
-          MAX_WAIT_SEC
-        }) and nothing new yet, it waits for new output or for the job to end.`,
-        schema: z.object({
-          job_id: z.string(),
-          from: z.number().optional().describe('Byte offset, default 0'),
-          wait_seconds: waitArg.describe('Wait up to this long for new output.')
-        })
-      }
-    ),
-    tool(
-      safe(async ({ job_id }, cfg) => {
-        const j = jobs.get(job_id);
-        if (!j || j.threadId !== threadOf(cfg)) {
-          throw new Error('No such job in this chat.');
-        }
-
-        jobs.kill(job_id);
-
-        return `Stopping job ${job_id}.`;
-      }),
-      {
-        name: 'bash_kill',
-        description: 'Stop a background job and its child processes.',
-        schema: z.object({ job_id: z.string() })
-      }
-    )
-  ];
+  return [startJobTool(jobs, rootOf, policy), jobStatusTool(jobs), jobOutputTool(jobs), killJobTool(jobs)];
 }

@@ -38,20 +38,20 @@ export function moderatorBlocks(blocks: Block[]): Block[] {
     seg = [];
   };
 
-  for (const b of blocks) {
-    if (b.kind === 'user' && !isHuddleLine(b.text)) {
+  for (const block of blocks) {
+    if (block.kind === 'user' && !isHuddleLine(block.text)) {
       flush();
       keep = inHuddle;
     }
 
-    if (b.kind === 'huddle_marker') {
-      inHuddle = b.at === 'start';
+    if (block.kind === 'huddle_marker') {
+      inHuddle = block.at === 'start';
       keep = true;
-    } else if (b.kind === 'user' && isHuddleLine(b.text)) {
+    } else if (block.kind === 'user' && isHuddleLine(block.text)) {
       keep = true;
-      seg.push(b);
-    } else if (b.kind !== 'huddle_post') {
-      seg.push(b);
+      seg.push(block);
+    } else if (block.kind !== 'huddle_post') {
+      seg.push(block);
     }
   }
 

@@ -10,7 +10,7 @@ export class OfficeLive {
 
   /** `send` returns false when there is no window to send to. */
   constructor(
-    private send: (r: OfficeLiveRequest) => boolean,
+    private send: (request: OfficeLiveRequest) => boolean,
     private timeoutMs = 5000
   ) {}
 
@@ -24,14 +24,14 @@ export class OfficeLive {
     this.waiting.get(rid)?.(value);
   }
 
-  private ask<T>(request: DistributiveOmit<OfficeLiveRequest, 'rid'>): Promise<T | null> {
+  private ask<Answer>(request: DistributiveOmit<OfficeLiveRequest, 'rid'>): Promise<Answer | null> {
     const rid = ++this.last;
 
     return new Promise((resolve) => {
       const done = (value: unknown) => {
         clearTimeout(timer);
         this.waiting.delete(rid);
-        resolve((value as T) ?? null);
+        resolve((value as Answer) ?? null);
       };
 
       const timer = setTimeout(done, this.timeoutMs, null);
@@ -43,4 +43,4 @@ export class OfficeLive {
   }
 }
 
-type DistributiveOmit<T, K extends string> = T extends unknown ? Omit<T, K> : never;
+type DistributiveOmit<Union, Keys extends string> = Union extends unknown ? Omit<Union, Keys> : never;

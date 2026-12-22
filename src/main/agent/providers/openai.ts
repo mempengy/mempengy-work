@@ -13,9 +13,9 @@ export function parseOpenAIRateHeaders(headers: Headers, now = Date.now()): Usag
     { id: 'requests', label: copy.system.usage.requestsPerMinute, unit: 'requests', suffix: 'requests' }
   ];
   const windows: UsageWindow[] = [];
-  for (const s of specs) {
-    const limitRaw = headers.get(`x-ratelimit-limit-${s.suffix}`);
-    const remRaw = headers.get(`x-ratelimit-remaining-${s.suffix}`);
+  for (const spec of specs) {
+    const limitRaw = headers.get(`x-ratelimit-limit-${spec.suffix}`);
+    const remRaw = headers.get(`x-ratelimit-remaining-${spec.suffix}`);
     if (limitRaw == null || remRaw == null) {
       continue;
     }
@@ -27,12 +27,12 @@ export function parseOpenAIRateHeaders(headers: Headers, now = Date.now()): Usag
     }
 
     const used = Math.max(0, limit - remaining);
-    const resetsAt = parseResetTime(headers.get(`x-ratelimit-reset-${s.suffix}`), now);
+    const resetsAt = parseResetTime(headers.get(`x-ratelimit-reset-${spec.suffix}`), now);
     windows.push({
-      id: s.id,
-      label: s.label,
+      id: spec.id,
+      label: spec.label,
       period: 'minute',
-      unit: s.unit,
+      unit: spec.unit,
       usedPercent: clampPercent((used / limit) * 100),
       used,
       limit,
@@ -56,7 +56,7 @@ export class OpenAIProvider implements ModelProvider {
 
   private lastUsage: ProviderUsage | null = null;
 
-  private captureHeaders(headers: Headers, onUsage?: (u: ProviderUsage) => void) {
+  private captureHeaders(headers: Headers, onUsage?: (usage: ProviderUsage) => void) {
     const windows = parseOpenAIRateHeaders(headers);
     if (!windows.length) {
       return;
@@ -67,10 +67,11 @@ export class OpenAIProvider implements ModelProvider {
   }
 
   async listModels(ctx: ProviderRequestContext): Promise<ProviderModelEntry[]> {
-    const tracked = createHeaderCapturingFetch(ctx.fetch ?? fetch, (h) => this.captureHeaders(h, ctx.onUsage));
+    const tracked = createHeaderCapturingFetch(ctx.fetch ?? fetch, (headers) => this.captureHeaders(headers, ctx.onUsage));
     const json = await fetchJson('https://api.openai.com/v1/models', { authorization: `Bearer ${ctx.apiKey}` }, tracked);
+    // oxlint-disable-next-line id-denylist -- `data` is a property name fixed by the API, schema or caller
     const entries: ProviderModelEntry[] = ((json as { data?: { id?: unknown }[] }).data ?? [])
-      .map((m) => ({ id: String(m.id ?? '') }))
+      .map((model) => ({ id: String(model.id ?? '') }))
       .filter((e: ProviderModelEntry) => e.id && !NOT_CHAT.test(e.id));
 
     return dedupeModels(entries);
@@ -81,7 +82,7 @@ export class OpenAIProvider implements ModelProvider {
       throw new Error(copy.system.providers.noKey(this.meta.id));
     }
 
-    const tracked = createHeaderCapturingFetch(ctx.fetch ?? fetch, (h) => this.captureHeaders(h, ctx.onUsage));
+    const tracked = createHeaderCapturingFetch(ctx.fetch ?? fetch, (headers) => this.captureHeaders(headers, ctx.onUsage));
 
     return (await initChatModel(modelId, {
       modelProvider: 'openai',

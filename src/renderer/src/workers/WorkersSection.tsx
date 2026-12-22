@@ -36,7 +36,8 @@ export function useWorkers(threadId: string | null): WorkerInfo[] {
         return;
       }
 
-      const next = (await api.workers.list(threadId).catch(() => [] as WorkerInfo[])).filter((w) => w.status !== 'merged' && w.status !== 'discarded');
+      const listed = await api.workers.list(threadId).catch(() => [] as WorkerInfo[]);
+      const next = listed.filter((worker) => worker.status !== 'merged' && worker.status !== 'discarded');
       if (dead) {
         return;
       }
@@ -49,7 +50,7 @@ export function useWorkers(threadId: string | null): WorkerInfo[] {
       }
 
       // Keep watching while one is working: its status changes without anything here being touched.
-      if (next.some((w) => w.status === 'running')) {
+      if (next.some((worker) => worker.status === 'running')) {
         timer = setTimeout(load, 3000);
       }
     };
@@ -69,7 +70,7 @@ export function useWorkers(threadId: string | null): WorkerInfo[] {
 
 /** In the header: a worker is waiting for the user, so it is not left stuck unnoticed. Clicking opens that worker's chat. */
 export function WorkersWaiting({ threadId }: { threadId: string }) {
-  const waiting = useWorkers(threadId).filter((w) => w.waiting);
+  const waiting = useWorkers(threadId).filter((worker) => worker.waiting);
   if (!waiting.length) {
     return null;
   }
@@ -89,6 +90,18 @@ export function WorkersWaiting({ threadId }: { threadId: string }) {
   );
 }
 
+function WorkerIcon({ worker }: { worker: WorkerInfo }) {
+  if (worker.waiting) {
+    return <ShieldAlert size={12} class="shrink-0 text-warning" />;
+  }
+
+  return worker.status === 'running' ? (
+    <Loader2 size={12} class="shrink-0 animate-spin text-primary" />
+  ) : (
+    <GitBranch size={12} class="shrink-0 text-muted-foreground" />
+  );
+}
+
 /** The background workers a code chat started: each is a chat of its own, in its own git worktree. Shown only when there are some. */
 export function WorkersSection() {
   const shown = useWorkers(activeId.value);
@@ -99,23 +112,17 @@ export function WorkersSection() {
   return (
     <div class="mb-3">
       <div class="px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{copy.pane.workers.title}</div>
-      {shown.map((w) => (
+      {shown.map((worker) => (
         <button
-          key={w.threadId}
+          key={worker.threadId}
           class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent"
-          title={w.summary || w.branch}
-          onClick={() => void selectThread(w.threadId)}
+          title={worker.summary || worker.branch}
+          onClick={() => void selectThread(worker.threadId)}
         >
-          {w.waiting ? (
-            <ShieldAlert size={12} class="shrink-0 text-warning" />
-          ) : w.status === 'running' ? (
-            <Loader2 size={12} class="shrink-0 animate-spin text-primary" />
-          ) : (
-            <GitBranch size={12} class="shrink-0 text-muted-foreground" />
-          )}
-          <span class="min-w-0 flex-1 truncate">{w.name}</span>
-          <span class={cn('shrink-0 text-[11px]', w.waiting ? 'text-warning' : (TONE[w.status] ?? 'text-muted-foreground'))}>
-            {w.waiting ? copy.chat.approval.needsOk : LABEL[w.status]}
+          <WorkerIcon worker={worker} />
+          <span class="min-w-0 flex-1 truncate">{worker.name}</span>
+          <span class={cn('shrink-0 text-[11px]', worker.waiting ? 'text-warning' : (TONE[worker.status] ?? 'text-muted-foreground'))}>
+            {worker.waiting ? copy.chat.approval.needsOk : LABEL[worker.status]}
           </span>
         </button>
       ))}

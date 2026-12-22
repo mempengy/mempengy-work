@@ -8,36 +8,36 @@ const MAX_FILE_CHARS = 1_000_000;
 const MAX_SHOWN_LINES = 12;
 const MIN_SIMILARITY = 0.55;
 
-const normalize = (s: string) => s.replace(/\s+/g, ' ').trim();
+const normalize = (text: string) => text.replace(/\s+/g, ' ').trim();
 
 /** Character pairs of a string, counted: the basis of the Dice similarity. */
-function bigrams(s: string): Map<string, number> {
-  const m = new Map<string, number>();
-  for (let i = 0; i < s.length - 1; i++) {
-    const g = s.slice(i, i + 2);
-    m.set(g, (m.get(g) ?? 0) + 1);
+function bigrams(text: string): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (let i = 0; i < text.length - 1; i++) {
+    const bigram = text.slice(i, i + 2);
+    counts.set(bigram, (counts.get(bigram) ?? 0) + 1);
   }
 
-  return m;
+  return counts;
 }
 
-function dice(a: Map<string, number>, an: number, b: string): number {
-  if (an === 0 || b.length < 2) {
-    return a.size === 0 && b.length < 2 && an === 0 ? 1 : 0;
+function dice(first: Map<string, number>, an: number, second: string): number {
+  if (an === 0 || second.length < 2) {
+    return first.size === 0 && second.length < 2 && an === 0 ? 1 : 0;
   }
 
   let shared = 0;
   const seen = new Map<string, number>();
-  for (let i = 0; i < b.length - 1; i++) {
-    const g = b.slice(i, i + 2);
-    const used = seen.get(g) ?? 0;
-    if (used < (a.get(g) ?? 0)) {
+  for (let i = 0; i < second.length - 1; i++) {
+    const bigram = second.slice(i, i + 2);
+    const used = seen.get(bigram) ?? 0;
+    if (used < (first.get(bigram) ?? 0)) {
       shared++;
-      seen.set(g, used + 1);
+      seen.set(bigram, used + 1);
     }
   }
 
-  return (2 * shared) / (an + (b.length - 1));
+  return (2 * shared) / (an + (second.length - 1));
 }
 
 export interface Closest {
@@ -87,21 +87,21 @@ export function closestMatch(text: string, needle: string): Closest | null {
 
 /** The sentence added to a "not found" error, or an empty string when nothing in the file is close. */
 export function notFoundHint(text: string, needle: string): string {
-  const c = closestMatch(text, needle);
-  if (!c) {
+  const closest = closestMatch(text, needle);
+  if (!closest) {
     return '';
   }
 
-  const shown = c.text.split('\n');
+  const shown = closest.text.split('\n');
   const body = shown
     .slice(0, MAX_SHOWN_LINES)
-    .map((l, i) => `${c.from + i}\t${l}`)
+    .map((line, i) => `${closest.from + i}\t${line}`)
     .join('\n');
   const more = shown.length > MAX_SHOWN_LINES ? `\n… (${shown.length - MAX_SHOWN_LINES} more lines)` : '';
-  const where = c.from === c.to ? `line ${c.from}` : `lines ${c.from}-${c.to}`;
-  const why = c.whitespaceOnly
+  const where = closest.from === closest.to ? `line ${closest.from}` : `lines ${closest.from}-${closest.to}`;
+  const why = closest.whitespaceOnly
     ? 'The words are the same; only the spacing, indentation or line breaks differ. Copy the text exactly as it is here.'
-    : `It is ${Math.round(c.similarity * 100)}% similar. Compare it with what you wrote, and copy the real text.`;
+    : `It is ${Math.round(closest.similarity * 100)}% similar. Compare it with what you wrote, and copy the real text.`;
 
   return `\nClosest text in the file (${where}). ${why}\n${body}${more}`;
 }

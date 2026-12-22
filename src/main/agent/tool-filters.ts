@@ -14,7 +14,7 @@ export function onlyTools(allowed: readonly string[]) {
 
   return createMiddleware({
     name: 'onlyTools',
-    wrapModelCall: (request, handler) => handler({ ...request, tools: request.tools.filter((t) => ok.has((t as { name?: string }).name ?? '')) }),
+    wrapModelCall: (request, handler) => handler({ ...request, tools: request.tools.filter((tool) => ok.has((tool as { name?: string }).name ?? '')) }),
     wrapToolCall: (request, handler) =>
       ok.has(request.toolCall.name)
         ? handler(request)
@@ -37,7 +37,7 @@ export function withoutTools(hidden: readonly string[], instead: string, name = 
 
   return createMiddleware({
     name,
-    wrapModelCall: (request, handler) => handler({ ...request, tools: request.tools.filter((t) => !no.has((t as { name?: string }).name ?? '')) }),
+    wrapModelCall: (request, handler) => handler({ ...request, tools: request.tools.filter((tool) => !no.has((tool as { name?: string }).name ?? '')) }),
     wrapToolCall: (request, handler) =>
       no.has(request.toolCall.name)
         ? new ToolMessage({

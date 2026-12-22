@@ -9,6 +9,7 @@ import { migrateDatabase } from '../../src/main/migrations';
 import { UsageStore } from '../../src/main/usage';
 import { ProviderRegistry, createBuiltinProviders } from '../../src/main/agent/providers';
 import { Settings, type Cipher } from '../../src/main/settings';
+import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 
 const store = () => {
   const db = new DatabaseSync(':memory:');
@@ -20,19 +21,19 @@ const store = () => {
 const call = { threadId: 't1', provider: 'anthropic', model: 'm', input: 100, output: 10, cacheRead: 60, cacheWrite: 5, reported: true };
 
 test('calls are summed by local day, with cached tokens taken out of input', () => {
-  const s = store();
+  const usage = store();
   const now = new Date(2026, 2, 10, 12);
-  s.record(call, new Date(2026, 2, 10, 0, 1).getTime());
-  s.record(call, new Date(2026, 2, 10, 23, 59).getTime());
-  s.record({ ...call, model: 'other', input: 0, output: 0, cacheRead: 0, cacheWrite: 0, reported: false }, new Date(2026, 2, 9, 23, 59).getTime());
-  s.record(call, new Date(2026, 2, 3, 23, 59).getTime()); // the day before the range
-  const r = s.daily(7, now);
-  assert.equal(r.days.length, 7);
-  assert.equal(r.days[0].day, '2026-03-04');
-  assert.deepEqual(r.days[6], { day: '2026-03-10', input: 80, cached: 120, output: 20, calls: 2, unreported: 0 });
-  assert.equal(r.days[5].unreported, 1);
+  usage.record(call, new Date(2026, 2, 10, 0, 1).getTime());
+  usage.record(call, new Date(2026, 2, 10, 23, 59).getTime());
+  usage.record({ ...call, model: 'other', input: 0, output: 0, cacheRead: 0, cacheWrite: 0, reported: false }, new Date(2026, 2, 9, 23, 59).getTime());
+  usage.record(call, new Date(2026, 2, 3, 23, 59).getTime()); // the day before the range
+  const summary = usage.daily(7, now);
+  assert.equal(summary.days.length, 7);
+  assert.equal(summary.days[0].day, '2026-03-04');
+  assert.deepEqual(summary.days[6], { day: '2026-03-10', input: 80, cached: 120, output: 20, calls: 2, unreported: 0 });
+  assert.equal(summary.days[5].unreported, 1);
   assert.deepEqual(
-    r.models.map((m) => [m.model, m.calls]),
+    summary.models.map((model) => [model.model, model.calls]),
     [
       ['m', 2],
       ['other', 1]
@@ -43,15 +44,19 @@ test('calls are summed by local day, with cached tokens taken out of input', () 
 test('calls older than a year are deleted, and newer ones kept', () => {
   const db = new DatabaseSync(':memory:');
   migrateDatabase(db);
-  const s = new UsageStore(db);
+  const usageStore = new UsageStore(db);
   const now = new Date(2026, 2, 10, 12);
-  s.record(call, new Date(2025, 2, 8, 23, 59).getTime());
-  s.record(call, new Date(2025, 2, 9, 0, 1).getTime());
-  s.prune(now);
+  usageStore.record(call, new Date(2025, 2, 8, 23, 59).getTime());
+  usageStore.record(call, new Date(2025, 2, 9, 0, 1).getTime());
+  usageStore.prune(now);
   assert.equal((db.prepare('SELECT COUNT(*) AS n FROM token_usage').get() as { n: number }).n, 1);
 });
 
-const cipher: Cipher = { available: () => true, encrypt: (s) => Buffer.from(s).toString('base64'), decrypt: (b) => Buffer.from(b, 'base64').toString() };
+const cipher: Cipher = {
+  available: () => true,
+  encrypt: (secret) => Buffer.from(secret).toString('base64'),
+  decrypt: (encrypted) => Buffer.from(encrypted, 'base64').toString()
+};
 
 /** An OpenAI-compatible endpoint that answers every request with one short reply. */
 const endpoint = (usage: object | undefined) =>
@@ -69,18 +74,25 @@ const endpoint = (usage: object | undefined) =>
       ...(usage ? [{ ...base, object: 'chat.completion.chunk', choices: [], usage }] : [])
     ];
 
-    return new Response(`${chunks.map((c) => `data: ${JSON.stringify(c)}\n\n`).join('')}data: [DONE]\n\n`, {
+    return new Response(`${chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`).join('')}data: [DONE]\n\n`, {
       headers: { 'content-type': 'text/event-stream' }
     });
   }) as typeof fetch;
 
 async function modelFor(usage: object | undefined) {
-  const s = store();
+  const usageStore = store();
   const settings = new Settings(mkdtempSync(join(tmpdir(), 'usage-')), cipher);
   settings.setKey('openrouter', 'test-key');
-  const providers = new ProviderRegistry(settings, { providers: createBuiltinProviders(), fetch: endpoint(usage), callbacksFor: (p, m) => [s.recorder(p, m)] });
+  const providers = new ProviderRegistry(settings, {
+    providers: createBuiltinProviders(),
+    fetch: endpoint(usage),
+    callbacksFor: (providerId, model) => [usageStore.recorder(providerId, model)]
+  });
 
-  return { s, model: (await providers.resolveModel('openrouter:vendor/m', '')) as any };
+  return {
+    s: usageStore,
+    model: (await providers.resolveModel('openrouter:vendor/m', '')) as unknown as BaseChatModel & Required<Pick<BaseChatModel, 'bindTools'>>
+  };
 }
 
 const counts = { prompt_tokens: 100, completion_tokens: 7, total_tokens: 107, prompt_tokens_details: { cached_tokens: 40 } };
@@ -98,7 +110,7 @@ test('a model is recorded when invoked, streamed, or rebuilt with tools', async 
   const [day] = s.daily(1).days;
   assert.deepEqual([day.calls, day.input, day.cached, day.output, day.unreported], [3, 180, 120, 21, 0]);
   assert.deepEqual(
-    s.daily(1).models.map((m) => `${m.provider}:${m.model}`),
+    s.daily(1).models.map((entry) => `${entry.provider}:${entry.model}`),
     ['openrouter:vendor/m']
   );
 });

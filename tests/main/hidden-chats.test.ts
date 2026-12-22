@@ -19,7 +19,7 @@ test('side chats and huddle members are left out of the chat list and of search'
   const huddles = new HuddleStore(threads.db);
   huddles.addMember(huddles.create(own, 'goal').id, chat(), { id: 'h', name: 'H', prompt: '', initials: 'H', color: 2, short: '' });
   assert.deepEqual(
-    threads.list().map((t) => t.id),
+    threads.list().map((thread) => thread.id),
     [own]
   );
   assert.deepEqual(

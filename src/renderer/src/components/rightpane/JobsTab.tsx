@@ -14,6 +14,21 @@ import { copy } from '../../../../themes/active';
 
 const delegationCount = (id: string | null) => delegationsOf(id).length;
 
+const JOB_DOT_CLASSES: Record<string, string> = { running: 'animate-pulse bg-primary', exited: 'bg-success', killed: 'bg-muted-foreground' };
+const jobDotClass = (status: string) => JOB_DOT_CLASSES[status] ?? 'bg-destructive';
+
+function jobRuntime(job: ReturnType<typeof jobsOf>[number]): string {
+  if (job.status === 'running') {
+    return elapsed(job.startedAt, null);
+  }
+
+  if (job.status === 'exited') {
+    return copy.pane.jobs.done(elapsed(job.startedAt, job.endedAt));
+  }
+
+  return job.status === 'killed' ? copy.pane.jobs.stopped : copy.pane.jobs.exit(job.exitCode ?? '?');
+}
+
 export function JobsTab() {
   const id = activeId.value;
   const list = jobsOf(id);
@@ -26,9 +41,10 @@ export function JobsTab() {
       return;
     }
 
-    const t = setInterval(() => tick((n) => n + 1), 1000); // runtimes count up
+    const timer = setInterval(() => tick((count) => count + 1), 1000); // runtimes count up
 
-    return () => clearInterval(t);
+    return () => clearInterval(timer);
+    // oxlint-disable-next-line react/exhaustive-deps -- reading the signal here re-runs the effect when the job list changes
   }, [id, jobs.value]);
 
   return (
@@ -49,32 +65,13 @@ export function JobsTab() {
           <div class="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-accent">
             <button class="flex min-w-0 flex-1 items-center gap-2 text-left" onClick={() => setOpen(open === j.id ? null : j.id)}>
               <ChevronRight size={12} class={cn('shrink-0 text-muted-foreground transition-transform', open === j.id && 'rotate-90')} />
-              <span
-                class={cn(
-                  'size-2 shrink-0 rounded-full',
-                  j.status === 'running'
-                    ? 'animate-pulse bg-primary'
-                    : j.status === 'exited'
-                      ? 'bg-success'
-                      : j.status === 'killed'
-                        ? 'bg-muted-foreground'
-                        : 'bg-destructive'
-                )}
-              />
+              <span class={cn('size-2 shrink-0 rounded-full', jobDotClass(j.status))} />
               <span class="min-w-0 flex-1">
                 <span class="block truncate">{j.name}</span>
                 <span class="block truncate font-mono text-[11px] text-muted-foreground">{j.command}</span>
               </span>
             </button>
-            <span class="shrink-0 text-[11px] text-muted-foreground">
-              {j.status === 'running'
-                ? elapsed(j.startedAt, null)
-                : j.status === 'exited'
-                  ? copy.pane.jobs.done(elapsed(j.startedAt, j.endedAt))
-                  : j.status === 'killed'
-                    ? copy.pane.jobs.stopped
-                    : copy.pane.jobs.exit(j.exitCode ?? '?')}
-            </span>
+            <span class="shrink-0 text-[11px] text-muted-foreground">{jobRuntime(j)}</span>
             {j.status === 'running' && j.port && id && (
               <Button
                 variant="ghost"

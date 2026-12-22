@@ -5,10 +5,10 @@ import { AttachmentStore } from '../src/main/attachments';
 import { classify } from '../src/shared/attachments';
 
 let bad = 0;
-const ok = (c: boolean, m: string) => (c ? console.log('ok  ', m) : (bad++, console.log('FAIL', m)));
-const throws = (f: () => unknown) => {
+const ok = (isPassing: boolean, label: string) => (isPassing ? console.log('ok  ', label) : (bad++, console.log('FAIL', label)));
+const throws = (action: () => unknown) => {
   try {
-    f();
+    action();
 
     return false;
   } catch {
@@ -21,9 +21,11 @@ const st = new AttachmentStore(dir);
 const png = Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0]);
 const txt = new TextEncoder().encode('# Notes\nhello');
 
+type ContentPart = { type: string; text: string };
+
 const i = st.add('shot.png', 'image/png', png);
-const t = st.add('notes.md', '', txt);
-ok(i.kind === 'image' && t.kind === 'text', 'kinds');
+const textFile = st.add('notes.md', '', txt);
+ok(i.kind === 'image' && textFile.kind === 'text', 'kinds');
 ok(st.dataUrl(i.id)!.startsWith('data:image/png;base64,'), 'image data url');
 ok(readdirSync(dir).length === 4, 'bytes and metadata kept in the store folder');
 ok(
@@ -44,19 +46,22 @@ ok(
   'resolve trusts stored metadata, drops unknown ids'
 );
 ok((await st.content('hi', [])) === 'hi', 'no attachments stays a string');
-const c = (await st.content('what is this?', [t, i])) as any[];
+const blocks = (await st.content('what is this?', [textFile, i])) as ContentPart[];
 ok(
-  c[0].text === 'what is this?' && c[1].text.includes('<attached_file name="notes.md">') && c[1].text.includes('hello') && c[2].type === 'image_url',
+  blocks[0].text === 'what is this?' &&
+    blocks[1].text.includes('<attached_file name="notes.md">') &&
+    blocks[1].text.includes('hello') &&
+    blocks[2].type === 'image_url',
   'content order: question, text file, picture'
 );
-const only = (await st.content('', [t])) as any[];
+const only = (await st.content('', [textFile])) as ContentPart[];
 ok(only.length === 1 && only[0].text.includes('hello'), 'attachment-only message');
 // documents: text is pulled out when the message is built
 const { writeDocx, writeXlsx } = await import('../src/main/agent/office/documents');
 const dd = st.add('plan.docx', '', await writeDocx('# Budget\n\nTotal is **42**'));
 ok(dd.kind === 'document', 'docx is accepted as a document');
 const xx = st.add('t.xlsx', '', await writeXlsx([{ name: 'S', rows: [['a'], [1]] }]));
-const dc = (await st.content('summarise', [dd, xx])) as any[];
+const dc = (await st.content('summarise', [dd, xx])) as ContentPart[];
 ok(
   dc[1].text.includes('<attached_file name="plan.docx">') &&
     dc[1].text.includes('# Budget') &&
@@ -65,9 +70,9 @@ ok(
   'document text is inlined'
 );
 const broken = st.add('bad.pdf', '', new TextEncoder().encode('not really a pdf'));
-ok(((await st.content('', [broken])) as any[])[0].text.includes('Could not read this file'), 'unreadable document explained, not thrown');
-const longDoc = st.add('long.docx', '', await writeDocx(Array.from({ length: 4000 }, (_, k) => `Line number ${k} of the report`).join('\n\n')));
-ok(((await st.content('', [longDoc])) as any[])[0].text.includes('Cut at 50000 characters'), 'long document is cut with a pointer to read_document');
+ok(((await st.content('', [broken])) as ContentPart[])[0].text.includes('Could not read this file'), 'unreadable document explained, not thrown');
+const longDoc = st.add('long.docx', '', await writeDocx(Array.from({ length: 4000 }, (_, lineIndex) => `Line number ${lineIndex} of the report`).join('\n\n')));
+ok(((await st.content('', [longDoc])) as ContentPart[])[0].text.includes('Cut at 50000 characters'), 'long document is cut with a pointer to read_document');
 ok(!classify('big.pdf', '', 31 * 1024 * 1024, new Uint8Array(0)).ok, 'oversized document refused');
 st.remove(i.id);
 ok(st.get(i.id) === undefined, 'remove');

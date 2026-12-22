@@ -9,15 +9,15 @@ import { ipcErrorMessage } from '@/lib/errors';
  * the facilitator is left out. None when the message carries attachments (those go the usual way) or names no member.
  */
 export function directMembers(text: string, hasAttachments: boolean): string[] {
-  const h = huddle.value;
-  if (!h || h.status !== 'running' || hasAttachments) {
+  const snapshot = huddle.value;
+  if (!snapshot || snapshot.status !== 'running' || hasAttachments) {
     return [];
   }
 
   return mentionedMembers(
     text,
-    h.members.filter((m) => m.status !== 'removed')
-  ).map((m) => m.name);
+    snapshot.members.filter((member) => member.status !== 'removed')
+  ).map((member) => member.name);
 }
 
 /**
@@ -25,8 +25,8 @@ export function directMembers(text: string, hasAttachments: boolean): string[] {
  * the user is already talking to an expert (a message with no @ then goes to it).
  */
 export function mayBeSolo(text: string, hasAttachments: boolean): boolean {
-  const h = huddle.value;
-  if ((h && h.status !== 'ended') || hasAttachments) {
+  const snapshot = huddle.value;
+  if ((snapshot && snapshot.status !== 'ended') || hasAttachments) {
     return false;
   }
 
@@ -37,7 +37,7 @@ export function mayBeSolo(text: string, hasAttachments: boolean): boolean {
 async function namedHatIds(threadId: string, text: string): Promise<string[]> {
   const hats = await api.hats.list(threadId);
 
-  return mentionedHats(text, hats).map((h) => h.id);
+  return mentionedHats(text, hats).map((hat) => hat.id);
 }
 
 const namesPersona = (text: string) => new RegExp(`(^|[^\\w-])@${personaName().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'i').test(text);
@@ -56,7 +56,8 @@ export function clearFocus(threadId: string) {
 export async function consultExpert(threadId: string, text: string, usual: () => void) {
   try {
     const ids = await namedHatIds(threadId, text);
-    const target = ids.length === 1 ? ids[0] : ids.length === 0 && !namesPersona(text) ? focus.value?.hatId : undefined;
+    const followUp = ids.length === 0 && !namesPersona(text) ? focus.value?.hatId : undefined;
+    const target = ids.length === 1 ? ids[0] : followUp;
     if (target && (await api.huddle.consult(threadId, target, text))) {
       focus.value = await api.huddle.focus(threadId);
 
@@ -97,22 +98,22 @@ export async function actOnMentions(threadId: string, text: string) {
       await api.huddle.start(
         threadId,
         text,
-        named.map((h) => h.id)
+        named.map((hat) => hat.id)
       );
 
       return;
     }
 
-    const activeIds = new Set(current.members.filter((m) => m.status !== 'removed').map((m) => m.hatId));
+    const activeIds = new Set(current.members.filter((member) => member.status !== 'removed').map((member) => member.hatId));
     for (const hat of named) {
       if (!activeIds.has(hat.id)) {
         await api.huddle.add(threadId, hat.id);
       }
     }
 
-    for (const m of current.members) {
-      if (m.status !== 'removed' && named.some((h) => h.id === m.hatId)) {
-        await api.huddle.tell(threadId, m.name, text);
+    for (const member of current.members) {
+      if (member.status !== 'removed' && named.some((hat) => hat.id === member.hatId)) {
+        await api.huddle.tell(threadId, member.name, text);
       }
     }
   } catch (e) {
@@ -122,12 +123,12 @@ export async function actOnMentions(threadId: string, text: string) {
 
 /** After a comment or reply is saved, each @Name of an active member hears it in the huddle and answers on the thread. */
 export function mentionMembersInComment(threadId: string, commentId: number, text: string) {
-  const members = (huddle.value?.members ?? []).filter((m) => m.status !== 'removed');
-  for (const m of members) {
-    if (!new RegExp(`@${m.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'i').test(text)) {
+  const members = (huddle.value?.members ?? []).filter((member) => member.status !== 'removed');
+  for (const member of members) {
+    if (!new RegExp(`@${member.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'i').test(text)) {
       continue;
     }
 
-    api.huddle.mentionInComment(threadId, m.name, commentId).catch((e) => (notice.value = ipcErrorMessage(e)));
+    api.huddle.mentionInComment(threadId, member.name, commentId).catch((e) => (notice.value = ipcErrorMessage(e)));
   }
 }

@@ -10,13 +10,13 @@ import { assertWritable, foldersOf, rootFor } from '../roots';
 const MAX_CHARS = 60_000;
 
 /** A path the agent gave, made safe: inside the workspace after links are followed. */
-export function inWorkspace(workspace: string, p: string): string {
+export function inWorkspace(workspace: string, path: string): string {
   if (!workspace) {
     throw new Error('No folder is open.');
   }
 
   const root = realpathSync(workspace);
-  const abs = resolve(root, isAbsolute(p) && !p.startsWith(root) ? `.${p}` : p);
+  const abs = resolve(root, isAbsolute(path) && !path.startsWith(root) ? `.${path}` : path);
   const rel = relative(root, abs);
   if (rel.startsWith('..') || isAbsolute(rel)) {
     throw new Error('That path is outside the folder you are working in.');
@@ -38,8 +38,8 @@ export function inWorkspace(workspace: string, p: string): string {
 }
 
 /** `inWorkspace` for a call: in the main folder or an added one. `write` refuses a folder the chat may only read. */
-export function inFolders(cfg: Parameters<typeof wsOf>[0], p: string, write = false): string {
-  const at = rootFor(wsOf(cfg), foldersOf(cfg), p);
+export function inFolders(cfg: Parameters<typeof wsOf>[0], path: string, write = false): string {
+  const at = rootFor(wsOf(cfg), foldersOf(cfg), path);
   if (write) {
     assertWritable(cfg, at.added);
   }
@@ -49,8 +49,8 @@ export function inFolders(cfg: Parameters<typeof wsOf>[0], p: string, write = fa
 
 /** Saves a file for a call. The reply says so to the model; the path beside it tells the window which file to open. */
 const saving =
-  <A>(ext: string, make: (args: A) => Promise<{ bytes: Uint8Array; note: string }>) =>
-  async (args: A & { path: string }, cfg: ToolConfig): Promise<[string, { files: string[] } | undefined]> => {
+  <TArgs>(ext: string, make: (args: TArgs) => Promise<{ bytes: Uint8Array; note: string }>) =>
+  async (args: TArgs & { path: string }, cfg: ToolConfig): Promise<[string, { files: string[] } | undefined]> => {
     try {
       const abs = inFolders(cfg, args.path.endsWith(ext) ? args.path : args.path + ext, true);
       const { bytes, note } = await make(args);

@@ -7,7 +7,7 @@ import { comments } from './schema';
 import { copy as catalog } from '../themes/active';
 
 /** The model reads an author as user or agent; the persona and huddle members are both the agent. */
-const who = (a: Actor) => (a === 'user' ? 'user' : 'agent');
+const who = (actor: Actor) => (actor === 'user' ? 'user' : 'agent');
 
 /** Comment threads on a document. Anchored by the quoted text, not by position, so they survive edits and markdown round trips. */
 export class CommentStore {
@@ -16,15 +16,15 @@ export class CommentStore {
     this.orm = orm(db);
   }
 
-  private row = (r: typeof comments.$inferSelect): Comment => ({
-    id: r.id,
-    docId: r.docId,
-    parentId: r.parentId,
-    quote: r.quote,
-    body: r.body,
-    author: toActor(r.author),
-    resolved: !!r.resolved,
-    createdAt: r.createdAt
+  private row = (row: typeof comments.$inferSelect): Comment => ({
+    id: row.id,
+    docId: row.docId,
+    parentId: row.parentId,
+    quote: row.quote,
+    body: row.body,
+    author: toActor(row.author),
+    resolved: !!row.resolved,
+    createdAt: row.createdAt
   });
 
   /** Comments of one document, or of the whole chat when docId is omitted. */
@@ -40,13 +40,13 @@ export class CommentStore {
       throw new Error(catalog.system.comments.emptyComment);
     }
 
-    const r = this.orm
+    const row = this.orm
       .insert(comments)
       .values({ threadId, docId, parentId: null, quote: quote.trim().slice(0, 2000), body: text, author, createdAt: Date.now() })
       .returning()
       .get();
 
-    return this.row(r);
+    return this.row(row);
   }
 
   reply(threadId: string, parentId: number, body: string, author: Actor): Comment {
@@ -64,22 +64,22 @@ export class CommentStore {
       throw new Error(catalog.system.comments.noThread(parentId));
     }
 
-    const r = this.orm
+    const row = this.orm
       .insert(comments)
       .values({ threadId, docId: root.docId, parentId, quote: '', body: text, author, createdAt: Date.now() })
       .returning()
       .get();
 
-    return this.row(r);
+    return this.row(row);
   }
 
   resolve(threadId: string, id: number, resolved: boolean) {
-    const r = this.orm
+    const row = this.orm
       .update(comments)
       .set({ resolved: resolved ? 1 : 0 })
       .where(and(eq(comments.id, id), eq(comments.threadId, threadId), isNull(comments.parentId)))
       .run();
-    if (!r.changes) {
+    if (!row.changes) {
       throw new Error(catalog.system.comments.noThread(id));
     }
   }
@@ -101,29 +101,29 @@ export class CommentStore {
     }
 
     this.orm.transaction((tx) => {
-      const copy = (r: (typeof rows)[number], parentId: number | null) =>
+      const copy = (row: (typeof rows)[number], parentId: number | null) =>
         tx
           .insert(comments)
           .values({
             threadId: toThreadId,
-            docId: r.docId ? (docMap.get(r.docId) ?? 0) : 0,
+            docId: row.docId ? (docMap.get(row.docId) ?? 0) : 0,
             parentId,
-            quote: r.quote,
-            body: r.body,
-            author: r.author,
-            resolved: r.resolved,
-            createdAt: r.createdAt
+            quote: row.quote,
+            body: row.body,
+            author: row.author,
+            resolved: row.resolved,
+            createdAt: row.createdAt
           })
           .returning({ id: comments.id })
           .get().id;
-      for (const r of rows.filter((x) => x.parentId === null)) {
-        idMap.set(r.id, copy(r, null));
+      for (const row of rows.filter((row) => row.parentId === null)) {
+        idMap.set(row.id, copy(row, null));
       }
 
-      for (const r of rows.filter((x) => x.parentId !== null)) {
-        const newParent = idMap.get(r.parentId!);
+      for (const row of rows.filter((row) => row.parentId !== null)) {
+        const newParent = idMap.get(row.parentId!);
         if (newParent) {
-          idMap.set(r.id, copy(r, newParent));
+          idMap.set(row.id, copy(row, newParent));
         }
       }
     });
@@ -134,17 +134,17 @@ export class CommentStore {
   /** Open threads as text for the model, grouped by the document they are on. */
   describeOpen(threadId: string, titles: Map<number, string> = new Map()): string {
     const all = this.list(threadId);
-    const open = all.filter((c) => c.parentId === null && !c.resolved);
+    const open = all.filter((comment) => comment.parentId === null && !comment.resolved);
     if (!open.length) {
       return 'There are no open comments.';
     }
 
     return open
-      .map((t) => {
-        const replies = all.filter((c) => c.parentId === t.id).map((c) => `    ${who(c.author)}: ${c.body}`);
-        const doc = t.docId ? ` [artifact #${t.docId}${titles.get(t.docId) ? ` "${titles.get(t.docId)}"` : ''}]` : '';
+      .map((thread) => {
+        const replies = all.filter((comment) => comment.parentId === thread.id).map((comment) => `    ${who(comment.author)}: ${comment.body}`);
+        const doc = thread.docId ? ` [artifact #${thread.docId}${titles.get(thread.docId) ? ` "${titles.get(thread.docId)}"` : ''}]` : '';
 
-        return `#${t.id}${doc} on "${t.quote}"\n  ${who(t.author)}: ${t.body}${replies.length ? `\n${replies.join('\n')}` : ''}`;
+        return `#${thread.id}${doc} on "${thread.quote}"\n  ${who(thread.author)}: ${thread.body}${replies.length ? `\n${replies.join('\n')}` : ''}`;
       })
       .join('\n\n');
   }

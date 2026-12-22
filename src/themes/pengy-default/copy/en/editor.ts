@@ -9,8 +9,8 @@ export default {
     toBeWritten: 'to be written',
     writing: (intent: string | number | null | undefined) => `Writing: ${intent}…`,
     deleted: 'This document was deleted',
-    notWritten: (n: number) => `${n} section${n > 1 ? 's' : ''} not written`,
-    writingLeft: (n: number) => `Writing · ${n} section${n > 1 ? 's' : ''} left`,
+    notWritten: (count: number) => `${count} section${count > 1 ? 's' : ''} not written`,
+    writingLeft: (count: number) => `Writing · ${count} section${count > 1 ? 's' : ''} left`,
     edited: (name: string | number | null | undefined, where: string | number | null | undefined) => `${name} edited ${where}`
   },
   flow: {
@@ -123,7 +123,7 @@ export default {
     json: ' JSON',
     image: 'Image',
     button: 'Button',
-    tab: (n: string | number | null | undefined) => `Tab ${n}`,
+    tab: (number: string | number | null | undefined) => `Tab ${number}`,
     actionTriggered: 'Action triggered: ',
     failed: ' Could not render visual block'
   },
@@ -243,7 +243,7 @@ export default {
     slideBackground: 'Slide background',
     comment: 'Comment on slide',
     newLayout: 'New slide with layout',
-    slideN: (n: string | number | null | undefined) => `Slide ${n}`
+    slideN: (number: string | number | null | undefined) => `Slide ${number}`
   },
   sheet: {
     borders: {

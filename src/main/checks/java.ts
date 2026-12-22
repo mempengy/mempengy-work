@@ -12,13 +12,13 @@ const read = (root: string, file: string): string | null => {
 
 /** "17", "17.0.10-tem", "temurin-17.0.10+7" and "1.8.0_392" all mean a Java version; 1.x is the old numbering. */
 function majorOf(text: string): number | null {
-  const m = /(?:^|[^\d.])(\d+)(?:\.(\d+))?/.exec(text);
-  if (!m) {
+  const match = /(?:^|[^\d.])(\d+)(?:\.(\d+))?/.exec(text);
+  if (!match) {
     return null;
   }
 
-  const n = Number(m[1]);
-  const major = n === 1 && m[2] ? Number(m[2]) : n;
+  const leading = Number(match[1]);
+  const major = leading === 1 && match[2] ? Number(match[2]) : leading;
 
   return major >= 6 && major <= 99 ? major : null;
 }
@@ -26,9 +26,9 @@ function majorOf(text: string): number | null {
 /** The Java version a project says it needs, from the files that usually say it. Null when none does. */
 export function requiredJava(root: string): number | null {
   const first = (text: string | null, re: RegExp) => {
-    const m = text ? re.exec(text) : null;
+    const match = text ? re.exec(text) : null;
 
-    return m ? majorOf(m[1]) : null;
+    return match ? majorOf(match[1]) : null;
   };
 
   const pom = read(root, 'pom.xml');
@@ -80,9 +80,9 @@ export function findJdk(major: number, dirs: string[] = jdkDirs()): string | nul
       .replace(/\/Contents\/Home$/, '')
       .split('/')
       .pop() ?? '';
-  const matches = dirs.filter((d) => existsSync(join(d, 'bin', 'java')) && majorOf(nameOf(d)) === major);
+  const matches = dirs.filter((directory) => existsSync(join(directory, 'bin', 'java')) && majorOf(nameOf(directory)) === major);
 
-  return matches.sort((a, b) => nameOf(b).localeCompare(nameOf(a), undefined, { numeric: true }))[0] ?? null;
+  return matches.sort((left, right) => nameOf(right).localeCompare(nameOf(left), undefined, { numeric: true }))[0] ?? null;
 }
 
 /** JAVA_HOME for the JDK a project asks for, when one is installed. */

@@ -27,12 +27,12 @@ const DRAFT_VERBS: Record<string, string> = { huddle_hatch: copy.chat.tools.hudd
 
 /** "Writing artifact edit · 12.4k characters" for the thinking row, or null when nothing is being written. */
 export function draftLabel(threadId: string | null): string | null {
-  const d = threadId ? toolDrafts.value[threadId] : undefined;
-  if (!d) {
+  const drafts = threadId ? toolDrafts.value[threadId] : undefined;
+  if (!drafts) {
     return null;
   }
 
-  return `${DRAFT_VERBS[d.name] ?? copy.chat.drafts.writing(d.name.replace(/_/g, ' '))}${d.chars > 0 ? ` · ${size(d.chars)}` : ''}`;
+  return `${DRAFT_VERBS[drafts.name] ?? copy.chat.drafts.writing(drafts.name.replace(/_/g, ' '))}${drafts.chars > 0 ? ` · ${size(drafts.chars)}` : ''}`;
 }
 
 /** Where each chat's current model call is, from the provider layer. Tells a slow first token from a retry or an error. */

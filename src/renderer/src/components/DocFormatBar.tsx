@@ -48,7 +48,7 @@ interface FormatEditor {
   updateBlock(block: Block, update: never): unknown;
 }
 
-const levelOf = (b: Block) => (b.props as { level?: number }).level;
+const levelOf = (block: Block) => (block.props as { level?: number }).level;
 
 /** The formatting row of the bar on a text selection. `hold` keeps the bar up while the link field has focus. */
 export function DocFormatBar({ editor, hold, room }: { editor: FormatEditor; hold: (held: boolean) => void; room: Room }) {
@@ -65,11 +65,11 @@ export function DocFormatBar({ editor, hold, room }: { editor: FormatEditor; hol
   const blocks = editor.getSelection()?.blocks ?? [editor.getTextCursorPosition().block];
   useDismiss(menu === 'type', 'block-type', () => setMenu(null));
   // Code blocks and custom blocks take no styles.
-  if (blocks.some((b) => b.type === 'codeBlock' || b.content === undefined)) {
+  if (blocks.some((block) => block.type === 'codeBlock' || block.content === undefined)) {
     return null;
   }
 
-  const current = TYPES.find((t) => t.type === blocks[0].type && (!t.props || t.props.level === levelOf(blocks[0])));
+  const current = TYPES.find((type) => type.type === blocks[0].type && (!type.props || type.props.level === levelOf(blocks[0])));
   const active = editor.getActiveStyles() as Record<string, unknown>;
   // Menus hang off the bar instead of growing it, so no button moves under the pointer.
   const hang = (height: number) => {
@@ -149,7 +149,7 @@ export function DocFormatBar({ editor, hold, room }: { editor: FormatEditor; hol
             aria-pressed={!!active[style]}
             onClick={() => {
               editor.toggleStyles({ [style]: true });
-              redraw((n) => n + 1);
+              redraw((count) => count + 1);
             }}
           >
             <Icon size={14} />
@@ -168,19 +168,19 @@ export function DocFormatBar({ editor, hold, room }: { editor: FormatEditor; hol
       {menu === 'type' && (
         <div data-popover="block-type" {...hang(160)}>
           <div class="grid grid-cols-2 gap-0.5">
-            {TYPES.map((t) => (
+            {TYPES.map((type) => (
               <button
-                key={t.label}
+                key={type.label}
                 class={cn(button, 'justify-between gap-2 px-2')}
                 onClick={() => {
-                  for (const b of blocks) {
-                    editor.updateBlock(b, { type: t.type, props: t.props } as never);
+                  for (const block of blocks) {
+                    editor.updateBlock(block, { type: type.type, props: type.props } as never);
                   }
 
                   setMenu(null);
                 }}
               >
-                {t.label} {t === current && <Check size={12} />}
+                {type.label} {type === current && <Check size={12} />}
               </button>
             ))}
           </div>

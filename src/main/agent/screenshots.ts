@@ -11,12 +11,13 @@ const STEP = 3;
 
 type Message = { content?: unknown; name?: string; status?: string; tool_call_id?: string; id?: string; _getType?: () => string };
 
-const isImage = (p: unknown) => ['image_url', 'image'].includes((p as { type?: string })?.type ?? '');
-const isScreenshot = (m: Message) => m._getType?.() === 'tool' && !!m.name?.startsWith('computer_') && Array.isArray(m.content) && m.content.some(isImage);
+const isImage = (part: unknown) => ['image_url', 'image'].includes((part as { type?: string })?.type ?? '');
+const isScreenshot = (message: Message) =>
+  message._getType?.() === 'tool' && !!message.name?.startsWith('computer_') && Array.isArray(message.content) && message.content.some(isImage);
 
 /** The same array when there is nothing to drop. */
-export function dropOldScreenshots<M extends Message>(messages: M[]): M[] {
-  const shots = messages.flatMap((m, i) => (isScreenshot(m) ? [i] : []));
+export function dropOldScreenshots<TMessage extends Message>(messages: TMessage[]): TMessage[] {
+  const shots = messages.flatMap((message, i) => (isScreenshot(message) ? [i] : []));
   const cut = Math.floor((shots.length - KEEP_SCREENSHOTS) / STEP) * STEP;
   if (cut <= 0) {
     return messages;
@@ -24,14 +25,14 @@ export function dropOldScreenshots<M extends Message>(messages: M[]): M[] {
 
   const out = messages.slice();
   for (const i of shots.slice(0, cut)) {
-    const m = out[i];
+    const message = out[i];
     out[i] = new ToolMessage({
-      content: `${textOf(m.content)}\n[An older screenshot was removed. Look again if you need one.]`,
-      tool_call_id: m.tool_call_id ?? '',
-      name: m.name,
-      status: m.status === 'error' ? 'error' : 'success',
-      ...(m.id ? { id: m.id } : {})
-    }) as unknown as M;
+      content: `${textOf(message.content)}\n[An older screenshot was removed. Look again if you need one.]`,
+      tool_call_id: message.tool_call_id ?? '',
+      name: message.name,
+      status: message.status === 'error' ? 'error' : 'success',
+      ...(message.id ? { id: message.id } : {})
+    }) as unknown as TMessage;
   }
 
   return out;

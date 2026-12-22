@@ -25,7 +25,7 @@ const plain = (item: Inline) => item.type === 'text' && !item.styles?.code;
  * comes out of the Markdown parser in several styled pieces.
  */
 function chipRun(run: Inline[]): Inline[] {
-  const found = findArtifactMarkers(run.map((r) => r.text ?? '').join(''));
+  const found = findArtifactMarkers(run.map((item) => item.text ?? '').join(''));
   if (!found.length) {
     return run;
   }
@@ -95,7 +95,7 @@ export function mapContent(content: unknown, change: (items: Inline[]) => Inline
     return content;
   }
 
-  const cell = (c: Cell) => (Array.isArray(c) ? change(c) : { ...c, content: change(c.content) });
+  const cell = (entry: Cell) => (Array.isArray(entry) ? change(entry) : { ...entry, content: change(entry.content) });
 
   return { ...table, rows: table.rows.map((row) => ({ ...row, cells: row.cells.map(cell) })) };
 }

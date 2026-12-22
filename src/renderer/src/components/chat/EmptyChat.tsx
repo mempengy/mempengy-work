@@ -45,6 +45,7 @@ export function EmptyChat({
 }) {
   const [hop, setHop] = useState(0);
   const userName = settings.value?.profile.userName;
+  // oxlint-disable-next-line react/exhaustive-deps -- `id` and the mode pick a new greeting on purpose
   const welcomeLine = useMemo(() => pickGreeting(appMode.value, userName), [id, appMode.value, userName]);
 
   return (
@@ -53,7 +54,7 @@ export function EmptyChat({
         <button
           type="button"
           aria-label={theme.brand.shortName}
-          onClick={() => setHop((n) => n + 1)}
+          onClick={() => setHop((count) => count + 1)}
           class="enter group/mark relative mb-3 flex cursor-pointer flex-col items-center text-foreground transition-transform duration-300 ease-[var(--ease-spring)] hover:-rotate-2 hover:scale-[1.04] focus-visible:outline-none"
           style={{ '--d': '0ms' }}
         >
@@ -83,19 +84,19 @@ export function EmptyChat({
         <Setup class="mt-3 mb-0 w-full max-w-2xl" />
 
         <div class="mt-4 grid w-full grid-cols-1 gap-2 sm:grid-cols-3">
-          {SUGGESTIONS[appMode.value].map((s, idx) => (
+          {SUGGESTIONS[appMode.value].map((suggestion, idx) => (
             <button
-              key={s.text}
+              key={suggestion.text}
               style={{ '--d': `${135 + idx * 35}ms` }}
               class="enter press group flex flex-col items-start gap-1.5 rounded-xl border bg-card/75 p-3 text-left shadow-card transition-colors hover:border-primary/30 hover:bg-card"
-              onClick={() => onSuggestion(s.text)}
+              onClick={() => onSuggestion(suggestion.text)}
             >
               <span class="grid size-7 place-items-center rounded-md bg-primary/10 text-primary transition-colors group-hover:bg-primary/15">
-                <s.icon size={14} />
+                <suggestion.icon size={14} />
               </span>
               <div class="min-w-0 w-full">
-                <div class="truncate text-[13px] font-medium text-foreground">{s.label}</div>
-                <div class="mt-0.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">{s.hint}</div>
+                <div class="truncate text-[13px] font-medium text-foreground">{suggestion.label}</div>
+                <div class="mt-0.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">{suggestion.hint}</div>
               </div>
             </button>
           ))}

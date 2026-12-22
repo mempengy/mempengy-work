@@ -32,7 +32,7 @@ const BUNDLED_IN_MAIN = [
 ];
 
 /** The LangChain model packages this app installs; each is loaded when a model of that provider is first used. */
-const MODEL_PACKAGES = BUNDLED_IN_MAIN.filter((p) => /^@langchain\/(anthropic|google-genai|ollama|openai)$/.test(p));
+const MODEL_PACKAGES = BUNDLED_IN_MAIN.filter((packageName) => /^@langchain\/(anthropic|google-genai|ollama|openai)$/.test(packageName));
 
 /**
  * LangChain imports a provider's package by a name it computes, which a bundler cannot follow: the package would come from
@@ -40,7 +40,7 @@ const MODEL_PACKAGES = BUNDLED_IN_MAIN.filter((p) => /^@langchain\/(anthropic|go
  */
 function bundledModelPackages(): Plugin {
   const computed = 'await import(config.package)';
-  const cases = MODEL_PACKAGES.map((p) => `config.package === '${p}' ? await import('${p}') : `).join('');
+  const cases = MODEL_PACKAGES.map((packageName) => `config.package === '${packageName}' ? await import('${packageName}') : `).join('');
 
   return {
     name: 'pengy:bundled-model-packages',

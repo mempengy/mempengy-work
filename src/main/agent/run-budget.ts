@@ -21,7 +21,28 @@ interface Usage {
   output_tokens?: number;
 }
 
-const kindOf = (m: unknown): string | undefined => (m as { _getType?: () => string })?._getType?.();
+const kindOf = (message: unknown): string | undefined => (message as { _getType?: () => string })?._getType?.();
+
+/** Pauses the run here. It resumes with the answer, and the caller runs again up to this point. */
+function askToContinue(used: number, budget: number): AskAnswer | undefined {
+  const reply = interrupt({
+    kind: 'ask_user',
+    callId: randomUUID(),
+    questions: [
+      {
+        question: `This task has used about ${millions(used)} tokens so far. Keep going?`,
+        header: 'Token limit',
+        options: [
+          { label: CONTINUE, description: `Carry on; I will ask again after another ${millions(budget)}.` },
+          { label: STOP, description: 'Stop now. What is done so far stays.' }
+        ],
+        multiSelect: false
+      }
+    ]
+  }) as { answers: AskAnswer[] | null } | undefined;
+
+  return reply?.answers?.[0];
+}
 
 /** Tokens the model calls since the last user message used. Pure. */
 export function tokensThisRun(messages: unknown[]): { used: number; runId: string } {
@@ -34,13 +55,13 @@ export function tokensThisRun(messages: unknown[]): { used: number; runId: strin
   }
 
   let used = 0;
-  for (const m of messages.slice(start)) {
-    if (kindOf(m) !== 'ai') {
+  for (const message of messages.slice(start)) {
+    if (kindOf(message) !== 'ai') {
       continue;
     }
 
-    const u = (m as { usage_metadata?: Usage }).usage_metadata;
-    used += u?.total_tokens ?? (u?.input_tokens ?? 0) + (u?.output_tokens ?? 0);
+    const usage = (message as { usage_metadata?: Usage }).usage_metadata;
+    used += usage?.total_tokens ?? (usage?.input_tokens ?? 0) + (usage?.output_tokens ?? 0);
   }
 
   const first = messages[start] as { id?: string } | undefined;
@@ -48,57 +69,43 @@ export function tokensThisRun(messages: unknown[]): { used: number; runId: strin
   return { used, runId: first?.id ?? String(start) };
 }
 
-const millions = (n: number) => `${(n / 1_000_000).toFixed(1)} million`;
+const millions = (count: number) => `${(count / 1_000_000).toFixed(1)} million`;
 
 /** `budget` is the ceiling in tokens; each time the user says to carry on, it goes up by that much again. */
 export function runBudget(budget: number) {
   // Where the ceiling stands for the run a chat is in. A new user message is a new run, which starts from the base again.
   const ceilings = new Map<string, { runId: string; at: number; stopped: boolean }>();
 
+  const stopped = () => new AIMessage({ content: 'Stopped: this task reached its token limit and you chose to stop. Send a message to carry on.' });
+
   return createMiddleware({
     name: 'runBudget',
     wrapModelCall: (request, handler) => {
       const thread = String((request.runtime as { configurable?: { thread_id?: unknown } } | undefined)?.configurable?.thread_id ?? '');
       const { used, runId } = tokensThisRun(request.messages as unknown[]);
-      let c = ceilings.get(thread);
-      if (!c || c.runId !== runId) {
-        ceilings.set(thread, (c = { runId, at: budget, stopped: false }));
+      let ceiling = ceilings.get(thread);
+      if (!ceiling || ceiling.runId !== runId) {
+        ceilings.set(thread, (ceiling = { runId, at: budget, stopped: false }));
       }
 
-      if (used < c.at && !c.stopped) {
+      if (used < ceiling.at && !ceiling.stopped) {
         return handler(request);
       }
 
-      if (c.stopped) {
-        return new AIMessage({ content: 'Stopped: this task reached its token limit and you chose to stop. Send a message to carry on.' }) as never;
+      if (ceiling.stopped) {
+        return stopped() as never;
       }
 
-      // Pauses the run here. It resumes with the answer, and this code runs again up to this point.
-      const reply = interrupt({
-        kind: 'ask_user',
-        callId: randomUUID(),
-        questions: [
-          {
-            question: `This task has used about ${millions(used)} tokens so far. Keep going?`,
-            header: 'Token limit',
-            options: [
-              { label: CONTINUE, description: `Carry on; I will ask again after another ${millions(budget)}.` },
-              { label: STOP, description: 'Stop now. What is done so far stays.' }
-            ],
-            multiSelect: false
-          }
-        ]
-      }) as { answers: AskAnswer[] | null } | undefined;
-      const a = reply?.answers?.[0];
-      if (a?.selected.includes(CONTINUE) || (a?.text?.trim() && !a.selected.includes(STOP))) {
-        c.at = used + budget;
+      const firstAnswer = askToContinue(used, budget);
+      if (firstAnswer?.selected.includes(CONTINUE) || (firstAnswer?.text?.trim() && !firstAnswer.selected.includes(STOP))) {
+        ceiling.at = used + budget;
 
         return handler(request);
       }
 
-      c.stopped = true;
+      ceiling.stopped = true;
 
-      return new AIMessage({ content: 'Stopped: this task reached its token limit and you chose to stop. Send a message to carry on.' }) as never;
+      return stopped() as never;
     }
   });
 }

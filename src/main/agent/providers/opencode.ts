@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { BaseLanguageModel } from '@langchain/core/language_models/base';
 import { initChatModel } from 'langchain/chat_models/universal';
 import type { Modality, ModelEntry, ProviderMeta, ProviderUsage, UsagePeriod, UsageWindow } from '../../../shared/ipc';
-import { DeviceAuthError, isSafeAuthUrl, type DeviceCodeFlowConfig } from './auth/device-code';
+import { asRecord, DeviceAuthError, isSafeAuthUrl, readPositive, readText, type DeviceCodeFlowConfig } from './auth/device-code';
 import { clampPercent, dedupeModels, defaultContextWindow, defaultSupportsModality, fetchJson, parseOpenAIModels, parseResetTime } from './helpers';
 import type { ModelProvider, ProviderModelEntry, ProviderRequestContext } from './types';
 import { copy } from '../../../themes/active';
@@ -24,6 +24,12 @@ const OPENCODE_OAUTH_CLIENT_ID = 'opencode-cli';
  * The live API returns an origin-absolute `/console/device?...` path, and `console.opencode.ai`
  * 302-prefixes `/console`, so naive concatenation doubles `/console`.
  */
+const originAndPath = (address: string) => {
+  const url = new URL(address);
+
+  return `${url.origin}${url.pathname}`;
+};
+
 export function resolveOpenCodeVerificationUrl(server: string, verification: string): string {
   const base = `${server.replace(/\/+$/, '')}/`;
   let url: URL;
@@ -62,25 +68,19 @@ export function createOpenCodeDeviceFlow(_variant: 'opencode-go' | 'opencode'): 
     encoding: 'json',
     extraDeviceParams: { supports_org_scope: true },
     parseDeviceResponse: (json, now = Date.now()) => {
-      const data = (json && typeof json === 'object' ? json : {}) as Record<string, unknown>;
-      const deviceCode = typeof data.device_code === 'string' ? data.device_code : '';
-      const userCode = typeof data.user_code === 'string' ? data.user_code : '';
-      const rawComplete = typeof data.verification_uri_complete === 'string' ? data.verification_uri_complete : '';
-      const rawUri = typeof data.verification_uri === 'string' ? data.verification_uri : '';
+      const body = asRecord(json);
+      const deviceCode = readText(body.device_code);
+      const userCode = readText(body.user_code);
+      const rawComplete = readText(body.verification_uri_complete);
+      const rawUri = readText(body.verification_uri);
       if (!deviceCode || !userCode || (!rawComplete && !rawUri)) {
         throw new DeviceAuthError(copy.system.auth.incompleteConsole);
       }
 
       const verificationUriComplete = rawComplete ? resolveOpenCodeVerificationUrl(server, rawComplete) : undefined;
-      const verificationUri = rawUri
-        ? resolveOpenCodeVerificationUrl(server, rawUri)
-        : (() => {
-            const u = new URL(verificationUriComplete!);
-
-            return `${u.origin}${u.pathname}`;
-          })();
-      const expiresIn = typeof data.expires_in === 'number' && Number.isFinite(data.expires_in) && data.expires_in > 0 ? data.expires_in : 600;
-      const interval = Math.max(1, typeof data.interval === 'number' && Number.isFinite(data.interval) && data.interval > 0 ? data.interval : 5);
+      const verificationUri = rawUri ? resolveOpenCodeVerificationUrl(server, rawUri) : originAndPath(verificationUriComplete!);
+      const expiresIn = readPositive(body.expires_in) ?? 600;
+      const interval = Math.max(1, readPositive(body.interval) ?? 5);
 
       return {
         deviceCode,
@@ -92,15 +92,15 @@ export function createOpenCodeDeviceFlow(_variant: 'opencode-go' | 'opencode'): 
       };
     },
     resolveAccount: async (accessToken, fetchFn, signal) => {
-      const res = await fetchFn(`${server}/api/user`, {
+      const response = await fetchFn(`${server}/api/user`, {
         headers: { accept: 'application/json', authorization: `Bearer ${accessToken}` },
         signal
       });
-      if (!res.ok) {
+      if (!response.ok) {
         return undefined;
       }
 
-      const user = (await res.json()) as { email?: unknown };
+      const user = (await response.json()) as { email?: unknown };
 
       return typeof user.email === 'string' && user.email ? user.email : undefined;
     }
@@ -136,6 +136,24 @@ function createThreadSessionFetch(baseFetch: typeof fetch): typeof fetch {
   };
 }
 
+/** The request body with no `name` on any message, or nothing when it is not a JSON message list. */
+function withoutMessageNames(body: string): string | undefined {
+  try {
+    const parsed = JSON.parse(body);
+    if (!Array.isArray(parsed.messages)) {
+      return undefined;
+    }
+
+    for (const message of parsed.messages) {
+      delete message.name;
+    }
+
+    return JSON.stringify(parsed);
+  } catch {
+    return undefined; /* not JSON: send as is */
+  }
+}
+
 /**
  * Fetch wrapper for the OpenCode gateways. Some models (e.g. Claude) sit behind a translator that rejects the optional
  * `name` field LangChain puts on tool messages ("cannot preserve named conversation participants"). Tool results are
@@ -143,19 +161,9 @@ function createThreadSessionFetch(baseFetch: typeof fetch): typeof fetch {
  */
 export function createStripMessageNamesFetch(baseFetch: typeof fetch = fetch): typeof fetch {
   return (input, init) => {
-    if (typeof init?.body === 'string') {
-      try {
-        const j = JSON.parse(init.body);
-        if (Array.isArray(j.messages)) {
-          for (const m of j.messages) {
-            delete m.name;
-          }
-
-          return baseFetch(input, { ...init, body: JSON.stringify(j) });
-        }
-      } catch {
-        /* not JSON: send as is */
-      }
+    const body = typeof init?.body === 'string' ? withoutMessageNames(init.body) : undefined;
+    if (body !== undefined) {
+      return baseFetch(input, { ...init, body });
     }
 
     return baseFetch(input, init);
@@ -179,50 +187,58 @@ interface OpenCodeWindowPayload {
   resetAt?: string | number;
 }
 
+type WindowDefinition = { keys: string[]; id: string; label: string; period: UsagePeriod };
+
+const readFinite = (value: unknown): number | undefined => (typeof value === 'number' && Number.isFinite(value) ? value : undefined);
+
+function windowReset(raw: OpenCodeWindowPayload, now: number) {
+  const resetSecs = readPositive(raw.reset_in_seconds ?? raw.resetInSeconds);
+
+  return resetSecs !== undefined ? Math.round(now + resetSecs * 1000) : parseResetTime(raw.resets_at ?? raw.reset_at ?? raw.resetAt, now);
+}
+
+/** One usage window, or nothing when the answer does not say how much of it is used. */
+function toUsageWindow(definition: WindowDefinition, raw: OpenCodeWindowPayload, now: number): UsageWindow | undefined {
+  const used = readFinite(raw.used);
+  const limit = readPositive(raw.limit);
+  const remaining = readFinite(raw.remaining);
+  const computed = used !== undefined && limit ? (used / limit) * 100 : undefined;
+  const percent = readFinite(raw.percent ?? raw.usedPercent ?? raw.used_percent ?? computed);
+  if (percent === undefined) {
+    return undefined;
+  }
+
+  const resetsAt = windowReset(raw, now);
+
+  return {
+    id: definition.id,
+    label: definition.label,
+    period: definition.period,
+    unit: limit !== undefined ? 'tokens' : 'percent',
+    usedPercent: clampPercent(percent),
+    ...(used !== undefined ? { used } : {}),
+    ...(limit !== undefined ? { limit } : {}),
+    ...(remaining !== undefined ? { remaining: Math.max(0, remaining) } : {}),
+    ...(resetsAt !== undefined ? { resetsAt } : {}),
+    ...(typeof raw.status === 'string' && raw.status ? { status: raw.status } : {})
+  };
+}
+
 function parseOpenCodeUsage(json: unknown, now = Date.now()): UsageWindow[] {
   const root = ((json as { usage?: unknown } | null)?.usage ?? json ?? {}) as Record<string, OpenCodeWindowPayload | undefined>;
-  const defs: { keys: string[]; id: string; label: string; period: UsagePeriod }[] = [
+  const defs: WindowDefinition[] = [
     { keys: ['rolling', 'five_hour', '5h'], id: 'rolling', label: '5-hour', period: '5h' },
     { keys: ['daily', 'day'], id: 'daily', label: copy.system.usage.daily, period: 'daily' },
     { keys: ['weekly', 'week'], id: 'weekly', label: copy.system.usage.weekly, period: 'weekly' },
     { keys: ['monthly', 'month'], id: 'monthly', label: copy.system.usage.monthly, period: 'monthly' }
   ];
-  const windows: UsageWindow[] = [];
-  for (const d of defs) {
-    const raw: OpenCodeWindowPayload | undefined = d.keys.map((k) => root[k]).find((v) => v && typeof v === 'object');
-    if (!raw) {
-      continue;
-    }
 
-    const used = typeof raw.used === 'number' && Number.isFinite(raw.used) ? raw.used : undefined;
-    const limit = typeof raw.limit === 'number' && Number.isFinite(raw.limit) && raw.limit > 0 ? raw.limit : undefined;
-    const remaining = typeof raw.remaining === 'number' && Number.isFinite(raw.remaining) ? Math.max(0, raw.remaining) : undefined;
-    const pctRaw = raw.percent ?? raw.usedPercent ?? raw.used_percent ?? (used !== undefined && limit ? (used / limit) * 100 : undefined);
-    if (typeof pctRaw !== 'number' || !Number.isFinite(pctRaw)) {
-      continue;
-    }
+  return defs.flatMap((definition) => {
+    const raw = definition.keys.map((key) => root[key]).find((value) => value && typeof value === 'object');
+    const usageWindow = raw ? toUsageWindow(definition, raw, now) : undefined;
 
-    const resetSecs = raw.reset_in_seconds ?? raw.resetInSeconds;
-    const resetsAt =
-      typeof resetSecs === 'number' && Number.isFinite(resetSecs) && resetSecs > 0
-        ? Math.round(now + resetSecs * 1000)
-        : parseResetTime(raw.resets_at ?? raw.reset_at ?? raw.resetAt, now);
-
-    windows.push({
-      id: d.id,
-      label: d.label,
-      period: d.period,
-      unit: limit !== undefined ? 'tokens' : 'percent',
-      usedPercent: clampPercent(pctRaw),
-      ...(used !== undefined ? { used } : {}),
-      ...(limit !== undefined ? { limit } : {}),
-      ...(remaining !== undefined ? { remaining } : {}),
-      ...(resetsAt !== undefined ? { resetsAt } : {}),
-      ...(typeof raw.status === 'string' && raw.status ? { status: raw.status } : {})
-    });
-  }
-
-  return windows;
+    return usageWindow ? [usageWindow] : [];
+  });
 }
 
 export class OpenCodeProvider implements ModelProvider {

@@ -47,27 +47,33 @@ function mergeOverrides(list: RunOverrides[]): RunOverrides | undefined {
   }
 
   const promptExtra = list
-    .map((o) => o.promptExtra)
+    .map((overrides) => overrides.promptExtra)
     .filter(Boolean)
     .join('\n\n');
-  const merged: RunOverrides = Object.assign({}, ...[...list].reverse().map((o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined))));
-  const permissionCap = list.reduce<PermissionMode | undefined>((cap, o) => (o.permissionCap ? capped(o.permissionCap, cap) : cap), undefined);
+  const merged: RunOverrides = Object.assign(
+    {},
+    ...[...list].reverse().map((overrides) => Object.fromEntries(Object.entries(overrides).filter(([, value]) => value !== undefined)))
+  );
+  const permissionCap = list.reduce<PermissionMode | undefined>(
+    (cap, overrides) => (overrides.permissionCap ? capped(overrides.permissionCap, cap) : cap),
+    undefined
+  );
 
   return {
     ...merged,
     ...(permissionCap ? { permissionCap } : {}),
     ...(promptExtra ? { promptExtra } : {}),
-    ...(list.some((o) => o.sharesFolder) ? { sharesFolder: true } : {})
+    ...(list.some((overrides) => overrides.sharesFolder) ? { sharesFolder: true } : {})
   };
 }
 
 /** Several features' hooks as one, asked in order. */
 export function composeHooks(hooks: readonly RunHooks[]): RunHooks {
   return {
-    options: (id) => mergeOverrides(hooks.flatMap((h) => h.options?.(id) ?? [])),
-    notes: (id) => hooks.flatMap((h) => h.notes?.(id) ?? []),
-    inbox: (id) => hooks.flatMap((h) => h.inbox?.(id) ?? []),
-    onEvent: (id, ev) => hooks.forEach((h) => h.onEvent?.(id, ev)),
-    onTurnEnd: (id, outcome) => hooks.forEach((h) => h.onTurnEnd?.(id, outcome))
+    options: (id) => mergeOverrides(hooks.flatMap((hooks) => hooks.options?.(id) ?? [])),
+    notes: (id) => hooks.flatMap((hooks) => hooks.notes?.(id) ?? []),
+    inbox: (id) => hooks.flatMap((hooks) => hooks.inbox?.(id) ?? []),
+    onEvent: (id, ev) => hooks.forEach((hooks) => hooks.onEvent?.(id, ev)),
+    onTurnEnd: (id, outcome) => hooks.forEach((hooks) => hooks.onTurnEnd?.(id, outcome))
   };
 }

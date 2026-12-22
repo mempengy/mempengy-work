@@ -1,5 +1,5 @@
 import { Plugin, PluginKey } from 'prosemirror-state';
-import { Decoration, DecorationSet } from 'prosemirror-view';
+import { Decoration, DecorationSet, type EditorView } from 'prosemirror-view';
 import type { Changed } from './markdown';
 
 // New words fade in like the chat's streamed text. The fade is a ProseMirror decoration, so the editor owns the DOM it lives in.
@@ -14,7 +14,7 @@ const fadePlugin = new Plugin<DecorationSet>({
 });
 
 /** Fade in the words of `changed` blocks that were not already on screen. */
-export function fadeWords(editor: any, changed: Changed[]) {
+export function fadeWords(editor: { prosemirrorView?: EditorView }, changed: Changed[]) {
   const view = editor.prosemirrorView;
   if (!view) {
     return;
@@ -24,14 +24,14 @@ export function fadeWords(editor: any, changed: Changed[]) {
     view.updateState(view.state.reconfigure({ plugins: [...view.state.plugins, fadePlugin] }));
   }
 
-  const want = new Map(changed.filter((c) => c.plain).map((c) => [c.id, c.from]));
+  const want = new Map(changed.filter((change) => change.plain).map((change) => [change.id, change.from]));
   const decos: Decoration[] = [];
-  view.state.doc.descendants((node: any, pos: number) => {
+  view.state.doc.descendants((node, pos) => {
     if (node.type.name !== 'blockContainer') {
       return true;
     }
 
-    const from = want.get(node.attrs.id);
+    const from = want.get(node.attrs.id as string);
     if (from === undefined) {
       return false;
     }
@@ -47,8 +47,8 @@ export function fadeWords(editor: any, changed: Changed[]) {
       return false;
     } // inline nodes in the way: skip rather than mis-place
 
-    for (const m of text.slice(from).matchAll(/\S+/g)) {
-      decos.push(Decoration.inline(start + from + m.index!, start + from + m.index! + m[0].length, { class: 'tok-in' }));
+    for (const match of text.slice(from).matchAll(/\S+/g)) {
+      decos.push(Decoration.inline(start + from + match.index!, start + from + match.index! + match[0].length, { class: 'tok-in' }));
     }
 
     return false;

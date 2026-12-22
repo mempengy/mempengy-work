@@ -14,5 +14,5 @@ export function worthShowing(mode: string | undefined, linked: boolean, files: P
     return true;
   }
 
-  return linked || files.some((f) => f.status !== 'A');
+  return linked || files.some((file) => file.status !== 'A');
 }

@@ -9,7 +9,7 @@ export type GroupItem = Tool | Thought;
 export type Item = { kind: 'block'; b: Block } | { kind: 'group'; id: number; items: GroupItem[] };
 
 /** Thoughts and tool calls (except `artifact_create` and sub-agent `task` delegations) fold together. */
-export const isGroupable = (b: Block): b is GroupItem => b.kind === 'thought' || (b.kind === 'tool' && !STANDALONE_TOOLS.has(b.name));
+export const isGroupable = (block: Block): block is GroupItem => block.kind === 'thought' || (block.kind === 'tool' && !STANDALONE_TOOLS.has(block.name));
 
 /** Whether a thought or tool block is currently in progress. */
 export const isItemLive = (it: GroupItem): boolean => (it.kind === 'tool' ? it.state === 'running' || it.state === 'waiting' : it.streaming);
@@ -26,7 +26,7 @@ export function activityPeekItem(items: GroupItem[]): GroupItem | undefined {
 }
 
 /** Approved approval cards render nothing, so they must not split an uninterrupted run. */
-const isTransparent = (b: Block) => b.kind === 'approval' && b.status === 'approved';
+const isTransparent = (block: Block) => block.kind === 'approval' && block.status === 'approved';
 
 /**
  * Fold each run of two or more consecutive thoughts and/or tool calls into one group. Text, plans,
@@ -45,16 +45,16 @@ export function groupBlocks(blocks: Block[]): Item[] {
     run = [];
   };
 
-  for (const b of blocks) {
-    if (isTransparent(b)) {
+  for (const block of blocks) {
+    if (isTransparent(block)) {
       continue;
     }
 
-    if (isGroupable(b)) {
-      run.push(b);
+    if (isGroupable(block)) {
+      run.push(block);
     } else {
       flush();
-      out.push({ kind: 'block', b });
+      out.push({ kind: 'block', b: block });
     }
   }
 
@@ -63,12 +63,12 @@ export function groupBlocks(blocks: Block[]): Item[] {
   return out;
 }
 
-const KINDS: [string, (t: Tool) => boolean, (n: number) => string][] = [
-  ['browse', (t) => t.name.startsWith('browser_'), (n) => copy.chat.groups.browser(n)],
-  ['run', (t) => isShellTool(t.name), (n) => copy.chat.groups.ran(n)],
-  ['edit', (t) => isFileEdit(t.name), (n) => copy.chat.groups.changed(n)],
-  ['read', (t) => ['read_file', 'ls', 'glob', 'grep'].includes(t.name), (n) => copy.chat.groups.read(n)],
-  ['agent', (t) => t.name === 'task', (n) => copy.chat.groups.subagents(n)]
+const KINDS: [string, (tool: Tool) => boolean, (count: number) => string][] = [
+  ['browse', (tool) => tool.name.startsWith('browser_'), (count) => copy.chat.groups.browser(count)],
+  ['run', (tool) => isShellTool(tool.name), (count) => copy.chat.groups.ran(count)],
+  ['edit', (tool) => isFileEdit(tool.name), (count) => copy.chat.groups.changed(count)],
+  ['read', (tool) => ['read_file', 'ls', 'glob', 'grep'].includes(tool.name), (count) => copy.chat.groups.read(count)],
+  ['agent', (tool) => tool.name === 'task', (count) => copy.chat.groups.subagents(count)]
 ];
 
 /** "Ran for 6s · Ran 2 commands · Changed 1 file · 1 failed" for a finished group. */
@@ -77,7 +77,7 @@ export function summarize(items: GroupItem[]): string {
   const thoughts = items.filter((it): it is Thought => it.kind === 'thought');
   const tools = items.filter((it): it is Tool => it.kind === 'tool');
   if (thoughts.length) {
-    const secs = Math.round(thoughts.reduce((sum, t) => sum + (t.ms ?? 0), 0) / 1000);
+    const secs = Math.round(thoughts.reduce((sum, thought) => sum + (thought.ms ?? 0), 0) / 1000);
     parts.push(secs >= 2 ? copy.chat.groups.ranFor(secs) : copy.chat.groups.ranOnly);
   }
 
@@ -88,14 +88,14 @@ export function summarize(items: GroupItem[]): string {
       parts.push(label(hit.length));
     }
 
-    left = left.filter((t) => !test(t));
+    left = left.filter((tool) => !test(tool));
   }
 
   if (left.length) {
     parts.push(copy.chat.groups.otherCalls(left.length));
   }
 
-  const failed = tools.filter((t) => t.state === 'error').length;
+  const failed = tools.filter((tool) => tool.state === 'error').length;
   if (failed) {
     parts.push(copy.chat.groups.failed(failed));
   }

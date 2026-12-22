@@ -20,7 +20,7 @@ function packagedRipgrep(): string | null {
     // Inside an asar archive a binary cannot run; electron-builder unpacks it next to the archive.
     const unpacked = found.replace(`app.asar${sep}`, `app.asar.unpacked${sep}`);
 
-    return [unpacked, found].find((p) => existsSync(p)) ?? null;
+    return [unpacked, found].find((path) => existsSync(path)) ?? null;
   } catch {
     return null;
   }
@@ -32,16 +32,27 @@ export function bundledRipgrep(): string | null {
   const name = process.platform === 'win32' ? 'rg.exe' : 'rg';
   const candidates = [resources && join(resources, 'bin', name), join(process.cwd(), 'resources', 'bin', name)];
 
-  return candidates.find((p): p is string => !!p && existsSync(p)) ?? packagedRipgrep();
+  return candidates.find((path): path is string => !!path && existsSync(path)) ?? packagedRipgrep();
+}
+
+/** 0 when the program ran cleanly, and -1 when it failed without an exit code. */
+function exitCodeOf(err: unknown): number {
+  if (!err) {
+    return 0;
+  }
+
+  const { code } = err as { code?: unknown };
+
+  return typeof code === 'number' ? code : -1;
 }
 
 const run = (bin: string, args: string[], cwd: string) =>
   new Promise<{ code: number; stdout: string }>((resolve, reject) => {
     execFile(bin, args, { cwd, timeout: TIMEOUT_MS, maxBuffer: MAX_BUFFER, encoding: 'utf8' }, (err, stdout) => {
-      const code = err ? (typeof (err as NodeJS.ErrnoException & { code?: unknown }).code === 'number' ? (err as unknown as { code: number }).code : -1) : 0;
+      const code = exitCodeOf(err);
       // Exit 1 means "no matches"; anything else with no output is a real failure (bad regex, missing binary, timeout).
       if (err && code !== 1 && !stdout) {
-        return reject(new Error(err.message.split('\n').find((l) => l.trim() && !l.startsWith('Command failed')) ?? err.message));
+        return reject(new Error(err.message.split('\n').find((line) => line.trim() && !line.startsWith('Command failed')) ?? err.message));
       }
 
       resolve({ code, stdout });
@@ -51,7 +62,9 @@ const run = (bin: string, args: string[], cwd: string) =>
 /** Whether a ripgrep that runs exists at `bin`. */
 export async function ripgrepWorks(bin: string): Promise<boolean> {
   try {
-    return (await run(bin, ['--version'], process.cwd())).stdout.startsWith('ripgrep');
+    const { stdout } = await run(bin, ['--version'], process.cwd());
+
+    return stdout.startsWith('ripgrep');
   } catch {
     return false;
   }
@@ -62,48 +75,56 @@ export class RipgrepBackend implements SearchBackend {
   readonly name = 'ripgrep';
   constructor(private bin: string) {}
 
-  async text(root: string, q: TextQuery): Promise<SearchResult> {
-    const limit = Math.max(1, Math.min(q.limit ?? DEFAULT_LIMIT, 1000));
+  async text(root: string, query: TextQuery): Promise<SearchResult> {
+    const limit = Math.max(1, Math.min(query.limit ?? DEFAULT_LIMIT, 1000));
     const args = ['--line-number', '--with-filename', '--heading', '--max-columns', '300', '--max-columns-preview', ...COMMON];
-    if (q.ignoreCase) {
+    if (query.ignoreCase) {
       args.push('-i');
     }
 
-    if (q.fixed) {
+    if (query.fixed) {
       args.push('-F');
     }
 
-    if (q.context && q.context > 0) {
-      args.push('-C', String(Math.min(q.context, 10)));
+    if (query.context && query.context > 0) {
+      args.push('-C', String(Math.min(query.context, 10)));
     }
 
-    if (q.glob) {
-      args.push('-g', q.glob);
+    if (query.glob) {
+      args.push('-g', query.glob);
     }
 
-    args.push('-e', q.pattern, '--', q.path || '.');
+    args.push('-e', query.pattern, '--', query.path || '.');
     const { stdout } = await run(this.bin, args, root);
 
-    return shape(byFile(stdout), limit, q.context ?? 0);
+    return shape(byFile(stdout), limit, query.context ?? 0);
   }
 
-  async files(root: string, q: FilesQuery): Promise<FilesResult> {
+  async files(root: string, query: FilesQuery): Promise<FilesResult> {
     const args = ['--files', ...COMMON];
-    if (q.glob) {
-      args.push('-g', q.glob);
+    if (query.glob) {
+      args.push('-g', query.glob);
     }
 
-    args.push('--', q.path || '.');
+    args.push('--', query.path || '.');
     const { stdout } = await run(this.bin, args, root);
     const all = stdout
       .split('\n')
       .filter(Boolean)
-      .map((p) => p.replace(/^\.\//, ''))
+      .map((path) => path.replace(/^\.\//, ''))
       .sort();
-    const limit = Math.min(q.limit ?? MAX_FILES, MAX_FILES);
+    const limit = Math.min(query.limit ?? MAX_FILES, MAX_FILES);
 
     return { files: all.slice(0, limit), truncated: all.length > limit };
   }
+}
+
+function compareText(left: string, right: string): number {
+  if (left === right) {
+    return 0;
+  }
+
+  return left < right ? -1 : 1;
 }
 
 /**
@@ -115,19 +136,19 @@ export class RipgrepBackend implements SearchBackend {
 export function byFile(stdout: string): string {
   const groups = stdout
     .split(/\n\n+/)
-    .map((g) => g.replace(/^\n+|\n+$/g, '').split('\n'))
-    .filter((g) => g.length > 1 || (g.length === 1 && g[0] !== ''))
-    .map((g) => ({ path: g[0].replace(/^\.\//, ''), lines: g.slice(1) }))
-    .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-  const context = groups.some((g) => g.lines.some((l) => /^\d+-/.test(l) || l === '--'));
+    .map((group) => group.replace(/^\n+|\n+$/g, '').split('\n'))
+    .filter((group) => group.length > 1 || (group.length === 1 && group[0] !== ''))
+    .map((group) => ({ path: group[0].replace(/^\.\//, ''), lines: group.slice(1) }))
+    .sort((left, right) => compareText(left.path, right.path));
+  const context = groups.some((group) => group.lines.some((line) => /^\d+-/.test(line) || line === '--'));
   const out: string[] = [];
-  groups.forEach((g, i) => {
+  groups.forEach((group, i) => {
     if (context && i > 0) {
       out.push('--');
     }
 
-    for (const l of g.lines) {
-      out.push(l === '--' ? l : l.replace(/^(\d+)([:-])/, (_m, n, sep) => `${g.path}${sep}${n}${sep}`));
+    for (const line of group.lines) {
+      out.push(line === '--' ? line : line.replace(/^(\d+)([:-])/, (_m, lineNumber, sep) => `${group.path}${sep}${lineNumber}${sep}`));
     }
   });
 

@@ -13,7 +13,7 @@ import { copy } from '../../../themes/active';
 function useMinute() {
   const [, tick] = useState(0);
   useEffect(() => {
-    const timer = setInterval(() => tick((n) => n + 1), 60_000);
+    const timer = setInterval(() => tick((count) => count + 1), 60_000);
 
     return () => clearInterval(timer);
   }, []);
@@ -32,24 +32,24 @@ export function ArtifactMeta({
   side?: 'top' | 'bottom';
 }) {
   useMinute();
-  const d = docList.value.find((x) => x.id === docId);
-  if (!d?.editor) {
+  const doc = docList.value.find((candidate) => candidate.id === docId);
+  if (!doc?.editor) {
     return null;
   }
 
-  const { author, editor } = d;
-  const nameOf = (a: Actor, saved?: string) => actorName(a, saved);
-  const authorText = author ? nameOf(author, d.authorName) : null;
-  const editorText = nameOf(editor, d.editorName);
+  const { author, editor } = doc;
+  const nameOf = (actor: Actor, saved?: string) => actorName(actor, saved);
+  const authorText = author ? nameOf(author, doc.authorName) : null;
+  const editorText = nameOf(editor, doc.editorName);
   const by = editor === 'user' ? 'you' : editorText;
   // The editor is named only when it is someone other than the author.
-  const edited = copy.editor.meta.editedAgo(ago(d.updatedAt), editor === author ? '' : by);
+  const edited = copy.editor.meta.editedAgo(ago(doc.updatedAt), editor === author ? '' : by);
   const rows: [string, string | null][] = [
     [copy.editor.meta.author, authorText],
-    [copy.editor.meta.created, d.createdAt ? when(d.createdAt) : null],
-    [copy.editor.meta.edited, when(d.updatedAt)],
+    [copy.editor.meta.created, doc.createdAt ? when(doc.createdAt) : null],
+    [copy.editor.meta.edited, when(doc.updatedAt)],
     [copy.editor.meta.editedBy, editorText],
-    [copy.editor.meta.version, String(d.version)]
+    [copy.editor.meta.version, String(doc.version)]
   ];
 
   return (
@@ -63,7 +63,7 @@ export function ArtifactMeta({
           {/* A member the chat no longer has (a fork) has a name but no avatar. */}
           {author && memberNames.value[memberIdOf(author) ?? ''] && <ActorMark actor={author} size={14} />}
           <span class="truncate">
-            {[authorText, d.createdAt ? copy.editor.meta.createdAt(when(d.createdAt, false)) : null, edited].filter(Boolean).join(' · ')}
+            {[authorText, doc.createdAt ? copy.editor.meta.createdAt(when(doc.createdAt, false)) : null, edited].filter(Boolean).join(' · ')}
           </span>
         </button>
       </PopoverTrigger>

@@ -9,12 +9,12 @@ export const UNPAGED_READ_THRESHOLD = 300;
 export const UNPAGED_READ_LIMIT = 250;
 const MAX_COUNT_BYTES = 2 * 1024 * 1024;
 
-const GIT_REFUSAL = (p: string) => `'${p}' is inside .git, which the file tools never write. Use the git tools to read history.`;
+const GIT_REFUSAL = (path: string) => `'${path}' is inside .git, which the file tools never write. Use the git tools to read history.`;
 
 function countLines(abs: string): number | null {
   try {
-    const s = statSync(abs);
-    if (!s.isFile() || s.size > MAX_COUNT_BYTES) {
+    const stats = statSync(abs);
+    if (!stats.isFile() || stats.size > MAX_COUNT_BYTES) {
       return null;
     }
 
@@ -37,6 +37,14 @@ function countLines(abs: string): number | null {
 }
 
 const READ_ONLY = 'This folder is read-only for a background worker. Change files in the main folder only.';
+
+function hinterFor(error: string) {
+  if (/not found in file/i.test(error)) {
+    return notFoundHint;
+  }
+
+  return /appears \d+ times|multiple times/i.test(error) ? duplicateHint : null;
+}
 
 /**
  * The workspace file backend with one more rule: an edit or an overwrite of a file that changed since the agent last read it
@@ -101,28 +109,27 @@ export class GuardedFilesystemBackend extends FilesystemBackend {
     const out = await super.edit(filePath, oldString, newString, replaceAll);
     noteFile(this.real(filePath));
     if (out.error && !/^Error: File /.test(out.error)) {
-      if (/not found in file/i.test(out.error)) {
-        try {
-          const hint = notFoundHint(readFileSync(this.real(filePath), 'utf8'), oldString);
-          if (hint) {
-            return { ...out, error: out.error + hint };
-          }
-        } catch {
-          // the plain error stands
-        }
-      } else if (/appears \d+ times|multiple times/i.test(out.error)) {
-        try {
-          const hint = duplicateHint(readFileSync(this.real(filePath), 'utf8'), oldString);
-          if (hint) {
-            return { ...out, error: out.error + hint };
-          }
-        } catch {
-          // the plain error stands
-        }
+      const hint = this.editHint(filePath, oldString, out.error);
+      if (hint) {
+        return { ...out, error: out.error + hint };
       }
     }
 
     return out;
+  }
+
+  /** What to add to a failed edit's error so the next try can succeed, when the file shows something. */
+  private editHint(filePath: string, oldString: string, error: string): string | null | undefined {
+    const hinter = hinterFor(error);
+    if (!hinter) {
+      return null;
+    }
+
+    try {
+      return hinter(readFileSync(this.real(filePath), 'utf8'), oldString);
+    } catch {
+      return null; // the plain error stands
+    }
   }
 
   async write(filePath: string, content: string) {

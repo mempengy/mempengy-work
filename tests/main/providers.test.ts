@@ -19,15 +19,18 @@ import {
 import { Settings, type Cipher } from '../../src/main/settings';
 import type { ProviderUsage } from '../../src/shared/ipc';
 
+/** The part of the LangChain model these tests look into. */
+type AnthropicModel = { _getModelInstance: () => Promise<{ maxTokens: number }> };
+
 const plainCipher: Cipher = {
   available: () => true,
-  encrypt: (s) => Buffer.from(s, 'utf8').toString('base64'),
-  decrypt: (b) => Buffer.from(b, 'base64').toString('utf8')
+  encrypt: (secret) => Buffer.from(secret, 'utf8').toString('base64'),
+  decrypt: (encrypted) => Buffer.from(encrypted, 'base64').toString('utf8')
 };
 
 function makeSettings(providers = createBuiltinProviders()) {
   const dir = mkdtempSync(join(tmpdir(), 'pengy-providers-test-'));
-  const settings = new Settings(dir, plainCipher, undefined, () => providers.map((p) => p.meta));
+  const settings = new Settings(dir, plainCipher, undefined, () => providers.map((provider) => provider.meta));
 
   return { settings, providers };
 }
@@ -43,8 +46,8 @@ test('OpenCode Go parses rolling (5h), weekly, and monthly usage windows from /i
   const seen: { url: string; auth: string | null; session: string | null }[] = [];
   const mockFetch: typeof fetch = async (input, init) => {
     const url = String(input);
-    const h = new Headers(init?.headers);
-    seen.push({ url, auth: h.get('authorization'), session: h.get('x-opencode-session') });
+    const headers = new Headers(init?.headers);
+    seen.push({ url, auth: headers.get('authorization'), session: headers.get('x-opencode-session') });
 
     return jsonResponse({
       usage: {
@@ -67,7 +70,7 @@ test('OpenCode Go parses rolling (5h), weekly, and monthly usage windows from /i
   assert.match(seen[0].session ?? '', /^ses_/);
   assert.equal(usage.windows.length, 3);
   assert.deepEqual(
-    usage.windows.map((w) => ({ id: w.id, period: w.period, usedPercent: w.usedPercent, status: w.status })),
+    usage.windows.map((window) => ({ id: window.id, period: window.period, usedPercent: window.usedPercent, status: window.status })),
     [
       { id: 'rolling', period: '5h', usedPercent: 12.5, status: 'ok' },
       { id: 'weekly', period: 'weekly', usedPercent: 34, status: 'ok' },
@@ -82,6 +85,7 @@ test('OpenRouter parses key credit cap and daily/weekly/monthly spend + model mo
     const url = String(input);
     if (url.endsWith('/models')) {
       return jsonResponse({
+        // oxlint-disable-next-line id-denylist -- `data` is the key in the provider's response
         data: [
           {
             id: 'anthropic/claude-sonnet',
@@ -95,6 +99,7 @@ test('OpenRouter parses key credit cap and daily/weekly/monthly spend + model mo
 
     if (url.endsWith('/key')) {
       return jsonResponse({
+        // oxlint-disable-next-line id-denylist -- `data` is the key in the provider's response
         data: { limit: 20, limit_remaining: 12.5, usage: 7.5, usage_daily: 1.5, usage_weekly: 4.0, usage_monthly: 7.5 }
       });
     }
@@ -118,7 +123,7 @@ test('OpenRouter parses key credit cap and daily/weekly/monthly spend + model mo
   assert.equal(usage.windows[0].limit, 20);
   assert.equal(usage.windows[0].remaining, 12.5);
   assert.deepEqual(
-    usage.windows.slice(1).map((w) => w.id),
+    usage.windows.slice(1).map((window) => window.id),
     ['daily', 'weekly', 'monthly']
   );
 });
@@ -126,6 +131,7 @@ test('OpenRouter parses key credit cap and daily/weekly/monthly spend + model mo
 test('Anthropic and OpenAI capture rate-limit headers from responses and emit usage updates', async () => {
   const emitted: ProviderUsage[] = [];
   const anthropicFetch: typeof fetch = async () =>
+    // oxlint-disable-next-line id-denylist -- `data` is the key in the provider's response
     jsonResponse({ data: [{ id: 'claude-sonnet-4' }] }, 200, {
       'anthropic-ratelimit-tokens-limit': '100000',
       'anthropic-ratelimit-tokens-remaining': '25000',
@@ -135,7 +141,7 @@ test('Anthropic and OpenAI capture rate-limit headers from responses and emit us
     });
 
   const anthropic = new AnthropicProvider();
-  await anthropic.listModels({ apiKey: 'sk-ant-1', fetch: anthropicFetch, onUsage: (u) => emitted.push(u) });
+  await anthropic.listModels({ apiKey: 'sk-ant-1', fetch: anthropicFetch, onUsage: (usageEvent) => emitted.push(usageEvent) });
   assert.equal(emitted.length, 1);
   assert.equal(emitted[0].providerId, 'anthropic');
   assert.equal(emitted[0].source, 'headers');
@@ -146,6 +152,7 @@ test('Anthropic and OpenAI capture rate-limit headers from responses and emit us
   assert.equal(emitted[0].windows[1].usedPercent, 20);
 
   const openaiFetch: typeof fetch = async () =>
+    // oxlint-disable-next-line id-denylist -- `data` is the key in the provider's response
     jsonResponse({ data: [{ id: 'gpt-5' }, { id: 'text-embedding-3-large' }] }, 200, {
       'x-ratelimit-limit-tokens': '200000',
       'x-ratelimit-remaining-tokens': '150000',
@@ -155,7 +162,7 @@ test('Anthropic and OpenAI capture rate-limit headers from responses and emit us
   const openai = new OpenAIProvider();
   const models = await openai.listModels({ apiKey: 'sk-1', fetch: openaiFetch });
   assert.deepEqual(
-    models.map((m) => m.id),
+    models.map((model) => model.id),
     ['gpt-5']
   );
   const openaiUsage = await openai.getUsageLimits();
@@ -263,6 +270,7 @@ test('parseContextWindow and per-provider getContextWindow resolve API values, f
 
   // Registry populates contextWindow during listModels and respects user overrides + MIN_LIMIT floor
   const { settings, providers } = makeSettings();
+  // oxlint-disable-next-line id-denylist -- `data` is the key in the provider's response
   const mockFetch: typeof fetch = async () => jsonResponse({ data: [{ id: 'gpt-5' }] });
   const registry = new ProviderRegistry(settings, { providers, fetch: mockFetch });
   settings.setKey('openai', 'sk-test');
@@ -280,9 +288,11 @@ test('parseContextWindow and per-provider getContextWindow resolve API values, f
 
 test('Haiku 5.x gets a real output cap instead of the 4,096 fallback; other models keep the library default', async () => {
   const cap = async (id: string) => {
-    const m = (await new AnthropicProvider().createChatModel(id, '', { apiKey: 'sk-ant-1' })) as any;
+    const model = (await new AnthropicProvider().createChatModel(id, '', { apiKey: 'sk-ant-1' })) as unknown as AnthropicModel;
 
-    return (await m._getModelInstance()).maxTokens;
+    const instance = await model._getModelInstance();
+
+    return instance.maxTokens;
   };
 
   assert.equal(await cap('claude-haiku-5-5'), 16_384);

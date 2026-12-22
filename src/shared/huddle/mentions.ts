@@ -25,49 +25,49 @@ export interface MentionContext {
 
 /** The word after an @ at the end of the draft, or null when the draft does not end in one. */
 export function mentionQuery(draft: string): string | null {
-  const m = /(?:^|\s)@([A-Za-z0-9_-]*)$/.exec(draft);
+  const match = /(?:^|\s)@([A-Za-z0-9_-]*)$/.exec(draft);
 
-  return m ? m[1] : null;
+  return match ? match[1] : null;
 }
 
 /** The menu items that match what is typed after @: names that start with it, in any case. */
 export function mentionItems(query: string, ctx: MentionContext): MentionItem[] {
-  const q = query.toLowerCase();
-  const starts = (name: string) => name.toLowerCase().startsWith(q);
-  const activeIds = new Set(ctx.members.map((m) => m.hatId));
+  const needle = query.toLowerCase();
+  const starts = (name: string) => name.toLowerCase().startsWith(needle);
+  const activeIds = new Set(ctx.members.map((member) => member.hatId));
   const items: MentionItem[] = [];
-  for (const m of ctx.members) {
-    if (starts(m.name)) {
-      items.push({ group: 'In this Huddle', name: m.name, hatId: m.hatId, hint: m.doing || m.status, active: true });
+  for (const member of ctx.members) {
+    if (starts(member.name)) {
+      items.push({ group: 'In this Huddle', name: member.name, hatId: member.hatId, hint: member.doing || member.status, active: true });
     }
   }
 
   const seen = new Set<string>(activeIds);
-  for (const p of ctx.past) {
-    if (seen.has(p.hatId) || !starts(p.name)) {
+  for (const past of ctx.past) {
+    if (seen.has(past.hatId) || !starts(past.name)) {
       continue;
     }
 
-    seen.add(p.hatId);
-    items.push({ group: 'In this chat before', name: p.name, hatId: p.hatId, hint: 'Rejoins with what it knew', active: false });
+    seen.add(past.hatId);
+    items.push({ group: 'In this chat before', name: past.name, hatId: past.hatId, hint: 'Rejoins with what it knew', active: false });
   }
 
-  for (const h of ctx.hats) {
-    if (seen.has(h.id) || !starts(h.name)) {
+  for (const hat of ctx.hats) {
+    if (seen.has(hat.id) || !starts(hat.name)) {
       continue;
     }
 
-    items.push({ group: 'Bring in an expert', name: h.name, hatId: h.id, hint: h.short, active: false });
+    items.push({ group: 'Bring in an expert', name: hat.name, hatId: hat.id, hint: hat.short, active: false });
   }
 
-  for (const t of ctx.teams ?? []) {
-    if (!starts(t.name)) {
+  for (const team of ctx.teams ?? []) {
+    if (!starts(team.name)) {
       continue;
     }
 
-    const names = t.hatIds.map((id) => ctx.hats.find((h) => h.id === id)?.name).filter((n): n is string => !!n);
+    const names = team.hatIds.map((id) => ctx.hats.find((hat) => hat.id === id)?.name).filter((name): name is string => !!name);
     if (names.length) {
-      items.push({ group: 'Teams', name: t.name, hatId: '', hint: names.join(', '), active: false, names });
+      items.push({ group: 'Teams', name: team.name, hatId: '', hint: names.join(', '), active: false, names });
     }
   }
 
@@ -81,22 +81,22 @@ export function applyMention(draft: string, name: string): string {
 
 /** What choosing a menu item writes: its name, or for a team, each of its experts' names. */
 export function applyItem(draft: string, item: MentionItem): string {
-  return item.names ? item.names.reduce((d, n, i) => (i === 0 ? applyMention(d, n) : `${d}@${n} `), draft) : applyMention(draft, item.name);
+  return item.names ? item.names.reduce((text, name, i) => (i === 0 ? applyMention(text, name) : `${text}@${name} `), draft) : applyMention(draft, item.name);
 }
 
 /** The members of a huddle a message names with @, by name in any case. */
-export function mentionedMembers<M extends { name: string }>(text: string, members: M[]): M[] {
-  return members.filter((m) => new RegExp(`(^|[^\\w-])@${m.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'i').test(text));
+export function mentionedMembers<Member extends { name: string }>(text: string, members: Member[]): Member[] {
+  return members.filter((member) => new RegExp(`(^|[^\\w-])@${member.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'i').test(text));
 }
 
 /** The experts a message names with @. Names match hats in any case; a name that is no expert is left out. */
 export function mentionedHats(text: string, hats: Hat[]): Hat[] {
   // A name can have spaces (the user's own experts do), so each expert's name is looked for in full, longest first.
   const out: Hat[] = [];
-  for (const h of [...hats].sort((a, b) => b.name.length - a.name.length)) {
-    const name = h.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    if (new RegExp(`(^|[^\\w-])@${name}(?![\\w-])`, 'i').test(text) && !out.includes(h)) {
-      out.push(h);
+  for (const hat of [...hats].sort((left, right) => right.name.length - left.name.length)) {
+    const name = hat.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (new RegExp(`(^|[^\\w-])@${name}(?![\\w-])`, 'i').test(text) && !out.includes(hat)) {
+      out.push(hat);
     }
   }
 

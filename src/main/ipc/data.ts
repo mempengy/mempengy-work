@@ -31,9 +31,9 @@ export const dataHandlers = ({ transfer }: Deps) => {
         filters: [{ name: copy.system.data.zipFilter, extensions: ['zip'] }]
       };
       const win = owner(e);
-      const r = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts);
+      const choice = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts);
 
-      return r.canceled || !r.filePath ? null : transfer.export(r.filePath);
+      return choice.canceled || !choice.filePath ? null : transfer.export(choice.filePath);
     },
     'data:importPick': async (e) => {
       transfer.assertIdle();
@@ -43,17 +43,17 @@ export const dataHandlers = ({ transfer }: Deps) => {
         filters: [{ name: copy.system.data.exportFilter, extensions: ['zip'] }]
       };
       const win = owner(e);
-      const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+      const choice = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
 
-      return r.canceled || !r.filePaths[0] ? null : transfer.preview(r.filePaths[0]);
+      return choice.canceled || !choice.filePaths[0] ? null : transfer.preview(choice.filePaths[0]);
     },
     'data:import': async () => {
-      const res = await transfer.import();
-      if (res.op === 'import' && res.stage === 'done') {
+      const result = await transfer.import();
+      if (result.op === 'import' && result.stage === 'done') {
         setTimeout(restart, RESTART_AFTER_MS);
       }
 
-      return res;
+      return result;
     },
     'data:clear': () => {
       transfer.scheduleClear();

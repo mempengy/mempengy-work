@@ -20,7 +20,7 @@ export const NEW_ITEMS: { what: NewArtifact; label: string; icon: typeof FileTex
  */
 export async function createArtifact(threadId: string, what: NewArtifact) {
   const made = await api.artifacts.new(threadId, what);
-  markSeen([made, ...docList.value.filter((d) => d.id !== made.id)]);
+  markSeen([made, ...docList.value.filter((doc) => doc.id !== made.id)]);
   openTab(threadId, { kind: made.kind, id: made.id });
   setPane(threadId, true);
 }

@@ -7,8 +7,8 @@ import type { ExecRequest, ExecResult, SandboxHandle, SandboxPolicy, SandboxProv
 
 const SANDBOX_EXEC = '/usr/bin/sandbox-exec';
 
-function canonical(p: string): string {
-  const abs = resolve(p);
+function canonical(path: string): string {
+  const abs = resolve(path);
   try {
     return realpathSync(abs);
   } catch {
@@ -17,20 +17,20 @@ function canonical(p: string): string {
 }
 
 /** A path as literal text inside an SBPL regex. */
-function escapeRegex(p: string): string {
-  return escapeSbpl(p).replace(/[.*+?^${}()|[\]]/g, (c) => `\\${c}`);
+function escapeRegex(path: string): string {
+  return escapeSbpl(path).replace(/[.*+?^${}()|[\]]/g, (character) => `\\${character}`);
 }
 
-function escapeSbpl(p: string): string {
-  return p.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+function escapeSbpl(path: string): string {
+  return path.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
 }
 
 /** Build a macOS Seatbelt (SBPL) profile confining writes to the workspace + temp dir and blocking sensitive reads/network. */
 export function buildSeatbeltProfile(policy: SandboxPolicy, sandboxTmpDir: string): string {
   const workspace = canonical(policy.workspace);
-  const tmp = canonical(sandboxTmpDir);
+  const temporaryDir = canonical(sandboxTmpDir);
   const folders = (policy.folders ?? []).map(canonical);
-  const writePaths = [workspace, ...folders, tmp, ...(policy.extraWritePaths ?? []).map(canonical)];
+  const writePaths = [workspace, ...folders, temporaryDir, ...(policy.extraWritePaths ?? []).map(canonical)];
   const denyReads = policy.denyReadPaths.map(canonical);
 
   const lines: string[] = [
@@ -38,7 +38,7 @@ export function buildSeatbeltProfile(policy: SandboxPolicy, sandboxTmpDir: strin
     '(allow default)',
     // Deny all filesystem writes by default; allow only workspace, dedicated temp dir, and standard devices.
     '(deny file-write*)',
-    ...writePaths.map((p) => `(allow file-write* (subpath "${escapeSbpl(p)}"))`),
+    ...writePaths.map((path) => `(allow file-write* (subpath "${escapeSbpl(path)}"))`),
     '(allow file-write* (literal "/dev/null") (literal "/dev/zero") (literal "/dev/tty") (literal "/dev/urandom") (literal "/dev/dtracehelper") (literal "/dev/stdout") (literal "/dev/stderr"))',
     '(allow file-write* (regex #"^/dev/fd/"))'
   ];
@@ -52,7 +52,7 @@ export function buildSeatbeltProfile(policy: SandboxPolicy, sandboxTmpDir: strin
 
   // Deny reads and writes to sensitive credential directories and Mempengy's own private data (last matching rule wins).
   if (denyReads.length) {
-    lines.push(...denyReads.map((p) => `(deny file-read* file-write* (subpath "${escapeSbpl(p)}"))`));
+    lines.push(...denyReads.map((path) => `(deny file-read* file-write* (subpath "${escapeSbpl(path)}"))`));
   }
 
   // Network is denied by default; allow only when explicitly enabled or approved for this command.
@@ -104,9 +104,9 @@ export class SeatbeltProvider implements SandboxProvider {
       });
     }
 
-    const tmp = makeSandboxTmp();
-    const profile = buildSeatbeltProfile(policy, tmp.dir);
-    const env = withJavaTmp(req.command, { ...req.env, TMPDIR: tmp.dir }, tmp.dir);
+    const temporaryDir = makeSandboxTmp();
+    const profile = buildSeatbeltProfile(policy, temporaryDir.dir);
+    const env = withJavaTmp(req.command, { ...req.env, TMPDIR: temporaryDir.dir }, temporaryDir.dir);
 
     return executeShellCommand({
       file: SANDBOX_EXEC,
@@ -114,7 +114,7 @@ export class SeatbeltProvider implements SandboxProvider {
       req: { ...req, env },
       sandboxed: true,
       policy,
-      onCleanup: tmp.cleanup
+      onCleanup: temporaryDir.cleanup
     });
   }
 
@@ -123,9 +123,9 @@ export class SeatbeltProvider implements SandboxProvider {
       throw new Error('macOS sandbox-exec is unavailable on this system.');
     }
 
-    const tmp = makeSandboxTmp();
-    const profile = buildSeatbeltProfile(policy, tmp.dir);
-    const env = withJavaTmp(req.command, { ...req.env, TMPDIR: tmp.dir }, tmp.dir);
+    const temporaryDir = makeSandboxTmp();
+    const profile = buildSeatbeltProfile(policy, temporaryDir.dir);
+    const env = withJavaTmp(req.command, { ...req.env, TMPDIR: temporaryDir.dir }, temporaryDir.dir);
 
     return spawnShellHandle({
       file: SANDBOX_EXEC,
@@ -133,7 +133,7 @@ export class SeatbeltProvider implements SandboxProvider {
       req: { ...req, env },
       sandboxed: true,
       policy,
-      onCleanup: tmp.cleanup
+      onCleanup: temporaryDir.cleanup
     });
   }
 }

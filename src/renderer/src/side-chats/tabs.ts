@@ -10,7 +10,7 @@ export const sideChatTabInfo: TabInfoSlice<'sideChats' | 'sideChat'> = {
   },
   sideChat: {
     meta: () => ({ icon: MessageSquare, fallback: copy.sideChats.one }),
-    label: (t) => t.title ?? copy.sideChats.one,
+    label: (tab) => tab.title ?? copy.sideChats.one,
     busy: (_, run) => run.fileToolRunning()
   }
 };

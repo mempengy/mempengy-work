@@ -8,49 +8,51 @@ export const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
 export function githubRepo(url: string): string | null {
   try {
-    const u = new URL(url);
-    if (u.protocol !== 'https:' || u.hostname !== 'github.com') {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'https:' || parsed.hostname !== 'github.com') {
       return null;
     }
 
-    const m = /^\/([^/]+)\/([^/]+?)(?:\.git)?\/?$/.exec(u.pathname);
+    const match = /^\/([^/]+)\/([^/]+?)(?:\.git)?\/?$/.exec(parsed.pathname);
 
-    return m && REPO.test(`${m[1]}/${m[2]}`) ? `${m[1]}/${m[2]}` : null;
+    return match && REPO.test(`${match[1]}/${match[2]}`) ? `${match[1]}/${match[2]}` : null;
   } catch {
     return null;
   }
 }
 
+const unrecognised = (): Resolved => ({ kind: 'unsupported', reason: copy.system.plugins.unrecognised });
+
+/** A source that names a repository by `github` name or URL. */
+function fromRepository(source: Record<string, unknown>): Resolved {
+  const type = source.source;
+  const ref = str(source.ref);
+  const sha = typeof source.sha === 'string' && /^[0-9a-f]{7,40}$/i.test(source.sha) ? source.sha : undefined;
+  if (type === 'github' && typeof source.repo === 'string' && REPO.test(source.repo)) {
+    return { kind: 'github', repo: source.repo, ref, sha };
+  }
+
+  if (type !== 'url' && type !== 'git-subdir') {
+    return unrecognised();
+  }
+
+  const repo = typeof source.url === 'string' ? githubRepo(source.url) : null;
+  if (!repo) {
+    return { kind: 'unsupported', reason: copy.system.plugins.outsideGithub };
+  }
+
+  return { kind: 'github', repo, ref, sha, subdir: type === 'git-subdir' ? str(source.path) : undefined };
+}
+
 /** The ways a marketplace entry can say where its plugin lives. Only GitHub and in-repo paths are supported. */
-export function resolveSource(s: unknown): Resolved {
-  const unrecognised: Resolved = { kind: 'unsupported', reason: copy.system.plugins.unrecognised };
-  if (typeof s === 'string') {
-    return s.startsWith('./') || s === '.' ? { kind: 'relative', path: s } : unrecognised;
+export function resolveSource(source: unknown): Resolved {
+  if (typeof source === 'string') {
+    return source.startsWith('./') || source === '.' ? { kind: 'relative', path: source } : unrecognised();
   }
 
-  if (!isRecord(s)) {
-    return unrecognised;
+  if (!isRecord(source)) {
+    return unrecognised();
   }
 
-  const type = s.source;
-  const ref = str(s.ref);
-  const sha = typeof s.sha === 'string' && /^[0-9a-f]{7,40}$/i.test(s.sha) ? s.sha : undefined;
-  if (type === 'github' && typeof s.repo === 'string' && REPO.test(s.repo)) {
-    return { kind: 'github', repo: s.repo, ref, sha };
-  }
-
-  if (type === 'url' || type === 'git-subdir') {
-    const repo = typeof s.url === 'string' ? githubRepo(s.url) : null;
-    if (!repo) {
-      return { kind: 'unsupported', reason: copy.system.plugins.outsideGithub };
-    }
-
-    return { kind: 'github', repo, ref, sha, subdir: type === 'git-subdir' ? str(s.path) : undefined };
-  }
-
-  if (type === 'command') {
-    return { kind: 'unsupported', reason: copy.system.plugins.byCommand };
-  }
-
-  return unrecognised;
+  return source.source === 'command' ? { kind: 'unsupported', reason: copy.system.plugins.byCommand } : fromRepository(source);
 }

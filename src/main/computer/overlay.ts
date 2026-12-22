@@ -27,7 +27,7 @@ const MASK_POLL_MS = 150;
 const overlays = new WeakSet<BrowserWindow>();
 
 /** Whether a window is one of these, not the app's own. */
-export const isOverlay = (w: BrowserWindow) => overlays.has(w);
+export const isOverlay = (window: BrowserWindow) => overlays.has(window);
 
 const CURSOR = `<body style="margin:0;overflow:hidden"><canvas id=cv style="position:fixed;inset:0;width:100%;height:100%;pointer-events:none"></canvas><script>
 const cv = document.getElementById('cv')
@@ -178,7 +178,7 @@ const PILL = `<body style="margin:0;overflow:hidden;font:500 13px -apple-system,
 const page = (html: string) => `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
 
 function floating(bounds: Rectangle): BrowserWindow {
-  const w = new BrowserWindow({
+  const window = new BrowserWindow({
     ...bounds,
     frame: false,
     transparent: true,
@@ -191,10 +191,10 @@ function floating(bounds: Rectangle): BrowserWindow {
     enableLargerThanScreen: true,
     webPreferences: { sandbox: true }
   });
-  overlays.add(w);
-  w.setAlwaysOnTop(true, 'screen-saver');
+  overlays.add(window);
+  window.setAlwaysOnTop(true, 'screen-saver');
 
-  return w;
+  return window;
 }
 
 export class ComputerOverlay {
@@ -254,8 +254,8 @@ export class ComputerOverlay {
 
   hide(): void {
     this.stopTracking();
-    for (const w of [this.pill, this.cursor]) {
-      void w?.then((win) => !win.isDestroyed() && win.destroy());
+    for (const window of [this.pill, this.cursor]) {
+      void window?.then((win) => !win.isDestroyed() && win.destroy());
     }
 
     this.cursor = null;
@@ -286,7 +286,7 @@ export class ComputerOverlay {
           return;
         }
 
-        const target = windows.find((w) => w.windowId === wid);
+        const target = windows.find((candidate) => candidate.windowId === wid);
         await this.applyMask(cursor, cursor.getBounds(), target ? occluders(windows, target) : [], !!target?.onScreen);
       } catch {
         // Best-effort live occlusion refresh; ignore transient driver/window errors.
@@ -314,10 +314,10 @@ export class ComputerOverlay {
   private async applyMask(cursor: BrowserWindow, at: Rectangle, rects: Rect[], visible: boolean): Promise<void> {
     const local = visible
       ? rects
-          .map((r) => ({ x: Math.round(r.x - at.x), y: Math.round(r.y - at.y), w: Math.round(r.width), h: Math.round(r.height) }))
-          .filter((r) => r.w > 0 && r.h > 0 && r.x + r.w > 0 && r.y + r.h > 0 && r.x < at.width && r.y < at.height)
+          .map((rect) => ({ x: Math.round(rect.x - at.x), y: Math.round(rect.y - at.y), w: Math.round(rect.width), h: Math.round(rect.height) }))
+          .filter((rect) => rect.w > 0 && rect.h > 0 && rect.x + rect.w > 0 && rect.y + rect.h > 0 && rect.x < at.width && rect.y < at.height)
       : [];
-    const key = `${visible ? 1 : 0}:${at.width}x${at.height}:${local.map((r) => `${r.x},${r.y},${r.w},${r.h}`).join(';')}`;
+    const key = `${visible ? 1 : 0}:${at.width}x${at.height}:${local.map((rect) => `${rect.x},${rect.y},${rect.w},${rect.h}`).join(';')}`;
     if (key === this.lastMaskKey) {
       return;
     }
@@ -329,23 +329,23 @@ export class ComputerOverlay {
   private async openPill(): Promise<BrowserWindow> {
     const area = screen.getPrimaryDisplay().workArea;
     const width = Math.min(460, area.width);
-    const w = floating({ x: Math.round(area.x + (area.width - width) / 2), y: area.y, width, height: 46 });
-    w.webContents.on('will-navigate', (e) => {
+    const window = floating({ x: Math.round(area.x + (area.width - width) / 2), y: area.y, width, height: 46 });
+    window.webContents.on('will-navigate', (e) => {
       e.preventDefault();
       this.onStop();
     });
-    await w.loadURL(page(PILL));
-    w.showInactive();
+    await window.loadURL(page(PILL));
+    window.showInactive();
 
-    return w;
+    return window;
   }
 
   private async openCursor(point: { x: number; y: number }): Promise<BrowserWindow> {
-    const w = floating(screen.getDisplayNearestPoint({ x: Math.round(point.x), y: Math.round(point.y) }).bounds);
-    w.setIgnoreMouseEvents(true);
-    await w.loadURL(page(CURSOR));
-    w.showInactive();
+    const window = floating(screen.getDisplayNearestPoint({ x: Math.round(point.x), y: Math.round(point.y) }).bounds);
+    window.setIgnoreMouseEvents(true);
+    await window.loadURL(page(CURSOR));
+    window.showInactive();
 
-    return w;
+    return window;
   }
 }

@@ -81,7 +81,7 @@ test('.pengy/checks.json can set env for all checks or one', () => {
   });
   const checks = detectChecks(cwd);
   assert.deepEqual(
-    checks.map((c) => [c.name, c.env]),
+    checks.map((check) => [check.name, check.env]),
     [
       ['one', { A: '1' }],
       ['two', { A: '2', B: 'q' }]

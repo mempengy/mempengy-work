@@ -11,9 +11,9 @@ test('the @ word at the end of the draft is the query, and only there', () => {
 });
 
 test('the menu groups members first, then past members, then experts, filtered by the start of the name', () => {
-  const critic = PRESET_HATS.find((h) => h.id === 'critic')!;
-  const legal = PRESET_HATS.find((h) => h.id === 'legal')!;
-  const finance = PRESET_HATS.find((h) => h.id === 'finance')!;
+  const critic = PRESET_HATS.find((hat) => hat.id === 'critic')!;
+  const legal = PRESET_HATS.find((hat) => hat.id === 'legal')!;
+  const finance = PRESET_HATS.find((hat) => hat.id === 'finance')!;
   const items = mentionItems('', {
     members: [{ name: critic.name, hatId: critic.id, doing: 'editing "Pricing"', status: 'running' }],
     past: [{ name: legal.name, hatId: legal.id }],
@@ -24,7 +24,7 @@ test('the menu groups members first, then past members, then experts, filtered b
     [
       ['In this Huddle', critic.name],
       ['In this chat before', legal.name],
-      ...PRESET_HATS.filter((h) => h.id !== critic.id && h.id !== legal.id).map((h) => ['Bring in an expert', h.name])
+      ...PRESET_HATS.filter((hat) => hat.id !== critic.id && hat.id !== legal.id).map((hat) => ['Bring in an expert', hat.name])
     ]
   );
   assert.deepEqual(
@@ -36,7 +36,7 @@ test('the menu groups members first, then past members, then experts, filtered b
 
 test('choosing an item replaces the typed word, and a message names the experts it mentions', () => {
   assert.equal(applyMention('ask @cr', 'Critic'), 'ask @Critic ');
-  const critic = PRESET_HATS.find((h) => h.id === 'critic')!;
+  const critic = PRESET_HATS.find((hat) => hat.id === 'critic')!;
   assert.deepEqual(mentionedHats('@Critic and @nobody and @critic again', PRESET_HATS), [critic]);
 });
 
@@ -59,13 +59,13 @@ test('an expert whose name has spaces is found in full, and a prefix of a name i
     { id: 'legal', name: 'Legal', initials: 'L', color: 4, short: '', prompt: '' }
   ] as never[];
   assert.deepEqual(
-    mentionedHats('Check it @Brand Voice please', hats).map((h) => h.id),
+    mentionedHats('Check it @Brand Voice please', hats).map((hat) => hat.id),
     ['custom-1']
   );
   assert.deepEqual(mentionedHats('@Brand please', hats), [], 'a partial name is not a mention');
   assert.deepEqual(
     mentionedHats('ask @legal and @Brand Voice', hats)
-      .map((h) => h.id)
+      .map((hat) => hat.id)
       .sort(),
     ['custom-1', 'legal']
   );
@@ -74,7 +74,7 @@ test('an expert whose name has spaces is found in full, and a prefix of a name i
 test('mentionedMembers finds the members a message names with @, in any case, and not a name inside a longer word', () => {
   const members = [{ name: 'Critic' }, { name: 'Legal' }, { name: 'Pen Tester' }];
   assert.deepEqual(
-    mentionedMembers('@critic is the price fair? and @Pen Tester too', members).map((m) => m.name),
+    mentionedMembers('@critic is the price fair? and @Pen Tester too', members).map((member) => member.name),
     ['Critic', 'Pen Tester']
   );
   assert.deepEqual(mentionedMembers('ask@Legal or @Legalese', members), []);

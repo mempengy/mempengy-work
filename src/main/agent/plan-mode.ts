@@ -69,6 +69,37 @@ export interface PlanToolDeps {
   setPlanning: (threadId: string, on: boolean) => void;
 }
 
+/** Pauses the run on the question card; resumes with the user's answer. */
+function askForApproval(summary: string, callId: string): AskAnswer | undefined {
+  const questions = [
+    {
+      question: summary,
+      header: 'Plan',
+      options: [
+        { label: APPROVE, description: 'Plan mode turns off and I start making the changes.' },
+        { label: KEEP_PLANNING, description: 'Tell me what to change in the plan.' }
+      ],
+      multiSelect: false
+    }
+  ];
+  const reply = interrupt({ kind: 'ask_user', callId, questions }) as { answers: AskAnswer[] | null } | undefined;
+
+  return reply?.answers?.[0];
+}
+
+/** Turns plan mode off when the plan was approved, and tells the model which it was. */
+function settlePlan(deps: PlanToolDeps, threadId: string, answer: AskAnswer | undefined): string {
+  if (answer?.selected.includes(APPROVE) && !answer.text?.trim()) {
+    deps.setPlanning(threadId, false);
+
+    return 'The user approved the plan. Plan mode is now off. Start implementing it, then run the checks.';
+  }
+
+  const words = answer?.text?.trim();
+
+  return `The user did not approve the plan yet.${words ? ` They said: ${words}` : ''} Plan mode stays on. Revise the plan and call exit_plan again.`;
+}
+
 /** `exit_plan`: the agent asks the user to approve its plan. Approval turns plan mode off, so the same run can start working. */
 export function planTools(deps: PlanToolDeps) {
   return [
@@ -79,30 +110,9 @@ export function planTools(deps: PlanToolDeps) {
           return 'Plan mode is not on, so there is nothing to approve. Carry on with the work.';
         }
 
-        const callId = String(cfg?.toolCall?.id ?? randomUUID());
-        const questions = [
-          {
-            question: summary,
-            header: 'Plan',
-            options: [
-              { label: APPROVE, description: 'Plan mode turns off and I start making the changes.' },
-              { label: KEEP_PLANNING, description: 'Tell me what to change in the plan.' }
-            ],
-            multiSelect: false
-          }
-        ];
-        // Pauses the run on the question card; resumes with the user's answer.
-        const reply = interrupt({ kind: 'ask_user', callId, questions }) as { answers: AskAnswer[] | null } | undefined;
-        const a = reply?.answers?.[0];
-        if (a?.selected.includes(APPROVE) && !a.text?.trim()) {
-          deps.setPlanning(threadId, false);
+        const answer = askForApproval(summary, String(cfg?.toolCall?.id ?? randomUUID()));
 
-          return 'The user approved the plan. Plan mode is now off. Start implementing it, then run the checks.';
-        }
-
-        const words = a?.text?.trim();
-
-        return `The user did not approve the plan yet.${words ? ` They said: ${words}` : ''} Plan mode stays on. Revise the plan and call exit_plan again.`;
+        return settlePlan(deps, threadId, answer);
       },
       {
         name: 'exit_plan',

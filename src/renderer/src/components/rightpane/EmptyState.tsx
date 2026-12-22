@@ -66,10 +66,10 @@ export function EmptyState({ id }: { id: string }) {
         {lay.closed.length > 0 && (
           <>
             <div class={head}>{copy.pane.tabs.recent}</div>
-            {lay.closed.slice(0, 5).map((t) => (
-              <button key={keyOf(t)} class={row} title={labelOf(t)} onClick={() => openTab(id, t)}>
+            {lay.closed.slice(0, 5).map((tab) => (
+              <button key={keyOf(tab)} class={row} title={labelOf(tab)} onClick={() => openTab(id, tab)}>
                 <Undo2 size={14} class="shrink-0 text-muted-foreground" />
-                <span class="min-w-0 flex-1 truncate">{labelOf(t)}</span>
+                <span class="min-w-0 flex-1 truncate">{labelOf(tab)}</span>
               </button>
             ))}
           </>

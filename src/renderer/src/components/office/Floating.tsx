@@ -16,6 +16,8 @@ export function Floating({
   bottom?: boolean | number;
   plain?: boolean;
 }) {
+  const barePadding = bottom ? '7px 4px 3px' : '2px 4px';
+
   return (
     <div
       style={{
@@ -42,7 +44,7 @@ export function Floating({
           border: '1px solid var(--float-border)',
           borderRadius: 10,
           boxShadow: 'var(--float-shadow)',
-          padding: plain ? 2 : bottom ? '7px 4px 3px' : '2px 4px'
+          padding: plain ? 2 : barePadding
         }}
       >
         {children}

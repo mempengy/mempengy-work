@@ -19,11 +19,11 @@ export const settingsHandlers = ({ settings, connections, providers, providerAut
   ({
     'settings:get': () => settings.public(),
     'usage:daily': (_e, days) => usage.daily(days),
-    'settings:setKey': (_e, p, key) => connections.connect(p, key),
+    'settings:setKey': (_e, provider, key) => connections.connect(provider, key),
     'settings:connectOllama': (_e, url) => connections.connectOllama(url),
-    'settings:clearKey': (_e, p) => connections.disconnect(p),
-    'settings:setSearchKey': (_e, p, key) => settings.setSearchKey(p, key),
-    'settings:clearSearchKey': (_e, p) => settings.clearSearchKey(p),
+    'settings:clearKey': (_e, provider) => connections.disconnect(provider),
+    'settings:setSearchKey': (_e, provider, key) => settings.setSearchKey(provider, key),
+    'settings:clearSearchKey': (_e, provider) => settings.clearSearchKey(provider),
     'settings:setSearch': (_e, patch) => settings.setSearch(patch),
     'settings:update': (_e, patch) => settings.update(patch),
     'computer:status': () => computerStatus(),
@@ -48,9 +48,9 @@ export const settingsHandlers = ({ settings, connections, providers, providerAut
     'workspace:pick': async (e) => {
       const win = BrowserWindow.fromWebContents(e.sender);
       const opts = { title: copy.system.workspaceFolder, properties: ['openDirectory', 'createDirectory'] as ('openDirectory' | 'createDirectory')[] };
-      const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+      const choice = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
 
-      return r.canceled || !r.filePaths[0] ? settings.public() : settings.setWorkspace(r.filePaths[0]);
+      return choice.canceled || !choice.filePaths[0] ? settings.public() : settings.setWorkspace(choice.filePaths[0]);
     },
     'workspace:set': (_e, path) => settings.setWorkspace(path),
     'memory:list': () => memory.list(),

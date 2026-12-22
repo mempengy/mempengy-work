@@ -10,8 +10,8 @@ export function ReplyingLine() {
   const kept = useKept(names);
   const shown = names.length ? names : kept;
   const [first, second] = shown;
-  const text =
-    shown.length === 1 ? copy.huddle.replying.one : shown.length === 2 ? copy.huddle.replying.two(second) : copy.huddle.replying.more(shown.length - 1);
+  const several = shown.length === 2 ? copy.huddle.replying.two(second) : copy.huddle.replying.more(shown.length - 1);
+  const text = shown.length === 1 ? copy.huddle.replying.one : several;
 
   return (
     <div
@@ -22,12 +22,12 @@ export function ReplyingLine() {
         {shown.length > 0 && (
           <div class="flex h-7 items-center gap-2 px-2 text-[13px] text-muted-foreground">
             <span class="flex shrink-0 items-center">
-              {shown.slice(0, 3).map((n, i) => {
-                const hat = hatList.value.find((h) => h.name === n);
+              {shown.slice(0, 3).map((name, i) => {
+                const hat = hatList.value.find((candidate) => candidate.name === name);
 
                 return (
-                  <span key={n} class={`rounded-full ring-2 ring-background ${i ? '-ml-1.5' : ''}`}>
-                    <MemberAvatar initials={hat?.initials ?? n.slice(0, 2)} color={colorOf(hat?.color ?? 2)} size={18} avatar={hat?.avatar} />
+                  <span key={name} class={`rounded-full ring-2 ring-background ${i ? '-ml-1.5' : ''}`}>
+                    <MemberAvatar initials={hat?.initials ?? name.slice(0, 2)} color={colorOf(hat?.color ?? 2)} size={18} avatar={hat?.avatar} />
                   </span>
                 );
               })}

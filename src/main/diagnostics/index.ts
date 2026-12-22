@@ -11,7 +11,7 @@ export interface DiagnosticsPlan {
 
 const TS_FILE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
 const PLAIN_JS_FILE = /\.[cm]?js$/;
-const quote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
+const quote = (text: string) => `'${text.replace(/'/g, `'\\''`)}'`;
 
 /** The nearest tsconfig.json at or above the file's folder, but not above the project root. */
 function tsconfigFor(root: string, file: string): string | null {
@@ -36,11 +36,11 @@ export function pickTsc(output: string, file: string): { lines: string[]; elsewh
   let elsewhere = 0;
   let mine = false;
   for (const line of output.split('\n')) {
-    const m = /^(.+?)\((\d+),(\d+)\): (?:error|warning) (TS\d+): (.*)$/.exec(line);
-    if (m) {
-      mine = m[1].split(sep).join('/').replace(/^\.\//, '') === file.split(sep).join('/');
+    const match = /^(.+?)\((\d+),(\d+)\): (?:error|warning) (TS\d+): (.*)$/.exec(line);
+    if (match) {
+      mine = match[1].split(sep).join('/').replace(/^\.\//, '') === file.split(sep).join('/');
       if (mine) {
-        lines.push(`${m[1]}:${m[2]}:${m[3]} ${m[4]} ${m[5]}`);
+        lines.push(`${match[1]}:${match[2]}:${match[3]} ${match[4]} ${match[5]}`);
       } else {
         elsewhere++;
       }
@@ -81,10 +81,10 @@ export function pickShell(output: string, file: string): { lines: string[]; else
   const clean = output.replace(/^\[stderr\]\s*/gm, '');
   const lines = clean
     .split('\n')
-    .map((l) => l.trim())
-    .filter((l) => /syntax error|unexpected/i.test(l))
+    .map((line) => line.trim())
+    .filter((line) => /syntax error|unexpected/i.test(line))
     .slice(0, 5)
-    .map((l) => (l.includes(file) ? l : `${file}: ${l}`));
+    .map((line) => (line.includes(file) ? line : `${file}: ${line}`));
 
   return { lines, elsewhere: 0 };
 }
@@ -94,10 +94,10 @@ export function pickGo(output: string, file: string): { lines: string[]; elsewhe
   const clean = output.replace(/^\[stderr\]\s*/gm, '');
   const lines = clean
     .split('\n')
-    .map((l) => l.trim())
-    .filter((l) => /^.+?:\d+:\d+:\s+/.test(l))
+    .map((line) => line.trim())
+    .filter((line) => /^.+?:\d+:\d+:\s+/.test(line))
     .slice(0, 10)
-    .map((l) => (l.startsWith(file) ? l : l.replace(/^[^:]+:/, `${file}:`)));
+    .map((line) => (line.startsWith(file) ? line : line.replace(/^[^:]+:/, `${file}:`)));
 
   return { lines, elsewhere: 0 };
 }
@@ -147,7 +147,7 @@ export function describeDiagnostics(plan: DiagnosticsPlan, output: string, file:
   }
 
   const shown = lines.slice(0, 15);
-  const count = lines.filter((l) => !l.startsWith(' ')).length;
+  const count = lines.filter((line) => !line.startsWith(' ')).length;
 
   return `[${plan.name}: ${count} problem${count === 1 ? '' : 's'} in ${file}\n${shown.join('\n')}${lines.length > shown.length ? '\n…' : ''}${tail}]`;
 }

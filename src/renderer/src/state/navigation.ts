@@ -22,16 +22,20 @@ export const appPage = signal<'chat' | 'plugins'>('chat');
 export const pluginSection = signal<'discover' | 'installed' | 'connectors' | 'skills'>('discover');
 export const searchOpen = signal(false);
 
+/** The workspace a chat belongs to: its project's, else its own. */
+const workspaceOf = (projectId: string | null, ownWorkspaceId: string | null) =>
+  projectId ? (projectById(projectId)?.workspaceId ?? ownWorkspaceId) : ownWorkspaceId;
+
 export async function selectThread(id: string, record = true) {
   appPage.value = 'chat';
   setActiveThread(id);
-  const t = threads.value.find((x) => x.id === id);
+  const thread = threads.value.find((item) => item.id === id);
   if (record) {
-    recordNav({ kind: 'thread', threadId: id, mode: t?.mode ?? appMode.value });
+    recordNav({ kind: 'thread', threadId: id, mode: thread?.mode ?? appMode.value });
   }
 
-  const pid = t?.projectId ?? null;
-  const wid = pid ? (projectById(pid)?.workspaceId ?? t?.workspaceId ?? null) : (t?.workspaceId ?? null);
+  const pid = thread?.projectId ?? null;
+  const wid = workspaceOf(pid, thread?.workspaceId ?? null);
   if (wid && wid !== activeWorkspaceId.value) {
     setActiveWorkspace(wid);
   }
@@ -46,7 +50,7 @@ export function openPlugins(record = true) {
   }
 }
 
-const isNavValid = (entry: NavEntry) => entry.kind !== 'thread' || rawThreads.some((t) => t.id === entry.threadId);
+const isNavValid = (entry: NavEntry) => entry.kind !== 'thread' || rawThreads.some((thread) => thread.id === entry.threadId);
 
 async function applyNavEntry(entry: NavEntry) {
   if (entry.kind === 'plugins') {
@@ -106,7 +110,8 @@ export async function newThread(projectId?: string | null, record = true) {
   appPage.value = 'chat';
   setActiveThread(null);
   const openPid = openThread?.projectId && projectById(openThread.projectId) ? openThread.projectId : null;
-  const pid = projectId !== undefined ? projectId : openThread ? openPid : draftProjectId.value;
+  const inheritedPid = openThread ? openPid : draftProjectId.value;
+  const pid = projectId !== undefined ? projectId : inheritedPid;
   if (record) {
     recordNav({ kind: 'draft', mode: appMode.value, projectId: pid });
   }
@@ -118,8 +123,8 @@ export async function newThread(projectId?: string | null, record = true) {
     await setDraftProject(pid);
   }
 
-  const p = projectById(pid);
-  if (p && p.workspaceId !== activeWorkspaceId.value) {
-    setActiveWorkspace(p.workspaceId);
+  const project = projectById(pid);
+  if (project && project.workspaceId !== activeWorkspaceId.value) {
+    setActiveWorkspace(project.workspaceId);
   }
 }

@@ -1,3 +1,4 @@
+import type { ToolConfig } from './tool-helpers';
 import { tool } from 'langchain';
 import { z } from 'zod';
 import { chatNetworkAllowed } from '../shell-network-approval';
@@ -29,7 +30,7 @@ export interface ShellCommandArgs {
 }
 
 /** Gives a command network access without asking when the user allowed it for this chat. */
-export function withChatNetwork<T extends ShellCommandArgs>(threadId: string | undefined, sandbox: SandboxSettings, args: T): T {
+export function withChatNetwork<TArgs extends ShellCommandArgs>(threadId: string | undefined, sandbox: SandboxSettings, args: TArgs): TArgs {
   return sandbox.enabled && !sandbox.network && !args.unsandboxed && chatNetworkAllowed(threadId) ? { ...args, network: true } : args;
 }
 
@@ -70,7 +71,7 @@ export interface ShellToolDeps {
 export function shellTools(deps: ShellToolDeps) {
   return [
     tool(
-      async (input: ShellCommandArgs, cfg: any): Promise<string> => {
+      async (input: ShellCommandArgs, cfg: ToolConfig): Promise<string> => {
         const threadId = cfg?.configurable?.thread_id;
         const cwd = cfg?.configurable?.workspace ?? (threadId ? deps.rootOf(String(threadId)) : null);
         if (!cwd) {

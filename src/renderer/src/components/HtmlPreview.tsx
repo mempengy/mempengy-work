@@ -22,15 +22,15 @@ export async function downloadHtml(docId: number) {
   }
 
   await flushEditors();
-  const a = await api.artifacts.get(id, docId);
-  if (!a) {
+  const artifact = await api.artifacts.get(id, docId);
+  if (!artifact) {
     return;
   }
 
-  const url = URL.createObjectURL(new Blob([buildMockupSrcDoc(a.markdown)], { type: 'text/html' }));
+  const url = URL.createObjectURL(new Blob([buildMockupSrcDoc(artifact.markdown)], { type: 'text/html' }));
   const el = document.createElement('a');
   el.href = url;
-  el.download = `${a.title.replace(/[^\w .-]+/g, '').trim() || 'canvas'}.html`;
+  el.download = `${artifact.title.replace(/[^\w .-]+/g, '').trim() || 'canvas'}.html`;
   el.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
@@ -62,7 +62,7 @@ export function HtmlPreview({ docId }: { docId: number }) {
     }
 
     let dead = false;
-    void api.artifacts.versions(tid, docId).then((v) => !dead && setVersions(v));
+    void api.artifacts.versions(tid, docId).then((loaded) => !dead && setVersions(loaded));
 
     return () => void (dead = true);
   }, [tid, docId, showHistory, artifact?.version]);
@@ -168,15 +168,15 @@ export function HtmlPreview({ docId }: { docId: number }) {
           </div>
           <div class="scroll-y flex-1 space-y-1 p-2">
             {versions.length === 0 && <div class="p-2 text-xs text-muted-foreground">{copy.common.history.none}</div>}
-            {versions.map((v) => (
+            {versions.map((version) => (
               <button
-                key={v.id}
+                key={version.id}
                 type="button"
-                onClick={() => void restore(v.id)}
+                onClick={() => void restore(version.id)}
                 class="flex w-full cursor-pointer flex-col rounded-md px-2.5 py-2 text-left text-xs hover:bg-accent"
               >
-                <span class="font-medium">{copy.common.versionN(v.version)}</span>
-                <span class="text-[11px] text-muted-foreground">{new Date(v.at).toLocaleString()}</span>
+                <span class="font-medium">{copy.common.versionN(version.version)}</span>
+                <span class="text-[11px] text-muted-foreground">{new Date(version.at).toLocaleString()}</span>
               </button>
             ))}
           </div>

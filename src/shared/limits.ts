@@ -157,7 +157,7 @@ const CORE: Record<string, Limits> = {
 export const LIMITS: Record<string, Limits> = mergeUnique(
   'Tool',
   CORE,
-  ...manifests.map((m) => Object.fromEntries(Object.entries(m.tools ?? {}).map(([name, t]) => [name, t.limits])))
+  ...manifests.map((manifest) => Object.fromEntries(Object.entries(manifest.tools ?? {}).map(([name, tool]) => [name, tool.limits])))
 );
 
 /** A tool the table does not name (a connector's): guarded, never cleared, never taken to change anything. */

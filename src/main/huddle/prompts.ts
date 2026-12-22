@@ -20,7 +20,7 @@ export function consultRequest(userName: string, body: string): string {
  * Its answer is an ordinary reply in the chat, outside the Huddle session.
  */
 export function summaryRequest(reports: { name: string; status: string; note: string }[], unread: string[]): string {
-  const lines = reports.map((r) => `- ${r.name}${r.status === 'blocked' ? ' (blocked)' : ''}: ${r.note || 'no closing note'}`);
+  const lines = reports.map((report) => `- ${report.name}${report.status === 'blocked' ? ' (blocked)' : ''}: ${report.note || 'no closing note'}`);
 
   return [
     '[Huddle] The Huddle session has ended and the experts have left. The result goes to the user as a final report in a document, not in the chat.',
@@ -36,24 +36,24 @@ export function summaryRequest(reports: { name: string; status: string; note: st
  * How a waiting message reads to its recipient. Messages the Huddle session wrote itself already start with [Huddle] and are sent as they are;
  * a member's or the user's words get a line saying who said them.
  */
-export function formatMessage(m: MessageRow, nameOf: (actor: Actor) => string): string {
-  if (m.from === 'persona') {
-    return m.body;
+export function formatMessage(message: MessageRow, nameOf: (actor: Actor) => string): string {
+  if (message.from === 'persona') {
+    return message.body;
   }
 
-  const name = nameOf(m.from as Actor);
+  const name = nameOf(message.from as Actor);
   // Named when they gave a nickname; "You says to you" would read wrong, so without one it stays "The user".
-  if (m.from === 'user') {
-    return `[Huddle] ${name === 'You' ? 'The user' : name} says to you:\n${m.body}\nAnswer them yourself with huddle_post: the facilitator is not part of this exchange. If it needs work, say so at once in one line, then do it and post the short result.`;
+  if (message.from === 'user') {
+    return `[Huddle] ${name === 'You' ? 'The user' : name} says to you:\n${message.body}\nAnswer them yourself with huddle_post: the facilitator is not part of this exchange. If it needs work, say so at once in one line, then do it and post the short result.`;
   }
 
-  if (m.rootId !== null) {
-    return `[Huddle] ${name} replied in thread ${m.rootId}:\n${m.body}`;
+  if (message.rootId !== null) {
+    return `[Huddle] ${name} replied in thread ${message.rootId}:\n${message.body}`;
   }
 
-  if (m.to !== null) {
-    return `[Huddle] ${name} asks you in thread ${m.id}${m.quote ? ` about "${m.quote}"` : ''}:\n${m.body}\nIf the answer needs work, reply with huddle_reply at once in one line, then again with the result.`;
+  if (message.to !== null) {
+    return `[Huddle] ${name} asks you in thread ${message.id}${message.quote ? ` about "${message.quote}"` : ''}:\n${message.body}\nIf the answer needs work, reply with huddle_reply at once in one line, then again with the result.`;
   }
 
-  return `[Huddle] ${name} posted:\n${m.body}`;
+  return `[Huddle] ${name} posted:\n${message.body}`;
 }

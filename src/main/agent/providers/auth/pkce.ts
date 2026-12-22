@@ -1,7 +1,7 @@
 import { copy, theme } from '../../../../themes/active';
 import { createHash, randomBytes } from 'node:crypto';
-import { createServer, type Server } from 'node:http';
-import { DeviceAuthError, isSafeAuthUrl, type OAuthTokenResult } from './device-code';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { asRecord, DeviceAuthError, isSafeAuthUrl, postAuthRequest, readAuthReply, readText, toTokenResult, type OAuthTokenResult } from './device-code';
 
 export interface PkcePair {
   verifier: string;
@@ -79,6 +79,47 @@ export interface PkceCallbackListener {
   close: () => void;
 }
 
+interface CallbackHandlers {
+  expectedState?: string;
+  close: () => void;
+  resolve: (code: string) => void;
+  reject: (err: Error) => void;
+}
+
+/** Answers the browser's redirect, and settles the sign-in with the code it brought. */
+function answerCallback(req: IncomingMessage, response: ServerResponse, handlers: CallbackHandlers): void {
+  const requestUrl = new URL(req.url ?? '/', 'http://127.0.0.1');
+  if (requestUrl.pathname !== '/callback') {
+    response.writeHead(404).end();
+
+    return;
+  }
+
+  const send = (status: number, title: string, body: string) => {
+    response.writeHead(status, { 'content-type': 'text/html; charset=utf-8' }).end(CALLBACK_PAGE(title, body));
+  };
+
+  if (handlers.expectedState && requestUrl.searchParams.get('state') !== handlers.expectedState) {
+    send(400, copy.system.auth.page.failed, copy.system.auth.page.mismatch);
+
+    return;
+  }
+
+  const err = requestUrl.searchParams.get('error');
+  const code = requestUrl.searchParams.get('code');
+  if (err || !code) {
+    send(400, copy.system.auth.page.failed, err ? copy.system.auth.page.providerReturned(err.replace(/[<>&]/g, '')) : copy.system.auth.page.noAuthCode);
+    handlers.close();
+    handlers.reject(new DeviceAuthError(err ? copy.system.auth.refused(err) : copy.system.auth.noAuthCodeReturned, err ?? undefined));
+
+    return;
+  }
+
+  send(200, copy.system.auth.page.signedIn, copy.system.auth.page.close);
+  handlers.close();
+  handlers.resolve(code);
+}
+
 /**
  * Starts a temporary loopback HTTP server on `127.0.0.1` (ephemeral port `0`)
  * waiting for `?code=...`. Accepts only requests to `/callback` and matching `state` when enabled.
@@ -103,38 +144,7 @@ export async function listenForPkceCallback(opts: { expectedState?: string; time
       reject(new DeviceAuthError(copy.system.auth.timedOut, 'expired_token'));
     }, timeoutMs);
 
-    server = createServer((req, res) => {
-      const u = new URL(req.url ?? '/', 'http://127.0.0.1');
-      if (u.pathname !== '/callback') {
-        res.writeHead(404).end();
-
-        return;
-      }
-
-      const send = (status: number, title: string, body: string) => {
-        res.writeHead(status, { 'content-type': 'text/html; charset=utf-8' }).end(CALLBACK_PAGE(title, body));
-      };
-
-      if (opts.expectedState && u.searchParams.get('state') !== opts.expectedState) {
-        send(400, copy.system.auth.page.failed, copy.system.auth.page.mismatch);
-
-        return;
-      }
-
-      const err = u.searchParams.get('error');
-      const code = u.searchParams.get('code');
-      if (err || !code) {
-        send(400, copy.system.auth.page.failed, err ? copy.system.auth.page.providerReturned(err.replace(/[<>&]/g, '')) : copy.system.auth.page.noAuthCode);
-        close();
-        reject(new DeviceAuthError(err ? copy.system.auth.refused(err) : copy.system.auth.noAuthCodeReturned, err ?? undefined));
-
-        return;
-      }
-
-      send(200, copy.system.auth.page.signedIn, copy.system.auth.page.close);
-      close();
-      resolve(code);
-    });
+    server = createServer((req, response) => answerCallback(req, response, { expectedState: opts.expectedState, close, resolve, reject }));
 
     server.once('error', (err) => {
       clearTimeout(timer);
@@ -168,31 +178,13 @@ export async function listenForPkceCallback(opts: { expectedState?: string; time
 }
 
 function defaultParseExchangeResponse(json: unknown, now = Date.now()): OAuthTokenResult {
-  const data = (json && typeof json === 'object' ? json : {}) as Record<string, unknown>;
-  const accessToken = typeof data.access_token === 'string' && data.access_token ? data.access_token : typeof data.key === 'string' && data.key ? data.key : '';
+  const body = asRecord(json);
+  const accessToken = readText(body.access_token) ?? readText(body.key);
   if (!accessToken) {
     throw new DeviceAuthError(copy.system.auth.noKey);
   }
 
-  const refreshToken = typeof data.refresh_token === 'string' && data.refresh_token ? data.refresh_token : undefined;
-  const expiresIn = typeof data.expires_in === 'number' && Number.isFinite(data.expires_in) && data.expires_in > 0 ? data.expires_in : undefined;
-  const scope = typeof data.scope === 'string' && data.scope ? data.scope : undefined;
-  const account =
-    typeof data.account === 'string' && data.account
-      ? data.account
-      : typeof data.email === 'string' && data.email
-        ? data.email
-        : typeof data.user_id === 'string' && data.user_id
-          ? data.user_id
-          : undefined;
-
-  return {
-    accessToken,
-    ...(refreshToken ? { refreshToken } : {}),
-    ...(expiresIn !== undefined ? { expiresAt: Math.round(now + expiresIn * 1000) } : {}),
-    ...(scope ? { scope } : {}),
-    ...(account ? { account } : {})
-  };
+  return toTokenResult(body, accessToken, readText(body.account) ?? readText(body.email) ?? readText(body.user_id), now);
 }
 
 /** Exchanges an authorization code + PKCE verifier for an OAuth token or API key. */
@@ -216,48 +208,15 @@ export async function exchangePkceCode(
   const body = encoding === 'json' ? JSON.stringify(params) : new URLSearchParams(params).toString();
   const contentType = encoding === 'json' ? 'application/json' : 'application/x-www-form-urlencoded';
 
-  let res: Response;
-  try {
-    res = await fetchFn(cfg.tokenUrl, {
-      method: 'POST',
-      headers: {
-        accept: 'application/json',
-        'content-type': contentType,
-        ...(cfg.headers?.() ?? {})
-      },
-      body,
-      signal
-    });
-  } catch (err) {
-    if (signal?.aborted) {
-      throw new DeviceAuthError(copy.system.auth.cancelled, 'cancelled');
-    }
+  const response = await postAuthRequest(fetchFn, { url: cfg.tokenUrl, body, contentType, headers: cfg.headers, signal }, signal);
+  const json = await readAuthReply(response, copy.system.auth.exchangeFailed(response.status), copy.system.auth.unreadable);
 
-    throw new DeviceAuthError(copy.system.auth.unreachable(new URL(cfg.tokenUrl).host, err instanceof Error ? err.message : '').trim());
-  }
-
-  let json: Record<string, unknown> = {};
-  try {
-    json = (await res.json()) as Record<string, unknown>;
-  } catch {
-    if (!res.ok) {
-      throw new DeviceAuthError(copy.system.auth.exchangeFailed(res.status), undefined, res.status);
-    }
-
-    throw new DeviceAuthError(copy.system.auth.unreadable);
-  }
-
-  if (!res.ok || json.error) {
+  if (!response.ok || json.error) {
     const errCode = typeof json.error === 'string' ? json.error : undefined;
-    const desc =
-      typeof json.error_description === 'string'
-        ? json.error_description
-        : typeof json.message === 'string'
-          ? json.message
-          : errCode
-            ? copy.system.auth.failed(errCode)
-            : copy.system.auth.exchangeFailed(res.status);
-    throw new DeviceAuthError(desc, errCode, res.status);
+    const fallback = errCode ? copy.system.auth.failed(errCode) : copy.system.auth.exchangeFailed(response.status);
+    const described = [json.error_description, json.message].find((value) => typeof value === 'string') as string | undefined;
+    const desc = described ?? fallback;
+    throw new DeviceAuthError(desc, errCode, response.status);
   }
 
   return (cfg.parseExchangeResponse ?? defaultParseExchangeResponse)(json, now);

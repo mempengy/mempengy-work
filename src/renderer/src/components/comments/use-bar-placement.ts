@@ -1,0 +1,62 @@
+import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import type { RefObject } from 'preact';
+
+type Options = {
+  card: RefObject<HTMLDivElement | null>;
+  wrap: RefObject<HTMLElement | null>;
+  range: Range | undefined;
+  isMounted: boolean;
+  isComposing: boolean;
+  isHeld: boolean;
+};
+
+/** Where the bar goes inside the pane, from where its passage is and how big the bar is. */
+function placeBar(at: DOMRect, view: DOMRect, size: { w: number; h: number }) {
+  const half = size.w / 2 + 4;
+  const left = Math.min(Math.max(at.left + at.width / 2 - view.left, half), Math.max(view.width - half, half));
+  // Under the passage, or over it when there is no room under.
+  const under = at.bottom - view.top + 8;
+  const below = under + size.h <= view.height - 8;
+  const top = Math.min(Math.max(below ? under : at.top - view.top - size.h - 8, 8), Math.max(view.height - size.h - 8, 8));
+  const side = below ? 'bottom' : 'top';
+  const room = { below: view.height - top - size.h - 8, above: top - 8 };
+
+  return { left, top, side, room };
+}
+
+/** The bar's place on screen, or null while there is nothing to place it against. */
+export function useBarPlacement({ card, wrap, range, isMounted, isComposing, isHeld }: Options) {
+  const lastRect = useRef<DOMRect | null>(null);
+  // The bar's own size, which its menus do not change: they hang off it.
+  const [size, setSize] = useState({ w: 300, h: 80 });
+  useLayoutEffect(() => {
+    const el = card.current;
+    if (!el) {
+      return;
+    }
+
+    const measure = () => setSize((cur) => (cur.w === el.offsetWidth && cur.h === el.offsetHeight ? cur : { w: el.offsetWidth, h: el.offsetHeight }));
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+
+    return () => ro.disconnect();
+  }, [isMounted, isComposing]);
+
+  const view = wrap.current?.getBoundingClientRect();
+  if (!isMounted || !range || !view) {
+    return null;
+  }
+
+  // A range whose text was just redrawn measures as nothing for a moment: keep the last place.
+  const now = range.getBoundingClientRect();
+  if (now.width || now.height) {
+    lastRect.current = now;
+  }
+
+  const at = lastRect.current ?? now;
+  // Scrolled out of sight, the bar goes too and comes back with its passage. A comment being written stays.
+  const isGone = !isComposing && !isHeld && (at.bottom < view.top + 4 || at.top > view.bottom - 4);
+
+  return { ...placeBar(at, view, size), isGone };
+}

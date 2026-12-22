@@ -26,8 +26,8 @@ import { Settings, type Cipher } from '../../src/main/settings';
 
 const plainCipher: Cipher = {
   available: () => true,
-  encrypt: (s) => Buffer.from(s, 'utf8').toString('base64'),
-  decrypt: (b) => Buffer.from(b, 'base64').toString('utf8')
+  encrypt: (secret) => Buffer.from(secret, 'utf8').toString('base64'),
+  decrypt: (encrypted) => Buffer.from(encrypted, 'base64').toString('utf8')
 };
 
 const sampleCfg: DeviceCodeFlowConfig = {
@@ -44,12 +44,12 @@ function jsonRes(body: unknown, status = 200): Response {
 test('OpenCodeProvider puts deviceCode first and apiKey second in auth array', () => {
   const go = new OpenCodeProvider('opencode-go');
   assert.deepEqual(
-    go.meta.auth.map((a) => a.kind),
+    go.meta.auth.map((authMethod) => authMethod.kind),
     ['deviceCode', 'apiKey']
   );
   const zen = new OpenCodeProvider('opencode');
   assert.deepEqual(
-    zen.meta.auth.map((a) => a.kind),
+    zen.meta.auth.map((authMethod) => authMethod.kind),
     ['deviceCode', 'apiKey']
   );
 });
@@ -86,7 +86,7 @@ test('pollDeviceToken handles pending, slow_down backoff, and success', async ()
     () => jsonRes({ error: 'slow_down' }, 400),
     () => jsonRes({ access_token: 'tok-abc', refresh_token: 'ref-xyz', expires_in: 3600, account: 'user@example.com' })
   ];
-  const res = await pollDeviceToken(
+  const authResult = await pollDeviceToken(
     sampleCfg,
     { deviceCode: 'dev-123', userCode: 'ABCD-1234', verificationUri: 'https://auth.example.com/device', expiresAt: 100_000, intervalMs: 2_000 },
     {
@@ -98,10 +98,10 @@ test('pollDeviceToken handles pending, slow_down backoff, and success', async ()
     }
   );
   assert.deepEqual(slept, [2_000, 2_000, 7_000]);
-  assert.equal(res.accessToken, 'tok-abc');
-  assert.equal(res.refreshToken, 'ref-xyz');
-  assert.equal(res.expiresAt, 3_601_000);
-  assert.equal(res.account, 'user@example.com');
+  assert.equal(authResult.accessToken, 'tok-abc');
+  assert.equal(authResult.refreshToken, 'ref-xyz');
+  assert.equal(authResult.expiresAt, 3_601_000);
+  assert.equal(authResult.account, 'user@example.com');
 });
 
 test('pollDeviceToken handles access_denied, expired_token, and cancellation', async () => {
@@ -142,7 +142,7 @@ test('Settings reads legacy plain API key strings and stores typed OAuth credent
   const dir = mkdtempSync(join(tmpdir(), 'pengy-cred-test-'));
   writeFileSync(join(dir, 'secrets.json'), JSON.stringify({ opencode: plainCipher.encrypt('sk-legacy') }));
   const providers = [new OpenCodeProvider('opencode', sampleCfg)];
-  const settings = new Settings(dir, plainCipher, undefined, () => providers.map((p) => p.meta));
+  const settings = new Settings(dir, plainCipher, undefined, () => providers.map((provider) => provider.meta));
 
   assert.equal(settings.getKey('opencode'), 'sk-legacy');
   assert.deepEqual(settings.getCredential('opencode'), { kind: 'apiKey', apiKey: 'sk-legacy' });
@@ -182,22 +182,23 @@ test('ProviderRegistry performs single-flight token refresh for expiring OAuth c
     const url = String(input);
     if (url === sampleCfg.tokenUrl) {
       refreshCalls++;
-      await new Promise((r) => setTimeout(r, 20));
+      await new Promise((resolve) => setTimeout(resolve, 20));
 
       return jsonRes({ access_token: 'fresh-tok', refresh_token: 'ref-2', expires_in: 3600 });
     }
 
     seenAuth.push(new Headers(init?.headers).get('authorization'));
 
+    // oxlint-disable-next-line id-denylist -- `data` is the key in the provider's response
     return jsonRes({ data: [{ id: 'model-a' }] });
   };
 
   const registry = new ProviderRegistry(settings, { providers: [provider], fetch: mockFetch });
-  const [a, b] = await Promise.all([registry.listModels('opencode'), registry.listModels('opencode')]);
+  const [first, second] = await Promise.all([registry.listModels('opencode'), registry.listModels('opencode')]);
 
   assert.equal(refreshCalls, 1);
-  assert.equal(a[0].id, 'model-a');
-  assert.equal(b[0].id, 'model-a');
+  assert.equal(first[0].id, 'model-a');
+  assert.equal(second[0].id, 'model-a');
   assert.deepEqual(seenAuth, ['Bearer fresh-tok', 'Bearer fresh-tok']);
   assert.equal(settings.getKey('opencode'), 'fresh-tok');
   const savedCred = settings.getCredential('opencode');
@@ -221,6 +222,7 @@ test('ProviderAuthManager drives full device-code flow, saves tokens, loads mode
       return jsonRes({ access_token: 'mgr-tok', refresh_token: 'mgr-ref', expires_in: 3600, account: 'me@example.com' });
     }
 
+    // oxlint-disable-next-line id-denylist -- `data` is the key in the provider's response
     return jsonRes({ data: [{ id: 'opencode-model-1' }] });
   };
 
@@ -252,7 +254,7 @@ test('ProviderAuthManager drives full device-code flow, saves tokens, loads mode
   await done;
   assert.equal(settings.getKey('opencode'), 'mgr-tok');
   assert.deepEqual(
-    settings.public().models.map((m) => m.id),
+    settings.public().models.map((model) => model.id),
     ['opencode-model-1']
   );
   assert.deepEqual(
@@ -304,7 +306,7 @@ test('createOpenCodeDeviceFlow uses Console JSON endpoints, resolves /console/de
 test('OpenRouterProvider puts pkce first and apiKey second and builds valid PKCE S256 URL', () => {
   const provider = new OpenRouterProvider();
   assert.deepEqual(
-    provider.meta.auth.map((a) => a.kind),
+    provider.meta.auth.map((authMethod) => authMethod.kind),
     ['pkce', 'apiKey']
   );
   const { verifier, challenge, method } = generatePkcePair();
@@ -364,9 +366,11 @@ test('ProviderAuthManager drives OpenRouter PKCE flow through callback to saved 
     }
 
     if (url === 'https://openrouter.ai/api/v1/models') {
+      // oxlint-disable-next-line id-denylist -- `data` is the key in the provider's response
       return jsonRes({ data: [{ id: 'anthropic/claude-sonnet-4' }] });
     }
 
+    // oxlint-disable-next-line id-denylist -- `data` is the key in the provider's response
     return jsonRes({ data: { limit: 10, limit_remaining: 10 } });
   };
 
@@ -397,7 +401,7 @@ test('ProviderAuthManager drives OpenRouter PKCE flow through callback to saved 
   assert.equal(settings.getKey('openrouter'), 'sk-or-v1-live');
   assert.deepEqual(settings.public().authStatus.openrouter, { connected: true, method: 'oauth', account: 'or_user_1' });
   assert.deepEqual(
-    settings.public().models.map((m) => m.id),
+    settings.public().models.map((model) => model.id),
     ['anthropic/claude-sonnet-4']
   );
   assert.deepEqual(

@@ -62,15 +62,50 @@ export const escapeMarkerPipes = (markdown: string) =>
 
 const skipChildren = new Set(['code', 'inlineCode', 'link', 'linkReference', 'image', 'imageReference', 'html']);
 
+/** The parts of a markdown syntax node that this plugin reads or writes. */
+interface MarkdownNode {
+  type: string;
+  value?: unknown;
+  url?: string;
+  children?: MarkdownNode[];
+  // oxlint-disable-next-line id-denylist -- key of the markdown syntax tree
+  data?: Record<string, unknown>;
+}
+
+const toArtifactNode = (marker: InlineArtifactMarker): MarkdownNode => ({
+  type: 'link',
+  url: '',
+  children: [{ type: 'text', value: marker.title || `${marker.kind} #${marker.id}` }],
+  // oxlint-disable-next-line id-denylist -- key of the markdown syntax tree
+  data: {
+    hName: 'pengy-artifact-link',
+    hProperties: {
+      'data-artifact-id': String(marker.id),
+      'data-artifact-kind': marker.kind,
+      'data-artifact-title': marker.title
+    }
+  }
+});
+
+/** A text node cut at its markers. Empty text between two of them is dropped. */
+const splitTextNode = (node: MarkdownNode, text: string): MarkdownNode[] =>
+  splitArtifactMarkers(text).flatMap((part) => {
+    if (part.type !== 'text') {
+      return [toArtifactNode(part)];
+    }
+
+    return part.value ? [{ ...node, value: part.value }] : [];
+  });
+
 /** Remark plugin: replace artifact-marker text with custom inline nodes for the chat renderer. */
 export function remarkArtifactLinks() {
-  return (tree: any) => {
-    const visit = (node: any) => {
+  return (tree: MarkdownNode) => {
+    const visit = (node: MarkdownNode) => {
       if (!node || skipChildren.has(node.type) || !Array.isArray(node.children)) {
         return;
       }
 
-      const children: any[] = [];
+      const children: MarkdownNode[] = [];
       for (const child of node.children) {
         if (child.type !== 'text' || typeof child.value !== 'string') {
           visit(child);
@@ -78,30 +113,7 @@ export function remarkArtifactLinks() {
           continue;
         }
 
-        for (const part of splitArtifactMarkers(child.value)) {
-          if (part.type === 'text') {
-            if (part.value) {
-              children.push({ ...child, value: part.value });
-            }
-
-            continue;
-          }
-
-          const label = part.title || `${part.kind} #${part.id}`;
-          children.push({
-            type: 'link',
-            url: '',
-            children: [{ type: 'text', value: label }],
-            data: {
-              hName: 'pengy-artifact-link',
-              hProperties: {
-                'data-artifact-id': String(part.id),
-                'data-artifact-kind': part.kind,
-                'data-artifact-title': part.title
-              }
-            }
-          });
-        }
+        children.push(...splitTextNode(child, child.value));
       }
 
       node.children = children;

@@ -2,12 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readOnlyCommand } from '../../src/main/agent/read-only-shell';
 
-const ok = (c: string) => assert.equal(readOnlyCommand(c).ok, true, c);
-const no = (c: string, why?: RegExp) => {
-  const r = readOnlyCommand(c);
-  assert.equal(r.ok, false, c);
-  if (why && !r.ok) {
-    assert.match(r.reason, why, c);
+const ok = (text: string) => assert.equal(readOnlyCommand(text).ok, true, text);
+const no = (command: string, why?: RegExp) => {
+  const result = readOnlyCommand(command);
+  assert.equal(result.ok, false, command);
+  if (why && !result.ok) {
+    assert.match(result.reason, why, command);
   }
 };
 
@@ -54,8 +54,8 @@ test('anything that can write or run something else is not', () => {
 });
 
 test('a refusal names the dedicated tool', () => {
-  const r = readOnlyCommand('git commit -m x');
-  assert.ok(!r.ok && /git_status/.test(r.use ?? ''));
-  const c = readOnlyCommand('cat a | tee b');
-  assert.ok(!c.ok);
+  const result = readOnlyCommand('git commit -m x');
+  assert.ok(!result.ok && /git_status/.test(result.use ?? ''));
+  const pipedResult = readOnlyCommand('cat a | tee b');
+  assert.ok(!pipedResult.ok);
 });

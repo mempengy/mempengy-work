@@ -1,4 +1,6 @@
 import type { Block } from '../../../../shared/transcript';
+import type { HuddleInfo, HuddleMemberInfo } from '../../../../shared/ipc';
+import type { Hat } from '../../../../shared/huddle/hats';
 import type { Actor } from '../../../../shared/actor';
 import { memberIdOf } from '../../../../shared/actor';
 import { hatList, huddle, loadHats, memberNames } from '../state';
@@ -42,21 +44,27 @@ export const personaLook = (): { initials: string; color: string; name: string; 
   return { initials: initialsOf(name), color: PERSONA_COLOR, name, avatar: { headwear: 'headset', outfit: 'none' } };
 };
 
+type Look = { initials: string; color: string; name: string; avatar?: { headwear: string; outfit: string } };
+
+function lookFrom(name: string, member: HuddleMemberInfo | undefined, hat: Hat | undefined): Look {
+  return {
+    initials: member?.initials ?? hat?.initials ?? initialsOf(name),
+    color: member ? colorOf(member.color) : colorOf(hat?.color ?? 2),
+    name,
+    avatar: member?.avatar ?? hat?.avatar ?? undefined
+  };
+}
+
 /** The member's avatar colour, from the huddle when the member is in it. */
-export const memberLook = (a: Actor): { initials: string; color: string; name: string; avatar?: { headwear: string; outfit: string } } => {
-  const id = memberIdOf(a);
-  const m = id ? huddle.value?.members.find((x) => x.threadId === id) : undefined;
-  const name = id ? (memberNames.value[id] ?? m?.name ?? copy.huddle.member) : copy.huddle.member;
+export const memberLook = (actor: Actor): Look => {
+  const id = memberIdOf(actor);
+  const member = id ? huddle.value?.members.find((item) => item.threadId === id) : undefined;
+  const name = id ? (memberNames.value[id] ?? member?.name ?? copy.huddle.member) : copy.huddle.member;
   // After the huddle the member is no longer in it: its look comes from its expert, found by name.
   loadHats();
-  const hat = m ? undefined : hatList.value.find((h) => h.name === name);
+  const hat = member ? undefined : hatList.value.find((candidate) => candidate.name === name);
 
-  return {
-    initials: m?.initials ?? hat?.initials ?? initialsOf(name),
-    color: m ? colorOf(m.color) : colorOf(hat?.color ?? 2),
-    name,
-    avatar: m?.avatar ?? hat?.avatar ?? undefined
-  };
+  return lookFrom(name, member, hat);
 };
 
 /** The colour of each member's name, for the @mentions in a message. The same object until the roster changes, so a message is not redrawn for nothing. */
@@ -69,8 +77,8 @@ function mentionColors(): Record<string, string> {
   }
 
   const colors: Record<string, string> = {};
-  for (const m of members ?? []) {
-    colors[m.name.toLowerCase()] = colorOf(m.color);
+  for (const member of members ?? []) {
+    colors[member.name.toLowerCase()] = colorOf(member.color);
   }
 
   colorsFor = { members, colors };
@@ -199,61 +207,73 @@ export interface HuddleStats {
 }
 
 const duration = (ms: number): string => {
-  const m = Math.round(ms / 60000);
-  if (m < 1) {
+  const minutes = Math.round(ms / 60000);
+  if (minutes < 1) {
     return copy.huddle.messages.underMinute;
   }
 
-  if (m < 60) {
-    return copy.huddle.messages.minutes(m);
+  if (minutes < 60) {
+    return copy.huddle.messages.minutes(minutes);
   }
 
-  return copy.huddle.messages.hours(Math.floor(m / 60), m % 60);
+  return copy.huddle.messages.hours(Math.floor(minutes / 60), minutes % 60);
 };
 
-const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
+
+type Marker = Extract<Block, { kind: 'huddle_marker' }>;
+type LiveHuddle = HuddleInfo | null;
+
+/** A thin line that draws itself toward the words between two of them. */
+const Rule = ({ side, draw }: { side: string; draw: string }) => <span class={`h-px flex-1 ${side} bg-border ${draw}`} />;
 
 /** Where a huddle began: a card with the goal, who is in it and the budget. Where it ended: a quiet line with what it came to and a way to the moderator's trace. */
-export function HuddleMarker({ b, stats }: { b: Extract<Block, { kind: 'huddle_marker' }>; stats?: HuddleStats }) {
+export function HuddleMarker({ b, stats }: { b: Marker; stats?: HuddleStats }) {
   const current = huddle.value;
   const live = current && current.id === b.huddleId ? current : null;
   const draw = useEnter(b.id, 'draw-line');
   const fade = useEnter(b.id, 'enter-soft');
-  const rule = (side: string) => <span class={`h-px flex-1 ${side} bg-border ${draw}`} />;
   if (b.at === 'end') {
-    const parts = [plural(stats?.experts ?? 0, 'expert'), plural(stats?.posts ?? 0, 'post'), stats?.ms ? duration(stats.ms) : ''].filter(Boolean);
-
-    return (
-      <div class={`py-1 ${fade}`}>
-        <div class="flex items-center gap-3 text-[13px] text-muted-foreground">
-          {rule('origin-right')}
-          <span>{copy.huddle.messages.ended(parts.join(' · '))}</span>
-          {rule('origin-left')}
-        </div>
-        <div class="mt-1 text-center text-[13px]">
-          <button type="button" class="text-primary underline decoration-border underline-offset-4 hover:decoration-current" onClick={openModerator}>
-            {copy.huddle.messages.viewLog}
-          </button>
-        </div>
-      </div>
-    );
+    return <EndedMarker stats={stats} draw={draw} fade={fade} />;
   }
 
+  return <StartedMarker b={b} live={live} draw={draw} fade={fade} />;
+}
+
+function EndedMarker({ stats, draw, fade }: { stats?: HuddleStats; draw: string; fade: string }) {
+  const parts = [plural(stats?.experts ?? 0, 'expert'), plural(stats?.posts ?? 0, 'post'), stats?.ms ? duration(stats.ms) : ''].filter(Boolean);
+
+  return (
+    <div class={`py-1 ${fade}`}>
+      <div class="flex items-center gap-3 text-[13px] text-muted-foreground">
+        <Rule side="origin-right" draw={draw} />
+        <span>{copy.huddle.messages.ended(parts.join(' · '))}</span>
+        <Rule side="origin-left" draw={draw} />
+      </div>
+      <div class="mt-1 text-center text-[13px]">
+        <button type="button" class="text-primary underline decoration-border underline-offset-4 hover:decoration-current" onClick={openModerator}>
+          {copy.huddle.messages.viewLog}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function StartedMarker({ b, live, draw, fade }: { b: Marker; live: LiveHuddle; draw: string; fade: string }) {
   const goal = b.goal || live?.goal || '';
   const { title, long } = huddleHeading(goal, b.title);
-  const members = live?.members ?? [];
   const running = !!live && live.status !== 'ended';
   const at = b.ts ? new Date(b.ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
 
   return (
     <div class={`space-y-3 py-1 ${fade}`}>
       <div class="flex items-center gap-3 text-[13px] text-muted-foreground">
-        {rule('origin-right')}
+        <Rule side="origin-right" draw={draw} />
         <span class="flex items-center gap-1.5">
           <span class={`size-1.5 rounded-full ${running ? 'bg-presence' : 'bg-muted-foreground/40'}`} />
           {copy.huddle.messages.started(at && ` · ${at}`)}
         </span>
-        {rule('origin-left')}
+        <Rule side="origin-left" draw={draw} />
       </div>
       <div class="overflow-hidden rounded-2xl border bg-card">
         <div class="px-5 py-4">
@@ -268,29 +288,35 @@ export function HuddleMarker({ b, stats }: { b: Extract<Block, { kind: 'huddle_m
             </p>
           )}
         </div>
-        {live && (
-          <div class="flex items-center gap-3 border-t px-5 py-3 text-[13px] text-muted-foreground">
-            <span class="flex shrink-0">
-              <span class="rounded-full ring-2 ring-card">
-                <MemberAvatar {...personaLook()} size={24} />
-              </span>
-              {members.map((m) => (
-                <span key={m.threadId} class="-ml-1.5 rounded-full ring-2 ring-card">
-                  <MemberAvatar initials={m.initials} color={colorOf(m.color)} size={24} avatar={m.avatar} />
-                </span>
-              ))}
-            </span>
-            <span class="min-w-0 flex-1 truncate">{members.map((m) => m.name).join(', ')}</span>
-            {live.budgetTokens > 0 && (
-              <span class="shrink-0">
-                {copy.huddle.messages.budget(
-                  live.budgetTokens >= 1_000_000 ? `${+(live.budgetTokens / 1_000_000).toFixed(1)}M` : `${Math.round(live.budgetTokens / 1000)}k`
-                )}
-              </span>
-            )}
-          </div>
-        )}
+        {live && <MarkerRoster live={live} />}
       </div>
+    </div>
+  );
+}
+
+/** Who is in the running huddle, and its token budget. */
+function MarkerRoster({ live }: { live: HuddleInfo }) {
+  const members = live.members;
+  const budget = live.budgetTokens;
+
+  return (
+    <div class="flex items-center gap-3 border-t px-5 py-3 text-[13px] text-muted-foreground">
+      <span class="flex shrink-0">
+        <span class="rounded-full ring-2 ring-card">
+          <MemberAvatar {...personaLook()} size={24} />
+        </span>
+        {members.map((member) => (
+          <span key={member.threadId} class="-ml-1.5 rounded-full ring-2 ring-card">
+            <MemberAvatar initials={member.initials} color={colorOf(member.color)} size={24} avatar={member.avatar} />
+          </span>
+        ))}
+      </span>
+      <span class="min-w-0 flex-1 truncate">{members.map((member) => member.name).join(', ')}</span>
+      {budget > 0 && (
+        <span class="shrink-0">
+          {copy.huddle.messages.budget(budget >= 1_000_000 ? `${+(budget / 1_000_000).toFixed(1)}M` : `${Math.round(budget / 1000)}k`)}
+        </span>
+      )}
     </div>
   );
 }

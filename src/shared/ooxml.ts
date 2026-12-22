@@ -7,12 +7,12 @@ import JSZip from 'jszip';
  */
 export async function dropDanglingParts(bytes: Uint8Array | ArrayBuffer): Promise<{ zip: JSZip; changed: boolean }> {
   const zip = await JSZip.loadAsync(bytes);
-  const f = zip.file('[Content_Types].xml');
-  if (!f) {
+  const contentTypes = zip.file('[Content_Types].xml');
+  if (!contentTypes) {
     return { zip, changed: false };
   }
 
-  const xml = await f.async('string');
+  const xml = await contentTypes.async('string');
   const fixed = xml.replace(/<Override\b[^>]*\/>/g, (tag) => {
     const part = /PartName="\/?([^"]+)"/.exec(tag)?.[1];
 

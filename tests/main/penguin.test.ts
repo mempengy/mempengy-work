@@ -4,10 +4,10 @@ import { HEADWEAR, OUTFITS, penguinSvg } from '../../src/themes/pengy-default/vi
 import { PRESET_HATS } from '../../src/shared/huddle/hats';
 
 test('every preset expert wears a headwear and an outfit that exist', () => {
-  for (const h of PRESET_HATS) {
-    assert.ok(h.avatar, `${h.id} has an avatar`);
-    assert.ok(h.avatar!.headwear in HEADWEAR, `${h.id} headwear ${h.avatar!.headwear}`);
-    assert.ok(h.avatar!.outfit in OUTFITS, `${h.id} outfit ${h.avatar!.outfit}`);
+  for (const hat of PRESET_HATS) {
+    assert.ok(hat.avatar, `${hat.id} has an avatar`);
+    assert.ok(hat.avatar!.headwear in HEADWEAR, `${hat.id} headwear ${hat.avatar!.headwear}`);
+    assert.ok(hat.avatar!.outfit in OUTFITS, `${hat.id} outfit ${hat.avatar!.outfit}`);
   }
 });
 

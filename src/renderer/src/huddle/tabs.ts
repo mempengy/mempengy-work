@@ -14,9 +14,9 @@ export const huddleTabInfo: TabInfoSlice<'facilitatorLog' | 'expertLog' | 'exper
   },
   expertLog: {
     meta: () => ({ icon: ScrollText, fallback: copy.huddle.workLog }),
-    label: (t) => t.title ?? (memberNames.value[t.id] ? copy.huddle.workLogOf(memberNames.value[t.id]) : copy.huddle.workLog),
+    label: (tab) => tab.title ?? (memberNames.value[tab.id] ? copy.huddle.workLogOf(memberNames.value[tab.id]) : copy.huddle.workLog),
     // Lit while the expert is working, like the facilitator's.
-    busy: (t) => huddle.value?.members.find((m) => m.threadId === t.id)?.status === 'running' || stateOf(t.id).status === 'running'
+    busy: (tab) => huddle.value?.members.find((member) => member.threadId === tab.id)?.status === 'running' || stateOf(tab.id).status === 'running'
   },
   experts: { meta: () => ({ icon: Users, fallback: copy.pane.tabs.experts }), label: () => copy.pane.tabs.experts, busy: () => false }
 };

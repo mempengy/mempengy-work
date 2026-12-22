@@ -5,24 +5,24 @@ import { Button } from '../ui/button';
 import { copy as catalog } from '../../../../themes/active';
 
 export function when(at: number) {
-  const m = Math.floor((Date.now() - at) / 60000);
-  if (m < 1) {
+  const minutes = Math.floor((Date.now() - at) / 60000);
+  if (minutes < 1) {
     return catalog.chat.time.justNow;
   }
 
-  if (m < 60) {
-    return catalog.chat.time.minutes(m);
+  if (minutes < 60) {
+    return catalog.chat.time.minutes(minutes);
   }
 
-  const h = Math.floor(m / 60);
-  if (h < 24) {
-    return catalog.chat.time.hours(h);
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) {
+    return catalog.chat.time.hours(hours);
   }
 
-  const d = new Date(at);
-  const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const date = new Date(at);
+  const time = date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-  return `${d.toLocaleDateString([], { month: 'short', day: 'numeric', ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) })}, ${time}`;
+  return `${date.toLocaleDateString([], { month: 'short', day: 'numeric', ...(date.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) })}, ${time}`;
 }
 
 export function MsgTime({ at }: { at?: number }) {

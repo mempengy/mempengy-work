@@ -56,7 +56,7 @@ export interface SandboxHandle {
   onOutput(cb: (chunk: Buffer) => void): void;
   /** Interactive processes only: stdout on its own, and a way to write to stdin. */
   onStdout?(cb: (chunk: Buffer) => void): void;
-  write?(data: string | Buffer): void;
+  write?(input: string | Buffer): void;
   onError(cb: (err: Error) => void): void;
   onClose(cb: (exitCode: number | null, blockedHint?: BlockedHint) => void): void;
   kill(sig?: NodeJS.Signals): void;

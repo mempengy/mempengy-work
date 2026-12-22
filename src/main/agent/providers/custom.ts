@@ -23,7 +23,7 @@ export class CustomOpenAIProvider implements ModelProvider {
     };
   }
 
-  private captureHeaders(headers: Headers, onUsage?: (u: ProviderUsage) => void) {
+  private captureHeaders(headers: Headers, onUsage?: (usage: ProviderUsage) => void) {
     const windows = parseOpenAIRateHeaders(headers);
     if (!windows.length) {
       return;
@@ -34,7 +34,7 @@ export class CustomOpenAIProvider implements ModelProvider {
   }
 
   async listModels(ctx: ProviderRequestContext): Promise<ProviderModelEntry[]> {
-    const tracked = createHeaderCapturingFetch(ctx.fetch ?? fetch, (h) => this.captureHeaders(h, ctx.onUsage));
+    const tracked = createHeaderCapturingFetch(ctx.fetch ?? fetch, (headers) => this.captureHeaders(headers, ctx.onUsage));
     const json = await fetchJson(`${this.baseUrl}/models`, { authorization: `Bearer ${ctx.apiKey}` }, tracked);
 
     return dedupeModels(parseOpenAIModels(json));
@@ -45,7 +45,7 @@ export class CustomOpenAIProvider implements ModelProvider {
       throw new Error(copy.system.providers.noKey(this.meta.label));
     }
 
-    const tracked = createHeaderCapturingFetch(ctx.fetch ?? fetch, (h) => this.captureHeaders(h, ctx.onUsage));
+    const tracked = createHeaderCapturingFetch(ctx.fetch ?? fetch, (headers) => this.captureHeaders(headers, ctx.onUsage));
 
     return (await initChatModel(modelId, {
       modelProvider: 'openai',

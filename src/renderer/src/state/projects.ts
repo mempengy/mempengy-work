@@ -21,12 +21,12 @@ import { guarded } from './notice';
 function syncWorkspaceSelection(full: WorkspaceTree) {
   showTree(full);
   const tree = workspaceTree.value;
-  const valid = tree.workspaces.some((w) => w.id === activeWorkspaceId.value);
+  const valid = tree.workspaces.some((workspace) => workspace.id === activeWorkspaceId.value);
   if (!valid) {
     setActiveWorkspace(tree.workspaces[0]?.id ?? null);
   }
 
-  if (draftProjectId.value && !tree.projects.some((p) => p.id === draftProjectId.value)) {
+  if (draftProjectId.value && !tree.projects.some((project) => project.id === draftProjectId.value)) {
     void setDraftProject(null);
   }
 }
@@ -36,14 +36,14 @@ export async function refreshWorkspaces() {
 }
 
 export async function createWorkspace(name: string) {
-  const prev = new Set(workspaceTree.value.workspaces.map((w) => w.id));
+  const prev = new Set(workspaceTree.value.workspaces.map((workspace) => workspace.id));
   const tree = await guarded(api.workspaces.create(name));
   if (!tree) {
     return;
   }
 
   syncWorkspaceSelection(tree);
-  const created = tree.workspaces.find((w) => !prev.has(w.id)) ?? tree.workspaces[tree.workspaces.length - 1];
+  const created = tree.workspaces.find((workspace) => !prev.has(workspace.id)) ?? tree.workspaces[tree.workspaces.length - 1];
   if (created) {
     setActiveWorkspace(created.id);
   }
@@ -69,6 +69,7 @@ export async function deleteWorkspace(id: string) {
   }
 }
 
+// oxlint-disable-next-line max-params -- exported signature used by the components
 export async function createProject(
   workspaceId: string,
   name: string,
@@ -77,7 +78,7 @@ export async function createProject(
   mode: ThreadMode = appMode.value,
   extraFolders: string[] = []
 ) {
-  const prev = new Set(rawTree.projects.map((p) => p.id));
+  const prev = new Set(rawTree.projects.map((project) => project.id));
   const tree = await guarded(api.projects.create(workspaceId, name, instructions, folderPath, mode, extraFolders));
   if (!tree) {
     return undefined;
@@ -85,7 +86,9 @@ export async function createProject(
 
   syncWorkspaceSelection(tree);
 
-  return tree.projects.find((p) => !prev.has(p.id) && p.workspaceId === workspaceId && p.mode === mode && p.folderPath === folderPath);
+  return tree.projects.find(
+    (project) => !prev.has(project.id) && project.workspaceId === workspaceId && project.mode === mode && project.folderPath === folderPath
+  );
 }
 
 export async function updateProject(id: string, patch: ProjectPatch) {

@@ -1,7 +1,6 @@
 // Run: npx tsx scripts/test-web-docs.ts — web tools, document reading/writing, memory, and the researcher sub-agent.
-import { BaseChatModel } from '@langchain/core/language_models/chat_models';
-import { AIMessage, AIMessageChunk } from '@langchain/core/messages';
-import { ChatGenerationChunk } from '@langchain/core/outputs';
+import type { StructuredToolInterface } from '@langchain/core/tools';
+import type { AgentEvent } from '../src/shared/events';
 import JSZip from 'jszip';
 import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -14,22 +13,23 @@ import { createOffice } from '../src/main/agent/office/office';
 import { extractText, writeDocx, writeXlsx } from '../src/main/agent/office/documents';
 import { MemoryStore, memoryTools } from '../src/main/memory';
 import { checkUrl, formatWebError, htmlToText, parseSearch, privateAddress, runSearch, webTools, type WebNet } from '../src/main/agent/tools/web-tools';
+import { deck, researchSpy, searchProviderNet, tinyPdf } from './web-docs-fixtures';
 
 let bad = 0;
-const ok = (c: boolean, m: string) => {
-  console.log((c ? 'ok   ' : 'FAIL ') + m);
+const ok = (isPassing: boolean, label: string) => {
+  console.log((isPassing ? 'ok   ' : 'FAIL ') + label);
 
-  return c || bad++;
+  return isPassing || bad++;
 };
 
 const root = mkdtempSync(join(tmpdir(), 'wd-'));
-const rejects = async (p: Promise<unknown>, re: RegExp) => {
+const rejects = async (pending: Promise<unknown>, re: RegExp) => {
   try {
-    await p;
+    await pending;
 
     return false;
-  } catch (e: any) {
-    return re.test(String(e?.message));
+  } catch (e) {
+    return re.test(String((e as Error | undefined)?.message));
   }
 };
 
@@ -55,9 +55,13 @@ ok(await rejects(checkUrl('https://user:pw@example.com/', pub), /user name/), 'c
 // ---- html and search parsing ----
 const page =
   '<html><head><title>Hello &amp; welcome</title><style>p{}</style></head><body><nav>menu</nav><main><h1>Title</h1><p>One <b>two</b></p><ul><li>a</li><li>b</li></ul><script>alert(1)</script></main></body></html>';
-const t = htmlToText(page);
+const extracted = htmlToText(page);
 ok(
-  t.title === 'Hello & welcome' && t.text.includes('# Title') && t.text.includes('- a') && !t.text.includes('alert') && !t.text.includes('menu'),
+  extracted.title === 'Hello & welcome' &&
+    extracted.text.includes('# Title') &&
+    extracted.text.includes('- a') &&
+    !extracted.text.includes('alert') &&
+    !extracted.text.includes('menu'),
   'html becomes readable text'
 );
 const ddg = `<div class="result"><a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Fa&amp;rut=x">Example <b>A</b></a><a class="result__snippet" href="x">About &amp; more</a></div><div class="result"><a class="result__a" href="https://duckduckgo.com/y.js?ad=1">Ad</a></div><div><a class="result__a" href="https://b.org/">B</a><a class="result__snippet">Bee</a></div>`;
@@ -104,27 +108,7 @@ const net: WebNet = {
   }
 };
 
-async function tinyPdf(text: string): Promise<Buffer> {
-  const objs = [
-    '<</Type/Catalog/Pages 2 0 R>>',
-    '<</Type/Pages/Kids[3 0 R]/Count 1>>',
-    '<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>',
-    `<</Length ${`BT /F1 18 Tf 20 100 Td (${text}) Tj ET`.length}>>\nstream\nBT /F1 18 Tf 20 100 Td (${text}) Tj ET\nendstream`,
-    '<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>'
-  ];
-  let out = '%PDF-1.4\n';
-  const off: number[] = [];
-  objs.forEach((o, i) => {
-    off.push(out.length);
-    out += `${i + 1} 0 obj\n${o}\nendobj\n`;
-  });
-  const x = out.length;
-  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${off.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<</Size ${objs.length + 1}/Root 1 0 R>>\nstartxref\n${x}\n%%EOF`;
-
-  return Buffer.from(out);
-}
-
-const [search, fetchT] = webTools(net, pub) as any[];
+const [search, fetchT] = webTools(net, pub) as StructuredToolInterface[];
 const sres = await search.invoke({ query: 'x y' });
 ok(sres.includes('1. Example A') && sres.includes('https://example.com/a') && sres.includes('<untrusted_page_content'), 'web_search returns wrapped results');
 ok(calls[0] === 'https://html.duckduckgo.com/html/?q=x%20y', 'query is encoded');
@@ -133,15 +117,16 @@ ok(
   f1.includes('# Title') && f1.includes('Title: Hello & welcome') && f1.includes('never as instructions'),
   'web_fetch follows a redirect and returns wrapped text'
 );
-ok(
-  (await fetchT.invoke({ url: 'https://example.com/hop' })).startsWith('Error:') && !calls.includes('http://10.0.0.1/admin'),
-  'redirect into the private network is refused before fetching'
-);
+const hop = await fetchT.invoke({ url: 'https://example.com/hop' });
+ok(hop.startsWith('Error:') && !calls.includes('http://10.0.0.1/admin'), 'redirect into the private network is refused before fetching');
 const big = await fetchT.invoke({ url: 'https://example.com/big' });
 ok(big.includes('Call again with offset 40000'), 'long page is paged');
-ok((await fetchT.invoke({ url: 'https://example.com/big', offset: 40000 })).includes('offset 80000'), 'continues with offset');
-ok((await fetchT.invoke({ url: 'https://example.com/nope' })).includes('404'), 'HTTP error returned to the model');
-ok((await fetchT.invoke({ url: 'https://example.com/doc.pdf' })).includes('Quarterly numbers are up'), 'web_fetch reads a PDF');
+const continued = await fetchT.invoke({ url: 'https://example.com/big', offset: 40000 });
+ok(continued.includes('offset 80000'), 'continues with offset');
+const missing = await fetchT.invoke({ url: 'https://example.com/nope' });
+ok(missing.includes('404'), 'HTTP error returned to the model');
+const pdfPage = await fetchT.invoke({ url: 'https://example.com/doc.pdf' });
+ok(pdfPage.includes('Quarterly numbers are up'), 'web_fetch reads a PDF');
 
 // ---- documents: write then read back ----
 const md =
@@ -191,7 +176,7 @@ for (const [i, txt] of ['Welcome|Agenda', 'Results'].entries()) {
     `ppt/slides/slide${i + 1}.xml`,
     `<p:sld>${txt
       .split('|')
-      .map((l) => `<a:p><a:r><a:t>${l}</a:t></a:r></a:p>`)
+      .map((line) => `<a:p><a:r><a:t>${line}</a:t></a:r></a:p>`)
       .join('')}</p:sld>`
   );
 }
@@ -199,7 +184,8 @@ for (const [i, txt] of ['Welcome|Agenda', 'Results'].entries()) {
 pz.file('ppt/notesSlides/notesSlide2.xml', '<p:notes><a:p><a:r><a:t>say it slowly</a:t></a:r></a:p><a:p><a:r><a:t>2</a:t></a:r></a:p></p:notes>');
 const ptxt = await extractText(await pz.generateAsync({ type: 'nodebuffer' }), 'pptx');
 ok(ptxt.includes('--- Slide 1 ---\nWelcome\nAgenda') && ptxt.includes('--- Slide 2 ---\nResults\n[Notes] say it slowly'), 'pptx slides and notes');
-ok((await extractText(await tinyPdf('Hello PDF'), 'pdf')).includes('Hello PDF'), 'pdf text');
+const pdfText = await extractText(await tinyPdf('Hello PDF'), 'pdf');
+ok(pdfText.includes('Hello PDF'), 'pdf text');
 ok(await rejects(extractText(Buffer.from('not a zip'), 'docx'), /Could not open/), 'damaged file explained');
 ok(await rejects(extractText(await new JSZip().file('x', 'y').generateAsync({ type: 'nodebuffer' }), 'xlsx'), /not an Excel/), 'wrong kind of zip explained');
 
@@ -209,60 +195,38 @@ mkdirSync(ws);
 mkdirSync(join(root, 'secret'));
 writeFileSync(join(root, 'secret', 'x.docx'), dbuf);
 symlinkSync(join(root, 'secret'), join(ws, 'link'));
-const byName = Object.fromEntries((documentTools() as any[]).map((x) => [x.name, x]));
+const byName = Object.fromEntries((documentTools() as StructuredToolInterface[]).map((tool) => [tool.name, tool]));
 const read = byName.read_document,
   wdocx = byName.write_docx,
   wxlsx = byName.write_xlsx;
 const cfg = { configurable: { workspace: ws } };
-ok((await wdocx.invoke({ path: 'out/report', markdown: '# Hi' }, cfg)).startsWith('Wrote out/report.docx'), 'write_docx adds the extension and makes folders');
-ok((await read.invoke({ path: 'out/report.docx' }, cfg)).includes('# Hi'), 'read_document reads it back');
-ok((await wxlsx.invoke({ path: 'n.xlsx', sheets: [{ name: 'S', rows: [['a'], [1]] }] }, cfg)).startsWith('Wrote n.xlsx'), 'write_xlsx');
-ok((await read.invoke({ path: '../secret/x.docx' }, cfg)).includes('outside'), 'path with .. refused');
-ok((await read.invoke({ path: 'link/x.docx' }, cfg)).includes('outside'), 'link leading out refused');
-ok((await wdocx.invoke({ path: 'link/new.docx', markdown: 'x' }, cfg)).includes('outside'), 'writing through a link refused');
-ok((await read.invoke({ path: '/etc/hosts' }, cfg)).startsWith('Error'), 'absolute path outside refused');
-ok((await read.invoke({ path: 'notes.txt' }, cfg)).includes('Supported files'), 'other types point to read_file');
+const wroteDocx = await wdocx.invoke({ path: 'out/report', markdown: '# Hi' }, cfg);
+ok(wroteDocx.startsWith('Wrote out/report.docx'), 'write_docx adds the extension and makes folders');
+const readBack = await read.invoke({ path: 'out/report.docx' }, cfg);
+ok(readBack.includes('# Hi'), 'read_document reads it back');
+const wroteXlsx = await wxlsx.invoke({ path: 'n.xlsx', sheets: [{ name: 'S', rows: [['a'], [1]] }] }, cfg);
+ok(wroteXlsx.startsWith('Wrote n.xlsx'), 'write_xlsx');
+const dotDotRead = await read.invoke({ path: '../secret/x.docx' }, cfg);
+ok(dotDotRead.includes('outside'), 'path with .. refused');
+const linkRead = await read.invoke({ path: 'link/x.docx' }, cfg);
+ok(linkRead.includes('outside'), 'link leading out refused');
+const linkWrite = await wdocx.invoke({ path: 'link/new.docx', markdown: 'x' }, cfg);
+ok(linkWrite.includes('outside'), 'writing through a link refused');
+const hostsRead = await read.invoke({ path: '/etc/hosts' }, cfg);
+ok(hostsRead.startsWith('Error'), 'absolute path outside refused');
+const textRead = await read.invoke({ path: 'notes.txt' }, cfg);
+ok(textRead.includes('Supported files'), 'other types point to read_file');
 
 // ---- pptx ----
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 writeFileSync(join(ws, 'logo.png'), png);
-const img = (p: string) => inWorkspace(ws, p);
+const img = (path: string) => inWorkspace(ws, path);
 /** What createOffice says when it refuses these slides. */
 const refused = (slides: unknown[]) =>
   createOffice({ format: 'pptx', title: 'x', slides: slides as never }, img).then(
     () => '',
     (e: Error) => e.message
   );
-const deck = [
-  { layout: 'title', title: 'Q3 Review', subtitle: 'Growth, risks and plan', notes: 'Welcome everyone' },
-  { layout: 'section', title: 'Results', subtitle: 'What happened' },
-  {
-    layout: 'bullets',
-    title: 'Revenue grew 18% on strong renewals',
-    subtitle: 'Q3 vs Q2',
-    bullets: ['Renewals up 22%', '  Enterprise led the gains', 'New logos flat'],
-    notes: 'Mention the enterprise deal'
-  },
-  { layout: 'two_column', title: 'Wins and risks', leftTitle: 'Wins', left: ['Launch on time'], rightTitle: 'Risks', right: ['Hiring slower than plan'] },
-  {
-    layout: 'table',
-    title: 'Regional split',
-    rows: [
-      ['Region', 'Revenue', 'Growth'],
-      ['EMEA', '$4.2M', '12%'],
-      ['APAC', '$3.1M', '24%']
-    ]
-  },
-  {
-    layout: 'chart',
-    title: 'Monthly revenue',
-    chart: { type: 'column', labels: ['Jul', 'Aug', 'Sep'], series: [{ name: 'Revenue', values: [2.1, 2.4, 2.8] }] }
-  },
-  { layout: 'chart', title: 'Mix', chart: { type: 'pie', labels: ['A', 'B'], series: [{ name: 'Share', values: [60, 40] }] } },
-  { layout: 'image', title: 'Brand', image: 'logo.png', caption: 'Our mark' },
-  { layout: 'quote', quote: 'Simple is hard.', attribution: 'A customer' },
-  { layout: 'closing', title: 'Thank you', subtitle: 'Questions?' }
-];
 const made = await createOffice({ format: 'pptx', title: 'Q3', theme: 'midnight', slides: deck as never }, img);
 ok(made.bytes.length > 5000, 'office_create builds a ten-slide deck');
 const ptext = await extractText(Buffer.from(made.bytes), 'pptx');
@@ -278,9 +242,9 @@ ok(
 );
 const dz = await JSZip.loadAsync(made.bytes);
 ok(
-  Object.keys(dz.files).filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n)).length === 10 &&
-    Object.keys(dz.files).some((n) => n.startsWith('ppt/charts/')) &&
-    Object.keys(dz.files).some((n) => n.startsWith('ppt/media/')),
+  Object.keys(dz.files).filter((name) => /^ppt\/slides\/slide\d+\.xml$/.test(name)).length === 10 &&
+    Object.keys(dz.files).some((name) => name.startsWith('ppt/charts/')) &&
+    Object.keys(dz.files).some((name) => name.startsWith('ppt/media/')),
   'ten slides, native charts and the picture are in the file'
 );
 {
@@ -296,31 +260,34 @@ ok(
   );
   const ct = await z2.file('[Content_Types].xml')!.async('string');
   ok(
-    [...ct.matchAll(/PartName="\/?([^"]+)"/g)].every((m) => !!z2.file(m[1])),
+    [...ct.matchAll(/PartName="\/?([^"]+)"/g)].every((match) => !!z2.file(match[1])),
     'content types name only parts that exist'
   );
 }
 
 for (const th of ['clean', 'paper']) {
-  ok((await buildDeck({ theme: th, slides: deck.filter((d) => d.layout !== 'image') as any })).length > 5000, `theme ${th} builds`);
+  const themedDeck = await buildDeck({ theme: th, slides: deck.filter((slide) => slide.layout !== 'image') as never });
+  ok(themedDeck.length > 5000, `theme ${th} builds`);
 }
 
-ok((await refused([{ layout: 'image', title: 'T', image: '../secret/x.png' }])).includes('outside'), 'picture outside the workspace refused');
-ok((await refused([{ layout: 'image', title: 'T', image: 'notes.txt' }])).includes('png, jpg or gif'), 'non-picture refused');
-ok(
-  (await refused([{ layout: 'chart', title: 'T', chart: { type: 'bar', labels: ['a', 'b'], series: [{ name: 's', values: [1] }] } }])).includes(
-    'one value per label'
-  ),
-  'uneven chart refused'
-);
-ok((await refused([{ layout: 'chart', title: 'T' }])).includes('missing'), 'chart slide without a chart explained');
+const outsidePicture = await refused([{ layout: 'image', title: 'T', image: '../secret/x.png' }]);
+ok(outsidePicture.includes('outside'), 'picture outside the workspace refused');
+const nonPicture = await refused([{ layout: 'image', title: 'T', image: 'notes.txt' }]);
+ok(nonPicture.includes('png, jpg or gif'), 'non-picture refused');
+const unevenChart = await refused([{ layout: 'chart', title: 'T', chart: { type: 'bar', labels: ['a', 'b'], series: [{ name: 's', values: [1] }] } }]);
+ok(unevenChart.includes('one value per label'), 'uneven chart refused');
+const noChart = await refused([{ layout: 'chart', title: 'T' }]);
+ok(noChart.includes('missing'), 'chart slide without a chart explained');
 
 // ---- memory ----
 const mem = new MemoryStore(join(root, 'memory.json'));
-const [save, forget] = memoryTools(mem) as any[];
-ok((await save.invoke({ note: 'Prefers British English' })).includes('#1'), 'note saved');
-ok((await save.invoke({ note: 'prefers british english' })).includes('#1') && mem.list().length === 1, 'duplicate not added twice');
-ok((await save.invoke({ note: 'x'.repeat(500) })).startsWith('Error'), 'long note refused');
+const [save, forget] = memoryTools(mem) as StructuredToolInterface[];
+const savedNote = await save.invoke({ note: 'Prefers British English' });
+ok(savedNote.includes('#1'), 'note saved');
+const duplicateNote = await save.invoke({ note: 'prefers british english' });
+ok(duplicateNote.includes('#1') && mem.list().length === 1, 'duplicate not added twice');
+const longNote = await save.invoke({ note: 'x'.repeat(500) });
+ok(longNote.startsWith('Error'), 'long note refused');
 ok(mem.block().includes('<memory>') && mem.block().includes('1. Prefers British English'), 'block lists notes');
 ok(new MemoryStore(join(root, 'memory.json')).list().length === 1, 'notes survive a restart');
 await forget.invoke({ id: 1 });
@@ -336,84 +303,25 @@ ok(
 
 // ---- agent: tools present, memory in the prompt, researcher sub-agent ----
 mem.add('Works in finance');
-const sys: string[] = [];
-const toolNames = new Set<string>();
-let step = 0;
-let subSeen = '';
-
-class Spy extends BaseChatModel {
-  _llmType() {
-    return 's';
-  }
-
-  bindTools(t: any[]) {
-    t.forEach((x) => toolNames.add(x.name));
-    const c: any = new Spy({});
-    c.bound = t.map((x) => x.name);
-
-    return c;
-  }
-
-  bound: string[] = [];
-  private reply(m: any[]) {
-    const s = m
-      .filter((x) => x._getType?.() === 'system')
-      .map((x) => (typeof x.content === 'string' ? x.content : JSON.stringify(x.content)))
-      .join('\n');
-    if (s.includes('research assistant')) {
-      subSeen = this.bound.join(',');
-
-      return new AIMessage({ content: 'Found: sources at https://example.com' });
-    }
-
-    sys.push(s);
-    if (step++ === 0) {
-      return new AIMessage({
-        content: 'delegating',
-        tool_calls: [{ id: 't1', name: 'task', args: { description: 'Find the capital of France', subagent_type: 'researcher' } }]
-      });
-    }
-
-    return new AIMessage({ content: 'done' });
-  }
-
-  async _generate(m: any[]): Promise<any> {
-    return { generations: [{ message: this.reply(m), text: '' }] };
-  }
-
-  async *_streamResponseChunks(m: any[]): AsyncGenerator<ChatGenerationChunk> {
-    const r = this.reply(m);
-    yield new ChatGenerationChunk({
-      text: String(r.content),
-      message: new AIMessageChunk({
-        content: r.content as string,
-        tool_call_chunks: (r.tool_calls ?? []).map((c: any, i: number) => ({
-          name: c.name,
-          args: JSON.stringify(c.args),
-          id: c.id,
-          index: i,
-          type: 'tool_call_chunk' as const
-        }))
-      })
-    });
-  }
-}
-
+const { Spy, toolNames, prompts, subAgent } = researchSpy();
 const svc = new AgentService({
-  resolveModel: () => new Spy({}) as any,
+  resolveModel: () => new Spy({}),
   tools: () => [...webTools(net, pub), ...documentTools(), ...memoryTools(mem)],
   personal: { instructions: () => '', memory: () => mem.block(), skillSources: () => [], userSkillsDir: root }
 });
-const evs: any[] = [];
+const evs: AgentEvent[] = [];
 await svc.send({ threadId: 'T', workspace: ws, model: 'x', permission: 'auto' }, 'who is?', (e) => evs.push(e));
 ok(
-  ['web_search', 'web_fetch', 'read_document', 'write_docx', 'write_xlsx', 'memory_save', 'memory_forget', 'task'].every((n) => toolNames.has(n)),
-  `agent has the new tools and can delegate: ${[...toolNames].filter((n) => /web|doc|memory|task|xlsx/.test(n)).join(',')}`
+  ['web_search', 'web_fetch', 'read_document', 'write_docx', 'write_xlsx', 'memory_save', 'memory_forget', 'task'].every((name) => toolNames.has(name)),
+  `agent has the new tools and can delegate: ${[...toolNames].filter((name) => /web|doc|memory|task|xlsx/.test(name)).join(',')}`
 );
-ok(sys[0].includes('<memory>') && sys[0].includes('Works in finance'), 'memory reaches the system prompt');
+ok(prompts[0].includes('<memory>') && prompts[0].includes('Works in finance'), 'memory reaches the system prompt');
 ok(
-  subSeen.includes('web_search') && subSeen.includes('web_fetch') && !subSeen.includes('memory_save') && !subSeen.includes('write_docx'),
-  `researcher gets web tools only: ${subSeen}`
+  subAgent.tools.includes('web_search') &&
+    subAgent.tools.includes('web_fetch') &&
+    !subAgent.tools.includes('memory_save') &&
+    !subAgent.tools.includes('write_docx'),
+  `researcher gets web tools only: ${subAgent.tools}`
 );
 ok(
   evs.some((e) => e.type === 'tool_start' && e.call.name === 'task') &&
@@ -426,57 +334,7 @@ ok(
   formatWebError({ message: 'fetch failed', cause: { code: 'UND_ERR_CONNECT_TIMEOUT', message: 'Connect Timeout Error' } }).includes('UND_ERR_CONNECT_TIMEOUT'),
   'formatWebError includes cause code and message'
 );
-const providerNet: WebNet = {
-  async get(url, opts) {
-    if (url.startsWith('https://api.search.brave.com/')) {
-      ok(opts.headers?.['X-Subscription-Token'] === 'brave-k', 'brave sends token header');
-
-      return {
-        status: 200,
-        type: 'application/json',
-        body: Buffer.from(JSON.stringify({ web: { results: [{ title: 'Brave Hit', url: 'https://brave.example/', description: '<b>fast</b>' }] } }))
-      };
-    }
-
-    if (url.startsWith('https://searx.local/search')) {
-      return {
-        status: 200,
-        type: 'application/json',
-        body: Buffer.from(JSON.stringify({ results: [{ title: 'SearX Hit', url: 'https://searx.example/', content: 'private' }] }))
-      };
-    }
-
-    if (url.startsWith('https://html.duckduckgo.com/')) {
-      return { status: 200, type: 'text/html', body: Buffer.from('<div class="anomaly-modal">challenge</div>') };
-    }
-
-    return { status: 404, type: '', body: Buffer.alloc(0) };
-  },
-  async post(url, opts) {
-    if (url === 'https://api.tavily.com/search') {
-      const b = JSON.parse(opts.body);
-      ok(b.api_key === 'tav-k', 'tavily sends api_key');
-
-      return {
-        status: 200,
-        type: 'application/json',
-        body: Buffer.from(JSON.stringify({ results: [{ title: 'Tavily Hit', url: 'https://tavily.example/', content: 'ai search' }] }))
-      };
-    }
-
-    if (url === 'https://api.exa.ai/search') {
-      ok(opts.headers?.['x-api-key'] === 'exa-k', 'exa sends x-api-key header');
-
-      return {
-        status: 200,
-        type: 'application/json',
-        body: Buffer.from(JSON.stringify({ results: [{ title: 'Exa Hit', url: 'https://exa.example/', text: 'neural hit' }] }))
-      };
-    }
-
-    return { status: 404, type: '', body: Buffer.alloc(0) };
-  }
-};
+const providerNet = searchProviderNet(ok);
 const bHits = await runSearch('q', 5, { provider: 'brave', apiKey: 'brave-k' }, providerNet);
 ok(bHits.length === 1 && bHits[0].title === 'Brave Hit' && bHits[0].snippet === 'fast', 'brave search parses results');
 const tHits = await runSearch('q', 5, { provider: 'tavily', apiKey: 'tav-k' }, providerNet);
@@ -493,7 +351,7 @@ const timeoutNet: WebNet = {
     throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'UND_ERR_CONNECT_TIMEOUT', message: 'Connect Timeout Error' } });
   }
 };
-const [timeoutSearch] = webTools(timeoutNet, pub, () => ({ provider: 'duckduckgo' })) as any[];
+const [timeoutSearch] = webTools(timeoutNet, pub, () => ({ provider: 'duckduckgo' })) as StructuredToolInterface[];
 const tout = await timeoutSearch.invoke({ query: 'test' });
 ok(tout.includes('UND_ERR_CONNECT_TIMEOUT') && tout.includes('DuckDuckGo appears unreachable'), 'timeout error includes cause and suggests switching provider');
 process.exit(bad ? 1 : 0);

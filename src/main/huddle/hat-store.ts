@@ -32,7 +32,7 @@ export class HatStore {
   /** Makes a new expert, or changes one the user made. Presets cannot be changed. */
   save(input: HatInput): Hat {
     const row = cleanHat(input);
-    if (input.id && PRESET_HATS.some((h) => h.id === input.id)) {
+    if (input.id && PRESET_HATS.some((hat) => hat.id === input.id)) {
       fail(copy.system.experts.presetReadOnly);
     }
 
@@ -53,7 +53,7 @@ export class HatStore {
   }
 
   remove(id: string) {
-    if (PRESET_HATS.some((h) => h.id === id)) {
+    if (PRESET_HATS.some((hat) => hat.id === id)) {
       fail(copy.system.experts.presetKeep);
     }
 
@@ -85,7 +85,7 @@ function cleanHat(input: HatInput) {
     input.initials?.trim() ||
     name
       .split(/\s+/)
-      .map((w) => w[0])
+      .map((word) => word[0])
       .join('')
       .slice(0, 2)
   )
@@ -141,12 +141,12 @@ export class ChatHatStore {
     const map = new Map<string, string>();
     const rows = this.orm.select().from(chatHats).where(eq(chatHats.threadId, fromThreadId)).orderBy(asc(chatHats.createdAt)).all();
     this.orm.transaction((tx) => {
-      for (const r of rows) {
+      for (const row of rows) {
         const id = `hatched-${randomUUID().slice(0, 8)}`;
         tx.insert(chatHats)
-          .values({ ...r, id, threadId: toThreadId })
+          .values({ ...row, id, threadId: toThreadId })
           .run();
-        map.set(r.id, id);
+        map.set(row.id, id);
       }
     });
 
@@ -156,7 +156,7 @@ export class ChatHatStore {
   /** Hatches an expert for the chat. Names stay unique across presets, the user's experts and the chat's own, so a name finds one expert. */
   create(threadId: string, input: HatInput, limit: number): Hat {
     const row = cleanHat(input);
-    const taken = [...PRESET_HATS, ...this.custom.list(), ...this.list(threadId)].some((h) => h.name.toLowerCase() === row.name.toLowerCase());
+    const taken = [...PRESET_HATS, ...this.custom.list(), ...this.list(threadId)].some((hat) => hat.name.toLowerCase() === row.name.toLowerCase());
     if (taken) {
       fail(copy.system.experts.nameTaken(row.name));
     }
@@ -184,13 +184,21 @@ export class ChatHatStore {
       fail(copy.system.experts.notHatched);
     }
 
-    const h = hatched!;
-    const clash = [...PRESET_HATS, ...this.custom.list()].some((x) => x.name.toLowerCase() === h.name.toLowerCase());
+    const hat = hatched!;
+    const clash = [...PRESET_HATS, ...this.custom.list()].some((existing) => existing.name.toLowerCase() === hat.name.toLowerCase());
     if (clash) {
-      fail(copy.system.experts.nameClash(h.name));
+      fail(copy.system.experts.nameClash(hat.name));
     }
 
-    const saved = this.custom.save({ name: h.name, initials: h.initials, color: h.color, short: h.short, prompt: h.prompt, avatar: h.avatar, model: null });
+    const saved = this.custom.save({
+      name: hat.name,
+      initials: hat.initials,
+      color: hat.color,
+      short: hat.short,
+      prompt: hat.prompt,
+      avatar: hat.avatar,
+      model: null
+    });
     this.orm.transaction((tx) => {
       const ofChat = tx.select({ id: huddles.id }).from(huddles).where(eq(huddles.threadId, threadId));
       tx.update(huddleMembers)
@@ -219,7 +227,7 @@ function toChatHat(row: typeof chatHats.$inferSelect): Hat {
 
 /** Finds an expert by id: a preset first, then one hatched in the chat (when it is named), then the user's own. */
 export function hatLookup(store: HatStore, chat?: ChatHatStore): (id: string, threadId?: string) => Hat | undefined {
-  return (id, threadId) => PRESET_HATS.find((h) => h.id === id) ?? (threadId ? chat?.get(threadId, id) : undefined) ?? store.get(id);
+  return (id, threadId) => PRESET_HATS.find((hat) => hat.id === id) ?? (threadId ? chat?.get(threadId, id) : undefined) ?? store.get(id);
 }
 
 /** The saved teams of experts. */

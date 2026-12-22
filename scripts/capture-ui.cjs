@@ -8,7 +8,7 @@ const { join, resolve } = require('node:path');
 const { tmpdir } = require('node:os');
 
 const URL_BASE = process.env.CAPTURE_URL || 'http://localhost:5173/';
-const [out, baseline] = process.argv.slice(2).map((p) => resolve(p));
+const [out, baseline] = process.argv.slice(2).map((path) => resolve(path));
 if (!out) {
   console.error('usage: electron scripts/capture-ui.cjs <out-dir> [<baseline-dir>]');
   process.exit(2);
@@ -32,7 +32,7 @@ writeFileSync(
 );
 
 const STILL = '*, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; }';
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 /** Clicks the first visible element matching `selector` whose text or aria-label is (or starts with) `text`. */
 async function click(win, selector, text) {
@@ -140,30 +140,30 @@ const SCREENS = [
   { name: 'splash', js: false },
   { name: 'onboarding', query: '?onboarding' },
   { name: 'new-chat' },
-  { name: 'new-chat-code', run: (w) => click(w, 'aside [role=tab]', 'Code') },
+  { name: 'new-chat-code', run: (win) => click(win, 'aside [role=tab]', 'Code') },
   { name: 'chat', run: openChat },
   // The side panel opens as the chat was left: these write that memory first, one per kind of editor.
   { name: 'slides', run: openPanel() },
   { name: 'document', run: openPanel({ kind: 'doc', id: 1 }) },
   {
     name: 'terminal',
-    run: async (w) => {
-      await openChat(w, SHELL);
-      await click(w, 'main button.activity-row', '');
+    run: async (win) => {
+      await openChat(win, SHELL);
+      await click(win, 'main button.activity-row', '');
     }
   },
-  { name: 'huddle', run: (w) => openChat(w, HUDDLE) },
+  { name: 'huddle', run: (win) => openChat(win, HUDDLE) },
   {
     name: 'plugin-catalog',
-    run: async (w) => {
-      await w.webContents.executeJavaScript(
+    run: async (win) => {
+      await win.webContents.executeJavaScript(
         `import('/src/dev/fakeBackend.ts').then((m) => m.fake('plugins:addMarketplace', ['anthropics/claude-plugins-official']))`
       );
-      await click(w, 'aside button', 'Plugins');
+      await click(win, 'aside button', 'Plugins');
     }
   },
-  { name: 'search', run: (w) => click(w, 'aside button', 'Search') },
-  { name: 'plugins', run: (w) => click(w, 'aside button', 'Plugins') },
+  { name: 'search', run: (win) => click(win, 'aside button', 'Search') },
+  { name: 'plugins', run: (win) => click(win, 'aside button', 'Plugins') },
   ...['Providers', 'Models', 'Usage', 'Profile', 'Instructions', 'Memory', 'Computer use', 'Data', 'Advanced', 'Features', 'Huddle'].map((tab) => ({
     name: `settings-${tab.toLowerCase().replaceAll(' ', '-')}`,
     run: settings(tab)
@@ -204,17 +204,17 @@ async function capture(screen, theme) {
 }
 
 /** How many pixels differ between two images. */
-function differing(a, b) {
-  const x = a.toBitmap(),
-    y = b.toBitmap();
-  if (x.length !== y.length) {
+function differing(first, second) {
+  const firstPixels = first.toBitmap(),
+    secondPixels = second.toBitmap();
+  if (firstPixels.length !== secondPixels.length) {
     return Infinity;
   }
 
   // One level in one channel is rounding noise between two runs of the same build.
   const pixels = new Set();
-  for (let i = 0; i < x.length; i++) {
-    if (Math.abs(x[i] - y[i]) > 1) {
+  for (let i = 0; i < firstPixels.length; i++) {
+    if (Math.abs(firstPixels[i] - secondPixels[i]) > 1) {
       pixels.add(i >> 2);
     }
   }
@@ -223,31 +223,40 @@ function differing(a, b) {
 }
 
 app.on('window-all-closed', () => {});
+
+/** Screenshots one screen and compares it with the baseline's. Returns whether it failed or differs. */
+async function shoot(screen, theme) {
+  const file = `${screen.name}.${theme}.png`;
+  try {
+    const image = await capture(screen, theme);
+    writeFileSync(join(out, file), image.toPNG());
+    if (!baseline) {
+      console.log('saved', file);
+    } else if (!existsSync(join(baseline, file))) {
+      console.log('NEW ', file);
+    } else {
+      const differingPixels = differing(nativeImage.createFromBuffer(image.toPNG()), nativeImage.createFromPath(join(baseline, file)));
+      console.log(differingPixels ? `DIFF ${file}: ${differingPixels} pixels` : `same ${file}`);
+
+      return differingPixels > 0;
+    }
+
+    return false;
+  } catch (e) {
+    console.log(`FAIL ${file}: ${e.message}`);
+
+    return true;
+  }
+}
+
 app.whenReady().then(async () => {
   app.dock?.hide();
   mkdirSync(out, { recursive: true });
   let bad = 0;
   for (const theme of ['light', 'dark']) {
     for (const screen of SCREENS) {
-      const file = `${screen.name}.${theme}.png`;
-      try {
-        const image = await capture(screen, theme);
-        writeFileSync(join(out, file), image.toPNG());
-        if (!baseline) {
-          console.log('saved', file);
-        } else if (!existsSync(join(baseline, file))) {
-          console.log('NEW ', file);
-        } else {
-          const n = differing(nativeImage.createFromBuffer(image.toPNG()), nativeImage.createFromPath(join(baseline, file)));
-          if (n) {
-            bad++;
-          }
-
-          console.log(n ? `DIFF ${file}: ${n} pixels` : `same ${file}`);
-        }
-      } catch (e) {
+      if (await shoot(screen, theme)) {
         bad++;
-        console.log(`FAIL ${file}: ${e.message}`);
       }
     }
   }

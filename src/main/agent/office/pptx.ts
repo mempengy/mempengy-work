@@ -61,6 +61,7 @@ export interface SlideSpec {
   nodes?: { id: string; label: string }[];
   edges?: { from: string; to: string; label?: string }[];
   /** Bytes and mime of a picture, already read by the caller. */
+  // oxlint-disable-next-line id-denylist -- `data` is a property name fixed by the API, schema or caller
   image?: { data: Buffer; mime: string };
   /** Big numbers for the kpi layout, 2 to 4 of them. */
   stats?: { value: string; label: string; icon?: string; delta?: string }[];
@@ -157,29 +158,29 @@ function definePlainTemplates(pres: PptxGenJS): void {
     pres.defineSlideMaster({
       title: tpl.title,
       background: { color: 'FFFFFF' },
-      objects: tpl.holders.map((h) => ({
+      objects: tpl.holders.map((holder) => ({
         placeholder: {
           options: {
-            name: h.name,
-            type: h.type,
-            x: h.x,
-            y: h.y,
-            w: h.w,
-            h: h.h,
-            ...(h.type === 'pic'
+            name: holder.name,
+            type: holder.type,
+            x: holder.x,
+            y: holder.y,
+            w: holder.w,
+            h: holder.h,
+            ...(holder.type === 'pic'
               ? {}
               : {
                   fontFace: FONT,
-                  fontSize: h.size,
-                  bold: !!h.bold,
-                  color: h.soft ? SOFT : INK,
-                  valign: h.valign ?? 'top',
-                  align: h.align ?? 'left',
+                  fontSize: holder.size,
+                  bold: !!holder.bold,
+                  color: holder.soft ? SOFT : INK,
+                  valign: holder.valign ?? 'top',
+                  align: holder.align ?? 'left',
                   margin: 0,
-                  ...(h.bullet ? { bullet: true } : {})
+                  ...(holder.bullet ? { bullet: true } : {})
                 })
           },
-          text: h.prompt ?? ''
+          text: holder.prompt ?? ''
         }
       })) as never
     });
@@ -192,16 +193,16 @@ export async function buildBlankDeck(outputType: 'nodebuffer' | 'arraybuffer' = 
   pres.layout = 'LAYOUT_WIDE';
   pres.theme = { headFontFace: FONT, bodyFontFace: FONT };
   definePlainTemplates(pres);
-  const s = pres.addSlide({ masterName: 'Title' });
-  s.addText('Presentation title', { placeholder: 'title' });
-  s.addText('A one-line subtitle for the presentation.', { placeholder: 'subtitle' });
+  const slide = pres.addSlide({ masterName: 'Title' });
+  slide.addText('Presentation title', { placeholder: 'title' });
+  slide.addText('A one-line subtitle for the presentation.', { placeholder: 'subtitle' });
 
   return tidy((await pres.write({ outputType: 'uint8array' })) as Uint8Array, outputType);
 }
 
 /** Font size that keeps a list readable: fewer, shorter lines get larger text. */
 export function fitSize(lines: string[], base = 22, min = 14, boxH = 4.6): number {
-  const chars = lines.reduce((n, l) => n + Math.max(1, Math.ceil(l.trim().length / 70)), 0); // wrapped lines at ~70 chars
+  const chars = lines.reduce((total, line) => total + Math.max(1, Math.ceil(line.trim().length / 70)), 0); // wrapped lines at ~70 chars
   let size = base;
   while (size > min && chars * (size / 72) * 1.55 > boxH) {
     size -= 1;
@@ -210,17 +211,17 @@ export function fitSize(lines: string[], base = 22, min = 14, boxH = 4.6): numbe
   return size;
 }
 
-const items = (lines: string[], t: Theme, size: number) =>
-  lines.map((l) => {
-    const sub = /^\s{2,}/.test(l);
+const items = (lines: string[], theme: Theme, size: number) =>
+  lines.map((line) => {
+    const sub = /^\s{2,}/.test(line);
 
     return {
-      text: l.trim(),
+      text: line.trim(),
       options: {
         bullet: sub ? { indent: 18 } : { indent: 18 },
         indentLevel: sub ? 1 : 0,
         fontSize: sub ? size - 4 : size,
-        color: sub ? t.muted : t.text,
+        color: sub ? theme.muted : theme.text,
         breakLine: true,
         paraSpaceAfter: 8
       }
@@ -229,79 +230,112 @@ const items = (lines: string[], t: Theme, size: number) =>
 
 /** A number format with as many decimals as the data has (up to 4), so a label never rounds 1.4 to "1". */
 export function numberFormat(values: number[], prefix = '', suffix = ''): string {
-  const decimals = Math.max(0, ...values.map((v) => (String(Number(v.toFixed(4))).split('.')[1] ?? '').length));
-  const literal = (s: string) => (s ? `"${s.replace(/"/g, '')}"` : '');
+  const decimals = Math.max(0, ...values.map((value) => (String(Number(value.toFixed(4))).split('.')[1] ?? '').length));
+  const literal = (text: string) => (text ? `"${text.replace(/"/g, '')}"` : '');
 
   return `${literal(prefix)}${decimals ? `#,##0.${'0'.repeat(decimals)}` : '#,##0'}${literal(suffix)}`;
 }
 
 /** The chart with its bars in order of the first series. Lines keep the order given: it is usually time. */
-function sorted(c: NonNullable<SlideSpec['chart']>): NonNullable<SlideSpec['chart']> {
-  if (!c.sort || c.type === 'line') {
-    return c;
+function sorted(chart: NonNullable<SlideSpec['chart']>): NonNullable<SlideSpec['chart']> {
+  if (!chart.sort || chart.type === 'line') {
+    return chart;
   }
 
   // A bar chart draws its first label at the bottom, so it takes the opposite order to read the same from the top.
-  const up = (c.sort === 'asc') !== (c.type === 'bar');
-  const order = c.labels.map((_, i) => i).sort((a, b) => (c.series[0].values[a] - c.series[0].values[b]) * (up ? 1 : -1));
+  const up = (chart.sort === 'asc') !== (chart.type === 'bar');
+  const order = chart.labels.map((_, i) => i).sort((first, second) => (chart.series[0].values[first] - chart.series[0].values[second]) * (up ? 1 : -1));
 
-  return { ...c, labels: order.map((i) => c.labels[i]), series: c.series.map((se) => ({ ...se, values: order.map((i) => se.values[i]) })) };
+  return { ...chart, labels: order.map((i) => chart.labels[i]), series: chart.series.map((se) => ({ ...se, values: order.map((i) => se.values[i]) })) };
 }
 
 /** One colour for one series, so colour only means something when it is meant to. */
-function chartColors(c: NonNullable<SlideSpec['chart']>, t: Theme): string[] {
-  if (c.type === 'pie' || c.type === 'doughnut') {
-    return [...colors(t), ...colors(t)];
+function chartColors(chart: NonNullable<SlideSpec['chart']>, theme: Theme): string[] {
+  if (chart.type === 'pie' || chart.type === 'doughnut') {
+    return [...colors(theme), ...colors(theme)];
   }
 
-  if (c.series.length > 1) {
-    return colors(t);
+  if (chart.series.length > 1) {
+    return colors(theme);
   }
 
-  if (c.highlight && c.type !== 'line') {
-    return c.labels.map((l) => (l === c.highlight ? t.accent : t.dark ? '4A5568' : 'C3C9D2'));
+  if (chart.highlight && chart.type !== 'line') {
+    const muted = theme.dark ? '4A5568' : 'C3C9D2';
+
+    return chart.labels.map((label) => (label === chart.highlight ? theme.accent : muted));
   }
 
-  return [t.accent];
+  return [theme.accent];
 }
 
-const colors = (t: Theme) => [t.accent, t.accent2, t.muted, '8E6CEF', 'E4572E', 'F2B134'];
+const colors = (theme: Theme) => [theme.accent, theme.accent2, theme.muted, '8E6CEF', 'E4572E', 'F2B134'];
 
 /** A deck from slide specs. Layout, colour and type come from the theme, so the model supplies content only. */
 export async function buildDeck(
   opts: { title?: string; theme?: string | Theme; themeName?: string; brand?: Brand; slides: SlideSpec[] },
   outputType: 'nodebuffer' | 'arraybuffer' = 'nodebuffer'
 ): Promise<Buffer> {
-  const t = typeof opts.theme === 'object' ? opts.theme : themeNamed(opts.theme, opts.brand);
+  const theme = typeof opts.theme === 'object' ? opts.theme : themeNamed(opts.theme, opts.brand);
   const themeName = opts.themeName ?? (typeof opts.theme === 'string' && opts.theme in THEMES ? opts.theme : 'clean');
   const pres = new PptxGenJS();
   pres.layout = 'LAYOUT_WIDE';
   pres.title = opts.title ?? opts.slides[0]?.title ?? 'Presentation';
-  pres.theme = { headFontFace: t.heading, bodyFontFace: t.body };
+  pres.theme = { headFontFace: theme.heading, bodyFontFace: theme.body };
   definePlainTemplates(pres);
   pres.defineSlideMaster({
     title: 'CONTENT',
-    background: { color: t.bg },
-    slideNumber: { x: W - MX - 0.6, y: H - 0.55, w: 0.6, h: 0.3, fontFace: t.body, fontSize: 10, color: t.muted, align: 'right' }
+    background: { color: theme.bg },
+    slideNumber: { x: W - MX - 0.6, y: H - 0.55, w: 0.6, h: 0.3, fontFace: theme.body, fontSize: 10, color: theme.muted, align: 'right' }
   });
-  pres.defineSlideMaster({ title: 'COVER', background: { color: t.dark ? t.bg : t.panel } });
+  pres.defineSlideMaster({ title: 'COVER', background: { color: theme.dark ? theme.bg : theme.panel } });
 
-  const heading = (s: PptxGenJS.Slide, title: string | undefined, sub?: string) => {
-    s.addShape('rect', { x: MX, y: 0.62, w: 0.09, h: sub ? 0.95 : 0.6, fill: { color: t.accent }, line: { color: t.accent, width: 0 } });
-    s.addText(title ?? '', {
+  const CHART_SHAPES: Record<string, string> = { bar: 'BAR', column: 'BAR', line: 'LINE', pie: 'PIE' };
+
+  function tableFontSize(rowCount: number): number {
+    if (rowCount > 10) {
+      return 13;
+    }
+
+    return rowCount > 6 ? 16 : 20;
+  }
+
+  function statFontSize(value: string): number {
+    if (value.length > 8) {
+      return 36;
+    }
+
+    return value.length > 5 ? 48 : 60;
+  }
+
+  /** The slide field a layout cannot do without. */
+  function neededBy(layout: Layout): string {
+    if (layout === 'chart') {
+      return 'chart';
+    }
+
+    if (layout.startsWith('image')) {
+      return 'image';
+    }
+
+    return layout === 'diagram' ? 'nodes' : 'content';
+  }
+
+  const heading = (slide: PptxGenJS.Slide, title: string | undefined, sub?: string) => {
+    slide.addShape('rect', { x: MX, y: 0.62, w: 0.09, h: sub ? 0.95 : 0.6, fill: { color: theme.accent }, line: { color: theme.accent, width: 0 } });
+    slide.addText(title ?? '', {
       x: MX + 0.25,
       y: 0.5,
       w: CW - 0.25,
       h: 0.85,
-      fontFace: t.heading,
+      fontFace: theme.heading,
       fontSize: (title ?? '').length > 60 ? 24 : 30,
       bold: true,
-      color: t.text,
+      color: theme.text,
       valign: 'middle',
       fit: 'shrink'
     });
     if (sub) {
-      s.addText(sub, { x: MX + 0.25, y: 1.2, w: CW - 0.25, h: 0.4, fontFace: t.body, fontSize: 18, color: t.muted, valign: 'top' });
+      slide.addText(sub, { x: MX + 0.25, y: 1.2, w: CW - 0.25, h: 0.4, fontFace: theme.body, fontSize: 18, color: theme.muted, valign: 'top' });
     }
   };
 
@@ -309,9 +343,9 @@ export async function buildDeck(
 
   for (const sp of opts.slides) {
     const cover = COVER_LAYOUTS.includes(sp.layout);
-    const s = pres.addSlide({ masterName: cover ? 'COVER' : 'CONTENT' });
+    const slide = pres.addSlide({ masterName: cover ? 'COVER' : 'CONTENT' });
     if (sp.notes) {
-      s.addNotes(sp.notes);
+      slide.addNotes(sp.notes);
     }
 
     const boxed = sp.items ?? [];
@@ -321,27 +355,28 @@ export async function buildDeck(
       }
     };
 
-    const boxCtx = () => ({ s, t, y: top(sp.subtitle) });
+    const boxCtx = () => ({ s: slide, t: theme, y: top(sp.subtitle) });
     if (sp.layout === 'statement') {
-      s.addShape('rect', { x: 1.1, y: 1.7, w: 1.2, h: 0.08, ...fill(t.accent) });
-      s.addText(sp.title ?? '', {
+      slide.addShape('rect', { x: 1.1, y: 1.7, w: 1.2, h: 0.08, ...fill(theme.accent) });
+      slide.addText(sp.title ?? '', {
         x: 1.1,
         y: 2.0,
         w: W - 2.2,
         h: 3.0,
-        fontFace: t.heading,
+        fontFace: theme.heading,
         fontSize: (sp.title ?? '').length > 80 ? 34 : 44,
         bold: true,
-        color: t.text,
+        color: theme.text,
         valign: 'middle',
         fit: 'shrink'
       });
       if (sp.subtitle) {
-        s.addText(sp.subtitle, { x: 1.1, y: 5.2, w: W - 2.2, h: 0.9, fontFace: t.body, fontSize: 20, color: t.muted, valign: 'top' });
+        slide.addText(sp.subtitle, { x: 1.1, y: 5.2, w: W - 2.2, h: 0.9, fontFace: theme.body, fontSize: 20, color: theme.muted, valign: 'top' });
       }
     } else if (sp.layout === 'image_full' && sp.image) {
-      s.addImage({ data: `${sp.image.mime};base64,${sp.image.data.toString('base64')}`, x: 0, y: 0, w: W, h: H, sizing: { type: 'cover', w: W, h: H } });
-      s.addShape('rect', {
+      // oxlint-disable-next-line id-denylist -- `data` is a property name fixed by the API, schema or caller
+      slide.addImage({ data: `${sp.image.mime};base64,${sp.image.data.toString('base64')}`, x: 0, y: 0, w: W, h: H, sizing: { type: 'cover', w: W, h: H } });
+      slide.addShape('rect', {
         x: 0,
         y: 4.6,
         w: W,
@@ -349,12 +384,12 @@ export async function buildDeck(
         fill: { color: '000000', transparency: 35 },
         line: { color: '000000', width: 0, transparency: 100 }
       });
-      s.addText(sp.title ?? '', {
+      slide.addText(sp.title ?? '', {
         x: 1.0,
         y: 4.9,
         w: W - 2,
         h: 1.3,
-        fontFace: t.heading,
+        fontFace: theme.heading,
         fontSize: 40,
         bold: true,
         color: 'FFFFFF',
@@ -362,10 +397,11 @@ export async function buildDeck(
         fit: 'shrink'
       });
       if (sp.subtitle) {
-        s.addText(sp.subtitle, { x: 1.0, y: 6.3, w: W - 2, h: 0.6, fontFace: t.body, fontSize: 20, color: 'FFFFFF', valign: 'top' });
+        slide.addText(sp.subtitle, { x: 1.0, y: 6.3, w: W - 2, h: 0.6, fontFace: theme.body, fontSize: 20, color: 'FFFFFF', valign: 'top' });
       }
     } else if (sp.layout === 'image_text' && sp.image) {
-      s.addImage({
+      slide.addImage({
+        // oxlint-disable-next-line id-denylist -- `data` is a property name fixed by the API, schema or caller
         data: `${sp.image.mime};base64,${sp.image.data.toString('base64')}`,
         x: W / 2 + 0.4,
         y: 0,
@@ -373,126 +409,165 @@ export async function buildDeck(
         h: H,
         sizing: { type: 'cover', w: W / 2 - 0.4, h: H }
       });
-      const w = W / 2 - MX;
-      s.addText(sp.title ?? '', { x: MX, y: 0.6, w, h: 1.5, fontFace: t.heading, fontSize: 30, bold: true, color: t.text, valign: 'bottom', fit: 'shrink' });
-      s.addShape('rect', { x: MX, y: 2.3, w: 0.9, h: 0.06, ...fill(t.accent) });
+      const columnWidth = W / 2 - MX;
+      slide.addText(sp.title ?? '', {
+        x: MX,
+        y: 0.6,
+        w: columnWidth,
+        h: 1.5,
+        fontFace: theme.heading,
+        fontSize: 30,
+        bold: true,
+        color: theme.text,
+        valign: 'bottom',
+        fit: 'shrink'
+      });
+      slide.addShape('rect', { x: MX, y: 2.3, w: 0.9, h: 0.06, ...fill(theme.accent) });
       const lines = sp.bullets ?? (sp.subtitle ? [sp.subtitle] : []);
       if (lines.length) {
-        s.addText(items(lines, t, fitSize(lines, 22, 15, 3.8)), { x: MX, y: 2.6, w, h: 4.0, fontFace: t.body, valign: 'top', fit: 'shrink' });
+        slide.addText(items(lines, theme, fitSize(lines, 22, 15, 3.8)), {
+          x: MX,
+          y: 2.6,
+          w: columnWidth,
+          h: 4.0,
+          fontFace: theme.body,
+          valign: 'top',
+          fit: 'shrink'
+        });
       }
     } else if (sp.layout === 'cards') {
-      heading(s, sp.title, sp.subtitle);
+      heading(slide, sp.title, sp.subtitle);
       needItems(2, 6);
       await cards(boxCtx(), boxed);
     } else if (sp.layout === 'process' || sp.layout === 'timeline') {
-      heading(s, sp.title, sp.subtitle);
+      heading(slide, sp.title, sp.subtitle);
       needItems(2, 6);
       await steps(boxCtx(), boxed, sp.layout === 'timeline');
     } else if (sp.layout === 'funnel') {
-      heading(s, sp.title, sp.subtitle);
+      heading(slide, sp.title, sp.subtitle);
       needItems(2, 6);
       await funnel(boxCtx(), boxed);
     } else if (sp.layout === 'matrix') {
-      heading(s, sp.title, sp.subtitle);
+      heading(slide, sp.title, sp.subtitle);
       needItems(4, 4);
       await matrix(boxCtx(), boxed, sp.xAxis, sp.yAxis);
     } else if (sp.layout === 'agenda') {
-      heading(s, sp.title, sp.subtitle);
+      heading(slide, sp.title, sp.subtitle);
       needItems(2, 7);
       await agenda(boxCtx(), boxed);
     } else if (sp.layout === 'diagram' && sp.nodes?.length) {
-      heading(s, sp.title, sp.subtitle);
+      heading(slide, sp.title, sp.subtitle);
       diagram(boxCtx(), sp.nodes, sp.edges ?? []);
     } else if (sp.layout === 'title' || sp.layout === 'closing') {
-      s.addShape('rect', { x: 0, y: 0, w: 0.35, h: H, fill: { color: t.accent }, line: { color: t.accent, width: 0 } });
-      s.addText(sp.title ?? '', {
+      slide.addShape('rect', { x: 0, y: 0, w: 0.35, h: H, fill: { color: theme.accent }, line: { color: theme.accent, width: 0 } });
+      slide.addText(sp.title ?? '', {
         x: 1.1,
         y: 2.2,
         w: W - 2.2,
         h: 1.8,
-        fontFace: t.heading,
+        fontFace: theme.heading,
         fontSize: (sp.title ?? '').length > 40 ? 38 : 48,
         bold: true,
-        color: t.text,
+        color: theme.text,
         valign: 'bottom',
         fit: 'shrink'
       });
       if (sp.subtitle) {
-        s.addText(sp.subtitle, { x: 1.1, y: 4.2, w: W - 2.2, h: 1.2, fontFace: t.body, fontSize: 24, color: t.muted, valign: 'top' });
+        slide.addText(sp.subtitle, { x: 1.1, y: 4.2, w: W - 2.2, h: 1.2, fontFace: theme.body, fontSize: 24, color: theme.muted, valign: 'top' });
       }
     } else if (sp.layout === 'section') {
-      s.addText(sp.title ?? '', {
+      slide.addText(sp.title ?? '', {
         x: 1.1,
         y: 2.6,
         w: W - 2.2,
         h: 1.4,
-        fontFace: t.heading,
+        fontFace: theme.heading,
         fontSize: 40,
         bold: true,
-        color: t.accent,
+        color: theme.accent,
         valign: 'middle',
         fit: 'shrink'
       });
-      s.addShape('rect', { x: 1.1, y: 4.1, w: 1.2, h: 0.06, fill: { color: t.accent2 }, line: { color: t.accent2, width: 0 } });
+      slide.addShape('rect', { x: 1.1, y: 4.1, w: 1.2, h: 0.06, fill: { color: theme.accent2 }, line: { color: theme.accent2, width: 0 } });
       if (sp.subtitle) {
-        s.addText(sp.subtitle, { x: 1.1, y: 4.35, w: W - 2.2, h: 0.9, fontFace: t.body, fontSize: 22, color: t.muted, valign: 'top' });
+        slide.addText(sp.subtitle, { x: 1.1, y: 4.35, w: W - 2.2, h: 0.9, fontFace: theme.body, fontSize: 22, color: theme.muted, valign: 'top' });
       }
     } else if (sp.layout === 'bullets') {
-      heading(s, sp.title, sp.subtitle);
+      heading(slide, sp.title, sp.subtitle);
       const lines = sp.bullets ?? [];
-      const y = top(sp.subtitle);
-      s.addText(items(lines, t, fitSize(lines, 30, 16, H - y - 0.9)), {
+      const bodyTop = top(sp.subtitle);
+      slide.addText(items(lines, theme, fitSize(lines, 30, 16, H - bodyTop - 0.9)), {
         x: MX + 0.25,
-        y,
+        y: bodyTop,
         w: CW - 0.25,
-        h: H - y - 0.9,
-        fontFace: t.body,
+        h: H - bodyTop - 0.9,
+        fontFace: theme.body,
         valign: 'top',
         fit: 'shrink'
       });
     } else if (sp.layout === 'two_column') {
-      heading(s, sp.title, sp.subtitle);
-      const y = top(sp.subtitle);
+      heading(slide, sp.title, sp.subtitle);
+      const bodyTop = top(sp.subtitle);
       const colW = (CW - 0.5) / 2;
       (
         [
           [sp.leftTitle, sp.left ?? [], MX],
           [sp.rightTitle, sp.right ?? [], MX + colW + 0.5]
         ] as const
-      ).forEach(([ct, lines, x]) => {
-        s.addShape('roundRect', { x, y, w: colW, h: H - y - 0.9, fill: { color: t.panel }, line: { color: t.panel, width: 0 }, rectRadius: 0.08 });
-        let cy = y + 0.2;
+      ).forEach(([ct, lines, left]) => {
+        slide.addShape('roundRect', {
+          x: left,
+          y: bodyTop,
+          w: colW,
+          h: H - bodyTop - 0.9,
+          fill: { color: theme.panel },
+          line: { color: theme.panel, width: 0 },
+          rectRadius: 0.08
+        });
+        let cy = bodyTop + 0.2;
         if (ct) {
-          s.addText(ct, { x: x + 0.25, y: cy, w: colW - 0.5, h: 0.5, fontFace: t.heading, fontSize: 22, bold: true, color: t.accent, valign: 'middle' });
+          slide.addText(ct, {
+            x: left + 0.25,
+            y: cy,
+            w: colW - 0.5,
+            h: 0.5,
+            fontFace: theme.heading,
+            fontSize: 22,
+            bold: true,
+            color: theme.accent,
+            valign: 'middle'
+          });
           cy += 0.6;
         }
 
-        s.addText(items(lines, t, fitSize(lines, 24, 15, H - cy - 1.1)), {
-          x: x + 0.25,
+        slide.addText(items(lines, theme, fitSize(lines, 24, 15, H - cy - 1.1)), {
+          x: left + 0.25,
           y: cy,
           w: colW - 0.5,
           h: H - cy - 1.1,
-          fontFace: t.body,
+          fontFace: theme.body,
           valign: 'top',
           fit: 'shrink'
         });
       });
     } else if (sp.layout === 'table') {
-      heading(s, sp.title, sp.subtitle);
+      heading(slide, sp.title, sp.subtitle);
       const rows = sp.rows ?? [];
-      const y = top(sp.subtitle);
-      const fs = rows.length > 10 ? 13 : rows.length > 6 ? 16 : 20;
-      const num = (c: string) => /^[-+]?[\d.,%$€£]+[kKmMbB]?$/.test(c.trim());
-      s.addTable(
-        rows.map((r, ri) =>
-          r.map((c) => ({
-            text: c,
+      const bodyTop = top(sp.subtitle);
+      const fs = tableFontSize(rows.length);
+      const headerColor = theme.dark ? theme.bg : 'FFFFFF';
+      const bandColor = (row: number) => (row % 2 ? theme.bg : theme.panel);
+      const num = (cell: string) => /^[-+]?[\d.,%$€£]+[kKmMbB]?$/.test(cell.trim());
+      slide.addTable(
+        rows.map((row, ri) =>
+          row.map((cell) => ({
+            text: cell,
             options: {
               bold: ri === 0,
-              color: ri === 0 ? (t.dark ? t.bg : 'FFFFFF') : t.text,
-              fill: { color: ri === 0 ? t.accent : ri % 2 ? t.bg : t.panel },
-              align: ri > 0 && num(c) ? ('right' as const) : ('left' as const),
-              fontFace: t.body,
+              color: ri === 0 ? headerColor : theme.text,
+              fill: { color: ri === 0 ? theme.accent : bandColor(ri) },
+              align: ri > 0 && num(cell) ? ('right' as const) : ('left' as const),
+              fontFace: theme.body,
               fontSize: fs,
               valign: 'middle' as const,
               margin: [0.06, 0.12, 0.06, 0.12] as [number, number, number, number]
@@ -501,29 +576,29 @@ export async function buildDeck(
         ),
         {
           x: MX,
-          y,
+          y: bodyTop,
           w: CW,
-          border: { type: 'solid', pt: 0.5, color: t.dark ? '2C3A50' : 'DDE2EA' },
-          rowH: Math.min(0.8, (H - y - 1) / Math.max(rows.length, 1))
+          border: { type: 'solid', pt: 0.5, color: theme.dark ? '2C3A50' : 'DDE2EA' },
+          rowH: Math.min(0.8, (H - bodyTop - 1) / Math.max(rows.length, 1))
         }
       );
     } else if (sp.layout === 'chart' && sp.chart) {
-      heading(s, sp.title, sp.subtitle);
-      const y = top(sp.subtitle);
-      const c = sorted(sp.chart);
-      const plotH = H - y - 0.9 - (sp.callout ? 0.75 : 0);
+      heading(slide, sp.title, sp.subtitle);
+      const bodyTop = top(sp.subtitle);
+      const chart = sorted(sp.chart);
+      const plotH = H - bodyTop - 0.9 - (sp.callout ? 0.75 : 0);
       if (sp.callout) {
-        const cy = y + plotH + 0.15;
-        s.addShape('rect', { x: MX, y: cy + 0.05, w: 0.08, h: 0.45, ...fill(t.accent) });
-        s.addText(sp.callout, {
+        const cy = bodyTop + plotH + 0.15;
+        slide.addShape('rect', { x: MX, y: cy + 0.05, w: 0.08, h: 0.45, ...fill(theme.accent) });
+        slide.addText(sp.callout, {
           x: MX + 0.2,
           y: cy,
           w: CW - 0.2,
           h: 0.55,
-          fontFace: t.body,
+          fontFace: theme.body,
           fontSize: 18,
           bold: true,
-          color: t.text,
+          color: theme.text,
           valign: 'middle',
           fit: 'shrink'
         });
@@ -532,102 +607,129 @@ export async function buildDeck(
       const side = sp.bullets?.length ? sp.bullets : null;
       const chartW = side ? CW * 0.62 : CW;
       if (side) {
-        const x = MX + chartW + 0.3;
-        const w = CW - chartW - 0.3;
+        const sideLeft = MX + chartW + 0.3;
+        const sideWidth = CW - chartW - 0.3;
         const size = fitSize(side, 20, 14, plotH - 0.4);
         // Only as tall as the text, centred on the chart.
-        const needed = side.reduce((n, l) => n + Math.max(1, Math.ceil(l.length / 30)), 0) * (size / 72) * 1.5 + side.length * 0.12 + 0.4;
-        const h = Math.min(plotH, needed);
-        const py = y + (plotH - h) / 2;
-        s.addShape('roundRect', { x, y: py, w, h, ...fill(t.panel), rectRadius: 0.08 });
-        s.addText(items(side, t, size), { x: x + 0.2, y: py + 0.1, w: w - 0.4, h: h - 0.2, fontFace: t.body, valign: 'middle', fit: 'shrink' });
+        const needed = side.reduce((total, line) => total + Math.max(1, Math.ceil(line.length / 30)), 0) * (size / 72) * 1.5 + side.length * 0.12 + 0.4;
+        const sideHeight = Math.min(plotH, needed);
+        const py = bodyTop + (plotH - sideHeight) / 2;
+        slide.addShape('roundRect', { x: sideLeft, y: py, w: sideWidth, h: sideHeight, ...fill(theme.panel), rectRadius: 0.08 });
+        slide.addText(items(side, theme, size), {
+          x: sideLeft + 0.2,
+          y: py + 0.1,
+          w: sideWidth - 0.4,
+          h: sideHeight - 0.2,
+          fontFace: theme.body,
+          valign: 'middle',
+          fit: 'shrink'
+        });
       }
 
-      const data = c.series.map((se) => ({ name: se.name, labels: c.labels, values: se.values }));
-      const pie = c.type === 'pie' || c.type === 'doughnut';
-      const type =
-        c.type === 'bar' || c.type === 'column'
-          ? (pres as any).charts.BAR
-          : c.type === 'line'
-            ? (pres as any).charts.LINE
-            : c.type === 'pie'
-              ? (pres as any).charts.PIE
-              : (pres as any).charts.DOUGHNUT;
-      s.addChart(type, data, {
+      const chartData = chart.series.map((se) => ({ name: se.name, labels: chart.labels, values: se.values }));
+      const pie = chart.type === 'pie' || chart.type === 'doughnut';
+      const type = (pres as unknown as { charts: Record<string, PptxGenJS.CHART_NAME> }).charts[CHART_SHAPES[chart.type] ?? 'DOUGHNUT'];
+      slide.addChart(type, chartData, {
         x: MX,
-        y,
+        y: bodyTop,
         w: chartW,
         h: plotH,
-        chartColors: chartColors(c, t),
-        barDir: c.type === 'bar' ? 'bar' : 'col',
+        chartColors: chartColors(chart, theme),
+        barDir: chart.type === 'bar' ? 'bar' : 'col',
         barGapWidthPct: 60,
-        showLegend: pie || c.series.length > 1,
+        showLegend: pie || chart.series.length > 1,
         legendPos: 'b',
         legendFontSize: 12,
-        legendColor: t.muted,
-        catAxisLabelColor: t.muted,
-        valAxisLabelColor: t.muted,
+        legendColor: theme.muted,
+        catAxisLabelColor: theme.muted,
+        valAxisLabelColor: theme.muted,
         catAxisLabelFontSize: 12,
         valAxisLabelFontSize: 11,
-        valGridLine: { color: t.dark ? '2C3A50' : 'E3E7EE', size: 0.5 },
+        valGridLine: { color: theme.dark ? '2C3A50' : 'E3E7EE', size: 0.5 },
         catGridLine: { style: 'none' },
-        showValue: pie || (c.labels.length <= 8 && c.series.length === 1),
-        dataLabelColor: pie ? 'FFFFFF' : t.text,
+        showValue: pie || (chart.labels.length <= 8 && chart.series.length === 1),
+        dataLabelColor: pie ? 'FFFFFF' : theme.text,
         dataLabelFontSize: 12,
         dataLabelPosition: pie ? undefined : 'outEnd',
         dataLabelFormatCode: numberFormat(
-          c.series.flatMap((se) => se.values),
-          c.prefix,
-          c.suffix
+          chart.series.flatMap((se) => se.values),
+          chart.prefix,
+          chart.suffix
         ),
         valAxisLabelFormatCode: numberFormat(
-          c.series.flatMap((se) => se.values),
-          c.prefix,
-          c.suffix
+          chart.series.flatMap((se) => se.values),
+          chart.prefix,
+          chart.suffix
         ),
         lineSize: 3,
         lineDataSymbolSize: 8
-      } as any);
+      } as PptxGenJS.IChartOpts);
     } else if (sp.layout === 'image' && sp.image) {
-      heading(s, sp.title, sp.subtitle);
-      const y = top(sp.subtitle);
-      const h = H - y - (sp.caption ? 1.4 : 0.9);
-      s.addImage({ data: `${sp.image.mime};base64,${sp.image.data.toString('base64')}`, x: MX, y, w: CW, h, sizing: { type: 'contain', w: CW, h } });
+      heading(slide, sp.title, sp.subtitle);
+      const bodyTop = top(sp.subtitle);
+      const imageHeight = H - bodyTop - (sp.caption ? 1.4 : 0.9);
+      slide.addImage({
+        // oxlint-disable-next-line id-denylist -- `data` is a PptxGenJS option name
+        data: `${sp.image.mime};base64,${sp.image.data.toString('base64')}`,
+        x: MX,
+        y: bodyTop,
+        w: CW,
+        h: imageHeight,
+        sizing: { type: 'contain', w: CW, h: imageHeight }
+      });
       if (sp.caption) {
-        s.addText(sp.caption, { x: MX, y: y + h + 0.1, w: CW, h: 0.4, fontFace: t.body, fontSize: 13, italic: true, color: t.muted, align: 'center' });
+        slide.addText(sp.caption, {
+          x: MX,
+          y: bodyTop + imageHeight + 0.1,
+          w: CW,
+          h: 0.4,
+          fontFace: theme.body,
+          fontSize: 13,
+          italic: true,
+          color: theme.muted,
+          align: 'center'
+        });
       }
     } else if (sp.layout === 'kpi') {
-      heading(s, sp.title, sp.subtitle);
+      heading(slide, sp.title, sp.subtitle);
       const stats = (sp.stats ?? []).slice(0, 4);
       if (stats.length < 2) {
         throw new Error(`Slide "${sp.title ?? 'kpi'}": the kpi layout needs 2 to 4 stats.`);
       }
 
-      const y = top(sp.subtitle) + 0.3;
+      const bodyTop = top(sp.subtitle) + 0.3;
       const gap = 0.35;
-      const w = (CW - gap * (stats.length - 1)) / stats.length;
-      const h = Math.min(3.4, H - y - 1.2);
+      const statWidth = (CW - gap * (stats.length - 1)) / stats.length;
+      const statHeight = Math.min(3.4, H - bodyTop - 1.2);
       for (const [i, st] of stats.entries()) {
-        const x = MX + i * (w + gap);
-        s.addShape('roundRect', { x, y, w, h, fill: { color: t.panel }, line: { color: t.panel, width: 0 }, rectRadius: 0.08 });
+        const left = MX + i * (statWidth + gap);
+        slide.addShape('roundRect', {
+          x: left,
+          y: bodyTop,
+          w: statWidth,
+          h: statHeight,
+          fill: { color: theme.panel },
+          line: { color: theme.panel, width: 0 },
+          rectRadius: 0.08
+        });
         if (st.icon) {
-          await icon({ s, t, y }, st.icon, i % 2 ? t.accent2 : t.accent, x + 0.3, y + 0.25, 0.5);
+          await icon({ s: slide, t: theme, y: bodyTop }, st.icon, i % 2 ? theme.accent2 : theme.accent, left + 0.3, bodyTop + 0.25, 0.5);
         } else {
-          s.addShape('rect', { x: x + 0.3, y: y + 0.3, w: 0.6, h: 0.06, ...fill(i % 2 ? t.accent2 : t.accent) });
+          slide.addShape('rect', { x: left + 0.3, y: bodyTop + 0.3, w: 0.6, h: 0.06, ...fill(i % 2 ? theme.accent2 : theme.accent) });
         }
 
         if (st.delta) {
           const down = st.delta.trim().startsWith('-');
           const color = down ? 'C0392B' : '1E8E5A';
-          s.addText(st.delta, {
+          slide.addText(st.delta, {
             shape: 'roundRect',
-            x: x + w - 1.35,
-            y: y + 0.25,
+            x: left + statWidth - 1.35,
+            y: bodyTop + 0.25,
             w: 1.1,
             h: 0.4,
             rectRadius: 0.1,
             ...fill(color),
-            fontFace: t.body,
+            fontFace: theme.body,
             fontSize: 14,
             bold: true,
             color: onColor(color),
@@ -637,58 +739,58 @@ export async function buildDeck(
           });
         }
 
-        s.addText(st.value, {
-          x: x + 0.2,
-          y: y + 0.5,
-          w: w - 0.4,
-          h: h * 0.5,
-          fontFace: t.heading,
-          fontSize: st.value.length > 8 ? 36 : st.value.length > 5 ? 48 : 60,
+        slide.addText(st.value, {
+          x: left + 0.2,
+          y: bodyTop + 0.5,
+          w: statWidth - 0.4,
+          h: statHeight * 0.5,
+          fontFace: theme.heading,
+          fontSize: statFontSize(st.value),
           bold: true,
-          color: t.text,
+          color: theme.text,
           valign: 'middle',
           fit: 'shrink'
         });
-        s.addText(st.label, {
-          x: x + 0.2,
-          y: y + 0.5 + h * 0.5,
-          w: w - 0.4,
-          h: h * 0.5 - 0.7,
-          fontFace: t.body,
+        slide.addText(st.label, {
+          x: left + 0.2,
+          y: bodyTop + 0.5 + statHeight * 0.5,
+          w: statWidth - 0.4,
+          h: statHeight * 0.5 - 0.7,
+          fontFace: theme.body,
           fontSize: 18,
-          color: t.muted,
+          color: theme.muted,
           valign: 'top',
           fit: 'shrink'
         });
       }
 
       if (sp.caption) {
-        s.addText(sp.caption, { x: MX, y: y + h + 0.25, w: CW, h: 0.5, fontFace: t.body, fontSize: 16, color: t.muted });
+        slide.addText(sp.caption, { x: MX, y: bodyTop + statHeight + 0.25, w: CW, h: 0.5, fontFace: theme.body, fontSize: 16, color: theme.muted });
       }
     } else if (sp.layout === 'quote') {
-      s.addText('“', { x: 1.0, y: 1.2, w: 1.5, h: 1.5, fontFace: 'Georgia', fontSize: 120, color: t.accent, valign: 'top' });
-      s.addText(sp.quote ?? '', {
+      slide.addText('“', { x: 1.0, y: 1.2, w: 1.5, h: 1.5, fontFace: 'Georgia', fontSize: 120, color: theme.accent, valign: 'top' });
+      slide.addText(sp.quote ?? '', {
         x: 1.6,
         y: 2.4,
         w: W - 3.2,
         h: 2.6,
-        fontFace: t.heading,
+        fontFace: theme.heading,
         fontSize: (sp.quote ?? '').length > 140 ? 26 : 34,
-        color: t.text,
+        color: theme.text,
         valign: 'middle',
         fit: 'shrink'
       });
       if (sp.attribution) {
-        s.addText(`— ${sp.attribution}`, { x: 1.6, y: 5.2, w: W - 3.2, h: 0.5, fontFace: t.body, fontSize: 18, color: t.muted });
+        slide.addText(`— ${sp.attribution}`, { x: 1.6, y: 5.2, w: W - 3.2, h: 0.5, fontFace: theme.body, fontSize: 18, color: theme.muted });
       }
     } else {
-      const needs = sp.layout === 'chart' ? 'chart' : sp.layout.startsWith('image') ? 'image' : sp.layout === 'diagram' ? 'nodes' : 'content';
+      const needs = neededBy(sp.layout);
       throw new Error(`Slide "${sp.title ?? sp.layout}": layout ${sp.layout} is missing what it needs (${needs}).`);
     }
   }
 
   const { zip } = await dropDanglingParts((await pres.write({ outputType: 'uint8array' })) as Uint8Array);
-  await writeTheme(zip, t, themeName);
+  await writeTheme(zip, theme, themeName);
 
   return (await zip.generateAsync({ type: outputType, compression: 'DEFLATE' })) as unknown as Buffer;
 }

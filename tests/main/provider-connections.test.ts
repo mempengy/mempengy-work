@@ -7,16 +7,18 @@ import { createBuiltinProviders, ProviderError } from '../../src/main/agent/prov
 import { ProviderConnections } from '../../src/main/provider-connections';
 import { Settings } from '../../src/main/settings';
 
-const cipher = { available: () => true, encrypt: (s: string) => s, decrypt: (s: string) => s };
+const cipher = { available: () => true, encrypt: (secret: string) => secret, decrypt: (providerId: string) => providerId };
 
 function connections(listModels: () => Promise<{ id: string }[]>) {
-  const settings = new Settings(mkdtempSync(join(tmpdir(), 'pengy-connect-')), cipher, undefined, () => createBuiltinProviders().map((p) => p.meta));
+  const settings = new Settings(mkdtempSync(join(tmpdir(), 'pengy-connect-')), cipher, undefined, () =>
+    createBuiltinProviders().map((provider) => provider.meta)
+  );
   const asked: string[] = [];
   const registry = {
     listModels,
     clearUsageCache: () => undefined,
-    getUsageLimits: async (p: string) => {
-      asked.push(p);
+    getUsageLimits: async (providerId: string) => {
+      asked.push(providerId);
 
       return null;
     }
@@ -26,48 +28,48 @@ function connections(listModels: () => Promise<{ id: string }[]>) {
 }
 
 test('an accepted key is saved with the models it opens', async () => {
-  const c = connections(async () => [{ id: 'gpt-5' }]);
-  const r = await c.on.connect('openai', ' sk-1 ');
-  assert.equal(r.warning, undefined);
-  assert.equal(r.settings.keys.openai, true);
-  assert.equal(r.settings.activeModel, 'openai:gpt-5');
-  assert.deepEqual(c.asked, ['openai']);
+  const fixture = connections(async () => [{ id: 'gpt-5' }]);
+  const result = await fixture.on.connect('openai', ' sk-1 ');
+  assert.equal(result.warning, undefined);
+  assert.equal(result.settings.keys.openai, true);
+  assert.equal(result.settings.activeModel, 'openai:gpt-5');
+  assert.deepEqual(fixture.asked, ['openai']);
 });
 
 test('a rejected key is an error and nothing is saved', async () => {
-  const c = connections(async () => {
+  const fixture = connections(async () => {
     throw new ProviderError('no', 401);
   });
-  await assert.rejects(c.on.connect('openai', 'sk-bad'));
-  assert.equal(c.settings.public().keys.openai, false);
+  await assert.rejects(fixture.on.connect('openai', 'sk-bad'));
+  assert.equal(fixture.settings.public().keys.openai, false);
 });
 
 test('a key saved without its models is a success that carries a warning', async () => {
-  const c = connections(async () => {
+  const fixture = connections(async () => {
     throw new Error('offline');
   });
-  const r = await c.on.connect('openai', 'sk-1');
-  assert.equal(r.settings.keys.openai, true);
-  assert.match(r.warning ?? '', /offline/);
-  assert.deepEqual(c.asked, []);
+  const result = await fixture.on.connect('openai', 'sk-1');
+  assert.equal(result.settings.keys.openai, true);
+  assert.match(result.warning ?? '', /offline/);
+  assert.deepEqual(fixture.asked, []);
 });
 
 test('a custom provider saved without its models carries a warning, and a wrong address is an error', async () => {
-  const c = connections(async () => {
+  const fixture = connections(async () => {
     throw new Error('offline');
   });
-  const r = await c.on.addCustom('Mine', 'https://example.test/v1', 'k');
-  assert.equal(r.settings.customProviders.length, 1);
-  assert.match(r.warning ?? '', /offline/);
-  await assert.rejects(c.on.addCustom('Other', 'not a url', 'k'));
-  assert.equal(c.settings.public().customProviders.length, 1);
+  const result = await fixture.on.addCustom('Mine', 'https://example.test/v1', 'k');
+  assert.equal(result.settings.customProviders.length, 1);
+  assert.match(result.warning ?? '', /offline/);
+  await assert.rejects(fixture.on.addCustom('Other', 'not a url', 'k'));
+  assert.equal(fixture.settings.public().customProviders.length, 1);
 });
 
 test('an Ollama that does not answer leaves the settings alone', async () => {
-  const c = connections(async () => {
+  const fixture = connections(async () => {
     throw new Error('refused');
   });
-  const before = c.settings.public().ollamaUrl;
-  await assert.rejects(c.on.connectOllama('http://nowhere.test:1'));
-  assert.equal(c.settings.public().ollamaUrl, before);
+  const before = fixture.settings.public().ollamaUrl;
+  await assert.rejects(fixture.on.connectOllama('http://nowhere.test:1'));
+  assert.equal(fixture.settings.public().ollamaUrl, before);
 });

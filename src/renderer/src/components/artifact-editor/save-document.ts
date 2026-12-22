@@ -1,0 +1,67 @@
+import { api } from '@/api';
+import { markSeen } from '@/docs';
+import { ipcErrorMessage } from '@/lib/errors';
+import { activeId } from '@/state';
+import { toMarkdown } from '../doc-editor/markdown';
+import type { Synced } from './synced';
+import type { DocContent } from './use-doc-content';
+
+type SaveJob = { content: DocContent; synced: Synced; text: Promise<string>; id: string; docId: number };
+
+/** Writes the editor's text to the store, if it differs from what the two last agreed on. */
+async function writeText({ content, synced, text, id, docId }: SaveJob) {
+  const md = await text;
+  const from = synced.text;
+  if (md === from) {
+    return;
+  }
+
+  synced.text = md;
+  const saved = await api.artifacts.save(id, docId, md, from).catch((e) => {
+    synced.text = from; // try again with the next save
+    throw e;
+  });
+  if (content.sync.current === synced) {
+    content.failed.current = false;
+    content.setSaveError('');
+  }
+
+  const list = await api.artifacts.list(id);
+  if (activeId.value === id) {
+    markSeen(list);
+  } // the title may have followed the first heading
+
+  if (!saved) {
+    return;
+  }
+
+  // The agent wrote while the user was typing: bring its changes, now merged with the user's, into the editor.
+  if (saved.version === synced.version) {
+    synced.stored = saved.markdown;
+  } else if (content.sync.current === synced) {
+    await content.show(saved);
+  }
+}
+
+/** Queues a save of what the editor holds now behind the ones already running. */
+export function queueSave(editor: Parameters<typeof toMarkdown>[0], content: DocContent, id: string | null, docId: number) {
+  const synced = content.sync.current;
+  if (!id || !content.has) {
+    return synced.saving;
+  }
+
+  const text = toMarkdown(editor); // read now: by the time it is this save's turn the editor may show another document
+  synced.saving = synced.saving
+    .then(() => writeText({ content, synced, text, id, docId }))
+    .catch((e) => {
+      console.error('Could not save the document', e);
+      if (content.sync.current !== synced) {
+        return;
+      } // another document is open by now
+
+      content.failed.current = synced.text !== '';
+      content.setSaveError(ipcErrorMessage(e));
+    });
+
+  return synced.saving;
+}

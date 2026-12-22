@@ -4,25 +4,25 @@
 // compared with `base` loosely, and a block the user did not touch keeps the store's text.
 
 /** A run of one list replaced by another: `a[from, to)` becomes `insert`. */
-export interface Hunk<T> {
+export interface Hunk<Item> {
   from: number;
   to: number;
-  insert: T[];
+  insert: Item[];
 }
 
 /** The changes that turn `a` into `b`, in order, from their longest common subsequence. */
-export function diffBlocks<T>(a: T[], b: T[], same: (x: T, y: T) => boolean): Hunk<T>[] {
-  const len = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
-  for (let i = a.length - 1; i >= 0; i--) {
-    for (let j = b.length - 1; j >= 0; j--) {
-      len[i][j] = same(a[i], b[j]) ? len[i + 1][j + 1] + 1 : Math.max(len[i + 1][j], len[i][j + 1]);
+export function diffBlocks<Item>(left: Item[], right: Item[], same: (first: Item, second: Item) => boolean): Hunk<Item>[] {
+  const len = Array.from({ length: left.length + 1 }, () => new Array<number>(right.length + 1).fill(0));
+  for (let i = left.length - 1; i >= 0; i--) {
+    for (let j = right.length - 1; j >= 0; j--) {
+      len[i][j] = same(left[i], right[j]) ? len[i + 1][j + 1] + 1 : Math.max(len[i + 1][j], len[i][j + 1]);
     }
   }
 
-  const out: Hunk<T>[] = [];
-  let open: Hunk<T> | null = null;
-  for (let i = 0, j = 0; i < a.length || j < b.length;) {
-    if (i < a.length && j < b.length && same(a[i], b[j])) {
+  const out: Hunk<Item>[] = [];
+  let open: Hunk<Item> | null = null;
+  for (let i = 0, j = 0; i < left.length || j < right.length;) {
+    if (i < left.length && j < right.length && same(left[i], right[j])) {
       open = null;
       i++;
       j++;
@@ -33,10 +33,10 @@ export function diffBlocks<T>(a: T[], b: T[], same: (x: T, y: T) => boolean): Hu
       out.push((open = { from: i, to: i, insert: [] }));
     }
 
-    if (j >= b.length || (i < a.length && len[i + 1][j] >= len[i][j + 1])) {
+    if (j >= right.length || (i < left.length && len[i + 1][j] >= len[i][j + 1])) {
       open.to = ++i;
     } else {
-      open.insert.push(b[j++]);
+      open.insert.push(right[j++]);
     }
   }
 
@@ -55,6 +55,12 @@ const RULE = /^([-*_])(?:\s*\1){2,}\s*$/;
 const HEADING = /^#{1,6}(?:\s|$)/;
 const FENCE = /^\s*(```|~~~)/;
 
+/** Whether a line starts a block of its own when it is not indented. */
+const startsBlock = (line: string): boolean => ITEM.test(line) || RULE.test(line) || HEADING.test(line) || FENCE.test(line);
+
+/** Rules and headings are one line long. */
+const isSingleLine = (line: string): boolean => RULE.test(line) || HEADING.test(line);
+
 /** Top-level blocks: paragraphs, headings, tables, code fences and each top-level list item with what is nested under it. */
 export function splitBlocks(md: string): Block[] {
   const out: Block[] = [];
@@ -69,27 +75,17 @@ export function splitBlocks(md: string): Block[] {
     lines = [];
   };
 
-  for (const line of md.replace(/\r\n/g, '\n').split('\n')) {
-    if (fence) {
-      lines.push(line);
-      if (line.trim().startsWith(fence)) {
-        fence = '';
-      }
-
-      continue;
+  const endAtBlankLine = () => {
+    if (lines.length) {
+      end(false);
+    } else if (out.length) {
+      out[out.length - 1].tight = false;
     }
 
-    if (!line.trim()) {
-      if (lines.length) {
-        end(false);
-      } else if (out.length) {
-        out[out.length - 1].tight = false;
-      }
+    blank = true;
+  };
 
-      blank = true;
-      continue;
-    }
-
+  const addLine = (line: string) => {
     const indented = /^\s/.test(line);
     // Indented text after a blank line still belongs to the list item above it.
     if (blank && indented && !lines.length && out.length && ITEM.test(out[out.length - 1].text)) {
@@ -97,7 +93,7 @@ export function splitBlocks(md: string): Block[] {
     }
 
     blank = false;
-    if (!indented && (ITEM.test(line) || RULE.test(line) || HEADING.test(line) || FENCE.test(line))) {
+    if (!indented && startsBlock(line)) {
       end(true);
     }
 
@@ -107,8 +103,21 @@ export function splitBlocks(md: string): Block[] {
     }
 
     lines.push(line);
-    if (!indented && (RULE.test(line) || HEADING.test(line))) {
+    if (!indented && isSingleLine(line)) {
       end(true);
+    }
+  };
+
+  for (const line of md.replace(/\r\n/g, '\n').split('\n')) {
+    if (fence) {
+      lines.push(line);
+      if (line.trim().startsWith(fence)) {
+        fence = '';
+      }
+    } else if (!line.trim()) {
+      endAtBlankLine();
+    } else {
+      addLine(line);
     }
   }
 
@@ -134,23 +143,27 @@ function loose(text: string): string {
 
 /** Equal-sized replacements are taken block by block, so a clash on one block does not take its neighbours with it. */
 const perBlock = (hunks: Hunk<Block>[]): Hunk<Block>[] =>
-  hunks.flatMap((h) => (h.to - h.from === h.insert.length ? h.insert.map((b, i) => ({ from: h.from + i, to: h.from + i + 1, insert: [b] })) : [h]));
+  hunks.flatMap((hunk) =>
+    hunk.to - hunk.from === hunk.insert.length ? hunk.insert.map((block, i) => ({ from: hunk.from + i, to: hunk.from + i + 1, insert: [block] })) : [hunk]
+  );
 
-const clash = (a: Hunk<Block>, b: Hunk<Block>) => {
-  if (a.from === a.to) {
-    return b.from < a.from && a.from < b.to;
+const clash = (left: Hunk<Block>, right: Hunk<Block>) => {
+  if (left.from === left.to) {
+    return right.from < left.from && left.from < right.to;
   }
 
-  if (b.from === b.to) {
-    return a.from < b.from && b.from < a.to;
+  if (right.from === right.to) {
+    return left.from < right.from && right.from < left.to;
   }
 
-  return a.from < b.to && b.from < a.to;
+  return left.from < right.to && right.from < left.to;
 };
 
 function join(blocks: Block[]): string {
   return blocks
-    .map((b, i) => (i === blocks.length - 1 ? b.text : b.text + (b.tight && ITEM.test(b.text) && ITEM.test(blocks[i + 1].text) ? '\n' : '\n\n')))
+    .map((block, i) =>
+      i === blocks.length - 1 ? block.text : block.text + (block.tight && ITEM.test(block.text) && ITEM.test(blocks[i + 1].text) ? '\n' : '\n\n')
+    )
     .join('');
 }
 
@@ -167,37 +180,39 @@ export function mergeMarkdown(base: string, mine: string, theirs: string): strin
     return mine;
   }
 
-  const B = splitBlocks(base);
-  const M = splitBlocks(mine);
-  const T = splitBlocks(theirs);
-  const byUser = perBlock(diffBlocks(B, M, (x, y) => x.text === y.text));
-  const changes = diffBlocks(B, T, (x, y) => loose(x.text) === loose(y.text));
+  const baseBlocks = splitBlocks(base);
+  const mineBlocks = splitBlocks(mine);
+  const theirBlocks = splitBlocks(theirs);
+  const byUser = perBlock(diffBlocks(baseBlocks, mineBlocks, (left, right) => left.text === right.text));
+  const changes = diffBlocks(baseBlocks, theirBlocks, (left, right) => loose(left.text) === loose(right.text));
   // Which block of `theirs` stands for each block of `base` it left alone, to keep the store's own spelling of it.
   const stored = new Map<number, Block>();
   let i = 0;
   let j = 0;
-  for (const h of [...changes, { from: B.length, to: B.length, insert: [] }]) {
-    while (i < h.from) {
-      stored.set(i++, T[j++]);
+  for (const hunk of [...changes, { from: baseBlocks.length, to: baseBlocks.length, insert: [] }]) {
+    while (i < hunk.from) {
+      stored.set(i++, theirBlocks[j++]);
     }
 
-    i = h.to;
-    j += h.insert.length;
+    i = hunk.to;
+    j += hunk.insert.length;
   }
 
-  const same = (a: Hunk<Block>, b: Hunk<Block>) =>
-    a.from === b.from && a.to === b.to && a.insert.map((x) => loose(x.text)).join('\n') === b.insert.map((x) => loose(x.text)).join('\n');
-  const byOther = perBlock(changes).filter((t) => !byUser.some((u) => clash(t, u) || same(t, u)));
+  const same = (left: Hunk<Block>, right: Hunk<Block>) =>
+    left.from === right.from &&
+    left.to === right.to &&
+    left.insert.map((block) => loose(block.text)).join('\n') === right.insert.map((block) => loose(block.text)).join('\n');
+  const byOther = perBlock(changes).filter((change) => !byUser.some((userChange) => clash(change, userChange) || same(change, userChange)));
   // At one position: what was added comes before what replaces the block there, the store's additions before the user's.
-  const hunks = [...byOther, ...byUser].sort((a, b) => a.from - b.from || Number(a.to > a.from) - Number(b.to > b.from));
+  const hunks = [...byOther, ...byUser].sort((left, right) => left.from - right.from || Number(left.to > left.from) - Number(right.to > right.from));
   const out: Block[] = [];
   let next = 0;
-  for (let at = 0; at <= B.length;) {
+  for (let at = 0; at <= baseBlocks.length;) {
     let to = at;
     while (next < hunks.length && hunks[next].from === at) {
-      const h = hunks[next++];
-      out.push(...h.insert);
-      to = Math.max(to, h.to);
+      const hunk = hunks[next++];
+      out.push(...hunk.insert);
+      to = Math.max(to, hunk.to);
     }
 
     if (to > at) {
@@ -205,16 +220,16 @@ export function mergeMarkdown(base: string, mine: string, theirs: string): strin
       continue;
     }
 
-    if (at < B.length) {
-      out.push(stored.get(at) ?? B[at]);
+    if (at < baseBlocks.length) {
+      out.push(stored.get(at) ?? baseBlocks[at]);
     }
 
     at++;
   }
 
   // One list must keep one bullet, or Markdown reads it as two.
-  const bullet = T.map((b) => BULLET.exec(b.text)?.[1]).find(Boolean);
-  const spelled = bullet ? out.map((b) => ({ ...b, text: b.text.replace(BULLET, `${bullet} `) })) : out;
+  const bullet = theirBlocks.map((right) => BULLET.exec(right.text)?.[1]).find(Boolean);
+  const spelled = bullet ? out.map((right) => ({ ...right, text: right.text.replace(BULLET, `${bullet} `) })) : out;
 
   return join(spelled) + (theirs.endsWith('\n') ? '\n' : '');
 }

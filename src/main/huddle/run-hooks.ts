@@ -17,16 +17,16 @@ export interface HuddleRunHooksDeps {
 }
 
 /** How the huddle takes part in runs: its members' hats and rules, the messages waiting for a chat, and what the members are doing. */
-export function huddleRunHooks(d: HuddleRunHooksDeps): RunHooks {
+export function huddleRunHooks(deps: HuddleRunHooksDeps): RunHooks {
   return {
     options(threadId) {
-      const member = d.huddles.member(threadId);
-      const huddle = member && member.status !== 'removed' ? d.huddles.get(member.huddleId) : undefined;
+      const member = deps.huddles.member(threadId);
+      const huddle = member && member.status !== 'removed' ? deps.huddles.get(member.huddleId) : undefined;
       if (!member || !huddle) {
         return undefined;
       }
 
-      const preset = d.hatOf(member.hatId, huddle.threadId) ?? PRESET_HATS.find((h) => h.id === member.hatId);
+      const preset = deps.hatOf(member.hatId, huddle.threadId) ?? PRESET_HATS.find((preset) => preset.id === member.hatId);
       if (!preset) {
         return undefined;
       }
@@ -36,15 +36,15 @@ export function huddleRunHooks(d: HuddleRunHooksDeps): RunHooks {
         hat: { id: preset.id, name: preset.name, prompt: preset.prompt },
         model: preset.model || undefined,
         // Under the permission of the chat the huddle works in.
-        permission: d.threads.get(huddle.threadId)?.permission ?? d.defaultPermission(),
+        permission: deps.threads.get(huddle.threadId)?.permission ?? deps.defaultPermission(),
         // Only the blind round changes a member's run: without it the member may read the floor as it is.
-        openRules: d.service()?.blindRound() === false,
+        openRules: deps.service()?.blindRound() === false,
         // A member of a closed huddle only answers a follow-up: it reads, and changes nothing.
         readOnly: huddle.status === 'ended'
       };
     },
-    inbox: (threadId) => d.service()?.inboxFor(threadId) ?? [],
-    onEvent: (threadId, ev) => d.service()?.onEvent(threadId, ev),
-    onTurnEnd: (threadId) => d.service()?.onTurnEnd(threadId)
+    inbox: (threadId) => deps.service()?.inboxFor(threadId) ?? [],
+    onEvent: (threadId, ev) => deps.service()?.onEvent(threadId, ev),
+    onTurnEnd: (threadId) => deps.service()?.onTurnEnd(threadId)
   };
 }

@@ -36,10 +36,10 @@ type Result = [string, { show: Shown } | undefined];
 
 /** The reply the model reads, and beside it what the chat draws. */
 const showing =
-  <A>(f: (args: A, cfg: ToolConfig) => Shown) =>
-  async (args: A, cfg: ToolConfig): Promise<Result> => {
+  <TArgs>(present: (args: TArgs, cfg: ToolConfig) => Shown) =>
+  async (args: TArgs, cfg: ToolConfig): Promise<Result> => {
     try {
-      const show = f(args, cfg);
+      const show = present(args, cfg);
 
       return ['Shown to the user. It is already on screen at this point in the chat: do not add a link, marker or [[...]] for it.', { show }];
     } catch (e) {
@@ -86,11 +86,11 @@ export function showTools(store: ShownStore) {
 
         const root = dirname(page);
         const all = new Map<string, string>([[basename(page), page]]);
-        for (const f of files ?? []) {
-          const abs = fileOf(cfg, f);
+        for (const file of files ?? []) {
+          const abs = fileOf(cfg, file);
           const name = relative(resolve(root), abs);
           if (!name || name === '..' || name.startsWith(`..${sep}`) || isAbsolute(name)) {
-            throw new Error(`'${f}' must be in the same folder as the page or below it.`);
+            throw new Error(`'${file}' must be in the same folder as the page or below it.`);
           }
 
           all.set(name.split(sep).join('/'), abs);

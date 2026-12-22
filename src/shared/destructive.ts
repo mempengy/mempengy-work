@@ -22,6 +22,9 @@ const PUBLISHERS: Record<string, string[]> = {
 const UPLOAD_FLAGS = /^(-d|-F|-T|-X|--data(-\w+)?|--form(-string)?|--upload-file|--json|--post-(data|file)|--method|--body-(data|file))(=|$)/;
 const SAFE_METHODS = /^(GET|HEAD|OPTIONS)$/i;
 
+/** Characters that end one simple command and start the next. */
+const SEPARATORS = new Set([';', '|', '&', '\n', '(', ')', '`', '{', '}']);
+
 /** Splits a command into simple commands, each as its words. Quotes group words; separators and substitutions start a new command. */
 function segments(command: string): string[][] {
   const out: string[][] = [];
@@ -29,6 +32,7 @@ function segments(command: string): string[][] {
   let word = '';
   let has = false;
   let quote: '"' | "'" | null = null;
+  let i = 0;
   const endWord = () => {
     if (has) {
       words.push(word);
@@ -47,36 +51,36 @@ function segments(command: string): string[][] {
     words = [];
   };
 
-  for (let i = 0; i < command.length; i++) {
-    const c = command[i];
-    if (quote) {
-      if (c === quote) {
-        quote = null;
-      } else if (c === '\\' && quote === '"' && i + 1 < command.length) {
-        word += command[++i];
-      } else {
-        word += c;
-      }
-
-      continue;
+  const readQuoted = (char: string) => {
+    if (char === quote) {
+      quote = null;
+    } else if (char === '\\' && quote === '"' && i + 1 < command.length) {
+      word += command[++i];
+    } else {
+      word += char;
     }
+  };
 
-    if (c === '"' || c === "'") {
-      quote = c;
+  const readPlain = (char: string) => {
+    if (char === '"' || char === "'") {
+      quote = char;
       has = true;
-    } else if (c === '\\') {
+    } else if (char === '\\') {
       word += command[++i] ?? '';
       has = true;
-    } else if (c === ';' || c === '|' || c === '&' || c === '\n' || c === '(' || c === ')' || c === '`' || c === '{' || c === '}') {
+    } else if (SEPARATORS.has(char) || (char === '$' && command[i + 1] === '(')) {
       endCommand();
-    } else if (c === '$' && command[i + 1] === '(') {
-      endCommand();
-    } else if (/\s/.test(c)) {
+    } else if (/\s/.test(char)) {
       endWord();
     } else {
-      word += c;
+      word += char;
       has = true;
     }
+  };
+
+  for (; i < command.length; i++) {
+    const read = quote ? readQuoted : readPlain;
+    read(command[i]);
   }
 
   endCommand();
@@ -88,11 +92,11 @@ function segments(command: string): string[][] {
 function program(words: string[]): string[] {
   let i = 0;
   while (i < words.length) {
-    const w = words[i];
+    const word = words[i];
     if (
-      /^[A-Za-z_][A-Za-z0-9_]*=/.test(w) ||
-      /^(sudo|env|command|time|exec|nohup|nice|xargs)$/.test(w) ||
-      (/^-/.test(w) && i > 0 && /^(sudo|env|nice|xargs)$/.test(words[i - 1]))
+      /^[A-Za-z_][A-Za-z0-9_]*=/.test(word) ||
+      /^(sudo|env|command|time|exec|nohup|nice|xargs)$/.test(word) ||
+      (/^-/.test(word) && i > 0 && /^(sudo|env|nice|xargs)$/.test(words[i - 1]))
     ) {
       i++;
     } else {
@@ -119,64 +123,41 @@ function gitCommand(args: string[]): { sub: string; rest: string[] } | null {
   return args[i] ? { sub: args[i], rest: args.slice(i + 1) } : null;
 }
 
+type ArgumentCheck = (pattern: RegExp) => boolean;
+
+/** Why a git subcommand needs an OK, by subcommand, given its arguments. */
+const GIT_REASONS: Record<string, (rest: string[], has: ArgumentCheck) => string | null> = {
+  reset: (_, has) => (has(/^--(hard|merge|keep)$/) ? 'git reset --hard discards uncommitted work' : null),
+  clean: (_, has) => (has(/^-[a-zA-Z]*f|^--force$/) ? 'git clean deletes untracked files' : null),
+  checkout: (_, has) => (has(/^--$|^\.$|^--(force|source)/) || has(/^-[a-zA-Z]*f/) ? 'git checkout can overwrite uncommitted work' : null),
+  restore: (_, has) => (has(/^--$|^\.$|^--(force|source)/) || has(/^-[a-zA-Z]*f/) ? 'git restore can overwrite uncommitted work' : null),
+  branch: (_, has) => (has(/^-[a-zA-Z]*D|^--delete$|^-d$/) ? 'git branch -D deletes a branch' : null),
+  stash: (rest) => (rest[0] === 'drop' || rest[0] === 'clear' ? `git stash ${rest[0]} discards saved work` : null),
+  reflog: (rest) => (rest[0] === 'expire' || rest[0] === 'delete' ? 'git reflog expire removes the way back' : null),
+  tag: (_, has) => (has(/^-[a-zA-Z]*d|^--delete$/) ? 'git tag -d deletes a tag' : null),
+  worktree: (rest) => (rest[0] === 'remove' || rest[0] === 'prune' ? 'git worktree remove deletes a checkout' : null),
+  config: (_, has) => (has(/^--(global|system)$/) ? 'git config changes settings outside the project' : null),
+  remote: (rest) => (rest[0] && /^(add|set-url|remove|rm|rename)$/.test(rest[0]) ? 'git remote changes where code is sent' : null)
+};
+
 function gitReason(sub: string, rest: string[]): string | null {
   if (GIT_ALWAYS.has(sub)) {
     return `git ${sub} publishes or rewrites history`;
   }
 
-  const has = (re: RegExp) => rest.some((a) => re.test(a));
-  if (sub === 'reset') {
-    return has(/^--(hard|merge|keep)$/) ? 'git reset --hard discards uncommitted work' : null;
-  }
-
-  if (sub === 'clean') {
-    return has(/^-[a-zA-Z]*f|^--force$/) ? 'git clean deletes untracked files' : null;
-  }
-
-  if (sub === 'checkout' || sub === 'restore') {
-    return has(/^--$|^\.$|^--(force|source)/) || has(/^-[a-zA-Z]*f/) ? `git ${sub} can overwrite uncommitted work` : null;
-  }
-
-  if (sub === 'branch') {
-    return has(/^-[a-zA-Z]*D|^--delete$|^-d$/) ? 'git branch -D deletes a branch' : null;
-  }
-
-  if (sub === 'stash') {
-    return rest[0] === 'drop' || rest[0] === 'clear' ? `git stash ${rest[0]} discards saved work` : null;
-  }
-
-  if (sub === 'reflog') {
-    return rest[0] === 'expire' || rest[0] === 'delete' ? 'git reflog expire removes the way back' : null;
-  }
-
-  if (sub === 'tag') {
-    return has(/^-[a-zA-Z]*d|^--delete$/) ? 'git tag -d deletes a tag' : null;
-  }
-
-  if (sub === 'worktree') {
-    return rest[0] === 'remove' || rest[0] === 'prune' ? 'git worktree remove deletes a checkout' : null;
-  }
-
-  if (sub === 'config') {
-    return has(/^--(global|system)$/) ? 'git config changes settings outside the project' : null;
-  }
-
-  if (sub === 'remote') {
-    return rest[0] && /^(add|set-url|remove|rm|rename)$/.test(rest[0]) ? 'git remote changes where code is sent' : null;
-  }
-
-  return null;
+  // hasOwn, so a subcommand named like an Object method ("constructor") finds nothing.
+  return Object.hasOwn(GIT_REASONS, sub) ? GIT_REASONS[sub](rest, (pattern) => rest.some((arg) => pattern.test(arg))) : null;
 }
 
 /** True when a curl or wget call sends something: a body, a file, or a method that changes things. */
 function sendsData(name: string, args: string[]): boolean {
   if (name === 'wget') {
-    return args.some((a) => /^--(post-(data|file)|body-(data|file))(=|$)/.test(a) || (/^--method=/i.test(a) && !SAFE_METHODS.test(a.slice(9))));
+    return args.some((arg) => /^--(post-(data|file)|body-(data|file))(=|$)/.test(arg) || (/^--method=/i.test(arg) && !SAFE_METHODS.test(arg.slice(9))));
   }
 
   for (let i = 0; i < args.length; i++) {
-    const a = args[i];
-    if (/^-X$|^--request$/.test(a)) {
+    const arg = args[i];
+    if (/^-X$|^--request$/.test(arg)) {
       if (!SAFE_METHODS.test(args[i + 1] ?? '')) {
         return true;
       }
@@ -184,20 +165,60 @@ function sendsData(name: string, args: string[]): boolean {
       continue;
     }
 
-    if (/^(-X|--request=)/.test(a) && a.length > 2) {
-      if (!SAFE_METHODS.test(a.replace(/^(-X|--request=)/, ''))) {
+    if (/^(-X|--request=)/.test(arg) && arg.length > 2) {
+      if (!SAFE_METHODS.test(arg.replace(/^(-X|--request=)/, ''))) {
         return true;
       }
 
       continue;
     }
 
-    if (UPLOAD_FLAGS.test(a) || /^-[a-zA-Z]*[dFT]$/.test(a) || /^-d./.test(a)) {
+    if (UPLOAD_FLAGS.test(arg) || /^-[a-zA-Z]*[dFT]$/.test(arg) || /^-d./.test(arg)) {
       return true;
     }
   }
 
   return false;
+}
+
+/** A shell or `eval` run with a string as its command: why that string needs an OK. */
+function wrappedReason(name: string, args: string[]): string | null {
+  const at = name === 'eval' ? 0 : args.indexOf('-c') + 1;
+  if ((name !== 'eval' && at <= 0) || !args[at]) {
+    return null;
+  }
+
+  return destructiveCommand(name === 'eval' ? args.join(' ') : args[at]);
+}
+
+/** Why one simple command needs an OK. */
+function commandReason(name: string, args: string[]): string | null {
+  if (name === 'git') {
+    const git = gitCommand(args);
+
+    return git && gitReason(git.sub, git.rest);
+  }
+
+  if (name === 'curl' || name === 'wget') {
+    return sendsData(name, args) ? `${name} sends data to another machine` : null;
+  }
+
+  if (SENDERS.has(name)) {
+    return `${name} connects to another machine`;
+  }
+
+  if (name === 'rsync') {
+    const isRemote = args.some((arg) => /^[^/\s-][^/\s]*:/.test(arg) || /^[^@\s]+@[^:\s]+:/.test(arg));
+
+    return isRemote ? 'rsync copies to or from another machine' : null;
+  }
+
+  if (PUBLISHERS[name]?.length && args.some((arg) => PUBLISHERS[name].includes(arg))) {
+    return `${name} ${args.find((arg) => PUBLISHERS[name].includes(arg))} publishes a package`;
+  }
+
+  // Wrappers that run a string as a command hide it from the checks above.
+  return /^(sh|bash|zsh|dash|ksh|eval)$/.test(name) ? wrappedReason(name, args) : null;
 }
 
 /** Why a command needs the user's OK whatever the mode says (apart from auto), or null when it is an ordinary command. */
@@ -207,40 +228,10 @@ export function destructiveCommand(command: string): string | null {
   }
 
   for (const raw of segments(command)) {
-    const words = program(raw);
-    const [name, ...args] = words;
-    if (!name) {
-      continue;
-    }
-
-    if (name === 'git') {
-      const g = gitCommand(args);
-      const why = g && gitReason(g.sub, g.rest);
-      if (why) {
-        return why;
-      }
-    } else if (name === 'curl' || name === 'wget') {
-      if (sendsData(name, args)) {
-        return `${name} sends data to another machine`;
-      }
-    } else if (SENDERS.has(name)) {
-      return `${name} connects to another machine`;
-    } else if (name === 'rsync') {
-      if (args.some((a) => /^[^/\s-][^/\s]*:/.test(a) || /^[^@\s]+@[^:\s]+:/.test(a))) {
-        return 'rsync copies to or from another machine';
-      }
-    } else if (PUBLISHERS[name]?.length && args.some((a) => PUBLISHERS[name].includes(a))) {
-      return `${name} ${args.find((a) => PUBLISHERS[name].includes(a))} publishes a package`;
-    }
-    // Wrappers that run a string as a command hide it from the checks above.
-    else if (/^(sh|bash|zsh|dash|ksh|eval)$/.test(name)) {
-      const at = name === 'eval' ? 0 : args.indexOf('-c') + 1;
-      if ((name === 'eval' || at > 0) && args[at]) {
-        const inner = destructiveCommand(name === 'eval' ? args.join(' ') : args[at]);
-        if (inner) {
-          return inner;
-        }
-      }
+    const [name, ...args] = program(raw);
+    const why = name ? commandReason(name, args) : null;
+    if (why) {
+      return why;
     }
   }
 

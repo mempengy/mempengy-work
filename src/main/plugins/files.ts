@@ -5,11 +5,11 @@ import { readJson } from '../json-file';
 
 export function removeLinks(dir: string) {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
-    const p = join(dir, e.name);
+    const path = join(dir, e.name);
     if (e.isSymbolicLink()) {
-      rmSync(p, { force: true });
+      rmSync(path, { force: true });
     } else if (e.isDirectory()) {
-      removeLinks(p);
+      removeLinks(path);
     }
   }
 }
@@ -18,17 +18,17 @@ export function measure(dir: string): { bytes: number; files: number } {
   let bytes = 0;
   let files = 0;
   for (const e of readdirSync(dir, { withFileTypes: true })) {
-    const p = join(dir, e.name);
+    const path = join(dir, e.name);
     if (e.isSymbolicLink()) {
       throw new Error(copy.system.plugins.hasLink);
     }
 
     if (e.isDirectory()) {
-      const m = measure(p);
-      bytes += m.bytes;
-      files += m.files;
+      const measured = measure(path);
+      bytes += measured.bytes;
+      files += measured.files;
     } else {
-      bytes += statSync(p).size;
+      bytes += statSync(path).size;
       files++;
     }
   }
@@ -36,17 +36,17 @@ export function measure(dir: string): { bytes: number; files: number } {
   return { bytes, files };
 }
 
-export const inside = (root: string, p: string) => {
-  const r = relative(resolve(root), resolve(p));
+export const inside = (root: string, path: string) => {
+  const fromRoot = relative(resolve(root), resolve(path));
 
-  return r === '' || (!r.startsWith('..') && !r.startsWith(sep) && !/^[A-Za-z]:/.test(r));
+  return fromRoot === '' || (!fromRoot.startsWith('..') && !fromRoot.startsWith(sep) && !/^[A-Za-z]:/.test(fromRoot));
 };
 
-export const readOptionalJson = (f: string): any => readJson<any>(f, undefined);
+export const readOptionalJson = (file: string): Record<string, unknown> | undefined => readJson<Record<string, unknown> | undefined>(file, undefined);
 
 /** `${VAR}` and `${VAR:-default}` from the environment; `${…PLUGIN_ROOT}` is the plugin's own folder. */
-export function expand(v: string, root: string, missing: Set<string>): string {
-  return v.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}/g, (_m, name: string, dflt?: string) => {
+export function expand(value: string, root: string, missing: Set<string>): string {
+  return value.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}/g, (_m, name: string, dflt?: string) => {
     if (name === 'CLAUDE_PLUGIN_ROOT' || name === 'PENGY_PLUGIN_ROOT') {
       return root;
     }

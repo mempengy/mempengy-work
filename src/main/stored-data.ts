@@ -11,7 +11,7 @@ function sizeOf(path: string): number {
       return st.size;
     }
 
-    return readdirSync(path).reduce((n, name) => n + sizeOf(join(path, name)), 0);
+    return readdirSync(path).reduce((total, name) => total + sizeOf(join(path, name)), 0);
   } catch {
     return 0;
   }

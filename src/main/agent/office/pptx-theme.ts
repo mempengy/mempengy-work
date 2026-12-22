@@ -83,13 +83,13 @@ export interface Brand {
   font?: string;
 }
 
-const hex = (c: string): string => {
-  const h = c.trim().replace(/^#/, '').toUpperCase();
-  if (!/^[0-9A-F]{6}$/.test(h)) {
-    throw new Error(`"${c}" is not a colour; use six hex digits like 1F6F50.`);
+const hex = (color: string): string => {
+  const hex = color.trim().replace(/^#/, '').toUpperCase();
+  if (!/^[0-9A-F]{6}$/.test(hex)) {
+    throw new Error(`"${color}" is not a colour; use six hex digits like 1F6F50.`);
   }
 
-  return h;
+  return hex;
 };
 
 export function themeNamed(name: string | undefined, brand: Brand = {}): Theme {
@@ -104,10 +104,11 @@ export function themeNamed(name: string | undefined, brand: Brand = {}): Theme {
 }
 
 /** Black or white, whichever reads better on the colour. */
-export const onColor = (c: string): string => (luminance(c) > 0.6 ? '141414' : 'FFFFFF');
-const luminance = (c: string) => [0, 2, 4].reduce((n, i, k) => n + (parseInt(c.slice(i, i + 2), 16) / 255) * [0.2126, 0.7152, 0.0722][k], 0);
+export const onColor = (color: string): string => (luminance(color) > 0.6 ? '141414' : 'FFFFFF');
+const luminance = (color: string) =>
+  [0, 2, 4].reduce((sum, i, channel) => sum + (parseInt(color.slice(i, i + 2), 16) / 255) * [0.2126, 0.7152, 0.0722][channel], 0);
 
-const xmlText = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+const xmlText = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 
 const THEME_PART = 'ppt/theme/theme1.xml';
 
@@ -115,7 +116,7 @@ const THEME_PART = 'ppt/theme/theme1.xml';
  * Writes the theme into the file's own theme part: PowerPoint then offers these colours and fonts when the user edits, and a later
  * slide can be designed to match. `source` is a built-in theme's name, or "template" for a user's own file.
  */
-export async function writeTheme(zip: JSZip, t: Theme, source: string): Promise<void> {
+export async function writeTheme(zip: JSZip, theme: Theme, source: string): Promise<void> {
   const part = zip.file(THEME_PART);
   if (!part) {
     return;
@@ -125,17 +126,17 @@ export async function writeTheme(zip: JSZip, t: Theme, source: string): Promise<
   let xml = await part.async('string');
   xml = xml.replace(/(<a:clrScheme name=")[^"]*"/, `$1Pengy ${source}"`);
   for (const [name, color] of [
-    ['dk1', t.dark ? t.bg : t.text],
-    ['lt1', t.dark ? t.text : t.bg],
-    ['accent1', t.accent],
-    ['accent2', t.accent2]
+    ['dk1', theme.dark ? theme.bg : theme.text],
+    ['lt1', theme.dark ? theme.text : theme.bg],
+    ['accent1', theme.accent],
+    ['accent2', theme.accent2]
   ]) {
     xml = xml.replace(new RegExp(`<a:${name}>.*?</a:${name}>`, 's'), slot(name, color));
   }
 
   for (const [tag, face] of [
-    ['majorFont', t.heading],
-    ['minorFont', t.body]
+    ['majorFont', theme.heading],
+    ['minorFont', theme.body]
   ]) {
     xml = xml.replace(new RegExp(`(<a:${tag}>\\s*<a:latin typeface=")[^"]*"`), `$1${xmlText(face)}"`);
   }
@@ -166,16 +167,24 @@ export async function templateTheme(zip: JSZip, seen?: string): Promise<Theme> {
   const bg = seen ?? literal ?? (/schemeClr val="(?:dk1|tx1)"/.test(background) ? dk : lt);
   const dark = luminance(bg) < 0.4;
 
+  return { bg, ...neutrals(dark, dk), ...brandOf(xml), dark };
+}
+
+/** The panel and text colours that read on the background. */
+function neutrals(dark: boolean, dk: string): Pick<Theme, 'panel' | 'text' | 'muted'> {
+  if (dark) {
+    return { panel: '2A2F38', text: 'F5F6F8', muted: 'B4BAC4' };
+  }
+
+  return { panel: 'F2F3F5', text: luminance(dk) < 0.4 ? dk : '141414', muted: '666C75' };
+}
+
+function brandOf(xml: string): Pick<Theme, 'accent' | 'accent2' | 'heading' | 'body'> {
   return {
-    bg,
-    panel: dark ? '2A2F38' : 'F2F3F5',
-    text: dark ? 'F5F6F8' : luminance(dk) < 0.4 ? dk : '141414',
-    muted: dark ? 'B4BAC4' : '666C75',
     accent: colorOf(xml, 'accent1') ?? '2F6FED',
     accent2: colorOf(xml, 'accent2') ?? '12B5A4',
     heading: faceOf(xml, 'majorFont') ?? 'Calibri',
-    body: faceOf(xml, 'minorFont') ?? 'Calibri',
-    dark
+    body: faceOf(xml, 'minorFont') ?? 'Calibri'
   };
 }
 
@@ -205,8 +214,8 @@ export async function deckTheme(zip: JSZip, slideXml: string): Promise<DeckTheme
     };
   }
 
-  const counts = Object.entries(THEMES).map(([n, t]) => [n, slideXml.split(`val="${t.accent}"`).length - 1] as const);
-  const [best, uses] = counts.sort((a, b) => b[1] - a[1])[0];
+  const counts = Object.entries(THEMES).map(([name, theme]) => [name, slideXml.split(`val="${theme.accent}"`).length - 1] as const);
+  const [best, uses] = counts.sort((first, second) => second[1] - first[1])[0];
   const picked = uses ? best : 'clean';
 
   return { theme: THEMES[picked], name: picked, template: false };

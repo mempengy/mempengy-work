@@ -24,14 +24,14 @@ const sb = { enabled: true, network: false };
 
 test('a work chat keeps every tool', () => {
   assert.deepEqual(
-    toolsForMode('work', tools).map((t) => t.name),
+    toolsForMode('work', tools).map((tool) => tool.name),
     names
   );
 });
 
 test('a code chat keeps every tool, including artifacts and Office files, and adds the code tools', () => {
   assert.deepEqual(
-    toolsForMode('code', tools).map((t) => t.name),
+    toolsForMode('code', tools).map((tool) => tool.name),
     names
   );
 });
@@ -39,17 +39,17 @@ test('a code chat keeps every tool, including artifacts and Office files, and ad
 test('a work chat does not get the code tools', () => {
   const withCode = [...tools, { name: 'search' }, { name: 'multi_edit' }, { name: 'git_diff' }, { name: 'run_checks' }];
   assert.deepEqual(
-    toolsForMode('work', withCode).map((t) => t.name),
+    toolsForMode('work', withCode).map((tool) => tool.name),
     names
   );
   assert.equal(toolsForMode('code', withCode).length, withCode.length);
 });
 
 test('the coding prompt is about code and says when to use an artifact instead of a file', () => {
-  const p = codingPrompt(sb, 'Project note.');
-  assert.match(p, /coding agent/);
-  assert.match(p, /Project note\./);
-  assert.match(p, /write_file/);
-  assert.match(p, /artifact_create/);
+  const prompt = codingPrompt(sb, 'Project note.');
+  assert.match(prompt, /coding agent/);
+  assert.match(prompt, /Project note\./);
+  assert.match(prompt, /write_file/);
+  assert.match(prompt, /artifact_create/);
   assert.match(systemPrompt(sb, ''), /artifact_create/);
 });

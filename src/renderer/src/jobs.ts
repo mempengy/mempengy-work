@@ -10,7 +10,7 @@ export const jobs = signal<Record<string, JobInfo>>({});
 export const jobsOf = (thread: string | null) =>
   Object.values(jobs.value)
     .filter((j) => j.threadId === thread)
-    .sort((a, b) => b.startedAt - a.startedAt);
+    .sort((left, right) => right.startedAt - left.startedAt);
 export const runningJobs = (thread: string | null) => jobsOf(thread).filter((j) => j.status === 'running').length;
 
 export function onJobEvent(e: JobEvent) {

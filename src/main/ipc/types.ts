@@ -60,5 +60,5 @@ export interface Deps {
 
 /** One handler per channel in the contract. */
 export type Handlers = {
-  [K in Channel]: (e: IpcMainInvokeEvent, ...a: Parameters<IpcInvoke[K]>) => ReturnType<IpcInvoke[K]> | Promise<ReturnType<IpcInvoke[K]>>;
+  [Name in Channel]: (e: IpcMainInvokeEvent, ...args: Parameters<IpcInvoke[Name]>) => ReturnType<IpcInvoke[Name]> | Promise<ReturnType<IpcInvoke[Name]>>;
 };

@@ -24,12 +24,30 @@ const MAX = 30;
 const MAX_DETAIL_LINES = 5;
 const MAX_DETAIL_CHARS = 240;
 
-const stripAnsi = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, '');
+const stripAnsi = (text: string) => text.replace(/\x1b\[[0-9;]*m/g, '');
+
+/** Up to MAX_DETAIL_LINES of indented or assertion context directly following a headline, and the last line they take. */
+function detailsAfter(lines: string[], headlineIndex: number): { details: string[]; end: number } {
+  const details: string[] = [];
+  let end = headlineIndex;
+  for (let j = headlineIndex + 1; j < lines.length && details.length < MAX_DETAIL_LINES; j++) {
+    const next = lines[j];
+    if (!next.trim() || PATTERNS.some((pattern) => pattern.test(next)) || !DETAIL_LINE.test(next)) {
+      break;
+    }
+
+    const clipped = next.length > MAX_DETAIL_CHARS ? `${next.slice(0, MAX_DETAIL_CHARS)}…` : next;
+    details.push(`  ${clipped.trim()}`);
+    end = j;
+  }
+
+  return { details, end };
+}
 
 export function parseFailures(output: string): string[] {
   const seen = new Set<string>();
   const found: string[] = [];
-  const lines = output.split('\n').map((l) => stripAnsi(l).trimEnd());
+  const lines = output.split('\n').map((line) => stripAnsi(line).trimEnd());
   let file = '';
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
@@ -38,7 +56,7 @@ export function parseFailures(output: string): string[] {
       file = line.trim();
     }
 
-    if (!PATTERNS.some((p) => p.test(line))) {
+    if (!PATTERNS.some((pattern) => pattern.test(line))) {
       continue;
     }
 
@@ -48,24 +66,8 @@ export function parseFailures(output: string): string[] {
     }
 
     seen.add(headline);
-
-    // Collect up to MAX_DETAIL_LINES of indented/assertion context directly following this headline.
-    const details: string[] = [];
-    for (let j = i + 1; j < lines.length && details.length < MAX_DETAIL_LINES; j++) {
-      const next = lines[j];
-      if (!next.trim() || PATTERNS.some((p) => p.test(next))) {
-        break;
-      }
-
-      if (!DETAIL_LINE.test(next)) {
-        break;
-      }
-
-      const clipped = next.length > MAX_DETAIL_CHARS ? `${next.slice(0, MAX_DETAIL_CHARS)}…` : next;
-      details.push(`  ${clipped.trim()}`);
-      i = j;
-    }
-
+    const { details, end } = detailsAfter(lines, i);
+    i = end;
     found.push(details.length ? `${headline}\n${details.join('\n')}` : headline);
     if (found.length >= MAX) {
       break;
@@ -76,4 +78,4 @@ export function parseFailures(output: string): string[] {
 }
 
 /** The last lines of output, for a failure nothing above recognized. */
-export const tailLines = (output: string, n = 40): string => stripAnsi(output).trimEnd().split('\n').slice(-n).join('\n');
+export const tailLines = (output: string, lineCount = 40): string => stripAnsi(output).trimEnd().split('\n').slice(-lineCount).join('\n');

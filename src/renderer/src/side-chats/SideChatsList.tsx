@@ -27,6 +27,8 @@ export function SideChatsList({ parentId }: { parentId: string }) {
     return () => {
       live = false;
     };
+    // `threads.value` is a signal read, listed so renames and deletions are picked up.
+    // oxlint-disable-next-line react/exhaustive-deps
   }, [parentId, threads.value]);
 
   return (
@@ -57,37 +59,43 @@ export function SideChatsList({ parentId }: { parentId: string }) {
           </div>
         ) : (
           <div class="space-y-1">
-            {items.map(({ thread, source }) => (
-              <div key={thread.id} class="group/side-chat flex items-stretch gap-1 rounded-lg border bg-card p-1 transition-colors hover:bg-accent">
-                <button
-                  class="flex min-w-0 flex-1 items-start gap-2 rounded-md px-2 py-1.5 text-left"
-                  onClick={() => openTab(parentId, { kind: 'sideChat', id: thread.id, title: thread.title })}
-                >
-                  <MessageSquare size={14} class="mt-0.5 shrink-0 text-primary" />
-                  <span class="min-w-0 flex-1">
-                    <span class="block truncate text-[13px] font-medium">{thread.title}</span>
-                    <span class="mt-0.5 block truncate text-[11px] text-muted-foreground">{copy.sideChats.from(source.label)}</span>
-                    {source.quote && <span class="mt-1 block line-clamp-2 text-xs text-muted-foreground">“{source.quote}”</span>}
-                  </span>
-                </button>
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  aria-label={copy.sideChats.delete}
-                  title={copy.sideChats.delete}
-                  class="self-center opacity-0 transition-opacity group-hover/side-chat:opacity-100 focus-visible:opacity-100"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    void removeThread(thread.id).then(() => forgetTab(parentId, `sideChat:${thread.id}`));
-                  }}
-                >
-                  <Trash2 size={13} />
-                </Button>
-              </div>
+            {items.map((item) => (
+              <SideChatRow key={item.thread.id} parentId={parentId} detail={item} />
             ))}
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+function SideChatRow({ parentId, detail: { thread, source } }: { parentId: string; detail: SideChatInfo }) {
+  return (
+    <div class="group/side-chat flex items-stretch gap-1 rounded-lg border bg-card p-1 transition-colors hover:bg-accent">
+      <button
+        class="flex min-w-0 flex-1 items-start gap-2 rounded-md px-2 py-1.5 text-left"
+        onClick={() => openTab(parentId, { kind: 'sideChat', id: thread.id, title: thread.title })}
+      >
+        <MessageSquare size={14} class="mt-0.5 shrink-0 text-primary" />
+        <span class="min-w-0 flex-1">
+          <span class="block truncate text-[13px] font-medium">{thread.title}</span>
+          <span class="mt-0.5 block truncate text-[11px] text-muted-foreground">{copy.sideChats.from(source.label)}</span>
+          {source.quote && <span class="mt-1 block line-clamp-2 text-xs text-muted-foreground">“{source.quote}”</span>}
+        </span>
+      </button>
+      <Button
+        size="icon"
+        variant="ghost"
+        aria-label={copy.sideChats.delete}
+        title={copy.sideChats.delete}
+        class="self-center opacity-0 transition-opacity group-hover/side-chat:opacity-100 focus-visible:opacity-100"
+        onClick={(e) => {
+          e.stopPropagation();
+          void removeThread(thread.id).then(() => forgetTab(parentId, `sideChat:${thread.id}`));
+        }}
+      >
+        <Trash2 size={13} />
+      </Button>
     </div>
   );
 }

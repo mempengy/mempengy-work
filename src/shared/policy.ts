@@ -51,45 +51,45 @@ interface Entry {
   subagentRead?: true;
 }
 
-const t = (effect: Effect, chats: ThreadMode[] = BOTH, subagentRead?: true): Entry => ({ effect, chats, ...(subagentRead ? { subagentRead } : {}) });
-const artifact = (): Entry => ({ ...t('internal'), category: 'artifact' });
-const command = (): Entry => ({ ...t('shell'), category: 'command' });
-const edit = (pathArg: string, chats?: ThreadMode[]): Entry => ({ ...t('workspace-write', chats), category: 'edit', pathArg });
+const entry = (effect: Effect, chats: ThreadMode[] = BOTH, subagentRead?: true): Entry => ({ effect, chats, ...(subagentRead ? { subagentRead } : {}) });
+const artifact = (): Entry => ({ ...entry('internal'), category: 'artifact' });
+const command = (): Entry => ({ ...entry('shell'), category: 'command' });
+const edit = (pathArg: string, chats?: ThreadMode[]): Entry => ({ ...entry('workspace-write', chats), category: 'edit', pathArg });
 
 /** The entries of the tools `contrib/` features add, one table per feature. */
-const contributed: Record<string, Entry>[] = manifests.map((m) =>
-  Object.fromEntries(Object.entries(m.tools ?? {}).map(([name, { effect, chats, subagentRead }]) => [name, t(effect, chats, subagentRead)]))
+const contributed: Record<string, Entry>[] = manifests.map((manifest) =>
+  Object.fromEntries(Object.entries(manifest.tools ?? {}).map(([name, { effect, chats, subagentRead }]) => [name, entry(effect, chats, subagentRead)]))
 );
 
 /** Every tool the app registers, from the framework's file tools to the browser's. */
 const CORE: Record<string, Entry> = {
   // Reading
-  ls: t('read', BOTH, true),
-  read_file: t('read', BOTH, true),
-  glob: t('read', BOTH, true),
-  grep: t('read', BOTH, true),
-  read_document: t('read', BOTH, true),
-  search: t('read', CODE, true),
-  find_files: t('read', CODE, true),
-  ast_search: t('read', CODE, true),
-  symbols: t('read', CODE, true),
-  definition: t('read', CODE, true),
-  references: t('read', CODE, true),
-  git_status: t('read', CODE, true),
-  git_diff: t('read', CODE, true),
-  git_log: t('read', CODE, true),
-  git_show: t('read', CODE, true),
-  git_blame: t('read', CODE, true),
-  worker_status: t('read', CODE),
-  bash_output: t('read'),
-  bash_status: t('read'),
+  ls: entry('read', BOTH, true),
+  read_file: entry('read', BOTH, true),
+  glob: entry('read', BOTH, true),
+  grep: entry('read', BOTH, true),
+  read_document: entry('read', BOTH, true),
+  search: entry('read', CODE, true),
+  find_files: entry('read', CODE, true),
+  ast_search: entry('read', CODE, true),
+  symbols: entry('read', CODE, true),
+  definition: entry('read', CODE, true),
+  references: entry('read', CODE, true),
+  git_status: entry('read', CODE, true),
+  git_diff: entry('read', CODE, true),
+  git_log: entry('read', CODE, true),
+  git_show: entry('read', CODE, true),
+  git_blame: entry('read', CODE, true),
+  worker_status: entry('read', CODE),
+  bash_output: entry('read'),
+  bash_status: entry('read'),
 
   // Content and control inside the app
-  write_todos: t('internal'),
-  task: t('internal'),
-  ask_user: t('internal'),
-  exit_plan: t('internal', CODE),
-  use_tools: t('internal'),
+  write_todos: entry('internal'),
+  task: entry('internal'),
+  ask_user: entry('internal'),
+  exit_plan: entry('internal', CODE),
+  use_tools: entry('internal'),
   artifact_create: artifact(),
   artifact_read: artifact(),
   artifact_lint: artifact(),
@@ -111,8 +111,8 @@ const CORE: Record<string, Entry> = {
   flow_patch: artifact(),
   html_create: artifact(),
   html_update: artifact(),
-  show_image: t('internal'),
-  show_frame: t('internal'),
+  show_image: entry('internal'),
+  show_frame: entry('internal'),
   office_create: artifact(),
   office_find: artifact(),
   office_outline: artifact(),
@@ -122,72 +122,72 @@ const CORE: Record<string, Entry> = {
   pptx_edit: artifact(),
   pptx_replace_slide: artifact(),
   xlsx_write: artifact(),
-  browser_list_tabs: t('internal'),
-  browser_show: t('internal'),
-  browser_hide: t('internal'),
-  browser_close_tab: t('internal'),
+  browser_list_tabs: entry('internal'),
+  browser_show: entry('internal'),
+  browser_hide: entry('internal'),
+  browser_close_tab: entry('internal'),
 
   // The web
-  web_search: t('web'),
-  web_fetch: t('web'),
-  browser_navigate: t('web'),
-  browser_open_tab: t('web'),
-  browser_snapshot: t('web'),
-  browser_extract_text: t('web'),
-  browser_click: t('browser-act'),
-  browser_type: t('browser-act'),
+  web_search: entry('web'),
+  web_fetch: entry('web'),
+  browser_navigate: entry('web'),
+  browser_open_tab: entry('web'),
+  browser_snapshot: entry('web'),
+  browser_extract_text: entry('web'),
+  browser_click: entry('browser-act'),
+  browser_type: entry('browser-act'),
 
   // Other apps on this computer (off unless switched on)
-  computer_list: t('screen-read'),
-  computer_look: t('screen-read'),
-  computer_zoom: t('screen-read'),
-  computer_open_app: t('computer-act'),
-  computer_click: t('computer-act'),
-  computer_drag: t('computer-act'),
-  computer_scroll: t('computer-act'),
-  computer_type: t('computer-act'),
-  computer_key: t('computer-act'),
-  computer_set_value: t('computer-act'),
+  computer_list: entry('screen-read'),
+  computer_look: entry('screen-read'),
+  computer_zoom: entry('screen-read'),
+  computer_open_app: entry('computer-act'),
+  computer_click: entry('computer-act'),
+  computer_drag: entry('computer-act'),
+  computer_scroll: entry('computer-act'),
+  computer_type: entry('computer-act'),
+  computer_key: entry('computer-act'),
+  computer_set_value: entry('computer-act'),
 
   // Files in the workspace
   write_file: edit('file_path'),
   edit_file: edit('file_path'),
   multi_edit: edit('path', CODE),
-  write_docx: t('document-write'),
-  write_xlsx: t('document-write'),
+  write_docx: entry('document-write'),
+  write_xlsx: entry('document-write'),
 
   // Commands
   bash: command(),
   bash_start: command(),
-  run_checks: t('shell', CODE),
-  bash_kill: t('process'),
+  run_checks: entry('shell', CODE),
+  bash_kill: entry('process'),
 
   // The repository
-  git_add: t('repo-change', CODE),
-  git_commit: t('repo-change', CODE),
-  git_switch: t('repo-change', CODE),
-  spawn_worker: t('repo-change', CODE),
-  worker_merge: t('repo-change', CODE),
-  worker_discard: t('repo-change', CODE),
-  propose_instructions: t('repo-change', CODE),
+  git_add: entry('repo-change', CODE),
+  git_commit: entry('repo-change', CODE),
+  git_switch: entry('repo-change', CODE),
+  spawn_worker: entry('repo-change', CODE),
+  worker_merge: entry('repo-change', CODE),
+  worker_discard: entry('repo-change', CODE),
+  propose_instructions: entry('repo-change', CODE),
 
   // Huddles: the members' calls, and the facilitator's. Starting or adding an expert costs the user money and always asks.
-  huddle_post: t('internal', WORK),
-  huddle_ask: t('internal', WORK),
-  huddle_reply: t('internal', WORK),
-  huddle_done: t('internal', WORK),
-  huddle_suggest: t('internal', WORK),
-  huddle_start: t('spend', WORK),
-  huddle_add: t('spend', WORK),
-  huddle_experts: t('internal', WORK),
-  huddle_hatch: t('internal', WORK), // only defines an expert; the start or the add that brings it in asks
-  huddle_tell: t('internal', WORK),
-  huddle_remove: t('internal', WORK),
-  huddle_end: t('internal', WORK),
+  huddle_post: entry('internal', WORK),
+  huddle_ask: entry('internal', WORK),
+  huddle_reply: entry('internal', WORK),
+  huddle_done: entry('internal', WORK),
+  huddle_suggest: entry('internal', WORK),
+  huddle_start: entry('spend', WORK),
+  huddle_add: entry('spend', WORK),
+  huddle_experts: entry('internal', WORK),
+  huddle_hatch: entry('internal', WORK), // only defines an expert; the start or the add that brings it in asks
+  huddle_tell: entry('internal', WORK),
+  huddle_remove: entry('internal', WORK),
+  huddle_end: entry('internal', WORK),
 
   // Kept across chats
-  memory_save: t('persist'),
-  memory_forget: t('internal') // forgetting never asked; kept as it was
+  memory_save: entry('persist'),
+  memory_forget: entry('internal') // forgetting never asked; kept as it was
 };
 
 export const TOOLS: Record<string, Entry> = mergeUnique('Tool', CORE, ...contributed);
@@ -212,7 +212,7 @@ export interface Context {
   appGranted: boolean;
 }
 
-type Cell = Decision | ((c: Context) => Decision);
+type Cell = Decision | ((context: Context) => Decision);
 
 /** What each kind of action does in each permission mode. */
 const MATRIX: Record<Effect, Record<PermissionMode, Cell>> = {
@@ -222,11 +222,11 @@ const MATRIX: Record<Effect, Record<PermissionMode, Cell>> = {
   'browser-act': { ask: 'allow', edits: 'allow', auto: 'allow' },
   'screen-read': { ask: 'allow', edits: 'allow', auto: 'allow' },
   'computer-act': { ask: 'allow', edits: 'allow', auto: 'allow' },
-  'workspace-write': { ask: 'ask', edits: (c) => (c.sensitivePath ? 'ask' : 'allow'), auto: 'allow' },
+  'workspace-write': { ask: 'ask', edits: (context) => (context.sensitivePath ? 'ask' : 'allow'), auto: 'allow' },
   'document-write': { ask: 'ask', edits: 'allow', auto: 'allow' },
   shell: {
-    ask: (c) => (c.sandboxOn && c.allowlisted && !c.destructive ? 'allow' : 'ask'),
-    edits: (c) => (!c.sandboxOn || c.unsandboxed || c.network || c.destructive ? 'ask' : 'allow'),
+    ask: (context) => (context.sandboxOn && context.allowlisted && !context.destructive ? 'allow' : 'ask'),
+    edits: (context) => (!context.sandboxOn || context.unsandboxed || context.network || context.destructive ? 'ask' : 'allow'),
     auto: 'allow'
   },
   process: { ask: 'allow', edits: 'allow', auto: 'allow' },
@@ -237,14 +237,14 @@ const MATRIX: Record<Effect, Record<PermissionMode, Cell>> = {
 };
 
 /** Plan mode comes first. `pass` leaves the call to the permission mode; anything else decides it whatever the mode is. */
-type PlanCell = Decision | 'pass' | ((c: Context) => Decision | 'pass');
+type PlanCell = Decision | 'pass' | ((context: Context) => Decision | 'pass');
 const PLAN: Partial<Record<Effect, PlanCell>> = {
   'computer-act': 'deny',
   'browser-act': 'deny',
   'workspace-write': 'deny',
   'document-write': 'deny',
   // A command that only reads may run, inside the sandbox; the permission mode still decides whether it asks.
-  shell: (c) => (c.readOnly && !c.unsandboxed ? 'pass' : 'deny'),
+  shell: (context) => (context.readOnly && !context.unsandboxed ? 'pass' : 'deny'),
   process: 'deny',
   'repo-change': 'deny',
   // The effects of an MCP tool are unknown, so it asks in every mode, auto included.
@@ -252,7 +252,7 @@ const PLAN: Partial<Record<Effect, PlanCell>> = {
   spend: 'deny'
 };
 
-const resolve = (cell: Cell, c: Context): Decision => (typeof cell === 'function' ? cell(c) : cell);
+const resolve = (cell: Cell, context: Context): Decision => (typeof cell === 'function' ? cell(context) : cell);
 
 /** A tool with no entry counts as external, so it asks instead of running freely. */
 export const effectOf = (tool: string): Effect => TOOLS[tool]?.effect ?? 'external';
@@ -270,16 +270,16 @@ export function editedPath(tool: string, args: Record<string, unknown> | undefin
 /** Whether a chat of this type is given the tool. A tool with no entry is given to every chat. */
 export const offeredIn = (tool: string, chat: ThreadMode): boolean => !TOOLS[tool] || TOOLS[tool].chats.includes(chat);
 
-export function decide(tool: string, chat: ThreadMode, c: Context): Decision {
+export function decide(tool: string, chat: ThreadMode, context: Context): Decision {
   if (!offeredIn(tool, chat)) {
     return 'deny';
   }
 
   const effect = effectOf(tool);
-  const cell = c.planning ? PLAN[effect] : undefined;
-  const plan = cell === undefined ? 'pass' : typeof cell === 'function' ? cell(c) : cell;
+  const cell = context.planning ? PLAN[effect] : undefined;
+  const plan = (typeof cell === 'function' ? cell(context) : cell) ?? 'pass';
 
-  return plan === 'pass' ? resolve(MATRIX[effect][c.mode], c) : plan;
+  return plan === 'pass' ? resolve(MATRIX[effect][context.mode], context) : plan;
 }
 
 /** True when the effect asks in this mode whatever the arguments are, so no per-call check is needed. */
@@ -293,19 +293,19 @@ export function mayAsk(effect: Effect, mode: PermissionMode): boolean {
   }
 
   for (let bits = 0; bits < 128; bits++) {
-    const b = (n: number) => !!(bits & (1 << n));
+    const bit = (tool: number) => !!(bits & (1 << tool));
     if (
       cell({
         mode,
         planning: false,
-        sandboxOn: b(0),
-        network: b(1),
-        unsandboxed: b(2),
-        sensitivePath: b(3),
+        sandboxOn: bit(0),
+        network: bit(1),
+        unsandboxed: bit(2),
+        sensitivePath: bit(3),
         readOnly: false,
-        allowlisted: b(4),
-        destructive: b(5),
-        appGranted: b(6)
+        allowlisted: bit(4),
+        destructive: bit(5),
+        appGranted: bit(6)
       }) === 'ask'
     ) {
       return true;
@@ -326,7 +326,7 @@ export function planMayAsk(effect: Effect): boolean {
     return cell === 'ask';
   }
 
-  const c: Context = {
+  const context: Context = {
     mode: 'auto',
     planning: true,
     sandboxOn: true,
@@ -339,20 +339,20 @@ export function planMayAsk(effect: Effect): boolean {
     appGranted: false
   };
 
-  return [true, false].some((readOnly) => cell({ ...c, readOnly }) === 'ask');
+  return [true, false].some((readOnly) => cell({ ...context, readOnly }) === 'ask');
 }
 
 /** The tools of this effect, for the lists derived from the table. */
-export const toolsWithEffect = (...effects: Effect[]): string[] => Object.keys(TOOLS).filter((n) => effects.includes(TOOLS[n].effect));
+export const toolsWithEffect = (...effects: Effect[]): string[] => Object.keys(TOOLS).filter((tool) => effects.includes(TOOLS[tool].effect));
 
 /** Tools only code chats get. */
-export const CODE_ONLY_TOOLS: string[] = Object.keys(TOOLS).filter((n) => !TOOLS[n].chats.includes('work'));
+export const CODE_ONLY_TOOLS: string[] = Object.keys(TOOLS).filter((tool) => !TOOLS[tool].chats.includes('work'));
 
 /** What a sub-agent that only reads may use. */
-export const READ_ONLY_TOOLS: string[] = Object.keys(TOOLS).filter((n) => TOOLS[n].subagentRead);
+export const READ_ONLY_TOOLS: string[] = Object.keys(TOOLS).filter((tool) => TOOLS[tool].subagentRead);
 
 /** Tools plan mode refuses (the shell is refused unless the command only reads). */
-export const PLAN_REFUSED_TOOLS: string[] = Object.keys(TOOLS).filter((n) => PLAN[TOOLS[n].effect]);
+export const PLAN_REFUSED_TOOLS: string[] = Object.keys(TOOLS).filter((tool) => PLAN[TOOLS[tool].effect]);
 
 /** The whole matrix as rows, for help text and for the snapshot test. */
 export function describeMatrix(): { effect: Effect; ask: string; edits: string; auto: string; plan: string }[] {
@@ -384,11 +384,14 @@ const EXCEPT: Partial<Record<Effect, Partial<Record<PermissionMode, string>>>> =
   shell: { ask: 'runs commands on the project’s allowlist', edits: 'asks for network access, leaving the sandbox, or commands like git push' }
 };
 
+/** For an effect that can ask: every time, or only for some calls. */
+const askingStatus = (effect: Effect, mode: PermissionMode) => (alwaysAsks(effect, mode) ? 'asks' : 'mixed');
+
 /** For the permission picker: what runs by itself, what asks and what depends on the call, in this mode, from the same table the agent is held to. */
 export function summarize(mode: PermissionMode): { label: string; status: 'runs' | 'asks' | 'mixed'; except?: string }[] {
   return (Object.keys(LABELS) as Effect[]).map((effect) => ({
     label: LABELS[effect]!,
-    status: !mayAsk(effect, mode) ? 'runs' : alwaysAsks(effect, mode) ? 'asks' : 'mixed',
+    status: mayAsk(effect, mode) ? askingStatus(effect, mode) : 'runs',
     except: EXCEPT[effect]?.[mode]
   }));
 }

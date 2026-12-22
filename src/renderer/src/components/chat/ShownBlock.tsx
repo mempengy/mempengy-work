@@ -26,9 +26,9 @@ function ShownFrame({ shown }: { shown: Shown }) {
 
     const onMessage = (e: MessageEvent) => {
       // The one thing a page may say: how tall it is.
-      const h = (e.data as { pengyHeight?: unknown } | null)?.pengyHeight;
-      if (e.source === frame.current?.contentWindow && typeof h === 'number' && Number.isFinite(h)) {
-        setFitted(clampHeight(h));
+      const height = (e.data as { pengyHeight?: unknown } | null)?.pengyHeight;
+      if (e.source === frame.current?.contentWindow && typeof height === 'number' && Number.isFinite(height)) {
+        setFitted(clampHeight(height));
       }
     };
 

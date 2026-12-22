@@ -15,21 +15,21 @@ export function createHistory(): HistoryState {
   return { entries: [], index: -1 };
 }
 
-export function sameEntry(a: NavEntry, b: NavEntry): boolean {
-  if (a.kind !== b.kind) {
+export function sameEntry(left: NavEntry, right: NavEntry): boolean {
+  if (left.kind !== right.kind) {
     return false;
   }
 
-  if (a.kind === 'plugins') {
+  if (left.kind === 'plugins') {
     return true;
   }
 
-  if (a.kind === 'thread' && b.kind === 'thread') {
-    return a.threadId === b.threadId && a.mode === b.mode;
+  if (left.kind === 'thread' && right.kind === 'thread') {
+    return left.threadId === right.threadId && left.mode === right.mode;
   }
 
-  if (a.kind === 'draft' && b.kind === 'draft') {
-    return a.mode === b.mode && a.projectId === b.projectId;
+  if (left.kind === 'draft' && right.kind === 'draft') {
+    return left.mode === right.mode && left.projectId === right.projectId;
   }
 
   return false;

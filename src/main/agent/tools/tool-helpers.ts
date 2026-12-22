@@ -24,11 +24,12 @@ export const workspaceOf = (cfg: ToolConfig | undefined): string => String(cfg?.
 /** A tool that fails returns the message to the model, which can then correct itself, instead of aborting the whole run. */
 // A tool's arguments are checked by its zod schema, so each handler destructures them without restating the type.
 export const safe =
-  <A = any, C extends ToolConfig = ToolConfig>(f: (a: A, cfg: C) => unknown) =>
-  async (a: A, cfg: C): Promise<string> => {
-    try {
-      return String(await f(a, cfg));
-    } catch (e) {
-      return `Error: ${errorMessage(e)}`;
-    }
-  };
+  // oxlint-disable-next-line typescript/no-explicit-any -- the handlers destructure arguments their zod schema already checked; `unknown` would make every handler, here and outside this folder, restate its schema as a type
+  <TArgs = any, TConfig extends ToolConfig = ToolConfig>(run: (args: TArgs, cfg: TConfig) => unknown) =>
+    async (args: TArgs, cfg: TConfig): Promise<string> => {
+      try {
+        return String(await run(args, cfg));
+      } catch (e) {
+        return `Error: ${errorMessage(e)}`;
+      }
+    };

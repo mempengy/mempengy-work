@@ -306,11 +306,11 @@ export function startingDocument(task: HuddleTask): string {
 /** The experts a task names, as hats, for the runner. Presets only; the eval does not use the user's own experts. */
 export function hatsOf(task: HuddleTask, presets: Hat[]): Hat[] {
   return task.hats.map((id) => {
-    const h = presets.find((p) => p.id === id);
-    if (!h) {
+    const preset = presets.find((candidate) => candidate.id === id);
+    if (!preset) {
       throw new Error(`Task ${task.id} names an unknown expert: ${id}`);
     }
 
-    return h;
+    return preset;
   });
 }

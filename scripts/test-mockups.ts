@@ -19,6 +19,7 @@ ok('a2ui serialize + parse valid surface', () => {
       { id: 'root', type: 'Card', props: { title: 'Settings' }, children: ['name'] },
       { id: 'name', type: 'TextField', props: { label: 'Name', value: '@user.name' } }
     ],
+    // oxlint-disable-next-line id-denylist -- `data` is the A2UI data model's field name
     data: { user: { name: 'Ada' } }
   });
   const parsed = parseA2UI(json);
@@ -38,21 +39,21 @@ ok('a2ui rejects missing child reference', () => {
 ok('a2ui repairs unescaped quotes inside string values', () => {
   const broken = `{"root":"r","components":[{"id":"r","type":"Text","props":{"text":"He said "hello" and left"}}]}`;
   const parsed = parseA2UI(broken);
-  assert.equal((parsed.components[0].props as any).text, 'He said "hello" and left');
+  assert.equal(parsed.components[0].props!.text, 'He said "hello" and left');
 });
 
 ok('a2ui repairs trailing commas, single quotes, unquoted keys, and fences', () => {
   const broken = "```json\n{'root': 'r', components: [{'id': 'r', 'type': 'Stat', 'props': {'label': 'Q1', 'value': 3,}},]}\n```";
   const parsed = parseA2UI(broken);
   assert.equal(parsed.root, 'r');
-  assert.equal((parsed.components[0].props as any).label, 'Q1');
+  assert.equal(parsed.components[0].props!.label, 'Q1');
 });
 
 ok('a2ui repairs truncated surfaces', () => {
   const broken = '{"root":"r","components":[{"id":"r","type":"Card","props":{"title":"Dash';
   const parsed = parseA2UI(broken);
   assert.equal(parsed.root, 'r');
-  assert.equal((parsed.components[0].props as any).title, 'Dash');
+  assert.equal(parsed.components[0].props!.title, 'Dash');
 });
 
 ok('a2ui still rejects hopeless JSON with the original message', () => {
@@ -84,8 +85,10 @@ ok('a2ui chat event surface round-trips through parseA2UI', () => {
       { id: 'r', type: 'Card', props: { title: 'Pricing' }, children: ['s'] },
       { id: 's', type: 'Stat', props: { label: 'MRR', value: 1200 } }
     ],
+    // oxlint-disable-next-line id-denylist -- `data` is the A2UI data model's field name
     data: {}
   };
+  // oxlint-disable-next-line id-denylist -- `data` is the A2UI data model's field name
   const surface = JSON.stringify({ title: args.title, root: args.root, components: args.components, data: args.data });
   const parsed = parseA2UI(surface);
   assert.equal(parsed.title, 'Key metrics');
@@ -102,16 +105,16 @@ ok('a2ui data path get/set', () => {
 });
 
 ok('a2ui link marker round-trip', () => {
-  const m = a2uiLinkMarker(7, 'Billing Dashboard');
-  assert.equal(m, '[[a2ui:7|Billing Dashboard]]');
-  assert.deepEqual(parseA2UILink(m), { id: 7, title: 'Billing Dashboard' });
+  const marker = a2uiLinkMarker(7, 'Billing Dashboard');
+  assert.equal(marker, '[[a2ui:7|Billing Dashboard]]');
+  assert.deepEqual(parseA2UILink(marker), { id: 7, title: 'Billing Dashboard' });
   assert.deepEqual(parseA2UILink('\\[\\[a2ui:12\\|Stats\\]\\]'), { id: 12, title: 'Stats' });
 });
 
 ok('html link marker round-trip', () => {
-  const m = htmlLinkMarker(3, 'Landing Hero');
-  assert.equal(m, '[[html:3|Landing Hero]]');
-  assert.deepEqual(parseHtmlLink(m), { id: 3, title: 'Landing Hero' });
+  const marker = htmlLinkMarker(3, 'Landing Hero');
+  assert.equal(marker, '[[html:3|Landing Hero]]');
+  assert.deepEqual(parseHtmlLink(marker), { id: 3, title: 'Landing Hero' });
   assert.equal(parseHtmlLink('not a link'), null);
 });
 
@@ -145,8 +148,8 @@ ok('ArtifactStore preserves a2ui and html kinds separately', () => {
   assert.notEqual(ui.id, html.id);
   const list = store.list('t1');
   assert.equal(list.length, 2);
-  assert.equal(list.find((d) => d.id === ui.id)?.kind, 'a2ui');
-  assert.equal(list.find((d) => d.id === html.id)?.kind, 'html');
+  assert.equal(list.find((artifact) => artifact.id === ui.id)?.kind, 'a2ui');
+  assert.equal(list.find((artifact) => artifact.id === html.id)?.kind, 'html');
   assert.equal(store.get('t1', ui.id)?.kind, 'a2ui');
   assert.equal(store.get('t1', html.id)?.kind, 'html');
 });
