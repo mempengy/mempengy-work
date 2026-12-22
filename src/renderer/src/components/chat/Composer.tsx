@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { addFiles, pending } from '@/attachments';
 import { queueOf } from '@/agent';
-import { activeProject, appMode, draftFolderPath, draftHuddle, notice, personaName, setHuddleMode, settings } from '@/state';
+import { activeProject, appMode, draftFolderPath, draftHuddle, draftPlan, notice, personaName, setHuddleMode, setPlanMode, settings } from '@/state';
 import type { SkillInfo, ThreadRow } from '../../../../shared/ipc';
 import { cn } from '@/lib/utils';
 import { api } from '@/api';
@@ -65,9 +65,24 @@ function useCommandMatches(id: string | null, draft: string, isUsable: (command:
   return { slashing, matches };
 }
 
-// Compacting cannot happen during a run; Huddle mode can be switched on at any time.
-function isCommandUsable(command: Command, canHuddle: boolean, isBusy: boolean) {
-  return command.name === '/huddle' ? canHuddle : !isBusy;
+/** Which of the mode commands this chat offers. */
+interface ModeAvailability {
+  canHuddle: boolean;
+  canPlan: boolean;
+}
+
+/** Where a mode cannot be used, typing its command sends an ordinary message. */
+function isCommandOffered(command: Command, { canHuddle, canPlan }: ModeAvailability) {
+  if (command.name === '/huddle') {
+    return canHuddle;
+  }
+
+  return command.name === '/plan' ? canPlan : true;
+}
+
+// Compacting cannot happen during a run; the modes can be switched on at any time.
+function isCommandUsable(command: Command, modes: ModeAvailability, isBusy: boolean) {
+  return isCommandOffered(command, modes) && (command.name !== '/compact' || !isBusy);
 }
 
 type Input = RefObject<HTMLTextAreaElement | null>;
@@ -93,8 +108,10 @@ function createCommandRunner({ thread, input, setDraft, onCompact }: CommandRunn
     clearHeight(input);
     if (command.name === '/compact') {
       onCompact();
-    } else {
+    } else if (command.name === '/huddle') {
       toggleHuddle(thread);
+    } else {
+      togglePlan(thread);
     }
   };
 }
@@ -106,12 +123,12 @@ interface SubmitOptions {
   input: Input;
   follow: () => void;
   isBusy: boolean;
-  canHuddle: boolean;
+  modes: ModeAvailability;
   needsFolder: boolean;
   runCommand: (command: Command) => void;
 }
 
-function createSubmit({ id, draft, setDraft, input, follow, isBusy, canHuddle, needsFolder, runCommand }: SubmitOptions) {
+function createSubmit({ id, draft, setDraft, input, follow, isBusy, modes, needsFolder, runCommand }: SubmitOptions) {
   return () => {
     if (!draft.trim() && !pending.value.length) {
       return;
@@ -122,9 +139,8 @@ function createSubmit({ id, draft, setDraft, input, follow, isBusy, canHuddle, n
     }
 
     const cmd = COMMANDS.find((command) => command.name === draft.trim());
-    // Where Huddle cannot be used, "/huddle" is an ordinary message.
-    if (cmd && (cmd.name !== '/huddle' || canHuddle)) {
-      return isCommandUsable(cmd, canHuddle, isBusy) ? runCommand(cmd) : undefined;
+    if (cmd && isCommandOffered(cmd, modes)) {
+      return isCommandUsable(cmd, modes, isBusy) ? runCommand(cmd) : undefined;
     }
 
     follow(); // glide down to the new message and keep following the reply
@@ -153,6 +169,11 @@ function canStartHuddle(thread: ThreadRow | undefined, huddleLive: boolean) {
   return !!settings.value?.huddleEnabled && (thread?.mode ?? appMode.value) === 'work' && !huddleLive;
 }
 
+/** Plan mode is for code chats. */
+function canUsePlan(thread: ThreadRow | undefined) {
+  return (thread?.mode ?? appMode.value) === 'code';
+}
+
 /** A code chat works in a project folder: until one is chosen, nothing can be sent. */
 function isMissingFolder(id: string | null) {
   return appMode.value === 'code' && !activeProject()?.folderPath && !(id === null && draftFolderPath.value);
@@ -163,6 +184,14 @@ function toggleHuddle(thread: ThreadRow | undefined) {
     void setHuddleMode(thread.id, !thread.huddle);
   } else {
     draftHuddle.value = !draftHuddle.value;
+  } // no chat yet: applied when the first message creates it
+}
+
+function togglePlan(thread: ThreadRow | undefined) {
+  if (thread) {
+    void setPlanMode(thread.id, !thread.plan);
+  } else {
+    draftPlan.value = !draftPlan.value;
   } // no chat yet: applied when the first message creates it
 }
 
@@ -254,8 +283,8 @@ export function Composer({ id, thread, st, empty, huddleLive, draft, setDraft, i
   const isBusy = running || blocked;
   const asking = st.blocks.some((block) => block.kind === 'ask' && block.status === 'pending');
   const queue = queueOf(id);
-  const canHuddle = canStartHuddle(thread, huddleLive);
-  const isUsable = (command: Command) => isCommandUsable(command, canHuddle, isBusy);
+  const modes = { canHuddle: canStartHuddle(thread, huddleLive), canPlan: canUsePlan(thread) };
+  const isUsable = (command: Command) => isCommandUsable(command, modes, isBusy);
   const runCommand = createCommandRunner({ thread, input, setDraft, onCompact });
   const { slashing, matches } = useCommandMatches(id, draft, isUsable);
   const menuOpen = matches.length > 0;
@@ -263,7 +292,7 @@ export function Composer({ id, thread, st, empty, huddleLive, draft, setDraft, i
   const mentionList = useMentionList(draft, slashing, menuOpen);
   const mentionOpen = !menuOpen && mentionList.length > 0;
   const needsFolder = isMissingFolder(id);
-  const submit = createSubmit({ id, draft, setDraft, input, follow, isBusy, canHuddle, needsFolder, runCommand });
+  const submit = createSubmit({ id, draft, setDraft, input, follow, isBusy, modes, needsFolder, runCommand });
   const { pickMention, onKeyDown } = createKeyHandlers({ draft, setDraft, pick, setPick, mentionList, mentionOpen, matches, runCommand, submit });
 
   useWindowFileDrop();

@@ -85,26 +85,121 @@ function BrowserSlot({ tabId, visible, title }: { tabId: string; visible: boolea
   );
 }
 
-/** One browser tab: address bar and navigation on top, the page below. The page is created on first show, from the saved address. */
-export function BrowserTab({ tab, live }: { tab: Extract<Tab, { kind: 'browser' }>; live: boolean }) {
-  const thread = activeId.value;
-  const pageInfo = browserInfo.value[tab.id];
-  const url = pageInfo?.url ?? tab.url ?? '';
+type PageInfo = (typeof browserInfo.value)[string] | undefined;
+
+type NavAction = 'back' | 'forward' | 'reload' | 'stop';
+
+function NavButtons({ pageInfo, onNav }: { pageInfo: PageInfo; onNav: (action: NavAction) => void }) {
+  return (
+    <>
+      <Button variant="ghost" size="icon" disabled={!pageInfo?.canBack} onClick={() => onNav('back')} title={copy.common.back}>
+        <ArrowLeft size={14} />
+      </Button>
+      <Button variant="ghost" size="icon" disabled={!pageInfo?.canForward} onClick={() => onNav('forward')} title={copy.app.forward}>
+        <ArrowRight size={14} />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
+        onClick={() => onNav(pageInfo?.loading ? 'stop' : 'reload')}
+        title={pageInfo?.loading ? copy.common.stop : copy.pane.browser.reload}
+      >
+        {pageInfo?.loading ? <X size={14} /> : <RotateCw size={13} />}
+      </Button>
+    </>
+  );
+}
+
+function AddressBar({ url, onGo }: { url: string; onGo: (address: string) => void }) {
   const [draft, setDraft] = useState<string | null>(null); // what the user is typing; null = show the page's address
-  useEffect(() => {
-    if (thread) {
-      void api.browser.open(thread, tab.id, tab.url).catch(() => {});
+
+  return (
+    <label class="mx-1 flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md border border-transparent bg-muted px-2.5 text-xs transition-colors focus-within:border-foreground/25 focus-within:bg-card dark:focus-within:border-highlight/20">
+      <Lock size={11} class={cn('shrink-0', url.startsWith('https:') ? 'text-success' : 'text-muted-foreground')} />
+      <input
+        value={draft ?? url}
+        placeholder={copy.pane.browser.address}
+        spellcheck={false}
+        class="min-w-0 flex-1 bg-transparent outline-none"
+        onFocus={(e) => (e.target as HTMLInputElement).select()}
+        onInput={(e) => setDraft((e.target as HTMLInputElement).value)}
+        onBlur={() => setDraft(null)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            setDraft(null);
+            onGo((e.target as HTMLInputElement).value);
+          }
+
+          if (e.key === 'Escape') {
+            setDraft(null);
+            (e.target as HTMLInputElement).blur();
+          }
+        }}
+      />
+    </label>
+  );
+}
+
+function AskAreaButton({ isSelecting, hasPage, onStart, onCancel }: { isSelecting: boolean; hasPage: boolean; onStart: () => void; onCancel: () => void }) {
+  const model = settings.value?.activeModel;
+  const canSee = seesImages(model, findModel(settings.value?.models ?? [], model)?.vision);
+  const selectLabel = isSelecting ? copy.pane.browser.cancelSelection : copy.pane.browser.askArea;
+  const label = canSee ? selectLabel : copy.pane.browser.noImages;
+  const handleClick = () => {
+    if (isSelecting) {
+      onCancel();
+    } else if (canSee && hasPage) {
+      onStart();
     }
-    // oxlint-disable-next-line react/exhaustive-deps -- `tab.url` only seeds the view; re-running on each navigation would reopen it
-  }, [thread, tab.id]);
-  // Selecting an area: the screenshot being drawn on, else null.
+  };
+
+  return (
+    <Tip label={label} side="top">
+      {/* aria-disabled rather than disabled, so the tooltip can still say why. */}
+      <Button
+        variant={isSelecting ? 'default' : 'ghost'}
+        size="icon"
+        aria-label={label}
+        aria-pressed={isSelecting}
+        aria-disabled={!canSee || !hasPage}
+        class="aria-disabled:opacity-50"
+        onClick={handleClick}
+      >
+        <SquareDashedMousePointer size={14} />
+      </Button>
+    </Tip>
+  );
+}
+
+function ControlButton({ tabId, pageInfo }: { tabId: string; pageInfo: PageInfo }) {
+  const isControlled = !!pageInfo?.controlled;
+  const agentLabel = pageInfo?.busy ? copy.pane.browser.stopAgent : copy.pane.browser.takeOver;
+  const label = isControlled ? copy.pane.browser.handBack : agentLabel;
+
+  return (
+    <Tip label={label} side="top">
+      <Button
+        variant={isControlled ? 'default' : 'ghost'}
+        size="icon"
+        aria-label={label}
+        aria-pressed={isControlled}
+        onClick={() => void api.browser.control(tabId, !isControlled)}
+      >
+        {!isControlled && pageInfo?.busy ? <CircleStop size={14} /> : <Hand size={14} />}
+      </Button>
+    </Tip>
+  );
+}
+
+/** Selecting an area: `shot` is the screenshot being drawn on, else null. */
+function useAreaSelection(tabId: string, url: string, thread: string | null, isLive: boolean) {
   const [shot, setShot] = useState<Shot | null>(null);
   const wanted = useRef(0); // bumped to drop a screenshot that arrives after the user moved on
   const endSelect = useCallback(() => {
     wanted.current++;
     setShot(null);
   }, []);
-  useEffect(() => endSelect, [thread, tab.id, live, endSelect]);
+  useEffect(() => endSelect, [thread, tabId, isLive, endSelect]);
   // The overlay outlives `shot` while it animates out, and the native view waits for it.
   const overlay = useAnimatedPresence(!!shot);
   const lastShot = useRef<Shot | null>(null);
@@ -115,7 +210,7 @@ export function BrowserTab({ tab, live }: { tab: Extract<Tab, { kind: 'browser' 
   const startSelect = async () => {
     const mine = ++wanted.current;
     try {
-      const png = await api.browser.screenshot(tab.id);
+      const png = await api.browser.screenshot(tabId);
       if (!png) {
         throw new Error(copy.pane.browser.noPage);
       }
@@ -131,15 +226,23 @@ export function BrowserTab({ tab, live }: { tab: Extract<Tab, { kind: 'browser' 
     }
   };
 
-  const model = settings.value?.activeModel;
-  const vision = seesImages(model, findModel(settings.value?.models ?? [], model)?.vision);
-  const shotLabel = shot ? copy.pane.browser.cancelSelection : copy.pane.browser.askArea;
-  const askLabel = vision ? shotLabel : copy.pane.browser.noImages;
-  const agentLabel = pageInfo?.busy ? copy.pane.browser.stopAgent : copy.pane.browser.takeOver;
-  const controlLabel = pageInfo?.controlled ? copy.pane.browser.handBack : agentLabel;
+  return { shot, lastShot, overlay, startSelect, endSelect };
+}
+
+/** One browser tab: address bar and navigation on top, the page below. The page is created on first show, from the saved address. */
+export function BrowserTab({ tab, live }: { tab: Extract<Tab, { kind: 'browser' }>; live: boolean }) {
+  const thread = activeId.value;
+  const pageInfo = browserInfo.value[tab.id];
+  const url = pageInfo?.url ?? tab.url ?? '';
+  useEffect(() => {
+    if (thread) {
+      void api.browser.open(thread, tab.id, tab.url).catch(() => {});
+    }
+    // oxlint-disable-next-line react/exhaustive-deps -- `tab.url` only seeds the view; re-running on each navigation would reopen it
+  }, [thread, tab.id]);
+  const { shot, lastShot, overlay, startSelect, endSelect } = useAreaSelection(tab.id, url, thread, live);
   const go = (value: string) => {
     endSelect();
-    setDraft(null);
     if (value.trim()) {
       void navigateTab(tab.id, value.trim());
     }
@@ -153,66 +256,10 @@ export function BrowserTab({ tab, live }: { tab: Extract<Tab, { kind: 'browser' 
   return (
     <div class="flex h-full flex-col">
       <div class="flex items-center gap-1 border-b px-2 py-1.5">
-        <Button variant="ghost" size="icon" disabled={!pageInfo?.canBack} onClick={() => nav('back')} title={copy.common.back}>
-          <ArrowLeft size={14} />
-        </Button>
-        <Button variant="ghost" size="icon" disabled={!pageInfo?.canForward} onClick={() => nav('forward')} title={copy.app.forward}>
-          <ArrowRight size={14} />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={() => nav(pageInfo?.loading ? 'stop' : 'reload')}
-          title={pageInfo?.loading ? copy.common.stop : copy.pane.browser.reload}
-        >
-          {pageInfo?.loading ? <X size={14} /> : <RotateCw size={13} />}
-        </Button>
-        <label class="mx-1 flex h-7 min-w-0 flex-1 items-center gap-1.5 rounded-md border border-transparent bg-muted px-2.5 text-xs transition-colors focus-within:border-foreground/25 focus-within:bg-card dark:focus-within:border-highlight/20">
-          <Lock size={11} class={cn('shrink-0', url.startsWith('https:') ? 'text-success' : 'text-muted-foreground')} />
-          <input
-            value={draft ?? url}
-            placeholder={copy.pane.browser.address}
-            spellcheck={false}
-            class="min-w-0 flex-1 bg-transparent outline-none"
-            onFocus={(e) => (e.target as HTMLInputElement).select()}
-            onInput={(e) => setDraft((e.target as HTMLInputElement).value)}
-            onBlur={() => setDraft(null)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                go((e.target as HTMLInputElement).value);
-              }
-
-              if (e.key === 'Escape') {
-                (setDraft(null), (e.target as HTMLInputElement).blur());
-              }
-            }}
-          />
-        </label>
-        <Tip label={askLabel} side="top">
-          {/* aria-disabled rather than disabled, so the tooltip can still say why. */}
-          <Button
-            variant={shot ? 'default' : 'ghost'}
-            size="icon"
-            aria-label={askLabel}
-            aria-pressed={!!shot}
-            aria-disabled={!vision || !url}
-            class="aria-disabled:opacity-50"
-            onClick={() => (shot ? endSelect() : vision && url && void startSelect())}
-          >
-            <SquareDashedMousePointer size={14} />
-          </Button>
-        </Tip>
-        <Tip label={controlLabel} side="top">
-          <Button
-            variant={pageInfo?.controlled ? 'default' : 'ghost'}
-            size="icon"
-            aria-label={controlLabel}
-            aria-pressed={!!pageInfo?.controlled}
-            onClick={() => void api.browser.control(tab.id, !pageInfo?.controlled)}
-          >
-            {!pageInfo?.controlled && pageInfo?.busy ? <CircleStop size={14} /> : <Hand size={14} />}
-          </Button>
-        </Tip>
+        <NavButtons pageInfo={pageInfo} onNav={nav} />
+        <AddressBar url={url} onGo={go} />
+        <AskAreaButton isSelecting={!!shot} hasPage={!!url} onStart={() => void startSelect()} onCancel={endSelect} />
+        <ControlButton tabId={tab.id} pageInfo={pageInfo} />
       </div>
       <div class="relative flex min-h-0 flex-1 flex-col">
         {window.pengy ? (

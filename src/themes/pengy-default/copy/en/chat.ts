@@ -72,7 +72,8 @@ export default {
     skillsGroup: 'Skills',
     group: 'Commands',
     compact: 'Summarize earlier messages now to free up space',
-    huddle: 'Turn Huddle mode on or off: experts join and work on your request'
+    huddle: 'Turn Huddle mode on or off: experts join and work on your request',
+    plan: 'Turn plan mode on or off: nothing changes until you approve the plan'
   },
   suggestions: {
     fix: {
