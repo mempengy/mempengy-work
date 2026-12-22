@@ -4,7 +4,7 @@ import { Sidebar } from './components/Sidebar'
 import { Chat } from './components/Chat'
 import { overlayMode, paneOpen, setPane, setSidebarOpen, sidebarOpen, TRAFFIC_LIGHT_W } from './layout'
 import { RightPane } from './components/RightPane'
-import { activeId, appPage, connectProviderAuthState, connectProviderUsage, goBack, goForward, initState, newThread, notice, searchOpen, settings, settingsOpen } from './state'
+import { activeId, appPage, composerFocusTick, connectProviderAuthState, connectProviderUsage, goBack, goForward, initState, newThread, notice, searchOpen, settings, settingsOpen } from './state'
 import { canGoBack, canGoForward } from './history'
 import { connectAgent, ensureLoaded } from './agent'
 import { SearchDialog } from './components/SearchDialog'
@@ -12,7 +12,9 @@ import { Onboarding } from './components/Onboarding'
 import { PluginsWorkspace, SettingsDialog } from './components/SettingsDialog'
 import { Button } from './components/ui/button'
 import { Tip } from './components/ui/tooltip'
+import { ipcErrorMessage } from './lib/errors'
 import { cn } from './lib/utils'
+import { finishSplash, splashUp } from './splash'
 
 export function App() {
   const [dark, setDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches)
@@ -29,11 +31,13 @@ export function App() {
 
   useEffect(() => {
     void initState()
+      .catch((e) => (notice.value = ipcErrorMessage(e)))
+      .finally(() => finishSplash(() => composerFocusTick.value++)) // the composer could not take focus under the splash
     const off = connectAgent()
     const offUsage = connectProviderUsage()
     const offAuth = connectProviderAuthState()
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || (!e.metaKey && !e.ctrlKey) || settings.value?.onboarded === false) return
+      if (splashUp() || e.defaultPrevented || (!e.metaKey && !e.ctrlKey) || settings.value?.onboarded === false) return
       if (e.key === 'k') {
         e.preventDefault()
         searchOpen.value = !searchOpen.value
@@ -60,7 +64,7 @@ export function App() {
       }
     }
     const onMouseUp = (e: MouseEvent) => {
-      if (searchOpen.value || settingsOpen.value) return
+      if (splashUp() || searchOpen.value || settingsOpen.value) return
       if (e.button === 3) {
         e.preventDefault()
         void goBack()
