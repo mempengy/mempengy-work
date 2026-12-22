@@ -131,6 +131,8 @@ export const THREAD_MESSAGE_LIMIT = 4
 export const MENTION_DEPTH_LIMIT = 6
 /** Token budget of a new huddle, unless the user sets another in Settings. */
 export const DEFAULT_BUDGET_TOKENS = 5_000_000
+/** A budget of 0 is no limit: the huddle never pauses for tokens. */
+export const UNLIMITED_BUDGET = 0
 /** Added by “Keep going”. */
 export const BUDGET_STEP_TOKENS = 1_000_000
 /** The budgets Settings offers. */

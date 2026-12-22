@@ -7,7 +7,7 @@ import type { CustomProvider, HelperModels, HelperRole, ModelEntry, Profile, Pro
 import { DEFAULT_PERSONA, HELPER_ROLES, PROFILE_LIMITS, SEARCH_PROVIDERS } from '../shared/ipc'
 import type { PermissionMode, SandboxConfig } from '../shared/events'
 import { readJson, writeAtomic } from './json-file'
-import { DEFAULT_BUDGET_TOKENS, DEFAULT_HATCH_LIMIT, DEFAULT_PARALLEL_AGENTS, PARALLEL_AGENTS_RANGE } from '../shared/huddle/hats'
+import { DEFAULT_BUDGET_TOKENS, DEFAULT_HATCH_LIMIT, DEFAULT_PARALLEL_AGENTS, PARALLEL_AGENTS_RANGE, UNLIMITED_BUDGET } from '../shared/huddle/hats'
 
 /** Encrypts secrets at rest. Electron's safeStorage (macOS Keychain) in the app; swappable in tests. */
 export interface Cipher {
@@ -257,7 +257,7 @@ export class Settings {
   }
   get huddleBudget(): number {
     const n = this.data.huddleBudget
-    return Number.isFinite(n) && n >= 100_000 ? Math.round(n) : DEFAULT_BUDGET_TOKENS
+    return n === UNLIMITED_BUDGET ? UNLIMITED_BUDGET : Number.isFinite(n) && n >= 100_000 ? Math.round(n) : DEFAULT_BUDGET_TOKENS
   }
   get maxParallelAgents(): number {
     const n = this.data.maxParallelAgents
@@ -491,7 +491,7 @@ export class Settings {
         registries: typeof patch.sandbox.registries === 'boolean' ? patch.sandbox.registries : this.data.sandbox.registries
       }
     }
-    if (typeof patch.huddleBudget === 'number' && Number.isFinite(patch.huddleBudget) && patch.huddleBudget >= 100_000) this.data.huddleBudget = Math.round(patch.huddleBudget)
+    if (typeof patch.huddleBudget === 'number' && Number.isFinite(patch.huddleBudget) && (patch.huddleBudget >= 100_000 || patch.huddleBudget === UNLIMITED_BUDGET)) this.data.huddleBudget = Math.round(patch.huddleBudget)
     if (typeof patch.maxParallelAgents === 'number' && Number.isInteger(patch.maxParallelAgents) && patch.maxParallelAgents >= PARALLEL_AGENTS_RANGE.min && patch.maxParallelAgents <= PARALLEL_AGENTS_RANGE.max) this.data.maxParallelAgents = patch.maxParallelAgents
     if (typeof patch.huddleEnabled === 'boolean') this.data.huddleEnabled = patch.huddleEnabled
     const hatch = typeof patch.huddleHatch === 'boolean' && patch.huddleHatch !== this.huddleHatch

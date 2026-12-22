@@ -482,3 +482,12 @@ test('ending does not wake an expert that was never called', () => {
   service.done(memberOf('Critic'), 'ok')
   assert.equal(huddles.get(huddleId)!.status, 'ended')
 })
+
+test('a huddle with an unlimited budget (0) never pauses for tokens', () => {
+  const { parent, service, hat, memberOf, huddles, spent } = setup()
+  const h = service.start(parent.id, 'Review', [hat('critic')])
+  huddles.addBudget(h.id, -h.budgetTokens)
+  spent.n = 900_000_000
+  assert.equal(service.overBudget(memberOf('Critic')), false)
+  assert.equal(huddles.get(h.id)!.status, 'running')
+})

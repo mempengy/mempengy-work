@@ -1,5 +1,5 @@
 import { memberActor, memberIdOf, type Actor } from '../../shared/actor'
-import { BUDGET_STEP_TOKENS, DEFAULT_HATCH_LIMIT, DEFAULT_PARALLEL_AGENTS, MAX_MEMBERS, MENTION_DEPTH_LIMIT, PRESET_HATS, THREAD_MESSAGE_LIMIT, WRAP_UP_TIMEOUT_MS, type Hat } from '../../shared/huddle/hats'
+import { BUDGET_STEP_TOKENS, DEFAULT_HATCH_LIMIT, DEFAULT_PARALLEL_AGENTS, MAX_MEMBERS, MENTION_DEPTH_LIMIT, PRESET_HATS, THREAD_MESSAGE_LIMIT, UNLIMITED_BUDGET, WRAP_UP_TIMEOUT_MS, type Hat } from '../../shared/huddle/hats'
 import type { ArtifactStore } from '../artifacts'
 import type { AgentEvent } from '../../shared/events'
 import type { HuddleInfo } from '../../shared/ipc'
@@ -622,7 +622,7 @@ export class HuddleService {
 
   /** The user lets a huddle that used its budget go on, with one more step of tokens. */
   keepGoing(huddleId: string) {
-    this.d.huddles.addBudget(huddleId, BUDGET_STEP_TOKENS)
+    if (this.d.huddles.get(huddleId)?.budgetTokens !== UNLIMITED_BUDGET) this.d.huddles.addBudget(huddleId, BUDGET_STEP_TOKENS)
     this.budgetReached.delete(huddleId)
     this.resume(huddleId)
   }
@@ -681,7 +681,7 @@ export class HuddleService {
     if (huddle.status === 'paused') return this.budgetReached.has(huddle.id)
     if (huddle.status !== 'running') return false
     const threads = [huddle.threadId, ...this.d.huddles.members(huddle.id).map((m) => m.threadId)]
-    if (this.d.usage(threads, huddle.startedAt) < huddle.budgetTokens) return false
+    if (huddle.budgetTokens === UNLIMITED_BUDGET || this.d.usage(threads, huddle.startedAt) < huddle.budgetTokens) return false
     this.checkBudget(huddle)
     return true
   }
@@ -689,7 +689,7 @@ export class HuddleService {
   /** Pauses the huddle when it has used its budget: members are stopped, and the user decides what happens next. */
   private checkBudget(huddle: HuddleRow) {
     const threads = [huddle.threadId, ...this.d.huddles.members(huddle.id).map((m) => m.threadId)]
-    if (this.d.usage(threads, huddle.startedAt) < huddle.budgetTokens) return
+    if (huddle.budgetTokens === UNLIMITED_BUDGET || this.d.usage(threads, huddle.startedAt) < huddle.budgetTokens) return
     this.budgetReached.add(huddle.id)
     this.stopAll(huddle.id)
   }

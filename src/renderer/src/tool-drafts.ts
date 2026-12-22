@@ -14,11 +14,14 @@ export function setToolDraft(threadId: string, draft: { name: string; chars: num
 
 const size = (chars: number) => (chars >= 1000 ? `${(chars / 1000).toFixed(1)}k characters` : `${chars} characters`)
 
+/** What the thinking row says while these tools are being written, where "Writing <tool name>" would read oddly. */
+const DRAFT_VERBS: Record<string, string> = { huddle_hatch: 'Hatching experts' }
+
 /** "Writing artifact edit · 12.4k characters" for the thinking row, or null when nothing is being written. */
 export function draftLabel(threadId: string | null): string | null {
   const d = threadId ? toolDrafts.value[threadId] : undefined
   if (!d) return null
-  return `Writing ${d.name.replace(/_/g, ' ')}${d.chars > 0 ? ` · ${size(d.chars)}` : ''}`
+  return `${DRAFT_VERBS[d.name] ?? `Writing ${d.name.replace(/_/g, ' ')}`}${d.chars > 0 ? ` · ${size(d.chars)}` : ''}`
 }
 
 /** Where each chat's current model call is, from the provider layer. Tells a slow first token from a retry or an error. */

@@ -88,6 +88,8 @@ export const WORDS: Record<string, [string, string, ((a: (k: string) => string) 
   artifact_comments: ['Read the comments', 'Reading the comments'],
   artifact_comment_reply: ['Replied to a comment', 'Replying to a comment'],
   artifact_comment_resolve: ['Resolved a comment', 'Resolving a comment'],
+  huddle_hatch: ['Hatched an expert', 'Hatching experts'],
+  huddle_experts: ['Checked the experts', 'Checking the experts'],
   artifact_comment_add: ['Commented on the document', 'Commenting on the document']
 }
 

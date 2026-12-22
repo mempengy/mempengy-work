@@ -45,8 +45,9 @@ export function HuddleRoster({ threadId, info, onOpenMember, working = false }: 
   }
   const members = info.members.filter((m) => m.status !== 'removed')
   const shown = useTween(info.usedTokens)
-  const ratio = Math.min(1, info.usedTokens / Math.max(1, info.budgetTokens))
-  const over = info.usedTokens > info.budgetTokens
+  const unlimited = info.budgetTokens === 0
+  const ratio = unlimited ? 0 : Math.min(1, info.usedTokens / Math.max(1, info.budgetTokens))
+  const over = !unlimited && info.usedTokens > info.budgetTokens
   // The shared activity line shows whoever changed what they are doing most recently, so the roster itself never changes size.
   const stamps = useRef(new Map<string, { text: string; at: number }>())
   const now = Date.now()
@@ -108,10 +109,10 @@ export function HuddleRoster({ threadId, info, onOpenMember, working = false }: 
         </div>
         <div class="ml-auto flex shrink-0 items-center gap-4">
           <span class="flex flex-col items-end gap-1.5 text-[11px] text-muted-foreground" title="Tokens used by the huddle, against its budget">
-            <span class="tabular-nums"><span class={over ? 'font-medium text-warning' : 'font-medium text-foreground'}>{mTokens(shown)}</span> / {mTokens(info.budgetTokens)}</span>
-            <span class="h-[3px] w-20 overflow-hidden rounded-full bg-foreground/10">
+            <span class="tabular-nums"><span class={over ? 'font-medium text-warning' : 'font-medium text-foreground'}>{mTokens(shown)}</span>{unlimited ? ' tokens, no limit' : ` / ${mTokens(info.budgetTokens)}`}</span>
+            {!unlimited && <span class="h-[3px] w-20 overflow-hidden rounded-full bg-foreground/10">
               <span class={`block h-full rounded-full transition-[width,background-color] duration-500 ${ratio > 0.85 ? 'bg-warning' : 'bg-foreground/70'}`} style={{ width: `${Math.round(ratio * 100)}%` }} />
-            </span>
+            </span>}
           </span>
           {info.status !== 'ending' && (
             <button type="button" class="rounded-full px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground" onClick={() => void run(() => api.huddle.end(threadId))}>End huddle</button>

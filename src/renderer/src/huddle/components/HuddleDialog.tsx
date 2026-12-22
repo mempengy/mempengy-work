@@ -154,7 +154,7 @@ export function HuddleDialog({ open, threadId, start, onClose }: { open: boolean
       )}
       <div class="mt-4 flex items-center gap-2">
         <span class="mr-auto text-xs text-muted-foreground">
-          {total} member{total === 1 ? '' : 's'} · about {cost}× a normal reply · stops at {budgetLabel(settings.value?.huddleBudget ?? DEFAULT_BUDGET_TOKENS)} tokens
+          {total} member{total === 1 ? '' : 's'} · about {cost}× a normal reply · {settings.value?.huddleBudget === 0 ? 'no token limit' : `stops at ${budgetLabel(settings.value?.huddleBudget ?? DEFAULT_BUDGET_TOKENS)} tokens`}
         </span>
         <Button variant="ghost" onClick={onClose}>Cancel</Button>
         <Button disabled={!canStart || busy} onClick={() => void submit()}>{current ? 'Add to huddle' : 'Start huddle'}</Button>

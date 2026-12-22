@@ -1,4 +1,4 @@
-import { BUDGET_CHOICES, HATCH_LIMIT_CHOICES, PARALLEL_AGENTS_RANGE } from '../../../../shared/huddle/hats'
+import { BUDGET_CHOICES, HATCH_LIMIT_CHOICES, PARALLEL_AGENTS_RANGE, UNLIMITED_BUDGET } from '../../../../shared/huddle/hats'
 import { settings, updateSettings } from '@/state'
 import { cn } from '@/lib/utils'
 import { tokens } from '../../components/settings/advanced'
@@ -18,13 +18,13 @@ export function HuddleLimits() {
 
 function HuddleBudget() {
   const budget = settings.value!.huddleBudget
-  const choices = [...new Set([...BUDGET_CHOICES, budget])].sort((a, b) => a - b)
+  const choices = [...new Set([...BUDGET_CHOICES, ...(budget === UNLIMITED_BUDGET ? [] : [budget])])].sort((a, b) => a - b)
   return (
     <div class="rounded-xl border bg-card p-4">
       <div class="flex items-start gap-4">
         <div class="min-w-0 flex-1">
           <h4 class="text-[13px] font-medium">Token budget per huddle</h4>
-          <p class="mt-0.5 text-xs leading-relaxed text-muted-foreground">A huddle pauses and asks before it passes this many tokens, counting every member. Applies to huddles you start from now on.</p>
+          <p class="mt-0.5 text-xs leading-relaxed text-muted-foreground">A huddle pauses and asks before it passes this many tokens, counting every member. Unlimited never pauses it, so a huddle can run up a large bill: use it with care. Applies to huddles you start from now on.</p>
         </div>
         <div role="radiogroup" aria-label="Huddle token budget" class="inline-flex shrink-0 rounded-lg bg-muted p-0.5">
           {choices.map((n) => (
@@ -38,6 +38,14 @@ function HuddleBudget() {
               {tokens(n)}
             </button>
           ))}
+          <button
+            role="radio"
+            aria-checked={budget === UNLIMITED_BUDGET}
+            class={cn('h-7 rounded-md px-2.5 text-xs transition-all', budget === UNLIMITED_BUDGET ? 'bg-card font-medium text-foreground shadow-card dark:bg-accent dark:shadow-none' : 'text-muted-foreground hover:text-foreground')}
+            onClick={() => void updateSettings({ huddleBudget: UNLIMITED_BUDGET })}
+          >
+            Unlimited
+          </button>
         </div>
       </div>
     </div>
