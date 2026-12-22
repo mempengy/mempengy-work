@@ -19,6 +19,16 @@ files:
     to: node_modules/@langchain/langgraph-sdk/dist/node_modules
     filter:
       - "**/*"
+  # Shipped by extraResources below instead.
+  - "!node_modules/@betteroffice/fonts-*/**"
+# Better Office's native engines read the font packs from disk in Rust, which cannot see into app.asar. asarUnpack is not enough:
+# the packages are found with require.resolve, which still answers with the app.asar path. Beside the archive, in
+# Resources/node_modules, Node's usual lookup finds them at their real path.
+extraResources:
+  - from: node_modules/@betteroffice
+    to: node_modules/@betteroffice
+    filter:
+      - "fonts-*/**"
 asar: true
 asarUnpack:
   - "node_modules/@vscode/ripgrep-*/**"

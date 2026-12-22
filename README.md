@@ -47,4 +47,4 @@ export APPLE_TEAM_ID=YOURTEAMID
 npm run release
 ```
 
-Native binaries (`@vscode/ripgrep-*`, `@ast-grep/cli-*`, `@napi-rs/canvas-*`, `@betteroffice/pptx-native*`, `@trycua/cua-driver*`) are unpacked via `asarUnpack` in `electron-builder.yml`, and MIT notices for bundled binaries are shipped in `THIRD-PARTY-NOTICES.md`.
+Native binaries (`@vscode/ripgrep-*`, `@ast-grep/cli-*`, `@napi-rs/canvas-*`, `@betteroffice/pptx-native*`, `@trycua/cua-driver*`) are unpacked via `asarUnpack` in `electron-builder.yml`. The Better Office font packs (`@betteroffice/fonts-*`), which native code reads from disk, ship beside the archive in `Resources/node_modules` via `extraResources`. MIT notices for bundled binaries are shipped in `THIRD-PARTY-NOTICES.md`.
