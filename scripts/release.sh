@@ -28,7 +28,9 @@ node -e '
     : `@ast-grep/cli-linux-${process.arch}-gnu`;
   const sg = req.resolve(`${sgPkg}/ast-grep${ext}`);
   if (!existsSync(rg) || !existsSync(sg)) { console.error("Missing bundled binary:", { rg, sg }); process.exit(1); }
-  console.log("==> Bundled binaries verified:\n  rg:      ", rg, "\n  ast-grep:", sg);
+  const cg = req.resolve(`@colbymchenry/codegraph-${process.platform}-${process.arch}/lib/dist/mcp/tools.js`);
+  if (!existsSync(cg)) { console.error("Missing CodeGraph library:", cg); process.exit(1); }
+  console.log("==> Bundled binaries verified:\n  rg:      ", rg, "\n  ast-grep:", sg, "\n  codegraph:", cg);
 '
 
 EXTRA_ARGS="$*"

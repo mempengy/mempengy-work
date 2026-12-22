@@ -121,6 +121,8 @@ export interface PublicSettings {
   huddleHatchLimit: number
   /** Experimental feature switch: huddles are off until the user turns them on. */
   huddleEnabled: boolean
+  /** Experimental feature switch: the CodeGraph tool is off until the user turns it on. */
+  codegraphEnabled: boolean
   search: SearchSettings
   /** Standing instructions that apply to every chat. */
   instructions: string
@@ -236,7 +238,7 @@ export const DEFAULT_PERSONA = 'Pengy'
 export const PROFILE_LIMITS = { name: 40, tone: 500 } as const
 
 /** The renderer may change the active model and modes; model lists come from the providers and are never edited here. */
-export type SettingsPatch = Partial<Pick<PublicSettings, 'activeModel' | 'permissionMode' | 'sandbox' | 'computerUse' | 'huddleBudget' | 'huddleEnabled' | 'maxParallelAgents' | 'huddleHatch' | 'huddleHatchLimit'>> & { helperModels?: Partial<HelperModels> }
+export type SettingsPatch = Partial<Pick<PublicSettings, 'activeModel' | 'permissionMode' | 'sandbox' | 'computerUse' | 'huddleBudget' | 'huddleEnabled' | 'codegraphEnabled' | 'maxParallelAgents' | 'huddleHatch' | 'huddleHatchLimit'>> & { helperModels?: Partial<HelperModels> }
 
 /** The single source of truth for request/response IPC. Main implements it; preload and renderer call it. */
 export interface IpcInvoke {

@@ -9,6 +9,10 @@ files:
   - resources/**
   - THIRD-PARTY-NOTICES.md
   - package.json
+  # CodeGraph runs in the app's own Node; its platform package also carries a 117 MB Node binary and a CLI launcher this app never starts.
+  - "!node_modules/@colbymchenry/codegraph-*/node"
+  - "!node_modules/@colbymchenry/codegraph-*/node.exe"
+  - "!node_modules/@colbymchenry/codegraph-*/bin/**"
   # @langchain/langgraph-sdk bundles p-retry/p-queue/etc. under dist/node_modules/.pnpm,
   # which electron-builder's NodeModuleCopyHelper skips unconditionally ("node_modules").
   - from: node_modules/@langchain/langgraph-sdk/dist/node_modules
@@ -19,6 +23,7 @@ asar: true
 asarUnpack:
   - "node_modules/@vscode/ripgrep-*/**"
   - "node_modules/@ast-grep/cli-*/**"
+  - "node_modules/@colbymchenry/codegraph-*/**"
   - "node_modules/@napi-rs/canvas-*/**"
   - "node_modules/@betteroffice/pptx-native*/**"
   - "node_modules/@trycua/cua-driver*/**"

@@ -55,6 +55,8 @@ import { searchTools } from './agent/search-tools'
 import { lspTools } from './agent/lsp-tools'
 import { instructionTools } from './agent/instruction-tools'
 import { LspService } from './lsp/service'
+import { CodeGraphService } from './codegraph/service'
+import { codegraphTools } from './agent/codegraph-tools'
 import { SearchService } from './search'
 import { JobManager } from './jobs'
 import { migrateLegacyWorkspaces, ProjectStore } from './projects'
@@ -66,6 +68,7 @@ import { SessionStore } from './sessions'
 let jobs: JobManager | undefined
 let sandboxMgr: SandboxManager | undefined
 let lspSvc: LspService | undefined
+let codegraphSvc: CodeGraphService | undefined
 let providerAuthMgr: ProviderAuthManager | undefined
 let threads: ThreadStore | undefined
 let mcpManager: McpManager | undefined
@@ -168,6 +171,7 @@ export async function boot(): Promise<void> {
   const searchService = new SearchService()
   // Language servers run in the same sandbox as shell commands, with no network.
   const lspService = (lspSvc = new LspService({ spawn: (cwd, command) => sandbox.spawn({ command, cwd, env: scrubbedEnv(), interactive: true }, cwd, { ...settings.sandbox, network: false }) }))
+  const codegraph = (codegraphSvc = new CodeGraphService())
   const officeLive = new OfficeLive((r) => {
     const wc = mainWindow()?.webContents
     if (!wc || wc.isDestroyed()) return false
@@ -207,7 +211,7 @@ export async function boot(): Promise<void> {
     callRefused: (id) => huddleService?.overBudget(id) ?? false,
     resolveModel: (id, variant) => providers.resolveModel(id, variant) as any,
     helperModels: () => settings.public().helperModels,
-    tools: () => [...(settings.computerUse ? computer : []), ...shellTools({ sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox, rootOf: rootOfThread }), ...browserTools(getBrowser), ...artifactTools(artifacts, comments, (id) => threads?.resourceThreadId(id) ?? id, actorOf, { store: claims, huddleOn: (id) => !!huddles.active(id), changed: (id) => { const h = huddles.active(id); if (h) huddleService?.publish(h.id) } }), ...officeTools(artifacts, (id) => threads?.resourceThreadId(id) ?? id, officeLive, actorOf), ...(huddleService && settings.huddleEnabled ? huddleTools(huddleService, { hatch: settings.huddleHatch }) : []), ...askTools(), ...showTools(shown), ...toolGroupTools(), ...webTools(undefined, undefined, () => ({ provider: settings.searchProvider, apiKey: settings.getSearchKey(settings.searchProvider), searxngUrl: settings.searxngUrl })), ...documentTools(), ...searchTools(searchService), ...lspTools(lspService, searchService), ...instructionTools(), ...editTools(), ...gitTools(), ...gitWriteTools(), ...workerTools({ workers, rootOf: rootOfThread, stop: (id) => runs.stop(id), startChat: (parent, name, wt, task) => startWorker(parent, name, wt, task) }), ...planTools({ isPlanning: (id) => !!threads?.get(id)?.plan, setPlanning: (id, on) => threads?.setPlan(id, on) }), ...checkTools({ sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox, rootOf: rootOfThread }), ...memoryTools(memory), ...jobTools(jobMgr, rootOfThread, { getSandboxSettings: () => settings.sandbox })],
+    tools: () => [...(settings.computerUse ? computer : []), ...shellTools({ sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox, rootOf: rootOfThread }), ...browserTools(getBrowser), ...artifactTools(artifacts, comments, (id) => threads?.resourceThreadId(id) ?? id, actorOf, { store: claims, huddleOn: (id) => !!huddles.active(id), changed: (id) => { const h = huddles.active(id); if (h) huddleService?.publish(h.id) } }), ...officeTools(artifacts, (id) => threads?.resourceThreadId(id) ?? id, officeLive, actorOf), ...(huddleService && settings.huddleEnabled ? huddleTools(huddleService, { hatch: settings.huddleHatch }) : []), ...askTools(), ...showTools(shown), ...toolGroupTools(), ...webTools(undefined, undefined, () => ({ provider: settings.searchProvider, apiKey: settings.getSearchKey(settings.searchProvider), searxngUrl: settings.searxngUrl })), ...documentTools(), ...searchTools(searchService), ...lspTools(lspService, searchService), ...(settings.codegraphEnabled ? codegraphTools(codegraph) : []), ...instructionTools(), ...editTools(), ...gitTools(), ...gitWriteTools(), ...workerTools({ workers, rootOf: rootOfThread, stop: (id) => runs.stop(id), startChat: (parent, name, wt, task) => startWorker(parent, name, wt, task) }), ...planTools({ isPlanning: (id) => !!threads?.get(id)?.plan, setPlanning: (id, on) => threads?.setPlan(id, on) }), ...checkTools({ sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox, rootOf: rootOfThread }), ...memoryTools(memory), ...jobTools(jobMgr, rootOfThread, { getSandboxSettings: () => settings.sandbox })],
     checkpointer: new SqliteSaver(threads.db),
     spillDir: join(dir, 'spill'),
     contextOverrides: () => settings.contextLimits,
@@ -279,6 +283,7 @@ app.on('before-quit', () => {
   globalShortcut.unregisterAll()
   jobs?.killAll()
   lspSvc?.dispose()
+  codegraphSvc?.dispose()
   void sandboxMgr?.dispose()
   threads?.close()
   void mcpManager?.close()

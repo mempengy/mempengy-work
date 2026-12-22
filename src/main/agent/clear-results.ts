@@ -51,6 +51,7 @@ function callDetail(name: string, args: Record<string, unknown> | undefined): st
   }
   if (name === 'find_files' || name === 'glob') return clip(str('glob') ?? str('pattern') ?? str('path') ?? '', 60) || undefined
   if (name === 'bash' || name === 'bash_start') return str('command') ? clip(str('command')!, 60) : undefined
+  if (name === 'codegraph_explore') return clip(str('query') ?? '', 60) || undefined
   if (name === 'symbols' || name === 'definition' || name === 'references') return clip(str('symbol') ?? str('query') ?? str('path') ?? '', 60) || undefined
   return clip(str('file_path') ?? str('path') ?? str('url') ?? str('rev') ?? str('base') ?? '', 60) || undefined
 }

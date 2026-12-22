@@ -2,7 +2,7 @@ import { createMiddleware, ToolMessage } from 'langchain'
 import { textOf } from './messages'
 
 /** Tools that look at things without changing them. */
-const LOOKUPS = new Set(['read_file', 'ls', 'search', 'ast_search', 'find_files', 'symbols', 'definition', 'references', 'git_status', 'git_diff', 'git_log', 'git_show', 'git_blame', 'grep', 'glob'])
+const LOOKUPS = new Set(['read_file', 'ls', 'search', 'ast_search', 'find_files', 'codegraph_explore', 'symbols', 'definition', 'references', 'git_status', 'git_diff', 'git_log', 'git_show', 'git_blame', 'grep', 'glob'])
 const EDITS = new Set(['write_file', 'edit_file', 'multi_edit'])
 /** A shell command that runs the project's tests or build: the usual last step before saying the work is done. */
 const VERIFYING = /\b(test|tests|check|verify|build|compile|package|lint)\b/

@@ -87,6 +87,8 @@ interface Stored {
   maxParallelAgents: number
   /** Experimental: whether huddles are available at all. */
   huddleEnabled: boolean
+  /** Experimental: whether agents get the CodeGraph code-graph tool (and the project is indexed into .codegraph/). */
+  codegraphEnabled: boolean
   /** Whether the facilitator may hatch experts of its own, kept in the chat. */
   huddleHatch: boolean
   huddleHatchLimit: number
@@ -113,6 +115,7 @@ const DEFAULTS: Stored = {
   huddleBudget: DEFAULT_BUDGET_TOKENS,
   maxParallelAgents: DEFAULT_PARALLEL_AGENTS,
   huddleEnabled: false,
+  codegraphEnabled: false,
   huddleHatch: true,
   huddleHatchLimit: DEFAULT_HATCH_LIMIT,
   onboarded: false
@@ -265,6 +268,9 @@ export class Settings {
   }
   get huddleEnabled(): boolean {
     return this.data.huddleEnabled === true
+  }
+  get codegraphEnabled(): boolean {
+    return this.data.codegraphEnabled === true
   }
   get huddleHatch(): boolean {
     return this.data.huddleHatch !== false
@@ -494,6 +500,7 @@ export class Settings {
     if (typeof patch.huddleBudget === 'number' && Number.isFinite(patch.huddleBudget) && (patch.huddleBudget >= 100_000 || patch.huddleBudget === UNLIMITED_BUDGET)) this.data.huddleBudget = Math.round(patch.huddleBudget)
     if (typeof patch.maxParallelAgents === 'number' && Number.isInteger(patch.maxParallelAgents) && patch.maxParallelAgents >= PARALLEL_AGENTS_RANGE.min && patch.maxParallelAgents <= PARALLEL_AGENTS_RANGE.max) this.data.maxParallelAgents = patch.maxParallelAgents
     if (typeof patch.huddleEnabled === 'boolean') this.data.huddleEnabled = patch.huddleEnabled
+    if (typeof patch.codegraphEnabled === 'boolean') this.data.codegraphEnabled = patch.codegraphEnabled
     const hatch = typeof patch.huddleHatch === 'boolean' && patch.huddleHatch !== this.huddleHatch
     if (typeof patch.huddleHatch === 'boolean') this.data.huddleHatch = patch.huddleHatch
     if (typeof patch.huddleHatchLimit === 'number' && Number.isInteger(patch.huddleHatchLimit) && patch.huddleHatchLimit >= 1 && patch.huddleHatchLimit <= 100) this.data.huddleHatchLimit = patch.huddleHatchLimit

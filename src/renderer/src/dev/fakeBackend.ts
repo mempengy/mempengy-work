@@ -41,6 +41,7 @@ const fakeSettings: PublicSettings = {
   huddleHatch: true,
   huddleHatchLimit: 12,
   huddleEnabled: true,
+  codegraphEnabled: false,
   search: { provider: 'duckduckgo', searxngUrl: '', keys: { duckduckgo: false, brave: false, tavily: false, exa: false, searxng: false } },
   instructions: '',
   profile: { personaName: 'Pengy', tone: '', userName: '' },
