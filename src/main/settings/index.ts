@@ -1,0 +1,326 @@
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import type {
+  CustomProvider,
+  HelperRole,
+  ModelEntry,
+  Profile,
+  ProviderId,
+  ProviderMeta,
+  PublicSettings,
+  SearchProviderId,
+  SettingsPatch
+} from '../../shared/ipc';
+import { findModel } from '../../shared/model-ref';
+import { seesImages } from '../../shared/vision';
+import { Changed } from '../changes';
+import { writeAtomic } from '../json-file';
+import { Preferences } from './preferences';
+import { ProviderCatalog } from './provider-catalog';
+import { publicSettings } from './public';
+import { searchSecret, SecretStore, type Cipher, type ProviderCredential } from './secrets';
+import { readStored, type Stored } from './stored';
+
+export type { Cipher, ProviderCredential } from './secrets';
+
+/**
+ * The app's settings, over three parts that each know their own rules: the secrets, the provider catalog and the preferences. This
+ * class saves what a part changed, says when the agent's models or tools are different, and answers with what the window is shown.
+ */
+export class Settings {
+  /** Credentials, providers and model lists: what the agent's models are made from. */
+  readonly changed = new Changed();
+
+  private file: string;
+  private stored: Stored;
+  private secrets: SecretStore;
+  private catalog: ProviderCatalog;
+  private preferences: Preferences;
+
+  constructor(
+    dir: string,
+    cipher: Cipher,
+    private sandboxInfo: () => { available: boolean; label: string | null } = () => ({ available: false, label: null }),
+    providersMeta: () => ProviderMeta[] = () => []
+  ) {
+    mkdirSync(dir, { recursive: true });
+    this.file = join(dir, 'settings.json');
+    this.stored = readStored(this.file);
+    this.secrets = new SecretStore(join(dir, 'secrets.json'), cipher);
+    this.catalog = new ProviderCatalog(this.stored, this.secrets, providersMeta);
+    this.preferences = new Preferences(this.stored);
+    this.catalog.normalize();
+  }
+
+  public(): PublicSettings {
+    return publicSettings({ stored: this.stored, secrets: this.secrets, catalog: this.catalog, sandbox: this.sandboxInfo() });
+  }
+
+  private save(): PublicSettings {
+    writeAtomic(this.file, JSON.stringify(this.stored, null, 2));
+
+    return this.public();
+  }
+
+  private saveAndAnnounce(): PublicSettings {
+    this.save();
+    this.changed.emit();
+
+    return this.public();
+  }
+
+  // ---- Keys and sign-ins ----
+
+  /** Main-process only. The decoded credential (API key or OAuth token bundle). Never forwarded to the renderer. */
+  getCredential(provider: string): ProviderCredential | undefined {
+    return this.secrets.credential(provider);
+  }
+
+  setCredential(provider: ProviderId, credential: ProviderCredential) {
+    this.secrets.setCredential(provider, credential);
+    this.changed.emit();
+
+    return this.public();
+  }
+
+  /** Main-process only. The bearer/API token for a provider, whether it came from an API key or OAuth. */
+  getKey(provider: string): string | undefined {
+    const credential = this.secrets.credential(provider);
+
+    return credential?.kind === 'oauth' ? credential.accessToken : credential?.apiKey;
+  }
+
+  setKey(provider: ProviderId, key: string) {
+    return this.setCredential(provider, { kind: 'apiKey', apiKey: key });
+  }
+
+  clearKey(provider: ProviderId) {
+    this.secrets.remove(provider);
+    this.catalog.normalize(); // its models go with it
+
+    return this.saveAndAnnounce();
+  }
+
+  /** Flags (or clears) `needsReauth` on an existing OAuth credential without dropping metadata. */
+  setNeedsReauth(provider: ProviderId, needsReauth: boolean) {
+    const credential = this.secrets.credential(provider);
+    if (credential?.kind !== 'oauth' || !!credential.needsReauth === needsReauth) {
+      return this.public();
+    }
+
+    return this.setCredential(provider, { ...credential, needsReauth });
+  }
+
+  /** Main-process only. Never forwarded to the renderer. */
+  getSearchKey(provider: SearchProviderId): string | undefined {
+    return this.secrets.key(searchSecret(provider));
+  }
+
+  setSearchKey(provider: SearchProviderId, key: string) {
+    this.secrets.setKey(searchSecret(provider), key);
+
+    return this.public();
+  }
+
+  clearSearchKey(provider: SearchProviderId) {
+    this.secrets.remove(searchSecret(provider));
+
+    return this.public();
+  }
+
+  // ---- Providers and models ----
+
+  get ollamaUrl() {
+    return this.stored.ollamaUrl;
+  }
+
+  get activeModel() {
+    return this.stored.activeModel;
+  }
+
+  get contextLimits() {
+    return this.stored.contextLimits;
+  }
+
+  get customProviders(): CustomProvider[] {
+    return this.stored.customProviders;
+  }
+
+  customProvider(id: string): CustomProvider | undefined {
+    return this.catalog.customProvider(id);
+  }
+
+  connectedProviders(): string[] {
+    return this.catalog.connected();
+  }
+
+  /** The model for one kind of helper work, or "" when the chat's own model should do it. */
+  helperFor(role: HelperRole): string {
+    return this.stored.helperModels[role];
+  }
+
+  /** The model's chosen variant (reasoning effort etc.); "" when the provider default applies. */
+  variantOf(model: string): string {
+    return this.stored.activeVariants[model] ?? '';
+  }
+
+  /** Whether "provider:model" can be shown pictures. */
+  seesImages(model: string): boolean {
+    return seesImages(model, findModel(this.stored.models, model)?.vision);
+  }
+
+  setProviderModels(provider: string, entries: Omit<ModelEntry, 'provider'>[]) {
+    this.catalog.setModels(provider, entries);
+
+    return this.saveAndAnnounce();
+  }
+
+  setOllamaUrl(url: string) {
+    this.catalog.setOllamaUrl(url);
+    this.saveAndAnnounce();
+  }
+
+  /** Adds a user provider and stores its key. Throws with a plain message, and saves nothing, when either is invalid. */
+  addCustomProvider(name: string, baseUrl: string, key: string): CustomProvider {
+    const provider = this.catalog.newCustomProvider(name, baseUrl);
+    this.secrets.setKey(provider.id, key);
+    this.catalog.addCustomProvider(provider);
+    this.saveAndAnnounce();
+
+    return provider;
+  }
+
+  /** Removes a user provider: the entry, its key and its models. */
+  removeCustomProvider(id: string) {
+    this.secrets.remove(id);
+    this.catalog.removeCustomProvider(id);
+
+    return this.saveAndAnnounce();
+  }
+
+  setContextLimit(model: string, tokens: number) {
+    this.catalog.setContextLimit(model, tokens);
+
+    return this.save();
+  }
+
+  setVariant(model: string, variant: string) {
+    this.catalog.setVariant(model, variant);
+
+    return this.save();
+  }
+
+  selectModelVariant(model: string, variant: string) {
+    this.catalog.selectModelVariant(model, variant);
+
+    return this.save();
+  }
+
+  // ---- Preferences ----
+
+  get permissionMode() {
+    return this.stored.permissionMode;
+  }
+
+  get sandbox() {
+    return this.stored.sandbox;
+  }
+
+  get searchProvider() {
+    return this.stored.searchProvider;
+  }
+
+  get searxngUrl() {
+    return this.stored.searxngUrl;
+  }
+
+  get instructions() {
+    return this.stored.instructions;
+  }
+
+  get profile(): Profile {
+    return this.stored.profile;
+  }
+
+  get disabledSkills() {
+    return this.stored.disabledSkills;
+  }
+
+  get workspace() {
+    return this.stored.workspace;
+  }
+
+  get computerUse() {
+    return this.preferences.computerUse;
+  }
+
+  get huddleBudget() {
+    return this.preferences.huddleBudget;
+  }
+
+  get maxParallelAgents() {
+    return this.preferences.maxParallelAgents;
+  }
+
+  get huddleEnabled() {
+    return this.preferences.huddleEnabled;
+  }
+
+  get huddleHatch() {
+    return this.preferences.huddleHatch;
+  }
+
+  get huddleHatchLimit() {
+    return this.preferences.huddleHatchLimit;
+  }
+
+  update(patch: SettingsPatch) {
+    this.catalog.update(patch);
+    const hasOtherTools = this.preferences.update(patch);
+
+    // Agents that are already built have the old tools, so they are dropped.
+    return hasOtherTools ? this.saveAndAnnounce() : this.save();
+  }
+
+  setInstructions(text: string) {
+    this.preferences.setInstructions(text);
+
+    return this.save();
+  }
+
+  setProfile(patch: Partial<Profile>) {
+    this.preferences.setProfile(patch);
+
+    return this.save();
+  }
+
+  finishOnboarding() {
+    this.preferences.setOnboarded(true);
+
+    return this.save();
+  }
+
+  /** Shows the welcome dialog again. Nothing else is reset. */
+  restartOnboarding() {
+    this.preferences.setOnboarded(false);
+
+    return this.save();
+  }
+
+  setDisabledSkills(ids: string[]) {
+    this.preferences.setDisabledSkills(ids);
+    this.save();
+  }
+
+  setSearch(patch: { provider?: SearchProviderId; searxngUrl?: string }) {
+    this.preferences.setSearch(patch);
+
+    return this.save();
+  }
+
+  setWorkspace(path: string | null) {
+    this.preferences.setWorkspace(path);
+
+    return this.save();
+  }
+}

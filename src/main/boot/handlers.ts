@@ -14,6 +14,7 @@ import type { Models } from './models';
 import type { Runs } from './runs';
 import type { Services } from './services';
 import type { Stores } from './stores';
+import { workerThreadHooks } from './workers';
 
 export interface HandlerParts {
   paths: AppPaths;
@@ -28,7 +29,7 @@ export interface HandlerParts {
 
 function createThreadService({ models, stores, services, agent: { agent, features }, sessions, runs }: HandlerParts) {
   const { threads, transcripts } = models;
-  const { workers, shown } = stores;
+  const { shown } = stores;
 
   return new ThreadService({
     threads,
@@ -49,16 +50,7 @@ function createThreadService({ models, stores, services, agent: { agent, feature
         (id) => transcripts.mentions(id)
       ),
     hooks: [
-      {
-        ownedChats: (id) => workers.list(id).map((worker) => worker.threadId),
-        // A worker's worktree is outside the database, so it is removed with its chat.
-        onDelete: async (id) => {
-          const worker = workers.get(id);
-          if (worker && worker.status !== 'merged' && worker.status !== 'discarded') {
-            await workers.remove(stores.rootOfThread(worker.parentThreadId) ?? '', worker, 'discarded');
-          }
-        }
-      },
+      workerThreadHooks(stores),
       stores.huddle.threadHooks,
       { onDeleted: features.threadDeleted, onFork: ({ from, to }) => features.threadForked(from, to) }
     ]
