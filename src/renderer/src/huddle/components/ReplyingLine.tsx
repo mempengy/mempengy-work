@@ -15,12 +15,12 @@ export function ReplyingLine() {
 
   return (
     <div
-      class={`grid transition-[grid-template-rows,opacity] duration-200 ease-[var(--ease)] ${names.length ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}
+      class={`mx-auto grid w-full max-w-3xl transition-[grid-template-rows,opacity] duration-200 ease-[var(--ease)] ${names.length ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}
       aria-live="polite"
     >
       <div class="overflow-hidden">
         {shown.length > 0 && (
-          <div class="flex h-7 items-center gap-2 px-2 text-[13px] text-muted-foreground">
+          <div class="mb-1.5 flex h-7 items-center gap-2 px-2 text-[13px] text-muted-foreground">
             <span class="flex shrink-0 items-center">
               {shown.slice(0, 3).map((name, i) => {
                 const hat = hatList.value.find((candidate) => candidate.name === name);
