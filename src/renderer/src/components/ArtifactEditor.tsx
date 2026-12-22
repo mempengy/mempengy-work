@@ -10,13 +10,14 @@ import { fillSection, pendingCount } from '../../../shared/outline'
 import { Sparkles } from 'lucide-preact'
 import { MARK_MS } from './office/types'
 import { cn } from '@/lib/utils'
+import { ipcErrorMessage } from '@/lib/errors'
 import { ArtifactMeta } from './ArtifactMeta'
 import { DocFormatBar, FileToolbar } from './DocFormatBar'
 import { DocOutline, type Heading } from './DocOutline'
 import { DocSideMenu } from './DocSideMenu'
 import { ArtifactMentions } from './doc-artifact-links'
 import { CommentsLayer, CommentsPanel, currentDoc, loadComments } from './doc-comments'
-import { artifactTick, currentArtifactFlush, flushArtifact, historyOpen, outlineHidden, outlineListed, outlineOpen, outlineRail, setArtifactFlush } from './editor-state'
+import { artifactTick, flushEditors, historyOpen, onFlushEditors, outlineHidden, outlineListed, outlineOpen, outlineRail } from './editor-state'
 import type { Artifact, ArtifactVersion } from '../../../shared/ipc'
 import { api } from '@/api'
 import { useAnimatedPresence } from './ui/motion'
@@ -61,6 +62,8 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
   const sync = useRef<Synced>(synced())
   const shownFor = useRef('')
   const timer = useRef<number | undefined>(undefined)
+  const [saveError, setSaveError] = useState('')
+  const failed = useRef(false) // the last save did not reach the store: the next flush tries again
   const scroller = useRef<HTMLDivElement>(null)
   const wrap = useRef<HTMLDivElement>(null)
   const body = useRef<HTMLDivElement>(null)
@@ -209,6 +212,8 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
     if (shownFor.current !== key) {
       shownFor.current = key
       sync.current = synced()
+      failed.current = false
+      setSaveError('')
       streaming.current = false
       fresh.current.clear()
     }
@@ -237,12 +242,22 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
         s.text = from // try again with the next save
         throw e
       })
-      markSeen(await api.artifacts.list(id)) // the title may have followed the first heading
+      if (sync.current === s) {
+        failed.current = false
+        setSaveError('')
+      }
+      const list = await api.artifacts.list(id)
+      if (activeId.value === id) markSeen(list) // the title may have followed the first heading
       if (!a) return
       // The agent wrote while the user was typing: bring its changes, now merged with the user's, into the editor.
       if (a.version === s.version) s.stored = a.markdown
       else if (sync.current === s) await show(a)
-    }).catch((e) => console.error('Could not save the document', e))
+    }).catch((e) => {
+      console.error('Could not save the document', e)
+      if (sync.current !== s) return // another document is open by now
+      failed.current = s.text !== ''
+      setSaveError(ipcErrorMessage(e))
+    })
     return s.saving
   }
   const onChange = () => {
@@ -251,13 +266,11 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
   }
   // Typing not yet saved is written before the agent can read or change the document, and when leaving the document or task.
   useEffect(() => {
-    setArtifactFlush(async () => {
-      await (timer.current !== undefined ? save() : sync.current.saving)
-    })
+    const flush = () => (timer.current !== undefined || failed.current ? save() : sync.current.saving)
+    const off = onFlushEditors(flush)
     return () => {
-      const f = currentArtifactFlush()
-      setArtifactFlush(null)
-      void f?.()
+      off()
+      void flush()
     }
   }, [id, docId, has])
   useEffect(() => {
@@ -318,6 +331,7 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
           <div class="text-xs text-muted-foreground">{copy.common.closeTab}</div>
         </div>
       )}
+      {saveError && <div class="absolute inset-x-0 top-0 z-10 border-b bg-destructive/10 px-3 py-1.5 text-xs text-destructive backdrop-blur">{copy.editor.save.failed(saveError)}</div>}
       {has && pending > 0 && (
         <div class="enter-soft absolute left-1/2 top-2 z-10 flex -translate-x-1/2 items-center gap-1.5 rounded-full border bg-popover/95 px-3 py-1 text-[11px] font-medium text-muted-foreground shadow-popover backdrop-blur">
           {writing && <span class="size-1.5 animate-pulse rounded-full bg-primary" />}
@@ -414,7 +428,7 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
                 class="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-accent"
                 onClick={async () => {
                   if (!id) return
-                  await flushArtifact() // so it is in the history too
+                  await flushEditors() // so it is in the history too
                   const a = await api.artifacts.restore(id, docId, v.id)
                   historyOpen.value = false
                   sync.current.text = ''

@@ -4,7 +4,7 @@ import type { AskAnswer, Decision } from '../../shared/events'
 import { foldItem, type ChatDelta } from '../../shared/session'
 import { activeId, materializeDraftThread, notice, refreshThreads, selectThread } from './state'
 import { releasePending } from './attachments'
-import { artifactTick, flushArtifact, flushOffice } from './components/editor-state'
+import { artifactTick, flushEditors } from './components/editor-state'
 import { huddle, replying } from './huddle/state'
 import { loadHuddle, loadMemberNames } from './huddle/api'
 import { onBrowserEvent } from './browser'
@@ -130,11 +130,14 @@ export function queueMessage(text: string, attachments: Attachment[] = []): bool
   const id = activeId.value
   if (!id || (!text.trim() && !attachments.length)) return true
   if (queueOf(id).items.length >= MAX_QUEUED) return false
-  void api.queue.add(id, text.trim(), attachments)
+  void queueMessageTo(id, text, attachments)
   return true
 }
 /** Queue a message for any chat. False when the queue is full. */
-export const queueMessageTo = (id: string, text: string, attachments: Attachment[] = []) => api.queue.add(id, text.trim(), attachments)
+export async function queueMessageTo(id: string, text: string, attachments: Attachment[] = []) {
+  await flushEditors() // the run reads it at its next step
+  return api.queue.add(id, text.trim(), attachments)
+}
 export const sendNow = (qid: string) => activeId.value && api.queue.sendNow(activeId.value, qid)
 export const unqueue = (qid: string) => activeId.value && api.queue.remove(activeId.value, qid)
 export const clearQueued = () => activeId.value && api.queue.clear(activeId.value)
@@ -174,7 +177,7 @@ export async function sendThreadMessage(id: string, text: string, attachments: A
 
 async function sendTo(id: string, text: string, attachments: Attachment[] = []) {
   if (!text.trim() && !attachments.length) return
-  await Promise.all([flushArtifact(), flushOffice()]) // the agent must see what the user just typed
+  await flushEditors() // the agent must see what the user just typed
   await api.agent.send(id, text.trim(), attachments) // the chat shows the message once the main process confirms it
   void refreshThreads() // first message renames the thread
 }
@@ -210,7 +213,7 @@ export async function decideThread(threadId: string, decisions: Decision[]) {
 export async function createSideChat(parentId: string, source: import('../../shared/ipc').SideChatSource, userIndex?: number) {
   try {
     if (['running', 'approval'].includes(stateOf(parentId).status)) throw new Error(copy.app.sideChatWait)
-    await Promise.all([flushArtifact(), flushOffice()])
+    await flushEditors()
     const child = await api.threads.createSideChat(parentId, userIndex, source)
     await refreshThreads()
     await ensureLoaded(child.id)

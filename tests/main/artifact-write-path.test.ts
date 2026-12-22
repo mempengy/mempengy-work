@@ -57,3 +57,12 @@ test('the version row made by a write has the actor of the text it replaced', ()
   store.write('t1', doc.id, undefined, '# Plan\n', undefined, { actor: 'persona' })
   assert.equal(store.versions('t1', doc.id)[0].actor, 'member:m1')
 })
+
+test("the user's save of a flow based on an older text is not written, and returns what is stored", () => {
+  const store = setup()
+  const flow = store.create('t1', 'Flow', '{"nodes":[]}', 'flow')
+  store.write('t1', flow.id, undefined, '{"nodes":[1]}', 'flow')
+  assert.equal(store.save('t1', flow.id, '{"nodes":[2]}', '{"nodes":[]}')!.markdown, '{"nodes":[1]}')
+  assert.equal(store.get('t1', flow.id)!.markdown, '{"nodes":[1]}')
+  assert.equal(store.save('t1', flow.id, '{"nodes":[2]}', '{"nodes":[1]}')!.markdown, '{"nodes":[2]}')
+})

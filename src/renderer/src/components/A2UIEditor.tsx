@@ -3,10 +3,11 @@ import { ArtifactMeta } from './ArtifactMeta'
 import { useEffect, useState } from 'preact/hooks'
 import { Code2, Eye } from 'lucide-preact'
 import { activeId } from '@/state'
-import { markSeen } from '@/docs'
-import { artifactTick } from './editor-state'
+import { useArtifactSession } from './use-artifact-session'
+import { flushEditors } from './editor-state'
+import { SaveNotice } from './SaveNotice'
 import { A2UISurfaceView } from './A2UISurfaceView'
-import type { Artifact, ArtifactVersion } from '../../../shared/ipc'
+import type { ArtifactVersion } from '../../../shared/ipc'
 import { cn } from '@/lib/utils'
 import { api } from '@/api'
 import { copy } from '../../../themes/active'
@@ -17,6 +18,7 @@ export const a2uiHistoryOpen = signal(false)
 export async function downloadA2UI(docId: number) {
   const id = activeId.value
   if (!id) return
+  await flushEditors()
   const a = await api.artifacts.get(id, docId)
   if (!a) return
   const url = URL.createObjectURL(new Blob([a.markdown], { type: 'application/json' }))
@@ -30,24 +32,11 @@ export async function downloadA2UI(docId: number) {
 /** Standalone editor/viewer for `kind: 'a2ui'` artifacts. */
 export function A2UIEditor({ docId }: { docId: number }) {
   const tid = activeId.value
-  const tick = artifactTick.value
   const showHistory = a2uiHistoryOpen.value
-  const [artifact, setArtifact] = useState<Artifact | null>(null)
+  const session = useArtifactSession(tid, docId)
+  const { artifact = null, draft = '', saving = false } = session?.state.value ?? {}
   const [mode, setMode] = useState<'preview' | 'json'>('preview')
-  const [draft, setDraft] = useState('')
   const [versions, setVersions] = useState<ArtifactVersion[]>([])
-  const [saving, setSaving] = useState(false)
-
-  useEffect(() => {
-    if (!tid) return
-    let dead = false
-    void api.artifacts.get(tid, docId).then((a) => {
-      if (dead || !a) return
-      setArtifact(a)
-      setDraft(a.markdown)
-    })
-    return () => void (dead = true)
-  }, [tid, docId, tick])
 
   useEffect(() => {
     if (!tid || !showHistory) return
@@ -56,29 +45,8 @@ export function A2UIEditor({ docId }: { docId: number }) {
     return () => void (dead = true)
   }, [tid, docId, showHistory, artifact?.version])
 
-  useEffect(() => {
-    if (!tid || !artifact || mode !== 'json' || draft === artifact.markdown) return
-    const timer = setTimeout(() => {
-      setSaving(true)
-      void api.artifacts.save(tid, artifact.id, draft)
-        .then(async () => {
-          const saved = await api.artifacts.get(tid, artifact.id)
-          if (saved) setArtifact(saved)
-          markSeen(await api.artifacts.list(tid))
-        })
-        .finally(() => setSaving(false))
-    }, 600)
-    return () => clearTimeout(timer)
-  }, [draft, mode, tid, artifact])
-
   const restore = async (versionId: number) => {
-    if (!tid || !artifact) return
-    const next = await api.artifacts.restore(tid, artifact.id, versionId)
-    if (next) {
-      setArtifact(next)
-      setDraft(next.markdown)
-      markSeen(await api.artifacts.list(tid))
-    }
+    await session?.restore(versionId)
     a2uiHistoryOpen.value = false
   }
 
@@ -104,18 +72,19 @@ export function A2UIEditor({ docId }: { docId: number }) {
         </div>
       </div>
 
+      <SaveNotice session={session} />
       <div class="scroll-y min-h-0 flex-1">
         {!artifact && <div class="py-10 text-center text-xs text-muted-foreground">{copy.common.loading}</div>}
         {artifact && mode === 'preview' && (
           <div class="mx-auto max-w-4xl p-5">
-            <A2UISurfaceView code={artifact.markdown} className="overflow-auto" />
+            <A2UISurfaceView code={draft} className="overflow-auto" />
           </div>
         )}
         {artifact && mode === 'json' && (
           <textarea
             value={draft}
             spellcheck={false}
-            onInput={(e) => setDraft((e.target as HTMLTextAreaElement).value)}
+            onInput={(e) => session?.edit((e.target as HTMLTextAreaElement).value)}
             class="h-full min-h-[300px] w-full resize-none bg-background p-4 font-mono text-xs outline-none"
           />
         )}

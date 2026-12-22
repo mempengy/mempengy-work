@@ -54,7 +54,6 @@ export default {
     needLabel: 'Enter a node label.',
     deleted: 'This flow was deleted',
     type: 'Type',
-    saveFailed: (error: string | number | null | undefined) => `Save failed: ${error}`,
     addKind: (kind: string | number | null | undefined) => `Add ${kind}`,
     editDetails: 'Edit details (description, type)',
     needNode: 'A flow must contain at least one node.',
@@ -81,6 +80,12 @@ export default {
     numbers: 'Numbered list',
     apply: 'Apply',
     underline: 'Underline'
+  },
+  save: {
+    changed: (name: string | number | null | undefined) => `${name} changed this while you have unsaved edits.`,
+    keepMine: 'Keep mine',
+    takeTheirs: 'Discard my edits',
+    failed: (error: string | number | null | undefined) => `Could not save: ${error}`
   },
   office: {
     file: 'File',

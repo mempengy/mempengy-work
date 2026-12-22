@@ -3,10 +3,11 @@ import { ArtifactMeta } from './ArtifactMeta'
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { Code2, Eye, Maximize2, Monitor, Smartphone, Tablet } from 'lucide-preact'
 import { activeId } from '@/state'
-import { markSeen } from '@/docs'
-import { artifactTick } from './editor-state'
+import { useArtifactSession } from './use-artifact-session'
+import { flushEditors } from './editor-state'
+import { SaveNotice } from './SaveNotice'
 import { buildMockupSrcDoc, HTML_VIEWPORT_WIDTH, type HtmlViewport } from '../../../shared/html'
-import type { Artifact, ArtifactVersion } from '../../../shared/ipc'
+import type { ArtifactVersion } from '../../../shared/ipc'
 import { cn } from '@/lib/utils'
 import { api } from '@/api'
 import { copy } from '../../../themes/active'
@@ -17,6 +18,7 @@ export const htmlHistoryOpen = signal(false)
 export async function downloadHtml(docId: number) {
   const id = activeId.value
   if (!id) return
+  await flushEditors()
   const a = await api.artifacts.get(id, docId)
   if (!a) return
   const url = URL.createObjectURL(new Blob([buildMockupSrcDoc(a.markdown)], { type: 'text/html' }))
@@ -41,25 +43,12 @@ const VIEWPORTS: { id: HtmlViewport; label: string; icon: typeof Monitor }[] = [
  */
 export function HtmlPreview({ docId }: { docId: number }) {
   const tid = activeId.value
-  const tick = artifactTick.value
   const showHistory = htmlHistoryOpen.value
-  const [artifact, setArtifact] = useState<Artifact | null>(null)
+  const session = useArtifactSession(tid, docId)
+  const { artifact = null, draft = '', saving = false } = session?.state.value ?? {}
   const [mode, setMode] = useState<'preview' | 'code'>('preview')
   const [viewport, setViewport] = useState<HtmlViewport>('full')
-  const [draft, setDraft] = useState('')
   const [versions, setVersions] = useState<ArtifactVersion[]>([])
-  const [saving, setSaving] = useState(false)
-
-  useEffect(() => {
-    if (!tid) return
-    let dead = false
-    void api.artifacts.get(tid, docId).then((a) => {
-      if (dead || !a) return
-      setArtifact(a)
-      setDraft(a.markdown)
-    })
-    return () => void (dead = true)
-  }, [tid, docId, tick])
 
   useEffect(() => {
     if (!tid || !showHistory) return
@@ -68,32 +57,11 @@ export function HtmlPreview({ docId }: { docId: number }) {
     return () => void (dead = true)
   }, [tid, docId, showHistory, artifact?.version])
 
-  useEffect(() => {
-    if (!tid || !artifact || mode !== 'code' || draft === artifact.markdown) return
-    const timer = setTimeout(() => {
-      setSaving(true)
-      void api.artifacts.save(tid, artifact.id, draft)
-        .then(async () => {
-          const saved = await api.artifacts.get(tid, artifact.id)
-          if (saved) setArtifact(saved)
-          markSeen(await api.artifacts.list(tid))
-        })
-        .finally(() => setSaving(false))
-    }, 600)
-    return () => clearTimeout(timer)
-  }, [draft, mode, tid, artifact])
-
-  const srcDoc = useMemo(() => (artifact ? buildMockupSrcDoc(artifact.markdown) : ''), [artifact?.markdown])
+  const srcDoc = useMemo(() => buildMockupSrcDoc(draft), [draft])
   const width = HTML_VIEWPORT_WIDTH[viewport]
 
   const restore = async (versionId: number) => {
-    if (!tid || !artifact) return
-    const next = await api.artifacts.restore(tid, artifact.id, versionId)
-    if (next) {
-      setArtifact(next)
-      setDraft(next.markdown)
-      markSeen(await api.artifacts.list(tid))
-    }
+    await session?.restore(versionId)
     htmlHistoryOpen.value = false
   }
 
@@ -140,6 +108,7 @@ export function HtmlPreview({ docId }: { docId: number }) {
         </div>
       </div>
 
+      <SaveNotice session={session} />
       <div class="min-h-0 flex-1 overflow-auto bg-muted/40">
         {!artifact && <div class="py-10 text-center text-xs text-muted-foreground">{copy.common.loading}</div>}
         {artifact && mode === 'preview' && (
@@ -159,7 +128,7 @@ export function HtmlPreview({ docId }: { docId: number }) {
           <textarea
             value={draft}
             spellcheck={false}
-            onInput={(e) => setDraft((e.target as HTMLTextAreaElement).value)}
+            onInput={(e) => session?.edit((e.target as HTMLTextAreaElement).value)}
             class="h-full min-h-[300px] w-full resize-none bg-background p-4 font-mono text-xs outline-none"
           />
         )}

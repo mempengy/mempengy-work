@@ -1,7 +1,7 @@
 import { activeId } from '@/state'
 import { api } from '@/api'
 import { currentDoc } from './doc-comments'
-import { flushArtifact } from './editor-state'
+import { flushEditors } from './editor-state'
 
 const save = (blob: Blob, name: string) => {
   const url = URL.createObjectURL(blob)
@@ -16,7 +16,7 @@ const save = (blob: Blob, name: string) => {
 export async function downloadArtifact() {
   const id = activeId.value
   if (!id) return
-  await flushArtifact()
+  await flushEditors()
   const a = await api.artifacts.get(id, currentDoc.value ?? undefined)
   if (!a) return
   save(new Blob([a.markdown], { type: 'text/markdown' }), `${a.title.replace(/[^\w .-]+/g, '').trim() || 'document'}.md`)
@@ -26,6 +26,7 @@ export async function downloadArtifact() {
 export async function downloadFlow(docId: number) {
   const id = activeId.value
   if (!id) return
+  await flushEditors()
   const a = await api.artifacts.get(id, docId)
   if (!a) return
   save(new Blob([a.markdown], { type: 'application/json' }), `${a.title.replace(/[^\w .-]+/g, '').trim() || 'flow'}.json`)

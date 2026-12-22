@@ -15,18 +15,18 @@ export const outlineHidden = signal(false)
 /** Bumped when the agent may have changed an artifact. */
 export const artifactTick = signal(0)
 
-let flush: (() => Promise<void>) | null = null
-let flushOffice_: (() => Promise<void>) | null = null
+const flushers = new Set<() => Promise<void>>()
+
+/** An open editor says how to write its unsaved changes to the store now. Returns how to take that back. */
+export function onFlushEditors(flush: () => Promise<void>): () => void {
+  flushers.add(flush)
+  return () => void flushers.delete(flush)
+}
+
+/** Saves what is unsaved in every open editor. One that cannot save says so itself, and does not hold up the rest. */
+export const flushEditors = async () => void (await Promise.allSettled([...flushers].map((flush) => flush())))
+
 let answer: ((r: OfficeLiveRequest) => Promise<unknown>) | null = null
-
-/** Set by the mounted document editor: writes any unsaved typing to the store now. */
-export const setArtifactFlush = (f: (() => Promise<void>) | null) => void (flush = f)
-export const currentArtifactFlush = () => flush
-export const flushArtifact = () => flush?.() ?? Promise.resolve()
-
-/** Set by the mounted Office editor: saves any unsaved changes now. */
-export const setOfficeFlush = (f: (() => Promise<void>) | null) => void (flushOffice_ = f)
-export const flushOffice = () => flushOffice_?.() ?? Promise.resolve()
 
 /** Set by the mounted Office pane: answers the agent's tools, so their edit shows in the open editor. */
 export const setOfficeAnswer = (f: ((r: OfficeLiveRequest) => Promise<unknown>) | null) => void (answer = f)

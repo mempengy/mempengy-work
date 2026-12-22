@@ -202,11 +202,13 @@ export class ArtifactStore {
   /**
    * User edit from the editor: updates in place. Only the first edit after an agent write snapshots, so typing does not flood the history.
    * A document editor also gives `base`, its text when it was last in step with the store, and its changes since are merged into what
-   * is stored now, so a save never undoes a write it has not seen.
+   * is stored now, so a save never undoes a write it has not seen. The other kinds cannot be merged: when `base` is not what is stored,
+   * nothing is written and the stored artifact comes back, for the editor to ask the user.
    */
   save(threadId: string, docId: number, edited: string, base?: string): Artifact | null {
     const cur = this.get(threadId, docId)
     if (!cur || cur.kind === 'office') return null // a file is saved with saveBytes
+    if (cur.kind !== 'doc' && base !== undefined && base !== cur.markdown) return cur
     const markdown = cur.kind === 'doc' && base !== undefined ? mergeMarkdown(base, edited, cur.markdown) : edited
     if (markdown === cur.markdown) return cur
     const fresh = this.orm.select({ edited: artifacts.userEdited }).from(artifacts).where(eq(artifacts.id, cur.id)).get()?.edited === 0

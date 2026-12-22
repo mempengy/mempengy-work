@@ -8,7 +8,7 @@ import { ArtifactMeta } from './ArtifactMeta'
 import { CommentsPanel, loadComments } from './doc-comments'
 import { goToCell } from './office/cell-ref'
 import { goToSlide, slidePlace, type SlidePlace } from './office/slide-ref'
-import { artifactTick, setOfficeAnswer, setOfficeFlush } from './editor-state'
+import { artifactTick, onFlushEditors, setOfficeAnswer } from './editor-state'
 import { officeMeta } from './rightpane/office-meta'
 import type { PaneLive, PaneProps, SaveState } from './office/types'
 import type { OfficeLiveRequest } from '../../../shared/office'
@@ -108,13 +108,13 @@ export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) 
   }
 
   useEffect(() => {
-    setOfficeFlush(async () => {
+    const flush = async () => {
       if (dirtyRef.current) await saveNow.current?.().catch(() => undefined)
-    })
+    }
+    const off = onFlushEditors(flush)
     return () => {
-      // Leaving the tab drops what autosave has not written yet, so write it now.
-      if (dirtyRef.current) void saveNow.current?.().catch(() => undefined)
-      setOfficeFlush(null)
+      off()
+      void flush() // leaving the tab drops what autosave has not written yet, so write it now
     }
   }, [])
 

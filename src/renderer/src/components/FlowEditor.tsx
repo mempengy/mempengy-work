@@ -25,10 +25,11 @@ import { createContext } from 'preact'
 import { useContext, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { ArrowRightLeft, Code2, Copy, Eye, GitBranch, LayoutGrid, LogIn, LogOut, Magnet, Map as MapIcon, Maximize2, Plus, Redo2, Settings2, Trash2, Undo2 } from 'lucide-preact'
 import { activeId } from '@/state'
-import { markSeen } from '@/docs'
+import { useArtifactSession } from './use-artifact-session'
 import { artifactTick, flowHistoryOpen } from './editor-state'
+import { SaveNotice } from './SaveNotice'
 import { parseFlow, serializeFlow, type FlowData, type FlowDirection, type FlowEdgeData, type FlowNodeKind } from '../../../shared/flow'
-import type { Artifact, ArtifactVersion } from '../../../shared/ipc'
+import type { ArtifactVersion } from '../../../shared/ipc'
 import { cn } from '@/lib/utils'
 import { api } from '@/api'
 import { errorMessage } from '../../../shared/errors'
@@ -248,10 +249,10 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
   const id = activeId.value
   const tick = artifactTick.value
   const { fitView, screenToFlowPosition } = useReactFlow()
-  const [has, setHas] = useState(true)
-  const [raw, setRaw] = useState('')
+  const session = useArtifactSession(id, docId)
+  const { artifact = null, draft: raw = '', loaded = !session } = session?.state.value ?? {}
+  const has = !!artifact || !loaded
   const [error, setError] = useState<string | null>(null)
-  const [saveError, setSaveError] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
   const [showSource, setShowSource] = useState(false)
   const [sourceDraft, setSourceDraft] = useState('')
@@ -269,9 +270,7 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
   const [hist, setHist] = useState({ undo: 0, redo: 0 })
   const flowRef = useRef<FlowData | null>(null)
   const lastRef = useRef('')
-  const saveTimer = useRef<number | undefined>(undefined)
   const noticeTimer = useRef<number | undefined>(undefined)
-  const pendingSave = useRef<(() => void) | null>(null)
   const canvasRef = useRef<HTMLDivElement>(null)
   const past = useRef<Snapshot[]>([])
   const future = useRef<Snapshot[]>([])
@@ -307,7 +306,7 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
   }
 
   const scheduleSave = (nextNodes: Node<PengyNodeData>[], nextEdges: Edge[]) => {
-    if (!id || !flowRef.current) return
+    if (!session || !flowRef.current) return
     const data: FlowData = {
       direction: flowRef.current.direction ?? 'LR',
       nodes: nextNodes.map((n) => ({
@@ -329,38 +328,19 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
     const json = serializeFlow(data)
     flowRef.current = data
     lastRef.current = json
-    setRaw(json)
-    setSaveError(null)
-    clearTimeout(saveTimer.current)
-    const persist = () => {
-      pendingSave.current = null
-      void api.artifacts.save(id, docId, json).then(async () => markSeen(await api.artifacts.list(id))).catch((e) => setSaveError(errorMessage(e)))
-    }
-    pendingSave.current = persist
-    saveTimer.current = window.setTimeout(persist, 450)
+    session.edit(json)
   }
 
-  const applyArtifact = (a: Artifact | null) => {
-    setHas(!!a)
-    if (!a) {
-      flowRef.current = null
-      lastRef.current = ''
-      setRaw('')
-      setNodes([])
-      setEdges([])
-      return
-    }
-    if (a.markdown === lastRef.current) return
-    lastRef.current = a.markdown
-    setRaw(a.markdown)
+  /** Draws the stored text: the first load, a change by the agent, or an earlier version. */
+  const applyText = (text: string) => {
+    lastRef.current = text
     try {
-      const parsed = parseFlow(a.markdown)
+      const parsed = parseFlow(text)
       flowRef.current = parsed
       const next = layoutFlow(parsed, false)
       setNodes(next.nodes)
       setEdges(next.edges)
       setError(null)
-      setSaveError(null)
       setEditingId(null)
       resetHistory()
       userMoved.current = false
@@ -373,16 +353,17 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
     }
   }
 
+  // The text the canvas wrote itself is already drawn.
   useEffect(() => {
-    if (!id) return void applyArtifact(null)
-    let dead = false
-    void api.artifacts.get(id, docId).then((a) => {
-      if (!dead) applyArtifact(a)
-    })
-    return () => {
-      dead = true
+    if (artifact) {
+      if (raw !== lastRef.current) applyText(raw)
+      return
     }
-  }, [id, docId, tick])
+    flowRef.current = null
+    lastRef.current = ''
+    setNodes([])
+    setEdges([])
+  }, [session, artifact, raw])
 
   useEffect(() => {
     if (flowHistoryOpen.value && id) void api.artifacts.versions(id, docId).then(setVersions)
@@ -424,9 +405,7 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
   }, [])
 
   useEffect(() => () => {
-    clearTimeout(saveTimer.current)
     clearTimeout(noticeTimer.current)
-    pendingSave.current?.()
   }, [])
 
   const refocusCanvas = () => canvasRef.current?.focus({ preventScroll: true })
@@ -784,7 +763,7 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
   const openDetailsRef = useRef(openDetails)
   openDetailsRef.current = openDetails
   const stats = nodes.length ? copy.editor.flow.counts(nodes.length, edges.length) : ''
-  const status = saveError ? copy.editor.flow.saveFailed(saveError) : error ? copy.editor.flow.invalid : notice || stats || copy.editor.flow.interactive
+  const status = error ? copy.editor.flow.invalid : notice || stats || copy.editor.flow.interactive
   const mapVisible = showMap && canvasW >= 480
   const ctx = useMemo(
     () => ({
@@ -814,7 +793,7 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
       )}
       <div class="flex shrink-0 items-center gap-1 border-b bg-muted/30 px-3 py-1.5">
         <Tip label={status}>
-          <span class={cn('min-w-0 flex-1 truncate text-[11px] text-muted-foreground', (saveError || error) && 'text-destructive')} aria-live="polite">{status}</span>
+          <span class={cn('min-w-0 flex-1 truncate text-[11px] text-muted-foreground', error && 'text-destructive')} aria-live="polite">{status}</span>
         </Tip>
         {canvasMode && <>
           <ToolButton title={copy.editor.flow.undo} onClick={undo} disabled={!has || !hist.undo}><Undo2 size={14} /></ToolButton>
@@ -832,6 +811,7 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
           {showSource ? <Eye size={14} /> : <Code2 size={14} />}
         </ToolButton>
       </div>
+      <SaveNotice session={session} />
       <div ref={canvasRef} tabIndex={-1} class="relative min-h-0 flex-1 outline-none" onKeyDown={onKeyDown} onDblClick={onCanvasDoubleClick} onDragOver={onPaletteDragOver} onDrop={onPaletteDrop}>
         <Popover open={nodeOpen} onOpenChange={setNodeOpen}>
           <PopoverTrigger asChild>
@@ -959,14 +939,8 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
           {versions.length === 0 && <div class="px-2 py-2 text-xs text-muted-foreground">{copy.common.history.none}</div>}
           <div class="max-h-64 overflow-auto">
             {versions.map((version) => <button key={version.id} class="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-accent" onClick={async () => {
-              if (!id) return
-              clearTimeout(saveTimer.current)
-              pendingSave.current = null
-              const restored = await api.artifacts.restore(id, docId, version.id)
+              await session?.restore(version.id)
               flowHistoryOpen.value = false
-              lastRef.current = ''
-              applyArtifact(restored)
-              markSeen(await api.artifacts.list(id))
             }}><span>{copy.common.versionN(version.version)}</span><span class="text-muted-foreground">{ago(version.at)}</span></button>)}
           </div>
         </div>
