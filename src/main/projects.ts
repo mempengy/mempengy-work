@@ -7,6 +7,7 @@ import type { ThreadMode } from '../shared/events'
 import type { ProjectInfo, ProjectPatch, WorkspaceInfo, WorkspaceTree } from '../shared/ipc'
 import { orm } from './migrations'
 import { projects, sideChats, threads, workspaces } from './schema'
+import { copy } from '../themes/active'
 
 const parseList = (json: string): string[] => {
   try {
@@ -18,7 +19,7 @@ const parseList = (json: string): string[] => {
 }
 const toProject = (r: typeof projects.$inferSelect): ProjectInfo => ({ id: r.id, workspaceId: r.workspaceId, name: r.name, instructions: r.instructions, folderPath: r.folderPath, extraFolders: parseList(r.extraFolders), mode: r.mode, allowedCommands: parseList(r.allowedCommands), createdAt: r.createdAt })
 /** A coding agent works in a real folder, so a code project cannot exist without one. */
-export const CODE_NEEDS_FOLDER = 'A code project needs a linked folder.'
+export const CODE_NEEDS_FOLDER = copy.system.projects.needFolder
 const clean = (n: string, fallback: string) => n.trim().slice(0, 80) || fallback
 const realOf = (p: string) => {
   try {
@@ -67,7 +68,7 @@ export class ProjectStore {
   private seed() {
     if (this.orm.select({ id: workspaces.id }).from(workspaces).limit(1).get()) return
     this.orm.transaction((tx) => {
-      const ws = this.insertWorkspace('Personal', tx)
+      const ws = this.insertWorkspace(copy.system.projects.personal, tx)
       const rows = tx
         .selectDistinct({ workspace: threads.workspace })
         .from(threads)
@@ -82,12 +83,12 @@ export class ProjectStore {
   }
 
   private insertWorkspace(name: string, tx: Pick<typeof this.orm, 'insert'> = this.orm): WorkspaceInfo {
-    const w = { id: randomUUID(), name: clean(name, 'Workspace'), createdAt: Date.now() }
+    const w = { id: randomUUID(), name: clean(name, copy.system.projects.workspace), createdAt: Date.now() }
     tx.insert(workspaces).values(w).run()
     return w
   }
   private insertProject(workspaceId: string, name: string, instructions: string, folderPath: string | null, tx: Pick<typeof this.orm, 'insert'> = this.orm, mode: ThreadMode = 'work'): ProjectInfo {
-    const row = tx.insert(projects).values({ id: randomUUID(), workspaceId, name: clean(name, 'Project'), instructions, folderPath, mode, createdAt: Date.now() }).returning().get()
+    const row = tx.insert(projects).values({ id: randomUUID(), workspaceId, name: clean(name, copy.system.projects.project), instructions, folderPath, mode, createdAt: Date.now() }).returning().get()
     return toProject(row)
   }
 
@@ -101,12 +102,12 @@ export class ProjectStore {
     const off = [this.dataDir, ...this.privateDirs].map(realOf)
     for (const f of out) {
       if (!known.includes(f)) {
-        if (!isAbsolute(f) || !isFolder(f)) throw new Error(`${f} is not a folder.`)
-        if (realOf(f) === resolve('/') || off.some((d) => within(realOf(f), d))) throw new Error(`${f} cannot be added to a project.`)
+        if (!isAbsolute(f) || !isFolder(f)) throw new Error(copy.system.projects.notFolder(f))
+        if (realOf(f) === resolve('/') || off.some((d) => within(realOf(f), d))) throw new Error(copy.system.projects.cannotAdd(f))
       }
       const real = realOf(f)
       const clash = taken.find(([, r]) => within(real, r) || within(r, real))
-      if (clash) throw new Error(`${basename(f)} overlaps ${clash[0]}. A project's folders cannot contain one another.`)
+      if (clash) throw new Error(copy.system.projects.overlap(basename(f), clash[0]))
       taken.push([f, real])
     }
     return out
@@ -127,18 +128,18 @@ export class ProjectStore {
     this.insertWorkspace(name)
   }
   renameWorkspace(id: string, name: string) {
-    this.orm.update(workspaces).set({ name: clean(name, 'Workspace') }).where(eq(workspaces.id, id)).run()
+    this.orm.update(workspaces).set({ name: clean(name, copy.system.projects.workspace) }).where(eq(workspaces.id, id)).run()
   }
   /** Deleting a workspace deletes its projects (and their app-storage files); their chats stay, outside any project, now in the first workspace. The last workspace cannot go. */
   /** A code project with chats cannot be deleted: its chats belong to the code it points at. */
   private assertDeletable(id: string) {
     const chats = this.orm.select({ n: sql<number>`count(*)`.mapWith(Number) }).from(threads).where(eq(threads.projectId, id)).get()!.n
-    if (chats && this.getProject(id)?.mode === 'code') throw new Error(`This project still has ${chats} code chat${chats === 1 ? '' : 's'}. Delete them, or move them to another code project, first.`)
+    if (chats && this.getProject(id)?.mode === 'code') throw new Error(copy.system.projects.hasCodeChats(chats))
   }
 
   deleteWorkspace(id: string) {
     const n = this.orm.select({ n: sql<number>`count(*)`.mapWith(Number) }).from(workspaces).get()!.n
-    if (n <= 1) throw new Error('Keep at least one workspace.')
+    if (n <= 1) throw new Error(copy.system.projects.keepOne)
     const inside = this.tree().projects.filter((p) => p.workspaceId === id)
     // Check every project first, so a refusal cannot leave the workspace half deleted.
     for (const p of inside) this.assertDeletable(p.id)
@@ -152,7 +153,7 @@ export class ProjectStore {
   }
 
   createProject(workspaceId: string, name: string, instructions = '', folderPath: string | null = null, mode: ThreadMode = 'work', extraFolders: string[] = []): ProjectInfo {
-    if (!this.orm.select({ id: workspaces.id }).from(workspaces).where(eq(workspaces.id, workspaceId)).get()) throw new Error('No such workspace.')
+    if (!this.orm.select({ id: workspaces.id }).from(workspaces).where(eq(workspaces.id, workspaceId)).get()) throw new Error(copy.system.projects.noWorkspace)
     if (mode === 'code' && !folderPath) throw new Error(CODE_NEEDS_FOLDER)
     const extra = this.checkFolders(folderPath || null, extraFolders)
     const p = this.insertProject(workspaceId, name, instructions, folderPath || null, this.orm, mode)
@@ -163,7 +164,7 @@ export class ProjectStore {
 
   updateProject(id: string, patch: ProjectPatch) {
     const p = this.getProject(id)
-    if (!p) throw new Error('No such project.')
+    if (!p) throw new Error(copy.system.projects.noProject)
     if (p.mode === 'code' && patch.folderPath !== undefined && !patch.folderPath) throw new Error(CODE_NEEDS_FOLDER)
     const main = patch.folderPath !== undefined ? patch.folderPath || null : p.folderPath
     const extra = patch.folderPath !== undefined || patch.extraFolders ? this.checkFolders(main, patch.extraFolders ?? p.extraFolders, p.extraFolders) : p.extraFolders
@@ -232,10 +233,10 @@ export class ProjectStore {
     const taskId = this.resourceThreadId(threadId)
     const p = this.projectOf(threadId)
     const mode = this.orm.select({ mode: threads.mode }).from(threads).where(eq(threads.id, taskId)).get()?.mode
-    if (mode === 'code' && !p?.folderPath) throw new Error('A code chat needs a project with a linked folder. Move it into one.')
+    if (mode === 'code' && !p?.folderPath) throw new Error(copy.system.projects.chatNeedsFolder)
     const dir = p?.folderPath ?? (p ? join(this.dataDir, 'projects', p.id, 'files') : join(this.dataDir, 'scratch', taskId))
     if (p?.folderPath) {
-      if (!existsSync(dir)) throw new Error(`The folder ${dir} no longer exists. Link another folder in the project's settings.`)
+      if (!existsSync(dir)) throw new Error(copy.system.projects.folderGone(dir))
     } else mkdirSync(dir, { recursive: true })
     return dir
   }

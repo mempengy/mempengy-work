@@ -3,13 +3,14 @@ import { initChatModel } from 'langchain/chat_models/universal'
 import type { Modality, ModelEntry, ProviderMeta, ProviderUsage, UsageWindow } from '../../../shared/ipc'
 import { clampPercent, createHeaderCapturingFetch, dedupeModels, defaultSupportsModality, fetchJson, parseContextWindow, parseResetTime } from './helpers'
 import type { ModelProvider, ProviderModelEntry, ProviderRequestContext } from './types'
+import { copy } from '../../../themes/active'
 
 function parseAnthropicRateHeaders(headers: Headers, now = Date.now()): UsageWindow[] {
   const specs: { id: string; label: string; unit: 'tokens' | 'requests'; prefix: string }[] = [
-    { id: 'tokens', label: 'Tokens / min', unit: 'tokens', prefix: 'anthropic-ratelimit-tokens' },
-    { id: 'input-tokens', label: 'Input tokens / min', unit: 'tokens', prefix: 'anthropic-ratelimit-input-tokens' },
-    { id: 'output-tokens', label: 'Output tokens / min', unit: 'tokens', prefix: 'anthropic-ratelimit-output-tokens' },
-    { id: 'requests', label: 'Requests / min', unit: 'requests', prefix: 'anthropic-ratelimit-requests' }
+    { id: 'tokens', label: copy.system.usage.tokensPerMinute, unit: 'tokens', prefix: 'anthropic-ratelimit-tokens' },
+    { id: 'input-tokens', label: copy.system.usage.inputPerMinute, unit: 'tokens', prefix: 'anthropic-ratelimit-input-tokens' },
+    { id: 'output-tokens', label: copy.system.usage.outputPerMinute, unit: 'tokens', prefix: 'anthropic-ratelimit-output-tokens' },
+    { id: 'requests', label: copy.system.usage.requestsPerMinute, unit: 'requests', prefix: 'anthropic-ratelimit-requests' }
   ]
   const windows: UsageWindow[] = []
   for (const s of specs) {
@@ -79,7 +80,7 @@ export class AnthropicProvider implements ModelProvider {
   }
 
   async createChatModel(modelId: string, _variant: string, ctx: ProviderRequestContext): Promise<BaseLanguageModel> {
-    if (!ctx.apiKey) throw new Error(`No API key saved for ${this.meta.id}. Add one in Settings.`)
+    if (!ctx.apiKey) throw new Error(copy.system.providers.noKey(this.meta.id))
     const tracked = createHeaderCapturingFetch(ctx.fetch ?? fetch, (h) => this.captureHeaders(h, ctx.onUsage))
     const maxTokens = outputCap(modelId)
     return (await initChatModel(modelId, {

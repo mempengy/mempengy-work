@@ -214,7 +214,7 @@ export function Skills() {
           if (!open) setErr('')
           setMaking(open)
         }}
-        title={copy.settings.skills.new2}
+        title={copy.settings.skills.newSkillTitle}
         description={copy.settings.skills.create.intro}
       >
         <div class="grid gap-3">

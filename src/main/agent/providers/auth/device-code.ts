@@ -1,3 +1,5 @@
+import { copy } from '../../../../themes/active'
+
 export interface DeviceAuthorization {
   deviceCode: string
   userCode: string
@@ -86,13 +88,13 @@ function defaultParseDeviceResponse(json: unknown, now = Date.now()): DeviceAuth
   const interval = typeof data.interval === 'number' && Number.isFinite(data.interval) && data.interval > 0 ? data.interval : 5
 
   if (!deviceCode || !userCode || !verificationUri) {
-    throw new DeviceAuthError('The provider returned an incomplete device authorization response.')
+    throw new DeviceAuthError(copy.system.auth.incompleteDevice)
   }
   if (!isSafeAuthUrl(verificationUri)) {
-    throw new DeviceAuthError('The provider returned an unsafe verification URL (must use https://).')
+    throw new DeviceAuthError(copy.system.auth.unsafeVerification)
   }
   if (verificationUriComplete && !isSafeAuthUrl(verificationUriComplete)) {
-    throw new DeviceAuthError('The provider returned an unsafe verification URL (must use https://).')
+    throw new DeviceAuthError(copy.system.auth.unsafeVerification)
   }
 
   return {
@@ -109,7 +111,7 @@ function defaultParseTokenResponse(json: unknown, now = Date.now()): OAuthTokenR
   const data = (json && typeof json === 'object' ? json : {}) as Record<string, unknown>
   const accessToken = typeof data.access_token === 'string' ? data.access_token : ''
   if (!accessToken) {
-    throw new DeviceAuthError('The provider returned a token response without an access token.')
+    throw new DeviceAuthError(copy.system.auth.noToken)
   }
   const refreshToken = typeof data.refresh_token === 'string' && data.refresh_token ? data.refresh_token : undefined
   const expiresIn = typeof data.expires_in === 'number' && Number.isFinite(data.expires_in) && data.expires_in > 0 ? data.expires_in : undefined
@@ -126,11 +128,11 @@ function defaultParseTokenResponse(json: unknown, now = Date.now()): OAuthTokenR
 }
 
 function wait(ms: number, signal?: AbortSignal): Promise<void> {
-  if (signal?.aborted) return Promise.reject(new DeviceAuthError('Sign-in cancelled.', 'cancelled'))
+  if (signal?.aborted) return Promise.reject(new DeviceAuthError(copy.system.auth.cancelled, 'cancelled'))
   return new Promise((resolve, reject) => {
     const onAbort = () => {
       clearTimeout(timer)
-      reject(new DeviceAuthError('Sign-in cancelled.', 'cancelled'))
+      reject(new DeviceAuthError(copy.system.auth.cancelled, 'cancelled'))
     }
     const timer = setTimeout(() => {
       signal?.removeEventListener('abort', onAbort)
@@ -162,18 +164,18 @@ export async function startDeviceAuth(cfg: DeviceCodeFlowConfig, fetchFn: typeof
       signal: AbortSignal.timeout(15_000)
     })
   } catch (err) {
-    throw new DeviceAuthError(`Could not reach ${new URL(cfg.deviceAuthorizationUrl).host}. ${err instanceof Error ? err.message : ''}`.trim())
+    throw new DeviceAuthError(copy.system.auth.unreachable(new URL(cfg.deviceAuthorizationUrl).host, err instanceof Error ? err.message : '').trim())
   }
   let json: Record<string, unknown> = {}
   try {
     json = (await res.json()) as Record<string, unknown>
   } catch {
-    if (!res.ok) throw new DeviceAuthError(`Device sign-in failed (${res.status}).`, undefined, res.status)
-    throw new DeviceAuthError('The provider returned an unreadable response.')
+    if (!res.ok) throw new DeviceAuthError(copy.system.auth.deviceFailed(res.status), undefined, res.status)
+    throw new DeviceAuthError(copy.system.auth.unreadable)
   }
   if (!res.ok) {
     const code = typeof json.error === 'string' ? json.error : undefined
-    const desc = typeof json.error_description === 'string' ? json.error_description : `Device sign-in failed (${res.status}).`
+    const desc = typeof json.error_description === 'string' ? json.error_description : copy.system.auth.deviceFailed(res.status)
     throw new DeviceAuthError(desc, code, res.status)
   }
   return (cfg.parseDeviceResponse ?? defaultParseDeviceResponse)(json, now)
@@ -196,12 +198,12 @@ export async function pollDeviceToken(cfg: DeviceCodeFlowConfig, auth: DeviceAut
   let intervalMs = auth.intervalMs
 
   while (true) {
-    if (opts.signal?.aborted) throw new DeviceAuthError('Sign-in cancelled.', 'cancelled')
-    if (nowFn() >= auth.expiresAt) throw new DeviceAuthError('The sign-in code expired. Please try again.', 'expired_token')
+    if (opts.signal?.aborted) throw new DeviceAuthError(copy.system.auth.cancelled, 'cancelled')
+    if (nowFn() >= auth.expiresAt) throw new DeviceAuthError(copy.system.auth.expired, 'expired_token')
 
     await sleepFn(intervalMs, opts.signal)
-    if (opts.signal?.aborted) throw new DeviceAuthError('Sign-in cancelled.', 'cancelled')
-    if (nowFn() >= auth.expiresAt) throw new DeviceAuthError('The sign-in code expired. Please try again.', 'expired_token')
+    if (opts.signal?.aborted) throw new DeviceAuthError(copy.system.auth.cancelled, 'cancelled')
+    if (nowFn() >= auth.expiresAt) throw new DeviceAuthError(copy.system.auth.expired, 'expired_token')
 
     const params: Record<string, unknown> = {
       grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
@@ -223,16 +225,16 @@ export async function pollDeviceToken(cfg: DeviceCodeFlowConfig, auth: DeviceAut
         signal: opts.signal
       })
     } catch (err) {
-      if (opts.signal?.aborted) throw new DeviceAuthError('Sign-in cancelled.', 'cancelled')
-      throw new DeviceAuthError(`Could not reach ${new URL(cfg.tokenUrl).host}. ${err instanceof Error ? err.message : ''}`.trim())
+      if (opts.signal?.aborted) throw new DeviceAuthError(copy.system.auth.cancelled, 'cancelled')
+      throw new DeviceAuthError(copy.system.auth.unreachable(new URL(cfg.tokenUrl).host, err instanceof Error ? err.message : '').trim())
     }
 
     let json: Record<string, unknown> = {}
     try {
       json = (await res.json()) as Record<string, unknown>
     } catch {
-      if (!res.ok) throw new DeviceAuthError(`Token exchange failed (${res.status}).`, undefined, res.status)
-      throw new DeviceAuthError('The provider returned an unreadable token response.')
+      if (!res.ok) throw new DeviceAuthError(copy.system.auth.tokenFailed(res.status), undefined, res.status)
+      throw new DeviceAuthError(copy.system.auth.unreadableToken)
     }
 
     if (res.ok && !json.error) {
@@ -255,12 +257,12 @@ export async function pollDeviceToken(cfg: DeviceCodeFlowConfig, auth: DeviceAut
       continue
     }
     if (code === 'access_denied') {
-      throw new DeviceAuthError('Sign-in was denied in the browser.', 'access_denied', res.status)
+      throw new DeviceAuthError(copy.system.auth.denied, 'access_denied', res.status)
     }
     if (code === 'expired_token') {
-      throw new DeviceAuthError('The sign-in code expired. Please try again.', 'expired_token', res.status)
+      throw new DeviceAuthError(copy.system.auth.expired, 'expired_token', res.status)
     }
-    const desc = typeof json.error_description === 'string' ? json.error_description : code ? `Sign-in failed (${code}).` : `Token exchange failed (${res.status}).`
+    const desc = typeof json.error_description === 'string' ? json.error_description : code ? copy.system.auth.failed(code) : copy.system.auth.tokenFailed(res.status)
     throw new DeviceAuthError(desc, code, res.status)
   }
 }
@@ -293,18 +295,18 @@ export async function refreshAccessToken(
       signal: AbortSignal.timeout(15_000)
     })
   } catch (err) {
-    throw new DeviceAuthError(`Could not reach ${new URL(cfg.tokenUrl).host}. ${err instanceof Error ? err.message : ''}`.trim())
+    throw new DeviceAuthError(copy.system.auth.unreachable(new URL(cfg.tokenUrl).host, err instanceof Error ? err.message : '').trim())
   }
   let json: Record<string, unknown> = {}
   try {
     json = (await res.json()) as Record<string, unknown>
   } catch {
-    if (!res.ok) throw new DeviceAuthError(`Token refresh failed (${res.status}).`, undefined, res.status)
-    throw new DeviceAuthError('The provider returned an unreadable refresh response.')
+    if (!res.ok) throw new DeviceAuthError(copy.system.auth.refreshFailed(res.status), undefined, res.status)
+    throw new DeviceAuthError(copy.system.auth.unreadableRefresh)
   }
   if (!res.ok || json.error) {
     const code = typeof json.error === 'string' ? json.error : undefined
-    const desc = typeof json.error_description === 'string' ? json.error_description : code ? `Token refresh failed (${code}).` : `Token refresh failed (${res.status}).`
+    const desc = typeof json.error_description === 'string' ? json.error_description : code ? copy.system.auth.refreshFailed(code) : copy.system.auth.refreshFailed(res.status)
     throw new DeviceAuthError(desc, code, res.status)
   }
   const result = (cfg.parseTokenResponse ?? defaultParseTokenResponse)(json, now)

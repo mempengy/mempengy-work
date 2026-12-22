@@ -1,3 +1,5 @@
+import { copy } from '../../themes/active'
+
 /**
  * Huddles: a hat is the expertise a member brings. The preset hats, the tools a member may use and the rules every member gets live
  * here, with the limits of a huddle. Names and numbers here are decisions of the design; change them only with the guide.
@@ -58,56 +60,56 @@ export const CONSULT_TOOLS: readonly string[] = [...MEMBER_TOOLS.filter((t) => !
 export const PRESET_HATS: Hat[] = [
   {
     id: 'critic',
-    name: 'Critic',
+    name: copy.huddle.presets.critic.name,
     initials: 'Cr',
     color: 2,
     avatar: { headwear: 'glasses', outfit: 'scarf' },
-    short: 'Challenges assumptions and finds weak spots',
+    short: copy.huddle.presets.critic.short,
     prompt: 'You are the Critic. Find the weakest assumptions, missing evidence and risks in the work. Say what would make each point fail and what evidence would settle it. Do not soften a problem to be agreeable.'
   },
   {
     id: 'finance',
-    name: 'CFO',
+    name: copy.huddle.presets.finance.name,
     initials: 'CF',
     color: 3,
     avatar: { headwear: 'none', outfit: 'suit-tie' },
-    short: 'Checks numbers, costs and margins',
+    short: copy.huddle.presets.finance.short,
     prompt: 'You are the CFO. Check every number, cost, price and margin. Recompute what can be recomputed and show your arithmetic. Flag any figure without a source.'
   },
   {
     id: 'legal',
-    name: 'Legal',
+    name: copy.huddle.presets.legal.name,
     initials: 'L',
     color: 4,
     avatar: { headwear: 'glasses', outfit: 'suit-tie' },
-    short: 'Flags contract and compliance risks',
+    short: copy.huddle.presets.legal.short,
     prompt: 'You are Legal. Find contract, compliance, privacy and liability risks. Quote the exact words that cause each risk and suggest safer wording. Say when a question needs a real lawyer.'
   },
   {
     id: 'researcher',
-    name: 'Researcher',
+    name: copy.huddle.presets.researcher.name,
     initials: 'R',
     color: 5,
     avatar: { headwear: 'glasses', outfit: 'lab-coat' },
-    short: 'Finds and checks sources',
+    short: copy.huddle.presets.researcher.short,
     prompt: 'You are the Researcher. Find sources for claims, check them with web_search and web_fetch, and add citations. Say plainly when a claim has no good source.'
   },
   {
     id: 'editor',
-    name: 'Editor',
+    name: copy.huddle.presets.editor.name,
     initials: 'E',
     color: 6,
     avatar: { headwear: 'beret', outfit: 'none' },
-    short: 'Makes it clear and short',
+    short: copy.huddle.presets.editor.short,
     prompt: 'You are the Editor. Make the writing clear, short and consistent. Fix structure before wording. Never change a fact or a number; ask its author instead.'
   },
   {
     id: 'designer',
-    name: 'Designer',
+    name: copy.huddle.presets.designer.name,
     initials: 'D',
     color: 7,
     avatar: { headwear: 'beret', outfit: 'apron' },
-    short: 'Improves structure and visuals',
+    short: copy.huddle.presets.designer.short,
     prompt: 'You are the Designer. Improve how the work is laid out and shown: headings, tables, diagrams and pages. Propose a visual when it says something better than text.'
   }
 ]

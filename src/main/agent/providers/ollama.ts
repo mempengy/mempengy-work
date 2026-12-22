@@ -4,6 +4,7 @@ import type { Modality, ModelEntry, ProviderMeta, ProviderUsage } from '../../..
 import { OLLAMA_LIMIT } from '../context'
 import { dedupeModels, defaultSupportsModality, fetchJson } from './helpers'
 import type { ModelProvider, ProviderModelEntry, ProviderRequestContext } from './types'
+import { copy } from '../../../themes/active'
 
 const DEFAULT_OLLAMA_URL = 'http://127.0.0.1:11434'
 
@@ -12,7 +13,7 @@ export class OllamaProvider implements ModelProvider {
     id: 'ollama',
     label: 'Ollama (local)',
     mark: 'Ol',
-    auth: [{ kind: 'url', defaultUrl: DEFAULT_OLLAMA_URL, label: 'Ollama address' }],
+    auth: [{ kind: 'url', defaultUrl: DEFAULT_OLLAMA_URL, label: copy.system.providers.ollamaAddress }],
     supportsToolResultImages: false,
     supportsUsageLimits: false
   }

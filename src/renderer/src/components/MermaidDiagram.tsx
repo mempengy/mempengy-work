@@ -114,7 +114,7 @@ export function MermaidDiagram({ code, dark }: { code: string; dark: boolean }) 
             title={showSource ? copy.editor.mermaid.showDiagram : copy.editor.mermaid.showSource}
           >
             {showSource ? <Eye size={11} /> : <Code2 size={11} />}
-            {showSource ? copy.common.preview2 : copy.common.source2}
+            {showSource ? copy.common.previewTab : copy.common.sourceTab}
           </Button>
         </div>
       </div>

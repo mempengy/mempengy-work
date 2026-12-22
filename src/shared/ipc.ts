@@ -1,4 +1,4 @@
-import { theme } from '../themes/active'
+import { copy, theme } from '../themes/active'
 import type { AgentEvent, AskAnswer, Decision, PermissionMode, SandboxConfig, ThreadMode } from './events'
 import type { Actor } from './actor'
 import type { Hat } from './huddle/hats'
@@ -26,11 +26,11 @@ export interface CustomProvider {
 export type SearchProviderId = 'duckduckgo' | 'brave' | 'tavily' | 'exa' | 'searxng'
 
 export const SEARCH_PROVIDERS: { id: SearchProviderId; label: string; needsKey: boolean; needsUrl?: boolean; hint: string; docs: string }[] = [
-  { id: 'duckduckgo', label: 'DuckDuckGo (free, no key)', needsKey: false, hint: '', docs: 'May be blocked on some networks or rate-limited.' },
-  { id: 'brave', label: 'Brave Search', needsKey: true, hint: 'BSA…', docs: 'Fast web search API (free tier available).' },
-  { id: 'tavily', label: 'Tavily', needsKey: true, hint: 'tvly-…', docs: 'Search API built for AI agents.' },
-  { id: 'exa', label: 'Exa', needsKey: true, hint: 'Exa API key', docs: 'Neural and keyword web search API.' },
-  { id: 'searxng', label: 'SearXNG (self-hosted)', needsKey: false, needsUrl: true, hint: 'https://searx.example.com', docs: 'Uses the JSON API (/search?format=json).' }
+  { id: 'duckduckgo', label: copy.common.search.duckduckgo.label, needsKey: false, hint: '', docs: copy.common.search.duckduckgo.docs },
+  { id: 'brave', label: copy.common.search.brave.label, needsKey: true, hint: 'BSA…', docs: copy.common.search.brave.docs },
+  { id: 'tavily', label: copy.common.search.tavily.label, needsKey: true, hint: 'tvly-…', docs: copy.common.search.tavily.docs },
+  { id: 'exa', label: copy.common.search.exa.label, needsKey: true, hint: copy.common.search.exa.hint, docs: copy.common.search.exa.docs },
+  { id: 'searxng', label: copy.common.search.searxng.label, needsKey: false, needsUrl: true, hint: 'https://searx.example.com', docs: copy.common.search.searxng.docs }
 ]
 
 export interface SearchSettings {

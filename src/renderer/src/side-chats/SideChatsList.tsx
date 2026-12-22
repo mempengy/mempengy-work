@@ -28,7 +28,7 @@ export function SideChatsList({ parentId }: { parentId: string }) {
           <div class="mt-0.5 text-xs text-muted-foreground">{copy.sideChats.detail}</div>
         </div>
         <Button size="sm" variant="outline" disabled={busy} onClick={() => void createSideChat(parentId, { type: 'general', label: copy.sideChats.new, quote: '' })}>
-          <MessageSquarePlus size={13} />{copy.common.new2}</Button>
+          <MessageSquarePlus size={13} />{copy.common.newInline}</Button>
       </div>
       <div class="scroll-y flex-1 p-3">
         {items.length === 0 ? (

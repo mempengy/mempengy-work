@@ -5,7 +5,7 @@ import { Readable, Transform } from 'node:stream'
 import type { DatabaseSync } from 'node:sqlite'
 import yazl from 'yazl'
 import { encodeRow, FORMAT, FORMAT_VERSION, MANIFEST, MEMORY, tablePath, TABLES, type Manifest, type ManifestFile, type TableName } from './format'
-import { theme } from '../../themes/active'
+import { copy } from '../../themes/active'
 
 export interface Progress {
   /** What is being written, in words: "Chats", "Documents", "Attachments", "Workspace files". */
@@ -65,11 +65,11 @@ function listFiles(root: string, prefix: string): FileItem[] {
 }
 
 /** A phase label per table: what the person sees while it is written. */
-const PHASE: Partial<Record<TableName, string>> = { artifacts: 'Documents', artifact_versions: 'Documents', comments: 'Documents' }
+const PHASE: Partial<Record<TableName, string>> = { artifacts: copy.system.export.documents, artifact_versions: copy.system.export.documents, comments: copy.system.export.documents }
 
 export class ExportCancelled extends Error {
   constructor() {
-    super('Export cancelled.')
+    super(copy.system.export.cancelled)
   }
 }
 
@@ -85,7 +85,7 @@ export async function exportAll(o: ExportOptions): Promise<{ path: string; bytes
 
   const manifestFiles: Record<string, ManifestFile> = {}
   let bytes = 0
-  let last: Progress = { phase: 'Chats', bytes: 0, totalBytes }
+  let last: Progress = { phase: copy.system.export.chats, bytes: 0, totalBytes }
   const report = (patch: Partial<Progress> = {}) => {
     last = { ...last, ...patch, bytes, totalBytes }
     o.onProgress?.(last)
@@ -158,10 +158,10 @@ export async function exportAll(o: ExportOptions): Promise<{ path: string; bytes
     for (const t of TABLES) {
       aborted()
       const chatsPhase = !PHASE[t]
-      report({ phase: PHASE[t] ?? 'Chats', ...(chatsPhase ? { done: 0, total: chatsTotal } : { done: undefined, total: undefined }) })
+      report({ phase: PHASE[t] ?? copy.system.export.chats, ...(chatsPhase ? { done: 0, total: chatsTotal } : { done: undefined, total: undefined }) })
       await add(Readable.from(lines(t)), tablePath(t))
     }
-    for (const [phase, files] of [['Attachments', attachments], ['Workspace files', workspace]] as const) {
+    for (const [phase, files] of [[copy.system.import.attachments, attachments], [copy.system.import.workspaceFiles, workspace]] as const) {
       report({ phase, done: 0, total: files.length })
       let n = 0
       for (const f of files) {
@@ -175,7 +175,7 @@ export async function exportAll(o: ExportOptions): Promise<{ path: string; bytes
         report({ done: ++n })
       }
     }
-    report({ phase: 'Readable copies', done: undefined, total: undefined })
+    report({ phase: copy.system.export.readable, done: undefined, total: undefined })
     if (o.readable) for (const r of o.readable()) (aborted(), await text(r.path, r.content))
     await text(MEMORY, JSON.stringify(o.memory, null, 2))
 
@@ -215,14 +215,4 @@ export async function exportAll(o: ExportOptions): Promise<{ path: string; bytes
   }
 }
 
-const README = `This is an export from ${theme.brand.persona}.
-
-data/        Your chats, documents, comments and settings of the app, one JSON Lines file per table. ${theme.brand.persona} reads these when you import.
-attachments/ Files you attached to chats.
-workspaces/  Files ${theme.brand.persona} made in its workspaces.
-readable/    Chats and documents as plain Markdown, for reading. ${theme.brand.persona} ignores this folder on import.
-memory.json  What ${theme.brand.persona} remembers about you.
-manifest.json  What is in this file, with a checksum for each part.
-
-API keys and other secrets are never included. To bring this data back, open Settings, then Data, then Import data.
-`
+const README = copy.system.export.readme

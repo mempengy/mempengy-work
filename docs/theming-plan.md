@@ -33,8 +33,8 @@ src/themes/
     tokens.css          light and dark variables, fonts, radius, shadows, syntax colors
     motion.css          mascot keyframes
     copy/
-      en/               index.ts plus one file per area: common, chat, sidebar, editor, office,
-                        huddle, browser, settings, onboarding, system (pure TS)
+      en/               index.ts plus one file per area: app, browser, chat, common, dialogs, editor, huddle,
+                        model, onboarding, pane, settings, sideChats, sidebar, system, usage (pure TS)
     visuals/            Mark, illustrations, avatar parts, splash (renderer only)
     assets/             icon.png, icon.svg, favicon.svg
 ```
@@ -138,3 +138,6 @@ Settings save the persona name even when it is the default, so a second theme wi
 Import and export messages say "Pengy" where the rest of the app says "Mempengy". The plan keeps the wording as it is; unifying it is a small edit in the catalog.
 
 **Keychain.** Electron names the macOS Keychain entry that locks saved credentials after `app.setName`, which is now the theme's `appName`. A build with another name would not open the keys an earlier build saved. Decide before shipping a second theme: keep the name given to `setName` fixed, or ask users to enter their keys again.
+
+**Phase 5 as built.** Dates and numbers still follow the system locale, as before; using the catalog's language code would change what people with another system locale see. Text for the model stays in English where it was, and so does the little of it that also shows on screen (tool errors, the reply sent when a Huddle proposal is changed or declined). Still written in code: file names, URLs, example keys, unit abbreviations (KB, MB, M, k), provider and product names, and the text `[Mempengy]` notes carry.
+

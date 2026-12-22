@@ -384,7 +384,7 @@ export function Plugins({ tab, description, onTabChange }: { tab: 'discover' | '
                 <Mark name={title} />
                 <button class="min-w-0 flex-1 text-left" onClick={() => setDetail(i)}>
                   <div class={cn('truncate text-[13px] font-medium', !i.enabled && 'text-muted-foreground')}>{title}</div>
-                  <div class="truncate text-xs text-muted-foreground">{[i.version && copy.common.version(i.version), copy.settings.plugins.skills2(i.skills), copy.settings.plugins.connectors2(i.connectors), i.marketplace].filter(Boolean).join(' · ')}</div>
+                  <div class="truncate text-xs text-muted-foreground">{[i.version && copy.common.version(i.version), copy.settings.plugins.skillTotal(i.skills), copy.settings.plugins.connectorTotal(i.connectors), i.marketplace].filter(Boolean).join(' · ')}</div>
                 </button>
                 {upd && (
                   <Button size="sm" onClick={() => setDetail(i)}>{copy.common.update}</Button>

@@ -13,7 +13,7 @@ import type { CatalogPlugin, InstalledPlugin, MarketplaceInfo, PluginPreview, Pl
 import { parseMcpConfig, type McpServerConfig } from './agent/mcp'
 import { readJson, writeJson } from './json-file'
 import { isRecord, str } from '../shared/guards'
-import { theme } from '../themes/active'
+import { copy, theme } from '../themes/active'
 
 const run = promisify(execFile)
 
@@ -33,21 +33,21 @@ export interface Net {
 
 async function get(url: string): Promise<Response> {
   const r = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(90_000), headers: { 'user-agent': theme.brand.shortName } })
-  if (!r.ok) throw new Error(`${new URL(url).host} answered ${r.status}.`)
+  if (!r.ok) throw new Error(copy.system.plugins.answered(new URL(url).host, r.status))
   return r
 }
 
 /** Reads a body up to a limit; anything larger is refused rather than stored. */
 async function limited(r: Response, max: number): Promise<NodeWebStream<Uint8Array>> {
   const len = Number(r.headers.get('content-length') ?? 0)
-  if (len > max) throw new Error('That download is too large.')
-  if (!r.body) throw new Error('Empty response.')
+  if (len > max) throw new Error(copy.system.plugins.tooLargeDownload)
+  if (!r.body) throw new Error(copy.system.plugins.empty)
   let seen = 0
   return r.body.pipeThrough(
     new TransformStream({
       transform(chunk, ctl) {
         seen += chunk.byteLength
-        if (seen > max) ctl.error(new Error('That download is too large.'))
+        if (seen > max) ctl.error(new Error(copy.system.plugins.tooLargeDownload))
         else ctl.enqueue(chunk)
       }
     })
@@ -85,7 +85,7 @@ function githubRepo(url: string): string | null {
 
 /** The ways a marketplace entry can say where its plugin lives. Only GitHub and in-repo paths are supported. */
 export function resolveSource(s: unknown): Resolved {
-  const unrecognised: Resolved = { kind: 'unsupported', reason: 'Unrecognised source.' }
+  const unrecognised: Resolved = { kind: 'unsupported', reason: copy.system.plugins.unrecognised }
   if (typeof s === 'string') return s.startsWith('./') || s === '.' ? { kind: 'relative', path: s } : unrecognised
   if (!isRecord(s)) return unrecognised
   const type = s.source
@@ -94,10 +94,10 @@ export function resolveSource(s: unknown): Resolved {
   if (type === 'github' && typeof s.repo === 'string' && REPO.test(s.repo)) return { kind: 'github', repo: s.repo, ref, sha }
   if (type === 'url' || type === 'git-subdir') {
     const repo = typeof s.url === 'string' ? githubRepo(s.url) : null
-    if (!repo) return { kind: 'unsupported', reason: `Hosted outside GitHub, which ${theme.brand.shortName} cannot fetch yet.` }
+    if (!repo) return { kind: 'unsupported', reason: copy.system.plugins.outsideGithub }
     return { kind: 'github', repo, ref, sha, subdir: type === 'git-subdir' ? str(s.path) : undefined }
   }
-  if (type === 'command') return { kind: 'unsupported', reason: `Installed by running a command, which ${theme.brand.shortName} does not do.` }
+  if (type === 'command') return { kind: 'unsupported', reason: copy.system.plugins.byCommand }
   return unrecognised
 }
 
@@ -115,7 +115,7 @@ function measure(dir: string): { bytes: number; files: number } {
   let files = 0
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     const p = join(dir, e.name)
-    if (e.isSymbolicLink()) throw new Error('The plugin contains a link, which is not allowed.')
+    if (e.isSymbolicLink()) throw new Error(copy.system.plugins.hasLink)
     if (e.isDirectory()) {
       const m = measure(p)
       bytes += m.bytes
@@ -246,12 +246,12 @@ export class PluginManager {
     const gh = githubRepo(t.replace(/\/tree\/.*$/, ''))
     if (gh) return { type: 'github', repo: gh }
     if (/^https:\/\/\S+\.json$/i.test(t)) return { type: 'url', url: t }
-    throw new Error('Enter a GitHub repository (owner/name) or an https address ending in .json.')
+    throw new Error(copy.system.plugins.enterSource)
   }
 
   private validCatalog(j: any): { name: string; description?: string; owner?: string; plugins: any[] } {
-    if (!j || typeof j !== 'object' || !Array.isArray(j.plugins)) throw new Error('That is not a plugin marketplace (no list of plugins found).')
-    if (typeof j.name !== 'string' || !NAME.test(j.name)) throw new Error('The marketplace has no usable name.')
+    if (!j || typeof j !== 'object' || !Array.isArray(j.plugins)) throw new Error(copy.system.plugins.notMarketplace)
+    if (typeof j.name !== 'string' || !NAME.test(j.name)) throw new Error(copy.system.plugins.noName)
     return { name: j.name, description: typeof j.description === 'string' ? j.description : undefined, owner: authorOf(j.owner), plugins: j.plugins.filter((p: any) => p && typeof p.name === 'string' && NAME.test(p.name) && p.source !== undefined) }
   }
 
@@ -260,7 +260,7 @@ export class PluginManager {
     const tree = await this.fetchTree(src.repo, undefined, MAX_MARKETPLACE)
     try {
       const j = readOptionalJson(join(tree.root, '.claude-plugin', 'marketplace.json'))
-      if (!j) throw new Error('No .claude-plugin/marketplace.json in that repository.')
+      if (!j) throw new Error(copy.system.plugins.noFile)
       return { cat: this.validCatalog(j), tree }
     } catch (e) {
       tree.cleanup()
@@ -286,7 +286,7 @@ export class PluginManager {
     const { cat, tree } = await this.load(src)
     if (this.state.marketplaces.some((m) => m.name === cat.name)) {
       tree?.cleanup()
-      throw new Error(`${cat.name} is already added.`)
+      throw new Error(copy.system.plugins.alreadyAdded(cat.name))
     }
     this.store(cat.name, src, { ...cat }, tree)
     this.state.marketplaces.push({ name: cat.name, source: src, addedAt: Date.now(), updatedAt: Date.now() })
@@ -296,11 +296,11 @@ export class PluginManager {
 
   async refreshMarketplace(name: string): Promise<PluginsState> {
     const m = this.state.marketplaces.find((x) => x.name === name)
-    if (!m) throw new Error('Unknown marketplace.')
+    if (!m) throw new Error(copy.system.plugins.unknownMarketplace)
     const { cat, tree } = await this.load(m.source)
     if (cat.name !== name) {
       tree?.cleanup()
-      throw new Error('The marketplace changed its name, so it was not updated.')
+      throw new Error(copy.system.plugins.renamed)
     }
     this.store(name, m.source, cat, tree)
     m.updatedAt = Date.now()
@@ -353,7 +353,7 @@ export class PluginManager {
           tags: Array.isArray(e.tags) ? e.tags.filter((t: unknown) => typeof t === 'string').slice(0, 6) : undefined,
           installed: !!rec,
           updateAvailable: !!rec && ((!!sha && !!rec.sha && sha !== rec.sha) || (!!e.version && !!rec.version && e.version !== rec.version)),
-          unsupported: src.kind === 'unsupported' ? src.reason : !relativeOk ? 'Needs a marketplace hosted on GitHub.' : undefined
+          unsupported: src.kind === 'unsupported' ? src.reason : !relativeOk ? copy.system.plugins.needsGithub : undefined
         })
       }
     const list: InstalledPlugin[] = this.state.installed.map((i) => ({ key: i.key, name: i.name, displayName: i.displayName, marketplace: i.marketplace, version: i.version, enabled: i.enabled, description: i.description, author: i.author, installedAt: i.installedAt, skills: i.skills.length, connectors: Object.keys(this.connectorsOf(i)).length }))
@@ -366,7 +366,7 @@ export class PluginManager {
     const [pname, mname] = key.split('@')
     const m = this.state.marketplaces.find((x) => x.name === mname)
     const entry = m && this.entries(mname).find((e) => e.name === pname)
-    if (!m || !entry) throw new Error('That plugin is not in a marketplace you added.')
+    if (!m || !entry) throw new Error(copy.system.plugins.notListed)
     const src = resolveSource(entry.source)
     if (src.kind === 'unsupported') throw new Error(src.reason)
     const holder = mkdtempSync(join(tmpdir(), 'pengy-plugin-'))
@@ -376,19 +376,19 @@ export class PluginManager {
       let from: string
       let drop = () => {}
       if (src.kind === 'relative') {
-        if (m.source.type !== 'github') throw new Error('Needs a marketplace hosted on GitHub.')
+        if (m.source.type !== 'github') throw new Error(copy.system.plugins.needsGithub)
         const repo = join(this.mpDir, mname, 'repo')
         from = resolve(repo, src.path)
-        if (!inside(repo, from)) throw new Error('The plugin path leaves the marketplace.')
+        if (!inside(repo, from)) throw new Error(copy.system.plugins.pathLeavesMarketplace)
       } else {
         const tree = await this.fetchTree(src.repo, src.sha ?? src.ref, MAX_PLUGIN)
         drop = tree.cleanup
         from = src.subdir ? resolve(tree.root, src.subdir) : tree.root
-        if (!inside(tree.root, from)) throw new Error('The plugin path leaves its repository.')
+        if (!inside(tree.root, from)) throw new Error(copy.system.plugins.pathLeavesRepo)
       }
-      if (!existsSync(from) || !statSync(from).isDirectory()) throw new Error('The plugin folder is missing from its source.')
+      if (!existsSync(from) || !statSync(from).isDirectory()) throw new Error(copy.system.plugins.folderMissing)
       const sz = measure(from)
-      if (sz.bytes > MAX_PLUGIN || sz.files > MAX_FILES) throw new Error('This plugin is too large.')
+      if (sz.bytes > MAX_PLUGIN || sz.files > MAX_FILES) throw new Error(copy.system.plugins.tooLarge)
       cpSync(from, dir, { recursive: true, dereference: false })
       drop()
       return { dir, entry, sha: src.kind === 'github' ? src.sha : undefined, cleanup }
@@ -446,10 +446,10 @@ export class PluginManager {
     // Parts of Claude plugins Mempengy does not use yet, so nothing is silently dropped.
     const count = (sub: string) => (existsSync(join(dir, sub)) ? readdirSync(join(dir, sub)).filter((f) => !f.startsWith('.')).length : 0)
     const unsupported: string[] = []
-    if (count('commands')) unsupported.push(`${count('commands')} command${count('commands') === 1 ? '' : 's'}`)
-    if (count('agents')) unsupported.push(`${count('agents')} agent${count('agents') === 1 ? '' : 's'}`)
+    if (count('commands')) unsupported.push(copy.system.plugins.commands(count('commands')))
+    if (count('agents')) unsupported.push(copy.system.plugins.agents(count('agents')))
     if (existsSync(join(dir, 'hooks')) || manifest.hooks || entry?.hooks) unsupported.push('hooks')
-    if (entry?.lspServers || manifest.lspServers) unsupported.push('language servers')
+    if (entry?.lspServers || manifest.lspServers) unsupported.push(copy.system.plugins.languageServers)
     return { skills, connectors, missing: [...missing], unsupported, manifest }
   }
 
@@ -468,8 +468,8 @@ export class PluginManager {
       const c = this.contents(st.dir, st.entry, join(this.installedDir, folder))
       const manifest = c.manifest
       const warnings: string[] = []
-      if (c.missing.length) warnings.push(`Needs ${c.missing.map((m) => '$' + m).join(', ')} to be set in your environment.`)
-      if (!c.skills.length && !Object.keys(c.connectors).length) warnings.push(`Nothing in this plugin works in ${theme.brand.shortName} yet.`)
+      if (c.missing.length) warnings.push(copy.system.plugins.needsEnv(c.missing.map((m) => '$' + m).join(', ')))
+      if (!c.skills.length && !Object.keys(c.connectors).length) warnings.push(copy.system.plugins.nothingWorks)
       const preview: PluginPreview = {
         key,
         name: st.entry.name,
@@ -496,8 +496,8 @@ export class PluginManager {
   /** Install exactly what `inspect` showed: if the files changed in between, the user must look again. */
   async install(key: string, fingerprint: string): Promise<PluginsState> {
     const s = this.staged.get(key)
-    if (!s) throw new Error('Review the plugin again before installing.')
-    if (s.preview.fingerprint !== fingerprint) throw new Error('The plugin changed since you reviewed it. Review it again.')
+    if (!s) throw new Error(copy.system.plugins.reviewAgain)
+    if (s.preview.fingerprint !== fingerprint) throw new Error(copy.system.plugins.changed)
     const folder = this.folderOf(key)
     const to = join(this.installedDir, folder)
     const next = to + '.new'
@@ -506,7 +506,7 @@ export class PluginManager {
     const sz = measure(next)
     if (sz.bytes > MAX_PLUGIN || sz.files > MAX_FILES) {
       rmSync(next, { recursive: true, force: true })
-      throw new Error('This plugin is too large.')
+      throw new Error(copy.system.plugins.tooLarge)
     }
     rmSync(to, { recursive: true, force: true })
     renameSync(next, to)
@@ -537,7 +537,7 @@ export class PluginManager {
 
   toggle(key: string, enabled: boolean): PluginsState {
     const r = this.state.installed.find((i) => i.key === key)
-    if (!r) throw new Error('Not installed.')
+    if (!r) throw new Error(copy.system.plugins.notInstalled)
     r.enabled = enabled
     this.save()
     this.changed.emit()
@@ -555,7 +555,7 @@ export class PluginManager {
 
   private folderOf(key: string) {
     const [p, m] = key.split('@')
-    if (!NAME.test(p) || !NAME.test(m)) throw new Error('Bad plugin name.')
+    if (!NAME.test(p) || !NAME.test(m)) throw new Error(copy.system.plugins.badName)
     return `${m}__${p}`
   }
 

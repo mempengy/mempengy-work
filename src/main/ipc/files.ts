@@ -10,6 +10,7 @@ import { basename, join } from 'node:path'
 import type { FileNode } from '../../shared/ipc'
 import { rootFor } from '../agent/roots'
 import { readFileSync, rmSync, statSync } from 'node:fs'
+import { copy } from '../../themes/active'
 
 /** The `files` channels. */
 export const filesHandlers = ({ threads, artifacts, officeLive, comments, rootIfAny, tracker, snapshots, workers, sessions, projects }: Deps) => {
@@ -22,11 +23,11 @@ export const filesHandlers = ({ threads, artifacts, officeLive, comments, rootIf
   return {
     'files:read': (_e, path, threadId) => {
       const root = rootIfAny(threadId)
-      if (!root) throw new Error('This chat has no folder yet.')
+      if (!root) throw new Error(copy.system.files.noFolder)
       const abs = resolveIn(root, path, threadId)
       const st = statSync(abs)
-      if (!st.isFile()) throw new Error('Not a file.')
-      if (st.size > 30_000_000) throw new Error('That file is larger than 30 MB.')
+      if (!st.isFile()) throw new Error(copy.system.files.notFile)
+      if (st.size > 30_000_000) throw new Error(copy.system.files.tooLarge)
       return { name: basename(abs), size: st.size, mtime: st.mtimeMs, bytes: new Uint8Array(readFileSync(abs)) }
     },
     'files:open': async (_e, path, threadId) => {
@@ -41,10 +42,10 @@ export const filesHandlers = ({ threads, artifacts, officeLive, comments, rootIf
     },
     'files:delete': (_e, path, threadId) => {
       const root = rootIfAny(threadId)
-      if (!root) throw new Error('This chat has no folder yet.')
+      if (!root) throw new Error(copy.system.files.noFolder)
       const abs = resolveIn(root, path, threadId)
       const roots = [root, ...addedTo(threadId).folders]
-      if (roots.some((r) => abs === r)) throw new Error('Cannot delete a workspace root folder.')
+      if (roots.some((r) => abs === r)) throw new Error(copy.system.files.rootFolder)
       rmSync(abs, { recursive: true, force: true })
     },
     'files:tree': (_e, threadId) => {
@@ -85,16 +86,16 @@ export const filesHandlers = ({ threads, artifacts, officeLive, comments, rootIf
       const made =
         what === 'doc'
           ? (() => {
-              const title = artifacts.freeTitle(id, 'Untitled document', 'doc')
+              const title = artifacts.freeTitle(id, copy.system.files.untitledDocument, 'doc')
               return artifacts.create(id, title, blankDoc(title), 'doc', { actor: 'user' })
             })()
           : await (async () => {
-              const base = { xlsx: 'Untitled spreadsheet', pptx: 'Untitled presentation' }[what]
+              const base = { xlsx: copy.system.files.untitledSpreadsheet, pptx: copy.system.files.untitledPresentation }[what]
               const bytes = await blankOffice(what)
               return artifacts.createOffice(id, artifacts.freeTitle(id, base, 'office', what), what, bytes, (await textOf(bytes, what)) || '', { actor: 'user' })
             })()
       const s = artifacts.list(id).find((d) => d.id === made.id)
-      if (!s) throw new Error('The new file could not be listed.')
+      if (!s) throw new Error(copy.system.files.notListed)
       return s
     },
     'office:blank': (_e, format) => blankOffice(format),

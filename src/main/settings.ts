@@ -8,6 +8,7 @@ import { DEFAULT_PERSONA, HELPER_ROLES, PROFILE_LIMITS, SEARCH_PROVIDERS } from 
 import type { PermissionMode, SandboxConfig } from '../shared/events'
 import { readJson, writeAtomic } from './json-file'
 import { DEFAULT_BUDGET_TOKENS, DEFAULT_HATCH_LIMIT, DEFAULT_PARALLEL_AGENTS, PARALLEL_AGENTS_RANGE, UNLIMITED_BUDGET } from '../shared/huddle/hats'
+import { copy } from '../themes/active'
 
 /** Encrypts secrets at rest. Electron's safeStorage (macOS Keychain) in the app; swappable in tests. */
 export interface Cipher {
@@ -238,9 +239,9 @@ export class Settings {
 
   /** Stores an encrypted credential (API key or OAuth token bundle) for a provider. */
   setCredential(p: ProviderId, cred: ProviderCredential) {
-    if (!this.cipher.available()) throw new Error('Secure storage is not available on this system; refusing to store credentials in plain text.')
-    if (cred.kind === 'apiKey' && !cred.apiKey.trim()) throw new Error('Empty key')
-    if (cred.kind === 'oauth' && !cred.accessToken) throw new Error('Empty access token')
+    if (!this.cipher.available()) throw new Error(copy.system.settings.noSecureCredentials)
+    if (cred.kind === 'apiKey' && !cred.apiKey.trim()) throw new Error(copy.system.settings.emptyKey)
+    if (cred.kind === 'oauth' && !cred.accessToken) throw new Error(copy.system.settings.emptyToken)
     const normalized: ProviderCredential = cred.kind === 'apiKey' ? { kind: 'apiKey', apiKey: cred.apiKey.trim() } : cred
     this.secrets[p] = this.cipher.encrypt(serializeCredential(normalized))
     writeAtomic(this.kFile, JSON.stringify(this.secrets), 0o600)
@@ -303,9 +304,9 @@ export class Settings {
     }
   }
   setSearchKey(p: SearchProviderId, key: string) {
-    if (!this.cipher.available()) throw new Error('Secure storage is not available on this system; refusing to store the key in plain text.')
+    if (!this.cipher.available()) throw new Error(copy.system.settings.noSecureKey)
     const k = key.trim()
-    if (!k) throw new Error('Empty key')
+    if (!k) throw new Error(copy.system.settings.emptyKey)
     this.secrets[`search:${p}`] = this.cipher.encrypt(k)
     writeAtomic(this.kFile, JSON.stringify(this.secrets), 0o600)
     return this.public()
@@ -345,7 +346,7 @@ export class Settings {
   /** Set (or with "", clear) the variant of one model. Refuses a variant the model does not offer. */
   setVariant(model: string, variant: string) {
     const next = { ...this.data.activeVariants }
-    if (variant && !this.data.models.find((m) => `${m.provider}:${m.id}` === model)?.variants?.includes(variant)) throw new Error(`"${model}" has no variant "${variant}".`)
+    if (variant && !this.data.models.find((m) => `${m.provider}:${m.id}` === model)?.variants?.includes(variant)) throw new Error(copy.system.settings.noVariant(model, variant))
     if (variant) next[model] = variant
     else delete next[model]
     this.data.activeVariants = next
@@ -355,8 +356,8 @@ export class Settings {
   /** Select a model and its variant together, so the active model cannot be left behind on a variant choice. */
   selectModelVariant(model: string, variant: string) {
     const entry = this.data.models.find((m) => `${m.provider}:${m.id}` === model)
-    if (!entry) throw new Error(`Unknown model "${model}".`)
-    if (variant && !entry.variants?.includes(variant)) throw new Error(`"${model}" has no variant "${variant}".`)
+    if (!entry) throw new Error(copy.system.settings.unknownModel(model))
+    if (variant && !entry.variants?.includes(variant)) throw new Error(copy.system.settings.noVariant(model, variant))
     const next = { ...this.data.activeVariants }
     if (variant) next[model] = variant
     else delete next[model]
@@ -370,7 +371,7 @@ export class Settings {
     return this.data.instructions
   }
   setInstructions(text: string) {
-    if (text.length > 20_000) throw new Error('Keep it under 20,000 characters.')
+    if (text.length > 20_000) throw new Error(copy.system.settings.instructionsLimit)
     this.data.instructions = text
     this.save()
     return this.public()
@@ -383,12 +384,12 @@ export class Settings {
     const p = { ...this.data.profile }
     const take = (v: unknown, max: number, label: string) => {
       const t = typeof v === 'string' ? v.trim() : ''
-      if (t.length > max) throw new Error(`${label} must be ${max} characters or fewer.`)
+      if (t.length > max) throw new Error(copy.system.settings.tooLong(label, max))
       return t
     }
-    if (patch.personaName !== undefined) p.personaName = take(patch.personaName, PROFILE_LIMITS.name, 'The name') || DEFAULT_PERSONA
-    if (patch.tone !== undefined) p.tone = take(patch.tone, PROFILE_LIMITS.tone, 'The tone of voice')
-    if (patch.userName !== undefined) p.userName = take(patch.userName, PROFILE_LIMITS.name, 'Your name')
+    if (patch.personaName !== undefined) p.personaName = take(patch.personaName, PROFILE_LIMITS.name, copy.system.settings.fields.name) || DEFAULT_PERSONA
+    if (patch.tone !== undefined) p.tone = take(patch.tone, PROFILE_LIMITS.tone, copy.system.settings.fields.tone)
+    if (patch.userName !== undefined) p.userName = take(patch.userName, PROFILE_LIMITS.name, copy.system.settings.fields.yourName)
     this.data.profile = p
     this.save()
     return this.public()
@@ -449,15 +450,15 @@ export class Settings {
   /** Adds a user provider (an OpenAI-compatible endpoint) and stores its key. Throws with a plain message when invalid. */
   addCustomProvider(name: string, baseUrl: string, key: string): CustomProvider {
     const n = name.trim()
-    if (!n) throw new Error('Give the provider a name.')
-    if (n.length > 40) throw new Error('Keep the name under 40 characters.')
+    if (!n) throw new Error(copy.system.settings.providerName)
+    if (n.length > 40) throw new Error(copy.system.settings.providerNameLimit)
     const url = baseUrl.trim().replace(/\/+$/, '')
-    if (!/^https?:\/\/.+/i.test(url)) throw new Error('The base URL must start with http:// or https://.')
+    if (!/^https?:\/\/.+/i.test(url)) throw new Error(copy.system.settings.baseUrl)
     if (this.data.customProviders.some((c) => c.baseUrl.toLowerCase() === url.toLowerCase() && c.name.toLowerCase() === n.toLowerCase()))
-      throw new Error('A provider with this name and URL already exists.')
-    if (!this.cipher.available()) throw new Error('Secure storage is not available on this system; refusing to store the key in plain text.')
+      throw new Error(copy.system.settings.providerExists)
+    if (!this.cipher.available()) throw new Error(copy.system.settings.noSecureKey)
     const k = key.trim()
-    if (!k) throw new Error('Empty key')
+    if (!k) throw new Error(copy.system.settings.emptyKey)
     const id = `custom-${randomBytes(6).toString('hex')}`
     this.secrets[id] = this.cipher.encrypt(k)
     writeAtomic(this.kFile, JSON.stringify(this.secrets), 0o600)

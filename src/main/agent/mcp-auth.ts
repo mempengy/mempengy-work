@@ -1,4 +1,4 @@
-import { theme } from '../../themes/active'
+import { copy, theme } from '../../themes/active'
 import { randomBytes } from 'node:crypto'
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
@@ -81,7 +81,7 @@ export class OAuthStore {
 /** Thrown while loading tools in the background when a server needs the user to sign in. */
 export class SignInRequired extends Error {
   constructor() {
-    super('Sign-in required')
+    super(copy.system.auth.required)
   }
 }
 
@@ -156,7 +156,7 @@ export class PengyOAuthProvider implements OAuthClientProvider {
       this.needsSignIn = true
       throw new SignInRequired()
     }
-    if (!/^https?:$/.test(url.protocol)) throw new Error('The server sent an unsafe sign-in address.')
+    if (!/^https?:$/.test(url.protocol)) throw new Error(copy.system.auth.unsafeServerUrl)
     this.open(url.toString())
   }
 
@@ -204,27 +204,27 @@ export function listenForCallback(port: number, expectedState: () => string, tim
   }
   const ready = new Promise<void>((res, rej) => {
     server = createServer()
-    server.once('error', (e: NodeJS.ErrnoException) => rej(new Error(e.code === 'EADDRINUSE' ? `Port ${port} is in use, so sign-in cannot receive the reply. Close the other app or try again.` : e.message)))
+    server.once('error', (e: NodeJS.ErrnoException) => rej(new Error(e.code === 'EADDRINUSE' ? copy.system.auth.portInUse(port) : e.message)))
     server.listen(port, '127.0.0.1', () => res())
   })
   let abort: (e: Error) => void = () => {}
   const result = new Promise<{ code: string; iss?: string }>((res, rej) => {
     abort = rej
-    timer = setTimeout(() => (close(), rej(new Error('Sign-in timed out.'))), timeoutMs)
+    timer = setTimeout(() => (close(), rej(new Error(copy.system.auth.timedOut))), timeoutMs)
     ready.then(() =>
       server!.on('request', (req, resp) => {
         const u = new URL(req.url ?? '/', 'http://127.0.0.1')
         if (u.pathname !== '/callback') return void resp.writeHead(404).end()
         const send = (code: number, title: string, body: string) => resp.writeHead(code, { 'content-type': 'text/html; charset=utf-8' }).end(PAGE(title, body))
-        if (u.searchParams.get('state') !== expectedState()) return send(400, 'Sign-in failed', `This reply does not match the sign-in ${theme.brand.shortName} started. Try again from ${theme.brand.shortName}.`)
+        if (u.searchParams.get('state') !== expectedState()) return send(400, copy.system.auth.page.failed, copy.system.auth.page.mismatchRetry)
         const err = u.searchParams.get('error')
         const code = u.searchParams.get('code')
         if (err || !code) {
-          send(400, 'Sign-in failed', err ? `The server said: ${err.replace(/[<>&]/g, '')}.` : 'No code came back.')
+          send(400, copy.system.auth.page.failed, err ? copy.system.auth.page.serverSaid(err.replace(/[<>&]/g, '')) : copy.system.auth.page.noCode)
           close()
-          return rej(new Error(err ? `Sign-in was refused (${err}).` : 'Sign-in returned no code.'))
+          return rej(new Error(err ? copy.system.auth.refused(err) : copy.system.auth.noCodeReturned))
         }
-        send(200, 'You are signed in', `You can close this tab and return to ${theme.brand.shortName}.`)
+        send(200, copy.system.auth.page.signedIn, copy.system.auth.page.close)
         close()
         res({ code, iss: u.searchParams.get('iss') ?? undefined })
       })
@@ -232,6 +232,6 @@ export function listenForCallback(port: number, expectedState: () => string, tim
   })
   result.catch(() => {}) // the caller awaits it; this keeps an early failure from being reported as unhandled
   /** Stop waiting: `result` rejects, and the port is released. */
-  const cancel = () => (abort(new Error('Sign-in cancelled.')), close())
+  const cancel = () => (abort(new Error(copy.system.auth.cancelled)), close())
   return { ready, result, close, cancel }
 }

@@ -11,6 +11,7 @@ import pane from './pane'
 import settings from './settings'
 import sideChats from './sideChats'
 import sidebar from './sidebar'
+import system from './system'
 import usage from './usage'
 
-export const copy = { app, browser, chat, common, dialogs, editor, huddle, model, onboarding, pane, settings, sideChats, sidebar, usage }
+export const copy = { app, browser, chat, common, dialogs, editor, huddle, model, onboarding, pane, settings, sideChats, sidebar, system, usage }

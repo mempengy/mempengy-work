@@ -3,6 +3,7 @@ import { writeFileSync } from 'node:fs'
 import { exportFileName, threadToMarkdown } from '../../shared/export'
 import { PERMISSION_MODES, type PermissionMode } from '../../shared/events'
 import type { Deps, Handlers } from './types'
+import { copy } from '../../themes/active'
 
 const PERMISSIONS: string[] = PERMISSION_MODES.map((m) => m.id)
 
@@ -16,20 +17,20 @@ export const threadsHandlers = ({ settings, threads, attachments, projects, thre
       const project = projectId ? projects.getProject(projectId) : undefined
       const m = project?.mode ?? (mode === 'code' ? 'code' : 'work')
       // A new-chat draft may opt in to a brief projectless state while its folder-backed project is created.
-      if (m === 'code' && !project?.folderPath && !deferCodeProject) throw new Error('A code chat needs a project with a linked folder.')
+      if (m === 'code' && !project?.folderPath && !deferCodeProject) throw new Error(copy.system.chats.needProject)
       return threads.create(null, settings.activeModel, title, projectId ?? null, null, workspaceId ?? null, m, PERMISSIONS.includes(permission as PermissionMode) ? (permission as PermissionMode) : settings.permissionMode)
     },
     'threads:setPlan': (_e, id, on) => threads.setPlan(id, !!on),
     'threads:setHuddleMode': (_e, id, on) => threads.setHuddleMode(id, !!on),
     'threads:setPermission': (_e, id, permission) => {
-      if (!PERMISSIONS.includes(permission)) throw new Error('Unknown permission mode.')
+      if (!PERMISSIONS.includes(permission)) throw new Error(copy.system.chats.unknownMode)
       threads.setPermission(id, permission)
     },
     'threads:move': (_e, id, projectId) => {
       const to = projectId ? projects.getProject(projectId) : undefined
       const from = threads.get(id)?.mode
-      if (to && to.mode !== from) throw new Error(`A ${to.mode} project cannot hold a ${from} chat.`)
-      if (from === 'code' && !to) throw new Error('A code chat needs a project with a linked folder.')
+      if (to && to.mode !== from) throw new Error(copy.system.chats.wrongProject(to.mode, from))
+      if (from === 'code' && !to) throw new Error(copy.system.chats.needProject)
       return threads.move(id, projectId)
     },
     'threads:moveWorkspace': (_e, id, workspaceId) => threads.moveWorkspace(id, workspaceId),
@@ -43,7 +44,7 @@ export const threadsHandlers = ({ settings, threads, attachments, projects, thre
     'projects:delete': (_e, id) => (projects.deleteProject(id), projects.tree()),
     'projects:pickFolder': async (e) => {
       const win = BrowserWindow.fromWebContents(e.sender)
-      const opts = { title: 'Add a folder to this project', properties: ['openDirectory', 'createDirectory'] as ('openDirectory' | 'createDirectory')[] }
+      const opts = { title: copy.system.chats.addFolder, properties: ['openDirectory', 'createDirectory'] as ('openDirectory' | 'createDirectory')[] }
       const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
       return r.canceled || !r.filePaths[0] ? null : r.filePaths[0]
     },
@@ -56,9 +57,9 @@ export const threadsHandlers = ({ settings, threads, attachments, projects, thre
     'threads:load': (_e, id) => threads.load(id),
     'threads:export': async (e, id, options) => {
       const row = threads.get(id)
-      if (!row) throw new Error('Chat not found.')
+      if (!row) throw new Error(copy.system.chats.notFound)
       const win = BrowserWindow.fromWebContents(e.sender)
-      const opts = { title: 'Export chat', defaultPath: exportFileName(row.title), filters: [{ name: 'Markdown', extensions: ['md'] }] }
+      const opts = { title: copy.system.chats.exportTitle, defaultPath: exportFileName(row.title), filters: [{ name: copy.system.chats.markdown, extensions: ['md'] }] }
       const r = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
       if (r.canceled || !r.filePath) return null
       writeFileSync(r.filePath, threadToMarkdown(row.title, threads.load(id), { reasoning: !!options?.reasoning, toolCalls: !!options?.toolCalls }), 'utf8')

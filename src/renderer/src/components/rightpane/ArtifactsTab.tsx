@@ -60,7 +60,7 @@ export function ArtifactsTab({ threadId }: { threadId: string }) {
       >
         <div class="flex justify-end gap-2">
           <Button variant="ghost" onClick={() => setConfirming(null)}>{copy.common.cancel}</Button>
-          <Button variant="danger" onClick={() => confirming !== null && void remove(confirming)}>{copy.common.delete2}</Button>
+          <Button variant="danger" onClick={() => confirming !== null && void remove(confirming)}>{copy.common.deleteAction}</Button>
         </div>
       </Modal>
       {error && <div class="mb-3 rounded-md border border-danger/30 bg-danger/5 px-3 py-2 text-xs text-destructive">{error}</div>}
@@ -119,7 +119,7 @@ export function ArtifactsTab({ threadId }: { threadId: string }) {
                   <MenuContent align="end" class="w-36 min-w-0">
                     <MenuItem onSelect={() => setConfirming(artifact.id)}>
                       <Trash2 size={13} />
-                      <span>{copy.common.delete2}</span>
+                      <span>{copy.common.deleteAction}</span>
                     </MenuItem>
                   </MenuContent>
                 </Menu>

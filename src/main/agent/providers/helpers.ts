@@ -3,6 +3,7 @@ import { effortRank } from '../../../shared/ipc'
 import { seesImages } from '../../../shared/vision'
 import { contextLimit as familyContextLimit, DEFAULT_LIMIT } from '../context'
 import { ProviderError, type ProviderModelEntry } from './types'
+import { copy } from '../../../themes/active'
 
 const VALID_MODALITIES = new Set<Modality>(['text', 'image', 'audio', 'video', 'pdf'])
 
@@ -12,13 +13,13 @@ export async function fetchJson(url: string, headers: Record<string, string> = {
   try {
     r = await f(url, { headers, signal: AbortSignal.timeout(timeoutMs) })
   } catch {
-    throw new ProviderError(`Could not reach ${new URL(url).host}.`)
+    throw new ProviderError(copy.system.providers.unreachable(new URL(url).host))
   }
-  if (!r.ok) throw new ProviderError(`${new URL(url).host} answered ${r.status}.`, r.status)
+  if (!r.ok) throw new ProviderError(copy.system.auth.answered(new URL(url).host, r.status), r.status)
   try {
     return await r.json()
   } catch {
-    throw new ProviderError(`${new URL(url).host} sent an unreadable response.`)
+    throw new ProviderError(copy.system.providers.unreadable(new URL(url).host))
   }
 }
 

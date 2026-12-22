@@ -368,7 +368,7 @@ export function XlsxSheetControls() {
         <MenuTrigger asChild><span aria-hidden style={{ position: 'fixed', left: menu?.x ?? 0, top: menu?.y ?? 0, width: 1, height: 1, pointerEvents: 'none' }} /></MenuTrigger>
         <MenuContent class="min-w-40" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
           <MenuItem onSelect={() => menu && setRenaming(menu.index)}><Pencil size={14} />{copy.common.rename}</MenuItem>
-          <MenuItem onSelect={() => menu && void remove(menu.index)} class="text-destructive"><Trash2 size={14} />{copy.common.delete2}</MenuItem>
+          <MenuItem onSelect={() => menu && void remove(menu.index)} class="text-destructive"><Trash2 size={14} />{copy.common.deleteAction}</MenuItem>
         </MenuContent>
       </Menu>
     </div>

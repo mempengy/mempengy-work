@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DEFAULT_PERSONA } from '../shared/ipc'
-import { theme } from '../themes/active'
+import { copy, theme } from '../themes/active'
 
 export const PROJECT_FILE = 'AGENTS.md'
 /** Other names projects use for the same thing; read when there is no AGENTS.md. */
@@ -28,19 +28,19 @@ export function readProject(workspace: string | null): { path: string; exists: b
 }
 
 export function saveProject(workspace: string | null, content: string) {
-  if (!workspace) throw new Error('Open a folder first.')
-  if (content.length > MAX_INSTRUCTIONS) throw new Error(`Keep it under ${MAX_INSTRUCTIONS.toLocaleString()} characters.`)
+  if (!workspace) throw new Error(copy.system.openFolderFirst)
+  if (content.length > MAX_INSTRUCTIONS) throw new Error(copy.system.instructions.limit(MAX_INSTRUCTIONS.toLocaleString()))
   writeFileSync(projectPath(workspace), content.endsWith('\n') || !content ? content : content + '\n')
 }
 
 /** Adds one line to the instructions file, under a heading of its own, never touching what is there. Returns the file it went to. */
 export function appendProjectNote(workspace: string, note: string): string {
   const line = note.replace(/\s+/g, ' ').trim()
-  if (!line) throw new Error('The note is empty.')
-  if (line.length > 400) throw new Error('Keep a note under 400 characters.')
+  if (!line) throw new Error(copy.system.instructions.emptyNote)
+  if (line.length > 400) throw new Error(copy.system.instructions.noteLimit)
   const path = projectPath(workspace)
   const current = existsSync(path) ? readFileSync(path, 'utf8') : ''
-  if (current.length + line.length > MAX_INSTRUCTIONS) throw new Error(`The instructions file is full (${MAX_INSTRUCTIONS.toLocaleString()} characters).`)
+  if (current.length + line.length > MAX_INSTRUCTIONS) throw new Error(copy.system.instructions.full(MAX_INSTRUCTIONS.toLocaleString()))
   if (current.split('\n').some((l) => l.trim() === `- ${line}`)) return path // already there
   const base = current && !current.endsWith('\n') ? current + '\n' : current
   const lines = base.split('\n')

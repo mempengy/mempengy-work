@@ -4,6 +4,7 @@ import type { Comment } from '../shared/ipc'
 import { toActor, type Actor } from '../shared/actor'
 import { orm } from './migrations'
 import { comments } from './schema'
+import { copy as catalog } from '../themes/active'
 
 /** The model reads an author as user or agent; the persona and huddle members are both the agent. */
 const who = (a: Actor) => (a === 'user' ? 'user' : 'agent')
@@ -25,23 +26,23 @@ export class CommentStore {
 
   add(threadId: string, docId: number, quote: string, body: string, author: Actor): Comment {
     const text = body.trim()
-    if (!text) throw new Error('A comment needs some text.')
+    if (!text) throw new Error(catalog.system.comments.emptyComment)
     const r = this.orm.insert(comments).values({ threadId, docId, parentId: null, quote: quote.trim().slice(0, 2000), body: text, author, createdAt: Date.now() }).returning().get()
     return this.row(r)
   }
 
   reply(threadId: string, parentId: number, body: string, author: Actor): Comment {
     const text = body.trim()
-    if (!text) throw new Error('A reply needs some text.')
+    if (!text) throw new Error(catalog.system.comments.emptyReply)
     const root = this.orm.select({ docId: comments.docId }).from(comments).where(and(eq(comments.id, parentId), eq(comments.threadId, threadId), isNull(comments.parentId))).get()
-    if (!root) throw new Error(`There is no comment thread #${parentId}.`)
+    if (!root) throw new Error(catalog.system.comments.noThread(parentId))
     const r = this.orm.insert(comments).values({ threadId, docId: root.docId, parentId, quote: '', body: text, author, createdAt: Date.now() }).returning().get()
     return this.row(r)
   }
 
   resolve(threadId: string, id: number, resolved: boolean) {
     const r = this.orm.update(comments).set({ resolved: resolved ? 1 : 0 }).where(and(eq(comments.id, id), eq(comments.threadId, threadId), isNull(comments.parentId))).run()
-    if (!r.changes) throw new Error(`There is no comment thread #${id}.`)
+    if (!r.changes) throw new Error(catalog.system.comments.noThread(id))
   }
 
   /** Deleting a thread's first comment removes the whole thread (replies cascade). */

@@ -1,3 +1,5 @@
+import { copy } from '../themes/active'
+
 // What can be attached to a message. Images go to the model as pictures, text files are inlined as text.
 export interface Attachment {
   id: string
@@ -30,10 +32,10 @@ export type Verdict = { ok: true; kind: Attachment['kind']; mime: string } | { o
 /** Decide what a dropped file is from its name, type and first bytes. */
 export function classify(name: string, mime: string, size: number, head: Uint8Array): Verdict {
   const img = imageMime(name, mime)
-  if (img) return size > MAX_IMAGE ? { ok: false, reason: `${name} is over ${MAX_IMAGE / 1024 / 1024} MB.` } : { ok: true, kind: 'image', mime: img }
+  if (img) return size > MAX_IMAGE ? { ok: false, reason: copy.system.attachments.imageTooLarge(name, MAX_IMAGE / 1024 / 1024) } : { ok: true, kind: 'image', mime: img }
   const doc = documentMime(name)
-  if (doc) return size > MAX_DOCUMENT ? { ok: false, reason: `${name} is over ${MAX_DOCUMENT / 1024 / 1024} MB.` } : { ok: true, kind: 'document', mime: doc }
-  if (head.includes(0)) return { ok: false, reason: `${name} is a binary file. Images, text files, PDF, Word, Excel and PowerPoint can be attached.` }
-  if (size > MAX_TEXT) return { ok: false, reason: `${name} is over ${MAX_TEXT / 1024} KB. Put it in the workspace folder and mention it instead.` }
+  if (doc) return size > MAX_DOCUMENT ? { ok: false, reason: copy.system.attachments.documentTooLarge(name, MAX_DOCUMENT / 1024 / 1024) } : { ok: true, kind: 'document', mime: doc }
+  if (head.includes(0)) return { ok: false, reason: copy.system.attachments.binary(name) }
+  if (size > MAX_TEXT) return { ok: false, reason: copy.system.attachments.textTooLarge(name, MAX_TEXT / 1024) }
   return { ok: true, kind: 'text', mime: mime || 'text/plain' }
 }

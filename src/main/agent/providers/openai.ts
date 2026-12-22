@@ -3,13 +3,14 @@ import { initChatModel } from 'langchain/chat_models/universal'
 import type { Modality, ModelEntry, ProviderMeta, ProviderUsage, UsageWindow } from '../../../shared/ipc'
 import { clampPercent, createHeaderCapturingFetch, dedupeModels, defaultSupportsModality, fetchJson, parseResetTime } from './helpers'
 import type { ModelProvider, ProviderModelEntry, ProviderRequestContext } from './types'
+import { copy } from '../../../themes/active'
 
 const NOT_CHAT = /embed|whisper|tts|dall-e|moderation|image|audio|realtime|transcribe|davinci|babbage/i
 
 export function parseOpenAIRateHeaders(headers: Headers, now = Date.now()): UsageWindow[] {
   const specs: { id: string; label: string; unit: 'tokens' | 'requests'; suffix: string }[] = [
-    { id: 'tokens', label: 'Tokens / min', unit: 'tokens', suffix: 'tokens' },
-    { id: 'requests', label: 'Requests / min', unit: 'requests', suffix: 'requests' }
+    { id: 'tokens', label: copy.system.usage.tokensPerMinute, unit: 'tokens', suffix: 'tokens' },
+    { id: 'requests', label: copy.system.usage.requestsPerMinute, unit: 'requests', suffix: 'requests' }
   ]
   const windows: UsageWindow[] = []
   for (const s of specs) {
@@ -65,7 +66,7 @@ export class OpenAIProvider implements ModelProvider {
   }
 
   async createChatModel(modelId: string, variant: string, ctx: ProviderRequestContext): Promise<BaseLanguageModel> {
-    if (!ctx.apiKey) throw new Error(`No API key saved for ${this.meta.id}. Add one in Settings.`)
+    if (!ctx.apiKey) throw new Error(copy.system.providers.noKey(this.meta.id))
     const tracked = createHeaderCapturingFetch(ctx.fetch ?? fetch, (h) => this.captureHeaders(h, ctx.onUsage))
     return (await initChatModel(modelId, {
       modelProvider: 'openai',

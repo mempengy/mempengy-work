@@ -14,6 +14,7 @@ import type { SnapshotStore } from './snapshots'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { turnsByFolder } from './snapshots'
+import { copy as catalog } from '../themes/active'
 
 export interface ThreadDeps {
   threads: Pick<ThreadStore, 'get' | 'focusAfter' | 'transcriptHas' | 'renameInTranscript' | 'userRow' | 'truncateFromItem' | 'clone' | 'delete' | 'markSideChat' | 'sideChats' | 'turnsFrom'> & Partial<Pick<ThreadStore, 'trailingCompactionCut'>>
@@ -105,7 +106,7 @@ export class ThreadService {
   async rewind(id: string, userIndex: number, restoreFiles = false): Promise<{ text: string; attachments?: Attachment[] }> {
     const { agent, threads, sessions } = this.d
     agent.stop(id)
-    const cut = this.cutAt(id, userIndex, { missing: 'Message not found.', noCheckpoint: 'This older message does not have a saved checkpoint to rewind to.' })
+    const cut = this.cutAt(id, userIndex, { missing: catalog.system.chats.messageNotFound, noCheckpoint: catalog.system.chats.noRewindPoint })
     const row = cut.row!
     // Files first: if they cannot be put back, nothing else has changed yet.
     if (restoreFiles) await this.restoreFiles(id, userIndex)
@@ -119,7 +120,7 @@ export class ThreadService {
 
   /** A copy of the chat: all of it, or up to just before the given user message. */
   async fork(id: string, userIndex?: number): Promise<ThreadRow> {
-    const cut: Cut = userIndex === undefined ? (this.d.threads.trailingCompactionCut?.(id) ?? {}) : this.cutAt(id, userIndex, { missing: 'Message not found.', noCheckpoint: 'This older message does not have a saved checkpoint to fork from.' })
+    const cut: Cut = userIndex === undefined ? (this.d.threads.trailingCompactionCut?.(id) ?? {}) : this.cutAt(id, userIndex, { missing: catalog.system.chats.messageNotFound, noCheckpoint: catalog.system.chats.noForkPoint })
     const upToCheckpointId = cut.beforeItemId !== undefined && cut.upToCheckpointId === undefined && this.d.agent.checkpointBeforeCompact ? await this.d.agent.checkpointBeforeCompact(id) : cut.upToCheckpointId
     const forked = this.d.threads.clone(id, cut.beforeItemId)
     const memberChats: string[] = []
@@ -168,13 +169,13 @@ export class ThreadService {
   async createSideChat(id: string, userIndex: number | undefined, source: SideChatSource): Promise<ThreadRow> {
     const clean = {
       type: source.type,
-      label: source.label.replace(/\s+/g, ' ').trim().slice(0, 180) || 'Conversation',
+      label: source.label.replace(/\s+/g, ' ').trim().slice(0, 180) || catalog.system.chats.conversation,
       quote: source.quote.trim().slice(0, 2000)
     }
-    if (!['chat', 'doc', 'general'].includes(clean.type)) throw new Error('Invalid side chat source.')
-    const cut = userIndex === undefined ? {} : this.cutAt(id, userIndex, { missing: 'The selected conversation point is no longer available.', noCheckpoint: 'This point does not have a saved checkpoint to start a side chat from.' })
-    if (!this.d.threads.get(id)) throw new Error('Conversation not found.')
-    const forked = this.d.threads.clone(id, cut.beforeItemId, `Side chat · ${clean.label.slice(0, 42)}`, false)
+    if (!['chat', 'doc', 'general'].includes(clean.type)) throw new Error(catalog.system.chats.badSideSource)
+    const cut = userIndex === undefined ? {} : this.cutAt(id, userIndex, { missing: catalog.system.chats.pointGone, noCheckpoint: catalog.system.chats.noSidePoint })
+    if (!this.d.threads.get(id)) throw new Error(catalog.system.chats.conversationNotFound)
+    const forked = this.d.threads.clone(id, cut.beforeItemId, catalog.system.chats.sideTitle(clean.label.slice(0, 42)), false)
     try {
       await this.d.agent.forkThread(id, forked.id, cut.upToCheckpointId)
       this.d.threads.markSideChat(forked.id, clean)

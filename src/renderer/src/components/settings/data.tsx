@@ -113,7 +113,7 @@ function ProgressRow({ p, onCancel }: { p: DataProgress; onCancel: () => void })
   return (
     <div class="flex items-center gap-3 rounded-lg border bg-card px-3.5 py-3">
       <div class="min-w-0 flex-1">
-        <div class="text-[13px] font-medium">{p.op === 'import' && !exporting ? (p.phase === 'Checking file' ? copy.settings.data.progress.checkingFile : copy.settings.data.progress.importing) : copy.settings.data.progress.exporting}</div>
+        <div class="text-[13px] font-medium">{p.op === 'import' && !exporting ? (p.phase === copy.system.import.checking ? copy.settings.data.progress.checkingFile : copy.settings.data.progress.importing) : copy.settings.data.progress.exporting}</div>
         <div class="text-xs text-muted-foreground" aria-live="polite">{lead}</div>
         <div class="mt-2 h-1 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={finishing ? undefined : pct} aria-label={exporting ? copy.settings.data.progress.exportLabel : copy.settings.data.progress.importLabel}>
           {finishing ? <div class="h-full w-[30%] rounded-full bg-primary animate-[sweep_1.2s_ease-in-out_infinite_alternate]" /> : <div class="h-full rounded-full bg-primary transition-[width] duration-300" style={{ width: `${pct}%` }} />}
@@ -187,7 +187,7 @@ export function Data() {
   }
   const runImport = async () => {
     setPreview(null)
-    job.value = { op: 'import', stage: 'running', phase: 'Checking file', bytes: 0, totalBytes: 0 }
+    job.value = { op: 'import', stage: 'running', phase: copy.system.import.checking, bytes: 0, totalBytes: 0 }
     const r = await api.data.import().catch((e) => ({ op: 'import', stage: 'error', bytes: 0, totalBytes: 0, message: errText(e) }) as DataProgress)
     job.value = r
   }

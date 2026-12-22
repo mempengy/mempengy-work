@@ -138,7 +138,7 @@ export function FilesTab() {
         key={f.path}
         class={cn('flex select-none items-center gap-1.5 rounded-md px-2 py-1.5 hover:bg-accent', (canToggle || !f.dir) && 'cursor-pointer')}
         style={{ paddingLeft: `${8 + f.depth * 16}px` }}
-        title={!f.dir ? copy.common.preview2 : undefined}
+        title={!f.dir ? copy.common.previewTab : undefined}
         onClick={() => {
           if (f.dir) {
             if (canToggle) toggleDir(f.path)
@@ -218,7 +218,7 @@ export function FilesTab() {
         <MenuContent class="min-w-44" side="bottom" onOpenAutoFocus={(e) => e.preventDefault()}>
           {menu && !menu.node.dir && (
             <MenuItem onSelect={() => id && openTab(id, { kind: 'file', id: menu.node.path })}>
-              <Eye size={14} />{copy.common.preview2}</MenuItem>
+              <Eye size={14} />{copy.common.previewTab}</MenuItem>
           )}
           <MenuItem onSelect={() => menu && reveal(menu.node)}>
             <FolderOpen size={14} />{copy.editor.file.showInFinder}</MenuItem>
@@ -226,7 +226,7 @@ export function FilesTab() {
             <>
               <MenuSeparator />
               <MenuItem class="text-danger focus:text-danger" onSelect={() => setConfirmDelete(menu.node)}>
-                <Trash2 size={14} />{copy.common.delete2}</MenuItem>
+                <Trash2 size={14} />{copy.common.deleteAction}</MenuItem>
             </>
           )}
         </MenuContent>
@@ -244,7 +244,7 @@ export function FilesTab() {
         <div class="flex justify-end gap-2">
           <Button variant="ghost" disabled={deleting} onClick={() => setConfirmDelete(null)}>{copy.common.cancel}</Button>
           <Button variant="danger" disabled={deleting} onClick={() => confirmDelete && void remove(confirmDelete)}>
-            {deleting ? copy.common.deleting : target?.dir ? copy.pane.files.deleteFolder : copy.common.delete2}
+            {deleting ? copy.common.deleting : target?.dir ? copy.pane.files.deleteFolder : copy.common.deleteAction}
           </Button>
         </div>
       </Modal>

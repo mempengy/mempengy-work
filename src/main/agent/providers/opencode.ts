@@ -5,6 +5,7 @@ import type { Modality, ModelEntry, ProviderMeta, ProviderUsage, UsagePeriod, Us
 import { DeviceAuthError, isSafeAuthUrl, type DeviceCodeFlowConfig } from './auth/device-code'
 import { clampPercent, dedupeModels, defaultContextWindow, defaultSupportsModality, fetchJson, parseOpenAIModels, parseResetTime } from './helpers'
 import type { ModelProvider, ProviderModelEntry, ProviderRequestContext } from './types'
+import { copy } from '../../../themes/active'
 
 /** OpenAI-compatible endpoints of OpenCode's hosted gateways. */
 export const OPENCODE_URL = {
@@ -28,7 +29,7 @@ export function resolveOpenCodeVerificationUrl(server: string, verification: str
   try {
     url = new URL(verification, base)
   } catch {
-    throw new DeviceAuthError('OpenCode Console returned an invalid verification URL.')
+    throw new DeviceAuthError(copy.system.auth.badVerification)
   }
   if (url.hostname === OPENCODE_CONSOLE_ALIAS_HOST) {
     url.hostname = 'opencode.ai'
@@ -37,7 +38,7 @@ export function resolveOpenCodeVerificationUrl(server: string, verification: str
     }
   }
   if (!isSafeAuthUrl(url.href)) {
-    throw new DeviceAuthError('OpenCode Console returned an unsafe verification URL (must use https://).')
+    throw new DeviceAuthError(copy.system.auth.unsafeConsoleUrl)
   }
   return url.href
 }
@@ -62,7 +63,7 @@ export function createOpenCodeDeviceFlow(_variant: 'opencode-go' | 'opencode'): 
       const rawComplete = typeof data.verification_uri_complete === 'string' ? data.verification_uri_complete : ''
       const rawUri = typeof data.verification_uri === 'string' ? data.verification_uri : ''
       if (!deviceCode || !userCode || (!rawComplete && !rawUri)) {
-        throw new DeviceAuthError('OpenCode Console returned an incomplete device authorization response.')
+        throw new DeviceAuthError(copy.system.auth.incompleteConsole)
       }
       const verificationUriComplete = rawComplete ? resolveOpenCodeVerificationUrl(server, rawComplete) : undefined
       const verificationUri = rawUri
@@ -143,9 +144,9 @@ function parseOpenCodeUsage(json: unknown, now = Date.now()): UsageWindow[] {
   const root = ((json as { usage?: unknown } | null)?.usage ?? json ?? {}) as Record<string, OpenCodeWindowPayload | undefined>
   const defs: { keys: string[]; id: string; label: string; period: UsagePeriod }[] = [
     { keys: ['rolling', 'five_hour', '5h'], id: 'rolling', label: '5-hour', period: '5h' },
-    { keys: ['daily', 'day'], id: 'daily', label: 'Daily', period: 'daily' },
-    { keys: ['weekly', 'week'], id: 'weekly', label: 'Weekly', period: 'weekly' },
-    { keys: ['monthly', 'month'], id: 'monthly', label: 'Monthly', period: 'monthly' }
+    { keys: ['daily', 'day'], id: 'daily', label: copy.system.usage.daily, period: 'daily' },
+    { keys: ['weekly', 'week'], id: 'weekly', label: copy.system.usage.weekly, period: 'weekly' },
+    { keys: ['monthly', 'month'], id: 'monthly', label: copy.system.usage.monthly, period: 'monthly' }
   ]
   const windows: UsageWindow[] = []
   for (const d of defs) {
@@ -195,8 +196,8 @@ export class OpenCodeProvider implements ModelProvider {
       label: isGo ? 'OpenCode Go' : 'OpenCode Zen',
       mark: isGo ? 'Go' : 'Zn',
       auth: [
-        { kind: 'deviceCode', label: 'Sign in with OpenCode', supportsRefresh: true },
-        { kind: 'apiKey', hint: isGo ? 'OpenCode Go API key' : 'OpenCode Zen API key' }
+        { kind: 'deviceCode', label: copy.system.providers.signInOpencode, supportsRefresh: true },
+        { kind: 'apiKey', hint: isGo ? copy.system.providers.opencodeGoKey : copy.system.providers.opencodeZenKey }
       ],
       supportsToolResultImages: false,
       supportsUsageLimits: isGo
@@ -209,7 +210,7 @@ export class OpenCodeProvider implements ModelProvider {
   }
 
   async createChatModel(modelId: string, variant: string, ctx: ProviderRequestContext): Promise<BaseLanguageModel> {
-    if (!ctx.apiKey) throw new Error(`Not connected to ${this.meta.label}. Sign in or add an API key in Settings.`)
+    if (!ctx.apiKey) throw new Error(copy.system.providers.notConnected(this.meta.label))
     return (await initChatModel(modelId, {
       modelProvider: 'openai',
       callbacks: ctx.callbacks,

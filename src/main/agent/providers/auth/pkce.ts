@@ -1,4 +1,4 @@
-import { theme } from '../../../../themes/active'
+import { copy, theme } from '../../../../themes/active'
 import { createHash, randomBytes } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import { DeviceAuthError, isSafeAuthUrl, type OAuthTokenResult } from './device-code'
@@ -47,7 +47,7 @@ export function generatePkcePair(): PkcePair {
 export function buildPkceAuthorizeUrl(cfg: PkceFlowConfig, callbackUrl: string, challenge: string, state?: string): string {
   const url = new URL(cfg.authorizeUrl)
   if (!isSafeAuthUrl(url.href)) {
-    throw new DeviceAuthError('The provider authorization URL must use https://.')
+    throw new DeviceAuthError(copy.system.auth.httpsOnly)
   }
   url.searchParams.set(cfg.callbackParam ?? 'redirect_uri', callbackUrl)
   url.searchParams.set('code_challenge', challenge)
@@ -89,7 +89,7 @@ export async function listenForPkceCallback(opts: { expectedState?: string; time
     abort = reject
     timer = setTimeout(() => {
       close()
-      reject(new DeviceAuthError('Sign-in timed out.', 'expired_token'))
+      reject(new DeviceAuthError(copy.system.auth.timedOut, 'expired_token'))
     }, timeoutMs)
 
     server = createServer((req, res) => {
@@ -102,25 +102,25 @@ export async function listenForPkceCallback(opts: { expectedState?: string; time
         res.writeHead(status, { 'content-type': 'text/html; charset=utf-8' }).end(CALLBACK_PAGE(title, body))
       }
       if (opts.expectedState && u.searchParams.get('state') !== opts.expectedState) {
-        send(400, 'Sign-in failed', `This reply does not match the sign-in ${theme.brand.shortName} started. Please try again.`)
+        send(400, copy.system.auth.page.failed, copy.system.auth.page.mismatch)
         return
       }
       const err = u.searchParams.get('error')
       const code = u.searchParams.get('code')
       if (err || !code) {
-        send(400, 'Sign-in failed', err ? `The provider returned: ${err.replace(/[<>&]/g, '')}.` : 'No authorization code was returned.')
+        send(400, copy.system.auth.page.failed, err ? copy.system.auth.page.providerReturned(err.replace(/[<>&]/g, '')) : copy.system.auth.page.noAuthCode)
         close()
-        reject(new DeviceAuthError(err ? `Sign-in was refused (${err}).` : 'Sign-in returned no authorization code.', err ?? undefined))
+        reject(new DeviceAuthError(err ? copy.system.auth.refused(err) : copy.system.auth.noAuthCodeReturned, err ?? undefined))
         return
       }
-      send(200, 'You are signed in', `You can close this tab and return to ${theme.brand.shortName}.`)
+      send(200, copy.system.auth.page.signedIn, copy.system.auth.page.close)
       close()
       resolve(code)
     })
 
     server.once('error', (err) => {
       clearTimeout(timer)
-      reject(new DeviceAuthError(`Could not start local sign-in callback: ${err.message}`))
+      reject(new DeviceAuthError(copy.system.auth.callbackFailed(err.message)))
     })
   })
   // Prevent unhandled rejection if caller cancels or awaits later.
@@ -137,11 +137,11 @@ export async function listenForPkceCallback(opts: { expectedState?: string; time
   const addr = server!.address()
   if (!addr || typeof addr === 'string') {
     close()
-    throw new DeviceAuthError('Could not determine local callback port.')
+    throw new DeviceAuthError(copy.system.auth.noPort)
   }
   const callbackUrl = `http://127.0.0.1:${addr.port}/callback`
   const cancel = () => {
-    abort(new DeviceAuthError('Sign-in cancelled.', 'cancelled'))
+    abort(new DeviceAuthError(copy.system.auth.cancelled, 'cancelled'))
     close()
   }
 
@@ -157,7 +157,7 @@ function defaultParseExchangeResponse(json: unknown, now = Date.now()): OAuthTok
         ? data.key
         : ''
   if (!accessToken) {
-    throw new DeviceAuthError('The provider did not return a token or API key.')
+    throw new DeviceAuthError(copy.system.auth.noKey)
   }
   const refreshToken = typeof data.refresh_token === 'string' && data.refresh_token ? data.refresh_token : undefined
   const expiresIn = typeof data.expires_in === 'number' && Number.isFinite(data.expires_in) && data.expires_in > 0 ? data.expires_in : undefined
@@ -214,16 +214,16 @@ export async function exchangePkceCode(
       signal
     })
   } catch (err) {
-    if (signal?.aborted) throw new DeviceAuthError('Sign-in cancelled.', 'cancelled')
-    throw new DeviceAuthError(`Could not reach ${new URL(cfg.tokenUrl).host}. ${err instanceof Error ? err.message : ''}`.trim())
+    if (signal?.aborted) throw new DeviceAuthError(copy.system.auth.cancelled, 'cancelled')
+    throw new DeviceAuthError(copy.system.auth.unreachable(new URL(cfg.tokenUrl).host, err instanceof Error ? err.message : '').trim())
   }
 
   let json: Record<string, unknown> = {}
   try {
     json = (await res.json()) as Record<string, unknown>
   } catch {
-    if (!res.ok) throw new DeviceAuthError(`Sign-in exchange failed (${res.status}).`, undefined, res.status)
-    throw new DeviceAuthError('The provider returned an unreadable response.')
+    if (!res.ok) throw new DeviceAuthError(copy.system.auth.exchangeFailed(res.status), undefined, res.status)
+    throw new DeviceAuthError(copy.system.auth.unreadable)
   }
 
   if (!res.ok || json.error) {
@@ -234,8 +234,8 @@ export async function exchangePkceCode(
         : typeof json.message === 'string'
           ? json.message
           : errCode
-            ? `Sign-in failed (${errCode}).`
-            : `Sign-in exchange failed (${res.status}).`
+            ? copy.system.auth.failed(errCode)
+            : copy.system.auth.exchangeFailed(res.status)
     throw new DeviceAuthError(desc, errCode, res.status)
   }
 

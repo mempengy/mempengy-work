@@ -62,7 +62,7 @@ export function ArtifactsSection() {
       >
         <div class="flex justify-end gap-2">
           <Button variant="ghost" onClick={() => setConfirming(null)}>{copy.common.cancel}</Button>
-          <Button variant="danger" onClick={() => confirming !== null && void remove(confirming)}>{copy.common.delete2}</Button>
+          <Button variant="danger" onClick={() => confirming !== null && void remove(confirming)}>{copy.common.deleteAction}</Button>
         </div>
       </Modal>
       {list.map((d) => {
@@ -89,7 +89,7 @@ export function ArtifactsSection() {
                 </MenuItem>
                 <MenuItem onSelect={() => setConfirming(d.id)}>
                   <Trash2 size={13} />
-                  <span>{copy.common.delete2}</span>
+                  <span>{copy.common.deleteAction}</span>
                 </MenuItem>
               </MenuContent>
             </Menu>

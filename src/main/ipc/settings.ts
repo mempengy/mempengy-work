@@ -3,7 +3,7 @@ import type { Deps, Handlers } from './types'
 import type { ComputerStatus, ModelEntry } from '../../shared/ipc'
 import { ProviderError } from '../agent/providers'
 import { readProject, saveProject } from '../instructions'
-import { theme } from '../../themes/active'
+import { copy } from '../../themes/active'
 
 function computerStatus(): ComputerStatus {
   const supported = process.platform === 'darwin'
@@ -23,19 +23,19 @@ export const settingsHandlers = ({ settings, providers, providerAuth, memory, us
       try {
         entries = await providers.listModels(p, { apiKey: k })
       } catch (err) {
-        if (err instanceof ProviderError && err.rejected) throw new Error('The provider rejected this key.')
+        if (err instanceof ProviderError && err.rejected) throw new Error(copy.system.providers.rejected)
         warn = err instanceof Error ? err.message : String(err)
       }
       settings.setKey(p, k)
       providers.clearUsageCache(p)
       settings.setProviderModels(p, entries)
       if (!warn) void providers.getUsageLimits(p, { force: true })
-      if (warn) throw new Error(`Key saved, but the model list could not be loaded (${warn}) ${theme.brand.shortName} will try again next launch.`)
+      if (warn) throw new Error(copy.system.providers.keySaved(warn))
       return settings.public()
     },
     'settings:connectOllama': async (_e, url) => {
       const entries = await providers.listModels('ollama', { baseUrl: url }).catch(() => {
-        throw new Error(`Could not find Ollama at ${url}. Is it running?`)
+        throw new Error(copy.system.providers.noOllama(url))
       })
       settings.setOllamaUrl(url)
       return settings.setProviderModels('ollama', entries)
@@ -60,7 +60,7 @@ export const settingsHandlers = ({ settings, providers, providerAuth, memory, us
     },
     'workspace:pick': async (e) => {
       const win = BrowserWindow.fromWebContents(e.sender)
-      const opts = { title: 'Choose a workspace folder', properties: ['openDirectory', 'createDirectory'] as ('openDirectory' | 'createDirectory')[] }
+      const opts = { title: copy.system.workspaceFolder, properties: ['openDirectory', 'createDirectory'] as ('openDirectory' | 'createDirectory')[] }
       const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
       return r.canceled || !r.filePaths[0] ? settings.public() : settings.setWorkspace(r.filePaths[0])
     },
@@ -89,7 +89,7 @@ export const settingsHandlers = ({ settings, providers, providerAuth, memory, us
       } catch (err) {
         warn = err instanceof Error ? err.message : String(err)
       }
-      if (warn) throw new Error(`Provider saved, but the model list could not be loaded (${warn}) ${theme.brand.shortName} will try again next launch.`)
+      if (warn) throw new Error(copy.system.providers.providerSaved(warn))
       return settings.public()
     },
     'providers:removeCustom': (_e, id) => {

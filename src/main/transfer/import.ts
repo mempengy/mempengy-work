@@ -8,13 +8,13 @@ import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import yauzl from 'yauzl'
 import { decodeValue, FORMAT, FORMAT_VERSION, MANIFEST, MEMORY, safeEntryName, tablePath, TABLES, type Manifest, type TableName } from './format'
 import type { Progress } from './export'
-import { theme } from '../../themes/active'
+import { copy } from '../../themes/active'
 
 /** An error whose text is fit to show: it says what is wrong with the file and what to do. */
 export class ImportError extends Error {}
 export class ImportCancelled extends Error {
   constructor() {
-    super('Import cancelled.')
+    super(copy.system.import.cancelled)
   }
 }
 
@@ -48,12 +48,12 @@ const MAX_MANIFEST = 64 * 1024 * 1024
 const MAX_ENTRIES = 2_000_000
 
 const openZipFile = (path: string) =>
-  new Promise<yauzl.ZipFile>((res, rej) => yauzl.open(path, { lazyEntries: true, autoClose: false, strictFileNames: false }, (e, z) => (e || !z ? rej(e ?? new Error('Could not open the file.')) : res(z))))
+  new Promise<yauzl.ZipFile>((res, rej) => yauzl.open(path, { lazyEntries: true, autoClose: false, strictFileNames: false }, (e, z) => (e || !z ? rej(e ?? new Error(copy.system.import.cannotOpen)) : res(z))))
 
-const streamOf = (zip: yauzl.ZipFile, entry: yauzl.Entry) => new Promise<Readable>((res, rej) => zip.openReadStream(entry, (e, s) => (e || !s ? rej(e ?? new Error('Could not read the file.')) : res(s))))
+const streamOf = (zip: yauzl.ZipFile, entry: yauzl.Entry) => new Promise<Readable>((res, rej) => zip.openReadStream(entry, (e, s) => (e || !s ? rej(e ?? new Error(copy.system.import.cannotRead)) : res(s))))
 
 async function readAll(zip: yauzl.ZipFile, entry: yauzl.Entry, max: number): Promise<Buffer> {
-  if (entry.uncompressedSize > max) throw new ImportError(`This file does not look like a ${theme.brand.persona} export.`)
+  if (entry.uncompressedSize > max) throw new ImportError(copy.system.import.notLike)
   const chunks: Buffer[] = []
   for await (const c of await streamOf(zip, entry)) chunks.push(c as Buffer)
   return Buffer.concat(chunks)
@@ -67,14 +67,14 @@ export async function openExport(path: string, currentSchemaVersion: number): Pr
   try {
     zip = await openZipFile(path)
   } catch {
-    throw new ImportError(`This file is not a ${theme.brand.persona} export. Choose the .zip that Export all data made.`)
+    throw new ImportError(copy.system.import.notExport)
   }
   try {
     const entries = new Map<string, yauzl.Entry>()
     await new Promise<void>((res, rej) => {
       zip.on('entry', (e: yauzl.Entry) => {
-        if (entries.size >= MAX_ENTRIES) return rej(new ImportError(`This file has too many parts to be a ${theme.brand.persona} export.`))
-        if (!safeEntryName(e.fileName) || isSymlink(e)) return rej(new ImportError('This file has a part with an unsafe path, so it was not opened.'))
+        if (entries.size >= MAX_ENTRIES) return rej(new ImportError(copy.system.import.tooManyParts))
+        if (!safeEntryName(e.fileName) || isSymlink(e)) return rej(new ImportError(copy.system.import.unsafePath))
         entries.set(e.fileName, e)
         zip.readEntry()
       })
@@ -83,22 +83,22 @@ export async function openExport(path: string, currentSchemaVersion: number): Pr
       zip.readEntry()
     })
     const me = entries.get(MANIFEST)
-    if (!me) throw new ImportError(`This file is not a ${theme.brand.persona} export. Choose the .zip that Export all data made.`)
+    if (!me) throw new ImportError(copy.system.import.notExport)
     let manifest: Manifest
     try {
       manifest = JSON.parse((await readAll(zip, me, MAX_MANIFEST)).toString('utf8'))
     } catch (e) {
-      throw e instanceof ImportError ? e : new ImportError('This export is damaged: its contents list cannot be read.')
+      throw e instanceof ImportError ? e : new ImportError(copy.system.import.badManifest)
     }
-    if (manifest?.format !== FORMAT || typeof manifest.formatVersion !== 'number' || typeof manifest.files !== 'object' || !manifest.counts) throw new ImportError(`This file is not a ${theme.brand.persona} export. Choose the .zip that Export all data made.`)
-    if (manifest.formatVersion > FORMAT_VERSION || manifest.dbSchemaVersion > currentSchemaVersion) throw new ImportError(`This export is from a newer version of ${theme.brand.persona}. Update the app to import it.`)
+    if (manifest?.format !== FORMAT || typeof manifest.formatVersion !== 'number' || typeof manifest.files !== 'object' || !manifest.counts) throw new ImportError(copy.system.import.notExport)
+    if (manifest.formatVersion > FORMAT_VERSION || manifest.dbSchemaVersion > currentSchemaVersion) throw new ImportError(copy.system.import.newer)
     for (const [name, e] of entries) {
       if (name === MANIFEST || name.endsWith('/') || name === 'README.txt') continue
       const f = manifest.files[name]
-      if (!f || f.size !== e.uncompressedSize) throw new ImportError('This export is damaged or has been changed: its parts do not match its contents list.')
+      if (!f || f.size !== e.uncompressedSize) throw new ImportError(copy.system.import.changed)
     }
-    for (const name of Object.keys(manifest.files)) if (!entries.has(name)) throw new ImportError('This export is damaged: some parts are missing.')
-    for (const t of TABLES) if (!entries.has(tablePath(t))) throw new ImportError('This export is damaged: some data is missing.')
+    for (const name of Object.keys(manifest.files)) if (!entries.has(name)) throw new ImportError(copy.system.import.missingParts)
+    for (const t of TABLES) if (!entries.has(tablePath(t))) throw new ImportError(copy.system.import.missingData)
     return { zip, entries, manifest }
   } catch (e) {
     zip.close()
@@ -189,7 +189,7 @@ export async function applyImport(o: ImportOptions): Promise<ImportResult> {
   const tmp = mkdtempSync(join(tmpdir(), 'pengy-import-'))
   const totalBytes = Object.values(z.manifest.files).reduce((n, f) => n + f.size, 0)
   let bytes = 0
-  let last: Progress = { phase: 'Checking file', bytes: 0, totalBytes }
+  let last: Progress = { phase: copy.system.import.checking, bytes: 0, totalBytes }
   const report = (patch: Partial<Progress> = {}) => {
     last = { ...last, ...patch, bytes, totalBytes }
     o.onProgress?.(last)
@@ -210,16 +210,16 @@ export async function applyImport(o: ImportOptions): Promise<ImportResult> {
       })
       const src = await streamOf(z.zip, z.entries.get(name)!)
       await pipeline(src, tap, name.startsWith('data/') ? createWriteStream(join(tmp, basename(name))) : new Writable({ write: (_c, _e, cb) => cb() }))
-      if (hash.digest('hex') !== f.sha256) throw new ImportError('This export is damaged: a part does not match its checksum. Nothing was imported.')
+      if (hash.digest('hex') !== f.sha256) throw new ImportError(copy.system.import.checksum)
     }
     aborted()
 
     // 2. All the rows in one go. Nothing here waits, so the rest of the app cannot write in between, and a failure undoes it all.
-    report({ phase: 'Adding chats and documents', finishing: true })
+    report({ phase: copy.system.import.adding, finishing: true })
     const result = insertRows(o, z.manifest, tmp)
 
     // 3. Files, then memory. Files already here are kept.
-    report({ phase: 'Attachments', finishing: false })
+    report({ phase: copy.system.import.attachments, finishing: false })
     const fileEntries = [...z.entries.keys()].filter((n) => n.startsWith('attachments/') || n.startsWith('workspaces/'))
     let done = 0
     for (const name of fileEntries) {
@@ -227,7 +227,7 @@ export async function applyImport(o: ImportOptions): Promise<ImportResult> {
       aborted()
       const dest = destOf(o, name)
       if (!dest) continue
-      report({ phase: name.startsWith('workspaces/') ? 'Workspace files' : 'Attachments', done, total: fileEntries.length })
+      report({ phase: name.startsWith('workspaces/') ? copy.system.import.workspaceFiles : copy.system.import.attachments, done, total: fileEntries.length })
       done++
       if (existsSync(dest)) continue
       mkdirSync(dirname(dest), { recursive: true })
@@ -352,7 +352,7 @@ function insertRows(o: ImportOptions, manifest: Manifest, tmp: string): ImportRe
     db.exec('COMMIT')
   } catch (e) {
     db.exec('ROLLBACK')
-    throw new ImportError(`The import could not finish, and nothing was changed. ${e instanceof Error ? e.message : String(e)}`)
+    throw new ImportError(copy.system.import.failed(e instanceof Error ? e.message : String(e)))
   }
   return result
 }

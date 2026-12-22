@@ -11,6 +11,7 @@ import type { ChatHatStore } from './hat-store'
 import { huddleInfo } from './info'
 import { consultRequest, formatMessage, MODERATOR_HINT, summaryRequest, WRAP_UP } from './prompts'
 import type { HuddleRow, HuddleStore, MemberRow, MessageRow, NewMessage } from './store'
+import { copy } from '../../themes/active'
 
 /** The part of the run coordinator a huddle uses: starting a member or the facilitator, and asking whether one is busy. */
 export interface HuddleRunner {
@@ -122,9 +123,9 @@ export class HuddleService {
   }
 
   private nameOf(actor: Actor): string {
-    if (actor === 'user') return this.d.userName?.().trim() || 'You'
+    if (actor === 'user') return this.d.userName?.().trim() || copy.common.you
     if (actor === 'persona') return this.d.personaName()
-    return this.d.huddles.member(memberIdOf(actor) ?? '')?.name ?? 'Member'
+    return this.d.huddles.member(memberIdOf(actor) ?? '')?.name ?? copy.system.huddle.member
   }
 
   // Delivery
@@ -180,7 +181,7 @@ export class HuddleService {
   /** The facilitator moderates: a short message of its own to one member, sent in its name. */
   direct(threadId: string, name: string, text: string): void {
     const huddle = this.d.huddles.active(threadId)
-    if (!huddle) throw new Error('This chat has no huddle.')
+    if (!huddle) throw new Error(copy.system.huddle.none)
     const m = this.d.huddles.memberByName(huddle.id, name)
     if (!m) throw new Error(`There is no member named "${name}". Members: ${this.names(huddle.id)}.`)
     const body = text.trim()
@@ -206,7 +207,7 @@ export class HuddleService {
    */
   say(threadId: string, names: string[], text: string): void {
     const huddle = this.d.huddles.active(threadId)
-    if (!huddle) throw new Error('This chat has no huddle.')
+    if (!huddle) throw new Error(copy.system.huddle.none)
     const members = names.map((n) => {
       const m = this.d.huddles.memberByName(huddle.id, n)
       if (!m) throw new Error(`There is no member named "${n}".`)
@@ -252,7 +253,7 @@ export class HuddleService {
     const m = this.member(memberThreadId)
     const huddle = m && this.d.huddles.get(m.huddleId)
     if (!m || !huddle || huddle.status !== 'ended') throw new Error('Only an expert answering a follow-up can suggest a Huddle session.')
-    if (this.d.huddles.active(huddle.threadId)) throw new Error('A Huddle session is already running in this chat.')
+    if (this.d.huddles.active(huddle.threadId)) throw new Error(copy.system.huddle.running)
     const list = experts.map((e) => e.trim()).filter(Boolean)
     if (!list.length || !goal.trim()) throw new Error('Give the goal and the experts to bring in.')
     const text = `[Huddle] ${m.name}, who the user is talking to, suggests a Huddle session. Title: ${title.trim() || 'untitled'}. Goal: ${goal.trim()}. Experts it wants: ${list.join(', ')}. Pick them from huddle_experts, and give ${m.name} a first take if it should join. If it fits what the user asked, start it with huddle_start (the user approves) and say nothing else; if two experts are not needed, do not start one.`
@@ -293,7 +294,7 @@ export class HuddleService {
     this.answeringUser.add(memberThreadId)
     this.depthOf.set(memberThreadId, 0)
     const who = this.nameOf('user')
-    this.d.runs.start(memberThreadId, consultRequest(who === 'You' ? 'The user' : who, body))
+    this.d.runs.start(memberThreadId, consultRequest(who === 'You' ? copy.system.huddle.theUser : who, body))
   }
 
   /** The expert the user is talking to, as the window shows it; null when none, or when a Huddle session runs (it takes over). */
@@ -322,7 +323,7 @@ export class HuddleService {
     }
     const parent = this.d.threads.get(threadId)
     if (!parent) return undefined
-    const closed = this.d.huddles.create(threadId, 'Questions to an expert')
+    const closed = this.d.huddles.create(threadId, copy.system.huddle.expertQuestions)
     this.d.huddles.end(closed.id, '')
     const thread = this.d.threads.create(parent.workspace, parent.model, hat.name, parent.projectId, threadId, parent.workspaceId, 'work', parent.permission)
     return this.d.huddles.addMember(closed.id, thread.id, hat)
@@ -394,8 +395,8 @@ export class HuddleService {
   /** Starts a huddle in a chat with the given experts. Each joins with its own thread and a brief. */
   start(threadId: string, goal: string, hatIds: string[], title?: string, firstTake?: string[]): HuddleRow {
     if (this.d.huddles.active(threadId)) throw new Error('This chat already has a Huddle session. Add experts to it with huddle_add.')
-    if (!hatIds.length) throw new Error('Pick at least one expert.')
-    if (hatIds.length > MAX_MEMBERS) throw new Error(`A Huddle session has at most ${MAX_MEMBERS} members.`)
+    if (!hatIds.length) throw new Error(copy.system.huddle.pickOne)
+    if (hatIds.length > MAX_MEMBERS) throw new Error(copy.system.huddle.tooMany(MAX_MEMBERS))
     for (const id of hatIds) this.hatById(id, threadId)
     // Who gives a first take: all of them unless the facilitator names some. The rest are on call, and someone must call them.
     const named = firstTake?.length ? firstTake.filter((id) => hatIds.includes(id)) : hatIds
@@ -417,8 +418,8 @@ export class HuddleService {
     if (!huddle) throw new Error('This chat has no huddle. Start one with huddle_start.')
     const hat = this.hatById(hatId, threadId)
     const current = this.d.huddles.members(huddle.id)
-    if (current.length >= MAX_MEMBERS) throw new Error(`A Huddle session has at most ${MAX_MEMBERS} members.`)
-    if (current.some((m) => m.hatId === hat.id)) throw new Error(`${hat.name} is already in this Huddle session.`)
+    if (current.length >= MAX_MEMBERS) throw new Error(copy.system.huddle.tooMany(MAX_MEMBERS))
+    if (current.some((m) => m.hatId === hat.id)) throw new Error(copy.system.huddle.alreadyIn(hat.name))
     const past = this.d.huddles.pastMember(threadId, hat.id)
     let memberThreadId: string
     if (past) {
@@ -426,7 +427,7 @@ export class HuddleService {
       memberThreadId = past.threadId
     } else {
       const parent = this.d.threads.get(threadId)
-      if (!parent) throw new Error('This chat no longer exists.')
+      if (!parent) throw new Error(copy.system.chats.gone)
       const thread = this.d.threads.create(parent.workspace, parent.model, hat.name, parent.projectId, threadId, parent.workspaceId, 'work', parent.permission)
       this.d.huddles.addMember(huddle.id, thread.id, hat, onCall)
       memberThreadId = thread.id
@@ -538,7 +539,7 @@ export class HuddleService {
     const me = this.requireMember(threadId)
     const huddle = this.d.huddles.get(me.huddleId)!
     this.d.huddles.setMemberStatus(me.threadId, status, note)
-    this.send(huddle.id, { from: memberActor(me.threadId), to: null, rootId: null, artifactId: null, quote: '', body: `${status === 'blocked' ? 'Blocked' : 'Done'}. ${note}`, depth: 0 }, [huddle.threadId])
+    this.send(huddle.id, { from: memberActor(me.threadId), to: null, rootId: null, artifactId: null, quote: '', body: `${status === 'blocked' ? copy.system.huddle.blocked : copy.common.done}. ${note}`, depth: 0 }, [huddle.threadId])
     if (huddle.status === 'running' && this.d.huddles.members(huddle.id).every((m) => m.status === 'done' || m.status === 'blocked')) this.end(huddle.id, 'natural')
     else this.maybeAskSummary(huddle.id)
   }
@@ -590,7 +591,7 @@ export class HuddleService {
         // A member whose run ends while the huddle winds up is finished: it cannot go on, and what is waiting for it is dropped.
         this.d.huddles.takeInbox(threadId)
         this.d.claims?.releaseAll(memberActor(threadId))
-        if (unfinished) this.d.huddles.setMemberStatus(threadId, 'done', m.note || 'Stopped at the end of the Huddle session.')
+        if (unfinished) this.d.huddles.setMemberStatus(threadId, 'done', m.note || copy.system.huddle.stoppedAtEnd)
         this.maybeAskSummary(m.huddleId)
       } else {
         if (!this.d.huddles.hasInbox(threadId)) this.d.claims?.releaseAll(memberActor(threadId))
@@ -621,7 +622,7 @@ export class HuddleService {
     // An expert nobody called has nothing to wrap up, and is not woken just for that.
     for (const m of this.d.huddles.members(huddleId).filter((x) => x.onCall && x.status === 'idle')) {
       this.d.huddles.takeInbox(m.threadId)
-      this.d.huddles.setMemberStatus(m.threadId, 'done', 'Was not needed.')
+      this.d.huddles.setMemberStatus(m.threadId, 'done', copy.system.huddle.notNeeded)
     }
     const live = this.d.huddles.members(huddleId).filter((m) => m.status === 'running' || m.status === 'idle' || m.status === 'queued')
     for (const m of live) this.send(huddleId, { from: 'persona', to: m.threadId, rootId: null, artifactId: null, quote: '', body: WRAP_UP, depth: 0 }, [m.threadId])
@@ -637,7 +638,7 @@ export class HuddleService {
   private forceWrapUp(huddleId: string) {
     for (const m of this.d.huddles.members(huddleId)) {
       if (m.status === 'running' && this.d.runs.isBusy(m.threadId)) this.d.runs.stop(m.threadId)
-      if (m.status !== 'done' && m.status !== 'blocked' && m.status !== 'removed') this.d.huddles.setMemberStatus(m.threadId, 'blocked', 'Did not finish before the Huddle session ended.')
+      if (m.status !== 'done' && m.status !== 'blocked' && m.status !== 'removed') this.d.huddles.setMemberStatus(m.threadId, 'blocked', copy.system.huddle.unfinished)
     }
     this.askSummary(huddleId)
   }
@@ -681,7 +682,7 @@ export class HuddleService {
     this.d.huddles.setStatus(huddleId, 'paused')
     for (const m of this.d.huddles.members(huddleId)) {
       this.d.huddles.takeInbox(m.threadId)
-      if (m.status !== 'done' && m.status !== 'blocked' && m.status !== 'removed') this.d.huddles.setMemberStatus(m.threadId, 'blocked', 'Stopped by the user.')
+      if (m.status !== 'done' && m.status !== 'blocked' && m.status !== 'removed') this.d.huddles.setMemberStatus(m.threadId, 'blocked', copy.system.huddle.stoppedByUser)
       this.d.claims?.releaseAll(memberActor(m.threadId))
       if (this.d.runs.isBusy(m.threadId)) this.d.runs.stop(m.threadId)
     }

@@ -11,6 +11,7 @@ import { and, asc, desc, eq, like, gte, isNotNull, lt, notExists, sql } from 'dr
 import { migrateDatabase, orm } from './migrations'
 import { huddleMembers, huddles, items, sideChats, threadMeta, threads } from './schema'
 import type { TurnRecord } from './snapshots'
+import { copy } from '../themes/active'
 
 /** What a chat list row carries. */
 const threadRow = {
@@ -147,7 +148,7 @@ export class ThreadStore {
     return this.orm.select(threadRow).from(threads).where(eq(threads.id, id)).get() ?? null
   }
 
-  create(workspace: string | null, model: string, title = 'New chat', projectId: string | null = null, parentId: string | null = null, workspaceId: string | null = null, mode: ThreadMode = 'work', permission: PermissionMode | null = null): ThreadRow {
+  create(workspace: string | null, model: string, title = copy.system.chats.newTitle, projectId: string | null = null, parentId: string | null = null, workspaceId: string | null = null, mode: ThreadMode = 'work', permission: PermissionMode | null = null): ThreadRow {
     const now = Date.now()
     const id = randomUUID()
     this.orm.insert(threads).values({ id, title, workspace, workspaceId, projectId, parentThreadId: parentId, model, mode, permission, createdAt: now, updatedAt: now }).run()
@@ -199,7 +200,7 @@ export class ThreadStore {
   }
 
   rename(id: string, title: string) {
-    this.orm.update(threads).set({ title: title.trim() || 'Untitled' }).where(eq(threads.id, id)).run()
+    this.orm.update(threads).set({ title: title.trim() || copy.system.artifacts.untitled }).where(eq(threads.id, id)).run()
   }
 
   delete(id: string) {
@@ -330,8 +331,8 @@ export class ThreadStore {
   clone(sourceId: string, beforeItemId?: number, title?: string, copyTranscript = true, parentId: string = sourceId): ThreadRow {
     this.flush(sourceId)
     const src = this.get(sourceId)
-    if (!src) throw new Error('Conversation not found.')
-    const forkTitle = title ?? (src.title.endsWith(' (fork)') ? src.title : `${src.title} (fork)`)
+    if (!src) throw new Error(copy.system.chats.conversationNotFound)
+    const forkTitle = title ?? (src.title.endsWith(' (fork)') ? src.title : copy.system.chats.forkTitle(src.title))
     const row = this.create(src.workspace, src.model, forkTitle, src.projectId, parentId, src.workspaceId, src.mode, src.permission)
     const source = !copyTranscript ? [] : this.orm
       .select({ kind: items.kind, json: items.json, at: items.at })

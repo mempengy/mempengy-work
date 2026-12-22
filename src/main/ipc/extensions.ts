@@ -1,5 +1,6 @@
 import { BrowserWindow, dialog, shell } from 'electron'
 import type { Deps, Handlers } from './types'
+import { copy } from '../../themes/active'
 
 /** The `extensions` channels. */
 export const extensionsHandlers = ({ mcp, skills, plugins }: Deps) =>
@@ -40,7 +41,7 @@ export const extensionsHandlers = ({ mcp, skills, plugins }: Deps) =>
     'skills:read': (_e, id) => skills.read(id),
     'skills:import': async (e) => {
       const win = BrowserWindow.fromWebContents(e.sender)
-      const r = await dialog.showOpenDialog(win!, { title: 'Choose a skill folder', message: 'Choose a folder that contains a SKILL.md', properties: ['openDirectory'] })
+      const r = await dialog.showOpenDialog(win!, { title: copy.system.skills.chooseTitle, message: copy.system.skills.chooseMessage, properties: ['openDirectory'] })
       if (r.canceled || !r.filePaths[0]) return null
       return skills.importFolder(r.filePaths[0])
     },

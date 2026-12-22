@@ -7,6 +7,7 @@ import type { McpServerInfo, McpServerInput } from '../../shared/ipc'
 import type { Cipher } from '../settings'
 import { listenForCallback, OAUTH_PORT, OAuthStore, PengyOAuthProvider, type McpAuth } from './mcp-auth'
 import { writeJson } from '../json-file'
+import { copy } from '../../themes/active'
 
 /** One server in `mcp.json`, in the same shape other MCP clients use: a local command, or a URL. */
 export type McpServerConfig = { command: string; args?: string[]; env?: Record<string, string> } | { url: string; headers?: Record<string, string>; auth?: McpAuth }
@@ -53,8 +54,8 @@ export function parseMcpConfig(raw: string): Record<string, McpServerConfig> {
 /** Turns a bare "401" into something the user can act on. */
 function hint(cfg: McpServerConfig, msg: string) {
   if (!('url' in cfg) || !/\b40[13]\b|unauthori[sz]ed|forbidden/i.test(msg)) return msg
-  const what = cfg.auth?.type === 'client_credentials' ? 'the client ID and secret' : cfg.auth?.type === 'oauth' ? 'the OAuth settings' : cfg.headers ? 'the headers or token' : 'whether this server needs a token or OAuth'
-  return `The server refused access. Check ${what}. (${msg.slice(0, 160)})`
+  const what = cfg.auth?.type === 'client_credentials' ? copy.system.connectors.checkClient : cfg.auth?.type === 'oauth' ? copy.system.connectors.checkOauth : cfg.headers ? copy.system.connectors.checkToken : copy.system.connectors.checkAuth
+  return copy.system.connectors.refused(what, msg.slice(0, 160))
 }
 
 /**
@@ -108,7 +109,7 @@ export class McpManager {
       const { conn, provider } = this.connection(name, cfg)
       const c = new MultiServerMCPClient({ mcpServers: { [name]: conn }, prefixToolNameWithServerName: true, additionalToolNamePrefix: '', throwOnLoadError: true })
       try {
-        const t = await Promise.race([c.getTools(), new Promise<never>((_, rej) => setTimeout(() => rej(new Error('timed out after 20 s')), 20_000))])
+        const t = await Promise.race([c.getTools(), new Promise<never>((_, rej) => setTimeout(() => rej(new Error(copy.system.connectors.timedOut)), 20_000))])
         all.push(...t)
         this.status.push({ server: name, ok: true, tools: t.map((x: any) => x.name) })
         ;(this.clients ??= []).push(c)
@@ -161,27 +162,27 @@ export class McpManager {
   }
 
   async save(name: string, input: McpServerInput): Promise<McpServerInfo[]> {
-    if (!/^[A-Za-z0-9-]{1,32}$/.test(name)) throw new Error('Name: letters, digits and dashes only (max 32).')
+    if (!/^[A-Za-z0-9-]{1,32}$/.test(name)) throw new Error(copy.system.connectors.nameRule)
     const servers = this.fileConfig()
-    if (servers[name] || this.config()[name]) throw new Error(`There is already a server called ${name}.`)
+    if (servers[name] || this.config()[name]) throw new Error(copy.system.connectors.exists(name))
     const t = input.target.trim()
-    if (!t) throw new Error('Enter a command or a URL.')
+    if (!t) throw new Error(copy.system.connectors.needTarget)
     const pairs = Object.fromEntries(input.secrets.filter((p) => p.name.trim()).map((p) => [p.name.trim(), p.value]))
     const has = Object.keys(pairs).length > 0
     if (/^https?:\/\//.test(t)) {
       const a = input.auth
       let headers: Record<string, string> | undefined = has ? pairs : undefined
       if (a?.type === 'bearer') {
-        if (!a.token.trim()) throw new Error('Enter the token.')
+        if (!a.token.trim()) throw new Error(copy.system.connectors.needToken)
         headers = { ...headers, Authorization: `Bearer ${a.token.trim().replace(/^Bearer\s+/i, '')}` }
       }
       let authCfg: McpAuth | undefined
       if (a?.type === 'oauth') authCfg = parseAuth({ type: 'oauth', clientId: a.clientId, clientSecret: a.clientSecret, scope: a.scope })
       if (a?.type === 'client_credentials') {
         authCfg = parseAuth({ ...a })
-        if (!authCfg) throw new Error('Client credentials need a client ID and a secret.')
+        if (!authCfg) throw new Error(copy.system.connectors.needCredentials)
       }
-      if (a?.type === 'oauth' && a.clientSecret?.trim() && !a.clientId?.trim()) throw new Error('A client secret needs a client ID.')
+      if (a?.type === 'oauth' && a.clientSecret?.trim() && !a.clientId?.trim()) throw new Error(copy.system.connectors.needClientId)
       servers[name] = { url: t, headers, ...(authCfg ? { auth: authCfg } : {}) }
     }
     else {
@@ -195,7 +196,7 @@ export class McpManager {
 
   async remove(name: string): Promise<McpServerInfo[]> {
     const owner = this.extra()[name]?.plugin
-    if (owner && !this.fileConfig()[name]) throw new Error(`This connector comes from the ${owner} plugin. Turn the plugin off or uninstall it in Plugins.`)
+    if (owner && !this.fileConfig()[name]) throw new Error(copy.system.connectors.fromPlugin(owner))
     const servers = this.fileConfig()
     delete servers[name]
     this.write(servers)
@@ -222,10 +223,10 @@ export class McpManager {
    */
   async signIn(name: string): Promise<McpServerInfo[]> {
     const cfg = this.config()[name]
-    if (!cfg || !('url' in cfg) || cfg.auth?.type !== 'oauth') throw new Error('This connector does not use OAuth.')
+    if (!cfg || !('url' in cfg) || cfg.auth?.type !== 'oauth') throw new Error(copy.system.connectors.noOauth)
     const provider = new PengyOAuthProvider(name, cfg.auth, this.oauth, this.open, this.port)
     provider.interactive = true
-    if (this.flows.has(name)) throw new Error('Already waiting for a sign-in to this connector.')
+    if (this.flows.has(name)) throw new Error(copy.system.connectors.waiting)
     const listener = listenForCallback(this.port, () => provider.pendingState)
     this.flows.set(name, listener.cancel)
     try {
@@ -235,7 +236,7 @@ export class McpManager {
       if (first === 'REDIRECT') {
         const cb = await listener.result
         const second = await auth(provider, { serverUrl: cfg.url, authorizationCode: cb.code, iss: cb.iss, scope: cfg.auth.scope })
-        if (second !== 'AUTHORIZED') throw new Error('Sign-in did not complete.')
+        if (second !== 'AUTHORIZED') throw new Error(copy.system.connectors.incomplete)
       }
     } finally {
       this.flows.delete(name)

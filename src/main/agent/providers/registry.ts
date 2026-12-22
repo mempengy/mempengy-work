@@ -12,6 +12,7 @@ import { OpenAIProvider } from './openai'
 import { OpenCodeProvider } from './opencode'
 import { OpenRouterProvider } from './openrouter'
 import { ProviderError, type ModelProvider, type ProviderModelEntry, type ProviderRequestContext } from './types'
+import { copy } from '../../../themes/active'
 
 const DEFAULT_USAGE_TTL_MS = 60_000
 const TOKEN_REFRESH_BUFFER_MS = 60_000
@@ -164,7 +165,7 @@ export class ProviderRegistry {
   /** Discovers models for one provider through its ModelProvider implementation, filling in provider-resolved context windows. */
   async listModels(providerId: string, override?: Partial<ProviderRequestContext>): Promise<ProviderModelEntry[]> {
     const provider = this.get(providerId)
-    if (!provider) throw new ProviderError(`Unknown provider "${providerId}".`)
+    if (!provider) throw new ProviderError(copy.system.providers.unknown(providerId))
     const entries = await provider.listModels(await this.contextFor(providerId, override))
     return entries.map((e) => {
       if (e.contextWindow && e.contextWindow > 0) return e
@@ -176,11 +177,11 @@ export class ProviderRegistry {
   /** Creates a LangChain chat model for "provider:model" through its ModelProvider implementation. */
   async resolveModel(fullModelId: string, variant: string = this.settings.variantOf(fullModelId)): Promise<BaseLanguageModel> {
     const i = fullModelId.indexOf(':')
-    if (i <= 0) throw new Error(`Unknown provider in model id "${fullModelId}"`)
+    if (i <= 0) throw new Error(copy.system.providers.unknownInModel(fullModelId))
     const providerId = fullModelId.slice(0, i)
     const modelId = fullModelId.slice(i + 1)
     const provider = this.get(providerId)
-    if (!provider) throw new Error(`Unknown provider in model id "${fullModelId}"`)
+    if (!provider) throw new Error(copy.system.providers.unknownInModel(fullModelId))
     return provider.createChatModel(modelId, variant, { ...(await this.contextFor(providerId)), callbacks: this.callbacksFor?.(providerId, modelId) })
   }
 

@@ -5,7 +5,7 @@ import { exportFileName, threadToMarkdown } from '../../shared/export'
 import { dataSizes, scheduleClear } from '../data'
 import { ExportCancelled, exportAll, type Progress } from '../transfer/export'
 import { applyImport, ImportCancelled, ImportError, previewImport } from '../transfer/import'
-import { theme } from '../../themes/active'
+import { copy } from '../../themes/active'
 
 const SEND_EVERY_MS = 250
 
@@ -47,9 +47,9 @@ function createJob() {
 function errorText(e: unknown): string {
   if (e instanceof ImportError) return e.message
   const code = (e as NodeJS.ErrnoException)?.code
-  if (code === 'ENOSPC') return 'Your disk is full. Free up some space and try again. Nothing was saved.'
-  if (code === 'EACCES' || code === 'EPERM') return "Couldn't write to that location. Choose another folder and try again."
-  return `Something went wrong: ${e instanceof Error ? e.message : String(e)}`
+  if (code === 'ENOSPC') return copy.system.data.diskFull
+  if (code === 'EACCES' || code === 'EPERM') return copy.system.data.cannotWrite
+  return copy.system.data.wrong(e instanceof Error ? e.message : String(e))
 }
 
 const today = () => new Date().toISOString().slice(0, 10)
@@ -79,7 +79,7 @@ export const dataHandlers = ({ threads, memory, paths }: Deps) => {
     'data:cancel': () => job.cancel(),
     'data:export': async (e) => {
       if (job.busy()) return job.status()
-      const opts = { title: 'Export all data', defaultPath: `pengy-export-${today()}.zip`, filters: [{ name: 'Zip archive', extensions: ['zip'] }] }
+      const opts = { title: copy.system.data.exportTitle, defaultPath: `pengy-export-${today()}.zip`, filters: [{ name: copy.system.data.zipFilter, extensions: ['zip'] }] }
       const win = owner(e)
       const r = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
       if (r.canceled || !r.filePath) return null
@@ -91,8 +91,8 @@ export const dataHandlers = ({ threads, memory, paths }: Deps) => {
       })
     },
     'data:importPick': async (e) => {
-      if (job.busy()) throw new Error('Wait for the current export or import to finish.')
-      const opts = { title: 'Import data', properties: ['openFile' as const], filters: [{ name: `${theme.brand.persona} export`, extensions: ['zip'] }] }
+      if (job.busy()) throw new Error(copy.system.data.busy)
+      const opts = { title: copy.system.data.importTitle, properties: ['openFile' as const], filters: [{ name: copy.system.data.exportFilter, extensions: ['zip'] }] }
       const win = owner(e)
       const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
       if (r.canceled || !r.filePaths[0]) return null
@@ -105,17 +105,17 @@ export const dataHandlers = ({ threads, memory, paths }: Deps) => {
     },
     'data:import': async () => {
       if (job.busy()) return job.status()!
-      if (!picked) throw new Error('Choose a file to import first.')
+      if (!picked) throw new Error(copy.system.data.chooseFirst)
       const path = picked
       const res = await job.run('import', async (signal, onProgress) => {
         const r = await applyImport({ path, db: threads.db, dir: paths.history, workspaceRoot: paths.workspaces, memory, signal, onProgress })
-        return { message: `Imported ${r.chats} chat${r.chats === 1 ? '' : 's'}${r.skippedChats ? `. Skipped ${r.skippedChats} already here` : ''}.` }
+        return { message: copy.system.data.imported(r.chats, r.skippedChats) }
       })
       if (res.stage === 'done') setTimeout(() => (app.relaunch(), app.quit()), 1800) // stores and the agent's saved state read the database once at start
       return res
     },
     'data:clear': () => {
-      if (job.busy()) throw new Error('Wait for the export to finish first.')
+      if (job.busy()) throw new Error(copy.system.data.waitExport)
       scheduleClear(paths)
       app.relaunch()
       app.quit()

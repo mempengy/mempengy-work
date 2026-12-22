@@ -1,6 +1,7 @@
 import type { Shown } from './shown'
 import type { Actor } from './actor'
 import type { HuddleEvent } from './huddle/events'
+import { copy } from '../themes/active'
 // One event union shared by main and renderer. The UI only ever sees these.
 export type ToolCall = { id: string; name: string; args: Record<string, unknown> }
 
@@ -66,17 +67,17 @@ export type Decision =
 /** What each mode asks about is defined in policy.ts. ask: changes, commands, page actions and connectors wait. edits: workspace edits and sandboxed commands go through. auto: nothing asks. */
 export type PermissionMode = 'ask' | 'edits' | 'auto'
 export const PERMISSION_MODES: { id: PermissionMode; label: string; hint: (name: string) => string }[] = [
-  { id: 'ask', label: 'Ask first', hint: (name) => `${name} checks with you before it changes files, runs commands, acts on web pages or uses connectors.` },
-  { id: 'edits', label: 'Auto-approve edits', hint: (name) => `${name} edits workspace files and runs sandboxed commands on its own. Network access, git changes and connectors still need your OK.` },
-  { id: 'auto', label: 'Auto-approve everything', hint: (name) => `${name} won’t ask first. Commands run with your full permissions.` }
+  { id: 'ask', label: copy.common.permissions.ask.label, hint: (name) => copy.common.permissions.ask.hint(name) },
+  { id: 'edits', label: copy.common.permissions.edits.label, hint: (name) => copy.common.permissions.edits.hint(name) },
+  { id: 'auto', label: copy.common.permissions.auto.label, hint: (name) => copy.common.permissions.auto.hint(name) }
 ]
 
 /** What a chat is for: `work` (documents, artifacts, research) or `code` (a coding agent in a folder). Fixed when the chat is created. */
 export type ThreadMode = 'work' | 'code'
 
 export const THREAD_MODES: { id: ThreadMode; label: string; hint: string }[] = [
-  { id: 'work', label: 'Work', hint: 'Documents, research and files. Writes reports, slides and spreadsheets.' },
-  { id: 'code', label: 'Code', hint: 'A coding agent in your project folder. Reads, edits and tests code.' }
+  { id: 'work', label: copy.common.modes.work.label, hint: copy.common.modes.work.hint },
+  { id: 'code', label: copy.common.modes.code.label, hint: copy.common.modes.code.hint }
 ]
 
 export interface SandboxConfig {

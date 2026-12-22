@@ -74,7 +74,7 @@ function StopBar({ memberId, name }: { memberId: string; name: string }) {
   return (
     <div class="flex shrink-0 items-center justify-between border-t px-4 py-2">
       <span class="text-[11px] text-muted-foreground">{copy.huddle.trace.working(name)}</span>
-      <Button size="sm" variant="outline" title={copy.huddle.trace.stopNamed(name)} onClick={() => void stopThread(memberId)}><Square size={12} />{copy.common.stop2}</Button>
+      <Button size="sm" variant="outline" title={copy.huddle.trace.stopNamed(name)} onClick={() => void stopThread(memberId)}><Square size={12} />{copy.common.stopInline}</Button>
     </div>
   )
 }

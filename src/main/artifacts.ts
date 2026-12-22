@@ -31,6 +31,7 @@ export const MAX_OFFICE_BYTES = 30 * 1024 * 1024
 /** The first level-1 heading, if any: the document's name follows it as the user or agent edits. */
 import { pendingCount } from '../shared/outline'
 import { mergeMarkdown } from '../shared/block-merge'
+import { copy } from '../themes/active'
 export const headingOf = (md: string) => md.match(/^#\s+(.+?)\s*#*\s*$/m)?.[1]?.trim()
 
 const toKind = (k: unknown): ArtifactKind => (k === 'flow' || k === 'a2ui' || k === 'html' || k === 'office' ? k : 'doc')
@@ -151,7 +152,7 @@ export class ArtifactStore {
    */
   create(threadId: string, title: string, markdown: string, kind: ArtifactKind = 'doc', opts: WriteOpts = {}): Artifact {
     if (kind === 'office') throw new Error('Office files are made with createOffice.')
-    const name = title.trim() || (kind === 'doc' ? headingOf(markdown) : undefined) || 'Untitled'
+    const name = title.trim() || (kind === 'doc' ? headingOf(markdown) : undefined) || copy.system.artifacts.untitled
     const same = this.list(threadId).find((d) => d.kind === kind && d.title.toLowerCase() === name.toLowerCase())
     if (same) return this.write(threadId, same.id, same.title, markdown, kind, opts)
     const born = this.born(opts)
@@ -217,8 +218,8 @@ export class ArtifactStore {
   }
 
   private checkBytes(bytes: Uint8Array) {
-    if (!bytes.byteLength) throw new Error('The file is empty.')
-    if (bytes.byteLength > MAX_OFFICE_BYTES) throw new Error('That file is larger than 30 MB.')
+    if (!bytes.byteLength) throw new Error(copy.system.files.empty)
+    if (bytes.byteLength > MAX_OFFICE_BYTES) throw new Error(copy.system.files.tooLarge)
   }
 
   /**
@@ -227,7 +228,7 @@ export class ArtifactStore {
    */
   createOffice(threadId: string, title: string, format: OfficeFormat, bytes: Uint8Array, markdown: string, opts: WriteOpts = {}): Artifact {
     this.checkBytes(bytes)
-    const name = title.trim() || 'Untitled'
+    const name = title.trim() || copy.system.artifacts.untitled
     const same = this.list(threadId).find((d) => d.kind === 'office' && d.format === format && d.title.toLowerCase() === name.toLowerCase())
     if (same) return this.writeOffice(threadId, same.id, bytes, markdown, undefined, opts)
     const born = this.born(opts)
@@ -243,10 +244,10 @@ export class ArtifactStore {
   rename(threadId: string, docId: number, title: string, opts: WriteOpts = {}): Artifact {
     const cur = this.need(threadId, docId)
     const name = title.replace(/\s+/g, ' ').trim()
-    if (!name) throw new Error('Give it a name.')
-    if (name.length > 120) throw new Error('That name is longer than 120 characters.')
+    if (!name) throw new Error(copy.system.artifacts.needName)
+    if (name.length > 120) throw new Error(copy.system.artifacts.nameTooLong)
     const clash = this.list(threadId).find((d) => d.id !== cur.id && d.kind === cur.kind && d.format === cur.format && d.title.toLowerCase() === name.toLowerCase())
-    if (clash) throw new Error(`There is already a file called "${clash.title}".`)
+    if (clash) throw new Error(copy.system.artifacts.nameTaken(clash.title))
     const heading = cur.kind === 'doc' ? headingOf(cur.markdown) : undefined
     const markdown = heading ? cur.markdown.replace(/^(#\s+).+?(\s*#*\s*)$/m, (_m, a: string, z: string) => `${a}${name}${z}`) : cur.markdown
     this.orm.update(artifacts).set({ title: name, markdown, ...this.edited(opts.actor ?? 'persona') }).where(eq(artifacts.id, cur.id)).run()

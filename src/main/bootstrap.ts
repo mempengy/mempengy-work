@@ -66,6 +66,7 @@ import { jobTools } from './agent/job-tools'
 import { shellTools } from './agent/shell-tools'
 import { SandboxManager, scrubbedEnv } from './sandbox'
 import { SessionStore } from './sessions'
+import { copy } from '../themes/active'
 
 let jobs: JobManager | undefined
 let sandboxMgr: SandboxManager | undefined
@@ -122,7 +123,7 @@ export async function boot(paths: AppPaths): Promise<void> {
   const teamStore = new TeamStore(threads.db)
   const chatHatStore = new ChatHatStore(threads.db, hatStore)
   const hatOf = hatLookup(hatStore, chatHatStore)
-  const claims = new ClaimStore(threads.db, (a) => (huddles.member(memberIdOf(a) ?? '') ? huddles.member(memberIdOf(a)!)!.name : 'a member'))
+  const claims = new ClaimStore(threads.db, (a) => (huddles.member(memberIdOf(a) ?? '') ? huddles.member(memberIdOf(a)!)!.name : copy.system.notifications.member))
   // The last thing each chat said in its latest run: a facilitator's summary is what it writes when a huddle ends.
   const lastSaid = new Map<string, string>()
   // The huddle service is made once the run coordinator exists (it starts runs); tools reach it through this.
@@ -151,7 +152,7 @@ export async function boot(paths: AppPaths): Promise<void> {
     const win = mainWindow()
     if (win && !win.webContents.isDestroyed()) win.webContents.send('jobs:event', e)
     // A job that ends while the user is elsewhere is worth a nudge.
-    if (e.type === 'changed' && win && !win.isFocused() && Notification.isSupported()) new Notification({ title: e.job.status === 'exited' ? 'Background task finished' : e.job.status === 'killed' ? 'Background task stopped' : 'Background task failed', body: e.job.name }).show()
+    if (e.type === 'changed' && win && !win.isFocused() && Notification.isSupported()) new Notification({ title: e.job.status === 'exited' ? copy.system.notifications.jobFinished : e.job.status === 'killed' ? copy.system.notifications.jobStopped : copy.system.notifications.jobFailed, body: e.job.name }).show()
   }, sandbox)
   const mcp = new McpManager(join(paths.config, 'mcp.json'), { cipher, open: (url) => void shell.openExternal(url), extra: () => plugins.connectors() })
   mcpManager = mcp
@@ -159,8 +160,8 @@ export async function boot(paths: AppPaths): Promise<void> {
   /** A worker is a code chat of its own, working in its worktree. It is started on its task straight away. */
   const startWorker = (parent: string, name: string, wt: { branch: string; path: string; baseCommit: string; deps: boolean }, task: string): string => {
     const p = threads!.get(parent)
-    if (!p) throw new Error('The chat that started this worker is gone.')
-    const child = threads!.create(null, settings.activeModel, `Worker · ${name}`, p.projectId, parent, p.workspaceId, 'code', p.permission ?? settings.permissionMode)
+    if (!p) throw new Error(copy.system.notifications.workerParentGone)
+    const child = threads!.create(null, settings.activeModel, copy.system.notifications.workerTitle(name), p.projectId, parent, p.workspaceId, 'code', p.permission ?? settings.permissionMode)
     workers.register({ threadId: child.id, parentThreadId: parent, name, branch: wt.branch, path: wt.path, baseCommit: wt.baseCommit })
     runs.start(child.id, workerBrief(name, wt.branch, task, wt.deps))
     return child.id
@@ -259,7 +260,7 @@ export async function boot(paths: AppPaths): Promise<void> {
       if (providerId) void providers.getUsageLimits(providerId, { force: true })
       void workers.finish(id, outcome, text).then((w) => {
         const win = mainWindow()
-        if (w && win && !win.isFocused() && Notification.isSupported()) new Notification({ title: `Worker ${outcome === 'done' ? 'finished' : outcome}`, body: w.name }).show()
+        if (w && win && !win.isFocused() && Notification.isSupported()) new Notification({ title: copy.system.notifications.worker(outcome === 'done' ? 'finished' : outcome), body: w.name }).show()
       })
     }
   })

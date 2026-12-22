@@ -4,6 +4,7 @@ import { tool } from 'langchain'
 import type { MemoryNote } from '../shared/ipc'
 import { readJson, writeJson } from './json-file'
 import { errorMessage } from '../shared/errors'
+import { copy } from '../themes/active'
 
 export const MAX_NOTES = 100
 export const MAX_NOTE = 400
@@ -23,11 +24,11 @@ export class MemoryStore {
   }
   add(text: string): MemoryNote {
     const t = text.replace(/\s+/g, ' ').trim()
-    if (!t) throw new Error('Nothing to remember.')
-    if (t.length > MAX_NOTE) throw new Error(`Keep a note under ${MAX_NOTE} characters; split it into smaller facts.`)
+    if (!t) throw new Error(copy.system.memory.empty)
+    if (t.length > MAX_NOTE) throw new Error(copy.system.memory.noteLimit(MAX_NOTE))
     const dup = this.notes.find((n) => n.text.toLowerCase() === t.toLowerCase())
     if (dup) return dup
-    if (this.notes.length >= MAX_NOTES) throw new Error(`Memory is full (${MAX_NOTES} notes). Forget some first.`)
+    if (this.notes.length >= MAX_NOTES) throw new Error(copy.system.memory.full(MAX_NOTES))
     const n = { id: Math.max(0, ...this.notes.map((x) => x.id)) + 1, text: t, at: Date.now() }
     this.notes.push(n)
     this.save()

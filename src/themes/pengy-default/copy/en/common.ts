@@ -49,22 +49,22 @@ export default {
   full: 'Full',
   source: ' Source',
   preview: ' Preview',
-  source2: 'Source',
-  preview2: 'Preview',
+  sourceTab: 'Source',
+  previewTab: 'Preview',
   dismiss: 'Dismiss',
   hide: 'Hide',
   show: 'Show',
   undo: 'Undo',
   redo: 'Redo',
   rename: 'Rename',
-  delete2: 'Delete',
+  deleteAction: 'Delete',
   saveChanges: 'Save changes',
   open: 'Open',
   more: 'More',
   new: 'New',
   stop: 'Stop',
   deleting: 'Deleting…',
-  stop2: ' Stop',
+  stopInline: ' Stop',
   finished: 'Finished',
   create: 'Create',
   working: 'Working',
@@ -79,8 +79,56 @@ export default {
     shortHours: (h: string | number | null | undefined) => `${h}h`,
     yesterday: 'Yesterday'
   },
-  new2: ' New',
+  newInline: ' New',
   failed: 'Failed',
   stopped: 'Stopped',
-  closeThisTab: 'Close this tab.'
+  closeThisTab: 'Close this tab.',
+  modes: {
+    work: {
+      label: 'Work',
+      hint: 'Documents, research and files. Writes reports, slides and spreadsheets.'
+    },
+    code: {
+      label: 'Code',
+      hint: 'A coding agent in your project folder. Reads, edits and tests code.'
+    }
+  },
+  permissions: {
+    ask: {
+      label: 'Ask first',
+      hint: (name: string) => `${name} checks with you before it changes files, runs commands, acts on web pages or uses connectors.`
+    },
+    edits: {
+      label: 'Auto-approve edits',
+      hint: (name: string) => `${name} edits workspace files and runs sandboxed commands on its own. Network access, git changes and connectors still need your OK.`
+    },
+    auto: {
+      label: 'Auto-approve everything',
+      hint: (name: string) => `${name} won’t ask first. Commands run with your full permissions.`
+    }
+  },
+  search: {
+    exa: {
+      label: 'Exa',
+      hint: 'Exa API key',
+      docs: 'Neural and keyword web search API.'
+    },
+    tavily: {
+      label: 'Tavily',
+      docs: 'Search API built for AI agents.'
+    },
+    brave: {
+      label: 'Brave Search',
+      docs: 'Fast web search API (free tier available).'
+    },
+    searxng: {
+      label: 'SearXNG (self-hosted)',
+      docs: 'Uses the JSON API (/search?format=json).'
+    },
+    duckduckgo: {
+      label: 'DuckDuckGo (free, no key)',
+      docs: 'May be blocked on some networks or rate-limited.'
+    }
+  },
+  you: 'You'
 }

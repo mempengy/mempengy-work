@@ -1,11 +1,12 @@
 import type { Deps, Handlers } from './types'
+import { copy } from '../../themes/active'
 
 /** The `browser` channels. */
 export const browserHandlers = ({ getBrowser }: Deps) =>
   ({
     'browser:open': (_e, threadId, tabId, url) => {
       const m = getBrowser()
-      if (!m) throw new Error('Browser is not available')
+      if (!m) throw new Error(copy.system.browserUnavailable)
       return m.open(threadId, tabId, url)
     },
     'browser:close': (_e, tabId) => getBrowser()?.close(tabId),

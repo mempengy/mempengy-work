@@ -9,7 +9,7 @@ import { parseSkillMetadata } from 'deepagents'
 import type { GithubSkillPreview, SkillInfo } from '../shared/ipc'
 import { PLUGIN_SKILLS_ROUTE, realNet, type Net, type PluginSkill } from './plugins'
 import { readJson, writeJson } from './json-file'
-import { theme } from '../themes/active'
+import { copy, theme } from '../themes/active'
 
 /** Where the agent sees skills: user ones through a route into app data, project ones inside the workspace. */
 export const USER_SKILLS_ROUTE = '/skills/user/'
@@ -44,7 +44,7 @@ function fingerprint(dir: string): string {
     for (const e of readdirSync(root, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
       const p = join(root, e.name)
       const rel = prefix ? `${prefix}/${e.name}` : e.name
-      if (e.isSymbolicLink()) throw new Error('The skill contains a link, which is not allowed.')
+      if (e.isSymbolicLink()) throw new Error(copy.system.skills.hasLink)
       hash.update(rel)
       if (e.isDirectory()) walk(p, rel)
       else hash.update(readFileSync(p))
@@ -62,7 +62,7 @@ function measure(dir: string): { bytes: number; files: number } {
   let files = 0
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     const p = join(dir, e.name)
-    if (e.isSymbolicLink()) throw new Error(`The folder contains a link (${e.name}), which is not allowed.`)
+    if (e.isSymbolicLink()) throw new Error(copy.system.skills.folderLink(e.name))
     if (e.isDirectory()) {
       const m = measure(p)
       bytes += m.bytes
@@ -125,7 +125,7 @@ export class SkillStore {
       } catch {
         meta = null
       }
-      const common = { id, dir: e.name, name: meta?.name ?? e.name, description: meta?.description ?? '', enabled: !!meta && !disabled, error: meta ? undefined : existsSync(md) ? 'SKILL.md needs a name and a description at the top.' : 'No SKILL.md in this folder.' }
+      const common = { id, dir: e.name, name: meta?.name ?? e.name, description: meta?.description ?? '', enabled: !!meta && !disabled, error: meta ? undefined : existsSync(md) ? copy.system.skills.needsHeader : copy.system.skills.noSkillFile }
       out.push(source === 'github' ? { ...common, source, origin: this.originOf(e.name) } : { ...common, source })
     }
     return out.sort((a, b) => a.name.localeCompare(b.name))
@@ -162,11 +162,11 @@ export class SkillStore {
   }
 
   private pathOf(id: string): string {
-    if (id.startsWith('plugin:')) throw new Error('This skill comes from a plugin. Manage it in Plugins.')
+    if (id.startsWith('plugin:')) throw new Error(copy.system.skills.fromPlugin)
     const [source, dir] = id.split(':')
     const ws = this.getWorkspace()
-    if (!['user', 'project', 'github'].includes(source) || !dir || !NAME.test(dir)) throw new Error('Unknown skill.')
-    if (source === 'project' && !ws) throw new Error('Open a folder first.')
+    if (!['user', 'project', 'github'].includes(source) || !dir || !NAME.test(dir)) throw new Error(copy.system.skills.unknown)
+    if (source === 'project' && !ws) throw new Error(copy.system.openFolderFirst)
     return source === 'user' ? join(this.userDir, dir) : source === 'github' ? join(this.githubDir, dir) : join(ws!, PROJECT_SKILLS_DIR, dir)
   }
 
@@ -182,15 +182,15 @@ export class SkillStore {
   /** Copy a folder holding a SKILL.md into the user skills. The folder name becomes the skill's id. */
   importFolder(src: string) {
     const from = resolve(src)
-    if (!existsSync(join(from, 'SKILL.md'))) throw new Error('That folder has no SKILL.md in it.')
+    if (!existsSync(join(from, 'SKILL.md'))) throw new Error(copy.system.skills.noSkillInFolder)
     const dir = basename(from).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
-    if (!isSkillName(dir)) throw new Error('Rename the folder to lowercase letters, digits and dashes, then try again.')
-    if (!parseSkillMetadata(join(from, 'SKILL.md'), 'user')) throw new Error('SKILL.md needs a name and a description at the top.')
-    if (lstatSync(from).isSymbolicLink()) throw new Error('That folder is a link, which is not allowed.')
+    if (!isSkillName(dir)) throw new Error(copy.system.skills.renameFolder)
+    if (!parseSkillMetadata(join(from, 'SKILL.md'), 'user')) throw new Error(copy.system.skills.needsHeader)
+    if (lstatSync(from).isSymbolicLink()) throw new Error(copy.system.skills.folderIsLink)
     const m = measure(from)
-    if (m.bytes > MAX_BYTES || m.files > MAX_FILES) throw new Error(`That folder is too large to be a skill (limit ${MAX_FILES} files, 10 MB).`)
+    if (m.bytes > MAX_BYTES || m.files > MAX_FILES) throw new Error(copy.system.skills.folderTooLarge(MAX_FILES))
     const to = join(this.userDir, dir)
-    if (existsSync(to)) throw new Error(`You already have a skill called ${dir}. Remove it first to replace it.`)
+    if (existsSync(to)) throw new Error(copy.system.skills.exists(dir))
     cpSync(from, to, { recursive: true, dereference: false })
     this.changed.emit()
     return this.list()
@@ -211,7 +211,7 @@ export class SkillStore {
     const url = /^https:\/\/github\.com\//i.test(raw) ? new URL(raw) : null
     const parts = url?.pathname.split('/').filter(Boolean) ?? []
     const repo = url ? (parts.length >= 2 ? `${parts[0]}/${parts[1].replace(/\.git$/, '')}` : '') : raw
-    if (!REPO.test(repo)) throw new Error('Enter a public GitHub repository as owner/repository or a github.com URL.')
+    if (!REPO.test(repo)) throw new Error(copy.system.skills.github.enterRepo)
     let ref = refInput?.trim() || undefined
     let path = pathInput?.trim().replace(/^\/+|\/+$/g, '') || undefined
     if (url && parts[2] === 'tree') {
@@ -226,8 +226,8 @@ export class SkillStore {
         if (!path && afterRef.length) path = afterRef.join('/')
       }
     }
-    if (ref && (ref.length > 128 || !/^[A-Za-z0-9._/-]+$/.test(ref) || ref.includes('..'))) throw new Error('Use a valid branch, tag or commit for the GitHub ref.')
-    if (path && (isAbsolute(path) || path.includes('\\') || path.split('/').some((p) => p === '..' || p === '.'))) throw new Error('The skill folder must be a relative path inside the repository.')
+    if (ref && (ref.length > 128 || !/^[A-Za-z0-9._/-]+$/.test(ref) || ref.includes('..'))) throw new Error(copy.system.skills.github.badRef)
+    if (path && (isAbsolute(path) || path.includes('\\') || path.split('/').some((p) => p === '..' || p === '.'))) throw new Error(copy.system.skills.github.relativePath)
     return { repo, ref, path }
   }
 
@@ -241,7 +241,7 @@ export class SkillStore {
       await this.net.download(`https://codeload.github.com/${encodedRepo}/tar.gz/${encodeURIComponent(ref ?? 'HEAD')}`, archive, MAX_REPOSITORY)
       const { stdout } = await run('tar', ['-tzf', archive], { maxBuffer: 8 * 1024 * 1024, timeout: 60_000 })
       const entries = stdout.split('\n').filter(Boolean)
-      if (entries.length > 20_000 || entries.some((p) => isAbsolute(p) || p.split('/').some((part) => part === '..'))) throw new Error('That repository archive contains an invalid path.')
+      if (entries.length > 20_000 || entries.some((p) => isAbsolute(p) || p.split('/').some((part) => part === '..'))) throw new Error(copy.system.skills.github.badPath)
       await run('tar', ['-xzf', archive, '-C', extracted], { maxBuffer: 2 * 1024 * 1024, timeout: 60_000 })
       removeLinks(extracted)
       const roots = readdirSync(extracted, { withFileTypes: true }).filter((e) => e.isDirectory())
@@ -256,7 +256,7 @@ export class SkillStore {
   private chooseGithubSkill(root: string, path?: string) {
     if (path) {
       const selected = resolve(root, path)
-      if (!inside(root, selected) || !existsSync(join(selected, 'SKILL.md'))) throw new Error('That folder does not contain a SKILL.md inside this repository.')
+      if (!inside(root, selected) || !existsSync(join(selected, 'SKILL.md'))) throw new Error(copy.system.skills.github.noSkillInFolder)
       return selected
     }
     if (existsSync(join(root, 'SKILL.md'))) return root
@@ -272,8 +272,8 @@ export class SkillStore {
     }
     walk(root, 0)
     if (found.length === 1) return found[0]
-    if (found.length > 1) throw new Error('This repository has multiple skills. Enter the folder for the skill you want.')
-    throw new Error('No SKILL.md was found. Enter the path to a skill folder in the repository.')
+    if (found.length > 1) throw new Error(copy.system.skills.github.multiple)
+    throw new Error(copy.system.skills.github.none)
   }
 
   async previewGithub(repoInput: string, refInput?: string, pathInput?: string): Promise<GithubSkillPreview> {
@@ -284,9 +284,9 @@ export class SkillStore {
     try {
       const skillDir = this.chooseGithubSkill(root, source.path)
       const measured = measure(skillDir)
-      if (measured.bytes > MAX_BYTES || measured.files > MAX_FILES) throw new Error(`That skill is too large (limit ${MAX_FILES} files, 10 MB).`)
+      if (measured.bytes > MAX_BYTES || measured.files > MAX_FILES) throw new Error(copy.system.skills.github.tooLarge(MAX_FILES))
       const meta = parseSkillMetadata(join(skillDir, 'SKILL.md'), 'user')
-      if (!meta || !isSkillName(meta.name)) throw new Error('SKILL.md needs a valid lowercase name and a description at the top.')
+      if (!meta || !isSkillName(meta.name)) throw new Error(copy.system.skills.github.needsName)
       const key = randomUUID()
       const fp = fingerprint(skillDir)
       const preview: GithubSkillPreview = { key, repo: source.repo, ...(source.ref ? { ref: source.ref } : {}), ...(source.path ? { path: source.path } : {}), name: meta.name, description: meta.description, files: measured.files, fingerprint: fp }
@@ -308,12 +308,12 @@ export class SkillStore {
   installGithub(key: string, expectedFingerprint: string) {
     this.cleanStagedGithub()
     const staged = this.stagedGithub.get(key)
-    if (!staged || staged.preview.fingerprint !== expectedFingerprint) throw new Error('Review the GitHub skill again before installing it.')
+    if (!staged || staged.preview.fingerprint !== expectedFingerprint) throw new Error(copy.system.skills.github.reviewAgain)
     const measured = measure(staged.skillDir)
-    if (measured.bytes > MAX_BYTES || measured.files > MAX_FILES || fingerprint(staged.skillDir) !== expectedFingerprint) throw new Error('The skill changed since you reviewed it. Review it again.')
+    if (measured.bytes > MAX_BYTES || measured.files > MAX_FILES || fingerprint(staged.skillDir) !== expectedFingerprint) throw new Error(copy.system.skills.github.changed)
     const dir = staged.preview.name
     const dest = join(this.githubDir, dir)
-    if (existsSync(dest)) throw new Error(`You already have a GitHub skill called ${dir}. Remove it first before adding it again.`)
+    if (existsSync(dest)) throw new Error(copy.system.skills.github.exists(dir))
     cpSync(staged.skillDir, dest, { recursive: true, dereference: false })
     const previous = this.githubSources[dir]
     this.githubSources[dir] = { ...staged.source, installedAt: Date.now() }
@@ -341,14 +341,14 @@ export class SkillStore {
 
   create(name: string, description: string, body: string, where: 'user' | 'project' = 'user') {
     const n = name.trim()
-    if (!isSkillName(n)) throw new Error('Name: lowercase letters, digits and dashes, such as weekly-report.')
+    if (!isSkillName(n)) throw new Error(copy.system.skills.nameRule)
     const d = description.trim().replace(/\s+/g, ' ')
-    if (!d) throw new Error(`Describe when ${theme.brand.shortName} should use this skill.`)
-    if (d.length > 1024) throw new Error('Keep the description under 1,024 characters.')
+    if (!d) throw new Error(copy.system.skills.describe)
+    if (d.length > 1024) throw new Error(copy.system.skills.descriptionLimit)
     const ws = this.getWorkspace()
-    if (where === 'project' && !ws) throw new Error('Open a folder first.')
+    if (where === 'project' && !ws) throw new Error(copy.system.openFolderFirst)
     const dir = where === 'user' ? join(this.userDir, n) : join(ws!, PROJECT_SKILLS_DIR, n)
-    if (existsSync(dir)) throw new Error(`There is already a skill called ${n} there.`)
+    if (existsSync(dir)) throw new Error(copy.system.skills.nameTaken(n))
     mkdirSync(dir, { recursive: true })
     const q = JSON.stringify(d) // a JSON string is a valid YAML string
     writeFileSync(join(dir, 'SKILL.md'), `---\nname: ${n}\ndescription: ${q}\n---\n\n${body.trim() || `# ${n}\n\nSteps for ${theme.brand.shortName} to follow.`}\n`)

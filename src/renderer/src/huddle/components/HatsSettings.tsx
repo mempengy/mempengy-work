@@ -110,7 +110,7 @@ export function Hats({ header }: { header?: preact.ComponentChildren }) {
             <div class="flex items-center gap-4">
               <Avatar color={colorOf(editing.color)} headwear={avatar.headwear} outfit={avatar.outfit} size={72} />
               <div class="min-w-0">
-                <div class="font-serif text-2xl leading-tight">{editing.name || copy.huddle.hats.new2}</div>
+                <div class="font-serif text-2xl leading-tight">{editing.name || copy.huddle.hats.newExpertTitle}</div>
                 <div class="mt-0.5 text-[13px] text-muted-foreground">{editing.short || copy.huddle.hats.addRole}</div>
               </div>
             </div>
@@ -155,7 +155,7 @@ export function Hats({ header }: { header?: preact.ComponentChildren }) {
           </div>
         </div>
         <div class="mt-6 flex items-center gap-2 border-t pt-4">
-          {editing.id && <Button variant="ghost" type="button" onClick={() => void remove(editing.id!)}>{copy.common.delete2}</Button>}
+          {editing.id && <Button variant="ghost" type="button" onClick={() => void remove(editing.id!)}>{copy.common.deleteAction}</Button>}
           <Button variant="ghost" type="button" class="ml-auto" onClick={back}>{copy.common.cancel}</Button>
           <Button type="submit" disabled={busy}>{copy.huddle.hats.save}</Button>
         </div>

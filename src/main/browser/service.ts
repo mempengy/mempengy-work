@@ -1,5 +1,6 @@
 import { BrowserWindow, WebContentsView, type Rectangle } from 'electron'
 import { AGENT_CURSOR_INNER_HTML, AGENT_CURSOR_RING_KEYFRAMES, AGENT_CURSOR_TRANSITION } from '../agent-cursor'
+import { copy } from '../../themes/active'
 
 export interface BrowserOptions {
   /** Permit localhost / private-network targets (off by default; on for tests). */
@@ -114,10 +115,10 @@ export class BrowserService {
     try {
       u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(raw) ? raw : `https://${raw}`)
     } catch {
-      throw new Error(`Invalid URL: ${raw}`)
+      throw new Error(copy.system.browser.invalidUrl(raw))
     }
-    if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new Error(`Blocked scheme ${u.protocol} (only http/https)`)
-    if (!this.opts.allowLocal && PRIVATE_HOST.test(u.hostname)) throw new Error(`Blocked local/private address ${u.hostname}`)
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') throw new Error(copy.system.browser.blockedScheme(u.protocol))
+    if (!this.opts.allowLocal && PRIVATE_HOST.test(u.hostname)) throw new Error(copy.system.browser.blockedAddress(u.hostname))
     return u
   }
 
@@ -218,7 +219,7 @@ export class BrowserService {
     const { x, y } = await this.center(ref)
     this.wc.focus()
     const target = this.cursorTarget(ref)
-    await this.showCursor(x, y, target ? `Clicking "${target}"` : 'Clicking', true)
+    await this.showCursor(x, y, target ? copy.system.browser.clickingTarget(target) : copy.system.browser.clicking, true)
     await this.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
     await this.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 })
     await this.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 })
@@ -229,8 +230,8 @@ export class BrowserService {
   async type(ref: string, text: string, submit = false) {
     const { backendNodeId, x, y } = await this.center(ref)
     const target = this.cursorTarget(ref)
-    const verb = submit ? 'Typing & submitting' : 'Typing'
-    await this.showCursor(x, y, target ? `${verb} in "${target}"` : verb)
+    const verb = submit ? copy.system.browser.submitting : copy.system.browser.typing
+    await this.showCursor(x, y, target ? copy.system.browser.typingIn(verb, target) : verb)
     await this.cdp('DOM.focus', { backendNodeId })
     await this.cdp('Input.insertText', { text })
     if (submit) {

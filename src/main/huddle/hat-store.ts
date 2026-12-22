@@ -5,6 +5,7 @@ import { orm } from '../migrations'
 import { chatHats, hats, huddleMembers, huddles, huddleTeams } from '../schema'
 import { PRESET_HATS, type Hat } from '../../shared/huddle/hats'
 import type { HatInput, HuddleTeam } from '../../shared/ipc'
+import { copy } from '../../themes/active'
 
 const fail = (msg: string): never => {
   throw new Error(msg)
@@ -30,7 +31,7 @@ export class HatStore {
   /** Makes a new expert, or changes one the user made. Presets cannot be changed. */
   save(input: HatInput): Hat {
     const row = cleanHat(input)
-    if (input.id && PRESET_HATS.some((h) => h.id === input.id)) fail('A preset expert cannot be changed. Make a new one instead.')
+    if (input.id && PRESET_HATS.some((h) => h.id === input.id)) fail(copy.system.experts.presetReadOnly)
     const withModel = { ...row, model: input.model || null }
     if (input.id && this.get(input.id)) {
       this.orm.update(hats).set(withModel).where(eq(hats.id, input.id)).run()
@@ -42,7 +43,7 @@ export class HatStore {
   }
 
   remove(id: string) {
-    if (PRESET_HATS.some((h) => h.id === id)) fail('A preset expert cannot be removed.')
+    if (PRESET_HATS.some((h) => h.id === id)) fail(copy.system.experts.presetKeep)
     this.orm.delete(hats).where(eq(hats.id, id)).run()
   }
 }
@@ -51,10 +52,10 @@ export class HatStore {
 function cleanHat(input: HatInput) {
   const name = input.name.trim()
   const prompt = input.prompt.trim()
-  if (!name) fail('An expert needs a name.')
-  if (name.length > 40) fail('An expert name can be at most 40 characters.')
-  if (!prompt) fail('An expert needs a prompt: what it looks for and how it works.')
-  if (!Number.isInteger(input.color) || input.color < 2 || input.color > 8) fail('Pick one of the eight colours for the expert.')
+  if (!name) fail(copy.system.experts.needName)
+  if (name.length > 40) fail(copy.system.experts.nameLimit)
+  if (!prompt) fail(copy.system.experts.needPrompt)
+  if (!Number.isInteger(input.color) || input.color < 2 || input.color > 8) fail(copy.system.experts.pickColour)
   const initials = (input.initials?.trim() || name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2)).toUpperCase().slice(0, 3)
   return { name, initials, color: input.color, short: input.short.trim().slice(0, 80), prompt, avatar: input.avatar ? JSON.stringify(input.avatar) : null }
 }
@@ -113,7 +114,7 @@ export class ChatHatStore {
   create(threadId: string, input: HatInput, limit: number): Hat {
     const row = cleanHat(input)
     const taken = [...PRESET_HATS, ...this.custom.list(), ...this.list(threadId)].some((h) => h.name.toLowerCase() === row.name.toLowerCase())
-    if (taken) fail(`There is already an expert named "${row.name}". Pick another name, or use that expert.`)
+    if (taken) fail(copy.system.experts.nameTaken(row.name))
     if (this.list(threadId).length >= limit) fail(`This chat has hatched ${limit} experts, the most it may. Use one of them, or ask the user to raise the limit in Settings.`)
     const id = `hatched-${randomUUID().slice(0, 8)}`
     this.orm.insert(chatHats).values({ id, threadId, ...row, createdAt: Date.now() }).run()
@@ -126,10 +127,10 @@ export class ChatHatStore {
    */
   promote(threadId: string, id: string): Hat {
     const hatched = this.get(threadId, id)
-    if (!hatched) fail('That expert was not hatched in this chat.')
+    if (!hatched) fail(copy.system.experts.notHatched)
     const h = hatched!
     const clash = [...PRESET_HATS, ...this.custom.list()].some((x) => x.name.toLowerCase() === h.name.toLowerCase())
-    if (clash) fail(`There is already an expert named "${h.name}". Rename one of them first.`)
+    if (clash) fail(copy.system.experts.nameClash(h.name))
     const saved = this.custom.save({ name: h.name, initials: h.initials, color: h.color, short: h.short, prompt: h.prompt, avatar: h.avatar, model: null })
     this.orm.transaction((tx) => {
       const ofChat = tx.select({ id: huddles.id }).from(huddles).where(eq(huddles.threadId, threadId))
@@ -164,8 +165,8 @@ export class TeamStore {
   /** Saves a team by its id, or makes a new one. At least one expert is needed. */
   save(input: { id?: string; name: string; hatIds: string[] }): HuddleTeam {
     const name = input.name.trim()
-    if (!name) fail('A team needs a name.')
-    if (!input.hatIds.length) fail('A team needs at least one expert.')
+    if (!name) fail(copy.system.experts.teamName)
+    if (!input.hatIds.length) fail(copy.system.experts.teamMembers)
     const hatIds = JSON.stringify([...new Set(input.hatIds)])
     if (input.id) {
       const found = this.orm.select().from(huddleTeams).where(and(eq(huddleTeams.id, input.id))).get()

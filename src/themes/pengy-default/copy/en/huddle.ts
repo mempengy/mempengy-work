@@ -59,7 +59,7 @@ export default {
     save: 'Save expert',
     new: ' New expert',
     instructions: 'Instructions',
-    new2: 'New expert',
+    newExpertTitle: 'New expert',
     all: ' All experts',
     chatModel: 'Chat\'s model',
     copyName: (name: string | number | null | undefined) => `${name} copy`,
@@ -152,5 +152,31 @@ export default {
   },
   workLog: 'Work log',
   personaWorkLog: (name: string | number | null | undefined) => `${name} · Work log`,
-  openWorkLogNamed: (name: string | number | null | undefined) => `${name}: open its work log`
+  openWorkLogNamed: (name: string | number | null | undefined) => `${name}: open its work log`,
+  presets: {
+    legal: {
+      name: 'Legal',
+      short: 'Flags contract and compliance risks'
+    },
+    critic: {
+      name: 'Critic',
+      short: 'Challenges assumptions and finds weak spots'
+    },
+    editor: {
+      name: 'Editor',
+      short: 'Makes it clear and short'
+    },
+    designer: {
+      name: 'Designer',
+      short: 'Improves structure and visuals'
+    },
+    researcher: {
+      name: 'Researcher',
+      short: 'Finds and checks sources'
+    },
+    finance: {
+      name: 'CFO',
+      short: 'Checks numbers, costs and margins'
+    }
+  }
 }

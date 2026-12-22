@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { appendFileSync, existsSync, mkdirSync, rmSync, statSync, symlinkSync, writeFileSync, chmodSync } from 'node:fs'
 import { dirname, join, resolve, sep } from 'node:path'
+import { copy } from '../themes/active'
 
 /** One file a turn changed. Line counts are null for a binary file. */
 export interface FileDelta {
@@ -134,7 +135,7 @@ export class SnapshotStore {
   revert(workspace: string, turns: TurnTrees[]): Promise<FileDelta[]> {
     return this.serial(workspace, async () => {
       const plan = await this.plan(workspace, turns)
-      if (!plan) throw new Error('File changes were not recorded for this message, so the files cannot be restored.')
+      if (!plan) throw new Error(copy.system.chats.filesNotRecorded)
       const root = resolve(workspace)
       const at = new Map(plan.target)
       for (const f of plan.files) {

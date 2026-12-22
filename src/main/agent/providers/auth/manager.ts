@@ -4,6 +4,7 @@ import type { Settings } from '../../../settings'
 import type { ProviderRegistry } from '../registry'
 import { DeviceAuthError, isSafeAuthUrl, pollDeviceToken, startDeviceAuth, type OAuthTokenResult, type PollOptions } from './device-code'
 import { buildPkceAuthorizeUrl, exchangePkceCode, generatePkcePair, listenForPkceCallback } from './pkce'
+import { copy } from '../../../../themes/active'
 
 interface ActiveFlow {
   state: ProviderAuthState
@@ -89,7 +90,7 @@ export class ProviderAuthManager {
     const provider = this.providers.get(providerId)
     if (provider?.deviceCodeFlow) return this.startDeviceCodeFlow(providerId, provider.deviceCodeFlow)
     if (provider?.pkceFlow) return this.startPkceFlow(providerId, provider.pkceFlow)
-    throw new Error(`Provider "${providerId}" does not support browser sign-in.`)
+    throw new Error(copy.system.auth.unsupported(providerId))
   }
 
   private async startDeviceCodeFlow(providerId: string, cfg: NonNullable<ReturnType<ProviderRegistry['get']>>['deviceCodeFlow'] & {}): Promise<ProviderAuthState> {
@@ -163,7 +164,7 @@ export class ProviderAuthManager {
     const flow = this.active.get(providerId)
     if (!flow) return
     if (!isSafeAuthUrl(flow.openUrl)) {
-      throw new Error('Refusing to open an unsafe sign-in URL.')
+      throw new Error(copy.system.auth.unsafeUrl)
     }
     this.openExternal?.(flow.openUrl)
   }

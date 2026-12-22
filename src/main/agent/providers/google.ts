@@ -3,6 +3,7 @@ import { initChatModel } from 'langchain/chat_models/universal'
 import type { Modality, ModelEntry, ProviderMeta, ProviderUsage } from '../../../shared/ipc'
 import { dedupeModels, defaultSupportsModality, fetchJson } from './helpers'
 import type { ModelProvider, ProviderModelEntry, ProviderRequestContext } from './types'
+import { copy } from '../../../themes/active'
 
 interface GeminiModel {
   name?: unknown
@@ -34,7 +35,7 @@ export class GoogleProvider implements ModelProvider {
   }
 
   async createChatModel(modelId: string, _variant: string, ctx: ProviderRequestContext): Promise<BaseLanguageModel> {
-    if (!ctx.apiKey) throw new Error(`No API key saved for ${this.meta.id}. Add one in Settings.`)
+    if (!ctx.apiKey) throw new Error(copy.system.providers.noKey(this.meta.id))
     return (await initChatModel(modelId, {
       modelProvider: 'google-genai',
       callbacks: ctx.callbacks,

@@ -4,6 +4,7 @@ import type { CustomProvider, Modality, ModelEntry, ProviderMeta, ProviderUsage 
 import { createHeaderCapturingFetch, dedupeModels, defaultContextWindow, defaultSupportsModality, fetchJson, parseOpenAIModels } from './helpers'
 import { parseOpenAIRateHeaders } from './openai'
 import type { ModelProvider, ProviderModelEntry, ProviderRequestContext } from './types'
+import { copy } from '../../../themes/active'
 
 export class CustomOpenAIProvider implements ModelProvider {
   readonly meta: ProviderMeta
@@ -16,7 +17,7 @@ export class CustomOpenAIProvider implements ModelProvider {
       id: custom.id,
       label: custom.name,
       mark: custom.name.slice(0, 2).toUpperCase(),
-      auth: [{ kind: 'apiKey', hint: 'API key' }],
+      auth: [{ kind: 'apiKey', hint: copy.system.providers.apiKey }],
       supportsToolResultImages: false,
       supportsUsageLimits: false
     }
@@ -36,7 +37,7 @@ export class CustomOpenAIProvider implements ModelProvider {
   }
 
   async createChatModel(modelId: string, variant: string, ctx: ProviderRequestContext): Promise<BaseLanguageModel> {
-    if (!ctx.apiKey) throw new Error(`No API key saved for ${this.meta.label}. Add one in Settings.`)
+    if (!ctx.apiKey) throw new Error(copy.system.providers.noKey(this.meta.label))
     const tracked = createHeaderCapturingFetch(ctx.fetch ?? fetch, (h) => this.captureHeaders(h, ctx.onUsage))
     return (await initChatModel(modelId, {
       modelProvider: 'openai',

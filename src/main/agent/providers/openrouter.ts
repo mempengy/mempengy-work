@@ -4,6 +4,7 @@ import type { Modality, ModelEntry, ProviderMeta, ProviderUsage, UsageWindow } f
 import type { PkceFlowConfig } from './auth/pkce'
 import { clampPercent, dedupeModels, defaultContextWindow, defaultSupportsModality, fetchJson, parseContextWindow, parseModelModalities } from './helpers'
 import type { ModelProvider, ProviderModelEntry, ProviderRequestContext } from './types'
+import { copy } from '../../../themes/active'
 
 const OPENROUTER_BASE = 'https://openrouter.ai/api/v1'
 const OPENROUTER_AUTH_URL = 'https://openrouter.ai/auth'
@@ -29,7 +30,7 @@ export class OpenRouterProvider implements ModelProvider {
     label: 'OpenRouter',
     mark: 'OR',
     auth: [
-      { kind: 'pkce', label: 'Sign in with OpenRouter' },
+      { kind: 'pkce', label: copy.system.providers.signInOpenrouter },
       { kind: 'apiKey', hint: 'sk-or-…' }
     ],
     supportsToolResultImages: false,
@@ -57,7 +58,7 @@ export class OpenRouterProvider implements ModelProvider {
   }
 
   async createChatModel(modelId: string, variant: string, ctx: ProviderRequestContext): Promise<BaseLanguageModel> {
-    if (!ctx.apiKey) throw new Error(`No API key saved for ${this.meta.id}. Add one in Settings.`)
+    if (!ctx.apiKey) throw new Error(copy.system.providers.noKey(this.meta.id))
     return (await initChatModel(modelId, {
       modelProvider: 'openai',
       callbacks: ctx.callbacks,
@@ -89,7 +90,7 @@ export class OpenRouterProvider implements ModelProvider {
         const used = usage ?? (remaining !== undefined ? Math.max(0, limit - remaining) : 0)
         windows.push({
           id: 'credits',
-          label: 'Key credit limit',
+          label: copy.system.usage.keyLimit,
           period: 'total',
           unit: 'credits',
           usedPercent: clampPercent((used / limit) * 100),
@@ -100,9 +101,9 @@ export class OpenRouterProvider implements ModelProvider {
       }
 
       const periods: { key: string; id: string; label: string; period: 'daily' | 'weekly' | 'monthly' }[] = [
-        { key: 'usage_daily', id: 'daily', label: 'Daily spend', period: 'daily' },
-        { key: 'usage_weekly', id: 'weekly', label: 'Weekly spend', period: 'weekly' },
-        { key: 'usage_monthly', id: 'monthly', label: 'Monthly spend', period: 'monthly' }
+        { key: 'usage_daily', id: 'daily', label: copy.system.usage.dailySpend, period: 'daily' },
+        { key: 'usage_weekly', id: 'weekly', label: copy.system.usage.weeklySpend, period: 'weekly' },
+        { key: 'usage_monthly', id: 'monthly', label: copy.system.usage.monthlySpend, period: 'monthly' }
       ]
       for (const p of periods) {
         const val = data[p.key]
