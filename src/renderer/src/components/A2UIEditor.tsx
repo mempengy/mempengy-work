@@ -5,6 +5,7 @@ import { Code2, Eye } from 'lucide-preact';
 import { activeId } from '@/state';
 import { useArtifactSession } from './use-artifact-session';
 import { flushEditors } from './editor-state';
+import { VersionHistory } from './version-history';
 import { SaveNotice } from './SaveNotice';
 import { A2UISurfaceView } from './A2UISurfaceView';
 import type { ArtifactVersion } from '../../../shared/ipc';
@@ -35,13 +36,41 @@ export async function downloadA2UI(docId: number) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+type Mode = 'preview' | 'json';
+
+const MODES = [
+  { id: 'preview' as const, icon: Eye, label: () => copy.common.preview },
+  { id: 'json' as const, icon: Code2, label: () => copy.editor.visual.json }
+];
+
+function ModeToggle({ mode, onMode }: { mode: Mode; onMode: (mode: Mode) => void }) {
+  return (
+    <div class="flex items-center gap-1">
+      {MODES.map(({ id, icon: Icon, label }) => (
+        <button
+          key={id}
+          type="button"
+          onClick={() => onMode(id)}
+          class={cn(
+            'inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors',
+            mode === id ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+          )}
+        >
+          <Icon size={12} />
+          {label()}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** Standalone editor/viewer for `kind: 'a2ui'` artifacts. */
 export function A2UIEditor({ docId }: { docId: number }) {
   const tid = activeId.value;
   const showHistory = a2uiHistoryOpen.value;
   const session = useArtifactSession(tid, docId);
   const { artifact = null, draft = '', saving = false } = session?.state.value ?? {};
-  const [mode, setMode] = useState<'preview' | 'json'>('preview');
+  const [mode, setMode] = useState<Mode>('preview');
   const [versions, setVersions] = useState<ArtifactVersion[]>([]);
 
   useEffect(() => {
@@ -63,30 +92,7 @@ export function A2UIEditor({ docId }: { docId: number }) {
   return (
     <div class="relative flex h-full flex-col">
       <div class="flex h-9 shrink-0 items-center justify-between border-b bg-muted/30 px-3">
-        <div class="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => setMode('preview')}
-            class={cn(
-              'inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors',
-              mode === 'preview' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
-            )}
-          >
-            <Eye size={12} />
-            {copy.common.preview}
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode('json')}
-            class={cn(
-              'inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors',
-              mode === 'json' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
-            )}
-          >
-            <Code2 size={12} />
-            {copy.editor.visual.json}
-          </button>
-        </div>
+        <ModeToggle mode={mode} onMode={setMode} />
         <div class="flex min-w-0 flex-1 justify-end">
           {saving ? <span class="text-[11px] text-muted-foreground">{copy.common.saving}</span> : <ArtifactMeta docId={docId} align="end" />}
         </div>
@@ -110,30 +116,7 @@ export function A2UIEditor({ docId }: { docId: number }) {
         )}
       </div>
 
-      {showHistory && (
-        <div class="absolute inset-y-0 right-0 z-20 flex w-64 flex-col border-l bg-background shadow-lg">
-          <div class="flex items-center justify-between border-b px-3 py-2 text-xs font-medium">
-            <span>{copy.common.history.title}</span>
-            <button type="button" class="cursor-pointer text-muted-foreground hover:text-foreground" onClick={() => (a2uiHistoryOpen.value = false)}>
-              {copy.common.close}
-            </button>
-          </div>
-          <div class="scroll-y flex-1 p-2 space-y-1">
-            {versions.length === 0 && <div class="p-2 text-xs text-muted-foreground">{copy.common.history.none}</div>}
-            {versions.map((version) => (
-              <button
-                key={version.id}
-                type="button"
-                onClick={() => void restore(version.id)}
-                class="flex w-full cursor-pointer flex-col rounded-md px-2.5 py-2 text-left text-xs hover:bg-accent"
-              >
-                <span class="font-medium">{copy.common.versionN(version.version)}</span>
-                <span class="text-[11px] text-muted-foreground">{new Date(version.at).toLocaleString()}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
+      {showHistory && <VersionHistory versions={versions} onRestore={(versionId) => void restore(versionId)} onClose={() => (a2uiHistoryOpen.value = false)} />}
     </div>
   );
 }

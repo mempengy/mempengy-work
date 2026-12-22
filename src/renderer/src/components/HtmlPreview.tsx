@@ -1,4 +1,5 @@
 import { signal } from '@preact/signals';
+import { VersionHistory } from './version-history';
 import { ArtifactMeta } from './ArtifactMeta';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { Code2, Eye, Maximize2, Monitor, Smartphone, Tablet } from 'lucide-preact';
@@ -132,33 +133,6 @@ function Mockup({ artifact, mode, draft, width, onEdit }: MockupProps) {
   );
 }
 
-function History({ versions, onRestore }: { versions: ArtifactVersion[]; onRestore: (versionId: number) => void }) {
-  return (
-    <div class="absolute inset-y-0 right-0 z-20 flex w-64 flex-col border-l bg-background shadow-lg">
-      <div class="flex items-center justify-between border-b px-3 py-2 text-xs font-medium">
-        <span>{copy.common.history.title}</span>
-        <button type="button" class="cursor-pointer text-muted-foreground hover:text-foreground" onClick={() => (htmlHistoryOpen.value = false)}>
-          {copy.common.close}
-        </button>
-      </div>
-      <div class="scroll-y flex-1 space-y-1 p-2">
-        {versions.length === 0 && <div class="p-2 text-xs text-muted-foreground">{copy.common.history.none}</div>}
-        {versions.map((version) => (
-          <button
-            key={version.id}
-            type="button"
-            onClick={() => onRestore(version.id)}
-            class="flex w-full cursor-pointer flex-col rounded-md px-2.5 py-2 text-left text-xs hover:bg-accent"
-          >
-            <span class="font-medium">{copy.common.versionN(version.version)}</span>
-            <span class="text-[11px] text-muted-foreground">{new Date(version.at).toLocaleString()}</span>
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 /**
  * Sandboxed HTML/CSS/SVG/JS mockup preview for `kind: 'html'` artifacts.
  * Renders inside `<iframe sandbox="allow-scripts">` (NO `allow-same-origin`) with an injected strict CSP
@@ -204,7 +178,7 @@ export function HtmlPreview({ docId }: { docId: number }) {
       <SaveNotice session={session} />
       <Mockup artifact={artifact} mode={mode} draft={draft} width={HTML_VIEWPORT_WIDTH[viewport]} onEdit={(next) => session?.edit(next)} />
 
-      {showHistory && <History versions={versions} onRestore={(versionId) => void restore(versionId)} />}
+      {showHistory && <VersionHistory versions={versions} onRestore={(versionId) => void restore(versionId)} onClose={() => (htmlHistoryOpen.value = false)} />}
     </div>
   );
 }
