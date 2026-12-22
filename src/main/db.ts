@@ -7,7 +7,7 @@ import type { Attachment } from '../shared/attachments'
 import type { Queue } from '../shared/queue'
 import { HIT_END, HIT_START } from '../shared/search'
 import type { ContentHit, SideChatInfo, SideChatSource, ThreadItem, ThreadRow } from '../shared/ipc'
-import { and, asc, desc, eq, like, gte, isNotNull, lt, notExists, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, like, gte, isNotNull, lt, notExists, sql, type SQLWrapper } from 'drizzle-orm'
 import { migrateDatabase, orm } from './migrations'
 import { huddleMembers, huddles, items, sideChats, threadMeta, threads } from './schema'
 import type { TurnRecord } from './snapshots'
@@ -28,6 +28,12 @@ const threadRow = {
   permission: threads.permission,
   updatedAt: threads.updatedAt
 }
+
+/** A chat with a row in one of these belongs to another chat: it is left out of the chat list and of search. */
+const HIDDEN_CHATS = [sideChats, huddleMembers]
+
+/** The condition that the chat with this id is one of the user's own, not hidden. */
+const listed = (id: SQLWrapper) => and(...HIDDEN_CHATS.map((hidden) => notExists(sql`(SELECT 1 FROM ${hidden} WHERE ${hidden.threadId} = ${id})`)))!
 
 /** Threads and their transcript. Transcript = user messages + agent events, in order. */
 export class ThreadStore {
@@ -75,7 +81,7 @@ export class ThreadStore {
   }
 
   list(): ThreadRow[] {
-    return this.orm.select(threadRow).from(threads).where(and(notExists(sql`(SELECT 1 FROM ${sideChats} WHERE ${sideChats.threadId} = ${threads.id})`), notExists(sql`(SELECT 1 FROM ${huddleMembers} WHERE ${huddleMembers.threadId} = ${threads.id})`))).orderBy(desc(threads.updatedAt), desc(sql`rowid`)).all()
+    return this.orm.select(threadRow).from(threads).where(listed(threads.id)).orderBy(desc(threads.updatedAt), desc(sql`rowid`)).all()
   }
 
   /**
@@ -90,8 +96,7 @@ export class ThreadStore {
         and(
           isNotNull(threads.parentThreadId),
           notExists(sql`(SELECT 1 FROM threads p WHERE p.id = ${threads.parentThreadId})`),
-          notExists(sql`(SELECT 1 FROM ${sideChats} WHERE ${sideChats.threadId} = ${threads.id})`),
-          notExists(sql`(SELECT 1 FROM ${huddleMembers} WHERE ${huddleMembers.threadId} = ${threads.id})`),
+          listed(threads.id),
           sql`(SELECT json_extract(i.json, '$.text') FROM ${items} i WHERE i.thread_id = ${threads.id} AND i.kind = 'user' ORDER BY i.id LIMIT 1) LIKE '[Huddle] Goal:%'`
         )
       )
@@ -109,7 +114,7 @@ export class ThreadStore {
     const rows = this.orm.all<ContentHit>(sql`
       SELECT f.thread_id AS threadId, snippet(items_fts, 0, ${HIT_START}, ${HIT_END}, '…', 14) AS snippet
       FROM items_fts f JOIN threads t ON t.id = f.thread_id
-      WHERE items_fts MATCH ${match} AND NOT EXISTS (SELECT 1 FROM side_chats WHERE side_chats.thread_id = t.id) AND NOT EXISTS (SELECT 1 FROM huddle_members WHERE huddle_members.thread_id = t.id)
+      WHERE items_fts MATCH ${match} AND ${listed(sql`t.id`)}
       ORDER BY rank LIMIT ${limit * 5}`)
     const seen = new Set<string>()
     return rows.filter((r) => !seen.has(r.threadId) && !!seen.add(r.threadId)).slice(0, limit)
