@@ -3,6 +3,7 @@
  * targets by role and label, and it stops as soon as something is not as expected.
  */
 import { z } from 'zod';
+import { isConsequential } from '../../shared/consequential';
 import { errorMessage } from '../../shared/errors';
 import { systemChord } from './guard';
 import type { DriverResult } from './driver';
@@ -14,9 +15,6 @@ export const MAX_STEPS = 10;
 
 /** How long to wait between reads for expected text. */
 const EXPECT_DELAYS_MS = [0, 200, 300, 500, 1000];
-
-/** Labels of controls that send, pay or destroy. They are done one at a time, after the user agrees. */
-const CONSEQUENTIAL = /\b(send|post|publish|submit|buy|pay|purchase|order|checkout|delete|remove|erase|discard|trash)\b/i;
 
 export const stepSchema = z.object({
   action: z.enum(['click', 'type', 'key', 'set_value', 'scroll', 'expect']),
@@ -168,7 +166,7 @@ async function expectText(plan: Plan, text: string): Promise<void> {
 /** Shows what a step is about to do, unless it should not be done as part of a plan. */
 async function announce(plan: Plan, step: PlanStep, { item, progress }: { item: Item | undefined; progress: string }): Promise<void> {
   const { acting, threadId, target, read } = plan;
-  if (step.action === 'click' && CONSEQUENTIAL.test(`${item?.words} ${step.label ?? ''}`)) {
+  if (step.action === 'click' && isConsequential(`${item?.words} ${step.label ?? ''}`)) {
     throw new Error('This control may send, pay or delete. Ask the user, then use computer_click on it alone.');
   }
 

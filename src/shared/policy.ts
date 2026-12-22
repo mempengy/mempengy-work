@@ -8,6 +8,7 @@
  * and `Context` holds facts computed from the call's arguments (network, sensitive path, read-only command, allowlist match).
  */
 import { manifests } from '../../contrib/shared';
+import { BROWSER_TOOL_EFFECTS } from './browser';
 import { COMPUTER_TOOL_EFFECTS } from './computer';
 import { mergeUnique } from './contrib';
 import type { PermissionMode, ThreadMode } from './events';
@@ -63,7 +64,9 @@ const contributed: Record<string, Entry>[] = manifests.map((manifest) =>
   Object.fromEntries(Object.entries(manifest.tools ?? {}).map(([name, { effect, chats, subagentRead }]) => [name, entry(effect, chats, subagentRead)]))
 );
 
-const computerEntries = Object.fromEntries(Object.entries(COMPUTER_TOOL_EFFECTS).map(([name, effect]) => [name, entry(effect)]));
+const entriesOf = (effects: Record<string, Entry['effect']>) => Object.fromEntries(Object.entries(effects).map(([name, effect]) => [name, entry(effect)]));
+const computerEntries = entriesOf(COMPUTER_TOOL_EFFECTS);
+const browserEntries = entriesOf(BROWSER_TOOL_EFFECTS);
 
 /** Every tool the app registers, from the framework's file tools to the browser's. */
 const CORE: Record<string, Entry> = {
@@ -126,20 +129,13 @@ const CORE: Record<string, Entry> = {
   pptx_edit: artifact(),
   pptx_replace_slide: artifact(),
   xlsx_write: artifact(),
-  browser_list_tabs: entry('internal'),
-  browser_show: entry('internal'),
-  browser_hide: entry('internal'),
-  browser_close_tab: entry('internal'),
 
   // The web
   web_search: entry('web'),
   web_fetch: entry('web'),
-  browser_navigate: entry('web'),
-  browser_open_tab: entry('web'),
-  browser_snapshot: entry('web'),
-  browser_extract_text: entry('web'),
-  browser_click: entry('browser-act'),
-  browser_type: entry('browser-act'),
+
+  // The browser in the side pane
+  ...browserEntries,
 
   // Other apps on this computer (each chat asks first)
   ...computerEntries,

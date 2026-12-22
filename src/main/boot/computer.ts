@@ -1,4 +1,4 @@
-import { globalShortcut, nativeImage } from 'electron';
+import { globalShortcut } from 'electron';
 import { ComputerAccess } from '../computer/access';
 import { cuaDriver } from '../computer/driver';
 import { ControlLock } from '../computer/guard';
@@ -7,20 +7,9 @@ import { computerTools } from '../computer/tools';
 import type { ThreadStore } from '../db';
 import type { Settings } from '../settings';
 import type { WorkerStore } from '../workers/store';
+import { thumbnail } from '../thumbnail';
 
 const STOP_COMPUTER = 'Control+Alt+Command+Escape';
-
-/** A small JPEG of a screenshot, for the transcript. */
-function thumbnail(base64: string): string | undefined {
-  const image = nativeImage.createFromBuffer(Buffer.from(base64, 'base64'));
-
-  return image.isEmpty()
-    ? undefined
-    : `data:image/jpeg;base64,${image
-        .resize({ width: Math.min(360, image.getSize().width) })
-        .toJPEG(70)
-        .toString('base64')}`;
-}
 
 /** Computer use: macOS only, and a chat has it once the user allows it, or the setting does. */
 export function createComputer({ settings, threads }: { settings: Settings; threads: ThreadStore }, workers: WorkerStore, stopRun: (threadId: string) => void) {

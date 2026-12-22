@@ -12,6 +12,7 @@ import type { Extensions } from './extensions';
 import type { Models } from './models';
 import { notifyWhenAway, type Services } from './services';
 import type { Stores } from './stores';
+import { getBrowser } from '../window';
 
 /** The window's view of each chat. */
 export function createSessions({ models, stores, extensions, agent }: { models: Models; stores: Stores; extensions: Extensions; agent: Agent['agent'] }) {
@@ -60,6 +61,7 @@ export function createRuns({ paths, models, stores, services, agent: { agent, fe
     onTurnEnd: (id, outcome, text) => {
       computerLock.release(id);
       computerAccess.endTurn(id);
+      getBrowser()?.endTurn(id);
       huddle.turnEnded(id, text);
       const model = threads.get(id)?.model || settings.activeModel;
       const providerId = model ? parseModelRef(model).provider : '';

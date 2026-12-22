@@ -5,7 +5,7 @@
  */
 import { theme } from '../../themes/active';
 import { BrowserWindow, screen, type Rectangle } from 'electron';
-import { AGENT_CURSOR_COLOR } from '../agent-cursor';
+import { AGENT_CURSOR_COLOR, CURSOR_PAINTER } from '../agent-cursor';
 import type { WindowInfo } from './driver';
 import { occluders, type Rect } from './guard';
 
@@ -26,156 +26,18 @@ export const STOP_KEYS = '⌃⌥⌘⎋';
 
 const MASK_POLL_MS = 150;
 
-/** How long the cursor takes to get to a new point. */
-const MOVE_MS = 200;
-
 const overlays = new WeakSet<BrowserWindow>();
 
 /** Whether a window is one of these, not the app's own. */
 export const isOverlay = (window: BrowserWindow) => overlays.has(window);
 
 const CURSOR = `<body style="margin:0;overflow:hidden"><canvas id=cv style="position:fixed;inset:0;width:100%;height:100%;pointer-events:none"></canvas><script>
-const cv = document.getElementById('cv')
-const ctx = cv.getContext('2d')
-const COLOR = ${JSON.stringify(AGENT_CURSOR_COLOR)}
-let W = 0, H = 0, visible = true, holes = []
-let shown = false, label = '', x = 0, y = 0, sx = 0, sy = 0, tx = 0, ty = 0
-let moveStart = 0, moveDur = ${MOVE_MS}, ringStart = 0, ringDur = 500, raf = 0
-
-function resize(w, h) {
-  const dpr = window.devicePixelRatio || 1
-  if (W === w && H === h && cv.width === Math.round(w * dpr) && cv.height === Math.round(h * dpr)) return
-  W = w; H = h
-  cv.width = Math.round(w * dpr)
-  cv.height = Math.round(h * dpr)
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-}
-
-function easeOut(t) { return 1 - Math.pow(1 - t, 3) }
-
-function draw(now) {
-  raf = 0
-  ctx.clearRect(0, 0, W, H)
-  if (!shown || !visible) return
-  let more = false
-  if (moveStart) {
-    const p = Math.min(1, (now - moveStart) / moveDur)
-    const e = easeOut(p)
-    x = sx + (tx - sx) * e
-    y = sy + (ty - sy) * e
-    if (p < 1) more = true
-    else moveStart = 0
-  }
-  ctx.save()
-  ctx.globalCompositeOperation = 'source-over'
-  if (ringStart && now >= ringStart) {
-    const rp = (now - ringStart) / ringDur
-    if (rp < 1) {
-      const e = easeOut(rp)
-      const r = 14 * (0.4 + 1.4 * e)
-      ctx.save()
-      ctx.globalAlpha = 0.9 * (1 - e)
-      ctx.strokeStyle = COLOR
-      ctx.lineWidth = 2
-      ctx.beginPath()
-      ctx.arc(x, y, r, 0, Math.PI * 2)
-      ctx.stroke()
-      ctx.restore()
-      more = true
-    } else {
-      ringStart = 0
-    }
-  } else if (ringStart) {
-    more = true
-  }
-  // Arrow pointer
-  ctx.save()
-  ctx.translate(x, y)
-  ctx.shadowColor = '${theme.colors.cursor.shadow}'
-  ctx.shadowBlur = 2
-  ctx.shadowOffsetY = 1
-  ctx.beginPath()
-  ctx.moveTo(3, 2); ctx.lineTo(10.5, 21); ctx.lineTo(13.1, 13.1); ctx.lineTo(21, 10.5); ctx.closePath()
-  ctx.fillStyle = COLOR
-  ctx.fill()
-  ctx.lineWidth = 1.5
-  ctx.lineJoin = 'round'
-  ctx.strokeStyle = '${theme.colors.cursor.onLabel}'
-  ctx.stroke()
-  ctx.restore()
-  // Label pill
-  if (label) {
-    ctx.save()
-    ctx.font = '600 13px -apple-system,system-ui,sans-serif'
-    let txt = label
-    const maxW = 222
-    if (ctx.measureText(txt).width > maxW) {
-      while (txt.length > 1 && ctx.measureText(txt + '…').width > maxW) txt = txt.slice(0, -1)
-      txt += '…'
-    }
-    const tw = ctx.measureText(txt).width
-    const px = x + 18, py = y + 24, pw = tw + 18, ph = 26
-    ctx.shadowColor = '${theme.colors.cursor.labelShadow}'
-    ctx.shadowBlur = 8
-    ctx.shadowOffsetY = 2
-    ctx.fillStyle = '${theme.colors.cursor.label}'
-    ctx.beginPath()
-    ctx.roundRect(px, py, pw, ph, 8)
-    ctx.fill()
-    ctx.shadowColor = 'transparent'
-    ctx.fillStyle = '${theme.colors.cursor.onLabel}'
-    ctx.textBaseline = 'middle'
-    ctx.fillText(txt, px + 9, py + ph / 2)
-    ctx.restore()
-  }
-  // Punch out foreground window occluders directly from the canvas alpha buffer.
-  if (holes.length) {
-    ctx.globalCompositeOperation = 'destination-out'
-    ctx.fillStyle = '#000'
-    for (const r of holes) {
-      const rad = Math.min(10, Math.floor(Math.min(r.w, r.h) / 2))
-      ctx.beginPath()
-      ctx.roundRect(r.x, r.y, r.w, r.h, rad)
-      ctx.fill()
-    }
-  }
-  ctx.restore()
-  if (more) raf = requestAnimationFrame(draw)
-}
-
-function schedule() { if (!raf) raf = requestAnimationFrame(draw) }
-
-window.__setMask = (w, h, vis, rects) => {
-  resize(w, h)
-  visible = vis
-  holes = rects
-  schedule()
-}
-
-window.__hideCursor = () => {
-  shown = false
-  moveStart = 0
-  ringStart = 0
-  schedule()
-}
-
-window.__labelCursor = (text) => {
-  label = text
-  schedule()
-}
-
-window.__moveCursor = (w, h, nx, ny, text, isClick, isWaited) => {
-  resize(w, h)
-  label = text
-  if (!shown) { sx = x = nx; sy = y = ny } else { sx = x; sy = y }
-  tx = nx; ty = ny
-  shown = true
-  const now = performance.now()
-  moveStart = now
-  ringStart = isClick ? now + moveDur : 0
-  schedule()
-  return isWaited ? new Promise((done) => setTimeout(done, moveDur)) : undefined
-}
+${CURSOR_PAINTER}
+const cursor = createCursor(document.getElementById('cv'))
+window.__setMask = cursor.mask
+window.__hideCursor = cursor.hide
+window.__labelCursor = cursor.label
+window.__moveCursor = cursor.move
 </script></body>`;
 
 const PILL = `<body style="margin:0;overflow:hidden;font:500 13px -apple-system,system-ui;display:flex;justify-content:center">

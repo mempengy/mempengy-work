@@ -1,6 +1,24 @@
 import { type BrowserWindow, WebContentsView, type Rectangle } from 'electron';
-import { AGENT_CURSOR_INNER_HTML, AGENT_CURSOR_RING_KEYFRAMES, AGENT_CURSOR_TRANSITION } from '../agent-cursor';
 import { copy } from '../../themes/active';
+import { checkAddress } from './address';
+import { wait, waitForText } from './wait';
+import { PageCursor } from './cursor';
+import {
+  callOn,
+  centreOf,
+  checkUncovered,
+  chooseOption,
+  clickAt,
+  fillField,
+  nameAt,
+  pressKey,
+  SUBMIT_LABEL,
+  type Modifier,
+  type Point,
+  type Send
+} from './input';
+import { boxOf, takeShot, type Shot } from './shot';
+import { PageTree, type AccessibilityNode, type PageRead } from './tree';
 
 export interface BrowserOptions {
   /** Permit localhost / private-network targets (off by default; on for tests). */
@@ -10,59 +28,19 @@ export interface BrowserOptions {
   onChange?: () => void;
 }
 
-const INTERACTIVE = new Set([
-  'link',
-  'button',
-  'textbox',
-  'searchbox',
-  'combobox',
-  'checkbox',
-  'radio',
-  'switch',
-  'tab',
-  'menuitem',
-  'option',
-  'slider',
-  'spinbutton'
-]);
-const STRUCTURE = new Set(['heading', 'img', 'listitem', 'row', 'cell', 'columnheader', 'article', 'navigation', 'main']);
+/** The size of the page in a tab that is not in the pane. */
+const VIEWPORT = { width: 1280, height: 800 };
 
-const PRIVATE_HOST = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|0\.0\.0\.0|\[?::1\]?$|.*\.local$)/i;
+const SETTLE_DELAYS_MS = [150, 200, 300, 500]; // before each read of the page after an action
 
-/** The parts of a DevTools accessibility node the snapshot reads. */
-interface AccessibilityNode {
-  nodeId: string;
-  role?: { value?: unknown };
-  name?: { value?: unknown };
-  value?: { value?: unknown };
-  ignored?: boolean;
-  backendDOMNodeId?: number;
-  childIds?: string[];
-}
-
-/**
- * One agent-drivable browser tab. Page content is untrusted: every tool result is wrapped
- * so the model treats it as data, and refs are only valid until the next snapshot.
- */
-/** Whether a node is worth a line: something to act on, a named landmark, or text that does not just repeat its control. */
-function isShown(node: AccessibilityNode, parentRole?: string): boolean {
-  if (node.ignored || !node.backendDOMNodeId) {
-    return false;
-  }
-
-  const role = node.role?.value as string;
-  const name = (node.name?.value as string) ?? '';
-  if (INTERACTIVE.has(role) || (STRUCTURE.has(role) && name)) {
-    return true;
-  }
-
-  return role === 'StaticText' && !!name.trim() && !INTERACTIVE.has(parentRole ?? '') && parentRole !== 'heading';
-}
-
+/** One agent-drivable browser tab. Page content is untrusted: it is wrapped so the model treats it as data. */
 export class BrowserService {
   readonly view: WebContentsView;
-  private refs = new Map<string, number>(); // ref -> backendDOMNodeId
-  private refNames = new Map<string, string>(); // ref -> accessible name for cursor label
+  readonly tree = new PageTree();
+  readonly cursor = new PageCursor(() => this.wc);
+  /** Image pixels for each CSS pixel of the last screenshot of the viewport, and the width it was of. */
+  private shot: { scale: number; width: number } | null = null;
+  private isInPane = false;
   private attached = false;
   controlling = false;
 
@@ -79,6 +57,12 @@ export class BrowserService {
     for (const ev of ['did-navigate', 'did-navigate-in-page', 'page-title-updated', 'did-start-loading', 'did-stop-loading'] as const) {
       (wc as NodeJS.EventEmitter).on(ev, () => opts.onChange?.());
     }
+
+    wc.on('did-navigate', () => {
+      this.tree.forget();
+      this.shot = null;
+    });
+    wc.on('did-finish-load', () => void this.cursor.restore());
 
     // Popups open in this tab rather than spawning windows.
     this.view.webContents.setWindowOpenHandler(({ url }) => {
@@ -113,6 +97,7 @@ export class BrowserService {
   }
 
   setBounds(bounds: Rectangle | null) {
+    this.isInPane = !!bounds;
     if (!bounds) {
       return this.view.setVisible(false);
     }
@@ -172,35 +157,9 @@ export class BrowserService {
     return (await this.wc.debugger.sendCommand(method, params)) as Result;
   }
 
-  private check(raw: string): URL {
-    let url: URL;
-    try {
-      url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(raw) ? raw : `https://${raw}`);
-    } catch {
-      throw new Error(copy.system.browser.invalidUrl(raw));
-    }
-
-    if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-      throw new Error(copy.system.browser.blockedScheme(url.protocol));
-    }
-
-    if (!this.opts.allowLocal && PRIVATE_HOST.test(url.hostname)) {
-      throw new Error(copy.system.browser.blockedAddress(url.hostname));
-    }
-
-    return url;
-  }
-
   async navigate(raw: string) {
-    const url = this.check(raw);
-    const done = new Promise<void>((resolve) => {
-      const timer = setTimeout(resolve, 15000);
-      this.wc.once('did-stop-loading', () => {
-        clearTimeout(timer);
-
-        return resolve();
-      });
-    });
+    const url = checkAddress(raw, this.opts.allowLocal);
+    const done = this.loaded();
     await this.wc.loadURL(url.toString()).catch((e) => {
       if (!String(e?.message).includes('ERR_ABORTED')) {
         throw e;
@@ -211,137 +170,220 @@ export class BrowserService {
     return this.wrap(`Navigated to ${this.wc.getURL()} — "${this.wc.getTitle()}"`);
   }
 
-  async snapshot() {
+  private loaded(): Promise<void> {
+    return new Promise<void>((resolve) => {
+      const finish = () => {
+        clearTimeout(timer);
+        this.wc.off('did-stop-loading', finish);
+        resolve();
+      };
+
+      const timer = setTimeout(finish, 15000);
+      this.wc.on('did-stop-loading', finish);
+    });
+  }
+
+  /**
+   * Runs the agent's work with the page laid out and painted. A tab that is not in the pane has no size and cannot be drawn, so
+   * it is put at a normal size with one pixel inside the window, and hidden again afterwards.
+   */
+  async onStage<Result>(work: () => Promise<Result>): Promise<Result> {
+    if (this.isInPane) {
+      return work();
+    }
+
+    const [width, height] = this.win.getContentSize();
+    this.view.setBounds({ x: width - 1, y: height - 1, ...VIEWPORT });
+    this.view.setVisible(true);
+    try {
+      // A tab that has loaded nothing has nothing to paint.
+      if (this.wc.getURL()) {
+        await this.painted();
+      }
+
+      return await work();
+    } finally {
+      // Unless the user opened it in the pane meanwhile.
+      if (!this.isInPane && !this.wc.isDestroyed()) {
+        this.view.setVisible(false);
+      }
+    }
+  }
+
+  private readonly send: Send = (method, params) => this.cdp(method, params);
+
+  private async read(): Promise<PageRead> {
     const { nodes } = await this.cdp<{ nodes: AccessibilityNode[] }>('Accessibility.getFullAXTree');
-    const byId = new Map(nodes.map((node) => [node.nodeId, node]));
-    this.refs.clear();
-    this.refNames.clear();
-    const lines: string[] = [];
-    const walk = (id: string, depth: number, parentRole?: string) => {
-      const node = byId.get(id);
-      if (!node) {
-        return;
+
+    return this.tree.read(nodes);
+  }
+
+  private describePage(text: string): string {
+    return this.wrap(`URL: ${this.wc.getURL()}\nTitle: ${this.wc.getTitle()}\n${text}`);
+  }
+
+  async snapshot() {
+    const { text } = await this.read();
+
+    return this.describePage(text);
+  }
+
+  /** The page once it stops loading and changing. */
+  async settle(): Promise<PageRead & { page: string }> {
+    let previous: PageRead | undefined;
+    for (const delay of SETTLE_DELAYS_MS) {
+      await wait(delay);
+      if (this.wc.isLoading()) {
+        await this.loaded();
       }
 
-      const shown = isShown(node, parentRole);
-      if (shown) {
-        lines.push(this.describe(node, depth));
+      const next = await this.read();
+      const isSettled = previous?.text === next.text;
+      previous = next;
+      if (isSettled) {
+        break;
       }
-
-      for (const childId of node.childIds ?? []) {
-        walk(childId, shown ? depth + 1 : depth, shown ? (node.role?.value as string) : parentRole);
-      }
-    };
-
-    if (nodes[0]) {
-      walk(nodes[0].nodeId, 0);
     }
 
-    return this.wrap(`URL: ${this.wc.getURL()}\nTitle: ${this.wc.getTitle()}\n${lines.join('\n')}`);
+    return { ...previous!, page: this.describePage(previous!.text) };
   }
 
-  /** Gives a node the next ref and returns its line of the snapshot. */
-  private describe(node: AccessibilityNode, depth: number): string {
-    const role = node.role?.value as string;
-    const name = (node.name?.value as string) ?? '';
-    const ref = `ref_${this.refs.size + 1}`;
-    this.refs.set(ref, node.backendDOMNodeId!);
-    const trimmedName = name.trim();
-    if (trimmedName) {
-      this.refNames.set(ref, trimmedName);
+  private labelFor(verb: string, name: string): string {
+    const target = name.length > 24 ? `${name.slice(0, 23)}…` : name;
+
+    return target ? copy.system.browser.typingIn(verb, target) : verb;
+  }
+
+  /** Scrolls to an element and shows the cursor going there. */
+  private async aim(ref: string, verb: string, isClick = false) {
+    const backendNodeId = this.tree.nodeOf(ref);
+    const point = await centreOf(this.send, backendNodeId);
+    await this.cursor.move({ ...point, label: this.labelFor(verb, this.tree.nameOf(ref)), isClick });
+
+    return { backendNodeId, point };
+  }
+
+  /** An element by ref, or a point of the last screenshot. */
+  async click(target: string | Point): Promise<string> {
+    // Only a page the user can see takes the keyboard: one parked out of the way must not take their typing.
+    if (this.isInPane) {
+      this.wc.focus();
     }
 
-    const value = node.value?.value ? ` value=${JSON.stringify(node.value.value)}` : '';
-
-    return `${'  '.repeat(depth)}[${ref}] ${role === 'StaticText' ? 'text' : role}${name ? ` ${JSON.stringify(name.slice(0, 120))}` : ''}${value}`;
-  }
-
-  private async center(ref: string) {
-    const backendNodeId = this.refs.get(ref);
-    if (!backendNodeId) {
-      throw new Error(`Unknown ref ${ref}. Take a new snapshot; refs expire after each snapshot.`);
+    if (typeof target !== 'string') {
+      return this.clickPoint(target);
     }
 
-    await this.cdp('DOM.scrollIntoViewIfNeeded', { backendNodeId }).catch(() => {});
-    const { model } = await this.cdp<{ model: { content: number[] } }>('DOM.getBoxModel', { backendNodeId });
-    const quad = model.content;
+    const name = this.tree.nameOf(target);
+    const backendNodeId = this.tree.nodeOf(target);
+    const point = await centreOf(this.send, backendNodeId);
+    await checkUncovered(this.send, backendNodeId, point);
+    await this.cursor.move({ ...point, label: name ? copy.system.browser.clickingTarget(name.slice(0, 24)) : copy.system.browser.clicking, isClick: true });
+    await clickAt(this.send, point);
 
-    return { x: (quad[0] + quad[2] + quad[4] + quad[6]) / 4, y: (quad[1] + quad[3] + quad[5] + quad[7]) / 4, backendNodeId };
+    return `Clicked ${target}`;
   }
 
-  private cursorTarget(ref: string): string {
-    const raw = this.refNames.get(ref)?.replace(/\s+/g, ' ').trim();
-    if (!raw) {
-      return '';
+  private async clickPoint({ x, y }: Point): Promise<string> {
+    const width = await this.evaluate<number>('innerWidth');
+    if (!this.shot || this.shot.width !== width) {
+      throw new Error('Take a screenshot of the visible page first: x and y are pixels of it.');
     }
 
-    return raw.length > 24 ? `${raw.slice(0, 23)}…` : raw;
+    const point = { x: x / this.shot.scale, y: y / this.shot.scale };
+    const name = await nameAt(this.send, point);
+    await this.cursor.move({ ...point, label: this.labelFor(copy.system.browser.clicking, name), isClick: true });
+    await clickAt(this.send, point);
+
+    return `Clicked at ${x}, ${y}${name ? ` (${JSON.stringify(name.slice(0, 80))})` : ''}`;
   }
 
-  /** Draw the AI's cursor in the page, glide it to (x, y) with an action label, and fade it out after a pause. Purely visual and never blocks an action. */
-  private async showCursor(pageX: number, pageY: number, label: string, click = false) {
-    const expression = `(() => {
-      const ID = '__pengy_ai_cursor__'
-      let el = document.getElementById(ID)
-      if (!el) {
-        el = document.createElement('div')
-        el.id = ID
-        el.style.cssText = 'position:fixed;left:0;top:0;z-index:2147483647;pointer-events:none;transition:${AGENT_CURSOR_TRANSITION};opacity:0;transform:translate(' + (innerWidth / 2) + 'px,' + (innerHeight / 2) + 'px)'
-        el.innerHTML = ${JSON.stringify(AGENT_CURSOR_INNER_HTML)}
-        ;(document.documentElement || document.body).appendChild(el)
-        el.getBoundingClientRect()
-      }
-      const labelEl = el.querySelector('[data-role="label"]')
-      if (labelEl) {
-        labelEl.textContent = ${JSON.stringify(label)}
-        labelEl.style.display = ${label ? "''" : "'none'"}
-      }
-      el.style.opacity = '1'
-      el.style.transform = 'translate(${pageX}px,${pageY}px)'
-      if (${click}) {
-        const ringEl = el.querySelector('[data-role="ring"]')
-        if (ringEl) setTimeout(() => { ringEl.animate(${JSON.stringify(AGENT_CURSOR_RING_KEYFRAMES)}, { duration: 500, easing: 'ease-out' }) }, 380)
-      }
-      clearTimeout(window.__pengyCursorT)
-      window.__pengyCursorT = setTimeout(() => { el.style.opacity = '0' }, 3000)
-    })()`;
-    await this.cdp('Runtime.evaluate', { expression }).catch(() => {});
-    await new Promise((resolve) => setTimeout(resolve, 380));
-  }
-
-  async click(ref: string) {
-    const { x, y } = await this.center(ref);
-    this.wc.focus();
-    const target = this.cursorTarget(ref);
-    await this.showCursor(x, y, target ? copy.system.browser.clickingTarget(target) : copy.system.browser.clicking, true);
-    await this.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
-    await this.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
-    await this.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
-    await new Promise((resolve) => setTimeout(resolve, 250));
-
-    return this.wrap(`Clicked ${ref}`);
-  }
-
-  async type(ref: string, text: string, submit = false) {
-    const { backendNodeId, x, y } = await this.center(ref);
-    const target = this.cursorTarget(ref);
-    const verb = submit ? copy.system.browser.submitting : copy.system.browser.typing;
-    await this.showCursor(x, y, target ? copy.system.browser.typingIn(verb, target) : verb);
-    await this.cdp('DOM.focus', { backendNodeId });
-    await this.cdp('Input.insertText', { text });
+  async type(ref: string, text: string, submit = false, append = false): Promise<string> {
+    const { backendNodeId } = await this.aim(ref, submit ? copy.system.browser.submitting : copy.system.browser.typing);
+    await fillField(this.send, backendNodeId, text, append);
     if (submit) {
-      for (const type of ['keyDown', 'keyUp']) {
-        await this.cdp('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
-      }
+      await pressKey(this.send, 'enter');
     }
 
-    return this.wrap(`Typed into ${ref}${submit ? ' and pressed Enter' : ''}`);
+    return `Typed into ${ref}${submit ? ' and pressed Enter' : ''}`;
+  }
+
+  async press(key: string, modifiers: Modifier[] = []): Promise<string> {
+    await pressKey(this.send, key, modifiers);
+
+    return `Pressed ${[...modifiers, key].join('+')}`;
+  }
+
+  async select(ref: string, option: string): Promise<string> {
+    const { backendNodeId } = await this.aim(ref, copy.system.browser.choosing);
+    await chooseOption(this.send, backendNodeId, option);
+
+    return `Chose ${JSON.stringify(option)} in ${ref}`;
+  }
+
+  /** Most of a screenful at a time, over an element or the middle of the page. */
+  async scroll(direction: 'up' | 'down' | 'left' | 'right', ref?: string): Promise<string> {
+    const [width, height] = await this.evaluate<[number, number]>('[innerWidth, innerHeight]');
+    const point = ref ? await centreOf(this.send, this.tree.nodeOf(ref)) : { x: width / 2, y: height / 2 };
+    const sign = direction === 'up' || direction === 'left' ? -1 : 1;
+    const isSideways = direction === 'left' || direction === 'right';
+    await this.cursor.move({ ...point, label: copy.system.browser.scrolling });
+    await this.cdp('Input.dispatchMouseEvent', {
+      type: 'mouseWheel',
+      ...point,
+      deltaX: isSideways ? sign * width * 0.8 : 0,
+      deltaY: isSideways ? 0 : sign * height * 0.8
+    });
+
+    return `Scrolled ${direction}`;
+  }
+
+  async back(): Promise<string> {
+    if (!this.wc.navigationHistory.canGoBack()) {
+      throw new Error('There is no earlier page in this tab.');
+    }
+
+    const done = this.loaded();
+    this.wc.navigationHistory.goBack();
+    await done;
+
+    return `Went back to ${this.wc.getURL()}`;
+  }
+
+  waitFor(text: string, seconds: number, signal?: AbortSignal): Promise<boolean> {
+    return waitForText(() => this.evaluate<string>('document.body?.innerText ?? ""'), text, { seconds, signal });
+  }
+
+  async submitLabel(ref?: string): Promise<string> {
+    return ref ? callOn<string>(this.send, this.tree.nodeOf(ref), SUBMIT_LABEL) : this.evaluate<string>(`(${SUBMIT_LABEL}).call(null)`);
+  }
+
+  private async evaluate<Result>(expression: string): Promise<Result> {
+    const evaluation = await this.cdp<{ result: { value: Result } }>('Runtime.evaluate', { expression, returnByValue: true });
+
+    return evaluation.result.value;
+  }
+
+  /** The visible page, one element, or the whole page, as the model sees it. The cursor is left out. */
+  async look({ ref, fullPage }: { ref?: string; fullPage?: boolean } = {}): Promise<Shot> {
+    const element = ref ? await boxOf(this.send, this.tree.nodeOf(ref)) : undefined;
+    const [width, height, fullHeight] = await this.evaluate<[number, number, number]>('[innerWidth, innerHeight, document.documentElement.scrollHeight]');
+    await this.cursor.setVisible(false);
+    try {
+      await this.painted();
+      const { shot, scale } = await takeShot(this.wc, this.send, { element, isFullPage: fullPage, width, height, fullHeight });
+      if (shot.isClickable) {
+        this.shot = { scale, width };
+      }
+
+      return shot;
+    } finally {
+      await this.cursor.setVisible(true);
+    }
   }
 
   async text(max = 8000) {
-    const evaluation = await this.cdp<{ result: { value: string } }>('Runtime.evaluate', { expression: 'document.body.innerText', returnByValue: true });
-
-    return this.wrap(String(evaluation.result.value).slice(0, max));
+    return this.wrap(String(await this.evaluate<string>('document.body.innerText')).slice(0, max));
   }
 
   async screenshot() {

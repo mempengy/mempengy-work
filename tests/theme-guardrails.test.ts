@@ -17,7 +17,7 @@ const BRAND = /Mempengy|Pengy(?![A-Za-z])/g;
 /** The colours a file may hold. */
 const COLORS_ALLOWED: Record<string, { why: string; values: string[] }> = {
   'src/main/agent/office/office.ts': { why: 'the contact sheet of slides drawn for the model', values: ['#8a8f98', '#ffffff'] },
-  'src/main/computer/overlay.ts': { why: 'a mask, where only opacity matters', values: ['#000'] },
+  'src/main/agent-cursor.ts': { why: 'a mask, where only opacity matters', values: ['#000'] },
   'src/main/window.ts': { why: 'a transparent window', values: ['#00000000'] },
   'src/renderer/src/components/office/PptxPane.tsx': {
     why: "selectors that match the slide library's own inline styles",

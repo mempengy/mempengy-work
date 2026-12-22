@@ -76,12 +76,19 @@ const CORE_GROUPS: Record<string, ToolGroup> = {
       'browser_extract_text',
       'browser_click',
       'browser_type',
+      'browser_screenshot',
+      'browser_key',
+      'browser_select',
+      'browser_scroll',
+      'browser_back',
+      'browser_wait',
+      'browser_do',
       'browser_show',
       'browser_hide',
       'browser_close_tab'
     ],
     guide:
-      'Reuse your existing browser tab with browser_navigate; open a new tab (browser_open_tab) only when you need two pages open side by side, and close tabs you no longer need. Browser tabs work in the background by default and the user does not see them; call browser_show only when the user needs to look at or act on a page (a result, a form to review, a sign-in), and browser_hide afterwards.'
+      'Actions return the page as it is afterwards. Use browser_do for several steps you can name up front, such as filling in a form. browser_snapshot is enough for text and controls; browser_screenshot shows what it cannot, such as layout or a chart. Reuse your existing browser tab with browser_navigate; open a new tab (browser_open_tab) only when you need two pages open side by side, and close tabs you no longer need. Browser tabs work in the background by default and the user does not see them; call browser_show only when the user needs to look at or act on a page (a result, a form to review, a sign-in), and browser_hide afterwards.'
   },
   computer: {
     optional: true,

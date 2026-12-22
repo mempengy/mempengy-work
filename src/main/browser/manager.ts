@@ -10,6 +10,12 @@ interface Entry {
   threadId: string;
 }
 
+export interface WorkingTab {
+  id: string;
+  svc: BrowserService;
+  isLast: () => boolean;
+}
+
 /**
  * Owns every browser tab. A tab belongs to one chat, so an agent can only see and drive its own chat's tabs.
  * Each tab is its own native view; only the one in the pane's slot is visible.
@@ -20,6 +26,7 @@ export class BrowserManager {
   private shown: string | null = null;
   private busyN = new Map<string, number>(); // tab -> agent calls in flight
   private controlled = new Set<string>(); // tabs the user has taken over
+  private turns = new Map<string, Promise<unknown>>(); // tab -> the last agent call queued on it
 
   constructor(
     private win: BrowserWindow,
@@ -75,6 +82,7 @@ export class BrowserManager {
     const tabInfo = this.describeTab(id);
     this.tabs.delete(id);
     this.busyN.delete(id);
+    this.turns.delete(id);
     this.controlled.delete(id);
     if (this.shown === id) {
       this.shown = null;
@@ -110,6 +118,7 @@ export class BrowserManager {
     }
 
     if (on) {
+      void this.tabs.get(id)!.svc.cursor.remove();
       this.controlled.add(id);
     } else {
       this.controlled.delete(id);
@@ -118,17 +127,47 @@ export class BrowserManager {
     this.emit({ type: 'state', ...this.describeTab(id) });
   }
 
-  /** Run an agent action on a tab, marking it busy meanwhile. Refused while the user has the tab. */
-  async work<Result>(threadId: string, id: string | undefined, action: (tab: { id: string; svc: BrowserService }) => Promise<Result>): Promise<Result> {
-    const tab = this.use(threadId, id);
-    if (this.controlled.has(tab.id)) {
-      throw new Error(`The user has taken over tab ${tab.id}. Do not use it; use another tab or ask the user to hand it back.`);
-    }
+  isControlled(id: string) {
+    return this.controlled.has(id);
+  }
 
+  /** A chat's turn is over: its cursors go. */
+  endTurn(threadId: string) {
+    for (const tab of this.tabs.values()) {
+      if (tab.threadId === threadId) {
+        void tab.svc.cursor.remove();
+      }
+    }
+  }
+
+  /**
+   * Run an agent action on a tab, marking it busy meanwhile. Calls on one tab run one at a time, in the order they were made, and
+   * `isLast` says whether another is waiting. Refused while the user has the tab.
+   */
+  async work<Result>(threadId: string, id: string | undefined, action: (tab: WorkingTab) => Promise<Result>): Promise<Result> {
+    const tab = this.use(threadId, id);
     this.busyN.set(tab.id, (this.busyN.get(tab.id) ?? 0) + 1);
-    this.emit({ type: 'state', ...this.describeTab(tab.id) });
+    const run = async () => {
+      if (this.controlled.has(tab.id)) {
+        throw new Error(`The user has taken over tab ${tab.id}. Do not use it; use another tab or ask the user to hand it back.`);
+      }
+
+      if (!this.tabs.has(tab.id)) {
+        throw new Error(`Tab ${tab.id} was closed.`);
+      }
+
+      this.emit({ type: 'state', ...this.describeTab(tab.id) });
+
+      return tab.svc.onStage(() => action({ ...tab, isLast: () => (this.busyN.get(tab.id) ?? 1) <= 1 }));
+    };
+
+    const turn = (this.turns.get(tab.id) ?? Promise.resolve()).then(run);
+    this.turns.set(
+      tab.id,
+      turn.catch(() => {})
+    );
     try {
-      return await action(tab);
+      return await turn;
     } finally {
       this.busyN.set(tab.id, Math.max(0, (this.busyN.get(tab.id) ?? 1) - 1));
       if (this.tabs.has(tab.id)) {

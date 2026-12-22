@@ -516,3 +516,15 @@ test('in a real run, Deny keeps the desktop untouched', async () => {
   await service.resume(options, [{ type: 'reject', message: 'No.' }], (e) => after.push(e));
   assert.equal(calls.length, 0, JSON.stringify(after));
 });
+
+test('old views of a web page are dropped from what the model is sent, and the words around them kept', () => {
+  const view = (i: number) =>
+    new ToolMessage({
+      content: `[tab a]\nClicked ref_${i}\n<untrusted_page_content>\npage ${i}\n</untrusted_page_content>`,
+      tool_call_id: `c${i}`,
+      name: 'browser_click'
+    });
+  const sent = dropOldScreenshots(Array.from({ length: 7 }, (_, i) => view(i)));
+  assert.ok(String(sent[0].content).includes('Clicked ref_0') && !String(sent[0].content).includes('page 0'));
+  assert.ok(String(sent[6].content).includes('page 6'));
+});

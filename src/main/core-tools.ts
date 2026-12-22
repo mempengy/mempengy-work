@@ -33,6 +33,7 @@ import type { Settings } from './settings';
 import type { ShownStore } from './shown';
 import type { WorkerStore } from './workers/store';
 import { workerTools } from './workers/tools';
+import { thumbnail } from './thumbnail';
 import { getBrowser } from './window';
 
 export interface CoreToolDeps {
@@ -66,7 +67,7 @@ export function coreTools(deps: CoreToolDeps): NonNullable<AgentDeps['tools']> {
   return () => [
     ...deps.computer,
     ...shellTools({ ...sandboxed, networkApprovals }),
-    ...browserTools(getBrowser),
+    ...browserTools(getBrowser, thumbnail),
     ...artifactTools(artifacts, deps.comments, { resourceThreadId: resourceOf, actorOf: huddle.actorOf, claims: huddle.claiming }),
     ...officeTools(artifacts, resourceOf, deps.officeLive, huddle.actorOf),
     ...huddle.tools(),

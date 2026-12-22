@@ -314,7 +314,7 @@ export class StreamNormalizer {
   private onToolMessage(ns: string[], message: StateMessage) {
     const out = textOf(message.content);
     // A small copy of a computer screenshot, to show beside the call.
-    const thumbnail = message.name?.startsWith('computer_') ? message.artifact?.thumbnail : undefined;
+    const thumbnail = /^(computer|browser)_/.test(message.name ?? '') ? message.artifact?.thumbnail : undefined;
     const image = typeof thumbnail === 'string' && thumbnail.startsWith('data:image/') ? { image: thumbnail } : {};
     const files = message.name?.startsWith('write_') && Array.isArray(message.artifact?.files) ? { files: message.artifact.files as string[] } : {};
     this.options.emit({

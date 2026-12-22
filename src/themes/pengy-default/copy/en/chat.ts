@@ -244,6 +244,34 @@ export default {
       done: 'Typed into the page',
       doing: 'Typing into the page'
     },
+    browser_screenshot: {
+      done: 'Looked at the page',
+      doing: 'Looking at the page'
+    },
+    browser_key: {
+      done: 'Pressed a key on the page',
+      doing: 'Pressing a key on the page'
+    },
+    browser_select: {
+      done: 'Chose from a list',
+      doing: 'Choosing from a list'
+    },
+    browser_scroll: {
+      done: 'Scrolled the page',
+      doing: 'Scrolling the page'
+    },
+    browser_back: {
+      done: 'Went back a page',
+      doing: 'Going back a page'
+    },
+    browser_wait: {
+      done: 'Waited for the page',
+      doing: 'Waiting for the page'
+    },
+    browser_do: {
+      done: 'Did several steps on the page',
+      doing: 'Working through steps on the page'
+    },
     browser_extract_text: {
       done: 'Read the page',
       doing: 'Reading the page'

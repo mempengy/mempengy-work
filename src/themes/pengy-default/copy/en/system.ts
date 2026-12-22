@@ -336,6 +336,8 @@ export default {
   browser: {
     typing: 'Typing',
     clicking: 'Clicking',
+    choosing: 'Choosing',
+    scrolling: 'Scrolling',
     invalidUrl: (url: string | number | null | undefined) => `Invalid URL: ${url}`,
     submitting: 'Typing & submitting',
     clickingTarget: (target: string | number | null | undefined) => `Clicking "${target}"`,
