@@ -2,7 +2,7 @@ import { ChevronDown, FileText, Globe, Loader2, Monitor, PanelRight, Sparkles, S
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { activityPeekItem, isItemLive, summarize, type GroupItem } from '@/groups'
 import { activeId } from '@/state'
-import { thoughtSummary, type Block } from '../../../../shared/transcript'
+import type { Block } from '../../../../shared/transcript'
 import { openTab, layoutOf } from '@/tabs'
 import { setPane } from '@/layout'
 import { cn } from '@/lib/utils'
@@ -321,7 +321,7 @@ export function ActivityGroup({ items, active = false, threadId }: { items: Grou
   const thoughtSecs = useElapsed(current?.kind === 'thought' ? current.startedAt : undefined, current?.kind === 'thought' && current.streaming)
   const working = live || active
   const liveThought = live && current?.kind === 'thought' ? current : undefined
-  const rawThoughtLabel = working ? (liveThought ? thoughtSummary(liveThought.text) ?? 'Working on it' : 'Working on it') : undefined
+  const rawThoughtLabel = working ? (liveThought ? 'Thinking' : 'Working on it') : undefined
   const rawActionPeek = working && peekItem ? (peekItem.kind === 'thought' ? 'Thinking' : toolMeta(peekItem.name, peekItem.args, peekItem.state === 'running' || peekItem.state === 'waiting').label) : undefined
   const liveThoughtLabel = useSettledText(rawThoughtLabel)
   const actionPeek = useSettledText(rawActionPeek)
