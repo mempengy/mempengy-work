@@ -1,22 +1,25 @@
-import { mkdirSync, readFileSync, writeFileSync, existsSync, renameSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { seesImages } from '../shared/vision';
 import { randomBytes } from 'node:crypto';
 import { Changed } from './changes';
 import { join } from 'node:path';
-import type {
-  CustomProvider,
-  HelperModels,
-  HelperRole,
-  ModelEntry,
-  Profile,
-  ProviderAuthStatus,
-  ProviderId,
-  ProviderMeta,
-  PublicSettings,
-  SearchProviderId,
-  SettingsPatch
+import {
+  type CustomProvider,
+  type HelperModels,
+  type HelperRole,
+  type ModelEntry,
+  type Profile,
+  type ProviderAuthStatus,
+  type ProviderId,
+  type ProviderMeta,
+  type PublicSettings,
+  type SearchProviderId,
+  type SettingsPatch,
+  DEFAULT_PERSONA,
+  HELPER_ROLES,
+  PROFILE_LIMITS,
+  SEARCH_PROVIDERS
 } from '../shared/ipc';
-import { DEFAULT_PERSONA, HELPER_ROLES, PROFILE_LIMITS, SEARCH_PROVIDERS } from '../shared/ipc';
 import type { PermissionMode, SandboxConfig } from '../shared/events';
 import { readJson, writeAtomic } from './json-file';
 import { DEFAULT_BUDGET_TOKENS, DEFAULT_HATCH_LIMIT, DEFAULT_PARALLEL_AGENTS, PARALLEL_AGENTS_RANGE, UNLIMITED_BUDGET } from '../shared/huddle/hats';

@@ -1,4 +1,4 @@
-import type { IpcMainInvokeEvent } from 'electron';
+import type { IpcMainInvokeEvent, WebContents } from 'electron';
 import type { Channel, IpcInvoke } from '../../shared/ipc';
 import type { AgentService } from '../agent/service';
 import type { ProviderAuthManager, ProviderRegistry } from '../agent/providers';
@@ -24,7 +24,6 @@ import type { SkillStore } from '../skills';
 import type { UsageStore } from '../usage';
 import type { ThreadService } from '../thread-service';
 import type { WorkerStore } from '../workers/store';
-import type { WebContents } from 'electron';
 
 /** What the handlers work with. Each domain's file takes what it needs from here. */
 export interface Deps {

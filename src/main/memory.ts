@@ -1,4 +1,3 @@
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { z } from 'zod';
 import { tool } from 'langchain';
 import type { MemoryNote } from '../shared/ipc';

@@ -1,3 +1,4 @@
+import type { copy as englishCopy } from './pengy-default/copy/en';
 /** What a theme supplies beyond its stylesheet (tokens.css). Fields are added as the code that reads them moves over. */
 export interface Theme {
   /** The folder's name. */
@@ -26,4 +27,4 @@ export interface Theme {
 }
 
 /** Every string a person reads, keyed by place and purpose. The `en` catalog of the default theme defines the shape. */
-export type Copy = typeof import('./pengy-default/copy/en').copy;
+export type Copy = typeof englishCopy;

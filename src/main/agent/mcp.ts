@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { Changed } from '../changes';
 import { dirname, join } from 'node:path';
 import { auth, ClientCredentialsProvider } from '@modelcontextprotocol/client';

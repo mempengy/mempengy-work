@@ -1,3 +1,4 @@
+import type commonHighlighter from 'highlight.js/lib/common';
 import { signal } from '@preact/signals';
 import { Check, Copy } from 'lucide-preact';
 import type { ComponentChildren, JSX } from 'preact';
@@ -44,7 +45,7 @@ function useIsDark() {
   return darkSignal.value;
 }
 
-type Hljs = (typeof import('highlight.js/lib/common'))['default'];
+type Hljs = typeof commonHighlighter;
 const hljsLoaded = signal<Hljs | null>(null);
 let hljsLoading = false;
 

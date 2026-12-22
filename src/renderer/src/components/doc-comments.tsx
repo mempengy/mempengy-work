@@ -3,7 +3,7 @@ import { Check, MessageSquarePlus, Quote, Send, Sparkles, Trash2, Undo2, X } fro
 import type { ComponentChildren, RefObject } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { createSideChat, sendMessage, stateOf } from '@/agent';
-import { notice, settings } from '@/state';
+import { notice } from '@/state';
 import { docList } from '@/docs';
 import { addQuote } from '@/quotes';
 import { cn } from '@/lib/utils';

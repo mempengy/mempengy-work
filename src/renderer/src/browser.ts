@@ -1,5 +1,5 @@
 import { signal } from '@preact/signals';
-import { activeId, notice } from './state';
+import { notice } from './state';
 import { setPane } from './layout';
 import { activateTab, closeTab, layoutOf, openTab, patchBrowser } from './tabs';
 import type { BrowserEvent, BrowserTabInfo } from '../../shared/ipc';

@@ -1,7 +1,6 @@
 import type { ComponentChildren, RefObject } from 'preact';
 import { useEffect, useMemo, useRef, useState, useLayoutEffect } from 'preact/hooks';
 import { cn } from '@/lib/utils';
-import { api } from '@/api';
 import { copy } from '../../../../themes/active';
 
 /**

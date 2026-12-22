@@ -1,3 +1,4 @@
+import type * as NapiCanvas from '@napi-rs/canvas';
 // Icon shapes copied from Lucide (ISC licence, https://lucide.dev): the inside of a 24x24 stroked SVG.
 
 const ICONS: Record<string, string> = {
@@ -93,7 +94,7 @@ export async function iconData(name: string, color: string, px = 192): Promise<s
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}" viewBox="0 0 24 24" fill="none" stroke="#${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
   // Loaded by a computed name: the browser dev backend bundles the deck builder, and must not pull in this native module.
   const native = '@napi-rs/canvas';
-  const { createCanvas, loadImage } = (await import(/* @vite-ignore */ native)) as typeof import('@napi-rs/canvas');
+  const { createCanvas, loadImage } = (await import(/* @vite-ignore */ native)) as typeof NapiCanvas;
   const canvas = createCanvas(px, px);
   canvas.getContext('2d').drawImage(await loadImage(Buffer.from(svg)), 0, 0, px, px);
 

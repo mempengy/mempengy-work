@@ -1,4 +1,4 @@
-import { BrowserWindow, WebContentsView, type Rectangle } from 'electron';
+import { type BrowserWindow, WebContentsView, type Rectangle } from 'electron';
 import { AGENT_CURSOR_INNER_HTML, AGENT_CURSOR_RING_KEYFRAMES, AGENT_CURSOR_TRANSITION } from '../agent-cursor';
 import { copy } from '../../themes/active';
 

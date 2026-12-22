@@ -1,6 +1,6 @@
 import { Suspense, lazy } from 'preact/compat';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { activeId } from '@/state';
+import { activeId, personaName } from '@/state';
 import { docList } from '@/docs';
 import { api } from '@/api';
 import { Button } from './ui/button';
@@ -11,8 +11,6 @@ import { goToSlide, slidePlace, type SlidePlace } from './office/slide-ref';
 import { artifactTick, onFlushEditors, setOfficeAnswer } from './editor-state';
 import { officeMeta } from './rightpane/office-meta';
 import type { PaneLive, PaneProps, SaveState } from './office/types';
-import type { OfficeLiveRequest } from '../../../shared/office';
-import { personaName } from '../state';
 import { copy } from '../../../themes/active';
 
 // Each editor is a large download (an engine and fonts), so only the format being opened is loaded.

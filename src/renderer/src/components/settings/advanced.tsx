@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { SEARCH_PROVIDERS, type SearchProviderId } from '../../../../shared/ipc';
-import { clearKey, notice, saveKey, settings, updateSettings } from '@/state';
+import { notice, settings, updateSettings, personaName } from '@/state';
 import { cn } from '@/lib/utils';
 import { Button } from '../ui/button';
 import { api } from '@/api';
@@ -8,7 +8,6 @@ import { Input } from '../ui/input';
 import { Switch } from '../ui/switch';
 import { Dot } from './shared';
 import { errorMessage } from '../../../../shared/errors';
-import { personaName } from '../../state';
 import { copy } from '../../../../themes/active';
 import { findModel, parseModelRef } from '../../../../shared/model-ref';
 

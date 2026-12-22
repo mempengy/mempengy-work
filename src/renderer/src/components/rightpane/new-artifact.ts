@@ -1,4 +1,5 @@
-import { FilePlus, FileSpreadsheet, FileText, Presentation } from 'lucide-preact';
+import type { FileText } from 'lucide-preact';
+import { FilePlus, FileSpreadsheet, Presentation } from 'lucide-preact';
 import { api } from '@/api';
 import { docList, markSeen } from '@/docs';
 import { setPane } from '@/layout';

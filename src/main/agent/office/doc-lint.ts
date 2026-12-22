@@ -1,3 +1,4 @@
+import type mermaidLibrary from 'mermaid';
 import remarkGfm from 'remark-gfm';
 import remarkParse from 'remark-parse';
 import { unified } from 'unified';
@@ -32,7 +33,7 @@ const MAX_DETAIL = 6;
 
 const parser = unified().use(remarkParse).use(remarkGfm);
 
-let mermaidMod: Promise<(typeof import('mermaid'))['default']> | null = null;
+let mermaidMod: Promise<typeof mermaidLibrary> | null = null;
 const loadMermaid = () => (mermaidMod ??= import('mermaid').then((m) => m.default));
 
 /** Why a diagram does not parse, or null. Only the parser runs, so nothing is drawn and no browser is needed. */

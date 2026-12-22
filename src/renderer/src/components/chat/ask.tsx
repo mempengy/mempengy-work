@@ -10,6 +10,8 @@ import { copy } from '../../../../themes/active';
 
 /** Once answered (or skipped), a question stays in the transcript as a short summary. */
 export function AskSummary({ b }: { b: Extract<Block, { kind: 'ask' }> }) {
+  const enter = useEnter(b.id, 'enter-soft');
+
   if (b.status === 'pending') {
     return null;
   } // the live question floats above the composer instead
@@ -17,7 +19,7 @@ export function AskSummary({ b }: { b: Extract<Block, { kind: 'ask' }> }) {
   const hasAnswers = b.status === 'answered' && !!b.answers?.length;
 
   return (
-    <div class={cn(useEnter(b.id, 'enter-soft'), 'rounded-xl border border-border/70 bg-muted/35 px-3.5 py-2.5 text-[13px] shadow-card')}>
+    <div class={cn(enter, 'rounded-xl border border-border/70 bg-muted/35 px-3.5 py-2.5 text-[13px] shadow-card')}>
       <div class="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
         <CircleHelp size={12} class="shrink-0" />
         <span>{b.status === 'skipped' ? copy.chat.ask.skipped : copy.chat.ask.answered}</span>

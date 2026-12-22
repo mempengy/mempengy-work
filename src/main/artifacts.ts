@@ -625,6 +625,7 @@ export class ArtifactStore {
         const versions = tx.select().from(artifactVersions).where(eq(artifactVersions.docId, id)).orderBy(asc(artifactVersions.id)).all();
         if (versions.length) {
           tx.insert(artifactVersions)
+            // oxlint-disable-next-line no-unused-vars -- `id` is dropped so that each copy gets its own
             .values(versions.map(({ id: _, ...v }) => ({ ...v, docId: newId })))
             .run();
         }

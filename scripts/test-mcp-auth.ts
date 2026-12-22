@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -169,7 +169,7 @@ let m = mk();
 let l = await m.save('static', { target: base + '/mcp', secrets: [], auth: { type: 'bearer', token: 'static-token' } });
 ok(l[0].ok === true && l[0].auth === 'header', 'bearer token connects');
 ok(JSON.stringify(l).includes('static-token') === false, 'token value not sent to the interface');
-let wrong = await m.save('wrongtok', { target: base + '/mcp', secrets: [], auth: { type: 'bearer', token: 'nope' } });
+const wrong = await m.save('wrongtok', { target: base + '/mcp', secrets: [], auth: { type: 'bearer', token: 'nope' } });
 const w = wrong.find((x) => x.name === 'wrongtok')!;
 ok(w.ok === false && /refused access/i.test(w.error ?? ''), 'bad token gives a readable error: ' + w.error?.slice(0, 60));
 await m.remove('wrongtok');

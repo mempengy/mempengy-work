@@ -27,7 +27,7 @@ ok(
 s = applyEvent(s, { type: 'answered', callId: 'c1', answers: [{ question: 'Which tone?', selected: ['Warm'] }] });
 const a = s.blocks.find((b) => b.kind === 'ask') as any;
 ok(a.status === 'answered' && s.status === 'running', 'answered resumes');
-let k = applyEvent(applyEvent(emptyState(), { type: 'ask', callId: 'c2', questions: q }), { type: 'answered', callId: 'c2', answers: null });
+const k = applyEvent(applyEvent(emptyState(), { type: 'ask', callId: 'c2', questions: q }), { type: 'answered', callId: 'c2', answers: null });
 ok((k.blocks[0] as any).status === 'skipped', 'skipped');
 ok(formatAnswers([{ question: 'Name?', selected: [], text: 'Acme Cloud' }]).includes('Name? → (own words) Acme Cloud'), 'open question answer');
 console.log(bad ? `${bad} failed` : 'ask: all checks passed');

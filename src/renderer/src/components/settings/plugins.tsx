@@ -1,7 +1,7 @@
 import { AlertCircle, Check, ChevronDown, ChevronRight, ExternalLink, Puzzle, RotateCw, Search, Store } from 'lucide-preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { type CatalogPlugin, type InstalledPlugin, type PluginPreview, type PluginsState } from '../../../../shared/ipc';
-import { ago } from '@/state';
+import { ago, personaName } from '@/state';
 import { cn } from '@/lib/utils';
 import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
@@ -11,10 +11,7 @@ import { Input } from '../ui/input';
 import { Checkbox } from '../ui/checkbox';
 import { Switch } from '../ui/switch';
 import { ConfirmRemove, errText } from './shared';
-import { Connectors } from './connectors';
-import { Skills } from './skills';
 import { Modal } from '../ui/dialog';
-import { personaName } from '../../state';
 import { copy } from '../../../../themes/active';
 
 export const OFFICIAL = 'anthropics/claude-plugins-official';

@@ -1,3 +1,4 @@
+import type { Dirent } from 'node:fs';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { FileChange, FileNode } from '../shared/ipc';
@@ -11,7 +12,7 @@ const MAX_BYTES = 512 * 1024;
 export function listTree(root: string): FileNode[] {
   const out: FileNode[] = [];
   const walk = (dir: string, depth: number) => {
-    let ents: import('node:fs').Dirent[];
+    let ents: Dirent[];
     try {
       ents = readdirSync(dir, { withFileTypes: true });
     } catch {

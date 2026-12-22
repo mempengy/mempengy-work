@@ -1,7 +1,7 @@
 import { FolderInput, FolderOpen, GitFork, Plus, Sparkles } from 'lucide-preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { type GithubSkillPreview, type SkillInfo } from '../../../../shared/ipc';
-import { baseName, settings } from '@/state';
+import { baseName, settings, personaName } from '@/state';
 import { cn } from '@/lib/utils';
 import { Button } from '../ui/button';
 import { Alert } from '../ui/alert';
@@ -10,9 +10,7 @@ import { Input } from '../ui/input';
 import { Textarea } from '../ui/textarea';
 import { Switch } from '../ui/switch';
 import { ConfirmRemove, Field, errText } from './shared';
-import { Plugins } from './plugins';
 import { Modal } from '../ui/dialog';
-import { personaName } from '../../state';
 import { copy } from '../../../../themes/active';
 
 export function SkillRow({ k, busy, onToggle, onRemove }: { k: SkillInfo; busy: boolean; onToggle: (on: boolean) => void; onRemove?: () => void }) {

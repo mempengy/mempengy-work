@@ -32,11 +32,11 @@ assert.deepEqual([e.open.length, e.active], [0, null]);
 assert.equal(e.closed.length, 4);
 
 // reopen: most recent first, and a reopened tab leaves the closed list
-let r = reopened(e);
+const r = reopened(e);
 assert.equal(r.active, 'doc:1'.length ? keyOf(e.closed[0]) : '', 'reopens the last closed');
 assert.equal(r.closed.length, 3);
 assert.equal(reopened(emptyLayout()).open.length, 0);
-let k = closed(closed(opened(opened(emptyLayout(), d(1)), d(2)), 'doc:1'), 'doc:2');
+const k = closed(closed(opened(opened(emptyLayout(), d(1)), d(2)), 'doc:1'), 'doc:2');
 assert.deepEqual(k.closed.map(keyOf), ['doc:2', 'doc:1']);
 assert.equal(keyOf(reopened(k).open[0]), 'doc:2');
 // closed list is capped and has no duplicates

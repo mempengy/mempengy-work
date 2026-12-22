@@ -1,5 +1,6 @@
 /** The only file that knows about Cua Driver. Everything else sees `ComputerDriver`, which tests replace with a fake. */
 
+import type * as CuaDriverModule from '@trycua/cua-driver';
 import { existsSync } from 'node:fs';
 import { sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -72,7 +73,7 @@ export function cuaDriver(): ComputerDriver {
       // Load from app.asar.unpacked so the SDK resolves libcua_driver_sdk.dylib outside the archive; dlopen() fails with ENOTDIR inside asar.
       const resolved = fileURLToPath(import.meta.resolve('@trycua/cua-driver'));
       const unpacked = resolved.replace(`app.asar${sep}`, `app.asar.unpacked${sep}`);
-      const sdk: typeof import('@trycua/cua-driver') =
+      const sdk: typeof CuaDriverModule =
         unpacked !== resolved && existsSync(unpacked) ? await import(pathToFileURL(unpacked).href) : await import('@trycua/cua-driver');
 
       // In-process: without `embedded`, macOS would prefer a separately installed CuaDriver.app.

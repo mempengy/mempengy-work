@@ -6,7 +6,6 @@ import { ChevronDown, Globe, MoreHorizontal, Pencil, ShieldAlert, ShieldCheck, S
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { type Decision } from '../../../../shared/events';
 import { allowKey } from '../../../../shared/command-allow';
-import { pending } from '@/attachments';
 import { decide, decideThread } from '@/agent';
 import { api } from '@/api';
 import { activeProject, settings } from '@/state';
@@ -377,7 +376,6 @@ function HatchedPrompt({ prompt }: { prompt: string }) {
 }
 
 function HuddleSuggestion({
-  b,
   threadId,
   call
 }: {
@@ -410,7 +408,6 @@ function HuddleSuggestion({
   const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length < MAX_MEMBERS ? [...p, id] : p));
   const changed = picked.length !== hatIds.length || picked.some((id) => !hatIds.includes(id));
   const shown = editing ? known : picked.map((id) => known.find((h) => h.id === id)).filter((h): h is Hat => !!h);
-  const hats = picked.map((id) => known.find((h) => h.id === id)).filter((h): h is Hat => !!h);
   const goal = typeof call.args.goal === 'string' ? call.args.goal : '';
   const firstTake = Array.isArray(call.args.first_take) && call.args.first_take.length ? (call.args.first_take as string[]) : null;
   const send = (d: Decision[]) => void (threadId ? decideThread(threadId, d) : decide(d));

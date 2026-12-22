@@ -8,8 +8,6 @@ import { Alert } from '../ui/alert';
 import { api } from '@/api';
 import { Input } from '../ui/input';
 import { Card, ConfirmRemove, Field, errText } from './shared';
-import { Plugins } from './plugins';
-import { Advanced, tokens } from './advanced';
 import { personaName } from '../../state';
 import { copy } from '../../../../themes/active';
 

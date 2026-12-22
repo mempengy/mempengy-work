@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { ComputerPermission, ComputerStatus } from '../../../../shared/ipc';
 import { api } from '@/api';
-import { settings, updateSettings } from '@/state';
+import { settings, updateSettings, personaName } from '@/state';
 import { Button } from '../ui/button';
 import { Switch } from '../ui/switch';
 import { Dot } from './shared';
-import { personaName } from '../../state';
 import { copy } from '../../../../themes/active';
 
 const PERMISSIONS: { id: ComputerPermission; label: string; why: string }[] = [

@@ -1,6 +1,7 @@
+import type { HuddleInfo, SideChatSource } from '../../shared/ipc';
 import type { Attachment } from '../../shared/attachments';
 import { signal } from '@preact/signals';
-import type { AskAnswer, Decision } from '../../shared/events';
+import type { AgentEvent, AskAnswer, Decision } from '../../shared/events';
 import { foldItem, type ChatDelta } from '../../shared/session';
 import { activeId, materializeDraftThread, notice, refreshThreads, selectThread } from './state';
 import { releasePending } from './attachments';
@@ -102,7 +103,7 @@ export function onDelta(d: ChatDelta) {
 }
 
 /** The roster changed. */
-function onHuddleState(id: string, h: import('../../shared/ipc').HuddleInfo | null) {
+function onHuddleState(id: string, h: HuddleInfo | null) {
   if (activeId.value !== id) {
     return;
   } // another chat is open: its roster is loaded when it opens
@@ -145,7 +146,7 @@ function showTransient(d: ChatDelta) {
 }
 
 /** What the rest of the interface does when a chat event goes by. */
-function react(id: string, ev: import('../../shared/events').AgentEvent) {
+function react(id: string, ev: AgentEvent) {
   if (ev.type === 'tool_start' || ev.type === 'tool_end' || ev.type === 'run_end' || ev.type === 'error') {
     setToolDraft(id, null);
   }
@@ -308,7 +309,7 @@ export async function decideThread(threadId: string, decisions: Decision[]) {
   await api.agent.resume(threadId, decisions);
 }
 
-export async function createSideChat(parentId: string, source: import('../../shared/ipc').SideChatSource, userIndex?: number) {
+export async function createSideChat(parentId: string, source: SideChatSource, userIndex?: number) {
   try {
     if (['running', 'approval'].includes(stateOf(parentId).status)) {
       throw new Error(copy.app.sideChatWait);

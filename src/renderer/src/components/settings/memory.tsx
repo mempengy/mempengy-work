@@ -1,12 +1,11 @@
 import { Brain } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
 import { type MemoryNote } from '../../../../shared/ipc';
-import { ago } from '@/state';
+import { ago, personaName } from '@/state';
 import { Button } from '../ui/button';
 import { Alert } from '../ui/alert';
 import { api } from '@/api';
 import { ConfirmRemove, errText } from './shared';
-import { personaName } from '../../state';
 import { copy } from '../../../../themes/active';
 
 export function ForgetAll({ onConfirm }: { onConfirm: () => void }) {

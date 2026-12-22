@@ -1,5 +1,4 @@
-import { Loader2, TriangleAlert, Users } from 'lucide-preact';
-import { Check } from 'lucide-preact';
+import { Loader2, TriangleAlert, Check } from 'lucide-preact';
 import { activeId } from '@/state';
 import { openTab, layoutOf } from '@/tabs';
 import { setPane } from '@/layout';

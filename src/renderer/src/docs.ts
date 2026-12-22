@@ -3,7 +3,7 @@ import { useEffect } from 'preact/hooks';
 import { activeId } from '@/state';
 import { artifactTick } from '@/components/editor-state';
 import { focusPane, setPane } from '@/layout';
-import { hasLayout, layoutOf, openTab, pruneTabs } from '@/tabs';
+import { hasLayout, openTab, pruneTabs } from '@/tabs';
 import type { ArtifactSummary } from '../../shared/ipc';
 import { api } from './api';
 import { huddle } from './huddle/state';

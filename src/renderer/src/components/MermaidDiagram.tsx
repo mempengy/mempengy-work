@@ -1,6 +1,6 @@
+import type mermaidLibrary from 'mermaid';
 import { useEffect, useState } from 'preact/hooks';
 import { Check, Code2, Copy, Eye } from 'lucide-preact';
-import { cn } from '@/lib/utils';
 import { errorMessage } from '../../../shared/errors';
 import { Button } from './ui/button';
 import { copy } from '../../../themes/active';
@@ -22,7 +22,7 @@ const cacheSvg = (key: string, svg: string) => {
 
 let seq = 0;
 let lastTheme: string | null = null;
-let mermaidMod: Promise<(typeof import('mermaid'))['default']> | null = null;
+let mermaidMod: Promise<typeof mermaidLibrary> | null = null;
 
 const loadMermaid = () => {
   if (!mermaidMod) {

@@ -20,7 +20,6 @@ import {
   type NodeProps
 } from '@xyflow/react';
 import dagre from '@dagrejs/dagre';
-import { signal } from '@preact/signals';
 import { createContext } from 'preact';
 import { useContext, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
@@ -53,7 +52,6 @@ import { errorMessage } from '../../../shared/errors';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Textarea } from './ui/textarea';
-import { Modal } from './ui/dialog';
 import { Tip } from './ui/tooltip';
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
 import { useAnimatedPresence } from './ui/motion';

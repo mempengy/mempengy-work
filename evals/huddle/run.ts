@@ -105,7 +105,6 @@ export async function runHuddle(task: HuddleTask, setup: Setup, o: HuddleRunOpti
   const hatOf = (id: string): Hat | undefined => PRESET_HATS.find((h) => h.id === id);
 
   let service: HuddleService | undefined;
-  let runs!: RunCoordinator;
   const agent = new AgentService({
     profileFor: () => profile,
     ...(o.facts ? { seesImages: o.facts.seesImages, takesImagesInToolResults: o.facts.takesImagesInToolResults } : {}),
@@ -175,7 +174,7 @@ export async function runHuddle(task: HuddleTask, setup: Setup, o: HuddleRunOpti
     huddleSettings: () => ({ blindRound: service?.blindRound() ?? true }),
     onEvent
   } as unknown as RunDeps;
-  runs = new RunCoordinator(deps);
+  const runs: RunCoordinator = new RunCoordinator(deps);
   if (setup !== 'solo') {
     service = new HuddleService(
       { huddles, threads, artifacts, comments, runs, claims, hatOf, usage: () => 0, personaName: () => 'Pengy', summaryOf: (id) => lastAnswer.get(id) ?? '' },

@@ -4,11 +4,10 @@ import { attachPptx, DocumentToolError, openDocument } from '@betteroffice/agent
 import { initWasm, openPresentation } from '@betteroffice/pptx-native';
 import type { OfficeFormat } from '../../../shared/ipc';
 import type { CellWrite, SlideSpot } from '../../../shared/office';
-import { buildBlankDeck, buildDeck, LAYOUTS, THEMES, type SlideSpec } from './pptx';
+import { buildBlankDeck, buildDeck, LAYOUTS, THEMES, type SlideSpec, COVER_LAYOUTS } from './pptx';
 import { lintDeck } from './deck-lint';
 import { deckTheme, type Theme } from './pptx-theme';
 import { checkLayout } from './deck-check';
-import { COVER_LAYOUTS } from './pptx';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import JSZip from 'jszip';
 import { deckFromTemplate, replaceSlide, type Redo } from './pptx-replace';

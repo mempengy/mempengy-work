@@ -1,5 +1,5 @@
 // Developer-only entry points, chosen with PENGY_SPIKE. Nothing here runs in a normal launch.
-import { app, type BrowserWindow } from 'electron';
+import type { BrowserWindow } from 'electron';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

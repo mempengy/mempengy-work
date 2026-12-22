@@ -24,8 +24,8 @@ export const OUTFITS: Record<OutfitId, string> = {
   scarf: '<path d="M20 38 Q32 46 44 38 L44 44 Q32 52 20 44Z" fill="__C__"/>'
 };
 
-/** The penguin's body, belly, eyes and beak, then the outfit and headwear, in that order. `color` tints the outfit, or the circle behind when there is none. */
-const body = (color: string) =>
+/** The penguin's body, belly, eyes and beak, then the outfit and headwear, in that order. */
+const body = () =>
   `<ellipse cx="32" cy="36" rx="18" ry="22" fill="#2b2d42"/>` +
   `<ellipse cx="32" cy="40" rx="11" ry="15" fill="#ffffff"/>` +
   `<circle cx="26" cy="26" r="3" fill="#ffffff"/><circle cx="38" cy="26" r="3" fill="#ffffff"/>` +
@@ -37,7 +37,7 @@ export function penguinSvg(color: string, headwear: string, outfit: string): str
 
   return (
     `<circle cx="32" cy="32" r="32" fill="${color}${outfit === 'none' ? '30' : '18'}"/>` +
-    body(color) +
+    body() +
     tint(OUTFITS[outfit as OutfitId] ?? '') +
     tint(HEADWEAR[headwear as HeadwearId] ?? '')
   );

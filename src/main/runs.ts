@@ -1,5 +1,5 @@
 import type { Attachment } from '../shared/attachments';
-import type { AgentEvent, AskAnswer, Decision, RunOptions, Steer } from '../shared/events';
+import type { AgentEvent, AskAnswer, Decision, RunOptions, Steer, TurnChanges } from '../shared/events';
 import { capped, type RunHooks, type TurnOutcome } from './run-hooks';
 import { splitQuotes } from '../shared/quotes';
 import { pendingApproval, pendingAsk } from '../shared/transcript';
@@ -12,15 +12,13 @@ import type { ThreadStore } from './db';
 import type { ChangeTracker } from './change-tracker';
 import type { JobManager } from './jobs';
 import type { ProjectStore } from './projects';
-import type { SnapshotStore } from './snapshots';
+import type { SnapshotStore, TurnTrees } from './snapshots';
 import type { WorkerStore } from './workers/store';
 import type { SessionStore } from './sessions';
 import type { Settings } from './settings';
 import { errorMessage } from '../shared/errors';
 import { editedPath } from '../shared/policy';
 import { join } from 'node:path';
-import type { TurnTrees } from './snapshots';
-import type { TurnChanges } from '../shared/events';
 import { worthShowing } from './turn-changes';
 
 export type { RunHooks };

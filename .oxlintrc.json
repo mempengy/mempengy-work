@@ -91,7 +91,16 @@
         "exceptAfterSingleLine": true
       }
     ],
-    "curly": ["error", "all"]
+    "curly": ["error", "all"],
+    "id-length": [
+      "warn",
+      {
+        "min": 2,
+        "properties": "never",
+        "exceptions": ["i", "j", "e", "_"]
+      }
+    ],
+    "id-denylist": ["warn", "data", "tmp", "temp", "obj", "val", "arr", "res", "ret", "info", "stuff", "thing"]
   },
   "overrides": [
     {

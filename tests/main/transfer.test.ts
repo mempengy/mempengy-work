@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, createWriteStream } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import yazl from 'yazl';
-import { createWriteStream } from 'node:fs';
 import { migrateDatabase } from '../../src/main/migrations';
 import { NOT_EXPORTED, TABLES } from '../../src/main/transfer/format';
 import { exportAll } from '../../src/main/transfer/export';

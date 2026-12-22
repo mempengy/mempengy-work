@@ -273,7 +273,7 @@ export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threa
   });
 
   const renderRow = (row: PreparedRow, idx: number) => {
-    const { it, userIdx, sideChatIndex, sideChatLabel } = row;
+    const { it, userIdx, sideChatIndex } = row;
     const active = idx === rows.length - 1 && status === 'running';
     if (row.hidden) {
       return null;

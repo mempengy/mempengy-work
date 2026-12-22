@@ -1,5 +1,5 @@
 import { ChevronDown, FileText, Globe, Loader2, Monitor, PanelRight, Sparkles, SquareTerminal, TriangleAlert, Users, Wrench } from 'lucide-preact';
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { activityPeekItem, isItemLive, summarize, type GroupItem } from '@/groups';
 import { activeId } from '@/state';
 import { draftLabel } from '@/tool-drafts';
@@ -264,6 +264,10 @@ export function ToolCard({ b, threadId }: { b: Extract<Block, { kind: 'tool' }>;
     return <DelegationRow b={b} threadId={threadId} />;
   }
 
+  return <ToolRow b={b} threadId={threadId} />;
+}
+
+function ToolRow({ b, threadId }: { b: Extract<Block, { kind: 'tool' }>; threadId?: string }) {
   const running = b.state === 'running' || b.state === 'waiting';
   const m = useMemo(() => toolMeta(b.name, b.args, running), [b.name, b.args, running]);
   const [chosen, setOpen] = useState<boolean | null>(null);
@@ -482,8 +486,11 @@ export function ActivityGroup({ items, active = false, threadId }: { items: Grou
     el.style.transform = '';
   }, [liveThoughtLabel, actionPeek]);
 
+  const groupEnter = useEnter(items[0].id);
+  const summaryEnter = useEnter(items[0].id, 'ticker-in');
+
   return (
-    <div class={useEnter(items[0].id)}>
+    <div class={groupEnter}>
       <button
         type="button"
         aria-expanded={open}
@@ -508,7 +515,7 @@ export function ActivityGroup({ items, active = false, threadId }: { items: Grou
               )}
             </>
           ) : (
-            <span key={summary} class={cn(useEnter(items[0].id, 'ticker-in'), 'truncate')}>
+            <span key={summary} class={cn(summaryEnter, 'truncate')}>
               {summary}
             </span>
           )}

@@ -11,18 +11,15 @@ import type {
   Comment,
   IpcInvoke,
   McpServerInfo,
-  ModelEntry,
   PluginsState,
   SkillInfo,
   Profile,
   ProjectInfo,
-  ProjectPatch,
   ProviderId,
   ProviderMeta,
   ProviderUsage,
   PublicSettings,
   SideChatInfo,
-  SideChatSource,
   ThreadRow,
   WorkspaceTree
 } from '../../../shared/ipc';

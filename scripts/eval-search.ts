@@ -109,7 +109,7 @@ async function main() {
     console.log(`${root}  (${qs.length} queries, median of ${RUNS} runs)`);
     console.log('backend     median ms   total ms   answer ~tokens   recall*  truncated');
     for (const b of backends) {
-      let ms: number[] = [];
+      const ms: number[] = [];
       let chars = 0;
       let found = 0;
       let want = 0;

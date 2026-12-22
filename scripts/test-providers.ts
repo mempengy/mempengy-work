@@ -246,8 +246,8 @@ ok(
 const s4 = settings();
 s4.setKey('opencode-go', 'KEY-R');
 s4.setProviderModels('opencode-go', [{ id: 'old' }]);
-let seen: string[] = [];
-const probing = ((u: any, init: any) => (seen.push(String(u)), new Response(JSON.stringify({ data: [{ id: 'fresh' }] }), { status: 200 }))) as any;
+const seen: string[] = [];
+const probing = ((u: any) => (seen.push(String(u)), new Response(JSON.stringify({ data: [{ id: 'fresh' }] }), { status: 200 }))) as any;
 ok(
   'a successful refresh replaces the stored list',
   (await refreshStoredModels(s4, probing)) && s4.public().models.some((m) => m.id === 'fresh') && !s4.public().models.some((m) => m.id === 'old')

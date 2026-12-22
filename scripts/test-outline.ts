@@ -3,7 +3,7 @@ import { ThreadStore } from '../src/main/db';
 import { ArtifactStore } from '../src/main/artifacts';
 import { artifactTools } from '../src/main/agent/tools/artifact-tools';
 import { CommentStore } from '../src/main/comments';
-import { buildOutline, fillSection, marker, pendingCount, PENDING } from '../src/shared/outline';
+import { buildOutline, fillSection, pendingCount, PENDING } from '../src/shared/outline';
 
 const md = buildOutline('Q4 brief', [{ heading: 'Summary', intent: 'one paragraph' }, { heading: 'Pricing', intent: 'tiers' }, { heading: 'Risks' }]);
 assert.match(md, /^# Q4 brief/);

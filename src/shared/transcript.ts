@@ -1,7 +1,6 @@
 import { manifests } from '../../contrib/shared';
 import type { Attachment } from './attachments';
-import type { AskAnswer, AskQuestion } from './events';
-import type { AgentEvent, Decision, TurnChanges } from './events';
+import type { AskAnswer, AskQuestion, AgentEvent, Decision, TurnChanges } from './events';
 import type { Queue } from './queue';
 import type { Shown } from './shown';
 import { assertNever } from './assert-never';

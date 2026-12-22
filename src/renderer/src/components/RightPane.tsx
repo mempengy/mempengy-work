@@ -4,7 +4,7 @@ import { activeId, notice } from '@/state';
 import { stateOf } from '@/agent';
 import { clamp, dragging, HEADER_RIGHT_CLEARANCE, PANE, paneMaxW, overlayMode, paneOpen, paneW, vw } from '@/layout';
 import { docList, useDocSync } from '@/docs';
-import { browserInfo, closeBrowserView } from '@/browser';
+import { closeBrowserView } from '@/browser';
 import { activateTab, closeTab, isContribTab, keyOf, layoutOf, moveTab, reopenTab, type Tab } from '@/tabs';
 import { featureTab } from '@/contrib-host/registry';
 import { ResizeHandle } from './ui/resize';
