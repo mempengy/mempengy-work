@@ -215,7 +215,7 @@ export function Data() {
           <Stat label="Chats and history" value={usage ? bytes(usage.history) : '…'} note={usage ? `${usage.chats} chats` : undefined} />
           <Stat label="Workspace files" value={usage ? bytes(usage.workspaces) : '…'} />
         </div>
-        <p class="mt-2 text-xs text-muted-foreground">Stored in your {personaName()} folder. Nothing is sent anywhere.</p>
+        <p class="mt-2 text-xs text-muted-foreground">Stored on this computer. Nothing is sent anywhere.</p>
       </section>
       <section>
         <h4 class="text-[13px] font-medium">Back up and restore</h4>
