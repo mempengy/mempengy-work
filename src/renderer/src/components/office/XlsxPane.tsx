@@ -2,7 +2,8 @@ import { useMemo, useRef } from 'preact/hooks';
 import { useSyncExternalStore } from 'preact/compat';
 import { defineXlsxPlugin, XlsxEditor, type XlsxPluginGeometry } from '@betteroffice/xlsx-react';
 import type { OfficeLiveChange } from '../../../../shared/office';
-import { XlsxFormulaBar, XlsxSheetControls, XlsxSnackbar, XlsxToolbar } from './XlsxToolbar';
+import { XlsxSheetControls, XlsxSnackbar } from './xlsx-sheets';
+import { XlsxFormulaBar, XlsxToolbar } from './XlsxToolbar';
 import { AGENT, fading, type PaneProps } from './types';
 
 // The editor sizes its scroll spacer to the currently used cells. Keep Excel's
