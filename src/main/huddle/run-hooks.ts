@@ -9,7 +9,7 @@ export interface HuddleRunHooksDeps {
   huddles: Pick<HuddleStore, 'member' | 'get'>
   threads: Pick<ThreadStore, 'get'>
   /** Finds an expert by id: a preset, or one the user made. */
-  hatOf: (id: string) => Hat | undefined
+  hatOf: (id: string, chatId?: string) => Hat | undefined
   /** The permission a chat falls back to. */
   defaultPermission: () => PermissionMode
   /** The service is made once the run coordinator exists (it starts runs), so it is reached through this. */
@@ -23,7 +23,7 @@ export function huddleRunHooks(d: HuddleRunHooksDeps): RunHooks {
       const member = d.huddles.member(threadId)
       const huddle = member && member.status !== 'removed' ? d.huddles.get(member.huddleId) : undefined
       if (!member || !huddle) return undefined
-      const preset = d.hatOf(member.hatId) ?? PRESET_HATS.find((h) => h.id === member.hatId)
+      const preset = d.hatOf(member.hatId, huddle.threadId) ?? PRESET_HATS.find((h) => h.id === member.hatId)
       if (!preset) return undefined
       return {
         hat: { id: preset.id, name: preset.name, prompt: preset.prompt },

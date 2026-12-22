@@ -1,7 +1,18 @@
 import { effect } from '@preact/signals'
 import { api } from '../api'
 import { activeId } from '../state'
-import { huddle, memberNames } from './state'
+import { hatList, huddle, memberNames } from './state'
+import { PRESET_HATS } from '../../../shared/huddle/hats'
+
+/** The experts the open chat knows: the presets, the user's own, and the ones hatched in this chat. */
+export async function refreshHats(threadId: string | null) {
+  try {
+    const l = await api.hats.list(threadId ?? undefined)
+    if (Array.isArray(l) && l.length && activeId.value === threadId) hatList.value = l
+  } catch {
+    if (!threadId) hatList.value = PRESET_HATS
+  }
+}
 
 /** Loads the open chat's huddle and member names. A failure leaves them empty: a chat without huddle features still works. */
 export async function loadHuddle(threadId: string | null) {
@@ -15,6 +26,7 @@ export async function loadHuddle(threadId: string | null) {
     if (activeId.value !== threadId) return // the chat changed while loading
     huddle.value = h
     memberNames.value = names
+    void refreshHats(threadId)
   } catch {
     huddle.value = null
     memberNames.value = {}
@@ -26,6 +38,7 @@ export async function loadMemberNames(threadId: string) {
   try {
     const names = await api.huddle.names(threadId)
     if (activeId.value === threadId) memberNames.value = names
+    void refreshHats(threadId)
   } catch {
     // keep the names we have
   }

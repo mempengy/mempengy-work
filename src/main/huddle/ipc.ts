@@ -3,9 +3,10 @@ import type { Handlers, Deps } from '../ipc/types'
 
 /** The huddle channels. Calls from the window are the user's own choice, so none of them asks for approval. */
 export function huddleHandlers(deps: Deps): Pick<Handlers, Extract<keyof Handlers, `huddle:${string}` | `hats:${string}` | `teams:${string}`>> {
-  const { huddleService: service, huddles, hats, teams } = deps
+  const { huddleService: service, huddles, hats, chatHats, teams } = deps
   return {
-    'hats:list': () => [...PRESET_HATS, ...hats.list()],
+    'hats:list': (_e, threadId) => [...PRESET_HATS, ...hats.list(), ...(threadId ? chatHats.list(threadId) : [])],
+    'hats:promote': (_e, threadId, hatId) => chatHats.promote(threadId, hatId),
     'hats:save': (_e, input) => hats.save(input),
     'hats:remove': (_e, id) => hats.remove(id),
     'teams:list': () => teams.list(),

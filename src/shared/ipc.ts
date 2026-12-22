@@ -115,6 +115,10 @@ export interface PublicSettings {
   huddleBudget: number
   /** Agents that may run at the same time; more wait their turn. */
   maxParallelAgents: number
+  /** Whether the facilitator may hatch experts of its own for a chat (huddle_hatch). */
+  huddleHatch: boolean
+  /** The most experts the facilitator may hatch in one chat. */
+  huddleHatchLimit: number
   /** Experimental feature switch: huddles are off until the user turns them on. */
   huddleEnabled: boolean
   search: SearchSettings
@@ -232,7 +236,7 @@ export const DEFAULT_PERSONA = 'Pengy'
 export const PROFILE_LIMITS = { name: 40, tone: 500 } as const
 
 /** The renderer may change the active model and modes; model lists come from the providers and are never edited here. */
-export type SettingsPatch = Partial<Pick<PublicSettings, 'activeModel' | 'permissionMode' | 'sandbox' | 'computerUse' | 'huddleBudget' | 'huddleEnabled' | 'maxParallelAgents'>> & { helperModels?: Partial<HelperModels> }
+export type SettingsPatch = Partial<Pick<PublicSettings, 'activeModel' | 'permissionMode' | 'sandbox' | 'computerUse' | 'huddleBudget' | 'huddleEnabled' | 'maxParallelAgents' | 'huddleHatch' | 'huddleHatchLimit'>> & { helperModels?: Partial<HelperModels> }
 
 /** The single source of truth for request/response IPC. Main implements it; preload and renderer call it. */
 export interface IpcInvoke {
@@ -295,7 +299,9 @@ export interface IpcInvoke {
   /** The background workers started from this chat, newest first. */
   'workers:list': (threadId: string) => WorkerInfo[]
   /** The expert roles a huddle can use (custom ones join in Phase 4). */
-  'hats:list': () => Hat[]
+  'hats:list': (threadId?: string) => Hat[]
+  /** Makes an expert hatched in this chat a permanent one. Its members in the chat's huddles keep it. */
+  'hats:promote': (threadId: string, hatId: string) => Hat
   /** Makes or changes one of the user's own experts. */
   'hats:save': (hat: HatInput) => Hat
   'hats:remove': (id: string) => void

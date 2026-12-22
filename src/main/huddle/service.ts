@@ -1,5 +1,5 @@
 import { memberActor, memberIdOf, type Actor } from '../../shared/actor'
-import { BUDGET_STEP_TOKENS, DEFAULT_PARALLEL_AGENTS, MAX_MEMBERS, MENTION_DEPTH_LIMIT, PRESET_HATS, THREAD_MESSAGE_LIMIT, WRAP_UP_TIMEOUT_MS, type Hat } from '../../shared/huddle/hats'
+import { BUDGET_STEP_TOKENS, DEFAULT_HATCH_LIMIT, DEFAULT_PARALLEL_AGENTS, MAX_MEMBERS, MENTION_DEPTH_LIMIT, PRESET_HATS, THREAD_MESSAGE_LIMIT, WRAP_UP_TIMEOUT_MS, type Hat } from '../../shared/huddle/hats'
 import type { ArtifactStore } from '../artifacts'
 import type { AgentEvent } from '../../shared/events'
 import type { HuddleInfo } from '../../shared/ipc'
@@ -7,6 +7,7 @@ import type { CommentStore } from '../comments'
 import type { ThreadStore } from '../db'
 import type { ClaimStore } from '../claims'
 import { MemberActivity } from './activity'
+import type { ChatHatStore } from './hat-store'
 import { huddleInfo } from './info'
 import { formatMessage, MODERATOR_HINT, summaryRequest, WRAP_UP } from './prompts'
 import type { HuddleRow, HuddleStore, MemberRow, MessageRow, NewMessage } from './store'
@@ -47,8 +48,12 @@ export interface HuddleServiceDeps {
   summaryOf?: (threadId: string) => string
   /** Claims a member holds are dropped when its run ends and when the huddle ends. */
   claims?: Pick<ClaimStore, 'releaseAll' | 'list'>
-  /** Finds an expert by id: a preset, or one the user made. */
-  hatOf?: (id: string) => Hat | undefined
+  /** Finds an expert by id: a preset, one hatched in the chat, or one the user made. */
+  hatOf?: (id: string, chatId?: string) => Hat | undefined
+  /** The experts hatched for each chat, and the settings that govern hatching; read at each call, so a change applies at once. */
+  chatHats?: Pick<ChatHatStore, 'list' | 'create'>
+  hatchEnabled?: () => boolean
+  hatchLimit?: () => number
   /** Shows the user's own message in the chat, without sending it to the facilitator. */
   recordUser?: (threadId: string, text: string) => void
   /** Tells the window: the huddle's state (to the chat) and a member's messages (saved in the chat). */
@@ -271,7 +276,7 @@ export class HuddleService {
     if (this.d.huddles.active(threadId)) throw new Error('This chat already has a huddle. Add experts to it with huddle_add.')
     if (!hatIds.length) throw new Error('Pick at least one expert.')
     if (hatIds.length > MAX_MEMBERS) throw new Error(`A huddle has at most ${MAX_MEMBERS} members.`)
-    for (const id of hatIds) this.hatById(id)
+    for (const id of hatIds) this.hatById(id, threadId)
     // Who gives a first take: all of them unless the facilitator names some. The rest are on call, and someone must call them.
     const first = firstTake?.length ? firstTake.filter((id) => hatIds.includes(id)) : hatIds
     if (!first.length) throw new Error('At least one expert must give a first take: name it in first_take.')
@@ -287,7 +292,7 @@ export class HuddleService {
   addMember(threadId: string, hatId: string, onCall = false): MemberRow {
     const huddle = this.d.huddles.active(threadId)
     if (!huddle) throw new Error('This chat has no huddle. Start one with huddle_start.')
-    const hat = this.hatById(hatId)
+    const hat = this.hatById(hatId, threadId)
     const current = this.d.huddles.members(huddle.id)
     if (current.length >= MAX_MEMBERS) throw new Error(`A huddle has at most ${MAX_MEMBERS} members.`)
     if (current.some((m) => m.hatId === hat.id)) throw new Error(`${hat.name} is already in this huddle.`)
@@ -313,10 +318,22 @@ export class HuddleService {
     return this.d.huddles.member(memberThreadId)!
   }
 
-  private hatById(id: string): Hat {
-    const hat = this.d.hatOf?.(id) ?? PRESET_HATS.find((h) => h.id === id)
-    if (!hat) throw new Error(`There is no expert "${id}". Use one of: ${PRESET_HATS.map((h) => h.id).join(', ')}.`)
+  private hatById(id: string, threadId?: string): Hat {
+    const hat = this.d.hatOf?.(id, threadId) ?? PRESET_HATS.find((h) => h.id === id)
+    if (!hat) {
+      const hatched = threadId ? (this.d.chatHats?.list(threadId) ?? []).map((h) => h.id) : []
+      throw new Error(`There is no expert "${id}". Use one of: ${[...PRESET_HATS.map((h) => h.id), ...hatched].join(', ')}.`)
+    }
     return hat
+  }
+
+  /** The facilitator hatches an expert for this chat: it can join any huddle here, now or later, until the chat is deleted. */
+  hatch(threadId: string, input: { name: string; short?: string; prompt: string; color?: number; initials?: string }): Hat {
+    if (!this.d.chatHats || this.d.hatchEnabled?.() === false) throw new Error('Hatching experts is switched off in Settings. Use the experts that exist.')
+    const used = this.d.chatHats.list(threadId).map((h) => h.color)
+    // Without a colour given, the least used one: hatched experts then look different from each other.
+    const color = input.color ?? [2, 3, 4, 5, 6, 7, 8].reduce((best, c) => (used.filter((u) => u === c).length < used.filter((u) => u === best).length ? c : best))
+    return this.d.chatHats.create(threadId, { name: input.name, initials: input.initials, color, short: input.short ?? '', prompt: input.prompt }, this.d.hatchLimit?.() ?? DEFAULT_HATCH_LIMIT)
   }
 
   // The members' calls

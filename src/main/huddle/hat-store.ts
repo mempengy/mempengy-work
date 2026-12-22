@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
-import { and, asc, eq } from 'drizzle-orm'
+import { and, asc, eq, inArray } from 'drizzle-orm'
 import { orm } from '../migrations'
-import { hats, huddleTeams } from '../schema'
+import { chatHats, hats, huddleMembers, huddles, huddleTeams } from '../schema'
 import { PRESET_HATS, type Hat } from '../../shared/huddle/hats'
 import type { HatInput, HuddleTeam } from '../../shared/ipc'
 
@@ -29,29 +29,15 @@ export class HatStore {
 
   /** Makes a new expert, or changes one the user made. Presets cannot be changed. */
   save(input: HatInput): Hat {
-    const name = input.name.trim()
-    const prompt = input.prompt.trim()
-    if (!name) fail('An expert needs a name.')
-    if (name.length > 40) fail('An expert name can be at most 40 characters.')
-    if (!prompt) fail('An expert needs a prompt: what it looks for and how it works.')
-    if (!Number.isInteger(input.color) || input.color < 2 || input.color > 8) fail('Pick one of the eight colours for the expert.')
-    const initials = (input.initials?.trim() || name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2)).toUpperCase().slice(0, 3)
+    const row = cleanHat(input)
     if (input.id && PRESET_HATS.some((h) => h.id === input.id)) fail('A preset expert cannot be changed. Make a new one instead.')
-    const row = {
-      name,
-      initials,
-      color: input.color,
-      short: input.short.trim().slice(0, 80),
-      prompt,
-      avatar: input.avatar ? JSON.stringify(input.avatar) : null,
-      model: input.model || null
-    }
+    const withModel = { ...row, model: input.model || null }
     if (input.id && this.get(input.id)) {
-      this.orm.update(hats).set(row).where(eq(hats.id, input.id)).run()
+      this.orm.update(hats).set(withModel).where(eq(hats.id, input.id)).run()
       return this.get(input.id)!
     }
     const id = `custom-${randomUUID().slice(0, 8)}`
-    this.orm.insert(hats).values({ id, ...row, createdAt: Date.now() }).run()
+    this.orm.insert(hats).values({ id, ...withModel, createdAt: Date.now() }).run()
     return this.get(id)!
   }
 
@@ -59,6 +45,18 @@ export class HatStore {
     if (PRESET_HATS.some((h) => h.id === id)) fail('A preset expert cannot be removed.')
     this.orm.delete(hats).where(eq(hats.id, id)).run()
   }
+}
+
+/** Checks an expert's fields and returns them as stored. Shared by the user's own experts and the ones a chat hatches. */
+function cleanHat(input: HatInput) {
+  const name = input.name.trim()
+  const prompt = input.prompt.trim()
+  if (!name) fail('An expert needs a name.')
+  if (name.length > 40) fail('An expert name can be at most 40 characters.')
+  if (!prompt) fail('An expert needs a prompt: what it looks for and how it works.')
+  if (!Number.isInteger(input.color) || input.color < 2 || input.color > 8) fail('Pick one of the eight colours for the expert.')
+  const initials = (input.initials?.trim() || name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2)).toUpperCase().slice(0, 3)
+  return { name, initials, color: input.color, short: input.short.trim().slice(0, 80), prompt, avatar: input.avatar ? JSON.stringify(input.avatar) : null }
 }
 
 function toHat(row: typeof hats.$inferSelect): Hat {
@@ -74,9 +72,67 @@ function toHat(row: typeof hats.$inferSelect): Hat {
   }
 }
 
-/** Finds an expert by id: a preset first, then the user's own. */
-export function hatLookup(store: HatStore): (id: string) => Hat | undefined {
-  return (id) => PRESET_HATS.find((h) => h.id === id) ?? store.get(id)
+/**
+ * Experts the facilitator hatched for one chat. They are kept in the chat, so they can be mentioned again for as long as it exists,
+ * and the user can make one permanent.
+ */
+export class ChatHatStore {
+  private orm: ReturnType<typeof orm>
+
+  constructor(
+    db: DatabaseSync,
+    private readonly custom: HatStore
+  ) {
+    this.orm = orm(db)
+  }
+
+  list(threadId: string): Hat[] {
+    return this.orm.select().from(chatHats).where(eq(chatHats.threadId, threadId)).orderBy(asc(chatHats.createdAt)).all().map(toChatHat)
+  }
+
+  get(threadId: string, id: string): Hat | undefined {
+    const row = this.orm.select().from(chatHats).where(and(eq(chatHats.threadId, threadId), eq(chatHats.id, id))).get()
+    return row ? toChatHat(row) : undefined
+  }
+
+  /** Hatches an expert for the chat. Names stay unique across presets, the user's experts and the chat's own, so a name finds one expert. */
+  create(threadId: string, input: HatInput, limit: number): Hat {
+    const row = cleanHat(input)
+    const taken = [...PRESET_HATS, ...this.custom.list(), ...this.list(threadId)].some((h) => h.name.toLowerCase() === row.name.toLowerCase())
+    if (taken) fail(`There is already an expert named "${row.name}". Pick another name, or use that expert.`)
+    if (this.list(threadId).length >= limit) fail(`This chat has hatched ${limit} experts, the most it may. Use one of them, or ask the user to raise the limit in Settings.`)
+    const id = `hatched-${randomUUID().slice(0, 8)}`
+    this.orm.insert(chatHats).values({ id, threadId, ...row, createdAt: Date.now() }).run()
+    return this.get(threadId, id)!
+  }
+
+  /**
+   * Makes a hatched expert one of the user's own. The members that wear it in this chat's huddles move to the new one, and the hatched
+   * copy is dropped, so a name stays one expert.
+   */
+  promote(threadId: string, id: string): Hat {
+    const hatched = this.get(threadId, id)
+    if (!hatched) fail('That expert was not hatched in this chat.')
+    const h = hatched!
+    const clash = [...PRESET_HATS, ...this.custom.list()].some((x) => x.name.toLowerCase() === h.name.toLowerCase())
+    if (clash) fail(`There is already an expert named "${h.name}". Rename one of them first.`)
+    const saved = this.custom.save({ name: h.name, initials: h.initials, color: h.color, short: h.short, prompt: h.prompt, avatar: h.avatar, model: null })
+    this.orm.transaction((tx) => {
+      const ofChat = tx.select({ id: huddles.id }).from(huddles).where(eq(huddles.threadId, threadId))
+      tx.update(huddleMembers).set({ hatId: saved.id }).where(and(eq(huddleMembers.hatId, id), inArray(huddleMembers.huddleId, ofChat))).run()
+      tx.delete(chatHats).where(eq(chatHats.id, id)).run()
+    })
+    return saved
+  }
+}
+
+function toChatHat(row: typeof chatHats.$inferSelect): Hat {
+  return { id: row.id, name: row.name, initials: row.initials, color: row.color, short: row.short, prompt: row.prompt, hatched: true, avatar: row.avatar ? (JSON.parse(row.avatar) as { headwear: string; outfit: string }) : undefined }
+}
+
+/** Finds an expert by id: a preset first, then one hatched in the chat (when it is named), then the user's own. */
+export function hatLookup(store: HatStore, chat?: ChatHatStore): (id: string, threadId?: string) => Hat | undefined {
+  return (id, threadId) => PRESET_HATS.find((h) => h.id === id) ?? (threadId ? chat?.get(threadId, id) : undefined) ?? store.get(id)
 }
 
 /** The saved teams of experts. */

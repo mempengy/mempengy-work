@@ -276,6 +276,24 @@ export const hats = sqliteTable('hats', {
   createdAt: integer('created_at').notNull()
 })
 
+/** An expert the facilitator hatched for one chat. It goes with the chat (cascade) unless the user makes it permanent. */
+export const chatHats = sqliteTable(
+  'chat_hats',
+  {
+    id: text().primaryKey(),
+    threadId: text('thread_id').notNull().references(() => threads.id, { onDelete: 'cascade' }),
+    name: text().notNull(),
+    initials: text().notNull(),
+    color: integer().notNull(),
+    short: text().notNull().default(''),
+    prompt: text().notNull(),
+    /** JSON: { headwear, outfit }, or null for initials. */
+    avatar: text(),
+    createdAt: integer('created_at').notNull()
+  },
+  (t) => [index('chat_hats_thread').on(t.threadId)]
+)
+
 /** A saved set of experts: one click in the huddle dialog or one @ in the composer starts it. `hatIds` is a JSON array. */
 export const huddleTeams = sqliteTable('huddle_teams', {
   id: text().primaryKey(),

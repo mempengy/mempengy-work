@@ -44,7 +44,7 @@ import { HuddleStore } from './huddle/store'
 import { HuddleService } from './huddle/service'
 import { huddleRunHooks } from './huddle/run-hooks'
 import { ClaimStore } from './claims'
-import { HatStore, TeamStore, hatLookup } from './huddle/hat-store'
+import { ChatHatStore, HatStore, TeamStore, hatLookup } from './huddle/hat-store'
 import { huddleTools } from './huddle/tools'
 import { memberActor, memberIdOf } from '../shared/actor'
 import { cuaDriver } from './computer/driver'
@@ -169,7 +169,8 @@ app.whenReady().then(async () => {
   const huddles = new HuddleStore(threads.db)
   const hatStore = new HatStore(threads.db)
   const teamStore = new TeamStore(threads.db)
-  const hatOf = hatLookup(hatStore)
+  const chatHatStore = new ChatHatStore(threads.db, hatStore)
+  const hatOf = hatLookup(hatStore, chatHatStore)
   const claims = new ClaimStore(threads.db, (a) => (huddles.member(memberIdOf(a) ?? '') ? huddles.member(memberIdOf(a)!)!.name : 'a member'))
   // The last thing each chat said in its latest run: a facilitator's summary is what it writes when a huddle ends.
   const lastSaid = new Map<string, string>()
@@ -257,7 +258,7 @@ app.whenReady().then(async () => {
     callRefused: (id) => huddleService?.overBudget(id) ?? false,
     resolveModel: (id, variant) => providers.resolveModel(id, variant) as any,
     helperModels: () => settings.public().helperModels,
-    tools: () => [...(settings.computerUse ? computer : []), ...shellTools({ sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox, rootOf: rootOfThread }), ...browserTools(() => browser), ...artifactTools(artifacts, comments, (id) => threads?.resourceThreadId(id) ?? id, actorOf, { store: claims, huddleOn: (id) => !!huddles.active(id), changed: (id) => { const h = huddles.active(id); if (h) huddleService?.publish(h.id) } }), ...officeTools(artifacts, (id) => threads?.resourceThreadId(id) ?? id, officeLive, actorOf), ...(huddleService && settings.huddleEnabled ? huddleTools(huddleService) : []), ...askTools(), ...showTools(shown), ...toolGroupTools(), ...webTools(undefined, undefined, () => ({ provider: settings.searchProvider, apiKey: settings.getSearchKey(settings.searchProvider), searxngUrl: settings.searxngUrl })), ...documentTools(), ...searchTools(searchService), ...lspTools(lspService, searchService), ...instructionTools(), ...editTools(), ...gitTools(), ...gitWriteTools(), ...workerTools({ workers, rootOf: rootOfThread, stop: (id) => runs.stop(id), startChat: (parent, name, wt, task) => startWorker(parent, name, wt, task) }), ...planTools({ isPlanning: (id) => !!threads?.get(id)?.plan, setPlanning: (id, on) => threads?.setPlan(id, on) }), ...checkTools({ sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox, rootOf: rootOfThread }), ...memoryTools(memory), ...jobTools(jobMgr, rootOfThread, { getSandboxSettings: () => settings.sandbox })],
+    tools: () => [...(settings.computerUse ? computer : []), ...shellTools({ sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox, rootOf: rootOfThread }), ...browserTools(() => browser), ...artifactTools(artifacts, comments, (id) => threads?.resourceThreadId(id) ?? id, actorOf, { store: claims, huddleOn: (id) => !!huddles.active(id), changed: (id) => { const h = huddles.active(id); if (h) huddleService?.publish(h.id) } }), ...officeTools(artifacts, (id) => threads?.resourceThreadId(id) ?? id, officeLive, actorOf), ...(huddleService && settings.huddleEnabled ? huddleTools(huddleService, { hatch: settings.huddleHatch }) : []), ...askTools(), ...showTools(shown), ...toolGroupTools(), ...webTools(undefined, undefined, () => ({ provider: settings.searchProvider, apiKey: settings.getSearchKey(settings.searchProvider), searxngUrl: settings.searxngUrl })), ...documentTools(), ...searchTools(searchService), ...lspTools(lspService, searchService), ...instructionTools(), ...editTools(), ...gitTools(), ...gitWriteTools(), ...workerTools({ workers, rootOf: rootOfThread, stop: (id) => runs.stop(id), startChat: (parent, name, wt, task) => startWorker(parent, name, wt, task) }), ...planTools({ isPlanning: (id) => !!threads?.get(id)?.plan, setPlanning: (id, on) => threads?.setPlan(id, on) }), ...checkTools({ sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox, rootOf: rootOfThread }), ...memoryTools(memory), ...jobTools(jobMgr, rootOfThread, { getSandboxSettings: () => settings.sandbox })],
     checkpointer: new SqliteSaver(threads.db),
     spillDir: join(dir, 'spill'),
     contextOverrides: () => settings.contextLimits,
@@ -298,7 +299,7 @@ app.whenReady().then(async () => {
     }
   })
   huddleService = new HuddleService({
-    huddles, threads, artifacts, comments, runs, claims, hatOf,
+    huddles, threads, artifacts, comments, runs, claims, hatOf, chatHats: chatHatStore, hatchEnabled: () => settings.huddleHatch, hatchLimit: () => settings.huddleHatchLimit,
     usage: (ids, since) => usageStore.spentBy(ids, since),
     personaName: () => settings.profile.personaName,
     userName: () => settings.profile.userName,
@@ -312,7 +313,7 @@ app.whenReady().then(async () => {
   const threadService = new ThreadService({ threads, sessions, agent, jobs: jobMgr, tracker, projects, snapshots, artifacts, comments, closeBrowserTabs: (id) => browser?.closeThread(id), pruneShown: () => shown.prune((id) => !!threads?.get(id), (id) => !!threads?.mentions(id)), workerChats: (id) => workers.list(id).map((w) => w.threadId), huddleChats: (id) => huddles.allMembers(id).map((m) => m.threadId), onDelete: async (id) => { const w = workers.get(id); if (w && w.status !== 'merged' && w.status !== 'discarded') await workers.remove(rootOfThread(w.parentThreadId) ?? '', w, 'discarded') } })
   // Work logs of huddle experts whose conversation was deleted before their chats were deleted with it.
   void (async () => { for (const id of threads.orphanedMemberChats()) await threadService.delete(id).catch(() => undefined) })()
-  registerIpc({ settings, providers, providerAuth, usage: usageStore, threads, artifacts, officeLive, comments, attachments, agent, mcp, skills, plugins, memory, jobs: jobMgr, projects, sessions, runs, threadService, workers, huddles, huddleService, hats: hatStore, teams: teamStore, tracker, snapshots, getBrowser: () => browser })
+  registerIpc({ settings, providers, providerAuth, usage: usageStore, threads, artifacts, officeLive, comments, attachments, agent, mcp, skills, plugins, memory, jobs: jobMgr, projects, sessions, runs, threadService, workers, huddles, huddleService, hats: hatStore, chatHats: chatHatStore, teams: teamStore, tracker, snapshots, getBrowser: () => browser })
   // Every load re-asks the connected providers what they offer; an unreachable one keeps its stored list.
   void providers.refreshStoredModels()
   createWindow()

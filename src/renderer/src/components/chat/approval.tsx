@@ -9,6 +9,7 @@ import { type Decision } from '../../../../shared/events'
 import { allowKey } from '../../../../shared/command-allow'
 import { pending } from '@/attachments'
 import { decide, decideThread } from '@/agent'
+import { api } from '@/api'
 import { activeProject, settings } from '@/state'
 import { type Block, type Request } from '../../../../shared/transcript'
 import { cn } from '@/lib/utils'
@@ -20,7 +21,7 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from '../ui/menu'
 import { AnimatedCheck, Collapse } from '../ui/motion'
 import { base, toolInput, toolMeta, wants } from './tool-display'
 import { useCanAnimate } from './enter'
-import { personaName } from '../../state'
+import { activeId, personaName } from '../../state'
 
 export function isShellTool(name: string) {
   return name === 'execute' || name === 'bash' || name === 'bash_start'
@@ -278,10 +279,33 @@ export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'appro
   return <ApprovalCardDefault b={b} threadId={threadId} />
 }
 
+/** The prompt of an expert hatched for this chat: a line or two, and the rest opens on request. */
+function HatchedPrompt({ prompt }: { prompt: string }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div class="mt-1 text-xs leading-snug text-muted-foreground/80">
+      <button type="button" class="inline-flex items-center gap-0.5 hover:text-foreground" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <ChevronDown class={cn('size-3 transition-transform', open && 'rotate-180')} />
+        {open ? 'Hide prompt' : 'Show prompt'}
+      </button>
+      <Collapse open={open}>
+        <p class="mt-1 whitespace-pre-wrap">{prompt}</p>
+      </Collapse>
+    </div>
+  )
+}
+
 function HuddleSuggestion({ b, threadId, call }: { b: Extract<Block, { kind: 'approval' }>; threadId?: string; call: { id: string; name: string; args: Record<string, unknown> } }) {
   const persona = personaName()
   const hatIds = call.name === 'huddle_start' ? (Array.isArray(call.args.hats) ? (call.args.hats as string[]) : []) : typeof call.args.hat === 'string' ? [call.args.hat] : []
-  const hats = hatIds.map((id) => PRESET_HATS.find((h) => h.id === id)).filter((h): h is Hat => !!h)
+  // Experts the facilitator hatched for this chat are not presets: they come from the chat.
+  const [known, setKnown] = useState<Hat[]>(PRESET_HATS)
+  // The main chat's card has no thread id of its own: it is the open chat.
+  const chatId = threadId ?? activeId.value ?? undefined
+  useEffect(() => {
+    void api.hats.list(chatId).then((l) => Array.isArray(l) && l.length && setKnown(l), () => undefined)
+  }, [chatId])
+  const hats = hatIds.map((id) => known.find((h) => h.id === id)).filter((h): h is Hat => !!h)
   const goal = typeof call.args.goal === 'string' ? call.args.goal : ''
   const firstTake = Array.isArray(call.args.first_take) && call.args.first_take.length ? (call.args.first_take as string[]) : null
   const send = (d: Decision[]) => void (threadId ? decideThread(threadId, d) : decide(d))
@@ -321,6 +345,7 @@ function HuddleSuggestion({ b, threadId, call }: { b: Extract<Block, { kind: 'ap
               <div class="min-w-0 flex-1">
                 <div class="text-sm font-medium">{h.name}{firstTake && !firstTake.includes(h.id) && <span class="ml-1.5 text-xs font-normal text-muted-foreground">joins once there is a draft</span>}</div>
                 <div class="text-[13px] leading-snug text-muted-foreground">{h.short}</div>
+                {h.hatched && <HatchedPrompt prompt={h.prompt} />}
               </div>
             </li>
           ))}
@@ -339,8 +364,8 @@ function HuddleSuggestion({ b, threadId, call }: { b: Extract<Block, { kind: 'ap
         <Button variant="ghost" size="sm" class="-ml-2 text-muted-foreground" onClick={() => send([{ type: 'reject', message: `The user wants to continue without a huddle.` }])}>Just you and {persona}</Button>
         <span class="flex-1" />
         <Button variant="outline" size="sm" onClick={() => {
-          send([{ type: 'reject', message: 'The user chose hats in the picker.' }])
-          huddleDialog.value = { goal, hatIds }
+          // The proposal stays open while the picker does: closing the picker leaves it as it was, and only a start there answers it.
+          huddleDialog.value = { goal, hatIds, onDone: () => send([{ type: 'reject', message: 'The user chose hats in the picker and started the huddle there.' }]) }
         }}>Edit hats</Button>
         <Button size="sm" onClick={() => send([{ type: 'approve' }])}>{adding ? 'Add to huddle' : 'Start huddle'}</Button>
       </div>

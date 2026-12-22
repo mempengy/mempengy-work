@@ -38,6 +38,8 @@ const fakeSettings: PublicSettings = {
   computerUse: false,
   huddleBudget: 5_000_000,
   maxParallelAgents: 2,
+  huddleHatch: true,
+  huddleHatchLimit: 12,
   huddleEnabled: true,
   search: { provider: 'duckduckgo', searxngUrl: '', keys: { duckduckgo: false, brave: false, tavily: false, exa: false, searxng: false } },
   instructions: '',

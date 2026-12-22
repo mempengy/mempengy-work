@@ -7,7 +7,9 @@ import { api } from '../../api'
 import { colorOf } from '../hat-colors'
 import { docList } from '../../docs'
 import { huddle, memberNames } from '../state'
-import { activeId, personaName } from '../../state'
+import { activeId, notice, personaName } from '../../state'
+import { ipcErrorMessage } from '@/lib/errors'
+import { loadHuddle } from '../api'
 import { stateOf } from '../../agent'
 import { MemberAvatar } from './MemberAvatar'
 import { PERSONA_COLOR, initialsOf, openModerator, openTrace, personaLook } from './HuddleMessages'
@@ -30,8 +32,15 @@ export function ExpertsList() {
   const id = activeId.value
   const [hats, setHats] = useState<Hat[]>(PRESET_HATS)
   useEffect(() => {
-    void api.hats.list().then((l) => setHats(Array.isArray(l) && l.length ? l : PRESET_HATS), () => setHats(PRESET_HATS))
-  }, [])
+    void api.hats.list(id ?? undefined).then((l) => setHats(Array.isArray(l) && l.length ? l : PRESET_HATS), () => setHats(PRESET_HATS))
+  }, [id, huddle.value?.members.length, Object.keys(memberNames.value).length])
+  const makePermanent = (hatId: string, hatName: string) => {
+    if (!id) return
+    api.hats.promote(id, hatId).then(
+      () => { notice.value = `${hatName} is now one of your experts.`; void api.hats.list(id).then(setHats); void loadHuddle(id) },
+      (e) => (notice.value = ipcErrorMessage(e))
+    )
+  }
   const info = huddle.value
   const live = info && info.status !== 'ended' ? info.members.filter((m) => m.status !== 'removed') : []
   const liveIds = new Set(live.map((m) => m.threadId))
@@ -74,7 +83,8 @@ export function ExpertsList() {
               const color = colorOf(m.color)
               const dot = m.status === 'done' ? GREEN : m.status === 'blocked' ? RED : m.status === 'queued' || /^waiting/.test(m.doing) ? AMBER : m.status === 'running' ? color : 'var(--muted-foreground)'
               const text = m.status === 'done' ? 'Done' : m.status === 'blocked' ? 'Blocked' : m.doing || (m.status === 'idle' ? 'Idle' : m.status === 'queued' ? 'Waiting for a turn' : 'Thinking')
-              return <Row key={m.threadId} first={i === 0} onOpen={() => openTrace(m.threadId, m.name)} color={color} name={m.name} role="Expert" dot={dot} line={<Status text={text} />} avatar={<MemberAvatar initials={m.initials} color={color} size={36} avatar={m.avatar} />} />
+              const hatched = hats.some((h) => h.id === m.hatId && h.hatched)
+              return <Row key={m.threadId} first={i === 0} onOpen={() => openTrace(m.threadId, m.name)} color={color} name={m.name} role={hatched ? 'Hatched expert' : 'Expert'} dot={dot} line={<Status text={text} />} avatar={<MemberAvatar initials={m.initials} color={color} size={36} avatar={m.avatar} />} action={hatched ? { label: 'Make permanent', run: () => makePermanent(m.hatId, m.name) } : undefined} />
             })}
             {earlierIds.length > 0 && <Section label="Earlier" />}
             {earlierIds.map((tid, i) => {
@@ -90,7 +100,8 @@ export function ExpertsList() {
                   onOpen={() => openTrace(tid, nm)}
                   color={color}
                   name={nm}
-                  role="Expert"
+                  role={hat?.hatched ? 'Hatched expert' : 'Expert'}
+                  action={hat?.hatched ? { label: 'Make permanent', run: () => makePermanent(hat.id, nm) } : undefined}
                   dot={GREEN}
                   line={n ? `Done · last edited ${plural(n, 'document')}` : 'Done'}
                   avatar={<MemberAvatar initials={hat?.initials ?? initialsOf(nm)} color={color} size={36} avatar={hat?.avatar} />}
@@ -108,8 +119,9 @@ function Section({ label }: { label: string }) {
   return <div class="px-4 pb-1 pt-3 text-[11px] font-medium uppercase tracking-wide text-muted-foreground/70">{label}</div>
 }
 
-function Row({ onOpen, name, role, line, color, dot, avatar, first = true, dim = false }: { onOpen: () => void; name: string; role: string; line: preact.ComponentChildren; color: string; dot: string; avatar: preact.ComponentChildren; first?: boolean; dim?: boolean }) {
+function Row({ onOpen, name, role, line, color, dot, avatar, action, first = true, dim = false }: { action?: { label: string; run: () => void }; onOpen: () => void; name: string; role: string; line: preact.ComponentChildren; color: string; dot: string; avatar: preact.ComponentChildren; first?: boolean; dim?: boolean }) {
   return (
+    <div class="group/wrap relative">
     <button type="button" onClick={onOpen} title={`Open ${name}'s work log`} class={`group/row relative flex w-full items-start gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/60 ${first ? '' : 'before:absolute before:inset-x-4 before:top-0 before:h-px before:bg-border/70'} ${dim ? 'opacity-70 hover:opacity-100' : ''}`}>
       <span class="relative shrink-0">
         {avatar}
@@ -124,5 +136,11 @@ function Row({ onOpen, name, role, line, color, dot, avatar, first = true, dim =
       </span>
       <ChevronRight size={16} class="mt-2 shrink-0 text-muted-foreground/50 transition-transform group-hover/row:translate-x-0.5 group-hover/row:text-muted-foreground" />
     </button>
+    {action && (
+      <button type="button" onClick={action.run} class="absolute right-9 top-2.5 rounded-md border bg-card px-2 py-0.5 text-[11px] text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover/wrap:opacity-100">
+        {action.label}
+      </button>
+    )}
+    </div>
   )
 }

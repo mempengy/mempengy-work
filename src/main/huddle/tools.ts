@@ -10,7 +10,7 @@ const hatIds = PRESET_HATS.map((h) => h.id).join(', ')
  * The huddle tools. A member uses the first four to talk to the floor and to the other members; the facilitator (the chat itself)
  * uses the rest to start, change and end a huddle. Each one calls the huddle service, which does the checks and the delivery.
  */
-export function huddleTools(service: HuddleService) {
+export function huddleTools(service: HuddleService, options: { hatch?: boolean } = {}) {
   return [
     tool(
       safe(({ text, mentions }, cfg) => {
@@ -80,10 +80,11 @@ export function huddleTools(service: HuddleService) {
       }),
       {
         name: 'huddle_start',
-        description: `Start a huddle: experts join this chat and work on its documents, at a cost in tokens. hats is a list of expert ids: ${hatIds}. The user approves before anything starts. first_take lists the experts that give a first take at once; leave out those that only work once a document exists (an editor, a reviewer of a draft): they stay on call until you call them with huddle_tell, once there is something to work on. Give it a short title; the user sees the title first and the goal as the full brief.`,
+        description: `Start a huddle: experts join this chat and work on its documents, at a cost in tokens. hats is a list of expert ids: ${hatIds}, or the id of an expert you hatched with huddle_hatch. The user approves before anything starts. first_take lists the experts that give a first take at once; leave out those that only work once a document exists (an editor, a reviewer of a draft): they stay on call until you call them with huddle_tell, once there is something to work on. Give it a short title; the user sees the title first and the goal as the full brief.`,
         schema: z.object({ title: z.string().optional().describe('A short title for the huddle, 3 to 8 words, sentence case, no trailing period'), goal: z.string().describe('What the huddle must settle or produce'), hats: z.array(z.string()).min(1).describe(`Expert ids: ${hatIds}`), first_take: z.array(z.string()).optional().describe('Ids from hats that give a first take now; the others are on call. Default: all.') })
       }
     ),
+    ...(options.hatch ? [hatchTool(service)] : []),
     tool(
       safe(({ hat }, cfg) => {
         const m = service.addMember(threadOf(cfg), hat)
@@ -91,7 +92,7 @@ export function huddleTools(service: HuddleService) {
       }),
       {
         name: 'huddle_add',
-        description: `Add an expert to the running huddle. hat is an expert id: ${hatIds}. The user approves first.`,
+        description: `Add an expert to the running huddle. hat is an expert id: ${hatIds}, or one you hatched with huddle_hatch (hatched experts of this chat can be added again at any time). The user approves first.`,
         schema: z.object({ hat: z.string() })
       }
     ),
@@ -118,4 +119,27 @@ export function huddleTools(service: HuddleService) {
       }
     )
   ]
+}
+
+/**
+ * Hatching: when no expert fits the problem, the facilitator defines one. It is kept in this chat only (until the user makes it
+ * permanent), so it can join this huddle and later ones. Making it costs nothing: tokens are spent when it joins, which the user approves.
+ */
+function hatchTool(service: HuddleService) {
+  return tool(
+    safe(({ name, short, prompt, color }, cfg) => {
+      const h = service.hatch(threadOf(cfg), { name, short, prompt, color })
+      return `Hatched ${h.name} (id ${h.id}). It is not in the huddle yet: put its id in huddle_start hats, or add it with huddle_add. It stays in this chat, so you can bring it in again later.`
+    }),
+    {
+      name: 'huddle_hatch',
+      description: `Define a new expert for this chat when none of the existing ones (${hatIds}) fits the problem. Give it one narrow area of expertise and a prompt that says what it looks for, how it works and what it never does, in the second person ("You are the ..."). Hatch only what the problem needs: each expert costs tokens once it joins. Check the existing experts first. It does not join until you start or add it, and the user approves that.`,
+      schema: z.object({
+        name: z.string().describe('A short role name, at most 40 characters, such as "Security Reviewer". It must be unique.'),
+        short: z.string().optional().describe('One line, at most 80 characters, on what it does'),
+        prompt: z.string().describe('The expert\'s instructions: its role, what it checks, how it reports'),
+        color: z.number().int().min(2).max(8).optional().describe('Optional colour, 2 to 8; one is picked if left out')
+      })
+    }
+  )
 }

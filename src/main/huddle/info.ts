@@ -11,7 +11,7 @@ export interface InfoDeps {
   claims?: Pick<ClaimStore, 'list'>
   /** Tokens spent by these chats since a time. */
   usage: (threadIds: string[], since: number) => number
-  hatOf?: (id: string) => Hat | undefined
+  hatOf?: (id: string, chatId?: string) => Hat | undefined
   /** What a member is doing now, as its latest tool call says. */
   doing: (threadId: string) => string
   budgetReached: (huddleId: string) => boolean
@@ -38,7 +38,7 @@ export function huddleInfo(d: InfoDeps, huddleId: string): HuddleInfo | null {
     budgetReached: d.budgetReached(h.id),
     claims,
     members: members.map((m) => {
-      const hat = d.hatOf?.(m.hatId) ?? PRESET_HATS.find((x) => x.id === m.hatId)
+      const hat = d.hatOf?.(m.hatId, h.threadId) ?? PRESET_HATS.find((x) => x.id === m.hatId)
       const held = claims.find((c) => c.actor === memberActor(m.threadId))
       const doing = held ? `editing "${held.part.replace(/^(heading|slide|range|node):/, '')}"` : d.doing(m.threadId)
       return { threadId: m.threadId, hatId: m.hatId, name: m.name, initials: hat?.initials ?? m.name.slice(0, 2), color: hat?.color ?? 2, avatar: hat?.avatar, status: m.status, note: m.note, doing }

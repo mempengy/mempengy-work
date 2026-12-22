@@ -15,6 +15,8 @@ export interface Hat {
   model?: string | null
   /** The penguin's dress: a headwear and an outfit id (see penguin-parts). Absent, the member shows its initials. */
   avatar?: { headwear: string; outfit: string }
+  /** Hatched by the facilitator for one chat: it lives and dies with that chat until the user makes it permanent. */
+  hatched?: boolean
 }
 
 /** The tools a member may use. Everything else is hidden from it and refused if called. */
@@ -118,6 +120,9 @@ Read other members’ documents and comments with artifact_read and artifact_com
 /** The default for how many agents may run at once (a setting), and the bounds it may take. */
 export const DEFAULT_PARALLEL_AGENTS = 2
 export const PARALLEL_AGENTS_RANGE = { min: 1, max: 8 } as const
+/** The default for how many experts the facilitator may hatch in one chat (a setting), and the limits Settings offers. */
+export const DEFAULT_HATCH_LIMIT = 12
+export const HATCH_LIMIT_CHOICES = [3, 6, 12, 24]
 /** Members in one huddle, not counting the facilitator. */
 export const MAX_MEMBERS = 5
 /** Messages in one member-to-member thread: the question and 3 replies. */

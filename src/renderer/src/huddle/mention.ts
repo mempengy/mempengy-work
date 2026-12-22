@@ -25,7 +25,7 @@ export function sayToMembers(threadId: string, names: string[], text: string) {
  */
 export async function actOnMentions(threadId: string, text: string) {
   try {
-    const hats = await api.hats.list()
+    const hats = await api.hats.list(threadId)
     const named = mentionedHats(text, hats)
     if (!named.length) return
     const current = huddle.value

@@ -20,6 +20,8 @@ export interface HuddleDialogStart {
   hatIds?: string[]
   /** Opened from the new-chat page: the chat is created first, then the huddle starts with the goal as its first message. */
   draft?: boolean
+  /** Called once the dialog has started or extended the huddle (not when it is cancelled). */
+  onDone?: () => void
 }
 
 /**
@@ -45,7 +47,7 @@ export function HuddleDialog({ open, threadId, start, onClose }: { open: boolean
     setGoal(start?.goal ?? '')
     setPicked(start?.hatIds ?? [])
     setTeamName('')
-    void api.hats.list().then((list) => setHats(Array.isArray(list) && list.length ? list : PRESET_HATS), () => setHats(PRESET_HATS))
+    void api.hats.list(threadId ?? undefined).then((list) => setHats(Array.isArray(list) && list.length ? list : PRESET_HATS), () => setHats(PRESET_HATS))
     loadTeams()
     // Only when the dialog opens: the parent's changing props must not reset what the user is ticking.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -94,6 +96,7 @@ export function HuddleDialog({ open, threadId, start, onClose }: { open: boolean
         await api.huddle.start(threadId!, goal.trim(), picked)
       }
       onClose()
+      start?.onDone?.()
     } catch (e) {
       notice.value = ipcErrorMessage(e)
     } finally {

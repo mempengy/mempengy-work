@@ -24,7 +24,7 @@ import type { ThreadService } from '../thread-service'
 import type { WorkerStore } from '../workers/store'
 import type { HuddleStore } from '../huddle/store'
 import type { HuddleService } from '../huddle/service'
-import type { HatStore, TeamStore } from '../huddle/hat-store'
+import type { ChatHatStore, HatStore, TeamStore } from '../huddle/hat-store'
 import type { WebContents } from 'electron'
 
 /** What the handlers work with. Each domain's file takes what it needs from here. */
@@ -51,6 +51,7 @@ export interface Deps {
   workers: WorkerStore
   huddles: HuddleStore
   huddleService: HuddleService
+  chatHats: ChatHatStore
   hats: HatStore
   teams: TeamStore
   tracker: ChangeTracker

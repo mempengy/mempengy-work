@@ -6,6 +6,7 @@ import type { HuddleTeam } from '../../../../shared/ipc'
 import type { Hat } from '../../../../shared/huddle/hats'
 import { mentionItems, mentionQuery, type MentionItem } from '../../../../shared/huddle/mentions'
 import { huddle, memberNames } from '../state'
+import { activeId } from '../../state'
 
 /**
  * The @ menu of the message box: the huddle's members, the experts it had, and the experts not yet in it.
@@ -17,7 +18,7 @@ export function useMentionList(draft: string, slashing: boolean, slashMenuOpen: 
   const [teams, setTeams] = useState<HuddleTeam[]>([])
   useEffect(() => {
     if (mention !== null) {
-      void api.hats.list().then(setHats, () => setHats([]))
+      void api.hats.list(activeId.value ?? undefined).then(setHats, () => setHats([]))
       void api.teams.list().then(setTeams, () => setTeams([]))
     }
   }, [mention !== null])

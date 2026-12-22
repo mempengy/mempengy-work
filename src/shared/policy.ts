@@ -159,6 +159,7 @@ export const TOOLS: Record<string, Entry> = {
   huddle_done: t('internal', WORK),
   huddle_start: t('spend', WORK),
   huddle_add: t('spend', WORK),
+  huddle_hatch: t('internal', WORK), // only defines an expert; the start or the add that brings it in asks
   huddle_tell: t('internal', WORK),
   huddle_remove: t('internal', WORK),
   huddle_end: t('internal', WORK),
