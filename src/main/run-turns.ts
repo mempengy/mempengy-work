@@ -1,7 +1,6 @@
 import type { AgentEvent } from '../shared/events';
 import { type RunHooks, type TurnOutcome } from './run-hooks';
 import { PLAN_NOTE } from './agent/plan-mode';
-import { HUDDLE_MODE_NOTE } from './agent/prompts';
 import type { NetworkApprovals } from './agent/network-approvals';
 import type { AgentService } from './agent/service';
 import type { AttachmentStore } from './attachments';
@@ -78,10 +77,6 @@ export class RunTurns {
     const notes: string[] = [];
     if (chat?.plan) {
       notes.push(PLAN_NOTE);
-    }
-
-    if (chat?.huddle) {
-      notes.push(HUDDLE_MODE_NOTE);
     }
 
     if (doneJobs.length) {

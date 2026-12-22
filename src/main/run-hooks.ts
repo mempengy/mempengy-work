@@ -4,13 +4,12 @@ export type TurnOutcome = 'done' | 'failed' | 'stopped';
 
 /** What a hook changes about a chat's run. Every field is optional: a hook sets only what it cares about. */
 export interface RunOverrides {
-  hat?: RunOptions['hat'];
+  /** The part the chat's agent plays in the feature. */
+  role?: RunOptions['role'];
   model?: string;
   permission?: PermissionMode;
   /** The chat runs under no looser a mode than this, whatever else sets its permission. */
   permissionCap?: PermissionMode;
-  openRules?: boolean;
-  readOnly?: boolean;
   /** Added to the system prompt. Keep it the same from turn to turn, or the prompt cache is lost. */
   promptExtra?: string;
   /** The chat works in another chat's folder, so it takes no snapshots and shows no changes of its own. */

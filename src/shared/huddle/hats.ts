@@ -163,6 +163,3 @@ export const MEMBER_RULES_OPEN = MEMBER_RULES.replace(
   'First, read the documents with artifact_list and artifact_read and write your first take with huddle_post, before you read other members’ posts. Then improve',
   'First, read the documents with artifact_list and artifact_read. Then improve'
 );
-
-/** How long a claim on a part of an artifact holds unless it is renewed. */
-export const CLAIM_TTL_MS = 600_000;

@@ -46,7 +46,7 @@ export const implement = <Api, Events>(contract: Contract<Api, Events>, handlers
 
 /**
  * A feature's hooks may change the model, add to the prompt and make a chat stricter. They cannot loosen its permission,
- * give it a hat, or turn off its folder snapshots: those belong to the core.
+ * give it a role, or turn off its folder snapshots: those belong to the core.
  */
 export type FeatureHooks = Omit<RunHooks, 'options' | 'takeMessage' | 'beforeMessage' | 'onComment'> & {
   options?: (threadId: string) => Pick<RunOverrides, 'model' | 'promptExtra' | 'permissionCap'> | undefined;

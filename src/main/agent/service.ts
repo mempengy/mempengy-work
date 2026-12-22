@@ -10,7 +10,7 @@ import { cleanTitle } from '../../shared/title';
 import { profileBlock } from '../instructions';
 import { pinnedRepoMap, promptContext } from './prompt-context';
 import { runInThread } from './providers/thread-context';
-import { type AgentDeps, HELPER_ROLES, type AgentParts, hatKey } from './agent-deps';
+import { type AgentDeps, HELPER_ROLES, type AgentParts, roleKey } from './agent-deps';
 import { agentKey } from './agent-key';
 import { buildAgent, type AgentBlueprint, type BuiltAgent } from './agent-factory';
 import { NetworkApprovals } from './network-approvals';
@@ -59,10 +59,7 @@ export class AgentService {
       | 'profileFor'
     >
   > &
-    Pick<
-      AgentDeps,
-      'spillDir' | 'personal' | 'allowedCommands' | 'networkApprovals' | 'isPlanning' | 'diagnostics' | 'runBudget' | 'callRefused' | 'callbacks'
-    >;
+    Pick<AgentDeps, 'spillDir' | 'personal' | 'allowedCommands' | 'networkApprovals' | 'isPlanning' | 'diagnostics' | 'runBudget' | 'extension' | 'callbacks'>;
 
   constructor(deps: AgentDeps = {}) {
     this.checkpointer = deps.checkpointer ?? new SqliteSaver(memoryDatabase());
@@ -86,7 +83,7 @@ export class AgentService {
       diagnostics: deps.diagnostics,
       personal: deps.personal,
       runBudget: deps.runBudget,
-      callRefused: deps.callRefused,
+      extension: deps.extension,
       callbacks: deps.callbacks
     };
   }
@@ -280,7 +277,7 @@ export class AgentService {
       compactNow,
       instructions,
       skillSources,
-      hat: hatKey(options)
+      role: roleKey(options)
     });
   }
 
@@ -293,9 +290,7 @@ export class AgentService {
       workspace: options.workspace,
       folders: options.folders,
       readOnlyFolders: options.readOnlyFolders,
-      hat: options.hat,
-      openRules: options.openRules,
-      readOnly: options.readOnly,
+      role: options.role,
       personaName: this.deps.personal?.profile?.().personaName,
       model,
       helpers,
@@ -319,7 +314,7 @@ export class AgentService {
       checkpointer: this.checkpointer,
       spillDir: this.deps.spillDir,
       runBudget: this.deps.runBudget,
-      callRefused: this.deps.callRefused,
+      extension: this.deps.extension,
       userSkillsDir: this.deps.personal?.userSkillsDir,
       pluginsDir: this.deps.personal?.pluginsDir
     };
@@ -335,8 +330,8 @@ export class AgentService {
   }
 
   /**
-   * A chat's run. It may be started from inside another chat's tool call (the facilitator's huddle_start wakes the experts), and
-   * LangGraph hands the caller's config to anything started inside it: the expert's whole run came out namespaced as the tool's
+   * A chat's run. It may be started from inside another chat's tool call (one that starts another chat's agent), and
+   * LangGraph hands the caller's config to anything started inside it: the other chat's whole run came out namespaced as the tool's
    * sub-agent, which no transcript draws, and its checkpoints nested under the caller's. So it starts with no ambient context.
    */
   private run(options: RunOptions, input: unknown, emit: Emit, compactNow = false) {
@@ -354,6 +349,7 @@ export class AgentService {
       const normalizer = new StreamNormalizer({
         limit,
         thread: this.threadStream(options.threadId),
+        streamedText: options.role?.streamedText,
         emit,
         onCompacted: (summary) => {
           if (compactNow) {

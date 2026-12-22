@@ -27,6 +27,12 @@ export class Consultations {
 
   constructor(private deps: ConsultationsDeps) {}
 
+  /** The chat is being deleted: what waited in it is dropped. */
+  forget(threadId: string) {
+    this.questions.delete(threadId);
+    this.suggestions.delete(threadId);
+  }
+
   /** The expert the user is talking to, as the window shows it; null when none, or when a Huddle session runs (it takes over). */
   focusOf(chatId: string): { hatId: string; name: string } | null {
     const hatId = this.deps.huddles.focus(chatId);

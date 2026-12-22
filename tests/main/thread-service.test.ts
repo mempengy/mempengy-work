@@ -1,5 +1,6 @@
 import { ChatHatStore, HatStore } from '../../src/main/huddle/hat-store';
 import { HuddleStore } from '../../src/main/huddle/store';
+import { huddleThreadHooks } from '../../src/main/huddle/thread-hooks';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openStores } from '../support/stores';
@@ -195,7 +196,7 @@ test('forking also strips pre-existing trailing compactions that lack checkpoint
 });
 
 test("deleting a chat also deletes its huddle members' chats, the removed ones too", async () => {
-  const { deps, threads, id, db } = setup();
+  const { transcripts, deps, threads, id, db } = setup();
   const huddles = new HuddleStore(db);
   const huddle = huddles.create(id, 'Goal');
   const critic = threads.create(null, 'm', { title: 'Critic', projectId: null, parentId: id });
@@ -204,11 +205,15 @@ test("deleting a chat also deletes its huddle members' chats, the removed ones t
   huddles.addMember(huddle.id, critic.id, hat);
   huddles.addMember(huddle.id, legal.id, { id: 'legal', name: 'Legal' } as never);
   huddles.setMemberStatus(legal.id, 'removed');
-  const service = new ThreadService({ ...deps, huddleChats: (threadId) => huddles.allMembers(threadId).map((member) => member.threadId) });
+  const membersAtDelete: number[] = [];
+  const forget = (threadId: string) => void membersAtDelete.push(huddles.allMembers(threadId).length);
+  const chatHats = new ChatHatStore(db, new HatStore(db));
+  const service = new ThreadService({ ...deps, hooks: [huddleThreadHooks({ huddles, chatHats, transcripts, forget })] });
   await service.delete(id);
   assert.ok(!threads.get(id));
   assert.ok(!threads.get(critic.id));
   assert.ok(!threads.get(legal.id));
+  assert.equal(membersAtDelete[0], 2, 'the huddle is stopped while its members are still there');
 });
 
 test('chats left behind by a deleted huddle are found, and forks of a deleted chat are not', () => {
@@ -247,7 +252,7 @@ test('forking copies the huddles in the copied transcript with their members, fl
   huddles.queue(member.id, msg.id);
   sessions.emit(id, { type: 'huddle_marker', at: 'start', huddleId: huddle.id, goal: 'Goal', ts: 1 });
   turn('one', 'cp-1');
-  const service = new ThreadService({ ...deps, huddles, chatHats });
+  const service = new ThreadService({ ...deps, hooks: [huddleThreadHooks({ huddles, chatHats, transcripts, forget: () => undefined })] });
   const forked = await service.fork(id);
 
   const copy = huddles.ofThread(forked.id);
@@ -273,10 +278,9 @@ test('forking copies the huddles in the copied transcript with their members, fl
 test('rewinding puts back who the user was talking to as of the message before', async () => {
   const { service, id, deps, transcripts } = setup();
   const set: Array<string | null> = [];
-  const svc = new ThreadService({
-    ...deps,
-    huddles: { ofThread: () => [], everyMember: () => [], copyTo: (() => undefined) as never, setFocus: (_t, hat) => void set.push(hat) }
-  });
+  const huddles = { setFocus: (_threadId: string, hatId: string | null) => void set.push(hatId) } as HuddleStore;
+  const hooks = huddleThreadHooks({ huddles, chatHats: { copyThread: () => new Map() }, transcripts, forget: () => undefined });
+  const svc = new ThreadService({ ...deps, hooks: [hooks] });
   transcripts.appendUser(id, 'to Ada', { attachments: [], checkpointId: 'cp1', quiet: true, replyTo: 'Ada', focusHatId: 'hat-ada' });
   transcripts.appendUser(id, 'to anyone', { attachments: [], checkpointId: 'cp2' });
   transcripts.appendUser(id, 'later', { attachments: [], checkpointId: 'cp3' });
@@ -284,4 +288,51 @@ test('rewinding puts back who the user was talking to as of the message before',
   await svc.rewind(id, 1);
   assert.deepEqual(set, [null, 'hat-ada']);
   void service;
+});
+
+test('a fork that a feature cannot follow leaves nothing behind, the chats copied for it included', async () => {
+  const { deps, threads, id, turn } = setup();
+  turn('one', null);
+  const owned = threads.create(null, 'm', { title: 'Critic', projectId: null, parentId: id });
+  const copies: string[] = [];
+  const service = new ThreadService({
+    ...deps,
+    hooks: [
+      {
+        onFork: async ({ copyChat }) => {
+          copies.push(await copyChat(owned.id, 'Critic'));
+          throw new Error('disk full');
+        }
+      }
+    ]
+  });
+  await assert.rejects(service.fork(id), /disk full/);
+  assert.equal(copies.length, 1);
+  assert.ok(!threads.get(copies[0]));
+  assert.ok(threads.get(owned.id));
+});
+
+test('a feature that fails does not keep a chat from being deleted, and the next one is still told', async () => {
+  const { deps, threads, id } = setup();
+  const told: string[] = [];
+  const reported: unknown[] = [];
+  const { error } = console;
+  console.error = (...parts: unknown[]) => void reported.push(parts[0]);
+  try {
+    const failing = () => {
+      throw new Error('no such worktree');
+    };
+
+    const service = new ThreadService({
+      ...deps,
+      hooks: [{ onDelete: failing }, { onDelete: () => void told.push('before'), onDeleted: () => void told.push('after') }]
+    });
+    await service.delete(id);
+  } finally {
+    console.error = error;
+  }
+
+  assert.ok(!threads.get(id));
+  assert.deepEqual(told, ['before', 'after']);
+  assert.deepEqual(reported, ['[threads] onDelete failed']);
 });

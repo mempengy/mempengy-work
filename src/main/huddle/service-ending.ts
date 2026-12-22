@@ -134,6 +134,16 @@ export class HuddleEnding extends HuddleBus {
     this.dispatch(huddleId, { type: 'forceStop' });
   }
 
+  /** A chat is about to be deleted. Its huddle stops first: otherwise a member whose run ends on the way would start another one, or the chat's own agent. */
+  forget(threadId: string) {
+    const huddle = this.d.huddles.active(threadId);
+    if (huddle) {
+      this.forceStop(huddle.id);
+    }
+
+    this.dropMemoryOf(threadId);
+  }
+
   /**
    * At start-up no run is alive, so a huddle the last session left is not running any more. It is paused, and the user can resume it (its
    * members pick up where they stopped) or end it with a summary.

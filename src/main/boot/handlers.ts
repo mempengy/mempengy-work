@@ -42,22 +42,26 @@ function createThreadService({ models, stores, services, agent: { agent, feature
     snapshots: runs.snapshots,
     artifacts: stores.artifacts,
     comments: stores.comments,
-    ...stores.huddle.threadDeps,
     closeBrowserTabs: (id) => getBrowser()?.closeThread(id),
     pruneShown: () =>
       shown.prune(
         (id) => !!threads.get(id),
         (id) => transcripts.mentions(id)
       ),
-    workerChats: (id) => workers.list(id).map((worker) => worker.threadId),
-    onDelete: async (id) => {
-      const worker = workers.get(id);
-      if (worker && worker.status !== 'merged' && worker.status !== 'discarded') {
-        await workers.remove(stores.rootOfThread(worker.parentThreadId) ?? '', worker, 'discarded');
-      }
-    },
-    onDeleted: features.threadDeleted,
-    onForked: features.threadForked
+    hooks: [
+      {
+        ownedChats: (id) => workers.list(id).map((worker) => worker.threadId),
+        // A worker's worktree is outside the database, so it is removed with its chat.
+        onDelete: async (id) => {
+          const worker = workers.get(id);
+          if (worker && worker.status !== 'merged' && worker.status !== 'discarded') {
+            await workers.remove(stores.rootOfThread(worker.parentThreadId) ?? '', worker, 'discarded');
+          }
+        }
+      },
+      stores.huddle.threadHooks,
+      { onDeleted: features.threadDeleted, onFork: ({ from, to }) => features.threadForked(from, to) }
+    ]
   });
 }
 

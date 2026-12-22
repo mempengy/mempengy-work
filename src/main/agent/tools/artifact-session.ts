@@ -13,7 +13,8 @@ import { formatFindings, lintDoc } from '../office/doc-lint';
 
 export interface ClaimAccess {
   store: ClaimStore;
-  huddleOn: (threadId: string) => boolean;
+  /** Whether agents work in this chat side by side, so a whole page may only be rewritten by the one that claimed it. */
+  areRequired: (threadId: string) => boolean;
   /** The window hears of a claim change in this chat. */ changed: (threadId: string) => void;
 }
 
@@ -51,15 +52,14 @@ export class ArtifactSession {
   /** The actor of a call is the chat that is working (not the one that owns the documents): a member's own thread writes as the member. */
   readonly actorFor = (cfg: ToolConfig) => this.identity.actorOf(threadOf(cfg));
 
-  // A claim's owner is named from the huddle the chat is in; the window's names are the same ones.
   readonly claimName = (actor: Actor) => (this.claims ? this.claims.store.nameOf(actor) : 'a member');
 
   /**
-   * While a huddle runs in the chat, a member that replaces a whole canvas or surface must hold its page claim first: two members
+   * While several agents work in the chat, a member that replaces a whole canvas or surface must hold its page claim first: two members
    * rewriting the same page would lose one another's work.
    */
   readonly pageRule = (cfg: ToolConfig, artifactId: number) => {
-    if (!this.claims || !this.claims.huddleOn(this.taskOf(cfg)) || !this.actorFor(cfg).startsWith('member:')) {
+    if (!this.claims || !this.claims.areRequired(this.taskOf(cfg)) || !this.actorFor(cfg).startsWith('member:')) {
       return;
     }
 

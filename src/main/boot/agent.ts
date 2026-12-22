@@ -98,7 +98,7 @@ export function createAgent(parts: AgentParts) {
   const { features, appTools, computerLock } = createTools(parts, () => agent.invalidate());
   const contributedProfiles = mainFeatures.flatMap((feature) => feature.profiles ?? []);
   const agent: AgentService = new AgentService({
-    callRefused: stores.huddle.callRefused,
+    extension: stores.huddle.agentExtension,
     resolveModel: (id, variant) => providers.resolveModel(id, variant),
     helperModels: () => settings.public().helperModels,
     tools: () => [...appTools(), ...features.tools()],

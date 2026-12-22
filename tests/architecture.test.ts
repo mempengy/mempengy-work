@@ -21,9 +21,20 @@ const offenders = (list: string[], bad: (spec: string) => boolean) => list.filte
 
 test('the run coordinator and the agent do not import the huddle: it joins through RunHooks', () => {
   const core = ['src/main/runs.ts', ...files('src/main/agent')];
-  // shared/huddle (constants and types) is fine: only the main-process huddle folder is off limits.
   assert.deepEqual(
-    offenders(core, (source) => /^\.\.?\/(\.\.\/)*huddle\//.test(source)),
+    offenders(core, (source) => /(^|\/)huddle\//.test(source)),
+    []
+  );
+});
+
+test('the run, agent and thread code does not name the huddle', () => {
+  const core = ['message-submission', 'run-hooks', 'run-turns', 'runs', 'thread-hooks', 'thread-service', 'turn-recorder'].map((name) => `src/main/${name}.ts`);
+  // A tool's description may tell the model about huddle members: that is wording, not wiring.
+  const agent = files('src/main/agent').filter((file) => !file.startsWith('src/main/agent/tools/'));
+  // Comments may give the huddle as an example.
+  const code = (file: string) => readFileSync(join(root, file), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '');
+  assert.deepEqual(
+    [...core, ...agent].filter((file) => /huddle|\bhats?\b/i.test(code(file))),
     []
   );
 });

@@ -286,6 +286,17 @@ export class HuddleCore {
     }
   }
 
+  /** Drops everything held in memory for a chat. */
+  protected dropMemoryOf(threadId: string) {
+    this.depthOf.delete(threadId);
+    this.answeringUser.delete(threadId);
+    this.replying.delete(threadId);
+    this.summarizing.delete(threadId);
+    this.summaryWaiting.delete(threadId);
+    this.activity.forget(threadId);
+    this.consultations.forget(threadId);
+  }
+
   protected maxParallel(): number {
     return Math.max(1, this.d.maxParallelAgents?.() ?? DEFAULT_PARALLEL_AGENTS);
   }

@@ -209,13 +209,11 @@ export class RunCoordinator extends RunTurns {
     const { settings } = this.deps;
 
     return {
-      openRules: !!hooked?.openRules,
       promptExtra: hooked?.promptExtra,
-      readOnly: !!hooked?.readOnly,
-      // An expert with its own model runs on it; the chat's model is the default.
+      // An agent whose feature chose a model for it runs on that; the chat's model is the default.
       model: hooked?.model || settings.activeModel,
       permission: capped(hooked?.permission ?? chosen ?? settings.permissionMode, hooked?.permissionCap),
-      hat: hooked?.hat
+      role: hooked?.role
     };
   }
 
