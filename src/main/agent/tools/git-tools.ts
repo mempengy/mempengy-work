@@ -1,9 +1,9 @@
 import { execFile } from 'node:child_process'
 import { tool } from 'langchain'
 import { z } from 'zod'
-import { scrubbedEnv } from '../sandbox'
-import { inWorkspace, relativeTo } from './workspace-path'
-import { assertWritable, foldersOf, rootFor } from './roots'
+import { scrubbedEnv } from '../../sandbox'
+import { inWorkspace, relativeTo } from '../workspace-path'
+import { assertWritable, foldersOf, rootFor } from '../roots'
 import type { ToolConfig } from './tool-helpers'
 
 const TIMEOUT_MS = 20_000

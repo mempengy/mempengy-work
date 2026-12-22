@@ -7,7 +7,7 @@ import { notice, personaName } from '../../state'
 import { ipcErrorMessage } from '@/lib/errors'
 import { Button } from '../../components/ui/button'
 import { MemberAvatar } from './MemberAvatar'
-import { ModeratorAvatar, PERSONA_COLOR } from './HuddleMessages'
+import { ModeratorAvatar, PERSONA_COLOR } from './huddle-messages'
 
 const kTokens = (n: number) => `${Math.round(n / 1000)}k`
 /** 5137k reads badly: from a million up, say 5.1M. */

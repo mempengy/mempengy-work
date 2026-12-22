@@ -1,5 +1,5 @@
 import { huddle } from '../state'
-import { ActorMark, memberLook } from './HuddleMessages'
+import { ActorMark, memberLook } from './huddle-messages'
 import { copy } from '../../../../themes/active'
 
 /** What a claim's part reads as to the user: a heading's text, "slide 3", a range, a node, or the whole page. */

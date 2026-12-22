@@ -6,7 +6,7 @@ import { featureTab } from '@/contrib-host/registry'
 import { A2UIEditor } from '../A2UIEditor'
 import { HtmlPreview } from '../HtmlPreview'
 import { OfficeEditor } from '../OfficeEditor'
-import { Browser } from './BrowserTab'
+import { BrowserTab } from './BrowserTab'
 import { ChangesTab } from './ChangesTab'
 import { FilesTab } from './FilesTab'
 import { JobsTab } from './JobsTab'
@@ -39,7 +39,7 @@ const coreTabBodies: TabBodySlice<Core> = {
   a2ui: ({ tab }) => <A2UIEditor docId={tab.id} />,
   html: ({ tab }) => <HtmlPreview docId={tab.id} />,
   office: ({ tab, dark }) => <OfficeEditor dark={dark} docId={tab.id} />,
-  browser: ({ tab, open }) => <Browser tab={tab} live={open} />,
+  browser: ({ tab, open }) => <BrowserTab tab={tab} live={open} />,
   file: ({ tab }) => <FilePreview path={tab.id} />,
   diff: ({ tab, threadId, dark }) => <TurnDiffTab threadId={threadId} start={tab.start} end={tab.end} path={tab.path} dark={dark} />,
   files: () => <FilesTab />,

@@ -1,4 +1,4 @@
-import { askTools } from '../agent/ask-tools'
+import { askTools } from '../agent/tools/ask-tools'
 // Dev only (PENGY_SPIKE=e2e): one real task against the user's connected model, in a throwaway workspace.
 // Uses the real settings and Keychain-encrypted keys. Never prints keys. Auto-approves tool calls.
 import { BrowserWindow, app, safeStorage } from 'electron'
@@ -13,7 +13,7 @@ import { ArtifactStore } from '../artifacts'
 import { CommentStore } from '../comments'
 import { BrowserManager } from '../browser/manager'
 import { browserTools } from '../browser/tools'
-import { artifactTools } from '../agent/artifact-tools'
+import { artifactTools } from '../agent/tools/artifact-tools'
 import type { AppPaths } from '../paths'
 import type { AgentEvent } from '../../shared/events'
 

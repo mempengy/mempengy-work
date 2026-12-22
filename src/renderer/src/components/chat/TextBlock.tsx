@@ -5,7 +5,7 @@ import { Tip } from '../ui/tooltip'
 import { Button } from '../ui/button'
 import { useEnter } from './enter'
 import { CopyButton, MsgTime } from './msg-actions'
-import { MESSAGE_BODY, MODERATOR_ROW, ModeratorAvatar, ModeratorName } from '../../huddle/components/HuddleMessages'
+import { MESSAGE_BODY, MODERATOR_ROW, ModeratorAvatar, ModeratorName } from '../../huddle/components/huddle-messages'
 import { copy } from '../../../../themes/active'
 
 /** What the hover row under the last text of a turn needs. */

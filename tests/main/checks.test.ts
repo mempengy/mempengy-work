@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { detectChecks } from '../../src/main/checks/detect'
 import { parseFailures, tailLines } from '../../src/main/checks/parse'
-import { checkTools } from '../../src/main/agent/check-tools'
+import { checkTools } from '../../src/main/agent/tools/check-tools'
 import { interruptFor } from '../../src/main/agent/permissions'
 
 const dir = () => mkdtempSync(join(tmpdir(), 'checks-'))

@@ -76,7 +76,7 @@ test('code tools are not offered to a work chat', () => {
 })
 
 test('every tool the app registers has an entry in the table', () => {
-  const files = ['agent/artifact-tools', 'agent/office-tools', 'agent/ask-tools', 'agent/doc-tools', 'agent/edit-tools', 'agent/git-tools', 'agent/instruction-tools', 'agent/job-tools', 'agent/lsp-tools', 'agent/plan-mode', 'agent/tool-groups', 'agent/search-tools', 'agent/shell-tools', 'agent/check-tools', 'agent/web-tools', 'workers/tools', 'huddle/tools','browser/tools', 'memory']
+  const files = ['agent/tools/artifact-tools', 'agent/tools/office-tools', 'agent/tools/ask-tools', 'agent/tools/doc-tools', 'agent/tools/edit-tools', 'agent/tools/git-tools', 'agent/tools/instruction-tools', 'agent/tools/job-tools', 'agent/tools/lsp-tools', 'agent/plan-mode', 'agent/tool-groups', 'agent/tools/search-tools', 'agent/tools/shell-tools', 'agent/tools/check-tools', 'agent/tools/web-tools', 'workers/tools', 'huddle/tools','browser/tools', 'memory']
   const missing: string[] = []
   for (const f of files) {
     const src = readFileSync(join(process.cwd(), 'src/main', f + '.ts'), 'utf8')

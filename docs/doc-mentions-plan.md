@@ -34,7 +34,7 @@ Typing `@` in a document opens a menu of the other artifacts in the chat. Pickin
 1. **Render markers as chips.** Add an `artifactLink` inline content spec (`createReactInlineContentSpec`, props `id`, `kind`, `title`) in a new `components/DocArtifactLink.tsx`. In `blocksIn`, keep the whole-paragraph card rule first, then split other text with `splitArtifactMarkers`, including table cells and list items. Skip code and inline code. In `blocksOut`, turn chips back into marker text.
 2. **Fix the text helpers.** `textOf` ignores custom inline content, so a line holding only a chip would count as empty, and `applyMarkdown` leaves empty lines alone or drops them. Make `textOf` return the marker for a chip.
 3. **Add the menu.** A `SuggestionMenuController` with `triggerCharacter="@"` next to `DocSideMenu`, fed from `docList`. Add the trigger rule with `shouldOpen`.
-4. **Update the linter** (`main/agent/doc-lint.ts`). Check `doc` and `office` targets too, and drop the "shows as plain text, put it on its own line" warning, which stops being true.
+4. **Update the linter** (`main/agent/office/doc-lint.ts`). Check `doc` and `office` targets too, and drop the "shows as plain text, put it on its own line" warning, which stops being true.
 5. **Test and check in the preview.**
 
 ## Risks to test first

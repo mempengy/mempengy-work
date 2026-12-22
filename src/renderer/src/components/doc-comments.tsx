@@ -15,7 +15,7 @@ import { api } from '@/api'
 import { useAnimatedPresence } from './ui/motion'
 import { actorName, personaName } from '../state'
 import { mentionMembersInComment } from '../huddle/mention'
-import { memberLook } from '../huddle/components/HuddleMessages'
+import { memberLook } from '../huddle/components/huddle-messages'
 import { MemberAvatar } from '../huddle/components/MemberAvatar'
 import { copy } from '../../../themes/active'
 

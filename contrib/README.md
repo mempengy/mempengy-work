@@ -69,7 +69,7 @@ export const myFeature: MainFeature = {
 
 What `setup` returns:
 
-- `tools()`: read each time an agent is built. Get the chat from the call with `threadOf` (`src/main/agent/tool-helpers.ts`).
+- `tools()`: read each time an agent is built. Get the chat from the call with `threadOf` (`src/main/agent/tools/tool-helpers.ts`).
 - `hooks`: `FeatureHooks`. Every feature's hooks and the huddle's run together.
   - `options(threadId)`: override `model`, add `promptExtra` (keep it stable between turns, or the prompt cache is lost), or set
     `permissionCap` to run the chat under a stricter permission mode. A feature cannot loosen a chat's permission. Where two set

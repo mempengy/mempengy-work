@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { appendProjectNote, NOTE_HEADING, readProject, saveProject } from '../../src/main/instructions'
 import { describeLayout, repoMap } from '../../src/main/repo-map'
 import { toolsForMode } from '../../src/main/agent/modes'
-import { instructionTools } from '../../src/main/agent/instruction-tools'
+import { instructionTools } from '../../src/main/agent/tools/instruction-tools'
 import { interruptFor } from '../../src/main/agent/permissions'
 import { CHANGES_THINGS } from '../../src/main/agent/plan-mode'
 

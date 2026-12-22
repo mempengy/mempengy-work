@@ -1,10 +1,10 @@
 import { tool } from 'langchain'
 import { z } from 'zod'
-import { chatNetworkAllowed } from './shell-network-approval'
-import { withPipefail } from '../sandbox/pipefail'
-import { scrubbedEnv, type BlockedHint, type SandboxManager, type SandboxSettings } from '../sandbox'
-import { shapeShellOutput } from '../sandbox/local'
-import { writableFoldersOf } from './roots'
+import { chatNetworkAllowed } from '../shell-network-approval'
+import { withPipefail } from '../../sandbox/pipefail'
+import { scrubbedEnv, type BlockedHint, type SandboxManager, type SandboxSettings } from '../../sandbox'
+import { shapeShellOutput } from '../../sandbox/local'
+import { writableFoldersOf } from '../roots'
 
 export const BASH_MAX_CHARS = 30_000
 

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { applyPendingClear, dataSizes, scheduleClear } from '../../src/main/data'
+import { applyPendingClear, dataSizes, scheduleClear } from '../../src/main/stored-data'
 import { appPaths } from '../../src/main/paths'
 
 test('a scheduled clear empties chats and workspaces, and keeps settings, memory and the workspaces folder', () => {

@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { closestMatch, notFoundHint } from '../../src/main/agent/edit-hints'
-import { applyEdits, editTools } from '../../src/main/agent/edit-tools'
+import { closestMatch, notFoundHint } from '../../src/main/agent/tools/edit-hints'
+import { applyEdits, editTools } from '../../src/main/agent/tools/edit-tools'
 import { GuardedFilesystemBackend } from '../../src/main/agent/guarded-backend'
 
 const file = ['function total(items) {', '  let sum = 0', '  for (const i of items) {', '    sum += i.price', '  }', '  return sum', '}', '', 'export { total }'].join('\n')

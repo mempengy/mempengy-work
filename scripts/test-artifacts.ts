@@ -2,7 +2,7 @@ import assert from 'node:assert'
 import { ThreadStore } from '../src/main/db'
 import { ArtifactStore } from '../src/main/artifacts'
 import { CommentStore } from '../src/main/comments'
-import { artifactTools } from '../src/main/agent/artifact-tools'
+import { artifactTools } from '../src/main/agent/tools/artifact-tools'
 import { flowLinkMarker, parseFlow, parseFlowLink } from '../src/shared/flow'
 import { docLinkMarker, parseDocLink } from '../src/shared/doc-link'
 

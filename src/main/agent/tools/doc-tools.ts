@@ -2,9 +2,9 @@ import { tool } from 'langchain'
 import { z } from 'zod'
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, relative, resolve } from 'node:path'
-import { extractText, kindOf, MAX_FILE, writeDocx, writeXlsx } from './documents'
+import { extractText, kindOf, MAX_FILE, writeDocx, writeXlsx } from '../office/documents'
 import { safe, workspaceOf as wsOf } from './tool-helpers'
-import { assertWritable, foldersOf, rootFor } from './roots'
+import { assertWritable, foldersOf, rootFor } from '../roots'
 
 const MAX_CHARS = 60_000
 

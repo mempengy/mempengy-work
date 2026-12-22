@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { MAX_TIMEOUT_SEC, shellTools } from '../../src/main/agent/shell-tools'
+import { MAX_TIMEOUT_SEC, shellTools } from '../../src/main/agent/tools/shell-tools'
 
 function run(input: Record<string, unknown>) {
   const seen: (number | undefined)[] = []

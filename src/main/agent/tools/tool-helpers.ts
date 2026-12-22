@@ -1,4 +1,4 @@
-import { errorMessage } from '../../shared/errors'
+import { errorMessage } from '../../../shared/errors'
 
 /** What a tool call is given besides its arguments: the chat and folder it runs for, and the id of the call. */
 export interface ToolConfig {

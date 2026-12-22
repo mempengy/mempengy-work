@@ -1,10 +1,10 @@
 import { tool } from 'langchain'
 import { z } from 'zod'
-import type { JobManager } from '../jobs'
-import { DEFAULT_SANDBOX_SETTINGS, type SandboxSettings } from '../sandbox'
+import type { JobManager } from '../../jobs'
+import { DEFAULT_SANDBOX_SETTINGS, type SandboxSettings } from '../../sandbox'
 import { withChatNetwork } from './shell-tools'
 import { safe, threadOf } from './tool-helpers'
-import { writableFoldersOf } from './roots'
+import { writableFoldersOf } from '../roots'
 
 const ago = (t: number) => `${Math.max(0, Math.round((Date.now() - t) / 1000))}s`
 const line = (j: { id: string; name: string; status: string; exitCode: number | null; startedAt: number; endedAt: number | null }) =>

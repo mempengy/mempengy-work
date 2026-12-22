@@ -3,7 +3,7 @@ import { resolve } from 'node:path'
 import { inGitDir } from '../../shared/sensitive-paths'
 import { readFileSync, statSync } from 'node:fs'
 import { noteFile, staleMessage } from './file-stamps'
-import { duplicateHint, notFoundHint } from './edit-hints'
+import { duplicateHint, notFoundHint } from './tools/edit-hints'
 
 export const UNPAGED_READ_THRESHOLD = 300
 export const UNPAGED_READ_LIMIT = 250

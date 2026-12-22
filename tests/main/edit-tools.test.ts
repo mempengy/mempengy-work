@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, symlinkSync, writeFileSync, utimesSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { applyEdits, editTools } from '../../src/main/agent/edit-tools'
+import { applyEdits, editTools } from '../../src/main/agent/tools/edit-tools'
 import { GuardedFilesystemBackend } from '../../src/main/agent/guarded-backend'
 import { inWorkspace } from '../../src/main/agent/workspace-path'
 

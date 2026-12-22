@@ -5,9 +5,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { findJdk, javaHomeFor, requiredJava } from '../../src/main/checks/java'
 import { detectChecks } from '../../src/main/checks/detect'
-import { withCheckEnv } from '../../src/main/agent/check-tools'
+import { withCheckEnv } from '../../src/main/agent/tools/check-tools'
 import { withJavaTmp } from '../../src/main/sandbox/java-tmp'
-import { blockedHintMessage } from '../../src/main/agent/shell-tools'
+import { blockedHintMessage } from '../../src/main/agent/tools/shell-tools'
 
 const project = (files: Record<string, string>) => {
   const dir = mkdtempSync(join(tmpdir(), 'jdk-'))

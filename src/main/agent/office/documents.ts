@@ -1,5 +1,5 @@
 import JSZip from 'jszip'
-import { errorMessage } from '../../shared/errors'
+import { errorMessage } from '../../../shared/errors'
 
 export type DocKind = 'pdf' | 'docx' | 'xlsx' | 'pptx'
 

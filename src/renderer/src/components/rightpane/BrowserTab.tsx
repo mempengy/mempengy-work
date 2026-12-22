@@ -70,7 +70,7 @@ function BrowserSlot({ tabId, visible, title }: { tabId: string; visible: boolea
 }
 
 /** One browser tab: address bar and navigation on top, the page below. The page is created on first show, from the saved address. */
-export function Browser({ tab, live }: { tab: Extract<Tab, { kind: 'browser' }>; live: boolean }) {
+export function BrowserTab({ tab, live }: { tab: Extract<Tab, { kind: 'browser' }>; live: boolean }) {
   const thread = activeId.value
   const info = browserInfo.value[tab.id]
   const url = info?.url ?? tab.url ?? ''

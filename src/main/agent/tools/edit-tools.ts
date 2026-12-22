@@ -1,10 +1,10 @@
 import { readFileSync, statSync, writeFileSync } from 'node:fs'
 import { tool } from 'langchain'
 import { z } from 'zod'
-import { noteFile, staleMessage } from './file-stamps'
+import { noteFile, staleMessage } from '../file-stamps'
 import { duplicateHint, notFoundHint } from './edit-hints'
-import { inWorkspace } from './workspace-path'
-import { assertWritable, foldersOf, rootFor } from './roots'
+import { inWorkspace } from '../workspace-path'
+import { assertWritable, foldersOf, rootFor } from '../roots'
 import type { ToolConfig } from './tool-helpers'
 
 const EditSchema = z.object({

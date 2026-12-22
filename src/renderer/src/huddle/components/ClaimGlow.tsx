@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { RefObject } from 'preact'
 import { huddle } from '../state'
-import { ActorMark, memberLook } from './HuddleMessages'
+import { ActorMark, memberLook } from './huddle-messages'
 import { copy } from '../../../../themes/active'
 
 interface Box { key: string; top: number; height: number; color: string; actor: string; who: string }

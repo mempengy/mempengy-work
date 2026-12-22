@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 import { migrateDatabase } from '../../src/main/migrations'
 import { ArtifactStore } from '../../src/main/artifacts'
-import { officeTools } from '../../src/main/agent/office-tools'
-import { blankOffice, textOf } from '../../src/main/agent/office'
+import { officeTools } from '../../src/main/agent/tools/office-tools'
+import { blankOffice, textOf } from '../../src/main/agent/office/office'
 
 function setup() {
   const db = new DatabaseSync(':memory:')

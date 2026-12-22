@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { ThreadStore } from '../src/main/db'
 import { ArtifactStore } from '../src/main/artifacts'
-import { artifactTools } from '../src/main/agent/artifact-tools'
+import { artifactTools } from '../src/main/agent/tools/artifact-tools'
 import { CommentStore } from '../src/main/comments'
 import { buildOutline, fillSection, marker, pendingCount, PENDING } from '../src/shared/outline'
 

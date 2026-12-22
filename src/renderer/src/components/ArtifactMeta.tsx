@@ -5,7 +5,7 @@ import { memberNames } from '../huddle/state'
 import { ago, when } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { memberIdOf, type Actor } from '../../../shared/actor'
-import { ActorMark } from '../huddle/components/HuddleMessages'
+import { ActorMark } from '../huddle/components/huddle-messages'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { copy } from '../../../themes/active'
 

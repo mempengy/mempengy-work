@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { gitTools } from '../../src/main/agent/git-tools'
+import { gitTools } from '../../src/main/agent/tools/git-tools'
 import { toolsForMode } from '../../src/main/agent/modes'
 
 type T = { name: string; invoke: (i: unknown, c: unknown) => Promise<string> }

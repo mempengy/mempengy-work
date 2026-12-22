@@ -2,7 +2,7 @@ import { tool } from 'langchain'
 import { z } from 'zod'
 import type { HuddleService } from './service'
 import { PRESET_HATS } from '../../shared/huddle/hats'
-import { safe, threadOf } from '../agent/tool-helpers'
+import { safe, threadOf } from '../agent/tools/tool-helpers'
 
 const hatIds = PRESET_HATS.map((h) => h.id).join(', ')
 

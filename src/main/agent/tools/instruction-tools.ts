@@ -1,6 +1,6 @@
 import { tool } from 'langchain'
 import { z } from 'zod'
-import { appendProjectNote } from '../instructions'
+import { appendProjectNote } from '../../instructions'
 import type { ToolConfig } from './tool-helpers'
 
 /**

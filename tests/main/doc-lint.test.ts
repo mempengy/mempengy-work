@@ -4,8 +4,8 @@ import { DatabaseSync } from 'node:sqlite'
 import { migrateDatabase } from '../../src/main/migrations'
 import { ArtifactStore } from '../../src/main/artifacts'
 import { CommentStore } from '../../src/main/comments'
-import { artifactTools } from '../../src/main/agent/artifact-tools'
-import { lintDoc, type LinkTarget } from '../../src/main/agent/doc-lint'
+import { artifactTools } from '../../src/main/agent/tools/artifact-tools'
+import { lintDoc, type LinkTarget } from '../../src/main/agent/office/doc-lint'
 
 const artifacts: LinkTarget[] = [{ id: 1, kind: 'doc' }, { id: 2, kind: 'flow' }]
 const fence = (lang: string, code: string) => `\`\`\`${lang}\n${code}\n\`\`\``

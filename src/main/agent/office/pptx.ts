@@ -1,5 +1,5 @@
 import PptxGenJS from 'pptxgenjs'
-import { dropDanglingParts } from '../../shared/ooxml'
+import { dropDanglingParts } from '../../../shared/ooxml'
 import { agenda, cards, CW, diagram, fill, funnel, H, icon, matrix, MX, steps, W } from './pptx-layouts'
 import { onColor, themeNamed, THEMES, writeTheme, type Brand, type Theme } from './pptx-theme'
 

@@ -13,7 +13,7 @@ import { Blocks } from '../../components/chat/Blocks'
 import { ReportCard, RunTrace } from '../../components/chat/RunTrace'
 import { AskPanel } from '../../components/chat/ask'
 import { Button } from '../../components/ui/button'
-import { memberLook, personaLook } from './HuddleMessages'
+import { memberLook, personaLook } from './huddle-messages'
 import { WorkLogHeader, type WorkLogState } from './WorkLogHeader'
 import { copy } from '../../../../themes/active'
 

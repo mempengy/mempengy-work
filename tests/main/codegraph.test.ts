@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { CodeGraphService, loadGraphLib, MAX_ANSWER_CHARS, type GraphHandle, type GraphLib } from '../../src/main/codegraph/service'
-import { codegraphTools } from '../../src/main/agent/codegraph-tools'
+import { codegraphTools } from '../../src/main/agent/tools/codegraph-tools'
 
 function fakeLib(over: Partial<GraphLib> & { indexed?: boolean; answer?: string } = {}) {
   const calls: string[] = []

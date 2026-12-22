@@ -1,12 +1,12 @@
 import { tool } from 'langchain'
 import { z } from 'zod'
-import { detectChecks, type Check } from '../checks/detect'
-import { javaHomeFor } from '../checks/java'
-import { JVM_COMMAND } from '../sandbox/java-tmp'
-import { parseFailures, tailLines } from '../checks/parse'
-import { scrubbedEnv, type ExecResult, type SandboxSettings } from '../sandbox'
+import { detectChecks, type Check } from '../../checks/detect'
+import { javaHomeFor } from '../../checks/java'
+import { JVM_COMMAND } from '../../sandbox/java-tmp'
+import { parseFailures, tailLines } from '../../checks/parse'
+import { scrubbedEnv, type ExecResult, type SandboxSettings } from '../../sandbox'
 import { blockedHintMessage } from './shell-tools'
-import { foldersOf, rootFor, writableFoldersOf } from './roots'
+import { foldersOf, rootFor, writableFoldersOf } from '../roots'
 import type { ToolConfig } from './tool-helpers'
 
 const CHECK_TIMEOUT_SEC = 300

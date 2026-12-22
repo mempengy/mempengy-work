@@ -1,9 +1,9 @@
 import remarkGfm from 'remark-gfm'
 import remarkParse from 'remark-parse'
 import { unified } from 'unified'
-import type { ArtifactKind } from '../../shared/ipc'
-import { PENDING } from '../../shared/outline'
-import { errorMessage } from '../../shared/errors'
+import type { ArtifactKind } from '../../../shared/ipc'
+import { PENDING } from '../../../shared/outline'
+import { errorMessage } from '../../../shared/errors'
 
 export type LintLevel = 'error' | 'warning' | 'note'
 

@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact'
 import { colorOf } from '../hat-colors'
 import { hatList, huddle, loadHats, memberNames } from '../state'
-import { openTrace } from './HuddleMessages'
+import { openTrace } from './huddle-messages'
 import { copy } from '../../../../themes/active'
 
 interface Known { name: string; color: string; threadId?: string }

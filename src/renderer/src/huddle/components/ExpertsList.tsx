@@ -13,7 +13,7 @@ import { ipcErrorMessage } from '@/lib/errors'
 import { loadHuddle } from '../api'
 import { stateOf } from '../../agent'
 import { MemberAvatar } from './MemberAvatar'
-import { PERSONA_COLOR, initialsOf, openModerator, openTrace, personaLook } from './HuddleMessages'
+import { PERSONA_COLOR, initialsOf, openModerator, openTrace, personaLook } from './huddle-messages'
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
 const { done: GREEN, waiting: AMBER, blocked: RED } = theme.colors.status

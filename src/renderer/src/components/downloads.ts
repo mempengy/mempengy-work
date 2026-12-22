@@ -1,6 +1,6 @@
 import { activeId } from '@/state'
 import { api } from '@/api'
-import { currentDoc } from './Comments'
+import { currentDoc } from './doc-comments'
 import { flushArtifact } from './editor-state'
 
 const save = (blob: Blob, name: string) => {

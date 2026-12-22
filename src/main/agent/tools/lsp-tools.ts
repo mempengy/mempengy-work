@@ -1,9 +1,9 @@
 import { tool } from 'langchain'
 import { z } from 'zod'
-import type { LspService, Place } from '../lsp/service'
-import type { SearchService } from '../search'
-import { inWorkspace, relativeTo } from './workspace-path'
-import { foldersOf, rootFor } from './roots'
+import type { LspService, Place } from '../../lsp/service'
+import type { SearchService } from '../../search'
+import { inWorkspace, relativeTo } from '../workspace-path'
+import { foldersOf, rootFor } from '../roots'
 import type { ToolConfig } from './tool-helpers'
 
 const errorText = (e: unknown) => `Error: ${e instanceof Error ? e.message : String(e)}`

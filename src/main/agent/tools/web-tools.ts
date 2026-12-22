@@ -2,8 +2,8 @@ import { tool } from 'langchain'
 import { z } from 'zod'
 import { lookup } from 'node:dns/promises'
 import { isIP } from 'node:net'
-import { extractText } from './documents'
-import type { SearchProviderId } from '../../shared/ipc'
+import { extractText } from '../office/documents'
+import type { SearchProviderId } from '../../../shared/ipc'
 
 export interface SearchConfig {
   provider: SearchProviderId

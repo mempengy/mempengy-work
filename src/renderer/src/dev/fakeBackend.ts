@@ -208,7 +208,7 @@ export async function fake(ch: Channel, args: unknown[]): Promise<any> {
     case 'files:read': {
       const path = args[0] as string
       if (/\.pptx$/.test(path)) {
-        const { buildDeck } = await import('../../../main/agent/pptx')
+        const { buildDeck } = await import('../../../main/agent/office/pptx')
         const slides: any[] = [
           { layout: 'title', title: 'Q3 Business Review', subtitle: 'Growth, risks and the plan for Q4' },
           { layout: 'bullets', title: 'Revenue grew 18% on strong renewals', subtitle: 'Q3 compared with Q2', bullets: ['Renewals up 22%, led by enterprise accounts', '  Three accounts expanded seats by more than 40%', 'New logo sales were flat against plan', 'Churn fell to 2.1%, the lowest in two years'] },
@@ -222,7 +222,7 @@ export async function fake(ch: Channel, args: unknown[]): Promise<any> {
         const bytes = new Uint8Array((await buildDeck({ theme: 'clean', slides }, 'arraybuffer')) as unknown as ArrayBuffer)
         return { name: path, size: bytes.length, mtime: 1, bytes }
       }
-      const { writeDocx } = await import('../../../main/agent/documents')
+      const { writeDocx } = await import('../../../main/agent/office/documents')
       const bytes = (await writeDocx('# Quarterly summary\n\nRevenue grew **18%** on strong renewals.\n\n## Highlights\n\n- Renewals up 22%\n- Churn at 2.1%\n\n| Region | Revenue |\n| --- | --- |\n| EMEA | $4.2M |\n| APAC | $3.1M |', 'uint8array')) as unknown as Uint8Array
       return { name: path, size: bytes.length, mtime: 1, bytes }
     }

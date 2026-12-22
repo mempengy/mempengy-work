@@ -7,9 +7,9 @@ import { DatabaseSync } from 'node:sqlite'
 import JSZip from 'jszip'
 import { migrateDatabase } from '../../src/main/migrations'
 import { ArtifactStore } from '../../src/main/artifacts'
-import { officeTools } from '../../src/main/agent/office-tools'
-import { buildDeck, numberFormat } from '../../src/main/agent/pptx'
-import { blankOffice, stripAnchors, textOf } from '../../src/main/agent/office'
+import { officeTools } from '../../src/main/agent/tools/office-tools'
+import { buildDeck, numberFormat } from '../../src/main/agent/office/pptx'
+import { blankOffice, stripAnchors, textOf } from '../../src/main/agent/office/office'
 
 function setup(workspace = '') {
   const db = new DatabaseSync(':memory:')

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { lintDeck } from '../../src/main/agent/deck-lint'
+import { lintDeck } from '../../src/main/agent/office/deck-lint'
 
 test('lintDeck flags crowded, long and repeated slides', () => {
   const w = lintDeck([

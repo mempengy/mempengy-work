@@ -209,7 +209,7 @@ No models exist until a provider is connected, and the user never curates the li
 - Not done: deleting a thread does not delete its attachment files.
 
 ## Asking the user
-- `ask_user` tool (`src/main/agent/ask-tools.ts`): 1–4 questions, each with a short header, 2–4 options (label + description), `multiSelect`. It calls LangGraph `interrupt()`, so the run pauses at the question and the same call returns the answers when the run resumes (`agent:answer`, `AgentService.answer`). Works with permission modes (it is not an approval) and survives an app restart (the interrupt lives in the checkpoint).
+- `ask_user` tool (`src/main/agent/tools/ask-tools.ts`): 1–4 questions, each with a short header, 2–4 options (label + description), `multiSelect`. It calls LangGraph `interrupt()`, so the run pauses at the question and the same call returns the answers when the run resumes (`agent:answer`, `AgentService.answer`). Works with permission modes (it is not an approval) and survives an app restart (the interrupt lives in the checkpoint).
 - Events `ask` and `answered` are persisted. The reducer shows an `ask` block instead of a tool row; the composer is blocked and the chip reads "Waiting for you". Stop answers "skipped" first, then stops.
 - UI: a card with radio or checkbox options and an "Or write your own answer…" field per question; it collapses to "You answered / Audience: …" afterwards. Skip returns a note telling the agent to use its judgment.
 - System prompt asks for one call with all questions, only when a choice changes the work.

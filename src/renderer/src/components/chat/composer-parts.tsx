@@ -9,7 +9,7 @@ import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } fr
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover'
 import { Tip } from '../ui/tooltip'
 import { ModelSelect } from '../ModelSelect'
-import { UsageWindowRows, barTone, peakWindow, textTone } from '../UsageWindows'
+import { UsageWindowRows, barTone, peakWindow, textTone } from '../usage-windows'
 import { wants } from './tool-display'
 import { personaName } from '../../state'
 import { copy } from '../../../../themes/active'

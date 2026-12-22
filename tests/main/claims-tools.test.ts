@@ -5,7 +5,7 @@ import { migrateDatabase } from '../../src/main/migrations'
 import { ArtifactStore } from '../../src/main/artifacts'
 import { CommentStore } from '../../src/main/comments'
 import { ClaimStore } from '../../src/main/claims'
-import { artifactTools } from '../../src/main/agent/artifact-tools'
+import { artifactTools } from '../../src/main/agent/tools/artifact-tools'
 import type { Actor } from '../../src/shared/actor'
 
 const HTML = '<!doctype html><html><body><p>Hi</p></body></html>'

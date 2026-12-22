@@ -49,7 +49,7 @@ The frame reports its content height with `postMessage`. The app accepts only th
 
 | File | Change |
 |---|---|
-| `main/agent/show-tools.ts` (new) | The two tools |
+| `main/agent/tools/show-tools.ts` (new) | The two tools |
 | `main/shown.ts`, `shown-protocol.ts` (new) | Storage and CSP; protocol and request block |
 | `main/index.ts` | Register the scheme and tools |
 | `shared/policy.ts`, `events.ts`, `transcript.ts` | Policy entries, `show` event and block |

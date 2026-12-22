@@ -2,7 +2,7 @@ import { FormattingToolbar, useBlockNoteEditor, useSelectedBlocks, type Formatti
 import { Bold, Check, ChevronDown, Code, Italic, Link, Strikethrough, Unlink } from 'lucide-preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { cn } from '@/lib/utils'
-import type { Room } from './Comments'
+import type { Room } from './doc-comments'
 import { useDismiss } from './ui/use-dismiss'
 import { copy } from '../../../themes/active'
 

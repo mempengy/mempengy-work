@@ -1,4 +1,4 @@
-import { formatAnswers } from '../src/main/agent/ask-tools'
+import { formatAnswers } from '../src/main/agent/tools/ask-tools'
 import { applyEvent, emptyState, fromItems } from '../src/shared/transcript'
 let bad = 0
 const ok = (c: boolean, m: string) => (c ? console.log('ok  ', m) : (bad++, console.log('FAIL', m)))

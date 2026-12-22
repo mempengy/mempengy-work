@@ -22,7 +22,7 @@ import { Button } from '../ui/button'
 import { Input } from '../ui/input'
 import { Separator } from '../ui/separator'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs'
-import { UsageWindowRows } from '../UsageWindows'
+import { UsageWindowRows } from '../usage-windows'
 import { Card, ConfirmRemove, escapeOnly } from './shared'
 import { copy } from '../../../../themes/active'
 

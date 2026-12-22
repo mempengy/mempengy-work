@@ -2,7 +2,7 @@ import { tool } from 'langchain'
 import { interrupt } from '@langchain/langgraph'
 import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
-import type { AskAnswer, AskQuestion } from '../../shared/events'
+import type { AskAnswer, AskQuestion } from '../../../shared/events'
 
 const Question = z.object({
   question: z.string().min(1).describe('The full question, ending with a question mark.'),

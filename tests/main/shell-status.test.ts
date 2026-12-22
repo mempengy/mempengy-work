@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { CompositeBackend, FilesystemBackend } from 'deepagents'
 import { withPipefail } from '../../src/main/sandbox/pipefail'
-import { exitNote } from '../../src/main/agent/shell-tools'
+import { exitNote } from '../../src/main/agent/tools/shell-tools'
 import { ProjectBackend } from '../../src/main/agent/project-backend'
 
 const sh = (command: string) => spawnSync('/bin/sh', ['-c', command], { encoding: 'utf8' })

@@ -8,12 +8,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { AgentService } from '../src/main/agent/service'
 import { interruptFor } from '../src/main/agent/permissions'
-import { buildDeck } from '../src/main/agent/pptx'
-import { documentTools, inWorkspace } from '../src/main/agent/doc-tools'
-import { createOffice } from '../src/main/agent/office'
-import { extractText, writeDocx, writeXlsx } from '../src/main/agent/documents'
+import { buildDeck } from '../src/main/agent/office/pptx'
+import { documentTools, inWorkspace } from '../src/main/agent/tools/doc-tools'
+import { createOffice } from '../src/main/agent/office/office'
+import { extractText, writeDocx, writeXlsx } from '../src/main/agent/office/documents'
 import { MemoryStore, memoryTools } from '../src/main/memory'
-import { checkUrl, formatWebError, htmlToText, parseSearch, privateAddress, runSearch, webTools, type WebNet } from '../src/main/agent/web-tools'
+import { checkUrl, formatWebError, htmlToText, parseSearch, privateAddress, runSearch, webTools, type WebNet } from '../src/main/agent/tools/web-tools'
 
 let bad = 0
 const ok = (c: boolean, m: string) => (console.log((c ? 'ok   ' : 'FAIL ') + m), c || bad++)

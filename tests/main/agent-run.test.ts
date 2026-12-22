@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { AgentService } from '../../src/main/agent/service'
 import { allowChatNetwork } from '../../src/main/agent/shell-network-approval'
-import { askTools } from '../../src/main/agent/ask-tools'
+import { askTools } from '../../src/main/agent/tools/ask-tools'
 import type { AgentEvent, PermissionMode } from '../../src/shared/events'
 
 type Chunk = ConstructorParameters<typeof AIMessageChunk>[0]

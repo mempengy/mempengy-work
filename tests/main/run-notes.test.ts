@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { ToolMessage } from 'langchain'
 import { LOOKUP_BUDGET, REVIEW_FILES, REVIEW_LINES, runNotes } from '../../src/main/agent/run-notes'
-import { MAX_WAIT_SEC, jobTools, waitUntil } from '../../src/main/agent/job-tools'
+import { MAX_WAIT_SEC, jobTools, waitUntil } from '../../src/main/agent/tools/job-tools'
 
 const mk = () => {
   const mw: any = runNotes()

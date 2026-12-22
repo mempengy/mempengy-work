@@ -5,7 +5,7 @@ import { z } from 'zod'
 import type { AskAnswer } from '../../shared/events'
 import { PLAN_REFUSED_TOOLS, decide, type Context } from '../../shared/policy'
 import { readOnlyCommand } from './read-only-shell'
-import type { ToolConfig } from './tool-helpers'
+import type { ToolConfig } from './tools/tool-helpers'
 
 /** Tools that change something: files, commands, checks (which run project scripts) and Office files. Plan mode refuses them. */
 export const CHANGES_THINGS = new Set(PLAN_REFUSED_TOOLS)

@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { chmodSync, mkdtempSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { gitWriteTools } from '../../src/main/agent/git-tools'
+import { gitWriteTools } from '../../src/main/agent/tools/git-tools'
 import { interruptFor } from '../../src/main/agent/permissions'
 import { toolsForMode } from '../../src/main/agent/modes'
 

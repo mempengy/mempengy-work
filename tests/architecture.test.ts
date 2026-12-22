@@ -77,7 +77,7 @@ const OPEN_TO_CONTRIB = [
   'src/main/contrib-host/types',
   'src/main/agent/providers',
   'src/main/agent/profiles',
-  'src/main/agent/tool-helpers',
+  'src/main/agent/tools/tool-helpers',
   'src/main/json-file',
   'src/renderer/src/contrib-host/',
   'src/renderer/src/components/rightpane/tab-def',
@@ -98,4 +98,12 @@ test('every half of a feature is listed in its registry', () => {
       .map((side) => `contrib/${n}/${side}.ts is not listed in contrib/${side}.ts`)
   )
   assert.deepEqual(missing, [])
+})
+
+test('a capitalized file exports the component it is named after', () => {
+  const misnamed = [...files('src/renderer'), ...files('contrib')].filter((f) => {
+    const name = f.match(/([A-Z]\w*)\.tsx$/)?.[1]
+    return name && !new RegExp(`^export (default )?(function|const) ${name}\\b`, 'm').test(readFileSync(join(root, f), 'utf8'))
+  })
+  assert.deepEqual(misnamed, [])
 })

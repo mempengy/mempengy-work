@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { extractText, kindOf } from './agent/documents'
+import { extractText, kindOf } from './agent/office/documents'
 import { classify, MAX_PER_MESSAGE, type Attachment } from '../shared/attachments'
 import { errorMessage } from '../shared/errors'
 

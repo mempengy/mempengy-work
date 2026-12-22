@@ -1,7 +1,7 @@
 import { tool } from '@langchain/core/tools'
 import { z } from 'zod'
 import type { BrowserManager } from './manager'
-import { safe, threadOf } from '../agent/tool-helpers'
+import { safe, threadOf } from '../agent/tools/tool-helpers'
 
 const tabArg = z.string().optional().describe('Browser tab id from browser_list_tabs or browser_open_tab. Omit to use the tab you used last (one is created if there is none).')
 

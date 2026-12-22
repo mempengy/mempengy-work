@@ -27,8 +27,8 @@ A second mode beside Work. It is an app-wide switch (Work or Code, like Claude D
 |---|---|
 | Agent loop, todos, subagents, summarization | `deepagents`, `src/main/agent/agent-factory.ts` |
 | File tools confined to the workspace; `/.git/**` writes denied | `FilesystemBackend` (virtual mode) |
-| Sandboxed shell, network and unsandboxed escalation | `agent/shell-tools.ts`, `sandbox/` |
-| Long-running processes | `jobs.ts`, `agent/job-tools.ts` |
+| Sandboxed shell, network and unsandboxed escalation | `agent/tools/shell-tools.ts`, `sandbox/` |
+| Long-running processes | `jobs.ts`, `agent/tools/job-tools.ts` |
 | Per-turn diffs and rewind without a `.git` | `snapshots.ts`, `TurnDiffTab` |
 | Approval modes | `agent/permissions.ts` |
 | Projects with a linked folder, instructions, MCP, skills, browser | `projects.ts` and others |
