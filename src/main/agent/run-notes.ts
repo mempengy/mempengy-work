@@ -100,6 +100,9 @@ function trackProgress(state: ChatState, name: string, args: CallArgs, failed: b
   }
 }
 
+const isLookup = (name: string, runsVerification: boolean): boolean =>
+  LOOKUPS.has(name) || (effectOf(name) === 'read' && limitsOf(name).repeat === 'guard') || (name === 'bash' && !runsVerification);
+
 /** The notes this call has earned, counted so each is given only a few times. */
 function dueNotes(state: ChatState, name: string, args: CallArgs, call: { failed: boolean; output: string }): string[] {
   const notes: string[] = [];
@@ -108,7 +111,7 @@ function dueNotes(state: ChatState, name: string, args: CallArgs, call: { failed
     notes.push(UNSANDBOXED_NOTE);
   }
 
-  if (LOOKUPS.has(name) || (effectOf(name) === 'read' && limitsOf(name).repeat === 'guard') || (name === 'bash' && !runsVerification)) {
+  if (isLookup(name, runsVerification)) {
     state.lookups++;
     if (state.lookups >= LOOKUP_BUDGET * (state.budgetNotes + 1) && state.budgetNotes < BUDGET_NOTES_MAX) {
       state.budgetNotes++;
