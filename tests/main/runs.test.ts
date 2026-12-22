@@ -403,3 +403,17 @@ test('finished jobs count as told only when the message goes out', async () => {
   assert.equal(waiting.length, 0)
   assert.match(calls[0], /^send:two\n\n\[Mempengy\] Background jobs finished .*j1 "dev" exited/)
 })
+
+test('every tool that edits a file has it remembered as it was', async () => {
+  const { runs, id, snapshots } = setup((_n, emit) => {
+    emit({ type: 'run_start', threadId: 't' })
+    emit({ type: 'tool_start', ns: [], call: { id: '1', name: 'write_file', args: { file_path: '/a.txt' } } })
+    emit({ type: 'tool_start', ns: [], call: { id: '2', name: 'edit_file', args: { file_path: '/b.txt' } } })
+    emit({ type: 'tool_start', ns: [], call: { id: '3', name: 'multi_edit', args: { path: 'c.txt', edits: [] } } })
+    emit({ type: 'tool_start', ns: [], call: { id: '4', name: 'read_file', args: { file_path: '/d.txt' } } })
+    emit({ type: 'run_end', threadId: 't', reason: 'done' })
+  })
+  runs.start(id, 'go', [])
+  await tick()
+  assert.deepEqual(snapshots, ['/a.txt', '/b.txt', 'c.txt'])
+})

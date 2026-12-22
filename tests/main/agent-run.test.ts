@@ -5,12 +5,13 @@ import { BaseChatModel } from '@langchain/core/language_models/chat_models'
 import { AIMessageChunk } from '@langchain/core/messages'
 import { ChatGenerationChunk } from '@langchain/core/outputs'
 import { tool } from 'langchain'
-import { mkdtempSync, existsSync, readFileSync } from 'node:fs'
+import { mkdtempSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { AgentService } from '../../src/main/agent/service'
 import { allowChatNetwork } from '../../src/main/agent/shell-network-approval'
+import { editTools } from '../../src/main/agent/tools/edit-tools'
 import { askTools } from '../../src/main/agent/tools/ask-tools'
 import type { AgentEvent, PermissionMode } from '../../src/shared/events'
 
@@ -322,4 +323,15 @@ test('a tool switched on between two messages is there for the second', async ()
   on.push(later as never)
   await h.svc.send(h.opts, 'second', h.emit)
   assert.equal((h.events.find((e) => e.type === 'tool_end') as any)?.output, 'late')
+})
+
+test('multi_edit is announced before it changes the file, so the file can be remembered as it was', async () => {
+  const h = harness(new Scripted([[call('m1', 'multi_edit', { path: 'a.txt', edits: [{ old_string: 'before', new_string: 'after' }] })], [text('ok')]]), editTools())
+  writeFileSync(join(h.workspace, 'a.txt'), 'before')
+  let seen = ''
+  await h.svc.send({ ...h.opts, mode: 'code' }, 'go', (e) => {
+    if (e.type === 'tool_start') seen = readFileSync(join(h.workspace, 'a.txt'), 'utf8')
+  })
+  assert.equal(seen, 'before')
+  assert.equal(readFileSync(join(h.workspace, 'a.txt'), 'utf8'), 'after')
 })
