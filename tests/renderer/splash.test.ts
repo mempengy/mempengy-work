@@ -13,7 +13,7 @@ test('the splash draws the same penguin as the logo', () => {
 })
 
 test('the splash wears the colours of the theme', () => {
-  const css = read('src/index.css')
+  const css = read('../themes/pengy-default/tokens.css')
   const html = read('index.html')
   const numbers = (s: string) => s.replace(/\d+\.\d+/g, (n) => String(Number(n)))
   for (const block of [css.slice(css.indexOf(':root {')), css.slice(css.indexOf('\n.dark {'))]) {

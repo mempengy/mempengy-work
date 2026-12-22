@@ -1,101 +1,19 @@
-@import '@fontsource-variable/fraunces/standard.css';
-@import '@fontsource-variable/google-sans-flex';
+@import '../../themes/active.css';
 @import 'tailwindcss';
 
 @source "../../../node_modules/@blocknote/shadcn";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-:root {
-  /* Surfaces (Warm, airy, low-contrast against white) */
-  --background: oklch(0.985 0.004 78);
-  --card: oklch(1 0 0);
-  --popover: oklch(1 0 0);
-  --sidebar: oklch(0.968 0.005 78);
-  --muted: oklch(0.96 0.005 78);
-  --secondary: oklch(0.95 0.006 78);
-
-  /* Text (Warm charcoal) */
-  --foreground: oklch(0.22 0.01 75);
-  --card-foreground: oklch(0.22 0.01 75);
-  --popover-foreground: oklch(0.22 0.01 75);
-  --secondary-foreground: oklch(0.24 0.01 75);
-  --muted-foreground: oklch(0.5 0.012 75);
-
-  /* Borders & Inputs */
-  --border: oklch(0.92 0.006 78);
-  --input: oklch(0.91 0.006 78);
-
-  /* Brand & Accent (Mempengy warm orange) */
-  --primary: oklch(0.60 0.165 44);
-  --primary-foreground: oklch(0.99 0.002 78);
-  --ring: oklch(0.22 0.01 75 / 0.16);
-
-  --accent: oklch(0.945 0.005 78);
-  --accent-foreground: oklch(0.2 0.01 75);
-
-  /* Semantics */
-  --success: oklch(0.58 0.14 152);
-  --warning: oklch(0.73 0.105 75);
-
-  /* Chart series, in this order: chosen to stay apart for colour-blind readers. */
-  --series-1: #257de0;
-  --series-2: #f47230;
-  --series-3: #00b894;
-  --danger: oklch(0.58 0.19 25);
-  --destructive: oklch(0.58 0.19 25);
-
-  /* Layout & Motion */
-  --radius: 0.75rem;
-  --shadow-card: 0 1px 2px oklch(0.2 0.01 75 / 0.04);
-  --shadow-composer: 0 2px 10px -2px oklch(0.2 0.01 75 / 0.06), 0 1px 2px oklch(0.2 0.01 75 / 0.04);
-  --shadow-composer-focus: 0 6px 20px -6px oklch(0.2 0.01 75 / 0.11), 0 2px 4px -1px oklch(0.2 0.01 75 / 0.05);
-  --shadow-popover: 0 12px 32px -8px oklch(0.2 0.01 75 / 0.14), 0 4px 10px -2px oklch(0.2 0.01 75 / 0.06);
-  --ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-.dark {
-  --background: oklch(0.175 0.006 60);
-  --foreground: oklch(0.95 0.004 70);
-  --card: oklch(0.205 0.007 60);
-  --muted: oklch(0.24 0.008 60);
-  --muted-foreground: oklch(0.72 0.01 65);
-  --border: oklch(1 0 0 / 0.09);
-  --sidebar: oklch(0.15 0.005 60);
-  --primary: oklch(0.74 0.155 52);
-  --primary-foreground: oklch(0.16 0.01 50);
-  --accent: oklch(0.265 0.012 60);
-  --success: oklch(0.72 0.15 150);
-  --warning: oklch(0.8 0.14 80);
-  --series-1: #338ced;
-  --series-2: #e76624;
-  --series-3: #00a888;
-  --danger: oklch(0.7 0.17 25);
-  --ring: oklch(1 0 0 / 0.18);
-  --popover: oklch(0.225 0.007 60);
-  --popover-foreground: oklch(0.95 0.004 70);
-  --secondary: oklch(0.265 0.008 60);
-  --secondary-foreground: oklch(0.95 0.004 70);
-  --accent-foreground: oklch(0.95 0.004 70);
-  --card-foreground: oklch(0.95 0.004 70);
-  --input: oklch(1 0 0 / 0.1);
-  --destructive: oklch(0.7 0.17 25);
-  --shadow-card: 0 1px 2px oklch(0 0 0 / 0.25), inset 0 1px 0 oklch(1 0 0 / 0.04);
-  --shadow-composer: 0 4px 16px -4px oklch(0 0 0 / 0.35), inset 0 1px 0 oklch(1 0 0 / 0.05);
-  --shadow-composer-focus: 0 8px 24px -6px oklch(0 0 0 / 0.48), inset 0 1px 0 oklch(1 0 0 / 0.07);
-  --shadow-popover: 0 16px 36px -8px oklch(0 0 0 / 0.5), 0 4px 12px -2px oklch(0 0 0 / 0.3), inset 0 1px 0 oklch(1 0 0 / 0.06);
-}
-
 @theme {
-  --font-brand: 'Fraunces Variable', 'Fraunces', Georgia, serif;
-  --font-serif: 'Fraunces Variable', 'Fraunces', Georgia, serif;
-  --font-sans: 'Google Sans Flex Variable', 'Google Sans', system-ui, -apple-system, sans-serif;
+  --font-brand: var(--theme-font-brand);
+  --font-serif: var(--theme-font-serif);
+  --font-sans: var(--theme-font-sans);
   --font-heading: var(--font-sans);
   --text-xs: 0.75rem;
   --text-sm: 0.875rem;
   --text-base: 1rem;
-  --font-mono: 'SF Mono', ui-monospace, Menlo, monospace;
+  --font-mono: var(--theme-font-mono);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -400,21 +318,14 @@ button:focus, button:focus-visible, [role='button']:focus, [role='button']:focus
 
 h1, h2, h3 { font-family: var(--font-heading); letter-spacing: -0.025em; }
 
-/* Syntax colours for highlighted code (highlight.js token classes). */
-.hljs-comment, .hljs-quote { color: #6a737d; font-style: italic; }
-.hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-doctag, .hljs-meta .hljs-keyword { color: #d73a49; }
-.hljs-string, .hljs-regexp, .hljs-addition, .hljs-meta .hljs-string { color: #032f62; }
-.hljs-number, .hljs-symbol, .hljs-bullet, .hljs-attr, .hljs-variable, .hljs-template-variable { color: #005cc5; }
-.hljs-title, .hljs-section, .hljs-selector-id, .hljs-selector-class { color: #6f42c1; }
-.hljs-built_in, .hljs-type, .hljs-class .hljs-title, .hljs-name, .hljs-tag { color: #22863a; }
-.hljs-attribute, .hljs-params, .hljs-meta { color: #e36209; }
-.dark .hljs-comment, .dark .hljs-quote { color: #8b949e; }
-.dark .hljs-keyword, .dark .hljs-selector-tag, .dark .hljs-literal, .dark .hljs-doctag, .dark .hljs-meta .hljs-keyword { color: #ff7b72; }
-.dark .hljs-string, .dark .hljs-regexp, .dark .hljs-addition, .dark .hljs-meta .hljs-string { color: #a5d6ff; }
-.dark .hljs-number, .dark .hljs-symbol, .dark .hljs-bullet, .dark .hljs-attr, .dark .hljs-variable, .dark .hljs-template-variable { color: #79c0ff; }
-.dark .hljs-title, .dark .hljs-section, .dark .hljs-selector-id, .dark .hljs-selector-class { color: #d2a8ff; }
-.dark .hljs-built_in, .dark .hljs-type, .dark .hljs-class .hljs-title, .dark .hljs-name, .dark .hljs-tag { color: #7ee787; }
-.dark .hljs-attribute, .dark .hljs-params, .dark .hljs-meta { color: #ffa657; }
+/* Highlighted code (highlight.js token classes). The colours are the theme's. */
+.hljs-comment, .hljs-quote { color: var(--syntax-comment); font-style: italic; }
+.hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-doctag, .hljs-meta .hljs-keyword { color: var(--syntax-keyword); }
+.hljs-string, .hljs-regexp, .hljs-addition, .hljs-meta .hljs-string { color: var(--syntax-string); }
+.hljs-number, .hljs-symbol, .hljs-bullet, .hljs-attr, .hljs-variable, .hljs-template-variable { color: var(--syntax-number); }
+.hljs-title, .hljs-section, .hljs-selector-id, .hljs-selector-class { color: var(--syntax-title); }
+.hljs-built_in, .hljs-type, .hljs-class .hljs-title, .hljs-name, .hljs-tag { color: var(--syntax-type); }
+.hljs-attribute, .hljs-params, .hljs-meta { color: var(--syntax-attribute); }
 
 /* Better Office editors draw an accent focus outline as an inline style; drop it everywhere inside them. */
 [data-testid^='xlsx-'] :focus, [data-testid^='xlsx-'] :focus-visible, [data-testid^='xlsx-']:focus, [data-testid^='xlsx-']:focus-visible,

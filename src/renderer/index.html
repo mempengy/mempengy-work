@@ -9,7 +9,7 @@
     />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>Mempengy Work</title>
-    <!-- The splash is written out here so it paints before any script or stylesheet of the app has loaded. `src/splash.ts` takes it away. Line work: PENGY_PATHS in MempengyMark.tsx; colours: --background, --foreground, --primary and --muted-foreground in index.css. -->
+    <!-- The splash is written out here so it paints before any script or stylesheet of the app has loaded. `src/splash.ts` takes it away. Line work: PENGY_PATHS in MempengyMark.tsx; colours: --background, --foreground, --primary and --muted-foreground in the theme's tokens.css. -->
     <style>
       #splash { --beak: oklch(0.6 0.165 44); --snow: oklch(0.5 0.012 75); position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: oklch(0.985 0.004 78); color: oklch(0.22 0.01 75); transition: opacity 0.25s ease-in-out; user-select: none; -webkit-app-region: drag; }
       @media (prefers-color-scheme: dark) { #splash { --beak: oklch(0.74 0.155 52); --snow: oklch(0.72 0.01 65); background: oklch(0.175 0.006 60); color: oklch(0.95 0.004 70); } }
