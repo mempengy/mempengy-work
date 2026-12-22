@@ -59,7 +59,7 @@ import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } fr
 import { ProjectDialog, WorkspaceDialog } from './ProjectDialog'
 import { ExportDialog, exportTarget } from './ExportDialog'
 import { Mark, Peek } from '../../../themes/active-visuals'
-import { theme } from '../../../themes/active'
+import { copy, theme } from '../../../themes/active'
 
 function TaskRow({ t, projects, workspaces, wsIds, depth = 0, parentTitle }: { t: ThreadRow; projects: ProjectInfo[]; workspaces: WorkspaceInfo[]; wsIds: Set<string>; depth?: number; parentTitle?: string }) {
   const active = t.id === activeId.value && appPage.value === 'chat'
@@ -98,7 +98,7 @@ function TaskRow({ t, projects, workspaces, wsIds, depth = 0, parentTitle }: { t
           class="h-7 px-2 text-[13px]"
           defaultValue={t.title}
           maxLength={120}
-          aria-label="Chat title"
+          aria-label={copy.sidebar.row.titleLabel}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               e.preventDefault()
@@ -127,7 +127,7 @@ function TaskRow({ t, projects, workspaces, wsIds, depth = 0, parentTitle }: { t
       )}
     >
       {t.parentId && (
-        <span class="grid size-[13px] shrink-0 place-items-center text-muted-foreground/70" title={parentTitle ? `Forked from ${parentTitle}` : 'Forked chat'}>
+        <span class="grid size-[13px] shrink-0 place-items-center text-muted-foreground/70" title={parentTitle ? copy.sidebar.row.forkedFromTitle(parentTitle) : copy.sidebar.row.forkedTitle}>
           <GitFork size={11} />
         </span>
       )}
@@ -135,21 +135,21 @@ function TaskRow({ t, projects, workspaces, wsIds, depth = 0, parentTitle }: { t
         <span class="block truncate text-[13px]">{t.title}</span>
         {t.parentId && depth === 0 && (
           <span class="block truncate text-[11px] text-muted-foreground/70">
-            {parentTitle ? `Forked from ${parentTitle}` : 'Forked chat'}
+            {parentTitle ? copy.sidebar.row.forkedFrom(parentTitle) : copy.sidebar.row.forked}
           </span>
         )}
       </span>
       <div class="relative ml-auto h-5 w-10 shrink-0">
         {st === 'running' ? (
-          <span class="absolute inset-0 grid place-items-center opacity-70 transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 group-has-[[data-state=open]]:opacity-0" title="Working" aria-label="Working">
+          <span class="absolute inset-0 grid place-items-center opacity-70 transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 group-has-[[data-state=open]]:opacity-0" title={copy.sidebar.row.working} aria-label={copy.sidebar.row.working}>
             <Loader2 size={13} class="animate-spin text-primary" />
           </span>
         ) : st === 'approval' ? (
-          <span class="absolute inset-0 grid place-items-center opacity-70 transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 group-has-[[data-state=open]]:opacity-0" title="Waiting for you" aria-label="Waiting for you">
+          <span class="absolute inset-0 grid place-items-center opacity-70 transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 group-has-[[data-state=open]]:opacity-0" title={copy.sidebar.row.waiting} aria-label={copy.sidebar.row.waiting}>
             <span class="size-2 animate-pulse rounded-full bg-warning" />
           </span>
         ) : runningJobs(t.id) > 0 ? (
-          <span class="absolute inset-0 grid place-items-center opacity-70 transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 group-has-[[data-state=open]]:opacity-0" title="Background task running" aria-label="Background task running">
+          <span class="absolute inset-0 grid place-items-center opacity-70 transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 group-has-[[data-state=open]]:opacity-0" title={copy.sidebar.row.backgroundTask} aria-label={copy.sidebar.row.backgroundTask}>
             <span class="size-2 animate-pulse rounded-full bg-primary/60" />
           </span>
         ) : (
@@ -158,12 +158,12 @@ function TaskRow({ t, projects, workspaces, wsIds, depth = 0, parentTitle }: { t
         <div class="invisible absolute inset-y-0 right-0 flex items-center gap-0.5 opacity-0 transition-opacity group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100 has-[[data-state=open]]:visible has-[[data-state=open]]:opacity-100" onClick={(e) => e.stopPropagation()}>
           <Menu>
             <MenuTrigger asChild>
-              <Button variant="ghost" size="icon-xs" aria-label="Chat actions">
+              <Button variant="ghost" size="icon-xs" aria-label={copy.sidebar.row.actions}>
                 <MoreHorizontal size={12} />
               </Button>
             </MenuTrigger>
             <MenuContent class="w-48">
-              <MenuLabel>Move to project</MenuLabel>
+              <MenuLabel>{copy.sidebar.row.moveToProject}</MenuLabel>
               {projects.map((p) => (
                 <MenuItem key={p.id} disabled={t.projectId === p.id} onSelect={() => void moveThread(t.id, p.id)}>
                   <Folder size={12} class="text-muted-foreground" />
@@ -172,13 +172,13 @@ function TaskRow({ t, projects, workspaces, wsIds, depth = 0, parentTitle }: { t
                 </MenuItem>
               ))}
               <MenuItem disabled={t.projectId === null} onSelect={() => void moveThread(t.id, null)}>
-                <span class="flex-1 truncate">No project</span>
+                <span class="flex-1 truncate">{copy.sidebar.row.noProject}</span>
                 {t.projectId === null && <Check size={12} class="text-primary" />}
               </MenuItem>
               {workspaces.length > 1 && (
                 <>
                   <MenuSeparator />
-                  <MenuLabel>Move to workspace</MenuLabel>
+                  <MenuLabel>{copy.sidebar.row.moveToWorkspace}</MenuLabel>
                   {workspaces.map((w) => (
                     <MenuItem key={w.id} disabled={effWsId === w.id} onSelect={() => void moveThreadWorkspace(t.id, w.id)}>
                       <Layers size={12} class="text-muted-foreground" />
@@ -190,17 +190,13 @@ function TaskRow({ t, projects, workspaces, wsIds, depth = 0, parentTitle }: { t
               )}
               <MenuSeparator />
               <MenuItem onSelect={() => setRenaming(true)}>
-                <Pencil size={12} /> Rename chat
-              </MenuItem>
+                <Pencil size={12} />{copy.sidebar.row.rename}</MenuItem>
               <MenuItem onSelect={() => void forkThread(t.id)}>
-                <GitFork size={12} /> Fork chat
-              </MenuItem>
+                <GitFork size={12} />{copy.sidebar.row.fork}</MenuItem>
               <MenuItem onSelect={() => (exportTarget.value = t)}>
-                <Download size={12} /> Export chat…
-              </MenuItem>
+                <Download size={12} />{copy.sidebar.row.export}</MenuItem>
               <MenuItem class="text-danger data-[highlighted]:text-danger" onSelect={() => void removeThread(t.id)}>
-                <Trash2 size={12} /> Delete chat
-              </MenuItem>
+                <Trash2 size={12} />{copy.sidebar.row.delete}</MenuItem>
             </MenuContent>
           </Menu>
         </div>
@@ -310,9 +306,7 @@ function TaskTree({
               type="button"
               onClick={() => setVisibleLimit((v) => v + PROJECT_CHATS_BATCH_SIZE)}
               class="flex min-h-7 flex-1 items-center rounded-md px-2.5 py-1 text-left text-xs text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
-            >
-              Show {nextBatchCount} more
-            </button>
+            >{copy.sidebar.list.showMore(nextBatchCount)}</button>
           )}
           {isExpanded && (
             <button
@@ -322,9 +316,7 @@ function TaskTree({
                 'flex min-h-7 items-center rounded-md px-2.5 py-1 text-left text-xs text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground',
                 !hasMore && 'flex-1'
               )}
-            >
-              Show less
-            </button>
+            >{copy.sidebar.list.showLess}</button>
           )}
         </div>
       )}
@@ -386,7 +378,7 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
         <aside class="flex h-full min-w-0 flex-col" style={{ width: effSidebarW() }}>
           <div class={cn('h-12 shrink-0', open && 'drag')} />
           <div class="space-y-2 px-3">
-            <div role="tablist" aria-label="Mode" class="relative grid grid-cols-2 rounded-lg bg-muted p-1">
+            <div role="tablist" aria-label={copy.sidebar.nav.mode} class="relative grid grid-cols-2 rounded-lg bg-muted p-1">
               <div
                 aria-hidden
                 class={cn(
@@ -413,8 +405,7 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
               })}
             </div>
             <Button class="w-full justify-start" variant="outline" onClick={() => void newThread()}>
-              <Plus size={14} /> New chat
-              <kbd class="ml-auto rounded-sm border px-1 font-mono text-[11px] font-normal text-muted-foreground">⌘N</kbd>
+              <Plus size={14} />{copy.sidebar.nav.newChat}<kbd class="ml-auto rounded-sm border px-1 font-mono text-[11px] font-normal text-muted-foreground">{copy.sidebar.nav.newChatKeys}</kbd>
             </Button>
             <div class="space-y-1">
               <button
@@ -423,8 +414,8 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
                 onClick={() => (searchOpen.value = true)}
               >
                 <Search size={13} />
-                <span>Search</span>
-                <kbd class="ml-auto rounded-sm border px-1 font-mono text-[11px]">⌘K</kbd>
+                <span>{copy.sidebar.nav.search}</span>
+                <kbd class="ml-auto rounded-sm border px-1 font-mono text-[11px]">{copy.sidebar.nav.searchKeys}</kbd>
               </button>
               <button
                 class={cn('flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-[13px] transition-colors', appPage.value === 'plugins' ? 'bg-accent font-medium text-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground')}
@@ -432,7 +423,7 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
                 onClick={() => openPlugins()}
               >
                 <Puzzle size={13} />
-                <span>Plugins</span>
+                <span>{copy.sidebar.nav.plugins}</span>
               </button>
             </div>
           </div>
@@ -442,13 +433,13 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
               <button class="workspace-selector mx-3 mt-4 flex text-left">
                 <span class="workspace-selector-surface flex w-full items-center gap-2 rounded-md px-2 py-1.5">
                   <Layers size={14} class="shrink-0 text-primary" />
-                  <span class="flex-1 truncate font-medium">{activeWs?.name ?? 'Workspace'}</span>
+                  <span class="flex-1 truncate font-medium">{activeWs?.name ?? copy.sidebar.workspaces.one}</span>
                   <ChevronDown size={13} class="shrink-0 text-muted-foreground" />
                 </span>
               </button>
             </MenuTrigger>
             <MenuContent class="w-60">
-              <MenuLabel>Workspaces</MenuLabel>
+              <MenuLabel>{copy.sidebar.workspaces.title}</MenuLabel>
               {workspaces.map((w) => (
                 <MenuItem key={w.id} onSelect={() => setActiveWorkspace(w.id)}>
                   <Layers size={13} class="text-muted-foreground" />
@@ -458,12 +449,10 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
               ))}
               <MenuSeparator />
               <MenuItem onSelect={() => setWsDialog({ open: true, ws: null })}>
-                <Plus size={13} class="text-muted-foreground" /> New workspace…
-              </MenuItem>
+                <Plus size={13} class="text-muted-foreground" />{copy.sidebar.workspaces.create}</MenuItem>
               {activeWs && (
                 <MenuItem onSelect={() => setWsDialog({ open: true, ws: activeWs })}>
-                  <Pencil size={13} class="text-muted-foreground" /> Rename workspace…
-                </MenuItem>
+                  <Pencil size={13} class="text-muted-foreground" />{copy.sidebar.workspaces.rename}</MenuItem>
               )}
               {activeWs && (
                 <MenuItem
@@ -471,19 +460,18 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
                   class="text-danger data-[highlighted]:text-danger"
                   onSelect={() => void deleteWorkspace(activeWs.id)}
                 >
-                  <Trash2 size={13} /> Delete workspace
-                </MenuItem>
+                  <Trash2 size={13} />{copy.sidebar.workspaces.delete}</MenuItem>
               )}
             </MenuContent>
           </Menu>
 
           <div class="mt-3 flex items-center justify-between px-4">
-            <span class="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Projects</span>
+            <span class="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{copy.sidebar.projects.title}</span>
             {activeWs && (
-              <Tip label="New project">
+              <Tip label={copy.sidebar.projects.create}>
                 <Button variant="ghost" size="icon" class="-mr-1"
                   
-                  aria-label="New project"
+                  aria-label={copy.sidebar.projects.create}
                   onClick={() => setProjDialog({ open: true, proj: null })}
                 >
                   <FolderPlus size={13} />
@@ -514,10 +502,10 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
                       <span class="flex-1 truncate text-[13px] font-medium">{p.name}</span>
                     </button>
                     <div class="hidden items-center gap-0.5 group-hover:flex group-focus-within:flex has-[[data-state=open]]:flex">
-                      <Tip label="New chat in project">
+                      <Tip label={copy.sidebar.projects.newChat}>
                         <Button variant="ghost" size="icon-xs"
                           
-                          aria-label={`New chat in ${p.name}`}
+                          aria-label={copy.sidebar.projects.newChatIn(p.name)}
                           onClick={() => void newThread(p.id)}
                         >
                           <Plus size={12} />
@@ -527,25 +515,22 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
                         <MenuTrigger asChild>
                           <Button variant="ghost" size="icon-xs"
                             
-                            aria-label={`Project options for ${p.name}`}
+                            aria-label={copy.sidebar.projects.options(p.name)}
                           >
                             <MoreHorizontal size={12} />
                           </Button>
                         </MenuTrigger>
                         <MenuContent class="w-44">
                           <MenuItem onSelect={() => void newThread(p.id)}>
-                            <Plus size={12} /> New chat
-                          </MenuItem>
+                            <Plus size={12} />{copy.sidebar.projects.menuNewChat}</MenuItem>
                           <MenuItem onSelect={() => setProjDialog({ open: true, proj: p })}>
-                            <Settings size={12} /> Project settings…
-                          </MenuItem>
+                            <Settings size={12} />{copy.sidebar.projects.settings}</MenuItem>
                           <MenuSeparator />
                           <MenuItem
                             class="text-danger data-[highlighted]:text-danger"
                             onSelect={() => void deleteProject(p.id)}
                           >
-                            <Trash2 size={12} /> Delete project
-                          </MenuItem>
+                            <Trash2 size={12} />{copy.sidebar.projects.delete}</MenuItem>
                         </MenuContent>
                       </Menu>
                     </div>
@@ -554,7 +539,7 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
                     <div class="mt-0.5 space-y-0.5 pl-1">
                       <TaskTree list={pThreads} projects={wsProjects} workspaces={workspaces} wsIds={wsIds} allThreads={allThreads} />
                       {!pThreads.length && (
-                        <div class="px-2 py-1 text-xs text-muted-foreground/70">No chats yet</div>
+                        <div class="px-2 py-1 text-xs text-muted-foreground/70">{copy.sidebar.projects.empty}</div>
                       )}
                     </div>
                   )}
@@ -573,11 +558,11 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
                       size={12}
                       class={cn('shrink-0 transition-transform', !collapsed[noneKey] && 'rotate-90')}
                     />
-                    <span class="flex-1 truncate text-[12px] font-medium">No project</span>
+                    <span class="flex-1 truncate text-[12px] font-medium">{copy.sidebar.list.noProject}</span>
                   </button>
                   <Button variant="ghost" size="icon-xs" class="hidden group-hover:grid"
                     
-                    aria-label="New standalone chat"
+                    aria-label={copy.sidebar.list.newStandalone}
                     onClick={() => void newThread(null)}
                   >
                     <Plus size={12} />
@@ -587,7 +572,7 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
                   <div class="mt-0.5 space-y-0.5 pl-1">
                     <TaskTree list={standaloneTasks} projects={wsProjects} workspaces={workspaces} wsIds={wsIds} allThreads={allThreads} />
                     {!standaloneTasks.length && (
-                      <div class="px-2 py-1 text-xs text-muted-foreground/70">No chats yet</div>
+                      <div class="px-2 py-1 text-xs text-muted-foreground/70">{copy.sidebar.list.empty}</div>
                     )}
                   </div>
                 )}
@@ -603,12 +588,12 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
               </div>
               <span class="min-w-0 flex-1 truncate font-brand text-[15px] font-medium">{theme.brand.shortName}</span>
             </div>
-            <Tip label={dark ? 'Light mode' : 'Dark mode'}>
+            <Tip label={dark ? copy.sidebar.footer.light : copy.sidebar.footer.dark}>
               <Button variant="ghost" size="icon" onClick={onToggleTheme}>
                 {dark ? <Sun size={14} /> : <Moon size={14} />}
               </Button>
             </Tip>
-            <Tip label="Settings">
+            <Tip label={copy.sidebar.footer.settings}>
               <Button variant="ghost" size="icon" onClick={() => (settingsOpen.value = true)}>
                 <Settings size={14} />
               </Button>

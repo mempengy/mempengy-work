@@ -24,3 +24,6 @@ export interface Theme {
     signInText: string
   }
 }
+
+/** Every string a person reads, keyed by place and purpose. The `en` catalog of the default theme defines the shape. */
+export type Copy = typeof import('./pengy-default/copy/en').copy

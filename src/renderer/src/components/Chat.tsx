@@ -40,49 +40,28 @@ import { HuddleDialog } from '../huddle/components/HuddleDialog'
 import { applyItem } from '../../../shared/huddle/mentions'
 import { MentionMenu, useMentionList } from '../huddle/components/MentionMenu'
 import { personaName } from '../state'
-import { theme } from '../../../themes/active'
+import { copy, theme } from '../../../themes/active'
 
 interface Command {
-  group: 'Commands' | 'Skills'
+  group: string
   name: string
   hint: string
 }
 
 export const SUGGESTIONS: Record<ThreadMode, { icon: typeof Search; label: string; hint: string; text: string }[]> = {
   work: [
-    { icon: Search, label: 'Research a topic', hint: 'Gather sources into a crisp brief', text: 'Research the topic and write a short brief with sources: ' },
-    { icon: FileText, label: 'Write a document', hint: 'Draft, structure, or polish copy', text: 'Write a document about ' },
-    { icon: ListTodo, label: 'Summarize notes', hint: 'Turn raw notes into clear actions', text: 'Summarize these notes into key takeaways and next steps:\n\n' }
+    { icon: Search, label: copy.chat.suggestions.research.label, hint: copy.chat.suggestions.research.hint, text: copy.chat.suggestions.research.text },
+    { icon: FileText, label: copy.chat.suggestions.document.label, hint: copy.chat.suggestions.document.hint, text: copy.chat.suggestions.document.text },
+    { icon: ListTodo, label: copy.chat.suggestions.notes.label, hint: copy.chat.suggestions.notes.hint, text: copy.chat.suggestions.notes.text }
   ],
   code: [
-    { icon: Search, label: 'Explain this project', hint: 'Map the architecture and key files', text: 'Look through this project and explain how it is structured.' },
-    { icon: Terminal, label: 'Fix a bug', hint: 'Track down and patch an issue', text: 'Find and fix the bug: ' },
-    { icon: FileText, label: 'Write tests', hint: 'Add coverage for a module or fix', text: 'Write tests for ' }
+    { icon: Search, label: copy.chat.suggestions.explain.label, hint: copy.chat.suggestions.explain.hint, text: copy.chat.suggestions.explain.text },
+    { icon: Terminal, label: copy.chat.suggestions.fix.label, hint: copy.chat.suggestions.fix.hint, text: copy.chat.suggestions.fix.text },
+    { icon: FileText, label: copy.chat.suggestions.tests.label, hint: copy.chat.suggestions.tests.hint, text: copy.chat.suggestions.tests.text }
   ]
 }
 
-const GREETINGS: Record<ThreadMode, ((name?: string) => string)[]> = {
-  work: [
-    (n) => (n ? `Ready when you are, ${n}` : 'Ready when you are'),
-    (n) => (n ? `What’s on your mind, ${n}?` : 'What’s on your mind?'),
-    (n) => (n ? `Where should we start, ${n}?` : 'Where should we start?'),
-    (n) => (n ? `What are we tackling today, ${n}?` : 'What are we tackling today?'),
-    (n) => (n ? `Let’s make something good, ${n}` : 'Let’s make something good'),
-    (n) => (n ? `What shall we figure out, ${n}?` : 'What shall we figure out?'),
-    (n) => (n ? `Fresh canvas, ${n}` : 'Fresh canvas, fresh start'),
-    (n) => (n ? `Let’s break the ice, ${n}` : 'Let’s break the ice')
-  ],
-  code: [
-    (n) => (n ? `Ready when you are, ${n}` : 'Ready when you are'),
-    (n) => (n ? `Ready to dive in, ${n}?` : 'Ready to dive in?'),
-    (n) => (n ? `What are we shipping today, ${n}?` : 'What are we shipping today?'),
-    (n) => (n ? `Let’s build something, ${n}` : 'Let’s build something'),
-    (n) => (n ? `What’s next in the codebase, ${n}?` : 'What’s next in the codebase?'),
-    (n) => (n ? `Let’s untangle something, ${n}` : 'Let’s untangle something'),
-    (n) => (n ? `What are we building, ${n}?` : 'What needs fixing or building?'),
-    (n) => (n ? `Fresh ice, clean slate, ${n}` : 'Fresh ice, clean slate')
-  ]
-}
+const GREETINGS: Record<ThreadMode, ((name?: string) => string)[]> = copy.chat.greetings
 
 function pickGreeting(mode: ThreadMode, name?: string) {
   const pool = GREETINGS[mode]
@@ -91,8 +70,8 @@ function pickGreeting(mode: ThreadMode, name?: string) {
 }
 
 const COMMANDS: Command[] = [
-  { group: 'Commands', name: '/compact', hint: 'Summarize earlier messages now to free up space' },
-  { group: 'Commands', name: '/huddle', hint: 'Turn Huddle mode on or off: experts join and work on your request' }
+  { group: copy.chat.commands.group, name: '/compact', hint: copy.chat.commands.compact },
+  { group: copy.chat.commands.group, name: '/huddle', hint: copy.chat.commands.huddle }
 ]
 
 /** One entry per enabled skill name. The list puts the folder's first, then yours, then plugins', so the first of a name is the one the agent gets. */
@@ -100,7 +79,7 @@ function skillCommands(skills: SkillInfo[]): Command[] {
   const byName = new Map<string, Command>()
   for (const s of skills) {
     const name = `/${s.name}`
-    if (s.enabled && !byName.has(name) && !COMMANDS.some((c) => c.name === name)) byName.set(name, { group: 'Skills', name, hint: s.description })
+    if (s.enabled && !byName.has(name) && !COMMANDS.some((c) => c.name === name)) byName.set(name, { group: copy.chat.commands.skillsGroup, name, hint: s.description })
   }
   return [...byName.values()]
 }
@@ -125,7 +104,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
   const [hop, setHop] = useState(0)
   const curThread = threads.value.find((t) => t.id === id)
   const parentThread = curThread?.parentId ? threads.value.find((t) => t.id === curThread.parentId) : undefined
-  const title = curThread?.title ?? 'New chat'
+  const title = curThread?.title ?? copy.chat.header.newTitle
   // The title fades only when it changes within the same chat (a written title replaces the first one), not when switching chats.
   const lastTitle = useRef({ id, title })
   const titleChanged = lastTitle.current.id === id && lastTitle.current.title !== title
@@ -232,7 +211,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
   const needsFolder = appMode.value === 'code' && !activeProject()?.folderPath && !(id === null && draftFolderPath.value)
   const submit = () => {
     if (!draft.trim() && !pending.value.length) return
-    if (needsFolder) return void (notice.value = 'Choose a project folder first. A code chat works in a folder on your computer.')
+    if (needsFolder) return void (notice.value = copy.chat.errors.needFolder)
     const cmd = COMMANDS.find((c) => c.name === draft.trim())
     // Where Huddle cannot be used, "/huddle" is an ordinary message.
     if (cmd && (cmd.name !== '/huddle' || canHuddle)) return usable(cmd) ? runCommand(cmd) : undefined
@@ -249,7 +228,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
       if (id) void actOnMentions(id, text)
       // While the agent works, or waits on the user, the message joins the queue: the run picks it up after its next step.
       if (running || blocked) {
-        if (!queueMessage(text, atts)) return void (notice.value = 'The queue is full (10 messages).')
+        if (!queueMessage(text, atts)) return void (notice.value = copy.chat.errors.queueFull)
       } else void sendMessage(text, atts)
     }
     if (id && direct.length) sayToMembers(id, direct, text)
@@ -352,23 +331,23 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
         void addFiles([...e.dataTransfer.files])
       }}
     >
-      {over && <div class="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-2xl bg-card/90 text-[13px] font-medium text-primary">Drop it here to attach</div>}
+      {over && <div class="pointer-events-none absolute inset-0 z-10 grid place-items-center rounded-2xl bg-card/90 text-[13px] font-medium text-primary">{copy.chat.composer.dropFiles}</div>}
       {queue.items.length > 0 && (
         <div class="space-y-1 border-b px-3 py-2">
           <div class="flex items-center gap-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-            <span>{queue.paused ? `Queue paused · ${queue.items.length}` : `Queued · ${queue.items.length}`}</span>
+            <span>{queue.paused ? copy.chat.queue.paused(queue.items.length) : copy.chat.queue.queued(queue.items.length)}</span>
             <span class="ml-auto flex gap-1 normal-case tracking-normal">
-              {queue.paused && <button class="rounded-md px-1.5 py-0.5 text-primary hover:bg-primary/10" onClick={resumeQueue}>Resume</button>}
-              <button class="rounded-md px-1.5 py-0.5 hover:bg-accent" onClick={clearQueued}>Clear</button>
+              {queue.paused && <button class="rounded-md px-1.5 py-0.5 text-primary hover:bg-primary/10" onClick={resumeQueue}>{copy.chat.queue.resume}</button>}
+              <button class="rounded-md px-1.5 py-0.5 hover:bg-accent" onClick={clearQueued}>{copy.chat.queue.clear}</button>
             </span>
           </div>
           {queue.items.map((m, i) => (
             <div key={m.id} class="enter-soft flex items-center gap-2 rounded-md bg-muted/60 py-1 pl-2.5 pr-1 text-xs">
               <span class="w-3 shrink-0 text-muted-foreground">{i + 1}</span>
               <span class="min-w-0 flex-1 truncate">{m.text || m.attachments.map((a) => a.name).join(', ')}</span>
-              {m.attachments.length > 0 && m.text && <span class="shrink-0 text-muted-foreground">+{m.attachments.length} file{m.attachments.length > 1 ? 's' : ''}</span>}
-              <button class="shrink-0 rounded-md px-1.5 py-0.5 text-primary hover:bg-primary/10" title={running || blocked ? 'Stop the current work and send this' : 'Send this message'} onClick={() => (follow(), void sendNow(m.id))}>Send now</button>
-              <Button variant="ghost" size="icon-xs" class="text-foreground shrink-0" aria-label="Remove from queue" onClick={() => void unqueue(m.id)}>
+              {m.attachments.length > 0 && m.text && <span class="shrink-0 text-muted-foreground">{copy.chat.queue.files(m.attachments.length)}</span>}
+              <button class="shrink-0 rounded-md px-1.5 py-0.5 text-primary hover:bg-primary/10" title={running || blocked ? copy.chat.queue.sendNowTitle : copy.chat.queue.sendTitle} onClick={() => (follow(), void sendNow(m.id))}>{copy.chat.queue.sendNow}</button>
+              <Button variant="ghost" size="icon-xs" class="text-foreground shrink-0" aria-label={copy.chat.queue.remove} onClick={() => void unqueue(m.id)}>
                 <X size={12} />
               </Button>
             </div>
@@ -377,9 +356,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
       )}
       {focus.value && !huddleLive && curThread && (
         <div class="flex px-3 pt-3">
-          <span class="enter-soft inline-flex items-center gap-1 rounded-full bg-primary/10 py-0.5 pl-2.5 pr-1 text-xs text-primary">
-            Talking to {focus.value.name}
-            <Button variant="ghost" size="icon-xs" class="size-4 text-primary" aria-label={`Stop talking to ${focus.value.name}`} onClick={() => clearFocus(curThread.id)}>
+          <span class="enter-soft inline-flex items-center gap-1 rounded-full bg-primary/10 py-0.5 pl-2.5 pr-1 text-xs text-primary">{copy.chat.focus.talkingTo(focus.value.name)}<Button variant="ghost" size="icon-xs" class="size-4 text-primary" aria-label={copy.chat.focus.stop(focus.value.name)} onClick={() => clearFocus(curThread.id)}>
               <X size={10} />
             </Button>
           </span>
@@ -400,7 +377,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
                 {q.from && <div class="mb-0.5 text-[11px] font-medium uppercase tracking-wide opacity-70">{q.from}</div>}
                 <div class="line-clamp-2 whitespace-pre-wrap">{q.text}</div>
               </div>
-              <Button variant="ghost" size="icon-xs" class="text-foreground shrink-0" aria-label="Remove quote" onClick={() => removeQuote(i)}>
+              <Button variant="ghost" size="icon-xs" class="text-foreground shrink-0" aria-label={copy.chat.composer.removeQuote} onClick={() => removeQuote(i)}>
                 <X size={12} />
               </Button>
             </div>
@@ -443,7 +420,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
         ref={input}
         rows={1}
         value={draft}
-        placeholder={blocked ? (asking ? 'Waiting on your answer above. You can line up a message meanwhile.' : 'Waiting on your call above. You can line up a message meanwhile.') : running ? `${personaName()} is on it. Type to line up your next message.` : appMode.value === 'code' ? 'Ask about this codebase, or describe what to build…' : 'What shall we get done?'}
+        placeholder={blocked ? (asking ? copy.chat.composer.waitingAnswer : copy.chat.composer.waitingApproval) : running ? copy.chat.composer.busy(personaName()) : appMode.value === 'code' ? copy.chat.composer.placeholderCode : copy.chat.composer.placeholderWork}
         class="block max-h-48 w-full resize-none overflow-hidden bg-transparent px-4 pt-3.5 caret-primary outline-none placeholder:text-muted-foreground"
         onPaste={(e) => {
           const files = [...(e.clipboardData?.files ?? [])]
@@ -508,8 +485,8 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
           void addFiles([...(el.files ?? [])])
           el.value = ''
         }} />
-        <Tip label="Attach files or images">
-          <Button variant="ghost" size="icon" class="shrink-0" aria-label="Attach" onClick={() => picker.current?.click()}>
+        <Tip label={copy.chat.composer.attachTitle}>
+          <Button variant="ghost" size="icon" class="shrink-0" aria-label={copy.chat.composer.attach} onClick={() => picker.current?.click()}>
             <Paperclip size={14} />
           </Button>
         </Tip>
@@ -520,12 +497,12 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
         <div class="ml-auto flex shrink-0 items-center gap-1.5">
           <ProviderUsageMeter />
           {(running || blocked) && (draft.trim() || pending.value.length > 0) && (
-            <Button size="icon" class="size-8 rounded-full" onClick={submit} aria-label="Add to queue" title="Add to queue  Enter">
+            <Button size="icon" class="size-8 rounded-full" onClick={submit} aria-label={copy.chat.composer.queue} title={copy.chat.composer.queueTitle}>
               <ListPlus size={15} />
             </Button>
           )}
           {running || blocked ? (
-            <Button size="icon" variant="outline" class="pop size-8 rounded-full" onClick={() => void stopRun()} aria-label="Stop" title="Stop  Esc">
+            <Button size="icon" variant="outline" class="pop size-8 rounded-full" onClick={() => void stopRun()} aria-label={copy.chat.composer.stop} title={copy.chat.composer.stopTitle}>
               <Square size={11} fill="currentColor" />
             </Button>
           ) : (
@@ -534,8 +511,8 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
               class={cn('size-8 rounded-full transition-[background-color,color,transform] duration-200 ease-[var(--ease)]', (draft.trim() || pending.value.length) && !needsFolder ? 'scale-100' : 'scale-95')}
               disabled={(!draft.trim() && !pending.value.length) || needsFolder}
               onClick={submit}
-              aria-label="Send"
-              title={needsFolder ? 'Choose a project folder to start a code chat' : draft.trim() || pending.value.length ? undefined : 'Type a message to send'}
+              aria-label={copy.chat.composer.send}
+              title={needsFolder ? copy.chat.composer.needFolderTitle : draft.trim() || pending.value.length ? undefined : copy.chat.composer.emptyTitle}
             >
               <ArrowUp size={15} />
             </Button>
@@ -570,7 +547,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
               onInput={(e) => setTitleDraft((e.currentTarget as HTMLInputElement).value)}
               class="col-start-1 row-start-1 h-7 w-full min-w-0 bg-transparent px-1.5 text-[14px] leading-7 font-medium caret-primary outline-none"
               maxLength={120}
-              aria-label="Chat title"
+              aria-label={copy.chat.header.titleLabel}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   e.preventDefault()
@@ -595,8 +572,8 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
             {curThread && (
               <button
                 type="button"
-                title="Rename chat"
-                aria-label="Rename chat"
+                title={copy.chat.header.rename}
+                aria-label={copy.chat.header.rename}
                 onClick={() => (setTitleDraft(title), setRenamingTitle(true))}
                 class="no-drag -ml-1 grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground"
               >
@@ -609,20 +586,20 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
         {curThread?.mode === 'code' && curThread.id && <WorkersWaiting key={`w-${curThread.id}`} threadId={curThread.id} />}
         {curThread?.parentId && (
           parentThread ? (
-            <Tip label={`Open parent chat: ${parentThread.title}`}>
+            <Tip label={copy.chat.header.openParent(parentThread.title)}>
               <button
                 type="button"
                 onClick={() => void selectThread(parentThread.id)}
                 class="no-drag flex h-6 max-w-44 min-w-0 shrink items-center gap-1 rounded-full border border-border/60 bg-muted/80 px-2.5 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
               >
                 <GitFork size={10} class="shrink-0" />
-                <span class="truncate">from {parentThread.title}</span>
+                <span class="truncate">{copy.chat.header.from(parentThread.title)}</span>
               </button>
             </Tip>
           ) : (
             <Badge shape="pill" class="h-6 gap-1">
               <GitFork size={10} class="shrink-0" />
-              <span>Forked</span>
+              <span>{copy.chat.header.forked}</span>
             </Badge>
           )
         )}
@@ -630,7 +607,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
           <Badge
             key={chip}
             role={chip === 'approval' || chip === 'asking' ? 'button' : undefined}
-            title={chip === 'approval' || chip === 'asking' ? 'Jump to the request' : undefined}
+            title={chip === 'approval' || chip === 'asking' ? copy.chat.list.jumpToRequest : undefined}
             onClick={chip === 'approval' || chip === 'asking' ? () => follow() : undefined}
             variant={CHIP[chip][1]}
             shape="pill"
@@ -672,11 +649,11 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
               {welcomeLine}
             </h1>
             <p class="enter mt-1 text-center text-[14px] text-muted-foreground" style={{ '--d': '60ms' }}>
-              {appMode.value === 'code' ? 'What shall we build today?' : 'What shall we work on today?'}
+              {appMode.value === 'code' ? copy.chat.empty.askCode : copy.chat.empty.askWork}
             </p>
 
             <div class="enter mt-6 flex w-full items-center gap-2 px-1" style={{ '--d': '85ms' }}>
-              <span class="text-xs text-muted-foreground">{appMode.value === 'code' ? 'Working in' : 'Project'}</span>
+              <span class="text-xs text-muted-foreground">{appMode.value === 'code' ? copy.chat.empty.workingIn : copy.chat.empty.project}</span>
               {(() => {
                 const p = activeProject()
                 const pendingFolder = id === null ? draftFolderPath.value : null
@@ -689,7 +666,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
                     <MenuTrigger asChild>
                       <button class="flex items-center gap-1.5 rounded-full border bg-card px-3 py-1 text-xs text-foreground shadow-card transition-colors hover:bg-accent">
                         <Folder size={12} class={cn(p?.folderPath || pendingFolder ? 'text-primary' : 'text-muted-foreground')} />
-                        <span class="max-w-[220px] truncate font-medium">{p ? p.name : pendingFolder ? `${baseName(pendingFolder)} · new project` : appMode.value === 'code' ? 'Choose a project folder' : 'No project'}</span>
+                        <span class="max-w-[220px] truncate font-medium">{p ? p.name : pendingFolder ? copy.chat.empty.newProject(baseName(pendingFolder)) : appMode.value === 'code' ? copy.chat.empty.chooseFolder : copy.chat.empty.noProject}</span>
                         {p?.folderPath && (baseName(p.folderPath) !== p.name || p.extraFolders.length > 0) && (
                           <span class="text-muted-foreground">
                             ({baseName(p.folderPath)}
@@ -700,11 +677,11 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
                       </button>
                     </MenuTrigger>
                     <MenuContent align="start" class="w-60">
-                      <MenuLabel>Project</MenuLabel>
+                      <MenuLabel>{copy.chat.empty.project}</MenuLabel>
                       {pendingFolder && (
                         <MenuItem disabled>
                           <Folder size={13} class="text-primary" />
-                          <span class="flex-1 truncate">{baseName(pendingFolder)} · new project</span>
+                          <span class="flex-1 truncate">{copy.chat.empty.newProject(baseName(pendingFolder))}</span>
                           <Check size={13} class="text-primary" />
                         </MenuItem>
                       )}
@@ -719,11 +696,11 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
                       {appMode.value === 'code' ? (
                         <MenuItem onSelect={() => void addCodeProjectFromFolder()}>
                           <FolderPlus size={13} class="text-muted-foreground" />
-                          <span class="flex-1 truncate">Add project folder…</span>
+                          <span class="flex-1 truncate">{copy.chat.empty.addFolder}</span>
                         </MenuItem>
                       ) : (
                         <MenuItem onSelect={() => pickProject(null)}>
-                          <span class="flex-1 truncate">No project</span>
+                          <span class="flex-1 truncate">{copy.chat.empty.noProject}</span>
                           {!p && <Check size={13} class="text-primary" />}
                         </MenuItem>
                       )}
@@ -783,13 +760,11 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
               />
               {st.status === 'stopped' && (
                 <div class="flex items-center gap-2 text-xs text-muted-foreground">
-                  <Square size={10} fill="currentColor" /> Stopped. Send a message to continue.
-                </div>
+                  <Square size={10} fill="currentColor" />{copy.chat.status.stopped}</div>
               )}
-              {(thinking || (running && writing && !groupLive)) && !huddleLive && <ThinkingRow label={st.compacting ? 'Summarizing our conversation' : writing ?? 'Working on it'} startedAt={writing && !thinking ? undefined : thinkingStartedAt(st)} />}
+              {(thinking || (running && writing && !groupLive)) && !huddleLive && <ThinkingRow label={st.compacting ? copy.chat.status.summarizing : writing ?? copy.chat.status.working} startedAt={writing && !thinking ? undefined : thinkingStartedAt(st)} />}
               {blocked && pendingApproval(st) && (
-                <p class="flex items-center gap-1 text-muted-foreground">
-                  Waiting for your decision <Caret />
+                <p class="flex items-center gap-1 text-muted-foreground">{copy.chat.status.waiting}<Caret />
                 </p>
               )}
             </div>
@@ -807,7 +782,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
               <button
                 type="button"
                 tabIndex={!atBottom ? 0 : -1}
-                aria-label="Jump to latest message"
+                aria-label={copy.chat.list.jumpToLatest}
                 onClick={follow}
                 class={cn(
                   'grid size-8 place-items-center rounded-full border bg-card/90 text-muted-foreground shadow-popover backdrop-blur-md transition-colors hover:bg-accent hover:text-foreground',
