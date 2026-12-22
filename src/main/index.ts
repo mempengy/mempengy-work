@@ -34,9 +34,9 @@ const windowShown = (win: BrowserWindow | undefined) =>
       clearTimeout(timer)
       resolve()
     }
-    // Not `dom-ready`: that comes before `ready-to-show`, which would then wait behind the import and keep the window hidden.
-    // The window's own listener was added first, so it is showing by now; the extra turn lets that reach the screen.
-    win.once('ready-to-show', () => setImmediate(done))
+    // Not `dom-ready` or `ready-to-show`: macOS puts the window on screen a little after `show()` is called, and an import that
+    // starts before then keeps it hidden until the import is done.
+    win.once('show', () => setImmediate(done))
     win.webContents.once('did-fail-load', done)
     win.once('closed', done)
   })
