@@ -40,7 +40,7 @@ export class RunCoordinator extends RunTurns {
     }
 
     const itemId = sessions.user(threadId, text, { attachments: files, checkpointId });
-    this.turns.set(threadId, { first: itemId, last: itemId });
+    this.recorder.begin(threadId, itemId);
     const prep = { cancelled: false };
     this.preparing.set(threadId, prep);
     // Name the thread from its first user message right away, without waiting for the reply (once per thread per session).
@@ -75,9 +75,7 @@ export class RunCoordinator extends RunTurns {
         content = typeof content === 'string' ? `${content}\n\n${note}` : [...content, { type: 'text', text: note }];
       }
 
-      if (!this.isMember(threadId)) {
-        await this.recordStart(itemId, opts);
-      }
+      await this.recorder.recordStart(threadId, itemId, opts);
 
       if (prep.cancelled) {
         return;
@@ -269,19 +267,10 @@ export class RunCoordinator extends RunTurns {
       this.handed.add(i.id);
     }
 
-    const root = projects.rootOf(threadId);
-    const member = this.isMember(threadId);
-    const track = (folder: string) => (member ? Promise.resolve(null) : this.deps.snapshots.track(folder).catch(() => null));
-    const tree = await track(root);
-    const trees: Record<string, string> = {};
-    for (const dir of folders) {
-      const folderTree = await track(dir);
-      if (folderTree) {
-        trees[dir] = folderTree;
-      }
-    }
-
+    const captured = await this.recorder.capture(threadId, projects.rootOf(threadId), folders);
     const checkpointId = agent.latestCheckpointId(threadId);
+    const join = (text: string, files: Attachment[]) =>
+      this.recorder.joinMessage(threadId, sessions.user(threadId, text, { attachments: files, checkpointId }), captured);
     const fromUsers = await Promise.all(
       waiting.map(async (waitingRun) => {
         const files = attachments.resolve(waitingRun.attachments);
@@ -291,51 +280,14 @@ export class RunCoordinator extends RunTurns {
           record: () => {
             sessions.take(threadId, waitingRun.id);
             this.handed.delete(waitingRun.id);
-            const itemId = sessions.user(threadId, waitingRun.text, { attachments: files, checkpointId });
-            const turn = this.turns.get(threadId);
-            if (turn) {
-              this.endSegment(turn.last, tree, trees);
-            }
-
-            this.turns.set(threadId, { first: turn?.first ?? itemId, last: itemId });
-            if (tree || Object.keys(trees).length) {
-              this.deps.transcripts.setTurnTrees(itemId, {
-                start: tree,
-                root,
-                ...(Object.keys(trees).length
-                  ? { folders: Object.fromEntries(Object.entries(trees).map(([folder, start]) => [folder, { start, end: null }])) }
-                  : {})
-              });
-            }
+            join(waitingRun.text, files);
           }
         };
       })
     );
-    const fromInbox: Steer[] = inbox.map((text) => ({
-      content: text,
-      record: () => {
-        const itemId = sessions.user(threadId, text, { attachments: [], checkpointId });
-        const turn = this.turns.get(threadId);
-        if (turn) {
-          this.endSegment(turn.last, tree, trees);
-        }
-
-        this.turns.set(threadId, { first: turn?.first ?? itemId, last: itemId });
-      }
-    }));
+    const fromInbox: Steer[] = inbox.map((text) => ({ content: text, record: () => join(text, []) }));
 
     return [...fromUsers, ...fromInbox];
-  }
-
-  /** A message joined mid-turn: what came before it ends with the folders as they were then. */
-  private endSegment(itemId: number, end: string | null, trees: Record<string, string>) {
-    const before = this.deps.transcripts.turnOf(itemId);
-    if (!before) {
-      return;
-    }
-
-    const folders = Object.fromEntries(Object.entries(before.folders ?? {}).map(([dir, tree]) => [dir, { start: tree.start, end: trees[dir] ?? null }]));
-    this.deps.transcripts.setTurnTrees(itemId, { end, ...(Object.keys(folders).length ? { folders } : {}) });
   }
 
   private emitter(threadId: string) {
@@ -355,7 +307,8 @@ export class RunCoordinator extends RunTurns {
       }
 
       if (ev.type === 'run_end' || ev.type === 'error') {
-        void this.endTurn(threadId, ev).finally(() => this.drain(threadId));
+        // Before the next waiting message is sent, so the summary stays with its own turn.
+        void this.recorder.end(threadId, ev).finally(() => this.drain(threadId));
       }
     };
   }
