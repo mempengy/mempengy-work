@@ -188,7 +188,11 @@ export async function initState() {
   void refreshProviderUsage()
   await refreshWorkspaces()
   await refreshThreads()
-  const saved = store.get('pengy.activeThreadId')
+  // sessionStorage survives a renderer reload but not an app launch: only a reload restores the open chat,
+  // a fresh launch opens on the new-chat page.
+  const isReload = globalThis.sessionStorage?.getItem('pengy.booted') === '1'
+  globalThis.sessionStorage?.setItem('pengy.booted', '1')
+  const saved = isReload ? store.get('pengy.activeThreadId') : ''
   // The app closed in a chat of the other mode: reopen in that mode.
   const savedRow = saved ? rawThreads.find((t) => t.id === saved) : undefined
   if (savedRow && savedRow.mode !== appMode.value) setAppModeSilently(savedRow.mode)
