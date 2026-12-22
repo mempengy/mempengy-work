@@ -102,11 +102,11 @@ export function HuddleDialog({ open, threadId, start, onClose }: { open: boolean
   }
 
   return (
-    <Modal open={open} onOpenChange={(o) => !o && onClose()} title={current ? 'Add to huddle' : 'Start a huddle'} description={`Experts join this chat and work on its documents with ${personaName()}.`}>
+    <Modal open={open} onOpenChange={(o) => !o && onClose()} title={current ? 'Add to Huddle' : 'Start Huddle'} description={`Experts join this chat and work on its documents with ${personaName()}.`}>
       {!current && (
         <label class="mt-3 block text-sm">
           <span class="mb-1 block text-muted-foreground">Goal</span>
-          <Input value={goal} placeholder="What should the huddle settle or produce?" onInput={(e) => setGoal((e.currentTarget as HTMLInputElement).value)} />
+          <Input value={goal} placeholder="What should Huddle settle or produce?" onInput={(e) => setGoal((e.currentTarget as HTMLInputElement).value)} />
         </label>
       )}
       {!current && teams.length > 0 && (
@@ -138,7 +138,7 @@ export function HuddleDialog({ open, threadId, start, onClose }: { open: boolean
             >
               <MemberAvatar initials={h.initials} color={colorOf(h.color)} size={28} avatar={h.avatar} />
               <span class="min-w-0 flex-1">
-                <span class="block text-sm font-medium">{h.name}{already && <span class="ml-1 text-xs text-muted-foreground">(in the huddle)</span>}</span>
+                <span class="block text-sm font-medium">{h.name}{already && <span class="ml-1 text-xs text-muted-foreground">(in Huddle)</span>}</span>
                 <span class="block truncate text-xs text-muted-foreground">{h.short}</span>
               </span>
               <Checkbox checked={on} disabled tabIndex={-1} aria-hidden />
@@ -157,7 +157,7 @@ export function HuddleDialog({ open, threadId, start, onClose }: { open: boolean
           {total} member{total === 1 ? '' : 's'} · about {cost}× a normal reply · {settings.value?.huddleBudget === 0 ? 'no token limit' : `stops at ${budgetLabel(settings.value?.huddleBudget ?? DEFAULT_BUDGET_TOKENS)} tokens`}
         </span>
         <Button variant="ghost" onClick={onClose}>Cancel</Button>
-        <Button disabled={!canStart || busy} onClick={() => void submit()}>{current ? 'Add to huddle' : 'Start huddle'}</Button>
+        <Button disabled={!canStart || busy} onClick={() => void submit()}>{current ? 'Add to Huddle' : 'Start Huddle'}</Button>
       </div>
     </Modal>
   )

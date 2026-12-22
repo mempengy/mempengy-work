@@ -104,7 +104,7 @@ export class HuddleService {
   /** The member's own record, or an error the model can act on. */
   private requireMember(threadId: string): MemberRow {
     const m = this.member(threadId)
-    if (!m || m.status === 'removed') throw new Error('Only a member of a huddle can do this. This chat is not in one.')
+    if (!m || m.status === 'removed') throw new Error('Only a member of Huddle can do this. This chat has no Huddle session.')
     return m
   }
 
@@ -273,9 +273,9 @@ export class HuddleService {
 
   /** Starts a huddle in a chat with the given experts. Each joins with its own thread and a brief. */
   start(threadId: string, goal: string, hatIds: string[], title?: string, firstTake?: string[]): HuddleRow {
-    if (this.d.huddles.active(threadId)) throw new Error('This chat already has a huddle. Add experts to it with huddle_add.')
+    if (this.d.huddles.active(threadId)) throw new Error('This chat already has a Huddle session. Add experts to it with huddle_add.')
     if (!hatIds.length) throw new Error('Pick at least one expert.')
-    if (hatIds.length > MAX_MEMBERS) throw new Error(`A huddle has at most ${MAX_MEMBERS} members.`)
+    if (hatIds.length > MAX_MEMBERS) throw new Error(`A Huddle session has at most ${MAX_MEMBERS} members.`)
     for (const id of hatIds) this.hatById(id, threadId)
     // Who gives a first take: all of them unless the facilitator names some. The rest are on call, and someone must call them.
     const named = firstTake?.length ? firstTake.filter((id) => hatIds.includes(id)) : hatIds
@@ -296,8 +296,8 @@ export class HuddleService {
     if (!huddle) throw new Error('This chat has no huddle. Start one with huddle_start.')
     const hat = this.hatById(hatId, threadId)
     const current = this.d.huddles.members(huddle.id)
-    if (current.length >= MAX_MEMBERS) throw new Error(`A huddle has at most ${MAX_MEMBERS} members.`)
-    if (current.some((m) => m.hatId === hat.id)) throw new Error(`${hat.name} is already in this huddle.`)
+    if (current.length >= MAX_MEMBERS) throw new Error(`A Huddle session has at most ${MAX_MEMBERS} members.`)
+    if (current.some((m) => m.hatId === hat.id)) throw new Error(`${hat.name} is already in this Huddle session.`)
     const past = this.d.huddles.pastMember(threadId, hat.id)
     let memberThreadId: string
     if (past) {
@@ -391,7 +391,7 @@ export class HuddleService {
     const me = this.requireMember(threadId)
     const huddle = this.d.huddles.get(me.huddleId)!
     const root = this.d.huddles.message(rootId)
-    if (!root || root.huddleId !== huddle.id) throw new Error(`There is no thread ${rootId} in this huddle.`)
+    if (!root || root.huddleId !== huddle.id) throw new Error(`There is no thread ${rootId} in this Huddle session.`)
     if (this.d.huddles.threadLength(root.id) >= this.options.threadLimit) {
       throw new Error(`Thread ${root.id} has reached its limit. If you still disagree, say so in one huddle_post to the facilitator.`)
     }
@@ -455,7 +455,7 @@ export class HuddleService {
         // A member whose run ends while the huddle winds up is finished: it cannot go on, and what is waiting for it is dropped.
         this.d.huddles.takeInbox(threadId)
         this.d.claims?.releaseAll(memberActor(threadId))
-        if (unfinished) this.d.huddles.setMemberStatus(threadId, 'done', m.note || 'Stopped at the end of the huddle.')
+        if (unfinished) this.d.huddles.setMemberStatus(threadId, 'done', m.note || 'Stopped at the end of the Huddle session.')
         this.maybeAskSummary(m.huddleId)
       } else {
         if (!this.d.huddles.hasInbox(threadId)) this.d.claims?.releaseAll(memberActor(threadId))
@@ -502,7 +502,7 @@ export class HuddleService {
   private forceWrapUp(huddleId: string) {
     for (const m of this.d.huddles.members(huddleId)) {
       if (m.status === 'running' && this.d.runs.isBusy(m.threadId)) this.d.runs.stop(m.threadId)
-      if (m.status !== 'done' && m.status !== 'blocked' && m.status !== 'removed') this.d.huddles.setMemberStatus(m.threadId, 'blocked', 'Did not finish before the huddle ended.')
+      if (m.status !== 'done' && m.status !== 'blocked' && m.status !== 'removed') this.d.huddles.setMemberStatus(m.threadId, 'blocked', 'Did not finish before the Huddle session ended.')
     }
     this.askSummary(huddleId)
   }
@@ -653,7 +653,7 @@ export class HuddleService {
     // A huddle is not over because the facilitator has an answer of its own: every expert must have spoken or reported first.
     const spoke = new Set(this.d.huddles.floor(huddle.id).map((m) => m.from))
     const silent = this.d.huddles.members(huddle.id).filter((m) => !m.onCall && m.status !== 'done' && m.status !== 'blocked' && !spoke.has(memberActor(m.threadId)))
-    if (silent.length) throw new Error(`The huddle cannot end yet: ${silent.map((m) => m.name).join(', ')} ${silent.length === 1 ? 'has' : 'have'} not weighed in. Do not answer the question yourself; wait for their [Huddle] messages, then end the huddle.`)
+    if (silent.length) throw new Error(`The Huddle session cannot end yet: ${silent.map((m) => m.name).join(', ')} ${silent.length === 1 ? 'has' : 'have'} not weighed in. Do not answer the question yourself; wait for their [Huddle] messages, then end the huddle.`)
     this.end(huddle.id, 'natural')
   }
 

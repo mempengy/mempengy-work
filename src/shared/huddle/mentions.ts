@@ -2,7 +2,7 @@ import type { Hat } from './hats'
 
 /** A line of the @ menu: a member of this huddle, one that was in this chat before, or an expert not yet in it. */
 export interface MentionItem {
-  group: 'In this huddle' | 'In this chat before' | 'Bring in an expert' | 'Teams'
+  group: 'In this Huddle' | 'In this chat before' | 'Bring in an expert' | 'Teams'
   name: string
   /** Empty for a team: its experts are in `names`. */
   hatId: string
@@ -36,7 +36,7 @@ export function mentionItems(query: string, ctx: MentionContext): MentionItem[] 
   const activeIds = new Set(ctx.members.map((m) => m.hatId))
   const items: MentionItem[] = []
   for (const m of ctx.members) {
-    if (starts(m.name)) items.push({ group: 'In this huddle', name: m.name, hatId: m.hatId, hint: m.doing || m.status, active: true })
+    if (starts(m.name)) items.push({ group: 'In this Huddle', name: m.name, hatId: m.hatId, hint: m.doing || m.status, active: true })
   }
   const seen = new Set<string>(activeIds)
   for (const p of ctx.past) {

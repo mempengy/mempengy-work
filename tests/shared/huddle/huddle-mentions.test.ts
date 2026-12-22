@@ -20,7 +20,7 @@ test('the menu groups members first, then past members, then experts, filtered b
     hats: PRESET_HATS
   })
   assert.deepEqual(items.map((i) => [i.group, i.name]), [
-    ['In this huddle', critic.name],
+    ['In this Huddle', critic.name],
     ['In this chat before', legal.name],
     ...PRESET_HATS.filter((h) => h.id !== critic.id && h.id !== legal.id).map((h) => ['Bring in an expert', h.name])
   ])

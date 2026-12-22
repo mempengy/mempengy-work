@@ -320,7 +320,7 @@ function HuddleSuggestion({ b, threadId, call }: { b: Extract<Block, { kind: 'ap
   const [note, setNote] = useState('')
   const sendNote = () => {
     const text = note.trim()
-    if (text) send([{ type: 'reject', message: `The user did not approve this ${adding ? 'addition' : 'huddle'} as proposed and asks for a change: ${text}\nRevise the proposal accordingly and propose it again (hatch or look up experts if needed). Do not start anything without the user's approval.` }])
+    if (text) send([{ type: 'reject', message: `The user did not approve this ${adding ? 'addition' : 'Huddle session'} as proposed and asks for a change: ${text}\nRevise the proposal accordingly and propose it again (hatch or look up experts if needed). Do not start anything without the user's approval.` }])
   }
   const cost = Math.max(picked.length, 1) + 1
   const [open, setOpen] = useState(false)
@@ -329,13 +329,13 @@ function HuddleSuggestion({ b, threadId, call }: { b: Extract<Block, { kind: 'ap
     <div class="overflow-hidden rounded-2xl border bg-card">
       <div class="px-6 pb-1 pt-5">
         <div class="flex items-center gap-2 text-xs tracking-wide text-muted-foreground">
-          <span>{persona} proposes {adding ? 'an addition' : 'a huddle'}</span>
+          <span>{persona} proposes {adding ? 'an addition to Huddle' : 'a Huddle session'}</span>
           <span class="ml-auto flex items-center gap-1.5">
             <span class="size-1.5 animate-pulse rounded-full bg-primary" />
             Waiting for you
           </span>
         </div>
-        <div role="heading" aria-level={3} class="mt-3 font-serif text-[21px] font-normal leading-snug tracking-normal">{title || (adding ? 'Add to the huddle' : 'Start a huddle')}</div>
+        <div role="heading" aria-level={3} class="mt-3 font-serif text-[21px] font-normal leading-snug tracking-normal">{title || (adding ? 'Add to Huddle' : 'Start Huddle')}</div>
         {rest && (
           <>
             <Collapse open={open}>

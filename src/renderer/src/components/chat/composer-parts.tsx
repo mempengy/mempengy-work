@@ -191,7 +191,7 @@ export function HuddleToggle() {
   if (t ? t.mode !== 'work' : appMode.value !== 'work') return null
   const live = !!t && !!huddle.value && huddle.value.status !== 'ended'
   const on = !live && (t ? t.huddle : draftHuddle.value)
-  const title = live ? 'A huddle is running in this chat' : on ? 'Huddle mode is on: experts will join this request' : 'Turn on huddle mode: experts join and work on your request'
+  const title = live ? 'A Huddle session is running in this chat' : on ? 'Huddle mode is on: experts will join this request' : 'Turn on Huddle mode: experts join and work on your request'
   return (
     <Tip label={title}>
       <Button variant="ghost" size="sm" aria-pressed={on} aria-label="Huddle" disabled={live} class={cn('shrink-0', on && 'bg-primary/10 text-primary hover:text-primary')} onClick={() => (t ? void setHuddleMode(t.id, !t.huddle) : (draftHuddle.value = !draftHuddle.value))}>

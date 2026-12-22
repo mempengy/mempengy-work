@@ -1,27 +1,27 @@
 import type { Actor } from '../../shared/actor'
 import type { MessageRow } from './store'
 
-/** Added after what the huddle sends the facilitator: it moderates, so most of the time the right answer is no text. */
+/** Added after what the Huddle session sends the facilitator: it moderates, so most of the time the right answer is no text. */
 export const MODERATOR_HINT = '[Huddle] You moderate: reply only if you add value (settling a disagreement, routing a question with huddle_tell, unblocking someone). After a tool call such as huddle_tell, or when you are only waiting, write nothing: no confirmation, no status. End your turn without any text.'
 
-/** What the huddle says to a member or the facilitator in its own voice. */
+/** What the Huddle session says to a member or the facilitator in its own voice. */
 export const WRAP_UP = '[Huddle] Wrapping up. Finish the edit you are making, then call huddle_done with a one-line note. Start nothing new.'
 /**
- * What the main chat is told once the huddle is closed: what each expert reported, and anything it had not yet read from the floor.
- * Its answer is an ordinary reply in the chat, outside the huddle.
+ * What the main chat is told once the Huddle session is closed: what each expert reported, and anything it had not yet read from the floor.
+ * Its answer is an ordinary reply in the chat, outside the Huddle session.
  */
 export function summaryRequest(reports: { name: string; status: string; note: string }[], unread: string[]): string {
   const lines = reports.map((r) => `- ${r.name}${r.status === 'blocked' ? ' (blocked)' : ''}: ${r.note || 'no closing note'}`)
   return [
-    '[Huddle] The huddle has ended and the experts have left. The result goes to the user as a final report in a document, not in the chat.',
+    '[Huddle] The Huddle session has ended and the experts have left. The result goes to the user as a final report in a document, not in the chat.',
     unread.length ? `Messages from the floor you had not read yet:\n${unread.join('\n\n')}` : '',
     `What each expert reported at the end:\n${lines.join('\n') || '- nobody'}`,
-    'Write the summary as a Docs artifact: read the huddle\'s documents and comments with artifact_list, artifact_read and artifact_comments, then make the report with artifact_create (a new title, for example the huddle\'s goal in a few words, followed by "final report"). Give it three headings: Decided, Still open (each disagreement, with who holds which view and why), Next. Add a short section per expert only if it holds something the headings do not, and link the documents the experts wrote with [[doc:<id>|<title>]]. Then reply in the chat with one short sentence and the link to the report as [[doc:<id>|<title>]] on its own line. Do not restate the report in the chat, and use no tools beyond those named here.'
+    'Write the summary as a Docs artifact: read the Huddle session\'s documents and comments with artifact_list, artifact_read and artifact_comments, then make the report with artifact_create (a new title, for example the Huddle session\'s goal in a few words, followed by "final report"). Give it three headings: Decided, Still open (each disagreement, with who holds which view and why), Next. Add a short section per expert only if it holds something the headings do not, and link the documents the experts wrote with [[doc:<id>|<title>]]. Then reply in the chat with one short sentence and the link to the report as [[doc:<id>|<title>]] on its own line. Do not restate the report in the chat, and use no tools beyond those named here.'
   ].filter(Boolean).join('\n\n')
 }
 
 /**
- * How a waiting message reads to its recipient. Messages the huddle wrote itself already start with [Huddle] and are sent as they are;
+ * How a waiting message reads to its recipient. Messages the Huddle session wrote itself already start with [Huddle] and are sent as they are;
  * a member's or the user's words get a line saying who said them.
  */
 export function formatMessage(m: MessageRow, nameOf: (actor: Actor) => string): string {

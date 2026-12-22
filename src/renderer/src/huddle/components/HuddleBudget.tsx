@@ -23,8 +23,8 @@ function HuddleBudget() {
     <div class="rounded-xl border bg-card p-4">
       <div class="flex items-start gap-4">
         <div class="min-w-0 flex-1">
-          <h4 class="text-[13px] font-medium">Token budget per huddle</h4>
-          <p class="mt-0.5 text-xs leading-relaxed text-muted-foreground">A huddle pauses and asks before it passes this many tokens, counting every member. Unlimited never pauses it, so a huddle can run up a large bill: use it with care. Applies to huddles you start from now on.</p>
+          <h4 class="text-[13px] font-medium">Token budget per Huddle session</h4>
+          <p class="mt-0.5 text-xs leading-relaxed text-muted-foreground">A Huddle session pauses and asks before it passes this many tokens, counting every member. Unlimited never pauses it, so a Huddle session can run up a large bill: use it with care. Applies to Huddle sessions you start from now on.</p>
         </div>
         <div role="radiogroup" aria-label="Huddle token budget" class="inline-flex shrink-0 rounded-lg bg-muted p-0.5">
           {choices.map((n) => (

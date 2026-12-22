@@ -177,7 +177,7 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
       // Code chats find things with search and find_files; the framework's grep (plain text only) and glob (no ignore rules) mislead.
       ...(mode === 'code' ? [withoutTools(['grep', 'glob'], 'Use search (a regular expression, skipping ignored folders) to look inside files and find_files to list files by name.')] : []),
       // Only a huddle member posts and replies; a chat that is not in a huddle does not see those tools.
-      ...(b.hat ? [] : [withoutTools(['huddle_post', 'huddle_ask', 'huddle_reply', 'huddle_done'], 'Only the members of a huddle post, ask and reply in one.', 'hideMemberTools')]),
+      ...(b.hat ? [] : [withoutTools(['huddle_post', 'huddle_ask', 'huddle_reply', 'huddle_done'], 'Only the members of a Huddle session post, ask and reply in it.', 'hideMemberTools')]),
       // Code chats start without the document, diagram, Office and browser tools, work chats without the diagram, Office and browser ones: use_tools switches a group on.
       deferTools(tuning.deferredGroups ?? (mode === 'code' ? undefined : WORK_DEFERRED)),
       // Tools this model's profile leaves out.

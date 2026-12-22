@@ -166,13 +166,13 @@ export function Hats({ header }: { header?: preact.ComponentChildren }) {
   return (
     <div class="space-y-9">
       {header && (
-        <Section title="Limits" note="How much a huddle may spend, and how many experts work at once.">
+        <Section title="Limits" note="How much a Huddle session may spend, and how many experts work at once.">
           {header}
         </Section>
       )}
       <Section
         title="Experts"
-        note="Each expert has one area to look after. Pick which ones join when you start a huddle."
+        note="Each expert has one area to look after. Pick which ones join when you start Huddle."
         action={<Button size="sm" onClick={() => setEditing({ ...blank() })}><Plus size={14} /> New expert</Button>}
       >
         <div class="relative">

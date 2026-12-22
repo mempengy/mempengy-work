@@ -108,14 +108,14 @@ export function HuddleRoster({ threadId, info, onOpenMember, working = false }: 
           })}
         </div>
         <div class="ml-auto flex shrink-0 items-center gap-4">
-          <span class="flex flex-col items-end gap-1.5 text-[11px] text-muted-foreground" title="Tokens used by the huddle, against its budget">
+          <span class="flex flex-col items-end gap-1.5 text-[11px] text-muted-foreground" title="Tokens used by this Huddle session, against its budget">
             <span class="tabular-nums"><span class={over ? 'font-medium text-warning' : 'font-medium text-foreground'}>{mTokens(shown)}</span>{unlimited ? ' tokens, no limit' : ` / ${mTokens(info.budgetTokens)}`}</span>
             {!unlimited && <span class="h-[3px] w-20 overflow-hidden rounded-full bg-foreground/10">
               <span class={`block h-full rounded-full transition-[width,background-color] duration-500 ${ratio > 0.85 ? 'bg-warning' : 'bg-foreground/70'}`} style={{ width: `${Math.round(ratio * 100)}%` }} />
             </span>}
           </span>
           {info.status !== 'ending' && (
-            <button type="button" class="rounded-full px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground" onClick={() => void run(() => api.huddle.end(threadId))}>End huddle</button>
+            <button type="button" class="rounded-full px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground" onClick={() => void run(() => api.huddle.end(threadId))}>End Huddle</button>
           )}
         </div>
       </div>
@@ -159,7 +159,7 @@ export function HuddleBanner({ threadId, info }: { threadId: string; info: Huddl
             <span class="block h-full rounded-full bg-foreground/70 transition-[width] duration-500" style={{ width: `${live.length ? Math.round((done / live.length) * 100) : 0}%` }} />
           </span>
           <span class="tabular-nums text-muted-foreground" aria-live="polite">{done} of {live.length} done</span>
-          <Button size="sm" variant="ghost" class="h-7 rounded-full border border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive" title="Stop every run now and end the huddle without a summary" onClick={() => void run(() => api.huddle.forceStop(threadId))}>Force stop</Button>
+          <Button size="sm" variant="ghost" class="h-7 rounded-full border border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive" title="Stop every run now and end Huddle without a summary" onClick={() => void run(() => api.huddle.forceStop(threadId))}>Force stop</Button>
         </span>
       </Banner>
     )
@@ -170,7 +170,7 @@ export function HuddleBanner({ threadId, info }: { threadId: string; info: Huddl
         This huddle used its {mTokens(info.budgetTokens)}-token budget.
         <span class="ml-auto flex gap-2">
           <Button size="sm" variant="ghost" class="h-7 rounded-full border" onClick={() => void run(() => api.huddle.keepGoing(threadId))}>Keep going (+200k)</Button>
-          <Button size="sm" variant="ghost" class="h-7 rounded-full border" onClick={() => void run(() => api.huddle.end(threadId))}>Stop and summarise</Button>
+          <Button size="sm" variant="ghost" class="h-7 rounded-full border" onClick={() => void run(() => api.huddle.end(threadId))}>Stop and summarize</Button>
         </span>
       </Banner>
     )

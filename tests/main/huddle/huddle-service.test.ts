@@ -158,8 +158,8 @@ test('a member cannot ask itself, and an unknown name lists the members', () => 
 test('a huddle cannot start twice in one chat, and each expert joins once', () => {
   const { parent, service, hat } = setup()
   service.start(parent.id, 'Review', [hat('critic')])
-  assert.throws(() => service.start(parent.id, 'Again', [hat('legal')]), /already has a huddle/)
-  assert.throws(() => service.addMember(parent.id, hat('critic')), /already in this huddle/)
+  assert.throws(() => service.start(parent.id, 'Again', [hat('legal')]), /already has a Huddle session/)
+  assert.throws(() => service.addMember(parent.id, hat('critic')), /already in this Huddle session/)
 })
 
 test('ending waits for every member to report, then asks the facilitator for the summary and records it', () => {
@@ -466,7 +466,7 @@ test('an expert left out of first_take stays on call: no run until called, brief
   assert.match(run[1], /You are on call/)
   assert.match(run[1], /The draft is ready\./)
   assert.deepEqual(service.onCallNames(parent.id), [])
-  assert.throws(() => service.start(parent.id, 'x', ['critic'], undefined, []), /already has a huddle/)
+  assert.throws(() => service.start(parent.id, 'x', ['critic'], undefined, []), /already has a Huddle session/)
   assert.ok(huddles.active(parent.id))
 })
 

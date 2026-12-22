@@ -50,7 +50,7 @@ export function ExpertsList() {
   const busy = live.filter((m) => m.status === 'running' || m.status === 'queued')
   const editedBy = (tid: string) => docList.value.filter((d) => d.actor === memberActor(tid)).length
   const empty = live.length === 0 && earlierIds.length === 0
-  const sub = [live.length ? `${live.length} in this huddle` : '', earlierIds.length ? `${earlierIds.length} from earlier` : ''].filter(Boolean).join(' · ')
+  const sub = [live.length ? `${live.length} in this Huddle` : '', earlierIds.length ? `${earlierIds.length} from earlier` : ''].filter(Boolean).join(' · ')
   return (
     <div class="flex h-full flex-col">
       <div class="px-4 pb-2 pt-3.5">
@@ -63,7 +63,7 @@ export function ExpertsList() {
             <div>
               <Users size={20} class="mx-auto mb-2 text-muted-foreground" />
               <div class="text-sm font-medium">No experts yet</div>
-              <div class="mt-1 max-w-56 text-xs text-muted-foreground">Start a huddle, or @-mention an expert in a message, and they show up here.</div>
+              <div class="mt-1 max-w-56 text-xs text-muted-foreground">Start Huddle, or @-mention an expert in a message, and they show up here.</div>
             </div>
           </div>
         ) : (
@@ -73,12 +73,12 @@ export function ExpertsList() {
               onOpen={openModerator}
               color={PERSONA_COLOR}
               name={name}
-              role="Runs the huddle"
+              role="Runs Huddle"
               dot="var(--muted-foreground)"
               line={working ? (busy.length ? 'Waiting for the experts' : 'Thinking') : 'Idle'}
               avatar={<MemberAvatar {...personaLook()} size={36} working={working} />}
             />
-            {live.length > 0 && <Section label="In the huddle" />}
+            {live.length > 0 && <Section label="In Huddle" />}
             {live.map((m, i) => {
               const color = colorOf(m.color)
               const dot = m.status === 'done' ? GREEN : m.status === 'blocked' ? RED : m.status === 'queued' || /^waiting/.test(m.doing) ? AMBER : m.status === 'running' ? color : 'var(--muted-foreground)'

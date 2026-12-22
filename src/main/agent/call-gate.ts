@@ -11,7 +11,7 @@ export function callGate(refused: (threadId: string) => boolean) {
     name: 'callGate',
     wrapModelCall: (request, handler) => {
       const thread = String((request.runtime as { configurable?: { thread_id?: unknown } } | undefined)?.configurable?.thread_id ?? '')
-      if (thread && refused(thread)) return new AIMessage({ content: 'Paused: the huddle used its token budget.' }) as never
+      if (thread && refused(thread)) return new AIMessage({ content: 'Paused: the Huddle session used its token budget.' }) as never
       return handler(request)
     }
   })
