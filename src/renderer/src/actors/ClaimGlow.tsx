@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { RefObject } from 'preact';
-import { huddle } from '../state';
-import { ActorMark, memberLook } from './huddle-messages';
-import { copy } from '../../../../themes/active';
+import { ActorMark } from './ActorMark';
+import { claimsOn, memberLook } from './looks';
+import { copy } from '../../../themes/active';
 
 interface Box {
   key: string;
@@ -17,7 +17,7 @@ const norm = (text: string) => text.replace(/\s+/g, ' ').trim().toLowerCase();
 
 /** Where a claimed part sits in the editor: a heading and what follows it up to the next heading, or the whole page. Other parts have no place to draw. */
 function boxesOf(body: HTMLElement, artifactId: number): Box[] {
-  const claims = (huddle.value?.claims ?? []).filter((claim) => claim.artifactId === artifactId);
+  const claims = claimsOn(artifactId);
   if (!claims.length) {
     return [];
   }
@@ -62,7 +62,7 @@ export function ClaimGlow({ artifactId, body }: { artifactId: number; body: RefO
   const [boxes, setBoxes] = useState<Box[]>([]);
   const [done, setDone] = useState<Box[]>([]);
   const last = useRef<Box[]>([]);
-  const claims = (huddle.value?.claims ?? []).filter((claim) => claim.artifactId === artifactId);
+  const claims = claimsOn(artifactId);
   const sig = claims.map((claim) => `${claim.part}:${claim.actor}`).join('|');
 
   useEffect(() => {

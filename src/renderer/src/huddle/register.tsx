@@ -1,0 +1,50 @@
+/** The huddle's one way into the window: it fills the chat's slots. Its tabs are listed with the other tabs of the right pane. */
+import { Users } from 'lucide-preact';
+import { copy } from '../../../themes/active';
+import { fillChatSlots } from '../chat-slots';
+import { settings } from '../state';
+import { loadFocus, loadHuddle } from './api';
+import { BudgetCard, isBudgetCardShown } from './components/BudgetCard';
+import { FocusChip } from './components/FocusChip';
+import { Hats } from './components/Hats';
+import { HuddleLimits } from './components/HuddleLimits';
+import { HuddleStrip } from './components/HuddleStrip';
+import { HuddleSuggestion } from './components/HuddleSuggestion';
+import { HuddleToggle } from './components/HuddleToggle';
+import { MentionText } from './components/MentionText';
+import { ReplyingLine } from './components/ReplyingLine';
+import { drawHuddleRow, ModeratorFrame } from './components/transcript-rows';
+import { onEvent, onMoment, onStop } from './events';
+import { isHuddleLive, lookOf } from './members';
+import { canStartHuddle, toggleHuddle } from './mode';
+import { createRowMarker } from './rows';
+import { huddle, memberNames } from './state';
+import { useMentionList } from './use-mention-list';
+
+export function registerHuddle() {
+  fillChatSlots({
+    isLive: isHuddleLive,
+    onMoment,
+    onEvent,
+    onStop,
+    onRewound: (threadId) => void loadHuddle(threadId), // who the chat is replying to goes back as it was
+    onSubmitted: (threadId) => void loadFocus(threadId), // the message may have changed who the user is talking to
+    members: { nameOf: (memberId) => memberNames.value[memberId], lookOf, claims: () => huddle.value?.claims ?? [] },
+    transcript: { createMarker: createRowMarker, drawRow: drawHuddleRow, TextFrame: ModeratorFrame, UserText: MentionText },
+    approvalCards: { huddle_start: HuddleSuggestion, huddle_add: HuddleSuggestion },
+    ChatStrip: HuddleStrip,
+    composerCard: { isShown: isBudgetCardShown, Component: BudgetCard },
+    ComposerNote: ReplyingLine,
+    ComposerChip: FocusChip,
+    useMentions: useMentionList,
+    mode: { command: '/huddle', isOffered: canStartHuddle, toggle: toggleHuddle, Toggle: HuddleToggle },
+    settings: {
+      id: 'huddle',
+      label: copy.settings.tabs.huddle.label,
+      blurb: copy.settings.tabs.huddle.blurb,
+      icon: Users,
+      isShown: () => !!settings.value?.huddleEnabled,
+      Component: () => <Hats header={<HuddleLimits />} />
+    }
+  });
+}

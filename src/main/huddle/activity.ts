@@ -18,13 +18,17 @@ export class MemberActivity {
   private doing = new Map<string, string>();
   constructor(private deps: ActivityDeps) {}
 
+  forget(threadId: string) {
+    this.doing.delete(threadId);
+  }
+
   get(threadId: string): string {
     return this.doing.get(threadId) ?? '';
   }
 
   /** Reads a member's run events and updates what it is doing, telling the window when that changes. */
   onEvent(member: MemberRow, ev: AgentEvent) {
-    if (ev.type === 'huddle_draft' && !ev.from) {
+    if (ev.type === 'message_draft') {
       this.onDraft(member, ev);
     } else if (ev.type === 'run_end') {
       this.onRunEnd(member);
@@ -51,14 +55,14 @@ export class MemberActivity {
   }
 
   /** The member is writing a message: show it on the floor as it grows, and say so under its avatar. */
-  private onDraft(member: MemberRow, ev: Extract<AgentEvent, { type: 'huddle_draft' }>) {
+  private onDraft(member: MemberRow, ev: Extract<AgentEvent, { type: 'message_draft' }>) {
     const huddle = this.deps.huddles.get(member.huddleId);
     if (!huddle) {
       return;
     }
 
     const name = this.deps.nameOf(memberActor(member.threadId));
-    this.deps.emit?.(huddle.threadId, { ...ev, from: memberActor(member.threadId), name });
+    this.deps.emit?.(huddle.threadId, { ...ev, type: 'huddle_draft', from: memberActor(member.threadId), name });
     this.showIfNew(member, ev.to ? `asking ${ev.to}` : 'writing a post');
   }
 

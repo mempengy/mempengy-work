@@ -2,16 +2,14 @@ import { copy, theme } from '../../../../themes/active';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { HuddleInfo, HuddleMemberInfo } from '../../../../shared/ipc';
 import { api } from '../../api';
-import { colorOf } from '../hat-colors';
+import { colorOf } from '../../actors/colors';
 import { notice, personaName } from '../../state';
 import { ipcErrorMessage } from '@/lib/errors';
 import { Button } from '../../components/ui/button';
-import { MemberAvatar } from './MemberAvatar';
-import { ModeratorAvatar, PERSONA_COLOR } from './huddle-messages';
-
-const kTokens = (tokens: number) => `${Math.round(tokens / 1000)}k`;
-/** 5137k reads badly: from a million up, say 5.1M. */
-const mTokens = (tokens: number) => (tokens >= 1_000_000 ? `${(tokens / 1_000_000).toFixed(1)}M` : kTokens(tokens));
+import { MemberAvatar } from '../../actors/MemberAvatar';
+import { PERSONA_COLOR } from '../../actors/looks';
+import { ModeratorAvatar } from './huddle-messages';
+import { formatUsedTokens } from '../token-labels';
 
 /** A number that eases to its new value, so a token count climbs instead of jumping. */
 function useTween(target: number, ms = 600): number {
@@ -237,8 +235,8 @@ function TokenBudget({ used, budget }: { used: number; budget: number }) {
   return (
     <span class="flex flex-col items-end gap-1.5 text-[11px] text-muted-foreground" title={copy.huddle.roster.tokensTitle}>
       <span class="tabular-nums">
-        <span class={over ? 'font-medium text-warning' : 'font-medium text-foreground'}>{mTokens(shown)}</span>
-        {unlimited ? copy.huddle.roster.noLimit : ` / ${mTokens(budget)}`}
+        <span class={over ? 'font-medium text-warning' : 'font-medium text-foreground'}>{formatUsedTokens(shown)}</span>
+        {unlimited ? copy.huddle.roster.noLimit : ` / ${formatUsedTokens(budget)}`}
       </span>
       {!unlimited && (
         <span class="h-[3px] w-20 overflow-hidden rounded-full bg-foreground/10">
@@ -258,7 +256,7 @@ function ActivityLine({ activity }: { activity: ReturnType<typeof useActivity> }
       {activity ? (
         <span key={`${activity.who}:${activity.text}`} class="ticker-in flex min-w-0 items-center gap-1.5">
           <span class="size-1.5 shrink-0 animate-pulse rounded-full" style={{ background: activity.color }} />
-          <span class="font-medium" style={{ color: activity.color }}>
+          <span class="shrink-0 whitespace-nowrap font-medium" style={{ color: activity.color }}>
             {activity.who}
           </span>
           <span class="truncate text-muted-foreground">{activity.text}</span>
@@ -305,20 +303,9 @@ export function HuddleBanner({ threadId, info: huddleInfo }: { threadId: string;
     );
   }
 
+  // What to do about it is asked above the message box (see `BudgetCard`).
   if (huddleInfo.status === 'paused' && huddleInfo.budgetReached) {
-    return (
-      <Banner>
-        {copy.huddle.roster.budgetUsed(mTokens(huddleInfo.budgetTokens))}
-        <span class="ml-auto flex gap-2">
-          <Button size="sm" variant="ghost" class="h-7 rounded-full border" onClick={() => void runAction(() => api.huddle.keepGoing(threadId))}>
-            {copy.huddle.roster.keepGoing}
-          </Button>
-          <Button size="sm" variant="ghost" class="h-7 rounded-full border" onClick={() => void runAction(() => api.huddle.end(threadId))}>
-            {copy.huddle.roster.summarize}
-          </Button>
-        </span>
-      </Banner>
-    );
+    return <Banner>{copy.huddle.roster.budgetUsed}</Banner>;
   }
 
   if (huddleInfo.status === 'paused') {

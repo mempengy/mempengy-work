@@ -41,6 +41,14 @@ test('calls are summed by local day, with cached tokens taken out of input', () 
   );
 });
 
+test('a budget counts a cached token at a tenth of an uncached one', () => {
+  const usage = store();
+  usage.record({ ...call, input: 100_000, cacheRead: 90_000, output: 1000 });
+  usage.record({ ...call, input: 500, cacheRead: 0, output: 0 });
+  usage.record({ ...call, threadId: 'other' });
+  assert.equal(usage.spentBy(['t1'], 0), 10_000 + 9000 + 1000 + 500);
+});
+
 test('calls older than a year are deleted, and newer ones kept', () => {
   const db = new DatabaseSync(':memory:');
   migrateDatabase(db);

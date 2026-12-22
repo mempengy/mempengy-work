@@ -7,14 +7,14 @@ import { AgentService } from '../agent/service';
 import { createFeatureHost } from '../contrib-host/host';
 import { coreTools } from '../core-tools';
 import type { AppPaths } from '../paths';
+import type { Shutdown } from '../shutdown';
 import { broadcast } from '../push';
-import { copy } from '../../themes/active';
-import { workerBrief } from '../workers/tools';
 import { createComputer } from './computer';
 import type { Extensions } from './extensions';
 import type { Models } from './models';
 import type { Services } from './services';
 import type { Stores } from './stores';
+import { workerStarter } from './workers';
 
 export interface AgentParts {
   paths: AppPaths;
@@ -25,37 +25,13 @@ export interface AgentParts {
   /** The run coordinator is made after the agent service; these are only called during a run. */
   startRun: (threadId: string, text: string) => void;
   stopRun: (threadId: string) => void;
-}
-
-/** A worker is a code chat of its own, working in its worktree. It is started on its task straight away. */
-function workerStarter({ models, stores, startRun }: AgentParts) {
-  const { threads, settings } = models;
-
-  return (parent: string, name: string, wt: { branch: string; path: string; baseCommit: string; deps: boolean }, task: string): string => {
-    const parentThread = threads.get(parent);
-    if (!parentThread) {
-      throw new Error(copy.system.notifications.workerParentGone);
-    }
-
-    const child = threads.create(null, settings.activeModel, {
-      title: copy.system.notifications.workerTitle(name),
-      projectId: parentThread.projectId,
-      parentId: parent,
-      workspaceId: parentThread.workspaceId,
-      mode: 'code',
-      permission: parentThread.permission ?? settings.permissionMode
-    });
-    stores.workers.register({ threadId: child.id, parentThreadId: parent, name, branch: wt.branch, path: wt.path, baseCommit: wt.baseCommit });
-    startRun(child.id, workerBrief(name, wt.branch, task, wt.deps));
-
-    return child.id;
-  };
+  shutdown: Shutdown;
 }
 
 function createTools(parts: AgentParts, invalidateAgents: () => void) {
   const { paths, models, stores, services } = parts;
   const { threads, settings, sandbox } = models;
-  const computer = createComputer({ settings, threads }, stores.workers, parts.stopRun);
+  const computer = createComputer({ settings, threads, workers: stores.workers, stopRun: parts.stopRun, shutdown: parts.shutdown });
   stores.artifacts.people = stores.huddle.people;
   // Made before the agent service, which it is told to rebuild only when a run or a setting asks, long after both exist.
   const features = createFeatureHost(mainFeatures, {
@@ -67,6 +43,7 @@ function createTools(parts: AgentParts, invalidateAgents: () => void) {
     invalidateAgents,
     send: (event) => broadcast(CONTRIB_EVENT, event)
   });
+  parts.shutdown.add('features', () => features.dispose());
   const appTools = coreTools({
     settings,
     threads,
@@ -98,7 +75,7 @@ export function createAgent(parts: AgentParts) {
   const { features, appTools, computerLock, computerAccess } = createTools(parts, () => agent.invalidate());
   const contributedProfiles = mainFeatures.flatMap((feature) => feature.profiles ?? []);
   const agent: AgentService = new AgentService({
-    callRefused: stores.huddle.callRefused,
+    extension: stores.huddle.agentExtension,
     resolveModel: (id, variant) => providers.resolveModel(id, variant),
     helperModels: () => settings.public().helperModels,
     tools: () => [...appTools(), ...features.tools()],

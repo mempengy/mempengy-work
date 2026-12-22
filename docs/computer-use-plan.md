@@ -38,7 +38,7 @@ Computer use is outside the Seatbelt sandbox. These rules are part of the first 
    "Per app" means the chat asks once for each app and remembers the answer for that chat only. `auto` does not skip it.
 2. **Check the target at execution time.** Resolve the call's `pid` and window to an app. If it is not allowed, or the window is gone or has changed owner, do nothing and return an error.
 3. **Never target Mempengy**, or the agent could click its own approval buttons.
-4. **Restricted apps.** Terminals, IDEs, System Settings and password managers: refused. Browsers: refused, use the browser tools.
+4. **Restricted apps.** Terminals, IDEs, System Settings and password managers: refused. Browsers: refused, use the browser tools. (Changed, 22 Dec 2026: these are now high-risk apps. Each asks for its own Allow, for a turn or a chat, never for all chats. Only the app itself stays refused.)
 5. **Only allowed windows are captured.** Screenshots go to the model provider; say so in the Settings switch.
 6. **Background delivery by default.** Never retry in the foreground automatically. Bringing a window forward is a separate approval.
 7. **Stop.** A button and a global shortcut abort the run. Show an indicator while a run is controlling an app.

@@ -1,4 +1,5 @@
 /** What the computer tools share: who may use them, what each chat was last shown, and acting on a window. */
+import { isHighRiskApp } from '../../shared/computer';
 import { errorMessage } from '../../shared/errors';
 import { threadOf, type ToolConfig } from '../agent/tools/tool-helpers';
 import type { AccessState } from './access';
@@ -17,6 +18,8 @@ export interface ComputerDeps {
   ownPid: number;
   /** Whether the chat may use the computer, read on every call, so switching it off stops a run that is under way. */
   access?: (threadId: string) => AccessState;
+  /** Whether the user allowed this chat a high-risk app. Without it, none is. */
+  allowsApp?: (threadId: string, app: string) => boolean;
   /** Shows the user what is about to happen. */
   show?: (step: Step) => Promise<void>;
   /** A small copy of a screenshot for the transcript, as a data URL. */
@@ -28,6 +31,16 @@ export interface ComputerDeps {
 type Config = ToolConfig & { configurable?: { ls_agent_type?: string } };
 
 export type ComputerSession = ReturnType<typeof createSession>;
+
+/** Whether the chat may use this app: any app, unless it is high-risk and the user has not allowed it. */
+export const mayUseApp = (deps: ComputerDeps, threadId: string, app: string): boolean => !isHighRiskApp(app) || !!deps.allowsApp?.(threadId, app);
+
+/** Throws for a high-risk app the user has not allowed. */
+export function checkApp(deps: ComputerDeps, threadId: string, app: string): void {
+  if (!mayUseApp(deps, threadId, app)) {
+    throw new Error(`${app} is a high-risk app. Call computer_request_access with it in high_risk_apps first, saying why.`);
+  }
+}
 
 /** Throws when this call may not use the computer. */
 function checkAllowed(deps: ComputerDeps, threadId: string, cfg: Config) {
@@ -246,6 +259,7 @@ export function createSession(deps: ComputerDeps) {
 
   /** Checks the target, records the grant (the call only got here once allowed), and gives the ids the driver wants. */
   const aim = async (threadId: string, args: { app: string; window: number }) => {
+    checkApp(deps, threadId, args.app);
     const target = await targetWindow(deps.driver, args.app, args.window, deps.ownPid);
     grant(threadId, args.app);
 

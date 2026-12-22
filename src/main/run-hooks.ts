@@ -4,17 +4,22 @@ export type TurnOutcome = 'done' | 'failed' | 'stopped';
 
 /** What a hook changes about a chat's run. Every field is optional: a hook sets only what it cares about. */
 export interface RunOverrides {
-  hat?: RunOptions['hat'];
+  /** The part the chat's agent plays in the feature. */
+  role?: RunOptions['role'];
   model?: string;
   permission?: PermissionMode;
   /** The chat runs under no looser a mode than this, whatever else sets its permission. */
   permissionCap?: PermissionMode;
-  openRules?: boolean;
-  readOnly?: boolean;
   /** Added to the system prompt. Keep it the same from turn to turn, or the prompt cache is lost. */
   promptExtra?: string;
   /** The chat works in another chat's folder, so it takes no snapshots and shows no changes of its own. */
   sharesFolder?: boolean;
+}
+
+/** What the user wrote to a chat. */
+export interface UserMessage {
+  text: string;
+  hasAttachments: boolean;
 }
 
 /**
@@ -32,6 +37,12 @@ export interface RunHooks {
   onEvent?: (threadId: string, ev: AgentEvent) => void;
   /** A turn ended for good. */
   onTurnEnd?: (threadId: string, outcome: TurnOutcome) => void;
+  /** Takes a message the feature's own agents answer. True when it did: the chat's agent then does not get it. */
+  takeMessage?: (threadId: string, message: UserMessage) => boolean;
+  /** A message is about to go to the chat's agent. Throwing refuses it. */
+  beforeMessage?: (threadId: string, message: UserMessage) => void;
+  /** The user wrote in the thread of a comment on one of the chat's documents. */
+  onComment?: (threadId: string, commentId: number, text: string) => void;
 }
 
 const STRICTEST_FIRST: readonly PermissionMode[] = ['ask', 'edits', 'auto'];
@@ -74,6 +85,9 @@ export function composeHooks(hooks: readonly RunHooks[]): RunHooks {
     notes: (id) => hooks.flatMap((hooks) => hooks.notes?.(id) ?? []),
     inbox: (id) => hooks.flatMap((hooks) => hooks.inbox?.(id) ?? []),
     onEvent: (id, ev) => hooks.forEach((hooks) => hooks.onEvent?.(id, ev)),
-    onTurnEnd: (id, outcome) => hooks.forEach((hooks) => hooks.onTurnEnd?.(id, outcome))
+    onTurnEnd: (id, outcome) => hooks.forEach((hooks) => hooks.onTurnEnd?.(id, outcome)),
+    takeMessage: (id, message) => hooks.some((hooks) => hooks.takeMessage?.(id, message)),
+    beforeMessage: (id, message) => hooks.forEach((hooks) => hooks.beforeMessage?.(id, message)),
+    onComment: (id, commentId, text) => hooks.forEach((hooks) => hooks.onComment?.(id, commentId, text))
   };
 }

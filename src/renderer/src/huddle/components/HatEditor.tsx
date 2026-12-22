@@ -9,10 +9,10 @@ import { Input } from '../../components/ui/input';
 import { Textarea } from '../../components/ui/textarea';
 import { Select } from '../../components/ui/select';
 import { ModelSelect } from '../../components/ModelSelect';
-import { HAT_COLORS, colorOf } from '../hat-colors';
+import { HAT_COLORS, colorOf } from '../../actors/colors';
 import { Avatar } from '../../../../themes/active-visuals';
 import { HEADWEAR_IDS, OUTFIT_IDS } from '../../../../themes/avatar-ids';
-import { MemberAvatar } from './MemberAvatar';
+import { MemberAvatar } from '../../actors/MemberAvatar';
 import { copy } from '../../../../themes/active';
 
 export const NEW_LOOK = { headwear: 'none', outfit: 'none' };

@@ -1,15 +1,12 @@
 import type { RefObject } from 'preact';
 import { addEdge, reconnectEdge, type Connection, type Edge, type Node, type useReactFlow } from '@xyflow/react';
 import type { FlowNodeKind } from '../../../../shared/flow';
-import { copy } from '../../../../themes/active';
 import { findEdgeAtPoint } from './edge-at-point';
-import { EDGE_BASE, NODE_H, NODE_PALETTE, NODE_W, deselect, nodeOriginAt, type FlowNode } from './model';
+import { addNode, type NewNodeLink } from './graph-edits';
+import { EDGE_BASE, NODE_DRAG_TYPE, NODE_H, NODE_PALETTE, NODE_W, nodeOriginAt } from './model';
 import type { FlowGraph } from './use-flow-graph';
 import type { FlowPanels } from './use-flow-panels';
 
-export const NODE_DRAG_TYPE = 'application/x-pengy-flow-node';
-
-type CreateOptions = { splitEdgeId?: string; from?: { id: string; handle?: string | null } };
 type ConnectEndState = { isValid: boolean | null; fromNode: Node | null; fromHandle: { id?: string | null; type: string } | null };
 type Context = {
   graph: FlowGraph;
@@ -18,48 +15,15 @@ type Context = {
   screenToFlowPosition: ReturnType<typeof useReactFlow>['screenToFlowPosition'];
 };
 
-/** The connections after a node is added: one split in two around it, or a new one leading to it. */
-function connectNewNode(edges: Edge[], nodeId: string, options: CreateOptions): Edge[] {
-  const nextEdges = deselect(edges);
-  const split = options.splitEdgeId ? edges.find((edge) => edge.id === options.splitEdgeId) : undefined;
-  if (split) {
-    const shared = { ...split, selected: false };
-
-    return [
-      ...nextEdges.filter((edge) => edge.id !== split.id),
-      { ...shared, id: crypto.randomUUID(), target: nodeId, targetHandle: undefined },
-      { ...shared, id: crypto.randomUUID(), source: nodeId, sourceHandle: undefined, label: undefined }
-    ];
-  }
-
-  if (options.from) {
-    return [
-      ...nextEdges,
-      { ...EDGE_BASE, id: crypto.randomUUID(), source: options.from.id, sourceHandle: options.from.handle ?? undefined, target: nodeId } as Edge
-    ];
-  }
-
-  return nextEdges;
-}
-
 /** Adding nodes to the canvas and connecting them. */
 export function createNodeActions({ graph, panels, canvasRef, screenToFlowPosition }: Context) {
-  const { nodes, edges } = graph;
+  const { nodes } = graph;
 
-  const createNode = (kind: FlowNodeKind, position: { x: number; y: number }, options: CreateOptions = {}) => {
+  const createNode = (kind: FlowNodeKind, position: { x: number; y: number }, link: NewNodeLink = {}) => {
     graph.history.push();
-    const nodeId = `node_${crypto.randomUUID()}`;
-    const typeLabel = NODE_PALETTE.find((item) => item.kind === kind)?.label ?? copy.editor.flow.kind.step;
-    const node: FlowNode = {
-      id: nodeId,
-      type: 'pengy',
-      position,
-      selected: true,
-      // oxlint-disable-next-line id-denylist -- React Flow's node field is named data
-      data: { label: `${typeLabel} ${nodes.length + 1}`, kind, direction: graph.flowRef.current?.direction ?? 'LR' }
-    };
-    graph.commitGraph([...deselect(nodes), node], connectNewNode(edges, nodeId, options));
-    panels.setEditingId(nodeId);
+    const next = addNode(graph, { kind, position, direction: graph.flowRef.current?.direction ?? 'LR' }, link);
+    graph.commitGraph(next.nodes, next.edges);
+    panels.setEditingId(next.nodeId);
   };
 
   const centerPosition = (offset = 0) => {

@@ -7,8 +7,8 @@ import { ipcErrorMessage } from '@/lib/errors';
 import { api } from '@/api';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
-import { colorOf } from '../hat-colors';
-import { MemberAvatar } from './MemberAvatar';
+import { colorOf } from '../../actors/colors';
+import { MemberAvatar } from '../../actors/MemberAvatar';
 import { HatEditor, HatView, NEW_LOOK, modelName } from './HatEditor';
 import { copy } from '../../../../themes/active';
 

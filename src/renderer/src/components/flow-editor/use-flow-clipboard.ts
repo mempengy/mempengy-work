@@ -1,50 +1,32 @@
 import { useRef } from 'preact/hooks';
-import type { Edge } from '@xyflow/react';
-import { deselect, type FlowNode } from './model';
+import { copySelected, pasteCopied, type Graph } from './graph-edits';
 import type { FlowGraph } from './use-flow-graph';
 
 /** Copy, paste and duplicate of the selected nodes, within this canvas. */
 export function useFlowClipboard(graph: FlowGraph) {
-  const clip = useRef<{ nodes: FlowNode[]; edges: Edge[] } | null>(null);
+  const clip = useRef<Graph | null>(null);
   const pasteCount = useRef(0);
-  const { nodes, edges } = graph;
 
   const copySelection = () => {
-    const picked = nodes.filter((node) => node.selected);
-    if (!picked.length) {
+    const copied = copySelected(graph);
+    if (!copied) {
       return false;
     }
 
-    const ids = new Set(picked.map((node) => node.id));
-    clip.current = { nodes: picked, edges: edges.filter((e) => ids.has(e.source) && ids.has(e.target)) };
+    clip.current = copied;
     pasteCount.current = 0;
 
     return true;
   };
 
   const pasteClipboard = () => {
-    const copied = clip.current;
-    if (!copied) {
+    if (!clip.current) {
       return;
     }
 
     graph.history.push();
-    const offset = ++pasteCount.current * 32;
-    const idMap = new Map(copied.nodes.map((node) => [node.id, `node_${crypto.randomUUID()}`]));
-    const added = copied.nodes.map((node) => ({
-      ...node,
-      id: idMap.get(node.id)!,
-      selected: true,
-      position: { x: node.position.x + offset, y: node.position.y + offset }
-    }));
-    const addedEdges = copied.edges.map((e) => ({
-      ...e,
-      id: crypto.randomUUID(),
-      source: idMap.get(e.source)!,
-      target: idMap.get(e.target)!,
-      selected: false
-    }));
-    graph.commitGraph([...deselect(nodes), ...added], [...deselect(edges), ...addedEdges]);
+    const next = pasteCopied(graph, clip.current, ++pasteCount.current);
+    graph.commitGraph(next.nodes, next.edges);
   };
 
   const duplicateSelection = () => {

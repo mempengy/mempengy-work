@@ -5,7 +5,7 @@ import { commandAllowed } from '../../shared/command-allow';
 import { destructiveCommand } from '../../shared/destructive';
 import { sensitivePath } from '../../shared/sensitive-paths';
 import { NetworkApprovals } from './network-approvals';
-import { LIST_GRANT, refusedApp, REQUEST_ACCESS } from '../../shared/computer';
+import { highRiskApps, isOffLimitsApp, LIST_GRANT, REQUEST_ACCESS } from '../../shared/computer';
 import type { ComputerAccess } from '../computer/access';
 import { granted } from '../computer/guard';
 
@@ -26,7 +26,7 @@ interface ShellRequest {
   toolCall?: {
     id?: string;
     name?: string;
-    args?: { command?: string; network?: boolean; unsandboxed?: boolean; file_path?: string; path?: string; app?: string };
+    args?: { command?: string; network?: boolean; unsandboxed?: boolean; file_path?: string; path?: string; app?: string; high_risk_apps?: unknown };
   };
   runtime?: { configurable?: { thread_id?: unknown }; config?: { configurable?: { thread_id?: unknown } } };
 }
@@ -49,7 +49,7 @@ function needsNetworkOk({ request, sandbox, networkApprovals }: CallToReview, th
 
 /** Whether this call asks for the computer and the user has to answer. */
 function needsAccessOk({ tool, request, computerAccess }: CallToReview, threadId: string | undefined): boolean {
-  return tool === REQUEST_ACCESS && !!computerAccess?.needsCard(threadId, request?.toolCall?.id);
+  return tool === REQUEST_ACCESS && !!computerAccess?.needsCard(threadId, request?.toolCall?.id, highRiskApps(request?.toolCall?.args?.high_risk_apps));
 }
 
 /** The facts the policy needs about one call, read from its arguments and the chat's settings. */
@@ -127,7 +127,7 @@ export function interruptFor(
 
     // A call on an app that is off limits shows no card: the tool itself refuses it.
     if ((effect === 'screen-read' || effect === 'computer-act') && tool !== 'computer_list') {
-      return { ...REVIEW, when: (request: ShellRequest) => !refusedApp(request.toolCall?.args?.app) && asks(request) };
+      return { ...REVIEW, when: (request: ShellRequest) => !isOffLimitsApp(request.toolCall?.args?.app) && asks(request) };
     }
 
     return alwaysAsks(effect, mode) && !planAware ? REVIEW : { ...REVIEW, when: asks };

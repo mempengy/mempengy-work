@@ -1,20 +1,19 @@
 import { useEffect, useState } from 'preact/hooks';
-import { DEFAULT_BUDGET_TOKENS, MAX_MEMBERS, PRESET_HATS, type Hat } from '../../../../shared/huddle/hats';
+import { DEFAULT_BUDGET_TOKENS, MAX_MEMBERS, PRESET_HATS, UNLIMITED_BUDGET, type Hat } from '../../../../shared/huddle/hats';
 import type { HuddleTeam } from '../../../../shared/ipc';
 import { api } from '../../api';
 import { sendThreadMessage } from '../../agent';
 import { huddle } from '../state';
-import { colorOf } from '../hat-colors';
+import { colorOf } from '../../actors/colors';
 import { materializeDraftThread, notice, personaName, selectThread, settings } from '../../state';
 import { ipcErrorMessage } from '@/lib/errors';
 import { Button } from '../../components/ui/button';
 import { Modal } from '../../components/ui/dialog';
 import { Input } from '../../components/ui/input';
 import { Checkbox } from '../../components/ui/checkbox';
-import { MemberAvatar } from './MemberAvatar';
+import { MemberAvatar } from '../../actors/MemberAvatar';
 import { copy } from '../../../../themes/active';
-
-const budgetLabel = (tokens: number) => (tokens >= 1_000_000 ? `${+(tokens / 1_000_000).toFixed(1)}M` : `${Math.round(tokens / 1000)}k`);
+import { formatBudget } from '../token-labels';
 
 export interface HuddleDialogStart {
   goal?: string;
@@ -142,8 +141,8 @@ function useDialogForm(open: boolean, threadId: string | null, start: HuddleDial
 
 /** What the footer says: how many experts, what it costs and where the budget stops it. */
 function costLine(total: number): string {
-  const budget = settings.value?.huddleBudget;
-  const limit = budget === 0 ? copy.huddle.dialog.noLimit : copy.huddle.dialog.stopsAt(budgetLabel(budget ?? DEFAULT_BUDGET_TOKENS));
+  const budget = settings.value?.huddleBudget ?? DEFAULT_BUDGET_TOKENS;
+  const limit = budget === UNLIMITED_BUDGET ? copy.huddle.dialog.noLimit : copy.huddle.dialog.stopsAt(formatBudget(budget));
 
   return copy.huddle.dialog.summary(total, total + 1, limit);
 }

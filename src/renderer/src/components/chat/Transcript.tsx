@@ -1,5 +1,6 @@
 import { Square } from 'lucide-preact';
 import type { RefObject } from 'preact';
+import { isFeatureLive } from '@/chat-slots';
 import { draftLabel } from '@/tool-drafts';
 import { isGroupable } from '@/groups';
 import { shouldShowInitialThinking, thinkingStartedAt, pendingApproval, type TState } from '../../../../shared/transcript';
@@ -9,14 +10,15 @@ import { Calm } from './enter';
 import { ThinkingRow } from './ThinkingRow';
 import { copy } from '../../../../themes/active';
 
-function WorkingRow({ id, st, huddleLive }: { id: string | null; st: TState; huddleLive: boolean }) {
+function WorkingRow({ id, st }: { id: string | null; st: TState }) {
   const isRunning = st.status === 'running';
   const thinking = shouldShowInitialThinking(st);
   const writing = draftLabel(id);
   // When the last block is a thought or tool call, its activity row is live and shows the draft itself; a second row would repeat it.
   const lastBlock = st.blocks[st.blocks.length - 1];
   const groupLive = !!lastBlock && isGroupable(lastBlock);
-  if (!(thinking || (isRunning && writing && !groupLive)) || huddleLive) {
+  // A feature that runs in the chat shows who is working itself.
+  if (!(thinking || (isRunning && writing && !groupLive)) || isFeatureLive()) {
     return null;
   }
 
@@ -34,13 +36,12 @@ interface TranscriptProps {
   scroller: RefObject<HTMLDivElement | null>;
   /** Blocks up to this sequence number show without animating; see Calm. */
   calmSeq: number;
-  huddleLive: boolean;
   onRewind: (idx: number) => void;
   onFork: (idx: number, text: string) => void;
 }
 
 /** The scrolling list of messages, with what the run is doing under them. */
-export function Transcript({ id, st, scroller, calmSeq, huddleLive, onRewind, onFork }: TranscriptProps) {
+export function Transcript({ id, st, scroller, calmSeq, onRewind, onFork }: TranscriptProps) {
   const isRunning = st.status === 'running';
 
   return (
@@ -61,7 +62,7 @@ export function Transcript({ id, st, scroller, calmSeq, huddleLive, onRewind, on
               {copy.chat.status.stopped}
             </div>
           )}
-          <WorkingRow id={id} st={st} huddleLive={huddleLive} />
+          <WorkingRow id={id} st={st} />
           {st.status === 'approval' && pendingApproval(st) && (
             <p class="flex items-center gap-1 text-muted-foreground">
               {copy.chat.status.waiting}

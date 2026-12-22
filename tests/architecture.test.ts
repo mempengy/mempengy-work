@@ -21,9 +21,20 @@ const offenders = (list: string[], bad: (spec: string) => boolean) => list.filte
 
 test('the run coordinator and the agent do not import the huddle: it joins through RunHooks', () => {
   const core = ['src/main/runs.ts', ...files('src/main/agent')];
-  // shared/huddle (constants and types) is fine: only the main-process huddle folder is off limits.
   assert.deepEqual(
-    offenders(core, (source) => /^\.\.?\/(\.\.\/)*huddle\//.test(source)),
+    offenders(core, (source) => /(^|\/)huddle\//.test(source)),
+    []
+  );
+});
+
+test('the run, agent and thread code does not name the huddle', () => {
+  const core = ['message-submission', 'run-hooks', 'run-turns', 'runs', 'thread-hooks', 'thread-service', 'turn-recorder'].map((name) => `src/main/${name}.ts`);
+  // A tool's description may tell the model about huddle members: that is wording, not wiring.
+  const agent = files('src/main/agent').filter((file) => !file.startsWith('src/main/agent/tools/'));
+  // Comments may give the huddle as an example.
+  const code = (file: string) => readFileSync(join(root, file), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '');
+  assert.deepEqual(
+    [...core, ...agent].filter((file) => /huddle|\bhats?\b/i.test(code(file))),
     []
   );
 });
@@ -35,6 +46,16 @@ test('only the tab maps of the right pane import the features that add tabs', ()
   );
   assert.deepEqual(
     offenders(pane, (source) => /^@\/(huddle|side-chats|subagents)\//.test(source) || /\/(huddle|side-chats|subagents)\//.test(source)),
+    []
+  );
+});
+
+test('the window reaches the huddle only through its registration and the tab maps', () => {
+  const seams = ['src/renderer/src/main.tsx', 'src/renderer/src/components/rightpane/TabBody.tsx', 'src/renderer/src/components/rightpane/tab-labels.ts'];
+  // The preview's stand-in for the main process answers for the huddle too.
+  const core = files('src/renderer/src').filter((file) => !/^src\/renderer\/src\/(huddle|dev)\//.test(file) && !seams.includes(file));
+  assert.deepEqual(
+    offenders(core, (source) => /(^|\/)huddle\//.test(source)),
     []
   );
 });
@@ -168,32 +189,69 @@ test('a capitalized file exports the component it is named after', () => {
   assert.deepEqual(misnamed, []);
 });
 
-test('the window state files do not import each other in a circle', () => {
-  const state = files('src/renderer/src/state');
-  const next = (file: string) =>
-    importsOf(file)
-      .filter((i) => i.startsWith('./'))
-      .map((i) => join('src/renderer/src/state', `${i.slice(2)}.ts`));
+/** The files a file needs to be loaded first: its static imports, without those that bring only types. */
+function loadsFirst(file: string, known: Set<string>): string[] {
+  const statements = readFileSync(join(root, file), 'utf8').matchAll(/^(?:import|export)\s+(?!type\b)([^'";]*?\bfrom\s*)?['"]([^'"]+)['"]/gm);
+
+  return [...statements].flatMap(([, names = '', spec]) => {
+    const listed = names
+      .match(/^\{([^}]*)\}/)?.[1]
+      .split(',')
+      .filter((name) => name.trim());
+    const bringsOnlyTypes = !!listed?.length && listed.every((name) => /^\s*type\s/.test(name));
+    const path = target(file, spec);
+    const found = bringsOnlyTypes
+      ? undefined
+      : [path, `${path}.ts`, `${path}.tsx`, join(path, 'index.ts'), join(path, 'index.tsx')].find((name) => known.has(name));
+
+    return found ? [found] : [];
+  });
+}
+
+/** One circle for each place where following the imports comes back to a file on the way. */
+function importCircles(next: Map<string, string[]>): string[] {
   const circles: string[] = [];
-  const walk = (file: string, path: string[]) => {
+  const finished = new Set<string>();
+  const visit = (file: string, path: string[]) => {
     if (path.includes(file)) {
-      return void circles.push([...path, file].join(' -> '));
+      return void circles.push([...path.slice(path.indexOf(file)), file].join(' -> '));
     }
 
-    for (const nextFile of next(file)) {
-      walk(nextFile, [...path, file]);
+    if (finished.has(file)) {
+      return;
     }
+
+    for (const nextFile of next.get(file) ?? []) {
+      visit(nextFile, [...path, file]);
+    }
+
+    finished.add(file);
   };
 
-  for (const file of state) {
-    walk(file, []);
+  for (const file of next.keys()) {
+    visit(file, []);
   }
 
-  assert.ok(
-    state.some((file) => next(file).length > 1),
-    'the imports were found'
+  return circles;
+}
+
+test('no files import each other in a circle', () => {
+  assert.deepEqual(
+    importCircles(
+      new Map([
+        ['a', ['b']],
+        ['b', ['c']],
+        ['c', ['b']]
+      ])
+    ),
+    ['b -> c -> b'],
+    'a circle is found'
   );
-  assert.deepEqual(circles, []);
+  const all = [...files('src'), ...files('contrib')];
+  const known = new Set(all);
+  const next = new Map(all.map((file) => [file, loadsFirst(file, known)]));
+  assert.ok(next.get('src/main/bootstrap.ts')?.includes('src/main/boot/agent.ts'), 'the imports were found');
+  assert.deepEqual(importCircles(next), []);
 });
 
 test('what main tells the windows goes through the typed push helper, and only the preload listens', () => {

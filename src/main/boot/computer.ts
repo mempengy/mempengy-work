@@ -6,18 +6,30 @@ import { ComputerOverlay } from '../computer/overlay';
 import { computerTools } from '../computer/tools';
 import type { ThreadStore } from '../db';
 import type { Settings } from '../settings';
+import type { Shutdown } from '../shutdown';
 import type { WorkerStore } from '../workers/store';
 import { thumbnail } from '../thumbnail';
 
 const STOP_COMPUTER = 'Control+Alt+Command+Escape';
 
+export interface ComputerParts {
+  settings: Settings;
+  threads: ThreadStore;
+  workers: WorkerStore;
+  stopRun: (threadId: string) => void;
+  shutdown: Shutdown;
+}
+
 /** Computer use: macOS only, and a chat has it once the user allows it, or the setting does. */
-export function createComputer({ settings, threads }: { settings: Settings; threads: ThreadStore }, workers: WorkerStore, stopRun: (threadId: string) => void) {
+export function createComputer({ settings, threads, workers, stopRun, shutdown }: ComputerParts) {
+  shutdown.add('shortcuts', () => globalShortcut.unregisterAll());
   const access = new ComputerAccess({
     mode: () => settings.computerAccess,
     allowAlways: () => void settings.update({ computerAccess: 'always' }),
     isAllowedInChat: (id) => threads.isComputerAllowed(id),
     allowInChat: (id) => threads.allowComputer(id),
+    appsAllowedInChat: (id) => threads.computerApps(id),
+    allowAppsInChat: (id, apps) => threads.allowComputerApps(id, apps),
     isWorker: (id) => workers.isWorker(id)
   });
   let stopComputer = () => {};
@@ -47,6 +59,7 @@ export function createComputer({ settings, threads }: { settings: Settings; thre
         isWorker: (id) => workers.isWorker(id),
         ownPid: process.pid,
         access: (id) => access.state(id),
+        allowsApp: (id, app) => access.allowsApp(id, app),
         show: (step) => overlay.show(step),
         thumbnail
       })

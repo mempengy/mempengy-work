@@ -24,6 +24,7 @@ export type AgentEvent =
       image?: string;
       /** Files the tool saved: relative to the chat's folder, or absolute in an added one. */ files?: string[];
     }
+  | { type: 'message_draft'; text: string; to?: string } // a message being written in a tool call of a chat with a role (see `RunRole.streamedText`); not persisted
   | { type: 'artifact_draft'; artifactId?: number; heading: string; markdown: string } // a section being written, before the tool call completes; not persisted
   | { type: 'tool_draft'; name: string; chars: number; artifactId?: number } // a tool call the model is still writing: its name and how much of it so far (not persisted)
   | { type: 'artifact_changed'; artifactId: number; version: number; actor: Actor } // a document or file changed; the window refreshes (not persisted)
@@ -120,6 +121,23 @@ export interface Steer {
   record: () => void;
 }
 
+/** A tool call whose text is shown while it is written: the arguments that hold the text, and who it is for. */
+export interface StreamedText {
+  text: string;
+  to?: string;
+}
+
+/** An agent with a part to play works alone (it has no sub-agents), with a prompt and tools of its own. */
+export interface RunRole {
+  id: string;
+  /** Added after the chat's own prompt. */
+  prompt: string;
+  /** The only tools it is offered. */
+  tools: readonly string[];
+  /** The tools that write a message, by name: their text is reported as `message_draft` while it grows. */
+  streamedText?: Readonly<Record<string, StreamedText>>;
+}
+
 export interface RunOptions {
   /** Text added to the system prompt by run hooks (`contrib/` features). */
   promptExtra?: string;
@@ -137,12 +155,8 @@ export interface RunOptions {
   permission?: PermissionMode; // defaults to ask
   mode?: ThreadMode; // defaults to work
   sandbox?: SandboxConfig;
-  /** A huddle member's hat: its expertise and rules are added to the prompt, and only the member tools are offered. */
-  hat?: { id: string; name: string; prompt: string };
-  /** A member without the blind round: it reads the others' posts before its first take (the eval's blindRound: false). */
-  openRules?: boolean;
-  /** A member answering a follow-up after its Huddle session closed: it may read and answer, not change anything. */
-  readOnly?: boolean;
+  /** The chat's agent has a part to play in a feature, instead of being the app's own assistant. */
+  role?: RunRole;
   /** Messages the user sent since the run began, asked for after each round of tool calls. */
   steer?: () => Promise<Steer[]>;
 }

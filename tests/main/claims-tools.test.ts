@@ -10,7 +10,7 @@ import type { Actor } from '../../src/shared/actor';
 
 const HTML = '<!doctype html><html><body><p>Hi</p></body></html>';
 
-function setup(huddleOn: boolean) {
+function setup(areRequired: boolean) {
   const db = new DatabaseSync(':memory:');
   db.exec('PRAGMA foreign_keys = ON');
   migrateDatabase(db);
@@ -22,7 +22,7 @@ function setup(huddleOn: boolean) {
     artifactTools(store, new CommentStore(db), {
       resourceThreadId: (id) => (id.startsWith('m') ? 't1' : id),
       actorOf: (id) => (id.startsWith('m') ? (`member:${id}` as Actor) : 'persona'),
-      claims: { store: claims, huddleOn: () => huddleOn, changed: () => undefined }
+      claims: { store: claims, areRequired: () => areRequired, changed: () => undefined }
     }).map((tool) => [tool.name, tool])
   );
   const call = async (name: string, args: Record<string, unknown>, thread: string) =>

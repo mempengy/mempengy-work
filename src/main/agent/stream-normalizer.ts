@@ -1,6 +1,6 @@
 import type { TaskPayload, MessagePayload, StateMessage, NodeUpdate, CompactionEvent, InterruptValue } from './stream-payloads';
 import { partialString } from '../../shared/partial';
-import type { AgentEvent, ToolCall } from '../../shared/events';
+import type { AgentEvent, RunRole, StreamedText, ToolCall } from '../../shared/events';
 import { messageKind, reasoningOf, textOf } from './messages';
 import { SUMMARY_TAG, summaryText } from './summaries';
 
@@ -26,6 +26,8 @@ interface Options {
   /** The model's context window, reported with each usage figure. */
   limit: number;
   thread: ThreadStream;
+  /** The tools whose text is reported while it is written. */
+  streamedText?: RunRole['streamedText'];
   emit: Emit;
   /** A summary of older messages was just reported. */
   onCompacted?: (summary?: string) => void;
@@ -41,13 +43,6 @@ type PendingCall = {
 };
 // oxlint-disable-next-line id-denylist -- `data` is a property name fixed by the API, schema or caller
 type VisualArgs = { title?: string; root?: string; components?: unknown[]; data?: Record<string, unknown> };
-
-/** The huddle tools that write a message, and which argument holds its words (and who it is for). */
-const HUDDLE_WORDS: Record<string, { key: string; to?: string }> = {
-  huddle_post: { key: 'text' },
-  huddle_ask: { key: 'question', to: 'member' },
-  huddle_reply: { key: 'text' }
-};
 
 /** How often a growing section is reported while its tool call is still being written. */
 const DRAFT_EVERY_MS = 120;
@@ -158,9 +153,9 @@ export class StreamNormalizer {
       cur.head = (cur.head + piece).slice(0, HEAD_CHARS);
     }
 
-    const words = HUDDLE_WORDS[cur.name];
-    if (words) {
-      return this.onHuddleChunk(cur, words, piece);
+    const fields = this.options.streamedText?.[cur.name];
+    if (fields) {
+      return this.draftMessage(cur, fields, piece);
     }
 
     this.draftTool(cur);
@@ -172,9 +167,9 @@ export class StreamNormalizer {
   private startCall(callIndex: number, name: string) {
     const call: PendingCall = { name, args: '', at: 0, chars: 0, head: '', sentAt: 0 };
     this.pending.set(callIndex, call);
-    // A huddle member starts a message: the floor can show it is typing before the first word.
-    if (HUDDLE_WORDS[name]) {
-      this.options.emit({ type: 'huddle_draft', text: '' });
+    // Whoever shows the message can say it is being typed before the first word.
+    if (this.options.streamedText?.[name]) {
+      this.options.emit({ type: 'message_draft', text: '' });
     } else {
       this.draftTool(call, true);
     }
@@ -209,22 +204,22 @@ export class StreamNormalizer {
     this.options.emit({ type: 'tool_draft', name: cur.name, chars: cur.chars, ...(id ? { artifactId: Number(id[1]) } : {}) });
   }
 
-  /** The words of a huddle message grow as the model writes them; report them as they come, a little at a time. */
-  private onHuddleChunk(cur: PendingCall, words: { key: string; to?: string }, piece: string) {
+  /** The words of a message grow as the model writes them; report them as they come, a little at a time. */
+  private draftMessage(cur: PendingCall, fields: StreamedText, piece: string) {
     cur.args += piece;
     const now = Date.now();
     if (now - cur.at < DRAFT_EVERY_MS) {
       return;
     }
 
-    const text = partialString(cur.args, words.key);
+    const text = partialString(cur.args, fields.text);
     if (!text?.value) {
       return;
     }
 
     cur.at = now;
-    const to = words.to ? partialString(cur.args, words.to)?.value : undefined;
-    this.options.emit({ type: 'huddle_draft', text: text.value, ...(to ? { to } : {}) });
+    const to = fields.to ? partialString(cur.args, fields.to)?.value : undefined;
+    this.options.emit({ type: 'message_draft', text: text.value, ...(to ? { to } : {}) });
   }
 
   // ---- "updates": what changed in the agent's state ----

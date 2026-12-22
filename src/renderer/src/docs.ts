@@ -6,7 +6,7 @@ import { focusPane, setPane } from '@/layout';
 import { hasLayout, openTab, pruneTabs } from '@/tabs';
 import type { ArtifactSummary } from '../../shared/ipc';
 import { api } from './api';
-import { huddle } from './huddle/state';
+import { isFeatureLive } from './chat-slots';
 import { memberIdOf } from '../../shared/actor';
 
 /** The active chat's documents (titles for tabs and the picker). */
@@ -27,7 +27,7 @@ export function markSeen(list: ArtifactSummary[]) {
 /**
  * Keeps docList fresh and decides which document tabs open by themselves:
  * - a document the agent creates or changes opens as a tab and takes focus, even one you closed, since it just changed. Work
- *   in a huddle does not, whoever does it (expert or moderator): its documents are in the Artifacts list and linked from its messages, and the pane stays where you left it;
+ *   in a feature that runs in the chat (a huddle) does not, whoever does it: its documents are in the Artifacts list and linked from its messages, and the pane stays where you left it;
  * - opening a chat with no saved layout shows its newest document; a chat with a layout is restored as you left it.
  */
 export function useDocSync() {
@@ -66,9 +66,8 @@ export function useDocSync() {
       const changed = list
         .filter((doc) => (!prev.has(doc.id) || doc.updatedAt > prev.get(doc.id)!) && !(doc.actor && memberIdOf(doc.actor)))
         .sort((left, right) => right.updatedAt - left.updatedAt)[0];
-      // While a huddle runs, nobody's documents open on their own, the moderator's included: its work is in the work logs and the Artifacts list.
-      const inHuddle = !!huddle.value && huddle.value.status !== 'ended';
-      if (changed && !inHuddle) {
+      // While a feature runs in the chat, nobody's documents open on their own, the persona's included: they are in the work logs and the Artifacts list.
+      if (changed && !isFeatureLive()) {
         openTab(id, { kind: changed.kind, id: changed.id });
         setPane(id, true);
       }

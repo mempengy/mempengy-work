@@ -107,6 +107,29 @@ function playHuddle(threadId: string): Steps {
   ];
 }
 
+/** A huddle that used its budget, for the card above the message box. */
+const playHuddleBudget = (threadId: string): Steps => [
+  [200, { type: 'run_start', threadId }],
+  [
+    300,
+    {
+      type: 'huddle_state',
+      huddle: {
+        id: 'hd-budget',
+        threadId,
+        goal: 'Tighten the pricing brief',
+        status: 'paused',
+        usedTokens: 5_012_000,
+        budgetTokens: 5_000_000,
+        budgetReached: true,
+        claims: [],
+        members: [fakeCfo('checking margins')]
+      } as never
+    }
+  ],
+  [200, { type: 'run_end', threadId, reason: 'done' }]
+];
+
 function playSummary(threadId: string): Steps {
   const sm = (line: string): [number, AgentEvent][] => line.split(/(?<= )/).map((word, i) => [i === 0 ? 400 : 40, { type: 'summary_token', text: word }]);
   const summary =
@@ -166,9 +189,13 @@ function playDelegation(threadId: string): Steps {
   ];
 }
 
-function playComputer(threadId: string): Steps {
+function playComputer(threadId: string, message: string): Steps {
   computerWaiting.add(threadId);
-  const call = { id: 'c1', name: 'computer_request_access', args: { reason: 'To add the totals in Calculator.', apps: ['Calculator'] } };
+  // "computer demo terminal" shows the card for a high-risk app.
+  const args = /terminal/i.test(message)
+    ? { reason: 'To run the build in Terminal.', apps: ['Terminal'], high_risk_apps: ['com.apple.Terminal'] }
+    : { reason: 'To add the totals in Calculator.', apps: ['Calculator'] };
+  const call = { id: 'c1', name: 'computer_request_access', args };
 
   return [
     [200, { type: 'run_start', threadId }],
@@ -250,18 +277,42 @@ function playResearch(threadId: string): Steps {
   ];
 }
 
+/** A call that waits to be allowed, to look at its approval card. */
+function playApproval(threadId: string, say: string, call: { id: string; name: string; args: Record<string, unknown> }): Steps {
+  return [
+    [200, { type: 'run_start', threadId }],
+    ...stream(say),
+    [200, { type: 'tool_start', ns: [], call }],
+    [200, { type: 'interrupt', requests: [{ call, allowed: ['approve', 'edit', 'reject'] }] }],
+    [50, { type: 'run_end', threadId, reason: 'interrupted' }]
+  ];
+}
+
+const playMemory = (threadId: string): Steps =>
+  playApproval(threadId, 'Noted. ', { id: 'm1', name: 'memory_save', args: { note: 'Prefers answers in British English' } });
+
+const playDocument = (threadId: string): Steps =>
+  playApproval(threadId, 'I will save the brief. ', {
+    id: 'd1',
+    name: 'write_docx',
+    args: { path: 'Q4 pricing brief.docx', markdown: '# Q4 pricing brief\n\n## Summary\n\nAcme is cheaper at **$18 per seat**. Cal Pro has better support.' }
+  });
+
 /** The demos a message can ask for. Any other message plays the research run. */
-const DEMOS: [RegExp, (threadId: string) => Steps][] = [
+const DEMOS: [RegExp, (threadId: string, message: string) => Steps][] = [
   [/\bthink\b/i, playThinking],
+  [/\bbudget demo\b/i, playHuddleBudget],
   [/\bhuddle demo\b/i, playHuddle],
   [/\bsummarize demo\b/i, playSummary],
   [/\bdelegate demo\b/i, playDelegation],
   [/\bcomputer demo\b/i, playComputer],
-  [/\bask me\b/i, playQuestions]
+  [/\bask me\b/i, playQuestions],
+  [/\bmemory demo\b/i, playMemory],
+  [/\bdocument demo\b/i, playDocument]
 ];
 
 export function demoSteps(threadId: string, text: string): Steps {
   const demo = DEMOS.find(([pattern]) => pattern.test(text));
 
-  return (demo?.[1] ?? playResearch)(threadId);
+  return (demo?.[1] ?? playResearch)(threadId, text);
 }

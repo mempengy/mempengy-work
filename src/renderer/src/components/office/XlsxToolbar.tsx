@@ -1,4 +1,4 @@
-import { ClaimNote } from '../../huddle/components/ClaimNote';
+import { ClaimNote } from '../../actors/ClaimNote';
 import {
   AlignCenter,
   AlignLeft,

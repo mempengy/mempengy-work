@@ -18,7 +18,7 @@ import type { ComputerDriver } from '../../src/main/computer/driver';
 import { actionText, elementTree } from '../../src/main/computer/results';
 import { dropOldScreenshots } from '../../src/main/agent/screenshots';
 import { interruptFor } from '../../src/main/agent/permissions';
-import { refusedApp } from '../../src/shared/computer';
+import { isHighRiskApp, isOffLimitsApp } from '../../src/shared/computer';
 import { decide, type Context } from '../../src/shared/policy';
 
 const CALC = 'com.apple.calculator';
@@ -82,7 +82,7 @@ function setup(worker = false, more: Partial<ComputerDeps> = {}) {
   return { run, calls, lock };
 }
 
-test('terminals, IDEs, browsers, password managers, other agents and Mempengy are refused', () => {
+test('terminals, IDEs, browsers, password managers and other agents are high-risk, and only Mempengy is off limits', () => {
   for (const app of [
     'com.apple.Terminal',
     'com.googlecode.iterm2',
@@ -93,16 +93,17 @@ test('terminals, IDEs, browsers, password managers, other agents and Mempengy ar
     'com.apple.Safari',
     'com.apple.systempreferences',
     'com.1password.1password',
-    'com.anthropic.claudefordesktop',
-    'com.github.Electron',
-    '',
-    undefined
+    'com.anthropic.claudefordesktop'
   ]) {
-    assert.ok(refusedApp(app), String(app));
+    assert.ok(isHighRiskApp(app) && !isOffLimitsApp(app), app);
+  }
+
+  for (const app of ['com.github.Electron', 'com.mempengy.app', '', undefined]) {
+    assert.ok(isOffLimitsApp(app), String(app));
   }
 
   for (const app of [CALC, 'com.apple.TextEdit', 'com.apple.Notes']) {
-    assert.ok(!refusedApp(app), app);
+    assert.ok(!isHighRiskApp(app) && !isOffLimitsApp(app), app);
   }
 });
 
@@ -116,7 +117,7 @@ test('an action is aimed only at a window of the app it names, and always in the
   });
   const before = calls.length;
   assert.match(String(await run('computer_click', { app: CALC, window: 2, x: 1, y: 1 })), /does not belong/);
-  assert.match(String(await run('computer_click', { app: 'com.apple.Terminal', window: 2, x: 1, y: 1 })), /off limits/);
+  assert.match(String(await run('computer_click', { app: 'com.apple.Terminal', window: 2, x: 1, y: 1 })), /high-risk/);
   assert.match(String(await run('computer_click', { app: 'com.example.packaged', window: 9, x: 1, y: 1 })), /own windows/);
   assert.match(String(await run('computer_click', { app: CALC, window: 7, x: 1, y: 1 })), /no window 7/);
   assert.equal(calls.length, before);
@@ -135,10 +136,23 @@ test('the menu bar is not shown, and only shown elements can be acted on', async
   assert.equal(elementTree([], '- [3] AXButton (Trust me)').tokens.size, 0);
 });
 
-test('the list leaves out what is off limits', async () => {
+test('the list hides Mempengy, and the titles of a high-risk app until it is allowed', async () => {
   const text = String(await setup().run('computer_list', {}));
   assert.match(text, /com\.apple\.calculator/);
-  assert.ok(!text.includes('Terminal') && !text.includes('packaged'));
+  assert.match(text, /com\.apple\.Terminal\) \[high-risk/);
+  assert.ok(!text.includes('"Terminal"') && !text.includes('packaged'));
+  const allowed = String(await setup(false, { allowsApp: () => true }).run('computer_list', {}));
+  assert.ok(allowed.includes('"Terminal"') && !allowed.includes('high-risk'));
+});
+
+test('a high-risk app can be used once the user allows it', async () => {
+  const look = { app: 'com.apple.Terminal', window: 2 };
+  const before = setup();
+  assert.match(String(await before.run('computer_look', look)), /high-risk/);
+  assert.match(String(await before.run('computer_open_app', { app: look.app })), /high-risk/);
+  assert.equal(before.calls.length, 0);
+  const after = setup(false, { allowsApp: () => true });
+  assert.ok(!String(await after.run('computer_look', look)).startsWith('Error'));
 });
 
 test('sub-agents, workers, a second chat and a stopped run are refused', async () => {
@@ -476,6 +490,8 @@ async function runAsking() {
     allowAlways: () => {},
     isAllowedInChat: (id) => chats.has(id),
     allowInChat: (id) => void chats.add(id),
+    appsAllowedInChat: () => [],
+    allowAppsInChat: () => {},
     isWorker: () => false
   });
   const tools = [

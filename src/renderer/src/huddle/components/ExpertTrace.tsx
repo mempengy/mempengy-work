@@ -14,7 +14,7 @@ import { Blocks } from '../../components/chat/Blocks';
 import { ReportCard, RunTrace } from '../../components/chat/RunTrace';
 import { AskPanel } from '../../components/chat/ask-panel';
 import { Button } from '../../components/ui/button';
-import { memberLook, personaLook } from './huddle-messages';
+import { memberLook, personaLook } from '../../actors/looks';
 import { WorkLogHeader, type WorkLogState } from './WorkLogHeader';
 import { copy } from '../../../../themes/active';
 
@@ -129,7 +129,7 @@ export function ExpertTrace({ memberId }: { memberId?: string }) {
       {(ref) => (
         <>
           {blocks.length === 0 && !waiting && !idleWait && <div class="text-xs text-muted-foreground">{copy.huddle.trace.empty(name)}</div>}
-          <Blocks st={{ ...st, blocks }} status={working ? 'running' : 'idle'} scrollRef={ref} threadId={memberId} huddleLines />
+          <Blocks st={{ ...st, blocks }} status={working ? 'running' : 'idle'} scrollRef={ref} threadId={memberId} keepsLines />
           {idleWait === 'idle' && <ThinkingRow icon={<Waiting />} label={copy.huddle.trace.waiting(name)} />}
           {idleWait === 'queued' && <ThinkingRow icon={<Queue />} label={copy.huddle.queue.nextInLine(name)} />}
           {waiting && <ModelWait threadId={threadId} compacting={!!st.compacting} startedAt={thinkingStartedAt(st)} />}

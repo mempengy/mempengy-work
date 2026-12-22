@@ -1,0 +1,127 @@
+/**
+ * Where a feature that works inside a chat joins the window. The chat, the composer, the editors and the settings ask here and do not
+ * know the feature; the feature fills the slots once, before the first render (see `huddle/register.ts`). An empty slot adds nothing.
+ */
+import type { ComponentChildren, ComponentType } from 'preact';
+import type { LucideIcon } from 'lucide-preact';
+import type { Actor } from '../../shared/actor';
+import type { AgentEvent, ToolCall } from '../../shared/events';
+import type { ThreadRow } from '../../shared/ipc';
+import type { Block } from '../../shared/transcript';
+import type { Item } from './groups';
+
+/** How an agent beside the persona is shown. */
+export interface Look {
+  name: string;
+  initials: string;
+  color: string;
+  avatar?: { headwear: string; outfit: string };
+}
+
+/** A part of a document an agent works on now. */
+export interface Claim {
+  artifactId: number;
+  part: string;
+  actor: Actor;
+}
+
+/** Who else works in the open chat, beside the persona. */
+export interface MemberSource {
+  /** Undefined for a member this chat does not have. */
+  nameOf: (memberId: string) => string | undefined;
+  lookOf: (memberId: string) => Look;
+  claims: () => readonly Claim[];
+}
+
+/** What a feature says about a row of the transcript. */
+export interface RowMarks {
+  /** Not drawn here. */
+  hidden?: boolean;
+  /** Right after another row of the same author, whose name is not repeated. */
+  isContinued?: boolean;
+  /** For the feature's own `drawRow`. */
+  note?: unknown;
+}
+
+export interface TranscriptSlot {
+  /**
+   * Follows the rows of a transcript in order, and marks each one. `keepsLines`: the transcript is an agent's own, so what the feature
+   * told it is shown as a message.
+   */
+  createMarker: (keepsLines: boolean) => (item: Item) => RowMarks;
+  /** Draws a row that is the feature's; undefined leaves it to the transcript. */
+  drawRow: (block: Block, marks: RowMarks, keepsLines: boolean) => ComponentChildren | undefined;
+  /** Goes round the words of the chat's own agent. */
+  TextFrame: ComponentType<{ block: Extract<Block, { kind: 'text' }>; isContinued: boolean; children: ComponentChildren }>;
+  /** The words of a user message. */
+  UserText: ComponentType<{ text: string }>;
+}
+
+/** Someone who can be named with @ in the message box. */
+export interface MentionEntry {
+  /** Different from the others in its group. */
+  id: string;
+  group: string;
+  name: string;
+  hint: string;
+  /** The draft with this entry written in. */
+  applyTo: (draft: string) => string;
+}
+
+/** A way for the next message to be handled, switched on and off with a button or a slash command. */
+export interface ModeSlot {
+  command: string;
+  isOffered: (thread: ThreadRow | undefined) => boolean;
+  toggle: (thread: ThreadRow | undefined) => void;
+  Toggle: ComponentType;
+}
+
+export interface SettingsSlot {
+  id: 'huddle';
+  label: string;
+  blurb: (personaName: string) => string;
+  icon: LucideIcon;
+  isShown: () => boolean;
+  Component: ComponentType;
+}
+
+export interface ApprovalSlotProps {
+  call: ToolCall;
+  threadId?: string;
+}
+
+export interface ChatSlots {
+  /** The feature runs in the open chat: its own view says who is working, and no document opens by itself. */
+  isLive?: () => boolean;
+  /** An event of a chat that is not kept in its transcript. */
+  onMoment?: (threadId: string, ev: AgentEvent) => void;
+  /** An event that joins a chat's transcript. */
+  onEvent?: (threadId: string, ev: AgentEvent) => void;
+  /** The user stops the open chat's run. */
+  onStop?: (threadId: string) => void;
+  onRewound?: (threadId: string) => void;
+  /** The main process answered a message the user sent. */
+  onSubmitted?: (threadId: string) => void;
+  members?: MemberSource;
+  transcript?: TranscriptSlot;
+  /** Cards for a single pending call that are the feature's own, by tool. */
+  approvalCards?: Readonly<Record<string, ComponentType<ApprovalSlotProps>>>;
+  /** Under the chat's header. */
+  ChatStrip?: ComponentType<{ threadId: string | null; isRunning: boolean }>;
+  /** Something the feature needs an answer to, where the agent's questions are asked; a question comes first. */
+  composerCard?: { isShown: () => boolean; Component: ComponentType };
+  /** Just above the message box. */
+  ComposerNote?: ComponentType;
+  /** Inside the message box, before what is attached. */
+  ComposerChip?: ComponentType<{ threadId: string }>;
+  /** Whom the @ word at the end of the draft may name. A hook, called on every render of the message box. */
+  useMentions?: (draft: string, isSlashing: boolean, isSlashMenuOpen: boolean) => MentionEntry[];
+  mode?: ModeSlot;
+  settings?: SettingsSlot;
+}
+
+export const chatSlots: ChatSlots = {};
+
+export const fillChatSlots = (slots: ChatSlots) => void Object.assign(chatSlots, slots);
+
+export const isFeatureLive = () => chatSlots.isLive?.() ?? false;

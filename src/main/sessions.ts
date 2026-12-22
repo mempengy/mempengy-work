@@ -18,6 +18,7 @@ export interface Sink {
 const NOT_SAVED = new Set<AgentEvent['type']>([
   'tool_draft',
   'model_status',
+  'message_draft',
   'artifact_draft',
   'artifact_changed',
   ...HUDDLE_NOT_SAVED,
@@ -27,7 +28,15 @@ const NOT_SAVED = new Set<AgentEvent['type']>([
   'title'
 ]);
 /** Not part of the transcript at all: shown once to whoever is looking. */
-const TRANSIENT = new Set<AgentEvent['type']>(['tool_draft', 'model_status', 'artifact_draft', 'artifact_changed', ...HUDDLE_NOT_SAVED, 'title']);
+const TRANSIENT = new Set<AgentEvent['type']>([
+  'tool_draft',
+  'model_status',
+  'message_draft',
+  'artifact_draft',
+  'artifact_changed',
+  ...HUDDLE_NOT_SAVED,
+  'title'
+]);
 
 /** One chat's live state, owned by the main process. Windows only ever see copies of it. */
 class ChatSession {

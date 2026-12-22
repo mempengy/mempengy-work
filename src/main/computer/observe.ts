@@ -1,8 +1,8 @@
 /** The computer tools' handlers that only look or open: listing apps, opening one, screenshots and zooming. */
-import { LIST_GRANT, refusedApp } from '../../shared/computer';
+import { isOffLimitsApp, LIST_GRANT } from '../../shared/computer';
 import { grant } from './guard';
 import { imageParts, untrusted, type Part } from './results';
-import type { ComputerSession } from './session';
+import { checkApp, mayUseApp, type ComputerSession } from './session';
 import { lookAt } from './window-state';
 
 function zoomWith({ deps, aim }: Pick<ComputerSession, 'deps' | 'aim'>) {
@@ -21,18 +21,20 @@ export function createObservers({ deps, shown, show, stepFor, aim }: ComputerSes
   const list = async (_: unknown, threadId: string) => {
     grant(threadId, LIST_GRANT);
     const running = await deps.driver.apps();
-    const apps = running.filter((app) => app.running && app.pid !== deps.ownPid && !refusedApp(app.bundleId));
+    const apps = running.filter((app) => app.running && app.pid !== deps.ownPid && !isOffLimitsApp(app.bundleId));
     const allWindows = await deps.driver.windows();
     const windows = allWindows.filter((window) => window.layer === 0 && window.width > 50 && window.height > 50);
     const lines = apps.flatMap((app) => {
       const own = windows.filter((window) => window.pid === app.pid);
 
+      // The titles of a high-risk app's windows (a page, a file, an account) stay unread until it is allowed.
+      const isOpen = mayUseApp(deps, threadId, app.bundleId!);
+      const title = (window: (typeof own)[number]) => (isOpen && window.title ? ` "${window.title.slice(0, 100)}"` : '');
+
       return own.length
         ? [
-            `${app.name} (${app.bundleId})`,
-            ...own.map(
-              (window) => `  window ${window.windowId}${window.title ? ` "${window.title.slice(0, 100)}"` : ''}${window.onScreen ? '' : ' (not on screen)'}`
-            )
+            `${app.name} (${app.bundleId})${isOpen ? '' : ' [high-risk: ask for it before using it]'}`,
+            ...own.map((window) => `  window ${window.windowId}${title(window)}${window.onScreen ? '' : ' (not on screen)'}`)
           ]
         : [];
     });
@@ -41,10 +43,11 @@ export function createObservers({ deps, shown, show, stepFor, aim }: ComputerSes
   };
 
   const open = async ({ app }: { app: string }, threadId: string) => {
-    if (refusedApp(app)) {
+    if (isOffLimitsApp(app)) {
       throw new Error(`${app} is off limits to computer use.`);
     }
 
+    checkApp(deps, threadId, app);
     grant(threadId, app);
     await show({ text: `Opening ${app.split('.').pop()}` });
     const result = await deps.driver.call('launch_app', { bundle_id: app });

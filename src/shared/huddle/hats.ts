@@ -148,11 +148,11 @@ export const MAX_MEMBERS = 5;
 export const THREAD_MESSAGE_LIMIT = 4;
 /** Mentions that may follow from one message before the bus refuses. */
 export const MENTION_DEPTH_LIMIT = 6;
-/** Token budget of a new huddle, unless the user sets another in Settings. */
-export const DEFAULT_BUDGET_TOKENS = 5_000_000;
 /** A budget of 0 is no limit: the huddle never pauses for tokens. */
 export const UNLIMITED_BUDGET = 0;
-/** Added by “Keep going”. */
+/** Token budget of a new huddle, unless the user sets another in Settings. */
+export const DEFAULT_BUDGET_TOKENS = UNLIMITED_BUDGET;
+/** Added when the user lets a huddle that used its budget go on. */
 export const BUDGET_STEP_TOKENS = 1_000_000;
 /** The budgets Settings offers. */
 export const BUDGET_CHOICES = [1_000_000, 2_000_000, 5_000_000, 10_000_000, 20_000_000];
@@ -163,6 +163,3 @@ export const MEMBER_RULES_OPEN = MEMBER_RULES.replace(
   'First, read the documents with artifact_list and artifact_read and write your first take with huddle_post, before you read other members’ posts. Then improve',
   'First, read the documents with artifact_list and artifact_read. Then improve'
 );
-
-/** How long a claim on a part of an artifact holds unless it is renewed. */
-export const CLAIM_TTL_MS = 600_000;

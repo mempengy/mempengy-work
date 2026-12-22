@@ -19,6 +19,8 @@ import { openStores } from '../../tests/support/stores';
 import { ArtifactStore } from '../../src/main/artifacts';
 import { ClaimStore } from '../../src/main/claims';
 import { CommentStore } from '../../src/main/comments';
+import { huddleAgentExtension } from '../../src/main/huddle/agent-extension';
+import { huddleRunHooks } from '../../src/main/huddle/run-hooks';
 import { HuddleService, type HuddleOptions } from '../../src/main/huddle/service';
 import { HuddleStore } from '../../src/main/huddle/store';
 import { RunCoordinator, type RunDeps } from '../../src/main/runs';
@@ -122,7 +124,7 @@ function createAgent({ threads, artifacts, comments, huddles, claims }: ReturnTy
         actorOf,
         claims: {
           store: claims,
-          huddleOn: (id) => !!huddles.active(id),
+          areRequired: (id) => !!huddles.active(id),
           changed: (id) => {
             const hat = huddles.active(id);
             if (hat) {
@@ -136,7 +138,9 @@ function createAgent({ threads, artifacts, comments, huddles, claims }: ReturnTy
       ...toolGroupTools()
     ],
     contextLimit: (id) => windowOf(id),
-    spillDir: spill
+    spillDir: spill,
+    // No budget: the eval's own time limit ends a huddle that goes on.
+    extension: huddleAgentExtension(() => false)
   });
 }
 
@@ -155,6 +159,15 @@ function createWorld(task: HuddleTask, setup: Setup, options: HuddleRunOptions, 
   const hatOf = (id: string): Hat | undefined => PRESET_HATS.find((hat) => hat.id === id);
 
   let service: HuddleService | undefined;
+  const huddleHooks = huddleRunHooks({
+    huddles,
+    threads,
+    hatOf,
+    defaultPermission: () => 'auto',
+    personaName: () => 'Pengy',
+    service: () => service,
+    addressing: () => undefined
+  });
   const agent = createAgent(stores, { profile, windowOf, options, spill, meter, currentHuddle: () => service });
 
   const onEvent = (id: string, ev: AgentEvent) => {
@@ -177,7 +190,7 @@ function createWorld(task: HuddleTask, setup: Setup, options: HuddleRunOptions, 
       setImmediate(() => runs.answer(id, ev.callId, null));
     }
 
-    service?.onEvent(id, ev);
+    huddleHooks.onEvent?.(id, ev);
   };
 
   const deps: RunDeps = {
@@ -198,11 +211,7 @@ function createWorld(task: HuddleTask, setup: Setup, options: HuddleRunOptions, 
     },
     tracker: { snapshot: () => {} },
     snapshots: { track: async () => null, diff: async () => ({ files: [], additions: 0, deletions: 0, truncated: false }) },
-    huddles,
-    hatOf,
-    huddleInbox: (id: string) => service?.inboxFor(id) ?? [],
-    huddleSettings: () => ({ blindRound: service?.blindRound() ?? true }),
-    onEvent
+    hooks: { ...huddleHooks, onEvent }
   } as unknown as RunDeps;
   const runs: RunCoordinator = new RunCoordinator(deps);
   if (setup !== 'solo') {
