@@ -6,35 +6,38 @@ import { backfillThreadIdentity } from '../thread-identity';
 import { ImportError } from './import-error';
 import { linesOf } from './import-lines';
 import type { ImportOptions, ImportResult } from './import';
-import { decodeValue, tablePath, TABLES, type Manifest, type TableName } from './format';
+import { COLUMN_RULES, decodeValue, tablePath, TABLES, type ColumnRule, type Manifest, type TableName } from './format';
 
 type Row = Record<string, unknown>;
 
-/** Chat text and tool records name documents as `[[doc:12|Title]]` and `"artifactId":12`; when ids shift on import these follow. */
-export function shiftArtifactRefs(json: string, offset: number): string {
-  if (!offset) {
-    return json;
-  }
-
-  return json
-    .replace(/(\\*\[\\*\[(?:doc|flow|a2ui|html|office):[ \t]*)(\d+)/g, (_m, pre: string, id: string) => pre + (Number(id) + offset))
-    .replace(/("artifactId"\s*:\s*)(\d+)/g, (_m, pre: string, id: string) => pre + (Number(id) + offset));
+/** Documents named in text as `[[doc:12|Title]]`; when ids shift on import these follow. */
+function shiftLinks(text: string, offset: number): string {
+  return offset
+    ? text.replace(/(\\*\[\\*\[(?:doc|flow|a2ui|html|office):[ \t]*)(\d+)/g, (_match, before: string, id: string) => before + (Number(id) + offset))
+    : text;
 }
 
-/** What the table handlers share while the rows of one import go in. */
+/** Saved chat items also name documents as `"artifactId":12` in their tool records. */
+export function shiftArtifactRefs(json: string, offset: number): string {
+  return offset
+    ? shiftLinks(json, offset).replace(/("artifactId"\s*:\s*)(\d+)/g, (_match, before: string, id: string) => before + (Number(id) + offset))
+    : json;
+}
+
+/** What the rows of one import share while they go in. Rows are remembered by the id they have in the file. */
 interface RowImport {
   db: DatabaseSync;
   /** Inserts the columns both sides have; one only the file has is dropped, one only this app has keeps its default. Returns whether a row was added. */
-  insert: (table: TableName, row: Row, drop?: string[]) => boolean;
-  /** How far the ids of the file's rows move so that they do not collide with the ones here. */
-  offsets: { artifacts: number; comments: number; messages: number };
+  insert: (table: TableName, row: Row) => boolean;
+  /** How far the numbers of the file's rows move so that they do not collide with the ones here. */
+  offsets: Map<TableName, number>;
   /** A path under the other machine's workspace folder, moved under this one. */
   relocate: (path: unknown) => unknown;
+  /** The chats that were here before. */
   haveThreads: Set<string>;
-  skippedThreads: Set<string>;
-  skippedHuddles: Set<string>;
-  addedArtifacts: Set<number>;
-  addedMessages: Set<number>;
+  added: Map<TableName, Set<unknown>>;
+  /** Rows of the file left out, because they (or what they are part of) were already here. */
+  skipped: Map<TableName, Set<unknown>>;
   result: ImportResult;
 }
 
@@ -45,9 +48,9 @@ function makeInsert(db: DatabaseSync): RowImport['insert'] {
     columns.set(table, new Set((db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((column) => column.name))).get(table)!;
   const stmts = new Map<string, ReturnType<DatabaseSync['prepare']>>();
 
-  return (table, row, drop = []) => {
+  return (table, row) => {
     const have = colsOf(table);
-    const keys = Object.keys(row).filter((key) => have.has(key) && !drop.includes(key));
+    const keys = Object.keys(row).filter((key) => have.has(key));
     const sql = `INSERT OR IGNORE INTO ${table} (${keys.map((key) => `"${key}"`).join(',')}) VALUES (${keys.map(() => '?').join(',')})`;
     let st = stmts.get(sql);
     if (!st) {
@@ -58,130 +61,94 @@ function makeInsert(db: DatabaseSync): RowImport['insert'] {
   };
 }
 
-const shifted = (value: unknown, by: number) => (typeof value === 'number' ? value + by : value);
+const isReference = (rule: ColumnRule) => typeof rule === 'object';
 
-function insertThread(run: RowImport, row: Row) {
-  if (run.haveThreads.has(row.id as string)) {
-    run.skippedThreads.add(row.id as string);
-    run.result.skippedChats++;
-  } else if (run.insert('threads', { ...row, workspace: run.relocate(row.workspace) })) {
-    run.result.chats++;
-  }
+/** Whether what this row is part of came in, so that it may too. */
+function belongsHere(run: RowImport, rules: [string, ColumnRule][], row: Row): boolean {
+  return rules.every(([column, rule]) => {
+    if (!isReference(rule) || !rule.isPartOf) {
+      return true;
+    }
+
+    return rule.isPartOf === 'always' ? run.added.get(rule.row)!.has(row[column]) : !run.skipped.get(rule.row)!.has(row[column]);
+  });
 }
 
-function insertHuddleMessage(run: RowImport, row: Row) {
-  if (run.skippedHuddles.has(row.huddle_id as string)) {
-    return;
+/** One value as it should read here. */
+function valueHere(run: RowImport, rule: ColumnRule, value: unknown): unknown {
+  if (isReference(rule)) {
+    // Ids start at 1: a 0 means "none", as a null does.
+    return typeof value === 'number' && value > 0 ? value + (run.offsets.get(rule.row) ?? 0) : value;
   }
 
-  const moved = {
-    ...row,
-    id: shifted(row.id, run.offsets.messages),
-    root_id: shifted(row.root_id, run.offsets.messages),
-    artifact_id: shifted(row.artifact_id, run.offsets.artifacts),
-    comment_id: shifted(row.comment_id, run.offsets.comments)
-  };
-  if (run.insert('huddle_messages', moved)) {
-    run.addedMessages.add(row.id as number);
+  const artifactOffset = run.offsets.get('artifacts') ?? 0;
+  if (rule === 'links' || rule === 'transcript') {
+    const shift = rule === 'links' ? shiftLinks : shiftArtifactRefs;
+
+    return typeof value === 'string' ? shift(value, artifactOffset) : value;
   }
+
+  return rule === 'path' ? run.relocate(value) : value;
 }
 
-function insertTokenUsage(run: RowImport, row: Row) {
-  const dup = run.db
-    .prepare(
-      'SELECT 1 FROM token_usage WHERE at = ? AND provider = ? AND model = ? AND input = ? AND output = ? AND cache_read = ? AND cache_write = ? AND thread_id IS ?'
-    )
-    .get(
-      row.at as number,
-      row.provider as string,
-      row.model as string,
-      row.input as number,
-      row.output as number,
-      row.cache_read as number,
-      row.cache_write as number,
-      (row.thread_id as string | null) ?? null
-    );
-  if (!dup) {
-    run.insert('token_usage', row, ['id']);
-  }
+/** Spending has no id to tell it by, so a row that says exactly the same counts as already here. */
+function isUsageHere(db: DatabaseSync, row: Row): boolean {
+  const columns = ['at', 'provider', 'model', 'input', 'output', 'cache_read', 'cache_write'];
+
+  return !!db
+    .prepare(`SELECT 1 FROM token_usage WHERE ${columns.map((column) => `${column} = ?`).join(' AND ')} AND thread_id IS ?`)
+    .get(...columns.map((column) => decodeValue(row[column])), (row.thread_id as string | null) ?? null);
 }
 
-/** The tables whose rows need more than a plain insert. */
-const HANDLERS: Partial<Record<TableName, (run: RowImport, row: Row) => void>> = {
-  projects: (run, row) => void run.insert('projects', { ...row, folder_path: run.relocate(row.folder_path) }),
-  threads: insertThread,
-  items: (run, row) => void run.insert('items', { ...row, json: shiftArtifactRefs(String(row.json), run.offsets.artifacts) }, ['id']),
-  workers: (run, row) => void run.insert('workers', { ...row, path: run.relocate(row.path) }),
-  huddles: (run, row) => {
-    if (!run.insert('huddles', row)) {
-      run.skippedHuddles.add(row.id as string);
+function isHere(run: RowImport, table: TableName, row: Row): boolean {
+  if (table === 'threads') {
+    return run.haveThreads.has(row.id as string);
+  }
+
+  return table === 'token_usage' && isUsageHere(run.db, row);
+}
+
+function importRow(run: RowImport, table: TableName, row: Row): boolean {
+  const rules = Object.entries(COLUMN_RULES[table] ?? {});
+  if (!belongsHere(run, rules, row) || isHere(run, table, row)) {
+    return false;
+  }
+
+  const moved = { ...row };
+  for (const [column, rule] of rules) {
+    if (rule === 'new-id') {
+      delete moved[column];
+    } else if (column in moved) {
+      moved[column] = valueHere(run, rule, row[column]);
     }
-  },
-  huddle_members: (run, row) => {
-    if (!run.skippedHuddles.has(row.huddle_id as string)) {
-      run.insert('huddle_members', row);
-    }
-  },
-  huddle_messages: insertHuddleMessage,
-  huddle_inbox: (run, row) => {
-    if (run.addedMessages.has(row.message_id as number)) {
-      run.insert('huddle_inbox', { ...row, message_id: shifted(row.message_id, run.offsets.messages) }, ['id']);
-    }
-  },
-  artifacts: (run, row) => {
-    if (run.insert('artifacts', { ...row, id: shifted(row.id, run.offsets.artifacts) })) {
-      run.addedArtifacts.add(row.id as number);
-      run.result.artifacts++;
-    }
-  },
-  artifact_versions: (run, row) => {
-    if (run.addedArtifacts.has(row.doc_id as number)) {
-      run.insert('artifact_versions', { ...row, doc_id: shifted(row.doc_id, run.offsets.artifacts) }, ['id']);
-    }
-  },
-  comments: (run, row) =>
-    void run.insert('comments', {
-      ...row,
-      id: shifted(row.id, run.offsets.comments),
-      parent_id: shifted(row.parent_id, run.offsets.comments),
-      doc_id: Number(row.doc_id) > 0 ? shifted(row.doc_id, run.offsets.artifacts) : row.doc_id
-    }),
-  token_usage: insertTokenUsage
-};
+  }
+
+  return run.insert(table, moved);
+}
 
 function startRowImport(options: ImportOptions, manifest: Manifest): RowImport {
   const { db } = options;
-  const max = (table: string) => Number((db.prepare(`SELECT COALESCE(MAX(id), 0) AS n FROM ${table}`).get() as { n: number }).n);
+  const highestId = (table: TableName) => Number((db.prepare(`SELECT COALESCE(MAX(id), 0) AS n FROM ${table}`).get() as { n: number }).n);
+  const setPerTable = () => new Map(TABLES.map((table) => [table, new Set<unknown>()]));
 
   return {
     db,
     insert: makeInsert(db),
-    offsets: { artifacts: max('artifacts'), comments: max('comments'), messages: max('huddle_messages') },
+    offsets: new Map(TABLES.filter((table) => isReference(COLUMN_RULES[table]?.id ?? 'same')).map((table) => [table, highestId(table)])),
     relocate: (path) =>
       typeof path === 'string' && path.startsWith(manifest.workspaceRoot + sep) ? options.workspaceRoot + path.slice(manifest.workspaceRoot.length) : path,
     haveThreads: new Set((db.prepare('SELECT id FROM threads').all() as { id: string }[]).map((row) => row.id)),
-    skippedThreads: new Set(),
-    skippedHuddles: new Set(),
-    addedArtifacts: new Set(),
-    addedMessages: new Set(),
+    added: setPerTable(),
+    skipped: setPerTable(),
     result: { chats: 0, skippedChats: 0, artifacts: 0, attachments: 0, workspaceFiles: 0, memoryNotes: 0 }
   };
 }
 
 function insertTable(run: RowImport, table: TableName, temporaryDir: string) {
-  const handle = HANDLERS[table];
   for (const line of linesOf(join(temporaryDir, basename(tablePath(table))))) {
     const row = JSON.parse(line) as Row;
-    const thread = row.thread_id ?? row.thread;
-    if (typeof thread === 'string' && run.skippedThreads.has(thread) && table !== 'threads') {
-      continue;
-    }
-
-    if (handle) {
-      handle(run, row);
-    } else {
-      run.insert(table, row);
-    }
+    const outcome = importRow(run, table, row) ? run.added : run.skipped;
+    outcome.get(table)!.add(row.id);
   }
 }
 
@@ -198,6 +165,9 @@ export function insertRows(options: ImportOptions, manifest: Manifest, temporary
     // Chats from an export made before the kind and the title's source were recorded.
     backfillThreadIdentity(orm(db));
 
+    run.result.chats = run.added.get('threads')!.size;
+    run.result.skippedChats = run.skipped.get('threads')!.size;
+    run.result.artifacts = run.added.get('artifacts')!.size;
     db.exec('COMMIT');
   } catch (e) {
     db.exec('ROLLBACK');

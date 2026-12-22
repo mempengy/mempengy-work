@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import yazl from 'yazl';
 import { migrateDatabase } from '../../src/main/migrations';
-import { NOT_EXPORTED, TABLES } from '../../src/main/transfer/format';
+import { COLUMN_RULES, NOT_EXPORTED, TABLES } from '../../src/main/transfer/format';
 import { exportAll } from '../../src/main/transfer/export';
 import { applyImport, ImportError, previewImport, shiftArtifactRefs } from '../../src/main/transfer/import';
 
@@ -226,4 +226,86 @@ test('every table is exported, or listed as left out', () => {
     )
     .all() as { name: string }[];
   assert.deepEqual(rows.map((row) => row.name).sort(), [...TABLES, ...NOT_EXPORTED].sort());
+});
+
+test('every id, foreign key and path of an exported table says how it is imported', () => {
+  const db = freshDb();
+  const undescribed: string[] = [];
+  for (const table of TABLES) {
+    const rules = COLUMN_RULES[table] ?? {};
+    const foreignKeys = db.prepare(`PRAGMA foreign_key_list(${table})`).all() as { from: string; table: string }[];
+    for (const key of foreignKeys) {
+      const rule = rules[key.from];
+      if (typeof rule !== 'object' || rule.row !== key.table) {
+        undescribed.push(`${table}.${key.from} refers to ${key.table}`);
+      }
+    }
+
+    const columns = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string; type: string }[];
+    for (const { name, type } of columns) {
+      const isNumberedId = name === 'id' && type.toLowerCase() === 'integer';
+      if ((isNumberedId || /_id$|^thread$|path$|^workspace$/.test(name)) && !rules[name]) {
+        undescribed.push(`${table}.${name}`);
+      }
+    }
+
+    const names = columns.map((column) => column.name);
+    undescribed.push(...Object.keys(rules).flatMap((name) => (names.includes(name) ? [] : [`${table}.${name} does not exist`])));
+  }
+
+  assert.deepEqual(undescribed, []);
+});
+
+/** A chat with a huddle whose messages name a document, a comment and each other. */
+function seedHuddle(db: DatabaseSync, id: string) {
+  seed(db, id);
+  const documentId = (db.prepare('SELECT MAX(id) AS id FROM artifacts').get() as { id: number }).id;
+  const commentId = (db.prepare('SELECT MAX(id) AS id FROM comments').get() as { id: number }).id;
+  db.prepare('UPDATE artifacts SET markdown = ? WHERE id = ?').run(`see [[doc:${documentId}|Doc]]`, documentId);
+  db.prepare("INSERT INTO comments (thread_id, parent_id, body, author, created_at, doc_id) VALUES (?, ?, 'reply', 'persona', 5, 0)").run(id, commentId);
+  db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at, parent_thread_id) VALUES (?, 'Critic', 'm', 1, 1, ?)").run(`${id}-critic`, id);
+  db.prepare("INSERT INTO huddles (id, thread_id, status, budget_tokens, started_at) VALUES (?, ?, 'ended', 1, 1)").run(`${id}-huddle`, id);
+  db.prepare("INSERT INTO huddle_members (thread_id, huddle_id, hat_id, name, status, created_at) VALUES (?, ?, 'critic', 'Critic', 'done', 1)").run(
+    `${id}-critic`,
+    `${id}-huddle`
+  );
+  const post = (rootId: number | null) =>
+    db
+      .prepare('INSERT INTO huddle_messages (huddle_id, "from", root_id, artifact_id, comment_id, body, created_at) VALUES (?, \'user\', ?, ?, ?, ?, 1)')
+      .run(`${id}-huddle`, rootId, documentId, commentId, `[[doc:${documentId}|Doc]]`).lastInsertRowid;
+  const reply = post(Number(post(null)));
+  db.prepare('INSERT INTO huddle_inbox (recipient, message_id) VALUES (?, ?)').run(id, reply);
+}
+
+test('everything a huddle names still names the same rows after an import that shifts ids', async () => {
+  const source = freshDb();
+  seedHuddle(source, 't1');
+  // Spending and checkpoints of a chat deleted since still travel.
+  source.prepare("INSERT INTO lg_checkpoints (thread, ns, id, checkpoint, metadata) VALUES ('deleted', '', 'c', ?, ?)").run(Buffer.from('a'), Buffer.from('b'));
+  const zip = await exportOf(source, folders());
+  const targetDb = freshDb();
+  seedHuddle(targetDb, 'other');
+  const targetPaths = folders();
+  const options = { path: zip, db: targetDb, dir: targetPaths.dir, workspaceRoot: targetPaths.workspaceRoot, memory: { add: () => {} } };
+  await applyImport(options);
+  const document = dump(targetDb, "SELECT id, markdown FROM artifacts WHERE thread_id = 't1'")[0] as { id: number; markdown: string };
+  assert.equal(document.id, 2);
+  assert.equal(document.markdown, 'see [[doc:2|Doc]]');
+  assert.deepEqual(dump(targetDb, "SELECT id, parent_id, doc_id FROM comments WHERE thread_id = 't1' ORDER BY id"), [
+    { id: 3, parent_id: null, doc_id: 2 },
+    { id: 4, parent_id: 3, doc_id: 0 }
+  ]);
+  assert.deepEqual(dump(targetDb, "SELECT id, root_id, artifact_id, comment_id, body FROM huddle_messages WHERE huddle_id = 't1-huddle' ORDER BY id"), [
+    { id: 3, root_id: null, artifact_id: 2, comment_id: 3, body: '[[doc:2|Doc]]' },
+    { id: 4, root_id: 3, artifact_id: 2, comment_id: 3, body: '[[doc:2|Doc]]' }
+  ]);
+  assert.deepEqual(dump(targetDb, "SELECT message_id FROM huddle_inbox WHERE recipient = 't1'"), [{ message_id: 4 }]);
+  assert.equal(dump(targetDb, "SELECT 1 FROM lg_checkpoints WHERE thread = 'deleted'").length, 1);
+  assert.deepEqual(dump(targetDb, 'PRAGMA foreign_key_check'), []);
+
+  const count = () => TABLES.map((table) => dump(targetDb, `SELECT COUNT(*) AS n FROM ${table}`)[0].n);
+  const before = count();
+  const again = await applyImport(options);
+  assert.deepEqual(count(), before, 'a second import adds nothing to any table');
+  assert.equal(again.skippedChats, 2);
 });

@@ -49,6 +49,63 @@ export const TABLES = [
 export const NOT_EXPORTED: readonly string[] = ['artifact_claims', 'items_fts'];
 export type TableName = (typeof TABLES)[number];
 
+/** Another row, named by its id. Numbers are given out again on import, so they move with the row they name; text ids stay the same. */
+interface RowReference {
+  row: TableName;
+  /**
+   * The row is part of that one. `always`: it comes in only when that one does. `unless-here`: it also comes in when the file does not
+   * have that one (spending and checkpoints can outlive their chat), but not when that one was already here.
+   */
+  isPartOf?: 'always' | 'unless-here';
+}
+
+/**
+ * What an import must know about a column:
+ * - a `RowReference`; on a table's own `id`, that its numbers are kept apart from the ones already here because others name them
+ * - `new-id`: a number nothing refers to, given out afresh
+ * - `path`: a place on the other machine, which may be under its workspace folder
+ * - `links`: text that can name documents as `[[doc:12|Title]]`
+ * - `transcript`: JSON that can name them that way and as `"artifactId":12`
+ * - `same`: an id that means the same everywhere (or LangGraph's own `path`, which is a step in its graph and not a file)
+ */
+export type ColumnRule = RowReference | 'new-id' | 'path' | 'links' | 'transcript' | 'same';
+
+const PART_OF_CHAT = { row: 'threads', isPartOf: 'always' } as const;
+
+/** The columns that cannot simply be copied. A test fails when a table gains an id, a foreign key or a path that is not described here. */
+export const COLUMN_RULES: Partial<Record<TableName, Record<string, ColumnRule>>> = {
+  projects: { workspace_id: { row: 'workspaces' }, folder_path: 'path' },
+  threads: {
+    project_id: { row: 'projects' },
+    parent_thread_id: { row: 'threads' },
+    workspace_id: { row: 'workspaces' },
+    focus_hat_id: 'same',
+    workspace: 'path'
+  },
+  items: { id: 'new-id', thread_id: PART_OF_CHAT, json: 'transcript' },
+  thread_meta: { thread_id: PART_OF_CHAT },
+  side_chats: { thread_id: PART_OF_CHAT },
+  workers: { thread_id: PART_OF_CHAT, parent_thread_id: { row: 'threads' }, path: 'path' },
+  huddles: { thread_id: PART_OF_CHAT },
+  huddle_members: { thread_id: PART_OF_CHAT, huddle_id: { row: 'huddles', isPartOf: 'always' }, hat_id: 'same' },
+  huddle_messages: {
+    id: { row: 'huddle_messages' },
+    huddle_id: { row: 'huddles', isPartOf: 'always' },
+    root_id: { row: 'huddle_messages' },
+    artifact_id: { row: 'artifacts' },
+    comment_id: { row: 'comments' },
+    body: 'links'
+  },
+  huddle_inbox: { id: 'new-id', message_id: { row: 'huddle_messages', isPartOf: 'always' } },
+  artifacts: { id: { row: 'artifacts' }, thread_id: PART_OF_CHAT, markdown: 'links' },
+  artifact_versions: { id: 'new-id', doc_id: { row: 'artifacts', isPartOf: 'always' }, markdown: 'links' },
+  comments: { id: { row: 'comments' }, thread_id: PART_OF_CHAT, parent_id: { row: 'comments' }, doc_id: { row: 'artifacts' }, body: 'links' },
+  chat_hats: { thread_id: PART_OF_CHAT },
+  lg_checkpoints: { thread: { row: 'threads', isPartOf: 'unless-here' } },
+  lg_writes: { thread: { row: 'threads', isPartOf: 'unless-here' }, checkpoint_id: 'same', task_id: 'same', path: 'same' },
+  token_usage: { id: 'new-id', thread_id: { row: 'threads', isPartOf: 'unless-here' } }
+};
+
 export const tablePath = (table: TableName) => `data/${table}.jsonl`;
 export const MANIFEST = 'manifest.json';
 export const MEMORY = 'memory.json';
