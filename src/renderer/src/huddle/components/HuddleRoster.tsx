@@ -76,7 +76,7 @@ export function HuddleRoster({ threadId, info, onOpenMember, working = false }: 
      <div class="rounded-2xl border bg-card shadow-sm">
       <div class="flex items-center gap-4 px-4 pt-2.5">
         <div class="no-scrollbar -my-2 flex min-w-0 items-center gap-3 overflow-x-auto px-1.5 py-3">
-          <span class="relative shrink-0" title={`${personaName()}: ${working ? 'thinking' : 'moderating'}`}>
+          <span class="relative flex shrink-0" title={`${personaName()}: ${working ? 'thinking' : 'moderating'}`}>
             <ModeratorAvatar size={34} working={working} />
             <span class="pointer-events-none absolute -bottom-px -right-px size-2.5 rounded-full border-2 border-card bg-muted-foreground/50" />
           </span>
@@ -86,7 +86,7 @@ export function HuddleRoster({ threadId, info, onOpenMember, working = false }: 
             const finished = m.status === 'done' || m.status === 'blocked'
             return (
               <div key={m.threadId} class="relative shrink-0">
-                <button type="button" class={`relative block rounded-full transition-opacity duration-200 ${finished ? 'opacity-55 hover:opacity-100' : ''}`} title={`${m.name}: ${statusOf(m)}. Click to open its work; right-click for more`} aria-label={`${m.name}, ${statusOf(m)}. Open its work`} onClick={() => onOpenMember?.(m)} onContextMenu={(e) => { e.preventDefault(); setMenu(menu === m.threadId ? null : m.threadId) }}>
+                <button type="button" class={`relative flex rounded-full transition-opacity duration-200 ${finished ? 'opacity-55 hover:opacity-100' : ''}`} title={`${m.name}: ${statusOf(m)}. Click to open its work; right-click for more`} aria-label={`${m.name}, ${statusOf(m)}. Open its work`} onClick={() => onOpenMember?.(m)} onContextMenu={(e) => { e.preventDefault(); setMenu(menu === m.threadId ? null : m.threadId) }}>
                   <MemberAvatar initials={m.initials} color={color} size={34} working={m.status === 'running'} avatar={m.avatar} />
                   <span class="pointer-events-none absolute -bottom-px -right-px size-2.5 rounded-full border-2 border-card transition-colors duration-300" style={{ background: dot(m) }} />
                 </button>

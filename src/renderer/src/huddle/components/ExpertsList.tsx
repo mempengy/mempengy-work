@@ -123,7 +123,7 @@ function Row({ onOpen, name, role, line, color, dot, avatar, action, first = tru
   return (
     <div class="group/wrap relative">
     <button type="button" onClick={onOpen} title={`Open ${name}'s work log`} class={`group/row relative flex w-full items-start gap-3 px-4 py-2.5 text-left transition-colors hover:bg-muted/60 ${first ? '' : 'before:absolute before:inset-x-4 before:top-0 before:h-px before:bg-border/70'} ${dim ? 'opacity-70 hover:opacity-100' : ''}`}>
-      <span class="relative shrink-0">
+      <span class="relative flex shrink-0">
         {avatar}
         <span class="absolute -bottom-px -right-px size-2.5 rounded-full border-2 border-background transition-colors duration-300" style={{ background: dot }} />
       </span>

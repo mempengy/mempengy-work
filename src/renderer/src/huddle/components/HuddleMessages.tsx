@@ -122,7 +122,7 @@ export function openModerator() {
 export function ModeratorAvatar({ size = 32, working = false }: { size?: number; working?: boolean }) {
   const name = personaName()
   return (
-    <button type="button" class="shrink-0 self-start rounded-full" title={`${name}: open its work log`} aria-label={`Open ${name}'s work log`} onClick={openModerator}>
+    <button type="button" class="flex shrink-0 self-start rounded-full" title={`${name}: open its work log`} aria-label={`Open ${name}'s work log`} onClick={openModerator}>
       <MemberAvatar {...personaLook()} size={size} working={working} />
     </button>
   )
