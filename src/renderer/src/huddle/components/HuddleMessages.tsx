@@ -1,7 +1,7 @@
 import type { Block } from '../../../../shared/transcript'
 import type { Actor } from '../../../../shared/actor'
 import { memberIdOf } from '../../../../shared/actor'
-import { hatList, huddle, huddleDrafts, loadHats, memberNames } from '../state'
+import { hatList, huddle, loadHats, memberNames } from '../state'
 import { colorOf } from '../hat-colors'
 import { personaName } from '../../state'
 import { MemberAvatar } from './MemberAvatar'
@@ -208,41 +208,5 @@ export function HuddleMarker({ b, stats }: { b: Extract<Block, { kind: 'huddle_m
       )}
       </div>
     </div>
-  )
-}
-
-/** Members' messages that are still being written: the penguin and name with three dots, then the words as they come. */
-export function HuddleDrafts({ threadId }: { threadId: string | null }) {
-  const drafts = Object.values(huddleDrafts.value).filter((d) => d.threadId === threadId)
-  if (!drafts.length) return null
-  return (
-    <>
-      {drafts.map((d) => {
-        const look = memberLook(d.from as Actor)
-        return (
-          <div key={d.from} class={`${ROW} enter-soft`} aria-live="polite">
-            <MemberAvatar initials={look.initials} color={look.color} size={32} avatar={look.avatar} working />
-            <div class="min-w-0 flex-1">
-              <div class="mb-0.5 flex items-center gap-1.5 text-sm font-medium" style={{ color: look.color }}>
-                {d.name || look.name}<ExpertTag />
-                {d.to && <span class="ml-1 text-xs font-normal text-muted-foreground">to {d.to}</span>}
-              </div>
-              <div class={BODY}>
-                {d.text ? (
-                  <>
-                    <Markdown text={d.text} streaming revealKey={d.from} mentions={mentionColors()} />
-                    <span class="caret" aria-hidden="true" />
-                  </>
-                ) : (
-                  <div class="dots py-1 text-muted-foreground" role="status" aria-label={`${d.name} is typing`}>
-                    <span /><span /><span />
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        )
-      })}
-    </>
   )
 }

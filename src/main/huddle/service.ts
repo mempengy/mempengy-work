@@ -327,6 +327,13 @@ export class HuddleService {
     return hat
   }
 
+  /** The experts this chat can use, as lines for the facilitator: the presets, then the ones hatched here. */
+  expertLines(threadId: string): string {
+    const line = (h: Hat) => `- ${h.id}: ${h.name}. ${h.short}`
+    const hatched = this.d.chatHats?.list(threadId) ?? []
+    return [...PRESET_HATS.map(line), ...(hatched.length ? ['Hatched in this chat (reusable):', ...hatched.map(line)] : [])].join('\n')
+  }
+
   /** The facilitator hatches an expert for this chat: it can join any huddle here, now or later, until the chat is deleted. */
   hatch(threadId: string, input: { name: string; short?: string; prompt: string; color?: number; initials?: string }): Hat {
     if (!this.d.chatHats || this.d.hatchEnabled?.() === false) throw new Error('Hatching experts is switched off in Settings. Use the experts that exist.')

@@ -64,7 +64,7 @@ export function huddleTools(service: HuddleService, options: { hatch?: boolean }
     tool(
       safe(({ member, text }, cfg) => {
         service.direct(threadOf(cfg), member, text)
-        return `Sent to ${member}. Its answer reaches the chat on its own; do not wait for it or repeat it.`
+        return `Sent to ${member}. Routing is silent: write no text about it, not even a short confirmation. End your turn now; its answer reaches the chat on its own.`
       }),
       {
         name: 'huddle_tell',
@@ -84,7 +84,7 @@ export function huddleTools(service: HuddleService, options: { hatch?: boolean }
         schema: z.object({ title: z.string().optional().describe('A short title for the huddle, 3 to 8 words, sentence case, no trailing period'), goal: z.string().describe('What the huddle must settle or produce'), hats: z.array(z.string()).min(1).describe(`Expert ids: ${hatIds}`), first_take: z.array(z.string()).min(1).describe('Ids from hats that must give a first take now, most important first; keep it to the few the goal needs. The others are on call until you call them.') })
       }
     ),
-    ...(options.hatch ? [hatchTool(service)] : []),
+    ...(options.hatch ? [hatchTool(service), expertsTool(service)] : []),
     tool(
       safe(({ hat }, cfg) => {
         const m = service.addMember(threadOf(cfg), hat)
@@ -140,6 +140,18 @@ function hatchTool(service: HuddleService) {
         prompt: z.string().describe('The expert\'s instructions: its role, what it checks, how it reports'),
         color: z.number().int().min(2).max(8).optional().describe('Optional colour, 2 to 8; one is picked if left out')
       })
+    }
+  )
+}
+
+/** Lists what can join: the presets and the experts already hatched in this chat, so a new one is hatched only when none fits. */
+function expertsTool(service: HuddleService) {
+  return tool(
+    safe((_input, cfg) => service.expertLines(threadOf(cfg))),
+    {
+      name: 'huddle_experts',
+      description: 'List the experts you can put in a huddle: the presets and the ones hatched earlier in this chat, with their ids. Look before you hatch, and reuse a hatched expert that fits instead of making a near copy.',
+      schema: z.object({})
     }
   )
 }

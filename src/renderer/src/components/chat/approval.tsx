@@ -16,6 +16,7 @@ import { Button } from '../ui/button'
 import { Badge } from '../ui/badge'
 import { Checkbox } from '../ui/checkbox'
 import { Textarea } from '../ui/textarea'
+import { Input } from '../ui/input'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '../ui/menu'
 import { AnimatedCheck, Collapse } from '../ui/motion'
 import { base, toolInput, toolMeta, wants } from './tool-display'
@@ -315,6 +316,12 @@ function HuddleSuggestion({ b, threadId, call }: { b: Extract<Block, { kind: 'ap
   const firstTake = Array.isArray(call.args.first_take) && call.args.first_take.length ? (call.args.first_take as string[]) : null
   const send = (d: Decision[]) => void (threadId ? decideThread(threadId, d) : decide(d))
   const adding = call.name !== 'huddle_start'
+  // A note back to the facilitator: the proposal is declined and it revises it.
+  const [note, setNote] = useState('')
+  const sendNote = () => {
+    const text = note.trim()
+    if (text) send([{ type: 'reject', message: `The user did not approve this ${adding ? 'addition' : 'huddle'} as proposed and asks for a change: ${text}\nRevise the proposal accordingly and propose it again (hatch or look up experts if needed). Do not start anything without the user's approval.` }])
+  }
   const cost = Math.max(picked.length, 1) + 1
   const [open, setOpen] = useState(false)
   const { title, long: rest } = huddleHeading(goal, typeof call.args.title === 'string' ? call.args.title : undefined)
@@ -365,6 +372,16 @@ function HuddleSuggestion({ b, threadId, call }: { b: Extract<Block, { kind: 'ap
         <div class="flex w-28 gap-[3px]" aria-hidden="true">
           {Array.from({ length: Math.min(cost, 8) }, (_, i) => <span key={i} class="h-1 flex-1 rounded-full bg-foreground" />)}
         </div>
+      </div>
+      <div class="mx-6 mt-3 flex items-center gap-2">
+        <Input
+          value={note}
+          placeholder={`Tell ${persona} what to change…`}
+          aria-label={`Tell ${persona} what to change`}
+          onInput={(e) => setNote((e.currentTarget as HTMLInputElement).value)}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); sendNote() } }}
+        />
+        <Button variant="outline" size="sm" disabled={!note.trim()} onClick={sendNote}>Send</Button>
       </div>
       <div class="flex items-center gap-1.5 px-6 pb-5 pt-4">
         <Button variant="ghost" size="sm" class="-ml-2 text-muted-foreground" onClick={() => send([{ type: 'reject', message: `The user wants to continue without a huddle.` }])}>Just you and {persona}</Button>
