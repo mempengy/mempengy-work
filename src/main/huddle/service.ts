@@ -278,7 +278,9 @@ export class HuddleService {
     if (hatIds.length > MAX_MEMBERS) throw new Error(`A huddle has at most ${MAX_MEMBERS} members.`)
     for (const id of hatIds) this.hatById(id, threadId)
     // Who gives a first take: all of them unless the facilitator names some. The rest are on call, and someone must call them.
-    const first = firstTake?.length ? firstTake.filter((id) => hatIds.includes(id)) : hatIds
+    const named = firstTake?.length ? firstTake.filter((id) => hatIds.includes(id)) : hatIds
+    // A hatched expert is in the huddle for its expertise: it always gives a first take, whatever the facilitator listed.
+    const first = [...named, ...hatIds.filter((id) => !named.includes(id) && this.hatById(id, threadId).hatched)]
     if (!first.length) throw new Error('At least one expert must give a first take: name it in first_take.')
     const huddle = this.d.huddles.create(threadId, goal.trim(), this.d.budget?.())
     // Huddle mode did its job: the toggle goes off while the huddle runs and stays off after it.

@@ -110,11 +110,11 @@ export function huddleTools(service: HuddleService, options: { hatch?: boolean }
     tool(
       safe((_input, cfg) => {
         service.endFor(threadOf(cfg))
-        return 'The huddle is wrapping up. Members will report, the huddle will close, and then you will be asked to summarize it for the user in this chat.'
+        return 'The huddle is wrapping up. Members will report, the huddle will close, and then you will be asked to write the final report as a Docs artifact, with only a one-line pointer to it in this chat.'
       }),
       {
         name: 'huddle_end',
-        description: 'End the huddle once its goal is met and every expert has weighed in (it is refused before). Members wrap up first and the huddle closes; you then summarize it for the user in this chat, from what each expert reported.',
+        description: 'End the huddle once its goal is met and every expert has weighed in (it is refused before). Members wrap up first and the huddle closes; you then write the final report as a Docs artifact from what each expert reported, and say only a one-line pointer to it in the chat.',
         schema: z.object({})
       }
     )
@@ -129,11 +129,11 @@ function hatchTool(service: HuddleService) {
   return tool(
     safe(({ name, short, prompt, color }, cfg) => {
       const h = service.hatch(threadOf(cfg), { name, short, prompt, color })
-      return `Hatched ${h.name} (id ${h.id}). It is not in the huddle yet: put its id in huddle_start hats, or add it with huddle_add. It stays in this chat, so you can bring it in again later.`
+      return `Hatched ${h.name} (id ${h.id}). It is not in the huddle yet: put its id in huddle_start hats and in first_take so it gives its expert take at once (or add it with huddle_add to a running huddle). It stays in this chat, so you can bring it in again later.`
     }),
     {
       name: 'huddle_hatch',
-      description: `Define a new expert for this chat when none of the existing ones (${hatIds}) fits the problem. Give it one narrow area of expertise and a prompt that says what it looks for, how it works and what it never does, in the second person ("You are the ..."). Hatch only what the problem needs: each expert costs tokens once it joins. Check the existing experts first. It does not join until you start or add it, and the user approves that.`,
+      description: `Define a new expert for this chat when none of the existing ones (${hatIds}) fits the problem. Give it one narrow area of expertise and a prompt that says what it looks for, how it works and what it never does, in the second person ("You are the ..."). Hatch one expert per specialty the problem needs, and only those: each costs tokens once it joins. Check huddle_experts first and reuse a fitting one. It does not join until you start or add it, and the user approves that. An expert you hatch for a huddle must go into both hats and first_take of huddle_start: a hatched expert left on call, or left out, wastes the hatch.`,
       schema: z.object({
         name: z.string().describe('A short role name, at most 40 characters, such as "Security Reviewer". It must be unique.'),
         short: z.string().optional().describe('One line, at most 80 characters, on what it does'),

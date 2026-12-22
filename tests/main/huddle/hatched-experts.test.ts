@@ -105,3 +105,11 @@ test('making it permanent is refused when the name is taken', () => {
   custom.save({ name: 'security reviewer', color: 3, short: '', prompt: 'p' })
   assert.throws(() => chatHats.promote(chat.id, h.id), /already an expert named/)
 })
+
+test('a hatched expert always gives a first take, even when the facilitator leaves it on call', () => {
+  const { chat, huddles, service } = setup()
+  const h = service.hatch(chat.id, spec)
+  const huddle = service.start(chat.id, 'Check', ['critic', h.id], undefined, ['critic'])
+  assert.equal(huddles.memberByName(huddle.id, 'Security Reviewer')!.onCall, false)
+  assert.equal(huddles.memberByName(huddle.id, 'Critic')!.onCall, false)
+})

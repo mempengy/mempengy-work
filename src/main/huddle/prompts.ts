@@ -13,10 +13,10 @@ export const WRAP_UP = '[Huddle] Wrapping up. Finish the edit you are making, th
 export function summaryRequest(reports: { name: string; status: string; note: string }[], unread: string[]): string {
   const lines = reports.map((r) => `- ${r.name}${r.status === 'blocked' ? ' (blocked)' : ''}: ${r.note || 'no closing note'}`)
   return [
-    '[Huddle] The huddle has ended and the experts have left. Summarize it for the user now, in this chat.',
+    '[Huddle] The huddle has ended and the experts have left. The result goes to the user as a final report in a document, not in the chat.',
     unread.length ? `Messages from the floor you had not read yet:\n${unread.join('\n\n')}` : '',
     `What each expert reported at the end:\n${lines.join('\n') || '- nobody'}`,
-    'Write the summary with three headings: Decided, Still open (each disagreement, with who holds which view and why), Next. Do not call any tools.'
+    'Write the summary as a Docs artifact: read the huddle\'s documents and comments with artifact_list, artifact_read and artifact_comments, then make the report with artifact_create (a new title, for example the huddle\'s goal in a few words, followed by "final report"). Give it three headings: Decided, Still open (each disagreement, with who holds which view and why), Next. Add a short section per expert only if it holds something the headings do not, and link the documents the experts wrote with [[doc:<id>|<title>]]. Then reply in the chat with one short sentence and the link to the report as [[doc:<id>|<title>]] on its own line. Do not restate the report in the chat, and use no tools beyond those named here.'
   ].filter(Boolean).join('\n\n')
 }
 
