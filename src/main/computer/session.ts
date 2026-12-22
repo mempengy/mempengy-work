@@ -66,15 +66,18 @@ function checkAllowed(deps: ComputerDeps, threadId: string, cfg: Config) {
   }
 }
 
+/** Where a point of the latest screenshot is on screen, in points. */
+function toScreenPoint(last: Shown | undefined, frame: { x: number; y: number }, px: number | undefined, py: number | undefined) {
+  return px !== undefined && py !== undefined && last?.scale ? { x: frame.x + px / last.scale, y: frame.y + py / last.scale } : undefined;
+}
+
 /** Where the cursor would be for what is about to be done, in screen points. */
 function pointOf(last: Shown | undefined, frame: { x: number; y: number }, args: Record<string, unknown>) {
-  const px = (args.x ?? args.from_x) as number | undefined;
-  const py = (args.y ?? args.from_y) as number | undefined;
   if (typeof args.element_token === 'string') {
     return last?.centres.get(args.element_token);
   }
 
-  return px !== undefined && py !== undefined && last?.scale ? { x: frame.x + px / last.scale, y: frame.y + py / last.scale } : undefined;
+  return toScreenPoint(last, frame, (args.x ?? args.from_x) as number | undefined, (args.y ?? args.from_y) as number | undefined);
 }
 
 /**
@@ -140,7 +143,7 @@ const createStepFor =
   (
     threadId: string,
     { window, windows }: Pick<Target, 'window' | 'windows'>,
-    { text, point, isClick }: { text: string; point?: { x: number; y: number }; isClick?: boolean }
+    { text, point, isClick, dragTo }: { text: string; point?: { x: number; y: number }; isClick?: boolean; dragTo?: { x: number; y: number } }
   ): Step => {
     if (!window.onScreen) {
       return { text, windowId: window.windowId };
@@ -155,7 +158,9 @@ const createStepFor =
       point: { x: window.x + offset.x, y: window.y + offset.y },
       windowId: window.windowId,
       occluders: occluders(windows, window),
-      ...(isClick ? { isClick } : {})
+      windowOrigin: { x: window.x, y: window.y },
+      ...(isClick ? { isClick } : {}),
+      ...(dragTo ? { dragTo } : {})
     };
   };
 
@@ -170,6 +175,7 @@ export interface Acting {
   show: (step: Step) => Promise<void>;
   stepFor: ReturnType<typeof createStepFor>;
   aim: (threadId: string, args: { app: string; window: number }) => Promise<Target>;
+  rememberCursor: (key: string, point: { x: number; y: number }, windowOrigin: { x: number; y: number }) => void;
 }
 
 /** What an action left behind. The action has happened, so a failure here is told, not thrown. */
@@ -195,7 +201,7 @@ async function viewOutcome(
 
 /** Draws what is about to happen, does it, and gives back what came of it. */
 function createAct(acting: Acting) {
-  const { deps, shown, signalled, hasMoreFor, show, stepFor, aim } = acting;
+  const { deps, shown, signalled, hasMoreFor, show, stepFor, aim, rememberCursor } = acting;
 
   return async (
     threadId: string,
@@ -205,12 +211,21 @@ function createAct(acting: Acting) {
     const target = await aim(threadId, request);
     const key = `${threadId}\0${request.window}`;
     const point = pointOf(shown.get(key), target.window, args);
-    await show(stepFor(threadId, target, { text: `${doing} in ${target.appName}`, point, isClick: name === 'click' || name === 'drag' }));
+    const dragTo = name === 'drag' ? toScreenPoint(shown.get(key), target.window, args.to_x as number | undefined, args.to_y as number | undefined) : undefined;
+    await show(stepFor(threadId, target, { text: `${doing} in ${target.appName}`, point, isClick: name === 'click' || name === 'drag', dragTo }));
     if (signalled.get(threadId)?.aborted) {
       throw new Error('Stopped by the user.');
     }
 
     const result = await deps.driver.call(name, { ...target.ids, ...args });
+    // A drag may have moved the window, so the cursor is remembered where it ended, relative to the window as it is now.
+    if (dragTo && !result.isError) {
+      await aim(threadId, request).then(
+        (moved) => rememberCursor(key, dragTo, moved.window),
+        () => undefined
+      );
+    }
+
     const verdict = actionText(result);
     // With another call waiting on this window, its element tokens must stay good: the last one shows the window.
     if (result.isError || hasMoreFor(key)) {
@@ -288,7 +303,11 @@ export function createSession(deps: ComputerDeps) {
   };
 
   const stepFor = createStepFor(cursors);
-  const acting: Acting = { deps, shown, signalled, hasMoreFor, show, stepFor, aim };
+  const rememberCursor: Acting['rememberCursor'] = (key, point, windowOrigin) => {
+    cursors.set(key, { x: point.x - windowOrigin.x, y: point.y - windowOrigin.y });
+  };
+
+  const acting: Acting = { deps, shown, signalled, hasMoreFor, show, stepFor, aim, rememberCursor };
   const act = createAct(acting);
 
   return { deps, shown, show, stepFor, guarded, picture, aim, at, act, acting };

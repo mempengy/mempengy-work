@@ -318,6 +318,7 @@ test('the cursor is drawn at the target window layer, masked by windows in front
       { x: 0, y: 0, width: 400, height: 300 },
       { x: 0, y: 0, width: 400, height: 300 }
     ],
+    windowOrigin: { x: 0, y: 0 },
     isClick: true
   });
   // A look and a key press leave the cursor where the click put it.
@@ -360,6 +361,28 @@ test('the cursor is drawn at the target window layer, masked by windows in front
   assert.deepEqual(occluders([calc, vscodeBelow, overlay], calc), []);
   // Target itself not on screen: no occluders.
   assert.deepEqual(occluders([at(1, 5, 10, { onScreen: false }), vscodeAbove], at(1, 5, 10, { onScreen: false })), []);
+});
+
+test('a drag presses where it starts, glides to where it lets go, and the cursor is left there', async () => {
+  const steps: { text?: string; point?: unknown; dragTo?: unknown }[] = [];
+  const { run } = setup(false, { show: async (step) => void steps.push(step) });
+  await run('computer_look', { app: CALC, window: 1 });
+  await run('computer_drag', { app: CALC, window: 1, from_x: 40, from_y: 50, to_x: 120, to_y: 90 });
+  assert.deepEqual(steps.at(-1), {
+    text: 'Dragging in Calculator',
+    point: { x: 40, y: 50 },
+    windowId: 1,
+    occluders: [
+      { x: 0, y: 0, width: 400, height: 300 },
+      { x: 0, y: 0, width: 400, height: 300 }
+    ],
+    windowOrigin: { x: 0, y: 0 },
+    isClick: true,
+    dragTo: { x: 120, y: 90 }
+  });
+  // The next step without a point starts where the drag let go.
+  await run('computer_key', { app: CALC, window: 1, key: 'return' });
+  assert.deepEqual(steps.at(-1)?.point, { x: 120, y: 90 });
 });
 
 test('an overlay that fails does not stop the work, and Stop during it does', async () => {

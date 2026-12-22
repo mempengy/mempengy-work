@@ -11,16 +11,20 @@ export const AGENT_CURSOR_COLOR = accent;
 /** How long the cursor takes to get to a new point. */
 export const CURSOR_MOVE_MS = 200;
 
+/** How long the cursor takes to glide from where a drag presses to where it lets go. */
+export const CURSOR_DRAG_MS = 600;
+
 /**
  * The source of `createCursor(canvas)`, to run wherever the cursor is drawn: our own overlay window, or inside a web page. It
- * returns `move(width, height, x, y, label, isClick, isWaited)`, `label(text)`, `hide()` and `mask(width, height, visible, holes)`.
+ * returns `move(width, height, x, y, label, isClick, isWaited)`, `glide(x, y, durationMs)`, `carry(dx, dy)`, `label(text)`, `hide()` and
+ * `mask(width, height, visible, holes)`.
  */
 export const CURSOR_PAINTER = `function createCursor(cv) {
 const ctx = cv.getContext('2d')
 const COLOR = ${JSON.stringify(accent)}
 let W = 0, H = 0, visible = true, holes = []
 let shown = false, text = '', x = 0, y = 0, sx = 0, sy = 0, tx = 0, ty = 0
-let moveStart = 0, moveDur = ${CURSOR_MOVE_MS}, ringStart = 0, ringDur = 500, raf = 0
+let moveStart = 0, moveDur = ${CURSOR_MOVE_MS}, ringStart = 0, ringDur = 500, ringX = 0, ringY = 0, raf = 0
 
 function resize(w, h) {
   const dpr = window.devicePixelRatio || 1
@@ -58,7 +62,7 @@ function draw(now) {
       ctx.strokeStyle = COLOR
       ctx.lineWidth = 2
       ctx.beginPath()
-      ctx.arc(x, y, r, 0, Math.PI * 2)
+      ctx.arc(ringX, ringY, r, 0, Math.PI * 2)
       ctx.stroke()
       ctx.restore()
       more = true
@@ -148,11 +152,27 @@ return {
     if (!shown) { sx = x = nx; sy = y = ny } else { sx = x; sy = y }
     tx = nx; ty = ny
     shown = true
+    moveDur = ${CURSOR_MOVE_MS}
     const now = performance.now()
     moveStart = now
+    ringX = nx; ringY = ny
     ringStart = isClick ? now + moveDur : 0
     schedule()
     return isWaited ? new Promise((done) => setTimeout(done, moveDur)) : undefined
+  },
+  glide(nx, ny, durationMs) {
+    sx = x; sy = y
+    tx = nx; ty = ny
+    moveDur = durationMs
+    moveStart = performance.now()
+    schedule()
+  },
+  carry(dx, dy) {
+    x += dx; y += dy
+    sx += dx; sy += dy
+    tx += dx; ty += dy
+    ringX += dx; ringY += dy
+    schedule()
   }
 }
 }`;

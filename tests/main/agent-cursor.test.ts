@@ -13,7 +13,10 @@ test('the cursor script parses and draws', () => {
     { devicePixelRatio: 1 },
     (frame: (now: number) => void) => frames.push(frame)
   );
-  createCursor({ getContext: () => context }).move(100, 100, 10, 10, 'Clicking', true, false);
+  const cursor = createCursor({ getContext: () => context });
+  cursor.move(100, 100, 10, 10, 'Dragging', true, false);
+  cursor.glide(60, 60, 600);
+  cursor.carry(5, 5);
   frames[0](performance.now() + 1000);
   assert.ok(calls.includes('fill') && calls.includes('fillText'));
 });
