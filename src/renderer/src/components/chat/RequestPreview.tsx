@@ -1,7 +1,7 @@
 import { ChevronDown } from 'lucide-preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { cn } from '@/lib/utils';
-import { base, toolInput } from './tool-display';
+import { base, toolInput } from './tool-words';
 import { isShellTool } from '@/tool-kinds';
 import { copy } from '../../../../themes/active';
 

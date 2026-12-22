@@ -1,13 +1,15 @@
 import { useVirtualizer } from '@tanstack/react-virtual';
-import type { RefObject } from 'preact';
+import type { ComponentChildren, RefObject } from 'preact';
 import { memo } from 'preact/compat';
 import { useMemo } from 'preact/hooks';
-import { groupBlocks, isGroupable, isItemLive, type Item } from '@/groups';
+import { isGroupable, isItemLive, type Item } from '@/groups';
+import { prepareRows, type PreparedRow, type TurnEnd } from './block-rows';
 import type { Block, Status, TState } from '../../../../shared/transcript';
 import { assertNever } from '../../../../shared/assert-never';
 import { A2UISurfaceView } from '../A2UISurfaceView';
 import { ShownBlock } from './ShownBlock';
-import { ActivityGroup, ToolCard } from './tool-display';
+import { ActivityGroup } from './activity-group';
+import { ToolCard } from './tool-display';
 import { AskSummary } from './ask';
 import { ApprovalCard } from './ApprovalCard';
 import { UserMsg } from './UserMsg';
@@ -47,16 +49,32 @@ function BlockContent({ b, status, livePlan, threadId, sideChatIndex, actions, h
       return <HuddleMessage b={b} continued={continued} />;
     case 'huddle_marker':
       return <HuddleMarker b={b} stats={huddleStats} />;
-    case 'model_change':
-      return <ModelChange b={b} />;
     case 'tool':
       return <ToolCard b={b} threadId={threadId} />;
     case 'plan':
-      return (
-        <PlanCard b={b} live={livePlan && (status === 'running' || status === 'approval')} stopped={livePlan && (status === 'stopped' || status === 'error')} />
-      );
+      return <LivePlan block={b} isLatest={livePlan} status={status} />;
     case 'approval':
       return <ApprovalCard b={b} threadId={threadId} />;
+    case 'changes':
+      return <ChangesCard b={b} threadId={threadId} />;
+    default:
+      return <PlainContent b={b} />;
+  }
+}
+
+/** Only the latest plan can still be running, or have been stopped. */
+function LivePlan({ block, isLatest, status }: { block: Extract<Block, { kind: 'plan' }>; isLatest: boolean; status: Status }) {
+  const isRunning = status === 'running' || status === 'approval';
+  const isStopped = status === 'stopped' || status === 'error';
+
+  return <PlanCard b={block} live={isLatest && isRunning} stopped={isLatest && isStopped} />;
+}
+
+/** The blocks that need nothing but themselves. */
+function PlainContent({ b }: { b: Extract<Block, { kind: 'model_change' | 'thought' | 'a2ui' | 'show' | 'compacted' | 'ask' | 'error' }> }) {
+  switch (b.kind) {
+    case 'model_change':
+      return <ModelChange b={b} />;
     case 'thought':
       return <ThoughtBlock b={b} />;
     case 'a2ui':
@@ -67,8 +85,6 @@ function BlockContent({ b, status, livePlan, threadId, sideChatIndex, actions, h
       return <CompactNote b={b} />;
     case 'ask':
       return <AskSummary b={b} />;
-    case 'changes':
-      return <ChangesCard b={b} threadId={threadId} />;
     case 'error':
       return <ErrorCard id={b.id} message={b.message} />;
     default:
@@ -91,284 +107,196 @@ interface BlocksProps {
   huddleLines?: boolean;
 }
 
-interface PreparedRow {
-  key: number;
-  it: Item;
-  userIdx: number;
-  sideChatIndex: number | undefined;
-  sideChatLabel: string;
-  /** During a huddle: this row is the facilitator's thinking, tools or words, and it comes right after someone else's row, so it says whose it is. */
-  lead?: boolean;
-  /** The facilitator's row follows another of its own rows: the name is not repeated. */
-  cont?: boolean;
-  /** A huddle message right after another from the same member: the avatar and name are not repeated. */
-  continued?: boolean;
-  /** Facilitator thinking and tool calls inside a huddle: not drawn here, shown in the moderator's trace. */
-  hidden?: boolean;
-  /** On a huddle marker: the huddle so far (start) or in all (end). */
-  huddleStats?: HuddleStats;
-}
-
 const VIRTUALIZE_THRESHOLD = 40;
 const ITEM_GAP = 12; // matches gap-3
+
+/** A first guess at each kind's height, before the row is measured. Text and shown content are sized from what they hold. */
+const ROW_HEIGHT: Record<Exclude<Block['kind'], 'text' | 'show'>, number> = {
+  user: 64,
+  tool: 36,
+  thought: 36,
+  model_change: 36,
+  compacted: 36,
+  huddle_marker: 36,
+  huddle_post: 64,
+  changes: 120,
+  plan: 140,
+  approval: 140,
+  ask: 140,
+  error: 140,
+  a2ui: 220
+};
 
 const estimateRowHeight = (it: Item): number => {
   if (it.kind === 'group') {
     return 36;
   }
 
-  switch (it.b.kind) {
-    case 'user':
-      return 64;
-    case 'text':
-      return Math.min(480, Math.max(48, Math.ceil(it.b.text.length / 72) * 24));
-    case 'tool':
-    case 'thought':
-    case 'model_change':
-    case 'compacted':
-    case 'huddle_marker':
-      return 36;
-    case 'huddle_post':
-      return 64;
-    case 'changes':
-      return 120;
-    case 'plan':
-    case 'approval':
-    case 'ask':
-    case 'error':
-      return 140;
-    case 'a2ui':
-      return 220;
-    case 'show':
-      return it.b.shown.height ?? 360;
-    default:
-      return assertNever(it.b);
+  if (it.b.kind === 'text') {
+    return Math.min(480, Math.max(48, Math.ceil(it.b.text.length / 72) * 24));
   }
+
+  return it.b.kind === 'show' ? (it.b.shown.height ?? 360) : ROW_HEIGHT[it.b.kind];
 };
 
-export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threadId, actionsFor = threadId, scrollRef, huddleLines = false }: BlocksProps) {
-  const busy = status === 'running' || status === 'approval';
-  const { lastPlanId, turnEnds, rows } = useMemo(() => {
-    let planId: number | undefined;
-    let users = 0;
-    const ends = new Map<number, { text: string; at?: number }>();
-    let texts: Extract<Block, { kind: 'text' }>[] = [];
-    const flush = () => {
-      const last = texts[texts.length - 1];
-      if (last) {
-        ends.set(last.id, { text: texts.map((block) => block.text).join('\n\n'), at: last.at });
-      }
+/** What drawing a row needs, beside the row. */
+interface RowContext {
+  status: Status;
+  isLast: boolean;
+  lastPlanId: number | undefined;
+  turnEnds: Map<number, TurnEnd>;
+  threadId?: string;
+  actionsFor?: string;
+  keepsHuddleLines: boolean;
+  onRewind?: (userIndex: number) => void;
+  onFork?: (userIndex: number, text: string) => void;
+}
 
-      texts = [];
-    };
+const isBusy = (status: Status) => status === 'running' || status === 'approval';
 
-    for (const block of st.blocks) {
-      if (block.kind === 'plan') {
-        planId = block.id;
-      }
+function UserRow({ block, userIdx, context }: { block: Extract<Block, { kind: 'user' }>; userIdx: number; context: RowContext }) {
+  const { onRewind, onFork } = context;
+  // An expert's own trace is its whole conversation: the huddle's messages to it are what it answers, so they are shown.
+  if (isHuddleLine(block.text) && !context.keepsHuddleLines) {
+    return isHuddleEcho(block.text) ? null : <HuddleNote text={huddleNoteText(block.text)} />;
+  }
 
-      if (block.kind === 'user') {
-        users++;
-        flush();
-      } else if (block.kind === 'text') {
-        texts.push(block);
-      }
-    }
+  return (
+    <UserMsg
+      id={block.id}
+      text={block.text}
+      attachments={block.attachments}
+      at={block.at}
+      replyTo={block.replyTo}
+      busy={isBusy(context.status)}
+      sideChatIndex={userIdx}
+      onRewind={onRewind ? () => onRewind(userIdx) : undefined}
+      onFork={onFork ? () => onFork(userIdx, block.text) : undefined}
+    />
+  );
+}
 
-    flush();
-    const grouped = groupBlocks(st.blocks);
-    let userIdx = -1;
-    const prepared: PreparedRow[] = [];
-    let inHuddle = false;
-    let facilitatorBefore = false;
-    let lastFrom: string | null = null;
-    let startTs: number | undefined;
-    let posts = 0;
-    const speakers = new Set<string>();
-    for (const it of grouped) {
-      if (it.kind === 'block' && it.b.kind === 'approval' && it.b.status === 'approved') {
-        continue;
-      }
+/** The hover actions of the response that ends a turn. */
+function responseActions(row: PreparedRow, block: Block, context: RowContext): ResponseActions | undefined {
+  const { actionsFor } = context;
+  const end = block.kind === 'text' ? context.turnEnds.get(block.id) : undefined;
+  if (!end || !actionsFor) {
+    return undefined;
+  }
 
-      const sideChatIndex = userIdx >= 0 && userIdx < users - 1 ? userIdx + 1 : undefined;
-      const sideChatLabel = sideChatIndex === undefined ? copy.chat.history.label : copy.chat.history.sideResponse(sideChatIndex);
-      if (it.kind === 'block' && it.b.kind === 'user') {
-        userIdx++;
-      }
+  const { sideChatIndex } = row;
 
-      // Whose is a row inside a huddle? The facilitator's thinking and tool calls are its own business: the band leaves them out and the
-      // moderator's trace shows them. Its words are a message like any member's.
-      let lead = false;
-      let cont = false;
-      let hidden = false;
-      let continued = false;
-      let huddleStats: HuddleStats | undefined;
-      if (it.kind === 'block' && it.b.kind === 'huddle_marker') {
-        inHuddle = it.b.at === 'start';
-        if (inHuddle) {
-          startTs = it.b.ts;
-          posts = 0;
-          speakers.clear();
-        } else {
-          huddleStats = { posts, experts: speakers.size, ms: startTs && it.b.ts ? it.b.ts - startTs : undefined };
-        }
-      }
+  return {
+    ...end,
+    busy: isBusy(context.status),
+    onFork: () => void forkThread(actionsFor, sideChatIndex),
+    onSideChat: () => void createSideChat(actionsFor, { type: 'chat', label: copy.chat.history.response(row.userIdx + 1), quote: end.text }, sideChatIndex)
+  };
+}
 
-      if (inHuddle && it.kind === 'block') {
-        if (it.b.kind === 'huddle_post') {
-          posts++;
-          speakers.add(String(it.b.from));
-        } else if (it.b.kind === 'text') {
-          posts++;
-        }
-      }
+function Row({ row, context }: { row: PreparedRow; context: RowContext }) {
+  const { it, userIdx, sideChatIndex } = row;
+  const { status, threadId } = context;
+  const isActive = context.isLast && status === 'running';
+  if (row.hidden) {
+    return null;
+  }
 
-      const isEcho = it.kind === 'block' && it.b.kind === 'user' && isHuddleLine(it.b.text);
-      const isWork = it.kind === 'group' || (it.kind === 'block' && isGroupable(it.b));
-      if (inHuddle && isWork) {
-        hidden = true;
-      } else if (isEcho && !huddleLines && it.kind === 'block' && it.b.kind === 'user' && isHuddleEcho(it.b.text)) {
-        hidden = true;
-      } // drawn as nothing
-      else if (!isEcho) {
-        const speaker = inHuddle && it.kind === 'block' && it.b.kind === 'text';
-        if (speaker) {
-          lead = !facilitatorBefore;
-          cont = facilitatorBefore;
-        }
+  if (it.kind === 'group') {
+    return <ActivityGroup items={it.items} active={isActive} threadId={threadId} />;
+  }
 
-        facilitatorBefore = speaker;
-        const from = it.kind === 'block' && it.b.kind === 'huddle_post' ? String(it.b.from) : null;
-        continued = from !== null && from === lastFrom;
-        lastFrom = from;
-      }
+  const block = it.b;
+  if (isGroupable(block) && (isActive || isItemLive(block))) {
+    return <ActivityGroup items={[block]} active={isActive} threadId={threadId} />;
+  }
 
-      prepared.push({
-        key: it.kind === 'block' ? it.b.id : it.id,
-        it,
-        userIdx,
-        sideChatIndex,
-        sideChatLabel,
-        lead,
-        cont,
-        continued,
-        hidden,
-        huddleStats
-      });
-    }
+  if (block.kind === 'user') {
+    return <UserRow block={block} userIdx={userIdx} context={context} />;
+  }
 
-    return { lastPlanId: planId, turnEnds: ends, rows: prepared };
-  }, [st.blocks, huddleLines]);
+  return (
+    <BlockContent
+      b={block}
+      status={status}
+      livePlan={block.id === context.lastPlanId}
+      threadId={threadId}
+      sideChatIndex={sideChatIndex}
+      actions={responseActions(row, block, context)}
+      hideHeader={row.cont}
+      continued={row.continued}
+      huddleStats={row.huddleStats}
+    />
+  );
+}
 
-  const virtualize = !!scrollRef && rows.length >= VIRTUALIZE_THRESHOLD;
-  // Hidden rows draw nothing, so they must not take a slot: each one would still add a gap.
-  const shownRows = useMemo(() => (virtualize ? rows.filter((row) => !row.hidden) : rows), [rows, virtualize]);
+/** Draws only the rows near the viewport of `scrollRef`. */
+function VirtualRows({
+  rows,
+  scrollRef,
+  renderRow
+}: {
+  rows: PreparedRow[];
+  scrollRef: RefObject<HTMLElement | null>;
+  renderRow: (row: PreparedRow) => ComponentChildren;
+}) {
   const virtualizer = useVirtualizer({
-    count: virtualize ? shownRows.length : 0,
-    getScrollElement: () => scrollRef?.current ?? null,
-    getItemKey: (i) => shownRows[i].key,
-    estimateSize: (i) => estimateRowHeight(shownRows[i].it),
+    count: rows.length,
+    getScrollElement: () => scrollRef.current,
+    getItemKey: (i) => rows[i].key,
+    estimateSize: (i) => estimateRowHeight(rows[i].it),
     gap: ITEM_GAP,
     overscan: 8
   });
 
-  const renderRow = (row: PreparedRow, idx: number) => {
-    const { it, userIdx, sideChatIndex } = row;
-    const active = idx === rows.length - 1 && status === 'running';
-    if (row.hidden) {
-      return null;
-    }
+  return (
+    <div class="relative w-full" style={{ height: `${virtualizer.getTotalSize()}px` }}>
+      {virtualizer.getVirtualItems().map((virtualRow) => {
+        const row = rows[virtualRow.index];
 
-    if (it.kind === 'group') {
-      return <ActivityGroup items={it.items} active={active} threadId={threadId} />;
-    }
+        return (
+          <div
+            key={row.key}
+            data-index={virtualRow.index}
+            ref={virtualizer.measureElement}
+            class="absolute inset-x-0 top-0"
+            style={{ transform: `translateY(${virtualRow.start}px)` }}
+            data-side-chat-index={row.sideChatIndex}
+            data-side-chat-label={row.sideChatLabel}
+          >
+            {renderRow(row)}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
-    const block = it.b;
-    if (isGroupable(block) && (active || isItemLive(block))) {
-      return <ActivityGroup items={[block]} active={active} threadId={threadId} />;
-    }
+export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threadId, actionsFor = threadId, scrollRef, huddleLines = false }: BlocksProps) {
+  const { lastPlanId, turnEnds, rows } = useMemo(() => prepareRows(st.blocks, huddleLines), [st.blocks, huddleLines]);
+  const isVirtual = !!scrollRef && rows.length >= VIRTUALIZE_THRESHOLD;
+  // Hidden rows draw nothing, so they must not take a slot: each one would still add a gap.
+  const shownRows = useMemo(() => (isVirtual ? rows.filter((row) => !row.hidden) : rows), [rows, isVirtual]);
 
-    // An expert's own trace is its whole conversation: the huddle's messages to it are what it answers, so they are shown.
-    if (block.kind === 'user' && isHuddleLine(block.text) && !huddleLines) {
-      return isHuddleEcho(block.text) ? null : <HuddleNote text={huddleNoteText(block.text)} />;
-    }
+  const renderRow = (row: PreparedRow) => {
+    const isLast = row === rows[rows.length - 1];
+    const context = { status, isLast, lastPlanId, turnEnds, threadId, actionsFor, keepsHuddleLines: huddleLines, onRewind, onFork };
 
-    if (block.kind === 'user') {
-      return (
-        <UserMsg
-          key={row.key}
-          id={block.id}
-          text={block.text}
-          attachments={block.attachments}
-          at={block.at}
-          replyTo={block.replyTo}
-          busy={busy}
-          sideChatIndex={userIdx}
-          onRewind={onRewind ? () => onRewind(userIdx) : undefined}
-          onFork={onFork ? () => onFork(userIdx, block.text) : undefined}
-        />
-      );
-    }
-
-    const end = block.kind === 'text' ? turnEnds.get(block.id) : undefined;
-    const turn = userIdx + 1;
-    const actions: ResponseActions | undefined =
-      end && actionsFor
-        ? {
-            ...end,
-            busy,
-            onFork: () => void forkThread(actionsFor, sideChatIndex),
-            onSideChat: () => void createSideChat(actionsFor, { type: 'chat', label: copy.chat.history.response(turn), quote: end.text }, sideChatIndex)
-          }
-        : undefined;
-
-    return (
-      <BlockContent
-        b={block}
-        status={status}
-        livePlan={block.id === lastPlanId}
-        threadId={threadId}
-        sideChatIndex={sideChatIndex}
-        actions={actions}
-        hideHeader={row.cont}
-        continued={row.continued}
-        huddleStats={row.huddleStats}
-      />
-    );
+    return <Row key={row.key} row={row} context={context} />;
   };
 
-  if (virtualize) {
-    return (
-      <div class="relative w-full" style={{ height: `${virtualizer.getTotalSize()}px` }}>
-        {virtualizer.getVirtualItems().map((vRow) => {
-          const row = shownRows[vRow.index];
-
-          return (
-            <div
-              key={row.key}
-              data-index={vRow.index}
-              ref={virtualizer.measureElement}
-              class="absolute inset-x-0 top-0"
-              style={{ transform: `translateY(${vRow.start}px)` }}
-              data-side-chat-index={row.sideChatIndex}
-              data-side-chat-label={row.sideChatLabel}
-            >
-              {renderRow(row, rows.indexOf(row))}
-            </div>
-          );
-        })}
-      </div>
-    );
+  if (isVirtual) {
+    return <VirtualRows rows={shownRows} scrollRef={scrollRef} renderRow={renderRow} />;
   }
 
   return (
     <>
-      {rows.map((row, idx) =>
+      {rows.map((row) =>
         row.it.kind === 'block' && row.it.b.kind === 'user' ? (
-          renderRow(row, idx)
+          renderRow(row)
         ) : (
           <div key={row.key} class="contents" data-side-chat-index={row.sideChatIndex} data-side-chat-label={row.sideChatLabel}>
-            {renderRow(row, idx)}
+            {renderRow(row)}
           </div>
         )
       )}

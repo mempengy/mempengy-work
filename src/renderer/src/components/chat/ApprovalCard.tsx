@@ -12,7 +12,7 @@ import { Checkbox } from '../ui/checkbox';
 import { Textarea } from '../ui/textarea';
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '../ui/menu';
 import { AnimatedCheck, Collapse } from '../ui/motion';
-import { toolMeta, wants } from './tool-display';
+import { toolMeta, wants } from './tool-words';
 import { useCanAnimate } from './enter';
 import { isShellTool } from '@/tool-kinds';
 import { copy } from '../../../../themes/active';
