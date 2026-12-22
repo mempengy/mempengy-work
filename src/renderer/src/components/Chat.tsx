@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Check, ChevronDown, FileText, Folder, FolderPlus, ListTodo, Search, Terminal, GitFork, ListPlus, Paperclip, Square, X } from 'lucide-preact'
+import { ArrowDown, ArrowUp, Check, ChevronDown, FileText, Folder, FolderPlus, ListTodo, Search, Terminal, GitFork, ListPlus, Paperclip, Pencil, Square, X } from 'lucide-preact'
 import { Fragment } from 'preact'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { addFiles, pending, releasePending, removePending } from '@/attachments'
@@ -29,7 +29,7 @@ import { WorkersWaiting } from '../workers/WorkersSection'
 import { CHIP, ContextMeter, ForkButton, HuddleToggle, ModelPicker, PermissionPicker, PlanToggle, ProviderUsageMeter, Setup } from './chat/composer-parts'
 import { MempengyMark } from './MempengyMark'
 import { HuddleRoster } from '../huddle/components/HuddleRoster'
-import { HuddleDrafts, openTrace } from '../huddle/components/HuddleMessages'
+import { openTrace } from '../huddle/components/HuddleMessages'
 import { huddle, huddleDialog } from '../huddle/state'
 import { openTab } from '@/tabs'
 import { actOnMentions, directMembers, sayToMembers } from '../huddle/mention'
@@ -523,7 +523,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
         }}
       />
       <header
-        class={cn('@container flex h-12 shrink-0 items-center gap-2 border-b transition-[padding,border-color] duration-[400ms] ease-[var(--ease)]', !renamingTitle && 'drag', empty ? 'border-transparent' : 'border-border')}
+        class={cn('@container flex h-12 shrink-0 items-center gap-2 border-b transition-[padding,border-color] duration-[400ms] ease-[var(--ease)]', 'drag', empty ? 'border-transparent' : 'border-border')}
         style={{ paddingLeft: sidebarOpen ? 12 : HEADER_COLLAPSED_PL, paddingRight: paneOpen ? 12 : HEADER_RIGHT_CLEARANCE }}
       >
         {renamingTitle && curThread ? (
@@ -552,18 +552,25 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
             />
           </span>
         ) : (
-          <span
-            key={title}
-            title={curThread ? 'Click to rename' : undefined}
-            onClick={curThread ? () => (setTitleDraft(title), setRenamingTitle(true)) : undefined}
-            class={cn(
-              'min-w-[88px] truncate font-medium',
-              curThread && 'no-drag -mx-1.5 h-7 cursor-text rounded-md px-1.5 text-[14px] leading-7 transition-colors hover:bg-accent/50',
-              titleChanged && 'enter-soft'
+          <>
+            <span
+              key={title}
+              class={cn('min-w-[88px] truncate font-medium', titleChanged && 'enter-soft')}
+            >
+              {title}
+            </span>
+            {curThread && (
+              <button
+                type="button"
+                title="Rename chat"
+                aria-label="Rename chat"
+                onClick={() => (setTitleDraft(title), setRenamingTitle(true))}
+                class="no-drag -ml-1 grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground"
+              >
+                <Pencil size={12} />
+              </button>
             )}
-          >
-            {title}
-          </span>
+          </>
         )}
         {curThread?.mode === 'code' && curThread.id && <GitBadge key={curThread.id} threadId={curThread.id} />}
         {curThread?.mode === 'code' && curThread.id && <WorkersWaiting key={`w-${curThread.id}`} threadId={curThread.id} />}
@@ -573,7 +580,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
               <button
                 type="button"
                 onClick={() => void selectThread(parentThread.id)}
-                class="flex h-6 max-w-44 min-w-0 shrink items-center gap-1 rounded-full border border-border/60 bg-muted/80 px-2.5 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                class="no-drag flex h-6 max-w-44 min-w-0 shrink items-center gap-1 rounded-full border border-border/60 bg-muted/80 px-2.5 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
               >
                 <GitFork size={10} class="shrink-0" />
                 <span class="truncate">from {parentThread.title}</span>
@@ -594,7 +601,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
             onClick={chip === 'approval' || chip === 'asking' ? () => follow() : undefined}
             variant={CHIP[chip][1]}
             shape="pill"
-            class={cn(running && 'enter-soft', 'h-6 gap-1.5 whitespace-nowrap px-2.5', (chip === 'approval' || chip === 'asking') && 'cursor-pointer hover:brightness-95')}
+            class={cn(running && 'enter-soft', (chip === 'approval' || chip === 'asking') && 'no-drag', 'h-6 gap-1.5 whitespace-nowrap px-2.5', (chip === 'approval' || chip === 'asking') && 'cursor-pointer hover:brightness-95')}
           >
             {(chip === 'working' || chip === 'thinking' || chip === 'summarizing' || chip === 'approval' || chip === 'asking') && <span class="size-1.5 animate-pulse rounded-full bg-current" />}
             {CHIP[chip][0]}
@@ -741,7 +748,6 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
                 onFork={id ? handleFork : undefined}
                 scrollRef={scroller}
               />
-              <HuddleDrafts threadId={id} />
               {st.status === 'stopped' && (
                 <div class="flex items-center gap-2 text-xs text-muted-foreground">
                   <Square size={10} fill="currentColor" /> Stopped. Send a message to continue.

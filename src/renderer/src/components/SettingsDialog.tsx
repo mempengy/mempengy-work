@@ -119,7 +119,12 @@ export function PluginsWorkspace() {
     { id: 'connectors', label: 'Connectors', icon: Plug, description: `Connect tools and services for ${personaName()} to use in your chats.` },
     { id: 'skills', label: 'Skills', icon: Sparkles, description: `Reusable instructions that ${personaName()} can apply when a task matches.` }
   ] as const
-  if (!settings.value) return <main class="grid min-w-0 flex-1 place-items-center text-xs text-muted-foreground">Loading plugins…</main>
+  if (!settings.value) return (
+    <main class="flex min-w-0 flex-1 flex-col bg-background">
+      <div class="drag h-12 shrink-0" />
+      <div class="grid min-h-0 flex-1 place-items-center text-xs text-muted-foreground">Loading plugins…</div>
+    </main>
+  )
   return (
     <main class="flex min-w-0 flex-1 flex-col bg-background">
       <div class="drag h-12 shrink-0" />

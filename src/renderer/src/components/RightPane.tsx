@@ -81,8 +81,10 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
       <div class="h-full overflow-clip">
         {/* The border takes 1px of the pane's width. */}
         <div class="flex h-full flex-col" style={{ width: w - 1 }}>
-          <div class={cn('flex h-12 shrink-0 items-center gap-1 border-b pl-3', open && 'drag')} style={{ paddingRight: HEADER_RIGHT_CLEARANCE }}>
-            <div ref={strip} role="tablist" class="no-drag no-scrollbar relative flex min-w-0 items-center gap-1 overflow-x-auto">
+          <div class="flex h-12 shrink-0 items-center gap-1 border-b">
+            {/* Drag only the empty bits. A no-drag scroll strip lets its scrolled-away tabs punch holes in the middle pane's header. */}
+            <div class={cn('h-full w-3 shrink-0', open && 'drag')} />
+            <div ref={strip} role="tablist" class="no-scrollbar relative flex min-w-0 items-center gap-1 overflow-x-auto">
               <div
                 class={cn('absolute left-0 top-0 h-8 rounded-md bg-accent', ind.ready ? 'transition-[transform,width] duration-300 ease-[var(--ease)]' : '')}
                 style={{ width: ind.w, transform: `translateX(${ind.x}px)` }}
@@ -165,6 +167,7 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
               })}
             </div>
             {id && <OpenMenu id={id} browserTabId={active?.kind === 'browser' ? active.id : undefined} />}
+            <div class={cn('h-full min-w-2 flex-1', open && 'drag')} />
             {active?.kind === 'office' && ['xlsx', 'pptx'].includes(docList.value.find((d) => d.id === active.id)?.format ?? '') && (
               <div class="no-drag ml-auto flex shrink-0 items-center gap-0.5">
                 <Button variant="ghost" size="icon" class="relative" title="Comments" aria-label="Comments" onClick={() => (commentsOpen.value = !commentsOpen.value)}>
@@ -217,6 +220,7 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
                 </Button>
               </div>
             )}
+            <div class={cn('h-full shrink-0', open && 'drag')} style={{ width: HEADER_RIGHT_CLEARANCE }} />
           </div>
           <div class="min-h-0 flex-1">
             {active && <TabBody tab={active} threadId={id} open={open} dark={dark} />}
