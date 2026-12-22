@@ -81,16 +81,16 @@ test('artifact_create breaks groups, while artifact_edit and other artifact tool
 
 test('summarize formats mixed, tools-only, thoughts-only, short thoughts, and failures', () => {
   const mixed: GroupItem[] = [thought(2400), tool('read_file'), tool('ls'), tool('grep'), thought(3600), tool('bash'), tool('bash_start'), tool('edit_file', 'error')]
-  assert.equal(summarize(mixed), 'Thought for 6s · Ran 2 commands · Changed 1 file · Read 3 files · 1 failed')
+  assert.equal(summarize(mixed), 'Ran for 6s · Ran 2 commands · Changed 1 file · Read 3 files · 1 failed')
 
   const shortThought: GroupItem[] = [thought(900), tool('read_file')]
-  assert.equal(summarize(shortThought), 'Thought · Read 1 file')
+  assert.equal(summarize(shortThought), 'Ran · Read 1 file')
 
   const toolsOnly: GroupItem[] = [tool('read_file'), tool('read_file'), tool('write_file')]
   assert.equal(summarize(toolsOnly), 'Changed 1 file · Read 2 files')
 
   const thoughtsOnly: GroupItem[] = [thought(1800), thought(2400)]
-  assert.equal(summarize(thoughtsOnly), 'Thought for 4s')
+  assert.equal(summarize(thoughtsOnly), 'Ran for 4s')
 })
 
 test('activityPeekItem returns trailing thought instead of earlier tool, and prefers live items', () => {

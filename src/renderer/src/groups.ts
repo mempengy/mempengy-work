@@ -56,14 +56,14 @@ const KINDS: [string, (t: Tool) => boolean, (n: number) => string][] = [
   ['agent', (t) => t.name === 'task', (n) => `${n} subagent${n > 1 ? 's' : ''}`]
 ]
 
-/** "Thought for 6s · Ran 2 commands · Changed 1 file · 1 failed" for a finished group. */
+/** "Ran for 6s · Ran 2 commands · Changed 1 file · 1 failed" for a finished group. */
 export function summarize(items: GroupItem[]): string {
   const parts: string[] = []
   const thoughts = items.filter((it): it is Thought => it.kind === 'thought')
   const tools = items.filter((it): it is Tool => it.kind === 'tool')
   if (thoughts.length) {
     const secs = Math.round(thoughts.reduce((sum, t) => sum + (t.ms ?? 0), 0) / 1000)
-    parts.push(secs >= 2 ? `Thought for ${secs}s` : 'Thought')
+    parts.push(secs >= 2 ? `Ran for ${secs}s` : 'Ran')
   }
   let left = tools
   for (const [, test, label] of KINDS) {
