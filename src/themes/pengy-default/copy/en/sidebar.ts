@@ -55,4 +55,4 @@ export default {
     dark: 'Dark mode',
     light: 'Light mode'
   }
-}
+};

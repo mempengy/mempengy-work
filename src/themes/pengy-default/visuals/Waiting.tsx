@@ -12,5 +12,5 @@ export function Waiting({ size = 17 }: { size?: number }) {
         <circle class="wait-eye" cx="19.2" cy="9.3" r="1.4" fill="currentColor" />
       </g>
     </svg>
-  )
+  );
 }

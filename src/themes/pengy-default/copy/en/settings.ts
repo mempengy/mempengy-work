@@ -1,5 +1,5 @@
-import { theme } from '../../theme'
-import { plural } from './plural'
+import { theme } from '../../theme';
+import { plural } from './plural';
 
 export default {
   tabs: {
@@ -85,15 +85,17 @@ export default {
       remove: (name: string | number | null | undefined) => `Remove ${name}`,
       refresh: (name: string | number | null | undefined) => `Refresh ${name}`,
       fetching: 'Fetching the catalog…',
-      addAnthropic: 'Add Anthropic\'s marketplace',
+      addAnthropic: "Add Anthropic's marketplace",
       manage: 'Add or manage plugin catalogs.',
       empty: 'Add a marketplace to browse plugins',
       checkNew: 'Check for new plugins and versions',
       addOwn: 'Add your own',
       count: (marketplaces: string | number | null | undefined) => ` Marketplaces · ${marketplaces}`,
       example: 'owner/repository, or an https address ending in .json',
-      row: (source: string | number | null | undefined, count: string | number | null | undefined, updated: string | number | null | undefined) => `${source} · ${count} plugins · updated ${updated}`,
-      emptyDetail: 'A marketplace is a catalog of plugins kept on GitHub. Each plugin can bring skills and connectors; you see what is inside before anything is installed.'
+      row: (source: string | number | null | undefined, count: string | number | null | undefined, updated: string | number | null | undefined) =>
+        `${source} · ${count} plugins · updated ${updated}`,
+      emptyDetail:
+        'A marketplace is a catalog of plugins kept on GitHub. Each plugin can bring skills and connectors; you see what is inside before anything is installed.'
     },
     remoteServer: 'remote server',
     use: (name: string | number | null | undefined) => `Use ${name}`,
@@ -116,8 +118,10 @@ export default {
     connectorTotal: (n: number) => plural(n, 'connector'),
     noneInstalledDetail: 'Plugins bundle reusable skills and connectors you can turn on or off together.',
     orphaned: (n: number) => `You have ${n} installed plugin${n === 1 ? '' : 's'}; their marketplace was removed.`,
-    offNote: (name: string | number | null | undefined) => `A plugin that is off keeps its files but gives ${name} no skills or connectors. Changes apply from your next message.`,
-    programsWarning: (n: number) => `This plugin starts ${n === 1 ? 'a program' : `${n} programs`} on your Mac when it is on, with your permissions. Only install plugins from people you trust. Tools it adds still ask before they run.`
+    offNote: (name: string | number | null | undefined) =>
+      `A plugin that is off keeps its files but gives ${name} no skills or connectors. Changes apply from your next message.`,
+    programsWarning: (n: number) =>
+      `This plugin starts ${n === 1 ? 'a program' : `${n} programs`} on your Mac when it is on, with your permissions. Only install plugins from people you trust. Tools it adds still ask before they run.`
   },
   dialog: {
     title: 'Settings',
@@ -135,7 +139,8 @@ export default {
       for: 'For ',
       chooseModel: 'Choose a model first.',
       automaticDetected: (detectedCtx: string | number | null | undefined) => `Automatic (${detectedCtx})`,
-      detail: (name: string | number | null | undefined) => `When a chat gets long, ${name} sums up the older messages to make room. Leave this on automatic unless a model reports the wrong size (minimum 16,000).`
+      detail: (name: string | number | null | undefined) =>
+        `When a chat gets long, ${name} sums up the older messages to make room. Leave this on automatic unless a model reports the wrong size (minimum 16,000).`
     },
     search: {
       replace: 'Replace',
@@ -152,7 +157,8 @@ export default {
       enable: 'Enable command sandbox',
       noEngine: 'No sandbox engine is available. Commands will fail unless you turn this off or allow them unsandboxed.',
       limited: `Writes are limited to the workspace and temp folder; credentials and ${theme.brand.shortName} secrets are hidden.`,
-      detail: (available: boolean) => `Keeps commands inside this chat's workspace. Your passwords and personal files stay out of reach.${available ? '' : ' Not available on this platform.'}`
+      detail: (available: boolean) =>
+        `Keeps commands inside this chat's workspace. Your passwords and personal files stay out of reach.${available ? '' : ' Not available on this platform.'}`
     },
     network: {
       title: 'Allow network access',
@@ -179,7 +185,8 @@ export default {
     ruleImages: 'Needs a model that can see images. Plan mode can look, but changes nothing.',
     ruleAsk: 'Each chat asks you before its first use of an app, in every permission mode.',
     permissionsHint: `Turn these on in System Settings. Restart ${theme.brand.shortName} if a change does not show.`,
-    detail: (name: string | number | null | undefined) => `${name} can see and control the windows of apps you allow. This is outside the command sandbox, and screenshots of those windows are sent to your model provider.`,
+    detail: (name: string | number | null | undefined) =>
+      `${name} can see and control the windows of apps you allow. This is outside the command sandbox, and screenshots of those windows are sent to your model provider.`,
     ruleRefused: `Terminals, code editors, browsers, password managers, System Settings, other AI agents and ${theme.brand.shortName} itself are always refused. The list cannot cover every app, so read what you are asked to allow.`
   },
   connectors: {
@@ -241,7 +248,8 @@ export default {
     signOut: ' Sign out',
     secretsSet: (join: string | number | null | undefined) => `Secrets set: ${join} (values hidden)`,
     signInHint: 'This server needs you to sign in. A browser window opens; come back here when you are done.',
-    emptyDetail: (name: string | number | null | undefined) => `Connectors give ${name} new tools, like search, databases or other apps. Each one asks before it runs.`
+    emptyDetail: (name: string | number | null | undefined) =>
+      `Connectors give ${name} new tools, like search, databases or other apps. Each one asks before it runs.`
   },
   data: {
     clear: {
@@ -267,7 +275,8 @@ export default {
       chats: (what: string | number | null | undefined) => `${what} and their history`,
       warning: (name: string | number | null | undefined) => `This can't be undone. ${name} will restart with a clean slate.`,
       files: (name: string | number | null | undefined, size: string | number | null | undefined) => `Files in ${name}'s workspaces${size}`,
-      explain: (name: string | number | null | undefined) => `Deletes every chat and project, plus the files ${name} made in its workspaces. Your settings and API keys stay. This can't be undone.`
+      explain: (name: string | number | null | undefined) =>
+        `Deletes every chat and project, plus the files ${name} made in its workspaces. Your settings and API keys stay. This can't be undone.`
     },
     import: {
       action: 'Import',
@@ -275,8 +284,10 @@ export default {
       alreadyHere: (existingChats: string | number | null | undefined) => `, ${existingChats} already here`,
       documents: (documents: number, projects: number) => `${plural(documents, 'document')} and ${plural(projects, 'project')}`,
       files: (attachments: number, files: number) => `${plural(attachments, 'attachment')} and ${plural(files, 'workspace file')}`,
-      from: (file: string | number | null | undefined, date: string | number | null | undefined, app: string | number | null | undefined) => `${file}, made ${date} with ${theme.brand.persona} ${app}.`,
-      summary: (fresh: number, name: string) => `${fresh > 0 ? `${plural(fresh, 'chat')} will be added.` : 'Everything in this file is already here, so nothing will be added.'} Nothing you have now is deleted or changed. ${name} restarts when it finishes.`,
+      from: (file: string | number | null | undefined, date: string | number | null | undefined, app: string | number | null | undefined) =>
+        `${file}, made ${date} with ${theme.brand.persona} ${app}.`,
+      summary: (fresh: number, name: string) =>
+        `${fresh > 0 ? `${plural(fresh, 'chat')} will be added.` : 'Everything in this file is already here, so nothing will be added.'} Nothing you have now is deleted or changed. ${name} restarts when it finishes.`,
       chats: (n: number) => plural(n, 'chat'),
       memoryNotes: (n: number) => plural(n, 'memory note')
     },
@@ -313,8 +324,10 @@ export default {
     huddle: 'Huddle',
     enable: (title: string | number | null | undefined) => `Enable ${title}`,
     warning: 'These features are experimental. They may change, behave unexpectedly, or go away. They stay off until you turn them on.',
-    huddleDetail: (name: string | number | null | undefined) => `Let ${name} bring a team of experts into a chat. They work on your request together, in parallel. Uses noticeably more tokens than a normal reply.`,
-    codeGraphDetail: 'Index your project into a code graph so the agent can answer "how does X work" and "what breaks if I change Y" in one step. Writes a .codegraph folder (ignored by git) into each project.'
+    huddleDetail: (name: string | number | null | undefined) =>
+      `Let ${name} bring a team of experts into a chat. They work on your request together, in parallel. Uses noticeably more tokens than a normal reply.`,
+    codeGraphDetail:
+      'Index your project into a code graph so the agent can answer "how does X work" and "what breaks if I change Y" in one step. Writes a .codegraph folder (ignored by git) into each project.'
   },
   instructions: {
     global: 'For every chat',
@@ -328,14 +341,16 @@ export default {
     rulesAfter: ' in the folder, so it travels with the project and other tools can read it too.',
     folderExample: 'Use TypeScript strict mode.\nRun npm test before saying a change is done.\nNever edit files under /generated.',
     linkFolder: 'Link a folder to edit its AGENTS.md here. Projects without a folder keep their instructions in Project settings.',
-    globalExample: 'I am a product manager. Keep answers short and lead with the conclusion.\nUse plain language, no jargon.\nAsk before sending anything outside this Mac.'
+    globalExample:
+      'I am a product manager. Keep answers short and lead with the conclusion.\nUse plain language, no jargon.\nAsk before sending anything outside this Mac.'
   },
   memory: {
     forget: 'Forget this',
     empty: 'Nothing remembered yet',
     forgetAll: 'Forget everything',
     confirmForget: 'Confirm: forget everything',
-    emptyDetail: (name: string | number | null | undefined) => `Tell ${name} something that should stick, like how you like answers written, and it can jot a note here. It asks first unless you've set it to auto-approve.`
+    emptyDetail: (name: string | number | null | undefined) =>
+      `Tell ${name} something that should stick, like how you like answers written, and it can jot a note here. It asks first unless you've set it to auto-approve.`
   },
   models: {
     defaultOption: 'Default',
@@ -343,7 +358,7 @@ export default {
     quick: {
       title: 'Quick tasks',
       fallback: 'Chat titles and summaries use the chat model.',
-      detail: 'Used for chat titles. Also for summaries, when its context window is at least as large as the chat model\'s.'
+      detail: "Used for chat titles. Also for summaries, when its context window is at least as large as the chat model's."
     },
     none: 'No models yet',
     default: 'Default model',
@@ -361,7 +376,7 @@ export default {
     goProviders: 'Go to Providers',
     noneDetail: 'Connect a provider and its models appear here.',
     defaultDetail: 'Used for Work and Code chats. The picker in the chat box can switch it any time.',
-    helpersDetail: 'A smaller, cheaper model is usually enough for these. Helpers run at the model\'s default setting.',
+    helpersDetail: "A smaller, cheaper model is usually enough for these. Helpers run at the model's default setting.",
     refreshNote: `${theme.brand.shortName} asks each provider for its models on every launch, so this list always matches what your keys can use.`
   },
   profile: {
@@ -436,7 +451,8 @@ export default {
       installed: 'installed from a repository',
       reviewHint: 'Review the skill before adding it.',
       intro: 'Import a skill directly from a public GitHub repository. The repository does not need to be a plugin marketplace.',
-      summary: (repo: string, path: string | undefined, ref: string | undefined, files: number) => `${repo}${path ? `/${path}` : ''}${ref ? ` · ${ref}` : ''} · ${files} file${files === 1 ? '' : 's'}`,
+      summary: (repo: string, path: string | undefined, ref: string | undefined, files: number) =>
+        `${repo}${path ? `/${path}` : ''}${ref ? ` · ${ref}` : ''} · ${files} file${files === 1 ? '' : 's'}`,
       repositoryExample: 'owner/repository or https://github.com/owner/repository'
     },
     newSkillTitle: 'New skill',
@@ -467,8 +483,10 @@ export default {
     importGithub: ' Import skill from GitHub',
     pluginsHint: 'turn a whole plugin off in Plugins',
     in: (thisFolder: string | number | null | undefined) => `In ${thisFolder}`,
-    offNote: (name: string | number | null | undefined) => `Skills you turn off stay installed but are hidden from ${name}. Changes apply from your next message.`,
-    emptyDetail: (name: string | number | null | undefined) => `A skill is a short how-to for one kind of job, like writing a report your way. ${name} reads the full text only when a task needs it.`
+    offNote: (name: string | number | null | undefined) =>
+      `Skills you turn off stay installed but are hidden from ${name}. Changes apply from your next message.`,
+    emptyDetail: (name: string | number | null | undefined) =>
+      `A skill is a short how-to for one kind of job, like writing a report your way. ${name} reads the full text only when a task needs it.`
   },
   usage: {
     day: 'Day',
@@ -485,6 +503,7 @@ export default {
     daily: 'Daily numbers',
     totalFor: (days: string | number | null | undefined) => `tokens in the last ${days} days`,
     empty: 'No token usage in this range. Counting starts with your next message.',
-    unreported: (unreported: string | number | null | undefined, calls: string | number | null | undefined) => `${unreported} of ${calls} model calls came back without token counts, so the real total is higher.`
+    unreported: (unreported: string | number | null | undefined, calls: string | number | null | undefined) =>
+      `${unreported} of ${calls} model calls came back without token counts, so the real total is higher.`
   }
-}
+};

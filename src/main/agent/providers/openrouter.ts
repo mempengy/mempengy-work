@@ -1,13 +1,13 @@
-import type { BaseLanguageModel } from '@langchain/core/language_models/base'
-import { initChatModel } from 'langchain/chat_models/universal'
-import type { Modality, ModelEntry, ProviderMeta, ProviderUsage, UsageWindow } from '../../../shared/ipc'
-import type { PkceFlowConfig } from './auth/pkce'
-import { clampPercent, dedupeModels, defaultContextWindow, defaultSupportsModality, fetchJson, parseContextWindow, parseModelModalities } from './helpers'
-import type { ModelProvider, ProviderModelEntry, ProviderRequestContext } from './types'
-import { copy } from '../../../themes/active'
+import type { BaseLanguageModel } from '@langchain/core/language_models/base';
+import { initChatModel } from 'langchain/chat_models/universal';
+import type { Modality, ModelEntry, ProviderMeta, ProviderUsage, UsageWindow } from '../../../shared/ipc';
+import type { PkceFlowConfig } from './auth/pkce';
+import { clampPercent, dedupeModels, defaultContextWindow, defaultSupportsModality, fetchJson, parseContextWindow, parseModelModalities } from './helpers';
+import type { ModelProvider, ProviderModelEntry, ProviderRequestContext } from './types';
+import { copy } from '../../../themes/active';
 
-const OPENROUTER_BASE = 'https://openrouter.ai/api/v1'
-const OPENROUTER_AUTH_URL = 'https://openrouter.ai/auth'
+const OPENROUTER_BASE = 'https://openrouter.ai/api/v1';
+const OPENROUTER_AUTH_URL = 'https://openrouter.ai/auth';
 
 /**
  * OpenRouter OAuth PKCE configuration: opens `https://openrouter.ai/auth` with an S256 challenge,
@@ -20,11 +20,11 @@ export function createOpenRouterPkceFlow(): PkceFlowConfig {
     callbackParam: 'callback_url',
     useState: false,
     encoding: 'json'
-  }
+  };
 }
 
 export class OpenRouterProvider implements ModelProvider {
-  readonly pkceFlow: PkceFlowConfig
+  readonly pkceFlow: PkceFlowConfig;
   readonly meta: ProviderMeta = {
     id: 'openrouter',
     label: 'OpenRouter',
@@ -35,59 +35,69 @@ export class OpenRouterProvider implements ModelProvider {
     ],
     supportsToolResultImages: false,
     supportsUsageLimits: true
-  }
+  };
 
   constructor(pkceFlow?: PkceFlowConfig) {
-    this.pkceFlow = pkceFlow ?? createOpenRouterPkceFlow()
+    this.pkceFlow = pkceFlow ?? createOpenRouterPkceFlow();
   }
 
   async listModels(ctx: ProviderRequestContext): Promise<ProviderModelEntry[]> {
-    const json = await fetchJson(`${OPENROUTER_BASE}/models`, { authorization: `Bearer ${ctx.apiKey}` }, ctx.fetch ?? fetch)
-    const { data: models } = json as { data?: (NonNullable<Parameters<typeof parseContextWindow>[0]> & Parameters<typeof parseModelModalities>[0] & { id?: unknown })[] }
+    const json = await fetchJson(`${OPENROUTER_BASE}/models`, { authorization: `Bearer ${ctx.apiKey}` }, ctx.fetch ?? fetch);
+    const { data: models } = json as {
+      data?: (NonNullable<Parameters<typeof parseContextWindow>[0]> & Parameters<typeof parseModelModalities>[0] & { id?: unknown })[];
+    };
     const entries: ProviderModelEntry[] = (models ?? []).map((m) => {
-      const { modalities, vision } = parseModelModalities(m)
-      const contextWindow = parseContextWindow(m)
+      const { modalities, vision } = parseModelModalities(m);
+      const contextWindow = parseContextWindow(m);
+
       return {
         id: String(m.id ?? ''),
         ...(modalities ? { modalities } : {}),
         ...(vision !== undefined ? { vision } : {}),
         ...(contextWindow !== undefined ? { contextWindow } : {})
-      }
-    })
-    return dedupeModels(entries)
+      };
+    });
+
+    return dedupeModels(entries);
   }
 
   async createChatModel(modelId: string, variant: string, ctx: ProviderRequestContext): Promise<BaseLanguageModel> {
-    if (!ctx.apiKey) throw new Error(copy.system.providers.noKey(this.meta.id))
+    if (!ctx.apiKey) {
+      throw new Error(copy.system.providers.noKey(this.meta.id));
+    }
+
     return (await initChatModel(modelId, {
       modelProvider: 'openai',
       callbacks: ctx.callbacks,
       apiKey: ctx.apiKey,
       configuration: { baseURL: OPENROUTER_BASE, ...(ctx.fetch ? { fetch: ctx.fetch } : {}) },
       ...(variant ? { reasoningEffort: variant } : {})
-    })) as unknown as BaseLanguageModel
+    })) as unknown as BaseLanguageModel;
   }
 
   supportsModality(model: ModelEntry | undefined, modelId: string, modality: Modality): boolean {
-    return defaultSupportsModality(model, modelId, modality, this.meta.id)
+    return defaultSupportsModality(model, modelId, modality, this.meta.id);
   }
 
   getContextWindow(model: ModelEntry | undefined, modelId: string): number {
-    return defaultContextWindow(model, modelId, this.meta.id)
+    return defaultContextWindow(model, modelId, this.meta.id);
   }
 
   async getUsageLimits(ctx: ProviderRequestContext): Promise<ProviderUsage | null> {
-    if (!ctx.apiKey) return null
+    if (!ctx.apiKey) {
+      return null;
+    }
+
     try {
-      const json = await fetchJson(`${OPENROUTER_BASE}/key`, { authorization: `Bearer ${ctx.apiKey}` }, ctx.fetch ?? fetch)
-      const data = ((json as { data?: unknown } | null)?.data ?? json ?? {}) as Record<string, unknown>
-      const windows: UsageWindow[] = []
-      const limit = typeof data.limit === 'number' && data.limit > 0 ? data.limit : undefined
-      const remaining = typeof data.limit_remaining === 'number' ? Math.max(0, data.limit_remaining) : undefined
-      const usage = typeof data.usage === 'number' ? data.usage : limit !== undefined && remaining !== undefined ? Math.max(0, limit - remaining) : undefined
+      const json = await fetchJson(`${OPENROUTER_BASE}/key`, { authorization: `Bearer ${ctx.apiKey}` }, ctx.fetch ?? fetch);
+      const data = ((json as { data?: unknown } | null)?.data ?? json ?? {}) as Record<string, unknown>;
+      const windows: UsageWindow[] = [];
+      const limit = typeof data.limit === 'number' && data.limit > 0 ? data.limit : undefined;
+      const remaining = typeof data.limit_remaining === 'number' ? Math.max(0, data.limit_remaining) : undefined;
+      const usage = typeof data.usage === 'number' ? data.usage : limit !== undefined && remaining !== undefined ? Math.max(0, limit - remaining) : undefined;
 
       if (limit !== undefined) {
-        const used = usage ?? (remaining !== undefined ? Math.max(0, limit - remaining) : 0)
+        const used = usage ?? (remaining !== undefined ? Math.max(0, limit - remaining) : 0);
         windows.push({
           id: 'credits',
           label: copy.system.usage.keyLimit,
@@ -97,17 +107,20 @@ export class OpenRouterProvider implements ModelProvider {
           used,
           limit,
           remaining: remaining ?? Math.max(0, limit - used)
-        })
+        });
       }
 
       const periods: { key: string; id: string; label: string; period: 'daily' | 'weekly' | 'monthly' }[] = [
         { key: 'usage_daily', id: 'daily', label: copy.system.usage.dailySpend, period: 'daily' },
         { key: 'usage_weekly', id: 'weekly', label: copy.system.usage.weeklySpend, period: 'weekly' },
         { key: 'usage_monthly', id: 'monthly', label: copy.system.usage.monthlySpend, period: 'monthly' }
-      ]
+      ];
       for (const p of periods) {
-        const val = data[p.key]
-        if (typeof val !== 'number' || !Number.isFinite(val)) continue
+        const val = data[p.key];
+        if (typeof val !== 'number' || !Number.isFinite(val)) {
+          continue;
+        }
+
         windows.push({
           id: p.id,
           label: p.label,
@@ -116,10 +129,10 @@ export class OpenRouterProvider implements ModelProvider {
           usedPercent: limit ? clampPercent((val / limit) * 100) : 0,
           used: val,
           ...(limit ? { limit } : {})
-        })
+        });
       }
 
-      return { providerId: this.meta.id, windows, source: 'api', updatedAt: Date.now() }
+      return { providerId: this.meta.id, windows, source: 'api', updatedAt: Date.now() };
     } catch (err) {
       return {
         providerId: this.meta.id,
@@ -127,7 +140,7 @@ export class OpenRouterProvider implements ModelProvider {
         source: 'api',
         updatedAt: Date.now(),
         error: err instanceof Error ? err.message : String(err)
-      }
+      };
     }
   }
 }

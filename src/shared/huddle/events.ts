@@ -1,5 +1,5 @@
-import type { Actor } from '../actor'
-import type { HuddleInfo } from './types'
+import type { Actor } from '../actor';
+import type { HuddleInfo } from './types';
 
 /** What a huddle tells a chat. They join the app's event union, so a chat's stream carries them like any other event. */
 export type HuddleEvent =
@@ -8,7 +8,14 @@ export type HuddleEvent =
   // A member's message while it is still being written. The member's run emits it without `from`; the huddle service adds who, and shows it in the chat the huddle works in. `done` clears it. Not persisted.
   | { type: 'huddle_replying'; names: string[] } // the experts the user asked who have not replied yet, in the order asked (not persisted)
   | { type: 'huddle_draft'; from?: Actor; name?: string; text: string; to?: string; done?: boolean }
-  | { type: 'huddle_marker'; at: 'start' | 'end'; huddleId: string; /** What the huddle is for (on start). */ goal?: string; /** A short title for it (on start), when the persona proposed one. */ title?: string; /** When it happened, for how long it ran. */ ts?: number } // a huddle began or ended in this chat (saved)
+  | {
+      type: 'huddle_marker';
+      at: 'start' | 'end';
+      huddleId: string;
+      /** What the huddle is for (on start). */ goal?: string;
+      /** A short title for it (on start), when the persona proposed one. */ title?: string;
+      /** When it happened, for how long it ran. */ ts?: number;
+    }; // a huddle began or ended in this chat (saved)
 
 /** The events not saved with a chat: they describe the moment. */
-export const HUDDLE_NOT_SAVED = ['huddle_state', 'huddle_draft', 'huddle_replying'] as const satisfies readonly HuddleEvent['type'][]
+export const HUDDLE_NOT_SAVED = ['huddle_state', 'huddle_draft', 'huddle_replying'] as const satisfies readonly HuddleEvent['type'][];

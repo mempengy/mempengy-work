@@ -1,6 +1,6 @@
-import type { ComponentType } from 'preact'
+import type { ComponentType } from 'preact';
 
-export type OnboardingStep = 'hello' | 'model' | 'ready'
+export type OnboardingStep = 'hello' | 'model' | 'ready';
 
 /**
  * The drawings a theme supplies, imported from active-visuals. A theme's motion.css also defines the `mark-shadow` animation, which
@@ -8,14 +8,14 @@ export type OnboardingStep = 'hello' | 'model' | 'ready'
  */
 export interface Visuals {
   /** The logo. */
-  Mark: ComponentType<{ size?: number; hop?: boolean; blink?: boolean }>
+  Mark: ComponentType<{ size?: number; hop?: boolean; blink?: boolean }>;
   /** A surprise that plays once over the sidebar footer. */
-  Peek: ComponentType<{ onDone: () => void }>
+  Peek: ComponentType<{ onDone: () => void }>;
   /** Someone waiting for a message. */
-  Waiting: ComponentType<{ size?: number }>
+  Waiting: ComponentType<{ size?: number }>;
   /** Next in line behind someone working. */
-  Queue: ComponentType<{ size?: number }>
-  OnboardingArt: ComponentType<{ step: OnboardingStep; name: string }>
+  Queue: ComponentType<{ size?: number }>;
+  OnboardingArt: ComponentType<{ step: OnboardingStep; name: string }>;
   /** A huddle member. `headwear` and `outfit` are ids from avatar-ids; anything else draws as none. */
-  Avatar: ComponentType<{ color: string; headwear: string; outfit: string; size?: number }>
+  Avatar: ComponentType<{ color: string; headwear: string; outfit: string; size?: number }>;
 }

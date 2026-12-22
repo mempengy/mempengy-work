@@ -1,51 +1,88 @@
 // Run: npx tsx scripts/test-resume.ts  — interrupt, "restart the app", then resume from SQLite.
-import { BaseChatModel } from '@langchain/core/language_models/chat_models'
-import { AIMessage, AIMessageChunk } from '@langchain/core/messages'
-import { ChatGenerationChunk } from '@langchain/core/outputs'
-import { mkdtempSync, readFileSync, existsSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
-import { AgentService } from '../src/main/agent/service'
-import { SqliteSaver } from '../src/main/agent/checkpointer'
-import { migrateDatabase } from '../src/main/migrations'
-import type { AgentEvent } from '../src/shared/events'
+import { BaseChatModel } from '@langchain/core/language_models/chat_models';
+import { AIMessage, AIMessageChunk } from '@langchain/core/messages';
+import { ChatGenerationChunk } from '@langchain/core/outputs';
+import { mkdtempSync, readFileSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { AgentService } from '../src/main/agent/service';
+import { SqliteSaver } from '../src/main/agent/checkpointer';
+import { migrateDatabase } from '../src/main/migrations';
+import type { AgentEvent } from '../src/shared/events';
 
 class Scripted extends BaseChatModel {
-  i = 0
-  constructor(private script: AIMessage[]) { super({}) }
-  _llmType() { return 's' }
-  bindTools() { return this as any }
-  async _generate(): Promise<any> { const m = this.script[Math.min(this.i++, this.script.length - 1)]; return { generations: [{ message: m, text: '' }] } }
+  i = 0;
+  constructor(private script: AIMessage[]) {
+    super({});
+  }
+
+  _llmType() {
+    return 's';
+  }
+
+  bindTools() {
+    return this as any;
+  }
+
+  async _generate(): Promise<any> {
+    const m = this.script[Math.min(this.i++, this.script.length - 1)];
+
+    return { generations: [{ message: m, text: '' }] };
+  }
+
   async *_streamResponseChunks(): AsyncGenerator<ChatGenerationChunk> {
-    const m = this.script[Math.min(this.i++, this.script.length - 1)]
-    yield new ChatGenerationChunk({ text: String(m.content), message: new AIMessageChunk({ content: m.content as string, tool_call_chunks: (m.tool_calls ?? []).map((c, i) => ({ name: c.name, args: JSON.stringify(c.args), id: c.id, index: i, type: 'tool_call_chunk' as const })) }) })
+    const m = this.script[Math.min(this.i++, this.script.length - 1)];
+    yield new ChatGenerationChunk({
+      text: String(m.content),
+      message: new AIMessageChunk({
+        content: m.content as string,
+        tool_call_chunks: (m.tool_calls ?? []).map((c, i) => ({
+          name: c.name,
+          args: JSON.stringify(c.args),
+          id: c.id,
+          index: i,
+          type: 'tool_call_chunk' as const
+        }))
+      })
+    });
   }
 }
-const dir = mkdtempSync(join(tmpdir(), 'pengy-r-')); const ws = join(dir, 'ws'); (await import('node:fs')).mkdirSync(ws)
-const dbPath = join(dir, 'p.db')
-const script = [new AIMessage({ content: 'Running. ', tool_calls: [{ id: 'c1', name: 'write_file', args: { file_path: '/out.txt', content: 'persisted' } }] }), new AIMessage({ content: 'All done.' })]
-const o = { threadId: 'T', workspace: ws, model: 'x', permission: 'ask' as const }
-const log: AgentEvent[] = []
+
+const dir = mkdtempSync(join(tmpdir(), 'pengy-r-'));
+const ws = join(dir, 'ws');
+(await import('node:fs')).mkdirSync(ws);
+const dbPath = join(dir, 'p.db');
+const script = [
+  new AIMessage({ content: 'Running. ', tool_calls: [{ id: 'c1', name: 'write_file', args: { file_path: '/out.txt', content: 'persisted' } }] }),
+  new AIMessage({ content: 'All done.' })
+];
+const o = { threadId: 'T', workspace: ws, model: 'x', permission: 'ask' as const };
+const log: AgentEvent[] = [];
 
 // "Session 1": run until the approval interrupt, then drop everything.
-let db = new DatabaseSync(dbPath)
-migrateDatabase(db)
-let svc = new AgentService({ resolveModel: () => new Scripted(script) as any, checkpointer: new SqliteSaver(db) })
-await svc.send(o, 'go', (e) => log.push(e))
-console.log('session1 events:', log.map((e) => e.type).join(','))
-console.log(log.at(-1)?.type === 'run_end' && (log.at(-1) as any).reason === 'interrupted' ? 'PASS interrupted' : 'FAIL not interrupted')
-db.close()
+let db = new DatabaseSync(dbPath);
+migrateDatabase(db);
+let svc = new AgentService({ resolveModel: () => new Scripted(script) as any, checkpointer: new SqliteSaver(db) });
+await svc.send(o, 'go', (e) => log.push(e));
+console.log('session1 events:', log.map((e) => e.type).join(','));
+console.log(log.at(-1)?.type === 'run_end' && (log.at(-1) as any).reason === 'interrupted' ? 'PASS interrupted' : 'FAIL not interrupted');
+db.close();
 
 // "Session 2": brand-new process state — new db handle, new saver, new service, fresh model (script index 1).
-db = new DatabaseSync(dbPath)
-migrateDatabase(db)
-const m2 = new Scripted(script); m2.i = 1
-svc = new AgentService({ resolveModel: () => m2 as any, checkpointer: new SqliteSaver(db) })
-const log2: AgentEvent[] = []
-await svc.resume(o, [{ type: 'approve' }], (e) => log2.push(e))
-console.log('session2 events:', log2.map((e) => e.type).join(','))
-console.log(existsSync(join(ws, 'out.txt')) && readFileSync(join(ws, 'out.txt'), 'utf8').trim() === 'persisted' ? 'PASS file written after restart' : 'FAIL file not written')
-console.log(log2.some((e) => e.type === 'token' && e.text.includes('All done')) ? 'PASS final answer streamed' : 'FAIL no final answer')
-await svc.forget('T')
-console.log((db.prepare('select count(*) n from lg_checkpoints').get() as any).n === 0 ? 'PASS forget clears checkpoints' : 'FAIL checkpoints remain')
+db = new DatabaseSync(dbPath);
+migrateDatabase(db);
+const m2 = new Scripted(script);
+m2.i = 1;
+svc = new AgentService({ resolveModel: () => m2 as any, checkpointer: new SqliteSaver(db) });
+const log2: AgentEvent[] = [];
+await svc.resume(o, [{ type: 'approve' }], (e) => log2.push(e));
+console.log('session2 events:', log2.map((e) => e.type).join(','));
+console.log(
+  existsSync(join(ws, 'out.txt')) && readFileSync(join(ws, 'out.txt'), 'utf8').trim() === 'persisted'
+    ? 'PASS file written after restart'
+    : 'FAIL file not written'
+);
+console.log(log2.some((e) => e.type === 'token' && e.text.includes('All done')) ? 'PASS final answer streamed' : 'FAIL no final answer');
+await svc.forget('T');
+console.log((db.prepare('select count(*) n from lg_checkpoints').get() as any).n === 0 ? 'PASS forget clears checkpoints' : 'FAIL checkpoints remain');

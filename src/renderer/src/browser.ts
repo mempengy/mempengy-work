@@ -1,71 +1,81 @@
-import { signal } from '@preact/signals'
-import { activeId, notice } from './state'
-import { setPane } from './layout'
-import { activateTab, closeTab, layoutOf, openTab, patchBrowser } from './tabs'
-import type { BrowserEvent, BrowserTabInfo } from '../../shared/ipc'
-import { api } from './api'
-import { ipcErrorMessage } from '@/lib/errors'
-import { copy } from '../../themes/active'
+import { signal } from '@preact/signals';
+import { activeId, notice } from './state';
+import { setPane } from './layout';
+import { activateTab, closeTab, layoutOf, openTab, patchBrowser } from './tabs';
+import type { BrowserEvent, BrowserTabInfo } from '../../shared/ipc';
+import { api } from './api';
+import { ipcErrorMessage } from '@/lib/errors';
+import { copy } from '../../themes/active';
 
 /** Live state (address, title, loading, history) of each browser tab, pushed from main. */
-export const browserInfo = signal<Record<string, BrowserTabInfo>>({})
+export const browserInfo = signal<Record<string, BrowserTabInfo>>({});
 /** A frozen page image shown while HTML menus temporarily cover the native browser view. */
-export const browserPreviews = signal<Record<string, string>>({})
+export const browserPreviews = signal<Record<string, string>>({});
 
 export function showBrowserPreview(id: string, image: string) {
-  browserPreviews.value = { ...browserPreviews.value, [id]: image }
+  browserPreviews.value = { ...browserPreviews.value, [id]: image };
 }
 
 export function clearBrowserPreview(id: string) {
-  const { [id]: _gone, ...rest } = browserPreviews.value
-  browserPreviews.value = rest
+  const { [id]: _gone, ...rest } = browserPreviews.value;
+  browserPreviews.value = rest;
 }
 
 /** A browser tab's label: its title, else its site, else "New tab". */
 export function browserLabel(t: { url?: string; title?: string }) {
-  if (t.title) return t.title
+  if (t.title) {
+    return t.title;
+  }
+
   try {
-    return t.url ? new URL(t.url).host : copy.browser.newTab
+    return t.url ? new URL(t.url).host : copy.browser.newTab;
   } catch {
-    return copy.browser.newTab
+    return copy.browser.newTab;
   }
 }
 
 export function onBrowserEvent(e: BrowserEvent) {
   if (e.type === 'closed') {
-    const { [e.id]: _gone, ...rest } = browserInfo.value
-    browserInfo.value = rest
-    closeTab(e.threadId, `browser:${e.id}`)
-    return
+    const { [e.id]: _gone, ...rest } = browserInfo.value;
+    browserInfo.value = rest;
+    closeTab(e.threadId, `browser:${e.id}`);
+
+    return;
   }
-  browserInfo.value = { ...browserInfo.value, [e.id]: e }
-  const isOpen = layoutOf(e.threadId).open.some((t) => t.kind === 'browser' && t.id === e.id)
-  const tab = { kind: 'browser' as const, id: e.id, url: e.url || undefined, title: e.title || undefined }
+
+  browserInfo.value = { ...browserInfo.value, [e.id]: e };
+  const isOpen = layoutOf(e.threadId).open.some((t) => t.kind === 'browser' && t.id === e.id);
+  const tab = { kind: 'browser' as const, id: e.id, url: e.url || undefined, title: e.title || undefined };
   if (e.type === 'opened' && e.byAgent && !isOpen) {
     // The agent works in the background: the tab joins the strip but does not take focus or open the pane.
-    openTab(e.threadId, tab, false)
+    openTab(e.threadId, tab, false);
   }
+
   if (e.type === 'show') {
     // An explicit request to show the user something: focus the tab and open the pane.
-    openTab(e.threadId, tab)
-    activateTab(e.threadId, `browser:${e.id}`)
-    setPane(e.threadId, true)
+    openTab(e.threadId, tab);
+    activateTab(e.threadId, `browser:${e.id}`);
+    setPane(e.threadId, true);
   }
-  if (e.type === 'hide' && layoutOf(e.threadId).active === `browser:${e.id}`) setPane(e.threadId, false)
-  patchBrowser(e.threadId, e.id, { url: e.url || undefined, title: e.title || undefined })
+
+  if (e.type === 'hide' && layoutOf(e.threadId).active === `browser:${e.id}`) {
+    setPane(e.threadId, false);
+  }
+
+  patchBrowser(e.threadId, e.id, { url: e.url || undefined, title: e.title || undefined });
 }
 
 /** Close a browser tab and free its page. Its address stays in the layout so it can be reopened. */
 export function closeBrowserView(id: string) {
-  void api.browser.close(id)
-  const { [id]: _gone, ...rest } = browserInfo.value
-  browserInfo.value = rest
+  void api.browser.close(id);
+  const { [id]: _gone, ...rest } = browserInfo.value;
+  browserInfo.value = rest;
 }
 
 export async function navigateTab(id: string, url: string) {
   try {
-    await api.browser.navigate(id, url)
+    await api.browser.navigate(id, url);
   } catch (e) {
-    notice.value = ipcErrorMessage(e)
+    notice.value = ipcErrorMessage(e);
   }
 }

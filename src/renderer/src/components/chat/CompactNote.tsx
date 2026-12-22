@@ -1,27 +1,31 @@
-import { ChevronRight, Loader2 } from 'lucide-preact'
-import { useEffect, useRef, useState } from 'preact/hooks'
-import type { Block } from '../../../../shared/transcript'
-import { cn } from '@/lib/utils'
-import { FadeText } from '../Markdown'
-import { Separator } from '../ui/separator'
-import { Caret, Collapse } from '../ui/motion'
-import { useEnter } from './enter'
-import { useElapsed } from './use-elapsed'
-import { copy } from '../../../../themes/active'
+import { ChevronRight, Loader2 } from 'lucide-preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import type { Block } from '../../../../shared/transcript';
+import { cn } from '@/lib/utils';
+import { FadeText } from '../Markdown';
+import { Separator } from '../ui/separator';
+import { Caret, Collapse } from '../ui/motion';
+import { useEnter } from './enter';
+import { useElapsed } from './use-elapsed';
+import { copy } from '../../../../themes/active';
 
 export function CompactNote({ b }: { b: Extract<Block, { kind: 'compacted' }> }) {
-  const [open, setOpen] = useState(false)
-  const body = useRef<HTMLDivElement>(null)
-  const enter = useEnter(b.id)
-  const streaming = !!b.streaming
-  const secs = useElapsed(b.startedAt, streaming)
-  const hasSummary = !!b.summary?.trim()
+  const [open, setOpen] = useState(false);
+  const body = useRef<HTMLDivElement>(null);
+  const enter = useEnter(b.id);
+  const streaming = !!b.streaming;
+  const secs = useElapsed(b.startedAt, streaming);
+  const hasSummary = !!b.summary?.trim();
 
   useEffect(() => {
-    if (!streaming || !open) return
-    const t = setInterval(() => body.current && (body.current.scrollTop = body.current.scrollHeight), 120)
-    return () => clearInterval(t)
-  }, [streaming, open])
+    if (!streaming || !open) {
+      return;
+    }
+
+    const t = setInterval(() => body.current && (body.current.scrollTop = body.current.scrollHeight), 120);
+
+    return () => clearInterval(t);
+  }, [streaming, open]);
 
   return (
     <div class={enter}>
@@ -32,11 +36,7 @@ export function CompactNote({ b }: { b: Extract<Block, { kind: 'compacted' }> })
           disabled={!hasSummary}
           aria-expanded={open}
           onClick={() => setOpen(!open)}
-          title={
-            streaming
-              ? copy.chat.compact.runningDetail
-              : copy.chat.compact.doneDetail
-          }
+          title={streaming ? copy.chat.compact.runningDetail : copy.chat.compact.doneDetail}
           class="flex items-center gap-1.5 transition-colors enabled:hover:text-foreground"
         >
           {streaming && <Loader2 size={12} class="shrink-0 animate-spin text-primary" />}
@@ -48,7 +48,10 @@ export function CompactNote({ b }: { b: Extract<Block, { kind: 'compacted' }> })
       </div>
       {hasSummary && (
         <Collapse open={open}>
-          <div ref={body} class="mb-1 max-h-56 select-text overflow-y-auto whitespace-pre-wrap rounded-lg bg-muted/50 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
+          <div
+            ref={body}
+            class="mb-1 max-h-56 select-text overflow-y-auto whitespace-pre-wrap rounded-lg bg-muted/50 px-3 py-2 text-xs leading-relaxed text-muted-foreground"
+          >
             {streaming ? (
               <>
                 <FadeText text={b.summary!} streaming />
@@ -61,5 +64,5 @@ export function CompactNote({ b }: { b: Extract<Block, { kind: 'compacted' }> })
         </Collapse>
       )}
     </div>
-  )
+  );
 }

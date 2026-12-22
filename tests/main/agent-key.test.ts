@@ -1,6 +1,6 @@
-import { test } from 'node:test'
-import assert from 'node:assert/strict'
-import { agentKey, type AgentInputs } from '../../src/main/agent/agent-key'
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { agentKey, type AgentInputs } from '../../src/main/agent/agent-key';
 
 const base: AgentInputs = {
   workspace: '/w',
@@ -15,11 +15,11 @@ const base: AgentInputs = {
   externalTools: ['a', 'b'],
   instructions: 'be brief',
   skillSources: ['/skills']
-}
+};
 
 test('the same inputs share one agent', () => {
-  assert.equal(agentKey(base), agentKey({ ...base, externalTools: [...base.externalTools], sandbox: { ...base.sandbox } }))
-})
+  assert.equal(agentKey(base), agentKey({ ...base, externalTools: [...base.externalTools], sandbox: { ...base.sandbox } }));
+});
 
 test('changing any input builds a new agent', () => {
   const changed: Partial<AgentInputs>[] = [
@@ -39,15 +39,17 @@ test('changing any input builds a new agent', () => {
     { compactNow: true },
     { instructions: 'be long' },
     { skillSources: [] }
-  ]
-  for (const c of changed) assert.notEqual(agentKey({ ...base, ...c }), agentKey(base), JSON.stringify(c))
-})
+  ];
+  for (const c of changed) {
+    assert.notEqual(agentKey({ ...base, ...c }), agentKey(base), JSON.stringify(c));
+  }
+});
 
 test('values that join into the same text do not collide', () => {
-  assert.notEqual(agentKey({ ...base, externalTools: ['a,b'] }), agentKey({ ...base, externalTools: ['a', 'b'] }))
-})
+  assert.notEqual(agentKey({ ...base, externalTools: ['a,b'] }), agentKey({ ...base, externalTools: ['a', 'b'] }));
+});
 
 test('two inputs that differ only in the huddle hat give different agents', () => {
-  assert.notEqual(agentKey({ ...base, hat: 'critic:You are the Critic.' }), agentKey(base))
-  assert.notEqual(agentKey({ ...base, hat: 'critic:You are the Critic.' }), agentKey({ ...base, hat: 'cfo:You are the CFO.' }))
-})
+  assert.notEqual(agentKey({ ...base, hat: 'critic:You are the Critic.' }), agentKey(base));
+  assert.notEqual(agentKey({ ...base, hat: 'critic:You are the Critic.' }), agentKey({ ...base, hat: 'cfo:You are the CFO.' }));
+});

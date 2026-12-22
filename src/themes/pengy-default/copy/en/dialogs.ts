@@ -1,4 +1,4 @@
-import { theme } from '../../theme'
+import { theme } from '../../theme';
 
 export default {
   project: {
@@ -28,7 +28,8 @@ export default {
     allowedNote: 'Added from the approval card with “Always allow”. They still run in the sandbox.',
     instructionsExample: 'Optional context, conventions, or rules that apply to every chat in this project…',
     workDetail: 'Projects group related chats, share instructions, and can optionally use folders on disk.',
-    overlap: (picked: string | number | null | undefined, clash: string | number | null | undefined) => `${picked} overlaps ${clash}. A project's folders cannot contain one another.`,
+    overlap: (picked: string | number | null | undefined, clash: string | number | null | undefined) =>
+      `${picked} overlaps ${clash}. A project's folders cannot contain one another.`,
     codeDetail: 'A code project works in a folder on your computer. Chats in it read, edit and run commands there.',
     notCode: 'The selected folder did not resolve to a Code project. Please select it again.'
   },
@@ -61,4 +62,4 @@ export default {
     placeholder: 'Search chats, projects and actions',
     project: 'Project'
   }
-}
+};

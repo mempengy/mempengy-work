@@ -1,62 +1,100 @@
-import { RefreshCw } from 'lucide-preact'
-import type { ProviderUsage, UsageWindow } from '../../../shared/ipc'
-import { ago } from '@/state'
-import { cn } from '@/lib/utils'
-import { copy } from '../../../themes/active'
+import { RefreshCw } from 'lucide-preact';
+import type { ProviderUsage, UsageWindow } from '../../../shared/ipc';
+import { ago } from '@/state';
+import { cn } from '@/lib/utils';
+import { copy } from '../../../themes/active';
 
 /** Formats a future reset timestamp as a short countdown (e.g. "Resets in 2h 15m"). */
 export function formatResetIn(resetsAt?: number): string | null {
-  if (!resetsAt) return null
-  const diff = resetsAt - Date.now()
-  if (diff <= 0) return copy.usage.resetting
-  const mins = Math.floor(diff / 60_000)
-  if (mins < 1) return copy.usage.resetsSoon
-  const hours = Math.floor(mins / 60)
-  if (hours < 1) return copy.usage.resetsMinutes(mins)
-  const days = Math.floor(hours / 24)
-  if (days < 1) return copy.usage.resetsHours(hours, mins % 60)
-  return copy.usage.resetsDays(days, hours % 24)
+  if (!resetsAt) {
+    return null;
+  }
+
+  const diff = resetsAt - Date.now();
+  if (diff <= 0) {
+    return copy.usage.resetting;
+  }
+
+  const mins = Math.floor(diff / 60_000);
+  if (mins < 1) {
+    return copy.usage.resetsSoon;
+  }
+
+  const hours = Math.floor(mins / 60);
+  if (hours < 1) {
+    return copy.usage.resetsMinutes(mins);
+  }
+
+  const days = Math.floor(hours / 24);
+  if (days < 1) {
+    return copy.usage.resetsHours(hours, mins % 60);
+  }
+
+  return copy.usage.resetsDays(days, hours % 24);
 }
 
-const fmtCredits = (n: number) => `$${n < 10 ? n.toFixed(2) : n.toFixed(1)}`
+const fmtCredits = (n: number) => `$${n < 10 ? n.toFixed(2) : n.toFixed(1)}`;
 
 /** Formats raw used/limit figures for a usage window when the provider reports them. */
 export function formatWindowDetail(w: UsageWindow): string | null {
   if (w.unit === 'credits') {
-    if (w.used !== undefined && w.limit !== undefined) return `${fmtCredits(w.used)} / ${fmtCredits(w.limit)}`
-    if (w.used !== undefined) return copy.usage.spent(fmtCredits(w.used))
-    return null
+    if (w.used !== undefined && w.limit !== undefined) {
+      return `${fmtCredits(w.used)} / ${fmtCredits(w.limit)}`;
+    }
+
+    if (w.used !== undefined) {
+      return copy.usage.spent(fmtCredits(w.used));
+    }
+
+    return null;
   }
+
   if (w.unit === 'tokens' && w.used !== undefined && w.limit !== undefined) {
-    return copy.usage.tokens(w.used.toLocaleString(), w.limit.toLocaleString())
+    return copy.usage.tokens(w.used.toLocaleString(), w.limit.toLocaleString());
   }
+
   if (w.unit === 'requests' && w.used !== undefined && w.limit !== undefined) {
-    return copy.usage.requests(w.used.toLocaleString(), w.limit.toLocaleString())
+    return copy.usage.requests(w.used.toLocaleString(), w.limit.toLocaleString());
   }
-  if (w.status && w.status !== 'ok') return w.status.replace(/_/g, ' ')
-  return null
+
+  if (w.status && w.status !== 'ok') {
+    return w.status.replace(/_/g, ' ');
+  }
+
+  return null;
 }
 
 export function windowSeverity(pct: number): 'danger' | 'warning' | 'normal' {
-  if (pct > 90) return 'danger'
-  if (pct > 80) return 'warning'
-  return 'normal'
+  if (pct > 90) {
+    return 'danger';
+  }
+
+  if (pct > 80) {
+    return 'warning';
+  }
+
+  return 'normal';
 }
 
 export function barTone(pct: number): string {
-  const s = windowSeverity(pct)
-  return s === 'danger' ? 'bg-danger' : s === 'warning' ? 'bg-warning' : 'bg-muted-foreground/70'
+  const s = windowSeverity(pct);
+
+  return s === 'danger' ? 'bg-danger' : s === 'warning' ? 'bg-warning' : 'bg-muted-foreground/70';
 }
 
 export function textTone(pct: number): string {
-  const s = windowSeverity(pct)
-  return s === 'danger' ? 'text-danger' : s === 'warning' ? 'text-warning' : 'text-muted-foreground'
+  const s = windowSeverity(pct);
+
+  return s === 'danger' ? 'text-danger' : s === 'warning' ? 'text-warning' : 'text-muted-foreground';
 }
 
 /** Highest-usage window for a provider, used as the summary indicator in compact UI. */
 export function peakWindow(usage: ProviderUsage | undefined): UsageWindow | undefined {
-  if (!usage?.windows.length) return undefined
-  return usage.windows.reduce((a, b) => (b.usedPercent > a.usedPercent ? b : a))
+  if (!usage?.windows.length) {
+    return undefined;
+  }
+
+  return usage.windows.reduce((a, b) => (b.usedPercent > a.usedPercent ? b : a));
 }
 
 export function UsageWindowRows({
@@ -65,12 +103,13 @@ export function UsageWindowRows({
   onRefresh,
   compact = false
 }: {
-  usage: ProviderUsage | undefined
-  loading: boolean
-  onRefresh: () => void
-  compact?: boolean
+  usage: ProviderUsage | undefined;
+  loading: boolean;
+  onRefresh: () => void;
+  compact?: boolean;
 }) {
-  const windows = usage?.windows ?? []
+  const windows = usage?.windows ?? [];
+
   return (
     <div class={cn('grid', compact ? 'gap-2.5' : 'gap-2')}>
       <div class="flex items-center justify-between gap-2">
@@ -90,32 +129,23 @@ export function UsageWindowRows({
         </div>
       </div>
 
-      {usage?.error && (
-        <p class="text-xs text-danger/90">{usage.error}</p>
-      )}
+      {usage?.error && <p class="text-xs text-danger/90">{usage.error}</p>}
 
       {!usage?.error && windows.length === 0 && (
-        <p class="text-xs text-muted-foreground">
-          {loading
-            ? copy.usage.checking
-            : usage?.source === 'headers'
-              ? copy.usage.sendFirst
-              : copy.usage.none}
-        </p>
+        <p class="text-xs text-muted-foreground">{loading ? copy.usage.checking : usage?.source === 'headers' ? copy.usage.sendFirst : copy.usage.none}</p>
       )}
 
       {windows.map((w) => {
-        const pct = Math.min(100, Math.max(0, Math.round(w.usedPercent)))
-        const detail = formatWindowDetail(w)
-        const reset = formatResetIn(w.resetsAt)
-        const showBar = w.limit !== undefined || w.unit === 'percent' || w.usedPercent > 0
+        const pct = Math.min(100, Math.max(0, Math.round(w.usedPercent)));
+        const detail = formatWindowDetail(w);
+        const reset = formatResetIn(w.resetsAt);
+        const showBar = w.limit !== undefined || w.unit === 'percent' || w.usedPercent > 0;
+
         return (
           <div key={w.id} class="grid gap-1">
             <div class="flex items-baseline justify-between gap-2 text-xs">
               <span class="font-medium text-foreground">{w.label}</span>
-              <span class={cn('tabular-nums', textTone(pct))}>
-                {showBar ? `${pct}%` : detail ?? '—'}
-              </span>
+              <span class={cn('tabular-nums', textTone(pct))}>{showBar ? `${pct}%` : (detail ?? '—')}</span>
             </div>
             {showBar && (
               <div class="h-1.5 overflow-hidden rounded-full bg-muted">
@@ -127,13 +157,13 @@ export function UsageWindowRows({
             )}
             {(detail || reset) && (
               <div class="flex items-center justify-between gap-2 text-[11px] tabular-nums text-muted-foreground">
-                <span>{showBar ? detail ?? '' : ''}</span>
+                <span>{showBar ? (detail ?? '') : ''}</span>
                 {reset && <span class="ml-auto">{reset}</span>}
               </div>
             )}
           </div>
-        )
+        );
       })}
     </div>
-  )
+  );
 }

@@ -1,63 +1,98 @@
-import { randomUUID } from 'node:crypto'
-import type { DatabaseSync } from 'node:sqlite'
-import { and, asc, eq, inArray } from 'drizzle-orm'
-import { orm } from '../migrations'
-import { chatHats, hats, huddleMembers, huddles, huddleTeams } from '../schema'
-import { PRESET_HATS, type Hat } from '../../shared/huddle/hats'
-import type { HatInput, HuddleTeam } from '../../shared/ipc'
-import { copy } from '../../themes/active'
+import { randomUUID } from 'node:crypto';
+import type { DatabaseSync } from 'node:sqlite';
+import { and, asc, eq, inArray } from 'drizzle-orm';
+import { orm } from '../migrations';
+import { chatHats, hats, huddleMembers, huddles, huddleTeams } from '../schema';
+import { PRESET_HATS, type Hat } from '../../shared/huddle/hats';
+import type { HatInput, HuddleTeam } from '../../shared/ipc';
+import { copy } from '../../themes/active';
 
 const fail = (msg: string): never => {
-  throw new Error(msg)
-}
+  throw new Error(msg);
+};
 
 /** The user's own experts. Presets are never stored here: a custom id is always new, so it cannot take a preset's place. */
 export class HatStore {
-  private orm: ReturnType<typeof orm>
+  private orm: ReturnType<typeof orm>;
 
   constructor(db: DatabaseSync) {
-    this.orm = orm(db)
+    this.orm = orm(db);
   }
 
   list(): Hat[] {
-    return this.orm.select().from(hats).orderBy(asc(hats.createdAt)).all().map(toHat)
+    return this.orm.select().from(hats).orderBy(asc(hats.createdAt)).all().map(toHat);
   }
 
   get(id: string): Hat | undefined {
-    const row = this.orm.select().from(hats).where(eq(hats.id, id)).get()
-    return row ? toHat(row) : undefined
+    const row = this.orm.select().from(hats).where(eq(hats.id, id)).get();
+
+    return row ? toHat(row) : undefined;
   }
 
   /** Makes a new expert, or changes one the user made. Presets cannot be changed. */
   save(input: HatInput): Hat {
-    const row = cleanHat(input)
-    if (input.id && PRESET_HATS.some((h) => h.id === input.id)) fail(copy.system.experts.presetReadOnly)
-    const withModel = { ...row, model: input.model || null }
-    if (input.id && this.get(input.id)) {
-      this.orm.update(hats).set(withModel).where(eq(hats.id, input.id)).run()
-      return this.get(input.id)!
+    const row = cleanHat(input);
+    if (input.id && PRESET_HATS.some((h) => h.id === input.id)) {
+      fail(copy.system.experts.presetReadOnly);
     }
-    const id = `custom-${randomUUID().slice(0, 8)}`
-    this.orm.insert(hats).values({ id, ...withModel, createdAt: Date.now() }).run()
-    return this.get(id)!
+
+    const withModel = { ...row, model: input.model || null };
+    if (input.id && this.get(input.id)) {
+      this.orm.update(hats).set(withModel).where(eq(hats.id, input.id)).run();
+
+      return this.get(input.id)!;
+    }
+
+    const id = `custom-${randomUUID().slice(0, 8)}`;
+    this.orm
+      .insert(hats)
+      .values({ id, ...withModel, createdAt: Date.now() })
+      .run();
+
+    return this.get(id)!;
   }
 
   remove(id: string) {
-    if (PRESET_HATS.some((h) => h.id === id)) fail(copy.system.experts.presetKeep)
-    this.orm.delete(hats).where(eq(hats.id, id)).run()
+    if (PRESET_HATS.some((h) => h.id === id)) {
+      fail(copy.system.experts.presetKeep);
+    }
+
+    this.orm.delete(hats).where(eq(hats.id, id)).run();
   }
 }
 
 /** Checks an expert's fields and returns them as stored. Shared by the user's own experts and the ones a chat hatches. */
 function cleanHat(input: HatInput) {
-  const name = input.name.trim()
-  const prompt = input.prompt.trim()
-  if (!name) fail(copy.system.experts.needName)
-  if (name.length > 40) fail(copy.system.experts.nameLimit)
-  if (!prompt) fail(copy.system.experts.needPrompt)
-  if (!Number.isInteger(input.color) || input.color < 2 || input.color > 8) fail(copy.system.experts.pickColour)
-  const initials = (input.initials?.trim() || name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2)).toUpperCase().slice(0, 3)
-  return { name, initials, color: input.color, short: input.short.trim().slice(0, 80), prompt, avatar: input.avatar ? JSON.stringify(input.avatar) : null }
+  const name = input.name.trim();
+  const prompt = input.prompt.trim();
+  if (!name) {
+    fail(copy.system.experts.needName);
+  }
+
+  if (name.length > 40) {
+    fail(copy.system.experts.nameLimit);
+  }
+
+  if (!prompt) {
+    fail(copy.system.experts.needPrompt);
+  }
+
+  if (!Number.isInteger(input.color) || input.color < 2 || input.color > 8) {
+    fail(copy.system.experts.pickColour);
+  }
+
+  const initials = (
+    input.initials?.trim() ||
+    name
+      .split(/\s+/)
+      .map((w) => w[0])
+      .join('')
+      .slice(0, 2)
+  )
+    .toUpperCase()
+    .slice(0, 3);
+
+  return { name, initials, color: input.color, short: input.short.trim().slice(0, 80), prompt, avatar: input.avatar ? JSON.stringify(input.avatar) : null };
 }
 
 function toHat(row: typeof hats.$inferSelect): Hat {
@@ -70,7 +105,7 @@ function toHat(row: typeof hats.$inferSelect): Hat {
     prompt: row.prompt,
     model: row.model,
     avatar: row.avatar ? (JSON.parse(row.avatar) as { headwear: string; outfit: string }) : undefined
-  }
+  };
 }
 
 /**
@@ -78,47 +113,65 @@ function toHat(row: typeof hats.$inferSelect): Hat {
  * and the user can make one permanent.
  */
 export class ChatHatStore {
-  private orm: ReturnType<typeof orm>
+  private orm: ReturnType<typeof orm>;
 
   constructor(
     db: DatabaseSync,
     private readonly custom: HatStore
   ) {
-    this.orm = orm(db)
+    this.orm = orm(db);
   }
 
   list(threadId: string): Hat[] {
-    return this.orm.select().from(chatHats).where(eq(chatHats.threadId, threadId)).orderBy(asc(chatHats.createdAt)).all().map(toChatHat)
+    return this.orm.select().from(chatHats).where(eq(chatHats.threadId, threadId)).orderBy(asc(chatHats.createdAt)).all().map(toChatHat);
   }
 
   get(threadId: string, id: string): Hat | undefined {
-    const row = this.orm.select().from(chatHats).where(and(eq(chatHats.threadId, threadId), eq(chatHats.id, id))).get()
-    return row ? toChatHat(row) : undefined
+    const row = this.orm
+      .select()
+      .from(chatHats)
+      .where(and(eq(chatHats.threadId, threadId), eq(chatHats.id, id)))
+      .get();
+
+    return row ? toChatHat(row) : undefined;
   }
 
   /** Gives a copy of the chat the same hatched experts, under new ids. Returns old id to new id. */
   copyThread(fromThreadId: string, toThreadId: string): Map<string, string> {
-    const map = new Map<string, string>()
-    const rows = this.orm.select().from(chatHats).where(eq(chatHats.threadId, fromThreadId)).orderBy(asc(chatHats.createdAt)).all()
+    const map = new Map<string, string>();
+    const rows = this.orm.select().from(chatHats).where(eq(chatHats.threadId, fromThreadId)).orderBy(asc(chatHats.createdAt)).all();
     this.orm.transaction((tx) => {
       for (const r of rows) {
-        const id = `hatched-${randomUUID().slice(0, 8)}`
-        tx.insert(chatHats).values({ ...r, id, threadId: toThreadId }).run()
-        map.set(r.id, id)
+        const id = `hatched-${randomUUID().slice(0, 8)}`;
+        tx.insert(chatHats)
+          .values({ ...r, id, threadId: toThreadId })
+          .run();
+        map.set(r.id, id);
       }
-    })
-    return map
+    });
+
+    return map;
   }
 
   /** Hatches an expert for the chat. Names stay unique across presets, the user's experts and the chat's own, so a name finds one expert. */
   create(threadId: string, input: HatInput, limit: number): Hat {
-    const row = cleanHat(input)
-    const taken = [...PRESET_HATS, ...this.custom.list(), ...this.list(threadId)].some((h) => h.name.toLowerCase() === row.name.toLowerCase())
-    if (taken) fail(copy.system.experts.nameTaken(row.name))
-    if (this.list(threadId).length >= limit) fail(`This chat has hatched ${limit} experts, the most it may. Use one of them, or ask the user to raise the limit in Settings.`)
-    const id = `hatched-${randomUUID().slice(0, 8)}`
-    this.orm.insert(chatHats).values({ id, threadId, ...row, createdAt: Date.now() }).run()
-    return this.get(threadId, id)!
+    const row = cleanHat(input);
+    const taken = [...PRESET_HATS, ...this.custom.list(), ...this.list(threadId)].some((h) => h.name.toLowerCase() === row.name.toLowerCase());
+    if (taken) {
+      fail(copy.system.experts.nameTaken(row.name));
+    }
+
+    if (this.list(threadId).length >= limit) {
+      fail(`This chat has hatched ${limit} experts, the most it may. Use one of them, or ask the user to raise the limit in Settings.`);
+    }
+
+    const id = `hatched-${randomUUID().slice(0, 8)}`;
+    this.orm
+      .insert(chatHats)
+      .values({ id, threadId, ...row, createdAt: Date.now() })
+      .run();
+
+    return this.get(threadId, id)!;
   }
 
   /**
@@ -126,65 +179,97 @@ export class ChatHatStore {
    * copy is dropped, so a name stays one expert.
    */
   promote(threadId: string, id: string): Hat {
-    const hatched = this.get(threadId, id)
-    if (!hatched) fail(copy.system.experts.notHatched)
-    const h = hatched!
-    const clash = [...PRESET_HATS, ...this.custom.list()].some((x) => x.name.toLowerCase() === h.name.toLowerCase())
-    if (clash) fail(copy.system.experts.nameClash(h.name))
-    const saved = this.custom.save({ name: h.name, initials: h.initials, color: h.color, short: h.short, prompt: h.prompt, avatar: h.avatar, model: null })
+    const hatched = this.get(threadId, id);
+    if (!hatched) {
+      fail(copy.system.experts.notHatched);
+    }
+
+    const h = hatched!;
+    const clash = [...PRESET_HATS, ...this.custom.list()].some((x) => x.name.toLowerCase() === h.name.toLowerCase());
+    if (clash) {
+      fail(copy.system.experts.nameClash(h.name));
+    }
+
+    const saved = this.custom.save({ name: h.name, initials: h.initials, color: h.color, short: h.short, prompt: h.prompt, avatar: h.avatar, model: null });
     this.orm.transaction((tx) => {
-      const ofChat = tx.select({ id: huddles.id }).from(huddles).where(eq(huddles.threadId, threadId))
-      tx.update(huddleMembers).set({ hatId: saved.id }).where(and(eq(huddleMembers.hatId, id), inArray(huddleMembers.huddleId, ofChat))).run()
-      tx.delete(chatHats).where(eq(chatHats.id, id)).run()
-    })
-    return saved
+      const ofChat = tx.select({ id: huddles.id }).from(huddles).where(eq(huddles.threadId, threadId));
+      tx.update(huddleMembers)
+        .set({ hatId: saved.id })
+        .where(and(eq(huddleMembers.hatId, id), inArray(huddleMembers.huddleId, ofChat)))
+        .run();
+      tx.delete(chatHats).where(eq(chatHats.id, id)).run();
+    });
+
+    return saved;
   }
 }
 
 function toChatHat(row: typeof chatHats.$inferSelect): Hat {
-  return { id: row.id, name: row.name, initials: row.initials, color: row.color, short: row.short, prompt: row.prompt, hatched: true, avatar: row.avatar ? (JSON.parse(row.avatar) as { headwear: string; outfit: string }) : undefined }
+  return {
+    id: row.id,
+    name: row.name,
+    initials: row.initials,
+    color: row.color,
+    short: row.short,
+    prompt: row.prompt,
+    hatched: true,
+    avatar: row.avatar ? (JSON.parse(row.avatar) as { headwear: string; outfit: string }) : undefined
+  };
 }
 
 /** Finds an expert by id: a preset first, then one hatched in the chat (when it is named), then the user's own. */
 export function hatLookup(store: HatStore, chat?: ChatHatStore): (id: string, threadId?: string) => Hat | undefined {
-  return (id, threadId) => PRESET_HATS.find((h) => h.id === id) ?? (threadId ? chat?.get(threadId, id) : undefined) ?? store.get(id)
+  return (id, threadId) => PRESET_HATS.find((h) => h.id === id) ?? (threadId ? chat?.get(threadId, id) : undefined) ?? store.get(id);
 }
 
 /** The saved teams of experts. */
 export class TeamStore {
-  private orm: ReturnType<typeof orm>
+  private orm: ReturnType<typeof orm>;
 
   constructor(db: DatabaseSync) {
-    this.orm = orm(db)
+    this.orm = orm(db);
   }
 
   list(): HuddleTeam[] {
-    return this.orm.select().from(huddleTeams).orderBy(asc(huddleTeams.createdAt)).all().map(toTeam)
+    return this.orm.select().from(huddleTeams).orderBy(asc(huddleTeams.createdAt)).all().map(toTeam);
   }
 
   /** Saves a team by its id, or makes a new one. At least one expert is needed. */
   save(input: { id?: string; name: string; hatIds: string[] }): HuddleTeam {
-    const name = input.name.trim()
-    if (!name) fail(copy.system.experts.teamName)
-    if (!input.hatIds.length) fail(copy.system.experts.teamMembers)
-    const hatIds = JSON.stringify([...new Set(input.hatIds)])
+    const name = input.name.trim();
+    if (!name) {
+      fail(copy.system.experts.teamName);
+    }
+
+    if (!input.hatIds.length) {
+      fail(copy.system.experts.teamMembers);
+    }
+
+    const hatIds = JSON.stringify([...new Set(input.hatIds)]);
     if (input.id) {
-      const found = this.orm.select().from(huddleTeams).where(and(eq(huddleTeams.id, input.id))).get()
+      const found = this.orm
+        .select()
+        .from(huddleTeams)
+        .where(and(eq(huddleTeams.id, input.id)))
+        .get();
       if (found) {
-        this.orm.update(huddleTeams).set({ name, hatIds }).where(eq(huddleTeams.id, input.id)).run()
-        return toTeam({ ...found, name, hatIds })
+        this.orm.update(huddleTeams).set({ name, hatIds }).where(eq(huddleTeams.id, input.id)).run();
+
+        return toTeam({ ...found, name, hatIds });
       }
     }
-    const id = `team-${randomUUID().slice(0, 8)}`
-    this.orm.insert(huddleTeams).values({ id, name, hatIds, createdAt: Date.now() }).run()
-    return toTeam({ id, name, hatIds, createdAt: Date.now() })
+
+    const id = `team-${randomUUID().slice(0, 8)}`;
+    this.orm.insert(huddleTeams).values({ id, name, hatIds, createdAt: Date.now() }).run();
+
+    return toTeam({ id, name, hatIds, createdAt: Date.now() });
   }
 
   remove(id: string) {
-    this.orm.delete(huddleTeams).where(eq(huddleTeams.id, id)).run()
+    this.orm.delete(huddleTeams).where(eq(huddleTeams.id, id)).run();
   }
 }
 
 function toTeam(row: { id: string; name: string; hatIds: string; createdAt: number }): HuddleTeam {
-  return { id: row.id, name: row.name, hatIds: JSON.parse(row.hatIds) as string[] }
+  return { id: row.id, name: row.name, hatIds: JSON.parse(row.hatIds) as string[] };
 }

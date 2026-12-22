@@ -1,14 +1,14 @@
-import type { BaseLanguageModel } from '@langchain/core/language_models/base'
-import { initChatModel } from 'langchain/chat_models/universal'
-import type { Modality, ModelEntry, ProviderMeta, ProviderUsage } from '../../../shared/ipc'
-import { dedupeModels, defaultSupportsModality, fetchJson } from './helpers'
-import type { ModelProvider, ProviderModelEntry, ProviderRequestContext } from './types'
-import { copy } from '../../../themes/active'
+import type { BaseLanguageModel } from '@langchain/core/language_models/base';
+import { initChatModel } from 'langchain/chat_models/universal';
+import type { Modality, ModelEntry, ProviderMeta, ProviderUsage } from '../../../shared/ipc';
+import { dedupeModels, defaultSupportsModality, fetchJson } from './helpers';
+import type { ModelProvider, ProviderModelEntry, ProviderRequestContext } from './types';
+import { copy } from '../../../themes/active';
 
 interface GeminiModel {
-  name?: unknown
-  supportedGenerationMethods?: string[]
-  inputTokenLimit?: unknown
+  name?: unknown;
+  supportedGenerationMethods?: string[];
+  inputTokenLimit?: unknown;
 }
 
 export class GoogleProvider implements ModelProvider {
@@ -19,10 +19,10 @@ export class GoogleProvider implements ModelProvider {
     auth: [{ kind: 'apiKey', hint: 'AIza…' }],
     supportsToolResultImages: true,
     supportsUsageLimits: false
-  }
+  };
 
   async listModels(ctx: ProviderRequestContext): Promise<ProviderModelEntry[]> {
-    const json = await fetchJson('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100', { 'x-goog-api-key': ctx.apiKey! }, ctx.fetch ?? fetch)
+    const json = await fetchJson('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100', { 'x-goog-api-key': ctx.apiKey! }, ctx.fetch ?? fetch);
     const entries: ProviderModelEntry[] = ((json as { models?: GeminiModel[] }).models ?? [])
       .filter((m) => (m.supportedGenerationMethods ?? []).includes('generateContent'))
       .map((m) => ({
@@ -30,30 +30,40 @@ export class GoogleProvider implements ModelProvider {
         modalities: { input: ['text', 'image', 'audio', 'video', 'pdf'], output: ['text'] },
         vision: true,
         ...(typeof m.inputTokenLimit === 'number' && m.inputTokenLimit > 0 ? { contextWindow: Math.round(m.inputTokenLimit) } : {})
-      }))
-    return dedupeModels(entries)
+      }));
+
+    return dedupeModels(entries);
   }
 
   async createChatModel(modelId: string, _variant: string, ctx: ProviderRequestContext): Promise<BaseLanguageModel> {
-    if (!ctx.apiKey) throw new Error(copy.system.providers.noKey(this.meta.id))
+    if (!ctx.apiKey) {
+      throw new Error(copy.system.providers.noKey(this.meta.id));
+    }
+
     return (await initChatModel(modelId, {
       modelProvider: 'google-genai',
       callbacks: ctx.callbacks,
       apiKey: ctx.apiKey
-    })) as unknown as BaseLanguageModel
+    })) as unknown as BaseLanguageModel;
   }
 
   supportsModality(model: ModelEntry | undefined, modelId: string, modality: Modality): boolean {
-    if (modality === 'image') return model?.vision ?? true
-    return defaultSupportsModality(model, modelId, modality, this.meta.id)
+    if (modality === 'image') {
+      return model?.vision ?? true;
+    }
+
+    return defaultSupportsModality(model, modelId, modality, this.meta.id);
   }
 
   getContextWindow(model: ModelEntry | undefined, modelId: string): number {
-    if (model?.contextWindow && model.contextWindow > 0) return model.contextWindow
-    return /gemini/i.test(modelId) ? 1_000_000 : 128_000
+    if (model?.contextWindow && model.contextWindow > 0) {
+      return model.contextWindow;
+    }
+
+    return /gemini/i.test(modelId) ? 1_000_000 : 128_000;
   }
 
   async getUsageLimits(): Promise<ProviderUsage | null> {
-    return null
+    return null;
   }
 }

@@ -1,104 +1,147 @@
-import { FilesystemBackend } from 'deepagents'
-import { resolve } from 'node:path'
-import { inGitDir } from '../../shared/sensitive-paths'
-import { readFileSync, statSync } from 'node:fs'
-import { noteFile, staleMessage } from './file-stamps'
-import { duplicateHint, notFoundHint } from './tools/edit-hints'
+import { FilesystemBackend } from 'deepagents';
+import { resolve } from 'node:path';
+import { inGitDir } from '../../shared/sensitive-paths';
+import { readFileSync, statSync } from 'node:fs';
+import { noteFile, staleMessage } from './file-stamps';
+import { duplicateHint, notFoundHint } from './tools/edit-hints';
 
-export const UNPAGED_READ_THRESHOLD = 300
-export const UNPAGED_READ_LIMIT = 250
-const MAX_COUNT_BYTES = 2 * 1024 * 1024
+export const UNPAGED_READ_THRESHOLD = 300;
+export const UNPAGED_READ_LIMIT = 250;
+const MAX_COUNT_BYTES = 2 * 1024 * 1024;
 
-const GIT_REFUSAL = (p: string) => `'${p}' is inside .git, which the file tools never write. Use the git tools to read history.`
+const GIT_REFUSAL = (p: string) => `'${p}' is inside .git, which the file tools never write. Use the git tools to read history.`;
 
 function countLines(abs: string): number | null {
   try {
-    const s = statSync(abs)
-    if (!s.isFile() || s.size > MAX_COUNT_BYTES) return null
-    const text = readFileSync(abs, 'utf8')
-    if (!text) return 0
-    let lines = 1
-    for (let i = 0; i < text.length; i++) if (text.charCodeAt(i) === 10) lines++
-    return text.endsWith('\n') ? lines - 1 : lines
+    const s = statSync(abs);
+    if (!s.isFile() || s.size > MAX_COUNT_BYTES) {
+      return null;
+    }
+
+    const text = readFileSync(abs, 'utf8');
+    if (!text) {
+      return 0;
+    }
+
+    let lines = 1;
+    for (let i = 0; i < text.length; i++) {
+      if (text.charCodeAt(i) === 10) {
+        lines++;
+      }
+    }
+
+    return text.endsWith('\n') ? lines - 1 : lines;
   } catch {
-    return null
+    return null;
   }
 }
 
-const READ_ONLY = 'This folder is read-only for a background worker. Change files in the main folder only.'
+const READ_ONLY = 'This folder is read-only for a background worker. Change files in the main folder only.';
 
 /**
  * The workspace file backend with one more rule: an edit or an overwrite of a file that changed since the agent last read it
  * is refused. Everything else is the stock backend, which already confines paths to the workspace.
  */
 export class GuardedFilesystemBackend extends FilesystemBackend {
-  private root: string
-  private readOnly: boolean
+  private root: string;
+  private readOnly: boolean;
 
   constructor(opts: { rootDir: string; virtualMode?: boolean; readOnly?: boolean }) {
-    super(opts)
-    this.root = resolve(opts.rootDir)
-    this.readOnly = !!opts.readOnly
+    super(opts);
+    this.root = resolve(opts.rootDir);
+    this.readOnly = !!opts.readOnly;
   }
 
   async delete(filePath: string) {
-    if (this.readOnly) return { error: READ_ONLY }
-    if (inGitDir(filePath)) return { error: GIT_REFUSAL(filePath) }
-    return super.delete(filePath)
+    if (this.readOnly) {
+      return { error: READ_ONLY };
+    }
+
+    if (inGitDir(filePath)) {
+      return { error: GIT_REFUSAL(filePath) };
+    }
+
+    return super.delete(filePath);
   }
 
   private real(path: string) {
-    return resolve(this.root, path.replace(/^\/+/, ''))
+    return resolve(this.root, path.replace(/^\/+/, ''));
   }
 
   async read(filePath: string, offset?: number, limit?: number) {
-    const abs = this.real(filePath)
-    const unpaged = (offset === undefined || offset === 0) && (limit === undefined || limit >= UNPAGED_READ_THRESHOLD)
-    const total = unpaged ? countLines(abs) : null
-    const capped = total !== null && total > UNPAGED_READ_THRESHOLD
-    const out = await super.read(filePath, capped ? 0 : offset, capped ? UNPAGED_READ_LIMIT : limit)
-    noteFile(abs)
+    const abs = this.real(filePath);
+    const unpaged = (offset === undefined || offset === 0) && (limit === undefined || limit >= UNPAGED_READ_THRESHOLD);
+    const total = unpaged ? countLines(abs) : null;
+    const capped = total !== null && total > UNPAGED_READ_THRESHOLD;
+    const out = await super.read(filePath, capped ? 0 : offset, capped ? UNPAGED_READ_LIMIT : limit);
+    noteFile(abs);
     if (capped && typeof out.content === 'string') {
-      const note = `\n\n[File has ${total} lines; showing lines 1-${UNPAGED_READ_LIMIT}. Use symbols("${filePath.replace(/^\/+/, '')}") for an outline, or read_file with offset and limit to read specific sections.]`
-      return { ...out, content: out.content + note }
+      const note = `\n\n[File has ${total} lines; showing lines 1-${UNPAGED_READ_LIMIT}. Use symbols("${filePath.replace(/^\/+/, '')}") for an outline, or read_file with offset and limit to read specific sections.]`;
+
+      return { ...out, content: out.content + note };
     }
-    return out
+
+    return out;
   }
 
   async edit(filePath: string, oldString: string, newString: string, replaceAll?: boolean) {
-    if (this.readOnly) return { error: READ_ONLY }
-    if (inGitDir(filePath)) return { error: GIT_REFUSAL(filePath) }
-    const stale = staleMessage(this.real(filePath), filePath)
-    if (stale) return { error: stale }
-    const out = await super.edit(filePath, oldString, newString, replaceAll)
-    noteFile(this.real(filePath))
+    if (this.readOnly) {
+      return { error: READ_ONLY };
+    }
+
+    if (inGitDir(filePath)) {
+      return { error: GIT_REFUSAL(filePath) };
+    }
+
+    const stale = staleMessage(this.real(filePath), filePath);
+    if (stale) {
+      return { error: stale };
+    }
+
+    const out = await super.edit(filePath, oldString, newString, replaceAll);
+    noteFile(this.real(filePath));
     if (out.error && !/^Error: File /.test(out.error)) {
       if (/not found in file/i.test(out.error)) {
         try {
-          const hint = notFoundHint(readFileSync(this.real(filePath), 'utf8'), oldString)
-          if (hint) return { ...out, error: out.error + hint }
+          const hint = notFoundHint(readFileSync(this.real(filePath), 'utf8'), oldString);
+          if (hint) {
+            return { ...out, error: out.error + hint };
+          }
         } catch {
           // the plain error stands
         }
       } else if (/appears \d+ times|multiple times/i.test(out.error)) {
         try {
-          const hint = duplicateHint(readFileSync(this.real(filePath), 'utf8'), oldString)
-          if (hint) return { ...out, error: out.error + hint }
+          const hint = duplicateHint(readFileSync(this.real(filePath), 'utf8'), oldString);
+          if (hint) {
+            return { ...out, error: out.error + hint };
+          }
         } catch {
           // the plain error stands
         }
       }
     }
-    return out
+
+    return out;
   }
 
   async write(filePath: string, content: string) {
-    if (this.readOnly) return { error: READ_ONLY }
-    if (inGitDir(filePath)) return { error: GIT_REFUSAL(filePath) }
-    const stale = staleMessage(this.real(filePath), filePath)
-    if (stale) return { error: stale }
-    const out = await super.write(filePath, content)
-    noteFile(this.real(filePath))
-    return out
+    if (this.readOnly) {
+      return { error: READ_ONLY };
+    }
+
+    if (inGitDir(filePath)) {
+      return { error: GIT_REFUSAL(filePath) };
+    }
+
+    const stale = staleMessage(this.real(filePath), filePath);
+    if (stale) {
+      return { error: stale };
+    }
+
+    const out = await super.write(filePath, content);
+    noteFile(this.real(filePath));
+
+    return out;
   }
 }

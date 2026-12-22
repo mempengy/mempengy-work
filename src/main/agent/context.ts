@@ -1,11 +1,12 @@
 // How much conversation a model can take, and when to compact. The library's own default (170k tokens, or 85% when
 // the model reports its size) assumes a big window; gateways and local models usually report nothing.
 
-export const DEFAULT_LIMIT = 128_000
-export const OLLAMA_LIMIT = 32_000
+export const DEFAULT_LIMIT = 128_000;
+export const OLLAMA_LIMIT = 32_000;
 /** The system prompt and tool definitions alone take about 7k tokens, so a smaller window leaves no room to work. */
-import { parseModelRef } from '../../shared/model-ref'
-export const MIN_LIMIT = 16_000
+import { parseModelRef } from '../../shared/model-ref';
+
+export const MIN_LIMIT = 16_000;
 
 /** Known windows by model family, conservative where families vary. Matched against the part after "provider:". */
 const FAMILIES: [RegExp, number][] = [
@@ -17,19 +18,27 @@ const FAMILIES: [RegExp, number][] = [
   [/kimi|moonshot/i, 256_000],
   [/grok/i, 256_000],
   [/glm|deepseek|qwen|llama|mistral|mixtral|gemma|minimax/i, 128_000]
-]
+];
 
 /** The model's window in tokens: the user's override, else the family table, else a cautious default. */
 export function contextLimit(model: string, overrides: Record<string, number> = {}): number {
-  if (overrides[model] > 0) return Math.max(overrides[model], MIN_LIMIT)
-  const { provider, id: name } = parseModelRef(model)
-  for (const [re, n] of FAMILIES) if (re.test(name)) return provider === 'ollama' ? Math.min(n, OLLAMA_LIMIT) : n
-  return provider === 'ollama' ? OLLAMA_LIMIT : DEFAULT_LIMIT
+  if (overrides[model] > 0) {
+    return Math.max(overrides[model], MIN_LIMIT);
+  }
+
+  const { provider, id: name } = parseModelRef(model);
+  for (const [re, n] of FAMILIES) {
+    if (re.test(name)) {
+      return provider === 'ollama' ? Math.min(n, OLLAMA_LIMIT) : n;
+    }
+  }
+
+  return provider === 'ollama' ? OLLAMA_LIMIT : DEFAULT_LIMIT;
 }
 
 export interface Trigger {
-  type: 'tokens'
-  value: number
+  type: 'tokens';
+  value: number;
 }
 
 /**
@@ -49,17 +58,22 @@ Use these headings (omit any that are empty):
 Do not invent paths, results, or code. Keep it compact.
 
 Conversation:
-{conversation}`
+{conversation}`;
 
 /**
  * Compact at 75% of the window (a model's profile may say otherwise), keep the most recent ~10%, and trim old tool arguments from 60%.
  * `now` is a compaction the user asked for: whatever the size, keeping only the newest message.
  */
 export function summarizationFor(limit: number, compactAt = 0.75, now = false) {
-  const trigger: Trigger = { type: 'tokens', value: now ? 1 : Math.floor(limit * compactAt) }
+  const trigger: Trigger = { type: 'tokens', value: now ? 1 : Math.floor(limit * compactAt) };
+
   return {
     trigger: [trigger],
     keep: { type: 'tokens' as const, value: now ? 1 : Math.floor(limit * 0.1) },
-    truncateArgsSettings: { trigger: { type: 'tokens' as const, value: Math.floor(limit * 0.6) }, keep: { type: 'messages' as const, value: 20 }, maxLength: 2000 }
-  }
+    truncateArgsSettings: {
+      trigger: { type: 'tokens' as const, value: Math.floor(limit * 0.6) },
+      keep: { type: 'messages' as const, value: 20 },
+      maxLength: 2000
+    }
+  };
 }

@@ -8,31 +8,31 @@
  * The first two read the per-tool table `LIMITS`; the budget and the guard's thresholds read `RUN_LIMITS`, per chat type.
  * A test requires a row for every tool in the policy table, so a new tool cannot ship without a decision here.
  */
-import { manifests } from '../../contrib/shared'
-import { mergeUnique } from './contrib'
-import type { ThreadMode } from './events'
+import { manifests } from '../../contrib/shared';
+import { mergeUnique } from './contrib';
+import type { ThreadMode } from './events';
 
 export interface Limits {
   /** `guard`: the same call with the same result again and again is a loop. `free`: repeating is normal (polling, plans, page actions). */
-  repeat: 'guard' | 'free'
+  repeat: 'guard' | 'free';
   /** A successful call changes the project or a document, so what earlier calls returned may no longer be true: the loop guard starts over. */
-  changes?: true
+  changes?: true;
   /** The result can be had again by calling the tool, so an old one may be dropped from the history sent to the model. */
-  rereadable?: true
+  rereadable?: true;
 }
 
 /** Looks at something and gives it back: guarded, and an old result can be dropped. */
-const reads = (): Limits => ({ repeat: 'guard', rereadable: true })
+const reads = (): Limits => ({ repeat: 'guard', rereadable: true });
 /** Reads something that is meant to be asked again and again (a job's output, a page), so it is never flagged; old results can still be dropped. */
-const polls = (): Limits => ({ repeat: 'free', rereadable: true })
+const polls = (): Limits => ({ repeat: 'free', rereadable: true });
 /** Runs a command: guarded, and an old result can be dropped. */
-const runs = (): Limits => ({ repeat: 'guard', rereadable: true })
+const runs = (): Limits => ({ repeat: 'guard', rereadable: true });
 /** Changes the project or a document. A failing one is still guarded: the same edit that cannot apply five times is a stuck run. */
-const edits = (): Limits => ({ repeat: 'guard', changes: true })
+const edits = (): Limits => ({ repeat: 'guard', changes: true });
 /** Repeating it is normal, and its result is not worth fetching again. */
-const free = (): Limits => ({ repeat: 'free' })
+const free = (): Limits => ({ repeat: 'free' });
 /** Guarded, and its result stays in the history. */
-const once = (): Limits => ({ repeat: 'guard' })
+const once = (): Limits => ({ repeat: 'guard' });
 
 const CORE: Record<string, Limits> = {
   // Reading
@@ -152,20 +152,24 @@ const CORE: Record<string, Limits> = {
   use_tools: once(),
   memory_save: free(),
   memory_forget: free()
-}
+};
 
-export const LIMITS: Record<string, Limits> = mergeUnique('Tool', CORE, ...manifests.map((m) => Object.fromEntries(Object.entries(m.tools ?? {}).map(([name, t]) => [name, t.limits]))))
+export const LIMITS: Record<string, Limits> = mergeUnique(
+  'Tool',
+  CORE,
+  ...manifests.map((m) => Object.fromEntries(Object.entries(m.tools ?? {}).map(([name, t]) => [name, t.limits])))
+);
 
 /** A tool the table does not name (a connector's): guarded, never cleared, never taken to change anything. */
-export const limitsOf = (tool: string): Limits => LIMITS[tool] ?? once()
+export const limitsOf = (tool: string): Limits => LIMITS[tool] ?? once();
 
 export interface RunLimits {
   /** Tokens one run may use before it asks whether to go on. Null: no ceiling. */
-  tokens: number | null
+  tokens: number | null;
   /** The same call with the same result this many times in a row: a note is added to the result. */
-  warnAt: number
+  warnAt: number;
   /** This many times: the next identical call is refused. Null: it is never refused, and the note is added every time from `warnAt` on. */
-  refuseAt: number | null
+  refuseAt: number | null;
 }
 
 /**
@@ -176,4 +180,4 @@ export const RUN_LIMITS: Record<ThreadMode, RunLimits> = {
   /** About forty calls on a full 100k-token window. */
   code: { tokens: 4_000_000, warnAt: 3, refuseAt: 5 },
   work: { tokens: null, warnAt: 3, refuseAt: null }
-}
+};

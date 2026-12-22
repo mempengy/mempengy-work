@@ -9,5 +9,5 @@ export default {
   noMatch: 'Nothing matches your search.',
   connect: 'Connect a provider…',
   useChat: 'Use the chat model',
-  none: 'No models yet. Connect a provider and they\'ll show up here.'
-}
+  none: "No models yet. Connect a provider and they'll show up here."
+};

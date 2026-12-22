@@ -1,25 +1,51 @@
-import { ChevronRight } from 'lucide-preact'
-import type { ComponentChildren } from 'preact'
-import { useEffect, useRef, useState } from 'preact/hooks'
-import { cn } from '@/lib/utils'
-import { FadeText } from '../Markdown'
-import { Caret, Collapse } from '../ui/motion'
-import { useEnter } from './enter'
+import { ChevronRight } from 'lucide-preact';
+import type { ComponentChildren } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { cn } from '@/lib/utils';
+import { FadeText } from '../Markdown';
+import { Caret, Collapse } from '../ui/motion';
+import { useEnter } from './enter';
 
 /** Streaming text, folded away unless the user opens it. The words fade in as they arrive. */
-export function Stream({ text, streaming, label, doneLabel, meta, id, children }: { text: string; streaming: boolean; label: string; doneLabel: string; meta?: string; id: number; children?: ComponentChildren; }) {
-  const [chosen, setChosen] = useState<boolean | null>(null)
-  const open = chosen ?? false
-  const setOpen = (v: boolean) => setChosen(v)
-  const body = useRef<HTMLDivElement>(null)
+export function Stream({
+  text,
+  streaming,
+  label,
+  doneLabel,
+  meta,
+  id,
+  children
+}: {
+  text: string;
+  streaming: boolean;
+  label: string;
+  doneLabel: string;
+  meta?: string;
+  id: number;
+  children?: ComponentChildren;
+}) {
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const open = chosen ?? false;
+  const setOpen = (v: boolean) => setChosen(v);
+  const body = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!streaming || !open) return
-    const t = setInterval(() => body.current && (body.current.scrollTop = body.current.scrollHeight), 120) // follow the newest words as they are revealed
-    return () => clearInterval(t)
-  }, [streaming, open])
+    if (!streaming || !open) {
+      return;
+    }
+
+    const t = setInterval(() => body.current && (body.current.scrollTop = body.current.scrollHeight), 120); // follow the newest words as they are revealed
+
+    return () => clearInterval(t);
+  }, [streaming, open]);
+
   return (
     <div class={useEnter(id)}>
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} class="activity-row group flex w-full min-w-0 items-center gap-2 rounded-md px-1 py-1 text-left text-muted-foreground transition-colors hover:text-foreground">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        class="activity-row group flex w-full min-w-0 items-center gap-2 rounded-md px-1 py-1 text-left text-muted-foreground transition-colors hover:text-foreground"
+      >
         <span class="activity-icon shrink-0 opacity-70">
           <ChevronRight size={14} class={cn('transition-transform duration-200', open && 'rotate-90')} />
         </span>
@@ -34,5 +60,5 @@ export function Stream({ text, streaming, label, doneLabel, meta, id, children }
         {children}
       </Collapse>
     </div>
-  )
+  );
 }

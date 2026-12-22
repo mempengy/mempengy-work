@@ -1,63 +1,95 @@
-import type { AgentEvent, PermissionMode, ThreadMode } from '../events'
-import type { Attachment } from '../attachments'
+import type { AgentEvent, PermissionMode, ThreadMode } from '../events';
+import type { Attachment } from '../attachments';
 
 /** What the settings page sends for an expert. */
-export type HatInput = { id?: string; name: string; initials?: string; color: number; short: string; prompt: string; avatar?: { headwear: string; outfit: string } | null; model?: string | null }
+export type HatInput = {
+  id?: string;
+  name: string;
+  initials?: string;
+  color: number;
+  short: string;
+  prompt: string;
+  avatar?: { headwear: string; outfit: string } | null;
+  model?: string | null;
+};
 
 export interface ThreadRow {
-  id: string
-  title: string
-  workspace: string | null
+  id: string;
+  title: string;
+  workspace: string | null;
   /** The workspace this chat lives in (for chats outside any project). */
-  workspaceId: string | null
+  workspaceId: string | null;
   /** The project this chat belongs to, if any. */
-  projectId: string | null
+  projectId: string | null;
   /** The thread this conversation was forked from, if any. */
-  parentId?: string | null
-  model: string
+  parentId?: string | null;
+  model: string;
   /** What the chat is for; chats made before modes existed are `work`. */
-  mode: ThreadMode
+  mode: ThreadMode;
   /** Plan mode is on: nothing can be changed until the user approves the agent's plan. */
-  plan: boolean
+  plan: boolean;
   /** Huddle mode is on: the agent starts a huddle for the request. */
-  huddle: boolean
+  huddle: boolean;
   /** What the agent may do without asking in this chat; null follows the default in settings. */
-  permission: PermissionMode | null
-  updatedAt: number
+  permission: PermissionMode | null;
+  updatedAt: number;
 }
 
 export interface SideChatSource {
-  type: 'chat' | 'doc' | 'general'
-  label: string
-  quote: string
+  type: 'chat' | 'doc' | 'general';
+  label: string;
+  quote: string;
 }
 
 /** A chat whose messages match a search. The snippet wraps matched words in HIT_START / HIT_END. */
-export interface ContentHit { threadId: string; snippet: string }
+export interface ContentHit {
+  threadId: string;
+  snippet: string;
+}
 
-export interface SideChatInfo { thread: ThreadRow; source: SideChatSource }
+export interface SideChatInfo {
+  thread: ThreadRow;
+  source: SideChatSource;
+}
 
 /** `quiet`: a message the user sent to experts of a huddle. It is in the chat, but no run of this chat follows it. */
-export type ThreadItem = { kind: 'user'; text: string; attachments?: Attachment[]; quiet?: boolean; replyTo?: string; at: number } | { kind: 'event'; event: AgentEvent; at: number }
+export type ThreadItem =
+  { kind: 'user'; text: string; attachments?: Attachment[]; quiet?: boolean; replyTo?: string; at: number } | { kind: 'event'; event: AgentEvent; at: number };
 
-export type WorkerStatus = 'running' | 'done' | 'failed' | 'stopped' | 'interrupted' | 'merged' | 'discarded'
+export type WorkerStatus = 'running' | 'done' | 'failed' | 'stopped' | 'interrupted' | 'merged' | 'discarded';
 
 /** A background worker started from a code chat: its own chat, in its own git worktree and branch. */
 export interface WorkerInfo {
-  threadId: string
-  name: string
-  branch: string
-  status: WorkerStatus
-  summary: string
-  createdAt: number
+  threadId: string;
+  name: string;
+  branch: string;
+  status: WorkerStatus;
+  summary: string;
+  createdAt: number;
   /** The worker has stopped to ask for an approval or an answer, and waits for the user to open its chat. */
-  waiting: boolean
+  waiting: boolean;
 }
 
 /** What rewinding with files would do: each file as it would end up (A comes back, D is deleted, M is overwritten). `recorded` is false for a message sent before file changes were kept. */
-export interface RewindPreview { recorded: boolean; files: { path: string; status: 'A' | 'M' | 'D' }[]; /** Added folders that are gone, so their files stay as they are. */ skipped?: string[] }
+export interface RewindPreview {
+  recorded: boolean;
+  files: { path: string; status: 'A' | 'M' | 'D' }[];
+  /** Added folders that are gone, so their files stay as they are. */ skipped?: string[];
+}
 
 /** A shell command the agent started in the background. Output stays in main; the interface fetches it by offset. */
-export interface JobInfo { id: string; threadId: string; command: string; name: string; status: 'running' | 'exited' | 'killed' | 'failed'; exitCode: number | null; startedAt: number; endedAt: number | null; bytes: number; sandboxed?: boolean; /** A port the job printed that it is listening on (a dev server), once seen. */ port?: number }
+export interface JobInfo {
+  id: string;
+  threadId: string;
+  command: string;
+  name: string;
+  status: 'running' | 'exited' | 'killed' | 'failed';
+  exitCode: number | null;
+  startedAt: number;
+  endedAt: number | null;
+  bytes: number;
+  sandboxed?: boolean;
+  /** A port the job printed that it is listening on (a dev server), once seen. */ port?: number;
+}
 
-export type JobEvent = { type: 'started' | 'changed'; job: JobInfo }
+export type JobEvent = { type: 'started' | 'changed'; job: JobInfo };

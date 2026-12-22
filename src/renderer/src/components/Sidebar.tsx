@@ -19,10 +19,10 @@ import {
   Settings,
   Sun,
   Trash2
-} from 'lucide-preact'
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { THREAD_MODES } from '../../../shared/events'
-import type { ProjectInfo, ThreadRow, WorkspaceInfo } from '../../../shared/ipc'
+} from 'lucide-preact';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { THREAD_MODES } from '../../../shared/events';
+import type { ProjectInfo, ThreadRow, WorkspaceInfo } from '../../../shared/ipc';
 import {
   activeId,
   appPage,
@@ -46,45 +46,70 @@ import {
   threads,
   toggleProjectCollapsed,
   workspaceTree
-} from '@/state'
-import { cn } from '@/lib/utils'
-import { states, forkThread } from '@/agent'
-import { runningJobs } from '@/jobs'
-import { clamp, dragging, effSidebarW, overlayMode, SIDEBAR, sidebarMaxW, sidebarW } from '@/layout'
-import { ResizeHandle } from './ui/resize'
-import { Button } from './ui/button'
-import { Input } from './ui/input'
-import { Tip } from './ui/tooltip'
-import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from './ui/menu'
-import { ProjectDialog, WorkspaceDialog } from './ProjectDialog'
-import { ExportDialog, exportTarget } from './ExportDialog'
-import { Mark, Peek } from '../../../themes/active-visuals'
-import { copy, theme } from '../../../themes/active'
+} from '@/state';
+import { cn } from '@/lib/utils';
+import { states, forkThread } from '@/agent';
+import { runningJobs } from '@/jobs';
+import { clamp, dragging, effSidebarW, overlayMode, SIDEBAR, sidebarMaxW, sidebarW } from '@/layout';
+import { ResizeHandle } from './ui/resize';
+import { Button } from './ui/button';
+import { Input } from './ui/input';
+import { Tip } from './ui/tooltip';
+import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from './ui/menu';
+import { ProjectDialog, WorkspaceDialog } from './ProjectDialog';
+import { ExportDialog, exportTarget } from './ExportDialog';
+import { Mark, Peek } from '../../../themes/active-visuals';
+import { copy, theme } from '../../../themes/active';
 
-function TaskRow({ t, projects, workspaces, wsIds, depth = 0, parentTitle }: { t: ThreadRow; projects: ProjectInfo[]; workspaces: WorkspaceInfo[]; wsIds: Set<string>; depth?: number; parentTitle?: string }) {
-  const active = t.id === activeId.value && appPage.value === 'chat'
-  const st = states.value[t.id]?.status
-  const effWsId = t.workspaceId && wsIds.has(t.workspaceId) ? t.workspaceId : workspaces[0]?.id ?? null
-  const [renaming, setRenaming] = useState(false)
-  const renameRef = useRef<HTMLInputElement>(null)
-  const renameDone = useRef(false)
+function TaskRow({
+  t,
+  projects,
+  workspaces,
+  wsIds,
+  depth = 0,
+  parentTitle
+}: {
+  t: ThreadRow;
+  projects: ProjectInfo[];
+  workspaces: WorkspaceInfo[];
+  wsIds: Set<string>;
+  depth?: number;
+  parentTitle?: string;
+}) {
+  const active = t.id === activeId.value && appPage.value === 'chat';
+  const st = states.value[t.id]?.status;
+  const effWsId = t.workspaceId && wsIds.has(t.workspaceId) ? t.workspaceId : (workspaces[0]?.id ?? null);
+  const [renaming, setRenaming] = useState(false);
+  const renameRef = useRef<HTMLInputElement>(null);
+  const renameDone = useRef(false);
   useEffect(() => {
-    if (!renaming) return
-    renameDone.current = false
-    renameRef.current?.focus()
-    renameRef.current?.select()
-  }, [renaming])
+    if (!renaming) {
+      return;
+    }
+
+    renameDone.current = false;
+    renameRef.current?.focus();
+    renameRef.current?.select();
+  }, [renaming]);
   const commitRename = (value: string) => {
-    if (renameDone.current) return
-    renameDone.current = true
-    setRenaming(false)
-    void renameThread(t.id, value)
-  }
+    if (renameDone.current) {
+      return;
+    }
+
+    renameDone.current = true;
+    setRenaming(false);
+    void renameThread(t.id, value);
+  };
+
   const cancelRename = () => {
-    if (renameDone.current) return
-    renameDone.current = true
-    setRenaming(false)
-  }
+    if (renameDone.current) {
+      return;
+    }
+
+    renameDone.current = true;
+    setRenaming(false);
+  };
+
   if (renaming) {
     return (
       <div class="flex min-h-8 w-full items-center gap-2 rounded-md px-1.5 py-0.5" onClick={(e) => e.stopPropagation()}>
@@ -101,19 +126,21 @@ function TaskRow({ t, projects, workspaces, wsIds, depth = 0, parentTitle }: { t
           aria-label={copy.sidebar.row.titleLabel}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
-              e.preventDefault()
-              commitRename((e.currentTarget as HTMLInputElement).value)
+              e.preventDefault();
+              commitRename((e.currentTarget as HTMLInputElement).value);
             }
+
             if (e.key === 'Escape') {
-              e.preventDefault()
-              cancelRename()
+              e.preventDefault();
+              cancelRename();
             }
           }}
           onBlur={(e) => commitRename((e.currentTarget as HTMLInputElement).value)}
         />
       </div>
-    )
+    );
   }
+
   return (
     <div
       role="button"
@@ -127,7 +154,10 @@ function TaskRow({ t, projects, workspaces, wsIds, depth = 0, parentTitle }: { t
       )}
     >
       {t.parentId && (
-        <span class="grid size-[13px] shrink-0 place-items-center text-muted-foreground/70" title={parentTitle ? copy.sidebar.row.forkedFromTitle(parentTitle) : copy.sidebar.row.forkedTitle}>
+        <span
+          class="grid size-[13px] shrink-0 place-items-center text-muted-foreground/70"
+          title={parentTitle ? copy.sidebar.row.forkedFromTitle(parentTitle) : copy.sidebar.row.forkedTitle}
+        >
           <GitFork size={11} />
         </span>
       )}
@@ -141,21 +171,38 @@ function TaskRow({ t, projects, workspaces, wsIds, depth = 0, parentTitle }: { t
       </span>
       <div class="relative ml-auto h-5 w-10 shrink-0">
         {st === 'running' ? (
-          <span class="absolute inset-0 grid place-items-center opacity-70 transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 group-has-[[data-state=open]]:opacity-0" title={copy.sidebar.row.working} aria-label={copy.sidebar.row.working}>
+          <span
+            class="absolute inset-0 grid place-items-center opacity-70 transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 group-has-[[data-state=open]]:opacity-0"
+            title={copy.sidebar.row.working}
+            aria-label={copy.sidebar.row.working}
+          >
             <Loader2 size={13} class="animate-spin text-primary" />
           </span>
         ) : st === 'approval' ? (
-          <span class="absolute inset-0 grid place-items-center opacity-70 transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 group-has-[[data-state=open]]:opacity-0" title={copy.sidebar.row.waiting} aria-label={copy.sidebar.row.waiting}>
+          <span
+            class="absolute inset-0 grid place-items-center opacity-70 transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 group-has-[[data-state=open]]:opacity-0"
+            title={copy.sidebar.row.waiting}
+            aria-label={copy.sidebar.row.waiting}
+          >
             <span class="size-2 animate-pulse rounded-full bg-warning" />
           </span>
         ) : runningJobs(t.id) > 0 ? (
-          <span class="absolute inset-0 grid place-items-center opacity-70 transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 group-has-[[data-state=open]]:opacity-0" title={copy.sidebar.row.backgroundTask} aria-label={copy.sidebar.row.backgroundTask}>
+          <span
+            class="absolute inset-0 grid place-items-center opacity-70 transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 group-has-[[data-state=open]]:opacity-0"
+            title={copy.sidebar.row.backgroundTask}
+            aria-label={copy.sidebar.row.backgroundTask}
+          >
             <span class="size-2 animate-pulse rounded-full bg-primary/60" />
           </span>
         ) : (
-          <span class="absolute inset-0 flex items-center justify-end text-[11px] opacity-70 transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 group-has-[[data-state=open]]:opacity-0">{ago(t.updatedAt)}</span>
+          <span class="absolute inset-0 flex items-center justify-end text-[11px] opacity-70 transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 group-has-[[data-state=open]]:opacity-0">
+            {ago(t.updatedAt)}
+          </span>
         )}
-        <div class="invisible absolute inset-y-0 right-0 flex items-center gap-0.5 opacity-0 transition-opacity group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100 has-[[data-state=open]]:visible has-[[data-state=open]]:opacity-100" onClick={(e) => e.stopPropagation()}>
+        <div
+          class="invisible absolute inset-y-0 right-0 flex items-center gap-0.5 opacity-0 transition-opacity group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100 has-[[data-state=open]]:visible has-[[data-state=open]]:opacity-100"
+          onClick={(e) => e.stopPropagation()}
+        >
           <Menu>
             <MenuTrigger asChild>
               <Button variant="ghost" size="icon-xs" aria-label={copy.sidebar.row.actions}>
@@ -190,42 +237,59 @@ function TaskRow({ t, projects, workspaces, wsIds, depth = 0, parentTitle }: { t
               )}
               <MenuSeparator />
               <MenuItem onSelect={() => setRenaming(true)}>
-                <Pencil size={12} />{copy.sidebar.row.rename}</MenuItem>
+                <Pencil size={12} />
+                {copy.sidebar.row.rename}
+              </MenuItem>
               <MenuItem onSelect={() => void forkThread(t.id)}>
-                <GitFork size={12} />{copy.sidebar.row.fork}</MenuItem>
+                <GitFork size={12} />
+                {copy.sidebar.row.fork}
+              </MenuItem>
               <MenuItem onSelect={() => (exportTarget.value = t)}>
-                <Download size={12} />{copy.sidebar.row.export}</MenuItem>
+                <Download size={12} />
+                {copy.sidebar.row.export}
+              </MenuItem>
               <MenuItem class="text-danger data-[highlighted]:text-danger" onSelect={() => void removeThread(t.id)}>
-                <Trash2 size={12} />{copy.sidebar.row.delete}</MenuItem>
+                <Trash2 size={12} />
+                {copy.sidebar.row.delete}
+              </MenuItem>
             </MenuContent>
           </Menu>
         </div>
       </div>
     </div>
-  )
+  );
 }
 
-const MAX_VISIBLE_PROJECT_CHATS = 5
-const PROJECT_CHATS_BATCH_SIZE = 10
+const MAX_VISIBLE_PROJECT_CHATS = 5;
+const PROJECT_CHATS_BATCH_SIZE = 10;
 
 function collectSubtreeIds(roots: ThreadRow[], children: Map<string, ThreadRow[]>): Set<string> {
-  const ids = new Set<string>()
-  const stack = [...roots]
+  const ids = new Set<string>();
+  const stack = [...roots];
   while (stack.length > 0) {
-    const cur = stack.pop()!
-    if (ids.has(cur.id)) continue
-    ids.add(cur.id)
-    const kids = children.get(cur.id)
-    if (kids) stack.push(...kids)
+    const cur = stack.pop()!;
+    if (ids.has(cur.id)) {
+      continue;
+    }
+
+    ids.add(cur.id);
+    const kids = children.get(cur.id);
+    if (kids) {
+      stack.push(...kids);
+    }
   }
-  return ids
+
+  return ids;
 }
 
 function findRootIndex(roots: ThreadRow[], children: Map<string, ThreadRow[]>, targetId: string): number {
   for (let i = 0; i < roots.length; i++) {
-    if (collectSubtreeIds([roots[i]], children).has(targetId)) return i
+    if (collectSubtreeIds([roots[i]], children).has(targetId)) {
+      return i;
+    }
   }
-  return -1
+
+  return -1;
 }
 
 /** Render a group of threads with forks nested under their parent (when the parent is in the same list). */
@@ -237,64 +301,70 @@ function TaskTree({
   allThreads,
   limit = MAX_VISIBLE_PROJECT_CHATS
 }: {
-  list: ThreadRow[]
-  projects: ProjectInfo[]
-  workspaces: WorkspaceInfo[]
-  wsIds: Set<string>
-  allThreads: ThreadRow[]
-  limit?: number
+  list: ThreadRow[];
+  projects: ProjectInfo[];
+  workspaces: WorkspaceInfo[];
+  wsIds: Set<string>;
+  allThreads: ThreadRow[];
+  limit?: number;
 }) {
-  const [visibleLimit, setVisibleLimit] = useState(limit)
+  const [visibleLimit, setVisibleLimit] = useState(limit);
   const { byId, children, roots } = useMemo(() => {
-    const inList = new Set(list.map((t) => t.id))
-    const byId = new Map(allThreads.map((t) => [t.id, t]))
-    const children = new Map<string, ThreadRow[]>()
-    const roots: ThreadRow[] = []
+    const inList = new Set(list.map((t) => t.id));
+    const byId = new Map(allThreads.map((t) => [t.id, t]));
+    const children = new Map<string, ThreadRow[]>();
+    const roots: ThreadRow[] = [];
 
     for (const t of list) {
       if (t.parentId && inList.has(t.parentId)) {
-        const arr = children.get(t.parentId) ?? []
-        arr.push(t)
-        children.set(t.parentId, arr)
+        const arr = children.get(t.parentId) ?? [];
+        arr.push(t);
+        children.set(t.parentId, arr);
       } else {
-        roots.push(t)
+        roots.push(t);
       }
     }
-    return { byId, children, roots }
-  }, [list, allThreads])
 
-  const treeRef = useRef({ roots, children })
-  treeRef.current = { roots, children }
-  const curActiveId = activeId.value
+    return { byId, children, roots };
+  }, [list, allThreads]);
+
+  const treeRef = useRef({ roots, children });
+  treeRef.current = { roots, children };
+  const curActiveId = activeId.value;
   useEffect(() => {
-    if (!curActiveId) return
-    const idx = findRootIndex(treeRef.current.roots, treeRef.current.children, curActiveId)
-    if (idx >= 0) setVisibleLimit((v) => (idx >= v ? idx + 1 : v))
-  }, [curActiveId])
+    if (!curActiveId) {
+      return;
+    }
 
-  const visibleRoots = roots.slice(0, visibleLimit)
-  const remainingRoots = roots.slice(visibleLimit)
-  const hasMore = remainingRoots.length > 0
-  const isExpanded = visibleLimit > limit && roots.length > limit
-  const nextBatchCount = hasMore ? collectSubtreeIds(remainingRoots.slice(0, PROJECT_CHATS_BATCH_SIZE), children).size : 0
+    const idx = findRootIndex(treeRef.current.roots, treeRef.current.children, curActiveId);
+    if (idx >= 0) {
+      setVisibleLimit((v) => (idx >= v ? idx + 1 : v));
+    }
+  }, [curActiveId]);
+
+  const visibleRoots = roots.slice(0, visibleLimit);
+  const remainingRoots = roots.slice(visibleLimit);
+  const hasMore = remainingRoots.length > 0;
+  const isExpanded = visibleLimit > limit && roots.length > limit;
+  const nextBatchCount = hasMore ? collectSubtreeIds(remainingRoots.slice(0, PROJECT_CHATS_BATCH_SIZE), children).size : 0;
 
   const renderNode = (t: ThreadRow, depth: number, visited: Set<string>): preact.JSX.Element => {
-    if (visited.has(t.id)) return <></>
-    const nextVisited = new Set(visited)
-    nextVisited.add(t.id)
-    const kids = children.get(t.id) ?? []
-    const parentTitle = t.parentId ? byId.get(t.parentId)?.title : undefined
+    if (visited.has(t.id)) {
+      return <></>;
+    }
+
+    const nextVisited = new Set(visited);
+    nextVisited.add(t.id);
+    const kids = children.get(t.id) ?? [];
+    const parentTitle = t.parentId ? byId.get(t.parentId)?.title : undefined;
+
     return (
       <div key={t.id} class="space-y-0.5">
         <TaskRow t={t} projects={projects} workspaces={workspaces} wsIds={wsIds} depth={depth} parentTitle={parentTitle} />
-        {kids.length > 0 && (
-          <div class="ml-3 space-y-0.5 border-l border-border/70 pl-2.5">
-            {kids.map((k) => renderNode(k, depth + 1, nextVisited))}
-          </div>
-        )}
+        {kids.length > 0 && <div class="ml-3 space-y-0.5 border-l border-border/70 pl-2.5">{kids.map((k) => renderNode(k, depth + 1, nextVisited))}</div>}
       </div>
-    )
-  }
+    );
+  };
 
   return (
     <>
@@ -306,7 +376,9 @@ function TaskTree({
               type="button"
               onClick={() => setVisibleLimit((v) => v + PROJECT_CHATS_BATCH_SIZE)}
               class="flex min-h-7 flex-1 items-center rounded-md px-2.5 py-1 text-left text-xs text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
-            >{copy.sidebar.list.showMore(nextBatchCount)}</button>
+            >
+              {copy.sidebar.list.showMore(nextBatchCount)}
+            </button>
           )}
           {isExpanded && (
             <button
@@ -316,45 +388,48 @@ function TaskTree({
                 'flex min-h-7 items-center rounded-md px-2.5 py-1 text-left text-xs text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground',
                 !hasMore && 'flex-1'
               )}
-            >{copy.sidebar.list.showLess}</button>
+            >
+              {copy.sidebar.list.showLess}
+            </button>
           )}
         </div>
       )}
     </>
-  )
+  );
 }
 
 export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggleTheme: () => void; open: boolean }) {
-  const [wsDialog, setWsDialog] = useState<{ open: boolean; ws: WorkspaceInfo | null }>({ open: false, ws: null })
-  const [projDialog, setProjDialog] = useState<{ open: boolean; proj: ProjectInfo | null }>({ open: false, proj: null })
+  const [wsDialog, setWsDialog] = useState<{ open: boolean; ws: WorkspaceInfo | null }>({ open: false, ws: null });
+  const [projDialog, setProjDialog] = useState<{ open: boolean; proj: ProjectInfo | null }>({ open: false, proj: null });
 
-  const tree = workspaceTree.value
-  const workspaces = tree.workspaces
-  const activeWsId = activeWorkspaceId.value
-  const allThreads = threads.value
+  const tree = workspaceTree.value;
+  const workspaces = tree.workspaces;
+  const activeWsId = activeWorkspaceId.value;
+  const allThreads = threads.value;
   const { activeWs, wsProjects, wsIds, threadsByProject, standaloneTasks } = useMemo(() => {
-    const activeWs = workspaces.find((w) => w.id === activeWsId) ?? workspaces[0] ?? null
-    const wsProjects = activeWs ? tree.projects.filter((p) => p.workspaceId === activeWs.id) : []
-    const allProjectIds = new Set(tree.projects.map((p) => p.id))
-    const wsIds = new Set(workspaces.map((w) => w.id))
+    const activeWs = workspaces.find((w) => w.id === activeWsId) ?? workspaces[0] ?? null;
+    const wsProjects = activeWs ? tree.projects.filter((p) => p.workspaceId === activeWs.id) : [];
+    const allProjectIds = new Set(tree.projects.map((p) => p.id));
+    const wsIds = new Set(workspaces.map((w) => w.id));
     /** Chats with no (or a dangling) workspace fall back to the first one. */
-    const effWsId = (t: ThreadRow) => (t.workspaceId && wsIds.has(t.workspaceId) ? t.workspaceId : workspaces[0]?.id ?? null)
-    const byProject = new Map<string, ThreadRow[]>()
-    const standalone: ThreadRow[] = []
+    const effWsId = (t: ThreadRow) => (t.workspaceId && wsIds.has(t.workspaceId) ? t.workspaceId : (workspaces[0]?.id ?? null));
+    const byProject = new Map<string, ThreadRow[]>();
+    const standalone: ThreadRow[] = [];
     for (const t of allThreads) {
       if (t.projectId && allProjectIds.has(t.projectId)) {
-        const arr = byProject.get(t.projectId) ?? []
-        arr.push(t)
-        byProject.set(t.projectId, arr)
+        const arr = byProject.get(t.projectId) ?? [];
+        arr.push(t);
+        byProject.set(t.projectId, arr);
       } else if (!activeWs || effWsId(t) === activeWs.id) {
-        standalone.push(t)
+        standalone.push(t);
       }
     }
-    return { activeWs, wsProjects, wsIds, threadsByProject: byProject, standaloneTasks: standalone }
-  }, [tree, activeWsId, allThreads])
-  const [peeking, setPeeking] = useState(false)
-  const noneKey = `__none__:${activeWs?.id ?? 'default'}`
-  const collapsed = collapsedProjects.value
+
+    return { activeWs, wsProjects, wsIds, threadsByProject: byProject, standaloneTasks: standalone };
+  }, [tree, activeWsId, allThreads]);
+  const [peeking, setPeeking] = useState(false);
+  const noneKey = `__none__:${activeWs?.id ?? 'default'}`;
+  const collapsed = collapsedProjects.value;
 
   return (
     <div
@@ -368,11 +443,7 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
       style={{ width: open ? effSidebarW() : 0, opacity: open ? 1 : 0, borderRightWidth: open ? 1 : 0 }}
     >
       {open && (
-        <ResizeHandle
-          edge="right"
-          onDrag={(x) => (sidebarW.value = clamp(x, SIDEBAR.min, sidebarMaxW()))}
-          onReset={() => (sidebarW.value = SIDEBAR.def)}
-        />
+        <ResizeHandle edge="right" onDrag={(x) => (sidebarW.value = clamp(x, SIDEBAR.min, sidebarMaxW()))} onReset={() => (sidebarW.value = SIDEBAR.def)} />
       )}
       <div class="h-full overflow-hidden">
         <aside class="flex h-full min-w-0 flex-col" style={{ width: effSidebarW() }}>
@@ -387,8 +458,9 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
                 )}
               />
               {THREAD_MODES.map((m) => {
-                const Icon = m.id === 'code' ? Code : Briefcase
-                const on = appMode.value === m.id
+                const Icon = m.id === 'code' ? Code : Briefcase;
+                const on = appMode.value === m.id;
+
                 return (
                   <button
                     key={m.id}
@@ -396,16 +468,21 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
                     role="tab"
                     aria-selected={on}
                     title={m.hint}
-                    class={cn('relative z-10 flex h-7 items-center justify-center gap-1.5 rounded-md text-[13px] transition-colors', on ? 'font-medium text-foreground' : 'text-muted-foreground hover:text-foreground')}
+                    class={cn(
+                      'relative z-10 flex h-7 items-center justify-center gap-1.5 rounded-md text-[13px] transition-colors',
+                      on ? 'font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'
+                    )}
                     onClick={() => void setAppMode(m.id)}
                   >
                     <Icon size={13} /> {m.label}
                   </button>
-                )
+                );
               })}
             </div>
             <Button class="w-full justify-start" variant="outline" onClick={() => void newThread()}>
-              <Plus size={14} />{copy.sidebar.nav.newChat}<kbd class="ml-auto rounded-sm border px-1 font-mono text-[11px] font-normal text-muted-foreground">{copy.sidebar.nav.newChatKeys}</kbd>
+              <Plus size={14} />
+              {copy.sidebar.nav.newChat}
+              <kbd class="ml-auto rounded-sm border px-1 font-mono text-[11px] font-normal text-muted-foreground">{copy.sidebar.nav.newChatKeys}</kbd>
             </Button>
             <div class="space-y-1">
               <button
@@ -418,7 +495,10 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
                 <kbd class="ml-auto rounded-sm border px-1 font-mono text-[11px]">{copy.sidebar.nav.searchKeys}</kbd>
               </button>
               <button
-                class={cn('flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-[13px] transition-colors', appPage.value === 'plugins' ? 'bg-accent font-medium text-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground')}
+                class={cn(
+                  'flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-[13px] transition-colors',
+                  appPage.value === 'plugins' ? 'bg-accent font-medium text-foreground' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground'
+                )}
                 aria-current={appPage.value === 'plugins' ? 'page' : undefined}
                 onClick={() => openPlugins()}
               >
@@ -449,10 +529,14 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
               ))}
               <MenuSeparator />
               <MenuItem onSelect={() => setWsDialog({ open: true, ws: null })}>
-                <Plus size={13} class="text-muted-foreground" />{copy.sidebar.workspaces.create}</MenuItem>
+                <Plus size={13} class="text-muted-foreground" />
+                {copy.sidebar.workspaces.create}
+              </MenuItem>
               {activeWs && (
                 <MenuItem onSelect={() => setWsDialog({ open: true, ws: activeWs })}>
-                  <Pencil size={13} class="text-muted-foreground" />{copy.sidebar.workspaces.rename}</MenuItem>
+                  <Pencil size={13} class="text-muted-foreground" />
+                  {copy.sidebar.workspaces.rename}
+                </MenuItem>
               )}
               {activeWs && (
                 <MenuItem
@@ -460,7 +544,9 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
                   class="text-danger data-[highlighted]:text-danger"
                   onSelect={() => void deleteWorkspace(activeWs.id)}
                 >
-                  <Trash2 size={13} />{copy.sidebar.workspaces.delete}</MenuItem>
+                  <Trash2 size={13} />
+                  {copy.sidebar.workspaces.delete}
+                </MenuItem>
               )}
             </MenuContent>
           </Menu>
@@ -469,8 +555,11 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
             <span class="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{copy.sidebar.projects.title}</span>
             {activeWs && (
               <Tip label={copy.sidebar.projects.create}>
-                <Button variant="ghost" size="icon" class="-mr-1"
-                  
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  class="-mr-1"
+
                   aria-label={copy.sidebar.projects.create}
                   onClick={() => setProjDialog({ open: true, proj: null })}
                 >
@@ -482,29 +571,23 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
 
           <nav class="scroll-y mt-1 flex-1 space-y-2 px-2 pb-2">
             {wsProjects.map((p) => {
-              const pThreads = threadsByProject.get(p.id) ?? []
-              const isCollapsed = !!collapsed[p.id]
+              const pThreads = threadsByProject.get(p.id) ?? [];
+              const isCollapsed = !!collapsed[p.id];
+
               return (
                 <div key={p.id}>
                   <div class="group flex min-h-7 items-center gap-1 rounded-md px-1.5 py-1 text-muted-foreground hover:bg-accent/50 hover:text-foreground">
-                    <button
-                      class="flex min-h-6 min-w-0 flex-1 items-center gap-1.5 text-left"
-                      onClick={() => toggleProjectCollapsed(p.id)}
-                    >
-                      <ChevronRight
-                        size={12}
-                        class={cn('shrink-0 transition-transform', !isCollapsed && 'rotate-90')}
-                      />
-                      <Folder
-                        size={13}
-                        class={cn('shrink-0', p.folderPath ? 'text-primary' : 'text-muted-foreground')}
-                      />
+                    <button class="flex min-h-6 min-w-0 flex-1 items-center gap-1.5 text-left" onClick={() => toggleProjectCollapsed(p.id)}>
+                      <ChevronRight size={12} class={cn('shrink-0 transition-transform', !isCollapsed && 'rotate-90')} />
+                      <Folder size={13} class={cn('shrink-0', p.folderPath ? 'text-primary' : 'text-muted-foreground')} />
                       <span class="flex-1 truncate text-[13px] font-medium">{p.name}</span>
                     </button>
                     <div class="hidden items-center gap-0.5 group-hover:flex group-focus-within:flex has-[[data-state=open]]:flex">
                       <Tip label={copy.sidebar.projects.newChat}>
-                        <Button variant="ghost" size="icon-xs"
-                          
+                        <Button
+                          variant="ghost"
+                          size="icon-xs"
+
                           aria-label={copy.sidebar.projects.newChatIn(p.name)}
                           onClick={() => void newThread(p.id)}
                         >
@@ -513,8 +596,10 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
                       </Tip>
                       <Menu>
                         <MenuTrigger asChild>
-                          <Button variant="ghost" size="icon-xs"
-                            
+                          <Button
+                            variant="ghost"
+                            size="icon-xs"
+
                             aria-label={copy.sidebar.projects.options(p.name)}
                           >
                             <MoreHorizontal size={12} />
@@ -522,15 +607,18 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
                         </MenuTrigger>
                         <MenuContent class="w-44">
                           <MenuItem onSelect={() => void newThread(p.id)}>
-                            <Plus size={12} />{copy.sidebar.projects.menuNewChat}</MenuItem>
+                            <Plus size={12} />
+                            {copy.sidebar.projects.menuNewChat}
+                          </MenuItem>
                           <MenuItem onSelect={() => setProjDialog({ open: true, proj: p })}>
-                            <Settings size={12} />{copy.sidebar.projects.settings}</MenuItem>
+                            <Settings size={12} />
+                            {copy.sidebar.projects.settings}
+                          </MenuItem>
                           <MenuSeparator />
-                          <MenuItem
-                            class="text-danger data-[highlighted]:text-danger"
-                            onSelect={() => void deleteProject(p.id)}
-                          >
-                            <Trash2 size={12} />{copy.sidebar.projects.delete}</MenuItem>
+                          <MenuItem class="text-danger data-[highlighted]:text-danger" onSelect={() => void deleteProject(p.id)}>
+                            <Trash2 size={12} />
+                            {copy.sidebar.projects.delete}
+                          </MenuItem>
                         </MenuContent>
                       </Menu>
                     </div>
@@ -538,30 +626,25 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
                   {!isCollapsed && (
                     <div class="mt-0.5 space-y-0.5 pl-1">
                       <TaskTree list={pThreads} projects={wsProjects} workspaces={workspaces} wsIds={wsIds} allThreads={allThreads} />
-                      {!pThreads.length && (
-                        <div class="px-2 py-1 text-xs text-muted-foreground/70">{copy.sidebar.projects.empty}</div>
-                      )}
+                      {!pThreads.length && <div class="px-2 py-1 text-xs text-muted-foreground/70">{copy.sidebar.projects.empty}</div>}
                     </div>
                   )}
                 </div>
-              )
+              );
             })}
 
             {(standaloneTasks.length > 0 || wsProjects.length === 0) && (
               <div>
                 <div class="group flex min-h-7 items-center gap-1 rounded-md px-1.5 py-1 text-muted-foreground hover:bg-accent/50 hover:text-foreground">
-                  <button
-                    class="flex min-h-6 min-w-0 flex-1 items-center gap-1.5 text-left"
-                    onClick={() => toggleProjectCollapsed(noneKey)}
-                  >
-                    <ChevronRight
-                      size={12}
-                      class={cn('shrink-0 transition-transform', !collapsed[noneKey] && 'rotate-90')}
-                    />
+                  <button class="flex min-h-6 min-w-0 flex-1 items-center gap-1.5 text-left" onClick={() => toggleProjectCollapsed(noneKey)}>
+                    <ChevronRight size={12} class={cn('shrink-0 transition-transform', !collapsed[noneKey] && 'rotate-90')} />
                     <span class="flex-1 truncate text-[12px] font-medium">{copy.sidebar.list.noProject}</span>
                   </button>
-                  <Button variant="ghost" size="icon-xs" class="hidden group-hover:grid"
-                    
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    class="hidden group-hover:grid"
+
                     aria-label={copy.sidebar.list.newStandalone}
                     onClick={() => void newThread(null)}
                   >
@@ -571,9 +654,7 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
                 {!collapsed[noneKey] && (
                   <div class="mt-0.5 space-y-0.5 pl-1">
                     <TaskTree list={standaloneTasks} projects={wsProjects} workspaces={workspaces} wsIds={wsIds} allThreads={allThreads} />
-                    {!standaloneTasks.length && (
-                      <div class="px-2 py-1 text-xs text-muted-foreground/70">{copy.sidebar.list.empty}</div>
-                    )}
+                    {!standaloneTasks.length && <div class="px-2 py-1 text-xs text-muted-foreground/70">{copy.sidebar.list.empty}</div>}
                   </div>
                 )}
               </div>
@@ -603,11 +684,7 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
       </div>
 
       <ExportDialog />
-      <WorkspaceDialog
-        open={wsDialog.open}
-        onOpenChange={(o) => setWsDialog((d) => ({ ...d, open: o }))}
-        workspace={wsDialog.ws}
-      />
+      <WorkspaceDialog open={wsDialog.open} onOpenChange={(o) => setWsDialog((d) => ({ ...d, open: o }))} workspace={wsDialog.ws} />
       {activeWs && (
         <ProjectDialog
           open={projDialog.open}
@@ -617,5 +694,5 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
         />
       )}
     </div>
-  )
+  );
 }

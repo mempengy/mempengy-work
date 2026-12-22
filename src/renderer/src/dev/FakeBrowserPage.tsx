@@ -1,10 +1,10 @@
-import { cn } from '@/lib/utils'
+import { cn } from '@/lib/utils';
 
 const PLANS = [
   ['Starter', '$0'],
   ['Business', '$24'],
   ['Enterprise', 'Custom']
-] as const
+] as const;
 
 /** Stands in for the native browser view when the app runs in a plain web page (no Electron), so the tab can still be designed. */
 export function FakeBrowserPage() {
@@ -30,5 +30,5 @@ export function FakeBrowserPage() {
         </div>
       </div>
     </div>
-  )
+  );
 }

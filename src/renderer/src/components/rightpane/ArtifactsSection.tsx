@@ -1,54 +1,60 @@
-import { MoreHorizontal, Pencil, Trash2 } from 'lucide-preact'
-import { useEffect, useRef, useState } from 'preact/hooks'
-import { api } from '@/api'
-import { docList, markSeen, sortedDocList } from '@/docs'
-import { activeId } from '@/state'
-import { openTab, pruneTabs, type Tab } from '@/tabs'
-import { when } from '@/lib/format'
-import { errorMessage } from '../../../../shared/errors'
-import { Button } from '../ui/button'
-import { Input } from '../ui/input'
-import { Modal } from '../ui/dialog'
-import { Menu, MenuContent, MenuItem, MenuTrigger } from '../ui/menu'
-import { tabMeta } from './tab-labels'
-import { copy } from '../../../../themes/active'
+import { MoreHorizontal, Pencil, Trash2 } from 'lucide-preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { api } from '@/api';
+import { docList, markSeen, sortedDocList } from '@/docs';
+import { activeId } from '@/state';
+import { openTab, pruneTabs, type Tab } from '@/tabs';
+import { when } from '@/lib/format';
+import { errorMessage } from '../../../../shared/errors';
+import { Button } from '../ui/button';
+import { Input } from '../ui/input';
+import { Modal } from '../ui/dialog';
+import { Menu, MenuContent, MenuItem, MenuTrigger } from '../ui/menu';
+import { tabMeta } from './tab-labels';
+import { copy } from '../../../../themes/active';
 
-const head = 'px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground'
+const head = 'px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground';
 
 /** The chat's artifacts (documents, Office files and the rest): open, rename or delete them. The agent sees the same list. */
 export function ArtifactsSection() {
-  const id = activeId.value
-  const [renaming, setRenaming] = useState<number | null>(null)
-  const [confirming, setConfirming] = useState<number | null>(null)
-  const [error, setError] = useState('')
-  const asked = useRef('') // the name in the dialog, kept while it fades out
-  const list = sortedDocList.value
-  if (!id || list.length === 0) return null
+  const id = activeId.value;
+  const [renaming, setRenaming] = useState<number | null>(null);
+  const [confirming, setConfirming] = useState<number | null>(null);
+  const [error, setError] = useState('');
+  const asked = useRef(''); // the name in the dialog, kept while it fades out
+  const list = sortedDocList.value;
+  if (!id || list.length === 0) {
+    return null;
+  }
 
   const rename = async (docId: number, title: string) => {
-    const old = list.find((d) => d.id === docId)
-    setRenaming(null)
-    if (!old || title.trim() === old.title) return
-    try {
-      const next = await api.artifacts.rename(id, docId, title)
-      markSeen(docList.value.map((d) => (d.id === docId ? { ...d, title: next.title } : d)))
-      setError('')
-    } catch (e) {
-      setError(errorMessage(e))
+    const old = list.find((d) => d.id === docId);
+    setRenaming(null);
+    if (!old || title.trim() === old.title) {
+      return;
     }
-  }
+
+    try {
+      const next = await api.artifacts.rename(id, docId, title);
+      markSeen(docList.value.map((d) => (d.id === docId ? { ...d, title: next.title } : d)));
+      setError('');
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  };
+
   const remove = async (docId: number) => {
-    setConfirming(null)
+    setConfirming(null);
     try {
-      await api.artifacts.delete(id, docId)
-      const rest = docList.value.filter((d) => d.id !== docId)
-      markSeen(rest)
-      pruneTabs(id, new Set(rest.map((d) => d.id))) // closes its tab
-      setError('')
+      await api.artifacts.delete(id, docId);
+      const rest = docList.value.filter((d) => d.id !== docId);
+      markSeen(rest);
+      pruneTabs(id, new Set(rest.map((d) => d.id))); // closes its tab
+      setError('');
     } catch (e) {
-      setError(errorMessage(e))
+      setError(errorMessage(e));
     }
-  }
+  };
 
   return (
     <div class="mb-3">
@@ -57,18 +63,33 @@ export function ArtifactsSection() {
       <Modal
         open={confirming !== null}
         onOpenChange={(o) => !o && setConfirming(null)}
-        title={copy.pane.artifacts.deleteNamed(asked.current = list.find((d) => d.id === confirming)?.title ?? asked.current)}
+        title={copy.pane.artifacts.deleteNamed((asked.current = list.find((d) => d.id === confirming)?.title ?? asked.current))}
         description={copy.pane.artifacts.deleteFile}
       >
         <div class="flex justify-end gap-2">
-          <Button variant="ghost" onClick={() => setConfirming(null)}>{copy.common.cancel}</Button>
-          <Button variant="danger" onClick={() => confirming !== null && void remove(confirming)}>{copy.common.deleteAction}</Button>
+          <Button variant="ghost" onClick={() => setConfirming(null)}>
+            {copy.common.cancel}
+          </Button>
+          <Button variant="danger" onClick={() => confirming !== null && void remove(confirming)}>
+            {copy.common.deleteAction}
+          </Button>
         </div>
       </Modal>
       {list.map((d) => {
-        const tab = { kind: d.kind, id: d.id } as Tab
-        const Icon = tabMeta(tab).icon
-        if (renaming === d.id) return <RenameRow key={d.id} title={d.title} icon={<Icon size={14} class="shrink-0 text-muted-foreground" />} onDone={(t) => void rename(d.id, t)} onCancel={() => setRenaming(null)} />
+        const tab = { kind: d.kind, id: d.id } as Tab;
+        const Icon = tabMeta(tab).icon;
+        if (renaming === d.id) {
+          return (
+            <RenameRow
+              key={d.id}
+              title={d.title}
+              icon={<Icon size={14} class="shrink-0 text-muted-foreground" />}
+              onDone={(t) => void rename(d.id, t)}
+              onCancel={() => setRenaming(null)}
+            />
+          );
+        }
+
         return (
           <div key={d.id} class="group flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-accent">
             <button class="flex min-w-0 flex-1 items-center gap-2 text-left" title={copy.common.open} onClick={() => openTab(id, tab)}>
@@ -78,7 +99,12 @@ export function ArtifactsSection() {
             </button>
             <Menu>
               <MenuTrigger asChild>
-                <Button variant="ghost" size="icon" class="size-6 shrink-0 opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100" title={copy.common.more}>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  class="size-6 shrink-0 opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100"
+                  title={copy.common.more}
+                >
                   <MoreHorizontal size={14} />
                 </Button>
               </MenuTrigger>
@@ -94,19 +120,30 @@ export function ArtifactsSection() {
               </MenuContent>
             </Menu>
           </div>
-        )
+        );
       })}
     </div>
-  )
+  );
 }
 
 /** The name as a text box: Enter saves, Escape or clicking away keeps the old name. */
-function RenameRow({ title, icon, onDone, onCancel }: { title: string; icon: preact.ComponentChildren; onDone: (title: string) => void; onCancel: () => void }) {
-  const ref = useRef<HTMLInputElement>(null)
+function RenameRow({
+  title,
+  icon,
+  onDone,
+  onCancel
+}: {
+  title: string;
+  icon: preact.ComponentChildren;
+  onDone: (title: string) => void;
+  onCancel: () => void;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    ref.current?.focus()
-    ref.current?.select()
-  }, [])
+    ref.current?.focus();
+    ref.current?.select();
+  }, []);
+
   return (
     <div class="flex items-center gap-2 px-2 py-1">
       {icon}
@@ -116,11 +153,16 @@ function RenameRow({ title, icon, onDone, onCancel }: { title: string; icon: pre
         defaultValue={title}
         maxLength={120}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') onDone((e.currentTarget as HTMLInputElement).value)
-          if (e.key === 'Escape') onCancel()
+          if (e.key === 'Enter') {
+            onDone((e.currentTarget as HTMLInputElement).value);
+          }
+
+          if (e.key === 'Escape') {
+            onCancel();
+          }
         }}
         onBlur={onCancel}
       />
     </div>
-  )
+  );
 }

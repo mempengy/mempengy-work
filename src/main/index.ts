@@ -1,23 +1,26 @@
-import * as dev from './dev'
-import { registerFrameScheme } from './shown-protocol'
-import { app, ipcMain, type BrowserWindow } from 'electron'
-import { mkdirSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { join } from 'node:path'
-import { APP_ID, appPaths } from './paths'
-import { createWindow, mainWindow } from './window'
-import { theme } from '../themes/active'
-import { icon } from '../themes/active-icon'
+import * as dev from './dev';
+import { registerFrameScheme } from './shown-protocol';
+import { app, ipcMain, type BrowserWindow } from 'electron';
+import { mkdirSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { APP_ID, appPaths } from './paths';
+import { createWindow, mainWindow } from './window';
+import { theme } from '../themes/active';
+import { icon } from '../themes/active-icon';
 
 // PENGY_USER_DATA points a test run at a scratch folder, so it never touches real chats.
-const override = process.env['PENGY_USER_DATA'] || dev.isolatedRoot()
-const root = override || join(app.getPath('appData'), APP_ID)
-const paths = appPaths(root, override || process.platform !== 'darwin' ? join(root, 'cache') : join(homedir(), 'Library', 'Caches', APP_ID))
-for (const dir of [paths.history, paths.config, paths.user, paths.browser, paths.workspaces]) mkdirSync(dir, { recursive: true })
-app.setName(theme.brand.appName)
-app.setPath('userData', paths.browser)
+const override = process.env['PENGY_USER_DATA'] || dev.isolatedRoot();
+const root = override || join(app.getPath('appData'), APP_ID);
+const paths = appPaths(root, override || process.platform !== 'darwin' ? join(root, 'cache') : join(homedir(), 'Library', 'Caches', APP_ID));
+for (const dir of [paths.history, paths.config, paths.user, paths.browser, paths.workspaces]) {
+  mkdirSync(dir, { recursive: true });
+}
 
-registerFrameScheme()
+app.setName(theme.brand.appName);
+app.setPath('userData', paths.browser);
+
+registerFrameScheme();
 
 /**
  * This file stays small so the window can open before the rest of the main process is loaded: the agent, providers, stores
@@ -25,53 +28,67 @@ registerFrameScheme()
  * milliseconds, and the page can neither load nor appear meanwhile. The window's preload holds every request back until `app:ready` answers, so
  * the renderer can start at once and still never meets a missing handler.
  */
-let booted: () => void
-const ready = new Promise<void>((resolve) => (booted = resolve))
-ipcMain.handle('app:ready', () => ready)
+let booted: () => void;
+const ready = new Promise<void>((resolve) => (booted = resolve));
+ipcMain.handle('app:ready', () => ready);
 
 /** The longest the rest of the app waits for the page: a dev server that is down must not keep it from starting. */
-const PAGE_WAIT_MS = 2000
+const PAGE_WAIT_MS = 2000;
 
 /** Settles once the window is on screen with its first paint, or the page failed to load, or it took too long. */
 const windowShown = (win: BrowserWindow | undefined) =>
   new Promise<void>((resolve) => {
-    if (!win) return resolve()
-    const timer = setTimeout(resolve, PAGE_WAIT_MS)
-    const done = () => {
-      clearTimeout(timer)
-      resolve()
+    if (!win) {
+      return resolve();
     }
+
+    const timer = setTimeout(resolve, PAGE_WAIT_MS);
+    const done = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+
     // Not `dom-ready` or `ready-to-show`: macOS puts the window on screen a little after `show()` is called, and an import that
     // starts before then keeps it hidden until the import is done.
-    win.once('show', () => setImmediate(done))
-    win.webContents.once('did-fail-load', done)
-    win.once('closed', done)
-  })
+    win.once('show', () => setImmediate(done));
+    win.webContents.once('did-fail-load', done);
+    win.once('closed', done);
+  });
 
 /** Milliseconds since the process started, for the startup line in the log. */
-const sinceStart = () => Math.round(Date.now() - (process.getCreationTime() ?? Date.now()))
+const sinceStart = () => Math.round(Date.now() - (process.getCreationTime() ?? Date.now()));
 
 app.whenReady().then(async () => {
-  if (process.platform === 'darwin') app.dock?.setIcon(icon)
-  if (await dev.runStandalone(paths)) return
-  createWindow()
-  app.on('activate', () => {
-    if (!mainWindow()) createWindow()
-  })
-  await windowShown(mainWindow())
-  const shown = sinceStart()
-  try {
-    const { boot } = await import('./bootstrap')
-    const loaded = sinceStart()
-    await boot(paths)
-    console.log(`[startup] window ${shown} ms, code loaded ${loaded} ms, ready ${sinceStart()} ms`)
-  } catch (e) {
-    console.error('[startup] The app failed to start:', e)
-  } finally {
-    booted()
+  if (process.platform === 'darwin') {
+    app.dock?.setIcon(icon);
   }
-})
+
+  if (await dev.runStandalone(paths)) {
+    return;
+  }
+
+  createWindow();
+  app.on('activate', () => {
+    if (!mainWindow()) {
+      createWindow();
+    }
+  });
+  await windowShown(mainWindow());
+  const shown = sinceStart();
+  try {
+    const { boot } = await import('./bootstrap');
+    const loaded = sinceStart();
+    await boot(paths);
+    console.log(`[startup] window ${shown} ms, code loaded ${loaded} ms, ready ${sinceStart()} ms`);
+  } catch (e) {
+    console.error('[startup] The app failed to start:', e);
+  } finally {
+    booted();
+  }
+});
 
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit()
-})
+  if (process.platform !== 'darwin') {
+    app.quit();
+  }
+});

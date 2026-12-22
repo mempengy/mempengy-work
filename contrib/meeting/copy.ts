@@ -1,8 +1,8 @@
-import { DAY, minuteOf } from './shared'
+import { DAY, minuteOf } from './shared';
 
-const two = (n: number) => String(n).padStart(2, '0')
-const clock = (time: number) => `${two(Math.floor(minuteOf(time) / 60))}:${two(minuteOf(time) % 60)}`
-const day = (time: number) => (time < 0 ? ' (day before)' : time >= DAY ? ' (next day)' : '')
+const two = (n: number) => String(n).padStart(2, '0');
+const clock = (time: number) => `${two(Math.floor(minuteOf(time) / 60))}:${two(minuteOf(time) % 60)}`;
+const day = (time: number) => (time < 0 ? ' (day before)' : time >= DAY ? ' (next day)' : '');
 
 export const copy = {
   found: ['Compared time zones', 'Comparing time zones'],
@@ -12,4 +12,4 @@ export const copy = {
   slot: (place: string, time: number) => `${place} ${clock(time)}${day(time)}`,
   copy: 'Copy time',
   copied: 'Copied'
-} as const
+} as const;

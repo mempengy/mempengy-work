@@ -1,13 +1,13 @@
-import { NotebookPen } from 'lucide-preact'
-import type { RendererFeature } from '@/contrib-host/types'
-import { copy } from './copy'
-import { ScratchpadActions } from './ScratchpadActions'
-import { ScratchpadSettings } from './ScratchpadSettings'
-import { scratchpad } from './shared'
-import { enabled, loadEnabled } from './state'
+import { NotebookPen } from 'lucide-preact';
+import type { RendererFeature } from '@/contrib-host/types';
+import { copy } from './copy';
+import { ScratchpadActions } from './ScratchpadActions';
+import { ScratchpadSettings } from './ScratchpadSettings';
+import { scratchpad } from './shared';
+import { enabled, loadEnabled } from './state';
 
-const previewNotes = new Map<string, string>()
-let previewEnabled = false
+const previewNotes = new Map<string, string>();
+let previewEnabled = false;
 
 export const scratchpadRenderer: RendererFeature = {
   manifest: scratchpad,
@@ -31,4 +31,4 @@ export const scratchpadRenderer: RendererFeature = {
     read: (threadId: string) => previewNotes.get(threadId) ?? '',
     write: (threadId: string, text: string) => void previewNotes.set(threadId, text)
   }
-}
+};

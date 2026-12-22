@@ -7,9 +7,9 @@
  * Shape: the tool is the resource, its `effect` is the action class, the chat (type, permission mode, plan state) is the principal,
  * and `Context` holds facts computed from the call's arguments (network, sensitive path, read-only command, allowlist match).
  */
-import { manifests } from '../../contrib/shared'
-import { mergeUnique } from './contrib'
-import type { PermissionMode, ThreadMode } from './events'
+import { manifests } from '../../contrib/shared';
+import { mergeUnique } from './contrib';
+import type { PermissionMode, ThreadMode } from './events';
 
 /** What a tool can do to the world. Every tool has exactly one. */
 export type Effect =
@@ -26,38 +26,40 @@ export type Effect =
   | 'repo-change' // git writes, workers, project instructions
   | 'persist' // lasts beyond this chat (memory)
   | 'external' // MCP tools and anything unclassified: the effects are unknown
-  | 'spend' // starts work that costs the user money: always asks, in every mode; plan mode refuses it
+  | 'spend'; // starts work that costs the user money: always asks, in every mode; plan mode refuses it
 
-export type Decision = 'allow' | 'ask' | 'deny'
+export type Decision = 'allow' | 'ask' | 'deny';
 
-const BOTH: ThreadMode[] = ['work', 'code']
-const CODE: ThreadMode[] = ['code']
-const WORK: ThreadMode[] = ['work']
+const BOTH: ThreadMode[] = ['work', 'code'];
+const CODE: ThreadMode[] = ['code'];
+const WORK: ThreadMode[] = ['work'];
 
 /** Groups of tools that are handled alike beyond what they may do, so no list of names is kept elsewhere. */
 export type Category =
   | 'edit' // changes the text of one file, named by `pathArg`
   | 'command' // runs the shell command in its `command` argument
-  | 'artifact' // works on the chat's artifacts
+  | 'artifact'; // works on the chat's artifacts
 
 interface Entry {
-  effect: Effect
-  category?: Category
+  effect: Effect;
+  category?: Category;
   /** The argument that names the file an `edit` changes. */
-  pathArg?: string
+  pathArg?: string;
   /** Chat types that get the tool. */
-  chats: ThreadMode[]
+  chats: ThreadMode[];
   /** Sub-agents that only read (explorer, reviewer) may use it. */
-  subagentRead?: true
+  subagentRead?: true;
 }
 
-const t = (effect: Effect, chats: ThreadMode[] = BOTH, subagentRead?: true): Entry => ({ effect, chats, ...(subagentRead ? { subagentRead } : {}) })
-const artifact = (): Entry => ({ ...t('internal'), category: 'artifact' })
-const command = (): Entry => ({ ...t('shell'), category: 'command' })
-const edit = (pathArg: string, chats?: ThreadMode[]): Entry => ({ ...t('workspace-write', chats), category: 'edit', pathArg })
+const t = (effect: Effect, chats: ThreadMode[] = BOTH, subagentRead?: true): Entry => ({ effect, chats, ...(subagentRead ? { subagentRead } : {}) });
+const artifact = (): Entry => ({ ...t('internal'), category: 'artifact' });
+const command = (): Entry => ({ ...t('shell'), category: 'command' });
+const edit = (pathArg: string, chats?: ThreadMode[]): Entry => ({ ...t('workspace-write', chats), category: 'edit', pathArg });
 
 /** The entries of the tools `contrib/` features add, one table per feature. */
-const contributed: Record<string, Entry>[] = manifests.map((m) => Object.fromEntries(Object.entries(m.tools ?? {}).map(([name, { effect, chats, subagentRead }]) => [name, t(effect, chats, subagentRead)])))
+const contributed: Record<string, Entry>[] = manifests.map((m) =>
+  Object.fromEntries(Object.entries(m.tools ?? {}).map(([name, { effect, chats, subagentRead }]) => [name, t(effect, chats, subagentRead)]))
+);
 
 /** Every tool the app registers, from the framework's file tools to the browser's. */
 const CORE: Record<string, Entry> = {
@@ -186,31 +188,31 @@ const CORE: Record<string, Entry> = {
   // Kept across chats
   memory_save: t('persist'),
   memory_forget: t('internal') // forgetting never asked; kept as it was
-}
+};
 
-export const TOOLS: Record<string, Entry> = mergeUnique('Tool', CORE, ...contributed)
+export const TOOLS: Record<string, Entry> = mergeUnique('Tool', CORE, ...contributed);
 
 /** Facts about one call, computed from its arguments and the chat's settings before deciding. */
 export interface Context {
-  mode: PermissionMode
-  planning: boolean
-  sandboxOn: boolean
+  mode: PermissionMode;
+  planning: boolean;
+  sandboxOn: boolean;
   /** The call asks for the network, and neither the settings nor this chat already allow it. */
-  network: boolean
-  unsandboxed: boolean
+  network: boolean;
+  unsandboxed: boolean;
   /** The file it writes later runs as a command or holds secrets. */
-  sensitivePath: boolean
+  sensitivePath: boolean;
   /** A `bash` command that only looks at things. */
-  readOnly: boolean
+  readOnly: boolean;
   /** The project's allowlist covers the command. */
-  allowlisted: boolean
+  allowlisted: boolean;
   /** The command cannot be undone from a snapshot or sends data to another machine (see `destructiveCommand`). */
-  destructive: boolean
+  destructive: boolean;
   /** The chat was already allowed the app the call names (or listing apps). */
-  appGranted: boolean
+  appGranted: boolean;
 }
 
-type Cell = Decision | ((c: Context) => Decision)
+type Cell = Decision | ((c: Context) => Decision);
 
 /** What each kind of action does in each permission mode. */
 const MATRIX: Record<Effect, Record<PermissionMode, Cell>> = {
@@ -232,10 +234,10 @@ const MATRIX: Record<Effect, Record<PermissionMode, Cell>> = {
   persist: { ask: 'ask', edits: 'ask', auto: 'allow' },
   external: { ask: 'ask', edits: 'ask', auto: 'allow' },
   spend: { ask: 'ask', edits: 'ask', auto: 'ask' }
-}
+};
 
 /** Plan mode comes first. `pass` leaves the call to the permission mode; anything else decides it whatever the mode is. */
-type PlanCell = Decision | 'pass' | ((c: Context) => Decision | 'pass')
+type PlanCell = Decision | 'pass' | ((c: Context) => Decision | 'pass');
 const PLAN: Partial<Record<Effect, PlanCell>> = {
   'computer-act': 'deny',
   'browser-act': 'deny',
@@ -248,72 +250,121 @@ const PLAN: Partial<Record<Effect, PlanCell>> = {
   // The effects of an MCP tool are unknown, so it asks in every mode, auto included.
   external: 'ask',
   spend: 'deny'
-}
+};
 
-const resolve = (cell: Cell, c: Context): Decision => (typeof cell === 'function' ? cell(c) : cell)
+const resolve = (cell: Cell, c: Context): Decision => (typeof cell === 'function' ? cell(c) : cell);
 
 /** A tool with no entry counts as external, so it asks instead of running freely. */
-export const effectOf = (tool: string): Effect => TOOLS[tool]?.effect ?? 'external'
+export const effectOf = (tool: string): Effect => TOOLS[tool]?.effect ?? 'external';
 
-export const categoryOf = (tool: string): Category | undefined => (Object.hasOwn(TOOLS, tool) ? TOOLS[tool].category : undefined)
+export const categoryOf = (tool: string): Category | undefined => (Object.hasOwn(TOOLS, tool) ? TOOLS[tool].category : undefined);
 
 /** The file an edit changes, as the agent wrote it. Undefined for any other tool, and when the call names none. */
 export function editedPath(tool: string, args: Record<string, unknown> | undefined): string | undefined {
-  const arg = categoryOf(tool) === 'edit' ? TOOLS[tool].pathArg : undefined
-  const path = arg && args?.[arg]
-  return typeof path === 'string' && path ? path : undefined
+  const arg = categoryOf(tool) === 'edit' ? TOOLS[tool].pathArg : undefined;
+  const path = arg && args?.[arg];
+
+  return typeof path === 'string' && path ? path : undefined;
 }
 
 /** Whether a chat of this type is given the tool. A tool with no entry is given to every chat. */
-export const offeredIn = (tool: string, chat: ThreadMode): boolean => !TOOLS[tool] || TOOLS[tool].chats.includes(chat)
+export const offeredIn = (tool: string, chat: ThreadMode): boolean => !TOOLS[tool] || TOOLS[tool].chats.includes(chat);
 
 export function decide(tool: string, chat: ThreadMode, c: Context): Decision {
-  if (!offeredIn(tool, chat)) return 'deny'
-  const effect = effectOf(tool)
-  const cell = c.planning ? PLAN[effect] : undefined
-  const plan = cell === undefined ? 'pass' : typeof cell === 'function' ? cell(c) : cell
-  return plan === 'pass' ? resolve(MATRIX[effect][c.mode], c) : plan
+  if (!offeredIn(tool, chat)) {
+    return 'deny';
+  }
+
+  const effect = effectOf(tool);
+  const cell = c.planning ? PLAN[effect] : undefined;
+  const plan = cell === undefined ? 'pass' : typeof cell === 'function' ? cell(c) : cell;
+
+  return plan === 'pass' ? resolve(MATRIX[effect][c.mode], c) : plan;
 }
 
 /** True when the effect asks in this mode whatever the arguments are, so no per-call check is needed. */
-export const alwaysAsks = (effect: Effect, mode: PermissionMode): boolean => MATRIX[effect][mode] === 'ask'
+export const alwaysAsks = (effect: Effect, mode: PermissionMode): boolean => MATRIX[effect][mode] === 'ask';
 
 /** True when the effect could ask in this mode for some call. */
 export function mayAsk(effect: Effect, mode: PermissionMode): boolean {
-  const cell = MATRIX[effect][mode]
-  if (typeof cell !== 'function') return cell === 'ask'
-  for (let bits = 0; bits < 128; bits++) {
-    const b = (n: number) => !!(bits & (1 << n))
-    if (cell({ mode, planning: false, sandboxOn: b(0), network: b(1), unsandboxed: b(2), sensitivePath: b(3), readOnly: false, allowlisted: b(4), destructive: b(5), appGranted: b(6) }) === 'ask') return true
+  const cell = MATRIX[effect][mode];
+  if (typeof cell !== 'function') {
+    return cell === 'ask';
   }
-  return false
+
+  for (let bits = 0; bits < 128; bits++) {
+    const b = (n: number) => !!(bits & (1 << n));
+    if (
+      cell({
+        mode,
+        planning: false,
+        sandboxOn: b(0),
+        network: b(1),
+        unsandboxed: b(2),
+        sensitivePath: b(3),
+        readOnly: false,
+        allowlisted: b(4),
+        destructive: b(5),
+        appGranted: b(6)
+      }) === 'ask'
+    ) {
+      return true;
+    }
+  }
+
+  return false;
 }
 
 /** True when plan mode makes the effect ask for some call, whatever the permission mode. */
 export function planMayAsk(effect: Effect): boolean {
-  const cell = PLAN[effect]
-  if (cell === undefined) return false
-  if (typeof cell !== 'function') return cell === 'ask'
-  const c: Context = { mode: 'auto', planning: true, sandboxOn: true, network: false, unsandboxed: false, sensitivePath: false, readOnly: false, allowlisted: false, destructive: false, appGranted: false }
-  return [true, false].some((readOnly) => cell({ ...c, readOnly }) === 'ask')
+  const cell = PLAN[effect];
+  if (cell === undefined) {
+    return false;
+  }
+
+  if (typeof cell !== 'function') {
+    return cell === 'ask';
+  }
+
+  const c: Context = {
+    mode: 'auto',
+    planning: true,
+    sandboxOn: true,
+    network: false,
+    unsandboxed: false,
+    sensitivePath: false,
+    readOnly: false,
+    allowlisted: false,
+    destructive: false,
+    appGranted: false
+  };
+
+  return [true, false].some((readOnly) => cell({ ...c, readOnly }) === 'ask');
 }
 
 /** The tools of this effect, for the lists derived from the table. */
-export const toolsWithEffect = (...effects: Effect[]): string[] => Object.keys(TOOLS).filter((n) => effects.includes(TOOLS[n].effect))
+export const toolsWithEffect = (...effects: Effect[]): string[] => Object.keys(TOOLS).filter((n) => effects.includes(TOOLS[n].effect));
 
 /** Tools only code chats get. */
-export const CODE_ONLY_TOOLS: string[] = Object.keys(TOOLS).filter((n) => !TOOLS[n].chats.includes('work'))
+export const CODE_ONLY_TOOLS: string[] = Object.keys(TOOLS).filter((n) => !TOOLS[n].chats.includes('work'));
 
 /** What a sub-agent that only reads may use. */
-export const READ_ONLY_TOOLS: string[] = Object.keys(TOOLS).filter((n) => TOOLS[n].subagentRead)
+export const READ_ONLY_TOOLS: string[] = Object.keys(TOOLS).filter((n) => TOOLS[n].subagentRead);
 
 /** Tools plan mode refuses (the shell is refused unless the command only reads). */
-export const PLAN_REFUSED_TOOLS: string[] = Object.keys(TOOLS).filter((n) => PLAN[TOOLS[n].effect])
+export const PLAN_REFUSED_TOOLS: string[] = Object.keys(TOOLS).filter((n) => PLAN[TOOLS[n].effect]);
 
 /** The whole matrix as rows, for help text and for the snapshot test. */
 export function describeMatrix(): { effect: Effect; ask: string; edits: string; auto: string; plan: string }[] {
-  const show = (cell: Cell | PlanCell) => (typeof cell === 'function' ? 'depends' : cell)
-  return (Object.keys(MATRIX) as Effect[]).map((effect) => ({ effect, ask: show(MATRIX[effect].ask), edits: show(MATRIX[effect].edits), auto: show(MATRIX[effect].auto), plan: PLAN[effect] ? show(PLAN[effect]!) : '-' }))
+  const show = (cell: Cell | PlanCell) => (typeof cell === 'function' ? 'depends' : cell);
+
+  return (Object.keys(MATRIX) as Effect[]).map((effect) => ({
+    effect,
+    ask: show(MATRIX[effect].ask),
+    edits: show(MATRIX[effect].edits),
+    auto: show(MATRIX[effect].auto),
+    plan: PLAN[effect] ? show(PLAN[effect]!) : '-'
+  }));
 }
 
 /** Plain-language names for the effects that can ask. Reading, in-app work, the web and stopping tasks always run, so they are not listed. */
@@ -325,13 +376,13 @@ const LABELS: Partial<Record<Effect, string>> = {
   'repo-change': 'Git changes and workers',
   persist: 'Saving to memory',
   external: 'Connector (MCP) tools'
-}
+};
 
 /** What is left to the call, for the effects that sometimes ask. */
 const EXCEPT: Partial<Record<Effect, Partial<Record<PermissionMode, string>>>> = {
   'workspace-write': { edits: 'asks only for config, CI and secret files' },
   shell: { ask: 'runs commands on the project’s allowlist', edits: 'asks for network access, leaving the sandbox, or commands like git push' }
-}
+};
 
 /** For the permission picker: what runs by itself, what asks and what depends on the call, in this mode, from the same table the agent is held to. */
 export function summarize(mode: PermissionMode): { label: string; status: 'runs' | 'asks' | 'mixed'; except?: string }[] {
@@ -339,5 +390,5 @@ export function summarize(mode: PermissionMode): { label: string; status: 'runs'
     label: LABELS[effect]!,
     status: !mayAsk(effect, mode) ? 'runs' : alwaysAsks(effect, mode) ? 'asks' : 'mixed',
     except: EXCEPT[effect]?.[mode]
-  }))
+  }));
 }

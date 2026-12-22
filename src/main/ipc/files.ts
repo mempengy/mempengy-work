@@ -1,35 +1,44 @@
-import { shell } from 'electron'
-import type { Deps, Handlers } from './types'
-import { blankOffice, textOf } from '../agent/office/office'
-import { blankDoc } from '../../shared/blank-doc'
-import { gitState } from '../git-state'
-import { copy } from '../../themes/active'
+import { shell } from 'electron';
+import type { Deps, Handlers } from './types';
+import { blankOffice, textOf } from '../agent/office/office';
+import { blankDoc } from '../../shared/blank-doc';
+import { gitState } from '../git-state';
+import { copy } from '../../themes/active';
 
 /** The `files` channels. */
 export const filesHandlers = ({ threads, artifacts, officeLive, comments, files, rootIfAny, tracker, workers, sessions }: Deps) => {
   return {
     'files:read': (_e, path, threadId) => files.read(path, threadId),
     'files:open': async (_e, path, threadId) => {
-      const abs = files.locate(path, threadId)
-      if (!abs) return
-      const err = await shell.openPath(abs)
-      if (err) throw new Error(err)
+      const abs = files.locate(path, threadId);
+      if (!abs) {
+        return;
+      }
+
+      const err = await shell.openPath(abs);
+      if (err) {
+        throw new Error(err);
+      }
     },
     'files:reveal': (_e, path, threadId) => {
-      const abs = files.locate(path, threadId)
-      if (abs) shell.showItemInFolder(abs)
+      const abs = files.locate(path, threadId);
+      if (abs) {
+        shell.showItemInFolder(abs);
+      }
     },
     'files:delete': (_e, path, threadId) => files.delete(path, threadId),
     'files:tree': (_e, threadId) => files.tree(threadId),
     'files:changes': (_e, id) => {
-      const root = rootIfAny(id)
-      const taskId = threads.resourceThreadId(id)
-      return root ? tracker.changes(taskId, root) : []
+      const root = rootIfAny(id);
+      const taskId = threads.resourceThreadId(id);
+
+      return root ? tracker.changes(taskId, root) : [];
     },
     'workers:list': (_e, id) => workers.info(id, (t) => sessions.snapshot(t).state.status === 'approval'),
     'git:state': (_e, id) => {
-      const root = rootIfAny(id)
-      return root ? gitState(root) : null
+      const root = rootIfAny(id);
+
+      return root ? gitState(root) : null;
     },
     'git:changes': (_e, id) => files.gitChanges(id),
     'files:turnChange': (_e, id, start, end, path) => files.turnChange(id, start, end, path),
@@ -39,31 +48,39 @@ export const filesHandlers = ({ threads, artifacts, officeLive, comments, files,
       const made =
         what === 'doc'
           ? (() => {
-              const title = artifacts.freeTitle(id, copy.system.files.untitledDocument, 'doc')
-              return artifacts.create(id, title, blankDoc(title), 'doc', { actor: 'user' })
+              const title = artifacts.freeTitle(id, copy.system.files.untitledDocument, 'doc');
+
+              return artifacts.create(id, title, blankDoc(title), 'doc', { actor: 'user' });
             })()
           : await (async () => {
-              const base = { xlsx: copy.system.files.untitledSpreadsheet, pptx: copy.system.files.untitledPresentation }[what]
-              const bytes = await blankOffice(what)
-              return artifacts.createOffice(id, artifacts.freeTitle(id, base, 'office', what), what, bytes, (await textOf(bytes, what)) || '', { actor: 'user' })
-            })()
-      const s = artifacts.list(id).find((d) => d.id === made.id)
-      if (!s) throw new Error(copy.system.files.notListed)
-      return s
+              const base = { xlsx: copy.system.files.untitledSpreadsheet, pptx: copy.system.files.untitledPresentation }[what];
+              const bytes = await blankOffice(what);
+
+              return artifacts.createOffice(id, artifacts.freeTitle(id, base, 'office', what), what, bytes, (await textOf(bytes, what)) || '', {
+                actor: 'user'
+              });
+            })();
+      const s = artifacts.list(id).find((d) => d.id === made.id);
+      if (!s) {
+        throw new Error(copy.system.files.notListed);
+      }
+
+      return s;
     },
     'office:blank': (_e, format) => blankOffice(format),
     'artifacts:rename': (_e, id, doc, title) => {
-      artifacts.rename(id, doc, title, { actor: 'user' })
-      return artifacts.list(id).find((d) => d.id === doc)!
+      artifacts.rename(id, doc, title, { actor: 'user' });
+
+      return artifacts.list(id).find((d) => d.id === doc)!;
     },
     'artifacts:delete': (_e, id, doc) => artifacts.remove(id, doc),
     'artifacts:save': (_e, id, doc, md, base) => artifacts.save(id, doc, md, base),
     'artifacts:getBytes': (_e, id, doc, version) => artifacts.getBytes(id, doc, version),
     'artifacts:saveBytes': async (_e, id, doc, bytes, byUser) => {
-      const a = artifacts.get(id, doc)
+      const a = artifacts.get(id, doc);
       // If the engine cannot read the file, keep the old text rather than blanking it.
-      const text = a?.kind === 'office' && a.format ? (await textOf(bytes, a.format)) || undefined : undefined
-      artifacts.saveBytes(id, doc, bytes, text, byUser)
+      const text = a?.kind === 'office' && a.format ? (await textOf(bytes, a.format)) || undefined : undefined;
+      artifacts.saveBytes(id, doc, bytes, text, byUser);
     },
     'office:liveReply': (_e, rid, value) => officeLive.reply(rid, value),
     'artifacts:versions': (_e, id, doc) => artifacts.versions(id, doc),
@@ -73,5 +90,5 @@ export const filesHandlers = ({ threads, artifacts, officeLive, comments, files,
     'comments:reply': (_e, id, parent, body) => comments.reply(id, parent, body, 'user'),
     'comments:resolve': (_e, id, c, r) => comments.resolve(id, c, r),
     'comments:delete': (_e, id, c) => comments.delete(id, c)
-    } satisfies Partial<Handlers>
-}
+  } satisfies Partial<Handlers>;
+};

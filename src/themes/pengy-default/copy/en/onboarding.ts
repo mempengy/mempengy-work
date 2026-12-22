@@ -1,4 +1,4 @@
-import { theme } from '../../theme'
+import { theme } from '../../theme';
 
 export default {
   providers: 'Providers',
@@ -17,5 +17,6 @@ export default {
   lookAround: 'Look around all you like. Connect a model when you’re ready and I’ll get to work.',
   haveModel: 'You’re all set, I already have a model to think with. Add another provider if you like.',
   noStorage: 'Secure storage is unavailable, so API keys cannot be saved. A local model still works: see Other…',
-  intro: (persona: string | number | null | undefined) => `I’m ${persona}, your helpful penguin. I can research, write and build with you, right here on your Mac.`
-}
+  intro: (persona: string | number | null | undefined) =>
+    `I’m ${persona}, your helpful penguin. I can research, write and build with you, right here on your Mac.`
+};

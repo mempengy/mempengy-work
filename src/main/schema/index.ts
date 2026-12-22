@@ -1,5 +1,5 @@
-import type { PermissionMode, ThreadMode } from '../../shared/events'
-import { index, integer, primaryKey, sqliteTable, text, blob, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core'
+import type { PermissionMode, ThreadMode } from '../../shared/events';
+import { index, integer, primaryKey, sqliteTable, text, blob, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 
 /** The one description of the database. Change it here, run `npm run db:generate`, and commit the SQL it writes to `drizzle/`. */
 
@@ -7,11 +7,13 @@ export const workspaces = sqliteTable('workspaces', {
   id: text().primaryKey(),
   name: text().notNull(),
   createdAt: integer('created_at').notNull()
-})
+});
 
 export const projects = sqliteTable('projects', {
   id: text().primaryKey(),
-  workspaceId: text('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
+  workspaceId: text('workspace_id')
+    .notNull()
+    .references(() => workspaces.id, { onDelete: 'cascade' }),
   name: text().notNull(),
   instructions: text().notNull().default(''),
   folderPath: text('folder_path'),
@@ -22,7 +24,7 @@ export const projects = sqliteTable('projects', {
   /** JSON list of command prefixes the user chose to always allow in this project. */
   allowedCommands: text('allowed_commands').notNull().default('[]'),
   createdAt: integer('created_at').notNull()
-})
+});
 
 export const threads = sqliteTable('threads', {
   id: text().primaryKey(),
@@ -44,36 +46,44 @@ export const threads = sqliteTable('threads', {
   focusHatId: text('focus_hat_id'),
   /** What the agent may do without asking, for this chat. Null (chats from before this existed) follows the default in settings. */
   permission: text().$type<PermissionMode>()
-})
+});
 
 export const items = sqliteTable(
   'items',
   {
     id: integer().primaryKey({ autoIncrement: true }),
-    threadId: text('thread_id').notNull().references(() => threads.id, { onDelete: 'cascade' }),
+    threadId: text('thread_id')
+      .notNull()
+      .references(() => threads.id, { onDelete: 'cascade' }),
     kind: text().notNull(),
     json: text().notNull(),
     at: integer().notNull()
   },
   (t) => [index('items_thread').on(t.threadId, t.id)]
-)
+);
 
 export const threadMeta = sqliteTable('thread_meta', {
-  threadId: text('thread_id').primaryKey().references(() => threads.id, { onDelete: 'cascade' }),
+  threadId: text('thread_id')
+    .primaryKey()
+    .references(() => threads.id, { onDelete: 'cascade' }),
   queue: text(),
   usage: text()
-})
+});
 
 export const sideChats = sqliteTable('side_chats', {
-  threadId: text('thread_id').primaryKey().references(() => threads.id, { onDelete: 'cascade' }),
+  threadId: text('thread_id')
+    .primaryKey()
+    .references(() => threads.id, { onDelete: 'cascade' }),
   sourceType: text('source_type').notNull(),
   sourceLabel: text('source_label').notNull(),
   quote: text().notNull()
-})
+});
 
 /** A background worker: its own chat, working in its own git worktree on its own branch. */
 export const workers = sqliteTable('workers', {
-  threadId: text('thread_id').primaryKey().references(() => threads.id, { onDelete: 'cascade' }),
+  threadId: text('thread_id')
+    .primaryKey()
+    .references(() => threads.id, { onDelete: 'cascade' }),
   parentThreadId: text('parent_thread_id').notNull(),
   name: text().notNull(),
   branch: text().notNull(),
@@ -86,13 +96,15 @@ export const workers = sqliteTable('workers', {
   /** Set when the parent has been told the worker finished. */
   notified: integer({ mode: 'boolean' }).notNull().default(false),
   createdAt: integer('created_at').notNull()
-})
+});
 
 /** A huddle: a small team of hats working in one chat on its documents. One active huddle per chat. */
 export const huddles = sqliteTable('huddles', {
   id: text().primaryKey(),
   /** The parent chat the huddle works in. */
-  threadId: text('thread_id').notNull().references(() => threads.id, { onDelete: 'cascade' }),
+  threadId: text('thread_id')
+    .notNull()
+    .references(() => threads.id, { onDelete: 'cascade' }),
   /** running | paused | ending | ended */
   status: text().$type<'running' | 'paused' | 'ending' | 'ended'>().notNull(),
   goal: text().notNull().default(''),
@@ -101,12 +113,16 @@ export const huddles = sqliteTable('huddles', {
   startedAt: integer('started_at').notNull(),
   endedAt: integer('ended_at'),
   summary: text().notNull().default('')
-})
+});
 
 /** One member: a hat with its own chat, which is the member's agent thread. */
 export const huddleMembers = sqliteTable('huddle_members', {
-  threadId: text('thread_id').primaryKey().references(() => threads.id, { onDelete: 'cascade' }),
-  huddleId: text('huddle_id').notNull().references(() => huddles.id, { onDelete: 'cascade' }),
+  threadId: text('thread_id')
+    .primaryKey()
+    .references(() => threads.id, { onDelete: 'cascade' }),
+  huddleId: text('huddle_id')
+    .notNull()
+    .references(() => huddles.id, { onDelete: 'cascade' }),
   hatId: text('hat_id').notNull(),
   name: text().notNull(),
   /** idle | running | queued | done | blocked | removed */
@@ -115,12 +131,14 @@ export const huddleMembers = sqliteTable('huddle_members', {
   /** On call: no first take; it starts when someone calls it (a mention, a question, the facilitator). */
   onCall: integer('on_call', { mode: 'boolean' }).notNull().default(false),
   createdAt: integer('created_at').notNull()
-})
+});
 
 /** Messages on the floor (to: null) and in member-to-member threads (rootId names the first message). */
 export const huddleMessages = sqliteTable('huddle_messages', {
   id: integer().primaryKey({ autoIncrement: true }),
-  huddleId: text('huddle_id').notNull().references(() => huddles.id, { onDelete: 'cascade' }),
+  huddleId: text('huddle_id')
+    .notNull()
+    .references(() => huddles.id, { onDelete: 'cascade' }),
   /** The sender, as an actor: 'persona', 'user' or 'member:<thread id>'. */
   from: text().notNull(),
   /** Null for the floor; else a member thread id or 'persona'. */
@@ -133,7 +151,7 @@ export const huddleMessages = sqliteTable('huddle_messages', {
   body: text().notNull(),
   depth: integer().notNull().default(0),
   createdAt: integer('created_at').notNull()
-})
+});
 
 /** Messages waiting for a recipient: a member's thread, or the parent chat for the facilitator. */
 export const huddleInbox = sqliteTable(
@@ -141,17 +159,21 @@ export const huddleInbox = sqliteTable(
   {
     id: integer().primaryKey({ autoIncrement: true }),
     recipient: text().notNull(),
-    messageId: integer('message_id').notNull().references(() => huddleMessages.id, { onDelete: 'cascade' }),
+    messageId: integer('message_id')
+      .notNull()
+      .references(() => huddleMessages.id, { onDelete: 'cascade' }),
     delivered: integer({ mode: 'boolean' }).notNull().default(false)
   },
   (t) => [index('huddle_inbox_recipient').on(t.recipient, t.delivered)]
-)
+);
 
 export const artifacts = sqliteTable(
   'artifacts',
   {
     id: integer().primaryKey({ autoIncrement: true }),
-    threadId: text('thread_id').notNull().references(() => threads.id, { onDelete: 'cascade' }),
+    threadId: text('thread_id')
+      .notNull()
+      .references(() => threads.id, { onDelete: 'cascade' }),
     title: text().notNull(),
     markdown: text().notNull(),
     version: integer().notNull(),
@@ -175,13 +197,15 @@ export const artifacts = sqliteTable(
     editorName: text('editor_name')
   },
   (t) => [index('artifacts_thread').on(t.threadId, t.updatedAt)]
-)
+);
 
 export const artifactVersions = sqliteTable(
   'artifact_versions',
   {
     id: integer().primaryKey({ autoIncrement: true }),
-    docId: integer('doc_id').notNull().references(() => artifacts.id, { onDelete: 'cascade' }),
+    docId: integer('doc_id')
+      .notNull()
+      .references(() => artifacts.id, { onDelete: 'cascade' }),
     version: integer().notNull(),
     title: text().notNull(),
     markdown: text().notNull(),
@@ -191,13 +215,15 @@ export const artifactVersions = sqliteTable(
     actor: text().notNull().default('persona')
   },
   (t) => [index('artifact_versions_doc').on(t.docId, t.id)]
-)
+);
 
 export const comments = sqliteTable(
   'comments',
   {
     id: integer().primaryKey({ autoIncrement: true }),
-    threadId: text('thread_id').notNull().references(() => threads.id, { onDelete: 'cascade' }),
+    threadId: text('thread_id')
+      .notNull()
+      .references(() => threads.id, { onDelete: 'cascade' }),
     parentId: integer('parent_id').references((): AnySQLiteColumn => comments.id, { onDelete: 'cascade' }),
     quote: text().notNull().default(''),
     body: text().notNull(),
@@ -207,7 +233,7 @@ export const comments = sqliteTable(
     docId: integer('doc_id').notNull().default(0)
   },
   (t) => [index('comments_thread').on(t.threadId, t.id)]
-)
+);
 
 /** LangGraph checkpoints, written through by SqliteSaver. */
 export const lgCheckpoints = sqliteTable(
@@ -221,7 +247,7 @@ export const lgCheckpoints = sqliteTable(
     parent: text()
   },
   (t) => [primaryKey({ columns: [t.thread, t.ns, t.id] })]
-)
+);
 
 export const lgWrites = sqliteTable(
   'lg_writes',
@@ -236,7 +262,7 @@ export const lgWrites = sqliteTable(
     path: text().notNull()
   },
   (t) => [primaryKey({ columns: [t.thread, t.ns, t.checkpointId, t.taskId, t.idx] })]
-)
+);
 
 /** One row per finished model call. No link to `threads`: what was spent stays counted after a chat is deleted. */
 export const tokenUsage = sqliteTable(
@@ -256,14 +282,16 @@ export const tokenUsage = sqliteTable(
     reported: integer({ mode: 'boolean' }).notNull()
   },
   (t) => [index('token_usage_at').on(t.at)]
-)
+);
 
 /** A member's claim on part of an artifact: "I am working on this section". Advice only; it expires unless renewed. */
 export const artifactClaims = sqliteTable(
   'artifact_claims',
   {
     id: integer().primaryKey({ autoIncrement: true }),
-    artifactId: integer('artifact_id').notNull().references(() => artifacts.id, { onDelete: 'cascade' }),
+    artifactId: integer('artifact_id')
+      .notNull()
+      .references(() => artifacts.id, { onDelete: 'cascade' }),
     /** heading:<text>, slide:<n>, range:<Sheet>!<A1:C9>, node:<id>, or page. */
     part: text().notNull(),
     /** The member, as an actor ('member:<thread id>'). */
@@ -271,7 +299,7 @@ export const artifactClaims = sqliteTable(
     expiresAt: integer('expires_at').notNull()
   },
   (t) => [uniqueIndex('artifact_claims_part').on(t.artifactId, t.part)]
-)
+);
 
 /** A custom expert the user made. Presets live in code (shared/hats). `model` null means the chat's own model. */
 export const hats = sqliteTable('hats', {
@@ -285,14 +313,16 @@ export const hats = sqliteTable('hats', {
   avatar: text(),
   model: text(),
   createdAt: integer('created_at').notNull()
-})
+});
 
 /** An expert the facilitator hatched for one chat. It goes with the chat (cascade) unless the user makes it permanent. */
 export const chatHats = sqliteTable(
   'chat_hats',
   {
     id: text().primaryKey(),
-    threadId: text('thread_id').notNull().references(() => threads.id, { onDelete: 'cascade' }),
+    threadId: text('thread_id')
+      .notNull()
+      .references(() => threads.id, { onDelete: 'cascade' }),
     name: text().notNull(),
     initials: text().notNull(),
     color: integer().notNull(),
@@ -303,7 +333,7 @@ export const chatHats = sqliteTable(
     createdAt: integer('created_at').notNull()
   },
   (t) => [index('chat_hats_thread').on(t.threadId)]
-)
+);
 
 /** A saved set of experts: one click in the huddle dialog or one @ in the composer starts it. `hatIds` is a JSON array. */
 export const huddleTeams = sqliteTable('huddle_teams', {
@@ -311,4 +341,4 @@ export const huddleTeams = sqliteTable('huddle_teams', {
   name: text().notNull(),
   hatIds: text('hat_ids').notNull(),
   createdAt: integer('created_at').notNull()
-})
+});

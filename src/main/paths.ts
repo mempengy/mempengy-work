@@ -1,16 +1,17 @@
-import { join } from 'node:path'
+import { join } from 'node:path';
 
 /** The folder name under Application Support and Caches: the app's bundle id (see electron-builder.yml). */
-export const APP_ID = 'com.mempengy.work'
+export const APP_ID = 'com.mempengy.work';
 
 /**
  * Every folder the app keeps data in. `private` is hidden from sandboxed commands; `shared` is what they may read. A new kind of
  * data goes under one of the two, here, so that which side of the sandbox it is on is always a choice someone made.
  */
 export function appPaths(root: string, cache: string) {
-  const priv = join(root, 'private')
-  const shared = join(root, 'shared')
-  const history = join(priv, 'history')
+  const priv = join(root, 'private');
+  const shared = join(root, 'shared');
+  const history = join(priv, 'history');
+
   return {
     root,
     private: priv,
@@ -29,7 +30,7 @@ export function appPaths(root: string, cache: string) {
     skillsMirror: join(shared, 'skills'),
     /** Tool caches that sandboxed commands may write. Safe to delete. */
     cache
-  }
+  };
 }
 
-export type AppPaths = ReturnType<typeof appPaths>
+export type AppPaths = ReturnType<typeof appPaths>;

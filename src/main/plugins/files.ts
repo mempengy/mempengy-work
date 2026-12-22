@@ -1,49 +1,67 @@
-import { readdirSync, rmSync, statSync } from 'node:fs'
-import { join, relative, resolve, sep } from 'node:path'
-import { copy } from '../../themes/active'
-import { readJson } from '../json-file'
+import { readdirSync, rmSync, statSync } from 'node:fs';
+import { join, relative, resolve, sep } from 'node:path';
+import { copy } from '../../themes/active';
+import { readJson } from '../json-file';
 
 export function removeLinks(dir: string) {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
-    const p = join(dir, e.name)
-    if (e.isSymbolicLink()) rmSync(p, { force: true })
-    else if (e.isDirectory()) removeLinks(p)
+    const p = join(dir, e.name);
+    if (e.isSymbolicLink()) {
+      rmSync(p, { force: true });
+    } else if (e.isDirectory()) {
+      removeLinks(p);
+    }
   }
 }
 
 export function measure(dir: string): { bytes: number; files: number } {
-  let bytes = 0
-  let files = 0
+  let bytes = 0;
+  let files = 0;
   for (const e of readdirSync(dir, { withFileTypes: true })) {
-    const p = join(dir, e.name)
-    if (e.isSymbolicLink()) throw new Error(copy.system.plugins.hasLink)
+    const p = join(dir, e.name);
+    if (e.isSymbolicLink()) {
+      throw new Error(copy.system.plugins.hasLink);
+    }
+
     if (e.isDirectory()) {
-      const m = measure(p)
-      bytes += m.bytes
-      files += m.files
+      const m = measure(p);
+      bytes += m.bytes;
+      files += m.files;
     } else {
-      bytes += statSync(p).size
-      files++
+      bytes += statSync(p).size;
+      files++;
     }
   }
-  return { bytes, files }
+
+  return { bytes, files };
 }
 
 export const inside = (root: string, p: string) => {
-  const r = relative(resolve(root), resolve(p))
-  return r === '' || (!r.startsWith('..') && !r.startsWith(sep) && !/^[A-Za-z]:/.test(r))
-}
+  const r = relative(resolve(root), resolve(p));
 
-export const readOptionalJson = (f: string): any => readJson<any>(f, undefined)
+  return r === '' || (!r.startsWith('..') && !r.startsWith(sep) && !/^[A-Za-z]:/.test(r));
+};
+
+export const readOptionalJson = (f: string): any => readJson<any>(f, undefined);
 
 /** `${VAR}` and `${VAR:-default}` from the environment; `${…PLUGIN_ROOT}` is the plugin's own folder. */
 export function expand(v: string, root: string, missing: Set<string>): string {
   return v.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}/g, (_m, name: string, dflt?: string) => {
-    if (name === 'CLAUDE_PLUGIN_ROOT' || name === 'PENGY_PLUGIN_ROOT') return root
-    const e = process.env[name]
-    if (e !== undefined && e !== '') return e
-    if (dflt !== undefined) return dflt
-    missing.add(name)
-    return ''
-  })
+    if (name === 'CLAUDE_PLUGIN_ROOT' || name === 'PENGY_PLUGIN_ROOT') {
+      return root;
+    }
+
+    const e = process.env[name];
+    if (e !== undefined && e !== '') {
+      return e;
+    }
+
+    if (dflt !== undefined) {
+      return dflt;
+    }
+
+    missing.add(name);
+
+    return '';
+  });
 }

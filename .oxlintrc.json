@@ -1,28 +1,106 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["typescript", "import", "react"],
-  "categories": { "correctness": "off" },
+  "categories": {
+    "correctness": "off"
+  },
   "ignorePatterns": [".claude/**", "out/**", "release/**", "build/**", "drizzle/**"],
   "rules": {
     "no-unused-vars": "error",
     "prefer-const": "error",
     "no-var": "error",
-    "eqeqeq": ["error", "always", { "null": "ignore" }],
+    "eqeqeq": [
+      "error",
+      "always",
+      {
+        "null": "ignore"
+      }
+    ],
     "typescript/consistent-type-imports": "error",
     "import/no-duplicates": "error",
     "react/rules-of-hooks": "error",
-    "max-lines": ["warn", { "max": 400 }],
-    "max-lines-per-function": ["warn", { "max": 80 }],
-    "max-params": ["warn", { "max": 4 }],
-    "max-depth": ["warn", { "max": 3 }],
+    "max-lines": [
+      "warn",
+      {
+        "max": 400
+      }
+    ],
+    "max-lines-per-function": [
+      "warn",
+      {
+        "max": 80
+      }
+    ],
+    "max-params": [
+      "warn",
+      {
+        "max": 4
+      }
+    ],
+    "max-depth": [
+      "warn",
+      {
+        "max": 3
+      }
+    ],
     "no-nested-ternary": "warn",
     "typescript/no-explicit-any": "warn",
-    "react/exhaustive-deps": "warn"
+    "react/exhaustive-deps": "warn",
+    "@stylistic/padding-line-between-statements": [
+      "warn",
+      {
+        "blankLine": "always",
+        "prev": "import",
+        "next": "*"
+      },
+      {
+        "blankLine": "any",
+        "prev": "import",
+        "next": "import"
+      },
+      {
+        "blankLine": "always",
+        "prev": "*",
+        "next": ["function", "class", "export"]
+      },
+      {
+        "blankLine": "always",
+        "prev": ["function", "class"],
+        "next": "*"
+      },
+      {
+        "blankLine": "always",
+        "prev": "multiline-block-like",
+        "next": "*"
+      },
+      {
+        "blankLine": "always",
+        "prev": "*",
+        "next": "return"
+      },
+      {
+        "blankLine": "any",
+        "prev": "export",
+        "next": "export"
+      }
+    ],
+    "@stylistic/lines-between-class-members": [
+      "warn",
+      "always",
+      {
+        "exceptAfterSingleLine": true
+      }
+    ],
+    "curly": ["error", "all"]
   },
   "overrides": [
     {
       "files": ["tests/**", "src/themes/*/copy/**"],
-      "rules": { "max-lines": "off", "max-lines-per-function": "off" }
+      "rules": {
+        "max-lines": "off",
+        "max-lines-per-function": "off"
+      }
     }
-  ]
+  ],
+  "jsPlugins": ["@stylistic/eslint-plugin"]
 }

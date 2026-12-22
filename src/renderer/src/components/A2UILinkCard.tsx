@@ -1,28 +1,28 @@
-import { ArrowUpRight, LayoutGrid } from 'lucide-preact'
-import { activeId } from '@/state'
-import { docList } from '@/docs'
-import { setPane } from '@/layout'
-import { openTab } from '@/tabs'
-import { cn } from '@/lib/utils'
-import { cardClass } from './ui/card'
-import { copy } from '../../../themes/active'
+import { ArrowUpRight, LayoutGrid } from 'lucide-preact';
+import { activeId } from '@/state';
+import { docList } from '@/docs';
+import { setPane } from '@/layout';
+import { openTab } from '@/tabs';
+import { cn } from '@/lib/utils';
+import { cardClass } from './ui/card';
+import { copy } from '../../../themes/active';
 
 /** Clickable preview card for a `kind: 'a2ui'` artifact. */
 export function A2UILinkCard({ a2uiId, title: fallbackTitle, className }: { a2uiId: number; title?: string; className?: string }) {
-  const tid = activeId.value
-  const item = docList.value.find((d) => d.id === a2uiId && d.kind === 'a2ui')
-  const title = item?.title || fallbackTitle || copy.editor.card.uiNumber(a2uiId || '?')
-  const missing = !item && docList.value.length > 0
+  const tid = activeId.value;
+  const item = docList.value.find((d) => d.id === a2uiId && d.kind === 'a2ui');
+  const title = item?.title || fallbackTitle || copy.editor.card.uiNumber(a2uiId || '?');
+  const missing = !item && docList.value.length > 0;
 
   return (
-        <button
+    <button
       type="button"
       contentEditable={false}
       disabled={missing || !a2uiId}
       onClick={() => {
         if (tid && a2uiId && !missing) {
-          openTab(tid, { kind: 'a2ui', id: a2uiId })
-          setPane(tid, true)
+          openTab(tid, { kind: 'a2ui', id: a2uiId });
+          setPane(tid, true);
         }
       }}
       class={cn(cardClass(!missing), 'my-2 flex w-full items-center gap-3 p-3.5 text-left', missing && 'cursor-default opacity-65', className)}
@@ -38,5 +38,5 @@ export function A2UILinkCard({ a2uiId, title: fallbackTitle, className }: { a2ui
       </div>
       {!missing && <ArrowUpRight size={15} class="shrink-0 text-muted-foreground" />}
     </button>
-  )
+  );
 }

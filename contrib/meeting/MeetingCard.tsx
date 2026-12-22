@@ -1,21 +1,22 @@
-import { Check, Copy } from 'lucide-preact'
-import { useMemo, useState } from 'preact/hooks'
-import type { ToolViewProps } from '@/contrib-host/types'
-import { Button } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
-import { copy } from './copy'
-import { isWorking, type MeetingTimes } from './shared'
+import { Check, Copy } from 'lucide-preact';
+import { useMemo, useState } from 'preact/hooks';
+import type { ToolViewProps } from '@/contrib-host/types';
+import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+import { copy } from './copy';
+import { isWorking, type MeetingTimes } from './shared';
 
 export default function MeetingCard({ output }: ToolViewProps) {
-  const { date, places, shared } = useMemo(() => JSON.parse(output) as MeetingTimes, [output])
-  const [hour, setHour] = useState(shared[0] ?? 9)
-  const [copied, setCopied] = useState(false)
-  const slots = places.map((p) => copy.slot(p.name, p.times[hour]))
-  const day = new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })
+  const { date, places, shared } = useMemo(() => JSON.parse(output) as MeetingTimes, [output]);
+  const [hour, setHour] = useState(shared[0] ?? 9);
+  const [copied, setCopied] = useState(false);
+  const slots = places.map((p) => copy.slot(p.name, p.times[hour]));
+  const day = new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
   const copyTime = async () => {
-    await navigator.clipboard.writeText(`${day}: ${slots.join(', ')}`)
-    setCopied(true)
-  }
+    await navigator.clipboard.writeText(`${day}: ${slots.join(', ')}`);
+    setCopied(true);
+  };
+
   return (
     <section class="rounded-xl border bg-card p-4">
       <div class="flex items-baseline justify-between gap-3">
@@ -38,7 +39,11 @@ export default function MeetingCard({ output }: ToolViewProps) {
                   aria-label={copy.slot(p.name, local)}
                   aria-pressed={h === hour}
                   onClick={() => (setHour(h), setCopied(false))}
-                  class={cn('h-7 rounded-[3px] transition-colors', shared.includes(h) ? 'bg-primary/70' : isWorking(local) ? 'bg-primary/20' : 'bg-muted', h === hour && 'ring-2 ring-foreground')}
+                  class={cn(
+                    'h-7 rounded-[3px] transition-colors',
+                    shared.includes(h) ? 'bg-primary/70' : isWorking(local) ? 'bg-primary/20' : 'bg-muted',
+                    h === hour && 'ring-2 ring-foreground'
+                  )}
                 />
               ))}
             </div>
@@ -56,5 +61,5 @@ export default function MeetingCard({ output }: ToolViewProps) {
         </Button>
       </div>
     </section>
-  )
+  );
 }

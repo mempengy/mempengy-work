@@ -1,7 +1,7 @@
 /** Rules about computer use that both the approval policy and the tools read. */
 
 /** The grant for listing apps and windows, which names no single app. */
-export const LIST_GRANT = '*list'
+export const LIST_GRANT = '*list';
 
 /**
  * Apps the agent may never see or control, whatever the user approves. Terminals, IDEs and script runners would run anything outside
@@ -21,7 +21,7 @@ const REFUSED_APPS: RegExp[] = [
   /^(com\.1password\.|com\.agilebits\.|com\.bitwarden\.|com\.lastpass\.|com\.dashlane\.|org\.keepassxc\.)/i,
   // Other agents, and Mempengy itself (the dev build runs as Electron)
   /^(com\.anthropic\.|com\.openai\.|com\.github\.Electron$|com\.mempengy\.)/i
-]
+];
 
 /** True for an app that is off limits, including one with no bundle id to check. */
-export const refusedApp = (bundleId: unknown): boolean => typeof bundleId !== 'string' || !bundleId.trim() || REFUSED_APPS.some((r) => r.test(bundleId.trim()))
+export const refusedApp = (bundleId: unknown): boolean => typeof bundleId !== 'string' || !bundleId.trim() || REFUSED_APPS.some((r) => r.test(bundleId.trim()));

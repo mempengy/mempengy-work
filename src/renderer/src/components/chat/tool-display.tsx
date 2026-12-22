@@ -1,37 +1,37 @@
-import { ChevronDown, FileText, Globe, Loader2, Monitor, PanelRight, Sparkles, SquareTerminal, TriangleAlert, Users, Wrench } from 'lucide-preact'
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { activityPeekItem, isItemLive, summarize, type GroupItem } from '@/groups'
-import { activeId } from '@/state'
-import { draftLabel } from '@/tool-drafts'
-import { isFileEdit, isShellTool } from '@/tool-kinds'
-import type { Block } from '../../../../shared/transcript'
-import { openTab, layoutOf } from '@/tabs'
-import { setPane } from '@/layout'
-import { cn } from '@/lib/utils'
-import { FlowLinkCard } from '../FlowLinkCard'
-import { A2UILinkCard } from '../A2UILinkCard'
-import { HtmlLinkCard } from '../HtmlLinkCard'
-import { AnimatedCheck, Collapse } from '../ui/motion'
-import { ThoughtBlock } from './ThoughtBlock'
-import { useElapsed } from './use-elapsed'
-import { useCanAnimate, useEnter } from './enter'
-import { FeatureToolView } from './FeatureToolView'
-import { featureToolWords } from '@/contrib-host/registry'
-import { copy } from '../../../../themes/active'
+import { ChevronDown, FileText, Globe, Loader2, Monitor, PanelRight, Sparkles, SquareTerminal, TriangleAlert, Users, Wrench } from 'lucide-preact';
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { activityPeekItem, isItemLive, summarize, type GroupItem } from '@/groups';
+import { activeId } from '@/state';
+import { draftLabel } from '@/tool-drafts';
+import { isFileEdit, isShellTool } from '@/tool-kinds';
+import type { Block } from '../../../../shared/transcript';
+import { openTab, layoutOf } from '@/tabs';
+import { setPane } from '@/layout';
+import { cn } from '@/lib/utils';
+import { FlowLinkCard } from '../FlowLinkCard';
+import { A2UILinkCard } from '../A2UILinkCard';
+import { HtmlLinkCard } from '../HtmlLinkCard';
+import { AnimatedCheck, Collapse } from '../ui/motion';
+import { ThoughtBlock } from './ThoughtBlock';
+import { useElapsed } from './use-elapsed';
+import { useCanAnimate, useEnter } from './enter';
+import { FeatureToolView } from './FeatureToolView';
+import { featureToolWords } from '@/contrib-host/registry';
+import { copy } from '../../../../themes/active';
 
 // ---------- tool presentation ----------
-export const base = (p: string) => p.split('/').filter(Boolean).pop() ?? p
+export const base = (p: string) => p.split('/').filter(Boolean).pop() ?? p;
 
 export const host = (u: string) => {
   try {
-    return new URL(/^[a-z][a-z0-9+.-]*:/i.test(u) ? u : `https://${u}`).host
+    return new URL(/^[a-z][a-z0-9+.-]*:/i.test(u) ? u : `https://${u}`).host;
   } catch {
-    return u
+    return u;
   }
-}
+};
 
 /** A readable name from a bundle id: com.apple.TextEdit is TextEdit. */
-export const appName = (bundleId: string) => humanize(bundleId.split('.').pop() ?? bundleId)
+export const appName = (bundleId: string) => humanize(bundleId.split('.').pop() ?? bundleId);
 
 /** [done, while running] wording per tool. {x} is a short, human subject (a file, a site, a title) when the call has one. */
 export const WORDS: Record<string, [string, string, ((a: (k: string) => string) => string)?]> = {
@@ -97,74 +97,130 @@ export const WORDS: Record<string, [string, string, ((a: (k: string) => string) 
   huddle_hatch: [copy.chat.tools.huddle_hatch.done, copy.chat.tools.huddle_hatch.doing],
   huddle_experts: [copy.chat.tools.huddle_experts.done, copy.chat.tools.huddle_experts.doing],
   artifact_comment_add: [copy.chat.tools.artifact_comment_add.done, copy.chat.tools.artifact_comment_add.doing]
-}
+};
 
 export const humanize = (name: string) => {
-  const t = name.replace(/[_-]+/g, ' ').trim()
-  return t.charAt(0).toUpperCase() + t.slice(1)
-}
+  const t = name.replace(/[_-]+/g, ' ').trim();
+
+  return t.charAt(0).toUpperCase() + t.slice(1);
+};
 
 /** Icon and plain-language label for a call. The raw payload is not part of it; it is shown on expand. */
 export function toolMeta(name: string, args: Record<string, unknown>, running = false) {
-  const str = (k: string) => (typeof args[k] === 'string' ? (args[k] as string) : '')
-  const icon = isShellTool(name) ? <SquareTerminal size={14} /> : name.startsWith('browser_') ? <Globe size={14} /> : name.startsWith('computer_') ? <Monitor size={14} /> : name === 'task' ? <Users size={14} /> : isFileEdit(name) || ['read_file', 'ls', 'glob', 'grep'].includes(name) || name.startsWith('artifact_') ? <FileText size={14} /> : <Wrench size={14} />
-  const w = WORDS[name] ?? featureToolWords(name)
-  if (!w) return { icon, label: humanize(name) }
-  const x = w[2]?.(str) ?? ''
-  const text = w[running ? 1 : 0]
-  return { icon, label: x ? text.replace('{x}', x) : text.replace(/ ?\{x\}/, '') }
+  const str = (k: string) => (typeof args[k] === 'string' ? (args[k] as string) : '');
+  const icon = isShellTool(name) ? (
+    <SquareTerminal size={14} />
+  ) : name.startsWith('browser_') ? (
+    <Globe size={14} />
+  ) : name.startsWith('computer_') ? (
+    <Monitor size={14} />
+  ) : name === 'task' ? (
+    <Users size={14} />
+  ) : isFileEdit(name) || ['read_file', 'ls', 'glob', 'grep'].includes(name) || name.startsWith('artifact_') ? (
+    <FileText size={14} />
+  ) : (
+    <Wrench size={14} />
+  );
+  const w = WORDS[name] ?? featureToolWords(name);
+  if (!w) {
+    return { icon, label: humanize(name) };
+  }
+
+  const x = w[2]?.(str) ?? '';
+  const text = w[running ? 1 : 0];
+
+  return { icon, label: x ? text.replace('{x}', x) : text.replace(/ ?\{x\}/, '') };
 }
 
 /** "The agent wants to …": the action in the infinitive. */
 export function wants(name: string, args: Record<string, unknown>) {
-  const f = base(String(args.file_path ?? args.path ?? ''))
-  if (name === 'bash_start') return copy.chat.wants.startBackground
-  if (isShellTool(name)) return copy.chat.wants.run
-  if (name === 'write_file') return copy.chat.wants.write(f)
-  if (name === 'edit_file' || name === 'multi_edit') return copy.chat.wants.edit(f)
-  if (name === 'delete') return copy.chat.wants.delete(f)
-  if (name === 'computer_list') return copy.chat.wants.seeApps
-  if (name.startsWith('computer_')) {
-    const app = appName(String(args.app ?? copy.chat.wants.anApp))
-    const say: Record<string, (app: string) => string> = copy.chat.wants.app
-    return (say[name] ?? copy.chat.wants.app.other)(app)
+  const f = base(String(args.file_path ?? args.path ?? ''));
+  if (name === 'bash_start') {
+    return copy.chat.wants.startBackground;
   }
-  return copy.chat.wants.use(humanize(name).toLowerCase())
+
+  if (isShellTool(name)) {
+    return copy.chat.wants.run;
+  }
+
+  if (name === 'write_file') {
+    return copy.chat.wants.write(f);
+  }
+
+  if (name === 'edit_file' || name === 'multi_edit') {
+    return copy.chat.wants.edit(f);
+  }
+
+  if (name === 'delete') {
+    return copy.chat.wants.delete(f);
+  }
+
+  if (name === 'computer_list') {
+    return copy.chat.wants.seeApps;
+  }
+
+  if (name.startsWith('computer_')) {
+    const app = appName(String(args.app ?? copy.chat.wants.anApp));
+    const say: Record<string, (app: string) => string> = copy.chat.wants.app;
+
+    return (say[name] ?? copy.chat.wants.app.other)(app);
+  }
+
+  return copy.chat.wants.use(humanize(name).toLowerCase());
 }
 
 /** What went in: the command for a shell call, else the arguments as JSON (nothing if there are none). */
 export function toolInput(name: string, args: Record<string, unknown>) {
-  if (isShellTool(name) && typeof args.command === 'string') return args.command
-  const long = Object.entries(args).filter(([, v]) => v !== undefined && v !== '')
-  return long.length ? JSON.stringify(Object.fromEntries(long), null, 2) : ''
+  if (isShellTool(name) && typeof args.command === 'string') {
+    return args.command;
+  }
+
+  const long = Object.entries(args).filter(([, v]) => v !== undefined && v !== '');
+
+  return long.length ? JSON.stringify(Object.fromEntries(long), null, 2) : '';
 }
 
 /** What a computer tool saw, small; a click makes it larger. */
 function Screenshot({ src, label }: { src: string; label: string }) {
-  const [large, setLarge] = useState(false)
+  const [large, setLarge] = useState(false);
+
   return (
-    <button type="button" class="ml-[22px] mt-1 block" aria-label={large ? copy.chat.screenshot.smaller : copy.chat.screenshot.larger} aria-pressed={large} onClick={() => setLarge((v) => !v)}>
+    <button
+      type="button"
+      class="ml-[22px] mt-1 block"
+      aria-label={large ? copy.chat.screenshot.smaller : copy.chat.screenshot.larger}
+      aria-pressed={large}
+      onClick={() => setLarge((v) => !v)}
+    >
       <img src={src} alt={label} class={cn('rounded-md border object-contain', large ? 'max-h-[32rem]' : 'max-h-32')} />
     </button>
-  )
+  );
 }
 
 /** A delegation to a sub-agent: one line in the conversation. Clicking it opens what the sub-agent did, in the right pane. */
 export function DelegationRow({ b, threadId }: { b: Extract<Block, { kind: 'tool' }>; threadId?: string }) {
-  const running = b.state === 'running' || b.state === 'waiting'
-  const thread = threadId ?? activeId.value
-  const canOpen = !threadId || threadId === activeId.value
+  const running = b.state === 'running' || b.state === 'waiting';
+  const thread = threadId ?? activeId.value;
+  const canOpen = !threadId || threadId === activeId.value;
   const open = () => {
-    if (!thread) return
-    openTab(thread, { kind: 'trace', id: b.callId })
-    setPane(thread, true)
-  }
-  const on = !!thread && layoutOf(thread).active === `trace:${b.callId}`
-  const canAnimate = useCanAnimate(b.id)
+    if (!thread) {
+      return;
+    }
+
+    openTab(thread, { kind: 'trace', id: b.callId });
+    setPane(thread, true);
+  };
+
+  const on = !!thread && layoutOf(thread).active === `trace:${b.callId}`;
+  const canAnimate = useCanAnimate(b.id);
+
   return (
     <div class={canAnimate ? 'enter' : ''}>
       <button
-        class={cn('activity-row group flex w-full items-center gap-2 rounded-md px-1 py-1 text-left transition-colors hover:text-foreground', on ? 'text-foreground' : 'text-muted-foreground')}
+        class={cn(
+          'activity-row group flex w-full items-center gap-2 rounded-md px-1 py-1 text-left transition-colors hover:text-foreground',
+          on ? 'text-foreground' : 'text-muted-foreground'
+        )}
         title={String(b.args.description ?? '') || undefined}
         disabled={!canOpen}
         onClick={open}
@@ -180,38 +236,59 @@ export function DelegationRow({ b, threadId }: { b: Extract<Block, { kind: 'tool
         <PanelRight size={12} class="shrink-0 opacity-0 transition-opacity group-hover:opacity-70" />
       </button>
     </div>
-  )
+  );
 }
 
 function parseArtifactCard(b: Extract<Block, { kind: 'tool' }>, names: string[]) {
-  if (!names.includes(b.name) || b.state !== 'done' || !b.output) return null
-  const idMatch = b.output.match(/#(\d+)/)
-  if (!idMatch) return null
-  const titleMatch = b.output.match(/"([^"]+)"/)
-  const title = titleMatch?.[1] ?? (typeof b.args.title === 'string' ? b.args.title : undefined)
-  return { id: Number(idMatch[1]), title }
+  if (!names.includes(b.name) || b.state !== 'done' || !b.output) {
+    return null;
+  }
+
+  const idMatch = b.output.match(/#(\d+)/);
+  if (!idMatch) {
+    return null;
+  }
+
+  const titleMatch = b.output.match(/"([^"]+)"/);
+  const title = titleMatch?.[1] ?? (typeof b.args.title === 'string' ? b.args.title : undefined);
+
+  return { id: Number(idMatch[1]), title };
 }
 
-const FLOW_TOOLS = ['flow_create', 'flow_update']
-const A2UI_TOOLS = ['a2ui_create', 'a2ui_update']
-const HTML_TOOLS = ['html_create', 'html_update']
+const FLOW_TOOLS = ['flow_create', 'flow_update'];
+const A2UI_TOOLS = ['a2ui_create', 'a2ui_update'];
+const HTML_TOOLS = ['html_create', 'html_update'];
 
 export function ToolCard({ b, threadId }: { b: Extract<Block, { kind: 'tool' }>; threadId?: string }) {
-  if (b.name === 'task') return <DelegationRow b={b} threadId={threadId} />
-  const running = b.state === 'running' || b.state === 'waiting'
-  const m = useMemo(() => toolMeta(b.name, b.args, running), [b.name, b.args, running])
-  const [chosen, setOpen] = useState<boolean | null>(null)
-  const open = chosen ?? false
-  const input = useMemo(() => toolInput(b.name, b.args), [b.name, b.args])
-  const shell = isShellTool(b.name)
+  if (b.name === 'task') {
+    return <DelegationRow b={b} threadId={threadId} />;
+  }
+
+  const running = b.state === 'running' || b.state === 'waiting';
+  const m = useMemo(() => toolMeta(b.name, b.args, running), [b.name, b.args, running]);
+  const [chosen, setOpen] = useState<boolean | null>(null);
+  const open = chosen ?? false;
+  const input = useMemo(() => toolInput(b.name, b.args), [b.name, b.args]);
+  const shell = isShellTool(b.name);
   // A command's end is what matters (the error, the summary), so a long output keeps its tail; anything else keeps its start.
   const output = useMemo(() => {
-    if (!b.output) return ''
-    let raw = b.output.length <= 2000 ? b.output : shell ? copy.chat.output.earlierHidden + b.output.slice(-4000) : b.output.slice(0, 2000) + copy.chat.output.truncated
-    if (shell && input && raw.startsWith(`$ ${input}\n`)) raw = raw.slice(input.length + 3)
-    return raw
-  }, [b.output, shell, input])
-  const hasBody = !!(input || output)
+    if (!b.output) {
+      return '';
+    }
+
+    let raw =
+      b.output.length <= 2000
+        ? b.output
+        : shell
+          ? copy.chat.output.earlierHidden + b.output.slice(-4000)
+          : b.output.slice(0, 2000) + copy.chat.output.truncated;
+    if (shell && input && raw.startsWith(`$ ${input}\n`)) {
+      raw = raw.slice(input.length + 3);
+    }
+
+    return raw;
+  }, [b.output, shell, input]);
+  const hasBody = !!(input || output);
   const { flowCard, a2uiCard, htmlCard } = useMemo(
     () => ({
       flowCard: parseArtifactCard(b, FLOW_TOOLS),
@@ -219,8 +296,9 @@ export function ToolCard({ b, threadId }: { b: Extract<Block, { kind: 'tool' }>;
       htmlCard: parseArtifactCard(b, HTML_TOOLS)
     }),
     [b.name, b.state, b.output, b.args.title]
-  )
-  const canAnimate = useCanAnimate(b.id)
+  );
+  const canAnimate = useCanAnimate(b.id);
+
   return (
     <div class={cn(canAnimate && 'enter', b.sub && 'ml-5')}>
       <button
@@ -233,7 +311,12 @@ export function ToolCard({ b, threadId }: { b: Extract<Block, { kind: 'tool' }>;
         {b.state === 'error' && <TriangleAlert size={13} class="text-danger" />}
         {b.state === 'running' && <Loader2 size={13} class="shrink-0 animate-spin text-primary" />}
         {b.state === 'waiting' && <span class="ring-attn size-2 rounded-full bg-warning" />}
-        {hasBody && <ChevronDown size={12} class={cn('shrink-0 opacity-0 transition-all duration-300 ease-[var(--ease)] group-hover:opacity-70', !open && '-rotate-90')} />}
+        {hasBody && (
+          <ChevronDown
+            size={12}
+            class={cn('shrink-0 opacity-0 transition-all duration-300 ease-[var(--ease)] group-hover:opacity-70', !open && '-rotate-90')}
+          />
+        )}
       </button>
       {flowCard && <FlowLinkCard flowId={flowCard.id} title={flowCard.title} className="mt-1.5" />}
       {a2uiCard && <A2UILinkCard a2uiId={a2uiCard.id} title={a2uiCard.title} className="mt-1.5" />}
@@ -259,102 +342,146 @@ export function ToolCard({ b, threadId }: { b: Extract<Block, { kind: 'tool' }>;
         )}
       </Collapse>
     </div>
-  )
+  );
 }
 
 /** Holds a value steady for at least `minIntervalMs` so fade-in transitions finish before the next text swap. */
 function useSettledText(value: string | undefined, minIntervalMs = 280): string | undefined {
-  const [shown, setShown] = useState(value)
-  const lastAt = useRef(0)
+  const [shown, setShown] = useState(value);
+  const lastAt = useRef(0);
   useEffect(() => {
     if (value === undefined) {
-      setShown(undefined)
-      lastAt.current = 0
-      return
+      setShown(undefined);
+      lastAt.current = 0;
+
+      return;
     }
-    if (value === shown) return
-    const elapsed = Date.now() - lastAt.current
+
+    if (value === shown) {
+      return;
+    }
+
+    const elapsed = Date.now() - lastAt.current;
     if (elapsed >= minIntervalMs) {
-      lastAt.current = Date.now()
-      setShown(value)
-      return
+      lastAt.current = Date.now();
+      setShown(value);
+
+      return;
     }
+
     const t = setTimeout(() => {
-      lastAt.current = Date.now()
-      setShown(value)
-    }, minIntervalMs - elapsed)
-    return () => clearTimeout(t)
-  }, [value, shown, minIntervalMs])
-  return shown
+      lastAt.current = Date.now();
+      setShown(value);
+    }, minIntervalMs - elapsed);
+
+    return () => clearTimeout(t);
+  }, [value, shown, minIntervalMs]);
+
+  return shown;
 }
 
 /** Uninterrupted thoughts and tool calls folded into one expandable line. Collapsed by default; user can toggle. */
 export function ActivityGroup({ items, active = false, threadId }: { items: GroupItem[]; active?: boolean; threadId?: string }) {
   const { live, current, peekItem, hasTools, failed, summary } = useMemo(() => {
-    let cur: GroupItem | undefined
-    let tools = false
-    let err = false
+    let cur: GroupItem | undefined;
+    let tools = false;
+    let err = false;
     for (let i = items.length - 1; i >= 0; i--) {
-      const it = items[i]
-      if (!cur && isItemLive(it)) cur = it
+      const it = items[i];
+      if (!cur && isItemLive(it)) {
+        cur = it;
+      }
+
       if (it.kind === 'tool') {
-        tools = true
-        if (it.state === 'error') err = true
+        tools = true;
+        if (it.state === 'error') {
+          err = true;
+        }
       }
     }
-    return { live: !!cur, current: cur, peekItem: activityPeekItem(items), hasTools: tools, failed: err, summary: summarize(items) }
-  }, [items])
-  const stayOpen = live || active
+
+    return { live: !!cur, current: cur, peekItem: activityPeekItem(items), hasTools: tools, failed: err, summary: summarize(items) };
+  }, [items]);
+  const stayOpen = live || active;
   // While the computer is in use, the newest look stays in view even with the list closed.
-  const latest = stayOpen ? [...items].reverse().find((i) => i.kind === 'tool' && !!i.image) : undefined
-  const [open, setOpen] = useState(false)
-  const listRef = useRef<HTMLDivElement>(null)
-  const [fade, setFade] = useState({ top: false, bottom: false })
+  const latest = stayOpen ? [...items].reverse().find((i) => i.kind === 'tool' && !!i.image) : undefined;
+  const [open, setOpen] = useState(false);
+  const listRef = useRef<HTMLDivElement>(null);
+  const [fade, setFade] = useState({ top: false, bottom: false });
   const updateFade = () => {
-    const el = listRef.current
-    if (!el) return
-    setFade({ top: el.scrollTop > 2, bottom: el.scrollHeight - el.scrollTop - el.clientHeight > 2 })
-  }
-  useEffect(() => {
-    if (!open) return
-    const el = listRef.current
-    if (!el) return
-    if (stayOpen) el.scrollTop = el.scrollHeight
-    updateFade()
-    const ro = new ResizeObserver(updateFade)
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [open, items.length, stayOpen])
-  const thoughtSecs = useElapsed(current?.kind === 'thought' ? current.startedAt : undefined, current?.kind === 'thought' && current.streaming)
-  const working = live || active
-  const liveThought = live && current?.kind === 'thought' ? current : undefined
-  const rawThoughtLabel = working ? (liveThought ? copy.chat.status.thinking : copy.chat.status.working) : undefined
-  // A long tool call has no block until it is whole. While the model streams it, the draft is what the group is doing, so it takes the peek instead of the last finished action.
-  const draft = active && threadId ? draftLabel(threadId) : null
-  const rawActionPeek = draft ?? (working && peekItem ? (peekItem.kind === 'thought' ? copy.chat.status.thinking : toolMeta(peekItem.name, peekItem.args, peekItem.state === 'running' || peekItem.state === 'waiting').label) : undefined)
-  const liveThoughtLabel = useSettledText(rawThoughtLabel)
-  const actionPeek = useSettledText(rawActionPeek)
-  const liveThoughtMeta = liveThought && thoughtSecs >= 1 ? copy.common.seconds(thoughtSecs) : undefined
-  const peekWrapRef = useRef<HTMLSpanElement>(null)
-  const prevPeekLeft = useRef<number | null>(null)
-  useLayoutEffect(() => {
-    const el = peekWrapRef.current
+    const el = listRef.current;
     if (!el) {
-      prevPeekLeft.current = null
-      return
+      return;
     }
-    const nextLeft = el.getBoundingClientRect().left
-    const prev = prevPeekLeft.current
-    prevPeekLeft.current = nextLeft
-    if (prev === null) return
-    const dx = prev - nextLeft
-    if (Math.abs(dx) < 1) return
-    el.style.transition = 'none'
-    el.style.transform = `translateX(${dx}px)`
-    void el.offsetWidth
-    el.style.transition = 'transform 240ms var(--ease)'
-    el.style.transform = ''
-  }, [liveThoughtLabel, actionPeek])
+
+    setFade({ top: el.scrollTop > 2, bottom: el.scrollHeight - el.scrollTop - el.clientHeight > 2 });
+  };
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+
+    const el = listRef.current;
+    if (!el) {
+      return;
+    }
+
+    if (stayOpen) {
+      el.scrollTop = el.scrollHeight;
+    }
+
+    updateFade();
+    const ro = new ResizeObserver(updateFade);
+    ro.observe(el);
+
+    return () => ro.disconnect();
+  }, [open, items.length, stayOpen]);
+  const thoughtSecs = useElapsed(current?.kind === 'thought' ? current.startedAt : undefined, current?.kind === 'thought' && current.streaming);
+  const working = live || active;
+  const liveThought = live && current?.kind === 'thought' ? current : undefined;
+  const rawThoughtLabel = working ? (liveThought ? copy.chat.status.thinking : copy.chat.status.working) : undefined;
+  // A long tool call has no block until it is whole. While the model streams it, the draft is what the group is doing, so it takes the peek instead of the last finished action.
+  const draft = active && threadId ? draftLabel(threadId) : null;
+  const rawActionPeek =
+    draft ??
+    (working && peekItem
+      ? peekItem.kind === 'thought'
+        ? copy.chat.status.thinking
+        : toolMeta(peekItem.name, peekItem.args, peekItem.state === 'running' || peekItem.state === 'waiting').label
+      : undefined);
+  const liveThoughtLabel = useSettledText(rawThoughtLabel);
+  const actionPeek = useSettledText(rawActionPeek);
+  const liveThoughtMeta = liveThought && thoughtSecs >= 1 ? copy.common.seconds(thoughtSecs) : undefined;
+  const peekWrapRef = useRef<HTMLSpanElement>(null);
+  const prevPeekLeft = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const el = peekWrapRef.current;
+    if (!el) {
+      prevPeekLeft.current = null;
+
+      return;
+    }
+
+    const nextLeft = el.getBoundingClientRect().left;
+    const prev = prevPeekLeft.current;
+    prevPeekLeft.current = nextLeft;
+    if (prev === null) {
+      return;
+    }
+
+    const dx = prev - nextLeft;
+    if (Math.abs(dx) < 1) {
+      return;
+    }
+
+    el.style.transition = 'none';
+    el.style.transform = `translateX(${dx}px)`;
+    void el.offsetWidth;
+    el.style.transition = 'transform 240ms var(--ease)';
+    el.style.transform = '';
+  }, [liveThoughtLabel, actionPeek]);
+
   return (
     <div class={useEnter(items[0].id)}>
       <button
@@ -363,19 +490,27 @@ export function ActivityGroup({ items, active = false, threadId }: { items: Grou
         class="activity-row group flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-muted-foreground transition-colors hover:text-foreground"
         onClick={() => setOpen((o) => !o)}
       >
-        <span class="activity-icon shrink-0 opacity-70">{working ? <Loader2 size={14} class="animate-spin text-primary" /> : hasTools ? <Wrench size={14} /> : <Sparkles size={14} />}</span>
+        <span class="activity-icon shrink-0 opacity-70">
+          {working ? <Loader2 size={14} class="animate-spin text-primary" /> : hasTools ? <Wrench size={14} /> : <Sparkles size={14} />}
+        </span>
         <span class="flex min-w-0 flex-1 items-baseline gap-2.5 overflow-hidden">
           {liveThoughtLabel ? (
             <>
-              <span key={liveThoughtLabel} class="ticker-in shimmer shrink-0 truncate font-medium">{liveThoughtLabel}</span>
+              <span key={liveThoughtLabel} class="ticker-in shimmer shrink-0 truncate font-medium">
+                {liveThoughtLabel}
+              </span>
               {actionPeek && (
                 <span ref={peekWrapRef} class="min-w-0 flex-1 overflow-hidden">
-                  <span key={actionPeek} class="ticker-in block truncate text-muted-foreground/70">{actionPeek}</span>
+                  <span key={actionPeek} class="ticker-in block truncate text-muted-foreground/70">
+                    {actionPeek}
+                  </span>
                 </span>
               )}
             </>
           ) : (
-            <span key={summary} class={cn(useEnter(items[0].id, 'ticker-in'), 'truncate')}>{summary}</span>
+            <span key={summary} class={cn(useEnter(items[0].id, 'ticker-in'), 'truncate')}>
+              {summary}
+            </span>
           )}
         </span>
         {liveThoughtMeta && <span class="shrink-0 text-xs tabular-nums text-muted-foreground/70">{liveThoughtMeta}</span>}
@@ -386,18 +521,12 @@ export function ActivityGroup({ items, active = false, threadId }: { items: Grou
       <Collapse open={open}>
         <div class="relative ml-[11px] mt-0.5 border-l">
           <div ref={listRef} onScroll={updateFade} class="activity-nested scroll-y flex max-h-96 flex-col pl-2">
-            {items.map((it) =>
-              it.kind === 'thought' ? (
-                <ThoughtBlock key={it.id} b={it} />
-              ) : (
-                <ToolCard key={it.id} b={it} threadId={threadId} />
-              )
-            )}
+            {items.map((it) => (it.kind === 'thought' ? <ThoughtBlock key={it.id} b={it} /> : <ToolCard key={it.id} b={it} threadId={threadId} />))}
           </div>
           {fade.top && <div class="pointer-events-none absolute inset-x-0 top-0 h-6 bg-gradient-to-b from-background to-transparent" />}
           {fade.bottom && <div class="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-background to-transparent" />}
         </div>
       </Collapse>
     </div>
-  )
+  );
 }

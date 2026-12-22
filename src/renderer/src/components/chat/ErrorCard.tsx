@@ -1,6 +1,6 @@
-import { TriangleAlert } from 'lucide-preact'
-import { cn } from '@/lib/utils'
-import { useEnter } from './enter'
+import { TriangleAlert } from 'lucide-preact';
+import { cn } from '@/lib/utils';
+import { useEnter } from './enter';
 
 export function ErrorCard({ id, message }: { id: number; message: string }) {
   return (
@@ -8,5 +8,5 @@ export function ErrorCard({ id, message }: { id: number; message: string }) {
       <TriangleAlert size={15} class="mt-0.5 shrink-0 text-danger" />
       <span class="select-text whitespace-pre-wrap text-[13px]">{message}</span>
     </div>
-  )
+  );
 }

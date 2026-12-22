@@ -1,36 +1,46 @@
-import { signal } from '@preact/signals'
-import { useState } from 'preact/hooks'
-import type { ThreadRow } from '../../../shared/ipc'
-import { api } from '@/api'
-import { Button } from './ui/button'
-import { Checkbox } from './ui/checkbox'
-import { Modal } from './ui/dialog'
-import { copy } from '../../../themes/active'
+import { signal } from '@preact/signals';
+import { useState } from 'preact/hooks';
+import type { ThreadRow } from '../../../shared/ipc';
+import { api } from '@/api';
+import { Button } from './ui/button';
+import { Checkbox } from './ui/checkbox';
+import { Modal } from './ui/dialog';
+import { copy } from '../../../themes/active';
 
 /** The chat the export dialog is open for, or null when it is closed. */
-export const exportTarget = signal<ThreadRow | null>(null)
+export const exportTarget = signal<ThreadRow | null>(null);
 
 /** Says what an export file holds, lets the user add the reasoning, then asks where to save it. */
 export function ExportDialog() {
-  const t = exportTarget.value
-  const [reasoning, setReasoning] = useState(false)
-  const [toolCalls, setToolCalls] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const close = () => { exportTarget.value = null; setError('') }
+  const t = exportTarget.value;
+  const [reasoning, setReasoning] = useState(false);
+  const [toolCalls, setToolCalls] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const close = () => {
+    exportTarget.value = null;
+    setError('');
+  };
+
   const save = async () => {
-    if (!t) return
-    setBusy(true)
-    setError('')
-    try {
-      const path = await api.threads.export(t.id, { reasoning, toolCalls })
-      if (path) close() // null: the user cancelled the save dialog, so stay here
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setBusy(false)
+    if (!t) {
+      return;
     }
-  }
+
+    setBusy(true);
+    setError('');
+    try {
+      const path = await api.threads.export(t.id, { reasoning, toolCalls });
+      if (path) {
+        close();
+      } // null: the user cancelled the save dialog, so stay here
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <Modal open={!!t} onOpenChange={(o) => !o && close()} title={copy.editor.export.title} description={t ? copy.editor.export.saved(t.title) : ''}>
       <div class="space-y-3 text-[13px]">
@@ -68,9 +78,13 @@ export function ExportDialog() {
         {error && <p class="text-xs text-destructive">{error}</p>}
       </div>
       <div class="mt-4 flex justify-end gap-2">
-        <Button variant="ghost" onClick={close}>{copy.common.cancel}</Button>
-        <Button disabled={busy} onClick={() => void save()}>{copy.editor.export.choose}</Button>
+        <Button variant="ghost" onClick={close}>
+          {copy.common.cancel}
+        </Button>
+        <Button disabled={busy} onClick={() => void save()}>
+          {copy.editor.export.choose}
+        </Button>
       </div>
     </Modal>
-  )
+  );
 }

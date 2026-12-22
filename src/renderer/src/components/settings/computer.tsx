@@ -1,42 +1,45 @@
-import { useEffect, useState } from 'preact/hooks'
-import type { ComputerPermission, ComputerStatus } from '../../../../shared/ipc'
-import { api } from '@/api'
-import { settings, updateSettings } from '@/state'
-import { Button } from '../ui/button'
-import { Switch } from '../ui/switch'
-import { Dot } from './shared'
-import { personaName } from '../../state'
-import { copy } from '../../../../themes/active'
+import { useEffect, useState } from 'preact/hooks';
+import type { ComputerPermission, ComputerStatus } from '../../../../shared/ipc';
+import { api } from '@/api';
+import { settings, updateSettings } from '@/state';
+import { Button } from '../ui/button';
+import { Switch } from '../ui/switch';
+import { Dot } from './shared';
+import { personaName } from '../../state';
+import { copy } from '../../../../themes/active';
 
 const PERMISSIONS: { id: ComputerPermission; label: string; why: string }[] = [
   { id: 'accessibility', label: copy.settings.computer.accessibility, why: copy.settings.computer.accessibilityDetail },
   { id: 'screen', label: copy.settings.computer.screen, why: copy.settings.computer.screenDetail }
-]
+];
 
 export function ComputerUseSettings() {
-  const s = settings.value!
-  const [status, setStatus] = useState<ComputerStatus | null>(null)
+  const s = settings.value!;
+  const [status, setStatus] = useState<ComputerStatus | null>(null);
   useEffect(() => {
     // The permissions are switched on in System Settings, so look again whenever the user comes back.
-    const refresh = () => void api.computer.status().then(setStatus)
-    refresh()
-    window.addEventListener('focus', refresh)
-    return () => window.removeEventListener('focus', refresh)
-  }, [])
-  const supported = status?.supported !== false
+    const refresh = () => void api.computer.status().then(setStatus);
+    refresh();
+    window.addEventListener('focus', refresh);
+
+    return () => window.removeEventListener('focus', refresh);
+  }, []);
+  const supported = status?.supported !== false;
+
   return (
     <div class="space-y-6">
       <section>
         <div class="flex items-center gap-3 rounded-lg border bg-card px-3.5 py-3">
           <div class="min-w-0 flex-1">
             <div class="text-[13px] font-medium">{copy.settings.computer.enable}</div>
-            <div class="text-xs text-muted-foreground">
-              {supported
-                ? copy.settings.computer.detail(personaName())
-                : copy.settings.computer.macOnly}
-            </div>
+            <div class="text-xs text-muted-foreground">{supported ? copy.settings.computer.detail(personaName()) : copy.settings.computer.macOnly}</div>
           </div>
-          <Switch on={s.computerUse} onChange={(computerUse) => void updateSettings({ computerUse })} label={copy.settings.computer.enable} disabled={!supported} />
+          <Switch
+            on={s.computerUse}
+            onChange={(computerUse) => void updateSettings({ computerUse })}
+            label={copy.settings.computer.enable}
+            disabled={!supported}
+          />
         </div>
       </section>
       {supported && (
@@ -52,7 +55,9 @@ export function ComputerUseSettings() {
                   <div class="text-xs text-muted-foreground">{status?.[p.id] ? copy.settings.computer.allowed : p.why}</div>
                 </div>
                 {!status?.[p.id] && (
-                  <Button size="sm" variant="outline" onClick={() => void api.computer.openPermission(p.id).then(setStatus)}>{copy.settings.computer.openSystem}</Button>
+                  <Button size="sm" variant="outline" onClick={() => void api.computer.openPermission(p.id).then(setStatus)}>
+                    {copy.settings.computer.openSystem}
+                  </Button>
                 )}
               </div>
             ))}
@@ -69,5 +74,5 @@ export function ComputerUseSettings() {
         </ul>
       </section>
     </div>
-  )
+  );
 }

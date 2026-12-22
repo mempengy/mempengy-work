@@ -1,4 +1,4 @@
-import type { ChangedFile } from '../shared/events'
+import type { ChangedFile } from '../shared/events';
 
 /**
  * Whether a folder's changes are worth a "Changed files" card. Code chats always show them. In a work chat the
@@ -6,7 +6,13 @@ import type { ChangedFile } from '../shared/events'
  * or removed a file that was already there, or changed a folder the user linked.
  */
 export function worthShowing(mode: string | undefined, linked: boolean, files: Pick<ChangedFile, 'status'>[]): boolean {
-  if (!files.length) return false
-  if (mode !== 'work') return true
-  return linked || files.some((f) => f.status !== 'A')
+  if (!files.length) {
+    return false;
+  }
+
+  if (mode !== 'work') {
+    return true;
+  }
+
+  return linked || files.some((f) => f.status !== 'A');
 }

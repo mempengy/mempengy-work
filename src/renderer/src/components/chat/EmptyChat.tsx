@@ -1,13 +1,13 @@
-import { FileText, ListTodo, Search, Terminal } from 'lucide-preact'
-import { useMemo, useState } from 'preact/hooks'
-import { appMode, settings } from '@/state'
-import { cn } from '@/lib/utils'
-import type { ThreadMode } from '../../../../shared/events'
-import { Setup } from './composer-parts'
-import { Mark } from '../../../../themes/active-visuals'
-import { copy, theme } from '../../../../themes/active'
-import type { ComponentChildren, RefObject } from 'preact'
-import { ProjectPicker } from './ProjectPicker'
+import { FileText, ListTodo, Search, Terminal } from 'lucide-preact';
+import { useMemo, useState } from 'preact/hooks';
+import { appMode, settings } from '@/state';
+import { cn } from '@/lib/utils';
+import type { ThreadMode } from '../../../../shared/events';
+import { Setup } from './composer-parts';
+import { Mark } from '../../../../themes/active-visuals';
+import { copy, theme } from '../../../../themes/active';
+import type { ComponentChildren, RefObject } from 'preact';
+import { ProjectPicker } from './ProjectPicker';
 
 export const SUGGESTIONS: Record<ThreadMode, { icon: typeof Search; label: string; hint: string; text: string }[]> = {
   work: [
@@ -20,21 +20,33 @@ export const SUGGESTIONS: Record<ThreadMode, { icon: typeof Search; label: strin
     { icon: Terminal, label: copy.chat.suggestions.fix.label, hint: copy.chat.suggestions.fix.hint, text: copy.chat.suggestions.fix.text },
     { icon: FileText, label: copy.chat.suggestions.tests.label, hint: copy.chat.suggestions.tests.hint, text: copy.chat.suggestions.tests.text }
   ]
-}
+};
 
-const GREETINGS: Record<ThreadMode, ((name?: string) => string)[]> = copy.chat.greetings
+const GREETINGS: Record<ThreadMode, ((name?: string) => string)[]> = copy.chat.greetings;
 
 function pickGreeting(mode: ThreadMode, name?: string) {
-  const pool = GREETINGS[mode]
-  const pick = pool[Math.floor(Math.random() * pool.length)]
-  return pick(name?.trim() || undefined)
+  const pool = GREETINGS[mode];
+  const pick = pool[Math.floor(Math.random() * pool.length)];
+
+  return pick(name?.trim() || undefined);
 }
 
 /** A chat with no messages: a greeting, the project to work in, the composer (`children`) and a few ways to start. */
-export function EmptyChat({ id, scroller, onSuggestion, children }: { id: string | null; scroller: RefObject<HTMLDivElement | null>; onSuggestion: (text: string) => void; children: ComponentChildren }) {
-  const [hop, setHop] = useState(0)
-  const userName = settings.value?.profile.userName
-  const welcomeLine = useMemo(() => pickGreeting(appMode.value, userName), [id, appMode.value, userName])
+export function EmptyChat({
+  id,
+  scroller,
+  onSuggestion,
+  children
+}: {
+  id: string | null;
+  scroller: RefObject<HTMLDivElement | null>;
+  onSuggestion: (text: string) => void;
+  children: ComponentChildren;
+}) {
+  const [hop, setHop] = useState(0);
+  const userName = settings.value?.profile.userName;
+  const welcomeLine = useMemo(() => pickGreeting(appMode.value, userName), [id, appMode.value, userName]);
+
   return (
     <div ref={scroller} class="scroll-y flex flex-1 flex-col items-center justify-center px-6 pb-[8vh] pt-4">
       <div class="relative flex w-full max-w-2xl flex-col items-center">
@@ -90,5 +102,5 @@ export function EmptyChat({ id, scroller, onSuggestion, children }: { id: string
         </div>
       </div>
     </div>
-  )
+  );
 }

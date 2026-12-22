@@ -1,26 +1,40 @@
-import { GitFork, MessageSquarePlus } from 'lucide-preact'
-import type { Block } from '../../../../shared/transcript'
-import { Markdown } from '../Markdown'
-import { Tip } from '../ui/tooltip'
-import { Button } from '../ui/button'
-import { useEnter } from './enter'
-import { CopyButton, MsgTime } from './msg-actions'
-import { MESSAGE_BODY, MODERATOR_ROW, ModeratorAvatar, ModeratorName } from '../../huddle/components/huddle-messages'
-import { copy } from '../../../../themes/active'
+import { GitFork, MessageSquarePlus } from 'lucide-preact';
+import type { Block } from '../../../../shared/transcript';
+import { Markdown } from '../Markdown';
+import { Tip } from '../ui/tooltip';
+import { Button } from '../ui/button';
+import { useEnter } from './enter';
+import { CopyButton, MsgTime } from './msg-actions';
+import { MESSAGE_BODY, MODERATOR_ROW, ModeratorAvatar, ModeratorName } from '../../huddle/components/huddle-messages';
+import { copy } from '../../../../themes/active';
 
 /** What the hover row under the last text of a turn needs. */
 export interface ResponseActions {
   /** The whole response of the turn, every text block joined. */
-  text: string
-  at?: number
-  busy: boolean
-  onFork?: () => void
-  onSideChat?: () => void
+  text: string;
+  at?: number;
+  busy: boolean;
+  onFork?: () => void;
+  onSideChat?: () => void;
 }
 
-export function TextBlock({ b, sideChatIndex, actions, hideHeader }: { b: Extract<Block, { kind: 'text' }>; sideChatIndex?: number; actions?: ResponseActions; hideHeader?: boolean }) {
+export function TextBlock({
+  b,
+  sideChatIndex,
+  actions,
+  hideHeader
+}: {
+  b: Extract<Block, { kind: 'text' }>;
+  sideChatIndex?: number;
+  actions?: ResponseActions;
+  hideHeader?: boolean;
+}) {
   return (
-    <div class={useEnter(b.id)} data-side-chat-index={sideChatIndex} data-side-chat-label={sideChatIndex === undefined ? 'Chat history' : `Assistant response ${sideChatIndex}`}>
+    <div
+      class={useEnter(b.id)}
+      data-side-chat-index={sideChatIndex}
+      data-side-chat-label={sideChatIndex === undefined ? 'Chat history' : `Assistant response ${sideChatIndex}`}
+    >
       <div class={actions && !b.streaming ? 'group/resp' : undefined}>
         {b.inHuddle ? (
           <div class={MODERATOR_ROW}>
@@ -57,5 +71,5 @@ export function TextBlock({ b, sideChatIndex, actions, hideHeader }: { b: Extrac
         )}
       </div>
     </div>
-  )
+  );
 }

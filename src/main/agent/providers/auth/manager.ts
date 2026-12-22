@@ -1,21 +1,21 @@
-import { randomBytes } from 'node:crypto'
-import type { ProviderAuthState } from '../../../../shared/ipc'
-import type { Settings } from '../../../settings'
-import type { ProviderRegistry } from '../registry'
-import { DeviceAuthError, isSafeAuthUrl, pollDeviceToken, startDeviceAuth, type OAuthTokenResult, type PollOptions } from './device-code'
-import { buildPkceAuthorizeUrl, exchangePkceCode, generatePkcePair, listenForPkceCallback } from './pkce'
-import { copy } from '../../../../themes/active'
+import { randomBytes } from 'node:crypto';
+import type { ProviderAuthState } from '../../../../shared/ipc';
+import type { Settings } from '../../../settings';
+import type { ProviderRegistry } from '../registry';
+import { DeviceAuthError, isSafeAuthUrl, pollDeviceToken, startDeviceAuth, type OAuthTokenResult, type PollOptions } from './device-code';
+import { buildPkceAuthorizeUrl, exchangePkceCode, generatePkcePair, listenForPkceCallback } from './pkce';
+import { copy } from '../../../../themes/active';
 
 interface ActiveFlow {
-  state: ProviderAuthState
-  openUrl: string
-  cancel: () => void
+  state: ProviderAuthState;
+  openUrl: string;
+  cancel: () => void;
 }
 
 export interface ProviderAuthManagerOptions {
-  fetch?: typeof fetch
-  openExternal?: (url: string) => void
-  pollOptions?: Omit<PollOptions, 'fetch' | 'signal'>
+  fetch?: typeof fetch;
+  openExternal?: (url: string) => void;
+  pollOptions?: Omit<PollOptions, 'fetch' | 'signal'>;
 }
 
 /**
@@ -24,37 +24,43 @@ export interface ProviderAuthManagerOptions {
  * pushes live state transitions to listeners, and persists tokens via Settings.
  */
 export class ProviderAuthManager {
-  private readonly active = new Map<string, ActiveFlow>()
-  private readonly listeners = new Set<(state: ProviderAuthState) => void>()
-  private readonly fetchFn: typeof fetch
-  private readonly openExternal?: (url: string) => void
-  private readonly pollOptions?: Omit<PollOptions, 'fetch' | 'signal'>
+  private readonly active = new Map<string, ActiveFlow>();
+  private readonly listeners = new Set<(state: ProviderAuthState) => void>();
+  private readonly fetchFn: typeof fetch;
+  private readonly openExternal?: (url: string) => void;
+  private readonly pollOptions?: Omit<PollOptions, 'fetch' | 'signal'>;
 
   constructor(
     private readonly settings: Settings,
     private readonly providers: ProviderRegistry,
     opts: ProviderAuthManagerOptions = {}
   ) {
-    this.fetchFn = opts.fetch ?? fetch
-    this.openExternal = opts.openExternal
-    this.pollOptions = opts.pollOptions
+    this.fetchFn = opts.fetch ?? fetch;
+    this.openExternal = opts.openExternal;
+    this.pollOptions = opts.pollOptions;
   }
 
   onStateChange(listener: (state: ProviderAuthState) => void): () => void {
-    this.listeners.add(listener)
-    return () => this.listeners.delete(listener)
+    this.listeners.add(listener);
+
+    return () => this.listeners.delete(listener);
   }
 
   private emit(state: ProviderAuthState) {
-    for (const fn of this.listeners) fn(state)
+    for (const fn of this.listeners) {
+      fn(state);
+    }
   }
 
   getState(providerId: string): ProviderAuthState {
-    return this.active.get(providerId)?.state ?? { providerId, status: 'idle' }
+    return this.active.get(providerId)?.state ?? { providerId, status: 'idle' };
   }
 
   private async finishAuth(providerId: string, flow: ActiveFlow, tokens: OAuthTokenResult) {
-    if (this.active.get(providerId) !== flow) return
+    if (this.active.get(providerId) !== flow) {
+      return;
+    }
+
     this.settings.setCredential(providerId, {
       kind: 'oauth',
       accessToken: tokens.accessToken,
@@ -62,42 +68,57 @@ export class ProviderAuthManager {
       ...(tokens.expiresAt !== undefined ? { expiresAt: tokens.expiresAt } : {}),
       ...(tokens.scope ? { scope: tokens.scope } : {}),
       ...(tokens.account ? { account: tokens.account } : {})
-    })
-    this.providers.clearUsageCache(providerId)
+    });
+    this.providers.clearUsageCache(providerId);
     try {
-      const entries = await this.providers.listModels(providerId, { apiKey: tokens.accessToken })
-      this.settings.setProviderModels(providerId, entries)
+      const entries = await this.providers.listModels(providerId, { apiKey: tokens.accessToken });
+      this.settings.setProviderModels(providerId, entries);
     } catch {
       /* credential is saved; model list will retry on next launch */
     }
-    void this.providers.getUsageLimits(providerId, { force: true })
-    this.active.delete(providerId)
-    this.emit({ providerId, status: 'authorized' })
+
+    void this.providers.getUsageLimits(providerId, { force: true });
+    this.active.delete(providerId);
+    this.emit({ providerId, status: 'authorized' });
   }
 
   private handleAuthError(providerId: string, flow: ActiveFlow, err: unknown) {
-    if (this.active.get(providerId) !== flow) return
-    this.active.delete(providerId)
-    if (err instanceof DeviceAuthError && err.code === 'cancelled') {
-      this.emit({ providerId, status: 'idle' })
-      return
+    if (this.active.get(providerId) !== flow) {
+      return;
     }
-    this.emit({ providerId, status: 'error', message: err instanceof Error ? err.message : String(err) })
+
+    this.active.delete(providerId);
+    if (err instanceof DeviceAuthError && err.code === 'cancelled') {
+      this.emit({ providerId, status: 'idle' });
+
+      return;
+    }
+
+    this.emit({ providerId, status: 'error', message: err instanceof Error ? err.message : String(err) });
   }
 
   /** Initiates the provider's configured interactive browser auth flow (device-code or PKCE). */
   async startDeviceAuth(providerId: string): Promise<ProviderAuthState> {
-    const provider = this.providers.get(providerId)
-    if (provider?.deviceCodeFlow) return this.startDeviceCodeFlow(providerId, provider.deviceCodeFlow)
-    if (provider?.pkceFlow) return this.startPkceFlow(providerId, provider.pkceFlow)
-    throw new Error(copy.system.auth.unsupported(providerId))
+    const provider = this.providers.get(providerId);
+    if (provider?.deviceCodeFlow) {
+      return this.startDeviceCodeFlow(providerId, provider.deviceCodeFlow);
+    }
+
+    if (provider?.pkceFlow) {
+      return this.startPkceFlow(providerId, provider.pkceFlow);
+    }
+
+    throw new Error(copy.system.auth.unsupported(providerId));
   }
 
-  private async startDeviceCodeFlow(providerId: string, cfg: NonNullable<ReturnType<ProviderRegistry['get']>>['deviceCodeFlow'] & {}): Promise<ProviderAuthState> {
-    this.cancel(providerId)
+  private async startDeviceCodeFlow(
+    providerId: string,
+    cfg: NonNullable<ReturnType<ProviderRegistry['get']>>['deviceCodeFlow'] & {}
+  ): Promise<ProviderAuthState> {
+    this.cancel(providerId);
 
-    const auth = await startDeviceAuth(cfg, this.fetchFn)
-    const abort = new AbortController()
+    const auth = await startDeviceAuth(cfg, this.fetchFn);
+    const abort = new AbortController();
     const pending: ProviderAuthState = {
       providerId,
       status: 'pending',
@@ -105,32 +126,32 @@ export class ProviderAuthManager {
       verificationUri: auth.verificationUri,
       ...(auth.verificationUriComplete ? { verificationUriComplete: auth.verificationUriComplete } : {}),
       expiresAt: auth.expiresAt
-    }
+    };
 
     const flow: ActiveFlow = {
       state: pending,
       openUrl: auth.verificationUriComplete ?? auth.verificationUri,
       cancel: () => abort.abort()
-    }
-    this.active.set(providerId, flow)
-    this.emit(pending)
+    };
+    this.active.set(providerId, flow);
+    this.emit(pending);
 
     void pollDeviceToken(cfg, auth, { ...this.pollOptions, fetch: this.fetchFn, signal: abort.signal })
       .then((tokens) => this.finishAuth(providerId, flow, tokens))
-      .catch((err) => this.handleAuthError(providerId, flow, err))
+      .catch((err) => this.handleAuthError(providerId, flow, err));
 
-    return pending
+    return pending;
   }
 
   private async startPkceFlow(providerId: string, cfg: NonNullable<ReturnType<ProviderRegistry['get']>>['pkceFlow'] & {}): Promise<ProviderAuthState> {
-    this.cancel(providerId)
+    this.cancel(providerId);
 
-    const { verifier, challenge } = generatePkcePair()
-    const expectedState = cfg.useState === false ? undefined : randomBytes(16).toString('hex')
-    const timeoutMs = cfg.timeoutMs ?? 5 * 60_000
-    const listener = await listenForPkceCallback({ expectedState, timeoutMs })
-    const authorizeUrl = buildPkceAuthorizeUrl(cfg, listener.callbackUrl, challenge, expectedState)
-    const abort = new AbortController()
+    const { verifier, challenge } = generatePkcePair();
+    const expectedState = cfg.useState === false ? undefined : randomBytes(16).toString('hex');
+    const timeoutMs = cfg.timeoutMs ?? 5 * 60_000;
+    const listener = await listenForPkceCallback({ expectedState, timeoutMs });
+    const authorizeUrl = buildPkceAuthorizeUrl(cfg, listener.callbackUrl, challenge, expectedState);
+    const abort = new AbortController();
 
     const pending: ProviderAuthState = {
       providerId,
@@ -138,51 +159,60 @@ export class ProviderAuthManager {
       verificationUri: new URL(authorizeUrl).origin + new URL(authorizeUrl).pathname,
       verificationUriComplete: authorizeUrl,
       expiresAt: Date.now() + timeoutMs
-    }
+    };
 
     const flow: ActiveFlow = {
       state: pending,
       openUrl: authorizeUrl,
       cancel: () => {
-        abort.abort()
-        listener.cancel()
+        abort.abort();
+        listener.cancel();
       }
-    }
-    this.active.set(providerId, flow)
-    this.emit(pending)
+    };
+    this.active.set(providerId, flow);
+    this.emit(pending);
 
     void listener.result
       .then((code) => exchangePkceCode(cfg, code, verifier, listener.callbackUrl, this.fetchFn, abort.signal))
       .then((tokens) => this.finishAuth(providerId, flow, tokens))
-      .catch((err) => this.handleAuthError(providerId, flow, err))
+      .catch((err) => this.handleAuthError(providerId, flow, err));
 
-    return pending
+    return pending;
   }
 
   /** Opens the pending verification/authorization URL in the user's browser after verifying it uses https:. */
   openAuthUrl(providerId: string) {
-    const flow = this.active.get(providerId)
-    if (!flow) return
-    if (!isSafeAuthUrl(flow.openUrl)) {
-      throw new Error(copy.system.auth.unsafeUrl)
+    const flow = this.active.get(providerId);
+    if (!flow) {
+      return;
     }
-    this.openExternal?.(flow.openUrl)
+
+    if (!isSafeAuthUrl(flow.openUrl)) {
+      throw new Error(copy.system.auth.unsafeUrl);
+    }
+
+    this.openExternal?.(flow.openUrl);
   }
 
   /** Cancels an active sign-in flow for one provider (or all when omitted). */
   cancel(providerId?: string) {
     if (providerId) {
-      const flow = this.active.get(providerId)
-      if (!flow) return
-      this.active.delete(providerId)
-      flow.cancel()
-      this.emit({ providerId, status: 'idle' })
-      return
+      const flow = this.active.get(providerId);
+      if (!flow) {
+        return;
+      }
+
+      this.active.delete(providerId);
+      flow.cancel();
+      this.emit({ providerId, status: 'idle' });
+
+      return;
     }
+
     for (const [id, flow] of this.active) {
-      this.active.delete(id)
-      flow.cancel()
-      this.emit({ providerId: id, status: 'idle' })
+      this.active.delete(id);
+      flow.cancel();
+      this.emit({ providerId: id, status: 'idle' });
     }
   }
 }

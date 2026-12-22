@@ -1,70 +1,92 @@
-import { Files, GitCompareArrows, Globe, Plus, LayoutGrid, MessageSquare, Users, ListTodo, Undo2 } from 'lucide-preact'
-import { useEffect, useRef, useState } from 'preact/hooks'
-import { overlays } from '@/layout'
-import { api } from '@/api'
-import { clearBrowserPreview, showBrowserPreview } from '@/browser'
-import { activeThread } from '@/state'
-import { runningBackground } from '@/background'
-import { keyOf, layoutOf, openTab } from '@/tabs'
-import { Button } from '../ui/button'
-import { Badge } from '../ui/badge'
-import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '../ui/menu'
-import { labelOf, tabMeta } from './tab-labels'
-import { menuTabs } from '@/contrib-host/registry'
-import { copy } from '../../../../themes/active'
+import { Files, GitCompareArrows, Globe, Plus, LayoutGrid, MessageSquare, Users, ListTodo, Undo2 } from 'lucide-preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { overlays } from '@/layout';
+import { api } from '@/api';
+import { clearBrowserPreview, showBrowserPreview } from '@/browser';
+import { activeThread } from '@/state';
+import { runningBackground } from '@/background';
+import { keyOf, layoutOf, openTab } from '@/tabs';
+import { Button } from '../ui/button';
+import { Badge } from '../ui/badge';
+import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '../ui/menu';
+import { labelOf, tabMeta } from './tab-labels';
+import { menuTabs } from '@/contrib-host/registry';
+import { copy } from '../../../../themes/active';
 
-const afterPaint = () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
-const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+const afterPaint = () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
 /** The + menu: everything that exists (open or not) and what was closed recently. */
 export function OpenMenu({ id, browserTabId }: { id: string; browserTabId?: string }) {
-  const [open, setOpen] = useState(false)
-  const pending = useRef(false)
+  const [open, setOpen] = useState(false);
+  const pending = useRef(false);
   // Set while the native browser view is hidden for this menu, which lasts until the menu has animated out.
-  const held = useRef<{ tabId?: string } | null>(null)
-  const clearTimer = useRef<number | undefined>(undefined)
+  const held = useRef<{ tabId?: string } | null>(null);
+  const clearTimer = useRef<number | undefined>(undefined);
   const release = () => {
-    if (!held.current) return
-    const { tabId } = held.current
-    held.current = null
-    overlays.value--
+    if (!held.current) {
+      return;
+    }
+
+    const { tabId } = held.current;
+    held.current = null;
+    overlays.value--;
     // Keep the picture until the native view is back over it, so the slot never flashes empty.
-    if (tabId) clearTimer.current = window.setTimeout(() => clearBrowserPreview(tabId), 100)
-  }
-  useEffect(() => release, [])
+    if (tabId) {
+      clearTimer.current = window.setTimeout(() => clearBrowserPreview(tabId), 100);
+    }
+  };
+
+  useEffect(() => release, []);
   const onOpenChange = (next: boolean) => {
     // Reopened while still animating out: the view is already hidden.
     if (!next || held.current) {
-      setOpen(next)
-      return
+      setOpen(next);
+
+      return;
     }
-    if (pending.current) return
-    pending.current = true
-    window.clearTimeout(clearTimer.current)
-    const tabId = window.pengy ? browserTabId : undefined
+
+    if (pending.current) {
+      return;
+    }
+
+    pending.current = true;
+    window.clearTimeout(clearTimer.current);
+    const tabId = window.pengy ? browserTabId : undefined;
     void (async () => {
       if (tabId) {
-        const image = await api.browser.screenshot(tabId)
-        if (!image) throw new Error(copy.pane.browser.captureFailed)
-        const preview = new Image()
-        preview.src = `data:image/png;base64,${image}`
-        await preview.decode()
-        showBrowserPreview(tabId, image)
-        await nextFrame()
-        await api.browser.bounds(tabId, null)
+        const image = await api.browser.screenshot(tabId);
+        if (!image) {
+          throw new Error(copy.pane.browser.captureFailed);
+        }
+
+        const preview = new Image();
+        preview.src = `data:image/png;base64,${image}`;
+        await preview.decode();
+        showBrowserPreview(tabId, image);
+        await nextFrame();
+        await api.browser.bounds(tabId, null);
       }
-      held.current = { tabId }
-      overlays.value++ // hide the native browser view before the HTML menu is rendered
-      if (tabId) await afterPaint()
-      pending.current = false
-      setOpen(true)
+
+      held.current = { tabId };
+      overlays.value++; // hide the native browser view before the HTML menu is rendered
+      if (tabId) {
+        await afterPaint();
+      }
+
+      pending.current = false;
+      setOpen(true);
     })().catch(() => {
-      pending.current = false
-      if (tabId) clearBrowserPreview(tabId)
-    })
-  }
-  const lay = layoutOf(id)
-  const titleOf = labelOf
+      pending.current = false;
+      if (tabId) {
+        clearBrowserPreview(tabId);
+      }
+    });
+  };
+
+  const lay = layoutOf(id);
+  const titleOf = labelOf;
+
   return (
     <Menu open={open} onOpenChange={onOpenChange}>
       <MenuTrigger asChild>
@@ -95,7 +117,11 @@ export function OpenMenu({ id, browserTabId }: { id: string; browserTabId?: stri
         <MenuItem onSelect={() => openTab(id, { kind: 'jobs' })}>
           <ListTodo size={13} />
           <span class="flex-1">{copy.pane.tabs.jobs}</span>
-          {runningBackground(id) > 0 && <Badge variant="solid" shape="count">{runningBackground(id)}</Badge>}
+          {runningBackground(id) > 0 && (
+            <Badge variant="solid" shape="count">
+              {runningBackground(id)}
+            </Badge>
+          )}
         </MenuItem>
         <MenuItem onSelect={() => openTab(id, { kind: 'experts' })}>
           <Users size={13} />
@@ -106,13 +132,14 @@ export function OpenMenu({ id, browserTabId }: { id: string; browserTabId?: stri
           <span class="flex-1">{copy.pane.tabs.sideChats}</span>
         </MenuItem>
         {menuTabs().map(({ kind }) => {
-          const Icon = tabMeta({ kind }).icon
+          const Icon = tabMeta({ kind }).icon;
+
           return (
             <MenuItem key={kind} onSelect={() => openTab(id, { kind })}>
               <Icon size={13} />
               <span class="flex-1">{labelOf({ kind })}</span>
             </MenuItem>
-          )
+          );
         })}
         {lay.closed.length > 0 && (
           <>
@@ -128,5 +155,5 @@ export function OpenMenu({ id, browserTabId }: { id: string; browserTabId?: stri
         )}
       </MenuContent>
     </Menu>
-  )
+  );
 }

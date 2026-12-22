@@ -1,23 +1,33 @@
-import { copy, theme } from '../../themes/active'
-import { randomBytes } from 'node:crypto'
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { createServer, type Server } from 'node:http'
-import { auth, extractWWWAuthenticateParams, OAuthError, OAuthErrorCode, UnauthorizedError, type AuthProvider, type OAuthClientMetadata, type OAuthClientProvider, type OAuthDiscoveryState } from '@modelcontextprotocol/client'
-import type { Cipher } from '../settings'
-import { writeAtomic } from '../json-file'
+import { copy, theme } from '../../themes/active';
+import { randomBytes } from 'node:crypto';
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { createServer, type Server } from 'node:http';
+import {
+  auth,
+  extractWWWAuthenticateParams,
+  OAuthError,
+  OAuthErrorCode,
+  UnauthorizedError,
+  type AuthProvider,
+  type OAuthClientMetadata,
+  type OAuthClientProvider,
+  type OAuthDiscoveryState
+} from '@modelcontextprotocol/client';
+import type { Cipher } from '../settings';
+import { writeAtomic } from '../json-file';
 
 /** How a remote server is authenticated, beyond plain headers. */
 export type McpAuth =
   | { type: 'oauth'; clientId?: string; clientSecret?: string; scope?: string }
-  | { type: 'client_credentials'; clientId: string; clientSecret: string; scope?: string; issuer?: string }
+  | { type: 'client_credentials'; clientId: string; clientSecret: string; scope?: string; issuer?: string };
 
 /** Fixed, so the redirect address a server registered earlier stays valid between runs. */
-export const OAUTH_PORT = 47617
+export const OAUTH_PORT = 47617;
 
 /** What we keep per server after sign-in: the client the server registered for us, and its tokens. */
 interface Record_ {
-  clientInfo?: unknown
-  tokens?: unknown
+  clientInfo?: unknown;
+  tokens?: unknown;
 }
 
 /**
@@ -25,63 +35,77 @@ interface Record_ {
  * Without working encryption it lives in memory only: a token is never written in plain text.
  */
 export class OAuthStore {
-  private data: Record<string, Record_> = {}
-  private inflight = new Map<string, Promise<void>>()
+  private data: Record<string, Record_> = {};
+  private inflight = new Map<string, Promise<void>>();
 
   constructor(
     private file: string,
     private cipher: Cipher
   ) {
     try {
-      if (existsSync(file) && cipher.available()) this.data = JSON.parse(cipher.decrypt(readFileSync(file, 'utf8')))
+      if (existsSync(file) && cipher.available()) {
+        this.data = JSON.parse(cipher.decrypt(readFileSync(file, 'utf8')));
+      }
     } catch {
-      this.data = {}
+      this.data = {};
     }
   }
 
   get(name: string): Record_ {
-    return this.data[name] ?? {}
+    return this.data[name] ?? {};
   }
 
   set(name: string, patch: Record_) {
-    this.data[name] = { ...this.data[name], ...patch }
-    this.save()
+    this.data[name] = { ...this.data[name], ...patch };
+    this.save();
   }
 
   clear(name: string) {
-    delete this.data[name]
-    this.save()
+    delete this.data[name];
+    this.save();
   }
 
   /** Forgets stored tokens while keeping any dynamically registered client info. */
   clearTokens(name: string) {
-    if (!this.data[name]?.tokens) return
-    const { tokens: _t, ...rest } = this.data[name]
-    this.data[name] = rest
-    this.save()
+    if (!this.data[name]?.tokens) {
+      return;
+    }
+
+    const { tokens: _t, ...rest } = this.data[name];
+    this.data[name] = rest;
+    this.save();
   }
 
   /** Runs `fn` at most once at a time per server, sharing the in-flight promise with concurrent callers. */
   refreshing(name: string, fn: () => Promise<void>): Promise<void> {
-    const existing = this.inflight.get(name)
-    if (existing) return existing
+    const existing = this.inflight.get(name);
+    if (existing) {
+      return existing;
+    }
+
     const p = fn().finally(() => {
-      if (this.inflight.get(name) === p) this.inflight.delete(name)
-    })
-    this.inflight.set(name, p)
-    return p
+      if (this.inflight.get(name) === p) {
+        this.inflight.delete(name);
+      }
+    });
+    this.inflight.set(name, p);
+
+    return p;
   }
 
   private save() {
-    if (!this.cipher.available()) return
-    writeAtomic(this.file, this.cipher.encrypt(JSON.stringify(this.data)), 0o600)
+    if (!this.cipher.available()) {
+      return;
+    }
+
+    writeAtomic(this.file, this.cipher.encrypt(JSON.stringify(this.data)), 0o600);
   }
 }
 
 /** Thrown while loading tools in the background when a server needs the user to sign in. */
 export class SignInRequired extends Error {
   constructor() {
-    super(copy.system.auth.required)
+    super(copy.system.auth.required);
   }
 }
 
@@ -90,11 +114,11 @@ export class SignInRequired extends Error {
  * `interactive` is false while tools load in the background: needing a sign-in is then reported, and no browser opens.
  */
 export class PengyOAuthProvider implements OAuthClientProvider {
-  interactive = false
-  needsSignIn = false
-  pendingState = ''
-  private verifier = ''
-  private discovery?: OAuthDiscoveryState
+  interactive = false;
+  needsSignIn = false;
+  pendingState = '';
+  private verifier = '';
+  private discovery?: OAuthDiscoveryState;
 
   constructor(
     private name: string,
@@ -105,7 +129,7 @@ export class PengyOAuthProvider implements OAuthClientProvider {
   ) {}
 
   get redirectUrl() {
-    return `http://127.0.0.1:${this.port}/callback`
+    return `http://127.0.0.1:${this.port}/callback`;
   }
 
   get clientMetadata(): OAuthClientMetadata {
@@ -116,48 +140,63 @@ export class PengyOAuthProvider implements OAuthClientProvider {
       response_types: ['code'],
       token_endpoint_auth_method: this.cfg.clientSecret ? 'client_secret_post' : 'none',
       ...(this.cfg.scope ? { scope: this.cfg.scope } : {})
-    } as OAuthClientMetadata
+    } as OAuthClientMetadata;
   }
 
   state() {
-    return (this.pendingState = randomBytes(16).toString('hex'))
+    return (this.pendingState = randomBytes(16).toString('hex'));
   }
 
   clientInformation(): any {
     // A client the user registered by hand wins over one the server registered for us.
-    if (this.cfg.clientId) return { client_id: this.cfg.clientId, ...(this.cfg.clientSecret ? { client_secret: this.cfg.clientSecret } : {}) }
-    return this.store.get(this.name).clientInfo
+    if (this.cfg.clientId) {
+      return { client_id: this.cfg.clientId, ...(this.cfg.clientSecret ? { client_secret: this.cfg.clientSecret } : {}) };
+    }
+
+    return this.store.get(this.name).clientInfo;
   }
+
   saveClientInformation(info: unknown) {
-    this.store.set(this.name, { clientInfo: info })
+    this.store.set(this.name, { clientInfo: info });
   }
+
   tokens(): any {
-    return this.store.get(this.name).tokens
+    return this.store.get(this.name).tokens;
   }
+
   saveTokens(tokens: unknown) {
-    this.store.set(this.name, { tokens })
+    this.store.set(this.name, { tokens });
   }
+
   saveCodeVerifier(v: string) {
-    this.verifier = v
+    this.verifier = v;
   }
+
   codeVerifier() {
-    return this.verifier
+    return this.verifier;
   }
+
   // Lets the SDK check that the code comes back from the same authorization server that was asked (mix-up defense).
   // Kept in memory: a sign-in starts and finishes within one provider.
   saveDiscoveryState(s: OAuthDiscoveryState) {
-    this.discovery = s
+    this.discovery = s;
   }
+
   discoveryState() {
-    return this.discovery
+    return this.discovery;
   }
+
   redirectToAuthorization(url: URL) {
     if (!this.interactive) {
-      this.needsSignIn = true
-      throw new SignInRequired()
+      this.needsSignIn = true;
+      throw new SignInRequired();
     }
-    if (!/^https?:$/.test(url.protocol)) throw new Error(copy.system.auth.unsafeServerUrl)
-    this.open(url.toString())
+
+    if (!/^https?:$/.test(url.protocol)) {
+      throw new Error(copy.system.auth.unsafeServerUrl);
+    }
+
+    this.open(url.toString());
   }
 
   /**
@@ -169,69 +208,85 @@ export class PengyOAuthProvider implements OAuthClientProvider {
       token: () => this.tokens()?.access_token,
       onUnauthorized: (ctx) =>
         this.store.refreshing(this.name, async () => {
-          const { resourceMetadataUrl, scope } = extractWWWAuthenticateParams(ctx.response)
+          const { resourceMetadataUrl, scope } = extractWWWAuthenticateParams(ctx.response);
           try {
             const res = await auth(this, {
               serverUrl: ctx.serverUrl,
               resourceMetadataUrl,
               scope,
               fetchFn: ctx.fetchFn
-            })
-            if (res !== 'AUTHORIZED') throw new UnauthorizedError()
+            });
+            if (res !== 'AUTHORIZED') {
+              throw new UnauthorizedError();
+            }
           } catch (e) {
             if (e instanceof OAuthError && e.code !== OAuthErrorCode.ServerError) {
-              this.store.clearTokens(this.name)
-              this.needsSignIn = true
+              this.store.clearTokens(this.name);
+              this.needsSignIn = true;
             }
-            throw e
+
+            throw e;
           }
         })
-    }
+    };
   }
 }
 
 const PAGE = (title: string, body: string) =>
-  `<!doctype html><meta charset="utf-8"><title>${title}</title><body style="font:15px -apple-system,system-ui,sans-serif;display:grid;place-items:center;height:100vh;margin:0;color:${theme.colors.signInText}"><div style="text-align:center"><h2>${title}</h2><p>${body}</p></div>`
+  `<!doctype html><meta charset="utf-8"><title>${title}</title><body style="font:15px -apple-system,system-ui,sans-serif;display:grid;place-items:center;height:100vh;margin:0;color:${theme.colors.signInText}"><div style="text-align:center"><h2>${title}</h2><p>${body}</p></div>`;
 
 /** Waits for the browser to come back to the loopback address with `?code=…&state=…`. Only the matching state is accepted. */
 export function listenForCallback(port: number, expectedState: () => string, timeoutMs = 5 * 60_000) {
-  let server: Server | undefined
-  let timer: NodeJS.Timeout | undefined
+  let server: Server | undefined;
+  let timer: NodeJS.Timeout | undefined;
   const close = () => {
-    clearTimeout(timer)
-    server?.close()
-    server?.closeAllConnections?.()
-  }
+    clearTimeout(timer);
+    server?.close();
+    server?.closeAllConnections?.();
+  };
+
   const ready = new Promise<void>((res, rej) => {
-    server = createServer()
-    server.once('error', (e: NodeJS.ErrnoException) => rej(new Error(e.code === 'EADDRINUSE' ? copy.system.auth.portInUse(port) : e.message)))
-    server.listen(port, '127.0.0.1', () => res())
-  })
-  let abort: (e: Error) => void = () => {}
+    server = createServer();
+    server.once('error', (e: NodeJS.ErrnoException) => rej(new Error(e.code === 'EADDRINUSE' ? copy.system.auth.portInUse(port) : e.message)));
+    server.listen(port, '127.0.0.1', () => res());
+  });
+  let abort: (e: Error) => void = () => {};
   const result = new Promise<{ code: string; iss?: string }>((res, rej) => {
-    abort = rej
-    timer = setTimeout(() => (close(), rej(new Error(copy.system.auth.timedOut))), timeoutMs)
-    ready.then(() =>
-      server!.on('request', (req, resp) => {
-        const u = new URL(req.url ?? '/', 'http://127.0.0.1')
-        if (u.pathname !== '/callback') return void resp.writeHead(404).end()
-        const send = (code: number, title: string, body: string) => resp.writeHead(code, { 'content-type': 'text/html; charset=utf-8' }).end(PAGE(title, body))
-        if (u.searchParams.get('state') !== expectedState()) return send(400, copy.system.auth.page.failed, copy.system.auth.page.mismatchRetry)
-        const err = u.searchParams.get('error')
-        const code = u.searchParams.get('code')
-        if (err || !code) {
-          send(400, copy.system.auth.page.failed, err ? copy.system.auth.page.serverSaid(err.replace(/[<>&]/g, '')) : copy.system.auth.page.noCode)
-          close()
-          return rej(new Error(err ? copy.system.auth.refused(err) : copy.system.auth.noCodeReturned))
-        }
-        send(200, copy.system.auth.page.signedIn, copy.system.auth.page.close)
-        close()
-        res({ code, iss: u.searchParams.get('iss') ?? undefined })
-      })
-    , () => {})
-  })
-  result.catch(() => {}) // the caller awaits it; this keeps an early failure from being reported as unhandled
+    abort = rej;
+    timer = setTimeout(() => (close(), rej(new Error(copy.system.auth.timedOut))), timeoutMs);
+    ready.then(
+      () =>
+        server!.on('request', (req, resp) => {
+          const u = new URL(req.url ?? '/', 'http://127.0.0.1');
+          if (u.pathname !== '/callback') {
+            return void resp.writeHead(404).end();
+          }
+
+          const send = (code: number, title: string, body: string) =>
+            resp.writeHead(code, { 'content-type': 'text/html; charset=utf-8' }).end(PAGE(title, body));
+          if (u.searchParams.get('state') !== expectedState()) {
+            return send(400, copy.system.auth.page.failed, copy.system.auth.page.mismatchRetry);
+          }
+
+          const err = u.searchParams.get('error');
+          const code = u.searchParams.get('code');
+          if (err || !code) {
+            send(400, copy.system.auth.page.failed, err ? copy.system.auth.page.serverSaid(err.replace(/[<>&]/g, '')) : copy.system.auth.page.noCode);
+            close();
+
+            return rej(new Error(err ? copy.system.auth.refused(err) : copy.system.auth.noCodeReturned));
+          }
+
+          send(200, copy.system.auth.page.signedIn, copy.system.auth.page.close);
+          close();
+          res({ code, iss: u.searchParams.get('iss') ?? undefined });
+        }),
+      () => {}
+    );
+  });
+  result.catch(() => {}); // the caller awaits it; this keeps an early failure from being reported as unhandled
   /** Stop waiting: `result` rejects, and the port is released. */
-  const cancel = () => (abort(new Error(copy.system.auth.cancelled)), close())
-  return { ready, result, close, cancel }
+  const cancel = () => (abort(new Error(copy.system.auth.cancelled)), close());
+
+  return { ready, result, close, cancel };
 }

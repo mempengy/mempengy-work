@@ -1,61 +1,70 @@
-import { useEffect, useState } from 'preact/hooks'
-import { ArrowUpRight, Workflow } from 'lucide-preact'
-import { activeId } from '@/state'
-import { docList } from '@/docs'
-import { setPane } from '@/layout'
-import { openTab } from '@/tabs'
-import { parseFlow, type FlowData } from '../../../shared/flow'
-import { cn } from '@/lib/utils'
-import { cardClass } from './ui/card'
-import { api } from '@/api'
-import { copy } from '../../../themes/active'
+import { useEffect, useState } from 'preact/hooks';
+import { ArrowUpRight, Workflow } from 'lucide-preact';
+import { activeId } from '@/state';
+import { docList } from '@/docs';
+import { setPane } from '@/layout';
+import { openTab } from '@/tabs';
+import { parseFlow, type FlowData } from '../../../shared/flow';
+import { cn } from '@/lib/utils';
+import { cardClass } from './ui/card';
+import { api } from '@/api';
+import { copy } from '../../../themes/active';
 
 /**
  * Clickable preview card for a `kind: 'flow'` artifact.
  * Reused in doc artifacts (BlockNote `flowLink` block) and in chat for automatic flow tool-result previews.
  */
 export function FlowLinkCard({ flowId, title: fallbackTitle, className }: { flowId: number; title?: string; className?: string }) {
-  const tid = activeId.value
-  const flow = docList.value.find((d) => d.id === flowId && d.kind === 'flow')
-  const title = flow?.title || fallbackTitle || copy.editor.card.flowNumber(flowId || '?')
-  const missing = !flow && docList.value.length > 0
-  const [data, setData] = useState<FlowData | null>(null)
+  const tid = activeId.value;
+  const flow = docList.value.find((d) => d.id === flowId && d.kind === 'flow');
+  const title = flow?.title || fallbackTitle || copy.editor.card.flowNumber(flowId || '?');
+  const missing = !flow && docList.value.length > 0;
+  const [data, setData] = useState<FlowData | null>(null);
 
   useEffect(() => {
     if (!tid || !flowId || missing) {
-      setData(null)
-      return
+      setData(null);
+
+      return;
     }
-    let dead = false
-    void api.artifacts.get(tid, flowId)
+
+    let dead = false;
+    void api.artifacts
+      .get(tid, flowId)
       .then((a) => {
-        if (dead || !a || a.kind !== 'flow') return
+        if (dead || !a || a.kind !== 'flow') {
+          return;
+        }
+
         try {
-          setData(parseFlow(a.markdown))
+          setData(parseFlow(a.markdown));
         } catch {
-          setData(null)
+          setData(null);
         }
       })
       .catch(() => {
-        if (!dead) setData(null)
-      })
-    return () => {
-      dead = true
-    }
-  }, [tid, flowId, missing, flow?.version])
+        if (!dead) {
+          setData(null);
+        }
+      });
 
-  const previewNodes = data?.nodes.slice(0, 4) ?? []
-  const extraCount = data && data.nodes.length > 4 ? data.nodes.length - 4 : 0
+    return () => {
+      dead = true;
+    };
+  }, [tid, flowId, missing, flow?.version]);
+
+  const previewNodes = data?.nodes.slice(0, 4) ?? [];
+  const extraCount = data && data.nodes.length > 4 ? data.nodes.length - 4 : 0;
 
   return (
-        <button
+    <button
       type="button"
       contentEditable={false}
       disabled={missing || !flowId}
       onClick={() => {
         if (tid && flowId && !missing) {
-          openTab(tid, { kind: 'flow', id: flowId })
-          setPane(tid, true)
+          openTab(tid, { kind: 'flow', id: flowId });
+          setPane(tid, true);
         }
       }}
       class={cn(cardClass(!missing), 'my-2 flex w-full flex-col gap-2.5 p-3.5 text-left', missing && 'cursor-default opacity-65', className)}
@@ -97,5 +106,5 @@ export function FlowLinkCard({ flowId, title: fallbackTitle, className }: { flow
         </div>
       )}
     </button>
-  )
+  );
 }

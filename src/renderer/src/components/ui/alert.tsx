@@ -1,6 +1,6 @@
-import { AlertCircle } from 'lucide-preact'
-import type { ComponentChildren } from 'preact'
-import { cn } from '@/lib/utils'
+import { AlertCircle } from 'lucide-preact';
+import type { ComponentChildren } from 'preact';
+import { cn } from '@/lib/utils';
 
 /** An inline error message. Announced to screen readers. */
 export function Alert({ children, class: cls, icon = true }: { children: ComponentChildren; class?: string; icon?: boolean }) {
@@ -9,5 +9,5 @@ export function Alert({ children, class: cls, icon = true }: { children: Compone
       {icon && <AlertCircle size={13} class="mt-px shrink-0" />}
       <span class="min-w-0 flex-1 select-text break-words">{children}</span>
     </div>
-  )
+  );
 }

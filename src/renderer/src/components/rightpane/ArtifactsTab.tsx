@@ -1,54 +1,54 @@
-import { LayoutGrid, MoreHorizontal, Trash2 } from 'lucide-preact'
-import { useState } from 'preact/hooks'
-import { api } from '@/api'
-import { docList, markSeen, sortedDocList } from '@/docs'
-import { openTab, pruneTabs, type Tab } from '@/tabs'
-import { ago } from '@/lib/format'
-import { actorName } from '@/state'
-import type { ArtifactKind, OfficeFormat } from '../../../../shared/ipc'
-import { errorMessage } from '../../../../shared/errors'
-import { Button } from '../ui/button'
-import { Modal } from '../ui/dialog'
-import { Menu, MenuContent, MenuItem, MenuTrigger } from '../ui/menu'
-import { officeMeta } from './office-meta'
-import { tabMeta } from './tab-labels'
-import { createArtifact, NEW_ITEMS } from './new-artifact'
-import { copy } from '../../../../themes/active'
+import { LayoutGrid, MoreHorizontal, Trash2 } from 'lucide-preact';
+import { useState } from 'preact/hooks';
+import { api } from '@/api';
+import { docList, markSeen, sortedDocList } from '@/docs';
+import { openTab, pruneTabs, type Tab } from '@/tabs';
+import { ago } from '@/lib/format';
+import { actorName } from '@/state';
+import type { ArtifactKind, OfficeFormat } from '../../../../shared/ipc';
+import { errorMessage } from '../../../../shared/errors';
+import { Button } from '../ui/button';
+import { Modal } from '../ui/dialog';
+import { Menu, MenuContent, MenuItem, MenuTrigger } from '../ui/menu';
+import { officeMeta } from './office-meta';
+import { tabMeta } from './tab-labels';
+import { createArtifact, NEW_ITEMS } from './new-artifact';
+import { copy } from '../../../../themes/active';
 
 const typeOf = (kind: ArtifactKind, format?: OfficeFormat) => {
   switch (kind) {
     case 'doc':
-      return copy.editor.kind.document
+      return copy.editor.kind.document;
     case 'flow':
-      return copy.editor.kind.flow
+      return copy.editor.kind.flow;
     case 'a2ui':
-      return copy.editor.kind.visualArtifact
+      return copy.editor.kind.visualArtifact;
     case 'html':
-      return copy.editor.kind.canvas
+      return copy.editor.kind.canvas;
     case 'office':
-      return officeMeta(format).noun
+      return officeMeta(format).noun;
     default:
-      return copy.editor.kind.artifact
+      return copy.editor.kind.artifact;
   }
-}
+};
 
 export function ArtifactsTab({ threadId }: { threadId: string }) {
-  const artifacts = sortedDocList.value
-  const [confirming, setConfirming] = useState<number | null>(null)
-  const [error, setError] = useState('')
+  const artifacts = sortedDocList.value;
+  const [confirming, setConfirming] = useState<number | null>(null);
+  const [error, setError] = useState('');
 
   const remove = async (id: number) => {
-    setConfirming(null)
+    setConfirming(null);
     try {
-      await api.artifacts.delete(threadId, id)
-      const rest = docList.value.filter((artifact) => artifact.id !== id)
-      markSeen(rest)
-      pruneTabs(threadId, new Set(rest.map((artifact) => artifact.id)))
-      setError('')
+      await api.artifacts.delete(threadId, id);
+      const rest = docList.value.filter((artifact) => artifact.id !== id);
+      markSeen(rest);
+      pruneTabs(threadId, new Set(rest.map((artifact) => artifact.id)));
+      setError('');
     } catch (e) {
-      setError(errorMessage(e))
+      setError(errorMessage(e));
     }
-  }
+  };
 
   return (
     <div class="scroll-y h-full p-4">
@@ -59,8 +59,12 @@ export function ArtifactsTab({ threadId }: { threadId: string }) {
         description={copy.pane.artifacts.deleteArtifact}
       >
         <div class="flex justify-end gap-2">
-          <Button variant="ghost" onClick={() => setConfirming(null)}>{copy.common.cancel}</Button>
-          <Button variant="danger" onClick={() => confirming !== null && void remove(confirming)}>{copy.common.deleteAction}</Button>
+          <Button variant="ghost" onClick={() => setConfirming(null)}>
+            {copy.common.cancel}
+          </Button>
+          <Button variant="danger" onClick={() => confirming !== null && void remove(confirming)}>
+            {copy.common.deleteAction}
+          </Button>
         </div>
       </Modal>
       {error && <div class="mb-3 rounded-md border border-danger/30 bg-danger/5 px-3 py-2 text-xs text-destructive">{error}</div>}
@@ -82,8 +86,9 @@ export function ArtifactsTab({ threadId }: { threadId: string }) {
       {artifacts.length ? (
         <div class="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-3">
           {artifacts.map((artifact) => {
-            const tab = { kind: artifact.kind, id: artifact.id } as Tab
-            const Icon = tabMeta(tab).icon
+            const tab = { kind: artifact.kind, id: artifact.id } as Tab;
+            const Icon = tabMeta(tab).icon;
+
             return (
               <div key={artifact.id} class="group relative min-h-36 rounded-xl border bg-card transition-colors hover:border-primary/40 hover:bg-accent/50">
                 <button
@@ -99,10 +104,10 @@ export function ArtifactsTab({ threadId }: { threadId: string }) {
                       {typeOf(artifact.kind, artifact.format)}
                     </span>
                   </div>
-                  <span class="mt-4 line-clamp-2 min-h-10 w-full break-words text-[13px] font-medium text-foreground">
-                    {artifact.title}
+                  <span class="mt-4 line-clamp-2 min-h-10 w-full break-words text-[13px] font-medium text-foreground">{artifact.title}</span>
+                  <span class="mt-auto w-full truncate pt-3 text-[11px] text-muted-foreground">
+                    {copy.pane.artifacts.edited(ago(artifact.updatedAt), artifact.author && ` · ${actorName(artifact.author, artifact.authorName)}`)}
                   </span>
-                  <span class="mt-auto w-full truncate pt-3 text-[11px] text-muted-foreground">{copy.pane.artifacts.edited(ago(artifact.updatedAt), artifact.author && ` · ${actorName(artifact.author, artifact.authorName)}`)}</span>
                 </button>
                 <Menu>
                   <MenuTrigger asChild>
@@ -124,7 +129,7 @@ export function ArtifactsTab({ threadId }: { threadId: string }) {
                   </MenuContent>
                 </Menu>
               </div>
-            )
+            );
           })}
         </div>
       ) : (
@@ -135,5 +140,5 @@ export function ArtifactsTab({ threadId }: { threadId: string }) {
         </div>
       )}
     </div>
-  )
+  );
 }

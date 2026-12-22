@@ -1,36 +1,40 @@
-import type { ComponentType } from 'preact'
-import { Suspense, lazy } from 'preact/compat'
-import type { ContribTab, CoreTab, Tab } from '@/tabs'
-import { isContribTab, keyOf } from '@/tabs'
-import { featureTab } from '@/contrib-host/registry'
-import { A2UIEditor } from '../A2UIEditor'
-import { HtmlPreview } from '../HtmlPreview'
-import { OfficeEditor } from '../OfficeEditor'
-import { BrowserTab } from './BrowserTab'
-import { ChangesTab } from './ChangesTab'
-import { FilesTab } from './FilesTab'
-import { JobsTab } from './JobsTab'
-import { ArtifactsTab } from './ArtifactsTab'
-import { huddleTabBodies } from '@/huddle/tab-bodies'
-import { sideChatTabBodies } from '@/side-chats/tab-bodies'
-import { subagentTabBodies } from '@/subagents/tab-bodies'
-import type { BodyProps, TabBodyDef, TabBodyMap, TabBodySlice } from './tab-def'
+import type { ComponentType } from 'preact';
+import { Suspense, lazy } from 'preact/compat';
+import type { ContribTab, CoreTab, Tab } from '@/tabs';
+import { isContribTab, keyOf } from '@/tabs';
+import { featureTab } from '@/contrib-host/registry';
+import { A2UIEditor } from '../A2UIEditor';
+import { HtmlPreview } from '../HtmlPreview';
+import { OfficeEditor } from '../OfficeEditor';
+import { BrowserTab } from './BrowserTab';
+import { ChangesTab } from './ChangesTab';
+import { FilesTab } from './FilesTab';
+import { JobsTab } from './JobsTab';
+import { ArtifactsTab } from './ArtifactsTab';
+import { huddleTabBodies } from '@/huddle/tab-bodies';
+import { sideChatTabBodies } from '@/side-chats/tab-bodies';
+import { subagentTabBodies } from '@/subagents/tab-bodies';
+import type { BodyProps, TabBodyDef, TabBodyMap, TabBodySlice } from './tab-def';
 
 // The heavy bodies (rich text, flow canvas, file and diff viewers) are fetched when a tab of that kind first opens, not at start-up.
 const lazyBody = <P extends object>(load: () => Promise<{ default: ComponentType<P> }>) => {
-  const Body = lazy(load)
+  const Body = lazy(load);
+
   return (p: P) => (
     <Suspense fallback={<div class="h-full" />}>
       <Body {...p} />
     </Suspense>
-  )
-}
-const ArtifactEditor = lazyBody<{ dark: boolean; docId: number }>(() => import('../ArtifactEditor').then((m) => ({ default: m.ArtifactEditor })))
-const FlowEditor = lazyBody<{ dark: boolean; docId: number }>(() => import('../FlowEditor').then((m) => ({ default: m.FlowEditor })))
-const FilePreview = lazyBody<{ path: string }>(() => import('../FilePreview').then((m) => ({ default: m.FilePreview })))
-const TurnDiffTab = lazyBody<{ dark: boolean; threadId: string | null; start: string; end: string; path: string }>(() => import('./TurnDiffTab').then((m) => ({ default: m.TurnDiffTab })))
+  );
+};
 
-type Core = 'doc' | 'flow' | 'a2ui' | 'html' | 'office' | 'browser' | 'artifacts' | 'files' | 'changes' | 'jobs' | 'file' | 'diff'
+const ArtifactEditor = lazyBody<{ dark: boolean; docId: number }>(() => import('../ArtifactEditor').then((m) => ({ default: m.ArtifactEditor })));
+const FlowEditor = lazyBody<{ dark: boolean; docId: number }>(() => import('../FlowEditor').then((m) => ({ default: m.FlowEditor })));
+const FilePreview = lazyBody<{ path: string }>(() => import('../FilePreview').then((m) => ({ default: m.FilePreview })));
+const TurnDiffTab = lazyBody<{ dark: boolean; threadId: string | null; start: string; end: string; path: string }>(() =>
+  import('./TurnDiffTab').then((m) => ({ default: m.TurnDiffTab }))
+);
+
+type Core = 'doc' | 'flow' | 'a2ui' | 'html' | 'office' | 'browser' | 'artifacts' | 'files' | 'changes' | 'jobs' | 'file' | 'diff';
 
 /** The tabs the pane itself provides. */
 const coreTabBodies: TabBodySlice<Core> = {
@@ -46,28 +50,36 @@ const coreTabBodies: TabBodySlice<Core> = {
   changes: ({ threadId }) => (threadId ? <ChangesTab threadId={threadId} /> : null),
   artifacts: ({ threadId }) => (threadId ? <ArtifactsTab threadId={threadId} /> : null),
   jobs: () => <JobsTab />
-}
+};
 
 /** Every tab kind's body, put together from the pane's own and each feature's. A kind nobody defines is a compile error. */
-const bodies: TabBodyMap = { ...coreTabBodies, ...huddleTabBodies, ...sideChatTabBodies, ...subagentTabBodies }
+const bodies: TabBodyMap = { ...coreTabBodies, ...huddleTabBodies, ...sideChatTabBodies, ...subagentTabBodies };
 
-const featureBodies = new Map<ContribTab['kind'], TabBodyDef<ContribTab>>()
+const featureBodies = new Map<ContribTab['kind'], TabBodyDef<ContribTab>>();
 
 /** A feature's body, made lazy once so its state is not reset on every render. */
 function featureBody(kind: ContribTab['kind']): TabBodyDef<ContribTab> | undefined {
-  const known = featureBodies.get(kind)
-  if (known) return known
-  const tab = featureTab(kind)
-  if (!tab) return undefined
-  const body = lazyBody<BodyProps<ContribTab>>(tab.load)
-  featureBodies.set(kind, body)
-  return body
+  const known = featureBodies.get(kind);
+  if (known) {
+    return known;
+  }
+
+  const tab = featureTab(kind);
+  if (!tab) {
+    return undefined;
+  }
+
+  const body = lazyBody<BodyProps<ContribTab>>(tab.load);
+  featureBodies.set(kind, body);
+
+  return body;
 }
 
 /** What the pane shows for the active tab. */
 export function TabBody(p: BodyProps<Tab>) {
   // Correlated by kind, which a lookup by `p.tab.kind` loses: the one cast.
-  const Body = (isContribTab(p.tab) ? featureBody(p.tab.kind) : bodies[(p.tab as CoreTab).kind]) as unknown as TabBodyDef<Tab> | undefined
+  const Body = (isContribTab(p.tab) ? featureBody(p.tab.kind) : bodies[(p.tab as CoreTab).kind]) as unknown as TabBodyDef<Tab> | undefined;
+
   // Keyed by the tab, so switching between two tabs of one kind starts the new one fresh.
-  return Body ? <Body key={keyOf(p.tab)} {...p} /> : null
+  return Body ? <Body key={keyOf(p.tab)} {...p} /> : null;
 }

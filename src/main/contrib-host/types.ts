@@ -1,73 +1,73 @@
 /** What a `contrib/<feature>/main.ts` is given, and what it gives back. Features import their types from here. */
-import type { StructuredToolInterface } from '@langchain/core/tools'
-import type { Contract, FeatureManifest } from '../../shared/contrib'
-import type { ThreadMode } from '../../shared/events'
-import type { ModelProfile } from '../agent/profiles'
-import type { ModelProvider } from '../agent/providers'
-import type { RunHooks, RunOverrides } from '../run-hooks'
+import type { StructuredToolInterface } from '@langchain/core/tools';
+import type { Contract, FeatureManifest } from '../../shared/contrib';
+import type { ThreadMode } from '../../shared/events';
+import type { ModelProfile } from '../agent/profiles';
+import type { ModelProvider } from '../agent/providers';
+import type { RunHooks, RunOverrides } from '../run-hooks';
 
 export interface FeatureContext {
   /** The feature's own settings file, so it needs no field in the app's `Settings`. */
   settings: {
-    read<T extends object>(defaults: T): T
-    write(value: object): void
-  }
+    read<T extends object>(defaults: T): T;
+    write(value: object): void;
+  };
   /**
    * A folder for what belongs to chats; "Clear data" empties it with the history, and export and import carry its files.
    * A file may therefore come from someone else's export: validate what you read. Created when first asked for.
    */
-  dataDir(): string
+  dataDir(): string;
   /** The chat with this id, or undefined when there is none. Check ids that come from the window with it. */
-  chat(threadId: string): { id: string; mode: ThreadMode; title: string } | undefined
+  chat(threadId: string): { id: string; mode: ThreadMode; title: string } | undefined;
   /** The chat that owns what this one works on: its own id, or for a side chat or helper the chat it shares documents with. */
-  resourceIdOf(threadId: string): string
+  resourceIdOf(threadId: string): string;
   /** The folder the chat works in, or null when it cannot be found. */
-  rootOf(threadId: string): string | null
+  rootOf(threadId: string): string | null;
   /** Sends one of the contract's events to every window. */
-  push<Api, Events, K extends keyof Events & string>(contract: Contract<Api, Events>, name: K, payload: Events[K]): void
+  push<Api, Events, K extends keyof Events & string>(contract: Contract<Api, Events>, name: K, payload: Events[K]): void;
   /** Call after a change to which tools the feature offers, so the next run builds its agent again. */
-  invalidateAgents(): void
+  invalidateAgents(): void;
 }
 
 export type FeatureHandlers<Api> = {
-  [K in keyof Api]: Api[K] extends (...args: infer A) => infer R ? (...args: A) => R | Promise<R> : never
-}
+  [K in keyof Api]: Api[K] extends (...args: infer A) => infer R ? (...args: A) => R | Promise<R> : never;
+};
 
 export interface FeatureIpc {
-  id: string
-  handlers: Record<string, (...args: unknown[]) => unknown>
+  id: string;
+  handlers: Record<string, (...args: unknown[]) => unknown>;
 }
 
 /** The handlers of a contract; a missing or mistyped one is a compile error. */
 export const implement = <Api, Events>(contract: Contract<Api, Events>, handlers: FeatureHandlers<Api>): FeatureIpc => ({
   id: contract.id,
   handlers: handlers as unknown as FeatureIpc['handlers']
-})
+});
 
 /**
  * A feature's hooks may change the model, add to the prompt and make a chat stricter. They cannot loosen its permission,
  * give it a hat, or turn off its folder snapshots: those belong to the core.
  */
 export type FeatureHooks = Omit<RunHooks, 'options'> & {
-  options?: (threadId: string) => Pick<RunOverrides, 'model' | 'promptExtra' | 'permissionCap'> | undefined
-}
+  options?: (threadId: string) => Pick<RunOverrides, 'model' | 'promptExtra' | 'permissionCap'> | undefined;
+};
 
 export interface FeatureRuntime {
   /** Read every time an agent is built. Each tool needs an entry in the manifest's `tools`. */
-  tools?: () => StructuredToolInterface[]
-  hooks?: FeatureHooks
-  ipc?: FeatureIpc
-  onThreadDeleted?: (threadId: string) => void | Promise<void>
+  tools?: () => StructuredToolInterface[];
+  hooks?: FeatureHooks;
+  ipc?: FeatureIpc;
+  onThreadDeleted?: (threadId: string) => void | Promise<void>;
   /** A chat was forked: copy what you keep for it. Side chats share the original's documents and are not forks. */
-  onThreadForked?: (fromThreadId: string, toThreadId: string) => void | Promise<void>
+  onThreadForked?: (fromThreadId: string, toThreadId: string) => void | Promise<void>;
   /** The app is quitting. Called before the database closes. */
-  onQuit?: () => void
+  onQuit?: () => void;
 }
 
 export interface MainFeature {
-  manifest: FeatureManifest
+  manifest: FeatureManifest;
   /** Asked before anything else is made, because settings need to know every provider. */
-  providers?: () => ModelProvider[]
-  profiles?: readonly ModelProfile[]
-  setup?: (context: FeatureContext) => FeatureRuntime
+  providers?: () => ModelProvider[];
+  profiles?: readonly ModelProfile[];
+  setup?: (context: FeatureContext) => FeatureRuntime;
 }

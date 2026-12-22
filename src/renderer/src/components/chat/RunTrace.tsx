@@ -1,11 +1,11 @@
-import type { ComponentChildren } from 'preact'
-import { useEffect } from 'preact/hooks'
-import { Markdown } from '../Markdown'
-import { useStickToBottom } from '../ui/motion'
-import { Calm } from './enter'
-import { copy } from '../../../../themes/active'
+import type { ComponentChildren } from 'preact';
+import { useEffect } from 'preact/hooks';
+import { Markdown } from '../Markdown';
+import { useStickToBottom } from '../ui/motion';
+import { Calm } from './enter';
+import { copy } from '../../../../themes/active';
 
-type ScrollRef = ReturnType<typeof useStickToBottom<HTMLDivElement>>['ref']
+type ScrollRef = ReturnType<typeof useStickToBottom<HTMLDivElement>>['ref'];
 
 /**
  * The frame of a read-only trace: a head, the scrolling transcript that follows the newest block, and an optional bar under it.
@@ -14,9 +14,24 @@ type ScrollRef = ReturnType<typeof useStickToBottom<HTMLDivElement>>['ref']
  * `follow` lists what makes the view scroll down when it changes.
  * `ready` is false while the transcript is still loading, so that it opens at the bottom rather than scrolling there.
  */
-export function RunTrace({ header, calm, follow, ready, bottom, children }: { header: ComponentChildren; calm: number; follow: unknown[]; ready: boolean; bottom?: ComponentChildren; children: (scrollRef: ScrollRef) => ComponentChildren }) {
-  const { ref, follow: toBottom } = useStickToBottom<HTMLDivElement>(null, ready)
-  useEffect(() => toBottom?.(), follow)
+export function RunTrace({
+  header,
+  calm,
+  follow,
+  ready,
+  bottom,
+  children
+}: {
+  header: ComponentChildren;
+  calm: number;
+  follow: unknown[];
+  ready: boolean;
+  bottom?: ComponentChildren;
+  children: (scrollRef: ScrollRef) => ComponentChildren;
+}) {
+  const { ref, follow: toBottom } = useStickToBottom<HTMLDivElement>(null, ready);
+  useEffect(() => toBottom?.(), follow);
+
   return (
     <div class="flex h-full flex-col">
       {header}
@@ -27,7 +42,7 @@ export function RunTrace({ header, calm, follow, ready, bottom, children }: { he
       </div>
       {bottom}
     </div>
-  )
+  );
 }
 
 /** What the sub-agent or expert reported when it finished. */
@@ -39,5 +54,5 @@ export function ReportCard({ text }: { text: string }) {
         <Markdown text={text} />
       </div>
     </div>
-  )
+  );
 }

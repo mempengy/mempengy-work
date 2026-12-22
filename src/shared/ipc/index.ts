@@ -1,262 +1,299 @@
 /** The channels between the window and the main process. The types they carry are in the files beside this one, and can be imported from here. */
-import type { AskAnswer, Decision, PermissionMode, ThreadMode } from '../events'
-import type { Hat } from '../huddle/hats'
-import type { HuddleInfo, HuddleTeam } from '../huddle/types'
-import type { Attachment } from '../attachments'
-import type { ChatSnapshot, LiveChat } from '../session'
-import type { ProviderAuthState, ProviderUsage } from '../provider'
-import type { ProviderId, SearchProviderId, ComputerPermission, ComputerStatus, UsageReport, PublicSettings, MemoryNote, ProjectInstructions, Profile, SettingsPatch } from './settings'
-import type { HatInput, ThreadRow, SideChatSource, ContentHit, SideChatInfo, ThreadItem, WorkerInfo, RewindPreview, JobInfo } from './chats'
-import type { FileNode, GitState, FileChange, WorkspaceTree, ProjectPatch } from './projects'
-import type { NewArtifact, OfficeFormat, Artifact, ArtifactSummary, ArtifactVersion, Comment } from './artifacts'
-import type { BrowserTabInfo } from './browser'
-import type { McpServerInfo, McpServerInput } from './connectors'
-import type { SkillInfo, GithubSkillPreview, PluginsState, PluginPreview } from './plugins'
-import type { DataProgress, ImportPreview, DataUsage } from './data'
+import type { AskAnswer, Decision, PermissionMode, ThreadMode } from '../events';
+import type { Hat } from '../huddle/hats';
+import type { HuddleInfo, HuddleTeam } from '../huddle/types';
+import type { Attachment } from '../attachments';
+import type { ChatSnapshot, LiveChat } from '../session';
+import type { ProviderAuthState, ProviderUsage } from '../provider';
+import type {
+  ProviderId,
+  SearchProviderId,
+  ComputerPermission,
+  ComputerStatus,
+  UsageReport,
+  PublicSettings,
+  MemoryNote,
+  ProjectInstructions,
+  Profile,
+  SettingsPatch
+} from './settings';
+import type { HatInput, ThreadRow, SideChatSource, ContentHit, SideChatInfo, ThreadItem, WorkerInfo, RewindPreview, JobInfo } from './chats';
+import type { FileNode, GitState, FileChange, WorkspaceTree, ProjectPatch } from './projects';
+import type { NewArtifact, OfficeFormat, Artifact, ArtifactSummary, ArtifactVersion, Comment } from './artifacts';
+import type { BrowserTabInfo } from './browser';
+import type { McpServerInfo, McpServerInput } from './connectors';
+import type { SkillInfo, GithubSkillPreview, PluginsState, PluginPreview } from './plugins';
+import type { DataProgress, ImportPreview, DataUsage } from './data';
 
-export type { HuddleInfo, HuddleMemberInfo, HuddleTeam } from '../huddle/types'
-export type { Modality, ModelModalities, ProviderAuth, ProviderAuthMethod, ProviderAuthState, ProviderAuthStatus, ProviderMeta, ProviderUsage, UsagePeriod, UsageUnit, UsageWindow } from '../provider'
-export * from './settings'
-export * from './chats'
-export * from './projects'
-export * from './artifacts'
-export * from './browser'
-export * from './connectors'
-export * from './plugins'
-export * from './data'
-export * from './events'
+export type { HuddleInfo, HuddleMemberInfo, HuddleTeam } from '../huddle/types';
+export type {
+  Modality,
+  ModelModalities,
+  ProviderAuth,
+  ProviderAuthMethod,
+  ProviderAuthState,
+  ProviderAuthStatus,
+  ProviderMeta,
+  ProviderUsage,
+  UsagePeriod,
+  UsageUnit,
+  UsageWindow
+} from '../provider';
+export * from './settings';
+export * from './chats';
+export * from './projects';
+export * from './artifacts';
+export * from './browser';
+export * from './connectors';
+export * from './plugins';
+export * from './data';
+export * from './events';
 
 /** A provider that was connected. `warning` says what did not work although it was saved. */
 export interface Connected {
-  settings: PublicSettings
-  warning?: string
+  settings: PublicSettings;
+  warning?: string;
 }
 
 /** The single source of truth for request/response IPC. Main implements it; preload and renderer call it. */
 export interface IpcInvoke {
-  'settings:get': () => PublicSettings
+  'settings:get': () => PublicSettings;
   /** Throws only when the key was not saved. */
-  'settings:setKey': (provider: ProviderId, key: string) => Connected
-  'settings:clearKey': (provider: ProviderId) => PublicSettings
-  'settings:setSearchKey': (provider: SearchProviderId, key: string) => PublicSettings
-  'settings:clearSearchKey': (provider: SearchProviderId) => PublicSettings
-  'settings:setSearch': (patch: { provider?: SearchProviderId; searxngUrl?: string }) => PublicSettings
-  'settings:connectOllama': (url: string) => PublicSettings
-  'settings:update': (patch: SettingsPatch) => PublicSettings
-  'computer:status': () => ComputerStatus
-  'computer:openPermission': (which: ComputerPermission) => ComputerStatus
-  'workspace:pick': () => PublicSettings
-  'workspace:set': (path: string) => PublicSettings
-  'mcp:list': () => McpServerInfo[]
-  'mcp:add': (name: string, input: McpServerInput) => McpServerInfo[]
-  'mcp:remove': (name: string) => McpServerInfo[]
-  'mcp:reload': () => McpServerInfo[]
-  'mcp:signin': (name: string) => McpServerInfo[]
-  'mcp:cancelsignin': (name: string) => void
-  'mcp:signout': (name: string) => McpServerInfo[]
-  'plugins:state': () => PluginsState
-  'plugins:addMarketplace': (input: string) => PluginsState
-  'plugins:refreshMarketplace': (name: string) => PluginsState
-  'plugins:removeMarketplace': (name: string) => PluginsState
-  'plugins:inspect': (key: string) => PluginPreview
-  'plugins:install': (key: string, fingerprint: string) => PluginsState
-  'plugins:discard': (key: string) => void
-  'plugins:toggle': (key: string, enabled: boolean) => PluginsState
-  'plugins:uninstall': (key: string) => PluginsState
+  'settings:setKey': (provider: ProviderId, key: string) => Connected;
+  'settings:clearKey': (provider: ProviderId) => PublicSettings;
+  'settings:setSearchKey': (provider: SearchProviderId, key: string) => PublicSettings;
+  'settings:clearSearchKey': (provider: SearchProviderId) => PublicSettings;
+  'settings:setSearch': (patch: { provider?: SearchProviderId; searxngUrl?: string }) => PublicSettings;
+  'settings:connectOllama': (url: string) => PublicSettings;
+  'settings:update': (patch: SettingsPatch) => PublicSettings;
+  'computer:status': () => ComputerStatus;
+  'computer:openPermission': (which: ComputerPermission) => ComputerStatus;
+  'workspace:pick': () => PublicSettings;
+  'workspace:set': (path: string) => PublicSettings;
+  'mcp:list': () => McpServerInfo[];
+  'mcp:add': (name: string, input: McpServerInput) => McpServerInfo[];
+  'mcp:remove': (name: string) => McpServerInfo[];
+  'mcp:reload': () => McpServerInfo[];
+  'mcp:signin': (name: string) => McpServerInfo[];
+  'mcp:cancelsignin': (name: string) => void;
+  'mcp:signout': (name: string) => McpServerInfo[];
+  'plugins:state': () => PluginsState;
+  'plugins:addMarketplace': (input: string) => PluginsState;
+  'plugins:refreshMarketplace': (name: string) => PluginsState;
+  'plugins:removeMarketplace': (name: string) => PluginsState;
+  'plugins:inspect': (key: string) => PluginPreview;
+  'plugins:install': (key: string, fingerprint: string) => PluginsState;
+  'plugins:discard': (key: string) => void;
+  'plugins:toggle': (key: string, enabled: boolean) => PluginsState;
+  'plugins:uninstall': (key: string) => PluginsState;
   /** The skills a chat can use, its folder's own included; without a chat, the open project's. */
-  'skills:list': (threadId?: string) => SkillInfo[]
-  'skills:toggle': (id: string, enabled: boolean) => SkillInfo[]
-  'skills:read': (id: string) => string
-  'skills:import': () => SkillInfo[] | null
-  'skills:previewGithub': (repo: string, ref?: string, path?: string) => GithubSkillPreview
-  'skills:installGithub': (key: string, fingerprint: string) => SkillInfo[]
-  'skills:discardGithub': (key: string) => void
-  'skills:create': (name: string, description: string, body: string, where: 'user' | 'project') => SkillInfo[]
-  'skills:remove': (id: string) => SkillInfo[]
-  'skills:reveal': () => void
-  'memory:list': () => MemoryNote[]
-  'memory:remove': (id: number) => MemoryNote[]
-  'memory:clear': () => MemoryNote[]
-  'profile:set': (patch: Partial<Profile>) => PublicSettings
-  'settings:finishOnboarding': () => PublicSettings
-  'settings:restartOnboarding': () => PublicSettings
-  'instructions:setGlobal': (text: string) => PublicSettings
-  'instructions:project': () => ProjectInstructions | null
-  'instructions:saveProject': (content: string) => ProjectInstructions | null
-  'files:tree': (threadId?: string) => FileNode[]
+  'skills:list': (threadId?: string) => SkillInfo[];
+  'skills:toggle': (id: string, enabled: boolean) => SkillInfo[];
+  'skills:read': (id: string) => string;
+  'skills:import': () => SkillInfo[] | null;
+  'skills:previewGithub': (repo: string, ref?: string, path?: string) => GithubSkillPreview;
+  'skills:installGithub': (key: string, fingerprint: string) => SkillInfo[];
+  'skills:discardGithub': (key: string) => void;
+  'skills:create': (name: string, description: string, body: string, where: 'user' | 'project') => SkillInfo[];
+  'skills:remove': (id: string) => SkillInfo[];
+  'skills:reveal': () => void;
+  'memory:list': () => MemoryNote[];
+  'memory:remove': (id: number) => MemoryNote[];
+  'memory:clear': () => MemoryNote[];
+  'profile:set': (patch: Partial<Profile>) => PublicSettings;
+  'settings:finishOnboarding': () => PublicSettings;
+  'settings:restartOnboarding': () => PublicSettings;
+  'instructions:setGlobal': (text: string) => PublicSettings;
+  'instructions:project': () => ProjectInstructions | null;
+  'instructions:saveProject': (content: string) => ProjectInstructions | null;
+  'files:tree': (threadId?: string) => FileNode[];
   /** A file in the workspace, for previewing. Refuses anything outside it or over 30 MB. */
-  'files:read': (path: string, threadId?: string) => { name: string; size: number; mtime: number; bytes: Uint8Array }
-  'files:open': (path: string, threadId?: string) => void
-  'files:reveal': (path: string, threadId?: string) => void
+  'files:read': (path: string, threadId?: string) => { name: string; size: number; mtime: number; bytes: Uint8Array };
+  'files:open': (path: string, threadId?: string) => void;
+  'files:reveal': (path: string, threadId?: string) => void;
   /** Permanently delete a file or folder inside the workspace. Refuses workspace roots and paths outside them. */
-  'files:delete': (path: string, threadId?: string) => void
-  'files:changes': (threadId: string) => FileChange[]
+  'files:delete': (path: string, threadId?: string) => void;
+  'files:changes': (threadId: string) => FileChange[];
   /** The branch and uncommitted counts of the chat's project folder, or null when it is not a git repository. */
   /** The background workers started from this chat, newest first. */
-  'workers:list': (threadId: string) => WorkerInfo[]
+  'workers:list': (threadId: string) => WorkerInfo[];
   /** The expert roles a huddle can use (custom ones join in Phase 4). */
-  'hats:list': (threadId?: string) => Hat[]
+  'hats:list': (threadId?: string) => Hat[];
   /** Makes an expert hatched in this chat a permanent one. Its members in the chat's huddles keep it. */
-  'hats:promote': (threadId: string, hatId: string) => Hat
+  'hats:promote': (threadId: string, hatId: string) => Hat;
   /** Makes or changes one of the user's own experts. */
-  'hats:save': (hat: HatInput) => Hat
-  'hats:remove': (id: string) => void
-  'teams:list': () => HuddleTeam[]
-  'teams:save': (team: { id?: string; name: string; hatIds: string[] }) => HuddleTeam
-  'teams:remove': (id: string) => void
+  'hats:save': (hat: HatInput) => Hat;
+  'hats:remove': (id: string) => void;
+  'teams:list': () => HuddleTeam[];
+  'teams:save': (team: { id?: string; name: string; hatIds: string[] }) => HuddleTeam;
+  'teams:remove': (id: string) => void;
   /** The chat's running huddle, or null. */
-  'huddle:get': (threadId: string) => HuddleInfo | null
+  'huddle:get': (threadId: string) => HuddleInfo | null;
   /** Member thread id to name, for every member the chat has had. */
-  'huddle:names': (threadId: string) => Record<string, string>
-  'huddle:start': (threadId: string, goal: string, hatIds: string[]) => HuddleInfo
-  'huddle:add': (threadId: string, hatId: string) => HuddleInfo
-  'huddle:remove': (threadId: string, name: string) => HuddleInfo | null
+  'huddle:names': (threadId: string) => Record<string, string>;
+  'huddle:start': (threadId: string, goal: string, hatIds: string[]) => HuddleInfo;
+  'huddle:add': (threadId: string, hatId: string) => HuddleInfo;
+  'huddle:remove': (threadId: string, name: string) => HuddleInfo | null;
   /** The user's own words to one member, in its thread. */
-  'huddle:tell': (threadId: string, name: string, text: string) => void
+  'huddle:tell': (threadId: string, name: string, text: string) => void;
   /** The user's message to experts by name: shown in the chat and delivered to them alone, not to the facilitator. */
-  'huddle:say': (threadId: string, names: string[], text: string) => void
+  'huddle:say': (threadId: string, names: string[], text: string) => void;
   /**
    * The user asks one expert a question, with no Huddle session running: the expert answers on its own and no Huddle session starts,
    * also for an expert this chat never had. False when there is no such expert, or a Huddle session is running (the caller goes the usual way).
    */
-  'huddle:consult': (threadId: string, hatId: string, text: string) => boolean
+  'huddle:consult': (threadId: string, hatId: string, text: string) => boolean;
   /** The expert the user is talking to: a message with no @ goes to it. Null when none. */
-  'huddle:focus': (threadId: string) => { hatId: string; name: string } | null
-  'huddle:clearFocus': (threadId: string) => void
+  'huddle:focus': (threadId: string) => { hatId: string; name: string } | null;
+  'huddle:clearFocus': (threadId: string) => void;
   /** The experts the user asked who have not replied yet, in the order asked. */
-  'huddle:replying': (threadId: string) => string[]
-  'huddle:end': (threadId: string) => void
+  'huddle:replying': (threadId: string) => string[];
+  'huddle:end': (threadId: string) => void;
   /** The user mentioned a member in a document comment. */
-  'huddle:mentionInComment': (threadId: string, name: string, commentId: number) => void
-  'huddle:stop': (threadId: string) => void
-  'huddle:resume': (threadId: string) => void
-  'huddle:keepGoing': (threadId: string) => void
+  'huddle:mentionInComment': (threadId: string, name: string, commentId: number) => void;
+  'huddle:stop': (threadId: string) => void;
+  'huddle:resume': (threadId: string) => void;
+  'huddle:keepGoing': (threadId: string) => void;
   /** Stops every run of the huddle at once and ends it with no summary, so no more tokens are spent. */
-  'huddle:forceStop': (threadId: string) => void
-  'git:state': (threadId: string) => GitState | null
+  'huddle:forceStop': (threadId: string) => void;
+  'git:state': (threadId: string) => GitState | null;
   /** Every uncommitted change in the chat's project folder against HEAD, as text diffs (binary and very large files are left out). */
-  'git:changes': (threadId: string) => FileChange[]
+  'git:changes': (threadId: string) => FileChange[];
   /** One file of a turn's changes, from its two snapshots. */
-  'files:turnChange': (threadId: string, start: string, end: string, path: string) => FileChange | null
-  'artifacts:list': (threadId: string) => ArtifactSummary[]
-  'artifacts:get': (threadId: string, docId?: number) => Artifact | null
+  'files:turnChange': (threadId: string, start: string, end: string, path: string) => FileChange | null;
+  'artifacts:list': (threadId: string) => ArtifactSummary[];
+  'artifacts:get': (threadId: string, docId?: number) => Artifact | null;
   /** The user's "new" in the pane: an empty document or Office file, named so it never replaces one that exists. The agent sees it like any other. */
-  'artifacts:new': (threadId: string, what: NewArtifact) => ArtifactSummary
+  'artifacts:new': (threadId: string, what: NewArtifact) => ArtifactSummary;
   /** An empty file of that kind (a deck has one blank slide), for starting over in the editor. */
-  'office:blank': (format: OfficeFormat) => Promise<Uint8Array>
-  'artifacts:rename': (threadId: string, docId: number, title: string) => ArtifactSummary
-  'artifacts:delete': (threadId: string, docId: number) => void
+  'office:blank': (format: OfficeFormat) => Promise<Uint8Array>;
+  'artifacts:rename': (threadId: string, docId: number, title: string) => ArtifactSummary;
+  'artifacts:delete': (threadId: string, docId: number) => void;
   /** The user's edit. With `base` (the editor's text when last in step) it is merged into the stored document, or, for the kinds that cannot be merged, saved only if nothing changed since. Returns what is stored. */
-  'artifacts:save': (threadId: string, docId: number, markdown: string, base?: string) => Artifact | null
+  'artifacts:save': (threadId: string, docId: number, markdown: string, base?: string) => Artifact | null;
   /** The file of an `office` artifact, or of one of its versions; null for other kinds or an unknown id. */
-  'artifacts:getBytes': (threadId: string, docId: number, versionId?: number) => Uint8Array | null
+  'artifacts:getBytes': (threadId: string, docId: number, versionId?: number) => Uint8Array | null;
   /** The user's edit of an `office` artifact: the saved file. The main process makes the text rendering from it. */
-  'artifacts:saveBytes': (threadId: string, docId: number, bytes: Uint8Array, byUser?: boolean) => Promise<void>
+  'artifacts:saveBytes': (threadId: string, docId: number, bytes: Uint8Array, byUser?: boolean) => Promise<void>;
   /** The open Office editor's answer to an `office:live` request. */
-  'office:liveReply': (rid: number, value: unknown) => void
-  'artifacts:versions': (threadId: string, docId: number) => ArtifactVersion[]
-  'artifacts:restore': (threadId: string, docId: number, versionId: number) => Artifact | null
-  'comments:list': (threadId: string, docId: number) => Comment[]
-  'comments:add': (threadId: string, docId: number, quote: string, body: string) => Comment
-  'comments:reply': (threadId: string, parentId: number, body: string) => Comment
-  'comments:resolve': (threadId: string, id: number, resolved: boolean) => void
-  'comments:delete': (threadId: string, id: number) => void
-  'threads:list': () => ThreadRow[]
-  'threads:search': (query: string) => ContentHit[]
-  'threads:create': (title?: string, projectId?: string | null, workspaceId?: string | null, mode?: ThreadMode, deferCodeProject?: boolean, permission?: PermissionMode) => ThreadRow
-  'threads:setPlan': (id: string, on: boolean) => void
-  'threads:setHuddleMode': (id: string, on: boolean) => void
-  'threads:setPermission': (id: string, permission: PermissionMode) => void
-  'threads:move': (id: string, projectId: string | null) => void
-  'threads:moveWorkspace': (id: string, workspaceId: string | null) => void
-  'workspaces:list': () => WorkspaceTree
-  'workspaces:create': (name: string) => WorkspaceTree
-  'workspaces:rename': (id: string, name: string) => WorkspaceTree
-  'workspaces:delete': (id: string) => WorkspaceTree
+  'office:liveReply': (rid: number, value: unknown) => void;
+  'artifacts:versions': (threadId: string, docId: number) => ArtifactVersion[];
+  'artifacts:restore': (threadId: string, docId: number, versionId: number) => Artifact | null;
+  'comments:list': (threadId: string, docId: number) => Comment[];
+  'comments:add': (threadId: string, docId: number, quote: string, body: string) => Comment;
+  'comments:reply': (threadId: string, parentId: number, body: string) => Comment;
+  'comments:resolve': (threadId: string, id: number, resolved: boolean) => void;
+  'comments:delete': (threadId: string, id: number) => void;
+  'threads:list': () => ThreadRow[];
+  'threads:search': (query: string) => ContentHit[];
+  'threads:create': (
+    title?: string,
+    projectId?: string | null,
+    workspaceId?: string | null,
+    mode?: ThreadMode,
+    deferCodeProject?: boolean,
+    permission?: PermissionMode
+  ) => ThreadRow;
+  'threads:setPlan': (id: string, on: boolean) => void;
+  'threads:setHuddleMode': (id: string, on: boolean) => void;
+  'threads:setPermission': (id: string, permission: PermissionMode) => void;
+  'threads:move': (id: string, projectId: string | null) => void;
+  'threads:moveWorkspace': (id: string, workspaceId: string | null) => void;
+  'workspaces:list': () => WorkspaceTree;
+  'workspaces:create': (name: string) => WorkspaceTree;
+  'workspaces:rename': (id: string, name: string) => WorkspaceTree;
+  'workspaces:delete': (id: string) => WorkspaceTree;
   /** The project's folders that cannot be found on disk right now. */
-  'projects:missingFolders': (id: string) => string[]
-  'projects:create': (workspaceId: string, name: string, instructions?: string, folderPath?: string | null, mode?: ThreadMode, extraFolders?: string[]) => WorkspaceTree
-  'projects:update': (id: string, patch: ProjectPatch) => WorkspaceTree
-  'projects:delete': (id: string) => WorkspaceTree
+  'projects:missingFolders': (id: string) => string[];
+  'projects:create': (
+    workspaceId: string,
+    name: string,
+    instructions?: string,
+    folderPath?: string | null,
+    mode?: ThreadMode,
+    extraFolders?: string[]
+  ) => WorkspaceTree;
+  'projects:update': (id: string, patch: ProjectPatch) => WorkspaceTree;
+  'projects:delete': (id: string) => WorkspaceTree;
   /** Ask for a folder to link to a project. Null if the user cancels. */
-  'projects:pickFolder': () => string | null
+  'projects:pickFolder': () => string | null;
   /** The project on screen. Its folder (if any) is what Skills and project instructions in Settings refer to. */
-  'projects:activate': (id: string | null) => PublicSettings
-  'threads:rename': (id: string, title: string) => void
-  'threads:delete': (id: string) => void
-  'threads:load': (id: string) => ThreadItem[]
+  'projects:activate': (id: string | null) => PublicSettings;
+  'threads:rename': (id: string, title: string) => void;
+  'threads:delete': (id: string) => void;
+  'threads:load': (id: string) => ThreadItem[];
   /** Asks where to save, then writes the chat there as Markdown. Returns the path, or null if the user cancelled. */
-  'threads:export': (id: string, options?: { reasoning?: boolean; toolCalls?: boolean }) => string | null
+  'threads:export': (id: string, options?: { reasoning?: boolean; toolCalls?: boolean }) => string | null;
   /** A window starts receiving `chat:delta`s. Returns the chats working right now. Safe to call again after a reload. */
-  'chat:attach': () => LiveChat[]
+  'chat:attach': () => LiveChat[];
   /** A chat's current state and where it is in its sequence. Apply deltas with a higher `seq` on top of it. */
-  'chat:snapshot': (id: string) => ChatSnapshot
-  'threads:rewindPreview': (id: string, userIndex: number) => RewindPreview
-  'threads:rewind': (id: string, userIndex: number, restoreFiles?: boolean) => { text: string; attachments?: Attachment[] }
-  'threads:fork': (id: string, userIndex?: number) => ThreadRow
-  'threads:createSideChat': (id: string, userIndex: number | undefined, source: SideChatSource) => ThreadRow
-  'sideChats:list': (id: string) => SideChatInfo[]
-  'agent:send': (threadId: string, text: string, attachments?: Attachment[]) => void
-  'attachments:add': (name: string, mime: string, bytes: Uint8Array) => Attachment
-  'attachments:data': (id: string) => string | null
-  'attachments:remove': (id: string) => void
-  'agent:resume': (threadId: string, decisions: Decision[]) => void
-  'agent:answer': (threadId: string, callId: string, answers: AskAnswer[] | null) => void
+  'chat:snapshot': (id: string) => ChatSnapshot;
+  'threads:rewindPreview': (id: string, userIndex: number) => RewindPreview;
+  'threads:rewind': (id: string, userIndex: number, restoreFiles?: boolean) => { text: string; attachments?: Attachment[] };
+  'threads:fork': (id: string, userIndex?: number) => ThreadRow;
+  'threads:createSideChat': (id: string, userIndex: number | undefined, source: SideChatSource) => ThreadRow;
+  'sideChats:list': (id: string) => SideChatInfo[];
+  'agent:send': (threadId: string, text: string, attachments?: Attachment[]) => void;
+  'attachments:add': (name: string, mime: string, bytes: Uint8Array) => Attachment;
+  'attachments:data': (id: string) => string | null;
+  'attachments:remove': (id: string) => void;
+  'agent:resume': (threadId: string, decisions: Decision[]) => void;
+  'agent:answer': (threadId: string, callId: string, answers: AskAnswer[] | null) => void;
   /** Stops the run. If it is waiting on an approval or a question, that is rejected or skipped first. */
-  'agent:stop': (threadId: string) => void
+  'agent:stop': (threadId: string) => void;
   /** Holds a message until the run's next step, or until the agent is free. False when the queue is full. */
-  'queue:add': (threadId: string, text: string, attachments: Attachment[]) => boolean
-  'queue:remove': (threadId: string, id: string) => void
+  'queue:add': (threadId: string, text: string, attachments: Attachment[]) => boolean;
+  'queue:remove': (threadId: string, id: string) => void;
   /** Stops the run under way, if any, and sends this waiting message. */
-  'queue:sendNow': (threadId: string, id: string) => void
-  'queue:clear': (threadId: string) => void
+  'queue:sendNow': (threadId: string, id: string) => void;
+  'queue:clear': (threadId: string) => void;
   /** Lifts the pause a stop or error put on the queue, and sends the next message if the agent is free. */
-  'queue:resume': (threadId: string) => void
-  'settings:setContextLimit': (model: string, tokens: number) => PublicSettings
-  'settings:setVariant': (model: string, variant: string) => PublicSettings
+  'queue:resume': (threadId: string) => void;
+  'settings:setContextLimit': (model: string, tokens: number) => PublicSettings;
+  'settings:setVariant': (model: string, variant: string) => PublicSettings;
   /** Selects the chat model, with its variant. */
-  'settings:selectModelVariant': (model: string, variant: string) => PublicSettings
+  'settings:selectModelVariant': (model: string, variant: string) => PublicSettings;
   /** Adds a user provider (name + OpenAI-compatible base URL + key). Its model list comes from the provider. */
-  'providers:addCustom': (name: string, baseUrl: string, key: string) => Connected
+  'providers:addCustom': (name: string, baseUrl: string, key: string) => Connected;
   /** Removes a user provider, its key and its models. */
-  'providers:removeCustom': (id: string) => PublicSettings
+  'providers:removeCustom': (id: string) => PublicSettings;
   /** Bytes of chat history and of workspace files on this Mac, and how many chats there are. */
-  'data:usage': () => DataUsage
+  'data:usage': () => DataUsage;
   /** Deletes every chat, project and workspace file, then restarts the app. Settings, keys, memory and linked folders stay. */
-  'data:clear': () => void
+  'data:clear': () => void;
   /** Asks where to save, then writes every chat, document and workspace file to one zip. Resolves when finished; null if the person chose no place. */
-  'data:export': () => DataProgress | null
+  'data:export': () => DataProgress | null;
   /** The export or import now running, or the last one that ended. */
-  'data:status': () => DataProgress | null
+  'data:status': () => DataProgress | null;
   /** Stops a running export or import. Nothing half-written is kept. */
-  'data:cancel': () => void
+  'data:cancel': () => void;
   /** Asks for an export file and says what importing it would do. Changes nothing. */
-  'data:importPick': () => ImportPreview | null
+  'data:importPick': () => ImportPreview | null;
   /** Imports the file chosen with `data:importPick`, then restarts the app. */
-  'data:import': () => DataProgress
+  'data:import': () => DataProgress;
   /** Tokens this app's model calls used on each of the last `days` days. */
-  'usage:daily': (days: number) => UsageReport
+  'usage:daily': (days: number) => UsageReport;
   /** Fetches usage / rate-limit windows for one or all connected providers that support it. */
-  'providers:usage': (providerId?: string, force?: boolean) => Record<string, ProviderUsage>
+  'providers:usage': (providerId?: string, force?: boolean) => Record<string, ProviderUsage>;
   /** Starts an OAuth device-code sign-in flow for a provider. Progress arrives via `providers:authState`. */
-  'providers:startDeviceAuth': (providerId: ProviderId) => ProviderAuthState
+  'providers:startDeviceAuth': (providerId: ProviderId) => ProviderAuthState;
   /** Cancels an in-progress device-code sign-in flow for a provider. */
-  'providers:cancelDeviceAuth': (providerId: ProviderId) => void
+  'providers:cancelDeviceAuth': (providerId: ProviderId) => void;
   /** Opens the pending device-code verification URL in the user's browser (https only). */
-  'providers:openAuthUrl': (providerId: ProviderId) => void
-  'agent:compact': (threadId: string) => void
-  'browser:open': (threadId: string, tabId: string, url?: string) => BrowserTabInfo
-  'browser:close': (tabId: string) => void
-  'jobs:list': (threadId: string) => JobInfo[]
-  'jobs:output': (id: string, from: number) => { text: string; next: number }
-  'jobs:kill': (id: string) => void
-  'browser:bounds': (tabId: string, rect: { x: number; y: number; width: number; height: number } | null) => void
-  'browser:screenshot': (tabId: string) => string
+  'providers:openAuthUrl': (providerId: ProviderId) => void;
+  'agent:compact': (threadId: string) => void;
+  'browser:open': (threadId: string, tabId: string, url?: string) => BrowserTabInfo;
+  'browser:close': (tabId: string) => void;
+  'jobs:list': (threadId: string) => JobInfo[];
+  'jobs:output': (id: string, from: number) => { text: string; next: number };
+  'jobs:kill': (id: string) => void;
+  'browser:bounds': (tabId: string, rect: { x: number; y: number; width: number; height: number } | null) => void;
+  'browser:screenshot': (tabId: string) => string;
   /** The page as a data URL, to stand in for the native view during a resize; with `size`, resized out of sight first. */
-  'browser:still': (tabId: string, size?: { width: number; height: number }) => string
-  'browser:navigate': (tabId: string, url: string) => string | undefined
-  'browser:control': (tabId: string, on: boolean) => void
-  'browser:nav': (tabId: string, action: 'back' | 'forward' | 'reload' | 'stop') => void
+  'browser:still': (tabId: string, size?: { width: number; height: number }) => string;
+  'browser:navigate': (tabId: string, url: string) => string | undefined;
+  'browser:control': (tabId: string, on: boolean) => void;
+  'browser:nav': (tabId: string, action: 'back' | 'forward' | 'reload' | 'stop') => void;
 }
 
-export type Channel = keyof IpcInvoke
+export type Channel = keyof IpcInvoke;

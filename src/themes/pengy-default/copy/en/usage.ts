@@ -13,4 +13,4 @@ export default {
   sendFirst: 'Send a message to see rate-limit usage.',
   requests: (used: string | number | null | undefined, limit: string | number | null | undefined) => `${used} / ${limit} req`,
   tokens: (used: string | number | null | undefined, limit: string | number | null | undefined) => `${used} / ${limit} tokens`
-}
+};

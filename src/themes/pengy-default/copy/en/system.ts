@@ -1,4 +1,4 @@
-import { theme } from '../../theme'
+import { theme } from '../../theme';
 
 export default {
   browserUnavailable: 'Browser is not available',
@@ -11,7 +11,7 @@ export default {
     waitExport: 'Wait for the export to finish first.',
     busy: 'Wait for the current export or import to finish.',
     wrong: (message: string) => `Something went wrong: ${message}`,
-    cannotWrite: 'Couldn\'t write to that location. Choose another folder and try again.',
+    cannotWrite: "Couldn't write to that location. Choose another folder and try again.",
     diskFull: 'Your disk is full. Free up some space and try again. Nothing was saved.',
     imported: (chats: number, skipped: number) => `Imported ${chats} chat${chats === 1 ? '' : 's'}${skipped ? `. Skipped ${skipped} already here` : ''}.`
   },
@@ -63,8 +63,10 @@ export default {
   providers: {
     rejected: 'The provider rejected this key.',
     noOllama: (url: string | number | null | undefined) => `Could not find Ollama at ${url}. Is it running?`,
-    keySaved: (warn: string | number | null | undefined) => `Key saved, but the model list could not be loaded (${warn}) ${theme.brand.shortName} will try again next launch.`,
-    providerSaved: (warn: string | number | null | undefined) => `Provider saved, but the model list could not be loaded (${warn}) ${theme.brand.shortName} will try again next launch.`,
+    keySaved: (warn: string | number | null | undefined) =>
+      `Key saved, but the model list could not be loaded (${warn}) ${theme.brand.shortName} will try again next launch.`,
+    providerSaved: (warn: string | number | null | undefined) =>
+      `Provider saved, but the model list could not be loaded (${warn}) ${theme.brand.shortName} will try again next launch.`,
     unknown: (provider: string | number | null | undefined) => `Unknown provider "${provider}".`,
     unknownInModel: (model: string | number | null | undefined) => `Unknown provider in model id "${model}"`,
     unreachable: (host: string | number | null | undefined) => `Could not reach ${host}.`,
@@ -172,7 +174,8 @@ export default {
     needFolder: 'A code project needs a linked folder.',
     chatNeedsFolder: 'A code chat needs a project with a linked folder. Move it into one.',
     folderGone: (dir: string | number | null | undefined) => `The folder ${dir} no longer exists. Link another folder in the project's settings.`,
-    overlap: (a: string | number | null | undefined, b: string | number | null | undefined) => `${a} overlaps ${b}. A project's folders cannot contain one another.`,
+    overlap: (a: string | number | null | undefined, b: string | number | null | undefined) =>
+      `${a} overlaps ${b}. A project's folders cannot contain one another.`,
     hasCodeChats: (n: number) => `This project still has ${n} code chat${n === 1 ? '' : 's'}. Delete them, or move them to another code project, first.`
   },
   memory: {
@@ -277,7 +280,8 @@ export default {
   attachments: {
     imageTooLarge: (name: string, max: string | number | null | undefined) => `${name} is over ${max} MB.`,
     documentTooLarge: (name: string, max: string | number | null | undefined) => `${name} is over ${max} MB.`,
-    textTooLarge: (name: string, max: string | number | null | undefined) => `${name} is over ${max} KB. Put it in the workspace folder and mention it instead.`,
+    textTooLarge: (name: string, max: string | number | null | undefined) =>
+      `${name} is over ${max} KB. Put it in the workspace folder and mention it instead.`,
     binary: (name: string) => `${name} is a binary file. Images, text files, PDF, Word, Excel and PowerPoint can be attached.`
   },
   artifacts: {
@@ -379,6 +383,7 @@ ${thought}
 </details>
 
 `,
-    toolCall: (name: string, failed: boolean | undefined, input: string, output: string) => `<details>\n<summary>Tool call: <code>${name}</code>${failed ? ' (failed)' : ''}</summary>\n\n**Input**\n\n${input}\n\n**Output**\n\n${output}\n\n</details>`
+    toolCall: (name: string, failed: boolean | undefined, input: string, output: string) =>
+      `<details>\n<summary>Tool call: <code>${name}</code>${failed ? ' (failed)' : ''}</summary>\n\n**Input**\n\n${input}\n\n**Output**\n\n${output}\n\n</details>`
   }
-}
+};

@@ -100,7 +100,8 @@ export default {
     },
     edits: {
       label: 'Auto-approve edits',
-      hint: (name: string) => `${name} edits workspace files and runs sandboxed commands on its own. Network access, git changes and connectors still need your OK.`
+      hint: (name: string) =>
+        `${name} edits workspace files and runs sandboxed commands on its own. Network access, git changes and connectors still need your OK.`
     },
     auto: {
       label: 'Auto-approve everything',
@@ -131,4 +132,4 @@ export default {
     }
   },
   you: 'You'
-}
+};

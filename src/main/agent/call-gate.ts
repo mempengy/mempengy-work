@@ -1,5 +1,5 @@
-import { AIMessage } from '@langchain/core/messages'
-import { createMiddleware } from 'langchain'
+import { AIMessage } from '@langchain/core/messages';
+import { createMiddleware } from 'langchain';
 
 /**
  * Asks before every model call of a chat whether it may go ahead. A huddle uses it to hold its token budget: the check at the end of a
@@ -10,9 +10,12 @@ export function callGate(refused: (threadId: string) => boolean) {
   return createMiddleware({
     name: 'callGate',
     wrapModelCall: (request, handler) => {
-      const thread = String((request.runtime as { configurable?: { thread_id?: unknown } } | undefined)?.configurable?.thread_id ?? '')
-      if (thread && refused(thread)) return new AIMessage({ content: 'Paused: the Huddle session used its token budget.' }) as never
-      return handler(request)
+      const thread = String((request.runtime as { configurable?: { thread_id?: unknown } } | undefined)?.configurable?.thread_id ?? '');
+      if (thread && refused(thread)) {
+        return new AIMessage({ content: 'Paused: the Huddle session used its token budget.' }) as never;
+      }
+
+      return handler(request);
     }
-  })
+  });
 }

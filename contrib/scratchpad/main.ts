@@ -1,18 +1,22 @@
-import { implement, type MainFeature } from '../../src/main/contrib-host/types'
-import { theme } from '../../src/themes/active'
-import { scratchpad, scratchpadContract } from './shared'
-import { ScratchpadStore } from './store'
-import { scratchpadTools } from './tools'
+import { implement, type MainFeature } from '../../src/main/contrib-host/types';
+import { theme } from '../../src/themes/active';
+import { scratchpad, scratchpadContract } from './shared';
+import { ScratchpadStore } from './store';
+import { scratchpadTools } from './tools';
 
 export const scratchpadMain: MainFeature = {
   manifest: scratchpad,
   setup(context) {
-    const store = new ScratchpadStore(context.dataDir)
-    const isEnabled = () => context.settings.read({ enabled: false }).enabled
+    const store = new ScratchpadStore(context.dataDir);
+    const isEnabled = () => context.settings.read({ enabled: false }).enabled;
     const ownerOf = (threadId: string) => {
-      if (!context.chat(threadId)) throw new Error('No such chat.')
-      return context.resourceIdOf(threadId)
-    }
+      if (!context.chat(threadId)) {
+        throw new Error('No such chat.');
+      }
+
+      return context.resourceIdOf(threadId);
+    };
+
     return {
       tools: () => (isEnabled() ? scratchpadTools(store, context) : []),
       hooks: {
@@ -25,14 +29,14 @@ export const scratchpadMain: MainFeature = {
       ipc: implement(scratchpadContract, {
         isEnabled,
         setEnabled: (on) => {
-          context.settings.write({ enabled: !!on })
-          context.invalidateAgents()
+          context.settings.write({ enabled: !!on });
+          context.invalidateAgents();
         },
         read: (threadId) => store.read(ownerOf(threadId)),
         write: (threadId, text) => store.writeByUser(ownerOf(threadId), String(text))
       }),
       onThreadDeleted: store.remove,
       onThreadForked: (from, to) => store.copy(from, to)
-    }
+    };
   }
-}
+};

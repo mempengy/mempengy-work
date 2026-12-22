@@ -1,4 +1,4 @@
-import { cn } from '@/lib/utils'
+import { cn } from '@/lib/utils';
 
 /** The logo's line work, shared with the onboarding illustrations. */
 export const PENGY_PATHS = {
@@ -6,7 +6,7 @@ export const PENGY_PATHS = {
   wing: 'M13.5 14.5C11.2 17.2 11.6 21.2 14.8 23',
   ground: 'M8.8 26.2H23.2',
   beak: 'M22.5 8.8L27.4 10.2L22.5 11.7Z'
-}
+};
 
 export function Mark({ size = 56, hop = false, blink = true }: { size?: number; hop?: boolean; blink?: boolean }) {
   return (
@@ -17,11 +17,18 @@ export function Mark({ size = 56, hop = false, blink = true }: { size?: number; 
         stroke="currentColor"
         stroke-width="1.75"
         stroke-linecap="round"
-        class={cn('origin-[13.5px_14.5px] transition-transform duration-300 ease-[var(--ease-spring)] group-hover/mark:-rotate-12', hop && 'animate-[mark-wing_0.44s_var(--ease)]')}
+        class={cn(
+          'origin-[13.5px_14.5px] transition-transform duration-300 ease-[var(--ease-spring)] group-hover/mark:-rotate-12',
+          hop && 'animate-[mark-wing_0.44s_var(--ease)]'
+        )}
       />
       <path d={PENGY_PATHS.ground} stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
-      <path d={PENGY_PATHS.beak} fill="var(--primary)" class="origin-[22.5px_10.2px] transition-transform duration-200 ease-[var(--ease-spring)] group-hover/mark:scale-110" />
+      <path
+        d={PENGY_PATHS.beak}
+        fill="var(--primary)"
+        class="origin-[22.5px_10.2px] transition-transform duration-200 ease-[var(--ease-spring)] group-hover/mark:scale-110"
+      />
       <circle cx="19.2" cy="9.3" r="1.25" fill="currentColor" class={cn('origin-[19.2px_9.3px]', blink && 'animate-[mark-blink_5.5s_ease-in-out_infinite]')} />
     </svg>
-  )
+  );
 }

@@ -1,19 +1,19 @@
-import { useEffect, useRef } from 'preact/hooks'
+import { useEffect, useRef } from 'preact/hooks';
 
 // Easter egg: a penguin peeks over the sidebar footer line, waves, and ducks back.
 
-const DURATION = 4200
-const HIDDEN_Y = 134
-const PEEK_Y = 57
-const UP_Y = 14
+const DURATION = 4200;
+const HIDDEN_Y = 134;
+const PEEK_Y = 57;
+const UP_Y = 14;
 
-type Step = [ms: number, frame: Keyframe, easing?: string]
+type Step = [ms: number, frame: Keyframe, easing?: string];
 
-const y = (px: number) => ({ transform: `translateY(${px}px)` })
-const scale = (sx: number, sy: number) => ({ transform: `scale(${sx}, ${sy})` })
-const rotate = (deg: number) => ({ transform: `rotate(${deg}deg)` })
-const look = (px: number, open = 1) => ({ transform: `translateX(${px}px) scaleY(${open})` })
-const show = (opacity: number) => ({ opacity })
+const y = (px: number) => ({ transform: `translateY(${px}px)` });
+const scale = (sx: number, sy: number) => ({ transform: `scale(${sx}, ${sy})` });
+const rotate = (deg: number) => ({ transform: `rotate(${deg}deg)` });
+const look = (px: number, open = 1) => ({ transform: `translateX(${px}px) scaleY(${open})` });
+const show = (opacity: number) => ({ opacity });
 
 const RISE: Step[] = [
   [0, y(HIDDEN_Y), 'cubic-bezier(.22,1,.36,1)'],
@@ -24,7 +24,7 @@ const RISE: Step[] = [
   [3500, y(UP_Y), 'ease-out'],
   [3720, y(UP_Y - 7), 'cubic-bezier(.55,0,1,.45)'],
   [4100, y(HIDDEN_Y)]
-]
+];
 
 const SQUASH: Step[] = [
   [0, scale(1, 1)],
@@ -36,7 +36,7 @@ const SQUASH: Step[] = [
   [3500, scale(1, 1)],
   [3650, scale(1.05, 0.95)],
   [3800, scale(0.96, 1.05)]
-]
+];
 
 const WAVE: Step[] = [
   [0, rotate(0)],
@@ -48,7 +48,7 @@ const WAVE: Step[] = [
   [2950, rotate(-130)],
   [3150, rotate(-105)],
   [3450, rotate(0)]
-]
+];
 
 const GLANCE: Step[] = [
   [0, look(0)],
@@ -60,7 +60,7 @@ const GLANCE: Step[] = [
   [1260, look(0)],
   [1310, look(0, 0.1)],
   [1370, look(0)]
-]
+];
 
 // Open eyes swap for closed, happy ones while waving.
 const EYES_OPEN: Step[] = [
@@ -69,7 +69,7 @@ const EYES_OPEN: Step[] = [
   [2101, show(0)],
   [3200, show(0), 'steps(1, end)'],
   [3201, show(1)]
-]
+];
 
 const EYES_HAPPY: Step[] = [
   [0, show(0)],
@@ -77,43 +77,48 @@ const EYES_HAPPY: Step[] = [
   [2101, show(1)],
   [3200, show(1), 'steps(1, end)'],
   [3201, show(0)]
-]
+];
 
 function animate(el: Element, steps: Step[]): Animation {
-  const frames = steps.map(([ms, frame, easing = 'ease-in-out']) => ({ ...frame, offset: ms / DURATION, easing }))
+  const frames = steps.map(([ms, frame, easing = 'ease-in-out']) => ({ ...frame, offset: ms / DURATION, easing }));
   // Hold the last pose until the end.
-  const last = frames[frames.length - 1]
-  if (last.offset < 1) frames.push({ ...last, offset: 1 })
-  return el.animate(frames, { duration: DURATION, fill: 'both' })
+  const last = frames[frames.length - 1];
+  if (last.offset < 1) {
+    frames.push({ ...last, offset: 1 });
+  }
+
+  return el.animate(frames, { duration: DURATION, fill: 'both' });
 }
 
 /** Plays once on mount, then calls `onDone`. */
 export function Peek({ onDone }: { onDone: () => void }) {
-  const root = useRef<SVGSVGElement>(null)
+  const root = useRef<SVGSVGElement>(null);
 
   useEffect(() => {
-    const svg = root.current!
-    const part = (name: string) => svg.querySelector(`[data-part="${name}"]`)!
+    const svg = root.current!;
+    const part = (name: string) => svg.querySelector(`[data-part="${name}"]`)!;
 
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
       // No movement: fade a still penguin in and out.
-      ;(part('penguin') as SVGElement).style.transform = `translateY(${UP_Y}px)`
-      const fade = svg.animate([show(0), show(1), show(1), show(0)], { duration: 2400, fill: 'both' })
-      fade.onfinish = onDone
-      return () => fade.cancel()
+      (part('penguin') as SVGElement).style.transform = `translateY(${UP_Y}px)`;
+      const fade = svg.animate([show(0), show(1), show(1), show(0)], { duration: 2400, fill: 'both' });
+      fade.onfinish = onDone;
+
+      return () => fade.cancel();
     }
 
-    const rise = animate(part('penguin'), RISE)
+    const rise = animate(part('penguin'), RISE);
     const others = [
       animate(part('body'), SQUASH),
       animate(part('wing'), WAVE),
       animate(part('eyes'), GLANCE),
       animate(part('eyes'), EYES_OPEN),
       animate(part('happy'), EYES_HAPPY)
-    ]
-    rise.onfinish = onDone
-    return () => [rise, ...others].forEach((a) => a.cancel())
-  }, [])
+    ];
+    rise.onfinish = onDone;
+
+    return () => [rise, ...others].forEach((a) => a.cancel());
+  }, []);
 
   return (
     <svg
@@ -125,11 +130,23 @@ export function Peek({ onDone }: { onDone: () => void }) {
       class="pointer-events-none absolute bottom-[calc(100%+1px)] left-10 z-10 overflow-hidden text-foreground"
     >
       <g data-part="penguin" style={{ transform: `translateY(${HIDDEN_Y}px)` }}>
-        <g data-part="body" class="origin-[64px_120px]" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" fill="var(--sidebar)">
+        <g
+          data-part="body"
+          class="origin-[64px_120px]"
+          stroke="currentColor"
+          stroke-width="2.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          fill="var(--sidebar)"
+        >
           <path d="M29 77C17 84 10 99 15 109C23 108 29 99 33 89" />
           <path d="M64 25C87 25 98 41 100 59C102 76 111 89 110 106C108 128 89 136 64 136C39 136 20 128 18 106C17 89 26 76 28 59C30 41 41 25 64 25Z" />
           <path d="M62 25C60 19 64 16 69 17" fill="none" stroke-width="2.4" />
-          <path d="M36 133C27 116 29 92 39 78C34 71 33 62 35 53C37 43 44 39 51 39C57 39 62 42 64 46C66 42 71 39 77 39C84 39 91 43 93 53C95 62 94 71 89 78C99 92 101 116 92 133" fill="none" stroke-width="1.8" />
+          <path
+            d="M36 133C27 116 29 92 39 78C34 71 33 62 35 53C37 43 44 39 51 39C57 39 62 42 64 46C66 42 71 39 77 39C84 39 91 43 93 53C95 62 94 71 89 78C99 92 101 116 92 133"
+            fill="none"
+            stroke-width="1.8"
+          />
           <g stroke="none" fill="#f59aa6" opacity="0.7">
             <ellipse cx="42" cy="68" rx="6" ry="3.6" />
             <ellipse cx="86" cy="68" rx="6" ry="3.6" />
@@ -152,5 +169,5 @@ export function Peek({ onDone }: { onDone: () => void }) {
         </g>
       </g>
     </svg>
-  )
+  );
 }

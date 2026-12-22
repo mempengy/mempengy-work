@@ -1,13 +1,28 @@
-import { Check, Loader2, X } from 'lucide-preact'
-import { MemberAvatar } from './MemberAvatar'
-import { copy } from '../../../../themes/active'
+import { Check, Loader2, X } from 'lucide-preact';
+import { MemberAvatar } from './MemberAvatar';
+import { copy } from '../../../../themes/active';
 
-export type WorkLogState = 'working' | 'idle' | 'done' | 'blocked'
+export type WorkLogState = 'working' | 'idle' | 'done' | 'blocked';
 
-const STATE_LABEL: Record<WorkLogState, string> = { working: copy.common.working, idle: copy.huddle.status.idle, done: copy.common.done, blocked: copy.huddle.status.blocked }
+const STATE_LABEL: Record<WorkLogState, string> = {
+  working: copy.common.working,
+  idle: copy.huddle.status.idle,
+  done: copy.common.done,
+  blocked: copy.huddle.status.blocked
+};
 
 /** The head of a work log, the same for the moderator and for each expert: the penguin, the name with its role, what it is doing, and where it stands. */
-export function WorkLogHeader({ look, role, line, state }: { look: { initials: string; color: string; name: string; avatar?: { headwear: string; outfit: string } }; role: 'Moderator' | 'Expert'; line: string; state: WorkLogState }) {
+export function WorkLogHeader({
+  look,
+  role,
+  line,
+  state
+}: {
+  look: { initials: string; color: string; name: string; avatar?: { headwear: string; outfit: string } };
+  role: 'Moderator' | 'Expert';
+  line: string;
+  state: WorkLogState;
+}) {
   return (
     <div class="flex shrink-0 items-center gap-3 border-b px-6 py-4">
       <MemberAvatar initials={look.initials} color={look.color} size={32} working={state === 'working'} avatar={look.avatar} />
@@ -18,9 +33,15 @@ export function WorkLogHeader({ look, role, line, state }: { look: { initials: s
         <div class="truncate text-xs text-muted-foreground">{line}</div>
       </div>
       <span class="ml-auto flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
-        {state === 'working' ? <Loader2 size={12} class="animate-spin text-primary" /> : state === 'blocked' ? <X size={12} class="text-destructive" /> : <Check size={12} class={state === 'done' ? 'text-success' : 'text-muted-foreground/60'} />}
+        {state === 'working' ? (
+          <Loader2 size={12} class="animate-spin text-primary" />
+        ) : state === 'blocked' ? (
+          <X size={12} class="text-destructive" />
+        ) : (
+          <Check size={12} class={state === 'done' ? 'text-success' : 'text-muted-foreground/60'} />
+        )}
         {STATE_LABEL[state]}
       </span>
     </div>
-  )
+  );
 }

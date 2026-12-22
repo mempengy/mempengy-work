@@ -1,22 +1,49 @@
-import { CornerDownRight, GitFork, RotateCcw } from 'lucide-preact'
-import type { Attachment } from '@/attachments'
-import { splitQuotes } from '@/quotes'
-import { cn } from '@/lib/utils'
-import { Tip } from '../ui/tooltip'
-import { useEnter } from './enter'
-import { Thumb, AttachChip } from './attachment-chips'
-import { Button } from '../ui/button'
-import { CopyButton, MsgTime } from './msg-actions'
-import { MentionText } from '../../huddle/components/MentionText'
-import { copy } from '../../../../themes/active'
+import { CornerDownRight, GitFork, RotateCcw } from 'lucide-preact';
+import type { Attachment } from '@/attachments';
+import { splitQuotes } from '@/quotes';
+import { cn } from '@/lib/utils';
+import { Tip } from '../ui/tooltip';
+import { useEnter } from './enter';
+import { Thumb, AttachChip } from './attachment-chips';
+import { Button } from '../ui/button';
+import { CopyButton, MsgTime } from './msg-actions';
+import { MentionText } from '../../huddle/components/MentionText';
+import { copy } from '../../../../themes/active';
 
-export function UserMsg({ id, text, attachments, at, replyTo, onRewind, onFork, busy, sideChatIndex }: { id: number; text: string; attachments?: Attachment[]; at?: number; replyTo?: string; onRewind?: () => void; onFork?: () => void; busy?: boolean; sideChatIndex: number }) {
-  const { quotes: qs, question } = splitQuotes(text)
+export function UserMsg({
+  id,
+  text,
+  attachments,
+  at,
+  replyTo,
+  onRewind,
+  onFork,
+  busy,
+  sideChatIndex
+}: {
+  id: number;
+  text: string;
+  attachments?: Attachment[];
+  at?: number;
+  replyTo?: string;
+  onRewind?: () => void;
+  onFork?: () => void;
+  busy?: boolean;
+  sideChatIndex: number;
+}) {
+  const { quotes: qs, question } = splitQuotes(text);
+
   return (
-    <div data-side-chat-index={sideChatIndex} data-side-chat-label={`User message ${sideChatIndex + 1}`} class={cn(useEnter(id), 'group/msg ml-auto mt-8 flex max-w-[80%] flex-col items-end gap-1.5')}>
+    <div
+      data-side-chat-index={sideChatIndex}
+      data-side-chat-label={`User message ${sideChatIndex + 1}`}
+      class={cn(useEnter(id), 'group/msg ml-auto mt-8 flex max-w-[80%] flex-col items-end gap-1.5')}
+    >
       {attachments && attachments.length > 0 && (
         <div class="flex flex-wrap justify-end gap-1.5">
-          {attachments.map((a) => (a.kind === 'image' ? <Thumb key={a.id} id={a.id} name={a.name} class="max-h-40 max-w-64 rounded-xl border" /> : <AttachChip key={a.id} a={a} />))}
+          {attachments.map((a) =>
+            a.kind === 'image' ? <Thumb key={a.id} id={a.id} name={a.name} class="max-h-40 max-w-64 rounded-xl border" /> : <AttachChip key={a.id} a={a} />
+          )}
         </div>
       )}
       {qs.map((q, i) => (
@@ -25,36 +52,38 @@ export function UserMsg({ id, text, attachments, at, replyTo, onRewind, onFork, 
           <div class="line-clamp-4 select-text whitespace-pre-wrap">{q.text}</div>
         </div>
       ))}
-      {replyTo && <div class="flex items-center gap-1 text-[11px] text-muted-foreground"><CornerDownRight size={11} class="shrink-0" />{copy.chat.user.replyTo}<span class="font-medium text-foreground/80">{replyTo}</span></div>}
-      {question && <div class="select-text whitespace-pre-wrap rounded-2xl bg-accent px-4 py-2.5 leading-relaxed"><MentionText text={question} /></div>}
-      <div class="flex translate-y-0.5 items-center gap-0.5 opacity-0 transition-[opacity,transform] duration-200 ease-[var(--ease)] group-hover/msg:translate-y-0 group-hover/msg:opacity-100 focus-within:translate-y-0 focus-within:opacity-100">
-          <MsgTime at={at} />
-          {onRewind && (
-            <Tip label={copy.chat.user.rewindEdit}>
-              <Button
-                variant="ghost"
-                size="xs"
-                disabled={busy}
-                aria-label={copy.chat.user.rewindEditLabel}
-                onClick={onRewind}
-              >
-                <RotateCcw size={11} />{copy.chat.user.rewind}</Button>
-            </Tip>
-          )}
-          {onFork && (
-            <Tip label={copy.chat.user.forkEdit}>
-              <Button
-                variant="ghost"
-                size="xs"
-                disabled={busy}
-                aria-label={copy.chat.user.forkEditLabel}
-                onClick={onFork}
-              >
-                <GitFork size={11} />{copy.chat.user.fork}</Button>
-            </Tip>
-          )}
-          <CopyButton text={text} />
+      {replyTo && (
+        <div class="flex items-center gap-1 text-[11px] text-muted-foreground">
+          <CornerDownRight size={11} class="shrink-0" />
+          {copy.chat.user.replyTo}
+          <span class="font-medium text-foreground/80">{replyTo}</span>
         </div>
+      )}
+      {question && (
+        <div class="select-text whitespace-pre-wrap rounded-2xl bg-accent px-4 py-2.5 leading-relaxed">
+          <MentionText text={question} />
+        </div>
+      )}
+      <div class="flex translate-y-0.5 items-center gap-0.5 opacity-0 transition-[opacity,transform] duration-200 ease-[var(--ease)] group-hover/msg:translate-y-0 group-hover/msg:opacity-100 focus-within:translate-y-0 focus-within:opacity-100">
+        <MsgTime at={at} />
+        {onRewind && (
+          <Tip label={copy.chat.user.rewindEdit}>
+            <Button variant="ghost" size="xs" disabled={busy} aria-label={copy.chat.user.rewindEditLabel} onClick={onRewind}>
+              <RotateCcw size={11} />
+              {copy.chat.user.rewind}
+            </Button>
+          </Tip>
+        )}
+        {onFork && (
+          <Tip label={copy.chat.user.forkEdit}>
+            <Button variant="ghost" size="xs" disabled={busy} aria-label={copy.chat.user.forkEditLabel} onClick={onFork}>
+              <GitFork size={11} />
+              {copy.chat.user.fork}
+            </Button>
+          </Tip>
+        )}
+        <CopyButton text={text} />
+      </div>
     </div>
-  )
+  );
 }

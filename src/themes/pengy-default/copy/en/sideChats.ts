@@ -13,4 +13,4 @@ export default {
   detail: 'Separate follow-ups linked to this conversation',
   noneDetail: 'Select text in the chat or a document and pick Side chat. Or start one here.',
   one: 'Side chat'
-}
+};

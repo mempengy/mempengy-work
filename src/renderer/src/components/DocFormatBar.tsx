@@ -1,10 +1,10 @@
-import { FormattingToolbar, useBlockNoteEditor, useSelectedBlocks, type FormattingToolbarProps } from '@blocknote/react'
-import { Bold, Check, ChevronDown, Code, Italic, Link, Strikethrough, Unlink } from 'lucide-preact'
-import { useEffect, useRef, useState } from 'preact/hooks'
-import { cn } from '@/lib/utils'
-import type { Room } from './doc-comments'
-import { useDismiss } from './ui/use-dismiss'
-import { copy } from '../../../themes/active'
+import { FormattingToolbar, useBlockNoteEditor, useSelectedBlocks, type FormattingToolbarProps } from '@blocknote/react';
+import { Bold, Check, ChevronDown, Code, Italic, Link, Strikethrough, Unlink } from 'lucide-preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { cn } from '@/lib/utils';
+import type { Room } from './doc-comments';
+import { useDismiss } from './ui/use-dismiss';
+import { copy } from '../../../themes/active';
 
 // Only what a document keeps when saved as Markdown: underline, colour and alignment would be lost.
 const STYLES = [
@@ -12,7 +12,7 @@ const STYLES = [
   { style: 'italic', label: copy.editor.format.italic, icon: Italic },
   { style: 'strike', label: copy.editor.format.strike, icon: Strikethrough },
   { style: 'code', label: copy.editor.format.code, icon: Code }
-] as const
+] as const;
 
 const TYPES: { label: string; type: string; props?: { level: number } }[] = [
   { label: copy.editor.format.text, type: 'paragraph' },
@@ -23,91 +23,120 @@ const TYPES: { label: string; type: string; props?: { level: number } }[] = [
   { label: copy.editor.format.numbers, type: 'numberedListItem' },
   { label: copy.editor.format.checklist, type: 'checkListItem' },
   { label: copy.editor.format.quote, type: 'quote' }
-]
+];
 
-const button = 'flex h-7 min-w-7 items-center justify-center rounded-md transition-colors hover:bg-accent'
+const button = 'flex h-7 min-w-7 items-center justify-center rounded-md transition-colors hover:bg-accent';
 
 interface Block {
-  id: string
-  type: string
-  content?: unknown
-  props: object
+  id: string;
+  type: string;
+  content?: unknown;
+  props: object;
 }
 
 /** What the bar asks of the editor. The editor's own type depends on the whole block schema. */
 interface FormatEditor {
-  getSelection(): { blocks: Block[] } | undefined
-  getTextCursorPosition(): { block: Block }
-  getActiveStyles(): object
-  getSelectedLinkUrl(): string | undefined
-  focus(): void
-  createLink(url: string): void
-  deleteLink(): void
-  toggleStyles(styles: Record<string, boolean>): void
+  getSelection(): { blocks: Block[] } | undefined;
+  getTextCursorPosition(): { block: Block };
+  getActiveStyles(): object;
+  getSelectedLinkUrl(): string | undefined;
+  focus(): void;
+  createLink(url: string): void;
+  deleteLink(): void;
+  toggleStyles(styles: Record<string, boolean>): void;
   // `never`: the real parameter is a union over every block type, which a plain type name cannot satisfy.
-  updateBlock(block: Block, update: never): unknown
+  updateBlock(block: Block, update: never): unknown;
 }
 
-const levelOf = (b: Block) => (b.props as { level?: number }).level
+const levelOf = (b: Block) => (b.props as { level?: number }).level;
 
 /** The formatting row of the bar on a text selection. `hold` keeps the bar up while the link field has focus. */
 export function DocFormatBar({ editor, hold, room }: { editor: FormatEditor; hold: (held: boolean) => void; room: Room }) {
-  const [menu, setMenu] = useState<'type' | 'link' | null>(null)
-  const [url, setUrl] = useState('')
-  const [, redraw] = useState(0)
-  const field = useRef<HTMLInputElement>(null)
+  const [menu, setMenu] = useState<'type' | 'link' | null>(null);
+  const [url, setUrl] = useState('');
+  const [, redraw] = useState(0);
+  const field = useRef<HTMLInputElement>(null);
   // autoFocus does nothing for a field added after the page loaded, and typing would then replace the selected text.
   useEffect(() => {
-    if (menu === 'link') field.current?.focus()
-  }, [menu])
-  const blocks = editor.getSelection()?.blocks ?? [editor.getTextCursorPosition().block]
-  useDismiss(menu === 'type', 'block-type', () => setMenu(null))
+    if (menu === 'link') {
+      field.current?.focus();
+    }
+  }, [menu]);
+  const blocks = editor.getSelection()?.blocks ?? [editor.getTextCursorPosition().block];
+  useDismiss(menu === 'type', 'block-type', () => setMenu(null));
   // Code blocks and custom blocks take no styles.
-  if (blocks.some((b) => b.type === 'codeBlock' || b.content === undefined)) return null
-  const current = TYPES.find((t) => t.type === blocks[0].type && (!t.props || t.props.level === levelOf(blocks[0])))
-  const active = editor.getActiveStyles() as Record<string, unknown>
-  // Menus hang off the bar instead of growing it, so no button moves under the pointer.
-  const hang = (height: number) => {
-    const up = room.below < height && room.above > room.below
-    return { class: cn('popover-motion absolute inset-x-0 rounded-lg border bg-popover p-1 shadow-popover', up ? 'bottom-full mb-1.5' : 'top-full mt-1.5'), 'data-state': 'open', 'data-side': up ? 'top' : 'bottom' }
+  if (blocks.some((b) => b.type === 'codeBlock' || b.content === undefined)) {
+    return null;
   }
 
+  const current = TYPES.find((t) => t.type === blocks[0].type && (!t.props || t.props.level === levelOf(blocks[0])));
+  const active = editor.getActiveStyles() as Record<string, unknown>;
+  // Menus hang off the bar instead of growing it, so no button moves under the pointer.
+  const hang = (height: number) => {
+    const up = room.below < height && room.above > room.below;
+
+    return {
+      class: cn('popover-motion absolute inset-x-0 rounded-lg border bg-popover p-1 shadow-popover', up ? 'bottom-full mb-1.5' : 'top-full mt-1.5'),
+      'data-state': 'open',
+      'data-side': up ? 'top' : 'bottom'
+    };
+  };
+
   const close = () => {
-    setMenu(null)
-    hold(false)
-  }
+    setMenu(null);
+    hold(false);
+  };
+
   /** Leaves the link field. Focus goes back first: that restores the selection, which is what keeps the bar up. */
   const leaveLink = () => {
-    editor.focus()
-    close()
-  }
+    editor.focus();
+    close();
+  };
+
   const unlink = () => {
-    editor.focus()
-    editor.deleteLink()
-    close()
-  }
+    editor.focus();
+    editor.deleteLink();
+    close();
+  };
+
   const openType = () => {
-    if (menu === 'link') leaveLink()
-    setMenu(menu === 'type' ? null : 'type')
-  }
+    if (menu === 'link') {
+      leaveLink();
+    }
+
+    setMenu(menu === 'type' ? null : 'type');
+  };
+
   const openLink = () => {
-    if (menu === 'link') return leaveLink()
-    setUrl(editor.getSelectedLinkUrl() ?? '')
-    setMenu('link')
-    hold(true)
-  }
+    if (menu === 'link') {
+      return leaveLink();
+    }
+
+    setUrl(editor.getSelectedLinkUrl() ?? '');
+    setMenu('link');
+    hold(true);
+  };
+
   const link = () => {
-    const to = url.trim()
-    editor.focus()
-    if (to) editor.createLink(/^[a-z][a-z0-9+.-]*:/i.test(to) ? to : `https://${to}`)
-    close()
-  }
+    const to = url.trim();
+    editor.focus();
+    if (to) {
+      editor.createLink(/^[a-z][a-z0-9+.-]*:/i.test(to) ? to : `https://${to}`);
+    }
+
+    close();
+  };
 
   return (
     <div onMouseDown={(e) => (e.target as HTMLElement).tagName !== 'INPUT' && e.preventDefault()}>
       <div class="-mx-1 mb-1 flex items-center justify-center gap-0.5 border-b px-1 pb-1">
         {current && (
-          <button data-popover="block-type" class={cn(button, 'w-[116px] justify-between gap-1 px-2', menu === 'type' && 'bg-accent')} aria-expanded={menu === 'type'} onClick={openType}>
+          <button
+            data-popover="block-type"
+            class={cn(button, 'w-[116px] justify-between gap-1 px-2', menu === 'type' && 'bg-accent')}
+            aria-expanded={menu === 'type'}
+            onClick={openType}
+          >
             <span class="truncate">{current.label}</span> <ChevronDown size={12} class={cn('shrink-0 transition-transform', menu === 'type' && 'rotate-180')} />
           </button>
         )}
@@ -119,32 +148,41 @@ export function DocFormatBar({ editor, hold, room }: { editor: FormatEditor; hol
             aria-label={label}
             aria-pressed={!!active[style]}
             onClick={() => {
-              editor.toggleStyles({ [style]: true })
-              redraw((n) => n + 1)
+              editor.toggleStyles({ [style]: true });
+              redraw((n) => n + 1);
             }}
           >
             <Icon size={14} />
           </button>
         ))}
-        <button class={cn(button, (menu === 'link' || editor.getSelectedLinkUrl()) && 'bg-accent text-primary')} title={copy.editor.format.link} aria-label={copy.editor.format.link} aria-expanded={menu === 'link'} onClick={openLink}>
+        <button
+          class={cn(button, (menu === 'link' || editor.getSelectedLinkUrl()) && 'bg-accent text-primary')}
+          title={copy.editor.format.link}
+          aria-label={copy.editor.format.link}
+          aria-expanded={menu === 'link'}
+          onClick={openLink}
+        >
           <Link size={14} />
         </button>
       </div>
       {menu === 'type' && (
         <div data-popover="block-type" {...hang(160)}>
           <div class="grid grid-cols-2 gap-0.5">
-          {TYPES.map((t) => (
-            <button
-              key={t.label}
-              class={cn(button, 'justify-between gap-2 px-2')}
-              onClick={() => {
-                for (const b of blocks) editor.updateBlock(b, { type: t.type, props: t.props } as never)
-                setMenu(null)
-              }}
-            >
-              {t.label} {t === current && <Check size={12} />}
-            </button>
-          ))}
+            {TYPES.map((t) => (
+              <button
+                key={t.label}
+                class={cn(button, 'justify-between gap-2 px-2')}
+                onClick={() => {
+                  for (const b of blocks) {
+                    editor.updateBlock(b, { type: t.type, props: t.props } as never);
+                  }
+
+                  setMenu(null);
+                }}
+              >
+                {t.label} {t === current && <Check size={12} />}
+              </button>
+            ))}
           </div>
         </div>
       )}
@@ -161,31 +199,49 @@ export function DocFormatBar({ editor, hold, room }: { editor: FormatEditor; hol
               onInput={(e) => setUrl((e.target as HTMLInputElement).value)}
               onBlur={close}
               onKeyDown={(e) => {
-                if (e.key !== 'Enter' && e.key !== 'Escape') return
+                if (e.key !== 'Enter' && e.key !== 'Escape') {
+                  return;
+                }
+
                 // Focus goes back to the document while the key is still down, where it would overwrite the selection.
-                e.preventDefault()
-                e.stopPropagation()
-                if (e.key === 'Enter') link()
-                else leaveLink()
+                e.preventDefault();
+                e.stopPropagation();
+                if (e.key === 'Enter') {
+                  link();
+                } else {
+                  leaveLink();
+                }
               }}
             />
             {editor.getSelectedLinkUrl() && (
-              <button class="flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground" title={copy.editor.format.removeLink} aria-label={copy.editor.format.removeLink} onClick={unlink}>
+              <button
+                class="flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+                title={copy.editor.format.removeLink}
+                aria-label={copy.editor.format.removeLink}
+                onClick={unlink}
+              >
                 <Unlink size={13} />
               </button>
             )}
-            <button class="h-6 shrink-0 rounded-sm bg-primary px-2.5 text-primary-foreground hover:opacity-90 disabled:bg-transparent disabled:text-muted-foreground/60" disabled={!url.trim()} onClick={link}>{copy.editor.format.apply}</button>
+            <button
+              class="h-6 shrink-0 rounded-sm bg-primary px-2.5 text-primary-foreground hover:opacity-90 disabled:bg-transparent disabled:text-muted-foreground/60"
+              disabled={!url.trim()}
+              onClick={link}
+            >
+              {copy.editor.format.apply}
+            </button>
           </div>
         </div>
       )}
     </div>
-  )
+  );
 }
 
 /** BlockNote's own toolbar, kept for pictures and files only: the bar above covers text. */
 export function FileToolbar(props: FormattingToolbarProps) {
-  const editor = useBlockNoteEditor()
-  const blocks = useSelectedBlocks(editor)
-  const file = blocks.length === 1 && ['image', 'video', 'audio', 'file'].includes(blocks[0].type)
-  return file ? <FormattingToolbar {...props} /> : null
+  const editor = useBlockNoteEditor();
+  const blocks = useSelectedBlocks(editor);
+  const file = blocks.length === 1 && ['image', 'video', 'audio', 'file'].includes(blocks[0].type);
+
+  return file ? <FormattingToolbar {...props} /> : null;
 }

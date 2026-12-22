@@ -1,17 +1,19 @@
-import { Files, GitCompareArrows, Globe, LayoutGrid, MessageSquare, Users, ListTodo, Undo2 } from 'lucide-preact'
-import { activeThread } from '@/state'
-import { runningBackground } from '@/background'
-import { keyOf, layoutOf, openTab } from '@/tabs'
-import { labelOf, tabMeta } from './tab-labels'
-import { menuTabs } from '@/contrib-host/registry'
-import { Badge } from '../ui/badge'
-import { copy } from '../../../../themes/active'
+import { Files, GitCompareArrows, Globe, LayoutGrid, MessageSquare, Users, ListTodo, Undo2 } from 'lucide-preact';
+import { activeThread } from '@/state';
+import { runningBackground } from '@/background';
+import { keyOf, layoutOf, openTab } from '@/tabs';
+import { labelOf, tabMeta } from './tab-labels';
+import { menuTabs } from '@/contrib-host/registry';
+import { Badge } from '../ui/badge';
+import { copy } from '../../../../themes/active';
 
 /** The empty pane: the tabs you can open, mirroring the + menu. */
 export function EmptyState({ id }: { id: string }) {
-  const lay = layoutOf(id)
-  const row = 'flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground'
-  const head = 'px-2.5 pb-1 pt-2 text-[11px] font-medium text-muted-foreground'
+  const lay = layoutOf(id);
+  const row =
+    'flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground';
+  const head = 'px-2.5 pb-1 pt-2 text-[11px] font-medium text-muted-foreground';
+
   return (
     <div class="enter-soft flex h-full flex-col items-center justify-center gap-3 px-8 text-center">
       <div class="no-scrollbar max-h-full w-64 overflow-y-auto rounded-lg text-left">
@@ -37,7 +39,11 @@ export function EmptyState({ id }: { id: string }) {
         <button class={row} onClick={() => openTab(id, { kind: 'jobs' })}>
           <ListTodo size={14} class="shrink-0" />
           <span class="flex-1">{copy.pane.tabs.jobs}</span>
-          {runningBackground(id) > 0 && <Badge variant="solid" shape="count">{runningBackground(id)}</Badge>}
+          {runningBackground(id) > 0 && (
+            <Badge variant="solid" shape="count">
+              {runningBackground(id)}
+            </Badge>
+          )}
         </button>
         <button class={row} onClick={() => openTab(id, { kind: 'sideChats' })}>
           <MessageSquare size={14} class="shrink-0" />
@@ -48,13 +54,14 @@ export function EmptyState({ id }: { id: string }) {
           <span class="flex-1">{copy.pane.tabs.experts}</span>
         </button>
         {menuTabs().map(({ kind }) => {
-          const Icon = tabMeta({ kind }).icon
+          const Icon = tabMeta({ kind }).icon;
+
           return (
             <button key={kind} class={row} onClick={() => openTab(id, { kind })}>
               <Icon size={14} class="shrink-0" />
               <span class="flex-1">{labelOf({ kind })}</span>
             </button>
-          )
+          );
         })}
         {lay.closed.length > 0 && (
           <>
@@ -69,5 +76,5 @@ export function EmptyState({ id }: { id: string }) {
         )}
       </div>
     </div>
-  )
+  );
 }

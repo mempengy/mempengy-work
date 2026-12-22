@@ -1,29 +1,37 @@
-import { GitCommitHorizontal } from 'lucide-preact'
-import { useEffect, useMemo, useState } from 'preact/hooks'
-import { api } from '@/api'
-import { activeProject } from '@/state'
-import { filesTick } from '@/agent'
-import { changedCount, useGitState } from '../chat/GitBadge'
-import type { FileChange } from '../../../../shared/ipc'
-import { ChangeList, Delta, totalDelta } from './ChangeList'
-import { copy } from '../../../../themes/active'
+import { GitCommitHorizontal } from 'lucide-preact';
+import { useEffect, useMemo, useState } from 'preact/hooks';
+import { api } from '@/api';
+import { activeProject } from '@/state';
+import { filesTick } from '@/agent';
+import { changedCount, useGitState } from '../chat/GitBadge';
+import type { FileChange } from '../../../../shared/ipc';
+import { ChangeList, Delta, totalDelta } from './ChangeList';
+import { copy } from '../../../../themes/active';
 
 /** Everything uncommitted in a code chat's project, against HEAD: a summary, then each file with its diff. */
 export function ChangesTab({ threadId }: { threadId: string }) {
-  const git = useGitState(threadId)
-  const tick = filesTick.value
-  const [changes, setChanges] = useState<FileChange[] | null>(null)
+  const git = useGitState(threadId);
+  const tick = filesTick.value;
+  const [changes, setChanges] = useState<FileChange[] | null>(null);
   useEffect(() => {
-    let dead = false
-    void api.git.changes(threadId).then((c) => !dead && setChanges(c), () => !dead && setChanges([]))
-    return () => void (dead = true)
-  }, [threadId, tick])
-  const list = changes ?? []
-  const total = useMemo(() => totalDelta(list), [changes])
-  if (!git) return <div class="flex h-full items-center justify-center px-8 text-center text-xs text-muted-foreground">{copy.pane.changes.notRepo}</div>
+    let dead = false;
+    void api.git.changes(threadId).then(
+      (c) => !dead && setChanges(c),
+      () => !dead && setChanges([])
+    );
+
+    return () => void (dead = true);
+  }, [threadId, tick]);
+  const list = changes ?? [];
+  const total = useMemo(() => totalDelta(list), [changes]);
+  if (!git) {
+    return <div class="flex h-full items-center justify-center px-8 text-center text-xs text-muted-foreground">{copy.pane.changes.notRepo}</div>;
+  }
+
   // With added folders the branch and counts below are the main folder's; the list covers every folder.
-  const several = !!activeProject()?.extraFolders.length
-  const n = changedCount(git)
+  const several = !!activeProject()?.extraFolders.length;
+  const n = changedCount(git);
+
   return (
     <div class="scroll-y h-full min-w-0 p-3">
       <div class="mb-2 flex min-w-0 items-center gap-2 px-1.5 text-[13px]">
@@ -38,5 +46,5 @@ export function ChangesTab({ threadId }: { threadId: string }) {
       {n > 0 && <div class="mb-2.5 truncate px-1.5 text-[11px] text-muted-foreground">{copy.pane.changes.counts(git.staged, git.unstaged, git.untracked)}</div>}
       <ChangeList changes={list} openAll={list.length > 0 && list.length <= 3} tall empty={n ? copy.pane.changes.onlyBinary : copy.pane.changes.nothing} />
     </div>
-  )
+  );
 }

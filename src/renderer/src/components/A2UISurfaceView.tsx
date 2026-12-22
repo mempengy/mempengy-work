@@ -1,34 +1,36 @@
-import { useEffect, useMemo, useState } from 'preact/hooks'
-import { AlertCircle, CheckCircle2, Info, AlertTriangle } from 'lucide-preact'
-import { parseA2UI, resolveBinding, setAtPath, type A2UIComponent, type A2UISurface } from '../../../shared/a2ui'
-import { cn } from '@/lib/utils'
-import { errorMessage } from '../../../shared/errors'
-import { Badge } from './ui/badge'
-import { Checkbox } from './ui/checkbox'
-import { Input } from './ui/input'
-import { Select } from './ui/select'
-import { Separator } from './ui/separator'
-import { Switch } from './ui/switch'
-import { Textarea } from './ui/textarea'
-import { copy } from '../../../themes/active'
+import { useEffect, useMemo, useState } from 'preact/hooks';
+import { AlertCircle, CheckCircle2, Info, AlertTriangle } from 'lucide-preact';
+import { parseA2UI, resolveBinding, setAtPath, type A2UIComponent, type A2UISurface } from '../../../shared/a2ui';
+import { cn } from '@/lib/utils';
+import { errorMessage } from '../../../shared/errors';
+import { Badge } from './ui/badge';
+import { Checkbox } from './ui/checkbox';
+import { Input } from './ui/input';
+import { Select } from './ui/select';
+import { Separator } from './ui/separator';
+import { Switch } from './ui/switch';
+import { Textarea } from './ui/textarea';
+import { copy } from '../../../themes/active';
 
 interface Props {
   /** Raw JSON string (from a chat `a2ui_show` event). */
-  code: string
+  code: string;
   /** Optional handler invoked when an interactive component with an `action` fires. */
-  onAction?: (action: string, component: A2UIComponent, data: Record<string, unknown>) => void
+  onAction?: (action: string, component: A2UIComponent, data: Record<string, unknown>) => void;
   /** Compact framing when embedded inline inside a doc or chat message. */
-  inline?: boolean
-  className?: string
+  inline?: boolean;
+  className?: string;
 }
 
-const asStr = (v: unknown, fallback = ''): string => (v === null || v === undefined ? fallback : String(v))
+const asStr = (v: unknown, fallback = ''): string => (v === null || v === undefined ? fallback : String(v));
 const asNum = (v: unknown, fallback = 0): number => {
-  const n = Number(v)
-  return Number.isFinite(n) ? n : fallback
-}
-const asBool = (v: unknown): boolean => Boolean(v)
-const bindingPath = (v: unknown): string | null => (typeof v === 'string' && v.startsWith('@') && v.length > 1 ? v : null)
+  const n = Number(v);
+
+  return Number.isFinite(n) ? n : fallback;
+};
+
+const asBool = (v: unknown): boolean => Boolean(v);
+const bindingPath = (v: unknown): string | null => (typeof v === 'string' && v.startsWith('@') && v.length > 1 ? v : null);
 
 /**
  * Declarative Preact renderer for A2UI surfaces.
@@ -37,90 +39,114 @@ const bindingPath = (v: unknown): string | null => (typeof v === 'string' && v.s
 export function A2UISurfaceView({ code, onAction, inline, className }: Props) {
   const parsed = useMemo<{ surface: A2UISurface | null; error: string | null }>(() => {
     try {
-      return { surface: parseA2UI(code), error: null }
+      return { surface: parseA2UI(code), error: null };
     } catch (e) {
-      return { surface: null, error: errorMessage(e) }
+      return { surface: null, error: errorMessage(e) };
     }
-  }, [code])
+  }, [code]);
 
-  const [data, setData] = useState<Record<string, unknown>>(() => parsed.surface?.data ?? {})
-  const [tabState, setTabState] = useState<Record<string, number>>({})
-  const [lastAction, setLastAction] = useState<string | null>(null)
+  const [data, setData] = useState<Record<string, unknown>>(() => parsed.surface?.data ?? {});
+  const [tabState, setTabState] = useState<Record<string, number>>({});
+  const [lastAction, setLastAction] = useState<string | null>(null);
 
-  const byId = useMemo(
-    () => new Map((parsed.surface?.components ?? []).map((c) => [c.id, c])),
-    [parsed.surface]
-  )
+  const byId = useMemo(() => new Map((parsed.surface?.components ?? []).map((c) => [c.id, c])), [parsed.surface]);
 
   useEffect(() => {
-    setData(parsed.surface?.data ?? {})
-    setTabState({})
-    setLastAction(null)
-  }, [parsed.surface])
+    setData(parsed.surface?.data ?? {});
+    setTabState({});
+    setLastAction(null);
+  }, [parsed.surface]);
 
   if (parsed.error || !parsed.surface) {
     return (
       <div class={cn('my-2 overflow-hidden rounded-lg border border-danger/40 bg-danger/5', className)}>
         <div class="flex items-center gap-1.5 border-b border-danger/20 bg-danger/10 px-3 py-1.5 text-[11px] font-medium text-danger">
-          <AlertCircle size={12} />{copy.editor.visual.failed}</div>
+          <AlertCircle size={12} />
+          {copy.editor.visual.failed}
+        </div>
         <div class="px-3 py-2 text-xs text-danger">{parsed.error}</div>
         <pre class="m-0 max-h-48 overflow-auto border-t border-danger/20 bg-muted/40 p-2.5 text-[11px] text-muted-foreground">
           <code>{code}</code>
         </pre>
       </div>
-    )
+    );
   }
 
   const updateValue = (path: string | null, nextVal: unknown) => {
-    if (!path) return
-    setData((prev) => setAtPath(prev, path, nextVal))
-  }
+    if (!path) {
+      return;
+    }
+
+    setData((prev) => setAtPath(prev, path, nextVal));
+  };
+
   const trigger = (c: A2UIComponent) => {
-    const name = c.action || asStr(c.props?.action)
-    if (!name) return
-    if (onAction) onAction(name, c, data)
-    else setLastAction(name)
-  }
+    const name = c.action || asStr(c.props?.action);
+    if (!name) {
+      return;
+    }
+
+    if (onAction) {
+      onAction(name, c, data);
+    } else {
+      setLastAction(name);
+    }
+  };
 
   const renderNode = (id: string, depth = 0): any => {
-    if (depth > 20) return null
-    const c = byId.get(id)
-    if (!c) return null
-    const p = c.props ?? {}
-    const children = (c.children ?? []).map((ch) => renderNode(ch, depth + 1))
+    if (depth > 20) {
+      return null;
+    }
+
+    const c = byId.get(id);
+    if (!c) {
+      return null;
+    }
+
+    const p = c.props ?? {};
+    const children = (c.children ?? []).map((ch) => renderNode(ch, depth + 1));
 
     switch (c.type) {
       case 'Column': {
-        const gap = p.gap === 'sm' ? 'gap-2' : p.gap === 'lg' ? 'gap-5' : 'gap-3'
+        const gap = p.gap === 'sm' ? 'gap-2' : p.gap === 'lg' ? 'gap-5' : 'gap-3';
+
         return (
           <div key={c.id} class={cn('flex flex-col', gap)}>
             {children}
           </div>
-        )
+        );
       }
+
       case 'Row': {
-        const gap = p.gap === 'sm' ? 'gap-2' : p.gap === 'lg' ? 'gap-5' : 'gap-3'
-        const align = p.align === 'center' ? 'items-center' : p.align === 'end' ? 'items-end' : p.align === 'stretch' ? 'items-stretch' : 'items-start'
-        const justify = p.justify === 'between' ? 'justify-between' : p.justify === 'center' ? 'justify-center' : p.justify === 'end' ? 'justify-end' : 'justify-start'
+        const gap = p.gap === 'sm' ? 'gap-2' : p.gap === 'lg' ? 'gap-5' : 'gap-3';
+        const align = p.align === 'center' ? 'items-center' : p.align === 'end' ? 'items-end' : p.align === 'stretch' ? 'items-stretch' : 'items-start';
+        const justify =
+          p.justify === 'between' ? 'justify-between' : p.justify === 'center' ? 'justify-center' : p.justify === 'end' ? 'justify-end' : 'justify-start';
+
         return (
           <div key={c.id} class={cn('flex flex-wrap', gap, align, justify)}>
             {children}
           </div>
-        )
+        );
       }
+
       case 'Grid': {
-        const cols = Math.min(4, Math.max(1, asNum(p.columns, 2)))
-        const colsCls = cols === 1 ? 'grid-cols-1' : cols === 2 ? 'grid-cols-1 sm:grid-cols-2' : cols === 3 ? 'grid-cols-1 sm:grid-cols-3' : 'grid-cols-2 sm:grid-cols-4'
-        const gap = p.gap === 'sm' ? 'gap-2' : p.gap === 'lg' ? 'gap-5' : 'gap-3'
+        const cols = Math.min(4, Math.max(1, asNum(p.columns, 2)));
+        const colsCls =
+          cols === 1 ? 'grid-cols-1' : cols === 2 ? 'grid-cols-1 sm:grid-cols-2' : cols === 3 ? 'grid-cols-1 sm:grid-cols-3' : 'grid-cols-2 sm:grid-cols-4';
+        const gap = p.gap === 'sm' ? 'gap-2' : p.gap === 'lg' ? 'gap-5' : 'gap-3';
+
         return (
           <div key={c.id} class={cn('grid', colsCls, gap)}>
             {children}
           </div>
-        )
+        );
       }
+
       case 'Card': {
-        const title = asStr(resolveBinding(p.title, data))
-        const subtitle = asStr(resolveBinding(p.subtitle ?? p.description, data))
+        const title = asStr(resolveBinding(p.title, data));
+        const subtitle = asStr(resolveBinding(p.subtitle ?? p.description, data));
+
         return (
           <div key={c.id} class="min-w-0 rounded-lg border bg-card p-4 text-card-foreground shadow-sm">
             {(title || subtitle) && (
@@ -131,45 +157,59 @@ export function A2UISurfaceView({ code, onAction, inline, className }: Props) {
             )}
             <div class="flex flex-col gap-3">{children}</div>
           </div>
-        )
+        );
       }
+
       case 'Heading': {
-        const text = asStr(resolveBinding(p.text ?? p.label, data))
-        const level = Math.min(4, Math.max(1, asNum(p.level, 2)))
-        const cls = level === 1 ? 'text-xl font-bold tracking-tight' : level === 2 ? 'text-base font-semibold tracking-tight' : level === 3 ? 'text-sm font-semibold' : 'text-xs font-semibold uppercase tracking-wide text-muted-foreground'
+        const text = asStr(resolveBinding(p.text ?? p.label, data));
+        const level = Math.min(4, Math.max(1, asNum(p.level, 2)));
+        const cls =
+          level === 1
+            ? 'text-xl font-bold tracking-tight'
+            : level === 2
+              ? 'text-base font-semibold tracking-tight'
+              : level === 3
+                ? 'text-sm font-semibold'
+                : 'text-xs font-semibold uppercase tracking-wide text-muted-foreground';
+
         return (
           <div key={c.id} class={cls}>
             {text}
           </div>
-        )
+        );
       }
+
       case 'Text': {
-        const text = asStr(resolveBinding(p.text ?? p.value, data))
-        const muted = p.variant === 'muted' || p.muted === true
-        const small = p.size === 'sm' || p.variant === 'caption'
+        const text = asStr(resolveBinding(p.text ?? p.value, data));
+        const muted = p.variant === 'muted' || p.muted === true;
+        const small = p.size === 'sm' || p.variant === 'caption';
+
         return (
           <p key={c.id} class={cn('m-0 leading-relaxed', small ? 'text-xs' : 'text-sm', muted ? 'text-muted-foreground' : 'text-foreground')}>
             {text}
           </p>
-        )
+        );
       }
+
       case 'Badge': {
-        const text = asStr(resolveBinding(p.text ?? p.label, data))
-        const v = asStr(p.variant, 'default')
-        const variant = (['success', 'warning', 'danger', 'primary'] as const).find((x) => x === v) ?? 'muted'
+        const text = asStr(resolveBinding(p.text ?? p.label, data));
+        const v = asStr(p.variant, 'default');
+        const variant = (['success', 'warning', 'danger', 'primary'] as const).find((x) => x === v) ?? 'muted';
+
         return (
           <Badge key={c.id} variant={variant} shape="pill" class="border border-current/30">
             {text}
           </Badge>
-        )
+        );
       }
+
       case 'Divider':
-        return <Separator key={c.id} class="my-1" />
+        return <Separator key={c.id} class="my-1" />;
       case 'Spacer':
-        return <div key={c.id} class={p.size === 'lg' ? 'h-6' : p.size === 'sm' ? 'h-2' : 'h-4'} />
+        return <div key={c.id} class={p.size === 'lg' ? 'h-6' : p.size === 'sm' ? 'h-2' : 'h-4'} />;
       case 'Button': {
-        const label = asStr(resolveBinding(p.label ?? p.text, data), copy.editor.visual.button)
-        const v = asStr(p.variant, 'default')
+        const label = asStr(resolveBinding(p.label ?? p.text, data), copy.editor.visual.button);
+        const v = asStr(p.variant, 'default');
         const cls =
           v === 'primary' || v === 'default'
             ? 'bg-primary text-primary-foreground hover:bg-primary/90 border-transparent'
@@ -177,23 +217,29 @@ export function A2UISurfaceView({ code, onAction, inline, className }: Props) {
               ? 'bg-danger text-on-color hover:bg-danger/90 border-transparent'
               : v === 'ghost'
                 ? 'bg-transparent hover:bg-accent text-foreground border-transparent'
-                : 'bg-background hover:bg-accent text-foreground border-border'
+                : 'bg-background hover:bg-accent text-foreground border-border';
+
         return (
           <button
             key={c.id}
             type="button"
             disabled={Boolean(p.disabled)}
             onClick={() => trigger(c)}
-            class={cn('inline-flex h-8 cursor-pointer items-center justify-center rounded-md border px-3 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50', cls)}
+            class={cn(
+              'inline-flex h-8 cursor-pointer items-center justify-center rounded-md border px-3 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+              cls
+            )}
           >
             {label}
           </button>
-        )
+        );
       }
+
       case 'TextField': {
-        const label = asStr(p.label)
-        const path = bindingPath(p.value)
-        const val = asStr(resolveBinding(p.value, data))
+        const label = asStr(p.label);
+        const path = bindingPath(p.value);
+        const val = asStr(resolveBinding(p.value, data));
+
         return (
           <label key={c.id} class="flex min-w-[160px] flex-1 flex-col gap-1">
             {label && <span class="text-xs font-medium text-foreground">{label}</span>}
@@ -206,12 +252,14 @@ export function A2UISurfaceView({ code, onAction, inline, className }: Props) {
               class="h-8 bg-background px-2.5 text-xs"
             />
           </label>
-        )
+        );
       }
+
       case 'TextArea': {
-        const label = asStr(p.label)
-        const path = bindingPath(p.value)
-        const val = asStr(resolveBinding(p.value, data))
+        const label = asStr(p.label);
+        const path = bindingPath(p.value);
+        const val = asStr(resolveBinding(p.value, data));
+
         return (
           <label key={c.id} class="flex w-full flex-col gap-1">
             {label && <span class="text-xs font-medium text-foreground">{label}</span>}
@@ -224,60 +272,65 @@ export function A2UISurfaceView({ code, onAction, inline, className }: Props) {
               class="bg-background px-2.5 py-1.5 text-xs"
             />
           </label>
-        )
+        );
       }
+
       case 'Select': {
-        const label = asStr(p.label)
-        const path = bindingPath(p.value)
-        const val = asStr(resolveBinding(p.value, data))
-        const opts = Array.isArray(p.options) ? p.options : []
+        const label = asStr(p.label);
+        const path = bindingPath(p.value);
+        const val = asStr(resolveBinding(p.value, data));
+        const opts = Array.isArray(p.options) ? p.options : [];
+
         return (
           <label key={c.id} class="flex min-w-[160px] flex-1 flex-col gap-1">
             {label && <span class="text-xs font-medium text-foreground">{label}</span>}
-            <Select
-              value={val}
-              onChange={(e) => updateValue(path, (e.target as HTMLSelectElement).value)}
-              class="h-8 bg-background px-2 text-xs"
-            >
+            <Select value={val} onChange={(e) => updateValue(path, (e.target as HTMLSelectElement).value)} class="h-8 bg-background px-2 text-xs">
               {opts.map((o: any, i: number) => {
-                const ov = typeof o === 'object' && o !== null ? asStr(o.value ?? o.label) : asStr(o)
-                const ol = typeof o === 'object' && o !== null ? asStr(o.label ?? o.value) : asStr(o)
+                const ov = typeof o === 'object' && o !== null ? asStr(o.value ?? o.label) : asStr(o);
+                const ol = typeof o === 'object' && o !== null ? asStr(o.label ?? o.value) : asStr(o);
+
                 return (
                   <option key={`${ov}_${i}`} value={ov}>
                     {ol}
                   </option>
-                )
+                );
               })}
             </Select>
           </label>
-        )
+        );
       }
+
       case 'Checkbox': {
-        const label = asStr(p.label ?? p.text)
-        const path = bindingPath(p.checked ?? p.value)
-        const checked = asBool(resolveBinding(p.checked ?? p.value, data))
+        const label = asStr(p.label ?? p.text);
+        const path = bindingPath(p.checked ?? p.value);
+        const checked = asBool(resolveBinding(p.checked ?? p.value, data));
+
         return (
           <label key={c.id} class="inline-flex cursor-pointer items-center gap-2 text-xs text-foreground">
             <Checkbox checked={checked} onChange={(e) => updateValue(path, (e.target as HTMLInputElement).checked)} />
             <span>{label}</span>
           </label>
-        )
+        );
       }
+
       case 'Switch': {
-        const label = asStr(p.label ?? p.text)
-        const path = bindingPath(p.checked ?? p.value)
-        const checked = asBool(resolveBinding(p.checked ?? p.value, data))
+        const label = asStr(p.label ?? p.text);
+        const path = bindingPath(p.checked ?? p.value);
+        const checked = asBool(resolveBinding(p.checked ?? p.value, data));
+
         return (
           <label key={c.id} class="inline-flex cursor-pointer items-center gap-2.5 text-xs text-foreground">
             <Switch on={checked} onChange={(v) => updateValue(path, v)} label={label} />
             <span>{label}</span>
           </label>
-        )
+        );
       }
+
       case 'Tabs': {
-        const labels: string[] = Array.isArray(p.tabs) ? p.tabs.map((t: any) => asStr(t)) : (c.children ?? []).map((id, i) => copy.editor.visual.tab(i + 1))
-        const activeIdx = tabState[c.id] ?? 0
-        const childId = c.children?.[activeIdx]
+        const labels: string[] = Array.isArray(p.tabs) ? p.tabs.map((t: any) => asStr(t)) : (c.children ?? []).map((id, i) => copy.editor.visual.tab(i + 1));
+        const activeIdx = tabState[c.id] ?? 0;
+        const childId = c.children?.[activeIdx];
+
         return (
           <div key={c.id} class="w-full">
             <div class="mb-3 flex gap-1 border-b">
@@ -286,7 +339,10 @@ export function A2UISurfaceView({ code, onAction, inline, className }: Props) {
                   key={`${lbl}_${i}`}
                   type="button"
                   onClick={() => setTabState((prev) => ({ ...prev, [c.id]: i }))}
-                  class={cn('cursor-pointer border-b-2 px-3 py-1.5 text-xs font-medium transition-colors', i === activeIdx ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}
+                  class={cn(
+                    'cursor-pointer border-b-2 px-3 py-1.5 text-xs font-medium transition-colors',
+                    i === activeIdx ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'
+                  )}
                 >
                   {lbl}
                 </button>
@@ -294,29 +350,35 @@ export function A2UISurfaceView({ code, onAction, inline, className }: Props) {
             </div>
             {childId ? renderNode(childId, depth + 1) : null}
           </div>
-        )
+        );
       }
+
       case 'Stat': {
-        const label = asStr(resolveBinding(p.label, data))
-        const value = asStr(resolveBinding(p.value, data))
-        const delta = asStr(resolveBinding(p.delta ?? p.change, data))
-        const positive = delta.startsWith('+')
-        const negative = delta.startsWith('-')
+        const label = asStr(resolveBinding(p.label, data));
+        const value = asStr(resolveBinding(p.value, data));
+        const delta = asStr(resolveBinding(p.delta ?? p.change, data));
+        const positive = delta.startsWith('+');
+        const negative = delta.startsWith('-');
+
         return (
           <div key={c.id} class="min-w-0 rounded-lg border bg-card p-3.5">
             {label && <div class="text-[11px] font-medium text-muted-foreground">{label}</div>}
             <div class="mt-1 flex items-baseline gap-2">
               <div class="truncate text-xl font-bold tracking-tight text-foreground">{value}</div>
-              {delta && <span class={cn('text-[11px] font-medium', positive ? 'text-success' : negative ? 'text-danger' : 'text-muted-foreground')}>{delta}</span>}
+              {delta && (
+                <span class={cn('text-[11px] font-medium', positive ? 'text-success' : negative ? 'text-danger' : 'text-muted-foreground')}>{delta}</span>
+              )}
             </div>
           </div>
-        )
+        );
       }
+
       case 'Progress': {
-        const label = asStr(resolveBinding(p.label, data))
-        const max = Math.max(1, asNum(p.max, 100))
-        const val = Math.min(max, Math.max(0, asNum(resolveBinding(p.value, data), 0)))
-        const pct = Math.round((val / max) * 100)
+        const label = asStr(resolveBinding(p.label, data));
+        const max = Math.max(1, asNum(p.max, 100));
+        const val = Math.min(max, Math.max(0, asNum(resolveBinding(p.value, data), 0)));
+        const pct = Math.round((val / max) * 100);
+
         return (
           <div key={c.id} class="w-full space-y-1">
             {(label || p.showValue !== false) && (
@@ -329,13 +391,14 @@ export function A2UISurfaceView({ code, onAction, inline, className }: Props) {
               <div class="h-full rounded-full bg-primary transition-all" style={{ width: `${pct}%` }} />
             </div>
           </div>
-        )
+        );
       }
+
       case 'Alert': {
-        const title = asStr(resolveBinding(p.title, data))
-        const text = asStr(resolveBinding(p.text ?? p.message, data))
-        const v = asStr(p.variant, 'info')
-        const Icon = v === 'success' ? CheckCircle2 : v === 'warning' ? AlertTriangle : v === 'danger' ? AlertCircle : Info
+        const title = asStr(resolveBinding(p.title, data));
+        const text = asStr(resolveBinding(p.text ?? p.message, data));
+        const v = asStr(p.variant, 'info');
+        const Icon = v === 'success' ? CheckCircle2 : v === 'warning' ? AlertTriangle : v === 'danger' ? AlertCircle : Info;
         const cls =
           v === 'success'
             ? 'border-success/30 bg-success/10 text-success'
@@ -343,7 +406,8 @@ export function A2UISurfaceView({ code, onAction, inline, className }: Props) {
               ? 'border-warning/30 bg-warning/10 text-warning'
               : v === 'danger'
                 ? 'border-danger/30 bg-danger/10 text-danger'
-                : 'border-primary/30 bg-primary/10 text-primary'
+                : 'border-primary/30 bg-primary/10 text-primary';
+
         return (
           <div key={c.id} class={cn('flex items-start gap-2.5 rounded-lg border px-3 py-2.5 text-xs', cls)}>
             <Icon size={14} class="mt-0.5 shrink-0" />
@@ -352,11 +416,13 @@ export function A2UISurfaceView({ code, onAction, inline, className }: Props) {
               {text && <div class={cn('text-muted-foreground', title && 'mt-0.5')}>{text}</div>}
             </div>
           </div>
-        )
+        );
       }
+
       case 'List': {
-        const raw = resolveBinding(p.items, data)
-        const items = Array.isArray(raw) ? raw : []
+        const raw = resolveBinding(p.items, data);
+        const items = Array.isArray(raw) ? raw : [];
+
         return (
           <ul key={c.id} class="m-0 divide-y rounded-lg border bg-card p-0 list-none">
             {items.map((item: any, i: number) => (
@@ -372,12 +438,14 @@ export function A2UISurfaceView({ code, onAction, inline, className }: Props) {
               </li>
             ))}
           </ul>
-        )
+        );
       }
+
       case 'Table': {
-        const rawCols = Array.isArray(p.columns) ? p.columns : []
-        const rawRows = resolveBinding(p.rows, data)
-        const rows = Array.isArray(rawRows) ? rawRows : []
+        const rawCols = Array.isArray(p.columns) ? p.columns : [];
+        const rawRows = resolveBinding(p.rows, data);
+        const rows = Array.isArray(rawRows) ? rawRows : [];
+
         return (
           <div key={c.id} class="overflow-x-auto rounded-lg border bg-card">
             <table class="w-full border-collapse text-left text-xs">
@@ -402,68 +470,81 @@ export function A2UISurfaceView({ code, onAction, inline, className }: Props) {
                           </td>
                         ))
                       : rawCols.map((col: any, cIdx: number) => {
-                          const key = typeof col === 'object' && col !== null ? asStr(col.key ?? col.label) : asStr(col)
+                          const key = typeof col === 'object' && col !== null ? asStr(col.key ?? col.label) : asStr(col);
+
                           return (
                             <td key={cIdx} class="px-3 py-2 text-foreground">
                               {asStr(row?.[key])}
                             </td>
-                          )
+                          );
                         })}
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        )
+        );
       }
+
       case 'Avatar': {
-        const name = asStr(resolveBinding(p.name ?? p.label, data), '?')
+        const name = asStr(resolveBinding(p.name ?? p.label, data), '?');
         const initials = name
           .split(/\s+/)
           .filter(Boolean)
           .slice(0, 2)
           .map((s) => s[0]?.toUpperCase())
-          .join('')
+          .join('');
+
         return (
-          <div key={c.id} class="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-[11px] font-semibold text-primary" title={name}>
+          <div
+            key={c.id}
+            class="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-[11px] font-semibold text-primary"
+            title={name}
+          >
             {initials || '?'}
           </div>
-        )
+        );
       }
+
       case 'Image': {
-        const src = asStr(resolveBinding(p.src, data))
-        const alt = asStr(p.alt ?? p.label, copy.editor.visual.image)
-        const safe = src.startsWith('data:image/') || src.startsWith('blob:')
+        const src = asStr(resolveBinding(p.src, data));
+        const alt = asStr(p.alt ?? p.label, copy.editor.visual.image);
+        const safe = src.startsWith('data:image/') || src.startsWith('blob:');
         if (!safe) {
           return (
             <div key={c.id} class="flex h-28 items-center justify-center rounded-lg border border-dashed bg-muted/40 text-xs text-muted-foreground">
               {alt}
             </div>
-          )
+          );
         }
-        return <img key={c.id} src={src} alt={alt} class="max-h-64 w-full rounded-lg border object-cover" />
-      }
-      default:
-        return null
-    }
-  }
 
-  const cardTitle = asStr(parsed.surface.title).trim()
+        return <img key={c.id} src={src} alt={alt} class="max-h-64 w-full rounded-lg border object-cover" />;
+      }
+
+      default:
+        return null;
+    }
+  };
+
+  const cardTitle = asStr(parsed.surface.title).trim();
 
   return (
     <div contentEditable={false} class={cn(inline && 'my-2 overflow-hidden rounded-lg border bg-background p-4', className)}>
       {cardTitle && (
-        <div class="mb-3 flex items-center gap-1.5 border-b pb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-          {cardTitle}
-        </div>
+        <div class="mb-3 flex items-center gap-1.5 border-b pb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{cardTitle}</div>
       )}
       {renderNode(parsed.surface.root)}
       {lastAction && !onAction && (
         <div class="mt-3 flex items-center justify-between rounded-md border bg-muted/40 px-2.5 py-1.5 text-[11px] text-muted-foreground">
-          <span>{copy.editor.visual.actionTriggered}<span class="font-mono text-foreground">{lastAction}</span></span>
-          <button type="button" class="cursor-pointer text-[11px] underline" onClick={() => setLastAction(null)}>{copy.common.dismiss}</button>
+          <span>
+            {copy.editor.visual.actionTriggered}
+            <span class="font-mono text-foreground">{lastAction}</span>
+          </span>
+          <button type="button" class="cursor-pointer text-[11px] underline" onClick={() => setLastAction(null)}>
+            {copy.common.dismiss}
+          </button>
         </div>
       )}
     </div>
-  )
+  );
 }

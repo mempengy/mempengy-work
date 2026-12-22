@@ -3,10 +3,14 @@
  * so "edits" mode asks first, and `.git` is never writable by the file tools.
  */
 
-const norm = (p: string) => p.replace(/\\/g, '/').replace(/^\.?\/+/, '').replace(/\/{2,}/g, '/')
+const norm = (p: string) =>
+  p
+    .replace(/\\/g, '/')
+    .replace(/^\.?\/+/, '')
+    .replace(/\/{2,}/g, '/');
 
 /** Inside .git: hooks and config there run code the next time git is used. */
-export const inGitDir = (path: string): boolean => /(^|\/)\.git(\/|$)/.test(norm(path))
+export const inGitDir = (path: string): boolean => /(^|\/)\.git(\/|$)/.test(norm(path));
 
 const SENSITIVE: RegExp[] = [
   /(^|\/)\.env(\..*)?$/, // secrets
@@ -20,7 +24,7 @@ const SENSITIVE: RegExp[] = [
   /(^|\/)(Makefile|Dockerfile|justfile)$/,
   /(^|\/)\.(bashrc|zshrc|profile|npmrc|yarnrc|netrc)$/,
   /(^|\/)(id_rsa|id_ed25519)(\.pub)?$/
-]
+];
 
 /** A path the user should look at before it is written. */
-export const sensitivePath = (path: unknown): boolean => typeof path === 'string' && (inGitDir(path) || SENSITIVE.some((re) => re.test(norm(path))))
+export const sensitivePath = (path: unknown): boolean => typeof path === 'string' && (inGitDir(path) || SENSITIVE.some((re) => re.test(norm(path))));

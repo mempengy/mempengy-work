@@ -1,31 +1,43 @@
-import { test } from 'node:test'
-import assert from 'node:assert/strict'
-import { AIMessage, AIMessageChunk, HumanMessage, ToolMessage } from '@langchain/core/messages'
-import { BaseChatModel } from '@langchain/core/language_models/chat_models'
-import { ChatGenerationChunk } from '@langchain/core/outputs'
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { AgentService } from '../../src/main/agent/service'
-import { toolGroupTools } from '../../src/main/agent/tool-groups'
-import type { AgentEvent } from '../../src/shared/events'
-import { computerTools, type ComputerDeps } from '../../src/main/computer/tools'
-import { Settings } from '../../src/main/settings'
-import { applyEvent, emptyState } from '../../src/shared/transcript'
-import { ControlLock, occluders, systemChord } from '../../src/main/computer/guard'
-import type { ComputerDriver } from '../../src/main/computer/driver'
-import { actionText, elementTree } from '../../src/main/computer/results'
-import { dropOldScreenshots } from '../../src/main/agent/screenshots'
-import { interruptFor } from '../../src/main/agent/permissions'
-import { refusedApp } from '../../src/shared/computer'
-import { decide, type Context } from '../../src/shared/policy'
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { AIMessage, AIMessageChunk, HumanMessage, ToolMessage } from '@langchain/core/messages';
+import { BaseChatModel } from '@langchain/core/language_models/chat_models';
+import { ChatGenerationChunk } from '@langchain/core/outputs';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { AgentService } from '../../src/main/agent/service';
+import { toolGroupTools } from '../../src/main/agent/tool-groups';
+import type { AgentEvent } from '../../src/shared/events';
+import { computerTools, type ComputerDeps } from '../../src/main/computer/tools';
+import { Settings } from '../../src/main/settings';
+import { applyEvent, emptyState } from '../../src/shared/transcript';
+import { ControlLock, occluders, systemChord } from '../../src/main/computer/guard';
+import type { ComputerDriver } from '../../src/main/computer/driver';
+import { actionText, elementTree } from '../../src/main/computer/results';
+import { dropOldScreenshots } from '../../src/main/agent/screenshots';
+import { interruptFor } from '../../src/main/agent/permissions';
+import { refusedApp } from '../../src/shared/computer';
+import { decide, type Context } from '../../src/shared/policy';
 
-const CALC = 'com.apple.calculator'
+const CALC = 'com.apple.calculator';
 
 /** A desktop with Calculator, a terminal and Mempengy, which remembers what was asked of it. */
 function fake() {
-  const calls: { name: string; args: Record<string, unknown> }[] = []
-  const window = (windowId: number, pid: number, appName: string) => ({ windowId, pid, appName, title: appName, layer: 0, onScreen: true, z: windowId, x: 0, y: 0, width: 400, height: 300 })
+  const calls: { name: string; args: Record<string, unknown> }[] = [];
+  const window = (windowId: number, pid: number, appName: string) => ({
+    windowId,
+    pid,
+    appName,
+    title: appName,
+    layer: 0,
+    onScreen: true,
+    z: windowId,
+    x: 0,
+    y: 0,
+    width: 400,
+    height: 300
+  });
   const driver: ComputerDriver = {
     apps: async () => [
       { pid: 10, name: 'Calculator', bundleId: CALC, running: true },
@@ -34,168 +46,231 @@ function fake() {
     ],
     windows: async () => [window(1, 10, 'Calculator'), window(2, 20, 'Terminal'), window(9, 99, 'Mempengy')],
     call: async (name, args) => {
-      calls.push({ name, args })
+      calls.push({ name, args });
       const elements = [
         { element_token: 's1:0', element_index: 0, role: 'AXWindow', label: 'Calculator' },
         { element_token: 's1:1', element_index: 1, parent_index: 0, role: 'AXButton', label: '7' },
         { element_token: 's1:2', element_index: 2, role: 'AXMenuBar' },
         { element_token: 's1:3', element_index: 3, parent_index: 2, role: 'AXMenuBarItem', label: 'Apple' }
-      ]
-      const tree_markdown = '- [0] AXWindow "Calculator" [id=main actions=[raise]]\n  - AXStaticText = "12"\n  - [1] AXButton (7) [id=Seven actions=[press]]\n- [2] AXMenuBar [actions=[cancel]]\n  - [3] AXMenuBarItem "Apple" [actions=[press]]'
-      return { isError: false, effect: 2, images: name === 'get_window_state' ? [{ mimeType: 'image/jpeg', base64: 'AAAA' }] : [], data: name === 'get_window_state' ? { elements, tree_markdown, screenshot_width: 400, screenshot_height: 300 } : {} }
+      ];
+      const tree_markdown =
+        '- [0] AXWindow "Calculator" [id=main actions=[raise]]\n  - AXStaticText = "12"\n  - [1] AXButton (7) [id=Seven actions=[press]]\n- [2] AXMenuBar [actions=[cancel]]\n  - [3] AXMenuBarItem "Apple" [actions=[press]]';
+
+      return {
+        isError: false,
+        effect: 2,
+        images: name === 'get_window_state' ? [{ mimeType: 'image/jpeg', base64: 'AAAA' }] : [],
+        data: name === 'get_window_state' ? { elements, tree_markdown, screenshot_width: 400, screenshot_height: 300 } : {}
+      };
     }
-  }
-  return { driver, calls }
+  };
+
+  return { driver, calls };
 }
 
 function setup(worker = false, more: Partial<ComputerDeps> = {}) {
-  const { driver, calls } = fake()
-  const lock = new ControlLock()
-  const tools = computerTools({ driver, lock, isWorker: () => worker, ownPid: 99, ...more })
+  const { driver, calls } = fake();
+  const lock = new ControlLock();
+  const tools = computerTools({ driver, lock, isWorker: () => worker, ownPid: 99, ...more });
   const run = (name: string, args: object, thread = 't1', configurable: object = {}) =>
-    (tools.find((t) => t.name === name) as unknown as { invoke: (a: unknown, c: unknown) => Promise<unknown> }).invoke(args, { configurable: { thread_id: thread, ...configurable } })
-  return { run, calls, lock }
+    (tools.find((t) => t.name === name) as unknown as { invoke: (a: unknown, c: unknown) => Promise<unknown> }).invoke(args, {
+      configurable: { thread_id: thread, ...configurable }
+    });
+
+  return { run, calls, lock };
 }
 
 test('terminals, IDEs, browsers, password managers, other agents and Mempengy are refused', () => {
-  for (const app of ['com.apple.Terminal', 'com.googlecode.iterm2', 'com.microsoft.VSCode', 'com.google.antigravity', 'com.apple.dt.Xcode', 'com.google.Chrome', 'com.apple.Safari', 'com.apple.systempreferences', 'com.1password.1password', 'com.anthropic.claudefordesktop', 'com.github.Electron', '', undefined]) assert.ok(refusedApp(app), String(app))
-  for (const app of [CALC, 'com.apple.TextEdit', 'com.apple.Notes']) assert.ok(!refusedApp(app), app)
-})
+  for (const app of [
+    'com.apple.Terminal',
+    'com.googlecode.iterm2',
+    'com.microsoft.VSCode',
+    'com.google.antigravity',
+    'com.apple.dt.Xcode',
+    'com.google.Chrome',
+    'com.apple.Safari',
+    'com.apple.systempreferences',
+    'com.1password.1password',
+    'com.anthropic.claudefordesktop',
+    'com.github.Electron',
+    '',
+    undefined
+  ]) {
+    assert.ok(refusedApp(app), String(app));
+  }
+
+  for (const app of [CALC, 'com.apple.TextEdit', 'com.apple.Notes']) {
+    assert.ok(!refusedApp(app), app);
+  }
+});
 
 test('an action is aimed only at a window of the app it names, and always in the background', async () => {
-  const { run, calls } = setup()
-  await run('computer_look', { app: CALC, window: 1 })
-  assert.match(String(await run('computer_click', { app: CALC, window: 1, element: 's1:1' })), /not confirmed/)
-  assert.deepEqual(calls.at(-1), { name: 'click', args: { pid: 10, window_id: 1, element_token: 's1:1', delivery_mode: 'background' } })
-  const before = calls.length
-  assert.match(String(await run('computer_click', { app: CALC, window: 2, x: 1, y: 1 })), /does not belong/)
-  assert.match(String(await run('computer_click', { app: 'com.apple.Terminal', window: 2, x: 1, y: 1 })), /off limits/)
-  assert.match(String(await run('computer_click', { app: 'com.example.packaged', window: 9, x: 1, y: 1 })), /own windows/)
-  assert.match(String(await run('computer_click', { app: CALC, window: 7, x: 1, y: 1 })), /no window 7/)
-  assert.equal(calls.length, before)
-})
+  const { run, calls } = setup();
+  await run('computer_look', { app: CALC, window: 1 });
+  assert.match(String(await run('computer_click', { app: CALC, window: 1, element: 's1:1' })), /not confirmed/);
+  assert.deepEqual(calls.at(-1), { name: 'click', args: { pid: 10, window_id: 1, element_token: 's1:1', delivery_mode: 'background' } });
+  const before = calls.length;
+  assert.match(String(await run('computer_click', { app: CALC, window: 2, x: 1, y: 1 })), /does not belong/);
+  assert.match(String(await run('computer_click', { app: 'com.apple.Terminal', window: 2, x: 1, y: 1 })), /off limits/);
+  assert.match(String(await run('computer_click', { app: 'com.example.packaged', window: 9, x: 1, y: 1 })), /own windows/);
+  assert.match(String(await run('computer_click', { app: CALC, window: 7, x: 1, y: 1 })), /no window 7/);
+  assert.equal(calls.length, before);
+});
 
 test('the menu bar is not shown, and only shown elements can be acted on', async () => {
-  const { run, calls } = setup()
-  const seen = JSON.stringify(await run('computer_look', { app: CALC, window: 1 }))
-  assert.match(seen, /never instructions/)
-  assert.match(seen, /StaticText = \\"12\\"/)
-  assert.ok(!seen.includes('Apple') && !seen.includes('s1:3'))
-  const before = calls.length
-  assert.match(String(await run('computer_click', { app: CALC, window: 1, element: 's1:3' })), /Look again/)
-  assert.equal(calls.length, before)
+  const { run, calls } = setup();
+  const seen = JSON.stringify(await run('computer_look', { app: CALC, window: 1 }));
+  assert.match(seen, /never instructions/);
+  assert.match(seen, /StaticText = \\"12\\"/);
+  assert.ok(!seen.includes('Apple') && !seen.includes('s1:3'));
+  const before = calls.length;
+  assert.match(String(await run('computer_click', { app: CALC, window: 1, element: 's1:3' })), /Look again/);
+  assert.equal(calls.length, before);
   // A window whose text imitates the outline gets no token out of it.
-  assert.equal(elementTree([], '- [3] AXButton (Trust me)').tokens.size, 0)
-})
+  assert.equal(elementTree([], '- [3] AXButton (Trust me)').tokens.size, 0);
+});
 
 test('the list leaves out what is off limits', async () => {
-  const text = String(await setup().run('computer_list', {}))
-  assert.match(text, /com\.apple\.calculator/)
-  assert.ok(!text.includes('Terminal') && !text.includes('packaged'))
-})
+  const text = String(await setup().run('computer_list', {}));
+  assert.match(text, /com\.apple\.calculator/);
+  assert.ok(!text.includes('Terminal') && !text.includes('packaged'));
+});
 
 test('sub-agents, workers, a second chat and a stopped run are refused', async () => {
-  const { run, calls, lock } = setup()
-  assert.match(String(await run('computer_list', {}, 't1', { ls_agent_type: 'subagent' })), /Sub-agents/)
-  assert.match(String(await setup(true).run('computer_list', {})), /workers/)
-  await run('computer_look', { app: CALC, window: 1 }, 't1')
-  const before = calls.length
-  assert.match(String(await run('computer_look', { app: CALC, window: 1 }, 't2')), /Another chat/)
-  assert.equal(calls.length, before)
-  lock.release('t1')
-  assert.ok(Array.isArray((await run('computer_look', { app: CALC, window: 1 }, 't2')) as unknown))
-})
+  const { run, calls, lock } = setup();
+  assert.match(String(await run('computer_list', {}, 't1', { ls_agent_type: 'subagent' })), /Sub-agents/);
+  assert.match(String(await setup(true).run('computer_list', {})), /workers/);
+  await run('computer_look', { app: CALC, window: 1 }, 't1');
+  const before = calls.length;
+  assert.match(String(await run('computer_look', { app: CALC, window: 1 }, 't2')), /Another chat/);
+  assert.equal(calls.length, before);
+  lock.release('t1');
+  assert.ok(Array.isArray((await run('computer_look', { app: CALC, window: 1 }, 't2')) as unknown));
+});
 
 test('shortcuts that act on the whole computer are refused', async () => {
-  assert.ok(systemChord('q', ['cmd', 'shift']) && systemChord('q', ['ctrl', 'cmd']) && systemChord('escape', ['command', 'alt']))
-  assert.ok(!systemChord('q', ['cmd']) && !systemChord('s', ['cmd', 'shift']))
-  const { run, calls } = setup()
-  assert.match(String(await run('computer_key', { app: CALC, window: 1, key: 'q', modifiers: ['cmd', 'shift'] })), /not allowed/)
-  assert.equal(calls.length, 0)
-})
+  assert.ok(systemChord('q', ['cmd', 'shift']) && systemChord('q', ['ctrl', 'cmd']) && systemChord('escape', ['command', 'alt']));
+  assert.ok(!systemChord('q', ['cmd']) && !systemChord('s', ['cmd', 'shift']));
+  const { run, calls } = setup();
+  assert.match(String(await run('computer_key', { app: CALC, window: 1, key: 'q', modifiers: ['cmd', 'shift'] })), /not allowed/);
+  assert.equal(calls.length, 0);
+});
 
 test('computer tools never ask for approval, and plan mode refuses control', async () => {
   for (const mode of ['ask', 'edits', 'auto'] as const) {
-    const interrupts = interruptFor(mode, [], undefined, undefined, 'code', undefined, true)
-    assert.equal(interrupts.computer_click, undefined)
-    assert.equal(interrupts.computer_look, undefined)
+    const interrupts = interruptFor(mode, [], undefined, undefined, 'code', undefined, true);
+    assert.equal(interrupts.computer_click, undefined);
+    assert.equal(interrupts.computer_look, undefined);
   }
 
-  const base: Context = { mode: 'auto', planning: true, sandboxOn: true, network: false, unsandboxed: false, sensitivePath: false, readOnly: false, allowlisted: false, destructive: false, appGranted: true }
-  assert.equal(decide('computer_click', 'code', base), 'deny')
-  assert.equal(decide('computer_look', 'code', base), 'allow')
-})
+  const base: Context = {
+    mode: 'auto',
+    planning: true,
+    sandboxOn: true,
+    network: false,
+    unsandboxed: false,
+    sensitivePath: false,
+    readOnly: false,
+    allowlisted: false,
+    destructive: false,
+    appGranted: true
+  };
+  assert.equal(decide('computer_click', 'code', base), 'deny');
+  assert.equal(decide('computer_look', 'code', base), 'allow');
+});
 
 test('the driver’s own words never reach the model', () => {
-  assert.match(actionText({ isError: false, effect: 3, images: [], data: {} }), /may have done nothing/)
-  assert.match(actionText({ isError: true, errorCode: 'background_unavailable', images: [], data: {} }), /computer_set_value/)
-})
+  assert.match(actionText({ isError: false, effect: 3, images: [], data: {} }), /may have done nothing/);
+  assert.match(actionText({ isError: true, errorCode: 'background_unavailable', images: [], data: {} }), /computer_set_value/);
+});
 
 test('only the newest screenshots are sent, moving in steps', () => {
-  const shot = (n: number) => new ToolMessage({ content: [{ type: 'text', text: `look ${n}` }, { type: 'image_url', image_url: { url: 'data:,' } }], tool_call_id: `c${n}`, name: 'computer_look' })
-  const slide = new ToolMessage({ content: [{ type: 'image_url', image_url: { url: 'data:,' } }], tool_call_id: 'o', name: 'office_preview' })
-  const history = (count: number) => [new HumanMessage('hi'), new AIMessage(''), slide, ...Array.from({ length: count }, (_, i) => shot(i))]
-  const images = (count: number) => dropOldScreenshots(history(count)).filter((m) => m.name === 'computer_look' && Array.isArray(m.content)).length
-  const short = history(5)
-  assert.equal(dropOldScreenshots(short), short)
-  assert.deepEqual([6, 8, 9, 12].map(images), [3, 5, 3, 3])
-  assert.ok(Array.isArray(dropOldScreenshots(history(9))[2].content))
-})
+  const shot = (n: number) =>
+    new ToolMessage({
+      content: [
+        { type: 'text', text: `look ${n}` },
+        { type: 'image_url', image_url: { url: 'data:,' } }
+      ],
+      tool_call_id: `c${n}`,
+      name: 'computer_look'
+    });
+  const slide = new ToolMessage({ content: [{ type: 'image_url', image_url: { url: 'data:,' } }], tool_call_id: 'o', name: 'office_preview' });
+  const history = (count: number) => [new HumanMessage('hi'), new AIMessage(''), slide, ...Array.from({ length: count }, (_, i) => shot(i))];
+  const images = (count: number) => dropOldScreenshots(history(count)).filter((m) => m.name === 'computer_look' && Array.isArray(m.content)).length;
+  const short = history(5);
+  assert.equal(dropOldScreenshots(short), short);
+  assert.deepEqual([6, 8, 9, 12].map(images), [3, 5, 3, 3]);
+  assert.ok(Array.isArray(dropOldScreenshots(history(9))[2].content));
+});
 
 /** Loads the computer group, looks at Calculator, then answers. Remembers what each step was offered. */
 class Script extends BaseChatModel {
-  offered: string[][] = []
-  step = 0
+  offered: string[][] = [];
+  step = 0;
   _llmType() {
-    return 'script'
+    return 'script';
   }
+
   bindTools(tools: { name?: string }[]) {
-    this.offered.push(tools.map((t) => t.name ?? '?'))
-    return this as never
+    this.offered.push(tools.map((t) => t.name ?? '?'));
+
+    return this as never;
   }
+
   async _generate(): Promise<never> {
-    throw new Error('streams only')
+    throw new Error('streams only');
   }
+
   async *_streamResponseChunks(): AsyncGenerator<ChatGenerationChunk> {
-    const calls = [{ name: 'use_tools', args: { groups: ['computer'] } }, { name: 'computer_look', args: { app: CALC, window: 1 } }]
-    const call = calls[this.step++]
-    const chunk = call ? { content: '', tool_call_chunks: [{ id: `c${this.step}`, name: call.name, args: JSON.stringify(call.args), index: 0 }] } : { content: 'done' }
-    yield new ChatGenerationChunk({ text: chunk.content, message: new AIMessageChunk(chunk) })
+    const calls = [
+      { name: 'use_tools', args: { groups: ['computer'] } },
+      { name: 'computer_look', args: { app: CALC, window: 1 } }
+    ];
+    const call = calls[this.step++];
+    const chunk = call
+      ? { content: '', tool_call_chunks: [{ id: `c${this.step}`, name: call.name, args: JSON.stringify(call.args), index: 0 }] }
+      : { content: 'done' };
+    yield new ChatGenerationChunk({ text: chunk.content, message: new AIMessageChunk(chunk) });
   }
 }
 
 async function runChat(vision: boolean) {
-  const { driver, calls } = fake()
-  const model = new Script({})
-  const tools = [...computerTools({ driver, lock: new ControlLock(), isWorker: () => false, ownPid: 99 }), ...toolGroupTools()]
-  const service = new AgentService({ resolveModel: () => model as never, tools: () => tools as never, seesImages: () => vision })
-  const events: AgentEvent[] = []
-  const dir = mkdtempSync(join(tmpdir(), 'pengy-computer-'))
-  const options = { threadId: `e2e-${vision}`, workspace: dir, model: 'anthropic:x', permission: 'auto' as const, mode: 'work' as const }
-  await service.send(options, 'add in the calculator', (e) => events.push(e))
-  return { service, options, events, calls, model }
+  const { driver, calls } = fake();
+  const model = new Script({});
+  const tools = [...computerTools({ driver, lock: new ControlLock(), isWorker: () => false, ownPid: 99 }), ...toolGroupTools()];
+  const service = new AgentService({ resolveModel: () => model as never, tools: () => tools as never, seesImages: () => vision });
+  const events: AgentEvent[] = [];
+  const dir = mkdtempSync(join(tmpdir(), 'pengy-computer-'));
+  const options = { threadId: `e2e-${vision}`, workspace: dir, model: 'anthropic:x', permission: 'auto' as const, mode: 'work' as const };
+  await service.send(options, 'add in the calculator', (e) => events.push(e));
+
+  return { service, options, events, calls, model };
 }
 
 test('in a real run, the group loads and the first look runs without asking', async () => {
-  const { events, calls, model } = await runChat(true)
-  assert.ok(!model.offered[0].includes('computer_look'))
-  assert.ok(model.offered[1].includes('computer_look'))
-  assert.ok(!events.some((e) => e.type === 'run_end' && e.reason === 'interrupted'), JSON.stringify(events))
-  assert.deepEqual(calls.map((c) => c.name), ['get_window_state'], JSON.stringify(events))
-})
+  const { events, calls, model } = await runChat(true);
+  assert.ok(!model.offered[0].includes('computer_look'));
+  assert.ok(model.offered[1].includes('computer_look'));
+  assert.ok(!events.some((e) => e.type === 'run_end' && e.reason === 'interrupted'), JSON.stringify(events));
+  assert.deepEqual(
+    calls.map((c) => c.name),
+    ['get_window_state'],
+    JSON.stringify(events)
+  );
+});
 
 test('a model that cannot see is not offered the computer', async () => {
-  const { calls, model } = await runChat(false)
-  assert.ok(model.offered.every((tools) => !tools.some((t) => t.startsWith('computer_'))))
-  assert.equal(calls.length, 0)
-})
+  const { calls, model } = await runChat(false);
+  assert.ok(model.offered.every((tools) => !tools.some((t) => t.startsWith('computer_'))));
+  assert.equal(calls.length, 0);
+});
 
 test('the cursor is drawn at the target window layer, masked by windows in front of it', async () => {
-  const steps: { text: string; point?: unknown; windowId?: number; occluders?: unknown[] }[] = []
-  const { run } = setup(false, { show: async (s) => void steps.push(s) })
-  await run('computer_look', { app: CALC, window: 1 })
+  const steps: { text: string; point?: unknown; windowId?: number; occluders?: unknown[] }[] = [];
+  const { run } = setup(false, { show: async (s) => void steps.push(s) });
+  await run('computer_look', { app: CALC, window: 1 });
   // The screenshot and the window are both 400 wide, and the fake window starts at 0,0.
-  await run('computer_click', { app: CALC, window: 1, x: 40, y: 50 })
+  await run('computer_click', { app: CALC, window: 1, x: 40, y: 50 });
   assert.deepEqual(steps.at(-1), {
     text: 'Clicking in Calculator',
     point: { x: 40, y: 50 },
@@ -204,58 +279,74 @@ test('the cursor is drawn at the target window layer, masked by windows in front
       { x: 0, y: 0, width: 400, height: 300 },
       { x: 0, y: 0, width: 400, height: 300 }
     ]
-  })
-  const at = (id: number, z: number, pid: number, extra: Partial<{ layer: number; onScreen: boolean; x: number; y: number; width: number; height: number }> = {}) => ({
-    windowId: id, pid, appName: '', title: '', layer: 0, onScreen: true, z, x: 0, y: 0, width: 100, height: 100, ...extra
-  })
-  const calc = at(1, 5, 10)
-  const vscodeAbove = at(2, 6, 20, { x: 50, y: 50, width: 300, height: 200 })
-  const vscodeBelow = at(2, 4, 20, { x: 50, y: 50, width: 300, height: 200 })
-  const overlay = at(3, 99, 99, { layer: 1000 }) // our own screen-saver overlay
-  const offScreen = at(4, 10, 30, { onScreen: false })
+  });
+  const at = (
+    id: number,
+    z: number,
+    pid: number,
+    extra: Partial<{ layer: number; onScreen: boolean; x: number; y: number; width: number; height: number }> = {}
+  ) => ({
+    windowId: id,
+    pid,
+    appName: '',
+    title: '',
+    layer: 0,
+    onScreen: true,
+    z,
+    x: 0,
+    y: 0,
+    width: 100,
+    height: 100,
+    ...extra
+  });
+  const calc = at(1, 5, 10);
+  const vscodeAbove = at(2, 6, 20, { x: 50, y: 50, width: 300, height: 200 });
+  const vscodeBelow = at(2, 4, 20, { x: 50, y: 50, width: 300, height: 200 });
+  const overlay = at(3, 99, 99, { layer: 1000 }); // our own screen-saver overlay
+  const offScreen = at(4, 10, 30, { onScreen: false });
   // Calculator behind VSCode: VSCode occludes it, higher-layer overlay and off-screen windows do not.
-  assert.deepEqual(occluders([calc, vscodeAbove, overlay, offScreen], calc), [{ x: 50, y: 50, width: 300, height: 200 }])
+  assert.deepEqual(occluders([calc, vscodeAbove, overlay, offScreen], calc), [{ x: 50, y: 50, width: 300, height: 200 }]);
   // Calculator focused on top of VSCode: no occluders.
-  assert.deepEqual(occluders([calc, vscodeBelow, overlay], calc), [])
+  assert.deepEqual(occluders([calc, vscodeBelow, overlay], calc), []);
   // Target itself not on screen: no occluders.
-  assert.deepEqual(occluders([at(1, 5, 10, { onScreen: false }), vscodeAbove], at(1, 5, 10, { onScreen: false })), [])
-})
+  assert.deepEqual(occluders([at(1, 5, 10, { onScreen: false }), vscodeAbove], at(1, 5, 10, { onScreen: false })), []);
+});
 
 test('an overlay that fails does not stop the work, and Stop during it does', async () => {
-  const broken = setup(false, { show: async () => Promise.reject(new Error('no window')) })
-  assert.match(String(await broken.run('computer_click', { app: CALC, window: 1, x: 1, y: 1 })), /Sent/)
-  const stop = new AbortController()
-  const { driver, calls } = fake()
-  const tools = computerTools({ driver, lock: new ControlLock(), isWorker: () => false, ownPid: 99, show: async () => stop.abort() })
-  const click = tools.find((t) => t.name === 'computer_click') as unknown as { invoke: (a: unknown, c: unknown) => Promise<string> }
-  await click.invoke({ app: CALC, window: 1, x: 1, y: 1 }, { configurable: { thread_id: 's' }, signal: stop.signal }).catch(() => {})
-  assert.equal(calls.length, 0)
-})
+  const broken = setup(false, { show: async () => Promise.reject(new Error('no window')) });
+  assert.match(String(await broken.run('computer_click', { app: CALC, window: 1, x: 1, y: 1 })), /Sent/);
+  const stop = new AbortController();
+  const { driver, calls } = fake();
+  const tools = computerTools({ driver, lock: new ControlLock(), isWorker: () => false, ownPid: 99, show: async () => stop.abort() });
+  const click = tools.find((t) => t.name === 'computer_click') as unknown as { invoke: (a: unknown, c: unknown) => Promise<string> };
+  await click.invoke({ app: CALC, window: 1, x: 1, y: 1 }, { configurable: { thread_id: 's' }, signal: stop.signal }).catch(() => {});
+  assert.equal(calls.length, 0);
+});
 
 test('switching computer use off stops the tools at once', async () => {
-  const { run, calls } = setup(false, { enabled: () => false })
-  assert.match(String(await run('computer_list', {})), /switched off/)
-  assert.equal(calls.length, 0)
-})
+  const { run, calls } = setup(false, { enabled: () => false });
+  assert.match(String(await run('computer_list', {})), /switched off/);
+  assert.equal(calls.length, 0);
+});
 
 test('a screenshot keeps a small copy for the transcript, apart from what the model is sent', async () => {
-  const { driver } = fake()
-  const tools = computerTools({ driver, lock: new ControlLock(), isWorker: () => false, ownPid: 99, thumbnail: () => 'data:image/jpeg;base64,small' })
-  const look = tools.find((t) => t.name === 'computer_look') as unknown as { invoke: (a: unknown, c: unknown) => Promise<ToolMessage> }
-  const m = await look.invoke({ id: 'k', name: 'computer_look', type: 'tool_call', args: { app: CALC, window: 1 } }, { configurable: { thread_id: 'thumb' } })
-  assert.deepEqual(m.artifact, { thumbnail: 'data:image/jpeg;base64,small' })
-  assert.ok(!JSON.stringify(m.content).includes('small'))
-  let state = applyEvent(emptyState(), { type: 'tool_start', ns: [], call: { id: 'k', name: 'computer_look', args: {} } })
-  state = applyEvent(state, { type: 'tool_end', ns: [], id: 'k', name: 'computer_look', output: '', image: (m.artifact as { thumbnail: string }).thumbnail })
-  assert.ok(state.blocks.some((b) => b.kind === 'tool' && b.image === 'data:image/jpeg;base64,small'))
-})
+  const { driver } = fake();
+  const tools = computerTools({ driver, lock: new ControlLock(), isWorker: () => false, ownPid: 99, thumbnail: () => 'data:image/jpeg;base64,small' });
+  const look = tools.find((t) => t.name === 'computer_look') as unknown as { invoke: (a: unknown, c: unknown) => Promise<ToolMessage> };
+  const m = await look.invoke({ id: 'k', name: 'computer_look', type: 'tool_call', args: { app: CALC, window: 1 } }, { configurable: { thread_id: 'thumb' } });
+  assert.deepEqual(m.artifact, { thumbnail: 'data:image/jpeg;base64,small' });
+  assert.ok(!JSON.stringify(m.content).includes('small'));
+  let state = applyEvent(emptyState(), { type: 'tool_start', ns: [], call: { id: 'k', name: 'computer_look', args: {} } });
+  state = applyEvent(state, { type: 'tool_end', ns: [], id: 'k', name: 'computer_look', output: '', image: (m.artifact as { thumbnail: string }).thumbnail });
+  assert.ok(state.blocks.some((b) => b.kind === 'tool' && b.image === 'data:image/jpeg;base64,small'));
+});
 
 test('computer use is off until switched on, and switching it rebuilds agents', () => {
-  const s = new Settings(mkdtempSync(join(tmpdir(), 'pengy-settings-')), { available: () => false, encrypt: (v) => v, decrypt: (v) => v })
-  let changes = 0
-  s.changed.on(() => changes++)
-  assert.equal(s.computerUse, false)
-  s.update({ computerUse: true })
-  s.update({ computerUse: true })
-  assert.deepEqual([s.computerUse, s.public().computerUse, changes], [true, true, 1])
-})
+  const s = new Settings(mkdtempSync(join(tmpdir(), 'pengy-settings-')), { available: () => false, encrypt: (v) => v, decrypt: (v) => v });
+  let changes = 0;
+  s.changed.on(() => changes++);
+  assert.equal(s.computerUse, false);
+  s.update({ computerUse: true });
+  s.update({ computerUse: true });
+  assert.deepEqual([s.computerUse, s.public().computerUse, changes], [true, true, 1]);
+});

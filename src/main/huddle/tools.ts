@@ -1,10 +1,10 @@
-import { tool } from 'langchain'
-import { z } from 'zod'
-import type { HuddleService } from './service'
-import { PRESET_HATS } from '../../shared/huddle/hats'
-import { safe, threadOf } from '../agent/tools/tool-helpers'
+import { tool } from 'langchain';
+import { z } from 'zod';
+import type { HuddleService } from './service';
+import { PRESET_HATS } from '../../shared/huddle/hats';
+import { safe, threadOf } from '../agent/tools/tool-helpers';
 
-const hatIds = PRESET_HATS.map((h) => h.id).join(', ')
+const hatIds = PRESET_HATS.map((h) => h.id).join(', ');
 
 /**
  * The Huddle session tools. A member uses the first four to talk to the floor and to the other members; the facilitator (the chat itself)
@@ -14,23 +14,27 @@ export function huddleTools(service: HuddleService, options: { hatch?: boolean }
   return [
     tool(
       safe(({ text, mentions }, cfg) => {
-        const m = service.post(threadOf(cfg), text, mentions ?? [])
-        return `Posted to the floor (message ${m.id}).`
+        const m = service.post(threadOf(cfg), text, mentions ?? []);
+
+        return `Posted to the floor (message ${m.id}).`;
       }),
       {
         name: 'huddle_post',
-        description: 'A short message to the Huddle session chat: one or two sentences, strictly. The facilitator reads it, and any member named in mentions too. Use it for a mention, a status, a quick acknowledgement ("Let me look into that") when you were asked something that needs work, or a link to a document ([[doc:<id>|<title>]]) where your findings are written. Never put findings, analysis, lists or drafts in a post: they go in a document, and comments or clarifications about a passage go on the document with artifact_comment_add.',
+        description:
+          'A short message to the Huddle session chat: one or two sentences, strictly. The facilitator reads it, and any member named in mentions too. Use it for a mention, a status, a quick acknowledgement ("Let me look into that") when you were asked something that needs work, or a link to a document ([[doc:<id>|<title>]]) where your findings are written. Never put findings, analysis, lists or drafts in a post: they go in a document, and comments or clarifications about a passage go on the document with artifact_comment_add.',
         schema: z.object({ text: z.string(), mentions: z.array(z.string()).optional().describe('Names of members who should read it too') })
       }
     ),
     tool(
       safe(({ member, question, artifact_id, quote }, cfg) => {
-        const m = service.ask(threadOf(cfg), member, question, artifact_id, quote)
-        return `Asked ${member} (thread ${m.id}). The answer comes to you as a [Huddle] message.`
+        const m = service.ask(threadOf(cfg), member, question, artifact_id, quote);
+
+        return `Asked ${member} (thread ${m.id}). The answer comes to you as a [Huddle] message.`;
       }),
       {
         name: 'huddle_ask',
-        description: 'Ask one member a short question (a sentence or two) in a thread of its own. When the question is about a passage of a document, always give artifact_id and the exact quote: the question is then left as a comment on that passage, where the answer will be too.',
+        description:
+          'Ask one member a short question (a sentence or two) in a thread of its own. When the question is about a passage of a document, always give artifact_id and the exact quote: the question is then left as a comment on that passage, where the answer will be too.',
         schema: z.object({
           member: z.string().describe('The member name, as the Huddle session lists it'),
           question: z.string(),
@@ -41,19 +45,22 @@ export function huddleTools(service: HuddleService, options: { hatch?: boolean }
     ),
     tool(
       safe(({ thread_id, text }, cfg) => {
-        service.reply(threadOf(cfg), thread_id, text)
-        return `Replied in thread ${thread_id}.`
+        service.reply(threadOf(cfg), thread_id, text);
+
+        return `Replied in thread ${thread_id}.`;
       }),
       {
         name: 'huddle_reply',
-        description: 'Answer a question from another member in its thread, in a sentence or two. When the answer needs work, reply at once with a one-line acknowledgement, then reply again with the result. If the question was about a passage, the answer is also left on its comment. Put anything long in a document and link it. A thread has a limit of messages; when it is full, say so to the facilitator with huddle_post.',
+        description:
+          'Answer a question from another member in its thread, in a sentence or two. When the answer needs work, reply at once with a one-line acknowledgement, then reply again with the result. If the question was about a passage, the answer is also left on its comment. Put anything long in a document and link it. A thread has a limit of messages; when it is full, say so to the facilitator with huddle_post.',
         schema: z.object({ thread_id: z.number().describe('The thread id from the [Huddle] message'), text: z.string() })
       }
     ),
     tool(
       safe(({ note, status }, cfg) => {
-        service.done(threadOf(cfg), note, status ?? 'done')
-        return 'Reported to the facilitator.'
+        service.done(threadOf(cfg), note, status ?? 'done');
+
+        return 'Reported to the facilitator.';
       }),
       {
         name: 'huddle_done',
@@ -63,44 +70,69 @@ export function huddleTools(service: HuddleService, options: { hatch?: boolean }
     ),
     tool(
       safe(({ title, goal, experts }, cfg) => {
-        service.suggest(threadOf(cfg), title, goal, experts)
-        return 'Passed to the facilitator, who will propose the Huddle session; the user approves it before anything starts. Tell the user in one short line that you have asked for it. Do not describe the agenda again.'
+        service.suggest(threadOf(cfg), title, goal, experts);
+
+        return 'Passed to the facilitator, who will propose the Huddle session; the user approves it before anything starts. Tell the user in one short line that you have asked for it. Do not describe the agenda again.';
       }),
       {
         name: 'huddle_suggest',
-        description: 'You cannot start a Huddle session yourself. When the user asks for one, or your answer needs other experts to work on the documents with you, ask the facilitator to propose it. Give a short title, the goal, and the experts to bring in by name (yourself included if you should join). The facilitator proposes it and the user approves it.',
-        schema: z.object({ title: z.string().describe('3 to 8 words'), goal: z.string().describe('What the Huddle session must settle or produce'), experts: z.array(z.string()).min(1).describe('Names of the experts to bring in') })
+        description:
+          'You cannot start a Huddle session yourself. When the user asks for one, or your answer needs other experts to work on the documents with you, ask the facilitator to propose it. Give a short title, the goal, and the experts to bring in by name (yourself included if you should join). The facilitator proposes it and the user approves it.',
+        schema: z.object({
+          title: z.string().describe('3 to 8 words'),
+          goal: z.string().describe('What the Huddle session must settle or produce'),
+          experts: z.array(z.string()).min(1).describe('Names of the experts to bring in')
+        })
       }
     ),
     tool(
       safe(({ member, text }, cfg) => {
-        service.direct(threadOf(cfg), member, text)
-        return `Sent to ${member}. Routing is silent: write no text about it, not even a short confirmation. End your turn now; its answer reaches the chat on its own.`
+        service.direct(threadOf(cfg), member, text);
+
+        return `Sent to ${member}. Routing is silent: write no text about it, not even a short confirmation. End your turn now; its answer reaches the chat on its own.`;
       }),
       {
         name: 'huddle_tell',
-        description: 'Moderate: send a short message to one expert of the running huddle, in your own words, to route a question to the right one, settle a disagreement or unblock it. Use it only when it adds value; the expert answers in the chat itself.',
+        description:
+          'Moderate: send a short message to one expert of the running huddle, in your own words, to route a question to the right one, settle a disagreement or unblock it. Use it only when it adds value; the expert answers in the chat itself.',
         schema: z.object({ member: z.string().describe('The expert name, as the Huddle session lists it'), text: z.string().describe('One or two sentences') })
       }
     ),
     tool(
       safe(({ goal, hats, title, first_take }, cfg) => {
-        if (new Set(hats).size < 2) throw new Error('A Huddle session is for two or more experts to work out something together. One expert alone is not a Huddle session: the user can ask it directly with @, so answer from the chat or leave it to them.')
-        const h = service.start(threadOf(cfg), goal, hats, title, first_take)
-        const late = service.onCallNames(threadOf(cfg))
-        return `Huddle started: ${h.goal}. ${service.members(threadOf(cfg))}${late.length ? ` On call, waiting for you: ${late.join(', ')}. Call each with huddle_tell once the documents they work on exist.` : ''} Do not answer the question yourself and say nothing about the Huddle session: the experts do the work and their messages appear in the chat. End your turn now with no text, and wait for their [Huddle] messages.`
+        if (new Set(hats).size < 2) {
+          throw new Error(
+            'A Huddle session is for two or more experts to work out something together. One expert alone is not a Huddle session: the user can ask it directly with @, so answer from the chat or leave it to them.'
+          );
+        }
+
+        const h = service.start(threadOf(cfg), goal, hats, title, first_take);
+        const late = service.onCallNames(threadOf(cfg));
+
+        return `Huddle started: ${h.goal}. ${service.members(threadOf(cfg))}${late.length ? ` On call, waiting for you: ${late.join(', ')}. Call each with huddle_tell once the documents they work on exist.` : ''} Do not answer the question yourself and say nothing about the Huddle session: the experts do the work and their messages appear in the chat. End your turn now with no text, and wait for their [Huddle] messages.`;
       }),
       {
         name: 'huddle_start',
         description: `Start a Huddle session: two or more experts join this chat and work on its documents together, at a cost in tokens; it is refused for a single expert, and it is not for a clarifying question about finished work. hats is a list of expert ids: ${hatIds}, or the id of an expert you hatched with huddle_hatch. The user approves before anything starts. first_take is required: prioritize. List only the experts whose first take the goal needs right now, fewest first (usually one to three, in order of importance); every other expert stays on call, costs nothing until then, and you bring it in with huddle_tell when its input is needed, for example an editor or a reviewer of a draft that does not exist yet, or a specialist whose question only arises once the first takes are in. Do not put everyone in first_take by default. Give it a short title; the user sees the title first and the goal as the full brief.`,
-        schema: z.object({ title: z.string().optional().describe('A short title for the Huddle session, 3 to 8 words, sentence case, no trailing period'), goal: z.string().describe('What the Huddle session must settle or produce'), hats: z.array(z.string()).min(1).describe(`Expert ids: ${hatIds}`), first_take: z.array(z.string()).min(1).describe('Ids from hats that must give a first take now, most important first; keep it to the few the goal needs. The others are on call until you call them.') })
+        schema: z.object({
+          title: z.string().optional().describe('A short title for the Huddle session, 3 to 8 words, sentence case, no trailing period'),
+          goal: z.string().describe('What the Huddle session must settle or produce'),
+          hats: z.array(z.string()).min(1).describe(`Expert ids: ${hatIds}`),
+          first_take: z
+            .array(z.string())
+            .min(1)
+            .describe(
+              'Ids from hats that must give a first take now, most important first; keep it to the few the goal needs. The others are on call until you call them.'
+            )
+        })
       }
     ),
     ...(options.hatch ? [hatchTool(service), expertsTool(service)] : []),
     tool(
       safe(({ hat }, cfg) => {
-        const m = service.addMember(threadOf(cfg), hat)
-        return `${m.name} joined the Huddle session.`
+        const m = service.addMember(threadOf(cfg), hat);
+
+        return `${m.name} joined the Huddle session.`;
       }),
       {
         name: 'huddle_add',
@@ -110,8 +142,9 @@ export function huddleTools(service: HuddleService, options: { hatch?: boolean }
     ),
     tool(
       safe(({ member }, cfg) => {
-        service.remove(threadOf(cfg), member)
-        return `${member} left the Huddle session.`
+        service.remove(threadOf(cfg), member);
+
+        return `${member} left the Huddle session.`;
       }),
       {
         name: 'huddle_remove',
@@ -121,16 +154,18 @@ export function huddleTools(service: HuddleService, options: { hatch?: boolean }
     ),
     tool(
       safe((_input, cfg) => {
-        service.endFor(threadOf(cfg))
-        return 'The Huddle session is wrapping up. End your turn now with no text, and do not wait: no sleep, no commands, no polling. Your turn ending is what lets the request to write the final report reach you once the members have reported; a run that goes on delays it. That request asks for a Docs artifact, with only a one-line pointer to it in this chat.'
+        service.endFor(threadOf(cfg));
+
+        return 'The Huddle session is wrapping up. End your turn now with no text, and do not wait: no sleep, no commands, no polling. Your turn ending is what lets the request to write the final report reach you once the members have reported; a run that goes on delays it. That request asks for a Docs artifact, with only a one-line pointer to it in this chat.';
       }),
       {
         name: 'huddle_end',
-        description: 'End the Huddle session once its goal is met and every expert has weighed in (it is refused before). Members wrap up first and the Huddle session closes; you then write the final report as a Docs artifact from what each expert reported, and say only a one-line pointer to it in the chat.',
+        description:
+          'End the Huddle session once its goal is met and every expert has weighed in (it is refused before). Members wrap up first and the Huddle session closes; you then write the final report as a Docs artifact from what each expert reported, and say only a one-line pointer to it in the chat.',
         schema: z.object({})
       }
     )
-  ]
+  ];
 }
 
 /**
@@ -140,8 +175,9 @@ export function huddleTools(service: HuddleService, options: { hatch?: boolean }
 function hatchTool(service: HuddleService) {
   return tool(
     safe(({ name, short, prompt, color }, cfg) => {
-      const h = service.hatch(threadOf(cfg), { name, short, prompt, color })
-      return `Hatched ${h.name} (id ${h.id}). It is not in the Huddle session yet: put its id in huddle_start hats and in first_take so it gives its expert take at once (or add it with huddle_add to a running Huddle session). It stays in this chat, so you can bring it in again later.`
+      const h = service.hatch(threadOf(cfg), { name, short, prompt, color });
+
+      return `Hatched ${h.name} (id ${h.id}). It is not in the Huddle session yet: put its id in huddle_start hats and in first_take so it gives its expert take at once (or add it with huddle_add to a running Huddle session). It stays in this chat, so you can bring it in again later.`;
     }),
     {
       name: 'huddle_hatch',
@@ -149,11 +185,11 @@ function hatchTool(service: HuddleService) {
       schema: z.object({
         name: z.string().describe('A short role name, at most 40 characters, such as "Security Reviewer". It must be unique.'),
         short: z.string().optional().describe('One line, at most 80 characters, on what it does'),
-        prompt: z.string().describe('The expert\'s instructions: its role, what it checks, how it reports'),
+        prompt: z.string().describe("The expert's instructions: its role, what it checks, how it reports"),
         color: z.number().int().min(2).max(8).optional().describe('Optional colour, 2 to 8; one is picked if left out')
       })
     }
-  )
+  );
 }
 
 /** Lists what can join: the presets and the experts already hatched in this chat, so a new one is hatched only when none fits. */
@@ -162,8 +198,9 @@ function expertsTool(service: HuddleService) {
     safe((_input, cfg) => service.expertLines(threadOf(cfg))),
     {
       name: 'huddle_experts',
-      description: 'List the experts you can put in a Huddle session: the presets and the ones hatched earlier in this chat, with their ids. Look before you hatch, and reuse a hatched expert that fits instead of making a near copy.',
+      description:
+        'List the experts you can put in a Huddle session: the presets and the ones hatched earlier in this chat, with their ids. Look before you hatch, and reuse a hatched expert that fits instead of making a near copy.',
       schema: z.object({})
     }
-  )
+  );
 }

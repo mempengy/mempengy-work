@@ -1,4 +1,4 @@
-import { theme } from '../../theme'
+import { theme } from '../../theme';
 
 export default {
   doc: {
@@ -144,9 +144,11 @@ export default {
     selectHint: 'Select text in the document to leave a comment.',
     busy: (name: string | number | null | undefined) => `Comment saved. ${name} is busy, so ask again when it finishes.`,
     resolvedToggle: (what: string | number | null | undefined, count: string | number | null | undefined) => `${what} ${count} resolved`,
-    ask: (id: string | number | null | undefined, quote: string | number | null | undefined, body: string | number | null | undefined) => `Please address my comment #${id} on "${quote}": ${body}`,
+    ask: (id: string | number | null | undefined, quote: string | number | null | undefined, body: string | number | null | undefined) =>
+      `Please address my comment #${id} on "${quote}": ${body}`,
     selectFirst: 'Select something first',
-    askOn: (id: string | number | null | undefined, quote: string | number | null | undefined, body: string | number | null | undefined) => `Please address my comment #${id} on ${quote}: ${body}`
+    askOn: (id: string | number | null | undefined, quote: string | number | null | undefined, body: string | number | null | undefined) =>
+      `Please address my comment #${id} on ${quote}: ${body}`
   },
   export: {
     included: 'Included',
@@ -163,8 +165,10 @@ export default {
     saved: (title: string) => `“${title}” will be saved as a Markdown (.md) file.`,
     noContents: 'Attachment contents and files the assistant created or changed',
     toolLine: 'A one-line note for each tool the assistant used (the name only)',
-    reasoningDetail: 'The assistant’s thinking before each reply, in a collapsible section. It can be long and may contain details you did not see in the chat.',
-    toolsDetail: 'Logs the full input and output of every tool call in place of the one-line note. Outputs such as file contents or command results can be large and may include sensitive data.'
+    reasoningDetail:
+      'The assistant’s thinking before each reply, in a collapsible section. It can be long and may contain details you did not see in the chat.',
+    toolsDetail:
+      'Logs the full input and output of every tool call in place of the one-line note. Outputs such as file contents or command results can be large and may include sensitive data.'
   },
   meta: {
     author: 'Author',
@@ -282,4 +286,4 @@ export default {
     needOne: 'A workbook needs at least one sheet.',
     badName: 'Sheet names need 1 to 31 characters, must be unique and cannot contain : \\ / ? * [ ].'
   }
-}
+};

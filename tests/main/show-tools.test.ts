@@ -1,83 +1,112 @@
-import { test } from 'node:test'
-import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { ShownStore, frameCsp } from '../../src/main/shown'
-import { showTools } from '../../src/main/agent/tools/show-tools'
-import { applyEvent, emptyState } from '../../src/shared/transcript'
-import { shownUrl, type Shown } from '../../src/shared/shown'
-import { decide, type Context } from '../../src/shared/policy'
-import { ThreadStore } from '../../src/main/db'
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { ShownStore, frameCsp } from '../../src/main/shown';
+import { showTools } from '../../src/main/agent/tools/show-tools';
+import { applyEvent, emptyState } from '../../src/shared/transcript';
+import { shownUrl, type Shown } from '../../src/shared/shown';
+import { decide, type Context } from '../../src/shared/policy';
+import { ThreadStore } from '../../src/main/db';
 
 function setup() {
-  const work = mkdtempSync(join(tmpdir(), 'pengy-show-'))
-  mkdirSync(join(work, 'out', 'lib'), { recursive: true })
-  writeFileSync(join(work, 'out', 'index.html'), '<body>hi</body>')
-  writeFileSync(join(work, 'out', 'lib', 'a b.js'), '1')
-  writeFileSync(join(work, 'plot.png'), 'png')
-  writeFileSync(join(work, '.env'), 'KEY=1')
-  writeFileSync(join(work, 'secret.html'), 'outside the page folder')
-  const outside = mkdtempSync(join(tmpdir(), 'pengy-out-'))
-  writeFileSync(join(outside, 'x.png'), 'x')
-  symlinkSync(join(outside, 'x.png'), join(work, 'link.png'))
-  const store = new ShownStore(mkdtempSync(join(tmpdir(), 'pengy-store-')))
-  const [image, frame] = showTools(store)
+  const work = mkdtempSync(join(tmpdir(), 'pengy-show-'));
+  mkdirSync(join(work, 'out', 'lib'), { recursive: true });
+  writeFileSync(join(work, 'out', 'index.html'), '<body>hi</body>');
+  writeFileSync(join(work, 'out', 'lib', 'a b.js'), '1');
+  writeFileSync(join(work, 'plot.png'), 'png');
+  writeFileSync(join(work, '.env'), 'KEY=1');
+  writeFileSync(join(work, 'secret.html'), 'outside the page folder');
+  const outside = mkdtempSync(join(tmpdir(), 'pengy-out-'));
+  writeFileSync(join(outside, 'x.png'), 'x');
+  symlinkSync(join(outside, 'x.png'), join(work, 'link.png'));
+  const store = new ShownStore(mkdtempSync(join(tmpdir(), 'pengy-store-')));
+  const [image, frame] = showTools(store);
   const run = async (t: typeof image | typeof frame, args: object) => {
-    const m = (await (t as unknown as { invoke: (i: unknown, c: unknown) => Promise<unknown> }).invoke({ type: 'tool_call', id: 'c', name: t.name, args }, { configurable: { thread_id: 't1', workspace: work } })) as unknown as { content: string; artifact?: { show: Shown } }
-    return { text: m.content, show: m.artifact?.show }
-  }
-  return { store, run, image, frame }
+    const m = (await (t as unknown as { invoke: (i: unknown, c: unknown) => Promise<unknown> }).invoke(
+      { type: 'tool_call', id: 'c', name: t.name, args },
+      { configurable: { thread_id: 't1', workspace: work } }
+    )) as unknown as { content: string; artifact?: { show: Shown } };
+
+    return { text: m.content, show: m.artifact?.show };
+  };
+
+  return { store, run, image, frame };
 }
 
 test('a page is copied in with its files and served offline, and nothing else is', async () => {
-  const { store, run, frame } = setup()
-  const { show, text } = await run(frame, { title: 'Demo', path: 'out/index.html', files: ['out/lib/a b.js'], height: 9000 })
-  assert.match(text, /^Shown to the user\. .*do not add a link, marker/)
-  assert.equal(show!.height, 720)
-  const page = store.respond(shownUrl(show!))
-  assert.equal(page.status, 200)
-  assert.equal(page.headers.get('content-security-policy'), frameCsp(show!.id))
-  assert.match(await page.text(), /^<!doctype html><body>hi<\/body><script>.*pengyHeight/)
-  assert.equal(store.respond(shownUrl({ id: show!.id, entry: 'lib/a b.js' })).status, 200)
-  for (const name of ['../meta.json', '%2e%2e%2fmeta.json', 'meta.json', 'secret.html']) assert.equal(store.respond(`pengy-frame://${show!.id}/${name}`).status, 404, name)
-})
+  const { store, run, frame } = setup();
+  const { show, text } = await run(frame, { title: 'Demo', path: 'out/index.html', files: ['out/lib/a b.js'], height: 9000 });
+  assert.match(text, /^Shown to the user\. .*do not add a link, marker/);
+  assert.equal(show!.height, 720);
+  const page = store.respond(shownUrl(show!));
+  assert.equal(page.status, 200);
+  assert.equal(page.headers.get('content-security-policy'), frameCsp(show!.id));
+  assert.match(await page.text(), /^<!doctype html><body>hi<\/body><script>.*pengyHeight/);
+  assert.equal(store.respond(shownUrl({ id: show!.id, entry: 'lib/a b.js' })).status, 200);
+  for (const name of ['../meta.json', '%2e%2e%2fmeta.json', 'meta.json', 'secret.html']) {
+    assert.equal(store.respond(`pengy-frame://${show!.id}/${name}`).status, 404, name);
+  }
+});
 
 test('the page policy names no web address', () => {
-  assert.doesNotMatch(frameCsp('x'), /https?:|wss?:|\*/)
-})
+  assert.doesNotMatch(frameCsp('x'), /https?:|wss?:|\*/);
+});
 
 test('files outside the folders, secrets and files beside the page are refused', async () => {
-  const { run, image, frame } = setup()
+  const { run, image, frame } = setup();
   for (const path of ['../x.png', 'link.png', '.env', 'missing.png', 'out/index.html']) {
-    const r = await run(image, { path, alt: 'a' })
-    assert.match(r.text, /^Error: /, path)
-    assert.equal(r.show, undefined)
+    const r = await run(image, { path, alt: 'a' });
+    assert.match(r.text, /^Error: /, path);
+    assert.equal(r.show, undefined);
   }
-  assert.match((await run(frame, { title: 't', path: 'out/index.html', files: ['secret.html'] })).text, /same folder as the page/)
-  assert.equal((await run(image, { path: 'plot.png', alt: 'a plot' })).show!.kind, 'image')
-})
+
+  assert.match((await run(frame, { title: 't', path: 'out/index.html', files: ['secret.html'] })).text, /same folder as the page/);
+  assert.equal((await run(image, { path: 'plot.png', alt: 'a plot' })).show!.kind, 'image');
+});
 
 test('what was shown lasts while any chat refers to it', async () => {
-  const { store, run, image } = setup()
-  const { show } = await run(image, { path: 'plot.png', alt: 'a' })
-  const threads = new ThreadStore(':memory:')
-  const chat = threads.create(null, 'm').id
-  threads.appendEvent(chat, { type: 'show', show: show! })
-  const status = () => store.respond(shownUrl(show!)).status
-  store.prune(() => false, (id) => threads.mentions(id))
-  assert.equal(status(), 200)
-  threads.delete(chat)
-  store.prune(() => false, (id) => threads.mentions(id))
-  assert.equal(status(), 404)
-})
+  const { store, run, image } = setup();
+  const { show } = await run(image, { path: 'plot.png', alt: 'a' });
+  const threads = new ThreadStore(':memory:');
+  const chat = threads.create(null, 'm').id;
+  threads.appendEvent(chat, { type: 'show', show: show! });
+  const status = () => store.respond(shownUrl(show!)).status;
+  store.prune(
+    () => false,
+    (id) => threads.mentions(id)
+  );
+  assert.equal(status(), 200);
+  threads.delete(chat);
+  store.prune(
+    () => false,
+    (id) => threads.mentions(id)
+  );
+  assert.equal(status(), 404);
+});
 
 test('the event becomes a block in the chat', () => {
-  const shown: Shown = { id: 'i', kind: 'page', title: 't', entry: 'index.html' }
-  assert.deepEqual(applyEvent(emptyState(), { type: 'show', show: shown }, 0).blocks, [{ id: 1, kind: 'show', shown }])
-})
+  const shown: Shown = { id: 'i', kind: 'page', title: 't', entry: 'index.html' };
+  assert.deepEqual(applyEvent(emptyState(), { type: 'show', show: shown }, 0).blocks, [{ id: 1, kind: 'show', shown }]);
+});
 
 test('showing never asks, in any mode or while planning', () => {
-  const c: Context = { mode: 'ask', planning: true, sandboxOn: true, network: false, unsandboxed: false, sensitivePath: false, readOnly: false, allowlisted: false, destructive: false, appGranted: false }
-  for (const tool of ['show_image', 'show_frame']) for (const mode of ['ask', 'edits', 'auto'] as const) assert.equal(decide(tool, 'work', { ...c, mode }), 'allow')
-})
+  const c: Context = {
+    mode: 'ask',
+    planning: true,
+    sandboxOn: true,
+    network: false,
+    unsandboxed: false,
+    sensitivePath: false,
+    readOnly: false,
+    allowlisted: false,
+    destructive: false,
+    appGranted: false
+  };
+  for (const tool of ['show_image', 'show_frame']) {
+    for (const mode of ['ask', 'edits', 'auto'] as const) {
+      assert.equal(decide(tool, 'work', { ...c, mode }), 'allow');
+    }
+  }
+});

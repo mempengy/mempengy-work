@@ -1,25 +1,25 @@
 export default {
   greetings: {
     work: [
-  (n?: string) => (n ? `Ready when you are, ${n}` : 'Ready when you are'),
-  (n?: string) => (n ? `What’s on your mind, ${n}?` : 'What’s on your mind?'),
-  (n?: string) => (n ? `Where should we start, ${n}?` : 'Where should we start?'),
-  (n?: string) => (n ? `What are we tackling today, ${n}?` : 'What are we tackling today?'),
-  (n?: string) => (n ? `Let’s make something good, ${n}` : 'Let’s make something good'),
-  (n?: string) => (n ? `What shall we figure out, ${n}?` : 'What shall we figure out?'),
-  (n?: string) => (n ? `Fresh canvas, ${n}` : 'Fresh canvas, fresh start'),
-  (n?: string) => (n ? `Let’s break the ice, ${n}` : 'Let’s break the ice')
-],
+      (n?: string) => (n ? `Ready when you are, ${n}` : 'Ready when you are'),
+      (n?: string) => (n ? `What’s on your mind, ${n}?` : 'What’s on your mind?'),
+      (n?: string) => (n ? `Where should we start, ${n}?` : 'Where should we start?'),
+      (n?: string) => (n ? `What are we tackling today, ${n}?` : 'What are we tackling today?'),
+      (n?: string) => (n ? `Let’s make something good, ${n}` : 'Let’s make something good'),
+      (n?: string) => (n ? `What shall we figure out, ${n}?` : 'What shall we figure out?'),
+      (n?: string) => (n ? `Fresh canvas, ${n}` : 'Fresh canvas, fresh start'),
+      (n?: string) => (n ? `Let’s break the ice, ${n}` : 'Let’s break the ice')
+    ],
     code: [
-  (n?: string) => (n ? `Ready when you are, ${n}` : 'Ready when you are'),
-  (n?: string) => (n ? `Ready to dive in, ${n}?` : 'Ready to dive in?'),
-  (n?: string) => (n ? `What are we shipping today, ${n}?` : 'What are we shipping today?'),
-  (n?: string) => (n ? `Let’s build something, ${n}` : 'Let’s build something'),
-  (n?: string) => (n ? `What’s next in the codebase, ${n}?` : 'What’s next in the codebase?'),
-  (n?: string) => (n ? `Let’s untangle something, ${n}` : 'Let’s untangle something'),
-  (n?: string) => (n ? `What are we building, ${n}?` : 'What needs fixing or building?'),
-  (n?: string) => (n ? `Fresh ice, clean slate, ${n}` : 'Fresh ice, clean slate')
-]
+      (n?: string) => (n ? `Ready when you are, ${n}` : 'Ready when you are'),
+      (n?: string) => (n ? `Ready to dive in, ${n}?` : 'Ready to dive in?'),
+      (n?: string) => (n ? `What are we shipping today, ${n}?` : 'What are we shipping today?'),
+      (n?: string) => (n ? `Let’s build something, ${n}` : 'Let’s build something'),
+      (n?: string) => (n ? `What’s next in the codebase, ${n}?` : 'What’s next in the codebase?'),
+      (n?: string) => (n ? `Let’s untangle something, ${n}` : 'Let’s untangle something'),
+      (n?: string) => (n ? `What are we building, ${n}?` : 'What needs fixing or building?'),
+      (n?: string) => (n ? `Fresh ice, clean slate, ${n}` : 'Fresh ice, clean slate')
+    ]
   },
   queue: {
     clear: 'Clear',
@@ -415,8 +415,8 @@ export default {
   },
   compact: {
     done: 'Earlier messages summarized',
-    runningDetail: 'Summarizing older messages so the conversation fits the model\'s context window.',
-    doneDetail: 'Older messages were summarized so the conversation fits the model\'s context window. The full history is still here.'
+    runningDetail: "Summarizing older messages so the conversation fits the model's context window.",
+    doneDetail: "Older messages were summarized so the conversation fits the model's context window. The full history is still here."
   },
   git: {
     worktree: 'worktree',
@@ -497,7 +497,7 @@ export default {
     offline: 'Sandboxed, offline',
     edited: 'Allowed, with your changes',
     timeout: (n: string | number) => `${n}s timeout`,
-    deny: 'Don\'t allow',
+    deny: "Don't allow",
     editFirst: ' Edit before running',
     wantsTo: (name: string) => `${name} wants to `,
     onceNetwork: ' Allow once, with network',
@@ -616,4 +616,4 @@ export default {
     writing: (what: string | number | null | undefined) => `Writing ${what}`,
     kChars: (n: string | number | null | undefined) => `${n}k characters`
   }
-}
+};

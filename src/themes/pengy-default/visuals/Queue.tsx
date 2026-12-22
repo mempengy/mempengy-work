@@ -9,7 +9,7 @@ const BODY = (
     <path d="M22.5 8.8L27.4 10.2L22.5 11.7Z" fill="#f59e0b" />
     <circle cx="19.2" cy="9.3" r="1.3" fill="currentColor" />
   </>
-)
+);
 
 export function Queue({ size = 16 }: { size?: number }) {
   return (
@@ -21,5 +21,5 @@ export function Queue({ size = 16 }: { size?: number }) {
         <g class="queue-work">{BODY}</g>
       </g>
     </svg>
-  )
+  );
 }

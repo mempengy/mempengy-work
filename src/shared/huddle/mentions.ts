@@ -1,83 +1,104 @@
-import type { Hat } from './hats'
+import type { Hat } from './hats';
 
 /** A line of the @ menu: a member of this huddle, one that was in this chat before, or an expert not yet in it. */
 export interface MentionItem {
-  group: 'In this Huddle' | 'In this chat before' | 'Bring in an expert' | 'Teams'
-  name: string
+  group: 'In this Huddle' | 'In this chat before' | 'Bring in an expert' | 'Teams';
+  name: string;
   /** Empty for a team: its experts are in `names`. */
-  hatId: string
+  hatId: string;
   /** A team's experts, in order: choosing the team writes each one's name. */
-  names?: string[]
-  hint: string
+  names?: string[];
+  hint: string;
   /** The member is in this huddle now. */
-  active: boolean
+  active: boolean;
 }
 
 export interface MentionContext {
   /** Active members of the open chat's huddle (not removed). */
-  members: { name: string; hatId: string; doing: string; status: string }[]
+  members: { name: string; hatId: string; doing: string; status: string }[];
   /** Member names this chat had before, with the expert each one is. */
-  past: { name: string; hatId: string }[]
-  hats: Hat[]
+  past: { name: string; hatId: string }[];
+  hats: Hat[];
   /** The user's saved teams. */
-  teams?: { name: string; hatIds: string[] }[]
+  teams?: { name: string; hatIds: string[] }[];
 }
 
 /** The word after an @ at the end of the draft, or null when the draft does not end in one. */
 export function mentionQuery(draft: string): string | null {
-  const m = /(?:^|\s)@([A-Za-z0-9_-]*)$/.exec(draft)
-  return m ? m[1] : null
+  const m = /(?:^|\s)@([A-Za-z0-9_-]*)$/.exec(draft);
+
+  return m ? m[1] : null;
 }
 
 /** The menu items that match what is typed after @: names that start with it, in any case. */
 export function mentionItems(query: string, ctx: MentionContext): MentionItem[] {
-  const q = query.toLowerCase()
-  const starts = (name: string) => name.toLowerCase().startsWith(q)
-  const activeIds = new Set(ctx.members.map((m) => m.hatId))
-  const items: MentionItem[] = []
+  const q = query.toLowerCase();
+  const starts = (name: string) => name.toLowerCase().startsWith(q);
+  const activeIds = new Set(ctx.members.map((m) => m.hatId));
+  const items: MentionItem[] = [];
   for (const m of ctx.members) {
-    if (starts(m.name)) items.push({ group: 'In this Huddle', name: m.name, hatId: m.hatId, hint: m.doing || m.status, active: true })
+    if (starts(m.name)) {
+      items.push({ group: 'In this Huddle', name: m.name, hatId: m.hatId, hint: m.doing || m.status, active: true });
+    }
   }
-  const seen = new Set<string>(activeIds)
+
+  const seen = new Set<string>(activeIds);
   for (const p of ctx.past) {
-    if (seen.has(p.hatId) || !starts(p.name)) continue
-    seen.add(p.hatId)
-    items.push({ group: 'In this chat before', name: p.name, hatId: p.hatId, hint: 'Rejoins with what it knew', active: false })
+    if (seen.has(p.hatId) || !starts(p.name)) {
+      continue;
+    }
+
+    seen.add(p.hatId);
+    items.push({ group: 'In this chat before', name: p.name, hatId: p.hatId, hint: 'Rejoins with what it knew', active: false });
   }
+
   for (const h of ctx.hats) {
-    if (seen.has(h.id) || !starts(h.name)) continue
-    items.push({ group: 'Bring in an expert', name: h.name, hatId: h.id, hint: h.short, active: false })
+    if (seen.has(h.id) || !starts(h.name)) {
+      continue;
+    }
+
+    items.push({ group: 'Bring in an expert', name: h.name, hatId: h.id, hint: h.short, active: false });
   }
+
   for (const t of ctx.teams ?? []) {
-    if (!starts(t.name)) continue
-    const names = t.hatIds.map((id) => ctx.hats.find((h) => h.id === id)?.name).filter((n): n is string => !!n)
-    if (names.length) items.push({ group: 'Teams', name: t.name, hatId: '', hint: names.join(', '), active: false, names })
+    if (!starts(t.name)) {
+      continue;
+    }
+
+    const names = t.hatIds.map((id) => ctx.hats.find((h) => h.id === id)?.name).filter((n): n is string => !!n);
+    if (names.length) {
+      items.push({ group: 'Teams', name: t.name, hatId: '', hint: names.join(', '), active: false, names });
+    }
   }
-  return items
+
+  return items;
 }
 
 /** Replaces the @ word at the end of the draft with @Name and a space. */
 export function applyMention(draft: string, name: string): string {
-  return draft.replace(/@([A-Za-z0-9_-]*)$/, `@${name} `)
+  return draft.replace(/@([A-Za-z0-9_-]*)$/, `@${name} `);
 }
 
 /** What choosing a menu item writes: its name, or for a team, each of its experts' names. */
 export function applyItem(draft: string, item: MentionItem): string {
-  return item.names ? item.names.reduce((d, n, i) => (i === 0 ? applyMention(d, n) : `${d}@${n} `), draft) : applyMention(draft, item.name)
+  return item.names ? item.names.reduce((d, n, i) => (i === 0 ? applyMention(d, n) : `${d}@${n} `), draft) : applyMention(draft, item.name);
 }
 
 /** The members of a huddle a message names with @, by name in any case. */
 export function mentionedMembers<M extends { name: string }>(text: string, members: M[]): M[] {
-  return members.filter((m) => new RegExp(`(^|[^\\w-])@${m.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'i').test(text))
+  return members.filter((m) => new RegExp(`(^|[^\\w-])@${m.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'i').test(text));
 }
 
 /** The experts a message names with @. Names match hats in any case; a name that is no expert is left out. */
 export function mentionedHats(text: string, hats: Hat[]): Hat[] {
   // A name can have spaces (the user's own experts do), so each expert's name is looked for in full, longest first.
-  const out: Hat[] = []
+  const out: Hat[] = [];
   for (const h of [...hats].sort((a, b) => b.name.length - a.name.length)) {
-    const name = h.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    if (new RegExp(`(^|[^\\w-])@${name}(?![\\w-])`, 'i').test(text) && !out.includes(h)) out.push(h)
+    const name = h.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (new RegExp(`(^|[^\\w-])@${name}(?![\\w-])`, 'i').test(text) && !out.includes(h)) {
+      out.push(h);
+    }
   }
-  return out
+
+  return out;
 }

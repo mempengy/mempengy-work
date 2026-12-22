@@ -1,21 +1,21 @@
-import { test } from 'node:test'
-import assert from 'node:assert/strict'
-import { ThreadStore } from '../../../src/main/db'
-import { HuddleStore } from '../../../src/main/huddle/store'
-import { HuddleService } from '../../../src/main/huddle/service'
-import { ChatHatStore, HatStore, hatLookup } from '../../../src/main/huddle/hat-store'
-import { huddleTools } from '../../../src/main/huddle/tools'
-import { DEFAULT_HATCH_LIMIT } from '../../../src/shared/huddle/hats'
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { ThreadStore } from '../../../src/main/db';
+import { HuddleStore } from '../../../src/main/huddle/store';
+import { HuddleService } from '../../../src/main/huddle/service';
+import { ChatHatStore, HatStore, hatLookup } from '../../../src/main/huddle/hat-store';
+import { huddleTools } from '../../../src/main/huddle/tools';
+import { DEFAULT_HATCH_LIMIT } from '../../../src/shared/huddle/hats';
 
-const spec = { name: 'Security Reviewer', short: 'Finds exploitable holes', prompt: 'You are the Security Reviewer. Look for exploitable holes.' }
+const spec = { name: 'Security Reviewer', short: 'Finds exploitable holes', prompt: 'You are the Security Reviewer. Look for exploitable holes.' };
 
 function setup(opts: { enabled?: boolean; limit?: number } = {}) {
-  const threads = new ThreadStore(':memory:')
-  const chat = threads.create(null, 'm', 'Chat')
-  const other = threads.create(null, 'm', 'Other chat')
-  const huddles = new HuddleStore(threads.db)
-  const custom = new HatStore(threads.db)
-  const chatHats = new ChatHatStore(threads.db, custom)
+  const threads = new ThreadStore(':memory:');
+  const chat = threads.create(null, 'm', 'Chat');
+  const other = threads.create(null, 'm', 'Other chat');
+  const huddles = new HuddleStore(threads.db);
+  const custom = new HatStore(threads.db);
+  const chatHats = new ChatHatStore(threads.db, custom);
   const service = new HuddleService({
     huddles,
     threads,
@@ -28,88 +28,89 @@ function setup(opts: { enabled?: boolean; limit?: number } = {}) {
     chatHats,
     hatchEnabled: () => opts.enabled ?? true,
     hatchLimit: () => opts.limit ?? DEFAULT_HATCH_LIMIT
-  })
-  return { threads, chat, other, huddles, custom, chatHats, service }
+  });
+
+  return { threads, chat, other, huddles, custom, chatHats, service };
 }
 
 test('a hatched expert belongs to its chat: found there, not in another chat, and gone with the chat', () => {
-  const { threads, chat, other, chatHats, custom } = setup()
-  const h = chatHats.create(chat.id, { ...spec, color: 4 }, 12)
-  assert.match(h.id, /^hatched-/)
-  assert.equal(h.hatched, true)
-  const find = hatLookup(custom, chatHats)
-  assert.equal(find(h.id, chat.id)?.name, 'Security Reviewer')
-  assert.equal(find(h.id, other.id), undefined)
-  assert.equal(find(h.id), undefined)
-  assert.equal(custom.list().length, 0)
-  threads.delete(chat.id)
-  assert.equal(chatHats.list(chat.id).length, 0)
-})
+  const { threads, chat, other, chatHats, custom } = setup();
+  const h = chatHats.create(chat.id, { ...spec, color: 4 }, 12);
+  assert.match(h.id, /^hatched-/);
+  assert.equal(h.hatched, true);
+  const find = hatLookup(custom, chatHats);
+  assert.equal(find(h.id, chat.id)?.name, 'Security Reviewer');
+  assert.equal(find(h.id, other.id), undefined);
+  assert.equal(find(h.id), undefined);
+  assert.equal(custom.list().length, 0);
+  threads.delete(chat.id);
+  assert.equal(chatHats.list(chat.id).length, 0);
+});
 
-test('names stay unique across presets, the user\'s experts and the chat, and the limit holds', () => {
-  const { chat, chatHats, custom } = setup()
-  assert.throws(() => chatHats.create(chat.id, { ...spec, name: 'critic', color: 2 }, 12), /already an expert named/)
-  custom.save({ name: 'Brand Voice', color: 3, short: '', prompt: 'p' })
-  assert.throws(() => chatHats.create(chat.id, { ...spec, name: 'Brand voice', color: 2 }, 12), /already an expert named/)
-  chatHats.create(chat.id, { ...spec, color: 2 }, 2)
-  assert.throws(() => chatHats.create(chat.id, { ...spec, color: 2 }, 2), /already an expert named/)
-  chatHats.create(chat.id, { ...spec, name: 'Pricing Analyst', color: 2 }, 2)
-  assert.throws(() => chatHats.create(chat.id, { ...spec, name: 'Third', color: 2 }, 2), /the most it may/)
-})
+test("names stay unique across presets, the user's experts and the chat, and the limit holds", () => {
+  const { chat, chatHats, custom } = setup();
+  assert.throws(() => chatHats.create(chat.id, { ...spec, name: 'critic', color: 2 }, 12), /already an expert named/);
+  custom.save({ name: 'Brand Voice', color: 3, short: '', prompt: 'p' });
+  assert.throws(() => chatHats.create(chat.id, { ...spec, name: 'Brand voice', color: 2 }, 12), /already an expert named/);
+  chatHats.create(chat.id, { ...spec, color: 2 }, 2);
+  assert.throws(() => chatHats.create(chat.id, { ...spec, color: 2 }, 2), /already an expert named/);
+  chatHats.create(chat.id, { ...spec, name: 'Pricing Analyst', color: 2 }, 2);
+  assert.throws(() => chatHats.create(chat.id, { ...spec, name: 'Third', color: 2 }, 2), /the most it may/);
+});
 
 test('a hatched expert joins a huddle, and is brought back later in the same chat with its thread', () => {
-  const { chat, huddles, service } = setup()
-  const h = service.hatch(chat.id, spec)
-  const first = service.start(chat.id, 'Check the launch', ['critic', h.id])
-  const member = huddles.memberByName(first.id, 'Security Reviewer')!
-  assert.equal(member.hatId, h.id)
-  huddles.end(first.id, '')
-  service.start(chat.id, 'Again', [h.id])
-  const again = huddles.memberByName(huddles.active(chat.id)!.id, 'Security Reviewer')!
-  assert.equal(again.threadId, member.threadId)
-  huddles.end(huddles.active(chat.id)!.id, '')
-  assert.throws(() => service.start(chat.id, 'x', ['hatched-nope']), /There is no expert "hatched-nope"/)
-})
+  const { chat, huddles, service } = setup();
+  const h = service.hatch(chat.id, spec);
+  const first = service.start(chat.id, 'Check the launch', ['critic', h.id]);
+  const member = huddles.memberByName(first.id, 'Security Reviewer')!;
+  assert.equal(member.hatId, h.id);
+  huddles.end(first.id, '');
+  service.start(chat.id, 'Again', [h.id]);
+  const again = huddles.memberByName(huddles.active(chat.id)!.id, 'Security Reviewer')!;
+  assert.equal(again.threadId, member.threadId);
+  huddles.end(huddles.active(chat.id)!.id, '');
+  assert.throws(() => service.start(chat.id, 'x', ['hatched-nope']), /There is no expert "hatched-nope"/);
+});
 
 test('hatching is refused when the setting is off, and the tool is left out', () => {
-  const { chat, service } = setup({ enabled: false })
-  assert.throws(() => service.hatch(chat.id, spec), /switched off/)
-  assert.ok(!huddleTools(service).some((t) => t.name === 'huddle_hatch'))
-  assert.ok(huddleTools(service, { hatch: true }).some((t) => t.name === 'huddle_hatch'))
-})
+  const { chat, service } = setup({ enabled: false });
+  assert.throws(() => service.hatch(chat.id, spec), /switched off/);
+  assert.ok(!huddleTools(service).some((t) => t.name === 'huddle_hatch'));
+  assert.ok(huddleTools(service, { hatch: true }).some((t) => t.name === 'huddle_hatch'));
+});
 
 test('hatch picks the least used colour when none is given', () => {
-  const { chat, service } = setup()
-  const a = service.hatch(chat.id, spec)
-  const b = service.hatch(chat.id, { ...spec, name: 'Pricing Analyst' })
-  assert.notEqual(a.color, b.color)
-})
+  const { chat, service } = setup();
+  const a = service.hatch(chat.id, spec);
+  const b = service.hatch(chat.id, { ...spec, name: 'Pricing Analyst' });
+  assert.notEqual(a.color, b.color);
+});
 
 test('making a hatched expert permanent moves its members to the new expert and drops the hatched copy', () => {
-  const { chat, huddles, service, chatHats, custom } = setup()
-  const h = service.hatch(chat.id, spec)
-  const huddle = service.start(chat.id, 'Check', [h.id])
-  const saved = chatHats.promote(chat.id, h.id)
-  assert.match(saved.id, /^custom-/)
-  assert.equal(saved.hatched, undefined)
-  assert.equal(custom.list().length, 1)
-  assert.equal(chatHats.list(chat.id).length, 0)
-  assert.equal(huddles.memberByName(huddle.id, 'Security Reviewer')!.hatId, saved.id)
-  assert.equal(hatLookup(custom, chatHats)(saved.id, chat.id)?.name, 'Security Reviewer')
-  assert.throws(() => chatHats.promote(chat.id, h.id), /not hatched in this chat/)
-})
+  const { chat, huddles, service, chatHats, custom } = setup();
+  const h = service.hatch(chat.id, spec);
+  const huddle = service.start(chat.id, 'Check', [h.id]);
+  const saved = chatHats.promote(chat.id, h.id);
+  assert.match(saved.id, /^custom-/);
+  assert.equal(saved.hatched, undefined);
+  assert.equal(custom.list().length, 1);
+  assert.equal(chatHats.list(chat.id).length, 0);
+  assert.equal(huddles.memberByName(huddle.id, 'Security Reviewer')!.hatId, saved.id);
+  assert.equal(hatLookup(custom, chatHats)(saved.id, chat.id)?.name, 'Security Reviewer');
+  assert.throws(() => chatHats.promote(chat.id, h.id), /not hatched in this chat/);
+});
 
 test('making it permanent is refused when the name is taken', () => {
-  const { chat, chatHats, custom } = setup()
-  const h = chatHats.create(chat.id, { ...spec, color: 2 }, 12)
-  custom.save({ name: 'security reviewer', color: 3, short: '', prompt: 'p' })
-  assert.throws(() => chatHats.promote(chat.id, h.id), /already an expert named/)
-})
+  const { chat, chatHats, custom } = setup();
+  const h = chatHats.create(chat.id, { ...spec, color: 2 }, 12);
+  custom.save({ name: 'security reviewer', color: 3, short: '', prompt: 'p' });
+  assert.throws(() => chatHats.promote(chat.id, h.id), /already an expert named/);
+});
 
 test('a hatched expert always gives a first take, even when the facilitator leaves it on call', () => {
-  const { chat, huddles, service } = setup()
-  const h = service.hatch(chat.id, spec)
-  const huddle = service.start(chat.id, 'Check', ['critic', h.id], undefined, ['critic'])
-  assert.equal(huddles.memberByName(huddle.id, 'Security Reviewer')!.onCall, false)
-  assert.equal(huddles.memberByName(huddle.id, 'Critic')!.onCall, false)
-})
+  const { chat, huddles, service } = setup();
+  const h = service.hatch(chat.id, spec);
+  const huddle = service.start(chat.id, 'Check', ['critic', h.id], undefined, ['critic']);
+  assert.equal(huddles.memberByName(huddle.id, 'Security Reviewer')!.onCall, false);
+  assert.equal(huddles.memberByName(huddle.id, 'Critic')!.onCall, false);
+});

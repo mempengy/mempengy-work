@@ -8,4 +8,4 @@ export const copy = {
   noChat: 'Open a chat to use its scratchpad.',
   read: ['Read the scratchpad', 'Reading the scratchpad'],
   wrote: ['Updated the scratchpad', 'Updating the scratchpad']
-} as const
+} as const;

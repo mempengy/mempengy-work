@@ -1,18 +1,20 @@
-import type { Deps, Handlers } from './types'
+import type { Deps, Handlers } from './types';
 
 /** The `chat` channels. */
 export const chatHandlers = ({ jobs, sessions, runs, sinkFor }: Deps) =>
   ({
     'jobs:list': (_e, threadId) => jobs.list(threadId),
     'jobs:output': (_e, id, from) => {
-      const o = jobs.output(id, from)
-      return { text: o.text, next: o.next }
+      const o = jobs.output(id, from);
+
+      return { text: o.text, next: o.next };
     },
     'jobs:kill': (_e, id) => jobs.kill(id),
     'chat:attach': (e) => {
-      const sink = sinkFor(e.sender)
-      sessions.detach(sink)
-      return sessions.attach(sink)
+      const sink = sinkFor(e.sender);
+      sessions.detach(sink);
+
+      return sessions.attach(sink);
     },
     'chat:snapshot': (_e, id) => sessions.snapshot(id),
     'agent:send': (_e, threadId, text, atts = []) => runs.start(threadId, text, atts),
@@ -24,8 +26,8 @@ export const chatHandlers = ({ jobs, sessions, runs, sinkFor }: Deps) =>
     'queue:sendNow': (_e, threadId, id) => runs.sendNow(threadId, id),
     'queue:clear': (_e, threadId) => sessions.clearQueue(threadId),
     'queue:resume': (_e, threadId) => {
-      sessions.resumeQueue(threadId)
-      runs.resumeQueue(threadId)
+      sessions.resumeQueue(threadId);
+      runs.resumeQueue(threadId);
     },
     'agent:compact': (_e, threadId) => runs.compact(threadId)
-  }) satisfies Partial<Handlers>
+  }) satisfies Partial<Handlers>;

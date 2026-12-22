@@ -1,41 +1,54 @@
-import { Brain } from 'lucide-preact'
-import { useEffect, useState } from 'preact/hooks'
-import { type MemoryNote } from '../../../../shared/ipc'
-import { ago } from '@/state'
-import { Button } from '../ui/button'
-import { Alert } from '../ui/alert'
-import { api } from '@/api'
-import { ConfirmRemove, errText } from './shared'
-import { personaName } from '../../state'
-import { copy } from '../../../../themes/active'
+import { Brain } from 'lucide-preact';
+import { useEffect, useState } from 'preact/hooks';
+import { type MemoryNote } from '../../../../shared/ipc';
+import { ago } from '@/state';
+import { Button } from '../ui/button';
+import { Alert } from '../ui/alert';
+import { api } from '@/api';
+import { ConfirmRemove, errText } from './shared';
+import { personaName } from '../../state';
+import { copy } from '../../../../themes/active';
 
 export function ForgetAll({ onConfirm }: { onConfirm: () => void }) {
-  const [armed, setArmed] = useState(false)
+  const [armed, setArmed] = useState(false);
   useEffect(() => {
-    if (!armed) return
-    const t = setTimeout(() => setArmed(false), 3000)
-    return () => clearTimeout(t)
-  }, [armed])
+    if (!armed) {
+      return;
+    }
+
+    const t = setTimeout(() => setArmed(false), 3000);
+
+    return () => clearTimeout(t);
+  }, [armed]);
+
   return armed ? (
-    <Button size="sm" variant="danger" onClick={() => (setArmed(false), onConfirm())} onBlur={() => setArmed(false)} autofocus>{copy.settings.memory.confirmForget}</Button>
+    <Button size="sm" variant="danger" onClick={() => (setArmed(false), onConfirm())} onBlur={() => setArmed(false)} autofocus>
+      {copy.settings.memory.confirmForget}
+    </Button>
   ) : (
-    <Button size="sm" variant="ghost" onClick={() => setArmed(true)}>{copy.settings.memory.forgetAll}</Button>
-  )
+    <Button size="sm" variant="ghost" onClick={() => setArmed(true)}>
+      {copy.settings.memory.forgetAll}
+    </Button>
+  );
 }
 
 export function Memory() {
-  const [notes, setNotes] = useState<MemoryNote[] | null>(null)
-  const [err, setErr] = useState('')
+  const [notes, setNotes] = useState<MemoryNote[] | null>(null);
+  const [err, setErr] = useState('');
   const run = async (p: Promise<MemoryNote[]>) => {
     try {
-      setNotes(await p)
-      setErr('')
+      setNotes(await p);
+      setErr('');
     } catch (e) {
-      setErr(errText(e))
+      setErr(errText(e));
     }
+  };
+
+  useEffect(() => void run(api.memory.list()), []);
+  if (!notes) {
+    return <div class="py-6 text-center text-xs text-muted-foreground">{err || copy.common.loading}</div>;
   }
-  useEffect(() => void run(api.memory.list()), [])
-  if (!notes) return <div class="py-6 text-center text-xs text-muted-foreground">{err || copy.common.loading}</div>
+
   return (
     <div class="grid gap-3">
       {err && <Alert icon={false}>{err}</Alert>}
@@ -64,5 +77,5 @@ export function Memory() {
         </>
       )}
     </div>
-  )
+  );
 }

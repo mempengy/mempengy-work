@@ -1,9 +1,9 @@
-import { app, type BrowserWindow } from 'electron'
+import { app, type BrowserWindow } from 'electron';
 
 // Dev check: call the real IPC surface from the real renderer with an isolated profile.
 export function runIpcSpike(win: BrowserWindow) {
   win.webContents.once('did-finish-load', async () => {
-    await new Promise((r) => setTimeout(r, 1200))
+    await new Promise((r) => setTimeout(r, 1200));
     const out = await win.webContents.executeJavaScript(`(async () => {
       const p = window.pengy, r = {}
       r.bridge = !!p && typeof p.invoke === 'function'
@@ -22,8 +22,8 @@ export function runIpcSpike(win: BrowserWindow) {
       await p.invoke('threads:delete', t.id)
       r.afterDelete = (await p.invoke('threads:list')).length
       return r
-    })()`)
-    console.log('IPC>' + JSON.stringify(out))
-    app.exit(0)
-  })
+    })()`);
+    console.log('IPC>' + JSON.stringify(out));
+    app.exit(0);
+  });
 }

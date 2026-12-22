@@ -1,23 +1,27 @@
-import type { Deps, Handlers } from './types'
-import { copy } from '../../themes/active'
+import type { Deps, Handlers } from './types';
+import { copy } from '../../themes/active';
 
 /** The `browser` channels. */
 export const browserHandlers = ({ getBrowser }: Deps) =>
   ({
     'browser:open': (_e, threadId, tabId, url) => {
-      const m = getBrowser()
-      if (!m) throw new Error(copy.system.browserUnavailable)
-      return m.open(threadId, tabId, url)
+      const m = getBrowser();
+      if (!m) {
+        throw new Error(copy.system.browserUnavailable);
+      }
+
+      return m.open(threadId, tabId, url);
     },
     'browser:close': (_e, tabId) => getBrowser()?.close(tabId),
     'browser:bounds': (_e, tabId, rect) => getBrowser()?.setBounds(tabId, rect),
     'browser:screenshot': (_e, tabId) => getBrowser()?.service(tabId)?.screenshot() ?? Promise.resolve(''),
     'browser:still': (_e, tabId, size) => getBrowser()?.service(tabId)?.still(size) ?? Promise.resolve(''),
     'browser:navigate': async (_e, tabId, url) => {
-      const svc = getBrowser()?.service(tabId)
-      await svc?.navigate(url)
-      return svc?.wc.getURL()
+      const svc = getBrowser()?.service(tabId);
+      await svc?.navigate(url);
+
+      return svc?.wc.getURL();
     },
     'browser:control': (_e, tabId, on) => getBrowser()?.control(tabId, on),
     'browser:nav': (_e, tabId, action) => getBrowser()?.service(tabId)?.nav(action)
-  }) satisfies Partial<Handlers>
+  }) satisfies Partial<Handlers>;

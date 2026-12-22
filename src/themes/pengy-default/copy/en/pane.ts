@@ -31,7 +31,7 @@ export default {
     takeOver: 'Take over this tab',
     handBack: 'Hand back to the agent',
     address: 'Search or enter address',
-    noImages: 'This model can\'t read images',
+    noImages: "This model can't read images",
     askArea: 'Ask about an area of the page',
     stopAgent: 'Stop the agent using this tab',
     noPage: 'There is no page to capture yet.',
@@ -45,8 +45,9 @@ export default {
     nothing: 'Nothing to commit.',
     onlyBinary: 'Only binary or very large files changed.',
     changedOn: (n: number) => `${n} file${n === 1 ? '' : 's'} changed on `,
-    counts: (staged: string | number | null | undefined, unstaged: string | number | null | undefined, untracked: string | number | null | undefined) => `${staged} staged · ${unstaged} modified · ${untracked} new`,
-    notRepo: 'This chat\'s folder is not a git repository, so there is nothing to compare against.'
+    counts: (staged: string | number | null | undefined, unstaged: string | number | null | undefined, untracked: string | number | null | undefined) =>
+      `${staged} staged · ${unstaged} modified · ${untracked} new`,
+    notRepo: "This chat's folder is not a git repository, so there is nothing to compare against."
   },
   tabs: {
     files: 'Files',
@@ -70,7 +71,7 @@ export default {
     reload: 'Reload files',
     deleteFolder: 'Delete folder',
     clean: 'Working tree clean.',
-    missingFolder: 'Can\'t find this folder',
+    missingFolder: "Can't find this folder",
     changedHere: 'Changed in this chat',
     deleteNamed: (name: string) => `Delete “${name}”?`,
     deleteFolderNamed: (name: string) => `Delete folder “${name}”?`,
@@ -116,4 +117,4 @@ export default {
     many: (count: string | number | null | undefined) => `${count} workers need you`,
     oneWaiting: (name: string | number | null | undefined) => `${name} is waiting for your OK. Open it.`
   }
-}
+};

@@ -1,10 +1,10 @@
-import { DatabaseSync } from 'node:sqlite'
-import { fileURLToPath } from 'node:url'
-import { drizzle } from 'drizzle-orm/node-sqlite'
-import { migrate } from 'drizzle-orm/node-sqlite/migrator'
+import { DatabaseSync } from 'node:sqlite';
+import { fileURLToPath } from 'node:url';
+import { drizzle } from 'drizzle-orm/node-sqlite';
+import { migrate } from 'drizzle-orm/node-sqlite/migrator';
 
 /** Where `drizzle-kit generate` writes the SQL. From both src/main and out/main this is `<project>/drizzle`. */
-const MIGRATIONS_FOLDER = fileURLToPath(new URL('../../drizzle', import.meta.url))
+const MIGRATIONS_FOLDER = fileURLToPath(new URL('../../drizzle', import.meta.url));
 
 /** Columns that were added by hand-written steps before Drizzle took over: databases made by an older build may lack them. */
 const LEGACY_COLUMNS: [table: string, column: string, definition: string][] = [
@@ -13,35 +13,44 @@ const LEGACY_COLUMNS: [table: string, column: string, definition: string][] = [
   ['threads', 'workspace_id', 'TEXT'],
   ['comments', 'doc_id', 'INTEGER NOT NULL DEFAULT 0'],
   ['artifacts', 'kind', "TEXT NOT NULL DEFAULT 'doc'"]
-]
+];
 
-const hasTable = (db: DatabaseSync, name: string) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE name = ?").get(name)
-const columnsOf = (db: DatabaseSync, table: string) => (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name)
+const hasTable = (db: DatabaseSync, name: string) => !!db.prepare('SELECT 1 FROM sqlite_master WHERE name = ?').get(name);
+const columnsOf = (db: DatabaseSync, table: string) => (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
 
 /**
  * A database made before Drizzle has its tables but no migration record. The baseline migration is written with IF NOT EXISTS,
  * so adopting it only needs the columns that older builds added later; the old version table is then dropped.
  */
 function adoptLegacy(db: DatabaseSync) {
-  if (hasTable(db, '__drizzle_migrations')) return
-  for (const [table, column, definition] of LEGACY_COLUMNS) {
-    if (hasTable(db, table) && !columnsOf(db, table).includes(column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`)
+  if (hasTable(db, '__drizzle_migrations')) {
+    return;
   }
-  db.exec('DROP TABLE IF EXISTS schema_versions')
+
+  for (const [table, column, definition] of LEGACY_COLUMNS) {
+    if (hasTable(db, table) && !columnsOf(db, table).includes(column)) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+    }
+  }
+
+  db.exec('DROP TABLE IF EXISTS schema_versions');
 }
 
 /** Opens `path` and brings its tables up to date with the SQL in `drizzle/`. Run by every start; applied steps are skipped. */
 export function migrateDatabase(db: DatabaseSync) {
-  adoptLegacy(db)
-  migrate(drizzle({ client: db }), { migrationsFolder: MIGRATIONS_FOLDER })
+  adoptLegacy(db);
+  migrate(drizzle({ client: db }), { migrationsFolder: MIGRATIONS_FOLDER });
 }
 
-const instances = new WeakMap<DatabaseSync, ReturnType<typeof create>>()
-const create = (db: DatabaseSync) => drizzle({ client: db })
+const instances = new WeakMap<DatabaseSync, ReturnType<typeof create>>();
+const create = (db: DatabaseSync) => drizzle({ client: db });
 
 /** The query builder for a database, one per connection. Tables are in `./schema`. */
 export const orm = (db: DatabaseSync) => {
-  let o = instances.get(db)
-  if (!o) instances.set(db, (o = create(db)))
-  return o
-}
+  let o = instances.get(db);
+  if (!o) {
+    instances.set(db, (o = create(db)));
+  }
+
+  return o;
+};

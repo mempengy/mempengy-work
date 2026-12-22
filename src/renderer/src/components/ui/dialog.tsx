@@ -1,59 +1,96 @@
-import * as D from '@radix-ui/react-dialog'
-import { X } from 'lucide-preact'
-import type { ComponentChildren } from 'preact'
-import { useEffect } from 'preact/hooks'
-import { overlays } from '@/layout'
-import { cn } from '@/lib/utils'
-import { Button } from './button'
-import { UNMOUNT_ON_CLOSE } from './motion'
-import { copy } from '../../../../themes/active'
+import * as D from '@radix-ui/react-dialog';
+import { X } from 'lucide-preact';
+import type { ComponentChildren } from 'preact';
+import { useEffect } from 'preact/hooks';
+import { overlays } from '@/layout';
+import { cn } from '@/lib/utils';
+import { Button } from './button';
+import { UNMOUNT_ON_CLOSE } from './motion';
+import { copy } from '../../../../themes/active';
 
 /** Overlay plus centred content panel. Use inside a Radix Dialog root; Modal wraps it with a header. */
-export function DialogFrame({ class: cls, children, onPointerDownOutside, ...props }: { class?: string; children: ComponentChildren; 'aria-describedby'?: string; onInteractOutside?: (e: Event) => void; onPointerDownOutside?: (e: Event) => void }) {
+export function DialogFrame({
+  class: cls,
+  children,
+  onPointerDownOutside,
+  ...props
+}: {
+  class?: string;
+  children: ComponentChildren;
+  'aria-describedby'?: string;
+  onInteractOutside?: (e: Event) => void;
+  onPointerDownOutside?: (e: Event) => void;
+}) {
   return (
     <D.Portal forceMount>
-      <D.Overlay forceMount={UNMOUNT_ON_CLOSE} class="fixed inset-0 z-40 bg-scrim/40 backdrop-blur-[2px] data-[state=open]:animate-[fade-in_0.18s_var(--ease)] data-[state=closed]:animate-[fade-out_0.14s_ease-in]" />
+      <D.Overlay
+        forceMount={UNMOUNT_ON_CLOSE}
+        class="fixed inset-0 z-40 bg-scrim/40 backdrop-blur-[2px] data-[state=open]:animate-[fade-in_0.18s_var(--ease)] data-[state=closed]:animate-[fade-out_0.14s_ease-in]"
+      />
       <D.Content
         forceMount={UNMOUNT_ON_CLOSE}
         {...props}
         onPointerDownOutside={(e) => {
           // Under Preact, events in portaled popovers/menus don't bubble through the virtual tree to Dialog's DismissableLayer.
-          const target = e.detail?.originalEvent?.target
-          const el = target instanceof Element ? target : target instanceof Node ? target.parentElement : null
-          if (el?.closest('[data-radix-popper-content-wrapper]')) e.preventDefault()
-          onPointerDownOutside?.(e)
+          const target = e.detail?.originalEvent?.target;
+          const el = target instanceof Element ? target : target instanceof Node ? target.parentElement : null;
+          if (el?.closest('[data-radix-popper-content-wrapper]')) {
+            e.preventDefault();
+          }
+
+          onPointerDownOutside?.(e);
         }}
-        class={cn('fixed left-1/2 top-1/2 z-50 flex max-h-[86vh] w-[640px] max-w-[92vw] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-popover outline-none data-[state=open]:animate-[dialog-in_0.2s_var(--ease)] data-[state=closed]:animate-[dialog-out_0.14s_ease-in]', cls)}
+        class={cn(
+          'fixed left-1/2 top-1/2 z-50 flex max-h-[86vh] w-[640px] max-w-[92vw] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-popover outline-none data-[state=open]:animate-[dialog-in_0.2s_var(--ease)] data-[state=closed]:animate-[dialog-out_0.14s_ease-in]',
+          cls
+        )}
       >
         {children}
       </D.Content>
     </D.Portal>
-  )
+  );
 }
 
 /** Modal. While open it hides the native browser view, which would otherwise paint over it. */
-export function Modal({ open, onOpenChange, title, description, children }: { open: boolean; onOpenChange: (o: boolean) => void; title: string; description?: string; children: ComponentChildren }) {
+export function Modal({
+  open,
+  onOpenChange,
+  title,
+  description,
+  children
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  title: string;
+  description?: string;
+  children: ComponentChildren;
+}) {
   useEffect(() => {
-    if (!open) return
-    overlays.value++
-    return () => void overlays.value--
-  }, [open])
+    if (!open) {
+      return;
+    }
+
+    overlays.value++;
+
+    return () => void overlays.value--;
+  }, [open]);
+
   return (
     <D.Root open={open} onOpenChange={onOpenChange}>
       <DialogFrame>
-          <div class="flex items-start gap-3 border-b px-5 py-4">
-            <div class="flex-1">
-              <D.Title class="text-[15px] font-semibold">{title}</D.Title>
-              {description && <D.Description class="mt-0.5 text-[13px] text-muted-foreground">{description}</D.Description>}
-            </div>
-            <D.Close asChild>
-              <Button variant="ghost" size="icon" aria-label={copy.common.close}>
-                <X size={15} />
-              </Button>
-            </D.Close>
+        <div class="flex items-start gap-3 border-b px-5 py-4">
+          <div class="flex-1">
+            <D.Title class="text-[15px] font-semibold">{title}</D.Title>
+            {description && <D.Description class="mt-0.5 text-[13px] text-muted-foreground">{description}</D.Description>}
           </div>
-          <div class="scroll-y flex-1 select-text px-5 py-4">{children}</div>
-        </DialogFrame>
+          <D.Close asChild>
+            <Button variant="ghost" size="icon" aria-label={copy.common.close}>
+              <X size={15} />
+            </Button>
+          </D.Close>
+        </div>
+        <div class="scroll-y flex-1 select-text px-5 py-4">{children}</div>
+      </DialogFrame>
     </D.Root>
-  )
+  );
 }

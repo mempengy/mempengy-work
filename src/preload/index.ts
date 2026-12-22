@@ -1,11 +1,11 @@
-import { contextBridge, ipcRenderer } from 'electron'
-import type { ContribChannel } from '../shared/contrib'
-import type { Channel, EventChannel, IpcEvents, IpcInvoke } from '../shared/ipc'
+import { contextBridge, ipcRenderer } from 'electron';
+import type { ContribChannel } from '../shared/contrib';
+import type { Channel, EventChannel, IpcEvents, IpcInvoke } from '../shared/ipc';
 
-type Result<K extends Channel> = Promise<Awaited<ReturnType<IpcInvoke[K]>>>
+type Result<K extends Channel> = Promise<Awaited<ReturnType<IpcInvoke[K]>>>;
 
 // Main answers once its handlers exist; until then every request waits, so the page can load while main is still starting.
-const ready = ipcRenderer.invoke('app:ready')
+const ready = ipcRenderer.invoke('app:ready');
 
 const api = {
   platform: process.platform,
@@ -16,11 +16,13 @@ const api = {
     ready.then(() => (channel.startsWith('contrib:') ? ipcRenderer.invoke(channel, ...args) : Promise.reject(new Error(`Not a contrib channel: ${channel}`)))),
   /** Listens for what main sends unasked. Returns an unsubscribe function. */
   on: <K extends EventChannel>(channel: K, cb: (payload: IpcEvents[K]) => void): (() => void) => {
-    const h = (_: unknown, payload: IpcEvents[K]) => cb(payload)
-    ipcRenderer.on(channel, h)
-    return () => void ipcRenderer.removeListener(channel, h)
-  }
-}
+    const h = (_: unknown, payload: IpcEvents[K]) => cb(payload);
+    ipcRenderer.on(channel, h);
 
-contextBridge.exposeInMainWorld('pengy', api)
-export type PengyApi = typeof api
+    return () => void ipcRenderer.removeListener(channel, h);
+  }
+};
+
+contextBridge.exposeInMainWorld('pengy', api);
+
+export type PengyApi = typeof api;

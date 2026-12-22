@@ -1,10 +1,10 @@
-import type { OnboardingStep } from '../../visuals'
-import { PENGY_PATHS } from './Mark'
+import type { OnboardingStep } from '../../visuals';
+import { PENGY_PATHS } from './Mark';
 
-const stars = (points: [number, number][]) => <path stroke-width="1.5" d={points.map(([x, y]) => `M${x} ${y - 3}v6M${x - 3} ${y}h6`).join('')} />
+const stars = (points: [number, number][]) => <path stroke-width="1.5" d={points.map(([x, y]) => `M${x} ${y - 3}v6M${x - 3} ${y}h6`).join('')} />;
 
 function Scene({ step }: { step: OnboardingStep }) {
-  if (step === 'hello')
+  if (step === 'hello') {
     return (
       <>
         <path d="M28 162L66 104L82 118L108 72L134 114L146 106L182 162Z" fill="var(--card)" />
@@ -15,15 +15,30 @@ function Scene({ step }: { step: OnboardingStep }) {
         <path d="M192 164Q196 157 212 157H310Q326 157 330 164L320 176Q316 179 306 179H214Q204 179 201 175Z" fill="var(--card)" />
         <circle cx="462" cy="44" r="14" />
         <path d="M46 54H86M58 45Q68 34 78 45M186 34H214M356 68H386" />
-        {stars([[224, 49], [330, 33], [490, 95], [24, 99]])}
+        {stars([
+          [224, 49],
+          [330, 33],
+          [490, 95],
+          [24, 99]
+        ])}
       </>
-    )
-  if (step === 'model')
+    );
+  }
+
+  if (step === 'model') {
     return (
       <>
         <path d="M444 30A22 22 0 1 0 466 62A18 18 0 0 1 444 30Z" fill="var(--card)" />
         <path d="M20 68C60 30 96 78 140 48S204 40 222 24M34 86C70 56 104 96 150 68S196 62 214 52" />
-        {stars([[58, 28], [176, 88], [300, 30], [352, 58], [404, 100], [494, 88], [266, 20]])}
+        {stars([
+          [58, 28],
+          [176, 88],
+          [300, 30],
+          [352, 58],
+          [404, 100],
+          [494, 88],
+          [266, 20]
+        ])}
         <circle cx="380" cy="26" r="1.5" />
         <circle cx="112" cy="24" r="1.5" />
         <circle cx="478" cy="124" r="1.5" />
@@ -31,29 +46,40 @@ function Scene({ step }: { step: OnboardingStep }) {
         <path d="M372 162V142C372 120 418 120 418 142V162M388 162V150C388 141 402 141 402 150V162" fill="var(--card)" />
         <path d="M12 162H508M60 176H118M250 180H286M392 178H470" />
       </>
-    )
+    );
+  }
+
   return (
     <>
       <path d="M12 162H116L130 172L122 184M508 162H410L394 174L404 188M130 172L146 176M394 174L378 178" />
-      <path d="M164 172L190 168L200 178L174 184ZM330 170L352 166L364 176L340 182ZM206 164L220 157H304L320 164L310 178H270L262 168L252 179H214Z" fill="var(--card)" />
+      <path
+        d="M164 172L190 168L200 178L174 184ZM330 170L352 166L364 176L340 182ZM206 164L220 157H304L320 164L310 178H270L262 168L252 179H214Z"
+        fill="var(--card)"
+      />
       <path d="M72 162V92" />
       <path d="M72 94L112 104L72 116Z" fill="var(--card)" />
       <path d="M418 112C430 92 454 92 466 108L478 100L474 116L480 128L466 122C454 134 432 132 418 112Z" fill="var(--card)" />
       <circle cx="430" cy="110" r="1.5" />
       <path d="M426 146v8M444 144v12M462 146v8M150 56l8 8M178 34l4 10M356 40l-6 10M386 62l-10 6M128 100h12M372 96h10" />
-      {stars([[34, 44], [110, 40], [330, 70], [488, 48], [240, 30]])}
+      {stars([
+        [34, 44],
+        [110, 40],
+        [330, 70],
+        [488, 48],
+        [240, 30]
+      ])}
     </>
-  )
+  );
 }
 
 /** The logo's penguin in this step's pose. Drawn on the mark's 32-unit grid with a lighter stroke. */
 function Penguin({ step }: { step: OnboardingStep }) {
-  const body = <path d={PENGY_PATHS.body} stroke-width="1.3" />
-  const beak = <path d={PENGY_PATHS.beak} fill="var(--primary)" stroke="none" />
-  const eye = <circle cx="19.2" cy={step === 'model' ? 8.9 : 9.3} r="1.2" fill="currentColor" stroke="none" />
-  const raised = <path d="M13.5 15.5C10 16 6 14.5 4.2 10.8" />
-  const ground = <path d={PENGY_PATHS.ground} />
-  if (step === 'hello')
+  const body = <path d={PENGY_PATHS.body} stroke-width="1.3" />;
+  const beak = <path d={PENGY_PATHS.beak} fill="var(--primary)" stroke="none" />;
+  const eye = <circle cx="19.2" cy={step === 'model' ? 8.9 : 9.3} r="1.2" fill="currentColor" stroke="none" />;
+  const raised = <path d="M13.5 15.5C10 16 6 14.5 4.2 10.8" />;
+  const ground = <path d={PENGY_PATHS.ground} />;
+  if (step === 'hello') {
     return (
       <>
         {body}
@@ -63,8 +89,10 @@ function Penguin({ step }: { step: OnboardingStep }) {
         <path d="M2.6 8L1.2 6.6M4.8 7.2L4.6 5.2" stroke="var(--primary)" stroke-width="1" />
         {ground}
       </>
-    )
-  if (step === 'model')
+    );
+  }
+
+  if (step === 'model') {
     return (
       <>
         {body}
@@ -78,7 +106,9 @@ function Penguin({ step }: { step: OnboardingStep }) {
         </g>
         {ground}
       </>
-    )
+    );
+  }
+
   return (
     <>
       <g transform="translate(0 -2.6) rotate(-7 16 18)">
@@ -91,12 +121,20 @@ function Penguin({ step }: { step: OnboardingStep }) {
       {ground}
       <path d="M3.4 22L1.2 23M28.4 21L30.6 22M16 -.4V-2.2M8.6 2.6L7.4 1.2M25.4 2.6L26.6 1.2" stroke="var(--primary)" stroke-width="1" />
     </>
-  )
+  );
 }
 
 export function OnboardingArt({ step, name }: { step: OnboardingStep; name: string }) {
   return (
-    <svg viewBox="0 0 520 200" role="img" aria-label={`${name} the penguin`} fill="none" stroke-linecap="round" stroke-linejoin="round" class="block w-full shrink-0 border-b bg-sidebar text-foreground">
+    <svg
+      viewBox="0 0 520 200"
+      role="img"
+      aria-label={`${name} the penguin`}
+      fill="none"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      class="block w-full shrink-0 border-b bg-sidebar text-foreground"
+    >
       <g stroke="color-mix(in oklch, var(--muted-foreground) 45%, transparent)" stroke-width="2">
         <Scene step={step} />
       </g>
@@ -104,5 +142,5 @@ export function OnboardingArt({ step, name }: { step: OnboardingStep; name: stri
         <Penguin step={step} />
       </svg>
     </svg>
-  )
+  );
 }

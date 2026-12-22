@@ -1,9 +1,9 @@
-import { BUDGET_CHOICES, HATCH_LIMIT_CHOICES, PARALLEL_AGENTS_RANGE, UNLIMITED_BUDGET } from '../../../../shared/huddle/hats'
-import { settings, updateSettings } from '@/state'
-import { cn } from '@/lib/utils'
-import { tokens } from '../../components/settings/advanced'
-import { Switch } from '../../components/ui/switch'
-import { copy } from '../../../../themes/active'
+import { BUDGET_CHOICES, HATCH_LIMIT_CHOICES, PARALLEL_AGENTS_RANGE, UNLIMITED_BUDGET } from '../../../../shared/huddle/hats';
+import { settings, updateSettings } from '@/state';
+import { cn } from '@/lib/utils';
+import { tokens } from '../../components/settings/advanced';
+import { Switch } from '../../components/ui/switch';
+import { copy } from '../../../../themes/active';
 
 /** How many tokens a huddle may use, counting every member, before it pauses and asks. */
 /** The huddle's limits: what it may spend, and how many agents work at once. */
@@ -14,12 +14,13 @@ export function HuddleLimits() {
       <ParallelAgents />
       <HatchExperts />
     </div>
-  )
+  );
 }
 
 function HuddleBudget() {
-  const budget = settings.value!.huddleBudget
-  const choices = [...new Set([...BUDGET_CHOICES, ...(budget === UNLIMITED_BUDGET ? [] : [budget])])].sort((a, b) => a - b)
+  const budget = settings.value!.huddleBudget;
+  const choices = [...new Set([...BUDGET_CHOICES, ...(budget === UNLIMITED_BUDGET ? [] : [budget])])].sort((a, b) => a - b);
+
   return (
     <div class="rounded-xl border bg-card p-4">
       <div class="flex items-start gap-4">
@@ -33,7 +34,10 @@ function HuddleBudget() {
               key={n}
               role="radio"
               aria-checked={budget === n}
-              class={cn('h-7 min-w-11 rounded-md px-2.5 text-xs tabular-nums transition-all', budget === n ? 'bg-card font-medium text-foreground shadow-card dark:bg-accent dark:shadow-none' : 'text-muted-foreground hover:text-foreground')}
+              class={cn(
+                'h-7 min-w-11 rounded-md px-2.5 text-xs tabular-nums transition-all',
+                budget === n ? 'bg-card font-medium text-foreground shadow-card dark:bg-accent dark:shadow-none' : 'text-muted-foreground hover:text-foreground'
+              )}
               onClick={() => void updateSettings({ huddleBudget: n })}
             >
               {tokens(n)}
@@ -42,19 +46,27 @@ function HuddleBudget() {
           <button
             role="radio"
             aria-checked={budget === UNLIMITED_BUDGET}
-            class={cn('h-7 rounded-md px-2.5 text-xs transition-all', budget === UNLIMITED_BUDGET ? 'bg-card font-medium text-foreground shadow-card dark:bg-accent dark:shadow-none' : 'text-muted-foreground hover:text-foreground')}
+            class={cn(
+              'h-7 rounded-md px-2.5 text-xs transition-all',
+              budget === UNLIMITED_BUDGET
+                ? 'bg-card font-medium text-foreground shadow-card dark:bg-accent dark:shadow-none'
+                : 'text-muted-foreground hover:text-foreground'
+            )}
             onClick={() => void updateSettings({ huddleBudget: UNLIMITED_BUDGET })}
-          >{copy.huddle.budget.unlimited}</button>
+          >
+            {copy.huddle.budget.unlimited}
+          </button>
         </div>
       </div>
     </div>
-  )
+  );
 }
 
 /** The most agents that run at the same time; the rest wait their turn. */
 function ParallelAgents() {
-  const n = settings.value!.maxParallelAgents
-  const choices = Array.from({ length: PARALLEL_AGENTS_RANGE.max - PARALLEL_AGENTS_RANGE.min + 1 }, (_, i) => PARALLEL_AGENTS_RANGE.min + i)
+  const n = settings.value!.maxParallelAgents;
+  const choices = Array.from({ length: PARALLEL_AGENTS_RANGE.max - PARALLEL_AGENTS_RANGE.min + 1 }, (_, i) => PARALLEL_AGENTS_RANGE.min + i);
+
   return (
     <div class="rounded-xl border bg-card p-4">
       <div class="flex items-start gap-4">
@@ -68,7 +80,10 @@ function ParallelAgents() {
               key={c}
               role="radio"
               aria-checked={n === c}
-              class={cn('h-7 min-w-7 rounded-md px-2 text-xs tabular-nums transition-all', n === c ? 'bg-card font-medium text-foreground shadow-card dark:bg-accent dark:shadow-none' : 'text-muted-foreground hover:text-foreground')}
+              class={cn(
+                'h-7 min-w-7 rounded-md px-2 text-xs tabular-nums transition-all',
+                n === c ? 'bg-card font-medium text-foreground shadow-card dark:bg-accent dark:shadow-none' : 'text-muted-foreground hover:text-foreground'
+              )}
               onClick={() => void updateSettings({ maxParallelAgents: c })}
             >
               {c}
@@ -77,14 +92,15 @@ function ParallelAgents() {
         </div>
       </div>
     </div>
-  )
+  );
 }
 
 /** Whether the facilitator may define experts of its own for a chat, and how many. */
 function HatchExperts() {
-  const s = settings.value!
-  const limit = s.huddleHatchLimit
-  const choices = [...new Set([...HATCH_LIMIT_CHOICES, limit])].sort((a, b) => a - b)
+  const s = settings.value!;
+  const limit = s.huddleHatchLimit;
+  const choices = [...new Set([...HATCH_LIMIT_CHOICES, limit])].sort((a, b) => a - b);
+
   return (
     <div class="rounded-xl border bg-card p-4">
       <div class="flex items-start gap-4">
@@ -103,7 +119,12 @@ function HatchExperts() {
                 key={c}
                 role="radio"
                 aria-checked={limit === c}
-                class={cn('h-7 min-w-7 rounded-md px-2 text-xs tabular-nums transition-all', limit === c ? 'bg-card font-medium text-foreground shadow-card dark:bg-accent dark:shadow-none' : 'text-muted-foreground hover:text-foreground')}
+                class={cn(
+                  'h-7 min-w-7 rounded-md px-2 text-xs tabular-nums transition-all',
+                  limit === c
+                    ? 'bg-card font-medium text-foreground shadow-card dark:bg-accent dark:shadow-none'
+                    : 'text-muted-foreground hover:text-foreground'
+                )}
                 onClick={() => void updateSettings({ huddleHatchLimit: c })}
               >
                 {c}
@@ -113,5 +134,5 @@ function HatchExperts() {
         </div>
       )}
     </div>
-  )
+  );
 }

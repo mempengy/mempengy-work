@@ -1,11 +1,11 @@
-import { BrowserWindow, dialog } from 'electron'
-import { writeFileSync } from 'node:fs'
-import { exportFileName, threadToMarkdown } from '../../shared/export'
-import { PERMISSION_MODES, type PermissionMode } from '../../shared/events'
-import type { Deps, Handlers } from './types'
-import { copy } from '../../themes/active'
+import { BrowserWindow, dialog } from 'electron';
+import { writeFileSync } from 'node:fs';
+import { exportFileName, threadToMarkdown } from '../../shared/export';
+import { PERMISSION_MODES, type PermissionMode } from '../../shared/events';
+import type { Deps, Handlers } from './types';
+import { copy } from '../../themes/active';
 
-const PERMISSIONS: string[] = PERMISSION_MODES.map((m) => m.id)
+const PERMISSIONS: string[] = PERMISSION_MODES.map((m) => m.id);
 
 /** The `threads` channels. */
 export const threadsHandlers = ({ settings, threads, attachments, projects, threadService }: Deps) =>
@@ -14,24 +14,45 @@ export const threadsHandlers = ({ settings, threads, attachments, projects, thre
     'threads:search': (_e, query) => threads.search(query),
     // A chat in a project is always in the project's mode, whatever the caller says.
     'threads:create': (_e, title, projectId, workspaceId, mode, deferCodeProject, permission) => {
-      const project = projectId ? projects.getProject(projectId) : undefined
-      const m = project?.mode ?? (mode === 'code' ? 'code' : 'work')
+      const project = projectId ? projects.getProject(projectId) : undefined;
+      const m = project?.mode ?? (mode === 'code' ? 'code' : 'work');
       // A new-chat draft may opt in to a brief projectless state while its folder-backed project is created.
-      if (m === 'code' && !project?.folderPath && !deferCodeProject) throw new Error(copy.system.chats.needProject)
-      return threads.create(null, settings.activeModel, title, projectId ?? null, null, workspaceId ?? null, m, PERMISSIONS.includes(permission as PermissionMode) ? (permission as PermissionMode) : settings.permissionMode)
+      if (m === 'code' && !project?.folderPath && !deferCodeProject) {
+        throw new Error(copy.system.chats.needProject);
+      }
+
+      return threads.create(
+        null,
+        settings.activeModel,
+        title,
+        projectId ?? null,
+        null,
+        workspaceId ?? null,
+        m,
+        PERMISSIONS.includes(permission as PermissionMode) ? (permission as PermissionMode) : settings.permissionMode
+      );
     },
     'threads:setPlan': (_e, id, on) => threads.setPlan(id, !!on),
     'threads:setHuddleMode': (_e, id, on) => threads.setHuddleMode(id, !!on),
     'threads:setPermission': (_e, id, permission) => {
-      if (!PERMISSIONS.includes(permission)) throw new Error(copy.system.chats.unknownMode)
-      threads.setPermission(id, permission)
+      if (!PERMISSIONS.includes(permission)) {
+        throw new Error(copy.system.chats.unknownMode);
+      }
+
+      threads.setPermission(id, permission);
     },
     'threads:move': (_e, id, projectId) => {
-      const to = projectId ? projects.getProject(projectId) : undefined
-      const from = threads.get(id)?.mode
-      if (to && to.mode !== from) throw new Error(copy.system.chats.wrongProject(to.mode, from))
-      if (from === 'code' && !to) throw new Error(copy.system.chats.needProject)
-      return threads.move(id, projectId)
+      const to = projectId ? projects.getProject(projectId) : undefined;
+      const from = threads.get(id)?.mode;
+      if (to && to.mode !== from) {
+        throw new Error(copy.system.chats.wrongProject(to.mode, from));
+      }
+
+      if (from === 'code' && !to) {
+        throw new Error(copy.system.chats.needProject);
+      }
+
+      return threads.move(id, projectId);
     },
     'threads:moveWorkspace': (_e, id, workspaceId) => threads.moveWorkspace(id, workspaceId),
     'workspaces:list': () => projects.tree(),
@@ -39,31 +60,47 @@ export const threadsHandlers = ({ settings, threads, attachments, projects, thre
     'workspaces:rename': (_e, id, name) => (projects.renameWorkspace(id, name), projects.tree()),
     'workspaces:delete': (_e, id) => (projects.deleteWorkspace(id), projects.tree()),
     'projects:missingFolders': (_e, id) => projects.missingFolders(id),
-    'projects:create': (_e, workspaceId, name, instructions, folderPath, mode, extraFolders) => (projects.createProject(workspaceId, name, instructions, folderPath, mode === 'code' ? 'code' : 'work', extraFolders), projects.tree()),
+    'projects:create': (_e, workspaceId, name, instructions, folderPath, mode, extraFolders) => (
+      projects.createProject(workspaceId, name, instructions, folderPath, mode === 'code' ? 'code' : 'work', extraFolders),
+      projects.tree()
+    ),
     'projects:update': (_e, id, patch) => (projects.updateProject(id, patch), projects.tree()),
     'projects:delete': (_e, id) => (projects.deleteProject(id), projects.tree()),
     'projects:pickFolder': async (e) => {
-      const win = BrowserWindow.fromWebContents(e.sender)
-      const opts = { title: copy.system.chats.addFolder, properties: ['openDirectory', 'createDirectory'] as ('openDirectory' | 'createDirectory')[] }
-      const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
-      return r.canceled || !r.filePaths[0] ? null : r.filePaths[0]
+      const win = BrowserWindow.fromWebContents(e.sender);
+      const opts = { title: copy.system.chats.addFolder, properties: ['openDirectory', 'createDirectory'] as ('openDirectory' | 'createDirectory')[] };
+      const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+
+      return r.canceled || !r.filePaths[0] ? null : r.filePaths[0];
     },
     'projects:activate': (_e, id) => {
-      const p = id ? projects.getProject(id) : undefined
-      return settings.setWorkspace(p?.folderPath ?? null)
+      const p = id ? projects.getProject(id) : undefined;
+
+      return settings.setWorkspace(p?.folderPath ?? null);
     },
     'threads:rename': (_e, id, title) => threads.rename(id, title),
     'threads:delete': (_e, id) => threadService.delete(id),
     'threads:load': (_e, id) => threads.load(id),
     'threads:export': async (e, id, options) => {
-      const row = threads.get(id)
-      if (!row) throw new Error(copy.system.chats.notFound)
-      const win = BrowserWindow.fromWebContents(e.sender)
-      const opts = { title: copy.system.chats.exportTitle, defaultPath: exportFileName(row.title), filters: [{ name: copy.system.chats.markdown, extensions: ['md'] }] }
-      const r = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
-      if (r.canceled || !r.filePath) return null
-      writeFileSync(r.filePath, threadToMarkdown(row.title, threads.load(id), { reasoning: !!options?.reasoning, toolCalls: !!options?.toolCalls }), 'utf8')
-      return r.filePath
+      const row = threads.get(id);
+      if (!row) {
+        throw new Error(copy.system.chats.notFound);
+      }
+
+      const win = BrowserWindow.fromWebContents(e.sender);
+      const opts = {
+        title: copy.system.chats.exportTitle,
+        defaultPath: exportFileName(row.title),
+        filters: [{ name: copy.system.chats.markdown, extensions: ['md'] }]
+      };
+      const r = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts);
+      if (r.canceled || !r.filePath) {
+        return null;
+      }
+
+      writeFileSync(r.filePath, threadToMarkdown(row.title, threads.load(id), { reasoning: !!options?.reasoning, toolCalls: !!options?.toolCalls }), 'utf8');
+
+      return r.filePath;
     },
     'threads:rewindPreview': (_e, id, userIndex) => threadService.rewindPreview(id, userIndex),
     'threads:rewind': (_e, id, userIndex, restoreFiles) => threadService.rewind(id, userIndex, restoreFiles),
@@ -73,4 +110,4 @@ export const threadsHandlers = ({ settings, threads, attachments, projects, thre
     'attachments:add': (_e, name, mime, bytes) => attachments.add(name, mime, bytes),
     'attachments:data': (_e, id) => attachments.dataUrl(id) ?? null,
     'attachments:remove': (_e, id) => attachments.remove(id)
-  }) satisfies Partial<Handlers>
+  }) satisfies Partial<Handlers>;

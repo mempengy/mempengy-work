@@ -1,4 +1,4 @@
-import { CompositeBackend } from 'deepagents'
+import { CompositeBackend } from 'deepagents';
 
 /**
  * The project folder plus the app's own routes (spilled history, skills). The routes stay readable by their paths, but a listing of the
@@ -6,9 +6,13 @@ import { CompositeBackend } from 'deepagents'
  */
 export class ProjectBackend extends CompositeBackend {
   async ls(path: string) {
-    const out = await super.ls(path)
-    if (!out.files) return out
-    const routes = new Set(this.routePrefixes)
-    return { ...out, files: out.files.filter((f) => !routes.has(f.path.endsWith('/') ? f.path : `${f.path}/`)) }
+    const out = await super.ls(path);
+    if (!out.files) {
+      return out;
+    }
+
+    const routes = new Set(this.routePrefixes);
+
+    return { ...out, files: out.files.filter((f) => !routes.has(f.path.endsWith('/') ? f.path : `${f.path}/`)) };
   }
 }

@@ -1,4 +1,4 @@
-import type { Theme } from '../types'
+import type { Theme } from '../types';
 
 export const theme: Theme = {
   id: 'pengy-default',
@@ -9,4 +9,4 @@ export const theme: Theme = {
     cursor: { accent: '#d97757', label: '#111', onLabel: '#fff', shadow: 'rgba(0,0,0,0.4)', labelShadow: 'rgba(0,0,0,0.25)' },
     signInText: '#222'
   }
-}
+};

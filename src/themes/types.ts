@@ -1,29 +1,29 @@
 /** What a theme supplies beyond its stylesheet (tokens.css). Fields are added as the code that reads them moves over. */
 export interface Theme {
   /** The folder's name. */
-  id: string
+  id: string;
   /** Names shown to the user and given to the model. electron-builder.yml repeats appName as productName. */
   brand: {
     /** The full name: window title, menu bar, installer. */
-    appName: string
+    appName: string;
     /** The name in running text. */
-    shortName: string
+    shortName: string;
     /** What the app is called in code mode. */
-    codeName: string
+    codeName: string;
     /** The default name of the assistant; a user's own choice in settings wins. */
-    persona: string
-  }
+    persona: string;
+  };
   /** Colours that code needs as values, where a CSS variable cannot reach: drawn on a canvas, built into another page, or joined with an alpha. */
   colors: {
     /** What huddle members wear, as six-digit hex. The first is the persona's own. */
-    members: string[]
-    status: { done: string; waiting: string; blocked: string }
+    members: string[];
+    status: { done: string; waiting: string; blocked: string };
     /** The pointer that shows where the agent is working, in the browser and on the desktop. */
-    cursor: { accent: string; label: string; onLabel: string; shadow: string; labelShadow: string }
+    cursor: { accent: string; label: string; onLabel: string; shadow: string; labelShadow: string };
     /** Text on the plain pages a browser shows after signing in. */
-    signInText: string
-  }
+    signInText: string;
+  };
 }
 
 /** Every string a person reads, keyed by place and purpose. The `en` catalog of the default theme defines the shape. */
-export type Copy = typeof import('./pengy-default/copy/en').copy
+export type Copy = typeof import('./pengy-default/copy/en').copy;

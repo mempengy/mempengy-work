@@ -1,9 +1,9 @@
-import type { BaseLanguageModel } from '@langchain/core/language_models/base'
-import { initChatModel } from 'langchain/chat_models/universal'
-import type { Modality, ModelEntry, ProviderMeta, ProviderUsage, UsageWindow } from '../../../shared/ipc'
-import { clampPercent, createHeaderCapturingFetch, dedupeModels, defaultSupportsModality, fetchJson, parseContextWindow, parseResetTime } from './helpers'
-import type { ModelProvider, ProviderModelEntry, ProviderRequestContext } from './types'
-import { copy } from '../../../themes/active'
+import type { BaseLanguageModel } from '@langchain/core/language_models/base';
+import { initChatModel } from 'langchain/chat_models/universal';
+import type { Modality, ModelEntry, ProviderMeta, ProviderUsage, UsageWindow } from '../../../shared/ipc';
+import { clampPercent, createHeaderCapturingFetch, dedupeModels, defaultSupportsModality, fetchJson, parseContextWindow, parseResetTime } from './helpers';
+import type { ModelProvider, ProviderModelEntry, ProviderRequestContext } from './types';
+import { copy } from '../../../themes/active';
 
 function parseAnthropicRateHeaders(headers: Headers, now = Date.now()): UsageWindow[] {
   const specs: { id: string; label: string; unit: 'tokens' | 'requests'; prefix: string }[] = [
@@ -11,17 +11,23 @@ function parseAnthropicRateHeaders(headers: Headers, now = Date.now()): UsageWin
     { id: 'input-tokens', label: copy.system.usage.inputPerMinute, unit: 'tokens', prefix: 'anthropic-ratelimit-input-tokens' },
     { id: 'output-tokens', label: copy.system.usage.outputPerMinute, unit: 'tokens', prefix: 'anthropic-ratelimit-output-tokens' },
     { id: 'requests', label: copy.system.usage.requestsPerMinute, unit: 'requests', prefix: 'anthropic-ratelimit-requests' }
-  ]
-  const windows: UsageWindow[] = []
+  ];
+  const windows: UsageWindow[] = [];
   for (const s of specs) {
-    const limitRaw = headers.get(`${s.prefix}-limit`)
-    const remRaw = headers.get(`${s.prefix}-remaining`)
-    if (limitRaw == null || remRaw == null) continue
-    const limit = Number(limitRaw)
-    const remaining = Number(remRaw)
-    if (!Number.isFinite(limit) || limit <= 0 || !Number.isFinite(remaining)) continue
-    const used = Math.max(0, limit - remaining)
-    const resetsAt = parseResetTime(headers.get(`${s.prefix}-reset`), now)
+    const limitRaw = headers.get(`${s.prefix}-limit`);
+    const remRaw = headers.get(`${s.prefix}-remaining`);
+    if (limitRaw == null || remRaw == null) {
+      continue;
+    }
+
+    const limit = Number(limitRaw);
+    const remaining = Number(remRaw);
+    if (!Number.isFinite(limit) || limit <= 0 || !Number.isFinite(remaining)) {
+      continue;
+    }
+
+    const used = Math.max(0, limit - remaining);
+    const resetsAt = parseResetTime(headers.get(`${s.prefix}-reset`), now);
     windows.push({
       id: s.id,
       label: s.label,
@@ -32,16 +38,17 @@ function parseAnthropicRateHeaders(headers: Headers, now = Date.now()): UsageWin
       limit,
       remaining: Math.max(0, remaining),
       ...(resetsAt !== undefined ? { resetsAt } : {})
-    })
+    });
   }
-  return windows
+
+  return windows;
 }
 
 /**
  * LangChain caps output by a table of model names and falls back to 4,096 tokens for one it does not know, which cuts off large
  * file writes. Haiku 5.x is not in it, so it gets what the table gives the other 5.x models.
  */
-const outputCap = (modelId: string): number | undefined => (modelId.startsWith('claude-haiku-5') ? 16_384 : undefined)
+const outputCap = (modelId: string): number | undefined => (modelId.startsWith('claude-haiku-5') ? 16_384 : undefined);
 
 export class AnthropicProvider implements ModelProvider {
   readonly meta: ProviderMeta = {
@@ -51,62 +58,77 @@ export class AnthropicProvider implements ModelProvider {
     auth: [{ kind: 'apiKey', hint: 'sk-ant-…' }],
     supportsToolResultImages: true,
     supportsUsageLimits: true
-  }
+  };
 
-  private lastUsage: ProviderUsage | null = null
+  private lastUsage: ProviderUsage | null = null;
 
   private captureHeaders(headers: Headers, onUsage?: (u: ProviderUsage) => void) {
-    const windows = parseAnthropicRateHeaders(headers)
-    if (!windows.length) return
-    this.lastUsage = { providerId: this.meta.id, windows, source: 'headers', updatedAt: Date.now() }
-    onUsage?.(this.lastUsage)
+    const windows = parseAnthropicRateHeaders(headers);
+    if (!windows.length) {
+      return;
+    }
+
+    this.lastUsage = { providerId: this.meta.id, windows, source: 'headers', updatedAt: Date.now() };
+    onUsage?.(this.lastUsage);
   }
 
   async listModels(ctx: ProviderRequestContext): Promise<ProviderModelEntry[]> {
-    const base = ctx.fetch ?? fetch
-    const tracked = createHeaderCapturingFetch(base, (h) => this.captureHeaders(h, ctx.onUsage))
-    const json = await fetchJson('https://api.anthropic.com/v1/models?limit=100', { 'x-api-key': ctx.apiKey!, 'anthropic-version': '2023-06-01' }, tracked)
-    const { data } = json as { data?: (NonNullable<Parameters<typeof parseContextWindow>[0]> & { id?: unknown })[] }
+    const base = ctx.fetch ?? fetch;
+    const tracked = createHeaderCapturingFetch(base, (h) => this.captureHeaders(h, ctx.onUsage));
+    const json = await fetchJson('https://api.anthropic.com/v1/models?limit=100', { 'x-api-key': ctx.apiKey!, 'anthropic-version': '2023-06-01' }, tracked);
+    const { data } = json as { data?: (NonNullable<Parameters<typeof parseContextWindow>[0]> & { id?: unknown })[] };
     const entries: ProviderModelEntry[] = (data ?? []).map((m) => {
-      const contextWindow = parseContextWindow(m)
+      const contextWindow = parseContextWindow(m);
+
       return {
         id: String(m.id ?? ''),
         modalities: { input: ['text', 'image', 'pdf'], output: ['text'] },
         vision: true,
         ...(contextWindow !== undefined ? { contextWindow } : {})
-      }
-    })
-    return dedupeModels(entries)
+      };
+    });
+
+    return dedupeModels(entries);
   }
 
   async createChatModel(modelId: string, _variant: string, ctx: ProviderRequestContext): Promise<BaseLanguageModel> {
-    if (!ctx.apiKey) throw new Error(copy.system.providers.noKey(this.meta.id))
-    const tracked = createHeaderCapturingFetch(ctx.fetch ?? fetch, (h) => this.captureHeaders(h, ctx.onUsage))
-    const maxTokens = outputCap(modelId)
+    if (!ctx.apiKey) {
+      throw new Error(copy.system.providers.noKey(this.meta.id));
+    }
+
+    const tracked = createHeaderCapturingFetch(ctx.fetch ?? fetch, (h) => this.captureHeaders(h, ctx.onUsage));
+    const maxTokens = outputCap(modelId);
+
     return (await initChatModel(modelId, {
       modelProvider: 'anthropic',
       callbacks: ctx.callbacks,
       ...(maxTokens ? { maxTokens } : {}),
       apiKey: ctx.apiKey,
       clientOptions: { fetch: tracked }
-    })) as unknown as BaseLanguageModel
+    })) as unknown as BaseLanguageModel;
   }
 
   supportsModality(model: ModelEntry | undefined, modelId: string, modality: Modality): boolean {
-    if (modality === 'image') return model?.vision ?? true
-    return defaultSupportsModality(model, modelId, modality, this.meta.id)
+    if (modality === 'image') {
+      return model?.vision ?? true;
+    }
+
+    return defaultSupportsModality(model, modelId, modality, this.meta.id);
   }
 
   getContextWindow(model: ModelEntry | undefined): number {
-    if (model?.contextWindow && model.contextWindow > 0) return model.contextWindow
-    return 200_000
+    if (model?.contextWindow && model.contextWindow > 0) {
+      return model.contextWindow;
+    }
+
+    return 200_000;
   }
 
   async getUsageLimits(): Promise<ProviderUsage | null> {
-    return this.lastUsage ?? { providerId: this.meta.id, windows: [], source: 'headers', updatedAt: Date.now() }
+    return this.lastUsage ?? { providerId: this.meta.id, windows: [], source: 'headers', updatedAt: Date.now() };
   }
 
   clearCache() {
-    this.lastUsage = null
+    this.lastUsage = null;
   }
 }

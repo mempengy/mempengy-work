@@ -1,4 +1,4 @@
-import { createMiddleware, HumanMessage, ToolMessage } from 'langchain'
+import { createMiddleware, HumanMessage, ToolMessage } from 'langchain';
 
 /**
  * Pictures that tools return (rendered slides), made fit for the model being called. It changes only the copy of the history that is
@@ -6,56 +6,92 @@ import { createMiddleware, HumanMessage, ToolMessage } from 'langchain'
  * after the results.
  */
 
-type Part = { type?: string; text?: string }
-type Message = { content?: unknown; name?: string; status?: string; tool_call_id?: string; id?: string; _getType?: () => string }
+type Part = { type?: string; text?: string };
+type Message = { content?: unknown; name?: string; status?: string; tool_call_id?: string; id?: string; _getType?: () => string };
 
-const isImage = (p: unknown) => ['image_url', 'image'].includes((p as Part)?.type ?? '')
-const hasImage = (m: Message) => m._getType?.() === 'tool' && Array.isArray(m.content) && m.content.some(isImage)
+const isImage = (p: unknown) => ['image_url', 'image'].includes((p as Part)?.type ?? '');
+const hasImage = (m: Message) => m._getType?.() === 'tool' && Array.isArray(m.content) && m.content.some(isImage);
 
-export interface ImageSupport { vision: boolean; inToolResults: boolean }
+export interface ImageSupport {
+  vision: boolean;
+  inToolResults: boolean;
+}
 
 /** The messages as the model can take them. Returns the same array when nothing needs to change. */
 export function fitToolImages<M extends Message>(messages: M[], support: ImageSupport): M[] {
-  if ((support.vision && support.inToolResults) || !messages.some(hasImage)) return messages
-  const out: M[] = []
-  let waiting: unknown[] = []
+  if ((support.vision && support.inToolResults) || !messages.some(hasImage)) {
+    return messages;
+  }
+
+  const out: M[] = [];
+  let waiting: unknown[] = [];
   // Every result of one turn of calls has to follow it directly, so the pictures go after the last of them.
   const flush = () => {
-    if (!waiting.length) return
-    out.push(new HumanMessage({ content: [{ type: 'text', text: 'Pictures returned by the tool calls above (not a message from the user):' }, ...waiting] as never }) as unknown as M)
-    waiting = []
-  }
-  for (const m of messages) {
-    if (m._getType?.() !== 'tool') flush()
-    if (!hasImage(m)) {
-      out.push(m)
-      continue
+    if (!waiting.length) {
+      return;
     }
-    const parts = m.content as unknown[]
-    const text = parts.filter((p) => !isImage(p)).map((p) => (p as Part).text ?? '').join('\n')
-    const note = support.vision ? '[The picture follows these results.]' : '[A picture was here; this model cannot see pictures.]'
-    out.push(new ToolMessage({ content: `${text}\n${note}`, tool_call_id: m.tool_call_id ?? '', name: m.name, status: m.status === 'error' ? 'error' : 'success', ...(m.id ? { id: m.id } : {}) }) as unknown as M)
-    if (support.vision) waiting.push(...parts.filter(isImage))
+
+    out.push(
+      new HumanMessage({
+        content: [{ type: 'text', text: 'Pictures returned by the tool calls above (not a message from the user):' }, ...waiting] as never
+      }) as unknown as M
+    );
+    waiting = [];
+  };
+
+  for (const m of messages) {
+    if (m._getType?.() !== 'tool') {
+      flush();
+    }
+
+    if (!hasImage(m)) {
+      out.push(m);
+      continue;
+    }
+
+    const parts = m.content as unknown[];
+    const text = parts
+      .filter((p) => !isImage(p))
+      .map((p) => (p as Part).text ?? '')
+      .join('\n');
+    const note = support.vision ? '[The picture follows these results.]' : '[A picture was here; this model cannot see pictures.]';
+    out.push(
+      new ToolMessage({
+        content: `${text}\n${note}`,
+        tool_call_id: m.tool_call_id ?? '',
+        name: m.name,
+        status: m.status === 'error' ? 'error' : 'success',
+        ...(m.id ? { id: m.id } : {})
+      }) as unknown as M
+    );
+    if (support.vision) {
+      waiting.push(...parts.filter(isImage));
+    }
   }
-  flush()
-  return out
+
+  flush();
+
+  return out;
 }
 
 /** How a model that turns out not to take pictures words its refusal. */
-const REFUSED = /image|vision|multi-?modal|content.*(must be|should be) a? ?string/i
+const REFUSED = /image|vision|multi-?modal|content.*(must be|should be) a? ?string/i;
 
 export function toolImages(support: ImageSupport) {
   return createMiddleware({
     name: 'ToolImages',
     wrapModelCall: async (request, handler) => {
-      const messages = fitToolImages(request.messages, support)
+      const messages = fitToolImages(request.messages, support);
       try {
-        return await handler(messages === request.messages ? request : { ...request, messages })
+        return await handler(messages === request.messages ? request : { ...request, messages });
       } catch (e) {
         // Vision was guessed from the model's name: if it was wrong, carry on without the pictures.
-        if (!support.vision || !request.messages.some(hasImage) || !REFUSED.test(e instanceof Error ? e.message : String(e))) throw e
-        return handler({ ...request, messages: fitToolImages(request.messages, { vision: false, inToolResults: false }) })
+        if (!support.vision || !request.messages.some(hasImage) || !REFUSED.test(e instanceof Error ? e.message : String(e))) {
+          throw e;
+        }
+
+        return handler({ ...request, messages: fitToolImages(request.messages, { vision: false, inToolResults: false }) });
       }
     }
-  })
+  });
 }

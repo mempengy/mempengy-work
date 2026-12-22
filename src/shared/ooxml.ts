@@ -1,4 +1,4 @@
-import JSZip from 'jszip'
+import JSZip from 'jszip';
 
 /**
  * PptxGenJS lists slide masters in [Content_Types].xml that it never writes (one per extra slide). PowerPoint ignores
@@ -6,15 +6,23 @@ import JSZip from 'jszip'
  * not in the file, and leaves everything else alone.
  */
 export async function dropDanglingParts(bytes: Uint8Array | ArrayBuffer): Promise<{ zip: JSZip; changed: boolean }> {
-  const zip = await JSZip.loadAsync(bytes)
-  const f = zip.file('[Content_Types].xml')
-  if (!f) return { zip, changed: false }
-  const xml = await f.async('string')
+  const zip = await JSZip.loadAsync(bytes);
+  const f = zip.file('[Content_Types].xml');
+  if (!f) {
+    return { zip, changed: false };
+  }
+
+  const xml = await f.async('string');
   const fixed = xml.replace(/<Override\b[^>]*\/>/g, (tag) => {
-    const part = /PartName="\/?([^"]+)"/.exec(tag)?.[1]
-    return part && !zip.file(part) ? '' : tag
-  })
-  if (fixed === xml) return { zip, changed: false }
-  zip.file('[Content_Types].xml', fixed)
-  return { zip, changed: true }
+    const part = /PartName="\/?([^"]+)"/.exec(tag)?.[1];
+
+    return part && !zip.file(part) ? '' : tag;
+  });
+  if (fixed === xml) {
+    return { zip, changed: false };
+  }
+
+  zip.file('[Content_Types].xml', fixed);
+
+  return { zip, changed: true };
 }

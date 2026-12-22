@@ -1,27 +1,27 @@
-import type { DatabaseSync } from 'node:sqlite'
-import { randomUUID } from 'node:crypto'
-import { and, asc, eq, isNull, ne, sql } from 'drizzle-orm'
-import type { Actor } from '../../shared/actor'
-import { DEFAULT_BUDGET_TOKENS, type Hat } from '../../shared/huddle/hats'
-import { orm } from '../migrations'
-import { huddleInbox, huddleMembers, huddleMessages, huddles, threads } from '../schema'
+import type { DatabaseSync } from 'node:sqlite';
+import { randomUUID } from 'node:crypto';
+import { and, asc, eq, isNull, ne, sql } from 'drizzle-orm';
+import type { Actor } from '../../shared/actor';
+import { DEFAULT_BUDGET_TOKENS, type Hat } from '../../shared/huddle/hats';
+import { orm } from '../migrations';
+import { huddleInbox, huddleMembers, huddleMessages, huddles, threads } from '../schema';
 
-export type HuddleRow = typeof huddles.$inferSelect
-export type MemberRow = typeof huddleMembers.$inferSelect
-export type MessageRow = typeof huddleMessages.$inferSelect
-export type HuddleStatus = HuddleRow['status']
-export type MemberStatus = MemberRow['status']
+export type HuddleRow = typeof huddles.$inferSelect;
+export type MemberRow = typeof huddleMembers.$inferSelect;
+export type MessageRow = typeof huddleMessages.$inferSelect;
+export type HuddleStatus = HuddleRow['status'];
+export type MemberStatus = MemberRow['status'];
 
 export interface NewMessage {
-  huddleId: string
-  from: Actor
-  to: string | null
-  rootId: number | null
-  artifactId: number | null
-  quote: string
-  body: string
-  depth: number
-  commentId?: number | null
+  huddleId: string;
+  from: Actor;
+  to: string | null;
+  rootId: number | null;
+  artifactId: number | null;
+  quote: string;
+  body: string;
+  depth: number;
+  commentId?: number | null;
 }
 
 /**
@@ -29,48 +29,53 @@ export interface NewMessage {
  * calls these to record it.
  */
 export class HuddleStore {
-  private orm
+  private orm;
   constructor(db: DatabaseSync) {
-    this.orm = orm(db)
+    this.orm = orm(db);
   }
 
   /** A new huddle in a chat, running, with the given budget (the default if none). The chat must already exist. */
   create(threadId: string, goal: string, budget: number = DEFAULT_BUDGET_TOKENS): HuddleRow {
-    const id = randomUUID()
+    const id = randomUUID();
+
     return this.orm
       .insert(huddles)
       .values({ id, threadId, status: 'running', goal, budgetTokens: budget, startedAt: Date.now(), summary: '' })
       .returning()
-      .get()
+      .get();
   }
 
   /** The expert the user is talking to in this chat (a hat id), or null. */
   focus(threadId: string): string | null {
-    return this.orm.select({ f: threads.focusHatId }).from(threads).where(eq(threads.id, threadId)).get()?.f ?? null
+    return this.orm.select({ f: threads.focusHatId }).from(threads).where(eq(threads.id, threadId)).get()?.f ?? null;
   }
 
   setFocus(threadId: string, hatId: string | null) {
-    this.orm.update(threads).set({ focusHatId: hatId }).where(eq(threads.id, threadId)).run()
+    this.orm.update(threads).set({ focusHatId: hatId }).where(eq(threads.id, threadId)).run();
   }
 
   /** The chat's huddle that has not ended, if any. */
   active(threadId: string): HuddleRow | undefined {
-    return this.orm.select().from(huddles).where(and(eq(huddles.threadId, threadId), ne(huddles.status, 'ended'))).get()
+    return this.orm
+      .select()
+      .from(huddles)
+      .where(and(eq(huddles.threadId, threadId), ne(huddles.status, 'ended')))
+      .get();
   }
 
   /** Every huddle that has not ended, in any chat. */
   unfinished(): HuddleRow[] {
-    return this.orm.select().from(huddles).where(ne(huddles.status, 'ended')).all()
+    return this.orm.select().from(huddles).where(ne(huddles.status, 'ended')).all();
   }
 
   /** Every huddle a chat has had, oldest first. */
   ofThread(threadId: string): HuddleRow[] {
-    return this.orm.select().from(huddles).where(eq(huddles.threadId, threadId)).orderBy(asc(huddles.startedAt)).all()
+    return this.orm.select().from(huddles).where(eq(huddles.threadId, threadId)).orderBy(asc(huddles.startedAt)).all();
   }
 
   /** Every member of a huddle, removed ones too. */
   everyMember(huddleId: string): MemberRow[] {
-    return this.orm.select().from(huddleMembers).where(eq(huddleMembers.huddleId, huddleId)).orderBy(asc(huddleMembers.createdAt)).all()
+    return this.orm.select().from(huddleMembers).where(eq(huddleMembers.huddleId, huddleId)).orderBy(asc(huddleMembers.createdAt)).all();
   }
 
   /**
@@ -78,20 +83,42 @@ export class HuddleStore {
    * chats are copied by the caller; `memberMap` says which copy stands for which. A huddle that was still going is copied paused, since
    * no run goes with it.
    */
-  copyTo(huddleId: string, toThreadId: string, maps: { memberMap: Map<string, string>; hatMap: Map<string, string>; docMap: Map<number, number>; commentMap: Map<number, number> }): HuddleRow {
-    const src = this.get(huddleId)!
-    const id = randomUUID()
-    const actor = (a: string | null) => (a === null ? null : a.startsWith('member:') ? `member:${maps.memberMap.get(a.slice(7)) ?? a.slice(7)}` : (maps.memberMap.get(a) ?? a))
+  copyTo(
+    huddleId: string,
+    toThreadId: string,
+    maps: { memberMap: Map<string, string>; hatMap: Map<string, string>; docMap: Map<number, number>; commentMap: Map<number, number> }
+  ): HuddleRow {
+    const src = this.get(huddleId)!;
+    const id = randomUUID();
+    const actor = (a: string | null) =>
+      a === null ? null : a.startsWith('member:') ? `member:${maps.memberMap.get(a.slice(7)) ?? a.slice(7)}` : (maps.memberMap.get(a) ?? a);
+
     return this.orm.transaction((tx) => {
-      const { threadId: _t, id: _i, ...rest } = src
-      const row = tx.insert(huddles).values({ ...rest, id, threadId: toThreadId, status: src.status === 'ended' ? 'ended' : 'paused' }).returning().get()
+      const { threadId: _t, id: _i, ...rest } = src;
+      const row = tx
+        .insert(huddles)
+        .values({ ...rest, id, threadId: toThreadId, status: src.status === 'ended' ? 'ended' : 'paused' })
+        .returning()
+        .get();
       for (const m of this.everyMember(huddleId)) {
-        const threadId = maps.memberMap.get(m.threadId)
-        if (!threadId) continue
-        tx.insert(huddleMembers).values({ ...m, threadId, huddleId: id, hatId: maps.hatMap.get(m.hatId) ?? m.hatId, status: m.status === 'running' || m.status === 'queued' ? 'idle' : m.status }).run()
+        const threadId = maps.memberMap.get(m.threadId);
+        if (!threadId) {
+          continue;
+        }
+
+        tx.insert(huddleMembers)
+          .values({
+            ...m,
+            threadId,
+            huddleId: id,
+            hatId: maps.hatMap.get(m.hatId) ?? m.hatId,
+            status: m.status === 'running' || m.status === 'queued' ? 'idle' : m.status
+          })
+          .run();
       }
-      const msgs = tx.select().from(huddleMessages).where(eq(huddleMessages.huddleId, huddleId)).orderBy(asc(huddleMessages.id)).all()
-      const msgMap = new Map<number, number>()
+
+      const msgs = tx.select().from(huddleMessages).where(eq(huddleMessages.huddleId, huddleId)).orderBy(asc(huddleMessages.id)).all();
+      const msgMap = new Map<number, number>();
       for (const { id: oldId, ...m } of msgs) {
         const copy = tx
           .insert(huddleMessages)
@@ -105,37 +132,45 @@ export class HuddleStore {
             commentId: m.commentId === null ? null : (maps.commentMap.get(m.commentId) ?? null)
           })
           .returning({ id: huddleMessages.id })
-          .get()
-        msgMap.set(oldId, copy.id)
+          .get();
+        msgMap.set(oldId, copy.id);
       }
+
       for (const [oldId, newId] of msgMap) {
         for (const q of tx.select().from(huddleInbox).where(eq(huddleInbox.messageId, oldId)).all()) {
-          tx.insert(huddleInbox).values({ recipient: maps.memberMap.get(q.recipient) ?? q.recipient, messageId: newId, delivered: q.delivered }).run()
+          tx.insert(huddleInbox)
+            .values({ recipient: maps.memberMap.get(q.recipient) ?? q.recipient, messageId: newId, delivered: q.delivered })
+            .run();
         }
       }
-      return row
-    })
+
+      return row;
+    });
   }
 
   get(huddleId: string): HuddleRow | undefined {
-    return this.orm.select().from(huddles).where(eq(huddles.id, huddleId)).get()
+    return this.orm.select().from(huddles).where(eq(huddles.id, huddleId)).get();
   }
 
   setStatus(huddleId: string, status: HuddleStatus) {
-    this.orm.update(huddles).set({ status }).where(eq(huddles.id, huddleId)).run()
+    this.orm.update(huddles).set({ status }).where(eq(huddles.id, huddleId)).run();
   }
 
   addBudget(huddleId: string, tokens: number) {
-    this.orm.update(huddles).set({ budgetTokens: sql`${huddles.budgetTokens} + ${tokens}` }).where(eq(huddles.id, huddleId)).run()
+    this.orm
+      .update(huddles)
+      .set({ budgetTokens: sql`${huddles.budgetTokens} + ${tokens}` })
+      .where(eq(huddles.id, huddleId))
+      .run();
   }
 
   end(huddleId: string, summary: string) {
-    this.orm.update(huddles).set({ status: 'ended', endedAt: Date.now(), summary }).where(eq(huddles.id, huddleId)).run()
+    this.orm.update(huddles).set({ status: 'ended', endedAt: Date.now(), summary }).where(eq(huddles.id, huddleId)).run();
   }
 
   /** The summary the main chat wrote after the huddle closed. */
   setSummary(huddleId: string, summary: string) {
-    this.orm.update(huddles).set({ summary }).where(eq(huddles.id, huddleId)).run()
+    this.orm.update(huddles).set({ summary }).where(eq(huddles.id, huddleId)).run();
   }
 
   /** A member joins a huddle with its hat. Its thread must already exist. */
@@ -144,16 +179,16 @@ export class HuddleStore {
       .insert(huddleMembers)
       .values({ threadId: memberThreadId, huddleId, hatId: hat.id, name: hat.name, status: 'idle', note: '', onCall, createdAt: Date.now() })
       .returning()
-      .get()
+      .get();
   }
 
   /** An on-call member has been called: it takes part like any other from now on. */
   setOnCall(memberThreadId: string, onCall: boolean) {
-    this.orm.update(huddleMembers).set({ onCall }).where(eq(huddleMembers.threadId, memberThreadId)).run()
+    this.orm.update(huddleMembers).set({ onCall }).where(eq(huddleMembers.threadId, memberThreadId)).run();
   }
 
   member(memberThreadId: string): MemberRow | undefined {
-    return this.orm.select().from(huddleMembers).where(eq(huddleMembers.threadId, memberThreadId)).get()
+    return this.orm.select().from(huddleMembers).where(eq(huddleMembers.threadId, memberThreadId)).get();
   }
 
   /** Members still in the huddle: removed ones are left out. */
@@ -163,12 +198,12 @@ export class HuddleStore {
       .from(huddleMembers)
       .where(and(eq(huddleMembers.huddleId, huddleId), ne(huddleMembers.status, 'removed')))
       .orderBy(asc(huddleMembers.createdAt))
-      .all()
+      .all();
   }
 
   /** The member with this name, ignoring case. Removed members are left out. */
   memberByName(huddleId: string, name: string): MemberRow | undefined {
-    return this.members(huddleId).find((m) => m.name.toLowerCase() === name.trim().toLowerCase())
+    return this.members(huddleId).find((m) => m.name.toLowerCase() === name.trim().toLowerCase());
   }
 
   setMemberStatus(memberThreadId: string, status: MemberStatus, note?: string) {
@@ -176,12 +211,16 @@ export class HuddleStore {
       .update(huddleMembers)
       .set({ status, ...(note === undefined ? {} : { note }) })
       .where(eq(huddleMembers.threadId, memberThreadId))
-      .run()
+      .run();
   }
 
   /** A member that was in an ended huddle joins this one again, keeping its thread and its context. */
   moveMember(memberThreadId: string, huddleId: string, onCall = false) {
-    this.orm.update(huddleMembers).set({ huddleId, status: 'idle', note: '', onCall, createdAt: Date.now() }).where(eq(huddleMembers.threadId, memberThreadId)).run()
+    this.orm
+      .update(huddleMembers)
+      .set({ huddleId, status: 'idle', note: '', onCall, createdAt: Date.now() })
+      .where(eq(huddleMembers.threadId, memberThreadId))
+      .run();
   }
 
   /** A member of an ended huddle in this chat with this hat, newest first: used to rejoin it with what it knew. */
@@ -194,22 +233,24 @@ export class HuddleStore {
       .where(eq(huddles.threadId, threadId))
       .orderBy(asc(huddleMembers.createdAt))
       .all()
-      .map((r) => r.m)
+      .map((r) => r.m);
   }
 
   pastMember(threadId: string, hatId: string): MemberRow | undefined {
-    return this.orm
-      .select({ m: huddleMembers })
-      .from(huddleMembers)
-      .innerJoin(huddles, eq(huddles.id, huddleMembers.huddleId))
-      .where(and(eq(huddles.threadId, threadId), eq(huddles.status, 'ended'), eq(huddleMembers.hatId, hatId)))
-      // Members made in the same millisecond keep their insertion order, so the rowid decides which is newest.
-      .orderBy(sql`huddle_members.rowid DESC`)
-      .get()?.m
+    return (
+      this.orm
+        .select({ m: huddleMembers })
+        .from(huddleMembers)
+        .innerJoin(huddles, eq(huddles.id, huddleMembers.huddleId))
+        .where(and(eq(huddles.threadId, threadId), eq(huddles.status, 'ended'), eq(huddleMembers.hatId, hatId)))
+        // Members made in the same millisecond keep their insertion order, so the rowid decides which is newest.
+        .orderBy(sql`huddle_members.rowid DESC`)
+        .get()?.m
+    );
   }
 
   message(id: number): MessageRow | undefined {
-    return this.orm.select().from(huddleMessages).where(eq(huddleMessages.id, id)).get()
+    return this.orm.select().from(huddleMessages).where(eq(huddleMessages.id, id)).get();
   }
 
   /** A member-to-member thread in order: its first message, then the replies. */
@@ -219,20 +260,29 @@ export class HuddleStore {
       .from(huddleMessages)
       .where(sql`${huddleMessages.id} = ${rootId} OR ${huddleMessages.rootId} = ${rootId}`)
       .orderBy(asc(huddleMessages.id))
-      .all()
+      .all();
   }
 
   post(msg: NewMessage): MessageRow {
-    return this.orm.insert(huddleMessages).values({ ...msg, createdAt: Date.now() }).returning().get()
+    return this.orm
+      .insert(huddleMessages)
+      .values({ ...msg, createdAt: Date.now() })
+      .returning()
+      .get();
   }
 
   /** The floor's messages so far, oldest first: posts and questions to the facilitator, not thread replies. */
   floor(huddleId: string): MessageRow[] {
-    return this.orm.select().from(huddleMessages).where(and(eq(huddleMessages.huddleId, huddleId), isNull(huddleMessages.rootId))).orderBy(asc(huddleMessages.id)).all()
+    return this.orm
+      .select()
+      .from(huddleMessages)
+      .where(and(eq(huddleMessages.huddleId, huddleId), isNull(huddleMessages.rootId)))
+      .orderBy(asc(huddleMessages.id))
+      .all();
   }
 
   queue(recipient: string, messageId: number) {
-    this.orm.insert(huddleInbox).values({ recipient, messageId, delivered: false }).run()
+    this.orm.insert(huddleInbox).values({ recipient, messageId, delivered: false }).run();
   }
 
   /** The messages waiting for a recipient, oldest first, marked delivered in the same step. */
@@ -245,14 +295,24 @@ export class HuddleStore {
         .where(and(eq(huddleInbox.recipient, recipient), eq(huddleInbox.delivered, false)))
         .orderBy(asc(huddleInbox.id))
         .all()
-        .map((r) => r.m)
-      if (rows.length) tx.update(huddleInbox).set({ delivered: true }).where(and(eq(huddleInbox.recipient, recipient), eq(huddleInbox.delivered, false))).run()
-      return rows
-    })
+        .map((r) => r.m);
+      if (rows.length) {
+        tx.update(huddleInbox)
+          .set({ delivered: true })
+          .where(and(eq(huddleInbox.recipient, recipient), eq(huddleInbox.delivered, false)))
+          .run();
+      }
+
+      return rows;
+    });
   }
 
   hasInbox(recipient: string): boolean {
-    return !!this.orm.select({ id: huddleInbox.id }).from(huddleInbox).where(and(eq(huddleInbox.recipient, recipient), eq(huddleInbox.delivered, false))).get()
+    return !!this.orm
+      .select({ id: huddleInbox.id })
+      .from(huddleInbox)
+      .where(and(eq(huddleInbox.recipient, recipient), eq(huddleInbox.delivered, false)))
+      .get();
   }
 
   /** How many messages a thread has: its first message and the replies to it. */
@@ -264,6 +324,6 @@ export class HuddleStore {
         .from(huddleMessages)
         .where(sql`${huddleMessages.id} = ${rootId} OR ${huddleMessages.rootId} = ${rootId}`)
         .get()?.n ?? 0
-    )
+    );
   }
 }

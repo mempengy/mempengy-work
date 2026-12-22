@@ -1,16 +1,16 @@
 /** The blocks a document can hold beyond the editor's own: charts, diagrams and links to other artifacts. */
-import { BlockNoteSchema, defaultBlockSpecs, defaultInlineContentSpecs } from '@blocknote/core'
-import { createReactBlockSpec } from '@blocknote/react'
-import { signal } from '@preact/signals'
-import { CHIP } from '../../../../shared/doc-chips'
-import { copy } from '../../../../themes/active'
-import { A2UILinkCard } from '../A2UILinkCard'
-import { ArtifactLinkContent } from '../doc-artifact-links'
-import { FlowLinkCard } from '../FlowLinkCard'
-import { HtmlLinkCard } from '../HtmlLinkCard'
-import { MermaidDiagram } from '../MermaidDiagram'
+import { BlockNoteSchema, defaultBlockSpecs, defaultInlineContentSpecs } from '@blocknote/core';
+import { createReactBlockSpec } from '@blocknote/react';
+import { signal } from '@preact/signals';
+import { CHIP } from '../../../../shared/doc-chips';
+import { copy } from '../../../../themes/active';
+import { A2UILinkCard } from '../A2UILinkCard';
+import { ArtifactLinkContent } from '../doc-artifact-links';
+import { FlowLinkCard } from '../FlowLinkCard';
+import { HtmlLinkCard } from '../HtmlLinkCard';
+import { MermaidDiagram } from '../MermaidDiagram';
 
-export const editorDark = signal(false)
+export const editorDark = signal(false);
 
 // Custom block: a bar chart the agent can insert (data is a JSON string prop).
 const PriceChart = createReactBlockSpec(
@@ -21,13 +21,12 @@ const PriceChart = createReactBlockSpec(
   },
   {
     render: (props) => {
-      const rows: [string, number][] = JSON.parse(props.block.props.data)
-      const max = Math.max(...rows.map((r) => r[1]), 1)
+      const rows: [string, number][] = JSON.parse(props.block.props.data);
+      const max = Math.max(...rows.map((r) => r[1]), 1);
+
       return (
         <div class="my-1 w-full rounded-lg border bg-card p-4" contentEditable={false}>
-          <div class="mb-3 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-            {props.block.props.title}
-          </div>
+          <div class="mb-3 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{props.block.props.title}</div>
           <div class="space-y-2.5">
             {rows.map(([name, v], i) => (
               <div key={name} class="flex items-center gap-3">
@@ -43,10 +42,10 @@ const PriceChart = createReactBlockSpec(
             ))}
           </div>
         </div>
-      )
+      );
     }
   }
-)
+);
 
 // Custom block: fenced ```mermaid code block rendered inline, round-tripped back to ```mermaid on save.
 const MermaidBlock = createReactBlockSpec(
@@ -58,7 +57,7 @@ const MermaidBlock = createReactBlockSpec(
   {
     render: (props) => <MermaidDiagram code={props.block.props.code} dark={editorDark.value} />
   }
-)
+);
 
 // Custom block: clickable link card to a separate interactive flow artifact (`[[flow:<id>|<title>]]`).
 const FlowLinkBlock = createReactBlockSpec(
@@ -70,7 +69,7 @@ const FlowLinkBlock = createReactBlockSpec(
   {
     render: (props) => <FlowLinkCard flowId={Number(props.block.props.flowId)} title={props.block.props.title} />
   }
-)
+);
 
 // Custom block: clickable link card to a separate A2UI artifact (`[[a2ui:<id>|<title>]]`).
 const A2UILinkBlock = createReactBlockSpec(
@@ -82,7 +81,7 @@ const A2UILinkBlock = createReactBlockSpec(
   {
     render: (props) => <A2UILinkCard a2uiId={Number(props.block.props.a2uiId)} title={props.block.props.title} />
   }
-)
+);
 
 // Custom block: clickable link card to a separate HTML mockup artifact (`[[html:<id>|<title>]]`).
 const HtmlLinkBlock = createReactBlockSpec(
@@ -94,9 +93,16 @@ const HtmlLinkBlock = createReactBlockSpec(
   {
     render: (props) => <HtmlLinkCard htmlId={Number(props.block.props.htmlId)} title={props.block.props.title} />
   }
-)
+);
 
 export const schema = BlockNoteSchema.create({
-  blockSpecs: { ...defaultBlockSpecs, priceChart: PriceChart(), mermaid: MermaidBlock(), flowLink: FlowLinkBlock(), a2uiLink: A2UILinkBlock(), htmlLink: HtmlLinkBlock() },
+  blockSpecs: {
+    ...defaultBlockSpecs,
+    priceChart: PriceChart(),
+    mermaid: MermaidBlock(),
+    flowLink: FlowLinkBlock(),
+    a2uiLink: A2UILinkBlock(),
+    htmlLink: HtmlLinkBlock()
+  },
   inlineContentSpecs: { ...defaultInlineContentSpecs, [CHIP]: ArtifactLinkContent }
-})
+});

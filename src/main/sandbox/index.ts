@@ -1,17 +1,17 @@
-import { homedir } from 'node:os'
-import { join } from 'node:path'
-import { LocalUnsandboxedProvider } from './local'
-import { proxyEnv, RegistryProxy } from './registry-proxy'
-import { SeatbeltProvider } from './seatbelt'
-import type { ExecRequest, ExecResult, SandboxEngineId, SandboxHandle, SandboxPolicy, SandboxProvider, SandboxSettings } from './types'
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { LocalUnsandboxedProvider } from './local';
+import { proxyEnv, RegistryProxy } from './registry-proxy';
+import { SeatbeltProvider } from './seatbelt';
+import type { ExecRequest, ExecResult, SandboxEngineId, SandboxHandle, SandboxPolicy, SandboxProvider, SandboxSettings } from './types';
 
-export * from './types'
-export { buildSeatbeltProfile, SeatbeltProvider } from './seatbelt'
-export { LocalUnsandboxedProvider, detectBlockedHint } from './local'
+export * from './types';
+export { buildSeatbeltProfile, SeatbeltProvider } from './seatbelt';
+export { LocalUnsandboxedProvider, detectBlockedHint } from './local';
 
 /** Sensitive user directories hidden from sandboxed commands by default. */
 export function defaultDenyReadPaths(extra: string[] = []): string[] {
-  const home = homedir()
+  const home = homedir();
   const base = home
     ? [
         join(home, '.ssh'),
@@ -34,23 +34,24 @@ export function defaultDenyReadPaths(extra: string[] = []): string[] {
         join(home, 'Library', 'Keychains'),
         join(home, 'Library', 'Cookies')
       ]
-    : []
-  return [...base, ...extra]
+    : [];
+
+  return [...base, ...extra];
 }
 
 export interface SandboxCallOptions {
   /** Override settings for this call (e.g. one-shot approved escalation). */
-  network?: boolean
-  unsandboxed?: boolean
+  network?: boolean;
+  unsandboxed?: boolean;
   /** Added project folders the command may also write to. */
-  folders?: string[]
+  folders?: string[];
 }
 
 /** What the app adds to every command for one workspace. */
 export interface ToolSetup {
-  env: Record<string, string>
+  env: Record<string, string>;
   /** Only for sandboxed commands: caches kept in folders of the app's own, which the sandbox lets them write. */
-  sandboxed?: { env: Record<string, string>; writePaths: string[] }
+  sandboxed?: { env: Record<string, string>; writePaths: string[] };
 }
 
 /**
@@ -58,67 +59,79 @@ export interface ToolSetup {
  * Future providers (Linux bwrap, Windows AppContainer, Docker, Apple container, cloud) register here.
  */
 export class SandboxManager {
-  private providers: SandboxProvider[]
-  private unsandboxed = new LocalUnsandboxedProvider()
-  private denyReadPaths: string[]
-  private toolSetup?: (workspace: string) => ToolSetup
-  private proxy: RegistryProxy | null = null
-  private proxyPort = 0
+  private providers: SandboxProvider[];
+  private unsandboxed = new LocalUnsandboxedProvider();
+  private denyReadPaths: string[];
+  private toolSetup?: (workspace: string) => ToolSetup;
+  private proxy: RegistryProxy | null = null;
+  private proxyPort = 0;
   /** Resolves when the registry proxy is listening. */
-  readonly proxyReady: Promise<number>
+  readonly proxyReady: Promise<number>;
 
-  constructor(opts: { denyReadPaths?: string[]; providers?: SandboxProvider[]; registryProxy?: RegistryProxy; toolSetup?: (workspace: string) => ToolSetup } = {}) {
-    this.toolSetup = opts.toolSetup
-    this.proxy = opts.registryProxy ?? new RegistryProxy()
-    this.proxyReady = this.proxy.ready.then((p) => (this.proxyPort = p))
-    this.denyReadPaths = defaultDenyReadPaths(opts.denyReadPaths)
-    this.providers = opts.providers ?? [new SeatbeltProvider()]
+  constructor(
+    opts: { denyReadPaths?: string[]; providers?: SandboxProvider[]; registryProxy?: RegistryProxy; toolSetup?: (workspace: string) => ToolSetup } = {}
+  ) {
+    this.toolSetup = opts.toolSetup;
+    this.proxy = opts.registryProxy ?? new RegistryProxy();
+    this.proxyReady = this.proxy.ready.then((p) => (this.proxyPort = p));
+    this.denyReadPaths = defaultDenyReadPaths(opts.denyReadPaths);
+    this.providers = opts.providers ?? [new SeatbeltProvider()];
   }
 
   /** Whether a real isolation provider is available for the requested engine on this platform. */
   isAvailable(engine: SandboxEngineId = 'auto'): boolean {
-    return this.findSandboxProvider(engine) !== null
+    return this.findSandboxProvider(engine) !== null;
   }
 
   availableLabel(engine: SandboxEngineId = 'auto'): string | null {
-    return this.findSandboxProvider(engine)?.label ?? null
+    return this.findSandboxProvider(engine)?.label ?? null;
   }
 
   private findSandboxProvider(engine: SandboxEngineId = 'auto'): SandboxProvider | null {
-    if (engine === 'off') return null
-    if (engine !== 'auto') {
-      const exact = this.providers.find((p) => p.id === engine && p.isAvailable())
-      return exact ?? null
+    if (engine === 'off') {
+      return null;
     }
-    return this.providers.find((p) => p.platforms.includes(process.platform) && p.isAvailable()) ?? null
+
+    if (engine !== 'auto') {
+      const exact = this.providers.find((p) => p.id === engine && p.isAvailable());
+
+      return exact ?? null;
+    }
+
+    return this.providers.find((p) => p.platforms.includes(process.platform) && p.isAvailable()) ?? null;
   }
 
   /** Select the provider and effective policy. Fails closed when sandboxing is required but unavailable. */
   resolve(workspace: string, settings: SandboxSettings, call: SandboxCallOptions = {}): { provider: SandboxProvider; policy: SandboxPolicy } {
-    const network = !!(settings.network || call.network)
+    const network = !!(settings.network || call.network);
     const policy: SandboxPolicy = {
       workspace,
       ...(call.folders?.length ? { folders: call.folders } : {}),
       network,
       ...(!network && settings.registries && this.proxyPort ? { registryPort: this.proxyPort } : {}),
       denyReadPaths: this.denyReadPaths
-    }
+    };
     if (!settings.enabled || call.unsandboxed) {
-      return { provider: this.unsandboxed, policy }
+      return { provider: this.unsandboxed, policy };
     }
-    const engine = settings.engine ?? 'auto'
-    const provider = this.findSandboxProvider(engine)
+
+    const engine = settings.engine ?? 'auto';
+    const provider = this.findSandboxProvider(engine);
     if (!provider) {
-      throw new Error(`Command sandbox is enabled, but no sandbox engine (${engine}) is available on ${process.platform}. Disable the sandbox in Settings or request unsandboxed execution to run this command.`)
+      throw new Error(
+        `Command sandbox is enabled, but no sandbox engine (${engine}) is available on ${process.platform}. Disable the sandbox in Settings or request unsandboxed execution to run this command.`
+      );
     }
-    return { provider, policy }
+
+    return { provider, policy };
   }
 
   async execute(req: ExecRequest, workspace: string, settings: SandboxSettings, call: SandboxCallOptions = {}): Promise<ExecResult> {
     try {
-      const { provider, policy } = this.resolve(workspace, settings, call)
-      const run = this.prepare(req, policy, provider)
-      return await provider.execute(withProxy(run.req, run.policy), run.policy)
+      const { provider, policy } = this.resolve(workspace, settings, call);
+      const run = this.prepare(req, policy, provider);
+
+      return await provider.execute(withProxy(run.req, run.policy), run.policy);
     } catch (e: any) {
       return {
         output: `Error: ${e?.message ?? String(e)}`,
@@ -126,35 +139,42 @@ export class SandboxManager {
         truncated: false,
         sandboxed: false,
         blockedHint: 'sandbox'
-      }
+      };
     }
   }
 
   spawn(req: ExecRequest, workspace: string, settings: SandboxSettings, call: SandboxCallOptions = {}): SandboxHandle {
-    const { provider, policy } = this.resolve(workspace, settings, call)
-    const run = this.prepare(req, policy, provider)
-    return provider.spawn(withProxy(run.req, run.policy), run.policy)
+    const { provider, policy } = this.resolve(workspace, settings, call);
+    const run = this.prepare(req, policy, provider);
+
+    return provider.spawn(withProxy(run.req, run.policy), run.policy);
   }
 
   private prepare(req: ExecRequest, policy: SandboxPolicy, provider: SandboxProvider): { req: ExecRequest; policy: SandboxPolicy } {
-    const setup = this.toolSetup?.(policy.workspace)
-    if (!setup) return { req, policy }
-    const confined = provider === this.unsandboxed ? undefined : setup.sandboxed
+    const setup = this.toolSetup?.(policy.workspace);
+    if (!setup) {
+      return { req, policy };
+    }
+
+    const confined = provider === this.unsandboxed ? undefined : setup.sandboxed;
+
     return {
       req: { ...req, env: { ...req.env, ...setup.env, ...confined?.env } },
       policy: confined ? { ...policy, extraWritePaths: [...(policy.extraWritePaths ?? []), ...confined.writePaths] } : policy
-    }
+    };
   }
 
   async dispose() {
-    this.proxy?.close()
-    for (const p of this.providers) await p.dispose?.()
+    this.proxy?.close();
+    for (const p of this.providers) {
+      await p.dispose?.();
+    }
   }
 }
 
 /** A command that may reach the registry proxy gets the environment that points its tools at it. */
 function withProxy(req: ExecRequest, policy: SandboxPolicy): ExecRequest {
-  return policy.registryPort ? { ...req, env: { ...proxyEnv(policy.registryPort), ...req.env } } : req
+  return policy.registryPort ? { ...req, env: { ...proxyEnv(policy.registryPort), ...req.env } } : req;
 }
 
 /** Scrubbed environment passed to agent shell commands (never leaks API keys or secrets). */
@@ -163,5 +183,5 @@ export function scrubbedEnv(): Record<string, string> {
     PATH: process.env.PATH ?? '/usr/bin:/bin',
     HOME: process.env.HOME ?? '',
     LANG: 'en_US.UTF-8'
-  }
+  };
 }

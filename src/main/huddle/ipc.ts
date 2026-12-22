@@ -1,13 +1,25 @@
-import { PRESET_HATS } from '../../shared/huddle/hats'
-import type { Handlers } from '../ipc/types'
-import type { ChatHatStore, HatStore, TeamStore } from './hat-store'
-import type { HuddleService } from './service'
-import type { HuddleStore } from './store'
+import { PRESET_HATS } from '../../shared/huddle/hats';
+import type { Handlers } from '../ipc/types';
+import type { ChatHatStore, HatStore, TeamStore } from './hat-store';
+import type { HuddleService } from './service';
+import type { HuddleStore } from './store';
 
-export type HuddleHandlers = Pick<Handlers, Extract<keyof Handlers, `huddle:${string}` | `hats:${string}` | `teams:${string}`>>
+export type HuddleHandlers = Pick<Handlers, Extract<keyof Handlers, `huddle:${string}` | `hats:${string}` | `teams:${string}`>>;
 
 /** The huddle channels. Calls from the window are the user's own choice, so none of them asks for approval. */
-export function huddleHandlers({ service, huddles, hats, chatHats, teams }: { service: HuddleService; huddles: HuddleStore; hats: HatStore; chatHats: ChatHatStore; teams: TeamStore }): HuddleHandlers {
+export function huddleHandlers({
+  service,
+  huddles,
+  hats,
+  chatHats,
+  teams
+}: {
+  service: HuddleService;
+  huddles: HuddleStore;
+  hats: HatStore;
+  chatHats: ChatHatStore;
+  teams: TeamStore;
+}): HuddleHandlers {
   return {
     'hats:list': (_e, threadId) => [...PRESET_HATS, ...hats.list(), ...(threadId ? chatHats.list(threadId) : [])],
     'hats:promote': (_e, threadId, hatId) => chatHats.promote(threadId, hatId),
@@ -19,16 +31,19 @@ export function huddleHandlers({ service, huddles, hats, chatHats, teams }: { se
     'huddle:get': (_e, threadId) => service.info(threadId),
     'huddle:names': (_e, threadId) => service.memberNames(threadId),
     'huddle:start': (_e, threadId, goal, hatIds) => {
-      service.start(threadId, goal, hatIds)
-      return service.info(threadId)!
+      service.start(threadId, goal, hatIds);
+
+      return service.info(threadId)!;
     },
     'huddle:add': (_e, threadId, hatId) => {
-      service.addMember(threadId, hatId)
-      return service.info(threadId)!
+      service.addMember(threadId, hatId);
+
+      return service.info(threadId)!;
     },
     'huddle:remove': (_e, threadId, name) => {
-      service.remove(threadId, name)
-      return service.info(threadId)
+      service.remove(threadId, name);
+
+      return service.info(threadId);
     },
     'huddle:tell': (_e, threadId, name, text) => service.tell(threadId, name, text),
     'huddle:say': (_e, threadId, names, text) => service.say(threadId, names, text),
@@ -38,24 +53,34 @@ export function huddleHandlers({ service, huddles, hats, chatHats, teams }: { se
     'huddle:clearFocus': (_e, threadId) => service.clearFocus(threadId),
     'huddle:replying': (_e, threadId) => service.replyingNames(threadId),
     'huddle:end': (_e, threadId) => {
-      const h = huddles.active(threadId)
-      if (h) service.end(h.id, 'user')
+      const h = huddles.active(threadId);
+      if (h) {
+        service.end(h.id, 'user');
+      }
     },
     'huddle:stop': (_e, threadId) => {
-      const h = huddles.active(threadId)
-      if (h) service.stopAll(h.id)
+      const h = huddles.active(threadId);
+      if (h) {
+        service.stopAll(h.id);
+      }
     },
     'huddle:resume': (_e, threadId) => {
-      const h = huddles.active(threadId)
-      if (h) service.resume(h.id)
+      const h = huddles.active(threadId);
+      if (h) {
+        service.resume(h.id);
+      }
     },
     'huddle:forceStop': (_e, threadId) => {
-      const h = huddles.active(threadId)
-      if (h) service.forceStop(h.id)
+      const h = huddles.active(threadId);
+      if (h) {
+        service.forceStop(h.id);
+      }
     },
     'huddle:keepGoing': (_e, threadId) => {
-      const h = huddles.active(threadId)
-      if (h) service.keepGoing(h.id)
+      const h = huddles.active(threadId);
+      if (h) {
+        service.keepGoing(h.id);
+      }
     }
-  }
+  };
 }

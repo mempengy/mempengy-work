@@ -1,34 +1,34 @@
-import { test } from 'node:test'
-import assert from 'node:assert/strict'
-import { DatabaseSync } from 'node:sqlite'
-import { migrateDatabase } from '../../src/main/migrations'
-import { ArtifactStore } from '../../src/main/artifacts'
-import { CommentStore } from '../../src/main/comments'
-import { artifactTools } from '../../src/main/agent/tools/artifact-tools'
-import { blankDoc } from '../../src/shared/blank-doc'
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { migrateDatabase } from '../../src/main/migrations';
+import { ArtifactStore } from '../../src/main/artifacts';
+import { CommentStore } from '../../src/main/comments';
+import { artifactTools } from '../../src/main/agent/tools/artifact-tools';
+import { blankDoc } from '../../src/shared/blank-doc';
 
 test('a create with a title in use changes nothing unless replace is passed', async () => {
-  const db = new DatabaseSync(':memory:')
-  migrateDatabase(db)
-  db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run()
-  const store = new ArtifactStore(db)
-  const create = artifactTools(store, new CommentStore(db)).find((t) => t.name === 'artifact_create')!
-  const call = async (args: { title: string; markdown: string; replace?: boolean }) => String(await create.invoke(args, { configurable: { thread_id: 't1' } }))
-  store.create('t1', 'Untitled document', '')
-  assert.match(await call({ title: 'Untitled document', markdown: 'filled' }), /^Replaced/)
-  assert.match(await call({ title: 'untitled document', markdown: 'again' }), /already exists, so nothing was changed/)
-  assert.equal(store.get('t1', 1)!.markdown, 'filled')
-  assert.match(await call({ title: 'Untitled document', markdown: 'again', replace: true }), /^Replaced/)
-})
+  const db = new DatabaseSync(':memory:');
+  migrateDatabase(db);
+  db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();
+  const store = new ArtifactStore(db);
+  const create = artifactTools(store, new CommentStore(db)).find((t) => t.name === 'artifact_create')!;
+  const call = async (args: { title: string; markdown: string; replace?: boolean }) => String(await create.invoke(args, { configurable: { thread_id: 't1' } }));
+  store.create('t1', 'Untitled document', '');
+  assert.match(await call({ title: 'Untitled document', markdown: 'filled' }), /^Replaced/);
+  assert.match(await call({ title: 'untitled document', markdown: 'again' }), /already exists, so nothing was changed/);
+  assert.equal(store.get('t1', 1)!.markdown, 'filled');
+  assert.match(await call({ title: 'Untitled document', markdown: 'again', replace: true }), /^Replaced/);
+});
 
 test('a new doc with only the placeholder title and body can be filled without replace', async () => {
-  const db = new DatabaseSync(':memory:')
-  migrateDatabase(db)
-  db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run()
-  const store = new ArtifactStore(db)
-  const create = artifactTools(store, new CommentStore(db)).find((t) => t.name === 'artifact_create')!
-  const call = async (args: { title: string; markdown: string; replace?: boolean }) => String(await create.invoke(args, { configurable: { thread_id: 't1' } }))
-  store.create('t1', 'Untitled document', blankDoc('Untitled document'))
-  assert.match(await call({ title: 'Untitled document', markdown: '# Filled\n\nBody' }), /^Replaced/)
-  assert.match(await call({ title: 'Untitled document', markdown: 'again' }), /already exists, so nothing was changed/)
-})
+  const db = new DatabaseSync(':memory:');
+  migrateDatabase(db);
+  db.prepare("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 'T', 'm', 1, 1)").run();
+  const store = new ArtifactStore(db);
+  const create = artifactTools(store, new CommentStore(db)).find((t) => t.name === 'artifact_create')!;
+  const call = async (args: { title: string; markdown: string; replace?: boolean }) => String(await create.invoke(args, { configurable: { thread_id: 't1' } }));
+  store.create('t1', 'Untitled document', blankDoc('Untitled document'));
+  assert.match(await call({ title: 'Untitled document', markdown: '# Filled\n\nBody' }), /^Replaced/);
+  assert.match(await call({ title: 'Untitled document', markdown: 'again' }), /already exists, so nothing was changed/);
+});

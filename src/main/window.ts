@@ -1,21 +1,21 @@
-import { BrowserWindow, screen, shell } from 'electron'
-import { join } from 'node:path'
-import * as dev from './dev'
-import { BrowserManager } from './browser/manager'
-import { isOverlay } from './computer/overlay'
-import { push } from './push'
-import { theme } from '../themes/active'
+import { BrowserWindow, screen, shell } from 'electron';
+import { join } from 'node:path';
+import * as dev from './dev';
+import { BrowserManager } from './browser/manager';
+import { isOverlay } from './computer/overlay';
+import { push } from './push';
+import { theme } from '../themes/active';
 
-let browser: BrowserManager | undefined
+let browser: BrowserManager | undefined;
 
 /** The window's browser tabs, once a window exists. */
-export const getBrowser = () => browser
+export const getBrowser = () => browser;
 
 /** The app's window. The computer overlay's windows are not it. */
-export const mainWindow = () => BrowserWindow.getAllWindows().find((w) => !isOverlay(w))
+export const mainWindow = () => BrowserWindow.getAllWindows().find((w) => !isOverlay(w));
 
 export function createWindow(): void {
-  const { x, y, width, height } = screen.getPrimaryDisplay().workArea
+  const { x, y, width, height } = screen.getPrimaryDisplay().workArea;
   const win = new BrowserWindow({
     x,
     y,
@@ -36,17 +36,21 @@ export function createWindow(): void {
       nodeIntegration: false,
       sandbox: true
     }
-  })
+  });
 
-  browser?.destroy()
-  browser = new BrowserManager(win, (e) => push(win.webContents, 'browser:event', e))
-  dev.attachToWindow(win)
-  win.on('ready-to-show', () => win.show())
+  browser?.destroy();
+  browser = new BrowserManager(win, (e) => push(win.webContents, 'browser:event', e));
+  dev.attachToWindow(win);
+  win.on('ready-to-show', () => win.show());
   win.webContents.setWindowOpenHandler(({ url }) => {
-    shell.openExternal(url)
-    return { action: 'deny' }
-  })
+    shell.openExternal(url);
 
-  if (process.env['ELECTRON_RENDERER_URL']) win.loadURL(process.env['ELECTRON_RENDERER_URL'])
-  else win.loadFile(join(import.meta.dirname, '../renderer/index.html'))
+    return { action: 'deny' };
+  });
+
+  if (process.env['ELECTRON_RENDERER_URL']) {
+    win.loadURL(process.env['ELECTRON_RENDERER_URL']);
+  } else {
+    win.loadFile(join(import.meta.dirname, '../renderer/index.html'));
+  }
 }

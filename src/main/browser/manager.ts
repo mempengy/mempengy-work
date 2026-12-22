@@ -1,13 +1,13 @@
-import { randomUUID } from 'node:crypto'
-import type { BrowserWindow, Rectangle } from 'electron'
-import type { BrowserEvent, BrowserTabInfo } from '../../shared/ipc'
-import { BrowserService, type BrowserOptions } from './service'
+import { randomUUID } from 'node:crypto';
+import type { BrowserWindow, Rectangle } from 'electron';
+import type { BrowserEvent, BrowserTabInfo } from '../../shared/ipc';
+import { BrowserService, type BrowserOptions } from './service';
 
-export const MAX_TABS_PER_TASK = 8
+export const MAX_TABS_PER_TASK = 8;
 
 interface Entry {
-  svc: BrowserService
-  threadId: string
+  svc: BrowserService;
+  threadId: string;
 }
 
 /**
@@ -15,11 +15,11 @@ interface Entry {
  * Each tab is its own native view; only the one in the pane's slot is visible.
  */
 export class BrowserManager {
-  private tabs = new Map<string, Entry>()
-  private current = new Map<string, string>() // chat -> the tab the agent or user used last
-  private shown: string | null = null
-  private busyN = new Map<string, number>() // tab -> agent calls in flight
-  private controlled = new Set<string>() // tabs the user has taken over
+  private tabs = new Map<string, Entry>();
+  private current = new Map<string, string>(); // chat -> the tab the agent or user used last
+  private shown: string | null = null;
+  private busyN = new Map<string, number>(); // tab -> agent calls in flight
+  private controlled = new Set<string>(); // tabs the user has taken over
 
   constructor(
     private win: BrowserWindow,
@@ -28,113 +28,174 @@ export class BrowserManager {
   ) {}
 
   private info(id: string): BrowserTabInfo {
-    const t = this.tabs.get(id)!
-    return { id, threadId: t.threadId, ...t.svc.state(), busy: (this.busyN.get(id) ?? 0) > 0, controlled: this.controlled.has(id) }
+    const t = this.tabs.get(id)!;
+
+    return { id, threadId: t.threadId, ...t.svc.state(), busy: (this.busyN.get(id) ?? 0) > 0, controlled: this.controlled.has(id) };
   }
 
   has(id: string) {
-    return this.tabs.has(id)
+    return this.tabs.has(id);
   }
 
   list(threadId: string): BrowserTabInfo[] {
-    return [...this.tabs.entries()].filter(([, t]) => t.threadId === threadId).map(([id]) => this.info(id))
+    return [...this.tabs.entries()].filter(([, t]) => t.threadId === threadId).map(([id]) => this.info(id));
   }
 
   /** Create a tab, or return the existing one with that id. A url is only loaded when the tab is created. */
   open(threadId: string, id: string = `b_${randomUUID().slice(0, 6)}`, url?: string, byAgent = false): BrowserTabInfo {
     if (this.tabs.has(id)) {
-      if (this.tabs.get(id)!.threadId !== threadId) throw new Error('That tab belongs to another chat.')
-      return this.info(id)
+      if (this.tabs.get(id)!.threadId !== threadId) {
+        throw new Error('That tab belongs to another chat.');
+      }
+
+      return this.info(id);
     }
-    if (this.list(threadId).length >= MAX_TABS_PER_TASK) throw new Error(`Too many browser tabs (max ${MAX_TABS_PER_TASK}). Close one first.`)
-    const svc = new BrowserService(this.win, { ...this.opts, onChange: () => this.tabs.has(id) && this.emit({ type: 'state', ...this.info(id) }) })
-    this.tabs.set(id, { svc, threadId })
-    this.current.set(threadId, id)
-    this.emit({ type: 'opened', byAgent, ...this.info(id) })
-    if (url) void svc.navigate(url).catch(() => {})
-    return this.info(id)
+
+    if (this.list(threadId).length >= MAX_TABS_PER_TASK) {
+      throw new Error(`Too many browser tabs (max ${MAX_TABS_PER_TASK}). Close one first.`);
+    }
+
+    const svc = new BrowserService(this.win, { ...this.opts, onChange: () => this.tabs.has(id) && this.emit({ type: 'state', ...this.info(id) }) });
+    this.tabs.set(id, { svc, threadId });
+    this.current.set(threadId, id);
+    this.emit({ type: 'opened', byAgent, ...this.info(id) });
+    if (url) {
+      void svc.navigate(url).catch(() => {});
+    }
+
+    return this.info(id);
   }
 
   close(id: string, byAgent = false) {
-    const t = this.tabs.get(id)
-    if (!t) return
-    const info = this.info(id)
-    this.tabs.delete(id)
-    this.busyN.delete(id)
-    this.controlled.delete(id)
-    if (this.shown === id) this.shown = null
-    if (this.current.get(t.threadId) === id) this.current.delete(t.threadId)
-    t.svc.destroy()
-    if (byAgent) this.emit({ type: 'closed', ...info })
+    const t = this.tabs.get(id);
+    if (!t) {
+      return;
+    }
+
+    const info = this.info(id);
+    this.tabs.delete(id);
+    this.busyN.delete(id);
+    this.controlled.delete(id);
+    if (this.shown === id) {
+      this.shown = null;
+    }
+
+    if (this.current.get(t.threadId) === id) {
+      this.current.delete(t.threadId);
+    }
+
+    t.svc.destroy();
+    if (byAgent) {
+      this.emit({ type: 'closed', ...info });
+    }
   }
 
   closeThread(threadId: string) {
-    for (const t of this.list(threadId)) this.close(t.id)
+    for (const t of this.list(threadId)) {
+      this.close(t.id);
+    }
   }
 
   /** The agent asks the UI to bring a tab to the front (show) or send it back to the background (hide). */
   reveal(id: string, show: boolean) {
-    if (this.tabs.has(id)) this.emit({ type: show ? 'show' : 'hide', ...this.info(id) })
+    if (this.tabs.has(id)) {
+      this.emit({ type: show ? 'show' : 'hide', ...this.info(id) });
+    }
   }
 
   /** The user takes a tab over (the agent is refused on it) or hands it back. */
   control(id: string, on: boolean) {
-    if (!this.tabs.has(id)) return
-    if (on) this.controlled.add(id)
-    else this.controlled.delete(id)
-    this.emit({ type: 'state', ...this.info(id) })
+    if (!this.tabs.has(id)) {
+      return;
+    }
+
+    if (on) {
+      this.controlled.add(id);
+    } else {
+      this.controlled.delete(id);
+    }
+
+    this.emit({ type: 'state', ...this.info(id) });
   }
 
   /** Run an agent action on a tab, marking it busy meanwhile. Refused while the user has the tab. */
   async work<T>(threadId: string, id: string | undefined, f: (t: { id: string; svc: BrowserService }) => Promise<T>): Promise<T> {
-    const t = this.use(threadId, id)
-    if (this.controlled.has(t.id)) throw new Error(`The user has taken over tab ${t.id}. Do not use it; use another tab or ask the user to hand it back.`)
-    this.busyN.set(t.id, (this.busyN.get(t.id) ?? 0) + 1)
-    this.emit({ type: 'state', ...this.info(t.id) })
+    const t = this.use(threadId, id);
+    if (this.controlled.has(t.id)) {
+      throw new Error(`The user has taken over tab ${t.id}. Do not use it; use another tab or ask the user to hand it back.`);
+    }
+
+    this.busyN.set(t.id, (this.busyN.get(t.id) ?? 0) + 1);
+    this.emit({ type: 'state', ...this.info(t.id) });
     try {
-      return await f(t)
+      return await f(t);
     } finally {
-      this.busyN.set(t.id, Math.max(0, (this.busyN.get(t.id) ?? 1) - 1))
-      if (this.tabs.has(t.id)) this.emit({ type: 'state', ...this.info(t.id) })
+      this.busyN.set(t.id, Math.max(0, (this.busyN.get(t.id) ?? 1) - 1));
+      if (this.tabs.has(t.id)) {
+        this.emit({ type: 'state', ...this.info(t.id) });
+      }
     }
   }
 
   /** The tab a tool call refers to: the one named, else the last one used, else a new one. */
   use(threadId: string, id?: string): { id: string; svc: BrowserService } {
     if (id) {
-      const t = this.tabs.get(id)
-      if (!t || t.threadId !== threadId) throw new Error(`There is no browser tab "${id}" in this chat. Call browser_list_tabs.`)
-      this.current.set(threadId, id)
-      return { id, svc: t.svc }
+      const t = this.tabs.get(id);
+      if (!t || t.threadId !== threadId) {
+        throw new Error(`There is no browser tab "${id}" in this chat. Call browser_list_tabs.`);
+      }
+
+      this.current.set(threadId, id);
+
+      return { id, svc: t.svc };
     }
-    const cur = this.current.get(threadId)
-    if (cur && this.tabs.has(cur)) return { id: cur, svc: this.tabs.get(cur)!.svc }
-    const first = this.list(threadId)[0]
-    const made = first ?? this.open(threadId, undefined, undefined, true)
-    this.current.set(threadId, made.id)
-    return { id: made.id, svc: this.tabs.get(made.id)!.svc }
+
+    const cur = this.current.get(threadId);
+    if (cur && this.tabs.has(cur)) {
+      return { id: cur, svc: this.tabs.get(cur)!.svc };
+    }
+
+    const first = this.list(threadId)[0];
+    const made = first ?? this.open(threadId, undefined, undefined, true);
+    this.current.set(threadId, made.id);
+
+    return { id: made.id, svc: this.tabs.get(made.id)!.svc };
   }
 
   /** Show one tab in the pane's slot (hiding the rest), or hide it. */
   setBounds(id: string, rect: Rectangle | null) {
-    const t = this.tabs.get(id)
-    if (!t) return
-    if (!rect) {
-      t.svc.setBounds(null)
-      if (this.shown === id) this.shown = null
-      return
+    const t = this.tabs.get(id);
+    if (!t) {
+      return;
     }
-    for (const [other, e] of this.tabs) if (other !== id) e.svc.setBounds(null)
-    t.svc.setBounds(rect)
-    this.shown = id
-    this.current.set(t.threadId, id)
+
+    if (!rect) {
+      t.svc.setBounds(null);
+      if (this.shown === id) {
+        this.shown = null;
+      }
+
+      return;
+    }
+
+    for (const [other, e] of this.tabs) {
+      if (other !== id) {
+        e.svc.setBounds(null);
+      }
+    }
+
+    t.svc.setBounds(rect);
+    this.shown = id;
+    this.current.set(t.threadId, id);
   }
 
   service(id: string) {
-    return this.tabs.get(id)?.svc
+    return this.tabs.get(id)?.svc;
   }
 
   destroy() {
-    for (const id of [...this.tabs.keys()]) this.close(id)
+    for (const id of [...this.tabs.keys()]) {
+      this.close(id);
+    }
   }
 }

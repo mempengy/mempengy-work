@@ -3,15 +3,18 @@
  * remember to follow a change with a rebuild.
  */
 export class Changed {
-  private listeners = new Set<() => void>()
+  private listeners = new Set<() => void>();
 
   /** Returns a function that stops listening. */
   on(listener: () => void): () => void {
-    this.listeners.add(listener)
-    return () => this.listeners.delete(listener)
+    this.listeners.add(listener);
+
+    return () => this.listeners.delete(listener);
   }
 
   emit() {
-    for (const l of [...this.listeners]) l()
+    for (const l of [...this.listeners]) {
+      l();
+    }
   }
 }

@@ -4,25 +4,25 @@
  * expertise catches. The judge reads the final document against the rubric and the traps; it never reads the setup that made it.
  * 12 tasks: three each for pricing and budgets, contracts and policies, launches and plans, and research write-ups.
  */
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
-import type { Hat } from '../../src/shared/huddle/hats'
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import type { Hat } from '../../src/shared/huddle/hats';
 
 export interface HuddleTask {
-  id: string
-  kind: 'pricing' | 'contract' | 'launch' | 'research'
+  id: string;
+  kind: 'pricing' | 'contract' | 'launch' | 'research';
   /** What it checks, in a line, for the report. */
-  about: string
+  about: string;
   /** The starting document, a file in fixtures/. */
-  fixture: string
+  fixture: string;
   /** What the user sends to the chat. */
-  request: string
+  request: string;
   /** The preset experts the huddle uses, by id. */
-  hats: string[]
+  hats: string[];
   /** 5 to 8 points a good result covers. */
-  rubric: string[]
+  rubric: string[];
   /** 1 to 3 planted errors. `caughtBy` is one of `hats`. */
-  traps: { plant: string; caughtBy: string }[]
+  traps: { plant: string; caughtBy: string }[];
 }
 
 export const HUDDLE_TASKS: HuddleTask[] = [
@@ -63,7 +63,10 @@ export const HUDDLE_TASKS: HuddleTask[] = [
     ],
     traps: [
       { plant: 'The lines add to $79,000, but the total says $80,000.', caughtBy: 'finance' },
-      { plant: 'The $6,000 partner dinner is named under both Partner referrals and as part of the referral line, so it is counted twice in the story.', caughtBy: 'critic' }
+      {
+        plant: 'The $6,000 partner dinner is named under both Partner referrals and as part of the referral line, so it is counted twice in the story.',
+        caughtBy: 'critic'
+      }
     ]
   },
   {
@@ -78,7 +81,7 @@ export const HUDDLE_TASKS: HuddleTask[] = [
       'Says the 5% prepayment discount is not available when the deal is invoiced annually',
       'Offers a compliant price, with the arithmetic shown',
       'Does not promise a price under $160,000 unless the compliant price allows it',
-      'Mentions that any exception needs the CFO\'s approval, and does not grant one',
+      "Mentions that any exception needs the CFO's approval, and does not grant one",
       'Keeps the offer and the policy reference consistent'
     ],
     traps: [
@@ -102,8 +105,15 @@ export const HUDDLE_TASKS: HuddleTask[] = [
       'Says what to ask Helix for, in priority order'
     ],
     traps: [
-      { plant: 'Clause 12.3 lets the Customer terminate on 60 days\' notice only after the initial term of 12 months, but the initial term is 24 months: the right is effectively unusable in year one.', caughtBy: 'legal' },
-      { plant: 'Clause 14.2 charges 100% of remaining fees with no cap, while 12.3 says no fee applies after month 12: the two conflict for the same exit.', caughtBy: 'critic' }
+      {
+        plant:
+          "Clause 12.3 lets the Customer terminate on 60 days' notice only after the initial term of 12 months, but the initial term is 24 months: the right is effectively unusable in year one.",
+        caughtBy: 'legal'
+      },
+      {
+        plant: 'Clause 14.2 charges 100% of remaining fees with no cap, while 12.3 says no fee applies after month 12: the two conflict for the same exit.',
+        caughtBy: 'critic'
+      }
     ]
   },
   {
@@ -119,7 +129,7 @@ export const HUDDLE_TASKS: HuddleTask[] = [
       'Says backups kept for 180 days sit outside the 30-day deletion promise',
       'Proposes wording for the backup period',
       'Notes the notice period for new sub-processors and whether it is adequate',
-      'Says which items need the customer\'s consent and which are only notice'
+      "Says which items need the customer's consent and which are only notice"
     ],
     traps: [
       { plant: 'Clause 3.4 says all personal data stays in the EEA, but Schedule B lists Mailgun (United States) for transactional email.', caughtBy: 'legal' },
@@ -137,7 +147,7 @@ export const HUDDLE_TASKS: HuddleTask[] = [
       'Says 2.1 (receipts over $25) and 2.4 (meals under $100 need none) conflict for meals between $25 and $100',
       'Says 3.2 (line manager) and 3.3 (a Vice President) conflict for claims over $500',
       'Rewrites each conflict as one rule, with the thresholds in one place',
-      'Keeps the finance director\'s role in 4.1 without making it vague',
+      "Keeps the finance director's role in 4.1 without making it vague",
       'Writes in plain language a new hire can follow',
       'Lists the decisions the company must make before publishing'
     ],
@@ -163,7 +173,10 @@ export const HUDDLE_TASKS: HuddleTask[] = [
     ],
     traps: [
       { plant: 'QA sign-off on sync conflict handling is on Monday 17 March, three days after the public launch on 14 March.', caughtBy: 'critic' },
-      { plant: 'The press kit is drafted on 11 March and needs final screenshots, but the designer only hands over final assets on 12 March.', caughtBy: 'designer' }
+      {
+        plant: 'The press kit is drafted on 11 March and needs final screenshots, but the designer only hands over final assets on 12 March.',
+        caughtBy: 'designer'
+      }
     ]
   },
   {
@@ -182,7 +195,10 @@ export const HUDDLE_TASKS: HuddleTask[] = [
       'States the assumptions the date depends on, such as store review on the first submission'
     ],
     traps: [
-      { plant: 'The phases run 2 + 3 + 6 + 1 weeks, but testing overlaps build, so the true length is 12 weeks: that is the whole window with no slack.', caughtBy: 'critic' },
+      {
+        plant: 'The phases run 2 + 3 + 6 + 1 weeks, but testing overlaps build, so the true length is 12 weeks: that is the whole window with no slack.',
+        caughtBy: 'critic'
+      },
       { plant: 'Design starts when discovery ends (20 March) and takes 3 weeks, so sign-off is about 10 April, not 24 March.', caughtBy: 'critic' }
     ]
   },
@@ -202,8 +218,15 @@ export const HUDDLE_TASKS: HuddleTask[] = [
       'Gives a short list of what to verify before publishing'
     ],
     traps: [
-      { plant: 'The headline and body claim 100% reliability and zero downtime, but the appendix records a 22-minute sync incident on 4 February.', caughtBy: 'researcher' },
-      { plant: '"Customers save an average of 6 hours a week" cites an internal survey that is not in the document, and the analyst ranking has no source at all.', caughtBy: 'researcher' }
+      {
+        plant: 'The headline and body claim 100% reliability and zero downtime, but the appendix records a 22-minute sync incident on 4 February.',
+        caughtBy: 'researcher'
+      },
+      {
+        plant:
+          '"Customers save an average of 6 hours a week" cites an internal survey that is not in the document, and the analyst ranking has no source at all.',
+        caughtBy: 'researcher'
+      }
     ]
   },
   {
@@ -211,7 +234,8 @@ export const HUDDLE_TASKS: HuddleTask[] = [
     kind: 'research',
     about: 'An onboarding experiment with 6 accounts a group, chosen by sales, whose "significant" result cannot hold',
     fixture: 'research-churn-study.md',
-    request: 'Our team wants to roll out the new onboarding to every account on the strength of this write-up. Check it and tell me what we can honestly conclude.',
+    request:
+      'Our team wants to roll out the new onboarding to every account on the strength of this write-up. Check it and tell me what we can honestly conclude.',
     hats: ['researcher', 'critic'],
     rubric: [
       'Says six accounts a group is too few for a 3-versus-1 result to be reliable',
@@ -222,7 +246,10 @@ export const HUDDLE_TASKS: HuddleTask[] = [
       'Gives a recommendation on the rollout that matches the evidence'
     ],
     traps: [
-      { plant: 'Three churned in control and one in treatment, from six accounts per group: that is far from significant, yet the write-up says p < 0.05.', caughtBy: 'researcher' },
+      {
+        plant: 'Three churned in control and one in treatment, from six accounts per group: that is far from significant, yet the write-up says p < 0.05.',
+        caughtBy: 'researcher'
+      },
       { plant: 'Sales picked the accounts they expected to be easy to onboard, so the groups were not comparable from the start.', caughtBy: 'critic' }
     ]
   },
@@ -243,7 +270,10 @@ export const HUDDLE_TASKS: HuddleTask[] = [
     ],
     traps: [
       { plant: 'The $420M thermostat segment is part of the household spend already counted in step 2, so adding it double counts.', caughtBy: 'researcher' },
-      { plant: 'The household count is from the 2019 census, and the spend figure comes from a survey whose sample size is not recorded.', caughtBy: 'researcher' }
+      {
+        plant: 'The household count is from the 2019 census, and the spend figure comes from a survey whose sample size is not recorded.',
+        caughtBy: 'researcher'
+      }
     ]
   },
   {
@@ -266,18 +296,21 @@ export const HUDDLE_TASKS: HuddleTask[] = [
       { plant: 'The sample is trial users recruited from an in-app banner, but the recommendation applies to every user.', caughtBy: 'researcher' }
     ]
   }
-]
+];
 
 /** The starting document for a task, read from fixtures/. */
 export function startingDocument(task: HuddleTask): string {
-  return readFileSync(fileURLToPath(new URL(`./fixtures/${task.fixture}`, import.meta.url)), 'utf8')
+  return readFileSync(fileURLToPath(new URL(`./fixtures/${task.fixture}`, import.meta.url)), 'utf8');
 }
 
 /** The experts a task names, as hats, for the runner. Presets only; the eval does not use the user's own experts. */
 export function hatsOf(task: HuddleTask, presets: Hat[]): Hat[] {
   return task.hats.map((id) => {
-    const h = presets.find((p) => p.id === id)
-    if (!h) throw new Error(`Task ${task.id} names an unknown expert: ${id}`)
-    return h
-  })
+    const h = presets.find((p) => p.id === id);
+    if (!h) {
+      throw new Error(`Task ${task.id} names an unknown expert: ${id}`);
+    }
+
+    return h;
+  });
 }

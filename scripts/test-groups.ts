@@ -1,21 +1,39 @@
-import assert from 'node:assert/strict'
-import { groupBlocks, summarize } from '../src/renderer/src/groups'
+import assert from 'node:assert/strict';
+import { groupBlocks, summarize } from '../src/renderer/src/groups';
 
-let id = 0
-const tool = (name: string, state: any = 'done'): any => ({ id: ++id, kind: 'tool', callId: String(id), name, args: {}, state, sub: false })
-const text = (): any => ({ id: ++id, kind: 'text', text: 'hi', streaming: false })
+let id = 0;
+const tool = (name: string, state: any = 'done'): any => ({ id: ++id, kind: 'tool', callId: String(id), name, args: {}, state, sub: false });
+const text = (): any => ({ id: ++id, kind: 'text', text: 'hi', streaming: false });
 
-const items = groupBlocks([text(), tool('execute'), tool('execute'), tool('browser_navigate'), text(), tool('execute'), text()])
-assert.deepEqual(items.map((i) => i.kind + (i.kind === 'group' ? i.items.length : '')), ['block', 'group3', 'block', 'block', 'block'], 'two+ fold, one stays plain')
+const items = groupBlocks([text(), tool('execute'), tool('execute'), tool('browser_navigate'), text(), tool('execute'), text()]);
+assert.deepEqual(
+  items.map((i) => i.kind + (i.kind === 'group' ? i.items.length : '')),
+  ['block', 'group3', 'block', 'block', 'block'],
+  'two+ fold, one stays plain'
+);
 
-const art = groupBlocks([tool('execute'), tool('execute'), tool('artifact_create'), tool('execute'), tool('execute')])
-assert.deepEqual(art.map((i) => i.kind), ['group', 'block', 'group'], 'artifact_create splits groups and stays standalone')
+const art = groupBlocks([tool('execute'), tool('execute'), tool('artifact_create'), tool('execute'), tool('execute')]);
+assert.deepEqual(
+  art.map((i) => i.kind),
+  ['group', 'block', 'group'],
+  'artifact_create splits groups and stays standalone'
+);
 
-const artEdit = groupBlocks([tool('execute'), tool('artifact_edit'), tool('read_file')])
-assert.deepEqual(artEdit.map((i) => i.kind), ['group'], 'artifact_edit stays grouped')
+const artEdit = groupBlocks([tool('execute'), tool('artifact_edit'), tool('read_file')]);
+assert.deepEqual(
+  artEdit.map((i) => i.kind),
+  ['group'],
+  'artifact_edit stays grouped'
+);
 
-const plan = groupBlocks([tool('read_file'), { id: 99, kind: 'plan', todos: [] } as any, tool('read_file')])
-assert.deepEqual(plan.map((i) => i.kind), ['block', 'block', 'block'])
+const plan = groupBlocks([tool('read_file'), { id: 99, kind: 'plan', todos: [] } as any, tool('read_file')]);
+assert.deepEqual(
+  plan.map((i) => i.kind),
+  ['block', 'block', 'block']
+);
 
-assert.equal(summarize([tool('execute'), tool('execute'), tool('write_file'), tool('browser_click'), tool('foo', 'error')]), 'Used the browser 1× · Ran 2 commands · Changed 1 file · 1 other call · 1 failed')
-console.log('groups: all checks passed')
+assert.equal(
+  summarize([tool('execute'), tool('execute'), tool('write_file'), tool('browser_click'), tool('foo', 'error')]),
+  'Used the browser 1× · Ran 2 commands · Changed 1 file · 1 other call · 1 failed'
+);
+console.log('groups: all checks passed');

@@ -1,33 +1,44 @@
-import { tool } from 'langchain'
-import { interrupt } from '@langchain/langgraph'
-import { z } from 'zod'
-import { randomUUID } from 'node:crypto'
-import type { AskAnswer, AskQuestion } from '../../../shared/events'
+import { tool } from 'langchain';
+import { interrupt } from '@langchain/langgraph';
+import { z } from 'zod';
+import { randomUUID } from 'node:crypto';
+import type { AskAnswer, AskQuestion } from '../../../shared/events';
 
 const Question = z.object({
   question: z.string().min(1).describe('The full question, ending with a question mark.'),
   header: z.string().min(1).max(14).describe('A very short label for the question, like "Audience" or "Format".'),
   options: z
-    .array(z.object({ label: z.string().min(1).describe('The choice, a few words.'), description: z.string().optional().describe('What choosing it means or implies.') }))
+    .array(
+      z.object({
+        label: z.string().min(1).describe('The choice, a few words.'),
+        description: z.string().optional().describe('What choosing it means or implies.')
+      })
+    )
     .max(4)
     .default([])
-    .describe('The choices (2 to 4). Leave empty for an open question the user answers by typing, such as a name or a number. With choices, the user can always write their own answer too, so do not add "Other".'),
+    .describe(
+      'The choices (2 to 4). Leave empty for an open question the user answers by typing, such as a name or a number. With choices, the user can always write their own answer too, so do not add "Other".'
+    ),
   placeholder: z.string().optional().describe('For an open question: a hint shown in the empty text box, like "e.g. Acme Cloud".'),
   multiSelect: z.boolean().default(false).describe('True when several options can be chosen together.')
-})
+});
 
 /** How the answers read to the model. */
 export function formatAnswers(answers: AskAnswer[] | null): string {
-  if (!answers) return 'The user skipped these questions. Continue with your best judgment, state the assumption you made, or ask in chat.'
+  if (!answers) {
+    return 'The user skipped these questions. Continue with your best judgment, state the assumption you made, or ask in chat.';
+  }
+
   return (
     'The user answered:\n' +
     answers
       .map((a) => {
-        const parts = [...a.selected, ...(a.text?.trim() ? [`(own words) ${a.text.trim()}`] : [])]
-        return `- ${a.question} → ${parts.length ? parts.join('; ') : '(no answer)'}`
+        const parts = [...a.selected, ...(a.text?.trim() ? [`(own words) ${a.text.trim()}`] : [])];
+
+        return `- ${a.question} → ${parts.length ? parts.join('; ') : '(no answer)'}`;
       })
       .join('\n')
-  )
+  );
 }
 
 /** The agent can pause and ask the user to choose. The run stops at the question and continues with the answer. */
@@ -35,12 +46,16 @@ export function askTools() {
   return [
     tool(
       async ({ questions }: { questions: AskQuestion[] }, cfg: any): Promise<string> => {
-        const bad = questions.find((q) => q.options.length === 1)
-        if (bad) return `Error: "${bad.header}" has one option. Give 2 to 4 options, or none for an open question.`
-        const callId = String(cfg?.toolCall?.id ?? randomUUID())
+        const bad = questions.find((q) => q.options.length === 1);
+        if (bad) {
+          return `Error: "${bad.header}" has one option. Give 2 to 4 options, or none for an open question.`;
+        }
+
+        const callId = String(cfg?.toolCall?.id ?? randomUUID());
         // Pauses the run here. When the user answers, the run resumes and this call returns their answer.
-        const reply = interrupt({ kind: 'ask_user', callId, questions }) as { answers: AskAnswer[] | null } | undefined
-        return formatAnswers(reply?.answers ?? null)
+        const reply = interrupt({ kind: 'ask_user', callId, questions }) as { answers: AskAnswer[] | null } | undefined;
+
+        return formatAnswers(reply?.answers ?? null);
       },
       {
         name: 'ask_user',
@@ -49,5 +64,5 @@ export function askTools() {
         schema: z.object({ questions: z.array(Question).min(1).max(4) })
       }
     )
-  ]
+  ];
 }

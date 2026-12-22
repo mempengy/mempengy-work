@@ -1,23 +1,27 @@
-import { writeFileSync, mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { McpManager, parseMcpConfig, splitCommand } from '../src/main/agent/mcp'
-import { interruptFor } from '../src/main/agent/permissions'
+import { writeFileSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { McpManager, parseMcpConfig, splitCommand } from '../src/main/agent/mcp';
+import { interruptFor } from '../src/main/agent/permissions';
 
-let bad = 0
-const ok = (c: boolean, m: string) => (console.log((c ? 'ok   ' : 'FAIL ') + m), c || bad++)
+let bad = 0;
+const ok = (c: boolean, m: string) => (console.log((c ? 'ok   ' : 'FAIL ') + m), c || bad++);
 
-const cfg = parseMcpConfig('{"mcpServers":{"fs":{"command":"npx","args":["x"]},"web":{"url":"https://a.b/mcp"},"bad name":{"command":"x"},"nope":{"url":"file:///x"}}}')
-ok(Object.keys(cfg).join() === 'fs,web', 'parses commands and urls, drops invalid')
-ok(Object.keys(parseMcpConfig('not json')).length === 0, 'bad json -> no servers')
-ok(Object.keys(interruptFor('ask', ['a__t'])).includes('a__t'), 'ask: mcp tool waits')
-ok(Object.keys(interruptFor('edits', ['a__t'])).includes('a__t'), 'edits: mcp tool waits')
-ok(Object.keys(interruptFor('auto', ['a__t'])).length === 0, 'auto: nothing waits')
+const cfg = parseMcpConfig(
+  '{"mcpServers":{"fs":{"command":"npx","args":["x"]},"web":{"url":"https://a.b/mcp"},"bad name":{"command":"x"},"nope":{"url":"file:///x"}}}'
+);
+ok(Object.keys(cfg).join() === 'fs,web', 'parses commands and urls, drops invalid');
+ok(Object.keys(parseMcpConfig('not json')).length === 0, 'bad json -> no servers');
+ok(Object.keys(interruptFor('ask', ['a__t'])).includes('a__t'), 'ask: mcp tool waits');
+ok(Object.keys(interruptFor('edits', ['a__t'])).includes('a__t'), 'edits: mcp tool waits');
+ok(Object.keys(interruptFor('auto', ['a__t'])).length === 0, 'auto: nothing waits');
 
 // No MCP server package is installed, so speak the protocol by hand: a tiny stdio server written inline.
-const dir = mkdtempSync(join(tmpdir(), 'mcp-'))
-const srv = join(dir, 'srv.mjs')
-writeFileSync(srv, `
+const dir = mkdtempSync(join(tmpdir(), 'mcp-'));
+const srv = join(dir, 'srv.mjs');
+writeFileSync(
+  srv,
+  `
 import { createInterface } from 'node:readline'
 const send = (m) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\\n')
 createInterface({ input: process.stdin }).on('line', (l) => {
@@ -28,28 +32,32 @@ createInterface({ input: process.stdin }).on('line', (l) => {
   else if (r.method === 'tools/call') send({ id: r.id, result: { content: [{ type: 'text', text: 'echo:' + r.params.arguments.text }] } })
   else send({ id: r.id, result: {} })
 })
-`)
-const f = join(dir, 'mcp.json')
-writeFileSync(f, JSON.stringify({ mcpServers: { good: { command: 'node', args: [srv] }, broken: { command: 'definitely-not-a-command' } } }))
-const m = new McpManager(f)
-const tools = await m.tools()
-console.log(m.status)
-ok(m.status.find((s) => s.server === 'broken')?.ok === false, 'broken server reported, not fatal')
-const echo = tools.find((t) => t.name === 'good_echo')
-ok(!!echo, 'tool is prefixed with server name')
-if (echo) ok(String(JSON.stringify(await echo.invoke({ text: 'hi' }))).includes('echo:hi'), 'tool call round-trips')
-await m.close()
+`
+);
+const f = join(dir, 'mcp.json');
+writeFileSync(f, JSON.stringify({ mcpServers: { good: { command: 'node', args: [srv] }, broken: { command: 'definitely-not-a-command' } } }));
+const m = new McpManager(f);
+const tools = await m.tools();
+console.log(m.status);
+ok(m.status.find((s) => s.server === 'broken')?.ok === false, 'broken server reported, not fatal');
+const echo = tools.find((t) => t.name === 'good_echo');
+ok(!!echo, 'tool is prefixed with server name');
+if (echo) {
+  ok(String(JSON.stringify(await echo.invoke({ text: 'hi' }))).includes('echo:hi'), 'tool call round-trips');
+}
+
+await m.close();
 
 // Editing through the manager (what the settings screen calls)
-const f2 = join(dir, 'mcp2.json')
-const m2 = new McpManager(f2)
-ok((await m2.list()).length === 0, 'no file -> empty list')
-const after = await m2.save('good', { target: `node "${srv}"`, secrets: [{ name: 'TOKEN', value: 'shh' }] })
-ok(after.length === 1 && after[0].ok === true && after[0].tools[0] === 'good_echo', 'add connects and lists tools')
-ok(JSON.stringify(after).indexOf('shh') < 0 && after[0].secretNames[0] === 'TOKEN', 'secret values never reach the interface')
-ok((await m2.save('good', { target: 'x', secrets: [] }).catch(() => 'dup')) === 'dup', 'duplicate name refused')
-ok((await m2.save('bad name!', { target: 'x', secrets: [] }).catch(() => 'bad')) === 'bad', 'bad name refused')
-ok(splitCommand('npx -y "a b" c').join('|') === 'npx|-y|a b|c', 'splits quoted arguments')
-ok((await m2.remove('good')).length === 0, 'remove')
-await m2.close()
-process.exit(bad ? 1 : 0)
+const f2 = join(dir, 'mcp2.json');
+const m2 = new McpManager(f2);
+ok((await m2.list()).length === 0, 'no file -> empty list');
+const after = await m2.save('good', { target: `node "${srv}"`, secrets: [{ name: 'TOKEN', value: 'shh' }] });
+ok(after.length === 1 && after[0].ok === true && after[0].tools[0] === 'good_echo', 'add connects and lists tools');
+ok(JSON.stringify(after).indexOf('shh') < 0 && after[0].secretNames[0] === 'TOKEN', 'secret values never reach the interface');
+ok((await m2.save('good', { target: 'x', secrets: [] }).catch(() => 'dup')) === 'dup', 'duplicate name refused');
+ok((await m2.save('bad name!', { target: 'x', secrets: [] }).catch(() => 'bad')) === 'bad', 'bad name refused');
+ok(splitCommand('npx -y "a b" c').join('|') === 'npx|-y|a b|c', 'splits quoted arguments');
+ok((await m2.remove('good')).length === 0, 'remove');
+await m2.close();
+process.exit(bad ? 1 : 0);

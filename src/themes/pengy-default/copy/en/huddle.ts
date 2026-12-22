@@ -1,4 +1,4 @@
-import { plural } from './plural'
+import { plural } from './plural';
 
 export default {
   claim: {
@@ -61,13 +61,13 @@ export default {
     instructions: 'Instructions',
     newExpertTitle: 'New expert',
     all: ' All experts',
-    chatModel: 'Chat\'s model',
+    chatModel: "Chat's model",
     copyName: (name: string | number | null | undefined) => `${name} copy`,
     search: 'Search experts',
     role: 'Role, in one line',
     colourN: (n: string | number | null | undefined) => `Colour ${n}`,
     duplicate: ' Duplicate to edit',
-    theChatModel: 'The chat\'s model',
+    theChatModel: "The chat's model",
     outfitIs: (outfit: string | number | null | undefined) => `Outfit: ${outfit}`,
     addRole: 'Add a one-line role',
     saved: (name: string) => `Saved ${name}.`,
@@ -91,8 +91,10 @@ export default {
     mostHatched: 'Most experts hatched in one chat',
     unlimited: 'Unlimited',
     parallelDetail: 'No more than this many experts work at the same time. The others wait for a free place. Fewer is gentler on rate limits and cost.',
-    hatchDetail: 'When no expert fits the problem, the facilitator defines one. A hatched expert stays in that chat, so you can @-mention it again for as long as the chat exists, and you can make it permanent.',
-    detail: 'A Huddle session pauses and asks before it passes this many tokens, counting every member. Unlimited never pauses it, so a Huddle session can run up a large bill: use it with care. Applies to Huddle sessions you start from now on.'
+    hatchDetail:
+      'When no expert fits the problem, the facilitator defines one. A hatched expert stays in that chat, so you can @-mention it again for as long as the chat exists, and you can make it permanent.',
+    detail:
+      'A Huddle session pauses and asks before it passes this many tokens, counting every member. Unlimited never pauses it, so a Huddle session can run up a large bill: use it with care. Applies to Huddle sessions you start from now on.'
   },
   dialog: {
     goal: 'Goal',
@@ -136,7 +138,8 @@ export default {
     tokensTitle: 'Tokens used by this Huddle session, against its budget',
     remove: 'Remove from huddle',
     wrapping: 'Wrapping up while members finish their current edits',
-    memberMenu: (name: string | number | null | undefined, status: string | number | null | undefined) => `${name}: ${status}. Click to open its work; right-click for more`,
+    memberMenu: (name: string | number | null | undefined, status: string | number | null | undefined) =>
+      `${name}: ${status}. Click to open its work; right-click for more`,
     budgetUsed: (budget: string | number | null | undefined) => `This huddle used its ${budget}-token budget.`,
     paused: 'Huddle paused. Members stopped mid-task; no edits were left half-done.'
   },
@@ -179,4 +182,4 @@ export default {
       short: 'Checks numbers, costs and margins'
     }
   }
-}
+};

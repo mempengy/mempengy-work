@@ -1,20 +1,20 @@
-import type { AgentEvent, PermissionMode, RunOptions } from '../shared/events'
+import type { AgentEvent, PermissionMode, RunOptions } from '../shared/events';
 
-export type TurnOutcome = 'done' | 'failed' | 'stopped'
+export type TurnOutcome = 'done' | 'failed' | 'stopped';
 
 /** What a hook changes about a chat's run. Every field is optional: a hook sets only what it cares about. */
 export interface RunOverrides {
-  hat?: RunOptions['hat']
-  model?: string
-  permission?: PermissionMode
+  hat?: RunOptions['hat'];
+  model?: string;
+  permission?: PermissionMode;
   /** The chat runs under no looser a mode than this, whatever else sets its permission. */
-  permissionCap?: PermissionMode
-  openRules?: boolean
-  readOnly?: boolean
+  permissionCap?: PermissionMode;
+  openRules?: boolean;
+  readOnly?: boolean;
   /** Added to the system prompt. Keep it the same from turn to turn, or the prompt cache is lost. */
-  promptExtra?: string
+  promptExtra?: string;
   /** The chat works in another chat's folder, so it takes no snapshots and shows no changes of its own. */
-  sharesFolder?: boolean
+  sharesFolder?: boolean;
 }
 
 /**
@@ -23,30 +23,42 @@ export interface RunOverrides {
  */
 export interface RunHooks {
   /** What this chat's run changes. Undefined for an ordinary chat. */
-  options?: (threadId: string) => RunOverrides | undefined
+  options?: (threadId: string) => RunOverrides | undefined;
   /** Notes for the model, added to the user message that starts a turn. Not shown in the transcript. */
-  notes?: (threadId: string) => string[]
+  notes?: (threadId: string) => string[];
   /** Messages waiting for this chat; they are taken when its run next looks at its queue, and join the run as the user's queued messages do. */
-  inbox?: (threadId: string) => string[]
+  inbox?: (threadId: string) => string[];
   /** Every event of a chat's run, as it happens. */
-  onEvent?: (threadId: string, ev: AgentEvent) => void
+  onEvent?: (threadId: string, ev: AgentEvent) => void;
   /** A turn ended for good. */
-  onTurnEnd?: (threadId: string, outcome: TurnOutcome) => void
+  onTurnEnd?: (threadId: string, outcome: TurnOutcome) => void;
 }
 
-const STRICTEST_FIRST: readonly PermissionMode[] = ['ask', 'edits', 'auto']
+const STRICTEST_FIRST: readonly PermissionMode[] = ['ask', 'edits', 'auto'];
 
 /** The stricter of the two modes; `cap` may be left out. */
 export const capped = (mode: PermissionMode, cap: PermissionMode | undefined): PermissionMode =>
-  cap && STRICTEST_FIRST.indexOf(cap) < STRICTEST_FIRST.indexOf(mode) ? cap : mode
+  cap && STRICTEST_FIRST.indexOf(cap) < STRICTEST_FIRST.indexOf(mode) ? cap : mode;
 
 /** Where two hooks set the same field, the earlier one wins; prompt text is joined, the strictest cap holds, and so does `sharesFolder`. */
 function mergeOverrides(list: RunOverrides[]): RunOverrides | undefined {
-  if (!list.length) return undefined
-  const promptExtra = list.map((o) => o.promptExtra).filter(Boolean).join('\n\n')
-  const merged: RunOverrides = Object.assign({}, ...[...list].reverse().map((o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined))))
-  const permissionCap = list.reduce<PermissionMode | undefined>((cap, o) => (o.permissionCap ? capped(o.permissionCap, cap) : cap), undefined)
-  return { ...merged, ...(permissionCap ? { permissionCap } : {}), ...(promptExtra ? { promptExtra } : {}), ...(list.some((o) => o.sharesFolder) ? { sharesFolder: true } : {}) }
+  if (!list.length) {
+    return undefined;
+  }
+
+  const promptExtra = list
+    .map((o) => o.promptExtra)
+    .filter(Boolean)
+    .join('\n\n');
+  const merged: RunOverrides = Object.assign({}, ...[...list].reverse().map((o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined))));
+  const permissionCap = list.reduce<PermissionMode | undefined>((cap, o) => (o.permissionCap ? capped(o.permissionCap, cap) : cap), undefined);
+
+  return {
+    ...merged,
+    ...(permissionCap ? { permissionCap } : {}),
+    ...(promptExtra ? { promptExtra } : {}),
+    ...(list.some((o) => o.sharesFolder) ? { sharesFolder: true } : {})
+  };
 }
 
 /** Several features' hooks as one, asked in order. */
@@ -57,5 +69,5 @@ export function composeHooks(hooks: readonly RunHooks[]): RunHooks {
     inbox: (id) => hooks.flatMap((h) => h.inbox?.(id) ?? []),
     onEvent: (id, ev) => hooks.forEach((h) => h.onEvent?.(id, ev)),
     onTurnEnd: (id, outcome) => hooks.forEach((h) => h.onTurnEnd?.(id, outcome))
-  }
+  };
 }

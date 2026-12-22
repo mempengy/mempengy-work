@@ -84,6 +84,7 @@
   "devDependencies": {
     "@babel/parser": "^7.29.21",
     "@preact/preset-vite": "^2.10.6",
+    "@stylistic/eslint-plugin": "6.1.0",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.12",
     "@types/yauzl": "^3.4.0",

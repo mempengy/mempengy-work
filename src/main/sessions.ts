@@ -1,51 +1,62 @@
-import type { Attachment } from '../shared/attachments'
-import { afterRun, clearQueue, dequeue, emptyQueue, enqueue, nextToSend, resume, take, type Queue, type Queued } from '../shared/queue'
-import type { AgentEvent } from '../shared/events'
-import { foldItem, type ChatDelta, type ChatSnapshot, type LiveChat, type SessionItem } from '../shared/session'
-import { fromItems, type TState } from '../shared/transcript'
-import { randomUUID } from 'node:crypto'
-import type { ThreadStore } from './db'
-import { HUDDLE_NOT_SAVED } from '../shared/huddle/events'
+import type { Attachment } from '../shared/attachments';
+import { afterRun, clearQueue, dequeue, emptyQueue, enqueue, nextToSend, resume, take, type Queue, type Queued } from '../shared/queue';
+import type { AgentEvent } from '../shared/events';
+import { foldItem, type ChatDelta, type ChatSnapshot, type LiveChat, type SessionItem } from '../shared/session';
+import { fromItems, type TState } from '../shared/transcript';
+import { randomUUID } from 'node:crypto';
+import type { ThreadStore } from './db';
+import { HUDDLE_NOT_SAVED } from '../shared/huddle/events';
 
 /** Somewhere to send deltas: a window. Kept abstract so sessions can be tested without Electron. */
 export interface Sink {
-  send(delta: ChatDelta): void
-  alive(): boolean
+  send(delta: ChatDelta): void;
+  alive(): boolean;
 }
 
 /** Not saved: they describe the moment, and a chat rebuilt from its log goes without them. */
-const NOT_SAVED = new Set<AgentEvent['type']>(['tool_draft', 'model_status', 'artifact_draft', 'artifact_changed', ...HUDDLE_NOT_SAVED, 'usage', 'compacting', 'summary_token', 'title'])
+const NOT_SAVED = new Set<AgentEvent['type']>([
+  'tool_draft',
+  'model_status',
+  'artifact_draft',
+  'artifact_changed',
+  ...HUDDLE_NOT_SAVED,
+  'usage',
+  'compacting',
+  'summary_token',
+  'title'
+]);
 /** Not part of the transcript at all: shown once to whoever is looking. */
-const TRANSIENT = new Set<AgentEvent['type']>(['tool_draft', 'model_status', 'artifact_draft', 'artifact_changed', ...HUDDLE_NOT_SAVED, 'title'])
+const TRANSIENT = new Set<AgentEvent['type']>(['tool_draft', 'model_status', 'artifact_draft', 'artifact_changed', ...HUDDLE_NOT_SAVED, 'title']);
 
 /** One chat's live state, owned by the main process. Windows only ever see copies of it. */
 class ChatSession {
-  lastUsed = Date.now()
+  lastUsed = Date.now();
   constructor(
     public state: TState,
     public seq: number
   ) {}
+
   /** Working, or waiting on the user: its state exists nowhere else, so it stays in memory. */
   get busy() {
-    return this.state.status === 'running' || this.state.status === 'approval'
+    return this.state.status === 'running' || this.state.status === 'approval';
   }
 }
 
 /** Idle chats kept in memory; older ones are rebuilt from the log when next looked at. */
-const MAX_IDLE = 30
+const MAX_IDLE = 30;
 
 /**
  * Holds every chat's authoritative state. Everything that happens in a chat goes through here: it is saved, folded into the
  * state, and sent to the attached windows. A window that reloads asks for a snapshot and carries on from there.
  */
 export class SessionStore {
-  private sessions = new Map<string, ChatSession>()
-  private sinks = new Set<Sink>()
+  private sessions = new Map<string, ChatSession>();
+  private sinks = new Set<Sink>();
   /**
    * The highest `seq` given out in any chat. A chat rebuilt after being dropped from memory starts from here, so its numbers are
    * always above what a window has already seen and a window can tell something happened in between.
    */
-  private highest = 0
+  private highest = 0;
 
   constructor(
     private threads: ThreadStore,
@@ -54,7 +65,7 @@ export class SessionStore {
 
   /** How many chats are held in memory. */
   get loaded() {
-    return this.sessions.size
+    return this.sessions.size;
   }
 
   /**
@@ -62,87 +73,116 @@ export class SessionStore {
    * as stopped everywhere, and hold its queue (the user decides whether the waiting messages still make sense). Returns the chats fixed.
    */
   recover(): string[] {
-    const fixed = this.threads.orphanedRuns()
+    const fixed = this.threads.orphanedRuns();
     for (const id of fixed) {
-      this.threads.appendEvent(id, { type: 'run_end', threadId: id, reason: 'stopped' })
-      const { queue } = this.threads.meta(id)
-      if (queue) this.threads.setQueue(id, afterRun(queue, 'stopped'))
+      this.threads.appendEvent(id, { type: 'run_end', threadId: id, reason: 'stopped' });
+      const { queue } = this.threads.meta(id);
+      if (queue) {
+        this.threads.setQueue(id, afterRun(queue, 'stopped'));
+      }
     }
-    return fixed
+
+    return fixed;
   }
 
   /** A window starts listening. Returns the chats that are working now, so it can load them. Attaching twice is harmless. */
   attach(sink: Sink): LiveChat[] {
-    this.sinks.add(sink)
-    return [...this.sessions].filter(([, s]) => s.state.status === 'running' || s.state.status === 'approval').map(([threadId, s]) => ({ threadId, status: s.state.status }))
+    this.sinks.add(sink);
+
+    return [...this.sessions]
+      .filter(([, s]) => s.state.status === 'running' || s.state.status === 'approval')
+      .map(([threadId, s]) => ({ threadId, status: s.state.status }));
   }
 
   detach(sink: Sink) {
-    this.sinks.delete(sink)
+    this.sinks.delete(sink);
   }
 
   snapshot(threadId: string): ChatSnapshot {
-    const s = this.session(threadId)
-    return { state: s.state, seq: s.seq }
+    const s = this.session(threadId);
+
+    return { state: s.state, seq: s.seq };
   }
 
   /** Something happened in a chat. `threadId` is the chat that works; an artifact draft is shown in the chat that owns the artifact. */
   emit(threadId: string, event: AgentEvent) {
-    const s = this.session(threadId) // before saving: a session made now must not also replay this event
-    if (!NOT_SAVED.has(event.type)) this.threads.appendEvent(threadId, event)
-    if (event.type === 'usage') this.threads.setUsage(threadId, { input: event.input, limit: event.limit })
-    if (TRANSIENT.has(event.type)) {
-      const target = event.type === 'artifact_draft' || event.type === 'artifact_changed' ? this.threads.resourceThreadId(threadId) : threadId
-      this.broadcast({ threadId: target, seq: this.sessions.get(target)?.seq ?? 0, at: Date.now(), transient: true, item: { kind: 'event', event } })
-      return
+    const s = this.session(threadId); // before saving: a session made now must not also replay this event
+    if (!NOT_SAVED.has(event.type)) {
+      this.threads.appendEvent(threadId, event);
     }
-    this.apply(threadId, s, { kind: 'event', event })
+
+    if (event.type === 'usage') {
+      this.threads.setUsage(threadId, { input: event.input, limit: event.limit });
+    }
+
+    if (TRANSIENT.has(event.type)) {
+      const target = event.type === 'artifact_draft' || event.type === 'artifact_changed' ? this.threads.resourceThreadId(threadId) : threadId;
+      this.broadcast({ threadId: target, seq: this.sessions.get(target)?.seq ?? 0, at: Date.now(), transient: true, item: { kind: 'event', event } });
+
+      return;
+    }
+
+    this.apply(threadId, s, { kind: 'event', event });
   }
 
   /** The user sent a message. */
   user(threadId: string, text: string, attachments: Attachment[], checkpointId: string | null, quiet = false, replyTo?: string, focusHatId?: string) {
-    const s = this.session(threadId)
-    const id = this.threads.appendUser(threadId, text, attachments, checkpointId, quiet, replyTo, focusHatId)
-    this.apply(threadId, s, { kind: 'user', text, ...(attachments.length ? { attachments } : {}), ...(quiet ? { quiet } : {}), ...(replyTo ? { replyTo } : {}) })
-    return id
+    const s = this.session(threadId);
+    const id = this.threads.appendUser(threadId, text, attachments, checkpointId, quiet, replyTo, focusHatId);
+    this.apply(threadId, s, {
+      kind: 'user',
+      text,
+      ...(attachments.length ? { attachments } : {}),
+      ...(quiet ? { quiet } : {}),
+      ...(replyTo ? { replyTo } : {})
+    });
+
+    return id;
   }
 
   /** The chat was rewound: rebuild from the saved history, forget the context usage and the waiting messages, and tell the windows to replace what they have. */
   rewound(threadId: string) {
-    const s = this.session(threadId)
-    this.threads.setUsage(threadId, null)
-    this.threads.setQueue(threadId, emptyQueue())
-    s.state = fromItems(this.threads.load(threadId))
-    this.apply(threadId, s, { kind: 'reset', state: s.state })
+    const s = this.session(threadId);
+    this.threads.setUsage(threadId, null);
+    this.threads.setQueue(threadId, emptyQueue());
+    s.state = fromItems(this.threads.load(threadId));
+    this.apply(threadId, s, { kind: 'reset', state: s.state });
   }
 
   // ---- Messages typed while the agent is busy. They are kept here, so a reload cannot lose them or stall them. ----
 
   /** Returns false when the queue is full. */
   enqueue(threadId: string, text: string, attachments: Attachment[]): boolean {
-    const q = enqueue(this.queueOf(threadId), { id: randomUUID(), text: text.trim(), attachments })
-    if (!q) return false
-    this.setQueue(threadId, q)
-    return true
+    const q = enqueue(this.queueOf(threadId), { id: randomUUID(), text: text.trim(), attachments });
+    if (!q) {
+      return false;
+    }
+
+    this.setQueue(threadId, q);
+
+    return true;
   }
 
   unqueue(threadId: string, id: string) {
-    this.setQueue(threadId, dequeue(this.queueOf(threadId), id))
+    this.setQueue(threadId, dequeue(this.queueOf(threadId), id));
   }
 
   /** One waiting message, taken off the queue wherever it is in it. Null if it is gone. */
   take(threadId: string, id: string): Queued | null {
-    const taken = take(this.queueOf(threadId), id)
-    if (taken) this.setQueue(threadId, taken.rest)
-    return taken?.item ?? null
+    const taken = take(this.queueOf(threadId), id);
+    if (taken) {
+      this.setQueue(threadId, taken.rest);
+    }
+
+    return taken?.item ?? null;
   }
 
   clearQueue(threadId: string) {
-    this.setQueue(threadId, clearQueue())
+    this.setQueue(threadId, clearQueue());
   }
 
   resumeQueue(threadId: string) {
-    this.setQueue(threadId, resume(this.queueOf(threadId)))
+    this.setQueue(threadId, resume(this.queueOf(threadId)));
   }
 
   /**
@@ -150,60 +190,71 @@ export class SessionStore {
    * With `resumed`, the user lifted a pause: the agent is free after a stop or an error too, so the next message goes.
    */
   takeNext(threadId: string, resumed = false): Queued | null {
-    const status = this.session(threadId).state.status
-    const q = resumed ? this.queueOf(threadId) : afterRun(this.queueOf(threadId), status)
-    const free = resumed && (status === 'stopped' || status === 'error') ? 'idle' : status
-    const next = nextToSend(q, free)
-    this.setQueue(threadId, next ? next.rest : q)
-    return next?.item ?? null
+    const status = this.session(threadId).state.status;
+    const q = resumed ? this.queueOf(threadId) : afterRun(this.queueOf(threadId), status);
+    const free = resumed && (status === 'stopped' || status === 'error') ? 'idle' : status;
+    const next = nextToSend(q, free);
+    this.setQueue(threadId, next ? next.rest : q);
+
+    return next?.item ?? null;
   }
 
   private queueOf(threadId: string): Queue {
-    return this.session(threadId).state.queue ?? emptyQueue()
+    return this.session(threadId).state.queue ?? emptyQueue();
   }
 
   private setQueue(threadId: string, queue: Queue) {
-    const s = this.session(threadId)
-    if (queue === s.state.queue || (!s.state.queue && !queue.items.length && !queue.paused)) return
-    this.threads.setQueue(threadId, queue)
-    this.apply(threadId, s, { kind: 'queue', queue })
+    const s = this.session(threadId);
+    if (queue === s.state.queue || (!s.state.queue && !queue.items.length && !queue.paused)) {
+      return;
+    }
+
+    this.threads.setQueue(threadId, queue);
+    this.apply(threadId, s, { kind: 'queue', queue });
   }
 
   /** The chat is gone. */
   drop(threadId: string) {
-    this.sessions.delete(threadId)
+    this.sessions.delete(threadId);
   }
 
   private session(threadId: string): ChatSession {
-    let s = this.sessions.get(threadId)
+    let s = this.sessions.get(threadId);
     if (!s) {
-      const { queue, usage } = this.threads.meta(threadId)
-      s = new ChatSession({ ...fromItems(this.threads.load(threadId)), queue, usage }, this.highest)
-      this.sessions.set(threadId, s)
-      this.evict(threadId)
+      const { queue, usage } = this.threads.meta(threadId);
+      s = new ChatSession({ ...fromItems(this.threads.load(threadId)), queue, usage }, this.highest);
+      this.sessions.set(threadId, s);
+      this.evict(threadId);
     }
-    s.lastUsed = Date.now()
-    return s
+
+    s.lastUsed = Date.now();
+
+    return s;
   }
 
   /** Past the limit, the idle chats used longest ago leave memory. Never the one just asked for, never one that is working. */
   private evict(keep: string) {
-    const idle = [...this.sessions].filter(([id, s]) => id !== keep && !s.busy).sort((a, b) => a[1].lastUsed - b[1].lastUsed)
-    for (const [id] of idle.slice(0, Math.max(0, idle.length + 1 - this.maxIdle))) this.sessions.delete(id)
+    const idle = [...this.sessions].filter(([id, s]) => id !== keep && !s.busy).sort((a, b) => a[1].lastUsed - b[1].lastUsed);
+    for (const [id] of idle.slice(0, Math.max(0, idle.length + 1 - this.maxIdle))) {
+      this.sessions.delete(id);
+    }
   }
 
   private apply(threadId: string, s: ChatSession, item: SessionItem) {
-    const at = Date.now()
-    s.state = foldItem(s.state, item, at)
-    s.seq++
-    this.highest = Math.max(this.highest, s.seq)
-    this.broadcast({ threadId, seq: s.seq, at, item })
+    const at = Date.now();
+    s.state = foldItem(s.state, item, at);
+    s.seq++;
+    this.highest = Math.max(this.highest, s.seq);
+    this.broadcast({ threadId, seq: s.seq, at, item });
   }
 
   private broadcast(delta: ChatDelta) {
     for (const sink of [...this.sinks]) {
-      if (sink.alive()) sink.send(delta)
-      else this.sinks.delete(sink)
+      if (sink.alive()) {
+        sink.send(delta);
+      } else {
+        this.sinks.delete(sink);
+      }
     }
   }
 }

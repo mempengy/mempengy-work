@@ -1,59 +1,71 @@
-import { useEffect, useState } from 'preact/hooks'
-import { Check, Code2, Copy, Eye } from 'lucide-preact'
-import { cn } from '@/lib/utils'
-import { errorMessage } from '../../../shared/errors'
-import { Button } from './ui/button'
-import { copy } from '../../../themes/active'
+import { useEffect, useState } from 'preact/hooks';
+import { Check, Code2, Copy, Eye } from 'lucide-preact';
+import { cn } from '@/lib/utils';
+import { errorMessage } from '../../../shared/errors';
+import { Button } from './ui/button';
+import { copy } from '../../../themes/active';
 
-const SVG_CACHE_LIMIT = 80
-const svgCache = new Map<string, string>()
+const SVG_CACHE_LIMIT = 80;
+const svgCache = new Map<string, string>();
 const cacheSvg = (key: string, svg: string) => {
-  if (svgCache.has(key)) svgCache.delete(key)
-  else if (svgCache.size >= SVG_CACHE_LIMIT) {
-    const oldest = svgCache.keys().next().value
-    if (oldest !== undefined) svgCache.delete(oldest)
+  if (svgCache.has(key)) {
+    svgCache.delete(key);
+  } else if (svgCache.size >= SVG_CACHE_LIMIT) {
+    const oldest = svgCache.keys().next().value;
+    if (oldest !== undefined) {
+      svgCache.delete(oldest);
+    }
   }
-  svgCache.set(key, svg)
-}
-let seq = 0
-let lastTheme: string | null = null
-let mermaidMod: Promise<typeof import('mermaid')['default']> | null = null
+
+  svgCache.set(key, svg);
+};
+
+let seq = 0;
+let lastTheme: string | null = null;
+let mermaidMod: Promise<(typeof import('mermaid'))['default']> | null = null;
 
 const loadMermaid = () => {
-  if (!mermaidMod) mermaidMod = import('mermaid').then((m) => m.default)
-  return mermaidMod
-}
+  if (!mermaidMod) {
+    mermaidMod = import('mermaid').then((m) => m.default);
+  }
+
+  return mermaidMod;
+};
 
 /**
  * Renders a fenced Mermaid diagram as inline SVG (lazy-loaded, strict security).
  * Caches rendered output by theme + source so unrelated edits in the document never re-layout.
  */
 export function MermaidDiagram({ code, dark }: { code: string; dark: boolean }) {
-  const trimmed = code.trim()
-  const theme = dark ? 'dark' : 'default'
-  const cacheKey = `${theme}::${trimmed}`
-  const [svg, setSvg] = useState<string | null>(() => svgCache.get(cacheKey) ?? null)
-  const [error, setError] = useState<string | null>(null)
-  const [showSource, setShowSource] = useState(false)
-  const [copied, setCopied] = useState(false)
+  const trimmed = code.trim();
+  const theme = dark ? 'dark' : 'default';
+  const cacheKey = `${theme}::${trimmed}`;
+  const [svg, setSvg] = useState<string | null>(() => svgCache.get(cacheKey) ?? null);
+  const [error, setError] = useState<string | null>(null);
+  const [showSource, setShowSource] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     if (!trimmed) {
-      setSvg(null)
-      setError(null)
-      return
+      setSvg(null);
+      setError(null);
+
+      return;
     }
-    const hit = svgCache.get(cacheKey)
+
+    const hit = svgCache.get(cacheKey);
     if (hit) {
-      cacheSvg(cacheKey, hit) // refresh LRU position
-      setSvg(hit)
-      setError(null)
-      return
+      cacheSvg(cacheKey, hit); // refresh LRU position
+      setSvg(hit);
+      setError(null);
+
+      return;
     }
-    let dead = false
+
+    let dead = false;
     void (async () => {
       try {
-        const mermaid = await loadMermaid()
+        const mermaid = await loadMermaid();
         if (lastTheme !== theme) {
           mermaid.initialize({
             startOnLoad: false,
@@ -61,34 +73,45 @@ export function MermaidDiagram({ code, dark }: { code: string; dark: boolean }) 
             theme,
             flowchart: { curve: 'basis' },
             fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif"
-          })
-          lastTheme = theme
+          });
+          lastTheme = theme;
         }
-        const id = `pengy-mmd-${++seq}`
-        const { svg: out } = await mermaid.render(id, trimmed)
+
+        const id = `pengy-mmd-${++seq}`;
+        const { svg: out } = await mermaid.render(id, trimmed);
         // Clean up any leftover temp container mermaid may leave on parse failure.
-        document.getElementById(`d${id}`)?.remove()
-        if (dead) return
-        cacheSvg(cacheKey, out)
-        setSvg(out)
-        setError(null)
+        document.getElementById(`d${id}`)?.remove();
+        if (dead) {
+          return;
+        }
+
+        cacheSvg(cacheKey, out);
+        setSvg(out);
+        setError(null);
       } catch (e) {
-        if (dead) return
-        setError(errorMessage(e).split('\n')[0] || copy.editor.mermaid.failed)
-        setSvg(null)
+        if (dead) {
+          return;
+        }
+
+        setError(errorMessage(e).split('\n')[0] || copy.editor.mermaid.failed);
+        setSvg(null);
       }
-    })()
+    })();
+
     return () => {
-      dead = true
-    }
-  }, [cacheKey, theme, trimmed])
+      dead = true;
+    };
+  }, [cacheKey, theme, trimmed]);
 
   const copySvg = async () => {
-    if (!svg) return
-    await navigator.clipboard.writeText(svg).catch(() => {})
-    setCopied(true)
-    setTimeout(() => setCopied(false), 1500)
-  }
+    if (!svg) {
+      return;
+    }
+
+    await navigator.clipboard.writeText(svg).catch(() => {});
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
 
   return (
     <div class="my-2 w-full overflow-hidden rounded-lg border bg-card" contentEditable={false}>
@@ -96,12 +119,7 @@ export function MermaidDiagram({ code, dark }: { code: string; dark: boolean }) 
         <span class="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{copy.editor.mermaid.label}</span>
         <div class="flex items-center gap-1">
           {svg && (
-            <Button
-              variant="ghost"
-              size="xs"
-              onClick={() => void copySvg()}
-              title={copy.editor.mermaid.copySvg}
-            >
+            <Button variant="ghost" size="xs" onClick={() => void copySvg()} title={copy.editor.mermaid.copySvg}>
               {copied ? <Check size={11} /> : <Copy size={11} />}
               {copied ? copy.common.copied : copy.editor.mermaid.svg}
             </Button>
@@ -126,13 +144,10 @@ export function MermaidDiagram({ code, dark }: { code: string; dark: boolean }) 
           </pre>
         </div>
       ) : svg ? (
-        <div
-          class="flex w-full justify-center overflow-x-auto p-4 [&_svg]:h-auto [&_svg]:max-w-full"
-          dangerouslySetInnerHTML={{ __html: svg }}
-        />
+        <div class="flex w-full justify-center overflow-x-auto p-4 [&_svg]:h-auto [&_svg]:max-w-full" dangerouslySetInnerHTML={{ __html: svg }} />
       ) : (
         <div class="flex h-24 items-center justify-center text-xs text-muted-foreground">{copy.editor.mermaid.rendering}</div>
       )}
     </div>
-  )
+  );
 }

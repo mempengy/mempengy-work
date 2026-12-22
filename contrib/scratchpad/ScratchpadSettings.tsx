@@ -1,6 +1,6 @@
-import { Switch } from '@/components/ui/switch'
-import { copy } from './copy'
-import { enabled, setEnabled } from './state'
+import { Switch } from '@/components/ui/switch';
+import { copy } from './copy';
+import { enabled, setEnabled } from './state';
 
 export function ScratchpadSettings() {
   return (
@@ -11,5 +11,5 @@ export function ScratchpadSettings() {
       </div>
       <Switch on={enabled.value} onChange={(on) => void setEnabled(on)} label={copy.enable} />
     </div>
-  )
+  );
 }

@@ -1,7 +1,7 @@
-import { createHash } from 'node:crypto'
-import { mkdirSync } from 'node:fs'
-import { join, resolve } from 'node:path'
-import type { ToolSetup } from './sandbox'
+import { createHash } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import type { ToolSetup } from './sandbox';
 
 /**
  * What every shell command gets for its workspace. `PENGY_SKILLS` points at the readable copy of the skills. A sandboxed
@@ -11,8 +11,9 @@ import type { ToolSetup } from './sandbox'
  */
 export function toolSetup(cacheRoot: string, skillsRoot: string): (workspace: string) => ToolSetup {
   return (workspace) => {
-    const uv = join(cacheRoot, 'uv', createHash('sha256').update(resolve(workspace)).digest('hex').slice(0, 16))
-    mkdirSync(uv, { recursive: true })
-    return { env: { PENGY_SKILLS: skillsRoot }, sandboxed: { env: { UV_CACHE_DIR: uv }, writePaths: [uv] } }
-  }
+    const uv = join(cacheRoot, 'uv', createHash('sha256').update(resolve(workspace)).digest('hex').slice(0, 16));
+    mkdirSync(uv, { recursive: true });
+
+    return { env: { PENGY_SKILLS: skillsRoot }, sandboxed: { env: { UV_CACHE_DIR: uv }, writePaths: [uv] } };
+  };
 }

@@ -1,28 +1,28 @@
-import { ArrowUpRight, Monitor } from 'lucide-preact'
-import { activeId } from '@/state'
-import { docList } from '@/docs'
-import { setPane } from '@/layout'
-import { openTab } from '@/tabs'
-import { cn } from '@/lib/utils'
-import { cardClass } from './ui/card'
-import { copy } from '../../../themes/active'
+import { ArrowUpRight, Monitor } from 'lucide-preact';
+import { activeId } from '@/state';
+import { docList } from '@/docs';
+import { setPane } from '@/layout';
+import { openTab } from '@/tabs';
+import { cn } from '@/lib/utils';
+import { cardClass } from './ui/card';
+import { copy } from '../../../themes/active';
 
 /** Clickable preview card for a `kind: 'html'` sandboxed visual mockup artifact. */
 export function HtmlLinkCard({ htmlId, title: fallbackTitle, className }: { htmlId: number; title?: string; className?: string }) {
-  const tid = activeId.value
-  const item = docList.value.find((d) => d.id === htmlId && d.kind === 'html')
-  const title = item?.title || fallbackTitle || copy.editor.card.canvasNumber(htmlId || '?')
-  const missing = !item && docList.value.length > 0
+  const tid = activeId.value;
+  const item = docList.value.find((d) => d.id === htmlId && d.kind === 'html');
+  const title = item?.title || fallbackTitle || copy.editor.card.canvasNumber(htmlId || '?');
+  const missing = !item && docList.value.length > 0;
 
   return (
-        <button
+    <button
       type="button"
       contentEditable={false}
       disabled={missing || !htmlId}
       onClick={() => {
         if (tid && htmlId && !missing) {
-          openTab(tid, { kind: 'html', id: htmlId })
-          setPane(tid, true)
+          openTab(tid, { kind: 'html', id: htmlId });
+          setPane(tid, true);
         }
       }}
       class={cn(cardClass(!missing), 'my-2 flex w-full items-center gap-3 p-3.5 text-left', missing && 'cursor-default opacity-65', className)}
@@ -38,5 +38,5 @@ export function HtmlLinkCard({ htmlId, title: fallbackTitle, className }: { html
       </div>
       {!missing && <ArrowUpRight size={15} class="shrink-0 text-muted-foreground" />}
     </button>
-  )
+  );
 }
