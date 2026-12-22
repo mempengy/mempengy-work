@@ -5,14 +5,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Settings, type Cipher } from '../src/main/settings'
 import { ThreadStore } from '../src/main/db'
-import { resolveModel } from '../src/main/agent/models'
+import { ProviderRegistry, createBuiltinProviders } from '../src/main/agent/providers'
 
 const rot: Cipher = { available: () => true, encrypt: (s) => Buffer.from([...s].reverse().join('')).toString('base64'), decrypt: (b) => [...Buffer.from(b, 'base64').toString()].reverse().join('') }
 const ok = (n: string) => console.log('PASS', n)
 const dir = mkdtempSync(join(tmpdir(), 'pengy-p1-'))
+const meta = () => createBuiltinProviders().map((p) => p.meta)
 
 // --- settings & secrets ---
-let s = new Settings(dir, rot)
+let s = new Settings(dir, rot, undefined, meta)
 assert.equal(s.public().activeModel, ''); assert.equal(s.public().models.length, 0); ok('defaults: no models until a provider is connected')
 s.setKey('anthropic', '  sk-ant-SECRET123  ')
 assert.equal(s.getKey('anthropic'), 'sk-ant-SECRET123'); ok('key round-trips (trimmed)')
@@ -22,7 +23,7 @@ s.update({})
 const onDisk = readFileSync(join(dir, 'secrets.json'), 'utf8') + readFileSync(join(dir, 'settings.json'), 'utf8')
 assert.ok(!onDisk.includes('SECRET123')); ok('key not in plaintext on disk')
 assert.equal(statSync(join(dir, 'secrets.json')).mode & 0o777, 0o600); ok('secrets file is 0600')
-s = new Settings(dir, rot)
+s = new Settings(dir, rot, undefined, meta)
 assert.equal(s.getKey('anthropic'), 'sk-ant-SECRET123'); ok('persists across restart')
 assert.throws(() => new Settings(mkdtempSync(join(tmpdir(), 'x-')), { ...rot, available: () => false }).setKey('openai', 'k'), /Secure storage/); ok('refuses plaintext fallback')
 s.clearKey('anthropic'); assert.equal(s.getKey('anthropic'), undefined); ok('clear key')
@@ -32,11 +33,12 @@ s.setWorkspace('/a'); s.setWorkspace('/b'); s.setWorkspace('/a')
 assert.deepEqual(s.public().recents, ['/a', '/b']); assert.equal(s.workspace, '/a'); ok('workspace recents MRU')
 
 // --- model resolution ---
-await assert.rejects(resolveModel('openai:foo', s), /No API key saved for openai/); ok('missing key gives actionable error')
-await assert.rejects(resolveModel('nope:foo', s), /Unknown provider/); ok('unknown provider rejected')
-s.setKey('anthropic', 'sk-ant-x'); const m = await resolveModel('anthropic:claude-sonnet-5-5', s)
+const registry = new ProviderRegistry(s)
+await assert.rejects(registry.resolveModel('openai:foo'), /No API key saved for openai/); ok('missing key gives actionable error')
+await assert.rejects(registry.resolveModel('nope:foo'), /Unknown provider/); ok('unknown provider rejected')
+s.setKey('anthropic', 'sk-ant-x'); const m = await registry.resolveModel('anthropic:claude-sonnet-5-5')
 assert.ok(m && typeof (m as any).invoke === 'function'); ok('anthropic model constructed')
-const om = await resolveModel('ollama:llama3', s); assert.ok(om); ok('ollama needs no key')
+const om = await registry.resolveModel('ollama:llama3'); assert.ok(om); ok('ollama needs no key')
 
 // --- thread store ---
 const db = new ThreadStore(join(dir, 't.db'))

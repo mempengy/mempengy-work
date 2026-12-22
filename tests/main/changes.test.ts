@@ -5,9 +5,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Changed } from '../../src/main/changes'
 import { Settings, type Cipher } from '../../src/main/settings'
+import { createBuiltinProviders } from '../../src/main/agent/providers/registry'
 
 const cipher: Cipher = { available: () => true, encrypt: (s) => Buffer.from(s).toString('base64'), decrypt: (b) => Buffer.from(b, 'base64').toString() }
-const settings = () => new Settings(mkdtempSync(join(tmpdir(), 'pengy-settings-')), cipher)
+const providersMeta = () => createBuiltinProviders().map((p) => p.meta)
+const settings = () => new Settings(mkdtempSync(join(tmpdir(), 'pengy-settings-')), cipher, undefined, providersMeta)
 
 test('a listener hears each change, and stops hearing after it unsubscribes', () => {
   const c = new Changed()

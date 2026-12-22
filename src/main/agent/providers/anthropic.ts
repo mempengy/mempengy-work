@@ -65,7 +65,8 @@ export class AnthropicProvider implements ModelProvider {
     const base = ctx.fetch ?? fetch
     const tracked = createHeaderCapturingFetch(base, (h) => this.captureHeaders(h, ctx.onUsage))
     const json = await fetchJson('https://api.anthropic.com/v1/models?limit=100', { 'x-api-key': ctx.apiKey!, 'anthropic-version': '2023-06-01' }, tracked)
-    const entries: ProviderModelEntry[] = (json.data ?? []).map((m: any) => {
+    const { data } = json as { data?: (NonNullable<Parameters<typeof parseContextWindow>[0]> & { id?: unknown })[] }
+    const entries: ProviderModelEntry[] = (data ?? []).map((m) => {
       const contextWindow = parseContextWindow(m)
       return {
         id: String(m.id ?? ''),

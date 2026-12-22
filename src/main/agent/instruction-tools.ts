@@ -1,6 +1,7 @@
 import { tool } from 'langchain'
 import { z } from 'zod'
 import { appendProjectNote } from '../instructions'
+import type { ToolConfig } from './tool-helpers'
 
 /**
  * Lets the agent suggest a lasting note for the project's instructions file (a build command, a convention, a trap it hit). It waits for
@@ -9,7 +10,7 @@ import { appendProjectNote } from '../instructions'
 export function instructionTools() {
   return [
     tool(
-      async (input: { note: string }, cfg: any): Promise<string> => {
+      async (input: { note: string }, cfg: ToolConfig): Promise<string> => {
         try {
           const workspace = cfg?.configurable?.workspace
           if (!workspace) return 'Error: this chat has no working folder.'

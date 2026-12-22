@@ -4,6 +4,8 @@ import { GuardedFilesystemBackend } from './guarded-backend'
 import { ProjectBackend } from './project-backend'
 import type { BaseCheckpointSaver } from '@langchain/langgraph'
 import { todoListMiddleware } from 'langchain'
+import type { StructuredTool } from '@langchain/core/tools'
+import type { BaseLanguageModel } from '@langchain/core/language_models/base'
 import { mkdirSync } from 'node:fs'
 import type { PermissionMode, RunOptions, SandboxConfig, ThreadMode } from '../../shared/events'
 import { CONSULT_TOOLS, MEMBER_RULES, MEMBER_RULES_OPEN, MEMBER_TOOLS } from '../../shared/huddle/hats'
@@ -50,9 +52,9 @@ export interface AgentBlueprint {
   /** What the assistant is called. Also part of `instructions` when renamed, so the cache key covers it. */
   personaName?: string
   /** The model, as the provider made it. */
-  model: unknown
+  model: BaseLanguageModel
   /** Models of their own for helper work. A missing one means the helper uses `model`. */
-  helpers?: { explore?: unknown; research?: unknown; quick?: unknown }
+  helpers?: { explore?: BaseLanguageModel; research?: BaseLanguageModel; quick?: BaseLanguageModel }
   /** How the harness is tuned for `model`; `base` when not given. */
   profile?: ModelProfile
   /** Profiles of the helpers' own models. A missing one means the helper follows `profile`. */
@@ -64,8 +66,8 @@ export interface AgentBlueprint {
   /** The model's context window, in tokens. */
   contextLimit: number
   /** Tools the app provides, and those from connected servers (which always ask unless everything is allowed). */
-  tools: any[]
-  externalTools: any[]
+  tools: StructuredTool[]
+  externalTools: StructuredTool[]
   /** Command prefixes the user chose to always allow, for the project of a chat. */
   allowedCommands?: (threadId: string | undefined) => string[]
   /** Runs checks on edited files in code chats; absent in tests. */
@@ -97,7 +99,7 @@ const SKILL_SHELL_NOTE =
 function backendFor(b: AgentBlueprint) {
   // FilesystemBackend has no built-in execute tool: the sandbox-aware one in shell-tools.ts is used instead.
   const workspace = new GuardedFilesystemBackend({ rootDir: b.workspace, virtualMode: true }) // file tools confined to the workspace; edits refused when the file changed since it was read
-  const routes: Record<string, any> = {}
+  const routes: Record<string, FilesystemBackend> = {}
   // Each added folder is mounted at its own absolute path, so the file tools and the shell name a file the same way.
   for (const dir of b.folders ?? []) routes[`${dir}/`] = new GuardedFilesystemBackend({ rootDir: dir, virtualMode: true, readOnly: b.readOnlyFolders })
   if (b.spillDir) {
@@ -151,10 +153,10 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
   const backend = backendFor(b)
   const mode = b.mode ?? 'work'
   const tools = withComputer(toolsForMode(mode, b.tools), !!b.images?.vision)
-  const model = streamSummaries(b.model as any) as any
+  const model = streamSummaries(b.model)
   const tuning = (b.profile ?? base).settings
   const compaction = summarizationFor(b.contextLimit, tuning.compactAt)
-  const extNames = b.externalTools.map((t) => t.name as string)
+  const extNames = b.externalTools.map((t) => t.name)
   const interruptOn = interruptFor(b.permission, extNames, b.sandbox, b.allowedCommands, mode, b.isPlanning, tools.some((t: { name: string }) => t.name.startsWith('computer_')))
   const ceiling = b.runBudget ?? tuning.runBudget ?? RUN_LIMITS[mode].tokens
   const withSuffix = (text: string, suffix = tuning.promptSuffix) => (suffix ? `${text}\n\n${suffix}` : text)
@@ -205,7 +207,7 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
       // Edited source files are checked in the sandbox, only where the chat may run commands without asking.
       ...(mode === 'code' && b.diagnostics ? [diagnosticsMiddleware({ ...b.diagnostics, allowed: (id) => b.permission !== 'ask' || !!b.allowedCommands?.(id).includes('run_checks') })] : []),
       // Same name as the built-in one, so this replaces it with limits that fit the model.
-      withClearedResults(createSummarizationMiddleware({ model: b.helpers?.quick ? (streamSummaries(b.helpers.quick as any) as any) : model, backend, trigger: compaction.trigger, keep: compaction.keep, truncateArgsSettings: compaction.truncateArgsSettings, ...(mode === 'code' ? { summaryPrompt: CODE_SUMMARY_PROMPT } : {}) }), b.contextLimit, tuning, compaction.skipReply),
+      withClearedResults(createSummarizationMiddleware({ model: b.helpers?.quick ? streamSummaries(b.helpers.quick) : model, backend, trigger: compaction.trigger, keep: compaction.keep, truncateArgsSettings: compaction.truncateArgsSettings, ...(mode === 'code' ? { summaryPrompt: CODE_SUMMARY_PROMPT } : {}) }), b.contextLimit, tuning, compaction.skipReply),
       // Screenshots are large and soon stale: only the newest few are sent.
       pruneScreenshots(),
       // Last, so it works on exactly what is about to be sent.
@@ -218,8 +220,8 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
         name: RESEARCHER.name,
         description: RESEARCHER.description,
         systemPrompt: withSuffix(RESEARCHER.systemPrompt, suffixFor(b.helperProfiles?.research)),
-        tools: tools.filter((t: any) => RESEARCHER.tools.includes(t.name)),
-        ...(b.helpers?.research ? { model: b.helpers.research as any } : {}),
+        tools: tools.filter((t) => RESEARCHER.tools.includes(t.name)),
+        ...(b.helpers?.research ? { model: b.helpers.research } : {}),
         // Reading only: the sub-agent would otherwise inherit the file-writing and shell tools.
         middleware: [onlyTools([...RESEARCHER.tools, ...READ_TOOLS])],
         interruptOn
@@ -230,8 +232,8 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
             name: s.name,
             description: s.description,
             systemPrompt: withSuffix(s.systemPrompt, suffixFor(b.helperProfiles?.explore)),
-            tools: tools.filter((t: any) => s.tools.includes(t.name)),
-            ...(b.helpers?.explore ? { model: b.helpers.explore as any } : {}),
+            tools: tools.filter((t) => s.tools.includes(t.name)),
+            ...(b.helpers?.explore ? { model: b.helpers.explore } : {}),
             middleware: [onlyTools(s.tools)],
             interruptOn
           }))

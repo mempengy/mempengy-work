@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { scrubbedEnv } from '../sandbox'
 import { inWorkspace, relativeTo } from './workspace-path'
 import { assertWritable, foldersOf, rootFor } from './roots'
+import type { ToolConfig } from './tool-helpers'
 
 const TIMEOUT_MS = 20_000
 const MAX_CHARS = 30_000
@@ -55,8 +56,11 @@ const rev = z
   .max(200)
   .refine((s) => !s.startsWith('-') && !/[\s\0]/.test(s), 'Not a valid revision.')
 
+/** The arguments that say which repository a call is about. */
+type Target = { folder?: string; path?: string; paths?: string[] }
+
 /** The repository a call is about: `folder` if given, else the added folder its path points into, else the main folder. */
-function repoOf(cfg: any, input: { folder?: string; path?: string; paths?: string[] }): string {
+function repoOf(cfg: ToolConfig, input: Target): string {
   const main = cfg?.configurable?.workspace
   if (!main) throw new Error('This chat has no working folder.')
   const folders = foldersOf(cfg)
@@ -77,9 +81,9 @@ const folder = z.string().optional().describe('An added folder of the project, a
 /** Read-only git for code chats: status, diff, history and blame. Nothing here changes the repository. */
 export function gitTools(git = 'git') {
   const pathArg = (workspace: string, p?: string) => (p ? inRepo(workspace, p) : undefined)
-  const guard = (fn: (input: any, workspace: string) => Promise<string>) => async (input: any, cfg: any): Promise<string> => {
+  const guard = <I extends object>(fn: (input: I, workspace: string) => Promise<string>) => async (input: I, cfg: ToolConfig): Promise<string> => {
     try {
-      return (await fn(input, repoOf(cfg, input))) || '(no output)'
+      return (await fn(input, repoOf(cfg, input as Target))) || '(no output)'
     } catch (e) {
       return `Error: ${e instanceof Error ? e.message : String(e)}`
     }
@@ -171,10 +175,10 @@ const branchName = z
  * Repository hooks stay off (see SAFE), so a hook cannot run code through these. They wait for approval in every mode but auto.
  */
 export function gitWriteTools(git = 'git') {
-  const guard = (fn: (input: any, workspace: string) => Promise<string>) => async (input: any, cfg: any): Promise<string> => {
+  const guard = <I extends object>(fn: (input: I, workspace: string) => Promise<string>) => async (input: I, cfg: ToolConfig): Promise<string> => {
     try {
-      const cwd = repoOf(cfg, input)
-      assertWritable(cfg, cwd !== cfg.configurable.workspace)
+      const cwd = repoOf(cfg, input as Target)
+      assertWritable(cfg, cwd !== cfg.configurable?.workspace)
       return (await fn(input, cwd)) || '(done)'
     } catch (e) {
       return `Error: ${e instanceof Error ? e.message : String(e)}`

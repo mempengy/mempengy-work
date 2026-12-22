@@ -58,8 +58,8 @@ export class OpenAIProvider implements ModelProvider {
   async listModels(ctx: ProviderRequestContext): Promise<ProviderModelEntry[]> {
     const tracked = createHeaderCapturingFetch(ctx.fetch ?? fetch, (h) => this.captureHeaders(h, ctx.onUsage))
     const json = await fetchJson('https://api.openai.com/v1/models', { authorization: `Bearer ${ctx.apiKey}` }, tracked)
-    const entries: ProviderModelEntry[] = (json.data ?? [])
-      .map((m: any) => ({ id: String(m.id ?? '') }))
+    const entries: ProviderModelEntry[] = ((json as { data?: { id?: unknown }[] }).data ?? [])
+      .map((m) => ({ id: String(m.id ?? '') }))
       .filter((e: ProviderModelEntry) => e.id && !NOT_CHAT.test(e.id))
     return dedupeModels(entries)
   }

@@ -139,8 +139,8 @@ interface OpenCodeWindowPayload {
   resetAt?: string | number
 }
 
-function parseOpenCodeUsage(json: any, now = Date.now()): UsageWindow[] {
-  const root = json?.usage ?? json ?? {}
+function parseOpenCodeUsage(json: unknown, now = Date.now()): UsageWindow[] {
+  const root = ((json as { usage?: unknown } | null)?.usage ?? json ?? {}) as Record<string, OpenCodeWindowPayload | undefined>
   const defs: { keys: string[]; id: string; label: string; period: UsagePeriod }[] = [
     { keys: ['rolling', 'five_hour', '5h'], id: 'rolling', label: '5-hour', period: '5h' },
     { keys: ['daily', 'day'], id: 'daily', label: 'Daily', period: 'daily' },

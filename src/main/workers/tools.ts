@@ -1,6 +1,7 @@
 import { tool } from 'langchain'
 import { z } from 'zod'
 import { MAX_RUNNING_WORKERS, type WorkerRow, type WorkerStore } from './store'
+import type { ToolConfig } from '../agent/tool-helpers'
 
 export interface WorkerToolDeps {
   workers: Pick<WorkerStore, 'isWorker' | 'running' | 'byName' | 'list' | 'createWorktree' | 'changes' | 'merge' | 'remove'>
@@ -10,7 +11,7 @@ export interface WorkerToolDeps {
   stop: (threadId: string) => void
 }
 
-const threadOf = (cfg: any): string | undefined => (cfg?.configurable?.thread_id ? String(cfg.configurable.thread_id) : undefined)
+const threadOf = (cfg: ToolConfig): string | undefined => (cfg?.configurable?.thread_id ? String(cfg.configurable.thread_id) : undefined)
 const live = (w: WorkerRow) => w.status !== 'merged' && w.status !== 'discarded'
 
 /** The first thing a worker is told: where it is, what to do, and the limits that keep it from stepping on anything. */
@@ -19,13 +20,13 @@ export const workerBrief = (name: string, branch: string, task: string, deps = f
 
 /** Tools for a code chat to hand work to background workers and bring their results back. */
 export function workerTools(deps: WorkerToolDeps) {
-  const need = (cfg: any) => {
+  const need = (cfg: ToolConfig) => {
     const id = threadOf(cfg)
     if (!id) throw new Error('No chat to work from.')
     if (deps.workers.isWorker(id)) throw new Error('A worker cannot start or manage workers. Report back to the main agent instead.')
     return id
   }
-  const guard = (fn: (input: any, parent: string) => Promise<string>) => async (input: any, cfg: any): Promise<string> => {
+  const guard = <I>(fn: (input: I, parent: string) => Promise<string>) => async (input: I, cfg: ToolConfig): Promise<string> => {
     try {
       return await fn(input, need(cfg))
     } catch (e) {

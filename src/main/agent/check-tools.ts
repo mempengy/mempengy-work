@@ -7,6 +7,7 @@ import { parseFailures, tailLines } from '../checks/parse'
 import { scrubbedEnv, type ExecResult, type SandboxSettings } from '../sandbox'
 import { blockedHintMessage } from './shell-tools'
 import { foldersOf, rootFor, writableFoldersOf } from './roots'
+import type { ToolConfig } from './tool-helpers'
 
 const CHECK_TIMEOUT_SEC = 300
 const MAX_CHARS = 30_000
@@ -62,7 +63,7 @@ export async function runCheck(deps: CheckToolDeps, check: Check, cwd: string, f
 export function checkTools(deps: CheckToolDeps) {
   return [
     tool(
-      async (input: { only?: string[]; folder?: string }, cfg: any): Promise<string> => {
+      async (input: { only?: string[]; folder?: string }, cfg: ToolConfig): Promise<string> => {
         const threadId = cfg?.configurable?.thread_id
         const main = cfg?.configurable?.workspace ?? (threadId ? deps.rootOf(String(threadId)) : null)
         if (!main) return 'Error: This chat has no working folder.'

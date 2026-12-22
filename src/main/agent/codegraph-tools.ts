@@ -3,12 +3,13 @@ import { z } from 'zod'
 import type { CodeGraphService } from '../codegraph/service'
 import { inWorkspace } from './workspace-path'
 import { foldersOf, rootFor } from './roots'
+import type { ToolConfig } from './tool-helpers'
 
 /** Questions about how a project's code fits together, answered from its code graph. Read-only; off unless the user turned CodeGraph on. */
 export function codegraphTools(graph: CodeGraphService) {
   return [
     tool(
-      async (input: { query: string; path?: string }, cfg: any): Promise<string> => {
+      async (input: { query: string; path?: string }, cfg: ToolConfig): Promise<string> => {
         try {
           const main = cfg?.configurable?.workspace
           if (!main) return 'Error: This chat has no working folder.'
