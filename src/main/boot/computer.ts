@@ -39,6 +39,8 @@ export function createComputer({ settings, threads, workers, stopRun, shutdown }
     allowAlways: () => void settings.update({ computerAccess: 'always' }),
     isAllowedInChat: (id) => threads.isComputerAllowed(id),
     allowInChat: (id) => threads.allowComputer(id),
+    appsAllowedInChat: (id) => threads.computerApps(id),
+    allowAppsInChat: (id, apps) => threads.allowComputerApps(id, apps),
     isWorker: (id) => workers.isWorker(id)
   });
   let stopComputer = () => {};
@@ -68,6 +70,7 @@ export function createComputer({ settings, threads, workers, stopRun, shutdown }
         isWorker: (id) => workers.isWorker(id),
         ownPid: process.pid,
         access: (id) => access.state(id),
+        allowsApp: (id, app) => access.allowsApp(id, app),
         show: (step) => overlay.show(step),
         thumbnail
       })

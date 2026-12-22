@@ -75,7 +75,7 @@ export function ComputerUseSettings() {
         <h4 class="text-[13px] font-medium">{copy.settings.computer.rules}</h4>
         <ul class="mt-1.5 list-disc space-y-1 pl-4 text-xs text-muted-foreground">
           <li>{copy.settings.computer.ruleAsk}</li>
-          <li>{copy.settings.computer.ruleRefused}</li>
+          <li>{copy.settings.computer.ruleHighRisk}</li>
           <li>{copy.settings.computer.ruleStop}</li>
           <li>{copy.settings.computer.ruleImages}</li>
         </ul>

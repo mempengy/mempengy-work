@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { interruptFor } from '../../src/main/agent/permissions';
-import { ComputerAccess, type AccessDeps } from '../../src/main/computer/access';
+import { ComputerAccess, recordAccessAnswers, type AccessDeps } from '../../src/main/computer/access';
 import { computerTools } from '../../src/main/computer/tools';
 import { ControlLock } from '../../src/main/computer/guard';
 import type { ComputerDriver } from '../../src/main/computer/driver';
@@ -10,12 +10,15 @@ import { drivesDesktop } from '../../src/shared/desktop-control';
 
 function setup(mode: ComputerMode = 'ask') {
   const chats = new Set<string>();
+  const apps = new Map<string, string[]>();
   let current = mode;
   const deps: AccessDeps = {
     mode: () => current,
     allowAlways: () => (current = 'always'),
     isAllowedInChat: (id) => chats.has(id),
     allowInChat: (id) => void chats.add(id),
+    appsAllowedInChat: (id) => apps.get(id) ?? [],
+    allowAppsInChat: (id, added) => void apps.set(id, [...(apps.get(id) ?? []), ...added]),
     isWorker: (id) => id === 'worker'
   };
 
@@ -97,4 +100,51 @@ test('shell commands that drive other apps are recognised, and ordinary ones are
   ]) {
     assert.ok(!drivesDesktop(command), command);
   }
+});
+
+const TERMINAL = 'com.apple.Terminal';
+const CHROME = 'com.google.Chrome';
+
+test('a high-risk app is asked about even when the computer is always allowed, and never for all chats', () => {
+  const { access, mode } = setup('always');
+  assert.equal(access.allowsApp('a', 'com.apple.calculator'), true);
+  assert.equal(access.allowsApp('a', TERMINAL), false);
+  assert.equal(access.needsCard('a', 'r1', [TERMINAL]), true);
+  access.allow('a', 'turn', [TERMINAL]);
+  assert.deepEqual([access.allowsApp('a', TERMINAL), access.allowsApp('a', CHROME), access.allowsApp('b', TERMINAL)], [true, false, false]);
+  access.endTurn('a');
+  assert.equal(access.allowsApp('a', TERMINAL), false);
+  access.allow('a', 'chat', [CHROME]);
+  access.endTurn('a');
+  assert.equal(access.allowsApp('a', CHROME), true);
+  access.allow('b', 'always', [TERMINAL]);
+  access.endTurn('b');
+  assert.equal(access.allowsApp('b', TERMINAL), false);
+  assert.equal(mode(), 'always');
+});
+
+test('denying a high-risk app leaves the rest of the computer alone, and is not asked again that turn', () => {
+  const { access } = setup();
+  access.allow('a', 'turn');
+  assert.equal(access.needsCard('a', 'r1', [TERMINAL]), true);
+  access.deny('a', [TERMINAL]);
+  assert.equal(access.state('a'), 'allowed');
+  assert.equal(access.needsCard('a', 'r2', [TERMINAL]), false);
+  access.endTurn('a');
+  assert.equal(setup('never').access.needsCard('a', 'r3', [TERMINAL]), false);
+});
+
+test('a request naming a high-risk app waits for the user even when the computer is always allowed', () => {
+  const { access } = setup('always');
+  const review = interruptFor('auto', { computer: true, computerAccess: access }).computer_request_access;
+  const ask = (id: string, args: object) =>
+    review.when?.({ toolCall: { id, name: 'computer_request_access', args }, runtime: { configurable: { thread_id: 'a' } } });
+  assert.equal(ask('r1', { apps: ['Calculator'] }), false);
+  assert.equal(ask('r2', { high_risk_apps: [TERMINAL] }), true);
+  recordAccessAnswers(access, {
+    threadId: 'a',
+    requests: [{ call: { id: 'r2', name: 'computer_request_access', args: { high_risk_apps: [TERMINAL] } } }],
+    decisions: [{ type: 'approve', computer: 'turn' }]
+  });
+  assert.equal(access.allowsApp('a', TERMINAL), true);
 });

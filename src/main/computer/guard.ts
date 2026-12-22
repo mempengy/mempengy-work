@@ -2,7 +2,7 @@
  * What stands between the agent and the desktop: which apps a chat has been allowed, which one chat holds the computer,
  * and the check that a call's window really belongs to the app it was approved for. No Electron here, so it can be tested.
  */
-import { refusedApp } from '../../shared/computer';
+import { isOffLimitsApp } from '../../shared/computer';
 import type { ComputerDriver, WindowInfo } from './driver';
 import { theme } from '../../themes/active';
 
@@ -52,7 +52,7 @@ export async function targetWindow(
   windowId: number,
   ownPid: number
 ): Promise<{ window: WindowInfo; appName: string; windows: WindowInfo[] }> {
-  if (refusedApp(app)) {
+  if (isOffLimitsApp(app)) {
     throw new Error(`${app || 'That app'} is off limits to computer use. Do not try another way round; tell the user.`);
   }
 

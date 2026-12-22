@@ -3,12 +3,15 @@
 /** The grant for listing apps and windows, which names no single app. */
 export const LIST_GRANT = '*list';
 
+/** Mempengy itself (the dev build runs as Electron): an agent that could click here could answer its own permission cards. */
+const OWN_APPS = /^(com\.github\.Electron$|com\.mempengy\.)/i;
+
 /**
- * Apps the agent may never see or control, whatever the user approves. Terminals, IDEs and script runners would run anything outside
- * the sandbox; browsers have their own tools; the others hold secrets, system settings, or approval buttons of their own.
- * The list cannot be complete, which is why every other app still asks.
+ * Apps that can do far more than their windows suggest, so each needs its own Allow, for one turn or one chat and never for all
+ * chats. Terminals, IDEs and script runners run anything outside the sandbox; browsers are signed in to the user's accounts; the
+ * others hold secrets, system settings, or approval buttons of their own. The list cannot be complete.
  */
-const REFUSED_APPS: RegExp[] = [
+const HIGH_RISK_APPS: RegExp[] = [
   // Terminals and script runners
   /^com\.apple\.(Terminal|ScriptEditor2|Automator|shortcuts|Console)$/i,
   /^(com\.googlecode\.iterm2|dev\.warp\.|com\.mitchellh\.ghostty|net\.kovidgoyal\.kitty|org\.alacritty|io\.alacritty|com\.github\.wez\.wezterm|co\.zeit\.hyper)/i,
@@ -19,13 +22,17 @@ const REFUSED_APPS: RegExp[] = [
   // System settings and secrets
   /^com\.apple\.(systempreferences|keychainaccess|Passwords|ActivityMonitor|DiskUtility|SecurityAgent)/i,
   /^(com\.1password\.|com\.agilebits\.|com\.bitwarden\.|com\.lastpass\.|com\.dashlane\.|org\.keepassxc\.)/i,
-  // Other agents, and Mempengy itself (the dev build runs as Electron)
-  /^(com\.anthropic\.|com\.openai\.|com\.github\.Electron$|com\.mempengy\.)/i
+  // Other agents
+  /^(com\.anthropic\.|com\.openai\.)/i
 ];
 
-/** True for an app that is off limits, including one with no bundle id to check. */
-export const refusedApp = (bundleId: unknown): boolean =>
-  typeof bundleId !== 'string' || !bundleId.trim() || REFUSED_APPS.some((refused) => refused.test(bundleId.trim()));
+/** True for an app no approval opens, including one with no bundle id to check. */
+export const isOffLimitsApp = (bundleId: unknown): boolean => typeof bundleId !== 'string' || !bundleId.trim() || OWN_APPS.test(bundleId.trim());
+
+export const isHighRiskApp = (bundleId: unknown): boolean => typeof bundleId === 'string' && HIGH_RISK_APPS.some((app) => app.test(bundleId.trim()));
+
+/** The high-risk apps named in a request for access, from its `high_risk_apps` argument. */
+export const highRiskApps = (value: unknown): string[] => (Array.isArray(value) ? value.filter((app): app is string => isHighRiskApp(app)) : []);
 
 /** The setting: ask when the agent wants the computer, let it have it, or never. */
 export const COMPUTER_MODES = ['ask', 'always', 'never'] as const;

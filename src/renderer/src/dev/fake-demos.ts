@@ -189,9 +189,13 @@ function playDelegation(threadId: string): Steps {
   ];
 }
 
-function playComputer(threadId: string): Steps {
+function playComputer(threadId: string, message: string): Steps {
   computerWaiting.add(threadId);
-  const call = { id: 'c1', name: 'computer_request_access', args: { reason: 'To add the totals in Calculator.', apps: ['Calculator'] } };
+  // "computer demo terminal" shows the card for a high-risk app.
+  const args = /terminal/i.test(message)
+    ? { reason: 'To run the build in Terminal.', apps: ['Terminal'], high_risk_apps: ['com.apple.Terminal'] }
+    : { reason: 'To add the totals in Calculator.', apps: ['Calculator'] };
+  const call = { id: 'c1', name: 'computer_request_access', args };
 
   return [
     [200, { type: 'run_start', threadId }],
@@ -295,7 +299,7 @@ const playDocument = (threadId: string): Steps =>
   });
 
 /** The demos a message can ask for. Any other message plays the research run. */
-const DEMOS: [RegExp, (threadId: string) => Steps][] = [
+const DEMOS: [RegExp, (threadId: string, message: string) => Steps][] = [
   [/\bthink\b/i, playThinking],
   [/\bbudget demo\b/i, playHuddleBudget],
   [/\bhuddle demo\b/i, playHuddle],
@@ -310,5 +314,5 @@ const DEMOS: [RegExp, (threadId: string) => Steps][] = [
 export function demoSteps(threadId: string, text: string): Steps {
   const demo = DEMOS.find(([pattern]) => pattern.test(text));
 
-  return (demo?.[1] ?? playResearch)(threadId);
+  return (demo?.[1] ?? playResearch)(threadId, text);
 }

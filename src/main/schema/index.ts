@@ -59,7 +59,9 @@ export const threads = sqliteTable('threads', {
   /** What the agent may do without asking, for this chat. Null (chats from before this existed) follows the default in settings. */
   permission: text().$type<PermissionMode>(),
   /** The user let this chat use the computer ("Allow in this chat" on the access card). */
-  computerAccess: integer('computer_access', { mode: 'boolean' }).notNull().default(false)
+  computerAccess: integer('computer_access', { mode: 'boolean' }).notNull().default(false),
+  /** The high-risk apps the user allowed for this chat, by bundle id. */
+  computerApps: text('computer_apps', { mode: 'json' }).$type<string[]>().notNull().default([])
 });
 
 export const items = sqliteTable(

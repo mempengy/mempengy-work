@@ -180,6 +180,15 @@ export class ThreadStore {
     this.orm.update(threads).set({ computerAccess: true }).where(eq(threads.id, id)).run();
   }
 
+  computerApps(id: string): string[] {
+    return this.orm.select({ apps: threads.computerApps }).from(threads).where(eq(threads.id, id)).get()?.apps ?? [];
+  }
+
+  allowComputerApps(id: string, apps: string[]) {
+    const computerApps = [...new Set([...this.computerApps(id), ...apps])];
+    this.orm.update(threads).set({ computerApps }).where(eq(threads.id, id)).run();
+  }
+
   setPermission(id: string, permission: PermissionMode) {
     this.orm.update(threads).set({ permission }).where(eq(threads.id, id)).run();
   }

@@ -509,7 +509,9 @@ export default {
   computerAccess: {
     title: (name: string) => `${name} wants to use other apps on this Mac`,
     apps: (apps: string) => `Apps it plans to use: ${apps}.`,
-    scope: 'Allowing lets it see and control any app that is not refused, not only those named.',
+    scope: 'Allowing lets it see and control your apps, not only those named. High-risk apps are asked about by name.',
+    highRisk: (apps: string) => `High-risk: ${apps}`,
+    highRiskWarning: 'Apps like this can run commands, reach your accounts and passwords, or change your settings.',
     images: 'Screenshots of those apps are sent to your model provider.',
     missing: (permission: string) => `macOS has not given this app ${permission} permission yet, so allowing is not enough.`,
     once: 'Allow this time',

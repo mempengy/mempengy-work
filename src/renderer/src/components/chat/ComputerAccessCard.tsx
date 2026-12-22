@@ -1,6 +1,6 @@
 import { Monitor } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
-import type { AccessScope } from '../../../../shared/computer';
+import { highRiskApps, type AccessScope } from '../../../../shared/computer';
 import type { Decision } from '../../../../shared/events';
 import type { ComputerPermission, ComputerStatus } from '../../../../shared/ipc';
 import { decide, decideThread } from '@/agent';
@@ -54,6 +54,7 @@ export function ComputerAccessCard({ threadId, args }: { threadId?: string; args
 
   const reason = typeof args.reason === 'string' ? args.reason : '';
   const apps = Array.isArray(args.apps) ? args.apps.filter((app): app is string => typeof app === 'string') : [];
+  const risky = highRiskApps(args.high_risk_apps);
   const words = copy.chat.computerAccess;
 
   return (
@@ -64,6 +65,12 @@ export function ComputerAccessCard({ threadId, args }: { threadId?: string; args
         <span>{words.title(personaName())}</span>
       </div>
       {reason && <p>“{reason}”</p>}
+      {risky.length > 0 && (
+        <div class="space-y-0.5 text-xs">
+          <p class="break-all font-medium text-danger">{words.highRisk(risky.join(', '))}</p>
+          <p class="text-muted-foreground">{words.highRiskWarning}</p>
+        </div>
+      )}
       <div class="space-y-0.5 text-xs text-muted-foreground">
         {apps.length > 0 && <p>{words.apps(apps.join(', '))}</p>}
         <p>{words.scope}</p>
@@ -77,9 +84,11 @@ export function ComputerAccessCard({ threadId, args }: { threadId?: string; args
         <Button size="sm" variant="outline" onClick={() => allow('chat')}>
           {words.chat}
         </Button>
-        <Button size="sm" variant="outline" onClick={() => allow('always')}>
-          {words.always}
-        </Button>
+        {risky.length === 0 && (
+          <Button size="sm" variant="outline" onClick={() => allow('always')}>
+            {words.always}
+          </Button>
+        )}
         <Button
           size="sm"
           variant="outline"
