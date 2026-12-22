@@ -12,8 +12,8 @@ import { Textarea } from '../../components/ui/textarea'
 import { Select } from '../../components/ui/select'
 import { ModelSelect } from '../../components/ModelSelect'
 import { HAT_COLORS, colorOf } from '../hat-colors'
-import { HEADWEAR, OUTFITS } from './penguin-parts'
-import { PenguinAvatar } from './PenguinAvatar'
+import { Avatar } from '../../../../themes/active-visuals'
+import { HEADWEAR_IDS, OUTFIT_IDS } from '../../../../themes/avatar-ids'
 import { MemberAvatar } from './MemberAvatar'
 
 const blank = (): HatInput => ({ name: '', color: 2, short: '', prompt: '', avatar: { headwear: 'none', outfit: 'none' }, model: null })
@@ -107,7 +107,7 @@ export function Hats({ header }: { header?: preact.ComponentChildren }) {
         <div class="grid gap-7 pt-5 md:grid-cols-[1fr_220px]">
           <div class="min-w-0 space-y-4">
             <div class="flex items-center gap-4">
-              <PenguinAvatar color={colorOf(editing.color)} headwear={avatar.headwear} outfit={avatar.outfit} size={72} />
+              <Avatar color={colorOf(editing.color)} headwear={avatar.headwear} outfit={avatar.outfit} size={72} />
               <div class="min-w-0">
                 <div class="font-serif text-2xl leading-tight">{editing.name || 'New expert'}</div>
                 <div class="mt-0.5 text-[13px] text-muted-foreground">{editing.short || 'Add a one-line role'}</div>
@@ -142,13 +142,13 @@ export function Hats({ header }: { header?: preact.ComponentChildren }) {
             <label class="block">
               <span class="mb-1 block text-muted-foreground">Headwear</span>
               <Select value={avatar.headwear} onChange={(e) => setEditing({ ...editing, avatar: { ...avatar, headwear: (e.currentTarget as HTMLSelectElement).value } })}>
-                {Object.keys(HEADWEAR).map((k) => <option key={k} value={k}>{k}</option>)}
+                {HEADWEAR_IDS.map((k) => <option key={k} value={k}>{k}</option>)}
               </Select>
             </label>
             <label class="block">
               <span class="mb-1 block text-muted-foreground">Outfit</span>
               <Select value={avatar.outfit} onChange={(e) => setEditing({ ...editing, avatar: { ...avatar, outfit: (e.currentTarget as HTMLSelectElement).value } })}>
-                {Object.keys(OUTFITS).map((k) => <option key={k} value={k}>{k}</option>)}
+                {OUTFIT_IDS.map((k) => <option key={k} value={k}>{k}</option>)}
               </Select>
             </label>
           </div>

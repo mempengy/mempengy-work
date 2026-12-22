@@ -11,7 +11,7 @@ const BODY = (
   </>
 )
 
-export function QueuePenguins({ size = 16 }: { size?: number }) {
+export function Queue({ size = 16 }: { size?: number }) {
   return (
     <svg width={(size * 50) / 25} height={size} viewBox="4 3 50 25" aria-hidden="true" class="shrink-0">
       <g opacity="0.6">

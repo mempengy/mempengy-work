@@ -1,6 +1,5 @@
-import { PENGY_PATHS } from './MempengyMark'
-
-export type OnboardingStep = 'hello' | 'model' | 'ready'
+import type { OnboardingStep } from '../../visuals'
+import { PENGY_PATHS } from './Mark'
 
 const stars = (points: [number, number][]) => <path stroke-width="1.5" d={points.map(([x, y]) => `M${x} ${y - 3}v6M${x - 3} ${y}h6`).join('')} />
 

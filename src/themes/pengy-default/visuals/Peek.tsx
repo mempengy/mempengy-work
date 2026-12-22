@@ -88,7 +88,7 @@ function animate(el: Element, steps: Step[]): Animation {
 }
 
 /** Plays once on mount, then calls `onDone`. */
-export function PengyPeek({ onDone }: { onDone: () => void }) {
+export function Peek({ onDone }: { onDone: () => void }) {
   const root = useRef<SVGSVGElement>(null)
 
   useEffect(() => {

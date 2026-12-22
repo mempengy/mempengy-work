@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { HEADWEAR, OUTFITS, penguinSvg } from '../../src/renderer/src/huddle/components/penguin-parts'
+import { HEADWEAR, OUTFITS, penguinSvg } from '../../src/themes/pengy-default/visuals/avatar-parts'
 import { PRESET_HATS } from '../../src/shared/huddle/hats'
 
 test('every preset expert wears a headwear and an outfit that exist', () => {

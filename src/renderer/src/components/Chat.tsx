@@ -28,7 +28,7 @@ import { RewindDialog } from './chat/RewindDialog'
 import { GitBadge } from './chat/GitBadge'
 import { WorkersWaiting } from '../workers/WorkersSection'
 import { CHIP, ContextMeter, ForkButton, HuddleToggle, ModelPicker, PermissionPicker, PlanToggle, ProviderUsageMeter, Setup } from './chat/composer-parts'
-import { MempengyMark } from './MempengyMark'
+import { Mark } from '../../../themes/active-visuals'
 import { HuddleRoster } from '../huddle/components/HuddleRoster'
 import { openTrace } from '../huddle/components/HuddleMessages'
 import { huddle, huddleDialog } from '../huddle/state'
@@ -657,14 +657,14 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
               type="button"
               aria-label="Mempengy"
               onClick={() => setHop((n) => n + 1)}
-              class="enter group/pengy relative mb-3 flex cursor-pointer flex-col items-center text-foreground transition-transform duration-300 ease-[var(--ease-spring)] hover:-rotate-2 hover:scale-[1.04] focus-visible:outline-none"
+              class="enter group/mark relative mb-3 flex cursor-pointer flex-col items-center text-foreground transition-transform duration-300 ease-[var(--ease-spring)] hover:-rotate-2 hover:scale-[1.04] focus-visible:outline-none"
               style={{ '--d': '0ms' }}
             >
-              <MempengyMark key={hop} size={56} hop={hop > 0} />
+              <Mark key={hop} size={56} hop={hop > 0} />
               <span
                 aria-hidden
                 key={`s-${hop}`}
-                class={cn('-mt-1 h-1.5 w-8 rounded-full bg-foreground/12 blur-[2px] dark:bg-scrim/45', hop > 0 && 'animate-[pengy-shadow_0.44s_var(--ease)]')}
+                class={cn('-mt-1 h-1.5 w-8 rounded-full bg-foreground/12 blur-[2px] dark:bg-scrim/45', hop > 0 && 'animate-[mark-shadow_0.44s_var(--ease)]')}
               />
             </button>
             <h1 class="enter text-center text-[26px] font-medium tracking-[-0.03em] text-foreground" style={{ '--d': '35ms' }}>

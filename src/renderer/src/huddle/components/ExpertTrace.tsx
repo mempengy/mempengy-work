@@ -6,8 +6,7 @@ import { activeId, personaName } from '@/state'
 import { memberActor } from '../../../../shared/actor'
 import { moderatorBlocks } from '../../../../shared/huddle/lines'
 import { shouldShowInitialThinking, thinkingStartedAt } from '../../../../shared/transcript'
-import { QueuePenguins } from '../../components/chat/QueuePenguins'
-import { WaitingPenguin } from '../../components/chat/WaitingPenguin'
+import { Queue, Waiting } from '../../../../themes/active-visuals'
 import { ThinkingRow } from '../../components/chat/ThinkingRow'
 import { draftLabel, modelStatus } from '@/tool-drafts'
 import { Blocks } from '../../components/chat/Blocks'
@@ -59,8 +58,8 @@ export function ExpertTrace({ memberId }: { memberId?: string }) {
         <>
           {blocks.length === 0 && !waiting && !idleWait && <div class="text-xs text-muted-foreground">Nothing yet. When {name} thinks or uses a tool during Huddle, it shows here.</div>}
           <Blocks st={{ ...st, blocks }} status={working ? 'running' : 'idle'} scrollRef={ref} threadId={memberId} huddleLines />
-          {idleWait === 'idle' && <ThinkingRow icon={<WaitingPenguin />} label={`${name} is waiting for a message`} />}
-          {idleWait === 'queued' && <ThinkingRow icon={<QueuePenguins />} label={`Next in line: ${name} starts when the working expert finishes`} />}
+          {idleWait === 'idle' && <ThinkingRow icon={<Waiting />} label={`${name} is waiting for a message`} />}
+          {idleWait === 'queued' && <ThinkingRow icon={<Queue />} label={`Next in line: ${name} starts when the working expert finishes`} />}
           {waiting && <ModelWait threadId={threadId} compacting={!!st.compacting} startedAt={thinkingStartedAt(st)} />}
           {reported && <ReportCard text={reported} />}
         </>

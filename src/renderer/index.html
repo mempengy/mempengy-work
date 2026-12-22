@@ -9,43 +9,11 @@
     />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>Mempengy Work</title>
-    <!-- The splash is written out here so it paints before any script or stylesheet of the app has loaded. `src/splash.ts` takes it away. Line work: PENGY_PATHS in MempengyMark.tsx; colours: --background, --foreground, --primary and --muted-foreground in the theme's tokens.css. -->
-    <style>
-      #splash { --beak: oklch(0.6 0.165 44); --snow: oklch(0.5 0.012 75); position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: oklch(0.985 0.004 78); color: oklch(0.22 0.01 75); transition: opacity 0.25s ease-in-out; user-select: none; -webkit-app-region: drag; }
-      @media (prefers-color-scheme: dark) { #splash { --beak: oklch(0.74 0.155 52); --snow: oklch(0.72 0.01 65); background: oklch(0.175 0.006 60); color: oklch(0.95 0.004 70); } }
-      #splash.done { opacity: 0; pointer-events: none; }
-      #splash svg { overflow: visible; }
-      #splash p { position: absolute; top: calc(50% + 72px); margin: 0; font: 13px system-ui, sans-serif; color: var(--snow); opacity: 0; animation: splash-late 0.3s ease-out 8s forwards; }
-      .splash-body { transform-origin: 16px 26.2px; animation: splash-waddle 0.9s ease-in-out infinite; }
-      .splash-wing { transform-origin: 13.5px 14.5px; animation: splash-wing 0.9s ease-in-out infinite; }
-      .splash-eye { transform-origin: 19.2px 9.3px; animation: splash-blink 2.7s linear infinite; }
-      .splash-snow { animation: splash-snow 0.9s linear infinite; }
-      @keyframes splash-waddle { 0%, 50%, 100% { transform: none; } 25% { transform: translate(-0.5px, -1.1px) rotate(-7deg); } 75% { transform: translate(0.5px, -1.1px) rotate(7deg); } }
-      @keyframes splash-wing { 0%, 50%, 100% { transform: none; } 25% { transform: rotate(16deg); } 75% { transform: rotate(-8deg); } }
-      @keyframes splash-blink { 0%, 58%, 64%, 100% { transform: none; } 61% { transform: scaleY(0.12); } }
-      @keyframes splash-snow { to { transform: translateX(-7px); } }
-      @keyframes splash-late { to { opacity: 1; } }
-      @media (prefers-reduced-motion: reduce) { .splash-body, .splash-wing, .splash-eye, .splash-snow { animation: none; } }
-    </style>
+    <!-- splash:style -->
   </head>
   <body>
     <div id="app" inert></div>
-    <div id="splash" role="status" aria-label="Loading">
-      <svg width="104" height="104" viewBox="0 0 32 32" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <clipPath id="splash-ground"><rect x="5" y="28" width="22" height="3" /></clipPath>
-        <g clip-path="url(#splash-ground)">
-          <path class="splash-snow" d="M5 29.6h2.4M12 29.6h2.4M19 29.6h2.4M26 29.6h2.4M33 29.6h2.4" stroke="var(--snow)" stroke-width="1" opacity="0.55" />
-        </g>
-        <g class="splash-body">
-          <path d="M9.5 26.2C6.5 23.2 6.8 16.2 9.8 11.6C11.8 8.4 14.2 5.6 17.8 5.6C21 5.6 22.8 7.6 22.8 10.2C22.8 12 22 13 23.2 15.2C25.2 18.8 25.2 23.2 22.4 26.2" stroke="currentColor" stroke-width="1.8" />
-          <path d="M8.8 26.2H23.2" stroke="currentColor" stroke-width="1.75" />
-          <path class="splash-wing" d="M13.5 14.5C11.2 17.2 11.6 21.2 14.8 23" stroke="currentColor" stroke-width="1.75" />
-          <path d="M22.5 8.8L27.4 10.2L22.5 11.7Z" fill="var(--beak)" />
-          <circle class="splash-eye" cx="19.2" cy="9.3" r="1.25" fill="currentColor" />
-        </g>
-      </svg>
-      <p>Still loading…</p>
-    </div>
+    <!-- splash -->
     <script>
       // A reload is quick and keeps its place, so only a launch shows the splash. `initState` sets this mark.
       if (sessionStorage.getItem('pengy.booted') === '1') {

@@ -1,5 +1,5 @@
 /** The logo penguin alone, breathing and glancing around: it waits for a message. Line only, in the text color. */
-export function WaitingPenguin({ size = 17 }: { size?: number }) {
+export function Waiting({ size = 17 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="5 3 25 25" aria-hidden="true" class="shrink-0">
       <g class="wait-breathe">

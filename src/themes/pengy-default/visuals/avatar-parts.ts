@@ -1,8 +1,10 @@
+import type { HeadwearId, OutfitId } from '../../avatar-ids'
+
 /**
  * The parts a penguin member is dressed with, drawn on a 64 by 64 grid. A fragment marked `__C__` takes the member's colour when it is drawn.
  * Ids are stored on a hat (`Hat.avatar`), so renaming one would change the look of every member that wears it.
  */
-export const HEADWEAR: Record<string, string> = {
+export const HEADWEAR: Record<HeadwearId, string> = {
   none: '',
   'hard-hat': '<path d="M18 18 Q32 4 46 18 L46 22 L18 22Z" fill="#ffd43b"/>',
   'grad-cap': '<path d="M10 16 L32 8 L54 16 L32 24Z" fill="#212529"/><path d="M48 19 V30" stroke="#212529" stroke-width="1.5"/>',
@@ -11,7 +13,7 @@ export const HEADWEAR: Record<string, string> = {
   glasses: '<circle cx="26" cy="26" r="5" fill="none" stroke="#212529" stroke-width="1.8"/><circle cx="38" cy="26" r="5" fill="none" stroke="#212529" stroke-width="1.8"/><path d="M31 26 H33" stroke="#212529" stroke-width="1.8"/>'
 }
 
-export const OUTFITS: Record<string, string> = {
+export const OUTFITS: Record<OutfitId, string> = {
   none: '',
   'lab-coat': '<path d="M18 40 L32 36 L46 40 L46 58 L18 58 Z" fill="__C__"/>',
   'suit-tie': '<path d="M20 40 L32 46 L44 40 L44 58 L20 58Z" fill="__C__"/><path d="M32 46 L30 58 L34 58Z" fill="#c92a2a"/>',
@@ -30,6 +32,6 @@ const body = (color: string) =>
 
 export function penguinSvg(color: string, headwear: string, outfit: string): string {
   const tint = (fragment: string) => fragment.replaceAll('__C__', color)
-  return `<circle cx="32" cy="32" r="32" fill="${color}${outfit === 'none' ? '30' : '18'}"/>` + body(color) + tint(OUTFITS[outfit] ?? '') + tint(HEADWEAR[headwear] ?? '')
+  return `<circle cx="32" cy="32" r="32" fill="${color}${outfit === 'none' ? '30' : '18'}"/>` + body(color) + tint(OUTFITS[outfit as OutfitId] ?? '') + tint(HEADWEAR[headwear as HeadwearId] ?? '')
 }
 

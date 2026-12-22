@@ -23,8 +23,10 @@
 ```
 src/themes/
   types.ts              the Theme contract
-  active.ts             picks pengy-default and `en`; with active.css, the only files that name a theme or language
-  active.css            imports the theme's tokens.css
+  active.ts             picks pengy-default and `en`; with the other active* files, the only files that name a theme or language
+  active.css            imports the theme's tokens.css and motion.css
+  active-visuals.ts     the theme's drawings, apart from active.ts so the main process gets no JSX
+  active-splash.ts      puts the theme's loading screen into index.html at build time
   pengy-default/
     theme.ts            names, persona, colors needed outside CSS (pure TS)
     tokens.css          light and dark variables, fonts, radius, shadows, syntax colors

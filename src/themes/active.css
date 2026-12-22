@@ -1,2 +1,5 @@
 /* The stylesheet half of active.ts: the one other place that names a theme. */
 @import './pengy-default/tokens.css';
+@import './pengy-default/visuals/motion.css';
+/* Tailwind looks for class names under the renderer only, unless told. */
+@source './pengy-default/visuals';

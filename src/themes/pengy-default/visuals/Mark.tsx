@@ -8,20 +8,20 @@ export const PENGY_PATHS = {
   beak: 'M22.5 8.8L27.4 10.2L22.5 11.7Z'
 }
 
-export function MempengyMark({ size = 56, hop = false, blink = true }: { size?: number; hop?: boolean; blink?: boolean }) {
+export function Mark({ size = 56, hop = false, blink = true }: { size?: number; hop?: boolean; blink?: boolean }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden class={cn('overflow-visible', hop && 'animate-[pengy-hop_0.44s_var(--ease)]')}>
+    <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden class={cn('overflow-visible', hop && 'animate-[mark-hop_0.44s_var(--ease)]')}>
       <path d={PENGY_PATHS.body} stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
       <path
         d={PENGY_PATHS.wing}
         stroke="currentColor"
         stroke-width="1.75"
         stroke-linecap="round"
-        class={cn('origin-[13.5px_14.5px] transition-transform duration-300 ease-[var(--ease-spring)] group-hover/pengy:-rotate-12', hop && 'animate-[pengy-wing_0.44s_var(--ease)]')}
+        class={cn('origin-[13.5px_14.5px] transition-transform duration-300 ease-[var(--ease-spring)] group-hover/mark:-rotate-12', hop && 'animate-[mark-wing_0.44s_var(--ease)]')}
       />
       <path d={PENGY_PATHS.ground} stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
-      <path d={PENGY_PATHS.beak} fill="var(--primary)" class="origin-[22.5px_10.2px] transition-transform duration-200 ease-[var(--ease-spring)] group-hover/pengy:scale-110" />
-      <circle cx="19.2" cy="9.3" r="1.25" fill="currentColor" class={cn('origin-[19.2px_9.3px]', blink && 'animate-[pengy-blink_5.5s_ease-in-out_infinite]')} />
+      <path d={PENGY_PATHS.beak} fill="var(--primary)" class="origin-[22.5px_10.2px] transition-transform duration-200 ease-[var(--ease-spring)] group-hover/mark:scale-110" />
+      <circle cx="19.2" cy="9.3" r="1.25" fill="currentColor" class={cn('origin-[19.2px_9.3px]', blink && 'animate-[mark-blink_5.5s_ease-in-out_infinite]')} />
     </svg>
   )
 }

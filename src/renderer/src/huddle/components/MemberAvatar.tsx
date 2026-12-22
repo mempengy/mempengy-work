@@ -1,4 +1,4 @@
-import { PenguinAvatar } from './PenguinAvatar'
+import { Avatar } from '../../../../themes/active-visuals'
 
 /** A member's circle: its initials on a light tint of its colour, with a border in that colour, or its penguin when it has one and is shown large enough. While it works, a dashed ring goes round it. */
 export function MemberAvatar({ initials, color, size = 28, working = false, avatar }: { initials: string; color: string; size?: number; working?: boolean; avatar?: { headwear: string; outfit: string } }) {
@@ -6,7 +6,7 @@ export function MemberAvatar({ initials, color, size = 28, working = false, avat
   if (avatar && size >= 14) {
     return (
       <span class="relative inline-flex shrink-0 self-start rounded-full" style={{ width: `${size}px`, height: `${size}px` }} aria-label={working ? `${initials}, working` : initials}>
-        <PenguinAvatar color={color} headwear={avatar.headwear} outfit={avatar.outfit} size={size} />
+        <Avatar color={color} headwear={avatar.headwear} outfit={avatar.outfit} size={size} />
         {working && <span class="ring-work pointer-events-none absolute -inset-[3px] rounded-full" style={{ border: `2px solid ${color}`, color }} />}
       </span>
     )
