@@ -19,15 +19,34 @@ export const isHuddleEcho = (text: string): boolean => isHuddleLine(text) && !/^
 export const huddleNoteText = (text: string): string => text.slice(PREFIX.length).split('\n')[0].trim()
 
 /**
- * The facilitator's whole conversation inside huddles, as an expert's trace shows its own: what it was told, thought, did and said. Only
- * the band's own lines are left out: the start and end markers, and the experts' messages, which the chat already shows.
+ * Everything in the facilitator's mind around a Huddle, as an expert's trace shows its own: what it was told, thought, asked, did and
+ * said. The chat shows it silent by default; the trace shows it all, including the triage before the Huddle starts (picking and hatching
+ * experts, questions to the user) and the report after it ends. A stretch of the chat counts when it runs from a real user message to
+ * the next one and the Huddle is open at its start, starts inside it, or sends the facilitator a line. Only the band's own lines are
+ * left out: the start and end markers, and the experts' messages, which the chat already shows.
  */
 export function moderatorBlocks(blocks: Block[]): Block[] {
-  let inHuddle = false
   const out: Block[] = []
-  for (const b of blocks) {
-    if (b.kind === 'huddle_marker') inHuddle = b.at === 'start'
-    else if (inHuddle && b.kind !== 'huddle_post') out.push(b)
+  let inHuddle = false
+  let seg: Block[] = []
+  let keep = false
+  const flush = () => {
+    if (keep) out.push(...seg)
+    seg = []
   }
+  for (const b of blocks) {
+    if (b.kind === 'user' && !isHuddleLine(b.text)) {
+      flush()
+      keep = inHuddle
+    }
+    if (b.kind === 'huddle_marker') {
+      inHuddle = b.at === 'start'
+      keep = true
+    } else if (b.kind === 'user' && isHuddleLine(b.text)) {
+      keep = true
+      seg.push(b)
+    } else if (b.kind !== 'huddle_post') seg.push(b)
+  }
+  flush()
   return out
 }
