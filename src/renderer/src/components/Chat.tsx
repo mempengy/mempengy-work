@@ -694,12 +694,6 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
 
             <Setup class="mt-3 mb-0 w-full max-w-2xl" />
 
-            {id === null && (
-              <button type="button" class="enter mt-3 text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline" style={{ '--d': '120ms' }} onClick={() => (huddleDialog.value = { draft: true })}>
-                Start with a huddle
-              </button>
-            )}
-
             <div class="mt-4 grid w-full grid-cols-1 gap-2 sm:grid-cols-3">
               {SUGGESTIONS[appMode.value].map((s, idx) => (
                 <button

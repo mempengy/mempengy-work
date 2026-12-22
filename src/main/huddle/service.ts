@@ -1,5 +1,5 @@
 import { memberActor, memberIdOf, type Actor } from '../../shared/actor'
-import { BUDGET_STEP_TOKENS, HUDDLE_POST_LIMIT, MAX_MEMBERS, MAX_RUNNING_MEMBERS, MENTION_DEPTH_LIMIT, PRESET_HATS, THREAD_MESSAGE_LIMIT, TOO_LONG, WRAP_UP_TIMEOUT_MS, type Hat } from '../../shared/huddle/hats'
+import { BUDGET_STEP_TOKENS, HUDDLE_POST_LIMIT, DEFAULT_PARALLEL_AGENTS, MAX_MEMBERS, MENTION_DEPTH_LIMIT, PRESET_HATS, THREAD_MESSAGE_LIMIT, TOO_LONG, WRAP_UP_TIMEOUT_MS, type Hat } from '../../shared/huddle/hats'
 import type { ArtifactStore } from '../artifacts'
 import type { AgentEvent } from '../../shared/events'
 import type { HuddleInfo } from '../../shared/ipc'
@@ -37,6 +37,10 @@ export interface HuddleServiceDeps {
   /** Tokens spent by these chats since a time. */
   usage: (threadIds: string[], since: number) => number
   personaName: () => string
+  /** The nickname the user gave in their profile; empty when there is none. */
+  userName?: () => string
+  /** How many agents may run at once; read at each start, so a change applies at once. */
+  maxParallelAgents?: () => number
   /** The token budget a new huddle starts with; the default when not given. */
   budget?: () => number
   /** The facilitator's latest answer: the summary, once a huddle is asked to end. */
@@ -101,7 +105,7 @@ export class HuddleService {
   }
 
   private nameOf(actor: Actor): string {
-    if (actor === 'user') return 'The user'
+    if (actor === 'user') return this.d.userName?.().trim() || 'You'
     if (actor === 'persona') return this.d.personaName()
     return this.d.huddles.member(memberIdOf(actor) ?? '')?.name ?? 'Member'
   }
@@ -168,6 +172,10 @@ export class HuddleService {
     if (m) this.activity.onEvent(m, ev)
   }
 
+  private maxParallel(): number {
+    return Math.max(1, this.d.maxParallelAgents?.() ?? DEFAULT_PARALLEL_AGENTS)
+  }
+
   private runningMembers(huddleId: string): number {
     return this.d.huddles.members(huddleId).filter((m) => m.status === 'running').length
   }
@@ -188,7 +196,7 @@ export class HuddleService {
     }
     if (member) {
       if (member.status === 'removed') return
-      if (huddle.status === 'running' && this.runningMembers(huddle.id) >= MAX_RUNNING_MEMBERS) {
+      if (huddle.status === 'running' && this.runningMembers(huddle.id) >= this.maxParallel()) {
         this.d.huddles.setMemberStatus(recipient, 'queued')
         return
       }

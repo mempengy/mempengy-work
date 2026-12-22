@@ -187,6 +187,7 @@ export function PlanToggle() {
 /** Huddle mode switch for work chats: the agent decides who joins and starts the huddle; you approve it. Off-limits while a huddle runs. */
 export function HuddleToggle() {
   const t = activeThread()
+  if (!settings.value?.huddleEnabled) return null
   if (t ? t.mode !== 'work' : appMode.value !== 'work') return null
   const live = !!t && !!huddle.value && huddle.value.status !== 'ended'
   const on = !live && (t ? t.huddle : draftHuddle.value)

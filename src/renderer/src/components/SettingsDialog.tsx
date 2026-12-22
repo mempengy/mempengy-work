@@ -1,6 +1,6 @@
 import * as D from '@radix-ui/react-dialog'
 import * as T from '@radix-ui/react-tabs'
-import { AlertCircle, ChartColumn, Cpu, KeyRound, Plug, Brain, Puzzle, ScrollText, SlidersHorizontal, Sparkles, Store, UserRound, Users, X, MonitorSmartphone } from 'lucide-preact'
+import { AlertCircle, ChartColumn, Cpu, KeyRound, Plug, Brain, Puzzle, ScrollText, SlidersHorizontal, Sparkles, Store, UserRound, Users, X, MonitorSmartphone, ToggleRight } from 'lucide-preact'
 import { Fragment } from 'preact'
 import { useEffect } from 'preact/hooks'
 import { notice, pluginSection, settings, settingsOpen, settingsTab } from '@/state'
@@ -15,6 +15,8 @@ import { Connectors } from './settings/connectors'
 import { Skills } from './settings/skills'
 import { Instructions } from './settings/instructions'
 import { Hats } from '../huddle/components/HatsSettings'
+import { HuddleLimits } from '../huddle/components/HuddleBudget'
+import { Features } from './settings/experimental'
 import { ProfileTab } from './settings/profile'
 import { Memory } from './settings/memory'
 import { Plugins } from './settings/plugins'
@@ -23,20 +25,20 @@ import { ComputerUseSettings } from './settings/computer'
 import { Usage } from './settings/usage'
 import { personaName } from '../state'
 
-const tabs = (name: string) => [
+const tabs = (name: string, huddle: boolean) => [
   { id: 'providers', group: 'Models', label: 'Providers', icon: KeyRound, blurb: 'Connect the services that supply models. Your keys stay on this Mac.' },
   { id: 'models', group: 'Models', label: 'Models', icon: Cpu, blurb: `Choose which model ${name} uses by default.` },
   { id: 'usage', group: 'Models', label: 'Usage', icon: ChartColumn, blurb: 'How many tokens you used each day, counted on this computer.' },
   { id: 'profile', group: 'Personalize', label: 'Profile', icon: UserRound, blurb: `Give ${name} a name and a voice, and tell it what to call you.` },
   { id: 'instructions', group: 'Personalize', label: 'Instructions', icon: ScrollText, blurb: `Tell ${name} how you like to work. It follows this in every chat.` },
-  { id: 'hats', group: 'Personalize', label: 'Experts', icon: Users, blurb: `The experts ${name} can bring into a huddle: their prompts, looks and models.` },
   { id: 'memory', group: 'Personalize', label: 'Memory', icon: Brain, blurb: `What ${name} remembers about you. Delete anything you’d rather it forgot.` },
   { id: 'computer', group: 'System', label: 'Computer use', icon: MonitorSmartphone, blurb: `Let ${name} work in other apps on this Mac.` },
-  { id: 'advanced', group: 'System', label: 'Advanced', icon: SlidersHorizontal, blurb: `Safety, web search and how much ${name} can hold in mind.` }
+  { id: 'advanced', group: 'System', label: 'Advanced', icon: SlidersHorizontal, blurb: `Safety, web search and how much ${name} can hold in mind.` },
+  { id: 'features', group: 'Experimental', label: 'Features', icon: ToggleRight, blurb: 'Try features that are still taking shape. Each one is off until you turn it on.' },
+  ...(huddle ? [{ id: 'huddle', group: 'Experimental', label: 'Huddle', icon: Users, blurb: `The experts ${name} brings into a huddle, and how much a huddle may spend.` } as const] : [])
 ] as const
 
 export function SettingsDialog() {
-  const TABS = tabs(personaName())
   const s = settings.value
   const open = settingsOpen.value
   useEffect(() => {
@@ -46,6 +48,7 @@ export function SettingsDialog() {
     return () => void overlays.value--
   }, [open])
   if (!s) return null
+  const TABS = tabs(personaName(), s.huddleEnabled)
   const tab = TABS.find((t) => t.id === settingsTab.value) ?? TABS[0]
   return (
     <D.Root open={open} onOpenChange={(o) => (settingsOpen.value = o)}>
@@ -93,7 +96,8 @@ export function SettingsDialog() {
                 <T.Content value="usage" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]"><Usage /></T.Content>
                 <T.Content value="memory" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]"><Memory /></T.Content>
                 <T.Content value="profile" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]"><ProfileTab /></T.Content>
-                <T.Content value="hats" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]"><Hats /></T.Content>
+                <T.Content value="features" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]"><Features /></T.Content>
+                {s.huddleEnabled && <T.Content value="huddle" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]"><Hats header={<HuddleLimits />} /></T.Content>}
                 <T.Content value="instructions" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]"><Instructions /></T.Content>
                 <T.Content value="computer" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]"><ComputerUseSettings /></T.Content>
                 <T.Content value="advanced" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]"><Advanced /></T.Content>

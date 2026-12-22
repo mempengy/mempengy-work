@@ -7,7 +7,6 @@ import { api } from '@/api'
 import { Input } from '../ui/input'
 import { Switch } from '../ui/switch'
 import { Dot } from './shared'
-import { BUDGET_CHOICES } from '../../../../shared/huddle/hats'
 import { errorMessage } from '../../../../shared/errors'
 import { personaName } from '../../state'
 
@@ -156,17 +155,6 @@ export function Advanced() {
         </div>
       </section>
       <WebSearchSettings />
-      <section>
-        <h4 class="text-[13px] font-medium">Huddle token budget</h4>
-        <p class="mt-0.5 text-xs text-muted-foreground">A huddle pauses and asks before it goes past this many tokens, counting every member. It applies to huddles you start from now on.</p>
-        <div class="mt-3 flex flex-wrap items-center gap-1.5 rounded-lg border bg-card p-3.5">
-          {[...new Set([...BUDGET_CHOICES, s.huddleBudget])].sort((a, b) => a - b).map((n) => (
-            <button key={n} class={cn('h-7 rounded-md border px-2.5 text-xs transition-colors', s.huddleBudget === n ? 'border-primary bg-primary/10 text-primary' : 'hover:bg-accent')} aria-pressed={s.huddleBudget === n} onClick={() => void updateSettings({ huddleBudget: n })}>
-              {tokens(n)}
-            </button>
-          ))}
-        </div>
-      </section>
       <section>
         <h4 class="text-[13px] font-medium">Context window</h4>
         <p class="mt-0.5 text-xs text-muted-foreground">When a chat gets long, {personaName()} sums up the older messages to make room. Leave this on automatic unless a model reports the wrong size (minimum 16,000).</p>

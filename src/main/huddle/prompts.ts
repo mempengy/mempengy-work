@@ -12,7 +12,8 @@ export const SUMMARY_REQUEST = '[Huddle] The huddle has ended. Write the summary
 export function formatMessage(m: MessageRow, nameOf: (actor: Actor) => string): string {
   if (m.from === 'persona') return m.body
   const name = nameOf(m.from as Actor)
-  if (m.from === 'user') return `[Huddle] The user says to you:\n${m.body}`
+  // Named when they gave a nickname; "You says to you" would read wrong, so without one it stays "The user".
+  if (m.from === 'user') return `[Huddle] ${name === 'You' ? 'The user' : name} says to you:\n${m.body}`
   if (m.rootId !== null) return `[Huddle] ${name} replied in thread ${m.rootId}:\n${m.body}`
   if (m.to !== null) return `[Huddle] ${name} asks you in thread ${m.id}${m.quote ? ` about "${m.quote}"` : ''}:\n${m.body}`
   return `[Huddle] ${name} posted:\n${m.body}`

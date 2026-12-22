@@ -239,7 +239,7 @@ export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threa
       return <ActivityGroup items={it.items} active={active} threadId={threadId} />
     }
     const b = it.b
-    if (isGroupable(b) && (active || isItemLive(b))) {
+    if (!workLog && isGroupable(b) && (active || isItemLive(b))) {
       return <ActivityGroup items={[b]} active={active} threadId={threadId} />
     }
     if (b.kind === 'user' && isHuddleLine(b.text)) return isHuddleEcho(b.text) ? null : <HuddleNote text={huddleNoteText(b.text)} />

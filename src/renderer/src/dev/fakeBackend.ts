@@ -37,6 +37,8 @@ const fakeSettings: PublicSettings = {
   sandboxLabel: 'macOS Seatbelt',
   computerUse: false,
   huddleBudget: 5_000_000,
+  maxParallelAgents: 2,
+  huddleEnabled: true,
   search: { provider: 'duckduckgo', searxngUrl: '', keys: { duckduckgo: false, brave: false, tavily: false, exa: false, searxng: false } },
   instructions: '',
   profile: { personaName: 'Pengy', tone: '', userName: '' },

@@ -2,7 +2,7 @@ import { Loader2 } from 'lucide-preact'
 import { useState } from 'preact/hooks'
 import { useElapsed } from './use-elapsed'
 
-export function ThinkingRow({ label, startedAt: propStartedAt }: { label: string; startedAt?: number }) {
+export function ThinkingRow({ label, startedAt: propStartedAt, meta }: { label: string; startedAt?: number; /** Shown after the seconds, such as how much has streamed. */ meta?: string }) {
   const [fallbackStart] = useState(() => Date.now())
   const secs = useElapsed(propStartedAt ?? fallbackStart, true)
   return (
@@ -12,6 +12,7 @@ export function ThinkingRow({ label, startedAt: propStartedAt }: { label: string
       </span>
       <span key={label} class="ticker-in shimmer font-medium">{label}</span>
       {secs >= 1 && <span class="text-xs tabular-nums text-muted-foreground/70">{secs}s</span>}
+      {meta && <span class="text-xs tabular-nums text-muted-foreground/70">· {meta}</span>}
     </div>
   )
 }

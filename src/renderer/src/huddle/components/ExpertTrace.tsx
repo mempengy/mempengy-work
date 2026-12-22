@@ -1,17 +1,17 @@
-import { useEffect, useRef, useState } from 'preact/hooks'
-import { ArrowRight, Square } from 'lucide-preact'
+import { useEffect, useRef } from 'preact/hooks'
+import { Hourglass, MessageCircle, Square } from 'lucide-preact'
 import { huddle, memberNames } from '../state'
 import { ensureLoaded, stateOf, stopThread } from '@/agent'
 import { activeId, personaName } from '@/state'
-import { api } from '@/api'
 import { memberActor } from '../../../../shared/actor'
 import { moderatorBlocks } from '../../../../shared/huddle/lines'
 import { shouldShowInitialThinking, thinkingStartedAt } from '../../../../shared/transcript'
-import { draftLabel } from '@/tool-drafts'
+import { ThinkingRow } from '../../components/chat/ThinkingRow'
+import { draftLabel, toolDrafts, tokensLabel } from '@/tool-drafts'
+import { useElapsed } from '../../components/chat/use-elapsed'
 import { Blocks } from '../../components/chat/Blocks'
 import { Calm } from '../../components/chat/enter'
 import { AskPanel } from '../../components/chat/ask'
-import { ThinkingRow } from '../../components/chat/ThinkingRow'
 import { Button } from '../../components/ui/button'
 import { useStickToBottom } from '../../components/ui/motion'
 import { memberLook, personaLook } from './HuddleMessages'
@@ -19,7 +19,7 @@ import { WorkLogHeader, type WorkLogState } from './WorkLogHeader'
 
 /**
  * What an expert thought and did during the huddle, drawn like a subagent's trace. Without a `memberId` it is the moderator's:
- * the chat itself shows only what it said, and the trace is read-only. For an expert it is its own thread, and a box under it tells the expert something.
+ * the chat itself shows only what it said, and the trace is read-only. For an expert it is its own thread, and a bar under it stops it while it runs.
  */
 export function ExpertTrace({ memberId }: { memberId?: string }) {
   const parentId = activeId.value
@@ -37,60 +37,65 @@ export function ExpertTrace({ memberId }: { memberId?: string }) {
   const line = memberId
     ? member && (member.status === 'done' || member.status === 'blocked') ? member.note || 'Finished' : member?.doing || 'Thinking and tool calls during the huddle'
     : 'Thinking and tool calls during the huddle'
-  const writing = draftLabel(threadId)
-  const thinking = shouldShowInitialThinking(st)
+  // Before the model's first words arrive the log has nothing to draw; say so, with how long it has waited, instead of a blank pane.
+  const waiting = working && shouldShowInitialThinking(st)
+  // An expert between runs is not stuck: it is idle until someone writes to it, or queued behind another expert.
+  const idleWait = memberId && !running && live && (member?.status === 'idle' || member?.status === 'queued') ? member.status : null
   const pendingAsk = memberId ? [...st.blocks].reverse().find((b) => b.kind === 'ask' && b.status === 'pending') : undefined
   const { ref, follow } = useStickToBottom<HTMLDivElement>()
   const calm = useRef(-1)
   if (calm.current < 0) calm.current = blocks.length ? blocks[blocks.length - 1].id : 0
-  useEffect(() => follow?.(), [blocks.length])
+  const last = blocks[blocks.length - 1]
+  const grown = last?.kind === 'thought' ? last.text.length : last?.kind === 'tool' ? (last.output?.length ?? 0) : 0
+  useEffect(() => follow?.(), [blocks.length, grown])
   return (
     <div class="flex h-full flex-col">
       <WorkLogHeader look={{ ...look, name }} role={memberId ? 'Expert' : 'Moderator'} line={line} state={state} />
       <div ref={ref} class="scroll-y min-h-0 flex-1">
         <Calm.Provider value={working ? calm.current : Infinity}>
           <div class="flex flex-col gap-4 px-6 py-5">
-            {blocks.length === 0 && !thinking && <div class="text-xs text-muted-foreground">Nothing yet. When {name} thinks or uses a tool during a huddle, it shows here.</div>}
+            {blocks.length === 0 && !waiting && !idleWait && <div class="text-xs text-muted-foreground">Nothing yet. When {name} thinks or uses a tool during a huddle, it shows here.</div>}
             <Blocks st={{ ...st, blocks }} status={working ? 'running' : 'idle'} scrollRef={ref} threadId={memberId} workLog />
-            {(thinking || (memberId && running && writing)) && <ThinkingRow label={st.compacting ? 'Summarizing our conversation' : writing ?? 'Working on it'} startedAt={writing && !thinking ? undefined : thinkingStartedAt(st)} />}
+            {idleWait === 'idle' && <WaitLine icon={<MessageCircle size={14} />} title="Waiting for a message" note={`${name} is idle and wakes when the facilitator or another expert writes to it.`} />}
+            {idleWait === 'queued' && <WaitLine icon={<Hourglass size={14} />} title="Next in line" note={`Another expert is working. ${name} starts as soon as it finishes.`} />}
+            {waiting && <ModelWait threadId={threadId} compacting={!!st.compacting} startedAt={thinkingStartedAt(st)} />}
           </div>
         </Calm.Provider>
       </div>
       {memberId && pendingAsk && pendingAsk.kind === 'ask' && <div class="shrink-0 px-3"><AskPanel b={pendingAsk} threadId={memberId} /></div>}
-      {memberId && member && parentId && <TellBox parentId={parentId} memberId={memberId} name={name} busy={running} />}
+      {memberId && member && running && <StopBar memberId={memberId} name={name} />}
     </div>
   )
 }
 
-/** A line to the expert, which reaches it at its next step. */
-function TellBox({ parentId, memberId, name, busy }: { parentId: string; memberId: string; name: string; busy: boolean }) {
-  const [draft, setDraft] = useState('')
-  const send = () => {
-    const text = draft.trim()
-    if (!text) return
-    setDraft('')
-    void api.huddle.tell(parentId, name, text)
-  }
+/** Stops a running expert. There is no box to tell it something: the user steers a huddle from the floor. */
+function StopBar({ memberId, name }: { memberId: string; name: string }) {
   return (
-    <div class="shrink-0 border-t p-2.5">
-      <div class="flex items-end gap-2 rounded-lg border bg-background p-2 transition-colors focus-within:border-foreground/25 dark:focus-within:border-white/20">
-        <textarea
-          rows={2}
-          value={draft}
-          placeholder={`Tell ${name}…`}
-          class="max-h-36 min-h-10 flex-1 resize-none bg-transparent px-1 py-1 text-[13px] outline-none placeholder:text-muted-foreground"
-          onInput={(e) => setDraft((e.target as HTMLTextAreaElement).value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send() }
-          }}
-        />
-        {busy && !draft.trim() ? (
-          <Button size="icon" variant="outline" title={`Stop ${name}`} onClick={() => void stopThread(memberId)}><Square size={12} /></Button>
-        ) : (
-          <Button size="icon" disabled={!draft.trim()} title="Send" onClick={send}><ArrowRight size={14} /></Button>
-        )}
-      </div>
-      <div class="mt-1 px-1 text-[11px] text-muted-foreground">Enter sends. Shift+Enter starts a new line.</div>
+    <div class="flex shrink-0 items-center justify-between border-t px-4 py-2">
+      <span class="text-[11px] text-muted-foreground">{name} is working. You can steer the huddle from the floor.</span>
+      <Button size="sm" variant="outline" title={`Stop ${name}`} onClick={() => void stopThread(memberId)}><Square size={12} /> Stop</Button>
     </div>
   )
+}
+
+/** A line for an expert that is waiting on someone else, not working. */
+function WaitLine({ icon, title, note }: { icon: preact.ComponentChildren; title: string; note: string }) {
+  return (
+    <div class="flex items-start gap-2 rounded-md border border-dashed px-3 py-2 text-muted-foreground">
+      <span class="mt-0.5 shrink-0 opacity-70">{icon}</span>
+      <div class="min-w-0">
+        <div class="text-xs font-medium text-foreground/80">{title}</div>
+        <div class="text-xs">{note}</div>
+      </div>
+    </div>
+  )
+}
+
+/** The request is with the model, not with a person: nobody else is being waited for. A long silence is worth saying, since it can mean a stuck call. */
+function ModelWait({ threadId, compacting, startedAt }: { threadId: string | null; compacting: boolean; startedAt?: number }) {
+  const secs = useElapsed(startedAt ?? Date.now(), true)
+  // What the model is writing into a tool call is the one thing streaming before its block exists.
+  const draft = threadId ? toolDrafts.value[threadId] : undefined
+  const label = draft ? draftLabel(threadId) ?? '' : compacting ? 'Summarizing the conversation' : secs >= 60 ? 'No reply from the model yet. It may be slow or stuck: Stop ends this run.' : 'Request sent to the model. Nothing has come back yet.'
+  return <ThinkingRow label={label} startedAt={startedAt} meta={`${tokensLabel(draft?.chars ?? 0)} streamed`} />
 }

@@ -118,8 +118,9 @@ export const HUDDLE_POST_LIMIT = 600
 /** What a member is told when a message is too long. */
 export const TOO_LONG = `That message is over ${HUDDLE_POST_LIMIT} characters. Write the long part in a document (artifact_create, or a section of an existing one), then send a short message that links it as [[doc:<id>|<title>]] with your main point in a sentence or two.`
 
-/** Member runs at the same time in one huddle. */
-export const MAX_RUNNING_MEMBERS = 3
+/** The default for how many agents may run at once (a setting), and the bounds it may take. */
+export const DEFAULT_PARALLEL_AGENTS = 2
+export const PARALLEL_AGENTS_RANGE = { min: 1, max: 8 } as const
 /** Members in one huddle, not counting the facilitator. */
 export const MAX_MEMBERS = 5
 /** Messages in one member-to-member thread: the question and 3 replies. */

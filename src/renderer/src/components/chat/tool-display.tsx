@@ -1,5 +1,5 @@
 import { ChevronDown, FileText, Globe, Loader2, Monitor, PanelRight, Sparkles, SquareTerminal, TriangleAlert, Users, Wrench } from 'lucide-preact'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { activityPeekItem, isItemLive, summarize, type GroupItem } from '@/groups'
 import { activeId } from '@/state'
 import { thoughtSummary, type Block } from '../../../../shared/transcript'
@@ -12,7 +12,7 @@ import { HtmlLinkCard } from '../HtmlLinkCard'
 import { AnimatedCheck, Collapse } from '../ui/motion'
 import { ThoughtBlock } from './ThoughtBlock'
 import { useElapsed } from './use-elapsed'
-import { useCanAnimate, useEnter } from './enter'
+import { useCanAnimate, useEnter, WorkLog } from './enter'
 
 // ---------- tool presentation ----------
 export const base = (p: string) => p.split('/').filter(Boolean).pop() ?? p
@@ -192,13 +192,15 @@ export function ToolCard({ b, threadId }: { b: Extract<Block, { kind: 'tool' }>;
   if (b.name === 'task') return <DelegationRow b={b} threadId={threadId} />
   const running = b.state === 'running' || b.state === 'waiting'
   const m = useMemo(() => toolMeta(b.name, b.args, running), [b.name, b.args, running])
-  const [open, setOpen] = useState(false)
+  const workLog = useContext(WorkLog)
+  const [chosen, setOpen] = useState<boolean | null>(null)
+  const open = chosen ?? workLog
   const input = useMemo(() => toolInput(b.name, b.args), [b.name, b.args])
   const shell = b.name === 'bash' || b.name === 'bash_start' || b.name === 'execute'
   // A command's end is what matters (the error, the summary), so a long output keeps its tail; anything else keeps its start.
   const output = useMemo(() => {
     if (!b.output) return ''
-    let raw = b.output.length <= 2000 ? b.output : shell ? '… earlier output hidden\n' + b.output.slice(-4000) : b.output.slice(0, 2000) + '\n… (truncated)'
+    let raw = workLog || b.output.length <= 2000 ? b.output : shell ? '… earlier output hidden\n' + b.output.slice(-4000) : b.output.slice(0, 2000) + '\n… (truncated)'
     if (shell && input && raw.startsWith(`$ ${input}\n`)) raw = raw.slice(input.length + 3)
     return raw
   }, [b.output, shell, input])
@@ -216,7 +218,7 @@ export function ToolCard({ b, threadId }: { b: Extract<Block, { kind: 'tool' }>;
     <div class={cn(canAnimate && 'enter', b.sub && 'ml-5')}>
       <button
         class="activity-row group flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-muted-foreground transition-colors hover:text-foreground"
-        onClick={() => hasBody && setOpen((o) => !o)}
+        onClick={() => hasBody && setOpen(!open)}
       >
         <span class="activity-icon shrink-0 opacity-70">{m.icon}</span>
         <span class="min-w-0 flex-1 truncate">{m.label}</span>
@@ -232,7 +234,7 @@ export function ToolCard({ b, threadId }: { b: Extract<Block, { kind: 'tool' }>;
       {b.image && <Screenshot src={b.image} label={m.label} />}
       <Collapse open={open && hasBody}>
         {shell ? (
-          <div class="ml-[11px] mt-1.5 max-h-80 select-text overflow-auto rounded-md border border-white/10 bg-[oklch(0.20_0.006_60)] px-3.5 py-2.5 font-mono text-xs leading-5 text-zinc-200 shadow-card">
+          <div class="ml-[11px] mt-1.5 select-text overflow-auto rounded-md border border-white/10 bg-[oklch(0.20_0.006_60)] px-3.5 py-2.5 font-mono text-xs leading-5 text-zinc-200 shadow-card">
             {input && (
               <pre class="whitespace-pre-wrap text-zinc-100">
                 <span class="select-none text-emerald-400">$ </span>
@@ -242,7 +244,7 @@ export function ToolCard({ b, threadId }: { b: Extract<Block, { kind: 'tool' }>;
             {output && <pre class="mt-1.5 whitespace-pre-wrap text-zinc-400">{output}</pre>}
           </div>
         ) : (
-          <div class="ml-[11px] mt-0.5 flex max-h-72 select-text flex-col gap-2 overflow-auto border-l pl-3 font-mono text-xs text-muted-foreground">
+          <div class="ml-[11px] mt-0.5 flex select-text flex-col gap-2 overflow-auto border-l pl-3 font-mono text-xs text-muted-foreground">
             {input && <pre class="whitespace-pre-wrap">{input}</pre>}
             {output && <pre class="whitespace-pre-wrap border-t border-dashed pt-2">{output}</pre>}
           </div>

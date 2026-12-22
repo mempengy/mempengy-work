@@ -12,6 +12,11 @@ export function setToolDraft(threadId: string, draft: { name: string; chars: num
   toolDrafts.value = next
 }
 
+/** A rough token count for text streamed so far: about four characters each. The provider reports real counts only when a call ends. */
+export const approxTokens = (chars: number) => Math.round(chars / 4)
+
+export const tokensLabel = (chars: number) => { const n = approxTokens(chars); return `~${n >= 1000 ? `${(n / 1000).toFixed(1)}k` : n} tokens` }
+
 const size = (chars: number) => (chars >= 1000 ? `${(chars / 1000).toFixed(1)}k characters` : `${chars} characters`)
 
 /** "Writing artifact edit · 12.4k characters" for the thinking row, or null when nothing is being written. */

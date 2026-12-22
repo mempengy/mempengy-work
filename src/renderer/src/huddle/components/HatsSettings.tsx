@@ -21,7 +21,7 @@ const blank = (): HatInput => ({ name: '', color: 2, short: '', prompt: '', avat
 const NEW_LOOK = { headwear: 'none', outfit: 'none' }
 
 /** The experts: a gallery of cards (presets are read only, the user's own can be edited), and a page for the one picked. */
-export function Hats() {
+export function Hats({ header }: { header?: preact.ComponentChildren }) {
   const [list, setList] = useState<Hat[]>([])
   const [editing, setEditing] = useState<HatInput | null>(null)
   const [viewing, setViewing] = useState<Hat | null>(null)
@@ -164,18 +164,23 @@ export function Hats() {
 
   const nothing = !presets.length && !custom.length
   return (
-    <div>
-      <div class="flex items-center gap-2.5">
-        <div class="relative flex-1">
+    <div class="space-y-9">
+      {header && (
+        <Section title="Limits" note="How much a huddle may spend, and how many experts work at once.">
+          {header}
+        </Section>
+      )}
+      <Section
+        title="Experts"
+        note="Each expert has one area to look after. Pick which ones join when you start a huddle."
+        action={<Button size="sm" onClick={() => setEditing({ ...blank() })}><Plus size={14} /> New expert</Button>}
+      >
+        <div class="relative">
           <Search size={15} class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
           <Input class="pl-9" placeholder="Search experts" value={query} onInput={(e) => setQuery((e.currentTarget as HTMLInputElement).value)} />
         </div>
-        <Button onClick={() => setEditing({ ...blank() })}><Plus size={15} /> New expert</Button>
-      </div>
-      {!q && custom.length === 0 && (
-        <>
-          <Heading>Your experts</Heading>
-          <div class="flex items-center gap-3 rounded-xl border border-dashed px-4 py-4">
+        {!q && custom.length === 0 && (
+          <div class="mt-5 flex items-center gap-3 rounded-xl border border-dashed px-4 py-4">
             <UserPlus size={22} class="shrink-0 text-muted-foreground" />
             <div class="min-w-0 flex-1">
               <div class="text-sm font-medium">Make an expert that knows your work</div>
@@ -183,14 +188,37 @@ export function Hats() {
             </div>
             <Button variant="outline" size="sm" onClick={() => setEditing(blank())}>Create</Button>
           </div>
-        </>
-      )}
-      {custom.length > 0 && <><Heading>Your experts</Heading><Grid>{custom.map((h) => <ExpertCard key={h.id} h={h} model={modelName(h.model)} onOpen={() => open(h)} />)}</Grid></>}
-      {presets.length > 0 && <><Heading>Presets</Heading><Grid>{presets.map((h) => <ExpertCard key={h.id} h={h} preset model={modelName(h.model)} onOpen={() => open(h)} />)}</Grid></>}
-      {nothing && <p class="mt-6 text-sm text-muted-foreground">No expert matches "{query}".</p>}
+        )}
+        {custom.length > 0 && <Group title="Yours" count={custom.length}>{custom.map((h) => <ExpertCard key={h.id} h={h} model={modelName(h.model)} onOpen={() => open(h)} />)}</Group>}
+        {presets.length > 0 && <Group title="Presets" count={presets.length}>{presets.map((h) => <ExpertCard key={h.id} h={h} preset model={modelName(h.model)} onOpen={() => open(h)} />)}</Group>}
+        {nothing && <p class="mt-6 text-sm text-muted-foreground">No expert matches "{query}".</p>}
+      </Section>
     </div>
   )
 }
+
+/** A titled block of the page: what it is, one line on why, and its main action on the right. */
+function Section({ title, note, action, children }: { title: string; note?: string; action?: preact.ComponentChildren; children: preact.ComponentChildren }) {
+  return (
+    <section>
+      <div class="mb-3.5 flex items-end gap-3 border-b pb-3">
+        <div class="min-w-0 flex-1">
+          <h3 class="text-sm font-semibold">{title}</h3>
+          {note && <p class="mt-0.5 text-xs leading-relaxed text-muted-foreground">{note}</p>}
+        </div>
+        {action}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+const Group = ({ title, count, children }: { title: string; count: number; children: preact.ComponentChildren }) => (
+  <div class="mt-5">
+    <div class="mb-2 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">{title}<span class="rounded-full bg-muted px-1.5 text-[11px] tabular-nums">{count}</span></div>
+    <Grid>{children}</Grid>
+  </div>
+)
 
 function BackBar({ onBack, children }: { onBack: () => void; children?: preact.ComponentChildren }) {
   return (
@@ -202,7 +230,6 @@ function BackBar({ onBack, children }: { onBack: () => void; children?: preact.C
   )
 }
 
-const Heading = ({ children }: { children: preact.ComponentChildren }) => <div class="mb-2 mt-5 text-xs tracking-wide text-muted-foreground">{children}</div>
 const Label = ({ children, first = false }: { children: preact.ComponentChildren; first?: boolean }) => <div class={cn('mb-1.5 text-xs tracking-wide text-muted-foreground', !first && 'mt-5')}>{children}</div>
 const Grid = ({ children }: { children: preact.ComponentChildren }) => <div class="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(180px,1fr))]">{children}</div>
 

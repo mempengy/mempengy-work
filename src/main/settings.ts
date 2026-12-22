@@ -7,7 +7,7 @@ import type { CustomProvider, HelperModels, HelperRole, ModelEntry, Profile, Pro
 import { DEFAULT_PERSONA, HELPER_ROLES, PROFILE_LIMITS, SEARCH_PROVIDERS } from '../shared/ipc'
 import type { PermissionMode, SandboxConfig } from '../shared/events'
 import { readJson, writeAtomic } from './json-file'
-import { DEFAULT_BUDGET_TOKENS } from '../shared/huddle/hats'
+import { DEFAULT_BUDGET_TOKENS, DEFAULT_PARALLEL_AGENTS, PARALLEL_AGENTS_RANGE } from '../shared/huddle/hats'
 
 /** Encrypts secrets at rest. Electron's safeStorage (macOS Keychain) in the app; swappable in tests. */
 export interface Cipher {
@@ -84,6 +84,9 @@ interface Stored {
   disabledSkills: string[]
   /** Tokens a new huddle may spend before it pauses and asks. */
   huddleBudget: number
+  maxParallelAgents: number
+  /** Experimental: whether huddles are available at all. */
+  huddleEnabled: boolean
 }
 
 const DEFAULTS: Stored = {
@@ -105,6 +108,8 @@ const DEFAULTS: Stored = {
   profile: { personaName: DEFAULT_PERSONA, tone: '', userName: '' },
   disabledSkills: [],
   huddleBudget: DEFAULT_BUDGET_TOKENS,
+  maxParallelAgents: DEFAULT_PARALLEL_AGENTS,
+  huddleEnabled: false,
   onboarded: false
 }
 
@@ -248,6 +253,13 @@ export class Settings {
   get huddleBudget(): number {
     const n = this.data.huddleBudget
     return Number.isFinite(n) && n >= 100_000 ? Math.round(n) : DEFAULT_BUDGET_TOKENS
+  }
+  get maxParallelAgents(): number {
+    const n = this.data.maxParallelAgents
+    return Number.isInteger(n) && n >= PARALLEL_AGENTS_RANGE.min && n <= PARALLEL_AGENTS_RANGE.max ? n : DEFAULT_PARALLEL_AGENTS
+  }
+  get huddleEnabled(): boolean {
+    return this.data.huddleEnabled === true
   }
   get computerUse(): boolean {
     return this.data.computerUse === true
@@ -468,6 +480,8 @@ export class Settings {
       }
     }
     if (typeof patch.huddleBudget === 'number' && Number.isFinite(patch.huddleBudget) && patch.huddleBudget >= 100_000) this.data.huddleBudget = Math.round(patch.huddleBudget)
+    if (typeof patch.maxParallelAgents === 'number' && Number.isInteger(patch.maxParallelAgents) && patch.maxParallelAgents >= PARALLEL_AGENTS_RANGE.min && patch.maxParallelAgents <= PARALLEL_AGENTS_RANGE.max) this.data.maxParallelAgents = patch.maxParallelAgents
+    if (typeof patch.huddleEnabled === 'boolean') this.data.huddleEnabled = patch.huddleEnabled
     const computer = typeof patch.computerUse === 'boolean' && patch.computerUse !== this.data.computerUse
     if (computer) this.data.computerUse = patch.computerUse!
     this.normalize()
