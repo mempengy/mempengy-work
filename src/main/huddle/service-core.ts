@@ -8,7 +8,10 @@ import type { ThreadStore } from '../db';
 import type { ClaimStore } from '../claims';
 import { MemberActivity } from './activity';
 import type { ChatHatStore } from './hat-store';
+import { Consultations } from './consultations';
 import { huddleInfo } from './info';
+import { consultRequest } from './prompts';
+import { newRuntime, type HuddleRuntime, type HuddleState } from './state';
 import type { HuddleRow, HuddleStore, MemberRow, NewMessage } from './store';
 import { copy } from '../../themes/active';
 
@@ -70,20 +73,11 @@ export class HuddleCore {
   /** Members whose latest message came from the user: what they post next is their answer to the user, not something for the facilitator to act on. */
   protected answeringUser = new Set<string>();
 
-  /** Follow-up questions to an expert that was still answering, in order, until its run ends. */
-  protected consultWaiting = new Map<string, string[]>();
-
   /** The experts the user asked in each chat that have not replied yet (member thread ids, in the order asked). */
   private replying = new Map<string, Set<string>>();
 
-  /** Suggestions for a Huddle session from a consulted expert, for a facilitator that was busy, until its run ends. */
-  protected suggestions = new Map<string, string[]>();
-
-  /** For each paused huddle, the members whose runs the pause stopped, so a resume can tell them to go on. */
-  protected stopped = new Map<string, Set<string>>();
-
-  /** Huddles that used up their budget, until the user keeps going. */
-  readonly budgetReached = new Set<string>();
+  /** What each huddle that has not ended is in the middle of, beyond what is stored. */
+  private runtimes = new Map<string, HuddleRuntime>();
 
   /** The summary the main chat has been asked for, by chat, until its run ends and the summary is recorded. */
   protected summarizing = new Map<string, string>();
@@ -96,6 +90,8 @@ export class HuddleCore {
 
   /** What each member is doing now. */
   private activity: MemberActivity;
+
+  protected consultations: Consultations;
 
   constructor(
     // oxlint-disable-next-line id-length -- the huddle service tests read this field as `d`
@@ -110,6 +106,38 @@ export class HuddleCore {
       nameOf: (actor) => this.nameOf(actor),
       publish: (id) => this.publish(id)
     });
+    this.consultations = new Consultations({
+      huddles: d.huddles,
+      threads: d.threads,
+      runs: d.runs,
+      recordUser: (...said) => this.d.recordUser?.(...said),
+      hatById: (id, chatId) => this.hatById(id, chatId),
+      ask: (memberThreadId, question) => this.askConsulted(memberThreadId, question),
+      awaitReply: (chatId, memberThreadIds) => this.awaitReply(chatId, memberThreadIds)
+    });
+  }
+
+  /** The state of a huddle now: what is stored, with what only this run of the app knows. */
+  protected stateOf(huddle: HuddleRow): HuddleState {
+    return {
+      ...(this.runtimes.get(huddle.id) ?? newRuntime()),
+      status: huddle.status,
+      members: this.d.huddles.members(huddle.id).map(({ threadId, status, onCall }) => ({ threadId, status, isOnCall: onCall }))
+    };
+  }
+
+  protected keepRuntime(huddleId: string, { status, isBudgetReached, stopped, waiting }: HuddleState) {
+    if (status === 'ended') {
+      this.runtimes.delete(huddleId);
+    } else {
+      this.runtimes.set(huddleId, { isBudgetReached, stopped, waiting });
+    }
+  }
+
+  private askConsulted(memberThreadId: string, question: string) {
+    this.answeringUser.add(memberThreadId);
+    this.depthOf.set(memberThreadId, 0);
+    this.d.runs.start(memberThreadId, consultRequest(this.nameOf('user'), question));
   }
 
   // Who is who
@@ -228,50 +256,11 @@ export class HuddleCore {
 
   /** The expert the user is talking to, as the window shows it; null when none, or when a Huddle session runs (it takes over). */
   focusOf(threadId: string): { hatId: string; name: string } | null {
-    const hatId = this.d.huddles.focus(threadId);
-    if (!hatId || this.d.huddles.active(threadId)) {
-      return null;
-    }
-
-    try {
-      return { hatId, name: this.hatById(hatId, threadId).name };
-    } catch {
-      this.d.huddles.setFocus(threadId, null); // the expert is gone: nothing to talk to
-
-      return null;
-    }
+    return this.consultations.focusOf(threadId);
   }
 
   clearFocus(threadId: string) {
-    this.d.huddles.setFocus(threadId, null);
-  }
-
-  /** A thread for an expert the chat never had, kept in a huddle that is closed from the start: no marker, no roster, no brief. */
-  protected seat(threadId: string, hatId: string): MemberRow | undefined {
-    let hat: Hat;
-    try {
-      hat = this.hatById(hatId, threadId);
-    } catch {
-      return undefined;
-    }
-
-    const parent = this.d.threads.get(threadId);
-    if (!parent) {
-      return undefined;
-    }
-
-    const closed = this.d.huddles.create(threadId, copy.system.huddle.expertQuestions);
-    this.d.huddles.end(closed.id, '');
-    const thread = this.d.threads.create(parent.workspace, parent.model, {
-      title: hat.name,
-      projectId: parent.projectId,
-      parentId: threadId,
-      workspaceId: parent.workspaceId,
-      mode: 'work',
-      permission: parent.permission
-    });
-
-    return this.d.huddles.addMember(closed.id, thread.id, hat);
+    this.consultations.clearFocus(threadId);
   }
 
   private infoOf(huddleId: string): HuddleInfo | null {
@@ -283,7 +272,7 @@ export class HuddleCore {
         usage: this.d.usage,
         hatOf: this.d.hatOf,
         doing: (id) => this.activity.get(id),
-        budgetReached: (id) => this.budgetReached.has(id)
+        budgetReached: (id) => !!this.runtimes.get(id)?.isBudgetReached
       },
       huddleId
     );

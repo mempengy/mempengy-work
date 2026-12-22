@@ -53,7 +53,7 @@ export function huddleHandlers({
     'huddle:end': (_e, threadId) => {
       const huddle = huddles.active(threadId);
       if (huddle) {
-        service.end(huddle.id, 'user');
+        service.end(huddle.id);
       }
     },
     'huddle:stop': (_e, threadId) => {
