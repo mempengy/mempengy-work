@@ -12,12 +12,14 @@ import { Checkbox } from '../ui/checkbox';
 import { Textarea } from '../ui/textarea';
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '../ui/menu';
 import { AnimatedCheck, Collapse } from '../ui/motion';
-import { toolMeta, wants } from './tool-words';
+import { toolMeta } from './tool-words';
+import { describeRequest, editableText, editedArgs, type RequestWords } from './approval-words';
+import { ApprovalPreview, ReplyBox } from './approval-parts';
 import { useCanAnimate } from './enter';
 import { isShellTool } from '@/tool-kinds';
 import { copy } from '../../../../themes/active';
 import { HuddleSuggestion } from './HuddleSuggestion';
-import { customDescription, RequestPreview } from './RequestPreview';
+import { customDescription } from './RequestPreview';
 
 type ApprovalBlock = Extract<Block, { kind: 'approval' }>;
 
@@ -34,11 +36,6 @@ export function sandboxBadge(args: Record<string, unknown>) {
   return { label: copy.chat.approval.offline, cls: 'bg-muted text-muted-foreground' };
 }
 
-/** What the edit box starts with: the command itself, or all the arguments as JSON. */
-function editableText(args: Record<string, unknown>): string {
-  return typeof args.command === 'string' ? args.command : JSON.stringify(args, null, 2);
-}
-
 function sandboxSettings() {
   return settings.value?.sandbox ?? { enabled: true, network: true };
 }
@@ -46,11 +43,12 @@ function sandboxSettings() {
 /** The edit box of a one-request card, with its network and sandbox choices. */
 function useRequestEdit(single: Request | null) {
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(single ? editableText(single.call.args) : '');
+  const [draft, setDraft] = useState(single ? editableText(single.call.name, single.call.args) : '');
+  const [isInvalid, setInvalid] = useState(false);
   const [netOpt, setNetOpt] = useState(Boolean(single?.call.args.network));
   const [unsandboxedOpt, setUnsandboxedOpt] = useState(Boolean(single?.call.args.unsandboxed));
 
-  return { editing, setEditing, draft, setDraft, netOpt, setNetOpt, unsandboxedOpt, setUnsandboxedOpt };
+  return { editing, setEditing, draft, setDraft, isInvalid, setInvalid, netOpt, setNetOpt, unsandboxedOpt, setUnsandboxedOpt };
 }
 
 type RequestEdit = ReturnType<typeof useRequestEdit>;
@@ -131,33 +129,43 @@ interface RequestItemProps {
 function RequestItem({ request, isSingle, isSingleShell, editor }: RequestItemProps) {
   const rb = !isSingle && isShellTool(request.call.name) ? sandboxBadge(request.call.args) : null;
   const desc = customDescription(request.description);
+  const words = describeRequest(request.call.name, request.call.args, personaName());
 
   return (
     <div>
-      <p class="flex flex-wrap items-center gap-1.5 text-muted-foreground">
-        <span>
-          {copy.chat.approval.wantsTo(personaName())}
-          <span class="font-medium text-foreground">{wants(request.call.name, request.call.args)}</span>.
-        </span>
-        {rb && (
-          <Badge shape="pill" class={rb.cls}>
-            {rb.label}
-          </Badge>
-        )}
-      </p>
+      {!isSingle && (
+        <p class="flex flex-wrap items-center gap-1.5 font-medium">
+          <span>{words.title}</span>
+          {rb && (
+            <Badge shape="pill" class={rb.cls}>
+              {rb.label}
+            </Badge>
+          )}
+        </p>
+      )}
+      {words.location && <p class="break-all font-mono text-[11px] text-muted-foreground">{words.location}</p>}
+      {words.hint && <p class="mt-0.5 text-xs text-muted-foreground">{words.hint}</p>}
       {desc && <p class="mt-0.5 text-xs text-muted-foreground">{desc}</p>}
       {editor.editing && isSingle ? (
         <div class="mt-1.5 space-y-2">
           <Textarea
-            class="min-h-24 max-h-80 resize-y p-2.5 font-mono text-xs"
+            class={cn('min-h-24 max-h-80 resize-y p-2.5', words.hasVisibleEdit ? 'text-[13px]' : 'font-mono text-xs')}
             value={editor.draft}
-            onInput={(e) => editor.setDraft((e.target as HTMLTextAreaElement).value)}
+            onInput={(e) => {
+              editor.setInvalid(false);
+              editor.setDraft((e.target as HTMLTextAreaElement).value);
+            }}
             spellcheck={false}
           />
+          {editor.isInvalid && (
+            <p role="alert" class="text-xs text-danger">
+              {copy.chat.approval.invalidEdit}
+            </p>
+          )}
           {isSingleShell && <ShellOptions editor={editor} />}
         </div>
       ) : (
-        <RequestPreview name={request.call.name} args={request.call.args} />
+        <ApprovalPreview request={request} preview={words.preview} />
       )}
     </div>
   );
@@ -165,13 +173,14 @@ function RequestItem({ request, isSingle, isSingleShell, editor }: RequestItemPr
 
 interface ActionProps {
   b: ApprovalBlock;
+  words: RequestWords | null;
   options: ApprovalOptions;
   send: (decisions: Decision[]) => void;
   onEdit: () => void;
   approveWith: (extra: Record<string, unknown>, scope?: 'chat') => void;
 }
 
-function MoreActions({ options, send, onEdit, approveWith }: Omit<ActionProps, 'b'>) {
+function MoreActions({ options, send, onEdit, approveWith }: Omit<ActionProps, 'b' | 'words'>) {
   const { canAlways, always, project, canEdit, canNet, canUnsandbox } = options;
 
   return (
@@ -222,13 +231,16 @@ function MoreActions({ options, send, onEdit, approveWith }: Omit<ActionProps, '
 }
 
 function DecisionButtons(props: ActionProps) {
-  const { b, options, send } = props;
+  const { b, words, options, send, onEdit } = props;
   const { wantsNet, canEdit, canNet, canUnsandbox, canAlways } = options;
+  // An edit button on the card is not repeated in the menu.
+  const hasEditButton = !!words?.hasVisibleEdit && canEdit;
+  const hasMenu = (canEdit && !hasEditButton) || canNet || canUnsandbox || canAlways;
 
   return (
     <>
       <Button size="sm" onClick={() => send(b.requests.map(() => ({ type: 'approve' as const })))}>
-        {copy.chat.approval.allow}
+        {words ? words.approve : copy.chat.approval.allowAll(b.requests.length)}
       </Button>
       {wantsNet && (
         <Button size="sm" variant="outline" onClick={() => send(b.requests.map(() => ({ type: 'approve' as const, scope: 'chat' as const })))}>
@@ -241,11 +253,21 @@ function DecisionButtons(props: ActionProps) {
         class="hover:border-danger/40 hover:bg-danger/5 hover:text-danger"
         onClick={() => send(b.requests.map(() => ({ type: 'reject' as const, message: 'The user did not allow this.' })))}
       >
-        {copy.chat.approval.deny}
+        {words ? words.deny : copy.chat.approval.deny}
       </Button>
-      {(canEdit || canNet || canUnsandbox || canAlways) && <MoreActions {...props} />}
+      {hasEditButton && (
+        <Button size="sm" variant="ghost" onClick={onEdit}>
+          {copy.chat.approval.edit}
+        </Button>
+      )}
+      {hasMenu && <MoreActions {...props} options={{ ...options, canEdit: canEdit && !hasEditButton }} />}
     </>
   );
+}
+
+/** Allows the call with something changed, such as the network switched on. */
+function approvalWith(request: Request, extra: Record<string, unknown>, scope?: 'chat'): Decision {
+  return { type: 'edit', args: { ...request.call.args, ...extra }, ...(scope ? { scope } : {}) };
 }
 
 function ApprovalCardDefault({ b, threadId }: { b: ApprovalBlock; threadId?: string }) {
@@ -259,35 +281,33 @@ function ApprovalCardDefault({ b, threadId }: { b: ApprovalBlock; threadId?: str
   const enter = canAnimate ? 'enter' : '';
   const singleBadge = isSingleShell ? sandboxBadge(single!.call.args) : null;
   const usesComputer = b.requests.some((request) => request.call.name.startsWith('computer_'));
+  const words = single ? describeRequest(single.call.name, single.call.args, personaName()) : null;
   if (b.status !== 'pending') {
     return <DecidedRow b={b} canAnimate={canAnimate} />;
   }
 
   const submitEdit = () => {
-    const isCmd = single && typeof single.call.args.command === 'string';
-    let args: Record<string, unknown>;
-    try {
-      args = isCmd ? { ...single!.call.args, command: draft, ...(isSingleShell ? { network: netOpt, unsandboxed: unsandboxedOpt } : {}) } : JSON.parse(draft);
-    } catch {
-      return; // invalid JSON: keep editing
-    }
-
-    send([{ type: 'edit', args }]);
-  };
-
-  const approveWith = (extra: Record<string, unknown>, scope?: 'chat') => {
     if (!single) {
       return;
     }
 
-    send([{ type: 'edit', args: { ...single.call.args, ...extra }, ...(scope ? { scope } : {}) }]);
+    const args = editedArgs(single.call.name, single.call.args, draft);
+    if (!args) {
+      editor.setInvalid(true);
+
+      return;
+    }
+
+    send([{ type: 'edit', args: isSingleShell ? { ...args, network: netOpt, unsandboxed: unsandboxedOpt } : args }]);
   };
+
+  const approveWith = (extra: Record<string, unknown>, scope?: 'chat') => single && send([approvalWith(single, extra, scope)]);
 
   return (
     <div class={cn(enter, 'relative overflow-hidden rounded-lg border border-warning/35 bg-card p-3.5 pl-4 shadow-card')}>
       <div class="pointer-events-none absolute inset-y-0 left-0 w-[3px] bg-warning" />
       <div class="flex items-center gap-2 font-medium">
-        <span>{statusLabel(b.status)}</span>
+        <span>{words ? words.title : copy.chat.approval.manyTitle(b.requests.length)}</span>
         {singleBadge && (
           <Badge shape="pill" class={cn('ml-auto', singleBadge.cls)}>
             {singleBadge.label}
@@ -310,16 +330,17 @@ function ApprovalCardDefault({ b, threadId }: { b: ApprovalBlock; threadId?: str
           {editing ? (
             <>
               <Button size="sm" onClick={submitEdit}>
-                {copy.chat.approval.runMine}
+                {isSingleShell ? copy.chat.approval.runMine : copy.chat.approval.saveMine}
               </Button>
               <Button size="sm" variant="outline" onClick={() => setEditing(false)}>
                 {copy.common.cancel}
               </Button>
             </>
           ) : (
-            <DecisionButtons b={b} options={options} send={send} onEdit={() => setEditing(true)} approveWith={approveWith} />
+            <DecisionButtons b={b} words={words} options={options} send={send} onEdit={() => setEditing(true)} approveWith={approveWith} />
           )}
         </div>
+        {single && !editing && <ReplyBox send={send} />}
       </Collapse>
     </div>
   );
