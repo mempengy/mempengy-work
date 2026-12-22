@@ -11,14 +11,14 @@ export const providerAuthStates = signal<Record<string, ProviderAuthState>>({})
 
 /** Subscribe to live provider usage updates pushed from the main process. */
 export function connectProviderUsage() {
-  return window.pengy?.onProviderUsage((u) => {
+  return window.pengy?.on('providers:usage', (u) => {
     providerUsage.value = { ...providerUsage.value, [u.providerId]: u }
   })
 }
 
 /** Subscribe to live provider device-code OAuth state updates pushed from the main process. */
 export function connectProviderAuthState() {
-  return window.pengy?.onProviderAuthState((st) => {
+  return window.pengy?.on('providers:authState', (st) => {
     providerAuthStates.value = { ...providerAuthStates.value, [st.providerId]: st }
     if (st.status === 'authorized') {
       void api.settings.get().then((next) => {

@@ -32,7 +32,7 @@ let answer: ((r: OfficeLiveRequest) => Promise<unknown>) | null = null
 export const setOfficeAnswer = (f: ((r: OfficeLiveRequest) => Promise<unknown>) | null) => void (answer = f)
 
 // Registered at start-up, not with the editor, so a request from the agent is always answered (with nothing when no editor is open).
-window.pengy?.onOfficeLive(async (r) => {
+window.pengy?.on('office:live', async (r) => {
   const value = await answer?.(r).catch((e) => void console.error('Live edit failed', e))
   void api.office.liveReply(r.rid, value ?? null)
 })

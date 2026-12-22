@@ -166,7 +166,7 @@ export function Data() {
   useEffect(() => void api.data.usage().then(setUsage, () => {}), [p?.stage])
   useEffect(() => {
     void api.data.status().then((s) => (s && (s.stage === 'running' || s.stage === 'finishing') ? (job.value = s) : null), () => {})
-    if (window.pengy) return window.pengy.onDataProgress((n) => (job.value = n))
+    if (window.pengy) return window.pengy.on('data:progress', (n) => (job.value = n))
     const h = (e: Event) => (job.value = (e as CustomEvent<DataProgress>).detail)
     window.addEventListener('fake:data-progress', h)
     return () => window.removeEventListener('fake:data-progress', h)

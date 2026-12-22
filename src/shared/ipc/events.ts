@@ -1,0 +1,29 @@
+/** What the main process tells the windows without being asked. The counterpart of `IpcInvoke`: main sends through `push.ts`, a window listens with `window.pengy.on`. */
+import type { CONTRIB_EVENT, ContribEvent } from '../contrib'
+import type { OfficeLiveRequest } from '../office'
+import type { ProviderAuthState, ProviderUsage } from '../provider'
+import type { ChatDelta } from '../session'
+import type { BrowserEvent } from './browser'
+import type { JobEvent } from './chats'
+import type { DataProgress } from './data'
+
+export interface IpcEvents {
+  /** Changes to any chat, in order. Call `chat:attach` once listening. */
+  'chat:delta': ChatDelta
+  /** Browser tab changes, including tabs the agent opens or closes. */
+  'browser:event': BrowserEvent
+  /** Requests from the agent's tools to the open Office editor; answer with `office:liveReply`. */
+  'office:live': OfficeLiveRequest
+  /** Background job changes. */
+  'jobs:event': JobEvent
+  /** Progress of an export or import. */
+  'data:progress': DataProgress
+  /** What is left of a provider's usage limits. */
+  'providers:usage': ProviderUsage
+  /** Where a provider's device-code sign-in stands. */
+  'providers:authState': ProviderAuthState
+  /** Every `contrib/` feature's events (see `onContribEvent`). */
+  [CONTRIB_EVENT]: ContribEvent
+}
+
+export type EventChannel = keyof IpcEvents

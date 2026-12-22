@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import * as dev from './dev'
 import { BrowserManager } from './browser/manager'
 import { isOverlay } from './computer/overlay'
+import { push } from './push'
 import { theme } from '../themes/active'
 
 let browser: BrowserManager | undefined
@@ -38,7 +39,7 @@ export function createWindow(): void {
   })
 
   browser?.destroy()
-  browser = new BrowserManager(win, (e) => !win.webContents.isDestroyed() && win.webContents.send('browser:event', e))
+  browser = new BrowserManager(win, (e) => push(win.webContents, 'browser:event', e))
   dev.attachToWindow(win)
   win.on('ready-to-show', () => win.show())
   win.webContents.setWindowOpenHandler(({ url }) => {

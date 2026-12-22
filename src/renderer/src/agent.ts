@@ -144,9 +144,9 @@ export const clearQueued = () => activeId.value && api.queue.clear(activeId.valu
 export const resumeQueue = () => activeId.value && api.queue.resume(activeId.value)
 
 export function connectAgent() {
-  const offAgent = window.pengy?.onChatDelta(onDelta)
-  const offBrowser = window.pengy?.onBrowserEvent(onBrowserEvent)
-  const offJobs = window.pengy?.onJobEvent(onJobEvent)
+  const offAgent = window.pengy?.on('chat:delta', onDelta)
+  const offBrowser = window.pengy?.on('browser:event', onBrowserEvent)
+  const offJobs = window.pengy?.on('jobs:event', onJobEvent)
   // Listening first, then attaching: runs already under way (the page was reloaded) are loaded and carry on live.
   void api.chat.attach().then((live) => live.forEach((c) => void ensureLoaded(c.threadId)))
   return () => (offAgent?.(), offBrowser?.(), offJobs?.())

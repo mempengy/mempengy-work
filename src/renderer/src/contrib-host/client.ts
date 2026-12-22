@@ -1,4 +1,4 @@
-import { channelOf, type ContribEvent, type Contract } from '../../../shared/contrib'
+import { CONTRIB_EVENT, channelOf, type ContribEvent, type Contract } from '../../../shared/contrib'
 import { previewOf } from './registry'
 
 type Client<Api> = { [K in keyof Api]: Api[K] extends (...args: infer A) => infer R ? (...args: A) => Promise<Awaited<R>> : never }
@@ -20,6 +20,6 @@ export function onContribEvent<Api, Events, K extends keyof Events & string>(con
   const listen = (e: ContribEvent) => {
     if (e.feature === contract.id && e.name === name) cb(e.payload as Events[K])
   }
-  const off = window.pengy?.onContribEvent(listen)
+  const off = window.pengy?.on(CONTRIB_EVENT, listen)
   return () => void off?.()
 }

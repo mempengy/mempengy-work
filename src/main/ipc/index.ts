@@ -1,5 +1,6 @@
 import { ipcMain, type IpcMainInvokeEvent, type WebContents } from 'electron'
 import type { Channel } from '../../shared/ipc'
+import { push } from '../push'
 import type { Sink } from '../sessions'
 import { browserHandlers } from './browser'
 import { chatHandlers } from './chat'
@@ -50,7 +51,7 @@ function sinkRegistry() {
   return (wc: WebContents): Sink => {
     let sink = sinks.get(wc)
     if (!sink) {
-      sink = { send: (d) => wc.send('chat:delta', d), alive: () => !wc.isDestroyed() }
+      sink = { send: (d) => push(wc, 'chat:delta', d), alive: () => !wc.isDestroyed() }
       sinks.set(wc, sink)
     }
     return sink

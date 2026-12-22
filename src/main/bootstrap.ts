@@ -1,7 +1,7 @@
 import { ShownStore } from './shown'
 import { serveFrames } from './shown-protocol'
 import { AttachmentStore } from './attachments'
-import { app, ipcMain, BrowserWindow, Notification, safeStorage, shell, globalShortcut, nativeImage } from 'electron'
+import { app, ipcMain, Notification, safeStorage, shell, globalShortcut, nativeImage } from 'electron'
 import { getBrowser, mainWindow } from './window'
 import { existsSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -47,6 +47,7 @@ import { JobManager } from './jobs'
 import { ProjectStore } from './projects'
 import type { AppPaths } from './paths'
 import { SandboxManager, scrubbedEnv } from './sandbox'
+import { broadcast, push } from './push'
 import { SessionStore } from './sessions'
 import { copy } from '../themes/active'
 
@@ -86,16 +87,8 @@ export async function boot(paths: AppPaths): Promise<void> {
   let usage: UsageStore | undefined
   const providers = new ProviderRegistry(settings, { providers: builtinProviders, fetch: createRejectedRequestFetch(join(paths.history, 'rejected-requests')), callbacksFor: (provider, model) => (usage ? [usage.recorder(provider, model)] : []) })
   const providerAuth = (providerAuthMgr = new ProviderAuthManager(settings, providers, { openExternal: (url) => void shell.openExternal(url) }))
-  providers.onUsage((usage) => {
-    for (const win of BrowserWindow.getAllWindows()) {
-      if (!win.webContents.isDestroyed()) win.webContents.send('providers:usage', usage)
-    }
-  })
-  providerAuth.onStateChange((state) => {
-    for (const win of BrowserWindow.getAllWindows()) {
-      if (!win.webContents.isDestroyed()) win.webContents.send('providers:authState', state)
-    }
-  })
+  providers.onUsage((usage) => broadcast('providers:usage', usage))
+  providerAuth.onStateChange((state) => broadcast('providers:authState', state))
   threads = new ThreadStore(paths.db)
   const usageStore = (usage = new UsageStore(threads.db))
   const artifacts = new ArtifactStore(threads.db)
@@ -125,7 +118,7 @@ export async function boot(paths: AppPaths): Promise<void> {
   const memory = new MemoryStore(join(paths.user, 'memory.json'))
   const jobMgr = new JobManager((e) => {
     const win = mainWindow()
-    if (win && !win.webContents.isDestroyed()) win.webContents.send('jobs:event', e)
+    push(win?.webContents, 'jobs:event', e)
     // A job that ends while the user is elsewhere is worth a nudge.
     if (e.type === 'changed' && win && !win.isFocused() && Notification.isSupported()) new Notification({ title: e.job.status === 'exited' ? copy.system.notifications.jobFinished : e.job.status === 'killed' ? copy.system.notifications.jobStopped : copy.system.notifications.jobFailed, body: e.job.name }).show()
   }, sandbox)
@@ -146,12 +139,7 @@ export async function boot(paths: AppPaths): Promise<void> {
   // Language servers run in the same sandbox as shell commands, with no network.
   const lspService = (lspSvc = new LspService({ spawn: (cwd, command) => sandbox.spawn({ command, cwd, env: scrubbedEnv(), interactive: true }, cwd, { ...settings.sandbox, network: false }) }))
   const codegraph = (codegraphSvc = new CodeGraphService())
-  const officeLive = new OfficeLive((r) => {
-    const wc = mainWindow()?.webContents
-    if (!wc || wc.isDestroyed()) return false
-    wc.send('office:live', r)
-    return true
-  })
+  const officeLive = new OfficeLive((r) => push(mainWindow()?.webContents, 'office:live', r))
   // Computer use: macOS only, and off until switched on in Settings.
   let stopComputer = () => {}
   const computerDriver = process.platform === 'darwin' ? cuaDriver() : null
@@ -188,11 +176,7 @@ export async function boot(paths: AppPaths): Promise<void> {
     resourceIdOf: (id) => threads?.resourceThreadId(id) ?? id,
     rootOf: rootOfThread,
     invalidateAgents: () => agent.invalidate(),
-    send: (event) => {
-      for (const win of BrowserWindow.getAllWindows()) {
-        if (!win.webContents.isDestroyed()) win.webContents.send(CONTRIB_EVENT, event)
-      }
-    }
+    send: (event) => broadcast(CONTRIB_EVENT, event)
   }))
   const appTools = coreTools({
     settings, threads, sandbox, artifacts, comments, officeLive, shown, memory, workers, huddle, computer,

@@ -24,6 +24,7 @@ export * from './browser'
 export * from './connectors'
 export * from './plugins'
 export * from './data'
+export * from './events'
 
 /** The single source of truth for request/response IPC. Main implements it; preload and renderer call it. */
 export interface IpcInvoke {

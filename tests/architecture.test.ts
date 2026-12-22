@@ -120,3 +120,10 @@ test('the window state files do not import each other in a circle', () => {
   assert.ok(state.some((f) => next(f).length > 1), 'the imports were found')
   assert.deepEqual(circles, [])
 })
+
+test('what main tells the windows goes through the typed push helper, and only the preload listens', () => {
+  const sends = files('src/main').filter((f) => f !== join('src/main', 'push.ts') && /\b(webContents|wc|contents)\??\.send\(/.test(readFileSync(join(root, f), 'utf8')))
+  assert.deepEqual(sends, [])
+  const listens = [...files('src'), ...files('contrib')].filter((f) => f !== join('src/preload', 'index.ts') && /ipcRenderer/.test(readFileSync(join(root, f), 'utf8')))
+  assert.deepEqual(listens, [])
+})

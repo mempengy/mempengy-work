@@ -2,6 +2,7 @@ import { app, BrowserWindow, dialog } from 'electron'
 import type { Deps, Handlers } from './types'
 import type { DataProgress } from '../../shared/ipc'
 import { exportFileName, threadToMarkdown } from '../../shared/export'
+import { broadcast } from '../push'
 import { dataSizes, scheduleClear } from '../stored-data'
 import { ExportCancelled, exportAll, type Progress } from '../transfer/export'
 import { applyImport, ImportCancelled, ImportError, previewImport } from '../transfer/import'
@@ -17,7 +18,7 @@ function createJob() {
   const send = (p: DataProgress) => {
     current = p
     sentAt = Date.now()
-    for (const w of BrowserWindow.getAllWindows()) if (!w.webContents.isDestroyed()) w.webContents.send('data:progress', p)
+    broadcast('data:progress', p)
   }
   return {
     status: () => current,
