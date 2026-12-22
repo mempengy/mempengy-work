@@ -14,7 +14,7 @@ import { Alert } from './ui/alert'
 import { Button } from './ui/button'
 import { DialogFrame, Modal } from './ui/dialog'
 import { Input } from './ui/input'
-import { theme } from '../../../themes/active'
+import { copy } from '../../../themes/active'
 
 /** Offered up front; every other provider is behind "Other…". */
 const FEATURED = ['anthropic', 'openai', 'google', 'openrouter', 'opencode-go']
@@ -120,21 +120,21 @@ export function Onboarding() {
     else if (step === 'ready') void finish()
   }
 
-  const heading = step === 'hello' ? `Welcome to ${theme.brand.appName}` : step === 'model' ? `Nice to meet you${user ? `, ${user}` : ''}` : `The ice is broken${user ? `, ${user}` : ''}`
+  const heading = step === 'hello' ? copy.onboarding.welcome : step === 'model' ? copy.onboarding.nice(user) : copy.onboarding.ready(user)
   const body =
     step === 'hello'
-      ? `I’m ${persona}, your helpful penguin. I can research, write and build with you, right here on your Mac.`
+      ? copy.onboarding.intro(persona)
       : step === 'model'
         ? hasModel
-          ? 'You’re all set, I already have a model to think with. Add another provider if you like.'
-          : 'I need a model to think with. Pick a provider and I’ll take it from there.'
+          ? copy.onboarding.haveModel
+          : copy.onboarding.needModel
         : hasModel
-          ? 'Pick somewhere to start, or just tell me what’s on your mind.'
-          : 'Look around all you like. Connect a model when you’re ready and I’ll get to work.'
+          ? copy.onboarding.start
+          : copy.onboarding.lookAround
 
   return (
     <>
-      <Modal open={others} onOpenChange={(open) => !open && closeOthers()} title="Providers" description="Connect any provider and I’ll use it to think.">
+      <Modal open={others} onOpenChange={(open) => !open && closeOthers()} title={copy.onboarding.providers} description={copy.onboarding.providersHint}>
         <Providers />
       </Modal>
       <D.Root open={!others} onOpenChange={(open) => !open && void finish()}>
@@ -147,14 +147,14 @@ export function Onboarding() {
 
               {step === 'hello' && (
                 <label class="mt-5 grid gap-1.5">
-                  <span class="text-[13px] font-semibold">What should I call you?</span>
-                  <Input ref={nameInput} class="h-11 text-sm" maxLength={PROFILE_LIMITS.name} placeholder="Your first name or nickname" value={name} onInput={(e) => setName(e.currentTarget.value)} />
+                  <span class="text-[13px] font-semibold">{copy.onboarding.callYou}</span>
+                  <Input ref={nameInput} class="h-11 text-sm" maxLength={PROFILE_LIMITS.name} placeholder={copy.onboarding.callYouExample} value={name} onInput={(e) => setName(e.currentTarget.value)} />
                 </label>
               )}
 
               {step === 'model' && (
                 <>
-                  {!s.encryptionAvailable && <p class="mt-4 text-center text-xs text-danger">Secure storage is unavailable, so API keys cannot be saved. A local model still works: see Other…</p>}
+                  {!s.encryptionAvailable && <p class="mt-4 text-center text-xs text-danger">{copy.onboarding.noStorage}</p>}
                   <div class="mt-5 grid grid-cols-3 gap-2">
                     {featured.map((p) => (
                       <button
@@ -168,9 +168,7 @@ export function Onboarding() {
                         {p.label}
                       </button>
                     ))}
-                    <button type="button" disabled={busy} class="press h-12 rounded-lg border bg-card text-[13px] font-semibold hover:bg-accent" onClick={openOthers}>
-                      Other…
-                    </button>
+                    <button type="button" disabled={busy} class="press h-12 rounded-lg border bg-card text-[13px] font-semibold hover:bg-accent" onClick={openOthers}>{copy.onboarding.other}</button>
                   </div>
                   {chosen && (
                     <div class="mt-3 rounded-lg border bg-card p-3">
@@ -194,7 +192,7 @@ export function Onboarding() {
               {error && <Alert>{error}</Alert>}
 
               <div class="mt-6 flex items-center justify-between">
-                <div role="img" aria-label={`Step ${STEPS.indexOf(step) + 1} of ${STEPS.length}`} class="flex gap-1.5">
+                <div role="img" aria-label={copy.onboarding.step(STEPS.indexOf(step) + 1, STEPS.length)} class="flex gap-1.5">
                   {STEPS.map((x) => (
                     <span key={x} class={cn('h-1.5 rounded-full', x === step ? 'w-5 bg-primary' : 'w-1.5 bg-foreground/15')} />
                   ))}
@@ -202,32 +200,26 @@ export function Onboarding() {
                 <div class="flex gap-1">
                   {step === 'hello' && (
                     <>
-                      <Button type="button" variant="ghost" class={QUIET} disabled={busy} onClick={() => setStep('model')}>
-                        Skip
-                      </Button>
-                      <Button type="submit" class={PRIMARY} disabled={busy}>
-                        Continue
-                      </Button>
+                      <Button type="button" variant="ghost" class={QUIET} disabled={busy} onClick={() => setStep('model')}>{copy.common.skip}</Button>
+                      <Button type="submit" class={PRIMARY} disabled={busy}>{copy.common.continue}</Button>
                     </>
                   )}
                   {step === 'model' && (
                     <>
                       {!(hasModel && !chosen) && (
                         <Button type="button" variant="ghost" class={QUIET} disabled={busy} onClick={() => (setError(''), setStep('ready'))}>
-                          {hasModel ? 'Skip' : 'I’ll do this later'}
+                          {hasModel ? copy.common.skip : copy.onboarding.later}
                         </Button>
                       )}
                       {!chosen && (
                         <Button type="submit" class={PRIMARY} disabled={busy || !hasModel}>
-                          {busy ? 'Checking…' : 'Continue'}
+                          {busy ? copy.common.checking : copy.common.continue}
                         </Button>
                       )}
                     </>
                   )}
                   {step === 'ready' && (
-                    <Button type="submit" class={PRIMARY} disabled={busy}>
-                      Start working
-                    </Button>
+                    <Button type="submit" class={PRIMARY} disabled={busy}>{copy.onboarding.finish}</Button>
                   )}
                 </div>
               </div>

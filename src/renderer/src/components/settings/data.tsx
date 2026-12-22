@@ -9,7 +9,7 @@ import { Modal } from '../ui/dialog'
 import { errText } from './shared'
 import { Alert } from '../ui/alert'
 import { personaName } from '../../state'
-import { theme } from '../../../../themes/active'
+import { copy } from '../../../../themes/active'
 
 const CONFIRM_WORD = 'clear'
 
@@ -36,7 +36,7 @@ function ClearDialog({ open, onOpenChange, usage, onExport }: { open: boolean; o
   }, [open])
   const submit = async () => {
     if (busy) return
-    if (word.trim().toLowerCase() !== CONFIRM_WORD) return setError(`Type "${CONFIRM_WORD}" to confirm.`)
+    if (word.trim().toLowerCase() !== CONFIRM_WORD) return setError(copy.settings.data.clear.typeConfirm(CONFIRM_WORD))
     setBusy(true)
     try {
       await api.data.clear()
@@ -46,35 +46,30 @@ function ClearDialog({ open, onOpenChange, usage, onExport }: { open: boolean; o
     }
   }
   return (
-    <Modal open={open} onOpenChange={onOpenChange} title="Clear all data?" description={`This can't be undone. ${personaName()} will restart with a clean slate.`}>
+    <Modal open={open} onOpenChange={onOpenChange} title={copy.settings.data.clear.title} description={copy.settings.data.clear.warning(personaName())}>
       <div class="grid grid-cols-2 gap-2.5 text-xs leading-relaxed">
         <div class="rounded-lg bg-danger/10 px-3 py-2.5">
-          <div class="mb-1 font-medium text-danger">Gets deleted</div>
+          <div class="mb-1 font-medium text-danger">{copy.settings.data.clear.deleted}</div>
           <ul class="list-disc pl-4">
-            <li>{usage ? `${usage.chats} chats` : 'Every chat'} and their history</li>
-            <li>Usage stats</li>
-            <li>Artifacts and comments</li>
-            <li>Files in {personaName()}'s workspaces{usage ? ` (${bytes(usage.workspaces)})` : ''}</li>
+            <li>{copy.settings.data.clear.chats(usage ? copy.settings.data.chatCount(usage.chats) : copy.settings.data.clear.everyChat)}</li>
+            <li>{copy.settings.data.clear.usageStats}</li>
+            <li>{copy.settings.data.clear.artifacts}</li>
+            <li>{copy.settings.data.clear.files(personaName(), usage ? ` (${bytes(usage.workspaces)})` : '')}</li>
           </ul>
         </div>
         <div class="rounded-lg bg-muted/60 px-3 py-2.5">
-          <div class="mb-1 font-medium">Stays</div>
+          <div class="mb-1 font-medium">{copy.settings.data.clear.stays}</div>
           <ul class="list-disc pl-4">
-            <li>Settings and API keys</li>
-            <li>Memory</li>
-            <li>Folders you linked from your Mac</li>
+            <li>{copy.settings.data.clear.settings}</li>
+            <li>{copy.settings.data.clear.memory}</li>
+            <li>{copy.settings.data.clear.folders}</li>
           </ul>
         </div>
       </div>
-      <p class="mt-3 text-xs text-muted-foreground">
-        Want a copy first?{' '}
-        <button class="text-primary underline-offset-2 hover:underline" onClick={() => (onOpenChange(false), onExport())}>
-          Export all data
-        </button>
+      <p class="mt-3 text-xs text-muted-foreground">{copy.settings.data.clear.copyFirst}{' '}
+        <button class="text-primary underline-offset-2 hover:underline" onClick={() => (onOpenChange(false), onExport())}>{copy.settings.data.exportAll}</button>
       </p>
-      <label class="mt-4 block text-xs font-medium" for="clear-confirm">
-        Type <span class="font-mono">{CONFIRM_WORD}</span> to confirm
-      </label>
+      <label class="mt-4 block text-xs font-medium" for="clear-confirm">{copy.settings.data.clear.type}<span class="font-mono">{CONFIRM_WORD}</span>{copy.settings.data.clear.toConfirm}</label>
       <Input
         id="clear-confirm"
         class="mt-1 h-8 text-xs"
@@ -87,11 +82,9 @@ function ClearDialog({ open, onOpenChange, usage, onExport }: { open: boolean; o
       />
       {error && <Alert class="mt-2">{error}</Alert>}
       <div class="mt-4 flex justify-end gap-2">
-        <Button variant="outline" onClick={() => onOpenChange(false)}>
-          Cancel
-        </Button>
+        <Button variant="outline" onClick={() => onOpenChange(false)}>{copy.common.cancel}</Button>
         <Button variant="danger" class="border-transparent bg-danger text-on-color hover:bg-danger hover:opacity-90" onClick={() => void submit()}>
-          {busy ? 'Clearing…' : 'Clear all data'}
+          {busy ? copy.settings.data.clear.clearing : copy.settings.data.clear.action}
         </Button>
       </div>
     </Modal>
@@ -102,7 +95,6 @@ function ClearDialog({ open, onOpenChange, usage, onExport }: { open: boolean; o
 const job = signal<DataProgress | null>(null)
 
 const date = (t: number) => new Date(t).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })
-const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`
 
 function ProgressRow({ p, onCancel }: { p: DataProgress; onCancel: () => void }) {
   const [started] = useState(() => Date.now())
@@ -116,27 +108,25 @@ function ProgressRow({ p, onCancel }: { p: DataProgress; onCancel: () => void })
   const pct = p.totalBytes ? Math.min(99, Math.round((p.bytes / p.totalBytes) * 100)) : 0
   const elapsed = (Date.now() - started) / 1000
   const left = elapsed > 10 && p.bytes > 0 && p.totalBytes > p.bytes ? (elapsed * (p.totalBytes - p.bytes)) / p.bytes : 0
-  const eta = left ? (left < 60 ? 'Less than a minute left' : `About ${Math.round(left / 60)} min left`) : ''
-  const lead = finishing ? 'Packing and checking the file' : p.phase ? `${p.phase}${p.total ? `: ${Math.min(p.done ?? 0, p.total).toLocaleString()} of ${p.total.toLocaleString()}` : ''}` : 'Starting…'
+  const eta = left ? (left < 60 ? copy.settings.data.progress.underMinute : copy.settings.data.progress.minutes(Math.round(left / 60))) : ''
+  const lead = finishing ? copy.settings.data.progress.finishing : p.phase ? `${p.phase}${p.total ? `: ${Math.min(p.done ?? 0, p.total).toLocaleString()} of ${p.total.toLocaleString()}` : ''}` : copy.common.starting
   return (
     <div class="flex items-center gap-3 rounded-lg border bg-card px-3.5 py-3">
       <div class="min-w-0 flex-1">
-        <div class="text-[13px] font-medium">{p.op === 'import' && !exporting ? (p.phase === 'Checking file' ? 'Checking your file…' : 'Importing your data…') : 'Exporting your data…'}</div>
+        <div class="text-[13px] font-medium">{p.op === 'import' && !exporting ? (p.phase === 'Checking file' ? copy.settings.data.progress.checkingFile : copy.settings.data.progress.importing) : copy.settings.data.progress.exporting}</div>
         <div class="text-xs text-muted-foreground" aria-live="polite">{lead}</div>
-        <div class="mt-2 h-1 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={finishing ? undefined : pct} aria-label={exporting ? 'Export progress' : 'Import progress'}>
+        <div class="mt-2 h-1 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={finishing ? undefined : pct} aria-label={exporting ? copy.settings.data.progress.exportLabel : copy.settings.data.progress.importLabel}>
           {finishing ? <div class="h-full w-[30%] rounded-full bg-primary animate-[sweep_1.2s_ease-in-out_infinite_alternate]" /> : <div class="h-full rounded-full bg-primary transition-[width] duration-300" style={{ width: `${pct}%` }} />}
         </div>
         {!finishing && (
           <div class="mt-1.5 flex justify-between text-xs text-muted-foreground">
-            <span>{p.totalBytes ? `${bytes(p.bytes)} of ${bytes(p.totalBytes)}` : ''}</span>
+            <span>{p.totalBytes ? copy.settings.data.progress.bytes(bytes(p.bytes), bytes(p.totalBytes)) : ''}</span>
             <span>{eta}</span>
           </div>
         )}
       </div>
       {!(p.op === 'import' && finishing) && (
-        <Button variant="outline" onClick={onCancel}>
-          Cancel
-        </Button>
+        <Button variant="outline" onClick={onCancel}>{copy.common.cancel}</Button>
       )}
     </div>
   )
@@ -146,23 +136,19 @@ function ImportDialog({ preview, onClose, onConfirm }: { preview: ImportPreview 
   const c = preview?.counts
   const fresh = preview && c ? c.chats - preview.existingChats : 0
   return (
-    <Modal open={!!preview} onOpenChange={(o) => !o && onClose()} title="Import this export?" description={preview ? `${preview.fileName}, made ${date(preview.exportedAt)} with ${theme.brand.persona} ${preview.appVersion}.` : undefined}>
+    <Modal open={!!preview} onOpenChange={(o) => !o && onClose()} title={copy.settings.data.import.title} description={preview ? copy.settings.data.import.from(preview.fileName, date(preview.exportedAt), preview.appVersion) : undefined}>
       {preview && c && (
         <>
           <ul class="list-disc space-y-0.5 pl-4 text-xs leading-relaxed">
-            <li>{plural(c.chats, 'chat')}{preview.existingChats ? `, ${preview.existingChats} already here` : ''}</li>
-            <li>{plural(c.artifacts, 'document')} and {plural(c.projects, 'project')}</li>
-            <li>{plural(c.attachments, 'attachment')} and {plural(c.workspaceFiles, 'workspace file')}</li>
-            <li>{plural(c.memoryNotes, 'memory note')}</li>
+            <li>{copy.settings.data.import.chats(c.chats)}{preview.existingChats ? copy.settings.data.import.alreadyHere(preview.existingChats) : ''}</li>
+            <li>{copy.settings.data.import.documents(c.artifacts, c.projects)}</li>
+            <li>{copy.settings.data.import.files(c.attachments, c.workspaceFiles)}</li>
+            <li>{copy.settings.data.import.memoryNotes(c.memoryNotes)}</li>
           </ul>
-          <p class="mt-3 text-xs text-muted-foreground">
-            {fresh > 0 ? `${plural(fresh, 'chat')} will be added.` : 'Everything in this file is already here, so nothing will be added.'} Nothing you have now is deleted or changed. {personaName()} restarts when it finishes.
-          </p>
+          <p class="mt-3 text-xs text-muted-foreground">{copy.settings.data.import.summary(fresh, personaName())}</p>
           <div class="mt-4 flex justify-end gap-2">
-            <Button variant="outline" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button onClick={onConfirm}>Import</Button>
+            <Button variant="outline" onClick={onClose}>{copy.common.cancel}</Button>
+            <Button onClick={onConfirm}>{copy.settings.data.import.action}</Button>
           </div>
         </>
       )}
@@ -213,14 +199,14 @@ export function Data() {
     <div class="space-y-6">
       <section>
         <div class="grid grid-cols-2 gap-2.5">
-          <Stat label="Chats and history" value={usage ? bytes(usage.history) : '…'} note={usage ? `${usage.chats} chats` : undefined} />
-          <Stat label="Workspace files" value={usage ? bytes(usage.workspaces) : '…'} />
+          <Stat label={copy.settings.data.chats} value={usage ? bytes(usage.history) : '…'} note={usage ? copy.settings.data.chatCount(usage.chats) : undefined} />
+          <Stat label={copy.settings.data.workspaceFiles} value={usage ? bytes(usage.workspaces) : '…'} />
         </div>
-        <p class="mt-2 text-xs text-muted-foreground">Stored on this computer. Nothing is sent anywhere.</p>
+        <p class="mt-2 text-xs text-muted-foreground">{copy.settings.data.local}</p>
       </section>
       <section>
-        <h4 class="text-[13px] font-medium">Back up and restore</h4>
-        <p class="mt-0.5 text-xs text-muted-foreground">Keep a copy of everything in one file, or bring a copy back. API keys are never included.</p>
+        <h4 class="text-[13px] font-medium">{copy.settings.data.backup.title}</h4>
+        <p class="mt-0.5 text-xs text-muted-foreground">{copy.settings.data.backup.detail}</p>
         <div class="mt-3 space-y-2">
           {busy && p ? (
             <ProgressRow p={p} onCancel={cancel} />
@@ -228,8 +214,8 @@ export function Data() {
             <div class={row}>
               <CircleCheck size={18} class="shrink-0 text-success" />
               <div class="min-w-0 flex-1">
-                <div class="text-[13px] font-medium">Import finished</div>
-                <div class="text-xs text-muted-foreground">{p.message} Restarting…</div>
+                <div class="text-[13px] font-medium">{copy.settings.data.backup.imported}</div>
+                <div class="text-xs text-muted-foreground">{copy.settings.data.backup.restarting(p.message)}</div>
               </div>
             </div>
           ) : (
@@ -238,28 +224,26 @@ export function Data() {
                 <div class={row}>
                   <CircleCheck size={18} class="shrink-0 text-success" />
                   <div class="min-w-0 flex-1">
-                    <div class="text-[13px] font-medium">Export saved</div>
+                    <div class="text-[13px] font-medium">{copy.settings.data.backup.exported}</div>
                     <div class="truncate text-xs text-muted-foreground">{(p.path ?? '').split('/').pop()} · {bytes(p.bytes)}</div>
                   </div>
                 </div>
               )}
               <div class={row}>
                 <div class="min-w-0 flex-1">
-                  <div class="text-[13px] font-medium">Export all data</div>
-                  <div class="text-xs text-muted-foreground">Saves your chats, documents, projects, and workspace files to one zip you can import later.</div>
+                  <div class="text-[13px] font-medium">{copy.settings.data.exportAll}</div>
+                  <div class="text-xs text-muted-foreground">{copy.settings.data.backup.exportDetail}</div>
                 </div>
                 <Button variant="outline" onClick={() => void startExport()}>
-                  {ended && p.op === 'export' && p.stage === 'error' ? 'Try again' : 'Export…'}
+                  {ended && p.op === 'export' && p.stage === 'error' ? copy.common.tryAgain : copy.settings.data.backup.export}
                 </Button>
               </div>
               <div class={row}>
                 <div class="min-w-0 flex-1">
-                  <div class="text-[13px] font-medium">Import data</div>
-                  <div class="text-xs text-muted-foreground">Adds the chats, documents, and files from an export. Nothing you have now is replaced.</div>
+                  <div class="text-[13px] font-medium">{copy.settings.data.backup.import}</div>
+                  <div class="text-xs text-muted-foreground">{copy.settings.data.backup.importDetail}</div>
                 </div>
-                <Button variant="outline" onClick={() => void pickImport()}>
-                  Choose file…
-                </Button>
+                <Button variant="outline" onClick={() => void pickImport()}>{copy.common.chooseFile}</Button>
               </div>
               {ended && p.stage === 'error' && <Alert>{p.message}</Alert>}
               {pickError && <Alert>{pickError}</Alert>}
@@ -268,18 +252,16 @@ export function Data() {
         </div>
       </section>
       <section>
-        <h4 class="text-[13px] font-medium">Clear data</h4>
-        <p class="mt-0.5 text-xs text-muted-foreground">Start over without reinstalling.</p>
+        <h4 class="text-[13px] font-medium">{copy.settings.data.clear.section}</h4>
+        <p class="mt-0.5 text-xs text-muted-foreground">{copy.settings.data.clear.sectionDetail}</p>
         <div class={`mt-3 ${row} border-danger/30`}>
           <div class="min-w-0 flex-1">
-            <div class="text-[13px] font-medium">Clear all data</div>
+            <div class="text-[13px] font-medium">{copy.settings.data.clear.action}</div>
             <div class="text-xs text-muted-foreground">
-              {busy ? 'Available when the export or import finishes.' : `Deletes every chat and project, plus the files ${personaName()} made in its workspaces. Your settings and API keys stay. This can't be undone.`}
+              {busy ? copy.settings.data.clear.unavailable : copy.settings.data.clear.explain(personaName())}
             </div>
           </div>
-          <Button variant="danger" disabled={busy} onClick={() => setOpen(true)}>
-            Clear data…
-          </Button>
+          <Button variant="danger" disabled={busy} onClick={() => setOpen(true)}>{copy.settings.data.clear.open}</Button>
         </div>
       </section>
       <ClearDialog open={open} onOpenChange={setOpen} usage={usage} onExport={() => void startExport()} />

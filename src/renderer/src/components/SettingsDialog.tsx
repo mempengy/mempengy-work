@@ -25,19 +25,20 @@ import { Advanced } from './settings/advanced'
 import { ComputerUseSettings } from './settings/computer'
 import { Usage } from './settings/usage'
 import { personaName } from '../state'
+import { copy } from '../../../themes/active'
 
 const tabs = (name: string, huddle: boolean) => [
-  { id: 'providers', group: 'Models', label: 'Providers', icon: KeyRound, blurb: 'Connect the services that supply models. Your keys stay on this Mac.' },
-  { id: 'models', group: 'Models', label: 'Models', icon: Cpu, blurb: `Choose which model ${name} uses by default.` },
-  { id: 'usage', group: 'Models', label: 'Usage', icon: ChartColumn, blurb: 'How many tokens you used each day, counted on this computer.' },
-  { id: 'profile', group: 'Personalize', label: 'Profile', icon: UserRound, blurb: `Give ${name} a name and a voice, and tell it what to call you.` },
-  { id: 'instructions', group: 'Personalize', label: 'Instructions', icon: ScrollText, blurb: `Tell ${name} how you like to work. It follows this in every chat.` },
-  { id: 'memory', group: 'Personalize', label: 'Memory', icon: Brain, blurb: `What ${name} remembers about you. Delete anything you’d rather it forgot.` },
-  { id: 'computer', group: 'System', label: 'Computer use', icon: MonitorSmartphone, blurb: `Let ${name} work in other apps on this Mac.` },
-  { id: 'data', group: 'System', label: 'Data', icon: Database, blurb: `What ${name} keeps on this Mac, and how to start fresh.` },
-  { id: 'advanced', group: 'System', label: 'Advanced', icon: SlidersHorizontal, blurb: `Safety, web search and how much ${name} can hold in mind.` },
-  { id: 'features', group: 'Experimental', label: 'Features', icon: ToggleRight, blurb: 'Try features that are still taking shape. Each one is off until you turn it on.' },
-  ...(huddle ? [{ id: 'huddle', group: 'Experimental', label: 'Huddle', icon: Users, blurb: `The experts ${name} brings into Huddle, and how much a Huddle session may spend.` } as const] : [])
+  { id: 'providers', group: copy.settings.tabs.groups.models, label: copy.settings.tabs.providers.label, icon: KeyRound, blurb: copy.settings.tabs.providers.blurb },
+  { id: 'models', group: copy.settings.tabs.groups.models, label: copy.settings.tabs.models.label, icon: Cpu, blurb: copy.settings.tabs.models.blurb(name) },
+  { id: 'usage', group: copy.settings.tabs.groups.models, label: copy.settings.tabs.usage.label, icon: ChartColumn, blurb: copy.settings.tabs.usage.blurb },
+  { id: 'profile', group: copy.settings.tabs.groups.personalize, label: copy.settings.tabs.profile.label, icon: UserRound, blurb: copy.settings.tabs.profile.blurb(name) },
+  { id: 'instructions', group: copy.settings.tabs.groups.personalize, label: copy.settings.tabs.instructions.label, icon: ScrollText, blurb: copy.settings.tabs.instructions.blurb(name) },
+  { id: 'memory', group: copy.settings.tabs.groups.personalize, label: copy.settings.tabs.memory.label, icon: Brain, blurb: copy.settings.tabs.memory.blurb(name) },
+  { id: 'computer', group: copy.settings.tabs.groups.system, label: copy.settings.tabs.computer.label, icon: MonitorSmartphone, blurb: copy.settings.tabs.computer.blurb(name) },
+  { id: 'data', group: copy.settings.tabs.groups.system, label: copy.settings.tabs.data.label, icon: Database, blurb: copy.settings.tabs.data.blurb(name) },
+  { id: 'advanced', group: copy.settings.tabs.groups.system, label: copy.settings.tabs.advanced.label, icon: SlidersHorizontal, blurb: copy.settings.tabs.advanced.blurb(name) },
+  { id: 'features', group: copy.settings.tabs.groups.experimental, label: copy.settings.tabs.features.label, icon: ToggleRight, blurb: copy.settings.tabs.features.blurb },
+  ...(huddle ? [{ id: 'huddle', group: copy.settings.tabs.groups.experimental, label: copy.settings.tabs.huddle.label, icon: Users, blurb: copy.settings.tabs.huddle.blurb(name) } as const] : [])
 ] as const
 
 export function SettingsDialog() {
@@ -57,8 +58,8 @@ export function SettingsDialog() {
       <DialogFrame aria-describedby={undefined} class="h-[640px] max-h-[90vh] w-[880px] max-w-[94vw] flex-row">
           <T.Root orientation="vertical" value={tab.id} onValueChange={(v) => ((settingsTab.value = v as typeof tab.id), (notice.value = null))} class="flex min-h-0 w-full">
             <nav class="flex w-52 shrink-0 flex-col gap-0.5 border-r bg-sidebar p-3">
-              <D.Title class="px-2.5 pb-3 pt-1 text-[15px] font-semibold">Settings</D.Title>
-              <T.List aria-label="Settings sections" class="flex flex-col gap-0.5">
+              <D.Title class="px-2.5 pb-3 pt-1 text-[15px] font-semibold">{copy.settings.dialog.title}</D.Title>
+              <T.List aria-label={copy.settings.dialog.sections} class="flex flex-col gap-0.5">
                 {TABS.map((t, i) => (
                   <Fragment key={t.id}>
                     {(i === 0 || TABS[i - 1].group !== t.group) && <div class={cn('px-2.5 pb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground/80', i > 0 && 'pt-3')}>{t.group}</div>}
@@ -69,7 +70,7 @@ export function SettingsDialog() {
                   </Fragment>
                 ))}
               </T.List>
-              <div class="mt-auto px-2.5 pb-1 text-[11px] text-muted-foreground">Esc to close</div>
+              <div class="mt-auto px-2.5 pb-1 text-[11px] text-muted-foreground">{copy.settings.dialog.escClose}</div>
             </nav>
             <div class="flex min-w-0 flex-1 flex-col">
               <header class="flex items-start gap-3 border-b px-6 py-4">
@@ -78,7 +79,7 @@ export function SettingsDialog() {
                   <p class="mt-0.5 text-[13px] text-muted-foreground">{tab.blurb}</p>
                 </div>
                 <D.Close asChild>
-                  <Button variant="ghost" size="icon" aria-label="Close settings">
+                  <Button variant="ghost" size="icon" aria-label={copy.settings.dialog.close}>
                     <X size={15} />
                   </Button>
                 </D.Close>
@@ -88,7 +89,7 @@ export function SettingsDialog() {
                   <div role="alert" class="mb-3 flex items-start gap-2 rounded-md bg-danger/10 px-3 py-2 text-xs text-danger">
                     <AlertCircle size={14} class="mt-px shrink-0" />
                     <span class="flex-1 break-words">{notice.value}</span>
-                    <button class="shrink-0 opacity-70 hover:opacity-100" aria-label="Dismiss" onClick={() => (notice.value = null)}>
+                    <button class="shrink-0 opacity-70 hover:opacity-100" aria-label={copy.settings.dialog.dismiss} onClick={() => (notice.value = null)}>
                       <X size={13} />
                     </button>
                   </div>
@@ -117,15 +118,15 @@ type PluginSection = 'discover' | 'installed' | 'connectors' | 'skills'
 export function PluginsWorkspace() {
   const section = pluginSection.value
   const sections = [
-    { id: 'discover', label: 'Discover', icon: Store, description: 'Find plugins from your marketplaces. Review what each one contains before installing.' },
-    { id: 'installed', label: 'Installed', icon: Puzzle, description: 'Manage plugin bundles and the skills and connectors they provide.' },
-    { id: 'connectors', label: 'Connectors', icon: Plug, description: `Connect tools and services for ${personaName()} to use in your chats.` },
-    { id: 'skills', label: 'Skills', icon: Sparkles, description: `Reusable instructions that ${personaName()} can apply when a task matches.` }
+    { id: 'discover', label: copy.settings.plugins.discover.label, icon: Store, description: copy.settings.plugins.discover.blurb },
+    { id: 'installed', label: copy.settings.plugins.installed.label, icon: Puzzle, description: copy.settings.plugins.installed.blurb },
+    { id: 'connectors', label: copy.settings.plugins.connectors.label, icon: Plug, description: copy.settings.plugins.connectors.blurb(personaName()) },
+    { id: 'skills', label: copy.settings.plugins.skills.label, icon: Sparkles, description: copy.settings.plugins.skills.blurb(personaName()) }
   ] as const
   if (!settings.value) return (
     <main class="flex min-w-0 flex-1 flex-col bg-background">
       <div class="drag h-12 shrink-0" />
-      <div class="grid min-h-0 flex-1 place-items-center text-xs text-muted-foreground">Loading plugins…</div>
+      <div class="grid min-h-0 flex-1 place-items-center text-xs text-muted-foreground">{copy.settings.plugins.loading}</div>
     </main>
   )
   return (
@@ -136,12 +137,12 @@ export function PluginsWorkspace() {
           <div class="mb-4 flex shrink-0 items-center gap-3">
             <div class="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary"><Puzzle size={17} /></div>
             <div>
-              <h1 class="text-lg font-semibold tracking-tight">Plugins</h1>
-              <p class="mt-0.5 text-[13px] text-muted-foreground">Discover and manage skills, connectors, and plugin bundles.</p>
+              <h1 class="text-lg font-semibold tracking-tight">{copy.settings.plugins.title}</h1>
+              <p class="mt-0.5 text-[13px] text-muted-foreground">{copy.settings.plugins.subtitle}</p>
             </div>
           </div>
           <Tabs value={section} onValueChange={(value) => (pluginSection.value = value as PluginSection)} class="flex flex-col">
-            <TabsList aria-label="Plugin sections" class="w-fit shrink-0">
+            <TabsList aria-label={copy.settings.plugins.sections} class="w-fit shrink-0">
               {sections.map((s) => (
                 <TabsTrigger key={s.id} value={s.id}>
                   <s.icon size={14} /> {s.label}

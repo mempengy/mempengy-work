@@ -8,6 +8,7 @@ import { Alert } from '../ui/alert'
 import { api } from '@/api'
 import { Textarea } from '../ui/textarea'
 import { errText } from './shared'
+import { copy } from '../../../../themes/active'
 
 export function Instructions() {
   const s = settings.value!
@@ -56,19 +57,16 @@ export function Instructions() {
     <div class="mt-2 flex h-7 items-center gap-2">
       {flash === which ? (
         <span class="flex items-center gap-1 text-xs text-success">
-          <Check size={13} class="pop" /> Saved
-        </span>
+          <Check size={13} class="pop" />{copy.common.saved}</span>
       ) : (
         <>
           <Button size="sm" disabled={!dirty || busy !== null} onClick={onSave}>
-            {busy === which ? 'Saving…' : 'Save'}
+            {busy === which ? copy.common.saving : copy.common.save}
           </Button>
           {dirty && (
-            <Button size="sm" variant="ghost" onClick={onDiscard}>
-              Discard
-            </Button>
+            <Button size="sm" variant="ghost" onClick={onDiscard}>{copy.common.discard}</Button>
           )}
-          {dirty && <span class="text-xs text-muted-foreground">⌘↵ to save</span>}
+          {dirty && <span class="text-xs text-muted-foreground">{copy.common.saveKeys}</span>}
         </>
       )}
     </div>
@@ -80,31 +78,29 @@ export function Instructions() {
       )}
       <section>
         <div class="flex items-baseline justify-between">
-          <h4 class="text-[13px] font-medium">For every chat</h4>
+          <h4 class="text-[13px] font-medium">{copy.settings.instructions.global}</h4>
           <span class={cn('text-xs tabular-nums', draft.length > 20_000 ? 'text-danger' : 'text-muted-foreground')}>{draft.length.toLocaleString()} / 20,000</span>
         </div>
-        <p class="mb-2 mt-0.5 text-xs text-muted-foreground">Your role, tone, and anything you would otherwise repeat. Applies in every folder.</p>
-        <Textarea class='h-40' aria-label="Instructions for every chat" placeholder={'I am a product manager. Keep answers short and lead with the conclusion.\nUse plain language, no jargon.\nAsk before sending anything outside this Mac.'} value={draft} onInput={(e) => setDraft((e.target as HTMLTextAreaElement).value)} onKeyDown={submitKey(saveGlobal)} />
+        <p class="mb-2 mt-0.5 text-xs text-muted-foreground">{copy.settings.instructions.globalDetail}</p>
+        <Textarea class='h-40' aria-label={copy.settings.instructions.globalLabel} placeholder={copy.settings.instructions.globalExample} value={draft} onInput={(e) => setDraft((e.target as HTMLTextAreaElement).value)} onKeyDown={submitKey(saveGlobal)} />
         {bar(gDirty && draft.length <= 20_000, 'g', saveGlobal, () => setDraft(saved))}
       </section>
       <section>
         <div class="flex items-baseline justify-between">
-          <h4 class="text-[13px] font-medium">For {baseName(s.workspace) ?? 'this folder'}</h4>
-          {proj && <span class="text-xs text-muted-foreground">{proj.exists ? 'AGENTS.md' : 'No AGENTS.md yet'}</span>}
+          <h4 class="text-[13px] font-medium">{copy.settings.instructions.forFolder(baseName(s.workspace) ?? copy.common.thisFolder)}</h4>
+          {proj && <span class="text-xs text-muted-foreground">{proj.exists ? 'AGENTS.md' : copy.settings.instructions.noFile}</span>}
         </div>
         {proj === undefined ? null : proj === null ? (
-          <div class="mt-2 rounded-lg border border-dashed px-4 py-6 text-center text-xs text-muted-foreground">Link a folder to edit its AGENTS.md here. Projects without a folder keep their instructions in Project settings.</div>
+          <div class="mt-2 rounded-lg border border-dashed px-4 py-6 text-center text-xs text-muted-foreground">{copy.settings.instructions.linkFolder}</div>
         ) : (
           <>
-            <p class="mb-2 mt-0.5 text-xs text-muted-foreground">
-              Rules for this project, such as conventions or how to run things. Saved as <code class="rounded-sm bg-muted px-1">AGENTS.md</code> in the folder, so it travels with the project and other tools can read it too.
-            </p>
-            <Textarea class='h-36' aria-label="Instructions for this folder" placeholder={'Use TypeScript strict mode.\nRun npm test before saying a change is done.\nNever edit files under /generated.'} value={pdraft} onInput={(e) => setPdraft((e.target as HTMLTextAreaElement).value)} onKeyDown={submitKey(saveProject)} />
+            <p class="mb-2 mt-0.5 text-xs text-muted-foreground">{copy.settings.instructions.rulesBefore}<code class="rounded-sm bg-muted px-1">AGENTS.md</code>{copy.settings.instructions.rulesAfter}</p>
+            <Textarea class='h-36' aria-label={copy.settings.instructions.folderLabel} placeholder={copy.settings.instructions.folderExample} value={pdraft} onInput={(e) => setPdraft((e.target as HTMLTextAreaElement).value)} onKeyDown={submitKey(saveProject)} />
             {bar(pDirty && pdraft.length <= 20_000, 'p', saveProject, () => setPdraft(proj.content))}
           </>
         )}
       </section>
-      <p class="text-xs text-muted-foreground">Your current request always comes first. Changes apply from your next message.</p>
+      <p class="text-xs text-muted-foreground">{copy.settings.instructions.priority}</p>
     </div>
   )
 }

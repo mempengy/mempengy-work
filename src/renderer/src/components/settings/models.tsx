@@ -5,12 +5,12 @@ import { Button } from '../ui/button'
 import { Badge } from '../ui/badge'
 import { ModelSelect } from '../ModelSelect'
 import { tokens } from './advanced'
-import { theme } from '../../../../themes/active'
+import { copy } from '../../../../themes/active'
 
 const HELPERS: { role: HelperRole; label: string; set: string; empty: string }[] = [
-  { role: 'explore', label: 'Code reading and review', set: 'Used by the explorer and reviewer in Code chats.', empty: 'The explorer and reviewer use the chat model. Pick a smaller one to save cost.' },
-  { role: 'research', label: 'Web research', set: 'Used by the researcher that reads web pages.', empty: 'The researcher uses the chat model.' },
-  { role: 'quick', label: 'Quick tasks', set: 'Used for chat titles. Also for summaries, when its context window is at least as large as the chat model\'s.', empty: 'Chat titles and summaries use the chat model.' }
+  { role: 'explore', label: copy.settings.models.explore.title, set: copy.settings.models.explore.detail, empty: copy.settings.models.explore.fallback },
+  { role: 'research', label: copy.settings.models.research.title, set: copy.settings.models.research.detail, empty: copy.settings.models.research.fallback },
+  { role: 'quick', label: copy.settings.models.quick.title, set: copy.settings.models.quick.detail, empty: copy.settings.models.quick.fallback }
 ]
 
 export function Models() {
@@ -22,23 +22,21 @@ export function Models() {
       <div class="flex flex-col items-center gap-3 rounded-lg border border-dashed px-6 py-12 text-center">
         <Cpu size={22} class="text-muted-foreground" />
         <div>
-          <div class="text-[13px] font-medium">No models yet</div>
-          <div class="mt-0.5 text-xs text-muted-foreground">Connect a provider and its models appear here.</div>
+          <div class="text-[13px] font-medium">{copy.settings.models.none}</div>
+          <div class="mt-0.5 text-xs text-muted-foreground">{copy.settings.models.noneDetail}</div>
         </div>
-        <Button size="sm" variant="outline" onClick={() => (settingsTab.value = 'providers')}>
-          Go to Providers
-        </Button>
+        <Button size="sm" variant="outline" onClick={() => (settingsTab.value = 'providers')}>{copy.settings.models.goProviders}</Button>
       </div>
     )
   return (
     <div class="grid gap-5">
       <section>
-        <h4 class="mb-1.5 px-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Default model</h4>
+        <h4 class="mb-1.5 px-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{copy.settings.models.default}</h4>
         <ModelSelect variant="field" />
-        <p class="mt-1.5 px-1 text-xs text-muted-foreground">Used for Work and Code chats. The picker in the chat box can switch it any time.</p>
+        <p class="mt-1.5 px-1 text-xs text-muted-foreground">{copy.settings.models.defaultDetail}</p>
       </section>
       <section>
-        <h4 class="mb-1.5 px-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Helper models</h4>
+        <h4 class="mb-1.5 px-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{copy.settings.models.helpers}</h4>
         <div class="grid gap-3">
           {HELPERS.map((h) => (
             <div key={h.role}>
@@ -48,10 +46,10 @@ export function Models() {
             </div>
           ))}
         </div>
-        <p class="mt-2 px-1 text-xs text-muted-foreground">A smaller, cheaper model is usually enough for these. Helpers run at the model's default setting.</p>
+        <p class="mt-2 px-1 text-xs text-muted-foreground">{copy.settings.models.helpersDetail}</p>
       </section>
       <section>
-        <h4 class="mb-1.5 px-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">All models</h4>
+        <h4 class="mb-1.5 px-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{copy.settings.models.all}</h4>
         <div class="grid gap-3">
           {groups.map((g) => {
             const ms = s.models.filter((m) => m.provider === g.id)
@@ -66,7 +64,7 @@ export function Models() {
                       <div key={modelKey(m)} class="flex items-center gap-2 pr-2">
                         <div class="min-w-0 flex-1 truncate px-3.5 py-2.5 font-mono text-xs">{m.id}</div>
                         {m.contextWindow && <span class="shrink-0 text-[11px] tabular-nums text-muted-foreground">{tokens(m.contextWindow)}</span>}
-                        {active && <Badge variant="primary">Default</Badge>}
+                        {active && <Badge variant="primary">{copy.settings.models.defaultOption}</Badge>}
                       </div>
                     )
                   })}
@@ -74,7 +72,7 @@ export function Models() {
               </div>
             )
           })}
-          <p class="px-1 text-xs text-muted-foreground">{theme.brand.shortName} asks each provider for its models on every launch, so this list always matches what your keys can use.</p>
+          <p class="px-1 text-xs text-muted-foreground">{copy.settings.models.refreshNote}</p>
         </div>
       </section>
     </div>

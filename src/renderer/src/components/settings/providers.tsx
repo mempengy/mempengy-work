@@ -24,14 +24,14 @@ import { Separator } from '../ui/separator'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs'
 import { UsageWindowRows } from '../UsageWindows'
 import { Card, ConfirmRemove, escapeOnly } from './shared'
-import { theme } from '../../../../themes/active'
+import { copy } from '../../../../themes/active'
 
 const isUrlOnly = (p: ProviderMeta) => p.auth.length === 1 && p.auth[0].kind === 'url'
 
 const isBrowserAuth = (kind: ProviderAuthMethod['kind']) => kind === 'deviceCode' || kind === 'pkce'
 
 const methodTabLabel = (kind: ProviderAuthMethod['kind']) =>
-  isBrowserAuth(kind) ? 'Browser sign-in' : kind === 'apiKey' ? 'API key' : 'Server URL'
+  isBrowserAuth(kind) ? copy.settings.providers.method.browser : kind === 'apiKey' ? copy.settings.providers.method.key : copy.settings.providers.method.server
 
 const methodTabIcon = (kind: ProviderAuthMethod['kind']) =>
   isBrowserAuth(kind) ? <Globe size={13} class="shrink-0" /> : kind === 'apiKey' ? <KeyRound size={13} class="shrink-0" /> : null
@@ -68,43 +68,35 @@ export function DeviceCodePanel({
         <div class="flex items-center justify-between gap-2">
           <div class="flex items-center gap-2 text-xs font-medium text-foreground">
             <Loader2 size={13} class="animate-spin text-primary" />
-            <span>Waiting for approval in your browser…</span>
+            <span>{copy.settings.providers.waiting}</span>
           </div>
-          <Button type="button" size="sm" variant="ghost" class="h-7 px-2 text-xs text-muted-foreground hover:text-foreground" onClick={() => void cancelDeviceAuth(providerId)}>
-            Cancel
-          </Button>
+          <Button type="button" size="sm" variant="ghost" class="h-7 px-2 text-xs text-muted-foreground hover:text-foreground" onClick={() => void cancelDeviceAuth(providerId)}>{copy.common.cancel}</Button>
         </div>
         {hasCode ? (
           <>
             <div class="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-background px-3 py-2.5 shadow-xs">
               <div class="grid gap-0.5">
-                <span class="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Verification code</span>
+                <span class="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{copy.settings.providers.code}</span>
                 <code class="font-mono text-base font-semibold leading-none tracking-[0.18em]">{state.userCode}</code>
               </div>
               <div class="flex items-center gap-1.5">
                 <Button type="button" size="sm" variant="outline" class="h-8 px-2.5 text-xs" onClick={() => void copyCode(state.userCode!)}>
                   {copied ? <Check size={12} class="text-success" /> : <Copy size={12} />}
-                  {copied ? 'Copied' : 'Copy'}
+                  {copied ? copy.common.copied : copy.common.copy}
                 </Button>
                 <Button type="button" size="sm" class="h-8 px-2.5 text-xs" onClick={() => void openProviderAuthUrl(providerId)}>
-                  <ExternalLink size={12} />
-                  Open browser
-                </Button>
+                  <ExternalLink size={12} />{copy.settings.providers.openBrowser}</Button>
               </div>
             </div>
             <p class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-              <span class="truncate">
-                Or visit <span class="font-mono text-foreground/80">{state.verificationUri}</span> and enter the code above.
-              </span>
+              <span class="truncate">{copy.settings.providers.orVisit}<span class="font-mono text-foreground/80">{state.verificationUri}</span>{copy.settings.providers.enterCode}</span>
             </p>
           </>
         ) : (
           <div class="flex items-center justify-between gap-2 rounded-md border bg-background px-3 py-2.5 shadow-xs">
-            <span class="text-xs text-muted-foreground">Complete sign-in in the opened browser tab.</span>
+            <span class="text-xs text-muted-foreground">{copy.settings.providers.completeTab}</span>
             <Button type="button" size="sm" variant="outline" class="h-8 shrink-0 px-2.5 text-xs" onClick={() => void openProviderAuthUrl(providerId)}>
-              <ExternalLink size={12} />
-              Open browser
-            </Button>
+              <ExternalLink size={12} />{copy.settings.providers.openBrowser}</Button>
           </div>
         )}
       </div>
@@ -120,24 +112,16 @@ export function DeviceCodePanel({
             <Globe size={15} />
           </div>
           <div class="min-w-0">
-            <div class="truncate text-xs font-medium text-foreground">
-              Sign in{providerLabel ? ` to ${providerLabel}` : ''}
-            </div>
-            <div class="truncate text-[11px] text-muted-foreground">
-              Approve access in your browser to connect.
-            </div>
+            <div class="truncate text-xs font-medium text-foreground">{copy.settings.providers.signInTo(providerLabel)}</div>
+            <div class="truncate text-[11px] text-muted-foreground">{copy.settings.providers.approve}</div>
           </div>
         </div>
         <Button type="button" size="sm" class="h-8 shrink-0 px-3 text-xs" disabled={starting} onClick={onStart}>
           {starting ? (
             <>
-              <Loader2 size={12} class="animate-spin" />
-              Starting…
-            </>
+              <Loader2 size={12} class="animate-spin" />{copy.common.starting}</>
           ) : (
-            <>
-              Continue
-              <ExternalLink size={12} />
+            <>{copy.common.continue}<ExternalLink size={12} />
             </>
           )}
         </Button>
@@ -215,8 +199,8 @@ export function ProviderAuthPicker({
             type="password"
             autocomplete="off"
             spellcheck={false}
-            placeholder={method.hint ? `API key (${method.hint})` : 'API key'}
-            aria-label={`${p.label} API key`}
+            placeholder={method.hint ? copy.settings.providers.keyHint(method.hint) : copy.settings.providers.method.key}
+            aria-label={copy.settings.providers.keyFor(p.label)}
             value={val}
             onInput={(e) => setVal((e.target as HTMLInputElement).value)}
             onKeyDown={(e) => (e.key === 'Enter' ? (e.preventDefault(), void submitKey()) : onCancel ? escapeOnly(onCancel)(e) : undefined)}
@@ -224,11 +208,9 @@ export function ProviderAuthPicker({
           <Button type="button" size="sm" class="h-8 shrink-0 px-3 text-xs" disabled={!val.trim() || busy} onClick={() => void submitKey()}>
             {busy ? (
               <>
-                <Loader2 size={12} class="animate-spin" />
-                Checking…
-              </>
+                <Loader2 size={12} class="animate-spin" />{copy.common.checking}</>
             ) : (
-              'Save'
+              copy.common.save
             )}
           </Button>
         </div>
@@ -279,9 +261,9 @@ export function ProviderCard({ provider: p }: { provider: ProviderMeta }) {
   const showUsage = has && p.supportsUsageLimits
 
   const statusContent = !has ? (
-    <span>Not connected</span>
+    <span>{copy.settings.providers.notConnected}</span>
   ) : status?.needsReauth ? (
-    <span class="truncate text-warning">Sign-in expired · Reconnect required</span>
+    <span class="truncate text-warning">{copy.settings.providers.expired}</span>
   ) : (
     <>
       {status?.account && (
@@ -292,21 +274,19 @@ export function ProviderCard({ provider: p }: { provider: ProviderMeta }) {
           <span class="shrink-0">·</span>
         </>
       )}
-      <span class="shrink-0">
-        {n} model{n === 1 ? '' : 's'}
-      </span>
+      <span class="shrink-0">{copy.settings.providers.models(n)}</span>
     </>
   )
 
   const actionLabel = open
-    ? 'Close'
+    ? copy.common.close
     : !has
-      ? 'Connect'
+      ? copy.common.connect
       : status?.needsReauth
-        ? 'Reconnect'
+        ? copy.settings.providers.reconnect
         : multiAuth
-          ? 'Manage'
-          : 'Replace key'
+          ? copy.settings.providers.manage
+          : copy.settings.providers.replaceKey
 
   return (
     <Card
@@ -316,8 +296,8 @@ export function ProviderCard({ provider: p }: { provider: ProviderMeta }) {
       status={
         <span class="flex min-w-0 items-center gap-1.5">
           {statusContent}
-          {has && status?.method === 'oauth' && <Badge variant={status.needsReauth ? 'warning' : 'muted'}>OAuth</Badge>}
-          {has && status?.method === 'apiKey' && <Badge variant="muted">API key</Badge>}
+          {has && status?.method === 'oauth' && <Badge variant={status.needsReauth ? 'warning' : 'muted'}>{copy.settings.providers.oauth}</Badge>}
+          {has && status?.method === 'apiKey' && <Badge variant="muted">{copy.settings.providers.method.key}</Badge>}
         </span>
       }
       actions={
@@ -330,7 +310,7 @@ export function ProviderCard({ provider: p }: { provider: ProviderMeta }) {
           >
             {actionLabel}
           </Button>
-          {has && <ConfirmRemove label={`Disconnect ${p.label}`} onConfirm={() => void clearKey(p.id)} />}
+          {has && <ConfirmRemove label={copy.settings.providers.disconnect(p.label)} onConfirm={() => void clearKey(p.id)} />}
         </>
       }
     >
@@ -363,7 +343,7 @@ export function UrlProviderCard({ provider: p }: { provider: ProviderMeta }) {
   const n = s.models.filter((m) => m.provider === p.id).length
   const urlAuth = p.auth.find((a) => a.kind === 'url')
   const defaultUrl = urlAuth?.kind === 'url' ? urlAuth.defaultUrl : ''
-  const urlLabel = urlAuth?.kind === 'url' ? urlAuth.label ?? `${p.label} address` : `${p.label} address`
+  const urlLabel = urlAuth?.kind === 'url' ? urlAuth.label ?? copy.settings.providers.address(p.label) : copy.settings.providers.address(p.label)
   const [open, setOpen] = useState(false)
   const [url, setUrl] = useState(p.id === 'ollama' ? s.ollamaUrl : defaultUrl)
   const [busy, setBusy] = useState(false)
@@ -380,13 +360,13 @@ export function UrlProviderCard({ provider: p }: { provider: ProviderMeta }) {
       on={n > 0}
       status={
         <span class="flex items-center gap-1.5">
-          <span>{n ? `${n} model${n === 1 ? '' : 's'}` : 'Not connected'}</span>
-          {n > 0 && <Badge variant="muted">Local</Badge>}
+          <span>{n ? copy.settings.providers.models(n) : copy.settings.providers.notConnected}</span>
+          {n > 0 && <Badge variant="muted">{copy.settings.providers.local}</Badge>}
         </span>
       }
       actions={
         <Button size="sm" variant={n ? 'ghost' : 'outline'} onClick={() => setOpen(!open)} aria-expanded={open}>
-          {open ? 'Close' : n ? 'Manage' : 'Connect'}
+          {open ? copy.common.close : n ? copy.settings.providers.manage : copy.common.connect}
         </Button>
       }
     >
@@ -394,7 +374,7 @@ export function UrlProviderCard({ provider: p }: { provider: ProviderMeta }) {
         <div class="enter-soft flex gap-2">
           <Input aria-label={urlLabel} value={url} spellcheck={false} onInput={(e) => setUrl((e.target as HTMLInputElement).value)} onKeyDown={(e) => (e.key === 'Enter' ? go() : escapeOnly(() => setOpen(false))(e))} />
           <Button variant="outline" class="h-9 shrink-0" disabled={!url.trim() || busy} onClick={go}>
-            {busy ? 'Checking…' : n ? 'Refresh' : 'Connect'}
+            {busy ? copy.common.checking : n ? copy.common.refresh : copy.common.connect}
           </Button>
         </div>
       )}
@@ -413,11 +393,11 @@ export function CustomCard({ id }: { id: string }) {
       on={!!s.keys[id] && n > 0}
       status={
         <span class="flex items-center gap-1.5">
-          <span>{n ? `${n} model${n === 1 ? '' : 's'}` : s.keys[id] ? 'No models loaded yet' : 'Not connected'}</span>
-          {s.keys[id] && <Badge variant="muted">API key</Badge>}
+          <span>{n ? copy.settings.providers.models(n) : s.keys[id] ? copy.settings.providers.noModels : copy.settings.providers.notConnected}</span>
+          {s.keys[id] && <Badge variant="muted">{copy.settings.providers.method.key}</Badge>}
         </span>
       }
-      actions={<ConfirmRemove label={`Remove ${c.name}`} onConfirm={() => void removeCustomProvider(id)} />}
+      actions={<ConfirmRemove label={copy.settings.providers.remove(c.name)} onConfirm={() => void removeCustomProvider(id)} />}
     >
       <p class="font-mono text-[11px] text-muted-foreground">{c.baseUrl}</p>
     </Card>
@@ -441,16 +421,15 @@ export function AddCustomProvider() {
   return (
     <div>
       <button class="flex w-full items-center gap-1.5 rounded-md px-3 py-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <Plus size={13} /> Add provider…
-      </button>
+        <Plus size={13} />{copy.settings.providers.add}</button>
       {open && (
         <div class="enter-soft mt-1 grid gap-2 rounded-lg border bg-card p-3">
-          <p class="text-xs text-muted-foreground">Any service that speaks the OpenAI API: point {theme.brand.shortName} at its base URL (ending in /v1) and give it a key. Its model list is loaded from the service.</p>
-          <Input placeholder="Name, e.g. Work gateway" aria-label="Provider name" value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
-          <Input placeholder="https://api.example.com/v1" aria-label="Base URL" value={url} spellcheck={false} onInput={(e) => setUrl((e.target as HTMLInputElement).value)} />
-          <Input type="password" autocomplete="off" spellcheck={false} placeholder="API key" aria-label="API key" value={key} onInput={(e) => setKey((e.target as HTMLInputElement).value)} onKeyDown={(e) => (e.key === 'Enter' ? submit() : escapeOnly(() => setOpen(false))(e))} />
+          <p class="text-xs text-muted-foreground">{copy.settings.providers.customNote}</p>
+          <Input placeholder={copy.settings.providers.nameExample} aria-label={copy.settings.providers.name} value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
+          <Input placeholder="https://api.example.com/v1" aria-label={copy.settings.providers.baseUrl} value={url} spellcheck={false} onInput={(e) => setUrl((e.target as HTMLInputElement).value)} />
+          <Input type="password" autocomplete="off" spellcheck={false} placeholder={copy.settings.providers.method.key} aria-label={copy.settings.providers.method.key} value={key} onInput={(e) => setKey((e.target as HTMLInputElement).value)} onKeyDown={(e) => (e.key === 'Enter' ? submit() : escapeOnly(() => setOpen(false))(e))} />
           <Button variant="outline" class="h-9 justify-self-end" disabled={!valid || busy} onClick={submit}>
-            {busy ? 'Checking…' : 'Add'}
+            {busy ? copy.common.checking : copy.common.add}
           </Button>
         </div>
       )}
@@ -482,25 +461,23 @@ export function Providers() {
       {!s.encryptionAvailable && (
         <Alert>
           <span class="flex items-center gap-1.5">
-            <KeyRound size={13} class="shrink-0" />
-            Secure storage is unavailable, so credentials cannot be saved.
-          </span>
+            <KeyRound size={13} class="shrink-0" />{copy.settings.providers.noStorage}</span>
         </Alert>
       )}
       {connected.length > 0 && (
         <section class="grid min-w-0 grid-cols-1 gap-2">
-          <SectionHeading>Connected</SectionHeading>
+          <SectionHeading>{copy.settings.providers.connected}</SectionHeading>
           {connected.map(renderCard)}
         </section>
       )}
       {available.length > 0 && (
         <section class="grid min-w-0 grid-cols-1 gap-2">
-          <SectionHeading>Available</SectionHeading>
+          <SectionHeading>{copy.settings.providers.available}</SectionHeading>
           {available.map(renderCard)}
         </section>
       )}
       <section class="grid min-w-0 grid-cols-1 gap-2">
-        <SectionHeading>Custom providers</SectionHeading>
+        <SectionHeading>{copy.settings.providers.custom}</SectionHeading>
         {s.customProviders.map((c) => (
           <CustomCard key={c.id} id={c.id} />
         ))}
@@ -508,9 +485,7 @@ export function Providers() {
       </section>
       {s.encryptionAvailable && (
         <p class="flex items-center gap-1.5 px-1 text-[11px] text-muted-foreground">
-          <ShieldCheck size={12} class="shrink-0 text-success" />
-          Credentials are locked in your Mac’s Keychain. {theme.brand.shortName} can’t show them again.
-        </p>
+          <ShieldCheck size={12} class="shrink-0 text-success" />{copy.settings.providers.keychain}</p>
       )}
     </div>
   )

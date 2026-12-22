@@ -9,7 +9,7 @@ import { Switch } from '../ui/switch'
 import { Dot } from './shared'
 import { errorMessage } from '../../../../shared/errors'
 import { personaName } from '../../state'
-import { theme } from '../../../../themes/active'
+import { copy } from '../../../../themes/active'
 
 export const PRESETS = [32_000, 128_000, 200_000, 1_000_000]
 
@@ -44,8 +44,8 @@ export function WebSearchSettings() {
   }
   return (
     <section>
-      <h4 class="text-[13px] font-medium">Web search</h4>
-      <p class="mt-0.5 text-xs text-muted-foreground">Choose how {personaName()} searches the web. Keys stay on this Mac.</p>
+      <h4 class="text-[13px] font-medium">{copy.settings.advanced.search.title}</h4>
+      <p class="mt-0.5 text-xs text-muted-foreground">{copy.settings.advanced.search.detail(personaName())}</p>
       <div class="mt-3 space-y-3 rounded-lg border bg-card p-3.5">
         <div class="flex flex-wrap gap-1.5">
           {SEARCH_PROVIDERS.map((p) => (
@@ -64,11 +64,9 @@ export function WebSearchSettings() {
           <div class="space-y-2">
             <div class="flex items-center gap-2 text-xs text-muted-foreground">
               <Dot on={s.search.keys[cur.id]} />
-              <span>{s.search.keys[cur.id] ? 'API key saved' : 'No API key saved yet'}</span>
+              <span>{s.search.keys[cur.id] ? copy.settings.advanced.search.keySaved : copy.settings.advanced.search.noKey}</span>
               {s.search.keys[cur.id] && (
-                <Button size="sm" variant="ghost" class="ml-auto h-6 px-2 text-xs" onClick={() => void clearKey()}>
-                  Remove key
-                </Button>
+                <Button size="sm" variant="ghost" class="ml-auto h-6 px-2 text-xs" onClick={() => void clearKey()}>{copy.settings.advanced.search.removeKey}</Button>
               )}
             </div>
             <div class="flex gap-2">
@@ -77,13 +75,13 @@ export function WebSearchSettings() {
                 type="password"
                 autocomplete="off"
                 spellcheck={false}
-                placeholder={`API key (${cur.hint})`}
+                placeholder={copy.settings.advanced.search.keyHint(cur.hint)}
                 value={keyDraft}
                 onInput={(e) => setKeyDraft((e.target as HTMLInputElement).value)}
                 onKeyDown={(e) => e.key === 'Enter' && void saveKey()}
               />
               <Button size="sm" disabled={!keyDraft.trim() || busy} onClick={() => void saveKey()}>
-                {s.search.keys[cur.id] ? 'Replace' : 'Save'}
+                {s.search.keys[cur.id] ? copy.settings.advanced.search.replace : copy.common.save}
               </Button>
             </div>
           </div>
@@ -100,9 +98,7 @@ export function WebSearchSettings() {
               onBlur={() => void saveUrl()}
               onKeyDown={(e) => e.key === 'Enter' && void saveUrl()}
             />
-            <Button size="sm" variant="outline" onClick={() => void saveUrl()}>
-              Save URL
-            </Button>
+            <Button size="sm" variant="outline" onClick={() => void saveUrl()}>{copy.settings.advanced.search.saveUrl}</Button>
           </div>
         )}
       </div>
@@ -123,62 +119,61 @@ export function Advanced() {
   return (
     <div class="space-y-6">
       <section>
-        <h4 class="text-[13px] font-medium">Command sandbox</h4>
-        <p class="mt-0.5 text-xs text-muted-foreground">Keeps commands inside this chat's workspace. Your passwords and personal files stay out of reach.{s.sandboxAvailable ? '' : ' Not available on this platform.'}</p>
+        <h4 class="text-[13px] font-medium">{copy.settings.advanced.sandbox.title}</h4>
+        <p class="mt-0.5 text-xs text-muted-foreground">{copy.settings.advanced.sandbox.detail(s.sandboxAvailable)}</p>
         <div class="mt-3 divide-y rounded-lg border bg-card">
           <div class="flex items-center gap-3 px-3.5 py-3">
             <div class="min-w-0 flex-1">
-              <div class="text-[13px] font-medium">Enable command sandbox</div>
+              <div class="text-[13px] font-medium">{copy.settings.advanced.sandbox.enable}</div>
               <div class="text-xs text-muted-foreground">
                 {s.sandboxAvailable
-                  ? `Writes are limited to the workspace and temp folder; credentials and ${theme.brand.shortName} secrets are hidden.`
-                  : 'No sandbox engine is available. Commands will fail unless you turn this off or allow them unsandboxed.'}
+                  ? copy.settings.advanced.sandbox.limited
+                  : copy.settings.advanced.sandbox.noEngine}
               </div>
             </div>
-            <Switch on={s.sandbox.enabled} onChange={(enabled) => setSandbox({ enabled })} label="Enable command sandbox" />
+            <Switch on={s.sandbox.enabled} onChange={(enabled) => setSandbox({ enabled })} label={copy.settings.advanced.sandbox.enable} />
           </div>
           <div class="flex items-center gap-3 px-3.5 py-3">
             <div class="min-w-0 flex-1">
-              <div class={cn('text-[13px] font-medium', !s.sandbox.enabled && 'text-muted-foreground')}>Allow network access</div>
-              <div class="text-xs text-muted-foreground">Off by default. When off, commands that need the internet ask for your permission once.</div>
+              <div class={cn('text-[13px] font-medium', !s.sandbox.enabled && 'text-muted-foreground')}>{copy.settings.advanced.network.title}</div>
+              <div class="text-xs text-muted-foreground">{copy.settings.advanced.network.detail}</div>
             </div>
-            <Switch on={s.sandbox.network} onChange={(network) => setSandbox({ network })} label="Allow network access" disabled={!s.sandbox.enabled} />
+            <Switch on={s.sandbox.network} onChange={(network) => setSandbox({ network })} label={copy.settings.advanced.network.title} disabled={!s.sandbox.enabled} />
           </div>
           <div class="flex items-center gap-3 px-3.5 py-3">
             <div class="min-w-0 flex-1">
-              <div class={cn('text-[13px] font-medium', (!s.sandbox.enabled || s.sandbox.network) && 'text-muted-foreground')}>Allow package registries</div>
+              <div class={cn('text-[13px] font-medium', (!s.sandbox.enabled || s.sandbox.network) && 'text-muted-foreground')}>{copy.settings.advanced.registries.title}</div>
               <div class="text-xs text-muted-foreground">
-                {s.sandbox.network ? 'Not needed while network access is allowed.' : 'With network access off, installs can still reach npm, PyPI, Maven, Gradle, Go, Cargo and RubyGems, and nothing else.'}
+                {s.sandbox.network ? copy.settings.advanced.registries.notNeeded : copy.settings.advanced.registries.detail}
               </div>
             </div>
-            <Switch on={s.sandbox.registries !== false} onChange={(registries) => setSandbox({ registries })} label="Allow package registries" disabled={!s.sandbox.enabled || s.sandbox.network} />
+            <Switch on={s.sandbox.registries !== false} onChange={(registries) => setSandbox({ registries })} label={copy.settings.advanced.registries.title} disabled={!s.sandbox.enabled || s.sandbox.network} />
           </div>
         </div>
       </section>
       <WebSearchSettings />
       <section>
-        <h4 class="text-[13px] font-medium">Context window</h4>
-        <p class="mt-0.5 text-xs text-muted-foreground">When a chat gets long, {personaName()} sums up the older messages to make room. Leave this on automatic unless a model reports the wrong size (minimum 16,000).</p>
+        <h4 class="text-[13px] font-medium">{copy.settings.advanced.context.title}</h4>
+        <p class="mt-0.5 text-xs text-muted-foreground">{copy.settings.advanced.context.detail(personaName())}</p>
         <div class="mt-3 rounded-lg border bg-card p-3.5">
           {model ? (
             <>
-              <div class="mb-2.5 text-xs text-muted-foreground">
-                For <span class="font-mono text-foreground">{model.split(':').slice(1).join(':')}</span>
+              <div class="mb-2.5 text-xs text-muted-foreground">{copy.settings.advanced.context.for}<span class="font-mono text-foreground">{model.split(':').slice(1).join(':')}</span>
               </div>
               <div class="flex flex-wrap items-center gap-1.5">
                 <button class={cn('h-7 rounded-md border px-2.5 text-xs transition-colors', !cur ? 'border-primary bg-primary/10 text-primary' : 'hover:bg-accent')} aria-pressed={!cur} onClick={() => set(0)}>
-                  {detectedCtx ? `Automatic (${tokens(detectedCtx)})` : 'Automatic'}
+                  {detectedCtx ? copy.settings.advanced.context.automaticDetected(tokens(detectedCtx)) : copy.settings.advanced.context.automatic}
                 </button>
                 {PRESETS.map((n) => (
                   <button key={n} class={cn('h-7 rounded-md border px-2.5 text-xs transition-colors', cur === n ? 'border-primary bg-primary/10 text-primary' : 'hover:bg-accent')} aria-pressed={cur === n} onClick={() => set(n)}>
                     {tokens(n)}
                   </button>
                 ))}
-                <Input class='ml-1 h-7 w-28 text-xs' inputMode="numeric" placeholder="Custom" aria-label="Custom token limit" value={PRESETS.includes(cur) ? '' : v} onInput={(e) => setV((e.target as HTMLInputElement).value)} onBlur={() => v && set(Number(v.replace(/[^\d]/g, '')) || 0)} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
+                <Input class='ml-1 h-7 w-28 text-xs' inputMode="numeric" placeholder={copy.settings.advanced.context.custom} aria-label={copy.settings.advanced.context.customLimit} value={PRESETS.includes(cur) ? '' : v} onInput={(e) => setV((e.target as HTMLInputElement).value)} onBlur={() => v && set(Number(v.replace(/[^\d]/g, '')) || 0)} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />
               </div>
             </>
           ) : (
-            <div class="text-xs text-muted-foreground">Choose a model first.</div>
+            <div class="text-xs text-muted-foreground">{copy.settings.advanced.context.chooseModel}</div>
           )}
         </div>
       </section>

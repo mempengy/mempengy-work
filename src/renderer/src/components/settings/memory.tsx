@@ -7,6 +7,7 @@ import { Alert } from '../ui/alert'
 import { api } from '@/api'
 import { ConfirmRemove, errText } from './shared'
 import { personaName } from '../../state'
+import { copy } from '../../../../themes/active'
 
 export function ForgetAll({ onConfirm }: { onConfirm: () => void }) {
   const [armed, setArmed] = useState(false)
@@ -16,13 +17,9 @@ export function ForgetAll({ onConfirm }: { onConfirm: () => void }) {
     return () => clearTimeout(t)
   }, [armed])
   return armed ? (
-    <Button size="sm" variant="danger" onClick={() => (setArmed(false), onConfirm())} onBlur={() => setArmed(false)} autofocus>
-      Confirm: forget everything
-    </Button>
+    <Button size="sm" variant="danger" onClick={() => (setArmed(false), onConfirm())} onBlur={() => setArmed(false)} autofocus>{copy.settings.memory.confirmForget}</Button>
   ) : (
-    <Button size="sm" variant="ghost" onClick={() => setArmed(true)}>
-      Forget everything
-    </Button>
+    <Button size="sm" variant="ghost" onClick={() => setArmed(true)}>{copy.settings.memory.forgetAll}</Button>
   )
 }
 
@@ -38,15 +35,15 @@ export function Memory() {
     }
   }
   useEffect(() => void run(api.memory.list()), [])
-  if (!notes) return <div class="py-6 text-center text-xs text-muted-foreground">{err || 'Loading…'}</div>
+  if (!notes) return <div class="py-6 text-center text-xs text-muted-foreground">{err || copy.common.loading}</div>
   return (
     <div class="grid gap-3">
       {err && <Alert icon={false}>{err}</Alert>}
       {notes.length === 0 ? (
         <div class="flex flex-col items-center gap-2 rounded-lg border border-dashed px-6 py-10 text-center">
           <Brain size={22} class="text-muted-foreground" />
-          <div class="text-[13px] font-medium">Nothing remembered yet</div>
-          <div class="max-w-sm text-xs text-muted-foreground">Tell {personaName()} something that should stick, like how you like answers written, and it can jot a note here. It asks first unless you've set it to auto-approve.</div>
+          <div class="text-[13px] font-medium">{copy.settings.memory.empty}</div>
+          <div class="max-w-sm text-xs text-muted-foreground">{copy.settings.memory.emptyDetail(personaName())}</div>
         </div>
       ) : (
         <>
@@ -57,7 +54,7 @@ export function Memory() {
                   <div class="select-text text-[13px]">{n.text}</div>
                   <div class="text-[11px] text-muted-foreground">{ago(n.at)}</div>
                 </div>
-                <ConfirmRemove label="Forget this" onConfirm={() => void run(api.memory.remove(n.id))} />
+                <ConfirmRemove label={copy.settings.memory.forget} onConfirm={() => void run(api.memory.remove(n.id))} />
               </div>
             ))}
           </div>

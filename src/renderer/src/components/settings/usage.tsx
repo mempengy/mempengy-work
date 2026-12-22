@@ -6,13 +6,14 @@ import { providerLabel } from '@/state'
 import { cn } from '@/lib/utils'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/collapsible'
 import { errText } from './shared'
+import { copy } from '../../../../themes/active'
 
 const RANGES = [7, 30, 90] as const
 /** Bottom of the stack first. */
 const SERIES = [
-  { key: 'input', label: 'Input', color: 'var(--series-1)' },
-  { key: 'cached', label: 'Cached', color: 'var(--series-2)' },
-  { key: 'output', label: 'Output', color: 'var(--series-3)' }
+  { key: 'input', label: copy.settings.usage.input, color: 'var(--series-1)' },
+  { key: 'cached', label: copy.settings.usage.cached, color: 'var(--series-2)' },
+  { key: 'output', label: copy.settings.usage.output, color: 'var(--series-3)' }
 ] as const
 
 const total = (t: TokenTotals) => t.input + t.cached + t.output
@@ -47,7 +48,7 @@ export function Usage() {
   }, [range])
 
   if (error) return <p role="alert" class="text-xs text-danger">{error}</p>
-  if (!report) return <p class="text-xs text-muted-foreground">Loading…</p>
+  if (!report) return <p class="text-xs text-muted-foreground">{copy.common.loading}</p>
 
   const sum: TokenTotals = { input: 0, cached: 0, output: 0, calls: 0, unreported: 0 }
   for (const d of report.days) for (const k of Object.keys(sum) as (keyof TokenTotals)[]) sum[k] += d[k]
@@ -57,35 +58,29 @@ export function Usage() {
       <div class="flex items-end justify-between gap-3">
         <div>
           <div class="text-2xl font-semibold tracking-tight" title={exact(total(sum))}>{short(total(sum))}</div>
-          <div class="text-xs text-muted-foreground">tokens in the last {report.days.length} days</div>
+          <div class="text-xs text-muted-foreground">{copy.settings.usage.totalFor(report.days.length)}</div>
         </div>
-        <div role="group" aria-label="Range" class="flex gap-0.5 rounded-lg bg-muted p-0.5">
+        <div role="group" aria-label={copy.settings.usage.range} class="flex gap-0.5 rounded-lg bg-muted p-0.5">
           {RANGES.map((r) => (
-            <button key={r} aria-pressed={r === range} onClick={() => setRange(r)} class={cn('rounded-md px-2.5 py-1 text-xs text-muted-foreground', r === range && 'bg-card font-medium text-foreground shadow-card')}>
-              {r} days
-            </button>
+            <button key={r} aria-pressed={r === range} onClick={() => setRange(r)} class={cn('rounded-md px-2.5 py-1 text-xs text-muted-foreground', r === range && 'bg-card font-medium text-foreground shadow-card')}>{copy.settings.usage.days(r)}</button>
           ))}
         </div>
       </div>
 
       {sum.calls === 0 ? (
-        <div class="rounded-lg border border-dashed px-4 py-10 text-center text-xs text-muted-foreground">No token usage in this range. Counting starts with your next message.</div>
+        <div class="rounded-lg border border-dashed px-4 py-10 text-center text-xs text-muted-foreground">{copy.settings.usage.empty}</div>
       ) : (
         <>
           <Chart days={report.days} />
           {sum.unreported > 0 && (
-            <p class="text-xs text-muted-foreground">
-              {exact(sum.unreported)} of {exact(sum.calls)} model calls came back without token counts, so the real total is higher.
-            </p>
+            <p class="text-xs text-muted-foreground">{copy.settings.usage.unreported(exact(sum.unreported), exact(sum.calls))}</p>
           )}
-          <Totals title="By model" head="Model" rows={report.models.map((m) => ({ ...m, key: `${m.provider}:${m.model}`, name: m.model, note: providerLabel(m.provider) }))} />
+          <Totals title={copy.settings.usage.byModel} head={copy.settings.usage.model} rows={report.models.map((m) => ({ ...m, key: `${m.provider}:${m.model}`, name: m.model, note: providerLabel(m.provider) }))} />
           <Collapsible>
             <CollapsibleTrigger class="group flex items-center gap-1 text-[13px] font-medium outline-none">
-              <ChevronRight size={14} class="transition-transform group-data-[state=open]:rotate-90" />
-              Daily numbers
-            </CollapsibleTrigger>
+              <ChevronRight size={14} class="transition-transform group-data-[state=open]:rotate-90" />{copy.settings.usage.daily}</CollapsibleTrigger>
             <CollapsibleContent class="mt-2">
-              <Totals head="Day" rows={[...report.days].reverse().filter((d) => d.calls).map((d) => ({ ...d, key: d.day, name: dayLabel(d.day) }))} />
+              <Totals head={copy.settings.usage.day} rows={[...report.days].reverse().filter((d) => d.calls).map((d) => ({ ...d, key: d.day, name: dayLabel(d.day) }))} />
             </CollapsibleContent>
           </Collapsible>
         </>
@@ -100,7 +95,7 @@ function Chart({ days }: { days: UsageReport['days'] }) {
   const every = Math.ceil(days.length / 6)
   const shown = active === null ? null : days[active]
   return (
-    <figure aria-label="Tokens per day">
+    <figure aria-label={copy.settings.usage.perDay}>
       <ul class="mb-3 flex gap-4 text-xs text-muted-foreground">
         {SERIES.map((s) => (
           <li key={s.key} class="flex items-center gap-1.5">
@@ -156,7 +151,7 @@ function Chart({ days }: { days: UsageReport['days'] }) {
                 </div>
               ))}
               <div class="mt-1.5 flex justify-between border-t pt-1.5 font-medium">
-                <span>Total</span>
+                <span>{copy.settings.usage.total}</span>
                 <span class="tabular-nums">{exact(total(shown))}</span>
               </div>
             </div>
@@ -175,7 +170,7 @@ function Totals({ title, head, rows }: { title?: string; head: string; rows: (To
         <thead class="text-muted-foreground">
           <tr class="border-b">
             <th class="py-1.5 text-left font-medium">{head}</th>
-            {[...SERIES.map((s) => s.label), 'Total'].map((h) => (
+            {[...SERIES.map((s) => s.label), copy.settings.usage.total].map((h) => (
               <th key={h} class="w-20 py-1.5 text-right font-medium">{h}</th>
             ))}
           </tr>
@@ -188,7 +183,7 @@ function Totals({ title, head, rows }: { title?: string; head: string; rows: (To
               </td>
               {[...SERIES.map((s) => r[s.key]), total(r)].map((n, i) => (
                 <td key={i} class="py-1.5 text-right tabular-nums" title={exact(n)}>
-                  {r.unreported === r.calls ? <span class="text-muted-foreground">not reported</span> : short(n)}
+                  {r.unreported === r.calls ? <span class="text-muted-foreground">{copy.settings.usage.notReported}</span> : short(n)}
                 </td>
               ))}
             </tr>

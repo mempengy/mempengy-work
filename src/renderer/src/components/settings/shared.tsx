@@ -4,6 +4,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { cn } from '@/lib/utils'
 import { Button } from '../ui/button'
 import { Card as Surface } from '../ui/card'
+import { copy } from '../../../../themes/active'
 
 /** Radix closes the whole dialog on Esc; inside an inline editor Esc should only close the editor. */
 export const escapeOnly = (fn: () => void) => (e: KeyboardEvent) => {
@@ -44,9 +45,7 @@ export function ConfirmRemove({ label, onConfirm, disabled }: { label: string; o
     return () => clearTimeout(t)
   }, [armed])
   return armed ? (
-    <Button size="sm" variant="danger" onClick={() => (setArmed(false), onConfirm())} onBlur={() => setArmed(false)} autofocus>
-      Confirm
-    </Button>
+    <Button size="sm" variant="danger" onClick={() => (setArmed(false), onConfirm())} onBlur={() => setArmed(false)} autofocus>{copy.common.confirm}</Button>
   ) : (
     <Button size="icon" variant="ghost" disabled={disabled} onClick={() => setArmed(true)} aria-label={label} title={label}>
       <Trash2 size={14} />

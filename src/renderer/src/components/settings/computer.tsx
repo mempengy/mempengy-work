@@ -6,11 +6,11 @@ import { Button } from '../ui/button'
 import { Switch } from '../ui/switch'
 import { Dot } from './shared'
 import { personaName } from '../../state'
-import { theme } from '../../../../themes/active'
+import { copy } from '../../../../themes/active'
 
 const PERMISSIONS: { id: ComputerPermission; label: string; why: string }[] = [
-  { id: 'accessibility', label: 'Accessibility', why: 'To click and type in other apps.' },
-  { id: 'screen', label: 'Screen Recording', why: 'To see the windows of the apps you allow.' }
+  { id: 'accessibility', label: copy.settings.computer.accessibility, why: copy.settings.computer.accessibilityDetail },
+  { id: 'screen', label: copy.settings.computer.screen, why: copy.settings.computer.screenDetail }
 ]
 
 export function ComputerUseSettings() {
@@ -29,32 +29,30 @@ export function ComputerUseSettings() {
       <section>
         <div class="flex items-center gap-3 rounded-lg border bg-card px-3.5 py-3">
           <div class="min-w-0 flex-1">
-            <div class="text-[13px] font-medium">Let chats use other apps</div>
+            <div class="text-[13px] font-medium">{copy.settings.computer.enable}</div>
             <div class="text-xs text-muted-foreground">
               {supported
-                ? `${personaName()} can see and control the windows of apps you allow. This is outside the command sandbox, and screenshots of those windows are sent to your model provider.`
-                : 'Only available on a Mac.'}
+                ? copy.settings.computer.detail(personaName())
+                : copy.settings.computer.macOnly}
             </div>
           </div>
-          <Switch on={s.computerUse} onChange={(computerUse) => void updateSettings({ computerUse })} label="Let chats use other apps" disabled={!supported} />
+          <Switch on={s.computerUse} onChange={(computerUse) => void updateSettings({ computerUse })} label={copy.settings.computer.enable} disabled={!supported} />
         </div>
       </section>
       {supported && (
         <section>
-          <h4 class="text-[13px] font-medium">macOS permissions</h4>
-          <p class="mt-0.5 text-xs text-muted-foreground">{`Turn these on in System Settings. Restart ${theme.brand.shortName} if a change does not show.`}</p>
+          <h4 class="text-[13px] font-medium">{copy.settings.computer.permissions}</h4>
+          <p class="mt-0.5 text-xs text-muted-foreground">{copy.settings.computer.permissionsHint}</p>
           <div class="mt-3 divide-y rounded-lg border bg-card">
             {PERMISSIONS.map((p) => (
               <div key={p.id} class="flex items-center gap-3 px-3.5 py-3">
                 <Dot on={!!status?.[p.id]} />
                 <div class="min-w-0 flex-1">
                   <div class="text-[13px] font-medium">{p.label}</div>
-                  <div class="text-xs text-muted-foreground">{status?.[p.id] ? 'Allowed.' : p.why}</div>
+                  <div class="text-xs text-muted-foreground">{status?.[p.id] ? copy.settings.computer.allowed : p.why}</div>
                 </div>
                 {!status?.[p.id] && (
-                  <Button size="sm" variant="outline" onClick={() => void api.computer.openPermission(p.id).then(setStatus)}>
-                    Open System Settings
-                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => void api.computer.openPermission(p.id).then(setStatus)}>{copy.settings.computer.openSystem}</Button>
                 )}
               </div>
             ))}
@@ -62,12 +60,12 @@ export function ComputerUseSettings() {
         </section>
       )}
       <section>
-        <h4 class="text-[13px] font-medium">What is allowed</h4>
+        <h4 class="text-[13px] font-medium">{copy.settings.computer.rules}</h4>
         <ul class="mt-1.5 list-disc space-y-1 pl-4 text-xs text-muted-foreground">
-          <li>Each chat asks you before its first use of an app, in every permission mode.</li>
-          <li>{`Terminals, code editors, browsers, password managers, System Settings, other AI agents and ${theme.brand.shortName} itself are always refused. The list cannot cover every app, so read what you are asked to allow.`}</li>
-          <li>Apps stay in the background. To stop, use Stop or press ⌃⌥⌘⎋.</li>
-          <li>Needs a model that can see images. Plan mode can look, but changes nothing.</li>
+          <li>{copy.settings.computer.ruleAsk}</li>
+          <li>{copy.settings.computer.ruleRefused}</li>
+          <li>{copy.settings.computer.ruleStop}</li>
+          <li>{copy.settings.computer.ruleImages}</li>
         </ul>
       </section>
     </div>

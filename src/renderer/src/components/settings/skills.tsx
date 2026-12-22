@@ -13,6 +13,7 @@ import { ConfirmRemove, Field, errText } from './shared'
 import { Plugins } from './plugins'
 import { Modal } from '../ui/dialog'
 import { personaName } from '../../state'
+import { copy } from '../../../../themes/active'
 
 export function SkillRow({ k, busy, onToggle, onRemove }: { k: SkillInfo; busy: boolean; onToggle: (on: boolean) => void; onRemove?: () => void }) {
   const [open, setOpen] = useState(false)
@@ -33,14 +34,14 @@ export function SkillRow({ k, busy, onToggle, onRemove }: { k: SkillInfo; busy: 
           {k.source === 'github' && k.origin && <div class="mt-1 truncate font-mono text-[11px] text-muted-foreground/75">{k.origin}</div>}
         </button>
         <div class="flex shrink-0 items-center gap-2 pt-0.5">
-          {!k.error && <Switch on={k.enabled} onChange={onToggle} label={`Use ${k.name}`} disabled={busy} />}
-          {onRemove && <ConfirmRemove label={`Delete ${k.name}`} disabled={busy} onConfirm={onRemove} />}
+          {!k.error && <Switch on={k.enabled} onChange={onToggle} label={copy.settings.skills.use(k.name)} disabled={busy} />}
+          {onRemove && <ConfirmRemove label={copy.settings.skills.delete(k.name)} disabled={busy} onConfirm={onRemove} />}
         </div>
       </div>
       {open && (
         <div class="enter-soft border-t px-3.5 py-3">
           <div class="mb-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">SKILL.md</div>
-          <pre class="max-h-64 select-text overflow-auto whitespace-pre-wrap rounded-md bg-muted p-2.5 font-mono text-xs">{body ?? 'Loading…'}</pre>
+          <pre class="max-h-64 select-text overflow-auto whitespace-pre-wrap rounded-md bg-muted p-2.5 font-mono text-xs">{body ?? copy.common.loading}</pre>
         </div>
       )}
     </div>
@@ -148,17 +149,13 @@ export function Skills() {
       {list !== null && (
         <div class="flex flex-wrap items-center gap-2">
           <Button size="sm" onClick={() => (setErr(''), setMaking(true))}>
-            <Plus size={13} /> New skill
-          </Button>
+            <Plus size={13} />{copy.settings.skills.new}</Button>
           <Button size="sm" variant="outline" disabled={busy} onClick={() => (setErr(''), setGithubOpen(true))}>
-            <GitFork size={13} /> Import skill from GitHub
-          </Button>
+            <GitFork size={13} />{copy.settings.skills.importGithub}</Button>
           <Button size="sm" variant="outline" disabled={busy} onClick={() => void run(api.skills.import())}>
-            <FolderInput size={13} /> Import folder…
-          </Button>
+            <FolderInput size={13} />{copy.settings.skills.importFolder}</Button>
           <Button size="sm" variant="ghost" onClick={() => void api.skills.reveal()}>
-            <FolderOpen size={13} /> Open skills folder
-          </Button>
+            <FolderOpen size={13} />{copy.settings.skills.openFolder}</Button>
         </div>
       )}
       <Modal
@@ -170,8 +167,8 @@ export function Skills() {
           }
           setGithubOpen(open)
         }}
-        title={githubPreview ? `Review ${githubPreview.name}` : 'Import skill from GitHub'}
-        description={githubPreview ? 'Review the skill before adding it.' : 'Import a skill directly from a public GitHub repository. The repository does not need to be a plugin marketplace.'}
+        title={githubPreview ? copy.settings.skills.review(githubPreview.name) : copy.settings.skills.github.title}
+        description={githubPreview ? copy.settings.skills.github.reviewHint : copy.settings.skills.github.intro}
       >
         <div class="grid gap-3">
           {err && <Alert>{err}</Alert>}
@@ -182,30 +179,30 @@ export function Skills() {
                 <div class="min-w-0 flex-1">
                   <div class="text-[13px] font-medium">{githubPreview.name}</div>
                   <div class="mt-0.5 text-xs text-muted-foreground">{githubPreview.description}</div>
-                  <div class="mt-1 break-all font-mono text-[11px] text-muted-foreground">{githubPreview.repo}{githubPreview.path ? `/${githubPreview.path}` : ''}{githubPreview.ref ? ` · ${githubPreview.ref}` : ''} · {githubPreview.files} file{githubPreview.files === 1 ? '' : 's'}</div>
+                  <div class="mt-1 break-all font-mono text-[11px] text-muted-foreground">{copy.settings.skills.github.summary(githubPreview.repo, githubPreview.path, githubPreview.ref, githubPreview.files)}</div>
                 </div>
               </div>
               <div class="flex justify-end gap-2">
-                <Button variant="ghost" disabled={busy} onClick={cancelGithubPreview}>Back</Button>
-                <Button disabled={busy} onClick={() => void installGithub()}>{busy ? 'Adding…' : 'Add skill'}</Button>
+                <Button variant="ghost" disabled={busy} onClick={cancelGithubPreview}>{copy.common.back}</Button>
+                <Button disabled={busy} onClick={() => void installGithub()}>{busy ? copy.common.adding : copy.settings.skills.github.add}</Button>
               </div>
             </>
           ) : (
             <>
-              <Field text="GitHub repository">
+              <Field text={copy.settings.skills.github.repository}>
                 <Input placeholder="owner/repository or https://github.com/owner/repository" spellcheck={false} value={githubRepo} onInput={(e) => setGithubRepo((e.target as HTMLInputElement).value)} onKeyDown={(e) => e.key === 'Enter' && githubRepo.trim() && void previewGithub()} />
               </Field>
               <div class="grid grid-cols-2 gap-2">
-                <Field text="Branch, tag or commit" hint="(optional)">
+                <Field text={copy.settings.skills.github.ref} hint={copy.common.optional}>
                   <Input placeholder="main" spellcheck={false} value={githubRef} onInput={(e) => setGithubRef((e.target as HTMLInputElement).value)} />
                 </Field>
-                <Field text="Skill folder" hint="(optional)">
+                <Field text={copy.settings.skills.github.folder} hint={copy.common.optional}>
                   <Input placeholder="skills/my-skill" spellcheck={false} value={githubPath} onInput={(e) => setGithubPath((e.target as HTMLInputElement).value)} />
                 </Field>
               </div>
               <div class="flex justify-end gap-2">
-                <Button variant="ghost" onClick={() => (setGithubOpen(false), cancelGithubPreview(), setErr(''))}>Cancel</Button>
-                <Button disabled={!githubRepo.trim() || busy} onClick={() => void previewGithub()}>{busy ? 'Fetching…' : 'Review skill'}</Button>
+                <Button variant="ghost" onClick={() => (setGithubOpen(false), cancelGithubPreview(), setErr(''))}>{copy.common.cancel}</Button>
+                <Button disabled={!githubRepo.trim() || busy} onClick={() => void previewGithub()}>{busy ? copy.common.fetching : copy.settings.skills.github.reviewAction}</Button>
               </div>
             </>
           )}
@@ -217,61 +214,57 @@ export function Skills() {
           if (!open) setErr('')
           setMaking(open)
         }}
-        title="New skill"
-        description="Create reusable instructions for a kind of task."
+        title={copy.settings.skills.new2}
+        description={copy.settings.skills.create.intro}
       >
         <div class="grid gap-3">
           {err && <Alert>{err}</Alert>}
           <div class="grid gap-3">
-            <Field text="Name">
+            <Field text={copy.common.name}>
               <Input placeholder="weekly-report" spellcheck={false} value={name} onInput={(e) => setName((e.target as HTMLInputElement).value.toLowerCase().replace(/\s+/g, '-'))} />
             </Field>
-            <Field text={`When should ${personaName()} use it?`}>
-              <Input placeholder="Use when the user asks for a weekly status report" value={desc} onInput={(e) => setDesc((e.target as HTMLInputElement).value)} />
+            <Field text={copy.settings.skills.create.when(personaName())}>
+              <Input placeholder={copy.settings.skills.create.whenExample} value={desc} onInput={(e) => setDesc((e.target as HTMLInputElement).value)} />
             </Field>
           </div>
-          <Field text="What should it do?" hint="(steps, rules, examples)">
-            <Textarea class='h-32' placeholder={'# Weekly report\n\n1. Start with wins.\n2. Then risks and blockers.\n3. End with next steps.'} value={text} onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} />
+          <Field text={copy.settings.skills.create.what} hint={copy.settings.skills.create.whatHint}>
+            <Textarea class='h-32' placeholder={copy.settings.skills.create.whatExample} value={text} onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} />
           </Field>
           <div class="grid gap-1.5">
-            <div class="text-xs font-medium">Where to keep it</div>
+            <div class="text-xs font-medium">{copy.settings.skills.create.where}</div>
             <div class="flex flex-wrap items-center gap-3">
-              <div role="radiogroup" aria-label="Where to keep it" class="flex flex-wrap gap-1.5">
-                {([['user', 'For me, everywhere'], ['project', `Only in ${baseName(s.workspace) ?? 'this folder'}`]] as const).map(([id, label]) => (
+              <div role="radiogroup" aria-label={copy.settings.skills.create.where} class="flex flex-wrap gap-1.5">
+                {([['user', copy.settings.skills.create.everywhere], ['project', copy.settings.skills.create.onlyIn(baseName(s.workspace) ?? copy.common.thisFolder)]] as const).map(([id, label]) => (
                   <button key={id} role="radio" aria-checked={where === id} disabled={id === 'project' && !s.workspace} class={cn('h-7 rounded-md border px-2.5 text-xs transition-colors disabled:opacity-40', where === id ? 'border-primary bg-primary/10 font-medium text-primary' : 'hover:bg-accent')} onClick={() => setWhere(id)}>
                     {label}
                   </button>
                 ))}
               </div>
               <div class="ml-auto flex gap-2">
-                <Button variant="ghost" onClick={() => (setMaking(false), setErr(''))}>
-                  Cancel
-                </Button>
-                <Button disabled={busy || !name.trim() || !desc.trim()} onClick={create}>
-                  Create skill
-                </Button>
+                <Button variant="ghost" onClick={() => (setMaking(false), setErr(''))}>{copy.common.cancel}</Button>
+                <Button disabled={busy || !name.trim() || !desc.trim()} onClick={create}>{copy.settings.skills.create.action}</Button>
               </div>
             </div>
-            {!s.workspace && <p class="text-[11px] text-muted-foreground">Open a project folder to save a skill just for that project.</p>}
+            {!s.workspace && <p class="text-[11px] text-muted-foreground">{copy.settings.skills.create.openProject}</p>}
           </div>
         </div>
       </Modal>
       {err && !making && !githubOpen && <Alert>{err}</Alert>}
-      {list === null && busy && <div class="py-6 text-center text-xs text-muted-foreground">Loading skills…</div>}
+      {list === null && busy && <div class="py-6 text-center text-xs text-muted-foreground">{copy.settings.skills.loading}</div>}
       {list?.length === 0 && !making && (
         <div class="flex flex-col items-center gap-3 rounded-lg border border-dashed px-6 py-10 text-center">
           <Sparkles size={22} class="text-muted-foreground" />
           <div>
-            <div class="text-[13px] font-medium">No skills yet</div>
-            <div class="mx-auto mt-0.5 max-w-sm text-xs text-muted-foreground">A skill is a short how-to for one kind of job, like writing a report your way. {personaName()} reads the full text only when a task needs it.</div>
+            <div class="text-[13px] font-medium">{copy.settings.skills.empty}</div>
+            <div class="mx-auto mt-0.5 max-w-sm text-xs text-muted-foreground">{copy.settings.skills.emptyDetail(personaName())}</div>
           </div>
         </div>
       )}
-      {group(`In ${baseName(s.workspace) ?? 'this folder'}`, 'travels with the project', project)}
-      {group('Yours', 'available in every folder', mine)}
-      {group('From GitHub', 'installed from a repository', fromGithub)}
-      {group('From plugins', 'turn a whole plugin off in Plugins', fromPlugins)}
-      {!!list?.length && <p class="px-1 text-xs text-muted-foreground">Skills you turn off stay installed but are hidden from {personaName()}. Changes apply from your next message.</p>}
+      {group(copy.settings.skills.in(baseName(s.workspace) ?? copy.common.thisFolder), copy.settings.skills.travels, project)}
+      {group(copy.settings.skills.yours, copy.settings.skills.anywhere, mine)}
+      {group(copy.settings.skills.github.source, copy.settings.skills.github.installed, fromGithub)}
+      {group(copy.settings.skills.plugins, copy.settings.skills.pluginsHint, fromPlugins)}
+      {!!list?.length && <p class="px-1 text-xs text-muted-foreground">{copy.settings.skills.offNote(personaName())}</p>}
     </div>
   )
 }
