@@ -180,29 +180,10 @@ function SearchField({ query, onQuery, onKeyDown, activeRow }: SearchFieldProps)
   );
 }
 
-/** ⌘K: jump to a chat (by title or by what was said), a project, or a command. */
-export function SearchDialog() {
-  const open = searchOpen.value;
-  const [query, setQuery] = useState('');
+/** Message search goes to the main process, a beat after typing stops; late answers to old queries are dropped. */
+function useMessageSearch(query: string) {
   const [hits, setHits] = useState<ContentHit[]>([]);
-  const [cursor, setCursor] = useState(0);
   const seq = useRef(0);
-  const list = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-
-    overlays.value++;
-    setQuery('');
-    setHits([]);
-    setCursor(0);
-
-    return () => void overlays.value--;
-  }, [open]);
-
-  // Message search goes to the main process, a beat after typing stops; late answers to old queries are dropped.
   useEffect(() => {
     const trimmedQuery = query.trim();
     const mine = ++seq.current;
@@ -219,6 +200,30 @@ export function SearchDialog() {
 
     return () => clearTimeout(timer);
   }, [query]);
+
+  return [hits, setHits] as const;
+}
+
+/** ⌘K: jump to a chat (by title or by what was said), a project, or a command. */
+export function SearchDialog() {
+  const open = searchOpen.value;
+  const [query, setQuery] = useState('');
+  const [hits, setHits] = useMessageSearch(query);
+  const [cursor, setCursor] = useState(0);
+  const list = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+
+    overlays.value++;
+    setQuery('');
+    setHits([]);
+    setCursor(0);
+
+    return () => void overlays.value--;
+  }, [open, setHits]);
 
   const rows = useMemo<Row[]>(
     () => buildRows(query.trim(), hits),

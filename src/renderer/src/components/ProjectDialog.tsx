@@ -1,7 +1,6 @@
-import { FolderOpen, X } from 'lucide-preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { ProjectInfo, WorkspaceInfo } from '../../../shared/ipc';
-import { appMode, baseName, createProject, createWorkspace, pickProjectFolder, renameWorkspace, updateProject, workspaceTree } from '@/state';
+import { appMode, baseName, createProject, createWorkspace, renameWorkspace, updateProject, workspaceTree } from '@/state';
 import { Modal } from './ui/dialog';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
@@ -9,9 +8,8 @@ import { Label } from './ui/label';
 import { Select } from './ui/select';
 import { Textarea } from './ui/textarea';
 import { api } from '@/api';
-import { cn } from '@/lib/utils';
-import { personaName } from '../state';
 import { copy } from '../../../themes/active';
+import { useProjectFolders, FolderField, AllowedCommands } from './project-folders';
 
 export function WorkspaceDialog({
   open,
@@ -76,29 +74,72 @@ export function WorkspaceDialog({
   );
 }
 
-export function ProjectDialog({
-  open,
-  onOpenChange,
-  workspaceId,
-  project
-}: {
-  open: boolean;
-  onOpenChange: (isOpen: boolean) => void;
+interface ProjectDraft {
+  name: string;
   workspaceId: string;
-  project: ProjectInfo | null;
-}) {
+  instructions: string;
+  folderPath: string | null;
+  extraFolders: string[];
+  allowedCommands: string[];
+}
+
+function saveProject(project: ProjectInfo | null, draft: ProjectDraft) {
+  if (project) {
+    return updateProject(project.id, draft);
+  }
+
+  const { workspaceId, name, instructions, folderPath, extraFolders } = draft;
+
+  return createProject(workspaceId, name, instructions, folderPath, appMode.value, extraFolders);
+}
+
+interface NameFieldsProps {
+  name: string;
+  onName: (name: string) => void;
+  workspaceId: string;
+  onWorkspace: (workspaceId: string) => void;
+  canMove: boolean;
+}
+
+/** The name, and for an existing project the workspace it sits in. */
+function NameFields({ name, onName, workspaceId, onWorkspace, canMove }: NameFieldsProps) {
+  const workspaces = workspaceTree.value.workspaces;
+
+  return (
+    <>
+      <div>
+        <Label class="mb-1.5">{copy.dialogs.project.name}</Label>
+        <Input autoFocus placeholder={copy.dialogs.project.nameExample} value={name} onInput={(e) => onName((e.target as HTMLInputElement).value)} />
+      </div>
+
+      {canMove && workspaces.length > 1 && (
+        <div>
+          <Label class="mb-1.5">{copy.dialogs.project.workspace}</Label>
+          <Select value={workspaceId} onChange={(e) => onWorkspace((e.target as HTMLSelectElement).value)}>
+            {workspaces.map((workspace) => (
+              <option key={workspace.id} value={workspace.id}>
+                {workspace.name}
+              </option>
+            ))}
+          </Select>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** What the dialog is editing, reset from the project each time it opens. */
+function useProjectForm(open: boolean, project: ProjectInfo | null, workspaceId: string) {
   const [name, setName] = useState('');
   const [wsId, setWsId] = useState(workspaceId);
   const [instructions, setInstructions] = useState('');
-  // The first folder is the main one; the rest are the added folders.
-  const [folders, setFolders] = useState<string[]>([]);
-  const [missing, setMissing] = useState<string[]>([]);
-  const [folderError, setFolderError] = useState('');
+  const { folders, setFolders, missing, setMissing, folderError, setFolderError, pick } = useProjectFolders((picked) => {
+    if (!name.trim()) {
+      setName(baseName(picked) ?? '');
+    }
+  });
   const folderPath = folders[0] ?? null;
   const [allowed, setAllowed] = useState<string[]>([]);
-  const [busy, setBusy] = useState(false);
-  // A code project always works in a folder, so the folder is required and cannot be unlinked.
-  const code = (project?.mode ?? appMode.value) === 'code';
 
   useEffect(() => {
     if (!open) {
@@ -116,26 +157,43 @@ export function ProjectDialog({
     }
 
     setAllowed(project?.allowedCommands ?? []);
-  }, [open, project, workspaceId]);
+  }, [open, project, workspaceId, setFolders, setFolderError, setMissing]);
 
-  /** Adds a folder, or with `at` replaces the one there. */
-  const pick = async (at = folders.length) => {
-    const picked = await pickProjectFolder();
-    if (!picked) {
-      return;
-    }
-
-    const clash = folders.find((folder, i) => i !== at && (folder === picked || folder.startsWith(`${picked}/`) || picked.startsWith(`${folder}/`)));
-    if (clash) {
-      return setFolderError(clash === picked ? copy.dialogs.project.folderTaken : copy.dialogs.project.overlap(baseName(picked), baseName(clash)));
-    }
-
-    setFolderError('');
-    setFolders(at < folders.length ? folders.map((folder, i) => (i === at ? picked : folder)) : [...folders, picked]);
-    if (!name.trim()) {
-      setName(baseName(picked) ?? '');
-    }
+  return {
+    name,
+    setName,
+    wsId,
+    setWsId,
+    instructions,
+    setInstructions,
+    folders,
+    setFolders,
+    folderPath,
+    missing,
+    folderError,
+    pick,
+    allowed,
+    setAllowed
   };
+}
+
+export function ProjectDialog({
+  open,
+  onOpenChange,
+  workspaceId,
+  project
+}: {
+  open: boolean;
+  onOpenChange: (isOpen: boolean) => void;
+  workspaceId: string;
+  project: ProjectInfo | null;
+}) {
+  const form = useProjectForm(open, project, workspaceId);
+  const { name, setName, wsId, setWsId, instructions, setInstructions, folders, setFolders, folderPath, allowed, setAllowed } = form;
+  const { missing, folderError, pick } = form;
+  const [busy, setBusy] = useState(false);
+  // A code project always works in a folder, so the folder is required and cannot be unlinked.
+  const code = (project?.mode ?? appMode.value) === 'code';
 
   const submit = async (e: Event) => {
     e.preventDefault();
@@ -145,22 +203,15 @@ export function ProjectDialog({
 
     setBusy(true);
     try {
-      const extraFolders = folders.slice(1);
+      const draft = { name: name.trim(), workspaceId: wsId, instructions, folderPath, extraFolders: folders.slice(1), allowedCommands: allowed };
       // A refused save keeps the dialog open, so nothing typed is lost.
-      const saved = project
-        ? await updateProject(project.id, { name: name.trim(), workspaceId: wsId, instructions, folderPath, extraFolders, allowedCommands: allowed })
-        : await createProject(wsId, name.trim(), instructions, folderPath, appMode.value, extraFolders);
-      if (!saved) {
-        return;
+      if (await saveProject(project, draft)) {
+        onOpenChange(false);
       }
-
-      onOpenChange(false);
     } finally {
       setBusy(false);
     }
   };
-
-  const workspaces = workspaceTree.value.workspaces;
 
   return (
     <Modal
@@ -170,103 +221,11 @@ export function ProjectDialog({
       description={code ? copy.dialogs.project.codeDetail : copy.dialogs.project.workDetail}
     >
       <form onSubmit={submit} class="space-y-4">
-        <div>
-          <Label class="mb-1.5">{copy.dialogs.project.name}</Label>
-          <Input autoFocus placeholder={copy.dialogs.project.nameExample} value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
-        </div>
+        <NameFields name={name} onName={setName} workspaceId={wsId} onWorkspace={setWsId} canMove={!!project} />
 
-        {project && workspaces.length > 1 && (
-          <div>
-            <Label class="mb-1.5">{copy.dialogs.project.workspace}</Label>
-            <Select value={wsId} onChange={(e) => setWsId((e.target as HTMLSelectElement).value)}>
-              {workspaces.map((workspace) => (
-                <option key={workspace.id} value={workspace.id}>
-                  {workspace.name}
-                </option>
-              ))}
-            </Select>
-          </div>
-        )}
+        <FolderField isCode={code} folders={folders} missing={missing} error={folderError} onFolders={setFolders} onPick={(at) => void pick(at)} />
 
-        <div>
-          <Label class="mb-1.5">{code ? copy.dialogs.project.folders : copy.dialogs.project.foldersOptional}</Label>
-          {folders.length === 0 && (
-            <p class="mb-2 text-[13px] text-muted-foreground">{code ? copy.dialogs.project.chooseFolder : copy.dialogs.project.noFolder}</p>
-          )}
-          {folders.length > 0 && (
-            <ul class="mb-2 divide-y rounded-md border bg-muted/40">
-              {folders.map((folder, i) => (
-                <li key={folder} class="flex items-center gap-2 py-1 pl-3 pr-1.5 text-[13px]">
-                  <FolderOpen size={14} class="shrink-0 text-muted-foreground" />
-                  <div class="min-w-0 flex-1" title={folder}>
-                    <div class="flex items-center gap-2">
-                      <span class="truncate font-medium">{baseName(folder)}</span>
-                      {i === 0 && folders.length > 1 && (
-                        <span class="rounded-full border px-1.5 text-[10px] text-muted-foreground">{copy.dialogs.project.main}</span>
-                      )}
-                    </div>
-                    <div class={cn('truncate text-xs', missing.includes(folder) ? 'text-warning' : 'text-muted-foreground')}>
-                      {missing.includes(folder) ? copy.dialogs.project.missingFolder(folder) : folder}
-                    </div>
-                  </div>
-                  {i > 0 && (
-                    <Button type="button" variant="ghost" size="sm" onClick={() => setFolders([folder, ...folders.filter((other) => other !== folder)])}>
-                      {copy.dialogs.project.setMain}
-                    </Button>
-                  )}
-                  {(folders.length === 1 || missing.includes(folder)) && (
-                    <Button type="button" variant="ghost" size="sm" onClick={() => pick(i)}>
-                      {missing.includes(folder) ? copy.dialogs.project.locate : copy.dialogs.project.change}
-                    </Button>
-                  )}
-                  {(!code || folders.length > 1) && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      aria-label={copy.dialogs.project.removeNamed(baseName(folder))}
-                      title={copy.dialogs.project.remove}
-                      onClick={() => setFolders(folders.filter((other) => other !== folder))}
-                    >
-                      <X size={14} />
-                    </Button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-          <Button type="button" variant="outline" size="sm" onClick={() => pick()}>
-            {copy.dialogs.project.addFolder}
-          </Button>
-          {folderError && (
-            <p class="mt-1.5 text-xs text-warning" role="alert">
-              {folderError}
-            </p>
-          )}
-          {folders.length > 1 && <p class="mt-1.5 text-xs text-muted-foreground">{copy.dialogs.project.mainNote(personaName())}</p>}
-        </div>
-
-        {project && allowed.length > 0 && (
-          <div>
-            <Label class="mb-1.5">{copy.dialogs.project.allowedCommands}</Label>
-            <div class="flex flex-wrap gap-1.5">
-              {allowed.map((command) => (
-                <span key={command} class="inline-flex items-center gap-1 rounded-md border bg-muted/40 py-0.5 pl-2 pr-1 font-mono text-xs">
-                  {command}
-                  <button
-                    type="button"
-                    aria-label={copy.dialogs.project.stopAllowing(command)}
-                    class="rounded p-0.5 text-muted-foreground hover:text-foreground"
-                    onClick={() => setAllowed(allowed.filter((other) => other !== command))}
-                  >
-                    <X size={11} />
-                  </button>
-                </span>
-              ))}
-            </div>
-            <p class="mt-1.5 text-xs text-muted-foreground">{copy.dialogs.project.allowedNote}</p>
-          </div>
-        )}
+        {project && allowed.length > 0 && <AllowedCommands allowed={allowed} onAllowed={setAllowed} />}
 
         <div>
           <Label class="mb-1.5">{copy.dialogs.project.instructions}</Label>
