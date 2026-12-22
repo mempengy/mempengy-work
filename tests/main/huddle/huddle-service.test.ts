@@ -489,7 +489,7 @@ test('the user speaking to an expert reaches that expert alone, and its answer g
     runs.starts.map(([threadId]) => threadId),
     [critic]
   );
-  assert.match(runs.starts[0][1], /says to you:\n@Critic is the price fair\?\nAnswer them yourself with huddle_post/);
+  assert.match(runs.starts[0][1], /says to you:\n@Critic is the price fair\?\nAnswer them yourself by calling the huddle_post tool/);
   runs.starts = [];
   events.length = 0;
   service.post(critic, 'Yes, it is fair.');

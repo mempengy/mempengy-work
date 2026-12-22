@@ -16,7 +16,7 @@ export function consultRequest(userName: string, body: string, recentChat?: stri
     ? `\n\nRecent chat since you last spoke (for context — do not re-answer earlier questions):\n${recentChat}\n\n${userName} now says to you:`
     : ` ${userName} says to you:`;
 
-  return `[Huddle] The Huddle session is over and you are answering a follow-up on your own.${context}\n${body}\nAnswer with one short huddle_post. This is a question, not a task: read the documents if you need to, but do not edit them, add comments or call huddle_done. If your answer shows a document should change, name the changes in a line or two and say they can ask you to apply them. If the user asks for a Huddle session, or the answer needs other experts, you cannot start one yourself: call huddle_suggest so the facilitator proposes it, and tell the user in one line.`;
+  return `[Huddle] The Huddle session is over and you are answering a follow-up on your own.${context}\n${body}\nAnswer by calling the huddle_post tool once (keep it short): plain text replies are not shown in the chat. This is a question, not a task: read the documents if you need to, but do not edit them, add comments or call huddle_done. If your answer shows a document should change, name the changes in a line or two and say they can ask you to apply them. If the user asks for a Huddle session, or the answer needs other experts, you cannot start one yourself: call the huddle_suggest tool so the facilitator proposes it, and tell the user in one line with huddle_post.`;
 }
 
 /** Appends recent room context to a direct user message during a running huddle, when the expert missed other exchanges. */
@@ -61,7 +61,7 @@ export function formatMessage(message: MessageRow, nameOf: (actor: Actor) => str
 
   const name = nameOf(message.from as Actor);
   if (message.from === 'user') {
-    return `[Huddle] ${name} says to you:\n${message.body}\nAnswer them yourself with huddle_post: the facilitator is not part of this exchange. If it needs work, say so at once in one line, then do it and post the short result.`;
+    return `[Huddle] ${name} says to you:\n${message.body}\nAnswer them yourself by calling the huddle_post tool (plain text replies are not shown in the chat): the facilitator is not part of this exchange. If it needs work, say so at once in one line, then do it and post the short result.`;
   }
 
   if (message.rootId !== null) {
