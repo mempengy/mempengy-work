@@ -59,6 +59,7 @@ export default {
     recent: 'Recently closed',
     jobs: 'Background tasks',
     open: 'Open a tab',
+    openGroup: 'Open',
     browserShort: 'Browser'
   },
   files: {

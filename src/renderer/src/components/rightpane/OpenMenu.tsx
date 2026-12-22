@@ -138,11 +138,11 @@ export function OpenMenu({ id, browserTabId }: { id: string; browserTabId?: stri
         </Button>
       </MenuTrigger>
       <MenuContent align="end" class="w-72" onExited={release}>
+        <MenuLabel>{copy.pane.tabs.openGroup}</MenuLabel>
         <MenuItem onSelect={() => openTab(id, { kind: 'artifacts' })}>
           <LayoutGrid size={13} class="shrink-0 text-muted-foreground" />
           <span class="flex-1">{copy.pane.tabs.artifacts}</span>
         </MenuItem>
-        <MenuSeparator />
         <MenuItem onSelect={() => openTab(id, { kind: 'browser', id: `b_${Math.random().toString(16).slice(2, 8)}` })}>
           <Globe size={13} />
           <span class="flex-1">{copy.pane.tabs.browser}</span>
