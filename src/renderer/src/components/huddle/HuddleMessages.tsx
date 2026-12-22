@@ -168,15 +168,20 @@ export function HuddleMarker({ b, stats }: { b: Extract<Block, { kind: 'huddle_m
   const { title, long } = huddleHeading(goal, b.title)
   const members = live?.members ?? []
   const running = !!live && live.status !== 'ended'
+  const at = b.ts ? new Date(b.ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''
   return (
-    <div class={`overflow-hidden rounded-2xl border bg-card ${fade}`}>
-      <div class="px-5 pb-4 pt-4">
-        <div class="flex items-center gap-2 text-xs tracking-wide text-muted-foreground">
+    <div class={`space-y-3 py-1 ${fade}`}>
+      <div class="flex items-center gap-3 text-[13px] text-muted-foreground">
+        {rule('origin-right')}
+        <span class="flex items-center gap-1.5">
           <span class={`size-1.5 rounded-full ${running ? 'bg-emerald-500' : 'bg-muted-foreground/40'}`} />
-          <span>{running ? 'Huddle in progress' : 'Huddle started'}</span>
-          {b.ts && <span class="ml-auto">{new Date(b.ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>}
-        </div>
-        {title && <div role="heading" aria-level={3} class="mt-2.5 font-serif text-[19px] font-normal leading-snug tracking-normal">{title}</div>}
+          Huddle started{at && ` · ${at}`}
+        </span>
+        {rule('origin-left')}
+      </div>
+      <div class="overflow-hidden rounded-2xl border bg-card">
+      <div class="px-5 py-4">
+        {title && <div role="heading" aria-level={3} class="font-serif text-[19px] font-normal leading-snug tracking-normal">{title}</div>}
         {long && <p class="mt-1.5 line-clamp-2 text-[13px] leading-relaxed text-muted-foreground" title={goal}>{goal}</p>}
       </div>
       {live && (
@@ -191,6 +196,7 @@ export function HuddleMarker({ b, stats }: { b: Extract<Block, { kind: 'huddle_m
           {live.budgetTokens > 0 && <span class="shrink-0">{Math.round(live.budgetTokens / 1000)}k token budget</span>}
         </div>
       )}
+      </div>
     </div>
   )
 }
