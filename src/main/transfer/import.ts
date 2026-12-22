@@ -171,6 +171,7 @@ export function shiftArtifactRefs(json: string, offset: number): string {
 export interface ImportOptions {
   path: string
   db: DatabaseSync
+  /** The folder that holds `attachments/`. */
   dir: string
   workspaceRoot: string
   memory: { add(text: string): unknown }

@@ -1,14 +1,19 @@
 import * as dev from './dev'
 import { registerFrameScheme } from './shown-protocol'
 import { app, ipcMain, type BrowserWindow } from 'electron'
+import { mkdirSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { APP_ID, appPaths } from './paths'
 import { createWindow, mainWindow } from './window'
 
-// Keep the data folder from before the rename ("pengy") so existing chats and keys stay put.
 // PENGY_USER_DATA points a test run at a scratch folder, so it never touches real chats.
-const userData = process.env['PENGY_USER_DATA'] || join(app.getPath('appData'), 'pengy')
+const override = process.env['PENGY_USER_DATA'] || dev.isolatedRoot()
+const root = override || join(app.getPath('appData'), APP_ID)
+const paths = appPaths(root, override || process.platform !== 'darwin' ? join(root, 'cache') : join(homedir(), 'Library', 'Caches', APP_ID))
+for (const dir of [paths.history, paths.config, paths.user, paths.browser, paths.workspaces]) mkdirSync(dir, { recursive: true })
 app.setName('Mempengy Work')
-app.setPath('userData', userData)
+app.setPath('userData', paths.browser)
 
 registerFrameScheme()
 
@@ -46,8 +51,7 @@ const sinceStart = () => Math.round(Date.now() - (process.getCreationTime() ?? D
 
 app.whenReady().then(async () => {
   if (process.platform === 'darwin') app.dock?.setIcon(join(import.meta.dirname, '../../resources/icon.png'))
-  if (await dev.runStandalone()) return
-  dev.isolateUserData()
+  if (await dev.runStandalone(paths)) return
   createWindow()
   app.on('activate', () => {
     if (!mainWindow()) createWindow()
@@ -57,7 +61,7 @@ app.whenReady().then(async () => {
   try {
     const { boot } = await import('./bootstrap')
     const loaded = sinceStart()
-    await boot()
+    await boot(paths)
     console.log(`[startup] window ${shown} ms, code loaded ${loaded} ms, ready ${sinceStart()} ms`)
   } catch (e) {
     console.error('[startup] The app failed to start:', e)

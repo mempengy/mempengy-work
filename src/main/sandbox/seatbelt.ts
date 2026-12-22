@@ -48,7 +48,7 @@ export function buildSeatbeltProfile(policy: SandboxPolicy, sandboxTmpDir: strin
   // Both forms: a `.git` folder, and the `.git` file of a linked worktree. Folders of the same name deeper in the tree (submodules) too.
   for (const dir of [workspace, ...folders]) lines.push(`(deny file-write* (subpath "${escapeSbpl(join(dir, '.git'))}"))`, `(deny file-write* (regex #"^${escapeRegex(dir)}/(.*/)?\\.git(/|$)"))`)
 
-  // Deny reads and writes to sensitive credential directories and Mempengy's own userData (last matching rule wins).
+  // Deny reads and writes to sensitive credential directories and Mempengy's own private data (last matching rule wins).
   if (denyReads.length) {
     lines.push(...denyReads.map((p) => `(deny file-read* file-write* (subpath "${escapeSbpl(p)}"))`))
   }

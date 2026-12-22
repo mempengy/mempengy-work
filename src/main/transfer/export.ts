@@ -19,7 +19,7 @@ export interface Progress {
 
 export interface ExportOptions {
   db: DatabaseSync
-  /** The app's data folder (`userData`). */
+  /** The folder that holds `attachments/`. */
   dir: string
   workspaceRoot: string
   appVersion: string

@@ -60,7 +60,8 @@ import { CodeGraphService } from './codegraph/service'
 import { codegraphTools } from './agent/codegraph-tools'
 import { SearchService } from './search'
 import { JobManager } from './jobs'
-import { migrateLegacyWorkspaces, ProjectStore } from './projects'
+import { ProjectStore } from './projects'
+import type { AppPaths } from './paths'
 import { jobTools } from './agent/job-tools'
 import { shellTools } from './agent/shell-tools'
 import { SandboxManager, scrubbedEnv } from './sandbox'
@@ -80,30 +81,25 @@ const MODEL_REFRESH_MS = 60 * 60 * 1000
 const STOP_COMPUTER = 'Control+Alt+Command+Escape'
 
 /** Everything the app is made of, built after the window is already loading. Handlers are registered last; until then the preload holds requests back. */
-export async function boot(): Promise<void> {
-  const dir = app.getPath('userData')
-  applyPendingClear(dir)
-  // Keep agent-writable workspaces in a sibling directory outside userData so denyReadPaths: [dir] never blocks a chat's own cwd.
-  const workspaceRoot = `${dir}-workspaces`
-  migrateLegacyWorkspaces(dir, workspaceRoot)
+export async function boot(paths: AppPaths): Promise<void> {
+  applyPendingClear(paths)
   const cipher = {
     available: () => safeStorage.isEncryptionAvailable(),
     encrypt: (s: string) => safeStorage.encryptString(s).toString('base64'),
     decrypt: (b: string) => safeStorage.decryptString(Buffer.from(b, 'base64'))
   }
-  // Both are siblings of userData, which the sandbox hides: commands read the skills there and keep their caches there.
-  const skillsMirrorRoot = `${dir}-skills`
-  const sandbox = new SandboxManager({ denyReadPaths: [dir], toolSetup: toolSetup(`${dir}-cache`, skillsMirrorRoot) })
+  // Commands may read `shared` (their workspace, the skills copy) and nothing under `private`.
+  const sandbox = new SandboxManager({ denyReadPaths: [paths.private], toolSetup: toolSetup(paths.cache, paths.skillsMirror) })
   sandboxMgr = sandbox
   const builtinProviders = createBuiltinProviders()
   const settings = new Settings(
-    dir,
+    paths.config,
     cipher,
     () => ({ available: sandbox.isAvailable(), label: sandbox.availableLabel() }),
     () => builtinProviders.map((p) => p.meta)
   )
   let usage: UsageStore | undefined
-  const providers = new ProviderRegistry(settings, { providers: builtinProviders, fetch: createRejectedRequestFetch(join(dir, 'rejected-requests')), callbacksFor: (provider, model) => (usage ? [usage.recorder(provider, model)] : []) })
+  const providers = new ProviderRegistry(settings, { providers: builtinProviders, fetch: createRejectedRequestFetch(join(paths.history, 'rejected-requests')), callbacksFor: (provider, model) => (usage ? [usage.recorder(provider, model)] : []) })
   const providerAuth = (providerAuthMgr = new ProviderAuthManager(settings, providers, { openExternal: (url) => void shell.openExternal(url) }))
   providers.onUsage((usage) => {
     for (const win of BrowserWindow.getAllWindows()) {
@@ -115,12 +111,12 @@ export async function boot(): Promise<void> {
       if (!win.webContents.isDestroyed()) win.webContents.send('providers:authState', state)
     }
   })
-  threads = new ThreadStore(join(dir, 'pengy.db'))
+  threads = new ThreadStore(paths.db)
   const usageStore = (usage = new UsageStore(threads.db))
   const artifacts = new ArtifactStore(threads.db)
   const comments = new CommentStore(threads.db)
-  const projects = new ProjectStore(threads.db, workspaceRoot, [dir, skillsMirrorRoot, `${dir}-cache`])
-  const workers = new WorkerStore(threads.db, workspaceRoot)
+  const projects = new ProjectStore(threads.db, paths.workspaces, [paths.root, paths.cache])
+  const workers = new WorkerStore(threads.db, paths.workspaces)
   const huddles = new HuddleStore(threads.db)
   const hatStore = new HatStore(threads.db)
   const teamStore = new TeamStore(threads.db)
@@ -132,13 +128,13 @@ export async function boot(): Promise<void> {
   // The huddle service is made once the run coordinator exists (it starts runs); tools reach it through this.
   let huddleService: HuddleService | undefined
   projects.worktreeOf = (id) => workers.pathOf(id)
-  const attachments = new AttachmentStore(join(dir, 'attachments'))
-  const shown = new ShownStore(join(dir, 'shown'))
+  const attachments = new AttachmentStore(join(paths.history, 'attachments'))
+  const shown = new ShownStore(join(paths.history, 'shown'))
   serveFrames(shown)
-  const plugins = new PluginManager(join(dir, 'plugins'))
+  const plugins = new PluginManager(join(paths.user, 'plugins'))
   pluginManager = plugins
-  const skills = new SkillStore(join(dir, 'skills'), () => settings.workspace, () => settings.disabledSkills, (ids) => settings.setDisabledSkills(ids), () => ({ items: plugins.skillItems(), enabled: (f) => plugins.isEnabled(f) }))
-  const skillMirror = new SkillMirror(skillsMirrorRoot, { user: skills.userDir, plugins: plugins.installedRoot })
+  const skills = new SkillStore(join(paths.user, 'skills'), () => settings.workspace, () => settings.disabledSkills, (ids) => settings.setDisabledSkills(ids), () => ({ items: plugins.skillItems(), enabled: (f) => plugins.isEnabled(f) }))
+  const skillMirror = new SkillMirror(paths.skillsMirror, { user: skills.userDir, plugins: plugins.installedRoot })
   /** The enabled skills, with the shell's copy brought up to date first. A failed copy must not stop a run. */
   const skillSources = () => {
     const sources = skills.sources()
@@ -150,14 +146,14 @@ export async function boot(): Promise<void> {
     return sources
   }
   for (const store of [skills, plugins]) store.changed.on(() => void skillSources())
-  const memory = new MemoryStore(join(dir, 'memory.json'))
+  const memory = new MemoryStore(join(paths.user, 'memory.json'))
   const jobMgr = new JobManager((e) => {
     const win = mainWindow()
     if (win && !win.webContents.isDestroyed()) win.webContents.send('jobs:event', e)
     // A job that ends while the user is elsewhere is worth a nudge.
     if (e.type === 'changed' && win && !win.isFocused() && Notification.isSupported()) new Notification({ title: e.job.status === 'exited' ? 'Background task finished' : e.job.status === 'killed' ? 'Background task stopped' : 'Background task failed', body: e.job.name }).show()
   }, sandbox)
-  const mcp = new McpManager(join(dir, 'mcp.json'), { cipher, open: (url) => void shell.openExternal(url), extra: () => plugins.connectors() })
+  const mcp = new McpManager(join(paths.config, 'mcp.json'), { cipher, open: (url) => void shell.openExternal(url), extra: () => plugins.connectors() })
   mcpManager = mcp
   jobs = jobMgr
   /** A worker is a code chat of its own, working in its worktree. It is started on its task straight away. */
@@ -215,7 +211,7 @@ export async function boot(): Promise<void> {
     helperModels: () => settings.public().helperModels,
     tools: () => [...(settings.computerUse ? computer : []), ...shellTools({ sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox, rootOf: rootOfThread }), ...browserTools(getBrowser), ...artifactTools(artifacts, comments, (id) => threads?.resourceThreadId(id) ?? id, actorOf, { store: claims, huddleOn: (id) => !!huddles.active(id), changed: (id) => { const h = huddles.active(id); if (h) huddleService?.publish(h.id) } }), ...officeTools(artifacts, (id) => threads?.resourceThreadId(id) ?? id, officeLive, actorOf), ...(huddleService && settings.huddleEnabled ? huddleTools(huddleService, { hatch: settings.huddleHatch }) : []), ...askTools(), ...showTools(shown), ...toolGroupTools(), ...webTools(undefined, undefined, () => ({ provider: settings.searchProvider, apiKey: settings.getSearchKey(settings.searchProvider), searxngUrl: settings.searxngUrl })), ...documentTools(), ...searchTools(searchService), ...lspTools(lspService, searchService), ...(settings.codegraphEnabled ? codegraphTools(codegraph) : []), ...instructionTools(), ...editTools(), ...gitTools(), ...gitWriteTools(), ...workerTools({ workers, rootOf: rootOfThread, stop: (id) => runs.stop(id), startChat: (parent, name, wt, task) => startWorker(parent, name, wt, task) }), ...planTools({ isPlanning: (id) => !!threads?.get(id)?.plan, setPlanning: (id, on) => threads?.setPlan(id, on) }), ...checkTools({ sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox, rootOf: rootOfThread }), ...memoryTools(memory), ...jobTools(jobMgr, rootOfThread, { getSandboxSettings: () => settings.sandbox })],
     checkpointer: new SqliteSaver(threads.db),
-    spillDir: join(dir, 'spill'),
+    spillDir: join(paths.history, 'spill'),
     contextOverrides: () => settings.contextLimits,
     contextLimit: (m) => providers.contextLimit(m),
     externalTools: () => mcp.tools(),
@@ -236,7 +232,7 @@ export async function boot(): Promise<void> {
   for (const store of [settings, mcp, plugins, skills]) store.changed.on(() => agent.invalidate())
 
   const tracker = new ChangeTracker()
-  const snapshots = new SnapshotStore(join(dir, 'snapshots'))
+  const snapshots = new SnapshotStore(join(paths.history, 'snapshots'))
   const runs = new RunCoordinator({
     settings, threads, sessions, agent, attachments, jobs: jobMgr, projects, tracker, snapshots, workers,
     hooks: huddleRunHooks({ huddles, threads, hatOf, defaultPermission: () => settings.permissionMode, service: () => huddleService }),
@@ -268,13 +264,13 @@ export async function boot(): Promise<void> {
   const threadService = new ThreadService({ threads, sessions, agent, jobs: jobMgr, tracker, projects, snapshots, artifacts, comments, huddles, chatHats: chatHatStore, closeBrowserTabs: (id) => getBrowser()?.closeThread(id), pruneShown: () => shown.prune((id) => !!threads?.get(id), (id) => !!threads?.mentions(id)), workerChats: (id) => workers.list(id).map((w) => w.threadId), huddleChats: (id) => huddles.allMembers(id).map((m) => m.threadId), onDelete: async (id) => { const w = workers.get(id); if (w && w.status !== 'merged' && w.status !== 'discarded') await workers.remove(rootOfThread(w.parentThreadId) ?? '', w, 'discarded') } })
   // Work logs of huddle experts whose conversation was deleted before their chats were deleted with it.
   void (async () => { for (const id of threads.orphanedMemberChats()) await threadService.delete(id).catch(() => undefined) })()
-  registerIpc({ settings, providers, providerAuth, usage: usageStore, threads, artifacts, officeLive, comments, attachments, agent, mcp, skills, plugins, memory, jobs: jobMgr, projects, sessions, runs, threadService, workers, huddles, huddleService, hats: hatStore, chatHats: chatHatStore, teams: teamStore, tracker, snapshots, getBrowser })
+  registerIpc({ paths, settings, providers, providerAuth, usage: usageStore, threads, artifacts, officeLive, comments, attachments, agent, mcp, skills, plugins, memory, jobs: jobMgr, projects, sessions, runs, threadService, workers, huddles, huddleService, hats: hatStore, chatHats: chatHatStore, teams: teamStore, tracker, snapshots, getBrowser })
   // Chores nothing waits for run once the window has had time to paint, so they never delay it.
   setTimeout(() => {
     usageStore.prune()
     skillSources() // brings the shell's copy of the skills up to date before the first run needs it
     // Re-ask the connected providers what they offer, at most once an hour; an unreachable one keeps its stored list.
-    const stamp = join(dir, 'models-refreshed-at')
+    const stamp = join(paths.config, 'models-refreshed-at')
     const last = existsSync(stamp) ? statSync(stamp).mtimeMs : 0
     if (Date.now() - last > MODEL_REFRESH_MS) void providers.refreshStoredModels().then(() => writeFileSync(stamp, ''), () => undefined)
   }, CHORE_DELAY_MS)

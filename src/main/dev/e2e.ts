@@ -14,12 +14,13 @@ import { CommentStore } from '../comments'
 import { BrowserManager } from '../browser/manager'
 import { browserTools } from '../browser/tools'
 import { artifactTools } from '../agent/artifact-tools'
+import type { AppPaths } from '../paths'
 import type { AgentEvent } from '../../shared/events'
 
-export async function runE2e() {
+export async function runE2e(paths: AppPaths) {
   const builtinProviders = createBuiltinProviders()
   const settings = new Settings(
-    app.getPath('userData'),
+    paths.config,
     {
       available: () => safeStorage.isEncryptionAvailable(),
       encrypt: (s) => safeStorage.encryptString(s).toString('base64'),

@@ -1,13 +1,8 @@
-import { existsSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import type { AppPaths } from './paths'
 
 const MARKER = 'clear-data.pending'
-
-/** Everything derived from chats: the database, the files chats made, and what sits beside them. Settings, keys, memory, skills and plugins are not in here. */
-const chatData = (dir: string) => ({
-  history: [join(dir, 'pengy.db'), join(dir, 'pengy.db-wal'), join(dir, 'pengy.db-shm'), join(dir, 'attachments'), join(dir, 'shown'), join(dir, 'snapshots'), join(dir, 'spill'), join(dir, 'rejected-requests')],
-  workspaces: [`${dir}-workspaces`]
-})
 
 function sizeOf(path: string): number {
   try {
@@ -19,26 +14,23 @@ function sizeOf(path: string): number {
   }
 }
 
-export function dataSizes(dir: string): { history: number; workspaces: number } {
-  const d = chatData(dir)
-  return { history: d.history.reduce((n, p) => n + sizeOf(p), 0), workspaces: d.workspaces.reduce((n, p) => n + sizeOf(p), 0) }
+/** Everything derived from chats is in `history`, and the files they made are in `workspaces`. Settings, keys, memory, skills and plugins are elsewhere. */
+export function dataSizes(paths: AppPaths): { history: number; workspaces: number } {
+  return { history: sizeOf(paths.history), workspaces: sizeOf(paths.workspaces) }
 }
 
 /** The database is open now, so the wipe waits for the next launch: this leaves a note, and `applyPendingClear` does the deleting before anything opens a file. */
-export function scheduleClear(dir: string) {
-  writeFileSync(join(dir, MARKER), String(Date.now()))
+export function scheduleClear(paths: AppPaths) {
+  writeFileSync(join(paths.private, MARKER), String(Date.now()))
 }
 
 /** Call first thing at startup. Empties the workspaces folder but keeps the folder itself; folders the user linked live elsewhere and are never touched. */
-export function applyPendingClear(dir: string): boolean {
-  const marker = join(dir, MARKER)
+export function applyPendingClear(paths: AppPaths): boolean {
+  const marker = join(paths.private, MARKER)
   if (!existsSync(marker)) return false
-  const d = chatData(dir)
-  for (const p of d.history) rmSync(p, { recursive: true, force: true })
-  for (const root of d.workspaces) {
-    if (!existsSync(root)) continue
-    for (const name of readdirSync(root)) rmSync(join(root, name), { recursive: true, force: true })
-  }
+  rmSync(paths.history, { recursive: true, force: true })
+  mkdirSync(paths.history, { recursive: true })
+  if (existsSync(paths.workspaces)) for (const name of readdirSync(paths.workspaces)) rmSync(join(paths.workspaces, name), { recursive: true, force: true })
   rmSync(marker, { force: true })
   return true
 }

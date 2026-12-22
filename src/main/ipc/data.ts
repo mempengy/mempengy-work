@@ -54,10 +54,8 @@ function errorText(e: unknown): string {
 const today = () => new Date().toISOString().slice(0, 10)
 
 /** The `data` channels: sizes, export, import and clear. */
-export const dataHandlers = ({ threads, memory }: Deps) => {
+export const dataHandlers = ({ threads, memory, paths }: Deps) => {
   const job = createJob()
-  const dir = () => app.getPath('userData')
-  const workspaceRoot = () => `${dir()}-workspaces`
   let picked: string | null = null
   const owner = (e: Electron.IpcMainInvokeEvent) => BrowserWindow.fromWebContents(e.sender)
 
@@ -75,7 +73,7 @@ export const dataHandlers = ({ threads, memory }: Deps) => {
   }
 
   return {
-    'data:usage': () => ({ ...dataSizes(dir()), chats: threads.list().length }),
+    'data:usage': () => ({ ...dataSizes(paths), chats: threads.list().length }),
     'data:status': () => job.status(),
     'data:cancel': () => job.cancel(),
     'data:export': async (e) => {
@@ -87,7 +85,7 @@ export const dataHandlers = ({ threads, memory }: Deps) => {
       const out = r.filePath
       return job.run('export', async (signal, onProgress) => {
         threads.flushAll()
-        const res = await exportAll({ db: threads.db, dir: dir(), workspaceRoot: workspaceRoot(), appVersion: app.getVersion(), memory: memory.list(), out, signal, onProgress, readable })
+        const res = await exportAll({ db: threads.db, dir: paths.history, workspaceRoot: paths.workspaces, appVersion: app.getVersion(), memory: memory.list(), out, signal, onProgress, readable })
         return { path: res.path, bytes: res.bytes, totalBytes: res.bytes }
       })
     },
@@ -109,7 +107,7 @@ export const dataHandlers = ({ threads, memory }: Deps) => {
       if (!picked) throw new Error('Choose a file to import first.')
       const path = picked
       const res = await job.run('import', async (signal, onProgress) => {
-        const r = await applyImport({ path, db: threads.db, dir: dir(), workspaceRoot: workspaceRoot(), memory, signal, onProgress })
+        const r = await applyImport({ path, db: threads.db, dir: paths.history, workspaceRoot: paths.workspaces, memory, signal, onProgress })
         return { message: `Imported ${r.chats} chat${r.chats === 1 ? '' : 's'}${r.skippedChats ? `. Skipped ${r.skippedChats} already here` : ''}.` }
       })
       if (res.stage === 'done') setTimeout(() => (app.relaunch(), app.quit()), 1800) // stores and the agent's saved state read the database once at start
@@ -117,7 +115,7 @@ export const dataHandlers = ({ threads, memory }: Deps) => {
     },
     'data:clear': () => {
       if (job.busy()) throw new Error('Wait for the export to finish first.')
-      scheduleClear(dir())
+      scheduleClear(paths)
       app.relaunch()
       app.quit()
     }

@@ -26,9 +26,11 @@ import type { HuddleStore } from '../huddle/store'
 import type { HuddleService } from '../huddle/service'
 import type { ChatHatStore, HatStore, TeamStore } from '../huddle/hat-store'
 import type { WebContents } from 'electron'
+import type { AppPaths } from '../paths'
 
 /** What the handlers work with. Each domain's file takes what it needs from here. */
 export interface Deps {
+  paths: AppPaths
   settings: Settings
   providers: ProviderRegistry
   providerAuth: ProviderAuthManager
