@@ -79,6 +79,15 @@ function contextOf(call: CallToReview, allowed: (threadId: string | undefined) =
   };
 }
 
+/** The tools a chat of this kind is offered. Computer tools are not in every build of the agent, and the approval middleware should only list what is. */
+function listedTools(chat: ThreadMode, computer: boolean): string[] {
+  return Object.keys(TOOLS).filter((tool) => {
+    const effect = effectOf(tool);
+
+    return offeredIn(tool, chat) && (computer || (effect !== 'screen-read' && effect !== 'computer-act'));
+  });
+}
+
 /**
  * Which tools wait for the user, read from the policy table. File tools are already confined to the workspace.
  * With `isPlanning` (code chats), a call that plan mode refuses does not ask: the plan guard refuses it, so no card shows for it.
@@ -115,17 +124,8 @@ export function interruptFor(
   };
 
   const out: Record<string, Review> = {};
-  for (const tool of Object.keys(TOOLS)) {
-    if (!offeredIn(tool, chat)) {
-      continue;
-    }
-
+  for (const tool of listedTools(chat, computer)) {
     const effect = effectOf(tool);
-    // Computer tools are not in every build of the agent, and the approval middleware should only list what is.
-    if (!computer && (effect === 'screen-read' || effect === 'computer-act')) {
-      continue;
-    }
-
     if (needs(effect)) {
       out[tool] = review(tool, effect);
     }
