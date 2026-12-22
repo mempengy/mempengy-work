@@ -41,7 +41,7 @@ function setup(script: (n: number, emit: (e: AgentEvent) => void) => void = (_n,
     sessions,
     agent: agent as unknown as RunDeps['agent'],
     attachments: { resolve: (a) => a, content: async (t) => t },
-    jobs: { takeFinished: () => [] },
+    jobs: { finished: () => [], markTold: () => {} },
     projects: { projectOf: () => undefined, allowCommand: () => {}, foldersOf: () => ({ folders: [], missing: [], readOnly: false }), rootOf: () => '/tmp/work', instructionsOf: () => '' },
     tracker: { snapshot: (_t, _r, p) => void snapshots.push(p) },
     snapshots: { track: async () => null, diff: async () => ({ files: [], additions: 0, deletions: 0, truncated: false }) }
@@ -358,4 +358,48 @@ test('an ordinary chat still snapshots the folder before its run', async () => {
   await tick()
   await tick()
   assert.ok(tracked > 0)
+})
+
+test('a message that cannot be prepared ends the run with an error, and the chat is free again', async () => {
+  const { runs, sessions, deps, id, calls } = setup()
+  deps.attachments.content = async () => { throw new Error('The file is gone.') }
+  runs.start(id, 'hello', [])
+  await tick()
+  const st = sessions.snapshot(id).state
+  assert.equal(st.status, 'error')
+  assert.equal(st.blocks.flatMap((b) => (b.kind === 'error' ? [b.message] : []))[0], 'The file is gone.')
+  assert.equal(runs.isBusy(id), false)
+  deps.attachments.content = async (t) => t
+  runs.start(id, 'again', [])
+  await tick()
+  assert.deepEqual(calls, ['send:again'])
+})
+
+test('a message stopped while it is prepared reports the stop only, even if the preparation then fails', async () => {
+  const { runs, sessions, deps, id, calls } = setup()
+  let fail = (_e: Error) => {}
+  deps.attachments.content = () => new Promise((_r, reject) => (fail = reject))
+  runs.start(id, 'hello', [])
+  runs.stop(id)
+  fail(new Error('late'))
+  await tick()
+  assert.equal(sessions.snapshot(id).state.status, 'stopped')
+  assert.deepEqual(calls, [])
+})
+
+test('finished jobs count as told only when the message goes out', async () => {
+  const { runs, deps, id, calls } = setup()
+  let waiting = [{ id: 'j1', name: 'dev', status: 'exited', exitCode: 0 }]
+  deps.jobs = { finished: () => waiting as never, markTold: (ids) => void (waiting = waiting.filter((j) => !ids.includes(j.id))) }
+  const setTurnTrees = deps.threads.setTurnTrees
+  deps.snapshots.track = async () => 'a'.repeat(40)
+  deps.threads.setTurnTrees = () => { throw new Error('disk full') }
+  runs.start(id, 'one', [])
+  await tick(); await tick()
+  assert.equal(waiting.length, 1)
+  deps.threads.setTurnTrees = setTurnTrees
+  runs.start(id, 'two', [])
+  await tick(); await tick()
+  assert.equal(waiting.length, 0)
+  assert.match(calls[0], /^send:two\n\n\[Mempengy\] Background jobs finished .*j1 "dev" exited/)
 })

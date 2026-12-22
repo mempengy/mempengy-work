@@ -53,8 +53,11 @@ test('finishing saves the work as a commit once, and tells the parent once', asy
   assert.equal(row?.status, 'done')
   assert.match(g(wt.path, 'log', '-1', '--format=%s'), /Worker docs: Wrote the docs\./)
   assert.match(await store.changes(row!), /docs\.md/)
-  assert.deepEqual(store.takeFinished(parent.id).map((w) => w.name), ['docs'])
-  assert.deepEqual(store.takeFinished(parent.id), [])
+  const done = store.finished(parent.id)
+  assert.deepEqual(done.map((w) => w.name), ['docs'])
+  assert.equal(store.finished(parent.id).length, 1, 'only telling the parent settles it')
+  store.markTold(done.map((w) => w.threadId))
+  assert.deepEqual(store.finished(parent.id), [])
 })
 
 test('merging brings the work into the project and removes the worktree and branch', async () => {

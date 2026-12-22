@@ -1,5 +1,5 @@
 import type { Attachment } from '../shared/attachments'
-import type { AgentEvent, AskAnswer, Decision, Steer } from '../shared/events'
+import type { AgentEvent, AskAnswer, Decision, RunOptions, Steer } from '../shared/events'
 import { capped, type RunHooks, type TurnOutcome } from './run-hooks'
 import { splitQuotes } from '../shared/quotes'
 import { pendingApproval, pendingAsk } from '../shared/transcript'
@@ -31,12 +31,12 @@ export interface RunDeps {
   sessions: Pick<SessionStore, 'emit' | 'user' | 'snapshot' | 'takeNext' | 'take'>
   agent: Pick<AgentService, 'send' | 'resume' | 'answer' | 'compact' | 'stop' | 'latestCheckpointId' | 'title'>
   attachments: Pick<AttachmentStore, 'resolve' | 'content'>
-  jobs: Pick<JobManager, 'takeFinished'>
+  jobs: Pick<JobManager, 'finished' | 'markTold'>
   projects: Pick<ProjectStore, 'foldersOf' | 'rootOf' | 'instructionsOf' | 'allowCommand' | 'projectOf'>
   tracker: Pick<ChangeTracker, 'snapshot'>
   snapshots: Pick<SnapshotStore, 'track' | 'diff'>
   /** Background workers, for telling a chat what finished. Absent in tests. */
-  workers?: Pick<WorkerStore, 'takeFinished'>
+  workers?: Pick<WorkerStore, 'finished' | 'markTold'>
   /** A turn ended for good (not paused for approval): how, and the chat's last message. */
   onTurnEnd?: (threadId: string, outcome: TurnOutcome, text: string) => void
 }
@@ -79,7 +79,7 @@ export class RunCoordinator {
 
   /** A message from the user starts a run. */
   start(threadId: string, text: string, atts: Attachment[] = []) {
-    const { settings, threads, sessions, agent, attachments, jobs } = this.d
+    const { settings, threads, sessions, agent, attachments } = this.d
     if (!settings.activeModel) return this.fail(threadId, NO_MODEL)
     const opts = this.optionsFor(threadId)
     if (!opts) return
@@ -96,7 +96,6 @@ export class RunCoordinator {
     this.turns.set(threadId, { first: itemId, last: itemId })
     const prep = { cancelled: false }
     this.preparing.set(threadId, prep)
-    const member = this.isMember(threadId)
     // Name the thread from its first user message right away, without waiting for the reply (once per thread per session).
     const sideChatTitle = threads.sideChatTitlePending(threadId)
     if (!this.titled.has(threadId) && (!!threads.untitled(threadId) || sideChatTitle)) {
@@ -104,40 +103,65 @@ export class RunCoordinator {
       const prompt = splitQuotes(text).question || files[0]?.name || text
       void this.generateTitle(threadId, model, prompt, sideChatTitle, emit)
     }
-    void attachments
-      .content(text, files)
-      .then((content) => {
-        if (prep.cancelled) return content
-        // Background jobs that ended since the agent last heard: told once, not shown in the transcript.
-        const done = jobs.takeFinished(threadId)
-        const notes: string[] = []
-        if (threads.get(threadId)?.plan) notes.push(PLAN_NOTE)
-        if (threads.get(threadId)?.huddle) notes.push(HUDDLE_MODE_NOTE)
-        if (done.length) notes.push(`[Mempengy] Background jobs finished since your last turn: ${done.map((j) => `${j.id} "${j.name}" ${j.status}${j.exitCode !== null ? ` (exit ${j.exitCode})` : ''}`).join('; ')}. Read their output with bash_output if it matters.`)
-        for (const w of this.d.workers?.takeFinished(threadId) ?? []) notes.push(`[Mempengy] Worker "${w.name}" ${w.status}. Review it with worker_status, then merge or discard it.`)
-        notes.push(...(this.d.hooks?.notes?.(threadId) ?? []))
-        if (!notes.length) return content
+    void this.prepareAndSend({ ...opts, model }, prep, itemId, text, files, emit)
+  }
+
+  /** Everything between the user's message being recorded and the agent getting it. Whatever goes wrong here ends the run with an error. */
+  private async prepareAndSend(opts: RunOptions, prep: { cancelled: boolean }, itemId: number, text: string, files: Attachment[], emit: (ev: AgentEvent) => void) {
+    const { threadId } = opts
+    let content: string | unknown[]
+    try {
+      content = await this.d.attachments.content(text, files)
+      if (prep.cancelled) return
+      const { notes, told } = this.notesFor(threadId)
+      if (notes.length) {
         const note = notes.join('\n')
-        return typeof content === 'string' ? `${content}\n\n${note}` : [...content, { type: 'text', text: note }]
-      })
-      .then(async (content) => {
-        if (member) return content
-        // What the folder looks like before the agent touches it, so this turn's changes can be shown and undone.
-        const track = (folder: string) => this.d.snapshots.track(folder).catch(() => null)
-        const start = await track(opts.workspace)
-        const folders: Record<string, TurnTrees> = {}
-        for (const dir of opts.readOnlyFolders ? [] : opts.folders) {
-          const tree = await track(dir)
-          if (tree) folders[dir] = { start: tree, end: null }
-        }
-        if (start || Object.keys(folders).length) threads.setTurnTrees(itemId, { start, root: opts.workspace, ...(Object.keys(folders).length ? { folders } : {}) })
-        return content
-      })
-      .then((content) => {
-        if (prep.cancelled) return
-        this.preparing.delete(threadId)
-        return agent.send({ ...opts, model }, content, emit)
-      })
+        content = typeof content === 'string' ? `${content}\n\n${note}` : [...content, { type: 'text', text: note }]
+      }
+      if (!this.isMember(threadId)) await this.recordStart(itemId, opts)
+      if (prep.cancelled) return
+      told()
+    } catch (e) {
+      // A stopped run has already ended, and a newer one may be getting ready.
+      if (prep.cancelled) return
+      this.preparing.delete(threadId)
+      return this.fail(threadId, errorMessage(e))
+    }
+    this.preparing.delete(threadId)
+    await this.d.agent.send(opts, content, emit)
+  }
+
+  /** What the agent is told along with the user's message, not shown in the transcript. `told` marks what is said only once: call it when the message goes out. */
+  private notesFor(threadId: string): { notes: string[]; told: () => void } {
+    const { threads, jobs, workers, hooks } = this.d
+    const chat = threads.get(threadId)
+    const doneJobs = jobs.finished(threadId)
+    const doneWorkers = workers?.finished(threadId) ?? []
+    const notes: string[] = []
+    if (chat?.plan) notes.push(PLAN_NOTE)
+    if (chat?.huddle) notes.push(HUDDLE_MODE_NOTE)
+    if (doneJobs.length) notes.push(`[Mempengy] Background jobs finished since your last turn: ${doneJobs.map((j) => `${j.id} "${j.name}" ${j.status}${j.exitCode !== null ? ` (exit ${j.exitCode})` : ''}`).join('; ')}. Read their output with bash_output if it matters.`)
+    for (const w of doneWorkers) notes.push(`[Mempengy] Worker "${w.name}" ${w.status}. Review it with worker_status, then merge or discard it.`)
+    notes.push(...(hooks?.notes?.(threadId) ?? []))
+    return {
+      notes,
+      told: () => {
+        jobs.markTold(doneJobs.map((j) => j.id))
+        workers?.markTold(doneWorkers.map((w) => w.threadId))
+      }
+    }
+  }
+
+  /** What the folders look like before the agent touches them, so this turn's changes can be shown and undone. */
+  private async recordStart(itemId: number, opts: RunOptions) {
+    const track = (folder: string) => this.d.snapshots.track(folder).catch(() => null)
+    const start = await track(opts.workspace)
+    const folders: Record<string, TurnTrees> = {}
+    for (const dir of opts.readOnlyFolders ? [] : opts.folders ?? []) {
+      const tree = await track(dir)
+      if (tree) folders[dir] = { start: tree, end: null }
+    }
+    if (start || Object.keys(folders).length) this.d.threads.setTurnTrees(itemId, { start, root: opts.workspace, ...(Object.keys(folders).length ? { folders } : {}) })
   }
 
   private async generateTitle(threadId: string, model: string, prompt: string, sideChatTitle: boolean, emit: (ev: AgentEvent) => void) {

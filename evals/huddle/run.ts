@@ -143,7 +143,7 @@ export async function runHuddle(task: HuddleTask, setup: Setup, o: HuddleRunOpti
     sessions,
     agent,
     attachments: { resolve: (a: unknown) => a, content: async (t: string) => t },
-    jobs: { takeFinished: () => [] },
+    jobs: { finished: () => [], markTold: () => {} },
     projects: { projectOf: () => undefined, allowCommand: () => {}, foldersOf: () => ({ folders: [], missing: [], readOnly: false }), rootOf: () => dir, instructionsOf: () => '' },
     tracker: { snapshot: () => {} },
     snapshots: { track: async () => null, diff: async () => ({ files: [], additions: 0, deletions: 0, truncated: false }) },

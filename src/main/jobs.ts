@@ -119,11 +119,17 @@ export class JobManager {
     for (const j of this.jobs.values()) if (j.info.threadId === threadId) this.kill(j.info.id)
   }
 
-  /** Jobs of this chat that ended since the agent last heard of them. Marks them told. */
-  takeFinished(threadId: string): JobInfo[] {
-    const out = [...this.jobs.values()].filter((j) => j.info.threadId === threadId && j.info.status !== 'running' && !j.reported)
-    for (const j of out) j.reported = true
-    return out.map((j) => ({ ...j.info }))
+  /** Jobs of this chat that ended and the agent has not been told of. */
+  finished(threadId: string): JobInfo[] {
+    return [...this.jobs.values()].filter((j) => j.info.threadId === threadId && j.info.status !== 'running' && !j.reported).map((j) => ({ ...j.info }))
+  }
+
+  /** The agent has been told these ended: each is said once. */
+  markTold(ids: string[]) {
+    for (const id of ids) {
+      const j = this.jobs.get(id)
+      if (j) j.reported = true
+    }
   }
 
   running(): number {

@@ -139,15 +139,18 @@ export class WorkerStore {
     return this.get(threadId)
   }
 
-  /** Workers that ended since the parent last heard, once each. */
-  takeFinished(parentThreadId: string): WorkerRow[] {
-    const rows = this.orm
+  /** Workers that ended and the parent has not been told of. */
+  finished(parentThreadId: string): WorkerRow[] {
+    return this.orm
       .select()
       .from(workers)
       .where(and(eq(workers.parentThreadId, parentThreadId), eq(workers.notified, false), inArray(workers.status, ['done', 'failed', 'stopped'])))
       .all() as WorkerRow[]
-    for (const w of rows) this.orm.update(workers).set({ notified: true }).where(eq(workers.threadId, w.threadId)).run()
-    return rows
+  }
+
+  /** The parent has been told these ended: each is said once. */
+  markTold(threadIds: string[]) {
+    if (threadIds.length) this.orm.update(workers).set({ notified: true }).where(inArray(workers.threadId, threadIds)).run()
   }
 
   /** What the worker changed, as git's own summary of base..branch. */

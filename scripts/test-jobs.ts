@@ -19,8 +19,9 @@ assert.equal(m.get(a.id)!.exitCode, 3)
 const o = m.output(a.id, 0)
 assert.ok(o.text.includes('hello') && o.text.includes('oops'))
 assert.equal(m.output(a.id, o.next).text, '')
-assert.equal(m.takeFinished('t1').length, 1)
-assert.equal(m.takeFinished('t1').length, 0)
+assert.equal(m.finished('t1').length, 1)
+m.markTold(m.finished('t1').map((j) => j.id))
+assert.equal(m.finished('t1').length, 0)
 
 // Jobs are per task.
 assert.equal(m.list('t2').length, 0)
