@@ -40,18 +40,28 @@ export function ClearSummary({ usage }: { usage: DataUsage | null }) {
 }
 
 /** The word to type before anything is deleted. */
-export function ConfirmWord({ word, onWord, onSubmit }: { word: string; onWord: (word: string) => void; onSubmit: () => void }) {
+export function ConfirmWord({
+  confirmWord = CONFIRM_WORD,
+  word,
+  onWord,
+  onSubmit
+}: {
+  confirmWord?: string;
+  word: string;
+  onWord: (word: string) => void;
+  onSubmit: () => void;
+}) {
   return (
     <>
       <label class="mt-4 block text-xs font-medium" for="clear-confirm">
         {copy.settings.data.clear.type}
-        <span class="font-mono">{CONFIRM_WORD}</span>
+        <span class="font-mono">{confirmWord}</span>
         {copy.settings.data.clear.toConfirm}
       </label>
       <Input
         id="clear-confirm"
         class="mt-1 h-8 text-xs"
-        placeholder={CONFIRM_WORD}
+        placeholder={confirmWord}
         autocomplete="off"
         spellcheck={false}
         value={word}

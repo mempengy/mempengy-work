@@ -162,6 +162,7 @@ export const settingsAnswers: Answers = {
   },
   'data:usage': async () => ({ history: 38e6, workspaces: 1.2e9, chats: 214 }),
   'data:clear': () => undefined,
+  'data:reset': () => undefined,
   'data:status': async () => null,
   'data:cancel': () => undefined,
   'data:export': async () => {

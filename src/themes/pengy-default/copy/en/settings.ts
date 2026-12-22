@@ -280,6 +280,19 @@ export default {
       explain: (name: string | number | null | undefined) =>
         `Deletes every chat and project, plus the files ${name} made in its workspaces. Your settings and API keys stay. This can't be undone.`
     },
+    reset: {
+      action: 'Reset app',
+      title: 'Reset the app?',
+      open: 'Reset…',
+      resetting: 'Resetting…',
+      explain: 'Deletes everything, including settings, API keys and memory, and starts as a new install.',
+      warning: (name: string | number | null | undefined) => `This can't be undone. ${name} will restart as a new install.`,
+      chats: 'Chats, projects, artifacts and usage stats',
+      settings: 'Settings, API keys and connectors',
+      memory: 'Memory, skills and plugins',
+      files: (name: string | number | null | undefined) => `Files in ${name}'s workspaces`,
+      folders: 'Folders you linked from your Mac are not touched.'
+    },
     import: {
       action: 'Import',
       title: 'Import this export?',

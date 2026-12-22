@@ -5,7 +5,7 @@ import type { ArtifactStore } from '../artifacts';
 import type { ThreadStore } from '../db';
 import type { MemoryStore } from '../memory';
 import type { AppPaths } from '../paths';
-import { dataSizes, scheduleClear } from '../stored-data';
+import { dataSizes, scheduleClear, scheduleReset } from '../stored-data';
 import { ExportCancelled, exportAll, type Progress } from './export';
 import { applyImport, ImportCancelled, ImportError, previewImport } from './import';
 
@@ -113,6 +113,15 @@ export class DataTransfer {
     }
 
     scheduleClear(this.options.paths);
+  }
+
+  /** As `scheduleClear`, for settings, keys, memory, skills and plugins too. */
+  scheduleReset(): void {
+    if (this.busy) {
+      throw new Error(copy.system.data.waitExport);
+    }
+
+    scheduleReset(this.options.paths);
   }
 
   /** Copies for reading, beside the data the importer uses. */

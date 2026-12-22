@@ -263,6 +263,8 @@ export interface IpcInvoke {
   'data:usage': () => DataUsage;
   /** Deletes every chat, project and workspace file, then restarts the app. Settings, keys, memory and linked folders stay. */
   'data:clear': () => void;
+  /** Deletes everything the app keeps, then restarts it as a first launch. */
+  'data:reset': () => void;
   /** Asks where to save, then writes every chat, document and workspace file to one zip. Resolves when finished; null if the person chose no place. */
   'data:export': () => DataProgress | null;
   /** The export or import now running, or the last one that ended. */

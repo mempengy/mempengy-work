@@ -82,6 +82,15 @@ Download the latest `.dmg` from [Releases](https://github.com/mempengy/mempengy-
 
 Mempengy Work supports macOS. The build config has Windows and Linux targets, but they are not tested or released.
 
+### Start over or uninstall
+
+To start as a new install, choose **Reset app** in the data settings. It deletes your chats, settings, API keys, memory, skills, plugins and the files in the app's workspaces. Folders you linked are not touched.
+
+Moving the app to the Trash does not delete its data. To remove that too, quit the app and delete these folders:
+
+- `~/Library/Application Support/com.mempengy.work`
+- `~/Library/Caches/com.mempengy.work`
+
 ## Privacy and safety
 
 - API keys are encrypted with Electron's `safeStorage` and are not sent to the app's window.

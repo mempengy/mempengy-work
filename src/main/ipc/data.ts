@@ -58,6 +58,10 @@ export const dataHandlers = ({ transfer }: Deps) => {
     'data:clear': () => {
       transfer.scheduleClear();
       restart();
+    },
+    'data:reset': () => {
+      transfer.scheduleReset();
+      restart();
     }
   } satisfies Partial<Handlers>;
 };

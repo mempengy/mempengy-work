@@ -3,6 +3,9 @@ import { join } from 'node:path';
 import type { AppPaths } from './paths';
 
 const MARKER = 'clear-data.pending';
+const RESET_MARKER = 'reset-app.pending';
+/** The single-instance lock's files, in `userData`. Deleting them would let a second copy start. */
+const LOCK_PREFIX = 'Singleton';
 
 function sizeOf(path: string): number {
   try {
@@ -42,6 +45,49 @@ export function applyPendingClear(paths: AppPaths): boolean {
     }
   }
 
+  rmSync(marker, { force: true });
+
+  return true;
+}
+
+/** Like `scheduleClear`, for everything the app keeps. The note sits at the root, outside every folder the reset deletes. */
+export function scheduleReset(paths: AppPaths) {
+  writeFileSync(join(paths.root, RESET_MARKER), String(Date.now()));
+}
+
+/**
+ * Call after the single-instance lock is taken and before the window opens, which is when Chromium starts using `browser`.
+ * What cannot be deleted is logged and left: trying again at a later start would delete what the user has set up since.
+ */
+export function applyPendingReset(paths: AppPaths): boolean {
+  const marker = join(paths.root, RESET_MARKER);
+  if (!existsSync(marker)) {
+    return false;
+  }
+
+  const remove = (path: string) => {
+    try {
+      rmSync(path, { recursive: true, force: true });
+    } catch (e) {
+      console.error(`[reset] Could not delete ${path}:`, e);
+    }
+  };
+
+  const listNames = (dir: string) => (existsSync(dir) ? readdirSync(dir) : []);
+  for (const name of listNames(paths.private)) {
+    if (join(paths.private, name) !== paths.browser) {
+      remove(join(paths.private, name));
+    }
+  }
+
+  for (const name of listNames(paths.browser)) {
+    if (!name.startsWith(LOCK_PREFIX)) {
+      remove(join(paths.browser, name));
+    }
+  }
+
+  remove(paths.shared);
+  remove(paths.cache);
   rmSync(marker, { force: true });
 
   return true;

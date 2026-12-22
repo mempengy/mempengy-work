@@ -5,6 +5,7 @@ import { mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { APP_ID, appPaths } from './paths';
+import { applyPendingReset } from './stored-data';
 import { createWindow, mainWindow } from './window';
 import { theme } from '../themes/active';
 import { icon } from '../themes/active-icon';
@@ -13,12 +14,21 @@ import { icon } from '../themes/active-icon';
 const override = process.env['PENGY_USER_DATA'] || dev.isolatedRoot();
 const root = override || join(app.getPath('appData'), APP_ID);
 const paths = appPaths(root, override || process.platform !== 'darwin' ? join(root, 'cache') : join(homedir(), 'Library', 'Caches', APP_ID));
-for (const dir of [paths.history, paths.config, paths.user, paths.browser, paths.workspaces]) {
-  mkdirSync(dir, { recursive: true });
-}
-
 app.setName(theme.brand.appName);
+mkdirSync(paths.browser, { recursive: true });
 app.setPath('userData', paths.browser);
+
+// One running copy per data folder: a second one would keep open, and write back, what the first deletes. The lock lives in `userData`.
+const isFirstInstance = app.requestSingleInstanceLock();
+if (isFirstInstance) {
+  applyPendingReset(paths);
+  for (const dir of [paths.history, paths.config, paths.user, paths.workspaces]) {
+    mkdirSync(dir, { recursive: true });
+  }
+} else {
+  console.log('[startup] Another copy is already running.');
+  app.exit(0);
+}
 
 registerFrameScheme();
 
@@ -58,7 +68,29 @@ const windowShown = (win: BrowserWindow | undefined) =>
 /** Milliseconds since the process started, for the startup line in the log. */
 const sinceStart = () => Math.round(Date.now() - (process.getCreationTime() ?? Date.now()));
 
+app.on('second-instance', () => {
+  const win = mainWindow();
+  if (!win) {
+    if (app.isReady()) {
+      createWindow();
+    }
+
+    return;
+  }
+
+  if (win.isMinimized()) {
+    win.restore();
+  }
+
+  win.show();
+  win.focus();
+});
+
 app.whenReady().then(async () => {
+  if (!isFirstInstance) {
+    return;
+  }
+
   if (process.platform === 'darwin') {
     app.dock?.setIcon(icon);
   }

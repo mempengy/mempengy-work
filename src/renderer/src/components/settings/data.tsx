@@ -11,6 +11,7 @@ import { Alert } from '../ui/alert';
 import { personaName } from '../../state';
 import { copy } from '../../../../themes/active';
 import { ClearDialog, ROW, ClearSection } from './data-clear';
+import { ResetRow } from './data-reset';
 import { bytes } from './bytes';
 
 function Stat({ label, value, note }: { label: string; value: string; note?: string }) {
@@ -284,6 +285,7 @@ export function Data() {
         </div>
       </section>
       <ClearSection isBusy={busy} onOpen={() => setOpen(true)} />
+      <ResetRow isBusy={busy} />
       <ClearDialog open={open} onOpenChange={setOpen} usage={usage} onExport={() => void actions.startExport()} />
       <ImportDialog preview={actions.preview} onClose={actions.closePreview} onConfirm={() => void actions.runImport()} />
     </div>
