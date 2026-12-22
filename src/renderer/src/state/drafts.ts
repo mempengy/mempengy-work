@@ -1,10 +1,7 @@
 /** The new chat being written: its text, project and modes, before it exists. */
 import { signal } from '@preact/signals'
-import { api } from '../api'
 import { store } from '@/lib/store'
-import { activeId, activeProjectId, activeThread, projectById } from './library'
-import { guarded } from './notice'
-import { settings } from './settings'
+import { activeId, activeThread, projectById, setOpenProject } from './library'
 
 export const draftText = signal<string>(store.get('pengy.draftText') ?? '')
 export const draftProjectId = signal<string | null>(store.get('pengy.draftProjectId'))
@@ -31,9 +28,7 @@ export async function setDraftProject(projectId: string | null) {
   draftProjectId.value = projectId
   store.set('pengy.draftProjectId', projectId)
   if (activeId.value === null) {
-    activeProjectId.value = projectId
-    const r = await guarded(api.projects.activate(projectId))
-    if (r) settings.value = r
+    await setOpenProject(projectId)
   }
 }
 

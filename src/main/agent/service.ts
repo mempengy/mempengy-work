@@ -41,7 +41,7 @@ export interface AgentDeps {
   /** Resolves a model's context window in tokens (provider metadata + user overrides). */
   contextLimit?: (model: string) => number
   /** The user's own additions: standing instructions, memory, and where the enabled skills are. */
-  personal?: { instructions: () => string; profile?: () => Profile; memory?: () => string; skillSources: () => string[]; userSkillsDir: string; pluginsDir?: string }
+  personal?: { instructions: () => string; profile?: () => Profile; memory?: () => string; skillSources: (workspace: string) => string[]; userSkillsDir: string; pluginsDir?: string }
   /** Sandbox access for checking edited files in code chats. */
   diagnostics?: AgentBlueprint['diagnostics']
   /** Whether a chat is in plan mode. */
@@ -233,7 +233,7 @@ export class AgentService {
       return content ? [`## From ${dir}\n${content}`] : []
     })
     const instructions = [profile, instructionBlock(this.d.personal?.instructions() ?? '', [o.instructions, [readProject(o.workspace)?.content, ...folderDocs].filter(Boolean).join('\n\n').slice(0, MAX_INSTRUCTIONS)].filter(Boolean).join('\n\n')), folderNote(o.workspace, added, o.missingFolders ?? [], !!o.readOnlyFolders), map, memory, o.promptExtra].filter(Boolean).join('\n\n')
-    const skillSources = this.d.personal?.skillSources() ?? []
+    const skillSources = this.d.personal?.skillSources(o.workspace) ?? []
     // Helper models: each is used only while it can be built. Summaries also need a window at least as big as the chat's, since they read all of it.
     const chosen = this.d.helperModels()
     const helpers: NonNullable<AgentBlueprint['helpers']> = {}

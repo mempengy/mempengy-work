@@ -31,9 +31,9 @@ l = store.create('tricky', 'Handles "quotes": colons, and #hashes', 'body')
 ok(l.find((s) => s.dir === 'tricky')?.description === 'Handles "quotes": colons, and #hashes', 'awkward description survives YAML')
 l = store.create('team-style', 'Use for this folder only', 'Project rules', 'project')
 ok(l.find((s) => s.source === 'project')?.dir === 'team-style' && existsSync(join(ws, '.pengy/skills/team-style/SKILL.md')), 'create a project skill inside the folder')
-ok(store.sources().join() === '/skills/user/tricky/,/skills/user/weekly-report/,/.pengy/skills/team-style/', 'sources: user first, project last')
+ok(store.sources(ws).join() === '/skills/user/tricky/,/skills/user/weekly-report/,/.pengy/skills/team-style/', 'sources: user first, project last')
 l = store.toggle('user:tricky', false)
-ok(l.find((s) => s.dir === 'tricky')?.enabled === false && !store.sources().some((p) => p.includes('tricky')), 'disabled skill is left out')
+ok(l.find((s) => s.dir === 'tricky')?.enabled === false && !store.sources(ws).some((p) => p.includes('tricky')), 'disabled skill is left out')
 store.toggle('user:tricky', true)
 ok(store.read('user:weekly-report').includes('Always list wins first'), 'read SKILL.md')
 ok(fails(() => store.read('user:../../etc')), 'path tricks refused')
@@ -52,7 +52,7 @@ writeFileSync(join(withLink, 'SKILL.md'), '---\nname: linky\ndescription: d\n---
 symlinkSync('/etc/hosts', join(withLink, 'leak'))
 ok(fails(() => store.importFolder(withLink)), 'folder with a symlink refused')
 mkdirSync(join(user, 'broken')); writeFileSync(join(user, 'broken/SKILL.md'), 'no frontmatter')
-ok(store.list().find((s) => s.dir === 'broken')?.error !== undefined && !store.sources().some((p) => p.includes('broken')), 'broken skill is listed with an error and not used')
+ok(store.list().find((s) => s.dir === 'broken')?.error !== undefined && !store.sources(ws).some((p) => p.includes('broken')), 'broken skill is listed with an error and not used')
 l = store.remove('user:my-cool-skill')
 ok(!l.some((s) => s.dir === 'my-cool-skill') && !existsSync(join(user, 'my-cool-skill')), 'remove')
 
@@ -85,7 +85,7 @@ class Spy extends BaseChatModel {
     yield new ChatGenerationChunk({ text: String(r.content), message: new AIMessageChunk({ content: r.content as string, tool_call_chunks: (r.tool_calls ?? []).map((c, i) => ({ name: c.name, args: JSON.stringify(c.args), id: c.id, index: i, type: 'tool_call_chunk' as const })) }) })
   }
 }
-const svc = new AgentService({ resolveModel: () => new Spy({}) as any, spillDir: join(root, 'spill'), personal: { instructions: () => 'Answer briefly.', skillSources: () => store.sources(), userSkillsDir: user } })
+const svc = new AgentService({ resolveModel: () => new Spy({}) as any, spillDir: join(root, 'spill'), personal: { instructions: () => 'Answer briefly.', skillSources: (w) => store.sources(w), userSkillsDir: user } })
 const ev: AgentEvent[] = []
 await svc.send({ threadId: 'T', workspace: ws, model: 'x', permission: 'auto' }, 'write my report', (e) => ev.push(e))
 const sys = seen[0] ?? ''

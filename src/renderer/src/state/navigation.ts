@@ -1,13 +1,10 @@
 /** Moving between chats, new-chat drafts, modes and pages, with back and forward. */
 import { signal } from '@preact/signals'
 import type { ThreadMode } from '../../../shared/events'
-import { api } from '../api'
 import { store } from '@/lib/store'
 import { recordNav, stepNav, type NavEntry } from '../history'
 import { composerFocusTick, draftFolderPath, draftProjectId, setDraftProject } from './drafts'
-import { activeId, activeProjectId, activeThread, activeWorkspaceId, appMode, projectById, rawThreads, setActiveThread, setActiveWorkspace, setAppModeSilently, threads } from './library'
-import { guarded } from './notice'
-import { settings } from './settings'
+import { activeId, activeThread, activeWorkspaceId, appMode, projectById, rawThreads, setActiveThread, setActiveWorkspace, setAppModeSilently, setOpenProject, threads } from './library'
 
 export const appPage = signal<'chat' | 'plugins'>('chat')
 export const pluginSection = signal<'discover' | 'installed' | 'connectors' | 'skills'>('discover')
@@ -19,11 +16,9 @@ export async function selectThread(id: string, record = true) {
   const t = threads.value.find((x) => x.id === id)
   if (record) recordNav({ kind: 'thread', threadId: id, mode: t?.mode ?? appMode.value })
   const pid = t?.projectId ?? null
-  activeProjectId.value = pid
   const wid = pid ? projectById(pid)?.workspaceId ?? t?.workspaceId ?? null : t?.workspaceId ?? null
   if (wid && wid !== activeWorkspaceId.value) setActiveWorkspace(wid)
-  const r = await guarded(api.projects.activate(pid))
-  if (r) settings.value = r
+  await setOpenProject(pid)
 }
 
 export function openPlugins(record = true) {

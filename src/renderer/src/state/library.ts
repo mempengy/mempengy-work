@@ -4,6 +4,7 @@ import type { PermissionMode, ThreadMode } from '../../../shared/events'
 import type { ThreadRow, WorkspaceTree } from '../../../shared/ipc'
 import { api } from '../api'
 import { store } from '@/lib/store'
+import { guarded } from './notice'
 import { settings } from './settings'
 
 export const threads = signal<ThreadRow[]>([])
@@ -73,4 +74,11 @@ export const baseName = (p: string | null) => (p ? p.split(/[\\/]/).filter(Boole
 export const shortPath = (path: string) => {
   const folder = workspaceTree.value.projects.flatMap((p) => p.extraFolders).find((f) => path === f || path.startsWith(f + '/'))
   return folder ? baseName(folder) + path.slice(folder.length) : path
+}
+
+/** Makes a project the open one (null: none): new chats start in it, and Settings and the skills list show its folder. A run always works in its own chat's folder. */
+export async function setOpenProject(projectId: string | null) {
+  activeProjectId.value = projectId
+  const r = await guarded(api.projects.activate(projectId))
+  if (r) settings.value = r
 }

@@ -111,9 +111,9 @@ export async function boot(paths: AppPaths): Promise<void> {
   pluginManager = plugins
   const skills = new SkillStore(join(paths.user, 'skills'), () => settings.workspace, () => settings.disabledSkills, (ids) => settings.setDisabledSkills(ids), () => ({ items: plugins.skillItems(), enabled: (f) => plugins.isEnabled(f) }))
   const skillMirror = new SkillMirror(paths.skillsMirror, { user: skills.userDir, plugins: plugins.installedRoot })
-  /** The enabled skills, with the shell's copy brought up to date first. A failed copy must not stop a run. */
-  const skillSources = () => {
-    const sources = skills.sources()
+  /** The enabled skills for work in a folder, with the shell's copy brought up to date first. A failed copy must not stop a run. */
+  const skillSources = (workspace: string | null) => {
+    const sources = skills.sources(workspace)
     try {
       skillMirror.sync(sources)
     } catch (e) {
@@ -121,7 +121,7 @@ export async function boot(paths: AppPaths): Promise<void> {
     }
     return sources
   }
-  for (const store of [skills, plugins]) store.changed.on(() => void skillSources())
+  for (const store of [skills, plugins]) store.changed.on(() => void skillSources(null))
   const memory = new MemoryStore(join(paths.user, 'memory.json'))
   const jobMgr = new JobManager((e) => {
     const win = mainWindow()
@@ -255,7 +255,7 @@ export async function boot(paths: AppPaths): Promise<void> {
   // Chores nothing waits for run once the window has had time to paint, so they never delay it.
   setTimeout(() => {
     usageStore.prune()
-    skillSources() // brings the shell's copy of the skills up to date before the first run needs it
+    skillSources(null) // brings the shell's copy of the skills up to date before the first run needs it
     // Re-ask the connected providers what they offer, at most once an hour; an unreachable one keeps its stored list.
     const stamp = join(paths.config, 'models-refreshed-at')
     const last = existsSync(stamp) ? statSync(stamp).mtimeMs : 0

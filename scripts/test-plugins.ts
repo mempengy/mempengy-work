@@ -117,9 +117,9 @@ const conns = pm.connectors()
 ok(Object.keys(conns).sort().join() === 'toolbox,toolbox-remote' && conns['toolbox'].plugin === 'toolbox', 'connectors named after the plugin')
 let disabled: string[] = []
 const store = new SkillStore(join(root, 'user'), () => null, () => disabled, (d) => (disabled = d), () => ({ items: pm.skillItems(), enabled: (f) => pm.isEnabled(f) }))
-ok(store.list().filter((s) => s.source === 'plugin').length === 2 && store.sources().some((p) => p === '/skills/plugins/acme__toolbox/skills/triage/'), 'skills appear with a route path')
+ok(store.list().filter((s) => s.source === 'plugin').length === 2 && store.sources(null).some((p) => p === '/skills/plugins/acme__toolbox/skills/triage/'), 'skills appear with a route path')
 store.toggle('plugin:acme__toolbox:triage', false)
-ok(!store.sources().some((p) => p.includes('triage')) && store.sources().some((p) => p.includes('report')), 'one plugin skill can be switched off')
+ok(!store.sources(null).some((p) => p.includes('triage')) && store.sources(null).some((p) => p.includes('report')), 'one plugin skill can be switched off')
 ok(store.read('plugin:acme__toolbox:report').includes('# Report'), 'plugin skill can be read')
 ok((() => { try { store.remove('plugin:acme__toolbox:report'); return false } catch { return true } })(), 'plugin skills cannot be deleted from Skills')
 
@@ -149,14 +149,14 @@ class Spy extends BaseChatModel {
   async *_streamResponseChunks(m: any[]): AsyncGenerator<ChatGenerationChunk> { const r = this.reply(m); yield new ChatGenerationChunk({ text: String(r.content), message: new AIMessageChunk({ content: r.content as string, tool_call_chunks: (r.tool_calls ?? []).map((c, i) => ({ name: c.name, args: JSON.stringify(c.args), id: c.id, index: i, type: 'tool_call_chunk' as const })) }) }) }
 }
 const ws = join(root, 'ws'); mkdirSync(ws)
-const svc = new AgentService({ resolveModel: () => new Spy({}) as any, spillDir: join(root, 'spill'), personal: { instructions: () => '', skillSources: () => store.sources(), userSkillsDir: join(root, 'user'), pluginsDir: pm.installedRoot } })
+const svc = new AgentService({ resolveModel: () => new Spy({}) as any, spillDir: join(root, 'spill'), personal: { instructions: () => '', skillSources: () => store.sources(null), userSkillsDir: join(root, 'user'), pluginsDir: pm.installedRoot } })
 await svc.send({ threadId: 'T', workspace: ws, model: 'x', permission: 'auto' }, 'go', () => {})
 ok(seen[0].includes('Write the weekly report') && !seen[0].includes('Sort incoming issues'), 'agent is told about enabled plugin skills only')
 ok(seen.some((x) => x.startsWith('TOOL:') && x.includes('# Report')), 'agent can read a plugin skill')
 
 // --- toggle / external plugin / escape attempts ---
 st = pm.toggle('toolbox@acme', false)
-ok(Object.keys(pm.connectors()).length === 0 && !store.sources().some((p) => p.includes('plugins')), 'turning a plugin off removes its connectors and skills')
+ok(Object.keys(pm.connectors()).length === 0 && !store.sources(null).some((p) => p.includes('plugins')), 'turning a plugin off removes its connectors and skills')
 pm.toggle('toolbox@acme', true)
 pv = await pm.inspect('ext@acme')
 ok(pv.skills[0]?.name === 'lint', 'plugin from another GitHub repo, in a subfolder')

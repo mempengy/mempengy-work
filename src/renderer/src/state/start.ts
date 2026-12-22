@@ -3,9 +3,8 @@ import { api } from '../api'
 import { store } from '@/lib/store'
 import { resetNav } from '../history'
 import { draftFolderPath, draftProjectId, setDraftProject } from './drafts'
-import { activeProjectId, appMode, rawThreads, refreshThreads, setActiveThread, setAppModeSilently, threads } from './library'
+import { appMode, rawThreads, refreshThreads, setActiveThread, setAppModeSilently, setOpenProject, threads } from './library'
 import { newThread, selectThread } from './navigation'
-import { guarded } from './notice'
 import { refreshWorkspaces } from './projects'
 import { refreshProviderUsage } from './providers'
 import { settings } from './settings'
@@ -27,9 +26,7 @@ export async function initState() {
     // The app closed on a new-chat draft: restore it, draft text and project already persisted.
     setActiveThread(null)
     if (draftFolderPath.value) {
-      activeProjectId.value = null
-      const r = await guarded(api.projects.activate(null))
-      if (r) settings.value = r
+      await setOpenProject(null)
     } else await setDraftProject(draftProjectId.value)
     resetNav({ kind: 'draft', mode: appMode.value, projectId: draftProjectId.value })
     return

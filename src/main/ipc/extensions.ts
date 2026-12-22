@@ -3,7 +3,7 @@ import type { Deps, Handlers } from './types'
 import { copy } from '../../themes/active'
 
 /** The `extensions` channels. */
-export const extensionsHandlers = ({ mcp, skills, plugins }: Deps) =>
+export const extensionsHandlers = ({ mcp, skills, plugins, rootIfAny }: Deps) =>
   ({
     'mcp:list': () => mcp.list(),
     'mcp:add': (_e, name, input) => mcp.save(name, input),
@@ -36,7 +36,7 @@ export const extensionsHandlers = ({ mcp, skills, plugins }: Deps) =>
       await mcp.reload()
       return r
     },
-    'skills:list': () => skills.list(),
+    'skills:list': (_e, threadId) => skills.list(rootIfAny(threadId)),
     'skills:toggle': (_e, id, on) => skills.toggle(id, on),
     'skills:read': (_e, id) => skills.read(id),
     'skills:import': async (e) => {

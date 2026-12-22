@@ -55,7 +55,8 @@ export interface IpcInvoke {
   'plugins:discard': (key: string) => void
   'plugins:toggle': (key: string, enabled: boolean) => PluginsState
   'plugins:uninstall': (key: string) => PluginsState
-  'skills:list': () => SkillInfo[]
+  /** The skills a chat can use, its folder's own included; without a chat, the open project's. */
+  'skills:list': (threadId?: string) => SkillInfo[]
   'skills:toggle': (id: string, enabled: boolean) => SkillInfo[]
   'skills:read': (id: string) => string
   'skills:import': () => SkillInfo[] | null

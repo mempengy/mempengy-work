@@ -6,11 +6,10 @@ import { store } from '@/lib/store'
 import { pruneNavThread, replaceNav } from '../history'
 import { copy } from '../../../themes/active'
 import { draftFolderPath, draftHuddle, draftPlan, draftProjectId, setDraftProject, setDraftText } from './drafts'
-import { activeId, activeProjectId, activeWorkspaceId, appMode, projectById, refreshThreads, setActiveThread, threads, workspaceTree } from './library'
+import { activeId, activeWorkspaceId, appMode, projectById, refreshThreads, setActiveThread, setOpenProject, threads, workspaceTree } from './library'
 import { newThread, selectThread } from './navigation'
 import { guarded, notice } from './notice'
 import { createProject, pickProjectFolder } from './projects'
-import { settings } from './settings'
 
 /** Turns plan mode on or off for a chat. The list refreshes so the toggle shows it. */
 export async function setPlanMode(id: string, on: boolean) {
@@ -68,15 +67,13 @@ export async function materializeDraftThread(): Promise<ThreadRow | null> {
   await refreshThreads()
   setActiveThread(t.id)
   replaceNav({ kind: 'thread', threadId: t.id, mode: appMode.value })
-  activeProjectId.value = projectId
   setDraftText('')
   // Not setDraftProject(null): that would re-activate a project, but the new chat already carries its own.
   draftProjectId.value = null
   store.set('pengy.draftProjectId', null)
   draftFolderPath.value = null
   store.set('pengy.draftFolderPath', null)
-  const r = await guarded(api.projects.activate(projectId))
-  if (r) settings.value = r
+  await setOpenProject(projectId)
   return { ...t, projectId }
 }
 
@@ -84,9 +81,7 @@ export async function moveThread(id: string, projectId: string | null) {
   await guarded(api.threads.move(id, projectId))
   await refreshThreads()
   if (activeId.value === id) {
-    activeProjectId.value = projectId
-    const r = await guarded(api.projects.activate(projectId))
-    if (r) settings.value = r
+    await setOpenProject(projectId)
   }
 }
 
@@ -104,9 +99,7 @@ export async function moveThreadWorkspace(id: string, workspaceId: string | null
   await guarded(api.threads.moveWorkspace(id, workspaceId))
   await refreshThreads()
   if (activeId.value === id) {
-    activeProjectId.value = null
-    const r = await guarded(api.projects.activate(null))
-    if (r) settings.value = r
+    await setOpenProject(null)
   }
 }
 

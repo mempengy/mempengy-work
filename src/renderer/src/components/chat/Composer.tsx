@@ -70,7 +70,7 @@ export function Composer({ id, thread, st, empty, huddleLive, draft, setDraft, i
   const [skills, setSkills] = useState<SkillInfo[]>([])
   const slashing = typed !== null
   useEffect(() => {
-    if (slashing) void api.skills.list().then(setSkills, () => setSkills([]))
+    if (slashing) void api.skills.list(id ?? undefined).then(setSkills, () => setSkills([]))
   }, [slashing, id])
   // Skills can be queued while a run is going.
   const available = [...COMMANDS.filter(usable), ...skillCommands(skills)]

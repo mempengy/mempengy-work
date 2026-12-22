@@ -139,14 +139,14 @@ export class SkillStore {
     })
   }
 
-  list(): SkillInfo[] {
-    const ws = this.getWorkspace()
+  /** The skills there are for work in `ws`: that folder's own, and yours. The open project's when not given. */
+  list(ws = this.getWorkspace()): SkillInfo[] {
     return [...(ws ? this.scan(join(ws, PROJECT_SKILLS_DIR), 'project') : []), ...this.scan(this.userDir, 'user'), ...this.scan(this.githubDir, 'github'), ...this.pluginSkills()]
   }
 
-  /** Paths for the agent, one per enabled skill. Project skills come last, so they win over a user skill of the same name. */
-  sources(): string[] {
-    const on = this.list().filter((s) => s.enabled)
+  /** Paths for an agent working in `workspace`, one per enabled skill. Project skills come last, so they win over a user skill of the same name. */
+  sources(workspace: string | null): string[] {
+    const on = this.list(workspace).filter((s) => s.enabled)
     const byId = new Map(this.plugins().items.map((k) => [`plugin:${k.folder}:${k.dir}`, k]))
     // Later sources win on a name clash: plugins first, then yours, then the folder's.
     return [...on.filter((s) => s.source === 'plugin').map((s) => `${PLUGIN_SKILLS_ROUTE}${byId.get(s.id)!.folder}/${byId.get(s.id)!.rel}/`), ...on.filter((s) => s.source === 'github').map((s) => `${USER_SKILLS_ROUTE}github/${s.dir}/`), ...on.filter((s) => s.source === 'user').map((s) => `${USER_SKILLS_ROUTE}${s.dir}/`), ...on.filter((s) => s.source === 'project').map((s) => `/${PROJECT_SKILLS_DIR}/${s.dir}/`)]

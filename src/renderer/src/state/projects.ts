@@ -3,10 +3,9 @@ import type { ThreadMode } from '../../../shared/events'
 import type { ProjectPatch, WorkspaceTree } from '../../../shared/ipc'
 import { api } from '../api'
 import { activeProject, draftProjectId, setDraftProject } from './drafts'
-import { activeId, activeProjectId, activeWorkspaceId, appMode, rawTree, refreshThreads, setActiveWorkspace, showTree, workspaceTree } from './library'
+import { activeId, activeProjectId, activeWorkspaceId, appMode, rawTree, refreshThreads, setActiveWorkspace, setOpenProject, showTree, workspaceTree } from './library'
 import { selectThread } from './navigation'
 import { guarded } from './notice'
-import { settings } from './settings'
 
 function syncWorkspaceSelection(full: WorkspaceTree) {
   showTree(full)
@@ -57,8 +56,7 @@ export async function updateProject(id: string, patch: ProjectPatch) {
   if (!tree) return false
   syncWorkspaceSelection(tree)
   if (activeProject()?.id === id) {
-    const r = await guarded(api.projects.activate(id))
-    if (r) settings.value = r
+    await setOpenProject(id)
   }
   return true
 }
@@ -69,9 +67,7 @@ export async function deleteProject(id: string) {
   syncWorkspaceSelection(tree)
   await refreshThreads()
   if (activeProjectId.value === id) {
-    activeProjectId.value = null
-    const r = await guarded(api.projects.activate(null))
-    if (r) settings.value = r
+    await setOpenProject(null)
   }
 }
 
