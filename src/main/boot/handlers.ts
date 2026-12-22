@@ -27,11 +27,12 @@ export interface HandlerParts {
 }
 
 function createThreadService({ models, stores, services, agent: { agent, features }, sessions, runs }: HandlerParts) {
-  const { threads } = models;
+  const { threads, transcripts } = models;
   const { workers, shown } = stores;
 
   return new ThreadService({
     threads,
+    transcripts,
     sessions,
     agent,
     jobs: services.jobs,
@@ -45,7 +46,7 @@ function createThreadService({ models, stores, services, agent: { agent, feature
     pruneShown: () =>
       shown.prune(
         (id) => !!threads.get(id),
-        (id) => !!threads.mentions(id)
+        (id) => transcripts.mentions(id)
       ),
     workerChats: (id) => workers.list(id).map((worker) => worker.threadId),
     onDelete: async (id) => {
@@ -62,7 +63,7 @@ function createThreadService({ models, stores, services, agent: { agent, feature
 /** Registers the window's handlers. */
 export function registerHandlers(parts: HandlerParts) {
   const { paths, models, stores, extensions, services, sessions } = parts;
-  const { settings, providers, providerAuth, threads } = models;
+  const { settings, providers, providerAuth, db, threads, transcripts } = models;
   const { artifacts, comments, memory, projects, workers, attachments } = stores;
   const { agent, features } = parts.agent;
   const { runs, tracker, snapshots } = parts.runs;
@@ -78,7 +79,9 @@ export function registerHandlers(parts: HandlerParts) {
   const connections = new ProviderConnections(settings, providers, providerAuth);
   const files = new WorkspaceFiles({ projects, snapshots, openFolder: () => settings.workspace });
   const transfer = new DataTransfer({
+    db,
     threads,
+    transcripts,
     artifacts,
     memory,
     paths,
@@ -95,6 +98,7 @@ export function registerHandlers(parts: HandlerParts) {
       providerAuth,
       usage: models.usageStore,
       threads,
+      transcripts,
       artifacts,
       officeLive: services.officeLive,
       comments,

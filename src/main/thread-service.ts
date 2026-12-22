@@ -4,6 +4,7 @@ import type { AgentService } from './agent/service';
 import type { ArtifactStore } from './artifacts';
 import type { CommentStore } from './comments';
 import type { ThreadStore } from './db';
+import type { TranscriptStore } from './transcript-store';
 import type { ChangeTracker } from './change-tracker';
 import type { ChatHatStore } from './huddle/hat-store';
 import type { HuddleStore } from './huddle/store';
@@ -17,21 +18,11 @@ import { turnsByFolder } from './snapshots';
 import { copy as catalog } from '../themes/active';
 
 export interface ThreadDeps {
-  threads: Pick<
-    ThreadStore,
-    | 'get'
-    | 'focusAfter'
-    | 'transcriptHas'
-    | 'renameInTranscript'
-    | 'userRow'
-    | 'truncateFromItem'
-    | 'clone'
-    | 'delete'
-    | 'markSideChat'
-    | 'sideChats'
-    | 'turnsFrom'
-  > &
-    Partial<Pick<ThreadStore, 'trailingCompactionCut'>>;
+  threads: Pick<ThreadStore, 'get' | 'clone' | 'delete' | 'markSideChat' | 'sideChats'>;
+  transcripts: Pick<
+    TranscriptStore,
+    'focusAfter' | 'transcriptHas' | 'renameInTranscript' | 'userRow' | 'truncateFromItem' | 'turnsFrom' | 'copy' | 'trailingCompactionCut'
+  >;
   sessions: Pick<SessionStore, 'rewound' | 'drop'>;
   agent: Pick<AgentService, 'stop' | 'forget' | 'rewindTo' | 'forkThread'> & Partial<Pick<AgentService, 'checkpointBeforeCompact'>>;
   jobs: Pick<JobManager, 'killThread'>;
@@ -108,7 +99,7 @@ export class ThreadService {
 
   /** The files a rewind to this message would put back: only those the chat changed from there on. */
   async rewindPreview(id: string, userIndex: number): Promise<RewindPreview> {
-    const turns = this.d.threads.turnsFrom(id, userIndex);
+    const turns = this.d.transcripts.turnsFrom(id, userIndex);
     if (!turns[0]?.start && !Object.keys(turns[0]?.folders ?? {}).length) {
       return { recorded: false, files: [] };
     }
@@ -133,7 +124,7 @@ export class ThreadService {
   /** Puts back, folder by folder, what the chat changed from this message on. A folder that no longer exists is left out. */
   private async restoreFiles(id: string, userIndex: number) {
     const main = this.d.projects.rootOf(id);
-    for (const [folder, list] of turnsByFolder(main, this.d.threads.turnsFrom(id, userIndex))) {
+    for (const [folder, list] of turnsByFolder(main, this.d.transcripts.turnsFrom(id, userIndex))) {
       if (folder === main || existsSync(folder)) {
         await this.d.snapshots.revert(folder, list);
       }
@@ -142,7 +133,7 @@ export class ThreadService {
 
   /** Goes back to just before the given user message, which is returned for editing. With `restoreFiles`, the files the chat changed since are put back too. */
   async rewind(id: string, userIndex: number, restoreFiles = false): Promise<{ text: string; attachments?: Attachment[] }> {
-    const { agent, threads, sessions } = this.d;
+    const { agent, transcripts, sessions } = this.d;
     agent.stop(id);
     const cut = this.cutAt(id, userIndex, { missing: catalog.system.chats.messageNotFound, noCheckpoint: catalog.system.chats.noRewindPoint });
     const row = cut.row!;
@@ -152,10 +143,10 @@ export class ThreadService {
     }
 
     await agent.rewindTo(id, cut.upToCheckpointId ?? null);
-    threads.truncateFromItem(id, row.id);
+    transcripts.truncateFromItem(id, row.id);
     sessions.rewound(id);
     // Who the user was talking to is put back as it was after the message before this one.
-    this.d.huddles?.setFocus(id, threads.focusAfter(id, userIndex - 1));
+    this.d.huddles?.setFocus(id, transcripts.focusAfter(id, userIndex - 1));
 
     return { text: row.text, attachments: row.attachments };
   }
@@ -164,15 +155,16 @@ export class ThreadService {
   async fork(id: string, userIndex?: number): Promise<ThreadRow> {
     const cut: Cut =
       userIndex === undefined
-        ? (this.d.threads.trailingCompactionCut?.(id) ?? {})
+        ? (this.d.transcripts.trailingCompactionCut(id) ?? {})
         : this.cutAt(id, userIndex, { missing: catalog.system.chats.messageNotFound, noCheckpoint: catalog.system.chats.noForkPoint });
     const upToCheckpointId =
       cut.beforeItemId !== undefined && cut.upToCheckpointId === undefined && this.d.agent.checkpointBeforeCompact
         ? await this.d.agent.checkpointBeforeCompact(id)
         : cut.upToCheckpointId;
-    const forked = this.d.threads.clone(id, { beforeItemId: cut.beforeItemId });
+    const forked = this.d.threads.clone(id);
     const memberChats: string[] = [];
     try {
+      this.d.transcripts.copy(id, forked.id, cut.beforeItemId);
       await this.d.agent.forkThread(id, forked.id, upToCheckpointId);
       const docMap = this.d.artifacts.copyThread(id, forked.id);
       const commentMap = this.d.comments.copyThread(id, forked.id, docMap);
@@ -202,21 +194,22 @@ export class ThreadService {
     maps: { docMap: Map<number, number>; commentMap: Map<number, number>; hatMap: Map<string, string> },
     created: string[]
   ) {
-    const { huddles, threads, agent } = this.d;
+    const { huddles, threads, transcripts, agent } = this.d;
     if (!huddles) {
       return;
     }
 
     const renames = new Map<string, string>();
     for (const huddle of huddles.ofThread(from)) {
-      if (!threads.transcriptHas(to, huddle.id)) {
+      if (!transcripts.transcriptHas(to, huddle.id)) {
         continue;
       }
 
       const memberMap = new Map<string, string>();
       for (const member of huddles.everyMember(huddle.id)) {
-        const copy = threads.clone(member.threadId, { title: member.name, copyTranscript: true, parentId: to });
+        const copy = threads.clone(member.threadId, { title: member.name, parentId: to });
         created.push(copy.id);
+        transcripts.copy(member.threadId, copy.id);
         await agent.forkThread(member.threadId, copy.id);
         memberMap.set(member.threadId, copy.id);
       }
@@ -229,7 +222,7 @@ export class ThreadService {
     }
 
     if (renames.size) {
-      threads.renameInTranscript(to, renames);
+      transcripts.renameInTranscript(to, renames);
     }
   }
 
@@ -251,10 +244,8 @@ export class ThreadService {
     }
 
     const forked = this.d.threads.clone(id, {
-      beforeItemId: cut.beforeItemId,
       title: catalog.system.chats.sideTitle(clean.label.slice(0, 42)),
-      titleSource: 'provisional',
-      copyTranscript: false
+      titleSource: 'provisional'
     });
     try {
       await this.d.agent.forkThread(id, forked.id, cut.upToCheckpointId);
@@ -270,7 +261,7 @@ export class ThreadService {
 
   /** The 0-based user message, as a place to cut the transcript and the saved agent state. The first message has no checkpoint: cutting there empties the chat. */
   private cutAt(id: string, userIndex: number, say: Wording): Cut {
-    const row = this.d.threads.userRow(id, userIndex);
+    const row = this.d.transcripts.userRow(id, userIndex);
     if (!row) {
       throw new Error(say.missing);
     }

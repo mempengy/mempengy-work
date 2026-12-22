@@ -1,4 +1,4 @@
-import type { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { drizzle } from 'drizzle-orm/node-sqlite';
 import { migrate } from 'drizzle-orm/node-sqlite/migrator';
@@ -37,12 +37,22 @@ function adoptLegacy(db: DatabaseSync) {
   db.exec('DROP TABLE IF EXISTS schema_versions');
 }
 
-/** Opens `path` and brings its tables up to date with the SQL in `drizzle/`. Run by every start; applied steps are skipped. */
+/** Brings the tables up to date with the SQL in `drizzle/`. Run by every start; applied steps are skipped. */
 export function migrateDatabase(db: DatabaseSync) {
   adoptLegacy(db);
   const database = drizzle({ client: db });
   migrate(database, { migrationsFolder: MIGRATIONS_FOLDER });
   database.transaction((tx) => backfillThreadIdentity(tx));
+}
+
+/** Opens the app's database, up to date. Whoever opens it passes it to the stores, and closes it. */
+export function openAppDb(path: string): DatabaseSync {
+  const db = new DatabaseSync(path);
+  db.exec('PRAGMA journal_mode = WAL');
+  migrateDatabase(db);
+  db.exec('PRAGMA foreign_keys = ON');
+
+  return db;
 }
 
 const instances = new WeakMap<DatabaseSync, ReturnType<typeof create>>();

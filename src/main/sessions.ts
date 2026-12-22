@@ -5,6 +5,7 @@ import { foldItem, type ChatDelta, type ChatSnapshot, type LiveChat, type Sessio
 import { fromItems, type TState } from '../shared/transcript';
 import { randomUUID } from 'node:crypto';
 import type { ThreadStore } from './db';
+import type { TranscriptStore } from './transcript-store';
 import { HUDDLE_NOT_SAVED } from '../shared/huddle/events';
 
 /** Somewhere to send deltas: a window. Kept abstract so sessions can be tested without Electron. */
@@ -59,7 +60,8 @@ export class SessionStore {
   private highest = 0;
 
   constructor(
-    private threads: ThreadStore,
+    private threads: Pick<ThreadStore, 'meta' | 'setQueue' | 'setUsage' | 'resourceThreadId'>,
+    private transcripts: Pick<TranscriptStore, 'orphanedRuns' | 'appendEvent' | 'appendUser' | 'load' | 'forget'>,
     private maxIdle = MAX_IDLE
   ) {}
 
@@ -73,9 +75,9 @@ export class SessionStore {
    * as stopped everywhere, and hold its queue (the user decides whether the waiting messages still make sense). Returns the chats fixed.
    */
   recover(): string[] {
-    const fixed = this.threads.orphanedRuns();
+    const fixed = this.transcripts.orphanedRuns();
     for (const id of fixed) {
-      this.threads.appendEvent(id, { type: 'run_end', threadId: id, reason: 'stopped' });
+      this.transcripts.appendEvent(id, { type: 'run_end', threadId: id, reason: 'stopped' });
       const { queue } = this.threads.meta(id);
       if (queue) {
         this.threads.setQueue(id, afterRun(queue, 'stopped'));
@@ -108,7 +110,7 @@ export class SessionStore {
   emit(threadId: string, event: AgentEvent) {
     const session = this.session(threadId); // before saving: a session made now must not also replay this event
     if (!NOT_SAVED.has(event.type)) {
-      this.threads.appendEvent(threadId, event);
+      this.transcripts.appendEvent(threadId, event);
     }
 
     if (event.type === 'usage') {
@@ -138,7 +140,7 @@ export class SessionStore {
     }: { attachments: Attachment[]; checkpointId: string | null; quiet?: boolean; replyTo?: string; focusHatId?: string }
   ) {
     const session = this.session(threadId);
-    const id = this.threads.appendUser(threadId, text, { attachments, checkpointId, quiet, replyTo, focusHatId });
+    const id = this.transcripts.appendUser(threadId, text, { attachments, checkpointId, quiet, replyTo, focusHatId });
     this.apply(threadId, session, {
       kind: 'user',
       text,
@@ -155,7 +157,7 @@ export class SessionStore {
     const session = this.session(threadId);
     this.threads.setUsage(threadId, null);
     this.threads.setQueue(threadId, emptyQueue());
-    session.state = fromItems(this.threads.load(threadId));
+    session.state = fromItems(this.transcripts.load(threadId));
     this.apply(threadId, session, { kind: 'reset', state: session.state });
   }
 
@@ -225,6 +227,7 @@ export class SessionStore {
 
   /** The chat is gone. */
   drop(threadId: string) {
+    this.transcripts.forget(threadId);
     this.sessions.delete(threadId);
   }
 
@@ -232,7 +235,7 @@ export class SessionStore {
     let session = this.sessions.get(threadId);
     if (!session) {
       const { queue, usage } = this.threads.meta(threadId);
-      session = new ChatSession({ ...fromItems(this.threads.load(threadId)), queue, usage }, this.highest);
+      session = new ChatSession({ ...fromItems(this.transcripts.load(threadId)), queue, usage }, this.highest);
       this.sessions.set(threadId, session);
       this.evict(threadId);
     }

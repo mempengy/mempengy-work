@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ThreadStore } from '../../../src/main/db';
+import { openStores } from '../../support/stores';
 import { HuddleStore } from '../../../src/main/huddle/store';
 import { HuddleService } from '../../../src/main/huddle/service';
 import { CommentStore } from '../../../src/main/comments';
@@ -9,12 +9,12 @@ import { PRESET_HATS } from '../../../src/shared/huddle/hats';
 
 /** A chat with a document, a critic and a legal member, and a service wired to the real comment store. */
 function setup() {
-  const threads = new ThreadStore(':memory:');
+  const { db, threads } = openStores();
   const parent = threads.create(null, 'm', { title: 'Chat' });
-  const artifacts = new ArtifactStore(threads.db);
+  const artifacts = new ArtifactStore(db);
   const doc = artifacts.create(parent.id, 'Brief', '# Pricing\n\nThe price is high.\n');
-  const comments = new CommentStore(threads.db);
-  const huddles = new HuddleStore(threads.db);
+  const comments = new CommentStore(db);
+  const huddles = new HuddleStore(db);
   const started: [string, string][] = [];
   const service = new HuddleService({
     huddles,

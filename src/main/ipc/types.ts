@@ -22,6 +22,7 @@ import type { DataTransfer } from '../transfer/service';
 import type { WorkspaceFiles } from '../workspace-files';
 import type { SkillStore } from '../skills';
 import type { UsageStore } from '../usage';
+import type { TranscriptStore } from '../transcript-store';
 import type { ThreadService } from '../thread-service';
 import type { WorkerStore } from '../workers/store';
 
@@ -34,6 +35,7 @@ export interface Deps {
   providers: ProviderRegistry;
   providerAuth: ProviderAuthManager;
   threads: ThreadStore;
+  transcripts: TranscriptStore;
   usage: UsageStore;
   artifacts: ArtifactStore;
   officeLive: OfficeLive;

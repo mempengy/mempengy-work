@@ -2,6 +2,7 @@
  * The huddle as the rest of the main process sees it. It gives the core what a `contrib/` feature would (tools, run hooks,
  * handlers), and a few things only it needs: authorship of documents, claims on them, and copies for forked chats.
  */
+import type { DatabaseSync } from 'node:sqlite';
 import { memberActor, memberIdOf, type Actor } from '../../shared/actor';
 import { copy } from '../../themes/active';
 import type { ArtifactStore } from '../artifacts';
@@ -47,13 +48,13 @@ function peopleOf(huddles: HuddleStore, settings: Settings): ArtifactStore['peop
   };
 }
 
-export function createHuddle({ threads, settings }: { threads: ThreadStore; settings: Settings }) {
-  const huddles = new HuddleStore(threads.db);
-  const hats = new HatStore(threads.db);
-  const teams = new TeamStore(threads.db);
-  const chatHats = new ChatHatStore(threads.db, hats);
+export function createHuddle({ db, threads, settings }: { db: DatabaseSync; threads: ThreadStore; settings: Settings }) {
+  const huddles = new HuddleStore(db);
+  const hats = new HatStore(db);
+  const teams = new TeamStore(db);
+  const chatHats = new ChatHatStore(db, hats);
   const hatOf = hatLookup(hats, chatHats);
-  const claims = new ClaimStore(threads.db, (actor) => huddles.member(memberIdOf(actor) ?? '')?.name ?? copy.system.notifications.member);
+  const claims = new ClaimStore(db, (actor) => huddles.member(memberIdOf(actor) ?? '')?.name ?? copy.system.notifications.member);
   // The last thing each chat said in its latest run: a facilitator's summary is what it writes when a huddle ends.
   const lastSaid = new Map<string, string>();
   // The service is made once the run coordinator exists (it starts runs); tools and hooks reach it through this.

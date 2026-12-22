@@ -8,10 +8,10 @@ import { copy } from '../../themes/active';
 const PERMISSIONS: string[] = PERMISSION_MODES.map((mode) => mode.id);
 
 /** The channels for creating a chat and changing how it is set up. */
-const setupHandlers = ({ settings, threads, projects }: Deps) =>
+const setupHandlers = ({ settings, threads, transcripts, projects }: Deps) =>
   ({
     'threads:list': () => threads.list(),
-    'threads:search': (_e, query) => threads.search(query),
+    'threads:search': (_e, query) => transcripts.search(query),
     // A chat in a project is always in the project's mode, whatever the caller says.
     'threads:create': (_e, ...[title, projectId, workspaceId, mode, deferCodeProject, permission]) => {
       const project = projectId ? projects.getProject(projectId) : undefined;
@@ -105,11 +105,11 @@ const projectHandlers = ({ settings, projects }: Deps) =>
   }) satisfies Partial<Handlers>;
 
 /** The channels for a chat's history and attachments. */
-const historyHandlers = ({ threads, attachments, threadService }: Deps) =>
+const historyHandlers = ({ threads, transcripts, attachments, threadService }: Deps) =>
   ({
     'threads:rename': (_e, id, title) => threads.rename(id, title),
     'threads:delete': (_e, id) => threadService.delete(id),
-    'threads:load': (_e, id) => threads.load(id),
+    'threads:load': (_e, id) => transcripts.load(id),
     'threads:export': async (e, id, options) => {
       const row = threads.get(id);
       if (!row) {
@@ -129,7 +129,7 @@ const historyHandlers = ({ threads, attachments, threadService }: Deps) =>
 
       writeFileSync(
         choice.filePath,
-        threadToMarkdown(row.title, threads.load(id), { reasoning: !!options?.reasoning, toolCalls: !!options?.toolCalls }),
+        threadToMarkdown(row.title, transcripts.load(id), { reasoning: !!options?.reasoning, toolCalls: !!options?.toolCalls }),
         'utf8'
       );
 

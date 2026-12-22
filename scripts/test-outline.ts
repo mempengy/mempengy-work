@@ -1,6 +1,6 @@
 import type { StructuredToolInterface } from '@langchain/core/tools';
 import assert from 'node:assert/strict';
-import { ThreadStore } from '../src/main/db';
+import { openStores } from '../tests/support/stores';
 import { ArtifactStore } from '../src/main/artifacts';
 import { artifactTools } from '../src/main/agent/tools/artifact-tools';
 import { CommentStore } from '../src/main/comments';
@@ -41,10 +41,10 @@ assert.ok(fillSection(code, 'Setup', 'hi').includes('## Setup\n\nhi'));
 assert.throws(() => fillSection(code, 'comment', 'x'), /There is no heading/);
 
 // through the tools
-const threads = new ThreadStore(':memory:');
+const { db, threads } = openStores();
 const outlineThreadId = threads.create('/w', 'm', { title: 'x' }).id;
-const store = new ArtifactStore(threads.db);
-const tools: Record<string, StructuredToolInterface> = Object.fromEntries(artifactTools(store, new CommentStore(threads.db)).map((tool) => [tool.name, tool]));
+const store = new ArtifactStore(db);
+const tools: Record<string, StructuredToolInterface> = Object.fromEntries(artifactTools(store, new CommentStore(db)).map((tool) => [tool.name, tool]));
 const run = (toolName: string, args: object) => tools[toolName].invoke(args, { configurable: { thread_id: outlineThreadId } }) as Promise<string>;
 const made = await run('artifact_create', { title: 'Brief', outline: [{ heading: 'One', intent: 'a' }, { heading: 'Two' }] });
 assert.match(made, /Created artifact #\d+ "Brief".*2 sections are pending/);

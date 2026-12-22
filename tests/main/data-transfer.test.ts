@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DataProgress } from '../../src/shared/ipc';
 import { ArtifactStore } from '../../src/main/artifacts';
-import { ThreadStore } from '../../src/main/db';
+import { openStores } from '../support/stores';
 import { MemoryStore } from '../../src/main/memory';
 import { appPaths } from '../../src/main/paths';
 import { DataTransfer } from '../../src/main/transfer/service';
@@ -13,11 +13,13 @@ import { DataTransfer } from '../../src/main/transfer/service';
 function library() {
   const top = mkdtempSync(join(tmpdir(), 'pengy-transfer-'));
   const paths = appPaths(join(top, 'data'), join(top, 'cache'));
-  const threads = new ThreadStore(join(top, 'pengy.db'));
-  const artifacts = new ArtifactStore(threads.db);
+  const { db, threads, transcripts } = openStores(join(top, 'pengy.db'));
+  const artifacts = new ArtifactStore(db);
   const seen: DataProgress[] = [];
   const transfer = new DataTransfer({
+    db,
     threads,
+    transcripts,
     artifacts,
     memory: new MemoryStore(join(top, 'memory.json')),
     paths,

@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ThreadStore } from '../src/main/db';
+import { openStores } from '../tests/support/stores';
 import { AgentService } from '../src/main/agent/service';
 import { applyEvent, emptyState, fromItems, findTask, type TState } from '../src/shared/transcript';
 import { groupBlocks } from '../src/renderer/src/groups';
@@ -89,13 +89,13 @@ const web = tool(async ({ query }: { query: string }) => `results for ${query}`,
 const ws = mkdtempSync(join(tmpdir(), 'trace-'));
 const svc = new AgentService({ resolveModel: () => new Spy({}), tools: () => [web] });
 const evs: AgentEvent[] = [];
-const db = new ThreadStore(':memory:');
-const tid = db.create(null, 'x').id;
-db.appendUser(tid, 'go');
+const { db, threads, transcripts } = openStores();
+const tid = threads.create(null, 'x').id;
+transcripts.appendUser(tid, 'go');
 let live: TState = applyEvent(emptyState(), { type: 'run_start', threadId: 'T' });
 await svc.send({ threadId: 'T', workspace: ws, model: 'x', permission: 'auto' }, 'go', (e) => {
   evs.push(e);
-  db.appendEvent(tid, e);
+  transcripts.appendEvent(tid, e);
   live = applyEvent(live, e);
 });
 
@@ -139,7 +139,7 @@ const check = (state: TState, where: string) => {
 };
 
 check(live, 'live');
-check(fromItems(db.load(tid)), 'after reload');
+check(fromItems(transcripts.load(tid)), 'after reload');
 
 // ---- reducer cases ----
 const task = (id: string, desc = 'd') => ({ type: 'tool_start', ns: [], call: { id, name: 'task', args: { description: desc } } }) as AgentEvent;

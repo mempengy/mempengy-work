@@ -12,12 +12,12 @@ import { WorkerStore } from '../workers/store';
 import type { Models } from './models';
 
 /** What is saved for the chats. */
-export function createStores(paths: AppPaths, { threads, settings }: Models) {
-  const artifacts = new ArtifactStore(threads.db);
-  const comments = new CommentStore(threads.db);
-  const projects = new ProjectStore(threads.db, paths.workspaces, [paths.root, paths.cache]);
-  const workers = new WorkerStore(threads.db, paths.workspaces);
-  const huddle = createHuddle({ threads, settings });
+export function createStores(paths: AppPaths, { db, threads, settings }: Models) {
+  const artifacts = new ArtifactStore(db);
+  const comments = new CommentStore(db);
+  const projects = new ProjectStore(db, paths.workspaces, [paths.root, paths.cache]);
+  const workers = new WorkerStore(db, paths.workspaces);
+  const huddle = createHuddle({ db, threads, settings });
   projects.worktreeOf = (id) => workers.pathOf(id);
   const attachments = new AttachmentStore(join(paths.history, 'attachments'));
   const shown = new ShownStore(join(paths.history, 'shown'));

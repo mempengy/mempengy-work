@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ThreadStore } from '../../src/main/db';
+import { openStores } from '../support/stores';
 import { RunCoordinator, type RunDeps } from '../../src/main/runs';
 import { SessionStore } from '../../src/main/sessions';
 import type { AgentEvent, Decision } from '../../src/shared/events';
@@ -15,8 +15,8 @@ function setup(
   },
   model = 'p:m'
 ) {
-  const threads = new ThreadStore(':memory:');
-  const sessions = new SessionStore(threads);
+  const { threads, transcripts } = openStores();
+  const sessions = new SessionStore(threads, transcripts);
   const id = threads.create(null, model).id;
   const calls: string[] = [];
   const permissions: unknown[] = [];
@@ -45,6 +45,7 @@ function setup(
   const deps: RunDeps = {
     settings,
     threads,
+    transcripts,
     sessions,
     agent: agent as unknown as RunDeps['agent'],
     attachments: { resolve: (attachments) => attachments, content: async (content) => content },
@@ -60,7 +61,7 @@ function setup(
     snapshots: { track: async () => null, diff: async () => ({ files: [], additions: 0, deletions: 0, truncated: false }) }
   };
 
-  return { runs: new RunCoordinator(deps), threads, sessions, id, calls, settings, snapshots, deps, permissions };
+  return { runs: new RunCoordinator(deps), threads, transcripts, sessions, id, calls, settings, snapshots, deps, permissions };
 }
 
 test('a message is recorded, the run streams into the chat, and the chat ends idle', async () => {
@@ -246,7 +247,7 @@ test('a file the agent is about to write is remembered as it was', async () => {
 });
 
 test('a turn that changed files is saved with its message and ends with a changes summary', async () => {
-  const { runs, sessions, threads, id, deps } = setup();
+  const { runs, sessions, id, deps, transcripts } = setup();
   let count = 0;
   deps.snapshots = {
     track: async () => (++count === 1 ? 'a'.repeat(40) : 'b'.repeat(40)),
@@ -258,7 +259,7 @@ test('a turn that changed files is saved with its message and ends with a change
   await tick();
   await tick();
   assert.deepEqual(
-    threads.turnsFrom(id, 0).map((turn) => [turn.start?.[0], turn.end?.[0]]),
+    transcripts.turnsFrom(id, 0).map((turn) => [turn.start?.[0], turn.end?.[0]]),
     [['a', 'b']]
   );
   const last = sessions.snapshot(id).state.blocks.at(-1);
@@ -266,7 +267,7 @@ test('a turn that changed files is saved with its message and ends with a change
 });
 
 test('a work turn that only added scratch files shows no summary, but still saves its snapshots', async () => {
-  const { runs, sessions, threads, id, deps } = setup();
+  const { runs, sessions, id, deps, transcripts } = setup();
   let count = 0;
   deps.snapshots = {
     track: async () => (++count === 1 ? 'a'.repeat(40) : 'b'.repeat(40)),
@@ -278,7 +279,7 @@ test('a work turn that only added scratch files shows no summary, but still save
   await tick();
   await tick();
   assert.deepEqual(
-    threads.turnsFrom(id, 0).map((turn) => [turn.start?.[0], turn.end?.[0]]),
+    transcripts.turnsFrom(id, 0).map((turn) => [turn.start?.[0], turn.end?.[0]]),
     [['a', 'b']]
   );
   assert.notEqual(sessions.snapshot(id).state.blocks.at(-1)?.kind, 'changes');
@@ -488,9 +489,9 @@ test('finished jobs count as told only when the message goes out', async () => {
   const { runs, deps, id, calls } = setup();
   let waiting = [{ id: 'j1', name: 'dev', status: 'exited', exitCode: 0 }];
   deps.jobs = { finished: () => waiting as never, markTold: (ids) => void (waiting = waiting.filter((j) => !ids.includes(j.id))) };
-  const setTurnTrees = deps.threads.setTurnTrees;
+  const setTurnTrees = deps.transcripts.setTurnTrees;
   deps.snapshots.track = async () => 'a'.repeat(40);
-  deps.threads.setTurnTrees = () => {
+  deps.transcripts.setTurnTrees = () => {
     throw new Error('disk full');
   };
 
@@ -498,7 +499,7 @@ test('finished jobs count as told only when the message goes out', async () => {
   await tick();
   await tick();
   assert.equal(waiting.length, 1);
-  deps.threads.setTurnTrees = setTurnTrees;
+  deps.transcripts.setTurnTrees = setTurnTrees;
   runs.start(id, 'two', []);
   await tick();
   await tick();

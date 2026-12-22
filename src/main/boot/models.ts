@@ -4,11 +4,13 @@ import { mainFeatures } from '../../../contrib/main';
 import { ProviderAuthManager, ProviderRegistry, createBuiltinProviders } from '../agent/providers';
 import { createRejectedRequestFetch } from '../agent/providers/rejected-requests';
 import { ThreadStore } from '../db';
+import { openAppDb } from '../migrations';
 import type { AppPaths } from '../paths';
 import { broadcast } from '../push';
 import { SandboxManager } from '../sandbox';
 import { Settings } from '../settings';
 import { toolSetup } from '../tool-setup';
+import { TranscriptStore } from '../transcript-store';
 import { UsageStore } from '../usage';
 
 /** The sandbox, the settings, the model providers and the database: what everything else is built on. */
@@ -37,11 +39,13 @@ export function createModels(paths: AppPaths) {
   const providerAuth = new ProviderAuthManager(settings, providers, { openExternal: (url) => void shell.openExternal(url) });
   providers.onUsage((limits) => broadcast('providers:usage', limits));
   providerAuth.onStateChange((state) => broadcast('providers:authState', state));
-  const threads = new ThreadStore(paths.db);
-  const usageStore = new UsageStore(threads.db);
+  const db = openAppDb(paths.db);
+  const threads = new ThreadStore(db);
+  const transcripts = new TranscriptStore(db, threads);
+  const usageStore = new UsageStore(db);
   usage = usageStore;
 
-  return { cipher, sandbox, settings, providers, providerAuth, threads, usageStore };
+  return { cipher, sandbox, settings, providers, providerAuth, db, threads, transcripts, usageStore };
 }
 
 export type Models = ReturnType<typeof createModels>;

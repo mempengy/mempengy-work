@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../../../src/main/migrations';
+import { openStores } from '../../support/stores';
 import { HuddleStore } from '../../../src/main/huddle/store';
 import { BUDGET_STEP_TOKENS, DEFAULT_BUDGET_TOKENS, PRESET_HATS } from '../../../src/shared/huddle/hats';
 
@@ -115,18 +116,17 @@ test('a thread counts its first message and its replies', () => {
 });
 
 test('a member resolves to its parent chat for documents, and stays out of the chat list and search', async () => {
-  const { ThreadStore } = await import('../../../src/main/db');
-  const threads = new ThreadStore(':memory:');
+  const { db, threads, transcripts } = openStores();
   const parent = threads.create(null, 'm', { title: 'Parent chat' });
   const member = threads.create(null, 'm', { title: 'Critic', projectId: null, parentId: parent.id });
-  const store = new HuddleStore(threads.db);
+  const store = new HuddleStore(db);
   const huddle = store.create(parent.id, 'Review');
   store.addMember(huddle.id, member.id, CRITIC);
-  threads.appendEvent(member.id, { type: 'token', ns: [], text: 'pangolin notes' } as never);
+  transcripts.appendEvent(member.id, { type: 'token', ns: [], text: 'pangolin notes' } as never);
   assert.equal(threads.resourceThreadId(member.id), parent.id);
   assert.equal(threads.resourceThreadId(parent.id), parent.id);
   const listed = threads.list().map((thread) => thread.id);
   assert.ok(listed.includes(parent.id));
   assert.ok(!listed.includes(member.id));
-  assert.ok(!threads.search('pangolin').some((hit) => hit.threadId === member.id));
+  assert.ok(!transcripts.search('pangolin').some((hit) => hit.threadId === member.id));
 });

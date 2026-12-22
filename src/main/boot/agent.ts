@@ -92,7 +92,7 @@ function createTools(parts: AgentParts, invalidateAgents: () => void) {
 
 export function createAgent(parts: AgentParts) {
   const { paths, models, stores, extensions } = parts;
-  const { threads, settings, providers, sandbox } = models;
+  const { db, threads, settings, providers, sandbox } = models;
   const { skills, plugins, mcp } = extensions;
   const { features, appTools, computerLock } = createTools(parts, () => agent.invalidate());
   const contributedProfiles = mainFeatures.flatMap((feature) => feature.profiles ?? []);
@@ -102,7 +102,7 @@ export function createAgent(parts: AgentParts) {
     helperModels: () => settings.public().helperModels,
     tools: () => [...appTools(), ...features.tools()],
     profileFor: (model, window) => profileFor(modelInfo(model, window), contributedProfiles),
-    checkpointer: new SqliteSaver(threads.db),
+    checkpointer: new SqliteSaver(db),
     spillDir: join(paths.history, 'spill'),
     contextOverrides: () => settings.contextLimits,
     contextLimit: (model) => providers.contextLimit(model),

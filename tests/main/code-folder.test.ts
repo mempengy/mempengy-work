@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ThreadStore } from '../../src/main/db';
+import { openStores } from '../support/stores';
 import { ProjectStore } from '../../src/main/projects';
 
 function stores() {
   const dir = mkdtempSync(join(tmpdir(), 'code-folder-'));
-  const threads = new ThreadStore(join(dir, 'app.db'));
-  const projects = new ProjectStore(threads.db, dir);
+  const { db, threads } = openStores(join(dir, 'app.db'));
+  const projects = new ProjectStore(db, dir);
   const ws = projects.tree().workspaces[0].id;
 
   return { dir, threads, projects, ws };

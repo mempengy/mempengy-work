@@ -2,14 +2,19 @@ import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ThreadStore } from '../src/main/db';
+import type { DatabaseSync } from 'node:sqlite';
+import type { ThreadStore } from '../src/main/db';
+import type { TranscriptStore } from '../src/main/transcript-store';
+import { openStores } from '../tests/support/stores';
 import { ArtifactStore } from '../src/main/artifacts';
 import { CommentStore } from '../src/main/comments';
 import { SqliteSaver } from '../src/main/agent/checkpointer';
 
 /** The stores over one database, and the thread the forks and rewinds start from. */
 interface Fixture {
+  db: DatabaseSync;
   threads: ThreadStore;
+  transcripts: TranscriptStore;
   artifacts: ArtifactStore;
   comments: CommentStore;
   saver: SqliteSaver;
@@ -17,21 +22,21 @@ interface Fixture {
 }
 
 /** Seeds a 3-turn conversation with chained LangGraph checkpoints, and a commented artifact. */
-async function seedSource({ threads, artifacts, comments, saver, src }: Fixture) {
+async function seedSource({ artifacts, comments, saver, src, transcripts }: Fixture) {
   // Turn 0
-  threads.appendUser(src.id, 'First question', { attachments: [], checkpointId: null });
+  transcripts.appendUser(src.id, 'First question', { attachments: [], checkpointId: null });
   const cp1Cfg = await saver.put(
     { configurable: { thread_id: src.id, checkpoint_ns: '' } },
     { v: 1, id: 'cp-1', ts: '2026-01-01T00:00:01Z', channel_values: { turn: 1 }, channel_versions: {}, versions_seen: {}, pending_sends: [] },
     { source: 'loop', step: 1, writes: null }
   );
   await saver.putWrites({ configurable: { thread_id: src.id, checkpoint_ns: '', checkpoint_id: 'cp-1' } }, [['messages', 'a1']], 'task-1');
-  threads.appendEvent(src.id, { type: 'token', ns: [], text: 'First answer' });
-  threads.appendEvent(src.id, { type: 'run_end', threadId: src.id, reason: 'done' });
+  transcripts.appendEvent(src.id, { type: 'token', ns: [], text: 'First answer' });
+  transcripts.appendEvent(src.id, { type: 'run_end', threadId: src.id, reason: 'done' });
   assert.equal(saver.latestCheckpointId(src.id), 'cp-1');
 
   // Turn 1
-  threads.appendUser(src.id, 'Second question', { attachments: [], checkpointId: saver.latestCheckpointId(src.id) });
+  transcripts.appendUser(src.id, 'Second question', { attachments: [], checkpointId: saver.latestCheckpointId(src.id) });
   await saver.put(
     { configurable: { thread_id: src.id, checkpoint_ns: '', checkpoint_id: cp1Cfg.configurable?.checkpoint_id } },
     { v: 1, id: 'cp-2', ts: '2026-01-01T00:00:02Z', channel_values: { turn: 2 }, channel_versions: {}, versions_seen: {}, pending_sends: [] },
@@ -43,18 +48,18 @@ async function seedSource({ threads, artifacts, comments, saver, src }: Fixture)
     { v: 1, id: 'cp-sub-1', ts: '2026-01-01T00:00:02Z', channel_values: { sub: true }, channel_versions: {}, versions_seen: {}, pending_sends: [] },
     { source: 'loop', step: 1, writes: null }
   );
-  threads.appendEvent(src.id, { type: 'token', ns: [], text: 'Second answer' });
-  threads.appendEvent(src.id, { type: 'run_end', threadId: src.id, reason: 'done' });
+  transcripts.appendEvent(src.id, { type: 'token', ns: [], text: 'Second answer' });
+  transcripts.appendEvent(src.id, { type: 'run_end', threadId: src.id, reason: 'done' });
 
   // Turn 2
-  threads.appendUser(src.id, 'Third question', { attachments: [], checkpointId: saver.latestCheckpointId(src.id) });
+  transcripts.appendUser(src.id, 'Third question', { attachments: [], checkpointId: saver.latestCheckpointId(src.id) });
   await saver.put(
     { configurable: { thread_id: src.id, checkpoint_ns: '', checkpoint_id: 'cp-2' } },
     { v: 1, id: 'cp-3', ts: '2026-01-01T00:00:03Z', channel_values: { turn: 3 }, channel_versions: {}, versions_seen: {}, pending_sends: [] },
     { source: 'loop', step: 3, writes: null }
   );
-  threads.appendEvent(src.id, { type: 'token', ns: [], text: 'Third answer' });
-  threads.appendEvent(src.id, { type: 'run_end', threadId: src.id, reason: 'done' });
+  transcripts.appendEvent(src.id, { type: 'token', ns: [], text: 'Third answer' });
+  transcripts.appendEvent(src.id, { type: 'run_end', threadId: src.id, reason: 'done' });
 
   // Artifacts & comments on source thread
   const doc = artifacts.create(src.id, 'Brief', '# Brief\n\nVersion 1');
@@ -65,44 +70,45 @@ async function seedSource({ threads, artifacts, comments, saver, src }: Fixture)
   return doc;
 }
 
-function checkUserRows({ threads, src }: Fixture) {
+function checkUserRows({ src, transcripts }: Fixture) {
   // Verify userRow lookups
-  assert.equal(threads.userRow(src.id, 0)?.text, 'First question');
-  assert.equal(threads.userRow(src.id, 0)?.checkpointId, null);
-  assert.equal(threads.userRow(src.id, 1)?.text, 'Second question');
-  assert.equal(threads.userRow(src.id, 1)?.checkpointId, 'cp-1');
-  assert.equal(threads.userRow(src.id, 2)?.text, 'Third question');
-  assert.equal(threads.userRow(src.id, 2)?.checkpointId, 'cp-2');
-  assert.equal(threads.userRow(src.id, 3), null);
+  assert.equal(transcripts.userRow(src.id, 0)?.text, 'First question');
+  assert.equal(transcripts.userRow(src.id, 0)?.checkpointId, null);
+  assert.equal(transcripts.userRow(src.id, 1)?.text, 'Second question');
+  assert.equal(transcripts.userRow(src.id, 1)?.checkpointId, 'cp-1');
+  assert.equal(transcripts.userRow(src.id, 2)?.text, 'Third question');
+  assert.equal(transcripts.userRow(src.id, 2)?.checkpointId, 'cp-2');
+  assert.equal(transcripts.userRow(src.id, 3), null);
 }
 
-async function checkSideChat({ threads, artifacts, comments, saver, src }: Fixture) {
+async function checkSideChat({ threads, artifacts, comments, saver, src, transcripts }: Fixture) {
   // A side chat gets the graph context through the chosen user turn, but starts with its own visible transcript.
-  const sideBoundary = threads.userRow(src.id, 2)!;
-  const side = threads.clone(src.id, { beforeItemId: sideBoundary.id, title: 'Side chat · User message 3', titleSource: 'provisional', copyTranscript: false });
+  const sideBoundary = transcripts.userRow(src.id, 2)!;
+  const side = threads.clone(src.id, { title: 'Side chat · User message 3', titleSource: 'provisional' });
   await saver.copyThread(src.id, side.id, sideBoundary.checkpointId);
   const sideDocMap = artifacts.copyThread(src.id, side.id);
   comments.copyThread(src.id, side.id, sideDocMap);
   threads.markSideChat(side.id, { type: 'chat', label: 'User message 3', quote: 'Third question' });
-  const sideMessageId = threads.appendUser(side.id, 'When is it billed?');
+  const sideMessageId = transcripts.appendUser(side.id, 'When is it billed?');
   assert.equal(threads.get(side.id)?.title, 'Side chat · User message 3', 'the first message does not rename a side chat');
   assert.equal(threads.setGeneratedTitle(side.id, 'Clarify the billing timeline'), true);
-  threads.truncateFromItem(side.id, sideMessageId);
+  transcripts.truncateFromItem(side.id, sideMessageId);
   assert.equal(threads.setGeneratedTitle(side.id, 'Another title'), false, 'a generated title replaces the source label only once');
   assert.equal(side.parentId, src.id);
   assert.equal(threads.resourceThreadId(side.id), src.id);
   assert.ok(!threads.list().some((thread) => thread.id === side.id), 'side chats are not listed as full tasks');
-  assert.equal(threads.load(side.id).length, 0, 'parent context stays hidden from the side chat transcript');
+  assert.equal(transcripts.load(side.id).length, 0, 'parent context stays hidden from the side chat transcript');
   assert.equal(saver.latestCheckpointId(side.id), 'cp-2', 'the child inherits context through the selected point');
   assert.equal(threads.sideChats(src.id)[0].source.quote, 'Third question');
   assert.equal(threads.sideChats(src.id)[0].thread.title, 'Clarify the billing timeline');
   assert.equal(threads.sideChats(src.id)[0].thread.id, side.id);
 }
 
-async function checkMidFork({ threads, artifacts, comments, saver, src }: Fixture, doc: { id: number }) {
+async function checkMidFork({ threads, artifacts, comments, saver, src, transcripts }: Fixture, doc: { id: number }) {
   // --- Fork up to end of turn 0 (before turn 1) ---
-  const nextAfter0 = threads.userRow(src.id, 1)!;
-  const forkMid = threads.clone(src.id, { beforeItemId: nextAfter0.id });
+  const nextAfter0 = transcripts.userRow(src.id, 1)!;
+  const forkMid = threads.clone(src.id);
+  transcripts.copy(src.id, forkMid.id, nextAfter0.id);
   assert.equal(forkMid.parentId, src.id);
   assert.equal(forkMid.projectId, 'proj-1');
   assert.equal(forkMid.title, 'Initial chat (fork)');
@@ -110,7 +116,7 @@ async function checkMidFork({ threads, artifacts, comments, saver, src }: Fixtur
   const midDocMap = artifacts.copyThread(src.id, forkMid.id);
   comments.copyThread(src.id, forkMid.id, midDocMap);
 
-  const midItems = threads.load(forkMid.id);
+  const midItems = transcripts.load(forkMid.id);
   assert.equal(midItems.filter((i) => i.kind === 'user').length, 1);
   assert.equal(saver.latestCheckpointId(forkMid.id), 'cp-1');
   const midCp = await saver.getTuple({ configurable: { thread_id: forkMid.id } });
@@ -131,9 +137,10 @@ async function checkMidFork({ threads, artifacts, comments, saver, src }: Fixtur
   return forkMid;
 }
 
-async function checkFullFork({ threads, saver, src }: Fixture, forkMid: { id: string }) {
+async function checkFullFork({ threads, transcripts, saver, src }: Fixture, forkMid: { id: string }) {
   // --- Full fork (no duplicate "(fork) (fork)") ---
   const forkFull = threads.clone(forkMid.id);
+  transcripts.copy(forkMid.id, forkFull.id);
   assert.equal(forkFull.title, 'Initial chat (fork)');
   await saver.copyThread(src.id, forkFull.id);
   assert.equal(saver.latestCheckpointId(forkFull.id), 'cp-3');
@@ -141,21 +148,21 @@ async function checkFullFork({ threads, saver, src }: Fixture, forkMid: { id: st
   return forkFull;
 }
 
-async function checkRewind({ threads, saver, src }: Fixture, forkMid: { id: string }, forkFull: { id: string }) {
+async function checkRewind({ saver, src, transcripts, db }: Fixture, forkMid: { id: string }, forkFull: { id: string }) {
   // --- Rewind source thread to before turn 1 ---
-  const row1 = threads.userRow(src.id, 1)!;
+  const row1 = transcripts.userRow(src.id, 1)!;
   await saver.truncateTo(src.id, row1.checkpointId ?? null);
-  threads.truncateFromItem(src.id, row1.id);
+  transcripts.truncateFromItem(src.id, row1.id);
 
-  const afterRewind = threads.load(src.id);
+  const afterRewind = transcripts.load(src.id);
   assert.equal(afterRewind.filter((i) => i.kind === 'user').length, 1);
   assert.equal(saver.latestCheckpointId(src.id), 'cp-1');
   // Sub-agent checkpoint from turn 1 should also be pruned
-  const subCount = (threads.db.prepare("SELECT COUNT(*) AS n FROM lg_checkpoints WHERE thread = ? AND ns != ''").get(src.id) as { n: number }).n;
+  const subCount = (db.prepare("SELECT COUNT(*) AS n FROM lg_checkpoints WHERE thread = ? AND ns != ''").get(src.id) as { n: number }).n;
   assert.equal(subCount, 0);
 
   // Re-hydrate a brand-new SqliteSaver to confirm SQLite matches memory
-  const reloadedSaver = new SqliteSaver(threads.db);
+  const reloadedSaver = new SqliteSaver(db);
   const sourceTuple = await reloadedSaver.getTuple({ configurable: { thread_id: src.id } });
   assert.equal(sourceTuple?.checkpoint.id, 'cp-1');
   const midTuple = await reloadedSaver.getTuple({ configurable: { thread_id: forkMid.id } });
@@ -164,12 +171,12 @@ async function checkRewind({ threads, saver, src }: Fixture, forkMid: { id: stri
   assert.equal(fullTuple?.checkpoint.id, 'cp-3');
 }
 
-async function checkRewindToStart({ threads, saver, src }: Fixture) {
+async function checkRewindToStart({ saver, src, transcripts }: Fixture) {
   // --- Rewind source thread to turn 0 (clears everything) ---
-  const row0 = threads.userRow(src.id, 0)!;
+  const row0 = transcripts.userRow(src.id, 0)!;
   await saver.truncateTo(src.id, null);
-  threads.truncateFromItem(src.id, row0.id);
-  assert.equal(threads.load(src.id).length, 0);
+  transcripts.truncateFromItem(src.id, row0.id);
+  assert.equal(transcripts.load(src.id).length, 0);
   assert.equal(saver.latestCheckpointId(src.id), null);
   assert.equal(await saver.getTuple({ configurable: { thread_id: src.id } }), undefined);
 }
@@ -177,14 +184,14 @@ async function checkRewindToStart({ threads, saver, src }: Fixture) {
 async function main() {
   const dir = mkdtempSync(join(tmpdir(), 'pengy-rf-'));
   const dbPath = join(dir, 'test.db');
-  const threads = new ThreadStore(dbPath);
-  const artifacts = new ArtifactStore(threads.db);
-  const comments = new CommentStore(threads.db);
-  const saver = new SqliteSaver(threads.db);
+  const { db, threads, transcripts } = openStores(dbPath);
+  const artifacts = new ArtifactStore(db);
+  const comments = new CommentStore(db);
+  const saver = new SqliteSaver(db);
 
   const src = threads.create('/tmp/ws', 'openai:gpt-4o', { title: 'Initial chat', projectId: 'proj-1' });
   assert.equal(saver.latestCheckpointId(src.id), null);
-  const fixture = { threads, artifacts, comments, saver, src };
+  const fixture = { db, threads, transcripts, artifacts, comments, saver, src };
 
   const doc = await seedSource(fixture);
   checkUserRows(fixture);
@@ -194,7 +201,7 @@ async function main() {
   await checkRewind(fixture, forkMid, forkFull);
   await checkRewindToStart(fixture);
 
-  threads.close();
+  db.close();
   console.log('test-rewind-fork: OK');
 }
 

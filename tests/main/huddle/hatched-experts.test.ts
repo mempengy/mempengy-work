@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ThreadStore } from '../../../src/main/db';
+import { openStores } from '../../support/stores';
 import { HuddleStore } from '../../../src/main/huddle/store';
 import { HuddleService } from '../../../src/main/huddle/service';
 import { ChatHatStore, HatStore, hatLookup } from '../../../src/main/huddle/hat-store';
@@ -10,12 +10,12 @@ import { DEFAULT_HATCH_LIMIT } from '../../../src/shared/huddle/hats';
 const spec = { name: 'Security Reviewer', short: 'Finds exploitable holes', prompt: 'You are the Security Reviewer. Look for exploitable holes.' };
 
 function setup(opts: { enabled?: boolean; limit?: number } = {}) {
-  const threads = new ThreadStore(':memory:');
+  const { db, threads } = openStores();
   const chat = threads.create(null, 'm', { title: 'Chat' });
   const other = threads.create(null, 'm', { title: 'Other chat' });
-  const huddles = new HuddleStore(threads.db);
-  const custom = new HatStore(threads.db);
-  const chatHats = new ChatHatStore(threads.db, custom);
+  const huddles = new HuddleStore(db);
+  const custom = new HatStore(db);
+  const chatHats = new ChatHatStore(db, custom);
   const service = new HuddleService({
     huddles,
     threads,

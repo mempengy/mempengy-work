@@ -1,27 +1,93 @@
-import type { PermissionMode } from '../shared/events';
+import type { DatabaseSync } from 'node:sqlite';
+import { randomUUID } from 'node:crypto';
+import type { PermissionMode, ThreadMode } from '../shared/events';
 import type { Queue } from '../shared/queue';
-import { HIT_END, HIT_START } from '../shared/search';
-import type { ContentHit, SideChatInfo, SideChatSource, ThreadRow } from '../shared/ipc';
-import { and, asc, desc, eq, like, isNotNull, lt, notExists, sql } from 'drizzle-orm';
+import type { SideChatInfo, SideChatSource, ThreadRow } from '../shared/ipc';
+import { and, desc, eq, isNotNull, notExists, sql, type SQLWrapper } from 'drizzle-orm';
 import { ownerChatOf } from './chat-owner';
-import { huddleMembers, items, sideChats, threadMeta, threads, type TitleSource } from './schema';
+import { orm } from './migrations';
+import { huddleMembers, sideChats, threadMeta, threads, type ThreadKind, type TitleSource } from './schema';
 import { copy } from '../themes/active';
-import { ThreadTranscript } from './db-transcript';
-import { threadRow, listed } from './db-base';
 
-/** Threads and their transcript. Transcript = user messages + agent events, in order. */
-export class ThreadStore extends ThreadTranscript {
-  /**
-   * Chats whose log says a run started and never ended: the app quit or crashed mid-run. A run that stopped to ask the user
-   * ends with `run_end` too (reason "interrupted"), so those are not listed.
-   */
-  orphanedRuns(): string[] {
-    const rows = this.orm.all<{ thread_id: string }>(sql`
-      SELECT thread_id FROM items i
-      WHERE kind = 'event' AND json_extract(json, '$.type') = 'run_start'
-        AND id = (SELECT MAX(j.id) FROM items j WHERE j.thread_id = i.thread_id AND j.kind = 'event' AND json_extract(j.json, '$.type') IN ('run_start', 'run_end'))`);
+/** What a chat list row carries. */
+export const threadRow = {
+  id: threads.id,
+  title: threads.title,
+  workspace: threads.workspace,
+  workspaceId: threads.workspaceId,
+  projectId: threads.projectId,
+  parentId: threads.parentThreadId,
+  model: threads.model,
+  mode: threads.mode,
+  plan: threads.plan,
+  huddle: threads.huddle,
+  permission: threads.permission,
+  updatedAt: threads.updatedAt
+};
 
-    return rows.map((row) => row.thread_id);
+/** A chat of one of these kinds belongs to another chat: it is left out of the chat list and of search. */
+const HIDDEN_KINDS: ThreadKind[] = ['side', 'member'];
+
+/** The condition that a chat of this kind is one of the user's own, not hidden. `IS NOT` keeps a chat whose kind is not known yet. */
+export const listed = (kind: SQLWrapper) => and(...HIDDEN_KINDS.map((hidden) => sql`${kind} IS NOT ${hidden}`))!;
+
+/** The chats: what each is, what it is called, how it is set up and what waits in it. What was said in them is in `TranscriptStore`. */
+export class ThreadStore {
+  private orm;
+
+  constructor(db: DatabaseSync) {
+    this.orm = orm(db);
+  }
+
+  get(id: string): ThreadRow | null {
+    return this.orm.select(threadRow).from(threads).where(eq(threads.id, id)).get() ?? null;
+  }
+
+  create(
+    workspace: string | null,
+    model: string,
+    {
+      title,
+      titleSource = title === undefined ? 'default' : 'user',
+      projectId = null,
+      parentId = null,
+      workspaceId = null,
+      mode = 'work',
+      permission = null
+    }: {
+      title?: string;
+      /** A given title counts as chosen unless this says otherwise. */
+      titleSource?: TitleSource;
+      projectId?: string | null;
+      parentId?: string | null;
+      workspaceId?: string | null;
+      mode?: ThreadMode;
+      permission?: PermissionMode | null;
+    } = {}
+  ): ThreadRow {
+    const now = Date.now();
+    const id = randomUUID();
+    const shownTitle = title ?? copy.system.chats.newTitle;
+    this.orm
+      .insert(threads)
+      .values({
+        id,
+        title: shownTitle,
+        titleSource,
+        kind: 'chat',
+        workspace,
+        workspaceId,
+        projectId,
+        parentThreadId: parentId,
+        model,
+        mode,
+        permission,
+        createdAt: now,
+        updatedAt: now
+      })
+      .run();
+
+    return { id, title: shownTitle, workspace, workspaceId, projectId, parentId, model, mode, plan: false, huddle: false, permission, updatedAt: now };
   }
 
   /** What a chat remembers beside its transcript: messages waiting to be sent, and the last context usage. */
@@ -77,26 +143,6 @@ export class ThreadStore extends ThreadTranscript {
       .map((row) => row.id);
   }
 
-  /** Chats whose messages match `query`, best first, one hit per chat. Words match by prefix, so results follow the typing. */
-  search(query: string, limit = 20): ContentHit[] {
-    const words = query.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
-    if (!words.length) {
-      return [];
-    }
-
-    this.flushAll();
-    const match = words.map((word, i) => `"${word}"${i === words.length - 1 ? '*' : ''}`).join(' ');
-    // items_fts is a virtual table that the schema does not describe, so this one stays SQL.
-    const rows = this.orm.all<ContentHit>(sql`
-      SELECT f.thread_id AS threadId, snippet(items_fts, 0, ${HIT_START}, ${HIT_END}, '…', 14) AS snippet
-      FROM items_fts f JOIN threads t ON t.id = f.thread_id
-      WHERE items_fts MATCH ${match} AND ${listed(sql`t.kind`)}
-      ORDER BY rank LIMIT ${limit * 5}`);
-    const seen = new Set<string>();
-
-    return rows.filter((row) => !seen.has(row.threadId) && !!seen.add(row.threadId)).slice(0, limit);
-  }
-
   /** Side chats and huddle members have their own transcript and checkpoints, but share the resources of the chat they belong to. */
   resourceThreadId(threadId: string): string {
     return ownerChatOf(this.orm, threadId);
@@ -134,9 +180,23 @@ export class ThreadStore extends ThreadTranscript {
     this.orm.update(threads).set({ model }).where(eq(threads.id, id)).run();
   }
 
+  /** Whether a generated title may still replace this one: nobody chose it, and none was written yet. */
+  canRetitle(id: string): boolean {
+    const source = this.titleSource(id);
+
+    return source === 'default' || source === 'provisional';
+  }
+
+  /** The first message names the chat until a better title is written. A chat that already has a title of its own keeps it. */
+  setProvisionalTitle(id: string, title: string) {
+    if (title && this.titleSource(id) === 'default') {
+      this.setTitle(id, title, 'provisional');
+    }
+  }
+
   /** Set a generated title, but only while the thread still has its provisional one. Side chats start with one made from their source. */
   setGeneratedTitle(id: string, title: string): boolean {
-    if (!title.trim() || !this.untitled(id)) {
+    if (!title.trim() || !this.canRetitle(id)) {
       return false;
     }
 
@@ -145,69 +205,49 @@ export class ThreadStore extends ThreadTranscript {
     return true;
   }
 
+  private titleSource(id: string): TitleSource | null {
+    return this.orm.select({ source: threads.titleSource }).from(threads).where(eq(threads.id, id)).get()?.source ?? null;
+  }
+
+  /** The user names the chat: no generated title replaces it from now on. */
+  rename(id: string, title: string) {
+    this.setTitle(id, title, 'user');
+  }
+
+  private setTitle(id: string, title: string, titleSource: TitleSource) {
+    this.orm
+      .update(threads)
+      .set({ title: title.trim() || copy.system.artifacts.untitled, titleSource })
+      .where(eq(threads.id, id))
+      .run();
+  }
+
+  /** Something happened in the chat: it moves up the list. */
+  touch(id: string) {
+    this.orm.update(threads).set({ updatedAt: Date.now() }).where(eq(threads.id, id)).run();
+  }
+
+  /** Its transcript, documents and other records go with it. */
   delete(id: string) {
-    this.pending.delete(id);
     this.orm.delete(threads).where(eq(threads.id, id)).run();
   }
 
-  /** Whether any saved transcript still refers to this shown item. */
-  mentions(shownId: string): boolean {
-    return !!this.orm
-      .select({ id: items.id })
-      .from(items)
-      .where(like(items.json, `%${shownId}%`))
-      .limit(1)
-      .get();
-  }
-
-  /**
-   * Create a new thread containing a copy of `sourceId`'s transcript (either strictly before `beforeItemId`,
-   * or the entire transcript when `beforeItemId` is omitted).
-   */
-  clone(
-    sourceId: string,
-    {
-      beforeItemId,
-      title,
-      titleSource,
-      copyTranscript = true,
-      parentId = sourceId
-    }: { beforeItemId?: number; title?: string; titleSource?: TitleSource; copyTranscript?: boolean; parentId?: string } = {}
-  ): ThreadRow {
-    this.flush(sourceId);
-    const src = this.get(sourceId);
-    if (!src) {
+  /** A new thread set up like `sourceId`, with nothing said in it yet: `TranscriptStore.copy` brings the messages. */
+  clone(sourceId: string, { title, titleSource, parentId = sourceId }: { title?: string; titleSource?: TitleSource; parentId?: string } = {}): ThreadRow {
+    const source = this.get(sourceId);
+    if (!source) {
       throw new Error(copy.system.chats.conversationNotFound);
     }
 
-    const forkTitle = title ?? (src.title.endsWith(' (fork)') ? src.title : copy.system.chats.forkTitle(src.title));
-    const row = this.create(src.workspace, src.model, {
-      title: forkTitle,
+    return this.create(source.workspace, source.model, {
+      title: title ?? (source.title.endsWith(' (fork)') ? source.title : copy.system.chats.forkTitle(source.title)),
       titleSource,
-      projectId: src.projectId,
+      projectId: source.projectId,
       parentId,
-      workspaceId: src.workspaceId,
-      mode: src.mode,
-      permission: src.permission
+      workspaceId: source.workspaceId,
+      mode: source.mode,
+      permission: source.permission
     });
-    const source = !copyTranscript
-      ? []
-      : this.orm
-          .select({ kind: items.kind, json: items.json, at: items.at })
-          .from(items)
-          .where(beforeItemId !== undefined ? and(eq(items.threadId, sourceId), lt(items.id, beforeItemId)) : eq(items.threadId, sourceId))
-          .orderBy(asc(items.id))
-          .all();
-    this.orm.transaction((tx) => {
-      // In batches, to stay under SQLite's limit on bound values per statement.
-      for (let i = 0; i < source.length; i += 500) {
-        tx.insert(items)
-          .values(source.slice(i, i + 500).map((it) => ({ ...it, threadId: row.id })))
-          .run();
-      }
-    });
-
-    return row;
   }
 
   markSideChat(threadId: string, source: SideChatSource) {

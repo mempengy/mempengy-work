@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { applyEvent, applyUser, emptyState, fromItems, pendingApproval, shouldShowInitialThinking, type Block, type TState } from '../src/shared/transcript';
 import type { AgentEvent } from '../src/shared/events';
-import { ThreadStore } from '../src/main/db';
+import { openStores } from '../tests/support/stores';
 
 type TextBlock = Extract<Block, { kind: 'text' }>;
 type ToolBlock = Extract<Block, { kind: 'tool' }>;
@@ -117,17 +117,17 @@ assert.equal(kinds(restored), 'model_change,user');
 assert.deepEqual(restored.blocks[0], { id: 1, kind: 'model_change', from: 'anthropic:claude-sonnet', to: 'openai:gpt-5' });
 ok('model-change marker precedes the message and survives transcript replay');
 
-const store = new ThreadStore(':memory:');
+const { db, threads: store, transcripts } = openStores();
 const thread = store.create(null, 'anthropic:claude-sonnet');
 store.setModel(thread.id, 'openai:gpt-5');
-store.appendEvent(thread.id, switchModel);
-store.appendUser(thread.id, 'next question');
-const saved = store.load(thread.id);
+transcripts.appendEvent(thread.id, switchModel);
+transcripts.appendUser(thread.id, 'next question');
+const saved = transcripts.load(thread.id);
 assert.equal(saved[0].kind, 'event');
 assert.deepEqual(saved[0].kind === 'event' ? saved[0].event : null, switchModel);
 assert.equal(saved[1].kind, 'user');
 assert.equal(store.get(thread.id)?.model, 'openai:gpt-5');
-store.close();
+db.close();
 ok('model-change marker and latest model persist in the thread store');
 let errRun = applyUser(emptyState(), 'go');
 errRun = fold(

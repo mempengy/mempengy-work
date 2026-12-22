@@ -15,7 +15,7 @@ import type { Stores } from './stores';
 
 /** The window's view of each chat. */
 export function createSessions({ models, stores, extensions, agent }: { models: Models; stores: Stores; extensions: Extensions; agent: Agent['agent'] }) {
-  const sessions = new SessionStore(models.threads);
+  const sessions = new SessionStore(models.threads, models.transcripts);
   sessions.recover(); // runs cut short by the last quit end as stopped before any window looks
   // Every change to a document or file tells the window, so an open editor shows what an agent (or a huddle member) wrote.
   stores.artifacts.onChange = (threadId, artifactId, version, actor) => sessions.emit(threadId, { type: 'artifact_changed', artifactId, version, actor });
@@ -37,13 +37,14 @@ export interface RunParts {
 }
 
 export function createRuns({ paths, models, stores, services, agent: { agent, features, computerLock }, sessions }: RunParts) {
-  const { settings, threads, providers } = models;
+  const { settings, threads, transcripts, providers } = models;
   const { workers, huddle } = stores;
   const tracker = new ChangeTracker();
   const snapshots = new SnapshotStore(join(paths.history, 'snapshots'));
   const runs = new RunCoordinator({
     settings,
     threads,
+    transcripts,
     sessions,
     agent,
     attachments: stores.attachments,

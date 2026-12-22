@@ -43,7 +43,7 @@ export class RunCoordinator extends RunTurns {
     const prep = { cancelled: false };
     this.preparing.set(threadId, prep);
     // Name the thread from its first user message right away, without waiting for the reply (once per thread per session).
-    if (!this.titled.has(threadId) && threads.untitled(threadId)) {
+    if (!this.titled.has(threadId) && threads.canRetitle(threadId)) {
       this.titled.add(threadId);
       const prompt = splitQuotes(text).question || files[0]?.name || text;
       void this.generateTitle(threadId, { model, prompt }, emit);
@@ -296,7 +296,7 @@ export class RunCoordinator extends RunTurns {
 
             this.turns.set(threadId, { first: turn?.first ?? itemId, last: itemId });
             if (tree || Object.keys(trees).length) {
-              this.deps.threads.setTurnTrees(itemId, {
+              this.deps.transcripts.setTurnTrees(itemId, {
                 start: tree,
                 root,
                 ...(Object.keys(trees).length
@@ -326,13 +326,13 @@ export class RunCoordinator extends RunTurns {
 
   /** A message joined mid-turn: what came before it ends with the folders as they were then. */
   private endSegment(itemId: number, end: string | null, trees: Record<string, string>) {
-    const before = this.deps.threads.turnOf(itemId);
+    const before = this.deps.transcripts.turnOf(itemId);
     if (!before) {
       return;
     }
 
     const folders = Object.fromEntries(Object.entries(before.folders ?? {}).map(([dir, tree]) => [dir, { start: tree.start, end: trees[dir] ?? null }]));
-    this.deps.threads.setTurnTrees(itemId, { end, ...(Object.keys(folders).length ? { folders } : {}) });
+    this.deps.transcripts.setTurnTrees(itemId, { end, ...(Object.keys(folders).length ? { folders } : {}) });
   }
 
   private emitter(threadId: string) {

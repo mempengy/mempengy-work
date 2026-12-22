@@ -10,6 +10,7 @@ import type { JobManager } from './jobs';
 import type { ProjectStore } from './projects';
 import type { SnapshotStore, TurnRecord, TurnTrees } from './snapshots';
 import type { WorkerStore } from './workers/store';
+import type { TranscriptStore } from './transcript-store';
 import type { SessionStore } from './sessions';
 import type { Settings } from './settings';
 import { join } from 'node:path';
@@ -20,7 +21,8 @@ export type { RunHooks };
 export interface RunDeps {
   hooks?: RunHooks;
   settings: Pick<Settings, 'activeModel' | 'helperFor' | 'permissionMode' | 'sandbox'>;
-  threads: Pick<ThreadStore, 'get' | 'setModel' | 'untitled' | 'setGeneratedTitle' | 'resourceThreadId' | 'setTurnTrees' | 'turnOf' | 'latestUserItem'>;
+  threads: Pick<ThreadStore, 'get' | 'setModel' | 'canRetitle' | 'setGeneratedTitle' | 'resourceThreadId'>;
+  transcripts: Pick<TranscriptStore, 'setTurnTrees' | 'turnOf' | 'latestUserItem'>;
   sessions: Pick<SessionStore, 'emit' | 'user' | 'snapshot' | 'takeNext' | 'take'>;
   agent: Pick<AgentService, 'send' | 'resume' | 'answer' | 'compact' | 'stop' | 'latestCheckpointId' | 'title'>;
   attachments: Pick<AttachmentStore, 'resolve' | 'content'>;
@@ -132,7 +134,7 @@ export class RunTurns {
     }
 
     if (start || Object.keys(folders).length) {
-      this.deps.threads.setTurnTrees(itemId, { start, root: opts.workspace, ...(Object.keys(folders).length ? { folders } : {}) });
+      this.deps.transcripts.setTurnTrees(itemId, { start, root: opts.workspace, ...(Object.keys(folders).length ? { folders } : {}) });
     }
   }
 
@@ -203,19 +205,19 @@ export class RunTurns {
       return null;
     }
 
-    const itemId = live?.last ?? (ev.type === 'run_end' ? this.deps.threads.latestUserItem(threadId) : null);
+    const itemId = live?.last ?? (ev.type === 'run_end' ? this.deps.transcripts.latestUserItem(threadId) : null);
     if (itemId == null) {
       return null;
     }
 
-    const last = this.deps.threads.turnOf(itemId);
+    const last = this.deps.transcripts.turnOf(itemId);
     if (!last || (!live && last.end)) {
       return null;
     } // gone (rewound), or an earlier turn that already ended
 
     this.turns.delete(threadId);
     // What the turn changed is measured from the message that started it.
-    const trees = (live && live.first !== itemId && this.deps.threads.turnOf(live.first)) || last;
+    const trees = (live && live.first !== itemId && this.deps.transcripts.turnOf(live.first)) || last;
 
     return { itemId, last, trees };
   }
@@ -232,7 +234,7 @@ export class RunTurns {
     }
 
     if (end || Object.keys(ends).length) {
-      this.deps.threads.setTurnTrees(itemId, { ...(end ? { end } : {}), ...(Object.keys(ends).length ? { folders: ends } : {}) });
+      this.deps.transcripts.setTurnTrees(itemId, { ...(end ? { end } : {}), ...(Object.keys(ends).length ? { folders: ends } : {}) });
     }
 
     return { end, ends };

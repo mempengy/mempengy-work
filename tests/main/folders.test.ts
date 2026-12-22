@@ -7,7 +7,7 @@ import { CompositeBackend } from 'deepagents';
 import { GuardedFilesystemBackend } from '../../src/main/agent/guarded-backend';
 import { inFolders } from '../../src/main/agent/tools/doc-tools';
 import { rootFor } from '../../src/main/agent/roots';
-import { ThreadStore } from '../../src/main/db';
+import { openStores } from '../support/stores';
 import { ProjectStore } from '../../src/main/projects';
 import { buildSeatbeltProfile } from '../../src/main/sandbox/seatbelt';
 import { SnapshotStore, turnsByFolder } from '../../src/main/snapshots';
@@ -26,8 +26,8 @@ const setup = () => {
 
 test('a project keeps added folders, and refuses ones that overlap or are private', () => {
   const { dir, make, web, api, data: dataDir } = setup();
-  const threads = new ThreadStore(join(dir, 'a.db'));
-  const projects = new ProjectStore(threads.db, dataDir);
+  const { db, threads } = openStores(join(dir, 'a.db'));
+  const projects = new ProjectStore(db, dataDir);
   const ws = projects.tree().workspaces[0].id;
   const project = projects.createProject(ws, 'Shop', { instructions: '', folderPath: web, mode: 'code', extraFolders: [api, api] });
   assert.deepEqual(projects.getProject(project.id)!.extraFolders, [api]);

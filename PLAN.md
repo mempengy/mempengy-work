@@ -219,7 +219,7 @@ No models exist until a provider is connected, and the user never curates the li
 
 ## Conversation titles
 - A new thread is named from its first message at once (`provisionalTitle`, 48 chars). When the first reply finishes, the thread's own model writes a 3–6 word title (`AgentService.title`, 20 s timeout, cleaned by `cleanTitle`), and the sidebar and header refresh through a `title` event (not saved).
-- A generated title is applied only while the thread still has its provisional title (`ThreadStore.untitled` / `setGeneratedTitle`), so a title the user chose is never overwritten. One attempt per thread per session; if the first run stops at an approval or question, the next message tries again. Failures leave the provisional title.
+- A generated title is applied only while the thread still has its provisional title (`threads.title_source`, checked by `ThreadStore.canRetitle`), so a title the user chose is never overwritten. One attempt per thread per session; if the first run stops at an approval or question, the next message tries again. Failures leave the provisional title.
 - Uses the active model, so it costs one short call per thread. A cheaper "small model" setting is a possible later addition.
 
 ## Thinking and summaries

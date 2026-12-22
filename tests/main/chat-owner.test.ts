@@ -3,21 +3,21 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ThreadStore } from '../../src/main/db';
+import { openStores } from '../support/stores';
 import { ProjectStore } from '../../src/main/projects';
 import { HuddleStore } from '../../src/main/huddle/store';
 
 const HAT = { id: 'h', name: 'H', prompt: '', initials: 'H', color: 2, short: '' };
 
 function setup() {
-  const threads = new ThreadStore(':memory:');
-  const projects = new ProjectStore(threads.db, mkdtempSync(join(tmpdir(), 'pengy-owner-')));
-  const huddles = new HuddleStore(threads.db);
+  const { db, threads } = openStores();
+  const projects = new ProjectStore(db, mkdtempSync(join(tmpdir(), 'pengy-owner-')));
+  const huddles = new HuddleStore(db);
   const chat = threads.create(null, 'm').id;
   const member = threads.create(null, 'm', { title: 'H', projectId: null, parentId: chat }).id;
   huddles.addMember(huddles.create(chat, 'goal').id, member, HAT);
   const side = (parent: string) => {
-    const { id } = threads.clone(parent, { title: 'Side', copyTranscript: false });
+    const { id } = threads.clone(parent, { title: 'Side' });
     threads.markSideChat(id, { type: 'general', label: 'l', quote: '' });
 
     return id;

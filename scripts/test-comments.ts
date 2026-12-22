@@ -1,15 +1,15 @@
 import type { StructuredToolInterface } from '@langchain/core/tools';
 import assert from 'node:assert';
-import { ThreadStore } from '../src/main/db';
+import { openStores } from '../tests/support/stores';
 import { ArtifactStore } from '../src/main/artifacts';
 import { CommentStore } from '../src/main/comments';
 import { artifactTools } from '../src/main/agent/tools/artifact-tools';
 
-const th = new ThreadStore(':memory:');
+const { db, threads: th } = openStores();
 const first = th.create('/w', 'm', { title: 'a' }),
   second = th.create('/w', 'm', { title: 'b' });
-const comments = new CommentStore(th.db);
-const arts = new ArtifactStore(th.db);
+const comments = new CommentStore(db);
+const arts = new ArtifactStore(db);
 const docA = arts.create(first.id, 'Doc A', 'x'),
   docA2 = arts.create(first.id, 'Doc A2', 'y');
 const t1 = comments.add(first.id, docA.id, { quote: '  the price  ', body: 'Is this right?', author: 'user' });

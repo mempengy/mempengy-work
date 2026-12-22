@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Settings, type Cipher } from '../src/main/settings';
-import { ThreadStore } from '../src/main/db';
+import { openStores } from '../tests/support/stores';
 import { ProviderRegistry, createBuiltinProviders } from '../src/main/agent/providers';
 
 const rot: Cipher = {
@@ -67,34 +67,34 @@ assert.ok(om);
 ok('ollama needs no key');
 
 // --- thread store ---
-const db = new ThreadStore(join(dir, 't.db'));
-const thread = db.create('/a', 'anthropic:x');
-assert.equal(db.list().length, 1);
-db.appendUser(thread.id, 'Research competitor pricing for me please and write a long brief about it, thanks a lot');
-assert.equal(db.list()[0].title.length, 48);
+const { db, threads, transcripts } = openStores(join(dir, 't.db'));
+const thread = threads.create('/a', 'anthropic:x');
+assert.equal(threads.list().length, 1);
+transcripts.appendUser(thread.id, 'Research competitor pricing for me please and write a long brief about it, thanks a lot');
+assert.equal(threads.list()[0].title.length, 48);
 ok('first message titles thread (48 chars)');
-db.appendEvent(thread.id, { type: 'token', ns: [], text: 'Hel' });
-db.appendEvent(thread.id, { type: 'token', ns: [], text: 'lo' });
-db.appendEvent(thread.id, { type: 'tool_start', ns: [], call: { id: 'c', name: 'ls', args: {} } });
-db.appendEvent(thread.id, { type: 'token', ns: [], text: 'Done' });
-const items = db.load(thread.id);
+transcripts.appendEvent(thread.id, { type: 'token', ns: [], text: 'Hel' });
+transcripts.appendEvent(thread.id, { type: 'token', ns: [], text: 'lo' });
+transcripts.appendEvent(thread.id, { type: 'tool_start', ns: [], call: { id: 'c', name: 'ls', args: {} } });
+transcripts.appendEvent(thread.id, { type: 'token', ns: [], text: 'Done' });
+const items = transcripts.load(thread.id);
 assert.deepEqual(
   items.map((i) => (i.kind === 'user' ? 'user' : i.event.type)),
   ['user', 'token', 'tool_start', 'token']
 );
 assert.equal((items[1] as { event: { text: string } }).event.text, 'Hello');
 ok('tokens coalesced, order preserved');
-const t2 = db.create(null, 'm');
-db.appendUser(t2.id, 'later');
-assert.equal(db.list()[0].id, t2.id);
+const t2 = threads.create(null, 'm');
+transcripts.appendUser(t2.id, 'later');
+assert.equal(threads.list()[0].id, t2.id);
 ok('list ordered by recent activity');
-db.delete(thread.id);
-assert.equal(db.load(thread.id).length, 0);
-assert.equal(db.list().length, 1);
+threads.delete(thread.id);
+assert.equal(transcripts.load(thread.id).length, 0);
+assert.equal(threads.list().length, 1);
 ok('delete cascades');
 db.close();
-const db2 = new ThreadStore(join(dir, 't.db'));
-assert.equal(db2.list().length, 1);
-db2.close();
+const reopened = openStores(join(dir, 't.db'));
+assert.equal(reopened.threads.list().length, 1);
+reopened.db.close();
 ok('threads survive restart');
 console.log('\nALL PASSED');

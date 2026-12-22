@@ -1,3 +1,4 @@
+import type { DatabaseSync } from 'node:sqlite';
 import type { DataProgress, DataUsage, ImportPreview } from '../../shared/ipc';
 import { exportFileName, threadToMarkdown } from '../../shared/export';
 import { copy } from '../../themes/active';
@@ -6,13 +7,16 @@ import type { ThreadStore } from '../db';
 import type { MemoryStore } from '../memory';
 import type { AppPaths } from '../paths';
 import { dataSizes, scheduleClear, scheduleReset } from '../stored-data';
+import type { TranscriptStore } from '../transcript-store';
 import { ExportCancelled, exportAll, type Progress } from './export';
 import { applyImport, ImportCancelled, ImportError, previewImport } from './import';
 
 const SEND_EVERY_MS = 250;
 
 export interface DataTransferOptions {
+  db: DatabaseSync;
   threads: ThreadStore;
+  transcripts: TranscriptStore;
   artifacts: ArtifactStore;
   memory: MemoryStore;
   paths: AppPaths;
@@ -48,12 +52,12 @@ export class DataTransfer {
   }
 
   async export(out: string): Promise<DataProgress> {
-    const { threads, memory, paths, appVersion } = this.options;
+    const { db, transcripts, memory, paths, appVersion } = this.options;
 
     return this.run('export', async (signal, onProgress) => {
-      threads.flushAll();
+      transcripts.flushAll();
       const exported = await exportAll({
-        db: threads.db,
+        db,
         dir: paths.history,
         workspaceRoot: paths.workspaces,
         appVersion,
@@ -72,7 +76,7 @@ export class DataTransfer {
   async preview(path: string): Promise<ImportPreview> {
     this.assertIdle();
     this.picked = null;
-    const preview = await previewImport(path, this.options.threads.db).catch((e) => {
+    const preview = await previewImport(path, this.options.db).catch((e) => {
       throw new Error(errorText(e));
     });
     this.picked = path;
@@ -91,10 +95,10 @@ export class DataTransfer {
       throw new Error(copy.system.data.chooseFirst);
     }
 
-    const { threads, memory, paths } = this.options;
+    const { db, memory, paths } = this.options;
 
     return this.run('import', async (signal, onProgress) => {
-      const imported = await applyImport({ path, db: threads.db, dir: paths.history, workspaceRoot: paths.workspaces, memory, signal, onProgress });
+      const imported = await applyImport({ path, db, dir: paths.history, workspaceRoot: paths.workspaces, memory, signal, onProgress });
 
       return { message: copy.system.data.imported(imported.chats, imported.skippedChats) };
     });
@@ -134,7 +138,7 @@ export class DataTransfer {
       }
 
       used.add(name);
-      yield { path: `${name}.md`, content: threadToMarkdown(thread.title, this.options.threads.load(thread.id)) };
+      yield { path: `${name}.md`, content: threadToMarkdown(thread.title, this.options.transcripts.load(thread.id)) };
     }
 
     for (const artifact of this.options.artifacts.allDocuments()) {

@@ -69,7 +69,8 @@ app.on('before-quit', () => {
   services?.lsp.dispose();
   void models?.sandbox.dispose();
   agent?.features.dispose();
-  models?.threads.close();
+  models?.transcripts.flushAll();
+  models?.db.close();
   void extensions?.mcp.close();
   extensions?.plugins.dispose();
 });

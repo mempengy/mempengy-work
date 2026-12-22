@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ThreadStore } from '../../src/main/db';
+import { openStores } from '../support/stores';
 import { WorkerStore } from '../../src/main/workers/store';
 import { workerTools } from '../../src/main/workers/tools';
 import { interruptFor } from '../../src/main/agent/permissions';
@@ -21,8 +21,8 @@ function setup() {
   writeFileSync(join(root, 'a.txt'), 'one\n');
   git(root, 'add', '.');
   git(root, 'commit', '-q', '-m', 'first');
-  const threads = new ThreadStore(join(dataDir, 'app.db'));
-  const store = new WorkerStore(threads.db, dataDir);
+  const { db, threads } = openStores(join(dataDir, 'app.db'));
+  const store = new WorkerStore(db, dataDir);
   const parent = threads.create(null, 'm', { title: 'Parent', projectId: null, parentId: null, workspaceId: null, mode: 'code' });
   const spawn = async (name: string) => {
     const wt = await store.createWorktree(root, name);
@@ -33,7 +33,7 @@ function setup() {
   };
 
   // oxlint-disable-next-line id-denylist -- `data` is the fixture property the tests read, and property keys are kept
-  return { root, g: git, threads, store, parent, spawn, data: dataDir };
+  return { root, g: git, db, threads, store, parent, spawn, data: dataDir };
 }
 
 test('a worker gets its own worktree and branch, outside the project folder, from the last commit', async () => {
@@ -108,10 +108,10 @@ test('discarding deletes the worktree and branch; a running worker cannot be mer
 });
 
 test('a worker that was running when the app closed comes back as interrupted', async () => {
-  const { store, spawn, threads, data: dataDir } = setup();
+  const { store, spawn, data: dataDir, db } = setup();
   const { child } = await spawn('lost');
   assert.equal(store.get(child.id)?.status, 'running');
-  const again = new WorkerStore(threads.db, dataDir);
+  const again = new WorkerStore(db, dataDir);
   assert.equal(again.get(child.id)?.status, 'interrupted');
 });
 
@@ -155,14 +155,14 @@ test('the tools refuse from inside a worker, cap running workers, and wait for a
 });
 
 test('a worker chat works in its worktree, and goes back to its project folder once merged', async () => {
-  const { root, store, spawn, threads, data: dataDir } = setup();
+  const { root, store, spawn, data: dataDir, db } = setup();
   const { ProjectStore } = await import('../../src/main/projects');
-  const projects = new ProjectStore(threads.db, dataDir);
+  const projects = new ProjectStore(db, dataDir);
   const ws = projects.tree().workspaces[0].id;
   const project = projects.createProject(ws, 'App', { instructions: '', folderPath: root, mode: 'code' });
   projects.worktreeOf = (id) => store.pathOf(id);
   const { child, wt } = await spawn('inplace');
-  threads.db.prepare('UPDATE threads SET project_id = ? WHERE id = ?').run(project.id, child.id);
+  db.prepare('UPDATE threads SET project_id = ? WHERE id = ?').run(project.id, child.id);
   assert.equal(projects.rootOf(child.id), wt.path);
   await store.remove(root, store.get(child.id)!, 'discarded');
   assert.equal(projects.rootOf(child.id), root);

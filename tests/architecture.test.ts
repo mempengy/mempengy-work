@@ -206,3 +206,16 @@ test('what main tells the windows goes through the typed push helper, and only t
   );
   assert.deepEqual(listens, []);
 });
+
+test('the window handlers ask the stores: no SQL, no table definitions and no database of their own', () => {
+  const handlers = [...files('src/main/ipc'), ...files('src/main').filter((file) => file.endsWith('/ipc.ts'))];
+  assert.ok(handlers.length > 5, 'the handlers were found');
+  assert.deepEqual(
+    offenders(handlers, (source) => /(^|\/)(schema|migrations)$/.test(source) || /^(node:sqlite|drizzle-orm)/.test(source)),
+    []
+  );
+  assert.deepEqual(
+    handlers.filter((file) => /\.prepare\(|\.db\b/.test(readFileSync(join(root, file), 'utf8'))),
+    []
+  );
+});

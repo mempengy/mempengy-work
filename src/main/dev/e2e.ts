@@ -9,6 +9,7 @@ import { AgentService } from '../agent/service';
 import { ProviderRegistry, createBuiltinProviders } from '../agent/providers';
 import { Settings } from '../settings';
 import { ThreadStore } from '../db';
+import { openAppDb } from '../migrations';
 import { ArtifactStore } from '../artifacts';
 import { CommentStore } from '../comments';
 import { BrowserManager } from '../browser/manager';
@@ -46,10 +47,10 @@ function connect(paths: AppPaths) {
 /** A throwaway chat and workspace, with an agent that has the document, browser and ask tools. */
 function createWorkbench(providers: ProviderRegistry, model: string) {
   const ws = mkdtempSync(join(tmpdir(), 'pengy-e2e-'));
-  const ts = new ThreadStore(':memory:');
-  const th = ts.create(ws, model, { title: 'e2e' });
-  const store = new ArtifactStore(ts.db);
-  const cs = new CommentStore(ts.db);
+  const db = openAppDb(':memory:');
+  const th = new ThreadStore(db).create(ws, model, { title: 'e2e' });
+  const store = new ArtifactStore(db);
+  const cs = new CommentStore(db);
   const win = new BrowserWindow({ width: 900, height: 700, show: false });
   const bm = new BrowserManager(
     win,

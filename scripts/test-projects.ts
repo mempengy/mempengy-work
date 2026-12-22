@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ThreadStore } from '../src/main/db';
+import { openStores } from '../tests/support/stores';
 import { ProjectStore } from '../src/main/projects';
 
 const dir = mkdtempSync(join(tmpdir(), 'pengy-proj-'));
@@ -10,11 +10,11 @@ const folder = join(dir, 'client-site');
 mkdirSync(folder);
 
 // Existing install: tasks that used a folder, and one that used none.
-const threads = new ThreadStore(join(dir, 'a.db'));
+const { db, threads } = openStores(join(dir, 'a.db'));
 const old1 = threads.create(folder, 'm', { title: 'old one' });
 const old2 = threads.create(folder, 'm', { title: 'old two' });
 const old3 = threads.create(null, 'm', { title: 'no folder' });
-const ps = new ProjectStore(threads.db, dir);
+const ps = new ProjectStore(db, dir);
 let tree = ps.tree();
 assert.equal(tree.workspaces.length, 1);
 assert.equal(tree.workspaces[0].name, 'Personal');
@@ -32,7 +32,7 @@ assert.equal(wsOf[old2.id], tree.workspaces[0].id);
 assert.equal(wsOf[old3.id], tree.workspaces[0].id);
 assert.equal(ps.rootOf(old1.id), folder);
 // Running the migration again changes nothing.
-new ProjectStore(threads.db, dir);
+new ProjectStore(db, dir);
 assert.equal(ps.tree().projects.length, 1);
 
 // A project with no folder works out of app storage.
@@ -43,7 +43,7 @@ const root = ps.rootOf(th.id);
 assert.ok(root.startsWith(join(dir, 'projects', project.id)) && existsSync(root));
 assert.equal(ps.instructionsOf(th.id), 'Always answer in French.');
 assert.equal(project.name, 'Launch');
-const projectSide = threads.clone(th.id, { title: 'Project side chat', copyTranscript: false });
+const projectSide = threads.clone(th.id, { title: 'Project side chat' });
 threads.markSideChat(projectSide.id, { type: 'doc', label: 'Brief', quote: '' });
 assert.equal(ps.rootOf(projectSide.id), root, 'side chats share linked or project-storage roots');
 assert.equal(ps.instructionsOf(projectSide.id), ps.instructionsOf(th.id));
@@ -52,7 +52,7 @@ threads.delete(projectSide.id);
 // A task with no project gets its own scratch directory, removed with it.
 const scratch = ps.rootOf(old3.id);
 assert.ok(scratch.includes('scratch') && existsSync(scratch));
-const side = threads.clone(old3.id, { title: 'Side chat', copyTranscript: false });
+const side = threads.clone(old3.id, { title: 'Side chat' });
 threads.markSideChat(side.id, { type: 'general', label: 'New side chat', quote: '' });
 assert.equal(ps.rootOf(side.id), scratch, "side chats share a projectless parent task's scratch folder");
 assert.ok(!threads.list().some((row) => row.id === side.id), 'side chats are hidden from the normal task list');

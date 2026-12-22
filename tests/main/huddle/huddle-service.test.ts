@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ThreadStore } from '../../../src/main/db';
+import { openStores } from '../../support/stores';
 import { HuddleStore } from '../../../src/main/huddle/store';
 import { HuddleService } from '../../../src/main/huddle/service';
 import { PRESET_HATS } from '../../../src/shared/huddle/hats';
@@ -24,13 +24,13 @@ class FakeRuns {
 }
 
 function setup() {
-  const threads = new ThreadStore(':memory:');
+  const { db, threads } = openStores();
   const parent = threads.create(null, 'm', { title: 'Chat' });
   const runs = new FakeRuns();
   const summary = { text: 'Decided: ship.' };
   const spent = { n: 0 };
   const events: { threadId: string; ev: { type: string; [k: string]: unknown } }[] = [];
-  const huddles = new HuddleStore(threads.db);
+  const huddles = new HuddleStore(db);
   const service = new HuddleService({
     huddles,
     threads,
@@ -330,9 +330,9 @@ test('the window reads the huddle, its member names, and can speak to one member
 });
 
 test('the facilitator-only setup sends a question to the facilitator, not the member', () => {
-  const threads = new ThreadStore(':memory:');
+  const { db, threads } = openStores();
   const parent = threads.create(null, 'm', { title: 'Chat' });
-  const huddles = new HuddleStore(threads.db);
+  const huddles = new HuddleStore(db);
   const started: string[] = [];
   const service = new HuddleService(
     {
@@ -357,9 +357,9 @@ test('the facilitator-only setup sends a question to the facilitator, not the me
 });
 
 test('with the blind round off, a member joining later gets the floor so far in its brief', () => {
-  const threads = new ThreadStore(':memory:');
+  const { db, threads } = openStores();
   const parent = threads.create(null, 'm', { title: 'Chat' });
-  const huddles = new HuddleStore(threads.db);
+  const huddles = new HuddleStore(db);
   const started: [string, string][] = [];
   const service = new HuddleService(
     {

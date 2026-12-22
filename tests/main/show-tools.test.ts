@@ -8,7 +8,7 @@ import { showTools } from '../../src/main/agent/tools/show-tools';
 import { applyEvent, emptyState } from '../../src/shared/transcript';
 import { shownUrl, type Shown } from '../../src/shared/shown';
 import { decide, type Context } from '../../src/shared/policy';
-import { ThreadStore } from '../../src/main/db';
+import { openStores } from '../support/stores';
 
 function setup() {
   const work = mkdtempSync(join(tmpdir(), 'pengy-show-'));
@@ -71,19 +71,19 @@ test('files outside the folders, secrets and files beside the page are refused',
 test('what was shown lasts while any chat refers to it', async () => {
   const { store, run, image } = setup();
   const { show } = await run(image, { path: 'plot.png', alt: 'a' });
-  const threads = new ThreadStore(':memory:');
+  const { threads, transcripts } = openStores();
   const chat = threads.create(null, 'm').id;
-  threads.appendEvent(chat, { type: 'show', show: show! });
+  transcripts.appendEvent(chat, { type: 'show', show: show! });
   const status = () => store.respond(shownUrl(show!)).status;
   store.prune(
     () => false,
-    (id) => threads.mentions(id)
+    (id) => transcripts.mentions(id)
   );
   assert.equal(status(), 200);
   threads.delete(chat);
   store.prune(
     () => false,
-    (id) => threads.mentions(id)
+    (id) => transcripts.mentions(id)
   );
   assert.equal(status(), 404);
 });

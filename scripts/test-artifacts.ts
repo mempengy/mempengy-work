@@ -1,16 +1,16 @@
 import type { StructuredToolInterface } from '@langchain/core/tools';
 import assert from 'node:assert';
-import { ThreadStore } from '../src/main/db';
+import { openStores } from '../tests/support/stores';
 import { ArtifactStore } from '../src/main/artifacts';
 import { CommentStore } from '../src/main/comments';
 import { artifactTools } from '../src/main/agent/tools/artifact-tools';
 import { flowLinkMarker, parseFlow, parseFlowLink } from '../src/shared/flow';
 import { docLinkMarker, parseDocLink } from '../src/shared/doc-link';
 
-const threads = new ThreadStore(':memory:');
+const { db, threads } = openStores();
 const thread = threads.create('/w', 'm', { title: 'x' });
 const t2 = threads.create('/w', 'm', { title: 'y' });
-const store = new ArtifactStore(threads.db);
+const store = new ArtifactStore(db);
 assert.equal(store.get(thread.id), null);
 assert.throws(() => store.edit(thread.id, undefined, { oldText: 'a', newText: 'b' }), /no artifact yet/);
 
@@ -58,7 +58,7 @@ for (let i = 0; i < 60; i++) {
 assert.equal(store.versions(thread.id, plan.id).length, 50);
 
 // tools
-const cs = new CommentStore(threads.db);
+const cs = new CommentStore(db);
 const tools: Record<string, StructuredToolInterface> = Object.fromEntries(artifactTools(store, cs).map((tool) => [tool.name, tool]));
 const cfg = { configurable: { thread_id: t2.id } };
 const createdDocMessage = await tools.artifact_create.invoke({ title: 'One', markdown: '# One\nbody' }, cfg);
@@ -83,7 +83,7 @@ assert.match(await tools.artifact_read.invoke({}, cfg), /pass artifact_id/);
 assert.match(await tools.artifact_edit.invoke({ artifact_id: one.id, old_text: 'zzz', new_text: 'y' }, cfg), /^Error: old_text was not found/);
 
 // Side-chat tools resolve to the parent's artifacts and comments without copying them.
-const side = threads.clone(thread.id, { title: 'Side chat', copyTranscript: false });
+const side = threads.clone(thread.id, { title: 'Side chat' });
 threads.markSideChat(side.id, { type: 'doc', label: 'Brief', quote: 'Hello' });
 const sideTools: Record<string, StructuredToolInterface> = Object.fromEntries(
   artifactTools(store, cs, { resourceThreadId: (id) => threads.resourceThreadId(id) }).map((tool) => [tool.name, tool])

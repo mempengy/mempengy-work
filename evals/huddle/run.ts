@@ -15,7 +15,7 @@ import { huddleTools } from '../../src/main/huddle/tools';
 import { toolGroupTools } from '../../src/main/agent/tool-groups';
 import { contextLimit } from '../../src/main/agent/context';
 import { modelInfo, profileFor } from '../../src/main/agent/profiles';
-import { ThreadStore } from '../../src/main/db';
+import { openStores } from '../../tests/support/stores';
 import { ArtifactStore } from '../../src/main/artifacts';
 import { ClaimStore } from '../../src/main/claims';
 import { CommentStore } from '../../src/main/comments';
@@ -82,17 +82,17 @@ export interface HuddleRunOptions {
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 function createStores() {
-  const threads = new ThreadStore(':memory:');
-  const artifacts = new ArtifactStore(threads.db);
-  const comments = new CommentStore(threads.db);
-  const huddles = new HuddleStore(threads.db);
-  const claims = new ClaimStore(threads.db, (actor) => {
+  const { db, threads, transcripts } = openStores();
+  const artifacts = new ArtifactStore(db);
+  const comments = new CommentStore(db);
+  const huddles = new HuddleStore(db);
+  const claims = new ClaimStore(db, (actor) => {
     const member = huddles.member(memberIdOf(actor) ?? '');
 
     return member ? member.name : 'a member';
   });
 
-  return { threads, artifacts, comments, huddles, claims };
+  return { threads, transcripts, artifacts, comments, huddles, claims };
 }
 
 interface AgentParts {
@@ -145,8 +145,8 @@ function createWorld(task: HuddleTask, setup: Setup, options: HuddleRunOptions, 
   const { dir, spill } = folders;
   const meter = new Meter();
   const stores = createStores();
-  const { threads, artifacts, comments, huddles, claims } = stores;
-  const sessions = new SessionStore(threads);
+  const { threads, transcripts, artifacts, comments, huddles, claims } = stores;
+  const sessions = new SessionStore(threads, transcripts);
   const windowOf = (id: string) => options.facts?.contextLimit(id) ?? contextLimit(id);
   const profile = profileFor(modelInfo(options.model, windowOf(options.model)));
   // The last answer of each chat's latest run: the summary of a huddle is the facilitator's last answer.
@@ -183,6 +183,7 @@ function createWorld(task: HuddleTask, setup: Setup, options: HuddleRunOptions, 
   const deps: RunDeps = {
     settings: { activeModel: options.model, helperFor: () => '', permissionMode: 'auto', sandbox: { enabled: true, network: false } },
     threads,
+    transcripts,
     sessions,
     agent,
     attachments: { resolve: (attachment: unknown) => attachment, content: async (text: string) => text },

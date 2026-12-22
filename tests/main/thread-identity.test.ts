@@ -10,7 +10,7 @@ import { AIMessage, HumanMessage } from '@langchain/core/messages';
 import { emptyCheckpoint } from '@langchain/langgraph';
 import { SqliteSaver } from '../../src/main/agent/checkpointer';
 import { compactionNote } from '../../src/main/agent/internal-messages';
-import { ThreadStore } from '../../src/main/db';
+import { openStores } from '../support/stores';
 import { migrateDatabase } from '../../src/main/migrations';
 import { exportAll } from '../../src/main/transfer/export';
 import { applyImport } from '../../src/main/transfer/import';
@@ -93,8 +93,8 @@ test('an older database learns what each chat is and where its title came from',
   const old = openOldDatabase(path);
   seedOldChats(old);
   old.close();
-  const threads = new ThreadStore(path);
-  assert.deepEqual(identities(threads.db), EXPECTED);
+  const { db, threads } = openStores(path);
+  assert.deepEqual(identities(db), EXPECTED);
   assert.deepEqual(threads.orphanedMemberChats(), ['lost-member']);
   const listed = threads.list().map((thread) => thread.id);
   assert.deepEqual(listed.sort(), ['empty', 'lost-fork', 'named', 'picture', 'quoting', 'untitled', 'worker']);
@@ -109,21 +109,21 @@ test('an export from an older build gets the same, and the chats already here ke
   const out = join(folder, 'out.zip');
   await exportAll({ db: old, dir, workspaceRoot: join(folder, 'work'), appVersion: 'old', memory: [], out, readable: () => [] });
 
-  const threads = new ThreadStore(':memory:');
+  const { db, threads, transcripts } = openStores();
   const own = threads.create(null, 'm', { title: 'Mine' });
-  threads.appendUser(own.id, 'Mine');
-  await applyImport({ path: out, db: threads.db, dir, workspaceRoot: join(folder, 'work'), memory: { add: () => undefined } });
-  assert.deepEqual(identities(threads.db), { ...EXPECTED, [own.id]: ['chat', 'user'] });
+  transcripts.appendUser(own.id, 'Mine');
+  await applyImport({ path: out, db, dir, workspaceRoot: join(folder, 'work'), memory: { add: () => undefined } });
+  assert.deepEqual(identities(db), { ...EXPECTED, [own.id]: ['chat', 'user'] });
 });
 
 test('a chosen title is kept even when it reads like one the app would write', () => {
-  const threads = new ThreadStore(':memory:');
+  const { threads, transcripts } = openStores();
   const chat = threads.create(null, 'm').id;
-  threads.appendUser(chat, 'Budget');
+  transcripts.appendUser(chat, 'Budget');
   threads.rename(chat, 'Budget');
   assert.equal(threads.setGeneratedTitle(chat, 'Something else'), false);
   threads.rename(chat, 'New chat');
-  threads.appendUser(chat, 'and another thing');
+  transcripts.appendUser(chat, 'and another thing');
   assert.equal(threads.get(chat)?.title, 'New chat');
 });
 

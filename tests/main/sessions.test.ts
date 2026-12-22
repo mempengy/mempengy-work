@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ThreadStore } from '../../src/main/db';
+import { openStores } from '../support/stores';
 import { SessionStore, type Sink } from '../../src/main/sessions';
 import { foldItem, type ChatDelta } from '../../src/shared/session';
 import { emptyState, type TState } from '../../src/shared/transcript';
@@ -9,8 +9,8 @@ import type { AgentEvent } from '../../src/shared/events';
 const wire = <Value>(value: Value): Value => JSON.parse(JSON.stringify(value)); // what survives IPC
 
 function setup() {
-  const threads = new ThreadStore(':memory:');
-  const sessions = new SessionStore(threads);
+  const { threads, transcripts } = openStores();
+  const sessions = new SessionStore(threads, transcripts);
   const thread = threads.create(null, 'm');
   const window = () => {
     const got: ChatDelta[] = [];
@@ -19,7 +19,7 @@ function setup() {
     return { got, sink };
   };
 
-  return { threads, sessions, id: thread.id, window };
+  return { threads, transcripts, sessions, id: thread.id, window };
 }
 
 const run = (id: string): AgentEvent[] => [
@@ -82,14 +82,14 @@ test('reload mid-run: a fresh window gets the snapshot, then the rest, and ends 
 });
 
 test('usage is kept in the live state although it is not saved', () => {
-  const { sessions, threads, id } = setup();
+  const { sessions, transcripts, id } = setup();
   sessions.user(id, 'q', { attachments: [], checkpointId: null });
   for (const e of run(id)) {
     sessions.emit(id, e);
   }
 
   assert.deepEqual(sessions.snapshot(id).state.usage, { input: 10, limit: 100 });
-  const saved = threads
+  const saved = transcripts
     .load(id)
     .filter((i) => i.kind === 'event')
     .map((i) => (i as { event: { type: string } }).event.type);
@@ -120,23 +120,23 @@ test('a session made by the first event does not apply that event twice', () => 
 });
 
 test('after a restart the chat is rebuilt from its log, and a run that never ended reads as stopped', () => {
-  const { threads, sessions, id } = setup();
+  const { threads, sessions, id, transcripts } = setup();
   sessions.user(id, 'q', { attachments: [], checkpointId: null });
   sessions.emit(id, { type: 'run_start', threadId: id });
-  const restarted = new SessionStore(threads);
+  const restarted = new SessionStore(threads, transcripts);
   assert.equal(restarted.snapshot(id).state.status, 'stopped');
   assert.deepEqual(restarted.attach({ send() {}, alive: () => true }), []);
 });
 
 test('a rewind replaces what windows have', () => {
-  const { sessions, threads, id, window } = setup();
+  const { sessions, id, window, transcripts } = setup();
   const view = window();
   sessions.attach(view.sink);
   sessions.user(id, 'one', { attachments: [], checkpointId: null });
   sessions.emit(id, { type: 'run_end', threadId: id, reason: 'done' });
   sessions.user(id, 'two', { attachments: [], checkpointId: null });
-  const second = threads.userRow(id, 1)!;
-  threads.truncateFromItem(id, second.id);
+  const second = transcripts.userRow(id, 1)!;
+  transcripts.truncateFromItem(id, second.id);
   sessions.rewound(id);
   const last = view.got[view.got.length - 1];
   assert.equal(last.item.kind, 'reset');
@@ -155,7 +155,7 @@ test('a window that has gone away is dropped, not sent to', () => {
 });
 
 test('queued messages are part of the chat state, shown to windows and kept across a restart', () => {
-  const { sessions, threads, id, window } = setup();
+  const { sessions, threads, id, window, transcripts } = setup();
   const view = window();
   sessions.attach(view.sink);
   assert.equal(sessions.enqueue(id, '  next  ', []), true);
@@ -165,7 +165,7 @@ test('queued messages are part of the chat state, shown to windows and kept acro
     sessions.snapshot(id).state.queue?.items.map((i) => i.text),
     ['next']
   );
-  const restarted = new SessionStore(threads);
+  const restarted = new SessionStore(threads, transcripts);
   assert.deepEqual(
     restarted.snapshot(id).state.queue?.items.map((i) => i.text),
     ['next']
@@ -210,26 +210,26 @@ test('a full queue refuses more, and clearing empties it', () => {
 });
 
 test('context usage survives a restart; a rewind forgets it and the queue', () => {
-  const { sessions, threads, id } = setup();
+  const { sessions, threads, id, transcripts } = setup();
   sessions.user(id, 'q', { attachments: [], checkpointId: null });
   sessions.emit(id, { type: 'usage', input: 42, limit: 100 });
   sessions.enqueue(id, 'later', []);
-  const restarted = new SessionStore(threads);
+  const restarted = new SessionStore(threads, transcripts);
   assert.deepEqual(restarted.snapshot(id).state.usage, { input: 42, limit: 100 });
   restarted.rewound(id);
   assert.equal(restarted.snapshot(id).state.usage, undefined);
   assert.equal(restarted.snapshot(id).state.queue, undefined);
-  assert.equal(new SessionStore(threads).snapshot(id).state.queue, undefined, 'and it stays forgotten');
+  assert.equal(new SessionStore(threads, transcripts).snapshot(id).state.queue, undefined, 'and it stays forgotten');
 });
 
 test('startup recovery ends a run the last quit cut short, halts its tools and holds its queue', () => {
-  const { sessions, threads, id } = setup();
+  const { sessions, threads, id, transcripts } = setup();
   sessions.user(id, 'q', { attachments: [], checkpointId: null });
   sessions.emit(id, { type: 'run_start', threadId: id });
   sessions.emit(id, { type: 'tool_start', ns: [], call: { id: 'a', name: 'ls', args: {} } });
   sessions.enqueue(id, 'later', []);
 
-  const restarted = new SessionStore(threads);
+  const restarted = new SessionStore(threads, transcripts);
   assert.deepEqual(restarted.recover(), [id]);
   const state = restarted.snapshot(id).state;
   assert.equal(state.status, 'stopped');
@@ -238,11 +238,11 @@ test('startup recovery ends a run the last quit cut short, halts its tools and h
     'error'
   );
   assert.equal(state.queue?.paused, true);
-  assert.deepEqual(new SessionStore(threads).recover(), [], 'a second start finds nothing more to fix');
+  assert.deepEqual(new SessionStore(threads, transcripts).recover(), [], 'a second start finds nothing more to fix');
 });
 
 test('startup recovery leaves runs that finished or stopped to ask the user alone', () => {
-  const { sessions, threads, id } = setup();
+  const { sessions, threads, id, transcripts } = setup();
   const asking = threads.create(null, 'm').id;
   sessions.user(id, 'q', { attachments: [], checkpointId: null });
   sessions.emit(id, { type: 'run_start', threadId: id });
@@ -251,24 +251,24 @@ test('startup recovery leaves runs that finished or stopped to ask the user alon
   sessions.emit(asking, { type: 'run_start', threadId: asking });
   sessions.emit(asking, { type: 'interrupt', requests: [{ call: { id: 'x', name: 'execute', args: {} }, allowed: ['approve'] }] });
   sessions.emit(asking, { type: 'run_end', threadId: asking, reason: 'interrupted' });
-  const restarted = new SessionStore(threads);
+  const restarted = new SessionStore(threads, transcripts);
   assert.deepEqual(restarted.recover(), []);
   assert.equal(restarted.snapshot(asking).state.status, 'approval');
   assert.equal(restarted.snapshot(id).state.status, 'idle');
 });
 
 test('a resumed run is not mistaken for an orphan, and one cut short after resuming is', () => {
-  const { sessions, threads, id } = setup();
+  const { sessions, threads, id, transcripts } = setup();
   sessions.emit(id, { type: 'run_start', threadId: id });
   sessions.emit(id, { type: 'run_end', threadId: id, reason: 'interrupted' });
   sessions.emit(id, { type: 'decision', decisions: [{ type: 'approve' }] });
   sessions.emit(id, { type: 'run_start', threadId: id });
-  assert.deepEqual(new SessionStore(threads).recover(), [id]);
+  assert.deepEqual(new SessionStore(threads, transcripts).recover(), [id]);
 });
 
 test('idle chats beyond the limit leave memory, and come back from the log unchanged', () => {
-  const threads = new ThreadStore(':memory:');
-  const sessions = new SessionStore(threads, 2);
+  const { threads, transcripts } = openStores();
+  const sessions = new SessionStore(threads, transcripts, 2);
   const ids = [0, 1, 2, 3].map(() => threads.create(null, 'm').id);
   for (const id of ids) {
     sessions.user(id, `msg ${id}`, { attachments: [], checkpointId: null });
@@ -286,8 +286,8 @@ test('idle chats beyond the limit leave memory, and come back from the log uncha
 });
 
 test('a chat that is working or waiting is never evicted', () => {
-  const threads = new ThreadStore(':memory:');
-  const sessions = new SessionStore(threads, 1);
+  const { threads, transcripts } = openStores();
+  const sessions = new SessionStore(threads, transcripts, 1);
   const busy = threads.create(null, 'm').id;
   sessions.user(busy, 'q', { attachments: [], checkpointId: null });
   sessions.emit(busy, { type: 'run_start', threadId: busy });
@@ -300,8 +300,8 @@ test('a chat that is working or waiting is never evicted', () => {
 });
 
 test('numbers stay above what a window has seen after a chat is rebuilt, so the window refetches rather than skipping', () => {
-  const threads = new ThreadStore(':memory:');
-  const sessions = new SessionStore(threads, 1);
+  const { threads, transcripts } = openStores();
+  const sessions = new SessionStore(threads, transcripts, 1);
   const first = threads.create(null, 'm').id;
   const second = threads.create(null, 'm').id;
   sessions.user(first, 'q', { attachments: [], checkpointId: null });

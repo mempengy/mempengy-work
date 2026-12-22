@@ -1,5 +1,5 @@
 import { cleanTitle, provisionalTitle } from '../src/shared/title';
-import { ThreadStore } from '../src/main/db';
+import { openStores } from '../tests/support/stores';
 
 let bad = 0;
 const ok = (isPassing: boolean, label: string) => (isPassing ? console.log('ok  ', label) : (bad++, console.log('FAIL', label)));
@@ -12,18 +12,17 @@ ok((cleanTitle('x'.repeat(100)) ?? '').length <= 60, 'long titles cut');
 ok(provisionalTitle('> quoted\n\nwhat is this?') === 'what is this?', 'provisional skips quotes');
 ok(provisionalTitle('', 'shot.png') === 'shot.png', 'provisional from attachment name');
 
-const ts = new ThreadStore(':memory:');
+const { threads: ts, transcripts } = openStores();
 const thread = ts.create('/tmp', 'm');
-ok(ts.untitled(thread.id) === null, 'no messages: nothing to title');
-ts.appendUser(thread.id, 'help me plan a trip to Lisbon in spring');
-ok(ts.untitled(thread.id)?.text.startsWith('help me plan') === true, 'first message gives a provisional title');
+transcripts.appendUser(thread.id, 'help me plan a trip to Lisbon in spring');
+ok(ts.get(thread.id)?.title.startsWith('help me plan') === true && ts.canRetitle(thread.id), 'first message gives a provisional title');
 ok(
   ts.setGeneratedTitle(thread.id, 'Lisbon spring trip') === true && ts.list().find((entry) => entry.id === thread.id)?.title === 'Lisbon spring trip',
   'generated title applied'
 );
-ok(ts.untitled(thread.id) === null && ts.setGeneratedTitle(thread.id, 'Other') === false, 'not overwritten twice');
+ok(!ts.canRetitle(thread.id) && ts.setGeneratedTitle(thread.id, 'Other') === false, 'not overwritten twice');
 const renamed = ts.create('/tmp', 'm');
-ts.appendUser(renamed.id, 'draft the launch email');
+transcripts.appendUser(renamed.id, 'draft the launch email');
 ts.rename(renamed.id, 'My own name');
 ok(
   ts.setGeneratedTitle(renamed.id, 'Generated') === false && ts.list().find((entry) => entry.id === renamed.id)?.title === 'My own name',
@@ -31,8 +30,8 @@ ok(
 );
 const refactor = ts.create('/tmp', 'm');
 const spaceAt48 = 'Can you help me refactor the authentication flow in our backend';
-ts.appendUser(refactor.id, spaceAt48);
-ok(!provisionalTitle(spaceAt48).endsWith(' ') && ts.untitled(refactor.id) !== null, 'a title cut at a space stays provisional');
+transcripts.appendUser(refactor.id, spaceAt48);
+ok(!provisionalTitle(spaceAt48).endsWith(' ') && ts.canRetitle(refactor.id), 'a title cut at a space stays provisional');
 ok(
   ts.setGeneratedTitle(refactor.id, 'Auth flow refactor') === true && ts.list().find((entry) => entry.id === refactor.id)?.title === 'Auth flow refactor',
   'generated title applied after 48-char boundary space'

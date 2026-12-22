@@ -1,14 +1,41 @@
+import type { DatabaseSync } from 'node:sqlite';
 import { provisionalTitle } from '../shared/title';
 import type { AgentEvent } from '../shared/events';
 import type { Attachment } from '../shared/attachments';
-import type { ThreadItem } from '../shared/ipc';
-import { and, asc, desc, eq, gte, sql } from 'drizzle-orm';
+import type { ContentHit, ThreadItem } from '../shared/ipc';
+import { HIT_END, HIT_START } from '../shared/search';
+import { and, asc, desc, eq, gte, like, lt, sql } from 'drizzle-orm';
+import { listed, type ThreadStore } from './db';
+import { orm } from './migrations';
 import { items } from './schema';
 import type { TurnRecord } from './snapshots';
-import { ThreadTable } from './db-base';
 
-/** What was said in a chat: appending, reading back, and cutting it at an earlier message. */
-export class ThreadTranscript extends ThreadTable {
+/** What is kept of a message the user sent. */
+interface SavedUserMessage {
+  text: string;
+  attachments?: Attachment[];
+  checkpointId?: string | null;
+  quiet?: boolean;
+  replyTo?: string;
+  focusHatId?: string;
+  /** What the folder looked like around the turn this message started. */
+  turn?: Partial<TurnRecord>;
+}
+
+/** What was said in each chat, user messages and agent events in order: appending, reading back, searching, and cutting or copying at an earlier message. */
+export class TranscriptStore {
+  private orm;
+
+  /** Runs of tokens and of reasoning, joined here and saved as one item when something else follows. */
+  private pending = new Map<string, { type: 'token' | 'thought'; ns: string[]; task?: string; text: string }>();
+
+  constructor(
+    db: DatabaseSync,
+    private threads: Pick<ThreadStore, 'setProvisionalTitle' | 'touch'>
+  ) {
+    this.orm = orm(db);
+  }
+
   appendUser(
     threadId: string,
     text: string,
@@ -21,9 +48,7 @@ export class ThreadTranscript extends ThreadTable {
     }: { attachments?: Attachment[]; checkpointId?: string | null; quiet?: boolean; replyTo?: string; focusHatId?: string } = {}
   ) {
     this.flush(threadId);
-    const payload: { text: string; attachments?: Attachment[]; checkpointId?: string | null; quiet?: boolean; replyTo?: string; focusHatId?: string } = {
-      text
-    };
+    const payload: SavedUserMessage = { text };
     if (focusHatId) {
       payload.focusHatId = focusHatId;
     }
@@ -46,12 +71,8 @@ export class ThreadTranscript extends ThreadTable {
 
     const id = this.insert(threadId, 'user', payload);
     // First message names the thread.
-    const title = provisionalTitle(text, attachments[0]?.name);
-    if (title && this.titleSource(threadId) === 'default') {
-      this.setTitle(threadId, title, 'provisional');
-    }
-
-    this.touch(threadId);
+    this.threads.setProvisionalTitle(threadId, provisionalTitle(text, attachments[0]?.name));
+    this.threads.touch(threadId);
 
     return id;
   }
@@ -61,16 +82,11 @@ export class ThreadTranscript extends ThreadTable {
    * message itself, so a rewind or a fork takes them along with it.
    */
   setTurnTrees(itemId: number, trees: Partial<TurnRecord>) {
-    const row = this.orm
-      .select({ json: items.json })
-      .from(items)
-      .where(and(eq(items.id, itemId), eq(items.kind, 'user')))
-      .get();
-    if (!row) {
+    const j = this.userItem(itemId);
+    if (!j) {
       return;
     }
 
-    const j = JSON.parse(row.json) as { turn?: Partial<TurnRecord> };
     const folders = { ...j.turn?.folders };
     for (const [folder, tree] of Object.entries(trees.folders ?? {})) {
       folders[folder] = { ...folders[folder], ...tree };
@@ -90,18 +106,20 @@ export class ThreadTranscript extends ThreadTable {
 
   /** What the folder looked like around one turn, or null when that message is gone. */
   turnOf(itemId: number): TurnRecord | null {
+    const saved = this.userItem(itemId);
+
+    return saved && { ...saved.turn, start: saved.turn?.start ?? null, end: saved.turn?.end ?? null };
+  }
+
+  /** The user message saved as this item, or null when it is gone. */
+  private userItem(itemId: number): SavedUserMessage | null {
     const row = this.orm
       .select({ json: items.json })
       .from(items)
       .where(and(eq(items.id, itemId), eq(items.kind, 'user')))
       .get();
-    if (!row) {
-      return null;
-    }
 
-    const turn = (JSON.parse(row.json) as { turn?: Partial<TurnRecord> }).turn;
-
-    return { ...turn, start: turn?.start ?? null, end: turn?.end ?? null };
+    return row ? (JSON.parse(row.json) as SavedUserMessage) : null;
   }
 
   /** The newest user message of a chat, which a turn that outlived the app belongs to. */
@@ -130,7 +148,7 @@ export class ThreadTranscript extends ThreadTable {
       .all();
 
     return rows.map((row) => {
-      const turn = (JSON.parse(row.json) as { turn?: Partial<TurnRecord> }).turn;
+      const turn = (JSON.parse(row.json) as SavedUserMessage).turn;
 
       return { ...turn, id: row.id, start: turn?.start ?? null, end: turn?.end ?? null };
     });
@@ -182,9 +200,8 @@ export class ThreadTranscript extends ThreadTable {
     return cut;
   }
 
-  /** Locate the Nth user message row (0-based) for a thread. */
-  userRow(threadId: string, userIndex: number): { id: number; text: string; attachments?: Attachment[]; checkpointId?: string | null } | null {
-    this.flush(threadId);
+  /** The Nth user message (0-based) of a chat, as saved. */
+  private userMessage(threadId: string, userIndex: number): { id: number; saved: SavedUserMessage } | null {
     if (userIndex < 0) {
       return null;
     }
@@ -197,32 +214,20 @@ export class ThreadTranscript extends ThreadTable {
       .limit(1)
       .offset(userIndex)
       .get();
-    if (!row) {
-      return null;
-    }
 
-    const j = JSON.parse(row.json) as { text: string; attachments?: Attachment[]; checkpointId?: string | null };
+    return row ? { id: row.id, saved: JSON.parse(row.json) as SavedUserMessage } : null;
+  }
 
-    return { id: row.id, text: j.text, attachments: j.attachments, checkpointId: j.checkpointId };
+  /** Locate the Nth user message row (0-based) for a thread. */
+  userRow(threadId: string, userIndex: number): { id: number; text: string; attachments?: Attachment[]; checkpointId?: string | null } | null {
+    const message = this.userMessage(threadId, userIndex);
+
+    return message && { id: message.id, text: message.saved.text, attachments: message.saved.attachments, checkpointId: message.saved.checkpointId };
   }
 
   /** The expert the user was talking to once the Nth user message (0-based) was sent: null when that message went to nobody in particular, or there is no such message. */
   focusAfter(threadId: string, userIndex: number): string | null {
-    this.flush(threadId);
-    if (userIndex < 0) {
-      return null;
-    }
-
-    const row = this.orm
-      .select({ json: items.json })
-      .from(items)
-      .where(and(eq(items.threadId, threadId), eq(items.kind, 'user')))
-      .orderBy(asc(items.id))
-      .limit(1)
-      .offset(userIndex)
-      .get();
-
-    return row ? ((JSON.parse(row.json) as { focusHatId?: string }).focusHatId ?? null) : null;
+    return this.userMessage(threadId, userIndex)?.saved.focusHatId ?? null;
   }
 
   /** Delete the user message at `itemId` and every item after it in the thread. */
@@ -232,7 +237,7 @@ export class ThreadTranscript extends ThreadTable {
       .delete(items)
       .where(and(eq(items.threadId, threadId), gte(items.id, itemId)))
       .run();
-    this.touch(threadId);
+    this.threads.touch(threadId);
   }
 
   /** Whether a saved transcript contains this text (an id), so a fork can tell which huddles it still has. */
@@ -273,7 +278,7 @@ export class ThreadTranscript extends ThreadTable {
 
     this.flush(threadId);
     this.insert(threadId, 'event', e);
-    this.touch(threadId);
+    this.threads.touch(threadId);
   }
 
   load(threadId: string): ThreadItem[] {
@@ -285,17 +290,110 @@ export class ThreadTranscript extends ThreadTable {
       .orderBy(asc(items.id))
       .all();
 
-    return rows.map((row) =>
-      row.kind === 'user'
-        ? {
-            kind: 'user',
-            text: JSON.parse(row.json).text,
-            attachments: JSON.parse(row.json).attachments,
-            ...(JSON.parse(row.json).quiet ? { quiet: true } : {}),
-            ...(JSON.parse(row.json).replyTo ? { replyTo: JSON.parse(row.json).replyTo } : {}),
-            at: row.at
-          }
-        : { kind: 'event', event: JSON.parse(row.json), at: row.at }
+    return rows.map((row) => {
+      if (row.kind !== 'user') {
+        return { kind: 'event', event: JSON.parse(row.json) as AgentEvent, at: row.at };
+      }
+
+      const { text, attachments, quiet, replyTo } = JSON.parse(row.json) as SavedUserMessage;
+
+      return { kind: 'user', text, attachments, ...(quiet ? { quiet: true } : {}), ...(replyTo ? { replyTo } : {}), at: row.at };
+    });
+  }
+
+  /**
+   * Chats whose log says a run started and never ended: the app quit or crashed mid-run. A run that stopped to ask the user
+   * ends with `run_end` too (reason "interrupted"), so those are not listed.
+   */
+  orphanedRuns(): string[] {
+    const rows = this.orm.all<{ thread_id: string }>(sql`
+      SELECT thread_id FROM items i
+      WHERE kind = 'event' AND json_extract(json, '$.type') = 'run_start'
+        AND id = (SELECT MAX(j.id) FROM items j WHERE j.thread_id = i.thread_id AND j.kind = 'event' AND json_extract(j.json, '$.type') IN ('run_start', 'run_end'))`);
+
+    return rows.map((row) => row.thread_id);
+  }
+
+  /** Chats whose messages match `query`, best first, one hit per chat. Words match by prefix, so results follow the typing. */
+  search(query: string, limit = 20): ContentHit[] {
+    const words = query.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+    if (!words.length) {
+      return [];
+    }
+
+    this.flushAll();
+    const match = words.map((word, i) => `"${word}"${i === words.length - 1 ? '*' : ''}`).join(' ');
+    // items_fts is a virtual table that the schema does not describe, so this one stays SQL.
+    const rows = this.orm.all<ContentHit>(sql`
+      SELECT f.thread_id AS threadId, snippet(items_fts, 0, ${HIT_START}, ${HIT_END}, '…', 14) AS snippet
+      FROM items_fts f JOIN threads t ON t.id = f.thread_id
+      WHERE items_fts MATCH ${match} AND ${listed(sql`t.kind`)}
+      ORDER BY rank LIMIT ${limit * 5}`);
+    const seen = new Set<string>();
+
+    return rows.filter((row) => !seen.has(row.threadId) && !!seen.add(row.threadId)).slice(0, limit);
+  }
+
+  /** Whether any saved transcript still refers to this shown item. */
+  mentions(shownId: string): boolean {
+    return !!this.orm
+      .select({ id: items.id })
+      .from(items)
+      .where(like(items.json, `%${shownId}%`))
+      .limit(1)
+      .get();
+  }
+
+  /** Copies what was said in one chat into another: all of it, or what came before the item `beforeItemId`. */
+  copy(fromThreadId: string, toThreadId: string, beforeItemId?: number) {
+    this.flush(fromThreadId);
+    const isFromSource = eq(items.threadId, fromThreadId);
+    const copied = this.orm
+      .select({ kind: items.kind, json: items.json, at: items.at })
+      .from(items)
+      .where(beforeItemId === undefined ? isFromSource : and(isFromSource, lt(items.id, beforeItemId)))
+      .orderBy(asc(items.id))
+      .all();
+    this.orm.transaction((tx) => {
+      // In batches, to stay under SQLite's limit on bound values per statement.
+      for (let i = 0; i < copied.length; i += 500) {
+        tx.insert(items)
+          .values(copied.slice(i, i + 500).map((item) => ({ ...item, threadId: toThreadId })))
+          .run();
+      }
+    });
+  }
+
+  /** The chat is being deleted: what was still waiting to be saved for it is not. */
+  forget(threadId: string) {
+    this.pending.delete(threadId);
+  }
+
+  private flush(threadId: string) {
+    const pending = this.pending.get(threadId);
+    if (!pending) {
+      return;
+    }
+
+    this.pending.delete(threadId);
+    this.insert(threadId, 'event', {
+      type: pending.type,
+      ns: pending.ns,
+      ...(pending.task ? { task: pending.task } : {}),
+      text: pending.text
+    } satisfies AgentEvent);
+  }
+
+  flushAll() {
+    [...this.pending.keys()].forEach((id) => this.flush(id));
+  }
+
+  private insert(threadId: string, kind: string, payload: unknown): number {
+    return Number(
+      this.orm
+        .insert(items)
+        .values({ threadId, kind, json: JSON.stringify(payload), at: Date.now() })
+        .run().lastInsertRowid
     );
   }
 }

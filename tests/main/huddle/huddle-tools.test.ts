@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ThreadStore } from '../../../src/main/db';
+import { openStores } from '../../support/stores';
 import { HuddleStore } from '../../../src/main/huddle/store';
 import { HuddleService } from '../../../src/main/huddle/service';
 import { huddleTools } from '../../../src/main/huddle/tools';
@@ -21,11 +21,11 @@ const base: Context = {
 };
 
 function setup() {
-  const threads = new ThreadStore(':memory:');
+  const { db, threads } = openStores();
   const parent = threads.create(null, 'm', { title: 'Chat' });
   const started: string[] = [];
   const service = new HuddleService({
-    huddles: new HuddleStore(threads.db),
+    huddles: new HuddleStore(db),
     threads,
     artifacts: { list: () => [] },
     comments: { add: () => ({ id: 1 }) as never, reply: () => ({}) as never, resolve: () => undefined, list: () => [] },
