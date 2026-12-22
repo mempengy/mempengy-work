@@ -14,6 +14,9 @@ import { PLUGIN_SKILLS_ROUTE } from '../plugins';
 import { USER_SKILLS_ROUTE } from '../skills';
 import { CODE_SUMMARY_PROMPT, summarizationFor } from './context';
 import { interruptFor } from './permissions';
+import { shellGuard } from '../computer/shell-guard';
+import type { ComputerAccess } from '../computer/access';
+import { REQUEST_ACCESS } from '../../shared/computer';
 import { toolsForMode } from './modes';
 import { planGuard } from './plan-mode';
 import { toolNudges } from './nudges';
@@ -25,14 +28,14 @@ import { steering } from './steering';
 import { clearOldResults, clearThreshold, KEEP_RECENT, STEP } from './clear-results';
 import { dedupeReads } from './read-dedup';
 import { loopGuard } from './loop-guard';
-import { CONTRIB_GROUPS, deferTools, GROUP_NAMES, TOOL_GROUPS, toolGroupTools, WORK_DEFERRED } from './tool-groups';
+import { CONTRIB_GROUPS, deferTools, WORK_DEFERRED, withOptionalGroups } from './tool-groups';
 import { pruneScreenshots } from './screenshots';
 import { RUN_LIMITS } from '../../shared/limits';
 import { runBudget } from './run-budget';
 import { callGate } from './call-gate';
 import { diagnosticsMiddleware, type DiagnosticsDeps } from './diagnostics-middleware';
 import { toolImages, type ImageSupport } from './tool-images';
-import { codingPrompt, HATCH_NOTE, HUDDLE_NOTE, RESEARCHER, SKILL_SHELL_NOTE, systemPrompt } from './prompts';
+import { codingPrompt, HATCH_NOTE, HUDDLE_NOTE, RESEARCHER, SKILL_SHELL_NOTE, systemPrompt, COMPUTER_NOTE } from './prompts';
 import type { NetworkApprovals } from './network-approvals';
 import { streamSummaries } from './summaries';
 import { base, type ModelProfile, type ProfileSettings } from './profiles';
@@ -73,6 +76,7 @@ export interface AgentBlueprint {
   /** Command prefixes the user chose to always allow, for the project of a chat. */
   allowedCommands?: (threadId: string | undefined) => string[];
   networkApprovals?: NetworkApprovals;
+  computerAccess?: ComputerAccess;
   /** Runs checks on edited files in code chats; absent in tests. */
   diagnostics?: Pick<DiagnosticsDeps, 'sandboxManager' | 'getSandboxSettings'>;
   /** Whether a chat is in plan mode right now, read on every tool call. */
@@ -161,21 +165,6 @@ function withClearedResults<TMiddleware extends { wrapModelCall?: (request: neve
   };
 }
 
-/**
- * The computer tools need a model that can see. Optional groups (computer use, and those of `contrib/` features) are offered by
- * `use_tools` only in a build that has their tools.
- */
-function withOptionalGroups<TTool extends { name: string }>(all: TTool[], vision: boolean): TTool[] {
-  const tools = vision ? all : all.filter((tool) => !tool.name.startsWith('computer_'));
-  const offered = new Set(tools.map((tool) => tool.name));
-  const extra = Object.keys(TOOL_GROUPS).filter((group) => TOOL_GROUPS[group].optional && TOOL_GROUPS[group].tools.some((toolName) => offered.has(toolName)));
-  if (!extra.length) {
-    return tools;
-  }
-
-  return tools.map((tool) => (tool.name === 'use_tools' ? (toolGroupTools([...GROUP_NAMES, ...extra])[0] as unknown as TTool) : tool));
-}
-
 /** The groups a chat starts without: the profile's list or the chat type's, and always the features'. Undefined means all of them. */
 const deferredGroups = (mode: ThreadMode, tuned: readonly string[] | undefined): string[] | undefined => {
   const own = tuned ?? (mode === 'code' ? undefined : WORK_DEFERRED);
@@ -197,7 +186,7 @@ function promptFor(blueprint: AgentBlueprint, tools: StructuredTool[], promptSuf
     promptSuffix
   );
   if (!blueprint.hat) {
-    return basePrompt;
+    return tools.some((tool) => tool.name === REQUEST_ACCESS) ? `${basePrompt}\n\n${COMPUTER_NOTE}` : basePrompt;
   }
 
   // A member's prompt is the chat's prompt, then the rules every member gets, then its hat.
@@ -222,11 +211,15 @@ interface Build {
   tuning: ProfileSettings;
   /** The chat's model, wrapped so its summaries stream. */
   model: BaseLanguageModel;
+  /** This build offers the computer tools. */
+  hasComputer: boolean;
 }
 
 /** Which tools the model sees, and what it is told when it asks for one it may not have. */
-function toolVisibility({ blueprint, mode, tuning }: Build) {
+function toolVisibility({ blueprint, mode, tuning, hasComputer }: Build) {
   return [
+    // Shell commands that reach other apps are turned back towards the computer tools, which ask first.
+    ...(hasComputer ? [shellGuard()] : []),
     // A member sees only the tools its role needs; the rest are hidden and refused.
     ...(blueprint.hat ? [onlyTools(blueprint.readOnly ? CONSULT_TOOLS : MEMBER_TOOLS)] : []),
     // Says which arguments a tool dropped because it does not declare them.
@@ -364,15 +357,17 @@ export function buildAgent(blueprint: AgentBlueprint): BuiltAgent {
   const tools = withOptionalGroups(toolsForMode(mode, blueprint.tools), !!blueprint.images?.vision);
   const tuning = (blueprint.profile ?? base).settings;
   const model = streamSummaries(blueprint.model);
-  const build: Build = { blueprint, mode, tuning, model };
+  const hasComputer = tools.some((tool) => tool.name === REQUEST_ACCESS);
+  const build: Build = { blueprint, mode, tuning, model, hasComputer };
   const interruptOn = interruptFor(blueprint.permission, {
     external: blueprint.externalTools.map((tool) => tool.name),
     sandbox: blueprint.sandbox,
     allowed: blueprint.allowedCommands,
     networkApprovals: blueprint.networkApprovals,
+    computerAccess: blueprint.computerAccess,
     chat: mode,
     isPlanning: blueprint.isPlanning,
-    computer: tools.some((tool) => tool.name.startsWith('computer_'))
+    computer: hasComputer
   });
   const agent = createDeepAgent({
     model,

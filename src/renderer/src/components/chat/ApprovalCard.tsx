@@ -17,6 +17,8 @@ import { useCanAnimate } from './enter';
 import { isShellTool } from '@/tool-kinds';
 import { copy } from '../../../../themes/active';
 import { HuddleSuggestion } from './HuddleSuggestion';
+import { ComputerAccessCard } from './ComputerAccessCard';
+import { REQUEST_ACCESS } from '../../../../shared/computer';
 import { customDescription, RequestPreview } from './RequestPreview';
 
 type ApprovalBlock = Extract<Block, { kind: 'approval' }>;
@@ -330,6 +332,10 @@ export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'appro
   const request = b.requests.length === 1 ? b.requests[0] : null;
   if (request && b.status === 'pending' && (request.call.name === 'huddle_start' || request.call.name === 'huddle_add')) {
     return <HuddleSuggestion b={b} threadId={threadId} call={request.call} />;
+  }
+
+  if (request && b.status === 'pending' && request.call.name === REQUEST_ACCESS) {
+    return <ComputerAccessCard threadId={threadId} args={request.call.args} />;
   }
 
   return <ApprovalCardDefault b={b} threadId={threadId} />;

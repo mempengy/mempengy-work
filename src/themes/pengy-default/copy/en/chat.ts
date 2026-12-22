@@ -176,6 +176,10 @@ export default {
       done: 'Loaded more tools',
       doing: 'Loading more tools'
     },
+    computer_request_access: {
+      done: 'Asked to use your apps',
+      doing: 'Asking to use your apps'
+    },
     computer_list: {
       done: 'Checked the open apps',
       doing: 'Checking the open apps'
@@ -215,6 +219,14 @@ export default {
     computer_set_value: {
       done: 'Filled in a field in {x}',
       doing: 'Filling in a field in {x}'
+    },
+    computer_do: {
+      done: 'Did several steps in {x}',
+      doing: 'Working through steps in {x}'
+    },
+    computer_menu: {
+      done: 'Used a menu in {x}',
+      doing: 'Choosing from a menu in {x}'
     },
     browser_navigate: {
       done: 'Opened {x}',
@@ -396,6 +408,8 @@ export default {
       computer_type: (app: string) => `type into ${app}`,
       computer_key: (app: string) => `press keys in ${app}`,
       computer_set_value: (app: string) => `fill in a field in ${app}`,
+      computer_do: (app: string) => `do several steps in ${app}`,
+      computer_menu: (app: string) => `use a menu in ${app}`,
       other: (app: string) => `use ${app}`
     }
   },
@@ -479,6 +493,17 @@ export default {
     rewind: ' Rewind',
     forkEdit: 'Fork & edit from here',
     forkEditLabel: 'Fork and edit from here'
+  },
+  computerAccess: {
+    title: (name: string) => `${name} wants to use other apps on this Mac`,
+    apps: (apps: string) => `Apps it plans to use: ${apps}.`,
+    scope: 'Allowing lets it see and control any app that is not refused, not only those named.',
+    images: 'Screenshots of those apps are sent to your model provider.',
+    missing: (permission: string) => `macOS has not given this app ${permission} permission yet, so allowing is not enough.`,
+    once: 'Allow this time',
+    chat: 'Allow in this chat',
+    always: 'Always allow',
+    deny: 'Deny'
   },
   approval: {
     allow: 'Allow',

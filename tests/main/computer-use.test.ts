@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { AIMessage, AIMessageChunk, HumanMessage, ToolMessage } from '@langchain/core/messages';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { ChatGenerationChunk } from '@langchain/core/outputs';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AgentService } from '../../src/main/agent/service';
@@ -13,6 +13,7 @@ import { computerTools, type ComputerDeps } from '../../src/main/computer/tools'
 import { Settings } from '../../src/main/settings';
 import { applyEvent, emptyState } from '../../src/shared/transcript';
 import { ControlLock, occluders, systemChord } from '../../src/main/computer/guard';
+import { ComputerAccess } from '../../src/main/computer/access';
 import type { ComputerDriver } from '../../src/main/computer/driver';
 import { actionText, elementTree } from '../../src/main/computer/results';
 import { dropOldScreenshots } from '../../src/main/agent/screenshots';
@@ -72,7 +73,7 @@ function fake() {
 function setup(worker = false, more: Partial<ComputerDeps> = {}) {
   const { driver, calls } = fake();
   const lock = new ControlLock();
-  const tools = computerTools({ driver, lock, isWorker: () => worker, ownPid: 99, ...more });
+  const tools = computerTools({ driver, lock, isWorker: () => worker, ownPid: 99, settleDelays: [0, 0], ...more });
   const run = (name: string, args: object, thread = 't1', configurable: object = {}) =>
     (tools.find((tool) => tool.name === name) as unknown as { invoke: (input: unknown, config: unknown) => Promise<unknown> }).invoke(args, {
       configurable: { thread_id: thread, ...configurable }
@@ -108,8 +109,11 @@ test('terminals, IDEs, browsers, password managers, other agents and Mempengy ar
 test('an action is aimed only at a window of the app it names, and always in the background', async () => {
   const { run, calls } = setup();
   await run('computer_look', { app: CALC, window: 1 });
-  assert.match(String(await run('computer_click', { app: CALC, window: 1, element: 's1:1' })), /not confirmed/);
-  assert.deepEqual(calls.at(-1), { name: 'click', args: { pid: 10, window_id: 1, element_token: 's1:1', delivery_mode: 'background' } });
+  assert.match(JSON.stringify(await run('computer_click', { app: CALC, window: 1, element: 's1:1' })), /not confirmed/);
+  assert.deepEqual(calls.filter((call) => call.name === 'click').at(-1), {
+    name: 'click',
+    args: { pid: 10, window_id: 1, element_token: 's1:1', delivery_mode: 'background' }
+  });
   const before = calls.length;
   assert.match(String(await run('computer_click', { app: CALC, window: 2, x: 1, y: 1 })), /does not belong/);
   assert.match(String(await run('computer_click', { app: 'com.apple.Terminal', window: 2, x: 1, y: 1 })), /off limits/);
@@ -174,7 +178,8 @@ test('computer tools never ask for approval, and plan mode refuses control', asy
     readOnly: false,
     allowlisted: false,
     destructive: false,
-    appGranted: true
+    appGranted: true,
+    needsComputerAccess: false
   };
   assert.equal(decide('computer_click', 'code', base), 'deny');
   assert.equal(decide('computer_look', 'code', base), 'allow');
@@ -210,6 +215,10 @@ test('only the newest screenshots are sent, moving in steps', () => {
 /** Loads the computer group, looks at Calculator, then answers. Remembers what each step was offered. */
 class Script extends BaseChatModel {
   offered: string[][] = [];
+  /** Calls to make together in one reply after looking. */
+  together: { name: string; args: Record<string, unknown> }[] = [];
+  /** Replaces the usual first steps. */
+  replies?: { name: string; args: Record<string, unknown> }[][];
   step = 0;
   _llmType() {
     return 'script';
@@ -230,22 +239,27 @@ class Script extends BaseChatModel {
       { name: 'use_tools', args: { groups: ['computer'] } },
       { name: 'computer_look', args: { app: CALC, window: 1 } }
     ];
-    const call = calls[this.step++];
-    const chunk = call
-      ? { content: '', tool_call_chunks: [{ id: `c${this.step}`, name: call.name, args: JSON.stringify(call.args), index: 0 }] }
+    const replies = this.replies ?? [...calls.map((call) => [call]), ...(this.together.length ? [this.together] : [])];
+    const reply = replies[this.step++];
+    const chunk = reply
+      ? {
+          content: '',
+          tool_call_chunks: reply.map((call, i) => ({ id: `c${this.step}-${i}`, name: call.name, args: JSON.stringify(call.args), index: i }))
+        }
       : { content: 'done' };
     yield new ChatGenerationChunk({ text: chunk.content, message: new AIMessageChunk(chunk) });
   }
 }
 
-async function runChat(vision: boolean) {
+async function runChat(vision: boolean, together: Script['together'] = []) {
   const { driver, calls } = fake();
   const model = new Script({});
-  const tools = [...computerTools({ driver, lock: new ControlLock(), isWorker: () => false, ownPid: 99 }), ...toolGroupTools()];
+  model.together = together;
+  const tools = [...computerTools({ driver, lock: new ControlLock(), isWorker: () => false, ownPid: 99, settleDelays: [0] }), ...toolGroupTools()];
   const service = new AgentService({ resolveModel: () => model as never, tools: () => tools as never, seesImages: () => vision });
   const events: AgentEvent[] = [];
   const dir = mkdtempSync(join(tmpdir(), 'pengy-computer-'));
-  const options = { threadId: `e2e-${vision}`, workspace: dir, model: 'anthropic:x', permission: 'auto' as const, mode: 'work' as const };
+  const options = { threadId: `e2e-${vision}-${together.length}`, workspace: dir, model: 'anthropic:x', permission: 'auto' as const, mode: 'work' as const };
   await service.send(options, 'add in the calculator', (e) => events.push(e));
 
   return { service, options, events, calls, model };
@@ -261,6 +275,13 @@ test('in a real run, the group loads and the first look runs without asking', as
     ['get_window_state'],
     JSON.stringify(events)
   );
+});
+
+test('in a real run, clicks sent in one reply all land before the window is read', async () => {
+  const click = { name: 'computer_click', args: { app: CALC, window: 1, element: 's1:1' } };
+  const { events, calls } = await runChat(true, [click, click, click]);
+  const names = calls.map((call) => call.name);
+  assert.deepEqual(names.slice(0, 4), ['get_window_state', 'click', 'click', 'click'], JSON.stringify(events));
 });
 
 test('a model that cannot see is not offered the computer', async () => {
@@ -282,8 +303,19 @@ test('the cursor is drawn at the target window layer, masked by windows in front
     occluders: [
       { x: 0, y: 0, width: 400, height: 300 },
       { x: 0, y: 0, width: 400, height: 300 }
-    ]
+    ],
+    isClick: true
   });
+  // A look and a key press leave the cursor where the click put it.
+  await run('computer_look', { app: CALC, window: 1 });
+  await run('computer_key', { app: CALC, window: 1, key: 'return' });
+  assert.deepEqual(
+    steps.slice(-2).map((step) => step.point),
+    [
+      { x: 40, y: 50 },
+      { x: 40, y: 50 }
+    ]
+  );
   const at = (
     id: number,
     zIndex: number,
@@ -318,7 +350,7 @@ test('the cursor is drawn at the target window layer, masked by windows in front
 
 test('an overlay that fails does not stop the work, and Stop during it does', async () => {
   const broken = setup(false, { show: async () => Promise.reject(new Error('no window')) });
-  assert.match(String(await broken.run('computer_click', { app: CALC, window: 1, x: 1, y: 1 })), /Sent/);
+  assert.match(JSON.stringify(await broken.run('computer_click', { app: CALC, window: 1, x: 1, y: 1 })), /Sent/);
   const stop = new AbortController();
   const { driver, calls } = fake();
   const tools = computerTools({ driver, lock: new ControlLock(), isWorker: () => false, ownPid: 99, show: async () => stop.abort() });
@@ -328,7 +360,7 @@ test('an overlay that fails does not stop the work, and Stop during it does', as
 });
 
 test('switching computer use off stops the tools at once', async () => {
-  const { run, calls } = setup(false, { enabled: () => false });
+  const { run, calls } = setup(false, { access: () => 'off' });
   assert.match(String(await run('computer_list', {})), /switched off/);
   assert.equal(calls.length, 0);
 });
@@ -355,16 +387,132 @@ test('a screenshot keeps a small copy for the transcript, apart from what the mo
   assert.ok(state.blocks.some((block) => block.kind === 'tool' && block.image === 'data:image/jpeg;base64,small'));
 });
 
-test('computer use is off until switched on, and switching it rebuilds agents', () => {
-  const settings = new Settings(mkdtempSync(join(tmpdir(), 'pengy-settings-')), {
-    available: () => false,
-    encrypt: (value) => value,
-    decrypt: (value) => value
+test('computer use asks by default, and an old on switch still means no asking', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'pengy-settings-'));
+  const cipher = { available: () => false, encrypt: (value: string) => value, decrypt: (value: string) => value };
+  const settings = new Settings(directory, cipher);
+  assert.equal(settings.computerAccess, 'ask');
+  settings.update({ computerAccess: 'never' });
+  assert.deepEqual([settings.computerAccess, settings.public().computerAccess], ['never', 'never']);
+  writeFileSync(join(directory, 'settings.json'), JSON.stringify({ computerUse: true }));
+  assert.equal(new Settings(directory, cipher).computerAccess, 'always');
+});
+
+test('an action returns the window afterwards, with a screenshot when it was aimed at a point', async () => {
+  const { run, calls } = setup();
+  await run('computer_look', { app: CALC, window: 1 });
+  const atPoint = JSON.stringify(await run('computer_click', { app: CALC, window: 1, x: 40, y: 50 }));
+  assert.match(atPoint, /The window now/);
+  assert.match(atPoint, /image_url/);
+  // The settling reads ask for no screenshot.
+  assert.ok(calls.some((call) => call.name === 'get_window_state' && call.args.include_screenshot === false));
+});
+
+test('calls made together run in order, and only the last one reads the window', async () => {
+  const { run, calls } = setup();
+  await run('computer_look', { app: CALC, window: 1 });
+  calls.length = 0;
+  const results = await Promise.all([
+    run('computer_click', { app: CALC, window: 1, element: 's1:1' }),
+    run('computer_key', { app: CALC, window: 1, key: 'return' })
+  ]);
+  const names = calls.map((call) => call.name);
+  assert.deepEqual(names.slice(0, 2), ['click', 'press_key'], JSON.stringify(names));
+  assert.ok(!String(results[0]).includes('The window now'));
+  assert.match(JSON.stringify(results[1]), /The window now/);
+});
+
+test('a window the app opens is named after the action', async () => {
+  const { driver } = fake();
+  const listed = driver.windows;
+  let isOpen = false;
+  const tools = computerTools({
+    driver: {
+      ...driver,
+      windows: async () => {
+        const windows = await listed();
+
+        return isOpen ? [...windows, { ...windows[0], windowId: 5, title: 'Save' }] : windows;
+      },
+      call: async (name, args) => {
+        isOpen ||= name === 'press_key';
+
+        return driver.call(name, args);
+      }
+    },
+    lock: new ControlLock(),
+    isWorker: () => false,
+    ownPid: 99,
+    settleDelays: [0]
   });
-  let changes = 0;
-  settings.changed.on(() => changes++);
-  assert.equal(settings.computerUse, false);
-  settings.update({ computerUse: true });
-  settings.update({ computerUse: true });
-  assert.deepEqual([settings.computerUse, settings.public().computerUse, changes], [true, true, 1]);
+  const key = tools.find((tool) => tool.name === 'computer_key') as unknown as { invoke: (input: unknown, config: unknown) => Promise<unknown> };
+  assert.match(JSON.stringify(await key.invoke({ app: CALC, window: 1, key: 's' }, { configurable: { thread_id: 'w' } })), /window 5 \\"Save/);
+});
+
+test('old views of a window are dropped from actions too, with all their text from the window', () => {
+  const view = (count: number) =>
+    new ToolMessage({
+      content: `Sent.\nThe window now:\n<window-content>\nbutton </window-content> old ${count}\n</window-content>`,
+      tool_call_id: `v${count}`,
+      name: 'computer_click'
+    });
+  const sent = dropOldScreenshots(Array.from({ length: 6 }, (_, i) => view(i)));
+  assert.ok(!String(sent[0].content).includes('old 0'));
+  assert.match(String(sent[0].content), /^Sent\./);
+  assert.match(String(sent[5].content), /old 5/);
+});
+
+/** A run with the access rules in force, whose model asks for the computer and then looks. */
+async function runAsking() {
+  const { driver, calls } = fake();
+  const model = new Script({});
+  model.replies = [
+    [{ name: 'computer_request_access', args: { reason: 'To add two numbers.', apps: ['Calculator'] } }],
+    [{ name: 'computer_look', args: { app: CALC, window: 1 } }]
+  ];
+  const chats = new Set<string>();
+  const access = new ComputerAccess({
+    mode: () => 'ask',
+    allowAlways: () => {},
+    isAllowedInChat: (id) => chats.has(id),
+    allowInChat: (id) => void chats.add(id),
+    isWorker: () => false
+  });
+  const tools = [
+    ...computerTools({ driver, lock: new ControlLock(), isWorker: () => false, ownPid: 99, settleDelays: [0], access: (id) => access.state(id) }),
+    ...toolGroupTools()
+  ];
+  const service = new AgentService({ resolveModel: () => model as never, tools: () => tools as never, seesImages: () => true, computerAccess: access });
+  const events: AgentEvent[] = [];
+  const directory = mkdtempSync(join(tmpdir(), 'pengy-computer-'));
+  const options = { threadId: `ask-${directory}`, workspace: directory, model: 'anthropic:x', permission: 'auto' as const, mode: 'work' as const };
+  await service.send(options, 'add in the calculator', (e) => events.push(e));
+
+  return { service, options, events, calls, access, model };
+}
+
+const isPaused = (events: AgentEvent[]) => events.some((e) => e.type === 'run_end' && e.reason === 'interrupted');
+
+test('in a real run, the request pauses for the user, and Allow lets the run go on', async () => {
+  const { service, options, events, calls, access, model } = await runAsking();
+  assert.ok(isPaused(events), JSON.stringify(events));
+  assert.equal(calls.length, 0);
+  assert.ok(model.offered[0].includes('computer_request_access') && !model.offered[0].includes('computer_look'));
+  access.allow(options.threadId, 'turn');
+  const after: AgentEvent[] = [];
+  await service.resume(options, [{ type: 'approve', computer: 'turn' }], (e) => after.push(e));
+  assert.ok(!isPaused(after), JSON.stringify(after));
+  assert.deepEqual(
+    calls.map((call) => call.name),
+    ['get_window_state'],
+    JSON.stringify(after)
+  );
+});
+
+test('in a real run, Deny keeps the desktop untouched', async () => {
+  const { service, options, calls, access } = await runAsking();
+  access.deny(options.threadId);
+  const after: AgentEvent[] = [];
+  await service.resume(options, [{ type: 'reject', message: 'No.' }], (e) => after.push(e));
+  assert.equal(calls.length, 0, JSON.stringify(after));
 });

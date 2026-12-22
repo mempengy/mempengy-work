@@ -10,7 +10,7 @@ import { cleanTitle } from '../../shared/title';
 import { profileBlock } from '../instructions';
 import { pinnedRepoMap, promptContext } from './prompt-context';
 import { runInThread } from './providers/thread-context';
-import { type AgentDeps, HELPER_ROLES, type AgentParts, hatKey } from './agent-deps';
+import { type AgentDeps, HELPER_ROLES, type AgentParts, hatKey, type PassedThroughDeps } from './agent-deps';
 import { agentKey } from './agent-key';
 import { buildAgent, type AgentBlueprint, type BuiltAgent } from './agent-factory';
 import { NetworkApprovals } from './network-approvals';
@@ -59,10 +59,7 @@ export class AgentService {
       | 'profileFor'
     >
   > &
-    Pick<
-      AgentDeps,
-      'spillDir' | 'personal' | 'allowedCommands' | 'networkApprovals' | 'isPlanning' | 'diagnostics' | 'runBudget' | 'callRefused' | 'callbacks'
-    >;
+    PassedThroughDeps;
 
   constructor(deps: AgentDeps = {}) {
     this.checkpointer = deps.checkpointer ?? new SqliteSaver(memoryDatabase());
@@ -82,6 +79,7 @@ export class AgentService {
       allowedCommands: deps.allowedCommands,
       // Of its own when none is given, so that what it holds outlasts one build of an agent.
       networkApprovals: deps.networkApprovals ?? new NetworkApprovals(),
+      computerAccess: deps.computerAccess,
       isPlanning: deps.isPlanning,
       diagnostics: deps.diagnostics,
       personal: deps.personal,
@@ -312,6 +310,7 @@ export class AgentService {
       externalTools: parts.externalTools,
       allowedCommands: this.deps.allowedCommands,
       networkApprovals: this.deps.networkApprovals,
+      computerAccess: this.deps.computerAccess,
       isPlanning: this.deps.isPlanning,
       diagnostics: this.deps.diagnostics,
       instructions: parts.instructions,

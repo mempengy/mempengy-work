@@ -1,3 +1,4 @@
+import type { ComputerMode } from '../shared/computer';
 import {
   type CustomProvider,
   type HelperModels,
@@ -86,7 +87,10 @@ export interface Stored {
   activeVariants: Record<string, string>;
   permissionMode: PermissionMode;
   sandbox: SandboxConfig;
-  computerUse: boolean;
+  /** Unset until the user chooses; see `Settings.computerAccess`. */
+  computerAccess?: ComputerMode;
+  /** The on/off switch this setting was before. Read, never written. */
+  computerUse?: boolean;
   searchProvider: SearchProviderId;
   searxngUrl: string;
   instructions: string;
@@ -116,7 +120,6 @@ export const DEFAULTS: Stored = {
   activeVariants: {},
   permissionMode: 'ask',
   sandbox: { enabled: true, network: false, registries: true },
-  computerUse: false,
   searchProvider: 'duckduckgo',
   searxngUrl: '',
   instructions: '',

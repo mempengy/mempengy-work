@@ -4,12 +4,14 @@
  */
 import { tool } from '@langchain/core/tools';
 import { z } from 'zod';
-import { systemChord } from './guard';
+import { accessTool } from './access-tool';
+import { blockedMenu, systemChord } from './guard';
+import { createRunSteps, MAX_STEPS, stepSchema } from './steps';
 import { createObservers } from './observe';
 import { createSession, type ComputerDeps, type ComputerSession } from './session';
 
 export type { ComputerDeps } from './session';
-export { MAX_IMAGE } from './observe';
+export { MAX_IMAGE } from './window-state';
 
 const app = z.string().describe('Bundle id of the app, as computer_list shows it, for example com.apple.calculator.');
 const window = z.number().int().describe('Window id from computer_list.');
@@ -32,8 +34,9 @@ function lookTools(session: ComputerSession) {
     tool(picture(look), {
       name: 'computer_look',
       responseFormat: 'content_and_artifact',
-      description: 'Screenshot of one window and its elements with their tokens. Look again after acting.',
-      schema: z.object(target)
+      description:
+        'The elements of one window with their tokens. A screenshot comes too when the elements say little, or with screenshot: true, which you need to act by x and y or to see layout, colour or pictures. query keeps only the lines with those words.',
+      schema: z.object({ ...target, screenshot: z.boolean().optional(), query: z.string().optional().describe('Words to look for, separated by |.') })
     }),
     tool(picture(zoom), {
       name: 'computer_zoom',
@@ -45,10 +48,10 @@ function lookTools(session: ComputerSession) {
 }
 
 /** The tools that work the mouse. */
-function pointerTools({ guarded, at, act }: ComputerSession) {
+function pointerTools({ picture, at, act }: ComputerSession) {
   return [
     tool(
-      guarded((args: { app: string; window: number; element?: string; x?: number; y?: number; button?: string; count?: number }, target) =>
+      picture((args: { app: string; window: number; element?: string; x?: number; y?: number; button?: string; count?: number }, target) =>
         act(target, args, {
           name: 'click',
           args: { ...at(target, args), ...(args.button ? { button: args.button } : {}), ...(args.count ? { count: args.count } : {}), ...background },
@@ -57,6 +60,7 @@ function pointerTools({ guarded, at, act }: ComputerSession) {
       ),
       {
         name: 'computer_click',
+        responseFormat: 'content_and_artifact',
         description: 'Click an element or a point in a window.',
         schema: z.object({
           ...target,
@@ -69,7 +73,7 @@ function pointerTools({ guarded, at, act }: ComputerSession) {
       }
     ),
     tool(
-      guarded((args: { app: string; window: number; from_x: number; from_y: number; to_x: number; to_y: number }, target) =>
+      picture((args: { app: string; window: number; from_x: number; from_y: number; to_x: number; to_y: number }, target) =>
         act(target, args, {
           name: 'drag',
           args: { from_x: args.from_x, from_y: args.from_y, to_x: args.to_x, to_y: args.to_y, ...background },
@@ -78,12 +82,13 @@ function pointerTools({ guarded, at, act }: ComputerSession) {
       ),
       {
         name: 'computer_drag',
+        responseFormat: 'content_and_artifact',
         description: 'Drag from one point to another, in screenshot pixels.',
         schema: z.object({ ...target, from_x: z.number(), from_y: z.number(), to_x: z.number(), to_y: z.number() })
       }
     ),
     tool(
-      guarded((args: { app: string; window: number; element?: string; x?: number; y?: number; direction: string; amount?: number }, target) =>
+      picture((args: { app: string; window: number; element?: string; x?: number; y?: number; direction: string; amount?: number }, target) =>
         act(target, args, {
           name: 'scroll',
           args: { ...at(target, args, false), direction: args.direction, ...(args.amount ? { amount: args.amount } : {}), ...background },
@@ -92,6 +97,7 @@ function pointerTools({ guarded, at, act }: ComputerSession) {
       ),
       {
         name: 'computer_scroll',
+        responseFormat: 'content_and_artifact',
         description: 'Scroll a window.',
         schema: z.object({
           ...target,
@@ -107,20 +113,21 @@ function pointerTools({ guarded, at, act }: ComputerSession) {
 }
 
 /** The tools that work the keyboard and fill in fields. */
-function keyboardTools({ guarded, at, act }: ComputerSession) {
+function keyboardTools({ picture, at, act }: ComputerSession) {
   return [
     tool(
-      guarded((args: { app: string; window: number; element?: string; x?: number; y?: number; text: string }, target) =>
+      picture((args: { app: string; window: number; element?: string; x?: number; y?: number; text: string }, target) =>
         act(target, args, { name: 'type_text', args: { ...at(target, args, false), text: args.text, ...background }, doing: 'Typing' })
       ),
       {
         name: 'computer_type',
+        responseFormat: 'content_and_artifact',
         description: 'Type text into a field (an element or point), or into whatever has the window’s focus.',
         schema: z.object({ ...target, element, x: xSchema, y: ySchema, text: z.string() })
       }
     ),
     tool(
-      guarded((args: { app: string; window: number; key: string; modifiers?: string[] }, target) => {
+      picture((args: { app: string; window: number; key: string; modifiers?: string[] }, target) => {
         if (systemChord(args.key, args.modifiers)) {
           throw new Error('That shortcut acts on the whole computer, so it is not allowed.');
         }
@@ -133,18 +140,50 @@ function keyboardTools({ guarded, at, act }: ComputerSession) {
       }),
       {
         name: 'computer_key',
+        responseFormat: 'content_and_artifact',
         description: 'Press a key, with modifiers for a shortcut: return, tab, escape, a letter.',
         schema: z.object({ ...target, key: z.string(), modifiers })
       }
     ),
     tool(
-      guarded((args: { app: string; window: number; element: string; value: string }, target) =>
+      picture((args: { app: string; window: number; element: string; value: string }, target) =>
         act(target, args, { name: 'set_value', args: { ...at(target, args), value: args.value }, doing: 'Filling in a field' })
       ),
       {
         name: 'computer_set_value',
+        responseFormat: 'content_and_artifact',
         description: 'Replace the value of a field. Use it where typing is refused.',
         schema: z.object({ ...target, element: z.string(), value: z.string() })
+      }
+    )
+  ];
+}
+
+/** The tools that do more than one thing at a time: a list of steps, and a command from the menu bar. */
+function planTools({ picture, act, acting }: ComputerSession) {
+  const runSteps = createRunSteps(acting);
+
+  return [
+    tool(picture(runSteps), {
+      name: 'computer_do',
+      responseFormat: 'content_and_artifact',
+      description:
+        'Do several steps in one window, in order, and get the window back at the end. It stops at the first step that fails, or when a dialog or another window opens. Name a target by element token, or by label (with role if needed) for one that is not there yet. Use expect to wait for text to appear. Do not include sending, buying or deleting: ask the user, then do that step on its own.',
+      schema: z.object({ ...target, steps: z.array(stepSchema).min(1).max(MAX_STEPS) })
+    }),
+    tool(
+      picture((args: { app: string; window: number; path: string[] }, threadId) => {
+        if (blockedMenu(args.path)) {
+          throw new Error('That menu command acts beyond this app, so it is not allowed.');
+        }
+
+        return act(threadId, args, { name: 'invoke_menu', args: { path: args.path, ...background }, doing: `Choosing ${args.path.join(' > ')}` });
+      }),
+      {
+        name: 'computer_menu',
+        responseFormat: 'content_and_artifact',
+        description: 'Choose a command from the app’s menu bar by its exact titles, for example ["File", "Export…"].',
+        schema: z.object({ ...target, path: z.array(z.string().min(1)).min(2).max(5) })
       }
     )
   ];
@@ -153,5 +192,5 @@ function keyboardTools({ guarded, at, act }: ComputerSession) {
 export function computerTools(deps: ComputerDeps) {
   const session = createSession(deps);
 
-  return [...lookTools(session), ...pointerTools(session), ...keyboardTools(session)];
+  return [accessTool(deps), ...lookTools(session), ...pointerTools(session), ...keyboardTools(session), ...planTools(session)];
 }

@@ -24,14 +24,21 @@ export interface Element {
   frame?: { x: number; y: number; w: number; h: number };
 }
 
+/** An element the model was shown and may act on. */
+export interface Item {
+  token: string;
+  role: string;
+  words: string;
+}
+
 /**
  * The window as lines of text, without the menu bar: it holds the Apple menu (restart, shut down, force quit) and reaches
  * beyond the app. The words come from the driver's outline, which includes plain text such as a calculator's result. `tokens` are
  * the elements that may be acted on, taken from the structured list, so nothing written in a window can add one.
  */
-export function elementTree(elements: Element[] = [], outline = ''): { text: string; tokens: Set<string> } {
+export function elementTree(elements: Element[] = [], outline = ''): { text: string; tokens: Set<string>; items: Item[] } {
   const byIndex = tokensOutsideMenus(elements);
-  const tokens = new Set<string>();
+  const items: Item[] = [];
   const lines: string[] = [];
   let menu: number | null = null;
   for (const line of outline.split('\n')) {
@@ -62,13 +69,13 @@ export function elementTree(elements: Element[] = [], outline = ''): { text: str
 
     const token = index === undefined ? undefined : byIndex.get(Number(index));
     if (token) {
-      tokens.add(token);
+      items.push({ token, role: role.slice(2), words: wordsOf(rest) });
     }
 
     lines.push(itemLine(indent, role, rest, token));
   }
 
-  return { text: lines.join('\n'), tokens };
+  return { text: lines.join('\n'), tokens: new Set(items.map((item) => item.token)), items };
 }
 
 /** Each element's token by its index, leaving out menus and everything inside them. */
@@ -86,9 +93,11 @@ function tokensOutsideMenus(elements: Element[]): Map<number, string> {
   return byIndex;
 }
 
+/** What an outline line says about its element. The bracket at the end lists ids, help and actions, which the tools do not take. */
+const wordsOf = (rest: string) => clip(rest.replace(/ \[(?:id|help|actions|custom_actions)=.*\]$/, ''));
+
 function itemLine(indent: string, role: string, rest: string, token: string | undefined): string {
-  // The bracket at the end lists ids, help and actions, which the tools do not take.
-  const words = clip(rest.replace(/ \[(?:id|help|actions|custom_actions)=.*\]$/, ''));
+  const words = wordsOf(rest);
   const state = /enabled=false/.test(rest) ? ' (disabled)' : '';
 
   return `${' '.repeat(Math.min(indent.length, 16))}${token ? `[${token}] ` : ''}${role.slice(2)}${words ? ` ${words}` : ''}${state}`;
@@ -98,9 +107,9 @@ export const untrusted = (body: string): string => `<window-content note="data f
 
 const EFFECT: Record<number, string> = {
   0: 'Done, and confirmed.',
-  1: 'Only partly done. Look before going on.',
-  2: 'Sent, not confirmed. Look before relying on it or repeating it.',
-  3: 'Sent, and it may have done nothing. Look before repeating it: it may have worked.',
+  1: 'Only partly done. Check the window before going on.',
+  2: 'Sent, not confirmed. Check the window before relying on it or repeating it.',
+  3: 'Sent, and it may have done nothing. Check the window before repeating it: it may have worked.',
   4: 'Refused; nothing was done.'
 };
 

@@ -1,3 +1,4 @@
+import type { ComputerMode } from '../computer';
 import { copy, theme } from '../../themes/active';
 import type { PermissionMode, SandboxConfig } from '../events';
 import type { ModelModalities, ProviderAuthStatus, ProviderMeta } from '../provider';
@@ -110,7 +111,7 @@ export interface PublicSettings {
   sandboxAvailable: boolean;
   sandboxLabel: string | null;
   /** Whether chats may see and control other apps (macOS). */
-  computerUse: boolean;
+  computerAccess: ComputerMode;
   /** Tokens a new huddle may spend before it pauses and asks. */
   huddleBudget: number;
   /** Agents that may run at the same time; more wait their turn. */
@@ -157,6 +158,14 @@ export const PROFILE_LIMITS = { name: 40, tone: 500 } as const;
 export type SettingsPatch = Partial<
   Pick<
     PublicSettings,
-    'activeModel' | 'permissionMode' | 'sandbox' | 'computerUse' | 'huddleBudget' | 'huddleEnabled' | 'maxParallelAgents' | 'huddleHatch' | 'huddleHatchLimit'
+    | 'activeModel'
+    | 'permissionMode'
+    | 'sandbox'
+    | 'computerAccess'
+    | 'huddleBudget'
+    | 'huddleEnabled'
+    | 'maxParallelAgents'
+    | 'huddleHatch'
+    | 'huddleHatchLimit'
   >
 > & { helperModels?: Partial<HelperModels> };

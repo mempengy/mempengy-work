@@ -1,3 +1,4 @@
+import { recordAccessAnswers } from './computer/access';
 import type { Attachment } from '../shared/attachments';
 import type { AgentEvent, AskAnswer, Decision, PermissionMode, RunOptions, Steer } from '../shared/events';
 import { type RunOverrides, capped } from './run-hooks';
@@ -103,6 +104,8 @@ export class RunCoordinator extends RunTurns {
     }
 
     const emit = this.emitter(threadId);
+    const requests = pendingApproval(this.deps.sessions.snapshot(threadId).state)?.requests ?? [];
+    recordAccessAnswers(this.deps.computerAccess, { threadId, requests, decisions });
     if (decisions.some((decision) => decision.type !== 'reject' && decision.scope === 'chat')) {
       this.deps.networkApprovals.allow(threadId);
     }

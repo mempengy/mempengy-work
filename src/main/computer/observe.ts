@@ -1,25 +1,23 @@
 /** The computer tools' handlers that only look or open: listing apps, opening one, screenshots and zooming. */
 import { LIST_GRANT, refusedApp } from '../../shared/computer';
 import { grant } from './guard';
-import { elementTree, imageParts, untrusted, type Element, type Part } from './results';
+import { imageParts, untrusted, type Part } from './results';
 import type { ComputerSession } from './session';
-import { theme } from '../../themes/active';
-
-export const MAX_IMAGE = 1280;
+import { lookAt } from './window-state';
 
 function zoomWith({ deps, aim }: Pick<ComputerSession, 'deps' | 'aim'>) {
   return async (args: { app: string; window: number; x1: number; y1: number; x2: number; y2: number }, threadId: string): Promise<Part[]> => {
     const { ids } = await aim(threadId, args);
     const result = await deps.driver.call('zoom', { ...ids, x1: args.x1, y1: args.y1, x2: args.x2, y2: args.y2 });
     if (result.isError || !result.images.length) {
-      throw new Error(`Could not zoom (${result.errorCode ?? 'no image'}). Look at the window first.`);
+      throw new Error(`Could not zoom (${result.errorCode ?? 'no image'}). Look at the window with screenshot: true first.`);
     }
 
     return [{ type: 'text', text: 'Zoomed. Coordinates for other tools are still those of the full screenshot.' }, ...imageParts(result)];
   };
 }
 
-export function createObservers({ deps, shown, show, aim }: ComputerSession) {
+export function createObservers({ deps, shown, show, stepFor, aim }: ComputerSession) {
   const list = async (_: unknown, threadId: string) => {
     grant(threadId, LIST_GRANT);
     const running = await deps.driver.apps();
@@ -57,35 +55,13 @@ export function createObservers({ deps, shown, show, aim }: ComputerSession) {
     return 'Started in the background. Call computer_list to find its window.';
   };
 
-  const look = async (args: { app: string; window: number }, threadId: string): Promise<Part[]> => {
+  const look = async (args: { app: string; window: number; screenshot?: boolean; query?: string }, threadId: string): Promise<Part[]> => {
     const target = await aim(threadId, args);
-    await show({ text: `Looking at ${target.appName}` });
-    const result = await deps.driver.call('get_window_state', {
-      ...target.ids,
-      tree_format: 'both',
-      max_image_dimension: MAX_IMAGE,
-      screenshot_format: 'jpeg',
-      screenshot_quality: 75
-    });
-    if (result.isError) {
-      throw new Error(`The window could not be read (${result.errorCode ?? 'unknown error'}).`);
-    }
+    await show(stepFor(threadId, target, { text: `Looking at ${target.appName}` }));
 
-    const elements = (result.data.elements ?? []) as Element[];
-    const tree = elementTree(elements, String(result.data.tree_markdown ?? ''));
-    const centres = new Map(
-      elements.flatMap((e) => (e.frame ? [[e.element_token, { x: e.frame.x + e.frame.w / 2, y: e.frame.y + e.frame.h / 2 }] as const] : []))
-    );
-    shown.set(`${threadId}\0${args.window}`, {
-      tokens: tree.tokens,
-      centres,
-      scale: target.window.width ? Number(result.data.screenshot_width ?? 0) / target.window.width : 0
-    });
-    const size = result.data.screenshot_width
-      ? `Screenshot ${result.data.screenshot_width}×${result.data.screenshot_height}.`
-      : `No screenshot: the user may need to allow Screen Recording for ${theme.brand.shortName} and restart it.`;
+    const read = { driver: deps.driver, shown, key: `${threadId}\0${args.window}`, window: target.window };
 
-    return [{ type: 'text', text: `${size}\n${untrusted(tree.text || '(no elements)')}` }, ...imageParts(result)];
+    return lookAt(read, { wantsScreenshot: args.screenshot, query: args.query });
   };
 
   return { list, open, look, zoom: zoomWith({ deps, aim }) };

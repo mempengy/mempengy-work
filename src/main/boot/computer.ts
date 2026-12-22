@@ -1,8 +1,10 @@
 import { globalShortcut, nativeImage } from 'electron';
+import { ComputerAccess } from '../computer/access';
 import { cuaDriver } from '../computer/driver';
 import { ControlLock } from '../computer/guard';
 import { ComputerOverlay } from '../computer/overlay';
 import { computerTools } from '../computer/tools';
+import type { ThreadStore } from '../db';
 import type { Settings } from '../settings';
 import type { WorkerStore } from '../workers/store';
 
@@ -20,8 +22,15 @@ function thumbnail(base64: string): string | undefined {
         .toString('base64')}`;
 }
 
-/** Computer use: macOS only, and off until switched on in Settings. */
-export function createComputer(settings: Settings, workers: WorkerStore, stopRun: (threadId: string) => void) {
+/** Computer use: macOS only, and a chat has it once the user allows it, or the setting does. */
+export function createComputer({ settings, threads }: { settings: Settings; threads: ThreadStore }, workers: WorkerStore, stopRun: (threadId: string) => void) {
+  const access = new ComputerAccess({
+    mode: () => settings.computerAccess,
+    allowAlways: () => void settings.update({ computerAccess: 'always' }),
+    isAllowedInChat: (id) => threads.isComputerAllowed(id),
+    allowInChat: (id) => threads.allowComputer(id),
+    isWorker: (id) => workers.isWorker(id)
+  });
   let stopComputer = () => {};
   const driver = process.platform === 'darwin' ? cuaDriver() : null;
   const overlay = new ComputerOverlay(
@@ -48,11 +57,11 @@ export function createComputer(settings: Settings, workers: WorkerStore, stopRun
         lock,
         isWorker: (id) => workers.isWorker(id),
         ownPid: process.pid,
-        enabled: () => settings.computerUse,
+        access: (id) => access.state(id),
         show: (step) => overlay.show(step),
         thumbnail
       })
     : [];
 
-  return { tools, lock };
+  return { tools, lock, access };
 }

@@ -64,7 +64,7 @@ export function coreTools(deps: CoreToolDeps): NonNullable<AgentDeps['tools']> {
   const webSearch = () => ({ provider: settings.searchProvider, apiKey: settings.getSearchKey(settings.searchProvider), searxngUrl: settings.searxngUrl });
 
   return () => [
-    ...(settings.computerUse ? deps.computer : []),
+    ...deps.computer,
     ...shellTools({ ...sandboxed, networkApprovals }),
     ...browserTools(getBrowser),
     ...artifactTools(artifacts, deps.comments, { resourceThreadId: resourceOf, actorOf: huddle.actorOf, claims: huddle.claiming }),

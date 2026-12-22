@@ -1,3 +1,4 @@
+import { COMPUTER_MODES } from '../shared/computer';
 import { type Profile, type SettingsPatch, DEFAULT_PERSONA, HELPER_ROLES, PROFILE_LIMITS } from '../shared/ipc';
 import { PARALLEL_AGENTS_RANGE, UNLIMITED_BUDGET } from '../shared/huddle/hats';
 import { copy } from '../themes/active';
@@ -98,15 +99,14 @@ export class Settings extends ProviderSettings {
       this.stored.huddleHatch = patch.huddleHatch;
     }
 
-    const isComputerChanged = typeof patch.computerUse === 'boolean' && patch.computerUse !== this.stored.computerUse;
-    if (isComputerChanged) {
-      this.stored.computerUse = patch.computerUse!;
+    if (patch.computerAccess && COMPUTER_MODES.includes(patch.computerAccess)) {
+      this.stored.computerAccess = patch.computerAccess;
     }
 
     this.normalize();
     this.save();
     // It changes which tools an agent is built with, so built agents are dropped.
-    if (isComputerChanged || isHatchChanged) {
+    if (isHatchChanged) {
       this.changed.emit();
     }
 

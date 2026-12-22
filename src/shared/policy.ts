@@ -8,6 +8,7 @@
  * and `Context` holds facts computed from the call's arguments (network, sensitive path, read-only command, allowlist match).
  */
 import { manifests } from '../../contrib/shared';
+import { COMPUTER_TOOL_EFFECTS } from './computer';
 import { mergeUnique } from './contrib';
 import type { PermissionMode, ThreadMode } from './events';
 
@@ -19,6 +20,7 @@ export type Effect =
   | 'browser-act' // clicks or types on a real page
   | 'screen-read' // looks at another app's windows
   | 'computer-act' // clicks, types or opens things in another app
+  | 'computer-access' // asks the user to let the chat use the computer
   | 'workspace-write' // writes files inside the workspace
   | 'document-write' // saves a Word or Excel file in the workspace (never a path that runs or holds secrets)
   | 'shell' // runs a command; the context decides how risky
@@ -60,6 +62,8 @@ const edit = (pathArg: string, chats?: ThreadMode[]): Entry => ({ ...entry('work
 const contributed: Record<string, Entry>[] = manifests.map((manifest) =>
   Object.fromEntries(Object.entries(manifest.tools ?? {}).map(([name, { effect, chats, subagentRead }]) => [name, entry(effect, chats, subagentRead)]))
 );
+
+const computerEntries = Object.fromEntries(Object.entries(COMPUTER_TOOL_EFFECTS).map(([name, effect]) => [name, entry(effect)]));
 
 /** Every tool the app registers, from the framework's file tools to the browser's. */
 const CORE: Record<string, Entry> = {
@@ -137,17 +141,8 @@ const CORE: Record<string, Entry> = {
   browser_click: entry('browser-act'),
   browser_type: entry('browser-act'),
 
-  // Other apps on this computer (off unless switched on)
-  computer_list: entry('screen-read'),
-  computer_look: entry('screen-read'),
-  computer_zoom: entry('screen-read'),
-  computer_open_app: entry('computer-act'),
-  computer_click: entry('computer-act'),
-  computer_drag: entry('computer-act'),
-  computer_scroll: entry('computer-act'),
-  computer_type: entry('computer-act'),
-  computer_key: entry('computer-act'),
-  computer_set_value: entry('computer-act'),
+  // Other apps on this computer (each chat asks first)
+  ...computerEntries,
 
   // Files in the workspace
   write_file: edit('file_path'),
@@ -210,9 +205,13 @@ export interface Context {
   destructive: boolean;
   /** The chat was already allowed the app the call names (or listing apps). */
   appGranted: boolean;
+  /** The call asks for the computer, and the user has to answer. */
+  needsComputerAccess: boolean;
 }
 
 type Cell = Decision | ((context: Context) => Decision);
+
+const askForComputer: Cell = (context) => (context.needsComputerAccess ? 'ask' : 'allow');
 
 /** What each kind of action does in each permission mode. */
 const MATRIX: Record<Effect, Record<PermissionMode, Cell>> = {
@@ -222,6 +221,8 @@ const MATRIX: Record<Effect, Record<PermissionMode, Cell>> = {
   'browser-act': { ask: 'allow', edits: 'allow', auto: 'allow' },
   'screen-read': { ask: 'allow', edits: 'allow', auto: 'allow' },
   'computer-act': { ask: 'allow', edits: 'allow', auto: 'allow' },
+  // The card shows in every mode, auto included: it is what stands between a chat and the desktop.
+  'computer-access': { ask: askForComputer, edits: askForComputer, auto: askForComputer },
   'workspace-write': { ask: 'ask', edits: (context) => (context.sensitivePath ? 'ask' : 'allow'), auto: 'allow' },
   'document-write': { ask: 'ask', edits: 'allow', auto: 'allow' },
   shell: {
@@ -292,7 +293,7 @@ export function mayAsk(effect: Effect, mode: PermissionMode): boolean {
     return cell === 'ask';
   }
 
-  for (let bits = 0; bits < 128; bits++) {
+  for (let bits = 0; bits < 256; bits++) {
     const bit = (tool: number) => !!(bits & (1 << tool));
     if (
       cell({
@@ -305,7 +306,8 @@ export function mayAsk(effect: Effect, mode: PermissionMode): boolean {
         readOnly: false,
         allowlisted: bit(4),
         destructive: bit(5),
-        appGranted: bit(6)
+        appGranted: bit(6),
+        needsComputerAccess: bit(7)
       }) === 'ask'
     ) {
       return true;
@@ -336,7 +338,8 @@ export function planMayAsk(effect: Effect): boolean {
     readOnly: false,
     allowlisted: false,
     destructive: false,
-    appGranted: false
+    appGranted: false,
+    needsComputerAccess: false
   };
 
   return [true, false].some((readOnly) => cell({ ...context, readOnly }) === 'ask');

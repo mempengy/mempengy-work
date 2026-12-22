@@ -5,8 +5,11 @@ import { commandAllowed } from '../../shared/command-allow';
 import { destructiveCommand } from '../../shared/destructive';
 import { sensitivePath } from '../../shared/sensitive-paths';
 import { NetworkApprovals } from './network-approvals';
-import { LIST_GRANT, refusedApp } from '../../shared/computer';
+import { LIST_GRANT, refusedApp, REQUEST_ACCESS } from '../../shared/computer';
+import type { ComputerAccess } from '../computer/access';
 import { granted } from '../computer/guard';
+
+const COMPUTER_EFFECTS = ['screen-read', 'computer-act', 'computer-access'];
 
 const REVIEW = { allowedDecisions: ['approve', 'edit', 'reject'] as ('approve' | 'edit' | 'reject')[] };
 
@@ -36,11 +39,17 @@ interface CallToReview {
   request: ShellRequest;
   sandbox: SandboxConfig;
   networkApprovals: NetworkApprovals;
+  computerAccess?: Pick<ComputerAccess, 'needsCard' | 'hold'>;
 }
 
 /** Whether the call asks for a network the sandbox does not give it, and nobody has said yes yet. */
 function needsNetworkOk({ request, sandbox, networkApprovals }: CallToReview, threadId: string | undefined): boolean {
   return !!request?.toolCall?.args?.network && !sandbox.network && networkApprovals.needsApproval(threadId, request?.toolCall?.id);
+}
+
+/** Whether this call asks for the computer and the user has to answer. */
+function needsAccessOk({ tool, request, computerAccess }: CallToReview, threadId: string | undefined): boolean {
+  return tool === REQUEST_ACCESS && !!computerAccess?.needsCard(threadId, request?.toolCall?.id);
 }
 
 /** The facts the policy needs about one call, read from its arguments and the chat's settings. */
@@ -60,7 +69,8 @@ function contextOf(call: CallToReview, allowed: (threadId: string | undefined) =
     readOnly: tool === 'bash' && readOnlyCommand(command).ok,
     allowlisted: commandAllowed(tool, args, allowed(threadId)),
     destructive: categoryOf(tool) === 'command' && !!destructiveCommand(command),
-    appGranted: granted(threadId, tool === 'computer_list' ? LIST_GRANT : String(args.app ?? ''))
+    appGranted: granted(threadId, tool === 'computer_list' ? LIST_GRANT : String(args.app ?? '')),
+    needsComputerAccess: needsAccessOk(call, threadId)
   };
 }
 
@@ -69,7 +79,7 @@ function listedTools(chat: ThreadMode, computer: boolean): string[] {
   return Object.keys(TOOLS).filter((tool) => {
     const effect = effectOf(tool);
 
-    return offeredIn(tool, chat) && (computer || (effect !== 'screen-read' && effect !== 'computer-act'));
+    return offeredIn(tool, chat) && (computer || !COMPUTER_EFFECTS.includes(effect));
   });
 }
 
@@ -86,7 +96,8 @@ export function interruptFor(
     chat = 'code',
     isPlanning,
     computer = false,
-    networkApprovals = new NetworkApprovals()
+    networkApprovals = new NetworkApprovals(),
+    computerAccess
   }: {
     external?: string[];
     sandbox?: SandboxConfig;
@@ -95,13 +106,18 @@ export function interruptFor(
     isPlanning?: (threadId: string) => boolean;
     computer?: boolean;
     networkApprovals?: NetworkApprovals;
+    computerAccess?: Pick<ComputerAccess, 'needsCard' | 'hold'>;
   } = {}
 ): Record<string, Review> {
   const planAware = chat === 'code' && !!isPlanning;
   const needs = (effect: ReturnType<typeof effectOf>) => mayAsk(effect, mode) || (planAware && planMayAsk(effect));
   const review = (tool: string, effect: ReturnType<typeof effectOf>): Review => {
     const asks = (request: ShellRequest) => {
-      const context = contextOf({ mode, tool, request, sandbox, networkApprovals }, allowed, planAware ? isPlanning : undefined);
+      const context = contextOf({ mode, tool, request, sandbox, networkApprovals, computerAccess }, allowed, planAware ? isPlanning : undefined);
+      if (context.needsComputerAccess) {
+        computerAccess?.hold(threadOf(request), request.toolCall?.id);
+      }
+
       if (context.network) {
         networkApprovals.hold(threadOf(request), request.toolCall?.id);
       }

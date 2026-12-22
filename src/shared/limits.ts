@@ -56,6 +56,7 @@ const CORE: Record<string, Limits> = {
   bash_output: polls(),
   bash_status: polls(),
   // Other apps: looking again is normal, and an old look can be had again
+  computer_request_access: free(),
   computer_list: polls(),
   computer_look: polls(),
   computer_zoom: polls(),
@@ -66,6 +67,8 @@ const CORE: Record<string, Limits> = {
   computer_type: free(),
   computer_key: free(),
   computer_set_value: free(),
+  computer_do: free(),
+  computer_menu: free(),
   // Documents, artifacts and Office files
   artifact_read: reads(),
   artifact_lint: reads(),

@@ -136,6 +136,14 @@ Differences: no list of allowed and restricted apps to edit (grants are per chat
 
 Not tested: a real model in the app, the permission buttons on a Mac without the grants, the shortcut, several displays, full-screen apps.
 
+**Changed, 22 Dec 2026.**
+
+- Access: the on/off switch is now Ask first (default), Always allow or Never (`computerAccess`). With Ask first, `computer_request_access` shows a card in every permission mode: this turn, this chat, always, or deny. It replaces the per-app cards of rule 1. The shell turns back plain attempts to reach apps (`osascript` that talks to apps, `screencapture`, `open -a`); this is guidance, not a security boundary.
+- Actions return the window afterwards. `computer_do` runs several steps, `computer_menu` uses the menu bar, and a look sends no screenshot when the elements are enough.
+- The agent cursor stays until the turn ends.
+
+Not tested against real apps: steps, menus and text-only looks. Not built: the driver's changes-only reads (`since`).
+
 ### 3. Later
 
 Windows, Linux X11, element-tree-only mode for models without vision, Anthropic native toolset, packaged-app signing (there is no packaging setup yet).

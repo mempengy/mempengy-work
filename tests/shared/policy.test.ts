@@ -14,7 +14,8 @@ const base: Context = {
   readOnly: false,
   allowlisted: false,
   destructive: false,
-  appGranted: false
+  appGranted: false,
+  needsComputerAccess: false
 };
 const decideFor = (tool: string, overrides: Partial<Context> = {}, chat: 'work' | 'code' = 'code') => decide(tool, chat, { ...base, ...overrides });
 
@@ -28,6 +29,7 @@ test('the matrix, as one snapshot', () => {
       'browser-act: allow/allow/allow plan deny',
       'screen-read: allow/allow/allow plan -',
       'computer-act: allow/allow/allow plan deny',
+      'computer-access: depends/depends/depends plan -',
       'workspace-write: ask/depends/allow plan deny',
       'document-write: ask/allow/allow plan deny',
       'shell: depends/depends/allow plan depends',

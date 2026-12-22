@@ -1,3 +1,4 @@
+import type { AccessScope } from './computer';
 import type { Shown } from './shown';
 import type { Actor } from './actor';
 import type { HuddleEvent } from './huddle/events';
@@ -82,7 +83,8 @@ export type Decision =
    * `alwaysAllow`: also remember this command prefix (or `run_checks`) for the chat's project, so it stops asking.
    * `scope: 'chat'`: also keep network access on for the rest of this chat (shell commands only).
    */
-  | { type: 'approve'; alwaysAllow?: string; scope?: 'chat' }
+  /** `computer`: how long a request for computer access is allowed for; this turn when left out. */
+  | { type: 'approve'; alwaysAllow?: string; scope?: 'chat'; computer?: AccessScope }
   | { type: 'reject'; message?: string }
   /** `scope: 'chat'` also keeps network access on for the rest of this chat (shell commands only). */
   | { type: 'edit'; args: Record<string, unknown>; scope?: 'chat' };

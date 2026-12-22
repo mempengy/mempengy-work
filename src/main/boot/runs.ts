@@ -36,7 +36,7 @@ export interface RunParts {
   sessions: SessionStore;
 }
 
-export function createRuns({ paths, models, stores, services, agent: { agent, features, computerLock }, sessions }: RunParts) {
+export function createRuns({ paths, models, stores, services, agent: { agent, features, computerLock, computerAccess }, sessions }: RunParts) {
   const { settings, threads, transcripts, providers } = models;
   const { workers, huddle } = stores;
   const tracker = new ChangeTracker();
@@ -49,6 +49,7 @@ export function createRuns({ paths, models, stores, services, agent: { agent, fe
     agent,
     attachments: stores.attachments,
     networkApprovals: services.networkApprovals,
+    computerAccess,
     jobs: services.jobs,
     projects: stores.projects,
     tracker,
@@ -58,6 +59,7 @@ export function createRuns({ paths, models, stores, services, agent: { agent, fe
     // A worker's run ended: save its work as a commit on its branch, and let the user know if they are elsewhere.
     onTurnEnd: (id, outcome, text) => {
       computerLock.release(id);
+      computerAccess.endTurn(id);
       huddle.turnEnded(id, text);
       const model = threads.get(id)?.model || settings.activeModel;
       const providerId = model ? parseModelRef(model).provider : '';

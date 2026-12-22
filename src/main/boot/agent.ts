@@ -55,7 +55,7 @@ function workerStarter({ models, stores, startRun }: AgentParts) {
 function createTools(parts: AgentParts, invalidateAgents: () => void) {
   const { paths, models, stores, services } = parts;
   const { threads, settings, sandbox } = models;
-  const computer = createComputer(settings, stores.workers, parts.stopRun);
+  const computer = createComputer({ settings, threads }, stores.workers, parts.stopRun);
   stores.artifacts.people = stores.huddle.people;
   // Made before the agent service, which it is told to rebuild only when a run or a setting asks, long after both exist.
   const features = createFeatureHost(mainFeatures, {
@@ -88,14 +88,14 @@ function createTools(parts: AgentParts, invalidateAgents: () => void) {
     startWorker: workerStarter(parts)
   });
 
-  return { features, appTools, computerLock: computer.lock };
+  return { features, appTools, computerLock: computer.lock, computerAccess: computer.access };
 }
 
 export function createAgent(parts: AgentParts) {
   const { paths, models, stores, extensions } = parts;
   const { db, threads, settings, providers, sandbox } = models;
   const { skills, plugins, mcp } = extensions;
-  const { features, appTools, computerLock } = createTools(parts, () => agent.invalidate());
+  const { features, appTools, computerLock, computerAccess } = createTools(parts, () => agent.invalidate());
   const contributedProfiles = mainFeatures.flatMap((feature) => feature.profiles ?? []);
   const agent: AgentService = new AgentService({
     callRefused: stores.huddle.callRefused,
@@ -120,12 +120,13 @@ export function createAgent(parts: AgentParts) {
     seesImages: (model) => providers.seesImages(model),
     takesImagesInToolResults: (model) => providers.takesImagesInToolResults(model),
     networkApprovals: parts.services.networkApprovals,
+    computerAccess,
     allowedCommands: (id) => stores.projects.allowedCommandsOf(id),
     isPlanning: (id) => !!threads.get(id)?.plan,
     diagnostics: { sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox }
   });
 
-  return { agent, features, computerLock };
+  return { agent, features, computerLock, computerAccess };
 }
 
 export type Agent = ReturnType<typeof createAgent>;

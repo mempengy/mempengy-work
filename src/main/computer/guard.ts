@@ -106,3 +106,12 @@ export function systemChord(key: string, modifiers: string[] = []): boolean {
 
   return (pressedKey === 'q' && (has.has('shift') || has.has('ctrl'))) || ((pressedKey === 'escape' || pressedKey === 'esc') && has.has('option'));
 }
+
+/** Menu commands that reach past the app: the Apple menu, quitting and ending the session, and Services, which runs other programs. */
+const BLOCKED_MENU_ITEM = /^(quit|log ?out|shut ?down|restart|sleep|force quit|lock screen|services)\b/i;
+
+export function blockedMenu(path: string[]): boolean {
+  const top = path[0]?.trim() ?? '';
+
+  return !top || /^(apple|\uF8FF)$/i.test(top) || path.some((item) => BLOCKED_MENU_ITEM.test(item.trim()));
+}

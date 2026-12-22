@@ -1,0 +1,1 @@
+ALTER TABLE `threads` ADD `computer_access` integer DEFAULT false NOT NULL;

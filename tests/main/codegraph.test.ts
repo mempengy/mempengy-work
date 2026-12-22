@@ -223,7 +223,8 @@ test('the contrib feature starts off, toggles via IPC, and declares read-only co
     readOnly: true,
     allowlisted: false,
     destructive: false,
-    appGranted: false
+    appGranted: false,
+    needsComputerAccess: false
   };
   assert.equal(decide('codegraph_explore', 'code', ctx), 'allow');
   assert.equal(decide('codegraph_explore', 'work', ctx), 'deny');

@@ -168,11 +168,11 @@ function playDelegation(threadId: string): Steps {
 
 function playComputer(threadId: string): Steps {
   computerWaiting.add(threadId);
-  const call = { id: 'c1', name: 'computer_look', args: { app: 'com.apple.calculator', window: 1 } };
+  const call = { id: 'c1', name: 'computer_request_access', args: { reason: 'To add the totals in Calculator.', apps: ['Calculator'] } };
 
   return [
     [200, { type: 'run_start', threadId }],
-    ...stream('I need to look at Calculator. '),
+    ...stream('I need to use Calculator. '),
     [300, { type: 'tool_start', ns: [], call }],
     [200, { type: 'interrupt', requests: [{ call, allowed: ['approve', 'edit', 'reject'] }] }],
     [50, { type: 'run_end', threadId, reason: 'interrupted' }]

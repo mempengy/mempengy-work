@@ -26,3 +26,30 @@ const REFUSED_APPS: RegExp[] = [
 /** True for an app that is off limits, including one with no bundle id to check. */
 export const refusedApp = (bundleId: unknown): boolean =>
   typeof bundleId !== 'string' || !bundleId.trim() || REFUSED_APPS.some((refused) => refused.test(bundleId.trim()));
+
+/** The setting: ask when the agent wants the computer, let it have it, or never. */
+export const COMPUTER_MODES = ['ask', 'always', 'never'] as const;
+export type ComputerMode = (typeof COMPUTER_MODES)[number];
+
+/** How long the user's Allow lasts: until the turn ends, for the chat, or for every chat (which changes the setting). */
+export type AccessScope = 'turn' | 'chat' | 'always';
+
+/** The tool that asks the user to let a chat use the computer. */
+export const REQUEST_ACCESS = 'computer_request_access';
+
+/** What each computer tool can do, for the policy table. */
+export const COMPUTER_TOOL_EFFECTS = {
+  computer_request_access: 'computer-access',
+  computer_list: 'screen-read',
+  computer_look: 'screen-read',
+  computer_zoom: 'screen-read',
+  computer_open_app: 'computer-act',
+  computer_click: 'computer-act',
+  computer_drag: 'computer-act',
+  computer_scroll: 'computer-act',
+  computer_type: 'computer-act',
+  computer_key: 'computer-act',
+  computer_set_value: 'computer-act',
+  computer_do: 'computer-act',
+  computer_menu: 'computer-act'
+} as const;

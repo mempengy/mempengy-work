@@ -1,3 +1,4 @@
+import type { ComputerMode } from '../shared/computer';
 import { mkdirSync } from 'node:fs';
 import { seesImages } from '../shared/vision';
 import { Changed } from './changes';
@@ -180,8 +181,9 @@ export class SettingsFile {
     return Number.isInteger(limit) && limit >= 1 && limit <= 100 ? limit : DEFAULT_HATCH_LIMIT;
   }
 
-  get computerUse(): boolean {
-    return this.stored.computerUse === true;
+  /** Asks unless the user chose otherwise. Whoever had switched computer use on keeps not being asked. */
+  get computerAccess(): ComputerMode {
+    return this.stored.computerAccess ?? (this.stored.computerUse === true ? 'always' : 'ask');
   }
 
   get sandbox(): SandboxConfig {
@@ -284,7 +286,7 @@ export class SettingsFile {
       SearchProviderId,
       boolean
     >;
-    const { disabledSkills: _d, searchProvider, searxngUrl, ...visible } = this.stored;
+    const { disabledSkills: _d, computerUse: _c, searchProvider, searxngUrl, ...visible } = this.stored;
     const sb = this.sandboxInfo();
 
     return {
@@ -292,6 +294,7 @@ export class SettingsFile {
       keys,
       authStatus,
       ...visible,
+      computerAccess: this.computerAccess,
       search: { provider: searchProvider, searxngUrl, keys: searchKeys },
       sandboxAvailable: sb.available,
       sandboxLabel: sb.label,

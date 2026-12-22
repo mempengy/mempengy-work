@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'preact/hooks';
+import { COMPUTER_MODES, type ComputerMode } from '../../../../shared/computer';
 import type { ComputerPermission, ComputerStatus } from '../../../../shared/ipc';
 import { api } from '@/api';
 import { settings, updateSettings, personaName } from '@/state';
 import { Button } from '../ui/button';
-import { Switch } from '../ui/switch';
+import { Select } from '../ui/select';
 import { Dot } from './shared';
 import { copy } from '../../../../themes/active';
 
@@ -33,12 +34,19 @@ export function ComputerUseSettings() {
             <div class="text-[13px] font-medium">{copy.settings.computer.enable}</div>
             <div class="text-xs text-muted-foreground">{supported ? copy.settings.computer.detail(personaName()) : copy.settings.computer.macOnly}</div>
           </div>
-          <Switch
-            on={current.computerUse}
-            onChange={(computerUse) => void updateSettings({ computerUse })}
-            label={copy.settings.computer.enable}
+          <Select
+            class="w-40"
+            aria-label={copy.settings.computer.enable}
+            value={current.computerAccess}
+            onChange={(e) => void updateSettings({ computerAccess: (e.currentTarget as HTMLSelectElement).value as ComputerMode })}
             disabled={!supported}
-          />
+          >
+            {COMPUTER_MODES.map((mode) => (
+              <option key={mode} value={mode}>
+                {copy.settings.computer.modes[mode]}
+              </option>
+            ))}
+          </Select>
         </div>
       </section>
       {supported && (

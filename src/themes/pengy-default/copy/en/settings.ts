@@ -178,16 +178,18 @@ export default {
     permissions: 'macOS permissions',
     screen: 'Screen Recording',
     enable: 'Let chats use other apps',
+    modes: { ask: 'Ask first', always: 'Always allow', never: 'Never' },
     macOnly: 'Only available on a Mac.',
     accessibilityDetail: 'To click and type in other apps.',
-    screenDetail: 'To see the windows of the apps you allow.',
+    screenDetail: 'To see the windows of other apps.',
     openSystem: 'Open System Settings',
     ruleStop: 'Apps stay in the background. To stop, use Stop or press ⌃⌥⌘⎋.',
     ruleImages: 'Needs a model that can see images. Plan mode can look, but changes nothing.',
-    ruleAsk: 'Each chat asks you before its first use of an app, in every permission mode.',
+    ruleAsk:
+      'With Ask first, a chat shows a card before it uses your apps, in every permission mode. Allow it for that turn, for the chat, or always. Once allowed, it can use any app that is not refused.',
     permissionsHint: `Turn these on in System Settings. Restart ${theme.brand.shortName} if a change does not show.`,
     detail: (name: string | number | null | undefined) =>
-      `${name} can see and control the windows of apps you allow. This is outside the command sandbox, and screenshots of those windows are sent to your model provider.`,
+      `${name} can see and control the windows of other apps once you allow it. This is outside the command sandbox, and screenshots of those windows are sent to your model provider.`,
     ruleRefused: `Terminals, code editors, browsers, password managers, System Settings, other AI agents and ${theme.brand.shortName} itself are always refused. The list cannot cover every app, so read what you are asked to allow.`
   },
   connectors: {

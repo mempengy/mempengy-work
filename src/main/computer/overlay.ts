@@ -18,11 +18,16 @@ export interface Step {
   windowId?: number;
   /** Screen-space rects of windows currently in front of the target window. */
   occluders?: Rect[];
+  /** The pointer presses there, so a ring is drawn. */
+  isClick?: boolean;
 }
 
 export const STOP_KEYS = '⌃⌥⌘⎋';
 
 const MASK_POLL_MS = 150;
+
+/** How long the cursor takes to get to a new point. */
+const MOVE_MS = 200;
 
 const overlays = new WeakSet<BrowserWindow>();
 
@@ -35,7 +40,7 @@ const ctx = cv.getContext('2d')
 const COLOR = ${JSON.stringify(AGENT_CURSOR_COLOR)}
 let W = 0, H = 0, visible = true, holes = []
 let shown = false, label = '', x = 0, y = 0, sx = 0, sy = 0, tx = 0, ty = 0
-let moveStart = 0, moveDur = 350, ringStart = 0, ringDur = 500, raf = 0
+let moveStart = 0, moveDur = ${MOVE_MS}, ringStart = 0, ringDur = 500, raf = 0
 
 function resize(w, h) {
   const dpr = window.devicePixelRatio || 1
@@ -154,7 +159,12 @@ window.__hideCursor = () => {
   schedule()
 }
 
-window.__moveCursor = (w, h, nx, ny, text) => {
+window.__labelCursor = (text) => {
+  label = text
+  schedule()
+}
+
+window.__moveCursor = (w, h, nx, ny, text, isClick, isWaited) => {
   resize(w, h)
   label = text
   if (!shown) { sx = x = nx; sy = y = ny } else { sx = x; sy = y }
@@ -162,9 +172,9 @@ window.__moveCursor = (w, h, nx, ny, text) => {
   shown = true
   const now = performance.now()
   moveStart = now
-  ringStart = now + 380
+  ringStart = isClick ? now + moveDur : 0
   schedule()
-  return new Promise((done) => setTimeout(done, 380))
+  return isWaited ? new Promise((done) => setTimeout(done, moveDur)) : undefined
 }
 </script></body>`;
 
@@ -203,6 +213,8 @@ export class ComputerOverlay {
   private targetWindowId: number | null = null;
   private pollTimer: ReturnType<typeof setTimeout> | null = null;
   private lastMaskKey = '';
+  /** Whether this hold of the computer has already waited once for the cursor to arrive. */
+  private hasWaited = false;
 
   constructor(
     private onStop: () => void,
@@ -210,7 +222,7 @@ export class ComputerOverlay {
     private listWindows?: () => Promise<WindowInfo[]>
   ) {}
 
-  async show({ text, point, windowId, occluders: rects }: Step): Promise<void> {
+  async show({ text, point, windowId, occluders: rects, isClick }: Step): Promise<void> {
     const pill = await (this.pill ??= this.openPill());
     if (pill.isDestroyed()) {
       return;
@@ -218,13 +230,7 @@ export class ComputerOverlay {
 
     await pill.webContents.executeJavaScript(`t.textContent = ${JSON.stringify(`${this.name()}: ${text}`)}`);
     if (!point) {
-      this.stopTracking();
-      const cursor = await this.cursor;
-      if (cursor && !cursor.isDestroyed()) {
-        await cursor.webContents.executeJavaScript(`window.__hideCursor?.()`);
-      }
-
-      return;
+      return this.showWithoutPoint(text, windowId);
     }
 
     const cursor = await (this.cursor ??= this.openCursor(point));
@@ -246,14 +252,29 @@ export class ComputerOverlay {
       this.stopTracking();
     }
 
-    // Waits for the cursor to arrive, so the user sees where the action is about to land.
+    // Only the first press waits for the cursor to arrive, so the user sees where the work is; after that it follows along.
+    const isWaited = !!isClick && !this.hasWaited;
+    this.hasWaited ||= isWaited;
     await cursor.webContents.executeJavaScript(
-      `window.__moveCursor(${at.width}, ${at.height}, ${Math.round(point.x - at.x)}, ${Math.round(point.y - at.y)}, ${JSON.stringify(text)})`
+      `window.__moveCursor(${at.width}, ${at.height}, ${Math.round(point.x - at.x)}, ${Math.round(point.y - at.y)}, ${JSON.stringify(text)}, ${!!isClick}, ${isWaited})`
     );
+  }
+
+  /** A window that is not on screen has no place for the cursor. A step that names no window leaves it where it is. */
+  private async showWithoutPoint(text: string, windowId: number | undefined): Promise<void> {
+    if (windowId !== undefined) {
+      this.stopTracking();
+    }
+
+    const cursor = await this.cursor;
+    if (cursor && !cursor.isDestroyed()) {
+      await cursor.webContents.executeJavaScript(windowId === undefined ? `window.__labelCursor?.(${JSON.stringify(text)})` : `window.__hideCursor?.()`);
+    }
   }
 
   hide(): void {
     this.stopTracking();
+    this.hasWaited = false;
     for (const window of [this.pill, this.cursor]) {
       void window?.then((win) => !win.isDestroyed() && win.destroy());
     }
