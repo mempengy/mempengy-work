@@ -1,9 +1,10 @@
 import type { Attachment } from '../shared/attachments'
-import type { AgentEvent, AskAnswer, Decision, Steer } from '../shared/events'
+import type { AgentEvent, AskAnswer, Decision, PermissionMode, Steer } from '../shared/events'
 import { splitQuotes } from '../shared/quotes'
 import { pendingApproval, pendingAsk } from '../shared/transcript'
-import { allowChatNetwork } from './agent/chat-network'
+import { allowChatNetwork } from './agent/shell-network-approval'
 import { PLAN_NOTE } from './agent/plan-mode'
+import { HUDDLE_MODE_NOTE } from './agent/prompts'
 import type { AgentService } from './agent/service'
 import type { AttachmentStore } from './attachments'
 import type { ThreadStore } from './db'
@@ -11,7 +12,7 @@ import type { ChangeTracker } from './files'
 import type { JobManager } from './jobs'
 import type { ProjectStore } from './projects'
 import type { SnapshotStore } from './snapshots'
-import type { WorkerStore } from './workers'
+import type { WorkerStore } from './workers/store'
 import type { SessionStore } from './sessions'
 import type { Settings } from './settings'
 import { errorMessage } from '../shared/errors'
@@ -20,7 +21,23 @@ import type { TurnTrees } from './snapshots'
 import type { TurnChanges } from '../shared/events'
 import { worthShowing } from './turn-changes'
 
+/**
+ * How a feature that puts chats to work together (the huddle) takes part in runs, without the coordinator knowing the feature.
+ * Every part is optional, so a test can run without any.
+ */
+export interface RunHooks {
+  /** What this chat's run changes: a huddle member runs with its expert's hat, model and rules, under its huddle chat's permission. Undefined for an ordinary chat. */
+  options?: (threadId: string) => { hat: { id: string; name: string; prompt: string }; model?: string; permission: PermissionMode; openRules: boolean; readOnly?: boolean } | undefined
+  /** Messages waiting for this chat; they are taken when its run next looks at its queue, and join the run as the user's queued messages do. */
+  inbox?: (threadId: string) => string[]
+  /** Every event of a chat's run, as it happens. */
+  onEvent?: (threadId: string, ev: AgentEvent) => void
+  /** A turn ended for good. */
+  onTurnEnd?: (threadId: string) => void
+}
+
 export interface RunDeps {
+  hooks?: RunHooks
   settings: Pick<Settings, 'activeModel' | 'helperFor' | 'permissionMode' | 'sandbox'>
   threads: Pick<ThreadStore, 'get' | 'setModel' | 'untitled' | 'sideChatTitlePending' | 'setGeneratedTitle' | 'setSideChatTitle' | 'resourceThreadId' | 'setTurnTrees' | 'turnOf' | 'latestUserItem'>
   sessions: Pick<SessionStore, 'emit' | 'user' | 'snapshot' | 'takeNext' | 'take'>
@@ -60,6 +77,11 @@ export class RunCoordinator {
 
   constructor(private d: RunDeps) {}
 
+  /** A huddle expert shares the facilitator's folder: what it changes is shown with the facilitator's turn, so it takes no snapshots of its own. */
+  private isMember(threadId: string): boolean {
+    return !!this.d.hooks?.options?.(threadId)
+  }
+
   /** A message from the user starts a run. */
   start(threadId: string, text: string, atts: Attachment[] = []) {
     const { settings, threads, sessions, agent, attachments, jobs } = this.d
@@ -79,6 +101,7 @@ export class RunCoordinator {
     this.turns.set(threadId, { first: itemId, last: itemId })
     const prep = { cancelled: false }
     this.preparing.set(threadId, prep)
+    const member = this.isMember(threadId)
     // Name the thread from its first user message right away, without waiting for the reply (once per thread per session).
     const sideChatTitle = threads.sideChatTitlePending(threadId)
     if (!this.titled.has(threadId) && (!!threads.untitled(threadId) || sideChatTitle)) {
@@ -94,6 +117,7 @@ export class RunCoordinator {
         const done = jobs.takeFinished(threadId)
         const notes: string[] = []
         if (threads.get(threadId)?.plan) notes.push(PLAN_NOTE)
+        if (threads.get(threadId)?.huddle) notes.push(HUDDLE_MODE_NOTE)
         if (done.length) notes.push(`[Mempengy] Background jobs finished since your last turn: ${done.map((j) => `${j.id} "${j.name}" ${j.status}${j.exitCode !== null ? ` (exit ${j.exitCode})` : ''}`).join('; ')}. Read their output with bash_output if it matters.`)
         for (const w of this.d.workers?.takeFinished(threadId) ?? []) notes.push(`[Mempengy] Worker "${w.name}" ${w.status}. Review it with worker_status, then merge or discard it.`)
         if (!notes.length) return content
@@ -101,6 +125,7 @@ export class RunCoordinator {
         return typeof content === 'string' ? `${content}\n\n${note}` : [...content, { type: 'text', text: note }]
       })
       .then(async (content) => {
+        if (member) return content
         // What the folder looks like before the agent touches it, so this turn's changes can be shown and undone.
         const track = (folder: string) => this.d.snapshots.track(folder).catch(() => null)
         const start = await track(opts.workspace)
@@ -158,6 +183,12 @@ export class RunCoordinator {
     this.halt(threadId)
   }
 
+  /** Whether a chat is between steps of a run, or has one going: a message sent now would start a second run. */
+  isBusy(threadId: string): boolean {
+    const status = this.d.sessions.snapshot(threadId).state.status
+    return this.preparing.has(threadId) || status === 'running' || status === 'approval'
+  }
+
   /** Stop what is running and send this waiting message now. The others stay as they were. */
   sendNow(threadId: string, id: string) {
     const st = this.d.sessions.snapshot(threadId).state
@@ -204,7 +235,13 @@ export class RunCoordinator {
       const mode = row?.mode ?? 'work'
       const added = projects.foldersOf(threadId)
       const folders = added.readOnly ? [] : added.folders
-      return { threadId, workspace: projects.rootOf(threadId), folders: added.folders, readOnlyFolders: added.readOnly, missingFolders: added.missing, instructions: projects.instructionsOf(threadId), model: settings.activeModel, permission: row?.permission ?? settings.permissionMode, sandbox: settings.sandbox, mode, steer: () => this.steer(threadId, folders) }
+      const hooked = this.d.hooks?.options?.(threadId)
+      const hat = hooked?.hat
+      // An expert with its own model runs on it; the chat's model is the default.
+      const model = hooked?.model || settings.activeModel
+      const permission = hooked?.permission ?? row?.permission ?? settings.permissionMode
+      const openRules = !!hooked?.openRules
+      return { threadId, openRules, readOnly: !!hooked?.readOnly, workspace: projects.rootOf(threadId), folders: added.folders, readOnlyFolders: added.readOnly, missingFolders: added.missing, instructions: projects.instructionsOf(threadId), model, permission, sandbox: settings.sandbox, mode, hat, steer: () => this.steer(threadId, folders) }
     } catch (err) {
       this.fail(threadId, errorMessage(err))
       return null
@@ -218,12 +255,15 @@ export class RunCoordinator {
   private async steer(threadId: string, folders: string[]): Promise<Steer[]> {
     const { sessions, attachments, agent, projects } = this.d
     const queue = sessions.snapshot(threadId).state.queue
-    if (!queue || queue.paused || this.sendingNow.has(threadId)) return []
-    const waiting = queue.items.filter((i) => !this.handed.has(i.id))
-    if (!waiting.length) return []
+    const paused = !queue || queue.paused || this.sendingNow.has(threadId)
+    const waiting = paused ? [] : queue.items.filter((i) => !this.handed.has(i.id))
+    // Messages other chats sent to this one while it was running join it here, as the user's queued messages do.
+    const inbox = this.d.hooks?.inbox?.(threadId) ?? []
+    if (!waiting.length && !inbox.length) return []
     for (const i of waiting) this.handed.add(i.id)
     const root = projects.rootOf(threadId)
-    const track = (folder: string) => this.d.snapshots.track(folder).catch(() => null)
+    const member = this.isMember(threadId)
+    const track = (folder: string) => (member ? Promise.resolve(null) : this.d.snapshots.track(folder).catch(() => null))
     const tree = await track(root)
     const trees: Record<string, string> = {}
     for (const dir of folders) {
@@ -231,7 +271,7 @@ export class RunCoordinator {
       if (t) trees[dir] = t
     }
     const checkpointId = agent.latestCheckpointId(threadId)
-    return Promise.all(
+    const fromUsers = await Promise.all(
       waiting.map(async (m) => {
         const files = attachments.resolve(m.attachments)
         return {
@@ -248,6 +288,16 @@ export class RunCoordinator {
         }
       })
     )
+    const fromInbox: Steer[] = inbox.map((text) => ({
+      content: text,
+      record: () => {
+        const itemId = sessions.user(threadId, text, [], checkpointId)
+        const turn = this.turns.get(threadId)
+        if (turn) this.endSegment(turn.last, tree, trees)
+        this.turns.set(threadId, { first: turn?.first ?? itemId, last: itemId })
+      }
+    }))
+    return [...fromUsers, ...fromInbox]
   }
 
   /** A message joined mid-turn: what came before it ends with the folders as they were then. */
@@ -273,7 +323,10 @@ export class RunCoordinator {
     return (ev: AgentEvent) => {
       if (ev.type === 'tool_start' && (ev.call.name === 'write_file' || ev.call.name === 'edit_file')) this.snapshotFile(threadId, (ev.call.args as { file_path?: unknown })?.file_path)
       this.d.sessions.emit(threadId, ev)
+      this.d.hooks?.onEvent?.(threadId, ev)
       if (this.d.onTurnEnd && ((ev.type === 'run_end' && ev.reason !== 'interrupted') || ev.type === 'error')) this.d.onTurnEnd(threadId, ev.type === 'error' ? 'failed' : ev.reason === 'stopped' ? 'stopped' : 'done', this.lastText(threadId, ev))
+      // After the app's own end-of-turn work, which records what the chat last said: the hooks read it.
+      if ((ev.type === 'run_end' && ev.reason !== 'interrupted') || ev.type === 'error') this.d.hooks?.onTurnEnd?.(threadId)
       if (ev.type === 'run_end' || ev.type === 'error') void this.endTurn(threadId, ev).finally(() => this.drain(threadId))
     }
   }
@@ -287,6 +340,7 @@ export class RunCoordinator {
     if (ev.type === 'run_end' && ev.reason === 'interrupted') return
     try {
       const live = this.turns.get(threadId)
+      if (this.isMember(threadId)) return void this.turns.delete(threadId)
       const itemId = live?.last ?? (ev.type === 'run_end' ? this.d.threads.latestUserItem(threadId) : null)
       if (itemId == null) return
       const last = this.d.threads.turnOf(itemId)

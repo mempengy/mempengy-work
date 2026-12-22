@@ -16,6 +16,8 @@ import { contextLimit as limitOf } from './context'
 import { seesImages, takesImagesInToolResults } from '../../shared/vision'
 import { textOf } from './messages'
 import { modelInfo, profileFor, type ModelProfile } from './profiles'
+import { AsyncLocalStorageProviderSingleton } from '@langchain/core/singletons'
+import { ModelStatus } from './model-status'
 import { StreamNormalizer, ThreadStream, type Emit, type StreamChunk } from './stream-normalizer'
 import { errorMessage } from '../../shared/errors'
 import { folderNote } from './prompts'
@@ -56,6 +58,8 @@ export interface AgentDeps {
   helperModels?: () => Partial<HelperModels>
   /** Tokens one run in a code chat may use before it asks whether to go on. */
   runBudget?: number
+  /** Whether a chat's next model call is refused (a huddle that used its budget). */
+  callRefused?: (threadId: string) => boolean
   /** Told of every model call in a run, helpers and summaries included. The eval runner meters with it. */
   callbacks?: BaseCallbackHandler[]
 }
@@ -78,7 +82,7 @@ export class AgentService {
   private compacting = new Set<string>() // threads being compacted right now
   private aborts = new Map<string, AbortController>()
   private checkpointer: ThreadCheckpointer
-  private d: Required<Pick<AgentDeps, 'resolveModel' | 'tools' | 'externalTools' | 'contextOverrides' | 'contextLimit' | 'variantOf' | 'helperModels' | 'seesImages' | 'takesImagesInToolResults' | 'profileFor'>> & Pick<AgentDeps, 'spillDir' | 'personal' | 'allowedCommands' | 'isPlanning' | 'diagnostics' | 'runBudget' | 'callbacks'>
+  private d: Required<Pick<AgentDeps, 'resolveModel' | 'tools' | 'externalTools' | 'contextOverrides' | 'contextLimit' | 'variantOf' | 'helperModels' | 'seesImages' | 'takesImagesInToolResults' | 'profileFor'>> & Pick<AgentDeps, 'spillDir' | 'personal' | 'allowedCommands' | 'isPlanning' | 'diagnostics' | 'runBudget' | 'callRefused' | 'callbacks'>
 
   constructor(deps: AgentDeps = {}) {
     this.checkpointer = deps.checkpointer ?? new SqliteSaver(memoryDatabase())
@@ -100,6 +104,7 @@ export class AgentService {
       diagnostics: deps.diagnostics,
       personal: deps.personal,
       runBudget: deps.runBudget,
+      callRefused: deps.callRefused,
       callbacks: deps.callbacks
     }
   }
@@ -246,13 +251,16 @@ export class AgentService {
       }
     }
     const helperIds = (['explore', 'research', 'quick'] as const).map((r) => (helpers[r] ? (chosen[r] ?? '') : ''))
-    const key = agentKey({ workspace: o.workspace, folders: o.folders, readOnlyFolders: o.readOnlyFolders, model: o.model, helpers: helperIds, variant: this.d.variantOf(o.model), vision: this.d.seesImages(o.model), contextLimit: limit, permission, mode, sandbox, externalTools: externalTools.map((t) => t.name as string), instructions, skillSources })
+    const key = agentKey({ workspace: o.workspace, folders: o.folders, readOnlyFolders: o.readOnlyFolders, model: o.model, helpers: helperIds, variant: this.d.variantOf(o.model), vision: this.d.seesImages(o.model), contextLimit: limit, permission, mode, sandbox, externalTools: externalTools.map((t) => t.name as string), instructions, skillSources, hat: o.hat ? `${o.hat.id}:${o.hat.prompt}${o.openRules ? ':open' : ''}${o.readOnly ? ':ro' : ''}` : '' })
     let built = this.agents.get(key)
     if (!built) {
       built = buildAgent({
         workspace: o.workspace,
         folders: o.folders,
         readOnlyFolders: o.readOnlyFolders,
+        hat: o.hat,
+        openRules: o.openRules,
+        readOnly: o.readOnly,
         personaName: this.d.personal?.profile?.().personaName,
         model: await this.d.resolveModel(o.model),
         helpers,
@@ -277,6 +285,7 @@ export class AgentService {
         checkpointer: this.checkpointer,
         spillDir: this.d.spillDir,
         runBudget: this.d.runBudget,
+        callRefused: this.d.callRefused,
         userSkillsDir: this.d.personal?.userSkillsDir,
         pluginsDir: this.d.personal?.pluginsDir
       })
@@ -291,7 +300,16 @@ export class AgentService {
     return s
   }
 
-  private async run(o: RunOptions, input: unknown, emit: Emit) {
+  /**
+   * A chat's run. It may be started from inside another chat's tool call (the facilitator's huddle_start wakes the experts), and
+   * LangGraph hands the caller's config to anything started inside it: the expert's whole run came out namespaced as the tool's
+   * sub-agent, which no transcript draws, and its checkpoints nested under the caller's. So it starts with no ambient context.
+   */
+  private run(o: RunOptions, input: unknown, emit: Emit) {
+    return AsyncLocalStorageProviderSingleton.getInstance().run(undefined, () => this.runDetached(o, input, emit))
+  }
+
+  private async runDetached(o: RunOptions, input: unknown, emit: Emit) {
     const ac = new AbortController()
     this.aborts.set(o.threadId, ac)
     emit({ type: 'run_start', threadId: o.threadId })
@@ -325,7 +343,7 @@ export class AgentService {
         streamMode: ['messages', 'updates', 'tasks', 'custom'],
         subgraphs: true,
         signal: ac.signal,
-        ...(this.d.callbacks ? { callbacks: this.d.callbacks } : {})
+        callbacks: [...(this.d.callbacks ?? []), new ModelStatus(emit)]
       })
       for await (const chunk of stream as AsyncIterable<StreamChunk>) normalizer.accept(chunk)
       emit({ type: 'run_end', threadId: o.threadId, reason: normalizer.interrupted ? 'interrupted' : 'done' })

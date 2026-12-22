@@ -15,7 +15,7 @@ const COMMON = ['--color', 'never', '--no-require-git', '--hidden', '-g', '!.git
 function packagedRipgrep(): string | null {
   const name = process.platform === 'win32' ? 'rg.exe' : 'rg'
   try {
-    const found = createRequire(join(process.cwd(), 'package.json')).resolve(`@vscode/ripgrep-${process.platform}-${process.arch}/bin/${name}`)
+    const found = createRequire(import.meta.url).resolve(`@vscode/ripgrep-${process.platform}-${process.arch}/bin/${name}`)
     // Inside an asar archive a binary cannot run; electron-builder unpacks it next to the archive.
     const unpacked = found.replace(`app.asar${sep}`, `app.asar.unpacked${sep}`)
     return [unpacked, found].find((p) => existsSync(p)) ?? null

@@ -9,7 +9,7 @@ import { applyEvent, applyUser, type Status, type TState } from './transcript'
  */
 
 export type SessionItem =
-  | { kind: 'user'; text: string; attachments?: Attachment[] }
+  | { kind: 'user'; text: string; attachments?: Attachment[]; quiet?: boolean; replyTo?: string }
   | { kind: 'event'; event: AgentEvent }
   /** The queue of waiting messages changed. */
   | { kind: 'queue'; queue: Queue }
@@ -42,7 +42,7 @@ export interface LiveChat {
 export function foldItem(s: TState, item: SessionItem, at: number): TState {
   switch (item.kind) {
     case 'user':
-      return applyUser(s, item.text, item.attachments, at)
+      return applyUser(s, item.text, item.attachments, at, item.quiet, item.replyTo)
     case 'event':
       return applyEvent(s, item.event, at)
     case 'queue':

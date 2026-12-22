@@ -12,7 +12,7 @@ import type { AgentEvent } from '../../src/shared/events'
 import { computerTools, type ComputerDeps } from '../../src/main/computer/tools'
 import { Settings } from '../../src/main/settings'
 import { applyEvent, emptyState } from '../../src/shared/transcript'
-import { ControlLock, covered, systemChord } from '../../src/main/computer/guard'
+import { ControlLock, occluders, systemChord } from '../../src/main/computer/guard'
 import type { ComputerDriver } from '../../src/main/computer/driver'
 import { actionText, elementTree } from '../../src/main/computer/results'
 import { dropOldScreenshots } from '../../src/main/agent/screenshots'
@@ -190,19 +190,35 @@ test('a model that cannot see is not offered the computer', async () => {
   assert.equal(calls.length, 0)
 })
 
-test('the user is shown where an action lands, but not over another app', async () => {
-  const steps: { text: string; point?: unknown }[] = []
+test('the cursor is drawn at the target window layer, masked by windows in front of it', async () => {
+  const steps: { text: string; point?: unknown; windowId?: number; occluders?: unknown[] }[] = []
   const { run } = setup(false, { show: async (s) => void steps.push(s) })
   await run('computer_look', { app: CALC, window: 1 })
   // The screenshot and the window are both 400 wide, and the fake window starts at 0,0.
   await run('computer_click', { app: CALC, window: 1, x: 40, y: 50 })
-  assert.deepEqual(steps.at(-1), { text: 'Clicking in Calculator' })
-  const at = (x: number, z: number, pid: number) => ({ windowId: x, pid, appName: '', title: '', layer: 0, onScreen: true, z, x: 0, y: 0, width: 100, height: 100 })
-  const target = at(1, 5, 10)
-  assert.ok(covered([target, at(2, 6, 20)], target, { x: 5, y: 5 }, 99))
-  assert.ok(!covered([target, at(2, 4, 20)], target, { x: 5, y: 5 }, 99))
-  assert.ok(!covered([target, at(2, 6, 99)], target, { x: 5, y: 5 }, 99)) // our own overlay
-  assert.ok(!covered([target, at(2, 6, 20)], target, { x: 500, y: 5 }, 99))
+  assert.deepEqual(steps.at(-1), {
+    text: 'Clicking in Calculator',
+    point: { x: 40, y: 50 },
+    windowId: 1,
+    occluders: [
+      { x: 0, y: 0, width: 400, height: 300 },
+      { x: 0, y: 0, width: 400, height: 300 }
+    ]
+  })
+  const at = (id: number, z: number, pid: number, extra: Partial<{ layer: number; onScreen: boolean; x: number; y: number; width: number; height: number }> = {}) => ({
+    windowId: id, pid, appName: '', title: '', layer: 0, onScreen: true, z, x: 0, y: 0, width: 100, height: 100, ...extra
+  })
+  const calc = at(1, 5, 10)
+  const vscodeAbove = at(2, 6, 20, { x: 50, y: 50, width: 300, height: 200 })
+  const vscodeBelow = at(2, 4, 20, { x: 50, y: 50, width: 300, height: 200 })
+  const overlay = at(3, 99, 99, { layer: 1000 }) // our own screen-saver overlay
+  const offScreen = at(4, 10, 30, { onScreen: false })
+  // Calculator behind VSCode: VSCode occludes it, higher-layer overlay and off-screen windows do not.
+  assert.deepEqual(occluders([calc, vscodeAbove, overlay, offScreen], calc), [{ x: 50, y: 50, width: 300, height: 200 }])
+  // Calculator focused on top of VSCode: no occluders.
+  assert.deepEqual(occluders([calc, vscodeBelow, overlay], calc), [])
+  // Target itself not on screen: no occluders.
+  assert.deepEqual(occluders([at(1, 5, 10, { onScreen: false }), vscodeAbove], at(1, 5, 10, { onScreen: false })), [])
 })
 
 test('an overlay that fails does not stop the work, and Stop during it does', async () => {

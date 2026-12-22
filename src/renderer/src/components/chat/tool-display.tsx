@@ -1,8 +1,9 @@
 import { ChevronDown, FileText, Globe, Loader2, Monitor, PanelRight, Sparkles, SquareTerminal, TriangleAlert, Users, Wrench } from 'lucide-preact'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { activityPeekItem, isItemLive, summarize, type GroupItem } from '@/groups'
 import { activeId } from '@/state'
-import { thoughtSummary, type Block } from '../../../../shared/transcript'
+import { draftLabel } from '@/tool-drafts'
+import type { Block } from '../../../../shared/transcript'
 import { openTab, layoutOf } from '@/tabs'
 import { setPane } from '@/layout'
 import { cn } from '@/lib/utils'
@@ -88,6 +89,8 @@ export const WORDS: Record<string, [string, string, ((a: (k: string) => string) 
   artifact_comments: ['Read the comments', 'Reading the comments'],
   artifact_comment_reply: ['Replied to a comment', 'Replying to a comment'],
   artifact_comment_resolve: ['Resolved a comment', 'Resolving a comment'],
+  huddle_hatch: ['Hatched an expert', 'Hatching experts'],
+  huddle_experts: ['Checked the experts', 'Checking the experts'],
   artifact_comment_add: ['Commented on the document', 'Commenting on the document']
 }
 
@@ -192,7 +195,8 @@ export function ToolCard({ b, threadId }: { b: Extract<Block, { kind: 'tool' }>;
   if (b.name === 'task') return <DelegationRow b={b} threadId={threadId} />
   const running = b.state === 'running' || b.state === 'waiting'
   const m = useMemo(() => toolMeta(b.name, b.args, running), [b.name, b.args, running])
-  const [open, setOpen] = useState(false)
+  const [chosen, setOpen] = useState<boolean | null>(null)
+  const open = chosen ?? false
   const input = useMemo(() => toolInput(b.name, b.args), [b.name, b.args])
   const shell = b.name === 'bash' || b.name === 'bash_start' || b.name === 'execute'
   // A command's end is what matters (the error, the summary), so a long output keeps its tail; anything else keeps its start.
@@ -216,7 +220,7 @@ export function ToolCard({ b, threadId }: { b: Extract<Block, { kind: 'tool' }>;
     <div class={cn(canAnimate && 'enter', b.sub && 'ml-5')}>
       <button
         class="activity-row group flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-muted-foreground transition-colors hover:text-foreground"
-        onClick={() => hasBody && setOpen((o) => !o)}
+        onClick={() => hasBody && setOpen(!open)}
       >
         <span class="activity-icon shrink-0 opacity-70">{m.icon}</span>
         <span class="min-w-0 flex-1 truncate">{m.label}</span>
@@ -232,7 +236,7 @@ export function ToolCard({ b, threadId }: { b: Extract<Block, { kind: 'tool' }>;
       {b.image && <Screenshot src={b.image} label={m.label} />}
       <Collapse open={open && hasBody}>
         {shell ? (
-          <div class="ml-[11px] mt-1.5 max-h-80 select-text overflow-auto rounded-md border border-white/10 bg-[oklch(0.20_0.006_60)] px-3.5 py-2.5 font-mono text-xs leading-5 text-zinc-200 shadow-card">
+          <div class="ml-[11px] mt-1.5 select-text overflow-auto rounded-md border border-white/10 bg-[oklch(0.20_0.006_60)] px-3.5 py-2.5 font-mono text-xs leading-5 text-zinc-200 shadow-card">
             {input && (
               <pre class="whitespace-pre-wrap text-zinc-100">
                 <span class="select-none text-emerald-400">$ </span>
@@ -242,7 +246,7 @@ export function ToolCard({ b, threadId }: { b: Extract<Block, { kind: 'tool' }>;
             {output && <pre class="mt-1.5 whitespace-pre-wrap text-zinc-400">{output}</pre>}
           </div>
         ) : (
-          <div class="ml-[11px] mt-0.5 flex max-h-72 select-text flex-col gap-2 overflow-auto border-l pl-3 font-mono text-xs text-muted-foreground">
+          <div class="ml-[11px] mt-0.5 flex select-text flex-col gap-2 overflow-auto border-l pl-3 font-mono text-xs text-muted-foreground">
             {input && <pre class="whitespace-pre-wrap">{input}</pre>}
             {output && <pre class="whitespace-pre-wrap border-t border-dashed pt-2">{output}</pre>}
           </div>
@@ -318,8 +322,10 @@ export function ActivityGroup({ items, active = false, threadId }: { items: Grou
   const thoughtSecs = useElapsed(current?.kind === 'thought' ? current.startedAt : undefined, current?.kind === 'thought' && current.streaming)
   const working = live || active
   const liveThought = live && current?.kind === 'thought' ? current : undefined
-  const rawThoughtLabel = working ? (liveThought ? thoughtSummary(liveThought.text) ?? 'Working on it' : 'Working on it') : undefined
-  const rawActionPeek = working && peekItem ? (peekItem.kind === 'thought' ? 'Thinking' : toolMeta(peekItem.name, peekItem.args, peekItem.state === 'running' || peekItem.state === 'waiting').label) : undefined
+  const rawThoughtLabel = working ? (liveThought ? 'Thinking' : 'Working on it') : undefined
+  // A long tool call has no block until it is whole. While the model streams it, the draft is what the group is doing, so it takes the peek instead of the last finished action.
+  const draft = active && threadId ? draftLabel(threadId) : null
+  const rawActionPeek = draft ?? (working && peekItem ? (peekItem.kind === 'thought' ? 'Thinking' : toolMeta(peekItem.name, peekItem.args, peekItem.state === 'running' || peekItem.state === 'waiting').label) : undefined)
   const liveThoughtLabel = useSettledText(rawThoughtLabel)
   const actionPeek = useSettledText(rawActionPeek)
   const liveThoughtMeta = liveThought && thoughtSecs >= 1 ? `${thoughtSecs}s` : undefined

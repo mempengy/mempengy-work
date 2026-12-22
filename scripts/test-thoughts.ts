@@ -1,6 +1,6 @@
 import { reasoningOf } from '../src/main/agent/messages'
 import { streamSummaries, summaryText, SUMMARY_TAG } from '../src/main/agent/summaries'
-import { applyEvent, emptyState, fromItems, thoughtSummary } from '../src/shared/transcript'
+import { applyEvent, emptyState, fromItems } from '../src/shared/transcript'
 let bad = 0
 const ok = (c: boolean, m: string) => (c ? console.log('ok  ', m) : (bad++, console.log('FAIL', m)))
 
@@ -8,10 +8,6 @@ ok(reasoningOf({ additional_kwargs: { reasoning_content: 'hmm' }, content: '' })
 ok(reasoningOf({ additional_kwargs: {}, content: [{ type: 'thinking', thinking: 'a' }, { type: 'text', text: 'b' }] }) === 'a', 'thinking block')
 ok(reasoningOf({ additional_kwargs: {}, content: [{ type: 'reasoning', summary: [{ type: 'summary_text', text: '**Checking**\nDetails' }] }] }) === '**Checking**\nDetails', 'reasoning summary block')
 ok(reasoningOf({ additional_kwargs: {}, content: 'plain' }) === '', 'no reasoning')
-ok(thoughtSummary('**Checking files**\n\nLet me look.') === 'Checking files', 'thought summary heading')
-ok(thoughtSummary('**First step**\nSome text\n\n**Second step:**\nMore text') === 'Second step', 'latest thought summary heading wins')
-ok(thoughtSummary('Just plain reasoning without a heading.') === undefined, 'plain reasoning has no summary')
-ok(thoughtSummary('Here is **one** and **two** inline.') === undefined, 'inline bold spans are not a summary heading')
 ok(summaryText({ content: 'You are in the middle of a conversation.\n\n<summary>\nThe plan is X.\n</summary>' }) === 'The plan is X.', 'summary text unwrapped')
 
 // A model whose invoke is tagged nostream is turned into a stream, tagged so it can be shown.

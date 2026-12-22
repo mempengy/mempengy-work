@@ -1,4 +1,4 @@
-import { Files, GitCompareArrows, Globe, LayoutGrid, MessageSquare, ListTodo, Undo2 } from 'lucide-preact'
+import { Files, GitCompareArrows, Globe, LayoutGrid, MessageSquare, Users, ListTodo, Undo2 } from 'lucide-preact'
 import { activeThread } from '@/state'
 import { runningBackground } from '@/background'
 import { keyOf, layoutOf, openTab } from '@/tabs'
@@ -40,6 +40,10 @@ export function EmptyState({ id }: { id: string }) {
         <button class={row} onClick={() => openTab(id, { kind: 'sideChats' })}>
           <MessageSquare size={14} class="shrink-0" />
           <span class="flex-1">Side chats</span>
+        </button>
+        <button class={row} onClick={() => openTab(id, { kind: 'experts' })}>
+          <Users size={14} class="shrink-0" />
+          <span class="flex-1">Experts</span>
         </button>
         {lay.closed.length > 0 && (
           <>

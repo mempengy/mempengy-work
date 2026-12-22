@@ -1,9 +1,14 @@
+import { MAX_MEMBERS, PRESET_HATS, type Hat } from '../../../../shared/huddle/hats'
+import { huddleHeading } from '../../huddle/title'
+import { MemberAvatar } from '../../huddle/components/MemberAvatar'
+import { colorOf } from '../../huddle/hat-colors'
 import { ChevronDown, Globe, MoreHorizontal, Pencil, ShieldAlert, ShieldCheck, ShieldOff } from 'lucide-preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Decision } from '../../../../shared/events'
 import { allowKey } from '../../../../shared/command-allow'
 import { pending } from '@/attachments'
 import { decide, decideThread } from '@/agent'
+import { api } from '@/api'
 import { activeProject, settings } from '@/state'
 import { type Block, type Request } from '../../../../shared/transcript'
 import { cn } from '@/lib/utils'
@@ -11,11 +16,12 @@ import { Button } from '../ui/button'
 import { Badge } from '../ui/badge'
 import { Checkbox } from '../ui/checkbox'
 import { Textarea } from '../ui/textarea'
+import { Input } from '../ui/input'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '../ui/menu'
 import { AnimatedCheck, Collapse } from '../ui/motion'
 import { base, toolInput, toolMeta, wants } from './tool-display'
 import { useCanAnimate } from './enter'
-import { personaName } from '../../state'
+import { activeId, personaName } from '../../state'
 
 export function isShellTool(name: string) {
   return name === 'execute' || name === 'bash' || name === 'bash_start'
@@ -112,7 +118,7 @@ function RequestPreview({ name, args }: { name: string; args: Record<string, unk
   )
 }
 
-export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'approval' }>; threadId?: string }) {
+function ApprovalCardDefault({ b, threadId }: { b: Extract<Block, { kind: 'approval' }>; threadId?: string }) {
   const sb0 = settings.value?.sandbox ?? { enabled: true, network: true }
   const pending = b.status === 'pending'
   const [editing, setEditing] = useState(false)
@@ -262,6 +268,127 @@ export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'appro
           )}
         </div>
       </Collapse>
+    </div>
+  )
+}
+
+/** A huddle the persona wants to start (or add an expert to) waits for the user's word; other requests get the default card. */
+export function ApprovalCard({ b, threadId }: { b: Extract<Block, { kind: 'approval' }>; threadId?: string }) {
+  const r = b.requests.length === 1 ? b.requests[0] : null
+  if (r && b.status === 'pending' && (r.call.name === 'huddle_start' || r.call.name === 'huddle_add')) return <HuddleSuggestion b={b} threadId={threadId} call={r.call} />
+  return <ApprovalCardDefault b={b} threadId={threadId} />
+}
+
+/** The prompt of an expert hatched for this chat: a line or two, and the rest opens on request. */
+function HatchedPrompt({ prompt }: { prompt: string }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div class="mt-1 text-xs leading-snug text-muted-foreground/80">
+      <button type="button" class="inline-flex items-center gap-0.5 hover:text-foreground" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <ChevronDown class={cn('size-3 transition-transform', open && 'rotate-180')} />
+        {open ? 'Hide prompt' : 'Show prompt'}
+      </button>
+      <Collapse open={open}>
+        <p class="mt-1 whitespace-pre-wrap">{prompt}</p>
+      </Collapse>
+    </div>
+  )
+}
+
+function HuddleSuggestion({ b, threadId, call }: { b: Extract<Block, { kind: 'approval' }>; threadId?: string; call: { id: string; name: string; args: Record<string, unknown> } }) {
+  const persona = personaName()
+  const hatIds = call.name === 'huddle_start' ? (Array.isArray(call.args.hats) ? (call.args.hats as string[]) : []) : typeof call.args.hat === 'string' ? [call.args.hat] : []
+  // Experts the facilitator hatched for this chat are not presets: they come from the chat.
+  const [known, setKnown] = useState<Hat[]>(PRESET_HATS)
+  // The main chat's card has no thread id of its own: it is the open chat.
+  const chatId = threadId ?? activeId.value ?? undefined
+  useEffect(() => {
+    void api.hats.list(chatId).then((l) => Array.isArray(l) && l.length && setKnown(l), () => undefined)
+  }, [chatId])
+  // Edit hats: tick and untick experts right on the card; Start then goes ahead with the chosen ones.
+  const [editing, setEditing] = useState(false)
+  const [picked, setPicked] = useState<string[]>(hatIds)
+  const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length < MAX_MEMBERS ? [...p, id] : p))
+  const changed = picked.length !== hatIds.length || picked.some((id) => !hatIds.includes(id))
+  const shown = editing ? known : picked.map((id) => known.find((h) => h.id === id)).filter((h): h is Hat => !!h)
+  const hats = picked.map((id) => known.find((h) => h.id === id)).filter((h): h is Hat => !!h)
+  const goal = typeof call.args.goal === 'string' ? call.args.goal : ''
+  const firstTake = Array.isArray(call.args.first_take) && call.args.first_take.length ? (call.args.first_take as string[]) : null
+  const send = (d: Decision[]) => void (threadId ? decideThread(threadId, d) : decide(d))
+  const adding = call.name !== 'huddle_start'
+  // A note back to the facilitator: the proposal is declined and it revises it.
+  const [note, setNote] = useState('')
+  const sendNote = () => {
+    const text = note.trim()
+    if (text) send([{ type: 'reject', message: `The user did not approve this ${adding ? 'addition' : 'Huddle session'} as proposed and asks for a change: ${text}\nRevise the proposal accordingly and propose it again (hatch or look up experts if needed). Do not start anything without the user's approval.` }])
+  }
+  const cost = Math.max(picked.length, 1) + 1
+  const [open, setOpen] = useState(false)
+  const { title, long: rest } = huddleHeading(goal, typeof call.args.title === 'string' ? call.args.title : undefined)
+  return (
+    <div class="overflow-hidden rounded-2xl border bg-card">
+      <div class="px-6 pb-1 pt-5">
+        <div class="flex items-center gap-2 text-xs tracking-wide text-muted-foreground">
+          <span>{persona} proposes {adding ? 'an addition to Huddle' : 'a Huddle session'}</span>
+          <span class="ml-auto flex items-center gap-1.5">
+            <span class="size-1.5 animate-pulse rounded-full bg-primary" />
+            Waiting for you
+          </span>
+        </div>
+        <div role="heading" aria-level={3} class="mt-3 font-serif text-[21px] font-normal leading-snug tracking-normal">{title || (adding ? 'Add to Huddle' : 'Start Huddle')}</div>
+        {rest && (
+          <>
+            <Collapse open={open}>
+              <p class="mt-2 text-sm leading-relaxed text-muted-foreground">{goal}</p>
+            </Collapse>
+            <button type="button" class="mt-2 inline-flex items-center gap-1 text-[13px] text-muted-foreground hover:text-foreground" onClick={() => setOpen(!open)}>
+              <ChevronDown class={cn('size-3.5 transition-transform', open && 'rotate-180')} />
+              {open ? 'Hide full brief' : 'Show full brief'}
+            </button>
+          </>
+        )}
+      </div>
+      <div class="px-6 pt-2">
+        <div class="pb-1 pt-2 text-xs tracking-wide text-muted-foreground">{editing ? `Pick who joins (up to ${MAX_MEMBERS})` : 'Who joins'}</div>
+        <ul class="divide-y">
+          {shown.map((h) => (
+            <li key={h.id} class="flex items-start gap-3 py-2.5">
+              {editing && <Checkbox class="mt-2" aria-label={`Include ${h.name}`} checked={picked.includes(h.id)} disabled={!picked.includes(h.id) && picked.length >= MAX_MEMBERS} onChange={() => toggle(h.id)} />}
+              <MemberAvatar initials={h.initials} color={colorOf(h.color)} size={30} avatar={h.avatar} />
+              <div class="min-w-0 flex-1">
+                <div class="text-sm font-medium">{h.name}{firstTake && !firstTake.includes(h.id) && <span class="ml-1.5 text-xs font-normal text-muted-foreground">joins when called</span>}</div>
+                <div class="text-[13px] leading-snug text-muted-foreground">{h.short}</div>
+                {h.hatched && <HatchedPrompt prompt={h.prompt} />}
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div class="mx-6 mt-3 flex items-center gap-4 rounded-[10px] bg-muted/60 px-3.5 py-3">
+        <div class="min-w-0 flex-1">
+          <div class="text-[13px] font-medium">About {cost}× a normal reply</div>
+          <div class="mt-0.5 text-xs text-muted-foreground">Nothing starts until you say so.</div>
+        </div>
+        <div class="flex w-28 gap-[3px]" aria-hidden="true">
+          {Array.from({ length: Math.min(cost, 8) }, (_, i) => <span key={i} class="h-1 flex-1 rounded-full bg-foreground" />)}
+        </div>
+      </div>
+      <div class="mx-6 mt-3 flex items-center gap-2">
+        <Input
+          value={note}
+          placeholder={`Tell ${persona} what to change…`}
+          aria-label={`Tell ${persona} what to change`}
+          onInput={(e) => setNote((e.currentTarget as HTMLInputElement).value)}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); sendNote() } }}
+        />
+        <Button variant="outline" size="sm" disabled={!note.trim()} onClick={sendNote}>Send</Button>
+      </div>
+      <div class="flex items-center gap-1.5 px-6 pb-5 pt-4">
+        <Button variant="ghost" size="sm" class="-ml-2 text-muted-foreground" onClick={() => send([{ type: 'reject', message: `The user wants to continue without a huddle.` }])}>Just you and {persona}</Button>
+        <span class="flex-1" />
+        {!adding && <Button variant="outline" size="sm" onClick={() => setEditing(!editing)}>{editing ? 'Done' : 'Edit hats'}</Button>}
+        <Button size="sm" disabled={picked.length === 0} onClick={() => send([changed ? { type: 'edit', args: { ...call.args, hats: picked, first_take: firstTake ? firstTake.filter((id) => picked.includes(id)) : undefined } } : { type: 'approve' }])}>{adding ? 'Add to huddle' : 'Start huddle'}</Button>
+      </div>
     </div>
   )
 }

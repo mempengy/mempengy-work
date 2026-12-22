@@ -5,14 +5,18 @@ import type { Queue } from './queue'
 import type { Shown } from './shown'
 import { assertNever } from './assert-never'
 import type { ThreadItem } from './ipc'
+import type { Actor } from './actor'
 
 export type Todo = { content: string; status: 'pending' | 'in_progress' | 'completed' }
 export type Request = { call: { id: string; name: string; args: Record<string, unknown> }; allowed: string[]; description?: string }
 
 export type Block =
-  | { id: number; kind: 'user'; text: string; attachments?: Attachment[]; at?: number }
+  /** `replyTo`: the expert(s) this message was sent to alone. */
+  | { id: number; kind: 'user'; text: string; attachments?: Attachment[]; at?: number; replyTo?: string }
   | { id: number; kind: 'model_change'; from: string; to: string }
-  | { id: number; kind: 'text'; text: string; streaming: boolean; at?: number }
+  | { id: number; kind: 'text'; text: string; streaming: boolean; at?: number; /** Written during a huddle: the persona's words get its name and avatar. */ inHuddle?: boolean }
+  | { id: number; kind: 'huddle_post'; from: Actor; name: string; text: string; mentions: string[] }
+  | { id: number; kind: 'huddle_marker'; at: 'start' | 'end'; huddleId: string; goal?: string; title?: string; ts?: number }
   | { id: number; kind: 'tool'; callId: string; name: string; args: Record<string, unknown>; state: 'running' | 'done' | 'error' | 'waiting'; output?: string; image?: string; sub: boolean }
   | { id: number; kind: 'plan'; todos: Todo[] }
   | { id: number; kind: 'approval'; requests: Request[]; status: 'pending' | 'approved' | 'rejected' | 'edited' }
@@ -39,6 +43,8 @@ export interface TState {
   blocks: Block[]
   status: Status
   seq: number
+  /** A huddle started and has not ended yet: the persona's text is part of it. */
+  inHuddle?: boolean
   /** What each sub-agent did, keyed by the id of the `task` tool call that delegated the work. Read-only traces. */
   subs?: Record<string, TState>
 }
@@ -200,7 +206,7 @@ export function applyEvent(prev: TState, ev: AgentEvent, at: number = Date.now()
       const l = s.blocks[s.blocks.length - 1]
       if (l?.kind === 'thought') closeText(s, at) // the answer starts: the thought is done
       if (l?.kind === 'text' && l.streaming) l.text += ev.text
-      else s.blocks.push({ id: id(), kind: 'text', text: ev.text, streaming: true, at })
+      else s.blocks.push({ id: id(), kind: 'text', text: ev.text, streaming: true, at, ...(s.inHuddle ? { inHuddle: true } : {}) })
       break
     }
     case 'tool_start': {
@@ -285,6 +291,15 @@ export function applyEvent(prev: TState, ev: AgentEvent, at: number = Date.now()
       s.status = ev.reason === 'interrupted' ? 'approval' : ev.reason === 'stopped' ? 'stopped' : 'idle'
       if (ev.reason === 'stopped') haltRunning(s, at)
       break
+    case 'huddle_post':
+      closeText(s, at)
+      s.blocks.push({ id: id(), kind: 'huddle_post', from: ev.from, name: ev.name, text: ev.text, mentions: ev.mentions })
+      break
+    case 'huddle_marker':
+      closeText(s, at)
+      s.inHuddle = ev.at === 'start'
+      s.blocks.push({ id: id(), kind: 'huddle_marker', at: ev.at, huddleId: ev.huddleId, goal: ev.goal, title: ev.title, ts: ev.ts })
+      break
     case 'turn_changes':
       closeText(s, at)
       s.blocks.push({ id: id(), kind: 'changes', ...ev.changes })
@@ -298,7 +313,13 @@ export function applyEvent(prev: TState, ev: AgentEvent, at: number = Date.now()
       s.blocks.push({ id: id(), kind: 'error', message: ev.message })
       s.status = 'error'
       break
+    case 'model_status': // where the model call is, shown on the thinking row, not a block
+    case 'tool_draft': // a line under the transcript while the call is written, not a block
     case 'artifact_draft': // shown in the artifact editor, not in the transcript
+    case 'artifact_changed': // the artifact editor refreshes, not the transcript
+    case 'huddle_state': // the roster in the chat header, not the transcript
+    case 'huddle_replying': // the line above the composer, not the transcript
+    case 'huddle_draft': // a ghost message on the floor, not the transcript
     case 'title': // saved on the thread, not a transcript block
       break
     default:
@@ -307,18 +328,19 @@ export function applyEvent(prev: TState, ev: AgentEvent, at: number = Date.now()
   return s
 }
 
-export function applyUser(prev: TState, text: string, attachments?: Attachment[], at: number = Date.now()): TState {
+/** A user message. It starts a run, so the chat reads as running, unless it is `quiet`: a message to huddle experts, which no run of this chat follows. */
+export function applyUser(prev: TState, text: string, attachments?: Attachment[], at: number = Date.now(), quiet = false, replyTo?: string): TState {
   const s: TState = { ...prev, blocks: prev.blocks.map((b) => ({ ...b }) as Block) }
   closeText(s, at)
-  s.blocks.push({ id: ++s.seq, kind: 'user', text, attachments: attachments?.length ? attachments : undefined, at })
-  s.status = 'running'
+  s.blocks.push({ id: ++s.seq, kind: 'user', text, attachments: attachments?.length ? attachments : undefined, at, ...(replyTo ? { replyTo } : {}) })
+  if (!quiet) s.status = 'running'
   return s
 }
 
 /** Rebuild a transcript from persisted items. A run that never finished (app quit mid-run) reads as stopped. */
 export function fromItems(items: ThreadItem[]): TState {
   let s = emptyState()
-  for (const it of items) s = it.kind === 'user' ? applyUser(s, it.text, it.attachments, it.at) : applyEvent(s, it.event, it.at)
+  for (const it of items) s = it.kind === 'user' ? applyUser(s, it.text, it.attachments, it.at, it.quiet, it.replyTo) : applyEvent(s, it.event, it.at)
   if (s.status === 'running') {
     const stop = (t: TState): TState => ({ ...t, blocks: t.blocks.map((b) => (b.kind === 'tool' && b.state === 'running' ? { ...b, state: 'error' as const } : b)) })
     s = { ...stop(s), status: 'stopped' }
@@ -341,15 +363,5 @@ export function findTask(s: TState, callId: string): Extract<Block, { kind: 'too
 export const pendingAsk = (s: TState) => [...s.blocks].reverse().find((b) => b.kind === 'ask' && b.status === 'pending') as Extract<Block, { kind: 'ask' }> | undefined
 
 export const pendingApproval = (s: TState) => [...s.blocks].reverse().find((b) => b.kind === 'approval' && b.status === 'pending') as Extract<Block, { kind: 'approval' }> | undefined
-
-/** The latest markdown bold summary heading inside a model's thinking text (e.g. `**Checking files**`). */
-export function thoughtSummary(text: string): string | undefined {
-  let title: string | undefined
-  for (const m of text.matchAll(/^[ \t]*\*\*((?:(?!\*\*).){1,120}?)\*\*[ \t]*$/gm)) {
-    const t = m[1].trim().replace(/:\s*$/, '')
-    if (t) title = t
-  }
-  return title
-}
 
 export type { Decision }

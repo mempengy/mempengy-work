@@ -7,6 +7,7 @@ import type { CustomProvider, HelperModels, HelperRole, ModelEntry, Profile, Pro
 import { DEFAULT_PERSONA, HELPER_ROLES, PROFILE_LIMITS, SEARCH_PROVIDERS } from '../shared/ipc'
 import type { PermissionMode, SandboxConfig } from '../shared/events'
 import { readJson, writeAtomic } from './json-file'
+import { DEFAULT_BUDGET_TOKENS, DEFAULT_HATCH_LIMIT, DEFAULT_PARALLEL_AGENTS, PARALLEL_AGENTS_RANGE, UNLIMITED_BUDGET } from '../shared/huddle/hats'
 
 /** Encrypts secrets at rest. Electron's safeStorage (macOS Keychain) in the app; swappable in tests. */
 export interface Cipher {
@@ -81,6 +82,14 @@ interface Stored {
   onboarded: boolean
   /** Skill ids ("user:name" / "project:name") the user switched off. */
   disabledSkills: string[]
+  /** Tokens a new huddle may spend before it pauses and asks. */
+  huddleBudget: number
+  maxParallelAgents: number
+  /** Experimental: whether huddles are available at all. */
+  huddleEnabled: boolean
+  /** Whether the facilitator may hatch experts of its own, kept in the chat. */
+  huddleHatch: boolean
+  huddleHatchLimit: number
 }
 
 const DEFAULTS: Stored = {
@@ -101,6 +110,11 @@ const DEFAULTS: Stored = {
   instructions: '',
   profile: { personaName: DEFAULT_PERSONA, tone: '', userName: '' },
   disabledSkills: [],
+  huddleBudget: DEFAULT_BUDGET_TOKENS,
+  maxParallelAgents: DEFAULT_PARALLEL_AGENTS,
+  huddleEnabled: false,
+  huddleHatch: true,
+  huddleHatchLimit: DEFAULT_HATCH_LIMIT,
   onboarded: false
 }
 
@@ -240,6 +254,24 @@ export class Settings {
 
   get permissionMode() {
     return this.data.permissionMode
+  }
+  get huddleBudget(): number {
+    const n = this.data.huddleBudget
+    return n === UNLIMITED_BUDGET ? UNLIMITED_BUDGET : Number.isFinite(n) && n >= 100_000 ? Math.round(n) : DEFAULT_BUDGET_TOKENS
+  }
+  get maxParallelAgents(): number {
+    const n = this.data.maxParallelAgents
+    return Number.isInteger(n) && n >= PARALLEL_AGENTS_RANGE.min && n <= PARALLEL_AGENTS_RANGE.max ? n : DEFAULT_PARALLEL_AGENTS
+  }
+  get huddleEnabled(): boolean {
+    return this.data.huddleEnabled === true
+  }
+  get huddleHatch(): boolean {
+    return this.data.huddleHatch !== false
+  }
+  get huddleHatchLimit(): number {
+    const n = this.data.huddleHatchLimit
+    return Number.isInteger(n) && n >= 1 && n <= 100 ? n : DEFAULT_HATCH_LIMIT
   }
   get computerUse(): boolean {
     return this.data.computerUse === true
@@ -459,12 +491,18 @@ export class Settings {
         registries: typeof patch.sandbox.registries === 'boolean' ? patch.sandbox.registries : this.data.sandbox.registries
       }
     }
+    if (typeof patch.huddleBudget === 'number' && Number.isFinite(patch.huddleBudget) && (patch.huddleBudget >= 100_000 || patch.huddleBudget === UNLIMITED_BUDGET)) this.data.huddleBudget = Math.round(patch.huddleBudget)
+    if (typeof patch.maxParallelAgents === 'number' && Number.isInteger(patch.maxParallelAgents) && patch.maxParallelAgents >= PARALLEL_AGENTS_RANGE.min && patch.maxParallelAgents <= PARALLEL_AGENTS_RANGE.max) this.data.maxParallelAgents = patch.maxParallelAgents
+    if (typeof patch.huddleEnabled === 'boolean') this.data.huddleEnabled = patch.huddleEnabled
+    const hatch = typeof patch.huddleHatch === 'boolean' && patch.huddleHatch !== this.huddleHatch
+    if (typeof patch.huddleHatch === 'boolean') this.data.huddleHatch = patch.huddleHatch
+    if (typeof patch.huddleHatchLimit === 'number' && Number.isInteger(patch.huddleHatchLimit) && patch.huddleHatchLimit >= 1 && patch.huddleHatchLimit <= 100) this.data.huddleHatchLimit = patch.huddleHatchLimit
     const computer = typeof patch.computerUse === 'boolean' && patch.computerUse !== this.data.computerUse
     if (computer) this.data.computerUse = patch.computerUse!
     this.normalize()
     this.save()
     // It changes which tools an agent is built with, so built agents are dropped.
-    if (computer) this.changed.emit()
+    if (computer || hatch) this.changed.emit()
     return this.public()
   }
 

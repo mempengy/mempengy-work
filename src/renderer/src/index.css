@@ -264,7 +264,23 @@ button:focus, button:focus-visible, [role='button']:focus, [role='button']:focus
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
+@keyframes queue-rock { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+@keyframes queue-work { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-0.7px); } }
+.queue-rock { transform-box: fill-box; transform-origin: 50% 100%; animation: queue-rock 1.8s ease-in-out infinite; }
+.queue-work { transform-box: fill-box; transform-origin: 50% 100%; animation: queue-work 0.6s ease-in-out infinite; }
+@keyframes wait-breathe { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(1.03); } }
+@keyframes wait-look { 0%, 18% { transform: translateX(0) scaleY(1); } 24%, 40% { transform: translateX(-1.6px) scaleY(1); } 46%, 60% { transform: translateX(0) scaleY(1); } 63% { transform: translateX(0) scaleY(0.1); } 66%, 82% { transform: translateX(0) scaleY(1); } 88%, 94% { transform: translateX(1px) scaleY(1); } 100% { transform: translateX(0) scaleY(1); } }
+.wait-breathe { transform-box: fill-box; transform-origin: 50% 100%; animation: wait-breathe 3.2s ease-in-out infinite; }
+.wait-eye { transform-box: fill-box; transform-origin: 50% 50%; animation: wait-look 6s ease-in-out infinite; }
 @keyframes grow-x { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes ring-spin { to { transform: rotate(360deg); } }
+@keyframes ring-breathe { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+@keyframes banner-in { from { grid-template-rows: 0fr; opacity: 0; } to { grid-template-rows: 1fr; opacity: 1; } }
+/* The ring that shows a member is working: it turns slowly and breathes. */
+.ring-work { border-color: transparent !important; border-top-color: currentColor !important; border-style: solid !important; animation: ring-spin 1.2s linear infinite; }
+/* A banner opens its height instead of pushing the chat down. */
+.banner-in { display: grid; animation: banner-in 0.26s var(--ease) both; }
+.draw-line { animation: grow-x 0.5s var(--ease) both; }
 
 /* BlockNote: blend into the pane */
 .pengy-editor, .pengy-editor .bn-editor, .pengy-editor .bn-container { background: transparent !important; }

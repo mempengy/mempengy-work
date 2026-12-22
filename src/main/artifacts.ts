@@ -3,6 +3,10 @@ import { and, asc, desc, eq, notInArray } from 'drizzle-orm'
 import { orm } from './migrations'
 import { artifactVersions, artifacts, comments } from './schema'
 import type { Artifact, ArtifactKind, ArtifactSummary, ArtifactVersion, OfficeFormat } from '../shared/ipc'
+import { toActor, type Actor } from '../shared/actor'
+
+/** Who a write is by, and (later) the text it was based on. Every agent write takes one; the default is the persona. */
+export interface WriteOpts { actor?: Actor; baseVersion?: number }
 
 const KEEP_VERSIONS = 50
 /** Office files are whole copies, not text, so fewer are kept. */
@@ -19,12 +23,12 @@ const toKind = (k: unknown): ArtifactKind => (k === 'flow' || k === 'a2ui' || k 
 const toFormat = (f: unknown): OfficeFormat | undefined => (f === 'xlsx' || f === 'pptx' ? f : undefined)
 
 /** `bytes` stays out of this: the file travels on its own so listing and reading never haul megabytes around. */
-const toArtifact = (r: Pick<typeof artifacts.$inferSelect, 'id' | 'kind' | 'format' | 'title' | 'markdown' | 'version' | 'updatedAt'>): Artifact => {
+const toArtifact = (r: Pick<typeof artifacts.$inferSelect, 'id' | 'kind' | 'format' | 'title' | 'markdown' | 'version' | 'updatedAt' | 'actor'>): Artifact => {
   const kind = toKind(r.kind)
-  return { id: r.id, kind, title: r.title, markdown: r.markdown, version: r.version, updatedAt: r.updatedAt, ...(kind === 'office' ? { format: toFormat(r.format) } : {}) }
+  return { id: r.id, kind, title: r.title, markdown: r.markdown, version: r.version, updatedAt: r.updatedAt, actor: toActor(r.actor), ...(kind === 'office' ? { format: toFormat(r.format) } : {}) }
 }
 
-const META = { id: artifacts.id, threadId: artifacts.threadId, kind: artifacts.kind, format: artifacts.format, title: artifacts.title, markdown: artifacts.markdown, version: artifacts.version, updatedAt: artifacts.updatedAt, userEdited: artifacts.userEdited }
+const META = { id: artifacts.id, threadId: artifacts.threadId, kind: artifacts.kind, format: artifacts.format, title: artifacts.title, markdown: artifacts.markdown, version: artifacts.version, updatedAt: artifacts.updatedAt, userEdited: artifacts.userEdited, actor: artifacts.actor }
 
 const toBytes = (b: Uint8Array | null | undefined): Uint8Array | null => (b ? new Uint8Array(b.buffer, b.byteOffset, b.byteLength) : null)
 
@@ -35,15 +39,21 @@ const toBytes = (b: Uint8Array | null | undefined): Uint8Array | null => (b ? ne
  */
 export class ArtifactStore {
   private orm
+  /** Set by the app: told after each change to a chat's documents or files, with the chat, the artifact, its new version and who changed it. */
+  onChange?: (threadId: string, artifactId: number, version: number, actor: Actor) => void
   constructor(db: DatabaseSync) {
     this.orm = orm(db)
   }
 
+  private changed(threadId: string, artifactId: number, version: number, actor: Actor) {
+    this.onChange?.(threadId, artifactId, version, actor)
+  }
+
   list(threadId: string): ArtifactSummary[] {
-    const rows = this.orm.select({ id: artifacts.id, kind: artifacts.kind, format: artifacts.format, title: artifacts.title, markdown: artifacts.markdown, version: artifacts.version, updatedAt: artifacts.updatedAt }).from(artifacts).where(eq(artifacts.threadId, threadId)).orderBy(asc(artifacts.id)).all()
+    const rows = this.orm.select({ id: artifacts.id, kind: artifacts.kind, format: artifacts.format, title: artifacts.title, markdown: artifacts.markdown, version: artifacts.version, updatedAt: artifacts.updatedAt, actor: artifacts.actor }).from(artifacts).where(eq(artifacts.threadId, threadId)).orderBy(asc(artifacts.id)).all()
     return rows.map((r) => {
       const kind: ArtifactKind = toKind(r.kind)
-      return { id: r.id, kind, title: r.title, version: r.version, updatedAt: r.updatedAt, ...(kind === 'office' ? { format: toFormat(r.format) } : {}), pending: kind === 'doc' ? pendingCount(r.markdown) : 0 }
+      return { id: r.id, kind, title: r.title, version: r.version, updatedAt: r.updatedAt, actor: toActor(r.actor), ...(kind === 'office' ? { format: toFormat(r.format) } : {}), pending: kind === 'doc' ? pendingCount(r.markdown) : 0 }
     })
   }
 
@@ -79,35 +89,53 @@ export class ArtifactStore {
    * Agent create. A title that matches an existing artifact of the same kind (ignoring case) replaces that one, so rewriting
    * does not leave duplicates; a new title or a different kind starts a new artifact.
    */
-  create(threadId: string, title: string, markdown: string, kind: ArtifactKind = 'doc'): Artifact {
+  create(threadId: string, title: string, markdown: string, kind: ArtifactKind = 'doc', opts: WriteOpts = {}): Artifact {
     if (kind === 'office') throw new Error('Office files are made with createOffice.')
     const name = title.trim() || (kind === 'doc' ? headingOf(markdown) : undefined) || 'Untitled'
     const same = this.list(threadId).find((d) => d.kind === kind && d.title.toLowerCase() === name.toLowerCase())
-    if (same) return this.write(threadId, same.id, same.title, markdown, kind)
-    const r = this.orm.insert(artifacts).values({ threadId, title: name, markdown, version: 1, updatedAt: Date.now(), kind }).returning({ id: artifacts.id }).get()
+    if (same) return this.write(threadId, same.id, same.title, markdown, kind, opts)
+    const actor = opts.actor ?? 'persona'
+    const r = this.orm.insert(artifacts).values({ threadId, title: name, markdown, version: 1, updatedAt: Date.now(), kind, actor }).returning({ id: artifacts.id }).get()
+    this.changed(threadId, r.id, 1, actor)
     return this.need(threadId, r.id)
   }
 
   /** Agent write to an existing document: replaces the whole text and records the old text as a version. */
-  write(threadId: string, docId: number | undefined, title: string | undefined, markdown: string, kind?: ArtifactKind): Artifact {
+  write(threadId: string, docId: number | undefined, title: string | undefined, markdown: string, kind?: ArtifactKind, opts: WriteOpts = {}): Artifact {
     const cur = this.need(threadId, docId)
     if (cur.kind === 'office' || kind === 'office') throw new Error(`#${cur.id} is an Office file; its text cannot be rewritten as markdown.`)
+    if (opts.baseVersion !== undefined) markdown = this.reconcile(cur, opts.baseVersion, markdown)
     this.snapshot(cur)
     const nextKind = kind ?? cur.kind
-    const next = { kind: nextKind, title: title?.trim() || (nextKind === 'doc' ? headingOf(markdown) : undefined) || cur.title, version: cur.version + 1, updatedAt: Date.now() }
-    this.orm.update(artifacts).set({ title: next.title, markdown, version: next.version, updatedAt: next.updatedAt, userEdited: 0, kind: next.kind }).where(eq(artifacts.id, cur.id)).run()
+    const next = { kind: nextKind, title: title?.trim() || (nextKind === 'doc' ? headingOf(markdown) : undefined) || cur.title, version: cur.version + 1, updatedAt: Date.now(), actor: opts.actor ?? 'persona' }
+    this.orm.update(artifacts).set({ title: next.title, markdown, version: next.version, updatedAt: next.updatedAt, userEdited: 0, kind: next.kind, actor: next.actor }).where(eq(artifacts.id, cur.id)).run()
+    this.changed(threadId, cur.id, next.version, next.actor)
     return { ...cur, ...next, markdown }
   }
 
+  /**
+   * A write that says which version it was based on must not silently overwrite a newer one. A document merges the change with what is
+   * stored now (the user's edits included), as far as the blocks allow. Anything else is refused, so the agent reads the text again.
+   */
+  private reconcile(cur: Artifact, base: number, incoming: string): string {
+    if (base > cur.version) throw new Error(`Version ${base} of #${cur.id} does not exist; it is at version ${cur.version}. Call artifact_read.`)
+    const userEdited = this.orm.select({ edited: artifacts.userEdited }).from(artifacts).where(eq(artifacts.id, cur.id)).get()?.edited === 1
+    if (base === cur.version && !userEdited) return incoming
+    const baseRow = this.orm.select({ markdown: artifactVersions.markdown }).from(artifactVersions).where(and(eq(artifactVersions.docId, cur.id), eq(artifactVersions.version, base))).orderBy(asc(artifactVersions.id)).limit(1).get()
+    if (base === cur.version && !baseRow) return incoming
+    if (cur.kind === 'doc' && baseRow) return mergeMarkdown(baseRow.markdown, incoming, cur.markdown)
+    throw new Error(`#${cur.id} changed since you read it (you read version ${base}, it is now version ${cur.version}). Call artifact_read and make your change again on the current text.`)
+  }
+
   /** Agent edit: replace one exact occurrence. Throws a message the model can act on. */
-  edit(threadId: string, docId: number | undefined, oldText: string, newText: string): Artifact {
+  edit(threadId: string, docId: number | undefined, oldText: string, newText: string, opts: WriteOpts = {}): Artifact {
     const cur = this.need(threadId, docId)
     if (cur.kind === 'office') throw new Error(`#${cur.id} is an Office file. Change it with the Office tools, not artifact_edit.`)
     if (!oldText) throw new Error('old_text must not be empty.')
     const n = cur.markdown.split(oldText).length - 1
     if (n === 0) throw new Error('old_text was not found. Call artifact_read and copy the text exactly.')
     if (n > 1) throw new Error(`old_text matches ${n} places. Include more surrounding text so it is unique.`)
-    return this.write(threadId, cur.id, undefined, cur.markdown.replace(oldText, () => newText))
+    return this.write(threadId, cur.id, undefined, cur.markdown.replace(oldText, () => newText), undefined, opts)
   }
 
   /**
@@ -123,7 +151,8 @@ export class ArtifactStore {
     const fresh = this.orm.select({ edited: artifacts.userEdited }).from(artifacts).where(eq(artifacts.id, cur.id)).get()?.edited === 0
     if (fresh) this.snapshot(cur)
     const h = cur.kind === 'doc' ? headingOf(markdown) : undefined
-    this.orm.update(artifacts).set({ markdown, title: h ?? cur.title, updatedAt: Date.now(), userEdited: 1 }).where(eq(artifacts.id, cur.id)).run()
+    this.orm.update(artifacts).set({ markdown, title: h ?? cur.title, updatedAt: Date.now(), userEdited: 1, actor: 'user' }).where(eq(artifacts.id, cur.id)).run()
+    this.changed(threadId, cur.id, cur.version, 'user')
     return this.get(threadId, docId)
   }
 
@@ -136,12 +165,14 @@ export class ArtifactStore {
    * Agent create of a Word, Excel or PowerPoint file. `markdown` is its text rendering (the engine's export), kept for search and for
    * reading without opening the file. Like `create`, a title that already exists for an office file replaces it as a new version.
    */
-  createOffice(threadId: string, title: string, format: OfficeFormat, bytes: Uint8Array, markdown: string): Artifact {
+  createOffice(threadId: string, title: string, format: OfficeFormat, bytes: Uint8Array, markdown: string, opts: WriteOpts = {}): Artifact {
     this.checkBytes(bytes)
     const name = title.trim() || 'Untitled'
     const same = this.list(threadId).find((d) => d.kind === 'office' && d.format === format && d.title.toLowerCase() === name.toLowerCase())
-    if (same) return this.writeOffice(threadId, same.id, bytes, markdown)
-    const r = this.orm.insert(artifacts).values({ threadId, title: name, markdown, version: 1, updatedAt: Date.now(), kind: 'office', format, bytes: Buffer.from(bytes) }).returning({ id: artifacts.id }).get()
+    if (same) return this.writeOffice(threadId, same.id, bytes, markdown, undefined, opts)
+    const actor = opts.actor ?? 'persona'
+    const r = this.orm.insert(artifacts).values({ threadId, title: name, markdown, version: 1, updatedAt: Date.now(), kind: 'office', format, bytes: Buffer.from(bytes), actor }).returning({ id: artifacts.id }).get()
+    this.changed(threadId, r.id, 1, actor)
     return this.need(threadId, r.id)
   }
 
@@ -179,13 +210,14 @@ export class ArtifactStore {
   }
 
   /** Agent write to an Office file: replaces the file and records the old one as a version. */
-  writeOffice(threadId: string, docId: number | undefined, bytes: Uint8Array, markdown: string, title?: string): Artifact {
+  writeOffice(threadId: string, docId: number | undefined, bytes: Uint8Array, markdown: string, title?: string, opts: WriteOpts = {}): Artifact {
     this.checkBytes(bytes)
     const cur = this.need(threadId, docId)
     if (cur.kind !== 'office') throw new Error(`#${cur.id} is not an Office file.`)
     this.snapshot(cur)
-    const next = { title: title?.trim() || cur.title, version: cur.version + 1, updatedAt: Date.now() }
+    const next = { title: title?.trim() || cur.title, version: cur.version + 1, updatedAt: Date.now(), actor: opts.actor ?? 'persona' }
     this.orm.update(artifacts).set({ ...next, markdown, bytes: Buffer.from(bytes), userEdited: 0 }).where(eq(artifacts.id, cur.id)).run()
+    this.changed(threadId, cur.id, next.version, next.actor)
     return { ...cur, ...next, markdown }
   }
 
@@ -196,7 +228,8 @@ export class ArtifactStore {
     if (!cur || cur.kind !== 'office') return
     const fresh = this.orm.select({ edited: artifacts.userEdited }).from(artifacts).where(eq(artifacts.id, cur.id)).get()?.edited === 0
     if (fresh) this.snapshot(cur)
-    this.orm.update(artifacts).set({ bytes: Buffer.from(bytes), ...(markdown === undefined ? {} : { markdown }), updatedAt: Date.now(), userEdited: 1 }).where(eq(artifacts.id, cur.id)).run()
+    this.orm.update(artifacts).set({ bytes: Buffer.from(bytes), ...(markdown === undefined ? {} : { markdown }), updatedAt: Date.now(), userEdited: 1, actor: 'user' }).where(eq(artifacts.id, cur.id)).run()
+    this.changed(threadId, cur.id, cur.version, 'user')
   }
 
   /** The file of an Office artifact, or of one of its saved versions. Null for other kinds or an id that is not this chat's. */
@@ -209,16 +242,16 @@ export class ArtifactStore {
 
   versions(threadId: string, docId: number): ArtifactVersion[] {
     if (!this.get(threadId, docId)) return []
-    return this.orm.select({ id: artifactVersions.id, version: artifactVersions.version, title: artifactVersions.title, at: artifactVersions.at }).from(artifactVersions).where(eq(artifactVersions.docId, docId)).orderBy(desc(artifactVersions.id)).all()
+    return this.orm.select({ id: artifactVersions.id, version: artifactVersions.version, title: artifactVersions.title, at: artifactVersions.at, actor: artifactVersions.actor }).from(artifactVersions).where(eq(artifactVersions.docId, docId)).orderBy(desc(artifactVersions.id)).all().map((v) => ({ ...v, actor: toActor(v.actor) }))
   }
 
   /** Restoring is itself a write, so it can be undone. */
-  restore(threadId: string, docId: number, versionId: number): Artifact | null {
+  restore(threadId: string, docId: number, versionId: number, opts: WriteOpts = {}): Artifact | null {
     const r = this.orm.select({ title: artifactVersions.title, markdown: artifactVersions.markdown, bytes: artifactVersions.bytes }).from(artifactVersions).where(and(eq(artifactVersions.id, versionId), eq(artifactVersions.docId, docId))).get()
     if (!r) return this.get(threadId, docId)
     const cur = this.get(threadId, docId)
-    if (cur?.kind === 'office') return r.bytes ? this.writeOffice(threadId, docId, r.bytes, r.markdown, r.title) : cur
-    return this.write(threadId, docId, r.title, r.markdown)
+    if (cur?.kind === 'office') return r.bytes ? this.writeOffice(threadId, docId, r.bytes, r.markdown, r.title, opts) : cur
+    return this.write(threadId, docId, r.title, r.markdown, undefined, opts)
   }
 
   /** Copy all artifacts (and their version history) from one thread to another. Returns oldDocId -> newDocId. */
@@ -239,7 +272,7 @@ export class ArtifactStore {
 
   private snapshot(a: Artifact) {
     const bytes = a.kind === 'office' ? this.orm.select({ bytes: artifacts.bytes }).from(artifacts).where(eq(artifacts.id, a.id)).get()?.bytes ?? null : null
-    this.orm.insert(artifactVersions).values({ docId: a.id, version: a.version, title: a.title, markdown: a.markdown, bytes, at: Date.now() }).run()
+    this.orm.insert(artifactVersions).values({ docId: a.id, version: a.version, title: a.title, markdown: a.markdown, bytes, at: Date.now(), actor: a.actor }).run()
     const keep = this.orm.select({ id: artifactVersions.id }).from(artifactVersions).where(eq(artifactVersions.docId, a.id)).orderBy(desc(artifactVersions.id)).limit(a.kind === 'office' ? KEEP_OFFICE_VERSIONS : KEEP_VERSIONS)
     this.orm.delete(artifactVersions).where(and(eq(artifactVersions.docId, a.id), notInArray(artifactVersions.id, keep))).run()
   }

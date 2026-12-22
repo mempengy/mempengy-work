@@ -25,7 +25,7 @@ import { useContext, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { ArrowRightLeft, Code2, Copy, Eye, GitBranch, LayoutGrid, LogIn, LogOut, Magnet, Map as MapIcon, Maximize2, Plus, Redo2, Settings2, Trash2, Undo2 } from 'lucide-preact'
 import { activeId } from '@/state'
 import { markSeen } from '@/docs'
-import { artifactTick } from './ArtifactEditor'
+import { artifactTick, flowHistoryOpen } from './editor-state'
 import { parseFlow, serializeFlow, type FlowData, type FlowDirection, type FlowEdgeData, type FlowNodeKind } from '../../../shared/flow'
 import type { Artifact, ArtifactVersion } from '../../../shared/ipc'
 import { cn } from '@/lib/utils'
@@ -38,22 +38,6 @@ import { Modal } from './ui/dialog'
 import { Tip } from './ui/tooltip'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { useAnimatedPresence } from './ui/motion'
-
-export const flowHistoryOpen = signal(false)
-
-/** Download the active flow artifact as a .json file. */
-export async function downloadFlow(docId: number) {
-  const id = activeId.value
-  if (!id) return
-  const a = await api.artifacts.get(id, docId)
-  if (!a) return
-  const url = URL.createObjectURL(new Blob([a.markdown], { type: 'application/json' }))
-  const el = document.createElement('a')
-  el.href = url
-  el.download = `${a.title.replace(/[^\w .-]+/g, '').trim() || 'flow'}.json`
-  el.click()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
 
 const NODE_W = 200
 const NODE_H = 68

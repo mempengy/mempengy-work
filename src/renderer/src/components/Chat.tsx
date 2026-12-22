@@ -1,8 +1,10 @@
-import { ArrowDown, ArrowUp, Check, ChevronDown, FileText, Folder, FolderPlus, ListTodo, Search, Terminal, GitFork, ListPlus, Paperclip, Square, X } from 'lucide-preact'
+import { ArrowDown, ArrowUp, Check, ChevronDown, FileText, Folder, FolderPlus, ListTodo, Search, Terminal, GitFork, ListPlus, Paperclip, Pencil, Square, X } from 'lucide-preact'
 import { Fragment } from 'preact'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { addFiles, pending, releasePending, removePending } from '@/attachments'
 import { clearQuotes, quotes, removeQuote, splitQuotes, withQuotes } from '@/quotes'
+import { draftLabel } from '@/tool-drafts'
+import { isGroupable } from '@/groups'
 import { clearQueued, forkThread, queueMessage, queueOf, resumeQueue, rewindTo, sendMessage, sendNow, stateOf, states, stopRun, unqueue } from '@/agent'
 import { activeId, activeProject, activeWorkspaceId, addCodeProjectFromFolder, appMode, baseName, composerFocusTick, draftFolderPath, draftText, moveThread, notice, renameThread, selectThread, setDraftProject, setDraftText, settings, threads, workspaceTree } from '@/state'
 import { HEADER_COLLAPSED_PL, HEADER_RIGHT_CLEARANCE } from '@/layout'
@@ -24,9 +26,19 @@ import { ThinkingRow } from './chat/ThinkingRow'
 import { AskPanel } from './chat/ask'
 import { RewindDialog } from './chat/RewindDialog'
 import { GitBadge } from './chat/GitBadge'
-import { WorkersWaiting } from './rightpane/WorkersSection'
-import { CHIP, ContextMeter, ForkButton, ModelPicker, PermissionPicker, PlanToggle, ProviderUsageMeter, Setup } from './chat/composer-parts'
+import { WorkersWaiting } from '../workers/WorkersSection'
+import { CHIP, ContextMeter, ForkButton, HuddleToggle, ModelPicker, PermissionPicker, PlanToggle, ProviderUsageMeter, Setup } from './chat/composer-parts'
 import { MempengyMark } from './MempengyMark'
+import { HuddleRoster } from '../huddle/components/HuddleRoster'
+import { openTrace } from '../huddle/components/HuddleMessages'
+import { huddle, huddleDialog } from '../huddle/state'
+import { openTab } from '@/tabs'
+import { actOnMentions, clearFocus, consultExpert, directMembers, mayBeSolo, sayToMembers } from '../huddle/mention'
+import { focus } from '../huddle/state'
+import { ReplyingLine } from '../huddle/components/ReplyingLine'
+import { HuddleDialog } from '../huddle/components/HuddleDialog'
+import { applyItem } from '../../../shared/huddle/mentions'
+import { MentionMenu, useMentionList } from '../huddle/components/MentionMenu'
 import { personaName } from '../state'
 
 interface Command {
@@ -148,6 +160,12 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
 
   const running = st.status === 'running'
   const thinking = shouldShowInitialThinking(st)
+  const writing = draftLabel(id)
+  // When the last block is a thought or tool call, its activity row is live and shows the draft itself; a second row would repeat it.
+  const lastBlock = st.blocks[st.blocks.length - 1]
+  const groupLive = !!lastBlock && isGroupable(lastBlock)
+  // During a huddle the moderator's work is its own business (its avatar shows it, its trace has the detail): no "Working on it" line.
+  const huddleLive = !!huddle.value && huddle.value.status !== 'ended'
   const { hasAssistant, pendingAsk } = useMemo(() => {
     let assistant = false
     let ask: Extract<Block, { kind: 'ask' }> | undefined
@@ -193,6 +211,9 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
   const available = [...(running || blocked ? [] : COMMANDS), ...skillCommands(skills)]
   const matches = typed ? available.filter((c) => c.name.startsWith(typed)) : []
   const menuOpen = matches.length > 0
+  // An @ word at the end of the draft offers the huddle's members, the experts it had, and the experts not yet in it.
+  const mentionList = useMentionList(draft, slashing, menuOpen)
+  const mentionOpen = mentionList.length > 0
   const menuPresence = useAnimatedPresence(menuOpen)
   const lastMatches = useRef(matches)
   if (matches.length) lastMatches.current = matches
@@ -207,10 +228,22 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
     follow() // glide down to the new message and keep following the reply
     const text = withQuotes(draft.trim(), quotes.value)
     const atts = pending.value.map((p) => p.att)
-    // While the agent works, or waits on the user, the message joins the queue: the run picks it up after its next step.
-    if (running || blocked) {
-      if (!queueMessage(text, atts)) return void (notice.value = 'The queue is full (10 messages).')
-    } else void sendMessage(text, atts)
+    // A message that names experts of a running huddle goes to them alone: they answer the user themselves, not through the facilitator.
+    const direct = id ? directMembers(text, atts.length > 0) : []
+    // An attachment goes to the facilitator, so it ends a conversation with an expert.
+    if (id && atts.length && focus.value) clearFocus(id)
+    // With no huddle running, a message that names one expert of an earlier huddle is a follow-up to it alone: no new huddle, no facilitator.
+    const solo = !!id && !direct.length && mayBeSolo(text, atts.length > 0)
+    const deliver = () => {
+      if (id) void actOnMentions(id, text)
+      // While the agent works, or waits on the user, the message joins the queue: the run picks it up after its next step.
+      if (running || blocked) {
+        if (!queueMessage(text, atts)) return void (notice.value = 'The queue is full (10 messages).')
+      } else void sendMessage(text, atts)
+    }
+    if (id && direct.length) sayToMembers(id, direct, text)
+    else if (id && solo) void consultExpert(id, text, deliver)
+    else deliver()
     releasePending()
     clearQuotes()
     setDraft('')
@@ -331,6 +364,16 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
           ))}
         </div>
       )}
+      {focus.value && !huddleLive && curThread && (
+        <div class="flex px-3 pt-3">
+          <span class="enter-soft inline-flex items-center gap-1 rounded-full bg-primary/10 py-0.5 pl-2.5 pr-1 text-xs text-primary">
+            Talking to {focus.value.name}
+            <Button variant="ghost" size="icon-xs" class="size-4 text-primary" aria-label={`Stop talking to ${focus.value.name}`} onClick={() => clearFocus(curThread.id)}>
+              <X size={10} />
+            </Button>
+          </span>
+        </div>
+      )}
       {pending.value.length > 0 && (
         <div class="flex flex-wrap gap-1.5 px-3 pt-3">
           {pending.value.map((p) => (
@@ -353,6 +396,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
           ))}
         </div>
       )}
+      {!menuOpen && mentionOpen && <MentionMenu items={mentionList} pick={pick} onHover={setPick} onPick={(c) => { setDraft(applyItem(draft, c)); setPick(0) }} />}
       {menuPresence.mounted && (
         <div
           role="listbox"
@@ -404,6 +448,25 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
           t.style.height = Math.min(t.scrollHeight, 192) + 'px'
         }}
         onKeyDown={(e) => {
+          if (!menuOpen && mentionOpen) {
+            const n = mentionList.length
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+              e.preventDefault()
+              setPick((p) => (p + (e.key === 'ArrowDown' ? 1 : n - 1)) % n)
+              return
+            }
+            if ((e.key === 'Enter' && !e.shiftKey && !e.isComposing) || e.key === 'Tab') {
+              e.preventDefault()
+              setDraft(applyItem(draft, mentionList[Math.min(pick, n - 1)]))
+              setPick(0)
+              return
+            }
+            if (e.key === 'Escape') {
+              e.preventDefault()
+              setDraft(draft.replace(/\s?@[A-Za-z0-9_-]*$/, ''))
+              return
+            }
+          }
           if (menuOpen) {
             const n = matches.length
             if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -441,6 +504,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
         </Tip>
         <ModelPicker />
         <PermissionPicker />
+        <HuddleToggle />
         <PlanToggle />
         <div class="ml-auto flex shrink-0 items-center gap-1.5">
           <ProviderUsageMeter />
@@ -481,7 +545,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
         }}
       />
       <header
-        class={cn('@container flex h-12 shrink-0 items-center gap-2 border-b transition-[padding,border-color] duration-[400ms] ease-[var(--ease)]', !renamingTitle && 'drag', empty ? 'border-transparent' : 'border-border')}
+        class={cn('@container flex h-12 shrink-0 items-center gap-2 border-b transition-[padding,border-color] duration-[400ms] ease-[var(--ease)]', 'drag', empty ? 'border-transparent' : 'border-border')}
         style={{ paddingLeft: sidebarOpen ? 12 : HEADER_COLLAPSED_PL, paddingRight: paneOpen ? 12 : HEADER_RIGHT_CLEARANCE }}
       >
         {renamingTitle && curThread ? (
@@ -510,18 +574,25 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
             />
           </span>
         ) : (
-          <span
-            key={title}
-            title={curThread ? 'Click to rename' : undefined}
-            onClick={curThread ? () => (setTitleDraft(title), setRenamingTitle(true)) : undefined}
-            class={cn(
-              'min-w-[88px] truncate font-medium',
-              curThread && 'no-drag -mx-1.5 h-7 cursor-text rounded-md px-1.5 text-[14px] leading-7 transition-colors hover:bg-accent/50',
-              titleChanged && 'enter-soft'
+          <>
+            <span
+              key={title}
+              class={cn('min-w-[88px] truncate font-medium', titleChanged && 'enter-soft')}
+            >
+              {title}
+            </span>
+            {curThread && (
+              <button
+                type="button"
+                title="Rename chat"
+                aria-label="Rename chat"
+                onClick={() => (setTitleDraft(title), setRenamingTitle(true))}
+                class="no-drag -ml-1 grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground"
+              >
+                <Pencil size={12} />
+              </button>
             )}
-          >
-            {title}
-          </span>
+          </>
         )}
         {curThread?.mode === 'code' && curThread.id && <GitBadge key={curThread.id} threadId={curThread.id} />}
         {curThread?.mode === 'code' && curThread.id && <WorkersWaiting key={`w-${curThread.id}`} threadId={curThread.id} />}
@@ -531,7 +602,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
               <button
                 type="button"
                 onClick={() => void selectThread(parentThread.id)}
-                class="flex h-6 max-w-44 min-w-0 shrink items-center gap-1 rounded-full border border-border/60 bg-muted/80 px-2.5 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                class="no-drag flex h-6 max-w-44 min-w-0 shrink items-center gap-1 rounded-full border border-border/60 bg-muted/80 px-2.5 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
               >
                 <GitFork size={10} class="shrink-0" />
                 <span class="truncate">from {parentThread.title}</span>
@@ -552,7 +623,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
             onClick={chip === 'approval' || chip === 'asking' ? () => follow() : undefined}
             variant={CHIP[chip][1]}
             shape="pill"
-            class={cn(running && 'enter-soft', 'h-6 gap-1.5 whitespace-nowrap px-2.5', (chip === 'approval' || chip === 'asking') && 'cursor-pointer hover:brightness-95')}
+            class={cn(running && 'enter-soft', (chip === 'approval' || chip === 'asking') && 'no-drag', 'h-6 gap-1.5 whitespace-nowrap px-2.5', (chip === 'approval' || chip === 'asking') && 'cursor-pointer hover:brightness-95')}
           >
             {(chip === 'working' || chip === 'thinking' || chip === 'summarizing' || chip === 'approval' || chip === 'asking') && <span class="size-1.5 animate-pulse rounded-full bg-current" />}
             {CHIP[chip][0]}
@@ -565,6 +636,8 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
           )}
         </div>
       </header>
+      {huddle.value && huddle.value.status !== 'ended' && curThread && <HuddleRoster threadId={curThread.id} info={huddle.value} working={st.status === 'running' && huddle.value.status !== 'paused'} onOpenMember={(m) => openTrace(m.threadId, m.name)} />}
+      <HuddleDialog open={huddleDialog.value !== null} threadId={id} start={huddleDialog.value ?? undefined} onClose={() => (huddleDialog.value = null)} />
 
       <QuoteOnSelect root={scroller} onAdd={() => input.current?.focus()} />
       {empty ? (
@@ -702,7 +775,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
                   <Square size={10} fill="currentColor" /> Stopped. Send a message to continue.
                 </div>
               )}
-              {thinking && <ThinkingRow label={st.compacting ? 'Summarizing our conversation' : 'Working on it'} startedAt={thinkingStartedAt(st)} />}
+              {(thinking || (running && writing && !groupLive)) && !huddleLive && <ThinkingRow label={st.compacting ? 'Summarizing our conversation' : writing ?? 'Working on it'} startedAt={writing && !thinking ? undefined : thinkingStartedAt(st)} />}
               {blocked && pendingApproval(st) && (
                 <p class="flex items-center gap-1 text-muted-foreground">
                   Waiting for your decision <Caret />
@@ -734,6 +807,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
               </button>
             </div>
             {pendingAsk && <AskPanel key={pendingAsk.callId} b={pendingAsk} />}
+            <ReplyingLine />
             <div class={cn(pendingAsk && 'opacity-60 transition-opacity hover:opacity-100 focus-within:opacity-100')}>
               {composer}
             </div>

@@ -2,7 +2,7 @@ import { GitBranch, Loader2, ShieldAlert } from 'lucide-preact'
 import { useEffect, useState } from 'preact/hooks'
 import { api } from '@/api'
 import { activeId, refreshThreads, selectThread } from '@/state'
-import type { WorkerInfo, WorkerStatus } from '../../../../shared/ipc'
+import type { WorkerInfo, WorkerStatus } from '../../../shared/ipc'
 import { cn } from '@/lib/utils'
 
 const LABEL: Record<WorkerStatus, string> = { running: 'Working', done: 'Finished', failed: 'Failed', stopped: 'Stopped', interrupted: 'Interrupted', merged: 'Merged', discarded: 'Discarded' }

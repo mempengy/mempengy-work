@@ -17,6 +17,9 @@ const queues: Record<string, Queue> = {}
 
 function deliver(threadId: string, item: Exclude<SessionItem, { kind: 'reset' }>) {
   const at = Date.now()
+  // As in the main process, the roster and a message in the making are shown once and not kept.
+  const transient = item.kind === 'event' && (item.event.type === 'huddle_state' || item.event.type === 'huddle_draft')
+  if (transient) return onDelta({ threadId, seq: seqs[threadId] ?? 0, at, transient: true, item })
   if (item.kind !== 'queue') (fakeItems[threadId] ??= []).push(item.kind === 'user' ? { kind: 'user', text: item.text, attachments: item.attachments, at } : { kind: 'event', event: item.event, at })
   onDelta({ threadId, seq: (seqs[threadId] = (seqs[threadId] ?? 0) + 1), at, item })
 }
@@ -101,6 +104,34 @@ export function fakeSend(threadId: string, text: string) {
       ...th('The user wants a quick comparison. I should check the three options, weigh price against features, and keep the answer short. Pricing first: the free tier matters most for small teams, then integrations, then support. '),
       ...stream('**Short answer:** pick the middle plan. It covers integrations without the enterprise price. '),
       [200, { type: 'run_end', threadId, reason: 'done' }]
+    ])
+    return
+  }
+  if (/\bhuddle demo\b/i.test(text)) {
+    const member = (doing: string, status = 'running') => ({ threadId: 'm1', hatId: 'critic', name: 'Critic', initials: 'Cr', color: 0, status, doing, avatar: { headwear: 'none', outfit: 'none' } })
+    const cfo = (doing: string) => ({ threadId: 'm2', hatId: 'cfo', name: 'CFO', initials: 'CF', color: 1, status: 'running', doing, avatar: { headwear: 'none', outfit: 'none' } })
+    const state = (a: string, b: string, used: number): AgentEvent => ({ type: 'huddle_state', huddle: { id: 'hd', threadId, goal: 'Tighten the pricing brief', status: 'running', usedTokens: used, budgetTokens: 400000, budgetReached: false, claims: [], members: [member(a), cfo(b)] } as never })
+    const A = 'member:m1'
+    const post = 'The brief leans on **one survey**, so the 12% churn figure is thin:\n\n- no margin data behind it\n- the sample skews to enterprise\n\n@CFO can you check the `margin` assumption?'
+    const draft = words(post).map((w, i): [number, AgentEvent] => [i === 0 ? 100 : 70, { type: 'huddle_draft', from: A, name: 'Critic', text: post.split(' ').slice(0, i + 1).join(' '), to: 'CFO' }])
+    script(threadId, [
+      [200, { type: 'run_start', threadId }],
+      [100, { type: 'huddle_marker', at: 'start', huddleId: 'hd', goal: 'Tighten the pricing brief', ts: Date.now() - 360000 }],
+      [100, state('reading "Pricing brief"', 'reading "Pricing brief"', 60000)],
+      [1200, state('thinking', 'checking margins', 71000)],
+      [900, { type: 'huddle_draft', from: A, name: 'Critic', text: '' }],
+      [900, state('writing a post', 'checking margins', 78000)],
+      ...draft,
+      [250, { type: 'huddle_post', from: A, name: 'Critic', text: post, mentions: ['CFO'] }],
+      [200, state('waiting on CFO', 'editing "Pricing brief"', 96000)],
+      [500, { type: 'huddle_post', from: A, name: 'Critic', text: 'Also, the sample skews to enterprise accounts.', mentions: [] }],
+      [900, { type: 'huddle_post', from: 'member:m2', name: 'CFO', text: 'Margins check out at 38%, but the churn input needs a second source. Full numbers in [[doc:1|Margin review]]. Critic, can you look at section 2?', mentions: ['Critic'] }],
+      [400, { type: 'thought', ns: [], text: 'The Critic doubts the survey. I should look at the margin numbers before deciding. ' }],
+      [500, { type: 'tool_start', ns: [], call: { id: 'hd1', name: 'artifact_read', args: { artifact_id: 1 } } }],
+      [700, { type: 'tool_end', ns: [], id: 'hd1', name: 'artifact_read', output: 'Pricing brief, 4 sections' }],
+      ...stream('Noted. I will wait for the CFO before changing the brief. '),
+      [200, { type: 'huddle_marker', at: 'end', huddleId: 'hd', ts: Date.now() }],
+      [1500, { type: 'run_end', threadId, reason: 'done' }]
     ])
     return
   }

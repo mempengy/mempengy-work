@@ -86,3 +86,56 @@ export function parseFlow(json: string): FlowData {
 }
 
 export const serializeFlow = (data: FlowData): string => JSON.stringify(validateFlow(data), null, 2)
+
+/** One change to a flow. Node ids name the node; edges are named by their two ends. */
+export type FlowOp =
+  | { op: 'add_node'; node: FlowNodeData }
+  | { op: 'update_node'; id: string; changes: Partial<Omit<FlowNodeData, 'id'>> }
+  | { op: 'remove_node'; id: string }
+  | { op: 'add_edge'; edge: FlowEdgeData }
+  | { op: 'remove_edge'; source: string; target: string }
+
+/**
+ * Applies the ops in order to a copy of the flow. An op that cannot apply throws a message the model can act on, and then
+ * nothing is returned, so a patch is all or nothing. Removing a node removes its edges. Positions of other nodes are kept.
+ */
+export function applyFlowOps(flow: FlowData, ops: FlowOp[]): FlowData {
+  let nodes = flow.nodes.map((n) => ({ ...n }))
+  let edges = flow.edges.map((e) => ({ ...e }))
+  const has = (id: string) => nodes.some((n) => n.id === id)
+  const unknown = (i: number, id: string) => new Error(`Change ${i + 1}: there is no node with id "${id}". Check the node ids in the flow.`)
+  ops.forEach((o, i) => {
+    switch (o.op) {
+      case 'add_node': {
+        if (has(o.node.id)) throw new Error(`Change ${i + 1}: a node with id "${o.node.id}" already exists. Use update_node to change it.`)
+        nodes.push({ ...o.node })
+        break
+      }
+      case 'update_node': {
+        const n = nodes.find((x) => x.id === o.id)
+        if (!n) throw unknown(i, o.id)
+        Object.assign(n, o.changes)
+        break
+      }
+      case 'remove_node': {
+        if (!has(o.id)) throw unknown(i, o.id)
+        nodes = nodes.filter((n) => n.id !== o.id)
+        edges = edges.filter((e) => e.source !== o.id && e.target !== o.id)
+        break
+      }
+      case 'add_edge': {
+        if (!has(o.edge.source)) throw unknown(i, o.edge.source)
+        if (!has(o.edge.target)) throw unknown(i, o.edge.target)
+        edges.push({ ...o.edge })
+        break
+      }
+      case 'remove_edge': {
+        const before = edges.length
+        edges = edges.filter((e) => !(e.source === o.source && e.target === o.target))
+        if (edges.length === before) throw new Error(`Change ${i + 1}: there is no edge from "${o.source}" to "${o.target}".`)
+        break
+      }
+    }
+  })
+  return { direction: flow.direction, nodes, edges }
+}

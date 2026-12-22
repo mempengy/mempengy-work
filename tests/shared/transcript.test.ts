@@ -181,3 +181,12 @@ test('thinkingStartedAt anchors to compaction start or run start instead of an o
   assert.equal(s.runStartedAt, undefined)
   assert.equal(thinkingStartedAt(s), 1_000)
 })
+
+test('a quiet user message (the user speaking to huddle experts) is in the chat but does not make it run', () => {
+  const quiet = applyUser(emptyState(), '@Critic is it fair?', undefined, 0, true)
+  assert.equal(quiet.status, 'idle')
+  assert.deepEqual(quiet.blocks.map((b) => b.kind), ['user'])
+  assert.equal(applyUser(emptyState(), 'hello', undefined, 0).status, 'running')
+  // And after a reload from saved items it still reads idle.
+  assert.equal(fromItems([{ kind: 'user', text: '@Critic hi', quiet: true, at: 0 }]).status, 'idle')
+})

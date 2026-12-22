@@ -1,4 +1,12 @@
 import type { AgentEvent, AskAnswer, Decision, PermissionMode, SandboxConfig, ThreadMode } from './events'
+import type { Actor } from './actor'
+import type { Hat } from './huddle/hats'
+import type { HuddleInfo, HuddleTeam } from './huddle/types'
+
+export type { HuddleInfo, HuddleMemberInfo, HuddleTeam } from './huddle/types'
+
+/** What the settings page sends for an expert. */
+export type HatInput = { id?: string; name: string; initials?: string; color: number; short: string; prompt: string; avatar?: { headwear: string; outfit: string } | null; model?: string | null }
 import type { Attachment } from './attachments'
 import type { ChatSnapshot, LiveChat } from './session'
 import type { ModelModalities, ProviderAuthState, ProviderAuthStatus, ProviderMeta, ProviderUsage, UsageWindow } from './provider'
@@ -103,6 +111,16 @@ export interface PublicSettings {
   sandboxLabel: string | null
   /** Whether chats may see and control other apps (macOS). */
   computerUse: boolean
+  /** Tokens a new huddle may spend before it pauses and asks. */
+  huddleBudget: number
+  /** Agents that may run at the same time; more wait their turn. */
+  maxParallelAgents: number
+  /** Whether the facilitator may hatch experts of its own for a chat (huddle_hatch). */
+  huddleHatch: boolean
+  /** The most experts the facilitator may hatch in one chat. */
+  huddleHatchLimit: number
+  /** Experimental feature switch: huddles are off until the user turns them on. */
+  huddleEnabled: boolean
   search: SearchSettings
   /** Standing instructions that apply to every chat. */
   instructions: string
@@ -128,6 +146,8 @@ export interface ThreadRow {
   mode: ThreadMode
   /** Plan mode is on: nothing can be changed until the user approves the agent's plan. */
   plan: boolean
+  /** Huddle mode is on: the agent starts a huddle for the request. */
+  huddle: boolean
   /** What the agent may do without asking in this chat; null follows the default in settings. */
   permission: PermissionMode | null
   updatedAt: number
@@ -143,7 +163,8 @@ export interface ContentHit { threadId: string; snippet: string }
 
 export interface SideChatInfo { thread: ThreadRow; source: SideChatSource }
 
-export type ThreadItem = { kind: 'user'; text: string; attachments?: Attachment[]; at: number } | { kind: 'event'; event: AgentEvent; at: number }
+/** `quiet`: a message the user sent to experts of a huddle. It is in the chat, but no run of this chat follows it. */
+export type ThreadItem = { kind: 'user'; text: string; attachments?: Attachment[]; quiet?: boolean; replyTo?: string; at: number } | { kind: 'event'; event: AgentEvent; at: number }
 
 export interface FileNode { path: string; name: string; dir: boolean; depth: number; /** A project folder heading a group, when the project has more than one. */ folder?: 'main' | 'added' | 'missing' }
 /** Where a project's git repository stands: the branch and how much is uncommitted. `null` for a folder that is not a repository. */
@@ -173,11 +194,11 @@ export type ArtifactKind = 'doc' | 'flow' | 'a2ui' | 'html' | 'office'
 export type NewArtifact = 'doc' | OfficeFormat
 export type OfficeFormat = 'xlsx' | 'pptx'
 /** `markdown` is the document's text; for an `office` artifact it is a plain-text rendering of the file (the file itself comes from `artifacts:getBytes`). */
-export interface Artifact { id: number; kind: ArtifactKind; title: string; markdown: string; version: number; updatedAt: number; /** Set on `office` artifacts. */ format?: OfficeFormat }
-export type ArtifactSummary = Pick<Artifact, 'id' | 'kind' | 'title' | 'version' | 'updatedAt' | 'format'> & { /** Sections still marked pending (outline-first writing). */ pending: number }
-export interface ArtifactVersion { id: number; version: number; title: string; at: number }
+export interface Artifact { id: number; kind: ArtifactKind; title: string; markdown: string; version: number; updatedAt: number; /** Who made the current text. */ actor: Actor; /** Set on `office` artifacts. */ format?: OfficeFormat }
+export type ArtifactSummary = Pick<Artifact, 'id' | 'kind' | 'title' | 'version' | 'updatedAt' | 'format'> & Partial<Pick<Artifact, 'actor'>> & { /** Sections still marked pending (outline-first writing). */ pending: number }
+export interface ArtifactVersion { id: number; version: number; title: string; at: number; /** Who made the text this version holds. */ actor: Actor }
 
-export interface Comment { id: number; docId: number; parentId: number | null; quote: string; body: string; author: 'user' | 'agent'; resolved: boolean; createdAt: number }
+export interface Comment { id: number; docId: number; parentId: number | null; quote: string; body: string; author: Actor; resolved: boolean; createdAt: number }
 
 /** A connected tool server as the interface sees it. Secret values (env, headers) never leave the main process. */
 export type McpAuthKind = 'none' | 'header' | 'oauth' | 'client_credentials'
@@ -215,7 +236,7 @@ export const DEFAULT_PERSONA = 'Pengy'
 export const PROFILE_LIMITS = { name: 40, tone: 500 } as const
 
 /** The renderer may change the active model and modes; model lists come from the providers and are never edited here. */
-export type SettingsPatch = Partial<Pick<PublicSettings, 'activeModel' | 'permissionMode' | 'sandbox' | 'computerUse'>> & { helperModels?: Partial<HelperModels> }
+export type SettingsPatch = Partial<Pick<PublicSettings, 'activeModel' | 'permissionMode' | 'sandbox' | 'computerUse' | 'huddleBudget' | 'huddleEnabled' | 'maxParallelAgents' | 'huddleHatch' | 'huddleHatchLimit'>> & { helperModels?: Partial<HelperModels> }
 
 /** The single source of truth for request/response IPC. Main implements it; preload and renderer call it. */
 export interface IpcInvoke {
@@ -277,6 +298,45 @@ export interface IpcInvoke {
   /** The branch and uncommitted counts of the chat's project folder, or null when it is not a git repository. */
   /** The background workers started from this chat, newest first. */
   'workers:list': (threadId: string) => WorkerInfo[]
+  /** The expert roles a huddle can use (custom ones join in Phase 4). */
+  'hats:list': (threadId?: string) => Hat[]
+  /** Makes an expert hatched in this chat a permanent one. Its members in the chat's huddles keep it. */
+  'hats:promote': (threadId: string, hatId: string) => Hat
+  /** Makes or changes one of the user's own experts. */
+  'hats:save': (hat: HatInput) => Hat
+  'hats:remove': (id: string) => void
+  'teams:list': () => HuddleTeam[]
+  'teams:save': (team: { id?: string; name: string; hatIds: string[] }) => HuddleTeam
+  'teams:remove': (id: string) => void
+  /** The chat's running huddle, or null. */
+  'huddle:get': (threadId: string) => HuddleInfo | null
+  /** Member thread id to name, for every member the chat has had. */
+  'huddle:names': (threadId: string) => Record<string, string>
+  'huddle:start': (threadId: string, goal: string, hatIds: string[]) => HuddleInfo
+  'huddle:add': (threadId: string, hatId: string) => HuddleInfo
+  'huddle:remove': (threadId: string, name: string) => HuddleInfo | null
+  /** The user's own words to one member, in its thread. */
+  'huddle:tell': (threadId: string, name: string, text: string) => void
+  /** The user's message to experts by name: shown in the chat and delivered to them alone, not to the facilitator. */
+  'huddle:say': (threadId: string, names: string[], text: string) => void
+  /**
+   * The user asks one expert a question, with no Huddle session running: the expert answers on its own and no Huddle session starts,
+   * also for an expert this chat never had. False when there is no such expert, or a Huddle session is running (the caller goes the usual way).
+   */
+  'huddle:consult': (threadId: string, hatId: string, text: string) => boolean
+  /** The expert the user is talking to: a message with no @ goes to it. Null when none. */
+  'huddle:focus': (threadId: string) => { hatId: string; name: string } | null
+  'huddle:clearFocus': (threadId: string) => void
+  /** The experts the user asked who have not replied yet, in the order asked. */
+  'huddle:replying': (threadId: string) => string[]
+  'huddle:end': (threadId: string) => void
+  /** The user mentioned a member in a document comment. */
+  'huddle:mentionInComment': (threadId: string, name: string, commentId: number) => void
+  'huddle:stop': (threadId: string) => void
+  'huddle:resume': (threadId: string) => void
+  'huddle:keepGoing': (threadId: string) => void
+  /** Stops every run of the huddle at once and ends it with no summary, so no more tokens are spent. */
+  'huddle:forceStop': (threadId: string) => void
   'git:state': (threadId: string) => GitState | null
   /** Every uncommitted change in the chat's project folder against HEAD, as text diffs (binary and very large files are left out). */
   'git:changes': (threadId: string) => FileChange[]
@@ -309,6 +369,7 @@ export interface IpcInvoke {
   'threads:search': (query: string) => ContentHit[]
   'threads:create': (title?: string, projectId?: string | null, workspaceId?: string | null, mode?: ThreadMode, deferCodeProject?: boolean, permission?: PermissionMode) => ThreadRow
   'threads:setPlan': (id: string, on: boolean) => void
+  'threads:setHuddleMode': (id: string, on: boolean) => void
   'threads:setPermission': (id: string, permission: PermissionMode) => void
   'threads:move': (id: string, projectId: string | null) => void
   'threads:moveWorkspace': (id: string, workspaceId: string | null) => void

@@ -20,6 +20,7 @@ export const threadsHandlers = ({ settings, threads, attachments, projects, thre
       return threads.create(null, settings.activeModel, title, projectId ?? null, null, workspaceId ?? null, m, PERMISSIONS.includes(permission as PermissionMode) ? (permission as PermissionMode) : settings.permissionMode)
     },
     'threads:setPlan': (_e, id, on) => threads.setPlan(id, !!on),
+    'threads:setHuddleMode': (_e, id, on) => threads.setHuddleMode(id, !!on),
     'threads:setPermission': (_e, id, permission) => {
       if (!PERMISSIONS.includes(permission)) throw new Error('Unknown permission mode.')
       threads.setPermission(id, permission)

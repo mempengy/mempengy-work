@@ -6,17 +6,19 @@ import { BlockNoteView } from '@blocknote/shadcn'
 import '@blocknote/shadcn/style.css'
 import { signal } from '@preact/signals'
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { activeId } from '@/state'
+import { actorColor, actorName, activeId } from '@/state'
+import type { Actor } from '../../../shared/actor'
 import { markSeen } from '@/docs'
 import { draft, stateOf } from '@/agent'
 import { PENDING, fillSection, pendingCount } from '../../../shared/outline'
 import { diffBlocks } from '../../../shared/block-merge'
 import { Sparkles } from 'lucide-preact'
-import { AGENT, MARK_MS } from './office/types'
+import { MARK_MS } from './office/types'
 import { flowLinkMarker, parseFlowLink } from '../../../shared/flow'
 import { cn } from '@/lib/utils'
 import { CommentsLayer, CommentsPanel, currentDoc, loadComments } from './Comments'
 import { MermaidDiagram } from './MermaidDiagram'
+import { artifactTick, currentArtifactFlush, flushArtifact, historyOpen, setArtifactFlush } from './editor-state'
 import { FlowLinkCard } from './FlowLinkCard'
 import { A2UILinkCard } from './A2UILinkCard'
 import { HtmlLinkCard } from './HtmlLinkCard'
@@ -25,6 +27,9 @@ import { htmlLinkMarker, parseHtmlLink } from '../../../shared/html'
 import type { Artifact, ArtifactVersion } from '../../../shared/ipc'
 import { api } from '@/api'
 import { useAnimatedPresence } from './ui/motion'
+import { ClaimNote } from '../huddle/components/ClaimNote'
+import { ClaimGlow } from '../huddle/components/ClaimGlow'
+import { ActorMark } from '../huddle/components/HuddleMessages'
 
 const editorDark = signal(false)
 
@@ -115,29 +120,6 @@ const HtmlLinkBlock = createReactBlockSpec(
 const schema = BlockNoteSchema.create({
   blockSpecs: { ...defaultBlockSpecs, priceChart: PriceChart(), mermaid: MermaidBlock(), flowLink: FlowLinkBlock(), a2uiLink: A2UILinkBlock(), htmlLink: HtmlLinkBlock() }
 })
-
-export const historyOpen = signal(false)
-/** Bumped when the agent may have changed an artifact. */
-export const artifactTick = signal(0)
-
-/** Set by the mounted editor: writes any unsaved typing to the store now. */
-let flush: (() => Promise<void>) | null = null
-export const flushArtifact = () => flush?.() ?? Promise.resolve()
-
-/** The document being shown as a .md download. */
-export async function downloadArtifact() {
-  const id = activeId.value
-  if (!id) return
-  await flushArtifact()
-  const a = await api.artifacts.get(id, currentDoc.value ?? undefined)
-  if (!a) return
-  const url = URL.createObjectURL(new Blob([a.markdown], { type: 'text/markdown' }))
-  const el = document.createElement('a')
-  el.href = url
-  el.download = `${a.title.replace(/[^\w .-]+/g, '').trim() || 'document'}.md`
-  el.click()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
 
 const sig = (b: any): string => JSON.stringify([b.type, b.props, b.content, (b.children ?? []).map(sig)])
 
@@ -322,6 +304,8 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
   const tick = artifactTick.value
   const [has, setHas] = useState(false)
   const [versions, setVersions] = useState<ArtifactVersion[]>([])
+  // Who made the text just loaded: its edits and the 'edited above/below' note are signed by that actor.
+  const [who, setWho] = useState<Actor>('persona')
   const sync = useRef<Synced>(synced())
   const shownFor = useRef('')
   const timer = useRef<number | undefined>(undefined)
@@ -363,6 +347,7 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
 
   const show = async (a: Artifact | null) => {
     currentDoc.value = a?.id ?? null
+    if (a) setWho(a.actor)
     setHas(!!a)
     const s = sync.current
     if (!a) {
@@ -485,12 +470,12 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
   }
   // Typing not yet saved is written before the agent can read or change the document, and when leaving the document or task.
   useEffect(() => {
-    flush = async () => {
+    setArtifactFlush(async () => {
       await (timer.current !== undefined ? save() : sync.current.saving)
-    }
+    })
     return () => {
-      const f = flush
-      flush = null
+      const f = currentArtifactFlush()
+      setArtifactFlush(null)
       void f?.()
     }
   }, [id, docId, has])
@@ -547,7 +532,9 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
         onScroll={() => fresh.current.size && measure()}
         class={cn('scroll-y h-full transition-opacity duration-300', !has && 'pointer-events-none opacity-0')}
       >
+        {has && <div class="mx-auto flex max-w-[680px] justify-end"><ClaimNote artifactId={docId} /></div>}
         <div ref={body} class="relative mx-auto max-w-[680px] select-text py-6">
+          {has && <ClaimGlow artifactId={docId} body={body} />}
           <BlockNoteView editor={editor} theme={dark ? 'dark' : 'light'} className="pengy-editor" onChange={onChange} />
           {marks.map((m, i) => (
             <div
@@ -559,11 +546,12 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
             </div>
           ))}
           {spots.map((s) => (
-            <div key={s.id} class="enter-soft pointer-events-none absolute border-l-2" style={{ top: s.top, left: s.left - 8, width: s.width + 8, height: s.height, borderColor: AGENT.color, background: `${AGENT.color}12` }}>
+            <div key={s.id} class="enter-soft pointer-events-none absolute border-l-2" style={{ top: s.top, left: s.left - 8, width: s.width + 8, height: s.height, borderColor: actorColor(who), background: `${actorColor(who)}12` }}>
               {s.first && (
-                <span class="absolute right-0 top-0 flex -translate-y-1/2 items-center gap-0.5 rounded px-1.5 text-[10px] font-medium leading-4 text-white" style={{ background: AGENT.color }}>
-                  <Sparkles size={9} aria-hidden />
-                  {AGENT.name}
+                <span class="absolute right-0 top-0 flex -translate-y-1/2 items-center gap-0.5 rounded px-1.5 text-[10px] font-medium leading-4 text-white" style={{ background: actorColor(who) }}>
+                  {who === 'persona' && <Sparkles size={9} aria-hidden />}
+                  <ActorMark actor={who} size={14} />
+                  {actorName(who)}
                 </span>
               )}
             </div>
@@ -573,11 +561,12 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
       {has && away && (
         <button
           class="enter-soft absolute left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-full px-3 py-1 text-[11px] font-medium text-white shadow-sm"
-          style={{ background: AGENT.color, ...(away.below ? { bottom: 8 } : { top: 36 }) }}
+          style={{ background: actorColor(who), ...(away.below ? { bottom: 8 } : { top: 36 }) }}
           onClick={() => body.current?.querySelector<HTMLElement>(`[data-id="${away.id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })}
         >
-          <Sparkles size={11} aria-hidden />
-          {AGENT.name} edited {away.below ? 'below ↓' : 'above ↑'}
+          {who === 'persona' && <Sparkles size={11} aria-hidden />}
+          <ActorMark actor={who} size={16} />
+          {actorName(who)} edited {away.below ? 'below ↓' : 'above ↑'}
         </button>
       )}
       {has && <CommentsLayer id={id} doc={docId} root={body} wrap={wrap} />}
@@ -606,7 +595,7 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
                 }}
               >
                 <span>Version {v.version}</span>
-                <span class="text-muted-foreground">{ago(v.at)}</span>
+                <span class="flex items-center gap-1 text-muted-foreground"><ActorMark actor={v.actor} size={14} />{actorName(v.actor)} · {ago(v.at)}</span>
               </button>
             ))}
           </div>

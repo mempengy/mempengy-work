@@ -5,8 +5,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ThreadStore } from '../../src/main/db'
-import { WorkerStore } from '../../src/main/workers'
-import { workerTools } from '../../src/main/agent/worker-tools'
+import { WorkerStore } from '../../src/main/workers/store'
+import { workerTools } from '../../src/main/workers/tools'
 import { interruptFor } from '../../src/main/agent/permissions'
 import { toolsForMode } from '../../src/main/agent/modes'
 

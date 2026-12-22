@@ -3,7 +3,9 @@ import { STANDALONE_TOOLS, type Block } from '../../shared/transcript'
 type Tool = Extract<Block, { kind: 'tool' }>
 type Thought = Extract<Block, { kind: 'thought' }>
 export type GroupItem = Tool | Thought
-export type Item = { kind: 'block'; b: Block } | { kind: 'group'; id: number; items: GroupItem[] }
+export type Item =
+  | { kind: 'block'; b: Block }
+  | { kind: 'group'; id: number; items: GroupItem[] }
 
 /** Thoughts and tool calls (except `artifact_create` and sub-agent `task` delegations) fold together. */
 export const isGroupable = (b: Block): b is GroupItem => b.kind === 'thought' || (b.kind === 'tool' && !STANDALONE_TOOLS.has(b.name))

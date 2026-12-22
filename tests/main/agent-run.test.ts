@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { AgentService } from '../../src/main/agent/service'
-import { allowChatNetwork } from '../../src/main/agent/chat-network'
+import { allowChatNetwork } from '../../src/main/agent/shell-network-approval'
 import { askTools } from '../../src/main/agent/ask-tools'
 import type { AgentEvent, PermissionMode } from '../../src/shared/events'
 
@@ -51,7 +51,7 @@ function harness(model: Scripted, tools: any[] = [], mode: PermissionMode = 'aut
   const emit = (e: AgentEvent) => events.push(e)
   return { svc, opts, events, emit, workspace }
 }
-const types = (evs: AgentEvent[]) => evs.map((e) => e.type)
+const types = (evs: AgentEvent[]) => evs.filter((e) => e.type !== 'model_status').map((e) => e.type)
 const echo = tool(async ({ word }: any) => 'echo:' + word, { name: 'echo', description: 'echo', schema: z.object({ word: z.string() }) })
 
 test('a plain answer streams as tokens between run_start and run_end, with the context usage', async () => {
@@ -91,7 +91,7 @@ test('a tool that throws fails the run with its message (tools report expected p
   const boom = tool(async () => { throw new Error('nope') }, { name: 'boom', description: 'fails', schema: z.object({}) })
   const h = harness(new Scripted([[call('c1', 'boom', {})], [text('ok')]]), [boom])
   await h.svc.send(h.opts, 'go', h.emit)
-  assert.deepEqual(types(h.events), ['run_start', 'tool_start', 'error'])
+  assert.deepEqual(types(h.events).filter((t) => t !== 'tool_draft'), ['run_start', 'tool_start', 'error'])
   assert.equal((h.events.at(-1) as any).message, 'nope')
 })
 
@@ -161,6 +161,19 @@ test('a section being written is shown as it grows, before its tool call complet
   assert.equal(drafts[0].heading, 'Intro')
   assert.ok(drafts[0].markdown.startsWith('First'))
   assert.ok(h.events.findIndex((e) => e.type === 'artifact_draft') < h.events.findIndex((e) => e.type === 'tool_end'))
+})
+
+test('any tool call being written is reported by name and size before it completes', async () => {
+  const edit = tool(async () => 'ok', { name: 'artifact_edit', description: 'e', schema: z.object({ artifact_id: z.number(), text: z.string() }) })
+  const pieces = ['{"artifact_id": 9, "text": "', 'x'.repeat(50), '"}']
+  const chunks: Chunk[] = pieces.map((p, i) => ({ content: '', tool_call_chunks: [{ ...(i === 0 ? { id: 'e1', name: 'artifact_edit' } : {}), args: p, index: 0 }] }))
+  const h = harness(new Scripted([chunks, [text('Done.')]]), [edit])
+  await h.svc.send(h.opts, 'edit', h.emit)
+  const drafts = h.events.filter((e) => e.type === 'tool_draft') as any[]
+  assert.ok(drafts.length >= 1)
+  assert.equal(drafts[0].name, 'artifact_edit')
+  assert.equal(drafts[0].chars, 0)
+  assert.ok(h.events.findIndex((e) => e.type === 'tool_draft') < h.events.findIndex((e) => e.type === 'tool_start'))
 })
 
 test('a model that fails ends the run with its message', async () => {
@@ -257,4 +270,15 @@ test('allowing network for the chat answers a mixed batch of waiting commands, a
   assert.ok(!after.some((e) => e.type === 'error' || e.type === 'interrupt'), JSON.stringify(after))
   assert.equal(after.filter((e) => e.type === 'tool_end').length, 3)
   assert.deepEqual(after.at(-1), { type: 'run_end', threadId: 'net-batch', reason: 'done' })
+})
+
+test('a run started from inside a tool call is a run of its own: its events carry no sub-agent namespace', async () => {
+  // A huddle expert is woken by the facilitator\'s tool call. LangGraph hands the caller\'s config to anything started inside it, which made the expert\'s whole run look like a sub-agent\'s (and drew nothing in its trace).
+  const inner = harness(new Scripted([[text('inner answer')]]))
+  const start = tool(async () => { await inner.svc.send({ ...inner.opts, threadId: 'inner' }, 'go', inner.emit); return 'started' }, { name: 'start', description: 'starts another chat', schema: z.object({}) })
+  const outer = harness(new Scripted([[call('c1', 'start', {})], [text('done')]]), [start])
+  await outer.svc.send(outer.opts, 'go', outer.emit)
+  const tokens = inner.events.filter((e) => e.type === 'token') as Extract<AgentEvent, { type: 'token' }>[]
+  assert.ok(tokens.length > 0)
+  assert.deepEqual(tokens.map((t) => t.ns), tokens.map(() => []))
 })

@@ -1,5 +1,8 @@
 /** The only file that knows about Cua Driver. Everything else sees `ComputerDriver`, which tests replace with a fake. */
 
+import { existsSync } from 'node:fs'
+import { sep } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import type { CuaDriver } from '@trycua/cua-driver'
 
 type CuaDriverLike = ReturnType<typeof CuaDriver.create>
@@ -52,7 +55,12 @@ export function cuaDriver(): ComputerDriver {
       // Set before the library loads. A source read found no telemetry in the in-process SDK; this keeps it that way.
       process.env.DO_NOT_TRACK = '1'
       process.env.CUA_DRIVER_RS_TELEMETRY_ENABLED = '0'
-      const sdk = await import('@trycua/cua-driver')
+      // Load from app.asar.unpacked so the SDK resolves libcua_driver_sdk.dylib outside the archive; dlopen() fails with ENOTDIR inside asar.
+      const resolved = fileURLToPath(import.meta.resolve('@trycua/cua-driver'))
+      const unpacked = resolved.replace(`app.asar${sep}`, `app.asar.unpacked${sep}`)
+      const sdk: typeof import('@trycua/cua-driver') = unpacked !== resolved && existsSync(unpacked)
+        ? await import(pathToFileURL(unpacked).href)
+        : await import('@trycua/cua-driver')
       // In-process: without `embedded`, macOS would prefer a separately installed CuaDriver.app.
       return sdk.CuaDriver.create({ claudeCodeCompatibility: false, embedded: true })
     })())

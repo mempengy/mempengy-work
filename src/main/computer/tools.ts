@@ -8,7 +8,7 @@ import { LIST_GRANT, refusedApp } from '../../shared/computer'
 import { errorMessage } from '../../shared/errors'
 import { threadOf, type ToolConfig } from '../agent/tool-helpers'
 import type { ComputerDriver } from './driver'
-import { covered, grant, systemChord, targetWindow, type ControlLock } from './guard'
+import { grant, occluders, systemChord, targetWindow, type ControlLock } from './guard'
 import type { Step } from './overlay'
 import { actionText, elementTree, imageParts, untrusted, type Element, type Part } from './results'
 
@@ -98,7 +98,10 @@ export function computerTools(d: ComputerDeps) {
     const px = (args.x ?? args.from_x) as number | undefined
     const py = (args.y ?? args.from_y) as number | undefined
     const point = typeof args.element_token === 'string' ? last?.centres.get(args.element_token) : px !== undefined && py !== undefined && last?.scale ? { x: t.window.x + px / last.scale, y: t.window.y + py / last.scale } : undefined
-    await show({ text: `${doing} in ${t.appName}`, ...(point && !covered(t.windows, t.window, point, d.ownPid) ? { point } : {}) })
+    await show({
+      text: `${doing} in ${t.appName}`,
+      ...(point && t.window.onScreen ? { point, windowId: t.window.windowId, occluders: occluders(t.windows, t.window) } : {})
+    })
     if (signalled.get(threadId)?.aborted) throw new Error('Stopped by the user.')
     return actionText(await d.driver.call(name, { ...t.ids, ...args }))
   }

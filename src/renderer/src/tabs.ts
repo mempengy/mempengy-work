@@ -1,33 +1,13 @@
 import { signal } from '@preact/signals'
-import { assertNever } from '../../shared/assert-never'
 import { isRecord } from '../../shared/guards'
 
 /** What the right pane can show. Documents exist whether or not they are open; a tab is just a view of one. */
-export type Tab = { kind: 'doc'; id: number } | { kind: 'flow'; id: number } | { kind: 'a2ui'; id: number } | { kind: 'html'; id: number } | { kind: 'office'; id: number } | { kind: 'browser'; id: string; url?: string; title?: string } | { kind: 'artifacts' } | { kind: 'files' } | { kind: 'changes' } | { kind: 'jobs' } | { kind: 'sideChats' } | { kind: 'sideChat'; id: string; title?: string } | { kind: 'file'; id: string } | { kind: 'trace'; id: string } | { kind: 'diff'; id: string; start: string; end: string; path: string }
+export type Tab = { kind: 'doc'; id: number } | { kind: 'flow'; id: number } | { kind: 'a2ui'; id: number } | { kind: 'html'; id: number } | { kind: 'office'; id: number } | { kind: 'browser'; id: string; url?: string; title?: string } | { kind: 'artifacts' } | { kind: 'files' } | { kind: 'changes' } | { kind: 'jobs' } | { kind: 'sideChats' } | { kind: 'sideChat'; id: string; title?: string } | { kind: 'file'; id: string } | { kind: 'trace'; id: string } | { kind: 'facilitatorLog' } | { kind: 'experts' } | { kind: 'expertLog'; id: string; title?: string } | { kind: 'diff'; id: string; start: string; end: string; path: string }
 type BrowserTab = Extract<Tab, { kind: 'browser' }>
 
+/** The tab's identity: one per kind when it has no id (files, changes, experts…), else one per kind and id. */
 export function keyOf(t: Tab): string {
-  switch (t.kind) {
-    case 'files':
-    case 'changes':
-    case 'artifacts':
-    case 'jobs':
-    case 'sideChats':
-      return t.kind // there is only one of each
-    case 'doc':
-    case 'flow':
-    case 'a2ui':
-    case 'html':
-    case 'office':
-    case 'browser':
-    case 'sideChat':
-    case 'file':
-    case 'trace':
-    case 'diff':
-      return `${t.kind}:${t.id}`
-    default:
-      return assertNever(t)
-  }
+  return 'id' in t ? `${t.kind}:${t.id}` : t.kind
 }
 
 export interface Layout {
@@ -65,6 +45,17 @@ export function forgotten(l: Layout, key: string): Layout {
   const removedAt = l.open.findIndex((t) => keyOf(t) === key)
   const active = l.active === key ? (open.length ? keyOf(open[Math.max(0, Math.min(removedAt, open.length - 1))]) : null) : l.active
   return { open, active, closed }
+}
+
+/** Move an open tab to just before another open tab, or to the end when `before` is null. A move that changes nothing returns the same layout. */
+export function moved(l: Layout, key: string, before: string | null): Layout {
+  const from = l.open.findIndex((t) => keyOf(t) === key)
+  if (from < 0 || key === before) return l
+  const rest = l.open.filter((_, i) => i !== from)
+  const to = before === null ? rest.length : rest.findIndex((t) => keyOf(t) === before)
+  if (to < 0) return l
+  const open = [...rest.slice(0, to), l.open[from], ...rest.slice(to)]
+  return open.every((t, i) => t === l.open[i]) ? l : { ...l, open }
 }
 
 /** Reopen the most recently closed tab. */
@@ -109,7 +100,9 @@ function migrateTab(raw: unknown): Tab | null {
   const { k, ...rest } = raw
   const tagged = typeof raw.kind === 'string' ? raw : typeof k === 'string' ? { ...rest, kind: k } : null
   if (!tagged) return null
-  const tab = tagged.kind === 'browser' && !tagged.id ? { ...tagged, id: 'legacy' } : tagged
+  // 'moderator' was renamed when the facilitator's work log and the experts' got their own kinds.
+  const named = tagged.kind === 'moderator' ? { ...tagged, kind: 'facilitatorLog' } : tagged
+  const tab = named.kind === 'browser' && !named.id ? { ...named, id: 'legacy' } : named
   return tab as Tab // only the tag is checked: a layout is the app's own earlier save, not outside input
 }
 const isTab = (t: Tab | null): t is Tab => t !== null
@@ -154,6 +147,7 @@ export function update(thread: string, f: (l: Layout) => Layout) {
 export const openTab = (thread: string, t: Tab, activate = true) => update(thread, (l) => opened(l, t, activate))
 export const closeTab = (thread: string, key: string) => update(thread, (l) => closed(l, key))
 export const forgetTab = (thread: string, key: string) => update(thread, (l) => forgotten(l, key))
+export const moveTab = (thread: string, key: string, before: string | null) => update(thread, (l) => moved(l, key, before))
 export const reopenTab = (thread: string) => update(thread, reopened)
 export const activateTab = (thread: string, key: string) => update(thread, (l) => activated(l, key))
 export function updateSideChatTitle(thread: string, id: string, title: string) {

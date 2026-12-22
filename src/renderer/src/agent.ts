@@ -4,8 +4,9 @@ import type { AskAnswer, Decision } from '../../shared/events'
 import { foldItem, type ChatDelta } from '../../shared/session'
 import { activeId, materializeDraftThread, notice, refreshThreads, selectThread } from './state'
 import { releasePending } from './attachments'
-import { artifactTick, flushArtifact } from './components/ArtifactEditor'
-import { flushOffice } from './components/OfficeEditor'
+import { artifactTick, flushArtifact, flushOffice } from './components/editor-state'
+import { huddle, replying } from './huddle/state'
+import { loadHuddle, loadMemberNames } from './huddle/api'
 import { onBrowserEvent } from './browser'
 import { loadJobs, onJobEvent } from './jobs'
 import { openTab } from './tabs'
@@ -13,6 +14,7 @@ import { setPane } from './layout'
 import { emptyState, type TState } from '../../shared/transcript'
 import { MAX_QUEUED, emptyQueue, type Queue } from '../../shared/queue'
 import { api } from './api'
+import { setModelStatus, setToolDraft } from './tool-drafts'
 import { ipcErrorMessage } from '@/lib/errors'
 
 /**
@@ -75,21 +77,40 @@ export function onDelta(d: ChatDelta) {
   }
 }
 
+/** The roster changed. */
+function onHuddleState(id: string, h: import('../../shared/ipc').HuddleInfo | null) {
+  if (activeId.value !== id) return // another chat is open: its roster is loaded when it opens
+  huddle.value = h
+  void refreshThreads() // starting a huddle turns huddle mode off
+  void loadMemberNames(id)
+}
+
 /** Things that are shown or acted on once and are not part of the transcript. */
 function showTransient(d: ChatDelta) {
   if (d.item.kind !== 'event') return
   const ev = d.item.event
   if (ev.type === 'title') void refreshThreads()
+  if (ev.type === 'huddle_state') onHuddleState(d.threadId, ev.huddle)
+  if (ev.type === 'huddle_replying' && activeId.value === d.threadId) replying.value = ev.names
+  if (ev.type === 'model_status') setModelStatus(d.threadId, ev)
+  if (ev.type === 'tool_draft') setToolDraft(d.threadId, { name: ev.name, chars: ev.chars })
   if (ev.type === 'artifact_draft') draft.value = { threadId: d.threadId, ...ev }
 }
 
 /** What the rest of the interface does when a chat event goes by. */
 function react(id: string, ev: import('../../shared/events').AgentEvent) {
+  if (ev.type === 'tool_start' || ev.type === 'tool_end' || ev.type === 'run_end' || ev.type === 'error') setToolDraft(id, null)
+  if (ev.type === 'run_end' || ev.type === 'error') setModelStatus(id, null)
   if (ev.type === 'tool_end' || ev.type === 'run_end' || ev.type === 'error') draft.value = null
   // Approving the plan turns plan mode off in the main process, mid-run: fetch the chat list so the Plan toggle shows it at once, not at the end of the run.
   if (ev.type === 'tool_end' && ev.name === 'exit_plan') void refreshThreads()
   if (ev.type === 'tool_end' || ev.type === 'run_end') filesTick.value++
-  if ((ev.type === 'tool_end' && /^(artifact_|a2ui_|flow_|html_|office_|pptx_|xlsx_)/.test(ev.name)) || ev.type === 'run_end') artifactTick.value++
+  if ((ev.type === 'tool_end' && /^(artifact_|a2ui_|flow_|html_|office_|pptx_|xlsx_)/.test(ev.name)) || ev.type === 'run_end' || ev.type === 'artifact_changed') artifactTick.value++
+  // A huddle just started: its experts open in the right pane, so the user sees them join.
+  if (ev.type === 'huddle_marker' && ev.at === 'start') {
+    openTab(id, { kind: 'experts' })
+    setPane(id, true)
+  }
   // A Word file the agent just wrote to the workspace opens in the pane. (Office artifacts open through the document list.)
   if (ev.type === 'tool_end' && !ev.error && ev.name === 'write_docx') {
     const m = /^Wrote (\S+\.docx)/.exec(ev.output)
@@ -161,6 +182,8 @@ async function sendTo(id: string, text: string, attachments: Attachment[] = []) 
 export async function stopRun() {
   const id = activeId.value
   if (!id) return
+  // While a huddle runs, stopping it pauses the members too.
+  if (huddle.value?.status === 'running') void api.huddle.stop(id)
   return stopThread(id)
 }
 
@@ -208,6 +231,7 @@ export async function rewindTo(threadId: string, userIndex: number, restoreFiles
   try {
     const res = await api.threads.rewind(threadId, userIndex, restoreFiles)
     await reloadThread(threadId)
+    void loadHuddle(threadId) // who the chat is replying to goes back as it was
     void refreshThreads()
     filesTick.value++
     return res

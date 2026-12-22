@@ -4,10 +4,10 @@ import { execFile } from 'node:child_process'
 import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { and, desc, eq, inArray } from 'drizzle-orm'
-import type { WorkerInfo, WorkerStatus } from '../shared/ipc'
-import { gitRaw } from './agent/git-tools'
-import { orm } from './migrations'
-import { workers } from './schema'
+import type { WorkerInfo, WorkerStatus } from '../../shared/ipc'
+import { gitRaw } from '../agent/git-tools'
+import { orm } from '../migrations'
+import { workers } from '../schema'
 
 export const MAX_RUNNING_WORKERS = 3
 const LIVE: WorkerStatus[] = ['running', 'done', 'failed', 'stopped', 'interrupted']

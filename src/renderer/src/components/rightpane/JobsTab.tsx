@@ -7,8 +7,8 @@ import { cn } from '@/lib/utils'
 import { Button } from '../ui/button'
 import { elapsed } from '@/lib/format'
 import { JobOutput } from './JobOutput'
-import { WorkersSection, useWorkers } from './WorkersSection'
-import { SubagentsSection } from './SubagentsSection'
+import { WorkersSection, useWorkers } from '../../workers/WorkersSection'
+import { SubagentsSection } from '../../subagents/SubagentsSection'
 import { delegationsOf, hasBackground } from '@/background'
 
 const delegationCount = (id: string | null) => delegationsOf(id).length

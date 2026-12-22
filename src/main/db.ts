@@ -7,9 +7,9 @@ import type { Attachment } from '../shared/attachments'
 import type { Queue } from '../shared/queue'
 import { HIT_END, HIT_START } from '../shared/search'
 import type { ContentHit, SideChatInfo, SideChatSource, ThreadItem, ThreadRow } from '../shared/ipc'
-import { and, asc, desc, eq, like, gte, lt, notExists, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, like, gte, isNotNull, lt, notExists, sql } from 'drizzle-orm'
 import { migrateDatabase, orm } from './migrations'
-import { items, sideChats, threadMeta, threads } from './schema'
+import { huddleMembers, huddles, items, sideChats, threadMeta, threads } from './schema'
 import type { TurnRecord } from './snapshots'
 
 /** What a chat list row carries. */
@@ -23,6 +23,7 @@ const threadRow = {
   model: threads.model,
   mode: threads.mode,
   plan: threads.plan,
+  huddle: threads.huddle,
   permission: threads.permission,
   updatedAt: threads.updatedAt
 }
@@ -73,7 +74,28 @@ export class ThreadStore {
   }
 
   list(): ThreadRow[] {
-    return this.orm.select(threadRow).from(threads).where(notExists(sql`(SELECT 1 FROM ${sideChats} WHERE ${sideChats.threadId} = ${threads.id})`)).orderBy(desc(threads.updatedAt), desc(sql`rowid`)).all()
+    return this.orm.select(threadRow).from(threads).where(and(notExists(sql`(SELECT 1 FROM ${sideChats} WHERE ${sideChats.threadId} = ${threads.id})`), notExists(sql`(SELECT 1 FROM ${huddleMembers} WHERE ${huddleMembers.threadId} = ${threads.id})`))).orderBy(desc(threads.updatedAt), desc(sql`rowid`)).all()
+  }
+
+  /**
+   * Chats that were a huddle member's work log whose parent chat is gone: their huddle records went with the parent, and the only mark
+   * left is that the first thing said in them is the huddle's brief. A fork also has a missing parent, but never starts that way.
+   */
+  orphanedMemberChats(): string[] {
+    return this.orm
+      .select({ id: threads.id })
+      .from(threads)
+      .where(
+        and(
+          isNotNull(threads.parentThreadId),
+          notExists(sql`(SELECT 1 FROM threads p WHERE p.id = ${threads.parentThreadId})`),
+          notExists(sql`(SELECT 1 FROM ${sideChats} WHERE ${sideChats.threadId} = ${threads.id})`),
+          notExists(sql`(SELECT 1 FROM ${huddleMembers} WHERE ${huddleMembers.threadId} = ${threads.id})`),
+          sql`(SELECT json_extract(i.json, '$.text') FROM ${items} i WHERE i.thread_id = ${threads.id} AND i.kind = 'user' ORDER BY i.id LIMIT 1) LIKE '[Huddle] Goal:%'`
+        )
+      )
+      .all()
+      .map((r) => r.id)
   }
 
   /** Chats whose messages match `query`, best first, one hit per chat. Words match by prefix, so results follow the typing. */
@@ -86,7 +108,7 @@ export class ThreadStore {
     const rows = this.orm.all<ContentHit>(sql`
       SELECT f.thread_id AS threadId, snippet(items_fts, 0, ${HIT_START}, ${HIT_END}, '…', 14) AS snippet
       FROM items_fts f JOIN threads t ON t.id = f.thread_id
-      WHERE items_fts MATCH ${match} AND NOT EXISTS (SELECT 1 FROM side_chats WHERE side_chats.thread_id = t.id)
+      WHERE items_fts MATCH ${match} AND NOT EXISTS (SELECT 1 FROM side_chats WHERE side_chats.thread_id = t.id) AND NOT EXISTS (SELECT 1 FROM huddle_members WHERE huddle_members.thread_id = t.id)
       ORDER BY rank LIMIT ${limit * 5}`)
     const seen = new Set<string>()
     return rows.filter((r) => !seen.has(r.threadId) && !!seen.add(r.threadId)).slice(0, limit)
@@ -98,6 +120,17 @@ export class ThreadStore {
     const seen = new Set<string>()
     while (!seen.has(current)) {
       seen.add(current)
+      // A huddle member works in its parent chat's documents, so it resolves to that chat.
+      const member = this.orm
+        .select({ threadId: huddles.threadId })
+        .from(huddleMembers)
+        .innerJoin(huddles, eq(huddles.id, huddleMembers.huddleId))
+        .where(eq(huddleMembers.threadId, current))
+        .get()
+      if (member) {
+        current = member.threadId
+        continue
+      }
       const row = this.orm
         .select({ parentId: threads.parentThreadId })
         .from(sideChats)
@@ -118,7 +151,7 @@ export class ThreadStore {
     const now = Date.now()
     const id = randomUUID()
     this.orm.insert(threads).values({ id, title, workspace, workspaceId, projectId, parentThreadId: parentId, model, mode, permission, createdAt: now, updatedAt: now }).run()
-    return { id, title, workspace, workspaceId, projectId, parentId, model, mode, plan: false, permission, updatedAt: now }
+    return { id, title, workspace, workspaceId, projectId, parentId, model, mode, plan: false, huddle: false, permission, updatedAt: now }
   }
 
   move(id: string, projectId: string | null) {
@@ -132,6 +165,10 @@ export class ThreadStore {
 
   setPlan(id: string, on: boolean) {
     this.orm.update(threads).set({ plan: on }).where(eq(threads.id, id)).run()
+  }
+
+  setHuddleMode(id: string, on: boolean) {
+    this.orm.update(threads).set({ huddle: on }).where(eq(threads.id, id)).run()
   }
 
   setPermission(id: string, permission: PermissionMode) {
@@ -179,9 +216,12 @@ export class ThreadStore {
     this.orm.update(threads).set({ updatedAt: Date.now() }).where(eq(threads.id, id)).run()
   }
 
-  appendUser(threadId: string, text: string, attachments: Attachment[] = [], checkpointId?: string | null) {
+  appendUser(threadId: string, text: string, attachments: Attachment[] = [], checkpointId?: string | null, quiet = false, replyTo?: string, focusHatId?: string) {
     this.flush(threadId)
-    const payload: { text: string; attachments?: Attachment[]; checkpointId?: string | null } = { text }
+    const payload: { text: string; attachments?: Attachment[]; checkpointId?: string | null; quiet?: boolean; replyTo?: string; focusHatId?: string } = { text }
+    if (focusHatId) payload.focusHatId = focusHatId
+    if (quiet) payload.quiet = true
+    if (replyTo) payload.replyTo = replyTo
     if (attachments.length) payload.attachments = attachments
     if (checkpointId !== undefined) payload.checkpointId = checkpointId
     const id = this.insert(threadId, 'user', payload)
@@ -268,6 +308,14 @@ export class ThreadStore {
     return { id: row.id, text: j.text, attachments: j.attachments, checkpointId: j.checkpointId }
   }
 
+  /** The expert the user was talking to once the Nth user message (0-based) was sent: null when that message went to nobody in particular, or there is no such message. */
+  focusAfter(threadId: string, userIndex: number): string | null {
+    this.flush(threadId)
+    if (userIndex < 0) return null
+    const row = this.orm.select({ json: items.json }).from(items).where(and(eq(items.threadId, threadId), eq(items.kind, 'user'))).orderBy(asc(items.id)).limit(1).offset(userIndex).get()
+    return row ? ((JSON.parse(row.json) as { focusHatId?: string }).focusHatId ?? null) : null
+  }
+
   /** Delete the user message at `itemId` and every item after it in the thread. */
   truncateFromItem(threadId: string, itemId: number) {
     this.pending.delete(threadId)
@@ -279,12 +327,12 @@ export class ThreadStore {
    * Create a new thread containing a copy of `sourceId`'s transcript (either strictly before `beforeItemId`,
    * or the entire transcript when `beforeItemId` is omitted).
    */
-  clone(sourceId: string, beforeItemId?: number, title?: string, copyTranscript = true): ThreadRow {
+  clone(sourceId: string, beforeItemId?: number, title?: string, copyTranscript = true, parentId: string = sourceId): ThreadRow {
     this.flush(sourceId)
     const src = this.get(sourceId)
     if (!src) throw new Error('Conversation not found.')
     const forkTitle = title ?? (src.title.endsWith(' (fork)') ? src.title : `${src.title} (fork)`)
-    const row = this.create(src.workspace, src.model, forkTitle, src.projectId, sourceId, src.workspaceId, src.mode, src.permission)
+    const row = this.create(src.workspace, src.model, forkTitle, src.projectId, parentId, src.workspaceId, src.mode, src.permission)
     const source = !copyTranscript ? [] : this.orm
       .select({ kind: items.kind, json: items.json, at: items.at })
       .from(items)
@@ -296,6 +344,17 @@ export class ThreadStore {
       for (let i = 0; i < source.length; i += 500) tx.insert(items).values(source.slice(i, i + 500).map((it) => ({ ...it, threadId: row.id }))).run()
     })
     return row
+  }
+
+  /** Whether a saved transcript contains this text (an id), so a fork can tell which huddles it still has. */
+  transcriptHas(threadId: string, text: string): boolean {
+    this.flush(threadId)
+    return !!this.orm.select({ id: items.id }).from(items).where(and(eq(items.threadId, threadId), sql`instr(${items.json}, ${text}) > 0`)).limit(1).get()
+  }
+
+  /** Swaps ids in a copied transcript for the ids of their copies (a huddle's marker points at the huddle it opened). */
+  renameInTranscript(threadId: string, renames: Map<string, string>) {
+    for (const [from, to] of renames) this.orm.update(items).set({ json: sql`replace(${items.json}, ${from}, ${to})` }).where(eq(items.threadId, threadId)).run()
   }
 
   markSideChat(threadId: string, source: SideChatSource) {
@@ -363,7 +422,7 @@ export class ThreadStore {
   load(threadId: string): ThreadItem[] {
     this.flush(threadId)
     const rows = this.orm.select({ kind: items.kind, json: items.json, at: items.at }).from(items).where(eq(items.threadId, threadId)).orderBy(asc(items.id)).all()
-    return rows.map((r) => (r.kind === 'user' ? { kind: 'user', text: JSON.parse(r.json).text, attachments: JSON.parse(r.json).attachments, at: r.at } : { kind: 'event', event: JSON.parse(r.json), at: r.at }))
+    return rows.map((r) => (r.kind === 'user' ? { kind: 'user', text: JSON.parse(r.json).text, attachments: JSON.parse(r.json).attachments, ...(JSON.parse(r.json).quiet ? { quiet: true } : {}), ...(JSON.parse(r.json).replyTo ? { replyTo: JSON.parse(r.json).replyTo } : {}), at: r.at } : { kind: 'event', event: JSON.parse(r.json), at: r.at }))
   }
 
   close() {

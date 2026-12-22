@@ -17,6 +17,8 @@ export type SaveState = 'idle' | 'dirty' | 'saving' | 'saved' | 'error'
 export interface PaneProps {
   /** The file to open. A pane is remounted (by key) to open a different one. */
   file: Uint8Array
+  /** The artifact this file is, so the huddle's claims on it can be shown. */
+  artifactId?: number
   /** Where to start, when the same deck is opened again. Only PowerPoint uses this. */
   place?: SlidePlace
   dark: boolean

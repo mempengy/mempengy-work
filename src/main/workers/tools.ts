@@ -1,6 +1,6 @@
 import { tool } from 'langchain'
 import { z } from 'zod'
-import { MAX_RUNNING_WORKERS, type WorkerRow, type WorkerStore } from '../workers'
+import { MAX_RUNNING_WORKERS, type WorkerRow, type WorkerStore } from './store'
 
 export interface WorkerToolDeps {
   workers: Pick<WorkerStore, 'isWorker' | 'running' | 'byName' | 'list' | 'createWorktree' | 'changes' | 'merge' | 'remove'>

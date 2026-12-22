@@ -5,6 +5,7 @@ import { foldItem, type ChatDelta, type ChatSnapshot, type LiveChat, type Sessio
 import { fromItems, type TState } from '../shared/transcript'
 import { randomUUID } from 'node:crypto'
 import type { ThreadStore } from './db'
+import { HUDDLE_NOT_SAVED } from '../shared/huddle/events'
 
 /** Somewhere to send deltas: a window. Kept abstract so sessions can be tested without Electron. */
 export interface Sink {
@@ -13,9 +14,9 @@ export interface Sink {
 }
 
 /** Not saved: they describe the moment, and a chat rebuilt from its log goes without them. */
-const NOT_SAVED = new Set<AgentEvent['type']>(['artifact_draft', 'usage', 'compacting', 'summary_token', 'title'])
+const NOT_SAVED = new Set<AgentEvent['type']>(['tool_draft', 'model_status', 'artifact_draft', 'artifact_changed', ...HUDDLE_NOT_SAVED, 'usage', 'compacting', 'summary_token', 'title'])
 /** Not part of the transcript at all: shown once to whoever is looking. */
-const TRANSIENT = new Set<AgentEvent['type']>(['artifact_draft', 'title'])
+const TRANSIENT = new Set<AgentEvent['type']>(['tool_draft', 'model_status', 'artifact_draft', 'artifact_changed', ...HUDDLE_NOT_SAVED, 'title'])
 
 /** One chat's live state, owned by the main process. Windows only ever see copies of it. */
 class ChatSession {
@@ -91,7 +92,7 @@ export class SessionStore {
     if (!NOT_SAVED.has(event.type)) this.threads.appendEvent(threadId, event)
     if (event.type === 'usage') this.threads.setUsage(threadId, { input: event.input, limit: event.limit })
     if (TRANSIENT.has(event.type)) {
-      const target = event.type === 'artifact_draft' ? this.threads.resourceThreadId(threadId) : threadId
+      const target = event.type === 'artifact_draft' || event.type === 'artifact_changed' ? this.threads.resourceThreadId(threadId) : threadId
       this.broadcast({ threadId: target, seq: this.sessions.get(target)?.seq ?? 0, at: Date.now(), transient: true, item: { kind: 'event', event } })
       return
     }
@@ -99,10 +100,10 @@ export class SessionStore {
   }
 
   /** The user sent a message. */
-  user(threadId: string, text: string, attachments: Attachment[], checkpointId: string | null) {
+  user(threadId: string, text: string, attachments: Attachment[], checkpointId: string | null, quiet = false, replyTo?: string, focusHatId?: string) {
     const s = this.session(threadId)
-    const id = this.threads.appendUser(threadId, text, attachments, checkpointId)
-    this.apply(threadId, s, { kind: 'user', text, ...(attachments.length ? { attachments } : {}) })
+    const id = this.threads.appendUser(threadId, text, attachments, checkpointId, quiet, replyTo, focusHatId)
+    this.apply(threadId, s, { kind: 'user', text, ...(attachments.length ? { attachments } : {}), ...(quiet ? { quiet } : {}), ...(replyTo ? { replyTo } : {}) })
     return id
   }
 

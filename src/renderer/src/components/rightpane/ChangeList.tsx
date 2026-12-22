@@ -3,8 +3,11 @@ import { useMemo, useState } from 'preact/hooks'
 import type { FileChange } from '../../../../shared/ipc'
 import { lineDelta } from '../../../../shared/line-diff'
 import { cn } from '@/lib/utils'
-import { DiffView } from './DiffView'
+import { Suspense, lazy } from 'preact/compat'
 import { shortPath } from '@/state'
+
+// The diff viewer and its syntax highlighter are fetched when a change is first opened.
+const DiffView = lazy(() => import('./DiffView').then((m) => ({ default: m.DiffView })))
 
 /** `+12 −3`, the lines a change adds and removes. */
 export function Delta({ added, removed }: { added: number; removed: number }) {
@@ -38,7 +41,11 @@ export function ChangeList({ title, changes, empty, openAll, tall }: { title?: s
               <Delta {...d} />
               <span class={cn('w-3 text-center font-mono text-[11px]', c.status === 'A' ? 'text-success' : c.status === 'D' ? 'text-destructive' : 'text-warning')}>{c.status}</span>
             </button>
-            {shown && <DiffView c={c} tall={tall} />}
+            {shown && (
+              <Suspense fallback={null}>
+                <DiffView c={c} tall={tall} />
+              </Suspense>
+            )}
           </div>
         )
       })}

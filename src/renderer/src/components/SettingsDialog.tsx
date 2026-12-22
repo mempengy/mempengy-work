@@ -1,6 +1,6 @@
 import * as D from '@radix-ui/react-dialog'
 import * as T from '@radix-ui/react-tabs'
-import { AlertCircle, ChartColumn, Cpu, KeyRound, Plug, Brain, Puzzle, ScrollText, SlidersHorizontal, Sparkles, Store, UserRound, X, MonitorSmartphone } from 'lucide-preact'
+import { AlertCircle, ChartColumn, Cpu, KeyRound, Plug, Brain, Puzzle, ScrollText, SlidersHorizontal, Sparkles, Store, UserRound, Users, X, MonitorSmartphone, ToggleRight } from 'lucide-preact'
 import { Fragment } from 'preact'
 import { useEffect } from 'preact/hooks'
 import { notice, pluginSection, settings, settingsOpen, settingsTab } from '@/state'
@@ -14,6 +14,9 @@ import { Models } from './settings/models'
 import { Connectors } from './settings/connectors'
 import { Skills } from './settings/skills'
 import { Instructions } from './settings/instructions'
+import { Hats } from '../huddle/components/HatsSettings'
+import { HuddleLimits } from '../huddle/components/HuddleBudget'
+import { Features } from './settings/experimental'
 import { ProfileTab } from './settings/profile'
 import { Memory } from './settings/memory'
 import { Plugins } from './settings/plugins'
@@ -22,7 +25,7 @@ import { ComputerUseSettings } from './settings/computer'
 import { Usage } from './settings/usage'
 import { personaName } from '../state'
 
-const tabs = (name: string) => [
+const tabs = (name: string, huddle: boolean) => [
   { id: 'providers', group: 'Models', label: 'Providers', icon: KeyRound, blurb: 'Connect the services that supply models. Your keys stay on this Mac.' },
   { id: 'models', group: 'Models', label: 'Models', icon: Cpu, blurb: `Choose which model ${name} uses by default.` },
   { id: 'usage', group: 'Models', label: 'Usage', icon: ChartColumn, blurb: 'How many tokens you used each day, counted on this computer.' },
@@ -30,11 +33,12 @@ const tabs = (name: string) => [
   { id: 'instructions', group: 'Personalize', label: 'Instructions', icon: ScrollText, blurb: `Tell ${name} how you like to work. It follows this in every chat.` },
   { id: 'memory', group: 'Personalize', label: 'Memory', icon: Brain, blurb: `What ${name} remembers about you. Delete anything you’d rather it forgot.` },
   { id: 'computer', group: 'System', label: 'Computer use', icon: MonitorSmartphone, blurb: `Let ${name} work in other apps on this Mac.` },
-  { id: 'advanced', group: 'System', label: 'Advanced', icon: SlidersHorizontal, blurb: `Safety, web search and how much ${name} can hold in mind.` }
+  { id: 'advanced', group: 'System', label: 'Advanced', icon: SlidersHorizontal, blurb: `Safety, web search and how much ${name} can hold in mind.` },
+  { id: 'features', group: 'Experimental', label: 'Features', icon: ToggleRight, blurb: 'Try features that are still taking shape. Each one is off until you turn it on.' },
+  ...(huddle ? [{ id: 'huddle', group: 'Experimental', label: 'Huddle', icon: Users, blurb: `The experts ${name} brings into Huddle, and how much a Huddle session may spend.` } as const] : [])
 ] as const
 
 export function SettingsDialog() {
-  const TABS = tabs(personaName())
   const s = settings.value
   const open = settingsOpen.value
   useEffect(() => {
@@ -44,6 +48,7 @@ export function SettingsDialog() {
     return () => void overlays.value--
   }, [open])
   if (!s) return null
+  const TABS = tabs(personaName(), s.huddleEnabled)
   const tab = TABS.find((t) => t.id === settingsTab.value) ?? TABS[0]
   return (
     <D.Root open={open} onOpenChange={(o) => (settingsOpen.value = o)}>
@@ -91,6 +96,8 @@ export function SettingsDialog() {
                 <T.Content value="usage" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]"><Usage /></T.Content>
                 <T.Content value="memory" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]"><Memory /></T.Content>
                 <T.Content value="profile" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]"><ProfileTab /></T.Content>
+                <T.Content value="features" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]"><Features /></T.Content>
+                {s.huddleEnabled && <T.Content value="huddle" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]"><Hats header={<HuddleLimits />} /></T.Content>}
                 <T.Content value="instructions" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]"><Instructions /></T.Content>
                 <T.Content value="computer" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]"><ComputerUseSettings /></T.Content>
                 <T.Content value="advanced" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]"><Advanced /></T.Content>
@@ -112,7 +119,12 @@ export function PluginsWorkspace() {
     { id: 'connectors', label: 'Connectors', icon: Plug, description: `Connect tools and services for ${personaName()} to use in your chats.` },
     { id: 'skills', label: 'Skills', icon: Sparkles, description: `Reusable instructions that ${personaName()} can apply when a task matches.` }
   ] as const
-  if (!settings.value) return <main class="grid min-w-0 flex-1 place-items-center text-xs text-muted-foreground">Loading plugins…</main>
+  if (!settings.value) return (
+    <main class="flex min-w-0 flex-1 flex-col bg-background">
+      <div class="drag h-12 shrink-0" />
+      <div class="grid min-h-0 flex-1 place-items-center text-xs text-muted-foreground">Loading plugins…</div>
+    </main>
+  )
   return (
     <main class="flex min-w-0 flex-1 flex-col bg-background">
       <div class="drag h-12 shrink-0" />

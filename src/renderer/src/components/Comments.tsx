@@ -13,7 +13,10 @@ import { Checkbox } from './ui/checkbox'
 import { Input } from './ui/input'
 import { api } from '@/api'
 import { useAnimatedPresence } from './ui/motion'
-import { personaName } from '../state'
+import { actorName, personaName } from '../state'
+import { mentionMembersInComment } from '../huddle/mention'
+import { memberLook } from '../huddle/components/HuddleMessages'
+import { MemberAvatar } from '../huddle/components/MemberAvatar'
 
 /** Id of the document shown in the editor; comments belong to it. */
 export const currentDoc = signal<number | null>(null)
@@ -115,6 +118,7 @@ export function CommentsLayer({ id, doc, root, wrap }: { id: string | null; doc:
   const add = async () => {
     if (!id || !doc || !sel || !text.trim()) return
     const c = await api.comments.add(id, doc, sel.quote, text.trim())
+    mentionMembersInComment(id, c.id, text.trim())
     await loadComments(id, doc)
     commentsOpen.value = true
     focusedComment.value = c.id
@@ -268,7 +272,7 @@ export function CommentsPanel({ id, doc, root, onJump, empty = 'Select text in t
               {[t, ...replies].map((c) => (
                 <div key={c.id} class="mb-1.5">
                   <div class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                    <span class={cn('flex items-center gap-1 font-medium', c.author === 'agent' ? 'text-primary' : 'text-foreground')}>{c.author === 'agent' && <Sparkles size={11} aria-hidden />}{c.author === 'agent' ? personaName() : 'You'}</span>
+                    <span class={cn('flex items-center gap-1 font-medium', c.author !== 'user' && c.author === 'persona' ? 'text-primary' : 'text-foreground')} style={c.author.startsWith('member:') ? { color: memberLook(c.author).color } : undefined}>{c.author === 'persona' && <Sparkles size={11} aria-hidden />}{c.author.startsWith('member:') && <MemberAvatar initials={memberLook(c.author).initials} color={memberLook(c.author).color} size={16} avatar={memberLook(c.author).avatar} />}{actorName(c.author)}</span>
                     <span>{when(c.createdAt)}</span>
                   </div>
                   <div class="select-text whitespace-pre-wrap text-[13px]">{c.body}</div>
@@ -300,6 +304,7 @@ function Reply({ id, parent, onDone }: { id: string | null; parent: number; onDo
   const go = async () => {
     if (!id || !v.trim()) return
     await api.comments.reply(id, parent, v.trim())
+    mentionMembersInComment(id, parent, v.trim())
     setV('')
     onDone()
   }

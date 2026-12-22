@@ -7,8 +7,10 @@ import { Caret, Collapse } from '../ui/motion'
 import { useEnter } from './enter'
 
 /** Streaming text, folded away unless the user opens it. The words fade in as they arrive. */
-export function Stream({ text, streaming, label, doneLabel, meta, id, children }: { text: string; streaming: boolean; label: string; doneLabel: string; meta?: string; id: number; children?: ComponentChildren }) {
-  const [open, setOpen] = useState(false)
+export function Stream({ text, streaming, label, doneLabel, meta, id, children }: { text: string; streaming: boolean; label: string; doneLabel: string; meta?: string; id: number; children?: ComponentChildren; }) {
+  const [chosen, setChosen] = useState<boolean | null>(null)
+  const open = chosen ?? false
+  const setOpen = (v: boolean) => setChosen(v)
   const body = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!streaming || !open) return

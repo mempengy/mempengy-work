@@ -2,9 +2,9 @@ import { MessageSquare, MessageSquarePlus, Trash2 } from 'lucide-preact'
 import { useEffect, useState } from 'preact/hooks'
 import { removeThread, threads } from '@/state'
 import { createSideChat, stateOf } from '@/agent'
-import type { SideChatInfo } from '../../../../shared/ipc'
+import type { SideChatInfo } from '../../../shared/ipc'
 import { forgetTab, openTab, updateSideChatTitle } from '@/tabs'
-import { Button } from '../ui/button'
+import { Button } from '../components/ui/button'
 import { api } from '@/api'
 
 export function SideChatsList({ parentId }: { parentId: string }) {

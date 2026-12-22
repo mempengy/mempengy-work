@@ -24,9 +24,11 @@ export interface AgentInputs {
   /** Standing instructions, the project's instructions and memory, as they will appear in the prompt. */
   instructions: string
   skillSources: string[]
+  /** A huddle member's hat (its id and prompt), or '' for a chat that is not a member. */
+  hat?: string
 }
 
 export function agentKey(i: AgentInputs): string {
-  const stable = [i.workspace, i.model, i.helpers, i.variant, !!i.vision, i.contextLimit, i.permission, i.mode, !!i.sandbox.enabled, !!i.sandbox.network, !!i.sandbox.registries, i.externalTools, i.instructions, i.skillSources, i.folders ?? [], !!i.readOnlyFolders]
+  const stable = [i.workspace, i.model, i.helpers, i.variant, !!i.vision, i.contextLimit, i.permission, i.mode, !!i.sandbox.enabled, !!i.sandbox.network, !!i.sandbox.registries, i.externalTools, i.instructions, i.skillSources, i.folders ?? [], !!i.readOnlyFolders, i.hat ?? '']
   return createHash('sha256').update(JSON.stringify(stable)).digest('hex')
 }

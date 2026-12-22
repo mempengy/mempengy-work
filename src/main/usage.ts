@@ -2,7 +2,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import { BaseCallbackHandler } from '@langchain/core/callbacks/base'
 import type { BaseMessage, UsageMetadata } from '@langchain/core/messages'
 import type { LLMResult } from '@langchain/core/outputs'
-import { gte, lt } from 'drizzle-orm'
+import { and, gte, inArray, lt } from 'drizzle-orm'
 import type { TokenTotals, UsageReport } from '../shared/ipc'
 import { orm } from './migrations'
 import { tokenUsage } from './schema'
@@ -35,6 +35,13 @@ export class UsageStore {
   }
 
   /** Forgets calls from more than a year ago, a little more than the longest range `daily` can show. */
+  /** Tokens sent and written by these chats since a time: what a huddle has spent so far. */
+  spentBy(threadIds: string[], since: number): number {
+    if (!threadIds.length) return 0
+    const rows = this.orm.select({ input: tokenUsage.input, output: tokenUsage.output }).from(tokenUsage).where(and(inArray(tokenUsage.threadId, threadIds), gte(tokenUsage.at, since))).all()
+    return rows.reduce((n, r) => n + r.input + r.output, 0)
+  }
+
   prune(now = new Date()) {
     const cutoff = new Date(now.getFullYear(), now.getMonth(), now.getDate() - MAX_DAYS).getTime()
     this.orm.delete(tokenUsage).where(lt(tokenUsage.at, cutoff)).run()

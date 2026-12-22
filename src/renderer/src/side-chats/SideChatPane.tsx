@@ -2,17 +2,18 @@ import { ArrowRight, Square } from 'lucide-preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { threads } from '@/state'
 import { ensureLoaded, sendThreadMessage, stateOf, states, stopThread } from '@/agent'
-import type { SideChatInfo } from '../../../../shared/ipc'
+import type { SideChatInfo } from '../../../shared/ipc'
 import { updateSideChatTitle } from '@/tabs'
-import { Button } from '../ui/button'
-import { Blocks } from '../chat/Blocks'
-import { Calm } from '../chat/enter'
-import { ThinkingRow } from '../chat/ThinkingRow'
-import { AskPanel } from '../chat/ask'
-import { useStickToBottom } from '../ui/motion'
+import { Button } from '../components/ui/button'
+import { Blocks } from '../components/chat/Blocks'
+import { Calm } from '../components/chat/enter'
+import { ThinkingRow } from '../components/chat/ThinkingRow'
+import { AskPanel } from '../components/chat/ask'
+import { useStickToBottom } from '../components/ui/motion'
 import { withQuotes } from '@/quotes'
-import { shouldShowInitialThinking, thinkingStartedAt, type Block } from '../../../../shared/transcript'
+import { shouldShowInitialThinking, thinkingStartedAt, type Block } from '../../../shared/transcript'
 import { api } from '@/api'
+import { draftLabel } from '@/tool-drafts'
 
 export function SideChatPane({ parentId, threadId }: { parentId: string; threadId: string }) {
   const [info, setInfo] = useState<SideChatInfo | null>(null)
@@ -46,6 +47,7 @@ export function SideChatPane({ parentId, threadId }: { parentId: string; threadI
   const pendingAsk = [...st.blocks].reverse().find((b): b is Extract<Block, { kind: 'ask' }> => b.kind === 'ask' && b.status === 'pending')
   const busy = st.status === 'running' || st.status === 'approval'
   const thinking = shouldShowInitialThinking(st)
+  const writing = draftLabel(threadId)
   const submit = () => {
     const question = draft.trim()
     if (!question || busy) return
@@ -73,7 +75,7 @@ export function SideChatPane({ parentId, threadId }: { parentId: string; threadI
           <Calm.Provider value={calmSeq}>
             <div class="flex flex-col gap-3 px-3 py-4">
               {st.blocks.length > 0 && <Blocks st={st} status={st.status} threadId={threadId} />}
-              {thinking && <ThinkingRow label={st.compacting ? 'Summarizing our conversation' : 'Working on it'} startedAt={thinkingStartedAt(st)} />}
+              {(thinking || (st.status === 'running' && writing)) && <ThinkingRow label={st.compacting ? 'Summarizing our conversation' : writing ?? 'Working on it'} startedAt={writing && !thinking ? undefined : thinkingStartedAt(st)} />}
             </div>
           </Calm.Provider>
         )}

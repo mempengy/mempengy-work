@@ -36,6 +36,11 @@ const fakeSettings: PublicSettings = {
   sandboxAvailable: true,
   sandboxLabel: 'macOS Seatbelt',
   computerUse: false,
+  huddleBudget: 5_000_000,
+  maxParallelAgents: 2,
+  huddleHatch: true,
+  huddleHatchLimit: 12,
+  huddleEnabled: true,
   search: { provider: 'duckduckgo', searxngUrl: '', keys: { duckduckgo: false, brave: false, tavily: false, exa: false, searxng: false } },
   instructions: '',
   profile: { personaName: 'Pengy', tone: '', userName: '' },
@@ -82,7 +87,7 @@ let fakeTree: WorkspaceTree = {
     { id: 'proj-notes', workspaceId: 'ws-personal', name: 'Research notes', instructions: 'Keep summaries concise.', folderPath: null, extraFolders: [], mode: 'work', allowedCommands: [], createdAt: Date.now() - 43_200_000 }
   ]
 }
-let fakeThreads: ThreadRow[] = mockThreads.map((t, i) => ({ id: t.id, title: t.title, workspace: fakeSettings.workspace, workspaceId: 'ws-personal', projectId: /refactor|fix|test/i.test(t.title) ? 'proj-demo' : i === 0 ? 'proj-notes' : null, model: fakeSettings.activeModel, mode: (/refactor|fix|test/i.test(t.title) ? 'code' : 'work') as ThreadMode, plan: false, permission: null, updatedAt: Date.now() - i * 3_600_000 }))
+let fakeThreads: ThreadRow[] = mockThreads.map((t, i) => ({ id: t.id, title: t.title, workspace: fakeSettings.workspace, workspaceId: 'ws-personal', projectId: /refactor|fix|test/i.test(t.title) ? 'proj-demo' : i === 0 ? 'proj-notes' : null, model: fakeSettings.activeModel, mode: (/refactor|fix|test/i.test(t.title) ? 'code' : 'work') as ThreadMode, plan: false, huddle: false, permission: null, updatedAt: Date.now() - i * 3_600_000 }))
 const fakeSideChats = new Map<string, SideChatInfo[]>()
 
 const FAKE_MODELS: Partial<Record<ProviderId, string[]>> = { anthropic: ['claude-opus-5-5', 'claude-sonnet-5-5'], 'opencode-go': ['glm-5.3', 'deepseek-v4-pro'], opencode: ['big-pickle'] }
@@ -346,7 +351,7 @@ export async function fake(ch: Channel, args: unknown[]): Promise<any> {
         return it && it.kind === 'user' ? [{ threadId: t.id, snippet: it.text.slice(0, 120) }] : []
       })
     }
-    case 'threads:create': { const pid = (args[1] as string | null | undefined) ?? null; const proj = fakeTree.projects.find((p) => p.id === pid); const t: ThreadRow = { id: crypto.randomUUID(), title: (args[0] as string) ?? 'New chat', workspace: proj?.folderPath ?? null, workspaceId: proj?.workspaceId ?? (args[2] as string | null) ?? null, projectId: pid, model: s.activeModel, mode: proj?.mode ?? (args[3] as ThreadMode | undefined) ?? 'work', plan: false, permission: (args[5] as PermissionMode | undefined) ?? s.permissionMode, updatedAt: Date.now() }; fakeThreads = [t, ...fakeThreads]; return t }
+    case 'threads:create': { const pid = (args[1] as string | null | undefined) ?? null; const proj = fakeTree.projects.find((p) => p.id === pid); const t: ThreadRow = { id: crypto.randomUUID(), title: (args[0] as string) ?? 'New chat', workspace: proj?.folderPath ?? null, workspaceId: proj?.workspaceId ?? (args[2] as string | null) ?? null, projectId: pid, model: s.activeModel, mode: proj?.mode ?? (args[3] as ThreadMode | undefined) ?? 'work', plan: false, huddle: false, permission: (args[5] as PermissionMode | undefined) ?? s.permissionMode, updatedAt: Date.now() }; fakeThreads = [t, ...fakeThreads]; return t }
     case 'threads:move': fakeThreads = fakeThreads.map((t) => (t.id === args[0] ? { ...t, projectId: (args[1] as string | null) ?? null, workspaceId: fakeTree.projects.find((p) => p.id === (args[1] as string | null))?.workspaceId ?? t.workspaceId } : t)); return
     case 'threads:moveWorkspace': fakeThreads = fakeThreads.map((t) => (t.id === args[0] ? { ...t, workspaceId: (args[1] as string | null) ?? null, projectId: null } : t)); return
     case 'workspaces:list': return { workspaces: [...fakeTree.workspaces], projects: [...fakeTree.projects] }
@@ -368,6 +373,7 @@ export async function fake(ch: Channel, args: unknown[]): Promise<any> {
     case 'projects:pickFolder': return '/Users/demo/new-project'
     case 'projects:activate': { const p = fakeTree.projects.find((x) => x.id === args[0]); s.workspace = p?.folderPath ?? null; return { ...s } }
     case 'threads:setPermission': fakeThreads = fakeThreads.map((t) => (t.id === args[0] ? { ...t, permission: args[1] as PermissionMode } : t)); return
+    case 'threads:setHuddleMode': fakeThreads = fakeThreads.map((t) => (t.id === args[0] ? { ...t, huddle: !!args[1] } : t)); return
     case 'threads:setPlan': fakeThreads = fakeThreads.map((t) => (t.id === args[0] ? { ...t, plan: !!args[1] } : t)); return
     case 'threads:rename': fakeThreads = fakeThreads.map((t) => (t.id === args[0] ? { ...t, title: args[1] as string } : t)); return
     case 'threads:delete': {
@@ -377,6 +383,8 @@ export async function fake(ch: Channel, args: unknown[]): Promise<any> {
     }
     case 'threads:load': return [...(fakeItems[args[0] as string] ?? [])]
     case 'threads:export': return null
+    case 'huddle:get': return null
+    case 'huddle:names': return { m1: 'Critic', m2: 'CFO' }
     case 'chat:attach': return []
     case 'chat:snapshot': return fakeSnapshot(args[0] as string)
     case 'threads:rewindPreview': return { recorded: true, files: [{ path: 'hello.txt', status: 'D' }, { path: 'research/notes.md', status: 'M' }] }

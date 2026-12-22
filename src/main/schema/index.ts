@@ -1,5 +1,5 @@
 import type { PermissionMode, ThreadMode } from '../../shared/events'
-import { index, integer, primaryKey, sqliteTable, text, blob, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core'
+import { index, integer, primaryKey, sqliteTable, text, blob, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core'
 
 /** The one description of the database. Change it here, run `npm run db:generate`, and commit the SQL it writes to `drizzle/`. */
 
@@ -38,6 +38,10 @@ export const threads = sqliteTable('threads', {
   mode: text().$type<ThreadMode>().notNull().default('work'),
   /** Plan mode: the agent may look but not change anything until the user approves its plan. */
   plan: integer({ mode: 'boolean' }).notNull().default(false),
+  /** Huddle mode: the agent starts a huddle for the user's request (the user still approves it). */
+  huddle: integer({ mode: 'boolean' }).notNull().default(false),
+  /** The expert the user is talking to: a message with no @ goes to it while no Huddle session runs. Null when none. */
+  focusHatId: text('focus_hat_id'),
   /** What the agent may do without asking, for this chat. Null (chats from before this existed) follows the default in settings. */
   permission: text().$type<PermissionMode>()
 })
@@ -84,6 +88,65 @@ export const workers = sqliteTable('workers', {
   createdAt: integer('created_at').notNull()
 })
 
+/** A huddle: a small team of hats working in one chat on its documents. One active huddle per chat. */
+export const huddles = sqliteTable('huddles', {
+  id: text().primaryKey(),
+  /** The parent chat the huddle works in. */
+  threadId: text('thread_id').notNull().references(() => threads.id, { onDelete: 'cascade' }),
+  /** running | paused | ending | ended */
+  status: text().$type<'running' | 'paused' | 'ending' | 'ended'>().notNull(),
+  goal: text().notNull().default(''),
+  budgetTokens: integer('budget_tokens').notNull(),
+  /** Tokens are counted from here, so a new huddle does not count the chat's earlier work. */
+  startedAt: integer('started_at').notNull(),
+  endedAt: integer('ended_at'),
+  summary: text().notNull().default('')
+})
+
+/** One member: a hat with its own chat, which is the member's agent thread. */
+export const huddleMembers = sqliteTable('huddle_members', {
+  threadId: text('thread_id').primaryKey().references(() => threads.id, { onDelete: 'cascade' }),
+  huddleId: text('huddle_id').notNull().references(() => huddles.id, { onDelete: 'cascade' }),
+  hatId: text('hat_id').notNull(),
+  name: text().notNull(),
+  /** idle | running | queued | done | blocked | removed */
+  status: text().$type<'idle' | 'running' | 'queued' | 'done' | 'blocked' | 'removed'>().notNull(),
+  note: text().notNull().default(''),
+  /** On call: no first take; it starts when someone calls it (a mention, a question, the facilitator). */
+  onCall: integer('on_call', { mode: 'boolean' }).notNull().default(false),
+  createdAt: integer('created_at').notNull()
+})
+
+/** Messages on the floor (to: null) and in member-to-member threads (rootId names the first message). */
+export const huddleMessages = sqliteTable('huddle_messages', {
+  id: integer().primaryKey({ autoIncrement: true }),
+  huddleId: text('huddle_id').notNull().references(() => huddles.id, { onDelete: 'cascade' }),
+  /** The sender, as an actor: 'persona', 'user' or 'member:<thread id>'. */
+  from: text().notNull(),
+  /** Null for the floor; else a member thread id or 'persona'. */
+  to: text(),
+  rootId: integer('root_id'),
+  artifactId: integer('artifact_id'),
+  /** The document comment this message belongs to, when it was asked about one. */
+  commentId: integer('comment_id'),
+  quote: text().notNull().default(''),
+  body: text().notNull(),
+  depth: integer().notNull().default(0),
+  createdAt: integer('created_at').notNull()
+})
+
+/** Messages waiting for a recipient: a member's thread, or the parent chat for the facilitator. */
+export const huddleInbox = sqliteTable(
+  'huddle_inbox',
+  {
+    id: integer().primaryKey({ autoIncrement: true }),
+    recipient: text().notNull(),
+    messageId: integer('message_id').notNull().references(() => huddleMessages.id, { onDelete: 'cascade' }),
+    delivered: integer({ mode: 'boolean' }).notNull().default(false)
+  },
+  (t) => [index('huddle_inbox_recipient').on(t.recipient, t.delivered)]
+)
+
 export const artifacts = sqliteTable(
   'artifacts',
   {
@@ -98,7 +161,9 @@ export const artifacts = sqliteTable(
     /** `office` artifacts only: the .docx/.xlsx/.pptx file itself. `markdown` then holds a text rendering of it, for search and for the agent. */
     bytes: blob({ mode: 'buffer' }),
     /** `office` artifacts only: `docx`, `xlsx` or `pptx`. */
-    format: text()
+    format: text(),
+    /** Who made the current text: 'user', 'persona' or 'member:<thread id>'. */
+    actor: text().notNull().default('persona')
   },
   (t) => [index('artifacts_thread').on(t.threadId, t.updatedAt)]
 )
@@ -112,7 +177,9 @@ export const artifactVersions = sqliteTable(
     title: text().notNull(),
     markdown: text().notNull(),
     bytes: blob({ mode: 'buffer' }),
-    at: integer().notNull()
+    at: integer().notNull(),
+    /** Who made the text this version holds. */
+    actor: text().notNull().default('persona')
   },
   (t) => [index('artifact_versions_doc').on(t.docId, t.id)]
 )
@@ -181,3 +248,58 @@ export const tokenUsage = sqliteTable(
   },
   (t) => [index('token_usage_at').on(t.at)]
 )
+
+/** A member's claim on part of an artifact: "I am working on this section". Advice only; it expires unless renewed. */
+export const artifactClaims = sqliteTable(
+  'artifact_claims',
+  {
+    id: integer().primaryKey({ autoIncrement: true }),
+    artifactId: integer('artifact_id').notNull().references(() => artifacts.id, { onDelete: 'cascade' }),
+    /** heading:<text>, slide:<n>, range:<Sheet>!<A1:C9>, node:<id>, or page. */
+    part: text().notNull(),
+    /** The member, as an actor ('member:<thread id>'). */
+    actor: text().notNull(),
+    expiresAt: integer('expires_at').notNull()
+  },
+  (t) => [uniqueIndex('artifact_claims_part').on(t.artifactId, t.part)]
+)
+
+/** A custom expert the user made. Presets live in code (shared/hats). `model` null means the chat's own model. */
+export const hats = sqliteTable('hats', {
+  id: text().primaryKey(),
+  name: text().notNull(),
+  initials: text().notNull(),
+  color: integer().notNull(),
+  short: text().notNull().default(''),
+  prompt: text().notNull(),
+  /** JSON: { headwear, outfit }, or null for initials. */
+  avatar: text(),
+  model: text(),
+  createdAt: integer('created_at').notNull()
+})
+
+/** An expert the facilitator hatched for one chat. It goes with the chat (cascade) unless the user makes it permanent. */
+export const chatHats = sqliteTable(
+  'chat_hats',
+  {
+    id: text().primaryKey(),
+    threadId: text('thread_id').notNull().references(() => threads.id, { onDelete: 'cascade' }),
+    name: text().notNull(),
+    initials: text().notNull(),
+    color: integer().notNull(),
+    short: text().notNull().default(''),
+    prompt: text().notNull(),
+    /** JSON: { headwear, outfit }, or null for initials. */
+    avatar: text(),
+    createdAt: integer('created_at').notNull()
+  },
+  (t) => [index('chat_hats_thread').on(t.threadId)]
+)
+
+/** A saved set of experts: one click in the huddle dialog or one @ in the composer starts it. `hatIds` is a JSON array. */
+export const huddleTeams = sqliteTable('huddle_teams', {
+  id: text().primaryKey(),
+  name: text().notNull(),
+  hatIds: text('hat_ids').notNull(),
+  createdAt: integer('created_at').notNull()
+})

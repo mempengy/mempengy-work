@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 import { migrateDatabase } from '../../src/main/migrations'
 import { ArtifactStore } from '../../src/main/artifacts'
+import { officeTools } from '../../src/main/agent/office-tools'
+import { blankOffice, textOf } from '../../src/main/agent/office'
 
 function setup() {
   const db = new DatabaseSync(':memory:')
@@ -136,4 +138,39 @@ test('a document save is merged with what the agent wrote meanwhile, and the age
   assert.equal(saved?.markdown, '# Doc\n\none typed\n\ntwo by agent\n')
   assert.equal(saved?.version, 2)
   assert.ok(store.versions('t1', a.id).some((v) => v.version === 2))
+})
+
+test('two Excel writes started together on one file both land', async () => {
+  const { store } = setup()
+  const tools = Object.fromEntries(officeTools(store).map((t) => [t.name, t]))
+  const write = (args: Record<string, unknown>) => (tools.xlsx_write as unknown as { invoke: (a: unknown, c: unknown) => Promise<unknown> }).invoke(args, { configurable: { thread_id: 't1', workspace: '' } })
+  const bytes = await blankOffice('xlsx')
+  const a = store.createOffice('t1', 'Budget', 'xlsx', bytes, await textOf(bytes, 'xlsx'))
+  await Promise.all([
+    write({ artifact_id: a.id, cells: [{ cell: 'A1', value: 'first' }] }),
+    write({ artifact_id: a.id, cells: [{ cell: 'B1', value: 'second' }] })
+  ])
+  const text = store.get('t1', a.id)!.markdown
+  assert.match(text, /first/)
+  assert.match(text, /second/)
+  assert.equal(store.get('t1', a.id)!.version, 3)
+})
+
+test('members write Office files as themselves: two members writing one file together both land, each version names its member', async () => {
+  const { store } = setup()
+  const actorOf = (id: string) => (id.startsWith('m') ? (`member:${id}` as const) : ('persona' as const))
+  const tools = Object.fromEntries(officeTools(store, (id) => (id.startsWith('m') ? 't1' : id), undefined, actorOf).map((t) => [t.name, t]))
+  const write = (thread: string, args: Record<string, unknown>) => (tools.xlsx_write as unknown as { invoke: (a: unknown, c: unknown) => Promise<unknown> }).invoke(args, { configurable: { thread_id: thread, workspace: '' } })
+  const bytes = await blankOffice('xlsx')
+  const a = store.createOffice('t1', 'Plan', 'xlsx', bytes, await textOf(bytes, 'xlsx'))
+  await Promise.all([
+    write('m1', { artifact_id: a.id, cells: [{ cell: 'A1', value: 'from critic' }] }),
+    write('m2', { artifact_id: a.id, cells: [{ cell: 'B1', value: 'from legal' }] })
+  ])
+  const text = store.get('t1', a.id)!.markdown
+  assert.match(text, /from critic/)
+  assert.match(text, /from legal/)
+  // Earlier versions are kept with their actor; the current one is the artifact's own.
+  const actors = [...store.versions('t1', a.id).map((v) => v.actor), store.get('t1', a.id)!.actor]
+  assert.ok(actors.includes('member:m1') && actors.includes('member:m2'), actors.join(','))
 })

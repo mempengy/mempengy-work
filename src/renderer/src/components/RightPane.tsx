@@ -4,20 +4,17 @@ import { activeId, notice } from '@/state'
 import { stateOf } from '@/agent'
 import { clamp, dragging, HEADER_RIGHT_CLEARANCE, PANE, paneMaxW, overlayMode, paneOpen, paneW, vw } from '@/layout'
 import { docList, useDocSync } from '@/docs'
-import { runningBackground } from '@/background'
 import { browserInfo, closeBrowserView } from '@/browser'
-import { activateTab, closeTab, keyOf, layoutOf, reopenTab, type Tab } from '@/tabs'
+import { activateTab, closeTab, keyOf, layoutOf, moveTab, reopenTab, type Tab } from '@/tabs'
 import { ResizeHandle } from './ui/resize'
 import { commentsOpen, openCount } from './Comments'
-import { findTask } from '../../../shared/transcript'
-import { downloadArtifact, historyOpen } from './ArtifactEditor'
-import { downloadFlow, flowHistoryOpen } from './FlowEditor'
+import { downloadArtifact, downloadFlow } from './downloads'
+import { flowHistoryOpen, historyOpen } from './editor-state'
 import { a2uiHistoryOpen, downloadA2UI } from './A2UIEditor'
 import { downloadHtml, htmlHistoryOpen } from './HtmlPreview'
 import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
-import { assertNever } from '../../../shared/assert-never'
-import { tabMeta, labelOf } from './rightpane/tab-labels'
+import { tabMeta, labelOf, tabBusy } from './rightpane/tab-labels'
 import { EmptyState } from './rightpane/EmptyState'
 import { OpenMenu } from './rightpane/OpenMenu'
 import { renameArtifact } from './rightpane/rename-artifact'
@@ -41,6 +38,9 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
   /** The tab whose title is being edited in place. Only artifacts can be renamed. */
   const [renaming, setRenaming] = useState<string | null>(null)
   const renamable = (t: Tab) => t.kind === 'doc' || t.kind === 'flow' || t.kind === 'a2ui' || t.kind === 'html' || t.kind === 'office'
+  /** The tab being dragged, and where it would land: before the tab `over` (null: at the end). */
+  const [drag, setDrag] = useState<{ key: string; over: string | null | undefined }>({ key: '', over: undefined })
+  const endDrag = () => setDrag({ key: '', over: undefined })
   const [ind, setInd] = useState({ x: 0, w: 0, ready: false })
   const titleOf = labelOf
   const tabLabels = lay.open.map(titleOf).join('\0')
@@ -48,36 +48,8 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
   const blocks = stateOf(id).blocks
   const runningTools = useMemo(() => blocks.filter((b) => b.kind === 'tool' && b.state === 'running') as { name: string }[], [blocks])
   const toolRunning = (prefix: string) => runningTools.some((x) => x.name.startsWith(prefix))
-  const busy = (t: Tab): boolean => {
-    switch (t.kind) {
-      case 'flow':
-        return toolRunning('flow_')
-      case 'a2ui':
-        return toolRunning('a2ui_')
-      case 'html':
-        return toolRunning('html_')
-      case 'office':
-        return toolRunning('office_')
-      case 'doc':
-        return toolRunning('artifact_') || (stateOf(id).status === 'running' && (docList.value.find((d) => d.id === t.id)?.pending ?? 0) > 0)
-      case 'browser':
-        return !!browserInfo.value[t.id]?.busy
-      case 'trace':
-        return findTask(stateOf(id), t.id)?.state === 'running'
-      case 'jobs':
-        return runningBackground(id) > 0
-      case 'files':
-      case 'changes':
-      case 'artifacts':
-      case 'file':
-      case 'diff':
-      case 'sideChats':
-      case 'sideChat':
-        return runningTools.some((x) => ['write_file', 'edit_file', 'read_file', 'delete'].includes(x.name))
-      default:
-        return assertNever(t)
-    }
-  }
+  const fileToolRunning = () => runningTools.some((x) => ['write_file', 'edit_file', 'read_file', 'delete'].includes(x.name))
+  const busy = (t: Tab) => tabBusy(t, { threadId: id, toolRunning, fileToolRunning })
 
   useLayoutEffect(() => {
     const el = strip.current?.querySelector<HTMLElement>(`[data-key="${lay.active}"]`)
@@ -85,7 +57,7 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
       setInd({ x: el.offsetLeft, w: el.offsetWidth, ready: true })
       el.scrollIntoView?.({ inline: 'nearest', block: 'nearest', behavior: 'smooth' })
     } else setInd((i) => ({ ...i, w: 0 }))
-  }, [lay.active, lay.open.length, tabLabels, docList.value, w])
+  }, [lay.active, lay.open.length, lay.open.map(keyOf).join('\0'), tabLabels, docList.value, w])
 
   // Shift+Cmd+T brings back the last closed tab, like a browser.
   useEffect(() => {
@@ -109,13 +81,15 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
       <div class="h-full overflow-clip">
         {/* The border takes 1px of the pane's width. */}
         <div class="flex h-full flex-col" style={{ width: w - 1 }}>
-          <div class={cn('flex h-12 shrink-0 items-center gap-1 border-b pl-3', open && 'drag')} style={{ paddingRight: HEADER_RIGHT_CLEARANCE }}>
-            <div ref={strip} role="tablist" class="no-drag no-scrollbar relative flex min-w-0 items-center gap-1 overflow-x-auto">
+          <div class="flex h-12 shrink-0 items-center gap-1 border-b">
+            {/* Drag only the empty bits. A no-drag scroll strip lets its scrolled-away tabs punch holes in the middle pane's header. */}
+            <div class={cn('h-full w-3 shrink-0', open && 'drag')} />
+            <div ref={strip} role="tablist" class="no-scrollbar relative flex min-w-0 items-center gap-1 overflow-x-auto">
               <div
                 class={cn('absolute left-0 top-0 h-8 rounded-md bg-accent', ind.ready ? 'transition-[transform,width] duration-300 ease-[var(--ease)]' : '')}
                 style={{ width: ind.w, transform: `translateX(${ind.x}px)` }}
               />
-              {lay.open.map((t) => {
+              {lay.open.map((t, i) => {
                 const k = keyOf(t)
                 const Icon = tabMeta(t).icon
                 const on = k === lay.active
@@ -126,8 +100,28 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
                     aria-selected={on}
                     data-key={k}
                     tabIndex={0}
+                    draggable={renaming !== k}
+                    onDragStart={(e) => {
+                      e.dataTransfer?.setData('text/plain', k)
+                      if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'
+                      setDrag({ key: k, over: undefined })
+                    }}
+                    onDragOver={(e) => {
+                      if (!drag.key) return
+                      e.preventDefault()
+                      const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
+                      const after = e.clientX > r.left + r.width / 2
+                      const next = after ? (lay.open[i + 1] ? keyOf(lay.open[i + 1]) : null) : k
+                      if (next !== drag.over) setDrag({ key: drag.key, over: next })
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault()
+                      if (id && drag.key && drag.over !== undefined) moveTab(id, drag.key, drag.over)
+                      endDrag()
+                    }}
+                    onDragEnd={endDrag}
                     title={titleOf(t)}
-                    class={cn('enter-soft group relative z-10 flex h-8 min-w-0 shrink-0 cursor-default items-center gap-1.5 rounded-md pl-2.5 pr-1 text-[13px] transition-colors', on ? 'text-foreground' : 'text-muted-foreground hover:text-foreground', t.kind !== 'files' && t.kind !== 'jobs' && 'max-w-[190px]')}
+                    class={cn('enter-soft group relative z-10 flex h-8 min-w-0 shrink-0 cursor-default items-center gap-1.5 rounded-md pl-2.5 pr-1 text-[13px] transition-colors', on ? 'text-foreground' : 'text-muted-foreground hover:text-foreground', t.kind !== 'files' && t.kind !== 'jobs' && 'max-w-[190px]', drag.key === k && 'opacity-50', drag.key && drag.key !== k && drag.over === k && 'before:absolute before:-left-0.5 before:inset-y-1 before:w-0.5 before:rounded-full before:bg-primary', drag.key && drag.key !== k && drag.over === null && i === lay.open.length - 1 && 'after:absolute after:-right-0.5 after:inset-y-1 after:w-0.5 after:rounded-full after:bg-primary')}
                     onClick={() => id && activateTab(id, k)}
                     onDblClick={() => renamable(t) && setRenaming(k)}
                     onAuxClick={(e) => e.button === 1 && id && (e.preventDefault(), close(t))}
@@ -173,6 +167,7 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
               })}
             </div>
             {id && <OpenMenu id={id} browserTabId={active?.kind === 'browser' ? active.id : undefined} />}
+            <div class={cn('h-full min-w-2 flex-1', open && 'drag')} />
             {active?.kind === 'office' && ['xlsx', 'pptx'].includes(docList.value.find((d) => d.id === active.id)?.format ?? '') && (
               <div class="no-drag ml-auto flex shrink-0 items-center gap-0.5">
                 <Button variant="ghost" size="icon" class="relative" title="Comments" aria-label="Comments" onClick={() => (commentsOpen.value = !commentsOpen.value)}>
@@ -225,6 +220,7 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
                 </Button>
               </div>
             )}
+            <div class={cn('h-full shrink-0', open && 'drag')} style={{ width: HEADER_RIGHT_CLEARANCE }} />
           </div>
           <div class="min-h-0 flex-1">
             {active && <TabBody tab={active} threadId={id} open={open} dark={dark} />}

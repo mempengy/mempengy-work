@@ -1,63 +1,59 @@
+import type { ComponentType } from 'preact'
+import { Suspense, lazy } from 'preact/compat'
 import type { Tab } from '@/tabs'
-import { FilePreview } from '../FilePreview'
-import { TraceView } from '../TraceView'
-import { ArtifactEditor } from '../ArtifactEditor'
-import { FlowEditor } from '../FlowEditor'
+import { keyOf } from '@/tabs'
 import { A2UIEditor } from '../A2UIEditor'
 import { HtmlPreview } from '../HtmlPreview'
 import { OfficeEditor } from '../OfficeEditor'
-import { assertNever } from '../../../../shared/assert-never'
 import { Browser } from './BrowserTab'
 import { ChangesTab } from './ChangesTab'
 import { FilesTab } from './FilesTab'
-import { TurnDiffTab } from './TurnDiffTab'
 import { JobsTab } from './JobsTab'
-import { SideChatsList } from './SideChatsList'
-import { SideChatPane } from './SideChatPane'
 import { ArtifactsTab } from './ArtifactsTab'
+import { huddleTabBodies } from '@/huddle/tab-bodies'
+import { sideChatTabBodies } from '@/side-chats/tab-bodies'
+import { subagentTabBodies } from '@/subagents/tab-bodies'
+import type { BodyProps, TabBodyDef, TabBodyMap, TabBodySlice } from './tab-def'
 
-/** What the pane shows for the active tab. */
-interface TabBodyProps {
-  tab: Tab
-  threadId: string | null
-  /** Whether the pane itself is open. */
-  open: boolean
-  dark: boolean
+// The heavy bodies (rich text, flow canvas, file and diff viewers) are fetched when a tab of that kind first opens, not at start-up.
+const lazyBody = <P extends object>(load: () => Promise<{ default: ComponentType<P> }>) => {
+  const Body = lazy(load)
+  return (p: P) => (
+    <Suspense fallback={<div class="h-full" />}>
+      <Body {...p} />
+    </Suspense>
+  )
+}
+const ArtifactEditor = lazyBody<{ dark: boolean; docId: number }>(() => import('../ArtifactEditor').then((m) => ({ default: m.ArtifactEditor })))
+const FlowEditor = lazyBody<{ dark: boolean; docId: number }>(() => import('../FlowEditor').then((m) => ({ default: m.FlowEditor })))
+const FilePreview = lazyBody<{ path: string }>(() => import('../FilePreview').then((m) => ({ default: m.FilePreview })))
+const TurnDiffTab = lazyBody<{ dark: boolean; threadId: string | null; start: string; end: string; path: string }>(() => import('./TurnDiffTab').then((m) => ({ default: m.TurnDiffTab })))
+
+type Core = 'doc' | 'flow' | 'a2ui' | 'html' | 'office' | 'browser' | 'artifacts' | 'files' | 'changes' | 'jobs' | 'file' | 'diff'
+
+/** The tabs the pane itself provides. */
+const coreTabBodies: TabBodySlice<Core> = {
+  doc: ({ tab, dark }) => <ArtifactEditor dark={dark} docId={tab.id} />,
+  flow: ({ tab, dark }) => <FlowEditor dark={dark} docId={tab.id} />,
+  a2ui: ({ tab }) => <A2UIEditor docId={tab.id} />,
+  html: ({ tab }) => <HtmlPreview docId={tab.id} />,
+  office: ({ tab, dark }) => <OfficeEditor dark={dark} docId={tab.id} />,
+  browser: ({ tab, open }) => <Browser tab={tab} live={open} />,
+  file: ({ tab }) => <FilePreview path={tab.id} />,
+  diff: ({ tab, threadId, dark }) => <TurnDiffTab threadId={threadId} start={tab.start} end={tab.end} path={tab.path} dark={dark} />,
+  files: () => <FilesTab />,
+  changes: ({ threadId }) => (threadId ? <ChangesTab threadId={threadId} /> : null),
+  artifacts: ({ threadId }) => (threadId ? <ArtifactsTab threadId={threadId} /> : null),
+  jobs: () => <JobsTab />
 }
 
-export function TabBody({ tab, threadId, open, dark }: TabBodyProps) {
-  switch (tab.kind) {
-    case 'doc':
-      return <ArtifactEditor key={tab.id} dark={dark} docId={tab.id} />
-    case 'flow':
-      return <FlowEditor key={tab.id} dark={dark} docId={tab.id} />
-    case 'a2ui':
-      return <A2UIEditor key={tab.id} docId={tab.id} />
-    case 'html':
-      return <HtmlPreview key={tab.id} docId={tab.id} />
-    case 'office':
-      return <OfficeEditor key={tab.id} dark={dark} docId={tab.id} />
-    case 'browser':
-      return <Browser key={tab.id} tab={tab} live={open} />
-    case 'trace':
-      return <TraceView key={tab.id} callId={tab.id} />
-    case 'sideChats':
-      return threadId ? <SideChatsList parentId={threadId} /> : null
-    case 'sideChat':
-      return threadId ? <SideChatPane key={tab.id} parentId={threadId} threadId={tab.id} /> : null
-    case 'file':
-      return <FilePreview key={tab.id} path={tab.id} />
-    case 'diff':
-      return <TurnDiffTab key={tab.id} threadId={threadId} start={tab.start} end={tab.end} path={tab.path} dark={dark} />
-    case 'files':
-      return <FilesTab />
-    case 'changes':
-      return threadId ? <ChangesTab threadId={threadId} /> : null
-    case 'artifacts':
-      return threadId ? <ArtifactsTab threadId={threadId} /> : null
-    case 'jobs':
-      return <JobsTab />
-    default:
-      return assertNever(tab)
-  }
+/** Every tab kind's body, put together from the pane's own and each feature's. A kind nobody defines is a compile error. */
+const bodies: TabBodyMap = { ...coreTabBodies, ...huddleTabBodies, ...sideChatTabBodies, ...subagentTabBodies }
+
+/** What the pane shows for the active tab. */
+export function TabBody(p: BodyProps<Tab>) {
+  // Correlated by kind, which a lookup by `p.tab.kind` loses: the one cast.
+  const Body = bodies[p.tab.kind] as unknown as TabBodyDef<Tab>
+  // Keyed by the tab, so switching between two tabs of one kind starts the new one fresh.
+  return <Body key={keyOf(p.tab)} {...p} />
 }

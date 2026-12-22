@@ -30,11 +30,21 @@ interface Options {
   onCompacted?: (summary?: string) => void
 }
 
-type PendingCall = { name: string; args: string; at: number }
+type PendingCall = { name: string; args: string; at: number; /** Characters of arguments written so far. */ chars: number; /** The first of them, enough to read an id from. */ head: string; sentAt: number }
 type VisualArgs = { title?: string; root?: string; components?: unknown[]; data?: Record<string, unknown> }
+
+/** The huddle tools that write a message, and which argument holds its words (and who it is for). */
+const HUDDLE_WORDS: Record<string, { key: string; to?: string }> = {
+  huddle_post: { key: 'text' },
+  huddle_ask: { key: 'question', to: 'member' },
+  huddle_reply: { key: 'text' }
+}
 
 /** How often a growing section is reported while its tool call is still being written. */
 const DRAFT_EVERY_MS = 120
+/** How often the size of any tool call being written is reported. */
+const TOOL_DRAFT_EVERY_MS = 500
+const HEAD_CHARS = 400
 
 /**
  * Turns LangGraph's streams (message chunks, state updates, task starts) into the AgentEvents the interface understands.
@@ -93,9 +103,21 @@ export class StreamNormalizer {
   /** A piece of a tool call the model is writing. Only the main agent's section drafts are followed. */
   private onCallChunk(c: { name?: string; args?: string; index?: number }) {
     const k = c.index ?? 0
-    if (c.name) this.pending.set(k, { name: c.name, args: '', at: 0 })
+    if (c.name) {
+      this.pending.set(k, { name: c.name, args: '', at: 0, chars: 0, head: '', sentAt: 0 })
+      // A huddle member starts a message: the floor can show it is typing before the first word.
+      if (HUDDLE_WORDS[c.name]) this.o.emit({ type: 'huddle_draft', text: '' })
+      else this.draftTool(this.pending.get(k)!, true)
+    }
     const cur = this.pending.get(k)
-    if (!cur || cur.name !== 'artifact_section') return
+    if (!cur) return
+    const piece = c.args ?? ''
+    cur.chars += piece.length
+    if (cur.head.length < HEAD_CHARS) cur.head = (cur.head + piece).slice(0, HEAD_CHARS)
+    if (!HUDDLE_WORDS[cur.name]) this.draftTool(cur)
+    const words = HUDDLE_WORDS[cur.name]
+    if (words) return this.onHuddleChunk(cur, words, c.args ?? '')
+    if (cur.name !== 'artifact_section') return
     cur.args += c.args ?? ''
     const now = Date.now()
     if (now - cur.at < DRAFT_EVERY_MS) return
@@ -106,6 +128,27 @@ export class StreamNormalizer {
       cur.at = now
       this.o.emit({ type: 'artifact_draft', artifactId: idm ? Number(idm[1]) : undefined, heading: heading.value, markdown: body.value })
     }
+  }
+
+  /** A tool call is being written, which can take minutes for a long document: say which one and how far it has got. */
+  private draftTool(cur: PendingCall, first = false) {
+    const now = Date.now()
+    if (!first && now - cur.sentAt < TOOL_DRAFT_EVERY_MS) return
+    cur.sentAt = now
+    const id = /"artifact_id"\s*:\s*(\d+)/.exec(cur.head)
+    this.o.emit({ type: 'tool_draft', name: cur.name, chars: cur.chars, ...(id ? { artifactId: Number(id[1]) } : {}) })
+  }
+
+  /** The words of a huddle message grow as the model writes them; report them as they come, a little at a time. */
+  private onHuddleChunk(cur: PendingCall, words: { key: string; to?: string }, piece: string) {
+    cur.args += piece
+    const now = Date.now()
+    if (now - cur.at < DRAFT_EVERY_MS) return
+    const text = partialString(cur.args, words.key)
+    if (!text?.value) return
+    cur.at = now
+    const to = words.to ? partialString(cur.args, words.to)?.value : undefined
+    this.o.emit({ type: 'huddle_draft', text: text.value, ...(to ? { to } : {}) })
   }
 
   // ---- "updates": what changed in the agent's state ----

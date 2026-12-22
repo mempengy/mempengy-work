@@ -1,0 +1,64 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { ThreadStore } from '../../../src/main/db'
+import { HuddleStore } from '../../../src/main/huddle/store'
+import { HuddleService } from '../../../src/main/huddle/service'
+import { huddleTools } from '../../../src/main/huddle/tools'
+import { MEMBER_TOOLS } from '../../../src/shared/huddle/hats'
+import { TOOLS, decide, type Context } from '../../../src/shared/policy'
+
+const base: Context = { mode: 'ask', planning: false, sandboxOn: true, network: false, unsandboxed: false, sensitivePath: false, readOnly: false, allowlisted: false, destructive: false, appGranted: false }
+
+function setup() {
+  const threads = new ThreadStore(':memory:')
+  const parent = threads.create(null, 'm', 'Chat')
+  const started: string[] = []
+  const service = new HuddleService({
+    huddles: new HuddleStore(threads.db),
+    threads,
+    artifacts: { list: () => [] },
+    comments: { add: () => ({ id: 1 }) as never, reply: () => ({}) as never, resolve: () => undefined, list: () => [] },
+    runs: { start: (t) => void started.push(t), stop: () => undefined, isBusy: () => false },
+    usage: () => 0,
+    personaName: () => 'Pengy'
+  })
+  const tools = Object.fromEntries(huddleTools(service).map((t) => [t.name, t]))
+  const call = async (name: string, args: Record<string, unknown>, thread: string) =>
+    String(await (tools[name] as unknown as { invoke: (a: unknown, c: unknown) => Promise<unknown> }).invoke(args, { configurable: { thread_id: thread } }))
+  return { parent, call, started, service }
+}
+
+test('every tool a member may use is in the policy table', () => {
+  for (const name of MEMBER_TOOLS) assert.ok(TOOLS[name], `${name} has no policy entry`)
+})
+
+test('starting or adding an expert costs money: it asks in every mode, and plan mode refuses it', () => {
+  assert.equal(TOOLS.huddle_start.effect, 'spend')
+  assert.equal(TOOLS.huddle_add.effect, 'spend')
+  for (const mode of ['ask', 'edits', 'auto'] as const) assert.equal(decide('huddle_start', 'work', { ...base, mode }), 'ask')
+  assert.equal(decide('huddle_start', 'work', { ...base, mode: 'auto', planning: true }), 'deny')
+})
+
+test('the facilitator starts a huddle, and a tool call names what happened in plain words', async () => {
+  const { parent, call, started } = setup()
+  const out = await call('huddle_start', { goal: 'Check the price', hats: ['critic', 'finance'], first_take: ['critic', 'finance'] }, parent.id)
+  assert.match(out, /Huddle started: Check the price/)
+  assert.equal(started.length, 2, 'each member was started with its brief')
+  assert.match(await call('huddle_start', { goal: 'again', hats: ['legal', 'critic'], first_take: ['legal'] }, parent.id), /already has a Huddle session/)
+  assert.match(await call('huddle_add', { hat: 'nobody' }, parent.id), /There is no expert "nobody"/)
+})
+
+test('a Huddle session with one expert is refused: that is a question to the expert, not a Huddle session', async () => {
+  const { parent, call, started } = setup()
+  assert.match(await call('huddle_start', { goal: 'Is this in Indonesia?', hats: ['legal'], first_take: ['legal'] }, parent.id), /One expert alone is not a Huddle session/)
+  assert.match(await call('huddle_start', { goal: 'g', hats: ['legal', 'legal'], first_take: ['legal'] }, parent.id), /One expert alone/)
+  assert.equal(started.length, 0)
+})
+
+test('a member posts to the floor, and a chat outside a huddle is told so', async () => {
+  const { parent, call, started } = setup()
+  assert.match(await call('huddle_post', { text: 'hello' }, parent.id), /Only a member of Huddle/)
+  await call('huddle_start', { goal: 'g', hats: ['critic', 'legal'], first_take: ['critic'] }, parent.id)
+  const member = started[0]
+  assert.match(await call('huddle_post', { text: 'My first take.' }, member), /^Posted to the floor \(message \d+\)\.$/)
+})

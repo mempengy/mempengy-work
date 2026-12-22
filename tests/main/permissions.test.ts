@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { interruptFor, shellNeedsApproval } from '../../src/main/agent/permissions'
-import { allowChatNetwork } from '../../src/main/agent/chat-network'
+import { allowChatNetwork } from '../../src/main/agent/shell-network-approval'
 
 const on = { enabled: true, network: false }
 

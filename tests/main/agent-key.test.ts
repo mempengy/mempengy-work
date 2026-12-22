@@ -43,3 +43,8 @@ test('changing any input builds a new agent', () => {
 test('values that join into the same text do not collide', () => {
   assert.notEqual(agentKey({ ...base, externalTools: ['a,b'] }), agentKey({ ...base, externalTools: ['a', 'b'] }))
 })
+
+test('two inputs that differ only in the huddle hat give different agents', () => {
+  assert.notEqual(agentKey({ ...base, hat: 'critic:You are the Critic.' }), agentKey(base))
+  assert.notEqual(agentKey({ ...base, hat: 'critic:You are the Critic.' }), agentKey({ ...base, hat: 'cfo:You are the CFO.' }))
+})

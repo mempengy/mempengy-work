@@ -1,0 +1,50 @@
+import { BrowserWindow, screen, shell } from 'electron'
+import { join } from 'node:path'
+import * as dev from './dev'
+import { BrowserManager } from './browser/manager'
+import { isOverlay } from './computer/overlay'
+
+let browser: BrowserManager | undefined
+
+/** The window's browser tabs, once a window exists. */
+export const getBrowser = () => browser
+
+/** The app's window. The computer overlay's windows are not it. */
+export const mainWindow = () => BrowserWindow.getAllWindows().find((w) => !isOverlay(w))
+
+export function createWindow(): void {
+  const { x, y, width, height } = screen.getPrimaryDisplay().workArea
+  const win = new BrowserWindow({
+    x,
+    y,
+    width,
+    height,
+    minWidth: 420,
+    minHeight: 600,
+    show: false,
+    title: 'Mempengy Work',
+    titleBarStyle: 'hiddenInset',
+    trafficLightPosition: { x: 16, y: 16 },
+    vibrancy: 'sidebar',
+    visualEffectState: 'followWindow',
+    backgroundColor: '#00000000',
+    webPreferences: {
+      preload: join(import.meta.dirname, '../preload/index.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true
+    }
+  })
+
+  browser?.destroy()
+  browser = new BrowserManager(win, (e) => !win.webContents.isDestroyed() && win.webContents.send('browser:event', e))
+  dev.attachToWindow(win)
+  win.on('ready-to-show', () => win.show())
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    shell.openExternal(url)
+    return { action: 'deny' }
+  })
+
+  if (process.env['ELECTRON_RENDERER_URL']) win.loadURL(process.env['ELECTRON_RENDERER_URL'])
+  else win.loadFile(join(import.meta.dirname, '../renderer/index.html'))
+}

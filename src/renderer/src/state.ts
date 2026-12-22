@@ -2,6 +2,9 @@ import { signal } from '@preact/signals'
 import type { PermissionMode, ThreadMode } from '../../shared/events'
 import type { Channel, IpcInvoke, ModelEntry, ProjectInfo, ProjectPatch, ProviderAuthState, ProviderId, ProviderUsage, PublicSettings, SideChatInfo, SideChatSource, ThreadRow, WorkspaceTree } from '../../shared/ipc'
 import { DEFAULT_PERSONA } from '../../shared/ipc'
+import { memberIdOf, type Actor } from '../../shared/actor'
+import { huddle, memberNames } from './huddle/state'
+import { colorOf } from './huddle/hat-colors'
 import { api } from './api'
 import { store } from '@/lib/store'
 import { ipcErrorMessage } from '@/lib/errors'
@@ -10,6 +13,15 @@ import { pruneNavThread, recordNav, replaceNav, resetNav, stepNav, type NavEntry
 export const settings = signal<PublicSettings | null>(null)
 /** What the assistant is called: the persona name from Settings. Use it wherever the UI speaks of the agent; "Mempengy" is the app. */
 export const personaName = () => settings.value?.profile.personaName || DEFAULT_PERSONA
+/** Who a change is by, as the window names it. A member's name comes with the huddle work (T1.12); until then it says Member. */
+export const actorName = (a: Actor) => (a === 'user' ? 'You' : a === 'persona' ? personaName() : memberNames.value[memberIdOf(a) ?? ''] ?? 'Member')
+/** The colour an actor's messages wear: the persona's, a member's own hat colour, or the text colour for the user. */
+export const actorColor = (a: Actor): string => {
+  if (a === 'user') return 'var(--foreground)'
+  if (a === 'persona') return '#7c3aed'
+  const m = huddle.value?.members.find((x) => x.threadId === memberIdOf(a))
+  return m ? colorOf(m.color) : colorOf(2)
+}
 export const providerUsage = signal<Record<string, ProviderUsage>>({})
 export const usageLoading = signal<Record<string, boolean>>({})
 export const providerAuthStates = signal<Record<string, ProviderAuthState>>({})
@@ -27,11 +39,13 @@ let rawTree: WorkspaceTree = { workspaces: [], projects: [] }
 export const draftProjectId = signal<string | null>(store.get('pengy.draftProjectId'))
 /** Plan mode chosen on the new-chat page, before the chat exists; it is applied when the chat is created. */
 export const draftPlan = signal(false)
+/** Huddle mode chosen on the new-chat page, applied when the first message creates the chat. */
+export const draftHuddle = signal(false)
 /** A folder chosen for a code chat that does not have a project yet. */
 export const draftFolderPath = signal<string | null>(store.get('pengy.draftFolderPath'))
 export const collapsedProjects = signal<Record<string, boolean>>(store.json('pengy.collapsedProjects', {}))
 export const settingsOpen = signal(false)
-export const settingsTab = signal<'providers' | 'models' | 'usage' | 'plugins' | 'connectors' | 'skills' | 'memory' | 'profile' | 'instructions' | 'computer' | 'advanced'>('providers')
+export const settingsTab = signal<'providers' | 'models' | 'usage' | 'plugins' | 'connectors' | 'skills' | 'memory' | 'profile' | 'instructions' | 'features' | 'huddle' | 'computer' | 'advanced'>('providers')
 export const appPage = signal<'chat' | 'plugins'>('chat')
 export const pluginSection = signal<'discover' | 'installed' | 'connectors' | 'skills'>('discover')
 
@@ -71,6 +85,11 @@ export const activeThread = () => threads.value.find((t) => t.id === activeId.va
 /** Turns plan mode on or off for a chat. The list refreshes so the toggle shows it. */
 export async function setPlanMode(id: string, on: boolean) {
   await guarded(api.threads.setPlan(id, on))
+  await refreshThreads()
+}
+/** Turns huddle mode on or off for a chat: the agent starts a huddle for the request. */
+export async function setHuddleMode(id: string, on: boolean) {
+  await guarded(api.threads.setHuddleMode(id, on))
   await refreshThreads()
 }
 /** Sets what the agent may do without asking in one chat. Applies from the next message. */
@@ -272,6 +291,10 @@ export async function materializeDraftThread(): Promise<ThreadRow | null> {
   if (draftPlan.value) {
     draftPlan.value = false
     await guarded(api.threads.setPlan(t.id, true))
+  }
+  if (draftHuddle.value) {
+    draftHuddle.value = false
+    await guarded(api.threads.setHuddleMode(t.id, true))
   }
   await refreshThreads()
   setActiveThread(t.id)

@@ -1,4 +1,6 @@
 import type { Shown } from './shown'
+import type { Actor } from './actor'
+import type { HuddleEvent } from './huddle/events'
 // One event union shared by main and renderer. The UI only ever sees these.
 export type ToolCall = { id: string; name: string; args: Record<string, unknown> }
 
@@ -10,10 +12,14 @@ export type AgentEvent =
   | { type: 'tool_start'; ns: string[]; task?: string; call: ToolCall }
   | { type: 'tool_end'; ns: string[]; task?: string; id: string; name: string; output: string; error?: boolean; image?: string }
   | { type: 'artifact_draft'; artifactId?: number; heading: string; markdown: string } // a section being written, before the tool call completes; not persisted
+  | { type: 'tool_draft'; name: string; chars: number; artifactId?: number } // a tool call the model is still writing: its name and how much of it so far (not persisted)
+  | { type: 'artifact_changed'; artifactId: number; version: number; actor: Actor } // a document or file changed; the window refreshes (not persisted)
+  | HuddleEvent
   | { type: 'usage'; input: number; limit: number } // tokens sent on the latest model call, and the model's window
   | { type: 'title'; title: string } // the thread got a written title (not saved)
   | { type: 'thought'; ns: string[]; task?: string; text: string } // the model's reasoning, as it streams
   | { type: 'summary_token'; text: string } // the summary of older messages, as it is written (not saved)
+  | { type: 'model_status'; phase: 'sent' | 'streaming' | 'retry' | 'failed' | 'done'; detail?: string; at: number } // where the current model call is (not saved)
   | { type: 'compacting' } // a summary is being written (not saved)
   | { type: 'compacted'; summary?: string; checkpointId?: string | null } // older messages were summarized to make room (manual compacts record the pre-compaction checkpoint)
   | { type: 'todos'; ns?: string[]; task?: string; todos: { content: string; status: 'pending' | 'in_progress' | 'completed' }[] }
@@ -103,6 +109,12 @@ export interface RunOptions {
   permission?: PermissionMode // defaults to ask
   mode?: ThreadMode // defaults to work
   sandbox?: SandboxConfig
+  /** A huddle member's hat: its expertise and rules are added to the prompt, and only the member tools are offered. */
+  hat?: { id: string; name: string; prompt: string }
+  /** A member without the blind round: it reads the others' posts before its first take (the eval's blindRound: false). */
+  openRules?: boolean
+  /** A member answering a follow-up after its Huddle session closed: it may read and answer, not change anything. */
+  readOnly?: boolean
   /** Messages the user sent since the run began, asked for after each round of tool calls. */
   steer?: () => Promise<Steer[]>
 }
