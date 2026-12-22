@@ -130,7 +130,7 @@ export class Settings extends ProviderSettings {
     this.stored.sandbox = {
       enabled: flag(sandbox.enabled, this.stored.sandbox.enabled),
       network: flag(sandbox.network, this.stored.sandbox.network),
-      registries: flag(sandbox.registries, this.stored.sandbox.registries)
+      registries: flag(sandbox.registries, this.stored.sandbox.registries ?? true)
     };
   }
 

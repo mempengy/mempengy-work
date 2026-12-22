@@ -1,6 +1,6 @@
 import type { Attachment } from '../shared/attachments';
-import type { AgentEvent, AskAnswer, Decision, RunOptions, Steer } from '../shared/events';
-import { capped } from './run-hooks';
+import type { AgentEvent, AskAnswer, Decision, PermissionMode, RunOptions, Steer } from '../shared/events';
+import { type RunOverrides, capped } from './run-hooks';
 import { splitQuotes } from '../shared/quotes';
 import { pendingApproval, pendingAsk } from '../shared/transcript';
 import { allowChatNetwork } from './agent/shell-network-approval';

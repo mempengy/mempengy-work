@@ -8,7 +8,7 @@ import type { ThreadStore } from './db';
 import type { ChangeTracker } from './change-tracker';
 import type { JobManager } from './jobs';
 import type { ProjectStore } from './projects';
-import type { SnapshotStore, TurnTrees } from './snapshots';
+import type { SnapshotStore, TurnRecord, TurnTrees } from './snapshots';
 import type { WorkerStore } from './workers/store';
 import type { SessionStore } from './sessions';
 import type { Settings } from './settings';

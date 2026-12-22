@@ -24,6 +24,54 @@ export interface NewMessage {
   commentId?: number | null;
 }
 
+type HuddleTx = Parameters<Parameters<ReturnType<typeof orm>['transaction']>[0]>[0];
+type CopyMaps = { memberMap: Map<string, string>; hatMap: Map<string, string>; docMap: Map<number, number>; commentMap: Map<number, number> };
+
+function copyMessages(tx: HuddleTx, huddleId: string, newHuddleId: string, maps: CopyMaps): Map<number, number> {
+  const actor = (value: string | null) => {
+    if (value === null) {
+      return null;
+    }
+
+    if (value.startsWith('member:')) {
+      return `member:${maps.memberMap.get(value.slice(7)) ?? value.slice(7)}`;
+    }
+
+    return maps.memberMap.get(value) ?? value;
+  };
+
+  const msgs = tx.select().from(huddleMessages).where(eq(huddleMessages.huddleId, huddleId)).orderBy(asc(huddleMessages.id)).all();
+  const msgMap = new Map<number, number>();
+  for (const { id: oldId, ...msg } of msgs) {
+    const copy = tx
+      .insert(huddleMessages)
+      .values({
+        ...msg,
+        huddleId: newHuddleId,
+        from: actor(msg.from)!,
+        to: actor(msg.to),
+        rootId: msg.rootId === null ? null : (msgMap.get(msg.rootId) ?? null),
+        artifactId: msg.artifactId === null ? null : (maps.docMap.get(msg.artifactId) ?? msg.artifactId),
+        commentId: msg.commentId === null ? null : (maps.commentMap.get(msg.commentId) ?? null)
+      })
+      .returning({ id: huddleMessages.id })
+      .get();
+    msgMap.set(oldId, copy.id);
+  }
+
+  return msgMap;
+}
+
+function copyInboxes(tx: HuddleTx, msgMap: Map<number, number>, memberMap: Map<string, string>) {
+  for (const [oldId, newId] of msgMap) {
+    for (const entry of tx.select().from(huddleInbox).where(eq(huddleInbox.messageId, oldId)).all()) {
+      tx.insert(huddleInbox)
+        .values({ recipient: memberMap.get(entry.recipient) ?? entry.recipient, messageId: newId, delivered: entry.delivered })
+        .run();
+    }
+  }
+}
+
 /**
  * The database side of a huddle: its rows and nothing else. No runs are started here; the service decides what happens and
  * calls these to record it.
@@ -32,6 +80,25 @@ export class HuddleStore {
   private orm;
   constructor(db: DatabaseSync) {
     this.orm = orm(db);
+  }
+
+  private copyMembers(tx: HuddleTx, huddleId: string, newHuddleId: string, maps: CopyMaps) {
+    for (const member of this.everyMember(huddleId)) {
+      const threadId = maps.memberMap.get(member.threadId);
+      if (!threadId) {
+        continue;
+      }
+
+      tx.insert(huddleMembers)
+        .values({
+          ...member,
+          threadId,
+          huddleId: newHuddleId,
+          hatId: maps.hatMap.get(member.hatId) ?? member.hatId,
+          status: member.status === 'running' || member.status === 'queued' ? 'idle' : member.status
+        })
+        .run();
+    }
   }
 
   /** A new huddle in a chat, running, with the given budget (the default if none). The chat must already exist. */
@@ -90,17 +157,6 @@ export class HuddleStore {
   ): HuddleRow {
     const src = this.get(huddleId)!;
     const id = randomUUID();
-    const actor = (value: string | null) => {
-      if (value === null) {
-        return null;
-      }
-
-      if (value.startsWith('member:')) {
-        return `member:${maps.memberMap.get(value.slice(7)) ?? value.slice(7)}`;
-      }
-
-      return maps.memberMap.get(value) ?? value;
-    };
 
     return this.orm.transaction((tx) => {
       const { threadId: _t, id: _i, ...rest } = src;
@@ -110,7 +166,7 @@ export class HuddleStore {
         .returning()
         .get();
       this.copyMembers(tx, huddleId, id, maps);
-      const msgMap = copyMessages(tx, huddleId, id, actor, maps);
+      const msgMap = copyMessages(tx, huddleId, id, maps);
       copyInboxes(tx, msgMap, maps.memberMap);
 
       return row;
