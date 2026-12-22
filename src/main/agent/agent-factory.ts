@@ -6,7 +6,7 @@ import type { BaseCheckpointSaver } from '@langchain/langgraph'
 import { todoListMiddleware } from 'langchain'
 import { mkdirSync } from 'node:fs'
 import type { PermissionMode, RunOptions, SandboxConfig, ThreadMode } from '../../shared/events'
-import { MEMBER_RULES, MEMBER_RULES_OPEN, MEMBER_TOOLS } from '../../shared/huddle/hats'
+import { CONSULT_TOOLS, MEMBER_RULES, MEMBER_RULES_OPEN, MEMBER_TOOLS } from '../../shared/huddle/hats'
 import { DEFAULT_PERSONA } from '../../shared/ipc'
 import { PLUGIN_SKILLS_ROUTE } from '../plugins'
 import { USER_SKILLS_ROUTE } from '../skills'
@@ -42,6 +42,8 @@ export interface AgentBlueprint {
   /** A huddle member: its hat's rules and prompt, the member tools only, and no sub-agents. */
   hat?: RunOptions['hat']
   openRules?: boolean
+  /** A member answering a follow-up after its Huddle session closed: only the tools that read. */
+  readOnly?: boolean
   /** The project's added folders, reached by their absolute paths. */
   folders?: string[]
   readOnlyFolders?: boolean
@@ -171,7 +173,7 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
     checkpointer: b.checkpointer,
     middleware: [
       // A member sees only the tools its role needs; the rest are hidden and refused.
-      ...(b.hat ? [onlyTools(MEMBER_TOOLS)] : []),
+      ...(b.hat ? [onlyTools(b.readOnly ? CONSULT_TOOLS : MEMBER_TOOLS)] : []),
       // Says which arguments a tool dropped because it does not declare them.
       ignoredArguments(),
       // Code chats find things with search and find_files; the framework's grep (plain text only) and glob (no ignore rules) mislead.

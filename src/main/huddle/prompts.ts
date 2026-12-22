@@ -7,6 +7,14 @@ export const MODERATOR_HINT = '[Huddle] You moderate: reply only if you add valu
 /** What the Huddle session says to a member or the facilitator in its own voice. */
 export const WRAP_UP = '[Huddle] Wrapping up. Finish the edit you are making, then call huddle_done with a one-line note. Start nothing new.'
 /**
+ * The user's follow-up to an expert after its Huddle session closed. It is a question, not a task: one short answer, and the documents
+ * stay as they are unless the user asks for a change.
+ */
+export function consultRequest(userName: string, body: string): string {
+  return `[Huddle] The Huddle session is over and you are answering a follow-up on your own. ${userName} says to you:\n${body}\nAnswer with one short huddle_post. This is a question, not a task: read the documents if you need to, but do not edit them, add comments or call huddle_done. If your answer shows a document should change, name the changes in a line or two and say they can ask you to apply them, or to bring the other experts in for a new Huddle session.`
+}
+
+/**
  * What the main chat is told once the Huddle session is closed: what each expert reported, and anything it had not yet read from the floor.
  * Its answer is an ordinary reply in the chat, outside the Huddle session.
  */

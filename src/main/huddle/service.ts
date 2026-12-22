@@ -9,7 +9,7 @@ import type { ClaimStore } from '../claims'
 import { MemberActivity } from './activity'
 import type { ChatHatStore } from './hat-store'
 import { huddleInfo } from './info'
-import { formatMessage, MODERATOR_HINT, summaryRequest, WRAP_UP } from './prompts'
+import { consultRequest, formatMessage, MODERATOR_HINT, summaryRequest, WRAP_UP } from './prompts'
 import type { HuddleRow, HuddleStore, MemberRow, MessageRow, NewMessage } from './store'
 
 /** The part of the run coordinator a huddle uses: starting a member or the facilitator, and asking whether one is busy. */
@@ -206,6 +206,41 @@ export class HuddleService {
     if (!body || !members.length) return
     this.d.recordUser?.(threadId, body)
     for (const m of members) this.send(huddle.id, { from: 'user', to: m.threadId, rootId: null, artifactId: null, quote: '', body, depth: 0 }, [m.threadId])
+  }
+
+  /**
+   * A question to one expert while no Huddle session runs. The expert answers in its own thread, in the chat, and nothing else starts: a
+   * question to one expert is not a reason for a Huddle session. The facilitator is not woken. An expert this chat never had gets a thread
+   * kept in a closed huddle that shows nothing, so it is the same expert at the next question. False when there is no such expert.
+   */
+  consult(threadId: string, hatId: string, text: string): boolean {
+    if (this.d.huddles.active(threadId)) return false
+    const m = this.d.huddles.pastMember(threadId, hatId) ?? this.seat(threadId, hatId)
+    if (!m || m.status === 'removed') return false
+    const body = text.trim()
+    if (!body) return true
+    if (this.d.runs.isBusy(m.threadId)) throw new Error(`${m.name} is still answering. Wait for the answer, then ask again.`)
+    this.d.recordUser?.(threadId, body)
+    this.answeringUser.add(m.threadId)
+    this.depthOf.set(m.threadId, 0)
+    this.d.runs.start(m.threadId, consultRequest(this.nameOf('user') === 'You' ? 'The user' : this.nameOf('user'), body))
+    return true
+  }
+
+  /** A thread for an expert the chat never had, kept in a huddle that is closed from the start: no marker, no roster, no brief. */
+  private seat(threadId: string, hatId: string): MemberRow | undefined {
+    let hat: Hat
+    try {
+      hat = this.hatById(hatId, threadId)
+    } catch {
+      return undefined
+    }
+    const parent = this.d.threads.get(threadId)
+    if (!parent) return undefined
+    const closed = this.d.huddles.create(threadId, 'Questions to an expert')
+    this.d.huddles.end(closed.id, '')
+    const thread = this.d.threads.create(parent.workspace, parent.model, hat.name, parent.projectId, threadId, parent.workspaceId, 'work', parent.permission)
+    return this.d.huddles.addMember(closed.id, thread.id, hat)
   }
 
   private infoOf(huddleId: string): HuddleInfo | null {

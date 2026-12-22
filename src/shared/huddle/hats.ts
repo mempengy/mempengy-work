@@ -52,6 +52,9 @@ export const MEMBER_TOOLS = [
   'huddle_done'
 ] as const
 
+/** What a member may use when it only answers a follow-up after its Huddle session closed: it reads and answers, and changes nothing. */
+export const CONSULT_TOOLS = MEMBER_TOOLS.filter((t) => !/^(artifact_(edit|section|create|comment_add|comment_reply|comment_resolve|claim|release)|flow_|html_update|office_replace|pptx_|xlsx_write|huddle_(ask|reply|done))/.test(t))
+
 export const PRESET_HATS: Hat[] = [
   {
     id: 'critic',

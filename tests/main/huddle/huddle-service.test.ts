@@ -491,3 +491,53 @@ test('a huddle with an unlimited budget (0) never pauses for tokens', () => {
   assert.equal(service.overBudget(memberOf('Critic')), false)
   assert.equal(huddles.get(h.id)!.status, 'running')
 })
+
+test('a follow-up to an expert of a closed huddle is answered by that expert alone, with no new huddle', () => {
+  const { parent, runs, service, hat, memberOf, huddles, events } = setup()
+  service.start(parent.id, 'Review', [hat('critic'), hat('legal')])
+  const legal = memberOf('Legal')
+  const huddle = huddles.active(parent.id)!
+  service.end(huddle.id, 'user')
+  for (const m of huddles.members(huddle.id)) service.onTurnEnd(m.threadId)
+  assert.equal(huddles.active(parent.id), undefined, 'the huddle is over')
+  runs.starts = []
+  const recorded: string[] = []
+  ;(service as unknown as { d: { recordUser?: (t: string, x: string) => void } }).d.recordUser = (_t, x) => recorded.push(x)
+  assert.equal(service.consult(parent.id, hat('legal'), 'Is this in Indonesia?'), true)
+  assert.equal(runs.starts.length, 1, 'only the expert runs: the facilitator is not woken')
+  assert.equal(runs.starts[0][0], legal)
+  assert.match(runs.starts[0][1], /answering a follow-up on your own/)
+  assert.match(runs.starts[0][1], /Is this in Indonesia\?/)
+  assert.match(runs.starts[0][1], /do not edit them/)
+  assert.deepEqual(recorded, ['Is this in Indonesia?'])
+  assert.equal(huddles.active(parent.id), undefined, 'no new huddle started')
+  assert.equal(events.filter((e) => e.ev.type === 'huddle_marker' && (e.ev as { at?: string }).at === 'start').length, 1, 'no second start marker')
+})
+
+test('a question is not a consult when there is no such expert, or a huddle is running', () => {
+  const { parent, runs, service, hat } = setup()
+  assert.equal(service.consult(parent.id, 'nobody', 'hello?'), false, 'no such expert')
+  service.start(parent.id, 'Review', [hat('critic'), hat('legal')])
+  runs.starts = []
+  assert.equal(service.consult(parent.id, hat('legal'), 'hello?'), false, 'a running huddle takes it the usual way')
+  assert.equal(runs.starts.length, 0)
+})
+
+test('an expert answering a follow-up after its huddle closed can read and answer, and has no tool that changes a document', async () => {
+  const { CONSULT_TOOLS } = await import('../../../src/shared/huddle/hats')
+  for (const t of ['artifact_read', 'artifact_comments', 'huddle_post', 'web_search']) assert.ok((CONSULT_TOOLS as readonly string[]).includes(t), t)
+  for (const t of ['artifact_edit', 'artifact_create', 'artifact_comment_add', 'artifact_comment_reply', 'artifact_section', 'flow_patch', 'office_replace', 'xlsx_write', 'huddle_done']) assert.ok(!(CONSULT_TOOLS as readonly string[]).includes(t), t)
+})
+
+test('a question to an expert the chat never had seats it quietly: no huddle, no marker, and it is the same expert next time', () => {
+  const { parent, runs, service, hat, huddles, events } = setup()
+  assert.equal(service.consult(parent.id, hat('legal'), 'Is this in Indonesia?'), true)
+  assert.equal(runs.starts.length, 1)
+  const first = runs.starts[0][0]
+  assert.match(runs.starts[0][1], /answering a follow-up on your own/)
+  assert.equal(huddles.active(parent.id), undefined)
+  assert.equal(events.filter((e) => e.ev.type === 'huddle_marker').length, 0, 'nothing shows in the chat')
+  service.onTurnEnd(first)
+  assert.equal(service.consult(parent.id, hat('legal'), 'And Malaysia?'), true)
+  assert.equal(runs.starts[1][0], first, 'the same thread answers again')
+})

@@ -113,6 +113,8 @@ export interface RunOptions {
   hat?: { id: string; name: string; prompt: string }
   /** A member without the blind round: it reads the others' posts before its first take (the eval's blindRound: false). */
   openRules?: boolean
+  /** A member answering a follow-up after its Huddle session closed: it may read and answer, not change anything. */
+  readOnly?: boolean
   /** Messages the user sent since the run began, asked for after each round of tool calls. */
   steer?: () => Promise<Steer[]>
 }

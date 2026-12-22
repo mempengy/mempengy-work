@@ -319,6 +319,11 @@ export interface IpcInvoke {
   'huddle:tell': (threadId: string, name: string, text: string) => void
   /** The user's message to experts by name: shown in the chat and delivered to them alone, not to the facilitator. */
   'huddle:say': (threadId: string, names: string[], text: string) => void
+  /**
+   * The user asks one expert a question, with no Huddle session running: the expert answers on its own and no Huddle session starts,
+   * also for an expert this chat never had. False when there is no such expert, or a Huddle session is running (the caller goes the usual way).
+   */
+  'huddle:consult': (threadId: string, hatId: string, text: string) => boolean
   'huddle:end': (threadId: string) => void
   /** The user mentioned a member in a document comment. */
   'huddle:mentionInComment': (threadId: string, name: string, commentId: number) => void

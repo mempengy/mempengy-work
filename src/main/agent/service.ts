@@ -251,7 +251,7 @@ export class AgentService {
       }
     }
     const helperIds = (['explore', 'research', 'quick'] as const).map((r) => (helpers[r] ? (chosen[r] ?? '') : ''))
-    const key = agentKey({ workspace: o.workspace, folders: o.folders, readOnlyFolders: o.readOnlyFolders, model: o.model, helpers: helperIds, variant: this.d.variantOf(o.model), vision: this.d.seesImages(o.model), contextLimit: limit, permission, mode, sandbox, externalTools: externalTools.map((t) => t.name as string), instructions, skillSources, hat: o.hat ? `${o.hat.id}:${o.hat.prompt}${o.openRules ? ':open' : ''}` : '' })
+    const key = agentKey({ workspace: o.workspace, folders: o.folders, readOnlyFolders: o.readOnlyFolders, model: o.model, helpers: helperIds, variant: this.d.variantOf(o.model), vision: this.d.seesImages(o.model), contextLimit: limit, permission, mode, sandbox, externalTools: externalTools.map((t) => t.name as string), instructions, skillSources, hat: o.hat ? `${o.hat.id}:${o.hat.prompt}${o.openRules ? ':open' : ''}${o.readOnly ? ':ro' : ''}` : '' })
     let built = this.agents.get(key)
     if (!built) {
       built = buildAgent({
@@ -260,6 +260,7 @@ export class AgentService {
         readOnlyFolders: o.readOnlyFolders,
         hat: o.hat,
         openRules: o.openRules,
+        readOnly: o.readOnly,
         personaName: this.d.personal?.profile?.().personaName,
         model: await this.d.resolveModel(o.model),
         helpers,

@@ -31,7 +31,9 @@ export function huddleRunHooks(d: HuddleRunHooksDeps): RunHooks {
         // Under the permission of the chat the huddle works in.
         permission: d.threads.get(huddle.threadId)?.permission ?? d.defaultPermission(),
         // Only the blind round changes a member's run: without it the member may read the floor as it is.
-        openRules: d.service()?.blindRound() === false
+        openRules: d.service()?.blindRound() === false,
+        // A member of a closed huddle only answers a follow-up: it reads, and changes nothing.
+        readOnly: huddle.status === 'ended'
       }
     },
     inbox: (threadId) => d.service()?.inboxFor(threadId) ?? [],

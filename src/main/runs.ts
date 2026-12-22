@@ -27,7 +27,7 @@ import { worthShowing } from './turn-changes'
  */
 export interface RunHooks {
   /** What this chat's run changes: a huddle member runs with its expert's hat, model and rules, under its huddle chat's permission. Undefined for an ordinary chat. */
-  options?: (threadId: string) => { hat: { id: string; name: string; prompt: string }; model?: string; permission: PermissionMode; openRules: boolean } | undefined
+  options?: (threadId: string) => { hat: { id: string; name: string; prompt: string }; model?: string; permission: PermissionMode; openRules: boolean; readOnly?: boolean } | undefined
   /** Messages waiting for this chat; they are taken when its run next looks at its queue, and join the run as the user's queued messages do. */
   inbox?: (threadId: string) => string[]
   /** Every event of a chat's run, as it happens. */
@@ -241,7 +241,7 @@ export class RunCoordinator {
       const model = hooked?.model || settings.activeModel
       const permission = hooked?.permission ?? row?.permission ?? settings.permissionMode
       const openRules = !!hooked?.openRules
-      return { threadId, openRules, workspace: projects.rootOf(threadId), folders: added.folders, readOnlyFolders: added.readOnly, missingFolders: added.missing, instructions: projects.instructionsOf(threadId), model, permission, sandbox: settings.sandbox, mode, hat, steer: () => this.steer(threadId, folders) }
+      return { threadId, openRules, readOnly: !!hooked?.readOnly, workspace: projects.rootOf(threadId), folders: added.folders, readOnlyFolders: added.readOnly, missingFolders: added.missing, instructions: projects.instructionsOf(threadId), model, permission, sandbox: settings.sandbox, mode, hat, steer: () => this.steer(threadId, folders) }
     } catch (err) {
       this.fail(threadId, errorMessage(err))
       return null

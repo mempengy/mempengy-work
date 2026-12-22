@@ -14,6 +14,33 @@ export function directMembers(text: string, hasAttachments: boolean): string[] {
   return mentionedMembers(text, h.members.filter((m) => m.status !== 'removed')).map((m) => m.name)
 }
 
+/**
+ * Whether a message may be a question to one expert: no Huddle session is running and there are no attachments. The expert named is
+ * looked up when it is sent; one expert is answered alone, whether or not it was in this chat before.
+ */
+export function mayBeSolo(text: string, hasAttachments: boolean): boolean {
+  const h = huddle.value
+  return !(h && h.status !== 'ended') && !hasAttachments && text.includes('@')
+}
+
+/** Asks the main process which experts of this chat the text names, fresh: an expert hatched after the chat opened is not in the cached list. */
+async function namedHatIds(threadId: string, text: string): Promise<string[]> {
+  const hats = await api.hats.list(threadId)
+  return mentionedHats(text, hats).map((h) => h.id)
+}
+
+/** Asks one expert a question with no Huddle session. `usual` runs when the message names none or several experts, so it goes the usual way. */
+export async function consultExpert(threadId: string, text: string, usual: () => void) {
+  try {
+    const ids = await namedHatIds(threadId, text)
+    if (ids.length === 1 && (await api.huddle.consult(threadId, ids[0], text))) return
+  } catch (e) {
+    notice.value = ipcErrorMessage(e)
+    return
+  }
+  usual()
+}
+
 /** The user's message to experts by name: shown in the chat and delivered to them alone. */
 export function sayToMembers(threadId: string, names: string[], text: string) {
   api.huddle.say(threadId, names, text).catch((e) => (notice.value = ipcErrorMessage(e)))

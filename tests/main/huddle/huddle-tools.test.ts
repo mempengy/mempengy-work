@@ -44,14 +44,21 @@ test('the facilitator starts a huddle, and a tool call names what happened in pl
   const out = await call('huddle_start', { goal: 'Check the price', hats: ['critic', 'finance'], first_take: ['critic', 'finance'] }, parent.id)
   assert.match(out, /Huddle started: Check the price/)
   assert.equal(started.length, 2, 'each member was started with its brief')
-  assert.match(await call('huddle_start', { goal: 'again', hats: ['legal'], first_take: ['legal'] }, parent.id), /already has a Huddle session/)
+  assert.match(await call('huddle_start', { goal: 'again', hats: ['legal', 'critic'], first_take: ['legal'] }, parent.id), /already has a Huddle session/)
   assert.match(await call('huddle_add', { hat: 'nobody' }, parent.id), /There is no expert "nobody"/)
+})
+
+test('a Huddle session with one expert is refused: that is a question to the expert, not a Huddle session', async () => {
+  const { parent, call, started } = setup()
+  assert.match(await call('huddle_start', { goal: 'Is this in Indonesia?', hats: ['legal'], first_take: ['legal'] }, parent.id), /One expert alone is not a Huddle session/)
+  assert.match(await call('huddle_start', { goal: 'g', hats: ['legal', 'legal'], first_take: ['legal'] }, parent.id), /One expert alone/)
+  assert.equal(started.length, 0)
 })
 
 test('a member posts to the floor, and a chat outside a huddle is told so', async () => {
   const { parent, call, started } = setup()
   assert.match(await call('huddle_post', { text: 'hello' }, parent.id), /Only a member of Huddle/)
-  await call('huddle_start', { goal: 'g', hats: ['critic'], first_take: ['critic'] }, parent.id)
+  await call('huddle_start', { goal: 'g', hats: ['critic', 'legal'], first_take: ['critic'] }, parent.id)
   const member = started[0]
   assert.match(await call('huddle_post', { text: 'My first take.' }, member), /^Posted to the floor \(message \d+\)\.$/)
 })

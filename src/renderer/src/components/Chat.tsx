@@ -32,7 +32,7 @@ import { HuddleRoster } from '../huddle/components/HuddleRoster'
 import { openTrace } from '../huddle/components/HuddleMessages'
 import { huddle, huddleDialog } from '../huddle/state'
 import { openTab } from '@/tabs'
-import { actOnMentions, directMembers, sayToMembers } from '../huddle/mention'
+import { actOnMentions, consultExpert, directMembers, mayBeSolo, sayToMembers } from '../huddle/mention'
 import { HuddleDialog } from '../huddle/components/HuddleDialog'
 import { applyItem } from '../../../shared/huddle/mentions'
 import { MentionMenu, useMentionList } from '../huddle/components/MentionMenu'
@@ -224,14 +224,18 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
     const atts = pending.value.map((p) => p.att)
     // A message that names experts of a running huddle goes to them alone: they answer the user themselves, not through the facilitator.
     const direct = id ? directMembers(text, atts.length > 0) : []
-    if (id && direct.length) sayToMembers(id, direct, text)
-    else {
+    // With no huddle running, a message that names one expert of an earlier huddle is a follow-up to it alone: no new huddle, no facilitator.
+    const solo = !!id && !direct.length && mayBeSolo(text, atts.length > 0)
+    const deliver = () => {
       if (id) void actOnMentions(id, text)
       // While the agent works, or waits on the user, the message joins the queue: the run picks it up after its next step.
       if (running || blocked) {
         if (!queueMessage(text, atts)) return void (notice.value = 'The queue is full (10 messages).')
       } else void sendMessage(text, atts)
     }
+    if (id && direct.length) sayToMembers(id, direct, text)
+    else if (id && solo) void consultExpert(id, text, deliver)
+    else deliver()
     releasePending()
     clearQuotes()
     setDraft('')
