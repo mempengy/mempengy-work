@@ -63,21 +63,23 @@ const makeBar = (apply: (rgb: string | null) => void, comment: PaneProps['commen
   </Floating>
 );
 
-/** PowerPoint. The slide itself stays white, like a slide on a desk; the panels around it follow the app's light or dark theme. */
-export default function PptxPane({ file, place, onSave, onState, onUserEdit, onReady, onLive, onEmpty, comment, artifactId }: PaneProps) {
-  // The agent's edits arrive as another collaborator's updates. The editor turns its own autosave off then, so saving is done here.
+type PptxEditorHandle = Parameters<NonNullable<React.ComponentProps<typeof PptxEditor>['onReady']>>[0];
+
+/** The agent's edits arrive as another collaborator's updates. The editor turns its own autosave off then, so saving is done here. */
+function useAgentCollaboration(editorNow: () => PptxEditorHandle | null, onState: PaneProps['onState'], onUserEdit: PaneProps['onUserEdit']) {
   const replica = useRef<Replica | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const off = useRef<(() => void) | undefined>(undefined);
   const save = async () => {
     clearTimeout(timer.current);
-    if (!editor.current) {
+    const editor = editorNow();
+    if (!editor) {
       return;
     }
 
     onState('saving');
     try {
-      await editor.current.save();
+      await editor.save();
       onState('saved');
     } catch (e) {
       onState('error', e as Error);
@@ -108,6 +110,23 @@ export default function PptxPane({ file, place, onSave, onState, onUserEdit, onR
     []
   );
   useEffect(() => () => clearTimeout(timer.current), []);
+
+  return { replica, presence, collaboration, save };
+}
+
+/**
+ * The editor has no switch for its speaker-notes box, which is the only <label> directly under its root; a light editor does without.
+ * Its slate-blue panels become a darker shade of the app's warm gray (same hue, so the slide still stands out; the editor is light-only,
+ * so it is fixed, not themed). Adding and deleting slides live in the toolbar, so the editor's own buttons under the list are hidden.
+ */
+const EDITOR_CSS = `[data-testid='pptx-worker-editor'] > label { display: none !important; }
+[data-testid='pptx-worker-editor'] div[style*='rgb(226, 232, 240)'] { background: var(--slide-canvas) !important; }
+[data-testid='pptx-worker-editor'] div[style*='rgb(238, 241, 245)'] { background: var(--slide-list) !important; border-right-color: var(--border) !important; }
+[data-testid='pptx-worker-editor'] div[style*='flex-wrap: wrap'][style*='padding-top: 8px'] { display: none !important; }`;
+
+/** PowerPoint. The slide itself stays white, like a slide on a desk; the panels around it follow the app's light or dark theme. */
+export default function PptxPane({ file, place, onSave, onState, onUserEdit, onReady, onLive, onEmpty, comment, artifactId }: PaneProps) {
+  const { replica, presence, collaboration, save } = useAgentCollaboration(() => editor.current, onState, onUserEdit);
   /** Deleting the last slide removes the slide list too, with its Add button, so the user cannot get another slide. Tell the shell. */
   const check = async (api: { readContent: () => Promise<{ ok: boolean; slides?: unknown[] }> }) => {
     const replica = await api.readContent().catch(() => null);
@@ -116,17 +135,12 @@ export default function PptxPane({ file, place, onSave, onState, onUserEdit, onR
     }
   };
 
-  const editor = useRef<Parameters<NonNullable<React.ComponentProps<typeof PptxEditor>['onReady']>>[0] | null>(null);
+  const editor = useRef<PptxEditorHandle | null>(null);
   const bar = makeBar((rgb) => void runCommand(setBackground(editor.current, rgb)), comment, artifactId);
 
   return (
     <>
-      {/* The editor has no switch for its speaker-notes box, which is the only <label> directly under its root; a light editor does without. Its slate-blue panels become a darker shade of the app's warm gray (same hue, so the slide still stands out; the editor is light-only, so it is fixed, not themed). */}
-      <style>{`[data-testid='pptx-worker-editor'] > label { display: none !important; }
-      [data-testid='pptx-worker-editor'] div[style*='rgb(226, 232, 240)'] { background: var(--slide-canvas) !important; }
-      [data-testid='pptx-worker-editor'] div[style*='rgb(238, 241, 245)'] { background: var(--slide-list) !important; border-right-color: var(--border) !important; }
-      /* Adding and deleting slides live in the toolbar; hide the editor's own buttons under the list. */
-      [data-testid='pptx-worker-editor'] div[style*='flex-wrap: wrap'][style*='padding-top: 8px'] { display: none !important; }`}</style>
+      <style>{EDITOR_CSS}</style>
       <PptxEditor
         file={file}
         initialSlide={place?.number}

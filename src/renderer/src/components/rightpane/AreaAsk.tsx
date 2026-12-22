@@ -1,4 +1,5 @@
 import { ArrowUp } from 'lucide-preact';
+import type { RefObject } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { DEFAULT_PERSONA } from '../../../../shared/ipc';
 import { queueMessageTo, sendThreadMessage, stateOf } from '@/agent';
@@ -53,57 +54,61 @@ async function ask(threadId: string, bytes: Uint8Array, text: string) {
   }
 }
 
-/**
- * Lies over the browser slot while the user picks an area. The native page view paints above HTML, so it is hidden meanwhile
- * and this draws on a picture of the page. Nothing is added to the page itself, so the site cannot read or fake the prompt.
- */
-export function AreaAsk({
-  shot,
-  threadId,
-  tabId,
-  presence,
-  onClose
-}: {
-  shot: Shot;
-  threadId: string;
-  tabId: string;
-  presence: ReturnType<typeof useAnimatedPresence>;
-  onClose: () => void;
-}) {
-  const open = presence.state === 'open';
-  const ref = useRef<HTMLDivElement>(null);
+type Presence = ReturnType<typeof useAnimatedPresence>;
+
+/** Drawing a box over the picture with the pointer. */
+function useAreaBox(slotElement: RefObject<HTMLDivElement | null>, isSending: boolean) {
   const start = useRef<Point | null>(null);
   const [box, setBox] = useState<Box | null>(null);
-  const [drawing, setDrawing] = useState(false);
+  const [isDrawing, setIsDrawing] = useState(false);
   const hadBox = useRef(false);
   if (box) {
     hadBox.current = true;
   }
 
-  const [question, setQuestion] = useState('');
-  const [sending, setSending] = useState(false);
-  const input = useRef<HTMLTextAreaElement>(null);
-  // The textbox takes the keys as soon as the popup appears.
-  useEffect(() => {
-    if (box && !drawing) {
-      input.current?.focus();
-    }
-  }, [box, drawing]);
-  const persona = settings.value?.profile.personaName ?? DEFAULT_PERSONA;
-  const slot = () => ({ width: ref.current!.clientWidth, height: ref.current!.clientHeight });
+  const slot = () => ({ width: slotElement.current!.clientWidth, height: slotElement.current!.clientHeight });
   const at = (e: PointerEvent) => {
-    const rect = ref.current!.getBoundingClientRect();
+    const rect = slotElement.current!.getBoundingClientRect();
 
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
   };
 
+  const handlers = {
+    onPointerDown: (e: PointerEvent) => {
+      if (e.button !== 0 || isSending) {
+        return;
+      }
+
+      e.preventDefault();
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      start.current = at(e);
+      setIsDrawing(true);
+    },
+    onPointerMove: (e: PointerEvent) => start.current && setBox(boxBetween(start.current, at(e), slot())),
+    onPointerUp: (e: PointerEvent) => {
+      if (!start.current) {
+        return;
+      }
+
+      const next = boxBetween(start.current, at(e), slot());
+      start.current = null;
+      setIsDrawing(false);
+      setBox(isSelection(next) ? next : null);
+    }
+  };
+
+  return { box, isDrawing, hadBox: hadBox.current, slot, handlers };
+}
+
+/** Ends the selection on Escape, and when the slot changes size. */
+function useLeaveArea(slotElement: RefObject<HTMLDivElement | null>, isOpen: boolean, onClose: () => void) {
   // Escape leaves the mode. Caught first, so it does not also stop the agent's run.
   useEffect(() => {
-    if (!open) {
+    if (!isOpen) {
       return;
     }
 
-    const key = (e: KeyboardEvent) => {
+    const handleKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') {
         return;
       }
@@ -113,20 +118,127 @@ export function AreaAsk({
       onClose();
     };
 
-    addEventListener('keydown', key, true);
+    addEventListener('keydown', handleKey, true);
 
-    return () => removeEventListener('keydown', key, true);
-  }, [open, onClose]);
+    return () => removeEventListener('keydown', handleKey, true);
+  }, [isOpen, onClose]);
 
   // The picture and the box no longer line up once the slot changes size.
   useEffect(() => {
-    const el = ref.current!;
+    const el = slotElement.current!;
     const first = { width: el.clientWidth, height: el.clientHeight };
     const watch = new ResizeObserver(() => (el.clientWidth !== first.width || el.clientHeight !== first.height) && onClose());
     watch.observe(el);
 
     return () => watch.disconnect();
-  }, [onClose]);
+  }, [slotElement, onClose]);
+}
+
+/** The dimming, the box and the hint. */
+function Shade({ box, hadBox, presence }: { box: Box | null; hadBox: boolean; presence: Presence }) {
+  const isOpen = presence.state === 'open';
+
+  return (
+    <div
+      class={cn('pointer-events-none absolute inset-0', isOpen ? 'animate-[fade-in_0.24s_ease-out_0.06s_both]' : 'animate-[fade-out_0.18s_ease-in_both]')}
+      onAnimationEnd={presence.onAnimationEnd}
+    >
+      {/* The dim goes from 20% to 40% and back. Each layer starts at the other's level, so there is no jump or flash. */}
+      {!box && <div class={cn('absolute inset-0 bg-scrim/20', hadBox && 'animate-[dim-back_0.35s_ease-out_both]')} />}
+      {/* The huge shadow dims everything around the box. */}
+      {box && (
+        <div
+          class="absolute animate-[dim-box_0.35s_ease-out_both] border-2 border-primary shadow-[0_0_0_9999px_color-mix(in_srgb,var(--scrim)_40%,transparent)]"
+          style={{ left: box.x, top: box.y, width: box.width, height: box.height }}
+        />
+      )}
+      <div
+        class={cn(
+          'relative mx-auto mt-3 w-fit rounded-full bg-foreground px-3 py-1 text-xs text-background shadow-md',
+          isOpen && !box ? 'animate-[hint-in_0.28s_var(--ease)_0.1s_both]' : 'animate-[hint-out_0.15s_ease-in_both]'
+        )}
+      >
+        {copy.pane.area.hint}
+      </div>
+    </div>
+  );
+}
+
+interface QuestionCardProps {
+  card: Presence;
+  position: { x: number; y: number; side: string };
+  input: RefObject<HTMLTextAreaElement | null>;
+  question: string;
+  onQuestion: (question: string) => void;
+  isSending: boolean;
+  onSubmit: () => void;
+}
+
+function QuestionCard({ card, position, input, question, onQuestion, isSending, onSubmit }: QuestionCardProps) {
+  const persona = settings.value?.profile.personaName ?? DEFAULT_PERSONA;
+
+  return (
+    <div
+      class="popover-motion absolute flex cursor-auto flex-col gap-1.5 rounded-lg border bg-card p-2 shadow-lg"
+      data-state={card.state}
+      data-side={position.side}
+      onAnimationEnd={card.onAnimationEnd}
+      style={{ left: position.x, top: position.y, width: POPUP.width }}
+      onPointerDown={(e) => e.stopPropagation()}
+    >
+      <div class="px-1 text-[13px] font-semibold">{copy.pane.area.ask(persona)}</div>
+      <textarea
+        ref={input}
+        rows={3}
+        value={question}
+        placeholder={copy.pane.area.example}
+        aria-label={copy.pane.area.ask(persona)}
+        class="w-full resize-none bg-transparent px-1 text-[13px] outline-none"
+        onInput={(e) => onQuestion((e.target as HTMLTextAreaElement).value)}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter' || e.shiftKey || e.isComposing) {
+            return;
+          }
+
+          e.preventDefault();
+          onSubmit();
+        }}
+      />
+      <div class="flex justify-end">
+        <Button size="icon" aria-label={copy.common.send} title={copy.common.send} disabled={!question.trim() || isSending} onClick={onSubmit}>
+          <ArrowUp size={14} />
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+interface AreaAskProps {
+  shot: Shot;
+  threadId: string;
+  tabId: string;
+  presence: Presence;
+  onClose: () => void;
+}
+
+/**
+ * Lies over the browser slot while the user picks an area. The native page view paints above HTML, so it is hidden meanwhile
+ * and this draws on a picture of the page. Nothing is added to the page itself, so the site cannot read or fake the prompt.
+ */
+export function AreaAsk({ shot, threadId, tabId, presence, onClose }: AreaAskProps) {
+  const open = presence.state === 'open';
+  const ref = useRef<HTMLDivElement>(null);
+  const [question, setQuestion] = useState('');
+  const [sending, setSending] = useState(false);
+  const { box, isDrawing, hadBox, slot, handlers } = useAreaBox(ref, sending);
+  const input = useRef<HTMLTextAreaElement>(null);
+  // The textbox takes the keys as soon as the popup appears.
+  useEffect(() => {
+    if (box && !isDrawing) {
+      input.current?.focus();
+    }
+  }, [box, isDrawing]);
+  useLeaveArea(ref, open, onClose);
 
   const submit = async () => {
     if (!box || !question.trim() || sending) {
@@ -144,7 +256,7 @@ export function AreaAsk({
     }
   };
 
-  const popup = box && !drawing && ref.current ? popupAt(box, POPUP, slot()) : null;
+  const popup = box && !isDrawing && ref.current ? popupAt(box, POPUP, slot()) : null;
   const card = useAnimatedPresence(open && !!popup);
   // Where the popup last was, so it can animate out from there.
   const last = useRef({ x: 0, y: 0, side: 'bottom' });
@@ -153,89 +265,21 @@ export function AreaAsk({
   }
 
   return (
-    <div
-      ref={ref}
-      class={cn('absolute inset-0 z-20 cursor-crosshair touch-none select-none overflow-hidden', !open && 'pointer-events-none')}
-      onPointerDown={(e) => {
-        if (e.button !== 0 || sending) {
-          return;
-        }
-
-        e.preventDefault();
-        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-        start.current = at(e);
-        setDrawing(true);
-      }}
-      onPointerMove={(e) => start.current && setBox(boxBetween(start.current, at(e), slot()))}
-      onPointerUp={(e) => {
-        if (!start.current) {
-          return;
-        }
-
-        const next = boxBetween(start.current, at(e), slot());
-        start.current = null;
-        setDrawing(false);
-        setBox(isSelection(next) ? next : null);
-      }}
-    >
+    <div ref={ref} class={cn('absolute inset-0 z-20 cursor-crosshair touch-none select-none overflow-hidden', !open && 'pointer-events-none')} {...handlers}>
       <img src={shot.image.src} alt="" draggable={false} class="pointer-events-none absolute inset-0 size-full" />
       {/* Only the shading, hint and popup move. The picture stays solid until the live page, which it matches, is back over it. */}
       {/* The fades start a moment late: the native view is only hidden a frame or two after this mounts, and would cover them. */}
-      <div
-        class={cn('pointer-events-none absolute inset-0', open ? 'animate-[fade-in_0.24s_ease-out_0.06s_both]' : 'animate-[fade-out_0.18s_ease-in_both]')}
-        onAnimationEnd={presence.onAnimationEnd}
-      >
-        {/* The dim goes from 20% to 40% and back. Each layer starts at the other's level, so there is no jump or flash. */}
-        {!box && <div class={cn('absolute inset-0 bg-scrim/20', hadBox.current && 'animate-[dim-back_0.35s_ease-out_both]')} />}
-        {/* The huge shadow dims everything around the box. */}
-        {box && (
-          <div
-            class="absolute animate-[dim-box_0.35s_ease-out_both] border-2 border-primary shadow-[0_0_0_9999px_color-mix(in_srgb,var(--scrim)_40%,transparent)]"
-            style={{ left: box.x, top: box.y, width: box.width, height: box.height }}
-          />
-        )}
-        <div
-          class={cn(
-            'relative mx-auto mt-3 w-fit rounded-full bg-foreground px-3 py-1 text-xs text-background shadow-md',
-            open && !box ? 'animate-[hint-in_0.28s_var(--ease)_0.1s_both]' : 'animate-[hint-out_0.15s_ease-in_both]'
-          )}
-        >
-          {copy.pane.area.hint}
-        </div>
-      </div>
+      <Shade box={box} hadBox={hadBox} presence={presence} />
       {card.mounted && (
-        <div
-          class="popover-motion absolute flex cursor-auto flex-col gap-1.5 rounded-lg border bg-card p-2 shadow-lg"
-          data-state={card.state}
-          data-side={last.current.side}
-          onAnimationEnd={card.onAnimationEnd}
-          style={{ left: last.current.x, top: last.current.y, width: POPUP.width }}
-          onPointerDown={(e) => e.stopPropagation()}
-        >
-          <div class="px-1 text-[13px] font-semibold">{copy.pane.area.ask(persona)}</div>
-          <textarea
-            ref={input}
-            rows={3}
-            value={question}
-            placeholder={copy.pane.area.example}
-            aria-label={copy.pane.area.ask(persona)}
-            class="w-full resize-none bg-transparent px-1 text-[13px] outline-none"
-            onInput={(e) => setQuestion((e.target as HTMLTextAreaElement).value)}
-            onKeyDown={(e) => {
-              if (e.key !== 'Enter' || e.shiftKey || e.isComposing) {
-                return;
-              }
-
-              e.preventDefault();
-              void submit();
-            }}
-          />
-          <div class="flex justify-end">
-            <Button size="icon" aria-label={copy.common.send} title={copy.common.send} disabled={!question.trim() || sending} onClick={() => void submit()}>
-              <ArrowUp size={14} />
-            </Button>
-          </div>
-        </div>
+        <QuestionCard
+          card={card}
+          position={last.current}
+          input={input}
+          question={question}
+          onQuestion={setQuestion}
+          isSending={sending}
+          onSubmit={() => void submit()}
+        />
       )}
     </div>
   );

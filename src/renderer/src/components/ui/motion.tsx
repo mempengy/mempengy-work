@@ -118,6 +118,108 @@ export function Typewriter({ text, cps = 140 }: { text: string; cps?: number }) 
   );
 }
 
+/** Moves a scroller towards its bottom, and keeps track of whether the reader is still there. */
+function createFollower(el: HTMLElement, ready: boolean, setAtBottom: (atBottom: boolean) => void) {
+  const isReduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let isPinned = true;
+  let isNear = true;
+  let frame = 0;
+  // Late layout (highlighting, images) still counts as part of opening.
+  const settledAt = ready ? performance.now() + 500 : Infinity;
+  const isOpening = () => performance.now() < settledAt;
+  setAtBottom(true);
+  const syncNear = () => {
+    const next = el.scrollHeight - el.scrollTop - el.clientHeight < 72;
+    if (next !== isNear) {
+      isNear = next;
+      setAtBottom(next);
+    }
+
+    return next;
+  };
+
+  const step = () => {
+    frame = 0;
+    const gap = el.scrollHeight - el.clientHeight - el.scrollTop;
+    if (!isPinned || gap < 0.5) {
+      syncNear();
+
+      return;
+    }
+
+    el.scrollTop += isReduced || isOpening() ? gap : Math.max(1, gap * 0.16); // ease out: big gaps close fast, the last pixels glide
+    frame = requestAnimationFrame(step);
+  };
+
+  const kick = () => {
+    if (isOpening()) {
+      cancelAnimationFrame(frame);
+      step(); // now, not next frame, so the unscrolled position is never painted
+    } else if (!frame) {
+      frame = requestAnimationFrame(step);
+    }
+  };
+
+  return {
+    kick,
+    syncNear,
+    release: () => {
+      isPinned = false;
+      syncNear();
+    },
+    onScroll: () => {
+      if (syncNear()) {
+        isPinned = true;
+      }
+    },
+    follow: () => {
+      isPinned = true;
+      isNear = true;
+      setAtBottom(true);
+      kick();
+    },
+    stop: () => cancelAnimationFrame(frame)
+  };
+}
+
+/** Tells the follower about input on the scroller and about its content changing size. Returns the undo. */
+function watchScroller(el: HTMLElement, follower: ReturnType<typeof createFollower>): () => void {
+  const onWheel = (e: WheelEvent) => e.deltaY < 0 && follower.release();
+  const onKey = (e: KeyboardEvent) => ['ArrowUp', 'PageUp', copy.app.home].includes(e.key) && follower.release();
+  el.addEventListener('scroll', follower.onScroll, { passive: true });
+  el.addEventListener('wheel', onWheel, { passive: true });
+  el.addEventListener('touchmove', follower.release, { passive: true });
+  el.addEventListener('keydown', onKey);
+  // Content is swapped (empty state <-> messages), so watch the scroller and its children.
+  const resizes = new ResizeObserver(() => {
+    follower.syncNear();
+    follower.kick();
+  });
+  const watch = () => {
+    resizes.disconnect();
+    resizes.observe(el);
+    for (const child of Array.from(el.children)) {
+      resizes.observe(child);
+    }
+
+    follower.syncNear();
+    follower.kick();
+  };
+
+  const mutations = new MutationObserver(watch);
+  mutations.observe(el, { childList: true });
+  watch();
+
+  return () => {
+    el.removeEventListener('scroll', follower.onScroll);
+    el.removeEventListener('wheel', onWheel);
+    el.removeEventListener('touchmove', follower.release);
+    el.removeEventListener('keydown', onKey);
+    resizes.disconnect();
+    mutations.disconnect();
+  };
+}
+
 /**
  * Keeps a scroller following the bottom while content grows, easing toward it instead of jumping.
  * Scrolling up (wheel, touch, keys) lets go; scrolling back near the bottom, or calling follow(), picks it up again.
@@ -152,97 +254,13 @@ export function useStickToBottom<ScrollElement extends HTMLElement>(key?: string
       return;
     }
 
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let pinned = true;
-    let near = true;
-    let raf = 0;
-    // Late layout (highlighting, images) still counts as part of opening.
-    const settled = ready ? performance.now() + 500 : Infinity;
-    const opening = () => performance.now() < settled;
-    setAtBottom(true);
-    const syncNear = () => {
-      const next = el.scrollHeight - el.scrollTop - el.clientHeight < 72;
-      if (next !== near) {
-        near = next;
-        setAtBottom(next);
-      }
-
-      return next;
-    };
-
-    const step = () => {
-      raf = 0;
-      const gap = el.scrollHeight - el.clientHeight - el.scrollTop;
-      if (!pinned || gap < 0.5) {
-        syncNear();
-
-        return;
-      }
-
-      el.scrollTop += reduced || opening() ? gap : Math.max(1, gap * 0.16); // ease out: big gaps close fast, the last pixels glide
-      raf = requestAnimationFrame(step);
-    };
-
-    const kick = () => {
-      if (opening()) {
-        cancelAnimationFrame(raf);
-        step(); // now, not next frame, so the unscrolled position is never painted
-      } else if (!raf) {
-        raf = requestAnimationFrame(step);
-      }
-    };
-
-    const release = () => {
-      pinned = false;
-      syncNear();
-    };
-
-    const onScroll = () => {
-      if (syncNear()) {
-        pinned = true;
-      }
-    };
-
-    const onWheel = (e: WheelEvent) => e.deltaY < 0 && release();
-    const onKey = (e: KeyboardEvent) => ['ArrowUp', 'PageUp', copy.app.home].includes(e.key) && release();
-    el.addEventListener('scroll', onScroll, { passive: true });
-    el.addEventListener('wheel', onWheel, { passive: true });
-    el.addEventListener('touchmove', release, { passive: true });
-    el.addEventListener('keydown', onKey);
-    // Content is swapped (empty state <-> messages), so watch the scroller and its children.
-    const ro = new ResizeObserver(() => {
-      syncNear();
-      kick();
-    });
-    const watch = () => {
-      ro.disconnect();
-      ro.observe(el);
-      for (const child of Array.from(el.children)) {
-        ro.observe(child);
-      }
-
-      syncNear();
-      kick();
-    };
-
-    const mo = new MutationObserver(watch);
-    mo.observe(el, { childList: true });
-    watch();
-    api.current.follow = () => {
-      pinned = true;
-      near = true;
-      setAtBottom(true);
-      kick();
-    };
+    const follower = createFollower(el, ready, setAtBottom);
+    const unwatch = watchScroller(el, follower);
+    api.current.follow = follower.follow;
 
     return () => {
-      cancelAnimationFrame(raf);
-      el.removeEventListener('scroll', onScroll);
-      el.removeEventListener('wheel', onWheel);
-      el.removeEventListener('touchmove', release);
-      el.removeEventListener('keydown', onKey);
-      ro.disconnect();
-      mo.disconnect();
+      follower.stop();
+      unwatch();
     };
   }, [el, key, ready]);
 

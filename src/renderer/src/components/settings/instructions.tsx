@@ -126,19 +126,13 @@ export function Instructions() {
       return setPdraft(project?.content ?? '');
     });
   }, [current.workspace]);
-  const done = (scope: 'g' | 'p') => {
-    setFlash(scope);
-
-    return setTimeout(() => setFlash(null), 1600);
-  };
-
-  const saveGlobal = async () => {
-    setBusy('g');
+  const runSave = async (scope: 'g' | 'p', save: () => Promise<void>) => {
+    setBusy(scope);
     setErr('');
     try {
-      settings.value = await api.instructions.setGlobal(draft);
-      setSaved(draft);
-      done('g');
+      await save();
+      setFlash(scope);
+      setTimeout(() => setFlash(null), 1600);
     } catch (e) {
       setErr(errText(e));
     } finally {
@@ -146,20 +140,17 @@ export function Instructions() {
     }
   };
 
-  const saveProject = async () => {
-    setBusy('p');
-    setErr('');
-    try {
+  const saveGlobal = () =>
+    runSave('g', async () => {
+      settings.value = await api.instructions.setGlobal(draft);
+      setSaved(draft);
+    });
+  const saveProject = () =>
+    runSave('p', async () => {
       const result = await api.instructions.saveProject(pdraft);
       setProj(result);
       setPdraft(result?.content ?? pdraft);
-      done('p');
-    } catch (e) {
-      setErr(errText(e));
-    } finally {
-      setBusy(null);
-    }
-  };
+    });
 
   const gDirty = draft !== saved;
   const pDirty = pdraft !== (proj?.content ?? '');

@@ -1,29 +1,17 @@
+import { cn } from '@/lib/utils';
 import { CircleCheck } from 'lucide-preact';
 import { signal } from '@preact/signals';
 import { useEffect, useState } from 'preact/hooks';
 import type { DataProgress, DataUsage, ImportPreview } from '../../../../shared/ipc';
 import { api } from '@/api';
 import { Button } from '../ui/button';
-import { Input } from '../ui/input';
 import { Modal } from '../ui/dialog';
 import { errText } from './shared';
 import { Alert } from '../ui/alert';
 import { personaName } from '../../state';
 import { copy } from '../../../../themes/active';
-
-const CONFIRM_WORD = 'clear';
-
-export const bytes = (count: number) => {
-  if (count >= 1e9) {
-    return `${+(count / 1e9).toFixed(1)} GB`;
-  }
-
-  if (count >= 1e6) {
-    return `${Math.round(count / 1e6)} MB`;
-  }
-
-  return count >= 1e3 ? `${Math.round(count / 1e3)} KB` : '0 MB';
-};
+import { ClearDialog, ROW, ClearSection } from './data-clear';
+import { bytes } from './bytes';
 
 function Stat({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
@@ -34,111 +22,6 @@ function Stat({ label, value, note }: { label: string; value: string; note?: str
         {note && <span class="text-xs text-muted-foreground">{note}</span>}
       </div>
     </div>
-  );
-}
-
-function ClearDialog({
-  open,
-  onOpenChange,
-  usage,
-  onExport
-}: {
-  open: boolean;
-  onOpenChange: (isOpen: boolean) => void;
-  usage: DataUsage | null;
-  onExport: () => void;
-}) {
-  const [word, setWord] = useState('');
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    if (open) {
-      setWord('');
-      setError('');
-      setBusy(false);
-    }
-  }, [open]);
-  const submit = async () => {
-    if (busy) {
-      return;
-    }
-
-    if (word.trim().toLowerCase() !== CONFIRM_WORD) {
-      return setError(copy.settings.data.clear.typeConfirm(CONFIRM_WORD));
-    }
-
-    setBusy(true);
-    try {
-      await api.data.clear();
-    } catch (e) {
-      setBusy(false);
-      setError(errText(e));
-    }
-  };
-
-  return (
-    <Modal open={open} onOpenChange={onOpenChange} title={copy.settings.data.clear.title} description={copy.settings.data.clear.warning(personaName())}>
-      <div class="grid grid-cols-2 gap-2.5 text-xs leading-relaxed">
-        <div class="rounded-lg bg-danger/10 px-3 py-2.5">
-          <div class="mb-1 font-medium text-danger">{copy.settings.data.clear.deleted}</div>
-          <ul class="list-disc pl-4">
-            <li>{copy.settings.data.clear.chats(usage ? copy.settings.data.chatCount(usage.chats) : copy.settings.data.clear.everyChat)}</li>
-            <li>{copy.settings.data.clear.usageStats}</li>
-            <li>{copy.settings.data.clear.artifacts}</li>
-            <li>{copy.settings.data.clear.files(personaName(), usage ? ` (${bytes(usage.workspaces)})` : '')}</li>
-          </ul>
-        </div>
-        <div class="rounded-lg bg-muted/60 px-3 py-2.5">
-          <div class="mb-1 font-medium">{copy.settings.data.clear.stays}</div>
-          <ul class="list-disc pl-4">
-            <li>{copy.settings.data.clear.settings}</li>
-            <li>{copy.settings.data.clear.memory}</li>
-            <li>{copy.settings.data.clear.folders}</li>
-          </ul>
-        </div>
-      </div>
-      <p class="mt-3 text-xs text-muted-foreground">
-        {copy.settings.data.clear.copyFirst}{' '}
-        <button
-          class="text-primary underline-offset-2 hover:underline"
-          onClick={() => {
-            onOpenChange(false);
-
-            return onExport();
-          }}
-        >
-          {copy.settings.data.exportAll}
-        </button>
-      </p>
-      <label class="mt-4 block text-xs font-medium" for="clear-confirm">
-        {copy.settings.data.clear.type}
-        <span class="font-mono">{CONFIRM_WORD}</span>
-        {copy.settings.data.clear.toConfirm}
-      </label>
-      <Input
-        id="clear-confirm"
-        class="mt-1 h-8 text-xs"
-        placeholder={CONFIRM_WORD}
-        autocomplete="off"
-        spellcheck={false}
-        value={word}
-        onInput={(e) => {
-          setWord((e.target as HTMLInputElement).value);
-
-          return setError('');
-        }}
-        onKeyDown={(e) => e.key === 'Enter' && void submit()}
-      />
-      {error && <Alert class="mt-2">{error}</Alert>}
-      <div class="mt-4 flex justify-end gap-2">
-        <Button variant="outline" onClick={() => onOpenChange(false)}>
-          {copy.common.cancel}
-        </Button>
-        <Button variant="danger" class="border-transparent bg-danger text-on-color hover:bg-danger hover:opacity-90" onClick={() => void submit()}>
-          {busy ? copy.settings.data.clear.clearing : copy.settings.data.clear.action}
-        </Button>
-      </div>
-    </Modal>
   );
 }
 
@@ -259,14 +142,9 @@ function ImportDialog({ preview, onClose, onConfirm }: { preview: ImportPreview 
   );
 }
 
-export function Data() {
-  const [usage, setUsage] = useState<DataUsage | null>(null);
-  const [open, setOpen] = useState(false);
-  const [preview, setPreview] = useState<ImportPreview | null>(null);
-  const [pickError, setPickError] = useState('');
+/** The export or import under way, followed from the main process. */
+function useDataProgress() {
   const progress = job.value;
-  const busy = progress?.stage === 'running' || progress?.stage === 'finishing';
-  useEffect(() => void api.data.usage().then(setUsage, () => {}), [progress?.stage]);
   useEffect(() => {
     void api.data.status().then(
       (current) => (current && (current.stage === 'running' || current.stage === 'finishing') ? (job.value = current) : null),
@@ -282,9 +160,17 @@ export function Data() {
     return () => window.removeEventListener('fake:data-progress', handleProgress);
   }, []);
 
+  return progress;
+}
+
+const failed = (op: 'export' | 'import') => (e: unknown) => ({ op, stage: 'error', bytes: 0, totalBytes: 0, message: errText(e) }) as DataProgress;
+
+function useBackupActions() {
+  const [preview, setPreview] = useState<ImportPreview | null>(null);
+  const [pickError, setPickError] = useState('');
   const startExport = async () => {
     setPickError('');
-    const result = await api.data.export().catch((e) => ({ op: 'export', stage: 'error', bytes: 0, totalBytes: 0, message: errText(e) }) as DataProgress);
+    const result = await api.data.export().catch(failed('export'));
     if (result) {
       job.value = result;
     }
@@ -302,13 +188,76 @@ export function Data() {
   const runImport = async () => {
     setPreview(null);
     job.value = { op: 'import', stage: 'running', phase: copy.system.import.checking, bytes: 0, totalBytes: 0 };
-    const result = await api.data.import().catch((e) => ({ op: 'import', stage: 'error', bytes: 0, totalBytes: 0, message: errText(e) }) as DataProgress);
-    job.value = result;
+    job.value = await api.data.import().catch(failed('import'));
   };
 
-  const cancel = () => void api.data.cancel();
-  const ended = progress && !busy;
-  const row = 'flex items-center gap-3 rounded-lg border bg-card px-3.5 py-3';
+  return { preview, pickError, startExport, pickImport, runImport, closePreview: () => setPreview(null) };
+}
+
+/** A finished job's result, with what it produced. */
+function Finished({ title, detail, isTruncated = false }: { title: string; detail: string; isTruncated?: boolean }) {
+  return (
+    <div class={ROW}>
+      <CircleCheck size={18} class="shrink-0 text-success" />
+      <div class="min-w-0 flex-1">
+        <div class="text-[13px] font-medium">{title}</div>
+        <div class={cn('text-xs text-muted-foreground', isTruncated && 'truncate')}>{detail}</div>
+      </div>
+    </div>
+  );
+}
+
+function ActionRow({ title, detail, action, onClick }: { title: string; detail: string; action: string; onClick: () => void }) {
+  return (
+    <div class={ROW}>
+      <div class="min-w-0 flex-1">
+        <div class="text-[13px] font-medium">{title}</div>
+        <div class="text-xs text-muted-foreground">{detail}</div>
+      </div>
+      <Button variant="outline" onClick={onClick}>
+        {action}
+      </Button>
+    </div>
+  );
+}
+
+function BackupChoices({ progress, actions }: { progress: DataProgress | null; actions: ReturnType<typeof useBackupActions> }) {
+  if (progress?.op === 'import' && progress.stage === 'done') {
+    return <Finished title={copy.settings.data.backup.imported} detail={copy.settings.data.backup.restarting(progress.message)} />;
+  }
+
+  const isExportFailed = progress?.op === 'export' && progress.stage === 'error';
+
+  return (
+    <>
+      {progress?.op === 'export' && progress.stage === 'done' && (
+        <Finished title={copy.settings.data.backup.exported} detail={`${(progress.path ?? '').split('/').pop()} · ${bytes(progress.bytes)}`} isTruncated />
+      )}
+      <ActionRow
+        title={copy.settings.data.exportAll}
+        detail={copy.settings.data.backup.exportDetail}
+        action={isExportFailed ? copy.common.tryAgain : copy.settings.data.backup.export}
+        onClick={() => void actions.startExport()}
+      />
+      <ActionRow
+        title={copy.settings.data.backup.import}
+        detail={copy.settings.data.backup.importDetail}
+        action={copy.common.chooseFile}
+        onClick={() => void actions.pickImport()}
+      />
+      {progress?.stage === 'error' && <Alert>{progress.message}</Alert>}
+      {actions.pickError && <Alert>{actions.pickError}</Alert>}
+    </>
+  );
+}
+
+export function Data() {
+  const [usage, setUsage] = useState<DataUsage | null>(null);
+  const [open, setOpen] = useState(false);
+  const progress = useDataProgress();
+  const busy = progress?.stage === 'running' || progress?.stage === 'finishing';
+  const actions = useBackupActions();
+  useEffect(() => void api.data.usage().then(setUsage, () => {}), [progress?.stage]);
 
   return (
     <div class="space-y-6">
@@ -327,68 +276,16 @@ export function Data() {
         <h4 class="text-[13px] font-medium">{copy.settings.data.backup.title}</h4>
         <p class="mt-0.5 text-xs text-muted-foreground">{copy.settings.data.backup.detail}</p>
         <div class="mt-3 space-y-2">
-          {busy && progress ? <ProgressRow p={progress} onCancel={cancel} /> : null}
-          {!(busy && progress) &&
-            (ended && progress.op === 'import' && progress.stage === 'done' ? (
-              <div class={row}>
-                <CircleCheck size={18} class="shrink-0 text-success" />
-                <div class="min-w-0 flex-1">
-                  <div class="text-[13px] font-medium">{copy.settings.data.backup.imported}</div>
-                  <div class="text-xs text-muted-foreground">{copy.settings.data.backup.restarting(progress.message)}</div>
-                </div>
-              </div>
-            ) : (
-              <>
-                {ended && progress.op === 'export' && progress.stage === 'done' && (
-                  <div class={row}>
-                    <CircleCheck size={18} class="shrink-0 text-success" />
-                    <div class="min-w-0 flex-1">
-                      <div class="text-[13px] font-medium">{copy.settings.data.backup.exported}</div>
-                      <div class="truncate text-xs text-muted-foreground">
-                        {(progress.path ?? '').split('/').pop()} · {bytes(progress.bytes)}
-                      </div>
-                    </div>
-                  </div>
-                )}
-                <div class={row}>
-                  <div class="min-w-0 flex-1">
-                    <div class="text-[13px] font-medium">{copy.settings.data.exportAll}</div>
-                    <div class="text-xs text-muted-foreground">{copy.settings.data.backup.exportDetail}</div>
-                  </div>
-                  <Button variant="outline" onClick={() => void startExport()}>
-                    {ended && progress.op === 'export' && progress.stage === 'error' ? copy.common.tryAgain : copy.settings.data.backup.export}
-                  </Button>
-                </div>
-                <div class={row}>
-                  <div class="min-w-0 flex-1">
-                    <div class="text-[13px] font-medium">{copy.settings.data.backup.import}</div>
-                    <div class="text-xs text-muted-foreground">{copy.settings.data.backup.importDetail}</div>
-                  </div>
-                  <Button variant="outline" onClick={() => void pickImport()}>
-                    {copy.common.chooseFile}
-                  </Button>
-                </div>
-                {ended && progress.stage === 'error' && <Alert>{progress.message}</Alert>}
-                {pickError && <Alert>{pickError}</Alert>}
-              </>
-            ))}
+          {busy && progress ? (
+            <ProgressRow p={progress} onCancel={() => void api.data.cancel()} />
+          ) : (
+            <BackupChoices progress={progress ?? null} actions={actions} />
+          )}
         </div>
       </section>
-      <section>
-        <h4 class="text-[13px] font-medium">{copy.settings.data.clear.section}</h4>
-        <p class="mt-0.5 text-xs text-muted-foreground">{copy.settings.data.clear.sectionDetail}</p>
-        <div class={`mt-3 ${row} border-danger/30`}>
-          <div class="min-w-0 flex-1">
-            <div class="text-[13px] font-medium">{copy.settings.data.clear.action}</div>
-            <div class="text-xs text-muted-foreground">{busy ? copy.settings.data.clear.unavailable : copy.settings.data.clear.explain(personaName())}</div>
-          </div>
-          <Button variant="danger" disabled={busy} onClick={() => setOpen(true)}>
-            {copy.settings.data.clear.open}
-          </Button>
-        </div>
-      </section>
-      <ClearDialog open={open} onOpenChange={setOpen} usage={usage} onExport={() => void startExport()} />
-      <ImportDialog preview={preview} onClose={() => setPreview(null)} onConfirm={() => void runImport()} />
+      <ClearSection isBusy={busy} onOpen={() => setOpen(true)} />
+      <ClearDialog open={open} onOpenChange={setOpen} usage={usage} onExport={() => void actions.startExport()} />
+      <ImportDialog preview={actions.preview} onClose={actions.closePreview} onConfirm={() => void actions.runImport()} />
     </div>
   );
 }
