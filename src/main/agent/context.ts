@@ -51,20 +51,15 @@ Do not invent paths, results, or code. Keep it compact.
 Conversation:
 {conversation}`
 
-/** Compact at 75% of the window (a model's profile may say otherwise), keep the most recent ~10%, and trim old tool arguments from 60%. */
-export function summarizationFor(limit: number, compactAt = 0.75) {
-  const trigger: Trigger = { type: 'tokens', value: Math.floor(limit * compactAt) }
-  const keep = { type: 'tokens' as const, value: Math.floor(limit * 0.1) }
+/**
+ * Compact at 75% of the window (a model's profile may say otherwise), keep the most recent ~10%, and trim old tool arguments from 60%.
+ * `now` is a compaction the user asked for: whatever the size, keeping only the newest message.
+ */
+export function summarizationFor(limit: number, compactAt = 0.75, now = false) {
+  const trigger: Trigger = { type: 'tokens', value: now ? 1 : Math.floor(limit * compactAt) }
   return {
     trigger: [trigger],
-    keep,
-    keepNow: keep,
-    keepNormal: keep.value,
-    truncateArgsSettings: { trigger: { type: 'tokens' as const, value: Math.floor(limit * 0.6) }, keep: { type: 'messages' as const, value: 20 }, maxLength: 2000 },
-    /** The compaction trigger, held so a manual compaction can lower it for one run. */
-    forced: trigger,
-    normal: trigger.value,
-    /** When true, manual compaction short-circuits the follow-up model reply so no tools can run. */
-    skipReply: { value: false }
+    keep: { type: 'tokens' as const, value: now ? 1 : Math.floor(limit * 0.1) },
+    truncateArgsSettings: { trigger: { type: 'tokens' as const, value: Math.floor(limit * 0.6) }, keep: { type: 'messages' as const, value: 20 }, maxLength: 2000 }
   }
 }

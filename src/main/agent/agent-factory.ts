@@ -65,6 +65,8 @@ export interface AgentBlueprint {
   sandbox: SandboxConfig
   /** The model's context window, in tokens. */
   contextLimit: number
+  /** For a compaction the user asked for: summarizes at once, and answers "OK" itself so no tools can run. */
+  compactNow?: boolean
   /** Tools the app provides, and those from connected servers (which always ask unless everything is allowed). */
   tools: StructuredTool[]
   externalTools: StructuredTool[]
@@ -89,7 +91,7 @@ export interface AgentBlueprint {
   pluginsDir?: string
 }
 
-export type BuiltAgent = { agent: ReturnType<typeof createDeepAgent>; compaction: ReturnType<typeof summarizationFor>; limit: number }
+export type BuiltAgent = { agent: ReturnType<typeof createDeepAgent>; limit: number }
 
 /** The skills list gives paths only the file tools understand; this says where the same files are for the shell. */
 const SKILL_SHELL_NOTE =
@@ -117,13 +119,13 @@ function backendFor(b: AgentBlueprint) {
  * The summarizer, with old tool results cleared first. It sits in the summarizer's own place in the stack, so what it measures against
  * its trigger is the history after clearing: most long runs then never need a summary, and one that does has less to read.
  */
-function withClearedResults<T extends { wrapModelCall?: (request: never, handler: never) => unknown }>(summarization: T, limit: number, tuning: ProfileSettings, skipReply?: { value: boolean }): T {
+function withClearedResults<T extends { wrapModelCall?: (request: never, handler: never) => unknown }>(summarization: T, limit: number, tuning: ProfileSettings, skipReply = false): T {
   const inner = summarization.wrapModelCall as ((request: unknown, handler: unknown) => unknown) | undefined
   if (!inner) return summarization
   return {
     ...summarization,
     wrapModelCall: (request: { messages?: Parameters<typeof clearOldResults>[0] }, handler: unknown) => {
-      const nextHandler = skipReply?.value
+      const nextHandler = skipReply
         ? async (req: { messages?: unknown[] }) => {
             const input = countTokensApproximately((req?.messages ?? []) as never)
             return new AIMessage({ content: 'OK', usage_metadata: { input_tokens: input, output_tokens: 1, total_tokens: input + 1 } })
@@ -165,7 +167,7 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
   const tools = withOptionalGroups(toolsForMode(mode, b.tools), !!b.images?.vision)
   const model = streamSummaries(b.model)
   const tuning = (b.profile ?? base).settings
-  const compaction = summarizationFor(b.contextLimit, tuning.compactAt)
+  const compaction = summarizationFor(b.contextLimit, tuning.compactAt, b.compactNow)
   const extNames = b.externalTools.map((t) => t.name)
   const interruptOn = interruptFor(b.permission, extNames, b.sandbox, b.allowedCommands, mode, b.isPlanning, tools.some((t: { name: string }) => t.name.startsWith('computer_')))
   const ceiling = b.runBudget ?? tuning.runBudget ?? RUN_LIMITS[mode].tokens
@@ -217,7 +219,7 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
       // Edited source files are checked in the sandbox, only where the chat may run commands without asking.
       ...(mode === 'code' && b.diagnostics ? [diagnosticsMiddleware({ ...b.diagnostics, allowed: (id) => b.permission !== 'ask' || !!b.allowedCommands?.(id).includes('run_checks') })] : []),
       // Same name as the built-in one, so this replaces it with limits that fit the model.
-      withClearedResults(createSummarizationMiddleware({ model: b.helpers?.quick ? streamSummaries(b.helpers.quick) : model, backend, trigger: compaction.trigger, keep: compaction.keep, truncateArgsSettings: compaction.truncateArgsSettings, ...(mode === 'code' ? { summaryPrompt: CODE_SUMMARY_PROMPT } : {}) }), b.contextLimit, tuning, compaction.skipReply),
+      withClearedResults(createSummarizationMiddleware({ model: b.helpers?.quick ? streamSummaries(b.helpers.quick) : model, backend, trigger: compaction.trigger, keep: compaction.keep, truncateArgsSettings: compaction.truncateArgsSettings, ...(mode === 'code' ? { summaryPrompt: CODE_SUMMARY_PROMPT } : {}) }), b.contextLimit, tuning, b.compactNow),
       // Screenshots are large and soon stale: only the newest few are sent.
       pruneScreenshots(),
       // Last, so it works on exactly what is about to be sent.
@@ -252,5 +254,5 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
     interruptOn,
     systemPrompt: prompt
   })
-  return { agent, compaction, limit: b.contextLimit }
+  return { agent, limit: b.contextLimit }
 }

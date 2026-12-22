@@ -79,7 +79,6 @@ export class AgentService {
   private agents = new Map<string, BuiltAgent>()
   private streams = new Map<string, ThreadStream>()
   private threadRepoMaps = new Map<string, string>() // pinned per thread+workspace so new subfolders mid-chat never bust the prompt cache
-  private compacting = new Set<string>() // threads being compacted right now
   private aborts = new Map<string, AbortController>()
   private checkpointer: ThreadCheckpointer
   private d: Required<Pick<AgentDeps, 'resolveModel' | 'tools' | 'externalTools' | 'contextOverrides' | 'contextLimit' | 'variantOf' | 'helperModels' | 'seesImages' | 'takesImagesInToolResults' | 'profileFor'>> & Pick<AgentDeps, 'spillDir' | 'personal' | 'allowedCommands' | 'isPlanning' | 'diagnostics' | 'runBudget' | 'callRefused' | 'callbacks'>
@@ -127,7 +126,6 @@ export class AgentService {
    * with an internal note and shows none of its text; the user sees only the "summarized" divider.
    */
   compact(o: RunOptions, emit: Emit) {
-    this.compacting.add(o.threadId)
     emit({ type: 'compacting' })
     const before = this.checkpointer.latestCheckpointId(o.threadId)
     let compacted: Parameters<Emit>[0] | undefined
@@ -143,7 +141,7 @@ export class AgentService {
       }
       emit(e)
     }
-    return this.run(o, { messages: [{ role: 'user', content: '[Mempengy] The earlier conversation was just summarized to free up space. Do not use any tools. Reply with "OK" and nothing else.' }] }, quiet)
+    return this.run(o, { messages: [{ role: 'user', content: '[Mempengy] The earlier conversation was just summarized to free up space. Do not use any tools. Reply with "OK" and nothing else.' }] }, quiet, true)
   }
 
   /** A short title for a conversation, from its first message. Null if the model gives nothing usable or takes too long. */
@@ -200,13 +198,12 @@ export class AgentService {
   /** Clear per-thread in-memory tracking so a rewound run replays cleanly. */
   resetThread(threadId: string) {
     this.streams.delete(threadId)
-    this.compacting.delete(threadId)
     for (const k of this.threadRepoMaps.keys()) if (k.startsWith(`${threadId}\0`)) this.threadRepoMaps.delete(k)
   }
 
   // ---- building and running ----
 
-  private async agentFor(o: RunOptions): Promise<BuiltAgent> {
+  private async agentFor(o: RunOptions, compactNow: boolean): Promise<BuiltAgent> {
     const limit = this.d.contextLimit(o.model)
     const permission = o.permission ?? 'ask'
     const mode = o.mode ?? 'work'
@@ -251,7 +248,8 @@ export class AgentService {
       }
     }
     const helperIds = (['explore', 'research', 'quick'] as const).map((r) => (helpers[r] ? (chosen[r] ?? '') : ''))
-    const key = agentKey({ workspace: o.workspace, folders: o.folders, readOnlyFolders: o.readOnlyFolders, model: o.model, helpers: helperIds, variant: this.d.variantOf(o.model), vision: this.d.seesImages(o.model), contextLimit: limit, permission, mode, sandbox, externalTools: externalTools.map((t) => t.name as string), instructions, skillSources, hat: o.hat ? `${o.hat.id}:${o.hat.prompt}${o.openRules ? ':open' : ''}${o.readOnly ? ':ro' : ''}` : '' })
+    const tools = this.d.tools()
+    const key = agentKey({ workspace: o.workspace, folders: o.folders, readOnlyFolders: o.readOnlyFolders, model: o.model, helpers: helperIds, variant: this.d.variantOf(o.model), vision: this.d.seesImages(o.model), contextLimit: limit, permission, mode, sandbox, tools: tools.map((t) => t.name), externalTools: externalTools.map((t) => t.name as string), compactNow, instructions, skillSources, hat: o.hat ? `${o.hat.id}:${o.hat.prompt}${o.openRules ? ':open' : ''}${o.readOnly ? ':ro' : ''}` : '' })
     let built = this.agents.get(key)
     if (!built) {
       built = buildAgent({
@@ -275,7 +273,8 @@ export class AgentService {
         mode,
         sandbox,
         contextLimit: limit,
-        tools: this.d.tools(),
+        compactNow,
+        tools,
         externalTools,
         allowedCommands: this.d.allowedCommands,
         isPlanning: this.d.isPlanning,
@@ -305,37 +304,22 @@ export class AgentService {
    * LangGraph hands the caller's config to anything started inside it: the expert's whole run came out namespaced as the tool's
    * sub-agent, which no transcript draws, and its checkpoints nested under the caller's. So it starts with no ambient context.
    */
-  private run(o: RunOptions, input: unknown, emit: Emit) {
-    return AsyncLocalStorageProviderSingleton.getInstance().run(undefined, () => this.runDetached(o, input, emit))
+  private run(o: RunOptions, input: unknown, emit: Emit, compactNow = false) {
+    return AsyncLocalStorageProviderSingleton.getInstance().run(undefined, () => this.runDetached(o, input, emit, compactNow))
   }
 
-  private async runDetached(o: RunOptions, input: unknown, emit: Emit) {
+  private async runDetached(o: RunOptions, input: unknown, emit: Emit, compactNow: boolean) {
     const ac = new AbortController()
     this.aborts.set(o.threadId, ac)
     emit({ type: 'run_start', threadId: o.threadId })
-    let restore: (() => void) | undefined
     try {
-      const { agent, compaction, limit } = await this.agentFor(o)
-      if (this.compacting.delete(o.threadId)) {
-        // Compact before this reply whatever the size, keeping only the newest message, and skip the follow-up model call.
-        compaction.forced.value = 1
-        compaction.keepNow.value = 1
-        compaction.skipReply.value = true
-        restore = () => {
-          compaction.forced.value = compaction.normal
-          compaction.keepNow.value = compaction.keepNormal
-          compaction.skipReply.value = false
-        }
-      }
-      // A manual compaction is one summary; later calls in this run use the normal limits.
+      const { agent, limit } = await this.agentFor(o, compactNow)
       const normalizer = new StreamNormalizer({
         limit,
         thread: this.threadStream(o.threadId),
         emit,
         onCompacted: (summary) => {
-          if (compaction.skipReply.value) emit({ type: 'usage', input: Math.ceil((summary?.length ?? 0) / 4), limit })
-          restore?.()
-          restore = undefined
+          if (compactNow) emit({ type: 'usage', input: Math.ceil((summary?.length ?? 0) / 4), limit })
         }
       })
       const stream = await agent.stream(input as any, {
@@ -351,7 +335,6 @@ export class AgentService {
       if (ac.signal.aborted) emit({ type: 'run_end', threadId: o.threadId, reason: 'stopped' })
       else emit({ type: 'error', message: errorMessage(e) })
     } finally {
-      restore?.()
       // A queued message can start the next run as this one ends: only clear our own controller.
       if (this.aborts.get(o.threadId) === ac) this.aborts.delete(o.threadId)
     }

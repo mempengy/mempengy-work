@@ -282,3 +282,44 @@ test('a run started from inside a tool call is a run of its own: its events carr
   assert.ok(tokens.length > 0)
   assert.deepEqual(tokens.map((t) => t.ns), tokens.map(() => []))
 })
+
+test('compacting one chat leaves the run of another chat with the same inputs alone', async () => {
+  // Both chats work in one folder with one set of settings. A is inside a tool call while B's summary is being written.
+  let release = () => {}
+  const summarizing = new Promise<void>((r) => (release = r))
+  let summaryStarted = () => {}
+  const inSummary = new Promise<void>((r) => (summaryStarted = r))
+  class Slow extends Scripted {
+    override async *_streamResponseChunks(m: any[]): AsyncGenerator<ChatGenerationChunk> {
+      if (m.length === 1) {
+        summaryStarted()
+        await summarizing
+        yield new ChatGenerationChunk({ text: 'Summary.', message: new AIMessageChunk('Summary.') })
+      } else yield* super._streamResponseChunks(m)
+    }
+  }
+  let compacting: Promise<unknown> = Promise.resolve()
+  const wait = tool(async () => {
+    compacting = h.svc.compact({ ...h.opts, threadId: 'B' }, () => {})
+    await inSummary
+    return 'waited'
+  }, { name: 'wait', description: 'wait', schema: z.object({}) })
+  const h = harness(new Slow([[text('Hello B')], [call('w1', 'wait', {})], [text('The real answer.')]]), [wait])
+  await h.svc.send({ ...h.opts, threadId: 'B' }, 'hi', () => {})
+  const run = h.svc.send(h.opts, 'go', h.emit)
+  await Promise.race([run, new Promise((r) => setTimeout(r, 3000).unref())])
+  release()
+  await Promise.all([run, compacting])
+  assert.equal(h.events.filter((e) => e.type === 'token').map((e: any) => e.text).join(''), 'The real answer.')
+  assert.ok(!h.events.some((e) => e.type === 'compacted'))
+})
+
+test('a tool switched on between two messages is there for the second', async () => {
+  const on = [echo]
+  const later = tool(async () => 'late', { name: 'later', description: 'later', schema: z.object({}) })
+  const h = harness(new Scripted([[text('one')], [call('l1', 'later', {})], [text('two')]]), on)
+  await h.svc.send(h.opts, 'first', h.emit)
+  on.push(later as never)
+  await h.svc.send(h.opts, 'second', h.emit)
+  assert.equal((h.events.find((e) => e.type === 'tool_end') as any)?.output, 'late')
+})

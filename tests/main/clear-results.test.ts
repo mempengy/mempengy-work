@@ -208,7 +208,7 @@ test('manual compact short-circuits the follow-up reply so no tools can run and 
   assert.equal(compacted?.summary, 'Concise summary of the chat.')
   assert.ok(compactEvents.some((e) => e.type === 'usage' && typeof e.input === 'number' && e.input > 0), 'usage was updated from post-compaction summary')
 
-  // Subsequent normal turns still invoke the model as usual (skipReply was restored).
+  // Subsequent normal turns still invoke the model as usual.
   await svc.send(o, 'next question', () => {})
   assert.ok(calls >= 3, 'normal turns call the model again after compact')
 })

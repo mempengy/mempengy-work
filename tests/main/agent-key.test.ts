@@ -11,6 +11,7 @@ const base: AgentInputs = {
   permission: 'ask',
   mode: 'work',
   sandbox: { enabled: true, network: false },
+  tools: ['t'],
   externalTools: ['a', 'b'],
   instructions: 'be brief',
   skillSources: ['/skills']
@@ -34,6 +35,8 @@ test('changing any input builds a new agent', () => {
     { sandbox: { enabled: true, network: true } },
     { sandbox: { enabled: true, network: false, registries: true } },
     { externalTools: ['a'] },
+    { tools: ['t', 'huddle_start'] },
+    { compactNow: true },
     { instructions: 'be long' },
     { skillSources: [] }
   ]
