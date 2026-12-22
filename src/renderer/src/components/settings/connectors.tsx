@@ -11,6 +11,10 @@ import { useConnectorList } from './connector-list';
 import { personaName } from '../../state';
 import { copy } from '../../../../themes/active';
 
+/** Example names, the same in every language. */
+const HEADER_NAME_EXAMPLE = 'X-API-Key';
+const ENV_NAME_EXAMPLE = 'API_KEY';
+
 export const AUTH_MODES: { id: AuthMode; label: string; hint: string }[] = [
   { id: 'none', label: copy.settings.connectors.auth.none, hint: copy.settings.connectors.auth.noneDetail },
   { id: 'oauth', label: 'OAuth', hint: copy.settings.connectors.auth.oauthDetail },
@@ -227,7 +231,7 @@ function AuthFields({ form }: { form: ConnectorForm }) {
           />
         </Field>
       )}
-      {mode === 'headers' && <PairRows form={form} placeholder="X-API-Key" />}
+      {mode === 'headers' && <PairRows form={form} placeholder={HEADER_NAME_EXAMPLE} />}
       {mode === 'client_credentials' && <ClientCredentialsFields form={form} />}
       {mode === 'oauth' && <OAuthClientFields form={form} />}
     </div>
@@ -275,7 +279,7 @@ function AddConnectorForm({ form, isBusy, onCancel, onAdd }: AddConnectorFormPro
               {copy.settings.connectors.form.env}
               <span class="font-normal text-muted-foreground">{copy.settings.connectors.form.envHint}</span>
             </div>
-            <PairRows form={form} placeholder="API_KEY" />
+            <PairRows form={form} placeholder={ENV_NAME_EXAMPLE} />
           </div>
         )
       )}

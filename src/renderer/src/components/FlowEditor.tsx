@@ -10,7 +10,7 @@ import { createNodeActions, createPointerActions } from './flow-editor/create-ac
 import { createOpenActions, createSaveActions } from './flow-editor/edit-actions';
 import { FlowDiagram } from './flow-editor/FlowDiagram';
 import { FlowHistoryMenu } from './flow-editor/FlowHistoryMenu';
-import { EdgePopover, NodePopover } from './flow-editor/FlowPopovers';
+import { EdgePopover, NodePopover } from './flow-editor/flow-popovers';
 import { FlowSourceView } from './flow-editor/FlowSourceView';
 import { FlowToolbar } from './flow-editor/FlowToolbar';
 import { handleCanvasKey } from './flow-editor/keyboard';

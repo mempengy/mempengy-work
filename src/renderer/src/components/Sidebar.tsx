@@ -8,7 +8,7 @@ import { ProjectDialog, WorkspaceDialog } from './ProjectDialog';
 import { ExportDialog } from './ExportDialog';
 import { SidebarNav } from './sidebar/SidebarNav';
 import { WorkspaceMenu } from './sidebar/WorkspaceMenu';
-import { ProjectSection, ProjectsHeader, StandaloneSection } from './sidebar/ProjectList';
+import { ProjectSection, ProjectsHeader, StandaloneSection } from './sidebar/project-list';
 import { SidebarFooter } from './sidebar/SidebarFooter';
 
 /** The active workspace, its projects, and every chat sorted into a project or the loose list. */

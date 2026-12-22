@@ -58,7 +58,7 @@ const IDENTIFIERS: { files: RegExp; pattern: RegExp }[] = [
   // The colour scheme name written into decks and read back.
   { files: /^src\/main\/agent\/office\/pptx-theme\.ts$/, pattern: /name="Pengy |^\$1Pengy /g },
   // The old persona name that saved settings are moved away from.
-  { files: /^src\/main\/settings\.ts$/, pattern: /^Mempengy$/g }
+  { files: /^src\/main\/settings-base\.ts$/, pattern: /^Mempengy$/g }
 ];
 
 function sources(dir: string): string[] {
