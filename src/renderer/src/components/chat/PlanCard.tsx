@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils'
 import { AnimatedCheck, Collapse } from '../ui/motion'
 import { useCanAnimate, useEnter } from './enter'
 import { Badge } from '../ui/badge'
+import { copy } from '../../../../themes/active'
 
 /** `live`: the agent is still working on this plan. Otherwise nothing animates, and if the run was stopped the plan says so. */
 export function PlanCard({ b, live, stopped }: { b: Extract<Block, { kind: 'plan' }>; live: boolean; stopped: boolean }) {
@@ -21,11 +22,9 @@ export function PlanCard({ b, live, stopped }: { b: Extract<Block, { kind: 'plan
     <div class={cn(useEnter(b.id), 'rounded-lg border bg-card p-3.5 shadow-card')}>
       <button type="button" onClick={() => setOpen((o) => !o)} class="flex w-full items-center gap-2 text-left">
         <ListChecks size={14} class={cn('shrink-0', allDone ? 'text-success' : 'text-primary')} />
-        <span class="font-medium">Plan</span>
-        <span class="text-xs tabular-nums text-muted-foreground">
-          {done} of {b.todos.length}
-        </span>
-        {stopped && halted && <Badge shape="pill">Stopped</Badge>}
+        <span class="font-medium">{copy.chat.plan.title}</span>
+        <span class="text-xs tabular-nums text-muted-foreground">{copy.chat.plan.progress(done, b.todos.length)}</span>
+        {stopped && halted && <Badge shape="pill">{copy.chat.plan.stopped}</Badge>}
         <div class="relative ml-auto h-1.5 w-28 overflow-hidden rounded-full bg-muted">
           <div class={cn('relative h-full overflow-hidden rounded-full transition-[width,background-color] duration-700 ease-[var(--ease)]', halted ? 'bg-muted-foreground/40' : allDone ? 'bg-success' : 'bg-primary')} style={{ width: `${Math.max(4, (done / Math.max(1, b.todos.length)) * 100)}%` }}>
             {live && done < b.todos.length && <div class="absolute inset-y-0 w-1/2 bg-gradient-to-r from-transparent via-highlight/40 to-transparent" style={{ animation: 'sweep 1.6s linear infinite' }} />}

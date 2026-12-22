@@ -14,6 +14,7 @@ import { AnimatedCheck, Collapse } from '../ui/motion'
 import { ThoughtBlock } from './ThoughtBlock'
 import { useElapsed } from './use-elapsed'
 import { useCanAnimate, useEnter } from './enter'
+import { copy } from '../../../../themes/active'
 
 // ---------- tool presentation ----------
 export const base = (p: string) => p.split('/').filter(Boolean).pop() ?? p
@@ -31,67 +32,67 @@ export const appName = (bundleId: string) => humanize(bundleId.split('.').pop() 
 
 /** [done, while running] wording per tool. {x} is a short, human subject (a file, a site, a title) when the call has one. */
 export const WORDS: Record<string, [string, string, ((a: (k: string) => string) => string)?]> = {
-  bash: ['Ran a command', 'Running a command'],
-  execute: ['Ran a command', 'Running a command'],
-  read_file: ['Read {x}', 'Reading {x}', (a) => base(a('file_path') || a('path'))],
-  write_file: ['Wrote {x}', 'Writing {x}', (a) => base(a('file_path') || a('path'))],
-  edit_file: ['Edited {x}', 'Editing {x}', (a) => base(a('file_path') || a('path'))],
-  delete: ['Deleted {x}', 'Deleting {x}', (a) => base(a('file_path') || a('path'))],
-  ls: ['Listed files', 'Listing files'],
-  glob: ['Searched for files', 'Searching for files'],
-  grep: ['Searched in files', 'Searching in files'],
-  task: ['Delegated a task', 'Delegating a task'],
-  use_tools: ['Loaded more tools', 'Loading more tools'],
-  computer_list: ['Checked the open apps', 'Checking the open apps'],
-  computer_open_app: ['Opened {x}', 'Opening {x}', (a) => appName(a('app'))],
-  computer_look: ['Looked at {x}', 'Looking at {x}', (a) => appName(a('app'))],
-  computer_zoom: ['Zoomed in on {x}', 'Zooming in on {x}', (a) => appName(a('app'))],
-  computer_click: ['Clicked in {x}', 'Clicking in {x}', (a) => appName(a('app'))],
-  computer_drag: ['Dragged in {x}', 'Dragging in {x}', (a) => appName(a('app'))],
-  computer_scroll: ['Scrolled {x}', 'Scrolling {x}', (a) => appName(a('app'))],
-  computer_type: ['Typed into {x}', 'Typing into {x}', (a) => appName(a('app'))],
-  computer_key: ['Pressed a key in {x}', 'Pressing a key in {x}', (a) => appName(a('app'))],
-  computer_set_value: ['Filled in a field in {x}', 'Filling in a field in {x}', (a) => appName(a('app'))],
-  browser_navigate: ['Opened {x}', 'Opening {x}', (a) => host(a('url'))],
-  browser_snapshot: ['Looked at the page', 'Looking at the page'],
-  browser_click: ['Clicked on the page', 'Clicking on the page'],
-  browser_type: ['Typed into the page', 'Typing into the page'],
-  browser_extract_text: ['Read the page', 'Reading the page'],
-  browser_open_tab: ['Opened a new tab', 'Opening a new tab'],
-  browser_list_tabs: ['Checked the open tabs', 'Checking the open tabs'],
-  browser_close_tab: ['Closed a tab', 'Closing a tab'],
-  browser_show: ['Showed a tab', 'Showing a tab'],
-  browser_hide: ['Hid a tab', 'Hiding a tab'],
-  artifact_create: ['Created “{x}”', 'Creating “{x}”', (a) => a('title')],
-  flow_create: ['Drew flow “{x}”', 'Drawing flow “{x}”', (a) => a('title')],
-  flow_update: ['Updated the flow', 'Updating the flow'],
-  a2ui_create: ['Created visual “{x}”', 'Creating visual “{x}”', (a) => a('title')],
-  a2ui_update: ['Updated the visual', 'Updating the visual'],
-  show_image: ['Showed a picture', 'Showing a picture'],
-  show_frame: ['Showed “{x}”', 'Showing “{x}”', (a) => a('title')],
-  html_create: ['Created canvas “{x}”', 'Creating canvas “{x}”', (a) => a('title')],
-  html_update: ['Updated the canvas', 'Updating the canvas'],
-  office_create: ['Created “{x}”', 'Creating “{x}”', (a) => a('title')],
-  office_outline: ['Looked at the file', 'Looking at the file'],
-  office_read: ['Read part of the file', 'Reading part of the file'],
-  office_find: ['Searched the file', 'Searching the file'],
-  office_preview: ['Looked at the file', 'Looking at the file'],
-  office_replace: ['Replaced text in the file', 'Replacing text in the file'],
-  pptx_edit: ['Edited the deck', 'Editing the deck'],
-  pptx_replace_slide: ['Redid a slide', 'Redoing a slide'],
-  xlsx_write: ['Wrote cells', 'Writing cells'],
-  artifact_section: ['Wrote “{x}”', 'Writing “{x}”', (a) => a('heading')],
-  artifact_edit: ['Edited the document', 'Editing the document'],
-  artifact_rename: ['Renamed an artifact', 'Renaming an artifact'],
-  artifact_read: ['Read the document', 'Reading the document'],
-  artifact_lint: ['Checked the document’s syntax', 'Checking the document’s syntax'],
-  artifact_list: ['Checked the documents', 'Checking the documents'],
-  artifact_comments: ['Read the comments', 'Reading the comments'],
-  artifact_comment_reply: ['Replied to a comment', 'Replying to a comment'],
-  artifact_comment_resolve: ['Resolved a comment', 'Resolving a comment'],
-  huddle_hatch: ['Hatched an expert', 'Hatching experts'],
-  huddle_experts: ['Checked the experts', 'Checking the experts'],
-  artifact_comment_add: ['Commented on the document', 'Commenting on the document']
+  bash: [copy.chat.tools.bash.done, copy.chat.tools.bash.doing],
+  execute: [copy.chat.tools.execute.done, copy.chat.tools.execute.doing],
+  read_file: [copy.chat.tools.read_file.done, copy.chat.tools.read_file.doing, (a) => base(a('file_path') || a('path'))],
+  write_file: [copy.chat.tools.write_file.done, copy.chat.tools.write_file.doing, (a) => base(a('file_path') || a('path'))],
+  edit_file: [copy.chat.tools.edit_file.done, copy.chat.tools.edit_file.doing, (a) => base(a('file_path') || a('path'))],
+  delete: [copy.chat.tools.delete.done, copy.chat.tools.delete.doing, (a) => base(a('file_path') || a('path'))],
+  ls: [copy.chat.tools.ls.done, copy.chat.tools.ls.doing],
+  glob: [copy.chat.tools.glob.done, copy.chat.tools.glob.doing],
+  grep: [copy.chat.tools.grep.done, copy.chat.tools.grep.doing],
+  task: [copy.chat.tools.task.done, copy.chat.tools.task.doing],
+  use_tools: [copy.chat.tools.use_tools.done, copy.chat.tools.use_tools.doing],
+  computer_list: [copy.chat.tools.computer_list.done, copy.chat.tools.computer_list.doing],
+  computer_open_app: [copy.chat.tools.computer_open_app.done, copy.chat.tools.computer_open_app.doing, (a) => appName(a('app'))],
+  computer_look: [copy.chat.tools.computer_look.done, copy.chat.tools.computer_look.doing, (a) => appName(a('app'))],
+  computer_zoom: [copy.chat.tools.computer_zoom.done, copy.chat.tools.computer_zoom.doing, (a) => appName(a('app'))],
+  computer_click: [copy.chat.tools.computer_click.done, copy.chat.tools.computer_click.doing, (a) => appName(a('app'))],
+  computer_drag: [copy.chat.tools.computer_drag.done, copy.chat.tools.computer_drag.doing, (a) => appName(a('app'))],
+  computer_scroll: [copy.chat.tools.computer_scroll.done, copy.chat.tools.computer_scroll.doing, (a) => appName(a('app'))],
+  computer_type: [copy.chat.tools.computer_type.done, copy.chat.tools.computer_type.doing, (a) => appName(a('app'))],
+  computer_key: [copy.chat.tools.computer_key.done, copy.chat.tools.computer_key.doing, (a) => appName(a('app'))],
+  computer_set_value: [copy.chat.tools.computer_set_value.done, copy.chat.tools.computer_set_value.doing, (a) => appName(a('app'))],
+  browser_navigate: [copy.chat.tools.browser_navigate.done, copy.chat.tools.browser_navigate.doing, (a) => host(a('url'))],
+  browser_snapshot: [copy.chat.tools.browser_snapshot.done, copy.chat.tools.browser_snapshot.doing],
+  browser_click: [copy.chat.tools.browser_click.done, copy.chat.tools.browser_click.doing],
+  browser_type: [copy.chat.tools.browser_type.done, copy.chat.tools.browser_type.doing],
+  browser_extract_text: [copy.chat.tools.browser_extract_text.done, copy.chat.tools.browser_extract_text.doing],
+  browser_open_tab: [copy.chat.tools.browser_open_tab.done, copy.chat.tools.browser_open_tab.doing],
+  browser_list_tabs: [copy.chat.tools.browser_list_tabs.done, copy.chat.tools.browser_list_tabs.doing],
+  browser_close_tab: [copy.chat.tools.browser_close_tab.done, copy.chat.tools.browser_close_tab.doing],
+  browser_show: [copy.chat.tools.browser_show.done, copy.chat.tools.browser_show.doing],
+  browser_hide: [copy.chat.tools.browser_hide.done, copy.chat.tools.browser_hide.doing],
+  artifact_create: [copy.chat.tools.artifact_create.done, copy.chat.tools.artifact_create.doing, (a) => a('title')],
+  flow_create: [copy.chat.tools.flow_create.done, copy.chat.tools.flow_create.doing, (a) => a('title')],
+  flow_update: [copy.chat.tools.flow_update.done, copy.chat.tools.flow_update.doing],
+  a2ui_create: [copy.chat.tools.a2ui_create.done, copy.chat.tools.a2ui_create.doing, (a) => a('title')],
+  a2ui_update: [copy.chat.tools.a2ui_update.done, copy.chat.tools.a2ui_update.doing],
+  show_image: [copy.chat.tools.show_image.done, copy.chat.tools.show_image.doing],
+  show_frame: [copy.chat.tools.show_frame.done, copy.chat.tools.show_frame.doing, (a) => a('title')],
+  html_create: [copy.chat.tools.html_create.done, copy.chat.tools.html_create.doing, (a) => a('title')],
+  html_update: [copy.chat.tools.html_update.done, copy.chat.tools.html_update.doing],
+  office_create: [copy.chat.tools.office_create.done, copy.chat.tools.office_create.doing, (a) => a('title')],
+  office_outline: [copy.chat.tools.office_outline.done, copy.chat.tools.office_outline.doing],
+  office_read: [copy.chat.tools.office_read.done, copy.chat.tools.office_read.doing],
+  office_find: [copy.chat.tools.office_find.done, copy.chat.tools.office_find.doing],
+  office_preview: [copy.chat.tools.office_preview.done, copy.chat.tools.office_preview.doing],
+  office_replace: [copy.chat.tools.office_replace.done, copy.chat.tools.office_replace.doing],
+  pptx_edit: [copy.chat.tools.pptx_edit.done, copy.chat.tools.pptx_edit.doing],
+  pptx_replace_slide: [copy.chat.tools.pptx_replace_slide.done, copy.chat.tools.pptx_replace_slide.doing],
+  xlsx_write: [copy.chat.tools.xlsx_write.done, copy.chat.tools.xlsx_write.doing],
+  artifact_section: [copy.chat.tools.artifact_section.done, copy.chat.tools.artifact_section.doing, (a) => a('heading')],
+  artifact_edit: [copy.chat.tools.artifact_edit.done, copy.chat.tools.artifact_edit.doing],
+  artifact_rename: [copy.chat.tools.artifact_rename.done, copy.chat.tools.artifact_rename.doing],
+  artifact_read: [copy.chat.tools.artifact_read.done, copy.chat.tools.artifact_read.doing],
+  artifact_lint: [copy.chat.tools.artifact_lint.done, copy.chat.tools.artifact_lint.doing],
+  artifact_list: [copy.chat.tools.artifact_list.done, copy.chat.tools.artifact_list.doing],
+  artifact_comments: [copy.chat.tools.artifact_comments.done, copy.chat.tools.artifact_comments.doing],
+  artifact_comment_reply: [copy.chat.tools.artifact_comment_reply.done, copy.chat.tools.artifact_comment_reply.doing],
+  artifact_comment_resolve: [copy.chat.tools.artifact_comment_resolve.done, copy.chat.tools.artifact_comment_resolve.doing],
+  huddle_hatch: [copy.chat.tools.huddle_hatch.done, copy.chat.tools.huddle_hatch.doing],
+  huddle_experts: [copy.chat.tools.huddle_experts.done, copy.chat.tools.huddle_experts.doing],
+  artifact_comment_add: [copy.chat.tools.artifact_comment_add.done, copy.chat.tools.artifact_comment_add.doing]
 }
 
 export const humanize = (name: string) => {
@@ -113,18 +114,18 @@ export function toolMeta(name: string, args: Record<string, unknown>, running = 
 /** "The agent wants to …": the action in the infinitive. */
 export function wants(name: string, args: Record<string, unknown>) {
   const f = base(String(args.file_path ?? args.path ?? ''))
-  if (name === 'execute' || name === 'bash') return 'run a command'
-  if (name === 'bash_start') return 'start a background command'
-  if (name === 'write_file') return `write ${f || 'a file'}`
-  if (name === 'edit_file') return `edit ${f || 'a file'}`
-  if (name === 'delete') return `delete ${f || 'a file'}`
-  if (name === 'computer_list') return 'see which apps and windows are open'
+  if (name === 'execute' || name === 'bash') return copy.chat.wants.run
+  if (name === 'bash_start') return copy.chat.wants.startBackground
+  if (name === 'write_file') return copy.chat.wants.write(f)
+  if (name === 'edit_file') return copy.chat.wants.edit(f)
+  if (name === 'delete') return copy.chat.wants.delete(f)
+  if (name === 'computer_list') return copy.chat.wants.seeApps
   if (name.startsWith('computer_')) {
-    const app = appName(String(args.app ?? 'an app'))
-    const verb: Record<string, string> = { computer_open_app: 'open', computer_look: 'look at', computer_zoom: 'look at', computer_click: 'click in', computer_drag: 'drag in', computer_scroll: 'scroll', computer_type: 'type into', computer_key: 'press keys in', computer_set_value: 'fill in a field in' }
-    return `${verb[name] ?? 'use'} ${app}`
+    const app = appName(String(args.app ?? copy.chat.wants.anApp))
+    const say: Record<string, (app: string) => string> = copy.chat.wants.app
+    return (say[name] ?? copy.chat.wants.app.other)(app)
   }
-  return `use ${humanize(name).toLowerCase()}`
+  return copy.chat.wants.use(humanize(name).toLowerCase())
 }
 
 /** What went in: the command for a shell call, else the arguments as JSON (nothing if there are none). */
@@ -138,7 +139,7 @@ export function toolInput(name: string, args: Record<string, unknown>) {
 function Screenshot({ src, label }: { src: string; label: string }) {
   const [large, setLarge] = useState(false)
   return (
-    <button type="button" class="ml-[22px] mt-1 block" aria-label={large ? 'Make screenshot smaller' : 'Make screenshot larger'} aria-pressed={large} onClick={() => setLarge((v) => !v)}>
+    <button type="button" class="ml-[22px] mt-1 block" aria-label={large ? copy.chat.screenshot.smaller : copy.chat.screenshot.larger} aria-pressed={large} onClick={() => setLarge((v) => !v)}>
       <img src={src} alt={label} class={cn('rounded-md border object-contain', large ? 'max-h-[32rem]' : 'max-h-32')} />
     </button>
   )
@@ -167,7 +168,7 @@ export function DelegationRow({ b, threadId }: { b: Extract<Block, { kind: 'tool
         <span class="activity-icon shrink-0 opacity-70">
           <Users size={14} />
         </span>
-        <span class="min-w-0 flex-1 truncate">{running ? 'Delegating a task to subagent' : 'Delegated a task to subagent'}</span>
+        <span class="min-w-0 flex-1 truncate">{running ? copy.chat.subagent.doing : copy.chat.subagent.done}</span>
         {b.state === 'done' && <AnimatedCheck animate={canAnimate} class="text-success/70" />}
         {b.state === 'error' && <TriangleAlert size={13} class="text-danger" />}
         {b.state === 'running' && <Loader2 size={13} class="shrink-0 animate-spin text-primary" />}
@@ -202,7 +203,7 @@ export function ToolCard({ b, threadId }: { b: Extract<Block, { kind: 'tool' }>;
   // A command's end is what matters (the error, the summary), so a long output keeps its tail; anything else keeps its start.
   const output = useMemo(() => {
     if (!b.output) return ''
-    let raw = b.output.length <= 2000 ? b.output : shell ? '… earlier output hidden\n' + b.output.slice(-4000) : b.output.slice(0, 2000) + '\n… (truncated)'
+    let raw = b.output.length <= 2000 ? b.output : shell ? copy.chat.output.earlierHidden + b.output.slice(-4000) : b.output.slice(0, 2000) + copy.chat.output.truncated
     if (shell && input && raw.startsWith(`$ ${input}\n`)) raw = raw.slice(input.length + 3)
     return raw
   }, [b.output, shell, input])
@@ -322,13 +323,13 @@ export function ActivityGroup({ items, active = false, threadId }: { items: Grou
   const thoughtSecs = useElapsed(current?.kind === 'thought' ? current.startedAt : undefined, current?.kind === 'thought' && current.streaming)
   const working = live || active
   const liveThought = live && current?.kind === 'thought' ? current : undefined
-  const rawThoughtLabel = working ? (liveThought ? 'Thinking' : 'Working on it') : undefined
+  const rawThoughtLabel = working ? (liveThought ? copy.chat.status.thinking : copy.chat.status.working) : undefined
   // A long tool call has no block until it is whole. While the model streams it, the draft is what the group is doing, so it takes the peek instead of the last finished action.
   const draft = active && threadId ? draftLabel(threadId) : null
-  const rawActionPeek = draft ?? (working && peekItem ? (peekItem.kind === 'thought' ? 'Thinking' : toolMeta(peekItem.name, peekItem.args, peekItem.state === 'running' || peekItem.state === 'waiting').label) : undefined)
+  const rawActionPeek = draft ?? (working && peekItem ? (peekItem.kind === 'thought' ? copy.chat.status.thinking : toolMeta(peekItem.name, peekItem.args, peekItem.state === 'running' || peekItem.state === 'waiting').label) : undefined)
   const liveThoughtLabel = useSettledText(rawThoughtLabel)
   const actionPeek = useSettledText(rawActionPeek)
-  const liveThoughtMeta = liveThought && thoughtSecs >= 1 ? `${thoughtSecs}s` : undefined
+  const liveThoughtMeta = liveThought && thoughtSecs >= 1 ? copy.common.seconds(thoughtSecs) : undefined
   const peekWrapRef = useRef<HTMLSpanElement>(null)
   const prevPeekLeft = useRef<number | null>(null)
   useLayoutEffect(() => {

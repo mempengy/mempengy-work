@@ -3,13 +3,14 @@ import { cn } from '@/lib/utils'
 import { shortPath } from '@/state'
 import { Button } from '../ui/button'
 import { Modal } from '../ui/dialog'
+import { copy } from '../../../../themes/active'
 
 const WORD = { A: 'restored', D: 'deleted', M: 'reverted' } as const
 
 /** Asks what a rewind should do with the files the chat changed since that message. */
 export function RewindDialog({ preview, onChoose }: { preview: RewindPreview | null; onChoose: (choice: 'files' | 'chat' | null) => void }) {
   return (
-    <Modal open={!!preview} onOpenChange={(o) => !o && onChoose(null)} title="Rewind this chat" description={`${preview?.files.length ?? 0} file${preview?.files.length === 1 ? '' : 's'} changed since this message.`}>
+    <Modal open={!!preview} onOpenChange={(o) => !o && onChoose(null)} title={copy.chat.rewind.title} description={copy.chat.rewind.changed(preview?.files.length ?? 0)}>
       <ul class="max-h-64 space-y-0.5 overflow-auto rounded-md border bg-muted/30 p-1.5 text-[13px]">
         {preview?.files.map((f) => (
           <li key={f.path} class="flex items-center gap-2 px-1.5 py-0.5">
@@ -19,13 +20,13 @@ export function RewindDialog({ preview, onChoose }: { preview: RewindPreview | n
         ))}
       </ul>
       {preview?.skipped?.map((dir) => (
-        <p key={dir} class="mt-3 text-xs text-warning">Can't find {dir}, so its files will stay as they are.</p>
+        <p key={dir} class="mt-3 text-xs text-warning">{copy.chat.rewind.missing(dir)}</p>
       ))}
-      <p class="mt-3 text-xs text-muted-foreground">Only files this chat changed are touched. Edits you made to those same files since will be lost.</p>
+      <p class="mt-3 text-xs text-muted-foreground">{copy.chat.rewind.warning}</p>
       <div class="mt-4 flex justify-end gap-2">
-        <Button variant="ghost" onClick={() => onChoose(null)}>Cancel</Button>
-        <Button variant="outline" onClick={() => onChoose('chat')}>Conversation only</Button>
-        <Button onClick={() => onChoose('files')}>Conversation and files</Button>
+        <Button variant="ghost" onClick={() => onChoose(null)}>{copy.common.cancel}</Button>
+        <Button variant="outline" onClick={() => onChoose('chat')}>{copy.chat.rewind.conversationOnly}</Button>
+        <Button onClick={() => onChoose('files')}>{copy.chat.rewind.both}</Button>
       </div>
     </Modal>
   )

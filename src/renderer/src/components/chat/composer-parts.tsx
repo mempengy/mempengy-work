@@ -12,6 +12,7 @@ import { ModelSelect } from '../ModelSelect'
 import { UsageWindowRows, barTone, peakWindow, textTone } from '../UsageWindows'
 import { wants } from './tool-display'
 import { personaName } from '../../state'
+import { copy } from '../../../../themes/active'
 
 /** Header fork button with an anchored confirmation popover to prevent accidental forks. */
 export function ForkButton({ disabled, onFork }: { disabled: boolean; onFork: () => void | Promise<unknown> }) {
@@ -33,7 +34,7 @@ export function ForkButton({ disabled, onFork }: { disabled: boolean; onFork: ()
   return (
     <Popover open={open} onOpenChange={(next) => !forking && setOpen(next)}>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="icon" disabled={disabled} aria-label="Fork chat" title="Fork chat" class="data-[state=open]:bg-accent data-[state=open]:text-foreground">
+        <Button variant="ghost" size="icon" disabled={disabled} aria-label={copy.chat.fork.title} title={copy.chat.fork.title} class="data-[state=open]:bg-accent data-[state=open]:text-foreground">
           <GitFork size={14} />
         </Button>
       </PopoverTrigger>
@@ -47,16 +48,12 @@ export function ForkButton({ disabled, onFork }: { disabled: boolean; onFork: ()
         }}
       >
         <div ref={bodyRef}>
-          <div class="text-[13px] font-medium">Fork this chat?</div>
-          <p class="mt-1 text-xs leading-relaxed text-muted-foreground">
-            Create a copy of this conversation to explore a different path.
-          </p>
+          <div class="text-[13px] font-medium">{copy.chat.fork.confirm}</div>
+          <p class="mt-1 text-xs leading-relaxed text-muted-foreground">{copy.chat.fork.detail}</p>
           <div class="mt-3 flex items-center justify-end gap-1.5">
-            <Button variant="ghost" size="sm" disabled={forking} onClick={() => setOpen(false)}>
-              Cancel
-            </Button>
+            <Button variant="ghost" size="sm" disabled={forking} onClick={() => setOpen(false)}>{copy.common.cancel}</Button>
             <Button data-confirm size="sm" disabled={disabled || forking} onClick={() => void confirm()}>
-              <GitFork size={12} /> {forking ? 'Forking…' : 'Fork chat'}
+              <GitFork size={12} /> {forking ? copy.chat.fork.forking : copy.chat.fork.title}
             </Button>
           </div>
         </div>
@@ -74,8 +71,8 @@ export function ContextMeter({ used, limit, onCompact, disabled }: { used: numbe
       <MenuTrigger asChild>
         <button
           type="button"
-          aria-label="Context window"
-          title={`Context window: ${pct}% full`}
+          aria-label={copy.chat.context.title}
+          title={copy.chat.context.label(pct)}
           class="no-drag flex h-7 items-center justify-center rounded-md px-1.5 text-muted-foreground transition-colors hover:bg-accent data-[state=open]:bg-accent"
         >
           <span class="block h-2 w-5 overflow-hidden rounded-full bg-muted-foreground/20 p-[1.5px]">
@@ -89,24 +86,18 @@ export function ContextMeter({ used, limit, onCompact, disabled }: { used: numbe
       <MenuContent align="end" side="bottom" class="w-72 p-0">
         <div class="p-4">
           <div class="flex items-baseline justify-between">
-            <span class="text-[13px] font-medium">Context window</span>
-            <span class={cn('text-xs tabular-nums', textTone(pct))}>{pct}% full</span>
+            <span class="text-[13px] font-medium">{copy.chat.context.title}</span>
+            <span class={cn('text-xs tabular-nums', textTone(pct))}>{copy.chat.context.full(pct)}</span>
           </div>
           <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-muted">
             <div class={cn('h-full rounded-full transition-[width] duration-500 ease-[var(--ease)]', barTone(pct))} style={{ width: `${Math.max(2, pct)}%` }} />
           </div>
-          <p class="mt-2 text-xs tabular-nums text-muted-foreground">
-            {used.toLocaleString()} of {limit.toLocaleString()} tokens used, about {left.toLocaleString()} left.
-          </p>
-          <p class="mt-2 text-xs leading-relaxed text-muted-foreground">
-            When the context gets full, {personaName()} summarizes older messages so the chat can continue. Your full history stays available.
-          </p>
+          <p class="mt-2 text-xs tabular-nums text-muted-foreground">{copy.chat.context.tokens(used.toLocaleString(), limit.toLocaleString(), left.toLocaleString())}</p>
+          <p class="mt-2 text-xs leading-relaxed text-muted-foreground">{copy.chat.context.explain(personaName())}</p>
         </div>
         <div class="p-2">
           <MenuSeparator />
-          <MenuItem onSelect={onCompact} disabled={disabled} class="w-full justify-start">
-            Summarize now
-          </MenuItem>
+          <MenuItem onSelect={onCompact} disabled={disabled} class="w-full justify-start">{copy.chat.context.summarizeNow}</MenuItem>
         </div>
       </MenuContent>
     </Menu>
@@ -131,8 +122,8 @@ export function ProviderUsageMeter() {
       <MenuTrigger asChild>
         <button
           type="button"
-          aria-label={`${providerLabel(providerId)} usage limits`}
-          title={peak ? `${providerLabel(providerId)} · ${peak.label}: ${pct}%` : `${providerLabel(providerId)} usage limits`}
+          aria-label={copy.chat.usage.limits(providerLabel(providerId))}
+          title={peak ? `${providerLabel(providerId)} · ${peak.label}: ${pct}%` : copy.chat.usage.limits(providerLabel(providerId))}
           class="grid size-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-accent data-[state=open]:bg-accent"
         >
           <svg width="14" height="14" viewBox="0 0 14 14" class="-rotate-90">
@@ -177,9 +168,9 @@ export function PlanToggle() {
   if (t ? t.mode !== 'code' : appMode.value !== 'code') return null
   const on = t ? t.plan : draftPlan.value
   return (
-    <Button variant="ghost" size="sm" aria-pressed={on} aria-label="Plan mode" title={on ? 'Plan mode is on: nothing changes until you approve the plan' : 'Turn on plan mode: explore and propose a plan before changing anything'} class={cn('shrink-0', on && 'bg-primary/10 text-primary hover:text-primary')} onClick={() => (t ? void setPlanMode(t.id, !t.plan) : (draftPlan.value = !draftPlan.value))}>
+    <Button variant="ghost" size="sm" aria-pressed={on} aria-label={copy.chat.planMode.title} title={on ? copy.chat.planMode.on : copy.chat.planMode.off} class={cn('shrink-0', on && 'bg-primary/10 text-primary hover:text-primary')} onClick={() => (t ? void setPlanMode(t.id, !t.plan) : (draftPlan.value = !draftPlan.value))}>
       <ClipboardList size={12} class="shrink-0" />
-      <span class="@max-md:hidden">Plan</span>
+      <span class="@max-md:hidden">{copy.chat.plan.title}</span>
     </Button>
   )
 }
@@ -191,12 +182,12 @@ export function HuddleToggle() {
   if (t ? t.mode !== 'work' : appMode.value !== 'work') return null
   const live = !!t && !!huddle.value && huddle.value.status !== 'ended'
   const on = !live && (t ? t.huddle : draftHuddle.value)
-  const title = live ? 'A Huddle session is running in this chat' : on ? 'Huddle mode is on: experts will join this request' : 'Turn on Huddle mode: experts join and work on your request'
+  const title = live ? copy.chat.huddleMode.running : on ? copy.chat.huddleMode.on : copy.chat.huddleMode.off
   return (
     <Tip label={title}>
-      <Button variant="ghost" size="sm" aria-pressed={on} aria-label="Huddle" disabled={live} class={cn('shrink-0', on && 'bg-primary/10 text-primary hover:text-primary')} onClick={() => (t ? void setHuddleMode(t.id, !t.huddle) : (draftHuddle.value = !draftHuddle.value))}>
+      <Button variant="ghost" size="sm" aria-pressed={on} aria-label={copy.chat.huddleMode.title} disabled={live} class={cn('shrink-0', on && 'bg-primary/10 text-primary hover:text-primary')} onClick={() => (t ? void setHuddleMode(t.id, !t.huddle) : (draftHuddle.value = !draftHuddle.value))}>
         <Users size={12} class="shrink-0" />
-        <span class="@max-md:hidden">Huddle</span>
+        <span class="@max-md:hidden">{copy.chat.huddleMode.title}</span>
       </Button>
     </Tip>
   )
@@ -213,13 +204,13 @@ export function PermissionPicker() {
   return (
     <Menu>
       <MenuTrigger asChild>
-        <Button variant="ghost" size="sm" aria-label={`Permissions: ${cur.label}`} title={cur.label} class={cn('min-w-0 shrink', current === 'auto' && 'text-warning hover:text-warning')}>
+        <Button variant="ghost" size="sm" aria-label={copy.chat.permissions.label(cur.label)} title={cur.label} class={cn('min-w-0 shrink', current === 'auto' && 'text-warning hover:text-warning')}>
           {current === 'auto' ? <TriangleAlert size={12} class="shrink-0" /> : <Shield size={12} class="hidden shrink-0 @max-md:block" />}
           <span class="truncate @max-md:hidden">{cur.label}</span> <ChevronDown size={12} class="shrink-0" />
         </Button>
       </MenuTrigger>
       <MenuContent side="top" class="w-60">
-        <MenuLabel>{t ? 'Permissions in this chat' : 'Permissions for new chats'}</MenuLabel>
+        <MenuLabel>{t ? copy.chat.permissions.thisChat : copy.chat.permissions.newChats}</MenuLabel>
         {PERMISSION_MODES.map((m) => (
           <MenuItem key={m.id} onSelect={() => setPermissionFor(m.id)} class="items-center">
             <span class={cn('min-w-0 flex-1 truncate font-medium', m.id === 'auto' && 'text-warning')}>{m.label}</span>
@@ -234,9 +225,7 @@ export function PermissionPicker() {
         {!s.sandbox.enabled && current === 'auto' && (
           <>
             <MenuSeparator />
-            <div class="px-2 py-1.5 text-xs text-warning">
-              Sandbox is off. Turn it on in Settings → Advanced.
-            </div>
+            <div class="px-2 py-1.5 text-xs text-warning">{copy.chat.permissions.sandboxOff}</div>
           </>
         )}
       </MenuContent>
@@ -250,21 +239,19 @@ export function Setup({ class: cls }: { class?: string } = {}) {
   return (
     <div class={cn('enter mx-auto mb-2.5 flex max-w-3xl flex-wrap items-center gap-2.5 rounded-xl border border-primary/20 bg-primary/[0.04] px-3.5 py-2 text-[13px]', cls)}>
       <Info size={14} class="shrink-0 text-primary" />
-      <span class="flex-1 text-muted-foreground">{personaName()} needs a model to think with. Connect a provider to start.</span>
-      <Button size="sm" variant="outline" class="rounded-lg shadow-card" onClick={() => ((settingsTab.value = 'providers'), (settingsOpen.value = true))}>
-        Connect a provider
-      </Button>
+      <span class="flex-1 text-muted-foreground">{copy.chat.model.needed(personaName())}</span>
+      <Button size="sm" variant="outline" class="rounded-lg shadow-card" onClick={() => ((settingsTab.value = 'providers'), (settingsOpen.value = true))}>{copy.chat.model.connect}</Button>
     </div>
   )
 }
 
 export const CHIP = {
-  thinking: ['Thinking', 'primary'],
-  summarizing: ['Summarizing', 'primary'],
-  working: ['Working', 'primary'],
-  approval: ['Needs approval', 'warning'],
-  asking: ['Waiting for you', 'warning'],
-  done: ['Done', 'success'],
-  stopped: ['Stopped', 'muted'],
-  error: ['Error', 'danger']
+  thinking: [copy.chat.status.thinking, 'primary'],
+  summarizing: [copy.chat.status.summarizingShort, 'primary'],
+  working: [copy.chat.status.workingShort, 'primary'],
+  approval: [copy.chat.status.needsApproval, 'warning'],
+  asking: [copy.chat.status.waitingForYou, 'warning'],
+  done: [copy.common.done, 'success'],
+  stopped: [copy.chat.plan.stopped, 'muted'],
+  error: [copy.chat.status.error, 'danger']
 } as const

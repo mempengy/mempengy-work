@@ -3,6 +3,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { sizeLabel, thumbOf, type Attachment } from '@/attachments'
 import { cn } from '@/lib/utils'
 import { Button } from '../ui/button'
+import { copy } from '../../../../themes/active'
 
 export function Thumb({ id, name, class: cls }: { id: string; name: string; class?: string }) {
   const [src, setSrc] = useState<string | null>(null)
@@ -19,7 +20,7 @@ export function AttachChip({ a, preview, onRemove }: { a: Attachment; preview?: 
         <div class="text-[11px] text-muted-foreground">{sizeLabel(a.size)}</div>
       </div>
       {onRemove && (
-        <Button variant="ghost" size="icon-xs" class="text-foreground shrink-0"  aria-label={`Remove ${a.name}`} onClick={onRemove}>
+        <Button variant="ghost" size="icon-xs" class="text-foreground shrink-0"  aria-label={copy.chat.attachments.remove(a.name)} onClick={onRemove}>
           <X size={12} />
         </Button>
       )}

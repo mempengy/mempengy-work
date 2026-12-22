@@ -4,6 +4,7 @@ import { addQuote } from '@/quotes'
 import { createSideChat, stateOf } from '@/agent'
 import { activeId } from '@/state'
 import { useAnimatedPresence } from '../ui/motion'
+import { copy } from '../../../../themes/active'
 
 /** A "Quote" button that appears over a text selection inside `root`; it adds the passage to the next message. */
 export function QuoteOnSelect({ root, onAdd }: { root: { current: HTMLElement | null }; onAdd: () => void }) {
@@ -55,7 +56,7 @@ export function QuoteOnSelect({ root, onAdd }: { root: { current: HTMLElement | 
       const node = s.anchorNode?.nodeType === Node.ELEMENT_NODE ? s.anchorNode as Element : s.anchorNode?.parentElement
       const source = node?.closest<HTMLElement>('[data-side-chat-index]')
       const r = s.getRangeAt(0).getBoundingClientRect()
-      setPos({ x: Math.min(Math.max(r.left + r.width / 2, 60), window.innerWidth - 60), y: Math.min(Math.max(r.bottom + 8, 56), window.innerHeight - 56), text, userIndex: source?.dataset.sideChatIndex ? Number(source.dataset.sideChatIndex) : undefined, label: source?.dataset.sideChatLabel || 'Chat history' })
+      setPos({ x: Math.min(Math.max(r.left + r.width / 2, 60), window.innerWidth - 60), y: Math.min(Math.max(r.bottom + 8, 56), window.innerHeight - 56), text, userIndex: source?.dataset.sideChatIndex ? Number(source.dataset.sideChatIndex) : undefined, label: source?.dataset.sideChatLabel || copy.chat.history.label })
     }
     document.addEventListener('pointerdown', onPointerDown, true)
     document.addEventListener('pointerup', onPointerUp, true)
@@ -90,17 +91,15 @@ export function QuoteOnSelect({ root, onAdd }: { root: { current: HTMLElement | 
           setPos(null)
           onAdd()
         }}>
-          <QuoteIcon size={13} /> Quote
-        </button>
+          <QuoteIcon size={13} />{copy.chat.quote.quote}</button>
         <span class="mx-0.5 h-4 w-px bg-border" />
-        <button disabled={parentBusy} title={parentBusy ? 'Wait for the main chat to finish first' : 'Start a side chat from this passage'} class="press flex items-center gap-1.5 rounded-sm px-2 py-1 hover:bg-accent disabled:opacity-40" onClick={() => {
+        <button disabled={parentBusy} title={parentBusy ? copy.chat.quote.waitFirst : copy.chat.quote.sideTitle} class="press flex items-center gap-1.5 rounded-sm px-2 py-1 hover:bg-accent disabled:opacity-40" onClick={() => {
           const id = activeId.value
           if (id) void createSideChat(id, { type: 'chat', label: shownPos.label, quote: shownPos.text }, shownPos.userIndex)
           window.getSelection()?.removeAllRanges()
           setPos(null)
         }}>
-          <MessageSquarePlus size={13} /> Ask in side chat
-        </button>
+          <MessageSquarePlus size={13} />{copy.chat.quote.side}</button>
       </div>
     </div>
   )

@@ -2,13 +2,14 @@ import { useState } from 'preact/hooks'
 import { Check, Copy } from 'lucide-preact'
 import { Tip } from '../ui/tooltip'
 import { Button } from '../ui/button'
+import { copy as catalog } from '../../../../themes/active'
 
 export function when(at: number) {
   const m = Math.floor((Date.now() - at) / 60000)
-  if (m < 1) return 'Just now'
-  if (m < 60) return `${m} minute${m === 1 ? '' : 's'} ago`
+  if (m < 1) return catalog.chat.time.justNow
+  if (m < 60) return catalog.chat.time.minutes(m)
   const h = Math.floor(m / 60)
-  if (h < 24) return `${h} hour${h === 1 ? '' : 's'} ago`
+  if (h < 24) return catalog.chat.time.hours(h)
   const d = new Date(at)
   const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
   return `${d.toLocaleDateString([], { month: 'short', day: 'numeric', ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) })}, ${time}`
@@ -27,8 +28,8 @@ export function CopyButton({ text }: { text: string }) {
     }, () => {})
   }
   return (
-    <Tip label={copied ? 'Copied' : 'Copy'}>
-      <Button variant="ghost" size="xs" aria-label="Copy message" onClick={copy}>
+    <Tip label={copied ? catalog.common.copied : catalog.common.copy}>
+      <Button variant="ghost" size="xs" aria-label={catalog.chat.actions.copyMessage} onClick={copy}>
         {copied ? <Check size={11} /> : <Copy size={11} />}
       </Button>
     </Tip>

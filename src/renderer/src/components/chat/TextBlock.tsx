@@ -6,6 +6,7 @@ import { Button } from '../ui/button'
 import { useEnter } from './enter'
 import { CopyButton, MsgTime } from './msg-actions'
 import { MESSAGE_BODY, MODERATOR_ROW, ModeratorAvatar, ModeratorName } from '../../huddle/components/HuddleMessages'
+import { copy } from '../../../../themes/active'
 
 /** What the hover row under the last text of a turn needs. */
 export interface ResponseActions {
@@ -39,15 +40,15 @@ export function TextBlock({ b, sideChatIndex, actions, hideHeader }: { b: Extrac
             <MsgTime at={actions.at} />
             <CopyButton text={actions.text} />
             {actions.onFork && (
-              <Tip label="Fork from here">
-                <Button variant="ghost" size="xs" disabled={actions.busy} aria-label="Fork from here" onClick={actions.onFork}>
+              <Tip label={copy.chat.actions.forkHere}>
+                <Button variant="ghost" size="xs" disabled={actions.busy} aria-label={copy.chat.actions.forkHere} onClick={actions.onFork}>
                   <GitFork size={11} />
                 </Button>
               </Tip>
             )}
             {actions.onSideChat && (
-              <Tip label="Ask in side chat">
-                <Button variant="ghost" size="xs" disabled={actions.busy} aria-label="Ask in side chat" onClick={actions.onSideChat}>
+              <Tip label={copy.chat.actions.askSide}>
+                <Button variant="ghost" size="xs" disabled={actions.busy} aria-label={copy.chat.actions.askSide} onClick={actions.onSideChat}>
                   <MessageSquarePlus size={11} />
                 </Button>
               </Tip>

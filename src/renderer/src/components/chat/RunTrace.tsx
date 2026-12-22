@@ -3,6 +3,7 @@ import { useEffect } from 'preact/hooks'
 import { Markdown } from '../Markdown'
 import { useStickToBottom } from '../ui/motion'
 import { Calm } from './enter'
+import { copy } from '../../../../themes/active'
 
 type ScrollRef = ReturnType<typeof useStickToBottom<HTMLDivElement>>['ref']
 
@@ -33,7 +34,7 @@ export function RunTrace({ header, calm, follow, ready, bottom, children }: { he
 export function ReportCard({ text }: { text: string }) {
   return (
     <div class="rounded-lg border bg-card p-4">
-      <div class="mb-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Reported back</div>
+      <div class="mb-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{copy.chat.trace.reportedBack}</div>
       <div class="select-text text-[13px]">
         <Markdown text={text} />
       </div>

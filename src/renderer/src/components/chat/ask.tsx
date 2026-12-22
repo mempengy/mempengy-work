@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils'
 import { Button } from '../ui/button'
 import { useEnter } from './enter'
 import { personaName } from '../../state'
+import { copy } from '../../../../themes/active'
 
 /** Once answered (or skipped), a question stays in the transcript as a short summary. */
 export function AskSummary({ b }: { b: Extract<Block, { kind: 'ask' }> }) {
@@ -15,13 +16,13 @@ export function AskSummary({ b }: { b: Extract<Block, { kind: 'ask' }> }) {
     <div class={cn(useEnter(b.id, 'enter-soft'), 'rounded-xl border border-border/70 bg-muted/35 px-3.5 py-2.5 text-[13px] shadow-card')}>
       <div class="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
         <CircleHelp size={12} class="shrink-0" />
-        <span>{b.status === 'skipped' ? 'Questions skipped' : 'You answered'}</span>
+        <span>{b.status === 'skipped' ? copy.chat.ask.skipped : copy.chat.ask.answered}</span>
       </div>
       {hasAnswers && (
         <div class="mt-1.5 space-y-1">
           {b.answers!.map((a, i) => (
             <div key={i} class="flex gap-2.5">
-              <span class="shrink-0 text-muted-foreground">{b.questions[i]?.header ?? 'Q'}</span>
+              <span class="shrink-0 text-muted-foreground">{b.questions[i]?.header ?? copy.chat.ask.q}</span>
               <span class="min-w-0 select-text font-medium">{[...a.selected, ...(a.text ? [a.text] : [])].join(', ') || '—'}</span>
             </div>
           ))}
@@ -101,22 +102,22 @@ export function AskPanel({ b, threadId }: { b: Extract<Block, { kind: 'ask' }>; 
   })
 
   return (
-    <div class="enter mx-auto mb-2.5 max-w-3xl overflow-hidden rounded-2xl border bg-card shadow-composer" role="group" aria-label={`Question from ${personaName()}`}>
+    <div class="enter mx-auto mb-2.5 max-w-3xl overflow-hidden rounded-2xl border bg-card shadow-composer" role="group" aria-label={copy.chat.ask.from(personaName())}>
       {n > 1 && (
         <div class="h-[2px] w-full bg-muted/70">
           <div class="h-full bg-primary transition-[width] duration-300 ease-[var(--ease)]" style={{ width: `${((step + 1) / n) * 100}%` }} />
         </div>
       )}
       <div class="flex items-center gap-2 px-4 pt-3.5 pb-1">
-        <span class="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{q.header || 'Question'}</span>
-        {q.multiSelect && <span class="text-[11px] text-muted-foreground/75">· Select any</span>}
+        <span class="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{q.header || copy.chat.ask.question}</span>
+        {q.multiSelect && <span class="text-[11px] text-muted-foreground/75">{copy.chat.ask.selectAny}</span>}
         {n > 1 && (
           <div class="ml-auto flex items-center gap-1 text-xs text-muted-foreground">
-            <Button variant="ghost" size="icon-xs" class="text-muted-foreground hover:text-foreground disabled:opacity-30" disabled={step === 0} onClick={() => setStep(step - 1)} aria-label="Previous question">
+            <Button variant="ghost" size="icon-xs" class="text-muted-foreground hover:text-foreground disabled:opacity-30" disabled={step === 0} onClick={() => setStep(step - 1)} aria-label={copy.chat.ask.previous}>
               <ChevronLeft size={14} />
             </Button>
             <span class="px-0.5 tabular-nums">{step + 1} / {n}</span>
-            <Button variant="ghost" size="icon-xs" class="text-muted-foreground hover:text-foreground disabled:opacity-30" disabled={last} onClick={() => setStep(step + 1)} aria-label="Next question">
+            <Button variant="ghost" size="icon-xs" class="text-muted-foreground hover:text-foreground disabled:opacity-30" disabled={last} onClick={() => setStep(step + 1)} aria-label={copy.chat.ask.next}>
               <ChevronRight size={14} />
             </Button>
           </div>
@@ -183,7 +184,7 @@ export function AskPanel({ b, threadId }: { b: Extract<Block, { kind: 'ask' }>; 
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && !e.isComposing && canSubmit) next()
                 }}
-                placeholder="Or write your own answer…"
+                placeholder={copy.chat.ask.ownAnswer}
                 class="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground/70"
               />
             </label>
@@ -201,20 +202,20 @@ export function AskPanel({ b, threadId }: { b: Extract<Block, { kind: 'ask' }>; 
                 next()
               }
             }}
-            placeholder={q.placeholder || 'Type your answer…'}
+            placeholder={q.placeholder || copy.chat.ask.typeAnswer}
             class="mt-3 block w-full resize-y rounded-xl border bg-muted/35 px-3.5 py-2.5 text-[13px] outline-none transition-[border-color,background-color] placeholder:text-muted-foreground/70 focus:border-primary/40 focus:bg-card"
           />
         )}
       </div>
       <div class="flex items-center gap-2 px-4 pb-3 pt-0.5">
         <span class="hidden text-[11px] text-muted-foreground/80 sm:inline">
-          {!open ? `1–${Math.min(9, q.options.length)} to choose · ↵ next` : '↵ to continue'}
+          {!open ? copy.chat.ask.keys(Math.min(9, q.options.length)) : copy.chat.ask.continue}
         </span>
         <div class="ml-auto flex items-center gap-1.5">
-          <Button size="sm" variant="ghost" class="h-8 rounded-lg" onClick={skip}>Skip</Button>
-          {step > 0 && <Button size="sm" variant="outline" class="h-8 rounded-lg" onClick={() => setStep(step - 1)}>Back</Button>}
+          <Button size="sm" variant="ghost" class="h-8 rounded-lg" onClick={skip}>{copy.common.skip}</Button>
+          {step > 0 && <Button size="sm" variant="outline" class="h-8 rounded-lg" onClick={() => setStep(step - 1)}>{copy.common.back}</Button>}
           <Button size="sm" class="h-8 rounded-lg px-3.5" disabled={!canSubmit} onClick={next}>
-            {last ? 'Send answers' : 'Next'}
+            {last ? copy.chat.ask.send : copy.common.next}
           </Button>
         </div>
       </div>

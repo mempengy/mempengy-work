@@ -22,6 +22,7 @@ import { AnimatedCheck, Collapse } from '../ui/motion'
 import { base, toolInput, toolMeta, wants } from './tool-display'
 import { useCanAnimate } from './enter'
 import { activeId, personaName } from '../../state'
+import { copy } from '../../../../themes/active'
 
 export function isShellTool(name: string) {
   return name === 'execute' || name === 'bash' || name === 'bash_start'
@@ -29,9 +30,9 @@ export function isShellTool(name: string) {
 
 export function sandboxBadge(args: Record<string, unknown>) {
   const sb = settings.value?.sandbox ?? { enabled: true, network: true }
-  if (!sb.enabled || args.unsandboxed === true) return { label: 'Unsandboxed', cls: 'bg-danger/15 text-danger' }
-  if (sb.network || args.network === true) return { label: 'Sandboxed, online', cls: 'bg-muted text-muted-foreground' }
-  return { label: 'Sandboxed, offline', cls: 'bg-muted text-muted-foreground' }
+  if (!sb.enabled || args.unsandboxed === true) return { label: copy.chat.approval.unsandboxed, cls: 'bg-danger/15 text-danger' }
+  if (sb.network || args.network === true) return { label: copy.chat.approval.online, cls: 'bg-muted text-muted-foreground' }
+  return { label: copy.chat.approval.offline, cls: 'bg-muted text-muted-foreground' }
 }
 
 const BOILERPLATE_DESC = /^Tool execution requires approval\b/i
@@ -44,7 +45,7 @@ function customDescription(desc?: string): string | undefined {
 function shellMetaChips(args: Record<string, unknown>): string[] {
   const chips: string[] = []
   if (typeof args.timeout_sec === 'number' && Number.isFinite(args.timeout_sec) && args.timeout_sec > 0) {
-    chips.push(`${args.timeout_sec}s timeout`)
+    chips.push(copy.chat.approval.timeout(args.timeout_sec))
   }
   return chips
 }
@@ -53,7 +54,7 @@ function summarizeCommand(text: string): string | null {
   const match = text.match(/cat\s+>>?\s*([^\s;&|'"]+)\s*<<-?\s*['"]?[A-Za-z_]\w*['"]?/)
   if (!match) return null
   const lines = text.split('\n').length
-  return `Writes ${base(match[1])} · ${lines} ${lines === 1 ? 'line' : 'lines'}`
+  return copy.chat.approval.writes(base(match[1]), lines)
 }
 
 function RequestPreview({ name, args }: { name: string; args: Record<string, unknown> }) {
@@ -111,7 +112,7 @@ function RequestPreview({ name, args }: { name: string; args: Record<string, unk
           onClick={() => setExpanded((v) => !v)}
         >
           <ChevronDown size={12} class={cn('transition-transform', expanded && 'rotate-180')} />
-          {expanded ? 'Show less' : `Show all (${lines} ${lines === 1 ? 'line' : 'lines'})`}
+          {expanded ? copy.chat.approval.showLess : copy.chat.approval.showAll(lines)}
         </button>
       )}
     </div>
@@ -138,7 +139,7 @@ function ApprovalCardDefault({ b, threadId }: { b: Extract<Block, { kind: 'appro
   const project = activeProject()
   const canAlways = !!always && !!project
   const send = (d: Decision[]) => void (threadId ? decideThread(threadId, d) : decide(d))
-  const label = { pending: 'Needs your OK', approved: 'Allowed', rejected: 'Not allowed', edited: 'Allowed, with your changes' }[b.status]
+  const label = { pending: copy.chat.approval.needsOk, approved: copy.chat.approval.allowed, rejected: copy.chat.approval.notAllowed, edited: copy.chat.approval.edited }[b.status]
   const canAnimate = useCanAnimate(b.id)
   const enter = canAnimate ? 'enter' : ''
   const singleBadge = isSingleShell ? sandboxBadge(single!.call.args) : null
@@ -172,7 +173,7 @@ function ApprovalCardDefault({ b, threadId }: { b: Extract<Block, { kind: 'appro
       <div class="flex items-center gap-2 font-medium">
         <span>{label}</span>
         {singleBadge && <Badge shape="pill" class={cn('ml-auto', singleBadge.cls)}>{singleBadge.label}</Badge>}
-        {usesComputer && <Badge shape="pill" class="ml-auto bg-danger/15 text-danger">Outside the sandbox</Badge>}
+        {usesComputer && <Badge shape="pill" class="ml-auto bg-danger/15 text-danger">{copy.chat.approval.outside}</Badge>}
       </div>
       <Collapse open>
         <div class={cn('space-y-2 pt-2', b.requests.length > 1 && 'max-h-[50vh] overflow-y-auto pr-1')}>
@@ -182,8 +183,7 @@ function ApprovalCardDefault({ b, threadId }: { b: Extract<Block, { kind: 'appro
             return (
               <div key={r.call.id}>
                 <p class="flex flex-wrap items-center gap-1.5 text-muted-foreground">
-                  <span>
-                    {personaName()} wants to <span class="font-medium text-foreground">{wants(r.call.name, r.call.args)}</span>.
+                  <span>{copy.chat.approval.wantsTo(personaName())}<span class="font-medium text-foreground">{wants(r.call.name, r.call.args)}</span>.
                   </span>
                   {rb && <Badge shape="pill" class={rb.cls}>{rb.label}</Badge>}
                 </p>
@@ -194,13 +194,9 @@ function ApprovalCardDefault({ b, threadId }: { b: Extract<Block, { kind: 'appro
                     {isSingleShell && (
                       <div class="flex flex-wrap gap-4 text-xs text-muted-foreground">
                         <label class="flex cursor-pointer items-center gap-1.5">
-                          <Checkbox checked={netOpt} onChange={(e) => setNetOpt((e.target as HTMLInputElement).checked)} />
-                          Allow network for this command
-                        </label>
+                          <Checkbox checked={netOpt} onChange={(e) => setNetOpt((e.target as HTMLInputElement).checked)} />{copy.chat.approval.allowNetwork}</label>
                         <label class="flex cursor-pointer items-center gap-1.5">
-                          <Checkbox checked={unsandboxedOpt} onChange={(e) => setUnsandboxedOpt((e.target as HTMLInputElement).checked)} />
-                          Run unsandboxed
-                        </label>
+                          <Checkbox checked={unsandboxedOpt} onChange={(e) => setUnsandboxedOpt((e.target as HTMLInputElement).checked)} />{copy.chat.approval.runUnsandboxed}</label>
                       </div>
                     )}
                   </div>
@@ -211,55 +207,47 @@ function ApprovalCardDefault({ b, threadId }: { b: Extract<Block, { kind: 'appro
             )
           })}
         </div>
-        {usesComputer && <p class="mt-2 text-xs text-muted-foreground">This is another app on your Mac. What {personaName()} sees of it is sent to your model provider.</p>}
+        {usesComputer && <p class="mt-2 text-xs text-muted-foreground">{copy.chat.approval.otherApp(personaName())}</p>}
         <div class="mt-3 flex flex-wrap gap-2 pb-0.5">
           {editing ? (
             <>
-              <Button size="sm" onClick={submitEdit}>Run my version</Button>
-              <Button size="sm" variant="outline" onClick={() => setEditing(false)}>Cancel</Button>
+              <Button size="sm" onClick={submitEdit}>{copy.chat.approval.runMine}</Button>
+              <Button size="sm" variant="outline" onClick={() => setEditing(false)}>{copy.common.cancel}</Button>
             </>
           ) : (
             <>
-              <Button size="sm" onClick={() => send(b.requests.map(() => ({ type: 'approve' as const })))}>Allow</Button>
+              <Button size="sm" onClick={() => send(b.requests.map(() => ({ type: 'approve' as const })))}>{copy.chat.approval.allow}</Button>
               {wantsNet && (
-                <Button size="sm" variant="outline" onClick={() => send(b.requests.map(() => ({ type: 'approve' as const, scope: 'chat' as const })))}>
-                  Allow network for this conversation
-                </Button>
+                <Button size="sm" variant="outline" onClick={() => send(b.requests.map(() => ({ type: 'approve' as const, scope: 'chat' as const })))}>{copy.chat.approval.allowNetworkChat}</Button>
               )}
-              <Button size="sm" variant="outline" class="hover:border-danger/40 hover:bg-danger/5 hover:text-danger" onClick={() => send(b.requests.map(() => ({ type: 'reject' as const, message: 'The user did not allow this.' })))}>
-                Don't allow
-              </Button>
+              <Button size="sm" variant="outline" class="hover:border-danger/40 hover:bg-danger/5 hover:text-danger" onClick={() => send(b.requests.map(() => ({ type: 'reject' as const, message: 'The user did not allow this.' })))}>{copy.chat.approval.deny}</Button>
               {(canEdit || canNet || canUnsandbox || canAlways) && (
                 <Menu>
                   <MenuTrigger asChild>
-                    <Button size="icon" variant="ghost" aria-label="More options"><MoreHorizontal size={14} /></Button>
+                    <Button size="icon" variant="ghost" aria-label={copy.chat.approval.more}><MoreHorizontal size={14} /></Button>
                   </MenuTrigger>
                   <MenuContent class="w-64">
                     {canAlways && (
                       <MenuItem onSelect={() => send([{ type: 'approve', alwaysAllow: always! }])}>
                         <ShieldCheck size={13} class="text-muted-foreground" />
-                        <span class="min-w-0 truncate">Always allow <code class="font-mono text-[12px]">{always}</code> in {project!.name}</span>
+                        <span class="min-w-0 truncate">{copy.chat.approval.always}<code class="font-mono text-[12px]">{always}</code>{copy.chat.approval.inProject(project!.name)}</span>
                       </MenuItem>
                     )}
                     {canEdit && (
                       <MenuItem onSelect={() => setEditing(true)}>
-                        <Pencil size={13} class="text-muted-foreground" /> Edit before running
-                      </MenuItem>
+                        <Pencil size={13} class="text-muted-foreground" />{copy.chat.approval.editFirst}</MenuItem>
                     )}
                     {canNet && (
                       <MenuItem onSelect={() => approveWith({ network: true })}>
-                        <Globe size={13} class="text-muted-foreground" /> Allow once, with network
-                      </MenuItem>
+                        <Globe size={13} class="text-muted-foreground" />{copy.chat.approval.onceNetwork}</MenuItem>
                     )}
                     {canNet && (
                       <MenuItem onSelect={() => approveWith({ network: true }, 'chat')}>
-                        <Globe size={13} class="text-muted-foreground" /> Allow network for this conversation
-                      </MenuItem>
+                        <Globe size={13} class="text-muted-foreground" />{copy.chat.approval.allowNetworkChatItem}</MenuItem>
                     )}
                     {canUnsandbox && (
                       <MenuItem class="text-danger data-[highlighted]:text-danger" onSelect={() => approveWith({ unsandboxed: true })}>
-                        <ShieldOff size={13} /> Allow and run unsandboxed
-                      </MenuItem>
+                        <ShieldOff size={13} />{copy.chat.approval.allowUnsandboxed}</MenuItem>
                     )}
                   </MenuContent>
                 </Menu>
@@ -286,7 +274,7 @@ function HatchedPrompt({ prompt }: { prompt: string }) {
     <div class="mt-1 text-xs leading-snug text-muted-foreground/80">
       <button type="button" class="inline-flex items-center gap-0.5 hover:text-foreground" aria-expanded={open} onClick={() => setOpen(!open)}>
         <ChevronDown class={cn('size-3 transition-transform', open && 'rotate-180')} />
-        {open ? 'Hide prompt' : 'Show prompt'}
+        {open ? copy.chat.approval.hidePrompt : copy.chat.approval.showPrompt}
       </button>
       <Collapse open={open}>
         <p class="mt-1 whitespace-pre-wrap">{prompt}</p>
@@ -320,7 +308,7 @@ function HuddleSuggestion({ b, threadId, call }: { b: Extract<Block, { kind: 'ap
   const [note, setNote] = useState('')
   const sendNote = () => {
     const text = note.trim()
-    if (text) send([{ type: 'reject', message: `The user did not approve this ${adding ? 'addition' : 'Huddle session'} as proposed and asks for a change: ${text}\nRevise the proposal accordingly and propose it again (hatch or look up experts if needed). Do not start anything without the user's approval.` }])
+    if (text) send([{ type: 'reject', message: `The user did not approve this ${adding ? 'addition' : copy.chat.huddle.session} as proposed and asks for a change: ${text}\nRevise the proposal accordingly and propose it again (hatch or look up experts if needed). Do not start anything without the user's approval.` }])
   }
   const cost = Math.max(picked.length, 1) + 1
   const [open, setOpen] = useState(false)
@@ -329,13 +317,11 @@ function HuddleSuggestion({ b, threadId, call }: { b: Extract<Block, { kind: 'ap
     <div class="overflow-hidden rounded-2xl border bg-card">
       <div class="px-6 pb-1 pt-5">
         <div class="flex items-center gap-2 text-xs tracking-wide text-muted-foreground">
-          <span>{persona} proposes {adding ? 'an addition to Huddle' : 'a Huddle session'}</span>
+          <span>{copy.chat.huddle.proposes(persona, adding)}</span>
           <span class="ml-auto flex items-center gap-1.5">
-            <span class="size-1.5 animate-pulse rounded-full bg-primary" />
-            Waiting for you
-          </span>
+            <span class="size-1.5 animate-pulse rounded-full bg-primary" />{copy.chat.status.waitingForYou}</span>
         </div>
-        <div role="heading" aria-level={3} class="mt-3 font-serif text-[21px] font-normal leading-snug tracking-normal">{title || (adding ? 'Add to Huddle' : 'Start Huddle')}</div>
+        <div role="heading" aria-level={3} class="mt-3 font-serif text-[21px] font-normal leading-snug tracking-normal">{title || (adding ? copy.chat.huddle.addTo : copy.chat.huddle.start)}</div>
         {rest && (
           <>
             <Collapse open={open}>
@@ -343,20 +329,20 @@ function HuddleSuggestion({ b, threadId, call }: { b: Extract<Block, { kind: 'ap
             </Collapse>
             <button type="button" class="mt-2 inline-flex items-center gap-1 text-[13px] text-muted-foreground hover:text-foreground" onClick={() => setOpen(!open)}>
               <ChevronDown class={cn('size-3.5 transition-transform', open && 'rotate-180')} />
-              {open ? 'Hide full brief' : 'Show full brief'}
+              {open ? copy.chat.huddle.hideBrief : copy.chat.huddle.showBrief}
             </button>
           </>
         )}
       </div>
       <div class="px-6 pt-2">
-        <div class="pb-1 pt-2 text-xs tracking-wide text-muted-foreground">{editing ? `Pick who joins (up to ${MAX_MEMBERS})` : 'Who joins'}</div>
+        <div class="pb-1 pt-2 text-xs tracking-wide text-muted-foreground">{editing ? copy.chat.huddle.pick(MAX_MEMBERS) : copy.chat.huddle.who}</div>
         <ul class="divide-y">
           {shown.map((h) => (
             <li key={h.id} class="flex items-start gap-3 py-2.5">
-              {editing && <Checkbox class="mt-2" aria-label={`Include ${h.name}`} checked={picked.includes(h.id)} disabled={!picked.includes(h.id) && picked.length >= MAX_MEMBERS} onChange={() => toggle(h.id)} />}
+              {editing && <Checkbox class="mt-2" aria-label={copy.chat.huddle.include(h.name)} checked={picked.includes(h.id)} disabled={!picked.includes(h.id) && picked.length >= MAX_MEMBERS} onChange={() => toggle(h.id)} />}
               <MemberAvatar initials={h.initials} color={colorOf(h.color)} size={30} avatar={h.avatar} />
               <div class="min-w-0 flex-1">
-                <div class="text-sm font-medium">{h.name}{firstTake && !firstTake.includes(h.id) && <span class="ml-1.5 text-xs font-normal text-muted-foreground">joins when called</span>}</div>
+                <div class="text-sm font-medium">{h.name}{firstTake && !firstTake.includes(h.id) && <span class="ml-1.5 text-xs font-normal text-muted-foreground">{copy.chat.huddle.onCall}</span>}</div>
                 <div class="text-[13px] leading-snug text-muted-foreground">{h.short}</div>
                 {h.hatched && <HatchedPrompt prompt={h.prompt} />}
               </div>
@@ -366,8 +352,8 @@ function HuddleSuggestion({ b, threadId, call }: { b: Extract<Block, { kind: 'ap
       </div>
       <div class="mx-6 mt-3 flex items-center gap-4 rounded-[10px] bg-muted/60 px-3.5 py-3">
         <div class="min-w-0 flex-1">
-          <div class="text-[13px] font-medium">About {cost}× a normal reply</div>
-          <div class="mt-0.5 text-xs text-muted-foreground">Nothing starts until you say so.</div>
+          <div class="text-[13px] font-medium">{copy.chat.huddle.cost(cost)}</div>
+          <div class="mt-0.5 text-xs text-muted-foreground">{copy.chat.huddle.nothingStarts}</div>
         </div>
         <div class="flex w-28 gap-[3px]" aria-hidden="true">
           {Array.from({ length: Math.min(cost, 8) }, (_, i) => <span key={i} class="h-1 flex-1 rounded-full bg-foreground" />)}
@@ -376,18 +362,18 @@ function HuddleSuggestion({ b, threadId, call }: { b: Extract<Block, { kind: 'ap
       <div class="mx-6 mt-3 flex items-center gap-2">
         <Input
           value={note}
-          placeholder={`Tell ${persona} what to change…`}
-          aria-label={`Tell ${persona} what to change`}
+          placeholder={copy.chat.huddle.tellPlaceholder(persona)}
+          aria-label={copy.chat.huddle.tell(persona)}
           onInput={(e) => setNote((e.currentTarget as HTMLInputElement).value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); sendNote() } }}
         />
-        <Button variant="outline" size="sm" disabled={!note.trim()} onClick={sendNote}>Send</Button>
+        <Button variant="outline" size="sm" disabled={!note.trim()} onClick={sendNote}>{copy.common.send}</Button>
       </div>
       <div class="flex items-center gap-1.5 px-6 pb-5 pt-4">
-        <Button variant="ghost" size="sm" class="-ml-2 text-muted-foreground" onClick={() => send([{ type: 'reject', message: `The user wants to continue without a huddle.` }])}>Just you and {persona}</Button>
+        <Button variant="ghost" size="sm" class="-ml-2 text-muted-foreground" onClick={() => send([{ type: 'reject', message: `The user wants to continue without a huddle.` }])}>{copy.chat.huddle.solo(persona)}</Button>
         <span class="flex-1" />
-        {!adding && <Button variant="outline" size="sm" onClick={() => setEditing(!editing)}>{editing ? 'Done' : 'Edit hats'}</Button>}
-        <Button size="sm" disabled={picked.length === 0} onClick={() => send([changed ? { type: 'edit', args: { ...call.args, hats: picked, first_take: firstTake ? firstTake.filter((id) => picked.includes(id)) : undefined } } : { type: 'approve' }])}>{adding ? 'Add to huddle' : 'Start huddle'}</Button>
+        {!adding && <Button variant="outline" size="sm" onClick={() => setEditing(!editing)}>{editing ? copy.common.done : copy.chat.huddle.editHats}</Button>}
+        <Button size="sm" disabled={picked.length === 0} onClick={() => send([changed ? { type: 'edit', args: { ...call.args, hats: picked, first_take: firstTake ? firstTake.filter((id) => picked.includes(id)) : undefined } } : { type: 'approve' }])}>{adding ? copy.chat.huddle.addToLower : copy.chat.huddle.startLower}</Button>
       </div>
     </div>
   )

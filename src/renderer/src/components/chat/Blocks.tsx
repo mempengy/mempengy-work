@@ -22,6 +22,7 @@ import { ErrorCard } from './ErrorCard'
 import { ChangesCard } from './ChangesCard'
 import { createSideChat, forkThread } from '@/agent'
 import type { ResponseActions } from './TextBlock'
+import { copy } from '../../../../themes/active'
 
 /** One non-user block of the transcript. A new block kind that is not handled here fails the build. */
 interface BlockContentProps {
@@ -172,7 +173,7 @@ export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threa
     for (const it of grouped) {
       if (it.kind === 'block' && it.b.kind === 'approval' && it.b.status === 'approved') continue
       const sideChatIndex = userIdx >= 0 && userIdx < users - 1 ? userIdx + 1 : undefined
-      const sideChatLabel = sideChatIndex === undefined ? 'Chat history' : `Assistant response ${sideChatIndex}`
+      const sideChatLabel = sideChatIndex === undefined ? copy.chat.history.label : copy.chat.history.sideResponse(sideChatIndex)
       if (it.kind === 'block' && it.b.kind === 'user') userIdx++
       // Whose is a row inside a huddle? The facilitator's thinking and tool calls are its own business: the band leaves them out and the
       // moderator's trace shows them. Its words are a message like any member's.
@@ -255,7 +256,7 @@ export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threa
       ...end,
       busy,
       onFork: () => void forkThread(actionsFor, sideChatIndex),
-      onSideChat: () => void createSideChat(actionsFor, { type: 'chat', label: `Assistant response ${turn}`, quote: end.text }, sideChatIndex)
+      onSideChat: () => void createSideChat(actionsFor, { type: 'chat', label: copy.chat.history.response(turn), quote: end.text }, sideChatIndex)
     } : undefined
     return <BlockContent b={b} status={status} livePlan={b.id === lastPlanId} threadId={threadId} sideChatIndex={sideChatIndex} actions={actions} hideHeader={row.cont} continued={row.continued} huddleStats={row.huddleStats} />
   }

@@ -7,6 +7,7 @@ import { Separator } from '../ui/separator'
 import { Caret, Collapse } from '../ui/motion'
 import { useEnter } from './enter'
 import { useElapsed } from './use-elapsed'
+import { copy } from '../../../../themes/active'
 
 export function CompactNote({ b }: { b: Extract<Block, { kind: 'compacted' }> }) {
   const [open, setOpen] = useState(false)
@@ -33,14 +34,14 @@ export function CompactNote({ b }: { b: Extract<Block, { kind: 'compacted' }> })
           onClick={() => setOpen(!open)}
           title={
             streaming
-              ? "Summarizing older messages so the conversation fits the model's context window."
-              : "Older messages were summarized so the conversation fits the model's context window. The full history is still here."
+              ? copy.chat.compact.runningDetail
+              : copy.chat.compact.doneDetail
           }
           class="flex items-center gap-1.5 transition-colors enabled:hover:text-foreground"
         >
           {streaming && <Loader2 size={12} class="shrink-0 animate-spin text-primary" />}
-          {streaming ? <span class="shimmer font-medium">Summarizing our conversation</span> : <span>Earlier messages summarized</span>}
-          {streaming && secs >= 1 && <span class="tabular-nums text-muted-foreground/70">{secs}s</span>}
+          {streaming ? <span class="shimmer font-medium">{copy.chat.status.summarizing}</span> : <span>{copy.chat.compact.done}</span>}
+          {streaming && secs >= 1 && <span class="tabular-nums text-muted-foreground/70">{copy.common.seconds(secs)}</span>}
           {hasSummary && <ChevronRight size={11} class={cn('transition-transform duration-200', open && 'rotate-90')} />}
         </button>
         <Separator class="flex-1" />

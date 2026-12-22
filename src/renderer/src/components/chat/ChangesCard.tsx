@@ -6,6 +6,7 @@ import { openTab } from '@/tabs'
 import type { Block } from '../../../../shared/transcript'
 import { cn } from '@/lib/utils'
 import { useEnter } from './enter'
+import { copy } from '../../../../themes/active'
 
 const SHOWN = 3
 const num = (n: number) => n.toLocaleString('en-US')
@@ -38,12 +39,12 @@ export function ChangesCard({ b, threadId: given }: { b: Extract<Block, { kind: 
   return (
     <div class={cn(useEnter(b.id, 'enter-soft'), 'overflow-hidden rounded-lg border bg-card text-[13px] shadow-card')}>
       <div class="flex items-baseline gap-2.5 border-b px-4 py-2.5">
-        <span class="font-medium">Changed {b.files.length}{b.truncated ? '+' : ''} {b.files.length === 1 ? 'file' : 'files'}</span>
+        <span class="font-medium">{copy.chat.changes.changed(b.files.length, b.truncated)}</span>
         <span class="font-mono text-xs text-success">+{num(b.additions)}</span>
         <span class="font-mono text-xs text-destructive">−{num(b.deletions)}</span>
         {b.files.length > SHOWN && (
           <button class="text-xs text-muted-foreground hover:text-foreground" onClick={() => setAll(!all)}>
-            {all ? 'Hide changes' : 'View changes'}
+            {all ? copy.chat.changes.hide : copy.chat.changes.view}
           </button>
         )}
       </div>
@@ -58,11 +59,9 @@ export function ChangesCard({ b, threadId: given }: { b: Extract<Block, { kind: 
           </div>
         ))}
         {!all && b.files.length > SHOWN && (
-          <button class="w-full px-4 py-1.5 text-left text-muted-foreground hover:text-foreground" onClick={() => setAll(true)}>
-            Show {b.files.length - SHOWN} more
-          </button>
+          <button class="w-full px-4 py-1.5 text-left text-muted-foreground hover:text-foreground" onClick={() => setAll(true)}>{copy.chat.changes.showMore(b.files.length - SHOWN)}</button>
         )}
-        {b.truncated && all && <div class="px-4 py-1.5 text-xs text-muted-foreground">Some changes may not be listed.</div>}
+        {b.truncated && all && <div class="px-4 py-1.5 text-xs text-muted-foreground">{copy.chat.changes.partial}</div>}
       </div>
     </div>
   )

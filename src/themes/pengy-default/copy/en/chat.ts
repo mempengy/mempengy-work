@@ -110,7 +110,13 @@ export default {
     working: 'Working on it',
     summarizing: 'Summarizing our conversation',
     waiting: 'Waiting for your decision ',
-    stopped: ' Stopped. Send a message to continue.'
+    stopped: ' Stopped. Send a message to continue.',
+    waitingForYou: 'Waiting for you',
+    error: 'Error',
+    workingShort: 'Working',
+    thinking: 'Thinking',
+    summarizingShort: 'Summarizing',
+    needsApproval: 'Needs approval'
   },
   list: {
     jumpToRequest: 'Jump to the request',
@@ -123,5 +129,471 @@ export default {
   focus: {
     stop: (name: string) => `Stop talking to ${name}`,
     talkingTo: (name: string) => `Talking to ${name}`
+  },
+  tools: {
+    bash: {
+      done: 'Ran a command',
+      doing: 'Running a command'
+    },
+    execute: {
+      done: 'Ran a command',
+      doing: 'Running a command'
+    },
+    read_file: {
+      done: 'Read {x}',
+      doing: 'Reading {x}'
+    },
+    write_file: {
+      done: 'Wrote {x}',
+      doing: 'Writing {x}'
+    },
+    edit_file: {
+      done: 'Edited {x}',
+      doing: 'Editing {x}'
+    },
+    delete: {
+      done: 'Deleted {x}',
+      doing: 'Deleting {x}'
+    },
+    ls: {
+      done: 'Listed files',
+      doing: 'Listing files'
+    },
+    glob: {
+      done: 'Searched for files',
+      doing: 'Searching for files'
+    },
+    grep: {
+      done: 'Searched in files',
+      doing: 'Searching in files'
+    },
+    task: {
+      done: 'Delegated a task',
+      doing: 'Delegating a task'
+    },
+    use_tools: {
+      done: 'Loaded more tools',
+      doing: 'Loading more tools'
+    },
+    computer_list: {
+      done: 'Checked the open apps',
+      doing: 'Checking the open apps'
+    },
+    computer_open_app: {
+      done: 'Opened {x}',
+      doing: 'Opening {x}'
+    },
+    computer_look: {
+      done: 'Looked at {x}',
+      doing: 'Looking at {x}'
+    },
+    computer_zoom: {
+      done: 'Zoomed in on {x}',
+      doing: 'Zooming in on {x}'
+    },
+    computer_click: {
+      done: 'Clicked in {x}',
+      doing: 'Clicking in {x}'
+    },
+    computer_drag: {
+      done: 'Dragged in {x}',
+      doing: 'Dragging in {x}'
+    },
+    computer_scroll: {
+      done: 'Scrolled {x}',
+      doing: 'Scrolling {x}'
+    },
+    computer_type: {
+      done: 'Typed into {x}',
+      doing: 'Typing into {x}'
+    },
+    computer_key: {
+      done: 'Pressed a key in {x}',
+      doing: 'Pressing a key in {x}'
+    },
+    computer_set_value: {
+      done: 'Filled in a field in {x}',
+      doing: 'Filling in a field in {x}'
+    },
+    browser_navigate: {
+      done: 'Opened {x}',
+      doing: 'Opening {x}'
+    },
+    browser_snapshot: {
+      done: 'Looked at the page',
+      doing: 'Looking at the page'
+    },
+    browser_click: {
+      done: 'Clicked on the page',
+      doing: 'Clicking on the page'
+    },
+    browser_type: {
+      done: 'Typed into the page',
+      doing: 'Typing into the page'
+    },
+    browser_extract_text: {
+      done: 'Read the page',
+      doing: 'Reading the page'
+    },
+    browser_open_tab: {
+      done: 'Opened a new tab',
+      doing: 'Opening a new tab'
+    },
+    browser_list_tabs: {
+      done: 'Checked the open tabs',
+      doing: 'Checking the open tabs'
+    },
+    browser_close_tab: {
+      done: 'Closed a tab',
+      doing: 'Closing a tab'
+    },
+    browser_show: {
+      done: 'Showed a tab',
+      doing: 'Showing a tab'
+    },
+    browser_hide: {
+      done: 'Hid a tab',
+      doing: 'Hiding a tab'
+    },
+    artifact_create: {
+      done: 'Created “{x}”',
+      doing: 'Creating “{x}”'
+    },
+    flow_create: {
+      done: 'Drew flow “{x}”',
+      doing: 'Drawing flow “{x}”'
+    },
+    flow_update: {
+      done: 'Updated the flow',
+      doing: 'Updating the flow'
+    },
+    a2ui_create: {
+      done: 'Created visual “{x}”',
+      doing: 'Creating visual “{x}”'
+    },
+    a2ui_update: {
+      done: 'Updated the visual',
+      doing: 'Updating the visual'
+    },
+    show_image: {
+      done: 'Showed a picture',
+      doing: 'Showing a picture'
+    },
+    show_frame: {
+      done: 'Showed “{x}”',
+      doing: 'Showing “{x}”'
+    },
+    html_create: {
+      done: 'Created canvas “{x}”',
+      doing: 'Creating canvas “{x}”'
+    },
+    html_update: {
+      done: 'Updated the canvas',
+      doing: 'Updating the canvas'
+    },
+    office_create: {
+      done: 'Created “{x}”',
+      doing: 'Creating “{x}”'
+    },
+    office_outline: {
+      done: 'Looked at the file',
+      doing: 'Looking at the file'
+    },
+    office_read: {
+      done: 'Read part of the file',
+      doing: 'Reading part of the file'
+    },
+    office_find: {
+      done: 'Searched the file',
+      doing: 'Searching the file'
+    },
+    office_preview: {
+      done: 'Looked at the file',
+      doing: 'Looking at the file'
+    },
+    office_replace: {
+      done: 'Replaced text in the file',
+      doing: 'Replacing text in the file'
+    },
+    pptx_edit: {
+      done: 'Edited the deck',
+      doing: 'Editing the deck'
+    },
+    pptx_replace_slide: {
+      done: 'Redid a slide',
+      doing: 'Redoing a slide'
+    },
+    xlsx_write: {
+      done: 'Wrote cells',
+      doing: 'Writing cells'
+    },
+    artifact_section: {
+      done: 'Wrote “{x}”',
+      doing: 'Writing “{x}”'
+    },
+    artifact_edit: {
+      done: 'Edited the document',
+      doing: 'Editing the document'
+    },
+    artifact_rename: {
+      done: 'Renamed an artifact',
+      doing: 'Renaming an artifact'
+    },
+    artifact_read: {
+      done: 'Read the document',
+      doing: 'Reading the document'
+    },
+    artifact_lint: {
+      done: 'Checked the document’s syntax',
+      doing: 'Checking the document’s syntax'
+    },
+    artifact_list: {
+      done: 'Checked the documents',
+      doing: 'Checking the documents'
+    },
+    artifact_comments: {
+      done: 'Read the comments',
+      doing: 'Reading the comments'
+    },
+    artifact_comment_reply: {
+      done: 'Replied to a comment',
+      doing: 'Replying to a comment'
+    },
+    artifact_comment_resolve: {
+      done: 'Resolved a comment',
+      doing: 'Resolving a comment'
+    },
+    huddle_hatch: {
+      done: 'Hatched an expert',
+      doing: 'Hatching experts'
+    },
+    huddle_experts: {
+      done: 'Checked the experts',
+      doing: 'Checking the experts'
+    },
+    artifact_comment_add: {
+      done: 'Commented on the document',
+      doing: 'Commenting on the document'
+    }
+  },
+  wants: {
+    run: 'run a command',
+    startBackground: 'start a background command',
+    write: (file: string) => `write ${file || 'a file'}`,
+    edit: (file: string) => `edit ${file || 'a file'}`,
+    delete: (file: string) => `delete ${file || 'a file'}`,
+    seeApps: 'see which apps and windows are open',
+    anApp: 'an app',
+    use: (name: string) => `use ${name}`,
+    app: {
+      computer_open_app: (app: string) => `open ${app}`,
+      computer_look: (app: string) => `look at ${app}`,
+      computer_zoom: (app: string) => `look at ${app}`,
+      computer_click: (app: string) => `click in ${app}`,
+      computer_drag: (app: string) => `drag in ${app}`,
+      computer_scroll: (app: string) => `scroll ${app}`,
+      computer_type: (app: string) => `type into ${app}`,
+      computer_key: (app: string) => `press keys in ${app}`,
+      computer_set_value: (app: string) => `fill in a field in ${app}`,
+      other: (app: string) => `use ${app}`
+    }
+  },
+  attachments: {
+    remove: (name: string) => `Remove ${name}`
+  },
+  history: {
+    label: 'Chat history',
+    response: (n: string | number) => `Assistant response ${n}`,
+    sideResponse: (n: string | number) => `Assistant response ${n}`
+  },
+  changes: {
+    hide: 'Hide changes',
+    view: 'View changes',
+    partial: 'Some changes may not be listed.',
+    showMore: (count: string | number) => `Show ${count} more`,
+    changed: (n: number, more: boolean) => `Changed ${n}${more ? '+' : ''} ${n === 1 ? 'file' : 'files'}`
+  },
+  compact: {
+    done: 'Earlier messages summarized',
+    runningDetail: 'Summarizing older messages so the conversation fits the model\'s context window.',
+    doneDetail: 'Older messages were summarized so the conversation fits the model\'s context window. The full history is still here.'
+  },
+  git: {
+    worktree: 'worktree',
+    worktreeTitle: 'Worktree',
+    noBranch: 'no branch',
+    noUpstream: 'no upstream',
+    detached: 'detached HEAD',
+    ahead: (n: string | number) => `${n} ahead`,
+    behind: (n: string | number) => `${n} behind`,
+    separateWorktree: 'in a separate worktree',
+    tracking: (name: string) => `tracking ${name}`,
+    showChanges: (detail: string) => `${detail}. Show changes`,
+    branch: (label: string, n: number) => `Branch ${label}, ${n ? `${n} uncommitted` : 'clean'}`,
+    counts: (staged: string | number, unstaged: string | number, untracked: string | number) => `${staged} staged, ${unstaged} modified, ${untracked} untracked`
+  },
+  model: {
+    changedTo: ' to ',
+    changedFrom: 'Model changed from ',
+    connect: 'Connect a provider',
+    needed: (name: string) => `${name} needs a model to think with. Connect a provider to start.`
+  },
+  plan: {
+    title: 'Plan',
+    stopped: 'Stopped',
+    progress: (done: string | number, total: string | number) => `${done} of ${total}`
+  },
+  quote: {
+    quote: ' Quote',
+    side: ' Ask in side chat',
+    sideTitle: 'Start a side chat from this passage',
+    waitFirst: 'Wait for the main chat to finish first'
+  },
+  rewind: {
+    conversationOnly: 'Conversation only',
+    title: 'Rewind this chat',
+    both: 'Conversation and files',
+    missing: (dir: string) => `Can't find ${dir}, so its files will stay as they are.`,
+    warning: 'Only files this chat changed are touched. Edits you made to those same files since will be lost.',
+    changed: (n: number) => `${n} file${n === 1 ? '' : 's'} changed since this message.`
+  },
+  trace: {
+    reportedBack: 'Reported back'
+  },
+  actions: {
+    forkHere: 'Fork from here',
+    askSide: 'Ask in side chat',
+    copyMessage: 'Copy message'
+  },
+  thought: {
+    done: 'Thought',
+    thinking: 'Thinking',
+    duration: (secs: string | number) => `Thought for ${secs}s`
+  },
+  user: {
+    replyTo: 'Reply to ',
+    rewindEdit: 'Rewind & edit',
+    rewindEditLabel: 'Rewind and edit',
+    fork: ' Fork',
+    rewind: ' Rewind',
+    forkEdit: 'Fork & edit from here',
+    forkEditLabel: 'Fork and edit from here'
+  },
+  approval: {
+    allow: 'Allow',
+    allowed: 'Allowed',
+    showLess: 'Show less',
+    unsandboxed: 'Unsandboxed',
+    notAllowed: 'Not allowed',
+    always: 'Always allow ',
+    hidePrompt: 'Hide prompt',
+    showPrompt: 'Show prompt',
+    runMine: 'Run my version',
+    more: 'More options',
+    needsOk: 'Needs your OK',
+    online: 'Sandboxed, online',
+    outside: 'Outside the sandbox',
+    inProject: (name: string) => ` in ${name}`,
+    offline: 'Sandboxed, offline',
+    edited: 'Allowed, with your changes',
+    timeout: (n: string | number) => `${n}s timeout`,
+    deny: 'Don\'t allow',
+    editFirst: ' Edit before running',
+    wantsTo: (name: string) => `${name} wants to `,
+    onceNetwork: ' Allow once, with network',
+    allowUnsandboxed: ' Allow and run unsandboxed',
+    showAll: (n: number) => `Show all (${n} ${n === 1 ? 'line' : 'lines'})`,
+    allowNetworkChatItem: ' Allow network for this conversation',
+    runUnsandboxed: 'Run unsandboxed',
+    writes: (file: string, n: number) => `Writes ${file} · ${n} ${n === 1 ? 'line' : 'lines'}`,
+    allowNetworkChat: 'Allow network for this conversation',
+    allowNetwork: 'Allow network for this command',
+    otherApp: (name: string) => `This is another app on your Mac. What ${name} sees of it is sent to your model provider.`
+  },
+  huddle: {
+    who: 'Who joins',
+    editHats: 'Edit hats',
+    start: 'Start Huddle',
+    startLower: 'Start huddle',
+    addTo: 'Add to Huddle',
+    addToLower: 'Add to huddle',
+    session: 'Huddle session',
+    hideBrief: 'Hide full brief',
+    showBrief: 'Show full brief',
+    onCall: 'joins when called',
+    include: (name: string) => `Include ${name}`,
+    solo: (name: string) => `Just you and ${name}`,
+    cost: (cost: string | number) => `About ${cost}× a normal reply`,
+    nothingStarts: 'Nothing starts until you say so.',
+    tell: (name: string) => `Tell ${name} what to change`,
+    tellPlaceholder: (name: string) => `Tell ${name} what to change…`,
+    pick: (max: string | number) => `Pick who joins (up to ${max})`,
+    proposes: (name: string, adding: boolean) => `${name} proposes ${adding ? 'an addition to Huddle' : 'a Huddle session'}`
+  },
+  ask: {
+    q: 'Q',
+    question: 'Question',
+    selectAny: '· Select any',
+    answered: 'You answered',
+    send: 'Send answers',
+    next: 'Next question',
+    continue: '↵ to continue',
+    skipped: 'Questions skipped',
+    previous: 'Previous question',
+    typeAnswer: 'Type your answer…',
+    ownAnswer: 'Or write your own answer…',
+    from: (name: string) => `Question from ${name}`,
+    keys: (max: string | number) => `1–${max} to choose · ↵ next`
+  },
+  huddleMode: {
+    title: 'Huddle',
+    running: 'A Huddle session is running in this chat',
+    on: 'Huddle mode is on: experts will join this request',
+    off: 'Turn on Huddle mode: experts join and work on your request'
+  },
+  fork: {
+    forking: 'Forking…',
+    title: 'Fork chat',
+    confirm: 'Fork this chat?',
+    detail: 'Create a copy of this conversation to explore a different path.'
+  },
+  context: {
+    full: (pct: string | number) => `${pct}% full`,
+    title: 'Context window',
+    label: (pct: string | number) => `Context window: ${pct}% full`,
+    summarizeNow: 'Summarize now',
+    tokens: (used: string | number, limit: string | number, left: string | number) => `${used} of ${limit} tokens used, about ${left} left.`,
+    explain: (name: string) => `When the context gets full, ${name} summarizes older messages so the chat can continue. Your full history stays available.`
+  },
+  planMode: {
+    title: 'Plan mode',
+    on: 'Plan mode is on: nothing changes until you approve the plan',
+    off: 'Turn on plan mode: explore and propose a plan before changing anything'
+  },
+  permissions: {
+    thisChat: 'Permissions in this chat',
+    label: (mode: string) => `Permissions: ${mode}`,
+    newChats: 'Permissions for new chats',
+    sandboxOff: 'Sandbox is off. Turn it on in Settings → Advanced.'
+  },
+  usage: {
+    limits: (name: string) => `${name} usage limits`
+  },
+  time: {
+    justNow: 'Just now',
+    hours: (n: number) => `${n} hour${n === 1 ? '' : 's'} ago`,
+    minutes: (n: number) => `${n} minute${n === 1 ? '' : 's'} ago`
+  },
+  output: {
+    truncated: '\n… (truncated)',
+    earlierHidden: '… earlier output hidden\n'
+  },
+  screenshot: {
+    larger: 'Make screenshot larger',
+    smaller: 'Make screenshot smaller'
+  },
+  subagent: {
+    done: 'Delegated a task to subagent',
+    doing: 'Delegating a task to subagent'
   }
 }
