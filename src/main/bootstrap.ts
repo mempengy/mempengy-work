@@ -50,6 +50,7 @@ import { SandboxManager, scrubbedEnv } from './sandbox'
 import { broadcast, push } from './push'
 import { SessionStore } from './sessions'
 import { copy } from '../themes/active'
+import { parseModelRef } from '../shared/model-ref'
 
 let jobs: JobManager | undefined
 let sandboxMgr: SandboxManager | undefined
@@ -222,7 +223,7 @@ export async function boot(paths: AppPaths): Promise<void> {
       computerLock.release(id)
       huddle.turnEnded(id, text)
       const model = threads?.get(id)?.model || settings.activeModel
-      const providerId = model?.includes(':') ? model.slice(0, model.indexOf(':')) : ''
+      const providerId = model ? parseModelRef(model).provider : ''
       if (providerId) void providers.getUsageLimits(providerId, { force: true })
       void workers.finish(id, outcome, text).then((w) => {
         const win = mainWindow()

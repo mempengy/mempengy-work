@@ -9,6 +9,7 @@ import type { PermissionMode, SandboxConfig } from '../shared/events'
 import { readJson, writeAtomic } from './json-file'
 import { DEFAULT_BUDGET_TOKENS, DEFAULT_HATCH_LIMIT, DEFAULT_PARALLEL_AGENTS, PARALLEL_AGENTS_RANGE, UNLIMITED_BUDGET } from '../shared/huddle/hats'
 import { copy } from '../themes/active'
+import { findModel, formatModelRef } from '../shared/model-ref'
 
 /** Encrypts secrets at rest. Electron's safeStorage (macOS Keychain) in the app; swappable in tests. */
 export interface Cipher {
@@ -159,16 +160,15 @@ export class Settings {
       if (builtin) return isUrlOnly(builtin) || !!this.secrets[m.provider]
       return this.data.customProviders.some((c) => c.id === m.provider && !!this.secrets[c.id])
     })
-    const key = (m: ModelEntry) => `${m.provider}:${m.id}`
-    if (!this.data.models.some((m) => key(m) === this.data.activeModel)) this.data.activeModel = this.data.models[0] ? key(this.data.models[0]) : ''
+    if (!findModel(this.data.models, this.data.activeModel)) this.data.activeModel = this.data.models[0] ? formatModelRef(this.data.models[0]) : ''
     // A helper model that is gone (its provider was disconnected, say) falls back to the chat's model.
     const helpers = { ...DEFAULTS.helperModels, ...(this.data.helperModels ?? {}) }
-    for (const role of HELPER_ROLES) if (helpers[role] && !this.data.models.some((m) => key(m) === helpers[role])) helpers[role] = ''
+    for (const role of HELPER_ROLES) if (helpers[role] && !findModel(this.data.models, helpers[role])) helpers[role] = ''
     this.data.helperModels = helpers
     // There used to be a separate model for Code chats; it is gone, so a saved one is dropped.
     delete (this.data as { codeModel?: string }).codeModel
     // A chosen variant survives only while its model exists and the provider still offers that variant.
-    const byKey = new Map(this.data.models.map((m) => [key(m), m]))
+    const byKey = new Map(this.data.models.map((m) => [formatModelRef(m), m]))
     this.data.activeVariants = Object.fromEntries(Object.entries(this.data.activeVariants ?? {}).filter(([k, v]) => v && byKey.get(k)?.variants?.includes(v)))
   }
 
@@ -338,7 +338,7 @@ export class Settings {
   /** The model's chosen variant (reasoning effort etc.); "" when the provider default applies. */
   /** Whether "provider:model" can be shown pictures. */
   seesImages(model: string): boolean {
-    return seesImages(model, this.data.models.find((m) => `${m.provider}:${m.id}` === model)?.vision)
+    return seesImages(model, findModel(this.data.models, model)?.vision)
   }
   variantOf(model: string): string {
     return this.data.activeVariants[model] ?? ''
@@ -346,7 +346,7 @@ export class Settings {
   /** Set (or with "", clear) the variant of one model. Refuses a variant the model does not offer. */
   setVariant(model: string, variant: string) {
     const next = { ...this.data.activeVariants }
-    if (variant && !this.data.models.find((m) => `${m.provider}:${m.id}` === model)?.variants?.includes(variant)) throw new Error(copy.system.settings.noVariant(model, variant))
+    if (variant && !findModel(this.data.models, model)?.variants?.includes(variant)) throw new Error(copy.system.settings.noVariant(model, variant))
     if (variant) next[model] = variant
     else delete next[model]
     this.data.activeVariants = next
@@ -355,7 +355,7 @@ export class Settings {
   }
   /** Select a model and its variant together, so the active model cannot be left behind on a variant choice. */
   selectModelVariant(model: string, variant: string) {
-    const entry = this.data.models.find((m) => `${m.provider}:${m.id}` === model)
+    const entry = findModel(this.data.models, model)
     if (!entry) throw new Error(copy.system.settings.unknownModel(model))
     if (variant && !entry.variants?.includes(variant)) throw new Error(copy.system.settings.noVariant(model, variant))
     const next = { ...this.data.activeVariants }
@@ -486,7 +486,7 @@ export class Settings {
       const next = { ...this.data.helperModels }
       for (const role of HELPER_ROLES) {
         const v = patch.helperModels[role]
-        if (typeof v === 'string' && (v === '' || this.data.models.some((m) => `${m.provider}:${m.id}` === v))) next[role] = v
+        if (typeof v === 'string' && (v === '' || findModel(this.data.models, v))) next[role] = v
       }
       this.data.helperModels = next
     }

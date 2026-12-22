@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/collapsible'
 import { errText } from './shared'
 import { copy } from '../../../../themes/active'
+import { formatModelRef } from '../../../../shared/model-ref'
 
 const RANGES = [7, 30, 90] as const
 /** Bottom of the stack first. */
@@ -75,7 +76,7 @@ export function Usage() {
           {sum.unreported > 0 && (
             <p class="text-xs text-muted-foreground">{copy.settings.usage.unreported(exact(sum.unreported), exact(sum.calls))}</p>
           )}
-          <Totals title={copy.settings.usage.byModel} head={copy.settings.usage.model} rows={report.models.map((m) => ({ ...m, key: `${m.provider}:${m.model}`, name: m.model, note: providerLabel(m.provider) }))} />
+          <Totals title={copy.settings.usage.byModel} head={copy.settings.usage.model} rows={report.models.map((m) => ({ ...m, key: formatModelRef({ provider: m.provider, id: m.model }), name: m.model, note: providerLabel(m.provider) }))} />
           <Collapsible>
             <CollapsibleTrigger class="group flex items-center gap-1 text-[13px] font-medium outline-none">
               <ChevronRight size={14} class="transition-transform group-data-[state=open]:rotate-90" />{copy.settings.usage.daily}</CollapsibleTrigger>

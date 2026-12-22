@@ -1,6 +1,6 @@
 import { ArrowLeft, ArrowRight, CircleStop, Globe, Lock, RotateCw, Hand, SquareDashedMousePointer, X } from 'lucide-preact'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { activeId, modelKey, notice, settings } from '@/state'
+import { activeId, notice, settings } from '@/state'
 import { ipcErrorMessage } from '@/lib/errors'
 import { seesImages } from '../../../../shared/vision'
 import { useAnimatedPresence } from '../ui/motion'
@@ -15,6 +15,7 @@ import { api } from '@/api'
 import { createResizeFreeze, type Still } from './resize-freeze'
 import { FakeBrowserPage } from '../../dev/FakeBrowserPage'
 import { copy } from '../../../../themes/active'
+import { findModel } from '../../../../shared/model-ref'
 
 async function captureStill(tabId: string, size?: { width: number; height: number }) {
   const src = await api.browser.still(tabId, size)
@@ -104,7 +105,7 @@ export function BrowserTab({ tab, live }: { tab: Extract<Tab, { kind: 'browser' 
     }
   }
   const model = settings.value?.activeModel
-  const vision = seesImages(model, settings.value?.models.find((m) => modelKey(m) === model)?.vision)
+  const vision = seesImages(model, findModel(settings.value?.models ?? [], model)?.vision)
   const askLabel = !vision ? copy.pane.browser.noImages : shot ? copy.pane.browser.cancelSelection : copy.pane.browser.askArea
   const controlLabel = info?.controlled ? copy.pane.browser.handBack : info?.busy ? copy.pane.browser.stopAgent : copy.pane.browser.takeOver
   const go = (v: string) => {

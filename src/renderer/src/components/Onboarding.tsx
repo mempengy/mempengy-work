@@ -15,6 +15,7 @@ import { Button } from './ui/button'
 import { DialogFrame, Modal } from './ui/dialog'
 import { Input } from './ui/input'
 import { copy } from '../../../themes/active'
+import { formatModelRef } from '../../../shared/model-ref'
 
 /** Offered up front; every other provider is behind "Other…". */
 const FEATURED = ['anthropic', 'openai', 'google', 'openrouter', 'opencode-go']
@@ -23,7 +24,7 @@ const PRIMARY = 'h-10 px-5'
 const QUIET = 'h-10 px-3.5'
 
 /** What is connected: each stored key and each usable model. */
-const connections = (s: PublicSettings) => [...Object.keys(s.keys).filter((id) => s.keys[id]), ...s.models.map((m) => `${m.provider}:${m.id}`)]
+const connections = (s: PublicSettings) => [...Object.keys(s.keys).filter((id) => s.keys[id]), ...s.models.map(formatModelRef)]
 
 /** The first-launch dialog: a name, a model, a first thing to do. Every step can be skipped. */
 export function Onboarding() {

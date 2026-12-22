@@ -1,11 +1,12 @@
 import { Check, ChevronDown, ChevronRight } from 'lucide-preact'
 import type { HelperRole } from '../../../shared/ipc'
 import { useMemo, useState } from 'preact/hooks'
-import { modelKey, providerLabel, selectModelVariant, settings, settingsOpen, settingsTab, updateSettings } from '@/state'
+import { providerLabel, selectModelVariant, settings, settingsOpen, settingsTab, updateSettings } from '@/state'
 import { Button } from './ui/button'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator } from './ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { copy } from '../../../themes/active'
+import { findModel, formatModelRef } from '../../../shared/model-ref'
 
 /**
  * Searchable model dropdown shared by the chat composer, Settings → Models, and Settings → Experts. Models with variants expand inline so each choice is directly clickable.
@@ -42,10 +43,10 @@ export function ModelSelect({
   const plain = Boolean(helper) || controlled
   // A blank helper or controlled model means "same as the chat model".
   const current = controlled ? (value ?? '') : helper ? s.helperModels[helper] : s.activeModel
-  const active = models.find((m) => modelKey(m) === current)
+  const active = findModel(models, current)
   const label = (m: typeof active) => {
     if (!m) return plain ? (current || emptyLabel) : copy.model.choose
-    const v = s.activeVariants?.[modelKey(m)] ?? ''
+    const v = s.activeVariants?.[formatModelRef(m)] ?? ''
     return m.variants?.length && !plain ? `${m.id} · ${v || copy.model.default}` : m.id
   }
   return (
@@ -74,7 +75,7 @@ export function ModelSelect({
             {grouped.map(({ provider: p, items }) => (
               <CommandGroup key={p} heading={providerLabel(p)}>
                 {items.map((m) => {
-                  const key = modelKey(m)
+                  const key = formatModelRef(m)
                   const selected = key === current
                   const v = s.activeVariants?.[key] ?? ''
                   const search = `${providerLabel(p)} ${m.id}`

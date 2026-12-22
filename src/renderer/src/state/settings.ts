@@ -1,6 +1,6 @@
 /** The app's settings, as the main process last sent them. */
 import { signal } from '@preact/signals'
-import type { IpcInvoke, ModelEntry, PublicSettings } from '../../../shared/ipc'
+import type { IpcInvoke, PublicSettings } from '../../../shared/ipc'
 import { DEFAULT_PERSONA } from '../../../shared/ipc'
 import { api } from '../api'
 import { guarded } from './notice'
@@ -29,8 +29,6 @@ export const selectModelVariant = async (model: string, variant: string) => void
 export const pickWorkspace = async () => void (settings.value = (await guarded(api.workspace.pick())) ?? settings.value)
 
 export const setWorkspace = async (path: string) => void (settings.value = (await guarded(api.workspace.set(path))) ?? settings.value)
-
-export const modelKey = (m: ModelEntry) => `${m.provider}:${m.id}`
 
 export const providerLabel = (id: string) =>
   settings.value?.customProviders.find((c) => c.id === id)?.name ??

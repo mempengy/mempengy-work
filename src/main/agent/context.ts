@@ -4,6 +4,7 @@
 export const DEFAULT_LIMIT = 128_000
 export const OLLAMA_LIMIT = 32_000
 /** The system prompt and tool definitions alone take about 7k tokens, so a smaller window leaves no room to work. */
+import { parseModelRef } from '../../shared/model-ref'
 export const MIN_LIMIT = 16_000
 
 /** Known windows by model family, conservative where families vary. Matched against the part after "provider:". */
@@ -21,8 +22,7 @@ const FAMILIES: [RegExp, number][] = [
 /** The model's window in tokens: the user's override, else the family table, else a cautious default. */
 export function contextLimit(model: string, overrides: Record<string, number> = {}): number {
   if (overrides[model] > 0) return Math.max(overrides[model], MIN_LIMIT)
-  const [provider, ...rest] = model.split(':')
-  const name = rest.join(':') || provider
+  const { provider, id: name } = parseModelRef(model)
   for (const [re, n] of FAMILIES) if (re.test(name)) return provider === 'ollama' ? Math.min(n, OLLAMA_LIMIT) : n
   return provider === 'ollama' ? OLLAMA_LIMIT : DEFAULT_LIMIT
 }

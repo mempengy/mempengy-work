@@ -1,4 +1,5 @@
 import type { RunResult } from './run'
+import { parseModelRef } from '../../src/shared/model-ref'
 
 const median = (xs: number[]) => (xs.length ? [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] : 0)
 const k = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(Math.round(n)))
@@ -13,7 +14,7 @@ export function summarize(results: RunResult[]): string {
   const models = [...new Set(results.map(row))]
   const tasks = [...new Set(results.map((r) => r.task))]
   const wide = Math.max(34, ...models.map((m) => m.length + 1))
-  const column = (m: string) => m.slice(m.indexOf(':') + 1)
+  const column = (m: string) => parseModelRef(m).id
   const col = Math.max(19, ...models.map((m) => column(m).length + 2))
   out.push(`${pad('model', wide)} runs  pass   in tokens  out tokens  calls  tools  loop(w/r)  compactions`)
   for (const m of models) {

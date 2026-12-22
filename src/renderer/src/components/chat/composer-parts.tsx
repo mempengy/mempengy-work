@@ -13,6 +13,7 @@ import { UsageWindowRows, barTone, peakWindow, textTone } from '../usage-windows
 import { wants } from './tool-display'
 import { personaName } from '../../state'
 import { copy } from '../../../../themes/active'
+import { parseModelRef } from '../../../../shared/model-ref'
 
 /** Header fork button with an anchored confirmation popover to prevent accidental forks. */
 export function ForkButton({ disabled, onFork }: { disabled: boolean; onFork: () => void | Promise<unknown> }) {
@@ -108,9 +109,7 @@ export function ContextMeter({ used, limit, onCompact, disabled }: { used: numbe
 export function ProviderUsageMeter() {
   const s = settings.value
   if (!s?.activeModel) return null
-  const i = s.activeModel.indexOf(':')
-  if (i <= 0) return null
-  const providerId = s.activeModel.slice(0, i)
+  const { provider: providerId } = parseModelRef(s.activeModel)
   const meta = s.providers.find((p) => p.id === providerId)
   if (!meta?.supportsUsageLimits) return null
   const usage = providerUsage.value[providerId]

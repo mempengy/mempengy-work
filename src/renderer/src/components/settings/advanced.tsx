@@ -10,6 +10,7 @@ import { Dot } from './shared'
 import { errorMessage } from '../../../../shared/errors'
 import { personaName } from '../../state'
 import { copy } from '../../../../themes/active'
+import { findModel, parseModelRef } from '../../../../shared/model-ref'
 
 export const PRESETS = [32_000, 128_000, 200_000, 1_000_000]
 
@@ -109,7 +110,7 @@ export function WebSearchSettings() {
 export function Advanced() {
   const s = settings.value!
   const model = s.activeModel
-  const modelEntry = s.models.find((m) => `${m.provider}:${m.id}` === model)
+  const modelEntry = findModel(s.models, model)
   const detectedCtx = modelEntry?.contextWindow
   const cur = s.contextLimits[model] ?? 0
   const [v, setV] = useState('')
@@ -158,7 +159,7 @@ export function Advanced() {
         <div class="mt-3 rounded-lg border bg-card p-3.5">
           {model ? (
             <>
-              <div class="mb-2.5 text-xs text-muted-foreground">{copy.settings.advanced.context.for}<span class="font-mono text-foreground">{model.split(':').slice(1).join(':')}</span>
+              <div class="mb-2.5 text-xs text-muted-foreground">{copy.settings.advanced.context.for}<span class="font-mono text-foreground">{parseModelRef(model).id}</span>
               </div>
               <div class="flex flex-wrap items-center gap-1.5">
                 <button class={cn('h-7 rounded-md border px-2.5 text-xs transition-colors', !cur ? 'border-primary bg-primary/10 text-primary' : 'hover:bg-accent')} aria-pressed={!cur} onClick={() => set(0)}>

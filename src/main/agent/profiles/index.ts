@@ -6,6 +6,7 @@ import { gpt } from './gpt'
 import { local } from './local'
 import { open } from './open'
 import type { ModelInfo, ModelProfile } from './types'
+import { parseModelRef } from '../../../shared/model-ref'
 
 export type { ModelInfo, ModelProfile, ProfileSettings } from './types'
 export { base }
@@ -18,9 +19,8 @@ export const PROFILES: readonly ModelProfile[] = [local, claudeSmall, claude, ge
 
 /** `id` is "provider:model", as everywhere in the app. */
 export function modelInfo(id: string, contextWindow: number): ModelInfo {
-  const i = id.indexOf(':')
-  const model = id.slice(i + 1)
-  return { provider: i < 0 ? '' : id.slice(0, i), name: model.slice(model.lastIndexOf('/') + 1), contextWindow }
+  const { provider, id: model } = parseModelRef(id)
+  return { provider, name: model.slice(model.lastIndexOf('/') + 1), contextWindow }
 }
 
 export const profileById = (id: string): ModelProfile | undefined => [...PROFILES, base].find((p) => p.id === id)

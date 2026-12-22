@@ -7,6 +7,7 @@ import type { PermissionMode, ThreadMode } from '../../../shared/events'
 import type { Channel, ModelEntry, Profile, ProjectInfo, ProjectPatch, ProviderId, ProviderMeta, ProviderUsage, PublicSettings, SideChatInfo, SideChatSource, ThreadRow, WorkspaceTree } from '../../../shared/ipc'
 import { threads as mockThreads } from './mock'
 import { fakeAnswer, fakeItems, fakeSnapshot, fakeQueue, fakeResume, fakeSend, fakeStop } from './fakeAgent'
+import { findModel, formatModelRef } from '../../../shared/model-ref'
 
 const FAKE_PROVIDERS: ProviderMeta[] = [
   { id: 'anthropic', label: 'Anthropic', mark: 'An', auth: [{ kind: 'apiKey', hint: 'sk-ant-…' }], supportsToolResultImages: true, supportsUsageLimits: true },
@@ -103,18 +104,18 @@ export async function fake(ch: Channel, args: unknown[]): Promise<any> {
       const p = args[0] as ProviderId
       s.keys[p] = true
       s.models = [...s.models.filter((m) => m.provider !== p), ...(FAKE_MODELS[p] ?? ['demo-model']).map((id) => ({ provider: p, id, ...(FAKE_VARIANTS[id] ? { variants: FAKE_VARIANTS[id] } : {}) }))]
-      if (!s.activeModel) s.activeModel = `${s.models[0].provider}:${s.models[0].id}`
+      if (!s.activeModel) s.activeModel = formatModelRef(s.models[0])
       return { ...s }
     }
     case 'settings:connectOllama': s.ollamaUrl = args[0] as string; s.models = [...s.models.filter((m) => m.provider !== 'ollama'), { provider: 'ollama', id: 'llama3.2' }]; return { ...s }
-    case 'settings:clearKey': s.keys[args[0] as ProviderId] = false; s.models = s.models.filter((m) => m.provider !== args[0]); if (!s.models.some((m) => `${m.provider}:${m.id}` === s.activeModel)) s.activeModel = s.models[0] ? `${s.models[0].provider}:${s.models[0].id}` : ''; return { ...s }
+    case 'settings:clearKey': s.keys[args[0] as ProviderId] = false; s.models = s.models.filter((m) => m.provider !== args[0]); if (!findModel(s.models, s.activeModel)) s.activeModel = s.models[0] ? formatModelRef(s.models[0]) : ''; return { ...s }
     case 'providers:addCustom': {
       const [name, baseUrl, key] = args as [string, string, string]
       const cid = `custom-${crypto.randomUUID().slice(0, 12)}`
       s.customProviders = [...s.customProviders, { id: cid, name, baseUrl }]
       s.keys[cid] = !!key
       s.models = [...s.models.filter((m) => m.provider !== cid), { provider: cid, id: 'custom-model', variants: ['low', 'high'] }]
-      if (!s.activeModel) s.activeModel = `${s.models[0].provider}:${s.models[0].id}`
+      if (!s.activeModel) s.activeModel = formatModelRef(s.models[0])
       return { ...s }
     }
     case 'providers:removeCustom': {
@@ -122,7 +123,7 @@ export async function fake(ch: Channel, args: unknown[]): Promise<any> {
       s.customProviders = s.customProviders.filter((c) => c.id !== id)
       s.keys[id] = false
       s.models = s.models.filter((m) => m.provider !== id)
-      if (!s.models.some((m) => `${m.provider}:${m.id}` === s.activeModel)) s.activeModel = s.models[0] ? `${s.models[0].provider}:${s.models[0].id}` : ''
+      if (!findModel(s.models, s.activeModel)) s.activeModel = s.models[0] ? formatModelRef(s.models[0]) : ''
       return { ...s }
     }
     case 'data:usage': return { history: 38e6, workspaces: 1.2e9, chats: 214 }

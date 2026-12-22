@@ -1,11 +1,12 @@
 import { Cpu } from 'lucide-preact'
 import type { HelperRole } from '../../../../shared/ipc'
-import { modelKey, settings, settingsTab } from '@/state'
+import { settings, settingsTab } from '@/state'
 import { Button } from '../ui/button'
 import { Badge } from '../ui/badge'
 import { ModelSelect } from '../ModelSelect'
 import { tokens } from './advanced'
 import { copy } from '../../../../themes/active'
+import { formatModelRef } from '../../../../shared/model-ref'
 
 const HELPERS: { role: HelperRole; label: string; set: string; empty: string }[] = [
   { role: 'explore', label: copy.settings.models.explore.title, set: copy.settings.models.explore.detail, empty: copy.settings.models.explore.fallback },
@@ -59,9 +60,9 @@ export function Models() {
                 <h5 class="mb-1 px-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{g.label}</h5>
                 <div class="divide-y overflow-hidden rounded-lg border bg-card">
                   {ms.map((m) => {
-                    const active = modelKey(m) === s.activeModel
+                    const active = formatModelRef(m) === s.activeModel
                     return (
-                      <div key={modelKey(m)} class="flex items-center gap-2 pr-2">
+                      <div key={formatModelRef(m)} class="flex items-center gap-2 pr-2">
                         <div class="min-w-0 flex-1 truncate px-3.5 py-2.5 font-mono text-xs">{m.id}</div>
                         {m.contextWindow && <span class="shrink-0 text-[11px] tabular-nums text-muted-foreground">{tokens(m.contextWindow)}</span>}
                         {active && <Badge variant="primary">{copy.settings.models.defaultOption}</Badge>}

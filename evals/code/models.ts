@@ -5,6 +5,7 @@
 import { ProviderRegistry, type ProviderRegistryOptions } from '../../src/main/agent/providers/registry'
 import type { Settings } from '../../src/main/settings'
 import type { ModelEntry, ProviderId } from '../../src/shared/ipc'
+import { parseModelRef } from '../../src/shared/model-ref'
 
 const ENV_KEY: Record<string, string> = { anthropic: 'ANTHROPIC_API_KEY', openai: 'OPENAI_API_KEY', google: 'GOOGLE_API_KEY', openrouter: 'OPENROUTER_API_KEY', opencode: 'OPENCODE_API_KEY', 'opencode-go': 'OPENCODE_GO_API_KEY' }
 const PROVIDERS = [...Object.keys(ENV_KEY), 'ollama']
@@ -26,7 +27,7 @@ export async function appModels(ids: string[], env: NodeJS.ProcessEnv = process.
   const registry = new ProviderRegistry(settings, options)
   const providers = new Set<string>()
   for (const id of ids) {
-    const provider = id.slice(0, Math.max(0, id.indexOf(':')))
+    const provider = parseModelRef(id).provider
     if (!PROVIDERS.includes(provider)) throw new Error(`Unknown provider in "${id}" (${PROVIDERS.join(', ')}).`)
     if (ENV_KEY[provider] && !env[ENV_KEY[provider]]) throw new Error(`Set ${ENV_KEY[provider]} to run ${id}.`)
     providers.add(provider)

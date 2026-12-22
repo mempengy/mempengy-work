@@ -6,6 +6,7 @@ import { and, gte, inArray, lt } from 'drizzle-orm'
 import type { TokenTotals, UsageReport } from '../shared/ipc'
 import { orm } from './migrations'
 import { tokenUsage } from './schema'
+import { formatModelRef } from '../shared/model-ref'
 
 type Call = Omit<typeof tokenUsage.$inferInsert, 'id' | 'at'>
 
@@ -58,7 +59,7 @@ export class UsageStore {
       const day = byDay.get(dayOf(new Date(row.at)))
       if (!day) continue
       add(day, row)
-      const key = `${row.provider}:${row.model}`
+      const key = formatModelRef({ provider: row.provider, id: row.model })
       let model = byModel.get(key)
       if (!model) byModel.set(key, (model = { provider: row.provider, model: row.model, ...none() }))
       add(model, row)

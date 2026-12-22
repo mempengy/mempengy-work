@@ -13,6 +13,7 @@ import { OpenCodeProvider } from './opencode'
 import { OpenRouterProvider } from './openrouter'
 import { ProviderError, type ModelProvider, type ProviderModelEntry, type ProviderRequestContext } from './types'
 import { copy } from '../../../themes/active'
+import { findModel, parseModelRef } from '../../../shared/model-ref'
 
 const DEFAULT_USAGE_TTL_MS = 60_000
 const TOKEN_REFRESH_BUFFER_MS = 60_000
@@ -180,10 +181,7 @@ export class ProviderRegistry {
 
   /** Creates a LangChain chat model for "provider:model" through its ModelProvider implementation. */
   async resolveModel(fullModelId: string, variant: string = this.settings.variantOf(fullModelId)): Promise<BaseLanguageModel> {
-    const i = fullModelId.indexOf(':')
-    if (i <= 0) throw new Error(copy.system.providers.unknownInModel(fullModelId))
-    const providerId = fullModelId.slice(0, i)
-    const modelId = fullModelId.slice(i + 1)
+    const { provider: providerId, id: modelId } = parseModelRef(fullModelId)
     const provider = this.get(providerId)
     if (!provider) throw new Error(copy.system.providers.unknownInModel(fullModelId))
     return provider.createChatModel(modelId, variant, { ...(await this.contextFor(providerId)), callbacks: this.callbacksFor?.(providerId, modelId) })
@@ -191,14 +189,8 @@ export class ProviderRegistry {
 
   /** Whether "provider:model" supports a given input modality (e.g. 'image'). */
   supportsModality(fullModelId: string, modality: Modality): boolean {
-    const i = fullModelId.indexOf(':')
-    if (i <= 0) return false
-    const providerId = fullModelId.slice(0, i)
-    const modelId = fullModelId.slice(i + 1)
-    const provider = this.get(providerId)
-    const entry = this.settings.public().models.find((m) => m.provider === providerId && m.id === modelId)
-    if (provider) return provider.supportsModality(entry, modelId, modality)
-    return false
+    const { provider, id } = parseModelRef(fullModelId)
+    return this.get(provider)?.supportsModality(findModel(this.settings.public().models, fullModelId), id, modality) ?? false
   }
 
   seesImages(fullModelId: string): boolean {
@@ -206,27 +198,16 @@ export class ProviderRegistry {
   }
 
   takesImagesInToolResults(fullModelId: string): boolean {
-    const i = fullModelId.indexOf(':')
-    if (i <= 0) return false
-    const provider = this.get(fullModelId.slice(0, i))
-    return provider?.meta.supportsToolResultImages ?? false
+    return this.get(parseModelRef(fullModelId).provider)?.meta.supportsToolResultImages ?? false
   }
 
   /** Context window in tokens: user override -> provider.getContextWindow() -> DEFAULT_LIMIT. */
   contextLimit(fullModelId: string): number {
     const overrides = this.settings.contextLimits
     if (overrides[fullModelId] > 0) return Math.max(overrides[fullModelId], MIN_LIMIT)
-    const i = fullModelId.indexOf(':')
-    if (i > 0) {
-      const providerId = fullModelId.slice(0, i)
-      const modelId = fullModelId.slice(i + 1)
-      const provider = this.get(providerId)
-      if (provider) {
-        const entry = this.settings.public().models.find((m) => m.provider === providerId && m.id === modelId)
-        return Math.max(provider.getContextWindow(entry, modelId), MIN_LIMIT)
-      }
-    }
-    return DEFAULT_LIMIT
+    const { provider: providerId, id } = parseModelRef(fullModelId)
+    const provider = this.get(providerId)
+    return provider ? Math.max(provider.getContextWindow(findModel(this.settings.public().models, fullModelId), id), MIN_LIMIT) : DEFAULT_LIMIT
   }
 
   /** Fetches (or returns cached) usage limits for one provider. Returns null if unsupported or disconnected. */

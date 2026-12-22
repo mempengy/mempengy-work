@@ -5,10 +5,11 @@ import { cn } from '@/lib/utils'
 import { Separator } from '../ui/separator'
 import { useEnter } from './enter'
 import { copy } from '../../../../themes/active'
+import { parseModelRef } from '../../../../shared/model-ref'
 
-export function modelName(id: string) {
-  const i = id.indexOf(':')
-  return i < 0 ? id : `${providerLabel(id.slice(0, i))} · ${id.slice(i + 1)}`
+export function modelName(ref: string) {
+  const { provider, id } = parseModelRef(ref)
+  return provider ? `${providerLabel(provider)} · ${id}` : ref
 }
 
 export function ModelChange({ b }: { b: Extract<Block, { kind: 'model_change' }> }) {

@@ -4,6 +4,7 @@ import { seesImages } from '../../../shared/vision'
 import { contextLimit as familyContextLimit, DEFAULT_LIMIT } from '../context'
 import { ProviderError, type ProviderModelEntry } from './types'
 import { copy } from '../../../themes/active'
+import { formatModelRef } from '../../../shared/model-ref'
 
 const VALID_MODALITIES = new Set<Modality>(['text', 'image', 'audio', 'video', 'pdf'])
 
@@ -161,14 +162,14 @@ export function dedupeModels(entries: ProviderModelEntry[]): ProviderModelEntry[
 export function defaultSupportsModality(model: ModelEntry | undefined, modelId: string, modality: Modality, providerId: string): boolean {
   if (modality === 'text') return true
   if (model?.modalities?.input) return model.modalities.input.includes(modality)
-  if (modality === 'image') return seesImages(`${providerId}:${modelId}`, model?.vision)
+  if (modality === 'image') return seesImages(formatModelRef({ provider: providerId, id: modelId }), model?.vision)
   return false
 }
 
 /** Default context window: uses provider-reported size first, falling back to known model family sizes or fallbackLimit. */
 export function defaultContextWindow(model: ModelEntry | undefined, modelId: string, providerId: string, fallbackLimit = DEFAULT_LIMIT): number {
   if (model?.contextWindow && model.contextWindow > 0) return model.contextWindow
-  const byFamily = familyContextLimit(`${providerId}:${modelId}`)
+  const byFamily = familyContextLimit(formatModelRef({ provider: providerId, id: modelId }))
   return byFamily !== DEFAULT_LIMIT ? byFamily : fallbackLimit
 }
 

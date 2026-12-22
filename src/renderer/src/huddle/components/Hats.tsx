@@ -16,6 +16,7 @@ import { Avatar } from '../../../../themes/active-visuals'
 import { HEADWEAR_IDS, OUTFIT_IDS } from '../../../../themes/avatar-ids'
 import { MemberAvatar } from './MemberAvatar'
 import { copy } from '../../../../themes/active'
+import { findModel } from '../../../../shared/model-ref'
 
 const blank = (): HatInput => ({ name: '', color: 2, short: '', prompt: '', avatar: { headwear: 'none', outfit: 'none' }, model: null })
 
@@ -68,7 +69,7 @@ export function Hats({ header }: { header?: preact.ComponentChildren }) {
     }
   }
   const models = settings.value?.models ?? []
-  const modelName = (m?: string | null) => (m ? models.find((x) => `${x.provider}:${x.id}` === m)?.id ?? m : copy.huddle.hats.chatModel)
+  const modelName = (m?: string | null) => (m ? findModel(models, m)?.id ?? m : copy.huddle.hats.chatModel)
 
   if (viewing) {
     const h = viewing
