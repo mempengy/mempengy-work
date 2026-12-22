@@ -61,7 +61,11 @@ export class ProviderRegistry {
     opts: ProviderRegistryOptions = {}
   ) {
     this.builtins = opts.providers ?? createBuiltinProviders()
-    for (const p of this.builtins) this.byId.set(p.meta.id, p)
+    for (const p of this.builtins) {
+      // A `contrib/` provider with a built-in's id would otherwise take its place and be sent its key.
+      if (this.byId.has(p.meta.id)) throw new Error(`Provider "${p.meta.id}" is defined twice.`)
+      this.byId.set(p.meta.id, p)
+    }
     this.defaultFetch = opts.fetch ?? fetch
     this.usageTtlMs = opts.usageTtlMs ?? DEFAULT_USAGE_TTL_MS
     this.callbacksFor = opts.callbacksFor

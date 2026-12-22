@@ -20,7 +20,7 @@ export interface Progress {
 
 export interface ExportOptions {
   db: DatabaseSync
-  /** The folder that holds `attachments/`. */
+  /** The folder that holds `attachments/` and `contrib/`. */
   dir: string
   workspaceRoot: string
   appVersion: string
@@ -80,7 +80,8 @@ export async function exportAll(o: ExportOptions): Promise<{ path: string; bytes
   const count = (sql: string) => Number((db.prepare(sql).get() as { n: number }).n)
   const chatsTotal = count('SELECT COUNT(*) AS n FROM threads')
   const dbBytes = count('SELECT page_count * page_size AS n FROM pragma_page_count, pragma_page_size')
-  const fileBytes = [...attachments, ...workspace].reduce((n, f) => n + f.size, 0)
+  const contrib = listFiles(join(o.dir, 'contrib'), 'contrib')
+  const fileBytes = [...attachments, ...contrib, ...workspace].reduce((n, f) => n + f.size, 0)
   const totalBytes = dbBytes + fileBytes
 
   const manifestFiles: Record<string, ManifestFile> = {}
@@ -161,7 +162,7 @@ export async function exportAll(o: ExportOptions): Promise<{ path: string; bytes
       report({ phase: PHASE[t] ?? copy.system.export.chats, ...(chatsPhase ? { done: 0, total: chatsTotal } : { done: undefined, total: undefined }) })
       await add(Readable.from(lines(t)), tablePath(t))
     }
-    for (const [phase, files] of [[copy.system.import.attachments, attachments], [copy.system.import.workspaceFiles, workspace]] as const) {
+    for (const [phase, files] of [[copy.system.import.attachments, attachments], [copy.system.export.chats, contrib], [copy.system.import.workspaceFiles, workspace]] as const) {
       report({ phase, done: 0, total: files.length })
       let n = 0
       for (const f of files) {

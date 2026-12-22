@@ -43,7 +43,7 @@ function literalCount(file: string): number {
 }
 
 const counts: Record<string, number> = {}
-for (const f of sources(join(root, 'src'))) {
+for (const f of [...sources(join(root, 'src')), ...sources(join(root, 'contrib'))]) {
   const n = literalCount(f)
   if (n) counts[relative(root, f)] = n
 }

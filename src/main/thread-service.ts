@@ -39,6 +39,10 @@ export interface ThreadDeps {
   workerChats?: (threadId: string) => string[]
   /** The chat is being removed: clean up anything outside the database that belongs to it (a worker's worktree). */
   onDelete?: (threadId: string) => Promise<void>
+  /** The chat is gone and nothing runs in it any more. */
+  onDeleted?: (threadId: string) => Promise<void>
+  /** A fork is complete. */
+  onForked?: (fromThreadId: string, toThreadId: string) => Promise<void>
 }
 
 /** What a user message's position in a chat turns into: where to cut the saved transcript, and the agent state to cut it at. */
@@ -74,6 +78,7 @@ export class ThreadService {
     this.d.closeBrowserTabs(id)
     sessions.drop(id)
     threads.delete(id)
+    await this.d.onDeleted?.(id).catch(() => undefined)
     this.d.pruneShown?.()
   }
 
@@ -130,6 +135,7 @@ export class ThreadService {
       const commentMap = this.d.comments.copyThread(id, forked.id, docMap)
       const hatMap = this.d.chatHats?.copyThread(id, forked.id) ?? new Map<string, string>()
       await this.copyHuddles(id, forked.id, { docMap, commentMap, hatMap }, memberChats)
+      await this.d.onForked?.(id, forked.id)
     } catch (err) {
       for (const m of memberChats) {
         await this.d.agent.forget(m).catch(() => undefined)

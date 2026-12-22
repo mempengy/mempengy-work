@@ -172,7 +172,7 @@ export function shiftArtifactRefs(json: string, offset: number): string {
 export interface ImportOptions {
   path: string
   db: DatabaseSync
-  /** The folder that holds `attachments/`. */
+  /** The folder that holds `attachments/` and `contrib/`. */
   dir: string
   workspaceRoot: string
   memory: { add(text: string): unknown }
@@ -220,7 +220,7 @@ export async function applyImport(o: ImportOptions): Promise<ImportResult> {
 
     // 3. Files, then memory. Files already here are kept.
     report({ phase: copy.system.import.attachments, finishing: false })
-    const fileEntries = [...z.entries.keys()].filter((n) => n.startsWith('attachments/') || n.startsWith('workspaces/'))
+    const fileEntries = [...z.entries.keys()].filter((n) => n.startsWith('attachments/') || n.startsWith('contrib/') || n.startsWith('workspaces/'))
     let done = 0
     for (const name of fileEntries) {
       if (name.endsWith('/')) continue
@@ -235,7 +235,7 @@ export async function applyImport(o: ImportOptions): Promise<ImportResult> {
       await pipeline(await streamOf(z.zip, z.entries.get(name)!), createWriteStream(part))
       renameSync(part, dest)
       if (name.startsWith('workspaces/')) result.workspaceFiles++
-      else if (!name.endsWith('.json')) result.attachments++
+      else if (name.startsWith('attachments/') && !name.endsWith('.json')) result.attachments++
     }
     const memEntry = z.entries.get(MEMORY)
     if (memEntry) {
@@ -263,7 +263,7 @@ export async function applyImport(o: ImportOptions): Promise<ImportResult> {
 /** The path a zip entry lands on, or null if it would leave its folder. */
 function destOf(o: ImportOptions, name: string): string | null {
   const [top, ...rest] = name.split('/')
-  const root = resolve(top === 'workspaces' ? o.workspaceRoot : join(o.dir, 'attachments'))
+  const root = resolve(top === 'workspaces' ? o.workspaceRoot : join(o.dir, top === 'contrib' ? 'contrib' : 'attachments'))
   const dest = resolve(root, ...rest)
   return dest.startsWith(root + sep) ? dest : null
 }

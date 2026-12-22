@@ -1,0 +1,40 @@
+/** What a `contrib/<feature>/renderer.ts` can add to the window. */
+import type { ComponentType } from 'preact'
+import type { LucideIcon } from 'lucide-preact'
+import type { BodyProps, TabInfo } from '@/components/rightpane/tab-def'
+import type { ContribTab } from '@/tabs'
+import type { FeatureManifest } from '../../../shared/contrib'
+
+export interface FeatureTab extends TabInfo<ContribTab> {
+  /** `contrib:<feature id>`, or `contrib:<feature id>.<name>` when a feature has several. */
+  kind: ContribTab['kind']
+  /** The body, fetched when a tab of this kind first opens. */
+  load: () => Promise<{ default: ComponentType<BodyProps<ContribTab>> }>
+  /** Buttons at the right of the pane's header while this tab is showing. */
+  Actions?: ComponentType<{ tab: ContribTab; threadId: string | null }>
+  /** Present when the tab is offered in the + menu and the empty pane; return false to leave it out. */
+  inMenu?: () => boolean
+  onClose?: (tab: ContribTab) => void
+}
+
+export interface FeatureSettings {
+  label: string
+  blurb: (personaName: string) => string
+  icon: LucideIcon
+  Component: ComponentType
+}
+
+/** [done, while running] wording for a tool's row in the chat; `{x}` is what `subject` returns. */
+export type ToolWords = [done: string, doing: string, subject?: (arg: (key: string) => string) => string]
+
+export interface RendererFeature {
+  manifest: FeatureManifest
+  tabs?: FeatureTab[]
+  /** A page in Settings, under Experimental. */
+  settings?: FeatureSettings
+  toolWords?: Record<string, ToolWords>
+  /** Runs once when the window loads. */
+  start?: () => void
+  /** Stands in for the main process when the interface runs in a plain browser tab. */
+  preview?: Record<string, (...args: never[]) => unknown>
+}

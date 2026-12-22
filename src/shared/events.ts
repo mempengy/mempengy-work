@@ -96,6 +96,8 @@ export interface Steer {
 }
 
 export interface RunOptions {
+  /** Text added to the system prompt by run hooks (`contrib/` features). */
+  promptExtra?: string
   threadId: string
   workspace: string
   /** The project's added folders that exist now, as absolute paths. */

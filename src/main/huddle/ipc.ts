@@ -1,9 +1,13 @@
 import { PRESET_HATS } from '../../shared/huddle/hats'
-import type { Handlers, Deps } from '../ipc/types'
+import type { Handlers } from '../ipc/types'
+import type { ChatHatStore, HatStore, TeamStore } from './hat-store'
+import type { HuddleService } from './service'
+import type { HuddleStore } from './store'
+
+export type HuddleHandlers = Pick<Handlers, Extract<keyof Handlers, `huddle:${string}` | `hats:${string}` | `teams:${string}`>>
 
 /** The huddle channels. Calls from the window are the user's own choice, so none of them asks for approval. */
-export function huddleHandlers(deps: Deps): Pick<Handlers, Extract<keyof Handlers, `huddle:${string}` | `hats:${string}` | `teams:${string}`>> {
-  const { huddleService: service, huddles, hats, chatHats, teams } = deps
+export function huddleHandlers({ service, huddles, hats, chatHats, teams }: { service: HuddleService; huddles: HuddleStore; hats: HatStore; chatHats: ChatHatStore; teams: TeamStore }): HuddleHandlers {
   return {
     'hats:list': (_e, threadId) => [...PRESET_HATS, ...hats.list(), ...(threadId ? chatHats.list(threadId) : [])],
     'hats:promote': (_e, threadId, hatId) => chatHats.promote(threadId, hatId),

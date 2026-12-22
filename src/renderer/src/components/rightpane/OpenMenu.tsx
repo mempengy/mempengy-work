@@ -9,7 +9,8 @@ import { keyOf, layoutOf, openTab } from '@/tabs'
 import { Button } from '../ui/button'
 import { Badge } from '../ui/badge'
 import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } from '../ui/menu'
-import { labelOf } from './tab-labels'
+import { labelOf, tabMeta } from './tab-labels'
+import { menuTabs } from '@/contrib-host/registry'
 import { copy } from '../../../../themes/active'
 
 const afterPaint = () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
@@ -104,6 +105,15 @@ export function OpenMenu({ id, browserTabId }: { id: string; browserTabId?: stri
           <MessageSquare size={13} />
           <span class="flex-1">{copy.pane.tabs.sideChats}</span>
         </MenuItem>
+        {menuTabs().map(({ kind }) => {
+          const Icon = tabMeta({ kind }).icon
+          return (
+            <MenuItem key={kind} onSelect={() => openTab(id, { kind })}>
+              <Icon size={13} />
+              <span class="flex-1">{labelOf({ kind })}</span>
+            </MenuItem>
+          )
+        })}
         {lay.closed.length > 0 && (
           <>
             <MenuSeparator />

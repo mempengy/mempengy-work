@@ -321,12 +321,33 @@ test('an expert of a huddle takes no folder snapshots: its changes belong to the
   const { runs, deps, id, calls } = setup()
   let tracked = 0
   deps.snapshots.track = async () => { tracked++; return null }
-  deps.hooks = { options: () => ({ hat: { id: 'h', name: 'H', prompt: '' }, permission: 'ask', openRules: false }) }
+  deps.hooks = { options: () => ({ hat: { id: 'h', name: 'H', prompt: '' }, permission: 'ask', openRules: false, sharesFolder: true }) }
   runs.start(id, 'hello', [])
   await tick()
   await tick()
   assert.deepEqual(calls, ['send:hello'])
   assert.equal(tracked, 0)
+})
+
+test("a hook that only adds to the prompt leaves the chat's snapshots on, and its notes join the message", async () => {
+  const { runs, deps, id, calls } = setup()
+  let tracked = 0
+  deps.snapshots.track = async () => { tracked++; return null }
+  deps.hooks = { options: () => ({ promptExtra: 'more' }), notes: () => ['[note]'] }
+  runs.start(id, 'hello', [])
+  await tick()
+  await tick()
+  assert.deepEqual(calls, ['send:hello\n\n[note]'])
+  assert.ok(tracked > 0)
+})
+
+test("a hook's permission cap tightens the run", async () => {
+  const { runs, deps, id, threads, permissions } = setup()
+  threads.setPermission(id, 'auto')
+  deps.hooks = { options: () => ({ permissionCap: 'edits' }) }
+  runs.start(id, 'hello', [])
+  await tick()
+  assert.deepEqual(permissions, ['edits'])
 })
 
 test('an ordinary chat still snapshots the folder before its run', async () => {

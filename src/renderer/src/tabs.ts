@@ -2,12 +2,18 @@ import { signal } from '@preact/signals'
 import { isRecord } from '../../shared/guards'
 
 /** What the right pane can show. Documents exist whether or not they are open; a tab is just a view of one. */
-export type Tab = { kind: 'doc'; id: number } | { kind: 'flow'; id: number } | { kind: 'a2ui'; id: number } | { kind: 'html'; id: number } | { kind: 'office'; id: number } | { kind: 'browser'; id: string; url?: string; title?: string } | { kind: 'artifacts' } | { kind: 'files' } | { kind: 'changes' } | { kind: 'jobs' } | { kind: 'sideChats' } | { kind: 'sideChat'; id: string; title?: string } | { kind: 'file'; id: string } | { kind: 'trace'; id: string } | { kind: 'facilitatorLog' } | { kind: 'experts' } | { kind: 'expertLog'; id: string; title?: string } | { kind: 'diff'; id: string; start: string; end: string; path: string }
+export type CoreTab = { kind: 'doc'; id: number } | { kind: 'flow'; id: number } | { kind: 'a2ui'; id: number } | { kind: 'html'; id: number } | { kind: 'office'; id: number } | { kind: 'browser'; id: string; url?: string; title?: string } | { kind: 'artifacts' } | { kind: 'files' } | { kind: 'changes' } | { kind: 'jobs' } | { kind: 'sideChats' } | { kind: 'sideChat'; id: string; title?: string } | { kind: 'file'; id: string } | { kind: 'trace'; id: string } | { kind: 'facilitatorLog' } | { kind: 'experts' } | { kind: 'expertLog'; id: string; title?: string } | { kind: 'diff'; id: string; start: string; end: string; path: string }
+
+/** A tab a `contrib/` feature adds. Its kind starts with `contrib:`, so the features need no member of their own here. */
+export interface ContribTab { kind: `contrib:${string}`; id?: string; title?: string }
+export type Tab = CoreTab | ContribTab
+export const isContribTab = (t: Tab): t is ContribTab => t.kind.startsWith('contrib:')
+
 type BrowserTab = Extract<Tab, { kind: 'browser' }>
 
 /** The tab's identity: one per kind when it has no id (files, changes, experts…), else one per kind and id. */
 export function keyOf(t: Tab): string {
-  return 'id' in t ? `${t.kind}:${t.id}` : t.kind
+  return 'id' in t && t.id !== undefined ? `${t.kind}:${t.id}` : t.kind
 }
 
 export interface Layout {

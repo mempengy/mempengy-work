@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { OfficeLiveRequest } from '../shared/office'
 import type { ChatDelta } from '../shared/session'
+import { CONTRIB_EVENT, type ContribChannel, type ContribEvent } from '../shared/contrib'
 import type { BrowserEvent, Channel, IpcInvoke, JobEvent, ProviderAuthState, ProviderUsage, DataProgress } from '../shared/ipc'
 
 type Result<K extends Channel> = Promise<Awaited<ReturnType<IpcInvoke[K]>>>
@@ -12,6 +13,15 @@ const api = {
   platform: process.platform,
   /** Typed request/response call: invoke('settings:get') etc. */
   invoke: <K extends Channel>(channel: K, ...args: Parameters<IpcInvoke[K]>): Result<K> => ready.then(() => ipcRenderer.invoke(channel, ...args)),
+  /** A `contrib/` feature's channel. Its types come from the feature's contract (see `contribClient`). */
+  invokeContrib: (channel: ContribChannel, ...args: unknown[]): Promise<unknown> =>
+    ready.then(() => (channel.startsWith('contrib:') ? ipcRenderer.invoke(channel, ...args) : Promise.reject(new Error(`Not a contrib channel: ${channel}`)))),
+  /** Every `contrib/` feature's pushed events. */
+  onContribEvent: (cb: (e: ContribEvent) => void) => {
+    const h = (_: unknown, e: ContribEvent) => cb(e)
+    ipcRenderer.on(CONTRIB_EVENT, h)
+    return () => ipcRenderer.removeListener(CONTRIB_EVENT, h)
+  },
   /** Changes to any chat, in order. Call `chat:attach` once listening. Returns an unsubscribe function. */
   onChatDelta: (cb: (d: ChatDelta) => void) => {
     const h = (_: unknown, d: ChatDelta) => cb(d)

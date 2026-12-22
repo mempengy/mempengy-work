@@ -8,6 +8,10 @@ test('a tab with an id is one per kind and id; one without is one per kind', () 
   assert.equal(new Set(tabs.map(keyOf)).size, tabs.length)
 })
 
+test("a contrib feature's tab is keyed like any other", () => {
+  assert.deepEqual([{ kind: 'contrib:a' }, { kind: 'contrib:a', id: '1' }, { kind: 'contrib:a', id: undefined }].map((t) => keyOf(t as Tab)), ['contrib:a', 'contrib:a:1', 'contrib:a'])
+})
+
 test('moving a tab puts it before another, or last', () => {
   const l: Layout = { ...emptyLayout(), open: [{ kind: 'files' }, { kind: 'doc', id: 1 }, { kind: 'doc', id: 2 }], active: 'files' }
   const order = (x: Layout) => x.open.map(keyOf)

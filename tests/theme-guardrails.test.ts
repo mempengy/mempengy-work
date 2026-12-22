@@ -66,7 +66,7 @@ function texts(file: string): string[] {
   return found
 }
 
-const files = sources(join(root, 'src')).map((path) => ({ name: relative(root, path), texts: texts(path) }))
+const files = [...sources(join(root, 'src')), ...sources(join(root, 'contrib'))].map((path) => ({ name: relative(root, path), texts: texts(path) }))
 const hits = (list: string[], pattern: RegExp) => list.flatMap((t) => t.match(pattern) ?? [])
 
 test('colours come from the theme', () => {
@@ -98,7 +98,7 @@ test("the app's names come from the theme", () => {
 
 test('the theme is reached through the active files', () => {
   const themes = readdirSync(join(root, 'src/themes'), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name)
-  const found = sources(join(root, 'src')).flatMap((path) =>
+  const found = [...sources(join(root, 'src')), ...sources(join(root, 'contrib'))].flatMap((path) =>
     themes.filter((name) => readFileSync(path, 'utf8').includes(`themes/${name}/`)).map((name) => `${relative(root, path)}: ${name}`)
   )
   assert.deepEqual(found, [], 'Import from themes/active, active-visuals, active-icon or active-html.')

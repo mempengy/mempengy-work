@@ -1,7 +1,8 @@
 import type { ComponentType } from 'preact'
 import { Suspense, lazy } from 'preact/compat'
-import type { Tab } from '@/tabs'
-import { keyOf } from '@/tabs'
+import type { ContribTab, CoreTab, Tab } from '@/tabs'
+import { isContribTab, keyOf } from '@/tabs'
+import { featureTab } from '@/contrib-host/registry'
 import { A2UIEditor } from '../A2UIEditor'
 import { HtmlPreview } from '../HtmlPreview'
 import { OfficeEditor } from '../OfficeEditor'
@@ -50,10 +51,23 @@ const coreTabBodies: TabBodySlice<Core> = {
 /** Every tab kind's body, put together from the pane's own and each feature's. A kind nobody defines is a compile error. */
 const bodies: TabBodyMap = { ...coreTabBodies, ...huddleTabBodies, ...sideChatTabBodies, ...subagentTabBodies }
 
+const featureBodies = new Map<ContribTab['kind'], TabBodyDef<ContribTab>>()
+
+/** A feature's body, made lazy once so its state is not reset on every render. */
+function featureBody(kind: ContribTab['kind']): TabBodyDef<ContribTab> | undefined {
+  const known = featureBodies.get(kind)
+  if (known) return known
+  const tab = featureTab(kind)
+  if (!tab) return undefined
+  const body = lazyBody<BodyProps<ContribTab>>(tab.load)
+  featureBodies.set(kind, body)
+  return body
+}
+
 /** What the pane shows for the active tab. */
 export function TabBody(p: BodyProps<Tab>) {
   // Correlated by kind, which a lookup by `p.tab.kind` loses: the one cast.
-  const Body = bodies[p.tab.kind] as unknown as TabBodyDef<Tab>
+  const Body = (isContribTab(p.tab) ? featureBody(p.tab.kind) : bodies[(p.tab as CoreTab).kind]) as unknown as TabBodyDef<Tab> | undefined
   // Keyed by the tab, so switching between two tabs of one kind starts the new one fresh.
-  return <Body key={keyOf(p.tab)} {...p} />
+  return Body ? <Body key={keyOf(p.tab)} {...p} /> : null
 }

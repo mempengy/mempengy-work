@@ -25,7 +25,7 @@ import { steering } from './steering'
 import { clearOldResults, clearThreshold, KEEP_RECENT, STEP } from './clear-results'
 import { dedupeReads } from './read-dedup'
 import { loopGuard } from './loop-guard'
-import { deferTools, GROUP_NAMES, toolGroupTools, WORK_DEFERRED } from './tool-groups'
+import { CONTRIB_GROUPS, deferTools, GROUP_NAMES, TOOL_GROUPS, toolGroupTools, WORK_DEFERRED } from './tool-groups'
 import { pruneScreenshots } from './screenshots'
 import { RUN_LIMITS } from '../../shared/limits'
 import { runBudget } from './run-budget'
@@ -140,19 +140,29 @@ function withClearedResults<T extends { wrapModelCall?: (request: never, handler
   }
 }
 
-/** The computer tools need a model that can see. Where they are offered, `use_tools` has to offer their group too. */
-function withComputer<T extends { name: string }>(tools: T[], vision: boolean): T[] {
-  const isComputer = (t: { name: string }) => t.name.startsWith('computer_')
-  if (!tools.some(isComputer)) return tools
-  if (!vision) return tools.filter((t) => !isComputer(t))
-  return tools.map((t) => (t.name === 'use_tools' ? (toolGroupTools([...GROUP_NAMES, 'computer'])[0] as unknown as T) : t))
+/**
+ * The computer tools need a model that can see. Optional groups (computer use, and those of `contrib/` features) are offered by
+ * `use_tools` only in a build that has their tools.
+ */
+function withOptionalGroups<T extends { name: string }>(all: T[], vision: boolean): T[] {
+  const tools = vision ? all : all.filter((t) => !t.name.startsWith('computer_'))
+  const offered = new Set(tools.map((t) => t.name))
+  const extra = Object.keys(TOOL_GROUPS).filter((g) => TOOL_GROUPS[g].optional && TOOL_GROUPS[g].tools.some((n) => offered.has(n)))
+  if (!extra.length) return tools
+  return tools.map((t) => (t.name === 'use_tools' ? (toolGroupTools([...GROUP_NAMES, ...extra])[0] as unknown as T) : t))
+}
+
+/** The groups a chat starts without: the profile's list or the chat type's, and always the features'. Undefined means all of them. */
+const deferredGroups = (mode: ThreadMode, tuned: readonly string[] | undefined): string[] | undefined => {
+  const own = tuned ?? (mode === 'code' ? undefined : WORK_DEFERRED)
+  return own && [...own, ...CONTRIB_GROUPS]
 }
 
 /** Builds the deep agent for one set of inputs: its files, tools, planning, summarizing, researcher and permissions. */
 export function buildAgent(b: AgentBlueprint): BuiltAgent {
   const backend = backendFor(b)
   const mode = b.mode ?? 'work'
-  const tools = withComputer(toolsForMode(mode, b.tools), !!b.images?.vision)
+  const tools = withOptionalGroups(toolsForMode(mode, b.tools), !!b.images?.vision)
   const model = streamSummaries(b.model)
   const tuning = (b.profile ?? base).settings
   const compaction = summarizationFor(b.contextLimit, tuning.compactAt)
@@ -183,7 +193,7 @@ export function buildAgent(b: AgentBlueprint): BuiltAgent {
       // Only a huddle member posts and replies; a chat that is not in a huddle does not see those tools.
       ...(b.hat ? [] : [withoutTools(['huddle_post', 'huddle_ask', 'huddle_reply', 'huddle_done', 'huddle_suggest'], 'Only the members of a Huddle session post, ask and reply in it.', 'hideMemberTools')]),
       // Code chats start without the document, diagram, Office and browser tools, work chats without the diagram, Office and browser ones: use_tools switches a group on.
-      deferTools(tuning.deferredGroups ?? (mode === 'code' ? undefined : WORK_DEFERRED)),
+      deferTools(deferredGroups(mode, tuning.deferredGroups)),
       // Tools this model's profile leaves out.
       ...(tuning.excludedTools?.length ? [withoutTools(tuning.excludedTools, 'Do the work with your other tools.', 'profileTools')] : []),
       // A short tip when bash is used for something a dedicated tool does better (git reads, finding code). Outside the plan guard, so a refusal carries it too.

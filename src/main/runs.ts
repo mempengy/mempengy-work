@@ -1,5 +1,6 @@
 import type { Attachment } from '../shared/attachments'
-import type { AgentEvent, AskAnswer, Decision, PermissionMode, Steer } from '../shared/events'
+import type { AgentEvent, AskAnswer, Decision, Steer } from '../shared/events'
+import { capped, type RunHooks, type TurnOutcome } from './run-hooks'
 import { splitQuotes } from '../shared/quotes'
 import { pendingApproval, pendingAsk } from '../shared/transcript'
 import { allowChatNetwork } from './agent/shell-network-approval'
@@ -21,20 +22,7 @@ import type { TurnTrees } from './snapshots'
 import type { TurnChanges } from '../shared/events'
 import { worthShowing } from './turn-changes'
 
-/**
- * How a feature that puts chats to work together (the huddle) takes part in runs, without the coordinator knowing the feature.
- * Every part is optional, so a test can run without any.
- */
-export interface RunHooks {
-  /** What this chat's run changes: a huddle member runs with its expert's hat, model and rules, under its huddle chat's permission. Undefined for an ordinary chat. */
-  options?: (threadId: string) => { hat: { id: string; name: string; prompt: string }; model?: string; permission: PermissionMode; openRules: boolean; readOnly?: boolean } | undefined
-  /** Messages waiting for this chat; they are taken when its run next looks at its queue, and join the run as the user's queued messages do. */
-  inbox?: (threadId: string) => string[]
-  /** Every event of a chat's run, as it happens. */
-  onEvent?: (threadId: string, ev: AgentEvent) => void
-  /** A turn ended for good. */
-  onTurnEnd?: (threadId: string) => void
-}
+export type { RunHooks }
 
 export interface RunDeps {
   hooks?: RunHooks
@@ -50,10 +38,17 @@ export interface RunDeps {
   /** Background workers, for telling a chat what finished. Absent in tests. */
   workers?: Pick<WorkerStore, 'takeFinished'>
   /** A turn ended for good (not paused for approval): how, and the chat's last message. */
-  onTurnEnd?: (threadId: string, outcome: 'done' | 'failed' | 'stopped', text: string) => void
+  onTurnEnd?: (threadId: string, outcome: TurnOutcome, text: string) => void
 }
 
 const NO_MODEL = 'No model yet. Connect a provider in Settings.'
+
+/** How a turn ended for good, or undefined for an event that does not end it. */
+const turnOutcome = (ev: AgentEvent): TurnOutcome | undefined => {
+  if (ev.type === 'error') return 'failed'
+  if (ev.type !== 'run_end' || ev.reason === 'interrupted') return undefined
+  return ev.reason === 'stopped' ? 'stopped' : 'done'
+}
 
 /**
  * Starts, continues and stops the agent's runs. Every event a run produces goes to the chat's session, which saves it and
@@ -79,7 +74,7 @@ export class RunCoordinator {
 
   /** A huddle expert shares the facilitator's folder: what it changes is shown with the facilitator's turn, so it takes no snapshots of its own. */
   private isMember(threadId: string): boolean {
-    return !!this.d.hooks?.options?.(threadId)
+    return !!this.d.hooks?.options?.(threadId)?.sharesFolder
   }
 
   /** A message from the user starts a run. */
@@ -120,6 +115,7 @@ export class RunCoordinator {
         if (threads.get(threadId)?.huddle) notes.push(HUDDLE_MODE_NOTE)
         if (done.length) notes.push(`[Mempengy] Background jobs finished since your last turn: ${done.map((j) => `${j.id} "${j.name}" ${j.status}${j.exitCode !== null ? ` (exit ${j.exitCode})` : ''}`).join('; ')}. Read their output with bash_output if it matters.`)
         for (const w of this.d.workers?.takeFinished(threadId) ?? []) notes.push(`[Mempengy] Worker "${w.name}" ${w.status}. Review it with worker_status, then merge or discard it.`)
+        notes.push(...(this.d.hooks?.notes?.(threadId) ?? []))
         if (!notes.length) return content
         const note = notes.join('\n')
         return typeof content === 'string' ? `${content}\n\n${note}` : [...content, { type: 'text', text: note }]
@@ -239,9 +235,9 @@ export class RunCoordinator {
       const hat = hooked?.hat
       // An expert with its own model runs on it; the chat's model is the default.
       const model = hooked?.model || settings.activeModel
-      const permission = hooked?.permission ?? row?.permission ?? settings.permissionMode
+      const permission = capped(hooked?.permission ?? row?.permission ?? settings.permissionMode, hooked?.permissionCap)
       const openRules = !!hooked?.openRules
-      return { threadId, openRules, readOnly: !!hooked?.readOnly, workspace: projects.rootOf(threadId), folders: added.folders, readOnlyFolders: added.readOnly, missingFolders: added.missing, instructions: projects.instructionsOf(threadId), model, permission, sandbox: settings.sandbox, mode, hat, steer: () => this.steer(threadId, folders) }
+      return { threadId, openRules, promptExtra: hooked?.promptExtra, readOnly: !!hooked?.readOnly, workspace: projects.rootOf(threadId), folders: added.folders, readOnlyFolders: added.readOnly, missingFolders: added.missing, instructions: projects.instructionsOf(threadId), model, permission, sandbox: settings.sandbox, mode, hat, steer: () => this.steer(threadId, folders) }
     } catch (err) {
       this.fail(threadId, errorMessage(err))
       return null
@@ -324,9 +320,12 @@ export class RunCoordinator {
       if (ev.type === 'tool_start' && (ev.call.name === 'write_file' || ev.call.name === 'edit_file')) this.snapshotFile(threadId, (ev.call.args as { file_path?: unknown })?.file_path)
       this.d.sessions.emit(threadId, ev)
       this.d.hooks?.onEvent?.(threadId, ev)
-      if (this.d.onTurnEnd && ((ev.type === 'run_end' && ev.reason !== 'interrupted') || ev.type === 'error')) this.d.onTurnEnd(threadId, ev.type === 'error' ? 'failed' : ev.reason === 'stopped' ? 'stopped' : 'done', this.lastText(threadId, ev))
-      // After the app's own end-of-turn work, which records what the chat last said: the hooks read it.
-      if ((ev.type === 'run_end' && ev.reason !== 'interrupted') || ev.type === 'error') this.d.hooks?.onTurnEnd?.(threadId)
+      const outcome = turnOutcome(ev)
+      if (outcome) {
+        this.d.onTurnEnd?.(threadId, outcome, this.lastText(threadId, ev))
+        // After the app's own end-of-turn work, which records what the chat last said: the hooks read it.
+        this.d.hooks?.onTurnEnd?.(threadId, outcome)
+      }
       if (ev.type === 'run_end' || ev.type === 'error') void this.endTurn(threadId, ev).finally(() => this.drain(threadId))
     }
   }

@@ -1,6 +1,6 @@
 import { PRESET_HATS, type Hat } from '../../shared/huddle/hats'
 import type { PermissionMode } from '../../shared/events'
-import type { RunHooks } from '../runs'
+import type { RunHooks } from '../run-hooks'
 import type { ThreadStore } from '../db'
 import type { HuddleService } from './service'
 import type { HuddleStore } from './store'
@@ -26,6 +26,7 @@ export function huddleRunHooks(d: HuddleRunHooksDeps): RunHooks {
       const preset = d.hatOf(member.hatId, huddle.threadId) ?? PRESET_HATS.find((h) => h.id === member.hatId)
       if (!preset) return undefined
       return {
+        sharesFolder: true,
         hat: { id: preset.id, name: preset.name, prompt: preset.prompt },
         model: preset.model || undefined,
         // Under the permission of the chat the huddle works in.

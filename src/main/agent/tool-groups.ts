@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { createMiddleware, tool, ToolMessage } from 'langchain'
 import { z } from 'zod'
+import { manifests } from '../../../contrib/shared'
+import { mergeUnique, type ToolGroup } from '../../shared/contrib'
 
 /**
  * A code chat is offered about 30 tools for its own work, and the app has some 40 more for documents, diagrams, Office files and the
@@ -11,15 +13,7 @@ import { z } from 'zod'
  * restart, a rewind and a fork, and a summary cannot lose it.
  */
 
-export interface ToolGroup {
-  /** What the group is for, as the agent reads it. */
-  summary: string
-  tools: string[]
-  /** How to use the group, given to the agent when it loads it. Kept out of the system prompt so a chat that never needs the group never pays for it. */
-  guide?: string
-  /** Only offered where the app has its tools, so it is left out of the standard list of groups. */
-  optional?: true
-}
+export type { ToolGroup }
 
 const DECK_GUIDE = `Making a good deck:
 1. Outline first: write one headline per slide that states the point ("Revenue grew 18% in Q3", not "Revenue"). Read the headlines in order; if they do not tell the story, fix them before building.
@@ -27,7 +21,7 @@ const DECK_GUIDE = `Making a good deck:
 3. One idea per slide, at most 5 bullets under 12 words, detail in speaker notes. Do not use the same layout three times running. Open with a title slide and close with a closing slide; a longer deck gets an agenda and section slides.
 4. After building, look at all the slides together and fix the weakest ones with pptx_replace_slide: crowded or blank slides, hard-to-read charts, layouts that repeat.`
 
-export const TOOL_GROUPS: Record<string, ToolGroup> = {
+const CORE_GROUPS: Record<string, ToolGroup> = {
   documents: {
     summary: 'written deliverables that are not part of the project: design docs, plans, reports (artifacts, with comments), and Word, Excel or PDF files',
     tools: ['artifact_create', 'artifact_read', 'artifact_lint', 'artifact_edit', 'artifact_list', 'artifact_rename', 'artifact_section', 'artifact_comments', 'artifact_comment_add', 'artifact_comment_reply', 'artifact_comment_resolve', 'read_document', 'write_docx', 'write_xlsx']
@@ -59,6 +53,14 @@ export const TOOL_GROUPS: Record<string, ToolGroup> = {
     guide: 'For independent pieces of a larger job that touch different files, hand one to a background worker with spawn_worker: it works in its own git worktree and branch from the last commit, so commit what it needs first. Check on it with worker_status, review its changes with git_diff, and bring them in with worker_merge (or worker_discard); do not edit the files you gave it meanwhile. Do not use workers for small or tightly coupled changes.'
   }
 }
+
+/** A feature's groups are optional: they are offered only in a build of the agent that has their tools. */
+const contributed: Record<string, ToolGroup>[] = manifests.map((m) => Object.fromEntries(Object.entries(m.toolGroups ?? {}).map(([name, g]): [string, ToolGroup] => [name, { ...g, optional: true }])))
+
+export const TOOL_GROUPS: Record<string, ToolGroup> = mergeUnique('Tool group', CORE_GROUPS, ...contributed)
+
+/** Every chat type starts without these. */
+export const CONTRIB_GROUPS: string[] = contributed.flatMap((groups) => Object.keys(groups))
 
 /** The groups every build of the agent has. */
 export const GROUP_NAMES = Object.keys(TOOL_GROUPS).filter((g) => !TOOL_GROUPS[g].optional)

@@ -25,4 +25,8 @@ export function modelInfo(id: string, contextWindow: number): ModelInfo {
 
 export const profileById = (id: string): ModelProfile | undefined => [...PROFILES, base].find((p) => p.id === id)
 
-export const profileFor = (model: ModelInfo): ModelProfile => PROFILES.find((p) => p.appliesTo(model)) ?? base
+/** `added` are the profiles of `contrib/` features. They are asked before the name-based ones, but after `local`. */
+export function profileFor(model: ModelInfo, added: readonly ModelProfile[] = []): ModelProfile {
+  const [first, ...named] = PROFILES
+  return [first, ...added, ...named].find((p) => p.appliesTo(model)) ?? base
+}

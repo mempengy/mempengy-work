@@ -52,6 +52,8 @@ test('an export imports into an empty app as the same library', async () => {
   seed(a)
   const f = folders()
   writeFileSync(join(f.dir, 'attachments', 'x.json'), '{}')
+  mkdirSync(join(f.dir, 'contrib', 'scratchpad'), { recursive: true })
+  writeFileSync(join(f.dir, 'contrib', 'scratchpad', 't1.json'), '{"text":"note"}')
   writeFileSync(join(f.workspaceRoot, 'p1', 'file.txt'), 'hello')
   const zip = await exportOf(a, f)
 
@@ -62,6 +64,8 @@ test('an export imports into an empty app as the same library', async () => {
   assert.equal(r.chats, 1)
   assert.equal(r.artifacts, 1)
   assert.deepEqual(notes, ['likes tea'])
+  assert.equal(readFileSync(join(g.dir, 'contrib', 'scratchpad', 't1.json'), 'utf8'), '{"text":"note"}', "features' files travel too")
+  assert.equal(r.attachments, 0, 'and are not counted as attachments')
   assert.equal(readFileSync(join(g.workspaceRoot, 'p1', 'file.txt'), 'utf8'), 'hello')
   for (const sql of ['SELECT * FROM artifacts', 'SELECT version, title, markdown FROM artifact_versions', 'SELECT * FROM comments', 'SELECT thread_id, kind, json, at FROM items ORDER BY id', 'SELECT * FROM lg_checkpoints', 'SELECT * FROM projects']) assert.deepEqual(dump(b, sql), dump(a, sql), sql)
   assert.equal((dump(b, 'SELECT workspace FROM threads')[0] as { workspace: string }).workspace, '/old/root/t1', 'paths outside the old workspace root stay as they were')

@@ -7,6 +7,8 @@
  * Shape: the tool is the resource, its `effect` is the action class, the chat (type, permission mode, plan state) is the principal,
  * and `Context` holds facts computed from the call's arguments (network, sensitive path, read-only command, allowlist match).
  */
+import { manifests } from '../../contrib/shared'
+import { mergeUnique } from './contrib'
 import type { PermissionMode, ThreadMode } from './events'
 
 /** What a tool can do to the world. Every tool has exactly one. */
@@ -42,8 +44,11 @@ interface Entry {
 
 const t = (effect: Effect, chats: ThreadMode[] = BOTH, subagentRead?: true): Entry => ({ effect, chats, ...(subagentRead ? { subagentRead } : {}) })
 
+/** The entries of the tools `contrib/` features add, one table per feature. */
+const contributed: Record<string, Entry>[] = manifests.map((m) => Object.fromEntries(Object.entries(m.tools ?? {}).map(([name, { effect, chats, subagentRead }]) => [name, t(effect, chats, subagentRead)])))
+
 /** Every tool the app registers, from the framework's file tools to the browser's. */
-export const TOOLS: Record<string, Entry> = {
+const CORE: Record<string, Entry> = {
   // Reading
   ls: t('read', BOTH, true),
   read_file: t('read', BOTH, true),
@@ -170,6 +175,8 @@ export const TOOLS: Record<string, Entry> = {
   memory_save: t('persist'),
   memory_forget: t('internal') // forgetting never asked; kept as it was
 }
+
+export const TOOLS: Record<string, Entry> = mergeUnique('Tool', CORE, ...contributed)
 
 /** Facts about one call, computed from its arguments and the chat's settings before deciding. */
 export interface Context {

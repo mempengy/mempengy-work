@@ -8,6 +8,8 @@
  * The first two read the per-tool table `LIMITS`; the budget and the guard's thresholds read `RUN_LIMITS`, per chat type.
  * A test requires a row for every tool in the policy table, so a new tool cannot ship without a decision here.
  */
+import { manifests } from '../../contrib/shared'
+import { mergeUnique } from './contrib'
 import type { ThreadMode } from './events'
 
 export interface Limits {
@@ -32,7 +34,7 @@ const free = (): Limits => ({ repeat: 'free' })
 /** Guarded, and its result stays in the history. */
 const once = (): Limits => ({ repeat: 'guard' })
 
-export const LIMITS: Record<string, Limits> = {
+const CORE: Record<string, Limits> = {
   // Reading
   ls: reads(),
   read_file: reads(),
@@ -151,6 +153,8 @@ export const LIMITS: Record<string, Limits> = {
   memory_save: free(),
   memory_forget: free()
 }
+
+export const LIMITS: Record<string, Limits> = mergeUnique('Tool', CORE, ...manifests.map((m) => Object.fromEntries(Object.entries(m.tools ?? {}).map(([name, t]) => [name, t.limits]))))
 
 /** A tool the table does not name (a connector's): guarded, never cleared, never taken to change anything. */
 export const limitsOf = (tool: string): Limits => LIMITS[tool] ?? once()

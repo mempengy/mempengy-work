@@ -5,7 +5,8 @@ import { stateOf } from '@/agent'
 import { clamp, dragging, HEADER_RIGHT_CLEARANCE, PANE, paneMaxW, overlayMode, paneOpen, paneW, vw } from '@/layout'
 import { docList, useDocSync } from '@/docs'
 import { browserInfo, closeBrowserView } from '@/browser'
-import { activateTab, closeTab, keyOf, layoutOf, moveTab, reopenTab, type Tab } from '@/tabs'
+import { activateTab, closeTab, isContribTab, keyOf, layoutOf, moveTab, reopenTab, type Tab } from '@/tabs'
+import { featureTab } from '@/contrib-host/registry'
 import { ResizeHandle } from './ui/resize'
 import { commentsOpen, openCount } from './Comments'
 import { downloadArtifact, downloadFlow } from './downloads'
@@ -30,11 +31,14 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
   const id = activeId.value
   const lay = layoutOf(id)
   const active = lay.open.find((t) => keyOf(t) === lay.active) ?? null
+  const featureActive = active && isContribTab(active) ? active : null
+  const FeatureActions = featureActive ? featureTab(featureActive.kind)?.Actions : undefined
   const strip = useRef<HTMLDivElement>(null)
   const close = (t: Tab) => {
     if (!id) return
     closeTab(id, keyOf(t))
     if (t.kind === 'browser') closeBrowserView(t.id)
+    if (isContribTab(t)) featureTab(t.kind)?.onClose?.(t)
   }
   /** The tab whose title is being edited in place. Only artifacts can be renamed. */
   const [renaming, setRenaming] = useState<string | null>(null)
@@ -233,6 +237,11 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
                 <Button variant="ghost" size="icon" title={copy.pane.downloadCanvas} aria-label={copy.pane.downloadCanvas} onClick={() => void downloadHtml(active.id)}>
                   <Download size={14} />
                 </Button>
+              </div>
+            )}
+            {featureActive && FeatureActions && (
+              <div class="no-drag ml-auto flex shrink-0 items-center gap-0.5">
+                <FeatureActions tab={featureActive} threadId={id} />
               </div>
             )}
             <div class={cn('h-full shrink-0', open && 'drag')} style={{ width: HEADER_RIGHT_CLEARANCE }} />

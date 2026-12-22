@@ -22,9 +22,6 @@ import type { SnapshotStore } from '../snapshots'
 import type { UsageStore } from '../usage'
 import type { ThreadService } from '../thread-service'
 import type { WorkerStore } from '../workers/store'
-import type { HuddleStore } from '../huddle/store'
-import type { HuddleService } from '../huddle/service'
-import type { ChatHatStore, HatStore, TeamStore } from '../huddle/hat-store'
 import type { WebContents } from 'electron'
 import type { AppPaths } from '../paths'
 
@@ -51,11 +48,6 @@ export interface Deps {
   runs: RunCoordinator
   threadService: ThreadService
   workers: WorkerStore
-  huddles: HuddleStore
-  huddleService: HuddleService
-  chatHats: ChatHatStore
-  hats: HatStore
-  teams: TeamStore
   tracker: ChangeTracker
   snapshots: SnapshotStore
   getBrowser: () => BrowserManager | undefined

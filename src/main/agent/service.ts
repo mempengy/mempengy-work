@@ -235,7 +235,7 @@ export class AgentService {
       const content = readProject(dir)?.content
       return content ? [`## From ${dir}\n${content}`] : []
     })
-    const instructions = [profile, instructionBlock(this.d.personal?.instructions() ?? '', [o.instructions, [readProject(o.workspace)?.content, ...folderDocs].filter(Boolean).join('\n\n').slice(0, MAX_INSTRUCTIONS)].filter(Boolean).join('\n\n')), folderNote(o.workspace, added, o.missingFolders ?? [], !!o.readOnlyFolders), map, memory].filter(Boolean).join('\n\n')
+    const instructions = [profile, instructionBlock(this.d.personal?.instructions() ?? '', [o.instructions, [readProject(o.workspace)?.content, ...folderDocs].filter(Boolean).join('\n\n').slice(0, MAX_INSTRUCTIONS)].filter(Boolean).join('\n\n')), folderNote(o.workspace, added, o.missingFolders ?? [], !!o.readOnlyFolders), map, memory, o.promptExtra].filter(Boolean).join('\n\n')
     const skillSources = this.d.personal?.skillSources() ?? []
     // Helper models: each is used only while it can be built. Summaries also need a window at least as big as the chat's, since they read all of it.
     const chosen = this.d.helperModels()

@@ -14,6 +14,7 @@ import { AnimatedCheck, Collapse } from '../ui/motion'
 import { ThoughtBlock } from './ThoughtBlock'
 import { useElapsed } from './use-elapsed'
 import { useCanAnimate, useEnter } from './enter'
+import { featureToolWords } from '@/contrib-host/registry'
 import { copy } from '../../../../themes/active'
 
 // ---------- tool presentation ----------
@@ -104,7 +105,7 @@ export const humanize = (name: string) => {
 export function toolMeta(name: string, args: Record<string, unknown>, running = false) {
   const str = (k: string) => (typeof args[k] === 'string' ? (args[k] as string) : '')
   const icon = name === 'execute' || name === 'bash' || name === 'bash_start' ? <SquareTerminal size={14} /> : name.startsWith('browser_') ? <Globe size={14} /> : name.startsWith('computer_') ? <Monitor size={14} /> : name === 'task' ? <Users size={14} /> : ['read_file', 'write_file', 'edit_file', 'delete', 'ls', 'glob', 'grep'].includes(name) || name.startsWith('artifact_') ? <FileText size={14} /> : <Wrench size={14} />
-  const w = WORDS[name]
+  const w = WORDS[name] ?? featureToolWords(name)
   if (!w) return { icon, label: humanize(name) }
   const x = w[2]?.(str) ?? ''
   const text = w[running ? 1 : 0]

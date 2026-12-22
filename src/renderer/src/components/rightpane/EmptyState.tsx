@@ -2,7 +2,8 @@ import { Files, GitCompareArrows, Globe, LayoutGrid, MessageSquare, Users, ListT
 import { activeThread } from '@/state'
 import { runningBackground } from '@/background'
 import { keyOf, layoutOf, openTab } from '@/tabs'
-import { labelOf } from './tab-labels'
+import { labelOf, tabMeta } from './tab-labels'
+import { menuTabs } from '@/contrib-host/registry'
 import { Badge } from '../ui/badge'
 import { copy } from '../../../../themes/active'
 
@@ -46,6 +47,15 @@ export function EmptyState({ id }: { id: string }) {
           <Users size={14} class="shrink-0" />
           <span class="flex-1">{copy.pane.tabs.experts}</span>
         </button>
+        {menuTabs().map(({ kind }) => {
+          const Icon = tabMeta({ kind }).icon
+          return (
+            <button key={kind} class={row} onClick={() => openTab(id, { kind })}>
+              <Icon size={14} class="shrink-0" />
+              <span class="flex-1">{labelOf({ kind })}</span>
+            </button>
+          )
+        })}
         {lay.closed.length > 0 && (
           <>
             <div class={head}>{copy.pane.tabs.recent}</div>

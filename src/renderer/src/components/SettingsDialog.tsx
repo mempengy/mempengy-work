@@ -25,6 +25,7 @@ import { Advanced } from './settings/advanced'
 import { ComputerUseSettings } from './settings/computer'
 import { Usage } from './settings/usage'
 import { personaName } from '../state'
+import { settingsSections } from '@/contrib-host/registry'
 import { copy } from '../../../themes/active'
 
 const tabs = (name: string, huddle: boolean) => [
@@ -38,7 +39,8 @@ const tabs = (name: string, huddle: boolean) => [
   { id: 'data', group: copy.settings.tabs.groups.system, label: copy.settings.tabs.data.label, icon: Database, blurb: copy.settings.tabs.data.blurb(name) },
   { id: 'advanced', group: copy.settings.tabs.groups.system, label: copy.settings.tabs.advanced.label, icon: SlidersHorizontal, blurb: copy.settings.tabs.advanced.blurb(name) },
   { id: 'features', group: copy.settings.tabs.groups.experimental, label: copy.settings.tabs.features.label, icon: ToggleRight, blurb: copy.settings.tabs.features.blurb },
-  ...(huddle ? [{ id: 'huddle', group: copy.settings.tabs.groups.experimental, label: copy.settings.tabs.huddle.label, icon: Users, blurb: copy.settings.tabs.huddle.blurb(name) } as const] : [])
+  ...(huddle ? [{ id: 'huddle', group: copy.settings.tabs.groups.experimental, label: copy.settings.tabs.huddle.label, icon: Users, blurb: copy.settings.tabs.huddle.blurb(name) } as const] : []),
+  ...settingsSections().map((c) => ({ id: c.id, group: copy.settings.tabs.groups.experimental, label: c.label, icon: c.icon, blurb: c.blurb(name) }))
 ] as const
 
 export function SettingsDialog() {
@@ -101,6 +103,7 @@ export function SettingsDialog() {
                 <T.Content value="profile" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]"><ProfileTab /></T.Content>
                 <T.Content value="features" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]"><Features /></T.Content>
                 {s.huddleEnabled && <T.Content value="huddle" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]"><Hats header={<HuddleLimits />} /></T.Content>}
+                {settingsSections().map((c) => <T.Content key={c.id} value={c.id} class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]"><c.Component /></T.Content>)}
                 <T.Content value="instructions" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]"><Instructions /></T.Content>
                 <T.Content value="computer" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]"><ComputerUseSettings /></T.Content>
                 <T.Content value="data" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]"><Data /></T.Content>
