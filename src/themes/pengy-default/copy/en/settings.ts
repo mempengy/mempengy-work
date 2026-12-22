@@ -273,12 +273,12 @@ export default {
       action: 'Import',
       title: 'Import this export?',
       alreadyHere: (existingChats: string | number | null | undefined) => `, ${existingChats} already here`,
-      chats: (n: number) => plural(n, 'chat'),
-        memoryNotes: (n: number) => plural(n, 'memory note'),
-        documents: (documents: number, projects: number) => `${plural(documents, 'document')} and ${plural(projects, 'project')}`,
+      documents: (documents: number, projects: number) => `${plural(documents, 'document')} and ${plural(projects, 'project')}`,
       files: (attachments: number, files: number) => `${plural(attachments, 'attachment')} and ${plural(files, 'workspace file')}`,
       from: (file: string | number | null | undefined, date: string | number | null | undefined, app: string | number | null | undefined) => `${file}, made ${date} with ${theme.brand.persona} ${app}.`,
-      summary: (fresh: number, name: string) => `${fresh > 0 ? `${plural(fresh, 'chat')} will be added.` : 'Everything in this file is already here, so nothing will be added.'} Nothing you have now is deleted or changed. ${name} restarts when it finishes.`
+      summary: (fresh: number, name: string) => `${fresh > 0 ? `${plural(fresh, 'chat')} will be added.` : 'Everything in this file is already here, so nothing will be added.'} Nothing you have now is deleted or changed. ${name} restarts when it finishes.`,
+      chats: (n: number) => plural(n, 'chat'),
+      memoryNotes: (n: number) => plural(n, 'memory note')
     },
     backup: {
       export: 'Export…',

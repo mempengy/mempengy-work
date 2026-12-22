@@ -1,7 +1,9 @@
+import { copy } from '../../../../themes/active'
+
 /** Comments on a presentation are anchored by the slide, as the user counts them: `Slide 3`. The agent reads the same text. */
 const SLIDES = "[data-testid='pptx-worker-editor'] button[data-slide-id]"
 
-export const slideQuote = (n: number) => `Slide ${n}`
+export const slideQuote = (n: number) => copy.editor.slides.slideN(n)
 
 /** The slide being shown, read back from the editor's slide list, which marks the current one. */
 export function currentSlide(): string {

@@ -14,11 +14,12 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from '@/components/ui/menu'
 import { Separator } from '@/components/ui/separator'
 import { Tip } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
+import { copy } from '../../../../themes/active'
 
 const COLORS = ['#111111', '#6B6B6B', '#C0392B', '#E67E22', '#D4A017', '#2E8B57', '#2F6FED', '#8E44AD']
 const FILLS = ['#FFFFFF', '#F1EFEA', '#FDE9E7', '#FDF0E1', '#FBF3D0', '#E4F3EA', '#E3EEFB', '#EFE6F7']
 const SIZES = [8, 9, 10, 11, 12, 14, 16, 18, 24, 36]
-const FORMATS = [['automatic', 'Automatic'], ['number', 'Number'], ['percent', 'Percent'], ['currency', 'Currency'], ['date', 'Date'], ['time', 'Time'], ['scientific', 'Scientific'], ['plainText', 'Plain text']] as const
+const FORMATS = [['automatic', copy.editor.sheet.format.automatic], ['number', copy.editor.sheet.format.number], ['percent', copy.editor.sheet.format.percent], ['currency', copy.editor.sheet.format.currency], ['date', copy.editor.sheet.format.date], ['time', copy.editor.sheet.format.time], ['scientific', copy.editor.sheet.format.scientific], ['plainText', copy.editor.sheet.format.plain]] as const
 
 /** A click on a button must not move focus out of the grid, or the selection is lost. */
 const keepFocus = (e: Event) => e.preventDefault()
@@ -64,9 +65,7 @@ function ColorPicker({ id, label, icon, colors, fallback }: { id: 'textColor' | 
         <div class="flex flex-wrap gap-1.5" style={{ width: 4 * 30 }}>
           {colors.map((col) => <Swatch key={col} color={col} label={col} selected={cur === col.toLowerCase()} onClick={() => run(c.execute({ color: col }))} />)}
         </div>
-        <label class="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
-          Custom
-          <input type="color" value={cur || fallback} onChange={(e) => run(c.execute({ color: (e.target as HTMLInputElement).value }))} />
+        <label class="mt-2 flex items-center gap-2 text-xs text-muted-foreground">{copy.editor.office.custom}<input type="color" value={cur || fallback} onChange={(e) => run(c.execute({ color: (e.target as HTMLInputElement).value }))} />
         </label>
       </PopoverContent>
     </Popover>
@@ -77,9 +76,9 @@ function FontSize() {
   const size = useXlsxCommand('fontSize')
   return (
     <Popover>
-      <Tip label="Font size">
+      <Tip label={copy.editor.office.fontSize}>
         <PopoverTrigger asChild>
-          <Button variant="ghost" size="sm" disabled={!size.state.enabled} onMouseDown={keepFocus} aria-label="Font size" class="h-9 gap-0.5 px-1.5 tabular-nums text-foreground">
+          <Button variant="ghost" size="sm" disabled={!size.state.enabled} onMouseDown={keepFocus} aria-label={copy.editor.office.fontSize} class="h-9 gap-0.5 px-1.5 tabular-nums text-foreground">
             {size.state.value ?? '–'}<ChevronDown size={13} class="text-muted-foreground" />
           </Button>
         </PopoverTrigger>
@@ -97,13 +96,13 @@ function FontSize() {
 
 function Align() {
   const a = useXlsxCommand('horizontalAlignment')
-  const items = [['left', 'Align left', AlignLeft], ['center', 'Center', AlignCenter], ['right', 'Align right', AlignRight]] as const
+  const items = [['left', copy.editor.office.alignLeft, AlignLeft], ['center', copy.editor.office.center, AlignCenter], ['right', copy.editor.office.alignRight, AlignRight]] as const
   const Current = (items.find(([v]) => v === a.state.value) ?? items[0])[2]
   return (
     <Popover>
-      <Tip label="Alignment">
+      <Tip label={copy.editor.office.alignment}>
         <PopoverTrigger asChild>
-          <Button variant="ghost" size="icon" disabled={!a.state.enabled} onMouseDown={keepFocus} aria-label="Alignment" class="size-9"><Current size={18} /></Button>
+          <Button variant="ghost" size="icon" disabled={!a.state.enabled} onMouseDown={keepFocus} aria-label={copy.editor.office.alignment} class="size-9"><Current size={18} /></Button>
         </PopoverTrigger>
       </Tip>
       <PopoverContent class="w-auto p-1" align="center" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
@@ -120,7 +119,7 @@ function Align() {
 function Wrap() {
   const w = useXlsxCommand('textWrapping')
   const on = w.state.value === 'wrap'
-  return <IconButton label="Wrap text" disabled={!w.state.enabled} active={on} onClick={() => run(w.execute({ value: on ? 'overflow' : 'wrap' }))}><WrapText size={18} /></IconButton>
+  return <IconButton label={copy.editor.sheet.wrap} disabled={!w.state.enabled} active={on} onClick={() => run(w.execute({ value: on ? 'overflow' : 'wrap' }))}><WrapText size={18} /></IconButton>
 }
 
 function Format() {
@@ -128,9 +127,9 @@ function Format() {
   const kind = f.state.value?.kind
     return (
     <Popover>
-      <Tip label="Number format">
+      <Tip label={copy.editor.sheet.numberFormat}>
         <PopoverTrigger asChild>
-          <Button variant="ghost" size="sm" disabled={!f.state.enabled} onMouseDown={keepFocus} aria-label="Number format" class="h-9 gap-1 px-2 text-foreground">
+          <Button variant="ghost" size="sm" disabled={!f.state.enabled} onMouseDown={keepFocus} aria-label={copy.editor.sheet.numberFormat} class="h-9 gap-1 px-2 text-foreground">
             <span class="tabular-nums">123</span><ChevronDown size={13} class="text-muted-foreground" />
           </Button>
         </PopoverTrigger>
@@ -148,12 +147,12 @@ function Format() {
 
 function Borders() {
   const b = useXlsxCommand('borderPreset')
-  const items = [['all', 'All borders'], ['outer', 'Outer'], ['inner', 'Inner'], ['top', 'Top'], ['bottom', 'Bottom'], ['left', 'Left'], ['right', 'Right'], ['none', 'None']] as const
+  const items = [['all', copy.editor.sheet.borders.all], ['outer', copy.editor.sheet.borders.outer], ['inner', copy.editor.sheet.borders.inner], ['top', copy.editor.sheet.borders.top], ['bottom', copy.editor.sheet.borders.bottom], ['left', copy.editor.sheet.borders.left], ['right', copy.editor.sheet.borders.right], ['none', copy.editor.sheet.borders.none]] as const
   return (
     <Popover>
-      <Tip label="Borders">
+      <Tip label={copy.editor.sheet.borders.title}>
         <PopoverTrigger asChild>
-          <Button variant="ghost" size="icon" disabled={!b.state.enabled} onMouseDown={keepFocus} aria-label="Borders" class="size-9"><Grid2x2 size={18} /></Button>
+          <Button variant="ghost" size="icon" disabled={!b.state.enabled} onMouseDown={keepFocus} aria-label={copy.editor.sheet.borders.title} class="size-9"><Grid2x2 size={18} /></Button>
         </PopoverTrigger>
       </Tip>
       <PopoverContent class="w-36 p-1" align="center" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
@@ -167,12 +166,12 @@ function Borders() {
 
 function MergeCells() {
   const m = useXlsxCommand('merge')
-  const items = [['all', 'Merge all'], ['horizontal', 'Merge horizontally'], ['vertical', 'Merge vertically'], ['unmerge', 'Unmerge']] as const
+  const items = [['all', copy.editor.sheet.merge.all], ['horizontal', copy.editor.sheet.merge.horizontal], ['vertical', copy.editor.sheet.merge.vertical], ['unmerge', copy.editor.sheet.merge.unmerge]] as const
   return (
     <Popover>
-      <Tip label="Merge cells">
+      <Tip label={copy.editor.sheet.merge.title}>
         <PopoverTrigger asChild>
-          <Button variant="ghost" size="icon" disabled={!m.state.enabled} onMouseDown={keepFocus} aria-label="Merge cells" class="size-9"><Merge size={18} /></Button>
+          <Button variant="ghost" size="icon" disabled={!m.state.enabled} onMouseDown={keepFocus} aria-label={copy.editor.sheet.merge.title} class="size-9"><Merge size={18} /></Button>
         </PopoverTrigger>
       </Tip>
       <PopoverContent class="w-48 p-1" align="center" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
@@ -270,7 +269,7 @@ export function XlsxSnackbar() {
           <div role="status" class="pointer-events-auto flex max-w-full animate-[fade-up_0.22s_var(--ease)] items-center gap-2 rounded-lg border border-notice/50 bg-notice-surface py-1.5 pl-3 pr-1.5 text-[13px] text-notice-foreground shadow-lg">
             <TriangleAlert size={16} class="shrink-0 text-notice-icon" />
             <span>{msg}</span>
-            <Button variant="ghost" size="icon" aria-label="Dismiss" onMouseDown={keepFocus} onClick={() => setMsg(null)} class="size-7 shrink-0 hover:bg-notice/20"><X size={14} /></Button>
+            <Button variant="ghost" size="icon" aria-label={copy.common.dismiss} onMouseDown={keepFocus} onClick={() => setMsg(null)} class="size-7 shrink-0 hover:bg-notice/20"><X size={14} /></Button>
           </div>
         </div>
       )}
@@ -295,13 +294,13 @@ export function XlsxSheetControls() {
     go(i)
     await sleep(40)
     const r = await store.execute('renameSheet', { name }).catch(() => null)
-    if (r && !r.ok) window.dispatchEvent(new CustomEvent(NOTICE, { detail: 'Sheet names need 1 to 31 characters, must be unique and cannot contain : \\ / ? * [ ].' }))
+    if (r && !r.ok) window.dispatchEvent(new CustomEvent(NOTICE, { detail: copy.editor.sheet.badName }))
   }
   const remove = async (i: number) => {
     go(i)
     await sleep(40)
     const r = await store.execute('deleteSheet', null as never).catch(() => null)
-    if (r && !r.ok) window.dispatchEvent(new CustomEvent(NOTICE, { detail: 'A workbook needs at least one sheet.' }))
+    if (r && !r.ok) window.dispatchEvent(new CustomEvent(NOTICE, { detail: copy.editor.sheet.needOne }))
   }
   /** Moves a sheet to a new place: the editor only moves the active sheet one step at a time, so select it and step. */
   const move = async (from: number, to: number) => {
@@ -314,11 +313,11 @@ export function XlsxSheetControls() {
   return (
     <div class="absolute bottom-0 left-0 right-0 z-40 flex h-10 items-center gap-0.5 border-t border-border bg-card pl-1.5 pr-2">
       <style>{SHEET_CSS}</style>
-      <IconButton label="New sheet" disabled={!add.state.enabled} onClick={() => run(add.execute(null as never))}><Plus size={18} /></IconButton>
+      <IconButton label={copy.editor.sheet.newSheet} disabled={!add.state.enabled} onClick={() => run(add.execute(null as never))}><Plus size={18} /></IconButton>
       <Popover>
-        <Tip label="All sheets">
+        <Tip label={copy.editor.sheet.allSheets}>
           <PopoverTrigger asChild>
-            <Button variant="ghost" size="icon" aria-label="All sheets" onMouseDown={keepFocus} class="size-9"><List size={18} /></Button>
+            <Button variant="ghost" size="icon" aria-label={copy.editor.sheet.allSheets} onMouseDown={keepFocus} class="size-9"><List size={18} /></Button>
           </PopoverTrigger>
         </Tip>
         <PopoverContent class="w-52 p-1" align="start" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
@@ -338,7 +337,7 @@ export function XlsxSheetControls() {
               key={sh.index}
               ref={focusOnMount}
               defaultValue={sh.name}
-              aria-label="Sheet name"
+              aria-label={copy.editor.sheet.sheetName}
               onFocus={(e) => (e.target as HTMLInputElement).select()}
               onBlur={() => setRenaming(null)}
               onKeyDown={(e) => { if (e.key === 'Enter') void rename(sh.index, (e.target as HTMLInputElement).value, sh.name); if (e.key === 'Escape') setRenaming(null) }}
@@ -349,7 +348,7 @@ export function XlsxSheetControls() {
             key={sh.index}
             type="button"
             draggable
-            title="Double-click to rename"
+            title={copy.editor.sheet.renameHint}
             onMouseDown={keepFocus}
             onClick={() => { setRenaming(null); go(sh.index) }}
             onContextMenu={(e) => { e.preventDefault(); go(sh.index); setMenu({ index: sh.index, x: e.clientX, y: e.clientY }) }}
@@ -368,8 +367,8 @@ export function XlsxSheetControls() {
       <Menu open={menu !== null} onOpenChange={(o) => !o && setMenu(null)}>
         <MenuTrigger asChild><span aria-hidden style={{ position: 'fixed', left: menu?.x ?? 0, top: menu?.y ?? 0, width: 1, height: 1, pointerEvents: 'none' }} /></MenuTrigger>
         <MenuContent class="min-w-40" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
-          <MenuItem onSelect={() => menu && setRenaming(menu.index)}><Pencil size={14} />Rename</MenuItem>
-          <MenuItem onSelect={() => menu && void remove(menu.index)} class="text-destructive"><Trash2 size={14} />Delete</MenuItem>
+          <MenuItem onSelect={() => menu && setRenaming(menu.index)}><Pencil size={14} />{copy.common.rename}</MenuItem>
+          <MenuItem onSelect={() => menu && void remove(menu.index)} class="text-destructive"><Trash2 size={14} />{copy.common.delete2}</MenuItem>
         </MenuContent>
       </Menu>
     </div>
@@ -380,25 +379,25 @@ export function XlsxSheetControls() {
 export function XlsxToolbar({ comment, artifactId }: { comment?: PaneProps['comment']; artifactId?: number }) {
   return (
     <Floating bottom={52} plain>
-      <div class="flex max-w-full items-center gap-0.5 overflow-x-auto whitespace-nowrap px-1" role="toolbar" aria-label="Spreadsheet">
+      <div class="flex max-w-full items-center gap-0.5 overflow-x-auto whitespace-nowrap px-1" role="toolbar" aria-label={copy.editor.sheet.label}>
         {artifactId !== undefined && <ClaimNote artifactId={artifactId} class="ml-2 flex items-center gap-1" />}
-        <Cmd id="undo" label="Undo" icon={<Undo2 size={18} />} />
-        <Cmd id="redo" label="Redo" icon={<Redo2 size={18} />} />
+        <Cmd id="undo" label={copy.common.undo} icon={<Undo2 size={18} />} />
+        <Cmd id="redo" label={copy.common.redo} icon={<Redo2 size={18} />} />
         <Sep />
-        <Cmd id="bold" label="Bold" icon={<Bold size={18} />} />
-        <Cmd id="italic" label="Italic" icon={<Italic size={18} />} />
-        <Cmd id="strikethrough" label="Strikethrough" icon={<Strikethrough size={18} />} />
+        <Cmd id="bold" label={copy.editor.format.bold} icon={<Bold size={18} />} />
+        <Cmd id="italic" label={copy.editor.format.italic} icon={<Italic size={18} />} />
+        <Cmd id="strikethrough" label={copy.editor.format.strike} icon={<Strikethrough size={18} />} />
         <FontSize />
         <Align />
         <Wrap />
         <Sep />
-        <ColorPicker id="textColor" label="Text color" icon={<Type size={18} />} colors={COLORS} fallback="#111111" />
-        <ColorPicker id="fillColor" label="Fill color" icon={<PaintBucket size={18} />} colors={FILLS} fallback="#ffffff" />
+        <ColorPicker id="textColor" label={copy.editor.office.textColor} icon={<Type size={18} />} colors={COLORS} fallback="#111111" />
+        <ColorPicker id="fillColor" label={copy.editor.sheet.fillColor} icon={<PaintBucket size={18} />} colors={FILLS} fallback="#ffffff" />
         <Borders />
         <MergeCells />
         <Sep />
         <Format />
-        {comment && <><Sep /><CommentButton comment={comment} label="Comment on cell" current={() => { const c = currentCell(); return c ? cellQuote(c.sheet, c.ref) : '' }} /></>}
+        {comment && <><Sep /><CommentButton comment={comment} label={copy.editor.sheet.comment} current={() => { const c = currentCell(); return c ? cellQuote(c.sheet, c.ref) : '' }} /></>}
       </div>
     </Floating>
   )

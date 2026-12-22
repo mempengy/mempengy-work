@@ -10,6 +10,7 @@ import { Select } from './ui/select'
 import { Separator } from './ui/separator'
 import { Switch } from './ui/switch'
 import { Textarea } from './ui/textarea'
+import { copy } from '../../../themes/active'
 
 interface Props {
   /** Raw JSON string (from a chat `a2ui_show` event). */
@@ -61,8 +62,7 @@ export function A2UISurfaceView({ code, onAction, inline, className }: Props) {
     return (
       <div class={cn('my-2 overflow-hidden rounded-lg border border-danger/40 bg-danger/5', className)}>
         <div class="flex items-center gap-1.5 border-b border-danger/20 bg-danger/10 px-3 py-1.5 text-[11px] font-medium text-danger">
-          <AlertCircle size={12} /> Could not render visual block
-        </div>
+          <AlertCircle size={12} />{copy.editor.visual.failed}</div>
         <div class="px-3 py-2 text-xs text-danger">{parsed.error}</div>
         <pre class="m-0 max-h-48 overflow-auto border-t border-danger/20 bg-muted/40 p-2.5 text-[11px] text-muted-foreground">
           <code>{code}</code>
@@ -168,7 +168,7 @@ export function A2UISurfaceView({ code, onAction, inline, className }: Props) {
       case 'Spacer':
         return <div key={c.id} class={p.size === 'lg' ? 'h-6' : p.size === 'sm' ? 'h-2' : 'h-4'} />
       case 'Button': {
-        const label = asStr(resolveBinding(p.label ?? p.text, data), 'Button')
+        const label = asStr(resolveBinding(p.label ?? p.text, data), copy.editor.visual.button)
         const v = asStr(p.variant, 'default')
         const cls =
           v === 'primary' || v === 'default'
@@ -275,7 +275,7 @@ export function A2UISurfaceView({ code, onAction, inline, className }: Props) {
         )
       }
       case 'Tabs': {
-        const labels: string[] = Array.isArray(p.tabs) ? p.tabs.map((t: any) => asStr(t)) : (c.children ?? []).map((id, i) => `Tab ${i + 1}`)
+        const labels: string[] = Array.isArray(p.tabs) ? p.tabs.map((t: any) => asStr(t)) : (c.children ?? []).map((id, i) => copy.editor.visual.tab(i + 1))
         const activeIdx = tabState[c.id] ?? 0
         const childId = c.children?.[activeIdx]
         return (
@@ -432,7 +432,7 @@ export function A2UISurfaceView({ code, onAction, inline, className }: Props) {
       }
       case 'Image': {
         const src = asStr(resolveBinding(p.src, data))
-        const alt = asStr(p.alt ?? p.label, 'Image')
+        const alt = asStr(p.alt ?? p.label, copy.editor.visual.image)
         const safe = src.startsWith('data:image/') || src.startsWith('blob:')
         if (!safe) {
           return (
@@ -460,10 +460,8 @@ export function A2UISurfaceView({ code, onAction, inline, className }: Props) {
       {renderNode(parsed.surface.root)}
       {lastAction && !onAction && (
         <div class="mt-3 flex items-center justify-between rounded-md border bg-muted/40 px-2.5 py-1.5 text-[11px] text-muted-foreground">
-          <span>Action triggered: <span class="font-mono text-foreground">{lastAction}</span></span>
-          <button type="button" class="cursor-pointer text-[11px] underline" onClick={() => setLastAction(null)}>
-            Dismiss
-          </button>
+          <span>{copy.editor.visual.actionTriggered}<span class="font-mono text-foreground">{lastAction}</span></span>
+          <button type="button" class="cursor-pointer text-[11px] underline" onClick={() => setLastAction(null)}>{copy.common.dismiss}</button>
         </div>
       )}
     </div>

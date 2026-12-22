@@ -1,12 +1,12 @@
 import { AddBlockButton, DragHandleButton, DragHandleMenu, RemoveBlockItem, SideMenu, SideMenuController, type SideMenuProps } from '@blocknote/react'
 import { Trash2 } from 'lucide-preact'
+import { copy } from '../../../themes/active'
 
 // Only Delete: BlockNote's own menu also offers colours, which a document saved as Markdown would lose.
 const BlockMenu = () => (
   <DragHandleMenu>
     <RemoveBlockItem>
-      <Trash2 size={13} /> Delete
-    </RemoveBlockItem>
+      <Trash2 size={13} />{copy.common.delete}</RemoveBlockItem>
   </DragHandleMenu>
 )
 

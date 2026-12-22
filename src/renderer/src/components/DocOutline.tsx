@@ -1,4 +1,5 @@
 import { cn } from '@/lib/utils'
+import { copy } from '../../../themes/active'
 
 export interface Heading {
   id: string
@@ -10,7 +11,7 @@ export interface Heading {
 export function DocOutline({ headings, current, onPick }: { headings: Heading[]; current: string | null; onPick: (id: string) => void }) {
   const top = Math.min(...headings.map((h) => h.level))
   return (
-    <nav aria-label="Contents">
+    <nav aria-label={copy.editor.doc.contents}>
       {headings.map((h) => (
         <button
           key={h.id}

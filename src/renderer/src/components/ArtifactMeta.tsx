@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils'
 import { memberIdOf, type Actor } from '../../../shared/actor'
 import { ActorMark } from '../huddle/components/HuddleMessages'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
+import { copy } from '../../../themes/active'
 
 /** "Edited 5 min ago" goes stale on a quiet screen. */
 function useMinute() {
@@ -28,26 +29,26 @@ export function ArtifactMeta({ docId, class: cls, align = 'start', side }: { doc
   const editorText = nameOf(editor, d.editorName)
   const by = editor === 'user' ? 'you' : editorText
   // The editor is named only when it is someone other than the author.
-  const edited = `Edited ${ago(d.updatedAt)}${editor === author ? '' : ` by ${by}`}`
+  const edited = copy.editor.meta.editedAgo(ago(d.updatedAt), editor === author ? '' : by)
   const rows: [string, string | null][] = [
-    ['Author', authorText],
-    ['Created', d.createdAt ? when(d.createdAt) : null],
-    ['Edited', when(d.updatedAt)],
-    ['Edited by', editorText],
-    ['Version', String(d.version)]
+    [copy.editor.meta.author, authorText],
+    [copy.editor.meta.created, d.createdAt ? when(d.createdAt) : null],
+    [copy.editor.meta.edited, when(d.updatedAt)],
+    [copy.editor.meta.editedBy, editorText],
+    [copy.editor.meta.version, String(d.version)]
   ]
   return (
     <Popover>
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label="Artifact details"
+          aria-label={copy.editor.meta.details}
           class={cn('flex min-w-0 max-w-full items-center gap-1.5 rounded-md text-xs text-muted-foreground transition-colors hover:text-foreground', cls)}
         >
           {/* A member the chat no longer has (a fork) has a name but no avatar. */}
           {author && memberNames.value[memberIdOf(author) ?? ''] && <ActorMark actor={author} size={14} />}
           <span class="truncate">
-            {[authorText, d.createdAt ? `Created ${when(d.createdAt, false)}` : null, edited].filter(Boolean).join(' · ')}
+            {[authorText, d.createdAt ? copy.editor.meta.createdAt(when(d.createdAt, false)) : null, edited].filter(Boolean).join(' · ')}
           </span>
         </button>
       </PopoverTrigger>

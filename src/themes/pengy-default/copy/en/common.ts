@@ -36,5 +36,26 @@ export default {
   checking: 'Checking…',
   continue: 'Continue',
   confirm: 'Confirm',
-  fetching: 'Fetching…'
+  fetching: 'Fetching…',
+  history: {
+    earlier: 'Earlier versions',
+    none: 'No earlier versions yet.',
+    title: 'Version history'
+  },
+  versionN: (version: string | number | null | undefined) => `Version ${version}`,
+  closeTab: 'You can close this tab.',
+  delete: ' Delete',
+  opening: 'Opening…',
+  full: 'Full',
+  source: ' Source',
+  preview: ' Preview',
+  source2: 'Source',
+  preview2: 'Preview',
+  dismiss: 'Dismiss',
+  hide: 'Hide',
+  show: 'Show',
+  undo: 'Undo',
+  redo: 'Redo',
+  rename: 'Rename',
+  delete2: 'Delete'
 }

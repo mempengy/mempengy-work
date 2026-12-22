@@ -5,12 +5,13 @@ import { setPane } from '@/layout'
 import { openTab } from '@/tabs'
 import { cn } from '@/lib/utils'
 import { cardClass } from './ui/card'
+import { copy } from '../../../themes/active'
 
 /** Clickable preview card for a `kind: 'a2ui'` artifact. */
 export function A2UILinkCard({ a2uiId, title: fallbackTitle, className }: { a2uiId: number; title?: string; className?: string }) {
   const tid = activeId.value
   const item = docList.value.find((d) => d.id === a2uiId && d.kind === 'a2ui')
-  const title = item?.title || fallbackTitle || `UI #${a2uiId || '?'}`
+  const title = item?.title || fallbackTitle || copy.editor.card.uiNumber(a2uiId || '?')
   const missing = !item && docList.value.length > 0
 
   return (
@@ -32,7 +33,7 @@ export function A2UILinkCard({ a2uiId, title: fallbackTitle, className }: { a2ui
       <div class="min-w-0 flex-1">
         <div class="truncate text-sm font-medium text-foreground">{title}</div>
         <div class="text-[11px] text-muted-foreground">
-          {missing ? `Visual artifact #${a2uiId} was not found` : `Visual artifact · v${item?.version ?? 1} · Click to open`}
+          {missing ? copy.editor.card.visualMissing(a2uiId) : copy.editor.card.visualSummary(item?.version ?? 1)}
         </div>
       </div>
       {!missing && <ArrowUpRight size={15} class="shrink-0 text-muted-foreground" />}

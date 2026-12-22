@@ -9,6 +9,7 @@ import { A2UISurfaceView } from './A2UISurfaceView'
 import type { Artifact, ArtifactVersion } from '../../../shared/ipc'
 import { cn } from '@/lib/utils'
 import { api } from '@/api'
+import { copy } from '../../../themes/active'
 
 export const a2uiHistoryOpen = signal(false)
 
@@ -90,23 +91,21 @@ export function A2UIEditor({ docId }: { docId: number }) {
             onClick={() => setMode('preview')}
             class={cn('inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors', mode === 'preview' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}
           >
-            <Eye size={12} /> Preview
-          </button>
+            <Eye size={12} />{copy.common.preview}</button>
           <button
             type="button"
             onClick={() => setMode('json')}
             class={cn('inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors', mode === 'json' ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}
           >
-            <Code2 size={12} /> JSON
-          </button>
+            <Code2 size={12} />{copy.editor.visual.json}</button>
         </div>
         <div class="flex min-w-0 flex-1 justify-end">
-          {saving ? <span class="text-[11px] text-muted-foreground">Saving…</span> : <ArtifactMeta docId={docId} align="end" />}
+          {saving ? <span class="text-[11px] text-muted-foreground">{copy.common.saving}</span> : <ArtifactMeta docId={docId} align="end" />}
         </div>
       </div>
 
       <div class="scroll-y min-h-0 flex-1">
-        {!artifact && <div class="py-10 text-center text-xs text-muted-foreground">Loading…</div>}
+        {!artifact && <div class="py-10 text-center text-xs text-muted-foreground">{copy.common.loading}</div>}
         {artifact && mode === 'preview' && (
           <div class="mx-auto max-w-4xl p-5">
             <A2UISurfaceView code={artifact.markdown} className="overflow-auto" />
@@ -125,13 +124,11 @@ export function A2UIEditor({ docId }: { docId: number }) {
       {showHistory && (
         <div class="absolute inset-y-0 right-0 z-20 flex w-64 flex-col border-l bg-background shadow-lg">
           <div class="flex items-center justify-between border-b px-3 py-2 text-xs font-medium">
-            <span>Version history</span>
-            <button type="button" class="cursor-pointer text-muted-foreground hover:text-foreground" onClick={() => (a2uiHistoryOpen.value = false)}>
-              Close
-            </button>
+            <span>{copy.common.history.title}</span>
+            <button type="button" class="cursor-pointer text-muted-foreground hover:text-foreground" onClick={() => (a2uiHistoryOpen.value = false)}>{copy.common.close}</button>
           </div>
           <div class="scroll-y flex-1 p-2 space-y-1">
-            {versions.length === 0 && <div class="p-2 text-xs text-muted-foreground">No earlier versions yet.</div>}
+            {versions.length === 0 && <div class="p-2 text-xs text-muted-foreground">{copy.common.history.none}</div>}
             {versions.map((v) => (
               <button
                 key={v.id}
@@ -139,7 +136,7 @@ export function A2UIEditor({ docId }: { docId: number }) {
                 onClick={() => void restore(v.id)}
                 class="flex w-full cursor-pointer flex-col rounded-md px-2.5 py-2 text-left text-xs hover:bg-accent"
               >
-                <span class="font-medium">Version {v.version}</span>
+                <span class="font-medium">{copy.common.versionN(v.version)}</span>
                 <span class="text-[11px] text-muted-foreground">{new Date(v.at).toLocaleString()}</span>
               </button>
             ))}

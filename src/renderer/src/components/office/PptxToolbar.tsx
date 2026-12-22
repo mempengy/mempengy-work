@@ -10,16 +10,17 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Separator } from '@/components/ui/separator'
 import { Tip } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
+import { copy } from '../../../../themes/active'
 
 /** Colours offered for a slide background; anything else comes from the colour field. `null` goes back to the deck's own. */
 export const BACKGROUNDS: { name: string; rgb: string | null }[] = [
-  { name: 'Deck default', rgb: null },
-  { name: 'White', rgb: 'FFFFFF' },
-  { name: 'Warm gray', rgb: 'F1EFEA' },
-  { name: 'Sand', rgb: 'F5EBDD' },
-  { name: 'Sky', rgb: 'E3EEFB' },
-  { name: 'Mint', rgb: 'E4F3EA' },
-  { name: 'Charcoal', rgb: '26262B' }
+  { name: copy.editor.slides.background.deck, rgb: null },
+  { name: copy.editor.slides.background.white, rgb: 'FFFFFF' },
+  { name: copy.editor.slides.background.warmGray, rgb: 'F1EFEA' },
+  { name: copy.editor.slides.background.sand, rgb: 'F5EBDD' },
+  { name: copy.editor.slides.background.sky, rgb: 'E3EEFB' },
+  { name: copy.editor.slides.background.mint, rgb: 'E4F3EA' },
+  { name: copy.editor.slides.background.charcoal, rgb: '26262B' }
 ]
 const TEXT_COLORS = ['#111111', '#6B6B6B', '#C0392B', '#E67E22', '#D4A017', '#2E8B57', '#2F6FED', '#8E44AD']
 const SIZES = [12, 14, 16, 18, 20, 24, 28, 32, 36, 44, 60, 72]
@@ -53,9 +54,9 @@ function FontSize() {
   const size = usePptxCommand('fontSize')
   return (
     <Popover>
-      <Tip label="Font size">
+      <Tip label={copy.editor.office.fontSize}>
         <PopoverTrigger asChild>
-          <Button variant="ghost" size="sm" disabled={!size.state.enabled} onMouseDown={keepFocus} aria-label="Font size" class="h-9 gap-0.5 px-1.5 tabular-nums text-foreground">
+          <Button variant="ghost" size="sm" disabled={!size.state.enabled} onMouseDown={keepFocus} aria-label={copy.editor.office.fontSize} class="h-9 gap-0.5 px-1.5 tabular-nums text-foreground">
             {size.state.value ?? '–'}<ChevronDown size={13} class="text-muted-foreground" />
           </Button>
         </PopoverTrigger>
@@ -87,9 +88,9 @@ function TextColor() {
   const cur = (c.state.value ?? '').toString().toLowerCase()
   return (
     <Popover>
-      <Tip label="Text color">
+      <Tip label={copy.editor.office.textColor}>
         <PopoverTrigger asChild>
-          <Button variant="ghost" size="icon" disabled={!c.state.enabled} onMouseDown={keepFocus} aria-label="Text color" class="size-9">
+          <Button variant="ghost" size="icon" disabled={!c.state.enabled} onMouseDown={keepFocus} aria-label={copy.editor.office.textColor} class="size-9">
             <span class="flex flex-col items-center gap-px"><Palette size={18} /><span class="h-0.5 w-4 rounded" style={{ background: cur || 'currentColor' }} /></span>
           </Button>
         </PopoverTrigger>
@@ -98,9 +99,7 @@ function TextColor() {
         <div class="flex flex-wrap gap-1.5" style={{ width: 4 * 30 }}>
           {TEXT_COLORS.map((col) => <Swatch key={col} color={col} label={col} selected={cur === col.toLowerCase()} onClick={() => void c.execute({ color: col }).catch(() => undefined)} />)}
         </div>
-        <label class="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
-          Custom
-          <input type="color" value={cur || '#111111'} onChange={(e) => void c.execute({ color: (e.target as HTMLInputElement).value }).catch(() => undefined)} />
+        <label class="mt-2 flex items-center gap-2 text-xs text-muted-foreground">{copy.editor.office.custom}<input type="color" value={cur || '#111111'} onChange={(e) => void c.execute({ color: (e.target as HTMLInputElement).value }).catch(() => undefined)} />
         </label>
       </PopoverContent>
     </Popover>
@@ -109,13 +108,13 @@ function TextColor() {
 
 function Align() {
   const a = usePptxCommand('alignment')
-  const items = [['l', 'Align left', AlignLeft], ['ctr', 'Center', AlignCenter], ['r', 'Align right', AlignRight], ['just', 'Justify', AlignJustify]] as const
+  const items = [['l', copy.editor.office.alignLeft, AlignLeft], ['ctr', copy.editor.office.center, AlignCenter], ['r', copy.editor.office.alignRight, AlignRight], ['just', copy.editor.office.justify, AlignJustify]] as const
   const Current = (items.find(([v]) => v === a.state.value) ?? items[0])[2]
   return (
     <Popover>
-      <Tip label="Alignment">
+      <Tip label={copy.editor.office.alignment}>
         <PopoverTrigger asChild>
-          <Button variant="ghost" size="icon" disabled={!a.state.enabled} onMouseDown={keepFocus} aria-label="Alignment" class="size-9"><Current size={18} /></Button>
+          <Button variant="ghost" size="icon" disabled={!a.state.enabled} onMouseDown={keepFocus} aria-label={copy.editor.office.alignment} class="size-9"><Current size={18} /></Button>
         </PopoverTrigger>
       </Tip>
       <PopoverContent class="w-auto p-1" align="center" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
@@ -132,13 +131,13 @@ function Align() {
 function Insert() {
   const t = usePptxCommand('tool')
   const img = usePptxCommand('insertImage')
-  const items = [['textBox', 'Text box', Type], ['shape:rect', 'Rectangle', Square], ['shape:ellipse', 'Ellipse', Circle]] as const
+  const items = [['textBox', copy.editor.slides.textBox, Type], ['shape:rect', copy.editor.slides.rectangle, Square], ['shape:ellipse', copy.editor.slides.ellipse, Circle]] as const
   const armed = items.some(([v]) => t.state.value === v)
   return (
     <Popover>
-      <Tip label="Insert">
+      <Tip label={copy.editor.slides.insert}>
         <PopoverTrigger asChild>
-          <Button variant="ghost" size="sm" onMouseDown={keepFocus} aria-label="Insert" class={cn('h-9 gap-0.5 px-1.5', armed && 'bg-accent text-foreground')}>
+          <Button variant="ghost" size="sm" onMouseDown={keepFocus} aria-label={copy.editor.slides.insert} class={cn('h-9 gap-0.5 px-1.5', armed && 'bg-accent text-foreground')}>
             <Shapes size={18} /><ChevronDown size={13} class="text-muted-foreground" />
           </Button>
         </PopoverTrigger>
@@ -148,7 +147,7 @@ function Insert() {
           {items.map(([v, label, Icon]) => (
             <IconButton key={v} label={label} disabled={!t.state.enabled} active={t.state.value === v} onClick={() => void t.execute({ value: t.state.value === v ? 'select' : v }).catch(() => undefined)}><Icon size={18} /></IconButton>
           ))}
-          <IconButton label="Image" disabled={!img.state.enabled} onClick={() => void img.execute().catch(() => undefined)}><ImageIcon size={18} /></IconButton>
+          <IconButton label={copy.editor.slides.image} disabled={!img.state.enabled} onClick={() => void img.execute().catch(() => undefined)}><ImageIcon size={18} /></IconButton>
         </div>
       </PopoverContent>
     </Popover>
@@ -160,11 +159,11 @@ function AddSlide() {
   const layouts = (s.state.options ?? []).filter((o) => o.label !== 'DEFAULT')
   return (
     <div class="flex items-center">
-      <IconButton label="New slide" disabled={!s.state.enabled} onClick={() => void s.execute({}).catch(() => undefined)}><Plus size={18} /></IconButton>
+      <IconButton label={copy.editor.slides.newSlide} disabled={!s.state.enabled} onClick={() => void s.execute({}).catch(() => undefined)}><Plus size={18} /></IconButton>
       <Popover>
-        <Tip label="New slide with layout">
+        <Tip label={copy.editor.slides.newLayout}>
           <PopoverTrigger asChild>
-            <Button variant="ghost" size="sm" disabled={!s.state.enabled} onMouseDown={keepFocus} aria-label="New slide with layout" class="h-9 w-6 px-0"><ChevronDown size={14} /></Button>
+            <Button variant="ghost" size="sm" disabled={!s.state.enabled} onMouseDown={keepFocus} aria-label={copy.editor.slides.newLayout} class="h-9 w-6 px-0"><ChevronDown size={14} /></Button>
           </PopoverTrigger>
         </Tip>
         <PopoverContent class="w-48" align="start" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
@@ -182,19 +181,17 @@ function AddSlide() {
 function Background({ apply }: { apply: (rgb: string | null) => void }) {
   return (
     <Popover>
-      <Tip label="Slide background">
+      <Tip label={copy.editor.slides.slideBackground}>
         <PopoverTrigger asChild>
-          <Button variant="ghost" size="icon" onMouseDown={keepFocus} aria-label="Slide background" class="size-9"><PaintBucket size={18} /></Button>
+          <Button variant="ghost" size="icon" onMouseDown={keepFocus} aria-label={copy.editor.slides.slideBackground} class="size-9"><PaintBucket size={18} /></Button>
         </PopoverTrigger>
       </Tip>
       <PopoverContent class="w-auto p-2" align="end" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
-        <div class="mb-1.5 text-xs text-muted-foreground">Slide background</div>
+        <div class="mb-1.5 text-xs text-muted-foreground">{copy.editor.slides.slideBackground}</div>
         <div class="flex flex-wrap gap-1.5" style={{ width: 4 * 30 }}>
           {BACKGROUNDS.map((b) => <Swatch key={b.name} color={b.rgb && `#${b.rgb}`} label={b.name} onClick={() => apply(b.rgb)} />)}
         </div>
-        <label class="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
-          Custom
-          <input type="color" defaultValue="#f1efea" onChange={(e) => apply((e.target as HTMLInputElement).value.slice(1).toUpperCase())} />
+        <label class="mt-2 flex items-center gap-2 text-xs text-muted-foreground">{copy.editor.office.custom}<input type="color" defaultValue="#f1efea" onChange={(e) => apply((e.target as HTMLInputElement).value.slice(1).toUpperCase())} />
         </label>
       </PopoverContent>
     </Popover>
@@ -206,25 +203,25 @@ const Sep = () => <Separator orientation="vertical" class="mx-1.5 h-6" />
 /** The presentation toolbar, built from the app's own components. The editor still does the work: every button runs one of its commands and reads its state from it, so only the look is ours. */
 export function PptxToolbar({ setBackground, comment, artifactId }: { setBackground: (rgb: string | null) => void; comment?: PaneProps['comment']; artifactId?: number }) {
   return (
-    <div class="flex items-center gap-0.5 whitespace-nowrap px-1 py-0" role="toolbar" aria-label="Presentation">
+    <div class="flex items-center gap-0.5 whitespace-nowrap px-1 py-0" role="toolbar" aria-label={copy.editor.slides.presentation}>
       {artifactId !== undefined && <ClaimNote artifactId={artifactId} class="ml-2 flex items-center gap-1" />}
-      <Cmd id="undo" label="Undo" icon={<Undo2 size={18} />} />
-      <Cmd id="redo" label="Redo" icon={<Redo2 size={18} />} />
+      <Cmd id="undo" label={copy.common.undo} icon={<Undo2 size={18} />} />
+      <Cmd id="redo" label={copy.common.redo} icon={<Redo2 size={18} />} />
       <Sep />
       <AddSlide />
-      <Cmd id="deleteSlide" label="Delete slide" icon={<Trash2 size={18} />} />
+      <Cmd id="deleteSlide" label={copy.editor.slides.deleteSlide} icon={<Trash2 size={18} />} />
       <Sep />
       <FontSize />
-      <Cmd id="bold" label="Bold" icon={<Bold size={18} />} />
-      <Cmd id="italic" label="Italic" icon={<Italic size={18} />} />
-      <Cmd id="underline" label="Underline" icon={<Underline size={18} />} />
+      <Cmd id="bold" label={copy.editor.format.bold} icon={<Bold size={18} />} />
+      <Cmd id="italic" label={copy.editor.format.italic} icon={<Italic size={18} />} />
+      <Cmd id="underline" label={copy.editor.format.underline} icon={<Underline size={18} />} />
       <TextColor />
       <Align />
       <Sep />
       <Insert />
       <Sep />
       <Background apply={setBackground} />
-      {comment && <><Sep /><CommentButton comment={comment} label="Comment on slide" current={currentSlide} /></>}
+      {comment && <><Sep /><CommentButton comment={comment} label={copy.editor.slides.comment} current={currentSlide} /></>}
     </div>
   )
 }

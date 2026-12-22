@@ -3,6 +3,7 @@ import { Check, Code2, Copy, Eye } from 'lucide-preact'
 import { cn } from '@/lib/utils'
 import { errorMessage } from '../../../shared/errors'
 import { Button } from './ui/button'
+import { copy } from '../../../themes/active'
 
 const SVG_CACHE_LIMIT = 80
 const svgCache = new Map<string, string>()
@@ -73,7 +74,7 @@ export function MermaidDiagram({ code, dark }: { code: string; dark: boolean }) 
         setError(null)
       } catch (e) {
         if (dead) return
-        setError(errorMessage(e).split('\n')[0] || 'Could not render Mermaid diagram.')
+        setError(errorMessage(e).split('\n')[0] || copy.editor.mermaid.failed)
         setSvg(null)
       }
     })()
@@ -92,17 +93,17 @@ export function MermaidDiagram({ code, dark }: { code: string; dark: boolean }) 
   return (
     <div class="my-2 w-full overflow-hidden rounded-lg border bg-card" contentEditable={false}>
       <div class="flex items-center justify-between border-b bg-muted/40 px-3 py-1.5">
-        <span class="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Mermaid diagram</span>
+        <span class="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{copy.editor.mermaid.label}</span>
         <div class="flex items-center gap-1">
           {svg && (
             <Button
               variant="ghost"
               size="xs"
               onClick={() => void copySvg()}
-              title="Copy SVG"
+              title={copy.editor.mermaid.copySvg}
             >
               {copied ? <Check size={11} /> : <Copy size={11} />}
-              {copied ? 'Copied' : 'SVG'}
+              {copied ? copy.common.copied : copy.editor.mermaid.svg}
             </Button>
           )}
           <Button
@@ -110,10 +111,10 @@ export function MermaidDiagram({ code, dark }: { code: string; dark: boolean }) 
             size="xs"
             class={showSource ? 'bg-accent text-foreground' : ''}
             onClick={() => setShowSource((v) => !v)}
-            title={showSource ? 'Show diagram' : 'Show source'}
+            title={showSource ? copy.editor.mermaid.showDiagram : copy.editor.mermaid.showSource}
           >
             {showSource ? <Eye size={11} /> : <Code2 size={11} />}
-            {showSource ? 'Preview' : 'Source'}
+            {showSource ? copy.common.preview2 : copy.common.source2}
           </Button>
         </div>
       </div>
@@ -130,7 +131,7 @@ export function MermaidDiagram({ code, dark }: { code: string; dark: boolean }) 
           dangerouslySetInnerHTML={{ __html: svg }}
         />
       ) : (
-        <div class="flex h-24 items-center justify-center text-xs text-muted-foreground">Rendering diagram…</div>
+        <div class="flex h-24 items-center justify-center text-xs text-muted-foreground">{copy.editor.mermaid.rendering}</div>
       )}
     </div>
   )

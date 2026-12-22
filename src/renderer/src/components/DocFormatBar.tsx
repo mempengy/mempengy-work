@@ -4,24 +4,25 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { cn } from '@/lib/utils'
 import type { Room } from './Comments'
 import { useDismiss } from './ui/use-dismiss'
+import { copy } from '../../../themes/active'
 
 // Only what a document keeps when saved as Markdown: underline, colour and alignment would be lost.
 const STYLES = [
-  { style: 'bold', label: 'Bold', icon: Bold },
-  { style: 'italic', label: 'Italic', icon: Italic },
-  { style: 'strike', label: 'Strikethrough', icon: Strikethrough },
-  { style: 'code', label: 'Code', icon: Code }
+  { style: 'bold', label: copy.editor.format.bold, icon: Bold },
+  { style: 'italic', label: copy.editor.format.italic, icon: Italic },
+  { style: 'strike', label: copy.editor.format.strike, icon: Strikethrough },
+  { style: 'code', label: copy.editor.format.code, icon: Code }
 ] as const
 
 const TYPES: { label: string; type: string; props?: { level: number } }[] = [
-  { label: 'Text', type: 'paragraph' },
-  { label: 'Heading 1', type: 'heading', props: { level: 1 } },
-  { label: 'Heading 2', type: 'heading', props: { level: 2 } },
-  { label: 'Heading 3', type: 'heading', props: { level: 3 } },
-  { label: 'Bulleted list', type: 'bulletListItem' },
-  { label: 'Numbered list', type: 'numberedListItem' },
-  { label: 'Checklist', type: 'checkListItem' },
-  { label: 'Quote', type: 'quote' }
+  { label: copy.editor.format.text, type: 'paragraph' },
+  { label: copy.editor.format.h1, type: 'heading', props: { level: 1 } },
+  { label: copy.editor.format.h2, type: 'heading', props: { level: 2 } },
+  { label: copy.editor.format.h3, type: 'heading', props: { level: 3 } },
+  { label: copy.editor.format.bullets, type: 'bulletListItem' },
+  { label: copy.editor.format.numbers, type: 'numberedListItem' },
+  { label: copy.editor.format.checklist, type: 'checkListItem' },
+  { label: copy.editor.format.quote, type: 'quote' }
 ]
 
 const button = 'flex h-7 min-w-7 items-center justify-center rounded-md transition-colors hover:bg-accent'
@@ -125,7 +126,7 @@ export function DocFormatBar({ editor, hold, room }: { editor: FormatEditor; hol
             <Icon size={14} />
           </button>
         ))}
-        <button class={cn(button, (menu === 'link' || editor.getSelectedLinkUrl()) && 'bg-accent text-primary')} title="Link" aria-label="Link" aria-expanded={menu === 'link'} onClick={openLink}>
+        <button class={cn(button, (menu === 'link' || editor.getSelectedLinkUrl()) && 'bg-accent text-primary')} title={copy.editor.format.link} aria-label={copy.editor.format.link} aria-expanded={menu === 'link'} onClick={openLink}>
           <Link size={14} />
         </button>
       </div>
@@ -154,8 +155,8 @@ export function DocFormatBar({ editor, hold, room }: { editor: FormatEditor; hol
             <input
               ref={field}
               value={url}
-              placeholder="Paste a link"
-              aria-label="Link address"
+              placeholder={copy.editor.format.pasteLink}
+              aria-label={copy.editor.format.linkAddress}
               class="h-full min-w-0 flex-1 bg-transparent text-[13px] font-normal caret-primary outline-none placeholder:text-muted-foreground"
               onInput={(e) => setUrl((e.target as HTMLInputElement).value)}
               onBlur={close}
@@ -169,13 +170,11 @@ export function DocFormatBar({ editor, hold, room }: { editor: FormatEditor; hol
               }}
             />
             {editor.getSelectedLinkUrl() && (
-              <button class="flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground" title="Remove link" aria-label="Remove link" onClick={unlink}>
+              <button class="flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground" title={copy.editor.format.removeLink} aria-label={copy.editor.format.removeLink} onClick={unlink}>
                 <Unlink size={13} />
               </button>
             )}
-            <button class="h-6 shrink-0 rounded-sm bg-primary px-2.5 text-primary-foreground hover:opacity-90 disabled:bg-transparent disabled:text-muted-foreground/60" disabled={!url.trim()} onClick={link}>
-              Apply
-            </button>
+            <button class="h-6 shrink-0 rounded-sm bg-primary px-2.5 text-primary-foreground hover:opacity-90 disabled:bg-transparent disabled:text-muted-foreground/60" disabled={!url.trim()} onClick={link}>{copy.editor.format.apply}</button>
           </div>
         </div>
       )}

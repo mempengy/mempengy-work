@@ -17,6 +17,7 @@ import { actorName, personaName } from '../state'
 import { mentionMembersInComment } from '../huddle/mention'
 import { memberLook } from '../huddle/components/HuddleMessages'
 import { MemberAvatar } from '../huddle/components/MemberAvatar'
+import { copy } from '../../../themes/active'
 
 /** Id of the document shown in the editor; comments belong to it. */
 export const currentDoc = signal<number | null>(null)
@@ -205,8 +206,8 @@ export function CommentsLayer({ id, doc, root, wrap, format }: { id: string | nu
     commentsOpen.value = true
     focusedComment.value = c.id
     close()
-    if (ask && (stateOf(id).status === 'running' || stateOf(id).status === 'approval')) notice.value = `Comment saved. ${personaName()} is busy, so ask again when it finishes.`
-    else if (ask) void sendMessage(`Please address my comment #${c.id} on "${sel.quote.slice(0, 200)}": ${c.body}`)
+    if (ask && (stateOf(id).status === 'running' || stateOf(id).status === 'approval')) notice.value = copy.editor.comments.busy(personaName())
+    else if (ask) void sendMessage(copy.editor.comments.ask(c.id, sel.quote.slice(0, 200), c.body))
   }
 
   const selPresence = useAnimatedPresence(!!sel)
@@ -256,8 +257,7 @@ export function CommentsLayer({ id, doc, root, wrap, format }: { id: string | nu
             {format?.(setHeld, room)}
             <div class={'flex items-center justify-center whitespace-nowrap'}>
               <button class="flex items-center gap-1.5 h-7 rounded-md px-2 transition-colors hover:bg-accent" onMouseDown={(e) => e.preventDefault()} onClick={() => setComposing(true)}>
-                <MessageSquarePlus size={13} /> Comment
-              </button>
+                <MessageSquarePlus size={13} />{copy.editor.comments.commentInline}</button>
               <span class="mx-1 h-4 w-px bg-border" />
               <button
                 class="flex items-center gap-1.5 h-7 rounded-md px-2 transition-colors hover:bg-accent"
@@ -268,23 +268,21 @@ export function CommentsLayer({ id, doc, root, wrap, format }: { id: string | nu
                   setSel(null)
                 }}
               >
-                <Quote size={13} /> Quote
-              </button>
+                <Quote size={13} />{copy.editor.comments.quote}</button>
               <span class="mx-1 h-4 w-px bg-border" />
               <button
                 disabled={parentBusy}
-                title={parentBusy ? 'Wait for the main chat to finish first' : 'Start a side chat from this passage'}
+                title={parentBusy ? copy.editor.comments.waitFirst : copy.editor.comments.sideTitle}
                 class="flex items-center gap-1.5 h-7 rounded-md px-2 transition-colors hover:bg-accent disabled:opacity-40"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => {
-                  const title = docList.value.find((d) => d.id === doc)?.title ?? 'Document'
+                  const title = docList.value.find((d) => d.id === doc)?.title ?? copy.editor.comments.document
                   if (id) void createSideChat(id, { type: 'doc', label: title, quote: shownSel.quote })
                   window.getSelection()?.removeAllRanges()
                   setSel(null)
                 }}
               >
-                <MessageSquarePlus size={13} /> Side chat
-              </button>
+                <MessageSquarePlus size={13} />{copy.editor.comments.sideChat}</button>
             </div>
           </div>
         ) : (
@@ -301,7 +299,7 @@ export function CommentsLayer({ id, doc, root, wrap, format }: { id: string | nu
               ref={draftField}
               rows={3}
               value={text}
-              placeholder="Add a comment…"
+              placeholder={copy.editor.comments.placeholder}
               class="w-full resize-none rounded-md border bg-background p-2 text-[13px] caret-primary outline-none transition-colors focus:border-foreground/30 dark:focus:border-highlight/25"
               onInput={(e) => setText((e.target as HTMLTextAreaElement).value)}
               onKeyDown={(e) => {
@@ -313,10 +311,10 @@ export function CommentsLayer({ id, doc, root, wrap, format }: { id: string | nu
               <label class="flex min-w-0 flex-1 cursor-pointer select-none items-center gap-1.5 text-[11px] text-muted-foreground">
                 <Checkbox checked={ask} onChange={(e) => setAsk((e.target as HTMLInputElement).checked)} />
                 <Sparkles size={11} class="shrink-0" />
-                <span class="truncate">Ask {personaName()} to respond</span>
+                <span class="truncate">{copy.editor.comments.askRespond(personaName())}</span>
               </label>
-              <Button variant="ghost" size="sm" onClick={close}>Cancel</Button>
-              <Button size="sm" disabled={!text.trim()} onClick={() => void add()}>Comment</Button>
+              <Button variant="ghost" size="sm" onClick={close}>{copy.common.cancel}</Button>
+              <Button size="sm" disabled={!text.trim()} onClick={() => void add()}>{copy.editor.comments.comment}</Button>
             </div>
           </div>
         )}
@@ -328,7 +326,7 @@ export function CommentsLayer({ id, doc, root, wrap, format }: { id: string | nu
 const when = (t: number) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 
 /** Slide-over list of threads. Click one to jump to and emphasise its passage. */
-export function CommentsPanel({ id, doc, root, onJump, empty = 'Select text in the document to leave a comment.' }: { id: string | null; doc: number | null; root?: RefObject<HTMLElement | null>; onJump?: (c: Comment) => void; empty?: string }) {
+export function CommentsPanel({ id, doc, root, onJump, empty = copy.editor.comments.selectHint }: { id: string | null; doc: number | null; root?: RefObject<HTMLElement | null>; onJump?: (c: Comment) => void; empty?: string }) {
   const [showResolved, setShowResolved] = useState(false)
   const all = comments.value
   const { threads, resolvedN, repliesByParent } = useMemo(() => {
@@ -379,7 +377,7 @@ export function CommentsPanel({ id, doc, root, onJump, empty = 'Select text in t
   return (
     <div data-state={presence.state} onAnimationEnd={presence.onAnimationEnd} class="side-panel absolute inset-y-0 right-0 z-[45] flex w-72 flex-col border-l bg-popover shadow-popover">
       <div class="flex h-10 shrink-0 items-center justify-between border-b px-3">
-        <span class="text-xs font-medium">Comments</span>
+        <span class="text-xs font-medium">{copy.editor.comments.title}</span>
         <Button variant="ghost" size="icon" onClick={() => (commentsOpen.value = false)}><X size={14} /></Button>
       </div>
       <div class="scroll-y min-h-0 flex-1 space-y-2 p-2">
@@ -406,7 +404,7 @@ export function CommentsPanel({ id, doc, root, onJump, empty = 'Select text in t
               <Reply id={id} parent={t.id} onDone={reload} />
               <div class="mt-1 flex justify-end gap-1" onClick={(e) => e.stopPropagation()}>
                 <Button variant="ghost" size="sm" onClick={async () => (await api.comments.resolve(id!, t.id, !t.resolved), reload())}>
-                  {t.resolved ? <><Undo2 size={12} /> Reopen</> : <><Check size={12} /> Resolve</>}
+                  {t.resolved ? <><Undo2 size={12} />{copy.editor.comments.reopen}</> : <><Check size={12} />{copy.editor.comments.resolve}</>}
                 </Button>
                 <Button variant="ghost" size="icon" onClick={async () => (await api.comments.delete(id!, t.id), reload())}><Trash2 size={12} /></Button>
               </div>
@@ -414,9 +412,7 @@ export function CommentsPanel({ id, doc, root, onJump, empty = 'Select text in t
           )
         })}
         {resolvedN > 0 && (
-          <button class="w-full py-1 text-center text-[11px] text-muted-foreground hover:text-foreground" onClick={() => setShowResolved(!showResolved)}>
-            {showResolved ? 'Hide' : 'Show'} {resolvedN} resolved
-          </button>
+          <button class="w-full py-1 text-center text-[11px] text-muted-foreground hover:text-foreground" onClick={() => setShowResolved(!showResolved)}>{copy.editor.comments.resolvedToggle(showResolved ? copy.common.hide : copy.common.show, resolvedN)}</button>
         )}
       </div>
     </div>
@@ -438,7 +434,7 @@ function Reply({ id, parent, onDone }: { id: string | null; parent: number; onDo
       <Input
         ref={ref}
         value={v}
-        placeholder="Reply…"
+        placeholder={copy.editor.comments.reply}
         class="h-7 min-w-0 flex-1 bg-background px-2 text-xs"
         onInput={(e) => setV((e.target as HTMLInputElement).value)}
         onKeyDown={(e) => e.key === 'Enter' && void go()}

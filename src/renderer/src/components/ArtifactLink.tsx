@@ -5,13 +5,14 @@ import { setPane } from '@/layout'
 import { openTab } from '@/tabs'
 import { officeMeta } from './rightpane/office-meta'
 import type { ArtifactKind } from '../../../shared/ipc'
+import { copy } from '../../../themes/active'
 
 /** Compact chat-body link to an artifact. Document-editor links keep their richer preview cards. */
 export function ArtifactLink({ artifactId, kind: fallbackKind, title: fallbackTitle }: { artifactId: number; kind: ArtifactKind; title?: string }) {
   const threadId = activeId.value
   const artifact = docList.value.find((d) => d.id === artifactId)
   const kind = artifact?.kind ?? fallbackKind
-  const title = artifact?.title || fallbackTitle || `${kind === 'flow' ? 'Flow' : kind === 'a2ui' ? 'Visual' : kind === 'html' ? 'Canvas' : kind === 'office' ? officeMeta(artifact?.format).noun : 'Document'} #${artifactId || '?'}`
+  const title = artifact?.title || fallbackTitle || `${kind === 'flow' ? copy.editor.kind.flow : kind === 'a2ui' ? copy.editor.kind.visual : kind === 'html' ? copy.editor.kind.canvas : kind === 'office' ? officeMeta(artifact?.format).noun : copy.editor.kind.document} #${artifactId || '?'}`
   const OfficeIcon = officeMeta(artifact?.format).icon
   const missing = !artifact && docList.value.length > 0
   const icon = kind === 'flow' ? <Workflow size={13} /> : kind === 'a2ui' ? <LayoutGrid size={13} /> : kind === 'html' ? <Monitor size={13} /> : kind === 'office' ? <OfficeIcon size={13} /> : <FileText size={13} />
@@ -23,7 +24,7 @@ export function ArtifactLink({ artifactId, kind: fallbackKind, title: fallbackTi
     }
   }
   const disabled = !threadId || !artifactId || missing
-  const tip = missing ? `Artifact #${artifactId} was not found` : `Open ${title}`
+  const tip = missing ? copy.editor.link.missing(artifactId) : copy.editor.link.open(title)
 
   return (
     <button

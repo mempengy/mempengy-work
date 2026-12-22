@@ -8,8 +8,9 @@ import { cn } from '@/lib/utils'
 import { officeMeta } from './rightpane/office-meta'
 import { chip, CHIP } from '../../../shared/doc-chips'
 import type { ArtifactKind, ArtifactSummary } from '../../../shared/ipc'
+import { copy } from '../../../themes/active'
 
-const NOUN: Record<Exclude<ArtifactKind, 'office'>, string> = { doc: 'Document', flow: 'Flow', a2ui: 'Visual', html: 'Canvas' }
+const NOUN: Record<Exclude<ArtifactKind, 'office'>, string> = { doc: copy.editor.kind.document, flow: copy.editor.kind.flow, a2ui: copy.editor.kind.visual, html: copy.editor.kind.canvas }
 const ICON = { doc: FileText, flow: Workflow, a2ui: LayoutGrid, html: Monitor }
 
 const look = (kind: ArtifactKind, format?: ArtifactSummary['format']) =>
@@ -29,7 +30,7 @@ function Chip({ artifactId, kind, title }: { artifactId: number; kind: ArtifactK
   return (
     <span
       role="link"
-      title={missing ? `Artifact #${artifactId} was not found` : `Open ${name}`}
+      title={missing ? copy.editor.link.missing(artifactId) : copy.editor.link.open(name)}
       onClick={open}
       class={cn('pengy-chip', missing && 'pengy-chip-missing')}
     >
@@ -49,7 +50,7 @@ interface Item extends DefaultReactSuggestionItem { artifact: ArtifactSummary }
 function Menu({ items, selectedIndex, onItemClick }: SuggestionMenuProps<Item>) {
   return (
     <div class="bn-suggestion-menu pengy-mentions" id="bn-suggestion-menu" role="listbox">
-      {!items.length && <div class="px-2 py-1.5 text-[13px] text-muted-foreground">{docList.value.length > 1 ? 'No artifacts found' : 'Nothing to link yet'}</div>}
+      {!items.length && <div class="px-2 py-1.5 text-[13px] text-muted-foreground">{docList.value.length > 1 ? copy.editor.link.noneFound : copy.editor.link.nothing}</div>}
       {items.map((item, i) => (
         <button
           key={item.artifact.id}

@@ -5,12 +5,13 @@ import { setPane } from '@/layout'
 import { openTab } from '@/tabs'
 import { cn } from '@/lib/utils'
 import { cardClass } from './ui/card'
+import { copy } from '../../../themes/active'
 
 /** Clickable preview card for a `kind: 'html'` sandboxed visual mockup artifact. */
 export function HtmlLinkCard({ htmlId, title: fallbackTitle, className }: { htmlId: number; title?: string; className?: string }) {
   const tid = activeId.value
   const item = docList.value.find((d) => d.id === htmlId && d.kind === 'html')
-  const title = item?.title || fallbackTitle || `Canvas #${htmlId || '?'}`
+  const title = item?.title || fallbackTitle || copy.editor.card.canvasNumber(htmlId || '?')
   const missing = !item && docList.value.length > 0
 
   return (
@@ -32,7 +33,7 @@ export function HtmlLinkCard({ htmlId, title: fallbackTitle, className }: { html
       <div class="min-w-0 flex-1">
         <div class="truncate text-sm font-medium text-foreground">{title}</div>
         <div class="text-[11px] text-muted-foreground">
-          {missing ? `Canvas #${htmlId} was not found` : `Canvas · v${item?.version ?? 1} · Click to open`}
+          {missing ? copy.editor.card.canvasMissing(htmlId) : copy.editor.card.canvasSummary(item?.version ?? 1)}
         </div>
       </div>
       {!missing && <ArrowUpRight size={15} class="shrink-0 text-muted-foreground" />}

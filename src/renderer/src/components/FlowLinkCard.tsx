@@ -8,6 +8,7 @@ import { parseFlow, type FlowData } from '../../../shared/flow'
 import { cn } from '@/lib/utils'
 import { cardClass } from './ui/card'
 import { api } from '@/api'
+import { copy } from '../../../themes/active'
 
 /**
  * Clickable preview card for a `kind: 'flow'` artifact.
@@ -16,7 +17,7 @@ import { api } from '@/api'
 export function FlowLinkCard({ flowId, title: fallbackTitle, className }: { flowId: number; title?: string; className?: string }) {
   const tid = activeId.value
   const flow = docList.value.find((d) => d.id === flowId && d.kind === 'flow')
-  const title = flow?.title || fallbackTitle || `Flow #${flowId || '?'}`
+  const title = flow?.title || fallbackTitle || copy.editor.card.flowNumber(flowId || '?')
   const missing = !flow && docList.value.length > 0
   const [data, setData] = useState<FlowData | null>(null)
 
@@ -67,10 +68,10 @@ export function FlowLinkCard({ flowId, title: fallbackTitle, className }: { flow
           <div class="truncate text-sm font-medium text-foreground">{title}</div>
           <div class="text-[11px] text-muted-foreground">
             {missing
-              ? `Flow artifact #${flowId} was not found`
+              ? copy.editor.card.flowMissing(flowId)
               : data
-                ? `${data.nodes.length} node${data.nodes.length === 1 ? '' : 's'} · ${data.edges.length} edge${data.edges.length === 1 ? '' : 's'} · Open flow`
-                : 'Interactive flow · Click to open'}
+                ? copy.editor.card.flowSummary(data.nodes.length, data.edges.length)
+                : copy.editor.card.flowOpen}
           </div>
         </div>
         {!missing && <ArrowUpRight size={15} class="shrink-0 text-muted-foreground" />}
@@ -92,7 +93,7 @@ export function FlowLinkCard({ flowId, title: fallbackTitle, className }: { flow
               {i < previewNodes.length - 1 && <span class="text-[11px] text-muted-foreground">→</span>}
             </div>
           ))}
-          {extraCount > 0 && <span class="text-[11px] text-muted-foreground">+{extraCount} more</span>}
+          {extraCount > 0 && <span class="text-[11px] text-muted-foreground">{copy.editor.card.more(extraCount)}</span>}
         </div>
       )}
     </button>

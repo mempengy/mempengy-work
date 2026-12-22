@@ -7,7 +7,7 @@ import { Markdown } from './Markdown'
 import { Button } from './ui/button'
 import { Alert } from './ui/alert'
 import { api } from '@/api'
-import { theme } from '../../../themes/active'
+import { copy } from '../../../themes/active'
 
 export const PREVIEWABLE = /\.(pptx|docx|pdf|png|jpe?g|gif|webp|svg|bmp|ico|avif|mp4|webm|mov|ogv|m4v|mp3|wav|ogg|m4a|flac|aac|md|markdown|mdx|csv|tsv|txt|log|json|jsonl|ya?ml|toml|ini|cfg|conf|xml|html?|css|scss|less|js|jsx|mjs|cjs|ts|tsx|py|java|kt|go|rs|c|h|cc|cpp|hpp|cs|rb|php|swift|scala|sql|sh|bash|zsh|graphql|gql|diff|patch)$/i
 
@@ -249,7 +249,7 @@ export function FilePreview({ path }: { path: string }) {
     if (!el || !file || !isOffice || initialWidth.current < 100) return
     let dead = false
     el.replaceChildren()
-    setBusy('Drawing…')
+    setBusy(copy.editor.file.drawing)
     const buf = file.bytes.buffer.slice(file.bytes.byteOffset, file.bytes.byteOffset + file.bytes.byteLength) as ArrayBuffer
     const run = async () => {
       if (/\.pptx$/i.test(path)) {
@@ -269,7 +269,7 @@ export function FilePreview({ path }: { path: string }) {
     }
     run().then(
       () => !dead && (setBusy(''), setErr('')),
-      (e) => !dead && (setBusy(''), setErr(`This file could not be drawn here (${errText(e).slice(0, 100)}). Open it in its own app instead.`))
+      (e) => !dead && (setBusy(''), setErr(copy.editor.file.drawFailed(errText(e).slice(0, 100))))
     )
     return () => void (dead = true)
   }, [file, path, isOffice, width >= 100])
@@ -293,16 +293,15 @@ export function FilePreview({ path }: { path: string }) {
         <FileText size={14} class="shrink-0 text-muted-foreground" />
         <span class="min-w-0 flex-1 truncate font-medium" title={path}>{file?.name ?? path}</span>
         {file && <span class="shrink-0 text-muted-foreground">{busy || size(file.size)}</span>}
-        <Button size="sm" variant="ghost" onClick={() => open('files:open')} title="Open in the app that handles this file">
-          <ExternalLink size={13} /> Open
-        </Button>
-        <Button size="icon" variant="ghost" aria-label="Show in Finder" title="Show in Finder" onClick={() => open('files:reveal')}>
+        <Button size="sm" variant="ghost" onClick={() => open('files:open')} title={copy.editor.file.openInApp}>
+          <ExternalLink size={13} />{copy.editor.file.open}</Button>
+        <Button size="icon" variant="ghost" aria-label={copy.editor.file.showInFinder} title={copy.editor.file.showInFinder} onClick={() => open('files:reveal')}>
           <FolderOpen size={14} />
         </Button>
       </div>
       <div ref={box} class={info.kind === 'pdf' ? 'relative min-h-0 flex-1 bg-muted/40' : 'scroll-y min-h-0 flex-1 bg-muted/40'}>
         {err && <Alert icon={false} class="m-3">{err}</Alert>}
-        {!file && !err && <div class="py-10 text-center text-xs text-muted-foreground">Loading…</div>}
+        {!file && !err && <div class="py-10 text-center text-xs text-muted-foreground">{copy.common.loading}</div>}
         {file && !err && info.kind === 'pdf' && blobUrl && (
           <iframe src={blobUrl} title={file.name} class="h-full w-full border-0 bg-background" />
         )}
@@ -354,7 +353,7 @@ export function FilePreview({ path }: { path: string }) {
               </table>
             </div>
             {table.truncated && (
-              <div class="mt-2 text-center text-[11px] text-muted-foreground">Showing the first {MAX_TABLE_ROWS} rows. Open the file to see all rows.</div>
+              <div class="mt-2 text-center text-[11px] text-muted-foreground">{copy.editor.file.tableLimit(MAX_TABLE_ROWS)}</div>
             )}
           </div>
         )}
@@ -368,10 +367,8 @@ export function FilePreview({ path }: { path: string }) {
         {file && !err && info.kind === 'unsupported' && (
           <div class="flex h-full flex-col items-center justify-center gap-3 px-8 text-center">
             <div class="text-[13px] font-medium">{file.name}</div>
-            <div class="max-w-xs text-xs text-muted-foreground">{theme.brand.shortName} cannot show this kind of file here yet.</div>
-            <Button size="sm" variant="outline" onClick={() => open('files:open')}>
-              Open it
-            </Button>
+            <div class="max-w-xs text-xs text-muted-foreground">{copy.editor.file.unsupported}</div>
+            <Button size="sm" variant="outline" onClick={() => open('files:open')}>{copy.editor.file.openIt}</Button>
           </div>
         )}
         {isOffice && <div ref={host} class="file-preview mx-auto flex flex-col items-center gap-3 p-4" />}

@@ -9,6 +9,7 @@ import { remarkArtifactLinks } from '../../../shared/inline-artifact-links'
 import { MermaidDiagram } from './MermaidDiagram'
 import { ArtifactLink } from './ArtifactLink'
 import type { ArtifactKind } from '../../../shared/ipc'
+import { copy as catalog } from '../../../themes/active'
 
 const textFromChildren = (children: any): string => {
   if (typeof children === 'string') return children
@@ -67,12 +68,12 @@ function PreBlock({ code, lang, children, ...p }: JSX.IntrinsicElements['pre'] &
           <span class="font-mono">{lang}</span>
           <button
             type="button"
-            aria-label={copied ? 'Copied' : 'Copy code'}
+            aria-label={copied ? catalog.common.copied : catalog.editor.code.copy}
             onClick={copy}
             class="press flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
           >
             {copied ? <Check size={11} class="text-success" /> : <Copy size={11} />}
-            <span>{copied ? 'Copied' : 'Copy'}</span>
+            <span>{copied ? catalog.common.copied : catalog.common.copy}</span>
           </button>
         </div>
         <pre {...p} class="!m-0 !rounded-none !border-0 !bg-transparent">
@@ -88,7 +89,7 @@ function PreBlock({ code, lang, children, ...p }: JSX.IntrinsicElements['pre'] &
       </pre>
       <button
         type="button"
-        aria-label={copied ? 'Copied' : 'Copy code'}
+        aria-label={copied ? catalog.common.copied : catalog.editor.code.copy}
         onClick={copy}
         class="press absolute right-2 top-2 grid size-6 place-items-center rounded-sm border bg-card/90 text-muted-foreground opacity-0 shadow-card transition-[opacity,background-color,color,transform] hover:bg-accent hover:text-foreground group-hover/code:opacity-100 focus-visible:opacity-100"
       >
@@ -129,7 +130,7 @@ const makeComponents = (dark: boolean, live: boolean, mentions?: Record<string, 
       if (!live) return <MermaidDiagram code={raw} dark={dark} />
       return (
         <div class="my-3 overflow-hidden rounded-md border bg-card">
-          <div class="border-b bg-muted/40 px-3 py-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Drawing the diagram…</div>
+          <div class="border-b bg-muted/40 px-3 py-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{catalog.editor.mermaid.drawing}</div>
           <pre class="!m-0 !rounded-none !border-0">
             <code>{raw}</code>
           </pre>

@@ -39,6 +39,7 @@ import { Modal } from './ui/dialog'
 import { Tip } from './ui/tooltip'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 import { useAnimatedPresence } from './ui/motion'
+import { copy } from '../../../themes/active'
 
 const NODE_W = 200
 const NODE_H = 68
@@ -65,9 +66,9 @@ const NodeCtx = createContext<{
 }>({ editingId: null, rename: () => {}, stopEdit: () => {}, openDetails: () => {} })
 
 const KIND_META: Partial<Record<FlowNodeKind, { label: string; Icon: typeof LogIn }>> = {
-  input: { label: 'Input', Icon: LogIn },
-  decision: { label: 'Decision', Icon: GitBranch },
-  output: { label: 'Output', Icon: LogOut }
+  input: { label: copy.editor.flow.kind.input, Icon: LogIn },
+  decision: { label: copy.editor.flow.kind.decision, Icon: GitBranch },
+  output: { label: copy.editor.flow.kind.output, Icon: LogOut }
 }
 
 function PengyNode({ id, data, selected }: NodeProps<Node<PengyNodeData>>) {
@@ -114,7 +115,7 @@ function PengyNode({ id, data, selected }: NodeProps<Node<PengyNodeData>>) {
           ref={inputRef}
           class="nodrag nopan nowheel w-full rounded border-0 bg-background px-1 py-0.5 text-xs font-medium outline-none ring-1 ring-primary/60"
           defaultValue={data.label}
-          aria-label="Node label"
+          aria-label={copy.editor.flow.nodeLabel}
           onKeyDown={(e) => {
             e.stopPropagation()
             if (e.key === 'Enter') {
@@ -133,11 +134,11 @@ function PengyNode({ id, data, selected }: NodeProps<Node<PengyNodeData>>) {
       )}
       {data.description && <div class="mt-0.5 text-[11px] leading-snug text-muted-foreground">{data.description}</div>}
       {selected && !editing && (
-        <Tip label="Edit details (description, type)">
+        <Tip label={copy.editor.flow.editDetails}>
         <button
           type="button"
           class="nodrag nopan absolute -right-2 -top-2 flex size-5 items-center justify-center rounded-full border bg-popover text-muted-foreground shadow-sm hover:text-foreground"
-          aria-label="Edit node details"
+          aria-label={copy.editor.flow.editDetailsTitle}
           onClick={(e) => {
             e.stopPropagation()
             ctx.openDetails(id, e as unknown as MouseEvent)
@@ -154,10 +155,10 @@ function PengyNode({ id, data, selected }: NodeProps<Node<PengyNodeData>>) {
 
 const nodeTypes = { pengy: PengyNode }
 const NODE_PALETTE: { kind: FlowNodeKind; label: string }[] = [
-  { kind: 'default', label: 'Step' },
-  { kind: 'input', label: 'Input' },
-  { kind: 'decision', label: 'Decision' },
-  { kind: 'output', label: 'Output' }
+  { kind: 'default', label: copy.editor.flow.kind.step },
+  { kind: 'input', label: copy.editor.flow.kind.input },
+  { kind: 'decision', label: copy.editor.flow.kind.decision },
+  { kind: 'output', label: copy.editor.flow.kind.output }
 ]
 const NODE_DRAG_TYPE = 'application/x-pengy-flow-node'
 const SNAP_GRID: [number, number] = [10, 10]
@@ -176,7 +177,7 @@ const EDGE_BASE: Partial<Edge> = {
   labelBgStyle: { fill: 'var(--color-card)', stroke: 'var(--color-border)' }
 }
 
-const DIRECTION_NAME: Record<FlowDirection, string> = { LR: 'left to right', RL: 'right to left', TB: 'top to bottom', BT: 'bottom to top' }
+const DIRECTION_NAME: Record<FlowDirection, string> = { LR: copy.editor.flow.direction.lr, RL: copy.editor.flow.direction.rl, TB: copy.editor.flow.direction.tb, BT: copy.editor.flow.direction.bt }
 
 type Snapshot = { nodes: Node<PengyNodeData>[]; edges: Edge[]; direction: FlowDirection }
 
@@ -496,7 +497,7 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
   const createNode = (kind: FlowNodeKind, position: { x: number; y: number }, opts: { splitEdgeId?: string; from?: { id: string; handle?: string | null } } = {}) => {
     pushHistory()
     const nodeId = `node_${crypto.randomUUID()}`
-    const typeLabel = NODE_PALETTE.find((item) => item.kind === kind)?.label ?? 'Step'
+    const typeLabel = NODE_PALETTE.find((item) => item.kind === kind)?.label ?? copy.editor.flow.kind.step
     const node: Node<PengyNodeData> = {
       id: nodeId,
       type: 'pengy',
@@ -604,7 +605,7 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
 
   const saveNode = () => {
     const label = nodeDraft.label.trim()
-    if (!label) return setEditorError('Enter a node label.')
+    if (!label) return setEditorError(copy.editor.flow.needLabel)
     pushHistory()
     const next = nodes.map((node) => node.id === nodeDraft.id ? { ...node, data: { ...node.data, label, description: nodeDraft.description.trim() || undefined, kind: nodeDraft.kind } } : node)
     commitGraph(next, edges)
@@ -630,8 +631,8 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
     if (extra?.edgeId) edgeIds.add(extra.edgeId)
     if (!nodeIds.size && !edgeIds.size) return false
     if (nodeIds.size >= nodes.length) {
-      flash('A flow must contain at least one node.')
-      setEditorError('A flow must contain at least one node.')
+      flash(copy.editor.flow.needNode)
+      setEditorError(copy.editor.flow.needNode)
       return false
     }
     pushHistory()
@@ -714,7 +715,7 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
     }
   }
   const copySource = () => {
-    void navigator.clipboard?.writeText(showSource ? sourceDraft : raw).then(() => flash('JSON copied'))
+    void navigator.clipboard?.writeText(showSource ? sourceDraft : raw).then(() => flash(copy.editor.flow.jsonCopied))
   }
 
   // ---- keyboard ----------------------------------------------------------
@@ -782,8 +783,8 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
   renameRef.current = renameNode
   const openDetailsRef = useRef(openDetails)
   openDetailsRef.current = openDetails
-  const stats = nodes.length ? `${nodes.length} nodes · ${edges.length} connections` : ''
-  const status = saveError ? `Save failed: ${saveError}` : error ? 'Invalid flow data' : notice || stats || 'Interactive flow'
+  const stats = nodes.length ? copy.editor.flow.counts(nodes.length, edges.length) : ''
+  const status = saveError ? copy.editor.flow.saveFailed(saveError) : error ? copy.editor.flow.invalid : notice || stats || copy.editor.flow.interactive
   const mapVisible = showMap && canvasW >= 480
   const ctx = useMemo(
     () => ({
@@ -807,8 +808,8 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
     <div class="relative flex h-full flex-col">
       {!has && (
         <div class="enter-soft absolute inset-0 z-10 flex flex-col items-center justify-center gap-1 px-8 text-center">
-          <div class="text-sm font-medium">This flow was deleted</div>
-          <div class="text-xs text-muted-foreground">You can close this tab.</div>
+          <div class="text-sm font-medium">{copy.editor.flow.deleted}</div>
+          <div class="text-xs text-muted-foreground">{copy.common.closeTab}</div>
         </div>
       )}
       <div class="flex shrink-0 items-center gap-1 border-b bg-muted/30 px-3 py-1.5">
@@ -816,18 +817,18 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
           <span class={cn('min-w-0 flex-1 truncate text-[11px] text-muted-foreground', (saveError || error) && 'text-destructive')} aria-live="polite">{status}</span>
         </Tip>
         {canvasMode && <>
-          <ToolButton title="Undo (⌘Z)" onClick={undo} disabled={!has || !hist.undo}><Undo2 size={14} /></ToolButton>
-          <ToolButton title="Redo (⇧⌘Z)" onClick={redo} disabled={!has || !hist.redo}><Redo2 size={14} /></ToolButton>
+          <ToolButton title={copy.editor.flow.undo} onClick={undo} disabled={!has || !hist.undo}><Undo2 size={14} /></ToolButton>
+          <ToolButton title={copy.editor.flow.redo} onClick={redo} disabled={!has || !hist.redo}><Redo2 size={14} /></ToolButton>
           <span class="mx-0.5 h-4 w-px shrink-0 bg-border" />
-          <ToolButton title="Add step" onClick={() => addAtCenter('default')} disabled={!has}><Plus size={14} /></ToolButton>
-          <ToolButton title="Auto-layout" onClick={autoLayout} disabled={!has}><LayoutGrid size={14} /></ToolButton>
-          <ToolButton title={`Layout direction: ${DIRECTION_NAME[direction]}. Click to switch`} onClick={toggleDirection} disabled={!has}><ArrowRightLeft size={14} class={direction === 'TB' || direction === 'BT' ? 'rotate-90' : ''} /></ToolButton>
-          <ToolButton title="Snap to grid" onClick={() => setSnap((v) => !v)} active={snap}><Magnet size={14} /></ToolButton>
-          <ToolButton title="Minimap" onClick={() => setShowMap((v) => !v)} active={showMap}><MapIcon size={14} /></ToolButton>
-          <ToolButton title="Fit to view" onClick={fit}><Maximize2 size={14} /></ToolButton>
+          <ToolButton title={copy.editor.flow.addStep} onClick={() => addAtCenter('default')} disabled={!has}><Plus size={14} /></ToolButton>
+          <ToolButton title={copy.editor.flow.autoLayout} onClick={autoLayout} disabled={!has}><LayoutGrid size={14} /></ToolButton>
+          <ToolButton title={copy.editor.flow.layoutDirection(DIRECTION_NAME[direction])} onClick={toggleDirection} disabled={!has}><ArrowRightLeft size={14} class={direction === 'TB' || direction === 'BT' ? 'rotate-90' : ''} /></ToolButton>
+          <ToolButton title={copy.editor.flow.snap} onClick={() => setSnap((v) => !v)} active={snap}><Magnet size={14} /></ToolButton>
+          <ToolButton title={copy.editor.flow.minimap} onClick={() => setShowMap((v) => !v)} active={showMap}><MapIcon size={14} /></ToolButton>
+          <ToolButton title={copy.editor.flow.fit} onClick={fit}><Maximize2 size={14} /></ToolButton>
         </>}
-        <ToolButton title="Copy JSON" onClick={copySource} disabled={!raw}><Copy size={14} /></ToolButton>
-        <ToolButton title={showSource ? 'Show canvas' : 'Edit JSON'} onClick={() => (showSource ? setShowSource(false) : openSource())} active={showSource}>
+        <ToolButton title={copy.editor.flow.copyJson} onClick={copySource} disabled={!raw}><Copy size={14} /></ToolButton>
+        <ToolButton title={showSource ? copy.editor.flow.showCanvas : copy.editor.flow.editJson} onClick={() => (showSource ? setShowSource(false) : openSource())} active={showSource}>
           {showSource ? <Eye size={14} /> : <Code2 size={14} />}
         </ToolButton>
       </div>
@@ -837,19 +838,18 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
             <button type="button" aria-hidden="true" tabIndex={-1} class="pointer-events-none absolute z-0 size-px opacity-0" style={{ left: editorAnchor.x, top: editorAnchor.y }} />
           </PopoverTrigger>
           <PopoverContent align="start" side="bottom" collisionPadding={12} class="w-80 p-4" onInteractOutside={closeEditors}>
-            <div class="mb-3 text-sm font-semibold">Edit node</div>
+            <div class="mb-3 text-sm font-semibold">{copy.editor.flow.editNode}</div>
             <div class="space-y-3" onKeyDown={submitOnEnter(saveNode)}>
-              <label class="block space-y-1 text-xs font-medium">Label<Input autoFocus value={nodeDraft.label} onInput={(e) => setNodeDraft((draft) => ({ ...draft, label: e.currentTarget.value }))} /></label>
-              <label class="block space-y-1 text-xs font-medium">Description<Textarea rows={3} value={nodeDraft.description} onInput={(e) => setNodeDraft((draft) => ({ ...draft, description: e.currentTarget.value }))} /></label>
-              <label class="block space-y-1 text-xs font-medium">Type
-                <select class="h-9 w-full rounded-md border bg-card px-3 text-[13px]" value={nodeDraft.kind} onChange={(e) => setNodeDraft((draft) => ({ ...draft, kind: e.currentTarget.value as FlowNodeKind }))}>
-                  <option value="default">Default</option><option value="input">Input</option><option value="decision">Decision</option><option value="output">Output</option>
+              <label class="block space-y-1 text-xs font-medium">{copy.editor.flow.label}<Input autoFocus value={nodeDraft.label} onInput={(e) => setNodeDraft((draft) => ({ ...draft, label: e.currentTarget.value }))} /></label>
+              <label class="block space-y-1 text-xs font-medium">{copy.editor.flow.description}<Textarea rows={3} value={nodeDraft.description} onInput={(e) => setNodeDraft((draft) => ({ ...draft, description: e.currentTarget.value }))} /></label>
+              <label class="block space-y-1 text-xs font-medium">{copy.editor.flow.type}<select class="h-9 w-full rounded-md border bg-card px-3 text-[13px]" value={nodeDraft.kind} onChange={(e) => setNodeDraft((draft) => ({ ...draft, kind: e.currentTarget.value as FlowNodeKind }))}>
+                  <option value="default">{copy.editor.flow.kind.default}</option><option value="input">{copy.editor.flow.kind.input}</option><option value="decision">{copy.editor.flow.kind.decision}</option><option value="output">{copy.editor.flow.kind.output}</option>
                 </select>
               </label>
               {editorError && <p class="text-xs text-destructive">{editorError}</p>}
               <div class="flex justify-between gap-2 pt-2">
-                <Button variant="danger" onClick={deleteNodeFromPopover}><Trash2 size={13} /> Delete</Button>
-                <div class="flex gap-2"><Button variant="ghost" onClick={() => setNodeOpen(false)}>Cancel</Button><Button onClick={saveNode}>Save</Button></div>
+                <Button variant="danger" onClick={deleteNodeFromPopover}><Trash2 size={13} />{copy.common.delete}</Button>
+                <div class="flex gap-2"><Button variant="ghost" onClick={() => setNodeOpen(false)}>{copy.common.cancel}</Button><Button onClick={saveNode}>{copy.common.save}</Button></div>
               </div>
             </div>
           </PopoverContent>
@@ -859,11 +859,11 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
             <button type="button" aria-hidden="true" tabIndex={-1} class="pointer-events-none absolute z-0 size-px opacity-0" style={{ left: editorAnchor.x, top: editorAnchor.y }} />
           </PopoverTrigger>
           <PopoverContent align="start" side="bottom" collisionPadding={12} class="w-72 p-4" onInteractOutside={closeEditors}>
-            <div class="mb-3 text-sm font-semibold">Edit connection</div>
+            <div class="mb-3 text-sm font-semibold">{copy.editor.flow.editConnection}</div>
             {shownEdgeDraft && <div class="space-y-3" onKeyDown={submitOnEnter(saveEdge)}>
-              <label class="block space-y-1 text-xs font-medium">Label<Input autoFocus value={shownEdgeDraft.label} placeholder="Optional" onInput={(e) => setEdgeDraft((draft) => draft && ({ ...draft, label: e.currentTarget.value }))} /></label>
-              <label class="flex items-center gap-2 text-xs"><input type="checkbox" checked={shownEdgeDraft.animated} onChange={(e) => setEdgeDraft((draft) => draft && ({ ...draft, animated: e.currentTarget.checked }))} /> Animate connection</label>
-              <div class="flex justify-between gap-2 pt-2"><Button variant="danger" onClick={deleteEdgeFromPopover}><Trash2 size={13} /> Delete</Button><div class="flex gap-2"><Button variant="ghost" onClick={() => setEdgeDraft(null)}>Cancel</Button><Button onClick={saveEdge}>Save</Button></div></div>
+              <label class="block space-y-1 text-xs font-medium">{copy.editor.flow.label}<Input autoFocus value={shownEdgeDraft.label} placeholder={copy.editor.flow.optionalHint} onInput={(e) => setEdgeDraft((draft) => draft && ({ ...draft, label: e.currentTarget.value }))} /></label>
+              <label class="flex items-center gap-2 text-xs"><input type="checkbox" checked={shownEdgeDraft.animated} onChange={(e) => setEdgeDraft((draft) => draft && ({ ...draft, animated: e.currentTarget.checked }))} />{copy.editor.flow.animate}</label>
+              <div class="flex justify-between gap-2 pt-2"><Button variant="danger" onClick={deleteEdgeFromPopover}><Trash2 size={13} />{copy.common.delete}</Button><div class="flex gap-2"><Button variant="ghost" onClick={() => setEdgeDraft(null)}>{copy.common.cancel}</Button><Button onClick={saveEdge}>{copy.common.save}</Button></div></div>
             </div>}
           </PopoverContent>
         </Popover>
@@ -877,25 +877,25 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
                 <textarea
                   class="min-h-0 flex-1 resize-none rounded-lg border bg-muted/40 p-3 font-mono text-[11px] leading-5 caret-primary outline-none transition-colors focus:border-foreground/30 dark:focus:border-highlight/25 select-text"
                   spellcheck={false}
-                  aria-label="Flow JSON"
+                  aria-label={copy.editor.flow.json}
                   value={sourceDraft}
                   onInput={(e) => { setSourceDraft(e.currentTarget.value); setSourceError('') }}
                 />
                 {sourceError && <div class="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">{sourceError}</div>}
                 <div class="flex justify-end gap-2">
-                  <Button variant="ghost" onClick={() => setShowSource(false)}>Discard</Button>
-                  <Button onClick={applySource} disabled={sourceDraft === raw}>Apply changes</Button>
+                  <Button variant="ghost" onClick={() => setShowSource(false)}>{copy.common.discard}</Button>
+                  <Button onClick={applySource} disabled={sourceDraft === raw}>{copy.editor.flow.applyChanges}</Button>
                 </div>
               </>
             )}
           </div>
         ) : (
           <NodeCtx.Provider value={ctx}>
-          <div class="absolute left-3 top-3 z-10 flex flex-col gap-0.5 rounded-lg border bg-popover/95 p-1 shadow-sm" role="toolbar" aria-label="Add node">
+          <div class="absolute left-3 top-3 z-10 flex flex-col gap-0.5 rounded-lg border bg-popover/95 p-1 shadow-sm" role="toolbar" aria-label={copy.editor.flow.addNode}>
             {NODE_PALETTE.map((item) => {
               const meta = KIND_META[item.kind]
               return (
-                <Tip key={item.kind} label={`Add ${item.label.toLowerCase()}: click, or drag onto the canvas (drop on a line to insert)`}><button type="button" draggable disabled={!has} aria-label={`Add ${item.label.toLowerCase()}`} onClick={() => addAtCenter(item.kind)} onDragStart={(event) => {
+                <Tip key={item.kind} label={copy.editor.flow.addKindTitle(item.label.toLowerCase())}><button type="button" draggable disabled={!has} aria-label={copy.editor.flow.addKind(item.label.toLowerCase())} onClick={() => addAtCenter(item.kind)} onDragStart={(event) => {
                   event.dataTransfer?.setData(NODE_DRAG_TYPE, item.kind)
                   if (event.dataTransfer) event.dataTransfer.effectAllowed = 'copy'
                 }} class="flex cursor-grab items-center gap-1.5 rounded-md px-2 py-1 text-[11px] transition-colors hover:bg-accent active:cursor-grabbing disabled:opacity-50">
@@ -955,8 +955,8 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
           onAnimationEnd={historyPresence.onAnimationEnd}
           class="popover-motion absolute right-3 top-10 z-20 w-64 origin-top-right rounded-lg border bg-popover p-1 shadow-lg"
         >
-          <div class="px-2 py-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Earlier versions</div>
-          {versions.length === 0 && <div class="px-2 py-2 text-xs text-muted-foreground">No earlier versions yet.</div>}
+          <div class="px-2 py-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{copy.common.history.earlier}</div>
+          {versions.length === 0 && <div class="px-2 py-2 text-xs text-muted-foreground">{copy.common.history.none}</div>}
           <div class="max-h-64 overflow-auto">
             {versions.map((version) => <button key={version.id} class="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-accent" onClick={async () => {
               if (!id) return
@@ -967,7 +967,7 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
               lastRef.current = ''
               applyArtifact(restored)
               markSeen(await api.artifacts.list(id))
-            }}><span>Version {version.version}</span><span class="text-muted-foreground">{ago(version.at)}</span></button>)}
+            }}><span>{copy.common.versionN(version.version)}</span><span class="text-muted-foreground">{ago(version.at)}</span></button>)}
           </div>
         </div>
       )}

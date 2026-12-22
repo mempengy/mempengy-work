@@ -38,6 +38,7 @@ import { useDismiss } from './ui/use-dismiss'
 import { ClaimNote } from '../huddle/components/ClaimNote'
 import { ClaimGlow } from '../huddle/components/ClaimGlow'
 import { ActorMark } from '../huddle/components/HuddleMessages'
+import { copy } from '../../../themes/active'
 
 const editorDark = signal(false)
 
@@ -45,7 +46,7 @@ const editorDark = signal(false)
 const PriceChart = createReactBlockSpec(
   {
     type: 'priceChart',
-    propSchema: { title: { default: 'Chart' }, data: { default: '[]' } },
+    propSchema: { title: { default: copy.editor.doc.chart }, data: { default: '[]' } },
     content: 'none'
   },
   {
@@ -301,7 +302,7 @@ function findMarks(root: HTMLElement | null): Mark[] {
     const m = (el.textContent ?? '').trim().match(only)
     if (!m) continue
     const r = el.getBoundingClientRect()
-    out.push({ top: Math.round(r.top - base.top), left: Math.round(r.left - base.left), width: Math.round(el.closest('.bn-block-content')?.getBoundingClientRect().width ?? r.width), height: Math.max(28, Math.round(r.height)), intent: m[1] || 'to be written' })
+    out.push({ top: Math.round(r.top - base.top), left: Math.round(r.left - base.left), width: Math.round(el.closest('.bn-block-content')?.getBoundingClientRect().width ?? r.width), height: Math.max(28, Math.round(r.height)), intent: m[1] || copy.editor.doc.toBeWritten })
   }
   return out
 }
@@ -600,14 +601,14 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
     <div ref={wrap} class="relative h-full">
       {!has && (
         <div class="enter-soft absolute inset-0 z-10 flex flex-col items-center justify-center gap-1 px-8 text-center">
-          <div class="text-sm font-medium">This document was deleted</div>
-          <div class="text-xs text-muted-foreground">You can close this tab.</div>
+          <div class="text-sm font-medium">{copy.editor.doc.deleted}</div>
+          <div class="text-xs text-muted-foreground">{copy.common.closeTab}</div>
         </div>
       )}
       {has && pending > 0 && (
         <div class="enter-soft absolute left-1/2 top-2 z-10 flex -translate-x-1/2 items-center gap-1.5 rounded-full border bg-popover/95 px-3 py-1 text-[11px] font-medium text-muted-foreground shadow-popover backdrop-blur">
           {writing && <span class="size-1.5 animate-pulse rounded-full bg-primary" />}
-          {writing ? `Writing · ${pending} section${pending > 1 ? 's' : ''} left` : `${pending} section${pending > 1 ? 's' : ''} not written`}
+          {writing ? copy.editor.doc.writingLeft(pending) : copy.editor.doc.notWritten(pending)}
         </div>
       )}
       <div
@@ -639,7 +640,7 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
               class="placeholder pointer-events-none absolute flex items-center rounded-md px-3 text-[13px] text-muted-foreground"
               style={{ top: m.top, left: m.left, width: m.width, height: m.height }}
             >
-              <span class="truncate">Writing: {m.intent}…</span>
+              <span class="truncate">{copy.editor.doc.writing(m.intent)}</span>
             </div>
           ))}
           {spots.map((s) => (
@@ -662,14 +663,12 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
           onClick={() => body.current?.querySelector<HTMLElement>(`[data-id="${away.id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })}
         >
           {who === 'persona' && <Sparkles size={11} aria-hidden />}
-          <ActorMark actor={who} size={16} />
-          {actorName(who)} edited {away.below ? 'below ↓' : 'above ↑'}
-        </button>
+          <ActorMark actor={who} size={16} />{copy.editor.doc.edited(actorName(who), away.below ? copy.editor.doc.below : copy.editor.doc.above)}</button>
       )}
       {has && <CommentsLayer id={id} doc={docId} root={body} wrap={wrap} format={(hold, room) => <DocFormatBar editor={editor} hold={hold} room={room} />} />}
       {railShown && (
         <div class="enter-soft scroll-y absolute bottom-0 left-0 top-0 w-52 px-3 py-8">
-          <div class="px-2 pb-1 text-xs font-medium text-muted-foreground">Contents</div>
+          <div class="px-2 pb-1 text-xs font-medium text-muted-foreground">{copy.editor.doc.contents}</div>
           <DocOutline headings={headings} current={current} onPick={goTo} />
         </div>
       )}
@@ -693,8 +692,8 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
           onAnimationEnd={historyPresence.onAnimationEnd}
           class="popover-motion absolute right-3 top-2 z-20 w-64 origin-top-right rounded-lg border bg-popover p-1 shadow-popover"
         >
-          <div class="px-2 py-1.5 text-xs font-medium text-muted-foreground">Earlier versions</div>
-          {versions?.length === 0 && <div class="px-2 py-2 text-xs text-muted-foreground">No earlier versions yet.</div>}
+          <div class="px-2 py-1.5 text-xs font-medium text-muted-foreground">{copy.common.history.earlier}</div>
+          {versions?.length === 0 && <div class="px-2 py-2 text-xs text-muted-foreground">{copy.common.history.none}</div>}
           <div class="max-h-64 overflow-auto">
             {versions?.map((v) => (
               <button
@@ -709,7 +708,7 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
                   await show(a)
                 }}
               >
-                <span>Version {v.version}</span>
+                <span>{copy.common.versionN(v.version)}</span>
                 <span class="flex items-center gap-1 text-muted-foreground"><ActorMark actor={v.actor} size={14} />{actorName(v.actor)} · {ago(v.at)}</span>
               </button>
             ))}
