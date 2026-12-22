@@ -1,11 +1,10 @@
-import { provisionalTitle } from '../shared/title';
 import { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import type { AgentEvent, PermissionMode, ThreadMode } from '../shared/events';
 import type { ThreadRow } from '../shared/ipc';
-import { and, asc, eq, notExists, sql, type SQLWrapper } from 'drizzle-orm';
+import { and, asc, eq, sql, type SQLWrapper } from 'drizzle-orm';
 import { migrateDatabase, orm } from './migrations';
-import { huddleMembers, items, sideChats, threads } from './schema';
+import { items, threads, type ThreadKind, type TitleSource } from './schema';
 import { copy } from '../themes/active';
 
 /** What a chat list row carries. */
@@ -24,11 +23,11 @@ export const threadRow = {
   updatedAt: threads.updatedAt
 };
 
-/** A chat with a row in one of these belongs to another chat: it is left out of the chat list and of search. */
-export const HIDDEN_CHATS = [sideChats, huddleMembers];
+/** A chat of one of these kinds belongs to another chat: it is left out of the chat list and of search. */
+const HIDDEN_KINDS: ThreadKind[] = ['side', 'member'];
 
-/** The condition that the chat with this id is one of the user's own, not hidden. */
-export const listed = (id: SQLWrapper) => and(...HIDDEN_CHATS.map((hidden) => notExists(sql`(SELECT 1 FROM ${hidden} WHERE ${hidden.threadId} = ${id})`)))!;
+/** The condition that a chat of this kind is one of the user's own, not hidden. `IS NOT` keeps a chat whose kind is not known yet. */
+export const listed = (kind: SQLWrapper) => and(...HIDDEN_KINDS.map((hidden) => sql`${kind} IS NOT ${hidden}`))!;
 
 /** The chat rows themselves, and the buffered writer the transcript shares. */
 export class ThreadTable {
@@ -54,7 +53,8 @@ export class ThreadTable {
     workspace: string | null,
     model: string,
     {
-      title = copy.system.chats.newTitle,
+      title,
+      titleSource = title === undefined ? 'default' : 'user',
       projectId = null,
       parentId = null,
       workspaceId = null,
@@ -62,6 +62,8 @@ export class ThreadTable {
       permission = null
     }: {
       title?: string;
+      /** A given title counts as chosen unless this says otherwise. */
+      titleSource?: TitleSource;
       projectId?: string | null;
       parentId?: string | null;
       workspaceId?: string | null;
@@ -71,17 +73,32 @@ export class ThreadTable {
   ): ThreadRow {
     const now = Date.now();
     const id = randomUUID();
+    const shownTitle = title ?? copy.system.chats.newTitle;
     this.orm
       .insert(threads)
-      .values({ id, title, workspace, workspaceId, projectId, parentThreadId: parentId, model, mode, permission, createdAt: now, updatedAt: now })
+      .values({
+        id,
+        title: shownTitle,
+        titleSource,
+        kind: 'chat',
+        workspace,
+        workspaceId,
+        projectId,
+        parentThreadId: parentId,
+        model,
+        mode,
+        permission,
+        createdAt: now,
+        updatedAt: now
+      })
       .run();
 
-    return { id, title, workspace, workspaceId, projectId, parentId, model, mode, plan: false, huddle: false, permission, updatedAt: now };
+    return { id, title: shownTitle, workspace, workspaceId, projectId, parentId, model, mode, plan: false, huddle: false, permission, updatedAt: now };
   }
 
   /**
-   * The first message, if the thread still carries the title made from it. A thread the user renamed, or that already has
-   * a written title, returns null, so a generated title never overwrites a chosen one.
+   * The first message, if the thread still carries the title made from it (or from a side chat's source). A thread the user renamed,
+   * or that already has a written title, returns null, so a generated title never overwrites a chosen one.
    */
   untitled(id: string): { text: string } | null {
     const first = this.orm
@@ -91,20 +108,27 @@ export class ThreadTable {
       .orderBy(asc(items.id))
       .limit(1)
       .get();
-    const row = this.orm.select({ title: threads.title }).from(threads).where(eq(threads.id, id)).get();
-    if (!first || !row) {
+    const source = this.titleSource(id);
+    if (!first || (source !== 'default' && source !== 'provisional')) {
       return null;
     }
 
-    const j = JSON.parse(first.json) as { text: string; attachments?: { name: string }[] };
-
-    return row.title === provisionalTitle(j.text, j.attachments?.[0]?.name) ? { text: j.text } : null;
+    return { text: (JSON.parse(first.json) as { text: string }).text };
   }
 
+  protected titleSource(id: string): TitleSource | null {
+    return this.orm.select({ source: threads.titleSource }).from(threads).where(eq(threads.id, id)).get()?.source ?? null;
+  }
+
+  /** The user names the chat: no generated title replaces it from now on. */
   rename(id: string, title: string) {
+    this.setTitle(id, title, 'user');
+  }
+
+  protected setTitle(id: string, title: string, titleSource: TitleSource) {
     this.orm
       .update(threads)
-      .set({ title: title.trim() || copy.system.artifacts.untitled })
+      .set({ title: title.trim() || copy.system.artifacts.untitled, titleSource })
       .where(eq(threads.id, id))
       .run();
   }

@@ -161,8 +161,7 @@ export class HuddleTalk extends HuddleEnding {
   protected askConsulted(memberThreadId: string, body: string) {
     this.answeringUser.add(memberThreadId);
     this.depthOf.set(memberThreadId, 0);
-    const who = this.nameOf('user');
-    this.d.runs.start(memberThreadId, consultRequest(who === 'You' ? copy.system.huddle.theUser : who, body));
+    this.d.runs.start(memberThreadId, consultRequest(this.nameOf('user'), body));
   }
 
   // The members' calls

@@ -3,18 +3,14 @@ import type { DatabaseSync } from 'node:sqlite';
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { orm } from '../migrations';
 import { lgCheckpoints, lgWrites } from '../schema';
-import { textOf } from './messages';
+import { isCompactionNote, typeOf } from './internal-messages';
 
 type CheckpointRow = typeof lgCheckpoints.$inferSelect;
 type WriteRow = typeof lgWrites.$inferSelect;
 const buf = (bytes: Uint8Array) => Buffer.from(bytes);
 const u8 = (bytes: Uint8Array) => new Uint8Array(bytes);
 
-type MsgLike = { getType?: () => string; _getType?: () => string; content?: unknown };
-
-const typeOf = (message: MsgLike | undefined) => message?.getType?.() ?? message?._getType?.();
-
-const isCompactHuman = (message: MsgLike | undefined) => typeOf(message) === 'human' && textOf(message?.content).startsWith('[Mempengy] ');
+type MsgLike = NonNullable<Parameters<typeof isCompactionNote>[0]>;
 
 /** Whether the last turn in these messages is a manual compaction: its note, or the reply to it. */
 function endsInCompactTurn(msgs: MsgLike[] | undefined): boolean {
@@ -24,7 +20,7 @@ function endsInCompactTurn(msgs: MsgLike[] | undefined): boolean {
 
   const last = msgs[msgs.length - 1];
 
-  return isCompactHuman(last) || (typeOf(last) === 'ai' && isCompactHuman(msgs[msgs.length - 2]));
+  return isCompactionNote(last) || (typeOf(last) === 'ai' && isCompactionNote(msgs[msgs.length - 2]));
 }
 
 /**
@@ -133,7 +129,7 @@ export class SqliteSaver extends MemorySaver {
     return row?.id ?? null;
   }
 
-  /** Walk back from the latest root checkpoint past any trailing manual-compaction (`[Mempengy]`) turns. */
+  /** Walk back from the latest root checkpoint past any trailing manual-compaction turns. */
   async checkpointBeforeCompact(threadId: string): Promise<string | null> {
     const root = this.storage[threadId]?.[''];
     let cur = this.latestCheckpointId(threadId);

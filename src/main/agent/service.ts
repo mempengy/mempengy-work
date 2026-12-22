@@ -5,6 +5,7 @@ import { initChatModel } from 'langchain/chat_models/universal';
 import { DatabaseSync } from 'node:sqlite';
 import { migrateDatabase } from '../migrations';
 import type { AskAnswer, Decision, RunOptions } from '../../shared/events';
+import { compactionNote } from './internal-messages';
 import { cleanTitle } from '../../shared/title';
 import { profileBlock } from '../instructions';
 import { pinnedRepoMap, promptContext } from './prompt-context';
@@ -127,12 +128,7 @@ export class AgentService {
     return this.run(
       options,
       {
-        messages: [
-          {
-            role: 'user',
-            content: '[Mempengy] The earlier conversation was just summarized to free up space. Do not use any tools. Reply with "OK" and nothing else.'
-          }
-        ]
+        messages: [compactionNote()]
       },
       quiet,
       true

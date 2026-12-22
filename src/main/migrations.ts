@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { drizzle } from 'drizzle-orm/node-sqlite';
 import { migrate } from 'drizzle-orm/node-sqlite/migrator';
+import { backfillThreadIdentity } from './thread-identity';
 
 /** Where `drizzle-kit generate` writes the SQL. From both src/main and out/main this is `<project>/drizzle`. */
 const MIGRATIONS_FOLDER = fileURLToPath(new URL('../../drizzle', import.meta.url));
@@ -39,7 +40,9 @@ function adoptLegacy(db: DatabaseSync) {
 /** Opens `path` and brings its tables up to date with the SQL in `drizzle/`. Run by every start; applied steps are skipped. */
 export function migrateDatabase(db: DatabaseSync) {
   adoptLegacy(db);
-  migrate(drizzle({ client: db }), { migrationsFolder: MIGRATIONS_FOLDER });
+  const database = drizzle({ client: db });
+  migrate(database, { migrationsFolder: MIGRATIONS_FOLDER });
+  database.transaction((tx) => backfillThreadIdentity(tx));
 }
 
 const instances = new WeakMap<DatabaseSync, ReturnType<typeof create>>();

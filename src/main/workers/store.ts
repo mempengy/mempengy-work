@@ -7,7 +7,7 @@ import { and, desc, eq, inArray } from 'drizzle-orm';
 import type { WorkerInfo, WorkerStatus } from '../../shared/ipc';
 import { gitRaw } from '../agent/tools/git-tools';
 import { orm } from '../migrations';
-import { workers } from '../schema';
+import { threads, workers } from '../schema';
 import { theme } from '../../themes/active';
 
 export const MAX_RUNNING_WORKERS = 3;
@@ -132,10 +132,12 @@ export class WorkerStore {
 
   register(row: Omit<WorkerRow, 'status' | 'summary' | 'createdAt'>) {
     const { threadId, parentThreadId, name, branch, path, baseCommit } = row;
-    this.orm
-      .insert(workers)
-      .values({ threadId, parentThreadId, name, branch, path, baseCommit, status: 'running', summary: '', notified: false, createdAt: Date.now() })
-      .run();
+    this.orm.transaction((tx) => {
+      tx.insert(workers)
+        .values({ threadId, parentThreadId, name, branch, path, baseCommit, status: 'running', summary: '', notified: false, createdAt: Date.now() })
+        .run();
+      tx.update(threads).set({ kind: 'worker' }).where(eq(threads.id, threadId)).run();
+    });
   }
 
   setStatus(threadId: string, status: WorkerStatus, summary?: string) {

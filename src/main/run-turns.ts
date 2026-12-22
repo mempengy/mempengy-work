@@ -20,19 +20,7 @@ export type { RunHooks };
 export interface RunDeps {
   hooks?: RunHooks;
   settings: Pick<Settings, 'activeModel' | 'helperFor' | 'permissionMode' | 'sandbox'>;
-  threads: Pick<
-    ThreadStore,
-    | 'get'
-    | 'setModel'
-    | 'untitled'
-    | 'sideChatTitlePending'
-    | 'setGeneratedTitle'
-    | 'setSideChatTitle'
-    | 'resourceThreadId'
-    | 'setTurnTrees'
-    | 'turnOf'
-    | 'latestUserItem'
-  >;
+  threads: Pick<ThreadStore, 'get' | 'setModel' | 'untitled' | 'setGeneratedTitle' | 'resourceThreadId' | 'setTurnTrees' | 'turnOf' | 'latestUserItem'>;
   sessions: Pick<SessionStore, 'emit' | 'user' | 'snapshot' | 'takeNext' | 'take'>;
   agent: Pick<AgentService, 'send' | 'resume' | 'answer' | 'compact' | 'stop' | 'latestCheckpointId' | 'title'>;
   attachments: Pick<AttachmentStore, 'resolve' | 'content'>;
@@ -148,11 +136,7 @@ export class RunTurns {
     }
   }
 
-  protected async generateTitle(
-    threadId: string,
-    { model, prompt, isSideChat }: { model: string; prompt: string; isSideChat: boolean },
-    emit: (ev: AgentEvent) => void
-  ) {
+  protected async generateTitle(threadId: string, { model, prompt }: { model: string; prompt: string }, emit: (ev: AgentEvent) => void) {
     try {
       const { settings, threads, agent } = this.deps;
       const quick = settings.helperFor('quick');
@@ -161,8 +145,7 @@ export class RunTurns {
         title = await agent.title(threadId, model, prompt);
       }
 
-      const updated = title && (isSideChat ? threads.setSideChatTitle(threadId, title) : threads.setGeneratedTitle(threadId, title));
-      if (updated && title) {
+      if (title && threads.setGeneratedTitle(threadId, title)) {
         emit({ type: 'title', title });
       }
     } catch {

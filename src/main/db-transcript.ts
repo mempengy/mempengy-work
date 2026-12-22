@@ -3,7 +3,7 @@ import type { AgentEvent } from '../shared/events';
 import type { Attachment } from '../shared/attachments';
 import type { ThreadItem } from '../shared/ipc';
 import { and, asc, desc, eq, gte, sql } from 'drizzle-orm';
-import { items, threads } from './schema';
+import { items } from './schema';
 import type { TurnRecord } from './snapshots';
 import { ThreadTable } from './db-base';
 
@@ -46,9 +46,9 @@ export class ThreadTranscript extends ThreadTable {
 
     const id = this.insert(threadId, 'user', payload);
     // First message names the thread.
-    const row = this.orm.select({ title: threads.title }).from(threads).where(eq(threads.id, threadId)).get();
-    if (row?.title === 'New chat') {
-      this.rename(threadId, provisionalTitle(text, attachments[0]?.name));
+    const title = provisionalTitle(text, attachments[0]?.name);
+    if (title && this.titleSource(threadId) === 'default') {
+      this.setTitle(threadId, title, 'provisional');
     }
 
     this.touch(threadId);

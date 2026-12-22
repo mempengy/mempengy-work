@@ -1,6 +1,8 @@
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { join, basename, sep } from 'node:path';
 import { copy } from '../../themes/active';
+import { orm } from '../migrations';
+import { backfillThreadIdentity } from '../thread-identity';
 import { ImportError } from './import-error';
 import { linesOf } from './import-lines';
 import type { ImportOptions, ImportResult } from './import';
@@ -192,6 +194,9 @@ export function insertRows(options: ImportOptions, manifest: Manifest, temporary
     for (const table of TABLES) {
       insertTable(run, table, temporaryDir);
     }
+
+    // Chats from an export made before the kind and the title's source were recorded.
+    backfillThreadIdentity(orm(db));
 
     db.exec('COMMIT');
   } catch (e) {

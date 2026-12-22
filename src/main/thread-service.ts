@@ -253,6 +253,7 @@ export class ThreadService {
     const forked = this.d.threads.clone(id, {
       beforeItemId: cut.beforeItemId,
       title: catalog.system.chats.sideTitle(clean.label.slice(0, 42)),
+      titleSource: 'provisional',
       copyTranscript: false
     });
     try {

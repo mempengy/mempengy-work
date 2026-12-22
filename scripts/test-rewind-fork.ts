@@ -79,14 +79,16 @@ function checkUserRows({ threads, src }: Fixture) {
 async function checkSideChat({ threads, artifacts, comments, saver, src }: Fixture) {
   // A side chat gets the graph context through the chosen user turn, but starts with its own visible transcript.
   const sideBoundary = threads.userRow(src.id, 2)!;
-  const side = threads.clone(src.id, { beforeItemId: sideBoundary.id, title: 'Side chat · User message 3', copyTranscript: false });
+  const side = threads.clone(src.id, { beforeItemId: sideBoundary.id, title: 'Side chat · User message 3', titleSource: 'provisional', copyTranscript: false });
   await saver.copyThread(src.id, side.id, sideBoundary.checkpointId);
   const sideDocMap = artifacts.copyThread(src.id, side.id);
   comments.copyThread(src.id, side.id, sideDocMap);
   threads.markSideChat(side.id, { type: 'chat', label: 'User message 3', quote: 'Third question' });
-  assert.equal(threads.sideChatTitlePending(side.id), true);
-  assert.equal(threads.setSideChatTitle(side.id, 'Clarify the billing timeline'), true);
-  assert.equal(threads.sideChatTitlePending(side.id), false, 'a generated title replaces the source label only once');
+  const sideMessageId = threads.appendUser(side.id, 'When is it billed?');
+  assert.equal(threads.get(side.id)?.title, 'Side chat · User message 3', 'the first message does not rename a side chat');
+  assert.equal(threads.setGeneratedTitle(side.id, 'Clarify the billing timeline'), true);
+  threads.truncateFromItem(side.id, sideMessageId);
+  assert.equal(threads.setGeneratedTitle(side.id, 'Another title'), false, 'a generated title replaces the source label only once');
   assert.equal(side.parentId, src.id);
   assert.equal(threads.resourceThreadId(side.id), src.id);
   assert.ok(!threads.list().some((thread) => thread.id === side.id), 'side chats are not listed as full tasks');

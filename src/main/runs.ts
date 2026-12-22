@@ -43,11 +43,10 @@ export class RunCoordinator extends RunTurns {
     const prep = { cancelled: false };
     this.preparing.set(threadId, prep);
     // Name the thread from its first user message right away, without waiting for the reply (once per thread per session).
-    const sideChatTitle = threads.sideChatTitlePending(threadId);
-    if (!this.titled.has(threadId) && (!!threads.untitled(threadId) || sideChatTitle)) {
+    if (!this.titled.has(threadId) && threads.untitled(threadId)) {
       this.titled.add(threadId);
       const prompt = splitQuotes(text).question || files[0]?.name || text;
-      void this.generateTitle(threadId, { model, prompt, isSideChat: sideChatTitle }, emit);
+      void this.generateTitle(threadId, { model, prompt }, emit);
     }
 
     void this.prepareAndSend({ ...opts, model }, { prep, itemId, text, files }, emit);

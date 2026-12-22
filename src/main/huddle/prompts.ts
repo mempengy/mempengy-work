@@ -42,9 +42,8 @@ export function formatMessage(message: MessageRow, nameOf: (actor: Actor) => str
   }
 
   const name = nameOf(message.from as Actor);
-  // Named when they gave a nickname; "You says to you" would read wrong, so without one it stays "The user".
   if (message.from === 'user') {
-    return `[Huddle] ${name === 'You' ? 'The user' : name} says to you:\n${message.body}\nAnswer them yourself with huddle_post: the facilitator is not part of this exchange. If it needs work, say so at once in one line, then do it and post the short result.`;
+    return `[Huddle] ${name} says to you:\n${message.body}\nAnswer them yourself with huddle_post: the facilitator is not part of this exchange. If it needs work, say so at once in one line, then do it and post the short result.`;
   }
 
   if (message.rootId !== null) {

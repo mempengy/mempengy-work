@@ -4,7 +4,7 @@ import { HIT_END, HIT_START } from '../shared/search';
 import type { ContentHit, SideChatInfo, SideChatSource, ThreadRow } from '../shared/ipc';
 import { and, asc, desc, eq, like, isNotNull, lt, notExists, sql } from 'drizzle-orm';
 import { ownerChatOf } from './chat-owner';
-import { items, sideChats, threadMeta, threads } from './schema';
+import { huddleMembers, items, sideChats, threadMeta, threads, type TitleSource } from './schema';
 import { copy } from '../themes/active';
 import { ThreadTranscript } from './db-transcript';
 import { threadRow, listed } from './db-base';
@@ -52,14 +52,14 @@ export class ThreadStore extends ThreadTranscript {
     return this.orm
       .select(threadRow)
       .from(threads)
-      .where(listed(threads.id))
+      .where(listed(threads.kind))
       .orderBy(desc(threads.updatedAt), desc(sql`rowid`))
       .all();
   }
 
   /**
-   * Chats that were a huddle member's work log whose parent chat is gone: their huddle records went with the parent, and the only mark
-   * left is that the first thing said in them is the huddle's brief. A fork also has a missing parent, but never starts that way.
+   * Chats that were a huddle member's work log whose parent chat is gone: their huddle records went with the parent. A fork also has a
+   * missing parent, but is a chat of its own.
    */
   orphanedMemberChats(): string[] {
     return this.orm
@@ -67,10 +67,10 @@ export class ThreadStore extends ThreadTranscript {
       .from(threads)
       .where(
         and(
+          eq(threads.kind, 'member'),
           isNotNull(threads.parentThreadId),
           notExists(sql`(SELECT 1 FROM threads p WHERE p.id = ${threads.parentThreadId})`),
-          listed(threads.id),
-          sql`(SELECT json_extract(i.json, '$.text') FROM ${items} i WHERE i.thread_id = ${threads.id} AND i.kind = 'user' ORDER BY i.id LIMIT 1) LIKE '[Huddle] Goal:%'`
+          notExists(sql`(SELECT 1 FROM ${huddleMembers} WHERE ${huddleMembers.threadId} = ${threads.id})`)
         )
       )
       .all()
@@ -90,7 +90,7 @@ export class ThreadStore extends ThreadTranscript {
     const rows = this.orm.all<ContentHit>(sql`
       SELECT f.thread_id AS threadId, snippet(items_fts, 0, ${HIT_START}, ${HIT_END}, '…', 14) AS snippet
       FROM items_fts f JOIN threads t ON t.id = f.thread_id
-      WHERE items_fts MATCH ${match} AND ${listed(sql`t.id`)}
+      WHERE items_fts MATCH ${match} AND ${listed(sql`t.kind`)}
       ORDER BY rank LIMIT ${limit * 5}`);
     const seen = new Set<string>();
 
@@ -134,13 +134,13 @@ export class ThreadStore extends ThreadTranscript {
     this.orm.update(threads).set({ model }).where(eq(threads.id, id)).run();
   }
 
-  /** Set a generated title, but only while the thread still has its provisional one. */
+  /** Set a generated title, but only while the thread still has its provisional one. Side chats start with one made from their source. */
   setGeneratedTitle(id: string, title: string): boolean {
-    if (!this.untitled(id)) {
+    if (!title.trim() || !this.untitled(id)) {
       return false;
     }
 
-    this.rename(id, title);
+    this.setTitle(id, title, 'generated');
 
     return true;
   }
@@ -169,9 +169,10 @@ export class ThreadStore extends ThreadTranscript {
     {
       beforeItemId,
       title,
+      titleSource,
       copyTranscript = true,
       parentId = sourceId
-    }: { beforeItemId?: number; title?: string; copyTranscript?: boolean; parentId?: string } = {}
+    }: { beforeItemId?: number; title?: string; titleSource?: TitleSource; copyTranscript?: boolean; parentId?: string } = {}
   ): ThreadRow {
     this.flush(sourceId);
     const src = this.get(sourceId);
@@ -182,6 +183,7 @@ export class ThreadStore extends ThreadTranscript {
     const forkTitle = title ?? (src.title.endsWith(' (fork)') ? src.title : copy.system.chats.forkTitle(src.title));
     const row = this.create(src.workspace, src.model, {
       title: forkTitle,
+      titleSource,
       projectId: src.projectId,
       parentId,
       workspaceId: src.workspaceId,
@@ -209,29 +211,10 @@ export class ThreadStore extends ThreadTranscript {
   }
 
   markSideChat(threadId: string, source: SideChatSource) {
-    this.orm.insert(sideChats).values({ threadId, sourceType: source.type, sourceLabel: source.label, quote: source.quote }).run();
-  }
-
-  /** Side chats start with a source-based label; a generated title may replace it once. */
-  sideChatTitlePending(threadId: string): boolean {
-    const row = this.orm
-      .select({ title: threads.title, sourceLabel: sideChats.sourceLabel })
-      .from(sideChats)
-      .innerJoin(threads, eq(threads.id, sideChats.threadId))
-      .where(eq(sideChats.threadId, threadId))
-      .get();
-
-    return !!row && row.title === `Side chat · ${row.sourceLabel.slice(0, 42)}`;
-  }
-
-  setSideChatTitle(threadId: string, title: string): boolean {
-    if (!title.trim() || !this.sideChatTitlePending(threadId)) {
-      return false;
-    }
-
-    const changed = this.orm.update(threads).set({ title: title.trim(), updatedAt: Date.now() }).where(eq(threads.id, threadId)).run();
-
-    return changed.changes > 0;
+    this.orm.transaction((tx) => {
+      tx.insert(sideChats).values({ threadId, sourceType: source.type, sourceLabel: source.label, quote: source.quote }).run();
+      tx.update(threads).set({ kind: 'side' }).where(eq(threads.id, threadId)).run();
+    });
   }
 
   sideChats(parentId: string): SideChatInfo[] {

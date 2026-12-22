@@ -2,9 +2,9 @@ import { splitQuotes } from './quotes';
 
 const MAX = 48;
 
-/** The title a thread gets from its first message, until a better one is written. */
+/** The title a thread gets from its first message, until a better one is written. Empty if the message gives nothing to go by. */
 export function provisionalTitle(text: string, attachmentName?: string): string {
-  return (splitQuotes(text).question.replace(/\s+/g, ' ').trim() || attachmentName?.trim() || 'New chat').slice(0, MAX).trim() || 'New chat';
+  return (splitQuotes(text).question.replace(/\s+/g, ' ').trim() || attachmentName?.trim() || '').slice(0, MAX).trim();
 }
 
 /** Tidy a model's answer into a sidebar title: one line, no quotes, markdown or closing punctuation. Null if nothing usable is left. */

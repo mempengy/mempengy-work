@@ -138,9 +138,10 @@ export class HuddleCore {
     return this.d.huddles.active(threadId);
   }
 
+  /** What messages to agents call someone. A user who gave no name is "The user": "You", as the window says it, would mean the agent itself. */
   protected nameOf(actor: Actor): string {
     if (actor === 'user') {
-      return this.d.userName?.().trim() || copy.common.you;
+      return this.d.userName?.().trim() || copy.system.huddle.theUser;
     }
 
     if (actor === 'persona') {

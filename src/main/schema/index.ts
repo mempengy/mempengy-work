@@ -1,6 +1,14 @@
 import type { PermissionMode, ThreadMode } from '../../shared/events';
 import { index, integer, primaryKey, sqliteTable, text, blob, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 
+/** What a chat is: the user's own, a side chat, a huddle member's work log, or a background worker's. */
+export type ThreadKind = 'chat' | 'side' | 'member' | 'worker';
+/**
+ * Where a chat's title came from: nothing said yet, made from the first message or a side chat's source, written by a model, or
+ * chosen (by the user, or by the app for a chat it names itself). Only the first two may be replaced by a generated title.
+ */
+export type TitleSource = 'default' | 'provisional' | 'generated' | 'user';
+
 /** The one description of the database. Change it here, run `npm run db:generate`, and commit the SQL it writes to `drizzle/`. */
 
 export const workspaces = sqliteTable('workspaces', {
@@ -29,6 +37,10 @@ export const projects = sqliteTable('projects', {
 export const threads = sqliteTable('threads', {
   id: text().primaryKey(),
   title: text().notNull(),
+  /** Null only until `backfillThreadIdentity` has seen a row written before this was recorded. */
+  titleSource: text('title_source').$type<TitleSource>(),
+  /** Null only until `backfillThreadIdentity` has seen a row written before this was recorded. */
+  kind: text().$type<ThreadKind>(),
   workspace: text(),
   model: text().notNull(),
   createdAt: integer('created_at').notNull(),

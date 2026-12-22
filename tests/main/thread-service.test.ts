@@ -214,9 +214,11 @@ test('chats left behind by a deleted huddle are found, and forks of a deleted ch
   const { threads, sessions, id } = setup();
   const parent = threads.create(null, 'm', { title: 'Parent' });
   const member = threads.create(null, 'm', { title: 'Critic', projectId: null, parentId: parent.id });
-  sessions.user(member.id, '[Huddle] Goal: price it\nDocuments in this chat: none yet.\nStart with your first take.', { attachments: [], checkpointId: null });
+  const huddles = new HuddleStore(threads.db);
+  huddles.addMember(huddles.create(parent.id, 'price it').id, member.id, { id: 'critic', name: 'Critic' } as never);
   const fork = threads.create(null, 'm', { title: 'A fork', projectId: null, parentId: parent.id });
   sessions.user(fork.id, 'Try another angle', { attachments: [], checkpointId: null });
+  assert.deepEqual(threads.orphanedMemberChats(), [], 'a member whose chat is still here is not orphaned');
   threads.delete(parent.id);
   void id;
   assert.deepEqual(threads.orphanedMemberChats(), [member.id]);
