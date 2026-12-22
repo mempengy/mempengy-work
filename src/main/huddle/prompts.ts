@@ -2,7 +2,7 @@ import type { Actor } from '../../shared/actor'
 import type { MessageRow } from './store'
 
 /** Added after what the Huddle session sends the facilitator: it moderates, so most of the time the right answer is no text. */
-export const MODERATOR_HINT = '[Huddle] You moderate: reply only if you add value. No status, waiting, acknowledgement, recap or praise. If silence stops nothing, end your turn with no text.'
+export const MODERATOR_HINT = '[Huddle] You are the moderator. Speak only when you add new information or a decision. Never send status updates, "waiting" or "standing by" messages, acknowledgements, recaps or praise. If nothing needs saying, end your turn with no text at all.'
 
 /** What the Huddle session says to a member or the facilitator in its own voice. */
 export const WRAP_UP = '[Huddle] Wrapping up. Finish the edit you are making, then call huddle_done with a one-line note. Start nothing new.'

@@ -436,7 +436,7 @@ test('the moderator can route a message to one expert, and what reaches the mode
   runs.starts = []
   service.post(critic, 'The price looks high.')
   const woke = (runs.starts as [string, string][]).find(([t]) => t === parent.id)
-  assert.ok(woke && woke[1].includes('Critic posted:') && woke[1].includes('You moderate: reply only if you add value'))
+  assert.ok(woke && woke[1].includes('Critic posted:') && woke[1].includes('You are the moderator. Speak only when you add new information or a decision'))
   assert.ok(huddles.active(parent.id))
 })
 
