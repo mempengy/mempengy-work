@@ -1,4 +1,4 @@
-import { History, Download, MessageSquare, X } from 'lucide-preact'
+import { History, Download, ListTree, MessageSquare, X } from 'lucide-preact'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { activeId, notice } from '@/state'
 import { stateOf } from '@/agent'
@@ -9,7 +9,7 @@ import { activateTab, closeTab, keyOf, layoutOf, moveTab, reopenTab, type Tab } 
 import { ResizeHandle } from './ui/resize'
 import { commentsOpen, openCount } from './Comments'
 import { downloadArtifact, downloadFlow } from './downloads'
-import { flowHistoryOpen, historyOpen } from './editor-state'
+import { flowHistoryOpen, historyOpen, outlineHidden, outlineListed, outlineOpen, outlineRail } from './editor-state'
 import { a2uiHistoryOpen, downloadA2UI } from './A2UIEditor'
 import { downloadHtml, htmlHistoryOpen } from './HtmlPreview'
 import { cn } from '@/lib/utils'
@@ -178,11 +178,25 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
             )}
             {active?.kind === 'doc' && (
               <div class="no-drag ml-auto flex shrink-0 items-center gap-0.5">
-                <Button variant="ghost" size="icon" class="relative" title="Comments" aria-label="Comments" onClick={() => (commentsOpen.value = !commentsOpen.value)}>
+                {/* Always there, so the header does not shift as a document's headings load. */}
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  data-popover="outline"
+                  class={cn(outlineListed.value && (outlineRail.value ? !outlineHidden.value : outlineOpen.value) && 'bg-accent text-foreground')}
+                  title={outlineListed.value ? 'Contents' : 'Contents (needs two or more headings)'}
+                  aria-label="Contents"
+                  aria-pressed={outlineListed.value && (outlineRail.value ? !outlineHidden.value : outlineOpen.value)}
+                  disabled={!outlineListed.value}
+                  onClick={() => (outlineRail.value ? (outlineHidden.value = !outlineHidden.value) : (outlineOpen.value = !outlineOpen.value))}
+                >
+                  <ListTree size={14} />
+                </Button>
+                <Button variant="ghost" size="icon" class={cn('relative', commentsOpen.value && 'bg-accent text-foreground')} title="Comments" aria-label="Comments" aria-pressed={commentsOpen.value} onClick={() => (commentsOpen.value = !commentsOpen.value)}>
                   <MessageSquare size={14} />
                   {openCount.value > 0 && <span class="absolute -right-0.5 -top-0.5 flex size-3.5 items-center justify-center rounded-full bg-primary text-[9px] text-primary-foreground">{openCount.value}</span>}
                 </Button>
-                <Button variant="ghost" size="icon" title="Version history" aria-label="Version history" onClick={() => (historyOpen.value = !historyOpen.value)}>
+                <Button variant="ghost" size="icon" data-popover="history" class={cn(historyOpen.value && 'bg-accent text-foreground')} title="Version history" aria-label="Version history" aria-pressed={historyOpen.value} onClick={() => (historyOpen.value = !historyOpen.value)}>
                   <History size={14} />
                 </Button>
                 <Button variant="ghost" size="icon" title="Download as Markdown" aria-label="Download as Markdown" onClick={() => void downloadArtifact()}>

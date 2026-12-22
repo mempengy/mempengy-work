@@ -42,7 +42,7 @@ export function ArtifactMeta({ docId, class: cls, align = 'start', side }: { doc
         <button
           type="button"
           aria-label="Artifact details"
-          class={cn('flex min-w-0 max-w-full items-center gap-1.5 rounded-md text-[11px] text-muted-foreground transition-colors hover:text-foreground', cls)}
+          class={cn('flex min-w-0 max-w-full items-center gap-1.5 rounded-md text-xs text-muted-foreground transition-colors hover:text-foreground', cls)}
         >
           {/* A member the chat no longer has (a fork) has a name but no avatar. */}
           {author && memberNames.value[memberIdOf(author) ?? ''] && <ActorMark actor={author} size={14} />}

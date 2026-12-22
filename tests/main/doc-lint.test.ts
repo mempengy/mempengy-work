@@ -42,9 +42,10 @@ test('unclosed fences', async () => {
 test('links to artifacts', async () => {
   assert.deepEqual(await lint('[[flow:9|Gone]]'), ['error:1'])
   assert.deepEqual(await lint('[[html:2]]'), ['error:1'])
-  assert.deepEqual(await lint('See [[flow:2|Map]] here.'), ['warning:1'])
-  assert.deepEqual(await lint('Intro\n[[flow:2]]'), ['warning:1'])
-  assert.deepEqual(await lint('| a |\n|---|\n| [[flow:2]] |'), ['warning:3'])
+  // Inside a sentence or a table a marker shows as an inline link, so it is not a fault.
+  assert.deepEqual(await lint('See [[flow:2|Map]] here.'), [])
+  assert.deepEqual(await lint('Intro\n[[flow:2]]'), [])
+  assert.deepEqual(await lint('| a |\n|---|\n| [[flow:2]] |'), [])
 })
 
 test('unsupported blocks, wide table rows and pending sections', async () => {
@@ -67,4 +68,11 @@ test('writes report broken syntax, and artifact_lint checks what is there', asyn
   assert.doesNotMatch(await call('artifact_edit', { old_text: 'A[Start', new_text: 'A[Start]' }), /Problems found/)
   assert.match(await call('artifact_lint', {}), /^No problems found/)
   assert.doesNotMatch(await call('artifact_create', { title: 'Outline', outline: [{ heading: 'One' }] }), /Problems found/)
+})
+
+test('doc and office links are checked, and a link inside a sentence is fine', async () => {
+  const targets: LinkTarget[] = [{ id: 1, kind: 'doc' }, { id: 3, kind: 'office' }]
+  assert.deepEqual(await lintDoc('See [[doc:1|A]] and [[office:3|B]] for more.\n\n## About [[doc:1]]', targets), [])
+  const found = await lintDoc('Gone: [[doc:9]].\n\nWrong: [[office:1]].', targets)
+  assert.deepEqual(found.map((f) => [f.level, f.line]), [['error', 1], ['error', 3]])
 })

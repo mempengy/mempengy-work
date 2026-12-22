@@ -5,24 +5,40 @@ export type InlineArtifactPart = { type: 'text'; value: string } | InlineArtifac
 
 const markerPattern = /\\?\[\\?\[(doc|flow|a2ui|html|office):[ \t]*(\d+)(?:[ \t]*\\?\|[ \t]*([^\]\\\r\n]*?))?[ \t]*\\?\]\\?\]/g
 
-/** Split artifact markers embedded in prose, leaving all other text untouched. */
-export function splitArtifactMarkers(text: string): InlineArtifactPart[] {
-  const markerRegex = new RegExp(markerPattern.source, 'g')
-  const parts: InlineArtifactPart[] = []
-  let cursor = 0
-  let match: RegExpExecArray | null
+export interface MarkerMatch { index: number; end: number; marker: InlineArtifactMarker }
 
-  while ((match = markerRegex.exec(text))) {
+/** Every artifact marker in `text`, with where it sits. */
+export function findArtifactMarkers(text: string): MarkerMatch[] {
+  const found: MarkerMatch[] = []
+  for (const match of text.matchAll(markerPattern)) {
     const id = Number(match[2])
     if (!Number.isInteger(id) || id <= 0) continue
-    if (match.index > cursor) parts.push({ type: 'text', value: text.slice(cursor, match.index) })
-    parts.push({ type: 'artifact', kind: match[1] as ArtifactKind, id, title: (match[3] ?? '').trim() })
-    cursor = markerRegex.lastIndex
+    found.push({ index: match.index, end: match.index + match[0].length, marker: { type: 'artifact', kind: match[1] as ArtifactKind, id, title: (match[3] ?? '').trim() } })
   }
+  return found
+}
 
+/** Split artifact markers embedded in prose, leaving all other text untouched. */
+export function splitArtifactMarkers(text: string): InlineArtifactPart[] {
+  const parts: InlineArtifactPart[] = []
+  let cursor = 0
+  for (const { index, end, marker } of findArtifactMarkers(text)) {
+    if (index > cursor) parts.push({ type: 'text', value: text.slice(cursor, index) })
+    parts.push(marker)
+    cursor = end
+  }
   if (cursor < text.length) parts.push({ type: 'text', value: text.slice(cursor) })
   return parts.length ? parts : [{ type: 'text', value: text }]
 }
+
+export const artifactMarker = (kind: ArtifactKind, id: number, title?: string) => {
+  const name = title?.replace(/[\[\]|\n]/g, ' ').trim()
+  return name ? `[[${kind}:${id}|${name}]]` : `[[${kind}:${id}]]`
+}
+
+/** A bare `|` inside a marker would split a table row in two; agents and people write it that way. */
+export const escapeMarkerPipes = (markdown: string) =>
+  markdown.replace(/^[ \t>]*\|.*$/gm, (row) => row.replace(/(\[\[(?:doc|flow|a2ui|html|office):[ \t]*\d+[ \t]*)(?<!\\)\|(?=[^\]\n|]*\]\])/g, '$1\\|'))
 
 const skipChildren = new Set(['code', 'inlineCode', 'link', 'linkReference', 'image', 'imageReference', 'html'])
 

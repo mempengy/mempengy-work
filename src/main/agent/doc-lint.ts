@@ -27,7 +27,7 @@ interface Node {
   position?: { start: { line: number; offset?: number }; end: { line: number; offset?: number } }
 }
 
-const MARKER = /\[\[(flow|a2ui|html):\s*([^\]|]*?)\s*(?:\|[^\]]*)?\]\]/g
+const MARKER = /\[\[(doc|flow|a2ui|html|office):\s*([^\]|]*?)\s*(?:\|[^\]]*)?\]\]/g
 const MAX_DETAIL = 6
 
 const parser = unified().use(remarkParse).use(remarkGfm)
@@ -78,14 +78,12 @@ export async function lintDoc(markdown: string, artifacts: LinkTarget[] = []): P
     else if (lang === 'a2ui') add('warning', line, 'Inline ```a2ui blocks are not rendered. Create the visual with a2ui_create and put [[a2ui:<id>|<title>]] on its own line.')
   }
 
-  /** `alone` is true for the text of a paragraph, the only place the editor turns a marker into a card. */
-  const checkText = (text: string, line: number, alone: boolean) => {
+  const checkText = (text: string, line: number) => {
     for (const m of text.matchAll(MARKER)) {
       const [marker, kind, raw] = m
       const target = artifacts.find((a) => a.id === Number(raw))
       if (!target) add('error', line, `${marker} links to an artifact that does not exist in this chat. Use an id from artifact_list.`)
       else if (target.kind !== kind) add('error', line, `${marker} links to #${target.id}, which is a ${target.kind} artifact, not ${kind}. Use [[${target.kind}:${target.id}]].`)
-      if (!alone || text.trim() !== marker) add('warning', line, `${marker} shows as plain text. Put it on its own line with a blank line above and below.`)
     }
     const pending = text.match(PENDING)
     if (pending) add('note', line, `Section is still pending: ${pending[1]}`)
@@ -98,7 +96,7 @@ export async function lintDoc(markdown: string, artifacts: LinkTarget[] = []): P
     if (n.type === 'paragraph' || n.type === 'heading' || n.type === 'tableCell') {
       // Inline code is left out: a marker quoted there is an example, not a link.
       const text = (n.children ?? []).filter((c) => c.type !== 'inlineCode').map(textOf).join('')
-      return checkText(text, line, n.type === 'paragraph')
+      return checkText(text, line)
     }
     if (n.type === 'table') {
       const [head, ...rows] = n.children ?? []

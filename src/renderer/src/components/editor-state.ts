@@ -6,6 +6,12 @@ import type { OfficeLiveRequest } from '../../../shared/office'
 
 export const historyOpen = signal(false)
 export const flowHistoryOpen = signal(false)
+/** The open document's list of headings: whether there is one to show, and whether the pane is wide enough to keep it beside the text. */
+export const outlineListed = signal(false)
+export const outlineRail = signal(false)
+/** Narrow pane: the list is open over the text. Wide pane: the user has put it away. */
+export const outlineOpen = signal(false)
+export const outlineHidden = signal(false)
 /** Bumped when the agent may have changed an artifact. */
 export const artifactTick = signal(0)
 

@@ -1,7 +1,7 @@
-import { BlockNoteSchema, defaultBlockSpecs } from '@blocknote/core'
+import { BlockNoteSchema, defaultBlockSpecs, defaultInlineContentSpecs } from '@blocknote/core'
 import { Plugin, PluginKey } from 'prosemirror-state'
 import { Decoration, DecorationSet } from 'prosemirror-view'
-import { createReactBlockSpec, useCreateBlockNote } from '@blocknote/react'
+import { createReactBlockSpec, FormattingToolbarController, useCreateBlockNote } from '@blocknote/react'
 import { BlockNoteView } from '@blocknote/shadcn'
 import '@blocknote/shadcn/style.css'
 import { signal } from '@preact/signals'
@@ -17,9 +17,15 @@ import { MARK_MS } from './office/types'
 import { flowLinkMarker, parseFlowLink } from '../../../shared/flow'
 import { cn } from '@/lib/utils'
 import { ArtifactMeta } from './ArtifactMeta'
+import { DocFormatBar, FileToolbar } from './DocFormatBar'
+import { DocOutline, type Heading } from './DocOutline'
+import { DocSideMenu } from './DocSideMenu'
+import { ArtifactLinkContent, ArtifactMentions } from './DocArtifactLink'
+import { CHIP, chipMarker, chipsToMarkers, mapContent, markersToChips } from '../../../shared/doc-chips'
+import { escapeMarkerPipes } from '../../../shared/inline-artifact-links'
 import { CommentsLayer, CommentsPanel, currentDoc, loadComments } from './Comments'
 import { MermaidDiagram } from './MermaidDiagram'
-import { artifactTick, currentArtifactFlush, flushArtifact, historyOpen, setArtifactFlush } from './editor-state'
+import { artifactTick, currentArtifactFlush, flushArtifact, historyOpen, outlineHidden, outlineListed, outlineOpen, outlineRail, setArtifactFlush } from './editor-state'
 import { FlowLinkCard } from './FlowLinkCard'
 import { A2UILinkCard } from './A2UILinkCard'
 import { HtmlLinkCard } from './HtmlLinkCard'
@@ -28,6 +34,7 @@ import { htmlLinkMarker, parseHtmlLink } from '../../../shared/html'
 import type { Artifact, ArtifactVersion } from '../../../shared/ipc'
 import { api } from '@/api'
 import { useAnimatedPresence } from './ui/motion'
+import { useDismiss } from './ui/use-dismiss'
 import { ClaimNote } from '../huddle/components/ClaimNote'
 import { ClaimGlow } from '../huddle/components/ClaimGlow'
 import { ActorMark } from '../huddle/components/HuddleMessages'
@@ -119,7 +126,8 @@ const HtmlLinkBlock = createReactBlockSpec(
 )
 
 const schema = BlockNoteSchema.create({
-  blockSpecs: { ...defaultBlockSpecs, priceChart: PriceChart(), mermaid: MermaidBlock(), flowLink: FlowLinkBlock(), a2uiLink: A2UILinkBlock(), htmlLink: HtmlLinkBlock() }
+  blockSpecs: { ...defaultBlockSpecs, priceChart: PriceChart(), mermaid: MermaidBlock(), flowLink: FlowLinkBlock(), a2uiLink: A2UILinkBlock(), htmlLink: HtmlLinkBlock() },
+  inlineContentSpecs: { ...defaultInlineContentSpecs, [CHIP]: ArtifactLinkContent }
 })
 
 const sig = (b: any): string => JSON.stringify([b.type, b.props, b.content, (b.children ?? []).map(sig)])
@@ -131,7 +139,7 @@ interface Changed {
   plain: boolean // flowing text we can fade word by word; tables, code and the like are not
 }
 
-const textOf = (b: any): string | null => (Array.isArray(b?.content) ? b.content.map((c: any) => (typeof c.text === 'string' ? c.text : c.content ? textOf({ content: c.content }) : '')).join('') : null)
+const textOf = (b: any): string | null => (Array.isArray(b?.content) ? b.content.map((c: any) => (typeof c.text === 'string' ? c.text : c.type === CHIP ? chipMarker(c) : c.content ? textOf({ content: c.content }) : '')).join('') : null)
 
 /** Convert markdown-parsed blocks so ```mermaid, [[flow:...]], [[a2ui:...]], and [[html:...]] render as custom blocks. */
 function blocksIn(blocks: any[]): any[] {
@@ -150,7 +158,8 @@ function blocksIn(blocks: any[]): any[] {
       const htmlLink = parseHtmlLink(txt)
       if (htmlLink) return { type: 'htmlLink', props: { htmlId: String(htmlLink.id), title: htmlLink.title }, children }
     }
-    return children !== b.children ? { ...b, children } : b
+    const content = b.type === 'codeBlock' ? b.content : mapContent(b.content, markersToChips)
+    return { ...b, content, children }
   })
 }
 
@@ -176,9 +185,11 @@ function blocksOut(blocks: any[]): any[] {
       const text = id > 0 ? htmlLinkMarker(id, b.props?.title) : ''
       return { type: 'paragraph', content: [{ type: 'text', text, styles: {} }], children }
     }
-    return children !== b.children ? { ...b, children } : b
+    return { ...b, content: mapContent(b.content, chipsToMarkers), children }
   })
 }
+
+const readMarkdown = async (editor: { tryParseMarkdownToBlocks(md: string): unknown }, md: string) => blocksIn((await editor.tryParseMarkdownToBlocks(escapeMarkerPipes(md))) as Parameters<typeof blocksIn>[0])
 
 const toMarkdown = (editor: any): Promise<string> => editor.blocksToMarkdownLossy(blocksOut(editor.document))
 
@@ -190,7 +201,7 @@ const emptyLine = (b: { type: string; children?: unknown[] }) => b.type === 'par
  * the editor moved on while the markdown was being read (a newer version arrived, or the user typed).
  */
 async function applyMarkdown(editor: any, md: string, stale: () => Promise<boolean>): Promise<Changed[] | null> {
-  const next: any[] = blocksIn(await editor.tryParseMarkdownToBlocks(md))
+  const next = await readMarkdown(editor, md)
   if (await stale()) return null
   const cur: any[] = editor.document
   // Markdown has no empty lines to keep, so the ones in the editor (where the user is about to type) are left alone.
@@ -297,6 +308,21 @@ function findMarks(root: HTMLElement | null): Mark[] {
 
 const ago = (t: number) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 
+/** The pane width from which the list of headings stays beside the text. */
+const RAIL_FROM = 900
+
+/** The headings on screen, without the document's title. */
+function findHeadings(root: HTMLElement | null): Heading[] {
+  const all = [...(root?.querySelectorAll<HTMLElement>(".bn-block-content[data-content-type='heading']") ?? [])]
+  const first = root?.querySelector('.bn-block-content')
+  return all.flatMap((el) => {
+    const level = Number(el.dataset.level ?? 1)
+    const id = el.closest<HTMLElement>('[data-id]')?.dataset.id
+    const text = el.textContent?.trim()
+    return id && text && !(el === first && level === 1) ? [{ id, level, text }] : []
+  })
+}
+
 /** Where the line about the author goes: under the title, or null when the document does not start with one. */
 function findByline(root: HTMLElement | null): { top: number; left: number; width: number } | null {
   const title = root?.querySelector<HTMLElement>(".bn-editor > .bn-block-group > .bn-block-outer:first-child > .bn-block > .bn-block-content[data-content-type='heading']:not([data-level='2']):not([data-level='3'])")
@@ -315,7 +341,7 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
   const id = activeId.value
   const tick = artifactTick.value
   const [has, setHas] = useState(false)
-  const [versions, setVersions] = useState<ArtifactVersion[]>([])
+  const [versions, setVersions] = useState<ArtifactVersion[] | null>(null) // null while they load
   // Who made the text just loaded: its edits and the 'edited above/below' note are signed by that actor.
   const [who, setWho] = useState<Actor>('persona')
   const sync = useRef<Synced>(synced())
@@ -335,7 +361,33 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
   const [spots, setSpots] = useState<Spot[]>([])
   const [away, setAway] = useState<{ id: string; below: boolean } | null>(null) // a marked change that is off screen
   const [byline, setByline] = useState<{ top: number; left: number; width: number } | null>(null)
+  const [headings, setHeadings] = useState<Heading[]>([])
+  const [current, setCurrent] = useState<string | null>(null) // the heading being read
+  const [rail, setRail] = useState(false)
+  /** The last heading that has reached the top part of the view. */
+  const picked = useRef(false) // a heading was chosen from the list: it stays marked until the user scrolls
+  const follow = (list: Heading[]) => {
+    if (picked.current) return
+    const line = (scroller.current?.getBoundingClientRect().top ?? 0) + 96
+    let at = list[0]?.id ?? null
+    for (const h of list) {
+      const el = body.current?.querySelector<HTMLElement>(`[data-id="${h.id}"]`)
+      if (el && el.getBoundingClientRect().top <= line) at = h.id
+    }
+    setCurrent(at)
+  }
+  const goTo = (block: string) => {
+    manual.current = true
+    picked.current = true // near the end it cannot reach the top, so the scroll position would mark another
+    setCurrent(block)
+    outlineOpen.value = false
+    body.current?.querySelector<HTMLElement>(`[data-id="${block}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+  }
   const measure = () => {
+    const found = findHeadings(body.current)
+    setHeadings((cur) => (JSON.stringify(cur) === JSON.stringify(found) ? cur : found))
+    follow(found)
+    setRail((wrap.current?.clientWidth ?? 0) >= RAIL_FROM)
     const under = findByline(body.current)
     setByline((cur) => (cur?.top === under?.top && cur?.left === under?.left && cur?.width === under?.width ? cur : under))
     const next = findMarks(body.current)
@@ -524,7 +576,26 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
     }
   }, [])
 
+  const listed = has && headings.length > 1
+  const railShown = listed && rail && !outlineHidden.value
+  useEffect(() => {
+    outlineListed.value = listed
+    outlineRail.value = rail
+    if (!listed || rail) outlineOpen.value = false
+    return () => void (outlineListed.value = false)
+  }, [listed, rail])
+  // What was open over one document does not follow to the next.
+  useEffect(() => {
+    picked.current = false
+    outlineOpen.value = false
+    historyOpen.value = false
+    setVersions(null)
+  }, [id, docId])
+  useDismiss(outlineOpen.value, 'outline', () => (outlineOpen.value = false))
+  useDismiss(historyOpen.value, 'history', () => (historyOpen.value = false))
+
   const historyPresence = useAnimatedPresence(historyOpen.value)
+  const outlinePresence = useAnimatedPresence(outlineOpen.value)
   return (
     <div ref={wrap} class="relative h-full">
       {!has && (
@@ -534,29 +605,34 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
         </div>
       )}
       {has && pending > 0 && (
-        <div class="enter-soft absolute left-1/2 top-2 z-10 flex -translate-x-1/2 items-center gap-1.5 rounded-full border bg-popover/95 px-3 py-1 text-[11px] font-medium text-muted-foreground shadow-sm backdrop-blur">
+        <div class="enter-soft absolute left-1/2 top-2 z-10 flex -translate-x-1/2 items-center gap-1.5 rounded-full border bg-popover/95 px-3 py-1 text-[11px] font-medium text-muted-foreground shadow-popover backdrop-blur">
           {writing && <span class="size-1.5 animate-pulse rounded-full bg-primary" />}
           {writing ? `Writing · ${pending} section${pending > 1 ? 's' : ''} left` : `${pending} section${pending > 1 ? 's' : ''} not written`}
         </div>
       )}
       <div
         ref={scroller}
-        onWheel={() => (manual.current = true)}
-        onTouchMove={() => (manual.current = true)}
-        onKeyDown={() => (manual.current = true)}
-        onScroll={() => fresh.current.size && measure()}
-        class={cn('scroll-y h-full transition-opacity duration-300', !has && 'pointer-events-none opacity-0')}
+        onWheel={() => ((manual.current = true), (picked.current = false))}
+        onTouchMove={() => ((manual.current = true), (picked.current = false))}
+        onKeyDown={() => ((manual.current = true), (picked.current = false))}
+        onPointerDown={() => (picked.current = false)}
+        onScroll={() => (fresh.current.size ? measure() : follow(headings))}
+        class={cn('scroll-y @container h-full transition-opacity duration-300', !has && 'pointer-events-none opacity-0', railShown && 'pl-52')}
       >
-        {has && <div class="mx-auto flex max-w-[680px] justify-end"><ClaimNote artifactId={docId} /></div>}
-        <div ref={body} class="relative mx-auto max-w-[680px] select-text py-6">
+        {has && <div class="mx-auto flex max-w-[660px] justify-end"><ClaimNote artifactId={docId} /></div>}
+        <div ref={body} class="relative mx-auto max-w-[660px] select-text py-8">
           {has && <ClaimGlow artifactId={docId} body={body} />}
-          {has && !byline && <div class="mb-2 flex px-11"><ArtifactMeta docId={docId} /></div>}
+          {has && !byline && <div class="mb-2 flex px-[clamp(28px,6cqw,52px)]"><ArtifactMeta docId={docId} /></div>}
           {has && byline && (
             <div class="absolute z-[1] flex select-none" style={{ top: byline.top, left: byline.left, width: byline.width }}>
               <ArtifactMeta docId={docId} />
             </div>
           )}
-          <BlockNoteView editor={editor} theme={dark ? 'dark' : 'light'} className="pengy-editor" onChange={onChange} />
+          <BlockNoteView editor={editor} theme={dark ? 'dark' : 'light'} className="pengy-editor" onChange={onChange} formattingToolbar={false} sideMenu={false}>
+            <DocSideMenu />
+            <ArtifactMentions current={docId} />
+            <FormattingToolbarController formattingToolbar={FileToolbar} />
+          </BlockNoteView>
           {marks.map((m, i) => (
             <div
               key={i}
@@ -567,9 +643,9 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
             </div>
           ))}
           {spots.map((s) => (
-            <div key={s.id} class="enter-soft pointer-events-none absolute border-l-2" style={{ top: s.top, left: s.left - 8, width: s.width + 8, height: s.height, borderColor: actorColor(who), background: `${actorColor(who)}12` }}>
+            <div key={s.id} class="enter-soft pointer-events-none absolute rounded-r-sm border-l-2" style={{ top: s.top, left: s.left - 8, width: s.width + 8, height: s.height, borderColor: actorColor(who), background: `${actorColor(who)}12` }}>
               {s.first && (
-                <span class="absolute right-0 top-0 flex -translate-y-1/2 items-center gap-0.5 rounded px-1.5 text-[10px] font-medium leading-4 text-white" style={{ background: actorColor(who) }}>
+                <span class="absolute right-0 top-0 flex -translate-y-1/2 items-center gap-0.5 rounded-sm px-1.5 text-[10px] font-medium leading-4 text-white" style={{ background: actorColor(who) }}>
                   {who === 'persona' && <Sparkles size={9} aria-hidden />}
                   <ActorMark actor={who} size={14} />
                   {actorName(who)}
@@ -581,7 +657,7 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
       </div>
       {has && away && (
         <button
-          class="enter-soft absolute left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-full px-3 py-1 text-[11px] font-medium text-white shadow-sm"
+          class="enter-soft absolute left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-full px-3 py-1 text-[11px] font-medium text-white shadow-popover"
           style={{ background: actorColor(who), ...(away.below ? { bottom: 8 } : { top: 36 }) }}
           onClick={() => body.current?.querySelector<HTMLElement>(`[data-id="${away.id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })}
         >
@@ -590,19 +666,37 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
           {actorName(who)} edited {away.below ? 'below ↓' : 'above ↑'}
         </button>
       )}
-      {has && <CommentsLayer id={id} doc={docId} root={body} wrap={wrap} />}
+      {has && <CommentsLayer id={id} doc={docId} root={body} wrap={wrap} format={(hold, room) => <DocFormatBar editor={editor} hold={hold} room={room} />} />}
+      {railShown && (
+        <div class="enter-soft scroll-y absolute bottom-0 left-0 top-0 w-52 px-3 py-8">
+          <div class="px-2 pb-1 text-xs font-medium text-muted-foreground">Contents</div>
+          <DocOutline headings={headings} current={current} onPick={goTo} />
+        </div>
+      )}
+      {outlinePresence.mounted && !rail && (
+        <div
+          data-popover="outline"
+          data-state={outlinePresence.state}
+          data-side="bottom"
+          onAnimationEnd={outlinePresence.onAnimationEnd}
+          class="popover-motion absolute right-3 top-2 z-20 max-h-[70%] w-64 origin-top-right overflow-auto rounded-lg border bg-popover p-1 shadow-popover"
+        >
+          <DocOutline headings={headings} current={current} onPick={goTo} />
+        </div>
+      )}
       {has && <CommentsPanel id={id} doc={docId} root={body} />}
       {historyPresence.mounted && (
         <div
+          data-popover="history"
           data-state={historyPresence.state}
           data-side="bottom"
           onAnimationEnd={historyPresence.onAnimationEnd}
-          class="popover-motion absolute right-3 top-2 z-20 w-64 origin-top-right rounded-lg border bg-popover p-1 shadow-lg"
+          class="popover-motion absolute right-3 top-2 z-20 w-64 origin-top-right rounded-lg border bg-popover p-1 shadow-popover"
         >
-          <div class="px-2 py-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Earlier versions</div>
-          {versions.length === 0 && <div class="px-2 py-2 text-xs text-muted-foreground">No earlier versions yet.</div>}
+          <div class="px-2 py-1.5 text-xs font-medium text-muted-foreground">Earlier versions</div>
+          {versions?.length === 0 && <div class="px-2 py-2 text-xs text-muted-foreground">No earlier versions yet.</div>}
           <div class="max-h-64 overflow-auto">
-            {versions.map((v) => (
+            {versions?.map((v) => (
               <button
                 key={v.id}
                 class="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-accent"

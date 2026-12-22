@@ -269,7 +269,7 @@ export async function fake(ch: Channel, args: unknown[]): Promise<any> {
       return null
     }
     case 'artifacts:saveBytes': { fakeOfficeBytes.set(args[1] as number, args[2] as Uint8Array); const d = fakeDoc(args[0] as string).find((x) => x.id === args[1]); if (d) d.updatedAt = Date.now(); return }
-    case 'artifacts:versions': return [{ id: 1, version: 1, title: 'Competitor pricing brief', at: Date.now() - 3_600_000 }]
+    case 'artifacts:versions': return [{ id: 1, version: 1, title: 'Competitor pricing brief', at: Date.now() - 3_600_000, actor: 'persona' }]
     case 'artifacts:restore': return null
     case 'comments:list': return fakeComments.filter((c) => c.docId === args[1])
     case 'comments:add': { const c = { id: ++fakeCid, docId: args[1] as number, parentId: null, quote: args[2] as string, body: args[3] as string, author: 'user' as const, resolved: false, createdAt: Date.now() }; fakeComments.push(c); return c }
