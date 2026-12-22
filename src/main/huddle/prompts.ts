@@ -2,18 +2,7 @@ import type { Actor } from '../../shared/actor'
 import type { MessageRow } from './store'
 
 /** Added after what the Huddle session sends the facilitator: it moderates, so most of the time the right answer is no text. */
-export const MODERATOR_HINT = [
-  '[Huddle] You moderate: reply only if you add value. Your default is silence: end your turn with no text. The experts talk to the user directly, and the user can already see their messages and documents.',
-  'Speak only to do something nobody else can: settle a disagreement between experts, route a question with huddle_tell, or unblock a member who is stuck. Then say it in one line.',
-  'Never write any of these:',
-  '- Status or waiting lines ("Waiting for the other documents", "Standing by", "Still waiting on X").',
-  '- Acknowledgements of a tool call or message ("Routed to X", "Got it", "Noted", "Thanks").',
-  '- A recap of what an expert just posted or what a document contains.',
-  '- Praise or commentary on an expert\'s work ("Great, that covers safety").',
-  '- Progress reports or who is still to deliver.',
-  '- Announcing what you will do next, or saying that you are ending your turn.',
-  'Before you write anything, ask: if I stay silent, does anything stop? If not, write nothing.'
-].join('\n')
+export const MODERATOR_HINT = '[Huddle] You moderate: reply only if you add value. No status, waiting, acknowledgement, recap or praise. If silence stops nothing, end your turn with no text.'
 
 /** What the Huddle session says to a member or the facilitator in its own voice. */
 export const WRAP_UP = '[Huddle] Wrapping up. Finish the edit you are making, then call huddle_done with a one-line note. Start nothing new.'
