@@ -1,6 +1,7 @@
 import type { RefObject } from 'preact';
 import type { Edge } from '@xyflow/react';
 import { copy } from '../../../../themes/active';
+import { removeSelected, updateEdge, updateNode } from './graph-edits';
 import type { FlowGraph } from './use-flow-graph';
 import type { FlowPanels } from './use-flow-panels';
 
@@ -66,45 +67,27 @@ export function createOpenActions(context: Context) {
     }
 
     graph.history.push();
-    // oxlint-disable-next-line id-denylist -- React Flow's node field is named data
-    const next = nodes.map((node) => (node.id === nodeId ? { ...node, data: { ...node.data, label: text } } : node));
-    graph.commitGraph(next, edges);
+    graph.commitGraph(updateNode(nodes, nodeId, { label: text }), edges);
   };
 
   return { openDetails, openEdge, renameNode };
 }
 
 function createRemoval(graph: FlowGraph, panels: FlowPanels, flash: (message: string) => void) {
-  const { nodes, edges } = graph;
-
   /** Delete the current selection (nodes take their connections with them). Returns false if refused. */
   return (extra?: { nodeId?: string; edgeId?: string }) => {
-    const nodeIds = new Set(nodes.filter((node) => node.selected).map((node) => node.id));
-    const edgeIds = new Set(edges.filter((e) => e.selected).map((e) => e.id));
-    if (extra?.nodeId) {
-      nodeIds.add(extra.nodeId);
-    }
-
-    if (extra?.edgeId) {
-      edgeIds.add(extra.edgeId);
-    }
-
-    if (!nodeIds.size && !edgeIds.size) {
-      return false;
-    }
-
-    if (nodeIds.size >= nodes.length) {
+    const next = removeSelected(graph, extra);
+    if (next === 'last-node') {
       flash(copy.editor.flow.needNode);
       panels.setEditorError(copy.editor.flow.needNode);
+    }
 
+    if (!next || next === 'last-node') {
       return false;
     }
 
     graph.history.push();
-    graph.commitGraph(
-      nodes.filter((node) => !nodeIds.has(node.id)),
-      edges.filter((e) => !edgeIds.has(e.id) && !nodeIds.has(e.source) && !nodeIds.has(e.target))
-    );
+    graph.commitGraph(next.nodes, next.edges);
 
     return true;
   };
@@ -122,11 +105,7 @@ export function createSaveActions({ graph, panels }: Context, flash: (message: s
     }
 
     graph.history.push();
-    const next = nodes.map((node) =>
-      // oxlint-disable-next-line id-denylist -- React Flow's node field is named data
-      node.id === nodeDraft.id ? { ...node, data: { ...node.data, label, description: nodeDraft.description.trim() || undefined, kind: nodeDraft.kind } } : node
-    );
-    graph.commitGraph(next, edges);
+    graph.commitGraph(updateNode(nodes, nodeDraft.id, { label, description: nodeDraft.description.trim() || undefined, kind: nodeDraft.kind }), edges);
     panels.setNodeOpen(false);
     graph.refocusCanvas();
   };
@@ -137,7 +116,7 @@ export function createSaveActions({ graph, panels }: Context, flash: (message: s
     }
 
     graph.history.push();
-    const next = edges.map((edge) => (edge.id === edgeDraft.id ? { ...edge, label: edgeDraft.label.trim() || undefined, animated: edgeDraft.animated } : edge));
+    const next = updateEdge(edges, edgeDraft.id, { label: edgeDraft.label.trim() || undefined, animated: edgeDraft.animated });
     graph.setEdges(next);
     graph.scheduleSave(nodes, next);
     panels.setEdgeDraft(null);
