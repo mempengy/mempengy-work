@@ -91,9 +91,9 @@ export function HuddleMessage({ b, continued = false }: { b: Extract<Block, { ki
   const enter = useEnter(b.id)
   const live = useCanAnimate(b.id)
   const text = useEnter(b.id, 'enter-soft')
-  // A message that arrives live carries on from where its typing ghost got to; one from the history is shown whole.
+  // A message that arrives live carries on from where its typing ghost got to. With no ghost it was never streamed, so it is shown whole, like one from the history.
   const [startAt] = useState(() => {
-    const at = live ? revealed.get(b.from) ?? 0 : undefined
+    const at = live ? revealed.get(b.from) : undefined
     revealed.delete(b.from)
     return at
   })
