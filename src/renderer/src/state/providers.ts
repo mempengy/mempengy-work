@@ -1,8 +1,8 @@
 /** Connecting to model providers, and what is left of their usage limits. */
 import { signal } from '@preact/signals'
-import type { ProviderAuthState, ProviderId, ProviderUsage } from '../../../shared/ipc'
+import type { Connected, ProviderAuthState, ProviderId, ProviderUsage } from '../../../shared/ipc'
 import { api } from '../api'
-import { guarded } from './notice'
+import { guarded, notice } from './notice'
 import { settings } from './settings'
 
 export const providerUsage = signal<Record<string, ProviderUsage>>({})
@@ -61,12 +61,18 @@ export async function refreshProviderUsage(providerId?: string, force = false) {
   }
 }
 
+/** Shows what was saved, and what about it did not work. */
+function connected(r: Connected) {
+  settings.value = r.settings
+  if (r.warning) notice.value = r.warning
+}
+
 export const saveKey = async (p: ProviderId, key: string) => {
   const r = await guarded(api.settings.setKey(p, key))
   if (r) {
-    settings.value = r
+    connected(r)
     void refreshProviderUsage(p, true)
-  } else settings.value = await api.settings.get() // the key may have been saved even though the model list failed
+  }
   return !!r
 }
 
@@ -88,8 +94,7 @@ export const clearKey = async (p: ProviderId) => {
 
 export const addCustomProvider = async (name: string, baseUrl: string, key: string) => {
   const r = await guarded(api.providers.addCustom(name, baseUrl, key))
-  if (r) settings.value = r
-  else settings.value = await api.settings.get() // the provider may have been saved even though the model list failed
+  if (r) connected(r)
   return !!r
 }
 

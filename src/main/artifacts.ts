@@ -110,6 +110,11 @@ export class ArtifactStore {
     this.onChange?.(threadId, artifactId, version, actor)
   }
 
+  /** Every written document of every chat, for a copy the user can read. */
+  allDocuments(): { id: number; title: string; markdown: string }[] {
+    return this.orm.select({ id: artifacts.id, title: artifacts.title, markdown: artifacts.markdown }).from(artifacts).where(eq(artifacts.kind, 'doc')).orderBy(asc(artifacts.id)).all()
+  }
+
   list(threadId: string): ArtifactSummary[] {
     const rows = this.orm.select({ id: artifacts.id, kind: artifacts.kind, format: artifacts.format, title: artifacts.title, markdown: artifacts.markdown, version: artifacts.version, updatedAt: artifacts.updatedAt, actor: artifacts.actor, createdAt: artifacts.createdAt, author: artifacts.author, authorName: artifacts.authorName, editor: artifacts.editor, editorName: artifacts.editorName }).from(artifacts).where(eq(artifacts.threadId, threadId)).orderBy(asc(artifacts.id)).all()
     return rows.map((r) => {

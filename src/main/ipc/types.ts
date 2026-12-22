@@ -17,18 +17,21 @@ import type { OfficeLive } from '../office-live'
 import type { RunCoordinator } from '../runs'
 import type { SessionStore, Sink } from '../sessions'
 import type { Settings } from '../settings'
+import type { ProviderConnections } from '../provider-connections'
+import type { DataTransfer } from '../transfer/service'
+import type { WorkspaceFiles } from '../workspace-files'
 import type { SkillStore } from '../skills'
-import type { SnapshotStore } from '../snapshots'
 import type { UsageStore } from '../usage'
 import type { ThreadService } from '../thread-service'
 import type { WorkerStore } from '../workers/store'
 import type { WebContents } from 'electron'
-import type { AppPaths } from '../paths'
 
 /** What the handlers work with. Each domain's file takes what it needs from here. */
 export interface Deps {
-  paths: AppPaths
   settings: Settings
+  connections: ProviderConnections
+  files: WorkspaceFiles
+  transfer: DataTransfer
   providers: ProviderRegistry
   providerAuth: ProviderAuthManager
   threads: ThreadStore
@@ -49,7 +52,6 @@ export interface Deps {
   threadService: ThreadService
   workers: WorkerStore
   tracker: ChangeTracker
-  snapshots: SnapshotStore
   getBrowser: () => BrowserManager | undefined
   /** The folder a chat works in, or the open folder when no chat is given. Null when it cannot be found. */
   rootIfAny: (threadId?: string) => string | null

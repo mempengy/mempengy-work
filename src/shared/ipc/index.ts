@@ -26,10 +26,17 @@ export * from './plugins'
 export * from './data'
 export * from './events'
 
+/** A provider that was connected. `warning` says what did not work although it was saved. */
+export interface Connected {
+  settings: PublicSettings
+  warning?: string
+}
+
 /** The single source of truth for request/response IPC. Main implements it; preload and renderer call it. */
 export interface IpcInvoke {
   'settings:get': () => PublicSettings
-  'settings:setKey': (provider: ProviderId, key: string) => PublicSettings
+  /** Throws only when the key was not saved. */
+  'settings:setKey': (provider: ProviderId, key: string) => Connected
   'settings:clearKey': (provider: ProviderId) => PublicSettings
   'settings:setSearchKey': (provider: SearchProviderId, key: string) => PublicSettings
   'settings:clearSearchKey': (provider: SearchProviderId) => PublicSettings
@@ -210,7 +217,7 @@ export interface IpcInvoke {
   /** Selects the chat model, with its variant. */
   'settings:selectModelVariant': (model: string, variant: string) => PublicSettings
   /** Adds a user provider (name + OpenAI-compatible base URL + key). Its model list comes from the provider. */
-  'providers:addCustom': (name: string, baseUrl: string, key: string) => PublicSettings
+  'providers:addCustom': (name: string, baseUrl: string, key: string) => Connected
   /** Removes a user provider, its key and its models. */
   'providers:removeCustom': (id: string) => PublicSettings
   /** Bytes of chat history and of workspace files on this Mac, and how many chats there are. */

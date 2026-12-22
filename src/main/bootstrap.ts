@@ -51,6 +51,9 @@ import { broadcast, push } from './push'
 import { SessionStore } from './sessions'
 import { copy } from '../themes/active'
 import { parseModelRef } from '../shared/model-ref'
+import { ProviderConnections } from './provider-connections'
+import { DataTransfer } from './transfer/service'
+import { WorkspaceFiles } from './workspace-files'
 
 let jobs: JobManager | undefined
 let sandboxMgr: SandboxManager | undefined
@@ -125,6 +128,7 @@ export async function boot(paths: AppPaths): Promise<void> {
   }, sandbox)
   const mcp = new McpManager(join(paths.config, 'mcp.json'), { cipher, open: (url) => void shell.openExternal(url), extra: () => plugins.connectors() })
   mcpManager = mcp
+  plugins.changed.on(() => void mcp.reload()) // a plugin brings connectors
   jobs = jobMgr
   /** A worker is a code chat of its own, working in its worktree. It is started on its task straight away. */
   const startWorker = (parent: string, name: string, wt: { branch: string; path: string; baseCommit: string; deps: boolean }, task: string): string => {
@@ -235,7 +239,10 @@ export async function boot(paths: AppPaths): Promise<void> {
   const threadService = new ThreadService({ threads, sessions, agent, jobs: jobMgr, tracker, projects, snapshots, artifacts, comments, ...huddle.threadDeps, closeBrowserTabs: (id) => getBrowser()?.closeThread(id), pruneShown: () => shown.prune((id) => !!threads?.get(id), (id) => !!threads?.mentions(id)), workerChats: (id) => workers.list(id).map((w) => w.threadId), onDelete: async (id) => { const w = workers.get(id); if (w && w.status !== 'merged' && w.status !== 'discarded') await workers.remove(rootOfThread(w.parentThreadId) ?? '', w, 'discarded') }, onDeleted: features.threadDeleted, onForked: features.threadForked })
   // Work logs of huddle experts whose conversation was deleted before their chats were deleted with it.
   void (async () => { for (const id of threads.orphanedMemberChats()) await threadService.delete(id).catch(() => undefined) })()
-  registerIpc({ paths, settings, providers, providerAuth, usage: usageStore, threads, artifacts, officeLive, comments, attachments, agent, mcp, skills, plugins, memory, jobs: jobMgr, projects, sessions, runs, threadService, workers, tracker, snapshots, getBrowser }, huddleIpc)
+  const connections = new ProviderConnections(settings, providers, providerAuth)
+  const files = new WorkspaceFiles({ projects, snapshots, openFolder: () => settings.workspace })
+  const transfer = new DataTransfer({ threads, artifacts, memory, paths, appVersion: app.getVersion(), onProgress: (p) => broadcast('data:progress', p) })
+  registerIpc({ settings, connections, files, transfer, providers, providerAuth, usage: usageStore, threads, artifacts, officeLive, comments, attachments, agent, mcp, skills, plugins, memory, jobs: jobMgr, projects, sessions, runs, threadService, workers, tracker, getBrowser }, huddleIpc)
   features.registerIpc((channel, listener) => ipcMain.handle(channel, listener))
   // Chores nothing waits for run once the window has had time to paint, so they never delay it.
   setTimeout(() => {

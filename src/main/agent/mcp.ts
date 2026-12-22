@@ -254,7 +254,9 @@ export class McpManager {
   }
 
   async close() {
-    await Promise.all((this.clients ?? []).map((c) => c.close().catch(() => {})))
+    // Taken first, so a load that starts meanwhile keeps the clients it opens.
+    const clients = this.clients ?? []
     this.clients = undefined
+    await Promise.all(clients.map((c) => c.close().catch(() => {})))
   }
 }

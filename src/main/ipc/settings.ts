@@ -1,7 +1,6 @@
 import { BrowserWindow, desktopCapturer, dialog, shell, systemPreferences } from 'electron'
 import type { Deps, Handlers } from './types'
-import type { ComputerStatus, ModelEntry } from '../../shared/ipc'
-import { ProviderError } from '../agent/providers'
+import type { ComputerStatus } from '../../shared/ipc'
 import { readProject, saveProject } from '../instructions'
 import { copy } from '../../themes/active'
 
@@ -11,40 +10,13 @@ function computerStatus(): ComputerStatus {
 }
 
 /** The `settings` channels. */
-export const settingsHandlers = ({ settings, providers, providerAuth, memory, usage }: Deps) =>
+export const settingsHandlers = ({ settings, connections, providers, providerAuth, memory, usage }: Deps) =>
   ({
     'settings:get': () => settings.public(),
     'usage:daily': (_e, days) => usage.daily(days),
-    // Connecting = the provider accepts the key. Its model list then becomes the picker's entries for that provider.
-    'settings:setKey': async (_e, p, key) => {
-      const k = key.trim()
-      let entries: Omit<ModelEntry, 'provider'>[] = []
-      let warn: string | undefined
-      try {
-        entries = await providers.listModels(p, { apiKey: k })
-      } catch (err) {
-        if (err instanceof ProviderError && err.rejected) throw new Error(copy.system.providers.rejected)
-        warn = err instanceof Error ? err.message : String(err)
-      }
-      settings.setKey(p, k)
-      providers.clearUsageCache(p)
-      settings.setProviderModels(p, entries)
-      if (!warn) void providers.getUsageLimits(p, { force: true })
-      if (warn) throw new Error(copy.system.providers.keySaved(warn))
-      return settings.public()
-    },
-    'settings:connectOllama': async (_e, url) => {
-      const entries = await providers.listModels('ollama', { baseUrl: url }).catch(() => {
-        throw new Error(copy.system.providers.noOllama(url))
-      })
-      settings.setOllamaUrl(url)
-      return settings.setProviderModels('ollama', entries)
-    },
-    'settings:clearKey': (_e, p) => {
-      providerAuth.cancel(p)
-      providers.clearUsageCache(p)
-      return settings.clearKey(p)
-    },
+    'settings:setKey': (_e, p, key) => connections.connect(p, key),
+    'settings:connectOllama': (_e, url) => connections.connectOllama(url),
+    'settings:clearKey': (_e, p) => connections.disconnect(p),
     'settings:setSearchKey': (_e, p, key) => settings.setSearchKey(p, key),
     'settings:clearSearchKey': (_e, p) => settings.clearSearchKey(p),
     'settings:setSearch': (_e, patch) => settings.setSearch(patch),
@@ -80,22 +52,8 @@ export const settingsHandlers = ({ settings, providers, providerAuth, memory, us
     'settings:setContextLimit': (_e, model, tokens) => settings.setContextLimit(model, tokens),
     'settings:setVariant': (_e, model, variant) => settings.setVariant(model, variant),
     'settings:selectModelVariant': (_e, model, variant) => settings.selectModelVariant(model, variant),
-    'providers:addCustom': async (_e, name, baseUrl, key) => {
-      const k = key.trim()
-      const p = settings.addCustomProvider(name, baseUrl, k)
-      let warn: string | undefined
-      try {
-        settings.setProviderModels(p.id, await providers.listModels(p.id, { apiKey: k, baseUrl: p.baseUrl }))
-      } catch (err) {
-        warn = err instanceof Error ? err.message : String(err)
-      }
-      if (warn) throw new Error(copy.system.providers.providerSaved(warn))
-      return settings.public()
-    },
-    'providers:removeCustom': (_e, id) => {
-      providers.clearUsageCache(id)
-      return settings.removeCustomProvider(id)
-    },
+    'providers:addCustom': (_e, name, baseUrl, key) => connections.addCustom(name, baseUrl, key),
+    'providers:removeCustom': (_e, id) => connections.removeCustom(id),
     'providers:usage': async (_e, providerId, force) => {
       if (providerId) {
         const usage = await providers.getUsageLimits(providerId, { force })

@@ -105,7 +105,7 @@ export async function fake(ch: Channel, args: unknown[]): Promise<any> {
       s.keys[p] = true
       s.models = [...s.models.filter((m) => m.provider !== p), ...(FAKE_MODELS[p] ?? ['demo-model']).map((id) => ({ provider: p, id, ...(FAKE_VARIANTS[id] ? { variants: FAKE_VARIANTS[id] } : {}) }))]
       if (!s.activeModel) s.activeModel = formatModelRef(s.models[0])
-      return { ...s }
+      return { settings: { ...s } }
     }
     case 'settings:connectOllama': s.ollamaUrl = args[0] as string; s.models = [...s.models.filter((m) => m.provider !== 'ollama'), { provider: 'ollama', id: 'llama3.2' }]; return { ...s }
     case 'settings:clearKey': s.keys[args[0] as ProviderId] = false; s.models = s.models.filter((m) => m.provider !== args[0]); if (!findModel(s.models, s.activeModel)) s.activeModel = s.models[0] ? formatModelRef(s.models[0]) : ''; return { ...s }
@@ -116,7 +116,7 @@ export async function fake(ch: Channel, args: unknown[]): Promise<any> {
       s.keys[cid] = !!key
       s.models = [...s.models.filter((m) => m.provider !== cid), { provider: cid, id: 'custom-model', variants: ['low', 'high'] }]
       if (!s.activeModel) s.activeModel = formatModelRef(s.models[0])
-      return { ...s }
+      return { settings: { ...s } }
     }
     case 'providers:removeCustom': {
       const id = args[0] as string

@@ -18,14 +18,7 @@ export type IpcDeps = Omit<Deps, 'rootIfAny' | 'sinkFor'>
 export function registerIpc(base: IpcDeps, huddle: HuddleHandlers) {
   const deps: Deps = {
     ...base,
-    rootIfAny: (threadId) => {
-      if (!threadId) return base.settings.workspace
-      try {
-        return base.projects.rootOf(threadId)
-      } catch {
-        return null
-      }
-    },
+    rootIfAny: (threadId) => base.files.root(threadId),
     sinkFor: sinkRegistry()
   }
 

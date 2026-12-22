@@ -20,22 +20,10 @@ export const extensionsHandlers = ({ mcp, skills, plugins, rootIfAny }: Deps) =>
     'plugins:refreshMarketplace': (_e, name) => plugins.refreshMarketplace(name),
     'plugins:removeMarketplace': (_e, name) => plugins.removeMarketplace(name),
     'plugins:inspect': (_e, key) => plugins.inspect(key),
-    'plugins:install': async (_e, key, fp) => {
-      const r = await plugins.install(key, fp)
-      await mcp.reload()
-      return r
-    },
+    'plugins:install': (_e, key, fp) => plugins.install(key, fp),
     'plugins:discard': (_e, key) => plugins.discard(key),
-    'plugins:toggle': async (_e, key, on) => {
-      const r = plugins.toggle(key, on)
-      await mcp.reload()
-      return r
-    },
-    'plugins:uninstall': async (_e, key) => {
-      const r = plugins.uninstall(key)
-      await mcp.reload()
-      return r
-    },
+    'plugins:toggle': (_e, key, on) => plugins.toggle(key, on),
+    'plugins:uninstall': (_e, key) => plugins.uninstall(key),
     'skills:list': (_e, threadId) => skills.list(rootIfAny(threadId)),
     'skills:toggle': (_e, id, on) => skills.toggle(id, on),
     'skills:read': (_e, id) => skills.read(id),

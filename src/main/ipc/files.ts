@@ -1,62 +1,26 @@
 import { shell } from 'electron'
 import type { Deps, Handlers } from './types'
-import { inWorkspace as safePath } from '../agent/tools/doc-tools'
 import { blankOffice, textOf } from '../agent/office/office'
 import { blankDoc } from '../../shared/blank-doc'
-import { listTree } from '../change-tracker'
-import { gitChanges, gitState } from '../git-state'
-import { isTree } from '../snapshots'
-import { basename, join } from 'node:path'
-import type { FileNode } from '../../shared/ipc'
-import { rootFor } from '../agent/roots'
-import { readFileSync, rmSync, statSync } from 'node:fs'
+import { gitState } from '../git-state'
 import { copy } from '../../themes/active'
 
 /** The `files` channels. */
-export const filesHandlers = ({ threads, artifacts, officeLive, comments, rootIfAny, tracker, snapshots, workers, sessions, projects }: Deps) => {
-  const addedTo = (threadId?: string) => (threadId ? projects.foldersOf(threadId) : { folders: [], missing: [] })
-  /** A path from the interface, made safe in whichever of the chat's folders it names. */
-  const resolveIn = (root: string, path: string, threadId?: string) => {
-    const at = rootFor(root, addedTo(threadId).folders, path)
-    return safePath(at.root, at.path)
-  }
+export const filesHandlers = ({ threads, artifacts, officeLive, comments, files, rootIfAny, tracker, workers, sessions }: Deps) => {
   return {
-    'files:read': (_e, path, threadId) => {
-      const root = rootIfAny(threadId)
-      if (!root) throw new Error(copy.system.files.noFolder)
-      const abs = resolveIn(root, path, threadId)
-      const st = statSync(abs)
-      if (!st.isFile()) throw new Error(copy.system.files.notFile)
-      if (st.size > 30_000_000) throw new Error(copy.system.files.tooLarge)
-      return { name: basename(abs), size: st.size, mtime: st.mtimeMs, bytes: new Uint8Array(readFileSync(abs)) }
-    },
+    'files:read': (_e, path, threadId) => files.read(path, threadId),
     'files:open': async (_e, path, threadId) => {
-      const root = rootIfAny(threadId)
-      if (!root) return
-      const err = await shell.openPath(resolveIn(root, path, threadId))
+      const abs = files.locate(path, threadId)
+      if (!abs) return
+      const err = await shell.openPath(abs)
       if (err) throw new Error(err)
     },
     'files:reveal': (_e, path, threadId) => {
-      const root = rootIfAny(threadId)
-      if (root) shell.showItemInFolder(resolveIn(root, path, threadId))
+      const abs = files.locate(path, threadId)
+      if (abs) shell.showItemInFolder(abs)
     },
-    'files:delete': (_e, path, threadId) => {
-      const root = rootIfAny(threadId)
-      if (!root) throw new Error(copy.system.files.noFolder)
-      const abs = resolveIn(root, path, threadId)
-      const roots = [root, ...addedTo(threadId).folders]
-      if (roots.some((r) => abs === r)) throw new Error(copy.system.files.rootFolder)
-      rmSync(abs, { recursive: true, force: true })
-    },
-    'files:tree': (_e, threadId) => {
-      const root = rootIfAny(threadId)
-      if (!root) return []
-      const { folders, missing } = addedTo(threadId)
-      if (!folders.length && !missing.length) return listTree(root)
-      const group = (dir: string, folder: 'main' | 'added' | 'missing', files: FileNode[]): FileNode[] => [{ path: dir, name: basename(dir), dir: true, depth: 0, folder }, ...files.map((f) => ({ ...f, depth: f.depth + 1 }))]
-      // Paths in the main folder stay relative; an added folder's are absolute, as the agent writes them.
-      return [...group(root, 'main', listTree(root)), ...folders.flatMap((dir) => group(dir, 'added', listTree(dir).map((f) => ({ ...f, path: join(dir, f.path) })))), ...missing.flatMap((dir) => group(dir, 'missing', []))]
-    },
+    'files:delete': (_e, path, threadId) => files.delete(path, threadId),
+    'files:tree': (_e, threadId) => files.tree(threadId),
     'files:changes': (_e, id) => {
       const root = rootIfAny(id)
       const taskId = threads.resourceThreadId(id)
@@ -67,19 +31,8 @@ export const filesHandlers = ({ threads, artifacts, officeLive, comments, rootIf
       const root = rootIfAny(id)
       return root ? gitState(root) : null
     },
-    'git:changes': (_e, id) => {
-      const root = rootIfAny(id)
-      if (!root) return []
-      return Promise.all([gitChanges(root), ...addedTo(id).folders.map(async (dir) => (await gitChanges(dir)).map((c) => ({ ...c, path: join(dir, c.path) })))]).then((all) => all.flat())
-    },
-    'files:turnChange': async (_e, id, start, end, path) => {
-      const root = rootIfAny(id)
-      if (!root || !isTree(start) || !isTree(end)) return null
-      const at = rootFor(root, addedTo(id).folders, path)
-      const [before, after] = await Promise.all([snapshots.readAt(at.root, start, at.path), snapshots.readAt(at.root, end, at.path)])
-      if (before === null && after === null) return null
-      return { path, status: before === null ? 'A' : after === null ? 'D' : 'M', before: before ?? '', after: after ?? '' }
-    },
+    'git:changes': (_e, id) => files.gitChanges(id),
+    'files:turnChange': (_e, id, start, end, path) => files.turnChange(id, start, end, path),
     'artifacts:list': (_e, id) => artifacts.list(id),
     'artifacts:get': (_e, id, doc) => artifacts.get(id, doc),
     'artifacts:new': async (_e, id, what) => {
