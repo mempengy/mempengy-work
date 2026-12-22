@@ -8,8 +8,6 @@ import type { StructuredTool } from '@langchain/core/tools';
 import type { BaseLanguageModel } from '@langchain/core/language_models/base';
 import { mkdirSync } from 'node:fs';
 import type { PermissionMode, RunOptions, SandboxConfig, ThreadMode } from '../../shared/events';
-import { CONSULT_TOOLS, MEMBER_RULES, MEMBER_RULES_OPEN, MEMBER_TOOLS } from '../../shared/huddle/hats';
-import { DEFAULT_PERSONA } from '../../shared/ipc';
 import { PLUGIN_SKILLS_ROUTE } from '../plugins';
 import { USER_SKILLS_ROUTE } from '../skills';
 import { CODE_SUMMARY_PROMPT, summarizationFor } from './context';
@@ -35,7 +33,8 @@ import { runBudget } from './run-budget';
 import { callGate } from './call-gate';
 import { diagnosticsMiddleware, type DiagnosticsDeps } from './diagnostics-middleware';
 import { toolImages, type ImageSupport } from './tool-images';
-import { codingPrompt, HATCH_NOTE, HUDDLE_NOTE, RESEARCHER, SKILL_SHELL_NOTE, systemPrompt, COMPUTER_NOTE } from './prompts';
+import type { AgentExtension } from './extension';
+import { codingPrompt, COMPUTER_NOTE, RESEARCHER, SKILL_SHELL_NOTE, systemPrompt } from './prompts';
 import type { NetworkApprovals } from './network-approvals';
 import { streamSummaries } from './summaries';
 import { base, type ModelProfile, type ProfileSettings } from './profiles';
@@ -44,11 +43,8 @@ export interface AgentBlueprint {
   /** What the model can do with pictures from tools. */
   images?: ImageSupport;
   workspace: string;
-  /** A huddle member: its hat's rules and prompt, the member tools only, and no sub-agents. */
-  hat?: RunOptions['hat'];
-  openRules?: boolean;
-  /** A member answering a follow-up after its Huddle session closed: only the tools that read. */
-  readOnly?: boolean;
+  /** The part the agent plays: its prompt, its tools only, and no sub-agents. */
+  role?: RunOptions['role'];
   /** The project's added folders, reached by their absolute paths. */
   folders?: string[];
   readOnlyFolders?: boolean;
@@ -89,8 +85,8 @@ export interface AgentBlueprint {
   spillDir?: string;
   /** Tokens one run may use before it asks whether to go on. Defaults to the chat type's ceiling in `RUN_LIMITS`; none for Work chats. */
   runBudget?: number;
-  /** Whether a chat's next model call is refused (a huddle that used its budget). */
-  callRefused?: (threadId: string) => boolean;
+  /** What a feature adds to every agent. */
+  extension?: AgentExtension;
   /** Where user skills and plugins live, for the routes the agent reads them through. */
   userSkillsDir?: string;
   pluginsDir?: string;
@@ -174,7 +170,7 @@ const deferredGroups = (mode: ThreadMode, tuned: readonly string[] | undefined):
 
 const withSuffix = (text: string, suffix: string | undefined) => (suffix ? `${text}\n\n${suffix}` : text);
 
-/** The system prompt: the chat's kind, what the user added, and a huddle member's rules. */
+/** The system prompt: the chat's kind, what the user added, and what its role adds. */
 function promptFor(blueprint: AgentBlueprint, tools: StructuredTool[], promptSuffix: string | undefined): string {
   const instructions = blueprint.skillSources.length
     ? [blueprint.instructions, 'A message that starts with /name, where name is one of your skills, asks you to use that skill.', SKILL_SHELL_NOTE]
@@ -185,23 +181,17 @@ function promptFor(blueprint: AgentBlueprint, tools: StructuredTool[], promptSuf
     blueprint.mode === 'code' ? codingPrompt(blueprint.sandbox, instructions, blueprint.personaName) : workPrompt(blueprint, tools, instructions),
     promptSuffix
   );
-  if (!blueprint.hat) {
+  if (!blueprint.role) {
     return tools.some((tool) => tool.name === REQUEST_ACCESS) ? `${basePrompt}\n\n${COMPUTER_NOTE}` : basePrompt;
   }
 
-  // A member's prompt is the chat's prompt, then the rules every member gets, then its hat.
-  const rules = blueprint.openRules ? MEMBER_RULES_OPEN : MEMBER_RULES;
-
-  return `${basePrompt}\n\n${rules.replace('{persona}', blueprint.personaName || DEFAULT_PERSONA)}\n\n${blueprint.hat.prompt}`;
+  return withSuffix(basePrompt, blueprint.role.prompt);
 }
 
 function workPrompt(blueprint: AgentBlueprint, tools: StructuredTool[], instructions: string): string {
   const prompt = systemPrompt(blueprint.sandbox, instructions, blueprint.personaName);
-  if (blueprint.hat) {
-    return prompt;
-  }
 
-  return prompt + HUDDLE_NOTE + (tools.some((tool) => tool.name === 'huddle_hatch') ? HATCH_NOTE : '');
+  return blueprint.role ? prompt : prompt + (blueprint.extension?.promptNote?.(new Set(tools.map((tool) => tool.name))) ?? '');
 }
 
 /** What every layer of middleware is built from. */
@@ -217,11 +207,13 @@ interface Build {
 
 /** Which tools the model sees, and what it is told when it asks for one it may not have. */
 function toolVisibility({ blueprint, mode, tuning, hasComputer }: Build) {
+  const { role, extension } = blueprint;
+
   return [
     // Shell commands that reach other apps are turned back towards the computer tools, which ask first.
     ...(hasComputer ? [shellGuard()] : []),
-    // A member sees only the tools its role needs; the rest are hidden and refused.
-    ...(blueprint.hat ? [onlyTools(blueprint.readOnly ? CONSULT_TOOLS : MEMBER_TOOLS)] : []),
+    // An agent with a role sees only the tools it needs; the rest are hidden and refused.
+    ...(role ? [onlyTools(role.tools)] : []),
     // Says which arguments a tool dropped because it does not declare them.
     ignoredArguments(),
     // Code chats find things with search and find_files; the framework's grep (plain text only) and glob (no ignore rules) mislead.
@@ -233,16 +225,8 @@ function toolVisibility({ blueprint, mode, tuning, hasComputer }: Build) {
           )
         ]
       : []),
-    // Only a huddle member posts and replies; a chat that is not in a huddle does not see those tools.
-    ...(blueprint.hat
-      ? []
-      : [
-          withoutTools(
-            ['huddle_post', 'huddle_ask', 'huddle_reply', 'huddle_done', 'huddle_suggest'],
-            'Only the members of a Huddle session post, ask and reply in it.',
-            'hideMemberTools'
-          )
-        ]),
+    // A chat without a role does not see the tools made for one.
+    ...(!role && extension?.roleOnlyTools ? [withoutTools(extension.roleOnlyTools.names, extension.roleOnlyTools.instead, 'hideRoleTools')] : []),
     // Code chats start without the document, diagram, Office and browser tools, work chats without the diagram, Office and browser ones: use_tools switches a group on.
     deferTools(deferredGroups(mode, tuning.deferredGroups)),
     // Tools this model's profile leaves out.
@@ -263,8 +247,8 @@ function runGuards({ blueprint, mode, tuning }: Build) {
     ...(mode === 'code' ? [runNotes()] : []),
     // The same call giving the same result again and again, with nothing changed: a note, then a refusal.
     loopGuard(mode, tuning.loop),
-    // A huddle that used its budget makes no more calls, wherever its runs are.
-    ...(blueprint.callRefused ? [callGate(blueprint.callRefused)] : []),
+    // A feature may refuse a chat's next model call.
+    ...(blueprint.extension?.refusalFor ? [callGate(blueprint.extension.refusalFor)] : []),
     // A long run asks before it goes past its token ceiling.
     ...(ceiling ? [runBudget(ceiling)] : []),
     // Messages the user sent mid-run join the conversation between steps.
@@ -317,12 +301,12 @@ function historyLimits({ blueprint, mode, tuning, model }: Build, backend: Retur
   ];
 }
 
-/** The researcher, and in code chats the two read-only helpers. A huddle member has none. */
+/** The researcher, and in code chats the two read-only helpers. An agent with a role has none. */
 function subagentsFor({ blueprint, mode, tuning }: Build, tools: StructuredTool[], interruptOn: ReturnType<typeof interruptFor>) {
   const offered = (name: string) => tuning.subagents?.includes(name) ?? true;
   const suffixFor = (helper?: ModelProfile) => (helper ? helper.settings.promptSuffix : tuning.promptSuffix);
 
-  return blueprint.hat
+  return blueprint.role
     ? []
     : [
         {

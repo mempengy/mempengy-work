@@ -2,16 +2,17 @@ import { join } from 'node:path';
 import { parseModelRef } from '../../shared/model-ref';
 import { ChangeTracker } from '../change-tracker';
 import { composeHooks } from '../run-hooks';
+import { MessageSubmission } from '../message-submission';
 import { RunCoordinator } from '../runs';
 import type { AppPaths } from '../paths';
 import { SessionStore } from '../sessions';
 import { SnapshotStore } from '../snapshots';
-import { copy } from '../../themes/active';
 import type { Agent } from './agent';
 import type { Extensions } from './extensions';
 import type { Models } from './models';
-import { notifyWhenAway, type Services } from './services';
+import type { Services } from './services';
 import type { Stores } from './stores';
+import { finishWorker } from './workers';
 
 /** The window's view of each chat. */
 export function createSessions({ models, stores, extensions, agent }: { models: Models; stores: Stores; extensions: Extensions; agent: Agent['agent'] }) {
@@ -41,6 +42,7 @@ export function createRuns({ paths, models, stores, services, agent: { agent, fe
   const { workers, huddle } = stores;
   const tracker = new ChangeTracker();
   const snapshots = new SnapshotStore(join(paths.history, 'snapshots'));
+  const hooks = composeHooks([huddle.hooks, ...features.hooks]);
   const runs = new RunCoordinator({
     settings,
     threads,
@@ -55,8 +57,7 @@ export function createRuns({ paths, models, stores, services, agent: { agent, fe
     tracker,
     snapshots,
     workers,
-    hooks: composeHooks([huddle.hooks, ...features.hooks]),
-    // A worker's run ended: save its work as a commit on its branch, and let the user know if they are elsewhere.
+    hooks,
     onTurnEnd: (id, outcome, text) => {
       computerLock.release(id);
       computerAccess.endTurn(id);
@@ -67,15 +68,11 @@ export function createRuns({ paths, models, stores, services, agent: { agent, fe
         void providers.getUsageLimits(providerId, { force: true });
       }
 
-      void workers.finish(id, outcome, text).then((worker) => {
-        if (worker) {
-          notifyWhenAway(() => copy.system.notifications.worker(outcome === 'done' ? 'finished' : outcome), worker.name);
-        }
-      });
+      void finishWorker(stores, id, outcome, text);
     }
   });
 
-  return { runs, tracker, snapshots };
+  return { runs, submission: new MessageSubmission({ runs, sessions, hooks }), tracker, snapshots };
 }
 
 export type Runs = ReturnType<typeof createRuns>;

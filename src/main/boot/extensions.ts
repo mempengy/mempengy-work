@@ -3,13 +3,15 @@ import { join } from 'node:path';
 import { McpManager } from '../agent/mcp';
 import type { AppPaths } from '../paths';
 import { PluginManager } from '../plugins';
+import type { Shutdown } from '../shutdown';
 import { SkillMirror } from '../skill-mirror';
 import { SkillStore } from '../skills';
 import type { Models } from './models';
 
 /** Plugins, skills and MCP connectors. */
-export function createExtensions(paths: AppPaths, { settings, cipher }: Models) {
+export function createExtensions(paths: AppPaths, { settings, cipher }: Models, shutdown: Shutdown) {
   const plugins = new PluginManager(join(paths.user, 'plugins'));
+  shutdown.add('plugins', () => plugins.dispose());
   const skills = new SkillStore(join(paths.user, 'skills'), {
     getWorkspace: () => settings.workspace,
     getDisabled: () => settings.disabledSkills,
@@ -34,6 +36,7 @@ export function createExtensions(paths: AppPaths, { settings, cipher }: Models) 
   }
 
   const mcp = new McpManager(join(paths.config, 'mcp.json'), { cipher, open: (url) => void shell.openExternal(url), extra: () => plugins.connectors() });
+  shutdown.add('connectors', () => mcp.close());
   plugins.changed.on(() => void mcp.reload()); // a plugin brings connectors
 
   return { plugins, skills, skillSources, mcp };

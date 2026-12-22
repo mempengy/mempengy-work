@@ -6,6 +6,7 @@ import type { BaseLanguageModel } from '@langchain/core/language_models/base';
 import type { RunOptions } from '../../shared/events';
 import type { HelperModels, Profile } from '../../shared/ipc';
 import { type AgentBlueprint } from './agent-factory';
+import type { AgentExtension } from './extension';
 import { type ThreadCheckpointer } from './checkpointer';
 import { type ModelProfile } from './profiles';
 
@@ -56,8 +57,8 @@ export interface AgentDeps {
   helperModels?: () => Partial<HelperModels>;
   /** Tokens one run in a code chat may use before it asks whether to go on. */
   runBudget?: number;
-  /** Whether a chat's next model call is refused (a huddle that used its budget). */
-  callRefused?: (threadId: string) => boolean;
+  /** What a feature adds to every agent. */
+  extension?: AgentExtension;
   /** Told of every model call in a run, helpers and summaries included. The eval runner meters with it. */
   callbacks?: BaseCallbackHandler[];
 }
@@ -72,12 +73,11 @@ export type AgentParts = Pick<AgentBlueprint, 'permission' | 'sandbox' | 'compac
   helpers: NonNullable<AgentBlueprint['helpers']>;
 };
 
-/** A huddle member's part of the key: its hat, and which rules it runs under. */
-export const hatKey = (options: RunOptions) =>
-  options.hat ? `${options.hat.id}:${options.hat.prompt}${options.openRules ? ':open' : ''}${options.readOnly ? ':ro' : ''}` : '';
+/** A role's part of the key: everything of it an agent is built from. */
+export const roleKey = ({ role }: RunOptions) => (role ? JSON.stringify([role.id, role.prompt, role.tools]) : '');
 
 /** What the service hands on to each agent as it was given. */
 export type PassedThroughDeps = Pick<
   AgentDeps,
-  'spillDir' | 'personal' | 'allowedCommands' | 'networkApprovals' | 'computerAccess' | 'isPlanning' | 'diagnostics' | 'runBudget' | 'callRefused' | 'callbacks'
+  'spillDir' | 'personal' | 'allowedCommands' | 'networkApprovals' | 'computerAccess' | 'isPlanning' | 'diagnostics' | 'runBudget' | 'extension' | 'callbacks'
 >;

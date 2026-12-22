@@ -1,9 +1,14 @@
 import { CONTRIB_EVENT, channelOf, type ContribEvent, type Contract } from '../../../shared/contrib';
-import { previewOf } from './registry';
 
 type Client<Api> = {
   [Method in keyof Api]: Api[Method] extends (...args: infer Params) => infer Result ? (...args: Params) => Promise<Awaited<Result>> : never;
 };
+
+type Preview = Record<string, unknown> | undefined;
+let previewOf: (feature: string) => Preview = () => undefined;
+
+/** Says where a feature's stand-in for the main process is found. The registry does: this file cannot ask it, since the features it lists import this one. */
+export const setPreviews = (find: (feature: string) => Preview) => void (previewOf = find);
 
 /** Stands in for the main process in a plain browser tab. */
 async function preview(feature: string, method: string, args: unknown[]) {

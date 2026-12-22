@@ -1,6 +1,6 @@
-import { huddle } from '../state';
-import { ActorMark, memberLook } from './huddle-messages';
-import { copy } from '../../../../themes/active';
+import { ActorMark } from './ActorMark';
+import { claimsOn, memberLook } from './looks';
+import { copy } from '../../../themes/active';
 
 /** What a claim's part reads as to the user: a heading's text, "slide 3", a range, a node, or the whole page. */
 export const partLabel = (part: string): string => {
@@ -27,9 +27,9 @@ export const partLabel = (part: string): string => {
   return part;
 };
 
-/** Who is working on which part of this artifact right now, in each member's colour. Empty when no huddle has a claim here. */
+/** Who is working on which part of this artifact right now, in each member's colour. Empty when nobody has a claim here. */
 export function ClaimNote({ artifactId, class: cls }: { artifactId: number; class?: string }) {
-  const claims = (huddle.value?.claims ?? []).filter((claim) => claim.artifactId === artifactId);
+  const claims = claimsOn(artifactId);
   if (!claims.length) {
     return null;
   }

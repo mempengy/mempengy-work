@@ -1,8 +1,8 @@
 import { FormattingToolbarController } from '@blocknote/react';
 import { BlockNoteView } from '@blocknote/shadcn';
 import type { Actor } from '../../../../shared/actor';
-import { ClaimGlow } from '../../huddle/components/ClaimGlow';
-import { ClaimNote } from '../../huddle/components/ClaimNote';
+import { ClaimGlow } from '../../actors/ClaimGlow';
+import { ClaimNote } from '../../actors/ClaimNote';
 import { ArtifactMeta } from '../ArtifactMeta';
 import { DocSideMenu } from '../DocSideMenu';
 import { FileToolbar } from '../DocFormatBar';

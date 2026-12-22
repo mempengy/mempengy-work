@@ -250,6 +250,27 @@ function playResearch(threadId: string): Steps {
   ];
 }
 
+/** A call that waits to be allowed, to look at its approval card. */
+function playApproval(threadId: string, say: string, call: { id: string; name: string; args: Record<string, unknown> }): Steps {
+  return [
+    [200, { type: 'run_start', threadId }],
+    ...stream(say),
+    [200, { type: 'tool_start', ns: [], call }],
+    [200, { type: 'interrupt', requests: [{ call, allowed: ['approve', 'edit', 'reject'] }] }],
+    [50, { type: 'run_end', threadId, reason: 'interrupted' }]
+  ];
+}
+
+const playMemory = (threadId: string): Steps =>
+  playApproval(threadId, 'Noted. ', { id: 'm1', name: 'memory_save', args: { note: 'Prefers answers in British English' } });
+
+const playDocument = (threadId: string): Steps =>
+  playApproval(threadId, 'I will save the brief. ', {
+    id: 'd1',
+    name: 'write_docx',
+    args: { path: 'Q4 pricing brief.docx', markdown: '# Q4 pricing brief\n\n## Summary\n\nAcme is cheaper at **$18 per seat**. Cal Pro has better support.' }
+  });
+
 /** The demos a message can ask for. Any other message plays the research run. */
 const DEMOS: [RegExp, (threadId: string) => Steps][] = [
   [/\bthink\b/i, playThinking],
@@ -257,7 +278,9 @@ const DEMOS: [RegExp, (threadId: string) => Steps][] = [
   [/\bsummarize demo\b/i, playSummary],
   [/\bdelegate demo\b/i, playDelegation],
   [/\bcomputer demo\b/i, playComputer],
-  [/\bask me\b/i, playQuestions]
+  [/\bask me\b/i, playQuestions],
+  [/\bmemory demo\b/i, playMemory],
+  [/\bdocument demo\b/i, playDocument]
 ];
 
 export function demoSteps(threadId: string, text: string): Steps {

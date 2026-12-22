@@ -2,7 +2,7 @@ import { ArrowUp } from 'lucide-preact';
 import type { RefObject } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { DEFAULT_PERSONA } from '../../../../shared/ipc';
-import { queueMessageTo, sendThreadMessage, stateOf } from '@/agent';
+import { submitMessage } from '@/agent';
 import { api } from '@/api';
 import { areaMessage, boxBetween, cropOf, isSelection, popupAt, type Box, type Point, type Size } from '@/lib/area';
 import { ipcErrorMessage } from '@/lib/errors';
@@ -40,13 +40,9 @@ async function cropPng(image: HTMLImageElement, box: Box, slot: Size): Promise<U
 async function ask(threadId: string, bytes: Uint8Array, text: string) {
   const att = await api.attachments.add('browser-area.png', 'image/png', bytes);
   try {
-    const status = stateOf(threadId).status;
-    if (status === 'running' || status === 'approval') {
-      if (!(await queueMessageTo(threadId, text, [att]))) {
-        throw new Error(copy.chat.errors.queueFull);
-      }
-    } else {
-      await sendThreadMessage(threadId, text, [att]);
+    const outcome = await submitMessage(threadId, text, [att]);
+    if (outcome === 'queueFull') {
+      throw new Error(copy.chat.errors.queueFull);
     }
   } catch (e) {
     void api.attachments.remove(att.id);

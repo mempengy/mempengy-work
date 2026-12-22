@@ -4,7 +4,6 @@ import { blankDoc } from '../../../shared/blank-doc';
 import { FIXTURE_BLANK_PPTX, FIXTURE_XLSX } from './fixture-xlsx';
 import { type Artifact, type ArtifactSummary, type Comment } from '../../../shared/ipc';
 import type { Answers } from './fake-answers';
-import { fake } from './fakeBackend';
 
 let fakeComments: Comment[] = [];
 
@@ -230,7 +229,7 @@ export const fileAnswers: Answers = {
         Uint8Array.from(atob(FIXTURE_BLANK_PPTX), (char) => char.charCodeAt(0))
       );
     } else if (what !== 'doc') {
-      fakeOfficeBytes.set(id, (await fake('artifacts:getBytes', [tid, 5])) as Uint8Array);
+      fakeOfficeBytes.set(id, (await fileAnswers['artifacts:getBytes']!(tid, 5)) as Uint8Array);
     }
 
     return summaryOf(row);
@@ -262,7 +261,7 @@ export const fileAnswers: Answers = {
     }
 
     if (args[1] === 3) {
-      return ((await fake('files:read', ['q3-review.pptx'])) as { bytes: Uint8Array }).bytes;
+      return ((await fileAnswers['files:read']!('q3-review.pptx')) as { bytes: Uint8Array }).bytes;
     }
 
     if (args[1] === 5) {

@@ -6,6 +6,7 @@ import { ComputerOverlay } from '../computer/overlay';
 import { computerTools } from '../computer/tools';
 import type { ThreadStore } from '../db';
 import type { Settings } from '../settings';
+import type { Shutdown } from '../shutdown';
 import type { WorkerStore } from '../workers/store';
 
 const STOP_COMPUTER = 'Control+Alt+Command+Escape';
@@ -22,8 +23,17 @@ function thumbnail(base64: string): string | undefined {
         .toString('base64')}`;
 }
 
+export interface ComputerParts {
+  settings: Settings;
+  threads: ThreadStore;
+  workers: WorkerStore;
+  stopRun: (threadId: string) => void;
+  shutdown: Shutdown;
+}
+
 /** Computer use: macOS only, and a chat has it once the user allows it, or the setting does. */
-export function createComputer({ settings, threads }: { settings: Settings; threads: ThreadStore }, workers: WorkerStore, stopRun: (threadId: string) => void) {
+export function createComputer({ settings, threads, workers, stopRun, shutdown }: ComputerParts) {
+  shutdown.add('shortcuts', () => globalShortcut.unregisterAll());
   const access = new ComputerAccess({
     mode: () => settings.computerAccess,
     allowAlways: () => void settings.update({ computerAccess: 'always' }),

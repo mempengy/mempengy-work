@@ -14,7 +14,6 @@ import {
   Sparkles,
   Store,
   UserRound,
-  Users,
   X,
   MonitorSmartphone,
   ToggleRight
@@ -32,8 +31,7 @@ import { Models } from './settings/models';
 import { Connectors } from './settings/connectors';
 import { Skills } from './settings/skills';
 import { Instructions } from './settings/instructions';
-import { Hats } from '../huddle/components/Hats';
-import { HuddleLimits } from '../huddle/components/HuddleLimits';
+import { chatSlots, type SettingsSlot } from '../chat-slots';
 import { Features } from './settings/experimental';
 import { ProfileTab } from './settings/profile';
 import { Memory } from './settings/memory';
@@ -46,7 +44,7 @@ import { personaName } from '../state';
 import { settingsSections } from '@/contrib-host/registry';
 import { copy } from '../../../themes/active';
 
-const tabs = (name: string, huddle: boolean) =>
+const tabs = (name: string, featurePage: SettingsSlot | undefined) =>
   [
     {
       id: 'providers',
@@ -100,14 +98,14 @@ const tabs = (name: string, huddle: boolean) =>
       icon: ToggleRight,
       blurb: copy.settings.tabs.features.blurb
     },
-    ...(huddle
+    ...(featurePage
       ? [
           {
-            id: 'huddle',
+            id: featurePage.id,
             group: copy.settings.tabs.groups.experimental,
-            label: copy.settings.tabs.huddle.label,
-            icon: Users,
-            blurb: copy.settings.tabs.huddle.blurb(name)
+            label: featurePage.label,
+            icon: featurePage.icon,
+            blurb: featurePage.blurb(name)
           } as const
         ]
       : []),
@@ -147,7 +145,7 @@ function SettingsNav({ entries }: { entries: ReturnType<typeof tabs> }) {
 
 const PANEL_CLASS = 'outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]';
 
-function SettingsPanels({ isHuddleEnabled }: { isHuddleEnabled: boolean }) {
+function SettingsPanels({ featurePage }: { featurePage: SettingsSlot | undefined }) {
   return (
     <>
       <RadixTabs.Content value="providers" class={PANEL_CLASS}>
@@ -168,9 +166,9 @@ function SettingsPanels({ isHuddleEnabled }: { isHuddleEnabled: boolean }) {
       <RadixTabs.Content value="features" class={PANEL_CLASS}>
         <Features />
       </RadixTabs.Content>
-      {isHuddleEnabled && (
-        <RadixTabs.Content value="huddle" class={PANEL_CLASS}>
-          <Hats header={<HuddleLimits />} />
+      {featurePage && (
+        <RadixTabs.Content value={featurePage.id} class={PANEL_CLASS}>
+          <featurePage.Component />
         </RadixTabs.Content>
       )}
       {settingsSections().map((section) => (
@@ -211,7 +209,8 @@ export function SettingsDialog() {
     return null;
   }
 
-  const TABS = tabs(personaName(), current.huddleEnabled);
+  const featurePage = chatSlots.settings?.isShown() ? chatSlots.settings : undefined;
+  const TABS = tabs(personaName(), featurePage);
   const tab = TABS.find((tab) => tab.id === settingsTab.value) ?? TABS[0];
 
   return (
@@ -250,7 +249,7 @@ export function SettingsDialog() {
                   </button>
                 </div>
               )}
-              <SettingsPanels isHuddleEnabled={current.huddleEnabled} />
+              <SettingsPanels featurePage={featurePage} />
             </div>
           </div>
         </RadixTabs.Root>

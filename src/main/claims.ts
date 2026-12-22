@@ -11,6 +11,9 @@ export interface ClaimRow {
   expiresAt: number;
 }
 
+/** How long a claim on a part of an artifact holds unless it is renewed. */
+export const CLAIM_TTL_MS = 600_000;
+
 /** The clock of the claims. Tests pass their own. */
 export type Clock = () => number;
 

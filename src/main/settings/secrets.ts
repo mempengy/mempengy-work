@@ -1,0 +1,147 @@
+import { copy } from '../../themes/active';
+import { readJson, writeAtomic } from '../json-file';
+
+/** Encrypts secrets at rest. Electron's safeStorage (macOS Keychain) in the app; swappable in tests. */
+export interface Cipher {
+  available(): boolean;
+  encrypt(plain: string): string; // base64
+  decrypt(b64: string): string;
+}
+
+/** Stored credential for a model provider. Legacy plain-string entries in secrets.json deserialize as `apiKey`. */
+export type ProviderCredential =
+  | { kind: 'apiKey'; apiKey: string }
+  | {
+      kind: 'oauth';
+      accessToken: string;
+      refreshToken?: string;
+      expiresAt?: number;
+      scope?: string;
+      account?: string;
+      needsReauth?: boolean;
+    };
+
+const CREDENTIAL_PREFIX = '__cred__:';
+
+function serializeCredential(cred: ProviderCredential): string {
+  if (cred.kind === 'apiKey') {
+    return cred.apiKey;
+  }
+
+  return `${CREDENTIAL_PREFIX}${JSON.stringify(cred)}`;
+}
+
+function parseCredential(raw: string): ProviderCredential | undefined {
+  if (!raw) {
+    return undefined;
+  }
+
+  if (raw.startsWith(CREDENTIAL_PREFIX)) {
+    try {
+      const parsed = JSON.parse(raw.slice(CREDENTIAL_PREFIX.length)) as Partial<ProviderCredential>;
+      if (parsed.kind === 'oauth' && typeof parsed.accessToken === 'string' && parsed.accessToken) {
+        return parsed as ProviderCredential;
+      }
+
+      if (parsed.kind === 'apiKey' && typeof parsed.apiKey === 'string' && parsed.apiKey) {
+        return parsed as ProviderCredential;
+      }
+    } catch {
+      return undefined;
+    }
+
+    return undefined;
+  }
+
+  return { kind: 'apiKey', apiKey: raw };
+}
+
+/** Under what name the key of a web search provider is kept, beside those of the model providers. */
+export const searchSecret = (provider: string) => `search:${provider}`;
+
+/** The keys and sign-ins, encrypted in a file of their own. They stay in the main process: the window is only told which ones exist. */
+export class SecretStore {
+  /** By provider, or by `searchSecret`: encrypted base64. */
+  private encrypted: Partial<Record<string, string>>;
+
+  constructor(
+    private file: string,
+    private cipher: Cipher
+  ) {
+    this.encrypted = readJson(file, {});
+  }
+
+  get isAvailable(): boolean {
+    return this.cipher.available();
+  }
+
+  has(id: string): boolean {
+    return !!this.encrypted[id];
+  }
+
+  private read(id: string): string | undefined {
+    const saved = this.encrypted[id];
+    if (!saved) {
+      return undefined;
+    }
+
+    try {
+      return this.cipher.decrypt(saved);
+    } catch {
+      return undefined;
+    }
+  }
+
+  private write(id: string, plainText: string) {
+    this.encrypted[id] = this.cipher.encrypt(plainText);
+    this.save();
+  }
+
+  private save() {
+    writeAtomic(this.file, JSON.stringify(this.encrypted), 0o600);
+  }
+
+  /** A key exactly as it was stored. */
+  key(id: string): string | undefined {
+    return this.read(id);
+  }
+
+  setKey(id: string, key: string) {
+    if (!this.isAvailable) {
+      throw new Error(copy.system.settings.noSecureKey);
+    }
+
+    const trimmedKey = key.trim();
+    if (!trimmedKey) {
+      throw new Error(copy.system.settings.emptyKey);
+    }
+
+    this.write(id, trimmedKey);
+  }
+
+  /** An API key or an OAuth token bundle. */
+  credential(provider: string): ProviderCredential | undefined {
+    return parseCredential(this.read(provider) ?? '');
+  }
+
+  setCredential(provider: string, credential: ProviderCredential) {
+    if (!this.isAvailable) {
+      throw new Error(copy.system.settings.noSecureCredentials);
+    }
+
+    if (credential.kind === 'apiKey' && !credential.apiKey.trim()) {
+      throw new Error(copy.system.settings.emptyKey);
+    }
+
+    if (credential.kind === 'oauth' && !credential.accessToken) {
+      throw new Error(copy.system.settings.emptyToken);
+    }
+
+    this.write(provider, serializeCredential(credential.kind === 'apiKey' ? { kind: 'apiKey', apiKey: credential.apiKey.trim() } : credential));
+  }
+
+  remove(id: string) {
+    delete this.encrypted[id];
+    this.save();
+  }
+}

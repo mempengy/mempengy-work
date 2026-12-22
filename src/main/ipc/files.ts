@@ -45,7 +45,7 @@ const workspaceHandlers = ({ threads, files, rootIfAny, tracker, workers, sessio
   }) satisfies Partial<Handlers>;
 
 /** The channels for a chat's documents and their comments. */
-const documentHandlers = ({ artifacts, officeLive, comments }: Deps) =>
+const documentHandlers = ({ artifacts, officeLive, comments, submission }: Deps) =>
   ({
     'artifacts:list': (_e, id) => artifacts.list(id),
     'artifacts:get': (_e, id, doc) => artifacts.get(id, doc),
@@ -94,8 +94,18 @@ const documentHandlers = ({ artifacts, officeLive, comments }: Deps) =>
     'artifacts:versions': (_e, id, doc) => artifacts.versions(id, doc),
     'artifacts:restore': (_e, id, doc, version) => artifacts.restore(id, doc, version, { actor: 'user' }),
     'comments:list': (_e, id, doc) => comments.list(id, doc),
-    'comments:add': (_e, ...[id, doc, quote, body]) => comments.add(id, doc, { quote, body, author: 'user' }),
-    'comments:reply': (_e, id, parent, body) => comments.reply(id, parent, body, 'user'),
+    'comments:add': (_e, ...[id, doc, quote, body]) => {
+      const comment = comments.add(id, doc, { quote, body, author: 'user' });
+      submission.commentAdded(id, comment.id, body);
+
+      return comment;
+    },
+    'comments:reply': (_e, id, parent, body) => {
+      const reply = comments.reply(id, parent, body, 'user');
+      submission.commentAdded(id, parent, body);
+
+      return reply;
+    },
     'comments:resolve': (_e, id, commentId, isResolved) => comments.resolve(id, commentId, isResolved),
     'comments:delete': (_e, id, commentId) => comments.delete(id, commentId)
   }) satisfies Partial<Handlers>;

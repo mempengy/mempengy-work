@@ -2,10 +2,11 @@ import { ArrowUp, ListPlus, Paperclip, Square } from 'lucide-preact';
 import { useRef } from 'preact/hooks';
 import { addFiles, pending } from '@/attachments';
 import { stopRun } from '@/agent';
+import { chatSlots } from '@/chat-slots';
 import { cn } from '@/lib/utils';
 import { Button } from '../ui/button';
 import { Tip } from '../ui/tooltip';
-import { HuddleToggle, ModelPicker, PermissionPicker, PlanToggle, ProviderUsageMeter } from './composer-parts';
+import { ModelPicker, PermissionPicker, PlanToggle, ProviderUsageMeter } from './composer-parts';
 import { copy } from '../../../../themes/active';
 
 function sendTitle(needsFolder: boolean, hasContent: boolean): string | undefined {
@@ -27,6 +28,7 @@ interface ComposerToolbarProps {
 /** The row under the message box: attach, the choices for the run, and send or stop. */
 export function ComposerToolbar({ draft, isBusy, needsFolder, onSubmit }: ComposerToolbarProps) {
   const picker = useRef<HTMLInputElement>(null);
+  const FeatureToggle = chatSlots.mode?.Toggle;
   const hasContent = !!(draft.trim() || pending.value.length);
 
   return (
@@ -49,7 +51,7 @@ export function ComposerToolbar({ draft, isBusy, needsFolder, onSubmit }: Compos
       </Tip>
       <ModelPicker />
       <PermissionPicker />
-      <HuddleToggle />
+      {FeatureToggle && <FeatureToggle />}
       <PlanToggle />
       <div class="ml-auto flex shrink-0 items-center gap-1.5">
         <ProviderUsageMeter />

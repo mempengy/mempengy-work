@@ -1,12 +1,13 @@
 import type { Block } from '../../../../shared/transcript';
-import type { HuddleInfo, HuddleMemberInfo } from '../../../../shared/ipc';
-import type { Hat } from '../../../../shared/huddle/hats';
+import type { HuddleInfo } from '../../../../shared/ipc';
 import type { Actor } from '../../../../shared/actor';
 import { memberIdOf } from '../../../../shared/actor';
-import { hatList, huddle, loadHats, memberNames } from '../state';
-import { colorOf } from '../hat-colors';
+import { huddle } from '../state';
+import { memberLook, PERSONA_COLOR, personaLook } from '../../actors/looks';
+import type { HuddleStats } from '../rows';
+import { colorOf } from '../../actors/colors';
 import { personaName, activeId } from '../../state';
-import { MemberAvatar } from './MemberAvatar';
+import { MemberAvatar } from '../../actors/MemberAvatar';
 import { useState } from 'preact/hooks';
 import { openTab } from '../../tabs';
 import { setPane } from '../../layout';
@@ -14,58 +15,6 @@ import { useCanAnimate, useEnter } from '../../components/chat/enter';
 import { Markdown, revealed } from '../../components/Markdown';
 import { huddleHeading } from '../title';
 import { copy } from '../../../../themes/active';
-
-/** A member's penguin, small, for a label in the editor or in a claim. Empty for the user and the assistant. */
-export function ActorMark({ actor, size = 14 }: { actor: Actor; size?: number }) {
-  if (!memberIdOf(actor)) {
-    return null;
-  }
-
-  const look = memberLook(actor);
-
-  return <MemberAvatar initials={look.initials} color={look.color} size={size} avatar={look.avatar} />;
-}
-
-/** The initials for a name: its first letter and the first letter of the next word, or the first two letters. */
-export const initialsOf = (name: string): string => {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  if (words.length >= 2) {
-    return (words[0][0] + words[1][0]).toUpperCase();
-  }
-
-  return name.slice(0, 2).toUpperCase();
-};
-
-/** The persona's look is a member's look: a penguin in its own colour and a headset, in every place a member shows. */
-export const PERSONA_COLOR = colorOf(1);
-export const personaLook = (): { initials: string; color: string; name: string; avatar: { headwear: string; outfit: string } } => {
-  const name = personaName();
-
-  return { initials: initialsOf(name), color: PERSONA_COLOR, name, avatar: { headwear: 'headset', outfit: 'none' } };
-};
-
-type Look = { initials: string; color: string; name: string; avatar?: { headwear: string; outfit: string } };
-
-function lookFrom(name: string, member: HuddleMemberInfo | undefined, hat: Hat | undefined): Look {
-  return {
-    initials: member?.initials ?? hat?.initials ?? initialsOf(name),
-    color: member ? colorOf(member.color) : colorOf(hat?.color ?? 2),
-    name,
-    avatar: member?.avatar ?? hat?.avatar ?? undefined
-  };
-}
-
-/** The member's avatar colour, from the huddle when the member is in it. */
-export const memberLook = (actor: Actor): Look => {
-  const id = memberIdOf(actor);
-  const member = id ? huddle.value?.members.find((item) => item.threadId === id) : undefined;
-  const name = id ? (memberNames.value[id] ?? member?.name ?? copy.huddle.member) : copy.huddle.member;
-  // After the huddle the member is no longer in it: its look comes from its expert, found by name.
-  loadHats();
-  const hat = member ? undefined : hatList.value.find((candidate) => candidate.name === name);
-
-  return lookFrom(name, member, hat);
-};
 
 /** The colour of each member's name, for the @mentions in a message. The same object until the roster changes, so a message is not redrawn for nothing. */
 let colorsFor: { members: unknown; colors: Record<string, string> } | null = null;
@@ -198,12 +147,6 @@ export function ModeratorName() {
       <Tag>{copy.huddle.moderator}</Tag>
     </div>
   );
-}
-
-export interface HuddleStats {
-  posts: number;
-  experts: number;
-  ms?: number;
 }
 
 const duration = (ms: number): string => {

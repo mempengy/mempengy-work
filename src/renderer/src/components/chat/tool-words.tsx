@@ -21,6 +21,9 @@ export const appName = (bundleId: string) => humanize(bundleId.split('.').pop() 
 
 /** [done, while running] wording per tool. {x} is a short, human subject (a file, a site, a title) when the call has one. */
 export const WORDS: Record<string, [string, string, ((arg: (key: string) => string) => string)?]> = {
+  memory_save: [copy.chat.tools.memory_save.done, copy.chat.tools.memory_save.doing],
+  write_docx: [copy.chat.tools.write_docx.done, copy.chat.tools.write_docx.doing, (arg) => base(arg('path'))],
+  write_xlsx: [copy.chat.tools.write_xlsx.done, copy.chat.tools.write_xlsx.doing, (arg) => base(arg('path'))],
   bash: [copy.chat.tools.bash.done, copy.chat.tools.bash.doing],
   execute: [copy.chat.tools.execute.done, copy.chat.tools.execute.doing],
   read_file: [copy.chat.tools.read_file.done, copy.chat.tools.read_file.doing, (arg) => base(arg('file_path') || arg('path'))],

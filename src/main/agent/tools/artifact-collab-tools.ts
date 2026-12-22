@@ -1,6 +1,6 @@
 import { tool } from 'langchain';
 import { z } from 'zod';
-import { CLAIM_TTL_MS } from '../../../shared/huddle/hats';
+import { CLAIM_TTL_MS } from '../../claims';
 import { safe } from './tool-helpers';
 import { idArg } from './artifact-args';
 import type { ArtifactSession } from './artifact-session';

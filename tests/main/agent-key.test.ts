@@ -50,6 +50,6 @@ test('values that join into the same text do not collide', () => {
 });
 
 test('two inputs that differ only in the huddle hat give different agents', () => {
-  assert.notEqual(agentKey({ ...base, hat: 'critic:You are the Critic.' }), agentKey(base));
-  assert.notEqual(agentKey({ ...base, hat: 'critic:You are the Critic.' }), agentKey({ ...base, hat: 'cfo:You are the CFO.' }));
+  assert.notEqual(agentKey({ ...base, role: 'critic:You are the Critic.' }), agentKey(base));
+  assert.notEqual(agentKey({ ...base, role: 'critic:You are the Critic.' }), agentKey({ ...base, role: 'cfo:You are the CFO.' }));
 });

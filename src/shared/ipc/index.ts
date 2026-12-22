@@ -25,6 +25,12 @@ import type { McpServerInfo, McpServerInput } from './connectors';
 import type { SkillInfo, GithubSkillPreview, PluginsState, PluginPreview } from './plugins';
 import type { DataProgress, ImportPreview, DataUsage } from './data';
 
+/**
+ * What became of a message: it went to the agent, waits for it, or went to experts alone. `queueFull` and `notSent` (no model, or the
+ * chat's folder is gone: the chat shows why) were not taken, so the composer keeps the message.
+ */
+export type SubmitResult = 'sent' | 'queued' | 'experts' | 'queueFull' | 'notSent';
+
 export type { HuddleInfo, HuddleMemberInfo, HuddleTeam } from '../huddle/types';
 export type {
   Modality,
@@ -134,23 +140,12 @@ export interface IpcInvoke {
   'huddle:start': (threadId: string, goal: string, hatIds: string[]) => HuddleInfo;
   'huddle:add': (threadId: string, hatId: string) => HuddleInfo;
   'huddle:remove': (threadId: string, name: string) => HuddleInfo | null;
-  /** The user's own words to one member, in its thread. */
-  'huddle:tell': (threadId: string, name: string, text: string) => void;
-  /** The user's message to experts by name: shown in the chat and delivered to them alone, not to the facilitator. */
-  'huddle:say': (threadId: string, names: string[], text: string) => void;
-  /**
-   * The user asks one expert a question, with no Huddle session running: the expert answers on its own and no Huddle session starts,
-   * also for an expert this chat never had. False when there is no such expert, or a Huddle session is running (the caller goes the usual way).
-   */
-  'huddle:consult': (threadId: string, hatId: string, text: string) => boolean;
   /** The expert the user is talking to: a message with no @ goes to it. Null when none. */
   'huddle:focus': (threadId: string) => { hatId: string; name: string } | null;
   'huddle:clearFocus': (threadId: string) => void;
   /** The experts the user asked who have not replied yet, in the order asked. */
   'huddle:replying': (threadId: string) => string[];
   'huddle:end': (threadId: string) => void;
-  /** The user mentioned a member in a document comment. */
-  'huddle:mentionInComment': (threadId: string, name: string, commentId: number) => void;
   'huddle:stop': (threadId: string) => void;
   'huddle:resume': (threadId: string) => void;
   'huddle:keepGoing': (threadId: string) => void;
@@ -230,6 +225,11 @@ export interface IpcInvoke {
   'chat:attach': () => LiveChat[];
   /** A chat's current state and where it is in its sequence. Apply deltas with a higher `seq` on top of it. */
   'chat:snapshot': (id: string) => ChatSnapshot;
+  /**
+   * What the user wrote in the composer. The main process decides who it is for (the names in it, the expert the user is talking to) and
+   * whether it goes out now or waits for the agent.
+   */
+  'chat:submit': (threadId: string, text: string, attachments: Attachment[]) => SubmitResult;
   'threads:rewindPreview': (id: string, userIndex: number) => RewindPreview;
   'threads:rewind': (id: string, userIndex: number, restoreFiles?: boolean) => { text: string; attachments?: Attachment[] };
   'threads:fork': (id: string, userIndex?: number) => ThreadRow;
@@ -243,8 +243,6 @@ export interface IpcInvoke {
   'agent:answer': (threadId: string, callId: string, answers: AskAnswer[] | null) => void;
   /** Stops the run. If it is waiting on an approval or a question, that is rejected or skipped first. */
   'agent:stop': (threadId: string) => void;
-  /** Holds a message until the run's next step, or until the agent is free. False when the queue is full. */
-  'queue:add': (threadId: string, text: string, attachments: Attachment[]) => boolean;
   'queue:remove': (threadId: string, id: string) => void;
   /** Stops the run under way, if any, and sends this waiting message. */
   'queue:sendNow': (threadId: string, id: string) => void;

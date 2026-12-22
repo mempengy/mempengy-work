@@ -120,7 +120,7 @@ test('while the huddle is ending, members wrap up within the same limit: the res
 
   assert.ok(names.every((name) => huddles.member(memberOf(name))!.status === 'idle'));
   runs.starts = [];
-  service.end(huddles.active(parent.id)!.id, 'user');
+  service.end(huddles.active(parent.id)!.id);
   const wraps = () => (runs.starts as [string, string][]).filter(([, text]) => text.includes('Wrapping up'));
   assert.equal(wraps().length, 2, 'only two run at once');
   const running = () => names.filter((name) => huddles.member(memberOf(name))!.status === 'running');
@@ -189,7 +189,7 @@ test('ending waits for every member to report, then asks the facilitator for the
   const critic = memberOf('Critic');
   const legal = memberOf('Legal');
   runs.starts = [];
-  service.end(huddleId, 'user');
+  service.end(huddleId);
   assert.equal(huddles.get(huddleId)!.status, 'ending');
   assert.ok(runs.starts.some(([threadId, text]) => threadId === critic && text.includes('Wrapping up')));
   assert.ok(!runs.starts.some(([, text]) => text.includes('Write the summary')), 'no summary before the members report');
@@ -214,7 +214,7 @@ test('a main chat that is still busy when the huddle closes is asked for the sum
   const critic = memberOf('Critic');
   runs.busy.add(parent.id);
   runs.starts = [];
-  service.end(huddleId, 'user');
+  service.end(huddleId);
   service.done(critic, 'Checked.');
   assert.equal(huddles.get(huddleId)!.status, 'ended');
   assert.ok(!runs.starts.some(([startedThreadId]) => startedThreadId === parent.id), 'not started over its running turn');
@@ -260,7 +260,7 @@ for (const how of ['resume', 'end', 'forceStop'] as const) {
     service.recover(); // the app was restarted: both are paused
     const [first, second] = [huddles.active(parent.id)!.id, huddles.active(other.id)!.id];
     if (how === 'end') {
-      service.end(first, 'user');
+      service.end(first);
     } else {
       service[how](first);
     }
@@ -388,7 +388,7 @@ test('while the huddle is ending, members cannot wake each other, and a finished
   const legal = memberOf('Legal');
   service.onTurnEnd(critic);
   service.onTurnEnd(legal);
-  service.end(huddles.active(parent.id)!.id, 'user');
+  service.end(huddles.active(parent.id)!.id);
   runs.starts = [];
   // Critic answers the wrap-up request while asking Legal something: Legal must not be woken for it.
   service.ask(critic, 'Legal', 'One more thing?');
@@ -416,7 +416,7 @@ test('force stop stops every run, asks for no summary and ends the huddle at onc
   const legal = memberOf('Legal');
   runs.busy.add(critic).add(parent.id);
   runs.starts = [];
-  service.end(huddles.active(parent.id)!.id, 'user');
+  service.end(huddles.active(parent.id)!.id);
   const id = huddles.active(parent.id)!.id;
   service.forceStop(id);
   assert.equal(huddles.get(id)!.status, 'ended');
@@ -430,7 +430,7 @@ test('while the huddle is ending, the user can still speak to a member and it an
   service.start(parent.id, 'Review the price', [hat('critic'), hat('legal')]);
   const critic = memberOf('Critic');
   service.onTurnEnd(critic);
-  service.end(huddles.active(parent.id)!.id, 'user');
+  service.end(huddles.active(parent.id)!.id);
   runs.starts = [];
   service.tell(parent.id, 'Critic', 'What did you mean?');
   assert.ok(runs.starts.some(([threadId, text]) => threadId === critic && /What did you mean/.test(text)));
@@ -565,7 +565,7 @@ test('a follow-up to an expert of a closed huddle is answered by that expert alo
   service.start(parent.id, 'Review', [hat('critic'), hat('legal')]);
   const legal = memberOf('Legal');
   const huddle = huddles.active(parent.id)!;
-  service.end(huddle.id, 'user');
+  service.end(huddle.id);
   for (const member of huddles.members(huddle.id)) {
     service.onTurnEnd(member.threadId);
   }
@@ -676,7 +676,7 @@ test('an expert answering a follow-up can ask the facilitator to propose a huddl
   service.start(parent.id, 'Review', [hat('critic'), hat('legal')]);
   const running = memberOf('Legal');
   assert.throws(() => service.suggest(running, 't', 'g', ['Critic']), /Only an expert answering a follow-up/);
-  service.end(service['d'].huddles.active(parent.id)!.id, 'user');
+  service.end(service['d'].huddles.active(parent.id)!.id);
   for (const threadId of [memberOf('Critic'), running]) {
     service.onTurnEnd(threadId);
   }
