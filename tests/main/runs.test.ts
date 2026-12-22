@@ -166,7 +166,7 @@ test('the first message gives the chat a written title right away without waitin
       });
       emit({ type: 'run_end', threadId: id, reason: 'done' });
     },
-    title: async (model, user) => {
+    title: async (_threadId, model, user) => {
       titleCalls.push([model, user]);
 
       return 'A written title';
@@ -208,7 +208,7 @@ test('title generation falls back to the chat model if the quick helper model fa
   settings.helperFor = () => 'p:quick';
   deps.agent = {
     ...deps.agent,
-    title: async (model) => {
+    title: async (_threadId, model) => {
       models.push(model);
 
       return model === 'p:quick' ? null : 'Fallback title';

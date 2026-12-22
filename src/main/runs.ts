@@ -235,9 +235,9 @@ export class RunCoordinator {
     try {
       const { settings, threads, agent } = this.d;
       const quick = settings.helperFor('quick');
-      let t = await agent.title(quick || model, prompt);
+      let t = await agent.title(threadId, quick || model, prompt);
       if (!t && quick && quick !== model) {
-        t = await agent.title(model, prompt);
+        t = await agent.title(threadId, model, prompt);
       }
 
       const updated = t && (sideChatTitle ? threads.setSideChatTitle(threadId, t) : threads.setGeneratedTitle(threadId, t));

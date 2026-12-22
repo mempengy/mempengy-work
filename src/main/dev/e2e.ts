@@ -160,7 +160,7 @@ export async function runE2e(paths: AppPaths) {
   }
 
   if (process.env['PENGY_E2E_TITLE']) {
-    console.log('E2E> title:', JSON.stringify(await svc.title(model, prompt)));
+    console.log('E2E> title:', JSON.stringify(await svc.title(o.threadId, model, prompt)));
   }
 
   const second = process.env['PENGY_E2E_SECOND'];
