@@ -5,8 +5,9 @@ import { basename, isAbsolute, join, resolve, sep } from 'node:path'
 import { and, asc, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm'
 import type { ThreadMode } from '../shared/events'
 import type { ProjectInfo, ProjectPatch, WorkspaceInfo, WorkspaceTree } from '../shared/ipc'
+import { ownerChatOf } from './chat-owner'
 import { orm } from './migrations'
-import { projects, sideChats, threads, workspaces } from './schema'
+import { projects, threads, workspaces } from './schema'
 import { copy } from '../themes/active'
 
 const parseList = (json: string): string[] => {
@@ -200,27 +201,9 @@ export class ProjectStore {
   }
 
   projectOf(threadId: string): ProjectInfo | undefined {
-    const taskId = this.resourceThreadId(threadId)
+    const taskId = ownerChatOf(this.orm, threadId)
     const r = this.orm.select({ projectId: threads.projectId }).from(threads).where(eq(threads.id, taskId)).get()
     return r?.projectId ? this.getProject(r.projectId) : undefined
-  }
-
-  /** Side chats execute separately, but use the owning chat's files and project. */
-  private resourceThreadId(threadId: string): string {
-    let current = threadId
-    const seen = new Set<string>()
-    while (!seen.has(current)) {
-      seen.add(current)
-      const row = this.orm
-        .select({ parentId: threads.parentThreadId })
-        .from(sideChats)
-        .innerJoin(threads, eq(threads.id, sideChats.threadId))
-        .where(eq(sideChats.threadId, current))
-        .get()
-      if (!row?.parentId) break
-      current = row.parentId
-    }
-    return current
   }
 
   /** A chat that works somewhere else than its project folder (a worker in its worktree). Set once at startup. */
@@ -228,9 +211,9 @@ export class ProjectStore {
 
   /** Where this chat's agent works: the project's linked folder, else the project's storage, else the chat's own scratch directory. */
   rootOf(threadId: string): string {
-    const worktree = this.worktreeOf(threadId)
+    const taskId = ownerChatOf(this.orm, threadId)
+    const worktree = this.worktreeOf(taskId)
     if (worktree) return worktree
-    const taskId = this.resourceThreadId(threadId)
     const p = this.projectOf(threadId)
     const mode = this.orm.select({ mode: threads.mode }).from(threads).where(eq(threads.id, taskId)).get()?.mode
     if (mode === 'code' && !p?.folderPath) throw new Error(copy.system.projects.chatNeedsFolder)
@@ -245,7 +228,7 @@ export class ProjectStore {
   foldersOf(threadId: string): { folders: string[]; missing: string[]; readOnly: boolean } {
     const all = this.projectOf(threadId)?.extraFolders ?? []
     // A worker edits its own copy of the main folder; writing to the user's other folders would break that isolation.
-    return { folders: all.filter(isFolder), missing: all.filter((f) => !isFolder(f)), readOnly: !!this.worktreeOf(threadId) }
+    return { folders: all.filter(isFolder), missing: all.filter((f) => !isFolder(f)), readOnly: !!this.worktreeOf(ownerChatOf(this.orm, threadId)) }
   }
 
   missingFolders(id: string): string[] {

@@ -8,8 +8,9 @@ import type { Queue } from '../shared/queue'
 import { HIT_END, HIT_START } from '../shared/search'
 import type { ContentHit, SideChatInfo, SideChatSource, ThreadItem, ThreadRow } from '../shared/ipc'
 import { and, asc, desc, eq, like, gte, isNotNull, lt, notExists, sql, type SQLWrapper } from 'drizzle-orm'
+import { ownerChatOf } from './chat-owner'
 import { migrateDatabase, orm } from './migrations'
-import { huddleMembers, huddles, items, sideChats, threadMeta, threads } from './schema'
+import { huddleMembers, items, sideChats, threadMeta, threads } from './schema'
 import type { TurnRecord } from './snapshots'
 import { copy } from '../themes/active'
 
@@ -120,33 +121,9 @@ export class ThreadStore {
     return rows.filter((r) => !seen.has(r.threadId) && !!seen.add(r.threadId)).slice(0, limit)
   }
 
-  /** Side chats have their own transcript/checkpoint, but share chat-owned resources with their parent. */
+  /** Side chats and huddle members have their own transcript and checkpoints, but share the resources of the chat they belong to. */
   resourceThreadId(threadId: string): string {
-    let current = threadId
-    const seen = new Set<string>()
-    while (!seen.has(current)) {
-      seen.add(current)
-      // A huddle member works in its parent chat's documents, so it resolves to that chat.
-      const member = this.orm
-        .select({ threadId: huddles.threadId })
-        .from(huddleMembers)
-        .innerJoin(huddles, eq(huddles.id, huddleMembers.huddleId))
-        .where(eq(huddleMembers.threadId, current))
-        .get()
-      if (member) {
-        current = member.threadId
-        continue
-      }
-      const row = this.orm
-        .select({ parentId: threads.parentThreadId })
-        .from(sideChats)
-        .innerJoin(threads, eq(threads.id, sideChats.threadId))
-        .where(eq(sideChats.threadId, current))
-        .get()
-      if (!row?.parentId) break
-      current = row.parentId
-    }
-    return current
+    return ownerChatOf(this.orm, threadId)
   }
 
   get(id: string): ThreadRow | null {

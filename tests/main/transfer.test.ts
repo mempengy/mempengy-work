@@ -7,6 +7,7 @@ import { test } from 'node:test'
 import yazl from 'yazl'
 import { createWriteStream } from 'node:fs'
 import { migrateDatabase } from '../../src/main/migrations'
+import { NOT_EXPORTED, TABLES } from '../../src/main/transfer/format'
 import { exportAll } from '../../src/main/transfer/export'
 import { applyImport, ImportError, previewImport, shiftArtifactRefs } from '../../src/main/transfer/import'
 
@@ -170,4 +171,9 @@ test('paths inside the old workspace folder follow to the new one', async () => 
 test('document links shift by the offset and nothing else changes', () => {
   assert.equal(shiftArtifactRefs('a [[doc:2|T]] b [[flow:7]] "artifactId":4 id 9', 10), 'a [[doc:12|T]] b [[flow:17]] "artifactId":14 id 9')
   assert.equal(shiftArtifactRefs('x [[doc:2]]', 0), 'x [[doc:2]]')
+})
+
+test('every table is exported, or listed as left out', () => {
+  const rows = freshDb().prepare("SELECT name FROM pragma_table_list WHERE schema = 'main' AND type IN ('table', 'virtual') AND name NOT LIKE 'sqlite_%' AND name <> '__drizzle_migrations'").all() as { name: string }[]
+  assert.deepEqual(rows.map((r) => r.name).sort(), [...TABLES, ...NOT_EXPORTED].sort())
 })

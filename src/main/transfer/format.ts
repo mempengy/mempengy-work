@@ -19,12 +19,14 @@ export interface Manifest {
   files: Record<string, ManifestFile>
 }
 
-/** Database tables in the order they can be inserted (parents first). `artifact_claims` is left out: claims expire by themselves. */
+/** Database tables in the order they can be inserted (parents first). A table that should not travel goes in `NOT_EXPORTED`. */
 export const TABLES = [
   'workspaces', 'projects', 'hats', 'huddle_teams', 'threads', 'items', 'thread_meta', 'side_chats', 'workers',
   'huddles', 'huddle_members', 'huddle_messages', 'huddle_inbox', 'artifacts', 'artifact_versions', 'comments', 'chat_hats',
   'lg_checkpoints', 'lg_writes', 'token_usage'
 ] as const
+/** Claims expire by themselves, and the search index is rebuilt as rows are added. */
+export const NOT_EXPORTED: readonly string[] = ['artifact_claims', 'items_fts']
 export type TableName = (typeof TABLES)[number]
 
 export const tablePath = (t: TableName) => `data/${t}.jsonl`
