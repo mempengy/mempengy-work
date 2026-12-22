@@ -69,7 +69,7 @@ export const fakeSettings: PublicSettings = {
   sandboxAvailable: true,
   sandboxLabel: 'macOS Seatbelt',
   computerAccess: 'ask',
-  huddleBudget: 5_000_000,
+  huddleBudget: 0,
   maxParallelAgents: 2,
   huddleHatch: true,
   huddleHatchLimit: 12,

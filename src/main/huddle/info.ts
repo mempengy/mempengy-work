@@ -1,5 +1,5 @@
 import { memberActor } from '../../shared/actor';
-import { PRESET_HATS, type Hat } from '../../shared/huddle/hats';
+import { PRESET_HATS, UNLIMITED_BUDGET, type Hat } from '../../shared/huddle/hats';
 import type { HuddleInfo } from '../../shared/ipc';
 import type { ArtifactStore } from '../artifacts';
 import type { ClaimStore } from '../claims';
@@ -39,14 +39,17 @@ export function huddleInfo(deps: InfoDeps, huddleId: string): HuddleInfo | null 
 
   const members = deps.huddles.members(huddleId);
   const claims = claimsOf(deps, huddle.threadId);
+  const usedTokens = deps.usage([huddle.threadId, ...members.map((member) => member.threadId)], huddle.startedAt);
+  // The flag is gone after a restart, so a paused huddle that has nothing left of its budget counts too.
+  const isSpent = huddle.status === 'paused' && huddle.budgetTokens !== UNLIMITED_BUDGET && usedTokens >= huddle.budgetTokens;
 
   return {
     id: huddle.id,
     status: huddle.status,
     goal: huddle.goal,
     budgetTokens: huddle.budgetTokens,
-    usedTokens: deps.usage([huddle.threadId, ...members.map((member) => member.threadId)], huddle.startedAt),
-    budgetReached: deps.budgetReached(huddle.id),
+    usedTokens,
+    budgetReached: deps.budgetReached(huddle.id) || isSpent,
     claims,
     members: members.map((member) => {
       const hat = deps.hatOf?.(member.hatId, huddle.threadId) ?? PRESET_HATS.find((preset) => preset.id === member.hatId);

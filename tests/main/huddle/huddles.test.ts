@@ -38,7 +38,7 @@ test('status and budget can be changed', () => {
   const { store } = setup();
   const huddle = store.create('chat', 'g');
   store.setStatus(huddle.id, 'paused');
-  store.addBudget(huddle.id, BUDGET_STEP_TOKENS);
+  store.setBudget(huddle.id, DEFAULT_BUDGET_TOKENS + BUDGET_STEP_TOKENS);
   assert.equal(store.get(huddle.id)!.status, 'paused');
   assert.equal(store.get(huddle.id)!.budgetTokens, DEFAULT_BUDGET_TOKENS + BUDGET_STEP_TOKENS);
 });

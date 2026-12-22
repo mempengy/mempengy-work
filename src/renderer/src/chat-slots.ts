@@ -108,6 +108,8 @@ export interface ChatSlots {
   approvalCards?: Readonly<Record<string, ComponentType<ApprovalSlotProps>>>;
   /** Under the chat's header. */
   ChatStrip?: ComponentType<{ threadId: string | null; isRunning: boolean }>;
+  /** Something the feature needs an answer to, where the agent's questions are asked; a question comes first. */
+  composerCard?: { isShown: () => boolean; Component: ComponentType };
   /** Just above the message box. */
   ComposerNote?: ComponentType;
   /** Inside the message box, before what is attached. */

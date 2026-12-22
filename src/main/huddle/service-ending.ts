@@ -156,10 +156,18 @@ export class HuddleEnding extends HuddleBus {
 
   /** The user lets a huddle that used its budget go on, with one more step of tokens. */
   keepGoing(huddleId: string) {
-    if (this.d.huddles.get(huddleId)?.budgetTokens !== UNLIMITED_BUDGET) {
-      this.d.huddles.addBudget(huddleId, BUDGET_STEP_TOKENS);
+    const huddle = this.d.huddles.get(huddleId);
+    if (huddle && huddle.budgetTokens !== UNLIMITED_BUDGET) {
+      // From what is used, if that is past the budget, so the step is never spent before it starts.
+      this.d.huddles.setBudget(huddleId, Math.max(huddle.budgetTokens, this.spent(huddle)) + BUDGET_STEP_TOKENS);
     }
 
+    this.resume(huddleId);
+  }
+
+  /** The user lets this huddle go on with no budget at all. The one set in Settings stays as it is. */
+  removeLimit(huddleId: string) {
+    this.d.huddles.setBudget(huddleId, UNLIMITED_BUDGET);
     this.resume(huddleId);
   }
 
@@ -177,10 +185,16 @@ export class HuddleEnding extends HuddleBus {
     return huddle?.status === 'running' && this.checkBudget(huddle);
   }
 
+  /** What the huddle has used of its budget: the facilitator and every member. */
+  private spent(huddle: HuddleRow): number {
+    const threads = [huddle.threadId, ...this.d.huddles.members(huddle.id).map((member) => member.threadId)];
+
+    return this.d.usage(threads, huddle.startedAt);
+  }
+
   /** Pauses the huddle when it has used its budget, and the user decides what happens next. True when it did. */
   protected checkBudget(huddle: HuddleRow): boolean {
-    const threads = [huddle.threadId, ...this.d.huddles.members(huddle.id).map((member) => member.threadId)];
-    if (huddle.budgetTokens === UNLIMITED_BUDGET || this.d.usage(threads, huddle.startedAt) < huddle.budgetTokens) {
+    if (huddle.budgetTokens === UNLIMITED_BUDGET || this.spent(huddle) < huddle.budgetTokens) {
       return false;
     }
 

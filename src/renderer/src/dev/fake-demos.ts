@@ -107,6 +107,29 @@ function playHuddle(threadId: string): Steps {
   ];
 }
 
+/** A huddle that used its budget, for the card above the message box. */
+const playHuddleBudget = (threadId: string): Steps => [
+  [200, { type: 'run_start', threadId }],
+  [
+    300,
+    {
+      type: 'huddle_state',
+      huddle: {
+        id: 'hd-budget',
+        threadId,
+        goal: 'Tighten the pricing brief',
+        status: 'paused',
+        usedTokens: 5_012_000,
+        budgetTokens: 5_000_000,
+        budgetReached: true,
+        claims: [],
+        members: [fakeCfo('checking margins')]
+      } as never
+    }
+  ],
+  [200, { type: 'run_end', threadId, reason: 'done' }]
+];
+
 function playSummary(threadId: string): Steps {
   const sm = (line: string): [number, AgentEvent][] => line.split(/(?<= )/).map((word, i) => [i === 0 ? 400 : 40, { type: 'summary_token', text: word }]);
   const summary =
@@ -274,6 +297,7 @@ const playDocument = (threadId: string): Steps =>
 /** The demos a message can ask for. Any other message plays the research run. */
 const DEMOS: [RegExp, (threadId: string) => Steps][] = [
   [/\bthink\b/i, playThinking],
+  [/\bbudget demo\b/i, playHuddleBudget],
   [/\bhuddle demo\b/i, playHuddle],
   [/\bsummarize demo\b/i, playSummary],
   [/\bdelegate demo\b/i, playDelegation],

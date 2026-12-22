@@ -66,17 +66,19 @@ interface ChatFooterProps {
   children: ComponentChildren;
 }
 
-/** The composer under the messages, with the pending question above it. */
+/** The composer under the messages, with what waits for an answer above it: the agent's question, or else a feature's card. */
 function ChatFooter({ atBottom, follow, pendingAsk, children }: ChatFooterProps) {
-  const { ComposerNote } = chatSlots;
+  const { ComposerNote, composerCard } = chatSlots;
+  const FeatureCard = !pendingAsk && composerCard?.isShown() ? composerCard.Component : undefined;
 
   return (
     <div class="relative shrink-0 px-6 pb-5 pt-1">
       <div class="pointer-events-none absolute inset-x-0 -top-6 h-6 bg-gradient-to-t from-background to-transparent" />
       <JumpToLatest atBottom={atBottom} onJump={follow} />
       {pendingAsk && <AskPanel key={pendingAsk.callId} b={pendingAsk} />}
+      {FeatureCard && <FeatureCard />}
       {ComposerNote && <ComposerNote />}
-      <div class={cn(pendingAsk && 'opacity-60 transition-opacity hover:opacity-100 focus-within:opacity-100')}>{children}</div>
+      <div class={cn((pendingAsk || FeatureCard) && 'opacity-60 transition-opacity hover:opacity-100 focus-within:opacity-100')}>{children}</div>
     </div>
   );
 }

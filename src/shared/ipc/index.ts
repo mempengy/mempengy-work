@@ -149,6 +149,7 @@ export interface IpcInvoke {
   'huddle:stop': (threadId: string) => void;
   'huddle:resume': (threadId: string) => void;
   'huddle:keepGoing': (threadId: string) => void;
+  'huddle:removeLimit': (threadId: string) => void;
   /** Stops every run of the huddle at once and ends it with no summary, so no more tokens are spent. */
   'huddle:forceStop': (threadId: string) => void;
   'git:state': (threadId: string) => GitState | null;

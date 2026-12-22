@@ -182,12 +182,8 @@ export class HuddleStore {
     this.orm.update(huddles).set({ status }).where(eq(huddles.id, huddleId)).run();
   }
 
-  addBudget(huddleId: string, tokens: number) {
-    this.orm
-      .update(huddles)
-      .set({ budgetTokens: sql`${huddles.budgetTokens} + ${tokens}` })
-      .where(eq(huddles.id, huddleId))
-      .run();
+  setBudget(huddleId: string, tokens: number) {
+    this.orm.update(huddles).set({ budgetTokens: tokens }).where(eq(huddles.id, huddleId)).run();
   }
 
   end(huddleId: string, summary: string) {

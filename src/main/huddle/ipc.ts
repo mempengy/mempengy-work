@@ -22,6 +22,14 @@ export function huddleHandlers({
   chatHats: ChatHatStore;
   teams: TeamStore;
 }): HuddleHandlers {
+  /** A handler for something the user does to the chat's huddle; nothing happens when the chat has none. */
+  const onActive = (act: (huddleId: string) => void) => (_e: unknown, threadId: string) => {
+    const huddle = huddles.active(threadId);
+    if (huddle) {
+      act(huddle.id);
+    }
+  };
+
   return {
     'hats:list': (_e, threadId) => hatsOf(threadId),
     'hats:promote': (_e, threadId, hatId) => chatHats.promote(threadId, hatId),
@@ -50,35 +58,11 @@ export function huddleHandlers({
     'huddle:focus': (_e, threadId) => service.focusOf(threadId),
     'huddle:clearFocus': (_e, threadId) => service.clearFocus(threadId),
     'huddle:replying': (_e, threadId) => service.replyingNames(threadId),
-    'huddle:end': (_e, threadId) => {
-      const huddle = huddles.active(threadId);
-      if (huddle) {
-        service.end(huddle.id);
-      }
-    },
-    'huddle:stop': (_e, threadId) => {
-      const huddle = huddles.active(threadId);
-      if (huddle) {
-        service.stopAll(huddle.id);
-      }
-    },
-    'huddle:resume': (_e, threadId) => {
-      const huddle = huddles.active(threadId);
-      if (huddle) {
-        service.resume(huddle.id);
-      }
-    },
-    'huddle:forceStop': (_e, threadId) => {
-      const huddle = huddles.active(threadId);
-      if (huddle) {
-        service.forceStop(huddle.id);
-      }
-    },
-    'huddle:keepGoing': (_e, threadId) => {
-      const huddle = huddles.active(threadId);
-      if (huddle) {
-        service.keepGoing(huddle.id);
-      }
-    }
+    'huddle:end': onActive((huddleId) => service.end(huddleId)),
+    'huddle:stop': onActive((huddleId) => service.stopAll(huddleId)),
+    'huddle:resume': onActive((huddleId) => service.resume(huddleId)),
+    'huddle:forceStop': onActive((huddleId) => service.forceStop(huddleId)),
+    'huddle:keepGoing': onActive((huddleId) => service.keepGoing(huddleId)),
+    'huddle:removeLimit': onActive((huddleId) => service.removeLimit(huddleId))
   };
 }

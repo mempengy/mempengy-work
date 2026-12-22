@@ -4,6 +4,7 @@ import { copy } from '../../../themes/active';
 import { fillChatSlots } from '../chat-slots';
 import { settings } from '../state';
 import { loadFocus, loadHuddle } from './api';
+import { BudgetCard, isBudgetCardShown } from './components/BudgetCard';
 import { FocusChip } from './components/FocusChip';
 import { Hats } from './components/Hats';
 import { HuddleLimits } from './components/HuddleLimits';
@@ -32,6 +33,7 @@ export function registerHuddle() {
     transcript: { createMarker: createRowMarker, drawRow: drawHuddleRow, TextFrame: ModeratorFrame, UserText: MentionText },
     approvalCards: { huddle_start: HuddleSuggestion, huddle_add: HuddleSuggestion },
     ChatStrip: HuddleStrip,
+    composerCard: { isShown: isBudgetCardShown, Component: BudgetCard },
     ComposerNote: ReplyingLine,
     ComposerChip: FocusChip,
     useMentions: useMentionList,

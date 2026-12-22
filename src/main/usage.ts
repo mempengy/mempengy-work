@@ -11,6 +11,8 @@ import { formatModelRef } from '../shared/model-ref';
 type Call = Omit<typeof tokenUsage.$inferInsert, 'id' | 'at'>;
 
 const MAX_DAYS = 366;
+/** What a token read from the provider's cache counts for against a budget: about what it costs, next to an uncached one. */
+const CACHE_READ_WEIGHT = 0.1;
 const two = (value: number) => String(value).padStart(2, '0');
 const dayOf = (date: Date) => `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
 const none = (): TokenTotals => ({ input: 0, cached: 0, output: 0, calls: 0, unreported: 0 });
@@ -40,22 +42,24 @@ export class UsageStore {
       .run();
   }
 
-  /** Forgets calls from more than a year ago, a little more than the longest range `daily` can show. */
-  /** Tokens sent and written by these chats since a time: what a huddle has spent so far. */
+  /** What these chats have used of a budget since a time: tokens sent and written, with cached ones counted at `CACHE_READ_WEIGHT`. */
   spentBy(threadIds: string[], since: number): number {
     if (!threadIds.length) {
       return 0;
     }
 
     const rows = this.orm
-      .select({ input: tokenUsage.input, output: tokenUsage.output })
+      .select({ input: tokenUsage.input, output: tokenUsage.output, cacheRead: tokenUsage.cacheRead })
       .from(tokenUsage)
       .where(and(inArray(tokenUsage.threadId, threadIds), gte(tokenUsage.at, since)))
       .all();
 
-    return rows.reduce((total, row) => total + row.input + row.output, 0);
+    const total = rows.reduce((sum, row) => sum + Math.max(0, row.input - row.cacheRead) + row.cacheRead * CACHE_READ_WEIGHT + row.output, 0);
+
+    return Math.round(total);
   }
 
+  /** Forgets calls from more than a year ago, a little more than the longest range `daily` can show. */
   prune(now = new Date()) {
     const cutoff = new Date(now.getFullYear(), now.getMonth(), now.getDate() - MAX_DAYS).getTime();
     this.orm.delete(tokenUsage).where(lt(tokenUsage.at, cutoff)).run();

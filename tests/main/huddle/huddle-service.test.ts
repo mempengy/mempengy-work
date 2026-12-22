@@ -441,8 +441,9 @@ test('a model call is refused once the huddle has used its budget, even mid-run,
   const huddle = service.start(parent.id, 'Review', [hat('critic'), hat('legal')]);
   const legal = memberOf('Legal');
   const critic = memberOf('Critic');
+  huddles.setBudget(huddle.id, 1_000_000);
   assert.equal(service.overBudget(legal), false);
-  spent.n = huddle.budgetTokens;
+  spent.n = 1_000_000;
   assert.equal(service.overBudget(legal), true, 'the call that finds the budget spent is refused');
   assert.equal(huddles.get(huddle.id)!.status, 'paused');
   assert.equal(service.overBudget(critic), true, 'a member still mid-step is refused too');
@@ -450,6 +451,24 @@ test('a model call is refused once the huddle has used its budget, even mid-run,
   service.keepGoing(huddle.id);
   spent.n = 0;
   assert.equal(service.overBudget(legal), false, 'after Keep going the calls run again');
+});
+
+test('Keep going adds a step on top of what is used, and removing the limit stops the pauses for that huddle', () => {
+  const { parent, service, hat, memberOf, huddles, spent } = setup();
+  const huddle = service.start(parent.id, 'Review', [hat('critic')]);
+  const critic = memberOf('Critic');
+  huddles.setBudget(huddle.id, 1_000_000);
+  spent.n = 2_500_000;
+  assert.equal(service.overBudget(critic), true);
+  service.keepGoing(huddle.id);
+  assert.equal(huddles.get(huddle.id)!.budgetTokens, 3_500_000);
+  assert.equal(service.overBudget(critic), false);
+  spent.n = 4_000_000;
+  assert.equal(service.overBudget(critic), true);
+  service.removeLimit(huddle.id);
+  assert.equal(huddles.get(huddle.id)!.status, 'running');
+  assert.equal(huddles.get(huddle.id)!.budgetTokens, 0);
+  assert.equal(service.overBudget(critic), false);
 });
 
 test('the user speaking to an expert reaches that expert alone, and its answer goes to the user without waking the facilitator', () => {
@@ -554,7 +573,7 @@ test('ending does not wake an expert that was never called', () => {
 test('a huddle with an unlimited budget (0) never pauses for tokens', () => {
   const { parent, service, hat, memberOf, huddles, spent } = setup();
   const huddle = service.start(parent.id, 'Review', [hat('critic')]);
-  huddles.addBudget(huddle.id, -huddle.budgetTokens);
+  huddles.setBudget(huddle.id, 0);
   spent.n = 900_000_000;
   assert.equal(service.overBudget(memberOf('Critic')), false);
   assert.equal(huddles.get(huddle.id)!.status, 'running');

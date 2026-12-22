@@ -94,7 +94,18 @@ export default {
     hatchDetail:
       'When no expert fits the problem, the facilitator defines one. A hatched expert stays in that chat, so you can @-mention it again for as long as the chat exists, and you can make it permanent.',
     detail:
-      'A Huddle session pauses and asks before it passes this many tokens, counting every member. Unlimited never pauses it, so a Huddle session can run up a large bill: use it with care. Applies to Huddle sessions you start from now on.'
+      'A Huddle session pauses and asks before it passes this many tokens, counting every member. Tokens read from the cache count at a tenth. Unlimited never pauses it, so a Huddle session can run up a large bill: use it with care. Applies to Huddle sessions you start from now on.'
+  },
+  budgetCard: {
+    header: 'Huddle paused',
+    title: 'This Huddle used its token budget. How should it continue?',
+    used: (used: string, budget: string) => `${used} of ${budget} tokens used. Experts are paused.`,
+    addTokens: (amount: string) => `Add ${amount} tokens`,
+    addTokensDetail: 'Continue, and ask again when those run out.',
+    removeLimit: 'Remove the limit for this Huddle',
+    removeLimitDetail: 'Finish without pausing again.',
+    summarize: 'Stop and summarize',
+    summarizeDetail: 'Experts wrap up and you get the results so far.'
   },
   dialog: {
     goal: 'Goal',
@@ -128,19 +139,17 @@ export default {
     forceStop: 'Force stop',
     allIdle: 'Everyone is idle',
     endSummary: 'End with summary',
-    keepGoing: 'Keep going (+200k)',
-    summarize: 'Stop and summarize',
     noLimit: ' tokens, no limit',
     progress: (done: string | number | null | undefined, total: string | number | null | undefined) => `${done} of ${total} done`,
     moreWorking: (count: string | number | null | undefined) => `+${count} more working`,
     memberOpen: (name: string | number | null | undefined, status: string | number | null | undefined) => `${name}, ${status}. Open its work`,
     stopNow: 'Stop every run now and end Huddle without a summary',
-    tokensTitle: 'Tokens used by this Huddle session, against its budget',
+    tokensTitle: 'Tokens used by this Huddle session, against its budget. Cached tokens count at a tenth.',
     remove: 'Remove from huddle',
     wrapping: 'Wrapping up while members finish their current edits',
     memberMenu: (name: string | number | null | undefined, status: string | number | null | undefined) =>
       `${name}: ${status}. Click to open its work; right-click for more`,
-    budgetUsed: (budget: string | number | null | undefined) => `This huddle used its ${budget}-token budget.`,
+    budgetUsed: 'Paused: token budget used.',
     paused: 'Huddle paused. Members stopped mid-task; no edits were left half-done.'
   },
   avatarWorking: (initials: string | number | null | undefined) => `${initials}, working`,
