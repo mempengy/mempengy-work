@@ -8,6 +8,7 @@
 
 [Website](https://work.mempengy.com) · [Install](#install) · [Features](#what-it-does) · [Development](#development) · [Contributing](#adding-a-feature)
 
+[![License: MIT](https://img.shields.io/badge/license-MIT-22c55e)](LICENSE)
 ![Platform: macOS](https://img.shields.io/badge/platform-macOS-1d1a17?logo=apple&logoColor=white)
 ![Status: early development](https://img.shields.io/badge/status-early%20development-f59e0b)
 ![Built with Electron](https://img.shields.io/badge/built%20with-Electron-47848f?logo=electron&logoColor=white)
@@ -179,6 +180,4 @@ Native binaries (`@vscode/ripgrep-*`, `@ast-grep/cli-*`, `@colbymchenry/codegrap
 
 ## License
 
-<!-- TODO: choose a license and add a LICENSE file -->
-
-License to be decided. Notices for bundled third-party software are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+[MIT](LICENSE) © 2026 Muhammad Aditya Hilmy. Notices for bundled third-party software are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
