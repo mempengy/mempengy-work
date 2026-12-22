@@ -11,8 +11,10 @@ export interface ConsultationsDeps {
   recordUser?: HuddleServiceDeps['recordUser'];
   /** Finds an expert, or throws an error that lists the ones there are. */
   hatById: (id: string, chatId: string) => Hat;
-  /** Starts the expert's run with the user's question. */
-  ask: (memberThreadId: string, question: string) => void;
+  /** Recent visible chat turns this expert missed since it last spoke. */
+  recentChat?: (chatId: string, member: MemberRow) => string;
+  /** Starts the expert's run with the user's question and optional missed room context. */
+  ask: (memberThreadId: string, question: string, recentChat?: string) => void;
   /** The user now waits for this expert to answer. */
   awaitReply: (chatId: string, memberThreadIds: string[]) => void;
 }
@@ -20,7 +22,7 @@ export interface ConsultationsDeps {
 /** The user talking to one expert while no Huddle session runs, and an expert suggesting a session out of such a talk. */
 export class Consultations {
   /** Questions to an expert that was still answering, in order, until its run ends. */
-  private questions = new Map<string, string[]>();
+  private questions = new Map<string, { text: string; recentChat: string }[]>();
 
   /** Suggestions for a Huddle session, for a facilitator that was busy, by chat, until its run ends. */
   private suggestions = new Map<string, string[]>();
@@ -79,6 +81,7 @@ export class Consultations {
       return true;
     }
 
+    const recentChat = this.deps.recentChat?.(chatId, member) ?? '';
     // A message that names the expert with @ says who it is for; one that does not (the user is talking to it) gets a "Reply to" mark.
     const isNamed = mentionedMembers(question, [member]).length > 0;
     recordUser?.(chatId, question, isNamed ? undefined : member.name, member.hatId); // the hat is kept so a rewind can put the focus back
@@ -86,9 +89,9 @@ export class Consultations {
     awaitReply(chatId, [member.threadId]);
     // Still answering the last question: this one waits and goes in as soon as that answer is done.
     if (runs.isBusy(member.threadId)) {
-      this.questions.set(member.threadId, [...(this.questions.get(member.threadId) ?? []), question]);
+      this.questions.set(member.threadId, [...(this.questions.get(member.threadId) ?? []), { text: question, recentChat }]);
     } else {
-      ask(member.threadId, question);
+      ask(member.threadId, question, recentChat || undefined);
     }
 
     return true;
@@ -137,7 +140,8 @@ export class Consultations {
     const questions = this.questions.get(threadId);
     if (questions) {
       this.questions.delete(threadId);
-      this.deps.ask(threadId, questions.join('\n\n'));
+      const recentChat = questions.find((entry) => entry.recentChat)?.recentChat;
+      this.deps.ask(threadId, questions.map((entry) => entry.text).join('\n\n'), recentChat || undefined);
     }
 
     return !!questions;

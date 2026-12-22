@@ -67,7 +67,20 @@ export function huddleRunHooks(deps: HuddleRunHooksDeps): RunHooks {
       };
     },
     // Huddle mode is on for the chat: the user wants experts on this request. Starting a huddle switches it off.
-    notes: (threadId) => (deps.threads.get(threadId)?.huddle ? [HUDDLE_MODE_NOTE] : []),
+    // Also catch the facilitator up on any post-huddle expert exchanges since its last turn.
+    notes: (threadId) => {
+      const notes: string[] = [];
+      if (deps.threads.get(threadId)?.huddle) {
+        notes.push(HUDDLE_MODE_NOTE);
+      }
+
+      const catchUp = deps.service()?.facilitatorCatchUp(threadId);
+      if (catchUp) {
+        notes.push(catchUp);
+      }
+
+      return notes;
+    },
     inbox: (threadId) => deps.service()?.inboxFor(threadId) ?? [],
     onEvent: (threadId, ev) => deps.service()?.onEvent(threadId, ev),
     onTurnEnd: (threadId) => deps.service()?.onTurnEnd(threadId),

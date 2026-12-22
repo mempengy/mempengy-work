@@ -4,6 +4,7 @@ import { openStores } from '../../support/stores';
 import { HuddleStore } from '../../../src/main/huddle/store';
 import { HuddleService } from '../../../src/main/huddle/service';
 import { PRESET_HATS } from '../../../src/shared/huddle/hats';
+import type { ThreadItem } from '../../../src/shared/ipc';
 
 /** Records what the service starts and stops. A thread is busy only when a test says so. */
 class FakeRuns {
@@ -751,4 +752,110 @@ test('a question that waits for a busy expert keeps the line up after the first 
   service.onTurnEnd(legal);
   service.post(legal, 'Answer to the second.');
   assert.deepEqual(lastNames(), []);
+});
+
+test('switching to another expert in follow-up chat passes the missed exchange as context, and consecutive turns do not repeat it', () => {
+  const { db, threads } = openStores();
+  const parent = threads.create(null, 'm', { title: 'Chat' });
+  const runs = new FakeRuns();
+  const huddles = new HuddleStore(db);
+  const transcript: ThreadItem[] = [];
+  const service = new HuddleService({
+    huddles,
+    threads,
+    artifacts: { list: () => [] },
+    comments: { add: () => ({ id: 1 }) as never, reply: () => ({}) as never, resolve: () => undefined, list: () => [] },
+    runs,
+    usage: () => 0,
+    personaName: () => 'Pengy',
+    recordUser: (_t, text, replyTo) => transcript.push({ kind: 'user', text, quiet: true, ...(replyTo ? { replyTo } : {}), at: Date.now() }),
+    transcriptOf: () => transcript,
+    emit: (_t, ev) => {
+      if (ev.type === 'huddle_post' || ev.type === 'huddle_marker') {
+        transcript.push({ kind: 'event', event: ev, at: Date.now() });
+      }
+    }
+  });
+  const hat = (id: string) => PRESET_HATS.find((preset) => preset.id === id)!.id;
+  service.start(parent.id, 'Review EU notice', [hat('legal'), hat('critic')]);
+  const huddleId = huddles.active(parent.id)!.id;
+  const legal = huddles.memberByName(huddleId, 'Legal')!.threadId;
+  const critic = huddles.memberByName(huddleId, 'Critic')!.threadId;
+  service.end(huddleId);
+  service.onTurnEnd(legal);
+  service.onTurnEnd(critic);
+
+  runs.starts = [];
+  service.consult(parent.id, hat('legal'), 'What about Indonesia, would the same verdict apply?');
+  service.post(legal, 'Same verdict under Indonesia KUP and PDP Law.');
+  service.onTurnEnd(legal);
+
+  runs.starts = [];
+  service.consult(parent.id, hat('critic'), '@Critic what about from your perspective?');
+  assert.equal(runs.starts.length, 1);
+  assert.equal(runs.starts[0][0], critic);
+  assert.match(runs.starts[0][1], /Recent chat since you last spoke/);
+  assert.match(runs.starts[0][1], /What about Indonesia/);
+  assert.match(runs.starts[0][1], /Indonesia KUP and PDP Law/);
+
+  // Critic replies; a consecutive question to Critic needs no catch-up block.
+  service.post(critic, 'In Indonesia the trust downside is even sharper.');
+  service.onTurnEnd(critic);
+  runs.starts = [];
+  service.consult(parent.id, hat('critic'), 'What should the first 72 hours look like?');
+  assert.doesNotMatch(runs.starts[0][1], /Recent chat since you last spoke/);
+
+  // When the user returns to the facilitator, it gets the expert follow-up catch-up note.
+  transcript.push({ kind: 'user', text: 'Update the brief with Indonesia.', at: Date.now() });
+  const note = service.facilitatorCatchUp(parent.id);
+  assert.ok(note);
+  assert.match(note, /Indonesia KUP and PDP Law/);
+  assert.match(note, /trust downside is even sharper/);
+});
+
+test('mid-huddle @mentions pass missed exchanges once a member has taken its blind first take', () => {
+  const { db, threads } = openStores();
+  const parent = threads.create(null, 'm', { title: 'Chat' });
+  const runs = new FakeRuns();
+  const huddles = new HuddleStore(db);
+  const transcript: ThreadItem[] = [];
+  const service = new HuddleService({
+    huddles,
+    threads,
+    artifacts: { list: () => [] },
+    comments: { add: () => ({ id: 1 }) as never, reply: () => ({}) as never, resolve: () => undefined, list: () => [] },
+    runs,
+    usage: () => 0,
+    personaName: () => 'Pengy',
+    recordUser: (_t, text, replyTo) => transcript.push({ kind: 'user', text, quiet: true, ...(replyTo ? { replyTo } : {}), at: Date.now() }),
+    transcriptOf: () => transcript,
+    emit: (_t, ev) => {
+      if (ev.type === 'huddle_post' || ev.type === 'huddle_marker') {
+        transcript.push({ kind: 'event', event: ev, at: Date.now() });
+      }
+    }
+  });
+  const hat = (id: string) => PRESET_HATS.find((preset) => preset.id === id)!.id;
+  service.start(parent.id, 'Review EU notice', [hat('legal'), hat('critic')]);
+  const huddleId = huddles.active(parent.id)!.id;
+  const legal = huddles.memberByName(huddleId, 'Legal')!.threadId;
+  const critic = huddles.memberByName(huddleId, 'Critic')!.threadId;
+  // Both finish their blind first takes.
+  service.post(legal, 'EU legal take.');
+  service.post(critic, 'EU critic take.');
+  service.onTurnEnd(legal);
+  service.onTurnEnd(critic);
+
+  // User talks to Legal about Indonesia, then mentions Critic.
+  service.say(parent.id, ['Legal'], '@Legal what about Indonesia?');
+  service.post(legal, 'Indonesia KUP applies.');
+  service.onTurnEnd(legal);
+
+  runs.starts = [];
+  service.say(parent.id, ['Critic'], '@Critic what about from your perspective?');
+  assert.equal(runs.starts.length, 1);
+  assert.equal(runs.starts[0][0], critic);
+  assert.match(runs.starts[0][1], /Recent chat since you last spoke/);
+  assert.match(runs.starts[0][1], /@Legal what about Indonesia\?/);
+  assert.match(runs.starts[0][1], /Indonesia KUP applies\./);
 });

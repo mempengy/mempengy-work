@@ -11,8 +11,26 @@ export const WRAP_UP = '[Huddle] Wrapping up. Finish the edit you are making, th
  * The user's follow-up to an expert after its Huddle session closed. It is a question, not a task: one short answer, and the documents
  * stay as they are unless the user asks for a change.
  */
-export function consultRequest(userName: string, body: string): string {
-  return `[Huddle] The Huddle session is over and you are answering a follow-up on your own. ${userName} says to you:\n${body}\nAnswer with one short huddle_post. This is a question, not a task: read the documents if you need to, but do not edit them, add comments or call huddle_done. If your answer shows a document should change, name the changes in a line or two and say they can ask you to apply them. If the user asks for a Huddle session, or the answer needs other experts, you cannot start one yourself: call huddle_suggest so the facilitator proposes it, and tell the user in one line.`;
+export function consultRequest(userName: string, body: string, recentChat?: string): string {
+  const context = recentChat
+    ? `\n\nRecent chat since you last spoke (for context — do not re-answer earlier questions):\n${recentChat}\n\n${userName} now says to you:`
+    : ` ${userName} says to you:`;
+
+  return `[Huddle] The Huddle session is over and you are answering a follow-up on your own.${context}\n${body}\nAnswer with one short huddle_post. This is a question, not a task: read the documents if you need to, but do not edit them, add comments or call huddle_done. If your answer shows a document should change, name the changes in a line or two and say they can ask you to apply them. If the user asks for a Huddle session, or the answer needs other experts, you cannot start one yourself: call huddle_suggest so the facilitator proposes it, and tell the user in one line.`;
+}
+
+/** Appends recent room context to a direct user message during a running huddle, when the expert missed other exchanges. */
+export function sayWithContext(body: string, recentChat?: string): string {
+  if (!recentChat) {
+    return body;
+  }
+
+  return `${body}\n\nRecent chat since you last spoke (for context — do not re-answer earlier questions):\n${recentChat}`;
+}
+
+/** Note given to the facilitator when the user returns to the main chat after consulting experts. */
+export function facilitatorCatchUpNote(userName: string, recentChat: string): string {
+  return `[Huddle] Recent follow-up chat between ${userName} and experts since your last turn (for context — do not re-answer earlier questions):\n${recentChat}`;
 }
 
 /**

@@ -2,15 +2,16 @@ import { memberIdOf, type Actor } from '../../shared/actor';
 import { DEFAULT_PARALLEL_AGENTS, PRESET_HATS, THREAD_MESSAGE_LIMIT, type Hat } from '../../shared/huddle/hats';
 import type { ArtifactStore } from '../artifacts';
 import type { AgentEvent } from '../../shared/events';
-import type { HuddleInfo } from '../../shared/ipc';
+import type { HuddleInfo, ThreadItem } from '../../shared/ipc';
 import type { CommentStore } from '../comments';
 import type { ThreadStore } from '../db';
 import type { ClaimStore } from '../claims';
 import { MemberActivity } from './activity';
 import type { ChatHatStore } from './hat-store';
 import { Consultations } from './consultations';
+import { recentChatForExpert, recentChatForFacilitator } from './context';
 import { huddleInfo } from './info';
-import { consultRequest } from './prompts';
+import { consultRequest, facilitatorCatchUpNote } from './prompts';
 import { newRuntime, type HuddleRuntime, type HuddleState } from './state';
 import type { HuddleRow, HuddleStore, MemberRow, NewMessage } from './store';
 import { copy } from '../../themes/active';
@@ -59,6 +60,8 @@ export interface HuddleServiceDeps {
   hatchLimit?: () => number;
   /** Shows the user's own message in the chat, without sending it to the facilitator. */
   recordUser?: (threadId: string, text: string, replyTo?: string, focusHatId?: string) => void;
+  /** Reads a chat's saved transcript so experts and the facilitator can catch up on missed exchanges. */
+  transcriptOf?: (threadId: string) => ThreadItem[];
   /** Tells the window: the huddle's state (to the chat) and a member's messages (saved in the chat). */
   emit?: (threadId: string, ev: AgentEvent) => void;
 }
@@ -112,7 +115,8 @@ export class HuddleCore {
       runs: d.runs,
       recordUser: (...said) => this.d.recordUser?.(...said),
       hatById: (id, chatId) => this.hatById(id, chatId),
-      ask: (memberThreadId, question) => this.askConsulted(memberThreadId, question),
+      recentChat: (chatId, member) => this.recentChatFor(chatId, member),
+      ask: (memberThreadId, question, recentChat) => this.askConsulted(memberThreadId, question, recentChat),
       awaitReply: (chatId, memberThreadIds) => this.awaitReply(chatId, memberThreadIds)
     });
   }
@@ -134,10 +138,40 @@ export class HuddleCore {
     }
   }
 
-  private askConsulted(memberThreadId: string, question: string) {
+  private askConsulted(memberThreadId: string, question: string, recentChat?: string) {
     this.answeringUser.add(memberThreadId);
     this.depthOf.set(memberThreadId, 0);
-    this.d.runs.start(memberThreadId, consultRequest(this.nameOf('user'), question));
+    this.d.runs.start(memberThreadId, consultRequest(this.nameOf('user'), question, recentChat));
+  }
+
+  /** Recent visible chat turns this member missed since it last spoke in `chatId`. */
+  protected recentChatFor(chatId: string, member: MemberRow, activeHuddleId?: string): string {
+    const items = this.d.transcriptOf?.(chatId);
+    if (!items?.length) {
+      return '';
+    }
+
+    return recentChatForExpert(
+      items,
+      { memberThreadId: member.threadId, memberName: member.name, activeHuddleId, blindRound: this.options.blindRound },
+      { user: this.nameOf('user'), persona: this.nameOf('persona') }
+    );
+  }
+
+  /** Catch-up note for the facilitator when the user returns to the main chat after consulting experts. */
+  facilitatorCatchUp(chatId: string): string | null {
+    if (this.d.huddles.active(chatId)) {
+      return null;
+    }
+
+    const items = this.d.transcriptOf?.(chatId);
+    if (!items?.length) {
+      return null;
+    }
+
+    const recent = recentChatForFacilitator(items, { user: this.nameOf('user'), persona: this.nameOf('persona') });
+
+    return recent ? facilitatorCatchUpNote(this.nameOf('user'), recent) : null;
   }
 
   // Who is who

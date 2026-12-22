@@ -2,6 +2,7 @@ import { memberActor, memberIdOf, type Actor } from '../../shared/actor';
 import { MENTION_DEPTH_LIMIT } from '../../shared/huddle/hats';
 import type { MessageRow } from './store';
 import { copy } from '../../themes/active';
+import { sayWithContext } from './prompts';
 import { HuddleEnding } from './service-ending';
 
 /** What members, the facilitator and the user say to each other. */
@@ -82,13 +83,15 @@ export class HuddleTalk extends HuddleEnding {
       return;
     }
 
+    const contexts = new Map(members.map((member) => [member.threadId, this.recentChatFor(threadId, member, huddle.id)]));
     this.d.recordUser?.(threadId, body); // it names them with @, so the bubble needs no mark
     this.awaitReply(
       threadId,
       members.map((member) => member.threadId)
     );
     for (const member of members) {
-      this.send(huddle.id, { from: 'user', to: member.threadId, rootId: null, artifactId: null, quote: '', body, depth: 0 }, [member.threadId]);
+      const memberBody = sayWithContext(body, contexts.get(member.threadId));
+      this.send(huddle.id, { from: 'user', to: member.threadId, rootId: null, artifactId: null, quote: '', body: memberBody, depth: 0 }, [member.threadId]);
     }
   }
 
