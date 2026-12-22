@@ -3,6 +3,7 @@ import { Fragment } from 'preact'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { addFiles, pending, releasePending, removePending } from '@/attachments'
 import { clearQuotes, quotes, removeQuote, splitQuotes, withQuotes } from '@/quotes'
+import { draftLabel } from '@/tool-drafts'
 import { clearQueued, forkThread, queueMessage, queueOf, resumeQueue, rewindTo, sendMessage, sendNow, stateOf, states, stopRun, unqueue } from '@/agent'
 import { activeId, activeProject, activeWorkspaceId, addCodeProjectFromFolder, appMode, baseName, composerFocusTick, draftFolderPath, draftText, moveThread, notice, renameThread, selectThread, setDraftProject, setDraftText, settings, threads, workspaceTree } from '@/state'
 import { HEADER_COLLAPSED_PL, HEADER_RIGHT_CLEARANCE } from '@/layout'
@@ -156,6 +157,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
 
   const running = st.status === 'running'
   const thinking = shouldShowInitialThinking(st)
+  const writing = draftLabel(id)
   // During a huddle the moderator's work is its own business (its avatar shows it, its trace has the detail): no "Working on it" line.
   const huddleLive = !!huddle.value && huddle.value.status !== 'ended'
   const { hasAssistant, pendingAsk } = useMemo(() => {
@@ -645,7 +647,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
           )}
         </div>
       </header>
-      {huddle.value && huddle.value.status !== 'ended' && curThread && <HuddleRoster threadId={curThread.id} info={huddle.value} working={st.status === 'running'} onOpenMember={(m) => openTrace(m.threadId, m.name)} />}
+      {huddle.value && huddle.value.status !== 'ended' && curThread && <HuddleRoster threadId={curThread.id} info={huddle.value} working={st.status === 'running' && huddle.value.status !== 'paused'} onOpenMember={(m) => openTrace(m.threadId, m.name)} />}
       <HuddleDialog open={huddleDialog.value !== null} threadId={id} start={huddleDialog.value ?? undefined} onClose={() => (huddleDialog.value = null)} />
 
       <QuoteOnSelect root={scroller} onAdd={() => input.current?.focus()} />
@@ -791,7 +793,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
                   <Square size={10} fill="currentColor" /> Stopped. Send a message to continue.
                 </div>
               )}
-              {thinking && !huddleLive && <ThinkingRow label={st.compacting ? 'Summarizing our conversation' : 'Working on it'} startedAt={thinkingStartedAt(st)} />}
+              {(thinking || (running && writing)) && !huddleLive && <ThinkingRow label={st.compacting ? 'Summarizing our conversation' : writing ?? 'Working on it'} startedAt={writing && !thinking ? undefined : thinkingStartedAt(st)} />}
               {blocked && pendingApproval(st) && (
                 <p class="flex items-center gap-1 text-muted-foreground">
                   Waiting for your decision <Caret />

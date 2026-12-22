@@ -1,3 +1,4 @@
+import { huddle, memberNames } from '@/huddle-state'
 import { History, Download, MessageSquare, X } from 'lucide-preact'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { activeId, notice } from '@/state'
@@ -70,13 +71,16 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
         return false
       case 'jobs':
         return runningBackground(id) > 0
+      case 'sideChat':
+        // An expert's work log is lit while the expert is working, like the moderator's.
+        if (t.id in memberNames.value) return huddle.value?.members.find((m) => m.threadId === t.id)?.status === 'running' || stateOf(t.id).status === 'running'
+        return runningTools.some((x) => ['write_file', 'edit_file', 'read_file', 'delete'].includes(x.name))
       case 'files':
       case 'changes':
       case 'artifacts':
       case 'file':
       case 'diff':
       case 'sideChats':
-      case 'sideChat':
         return runningTools.some((x) => ['write_file', 'edit_file', 'read_file', 'delete'].includes(x.name))
       default:
         return assertNever(t)

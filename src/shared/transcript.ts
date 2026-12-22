@@ -312,6 +312,7 @@ export function applyEvent(prev: TState, ev: AgentEvent, at: number = Date.now()
       s.blocks.push({ id: id(), kind: 'error', message: ev.message })
       s.status = 'error'
       break
+    case 'tool_draft': // a line under the transcript while the call is written, not a block
     case 'artifact_draft': // shown in the artifact editor, not in the transcript
     case 'artifact_changed': // the artifact editor refreshes, not the transcript
     case 'huddle_state': // the roster in the chat header, not the transcript

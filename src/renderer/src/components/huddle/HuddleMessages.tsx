@@ -27,6 +27,13 @@ export const initialsOf = (name: string): string => {
   return name.slice(0, 2).toUpperCase()
 }
 
+/** The persona's look is a member's look: a penguin in its own colour and a headset, in every place a member shows. */
+export const PERSONA_COLOR = '#7c3aed'
+export const personaLook = (): { initials: string; color: string; name: string; avatar: { headwear: string; outfit: string } } => {
+  const name = personaName()
+  return { initials: initialsOf(name), color: PERSONA_COLOR, name, avatar: { headwear: 'headset', outfit: 'none' } }
+}
+
 /** The member's avatar colour, from the huddle when the member is in it. */
 export const memberLook = (a: Actor): { initials: string; color: string; name: string; avatar?: { headwear: string; outfit: string } } => {
   const id = memberIdOf(a)
@@ -113,7 +120,7 @@ export function ModeratorAvatar({ size = 32, working = false }: { size?: number;
   const name = personaName()
   return (
     <button type="button" class="shrink-0 self-start rounded-full" title={`${name}: open its work log`} aria-label={`Open ${name}'s work log`} onClick={openModerator}>
-      <MemberAvatar initials={initialsOf(name)} color="#7c3aed" size={size} working={working} />
+      <MemberAvatar {...personaLook()} size={size} working={working} />
     </button>
   )
 }
@@ -125,7 +132,7 @@ export const MESSAGE_BODY = BODY
 /** The moderator's name with its tag, above its words. */
 export function ModeratorName() {
   return (
-    <div class="mb-0.5 flex items-center gap-1.5 text-sm font-medium" style={{ color: '#7c3aed' }}>
+    <div class="mb-0.5 flex items-center gap-1.5 text-sm font-medium" style={{ color: PERSONA_COLOR }}>
       {personaName()}
       <Tag>Moderator</Tag>
     </div>
@@ -187,7 +194,7 @@ export function HuddleMarker({ b, stats }: { b: Extract<Block, { kind: 'huddle_m
       {live && (
         <div class="flex items-center gap-3 border-t px-5 py-3 text-[13px] text-muted-foreground">
           <span class="flex shrink-0">
-            <span class="rounded-full ring-2 ring-card"><MemberAvatar initials={initialsOf(personaName())} color="#7c3aed" size={24} /></span>
+            <span class="rounded-full ring-2 ring-card"><MemberAvatar {...personaLook()} size={24} /></span>
             {members.map((m) => (
               <span key={m.threadId} class="-ml-1.5 rounded-full ring-2 ring-card"><MemberAvatar initials={m.initials} color={colorOf(m.color)} size={24} avatar={m.avatar} /></span>
             ))}

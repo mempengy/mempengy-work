@@ -1,7 +1,8 @@
-import { FileDiff, GitCompareArrows, FileSpreadsheet, FileText, Files, Globe, LayoutGrid, Monitor, Presentation, Users, MessageSquare, ListTodo, Workflow } from 'lucide-preact'
+import { FileDiff, GitCompareArrows, FileSpreadsheet, FileText, Files, Globe, LayoutGrid, Monitor, Presentation, Users, MessageSquare, ScrollText, ListTodo, Workflow } from 'lucide-preact'
 import type { OfficeFormat } from '../../../../shared/ipc'
 import { activeId, personaName } from '@/state'
 import { stateOf } from '@/agent'
+import { memberNames } from '@/huddle-state'
 import { docList } from '@/docs'
 import { browserInfo, browserLabel } from '@/browser'
 import type { Tab } from '@/tabs'
@@ -17,13 +18,14 @@ export const tabMeta = (t: Tab): { icon: typeof FileText; fallback: string } => 
     case 'trace':
       return { icon: Users, fallback: 'Subagent' }
     case 'moderator':
-      return { icon: Users, fallback: 'Moderator' }
+      return { icon: ScrollText, fallback: 'Moderator' }
     case 'experts':
       return { icon: Users, fallback: 'Experts' }
     case 'sideChats':
       return { icon: MessageSquare, fallback: 'Side chats' }
     case 'sideChat':
-      return { icon: MessageSquare, fallback: 'Side chat' }
+      // An expert's work log is the same kind of tab as the moderator's.
+      return memberNames.value[t.id] ? { icon: ScrollText, fallback: 'Work log' } : { icon: MessageSquare, fallback: 'Side chat' }
     case 'flow':
       return { icon: Workflow, fallback: 'Flow' }
     case 'a2ui':

@@ -54,6 +54,9 @@ const SUMMARY_REQUEST = '[Huddle] The huddle has ended. Write the summary for th
  * waiting messages, one that is busy takes them at its next step (see `inboxFor`), and a member beyond the running limit waits
  * its turn. The facilitator is the parent chat itself, so its messages come through the same path.
  */
+/** The tools that work on the chat's documents. */
+const DOC_TOOLS = /^(artifact_|flow_|a2ui_|html_|office_|pptx_|xlsx_)/
+
 export class HuddleService {
   /** The depth of the message that last woke each chat: a message it sends next is one deeper. */
   private depthOf = new Map<string, number>()
@@ -213,14 +216,32 @@ export class HuddleService {
       const args = (ev.call.args ?? {}) as Record<string, unknown>
       const name = ev.call.name
       let doing = 'thinking'
-      if (/^(artifact_|flow_|a2ui_|html_|office_|pptx_|xlsx_)/.test(name)) {
-        const parent = this.d.huddles.get(m.huddleId)!.threadId
-        const title = this.d.artifacts.list(parent).find((a) => a.id === Number(args.artifact_id))?.title
+      if (DOC_TOOLS.test(name)) {
+        const title = this.titleOf(m.huddleId, Number(args.artifact_id))
         doing = /^artifact_(read|list|lint|comments)/.test(name) ? `reading "${title ?? 'the documents'}"` : `editing "${title ?? 'a document'}"`
       } else if (name === 'huddle_ask') doing = `waiting on ${String(args.member ?? 'a member')}`
       this.doing.set(threadId, doing)
       this.publish(m.huddleId)
+    } else if (ev.type === 'tool_end') {
+      // The call is over: whatever the member does next, it is not still doing this. A status that outlives its call says "reading" while the log shows nothing.
+      if (this.doing.get(threadId) !== 'thinking') {
+        this.doing.set(threadId, 'thinking')
+        this.publish(m.huddleId)
+      }
+    } else if (ev.type === 'tool_draft') {
+      // The call is still being written, and a long one takes minutes: say so under the avatar until it starts.
+      const title = DOC_TOOLS.test(ev.name) && ev.artifactId !== undefined ? this.titleOf(m.huddleId, ev.artifactId) : undefined
+      const doing = DOC_TOOLS.test(ev.name) ? `writing ${title ? `"${title}"` : 'a document'}` : `writing a ${ev.name.replace(/_/g, ' ')} call`
+      if (this.doing.get(threadId) !== doing) {
+        this.doing.set(threadId, doing)
+        this.publish(m.huddleId)
+      }
     }
+  }
+
+  private titleOf(huddleId: string, artifactId: number): string | undefined {
+    const parent = this.d.huddles.get(huddleId)?.threadId
+    return parent ? this.d.artifacts.list(parent).find((a) => a.id === artifactId)?.title : undefined
   }
 
   private runningMembers(huddleId: string): number {
@@ -529,6 +550,8 @@ export class HuddleService {
       this.d.huddles.setMemberStatus(m.threadId, 'idle')
     }
     this.d.huddles.setStatus(huddleId, 'paused')
+    // The moderator is part of the pause: it stops too, and wakes again when the huddle resumes.
+    if (this.d.runs.isBusy(huddle.threadId)) this.d.runs.stop(huddle.threadId)
     this.publish(huddleId)
   }
 

@@ -6,7 +6,7 @@ import { notice, personaName } from '../../state'
 import { ipcErrorMessage } from '@/lib/errors'
 import { Button } from '../ui/button'
 import { MemberAvatar } from './MemberAvatar'
-import { ModeratorAvatar } from './HuddleMessages'
+import { ModeratorAvatar, PERSONA_COLOR } from './HuddleMessages'
 
 const kTokens = (n: number) => `${Math.round(n / 1000)}k`
 /** 5137k reads badly: from a million up, say 5.1M. */
@@ -60,7 +60,7 @@ export function HuddleRoster({ threadId, info, onOpenMember, working = false }: 
   const activity = latest
     ? { who: latest.name, color: colorOf(latest.color), text: latest.doing || (latest.status === 'queued' ? 'waiting for a turn' : 'thinking'), more: busy.length - 1 }
     : working
-      ? { who: personaName(), color: '#7c3aed', text: 'thinking', more: 0 }
+      ? { who: personaName(), color: PERSONA_COLOR, text: 'thinking', more: 0 }
       : null
   const dot = (m: HuddleMemberInfo): string => {
     if (m.status === 'done') return '#1d9e75'

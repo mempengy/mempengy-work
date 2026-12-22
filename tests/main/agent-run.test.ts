@@ -91,7 +91,7 @@ test('a tool that throws fails the run with its message (tools report expected p
   const boom = tool(async () => { throw new Error('nope') }, { name: 'boom', description: 'fails', schema: z.object({}) })
   const h = harness(new Scripted([[call('c1', 'boom', {})], [text('ok')]]), [boom])
   await h.svc.send(h.opts, 'go', h.emit)
-  assert.deepEqual(types(h.events), ['run_start', 'tool_start', 'error'])
+  assert.deepEqual(types(h.events).filter((t) => t !== 'tool_draft'), ['run_start', 'tool_start', 'error'])
   assert.equal((h.events.at(-1) as any).message, 'nope')
 })
 
@@ -161,6 +161,19 @@ test('a section being written is shown as it grows, before its tool call complet
   assert.equal(drafts[0].heading, 'Intro')
   assert.ok(drafts[0].markdown.startsWith('First'))
   assert.ok(h.events.findIndex((e) => e.type === 'artifact_draft') < h.events.findIndex((e) => e.type === 'tool_end'))
+})
+
+test('any tool call being written is reported by name and size before it completes', async () => {
+  const edit = tool(async () => 'ok', { name: 'artifact_edit', description: 'e', schema: z.object({ artifact_id: z.number(), text: z.string() }) })
+  const pieces = ['{"artifact_id": 9, "text": "', 'x'.repeat(50), '"}']
+  const chunks: Chunk[] = pieces.map((p, i) => ({ content: '', tool_call_chunks: [{ ...(i === 0 ? { id: 'e1', name: 'artifact_edit' } : {}), args: p, index: 0 }] }))
+  const h = harness(new Scripted([chunks, [text('Done.')]]), [edit])
+  await h.svc.send(h.opts, 'edit', h.emit)
+  const drafts = h.events.filter((e) => e.type === 'tool_draft') as any[]
+  assert.ok(drafts.length >= 1)
+  assert.equal(drafts[0].name, 'artifact_edit')
+  assert.equal(drafts[0].chars, 0)
+  assert.ok(h.events.findIndex((e) => e.type === 'tool_draft') < h.events.findIndex((e) => e.type === 'tool_start'))
 })
 
 test('a model that fails ends the run with its message', async () => {

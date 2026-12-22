@@ -10,7 +10,7 @@ import { huddle, memberNames } from '../../huddle-state'
 import { activeId, personaName } from '../../state'
 import { stateOf } from '../../agent'
 import { MemberAvatar } from './MemberAvatar'
-import { initialsOf, openModerator, openTrace } from './HuddleMessages'
+import { PERSONA_COLOR, initialsOf, openModerator, openTrace, personaLook } from './HuddleMessages'
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`
 const GREEN = '#1d9e75'
@@ -62,12 +62,12 @@ export function ExpertsList() {
             <Section label="Moderator" />
             <Row
               onOpen={openModerator}
-              color="#7c3aed"
+              color={PERSONA_COLOR}
               name={name}
               role="Runs the huddle"
               dot="var(--muted-foreground)"
               line={working ? (busy.length ? 'Waiting for the experts' : 'Thinking') : 'Idle'}
-              avatar={<MemberAvatar initials={initialsOf(name)} color="#7c3aed" size={36} working={working} />}
+              avatar={<MemberAvatar {...personaLook()} size={36} working={working} />}
             />
             {live.length > 0 && <Section label="In the huddle" />}
             {live.map((m, i) => {

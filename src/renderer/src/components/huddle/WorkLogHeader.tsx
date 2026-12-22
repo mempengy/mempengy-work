@@ -1,0 +1,25 @@
+import { Check, Loader2, X } from 'lucide-preact'
+import { MemberAvatar } from './MemberAvatar'
+
+export type WorkLogState = 'working' | 'idle' | 'done' | 'blocked'
+
+const STATE_LABEL: Record<WorkLogState, string> = { working: 'Working', idle: 'Idle', done: 'Done', blocked: 'Blocked' }
+
+/** The head of a work log, the same for the moderator and for each expert: the penguin, the name with its role, what it is doing, and where it stands. */
+export function WorkLogHeader({ look, role, line, state }: { look: { initials: string; color: string; name: string; avatar?: { headwear: string; outfit: string } }; role: 'Moderator' | 'Expert'; line: string; state: WorkLogState }) {
+  return (
+    <div class="flex shrink-0 items-center gap-3 border-b px-6 py-4">
+      <MemberAvatar initials={look.initials} color={look.color} size={32} working={state === 'working'} avatar={look.avatar} />
+      <div class="min-w-0">
+        <div class="text-sm font-semibold" style={{ color: look.color }}>
+          {look.name} <span class="ml-1 rounded-full border px-1.5 py-px text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{role}</span>
+        </div>
+        <div class="truncate text-xs text-muted-foreground">{line}</div>
+      </div>
+      <span class="ml-auto flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+        {state === 'working' ? <Loader2 size={12} class="animate-spin text-primary" /> : state === 'blocked' ? <X size={12} class="text-destructive" /> : <Check size={12} class={state === 'done' ? 'text-success' : 'text-muted-foreground/60'} />}
+        {STATE_LABEL[state]}
+      </span>
+    </div>
+  )
+}

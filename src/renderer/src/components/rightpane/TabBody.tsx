@@ -15,7 +15,8 @@ import { JobsTab } from './JobsTab'
 import { SideChatsList } from './SideChatsList'
 import { SideChatPane } from './SideChatPane'
 import { ArtifactsTab } from './ArtifactsTab'
-import { ModeratorTrace } from '../huddle/ModeratorTrace'
+import { ExpertTrace } from '../huddle/ExpertTrace'
+import { memberNames } from '@/huddle-state'
 import { ExpertsList } from '../huddle/ExpertsList'
 
 /** What the pane shows for the active tab. */
@@ -44,13 +45,15 @@ export function TabBody({ tab, threadId, open, dark }: TabBodyProps) {
     case 'trace':
       return <TraceView key={tab.id} callId={tab.id} />
     case 'moderator':
-      return <ModeratorTrace />
+      return <ExpertTrace />
     case 'experts':
       return <ExpertsList />
     case 'sideChats':
       return threadId ? <SideChatsList parentId={threadId} /> : null
     case 'sideChat':
-      return threadId ? <SideChatPane key={tab.id} parentId={threadId} threadId={tab.id} /> : null
+      if (!threadId) return null
+      // An expert's work log is its trace; any other side chat is a conversation.
+      return tab.id in memberNames.value ? <ExpertTrace key={tab.id} memberId={tab.id} /> : <SideChatPane key={tab.id} parentId={threadId} threadId={tab.id} />
     case 'file':
       return <FilePreview key={tab.id} path={tab.id} />
     case 'diff':
