@@ -42,7 +42,8 @@ export class OpenRouterProvider implements ModelProvider {
 
   async listModels(ctx: ProviderRequestContext): Promise<ProviderModelEntry[]> {
     const json = await fetchJson(`${OPENROUTER_BASE}/models`, { authorization: `Bearer ${ctx.apiKey}` }, ctx.fetch ?? fetch)
-    const entries: ProviderModelEntry[] = (json.data ?? []).map((m: any) => {
+    const { data: models } = json as { data?: (NonNullable<Parameters<typeof parseContextWindow>[0]> & Parameters<typeof parseModelModalities>[0] & { id?: unknown })[] }
+    const entries: ProviderModelEntry[] = (models ?? []).map((m) => {
       const { modalities, vision } = parseModelModalities(m)
       const contextWindow = parseContextWindow(m)
       return {
@@ -78,7 +79,7 @@ export class OpenRouterProvider implements ModelProvider {
     if (!ctx.apiKey) return null
     try {
       const json = await fetchJson(`${OPENROUTER_BASE}/key`, { authorization: `Bearer ${ctx.apiKey}` }, ctx.fetch ?? fetch)
-      const data = json?.data ?? json ?? {}
+      const data = ((json as { data?: unknown } | null)?.data ?? json ?? {}) as Record<string, unknown>
       const windows: UsageWindow[] = []
       const limit = typeof data.limit === 'number' && data.limit > 0 ? data.limit : undefined
       const remaining = typeof data.limit_remaining === 'number' ? Math.max(0, data.limit_remaining) : undefined

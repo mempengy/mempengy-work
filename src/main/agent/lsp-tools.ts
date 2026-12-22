@@ -10,7 +10,7 @@ const errorText = (e: unknown) => `Error: ${e instanceof Error ? e.message : Str
 const SYMBOL_LIMIT = 80
 const REF_LIMIT = 100
 
-const root = (cfg: any): string => {
+const root = (cfg: ToolConfig): string => {
   const w = cfg?.configurable?.workspace
   if (!w) throw new Error('This chat has no working folder.')
   return w
@@ -28,7 +28,7 @@ const show = (p: Place) => `${p.path}:${p.line}${p.text ? `  ${p.text}` : ''}`
 export function lspTools(lsp: LspService, search?: SearchService) {
   return [
     tool(
-      async (input: { path?: string; query?: string }, cfg: any): Promise<string> => {
+      async (input: { path?: string; query?: string }, cfg: ToolConfig): Promise<string> => {
         try {
           if (!input.path && !input.query) return 'Give a path (the outline of one file) or a query (symbols by name across the project).'
           const { root: workspace, path, note } = at(cfg, input.path)
@@ -64,7 +64,7 @@ export function lspTools(lsp: LspService, search?: SearchService) {
       }
     ),
     tool(
-      async (input: { symbol: string; path?: string; line?: number }, cfg: any): Promise<string> => {
+      async (input: { symbol: string; path?: string; line?: number }, cfg: ToolConfig): Promise<string> => {
         try {
           const { root: workspace, path, note } = at(cfg, input.path)
           const r = await lsp.locate(workspace, 'definition', { ...input, path })
@@ -86,7 +86,7 @@ export function lspTools(lsp: LspService, search?: SearchService) {
       }
     ),
     tool(
-      async (input: { symbol: string; path?: string; line?: number }, cfg: any): Promise<string> => {
+      async (input: { symbol: string; path?: string; line?: number }, cfg: ToolConfig): Promise<string> => {
         try {
           const { root: workspace, path, note } = at(cfg, input.path)
           const r = await lsp.locate(workspace, 'references', { ...input, path })

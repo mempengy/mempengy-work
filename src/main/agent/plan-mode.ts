@@ -5,6 +5,7 @@ import { z } from 'zod'
 import type { AskAnswer } from '../../shared/events'
 import { PLAN_REFUSED_TOOLS, decide, type Context } from '../../shared/policy'
 import { readOnlyCommand } from './read-only-shell'
+import type { ToolConfig } from './tool-helpers'
 
 /** Tools that change something: files, commands, checks (which run project scripts) and Office files. Plan mode refuses them. */
 export const CHANGES_THINGS = new Set(PLAN_REFUSED_TOOLS)
@@ -56,7 +57,7 @@ export interface PlanToolDeps {
 export function planTools(deps: PlanToolDeps) {
   return [
     tool(
-      async ({ summary }: { summary: string }, cfg: any): Promise<string> => {
+      async ({ summary }: { summary: string }, cfg: ToolConfig): Promise<string> => {
         const threadId = cfg?.configurable?.thread_id ? String(cfg.configurable.thread_id) : undefined
         if (!threadId || !deps.isPlanning(threadId)) return 'Plan mode is not on, so there is nothing to approve. Carry on with the work.'
         const callId = String(cfg?.toolCall?.id ?? randomUUID())

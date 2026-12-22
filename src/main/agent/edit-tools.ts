@@ -5,6 +5,7 @@ import { noteFile, staleMessage } from './file-stamps'
 import { duplicateHint, notFoundHint } from './edit-hints'
 import { inWorkspace } from './workspace-path'
 import { assertWritable, foldersOf, rootFor } from './roots'
+import type { ToolConfig } from './tool-helpers'
 
 const EditSchema = z.object({
   old_string: z.string().describe('Exact text to replace, including whitespace. Must match once unless replace_all is true.'),
@@ -38,7 +39,7 @@ export function applyEdits(text: string, edits: z.infer<typeof EditSchema>[]): A
 export function editTools() {
   return [
     tool(
-      async (input: { path: string; edits: z.infer<typeof EditSchema>[] }, cfg: any): Promise<string> => {
+      async (input: { path: string; edits: z.infer<typeof EditSchema>[] }, cfg: ToolConfig): Promise<string> => {
         const workspace = cfg?.configurable?.workspace
         if (!workspace) return 'Error: This chat has no working folder.'
         try {

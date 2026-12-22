@@ -3,13 +3,19 @@ import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { ProviderError, OPENCODE_URL, listModels, listCustomModels, refreshStoredModels, sessionHeader, stripMessageNames } from '../src/main/agent/providers'
-import { resolveModel } from '../src/main/agent/models'
+import { CustomOpenAIProvider, ProviderError, ProviderRegistry, OPENCODE_URL, createBuiltinProviders, createStripMessageNamesFetch, sessionHeader } from '../src/main/agent/providers'
 import { Settings } from '../src/main/settings'
 
 let n = 0
 const ok = (name: string, cond: unknown) => (assert.ok(cond, name), n++, console.log('  ok', name))
 const cipher = { available: () => true, encrypt: (s: string) => Buffer.from(s).toString('base64'), decrypt: (b: string) => Buffer.from(b, 'base64').toString() }
+
+const meta = () => createBuiltinProviders().map((p) => p.meta)
+const settings = (dir = mkdtempSync(join(tmpdir(), 'pengy-prov-'))) => new Settings(dir, cipher, undefined, meta)
+const listModels = (provider: string, apiKey: string | undefined, baseUrl: string, f: typeof fetch) => new ProviderRegistry(settings()).listModels(provider, { apiKey, baseUrl, fetch: f })
+const listCustomModels = (baseUrl: string, apiKey: string, f: typeof fetch) => new CustomOpenAIProvider({ id: 'custom-x', name: 'X', baseUrl }).listModels({ apiKey, fetch: f })
+const refreshStoredModels = (s: Settings, f: typeof fetch) => new ProviderRegistry(s, { fetch: f }).refreshStoredModels()
+const resolveModel = (id: string, s: Settings) => new ProviderRegistry(s).resolveModel(id)
 
 // ---- listModels: right URL, right auth header, right parsing ----
 const calls: { url: string; headers: Record<string, string> }[] = []
@@ -48,7 +54,7 @@ ok('two sessions never share a routing id', sessionHeader()['x-opencode-session'
 
 // ---- settings: no models until connected; models follow their provider ----
 const dir = mkdtempSync(join(tmpdir(), 'pengy-prov-'))
-const s = new Settings(dir, cipher)
+const s = settings(dir)
 ok('fresh install: no models, no active model', s.public().models.length === 0 && s.public().activeModel === '')
 s.setKey('opencode-go', 'KEY-1')
 s.setProviderModels('opencode-go', [{ id: 'glm-5.3', variants: ['low', 'high', 'max'] }, { id: 'deepseek-v4-pro' }])
@@ -97,14 +103,14 @@ ok('addCustomProvider stores it (trailing slash stripped) with its own key', s.c
 s.setProviderModels(cu.id, [{ id: 'gateway-model' }])
 s.update({ activeModel: `${cu.id}:gateway-model` })
 ok('a custom provider participates like any other', s.public().models.some((m) => m.provider === cu.id) && s.public().keys[cu.id] === true && s.connectedProviders().includes(cu.id))
-const s3 = new Settings(dir, cipher)
+const s3 = settings(dir)
 ok('custom providers survive restart', s3.customProvider(cu.id)?.name === 'Work gateway' && s3.getKey(cu.id) === 'KEY-C')
 s3.clearKey(cu.id as any)
 ok('a custom provider without its key loses its models, but stays listed', !s3.public().models.some((m) => m.provider === cu.id) && s3.customProvider(cu.id) !== undefined)
 ok('removing a custom provider drops it, its key and its models', s3.removeCustomProvider(cu.id).models.every((m) => m.provider !== cu.id) && s3.customProvider(cu.id) === undefined && s3.getKey(cu.id) === undefined)
 
 // ---- refreshStoredModels: every load re-asks the providers; failures keep the stored list ----
-const s4 = new Settings(mkdtempSync(join(tmpdir(), 'pengy-prov-')), cipher)
+const s4 = settings()
 s4.setKey('opencode-go', 'KEY-R')
 s4.setProviderModels('opencode-go', [{ id: 'old' }])
 let seen: string[] = []
@@ -117,17 +123,17 @@ const empty = (() => new Response(JSON.stringify({ data: [] }), { status: 200 })
 ok('an empty reply keeps the stored list too', !(await refreshStoredModels(s4, empty)) && s4.public().models.length === 1)
 s4.clearKey('opencode-go')
 ok('a disconnected provider is not refreshed at all', !(await refreshStoredModels(s4, failing)) && s4.public().models.length === 0)
-const s2 = new Settings(dir, cipher)
+const s2 = settings(dir)
 ok('state survives restart', s2.public().models.length === 2 && s2.public().keys['opencode-go'] === true && s2.getKey('opencode-go') === 'KEY-1')
 ok('public settings never contain keys', !JSON.stringify(s2.public()).includes('KEY-'))
 s2.clearKey('opencode-go')
 ok('disconnecting the last key leaves only keyless providers', s2.public().models.every((m) => m.provider === 'ollama'))
 
 // ---- model construction for the OpenCode gateways ----
-const t = new Settings(mkdtempSync(join(tmpdir(), 'pengy-prov-')), cipher)
+const t = settings()
 let msg = ''
 try { await resolveModel('opencode-go:glm-5.3', t) } catch (e: any) { msg = e.message }
-ok('without a key, the error says what to do', /No API key saved for opencode-go/.test(msg))
+ok('without a key, the error says what to do', /Not connected to OpenCode Go\. Sign in or add an API key/.test(msg))
 t.setKey('opencode-go', 'KEY-3')
 const m = await resolveModel('opencode-go:glm-5.3', t)
 const cfg = (m as any)._defaultConfig
@@ -161,13 +167,11 @@ const cerr = await listCustomModels('https://solo.example.com/v1', 'KEY-5', (() 
 ok('an unreachable custom endpoint reports it', cerr instanceof ProviderError && /Could not reach/.test(cerr.message))
 // ---- the gateway wrapper drops message names, nothing else ----
 let sent: any
-const realFetch = globalThis.fetch
-globalThis.fetch = (async (_u: any, init: any) => ((sent = init.body), new Response('{}'))) as any
-await stripMessageNames('http://x', { method: 'POST', body: JSON.stringify({ model: 'm', messages: [{ role: 'tool', name: 'ls', tool_call_id: 'c', content: 'a' }, { role: 'user', content: 'hi', name: 'bob' }] }) })
+const strip = createStripMessageNamesFetch((async (_u: any, init: any) => ((sent = init.body), new Response('{}'))) as any)
+await strip('http://x', { method: 'POST', body: JSON.stringify({ model: 'm', messages: [{ role: 'tool', name: 'ls', tool_call_id: 'c', content: 'a' }, { role: 'user', content: 'hi', name: 'bob' }] }) })
 sent = JSON.parse(sent)
 ok('gateway wrapper removes message names but keeps ids and content', sent.model === 'm' && sent.messages.every((m: any) => !('name' in m)) && sent.messages[0].tool_call_id === 'c' && sent.messages[1].content === 'hi')
-await stripMessageNames('http://x', { method: 'POST', body: 'not json' })
+await strip('http://x', { method: 'POST', body: 'not json' })
 ok('non-JSON bodies pass through untouched', sent === 'not json')
-globalThis.fetch = realFetch
 console.log(`\n${n} checks passed`)
 process.exit(0)

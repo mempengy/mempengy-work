@@ -3,13 +3,14 @@ import { z } from 'zod'
 import type { SearchService } from '../search'
 import { inWorkspace, relativeTo } from './workspace-path'
 import { foldersOf, rootFor } from './roots'
+import type { ToolConfig } from './tool-helpers'
 
 const errorText = (e: unknown) => `Error: ${e instanceof Error ? e.message : String(e)}`
 
 /** Search the workspace for code: text by regular expression, and files by name. Read-only; paths are confined to the workspace. */
 export function searchTools(search: SearchService) {
   // One folder per search: the main one, or the added folder that `path` points into.
-  const scope = (cfg: any, path?: string): { workspace: string; path: string | undefined; note: string; added: boolean } => {
+  const scope = (cfg: ToolConfig, path?: string): { workspace: string; path: string | undefined; note: string; added: boolean } => {
     const main = cfg?.configurable?.workspace
     if (!main) throw new Error('This chat has no working folder.')
     const at = rootFor(main, foldersOf(cfg), path)
@@ -18,7 +19,7 @@ export function searchTools(search: SearchService) {
   }
   return [
     tool(
-      async (input: { pattern: string; path?: string; glob?: string; ignore_case?: boolean; fixed?: boolean; context?: number; limit?: number }, cfg: any): Promise<string> => {
+      async (input: { pattern: string; path?: string; glob?: string; ignore_case?: boolean; fixed?: boolean; context?: number; limit?: number }, cfg: ToolConfig): Promise<string> => {
         try {
           const { workspace, path, note } = scope(cfg, input.path)
           const backend = await search.backend()
@@ -45,7 +46,7 @@ export function searchTools(search: SearchService) {
       }
     ),
     tool(
-      async (input: { glob?: string; pattern?: string; path?: string; limit?: number }, cfg: any): Promise<string> => {
+      async (input: { glob?: string; pattern?: string; path?: string; limit?: number }, cfg: ToolConfig): Promise<string> => {
         try {
           const { workspace, path, added } = scope(cfg, input.path)
           const backend = await search.backend()

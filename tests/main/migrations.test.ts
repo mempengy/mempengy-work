@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { migrateDatabase } from '../../src/main/migrations'
@@ -31,11 +31,9 @@ test('a database from before Drizzle upgrades in place and keeps its data', () =
 test('a database that already has the old version table and search index is adopted without duplicating the index', () => {
   const file = join(mkdtempSync(join(tmpdir(), 'mig-')), 'v2.db')
   const current = new DatabaseSync(file)
-  migrateDatabase(current)
-  // This stands in for a database from before Drizzle, so it must not have columns that later migrations add.
-  current.exec('ALTER TABLE artifacts DROP COLUMN bytes; ALTER TABLE artifacts DROP COLUMN format; ALTER TABLE artifacts DROP COLUMN actor; ALTER TABLE artifact_versions DROP COLUMN bytes; ALTER TABLE artifact_versions DROP COLUMN actor; DROP TABLE workers; DROP TABLE token_usage; DROP TABLE artifact_claims; DROP TABLE hats; DROP TABLE huddle_teams; DROP TABLE huddle_inbox; DROP TABLE huddle_messages; DROP TABLE huddle_members; DROP TABLE huddles; ALTER TABLE threads DROP COLUMN mode; ALTER TABLE threads DROP COLUMN plan; ALTER TABLE threads DROP COLUMN permission; ALTER TABLE projects DROP COLUMN mode; ALTER TABLE projects DROP COLUMN allowed_commands; ALTER TABLE projects DROP COLUMN extra_folders;')
+  // A database from before Drizzle has what the first two migrations create, and nothing later ones add.
+  for (const step of ['20261220104350_baseline', '20261220104356_items_fts']) current.exec(readFileSync(new URL(`../../drizzle/${step}/migration.sql`, import.meta.url), 'utf8'))
   current.exec(`CREATE TABLE schema_versions (store TEXT PRIMARY KEY, version INTEGER NOT NULL);
-    DROP TABLE __drizzle_migrations;
     INSERT INTO threads (id, title, workspace, model, created_at, updated_at) VALUES ('t1', 'Old chat', NULL, 'm', 1, 1);
     INSERT INTO items (thread_id, kind, json, at) VALUES ('t1', 'user', '{"text":"remember the pangolin"}', 1);`)
   current.close()

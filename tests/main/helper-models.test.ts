@@ -4,10 +4,12 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Settings, type Cipher } from '../../src/main/settings'
+import { createBuiltinProviders } from '../../src/main/agent/providers/registry'
 
 const cipher: Cipher = { available: () => true, encrypt: (s) => Buffer.from(s).toString('base64'), decrypt: (b) => Buffer.from(b, 'base64').toString() }
+const providersMeta = () => createBuiltinProviders().map((p) => p.meta)
 function settings(dir = mkdtempSync(join(tmpdir(), 'helper-models-'))) {
-  const s = new Settings(dir, cipher)
+  const s = new Settings(dir, cipher, undefined, providersMeta)
   s.setKey('ollama', 'x')
   s.setProviderModels('ollama', [{ id: 'big', variants: ['low', 'high'] }, { id: 'small' }])
   s.update({ activeModel: 'ollama:big' })
@@ -47,7 +49,7 @@ test('a saved Code model from before is dropped when settings load', () => {
   const file = join(dir, 'settings.json')
   const saved = JSON.parse(readFileSync(file, 'utf8'))
   writeFileSync(file, JSON.stringify({ ...saved, codeModel: 'ollama:small' }))
-  const again = new Settings(dir, cipher)
+  const again = new Settings(dir, cipher, undefined, providersMeta)
   assert.equal((again.public() as unknown as { codeModel?: string }).codeModel, undefined)
   assert.equal(again.helperFor('quick'), 'ollama:small')
 })

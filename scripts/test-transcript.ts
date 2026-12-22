@@ -1,6 +1,6 @@
 // Run: npx tsx scripts/test-transcript.ts
 import assert from 'node:assert/strict'
-import { applyEvent, applyUser, emptyState, fromItems, pendingApproval, shouldShowThinking } from '../src/shared/transcript'
+import { applyEvent, applyUser, emptyState, fromItems, pendingApproval, shouldShowInitialThinking } from '../src/shared/transcript'
 import type { AgentEvent } from '../src/shared/events'
 import { ThreadStore } from '../src/main/db'
 const ok = (n: string) => console.log('PASS', n)
@@ -8,10 +8,10 @@ const fold = (evs: AgentEvent[], s = emptyState()) => evs.reduce(applyEvent, s)
 const kinds = (s: any) => s.blocks.map((b: any) => b.kind).join(',')
 
 const starting = applyUser(emptyState(), 'first question')
-assert.equal(shouldShowThinking(starting), true, 'show thinking immediately after sending')
-assert.equal(shouldShowThinking(fold([{ type: 'token', ns: [], text: 'answer' }], starting)), false, 'streamed text replaces the thinking row')
-assert.equal(shouldShowThinking(fold([{ type: 'tool_start', ns: [], call: { id: 'tool', name: 'ls', args: {} } }], starting)), false, 'tool activity replaces the thinking row')
-assert.equal(shouldShowThinking(fold([{ type: 'compacting' }], starting)), true, 'compaction keeps the thinking row until its summary streams')
+assert.equal(shouldShowInitialThinking(starting), true, 'show thinking immediately after sending')
+assert.equal(shouldShowInitialThinking(fold([{ type: 'token', ns: [], text: 'answer' }], starting)), false, 'streamed text replaces the thinking row')
+assert.equal(shouldShowInitialThinking(fold([{ type: 'tool_start', ns: [], call: { id: 'tool', name: 'ls', args: {} } }], starting)), false, 'tool activity replaces the thinking row')
+assert.equal(shouldShowInitialThinking(fold([{ type: 'compacting' }], starting)), false, 'the live compaction divider replaces the thinking row')
 ok('shared thinking-row visibility')
 
 let s = applyUser(emptyState(), 'hi')

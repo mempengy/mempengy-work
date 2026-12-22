@@ -13,7 +13,10 @@ const PROVIDERS = [...Object.keys(ENV_KEY), 'ollama']
 export async function appModels(ids: string[], env: NodeJS.ProcessEnv = process.env, options: ProviderRegistryOptions = {}) {
   const models: ModelEntry[] = []
   const settings = {
-    getKey: (p: string) => (ENV_KEY[p] ? env[ENV_KEY[p]] : undefined),
+    getCredential: (p: string) => {
+      const apiKey = ENV_KEY[p] ? env[ENV_KEY[p]] : undefined
+      return apiKey ? { kind: 'apiKey' as const, apiKey } : undefined
+    },
     variantOf: () => '',
     customProvider: () => undefined,
     ollamaUrl: env.OLLAMA_HOST || 'http://127.0.0.1:11434',

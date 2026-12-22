@@ -7,7 +7,7 @@ import { ProviderError, type ProviderModelEntry } from './types'
 const VALID_MODALITIES = new Set<Modality>(['text', 'image', 'audio', 'video', 'pdf'])
 
 /** Performs a GET request returning JSON, wrapping network and HTTP errors as ProviderError. */
-export async function fetchJson(url: string, headers: Record<string, string> = {}, f: typeof fetch = fetch, timeoutMs = 10_000): Promise<any> {
+export async function fetchJson(url: string, headers: Record<string, string> = {}, f: typeof fetch = fetch, timeoutMs = 10_000): Promise<unknown> {
   let r: Response
   try {
     r = await f(url, { headers, signal: AbortSignal.timeout(timeoutMs) })
@@ -103,10 +103,13 @@ export function parseContextWindow(m: ReportedModel): number | undefined {
   return undefined
 }
 
+type OpenAIModelRow = ReportedModel & { id?: unknown; capabilities?: { reasoning?: { effort?: unknown } } }
+
 /** Parses an OpenAI-shaped model list ({ data: [...] } or a bare array). */
-export function parseOpenAIModels(json: any): ProviderModelEntry[] {
-  const rows = Array.isArray(json?.data) ? json.data : Array.isArray(json) ? json : []
-  return rows.map((m: any) => {
+export function parseOpenAIModels(json: unknown): ProviderModelEntry[] {
+  const data = (json as { data?: unknown } | null)?.data
+  const rows = (Array.isArray(data) ? data : Array.isArray(json) ? json : []) as OpenAIModelRow[]
+  return rows.map((m) => {
     const id = String(m.id ?? '')
     const variants = sortVariants(((m.capabilities ?? {}).reasoning ?? {}).effort)
     const { modalities, vision } = parseModelModalities(m)
