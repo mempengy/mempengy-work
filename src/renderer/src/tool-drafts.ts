@@ -15,7 +15,7 @@ export function setToolDraft(threadId: string, draft: { name: string; chars: num
 const size = (chars: number) => (chars >= 1000 ? `${(chars / 1000).toFixed(1)}k characters` : `${chars} characters`)
 
 /** What the thinking row says while these tools are being written, where "Writing <tool name>" would read oddly. */
-const DRAFT_VERBS: Record<string, string> = { huddle_hatch: 'Hatching experts' }
+const DRAFT_VERBS: Record<string, string> = { huddle_hatch: 'Hatching experts', huddle_start: 'Drafting a Huddle plan' }
 
 /** "Writing artifact edit · 12.4k characters" for the thinking row, or null when nothing is being written. */
 export function draftLabel(threadId: string | null): string | null {
