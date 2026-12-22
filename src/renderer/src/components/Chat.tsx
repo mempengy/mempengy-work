@@ -6,7 +6,7 @@ import { clearQuotes, quotes, removeQuote, splitQuotes, withQuotes } from '@/quo
 import { draftLabel } from '@/tool-drafts'
 import { isGroupable } from '@/groups'
 import { clearQueued, forkThread, queueMessage, queueOf, resumeQueue, rewindTo, sendMessage, sendNow, stateOf, states, stopRun, unqueue } from '@/agent'
-import { activeId, activeProject, activeWorkspaceId, addCodeProjectFromFolder, appMode, baseName, composerFocusTick, draftFolderPath, draftText, moveThread, notice, renameThread, selectThread, setDraftProject, setDraftText, settings, threads, workspaceTree } from '@/state'
+import { activeId, activeProject, activeWorkspaceId, addCodeProjectFromFolder, appMode, baseName, composerFocusTick, draftFolderPath, draftHuddle, draftText, moveThread, notice, renameThread, selectThread, setDraftProject, setDraftText, setHuddleMode, settings, threads, workspaceTree } from '@/state'
 import { HEADER_COLLAPSED_PL, HEADER_RIGHT_CLEARANCE } from '@/layout'
 import { pendingApproval, shouldShowInitialThinking, thinkingStartedAt, type Block } from '../../../shared/transcript'
 import type { RewindPreview, SkillInfo } from '../../../shared/ipc'
@@ -89,7 +89,10 @@ function pickGreeting(mode: ThreadMode, name?: string) {
   return pick(name?.trim() || undefined)
 }
 
-const COMMANDS: Command[] = [{ group: 'Commands', name: '/compact', hint: 'Summarize earlier messages now to free up space' }]
+const COMMANDS: Command[] = [
+  { group: 'Commands', name: '/compact', hint: 'Summarize earlier messages now to free up space' },
+  { group: 'Commands', name: '/huddle', hint: 'Turn Huddle mode on or off: experts join and work on your request' }
+]
 
 /** One entry per enabled skill name. The list puts the folder's first, then yours, then plugins', so the first of a name is the one the agent gets. */
 function skillCommands(skills: SkillInfo[]): Command[] {
@@ -189,6 +192,10 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
     follow()
     void api.agent.compact(id)
   }
+  // Huddle mode is for work chats, with the feature on in Settings and no huddle already running.
+  const canHuddle = !!settings.value?.huddleEnabled && (curThread?.mode ?? appMode.value) === 'work' && !huddleLive
+  // Compacting cannot happen during a run; Huddle mode can be switched on at any time.
+  const usable = (c: Command) => (c.name === '/huddle' ? canHuddle : !(running || blocked))
   const runCommand = (c: Command) => {
     // A skill goes into the box, for the user to add their request to.
     if (!COMMANDS.includes(c)) {
@@ -198,7 +205,9 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
     }
     setDraft('')
     if (input.current) input.current.style.height = ''
-    compactNow()
+    if (c.name === '/compact') compactNow()
+    else if (curThread) void setHuddleMode(curThread.id, !curThread.huddle)
+    else draftHuddle.value = !draftHuddle.value // no chat yet: applied when the first message creates it
   }
   // Typing "/" at the start offers the commands and skills that match so far.
   const typed = draft.startsWith('/') && !/\s/.test(draft) ? draft.toLowerCase() : null
@@ -207,8 +216,8 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
   useEffect(() => {
     if (slashing) void api.skills.list().then(setSkills, () => setSkills([]))
   }, [slashing, id])
-  // Skills can be queued while a run is going; built-in commands cannot.
-  const available = [...(running || blocked ? [] : COMMANDS), ...skillCommands(skills)]
+  // Skills can be queued while a run is going.
+  const available = [...COMMANDS.filter(usable), ...skillCommands(skills)]
   const matches = typed ? available.filter((c) => c.name.startsWith(typed)) : []
   const menuOpen = matches.length > 0
   // An @ word at the end of the draft offers the huddle's members, the experts it had, and the experts not yet in it.
@@ -224,7 +233,8 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
     if (!draft.trim() && !pending.value.length) return
     if (needsFolder) return void (notice.value = 'Choose a project folder first. A code chat works in a folder on your computer.')
     const cmd = COMMANDS.find((c) => c.name === draft.trim())
-    if (cmd) return running || blocked ? undefined : runCommand(cmd)
+    // Where Huddle cannot be used, "/huddle" is an ordinary message.
+    if (cmd && (cmd.name !== '/huddle' || canHuddle)) return usable(cmd) ? runCommand(cmd) : undefined
     follow() // glide down to the new message and keep following the reply
     const text = withQuotes(draft.trim(), quotes.value)
     const atts = pending.value.map((p) => p.att)
