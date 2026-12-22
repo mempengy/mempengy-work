@@ -12,6 +12,7 @@ import { z } from 'zod'
 import { AgentService } from '../../src/main/agent/service'
 import { allowChatNetwork } from '../../src/main/agent/shell-network-approval'
 import { editTools } from '../../src/main/agent/tools/edit-tools'
+import { documentTools } from '../../src/main/agent/tools/doc-tools'
 import { askTools } from '../../src/main/agent/tools/ask-tools'
 import type { AgentEvent, PermissionMode } from '../../src/shared/events'
 
@@ -334,4 +335,15 @@ test('multi_edit is announced before it changes the file, so the file can be rem
   })
   assert.equal(seen, 'before')
   assert.equal(readFileSync(join(h.workspace, 'a.txt'), 'utf8'), 'after')
+})
+
+test('a saved Word file is named beside the reply, whatever is in its name', async () => {
+  const h = harness(new Scripted([[call('d1', 'write_docx', { path: 'my report', markdown: '# Hi' })], [call('d2', 'write_docx', { path: '../out', markdown: 'x' })], [text('ok')]]), documentTools())
+  await h.svc.send(h.opts, 'go', h.emit)
+  const [saved, refused] = h.events.filter((e) => e.type === 'tool_end') as any[]
+  assert.deepEqual(saved.files, ['my report.docx'])
+  assert.match(saved.output, /^Wrote my report\.docx \(4 characters/)
+  assert.ok(existsSync(join(h.workspace, 'my report.docx')))
+  assert.match(refused.output, /^Error/)
+  assert.equal(refused.files, undefined)
 })

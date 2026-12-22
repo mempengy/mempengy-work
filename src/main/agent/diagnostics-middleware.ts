@@ -1,10 +1,10 @@
 import { createMiddleware, ToolMessage } from 'langchain'
 import { describeDiagnostics, diagnosticsPlan, jsonSyntaxCheck } from '../diagnostics'
 import { scrubbedEnv, type ExecResult, type SandboxSettings } from '../sandbox'
+import { editedPath } from '../../shared/policy'
 import { inWorkspace, relativeTo } from './workspace-path'
 import { foldersOf, rootFor } from './roots'
 
-const EDIT_TOOLS = new Set(['write_file', 'edit_file', 'multi_edit'])
 const TIMEOUT_SEC = 25
 /** A project whose check takes longer than this is left alone for the rest of the session: it would slow every edit. */
 const SLOW_MS = 15_000
@@ -30,13 +30,12 @@ export function diagnosticsMiddleware(deps: DiagnosticsDeps) {
     wrapToolCall: async (request, handler) => {
       const result = await handler(request)
       try {
-        const name = request.toolCall.name
-        if (!EDIT_TOOLS.has(name) || !(result instanceof ToolMessage) || result.status === 'error') return result
+        const given = editedPath(request.toolCall.name, request.toolCall.args)
+        if (!given || !(result instanceof ToolMessage) || result.status === 'error') return result
         const content = textOf(result.content)
         if (/^Error/i.test(content)) return result
         const cfg = (request.runtime as { configurable?: { workspace?: string; folders?: string[]; readOnlyFolders?: boolean; thread_id?: unknown } } | undefined)?.configurable
-        const given = (request.toolCall.args as { file_path?: string; path?: string } | undefined)?.file_path ?? (request.toolCall.args as { path?: string } | undefined)?.path
-        if (!cfg?.workspace || !given) return result
+        if (!cfg?.workspace) return result
         // The check runs in whichever folder holds the edited file.
         const at = rootFor(cfg.workspace, foldersOf({ configurable: cfg }), given)
         const workspace = at.root

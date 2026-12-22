@@ -34,8 +34,17 @@ const BOTH: ThreadMode[] = ['work', 'code']
 const CODE: ThreadMode[] = ['code']
 const WORK: ThreadMode[] = ['work']
 
+/** Groups of tools that are handled alike beyond what they may do, so no list of names is kept elsewhere. */
+export type Category =
+  | 'edit' // changes the text of one file, named by `pathArg`
+  | 'command' // runs the shell command in its `command` argument
+  | 'artifact' // works on the chat's artifacts
+
 interface Entry {
   effect: Effect
+  category?: Category
+  /** The argument that names the file an `edit` changes. */
+  pathArg?: string
   /** Chat types that get the tool. */
   chats: ThreadMode[]
   /** Sub-agents that only read (explorer, reviewer) may use it. */
@@ -43,6 +52,9 @@ interface Entry {
 }
 
 const t = (effect: Effect, chats: ThreadMode[] = BOTH, subagentRead?: true): Entry => ({ effect, chats, ...(subagentRead ? { subagentRead } : {}) })
+const artifact = (): Entry => ({ ...t('internal'), category: 'artifact' })
+const command = (): Entry => ({ ...t('shell'), category: 'command' })
+const edit = (pathArg: string, chats?: ThreadMode[]): Entry => ({ ...t('workspace-write', chats), category: 'edit', pathArg })
 
 /** The entries of the tools `contrib/` features add, one table per feature. */
 const contributed: Record<string, Entry>[] = manifests.map((m) => Object.fromEntries(Object.entries(m.tools ?? {}).map(([name, { effect, chats, subagentRead }]) => [name, t(effect, chats, subagentRead)])))
@@ -76,38 +88,38 @@ const CORE: Record<string, Entry> = {
   ask_user: t('internal'),
   exit_plan: t('internal', CODE),
   use_tools: t('internal'),
-  artifact_create: t('internal'),
-  artifact_read: t('internal'),
-  artifact_lint: t('internal'),
-  artifact_edit: t('internal'),
-  artifact_list: t('internal'),
-  artifact_rename: t('internal'),
-  artifact_section: t('internal'),
-  artifact_comments: t('internal'),
-  artifact_comment_add: t('internal'),
-  artifact_comment_reply: t('internal'),
-  artifact_comment_resolve: t('internal'),
-  artifact_claim: t('internal'),
-  artifact_release: t('internal'),
-  a2ui_create: t('internal'),
-  a2ui_show: t('internal'),
-  a2ui_update: t('internal'),
-  flow_create: t('internal'),
-  flow_update: t('internal'),
-  flow_patch: t('internal'),
-  html_create: t('internal'),
-  html_update: t('internal'),
+  artifact_create: artifact(),
+  artifact_read: artifact(),
+  artifact_lint: artifact(),
+  artifact_edit: artifact(),
+  artifact_list: artifact(),
+  artifact_rename: artifact(),
+  artifact_section: artifact(),
+  artifact_comments: artifact(),
+  artifact_comment_add: artifact(),
+  artifact_comment_reply: artifact(),
+  artifact_comment_resolve: artifact(),
+  artifact_claim: artifact(),
+  artifact_release: artifact(),
+  a2ui_create: artifact(),
+  a2ui_show: artifact(),
+  a2ui_update: artifact(),
+  flow_create: artifact(),
+  flow_update: artifact(),
+  flow_patch: artifact(),
+  html_create: artifact(),
+  html_update: artifact(),
   show_image: t('internal'),
   show_frame: t('internal'),
-  office_create: t('internal'),
-  office_find: t('internal'),
-  office_outline: t('internal'),
-  office_preview: t('internal'),
-  office_read: t('internal'),
-  office_replace: t('internal'),
-  pptx_edit: t('internal'),
-  pptx_replace_slide: t('internal'),
-  xlsx_write: t('internal'),
+  office_create: artifact(),
+  office_find: artifact(),
+  office_outline: artifact(),
+  office_preview: artifact(),
+  office_read: artifact(),
+  office_replace: artifact(),
+  pptx_edit: artifact(),
+  pptx_replace_slide: artifact(),
+  xlsx_write: artifact(),
   browser_list_tabs: t('internal'),
   browser_show: t('internal'),
   browser_hide: t('internal'),
@@ -136,15 +148,15 @@ const CORE: Record<string, Entry> = {
   computer_set_value: t('computer-act'),
 
   // Files in the workspace
-  write_file: t('workspace-write'),
-  edit_file: t('workspace-write'),
-  multi_edit: t('workspace-write', CODE),
+  write_file: edit('file_path'),
+  edit_file: edit('file_path'),
+  multi_edit: edit('path', CODE),
   write_docx: t('document-write'),
   write_xlsx: t('document-write'),
 
   // Commands
-  bash: t('shell'),
-  bash_start: t('shell'),
+  bash: command(),
+  bash_start: command(),
   run_checks: t('shell', CODE),
   bash_kill: t('process'),
 
@@ -242,6 +254,15 @@ const resolve = (cell: Cell, c: Context): Decision => (typeof cell === 'function
 
 /** A tool with no entry counts as external, so it asks instead of running freely. */
 export const effectOf = (tool: string): Effect => TOOLS[tool]?.effect ?? 'external'
+
+export const categoryOf = (tool: string): Category | undefined => (Object.hasOwn(TOOLS, tool) ? TOOLS[tool].category : undefined)
+
+/** The file an edit changes, as the agent wrote it. Undefined for any other tool, and when the call names none. */
+export function editedPath(tool: string, args: Record<string, unknown> | undefined): string | undefined {
+  const arg = categoryOf(tool) === 'edit' ? TOOLS[tool].pathArg : undefined
+  const path = arg && args?.[arg]
+  return typeof path === 'string' && path ? path : undefined
+}
 
 /** Whether a chat of this type is given the tool. A tool with no entry is given to every chat. */
 export const offeredIn = (tool: string, chat: ThreadMode): boolean => !TOOLS[tool] || TOOLS[tool].chats.includes(chat)

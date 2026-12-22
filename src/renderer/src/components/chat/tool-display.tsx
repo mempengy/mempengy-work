@@ -3,6 +3,7 @@ import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } fro
 import { activityPeekItem, isItemLive, summarize, type GroupItem } from '@/groups'
 import { activeId } from '@/state'
 import { draftLabel } from '@/tool-drafts'
+import { isFileEdit, isShellTool } from '@/tool-kinds'
 import type { Block } from '../../../../shared/transcript'
 import { openTab, layoutOf } from '@/tabs'
 import { setPane } from '@/layout'
@@ -39,6 +40,7 @@ export const WORDS: Record<string, [string, string, ((a: (k: string) => string) 
   read_file: [copy.chat.tools.read_file.done, copy.chat.tools.read_file.doing, (a) => base(a('file_path') || a('path'))],
   write_file: [copy.chat.tools.write_file.done, copy.chat.tools.write_file.doing, (a) => base(a('file_path') || a('path'))],
   edit_file: [copy.chat.tools.edit_file.done, copy.chat.tools.edit_file.doing, (a) => base(a('file_path') || a('path'))],
+  multi_edit: [copy.chat.tools.edit_file.done, copy.chat.tools.edit_file.doing, (a) => base(a('path'))],
   delete: [copy.chat.tools.delete.done, copy.chat.tools.delete.doing, (a) => base(a('file_path') || a('path'))],
   ls: [copy.chat.tools.ls.done, copy.chat.tools.ls.doing],
   glob: [copy.chat.tools.glob.done, copy.chat.tools.glob.doing],
@@ -105,7 +107,7 @@ export const humanize = (name: string) => {
 /** Icon and plain-language label for a call. The raw payload is not part of it; it is shown on expand. */
 export function toolMeta(name: string, args: Record<string, unknown>, running = false) {
   const str = (k: string) => (typeof args[k] === 'string' ? (args[k] as string) : '')
-  const icon = name === 'execute' || name === 'bash' || name === 'bash_start' ? <SquareTerminal size={14} /> : name.startsWith('browser_') ? <Globe size={14} /> : name.startsWith('computer_') ? <Monitor size={14} /> : name === 'task' ? <Users size={14} /> : ['read_file', 'write_file', 'edit_file', 'delete', 'ls', 'glob', 'grep'].includes(name) || name.startsWith('artifact_') ? <FileText size={14} /> : <Wrench size={14} />
+  const icon = isShellTool(name) ? <SquareTerminal size={14} /> : name.startsWith('browser_') ? <Globe size={14} /> : name.startsWith('computer_') ? <Monitor size={14} /> : name === 'task' ? <Users size={14} /> : isFileEdit(name) || ['read_file', 'ls', 'glob', 'grep'].includes(name) || name.startsWith('artifact_') ? <FileText size={14} /> : <Wrench size={14} />
   const w = WORDS[name] ?? featureToolWords(name)
   if (!w) return { icon, label: humanize(name) }
   const x = w[2]?.(str) ?? ''
@@ -116,10 +118,10 @@ export function toolMeta(name: string, args: Record<string, unknown>, running = 
 /** "The agent wants to …": the action in the infinitive. */
 export function wants(name: string, args: Record<string, unknown>) {
   const f = base(String(args.file_path ?? args.path ?? ''))
-  if (name === 'execute' || name === 'bash') return copy.chat.wants.run
   if (name === 'bash_start') return copy.chat.wants.startBackground
+  if (isShellTool(name)) return copy.chat.wants.run
   if (name === 'write_file') return copy.chat.wants.write(f)
-  if (name === 'edit_file') return copy.chat.wants.edit(f)
+  if (name === 'edit_file' || name === 'multi_edit') return copy.chat.wants.edit(f)
   if (name === 'delete') return copy.chat.wants.delete(f)
   if (name === 'computer_list') return copy.chat.wants.seeApps
   if (name.startsWith('computer_')) {
@@ -132,7 +134,7 @@ export function wants(name: string, args: Record<string, unknown>) {
 
 /** What went in: the command for a shell call, else the arguments as JSON (nothing if there are none). */
 export function toolInput(name: string, args: Record<string, unknown>) {
-  if ((name === 'execute' || name === 'bash' || name === 'bash_start') && typeof args.command === 'string') return args.command
+  if (isShellTool(name) && typeof args.command === 'string') return args.command
   const long = Object.entries(args).filter(([, v]) => v !== undefined && v !== '')
   return long.length ? JSON.stringify(Object.fromEntries(long), null, 2) : ''
 }
@@ -201,7 +203,7 @@ export function ToolCard({ b, threadId }: { b: Extract<Block, { kind: 'tool' }>;
   const [chosen, setOpen] = useState<boolean | null>(null)
   const open = chosen ?? false
   const input = useMemo(() => toolInput(b.name, b.args), [b.name, b.args])
-  const shell = b.name === 'bash' || b.name === 'bash_start' || b.name === 'execute'
+  const shell = isShellTool(b.name)
   // A command's end is what matters (the error, the summary), so a long output keeps its tail; anything else keeps its start.
   const output = useMemo(() => {
     if (!b.output) return ''

@@ -21,12 +21,9 @@ import { Menu, MenuContent, MenuItem, MenuTrigger } from '../ui/menu'
 import { AnimatedCheck, Collapse } from '../ui/motion'
 import { base, toolInput, toolMeta, wants } from './tool-display'
 import { useCanAnimate } from './enter'
+import { isShellTool } from '@/tool-kinds'
 import { activeId, personaName } from '../../state'
 import { copy } from '../../../../themes/active'
-
-export function isShellTool(name: string) {
-  return name === 'execute' || name === 'bash' || name === 'bash_start'
-}
 
 export function sandboxBadge(args: Record<string, unknown>) {
   const sb = settings.value?.sandbox ?? { enabled: true, network: true }

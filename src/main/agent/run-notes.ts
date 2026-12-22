@@ -1,9 +1,9 @@
 import { createMiddleware, ToolMessage } from 'langchain'
+import { categoryOf, editedPath, effectOf } from '../../shared/policy'
 import { textOf } from './messages'
 
 /** Tools that look at things without changing them. */
 const LOOKUPS = new Set(['read_file', 'ls', 'search', 'ast_search', 'find_files', 'codegraph_explore', 'symbols', 'definition', 'references', 'git_status', 'git_diff', 'git_log', 'git_show', 'git_blame', 'grep', 'glob'])
-const EDITS = new Set(['write_file', 'edit_file', 'multi_edit'])
 /** A shell command that runs the project's tests or build: the usual last step before saying the work is done. */
 const VERIFYING = /\b(test|tests|check|verify|build|compile|package|lint)\b/
 
@@ -40,7 +40,6 @@ function changedLines(name: string, args: Record<string, unknown>): number {
   const edits = Array.isArray(args.edits) ? (args.edits as Record<string, unknown>[]) : []
   return edits.reduce((n, e) => n + Math.max(linesIn(e?.old_string), linesIn(e?.new_string)), 0)
 }
-const fileOf = (args: Record<string, unknown>) => String(args.file_path ?? args.path ?? '')
 const BUDGET_NOTE = (n: number) => `You have made ${n} lookups since the last change. That is usually enough: write the plan or make the change now, unless one specific thing is still missing. Say what it is before you look further.`
 const UNSANDBOXED_NOTE = 'This command ran outside the sandbox, with the user\'s approval. Say so in your final message, and why it was needed.'
 
@@ -71,10 +70,10 @@ export function runNotes() {
           state.files.clear()
           state.lines = 0
         }
-        if (EDITS.has(name) && !failed) {
+        if (categoryOf(name) === 'edit' && !failed) {
           state.edited = true
           state.reviewed = false
-          state.files.add(fileOf(args))
+          state.files.add(editedPath(name, args) ?? '')
           state.lines += changedLines(name, args)
           state.reviewNotes = 0
           state.lookups = 0
@@ -85,7 +84,7 @@ export function runNotes() {
           state.budgetNotes = 0
         }
 
-        if (!failed && args.unsandboxed === true && ['bash', 'bash_start', 'run_checks'].includes(name) && !/^(Plan mode is on|Error)/.test(textOf(result.content))) notes.push(UNSANDBOXED_NOTE)
+        if (!failed && args.unsandboxed === true && effectOf(name) === 'shell' && !/^(Plan mode is on|Error)/.test(textOf(result.content))) notes.push(UNSANDBOXED_NOTE)
 
         if (LOOKUPS.has(name) || (name === 'bash' && !VERIFYING.test(String(args.command ?? '')))) {
           state.lookups++

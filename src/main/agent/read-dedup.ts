@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { createMiddleware, ToolMessage } from 'langchain'
 import { limitsOf } from '../../shared/limits'
+import { effectOf } from '../../shared/policy'
 import { KEEP_RECENT } from './clear-results'
 import { staleMessage } from './file-stamps'
 import { textOf } from './messages'
@@ -57,7 +58,7 @@ export function hasRecentUnchangedRead(messages: readonly unknown[], args: Recor
     const m = messages[recent[i]] as MsgLike
     const name = String(m.name ?? '')
     // Any tool that can modify files invalidates earlier reads (bash may also modify files).
-    if (limitsOf(name).changes || name === 'bash' || name === 'bash_start' || name === 'run_checks') return false
+    if (limitsOf(name).changes || effectOf(name) === 'shell') return false
     if (name !== 'read_file' || m.status === 'error') continue
     const text = textOf(m.content)
     if (text.startsWith('[Earlier ') || text.startsWith(DEDUP_PREFIX) || /^Error/i.test(text)) continue

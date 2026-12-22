@@ -1,4 +1,5 @@
 import { destructiveCommand } from './destructive'
+import { categoryOf } from './policy'
 
 /**
  * Command allowlists: a project can remember "always allow `npm test`" so that command stops asking. Matching is by whole words
@@ -8,15 +9,13 @@ import { destructiveCommand } from './destructive'
 /** Characters that let one command run another or change what it means (chaining, pipes, redirects, substitution, line breaks). */
 const UNSAFE = /[;&|<>`$()\\\n\r]/
 
-const SHELL_TOOLS = new Set(['bash', 'bash_start'])
-
 /** The words a command starts with, for matching. */
 const words = (s: string) => s.trim().split(/\s+/).filter(Boolean)
 
 /** What to remember for this call, or null when it cannot be allowed for good. `run_checks` is allowed as a whole. */
 export function allowKey(tool: string, args: Record<string, unknown> | undefined): string | null {
   if (tool === 'run_checks') return 'run_checks'
-  if (!SHELL_TOOLS.has(tool)) return null
+  if (categoryOf(tool) !== 'command') return null
   const command = typeof args?.command === 'string' ? args.command : ''
   if (!command.trim() || UNSAFE.test(command)) return null
   // Network and unsandboxed runs are one-off decisions; they are never allowed for good.
@@ -33,7 +32,7 @@ export function allowKey(tool: string, args: Record<string, unknown> | undefined
 export function commandAllowed(tool: string, args: Record<string, unknown> | undefined, allowed: readonly string[]): boolean {
   if (!allowed.length) return false
   if (tool === 'run_checks') return allowed.includes('run_checks')
-  if (!SHELL_TOOLS.has(tool)) return false
+  if (categoryOf(tool) !== 'command') return false
   if (args?.network || args?.unsandboxed) return false
   const command = typeof args?.command === 'string' ? args.command : ''
   if (!command.trim() || UNSAFE.test(command)) return false

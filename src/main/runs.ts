@@ -17,6 +17,7 @@ import type { WorkerStore } from './workers/store'
 import type { SessionStore } from './sessions'
 import type { Settings } from './settings'
 import { errorMessage } from '../shared/errors'
+import { editedPath } from '../shared/policy'
 import { join } from 'node:path'
 import type { TurnTrees } from './snapshots'
 import type { TurnChanges } from '../shared/events'
@@ -42,9 +43,6 @@ export interface RunDeps {
 }
 
 const NO_MODEL = 'No model yet. Connect a provider in Settings.'
-
-/** The tools that change one file, and the argument that names it. */
-const EDITED_PATH: Record<string, string> = { write_file: 'file_path', edit_file: 'file_path', multi_edit: 'path' }
 
 /** How a turn ended for good, or undefined for an event that does not end it. */
 const turnOutcome = (ev: AgentEvent): TurnOutcome | undefined => {
@@ -344,7 +342,8 @@ export class RunCoordinator {
 
   private emitter(threadId: string) {
     return (ev: AgentEvent) => {
-      if (ev.type === 'tool_start' && ev.call.name in EDITED_PATH) this.snapshotFile(threadId, ev.call.args?.[EDITED_PATH[ev.call.name]])
+      const edited = ev.type === 'tool_start' && editedPath(ev.call.name, ev.call.args)
+      if (edited) this.snapshotFile(threadId, edited)
       this.d.sessions.emit(threadId, ev)
       this.d.hooks?.onEvent?.(threadId, ev)
       const outcome = turnOutcome(ev)

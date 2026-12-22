@@ -1,10 +1,8 @@
 import { memberActor, type Actor } from '../../shared/actor'
 import type { AgentEvent } from '../../shared/events'
+import { categoryOf } from '../../shared/policy'
 import type { ArtifactStore } from '../artifacts'
 import type { HuddleStore, MemberRow } from './store'
-
-/** The tools that work on the chat's documents. */
-const DOC_TOOLS = /^(artifact_|flow_|a2ui_|html_|office_|pptx_|xlsx_)/
 
 export interface ActivityDeps {
   huddles: Pick<HuddleStore, 'get'>
@@ -47,7 +45,7 @@ export class MemberActivity {
       const args = (ev.call.args ?? {}) as Record<string, unknown>
       const name = ev.call.name
       let doing = 'thinking'
-      if (DOC_TOOLS.test(name)) {
+      if (categoryOf(name) === 'artifact') {
         const title = this.titleOf(m.huddleId, Number(args.artifact_id))
         doing = /^artifact_(read|list|lint|comments)/.test(name) ? `reading "${title ?? 'the documents'}"` : `editing "${title ?? 'a document'}"`
       } else if (name === 'huddle_ask') doing = `waiting on ${String(args.member ?? 'a member')}`
@@ -61,8 +59,8 @@ export class MemberActivity {
       }
     } else if (ev.type === 'tool_draft') {
       // The call is still being written, and a long one takes minutes: say so under the avatar until it starts.
-      const title = DOC_TOOLS.test(ev.name) && ev.artifactId !== undefined ? this.titleOf(m.huddleId, ev.artifactId) : undefined
-      const doing = DOC_TOOLS.test(ev.name) ? `writing ${title ? `"${title}"` : 'a document'}` : `writing a ${ev.name.replace(/_/g, ' ')} call`
+      const title = categoryOf(ev.name) === 'artifact' && ev.artifactId !== undefined ? this.titleOf(m.huddleId, ev.artifactId) : undefined
+      const doing = categoryOf(ev.name) === 'artifact' ? `writing ${title ? `"${title}"` : 'a document'}` : `writing a ${ev.name.replace(/_/g, ' ')} call`
       if (this.doing.get(threadId) !== doing) {
         this.doing.set(threadId, doing)
         this.d.publish(m.huddleId)

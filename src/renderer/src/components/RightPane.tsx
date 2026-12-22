@@ -20,6 +20,7 @@ import { EmptyState } from './rightpane/EmptyState'
 import { OpenMenu } from './rightpane/OpenMenu'
 import { renameArtifact } from './rightpane/rename-artifact'
 import { TabBody } from './rightpane/TabBody'
+import { isFileEdit } from '@/tool-kinds'
 import { copy } from '../../../themes/active'
 
 const focusSelect = (el: HTMLInputElement | null) => { if (el) queueMicrotask(() => { el.focus(); el.select() }) }
@@ -53,7 +54,7 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
   const blocks = stateOf(id).blocks
   const runningTools = useMemo(() => blocks.filter((b) => b.kind === 'tool' && b.state === 'running') as { name: string }[], [blocks])
   const toolRunning = (prefix: string) => runningTools.some((x) => x.name.startsWith(prefix))
-  const fileToolRunning = () => runningTools.some((x) => ['write_file', 'edit_file', 'read_file', 'delete'].includes(x.name))
+  const fileToolRunning = () => runningTools.some((x) => x.name === 'read_file' || isFileEdit(x.name))
   const busy = (t: Tab) => tabBusy(t, { threadId: id, toolRunning, fileToolRunning })
 
   useLayoutEffect(() => {

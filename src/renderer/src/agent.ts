@@ -12,6 +12,7 @@ import { loadJobs, onJobEvent } from './jobs'
 import { openTab } from './tabs'
 import { setPane } from './layout'
 import { emptyState, type TState } from '../../shared/transcript'
+import { categoryOf } from '../../shared/policy'
 import { MAX_QUEUED, emptyQueue, type Queue } from '../../shared/queue'
 import { api } from './api'
 import { setModelStatus, setToolDraft } from './tool-drafts'
@@ -106,19 +107,17 @@ function react(id: string, ev: import('../../shared/events').AgentEvent) {
   // Approving the plan turns plan mode off in the main process, mid-run: fetch the chat list so the Plan toggle shows it at once, not at the end of the run.
   if (ev.type === 'tool_end' && ev.name === 'exit_plan') void refreshThreads()
   if (ev.type === 'tool_end' || ev.type === 'run_end') filesTick.value++
-  if ((ev.type === 'tool_end' && /^(artifact_|a2ui_|flow_|html_|office_|pptx_|xlsx_)/.test(ev.name)) || ev.type === 'run_end' || ev.type === 'artifact_changed') artifactTick.value++
+  if ((ev.type === 'tool_end' && categoryOf(ev.name) === 'artifact') || ev.type === 'run_end' || ev.type === 'artifact_changed') artifactTick.value++
   // A huddle just started: its experts open in the right pane, so the user sees them join.
   if (ev.type === 'huddle_marker' && ev.at === 'start') {
     openTab(id, { kind: 'experts' })
     setPane(id, true)
   }
   // A Word file the agent just wrote to the workspace opens in the pane. (Office artifacts open through the document list.)
-  if (ev.type === 'tool_end' && !ev.error && ev.name === 'write_docx') {
-    const m = /^Wrote (\S+\.docx)/.exec(ev.output)
-    if (m) {
-      openTab(id, { kind: 'file', id: m[1] })
-      setPane(id, true)
-    }
+  const written = ev.type === 'tool_end' && !ev.error ? ev.files?.find((f) => f.endsWith('.docx')) : undefined
+  if (written) {
+    openTab(id, { kind: 'file', id: written })
+    setPane(id, true)
   }
 }
 

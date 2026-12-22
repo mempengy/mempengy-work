@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { TOOLS, decide, summarize, describeMatrix, effectOf, type Context } from '../../src/shared/policy'
+import { TOOLS, decide, summarize, describeMatrix, editedPath, effectOf, type Context } from '../../src/shared/policy'
 
 const base: Context = { mode: 'ask', planning: false, sandboxOn: true, network: false, unsandboxed: false, sensitivePath: false, readOnly: false, allowlisted: false, destructive: false, appGranted: false }
 const d = (tool: string, c: Partial<Context> = {}, chat: 'work' | 'code' = 'code') => decide(tool, chat, { ...base, ...c })
@@ -99,4 +99,21 @@ test('the picker summary follows the table', () => {
   assert.equal(by('edits')['Running commands'], 'mixed')
   assert.equal(by('edits')['Clicking and typing on web pages'], 'runs')
   assert.ok(Object.values(by('auto')).every((v) => v === 'runs'))
+})
+
+test('the table says which argument names the file an edit changes', () => {
+  assert.equal(editedPath('write_file', { file_path: '/a.ts' }), '/a.ts')
+  assert.equal(editedPath('multi_edit', { path: 'a.ts', edits: [] }), 'a.ts')
+  assert.equal(editedPath('multi_edit', { path: 3 }), undefined)
+  assert.equal(editedPath('read_file', { file_path: '/a.ts' }), undefined)
+  assert.equal(editedPath('toString', {}), undefined)
+  for (const [name, t] of Object.entries(TOOLS)) {
+    assert.equal(t.effect === 'workspace-write', t.category === 'edit', `${name}: every tool that edits a file says so`)
+    if (t.category === 'edit') assert.ok(t.pathArg, `${name} names its path argument`)
+  }
+})
+
+test("every tool named after a kind of artifact counts as one, and nothing else does", () => {
+  const named = Object.keys(TOOLS).filter((n) => /^(artifact|a2ui|flow|html|office|pptx|xlsx)_/.test(n))
+  assert.deepEqual(Object.keys(TOOLS).filter((n) => TOOLS[n].category === 'artifact').sort(), named.sort())
 })

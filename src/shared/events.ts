@@ -11,7 +11,7 @@ export type AgentEvent =
   // `ns` is non-empty for a sub-agent's events; `task` is then the id of the `task` tool call that delegated the work.
   | { type: 'token'; ns: string[]; task?: string; text: string }
   | { type: 'tool_start'; ns: string[]; task?: string; call: ToolCall }
-  | { type: 'tool_end'; ns: string[]; task?: string; id: string; name: string; output: string; error?: boolean; image?: string }
+  | { type: 'tool_end'; ns: string[]; task?: string; id: string; name: string; output: string; error?: boolean; image?: string; /** Files the tool saved: relative to the chat's folder, or absolute in an added one. */ files?: string[] }
   | { type: 'artifact_draft'; artifactId?: number; heading: string; markdown: string } // a section being written, before the tool call completes; not persisted
   | { type: 'tool_draft'; name: string; chars: number; artifactId?: number } // a tool call the model is still writing: its name and how much of it so far (not persisted)
   | { type: 'artifact_changed'; artifactId: number; version: number; actor: Actor } // a document or file changed; the window refreshes (not persisted)

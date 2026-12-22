@@ -1,5 +1,5 @@
 import type { PermissionMode, SandboxConfig, ThreadMode } from '../../shared/events'
-import { TOOLS, alwaysAsks, decide, effectOf, mayAsk, offeredIn, planMayAsk, type Context } from '../../shared/policy'
+import { TOOLS, alwaysAsks, categoryOf, decide, effectOf, mayAsk, offeredIn, planMayAsk, type Context } from '../../shared/policy'
 import { readOnlyCommand } from './read-only-shell'
 import { commandAllowed } from '../../shared/command-allow'
 import { destructiveCommand } from '../../shared/destructive'
@@ -48,7 +48,7 @@ function contextOf(mode: PermissionMode, tool: string, request: ShellRequest, sa
     sensitivePath: sensitivePath(args.file_path ?? args.path),
     readOnly: tool === 'bash' && readOnlyCommand(String(args.command ?? '')).ok,
     allowlisted: commandAllowed(tool, args, allowed(threadId)),
-    destructive: (tool === 'bash' || tool === 'bash_start') && !!destructiveCommand(String(args.command ?? '')),
+    destructive: categoryOf(tool) === 'command' && !!destructiveCommand(String(args.command ?? '')),
     appGranted: granted(threadId, tool === 'computer_list' ? LIST_GRANT : String(args.app ?? ''))
   }
 }

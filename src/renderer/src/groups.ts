@@ -1,5 +1,6 @@
 import { STANDALONE_TOOLS, type Block } from '../../shared/transcript'
 import { copy } from '../../themes/active'
+import { isFileEdit, isShellTool } from './tool-kinds'
 
 type Tool = Extract<Block, { kind: 'tool' }>
 type Thought = Extract<Block, { kind: 'thought' }>
@@ -51,8 +52,8 @@ export function groupBlocks(blocks: Block[]): Item[] {
 
 const KINDS: [string, (t: Tool) => boolean, (n: number) => string][] = [
   ['browse', (t) => t.name.startsWith('browser_'), (n) => copy.chat.groups.browser(n)],
-  ['run', (t) => t.name === 'execute' || t.name === 'bash' || t.name === 'bash_start', (n) => copy.chat.groups.ran(n)],
-  ['edit', (t) => ['write_file', 'edit_file', 'delete'].includes(t.name), (n) => copy.chat.groups.changed(n)],
+  ['run', (t) => isShellTool(t.name), (n) => copy.chat.groups.ran(n)],
+  ['edit', (t) => isFileEdit(t.name), (n) => copy.chat.groups.changed(n)],
   ['read', (t) => ['read_file', 'ls', 'glob', 'grep'].includes(t.name), (n) => copy.chat.groups.read(n)],
   ['agent', (t) => t.name === 'task', (n) => copy.chat.groups.subagents(n)]
 ]
