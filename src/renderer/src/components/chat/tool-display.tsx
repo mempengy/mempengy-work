@@ -14,6 +14,7 @@ import { AnimatedCheck, Collapse } from '../ui/motion'
 import { ThoughtBlock } from './ThoughtBlock'
 import { useElapsed } from './use-elapsed'
 import { useCanAnimate, useEnter } from './enter'
+import { FeatureToolView } from './FeatureToolView'
 import { featureToolWords } from '@/contrib-host/registry'
 import { copy } from '../../../../themes/active'
 
@@ -235,6 +236,7 @@ export function ToolCard({ b, threadId }: { b: Extract<Block, { kind: 'tool' }>;
       {flowCard && <FlowLinkCard flowId={flowCard.id} title={flowCard.title} className="mt-1.5" />}
       {a2uiCard && <A2UILinkCard a2uiId={a2uiCard.id} title={a2uiCard.title} className="mt-1.5" />}
       {htmlCard && <HtmlLinkCard htmlId={htmlCard.id} title={htmlCard.title} className="mt-1.5" />}
+      <FeatureToolView b={b} threadId={threadId ?? activeId.value} />
       {b.image && <Screenshot src={b.image} label={m.label} />}
       <Collapse open={open && hasBody}>
         {shell ? (

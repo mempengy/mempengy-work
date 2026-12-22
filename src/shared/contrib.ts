@@ -22,6 +22,8 @@ export interface ContribTool {
   chats?: ThreadMode[]
   /** Sub-agents that only read may use it. */
   subagentRead?: true
+  /** The window draws a component for it (`toolViews`), so its call keeps a row of its own instead of folding into a group. */
+  view?: true
   limits: Limits
 }
 

@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { mainFeatures } from '../../contrib/main'
+import { rendererFeatures } from '../../contrib/renderer'
 import { manifests } from '../../contrib/shared'
 import { createFeatureHost, type HostDeps } from '../../src/main/contrib-host/host'
 import { base, profileFor, modelInfo, PROFILES, type ModelProfile } from '../../src/main/agent/profiles'
@@ -11,6 +12,7 @@ import { ProviderRegistry, createBuiltinProviders } from '../../src/main/agent/p
 import { Settings } from '../../src/main/settings'
 import { capped, composeHooks } from '../../src/main/run-hooks'
 import { TOOL_GROUPS, CONTRIB_GROUPS, GROUP_NAMES, WORK_DEFERRED } from '../../src/main/agent/tool-groups'
+import { STANDALONE_TOOLS } from '../../src/shared/transcript'
 import { channelOf, mergeUnique, type ContribEvent } from '../../src/shared/contrib'
 
 function fakeDeps() {
@@ -59,7 +61,7 @@ test("a feature's groups are optional and leave the standard lists alone", () =>
 
 test('the scratchpad: off until switched on, then tools, notes, events and cleanup', async () => {
   const f = fakeDeps()
-  const host = createFeatureHost(mainFeatures, f.deps)
+  const host = createFeatureHost(mainFeatures.filter((m) => m.manifest.id === 'scratchpad'), f.deps)
   const call = ipcOf(host)
   const hooks = composeHooks(host.hooks)
 
@@ -152,4 +154,10 @@ test("a feature's hooks can tighten a chat's permission but never loosen it", ()
   assert.equal(capped('auto', 'edits'), 'edits')
   assert.equal(capped('ask', 'auto'), 'ask')
   assert.equal(capped('edits', undefined), 'edits')
+})
+
+test('a tool that says it has a view has one, and the other way round', () => {
+  const declared = manifests.flatMap((m) => Object.entries(m.tools ?? {}).flatMap(([name, t]) => (t.view ? [name] : [])))
+  assert.deepEqual(rendererFeatures.flatMap((f) => Object.keys(f.toolViews ?? {})).sort(), declared.sort())
+  for (const name of declared) assert.ok(STANDALONE_TOOLS.has(name), name)
 })

@@ -27,12 +27,28 @@ export interface FeatureSettings {
 /** [done, while running] wording for a tool's row in the chat; `{x}` is what `subject` returns. */
 export type ToolWords = [done: string, doing: string, subject?: (arg: (key: string) => string) => string]
 
+export interface ToolViewProps {
+  /** What the agent called the tool with. A model wrote it, so check anything the drawing depends on. */
+  args: Record<string, unknown>
+  /** The text the tool returned. */
+  output: string
+  /** The chat the call is in. */
+  threadId: string | null
+}
+
+export interface ToolView {
+  /** The component, fetched when the first such call is drawn. */
+  load: () => Promise<{ default: ComponentType<ToolViewProps> }>
+}
+
 export interface RendererFeature {
   manifest: FeatureManifest
   tabs?: FeatureTab[]
   /** A page in Settings, under Experimental. */
   settings?: FeatureSettings
   toolWords?: Record<string, ToolWords>
+  /** Components drawn in the chat under a tool's finished call. Each tool needs `view: true` in the manifest. */
+  toolViews?: Record<string, ToolView>
   /** Runs once when the window loads. */
   start?: () => void
   /** Stands in for the main process when the interface runs in a plain browser tab. */

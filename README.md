@@ -22,7 +22,7 @@ npm run build       # Build main, preload, and renderer into out/
 - A file named after one component is capitalized and exports that component: `ArtifactEditor.tsx`.
 - Every other file is lower-case with dashes: `tool-display.tsx`, `change-tracker.ts`. So are the files in `components/ui/` and `components/settings/`.
 - In `src/main/agent/`, tools go in `tools/` and the code that builds, reads and checks documents and decks goes in `office/`.
-- New self-contained features go in [`contrib/`](contrib/README.md).
+- New self-contained features go in [`contrib/`](contrib/README.md), which has a step-by-step guide.
 
 ## Building a Release
 

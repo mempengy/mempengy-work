@@ -1,3 +1,4 @@
+import { manifests } from '../../contrib/shared'
 import type { Attachment } from './attachments'
 import type { AskAnswer, AskQuestion } from './events'
 import type { AgentEvent, Decision, TurnChanges } from './events'
@@ -52,7 +53,7 @@ export interface TState {
 export const emptyState = (): TState => ({ blocks: [], status: 'idle', seq: 0 })
 
 /** Tools that stay standalone on their own row instead of folding into an activity group. */
-export const STANDALONE_TOOLS = new Set(['task', 'artifact_create'])
+export const STANDALONE_TOOLS = new Set(['task', 'artifact_create', ...manifests.flatMap((m) => Object.entries(m.tools ?? {}).flatMap(([name, t]) => (t.view ? [name] : [])))])
 
 /** Whether the standalone ThinkingRow should appear: before the turn emits any block, right after a finished AI message or standalone tool while running, or while compacting before its summary streams. */
 export function shouldShowInitialThinking(s: TState): boolean {
