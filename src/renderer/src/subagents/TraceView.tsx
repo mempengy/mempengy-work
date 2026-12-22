@@ -84,7 +84,7 @@ export function TraceView({ callId }: { callId: string }) {
   const report = !running && task.output && !repeatsReport(sub, task.output) ? task.output : undefined;
 
   return (
-    <RunTrace header={header} calm={calmSeq} follow={[sub.blocks, task.state]} ready={isLoaded}>
+    <RunTrace header={header} calm={calmSeq} ready={isLoaded}>
       {(ref) => (
         <>
           {sub.blocks.length === 0 && !running && <div class="text-xs text-muted-foreground">{copy.pane.subagents.noActivity}</div>}

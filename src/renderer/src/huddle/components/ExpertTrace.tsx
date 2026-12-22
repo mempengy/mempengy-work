@@ -5,7 +5,7 @@ import { ensureLoaded, stateOf, stopThread, states } from '@/agent';
 import { activeId, personaName } from '@/state';
 import { memberActor } from '../../../../shared/actor';
 import { moderatorBlocks } from '../../../../shared/huddle/lines';
-import { shouldShowInitialThinking, thinkingStartedAt, type Block, type Status, type TState } from '../../../../shared/transcript';
+import { shouldShowInitialThinking, thinkingStartedAt, type Status, type TState } from '../../../../shared/transcript';
 import type { HuddleMemberInfo } from '../../../../shared/ipc';
 import { Queue, Waiting } from '../../../../themes/active-visuals';
 import { ThinkingRow } from '../../components/chat/ThinkingRow';
@@ -68,15 +68,6 @@ function identityOf(memberId: string | undefined, member: Member) {
   return { look, name: memberNames.value[memberId] ?? member?.name ?? look.name };
 }
 
-/** How much the last block has grown, so the log follows it while it is written. */
-function grownBy(block: Block | undefined): number {
-  if (block?.kind === 'thought') {
-    return block.text.length;
-  }
-
-  return block?.kind === 'tool' ? (block.output?.length ?? 0) : 0;
-}
-
 /** The thread the log shows: the expert's own, or the moderator's lines from the chat. */
 function useExpertLog(memberId: string | undefined) {
   const parentId = activeId.value;
@@ -122,7 +113,6 @@ export function ExpertTrace({ memberId }: { memberId?: string }) {
         />
       }
       calm={calm}
-      follow={[blocks.length, grownBy(blocks[blocks.length - 1])]}
       ready={!!states.value[threadId ?? '']}
       bottom={<LogFooter memberId={memberId} st={st} canStop={!!member && running} name={name} />}
     >
