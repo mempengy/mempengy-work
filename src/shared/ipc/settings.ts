@@ -121,8 +121,6 @@ export interface PublicSettings {
   huddleHatchLimit: number;
   /** Experimental feature switch: huddles are off until the user turns them on. */
   huddleEnabled: boolean;
-  /** Experimental feature switch: the CodeGraph tool is off until the user turns it on. */
-  codegraphEnabled: boolean;
   search: SearchSettings;
   /** Standing instructions that apply to every chat. */
   instructions: string;
@@ -165,7 +163,6 @@ export type SettingsPatch = Partial<
     | 'computerUse'
     | 'huddleBudget'
     | 'huddleEnabled'
-    | 'codegraphEnabled'
     | 'maxParallelAgents'
     | 'huddleHatch'
     | 'huddleHatchLimit'

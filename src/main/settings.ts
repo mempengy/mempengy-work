@@ -93,10 +93,6 @@ export class Settings extends ProviderSettings {
       this.stored.huddleEnabled = patch.huddleEnabled;
     }
 
-    if (typeof patch.codegraphEnabled === 'boolean') {
-      this.stored.codegraphEnabled = patch.codegraphEnabled;
-    }
-
     const isHatchChanged = typeof patch.huddleHatch === 'boolean' && patch.huddleHatch !== this.huddleHatch;
     if (typeof patch.huddleHatch === 'boolean') {
       this.stored.huddleHatch = patch.huddleHatch;

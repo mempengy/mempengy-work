@@ -3,7 +3,6 @@ import type { AgentDeps } from './agent/service';
 import { artifactTools } from './agent/tools/artifact-tools';
 import { askTools } from './agent/tools/ask-tools';
 import { checkTools } from './agent/tools/check-tools';
-import { codegraphTools } from './agent/tools/codegraph-tools';
 import { documentTools } from './agent/tools/doc-tools';
 import { editTools } from './agent/tools/edit-tools';
 import { gitTools, gitWriteTools } from './agent/tools/git-tools';
@@ -19,7 +18,6 @@ import { toolGroupTools } from './agent/tool-groups';
 import { webTools } from './agent/tools/web-tools';
 import type { ArtifactStore } from './artifacts';
 import { browserTools } from './browser/tools';
-import type { CodeGraphService } from './codegraph/service';
 import type { CommentStore } from './comments';
 import type { computerTools } from './computer/tools';
 import type { ThreadStore } from './db';
@@ -46,7 +44,6 @@ export interface CoreToolDeps {
   shown: ShownStore;
   search: SearchService;
   lsp: LspService;
-  codegraph: CodeGraphService;
   memory: MemoryStore;
   jobs: JobManager;
   workers: WorkerStore;
@@ -78,7 +75,6 @@ export function coreTools(deps: CoreToolDeps): NonNullable<AgentDeps['tools']> {
     ...documentTools(),
     ...searchTools(deps.search),
     ...lspTools(deps.lsp, deps.search),
-    ...(settings.codegraphEnabled ? codegraphTools(deps.codegraph) : []),
     ...instructionTools(),
     ...editTools(),
     ...gitTools(),

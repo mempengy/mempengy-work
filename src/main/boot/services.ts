@@ -1,6 +1,5 @@
 import { Notification } from 'electron';
 import { scrubbedEnv } from '../sandbox';
-import { CodeGraphService } from '../codegraph/service';
 import { JobManager } from '../jobs';
 import { LspService } from '../lsp/service';
 import { OfficeLive } from '../office-live';
@@ -40,10 +39,9 @@ export function createServices({ sandbox, settings }: Models) {
   const lsp = new LspService({
     spawn: (cwd, command) => sandbox.spawn({ command, cwd, env: scrubbedEnv(), interactive: true }, cwd, { ...settings.sandbox, network: false })
   });
-  const codegraph = new CodeGraphService();
   const officeLive = new OfficeLive((liveUpdate) => push(mainWindow()?.webContents, 'office:live', liveUpdate));
 
-  return { jobs, search, lsp, codegraph, officeLive };
+  return { jobs, search, lsp, officeLive };
 }
 
 export type Services = ReturnType<typeof createServices>;

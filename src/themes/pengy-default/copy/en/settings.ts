@@ -327,9 +327,7 @@ export default {
     enable: (title: string | number | null | undefined) => `Enable ${title}`,
     warning: 'These features are experimental. They may change, behave unexpectedly, or go away. They stay off until you turn them on.',
     huddleDetail: (name: string | number | null | undefined) =>
-      `Let ${name} bring a team of experts into a chat. They work on your request together, in parallel. Uses noticeably more tokens than a normal reply.`,
-    codeGraphDetail:
-      'Index your project into a code graph so the agent can answer "how does X work" and "what breaks if I change Y" in one step. Writes a .codegraph folder (ignored by git) into each project.'
+      `Let ${name} bring a team of experts into a chat. They work on your request together, in parallel. Uses noticeably more tokens than a normal reply.`
   },
   instructions: {
     global: 'For every chat',

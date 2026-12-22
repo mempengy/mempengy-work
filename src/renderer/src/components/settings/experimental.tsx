@@ -1,12 +1,11 @@
-import { FlaskConical, Network, Users } from 'lucide-preact';
+import { FlaskConical, Users } from 'lucide-preact';
 import { settings, updateSettings } from '@/state';
 import { Switch } from '../ui/switch';
 import { personaName } from '../../state';
 import { copy } from '../../../../themes/active';
 
 const FEATURES = [
-  { key: 'huddleEnabled', icon: Users, title: copy.settings.features.huddle, body: (name: string) => copy.settings.features.huddleDetail(name) },
-  { key: 'codegraphEnabled', icon: Network, title: 'CodeGraph', body: () => copy.settings.features.codeGraphDetail }
+  { key: 'huddleEnabled', icon: Users, title: copy.settings.features.huddle, body: (name: string) => copy.settings.features.huddleDetail(name) }
 ] as const;
 
 /** Switches for features that are still taking shape. Each one that is on gets its own page under Experimental. */

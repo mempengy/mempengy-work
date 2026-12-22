@@ -1,9 +1,9 @@
 import { tool } from 'langchain';
 import { z } from 'zod';
-import type { CodeGraphService } from '../../codegraph/service';
-import { inWorkspace } from '../workspace-path';
-import { foldersOf, rootFor } from '../roots';
-import type { ToolConfig } from './tool-helpers';
+import { foldersOf, rootFor } from '../../src/main/agent/roots';
+import type { ToolConfig } from '../../src/main/agent/tools/tool-helpers';
+import { inWorkspace } from '../../src/main/agent/workspace-path';
+import type { CodeGraphService } from './service';
 
 /** Questions about how a project's code fits together, answered from its code graph. Read-only; off unless the user turned CodeGraph on. */
 export function codegraphTools(graph: CodeGraphService) {

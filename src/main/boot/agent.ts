@@ -83,7 +83,6 @@ function createTools(parts: AgentParts, invalidateAgents: () => void) {
     computer: computer.tools,
     search: services.search,
     lsp: services.lsp,
-    codegraph: services.codegraph,
     jobs: services.jobs,
     rootOf: stores.rootOfThread,
     stopRun: parts.stopRun,

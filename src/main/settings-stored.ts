@@ -99,8 +99,6 @@ export interface Stored {
   maxParallelAgents: number;
   /** Experimental: whether huddles are available at all. */
   huddleEnabled: boolean;
-  /** Experimental: whether agents get the CodeGraph code-graph tool (and the project is indexed into .codegraph/). */
-  codegraphEnabled: boolean;
   /** Whether the facilitator may hatch experts of its own, kept in the chat. */
   huddleHatch: boolean;
   huddleHatchLimit: number;
@@ -127,7 +125,6 @@ export const DEFAULTS: Stored = {
   huddleBudget: DEFAULT_BUDGET_TOKENS,
   maxParallelAgents: DEFAULT_PARALLEL_AGENTS,
   huddleEnabled: false,
-  codegraphEnabled: false,
   huddleHatch: true,
   huddleHatchLimit: DEFAULT_HATCH_LIMIT,
   onboarded: false

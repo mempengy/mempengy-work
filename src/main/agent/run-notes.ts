@@ -1,4 +1,5 @@
 import { createMiddleware, ToolMessage } from 'langchain';
+import { limitsOf } from '../../shared/limits';
 import { categoryOf, editedPath, effectOf } from '../../shared/policy';
 import { textOf } from './messages';
 
@@ -9,7 +10,6 @@ const LOOKUPS = new Set([
   'search',
   'ast_search',
   'find_files',
-  'codegraph_explore',
   'symbols',
   'definition',
   'references',
@@ -108,7 +108,7 @@ function dueNotes(state: ChatState, name: string, args: CallArgs, call: { failed
     notes.push(UNSANDBOXED_NOTE);
   }
 
-  if (LOOKUPS.has(name) || (name === 'bash' && !runsVerification)) {
+  if (LOOKUPS.has(name) || (effectOf(name) === 'read' && limitsOf(name).repeat === 'guard') || (name === 'bash' && !runsVerification)) {
     state.lookups++;
     if (state.lookups >= LOOKUP_BUDGET * (state.budgetNotes + 1) && state.budgetNotes < BUDGET_NOTES_MAX) {
       state.budgetNotes++;

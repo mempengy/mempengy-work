@@ -75,7 +75,6 @@ const DETAILS: Record<string, (str: ReadArgument, args: Record<string, unknown>)
   grep: searchDetail,
   find_files: findDetail,
   glob: findDetail,
-  codegraph_explore: (str) => clipOrNothing(str('query') ?? ''),
   symbols: symbolDetail,
   definition: symbolDetail,
   references: symbolDetail
@@ -98,7 +97,7 @@ function callDetail(name: string, args: Record<string, unknown> | undefined): st
     return command ? clip(command, 60) : undefined;
   }
 
-  return clipOrNothing(str('file_path') ?? str('path') ?? str('url') ?? str('rev') ?? str('base') ?? '');
+  return clipOrNothing(str('file_path') ?? str('path') ?? str('query') ?? str('url') ?? str('rev') ?? str('base') ?? '');
 }
 
 interface CallLike {

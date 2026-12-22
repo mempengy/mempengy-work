@@ -1,6 +1,7 @@
 /** Every feature's main-process half. The core imports only this file: add a feature's line here. */
 import type { MainFeature } from '../src/main/contrib-host/types';
+import { codegraphMain } from './codegraph/main';
 import { meetingMain } from './meeting/main';
 import { scratchpadMain } from './scratchpad/main';
 
-export const mainFeatures: MainFeature[] = [scratchpadMain, meetingMain];
+export const mainFeatures: MainFeature[] = [scratchpadMain, meetingMain, codegraphMain];

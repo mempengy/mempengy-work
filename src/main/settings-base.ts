@@ -170,10 +170,6 @@ export class SettingsFile {
     return this.stored.huddleEnabled === true;
   }
 
-  get codegraphEnabled(): boolean {
-    return this.stored.codegraphEnabled === true;
-  }
-
   get huddleHatch(): boolean {
     return this.stored.huddleHatch !== false;
   }

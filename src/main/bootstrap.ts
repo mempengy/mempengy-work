@@ -67,7 +67,6 @@ app.on('before-quit', () => {
   globalShortcut.unregisterAll();
   services?.jobs.killAll();
   services?.lsp.dispose();
-  services?.codegraph.dispose();
   void models?.sandbox.dispose();
   agent?.features.dispose();
   models?.threads.close();

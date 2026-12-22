@@ -3,8 +3,13 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { CodeGraphService, loadGraphLib, MAX_ANSWER_CHARS, type GraphHandle, type GraphLib } from '../../src/main/codegraph/service';
-import { codegraphTools } from '../../src/main/agent/tools/codegraph-tools';
+import { CodeGraphService, loadGraphLib, MAX_ANSWER_CHARS, type GraphHandle, type GraphLib } from '../../contrib/codegraph/service';
+import { codegraphMain } from '../../contrib/codegraph/main';
+import { codegraphTools } from '../../contrib/codegraph/tools';
+import { createFeatureHost, type HostDeps } from '../../src/main/contrib-host/host';
+import { channelOf } from '../../src/shared/contrib';
+import { limitsOf } from '../../src/shared/limits';
+import { decide, effectOf, offeredIn, READ_ONLY_TOOLS } from '../../src/shared/policy';
 
 function fakeLib(over: Partial<GraphLib> & { indexed?: boolean; answer?: string } = {}) {
   const calls: string[] = [];
@@ -162,4 +167,59 @@ test('the real CodeGraph indexes a project and answers from it', { timeout: 120_
   assert.match(text, /welcome/);
   assert.ok(existsSync(join(root, '.codegraph', '.gitignore')));
   svc.dispose();
+});
+
+test('the contrib feature starts off, toggles via IPC, and declares read-only code policy', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'cg-contrib-'));
+  let invalidated = 0;
+  const deps: HostDeps = {
+    settingsDir: join(dir, 'config'),
+    dataDir: join(dir, 'data'),
+    chat: () => undefined,
+    resourceIdOf: (id) => id,
+    rootOf: () => null,
+    invalidateAgents: () => void invalidated++,
+    send: () => undefined
+  };
+  const host = createFeatureHost([codegraphMain], deps);
+  const handlers = new Map<string, (e: unknown, ...args: unknown[]) => unknown>();
+  host.registerIpc((channel, listener) => void handlers.set(channel, listener));
+  const call = (method: string, ...args: unknown[]) => handlers.get(channelOf('codegraph', method))!(null, ...args);
+
+  assert.equal(call('isEnabled'), false);
+  assert.deepEqual(host.tools(), []);
+
+  call('setEnabled', true);
+  assert.equal(call('isEnabled'), true);
+  assert.equal(invalidated, 1);
+  assert.deepEqual(
+    host.tools().map((tool) => tool.name),
+    ['codegraph_explore']
+  );
+
+  call('setEnabled', false);
+  assert.equal(call('isEnabled'), false);
+  assert.equal(invalidated, 2);
+  assert.deepEqual(host.tools(), []);
+  host.dispose();
+
+  assert.equal(effectOf('codegraph_explore'), 'read');
+  assert.equal(offeredIn('codegraph_explore', 'code'), true);
+  assert.equal(offeredIn('codegraph_explore', 'work'), false);
+  assert.ok(READ_ONLY_TOOLS.includes('codegraph_explore'));
+  assert.deepEqual(limitsOf('codegraph_explore'), { repeat: 'guard', rereadable: true });
+  const ctx = {
+    mode: 'ask' as const,
+    planning: true,
+    sandboxOn: true,
+    network: false,
+    unsandboxed: false,
+    sensitivePath: false,
+    readOnly: true,
+    allowlisted: false,
+    destructive: false,
+    appGranted: false
+  };
+  assert.equal(decide('codegraph_explore', 'code', ctx), 'allow');
+  assert.equal(decide('codegraph_explore', 'work', ctx), 'deny');
 });
