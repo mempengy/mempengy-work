@@ -32,6 +32,7 @@ import { SkillMirror } from './skill-mirror'
 import { toolSetup } from './tool-setup'
 import { PluginManager } from './plugins'
 import { MemoryStore, memoryTools } from './memory'
+import { applyPendingClear } from './data'
 import { webTools } from './agent/web-tools'
 import { documentTools } from './agent/doc-tools'
 import { editTools } from './agent/edit-tools'
@@ -81,6 +82,7 @@ const STOP_COMPUTER = 'Control+Alt+Command+Escape'
 /** Everything the app is made of, built after the window is already loading. Handlers are registered last; until then the preload holds requests back. */
 export async function boot(): Promise<void> {
   const dir = app.getPath('userData')
+  applyPendingClear(dir)
   // Keep agent-writable workspaces in a sibling directory outside userData so denyReadPaths: [dir] never blocks a chat's own cwd.
   const workspaceRoot = `${dir}-workspaces`
   migrateLegacyWorkspaces(dir, workspaceRoot)

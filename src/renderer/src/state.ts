@@ -45,7 +45,7 @@ export const draftHuddle = signal(false)
 export const draftFolderPath = signal<string | null>(store.get('pengy.draftFolderPath'))
 export const collapsedProjects = signal<Record<string, boolean>>(store.json('pengy.collapsedProjects', {}))
 export const settingsOpen = signal(false)
-export const settingsTab = signal<'providers' | 'models' | 'usage' | 'plugins' | 'connectors' | 'skills' | 'memory' | 'profile' | 'instructions' | 'features' | 'huddle' | 'computer' | 'advanced'>('providers')
+export const settingsTab = signal<'providers' | 'models' | 'usage' | 'plugins' | 'connectors' | 'skills' | 'memory' | 'profile' | 'instructions' | 'features' | 'huddle' | 'computer' | 'data' | 'advanced'>('providers')
 export const appPage = signal<'chat' | 'plugins'>('chat')
 export const pluginSection = signal<'discover' | 'installed' | 'connectors' | 'skills'>('discover')
 

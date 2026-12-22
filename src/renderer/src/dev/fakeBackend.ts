@@ -124,6 +124,24 @@ export async function fake(ch: Channel, args: unknown[]): Promise<any> {
       if (!s.models.some((m) => `${m.provider}:${m.id}` === s.activeModel)) s.activeModel = s.models[0] ? `${s.models[0].provider}:${s.models[0].id}` : ''
       return { ...s }
     }
+    case 'data:usage': return { history: 38e6, workspaces: 1.2e9, chats: 214 }
+    case 'data:clear': return undefined
+    case 'data:status': return null
+    case 'data:cancel': return undefined
+    case 'data:export': {
+      const emit = (d: object) => window.dispatchEvent(new CustomEvent('fake:data-progress', { detail: d }))
+      const total = 1.24e9
+      emit({ op: 'export', stage: 'running', phase: 'Chats', done: 0, total: 214, bytes: 0, totalBytes: total })
+      for (let i = 1; i <= 4; i++) {
+        await new Promise((r) => setTimeout(r, 700))
+        emit({ op: 'export', stage: 'running', phase: i < 3 ? 'Chats' : 'Workspace files', done: i * 50, total: 214, bytes: (total * i) / 5, totalBytes: total })
+      }
+      emit({ op: 'export', stage: 'finishing', bytes: total, totalBytes: total })
+      await new Promise((r) => setTimeout(r, 1200))
+      return { op: 'export', stage: 'done', bytes: 1.1e9, totalBytes: 1.1e9, path: '/Users/you/Downloads/pengy-export-2026-12-22.zip' }
+    }
+    case 'data:importPick': return { fileName: 'pengy-export-2026-12-22.zip', exportedAt: Date.now() - 864e5, appVersion: '0.0.1', counts: { chats: 214, projects: 12, artifacts: 31, attachments: 18, workspaceFiles: 940, memoryNotes: 6 }, existingChats: 3, bytes: 1.1e9 }
+    case 'data:import': return { op: 'import', stage: 'done', bytes: 1, totalBytes: 1, message: 'Imported 211 chats. Skipped 3 already here.' }
     case 'usage:daily': {
       const now = new Date()
       const two = (n: number) => String(n).padStart(2, '0')

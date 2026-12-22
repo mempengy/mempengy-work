@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { OfficeLiveRequest } from '../shared/office'
 import type { ChatDelta } from '../shared/session'
-import type { BrowserEvent, Channel, IpcInvoke, JobEvent, ProviderAuthState, ProviderUsage } from '../shared/ipc'
+import type { BrowserEvent, Channel, IpcInvoke, JobEvent, ProviderAuthState, ProviderUsage, DataProgress } from '../shared/ipc'
 
 type Result<K extends Channel> = Promise<Awaited<ReturnType<IpcInvoke[K]>>>
 
@@ -35,6 +35,12 @@ const api = {
     const h = (_: unknown, e: JobEvent) => cb(e)
     ipcRenderer.on('jobs:event', h)
     return () => ipcRenderer.removeListener('jobs:event', h)
+  },
+  /** Progress of an export or import, pushed from main. */
+  onDataProgress: (cb: (p: DataProgress) => void) => {
+    const h = (_: unknown, p: DataProgress) => cb(p)
+    ipcRenderer.on('data:progress', h)
+    return () => ipcRenderer.removeListener('data:progress', h)
   },
   /** Provider usage / rate-limit updates pushed from main. */
   onProviderUsage: (cb: (u: ProviderUsage) => void) => {

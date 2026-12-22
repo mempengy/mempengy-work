@@ -1,6 +1,6 @@
 import * as D from '@radix-ui/react-dialog'
 import * as T from '@radix-ui/react-tabs'
-import { AlertCircle, ChartColumn, Cpu, KeyRound, Plug, Brain, Puzzle, ScrollText, SlidersHorizontal, Sparkles, Store, UserRound, Users, X, MonitorSmartphone, ToggleRight } from 'lucide-preact'
+import { AlertCircle, ChartColumn, Cpu, Database, KeyRound, Plug, Brain, Puzzle, ScrollText, SlidersHorizontal, Sparkles, Store, UserRound, Users, X, MonitorSmartphone, ToggleRight } from 'lucide-preact'
 import { Fragment } from 'preact'
 import { useEffect } from 'preact/hooks'
 import { notice, pluginSection, settings, settingsOpen, settingsTab } from '@/state'
@@ -20,6 +20,7 @@ import { Features } from './settings/experimental'
 import { ProfileTab } from './settings/profile'
 import { Memory } from './settings/memory'
 import { Plugins } from './settings/plugins'
+import { Data } from './settings/data'
 import { Advanced } from './settings/advanced'
 import { ComputerUseSettings } from './settings/computer'
 import { Usage } from './settings/usage'
@@ -33,6 +34,7 @@ const tabs = (name: string, huddle: boolean) => [
   { id: 'instructions', group: 'Personalize', label: 'Instructions', icon: ScrollText, blurb: `Tell ${name} how you like to work. It follows this in every chat.` },
   { id: 'memory', group: 'Personalize', label: 'Memory', icon: Brain, blurb: `What ${name} remembers about you. Delete anything you’d rather it forgot.` },
   { id: 'computer', group: 'System', label: 'Computer use', icon: MonitorSmartphone, blurb: `Let ${name} work in other apps on this Mac.` },
+  { id: 'data', group: 'System', label: 'Data', icon: Database, blurb: `What ${name} keeps on this Mac, and how to start fresh.` },
   { id: 'advanced', group: 'System', label: 'Advanced', icon: SlidersHorizontal, blurb: `Safety, web search and how much ${name} can hold in mind.` },
   { id: 'features', group: 'Experimental', label: 'Features', icon: ToggleRight, blurb: 'Try features that are still taking shape. Each one is off until you turn it on.' },
   ...(huddle ? [{ id: 'huddle', group: 'Experimental', label: 'Huddle', icon: Users, blurb: `The experts ${name} brings into Huddle, and how much a Huddle session may spend.` } as const] : [])
@@ -100,6 +102,7 @@ export function SettingsDialog() {
                 {s.huddleEnabled && <T.Content value="huddle" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]"><Hats header={<HuddleLimits />} /></T.Content>}
                 <T.Content value="instructions" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]"><Instructions /></T.Content>
                 <T.Content value="computer" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]"><ComputerUseSettings /></T.Content>
+                <T.Content value="data" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]"><Data /></T.Content>
                 <T.Content value="advanced" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]"><Advanced /></T.Content>
               </div>
             </div>

@@ -3,6 +3,7 @@ import type { Channel } from '../../shared/ipc'
 import type { Sink } from '../sessions'
 import { browserHandlers } from './browser'
 import { chatHandlers } from './chat'
+import { dataHandlers } from './data'
 import { extensionsHandlers } from './extensions'
 import { filesHandlers } from './files'
 import { huddleHandlers } from '../huddle/ipc'
@@ -30,6 +31,7 @@ export function registerIpc(base: IpcDeps) {
   const handlers: Handlers = {
     ...chatHandlers(deps),
     ...settingsHandlers(deps),
+    ...dataHandlers(deps),
     ...extensionsHandlers(deps),
     ...filesHandlers(deps),
     ...huddleHandlers(deps),

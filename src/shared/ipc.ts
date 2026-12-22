@@ -214,6 +214,23 @@ export type McpAuthInput =
 export interface McpServerInput { target: string; secrets: { name: string; value: string }[]; auth?: McpAuthInput }
 
 /** A skill: a folder with a SKILL.md the agent reads when a task matches its description. */
+/** An export or import under way, finished or failed. Progress is pushed on `data:progress` a few times a second. */
+export interface DataProgress {
+  op: 'export' | 'import'
+  stage: 'running' | 'finishing' | 'done' | 'error' | 'cancelled'
+  /** What is being worked on: "Chats", "Documents", "Attachments", "Workspace files". */
+  phase?: string
+  done?: number
+  total?: number
+  bytes: number
+  totalBytes: number
+  /** An error, or the summary of an import. */
+  message?: string
+  /** Where a finished export was saved. */
+  path?: string
+}
+export interface ImportPreview { fileName: string; exportedAt: number; appVersion: string; counts: { chats: number; projects: number; artifacts: number; attachments: number; workspaceFiles: number; memoryNotes: number }; existingChats: number; bytes: number }
+export interface DataUsage { history: number; workspaces: number; chats: number }
 export interface MemoryNote { id: number; text: string; at: number }
 type SkillCommon = { id: string; dir: string; name: string; description: string; enabled: boolean; error?: string }
 export type SkillInfo = SkillCommon &
@@ -426,6 +443,20 @@ export interface IpcInvoke {
   'providers:addCustom': (name: string, baseUrl: string, key: string) => PublicSettings
   /** Removes a user provider, its key and its models. */
   'providers:removeCustom': (id: string) => PublicSettings
+  /** Bytes of chat history and of workspace files on this Mac, and how many chats there are. */
+  'data:usage': () => DataUsage
+  /** Deletes every chat, project and workspace file, then restarts the app. Settings, keys, memory and linked folders stay. */
+  'data:clear': () => void
+  /** Asks where to save, then writes every chat, document and workspace file to one zip. Resolves when finished; null if the person chose no place. */
+  'data:export': () => DataProgress | null
+  /** The export or import now running, or the last one that ended. */
+  'data:status': () => DataProgress | null
+  /** Stops a running export or import. Nothing half-written is kept. */
+  'data:cancel': () => void
+  /** Asks for an export file and says what importing it would do. Changes nothing. */
+  'data:importPick': () => ImportPreview | null
+  /** Imports the file chosen with `data:importPick`, then restarts the app. */
+  'data:import': () => DataProgress
   /** Tokens this app's model calls used on each of the last `days` days. */
   'usage:daily': (days: number) => UsageReport
   /** Fetches usage / rate-limit windows for one or all connected providers that support it. */
