@@ -178,6 +178,26 @@ To test without a release, run the workflow by hand from the Actions tab. The fi
 
 Native binaries (`@vscode/ripgrep-*`, `@ast-grep/cli-*`, `@colbymchenry/codegraph-*`, `@napi-rs/canvas-*`, `@betteroffice/pptx-native*`, `@trycua/cua-driver*`) are unpacked via `asarUnpack` in `electron-builder.yml`. The Better Office font packs (`@betteroffice/fonts-*`), which native code reads from disk, ship beside the archive in `Resources/node_modules` via `extraResources`.
 
+## Acknowledgements
+
+Mempengy Work is built on these open source projects. Thank you to their authors and contributors.
+
+| Project | What we use it for | License |
+|---|---|---|
+| [Better Office](https://github.com/openooxml/betteroffice) | Word, Excel and PowerPoint files | Apache-2.0 (fonts also OFL-1.1) |
+| [CodeGraph](https://github.com/colbymchenry/codegraph) | Code indexing | MIT |
+| [ripgrep](https://github.com/BurntSushi/ripgrep) | Text search | MIT or Unlicense |
+| [ast-grep](https://github.com/ast-grep/ast-grep) | Structural code search | MIT |
+| [Cua Driver](https://github.com/trycua/cua) | Computer use | MIT, with MPL-2.0 parts |
+| [BlockNote](https://github.com/TypeCellOS/BlockNote) | Document editor | MPL-2.0 |
+| [Deep Agents](https://github.com/langchain-ai/deepagentsjs), [LangChain](https://github.com/langchain-ai/langchainjs) and [LangGraph](https://github.com/langchain-ai/langgraphjs) | Agent runtime | MIT |
+| [MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk) | MCP servers | Apache-2.0 |
+| [Mermaid](https://github.com/mermaid-js/mermaid) and [React Flow](https://github.com/xyflow/xyflow) | Diagrams | MIT |
+| [shadcn/ui](https://github.com/shadcn-ui/ui) and [Lucide](https://github.com/lucide-icons/lucide) | Interface components and icons | MIT, ISC |
+| [Electron](https://github.com/electron/electron) and [Preact](https://github.com/preactjs/preact) | Desktop app and interface | MIT |
+
+The full list of dependencies is in [package.json](package.json).
+
 ## License
 
 [MIT](LICENSE) © 2026 Muhammad Aditya Hilmy. Notices for bundled third-party software are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
