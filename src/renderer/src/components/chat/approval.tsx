@@ -1,5 +1,4 @@
-import { PRESET_HATS, type Hat } from '../../../../shared/huddle/hats'
-import { huddleDialog } from '../../huddle/state'
+import { MAX_MEMBERS, PRESET_HATS, type Hat } from '../../../../shared/huddle/hats'
 import { huddleHeading } from '../../huddle/title'
 import { MemberAvatar } from '../../huddle/components/MemberAvatar'
 import { colorOf } from '../../huddle/hat-colors'
@@ -305,12 +304,18 @@ function HuddleSuggestion({ b, threadId, call }: { b: Extract<Block, { kind: 'ap
   useEffect(() => {
     void api.hats.list(chatId).then((l) => Array.isArray(l) && l.length && setKnown(l), () => undefined)
   }, [chatId])
-  const hats = hatIds.map((id) => known.find((h) => h.id === id)).filter((h): h is Hat => !!h)
+  // Edit hats: tick and untick experts right on the card; Start then goes ahead with the chosen ones.
+  const [editing, setEditing] = useState(false)
+  const [picked, setPicked] = useState<string[]>(hatIds)
+  const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length < MAX_MEMBERS ? [...p, id] : p))
+  const changed = picked.length !== hatIds.length || picked.some((id) => !hatIds.includes(id))
+  const shown = editing ? known : picked.map((id) => known.find((h) => h.id === id)).filter((h): h is Hat => !!h)
+  const hats = picked.map((id) => known.find((h) => h.id === id)).filter((h): h is Hat => !!h)
   const goal = typeof call.args.goal === 'string' ? call.args.goal : ''
   const firstTake = Array.isArray(call.args.first_take) && call.args.first_take.length ? (call.args.first_take as string[]) : null
   const send = (d: Decision[]) => void (threadId ? decideThread(threadId, d) : decide(d))
   const adding = call.name !== 'huddle_start'
-  const cost = hats.length + 1
+  const cost = Math.max(picked.length, 1) + 1
   const [open, setOpen] = useState(false)
   const { title, long: rest } = huddleHeading(goal, typeof call.args.title === 'string' ? call.args.title : undefined)
   return (
@@ -337,13 +342,14 @@ function HuddleSuggestion({ b, threadId, call }: { b: Extract<Block, { kind: 'ap
         )}
       </div>
       <div class="px-6 pt-2">
-        <div class="pb-1 pt-2 text-xs tracking-wide text-muted-foreground">Who joins</div>
+        <div class="pb-1 pt-2 text-xs tracking-wide text-muted-foreground">{editing ? `Pick who joins (up to ${MAX_MEMBERS})` : 'Who joins'}</div>
         <ul class="divide-y">
-          {hats.map((h) => (
+          {shown.map((h) => (
             <li key={h.id} class="flex items-start gap-3 py-2.5">
+              {editing && <Checkbox class="mt-2" aria-label={`Include ${h.name}`} checked={picked.includes(h.id)} disabled={!picked.includes(h.id) && picked.length >= MAX_MEMBERS} onChange={() => toggle(h.id)} />}
               <MemberAvatar initials={h.initials} color={colorOf(h.color)} size={30} avatar={h.avatar} />
               <div class="min-w-0 flex-1">
-                <div class="text-sm font-medium">{h.name}{firstTake && !firstTake.includes(h.id) && <span class="ml-1.5 text-xs font-normal text-muted-foreground">joins once there is a draft</span>}</div>
+                <div class="text-sm font-medium">{h.name}{firstTake && !firstTake.includes(h.id) && <span class="ml-1.5 text-xs font-normal text-muted-foreground">joins when called</span>}</div>
                 <div class="text-[13px] leading-snug text-muted-foreground">{h.short}</div>
                 {h.hatched && <HatchedPrompt prompt={h.prompt} />}
               </div>
@@ -363,11 +369,8 @@ function HuddleSuggestion({ b, threadId, call }: { b: Extract<Block, { kind: 'ap
       <div class="flex items-center gap-1.5 px-6 pb-5 pt-4">
         <Button variant="ghost" size="sm" class="-ml-2 text-muted-foreground" onClick={() => send([{ type: 'reject', message: `The user wants to continue without a huddle.` }])}>Just you and {persona}</Button>
         <span class="flex-1" />
-        <Button variant="outline" size="sm" onClick={() => {
-          // The proposal stays open while the picker does: closing the picker leaves it as it was, and only a start there answers it.
-          huddleDialog.value = { goal, hatIds, onDone: () => send([{ type: 'reject', message: 'The user chose hats in the picker and started the huddle there.' }]) }
-        }}>Edit hats</Button>
-        <Button size="sm" onClick={() => send([{ type: 'approve' }])}>{adding ? 'Add to huddle' : 'Start huddle'}</Button>
+        {!adding && <Button variant="outline" size="sm" onClick={() => setEditing(!editing)}>{editing ? 'Done' : 'Edit hats'}</Button>}
+        <Button size="sm" disabled={picked.length === 0} onClick={() => send([changed ? { type: 'edit', args: { ...call.args, hats: picked, first_take: firstTake ? firstTake.filter((id) => picked.includes(id)) : undefined } } : { type: 'approve' }])}>{adding ? 'Add to huddle' : 'Start huddle'}</Button>
       </div>
     </div>
   )

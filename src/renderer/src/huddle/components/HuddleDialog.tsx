@@ -20,8 +20,6 @@ export interface HuddleDialogStart {
   hatIds?: string[]
   /** Opened from the new-chat page: the chat is created first, then the huddle starts with the goal as its first message. */
   draft?: boolean
-  /** Called once the dialog has started or extended the huddle (not when it is cancelled). */
-  onDone?: () => void
 }
 
 /**
@@ -96,7 +94,6 @@ export function HuddleDialog({ open, threadId, start, onClose }: { open: boolean
         await api.huddle.start(threadId!, goal.trim(), picked)
       }
       onClose()
-      start?.onDone?.()
     } catch (e) {
       notice.value = ipcErrorMessage(e)
     } finally {

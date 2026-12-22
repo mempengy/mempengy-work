@@ -13,7 +13,7 @@ export function loadHats() {
 }
 
 /** The huddle dialog is open (and, when the approval card asked, with its hats and goal). One dialog serves the chat and the approval card. */
-export const huddleDialog = signal<{ goal?: string; hatIds?: string[]; draft?: boolean; /** Called once the dialog has started or extended the huddle. */ onDone?: () => void } | null>(null)
+export const huddleDialog = signal<{ goal?: string; hatIds?: string[]; draft?: boolean} | null>(null)
 
 /** The running huddle of the open chat, or null. Kept up to date from `huddle_state` events and loaded when the chat opens. */
 export const huddle = signal<HuddleInfo | null>(null)
