@@ -81,8 +81,8 @@ export class HuddleService {
   private replying = new Map<string, Set<string>>()
   /** Suggestions for a Huddle session from a consulted expert, for a facilitator that was busy, until its run ends. */
   private suggestions = new Map<string, string[]>()
-  /** Members whose runs a pause stopped, so a resume can tell them to go on. */
-  private stopped = new Set<string>()
+  /** For each paused huddle, the members whose runs the pause stopped, so a resume can tell them to go on. */
+  private stopped = new Map<string, Set<string>>()
   /** Huddles that used up their budget, until the user keeps going. */
   readonly budgetReached = new Set<string>()
   /** The summary the main chat has been asked for, by chat, until its run ends and the summary is recorded. */
@@ -617,7 +617,7 @@ export class HuddleService {
     const huddle = this.d.huddles.get(huddleId)
     if (!huddle || huddle.status === 'ended' || huddle.status === 'ending') return
     this.d.huddles.setStatus(huddleId, 'ending')
-    this.stopped.clear()
+    this.stopped.delete(huddleId)
     if (how === 'budget') this.budgetReached.add(huddleId)
     // An expert nobody called has nothing to wrap up, and is not woken just for that.
     for (const m of this.d.huddles.members(huddleId).filter((x) => x.onCall && x.status === 'idle')) {
@@ -677,7 +677,7 @@ export class HuddleService {
     if (!huddle || huddle.status === 'ended') return
     this.stopAwaiting(huddle.threadId)
     this.clearTimer(huddleId)
-    this.stopped.clear()
+    this.stopped.delete(huddleId)
     // Mark first, so a run that ends because of the stop is not woken or restarted by onTurnEnd.
     this.d.huddles.setStatus(huddleId, 'paused')
     for (const m of this.d.huddles.members(huddleId)) {
@@ -704,6 +704,11 @@ export class HuddleService {
     this.publish(huddleId)
   }
 
+  private noteStopped(huddleId: string, memberThreadId: string) {
+    const members = this.stopped.get(huddleId) ?? new Set<string>()
+    this.stopped.set(huddleId, members.add(memberThreadId))
+  }
+
   private clearTimer(huddleId: string) {
     const t = this.timers.get(huddleId)
     if (t) clearTimeout(t)
@@ -719,7 +724,7 @@ export class HuddleService {
     for (const m of this.d.huddles.members(huddleId)) {
       if (m.status !== 'running') continue
       this.d.runs.stop(m.threadId)
-      this.stopped.add(m.threadId)
+      this.noteStopped(huddleId, m.threadId)
       this.d.huddles.setMemberStatus(m.threadId, 'idle')
     }
     this.d.huddles.setStatus(huddleId, 'paused')
@@ -738,7 +743,7 @@ export class HuddleService {
       for (const m of this.d.huddles.members(h.id)) {
         if (m.status !== 'running' && m.status !== 'queued') continue
         this.d.huddles.setMemberStatus(m.threadId, 'idle')
-        this.stopped.add(m.threadId)
+        this.noteStopped(h.id, m.threadId)
       }
       this.d.huddles.setStatus(h.id, 'paused')
     }
@@ -749,12 +754,13 @@ export class HuddleService {
     const huddle = this.d.huddles.get(huddleId)
     if (!huddle || huddle.status !== 'paused') return
     this.d.huddles.setStatus(huddleId, 'running')
-    for (const threadId of this.stopped) {
+    const stopped = this.stopped.get(huddleId) ?? []
+    this.stopped.delete(huddleId)
+    for (const threadId of stopped) {
       const m = this.member(threadId)
-      if (!m || m.huddleId !== huddleId || m.status === 'removed') continue
+      if (!m || m.status === 'removed') continue
       this.send(huddleId, { from: 'persona', to: threadId, rootId: null, artifactId: null, quote: '', body: '[Huddle] Resumed. Continue where you stopped.', depth: 0 }, [threadId])
     }
-    this.stopped.clear()
     this.wakeFloor(huddleId)
     this.publish(huddleId)
   }
@@ -803,7 +809,7 @@ export class HuddleService {
     const m = this.d.huddles.memberByName(huddle.id, name)
     if (!m) throw new Error(`There is no member named "${name}".`)
     if (this.d.runs.isBusy(m.threadId)) this.d.runs.stop(m.threadId)
-    this.stopped.delete(m.threadId)
+    this.stopped.get(huddle.id)?.delete(m.threadId)
     this.d.huddles.setMemberStatus(m.threadId, 'removed')
     if (!this.d.huddles.members(huddle.id).length) this.end(huddle.id, 'user')
     this.publish(huddle.id)

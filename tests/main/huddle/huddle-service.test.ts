@@ -231,6 +231,23 @@ test('resuming a pause restarts the members that were stopped, and only them', (
   assert.equal(runs.starts.filter(([, text]) => text.includes('Resumed.')).length, 2)
 })
 
+for (const how of ['resume', 'end', 'forceStop'] as const) {
+  test(`with two paused huddles, ${how} on one still lets the other's members go on`, () => {
+    const { threads, parent, runs, service, hat, huddles } = setup()
+    const other = threads.create(null, 'm', 'Other chat')
+    service.start(parent.id, 'Review', [hat('critic')])
+    service.start(other.id, 'Plan', [hat('legal')])
+    service.recover() // the app was restarted: both are paused
+    const [first, second] = [huddles.active(parent.id)!.id, huddles.active(other.id)!.id]
+    if (how === 'end') service.end(first, 'user')
+    else service[how](first)
+    runs.starts = []
+    service.resume(second)
+    const legal = huddles.members(second)[0].threadId
+    assert.deepEqual(runs.starts.filter(([, text]) => text.includes('Resumed.')).map(([t]) => t), [legal])
+  })
+}
+
 test('removing the last member ends the huddle', () => {
   const { parent, service, hat, huddles, summary } = setup()
   service.start(parent.id, 'Review', [hat('critic')])
