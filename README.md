@@ -1,48 +1,129 @@
 # Mempengy Work
 
-Desktop agent harness built with Electron, Vite, Preact, and LangGraph, with dedicated **Work** (documents, Office, browser, visuals) and **Code** (sandboxed shell, git, LSP, `ripgrep`, `ast-grep`, background workers) modes.
+A desktop AI agent for your documents and your code, with your own model keys.
+
+**Website:** [work.mempengy.com](https://work.mempengy.com)
+
+<!-- TODO: add a screenshot or short recording of the app here -->
+
+Mempengy Work runs on your Mac. The agent reads and edits the files in a folder you choose, browses the web in a tab you can watch, and asks before it does things that need your approval.
+
+> **Status:** early development. Expect bugs and breaking changes.
+
+## What it does
+
+Each chat works in one of two modes.
+
+**Work** is for documents and research:
+
+- Write documents with the agent in a block editor, with version history and comments
+- Create and edit Word, Excel and PowerPoint files
+- Browse and search the web in tabs inside the app
+- Show charts, diagrams and other visuals
+
+**Code** adds tools for software projects:
+
+- Run commands in a sandbox
+- Search code with `ripgrep` and `ast-grep`, and query language servers
+- Review the agent's changes and work with git
+- Hand tasks to background workers
+
+Both modes also have:
+
+- **Huddle:** several expert agents work on one request while you steer (experimental)
+- **Skills, plugins and MCP servers** to add tools and know-how
+- **Permission modes** per chat: ask first, auto-approve edits, or auto-approve everything
+- **Plan mode**, so you can review an approach before anything changes
+
+## Model providers
+
+Bring your own API key. Connect any of these in **Settings → Providers**:
+
+- Anthropic
+- OpenAI
+- Google
+- OpenRouter
+- OpenCode Zen and OpenCode Go
+- Ollama, for local models
+- Any OpenAI-compatible endpoint
+
+The app has no models until you connect a provider. Your provider bills you for what you use.
+
+## Install
+
+<!-- TODO: confirm once the first release is published -->
+
+Download the latest `.dmg` from [Releases](https://github.com/mempengy/mempengy-work/releases). Choose `arm64` for Apple silicon or `x64` for Intel. Until the first release is out, [run it from source](#development).
+
+Mempengy Work supports macOS. The build config has Windows and Linux targets, but they are not tested or released.
+
+## Privacy and safety
+
+- API keys are encrypted with Electron's `safeStorage` and are not sent to the app's window.
+- Chats and settings are stored on your computer.
+- What you send to the agent, including file contents it reads, goes to the model provider you choose. Web searches go to your search provider.
+- Sandboxed commands cannot read common credential locations such as `~/.ssh` and `~/.aws`.
+
+An AI agent can make mistakes, and web pages or files it reads can try to mislead it. Check what you approve, and be careful with the auto-approve mode.
 
 ## Development
 
+You need macOS and Node.js 26.
+
 ```sh
+git clone https://github.com/mempengy/mempengy-work.git
+cd mempengy-work
 npm install
 npm run dev
 ```
 
-Useful scripts:
+| Command | What it does |
+|---|---|
+| `npm run typecheck` | Check types |
+| `npm test` | Run unit and integration tests |
+| `npm run lint` | Lint with Oxlint |
+| `npm run format` | Format with Prettier |
+| `npm run build` | Build main, preload and renderer into `out/` |
 
-```sh
-npm run typecheck   # TypeScript typecheck
-npm test            # Unit & integration tests
-npm run build       # Build main, preload, and renderer into out/
+The app is built with Electron, Vite, Preact, Tailwind CSS, LangGraph and [Deep Agents](https://github.com/langchain-ai/deepagentsjs).
+
 ```
+src/main/      Electron main process: agent, tools, sandbox, storage
+src/renderer/  The window (Preact)
+src/shared/    Types and logic used by both
+src/themes/    Branding, colors and interface text
+contrib/       Self-contained features
+tests/         Tests
+evals/         Agent evaluations against real models
+```
+
+### Adding a feature
+
+New self-contained features go in [`contrib/`](contrib/README.md), which has a step-by-step guide. A feature can add agent tools, tabs, settings pages and model providers without changing `src/`.
 
 ### File names
 
 - A file named after one component is capitalized and exports that component: `ArtifactEditor.tsx`.
 - Every other file is lower-case with dashes: `tool-display.tsx`, `change-tracker.ts`. So are the files in `components/ui/` and `components/settings/`.
 - In `src/main/agent/`, tools go in `tools/` and the code that builds, reads and checks documents and decks goes in `office/`.
-- New self-contained features go in [`contrib/`](contrib/README.md), which has a step-by-step guide.
 
-## Building a Release
-
-Run the one-line release script:
+## Building a release
 
 ```sh
 npm run release
 ```
 
-This runs `typecheck`, `build`, verifies the bundled `rg` and `ast-grep` binaries, and packages the app into `release/` using `electron-builder.yml` (`.dmg` and `.zip` on macOS, NSIS on Windows, AppImage on Linux).
+This runs the type check and the build, checks that the bundled binaries are present, and packages the app into `release/` using `electron-builder.yml`.
 
-### Fast smoke test (unpacked `.app` only)
+To build only the unpacked `.app` for a quick test:
 
 ```sh
 npm run release -- --dir
 ```
 
-### Signed & notarized macOS release
+### Signed and notarized macOS build
 
-When no signing identity is set, `scripts/release.sh` builds an unsigned app automatically. For a signed and notarized macOS build, export your Apple credentials before running `npm run release`:
+Without a signing identity, `scripts/release.sh` builds an unsigned app. To sign and notarize, set your Apple credentials first:
 
 ```sh
 export CSC_LINK=/path/to/DeveloperID.p12
@@ -70,4 +151,10 @@ Add these repository secrets first (Settings → Secrets and variables → Actio
 
 To test without a release, run the workflow by hand from the Actions tab. The files are then kept on the run for 7 days.
 
-Native binaries (`@vscode/ripgrep-*`, `@ast-grep/cli-*`, `@napi-rs/canvas-*`, `@betteroffice/pptx-native*`, `@trycua/cua-driver*`) are unpacked via `asarUnpack` in `electron-builder.yml`. The Better Office font packs (`@betteroffice/fonts-*`), which native code reads from disk, ship beside the archive in `Resources/node_modules` via `extraResources`. MIT notices for bundled binaries are shipped in `THIRD-PARTY-NOTICES.md`.
+Native binaries (`@vscode/ripgrep-*`, `@ast-grep/cli-*`, `@colbymchenry/codegraph-*`, `@napi-rs/canvas-*`, `@betteroffice/pptx-native*`, `@trycua/cua-driver*`) are unpacked via `asarUnpack` in `electron-builder.yml`. The Better Office font packs (`@betteroffice/fonts-*`), which native code reads from disk, ship beside the archive in `Resources/node_modules` via `extraResources`.
+
+## License
+
+<!-- TODO: choose a license and add a LICENSE file -->
+
+License to be decided. Notices for bundled third-party software are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

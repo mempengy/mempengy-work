@@ -9,7 +9,8 @@ import { appMode, composerFocusTick, draftText, newThread, providerAuthStates, s
 import { SUGGESTIONS } from './chat/EmptyChat';
 import { OnboardingArt } from '../../../themes/active-visuals';
 import type { OnboardingStep } from '../../../themes/visuals';
-import { ProviderAuthPicker, Providers } from './settings/providers';
+import { ProviderAuthPicker } from './settings/provider-auth';
+import { Providers } from './settings/providers';
 import { errText } from './settings/shared';
 import { Alert } from './ui/alert';
 import { Button } from './ui/button';

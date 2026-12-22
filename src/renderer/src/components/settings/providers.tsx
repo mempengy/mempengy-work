@@ -1,19 +1,15 @@
-import { Check, Copy, ExternalLink, Globe, KeyRound, Loader2, Plug, Plus, ShieldCheck } from 'lucide-preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
-import type { ProviderAuthMethod, ProviderAuthState, ProviderMeta } from '../../../../shared/ipc';
+import { KeyRound, Plug, Plus, ShieldCheck } from 'lucide-preact';
+import { useEffect, useState } from 'preact/hooks';
+import type { ProviderMeta } from '../../../../shared/ipc';
 import {
   addCustomProvider,
-  cancelDeviceAuth,
   clearKey,
   connectOllama,
-  openProviderAuthUrl,
   providerAuthStates,
   providerUsage,
   refreshProviderUsage,
   removeCustomProvider,
-  saveKey,
   settings,
-  startDeviceAuth,
   usageLoading
 } from '@/state';
 import { Alert } from '../ui/alert';
@@ -21,281 +17,12 @@ import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Separator } from '../ui/separator';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/tabs';
 import { UsageWindowRows } from '../usage-windows';
 import { Card, ConfirmRemove, escapeOnly } from './shared';
+import { ProviderAuthPicker } from './provider-auth';
 import { copy } from '../../../../themes/active';
 
 const isUrlOnly = (provider: ProviderMeta) => provider.auth.length === 1 && provider.auth[0].kind === 'url';
-
-const isBrowserAuth = (kind: ProviderAuthMethod['kind']) => kind === 'deviceCode' || kind === 'pkce';
-
-const methodTabLabel = (kind: ProviderAuthMethod['kind']) => {
-  if (isBrowserAuth(kind)) {
-    return copy.settings.providers.method.browser;
-  }
-
-  return kind === 'apiKey' ? copy.settings.providers.method.key : copy.settings.providers.method.server;
-};
-
-const methodTabIcon = (kind: ProviderAuthMethod['kind']) => {
-  if (isBrowserAuth(kind)) {
-    return <Globe size={13} class="shrink-0" />;
-  }
-
-  return kind === 'apiKey' ? <KeyRound size={13} class="shrink-0" /> : null;
-};
-
-export function DeviceCodePanel({
-  providerId,
-  providerLabel,
-  state,
-  onStart,
-  starting
-}: {
-  providerId: string;
-  providerLabel?: string;
-  state: ProviderAuthState | undefined;
-  onStart: () => void;
-  starting: boolean;
-}) {
-  const [copied, setCopied] = useState(false);
-
-  const copyCode = async (code: string) => {
-    try {
-      await navigator.clipboard.writeText(code);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      /* clipboard unavailable */
-    }
-  };
-
-  if (state?.status === 'pending') {
-    const hasCode = !!state.userCode;
-
-    return (
-      <div class="enter-soft grid gap-3 rounded-lg border bg-muted/30 p-3">
-        <div class="flex items-center justify-between gap-2">
-          <div class="flex items-center gap-2 text-xs font-medium text-foreground">
-            <Loader2 size={13} class="animate-spin text-primary" />
-            <span>{copy.settings.providers.waiting}</span>
-          </div>
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            class="h-7 px-2 text-xs text-muted-foreground hover:text-foreground"
-            onClick={() => void cancelDeviceAuth(providerId)}
-          >
-            {copy.common.cancel}
-          </Button>
-        </div>
-        {hasCode ? (
-          <>
-            <div class="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-background px-3 py-2.5 shadow-xs">
-              <div class="grid gap-0.5">
-                <span class="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{copy.settings.providers.code}</span>
-                <code class="font-mono text-base font-semibold leading-none tracking-[0.18em]">{state.userCode}</code>
-              </div>
-              <div class="flex items-center gap-1.5">
-                <Button type="button" size="sm" variant="outline" class="h-8 px-2.5 text-xs" onClick={() => void copyCode(state.userCode!)}>
-                  {copied ? <Check size={12} class="text-success" /> : <Copy size={12} />}
-                  {copied ? copy.common.copied : copy.common.copy}
-                </Button>
-                <Button type="button" size="sm" class="h-8 px-2.5 text-xs" onClick={() => void openProviderAuthUrl(providerId)}>
-                  <ExternalLink size={12} />
-                  {copy.settings.providers.openBrowser}
-                </Button>
-              </div>
-            </div>
-            <p class="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-              <span class="truncate">
-                {copy.settings.providers.orVisit}
-                <span class="font-mono text-foreground/80">{state.verificationUri}</span>
-                {copy.settings.providers.enterCode}
-              </span>
-            </p>
-          </>
-        ) : (
-          <div class="flex items-center justify-between gap-2 rounded-md border bg-background px-3 py-2.5 shadow-xs">
-            <span class="text-xs text-muted-foreground">{copy.settings.providers.completeTab}</span>
-            <Button type="button" size="sm" variant="outline" class="h-8 shrink-0 px-2.5 text-xs" onClick={() => void openProviderAuthUrl(providerId)}>
-              <ExternalLink size={12} />
-              {copy.settings.providers.openBrowser}
-            </Button>
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  return (
-    <div class="enter-soft grid gap-2.5">
-      {state?.status === 'error' && <Alert>{state.message}</Alert>}
-      <div class="flex items-center justify-between gap-3 rounded-lg border bg-muted/25 px-3 py-2.5">
-        <div class="flex min-w-0 items-center gap-2.5">
-          <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border bg-background text-muted-foreground">
-            <Globe size={15} />
-          </div>
-          <div class="min-w-0">
-            <div class="truncate text-xs font-medium text-foreground">{copy.settings.providers.signInTo(providerLabel)}</div>
-            <div class="truncate text-[11px] text-muted-foreground">{copy.settings.providers.approve}</div>
-          </div>
-        </div>
-        <Button type="button" size="sm" class="h-8 shrink-0 px-3 text-xs" disabled={starting} onClick={onStart}>
-          {starting ? (
-            <>
-              <Loader2 size={12} class="animate-spin" />
-              {copy.common.starting}
-            </>
-          ) : (
-            <>
-              {copy.common.continue}
-              <ExternalLink size={12} />
-            </>
-          )}
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-/**
- * Equal-weight auth selector reused in both Settings and Onboarding.
- * Renders a shadcn Tabs segmented control when a provider supports more than one method.
- */
-export function ProviderAuthPicker({
-  provider,
-  onConnected,
-  onCancel,
-  autoFocusKey = false
-}: {
-  provider: ProviderMeta;
-  onConnected?: () => void;
-  onCancel?: () => void;
-  autoFocusKey?: boolean;
-}) {
-  const authState = providerAuthStates.value[provider.id];
-  const [selectedKind, setSelectedKind] = useState<ProviderAuthMethod['kind']>(provider.auth[0].kind);
-  const [secret, setSecret] = useState('');
-  const [busy, setBusy] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
-  const pending = authState?.status === 'pending';
-
-  useEffect(() => {
-    setSelectedKind(provider.auth[0].kind);
-    setSecret('');
-    // oxlint-disable-next-line react/exhaustive-deps -- reset the chosen method only when the provider changes, not when its list is rebuilt
-  }, [provider.id]);
-
-  useEffect(() => {
-    if (pending) {
-      const browserMethod = provider.auth.find((method) => isBrowserAuth(method.kind));
-      if (browserMethod) {
-        setSelectedKind(browserMethod.kind);
-      }
-    }
-  }, [pending, provider.auth]);
-
-  useEffect(() => {
-    if (autoFocusKey && selectedKind === 'apiKey') {
-      input.current?.focus();
-    }
-  }, [autoFocusKey, selectedKind]);
-
-  const submitKey = async () => {
-    if (!secret.trim() || busy) {
-      return;
-    }
-
-    setBusy(true);
-    const ok = await saveKey(provider.id, secret);
-    setBusy(false);
-    if (ok) {
-      setSecret('');
-      onConnected?.();
-    }
-  };
-
-  const beginDeviceAuth = async () => {
-    if (busy) {
-      return;
-    }
-
-    setBusy(true);
-    await startDeviceAuth(provider.id);
-    setBusy(false);
-  };
-
-  const renderMethod = (method: ProviderAuthMethod) => {
-    if (isBrowserAuth(method.kind)) {
-      return (
-        <DeviceCodePanel providerId={provider.id} providerLabel={provider.label} state={authState} onStart={() => void beginDeviceAuth()} starting={busy} />
-      );
-    }
-
-    if (method.kind === 'apiKey') {
-      return (
-        <div class="enter-soft flex items-center gap-2 rounded-lg border bg-muted/25 p-2.5">
-          <Input
-            ref={input}
-            class="h-8 bg-background text-xs"
-            type="password"
-            autocomplete="off"
-            spellcheck={false}
-            placeholder={method.hint ? copy.settings.providers.keyHint(method.hint) : copy.settings.providers.method.key}
-            aria-label={copy.settings.providers.keyFor(provider.label)}
-            value={secret}
-            onInput={(e) => setSecret((e.target as HTMLInputElement).value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                void submitKey();
-              } else if (onCancel) {
-                escapeOnly(onCancel)(e);
-              }
-            }}
-          />
-          <Button type="button" size="sm" class="h-8 shrink-0 px-3 text-xs" disabled={!secret.trim() || busy} onClick={() => void submitKey()}>
-            {busy ? (
-              <>
-                <Loader2 size={12} class="animate-spin" />
-                {copy.common.checking}
-              </>
-            ) : (
-              copy.common.save
-            )}
-          </Button>
-        </div>
-      );
-    }
-
-    return null;
-  };
-
-  if (provider.auth.length === 1) {
-    return renderMethod(provider.auth[0]);
-  }
-
-  return (
-    <Tabs value={selectedKind} onValueChange={(value: string) => setSelectedKind(value as ProviderAuthMethod['kind'])} class="grid gap-2.5">
-      <TabsList class="grid h-9 w-full p-1" style={{ gridTemplateColumns: `repeat(${provider.auth.length}, minmax(0, 1fr))` }}>
-        {provider.auth.map((method) => (
-          <TabsTrigger key={method.kind} value={method.kind} class="h-7 gap-1.5 text-xs" disabled={pending && !isBrowserAuth(method.kind)}>
-            {methodTabIcon(method.kind)}
-            {methodTabLabel(method.kind)}
-          </TabsTrigger>
-        ))}
-      </TabsList>
-      {provider.auth.map((method) => (
-        <TabsContent key={method.kind} value={method.kind} class="mt-0">
-          {renderMethod(method)}
-        </TabsContent>
-      ))}
-    </Tabs>
-  );
-}
 
 function providerStatusLine(isConnected: boolean, status: { needsReauth?: boolean; account?: string } | undefined, modelCount: number) {
   if (!isConnected) {
@@ -337,14 +64,10 @@ function providerActionLabel(state: { isOpen: boolean; isConnected: boolean; nee
   return state.hasMultipleMethods ? copy.settings.providers.manage : copy.settings.providers.replaceKey;
 }
 
-export function ProviderCard({ provider }: { provider: ProviderMeta }) {
-  const current = settings.value!;
-  const status = current.authStatus[provider.id];
-  const has = !!status?.connected || !!current.keys[provider.id];
-  const count = current.models.filter((model) => model.provider === provider.id).length;
+/** A card opens while its sign-in is under way and closes once it succeeds. */
+function useOpenDuringSignIn(providerId: string) {
   const [open, setOpen] = useState(false);
-  const authState = providerAuthStates.value[provider.id];
-  const multiAuth = provider.auth.length > 1;
+  const authState = providerAuthStates.value[providerId];
 
   useEffect(() => {
     if (authState?.status === 'pending') {
@@ -356,67 +79,112 @@ export function ProviderCard({ provider }: { provider: ProviderMeta }) {
     }
   }, [authState?.status]);
 
-  const usage = providerUsage.value[provider.id];
+  return [open, setOpen] as const;
+}
+
+type AuthStatus = NonNullable<typeof settings.value>['authStatus'][string] | undefined;
+
+function ProviderStatus({ isConnected, status, modelCount }: { isConnected: boolean; status: AuthStatus; modelCount: number }) {
+  return (
+    <span class="flex min-w-0 items-center gap-1.5">
+      {providerStatusLine(isConnected, status, modelCount)}
+      {isConnected && status?.method === 'oauth' && <Badge variant={status.needsReauth ? 'warning' : 'muted'}>{copy.settings.providers.oauth}</Badge>}
+      {isConnected && status?.method === 'apiKey' && <Badge variant="muted">{copy.settings.providers.method.key}</Badge>}
+    </span>
+  );
+}
+
+/** The sign-in form and the usage limits under a card. */
+function ProviderDetails({ provider, isOpen, hasUsage, onClose }: { provider: ProviderMeta; isOpen: boolean; hasUsage: boolean; onClose: () => void }) {
   const loading = !!usageLoading.value[provider.id] || !!usageLoading.value['__all__'];
-  const showUsage = has && provider.supportsUsageLimits;
 
-  const statusContent = providerStatusLine(!!has, status, count);
+  return (
+    <div class="grid gap-3">
+      {isOpen && <ProviderAuthPicker provider={provider} autoFocusKey onConnected={onClose} onCancel={onClose} />}
+      {isOpen && hasUsage && <Separator />}
+      {hasUsage && (
+        <UsageWindowRows usage={providerUsage.value[provider.id]} loading={loading} onRefresh={() => void refreshProviderUsage(provider.id, true)} />
+      )}
+    </div>
+  );
+}
 
-  const actionLabel = providerActionLabel({ isOpen: open, isConnected: !!has, needsReauth: !!status?.needsReauth, hasMultipleMethods: !!multiAuth });
+export function ProviderCard({ provider }: { provider: ProviderMeta }) {
+  const current = settings.value!;
+  const status = current.authStatus[provider.id];
+  const has = !!status?.connected || !!current.keys[provider.id];
+  const count = current.models.filter((model) => model.provider === provider.id).length;
+  const [open, setOpen] = useOpenDuringSignIn(provider.id);
+  const needsReauth = !!status?.needsReauth;
+  const showUsage = has && !!provider.supportsUsageLimits;
+  const actionLabel = providerActionLabel({ isOpen: open, isConnected: has, needsReauth, hasMultipleMethods: provider.auth.length > 1 });
 
   return (
     <Card
       avatar={provider.mark}
       title={provider.label}
-      on={has && !status?.needsReauth}
-      status={
-        <span class="flex min-w-0 items-center gap-1.5">
-          {statusContent}
-          {has && status?.method === 'oauth' && <Badge variant={status.needsReauth ? 'warning' : 'muted'}>{copy.settings.providers.oauth}</Badge>}
-          {has && status?.method === 'apiKey' && <Badge variant="muted">{copy.settings.providers.method.key}</Badge>}
-        </span>
-      }
+      on={has && !needsReauth}
+      status={<ProviderStatus isConnected={has} status={status} modelCount={count} />}
       actions={
         <>
-          <Button size="sm" variant={has && !status?.needsReauth ? 'ghost' : 'outline'} onClick={() => setOpen(!open)} aria-expanded={open}>
+          <Button size="sm" variant={has && !needsReauth ? 'ghost' : 'outline'} onClick={() => setOpen(!open)} aria-expanded={open}>
             {actionLabel}
           </Button>
           {has && <ConfirmRemove label={copy.settings.providers.disconnect(provider.label)} onConfirm={() => void clearKey(provider.id)} />}
         </>
       }
     >
-      {(open || showUsage) && (
-        <div class="grid gap-3">
-          {open && <ProviderAuthPicker provider={provider} autoFocusKey onConnected={() => setOpen(false)} onCancel={() => setOpen(false)} />}
-          {open && showUsage && <Separator />}
-          {showUsage && <UsageWindowRows usage={usage} loading={loading} onRefresh={() => void refreshProviderUsage(provider.id, true)} />}
-        </div>
-      )}
+      {(open || showUsage) && <ProviderDetails provider={provider} isOpen={open} hasUsage={showUsage} onClose={() => setOpen(false)} />}
     </Card>
   );
 }
 
-export function UrlProviderCard({ provider }: { provider: ProviderMeta }) {
-  const current = settings.value!;
-  const count = current.models.filter((model) => model.provider === provider.id).length;
-  const urlAuth = provider.auth.find((method) => method.kind === 'url');
-  const defaultUrl = urlAuth?.kind === 'url' ? urlAuth.defaultUrl : '';
-  const urlLabel =
-    urlAuth?.kind === 'url' ? (urlAuth.label ?? copy.settings.providers.address(provider.label)) : copy.settings.providers.address(provider.label);
-  const [open, setOpen] = useState(false);
-  const [url, setUrl] = useState(provider.id === 'ollama' ? current.ollamaUrl : defaultUrl);
+/** What the address field is called and starts with. */
+function urlField(provider: ProviderMeta) {
+  const auth = provider.auth.find((method) => method.kind === 'url');
+  const fallback = copy.settings.providers.address(provider.label);
+  if (auth?.kind !== 'url') {
+    return { label: fallback, start: '' };
+  }
+
+  return { label: auth.label ?? fallback, start: provider.id === 'ollama' ? settings.value!.ollamaUrl : auth.defaultUrl };
+}
+
+function UrlForm({ provider, hasModels, onClose }: { provider: ProviderMeta; hasModels: boolean; onClose: () => void }) {
+  const field = urlField(provider);
+  const [url, setUrl] = useState(field.start);
   const [busy, setBusy] = useState(false);
-  const go = async () => {
+  const connect = async () => {
     setBusy(true);
     const ok = await connectOllama(url);
     setBusy(false);
     if (ok) {
-      setOpen(false);
+      onClose();
     }
   };
 
+  const checkLabel = hasModels ? copy.common.refresh : copy.common.connect;
+
+  return (
+    <div class="enter-soft flex gap-2">
+      <Input
+        aria-label={field.label}
+        value={url}
+        spellcheck={false}
+        onInput={(e) => setUrl((e.target as HTMLInputElement).value)}
+        onKeyDown={(e) => (e.key === 'Enter' ? connect() : escapeOnly(onClose)(e))}
+      />
+      <Button variant="outline" class="h-9 shrink-0" disabled={!url.trim() || busy} onClick={connect}>
+        {busy ? copy.common.checking : checkLabel}
+      </Button>
+    </div>
+  );
+}
+
+export function UrlProviderCard({ provider }: { provider: ProviderMeta }) {
+  const count = settings.value!.models.filter((model) => model.provider === provider.id).length;
+  const [open, setOpen] = useState(false);
   const closedLabel = count ? copy.settings.providers.manage : copy.common.connect;
-  const checkLabel = count ? copy.common.refresh : copy.common.connect;
 
   return (
     <Card
@@ -435,20 +203,7 @@ export function UrlProviderCard({ provider }: { provider: ProviderMeta }) {
         </Button>
       }
     >
-      {open && (
-        <div class="enter-soft flex gap-2">
-          <Input
-            aria-label={urlLabel}
-            value={url}
-            spellcheck={false}
-            onInput={(e) => setUrl((e.target as HTMLInputElement).value)}
-            onKeyDown={(e) => (e.key === 'Enter' ? go() : escapeOnly(() => setOpen(false))(e))}
-          />
-          <Button variant="outline" class="h-9 shrink-0" disabled={!url.trim() || busy} onClick={go}>
-            {busy ? copy.common.checking : checkLabel}
-          </Button>
-        </div>
-      )}
+      {open && <UrlForm provider={provider} hasModels={count > 0} onClose={() => setOpen(false)} />}
     </Card>
   );
 }
