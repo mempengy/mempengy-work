@@ -54,4 +54,20 @@ export APPLE_TEAM_ID=YOURTEAMID
 npm run release
 ```
 
+### Release from GitHub Actions
+
+Publishing a GitHub release runs [`.github/workflows/release.yml`](.github/workflows/release.yml), which builds, signs and notarizes the app for arm64 and x64, then attaches the `.dmg` and `.zip` files to the release. The app takes its version from the release tag, so tag releases as `v1.2.3`.
+
+Add these repository secrets first (Settings → Secrets and variables → Actions):
+
+| Secret | Contents |
+|---|---|
+| `CSC_LINK` | The Developer ID Application `.p12`, base64-encoded (`base64 -i DeveloperID.p12`) |
+| `CSC_KEY_PASSWORD` | The `.p12` password |
+| `APPLE_API_KEY_P8` | The contents of an App Store Connect team API key (`.p8`) |
+| `APPLE_API_KEY_ID` | The key ID |
+| `APPLE_API_ISSUER` | The issuer ID |
+
+To test without a release, run the workflow by hand from the Actions tab. The files are then kept on the run for 7 days.
+
 Native binaries (`@vscode/ripgrep-*`, `@ast-grep/cli-*`, `@napi-rs/canvas-*`, `@betteroffice/pptx-native*`, `@trycua/cua-driver*`) are unpacked via `asarUnpack` in `electron-builder.yml`. The Better Office font packs (`@betteroffice/fonts-*`), which native code reads from disk, ship beside the archive in `Resources/node_modules` via `extraResources`. MIT notices for bundled binaries are shipped in `THIRD-PARTY-NOTICES.md`.

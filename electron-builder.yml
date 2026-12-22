@@ -1,5 +1,7 @@
 appId: com.mempengy.work
 productName: Mempengy Work
+# No spaces (GitHub rewrites them in release files), and the architecture always in the name.
+artifactName: Mempengy-Work-${version}-${arch}.${ext}
 directories:
   output: release
   buildResources: build
