@@ -1,10 +1,9 @@
-import type { HuddleInfo, SideChatSource } from '../../shared/ipc';
+import type { HuddleInfo, SideChatSource, SubmitResult } from '../../shared/ipc';
 import type { Attachment } from '../../shared/attachments';
 import { signal } from '@preact/signals';
 import type { AgentEvent, AskAnswer, Decision } from '../../shared/events';
 import { foldItem, type ChatDelta } from '../../shared/session';
-import { activeId, materializeDraftThread, notice, refreshThreads, selectThread } from './state';
-import { releasePending } from './attachments';
+import { activeId, notice, refreshThreads, selectThread } from './state';
 import { artifactTick, flushEditors } from './components/editor-state';
 import { huddle, replying } from './huddle/state';
 import { loadHuddle, loadMemberNames } from './huddle/api';
@@ -14,7 +13,7 @@ import { openTab } from './tabs';
 import { setPane } from './layout';
 import { emptyState, type TState } from '../../shared/transcript';
 import { categoryOf } from '../../shared/policy';
-import { MAX_QUEUED, emptyQueue, type Queue } from '../../shared/queue';
+import { emptyQueue, type Queue } from '../../shared/queue';
 import { api } from './api';
 import { setModelStatus, setToolDraft } from './tool-drafts';
 import { ipcErrorMessage } from '@/lib/errors';
@@ -203,27 +202,6 @@ function react(id: string, ev: AgentEvent) {
 // ---- Messages typed while the agent is busy. The main process keeps them, hands them to the run between steps, and sends what is left when it ends. ----
 export const queueOf = (id: string | null): Queue => stateOf(id).queue ?? emptyQueue();
 
-/** Queue a message for the active chat. Returns false when the queue is full. */
-export function queueMessage(text: string, attachments: Attachment[] = []): boolean {
-  const id = activeId.value;
-  if (!id || (!text.trim() && !attachments.length)) {
-    return true;
-  }
-
-  if (queueOf(id).items.length >= MAX_QUEUED) {
-    return false;
-  }
-
-  void queueMessageTo(id, text, attachments);
-
-  return true;
-}
-/** Queue a message for any chat. False when the queue is full. */
-export async function queueMessageTo(id: string, text: string, attachments: Attachment[] = []) {
-  await flushEditors(); // the run reads it at its next step
-
-  return api.queue.add(id, text.trim(), attachments);
-}
 export const sendNow = (qid: string) => activeId.value && api.queue.sendNow(activeId.value, qid);
 export const unqueue = (qid: string) => activeId.value && api.queue.remove(activeId.value, qid);
 export const clearQueued = () => activeId.value && api.queue.clear(activeId.value);
@@ -257,30 +235,23 @@ export async function ensureLoaded(id: string) {
   await sync(id);
 }
 
-export async function sendMessage(text: string, attachments: Attachment[] = []) {
-  if (!text.trim() && !attachments.length) {
-    return;
+/** A request the interface makes in the user's name, to the open chat. What the user writes in the composer goes through `submitMessage`. */
+export async function sendMessage(text: string) {
+  if (activeId.value) {
+    await sendThreadMessage(activeId.value, text);
   }
+}
 
-  let id = activeId.value;
-  if (!id) {
-    const thread = await materializeDraftThread();
-    if (!thread) {
-      return;
-    }
+/** What the user wrote to a chat. The main process decides who gets it and when. */
+export async function submitMessage(id: string, text: string, attachments: Attachment[] = []): Promise<SubmitResult> {
+  await flushEditors(); // whoever reads it must see what the user just typed in a document
+  const outcome = await api.chat.submit(id, text, attachments);
+  void refreshThreads(); // first message renames the thread
 
-    releasePending('__draft__');
-    id = thread.id;
-  }
-
-  return sendTo(id, text, attachments);
+  return outcome;
 }
 
 export async function sendThreadMessage(id: string, text: string, attachments: Attachment[] = []) {
-  return sendTo(id, text, attachments);
-}
-
-async function sendTo(id: string, text: string, attachments: Attachment[] = []) {
   if (!text.trim() && !attachments.length) {
     return;
   }

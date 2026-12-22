@@ -67,7 +67,7 @@ export function registerHandlers(parts: HandlerParts) {
   const { settings, providers, providerAuth, db, threads, transcripts } = models;
   const { artifacts, comments, memory, projects, workers, attachments } = stores;
   const { agent, features } = parts.agent;
-  const { runs, tracker, snapshots } = parts.runs;
+  const { runs, submission, tracker, snapshots } = parts.runs;
   const huddleIpc = stores.huddle.start({ artifacts, comments, runs, sessions, usage: models.usageStore });
   const threadService = createThreadService(parts);
   // Work logs of huddle experts whose conversation was deleted before their chats were deleted with it.
@@ -113,6 +113,7 @@ export function registerHandlers(parts: HandlerParts) {
       projects,
       sessions,
       runs,
+      submission,
       threadService,
       workers,
       tracker,

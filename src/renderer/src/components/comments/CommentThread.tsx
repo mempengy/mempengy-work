@@ -4,7 +4,6 @@ import { api } from '@/api';
 import { cn } from '@/lib/utils';
 import type { Comment } from '../../../../shared/ipc';
 import { copy } from '../../../../themes/active';
-import { mentionMembersInComment } from '../../huddle/mention';
 import { MemberAvatar } from '../../huddle/components/MemberAvatar';
 import { memberLook } from '../../huddle/components/huddle-messages';
 import { actorName } from '../../state';
@@ -50,7 +49,6 @@ function Reply({ id, parent, onDone }: { id: string | null; parent: number; onDo
     }
 
     await api.comments.reply(id, parent, draft.trim());
-    mentionMembersInComment(id, parent, draft.trim());
     setDraft('');
     onDone();
   };

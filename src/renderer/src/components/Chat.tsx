@@ -52,7 +52,16 @@ function useDraft(id: string | null) {
   const draft = id === null ? draftText.value : threadDraft;
   const setDraft = (value: string) => (id === null ? setDraftText(value) : setThreadDraft(value));
 
-  return { draft, setDraft, setThreadDraft };
+  /** The main process answered: a message it took is no longer a draft, unless the user has typed on. One it did not take stays, also in a chat just made for it. */
+  const settleDraft = (submitted: string, wasTaken: boolean) => {
+    if (wasTaken) {
+      setThreadDraft((current) => (current === submitted ? '' : current));
+    } else if (id === null && activeId.value !== null) {
+      setThreadDraft(submitted);
+    }
+  };
+
+  return { draft, setDraft, setThreadDraft, settleDraft };
 }
 
 /** The faces of a running huddle, under the header. */
@@ -92,27 +101,30 @@ function ChatFooter({ atBottom, follow, pendingAsk, children }: ChatFooterProps)
   );
 }
 
+/** Summarizes the open chat's earlier messages, unless its agent is working. */
+function compact(status: TState['status'], follow: () => void) {
+  const id = activeId.value;
+  if (!id || status === 'running' || status === 'approval') {
+    return;
+  }
+
+  follow();
+  void api.agent.compact(id);
+}
+
 export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen: boolean }) {
   const id = activeId.value;
   const st = stateOf(id);
   const { calmSeq, isLoaded } = useCalmSeq(id);
   const { ref: scroller, follow, atBottom } = useStickToBottom<HTMLDivElement>(id, !id || isLoaded);
-  const { draft, setDraft, setThreadDraft } = useDraft(id);
+  const { draft, setDraft, setThreadDraft, settleDraft } = useDraft(id);
   const input = useRef<HTMLTextAreaElement>(null);
   const curThread = threads.value.find((thread) => thread.id === id);
   const running = st.status === 'running';
   // During a huddle the moderator's work is its own business (its avatar shows it, its trace has the detail): no "Working on it" line.
   const huddleLive = !!huddle.value && huddle.value.status !== 'ended';
   const { hasAssistant, pendingAsk } = useMemo(() => scanBlocks(st.blocks), [st.blocks]);
-  const compactNow = () => {
-    const id = activeId.value;
-    if (!id || running || st.status === 'approval') {
-      return;
-    }
-
-    follow();
-    void api.agent.compact(id);
-  };
+  const compactNow = () => compact(st.status, follow);
 
   useStopOnEscape(st.status);
   useComposerFocus(id, input, follow);
@@ -132,6 +144,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
       huddleLive={huddleLive}
       draft={draft}
       setDraft={setDraft}
+      settleDraft={settleDraft}
       input={input}
       follow={follow}
       onCompact={compactNow}

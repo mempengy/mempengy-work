@@ -3,6 +3,7 @@ import { PRESET_HATS } from '../../../shared/huddle/hats';
 import { type PermissionMode, type ThreadMode } from '../../../shared/events';
 import { type ProjectInfo, type SideChatInfo, type ThreadRow, type WorkspaceTree } from '../../../shared/ipc';
 import { threads as mockThreads } from './mock';
+import { stateOf } from '../agent';
 import { fakeAnswer, fakeItems, fakeSnapshot, fakeQueue, fakeResume, fakeSend, fakeStop } from './fakeAgent';
 import { fakeSettings, settings } from './fake-settings';
 import type { Answers } from './fake-answers';
@@ -298,6 +299,16 @@ export const chatAnswers: Answers = {
     return thread;
   },
   'sideChats:list': async (...args) => [...(fakeSideChats.get(args[0]) ?? [])],
+  'chat:submit': async (...args) => {
+    const [threadId, text, attachments] = args;
+    if (['running', 'approval'].includes(stateOf(threadId).status)) {
+      return fakeQueue('add', threadId, text, attachments) ? 'queued' : 'queueFull';
+    }
+
+    fakeSend(threadId, text);
+
+    return 'sent';
+  },
   'agent:send': async (...args) => {
     fakeSend(args[0], args[1]);
   },
@@ -319,7 +330,6 @@ export const chatAnswers: Answers = {
   'agent:stop': async (...args) => {
     fakeStop(args[0]);
   },
-  'queue:add': async (...args) => fakeQueue('add', args[0], args[1], args[2]),
   'queue:remove': async (...args) => {
     fakeQueue('remove', args[0], args[1]);
   },

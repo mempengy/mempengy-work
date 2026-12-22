@@ -1,4 +1,4 @@
-import { PRESET_HATS } from '../../shared/huddle/hats';
+import type { Hat } from '../../shared/huddle/hats';
 import type { Handlers } from '../ipc/types';
 import type { ChatHatStore, HatStore, TeamStore } from './hat-store';
 import type { HuddleService } from './service';
@@ -10,18 +10,20 @@ export type HuddleHandlers = Pick<Handlers, Extract<keyof Handlers, `huddle:${st
 export function huddleHandlers({
   service,
   huddles,
+  hatsOf,
   hats,
   chatHats,
   teams
 }: {
   service: HuddleService;
   huddles: HuddleStore;
+  hatsOf: (threadId?: string) => Hat[];
   hats: HatStore;
   chatHats: ChatHatStore;
   teams: TeamStore;
 }): HuddleHandlers {
   return {
-    'hats:list': (_e, threadId) => [...PRESET_HATS, ...hats.list(), ...(threadId ? chatHats.list(threadId) : [])],
+    'hats:list': (_e, threadId) => hatsOf(threadId),
     'hats:promote': (_e, threadId, hatId) => chatHats.promote(threadId, hatId),
     'hats:save': (_e, input) => hats.save(input),
     'hats:remove': (_e, id) => hats.remove(id),
@@ -45,10 +47,6 @@ export function huddleHandlers({
 
       return service.info(threadId);
     },
-    'huddle:tell': (_e, threadId, name, text) => service.tell(threadId, name, text),
-    'huddle:say': (_e, threadId, names, text) => service.say(threadId, names, text),
-    'huddle:mentionInComment': (_e, threadId, name, commentId) => service.mentionInComment(threadId, name, commentId),
-    'huddle:consult': (_e, threadId, hatId, text) => service.consult(threadId, hatId, text),
     'huddle:focus': (_e, threadId) => service.focusOf(threadId),
     'huddle:clearFocus': (_e, threadId) => service.clearFocus(threadId),
     'huddle:replying': (_e, threadId) => service.replyingNames(threadId),

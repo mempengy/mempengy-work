@@ -2,6 +2,7 @@ import { PRESET_HATS, type Hat } from '../../shared/huddle/hats';
 import type { PermissionMode } from '../../shared/events';
 import type { RunHooks } from '../run-hooks';
 import type { ThreadStore } from '../db';
+import type { HuddleAddressing } from './addressing';
 import type { HuddleService } from './service';
 import type { HuddleStore } from './store';
 
@@ -14,6 +15,7 @@ export interface HuddleRunHooksDeps {
   defaultPermission: () => PermissionMode;
   /** The service is made once the run coordinator exists (it starts runs), so it is reached through this. */
   service: () => HuddleService | undefined;
+  addressing: () => HuddleAddressing | undefined;
 }
 
 /** How the huddle takes part in runs: its members' hats and rules, the messages waiting for a chat, and what the members are doing. */
@@ -45,6 +47,9 @@ export function huddleRunHooks(deps: HuddleRunHooksDeps): RunHooks {
     },
     inbox: (threadId) => deps.service()?.inboxFor(threadId) ?? [],
     onEvent: (threadId, ev) => deps.service()?.onEvent(threadId, ev),
-    onTurnEnd: (threadId) => deps.service()?.onTurnEnd(threadId)
+    onTurnEnd: (threadId) => deps.service()?.onTurnEnd(threadId),
+    takeMessage: (threadId, message) => deps.addressing()?.takeMessage(threadId, message) ?? false,
+    beforeMessage: (threadId, message) => deps.addressing()?.beforeMessage(threadId, message),
+    onComment: (threadId, commentId, text) => deps.addressing()?.onComment(threadId, commentId, text)
   };
 }

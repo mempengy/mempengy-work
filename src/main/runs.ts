@@ -15,16 +15,18 @@ export { type RunDeps } from './run-turns';
  * are sent next, one at a time.
  */
 export class RunCoordinator extends RunTurns {
-  /** A message from the user starts a run. */
-  start(threadId: string, text: string, atts: Attachment[] = []) {
+  /** A message from the user starts a run. False when it cannot: the message is not in the chat then, which shows why. */
+  start(threadId: string, text: string, atts: Attachment[] = []): boolean {
     const { settings, threads, sessions, agent, attachments } = this.deps;
     if (!settings.activeModel) {
-      return this.fail(threadId, NO_MODEL);
+      this.fail(threadId, NO_MODEL);
+
+      return false;
     }
 
     const opts = this.optionsFor(threadId);
     if (!opts) {
-      return;
+      return false;
     }
 
     const model = opts.model;
@@ -49,6 +51,8 @@ export class RunCoordinator extends RunTurns {
     }
 
     void this.prepareAndSend({ ...opts, model }, { prep, itemId, text, files }, emit);
+
+    return true;
   }
 
   /** Everything between the user's message being recorded and the agent getting it. Whatever goes wrong here ends the run with an error. */

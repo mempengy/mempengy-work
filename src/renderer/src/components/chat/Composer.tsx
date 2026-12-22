@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { addFiles, pending } from '@/attachments';
 import { queueOf } from '@/agent';
 import { activeProject, appMode, draftFolderPath, draftHuddle, draftPlan, notice, personaName, setHuddleMode, setPlanMode, settings } from '@/state';
@@ -15,9 +15,10 @@ import { COMMANDS, skillCommands, type Command } from './commands';
 import { ComposerAttachments } from './ComposerAttachments';
 import { ComposerToolbar } from './ComposerToolbar';
 import { handleListKey } from './composer-keys';
+import { focusFitted } from './chat-hooks';
 import { fitHeight } from './fit-height';
 import { QueuedMessages } from './QueuedMessages';
-import { sendDraft } from './submit-message';
+import { submitDraft } from './submit-message';
 import { useComposerDrop, useWindowFileDrop } from './use-file-drop';
 
 interface ComposerProps {
@@ -30,6 +31,8 @@ interface ComposerProps {
   huddleLive: boolean;
   draft: string;
   setDraft: (text: string) => void;
+  /** Called with a message handed over, and whether it was taken. */
+  settleDraft: (submitted: string, wasTaken: boolean) => void;
   input: RefObject<HTMLTextAreaElement | null>;
   /** Scrolls to the newest message and stays there. */
   follow: () => void;
@@ -119,8 +122,10 @@ function createCommandRunner({ thread, input, setDraft, onCompact }: CommandRunn
 interface SubmitOptions {
   id: string | null;
   draft: string;
-  setDraft: (text: string) => void;
+  settleDraft: (submitted: string, wasTaken: boolean) => void;
   input: Input;
+  /** True while a message is on its way to the main process: a second Enter must not send it twice. */
+  isSubmitting: { current: boolean };
   follow: () => void;
   isBusy: boolean;
   modes: ModeAvailability;
@@ -128,9 +133,9 @@ interface SubmitOptions {
   runCommand: (command: Command) => void;
 }
 
-function createSubmit({ id, draft, setDraft, input, follow, isBusy, modes, needsFolder, runCommand }: SubmitOptions) {
+function createSubmit({ id, draft, settleDraft, input, isSubmitting, follow, isBusy, modes, needsFolder, runCommand }: SubmitOptions) {
   return () => {
-    if (!draft.trim() && !pending.value.length) {
+    if (isSubmitting.current || (!draft.trim() && !pending.value.length)) {
       return;
     }
 
@@ -144,9 +149,14 @@ function createSubmit({ id, draft, setDraft, input, follow, isBusy, modes, needs
     }
 
     follow(); // glide down to the new message and keep following the reply
-    sendDraft(id, draft, isBusy);
-    setDraft('');
-    clearHeight(input);
+    isSubmitting.current = true;
+    void submitDraft(id, draft).then((wasTaken) => {
+      isSubmitting.current = false;
+      settleDraft(draft, wasTaken);
+      if (wasTaken) {
+        focusFitted(input);
+      }
+    });
   };
 }
 
@@ -275,8 +285,9 @@ function createKeyHandlers({ draft, setDraft, pick, setPick, mentionList, mentio
 }
 
 /** The message box, with what is attached to the message and the choices for how it runs. */
-export function Composer({ id, thread, st, empty, huddleLive, draft, setDraft, input, follow, onCompact }: ComposerProps) {
+export function Composer({ id, thread, st, empty, huddleLive, draft, setDraft, settleDraft, input, follow, onCompact }: ComposerProps) {
   const [pick, setPick] = useState(0);
+  const isSubmitting = useRef(false);
   const { isOver, dropHandlers } = useComposerDrop();
   const running = st.status === 'running';
   const blocked = st.status === 'approval';
@@ -292,7 +303,7 @@ export function Composer({ id, thread, st, empty, huddleLive, draft, setDraft, i
   const mentionList = useMentionList(draft, slashing, menuOpen);
   const mentionOpen = !menuOpen && mentionList.length > 0;
   const needsFolder = isMissingFolder(id);
-  const submit = createSubmit({ id, draft, setDraft, input, follow, isBusy, modes, needsFolder, runCommand });
+  const submit = createSubmit({ id, draft, settleDraft, input, isSubmitting, follow, isBusy, modes, needsFolder, runCommand });
   const { pickMention, onKeyDown } = createKeyHandlers({ draft, setDraft, pick, setPick, mentionList, mentionOpen, matches, runCommand, submit });
 
   useWindowFileDrop();

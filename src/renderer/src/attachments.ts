@@ -13,7 +13,9 @@ export interface Pending {
   preview?: string;
 }
 const pendingByKey = signal<Record<string, Pending[]>>({});
-const keyOf = () => activeId.value ?? '__draft__';
+/** Where the files of a chat that does not exist yet are kept. */
+const NEW_CHAT = '__draft__';
+const keyOf = () => activeId.value ?? NEW_CHAT;
 
 export const pending = computed(() => pendingByKey.value[keyOf()] ?? []);
 
@@ -55,18 +57,24 @@ export function removePending(id: string) {
   void api.attachments.remove(id);
 }
 
+/** Files picked before the chat existed go with it once it is made. */
+export function movePending(from: string | null, to: string) {
+  const { [from ?? NEW_CHAT]: moved = [], ...rest } = pendingByKey.value;
+  pendingByKey.value = { ...rest, [to]: [...(rest[to] ?? []), ...moved] };
+}
+
 /** After sending, the files belong to the message: forget them here without deleting them. */
-export function releasePending(key?: string) {
-  const target = key ?? keyOf();
-  const cur = pendingByKey.value[target] ?? [];
-  for (const pendingItem of cur) {
-    if (pendingItem.preview) {
-      URL.revokeObjectURL(pendingItem.preview);
+export function releasePending(chatId: string, sent: Attachment[]) {
+  const isSent = (item: Pending) => sent.some((attachment) => attachment.id === item.att.id);
+  const waiting = pendingByKey.value[chatId] ?? [];
+  for (const { preview } of waiting.filter(isSent)) {
+    if (preview) {
+      URL.revokeObjectURL(preview);
     }
   }
 
-  if (cur.length) {
-    pendingByKey.value = { ...pendingByKey.value, [target]: [] };
+  if (waiting.some(isSent)) {
+    pendingByKey.value = { ...pendingByKey.value, [chatId]: waiting.filter((item) => !isSent(item)) };
   }
 }
 

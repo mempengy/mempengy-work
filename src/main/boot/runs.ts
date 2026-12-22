@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { parseModelRef } from '../../shared/model-ref';
 import { ChangeTracker } from '../change-tracker';
 import { composeHooks } from '../run-hooks';
+import { MessageSubmission } from '../message-submission';
 import { RunCoordinator } from '../runs';
 import type { AppPaths } from '../paths';
 import { SessionStore } from '../sessions';
@@ -41,6 +42,7 @@ export function createRuns({ paths, models, stores, services, agent: { agent, fe
   const { workers, huddle } = stores;
   const tracker = new ChangeTracker();
   const snapshots = new SnapshotStore(join(paths.history, 'snapshots'));
+  const hooks = composeHooks([huddle.hooks, ...features.hooks]);
   const runs = new RunCoordinator({
     settings,
     threads,
@@ -54,7 +56,7 @@ export function createRuns({ paths, models, stores, services, agent: { agent, fe
     tracker,
     snapshots,
     workers,
-    hooks: composeHooks([huddle.hooks, ...features.hooks]),
+    hooks,
     // A worker's run ended: save its work as a commit on its branch, and let the user know if they are elsewhere.
     onTurnEnd: (id, outcome, text) => {
       computerLock.release(id);
@@ -73,7 +75,7 @@ export function createRuns({ paths, models, stores, services, agent: { agent, fe
     }
   });
 
-  return { runs, tracker, snapshots };
+  return { runs, submission: new MessageSubmission({ runs, sessions, hooks }), tracker, snapshots };
 }
 
 export type Runs = ReturnType<typeof createRuns>;

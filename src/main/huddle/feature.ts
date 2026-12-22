@@ -4,6 +4,7 @@
  */
 import type { DatabaseSync } from 'node:sqlite';
 import { memberActor, memberIdOf, type Actor } from '../../shared/actor';
+import { PRESET_HATS } from '../../shared/huddle/hats';
 import { copy } from '../../themes/active';
 import type { ArtifactStore } from '../artifacts';
 import { ClaimStore } from '../claims';
@@ -13,6 +14,7 @@ import type { RunCoordinator } from '../runs';
 import type { SessionStore } from '../sessions';
 import type { Settings } from '../settings';
 import type { UsageStore } from '../usage';
+import { HuddleAddressing } from './addressing';
 import { ChatHatStore, HatStore, TeamStore, hatLookup } from './hat-store';
 import { huddleHandlers } from './ipc';
 import { huddleRunHooks } from './run-hooks';
@@ -59,6 +61,8 @@ export function createHuddle({ db, threads, settings }: { db: DatabaseSync; thre
   const lastSaid = new Map<string, string>();
   // The service is made once the run coordinator exists (it starts runs); tools and hooks reach it through this.
   let service: HuddleService | undefined;
+  let addressing: HuddleAddressing | undefined;
+  const hatsOf = (id?: string) => [...PRESET_HATS, ...hats.list(), ...(id ? chatHats.list(id) : [])];
   /** A member's writes are signed by the member; everything else is the persona's. */
   const actorOf = (id: string): Actor => (huddles.member(id) ? memberActor(id) : 'persona');
   const people = peopleOf(huddles, settings);
@@ -77,7 +81,7 @@ export function createHuddle({ db, threads, settings }: { db: DatabaseSync; thre
       }
     },
     tools: () => (service && settings.huddleEnabled ? huddleTools(service, { hatch: settings.huddleHatch }) : []),
-    hooks: huddleRunHooks({ huddles, threads, hatOf, defaultPermission: () => settings.permissionMode, service: () => service }),
+    hooks: huddleRunHooks({ huddles, threads, hatOf, defaultPermission: () => settings.permissionMode, service: () => service, addressing: () => addressing }),
     callRefused: (id: string) => service?.overBudget(id) ?? false,
     turnEnded: (id: string, text: string) => void lastSaid.set(id, text),
     /** What deleting and forking a chat need. */
@@ -106,9 +110,10 @@ export function createHuddle({ db, threads, settings }: { db: DatabaseSync; thre
         emit: (id, ev) => deps.sessions.emit(id, ev)
       });
       service = started;
+      addressing = new HuddleAddressing({ service: started, huddles, hatsOf, personaName: () => settings.profile.personaName });
       started.recover();
 
-      return huddleHandlers({ service: started, huddles, hats, chatHats, teams });
+      return huddleHandlers({ service: started, huddles, hatsOf, hats, chatHats, teams });
     }
   };
 }

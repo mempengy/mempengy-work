@@ -17,6 +17,12 @@ export interface RunOverrides {
   sharesFolder?: boolean;
 }
 
+/** What the user wrote to a chat. */
+export interface UserMessage {
+  text: string;
+  hasAttachments: boolean;
+}
+
 /**
  * How a feature takes part in runs without the coordinator knowing the feature (the huddle, and `contrib/` features).
  * Every part is optional, so a test can run without any.
@@ -32,6 +38,12 @@ export interface RunHooks {
   onEvent?: (threadId: string, ev: AgentEvent) => void;
   /** A turn ended for good. */
   onTurnEnd?: (threadId: string, outcome: TurnOutcome) => void;
+  /** Takes a message the feature's own agents answer. True when it did: the chat's agent then does not get it. */
+  takeMessage?: (threadId: string, message: UserMessage) => boolean;
+  /** A message is about to go to the chat's agent. Throwing refuses it. */
+  beforeMessage?: (threadId: string, message: UserMessage) => void;
+  /** The user wrote in the thread of a comment on one of the chat's documents. */
+  onComment?: (threadId: string, commentId: number, text: string) => void;
 }
 
 const STRICTEST_FIRST: readonly PermissionMode[] = ['ask', 'edits', 'auto'];
@@ -74,6 +86,9 @@ export function composeHooks(hooks: readonly RunHooks[]): RunHooks {
     notes: (id) => hooks.flatMap((hooks) => hooks.notes?.(id) ?? []),
     inbox: (id) => hooks.flatMap((hooks) => hooks.inbox?.(id) ?? []),
     onEvent: (id, ev) => hooks.forEach((hooks) => hooks.onEvent?.(id, ev)),
-    onTurnEnd: (id, outcome) => hooks.forEach((hooks) => hooks.onTurnEnd?.(id, outcome))
+    onTurnEnd: (id, outcome) => hooks.forEach((hooks) => hooks.onTurnEnd?.(id, outcome)),
+    takeMessage: (id, message) => hooks.some((hooks) => hooks.takeMessage?.(id, message)),
+    beforeMessage: (id, message) => hooks.forEach((hooks) => hooks.beforeMessage?.(id, message)),
+    onComment: (id, commentId, text) => hooks.forEach((hooks) => hooks.onComment?.(id, commentId, text))
   };
 }
