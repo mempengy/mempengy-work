@@ -18,6 +18,7 @@ import { flowLinkMarker, parseFlowLink } from '../../../shared/flow'
 import { cn } from '@/lib/utils'
 import { CommentsLayer, CommentsPanel, currentDoc, loadComments } from './Comments'
 import { MermaidDiagram } from './MermaidDiagram'
+import { artifactTick, currentArtifactFlush, flushArtifact, historyOpen, setArtifactFlush } from './editor-state'
 import { FlowLinkCard } from './FlowLinkCard'
 import { A2UILinkCard } from './A2UILinkCard'
 import { HtmlLinkCard } from './HtmlLinkCard'
@@ -119,29 +120,6 @@ const HtmlLinkBlock = createReactBlockSpec(
 const schema = BlockNoteSchema.create({
   blockSpecs: { ...defaultBlockSpecs, priceChart: PriceChart(), mermaid: MermaidBlock(), flowLink: FlowLinkBlock(), a2uiLink: A2UILinkBlock(), htmlLink: HtmlLinkBlock() }
 })
-
-export const historyOpen = signal(false)
-/** Bumped when the agent may have changed an artifact. */
-export const artifactTick = signal(0)
-
-/** Set by the mounted editor: writes any unsaved typing to the store now. */
-let flush: (() => Promise<void>) | null = null
-export const flushArtifact = () => flush?.() ?? Promise.resolve()
-
-/** The document being shown as a .md download. */
-export async function downloadArtifact() {
-  const id = activeId.value
-  if (!id) return
-  await flushArtifact()
-  const a = await api.artifacts.get(id, currentDoc.value ?? undefined)
-  if (!a) return
-  const url = URL.createObjectURL(new Blob([a.markdown], { type: 'text/markdown' }))
-  const el = document.createElement('a')
-  el.href = url
-  el.download = `${a.title.replace(/[^\w .-]+/g, '').trim() || 'document'}.md`
-  el.click()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
 
 const sig = (b: any): string => JSON.stringify([b.type, b.props, b.content, (b.children ?? []).map(sig)])
 
@@ -492,12 +470,12 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
   }
   // Typing not yet saved is written before the agent can read or change the document, and when leaving the document or task.
   useEffect(() => {
-    flush = async () => {
+    setArtifactFlush(async () => {
       await (timer.current !== undefined ? save() : sync.current.saving)
-    }
+    })
     return () => {
-      const f = flush
-      flush = null
+      const f = currentArtifactFlush()
+      setArtifactFlush(null)
       void f?.()
     }
   }, [id, docId, has])

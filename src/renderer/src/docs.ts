@@ -1,7 +1,7 @@
 import { computed, signal } from '@preact/signals'
 import { useEffect } from 'preact/hooks'
 import { activeId } from '@/state'
-import { artifactTick } from '@/components/ArtifactEditor'
+import { artifactTick } from '@/components/editor-state'
 import { focusPane, setPane } from '@/layout'
 import { hasLayout, layoutOf, openTab, pruneTabs } from '@/tabs'
 import type { ArtifactSummary } from '../../shared/ipc'

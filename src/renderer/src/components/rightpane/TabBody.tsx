@@ -1,21 +1,33 @@
+import type { ComponentType } from 'preact'
+import { Suspense, lazy } from 'preact/compat'
 import type { Tab } from '@/tabs'
 import { keyOf } from '@/tabs'
-import { FilePreview } from '../FilePreview'
-import { ArtifactEditor } from '../ArtifactEditor'
-import { FlowEditor } from '../FlowEditor'
 import { A2UIEditor } from '../A2UIEditor'
 import { HtmlPreview } from '../HtmlPreview'
 import { OfficeEditor } from '../OfficeEditor'
 import { Browser } from './BrowserTab'
 import { ChangesTab } from './ChangesTab'
 import { FilesTab } from './FilesTab'
-import { TurnDiffTab } from './TurnDiffTab'
 import { JobsTab } from './JobsTab'
 import { ArtifactsTab } from './ArtifactsTab'
 import { huddleTabBodies } from '@/huddle/tab-bodies'
 import { sideChatTabBodies } from '@/side-chats/tab-bodies'
 import { subagentTabBodies } from '@/subagents/tab-bodies'
 import type { BodyProps, TabBodyDef, TabBodyMap, TabBodySlice } from './tab-def'
+
+// The heavy bodies (rich text, flow canvas, file and diff viewers) are fetched when a tab of that kind first opens, not at start-up.
+const lazyBody = <P extends object>(load: () => Promise<{ default: ComponentType<P> }>) => {
+  const Body = lazy(load)
+  return (p: P) => (
+    <Suspense fallback={<div class="h-full" />}>
+      <Body {...p} />
+    </Suspense>
+  )
+}
+const ArtifactEditor = lazyBody<{ dark: boolean; docId: number }>(() => import('../ArtifactEditor').then((m) => ({ default: m.ArtifactEditor })))
+const FlowEditor = lazyBody<{ dark: boolean; docId: number }>(() => import('../FlowEditor').then((m) => ({ default: m.FlowEditor })))
+const FilePreview = lazyBody<{ path: string }>(() => import('../FilePreview').then((m) => ({ default: m.FilePreview })))
+const TurnDiffTab = lazyBody<{ dark: boolean; threadId: string | null; start: string; end: string; path: string }>(() => import('./TurnDiffTab').then((m) => ({ default: m.TurnDiffTab })))
 
 type Core = 'doc' | 'flow' | 'a2ui' | 'html' | 'office' | 'browser' | 'artifacts' | 'files' | 'changes' | 'jobs' | 'file' | 'diff'
 

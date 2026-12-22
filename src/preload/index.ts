@@ -5,10 +5,13 @@ import type { BrowserEvent, Channel, IpcInvoke, JobEvent, ProviderAuthState, Pro
 
 type Result<K extends Channel> = Promise<Awaited<ReturnType<IpcInvoke[K]>>>
 
+// Main answers once its handlers exist; until then every request waits, so the page can load while main is still starting.
+const ready = ipcRenderer.invoke('app:ready')
+
 const api = {
   platform: process.platform,
   /** Typed request/response call: invoke('settings:get') etc. */
-  invoke: <K extends Channel>(channel: K, ...args: Parameters<IpcInvoke[K]>): Result<K> => ipcRenderer.invoke(channel, ...args),
+  invoke: <K extends Channel>(channel: K, ...args: Parameters<IpcInvoke[K]>): Result<K> => ready.then(() => ipcRenderer.invoke(channel, ...args)),
   /** Changes to any chat, in order. Call `chat:attach` once listening. Returns an unsubscribe function. */
   onChatDelta: (cb: (d: ChatDelta) => void) => {
     const h = (_: unknown, d: ChatDelta) => cb(d)

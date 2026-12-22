@@ -1,5 +1,4 @@
 import { signal } from '@preact/signals'
-import hljs from 'highlight.js/lib/common'
 import { Check, Copy } from 'lucide-preact'
 import type { ComponentChildren, JSX } from 'preact'
 import { memo } from 'preact/compat'
@@ -33,16 +32,29 @@ function useIsDark() {
   return darkSignal.value
 }
 
+type Hljs = typeof import('highlight.js/lib/common')['default']
+const hljsLoaded = signal<Hljs | null>(null)
+let hljsLoading = false
+/** The highlighter is a large download, so it is fetched when the first code block shows; that block re-renders once it is here. */
+function useHljs(): Hljs | null {
+  if (!hljsLoaded.value && !hljsLoading) {
+    hljsLoading = true
+    void import('highlight.js/lib/common').then((m) => (hljsLoaded.value = m.default))
+  }
+  return hljsLoaded.value
+}
+
 function PreBlock({ code, lang, children, ...p }: JSX.IntrinsicElements['pre'] & { code: string; lang?: string; children?: ComponentChildren }) {
   const [copied, setCopied] = useState(false)
+  const hljs = useHljs()
   const highlighted = useMemo(() => {
-    if (!lang || !hljs.getLanguage(lang)) return null
+    if (!hljs || !lang || !hljs.getLanguage(lang)) return null
     try {
       return hljs.highlight(code, { language: lang, ignoreIllegals: true }).value
     } catch {
       return null
     }
-  }, [code, lang])
+  }, [hljs, code, lang])
   const copy = () => {
     void navigator.clipboard?.writeText(code)
     setCopied(true)

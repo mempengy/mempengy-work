@@ -7,7 +7,7 @@ import { Button } from './ui/button'
 import { CommentsPanel, loadComments } from './Comments'
 import { goToCell } from './office/cell-ref'
 import { goToSlide, slidePlace, type SlidePlace } from './office/slide-ref'
-import { artifactTick } from './ArtifactEditor'
+import { artifactTick, setOfficeAnswer, setOfficeFlush } from './editor-state'
 import { officeMeta } from './rightpane/office-meta'
 import type { PaneLive, PaneProps, SaveState } from './office/types'
 import type { OfficeLiveRequest } from '../../../shared/office'
@@ -18,17 +18,6 @@ const PANES = {
   pptx: lazy(() => import('./office/PptxPane')),
   xlsx: lazy(() => import('./office/XlsxPane'))
 }
-
-/** Set by the mounted editor: saves any unsaved changes now. */
-let flush: (() => Promise<void>) | null = null
-export const flushOffice = () => flush?.() ?? Promise.resolve()
-
-/** Set by the mounted pane: answers the agent's tools, so their edit shows in the open editor. */
-let answer: ((r: OfficeLiveRequest) => Promise<unknown>) | null = null
-window.pengy?.onOfficeLive(async (r) => {
-  const value = await answer?.(r).catch((e) => void console.error('Live edit failed', e))
-  void api.office.liveReply(r.rid, value ?? null)
-})
 
 interface Loaded { bytes: Uint8Array; version: number; place?: SlidePlace }
 
@@ -84,7 +73,7 @@ export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) 
   }
 
   useEffect(() => {
-    answer = async (r) => {
+    setOfficeAnswer(async (r) => {
       const pane = live.current
       if (r.docId !== docId || !pane || !loaded) return null
       if (r.op === 'begin') {
@@ -96,8 +85,8 @@ export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) 
       if (!(await pane.apply(r.change))) return false
       setLoaded({ ...loaded, version: r.version })
       return true
-    }
-    return () => void (answer = null)
+    })
+    return () => void setOfficeAnswer(null)
   }, [docId, loaded])
 
   const onState: PaneProps['onState'] = (s: SaveState, error) => {
@@ -108,13 +97,13 @@ export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) 
   }
 
   useEffect(() => {
-    flush = async () => {
+    setOfficeFlush(async () => {
       if (dirtyRef.current) await saveNow.current?.().catch(() => undefined)
-    }
+    })
     return () => {
       // Leaving the tab drops what autosave has not written yet, so write it now.
       if (dirtyRef.current) void saveNow.current?.().catch(() => undefined)
-      flush = null
+      setOfficeFlush(null)
     }
   }, [])
 
