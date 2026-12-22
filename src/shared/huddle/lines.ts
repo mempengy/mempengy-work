@@ -18,13 +18,16 @@ export const isHuddleEcho = (text: string): boolean => isHuddleLine(text) && !/^
 /** What a line from the huddle says, for a quiet note in the chat: its first line, without the tag. */
 export const huddleNoteText = (text: string): string => text.slice(PREFIX.length).split('\n')[0].trim()
 
-/** The facilitator's reasoning and tool calls inside huddles: what the band leaves out and the moderator's trace shows. */
+/**
+ * The facilitator's whole conversation inside huddles, as an expert's trace shows its own: what it was told, thought, did and said. Only
+ * the band's own lines are left out: the start and end markers, and the experts' messages, which the chat already shows.
+ */
 export function moderatorBlocks(blocks: Block[]): Block[] {
   let inHuddle = false
   const out: Block[] = []
   for (const b of blocks) {
     if (b.kind === 'huddle_marker') inHuddle = b.at === 'start'
-    else if (inHuddle && (b.kind === 'thought' || b.kind === 'tool')) out.push(b)
+    else if (inHuddle && b.kind !== 'huddle_post') out.push(b)
   }
   return out
 }

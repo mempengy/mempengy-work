@@ -66,6 +66,11 @@ export function applyItem(draft: string, item: MentionItem): string {
   return item.names ? item.names.reduce((d, n, i) => (i === 0 ? applyMention(d, n) : `${d}@${n} `), draft) : applyMention(draft, item.name)
 }
 
+/** The members of a huddle a message names with @, by name in any case. */
+export function mentionedMembers<M extends { name: string }>(text: string, members: M[]): M[] {
+  return members.filter((m) => new RegExp(`(^|[^\\w-])@${m.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`, 'i').test(text))
+}
+
 /** The experts a message names with @. Names match hats in any case; a name that is no expert is left out. */
 export function mentionedHats(text: string, hats: Hat[]): Hat[] {
   // A name can have spaces (the user's own experts do), so each expert's name is looked for in full, longest first.

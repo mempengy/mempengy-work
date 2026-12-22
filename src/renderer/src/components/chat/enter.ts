@@ -6,8 +6,6 @@ import { useContext } from 'preact/hooks'
  * which provides `Infinity`). They appear at once; only blocks that arrive live afterwards animate in.
  */
 export const Calm = createContext(0)
-/** A work log (an expert's or the moderator's): every step is its own row, and a thought is open while it is being written. */
-export const WorkLog = createContext(false)
 
 export const useCanAnimate = (id: number) => useContext(Calm) < id
 

@@ -316,3 +316,25 @@ test('a stop while the message is still being prepared keeps the run from starti
   assert.ok(!s.calls.some((c) => c.startsWith('send:')))
   assert.equal(s.sessions.snapshot(s.id).state.status, 'stopped')
 })
+
+test('an expert of a huddle takes no folder snapshots: its changes belong to the facilitator turn', async () => {
+  const { runs, deps, id, calls } = setup()
+  let tracked = 0
+  deps.snapshots.track = async () => { tracked++; return null }
+  deps.hooks = { options: () => ({ hat: { id: 'h', name: 'H', prompt: '' }, permission: 'ask', openRules: false }) }
+  runs.start(id, 'hello', [])
+  await tick()
+  await tick()
+  assert.deepEqual(calls, ['send:hello'])
+  assert.equal(tracked, 0)
+})
+
+test('an ordinary chat still snapshots the folder before its run', async () => {
+  const { runs, deps, id } = setup()
+  let tracked = 0
+  deps.snapshots.track = async () => { tracked++; return null }
+  runs.start(id, 'hello', [])
+  await tick()
+  await tick()
+  assert.ok(tracked > 0)
+})

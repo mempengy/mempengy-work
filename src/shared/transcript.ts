@@ -326,18 +326,19 @@ export function applyEvent(prev: TState, ev: AgentEvent, at: number = Date.now()
   return s
 }
 
-export function applyUser(prev: TState, text: string, attachments?: Attachment[], at: number = Date.now()): TState {
+/** A user message. It starts a run, so the chat reads as running, unless it is `quiet`: a message to huddle experts, which no run of this chat follows. */
+export function applyUser(prev: TState, text: string, attachments?: Attachment[], at: number = Date.now(), quiet = false): TState {
   const s: TState = { ...prev, blocks: prev.blocks.map((b) => ({ ...b }) as Block) }
   closeText(s, at)
   s.blocks.push({ id: ++s.seq, kind: 'user', text, attachments: attachments?.length ? attachments : undefined, at })
-  s.status = 'running'
+  if (!quiet) s.status = 'running'
   return s
 }
 
 /** Rebuild a transcript from persisted items. A run that never finished (app quit mid-run) reads as stopped. */
 export function fromItems(items: ThreadItem[]): TState {
   let s = emptyState()
-  for (const it of items) s = it.kind === 'user' ? applyUser(s, it.text, it.attachments, it.at) : applyEvent(s, it.event, it.at)
+  for (const it of items) s = it.kind === 'user' ? applyUser(s, it.text, it.attachments, it.at, it.quiet) : applyEvent(s, it.event, it.at)
   if (s.status === 'running') {
     const stop = (t: TState): TState => ({ ...t, blocks: t.blocks.map((b) => (b.kind === 'tool' && b.state === 'running' ? { ...b, state: 'error' as const } : b)) })
     s = { ...stop(s), status: 'stopped' }

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { applyMention, mentionItems, mentionQuery, mentionedHats } from '../../../src/shared/huddle/mentions'
+import { applyMention, mentionItems, mentionQuery, mentionedHats, mentionedMembers } from '../../../src/shared/huddle/mentions'
 import { PRESET_HATS } from '../../../src/shared/huddle/hats'
 
 test('the @ word at the end of the draft is the query, and only there', () => {
@@ -55,4 +55,11 @@ test('an expert whose name has spaces is found in full, and a prefix of a name i
   assert.deepEqual(mentionedHats('Check it @Brand Voice please', hats).map((h) => h.id), ['custom-1'])
   assert.deepEqual(mentionedHats('@Brand please', hats), [], 'a partial name is not a mention')
   assert.deepEqual(mentionedHats('ask @legal and @Brand Voice', hats).map((h) => h.id).sort(), ['custom-1', 'legal'])
+})
+
+test('mentionedMembers finds the members a message names with @, in any case, and not a name inside a longer word', () => {
+  const members = [{ name: 'Critic' }, { name: 'Legal' }, { name: 'Pen Tester' }]
+  assert.deepEqual(mentionedMembers('@critic is the price fair? and @Pen Tester too', members).map((m) => m.name), ['Critic', 'Pen Tester'])
+  assert.deepEqual(mentionedMembers('ask@Legal or @Legalese', members), [])
+  assert.deepEqual(mentionedMembers('no mention', members), [])
 })

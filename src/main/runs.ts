@@ -77,6 +77,11 @@ export class RunCoordinator {
 
   constructor(private d: RunDeps) {}
 
+  /** A huddle expert shares the facilitator's folder: what it changes is shown with the facilitator's turn, so it takes no snapshots of its own. */
+  private isMember(threadId: string): boolean {
+    return !!this.d.hooks?.options?.(threadId)
+  }
+
   /** A message from the user starts a run. */
   start(threadId: string, text: string, atts: Attachment[] = []) {
     const { settings, threads, sessions, agent, attachments, jobs } = this.d
@@ -96,6 +101,7 @@ export class RunCoordinator {
     this.turns.set(threadId, { first: itemId, last: itemId })
     const prep = { cancelled: false }
     this.preparing.set(threadId, prep)
+    const member = this.isMember(threadId)
     // Name the thread from its first user message right away, without waiting for the reply (once per thread per session).
     const sideChatTitle = threads.sideChatTitlePending(threadId)
     if (!this.titled.has(threadId) && (!!threads.untitled(threadId) || sideChatTitle)) {
@@ -119,6 +125,7 @@ export class RunCoordinator {
         return typeof content === 'string' ? `${content}\n\n${note}` : [...content, { type: 'text', text: note }]
       })
       .then(async (content) => {
+        if (member) return content
         // What the folder looks like before the agent touches it, so this turn's changes can be shown and undone.
         const track = (folder: string) => this.d.snapshots.track(folder).catch(() => null)
         const start = await track(opts.workspace)
@@ -255,7 +262,8 @@ export class RunCoordinator {
     if (!waiting.length && !inbox.length) return []
     for (const i of waiting) this.handed.add(i.id)
     const root = projects.rootOf(threadId)
-    const track = (folder: string) => this.d.snapshots.track(folder).catch(() => null)
+    const member = this.isMember(threadId)
+    const track = (folder: string) => (member ? Promise.resolve(null) : this.d.snapshots.track(folder).catch(() => null))
     const tree = await track(root)
     const trees: Record<string, string> = {}
     for (const dir of folders) {
@@ -332,6 +340,7 @@ export class RunCoordinator {
     if (ev.type === 'run_end' && ev.reason === 'interrupted') return
     try {
       const live = this.turns.get(threadId)
+      if (this.isMember(threadId)) return void this.turns.delete(threadId)
       const itemId = live?.last ?? (ev.type === 'run_end' ? this.d.threads.latestUserItem(threadId) : null)
       if (itemId == null) return
       const last = this.d.threads.turnOf(itemId)

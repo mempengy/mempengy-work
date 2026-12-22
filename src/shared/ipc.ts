@@ -159,7 +159,8 @@ export interface ContentHit { threadId: string; snippet: string }
 
 export interface SideChatInfo { thread: ThreadRow; source: SideChatSource }
 
-export type ThreadItem = { kind: 'user'; text: string; attachments?: Attachment[]; at: number } | { kind: 'event'; event: AgentEvent; at: number }
+/** `quiet`: a message the user sent to experts of a huddle. It is in the chat, but no run of this chat follows it. */
+export type ThreadItem = { kind: 'user'; text: string; attachments?: Attachment[]; quiet?: boolean; at: number } | { kind: 'event'; event: AgentEvent; at: number }
 
 export interface FileNode { path: string; name: string; dir: boolean; depth: number; /** A project folder heading a group, when the project has more than one. */ folder?: 'main' | 'added' | 'missing' }
 /** Where a project's git repository stands: the branch and how much is uncommitted. `null` for a folder that is not a repository. */
@@ -310,6 +311,8 @@ export interface IpcInvoke {
   'huddle:remove': (threadId: string, name: string) => HuddleInfo | null
   /** The user's own words to one member, in its thread. */
   'huddle:tell': (threadId: string, name: string, text: string) => void
+  /** The user's message to experts by name: shown in the chat and delivered to them alone, not to the facilitator. */
+  'huddle:say': (threadId: string, names: string[], text: string) => void
   'huddle:end': (threadId: string) => void
   /** The user mentioned a member in a document comment. */
   'huddle:mentionInComment': (threadId: string, name: string, commentId: number) => void

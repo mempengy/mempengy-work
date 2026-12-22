@@ -16,6 +16,7 @@ import { contextLimit as limitOf } from './context'
 import { seesImages, takesImagesInToolResults } from '../../shared/vision'
 import { textOf } from './messages'
 import { modelInfo, profileFor, type ModelProfile } from './profiles'
+import { AsyncLocalStorageProviderSingleton } from '@langchain/core/singletons'
 import { ModelStatus } from './model-status'
 import { StreamNormalizer, ThreadStream, type Emit, type StreamChunk } from './stream-normalizer'
 import { errorMessage } from '../../shared/errors'
@@ -298,7 +299,16 @@ export class AgentService {
     return s
   }
 
-  private async run(o: RunOptions, input: unknown, emit: Emit) {
+  /**
+   * A chat's run. It may be started from inside another chat's tool call (the facilitator's huddle_start wakes the experts), and
+   * LangGraph hands the caller's config to anything started inside it: the expert's whole run came out namespaced as the tool's
+   * sub-agent, which no transcript draws, and its checkpoints nested under the caller's. So it starts with no ambient context.
+   */
+  private run(o: RunOptions, input: unknown, emit: Emit) {
+    return AsyncLocalStorageProviderSingleton.getInstance().run(undefined, () => this.runDetached(o, input, emit))
+  }
+
+  private async runDetached(o: RunOptions, input: unknown, emit: Emit) {
     const ac = new AbortController()
     this.aborts.set(o.threadId, ac)
     emit({ type: 'run_start', threadId: o.threadId })
@@ -332,7 +342,7 @@ export class AgentService {
         streamMode: ['messages', 'updates', 'tasks', 'custom'],
         subgraphs: true,
         signal: ac.signal,
-        callbacks: [...(this.d.callbacks ?? []), new ModelStatus(emit, o.threadId.slice(0, 8))]
+        callbacks: [...(this.d.callbacks ?? []), new ModelStatus(emit)]
       })
       for await (const chunk of stream as AsyncIterable<StreamChunk>) normalizer.accept(chunk)
       emit({ type: 'run_end', threadId: o.threadId, reason: normalizer.interrupted ? 'interrupted' : 'done' })

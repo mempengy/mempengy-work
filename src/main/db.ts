@@ -216,9 +216,10 @@ export class ThreadStore {
     this.orm.update(threads).set({ updatedAt: Date.now() }).where(eq(threads.id, id)).run()
   }
 
-  appendUser(threadId: string, text: string, attachments: Attachment[] = [], checkpointId?: string | null) {
+  appendUser(threadId: string, text: string, attachments: Attachment[] = [], checkpointId?: string | null, quiet = false) {
     this.flush(threadId)
-    const payload: { text: string; attachments?: Attachment[]; checkpointId?: string | null } = { text }
+    const payload: { text: string; attachments?: Attachment[]; checkpointId?: string | null; quiet?: boolean } = { text }
+    if (quiet) payload.quiet = true
     if (attachments.length) payload.attachments = attachments
     if (checkpointId !== undefined) payload.checkpointId = checkpointId
     const id = this.insert(threadId, 'user', payload)
@@ -400,7 +401,7 @@ export class ThreadStore {
   load(threadId: string): ThreadItem[] {
     this.flush(threadId)
     const rows = this.orm.select({ kind: items.kind, json: items.json, at: items.at }).from(items).where(eq(items.threadId, threadId)).orderBy(asc(items.id)).all()
-    return rows.map((r) => (r.kind === 'user' ? { kind: 'user', text: JSON.parse(r.json).text, attachments: JSON.parse(r.json).attachments, at: r.at } : { kind: 'event', event: JSON.parse(r.json), at: r.at }))
+    return rows.map((r) => (r.kind === 'user' ? { kind: 'user', text: JSON.parse(r.json).text, attachments: JSON.parse(r.json).attachments, ...(JSON.parse(r.json).quiet ? { quiet: true } : {}), at: r.at } : { kind: 'event', event: JSON.parse(r.json), at: r.at }))
   }
 
   close() {

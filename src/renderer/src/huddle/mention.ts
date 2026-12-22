@@ -1,8 +1,23 @@
 import { api } from '../api'
 import { huddle } from './state'
-import { mentionedHats } from '../../../shared/huddle/mentions'
+import { mentionedHats, mentionedMembers } from '../../../shared/huddle/mentions'
 import { notice } from '../state'
 import { ipcErrorMessage } from '@/lib/errors'
+
+/**
+ * The active members of a running huddle a message names with @, when it should go to them alone: they answer the user directly, and
+ * the facilitator is left out. None when the message carries attachments (those go the usual way) or names no member.
+ */
+export function directMembers(text: string, hasAttachments: boolean): string[] {
+  const h = huddle.value
+  if (!h || h.status !== 'running' || hasAttachments) return []
+  return mentionedMembers(text, h.members.filter((m) => m.status !== 'removed')).map((m) => m.name)
+}
+
+/** The user's message to experts by name: shown in the chat and delivered to them alone. */
+export function sayToMembers(threadId: string, names: string[], text: string) {
+  api.huddle.say(threadId, names, text).catch((e) => (notice.value = ipcErrorMessage(e)))
+}
 
 /**
  * Before a message goes out, its @ mentions act: an expert not yet in the huddle joins it (or starts one with this message as the goal),

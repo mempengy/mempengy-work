@@ -1,5 +1,16 @@
 import { signal } from '@preact/signals'
 import type { HuddleInfo } from '../../../shared/ipc'
+import { PRESET_HATS, type Hat } from '../../../shared/huddle/hats'
+import { api } from '../api'
+
+/** The experts the user can pick: the presets until their own are loaded. Past members are looked up here, by name, once the huddle is over. */
+export const hatList = signal<Hat[]>(PRESET_HATS)
+let hatsAsked = false
+export function loadHats() {
+  if (hatsAsked) return
+  hatsAsked = true
+  void api.hats.list().then((l) => { if (Array.isArray(l) && l.length) hatList.value = l }, () => undefined)
+}
 
 /** The huddle dialog is open (and, when the approval card asked, with its hats and goal). One dialog serves the chat and the approval card. */
 export const huddleDialog = signal<{ goal?: string; hatIds?: string[]; draft?: boolean } | null>(null)

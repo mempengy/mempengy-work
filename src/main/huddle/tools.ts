@@ -19,7 +19,7 @@ export function huddleTools(service: HuddleService) {
       }),
       {
         name: 'huddle_post',
-        description: 'Post to the huddle floor: the facilitator reads it, and any member named in mentions too. Use it for your first take, for a point the whole huddle should weigh, and to tell the facilitator you disagree when a thread is full.',
+        description: 'A short message to the huddle chat: one or two sentences, strictly. The facilitator reads it, and any member named in mentions too. Use it for a mention, a status, a quick acknowledgement ("Let me look into that") when you were asked something that needs work, or a link to a document ([[doc:<id>|<title>]]) where your findings are written. Never put findings, analysis, lists or drafts in a post: they go in a document, and comments or clarifications about a passage go on the document with artifact_comment_add.',
         schema: z.object({ text: z.string(), mentions: z.array(z.string()).optional().describe('Names of members who should read it too') })
       }
     ),
@@ -30,7 +30,7 @@ export function huddleTools(service: HuddleService) {
       }),
       {
         name: 'huddle_ask',
-        description: 'Ask one member a question in a thread of its own. When the question is about a passage, give artifact_id and the exact quote; a comment is left there too.',
+        description: 'Ask one member a short question (a sentence or two) in a thread of its own. When the question is about a passage of a document, always give artifact_id and the exact quote: the question is then left as a comment on that passage, where the answer will be too.',
         schema: z.object({
           member: z.string().describe('The member name, as the huddle lists it'),
           question: z.string(),
@@ -46,7 +46,7 @@ export function huddleTools(service: HuddleService) {
       }),
       {
         name: 'huddle_reply',
-        description: 'Answer a question from another member in its thread. A thread has a limit of messages; when it is full, say so to the facilitator with huddle_post.',
+        description: 'Answer a question from another member in its thread, in a sentence or two. When the answer needs work, reply at once with a one-line acknowledgement, then reply again with the result. If the question was about a passage, the answer is also left on its comment. Put anything long in a document and link it. A thread has a limit of messages; when it is full, say so to the facilitator with huddle_post.',
         schema: z.object({ thread_id: z.number().describe('The thread id from the [Huddle] message'), text: z.string() })
       }
     ),
@@ -62,14 +62,26 @@ export function huddleTools(service: HuddleService) {
       }
     ),
     tool(
-      safe(({ goal, hats, title }, cfg) => {
-        const h = service.start(threadOf(cfg), goal, hats, title)
-        return `Huddle started: ${h.goal}. ${service.members(threadOf(cfg))}`
+      safe(({ member, text }, cfg) => {
+        service.direct(threadOf(cfg), member, text)
+        return `Sent to ${member}. Its answer reaches the chat on its own; do not wait for it or repeat it.`
+      }),
+      {
+        name: 'huddle_tell',
+        description: 'Moderate: send a short message to one expert of the running huddle, in your own words, to route a question to the right one, settle a disagreement or unblock it. Use it only when it adds value; the expert answers in the chat itself.',
+        schema: z.object({ member: z.string().describe('The expert name, as the huddle lists it'), text: z.string().describe('One or two sentences') })
+      }
+    ),
+    tool(
+      safe(({ goal, hats, title, first_take }, cfg) => {
+        const h = service.start(threadOf(cfg), goal, hats, title, first_take)
+        const late = service.onCallNames(threadOf(cfg))
+        return `Huddle started: ${h.goal}. ${service.members(threadOf(cfg))}${late.length ? ` On call, waiting for you: ${late.join(', ')}. Call each with huddle_tell once the documents they work on exist.` : ''} Do not answer the question yourself and say nothing about the huddle: the experts do the work and their messages appear in the chat. End your turn now with no text, and wait for their [Huddle] messages.`
       }),
       {
         name: 'huddle_start',
-        description: `Start a huddle: experts join this chat and work on its documents, at a cost in tokens. hats is a list of expert ids: ${hatIds}. The user approves before anything starts. Give it a short title; the user sees the title first and the goal as the full brief.`,
-        schema: z.object({ title: z.string().optional().describe('A short title for the huddle, 3 to 8 words, sentence case, no trailing period'), goal: z.string().describe('What the huddle must settle or produce'), hats: z.array(z.string()).min(1).describe(`Expert ids: ${hatIds}`) })
+        description: `Start a huddle: experts join this chat and work on its documents, at a cost in tokens. hats is a list of expert ids: ${hatIds}. The user approves before anything starts. first_take lists the experts that give a first take at once; leave out those that only work once a document exists (an editor, a reviewer of a draft): they stay on call until you call them with huddle_tell, once there is something to work on. Give it a short title; the user sees the title first and the goal as the full brief.`,
+        schema: z.object({ title: z.string().optional().describe('A short title for the huddle, 3 to 8 words, sentence case, no trailing period'), goal: z.string().describe('What the huddle must settle or produce'), hats: z.array(z.string()).min(1).describe(`Expert ids: ${hatIds}`), first_take: z.array(z.string()).optional().describe('Ids from hats that give a first take now; the others are on call. Default: all.') })
       }
     ),
     tool(
@@ -97,11 +109,11 @@ export function huddleTools(service: HuddleService) {
     tool(
       safe((_input, cfg) => {
         service.endFor(threadOf(cfg))
-        return 'The huddle is wrapping up. Members will report, then the summary comes.'
+        return 'The huddle is wrapping up. Members will report, the huddle will close, and then you will be asked to summarize it for the user in this chat.'
       }),
       {
         name: 'huddle_end',
-        description: 'End the huddle once its goal is met. Members wrap up first, and the summary is written for the user.',
+        description: 'End the huddle once its goal is met and every expert has weighed in (it is refused before). Members wrap up first and the huddle closes; you then summarize it for the user in this chat, from what each expert reported.',
         schema: z.object({})
       }
     )

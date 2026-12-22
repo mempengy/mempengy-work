@@ -12,7 +12,7 @@ import { HtmlLinkCard } from '../HtmlLinkCard'
 import { AnimatedCheck, Collapse } from '../ui/motion'
 import { ThoughtBlock } from './ThoughtBlock'
 import { useElapsed } from './use-elapsed'
-import { useCanAnimate, useEnter, WorkLog } from './enter'
+import { useCanAnimate, useEnter } from './enter'
 
 // ---------- tool presentation ----------
 export const base = (p: string) => p.split('/').filter(Boolean).pop() ?? p
@@ -192,15 +192,14 @@ export function ToolCard({ b, threadId }: { b: Extract<Block, { kind: 'tool' }>;
   if (b.name === 'task') return <DelegationRow b={b} threadId={threadId} />
   const running = b.state === 'running' || b.state === 'waiting'
   const m = useMemo(() => toolMeta(b.name, b.args, running), [b.name, b.args, running])
-  const workLog = useContext(WorkLog)
   const [chosen, setOpen] = useState<boolean | null>(null)
-  const open = chosen ?? workLog
+  const open = chosen ?? false
   const input = useMemo(() => toolInput(b.name, b.args), [b.name, b.args])
   const shell = b.name === 'bash' || b.name === 'bash_start' || b.name === 'execute'
   // A command's end is what matters (the error, the summary), so a long output keeps its tail; anything else keeps its start.
   const output = useMemo(() => {
     if (!b.output) return ''
-    let raw = workLog || b.output.length <= 2000 ? b.output : shell ? '… earlier output hidden\n' + b.output.slice(-4000) : b.output.slice(0, 2000) + '\n… (truncated)'
+    let raw = b.output.length <= 2000 ? b.output : shell ? '… earlier output hidden\n' + b.output.slice(-4000) : b.output.slice(0, 2000) + '\n… (truncated)'
     if (shell && input && raw.startsWith(`$ ${input}\n`)) raw = raw.slice(input.length + 3)
     return raw
   }, [b.output, shell, input])

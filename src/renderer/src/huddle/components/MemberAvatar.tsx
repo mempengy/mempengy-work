@@ -5,7 +5,7 @@ export function MemberAvatar({ initials, color, size = 28, working = false, avat
   // Small labels (14 px and up) get the penguin too, so every place that shows a member shows it.
   if (avatar && size >= 14) {
     return (
-      <span class="relative inline-flex shrink-0 rounded-full" aria-label={working ? `${initials}, working` : initials}>
+      <span class="relative inline-flex shrink-0 self-start rounded-full" style={{ width: `${size}px`, height: `${size}px` }} aria-label={working ? `${initials}, working` : initials}>
         <PenguinAvatar color={color} headwear={avatar.headwear} outfit={avatar.outfit} size={size} />
         {working && <span class="ring-work pointer-events-none absolute -inset-[3px] rounded-full" style={{ border: `2px solid ${color}`, color }} />}
       </span>
@@ -13,7 +13,7 @@ export function MemberAvatar({ initials, color, size = 28, working = false, avat
   }
   return (
     <span
-      class="relative inline-flex shrink-0 items-center justify-center rounded-full font-semibold"
+      class="relative inline-flex shrink-0 items-center justify-center self-start rounded-full font-semibold"
       style={{ width: `${size}px`, height: `${size}px`, fontSize: `${Math.round(size * 0.38)}px`, color, background: `${color}38`, border: `1.5px solid ${color}`, boxSizing: 'border-box' }}
       aria-label={working ? `${initials}, working` : initials}
     >

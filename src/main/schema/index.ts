@@ -110,6 +110,8 @@ export const huddleMembers = sqliteTable('huddle_members', {
   /** idle | running | queued | done | blocked | removed */
   status: text().$type<'idle' | 'running' | 'queued' | 'done' | 'blocked' | 'removed'>().notNull(),
   note: text().notNull().default(''),
+  /** On call: no first take; it starts when someone calls it (a mention, a question, the facilitator). */
+  onCall: integer('on_call', { mode: 'boolean' }).notNull().default(false),
   createdAt: integer('created_at').notNull()
 })
 

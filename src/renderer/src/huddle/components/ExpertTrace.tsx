@@ -7,13 +7,11 @@ import { memberActor } from '../../../../shared/actor'
 import { moderatorBlocks } from '../../../../shared/huddle/lines'
 import { shouldShowInitialThinking, thinkingStartedAt } from '../../../../shared/transcript'
 import { ThinkingRow } from '../../components/chat/ThinkingRow'
-import { draftLabel, modelStatus, toolDrafts, tokensLabel } from '@/tool-drafts'
-import { useElapsed } from '../../components/chat/use-elapsed'
+import { draftLabel, modelStatus } from '@/tool-drafts'
 import { Blocks } from '../../components/chat/Blocks'
-import { Calm } from '../../components/chat/enter'
+import { ReportCard, RunTrace } from '../../components/chat/RunTrace'
 import { AskPanel } from '../../components/chat/ask'
 import { Button } from '../../components/ui/button'
-import { useStickToBottom } from '../../components/ui/motion'
 import { memberLook, personaLook } from './HuddleMessages'
 import { WorkLogHeader, type WorkLogState } from './WorkLogHeader'
 
@@ -42,29 +40,30 @@ export function ExpertTrace({ memberId }: { memberId?: string }) {
   // An expert between runs is not stuck: it is idle until someone writes to it, or queued behind another expert.
   const idleWait = memberId && !running && live && (member?.status === 'idle' || member?.status === 'queued') ? member.status : null
   const pendingAsk = memberId ? [...st.blocks].reverse().find((b) => b.kind === 'ask' && b.status === 'pending') : undefined
-  const { ref, follow } = useStickToBottom<HTMLDivElement>()
   const calm = useRef(-1)
   if (calm.current < 0) calm.current = blocks.length ? blocks[blocks.length - 1].id : 0
   const last = blocks[blocks.length - 1]
   const grown = last?.kind === 'thought' ? last.text.length : last?.kind === 'tool' ? (last.output?.length ?? 0) : 0
-  useEffect(() => follow?.(), [blocks.length, grown])
-  return (
-    <div class="flex h-full flex-col">
-      <WorkLogHeader look={{ ...look, name }} role={memberId ? 'Expert' : 'Moderator'} line={line} state={state} />
-      <div ref={ref} class="scroll-y min-h-0 flex-1">
-        <Calm.Provider value={working ? calm.current : Infinity}>
-          <div class="flex flex-col gap-4 px-6 py-5">
-            {blocks.length === 0 && !waiting && !idleWait && <div class="text-xs text-muted-foreground">Nothing yet. When {name} thinks or uses a tool during a huddle, it shows here.</div>}
-            <Blocks st={{ ...st, blocks }} status={working ? 'running' : 'idle'} scrollRef={ref} threadId={memberId} workLog />
-            {idleWait === 'idle' && <ThinkingRow label={`${name} is waiting for a message`} />}
-            {idleWait === 'queued' && <ThinkingRow label={`Next in line: ${name} starts when the working expert finishes`} />}
-            {waiting && <ModelWait threadId={threadId} compacting={!!st.compacting} startedAt={thinkingStartedAt(st)} />}
-          </div>
-        </Calm.Provider>
-      </div>
+  const reported = !working && member && (member.status === 'done' || member.status === 'blocked') ? member.note : ''
+  const bottom = (
+    <>
       {memberId && pendingAsk && pendingAsk.kind === 'ask' && <div class="shrink-0 px-3"><AskPanel b={pendingAsk} threadId={memberId} /></div>}
       {memberId && member && running && <StopBar memberId={memberId} name={name} />}
-    </div>
+    </>
+  )
+  return (
+    <RunTrace header={<WorkLogHeader look={{ ...look, name }} role={memberId ? 'Expert' : 'Moderator'} line={line} state={state} />} calm={working ? calm.current : Infinity} follow={[blocks.length, grown]} bottom={bottom}>
+      {(ref) => (
+        <>
+          {blocks.length === 0 && !waiting && !idleWait && <div class="text-xs text-muted-foreground">Nothing yet. When {name} thinks or uses a tool during a huddle, it shows here.</div>}
+          <Blocks st={{ ...st, blocks }} status={working ? 'running' : 'idle'} scrollRef={ref} threadId={memberId} huddleLines />
+          {idleWait === 'idle' && <ThinkingRow label={`${name} is waiting for a message`} />}
+          {idleWait === 'queued' && <ThinkingRow label={`Next in line: ${name} starts when the working expert finishes`} />}
+          {waiting && <ModelWait threadId={threadId} compacting={!!st.compacting} startedAt={thinkingStartedAt(st)} />}
+          {reported && <ReportCard text={reported} />}
+        </>
+      )}
+    </RunTrace>
   )
 }
 
@@ -78,18 +77,10 @@ function StopBar({ memberId, name }: { memberId: string; name: string }) {
   )
 }
 
-/** The request is with the model, not with a person: nobody else is being waited for. A long silence is worth saying, since it can mean a stuck call. */
+/** The same waiting line as the main chat. A provider retry or failure is worth saying, since it explains a long wait. */
 function ModelWait({ threadId, compacting, startedAt }: { threadId: string | null; compacting: boolean; startedAt?: number }) {
-  const secs = useElapsed(startedAt ?? Date.now(), true)
-  // What the model is writing into a tool call is the one thing streaming before its block exists.
-  const draft = threadId ? toolDrafts.value[threadId] : undefined
+  const writing = draftLabel(threadId)
   const ms = threadId ? modelStatus.value[threadId] : undefined
-  const waited = ms ? Math.round((Date.now() - ms.at) / 1000) : secs
-  const label = draft ? draftLabel(threadId) ?? '' : compacting ? 'Summarizing the conversation'
-    : ms?.phase === 'retry' ? `The provider asked for a retry${ms.detail ? `: ${ms.detail}` : ''}`
-    : ms?.phase === 'failed' ? `The model call failed${ms.detail ? `: ${ms.detail}` : ''}`
-    : ms?.phase === 'sent' ? (secs >= 60 ? 'Request sent 60s+ ago and no reply yet. It may be stuck: Stop ends this run.' : `Request sent to the model, waiting for its first token (${waited}s)`)
-    : ms?.phase === 'streaming' ? 'The model is replying'
-    : secs >= 60 ? 'No reply from the model yet. It may be slow or stuck: Stop ends this run.' : 'Preparing the request to the model.'
-  return <ThinkingRow label={label} startedAt={startedAt} meta={`${tokensLabel(draft?.chars ?? 0)} streamed`} />
+  const problem = ms?.phase === 'retry' ? `The provider asked for a retry${ms.detail ? `: ${ms.detail}` : ''}` : ms?.phase === 'failed' ? `The model call failed${ms.detail ? `: ${ms.detail}` : ''}` : undefined
+  return <ThinkingRow label={compacting ? 'Summarizing our conversation' : problem ?? writing ?? 'Working on it'} startedAt={writing && !problem ? undefined : startedAt} />
 }

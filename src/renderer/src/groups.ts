@@ -28,7 +28,7 @@ const isTransparent = (b: Block) => b.kind === 'approval' && b.status === 'appro
  * Fold each run of two or more consecutive thoughts and/or tool calls into one group. Text, plans,
  * non-approved approvals, `artifact_create`, and delegations end a group. A single block stays a plain row.
  */
-export function groupBlocks(blocks: Block[], flat = false): Item[] {
+export function groupBlocks(blocks: Block[]): Item[] {
   const out: Item[] = []
   let run: GroupItem[] = []
   const flush = () => {
@@ -38,7 +38,7 @@ export function groupBlocks(blocks: Block[], flat = false): Item[] {
   }
   for (const b of blocks) {
     if (isTransparent(b)) continue
-    if (!flat && isGroupable(b)) run.push(b)
+    if (isGroupable(b)) run.push(b)
     else {
       flush()
       out.push({ kind: 'block', b })

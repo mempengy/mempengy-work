@@ -271,3 +271,14 @@ test('allowing network for the chat answers a mixed batch of waiting commands, a
   assert.equal(after.filter((e) => e.type === 'tool_end').length, 3)
   assert.deepEqual(after.at(-1), { type: 'run_end', threadId: 'net-batch', reason: 'done' })
 })
+
+test('a run started from inside a tool call is a run of its own: its events carry no sub-agent namespace', async () => {
+  // A huddle expert is woken by the facilitator\'s tool call. LangGraph hands the caller\'s config to anything started inside it, which made the expert\'s whole run look like a sub-agent\'s (and drew nothing in its trace).
+  const inner = harness(new Scripted([[text('inner answer')]]))
+  const start = tool(async () => { await inner.svc.send({ ...inner.opts, threadId: 'inner' }, 'go', inner.emit); return 'started' }, { name: 'start', description: 'starts another chat', schema: z.object({}) })
+  const outer = harness(new Scripted([[call('c1', 'start', {})], [text('done')]]), [start])
+  await outer.svc.send(outer.opts, 'go', outer.emit)
+  const tokens = inner.events.filter((e) => e.type === 'token') as Extract<AgentEvent, { type: 'token' }>[]
+  assert.ok(tokens.length > 0)
+  assert.deepEqual(tokens.map((t) => t.ns), tokens.map(() => []))
+})

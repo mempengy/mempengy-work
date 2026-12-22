@@ -305,6 +305,7 @@ app.whenReady().then(async () => {
     maxParallelAgents: () => settings.maxParallelAgents,
     budget: () => settings.huddleBudget,
     summaryOf: (id) => lastSaid.get(id) ?? '',
+    recordUser: (id, text) => void sessions.user(id, text, [], null, true),
     emit: (id, ev) => sessions.emit(id, ev)
   })
   huddleService.recover()

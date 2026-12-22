@@ -13,9 +13,9 @@ test('lines the huddle sends to the facilitator are not the user\'s messages', (
   assert.equal(huddleNoteText('[Huddle] Wrapping up.\nmore'), 'Wrapping up.')
 })
 
-test('the moderator trace holds only thinking and tools between the huddle markers', async () => {
+test('the moderator trace holds its whole conversation between the huddle markers, without the band\'s own lines', async () => {
   const { moderatorBlocks } = await import('../../../src/shared/huddle/lines')
   const b = (kind: string, extra = {}) => ({ id: 1, kind, ...extra }) as never
   const blocks = [b('thought'), b('huddle_marker', { at: 'start' }), b('thought'), b('tool'), b('text'), b('huddle_post'), b('huddle_marker', { at: 'end' }), b('tool')]
-  assert.deepEqual(moderatorBlocks(blocks).map((x: { kind: string }) => x.kind), ['thought', 'tool'])
+  assert.deepEqual(moderatorBlocks(blocks).map((x: { kind: string }) => x.kind), ['thought', 'tool', 'text'])
 })

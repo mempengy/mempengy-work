@@ -70,13 +70,23 @@ export class HuddleStore {
     this.orm.update(huddles).set({ status: 'ended', endedAt: Date.now(), summary }).where(eq(huddles.id, huddleId)).run()
   }
 
+  /** The summary the main chat wrote after the huddle closed. */
+  setSummary(huddleId: string, summary: string) {
+    this.orm.update(huddles).set({ summary }).where(eq(huddles.id, huddleId)).run()
+  }
+
   /** A member joins a huddle with its hat. Its thread must already exist. */
-  addMember(huddleId: string, memberThreadId: string, hat: Hat): MemberRow {
+  addMember(huddleId: string, memberThreadId: string, hat: Hat, onCall = false): MemberRow {
     return this.orm
       .insert(huddleMembers)
-      .values({ threadId: memberThreadId, huddleId, hatId: hat.id, name: hat.name, status: 'idle', note: '', createdAt: Date.now() })
+      .values({ threadId: memberThreadId, huddleId, hatId: hat.id, name: hat.name, status: 'idle', note: '', onCall, createdAt: Date.now() })
       .returning()
       .get()
+  }
+
+  /** An on-call member has been called: it takes part like any other from now on. */
+  setOnCall(memberThreadId: string, onCall: boolean) {
+    this.orm.update(huddleMembers).set({ onCall }).where(eq(huddleMembers.threadId, memberThreadId)).run()
   }
 
   member(memberThreadId: string): MemberRow | undefined {
@@ -107,8 +117,8 @@ export class HuddleStore {
   }
 
   /** A member that was in an ended huddle joins this one again, keeping its thread and its context. */
-  moveMember(memberThreadId: string, huddleId: string) {
-    this.orm.update(huddleMembers).set({ huddleId, status: 'idle', note: '', createdAt: Date.now() }).where(eq(huddleMembers.threadId, memberThreadId)).run()
+  moveMember(memberThreadId: string, huddleId: string, onCall = false) {
+    this.orm.update(huddleMembers).set({ huddleId, status: 'idle', note: '', onCall, createdAt: Date.now() }).where(eq(huddleMembers.threadId, memberThreadId)).run()
   }
 
   /** A member of an ended huddle in this chat with this hat, newest first: used to rejoin it with what it knew. */

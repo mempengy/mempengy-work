@@ -283,6 +283,7 @@ function HuddleSuggestion({ b, threadId, call }: { b: Extract<Block, { kind: 'ap
   const hatIds = call.name === 'huddle_start' ? (Array.isArray(call.args.hats) ? (call.args.hats as string[]) : []) : typeof call.args.hat === 'string' ? [call.args.hat] : []
   const hats = hatIds.map((id) => PRESET_HATS.find((h) => h.id === id)).filter((h): h is Hat => !!h)
   const goal = typeof call.args.goal === 'string' ? call.args.goal : ''
+  const firstTake = Array.isArray(call.args.first_take) && call.args.first_take.length ? (call.args.first_take as string[]) : null
   const send = (d: Decision[]) => void (threadId ? decideThread(threadId, d) : decide(d))
   const adding = call.name !== 'huddle_start'
   const cost = hats.length + 1
@@ -318,7 +319,7 @@ function HuddleSuggestion({ b, threadId, call }: { b: Extract<Block, { kind: 'ap
             <li key={h.id} class="flex items-start gap-3 py-2.5">
               <MemberAvatar initials={h.initials} color={colorOf(h.color)} size={30} avatar={h.avatar} />
               <div class="min-w-0 flex-1">
-                <div class="text-sm font-medium">{h.name}</div>
+                <div class="text-sm font-medium">{h.name}{firstTake && !firstTake.includes(h.id) && <span class="ml-1.5 text-xs font-normal text-muted-foreground">joins once there is a draft</span>}</div>
                 <div class="text-[13px] leading-snug text-muted-foreground">{h.short}</div>
               </div>
             </li>

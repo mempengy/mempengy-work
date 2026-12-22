@@ -7,6 +7,7 @@ import { useEnter } from './enter'
 import { Thumb, AttachChip } from './Attachments'
 import { Button } from '../ui/button'
 import { CopyButton, MsgTime } from './msg-actions'
+import { MentionText } from '../../huddle/components/MentionText'
 
 export function UserMsg({ id, text, attachments, at, onRewind, onFork, busy, sideChatIndex }: { id: number; text: string; attachments?: Attachment[]; at?: number; onRewind?: () => void; onFork?: () => void; busy?: boolean; sideChatIndex: number }) {
   const { quotes: qs, question } = splitQuotes(text)
@@ -23,7 +24,7 @@ export function UserMsg({ id, text, attachments, at, onRewind, onFork, busy, sid
           <div class="line-clamp-4 select-text whitespace-pre-wrap">{q.text}</div>
         </div>
       ))}
-      {question && <div class="select-text whitespace-pre-wrap rounded-2xl bg-accent px-4 py-2.5 leading-relaxed">{question}</div>}
+      {question && <div class="select-text whitespace-pre-wrap rounded-2xl bg-accent px-4 py-2.5 leading-relaxed"><MentionText text={question} /></div>}
       <div class="flex translate-y-0.5 items-center gap-0.5 opacity-0 transition-[opacity,transform] duration-200 ease-[var(--ease)] group-hover/msg:translate-y-0 group-hover/msg:opacity-100 focus-within:translate-y-0 focus-within:opacity-100">
           <MsgTime at={at} />
           {onRewind && (

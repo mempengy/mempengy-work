@@ -1,7 +1,7 @@
 import type { Block } from '../../../../shared/transcript'
 import type { Actor } from '../../../../shared/actor'
 import { memberIdOf } from '../../../../shared/actor'
-import { huddle, huddleDrafts, memberNames } from '../state'
+import { hatList, huddle, huddleDrafts, loadHats, memberNames } from '../state'
 import { colorOf } from '../hat-colors'
 import { personaName } from '../../state'
 import { MemberAvatar } from './MemberAvatar'
@@ -39,7 +39,10 @@ export const memberLook = (a: Actor): { initials: string; color: string; name: s
   const id = memberIdOf(a)
   const m = id ? huddle.value?.members.find((x) => x.threadId === id) : undefined
   const name = id ? memberNames.value[id] ?? m?.name ?? 'Member' : 'Member'
-  return { initials: m?.initials ?? initialsOf(name), color: m ? colorOf(m.color) : colorOf(2), name, avatar: m?.avatar }
+  // After the huddle the member is no longer in it: its look comes from its expert, found by name.
+  loadHats()
+  const hat = m ? undefined : hatList.value.find((h) => h.name === name)
+  return { initials: m?.initials ?? hat?.initials ?? initialsOf(name), color: m ? colorOf(m.color) : colorOf(hat?.color ?? 2), name, avatar: m?.avatar ?? hat?.avatar ?? undefined }
 }
 
 /** The colour of each member's name, for the @mentions in a message. The same object until the roster changes, so a message is not redrawn for nothing. */

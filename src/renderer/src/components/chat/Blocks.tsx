@@ -12,7 +12,6 @@ import { AskSummary } from './ask'
 import { ApprovalCard } from './approval'
 import { UserMsg } from './UserMsg'
 import { TextBlock } from './TextBlock'
-import { WorkLog } from './enter'
 import { HuddleMarker, HuddleMessage, HuddleNote, type HuddleStats } from '../../huddle/components/HuddleMessages'
 import { huddleNoteText, isHuddleEcho, isHuddleLine } from '../../../../shared/huddle/lines'
 import { ModelChange } from './ModelChange'
@@ -85,8 +84,8 @@ interface BlocksProps {
   actionsFor?: string
   /** Scroll container element; enables virtualization once the transcript reaches the threshold. */
   scrollRef?: RefObject<HTMLElement | null>
-  /** A work log: steps are not folded into groups, and a thought is open while it is written. */
-  workLog?: boolean
+  /** An expert's own chat: the huddle's messages to it are what it answers, so they are drawn as messages, not left out. */
+  huddleLines?: boolean
 }
 
 interface PreparedRow {
@@ -141,7 +140,7 @@ const estimateRowHeight = (it: Item): number => {
   }
 }
 
-export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threadId, actionsFor = threadId, scrollRef, workLog = false }: BlocksProps) {
+export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threadId, actionsFor = threadId, scrollRef, huddleLines = false }: BlocksProps) {
   const busy = status === 'running' || status === 'approval'
   const { lastPlanId, turnEnds, rows } = useMemo(() => {
     let planId: number | undefined
@@ -161,7 +160,7 @@ export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threa
       } else if (b.kind === 'text') texts.push(b)
     }
     flush()
-    const grouped = groupBlocks(st.blocks, workLog)
+    const grouped = groupBlocks(st.blocks)
     let userIdx = -1
     const prepared: PreparedRow[] = []
     let inHuddle = false
@@ -219,7 +218,7 @@ export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threa
       })
     }
     return { lastPlanId: planId, turnEnds: ends, rows: prepared }
-  }, [st.blocks, workLog])
+  }, [st.blocks])
 
   const virtualize = !!scrollRef && rows.length >= VIRTUALIZE_THRESHOLD
   const virtualizer = useVirtualizer({
@@ -239,10 +238,11 @@ export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threa
       return <ActivityGroup items={it.items} active={active} threadId={threadId} />
     }
     const b = it.b
-    if (!workLog && isGroupable(b) && (active || isItemLive(b))) {
+    if (isGroupable(b) && (active || isItemLive(b))) {
       return <ActivityGroup items={[b]} active={active} threadId={threadId} />
     }
-    if (b.kind === 'user' && isHuddleLine(b.text)) return isHuddleEcho(b.text) ? null : <HuddleNote text={huddleNoteText(b.text)} />
+    // An expert's own trace is its whole conversation: the huddle's messages to it are what it answers, so they are shown.
+    if (b.kind === 'user' && isHuddleLine(b.text) && !huddleLines) return isHuddleEcho(b.text) ? null : <HuddleNote text={huddleNoteText(b.text)} />
     if (b.kind === 'user') {
       return <UserMsg key={row.key} id={b.id} text={b.text} attachments={b.attachments} at={b.at} busy={busy} sideChatIndex={userIdx} onRewind={onRewind ? () => onRewind(userIdx) : undefined} onFork={onFork ? () => onFork(userIdx, b.text) : undefined} />
     }
@@ -259,7 +259,6 @@ export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threa
 
   if (virtualize) {
     return (
-      <WorkLog.Provider value={workLog}>
       <div class="relative w-full" style={{ height: `${virtualizer.getTotalSize()}px` }}>
         {virtualizer.getVirtualItems().map((vRow) => {
           const row = rows[vRow.index]
@@ -278,12 +277,11 @@ export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threa
           )
         })}
       </div>
-      </WorkLog.Provider>
     )
   }
 
   return (
-    <WorkLog.Provider value={workLog}>
+    <>
       {rows.map((row, idx) => (
         row.it.kind === 'block' && row.it.b.kind === 'user' ? (
           renderRow(row, idx)
@@ -293,6 +291,6 @@ export const Blocks = memo(function Blocks({ st, status, onRewind, onFork, threa
           </div>
         )
       ))}
-    </WorkLog.Provider>
+    </>
   )
 })
