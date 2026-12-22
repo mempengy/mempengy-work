@@ -1,36 +1,60 @@
+<div align="center">
+
+<img src="src/themes/pengy-default/assets/icon.png" alt="Mempengy Work penguin logo" width="128">
+
 # Mempengy Work
 
-A desktop AI agent for your documents and your code, with your own model keys.
+**A desktop AI agent for your documents and your code, with your own model keys.**
 
-**Website:** [work.mempengy.com](https://work.mempengy.com)
+[Website](https://work.mempengy.com) · [Install](#install) · [Features](#what-it-does) · [Development](#development) · [Contributing](#adding-a-feature)
 
-<!-- TODO: add a screenshot or short recording of the app here -->
+![Platform: macOS](https://img.shields.io/badge/platform-macOS-1d1a17?logo=apple&logoColor=white)
+![Status: early development](https://img.shields.io/badge/status-early%20development-f59e0b)
+![Built with Electron](https://img.shields.io/badge/built%20with-Electron-47848f?logo=electron&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178c6?logo=typescript&logoColor=white)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/document-dark.png">
+  <img src="docs/images/document-light.png" alt="A chat on the left and the pricing brief the agent wrote on the right" width="100%">
+</picture>
+
+</div>
 
 Mempengy Work runs on your Mac. The agent reads and edits the files in a folder you choose, browses the web in a tab you can watch, and asks before it does things that need your approval.
 
-> **Status:** early development. Expect bugs and breaking changes.
+> [!NOTE]
+> Mempengy Work is in early development. Expect bugs and breaking changes.
 
 ## What it does
 
 Each chat works in one of two modes.
 
-**Work** is for documents and research:
+### 📝 Work: documents and research
 
 - Write documents with the agent in a block editor, with version history and comments
 - Create and edit Word, Excel and PowerPoint files
 - Browse and search the web in tabs inside the app
 - Show charts, diagrams and other visuals
 
-**Code** adds tools for software projects:
+<img src="docs/images/slides-light.png" alt="A slide deck the agent built, open in the slide editor beside the chat" width="100%">
+
+### 💻 Code: software projects
 
 - Run commands in a sandbox
 - Search code with `ripgrep` and `ast-grep`, and query language servers
 - Review the agent's changes and work with git
 - Hand tasks to background workers
 
-Both modes also have:
+<img src="docs/images/code-dark.png" alt="A coding chat where the agent changes the auth middleware and runs the tests" width="100%">
 
-- **Huddle:** several expert agents work on one request while you steer (experimental)
+### 🐧 Huddle: a team of experts (experimental)
+
+Several expert agents work on one request. They question each other while you steer.
+
+<img src="docs/images/huddle-light.png" alt="A Critic and a CFO penguin discussing a launch plan, then Pengy summing up" width="100%">
+
+### 🧰 In both modes
+
 - **Skills, plugins and MCP servers** to add tools and know-how
 - **Permission modes** per chat: ask first, auto-approve edits, or auto-approve everything
 - **Plan mode**, so you can review an approach before anything changes

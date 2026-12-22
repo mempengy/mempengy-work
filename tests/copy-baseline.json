@@ -2,5 +2,7 @@
   "src/renderer/src/components/settings/connectors.tsx": 3,
   "src/renderer/src/components/settings/instructions.tsx": 1,
   "src/renderer/src/components/settings/providers.tsx": 1,
-  "src/renderer/src/components/settings/skills.tsx": 4
+  "src/renderer/src/components/settings/skill-github.tsx": 2,
+  "src/renderer/src/components/settings/skill-new.tsx": 1,
+  "src/renderer/src/components/settings/skills.tsx": 1
 }
