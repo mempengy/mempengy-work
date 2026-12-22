@@ -256,7 +256,7 @@ function ActivityLine({ activity }: { activity: ReturnType<typeof useActivity> }
       {activity ? (
         <span key={`${activity.who}:${activity.text}`} class="ticker-in flex min-w-0 items-center gap-1.5">
           <span class="size-1.5 shrink-0 animate-pulse rounded-full" style={{ background: activity.color }} />
-          <span class="font-medium" style={{ color: activity.color }}>
+          <span class="shrink-0 whitespace-nowrap font-medium" style={{ color: activity.color }}>
             {activity.who}
           </span>
           <span class="truncate text-muted-foreground">{activity.text}</span>
