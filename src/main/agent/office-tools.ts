@@ -2,6 +2,7 @@ import { tool } from 'langchain'
 import { z } from 'zod'
 import type { ArtifactStore, WriteOpts } from '../artifacts'
 import type { Artifact, OfficeFormat } from '../../shared/ipc'
+import { authorArg } from './artifact-tools'
 import type { Actor } from '../../shared/actor'
 import { officeLinkMarker, type CellWrite, type SlideSpot } from '../../shared/office'
 import type { OfficeLive } from '../office-live'
@@ -129,16 +130,17 @@ export function officeTools(store: ArtifactStore, resourceThreadId: (threadId: s
 
   return [
     tool(
-      async ({ format, title, theme, brand, template, slides, sheets, replace }, cfg) => {
+      async ({ format, title, theme, brand, template, slides, sheets, replace, author }, cfg) => {
         try {
         const t = taskOf(cfg)
         // A title in use would swap out what the user may be editing. A file still blank (one the user just started) can be filled.
         const same = store.list(t).find((d) => d.kind === 'office' && d.format === format && d.title.toLowerCase() === title.trim().toLowerCase())
-        if (same && !replace && store.get(t, same.id)?.markdown.trim() !== (await textOf(await blankOffice(format), format)).trim())
+        const blank = !!same && store.get(t, same.id)?.markdown.trim() === (await textOf(await blankOffice(format), format)).trim()
+        if (same && !replace && !blank)
           throw new Error(`#${same.id} "${same.title}" already exists, so nothing was changed. Change it with ${format === 'xlsx' ? 'xlsx_write' : 'office_replace, pptx_edit or pptx_replace_slide'}. Pass replace: true only if the user asked you to start it over, or use another title for a separate file.`)
         const before = store.list(t).length
         const { bytes, warnings } = await createOffice({ format, title, theme, brand, template, slides, sheets }, (p) => inFolders(cfg, p))
-        const a = store.createOffice(t, title, format, bytes, await textOf(bytes, format), { actor: actorFor(cfg) })
+        const a = store.createOffice(t, title, format, bytes, await textOf(bytes, format), { actor: actorFor(cfg), author: store.authorNamed(t, author), reauthor: blank })
         const made = store.list(t).length > before
         const lint = warnings.length ? `\nLayout problems to fix (use pptx_replace_slide or pptx_edit):\n- ${warnings.slice(0, 16).join('\n- ')}` : ''
         const made_ = `${made ? 'Created' : 'Replaced'} ${format.toUpperCase()} file #${a.id} "${a.title}" (version ${a.version}). The user sees and edits it in the pane. Change it with office_replace, pptx_replace_slide, pptx_edit or xlsx_write; read it with office_outline. Link it in chat with ${officeLinkMarker(a.id, a.title)} on its own line.${lint}`
@@ -168,7 +170,8 @@ export function officeTools(store: ArtifactStore, resourceThreadId: (threadId: s
           template: z.string().optional().describe('pptx only: workspace path of a .pptx or .potx to build on.'),
           slides: z.array(slideSchema).min(1).max(60).optional().describe('pptx only.'),
           sheets: z.array(sheetSchema).min(1).max(20).optional().describe('xlsx only.'),
-          replace: z.boolean().optional().describe('Only when the user asked to start over: replace the file that already has this title.')
+          replace: z.boolean().optional().describe('Only when the user asked to start over: replace the file that already has this title.'),
+          author: authorArg
         })
       }
     ),

@@ -82,9 +82,11 @@ async function write(api: Api, change: Extract<OfficeLiveChange, { format: 'xlsx
 }
 
 /** Excel. Like PowerPoint it has no theme, so the grid stays light; the toolbar around it is the app's own. */
-export default function XlsxPane({ file, onSave, onState, onReady, onLive, comment, artifactId }: PaneProps) {
+export default function XlsxPane({ file, onSave, onState, onUserEdit, onReady, onLive, comment, artifactId }: PaneProps) {
   const editor = useRef<Api | null>(null)
   const mark = useMemo(agentMark, [])
+  // The editor reports the agent's write as a change too.
+  const writing = useRef(false)
   const plugins = useMemo(() => [mark.plugin], [mark])
   return (
     <>
@@ -96,11 +98,20 @@ export default function XlsxPane({ file, onSave, onState, onReady, onLive, comme
         plugins={plugins}
         autosave={{ idleMs: 1500 }}
         onSave={onSave}
+        onChange={() => !writing.current && onUserEdit()}
         onSaveState={(s, info) => onState(s, info.error)}
         onReady={(api) => {
           editor.current = api
           onReady(async () => onSave(await api.save()))
-          onLive({ begin: async () => ({}), apply: async (change) => change.format === 'xlsx' && !!editor.current && write(editor.current, change, mark.show) })
+          onLive({ begin: async () => ({}), apply: async (change) => {
+            if (change.format !== 'xlsx' || !editor.current) return false
+            writing.current = true
+            try {
+              return await write(editor.current, change, mark.show)
+            } finally {
+              writing.current = false
+            }
+          } })
         }}
         style={{ height: '100%', minHeight: 0, minWidth: 0 }}
       />

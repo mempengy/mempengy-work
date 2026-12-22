@@ -205,6 +205,20 @@ export async function boot(paths: AppPaths): Promise<void> {
     : []
   // A huddle member's writes are signed by the member; everything else is the persona's.
   const actorOf = (id: string) => (huddles.member(id) ? memberActor(id) : 'persona') as import('../shared/actor').Actor
+  const membersOf = (chat: string) => huddles.ofThread(chat).flatMap((h) => huddles.everyMember(h.id))
+  artifacts.people = {
+    nameOf: (a) => (a === 'persona' ? settings.profile.personaName : huddles.member(memberIdOf(a) ?? '')?.name),
+    find: (chat, name) => {
+      const n = name.toLowerCase()
+      if (n === settings.profile.personaName.toLowerCase()) return 'persona'
+      const userName = settings.profile.userName.trim().toLowerCase()
+      if (userName && n === userName) return 'user'
+      // The latest of two members with one name.
+      const m = membersOf(chat).reverse().find((x) => x.name.toLowerCase() === n)
+      return m && memberActor(m.threadId)
+    },
+    names: (chat) => [...new Set([settings.profile.personaName, ...membersOf(chat).map((m) => m.name)])]
+  }
   const agent = new AgentService({
     callRefused: (id) => huddleService?.overBudget(id) ?? false,
     resolveModel: (id, variant) => providers.resolveModel(id, variant) as any,

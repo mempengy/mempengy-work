@@ -2,11 +2,25 @@ import type { DatabaseSync } from 'node:sqlite'
 import { and, asc, desc, eq, notInArray } from 'drizzle-orm'
 import { orm } from './migrations'
 import { artifactVersions, artifacts, comments } from './schema'
-import type { Artifact, ArtifactKind, ArtifactSummary, ArtifactVersion, OfficeFormat } from '../shared/ipc'
-import { toActor, type Actor } from '../shared/actor'
+import type { Artifact, ArtifactKind, ArtifactSummary, ArtifactVersion, Authorship, OfficeFormat } from '../shared/ipc'
+import { memberIdOf, toActor, type Actor } from '../shared/actor'
 
-/** Who a write is by, and (later) the text it was based on. Every agent write takes one; the default is the persona. */
-export interface WriteOpts { actor?: Actor; baseVersion?: number }
+/**
+ * Who a write is by, and (later) the text it was based on. Every agent write takes one; the default is the persona.
+ * `author` is who a new artifact is by when that is not the one writing it. `reauthor` sets it on an existing artifact too,
+ * for a create that fills an empty placeholder.
+ */
+export interface WriteOpts { actor?: Actor; baseVersion?: number; author?: Actor; reauthor?: boolean }
+
+/** The people an artifact can be by, as the app knows them. */
+export interface People {
+  /** The persona's or a huddle member's name; undefined when there is no such member. */
+  nameOf: (actor: Actor) => string | undefined
+  /** The persona or a member of this chat, by name. */
+  find: (threadId: string, name: string) => Actor | undefined
+  /** The names `find` accepts in this chat. */
+  names: (threadId: string) => string[]
+}
 
 const KEEP_VERSIONS = 50
 /** Office files are whole copies, not text, so fewer are kept. */
@@ -23,12 +37,22 @@ const toKind = (k: unknown): ArtifactKind => (k === 'flow' || k === 'a2ui' || k 
 const toFormat = (f: unknown): OfficeFormat | undefined => (f === 'xlsx' || f === 'pptx' ? f : undefined)
 
 /** `bytes` stays out of this: the file travels on its own so listing and reading never haul megabytes around. */
-const toArtifact = (r: Pick<typeof artifacts.$inferSelect, 'id' | 'kind' | 'format' | 'title' | 'markdown' | 'version' | 'updatedAt' | 'actor'>): Artifact => {
+type AuthorColumns = Pick<typeof artifacts.$inferSelect, 'actor' | 'createdAt' | 'author' | 'authorName' | 'editor' | 'editorName'>
+
+const authorship = (r: AuthorColumns): Authorship => ({
+  createdAt: r.createdAt,
+  author: r.author ? toActor(r.author) : null,
+  editor: toActor(r.editor ?? r.actor),
+  ...(r.authorName ? { authorName: r.authorName } : {}),
+  ...(r.editorName ? { editorName: r.editorName } : {})
+})
+
+const toArtifact = (r: Pick<typeof artifacts.$inferSelect, 'id' | 'kind' | 'format' | 'title' | 'markdown' | 'version' | 'updatedAt'> & AuthorColumns): Artifact => {
   const kind = toKind(r.kind)
-  return { id: r.id, kind, title: r.title, markdown: r.markdown, version: r.version, updatedAt: r.updatedAt, actor: toActor(r.actor), ...(kind === 'office' ? { format: toFormat(r.format) } : {}) }
+  return { id: r.id, kind, title: r.title, markdown: r.markdown, version: r.version, updatedAt: r.updatedAt, actor: toActor(r.actor), ...authorship(r), ...(kind === 'office' ? { format: toFormat(r.format) } : {}) }
 }
 
-const META = { id: artifacts.id, threadId: artifacts.threadId, kind: artifacts.kind, format: artifacts.format, title: artifacts.title, markdown: artifacts.markdown, version: artifacts.version, updatedAt: artifacts.updatedAt, userEdited: artifacts.userEdited, actor: artifacts.actor }
+const META = { id: artifacts.id, threadId: artifacts.threadId, kind: artifacts.kind, format: artifacts.format, title: artifacts.title, markdown: artifacts.markdown, version: artifacts.version, updatedAt: artifacts.updatedAt, userEdited: artifacts.userEdited, actor: artifacts.actor, createdAt: artifacts.createdAt, author: artifacts.author, authorName: artifacts.authorName, editor: artifacts.editor, editorName: artifacts.editorName }
 
 const toBytes = (b: Uint8Array | null | undefined): Uint8Array | null => (b ? new Uint8Array(b.buffer, b.byteOffset, b.byteLength) : null)
 
@@ -41,8 +65,44 @@ export class ArtifactStore {
   private orm
   /** Set by the app: told after each change to a chat's documents or files, with the chat, the artifact, its new version and who changed it. */
   onChange?: (threadId: string, artifactId: number, version: number, actor: Actor) => void
+  /** Set by the app: who else than the user and the persona can be an author. */
+  people?: People
   constructor(db: DatabaseSync) {
     this.orm = orm(db)
+  }
+
+  /** Who a create call says the artifact is by: "user", the persona or a member of the chat. Undefined when it does not say. */
+  authorNamed(threadId: string, name: string | undefined): Actor | undefined {
+    const n = name?.trim()
+    if (!n) return undefined
+    if (n.toLowerCase() === 'user') return 'user'
+    const found = this.people?.find(threadId, n)
+    if (found) return found
+    const others = (this.people?.names(threadId) ?? []).map((x) => `"${x}"`)
+    throw new Error(`There is no one called "${n}" in this chat. Set author to ${['"user"', ...others].join(', ')}, or leave it out.`)
+  }
+
+  private nameFor(actor: Actor): string | null {
+    return (memberIdOf(actor) && this.people?.nameOf(actor)) || null
+  }
+
+  /** The columns that say a change was made now, and by whom. */
+  private edited(actor: Actor) {
+    return { updatedAt: Date.now(), editor: actor, editorName: this.nameFor(actor) }
+  }
+
+  /** The columns of a new artifact. */
+  private born(opts: WriteOpts) {
+    const actor = opts.actor ?? 'persona'
+    const author = opts.author ?? actor
+    const edited = this.edited(actor)
+    return { actor, author, authorName: this.nameFor(author), createdAt: edited.updatedAt, ...edited }
+  }
+
+  private reauthored(opts: WriteOpts) {
+    if (!opts.reauthor) return {}
+    const author = opts.author ?? opts.actor ?? 'persona'
+    return { author, authorName: this.nameFor(author) }
   }
 
   private changed(threadId: string, artifactId: number, version: number, actor: Actor) {
@@ -50,10 +110,10 @@ export class ArtifactStore {
   }
 
   list(threadId: string): ArtifactSummary[] {
-    const rows = this.orm.select({ id: artifacts.id, kind: artifacts.kind, format: artifacts.format, title: artifacts.title, markdown: artifacts.markdown, version: artifacts.version, updatedAt: artifacts.updatedAt, actor: artifacts.actor }).from(artifacts).where(eq(artifacts.threadId, threadId)).orderBy(asc(artifacts.id)).all()
+    const rows = this.orm.select({ id: artifacts.id, kind: artifacts.kind, format: artifacts.format, title: artifacts.title, markdown: artifacts.markdown, version: artifacts.version, updatedAt: artifacts.updatedAt, actor: artifacts.actor, createdAt: artifacts.createdAt, author: artifacts.author, authorName: artifacts.authorName, editor: artifacts.editor, editorName: artifacts.editorName }).from(artifacts).where(eq(artifacts.threadId, threadId)).orderBy(asc(artifacts.id)).all()
     return rows.map((r) => {
       const kind: ArtifactKind = toKind(r.kind)
-      return { id: r.id, kind, title: r.title, version: r.version, updatedAt: r.updatedAt, actor: toActor(r.actor), ...(kind === 'office' ? { format: toFormat(r.format) } : {}), pending: kind === 'doc' ? pendingCount(r.markdown) : 0 }
+      return { id: r.id, kind, title: r.title, version: r.version, updatedAt: r.updatedAt, actor: toActor(r.actor), ...authorship(r), ...(kind === 'office' ? { format: toFormat(r.format) } : {}), pending: kind === 'doc' ? pendingCount(r.markdown) : 0 }
     })
   }
 
@@ -94,9 +154,9 @@ export class ArtifactStore {
     const name = title.trim() || (kind === 'doc' ? headingOf(markdown) : undefined) || 'Untitled'
     const same = this.list(threadId).find((d) => d.kind === kind && d.title.toLowerCase() === name.toLowerCase())
     if (same) return this.write(threadId, same.id, same.title, markdown, kind, opts)
-    const actor = opts.actor ?? 'persona'
-    const r = this.orm.insert(artifacts).values({ threadId, title: name, markdown, version: 1, updatedAt: Date.now(), kind, actor }).returning({ id: artifacts.id }).get()
-    this.changed(threadId, r.id, 1, actor)
+    const born = this.born(opts)
+    const r = this.orm.insert(artifacts).values({ threadId, title: name, markdown, version: 1, kind, ...born }).returning({ id: artifacts.id }).get()
+    this.changed(threadId, r.id, 1, born.actor)
     return this.need(threadId, r.id)
   }
 
@@ -107,10 +167,10 @@ export class ArtifactStore {
     if (opts.baseVersion !== undefined) markdown = this.reconcile(cur, opts.baseVersion, markdown)
     this.snapshot(cur)
     const nextKind = kind ?? cur.kind
-    const next = { kind: nextKind, title: title?.trim() || (nextKind === 'doc' ? headingOf(markdown) : undefined) || cur.title, version: cur.version + 1, updatedAt: Date.now(), actor: opts.actor ?? 'persona' }
-    this.orm.update(artifacts).set({ title: next.title, markdown, version: next.version, updatedAt: next.updatedAt, userEdited: 0, kind: next.kind, actor: next.actor }).where(eq(artifacts.id, cur.id)).run()
+    const next = { kind: nextKind, title: title?.trim() || (nextKind === 'doc' ? headingOf(markdown) : undefined) || cur.title, version: cur.version + 1, actor: opts.actor ?? 'persona' }
+    this.orm.update(artifacts).set({ ...next, ...this.edited(next.actor), ...this.reauthored(opts), markdown, userEdited: 0 }).where(eq(artifacts.id, cur.id)).run()
     this.changed(threadId, cur.id, next.version, next.actor)
-    return { ...cur, ...next, markdown }
+    return this.get(threadId, cur.id)!
   }
 
   /**
@@ -151,7 +211,7 @@ export class ArtifactStore {
     const fresh = this.orm.select({ edited: artifacts.userEdited }).from(artifacts).where(eq(artifacts.id, cur.id)).get()?.edited === 0
     if (fresh) this.snapshot(cur)
     const h = cur.kind === 'doc' ? headingOf(markdown) : undefined
-    this.orm.update(artifacts).set({ markdown, title: h ?? cur.title, updatedAt: Date.now(), userEdited: 1, actor: 'user' }).where(eq(artifacts.id, cur.id)).run()
+    this.orm.update(artifacts).set({ markdown, title: h ?? cur.title, ...this.edited('user'), userEdited: 1, actor: 'user' }).where(eq(artifacts.id, cur.id)).run()
     this.changed(threadId, cur.id, cur.version, 'user')
     return this.get(threadId, docId)
   }
@@ -170,9 +230,9 @@ export class ArtifactStore {
     const name = title.trim() || 'Untitled'
     const same = this.list(threadId).find((d) => d.kind === 'office' && d.format === format && d.title.toLowerCase() === name.toLowerCase())
     if (same) return this.writeOffice(threadId, same.id, bytes, markdown, undefined, opts)
-    const actor = opts.actor ?? 'persona'
-    const r = this.orm.insert(artifacts).values({ threadId, title: name, markdown, version: 1, updatedAt: Date.now(), kind: 'office', format, bytes: Buffer.from(bytes), actor }).returning({ id: artifacts.id }).get()
-    this.changed(threadId, r.id, 1, actor)
+    const born = this.born(opts)
+    const r = this.orm.insert(artifacts).values({ threadId, title: name, markdown, version: 1, kind: 'office', format, bytes: Buffer.from(bytes), ...born }).returning({ id: artifacts.id }).get()
+    this.changed(threadId, r.id, 1, born.actor)
     return this.need(threadId, r.id)
   }
 
@@ -180,7 +240,7 @@ export class ArtifactStore {
    * The user renames an artifact. A name another artifact of the same kind already has is refused, since the agent's create replaces by
    * name and the two would be mixed up. A Markdown document is named by its first heading, so that heading is renamed with it.
    */
-  rename(threadId: string, docId: number, title: string): Artifact {
+  rename(threadId: string, docId: number, title: string, opts: WriteOpts = {}): Artifact {
     const cur = this.need(threadId, docId)
     const name = title.replace(/\s+/g, ' ').trim()
     if (!name) throw new Error('Give it a name.')
@@ -189,7 +249,7 @@ export class ArtifactStore {
     if (clash) throw new Error(`There is already a file called "${clash.title}".`)
     const heading = cur.kind === 'doc' ? headingOf(cur.markdown) : undefined
     const markdown = heading ? cur.markdown.replace(/^(#\s+).+?(\s*#*\s*)$/m, (_m, a: string, z: string) => `${a}${name}${z}`) : cur.markdown
-    this.orm.update(artifacts).set({ title: name, markdown }).where(eq(artifacts.id, cur.id)).run()
+    this.orm.update(artifacts).set({ title: name, markdown, ...this.edited(opts.actor ?? 'persona') }).where(eq(artifacts.id, cur.id)).run()
     return this.need(threadId, docId)
   }
 
@@ -215,20 +275,28 @@ export class ArtifactStore {
     const cur = this.need(threadId, docId)
     if (cur.kind !== 'office') throw new Error(`#${cur.id} is not an Office file.`)
     this.snapshot(cur)
-    const next = { title: title?.trim() || cur.title, version: cur.version + 1, updatedAt: Date.now(), actor: opts.actor ?? 'persona' }
-    this.orm.update(artifacts).set({ ...next, markdown, bytes: Buffer.from(bytes), userEdited: 0 }).where(eq(artifacts.id, cur.id)).run()
+    const next = { title: title?.trim() || cur.title, version: cur.version + 1, actor: opts.actor ?? 'persona' }
+    this.orm.update(artifacts).set({ ...next, ...this.edited(next.actor), ...this.reauthored(opts), markdown, bytes: Buffer.from(bytes), userEdited: 0 }).where(eq(artifacts.id, cur.id)).run()
     this.changed(threadId, cur.id, next.version, next.actor)
-    return { ...cur, ...next, markdown }
+    return this.get(threadId, cur.id)!
   }
 
-  /** User edit from the Office editor: updates in place. Like `save`, only the first edit after an agent write snapshots. */
-  saveBytes(threadId: string, docId: number, bytes: Uint8Array, markdown?: string) {
+  /**
+   * User edit from the Office editor: updates in place. Like `save`, only the first edit after an agent write snapshots.
+   * The editor also saves after merging an agent's change; `byUser` false keeps that change credited to the agent.
+   */
+  saveBytes(threadId: string, docId: number, bytes: Uint8Array, markdown?: string, byUser = true) {
     this.checkBytes(bytes)
     const cur = this.get(threadId, docId)
     if (!cur || cur.kind !== 'office') return
+    const content = { bytes: Buffer.from(bytes), ...(markdown === undefined ? {} : { markdown }) }
+    if (!byUser) {
+      this.orm.update(artifacts).set(content).where(eq(artifacts.id, cur.id)).run()
+      return
+    }
     const fresh = this.orm.select({ edited: artifacts.userEdited }).from(artifacts).where(eq(artifacts.id, cur.id)).get()?.edited === 0
     if (fresh) this.snapshot(cur)
-    this.orm.update(artifacts).set({ bytes: Buffer.from(bytes), ...(markdown === undefined ? {} : { markdown }), updatedAt: Date.now(), userEdited: 1, actor: 'user' }).where(eq(artifacts.id, cur.id)).run()
+    this.orm.update(artifacts).set({ ...content, ...this.edited('user'), userEdited: 1, actor: 'user' }).where(eq(artifacts.id, cur.id)).run()
     this.changed(threadId, cur.id, cur.version, 'user')
   }
 

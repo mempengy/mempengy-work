@@ -1,4 +1,5 @@
 import { signal } from '@preact/signals'
+import { ArtifactMeta } from './ArtifactMeta'
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { Code2, Eye, Maximize2, Monitor, Smartphone, Tablet } from 'lucide-preact'
 import { activeId } from '@/state'
@@ -135,7 +136,9 @@ export function HtmlPreview({ docId }: { docId: number }) {
           </div>
         )}
 
-        <span class="text-[11px] text-muted-foreground">{saving ? 'Saving…' : artifact ? `v${artifact.version}` : ''}</span>
+        <div class="flex min-w-0 flex-1 justify-end">
+          {saving ? <span class="text-[11px] text-muted-foreground">Saving…</span> : <ArtifactMeta docId={docId} align="end" />}
+        </div>
       </div>
 
       <div class="min-h-0 flex-1 overflow-auto bg-muted/40">

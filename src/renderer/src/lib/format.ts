@@ -6,8 +6,21 @@ export function elapsed(start: number, end: number | null): string {
   return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`
 }
 
-/** "Dec 20, 09:41": a timestamp for lists. */
-export const when = (t: number): string => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+/** "Dec 20, 09:41": a timestamp for lists. Without the time, "Dec 20". The year shows when it is not this one. */
+export function when(t: number, time = true): string {
+  const d = new Date(t)
+  const year = d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' as const }
+  return d.toLocaleString([], { month: 'short', day: 'numeric', ...year, ...(time ? { hour: '2-digit', minute: '2-digit' } : {}) })
+}
+
+/** "just now", "5 min ago", "2 h ago", then the date. */
+export function ago(t: number): string {
+  const min = Math.floor((Date.now() - t) / 60_000)
+  if (min < 1) return 'just now'
+  if (min < 60) return `${min} min ago`
+  if (min < 24 * 60) return `${Math.floor(min / 60)} h ago`
+  return when(t, false)
+}
 
 export type Bounds = { x: number; y: number; width: number; height: number }
 

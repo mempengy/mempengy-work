@@ -38,7 +38,7 @@ test('artifact_read names who is editing each claimed part', async () => {
   const doc = store.create('t1', 'Brief', '# Pricing\n\nText.\n')
   await call('artifact_claim', { artifact_id: doc.id, part: 'heading:Pricing' }, 'm1')
   const read = await call('artifact_read', { artifact_id: doc.id }, 'm2')
-  assert.match(read, /^# artifact #\d+ "Brief" \(version 1\)\nBeing edited: Pricing by Critic \(until \d\d:\d\d\)\.\n\n# Pricing/)
+  assert.match(read, /^# artifact #\d+ "Brief" \(version 1, by [^)]+\)\nBeing edited: Pricing by Critic \(until \d\d:\d\d\)\.\n\n# Pricing/)
 })
 
 test('while a huddle runs, a member must hold the page claim before it replaces a canvas', async () => {

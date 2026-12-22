@@ -3,7 +3,8 @@ import { useState } from 'preact/hooks'
 import { api } from '@/api'
 import { docList, markSeen, sortedDocList } from '@/docs'
 import { openTab, pruneTabs, type Tab } from '@/tabs'
-import { when } from '@/lib/format'
+import { ago } from '@/lib/format'
+import { actorName } from '@/state'
 import type { ArtifactKind, OfficeFormat } from '../../../../shared/ipc'
 import { errorMessage } from '../../../../shared/errors'
 import { Button } from '../ui/button'
@@ -100,7 +101,9 @@ export function ArtifactsTab({ threadId }: { threadId: string }) {
                   <span class="mt-4 line-clamp-2 min-h-10 w-full break-words text-[13px] font-medium text-foreground">
                     {artifact.title}
                   </span>
-                  <span class="mt-auto w-full pt-3 text-[11px] text-muted-foreground">Updated {when(artifact.updatedAt)}</span>
+                  <span class="mt-auto w-full truncate pt-3 text-[11px] text-muted-foreground">
+                    Edited {ago(artifact.updatedAt)}{artifact.author && ` · ${actorName(artifact.author, artifact.authorName)}`}
+                  </span>
                 </button>
                 <Menu>
                   <MenuTrigger asChild>

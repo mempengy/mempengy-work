@@ -16,6 +16,7 @@ import { Sparkles } from 'lucide-preact'
 import { MARK_MS } from './office/types'
 import { flowLinkMarker, parseFlowLink } from '../../../shared/flow'
 import { cn } from '@/lib/utils'
+import { ArtifactMeta } from './ArtifactMeta'
 import { CommentsLayer, CommentsPanel, currentDoc, loadComments } from './Comments'
 import { MermaidDiagram } from './MermaidDiagram'
 import { artifactTick, currentArtifactFlush, flushArtifact, historyOpen, setArtifactFlush } from './editor-state'
@@ -296,6 +297,17 @@ function findMarks(root: HTMLElement | null): Mark[] {
 
 const ago = (t: number) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 
+/** Where the line about the author goes: under the title, or null when the document does not start with one. */
+function findByline(root: HTMLElement | null): { top: number; left: number; width: number } | null {
+  const title = root?.querySelector<HTMLElement>(".bn-editor > .bn-block-group > .bn-block-outer:first-child > .bn-block > .bn-block-content[data-content-type='heading']:not([data-level='2']):not([data-level='3'])")
+  const text = title?.querySelector<HTMLElement>('.bn-inline-content')
+  if (!root || !title || !text) return null
+  const base = root.getBoundingClientRect()
+  const box = title.getBoundingClientRect()
+  const r = text.getBoundingClientRect()
+  return { top: Math.round(box.bottom - base.top) + 2, left: Math.round(r.left - base.left), width: Math.round(r.width) }
+}
+
 /** Shows one document, the one in the active tab. Switching tabs swaps the content; unsaved typing is saved first. */
 export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }) {
   editorDark.value = dark
@@ -322,7 +334,10 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
   const fresh = useRef(new Map<string, number>()) // blocks the agent changed -> when their mark ends
   const [spots, setSpots] = useState<Spot[]>([])
   const [away, setAway] = useState<{ id: string; below: boolean } | null>(null) // a marked change that is off screen
+  const [byline, setByline] = useState<{ top: number; left: number; width: number } | null>(null)
   const measure = () => {
+    const under = findByline(body.current)
+    setByline((cur) => (cur?.top === under?.top && cur?.left === under?.left && cur?.width === under?.width ? cur : under))
     const next = findMarks(body.current)
     setMarks((cur) => (marksEqual(cur, next) ? cur : next))
     const at = findSpots(body.current, fresh.current.keys())
@@ -535,6 +550,12 @@ export function ArtifactEditor({ dark, docId }: { dark: boolean; docId: number }
         {has && <div class="mx-auto flex max-w-[680px] justify-end"><ClaimNote artifactId={docId} /></div>}
         <div ref={body} class="relative mx-auto max-w-[680px] select-text py-6">
           {has && <ClaimGlow artifactId={docId} body={body} />}
+          {has && !byline && <div class="mb-2 flex px-11"><ArtifactMeta docId={docId} /></div>}
+          {has && byline && (
+            <div class="absolute z-[1] flex select-none" style={{ top: byline.top, left: byline.left, width: byline.width }}>
+              <ArtifactMeta docId={docId} />
+            </div>
+          )}
           <BlockNoteView editor={editor} theme={dark ? 'dark' : 'light'} className="pengy-editor" onChange={onChange} />
           {marks.map((m, i) => (
             <div

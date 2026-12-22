@@ -25,6 +25,8 @@ export interface PaneProps {
   /** Called with the saved file, after the editor's own quiet period. */
   onSave: (bytes: Uint8Array) => void
   onState: (state: SaveState, error?: Error) => void
+  /** The user changed the file. A save that follows only the agent's change is not credited to the user. */
+  onUserEdit: () => void
   /** Hands the shell a way to save right now, for leaving the tab or sending a message. */
   onReady: (saveNow: () => Promise<void>) => void
   /** Hands the shell the editor's way of taking an agent's edit. */

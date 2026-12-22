@@ -58,7 +58,7 @@ const makeBar = (apply: (rgb: string | null) => void, comment: PaneProps['commen
 )
 
 /** PowerPoint. The slide itself stays white, like a slide on a desk; the panels around it follow the app's light or dark theme. */
-export default function PptxPane({ file, place, onSave, onState, onReady, onLive, onEmpty, comment, artifactId }: PaneProps) {
+export default function PptxPane({ file, place, onSave, onState, onUserEdit, onReady, onLive, onEmpty, comment, artifactId }: PaneProps) {
   // The agent's edits arrive as another collaborator's updates. The editor turns its own autosave off then, so saving is done here.
   const replica = useRef<Replica | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -84,6 +84,7 @@ export default function PptxPane({ file, place, onSave, onState, onReady, onLive
         replica.current = r
         off.current = r?.onUpdate((_, origin) => {
           if (origin !== 'local') return
+          onUserEdit()
           onState('dirty')
           clearTimeout(timer.current)
           timer.current = setTimeout(() => void save(), 1500)

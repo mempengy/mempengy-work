@@ -86,12 +86,12 @@ export const filesHandlers = ({ threads, artifacts, officeLive, comments, rootIf
         what === 'doc'
           ? (() => {
               const title = artifacts.freeTitle(id, 'Untitled document', 'doc')
-              return artifacts.create(id, title, blankDoc(title))
+              return artifacts.create(id, title, blankDoc(title), 'doc', { actor: 'user' })
             })()
           : await (async () => {
               const base = { xlsx: 'Untitled spreadsheet', pptx: 'Untitled presentation' }[what]
               const bytes = await blankOffice(what)
-              return artifacts.createOffice(id, artifacts.freeTitle(id, base, 'office', what), what, bytes, (await textOf(bytes, what)) || '')
+              return artifacts.createOffice(id, artifacts.freeTitle(id, base, 'office', what), what, bytes, (await textOf(bytes, what)) || '', { actor: 'user' })
             })()
       const s = artifacts.list(id).find((d) => d.id === made.id)
       if (!s) throw new Error('The new file could not be listed.')
@@ -99,21 +99,21 @@ export const filesHandlers = ({ threads, artifacts, officeLive, comments, rootIf
     },
     'office:blank': (_e, format) => blankOffice(format),
     'artifacts:rename': (_e, id, doc, title) => {
-      artifacts.rename(id, doc, title)
+      artifacts.rename(id, doc, title, { actor: 'user' })
       return artifacts.list(id).find((d) => d.id === doc)!
     },
     'artifacts:delete': (_e, id, doc) => artifacts.remove(id, doc),
     'artifacts:save': (_e, id, doc, md, base) => artifacts.save(id, doc, md, base),
     'artifacts:getBytes': (_e, id, doc, version) => artifacts.getBytes(id, doc, version),
-    'artifacts:saveBytes': async (_e, id, doc, bytes) => {
+    'artifacts:saveBytes': async (_e, id, doc, bytes, byUser) => {
       const a = artifacts.get(id, doc)
       // If the engine cannot read the file, keep the old text rather than blanking it.
       const text = a?.kind === 'office' && a.format ? (await textOf(bytes, a.format)) || undefined : undefined
-      artifacts.saveBytes(id, doc, bytes, text)
+      artifacts.saveBytes(id, doc, bytes, text, byUser)
     },
     'office:liveReply': (_e, rid, value) => officeLive.reply(rid, value),
     'artifacts:versions': (_e, id, doc) => artifacts.versions(id, doc),
-    'artifacts:restore': (_e, id, doc, v) => artifacts.restore(id, doc, v),
+    'artifacts:restore': (_e, id, doc, v) => artifacts.restore(id, doc, v, { actor: 'user' }),
     'comments:list': (_e, id, doc) => comments.list(id, doc),
     'comments:add': (_e, id, doc, quote, body) => comments.add(id, doc, quote, body, 'user'),
     'comments:reply': (_e, id, parent, body) => comments.reply(id, parent, body, 'user'),

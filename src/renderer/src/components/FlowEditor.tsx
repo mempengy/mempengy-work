@@ -1,4 +1,5 @@
 import '@xyflow/react/dist/style.css'
+import { ArtifactMeta } from './ArtifactMeta'
 import {
   Background,
   Controls,
@@ -943,6 +944,9 @@ function FlowCanvas({ dark, docId }: { dark: boolean; docId: number }) {
           </ReactFlow>
           </NodeCtx.Provider>
         )}
+      </div>
+      <div class="flex h-6 shrink-0 items-center justify-end border-t bg-muted/30 px-3">
+        <ArtifactMeta docId={docId} align="end" side="top" />
       </div>
       {historyPresence.mounted && (
         <div

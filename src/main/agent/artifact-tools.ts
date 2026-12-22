@@ -16,6 +16,8 @@ import { safe, threadOf, type ToolConfig } from './tool-helpers'
 import { formatFindings, lintDoc } from './doc-lint'
 
 
+export const authorArg = z.string().optional().describe('Who the artifact is by, when that is not you: "user" if the content is the user\'s own (they wrote or dictated it and you are only putting it in place), or the name of the huddle member whose work it is. Leave out when you wrote it.')
+
 const replaceArg = z.boolean().optional().describe('Only when the user asked to start over: replace the artifact that already has this title.')
 const baseVersionArg = z.number().int().optional().describe('The version you read (artifact_read shows it). Pass it whenever you replace the whole text, so changes made since are kept or reported.')
 
@@ -84,15 +86,20 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
     const text = same ? store.get(t, same.id)?.markdown.trim() : ''
     if (!replace && same && text && !(kind === 'doc' && text === blankDoc(same.title).trim()))
       throw new Error(`#${same.id} "${same.title}" already exists, so nothing was changed. Change it with ${edit}. Pass replace: true only if the user asked you to start it over, or use another title for a separate one.`)
+    // An empty one that is filled now takes its author from this call; a written one that is replaced keeps its own.
+    return !!same && (!text || (kind === 'doc' && text === blankDoc(same.title).trim()))
   }
+  /** How a create writes: by the chat that is working, for the author it names. */
+  const creating = (cfg: ToolConfig, t: string, author: string | undefined, reauthor: boolean) => ({ actor: actorFor(cfg), author: store.authorNamed(t, author), reauthor })
+  const byLine = (d: { author?: Actor | null; authorName?: string }) => (d.author ? `, by ${d.author === 'user' ? 'the user' : d.author === 'persona' ? (store.people?.nameOf('persona') ?? 'you') : (store.people?.nameOf(d.author) ?? d.authorName ?? 'a member')}` : '')
   return [
-    tool(safe(async ({ title, markdown, outline, replace, base_version }, cfg) => {
+    tool(safe(async ({ title, markdown, outline, replace, base_version, author }, cfg) => {
       if (!markdown && !outline?.length) throw new Error('Give either an outline or the full markdown.')
       markdown = markdown ?? buildOutline(title, outline!)
       const t = taskOf(cfg)
-      guardReplace(t, title, 'doc', replace, 'artifact_edit or artifact_section')
+      const fills = guardReplace(t, title, 'doc', replace, 'artifact_edit or artifact_section')
       const before = store.list(t).length
-      const a = store.create(t, title, markdown, 'doc', { actor: actorFor(cfg), baseVersion: base_version })
+      const a = store.create(t, title, markdown, 'doc', { ...creating(cfg, t, author, fills), baseVersion: base_version })
       const made = store.list(t).length > before
       const left = pendingCount(a.markdown)
       return `${made ? 'Created' : 'Replaced'} artifact #${a.id} "${a.title}" (version ${a.version}). If you link this document in chat, put ${docLinkMarker(a.id, a.title)} alone on a line.${left ? ` ${left} sections are pending: write them one by one with artifact_section.` : ''}${await lintNote(t, a)}`
@@ -104,6 +111,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
         title: z.string().describe('Short document title'),
         markdown: z.string().optional().describe('The full document in Markdown. Omit when giving an outline.'),
         replace: replaceArg,
+        author: authorArg,
         base_version: baseVersionArg,
         outline: z.array(z.object({ heading: z.string(), intent: z.string().optional().describe('One line on what the section will cover'), level: z.number().min(2).max(4).optional() })).optional().describe('Section headings to start from; each is created pending.')
       })
@@ -120,12 +128,12 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
       description: 'Write the body of one pending section of an artifact, by its heading text. Do not repeat the heading in markdown. Works only on sections still marked pending, so it never overwrites what the user wrote; use artifact_edit for changes to written text. Fill sections top to bottom.',
       schema: z.object({ artifact_id: idArg, heading: z.string().describe('The section heading, as written'), markdown: z.string().describe('The section body in Markdown, without its heading') })
     }),
-    tool(safe(async ({ title, direction, nodes, edges, replace }, cfg) => {
+    tool(safe(async ({ title, direction, nodes, edges, replace, author }, cfg) => {
       const json = serializeFlow({ direction, nodes, edges })
       const t = taskOf(cfg)
-      guardReplace(t, title, 'flow', replace, 'flow_update')
+      const fills = guardReplace(t, title, 'flow', replace, 'flow_update')
       const before = store.list(t).length
-      const a = store.create(t, title, json, 'flow', { actor: actorFor(cfg) })
+      const a = store.create(t, title, json, 'flow', creating(cfg, t, author, fills))
       const made = store.list(t).length > before
       return `${made ? 'Created' : 'Replaced'} flow artifact #${a.id} "${a.title}" (version ${a.version}). Link it in chat or a doc with ${flowLinkMarker(a.id, a.title)} on its own line.`
     }), {
@@ -134,6 +142,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
       schema: z.object({
         title: z.string().describe('Short diagram title'),
         replace: replaceArg,
+        author: authorArg,
         direction: z.enum(['LR', 'TB', 'RL', 'BT']).optional().describe('Layout direction (default LR)'),
         nodes: z.array(flowNodeArg).min(1),
         edges: z.array(flowEdgeArg).default([])
@@ -186,12 +195,12 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
       description: 'Change a few nodes or edges of a flow artifact without resending the whole flow. Changes apply in order; if one cannot apply, none is made and the message says which. Removing a node also removes its edges. Other nodes keep their positions.',
       schema: z.object({ artifact_id: idArg, ops: z.array(flowOpArg).min(1) })
     }),
-    tool(safe(async ({ title, root, components, data, replace }, cfg) => {
+    tool(safe(async ({ title, root, components, data, replace, author }, cfg) => {
       const json = serializeA2UI({ root, components, data } as any)
       const t = taskOf(cfg)
-      guardReplace(t, title, 'a2ui', replace, 'a2ui_update')
+      const fills = guardReplace(t, title, 'a2ui', replace, 'a2ui_update')
       const before = store.list(t).length
-      const a = store.create(t, title, json, 'a2ui', { actor: actorFor(cfg) })
+      const a = store.create(t, title, json, 'a2ui', creating(cfg, t, author, fills))
       const made = store.list(t).length > before
       return `${made ? 'Created' : 'Replaced'} visual artifact #${a.id} "${a.title}" (version ${a.version}). Link it in chat or a doc with ${a2uiLinkMarker(a.id, a.title)} on its own line.`
     }), {
@@ -200,6 +209,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
       schema: z.object({
         title: z.string().describe('Short UI title'),
         replace: replaceArg,
+        author: authorArg,
         root: z.string().describe('Id of the root component'),
         components: z.array(a2uiComponentArg).min(1).describe('Flat list of components referencing children by id'),
         data: z.record(z.string(), z.unknown()).optional().describe('Optional initial data model bound via @path in component props')
@@ -247,12 +257,12 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
         base_version: baseVersionArg
       })
     }),
-    tool(safe(async ({ title, html, replace }, cfg) => {
+    tool(safe(async ({ title, html, replace, author }, cfg) => {
       const content = validateHtml(html)
       const t = taskOf(cfg)
-      guardReplace(t, title, 'html', replace, 'html_update or artifact_edit')
+      const fills = guardReplace(t, title, 'html', replace, 'html_update or artifact_edit')
       const before = store.list(t).length
-      const a = store.create(t, title, content, 'html', { actor: actorFor(cfg) })
+      const a = store.create(t, title, content, 'html', creating(cfg, t, author, fills))
       const made = store.list(t).length > before
       return `${made ? 'Created' : 'Replaced'} canvas #${a.id} "${a.title}" (version ${a.version}). Link it in chat or a doc with ${htmlLinkMarker(a.id, a.title)} on its own line.`
     }), {
@@ -261,6 +271,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
       schema: z.object({
         title: z.string().describe('Short mockup title'),
         replace: replaceArg,
+        author: authorArg,
         html: z.string().describe('Self-contained HTML document (or fragment) with inline CSS/SVG and optional vanilla JS. No external URLs or CDNs.')
       })
     }),
@@ -308,7 +319,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
     }),
     tool(safe(async (_i, cfg) => {
       const l = store.list(taskOf(cfg))
-      return l.length ? l.map((d) => `#${d.id} [${d.kind}] "${d.title}" (version ${d.version})`).join('\n') : 'There are no artifacts yet.'
+      return l.length ? l.map((d) => `#${d.id} [${d.kind}] "${d.title}" (version ${d.version}${byLine(d)})`).join('\n') : 'There are no artifacts yet.'
     }), {
       name: 'artifact_list',
       description: 'List this chat\'s artifacts with their ids, kinds (doc, flow, a2ui, html, or office for Word, Excel and PowerPoint files), and titles.',
@@ -321,7 +332,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
       const note = a.kind === 'office' ? ` — text of a ${String(a.format).toUpperCase()} file; change the file with the office_*, pptx_* and xlsx_write tools` : ''
       const live = claims ? claims.store.list(a.id) : []
       const lines = live.map((c) => `Being edited: ${c.part.replace(/^heading:/, '')} by ${claimName(c.actor)} (until ${new Date(c.expiresAt).toTimeString().slice(0, 5)}).`)
-      const head = `# artifact #${a.id} "${a.title}" (version ${a.version})${note}`
+      const head = `# artifact #${a.id} "${a.title}" (version ${a.version}${byLine(a)})${note}`
       return `${head}${lines.length ? `\n${lines.join('\n')}` : ''}\n\n${a.markdown}`
     }), {
       name: 'artifact_read',
@@ -354,7 +365,7 @@ export function artifactTools(store: ArtifactStore, comments: CommentStore, reso
       const t = taskOf(cfg)
       const cur = store.resolve(t, artifact_id)
       if (!cur) return 'There is no artifact to rename.'
-      const a = store.rename(t, cur.id, title)
+      const a = store.rename(t, cur.id, title, { actor: actorFor(cfg) })
       return `Renamed artifact #${a.id} to "${a.title}".`
     }), {
       name: 'artifact_rename',

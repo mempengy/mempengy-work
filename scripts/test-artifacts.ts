@@ -128,3 +128,48 @@ assert.equal(s.list(t3.id).length, 2)
 threads.delete(t3.id)
 
 console.log('artifacts: all checks passed')
+
+// authorship: who an artifact is by, who last changed it, and when
+{
+  const t3 = threads.create('/w', 'm', 'z')
+  const member = 'member:m1' as const
+  s.people = {
+    nameOf: (a) => (a === member ? 'Budget analyst' : a === 'persona' ? 'Pengy' : undefined),
+    find: (_t, n) => (n.toLowerCase() === 'budget analyst' ? member : n === 'Pengy' ? 'persona' : undefined),
+    names: () => ['Pengy', 'Budget analyst']
+  }
+  const made = s.create(t3.id, 'Costs', '# Costs\n\nbody', 'doc', { actor: member })
+  assert.equal(made.author, member); assert.equal(made.authorName, 'Budget analyst'); assert.equal(made.editor, member)
+  assert.ok(made.createdAt)
+  const edited = s.write(t3.id, made.id, undefined, '# Costs\n\nmore')
+  assert.equal(edited.author, member, 'a later write keeps the author'); assert.equal(edited.editor, 'persona'); assert.equal(edited.createdAt, made.createdAt)
+  assert.equal(s.save(t3.id, made.id, '# Costs\n\nmine')!.editor, 'user')
+  const renamed = s.rename(t3.id, made.id, 'Spend', { actor: member })
+  assert.equal(renamed.editor, member); assert.equal(renamed.actor, 'user', 'a rename leaves who wrote the text'); assert.equal(renamed.author, member)
+
+  const tool: any = Object.fromEntries(artifactTools(s, cs).map((x: any) => [x.name, x]))
+  const c3 = { configurable: { thread_id: t3.id } }
+  const of = (title: string) => s.list(t3.id).find((d) => d.title === title)!
+  await tool.artifact_create.invoke({ title: 'Theirs', markdown: 'x', author: 'user' }, c3)
+  assert.equal(of('Theirs').author, 'user'); assert.equal(of('Theirs').editor, 'persona')
+  await tool.flow_create.invoke({ title: 'Path', nodes: [{ id: 'a', label: 'A' }], edges: [], author: 'Budget Analyst' }, c3)
+  assert.equal(of('Path').author, member)
+  assert.match(await tool.artifact_create.invoke({ title: 'Nope', markdown: 'x', author: 'Ghost' }, c3), /no one called "Ghost".*"user", "Pengy", "Budget analyst"/)
+  assert.ok(!of('Nope'), 'nothing is made for an unknown author')
+  await tool.artifact_create.invoke({ title: 'Theirs', markdown: 'y', replace: true }, c3)
+  assert.equal(of('Theirs').author, 'user', 'a replaced artifact keeps its author')
+  s.create(t3.id, 'Empty', '', 'doc', { actor: 'user' })
+  await tool.artifact_create.invoke({ title: 'Empty', markdown: 'filled' }, c3)
+  assert.equal(of('Empty').author, 'persona', 'filling an empty one takes the author from the call')
+  assert.match(await tool.artifact_list.invoke({}, c3), /"Path" \(version 1, by Budget analyst\)/)
+
+  // the Office editor saves after merging the agent's change: that is not the user's edit
+  const file = s.createOffice(t3.id, 'Sheet', 'xlsx', new Uint8Array([1]), 'one')
+  s.saveBytes(t3.id, file.id, new Uint8Array([2]), 'two', false)
+  const after = s.get(t3.id, file.id)!
+  assert.equal(after.editor, 'persona'); assert.equal(after.actor, 'persona'); assert.equal(after.markdown, 'two'); assert.equal(after.updatedAt, file.updatedAt)
+  assert.equal(s.versions(t3.id, file.id).length, 0)
+  s.saveBytes(t3.id, file.id, new Uint8Array([3]), 'three')
+  assert.equal(s.get(t3.id, file.id)!.editor, 'user'); assert.equal(s.get(t3.id, file.id)!.author, 'persona')
+  console.log('authorship ok')
+}

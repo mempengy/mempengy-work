@@ -286,6 +286,8 @@ button:focus, button:focus-visible, [role='button']:focus, [role='button']:focus
 /* BlockNote: blend into the pane */
 .pengy-editor, .pengy-editor .bn-editor, .pengy-editor .bn-container { background: transparent !important; }
 .pengy-editor .bn-editor { font-family: var(--font-sans); font-size: 14px; padding-inline: 44px; }
+/* Room under a document's title for the line about its author, which is laid over it. */
+.pengy-editor .bn-editor > .bn-block-group > .bn-block-outer:first-child > .bn-block > .bn-block-content[data-content-type='heading']:not([data-level='2']):not([data-level='3']) { margin-bottom: 22px; }
 .pengy-editor .bn-block-outer { border-radius: 6px; transition: background-color 0.2s; }
 
 .pengy-editor h1.bn-inline-content { font-size: 26px !important; line-height: 1.25; font-weight: 600; letter-spacing: -0.01em; }

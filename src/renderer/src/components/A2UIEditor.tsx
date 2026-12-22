@@ -1,4 +1,5 @@
 import { signal } from '@preact/signals'
+import { ArtifactMeta } from './ArtifactMeta'
 import { useEffect, useState } from 'preact/hooks'
 import { Code2, Eye } from 'lucide-preact'
 import { activeId } from '@/state'
@@ -99,7 +100,9 @@ export function A2UIEditor({ docId }: { docId: number }) {
             <Code2 size={12} /> JSON
           </button>
         </div>
-        <span class="text-[11px] text-muted-foreground">{saving ? 'Saving…' : artifact ? `v${artifact.version}` : ''}</span>
+        <div class="flex min-w-0 flex-1 justify-end">
+          {saving ? <span class="text-[11px] text-muted-foreground">Saving…</span> : <ArtifactMeta docId={docId} align="end" />}
+        </div>
       </div>
 
       <div class="scroll-y min-h-0 flex-1">

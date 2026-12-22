@@ -14,7 +14,7 @@ export const settings = signal<PublicSettings | null>(null)
 /** What the assistant is called: the persona name from Settings. Use it wherever the UI speaks of the agent; "Mempengy" is the app. */
 export const personaName = () => settings.value?.profile.personaName || DEFAULT_PERSONA
 /** Who a change is by, as the window names it. A member's name comes with the huddle work (T1.12); until then it says Member. */
-export const actorName = (a: Actor) => (a === 'user' ? 'You' : a === 'persona' ? personaName() : memberNames.value[memberIdOf(a) ?? ''] ?? 'Member')
+export const actorName = (a: Actor, saved?: string) => (a === 'user' ? 'You' : a === 'persona' ? personaName() : memberNames.value[memberIdOf(a) ?? ''] ?? saved ?? 'Member')
 /** The colour an actor's messages wear: the persona's, a member's own hat colour, or the text colour for the user. */
 export const actorColor = (a: Actor): string => {
   if (a === 'user') return 'var(--foreground)'

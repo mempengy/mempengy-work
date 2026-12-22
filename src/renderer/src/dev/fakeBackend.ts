@@ -74,10 +74,10 @@ let fakeCid = 0
 const fakeDocs: Record<string, any[]> = {}
 const fakeDoc = (thread: string) =>
   (fakeDocs[thread] ??= [
-    { id: 1, kind: 'doc', title: 'Competitor pricing brief', markdown: '# Competitor pricing brief\n\nQ4 snapshot of team-plan pricing.\n\n## Key findings\n\n- Acme raised prices 12%\n- Globex added a free tier\n', version: 2, updatedAt: Date.now() - 5000 },
-    { id: 2, kind: 'doc', title: 'Launch checklist', markdown: '# Launch checklist\n\n- Pricing page\n- Announcement email\n', version: 1, updatedAt: Date.now() - 9000 },
-    { id: 3, kind: 'office', format: 'pptx', title: 'Q3 business review', markdown: 'Q3 Business Review', version: 1, updatedAt: Date.now() - 2000 },
-    { id: 5, kind: 'office', format: 'xlsx', title: 'Regional revenue', markdown: 'Regional revenue', version: 1, updatedAt: Date.now() - 4000 }
+    { id: 1, kind: 'doc', title: 'Competitor pricing brief', markdown: '# Competitor pricing brief\n\nQ4 snapshot of team-plan pricing.\n\n## Key findings\n\n- Acme raised prices 12%\n- Globex added a free tier\n', version: 2, updatedAt: Date.now() - 5000, createdAt: Date.now() - 2 * 86_400_000, author: 'persona', editor: 'user' },
+    { id: 2, kind: 'doc', title: 'Launch checklist', markdown: '# Launch checklist\n\n- Pricing page\n- Announcement email\n', version: 1, updatedAt: Date.now() - 9000, createdAt: Date.now() - 9000, author: 'user', editor: 'user' },
+    { id: 3, kind: 'office', format: 'pptx', title: 'Q3 business review', markdown: 'Q3 Business Review', version: 1, updatedAt: Date.now() - 2000, createdAt: Date.now() - 86_400_000, author: 'member:demo', authorName: 'Budget analyst', editor: 'persona' },
+    { id: 5, kind: 'office', format: 'xlsx', title: 'Regional revenue', markdown: 'Regional revenue', version: 1, updatedAt: Date.now() - 4000, createdAt: null, author: null, editor: 'persona' }
   ])
 /** Files of the fake office artifacts, as the user last saved them (artifact id -> bytes). */
 const fakeOfficeBytes = new Map<number, Uint8Array>()
@@ -241,7 +241,7 @@ export async function fake(ch: Channel, args: unknown[]): Promise<any> {
       let title = base
       for (let n = 2; list.some((d) => d.title === title); n++) title = `${base} ${n}`
       const id = Math.max(0, ...list.map((d) => d.id)) + 1
-      const row = { id, kind: what === 'doc' ? 'doc' : 'office', format: what === 'doc' ? undefined : what, title, markdown: what === 'doc' ? blankDoc(title) : '', version: 1, updatedAt: Date.now() }
+      const row = { id, kind: what === 'doc' ? 'doc' : 'office', format: what === 'doc' ? undefined : what, title, markdown: what === 'doc' ? blankDoc(title) : '', version: 1, updatedAt: Date.now(), createdAt: Date.now(), author: 'user', editor: 'user' }
       list.push(row as never)
       if (what === 'pptx') {
         fakeOfficeBytes.set(id, Uint8Array.from(atob(FIXTURE_BLANK_PPTX), (c) => c.charCodeAt(0)))

@@ -163,7 +163,16 @@ export const artifacts = sqliteTable(
     /** `office` artifacts only: `docx`, `xlsx` or `pptx`. */
     format: text(),
     /** Who made the current text: 'user', 'persona' or 'member:<thread id>'. */
-    actor: text().notNull().default('persona')
+    actor: text().notNull().default('persona'),
+    /** Null for artifacts made before this was recorded. */
+    createdAt: integer('created_at'),
+    /** Who the artifact is by, set once when it is made. Null when an old artifact's author is not known. */
+    author: text(),
+    /** A huddle member's name as it was, for a forked or imported chat that no longer has the member. */
+    authorName: text('author_name'),
+    /** Who made the last change, a rename included. `actor` stays with the text. Null (old rows) means `actor`. */
+    editor: text(),
+    editorName: text('editor_name')
   },
   (t) => [index('artifacts_thread').on(t.threadId, t.updatedAt)]
 )

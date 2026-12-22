@@ -4,6 +4,7 @@ import { activeId } from '@/state'
 import { docList } from '@/docs'
 import { api } from '@/api'
 import { Button } from './ui/button'
+import { ArtifactMeta } from './ArtifactMeta'
 import { CommentsPanel, loadComments } from './Comments'
 import { goToCell } from './office/cell-ref'
 import { goToSlide, slidePlace, type SlidePlace } from './office/slide-ref'
@@ -38,6 +39,8 @@ export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) 
   const saveNow = useRef<(() => Promise<void>) | null>(null)
   const dirtyRef = useRef(false)
   const live = useRef<PaneLive | null>(null)
+  /** Whether what the next save holds includes a change of the user's. */
+  const userEdited = useRef(false)
   const saving = useRef<Promise<void>>(Promise.resolve())
 
   // Comments on cells and slides are the same threads documents use; the agent can see, answer and act on them.
@@ -52,6 +55,7 @@ export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) 
     setEmpty(false)
     setEpoch((n) => n + 1)
     dirtyRef.current = false
+    userEdited.current = false
     setDirty(false)
     // Opening the same deck again keeps the user on their slide. Read now, while the old editor is still up.
     const place = loaded && a.format === 'pptx' ? slidePlace() : undefined
@@ -69,7 +73,13 @@ export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) 
 
   // The saved file goes to the store; the main process makes its text rendering from it.
   const save = (bytes: Uint8Array) => {
-    if (tid) saving.current = api.artifacts.saveBytes(tid, docId, bytes)
+    if (!tid) return
+    const byUser = userEdited.current
+    userEdited.current = false
+    saving.current = api.artifacts.saveBytes(tid, docId, bytes, byUser).catch((e) => {
+      userEdited.current ||= byUser // credited with the next save
+      throw e
+    })
   }
 
   useEffect(() => {
@@ -148,6 +158,7 @@ export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) 
             dark={dark}
             onSave={save}
             onState={onState}
+            onUserEdit={() => (userEdited.current = true)}
             onEmpty={setEmpty}
             onLive={(l) => (live.current = l)}
             comment={tid ? { threadId: tid, docId } : undefined}
@@ -157,6 +168,9 @@ export function OfficeEditor({ docId, dark }: { docId: number; dark: boolean }) 
           />
         </Suspense>
         {sheet && <CommentsPanel id={tid} doc={docId} onJump={(c) => (meta?.format === 'pptx' ? goToSlide(c.quote) : void goToCell(c.quote))} empty={meta?.format === 'pptx' ? 'Use the comment button to comment on the slide.' : 'Select a cell and use the comment button to leave a comment.'} />}
+      </div>
+      <div class="flex h-6 shrink-0 items-center justify-end border-t bg-muted/30 px-3">
+        <ArtifactMeta docId={docId} align="end" side="top" />
       </div>
     </div>
   )

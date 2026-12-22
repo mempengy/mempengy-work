@@ -196,8 +196,10 @@ export type ArtifactKind = 'doc' | 'flow' | 'a2ui' | 'html' | 'office'
 export type NewArtifact = 'doc' | OfficeFormat
 export type OfficeFormat = 'xlsx' | 'pptx'
 /** `markdown` is the document's text; for an `office` artifact it is a plain-text rendering of the file (the file itself comes from `artifacts:getBytes`). */
-export interface Artifact { id: number; kind: ArtifactKind; title: string; markdown: string; version: number; updatedAt: number; /** Who made the current text. */ actor: Actor; /** Set on `office` artifacts. */ format?: OfficeFormat }
-export type ArtifactSummary = Pick<Artifact, 'id' | 'kind' | 'title' | 'version' | 'updatedAt' | 'format'> & Partial<Pick<Artifact, 'actor'>> & { /** Sections still marked pending (outline-first writing). */ pending: number }
+/** Who an artifact is by and when it was made and last changed. The names are those saved for huddle members. */
+export interface Authorship { createdAt: number | null; author: Actor | null; authorName?: string; editor: Actor; editorName?: string }
+export interface Artifact extends Authorship { id: number; kind: ArtifactKind; title: string; markdown: string; version: number; updatedAt: number; /** Who made the current text. */ actor: Actor; /** Set on `office` artifacts. */ format?: OfficeFormat }
+export type ArtifactSummary = Pick<Artifact, 'id' | 'kind' | 'title' | 'version' | 'updatedAt' | 'format'> & Partial<Pick<Artifact, 'actor'> & Authorship> & { /** Sections still marked pending (outline-first writing). */ pending: number }
 export interface ArtifactVersion { id: number; version: number; title: string; at: number; /** Who made the text this version holds. */ actor: Actor }
 
 export interface Comment { id: number; docId: number; parentId: number | null; quote: string; body: string; author: Actor; resolved: boolean; createdAt: number }
@@ -374,7 +376,7 @@ export interface IpcInvoke {
   /** The file of an `office` artifact, or of one of its versions; null for other kinds or an unknown id. */
   'artifacts:getBytes': (threadId: string, docId: number, versionId?: number) => Uint8Array | null
   /** The user's edit of an `office` artifact: the saved file. The main process makes the text rendering from it. */
-  'artifacts:saveBytes': (threadId: string, docId: number, bytes: Uint8Array) => Promise<void>
+  'artifacts:saveBytes': (threadId: string, docId: number, bytes: Uint8Array, byUser?: boolean) => Promise<void>
   /** The open Office editor's answer to an `office:live` request. */
   'office:liveReply': (rid: number, value: unknown) => void
   'artifacts:versions': (threadId: string, docId: number) => ArtifactVersion[]
