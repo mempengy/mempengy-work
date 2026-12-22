@@ -114,7 +114,7 @@ The string check starts as a per-file baseline that may only go down, like `no-a
 
 At the start, typecheck and build pass, and 13 of 687 tests already fail (helper models, migrations, the `any` baseline, four scripts). Until those are fixed, "passes" means no new failures.
 
-`npm run typecheck`, `npm test` and `npm run build` after every phase; screenshots compared with the baseline after phases 1 to 5; one packaged `--dir` build after phase 4.
+`npm run typecheck`, `npm test` and `npm run build` after every phase; screenshots compared with the baseline after phases 1 to 5 (`npx electron scripts/capture-ui.cjs <out> .theming-baseline`, with the renderer running); one packaged `--dir` build after phase 4.
 
 ## Decisions
 

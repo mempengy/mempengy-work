@@ -1,0 +1,155 @@
+// Screenshots of the main screens, light and dark, against the fake backend. Used to check that a refactor changes nothing on screen.
+// Start the renderer first (`npx electron-vite dev --rendererOnly`), then:
+//   npx electron scripts/capture-ui.cjs <out-dir> [<baseline-dir>]
+// With a baseline directory, each screenshot is compared to it pixel by pixel and the run fails on any difference.
+const { app, BrowserWindow, nativeImage, nativeTheme } = require('electron')
+const { mkdirSync, mkdtempSync, writeFileSync, existsSync } = require('node:fs')
+const { join, resolve } = require('node:path')
+const { tmpdir } = require('node:os')
+
+const URL_BASE = process.env.CAPTURE_URL || 'http://localhost:5173/'
+const [out, baseline] = process.argv.slice(2).map((p) => resolve(p))
+if (!out) {
+  console.error('usage: electron scripts/capture-ui.cjs <out-dir> [<baseline-dir>]')
+  process.exit(2)
+}
+
+app.setPath('userData', mkdtempSync(join(tmpdir(), 'capture-ui-')))
+
+// The same clock and the same "random" greeting on every run.
+const preload = join(app.getPath('userData'), 'preload.js')
+writeFileSync(preload, `
+  Math.random = () => 0.25
+  const Real = Date, start = Real.parse('2026-01-15T10:00:00'), t0 = performance.now()
+  const now = () => start + Math.floor(performance.now() - t0)
+  window.Date = class extends Real {
+    constructor(...a) { a.length ? super(...a) : super(now()) }
+    static now() { return now() }
+  }
+`)
+
+const STILL = '*, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; }'
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+/** Clicks the first visible element matching `selector` whose text or aria-label is (or starts with) `text`. */
+async function click(win, selector, text) {
+  const at = await win.webContents.executeJavaScript(`(() => {
+    const want = ${JSON.stringify(text)}
+    const hit = [...document.querySelectorAll(${JSON.stringify(selector)})].find((e) => {
+      const r = e.getBoundingClientRect()
+      return r.width && r.height && (!want || (e.getAttribute('aria-label') || e.textContent.trim()).startsWith(want))
+    })
+    if (!hit) return null
+    const r = hit.getBoundingClientRect()
+    return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }
+  })()`)
+  if (!at) throw new Error(`nothing to click: ${selector} "${text}"`)
+  for (const type of ['mouseDown', 'mouseUp']) win.webContents.sendInputEvent({ type, button: 'left', clickCount: 1, ...at })
+  await sleep(700)
+}
+
+const settings = (tab) => async (win) => {
+  await click(win, 'aside button:has(svg.lucide-settings)', '')
+  await click(win, '[role=tab]', tab)
+}
+
+/** A short conversation with a finished tool call, put into the fake backend before the chat is opened. */
+const CHAT = [
+  { kind: 'user', text: 'Compare the three pricing plans and keep it short.' },
+  ...[
+    { type: 'run_start', threadId: 't1' },
+    { type: 'tool_start', ns: [], call: { id: 'c1', name: 'read_file', args: { file_path: '/pricing-notes.md' } } },
+    { type: 'tool_end', ns: [], id: 'c1', name: 'read_file', output: 'Free, Team, Enterprise' },
+    { type: 'token', ns: [], text: '**Short answer:** pick the middle plan.\n\n| Plan | Seats |\n| --- | --- |\n| Free | 3 |\n| Team | 20 |\n\nRun `npm test` to check.' },
+    { type: 'run_end', threadId: 't1', reason: 'done' }
+  ].map((event) => ({ kind: 'event', event }))
+]
+
+async function openChat(win) {
+  await win.webContents.executeJavaScript(`import('/src/dev/fakeAgent.ts').then((m) => { m.fakeItems.t1 = ${JSON.stringify(CHAT)} })`)
+  await click(win, 'aside [role=button]', 'Q4 market research brief')
+}
+
+/** Opens the chat with its side panel open, on `tab` if given. */
+const openPanel = (tab) => async (win) => {
+  const layout = tab && JSON.stringify({ open: [tab], active: `${tab.kind}:${tab.id}`, closed: [] })
+  await win.webContents.executeJavaScript(`localStorage.setItem('pengy.pane.t1', '1'); ${layout ? `localStorage.setItem('pengy.tabs.t1', ${JSON.stringify(layout)})` : ''}`)
+  await openChat(win)
+  await sleep(1500)
+}
+
+const SCREENS = [
+  { name: 'splash', js: false },
+  { name: 'onboarding', query: '?onboarding' },
+  { name: 'new-chat' },
+  { name: 'new-chat-code', run: (w) => click(w, 'aside [role=tab]', 'Code') },
+  { name: 'chat', run: openChat },
+  // The side panel opens as the chat was left: these write that memory first, one per kind of editor.
+  { name: 'slides', run: openPanel() },
+  { name: 'document', run: openPanel({ kind: 'doc', id: 1 }) },
+  { name: 'search', run: (w) => click(w, 'aside button', 'Search') },
+  { name: 'plugins', run: (w) => click(w, 'aside button', 'Plugins') },
+  ...['Providers', 'Models', 'Usage', 'Profile', 'Instructions', 'Memory', 'Computer use', 'Data', 'Advanced', 'Features', 'Huddle'].map((tab) => ({
+    name: `settings-${tab.toLowerCase().replaceAll(' ', '-')}`,
+    run: settings(tab)
+  }))
+]
+
+async function capture(screen, theme) {
+  nativeTheme.themeSource = theme
+  const js = screen.js !== false
+  const win = new BrowserWindow({
+    width: 1440,
+    height: 900,
+    useContentSize: true,
+    show: false,
+    webPreferences: { partition: `capture-${screen.name}-${theme}`, javascript: js, preload: js ? preload : undefined, contextIsolation: false, sandbox: false, backgroundThrottling: false }
+  })
+  try {
+    await win.loadURL(URL_BASE + (screen.query || ''))
+    await win.webContents.insertCSS(STILL)
+    await sleep(js ? 2500 : 500)
+    if (screen.run) await screen.run(win)
+    await sleep(800)
+    return await win.webContents.capturePage()
+  } finally {
+    win.destroy()
+  }
+}
+
+/** How many pixels differ between two images. */
+function differing(a, b) {
+  const x = a.toBitmap(), y = b.toBitmap()
+  if (x.length !== y.length) return Infinity
+  // One level in one channel is rounding noise between two runs of the same build.
+  const pixels = new Set()
+  for (let i = 0; i < x.length; i++) if (Math.abs(x[i] - y[i]) > 1) pixels.add(i >> 2)
+  return pixels.size
+}
+
+app.on('window-all-closed', () => {})
+app.whenReady().then(async () => {
+  app.dock?.hide()
+  mkdirSync(out, { recursive: true })
+  let bad = 0
+  for (const theme of ['light', 'dark']) {
+    for (const screen of SCREENS) {
+      const file = `${screen.name}.${theme}.png`
+      try {
+        const image = await capture(screen, theme)
+        writeFileSync(join(out, file), image.toPNG())
+        if (!baseline) console.log('saved', file)
+        else if (!existsSync(join(baseline, file))) console.log('NEW ', file)
+        else {
+          const n = differing(nativeImage.createFromBuffer(image.toPNG()), nativeImage.createFromPath(join(baseline, file)))
+          if (n) bad++
+          console.log(n ? `DIFF ${file}: ${n} pixels` : `same ${file}`)
+        }
+      } catch (e) {
+        bad++
+        console.log(`FAIL ${file}: ${e.message}`)
+      }
+    }
+  }
+  app.exit(bad ? 1 : 0)
+})
