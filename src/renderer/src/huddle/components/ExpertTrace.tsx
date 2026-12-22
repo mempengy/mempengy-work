@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'preact/hooks'
-import { Hourglass, MessageCircle, Square } from 'lucide-preact'
+import { Square } from 'lucide-preact'
 import { huddle, memberNames } from '../state'
 import { ensureLoaded, stateOf, stopThread } from '@/agent'
 import { activeId, personaName } from '@/state'
@@ -7,7 +7,7 @@ import { memberActor } from '../../../../shared/actor'
 import { moderatorBlocks } from '../../../../shared/huddle/lines'
 import { shouldShowInitialThinking, thinkingStartedAt } from '../../../../shared/transcript'
 import { ThinkingRow } from '../../components/chat/ThinkingRow'
-import { draftLabel, toolDrafts, tokensLabel } from '@/tool-drafts'
+import { draftLabel, modelStatus, toolDrafts, tokensLabel } from '@/tool-drafts'
 import { useElapsed } from '../../components/chat/use-elapsed'
 import { Blocks } from '../../components/chat/Blocks'
 import { Calm } from '../../components/chat/enter'
@@ -56,8 +56,8 @@ export function ExpertTrace({ memberId }: { memberId?: string }) {
           <div class="flex flex-col gap-4 px-6 py-5">
             {blocks.length === 0 && !waiting && !idleWait && <div class="text-xs text-muted-foreground">Nothing yet. When {name} thinks or uses a tool during a huddle, it shows here.</div>}
             <Blocks st={{ ...st, blocks }} status={working ? 'running' : 'idle'} scrollRef={ref} threadId={memberId} workLog />
-            {idleWait === 'idle' && <WaitLine icon={<MessageCircle size={14} />} title="Waiting for a message" note={`${name} is idle and wakes when the facilitator or another expert writes to it.`} />}
-            {idleWait === 'queued' && <WaitLine icon={<Hourglass size={14} />} title="Next in line" note={`Another expert is working. ${name} starts as soon as it finishes.`} />}
+            {idleWait === 'idle' && <ThinkingRow label={`${name} is waiting for a message`} />}
+            {idleWait === 'queued' && <ThinkingRow label={`Next in line: ${name} starts when the working expert finishes`} />}
             {waiting && <ModelWait threadId={threadId} compacting={!!st.compacting} startedAt={thinkingStartedAt(st)} />}
           </div>
         </Calm.Provider>
@@ -78,24 +78,18 @@ function StopBar({ memberId, name }: { memberId: string; name: string }) {
   )
 }
 
-/** A line for an expert that is waiting on someone else, not working. */
-function WaitLine({ icon, title, note }: { icon: preact.ComponentChildren; title: string; note: string }) {
-  return (
-    <div class="flex items-start gap-2 rounded-md border border-dashed px-3 py-2 text-muted-foreground">
-      <span class="mt-0.5 shrink-0 opacity-70">{icon}</span>
-      <div class="min-w-0">
-        <div class="text-xs font-medium text-foreground/80">{title}</div>
-        <div class="text-xs">{note}</div>
-      </div>
-    </div>
-  )
-}
-
 /** The request is with the model, not with a person: nobody else is being waited for. A long silence is worth saying, since it can mean a stuck call. */
 function ModelWait({ threadId, compacting, startedAt }: { threadId: string | null; compacting: boolean; startedAt?: number }) {
   const secs = useElapsed(startedAt ?? Date.now(), true)
   // What the model is writing into a tool call is the one thing streaming before its block exists.
   const draft = threadId ? toolDrafts.value[threadId] : undefined
-  const label = draft ? draftLabel(threadId) ?? '' : compacting ? 'Summarizing the conversation' : secs >= 60 ? 'No reply from the model yet. It may be slow or stuck: Stop ends this run.' : 'Request sent to the model. Nothing has come back yet.'
+  const ms = threadId ? modelStatus.value[threadId] : undefined
+  const waited = ms ? Math.round((Date.now() - ms.at) / 1000) : secs
+  const label = draft ? draftLabel(threadId) ?? '' : compacting ? 'Summarizing the conversation'
+    : ms?.phase === 'retry' ? `The provider asked for a retry${ms.detail ? `: ${ms.detail}` : ''}`
+    : ms?.phase === 'failed' ? `The model call failed${ms.detail ? `: ${ms.detail}` : ''}`
+    : ms?.phase === 'sent' ? (secs >= 60 ? 'Request sent 60s+ ago and no reply yet. It may be stuck: Stop ends this run.' : `Request sent to the model, waiting for its first token (${waited}s)`)
+    : ms?.phase === 'streaming' ? 'The model is replying'
+    : secs >= 60 ? 'No reply from the model yet. It may be slow or stuck: Stop ends this run.' : 'Preparing the request to the model.'
   return <ThinkingRow label={label} startedAt={startedAt} meta={`${tokensLabel(draft?.chars ?? 0)} streamed`} />
 }

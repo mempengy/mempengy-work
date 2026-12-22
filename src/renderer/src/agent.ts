@@ -15,7 +15,7 @@ import { setPane } from './layout'
 import { emptyState, type TState } from '../../shared/transcript'
 import { MAX_QUEUED, emptyQueue, type Queue } from '../../shared/queue'
 import { api } from './api'
-import { setToolDraft } from './tool-drafts'
+import { setModelStatus, setToolDraft } from './tool-drafts'
 import { ipcErrorMessage } from '@/lib/errors'
 
 /**
@@ -97,6 +97,7 @@ function showTransient(d: ChatDelta) {
     if (ev.done) setHuddleDraft(null, ev.from)
     else setHuddleDraft({ threadId: d.threadId, from: ev.from, name: ev.name ?? 'Member', text: ev.text, to: ev.to })
   }
+  if (ev.type === 'model_status') setModelStatus(d.threadId, ev)
   if (ev.type === 'tool_draft') setToolDraft(d.threadId, { name: ev.name, chars: ev.chars })
   if (ev.type === 'artifact_draft') draft.value = { threadId: d.threadId, ...ev }
 }
@@ -104,6 +105,7 @@ function showTransient(d: ChatDelta) {
 /** What the rest of the interface does when a chat event goes by. */
 function react(id: string, ev: import('../../shared/events').AgentEvent) {
   if (ev.type === 'tool_start' || ev.type === 'tool_end' || ev.type === 'run_end' || ev.type === 'error') setToolDraft(id, null)
+  if (ev.type === 'run_end' || ev.type === 'error') setModelStatus(id, null)
   if (ev.type === 'huddle_post') setHuddleDraft(null, ev.from)
   if (ev.type === 'tool_end' || ev.type === 'run_end' || ev.type === 'error') draft.value = null
   // Approving the plan turns plan mode off in the main process, mid-run: fetch the chat list so the Plan toggle shows it at once, not at the end of the run.

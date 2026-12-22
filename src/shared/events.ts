@@ -19,6 +19,7 @@ export type AgentEvent =
   | { type: 'title'; title: string } // the thread got a written title (not saved)
   | { type: 'thought'; ns: string[]; task?: string; text: string } // the model's reasoning, as it streams
   | { type: 'summary_token'; text: string } // the summary of older messages, as it is written (not saved)
+  | { type: 'model_status'; phase: 'sent' | 'streaming' | 'retry' | 'failed' | 'done'; detail?: string; at: number } // where the current model call is (not saved)
   | { type: 'compacting' } // a summary is being written (not saved)
   | { type: 'compacted'; summary?: string; checkpointId?: string | null } // older messages were summarized to make room (manual compacts record the pre-compaction checkpoint)
   | { type: 'todos'; ns?: string[]; task?: string; todos: { content: string; status: 'pending' | 'in_progress' | 'completed' }[] }

@@ -16,6 +16,7 @@ import { contextLimit as limitOf } from './context'
 import { seesImages, takesImagesInToolResults } from '../../shared/vision'
 import { textOf } from './messages'
 import { modelInfo, profileFor, type ModelProfile } from './profiles'
+import { ModelStatus } from './model-status'
 import { StreamNormalizer, ThreadStream, type Emit, type StreamChunk } from './stream-normalizer'
 import { errorMessage } from '../../shared/errors'
 import { folderNote } from './prompts'
@@ -331,7 +332,7 @@ export class AgentService {
         streamMode: ['messages', 'updates', 'tasks', 'custom'],
         subgraphs: true,
         signal: ac.signal,
-        ...(this.d.callbacks ? { callbacks: this.d.callbacks } : {})
+        callbacks: [...(this.d.callbacks ?? []), new ModelStatus(emit, o.threadId.slice(0, 8))]
       })
       for await (const chunk of stream as AsyncIterable<StreamChunk>) normalizer.accept(chunk)
       emit({ type: 'run_end', threadId: o.threadId, reason: normalizer.interrupted ? 'interrupted' : 'done' })

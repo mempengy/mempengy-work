@@ -25,3 +25,15 @@ export function draftLabel(threadId: string | null): string | null {
   if (!d) return null
   return `Writing ${d.name.replace(/_/g, ' ')}${d.chars > 0 ? ` · ${size(d.chars)}` : ''}`
 }
+
+/** Where each chat's current model call is, from the provider layer. Tells a slow first token from a retry or an error. */
+export type ModelStatus = { phase: 'sent' | 'streaming' | 'retry' | 'failed' | 'done'; detail?: string; at: number }
+export const modelStatus = signal<Record<string, ModelStatus>>({})
+
+export function setModelStatus(threadId: string, st: ModelStatus | null) {
+  if (!st && !(threadId in modelStatus.value)) return
+  const next = { ...modelStatus.value }
+  if (st) next[threadId] = st
+  else delete next[threadId]
+  modelStatus.value = next
+}

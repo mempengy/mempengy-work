@@ -51,7 +51,7 @@ function harness(model: Scripted, tools: any[] = [], mode: PermissionMode = 'aut
   const emit = (e: AgentEvent) => events.push(e)
   return { svc, opts, events, emit, workspace }
 }
-const types = (evs: AgentEvent[]) => evs.map((e) => e.type)
+const types = (evs: AgentEvent[]) => evs.filter((e) => e.type !== 'model_status').map((e) => e.type)
 const echo = tool(async ({ word }: any) => 'echo:' + word, { name: 'echo', description: 'echo', schema: z.object({ word: z.string() }) })
 
 test('a plain answer streams as tokens between run_start and run_end, with the context usage', async () => {
