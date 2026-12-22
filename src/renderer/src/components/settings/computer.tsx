@@ -6,6 +6,7 @@ import { Button } from '../ui/button'
 import { Switch } from '../ui/switch'
 import { Dot } from './shared'
 import { personaName } from '../../state'
+import { theme } from '../../../../themes/active'
 
 const PERMISSIONS: { id: ComputerPermission; label: string; why: string }[] = [
   { id: 'accessibility', label: 'Accessibility', why: 'To click and type in other apps.' },
@@ -41,7 +42,7 @@ export function ComputerUseSettings() {
       {supported && (
         <section>
           <h4 class="text-[13px] font-medium">macOS permissions</h4>
-          <p class="mt-0.5 text-xs text-muted-foreground">Turn these on in System Settings. Restart Mempengy if a change does not show.</p>
+          <p class="mt-0.5 text-xs text-muted-foreground">{`Turn these on in System Settings. Restart ${theme.brand.shortName} if a change does not show.`}</p>
           <div class="mt-3 divide-y rounded-lg border bg-card">
             {PERMISSIONS.map((p) => (
               <div key={p.id} class="flex items-center gap-3 px-3.5 py-3">
@@ -64,7 +65,7 @@ export function ComputerUseSettings() {
         <h4 class="text-[13px] font-medium">What is allowed</h4>
         <ul class="mt-1.5 list-disc space-y-1 pl-4 text-xs text-muted-foreground">
           <li>Each chat asks you before its first use of an app, in every permission mode.</li>
-          <li>Terminals, code editors, browsers, password managers, System Settings, other AI agents and Mempengy itself are always refused. The list cannot cover every app, so read what you are asked to allow.</li>
+          <li>{`Terminals, code editors, browsers, password managers, System Settings, other AI agents and ${theme.brand.shortName} itself are always refused. The list cannot cover every app, so read what you are asked to allow.`}</li>
           <li>Apps stay in the background. To stop, use Stop or press ⌃⌥⌘⎋.</li>
           <li>Needs a model that can see images. Plan mode can look, but changes nothing.</li>
         </ul>

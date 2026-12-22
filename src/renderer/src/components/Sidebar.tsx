@@ -59,6 +59,7 @@ import { Menu, MenuContent, MenuItem, MenuLabel, MenuSeparator, MenuTrigger } fr
 import { ProjectDialog, WorkspaceDialog } from './ProjectDialog'
 import { ExportDialog, exportTarget } from './ExportDialog'
 import { Mark, Peek } from '../../../themes/active-visuals'
+import { theme } from '../../../themes/active'
 
 function TaskRow({ t, projects, workspaces, wsIds, depth = 0, parentTitle }: { t: ThreadRow; projects: ProjectInfo[]; workspaces: WorkspaceInfo[]; wsIds: Set<string>; depth?: number; parentTitle?: string }) {
   const active = t.id === activeId.value && appPage.value === 'chat'
@@ -600,7 +601,7 @@ export function Sidebar({ dark, onToggleTheme, open }: { dark: boolean; onToggle
               <div class="grid size-7 shrink-0 place-items-center rounded-lg bg-primary/10 text-foreground">
                 <Mark size={20} blink={false} />
               </div>
-              <span class="min-w-0 flex-1 truncate font-brand text-[15px] font-medium">Mempengy</span>
+              <span class="min-w-0 flex-1 truncate font-brand text-[15px] font-medium">{theme.brand.shortName}</span>
             </div>
             <Tip label={dark ? 'Light mode' : 'Dark mode'}>
               <Button variant="ghost" size="icon" onClick={onToggleTheme}>

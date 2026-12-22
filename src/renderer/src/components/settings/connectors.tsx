@@ -11,6 +11,7 @@ import { Card, ConfirmRemove, Field, errText } from './shared'
 import { Plugins } from './plugins'
 import { Advanced, tokens } from './advanced'
 import { personaName } from '../../state'
+import { theme } from '../../../../themes/active'
 
 export const AUTH_MODES: { id: AuthMode; label: string; hint: string }[] = [
   { id: 'none', label: 'None', hint: 'The server is open, or you will add headers yourself.' },
@@ -240,7 +241,7 @@ export function Connectors() {
                     <ChevronDown size={12} class="-rotate-90 transition-transform group-open:rotate-0" /> Advanced: use my own client
                   </summary>
                   <div class="mt-2 grid gap-2">
-                    <p class="text-muted-foreground">Only needed if the server does not register apps automatically. Register Mempengy there with the redirect address <code class="rounded-sm bg-muted px-1">http://127.0.0.1:47617/callback</code>.</p>
+                    <p class="text-muted-foreground">Only needed if the server does not register apps automatically. Register {theme.brand.shortName} there with the redirect address <code class="rounded-sm bg-muted px-1">http://127.0.0.1:47617/callback</code>.</p>
                     <div class="grid grid-cols-2 gap-2">
                       <Field text="Client ID">
                         <Input autocomplete="off" spellcheck={false} value={cid} onInput={(e) => setCid((e.target as HTMLInputElement).value)} />

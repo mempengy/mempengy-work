@@ -110,7 +110,7 @@ export class PengyOAuthProvider implements OAuthClientProvider {
 
   get clientMetadata(): OAuthClientMetadata {
     return {
-      client_name: 'Mempengy',
+      client_name: theme.brand.shortName,
       redirect_uris: [this.redirectUrl],
       grant_types: ['authorization_code', 'refresh_token'],
       response_types: ['code'],
@@ -216,7 +216,7 @@ export function listenForCallback(port: number, expectedState: () => string, tim
         const u = new URL(req.url ?? '/', 'http://127.0.0.1')
         if (u.pathname !== '/callback') return void resp.writeHead(404).end()
         const send = (code: number, title: string, body: string) => resp.writeHead(code, { 'content-type': 'text/html; charset=utf-8' }).end(PAGE(title, body))
-        if (u.searchParams.get('state') !== expectedState()) return send(400, 'Sign-in failed', 'This reply does not match the sign-in Mempengy started. Try again from Mempengy.')
+        if (u.searchParams.get('state') !== expectedState()) return send(400, 'Sign-in failed', `This reply does not match the sign-in ${theme.brand.shortName} started. Try again from ${theme.brand.shortName}.`)
         const err = u.searchParams.get('error')
         const code = u.searchParams.get('code')
         if (err || !code) {
@@ -224,7 +224,7 @@ export function listenForCallback(port: number, expectedState: () => string, tim
           close()
           return rej(new Error(err ? `Sign-in was refused (${err}).` : 'Sign-in returned no code.'))
         }
-        send(200, 'You are signed in', 'You can close this tab and return to Mempengy.')
+        send(200, 'You are signed in', `You can close this tab and return to ${theme.brand.shortName}.`)
         close()
         res({ code, iss: u.searchParams.get('iss') ?? undefined })
       })

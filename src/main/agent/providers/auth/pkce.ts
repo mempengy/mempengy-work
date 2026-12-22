@@ -102,7 +102,7 @@ export async function listenForPkceCallback(opts: { expectedState?: string; time
         res.writeHead(status, { 'content-type': 'text/html; charset=utf-8' }).end(CALLBACK_PAGE(title, body))
       }
       if (opts.expectedState && u.searchParams.get('state') !== opts.expectedState) {
-        send(400, 'Sign-in failed', 'This reply does not match the sign-in Mempengy started. Please try again.')
+        send(400, 'Sign-in failed', `This reply does not match the sign-in ${theme.brand.shortName} started. Please try again.`)
         return
       }
       const err = u.searchParams.get('error')
@@ -113,7 +113,7 @@ export async function listenForPkceCallback(opts: { expectedState?: string; time
         reject(new DeviceAuthError(err ? `Sign-in was refused (${err}).` : 'Sign-in returned no authorization code.', err ?? undefined))
         return
       }
-      send(200, 'You are signed in', 'You can close this tab and return to Mempengy.')
+      send(200, 'You are signed in', `You can close this tab and return to ${theme.brand.shortName}.`)
       close()
       resolve(code)
     })

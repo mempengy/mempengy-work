@@ -6,7 +6,6 @@ directories:
 files:
   - out/**
   - drizzle/**
-  - resources/**
   - THIRD-PARTY-NOTICES.md
   - package.json
   # CodeGraph runs in the app's own Node; its platform package also carries a 117 MB Node binary and a CLI launcher this app never starts.
@@ -41,7 +40,7 @@ asarUnpack:
   - "**/*.node"
 mac:
   category: public.app-category.developer-tools
-  icon: resources/icon.png
+  icon: src/themes/pengy-default/assets/icon.png
   hardenedRuntime: true
   gatekeeperAssess: false
   entitlements: build/entitlements.mac.plist
@@ -52,10 +51,10 @@ mac:
 dmg:
   title: "${productName} ${version}"
 win:
-  icon: resources/icon.png
+  icon: src/themes/pengy-default/assets/icon.png
   target:
     - nsis
 linux:
-  icon: resources/icon.png
+  icon: src/themes/pengy-default/assets/icon.png
   target:
     - AppImage

@@ -6,13 +6,15 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { APP_ID, appPaths } from './paths'
 import { createWindow, mainWindow } from './window'
+import { theme } from '../themes/active'
+import { icon } from '../themes/active-icon'
 
 // PENGY_USER_DATA points a test run at a scratch folder, so it never touches real chats.
 const override = process.env['PENGY_USER_DATA'] || dev.isolatedRoot()
 const root = override || join(app.getPath('appData'), APP_ID)
 const paths = appPaths(root, override || process.platform !== 'darwin' ? join(root, 'cache') : join(homedir(), 'Library', 'Caches', APP_ID))
 for (const dir of [paths.history, paths.config, paths.user, paths.browser, paths.workspaces]) mkdirSync(dir, { recursive: true })
-app.setName('Mempengy Work')
+app.setName(theme.brand.appName)
 app.setPath('userData', paths.browser)
 
 registerFrameScheme()
@@ -50,7 +52,7 @@ const windowShown = (win: BrowserWindow | undefined) =>
 const sinceStart = () => Math.round(Date.now() - (process.getCreationTime() ?? Date.now()))
 
 app.whenReady().then(async () => {
-  if (process.platform === 'darwin') app.dock?.setIcon(join(import.meta.dirname, '../../resources/icon.png'))
+  if (process.platform === 'darwin') app.dock?.setIcon(icon)
   if (await dev.runStandalone(paths)) return
   createWindow()
   app.on('activate', () => {

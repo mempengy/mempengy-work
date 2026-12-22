@@ -26,7 +26,8 @@ src/themes/
   active.ts             picks pengy-default and `en`; with the other active* files, the only files that name a theme or language
   active.css            imports the theme's tokens.css and motion.css
   active-visuals.ts     the theme's drawings, apart from active.ts so the main process gets no JSX
-  active-splash.ts      puts the theme's loading screen into index.html at build time
+  active-html.ts        puts the theme's title, tab icon and loading screen into index.html at build time
+  active-icon.ts        the app icon, for the main process
   pengy-default/
     theme.ts            names, persona, colors needed outside CSS (pure TS)
     tokens.css          light and dark variables, fonts, radius, shadows, syntax colors
@@ -135,3 +136,5 @@ Settings save the persona name even when it is the default, so a second theme wi
 ## Existing inconsistency
 
 Import and export messages say "Pengy" where the rest of the app says "Mempengy". The plan keeps the wording as it is; unifying it is a small edit in the catalog.
+
+**Keychain.** Electron names the macOS Keychain entry that locks saved credentials after `app.setName`, which is now the theme's `appName`. A build with another name would not open the keys an earlier build saved. Decide before shipping a second theme: keep the name given to `setName` fixed, or ask users to enter their keys again.

@@ -3,6 +3,7 @@ import type { Deps, Handlers } from './types'
 import type { ComputerStatus, ModelEntry } from '../../shared/ipc'
 import { ProviderError } from '../agent/providers'
 import { readProject, saveProject } from '../instructions'
+import { theme } from '../../themes/active'
 
 function computerStatus(): ComputerStatus {
   const supported = process.platform === 'darwin'
@@ -29,7 +30,7 @@ export const settingsHandlers = ({ settings, providers, providerAuth, memory, us
       providers.clearUsageCache(p)
       settings.setProviderModels(p, entries)
       if (!warn) void providers.getUsageLimits(p, { force: true })
-      if (warn) throw new Error(`Key saved, but the model list could not be loaded (${warn}) Mempengy will try again next launch.`)
+      if (warn) throw new Error(`Key saved, but the model list could not be loaded (${warn}) ${theme.brand.shortName} will try again next launch.`)
       return settings.public()
     },
     'settings:connectOllama': async (_e, url) => {
@@ -88,7 +89,7 @@ export const settingsHandlers = ({ settings, providers, providerAuth, memory, us
       } catch (err) {
         warn = err instanceof Error ? err.message : String(err)
       }
-      if (warn) throw new Error(`Provider saved, but the model list could not be loaded (${warn}) Mempengy will try again next launch.`)
+      if (warn) throw new Error(`Provider saved, but the model list could not be loaded (${warn}) ${theme.brand.shortName} will try again next launch.`)
       return settings.public()
     },
     'providers:removeCustom': (_e, id) => {

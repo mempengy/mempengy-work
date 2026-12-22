@@ -2,6 +2,17 @@
 export interface Theme {
   /** The folder's name. */
   id: string
+  /** Names shown to the user and given to the model. electron-builder.yml repeats appName as productName. */
+  brand: {
+    /** The full name: window title, menu bar, installer. */
+    appName: string
+    /** The name in running text. */
+    shortName: string
+    /** What the app is called in code mode. */
+    codeName: string
+    /** The default name of the assistant; a user's own choice in settings wins. */
+    persona: string
+  }
   /** Colours that code needs as values, where a CSS variable cannot reach: drawn on a canvas, built into another page, or joined with an alpha. */
   colors: {
     /** What huddle members wear, as six-digit hex. The first is the persona's own. */

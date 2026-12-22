@@ -15,6 +15,7 @@ import { Connectors } from './connectors'
 import { Skills } from './skills'
 import { Modal } from '../ui/dialog'
 import { personaName } from '../../state'
+import { theme } from '../../../../themes/active'
 
 export const OFFICIAL = 'anthropics/claude-plugins-official'
 
@@ -187,7 +188,7 @@ export function PluginDetail({ p, onBack, onDone }: { p: CatalogPlugin | Install
             </section>
             {pv.unsupported.length > 0 && (
               <section>
-                <h4 class="mb-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Not used by Mempengy yet</h4>
+                <h4 class="mb-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Not used by {theme.brand.shortName} yet</h4>
                 <div class="flex flex-wrap gap-1">
                   {pv.unsupported.map((u) => (
                     <Badge key={u}>{u}</Badge>

@@ -11,6 +11,7 @@ import { Textarea } from './ui/textarea'
 import { api } from '@/api'
 import { cn } from '@/lib/utils'
 import { personaName } from '../state'
+import { theme } from '../../../themes/active'
 
 
 export function WorkspaceDialog({
@@ -174,7 +175,7 @@ export function ProjectDialog({
 
         <div>
           <Label class="mb-1.5">{code ? 'Folders' : 'Folders (optional)'}</Label>
-          {folders.length === 0 && <p class="mb-2 text-[13px] text-muted-foreground">{code ? 'Choose the folder this project works in.' : 'No folder added. Files stay in Mempengy’s own storage.'}</p>}
+          {folders.length === 0 && <p class="mb-2 text-[13px] text-muted-foreground">{code ? 'Choose the folder this project works in.' : `No folder added. Files stay in ${theme.brand.shortName}’s own storage.`}</p>}
           {folders.length > 0 && (
             <ul class="mb-2 divide-y rounded-md border bg-muted/40">
               {folders.map((f, i) => (

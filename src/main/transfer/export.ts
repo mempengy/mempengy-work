@@ -5,6 +5,7 @@ import { Readable, Transform } from 'node:stream'
 import type { DatabaseSync } from 'node:sqlite'
 import yazl from 'yazl'
 import { encodeRow, FORMAT, FORMAT_VERSION, MANIFEST, MEMORY, tablePath, TABLES, type Manifest, type ManifestFile, type TableName } from './format'
+import { theme } from '../../themes/active'
 
 export interface Progress {
   /** What is being written, in words: "Chats", "Documents", "Attachments", "Workspace files". */
@@ -214,13 +215,13 @@ export async function exportAll(o: ExportOptions): Promise<{ path: string; bytes
   }
 }
 
-const README = `This is an export from Pengy.
+const README = `This is an export from ${theme.brand.persona}.
 
-data/        Your chats, documents, comments and settings of the app, one JSON Lines file per table. Pengy reads these when you import.
+data/        Your chats, documents, comments and settings of the app, one JSON Lines file per table. ${theme.brand.persona} reads these when you import.
 attachments/ Files you attached to chats.
-workspaces/  Files Pengy made in its workspaces.
-readable/    Chats and documents as plain Markdown, for reading. Pengy ignores this folder on import.
-memory.json  What Pengy remembers about you.
+workspaces/  Files ${theme.brand.persona} made in its workspaces.
+readable/    Chats and documents as plain Markdown, for reading. ${theme.brand.persona} ignores this folder on import.
+memory.json  What ${theme.brand.persona} remembers about you.
 manifest.json  What is in this file, with a checksum for each part.
 
 API keys and other secrets are never included. To bring this data back, open Settings, then Data, then Import data.

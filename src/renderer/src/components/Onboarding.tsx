@@ -14,6 +14,7 @@ import { Alert } from './ui/alert'
 import { Button } from './ui/button'
 import { DialogFrame, Modal } from './ui/dialog'
 import { Input } from './ui/input'
+import { theme } from '../../../themes/active'
 
 /** Offered up front; every other provider is behind "Other…". */
 const FEATURED = ['anthropic', 'openai', 'google', 'openrouter', 'opencode-go']
@@ -119,7 +120,7 @@ export function Onboarding() {
     else if (step === 'ready') void finish()
   }
 
-  const heading = step === 'hello' ? 'Welcome to Mempengy Work' : step === 'model' ? `Nice to meet you${user ? `, ${user}` : ''}` : `The ice is broken${user ? `, ${user}` : ''}`
+  const heading = step === 'hello' ? `Welcome to ${theme.brand.appName}` : step === 'model' ? `Nice to meet you${user ? `, ${user}` : ''}` : `The ice is broken${user ? `, ${user}` : ''}`
   const body =
     step === 'hello'
       ? `I’m ${persona}, your helpful penguin. I can research, write and build with you, right here on your Mac.`

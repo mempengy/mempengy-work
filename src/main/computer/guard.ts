@@ -4,6 +4,7 @@
  */
 import { refusedApp } from '../../shared/computer'
 import type { ComputerDriver, WindowInfo } from './driver'
+import { theme } from '../../themes/active'
 
 /** What each chat has been allowed, for as long as Mempengy is running. A tool records it, and it only runs once allowed. */
 const grants = new Map<string, Set<string>>()
@@ -41,7 +42,7 @@ export async function targetWindow(driver: ComputerDriver, app: string, windowId
   const windows = await driver.windows()
   const window = windows.find((w) => w.windowId === windowId)
   if (!window) throw new Error(`There is no window ${windowId} any more. Call computer_list again.`)
-  if (window.pid === ownPid) throw new Error('Mempengy’s own windows are off limits.')
+  if (window.pid === ownPid) throw new Error(`${theme.brand.shortName}’s own windows are off limits.`)
   const owner = (await driver.apps()).find((a) => a.pid === window.pid)
   if (owner?.bundleId !== app) throw new Error(`Window ${windowId} does not belong to ${app}. Call computer_list again.`)
   return { window, appName: owner.name, windows }

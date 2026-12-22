@@ -8,6 +8,7 @@ import type { DatabaseSync, SQLInputValue } from 'node:sqlite'
 import yauzl from 'yauzl'
 import { decodeValue, FORMAT, FORMAT_VERSION, MANIFEST, MEMORY, safeEntryName, tablePath, TABLES, type Manifest, type TableName } from './format'
 import type { Progress } from './export'
+import { theme } from '../../themes/active'
 
 /** An error whose text is fit to show: it says what is wrong with the file and what to do. */
 export class ImportError extends Error {}
@@ -52,7 +53,7 @@ const openZipFile = (path: string) =>
 const streamOf = (zip: yauzl.ZipFile, entry: yauzl.Entry) => new Promise<Readable>((res, rej) => zip.openReadStream(entry, (e, s) => (e || !s ? rej(e ?? new Error('Could not read the file.')) : res(s))))
 
 async function readAll(zip: yauzl.ZipFile, entry: yauzl.Entry, max: number): Promise<Buffer> {
-  if (entry.uncompressedSize > max) throw new ImportError('This file does not look like a Pengy export.')
+  if (entry.uncompressedSize > max) throw new ImportError(`This file does not look like a ${theme.brand.persona} export.`)
   const chunks: Buffer[] = []
   for await (const c of await streamOf(zip, entry)) chunks.push(c as Buffer)
   return Buffer.concat(chunks)
@@ -66,13 +67,13 @@ export async function openExport(path: string, currentSchemaVersion: number): Pr
   try {
     zip = await openZipFile(path)
   } catch {
-    throw new ImportError('This file is not a Pengy export. Choose the .zip that Export all data made.')
+    throw new ImportError(`This file is not a ${theme.brand.persona} export. Choose the .zip that Export all data made.`)
   }
   try {
     const entries = new Map<string, yauzl.Entry>()
     await new Promise<void>((res, rej) => {
       zip.on('entry', (e: yauzl.Entry) => {
-        if (entries.size >= MAX_ENTRIES) return rej(new ImportError('This file has too many parts to be a Pengy export.'))
+        if (entries.size >= MAX_ENTRIES) return rej(new ImportError(`This file has too many parts to be a ${theme.brand.persona} export.`))
         if (!safeEntryName(e.fileName) || isSymlink(e)) return rej(new ImportError('This file has a part with an unsafe path, so it was not opened.'))
         entries.set(e.fileName, e)
         zip.readEntry()
@@ -82,15 +83,15 @@ export async function openExport(path: string, currentSchemaVersion: number): Pr
       zip.readEntry()
     })
     const me = entries.get(MANIFEST)
-    if (!me) throw new ImportError('This file is not a Pengy export. Choose the .zip that Export all data made.')
+    if (!me) throw new ImportError(`This file is not a ${theme.brand.persona} export. Choose the .zip that Export all data made.`)
     let manifest: Manifest
     try {
       manifest = JSON.parse((await readAll(zip, me, MAX_MANIFEST)).toString('utf8'))
     } catch (e) {
       throw e instanceof ImportError ? e : new ImportError('This export is damaged: its contents list cannot be read.')
     }
-    if (manifest?.format !== FORMAT || typeof manifest.formatVersion !== 'number' || typeof manifest.files !== 'object' || !manifest.counts) throw new ImportError('This file is not a Pengy export. Choose the .zip that Export all data made.')
-    if (manifest.formatVersion > FORMAT_VERSION || manifest.dbSchemaVersion > currentSchemaVersion) throw new ImportError('This export is from a newer version of Pengy. Update the app to import it.')
+    if (manifest?.format !== FORMAT || typeof manifest.formatVersion !== 'number' || typeof manifest.files !== 'object' || !manifest.counts) throw new ImportError(`This file is not a ${theme.brand.persona} export. Choose the .zip that Export all data made.`)
+    if (manifest.formatVersion > FORMAT_VERSION || manifest.dbSchemaVersion > currentSchemaVersion) throw new ImportError(`This export is from a newer version of ${theme.brand.persona}. Update the app to import it.`)
     for (const [name, e] of entries) {
       if (name === MANIFEST || name.endsWith('/') || name === 'README.txt') continue
       const f = manifest.files[name]

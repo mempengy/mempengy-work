@@ -3,7 +3,7 @@ import { defineConfig } from 'electron-vite'
 import preact from '@preact/preset-vite'
 import tailwindcss from '@tailwindcss/vite'
 import type { Plugin } from 'vite'
-import { withSplash } from './src/themes/active-splash'
+import { withTheme } from './src/themes/active-html'
 
 /**
  * Packages built into the main process's own files. Reading the agent stack as hundreds of separate files was most of the start-up
@@ -57,7 +57,7 @@ export default defineConfig({
   preload: { build: { rollupOptions: { output: { format: 'cjs', entryFileNames: '[name].cjs' } } } },
   renderer: {
     resolve: { alias: { '@': resolve('src/renderer/src') } },
-    plugins: [preact(), tailwindcss(), { name: 'pengy:theme-splash', transformIndexHtml: withSplash }],
+    plugins: [preact(), tailwindcss(), { name: 'pengy:theme-html', transformIndexHtml: withTheme }],
     server: { port: 5173, host: '127.0.0.1' }
   }
 })

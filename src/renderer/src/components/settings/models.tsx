@@ -5,6 +5,7 @@ import { Button } from '../ui/button'
 import { Badge } from '../ui/badge'
 import { ModelSelect } from '../ModelSelect'
 import { tokens } from './advanced'
+import { theme } from '../../../../themes/active'
 
 const HELPERS: { role: HelperRole; label: string; set: string; empty: string }[] = [
   { role: 'explore', label: 'Code reading and review', set: 'Used by the explorer and reviewer in Code chats.', empty: 'The explorer and reviewer use the chat model. Pick a smaller one to save cost.' },
@@ -73,7 +74,7 @@ export function Models() {
               </div>
             )
           })}
-          <p class="px-1 text-xs text-muted-foreground">Mempengy asks each provider for its models on every launch, so this list always matches what your keys can use.</p>
+          <p class="px-1 text-xs text-muted-foreground">{theme.brand.shortName} asks each provider for its models on every launch, so this list always matches what your keys can use.</p>
         </div>
       </section>
     </div>

@@ -40,6 +40,7 @@ import { HuddleDialog } from '../huddle/components/HuddleDialog'
 import { applyItem } from '../../../shared/huddle/mentions'
 import { MentionMenu, useMentionList } from '../huddle/components/MentionMenu'
 import { personaName } from '../state'
+import { theme } from '../../../themes/active'
 
 interface Command {
   group: 'Commands' | 'Skills'
@@ -655,7 +656,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
           <div class="relative flex w-full max-w-2xl flex-col items-center">
             <button
               type="button"
-              aria-label="Mempengy"
+              aria-label={theme.brand.shortName}
               onClick={() => setHop((n) => n + 1)}
               class="enter group/mark relative mb-3 flex cursor-pointer flex-col items-center text-foreground transition-transform duration-300 ease-[var(--ease-spring)] hover:-rotate-2 hover:scale-[1.04] focus-visible:outline-none"
               style={{ '--d': '0ms' }}

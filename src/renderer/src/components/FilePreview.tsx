@@ -7,6 +7,7 @@ import { Markdown } from './Markdown'
 import { Button } from './ui/button'
 import { Alert } from './ui/alert'
 import { api } from '@/api'
+import { theme } from '../../../themes/active'
 
 export const PREVIEWABLE = /\.(pptx|docx|pdf|png|jpe?g|gif|webp|svg|bmp|ico|avif|mp4|webm|mov|ogv|m4v|mp3|wav|ogg|m4a|flac|aac|md|markdown|mdx|csv|tsv|txt|log|json|jsonl|ya?ml|toml|ini|cfg|conf|xml|html?|css|scss|less|js|jsx|mjs|cjs|ts|tsx|py|java|kt|go|rs|c|h|cc|cpp|hpp|cs|rb|php|swift|scala|sql|sh|bash|zsh|graphql|gql|diff|patch)$/i
 
@@ -367,7 +368,7 @@ export function FilePreview({ path }: { path: string }) {
         {file && !err && info.kind === 'unsupported' && (
           <div class="flex h-full flex-col items-center justify-center gap-3 px-8 text-center">
             <div class="text-[13px] font-medium">{file.name}</div>
-            <div class="max-w-xs text-xs text-muted-foreground">Mempengy cannot show this kind of file here yet.</div>
+            <div class="max-w-xs text-xs text-muted-foreground">{theme.brand.shortName} cannot show this kind of file here yet.</div>
             <Button size="sm" variant="outline" onClick={() => open('files:open')}>
               Open it
             </Button>

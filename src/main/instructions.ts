@@ -1,12 +1,13 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DEFAULT_PERSONA } from '../shared/ipc'
+import { theme } from '../themes/active'
 
 export const PROJECT_FILE = 'AGENTS.md'
 /** Other names projects use for the same thing; read when there is no AGENTS.md. */
 export const PROJECT_FILE_ALIASES = ['CLAUDE.md']
 export const MAX_INSTRUCTIONS = 20_000
-export const NOTE_HEADING = '## Notes from Mempengy'
+export const NOTE_HEADING = `## Notes from ${theme.brand.shortName}`
 
 /** The file that holds the folder's instructions: AGENTS.md, else an alias such as CLAUDE.md, else AGENTS.md to be created. */
 function projectPath(workspace: string): string {

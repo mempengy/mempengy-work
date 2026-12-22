@@ -8,6 +8,7 @@ import type { WorkerInfo, WorkerStatus } from '../../shared/ipc'
 import { gitRaw } from '../agent/git-tools'
 import { orm } from '../migrations'
 import { workers } from '../schema'
+import { theme } from '../../themes/active'
 
 export const MAX_RUNNING_WORKERS = 3
 const LIVE: WorkerStatus[] = ['running', 'done', 'failed', 'stopped', 'interrupted']
@@ -115,7 +116,7 @@ export class WorkerStore {
     try {
       if (existsSync(w.path) && (await gitRaw(w.path, ['status', '--porcelain'])).trim()) {
         await gitRaw(w.path, ['add', '-A'])
-        await gitRaw(w.path, ['-c', 'user.name=Mempengy worker', '-c', 'user.email=worker@mempengy.invalid', '-c', 'commit.gpgsign=false', 'commit', '-q', '--no-verify', '-m', `Worker ${w.name}: ${subject.slice(0, 60) || 'changes'}`])
+        await gitRaw(w.path, ['-c', `user.name=${theme.brand.shortName} worker`, '-c', 'user.email=worker@mempengy.invalid', '-c', 'commit.gpgsign=false', 'commit', '-q', '--no-verify', '-m', `Worker ${w.name}: ${subject.slice(0, 60) || 'changes'}`])
       }
       return ''
     } catch (e) {

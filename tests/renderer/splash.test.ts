@@ -2,15 +2,15 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
-import { withSplash } from '../../src/themes/active-splash'
+import { withTheme } from '../../src/themes/active-html'
 
 const read = (p: string) => readFileSync(new URL(`../../src/renderer/${p}`, import.meta.url), 'utf8')
 
-const splash = () => withSplash(read('index.html'))
+const splash = () => withTheme(read('index.html'))
 
 test('index.html takes the splash of the theme', () => {
   assert.match(splash(), /<style>[\s\S]*#splash[\s\S]*<\/style>[\s\S]*<div id="splash"/)
-  assert.ok(!splash().includes('<!-- splash'))
+  assert.doesNotMatch(splash(), /<!-- (splash|theme)/)
 })
 
 // The splash cannot import anything, so it repeats the logo and the theme's colours.

@@ -5,6 +5,7 @@ import { exportFileName, threadToMarkdown } from '../../shared/export'
 import { dataSizes, scheduleClear } from '../data'
 import { ExportCancelled, exportAll, type Progress } from '../transfer/export'
 import { applyImport, ImportCancelled, ImportError, previewImport } from '../transfer/import'
+import { theme } from '../../themes/active'
 
 const SEND_EVERY_MS = 250
 
@@ -91,7 +92,7 @@ export const dataHandlers = ({ threads, memory, paths }: Deps) => {
     },
     'data:importPick': async (e) => {
       if (job.busy()) throw new Error('Wait for the current export or import to finish.')
-      const opts = { title: 'Import data', properties: ['openFile' as const], filters: [{ name: 'Pengy export', extensions: ['zip'] }] }
+      const opts = { title: 'Import data', properties: ['openFile' as const], filters: [{ name: `${theme.brand.persona} export`, extensions: ['zip'] }] }
       const win = owner(e)
       const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
       if (r.canceled || !r.filePaths[0]) return null

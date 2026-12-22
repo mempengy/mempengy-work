@@ -11,6 +11,7 @@ import type { ComputerDriver } from './driver'
 import { grant, occluders, systemChord, targetWindow, type ControlLock } from './guard'
 import type { Step } from './overlay'
 import { actionText, elementTree, imageParts, untrusted, type Element, type Part } from './results'
+import { theme } from '../../themes/active'
 
 export interface ComputerDeps {
   driver: ComputerDriver
@@ -135,7 +136,7 @@ export function computerTools(d: ComputerDeps) {
     const tree = elementTree(elements, String(r.data.tree_markdown ?? ''))
     const centres = new Map(elements.flatMap((e) => (e.frame ? [[e.element_token, { x: e.frame.x + e.frame.w / 2, y: e.frame.y + e.frame.h / 2 }] as const] : [])))
     shown.set(`${threadId}\0${a.window}`, { tokens: tree.tokens, centres, scale: t.window.width ? Number(r.data.screenshot_width ?? 0) / t.window.width : 0 })
-    const size = r.data.screenshot_width ? `Screenshot ${r.data.screenshot_width}×${r.data.screenshot_height}.` : 'No screenshot: the user may need to allow Screen Recording for Mempengy and restart it.'
+    const size = r.data.screenshot_width ? `Screenshot ${r.data.screenshot_width}×${r.data.screenshot_height}.` : `No screenshot: the user may need to allow Screen Recording for ${theme.brand.shortName} and restart it.`
     return [{ type: 'text', text: `${size}\n${untrusted(tree.text || '(no elements)')}` }, ...imageParts(r)]
   }
 

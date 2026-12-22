@@ -9,6 +9,7 @@ import { Modal } from '../ui/dialog'
 import { errText } from './shared'
 import { Alert } from '../ui/alert'
 import { personaName } from '../../state'
+import { theme } from '../../../../themes/active'
 
 const CONFIRM_WORD = 'clear'
 
@@ -145,7 +146,7 @@ function ImportDialog({ preview, onClose, onConfirm }: { preview: ImportPreview 
   const c = preview?.counts
   const fresh = preview && c ? c.chats - preview.existingChats : 0
   return (
-    <Modal open={!!preview} onOpenChange={(o) => !o && onClose()} title="Import this export?" description={preview ? `${preview.fileName}, made ${date(preview.exportedAt)} with Pengy ${preview.appVersion}.` : undefined}>
+    <Modal open={!!preview} onOpenChange={(o) => !o && onClose()} title="Import this export?" description={preview ? `${preview.fileName}, made ${date(preview.exportedAt)} with ${theme.brand.persona} ${preview.appVersion}.` : undefined}>
       {preview && c && (
         <>
           <ul class="list-disc space-y-0.5 pl-4 text-xs leading-relaxed">

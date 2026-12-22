@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import * as dev from './dev'
 import { BrowserManager } from './browser/manager'
 import { isOverlay } from './computer/overlay'
+import { theme } from '../themes/active'
 
 let browser: BrowserManager | undefined
 
@@ -22,7 +23,7 @@ export function createWindow(): void {
     minWidth: 420,
     minHeight: 600,
     show: false,
-    title: 'Mempengy Work',
+    title: theme.brand.appName,
     titleBarStyle: 'hiddenInset',
     trafficLightPosition: { x: 16, y: 16 },
     vibrancy: 'sidebar',

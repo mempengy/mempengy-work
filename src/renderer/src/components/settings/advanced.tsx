@@ -9,6 +9,7 @@ import { Switch } from '../ui/switch'
 import { Dot } from './shared'
 import { errorMessage } from '../../../../shared/errors'
 import { personaName } from '../../state'
+import { theme } from '../../../../themes/active'
 
 export const PRESETS = [32_000, 128_000, 200_000, 1_000_000]
 
@@ -130,7 +131,7 @@ export function Advanced() {
               <div class="text-[13px] font-medium">Enable command sandbox</div>
               <div class="text-xs text-muted-foreground">
                 {s.sandboxAvailable
-                  ? 'Writes are limited to the workspace and temp folder; credentials and Mempengy secrets are hidden.'
+                  ? `Writes are limited to the workspace and temp folder; credentials and ${theme.brand.shortName} secrets are hidden.`
                   : 'No sandbox engine is available. Commands will fail unless you turn this off or allow them unsandboxed.'}
               </div>
             </div>

@@ -1,3 +1,4 @@
+import { theme } from '../themes/active'
 import type { AgentEvent, AskAnswer, Decision, PermissionMode, SandboxConfig, ThreadMode } from './events'
 import type { Actor } from './actor'
 import type { Hat } from './huddle/hats'
@@ -253,7 +254,7 @@ export interface PluginPreview { key: string; name: string; displayName?: string
 export interface ProjectInstructions { path: string; exists: boolean; content: string }
 
 export interface Profile { personaName: string; tone: string; userName: string }
-export const DEFAULT_PERSONA = 'Pengy'
+export const DEFAULT_PERSONA = theme.brand.persona
 export const PROFILE_LIMITS = { name: 40, tone: 500 } as const
 
 /** The renderer may change the active model and modes; model lists come from the providers and are never edited here. */
