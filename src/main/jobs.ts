@@ -48,7 +48,7 @@ export class JobManager {
     this.sandbox = sandbox ?? new SandboxManager();
   }
 
-  start(threadId: string, cwd: string, command: string, name?: string, opts: JobStartOptions = {}): JobInfo {
+  start(threadId: string, cwd: string, command: string, { name, ...opts }: { name?: string } & JobStartOptions = {}): JobInfo {
     if (this.list(threadId).filter((j) => j.status === 'running').length >= MAX_RUNNING) {
       throw new Error(`This chat already has ${MAX_RUNNING} jobs running. Stop one first.`);
     }

@@ -100,7 +100,8 @@ export function createHuddle({ threads, settings }: { threads: ThreadStore; sett
         maxParallelAgents: () => settings.maxParallelAgents,
         budget: () => settings.huddleBudget,
         summaryOf: (id) => lastSaid.get(id) ?? '',
-        recordUser: (id, text, replyTo, focusHatId) => void deps.sessions.user(id, text, [], null, true, replyTo, focusHatId),
+        recordUser: (id, text, replyTo, focusHatId) =>
+          void deps.sessions.user(id, text, { attachments: [], checkpointId: null, quiet: true, replyTo, focusHatId }),
         emit: (id, ev) => deps.sessions.emit(id, ev)
       });
       service = started;

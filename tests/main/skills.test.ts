@@ -21,12 +21,7 @@ function setup() {
   skill(join(firstDir, '.pengy/skills'), 'only-a');
   skill(join(secondDir, '.pengy/skills'), 'only-b');
   const open = { folder: firstDir as string | null };
-  const store = new SkillStore(
-    user,
-    () => open.folder,
-    () => [],
-    () => {}
-  );
+  const store = new SkillStore(user, { getWorkspace: () => open.folder, getDisabled: () => [], setDisabled: () => {} });
 
   return { store, open, a: firstDir, b: secondDir };
 }

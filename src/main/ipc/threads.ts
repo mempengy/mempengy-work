@@ -21,16 +21,14 @@ const setupHandlers = ({ settings, threads, projects }: Deps) =>
         throw new Error(copy.system.chats.needProject);
       }
 
-      return threads.create(
-        null,
-        settings.activeModel,
+      return threads.create(null, settings.activeModel, {
         title,
-        projectId ?? null,
-        null,
-        workspaceId ?? null,
-        chosenMode,
-        PERMISSIONS.includes(permission as PermissionMode) ? (permission as PermissionMode) : settings.permissionMode
-      );
+        projectId: projectId ?? null,
+        parentId: null,
+        workspaceId: workspaceId ?? null,
+        mode: chosenMode,
+        permission: PERMISSIONS.includes(permission as PermissionMode) ? (permission as PermissionMode) : settings.permissionMode
+      });
     },
     'threads:setPlan': (_e, id, on) => threads.setPlan(id, !!on),
     'threads:setHuddleMode': (_e, id, on) => threads.setHuddleMode(id, !!on),
@@ -78,7 +76,7 @@ const projectHandlers = ({ settings, projects }: Deps) =>
     },
     'projects:missingFolders': (_e, id) => projects.missingFolders(id),
     'projects:create': (_e, ...[workspaceId, name, instructions, folderPath, mode, extraFolders]) => {
-      projects.createProject(workspaceId, name, instructions, folderPath, mode === 'code' ? 'code' : 'work', extraFolders);
+      projects.createProject(workspaceId, name, { instructions, folderPath, mode: mode === 'code' ? 'code' : 'work', extraFolders });
 
       return projects.tree();
     },

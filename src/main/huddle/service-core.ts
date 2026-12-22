@@ -261,7 +261,14 @@ export class HuddleCore {
 
     const closed = this.d.huddles.create(threadId, copy.system.huddle.expertQuestions);
     this.d.huddles.end(closed.id, '');
-    const thread = this.d.threads.create(parent.workspace, parent.model, hat.name, parent.projectId, threadId, parent.workspaceId, 'work', parent.permission);
+    const thread = this.d.threads.create(parent.workspace, parent.model, {
+      title: hat.name,
+      projectId: parent.projectId,
+      parentId: threadId,
+      workspaceId: parent.workspaceId,
+      mode: 'work',
+      permission: parent.permission
+    });
 
     return this.d.huddles.addMember(closed.id, thread.id, hat);
   }

@@ -38,7 +38,8 @@ function startJobTool(jobs: JobManager, rootOf: (threadId: string) => string | n
 
       const sandbox = policy.getSandboxSettings?.() ?? DEFAULT_SANDBOX_SETTINGS;
       const args = withChatNetwork(threadId, sandbox, input);
-      const j = jobs.start(threadId, cwd, args.command, args.name, {
+      const j = jobs.start(threadId, cwd, args.command, {
+        name: args.name,
         sandbox,
         call: { network: args.network, unsandboxed: args.unsandboxed, folders: writableFoldersOf(cfg) }
       });

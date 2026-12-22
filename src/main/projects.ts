@@ -241,10 +241,12 @@ export class ProjectStore {
   createProject(
     workspaceId: string,
     name: string,
-    instructions = '',
-    folderPath: string | null = null,
-    mode: ThreadMode = 'work',
-    extraFolders: string[] = []
+    {
+      instructions = '',
+      folderPath = null,
+      mode = 'work',
+      extraFolders = []
+    }: { instructions?: string; folderPath?: string | null; mode?: ThreadMode; extraFolders?: string[] } = {}
   ): ProjectInfo {
     if (!this.orm.select({ id: workspaces.id }).from(workspaces).where(eq(workspaces.id, workspaceId)).get()) {
       throw new Error(copy.system.projects.noWorkspace);

@@ -29,7 +29,7 @@ test('a project keeps added folders, and refuses ones that overlap or are privat
   const threads = new ThreadStore(join(dir, 'a.db'));
   const projects = new ProjectStore(threads.db, dataDir);
   const ws = projects.tree().workspaces[0].id;
-  const project = projects.createProject(ws, 'Shop', '', web, 'code', [api, api]);
+  const project = projects.createProject(ws, 'Shop', { instructions: '', folderPath: web, mode: 'code', extraFolders: [api, api] });
   assert.deepEqual(projects.getProject(project.id)!.extraFolders, [api]);
   assert.throws(() => projects.updateProject(project.id, { extraFolders: [make('web/inner')] }), /overlaps/);
   assert.throws(() => projects.updateProject(project.id, { extraFolders: [dir] }), /overlaps/);
@@ -40,7 +40,7 @@ test('a project keeps added folders, and refuses ones that overlap or are privat
   // "Set as main" swaps the two.
   projects.updateProject(project.id, { folderPath: api, extraFolders: [web] });
   assert.equal(projects.getProject(project.id)!.folderPath, api);
-  const thread = threads.create(null, 'm', 'x', project.id, null, ws, 'code');
+  const thread = threads.create(null, 'm', { title: 'x', projectId: project.id, parentId: null, workspaceId: ws, mode: 'code' });
   assert.deepEqual(projects.foldersOf(thread.id), { folders: [web], missing: [], readOnly: false });
 });
 

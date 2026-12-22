@@ -48,7 +48,7 @@ async function statCard({ slide, theme }: Pick<Page, 'slide' | 'theme'>, st: Sta
     rectRadius: 0.08
   });
   if (st.icon) {
-    await icon({ s: slide, t: theme, y: top }, st.icon, accent, left + 0.3, top + 0.25, 0.5);
+    await icon({ s: slide, t: theme, y: top }, st.icon, { color: accent, left: left + 0.3, top: top + 0.25, size: 0.5 });
   } else {
     slide.addShape('rect', { x: left + 0.3, y: top + 0.3, w: 0.6, h: 0.06, ...fill(accent) });
   }

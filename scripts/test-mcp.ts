@@ -16,9 +16,9 @@ const cfg = parseMcpConfig(
 );
 ok(Object.keys(cfg).join() === 'fs,web', 'parses commands and urls, drops invalid');
 ok(Object.keys(parseMcpConfig('not json')).length === 0, 'bad json -> no servers');
-ok(Object.keys(interruptFor('ask', ['a__t'])).includes('a__t'), 'ask: mcp tool waits');
-ok(Object.keys(interruptFor('edits', ['a__t'])).includes('a__t'), 'edits: mcp tool waits');
-ok(Object.keys(interruptFor('auto', ['a__t'])).length === 0, 'auto: nothing waits');
+ok(Object.keys(interruptFor('ask', { external: ['a__t'] })).includes('a__t'), 'ask: mcp tool waits');
+ok(Object.keys(interruptFor('edits', { external: ['a__t'] })).includes('a__t'), 'edits: mcp tool waits');
+ok(Object.keys(interruptFor('auto', { external: ['a__t'] })).length === 0, 'auto: nothing waits');
 
 // No MCP server package is installed, so speak the protocol by hand: a tiny stdio server written inline.
 const dir = mkdtempSync(join(tmpdir(), 'mcp-'));

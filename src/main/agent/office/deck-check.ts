@@ -43,7 +43,10 @@ function bottomOf(primitive: Primitive): number {
   return words(primitive) ? inked(primitive).y + inked(primitive).h : 0;
 }
 
-export function checkSlide(slideNumber: number, width: number, height: number, primitives: Primitive[], sparseMatters: boolean): string[] {
+export function checkSlide(
+  slideNumber: number,
+  { width, height, primitives, sparseMatters }: { width: number; height: number; primitives: Primitive[]; sparseMatters: boolean }
+): string[] {
   // The sideways axis label of a matrix is turned, so its unturned box says nothing.
   const turned = new Set(primitives.filter((primitive) => primitive.name === 'Axis label').map((primitive) => primitive.shapeId));
   const upright = primitives.filter((primitive) => !turned.has(primitive.shapeId));
@@ -107,7 +110,7 @@ export async function checkLayout(bytes: Uint8Array, only?: number, covers: Read
       }
 
       const layout = deck.layoutSlide(i) as unknown as { width: number; height: number; primitives: Primitive[] };
-      out.push(...checkSlide(i + 1, layout.width, layout.height, layout.primitives, !covers.has(i + 1)));
+      out.push(...checkSlide(i + 1, { width: layout.width, height: layout.height, primitives: layout.primitives, sparseMatters: !covers.has(i + 1) }));
     }
 
     return out;

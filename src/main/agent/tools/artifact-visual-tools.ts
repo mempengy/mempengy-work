@@ -16,7 +16,7 @@ function a2uiCreateTool(session: ArtifactSession) {
       const taskId = taskOf(cfg);
       const fills = guardReplace(taskId, { title, kind: 'a2ui', replace, edit: 'a2ui_update' });
       const before = store.list(taskId).length;
-      const artifact = store.create(taskId, title, json, 'a2ui', creating(cfg, taskId, author, fills));
+      const artifact = store.create(taskId, title, json, { kind: 'a2ui', ...creating(cfg, taskId, author, fills) });
       const made = store.list(taskId).length > before;
 
       return `${made ? 'Created' : 'Replaced'} visual artifact #${artifact.id} "${artifact.title}" (version ${artifact.version}). Link it in chat or a doc with ${a2uiLinkMarker(artifact.id, artifact.title)} on its own line.`;
@@ -86,7 +86,7 @@ function a2uiUpdateTool(session: ArtifactSession) {
       // oxlint-disable-next-line id-denylist -- `data` is a property name fixed by the API, schema or caller
       const nextSurface = { root, components, data: dataModel ?? prevData };
       const json = serializeA2UI(nextSurface as A2UISurface);
-      const next = store.write(taskId, cur.id, title, json, 'a2ui', { actor: actorFor(cfg), baseVersion: base_version });
+      const next = store.write(taskId, cur.id, { title, markdown: json, kind: 'a2ui', actor: actorFor(cfg), baseVersion: base_version });
 
       return `Updated A2UI artifact #${next.id} "${next.title}" (version ${next.version}). Link it in chat or a doc with ${a2uiLinkMarker(next.id, next.title)} on its own line.`;
     }),
@@ -115,7 +115,7 @@ function htmlCreateTool(session: ArtifactSession) {
       const taskId = taskOf(cfg);
       const fills = guardReplace(taskId, { title, kind: 'html', replace, edit: 'html_update or artifact_edit' });
       const before = store.list(taskId).length;
-      const artifact = store.create(taskId, title, content, 'html', creating(cfg, taskId, author, fills));
+      const artifact = store.create(taskId, title, content, { kind: 'html', ...creating(cfg, taskId, author, fills) });
       const made = store.list(taskId).length > before;
 
       return `${made ? 'Created' : 'Replaced'} canvas #${artifact.id} "${artifact.title}" (version ${artifact.version}). Link it in chat or a doc with ${htmlLinkMarker(artifact.id, artifact.title)} on its own line.`;
@@ -150,7 +150,7 @@ function htmlUpdateTool(session: ArtifactSession) {
       }
 
       pageRule(cfg, cur.id);
-      const next = store.write(taskId, cur.id, title, validateHtml(html), 'html', { actor: actorFor(cfg), baseVersion: base_version });
+      const next = store.write(taskId, cur.id, { title, markdown: validateHtml(html), kind: 'html', actor: actorFor(cfg), baseVersion: base_version });
 
       return `Updated canvas #${next.id} "${next.title}" (version ${next.version}). Link it in chat or a doc with ${htmlLinkMarker(next.id, next.title)} on its own line.`;
     }),

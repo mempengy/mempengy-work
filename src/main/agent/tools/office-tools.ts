@@ -87,7 +87,10 @@ async function createFile(files: OfficeFiles, args: z.infer<typeof createSchema>
 
     const before = store.list(taskId).length;
     const { bytes, warnings } = await createOffice({ format, title, theme, brand, template, slides, sheets }, (path) => inFolders(cfg, path));
-    const artifact = store.createOffice(taskId, title, format, bytes, await textOf(bytes, format), {
+    const artifact = store.createOffice(taskId, title, {
+      format,
+      bytes,
+      markdown: await textOf(bytes, format),
       actor: files.actorFor(cfg),
       author: store.authorNamed(taskId, author),
       reauthor: blank

@@ -65,7 +65,7 @@ export function coreTools(deps: CoreToolDeps): NonNullable<AgentDeps['tools']> {
     ...(settings.computerUse ? deps.computer : []),
     ...shellTools(sandboxed),
     ...browserTools(getBrowser),
-    ...artifactTools(artifacts, deps.comments, resourceOf, huddle.actorOf, huddle.claiming),
+    ...artifactTools(artifacts, deps.comments, { resourceThreadId: resourceOf, actorOf: huddle.actorOf, claims: huddle.claiming }),
     ...officeTools(artifacts, resourceOf, deps.officeLive, huddle.actorOf),
     ...huddle.tools(),
     ...askTools(),

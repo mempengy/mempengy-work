@@ -35,7 +35,7 @@ function setup() {
         { id: 'e2', source: 'b', target: 'c' }
       ]
     }),
-    'flow'
+    { kind: 'flow' }
   );
   const read = () => parseFlow(store.get('t1', flow.id)!.markdown);
 

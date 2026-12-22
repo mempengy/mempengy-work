@@ -12,11 +12,13 @@ export class ThreadTranscript extends ThreadTable {
   appendUser(
     threadId: string,
     text: string,
-    attachments: Attachment[] = [],
-    checkpointId?: string | null,
-    quiet = false,
-    replyTo?: string,
-    focusHatId?: string
+    {
+      attachments = [],
+      checkpointId,
+      quiet = false,
+      replyTo,
+      focusHatId
+    }: { attachments?: Attachment[]; checkpointId?: string | null; quiet?: boolean; replyTo?: string; focusHatId?: string } = {}
   ) {
     this.flush(threadId);
     const payload: { text: string; attachments?: Attachment[]; checkpointId?: string | null; quiet?: boolean; replyTo?: string; focusHatId?: string } = {

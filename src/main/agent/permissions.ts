@@ -85,12 +85,21 @@ function contextOf(call: CallToReview, allowed: (threadId: string | undefined) =
  */
 export function interruptFor(
   mode: PermissionMode,
-  external: string[] = [],
-  sandbox: SandboxConfig = { enabled: true, network: false },
-  allowed: (threadId: string | undefined) => string[] = () => [],
-  chat: ThreadMode = 'code',
-  isPlanning?: (threadId: string) => boolean,
-  computer = false
+  {
+    external = [],
+    sandbox = { enabled: true, network: false },
+    allowed = () => [],
+    chat = 'code',
+    isPlanning,
+    computer = false
+  }: {
+    external?: string[];
+    sandbox?: SandboxConfig;
+    allowed?: (threadId: string | undefined) => string[];
+    chat?: ThreadMode;
+    isPlanning?: (threadId: string) => boolean;
+    computer?: boolean;
+  } = {}
 ): Record<string, Review> {
   const planAware = chat === 'code' && !!isPlanning;
   const needs = (effect: ReturnType<typeof effectOf>) => mayAsk(effect, mode) || (planAware && planMayAsk(effect));

@@ -170,7 +170,7 @@ export class ThreadService {
       cut.beforeItemId !== undefined && cut.upToCheckpointId === undefined && this.d.agent.checkpointBeforeCompact
         ? await this.d.agent.checkpointBeforeCompact(id)
         : cut.upToCheckpointId;
-    const forked = this.d.threads.clone(id, cut.beforeItemId);
+    const forked = this.d.threads.clone(id, { beforeItemId: cut.beforeItemId });
     const memberChats: string[] = [];
     try {
       await this.d.agent.forkThread(id, forked.id, upToCheckpointId);
@@ -215,7 +215,7 @@ export class ThreadService {
 
       const memberMap = new Map<string, string>();
       for (const member of huddles.everyMember(huddle.id)) {
-        const copy = threads.clone(member.threadId, undefined, member.name, true, to);
+        const copy = threads.clone(member.threadId, { title: member.name, copyTranscript: true, parentId: to });
         created.push(copy.id);
         await agent.forkThread(member.threadId, copy.id);
         memberMap.set(member.threadId, copy.id);
@@ -250,7 +250,11 @@ export class ThreadService {
       throw new Error(catalog.system.chats.conversationNotFound);
     }
 
-    const forked = this.d.threads.clone(id, cut.beforeItemId, catalog.system.chats.sideTitle(clean.label.slice(0, 42)), false);
+    const forked = this.d.threads.clone(id, {
+      beforeItemId: cut.beforeItemId,
+      title: catalog.system.chats.sideTitle(clean.label.slice(0, 42)),
+      copyTranscript: false
+    });
     try {
       await this.d.agent.forkThread(id, forked.id, cut.upToCheckpointId);
       this.d.threads.markSideChat(forked.id, clean);

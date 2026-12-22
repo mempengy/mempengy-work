@@ -126,9 +126,19 @@ export class SessionStore {
   }
 
   /** The user sent a message. */
-  user(threadId: string, text: string, attachments: Attachment[], checkpointId: string | null, quiet = false, replyTo?: string, focusHatId?: string) {
+  user(
+    threadId: string,
+    text: string,
+    {
+      attachments,
+      checkpointId,
+      quiet = false,
+      replyTo,
+      focusHatId
+    }: { attachments: Attachment[]; checkpointId: string | null; quiet?: boolean; replyTo?: string; focusHatId?: string }
+  ) {
     const session = this.session(threadId);
-    const id = this.threads.appendUser(threadId, text, attachments, checkpointId, quiet, replyTo, focusHatId);
+    const id = this.threads.appendUser(threadId, text, { attachments, checkpointId, quiet, replyTo, focusHatId });
     this.apply(threadId, session, {
       kind: 'user',
       text,

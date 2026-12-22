@@ -9,7 +9,7 @@ test('side chats and huddle members are left out of the chat list and of search'
   const sessions = new SessionStore(threads);
   const chat = () => {
     const { id } = threads.create(null, 'm');
-    sessions.user(id, 'pelican', [], null);
+    sessions.user(id, 'pelican', { attachments: [], checkpointId: null });
 
     return id;
   };

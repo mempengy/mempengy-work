@@ -13,9 +13,11 @@ export { authorArg } from './artifact-args';
 export function artifactTools(
   store: ArtifactStore,
   comments: CommentStore,
-  resourceThreadId: (threadId: string) => string = (id) => id,
-  actorOf: (threadId: string) => Actor = () => 'persona',
-  claims?: ClaimAccess
+  {
+    resourceThreadId = (id) => id,
+    actorOf = () => 'persona',
+    claims
+  }: { resourceThreadId?: (threadId: string) => string; actorOf?: (threadId: string) => Actor; claims?: ClaimAccess } = {}
 ) {
   const session = new ArtifactSession(store, comments, claims, { resourceThreadId, actorOf });
 

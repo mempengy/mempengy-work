@@ -53,12 +53,21 @@ export class ThreadTable {
   create(
     workspace: string | null,
     model: string,
-    title = copy.system.chats.newTitle,
-    projectId: string | null = null,
-    parentId: string | null = null,
-    workspaceId: string | null = null,
-    mode: ThreadMode = 'work',
-    permission: PermissionMode | null = null
+    {
+      title = copy.system.chats.newTitle,
+      projectId = null,
+      parentId = null,
+      workspaceId = null,
+      mode = 'work',
+      permission = null
+    }: {
+      title?: string;
+      projectId?: string | null;
+      parentId?: string | null;
+      workspaceId?: string | null;
+      mode?: ThreadMode;
+      permission?: PermissionMode | null;
+    } = {}
   ): ThreadRow {
     const now = Date.now();
     const id = randomUUID();

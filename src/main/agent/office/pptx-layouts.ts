@@ -26,7 +26,7 @@ type Box = { x: number; y: number; w: number; h: number };
 
 const panel = (ctx: Ctx, box: Box) => ctx.s.addShape('roundRect', { ...box, ...fill(ctx.t.panel), rectRadius: 0.08 });
 
-export const icon = async (ctx: Ctx, name: string, color: string, left: number, top: number, size: number) =>
+export const icon = async (ctx: Ctx, name: string, { color, left, top, size }: { color: string; left: number; top: number; size: number }) =>
   // oxlint-disable-next-line id-denylist -- `data` is a property name fixed by the API, schema or caller
   void ctx.s.addImage({ data: await iconData(name, color), x: left, y: top, w: size, h: size });
 
@@ -43,7 +43,7 @@ interface Disc {
 async function disc(ctx: Ctx, { x, y, diameter, label, iconName, color }: Disc) {
   ctx.s.addShape('ellipse', { x, y, w: diameter, h: diameter, ...fill(color) });
   if (iconName) {
-    await icon(ctx, iconName, onColor(color), x + diameter * 0.22, y + diameter * 0.22, diameter * 0.56);
+    await icon(ctx, iconName, { color: onColor(color), left: x + diameter * 0.22, top: y + diameter * 0.22, size: diameter * 0.56 });
   } else {
     ctx.s.addText(label, {
       x,
@@ -166,7 +166,7 @@ export async function matrix(ctx: Ctx, items: NonNullable<SlideSpec['items']>, x
     const cellTop = ctx.y + Math.floor(i / 2) * (cellHeight + 0.15);
     panel(ctx, { x: cellLeft, y: cellTop, w: cellWidth, h: cellHeight });
     if (it.icon) {
-      await icon(ctx, it.icon, ctx.t.accent, cellLeft + cellWidth - 0.7, cellTop + 0.2, 0.45);
+      await icon(ctx, it.icon, { color: ctx.t.accent, left: cellLeft + cellWidth - 0.7, top: cellTop + 0.2, size: 0.45 });
     }
 
     text(ctx, it.title, { x: cellLeft + 0.25, y: cellTop + 0.2, w: cellWidth - 1.1, h: 0.45, fontFace: ctx.t.heading, fontSize: 20, bold: true });

@@ -8,11 +8,11 @@ import { flowLinkMarker, parseFlow, parseFlowLink } from '../src/shared/flow';
 import { docLinkMarker, parseDocLink } from '../src/shared/doc-link';
 
 const threads = new ThreadStore(':memory:');
-const thread = threads.create('/w', 'm', 'x');
-const t2 = threads.create('/w', 'm', 'y');
+const thread = threads.create('/w', 'm', { title: 'x' });
+const t2 = threads.create('/w', 'm', { title: 'y' });
 const store = new ArtifactStore(threads.db);
 assert.equal(store.get(thread.id), null);
-assert.throws(() => store.edit(thread.id, undefined, 'a', 'b'), /no artifact yet/);
+assert.throws(() => store.edit(thread.id, undefined, { oldText: 'a', newText: 'b' }), /no artifact yet/);
 
 // create / replace-by-title / new title
 const brief = store.create(thread.id, 'Brief', '# Brief\n\nHello world.\nHello again.\n');
@@ -29,17 +29,17 @@ assert.equal(store.get(thread.id, brief.id)!.title, 'Brief');
 
 // isolation between tasks
 assert.equal(store.get(t2.id, brief.id), null);
-assert.throws(() => store.edit(t2.id, brief.id, 'x', 'y'), /no artifact #/);
+assert.throws(() => store.edit(t2.id, brief.id, { oldText: 'x', newText: 'y' }), /no artifact #/);
 assert.equal(store.versions(t2.id, brief.id).length, 0);
 assert.equal(store.list(t2.id).length, 0);
 store.save(t2.id, brief.id, 'hijack');
 assert.ok(store.get(thread.id, brief.id)!.markdown.includes('rewritten'), 'other task cannot save');
 
 // edit rules, versions
-store.write(thread.id, brief.id, 'Brief', '# Brief\n\nHello world.\nHello again.\n');
-store.edit(thread.id, brief.id, 'world', 'there');
-assert.throws(() => store.edit(thread.id, brief.id, 'Hello', 'Bye'), /2 places/);
-assert.throws(() => store.edit(thread.id, brief.id, 'nope', 'x'), /not found/);
+store.write(thread.id, brief.id, { title: 'Brief', markdown: '# Brief\n\nHello world.\nHello again.\n' });
+store.edit(thread.id, brief.id, { oldText: 'world', newText: 'there' });
+assert.throws(() => store.edit(thread.id, brief.id, { oldText: 'Hello', newText: 'Bye' }), /2 places/);
+assert.throws(() => store.edit(thread.id, brief.id, { oldText: 'nope', newText: 'x' }), /not found/);
 assert.ok(store.get(thread.id, brief.id)!.markdown.includes('Hello there.'));
 assert.equal(store.versions(thread.id, plan.id).length, 0, 'versions are per document');
 store.save(thread.id, brief.id, '# Renamed\n\nbody');
@@ -52,7 +52,7 @@ const restored = store.restore(thread.id, brief.id, oldest.id)!;
 assert.ok(restored.version > 1);
 assert.equal(store.restore(thread.id, brief.id, 99999)!.id, brief.id);
 for (let i = 0; i < 60; i++) {
-  store.write(thread.id, plan.id, undefined, `v${i}`);
+  store.write(thread.id, plan.id, { markdown: `v${i}` });
 }
 
 assert.equal(store.versions(thread.id, plan.id).length, 50);
@@ -83,10 +83,10 @@ assert.match(await tools.artifact_read.invoke({}, cfg), /pass artifact_id/);
 assert.match(await tools.artifact_edit.invoke({ artifact_id: one.id, old_text: 'zzz', new_text: 'y' }, cfg), /^Error: old_text was not found/);
 
 // Side-chat tools resolve to the parent's artifacts and comments without copying them.
-const side = threads.clone(thread.id, undefined, 'Side chat', false);
+const side = threads.clone(thread.id, { title: 'Side chat', copyTranscript: false });
 threads.markSideChat(side.id, { type: 'doc', label: 'Brief', quote: 'Hello' });
 const sideTools: Record<string, StructuredToolInterface> = Object.fromEntries(
-  artifactTools(store, cs, (id) => threads.resourceThreadId(id)).map((tool) => [tool.name, tool])
+  artifactTools(store, cs, { resourceThreadId: (id) => threads.resourceThreadId(id) }).map((tool) => [tool.name, tool])
 );
 const sideCfg = { configurable: { thread_id: side.id } };
 assert.equal(threads.resourceThreadId(side.id), thread.id);
@@ -104,7 +104,7 @@ threads.delete(thread.id);
 assert.equal(store.list(thread.id).length, 0);
 
 // flow artifacts: create, update preserving positions, validation, and link syntax
-const t3 = threads.create('/w', 'm', 'flows');
+const t3 = threads.create('/w', 'm', { title: 'flows' });
 const cfg3 = { configurable: { thread_id: t3.id } };
 const fMsg = await tools.flow_create.invoke(
   {
@@ -163,13 +163,13 @@ assert.match(
   /^Error: Edge at index 0 references unknown target node "missing"/
 );
 // Same title with different kind creates a separate artifact instead of overwriting
-const sameTitleDoc = store.create(t3.id, 'Auth Flow', '# Auth Flow\n\ndoc body', 'doc');
+const sameTitleDoc = store.create(t3.id, 'Auth Flow', '# Auth Flow\n\ndoc body', { kind: 'doc' });
 assert.notEqual(sameTitleDoc.id, fRow.id, 'doc with same title does not overwrite flow');
 assert.equal(sameTitleDoc.kind, 'doc');
 assert.equal(store.get(t3.id, fRow.id)!.kind, 'flow', 'existing flow stays untouched');
 assert.equal(store.list(t3.id).length, 2);
 // Same title and same kind replaces
-const replacedFlow = store.create(t3.id, 'auth flow', store.get(t3.id, fRow.id)!.markdown, 'flow');
+const replacedFlow = store.create(t3.id, 'auth flow', store.get(t3.id, fRow.id)!.markdown, { kind: 'flow' });
 assert.equal(replacedFlow.id, fRow.id, 'same title + same kind replaces');
 assert.equal(store.list(t3.id).length, 2);
 threads.delete(t3.id);
@@ -178,7 +178,7 @@ console.log('artifacts: all checks passed');
 
 // authorship: who an artifact is by, who last changed it, and when
 {
-  const t3 = threads.create('/w', 'm', 'z');
+  const t3 = threads.create('/w', 'm', { title: 'z' });
   const member = 'member:m1' as const;
   store.people = {
     nameOf: (actor) => {
@@ -197,12 +197,12 @@ console.log('artifacts: all checks passed');
     },
     names: () => ['Pengy', 'Budget analyst']
   };
-  const made = store.create(t3.id, 'Costs', '# Costs\n\nbody', 'doc', { actor: member });
+  const made = store.create(t3.id, 'Costs', '# Costs\n\nbody', { kind: 'doc', actor: member });
   assert.equal(made.author, member);
   assert.equal(made.authorName, 'Budget analyst');
   assert.equal(made.editor, member);
   assert.ok(made.createdAt);
-  const edited = store.write(t3.id, made.id, undefined, '# Costs\n\nmore');
+  const edited = store.write(t3.id, made.id, { markdown: '# Costs\n\nmore' });
   assert.equal(edited.author, member, 'a later write keeps the author');
   assert.equal(edited.editor, 'persona');
   assert.equal(edited.createdAt, made.createdAt);
@@ -227,21 +227,21 @@ console.log('artifacts: all checks passed');
   assert.ok(!of('Nope'), 'nothing is made for an unknown author');
   await tool.artifact_create.invoke({ title: 'Theirs', markdown: 'y', replace: true }, c3);
   assert.equal(of('Theirs').author, 'user', 'a replaced artifact keeps its author');
-  store.create(t3.id, 'Empty', '', 'doc', { actor: 'user' });
+  store.create(t3.id, 'Empty', '', { kind: 'doc', actor: 'user' });
   await tool.artifact_create.invoke({ title: 'Empty', markdown: 'filled' }, c3);
   assert.equal(of('Empty').author, 'persona', 'filling an empty one takes the author from the call');
   assert.match(await tool.artifact_list.invoke({}, c3), /"Path" \(version 1, by Budget analyst\)/);
 
   // the Office editor saves after merging the agent's change: that is not the user's edit
-  const file = store.createOffice(t3.id, 'Sheet', 'xlsx', new Uint8Array([1]), 'one');
-  store.saveBytes(t3.id, file.id, new Uint8Array([2]), 'two', false);
+  const file = store.createOffice(t3.id, 'Sheet', { format: 'xlsx', bytes: new Uint8Array([1]), markdown: 'one' });
+  store.saveBytes(t3.id, file.id, { bytes: new Uint8Array([2]), markdown: 'two', byUser: false });
   const after = store.get(t3.id, file.id)!;
   assert.equal(after.editor, 'persona');
   assert.equal(after.actor, 'persona');
   assert.equal(after.markdown, 'two');
   assert.equal(after.updatedAt, file.updatedAt);
   assert.equal(store.versions(t3.id, file.id).length, 0);
-  store.saveBytes(t3.id, file.id, new Uint8Array([3]), 'three');
+  store.saveBytes(t3.id, file.id, { bytes: new Uint8Array([3]), markdown: 'three' });
   assert.equal(store.get(t3.id, file.id)!.editor, 'user');
   assert.equal(store.get(t3.id, file.id)!.author, 'persona');
   console.log('authorship ok');

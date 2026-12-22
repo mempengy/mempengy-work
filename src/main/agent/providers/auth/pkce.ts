@@ -192,10 +192,7 @@ export async function exchangePkceCode(
   cfg: PkceFlowConfig,
   code: string,
   verifier: string,
-  callbackUrl: string,
-  fetchFn: typeof fetch = fetch,
-  signal?: AbortSignal,
-  now = Date.now()
+  { callbackUrl, fetchFn = fetch, signal, now = Date.now() }: { callbackUrl: string; fetchFn?: typeof fetch; signal?: AbortSignal; now?: number }
 ): Promise<OAuthTokenResult> {
   const encoding = cfg.encoding ?? 'json';
   const params: Record<string, string> = {

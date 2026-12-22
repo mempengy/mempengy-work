@@ -11,8 +11,8 @@ const spec = { name: 'Security Reviewer', short: 'Finds exploitable holes', prom
 
 function setup(opts: { enabled?: boolean; limit?: number } = {}) {
   const threads = new ThreadStore(':memory:');
-  const chat = threads.create(null, 'm', 'Chat');
-  const other = threads.create(null, 'm', 'Other chat');
+  const chat = threads.create(null, 'm', { title: 'Chat' });
+  const other = threads.create(null, 'm', { title: 'Other chat' });
   const huddles = new HuddleStore(threads.db);
   const custom = new HatStore(threads.db);
   const chatHats = new ChatHatStore(threads.db, custom);
@@ -110,7 +110,7 @@ test('making it permanent is refused when the name is taken', () => {
 test('a hatched expert always gives a first take, even when the facilitator leaves it on call', () => {
   const { chat, huddles, service } = setup();
   const hat = service.hatch(chat.id, spec);
-  const huddle = service.start(chat.id, 'Check', ['critic', hat.id], undefined, ['critic']);
+  const huddle = service.start(chat.id, 'Check', ['critic', hat.id], { firstTake: ['critic'] });
   assert.equal(huddles.memberByName(huddle.id, 'Security Reviewer')!.onCall, false);
   assert.equal(huddles.memberByName(huddle.id, 'Critic')!.onCall, false);
 });

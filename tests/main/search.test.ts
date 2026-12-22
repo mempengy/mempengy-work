@@ -32,7 +32,7 @@ test('ignores subagent output, tool events and side chats', () => {
   store.appendUser(first, 'hello');
   store.appendEvent(first, { type: 'token', ns: ['sub'], text: 'secretword' });
   assert.deepEqual(store.search('secretword'), []);
-  const side = store.clone(first, undefined, 'Side', false);
+  const side = store.clone(first, { title: 'Side', copyTranscript: false });
   store.markSideChat(side.id, { type: 'chat', label: 'l', quote: 'q' });
   store.appendUser(side.id, 'sidechatonly');
   assert.deepEqual(store.search('sidechatonly'), []);

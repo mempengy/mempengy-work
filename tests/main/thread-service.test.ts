@@ -36,7 +36,7 @@ function setup() {
   };
   const id = threads.create(null, 'm').id;
   const turn = (text: string, checkpoint: string | null) => {
-    sessions.user(id, text, [], checkpoint);
+    sessions.user(id, text, { attachments: [], checkpointId: checkpoint });
     sessions.emit(id, { type: 'run_end', threadId: id, reason: 'done' });
   };
 
@@ -45,7 +45,7 @@ function setup() {
 
 test('deleting a chat removes its side chats first, and everything that belonged to each', async () => {
   const { service, threads, log, id } = setup();
-  const side = threads.clone(id, undefined, 'Side chat', false);
+  const side = threads.clone(id, { title: 'Side chat', copyTranscript: false });
   threads.markSideChat(side.id, { type: 'chat', label: 'l', quote: 'q' });
   await service.delete(id);
   assert.ok(!threads.get(id));
@@ -84,7 +84,7 @@ test('rewinding to the first message empties the chat', async () => {
 test('a message with no saved checkpoint cannot be a starting point, and each action says so in its own words', async () => {
   const { service, id, turn, sessions } = setup();
   turn('one', null);
-  sessions.user(id, 'two', [], null);
+  sessions.user(id, 'two', { attachments: [], checkpointId: null });
   sessions.emit(id, { type: 'run_end', threadId: id, reason: 'done' });
   // a row saved before checkpoints existed has none at all
   const threadsDb = (service as unknown as { d: { threads: ThreadStore } }).d.threads;
@@ -197,8 +197,8 @@ test("deleting a chat also deletes its huddle members' chats, the removed ones t
   const { deps, threads, id } = setup();
   const huddles = new HuddleStore(threads.db);
   const huddle = huddles.create(id, 'Goal');
-  const critic = threads.create(null, 'm', 'Critic', null, id);
-  const legal = threads.create(null, 'm', 'Legal', null, id);
+  const critic = threads.create(null, 'm', { title: 'Critic', projectId: null, parentId: id });
+  const legal = threads.create(null, 'm', { title: 'Legal', projectId: null, parentId: id });
   const hat = { id: 'critic', name: 'Critic' } as never;
   huddles.addMember(huddle.id, critic.id, hat);
   huddles.addMember(huddle.id, legal.id, { id: 'legal', name: 'Legal' } as never);
@@ -212,11 +212,11 @@ test("deleting a chat also deletes its huddle members' chats, the removed ones t
 
 test('chats left behind by a deleted huddle are found, and forks of a deleted chat are not', () => {
   const { threads, sessions, id } = setup();
-  const parent = threads.create(null, 'm', 'Parent');
-  const member = threads.create(null, 'm', 'Critic', null, parent.id);
-  sessions.user(member.id, '[Huddle] Goal: price it\nDocuments in this chat: none yet.\nStart with your first take.', [], null);
-  const fork = threads.create(null, 'm', 'A fork', null, parent.id);
-  sessions.user(fork.id, 'Try another angle', [], null);
+  const parent = threads.create(null, 'm', { title: 'Parent' });
+  const member = threads.create(null, 'm', { title: 'Critic', projectId: null, parentId: parent.id });
+  sessions.user(member.id, '[Huddle] Goal: price it\nDocuments in this chat: none yet.\nStart with your first take.', { attachments: [], checkpointId: null });
+  const fork = threads.create(null, 'm', { title: 'A fork', projectId: null, parentId: parent.id });
+  sessions.user(fork.id, 'Try another angle', { attachments: [], checkpointId: null });
   threads.delete(parent.id);
   void id;
   assert.deepEqual(threads.orphanedMemberChats(), [member.id]);
@@ -228,8 +228,8 @@ test('forking copies the huddles in the copied transcript with their members, fl
   const chatHats = new ChatHatStore(threads.db, new HatStore(threads.db));
   const hatched = chatHats.create(id, { name: 'Tax Guru', initials: 'TG', color: 3, short: '', prompt: 'p' }, 5);
   const huddle = huddles.create(id, 'Goal');
-  const member = threads.create(null, 'm', 'Tax Guru', null, id);
-  sessions.user(member.id, 'brief', [], null);
+  const member = threads.create(null, 'm', { title: 'Tax Guru', projectId: null, parentId: id });
+  sessions.user(member.id, 'brief', { attachments: [], checkpointId: null });
   huddles.addMember(huddle.id, member.id, hatched);
   const msg = huddles.post({
     huddleId: huddle.id,
@@ -274,9 +274,9 @@ test('rewinding puts back who the user was talking to as of the message before',
     ...deps,
     huddles: { ofThread: () => [], everyMember: () => [], copyTo: (() => undefined) as never, setFocus: (_t, hat) => void set.push(hat) }
   });
-  threads.appendUser(id, 'to Ada', [], 'cp1', true, 'Ada', 'hat-ada');
-  threads.appendUser(id, 'to anyone', [], 'cp2');
-  threads.appendUser(id, 'later', [], 'cp3');
+  threads.appendUser(id, 'to Ada', { attachments: [], checkpointId: 'cp1', quiet: true, replyTo: 'Ada', focusHatId: 'hat-ada' });
+  threads.appendUser(id, 'to anyone', { attachments: [], checkpointId: 'cp2' });
+  threads.appendUser(id, 'later', { attachments: [], checkpointId: 'cp3' });
   await svc.rewind(id, 2);
   await svc.rewind(id, 1);
   assert.deepEqual(set, [null, 'hat-ada']);

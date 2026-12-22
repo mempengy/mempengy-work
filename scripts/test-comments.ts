@@ -6,23 +6,23 @@ import { CommentStore } from '../src/main/comments';
 import { artifactTools } from '../src/main/agent/tools/artifact-tools';
 
 const th = new ThreadStore(':memory:');
-const first = th.create('/w', 'm', 'a'),
-  second = th.create('/w', 'm', 'b');
+const first = th.create('/w', 'm', { title: 'a' }),
+  second = th.create('/w', 'm', { title: 'b' });
 const comments = new CommentStore(th.db);
 const arts = new ArtifactStore(th.db);
 const docA = arts.create(first.id, 'Doc A', 'x'),
   docA2 = arts.create(first.id, 'Doc A2', 'y');
-const t1 = comments.add(first.id, docA.id, '  the price  ', 'Is this right?', 'user');
+const t1 = comments.add(first.id, docA.id, { quote: '  the price  ', body: 'Is this right?', author: 'user' });
 assert.equal(t1.quote, 'the price');
 assert.equal(t1.parentId, null);
 assert.equal(t1.author, 'user');
-assert.throws(() => comments.add(first.id, docA.id, 'q', '   ', 'user'), /some text/);
+assert.throws(() => comments.add(first.id, docA.id, { quote: 'q', body: '   ', author: 'user' }), /some text/);
 const reply = comments.reply(first.id, t1.id, 'Fixed it.', 'persona');
 assert.equal(reply.parentId, t1.id);
 assert.throws(() => comments.reply(first.id, reply.id, 'nested', 'user'), /no comment thread/, 'replies cannot be replied to');
 assert.throws(() => comments.reply(second.id, t1.id, 'x', 'user'), /no comment thread/, 'other task cannot reach it');
 assert.equal(comments.list(second.id).length, 0);
-const other = comments.add(first.id, docA2.id, 'qq', 'on doc 2', 'user');
+const other = comments.add(first.id, docA2.id, { quote: 'qq', body: 'on doc 2', author: 'user' });
 assert.equal(comments.list(first.id, docA.id).length, 2);
 assert.equal(comments.list(first.id, docA2.id).length, 1);
 assert.equal(comments.reply(first.id, other.id, 'r', 'user').docId, docA2.id, 'replies stay on the document');
@@ -37,7 +37,7 @@ assert.throws(() => comments.resolve(second.id, t1.id, true), /no comment thread
 comments.resolve(first.id, t1.id, false);
 comments.delete(first.id, t1.id);
 assert.equal(comments.list(first.id).length, 0, 'deleting the thread removes replies');
-const t2 = comments.add(first.id, docA.id, 'x', 'y', 'user');
+const t2 = comments.add(first.id, docA.id, { quote: 'x', body: 'y', author: 'user' });
 const tools: Record<string, StructuredToolInterface> = Object.fromEntries(artifactTools(arts, comments).map((tool) => [tool.name, tool]));
 const cfg = { configurable: { thread_id: first.id } };
 const listed = await tools.artifact_comments.invoke({}, cfg);

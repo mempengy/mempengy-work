@@ -24,7 +24,7 @@ function floorTools(service: HuddleService) {
     ),
     tool(
       safe<{ member: string; question: string; artifact_id?: number; quote?: string }>(({ member, question, artifact_id, quote }, cfg) => {
-        const message = service.ask(threadOf(cfg), member, question, artifact_id, quote);
+        const message = service.ask(threadOf(cfg), member, question, { artifactId: artifact_id, quote });
 
         return `Asked ${member} (thread ${message.id}). The answer comes to you as a [Huddle] message.`;
       }),
@@ -113,7 +113,7 @@ function startTool(service: HuddleService) {
         );
       }
 
-      const huddle = service.start(threadOf(cfg), goal, hats, title, first_take);
+      const huddle = service.start(threadOf(cfg), goal, hats, { title, firstTake: first_take });
       const late = service.onCallNames(threadOf(cfg));
 
       return `Huddle started: ${huddle.goal}. ${service.members(threadOf(cfg))}${late.length ? ` On call, waiting for you: ${late.join(', ')}. Call each with huddle_tell once the documents they work on exist.` : ''} Do not answer the question yourself and say nothing about the Huddle session: the experts do the work and their messages appear in the chat. End your turn now with no text, and wait for their [Huddle] messages.`;

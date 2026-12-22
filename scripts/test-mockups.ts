@@ -141,8 +141,8 @@ ok('ArtifactStore preserves a2ui and html kinds separately', () => {
   migrateDatabase(db);
   db.exec("INSERT INTO threads (id, title, model, created_at, updated_at) VALUES ('t1', 't', 'm', 1, 1)");
   const store = new ArtifactStore(db);
-  const ui = store.create('t1', 'Signup', JSON.stringify({ root: 'r', components: [{ id: 'r', type: 'Text', props: { text: 'Hi' } }] }), 'a2ui');
-  const html = store.create('t1', 'Signup', '<div>Mockup</div>', 'html');
+  const ui = store.create('t1', 'Signup', JSON.stringify({ root: 'r', components: [{ id: 'r', type: 'Text', props: { text: 'Hi' } }] }), { kind: 'a2ui' });
+  const html = store.create('t1', 'Signup', '<div>Mockup</div>', { kind: 'html' });
   assert.equal(ui.kind, 'a2ui');
   assert.equal(html.kind, 'html');
   assert.notEqual(ui.id, html.id);

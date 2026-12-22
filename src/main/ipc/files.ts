@@ -55,13 +55,16 @@ const documentHandlers = ({ artifacts, officeLive, comments }: Deps) =>
           ? (() => {
               const title = artifacts.freeTitle(id, copy.system.files.untitledDocument, 'doc');
 
-              return artifacts.create(id, title, blankDoc(title), 'doc', { actor: 'user' });
+              return artifacts.create(id, title, blankDoc(title), { kind: 'doc', actor: 'user' });
             })()
           : await (async () => {
               const base = { xlsx: copy.system.files.untitledSpreadsheet, pptx: copy.system.files.untitledPresentation }[what];
               const bytes = await blankOffice(what);
 
-              return artifacts.createOffice(id, artifacts.freeTitle(id, base, 'office', what), what, bytes, (await textOf(bytes, what)) || '', {
+              return artifacts.createOffice(id, artifacts.freeTitle(id, base, 'office', what), {
+                format: what,
+                bytes,
+                markdown: (await textOf(bytes, what)) || '',
                 actor: 'user'
               });
             })();
@@ -85,13 +88,13 @@ const documentHandlers = ({ artifacts, officeLive, comments }: Deps) =>
       const artifact = artifacts.get(id, doc);
       // If the engine cannot read the file, keep the old text rather than blanking it.
       const text = artifact?.kind === 'office' && artifact.format ? (await textOf(bytes, artifact.format)) || undefined : undefined;
-      artifacts.saveBytes(id, doc, bytes, text, byUser);
+      artifacts.saveBytes(id, doc, { bytes, markdown: text, byUser });
     },
     'office:liveReply': (_e, rid, value) => officeLive.reply(rid, value),
     'artifacts:versions': (_e, id, doc) => artifacts.versions(id, doc),
     'artifacts:restore': (_e, id, doc, version) => artifacts.restore(id, doc, version, { actor: 'user' }),
     'comments:list': (_e, id, doc) => comments.list(id, doc),
-    'comments:add': (_e, ...[id, doc, quote, body]) => comments.add(id, doc, quote, body, 'user'),
+    'comments:add': (_e, ...[id, doc, quote, body]) => comments.add(id, doc, { quote, body, author: 'user' }),
     'comments:reply': (_e, id, parent, body) => comments.reply(id, parent, body, 'user'),
     'comments:resolve': (_e, id, commentId, isResolved) => comments.resolve(id, commentId, isResolved),
     'comments:delete': (_e, id, commentId) => comments.delete(id, commentId)

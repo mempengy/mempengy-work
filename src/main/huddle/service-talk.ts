@@ -204,7 +204,7 @@ export class HuddleTalk extends HuddleEnding {
     return this.options.blindRound;
   }
 
-  ask(threadId: string, name: string, question: string, artifactId?: number, quote?: string): MessageRow {
+  ask(threadId: string, name: string, question: string, { artifactId, quote }: { artifactId?: number; quote?: string } = {}): MessageRow {
     const me = this.requireMember(threadId);
     const huddle = this.d.huddles.get(me.huddleId)!;
     const target = this.d.huddles.memberByName(huddle.id, name);
@@ -239,7 +239,9 @@ export class HuddleTalk extends HuddleEnding {
     }
 
     const commentId =
-      artifactId && quote ? this.d.comments.add(huddle.threadId, artifactId, quote, `@${target.name} ${body}`, memberActor(me.threadId)).id : null;
+      artifactId && quote
+        ? this.d.comments.add(huddle.threadId, artifactId, { quote, body: `@${target.name} ${body}`, author: memberActor(me.threadId) }).id
+        : null;
 
     return this.send(
       huddle.id,

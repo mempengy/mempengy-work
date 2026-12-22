@@ -19,7 +19,7 @@ interface Fixture {
 /** Seeds a 3-turn conversation with chained LangGraph checkpoints, and a commented artifact. */
 async function seedSource({ threads, artifacts, comments, saver, src }: Fixture) {
   // Turn 0
-  threads.appendUser(src.id, 'First question', [], null);
+  threads.appendUser(src.id, 'First question', { attachments: [], checkpointId: null });
   const cp1Cfg = await saver.put(
     { configurable: { thread_id: src.id, checkpoint_ns: '' } },
     { v: 1, id: 'cp-1', ts: '2026-01-01T00:00:01Z', channel_values: { turn: 1 }, channel_versions: {}, versions_seen: {}, pending_sends: [] },
@@ -31,7 +31,7 @@ async function seedSource({ threads, artifacts, comments, saver, src }: Fixture)
   assert.equal(saver.latestCheckpointId(src.id), 'cp-1');
 
   // Turn 1
-  threads.appendUser(src.id, 'Second question', [], saver.latestCheckpointId(src.id));
+  threads.appendUser(src.id, 'Second question', { attachments: [], checkpointId: saver.latestCheckpointId(src.id) });
   await saver.put(
     { configurable: { thread_id: src.id, checkpoint_ns: '', checkpoint_id: cp1Cfg.configurable?.checkpoint_id } },
     { v: 1, id: 'cp-2', ts: '2026-01-01T00:00:02Z', channel_values: { turn: 2 }, channel_versions: {}, versions_seen: {}, pending_sends: [] },
@@ -47,7 +47,7 @@ async function seedSource({ threads, artifacts, comments, saver, src }: Fixture)
   threads.appendEvent(src.id, { type: 'run_end', threadId: src.id, reason: 'done' });
 
   // Turn 2
-  threads.appendUser(src.id, 'Third question', [], saver.latestCheckpointId(src.id));
+  threads.appendUser(src.id, 'Third question', { attachments: [], checkpointId: saver.latestCheckpointId(src.id) });
   await saver.put(
     { configurable: { thread_id: src.id, checkpoint_ns: '', checkpoint_id: 'cp-2' } },
     { v: 1, id: 'cp-3', ts: '2026-01-01T00:00:03Z', channel_values: { turn: 3 }, channel_versions: {}, versions_seen: {}, pending_sends: [] },
@@ -58,8 +58,8 @@ async function seedSource({ threads, artifacts, comments, saver, src }: Fixture)
 
   // Artifacts & comments on source thread
   const doc = artifacts.create(src.id, 'Brief', '# Brief\n\nVersion 1');
-  artifacts.write(src.id, doc.id, 'Brief', '# Brief\n\nVersion 2');
-  const cRoot = comments.add(src.id, doc.id, 'Version 2', 'Tighten this', 'user');
+  artifacts.write(src.id, doc.id, { title: 'Brief', markdown: '# Brief\n\nVersion 2' });
+  const cRoot = comments.add(src.id, doc.id, { quote: 'Version 2', body: 'Tighten this', author: 'user' });
   comments.reply(src.id, cRoot.id, 'Will do', 'persona');
 
   return doc;
@@ -79,7 +79,7 @@ function checkUserRows({ threads, src }: Fixture) {
 async function checkSideChat({ threads, artifacts, comments, saver, src }: Fixture) {
   // A side chat gets the graph context through the chosen user turn, but starts with its own visible transcript.
   const sideBoundary = threads.userRow(src.id, 2)!;
-  const side = threads.clone(src.id, sideBoundary.id, 'Side chat · User message 3', false);
+  const side = threads.clone(src.id, { beforeItemId: sideBoundary.id, title: 'Side chat · User message 3', copyTranscript: false });
   await saver.copyThread(src.id, side.id, sideBoundary.checkpointId);
   const sideDocMap = artifacts.copyThread(src.id, side.id);
   comments.copyThread(src.id, side.id, sideDocMap);
@@ -100,7 +100,7 @@ async function checkSideChat({ threads, artifacts, comments, saver, src }: Fixtu
 async function checkMidFork({ threads, artifacts, comments, saver, src }: Fixture, doc: { id: number }) {
   // --- Fork up to end of turn 0 (before turn 1) ---
   const nextAfter0 = threads.userRow(src.id, 1)!;
-  const forkMid = threads.clone(src.id, nextAfter0.id);
+  const forkMid = threads.clone(src.id, { beforeItemId: nextAfter0.id });
   assert.equal(forkMid.parentId, src.id);
   assert.equal(forkMid.projectId, 'proj-1');
   assert.equal(forkMid.title, 'Initial chat (fork)');
@@ -123,7 +123,7 @@ async function checkMidFork({ threads, artifacts, comments, saver, src }: Fixtur
   assert.equal(forkComments[1].parentId, forkComments[0].id);
 
   // Mutating forked artifact does not affect source artifact
-  artifacts.write(forkMid.id, forkDocId, 'Brief', '# Brief\n\nForked edit');
+  artifacts.write(forkMid.id, forkDocId, { title: 'Brief', markdown: '# Brief\n\nForked edit' });
   assert.equal(artifacts.get(src.id, doc.id)?.markdown, '# Brief\n\nVersion 2');
 
   return forkMid;
@@ -180,7 +180,7 @@ async function main() {
   const comments = new CommentStore(threads.db);
   const saver = new SqliteSaver(threads.db);
 
-  const src = threads.create('/tmp/ws', 'openai:gpt-4o', 'Initial chat', 'proj-1');
+  const src = threads.create('/tmp/ws', 'openai:gpt-4o', { title: 'Initial chat', projectId: 'proj-1' });
   assert.equal(saver.latestCheckpointId(src.id), null);
   const fixture = { threads, artifacts, comments, saver, src };
 

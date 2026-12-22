@@ -117,13 +117,17 @@ function createAgent({ threads, artifacts, comments, huddles, claims }: ReturnTy
     resolveModel: options.resolveModel,
     callbacks: [meter],
     tools: () => [
-      ...artifactTools(artifacts, comments, (id) => threads.resourceThreadId(id), actorOf, {
-        store: claims,
-        huddleOn: (id) => !!huddles.active(id),
-        changed: (id) => {
-          const hat = huddles.active(id);
-          if (hat) {
-            currentHuddle()?.publish(hat.id);
+      ...artifactTools(artifacts, comments, {
+        resourceThreadId: (id) => threads.resourceThreadId(id),
+        actorOf,
+        claims: {
+          store: claims,
+          huddleOn: (id) => !!huddles.active(id),
+          changed: (id) => {
+            const hat = huddles.active(id);
+            if (hat) {
+              currentHuddle()?.publish(hat.id);
+            }
           }
         }
       }),
@@ -275,7 +279,7 @@ export async function runHuddle(task: HuddleTask, setup: Setup, options: HuddleR
   const world = createWorld(task, setup, options, { dir, spill });
   const { meter, threads, artifacts, runs, service, runText, lastAnswer } = world;
 
-  const parent = threads.create(null, options.model, task.id);
+  const parent = threads.create(null, options.model, { title: task.id });
   const doc = artifacts.create(parent.id, task.id, startingDocument(task));
   const timeoutMs = options.timeoutMs ?? 20 * 60_000;
   const idleMs = options.idleMs ?? 30_000;

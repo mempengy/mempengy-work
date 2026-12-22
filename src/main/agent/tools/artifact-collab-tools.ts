@@ -123,7 +123,7 @@ function artifactCommentAddTool(session: ArtifactSession) {
         return 'There is no artifact to comment on. Create one first.';
       }
 
-      const comment = comments.add(taskId, artifact.id, quote, text, actorFor(cfg));
+      const comment = comments.add(taskId, artifact.id, { quote, body: text, author: actorFor(cfg) });
 
       return `Added comment #${comment.id} on artifact #${artifact.id}.`;
     }),

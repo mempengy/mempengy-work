@@ -13,7 +13,7 @@ ok(provisionalTitle('> quoted\n\nwhat is this?') === 'what is this?', 'provision
 ok(provisionalTitle('', 'shot.png') === 'shot.png', 'provisional from attachment name');
 
 const ts = new ThreadStore(':memory:');
-const thread = ts.create('/tmp', 'm', 'New chat');
+const thread = ts.create('/tmp', 'm', { title: 'New chat' });
 ok(ts.untitled(thread.id) === null, 'no messages: nothing to title');
 ts.appendUser(thread.id, 'help me plan a trip to Lisbon in spring');
 ok(ts.untitled(thread.id)?.text.startsWith('help me plan') === true, 'first message gives a provisional title');
@@ -22,14 +22,14 @@ ok(
   'generated title applied'
 );
 ok(ts.untitled(thread.id) === null && ts.setGeneratedTitle(thread.id, 'Other') === false, 'not overwritten twice');
-const renamed = ts.create('/tmp', 'm', 'New chat');
+const renamed = ts.create('/tmp', 'm', { title: 'New chat' });
 ts.appendUser(renamed.id, 'draft the launch email');
 ts.rename(renamed.id, 'My own name');
 ok(
   ts.setGeneratedTitle(renamed.id, 'Generated') === false && ts.list().find((entry) => entry.id === renamed.id)?.title === 'My own name',
   'a renamed thread keeps its name'
 );
-const refactor = ts.create('/tmp', 'm', 'New chat');
+const refactor = ts.create('/tmp', 'm', { title: 'New chat' });
 const spaceAt48 = 'Can you help me refactor the authentication flow in our backend';
 ts.appendUser(refactor.id, spaceAt48);
 ok(!provisionalTitle(spaceAt48).endsWith(' ') && ts.untitled(refactor.id) !== null, 'space at character 48 still matches provisional title');

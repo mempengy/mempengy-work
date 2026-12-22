@@ -140,7 +140,11 @@ async function addSlide(zip: JSZip, slideNumber: number, layout: string): Promis
 }
 
 /** Moves slide `from` of the donor deck onto the slide part of the target. */
-async function transplant(zip: JSZip, donor: JSZip, from: number, part: string, spec: SlideSpec, look: DeckTheme): Promise<void> {
+async function transplant(
+  zip: JSZip,
+  donor: JSZip,
+  { from, part, spec, look }: { from: number; part: string; spec: SlideSpec; look: DeckTheme }
+): Promise<void> {
   const source = `ppt/slides/slide${from}.xml`;
   const { theme: theme, template } = look;
   const cover = COVER_LAYOUTS.includes(spec.layout);
@@ -284,7 +288,7 @@ export async function replaceSlide(bytes: Uint8Array, slideNumber: number, spec:
   }
 
   const donor = await JSZip.loadAsync(await buildDeck({ theme: look.theme, slides: [spec] }));
-  await transplant(zip, donor, 1, parts[slideNumber - 1], spec, look);
+  await transplant(zip, donor, { from: 1, part: parts[slideNumber - 1], spec, look });
 
   return { bytes: await save(zip), theme: look.name };
 }
@@ -388,7 +392,7 @@ export async function deckFromTemplate(template: Uint8Array, specs: SlideSpec[])
   const donor = await JSZip.loadAsync(await buildDeck({ theme, slides: specs }));
   for (const [i, spec] of specs.entries()) {
     const part = await addSlide(zip, i + 1, COVER_LAYOUTS.includes(spec.layout) ? cover : blank);
-    await transplant(zip, donor, i + 1, part, spec, look);
+    await transplant(zip, donor, { from: i + 1, part, spec, look });
   }
 
   await writeTheme(zip, theme, `template-${theme.bg}`);

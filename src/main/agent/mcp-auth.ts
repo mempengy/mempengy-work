@@ -122,13 +122,21 @@ export class PengyOAuthProvider implements OAuthClientProvider {
   private verifier = '';
   private discovery?: OAuthDiscoveryState;
 
+  private store: OAuthStore;
+
+  private open: (url: string) => void;
+
+  private port: number;
+
   constructor(
     private name: string,
     private cfg: Extract<McpAuth, { type: 'oauth' }>,
-    private store: OAuthStore,
-    private open: (url: string) => void,
-    private port = OAUTH_PORT
-  ) {}
+    { store, open, port = OAUTH_PORT }: { store: OAuthStore; open: (url: string) => void; port?: number }
+  ) {
+    this.store = store;
+    this.open = open;
+    this.port = port;
+  }
 
   get redirectUrl() {
     return `http://127.0.0.1:${this.port}/callback`;

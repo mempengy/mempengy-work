@@ -16,7 +16,7 @@ export class HuddleService extends HuddleTalk {
   // The facilitator's calls
 
   /** Starts a huddle in a chat with the given experts. Each joins with its own thread and a brief. */
-  start(threadId: string, goal: string, hatIds: string[], title?: string, firstTake?: string[]): HuddleRow {
+  start(threadId: string, goal: string, hatIds: string[], { title, firstTake }: { title?: string; firstTake?: string[] } = {}): HuddleRow {
     if (this.d.huddles.active(threadId)) {
       throw new Error('This chat already has a Huddle session. Add experts to it with huddle_add.');
     }
@@ -81,7 +81,14 @@ export class HuddleService extends HuddleTalk {
         throw new Error(copy.system.chats.gone);
       }
 
-      const thread = this.d.threads.create(parent.workspace, parent.model, hat.name, parent.projectId, threadId, parent.workspaceId, 'work', parent.permission);
+      const thread = this.d.threads.create(parent.workspace, parent.model, {
+        title: hat.name,
+        projectId: parent.projectId,
+        parentId: threadId,
+        workspaceId: parent.workspaceId,
+        mode: 'work',
+        permission: parent.permission
+      });
       this.d.huddles.addMember(huddle.id, thread.id, hat, onCall);
       memberThreadId = thread.id;
     }

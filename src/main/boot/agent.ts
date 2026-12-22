@@ -37,16 +37,14 @@ function workerStarter({ models, stores, startRun }: AgentParts) {
       throw new Error(copy.system.notifications.workerParentGone);
     }
 
-    const child = threads.create(
-      null,
-      settings.activeModel,
-      copy.system.notifications.workerTitle(name),
-      parentThread.projectId,
-      parent,
-      parentThread.workspaceId,
-      'code',
-      parentThread.permission ?? settings.permissionMode
-    );
+    const child = threads.create(null, settings.activeModel, {
+      title: copy.system.notifications.workerTitle(name),
+      projectId: parentThread.projectId,
+      parentId: parent,
+      workspaceId: parentThread.workspaceId,
+      mode: 'code',
+      permission: parentThread.permission ?? settings.permissionMode
+    });
     stores.workers.register({ threadId: child.id, parentThreadId: parent, name, branch: wt.branch, path: wt.path, baseCommit: wt.baseCommit });
     startRun(child.id, workerBrief(name, wt.branch, task, wt.deps));
 

@@ -10,7 +10,7 @@ import { PRESET_HATS } from '../../../src/shared/huddle/hats';
 /** A chat with a document, a critic and a legal member, and a service wired to the real comment store. */
 function setup() {
   const threads = new ThreadStore(':memory:');
-  const parent = threads.create(null, 'm', 'Chat');
+  const parent = threads.create(null, 'm', { title: 'Chat' });
   const artifacts = new ArtifactStore(threads.db);
   const doc = artifacts.create(parent.id, 'Brief', '# Pricing\n\nThe price is high.\n');
   const comments = new CommentStore(threads.db);
@@ -36,7 +36,7 @@ test('a member asks about a passage: the question is a comment, and its answer i
   service.start(parent.id, 'Review', [hat('critic'), hat('legal')]);
   const critic = memberOf('Critic');
   const legal = memberOf('Legal');
-  const asked = service.ask(critic, 'Legal', 'Is the price binding?', doc.id, 'The price is high.');
+  const asked = service.ask(critic, 'Legal', 'Is the price binding?', { artifactId: doc.id, quote: 'The price is high.' });
   const thread = comments.list(parent.id, doc.id);
   assert.equal(thread.length, 1);
   assert.equal(thread[0].author, `member:${critic}`);
@@ -54,7 +54,7 @@ test('a user comment that mentions a member reaches it in the huddle, and the an
   const { parent, doc, comments, service, hat, memberOf, started } = setup();
   service.start(parent.id, 'Review', [hat('legal')]);
   const legal = memberOf('Legal');
-  const comment = comments.add(parent.id, doc.id, 'The price is high.', 'Check the contract terms', 'user');
+  const comment = comments.add(parent.id, doc.id, { quote: 'The price is high.', body: 'Check the contract terms', author: 'user' });
   started.length = 0;
   service.mentionInComment(parent.id, 'Legal', comment.id);
   assert.ok(

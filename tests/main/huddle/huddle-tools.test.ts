@@ -22,7 +22,7 @@ const base: Context = {
 
 function setup() {
   const threads = new ThreadStore(':memory:');
-  const parent = threads.create(null, 'm', 'Chat');
+  const parent = threads.create(null, 'm', { title: 'Chat' });
   const started: string[] = [];
   const service = new HuddleService({
     huddles: new HuddleStore(threads.db),

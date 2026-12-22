@@ -103,7 +103,7 @@ export class McpManager {
 
     const { auth, ...rest } = cfg;
     if (auth?.type === 'oauth') {
-      const provider = new PengyOAuthProvider(name, auth, this.oauth, this.open, this.port);
+      const provider = new PengyOAuthProvider(name, auth, { store: this.oauth, open: this.open, port: this.port });
 
       return { conn: { ...rest, authProvider: provider.asAuthProvider() }, provider };
     }
@@ -269,7 +269,7 @@ export class McpManager {
       throw new Error(copy.system.connectors.noOauth);
     }
 
-    const provider = new PengyOAuthProvider(name, cfg.auth, this.oauth, this.open, this.port);
+    const provider = new PengyOAuthProvider(name, cfg.auth, { store: this.oauth, open: this.open, port: this.port });
     provider.interactive = true;
     if (this.flows.has(name)) {
       throw new Error(copy.system.connectors.waiting);

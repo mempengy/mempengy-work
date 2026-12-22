@@ -164,7 +164,15 @@ export class ThreadStore extends ThreadTranscript {
    * Create a new thread containing a copy of `sourceId`'s transcript (either strictly before `beforeItemId`,
    * or the entire transcript when `beforeItemId` is omitted).
    */
-  clone(sourceId: string, beforeItemId?: number, title?: string, copyTranscript = true, parentId: string = sourceId): ThreadRow {
+  clone(
+    sourceId: string,
+    {
+      beforeItemId,
+      title,
+      copyTranscript = true,
+      parentId = sourceId
+    }: { beforeItemId?: number; title?: string; copyTranscript?: boolean; parentId?: string } = {}
+  ): ThreadRow {
     this.flush(sourceId);
     const src = this.get(sourceId);
     if (!src) {
@@ -172,7 +180,14 @@ export class ThreadStore extends ThreadTranscript {
     }
 
     const forkTitle = title ?? (src.title.endsWith(' (fork)') ? src.title : copy.system.chats.forkTitle(src.title));
-    const row = this.create(src.workspace, src.model, forkTitle, src.projectId, parentId, src.workspaceId, src.mode, src.permission);
+    const row = this.create(src.workspace, src.model, {
+      title: forkTitle,
+      projectId: src.projectId,
+      parentId,
+      workspaceId: src.workspaceId,
+      mode: src.mode,
+      permission: src.permission
+    });
     const source = !copyTranscript
       ? []
       : this.orm

@@ -34,7 +34,7 @@ export class CommentStore {
     return this.orm.select().from(comments).where(where).orderBy(asc(comments.id)).all().map(this.row);
   }
 
-  add(threadId: string, docId: number, quote: string, body: string, author: Actor): Comment {
+  add(threadId: string, docId: number, { quote, body, author }: { quote: string; body: string; author: Actor }): Comment {
     const text = body.trim();
     if (!text) {
       throw new Error(catalog.system.comments.emptyComment);

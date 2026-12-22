@@ -10,13 +10,12 @@ import type { Models } from './models';
 /** Plugins, skills and MCP connectors. */
 export function createExtensions(paths: AppPaths, { settings, cipher }: Models) {
   const plugins = new PluginManager(join(paths.user, 'plugins'));
-  const skills = new SkillStore(
-    join(paths.user, 'skills'),
-    () => settings.workspace,
-    () => settings.disabledSkills,
-    (ids) => settings.setDisabledSkills(ids),
-    () => ({ items: plugins.skillItems(), enabled: (folder) => plugins.isEnabled(folder) })
-  );
+  const skills = new SkillStore(join(paths.user, 'skills'), {
+    getWorkspace: () => settings.workspace,
+    getDisabled: () => settings.disabledSkills,
+    setDisabled: (ids) => settings.setDisabledSkills(ids),
+    plugins: () => ({ items: plugins.skillItems(), enabled: (folder) => plugins.isEnabled(folder) })
+  });
   const skillMirror = new SkillMirror(paths.skillsMirror, { user: skills.userDir, plugins: plugins.installedRoot });
   /** The enabled skills for work in a folder, with the shell's copy brought up to date first. A failed copy must not stop a run. */
   const skillSources = (workspace: string | null) => {

@@ -31,7 +31,7 @@ function library() {
 test('what one library exports another brings in, once the file was looked at', async () => {
   const from = library();
   const chat = from.threads.create(null, 'm');
-  from.artifacts.create(chat.id, 'Plan', '# Plan', 'doc', { actor: 'user' });
+  from.artifacts.create(chat.id, 'Plan', '# Plan', { kind: 'doc', actor: 'user' });
   assert.deepEqual(
     from.artifacts.allDocuments().map((document) => [document.title, document.markdown]),
     [['Plan', '# Plan']]

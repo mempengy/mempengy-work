@@ -32,8 +32,7 @@ export async function redoSlide(
   bytes: Uint8Array,
   slideNumber: number,
   slide: DeckSlide,
-  resolveImage: (imagePath: string) => string,
-  redo: Redo = {}
+  { resolveImage, redo = {} }: { resolveImage: (imagePath: string) => string; redo?: Redo }
 ): Promise<{ bytes: Uint8Array; theme: string; warnings: string[] }> {
   const spec = toSpec(slide, `Slide ${slideNumber}`, resolveImage);
   const { notes, ...content } = spec;

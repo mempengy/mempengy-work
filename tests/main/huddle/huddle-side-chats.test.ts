@@ -7,7 +7,7 @@ import { PRESET_HATS } from '../../../src/shared/huddle/hats';
 
 test('a member thread is not listed among the side chats of its huddle chat', () => {
   const threads = new ThreadStore(':memory:');
-  const parent = threads.create(null, 'm', 'Chat');
+  const parent = threads.create(null, 'm', { title: 'Chat' });
   const huddles = new HuddleStore(threads.db);
   const service = new HuddleService({
     huddles,

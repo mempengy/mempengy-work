@@ -32,12 +32,7 @@ const ws = join(root, 'ws');
 mkdirSync(ws);
 const user = join(root, 'userskills');
 let disabled: string[] = [];
-const store = new SkillStore(
-  user,
-  () => ws,
-  () => disabled,
-  (names) => (disabled = names)
-);
+const store = new SkillStore(user, { getWorkspace: () => ws, getDisabled: () => disabled, setDisabled: (names) => (disabled = names) });
 
 // --- store ---
 ok(store.list().length === 0, 'starts empty');
@@ -57,7 +52,7 @@ ok(
 );
 skills = store.create('tricky', 'Handles "quotes": colons, and #hashes', 'body');
 ok(skills.find((skill) => skill.dir === 'tricky')?.description === 'Handles "quotes": colons, and #hashes', 'awkward description survives YAML');
-skills = store.create('team-style', 'Use for this folder only', 'Project rules', 'project');
+skills = store.create('team-style', 'Use for this folder only', 'Project rules', { kind: 'project' });
 ok(
   skills.find((skill) => skill.source === 'project')?.dir === 'team-style' && existsSync(join(ws, '.pengy/skills/team-style/SKILL.md')),
   'create a project skill inside the folder'

@@ -187,13 +187,12 @@ ok(items.length === 2 && items.every((i) => i.file.startsWith(pm.installedRoot))
 const conns = pm.connectors();
 ok(Object.keys(conns).sort().join() === 'toolbox,toolbox-remote' && conns['toolbox'].plugin === 'toolbox', 'connectors named after the plugin');
 let disabled: string[] = [];
-const store = new SkillStore(
-  join(root, 'user'),
-  () => null,
-  () => disabled,
-  (names) => (disabled = names),
-  () => ({ items: pm.skillItems(), enabled: (skillId) => pm.isEnabled(skillId) })
-);
+const store = new SkillStore(join(root, 'user'), {
+  getWorkspace: () => null,
+  getDisabled: () => disabled,
+  setDisabled: (names) => (disabled = names),
+  plugins: () => ({ items: pm.skillItems(), enabled: (skillId) => pm.isEnabled(skillId) })
+});
 ok(
   store.list().filter((skill) => skill.source === 'plugin').length === 2 &&
     store.sources(null).some((source) => source === '/skills/plugins/acme__toolbox/skills/triage/'),

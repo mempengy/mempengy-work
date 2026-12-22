@@ -19,13 +19,11 @@ function setup(huddleOn: boolean) {
   const names: Record<string, string> = { 'member:m1': 'Critic', 'member:m2': 'Legal' };
   const claims = new ClaimStore(db, (actorId: Actor) => names[actorId] ?? 'Member');
   const tools = Object.fromEntries(
-    artifactTools(
-      store,
-      new CommentStore(db),
-      (id) => (id.startsWith('m') ? 't1' : id),
-      (id) => (id.startsWith('m') ? (`member:${id}` as Actor) : 'persona'),
-      { store: claims, huddleOn: () => huddleOn, changed: () => undefined }
-    ).map((tool) => [tool.name, tool])
+    artifactTools(store, new CommentStore(db), {
+      resourceThreadId: (id) => (id.startsWith('m') ? 't1' : id),
+      actorOf: (id) => (id.startsWith('m') ? (`member:${id}` as Actor) : 'persona'),
+      claims: { store: claims, huddleOn: () => huddleOn, changed: () => undefined }
+    }).map((tool) => [tool.name, tool])
   );
   const call = async (name: string, args: Record<string, unknown>, thread: string) =>
     String(
@@ -55,7 +53,7 @@ test('artifact_read names who is editing each claimed part', async () => {
 
 test('while a huddle runs, a member must hold the page claim before it replaces a canvas', async () => {
   const { store, call } = setup(true);
-  const canvas = store.create('t1', 'Mockup', HTML, 'html');
+  const canvas = store.create('t1', 'Mockup', HTML, { kind: 'html' });
   const refused = await call('html_update', { artifact_id: canvas.id, title: 'Mockup', html: HTML }, 'm1');
   assert.match(refused, /Claim this page first with artifact_claim part page\./);
   await call('artifact_claim', { artifact_id: canvas.id, part: 'page' }, 'm1');
@@ -64,9 +62,9 @@ test('while a huddle runs, a member must hold the page claim before it replaces 
 
 test('without a huddle, a canvas is replaced without a claim, and the facilitator is not asked for one', async () => {
   const { store, call } = setup(false);
-  const canvas = store.create('t1', 'Mockup', HTML, 'html');
+  const canvas = store.create('t1', 'Mockup', HTML, { kind: 'html' });
   assert.match(await call('html_update', { artifact_id: canvas.id, title: 'Mockup', html: HTML }, 'm1'), /^Updated canvas/);
   const { store: s2, call: c2 } = setup(true);
-  const canvas2 = s2.create('t1', 'Mockup', HTML, 'html');
+  const canvas2 = s2.create('t1', 'Mockup', HTML, { kind: 'html' });
   assert.match(await c2('html_update', { artifact_id: canvas2.id, title: 'Mockup', html: HTML }, 't1'), /^Updated canvas/);
 });

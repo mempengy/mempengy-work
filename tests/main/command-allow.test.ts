@@ -44,9 +44,9 @@ test('run_checks is allowed only by its own entry, and a shell prefix never stan
 test('in "ask" mode an allowed command runs without asking, only while the sandbox is on', () => {
   const allowed = () => ['npm test'];
   const req = (command: string) => ({ toolCall: { args: { command } }, runtime: { configurable: { thread_id: 't' } } });
-  const on = interruptFor('ask', [], { enabled: true, network: false }, allowed);
+  const on = interruptFor('ask', { external: [], sandbox: { enabled: true, network: false }, allowed });
   assert.equal(on.bash.when?.(req('npm test')), false);
   assert.equal(on.bash.when?.(req('npm install')), true);
-  const off = interruptFor('ask', [], { enabled: false, network: false }, allowed);
+  const off = interruptFor('ask', { external: [], sandbox: { enabled: false, network: false }, allowed });
   assert.equal(off.bash.when?.(req('npm test')), true);
 });

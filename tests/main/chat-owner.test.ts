@@ -14,10 +14,10 @@ function setup() {
   const projects = new ProjectStore(threads.db, mkdtempSync(join(tmpdir(), 'pengy-owner-')));
   const huddles = new HuddleStore(threads.db);
   const chat = threads.create(null, 'm').id;
-  const member = threads.create(null, 'm', 'H', null, chat).id;
+  const member = threads.create(null, 'm', { title: 'H', projectId: null, parentId: chat }).id;
   huddles.addMember(huddles.create(chat, 'goal').id, member, HAT);
   const side = (parent: string) => {
-    const { id } = threads.clone(parent, undefined, 'Side', false);
+    const { id } = threads.clone(parent, { title: 'Side', copyTranscript: false });
     threads.markSideChat(id, { type: 'general', label: 'l', quote: '' });
 
     return id;

@@ -367,15 +367,14 @@ export function buildAgent(blueprint: AgentBlueprint): BuiltAgent {
   const tuning = (blueprint.profile ?? base).settings;
   const model = streamSummaries(blueprint.model);
   const build: Build = { blueprint, mode, tuning, model };
-  const interruptOn = interruptFor(
-    blueprint.permission,
-    blueprint.externalTools.map((tool) => tool.name),
-    blueprint.sandbox,
-    blueprint.allowedCommands,
-    mode,
-    blueprint.isPlanning,
-    tools.some((tool) => tool.name.startsWith('computer_'))
-  );
+  const interruptOn = interruptFor(blueprint.permission, {
+    external: blueprint.externalTools.map((tool) => tool.name),
+    sandbox: blueprint.sandbox,
+    allowed: blueprint.allowedCommands,
+    chat: mode,
+    isPlanning: blueprint.isPlanning,
+    computer: tools.some((tool) => tool.name.startsWith('computer_'))
+  });
   const agent = createDeepAgent({
     model,
     backend,

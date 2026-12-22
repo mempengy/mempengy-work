@@ -25,7 +25,7 @@ class FakeRuns {
 
 function setup() {
   const threads = new ThreadStore(':memory:');
-  const parent = threads.create(null, 'm', 'Chat');
+  const parent = threads.create(null, 'm', { title: 'Chat' });
   const runs = new FakeRuns();
   const summary = { text: 'Decided: ship.' };
   const spent = { n: 0 };
@@ -254,7 +254,7 @@ test('resuming a pause restarts the members that were stopped, and only them', (
 for (const how of ['resume', 'end', 'forceStop'] as const) {
   test(`with two paused huddles, ${how} on one still lets the other's members go on`, () => {
     const { threads, parent, runs, service, hat, huddles } = setup();
-    const other = threads.create(null, 'm', 'Other chat');
+    const other = threads.create(null, 'm', { title: 'Other chat' });
     service.start(parent.id, 'Review', [hat('critic')]);
     service.start(other.id, 'Plan', [hat('legal')]);
     service.recover(); // the app was restarted: both are paused
@@ -331,7 +331,7 @@ test('the window reads the huddle, its member names, and can speak to one member
 
 test('the facilitator-only setup sends a question to the facilitator, not the member', () => {
   const threads = new ThreadStore(':memory:');
-  const parent = threads.create(null, 'm', 'Chat');
+  const parent = threads.create(null, 'm', { title: 'Chat' });
   const huddles = new HuddleStore(threads.db);
   const started: string[] = [];
   const service = new HuddleService(
@@ -358,7 +358,7 @@ test('the facilitator-only setup sends a question to the facilitator, not the me
 
 test('with the blind round off, a member joining later gets the floor so far in its brief', () => {
   const threads = new ThreadStore(':memory:');
-  const parent = threads.create(null, 'm', 'Chat');
+  const parent = threads.create(null, 'm', { title: 'Chat' });
   const huddles = new HuddleStore(threads.db);
   const started: [string, string][] = [];
   const service = new HuddleService(
@@ -522,7 +522,7 @@ test('the facilitator cannot end a huddle before every expert has weighed in', (
 
 test('an expert left out of first_take stays on call: no run until called, brief kept, and it is not asked to wrap up', () => {
   const { parent, runs, service, hat, memberOf, huddles } = setup();
-  service.start(parent.id, 'Review', [hat('critic'), hat('legal')], undefined, ['critic']);
+  service.start(parent.id, 'Review', [hat('critic'), hat('legal')], { firstTake: ['critic'] });
   const critic = memberOf('Critic');
   const legal = memberOf('Legal');
   assert.ok(runs.starts.some(([threadId]) => threadId === critic));
@@ -534,13 +534,13 @@ test('an expert left out of first_take stays on call: no run until called, brief
   assert.match(run[1], /You are on call/);
   assert.match(run[1], /The draft is ready\./);
   assert.deepEqual(service.onCallNames(parent.id), []);
-  assert.throws(() => service.start(parent.id, 'x', ['critic'], undefined, []), /already has a Huddle session/);
+  assert.throws(() => service.start(parent.id, 'x', ['critic'], { firstTake: [] }), /already has a Huddle session/);
   assert.ok(huddles.active(parent.id));
 });
 
 test('ending does not wake an expert that was never called', () => {
   const { parent, runs, service, hat, memberOf, huddles } = setup();
-  service.start(parent.id, 'Review', [hat('critic'), hat('legal')], undefined, ['critic']);
+  service.start(parent.id, 'Review', [hat('critic'), hat('legal')], { firstTake: ['critic'] });
   const huddleId = huddles.active(parent.id)!.id;
   service.post(memberOf('Critic'), 'Done thinking.');
   runs.starts = [];

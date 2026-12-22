@@ -23,10 +23,10 @@ function setup() {
   git(root, 'commit', '-q', '-m', 'first');
   const threads = new ThreadStore(join(dataDir, 'app.db'));
   const store = new WorkerStore(threads.db, dataDir);
-  const parent = threads.create(null, 'm', 'Parent', null, null, null, 'code');
+  const parent = threads.create(null, 'm', { title: 'Parent', projectId: null, parentId: null, workspaceId: null, mode: 'code' });
   const spawn = async (name: string) => {
     const wt = await store.createWorktree(root, name);
-    const child = threads.create(null, 'm', `Worker · ${name}`, null, parent.id, null, 'code');
+    const child = threads.create(null, 'm', { title: `Worker · ${name}`, projectId: null, parentId: parent.id, workspaceId: null, mode: 'code' });
     store.register({ threadId: child.id, parentThreadId: parent.id, name, ...wt });
 
     return { child, wt };
@@ -159,7 +159,7 @@ test('a worker chat works in its worktree, and goes back to its project folder o
   const { ProjectStore } = await import('../../src/main/projects');
   const projects = new ProjectStore(threads.db, dataDir);
   const ws = projects.tree().workspaces[0].id;
-  const project = projects.createProject(ws, 'App', '', root, 'code');
+  const project = projects.createProject(ws, 'App', { instructions: '', folderPath: root, mode: 'code' });
   projects.worktreeOf = (id) => store.pathOf(id);
   const { child, wt } = await spawn('inplace');
   threads.db.prepare('UPDATE threads SET project_id = ? WHERE id = ?').run(project.id, child.id);

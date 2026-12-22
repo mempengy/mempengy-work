@@ -159,7 +159,7 @@ test('shortcuts that act on the whole computer are refused', async () => {
 
 test('computer tools never ask for approval, and plan mode refuses control', async () => {
   for (const mode of ['ask', 'edits', 'auto'] as const) {
-    const interrupts = interruptFor(mode, [], undefined, undefined, 'code', undefined, true);
+    const interrupts = interruptFor(mode, { external: [], chat: 'code', computer: true });
     assert.equal(interrupts.computer_click, undefined);
     assert.equal(interrupts.computer_look, undefined);
   }

@@ -42,7 +42,7 @@ assert.throws(() => fillSection(code, 'comment', 'x'), /There is no heading/);
 
 // through the tools
 const threads = new ThreadStore(':memory:');
-const outlineThreadId = threads.create('/w', 'm', 'x').id;
+const outlineThreadId = threads.create('/w', 'm', { title: 'x' }).id;
 const store = new ArtifactStore(threads.db);
 const tools: Record<string, StructuredToolInterface> = Object.fromEntries(artifactTools(store, new CommentStore(threads.db)).map((tool) => [tool.name, tool]));
 const run = (toolName: string, args: object) => tools[toolName].invoke(args, { configurable: { thread_id: outlineThreadId } }) as Promise<string>;

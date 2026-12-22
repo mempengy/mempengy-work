@@ -326,10 +326,13 @@ test('OpenRouterProvider puts pkce first and apiKey second and builds valid PKCE
 test('exchangePkceCode exchanges OpenRouter code for API key and user_id', async () => {
   const seen: { url: string; body: Record<string, unknown> }[] = [];
   const cfg = createOpenRouterPkceFlow();
-  const tokens = await exchangePkceCode(cfg, 'auth-code-1', 'verifier-1', 'http://127.0.0.1:54321/callback', async (input, init) => {
-    seen.push({ url: String(input), body: JSON.parse(String(init?.body ?? '{}')) });
+  const tokens = await exchangePkceCode(cfg, 'auth-code-1', 'verifier-1', {
+    callbackUrl: 'http://127.0.0.1:54321/callback',
+    fetchFn: async (input, init) => {
+      seen.push({ url: String(input), body: JSON.parse(String(init?.body ?? '{}')) });
 
-    return jsonRes({ key: 'sk-or-v1-issued', user_id: 'user_42' });
+      return jsonRes({ key: 'sk-or-v1-issued', user_id: 'user_42' });
+    }
   });
   assert.equal(seen[0].url, 'https://openrouter.ai/api/v1/auth/keys');
   assert.deepEqual(seen[0].body, {

@@ -195,7 +195,7 @@ test('a blank file the user starts is one the agent can read and fill in, and na
   const start = async (format: 'xlsx' | 'pptx', base: string) => {
     const bytes = await blankOffice(format);
 
-    return store.createOffice('t1', store.freeTitle('t1', base, 'office', format), format, bytes, await textOf(bytes, format));
+    return store.createOffice('t1', store.freeTitle('t1', base, 'office', format), { format, bytes, markdown: await textOf(bytes, format) });
   };
 
   const first = await start('xlsx', 'Untitled spreadsheet');
@@ -278,7 +278,7 @@ test('pptx_replace_slide works on a deck it did not design, and refuses what it 
     Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
   );
   const { store, call } = setup(dir);
-  store.createOffice('t1', 'Mine', 'pptx', await blankOffice('pptx'), '');
+  store.createOffice('t1', 'Mine', { format: 'pptx', bytes: await blankOffice('pptx'), markdown: '' });
   assert.match(await call('pptx_replace_slide', { slide: 1, spec: { layout: 'image', title: 'A dot', image: 'dot.png' } }), /theme clean/);
   const mediaParts = await partNames(store, 'ppt/media/');
   assert.equal(mediaParts.length, 1);
@@ -421,7 +421,7 @@ test('office_create fills a blank file the user started without being asked to r
   const create = officeTools(store).find((tool) => tool.name === 'office_create')!;
   for (const format of ['pptx', 'xlsx'] as const) {
     const bytes = await blankOffice(format);
-    store.createOffice('t1', 'Untitled', format, bytes, await textOf(bytes, format));
+    store.createOffice('t1', 'Untitled', { format, bytes, markdown: await textOf(bytes, format) });
     const body = format === 'pptx' ? { slides: [{ layout: 'title', title: 'Hi' }] } : { sheets: [{ name: 'A', rows: [['x']] }] };
     assert.match(String(await create.invoke({ format, title: 'Untitled', ...body } as never, { configurable: { thread_id: 't1' } })), /^Replaced /);
   }

@@ -38,7 +38,7 @@ export class RunCoordinator extends RunTurns {
       emit({ type: 'model_change', from: previousModel, to: model });
     }
 
-    const itemId = sessions.user(threadId, text, files, checkpointId);
+    const itemId = sessions.user(threadId, text, { attachments: files, checkpointId });
     this.turns.set(threadId, { first: itemId, last: itemId });
     const prep = { cancelled: false };
     this.preparing.set(threadId, prep);
@@ -289,7 +289,7 @@ export class RunCoordinator extends RunTurns {
           record: () => {
             sessions.take(threadId, waitingRun.id);
             this.handed.delete(waitingRun.id);
-            const itemId = sessions.user(threadId, waitingRun.text, files, checkpointId);
+            const itemId = sessions.user(threadId, waitingRun.text, { attachments: files, checkpointId });
             const turn = this.turns.get(threadId);
             if (turn) {
               this.endSegment(turn.last, tree, trees);
@@ -312,7 +312,7 @@ export class RunCoordinator extends RunTurns {
     const fromInbox: Steer[] = inbox.map((text) => ({
       content: text,
       record: () => {
-        const itemId = sessions.user(threadId, text, [], checkpointId);
+        const itemId = sessions.user(threadId, text, { attachments: [], checkpointId });
         const turn = this.turns.get(threadId);
         if (turn) {
           this.endSegment(turn.last, tree, trees);

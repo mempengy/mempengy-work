@@ -117,8 +117,8 @@ test('a thread counts its first message and its replies', () => {
 test('a member resolves to its parent chat for documents, and stays out of the chat list and search', async () => {
   const { ThreadStore } = await import('../../../src/main/db');
   const threads = new ThreadStore(':memory:');
-  const parent = threads.create(null, 'm', 'Parent chat');
-  const member = threads.create(null, 'm', 'Critic', null, parent.id);
+  const parent = threads.create(null, 'm', { title: 'Parent chat' });
+  const member = threads.create(null, 'm', { title: 'Critic', projectId: null, parentId: parent.id });
   const store = new HuddleStore(threads.db);
   const huddle = store.create(parent.id, 'Review');
   store.addMember(huddle.id, member.id, CRITIC);

@@ -47,7 +47,7 @@ function connect(paths: AppPaths) {
 function createWorkbench(providers: ProviderRegistry, model: string) {
   const ws = mkdtempSync(join(tmpdir(), 'pengy-e2e-'));
   const ts = new ThreadStore(':memory:');
-  const th = ts.create(ws, model, 'e2e');
+  const th = ts.create(ws, model, { title: 'e2e' });
   const store = new ArtifactStore(ts.db);
   const cs = new CommentStore(ts.db);
   const win = new BrowserWindow({ width: 900, height: 700, show: false });

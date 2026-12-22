@@ -173,7 +173,7 @@ export class ProviderAuthManager {
     this.emit(pending);
 
     void listener.result
-      .then((code) => exchangePkceCode(cfg, code, verifier, listener.callbackUrl, this.fetchFn, abort.signal))
+      .then((code) => exchangePkceCode(cfg, code, verifier, { callbackUrl: listener.callbackUrl, fetchFn: this.fetchFn, signal: abort.signal }))
       .then((tokens) => this.finishAuth(providerId, flow, tokens))
       .catch((err) => this.handleAuthError(providerId, flow, err));
 

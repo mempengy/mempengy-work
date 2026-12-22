@@ -121,7 +121,7 @@ test('resuming a paused queue sends the next message even though the chat reads 
 
 test('a stop while waiting on an approval rejects it first, then stops the run', async () => {
   const { runs, sessions, id, calls } = setup();
-  sessions.user(id, 'q', [], null);
+  sessions.user(id, 'q', { attachments: [], checkpointId: null });
   sessions.emit(id, { type: 'run_start', threadId: id });
   sessions.emit(id, {
     type: 'interrupt',
@@ -138,7 +138,7 @@ test('a stop while waiting on an approval rejects it first, then stops the run',
 
 test('a stop while waiting on a question skips it first', async () => {
   const { runs, sessions, id, calls } = setup();
-  sessions.user(id, 'q', [], null);
+  sessions.user(id, 'q', { attachments: [], checkpointId: null });
   sessions.emit(id, { type: 'run_start', threadId: id });
   sessions.emit(id, { type: 'ask', callId: 'c', questions: [] });
   sessions.emit(id, { type: 'run_end', threadId: id, reason: 'interrupted' });
@@ -304,7 +304,7 @@ test('a chat runs with its own permission mode; one without follows the default 
   runs.start(id, 'two', []);
   await tick();
   assert.deepEqual(permissions, ['edits', 'auto']);
-  const other = threads.create(null, 'p:m', 'x', null, null, null, 'work', 'ask').id;
+  const other = threads.create(null, 'p:m', { title: 'x', projectId: null, parentId: null, workspaceId: null, mode: 'work', permission: 'ask' }).id;
   assert.equal(threads.get(other)?.permission, 'ask');
   assert.equal(threads.clone(id).permission, 'auto');
 });

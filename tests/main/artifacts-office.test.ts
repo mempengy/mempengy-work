@@ -21,7 +21,7 @@ const file = (...bytes: number[]) => new Uint8Array(bytes);
 
 test('an office file is stored byte for byte and listed with its format', () => {
   const { store } = setup();
-  const artifact = store.createOffice('t1', 'Q3 deck', 'pptx', file(0, 1, 2, 255), '# Q3');
+  const artifact = store.createOffice('t1', 'Q3 deck', { format: 'pptx', bytes: file(0, 1, 2, 255), markdown: '# Q3' });
   assert.equal(artifact.kind, 'office');
   assert.equal(artifact.format, 'pptx');
   assert.deepEqual([...store.getBytes('t1', artifact.id)!], [0, 1, 2, 255]);
@@ -35,8 +35,8 @@ test('an office file is stored byte for byte and listed with its format', () => 
 
 test('creating again with the same title and format replaces the file and keeps the old one as a version', () => {
   const { store } = setup();
-  const artifact = store.createOffice('t1', 'Deck', 'pptx', file(1), 'one');
-  const otherArtifact = store.createOffice('t1', 'deck', 'pptx', file(2), 'two');
+  const artifact = store.createOffice('t1', 'Deck', { format: 'pptx', bytes: file(1), markdown: 'one' });
+  const otherArtifact = store.createOffice('t1', 'deck', { format: 'pptx', bytes: file(2), markdown: 'two' });
   assert.equal(otherArtifact.id, artifact.id);
   assert.equal(otherArtifact.version, 2);
   assert.equal(store.list('t1').length, 1);
@@ -44,13 +44,13 @@ test('creating again with the same title and format replaces the file and keeps 
   assert.deepEqual([...store.getBytes('t1', artifact.id, version.id)!], [1]);
   assert.deepEqual([...store.getBytes('t1', artifact.id)!], [2]);
   // Same title, other format: a different artifact.
-  assert.notEqual(store.createOffice('t1', 'Deck', 'xlsx', file(3), 'x').id, artifact.id);
+  assert.notEqual(store.createOffice('t1', 'Deck', { format: 'xlsx', bytes: file(3), markdown: 'x' }).id, artifact.id);
 });
 
 test('restoring a version brings back that file and can itself be undone', () => {
   const { store } = setup();
-  const artifact = store.createOffice('t1', 'Deck', 'pptx', file(1), 'one');
-  store.writeOffice('t1', artifact.id, file(2), 'two');
+  const artifact = store.createOffice('t1', 'Deck', { format: 'pptx', bytes: file(1), markdown: 'one' });
+  store.writeOffice('t1', artifact.id, { bytes: file(2), markdown: 'two' });
   const old = store.versions('t1', artifact.id).find((version) => version.version === 1)!;
   const restored = store.restore('t1', artifact.id, old.id)!;
   assert.equal(restored.kind, 'office');
@@ -65,22 +65,22 @@ test('restoring a version brings back that file and can itself be undone', () =>
 
 test('a user save snapshots only the first edit after an agent write', () => {
   const { store } = setup();
-  const artifact = store.createOffice('t1', 'Deck', 'pptx', file(1), 'one');
-  store.saveBytes('t1', artifact.id, file(2), 'two');
-  store.saveBytes('t1', artifact.id, file(3), 'three');
+  const artifact = store.createOffice('t1', 'Deck', { format: 'pptx', bytes: file(1), markdown: 'one' });
+  store.saveBytes('t1', artifact.id, { bytes: file(2), markdown: 'two' });
+  store.saveBytes('t1', artifact.id, { bytes: file(3), markdown: 'three' });
   assert.equal(store.versions('t1', artifact.id).length, 1);
   assert.deepEqual([...store.getBytes('t1', artifact.id)!], [3]);
-  store.writeOffice('t1', artifact.id, file(4), 'four');
-  store.saveBytes('t1', artifact.id, file(5), 'five');
+  store.writeOffice('t1', artifact.id, { bytes: file(4), markdown: 'four' });
+  store.saveBytes('t1', artifact.id, { bytes: file(5), markdown: 'five' });
   // The agent write kept the user's file (3); the next user save kept the agent's (4).
   assert.equal(store.versions('t1', artifact.id).length, 3);
 });
 
 test('only the newest 15 files are kept as versions', () => {
   const { store } = setup();
-  const artifact = store.createOffice('t1', 'Deck', 'pptx', file(0), 'x');
+  const artifact = store.createOffice('t1', 'Deck', { format: 'pptx', bytes: file(0), markdown: 'x' });
   for (let i = 1; i <= 25; i++) {
-    store.writeOffice('t1', artifact.id, file(i), 'x');
+    store.writeOffice('t1', artifact.id, { bytes: file(i), markdown: 'x' });
   }
 
   assert.equal(store.versions('t1', artifact.id).length, 15);
@@ -88,16 +88,16 @@ test('only the newest 15 files are kept as versions', () => {
 
 test('one chat cannot read or change another chat’s file', () => {
   const { store } = setup();
-  const artifact = store.createOffice('t1', 'Deck', 'pptx', file(1), 'one');
+  const artifact = store.createOffice('t1', 'Deck', { format: 'pptx', bytes: file(1), markdown: 'one' });
   assert.equal(store.getBytes('t2', artifact.id), null);
-  store.saveBytes('t2', artifact.id, file(9), 'hijack');
+  store.saveBytes('t2', artifact.id, { bytes: file(9), markdown: 'hijack' });
   assert.deepEqual([...store.getBytes('t1', artifact.id)!], [1]);
 });
 
 test('copying a chat copies the files and their versions', () => {
   const { store } = setup();
-  const artifact = store.createOffice('t1', 'Deck', 'pptx', file(1), 'one');
-  store.writeOffice('t1', artifact.id, file(2), 'two');
+  const artifact = store.createOffice('t1', 'Deck', { format: 'pptx', bytes: file(1), markdown: 'one' });
+  store.writeOffice('t1', artifact.id, { bytes: file(2), markdown: 'two' });
   const map = store.copyThread('t1', 't2');
   const copy = map.get(artifact.id)!;
   assert.deepEqual([...store.getBytes('t2', copy)!], [2]);
@@ -108,32 +108,32 @@ test('copying a chat copies the files and their versions', () => {
 
 test('markdown tools refuse an office file, and bad files are refused', () => {
   const { store } = setup();
-  const artifact = store.createOffice('t1', 'Deck', 'pptx', file(1), 'one');
-  assert.throws(() => store.edit('t1', artifact.id, 'one', 'two'), /Office file/);
-  assert.throws(() => store.write('t1', artifact.id, undefined, 'text'), /Office file/);
-  assert.throws(() => store.create('t1', 'x', 'y', 'office'), /createOffice/);
+  const artifact = store.createOffice('t1', 'Deck', { format: 'pptx', bytes: file(1), markdown: 'one' });
+  assert.throws(() => store.edit('t1', artifact.id, { oldText: 'one', newText: 'two' }), /Office file/);
+  assert.throws(() => store.write('t1', artifact.id, { markdown: 'text' }), /Office file/);
+  assert.throws(() => store.create('t1', 'x', 'y', { kind: 'office' }), /createOffice/);
   store.save('t1', artifact.id, 'ignored');
   assert.equal(store.get('t1', artifact.id)!.markdown, 'one');
-  assert.throws(() => store.createOffice('t1', 'Empty', 'xlsx', file(), ''), /empty/);
+  assert.throws(() => store.createOffice('t1', 'Empty', { format: 'xlsx', bytes: file(), markdown: '' }), /empty/);
   assert.equal(store.getBytes('t1', store.create('t1', 'Notes', '# hi').id), null, 'a markdown doc has no file');
 });
 
 test('the user can rename and delete artifacts', async () => {
   const { store } = setup();
-  const artifact = store.createOffice('t1', 'Budget', 'xlsx', new Uint8Array([1, 2, 3]), 'x');
-  const otherArtifact = store.createOffice('t1', 'Plan', 'xlsx', new Uint8Array([4, 5, 6]), 'y');
+  const artifact = store.createOffice('t1', 'Budget', { format: 'xlsx', bytes: new Uint8Array([1, 2, 3]), markdown: 'x' });
+  const otherArtifact = store.createOffice('t1', 'Plan', { format: 'xlsx', bytes: new Uint8Array([4, 5, 6]), markdown: 'y' });
   assert.equal(store.rename('t1', artifact.id, '  Budget   2027 ').title, 'Budget 2027');
   assert.throws(() => store.rename('t1', otherArtifact.id, 'budget 2027'), /already a file called/);
   assert.throws(() => store.rename('t1', otherArtifact.id, '   '), /Give it a name/);
   assert.equal(store.rename('t1', otherArtifact.id, 'Plan').title, 'Plan'); // keeping its own name is fine
   // the agent's create-by-name now finds the renamed file
-  assert.equal(store.createOffice('t1', 'budget 2027', 'xlsx', new Uint8Array([7]), 'z').id, artifact.id);
+  assert.equal(store.createOffice('t1', 'budget 2027', { format: 'xlsx', bytes: new Uint8Array([7]), markdown: 'z' }).id, artifact.id);
   // a Markdown document is named by its first heading, so the heading is renamed with it
   const document = store.create('t1', 'Notes', '# Notes\n\nBody');
   assert.equal(store.rename('t1', document.id, 'Meeting notes').markdown, '# Meeting notes\n\nBody');
   assert.equal(store.get('t1', document.id)!.title, 'Meeting notes');
   // deleting takes the history and the file with it; another chat's ids are out of reach
-  store.writeOffice('t1', otherArtifact.id, new Uint8Array([9, 9]), 'w');
+  store.writeOffice('t1', otherArtifact.id, { bytes: new Uint8Array([9, 9]), markdown: 'w' });
   assert.throws(() => store.remove('t2', otherArtifact.id), /no artifact/);
   store.remove('t1', otherArtifact.id);
   assert.equal(store.get('t1', otherArtifact.id), null);
@@ -146,13 +146,13 @@ test('the user can rename and delete artifacts', async () => {
     ['Budget 2027', 'Meeting notes']
   );
   // an autosave that arrives after the delete is ignored rather than failing
-  assert.doesNotThrow(() => store.saveBytes('t1', otherArtifact.id, new Uint8Array([1])));
+  assert.doesNotThrow(() => store.saveBytes('t1', otherArtifact.id, { bytes: new Uint8Array([1]) }));
 });
 
 test('a document save is merged with what the agent wrote meanwhile, and the agent text stays in history', () => {
   const { store } = setup();
   const artifact = store.create('t1', 'Doc', '# Doc\n\none\n\ntwo\n');
-  store.edit('t1', artifact.id, 'two', 'two by agent');
+  store.edit('t1', artifact.id, { oldText: 'two', newText: 'two by agent' });
   const saved = store.save('t1', artifact.id, '# Doc\n\none typed\n\ntwo\n', '# Doc\n\none\n\ntwo\n');
   assert.equal(saved?.markdown, '# Doc\n\none typed\n\ntwo by agent\n');
   assert.equal(saved?.version, 2);
@@ -167,7 +167,7 @@ test('two Excel writes started together on one file both land', async () => {
       configurable: { thread_id: 't1', workspace: '' }
     });
   const bytes = await blankOffice('xlsx');
-  const artifact = store.createOffice('t1', 'Budget', 'xlsx', bytes, await textOf(bytes, 'xlsx'));
+  const artifact = store.createOffice('t1', 'Budget', { format: 'xlsx', bytes, markdown: await textOf(bytes, 'xlsx') });
   await Promise.all([
     write({ artifact_id: artifact.id, cells: [{ cell: 'A1', value: 'first' }] }),
     write({ artifact_id: artifact.id, cells: [{ cell: 'B1', value: 'second' }] })
@@ -187,7 +187,7 @@ test('members write Office files as themselves: two members writing one file tog
       configurable: { thread_id: thread, workspace: '' }
     });
   const bytes = await blankOffice('xlsx');
-  const backend = store.createOffice('t1', 'Plan', 'xlsx', bytes, await textOf(bytes, 'xlsx'));
+  const backend = store.createOffice('t1', 'Plan', { format: 'xlsx', bytes, markdown: await textOf(bytes, 'xlsx') });
   await Promise.all([
     write('m1', { artifact_id: backend.id, cells: [{ cell: 'A1', value: 'from critic' }] }),
     write('m2', { artifact_id: backend.id, cells: [{ cell: 'B1', value: 'from legal' }] })

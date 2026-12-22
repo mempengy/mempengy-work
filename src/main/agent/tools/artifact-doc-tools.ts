@@ -21,7 +21,7 @@ function artifactCreateTool(session: ArtifactSession) {
       const taskId = taskOf(cfg);
       const fills = guardReplace(taskId, { title, kind: 'doc', replace, edit: 'artifact_edit or artifact_section' });
       const before = store.list(taskId).length;
-      const artifact = store.create(taskId, title, body, 'doc', { ...creating(cfg, taskId, author, fills), baseVersion: base_version });
+      const artifact = store.create(taskId, title, body, { kind: 'doc', ...creating(cfg, taskId, author, fills), baseVersion: base_version });
       const made = store.list(taskId).length > before;
       const left = pendingCount(artifact.markdown);
 
@@ -63,7 +63,7 @@ function artifactSectionTool(session: ArtifactSession) {
         throw new Error('There is no artifact yet.');
       }
 
-      const next = store.write(taskId, artifact.id, undefined, fillSection(artifact.markdown, heading, markdown), undefined, { actor: actorFor(cfg) });
+      const next = store.write(taskId, artifact.id, { markdown: fillSection(artifact.markdown, heading, markdown), actor: actorFor(cfg) });
       const left = pendingCount(next.markdown);
 
       return `Wrote "${heading}" in artifact #${next.id} (version ${next.version}). Link it in chat with ${docLinkMarker(next.id, next.title)} on its own line. ${left ? `${left} sections still pending.` : 'No sections pending.'}${await lintNote(taskId, next)}`;
@@ -168,7 +168,7 @@ function artifactEditTool(session: ArtifactSession) {
   return tool(
     safe(async ({ artifact_id, old_text, new_text }, cfg) => {
       const taskId = taskOf(cfg);
-      const artifact = store.edit(taskId, artifact_id, old_text, new_text, { actor: actorFor(cfg) });
+      const artifact = store.edit(taskId, artifact_id, { oldText: old_text, newText: new_text, actor: actorFor(cfg) });
       const link = linkMarkerFor(artifact);
 
       return `Artifact #${artifact.id} updated to version ${artifact.version}. Link it in chat with ${link} on its own line.${await lintNote(taskId, artifact)}`;

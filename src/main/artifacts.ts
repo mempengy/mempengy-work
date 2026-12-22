@@ -70,7 +70,7 @@ export class ArtifactStore extends ArtifactReader {
    * Agent create. A title that matches an existing artifact of the same kind (ignoring case) replaces that one, so rewriting
    * does not leave duplicates; a new title or a different kind starts a new artifact.
    */
-  create(threadId: string, title: string, markdown: string, kind: ArtifactKind = 'doc', opts: WriteOpts = {}): Artifact {
+  create(threadId: string, title: string, markdown: string, { kind = 'doc', ...opts }: { kind?: ArtifactKind } & WriteOpts = {}): Artifact {
     if (kind === 'office') {
       throw new Error('Office files are made with createOffice.');
     }
@@ -78,7 +78,7 @@ export class ArtifactStore extends ArtifactReader {
     const name = title.trim() || (kind === 'doc' ? headingOf(markdown) : undefined) || copy.system.artifacts.untitled;
     const same = this.list(threadId).find((document) => document.kind === kind && document.title.toLowerCase() === name.toLowerCase());
     if (same) {
-      return this.write(threadId, same.id, same.title, markdown, kind, opts);
+      return this.write(threadId, same.id, { title: same.title, markdown, kind, ...opts });
     }
 
     const born = this.born(opts);
@@ -93,7 +93,11 @@ export class ArtifactStore extends ArtifactReader {
   }
 
   /** Agent write to an existing document: replaces the whole text and records the old text as a version. */
-  write(threadId: string, docId: number | undefined, title: string | undefined, markdown: string, kind?: ArtifactKind, opts: WriteOpts = {}): Artifact {
+  write(
+    threadId: string,
+    docId: number | undefined,
+    { title, markdown, kind, ...opts }: { title?: string; markdown: string; kind?: ArtifactKind } & WriteOpts
+  ): Artifact {
     const cur = this.need(threadId, docId);
     if (cur.kind === 'office' || kind === 'office') {
       throw new Error(`#${cur.id} is an Office file; its text cannot be rewritten as markdown.`);
@@ -153,7 +157,7 @@ export class ArtifactStore extends ArtifactReader {
   }
 
   /** Agent edit: replace one exact occurrence. Throws a message the model can act on. */
-  edit(threadId: string, docId: number | undefined, oldText: string, newText: string, opts: WriteOpts = {}): Artifact {
+  edit(threadId: string, docId: number | undefined, { oldText, newText, ...opts }: { oldText: string; newText: string } & WriteOpts): Artifact {
     const cur = this.need(threadId, docId);
     if (cur.kind === 'office') {
       throw new Error(`#${cur.id} is an Office file. Change it with the Office tools, not artifact_edit.`);
@@ -172,14 +176,7 @@ export class ArtifactStore extends ArtifactReader {
       throw new Error(`old_text matches ${occurrences} places. Include more surrounding text so it is unique.`);
     }
 
-    return this.write(
-      threadId,
-      cur.id,
-      undefined,
-      cur.markdown.replace(oldText, () => newText),
-      undefined,
-      opts
-    );
+    return this.write(threadId, cur.id, { markdown: cur.markdown.replace(oldText, () => newText), ...opts });
   }
 
   /**
@@ -223,14 +220,18 @@ export class ArtifactStore extends ArtifactReader {
    * Agent create of a Word, Excel or PowerPoint file. `markdown` is its text rendering (the engine's export), kept for search and for
    * reading without opening the file. Like `create`, a title that already exists for an office file replaces it as a new version.
    */
-  createOffice(threadId: string, title: string, format: OfficeFormat, bytes: Uint8Array, markdown: string, opts: WriteOpts = {}): Artifact {
+  createOffice(
+    threadId: string,
+    title: string,
+    { format, bytes, markdown, ...opts }: { format: OfficeFormat; bytes: Uint8Array; markdown: string } & WriteOpts
+  ): Artifact {
     checkBytes(bytes);
     const name = title.trim() || copy.system.artifacts.untitled;
     const same = this.list(threadId).find(
       (document) => document.kind === 'office' && document.format === format && document.title.toLowerCase() === name.toLowerCase()
     );
     if (same) {
-      return this.writeOffice(threadId, same.id, bytes, markdown, undefined, opts);
+      return this.writeOffice(threadId, same.id, { bytes, markdown, ...opts });
     }
 
     const born = this.born(opts);
@@ -291,7 +292,11 @@ export class ArtifactStore extends ArtifactReader {
   }
 
   /** Agent write to an Office file: replaces the file and records the old one as a version. */
-  writeOffice(threadId: string, docId: number | undefined, bytes: Uint8Array, markdown: string, title?: string, opts: WriteOpts = {}): Artifact {
+  writeOffice(
+    threadId: string,
+    docId: number | undefined,
+    { bytes, markdown, title, ...opts }: { bytes: Uint8Array; markdown: string; title?: string } & WriteOpts
+  ): Artifact {
     checkBytes(bytes);
     const cur = this.need(threadId, docId);
     if (cur.kind !== 'office') {
@@ -314,7 +319,7 @@ export class ArtifactStore extends ArtifactReader {
    * User edit from the Office editor: updates in place. Like `save`, only the first edit after an agent write snapshots.
    * The editor also saves after merging an agent's change; `byUser` false keeps that change credited to the agent.
    */
-  saveBytes(threadId: string, docId: number, bytes: Uint8Array, markdown?: string, byUser = true) {
+  saveBytes(threadId: string, docId: number, { bytes, markdown, byUser = true }: { bytes: Uint8Array; markdown?: string; byUser?: boolean }) {
     checkBytes(bytes);
     const cur = this.get(threadId, docId);
     if (!cur || cur.kind !== 'office') {
@@ -354,10 +359,10 @@ export class ArtifactStore extends ArtifactReader {
 
     const cur = this.get(threadId, docId);
     if (cur?.kind === 'office') {
-      return row.bytes ? this.writeOffice(threadId, docId, row.bytes, row.markdown, row.title, opts) : cur;
+      return row.bytes ? this.writeOffice(threadId, docId, { bytes: row.bytes, markdown: row.markdown, title: row.title, ...opts }) : cur;
     }
 
-    return this.write(threadId, docId, row.title, row.markdown, undefined, opts);
+    return this.write(threadId, docId, { title: row.title, markdown: row.markdown, ...opts });
   }
 
   /** Copy all artifacts (and their version history) from one thread to another. Returns oldDocId -> newDocId. */

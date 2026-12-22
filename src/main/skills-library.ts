@@ -110,6 +110,15 @@ function headerOf(file: string, source: 'user' | 'project'): ReturnType<typeof p
   }
 }
 
+/** What the skill library asks of the app. */
+export interface SkillHost {
+  getWorkspace: () => string | null;
+  getDisabled: () => string[];
+  setDisabled: (ids: string[]) => void;
+  /** Skills that installed plugins bring, and whether each plugin is on. */
+  plugins?: () => { items: PluginSkill[]; enabled: (folder: string) => boolean };
+}
+
 export class SkillLibrary {
   /** A skill was added, removed or switched: agents built before now carry the old set. */
   readonly changed = new Changed();
@@ -122,15 +131,23 @@ export class SkillLibrary {
 
   protected stagedGithub = new Map<string, StagedGithubSkill>();
 
+  protected getWorkspace: () => string | null;
+
+  protected getDisabled: () => string[];
+
+  protected setDisabled: (ids: string[]) => void;
+
+  private plugins: NonNullable<SkillHost['plugins']>;
+
   constructor(
     readonly userDir: string,
-    protected getWorkspace: () => string | null,
-    protected getDisabled: () => string[],
-    protected setDisabled: (ids: string[]) => void,
-    /** Skills that installed plugins bring, and whether each plugin is on. */
-    private plugins: () => { items: PluginSkill[]; enabled: (folder: string) => boolean } = () => ({ items: [], enabled: () => false }),
+    { getWorkspace, getDisabled, setDisabled, plugins = () => ({ items: [], enabled: () => false }) }: SkillHost,
     protected net: Net = realNet
   ) {
+    this.getWorkspace = getWorkspace;
+    this.getDisabled = getDisabled;
+    this.setDisabled = setDisabled;
+    this.plugins = plugins;
     mkdirSync(userDir, { recursive: true });
     this.githubDir = join(userDir, 'github');
     this.githubFile = join(userDir, 'github-sources.json');

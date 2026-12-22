@@ -144,7 +144,7 @@ export class OfficeFiles {
         const edited = await applyEdit({ artifact, bytes, open }, fn, how.writes);
         const text = await textOf(edited.out, artifact.format);
         this.assertUnchanged(taskId, artifact);
-        const next = this.store.writeOffice(taskId, artifact.id, edited.out, text, undefined, how.opts);
+        const next = this.store.writeOffice(taskId, artifact.id, { bytes: edited.out, markdown: text, ...how.opts });
         await this.showInEditor(next, edited, open, how.writes);
 
         return [
@@ -198,10 +198,10 @@ export class OfficeFiles {
       current = replica.out;
     }
 
-    const redone = await redoSlide(current, slide, spec, (path) => inFolders(cfg, path), redo);
+    const redone = await redoSlide(current, slide, spec, { resolveImage: (path) => inFolders(cfg, path), redo });
     const text = await textOf(redone.bytes, 'pptx');
     this.assertUnchanged(taskId, artifact);
-    const next = this.store.writeOffice(taskId, artifact.id, redone.bytes, text, undefined, { actor: this.actorFor(cfg) });
+    const next = this.store.writeOffice(taskId, artifact.id, { bytes: redone.bytes, markdown: text, actor: this.actorFor(cfg) });
     const lint = redone.warnings.length ? [`Layout problems to fix:\n- ${redone.warnings.join('\n- ')}`] : [];
 
     return [
