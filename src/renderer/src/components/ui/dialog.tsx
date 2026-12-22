@@ -8,11 +8,22 @@ import { Button } from './button'
 import { UNMOUNT_ON_CLOSE } from './motion'
 
 /** Overlay plus centred content panel. Use inside a Radix Dialog root; Modal wraps it with a header. */
-export function DialogFrame({ class: cls, children, ...props }: { class?: string; children: ComponentChildren; 'aria-describedby'?: string; onInteractOutside?: (e: Event) => void }) {
+export function DialogFrame({ class: cls, children, onPointerDownOutside, ...props }: { class?: string; children: ComponentChildren; 'aria-describedby'?: string; onInteractOutside?: (e: Event) => void; onPointerDownOutside?: (e: Event) => void }) {
   return (
     <D.Portal forceMount>
       <D.Overlay forceMount={UNMOUNT_ON_CLOSE} class="fixed inset-0 z-40 bg-black/40 backdrop-blur-[2px] data-[state=open]:animate-[fade-in_0.18s_var(--ease)] data-[state=closed]:animate-[fade-out_0.14s_ease-in]" />
-      <D.Content forceMount={UNMOUNT_ON_CLOSE} {...props} class={cn('fixed left-1/2 top-1/2 z-50 flex max-h-[86vh] w-[640px] max-w-[92vw] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-popover outline-none data-[state=open]:animate-[dialog-in_0.2s_var(--ease)] data-[state=closed]:animate-[dialog-out_0.14s_ease-in]', cls)}>
+      <D.Content
+        forceMount={UNMOUNT_ON_CLOSE}
+        {...props}
+        onPointerDownOutside={(e) => {
+          // Under Preact, events in portaled popovers/menus don't bubble through the virtual tree to Dialog's DismissableLayer.
+          const target = e.detail?.originalEvent?.target
+          const el = target instanceof Element ? target : target instanceof Node ? target.parentElement : null
+          if (el?.closest('[data-radix-popper-content-wrapper]')) e.preventDefault()
+          onPointerDownOutside?.(e)
+        }}
+        class={cn('fixed left-1/2 top-1/2 z-50 flex max-h-[86vh] w-[640px] max-w-[92vw] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-popover outline-none data-[state=open]:animate-[dialog-in_0.2s_var(--ease)] data-[state=closed]:animate-[dialog-out_0.14s_ease-in]', cls)}
+      >
         {children}
       </D.Content>
     </D.Portal>

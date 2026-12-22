@@ -1,6 +1,6 @@
 import { tool } from 'langchain'
 import { z } from 'zod'
-import { chatNetworkAllowed } from './chat-network'
+import { chatNetworkAllowed } from './shell-network-approval'
 import { withPipefail } from '../sandbox/pipefail'
 import { scrubbedEnv, type BlockedHint, type SandboxManager, type SandboxSettings } from '../sandbox'
 import { shapeShellOutput } from '../sandbox/local'

@@ -3,7 +3,7 @@ import { activeId } from '@/state'
 import { docList } from '@/docs'
 import { setPane } from '@/layout'
 import { openTab } from '@/tabs'
-import { officeMeta } from './rightpane/tab-labels'
+import { officeMeta } from './rightpane/office-meta'
 import type { ArtifactKind } from '../../../shared/ipc'
 
 /** Compact chat-body link to an artifact. Document-editor links keep their richer preview cards. */

@@ -1,4 +1,4 @@
-import { HuddleStore } from '../../src/main/huddles'
+import { HuddleStore } from '../../src/main/huddle/store'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { ThreadStore } from '../../src/main/db'

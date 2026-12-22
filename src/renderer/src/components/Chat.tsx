@@ -8,7 +8,7 @@ import { clearQueued, forkThread, queueMessage, queueOf, resumeQueue, rewindTo, 
 import { activeId, activeProject, activeWorkspaceId, addCodeProjectFromFolder, appMode, baseName, composerFocusTick, draftFolderPath, draftText, moveThread, notice, renameThread, selectThread, setDraftProject, setDraftText, settings, threads, workspaceTree } from '@/state'
 import { HEADER_COLLAPSED_PL, HEADER_RIGHT_CLEARANCE } from '@/layout'
 import { pendingApproval, shouldShowInitialThinking, thinkingStartedAt, type Block } from '../../../shared/transcript'
-import type { HuddleTeam, RewindPreview, SkillInfo } from '../../../shared/ipc'
+import type { RewindPreview, SkillInfo } from '../../../shared/ipc'
 import { cn } from '@/lib/utils'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
@@ -25,17 +25,17 @@ import { ThinkingRow } from './chat/ThinkingRow'
 import { AskPanel } from './chat/ask'
 import { RewindDialog } from './chat/RewindDialog'
 import { GitBadge } from './chat/GitBadge'
-import { WorkersWaiting } from './rightpane/WorkersSection'
+import { WorkersWaiting } from '../workers/WorkersSection'
 import { CHIP, ContextMeter, ForkButton, ModelPicker, PermissionPicker, PlanToggle, ProviderUsageMeter, Setup } from './chat/composer-parts'
 import { MempengyMark } from './MempengyMark'
-import { HuddleRoster } from './huddle/HuddleRoster'
-import { HuddleDrafts, openTrace } from './huddle/HuddleMessages'
-import { huddle, huddleDialog, memberNames } from '../huddle-state'
+import { HuddleRoster } from '../huddle/components/HuddleRoster'
+import { HuddleDrafts, openTrace } from '../huddle/components/HuddleMessages'
+import { huddle, huddleDialog } from '../huddle/state'
 import { openTab } from '@/tabs'
-import { actOnMentions } from '../huddle-mention'
-import { HuddleDialog } from './huddle/HuddleDialog'
-import { mentionItems, mentionQuery, applyMention, applyItem, type MentionItem } from '../../../shared/huddle-mentions'
-import type { Hat } from '../../../shared/hats'
+import { actOnMentions } from '../huddle/mention'
+import { HuddleDialog } from '../huddle/components/HuddleDialog'
+import { applyItem } from '../../../shared/huddle/mentions'
+import { MentionMenu, useMentionList } from '../huddle/components/MentionMenu'
 import { personaName } from '../state'
 
 interface Command {
@@ -206,21 +206,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
   const matches = typed ? available.filter((c) => c.name.startsWith(typed)) : []
   const menuOpen = matches.length > 0
   // An @ word at the end of the draft offers the huddle's members, the experts it had, and the experts not yet in it.
-  const mention = slashing ? null : mentionQuery(draft)
-  const [hats, setHats] = useState<Hat[]>([])
-  const [teams, setTeams] = useState<HuddleTeam[]>([])
-  useEffect(() => {
-    if (mention !== null) {
-      void api.hats.list().then(setHats, () => setHats([]))
-      void api.teams.list().then(setTeams, () => setTeams([]))
-    }
-  }, [mention !== null])
-  const mentionList: MentionItem[] = mention === null || menuOpen ? [] : mentionItems(mention, {
-    members: (huddle.value?.members ?? []).filter((m) => m.status !== 'removed').map((m) => ({ name: m.name, hatId: m.hatId, doing: m.doing, status: m.status })),
-    past: Object.values(memberNames.value).flatMap((name) => { const h = hats.find((x) => x.name === name); return h ? [{ name, hatId: h.id }] : [] }),
-    hats,
-    teams
-  })
+  const mentionList = useMentionList(draft, slashing, menuOpen)
   const mentionOpen = mentionList.length > 0
   const menuPresence = useAnimatedPresence(menuOpen)
   const lastMatches = useRef(matches)
@@ -383,32 +369,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
           ))}
         </div>
       )}
-      {!menuOpen && mentionOpen && (
-        <div role="listbox" aria-label="Mention" class="absolute inset-x-0 bottom-full z-20 mb-2 max-h-72 origin-bottom overflow-y-auto rounded-lg border bg-popover p-1.5 shadow-popover">
-          {mentionList.map((c, i) => (
-            <Fragment key={`${c.group}-${c.hatId}`}>
-              {c.group !== mentionList[i - 1]?.group && (
-                <div role="presentation" class="px-3 py-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{c.group}</div>
-              )}
-              <button
-                role="option"
-                aria-selected={i === pick}
-                class={cn('flex w-full items-baseline gap-3 rounded-sm px-3 py-2 text-left text-[13px] transition-colors', i === pick ? 'bg-accent' : 'hover:bg-accent/60')}
-                onMouseEnter={() => setPick(i)}
-                onMouseDown={(e) => {
-                  e.preventDefault()
-                  setDraft(applyItem(draft, c))
-                  setPick(0)
-                }}
-              >
-                <span class="shrink-0 font-medium">@{c.name}</span>
-                <span class="min-w-0 truncate text-muted-foreground">{c.hint}</span>
-              </button>
-            </Fragment>
-          ))}
-          <div class="px-3 pt-1.5 pb-0.5 text-[11px] text-muted-foreground">Enter to add. The member joins this chat and works on its documents.</div>
-        </div>
-      )}
+      {!menuOpen && mentionOpen && <MentionMenu items={mentionList} pick={pick} onHover={setPick} onPick={(c) => { setDraft(applyItem(draft, c)); setPick(0) }} />}
       {menuPresence.mounted && (
         <div
           role="listbox"

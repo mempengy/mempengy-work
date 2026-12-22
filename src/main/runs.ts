@@ -1,8 +1,8 @@
 import type { Attachment } from '../shared/attachments'
-import type { AgentEvent, AskAnswer, Decision, Steer } from '../shared/events'
+import type { AgentEvent, AskAnswer, Decision, PermissionMode, Steer } from '../shared/events'
 import { splitQuotes } from '../shared/quotes'
 import { pendingApproval, pendingAsk } from '../shared/transcript'
-import { allowChatNetwork } from './agent/chat-network'
+import { allowChatNetwork } from './agent/shell-network-approval'
 import { PLAN_NOTE } from './agent/plan-mode'
 import type { AgentService } from './agent/service'
 import type { AttachmentStore } from './attachments'
@@ -11,9 +11,7 @@ import type { ChangeTracker } from './files'
 import type { JobManager } from './jobs'
 import type { ProjectStore } from './projects'
 import type { SnapshotStore } from './snapshots'
-import type { WorkerStore } from './workers'
-import type { HuddleStore } from './huddles'
-import { PRESET_HATS, type Hat } from '../shared/hats'
+import type { WorkerStore } from './workers/store'
 import type { SessionStore } from './sessions'
 import type { Settings } from './settings'
 import { errorMessage } from '../shared/errors'
@@ -22,17 +20,23 @@ import type { TurnTrees } from './snapshots'
 import type { TurnChanges } from '../shared/events'
 import { worthShowing } from './turn-changes'
 
-export interface RunDeps {
-  /** Every event of a chat's run, as it happens. The huddle reads a member's tool calls from it to say what the member is doing. */
+/**
+ * How a feature that puts chats to work together (the huddle) takes part in runs, without the coordinator knowing the feature.
+ * Every part is optional, so a test can run without any.
+ */
+export interface RunHooks {
+  /** What this chat's run changes: a huddle member runs with its expert's hat, model and rules, under its huddle chat's permission. Undefined for an ordinary chat. */
+  options?: (threadId: string) => { hat: { id: string; name: string; prompt: string }; model?: string; permission: PermissionMode; openRules: boolean } | undefined
+  /** Messages waiting for this chat; they are taken when its run next looks at its queue, and join the run as the user's queued messages do. */
+  inbox?: (threadId: string) => string[]
+  /** Every event of a chat's run, as it happens. */
   onEvent?: (threadId: string, ev: AgentEvent) => void
-  /** Formatted huddle messages waiting for this chat; they are taken when its run next looks at its queue. */
-  huddleInbox?: (threadId: string) => string[]
-  /** Huddle members are told apart from other chats by this. Optional, so a test can run without huddles. */
-  huddles?: Pick<HuddleStore, 'member' | 'get'>
-  /** The switches the huddle runs with (see HuddleOptions). Only the blind round changes a member's run. */
-  huddleSettings?: () => { blindRound: boolean }
-  /** Finds a member's expert by id: a preset, or one the user made. */
-  hatOf?: (id: string) => Hat | undefined
+  /** A turn ended for good. */
+  onTurnEnd?: (threadId: string) => void
+}
+
+export interface RunDeps {
+  hooks?: RunHooks
   settings: Pick<Settings, 'activeModel' | 'helperFor' | 'permissionMode' | 'sandbox'>
   threads: Pick<ThreadStore, 'get' | 'setModel' | 'untitled' | 'sideChatTitlePending' | 'setGeneratedTitle' | 'setSideChatTitle' | 'resourceThreadId' | 'setTurnTrees' | 'turnOf' | 'latestUserItem'>
   sessions: Pick<SessionStore, 'emit' | 'user' | 'snapshot' | 'takeNext' | 'take'>
@@ -222,15 +226,12 @@ export class RunCoordinator {
       const mode = row?.mode ?? 'work'
       const added = projects.foldersOf(threadId)
       const folders = added.readOnly ? [] : added.folders
-      // A huddle member runs with its hat, under its huddle chat's permission.
-      const member = this.d.huddles?.member(threadId)
-      const huddle = member && member.status !== 'removed' ? this.d.huddles?.get(member.huddleId) : undefined
-      const preset = huddle ? (this.d.hatOf?.(member!.hatId) ?? PRESET_HATS.find((h) => h.id === member?.hatId)) : undefined
-      const hat = preset ? { id: preset.id, name: preset.name, prompt: preset.prompt } : undefined
+      const hooked = this.d.hooks?.options?.(threadId)
+      const hat = hooked?.hat
       // An expert with its own model runs on it; the chat's model is the default.
-      const model = preset?.model || settings.activeModel
-      const permission = hat && huddle ? (this.d.threads.get(huddle.threadId)?.permission ?? settings.permissionMode) : (row?.permission ?? settings.permissionMode)
-      const openRules = !!hat && this.d.huddleSettings?.().blindRound === false
+      const model = hooked?.model || settings.activeModel
+      const permission = hooked?.permission ?? row?.permission ?? settings.permissionMode
+      const openRules = !!hooked?.openRules
       return { threadId, openRules, workspace: projects.rootOf(threadId), folders: added.folders, readOnlyFolders: added.readOnly, missingFolders: added.missing, instructions: projects.instructionsOf(threadId), model, permission, sandbox: settings.sandbox, mode, hat, steer: () => this.steer(threadId, folders) }
     } catch (err) {
       this.fail(threadId, errorMessage(err))
@@ -247,9 +248,9 @@ export class RunCoordinator {
     const queue = sessions.snapshot(threadId).state.queue
     const paused = !queue || queue.paused || this.sendingNow.has(threadId)
     const waiting = paused ? [] : queue.items.filter((i) => !this.handed.has(i.id))
-    // Huddle messages that arrived while this chat was running join it here, as the user's queued messages do.
-    const huddle = this.d.huddleInbox?.(threadId) ?? []
-    if (!waiting.length && !huddle.length) return []
+    // Messages other chats sent to this one while it was running join it here, as the user's queued messages do.
+    const inbox = this.d.hooks?.inbox?.(threadId) ?? []
+    if (!waiting.length && !inbox.length) return []
     for (const i of waiting) this.handed.add(i.id)
     const root = projects.rootOf(threadId)
     const track = (folder: string) => this.d.snapshots.track(folder).catch(() => null)
@@ -277,7 +278,7 @@ export class RunCoordinator {
         }
       })
     )
-    const fromHuddle: Steer[] = huddle.map((text) => ({
+    const fromInbox: Steer[] = inbox.map((text) => ({
       content: text,
       record: () => {
         const itemId = sessions.user(threadId, text, [], checkpointId)
@@ -286,7 +287,7 @@ export class RunCoordinator {
         this.turns.set(threadId, { first: turn?.first ?? itemId, last: itemId })
       }
     }))
-    return [...fromUsers, ...fromHuddle]
+    return [...fromUsers, ...fromInbox]
   }
 
   /** A message joined mid-turn: what came before it ends with the folders as they were then. */
@@ -312,8 +313,10 @@ export class RunCoordinator {
     return (ev: AgentEvent) => {
       if (ev.type === 'tool_start' && (ev.call.name === 'write_file' || ev.call.name === 'edit_file')) this.snapshotFile(threadId, (ev.call.args as { file_path?: unknown })?.file_path)
       this.d.sessions.emit(threadId, ev)
-      this.d.onEvent?.(threadId, ev)
+      this.d.hooks?.onEvent?.(threadId, ev)
       if (this.d.onTurnEnd && ((ev.type === 'run_end' && ev.reason !== 'interrupted') || ev.type === 'error')) this.d.onTurnEnd(threadId, ev.type === 'error' ? 'failed' : ev.reason === 'stopped' ? 'stopped' : 'done', this.lastText(threadId, ev))
+      // After the app's own end-of-turn work, which records what the chat last said: the hooks read it.
+      if ((ev.type === 'run_end' && ev.reason !== 'interrupted') || ev.type === 'error') this.d.hooks?.onTurnEnd?.(threadId)
       if (ev.type === 'run_end' || ev.type === 'error') void this.endTurn(threadId, ev).finally(() => this.drain(threadId))
     }
   }

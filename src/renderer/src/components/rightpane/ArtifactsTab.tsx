@@ -9,7 +9,8 @@ import { errorMessage } from '../../../../shared/errors'
 import { Button } from '../ui/button'
 import { Modal } from '../ui/dialog'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '../ui/menu'
-import { officeMeta, tabMeta } from './tab-labels'
+import { officeMeta } from './office-meta'
+import { tabMeta } from './tab-labels'
 import { createArtifact, NEW_ITEMS } from './new-artifact'
 
 const typeOf = (kind: ArtifactKind, format?: OfficeFormat) => {

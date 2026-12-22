@@ -14,9 +14,9 @@ import { Input } from './ui/input'
 import { api } from '@/api'
 import { useAnimatedPresence } from './ui/motion'
 import { actorName, personaName } from '../state'
-import { mentionMembersInComment } from '../huddle-mention'
-import { memberLook } from './huddle/HuddleMessages'
-import { MemberAvatar } from './huddle/MemberAvatar'
+import { mentionMembersInComment } from '../huddle/mention'
+import { memberLook } from '../huddle/components/HuddleMessages'
+import { MemberAvatar } from '../huddle/components/MemberAvatar'
 
 /** Id of the document shown in the editor; comments belong to it. */
 export const currentDoc = signal<number | null>(null)

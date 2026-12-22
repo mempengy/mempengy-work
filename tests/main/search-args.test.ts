@@ -11,7 +11,7 @@ import { AgentService } from '../../src/main/agent/service'
 import { searchTools } from '../../src/main/agent/search-tools'
 import { SearchService } from '../../src/main/search'
 import { ignoredArguments, knownArguments } from '../../src/main/agent/arg-check'
-import { withoutTools } from '../../src/main/agent/subagents'
+import { withoutTools } from '../../src/main/agent/tool-filters'
 
 /** A model that says "ok" and remembers which tools each binding offered. */
 class Quiet extends BaseChatModel {

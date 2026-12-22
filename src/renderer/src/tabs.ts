@@ -1,35 +1,13 @@
 import { signal } from '@preact/signals'
-import { assertNever } from '../../shared/assert-never'
 import { isRecord } from '../../shared/guards'
 
 /** What the right pane can show. Documents exist whether or not they are open; a tab is just a view of one. */
-export type Tab = { kind: 'doc'; id: number } | { kind: 'flow'; id: number } | { kind: 'a2ui'; id: number } | { kind: 'html'; id: number } | { kind: 'office'; id: number } | { kind: 'browser'; id: string; url?: string; title?: string } | { kind: 'artifacts' } | { kind: 'files' } | { kind: 'changes' } | { kind: 'jobs' } | { kind: 'sideChats' } | { kind: 'sideChat'; id: string; title?: string } | { kind: 'file'; id: string } | { kind: 'trace'; id: string } | { kind: 'moderator' } | { kind: 'experts' } | { kind: 'diff'; id: string; start: string; end: string; path: string }
+export type Tab = { kind: 'doc'; id: number } | { kind: 'flow'; id: number } | { kind: 'a2ui'; id: number } | { kind: 'html'; id: number } | { kind: 'office'; id: number } | { kind: 'browser'; id: string; url?: string; title?: string } | { kind: 'artifacts' } | { kind: 'files' } | { kind: 'changes' } | { kind: 'jobs' } | { kind: 'sideChats' } | { kind: 'sideChat'; id: string; title?: string } | { kind: 'file'; id: string } | { kind: 'trace'; id: string } | { kind: 'facilitatorLog' } | { kind: 'experts' } | { kind: 'expertLog'; id: string; title?: string } | { kind: 'diff'; id: string; start: string; end: string; path: string }
 type BrowserTab = Extract<Tab, { kind: 'browser' }>
 
+/** The tab's identity: one per kind when it has no id (files, changes, experts…), else one per kind and id. */
 export function keyOf(t: Tab): string {
-  switch (t.kind) {
-    case 'files':
-    case 'changes':
-    case 'artifacts':
-    case 'jobs':
-    case 'sideChats':
-    case 'moderator':
-    case 'experts':
-      return t.kind // there is only one of each
-    case 'doc':
-    case 'flow':
-    case 'a2ui':
-    case 'html':
-    case 'office':
-    case 'browser':
-    case 'sideChat':
-    case 'file':
-    case 'trace':
-    case 'diff':
-      return `${t.kind}:${t.id}`
-    default:
-      return assertNever(t)
-  }
+  return 'id' in t ? `${t.kind}:${t.id}` : t.kind
 }
 
 export interface Layout {
@@ -111,7 +89,9 @@ function migrateTab(raw: unknown): Tab | null {
   const { k, ...rest } = raw
   const tagged = typeof raw.kind === 'string' ? raw : typeof k === 'string' ? { ...rest, kind: k } : null
   if (!tagged) return null
-  const tab = tagged.kind === 'browser' && !tagged.id ? { ...tagged, id: 'legacy' } : tagged
+  // 'moderator' was renamed when the facilitator's work log and the experts' got their own kinds.
+  const named = tagged.kind === 'moderator' ? { ...tagged, kind: 'facilitatorLog' } : tagged
+  const tab = named.kind === 'browser' && !named.id ? { ...named, id: 'legacy' } : named
   return tab as Tab // only the tag is checked: a layout is the app's own earlier save, not outside input
 }
 const isTab = (t: Tab | null): t is Tab => t !== null

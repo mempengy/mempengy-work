@@ -26,9 +26,9 @@ import { htmlLinkMarker, parseHtmlLink } from '../../../shared/html'
 import type { Artifact, ArtifactVersion } from '../../../shared/ipc'
 import { api } from '@/api'
 import { useAnimatedPresence } from './ui/motion'
-import { ClaimNote } from './huddle/ClaimNote'
-import { ClaimGlow } from './huddle/ClaimGlow'
-import { ActorMark } from './huddle/HuddleMessages'
+import { ClaimNote } from '../huddle/components/ClaimNote'
+import { ClaimGlow } from '../huddle/components/ClaimGlow'
+import { ActorMark } from '../huddle/components/HuddleMessages'
 
 const editorDark = signal(false)
 

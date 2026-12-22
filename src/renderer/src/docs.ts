@@ -6,7 +6,7 @@ import { focusPane, setPane } from '@/layout'
 import { hasLayout, layoutOf, openTab, pruneTabs } from '@/tabs'
 import type { ArtifactSummary } from '../../shared/ipc'
 import { api } from './api'
-import { huddle } from './huddle-state'
+import { huddle } from './huddle/state'
 import { memberIdOf } from '../../shared/actor'
 
 /** The active chat's documents (titles for tabs and the picker). */

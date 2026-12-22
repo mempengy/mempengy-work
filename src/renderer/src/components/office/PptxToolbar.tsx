@@ -1,4 +1,4 @@
-import { ClaimNote } from '../huddle/ClaimNote'
+import { ClaimNote } from '../../huddle/components/ClaimNote'
 import { Trash2, Shapes, ChevronDown, AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, Circle, Image as ImageIcon, Italic, PaintBucket, Plus, Square, Type, Underline, Palette, Undo2, Redo2 } from 'lucide-preact'
 import type { ComponentChildren } from 'preact'
 import { usePptxCommand, type PptxCommandId } from '@betteroffice/pptx-react'

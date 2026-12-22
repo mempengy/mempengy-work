@@ -1,24 +1,20 @@
-import { huddle, memberNames } from '@/huddle-state'
 import { History, Download, MessageSquare, X } from 'lucide-preact'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { activeId, notice } from '@/state'
 import { stateOf } from '@/agent'
 import { clamp, dragging, HEADER_RIGHT_CLEARANCE, PANE, paneMaxW, overlayMode, paneOpen, paneW, vw } from '@/layout'
 import { docList, useDocSync } from '@/docs'
-import { runningBackground } from '@/background'
 import { browserInfo, closeBrowserView } from '@/browser'
 import { activateTab, closeTab, keyOf, layoutOf, reopenTab, type Tab } from '@/tabs'
 import { ResizeHandle } from './ui/resize'
 import { commentsOpen, openCount } from './Comments'
-import { findTask } from '../../../shared/transcript'
 import { downloadArtifact, historyOpen } from './ArtifactEditor'
 import { downloadFlow, flowHistoryOpen } from './FlowEditor'
 import { a2uiHistoryOpen, downloadA2UI } from './A2UIEditor'
 import { downloadHtml, htmlHistoryOpen } from './HtmlPreview'
 import { cn } from '@/lib/utils'
 import { Button } from './ui/button'
-import { assertNever } from '../../../shared/assert-never'
-import { tabMeta, labelOf } from './rightpane/tab-labels'
+import { tabMeta, labelOf, tabBusy } from './rightpane/tab-labels'
 import { EmptyState } from './rightpane/EmptyState'
 import { OpenMenu } from './rightpane/OpenMenu'
 import { renameArtifact } from './rightpane/rename-artifact'
@@ -49,43 +45,8 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
   const blocks = stateOf(id).blocks
   const runningTools = useMemo(() => blocks.filter((b) => b.kind === 'tool' && b.state === 'running') as { name: string }[], [blocks])
   const toolRunning = (prefix: string) => runningTools.some((x) => x.name.startsWith(prefix))
-  const busy = (t: Tab): boolean => {
-    switch (t.kind) {
-      case 'flow':
-        return toolRunning('flow_')
-      case 'a2ui':
-        return toolRunning('a2ui_')
-      case 'html':
-        return toolRunning('html_')
-      case 'office':
-        return toolRunning('office_')
-      case 'doc':
-        return toolRunning('artifact_') || (stateOf(id).status === 'running' && (docList.value.find((d) => d.id === t.id)?.pending ?? 0) > 0)
-      case 'browser':
-        return !!browserInfo.value[t.id]?.busy
-      case 'trace':
-        return findTask(stateOf(id), t.id)?.state === 'running'
-      case 'moderator':
-        return stateOf(id).status === 'running'
-      case 'experts':
-        return false
-      case 'jobs':
-        return runningBackground(id) > 0
-      case 'sideChat':
-        // An expert's work log is lit while the expert is working, like the moderator's.
-        if (t.id in memberNames.value) return huddle.value?.members.find((m) => m.threadId === t.id)?.status === 'running' || stateOf(t.id).status === 'running'
-        return runningTools.some((x) => ['write_file', 'edit_file', 'read_file', 'delete'].includes(x.name))
-      case 'files':
-      case 'changes':
-      case 'artifacts':
-      case 'file':
-      case 'diff':
-      case 'sideChats':
-        return runningTools.some((x) => ['write_file', 'edit_file', 'read_file', 'delete'].includes(x.name))
-      default:
-        return assertNever(t)
-    }
-  }
+  const fileToolRunning = () => runningTools.some((x) => ['write_file', 'edit_file', 'read_file', 'delete'].includes(x.name))
+  const busy = (t: Tab) => tabBusy(t, { threadId: id, toolRunning, fileToolRunning })
 
   useLayoutEffect(() => {
     const el = strip.current?.querySelector<HTMLElement>(`[data-key="${lay.active}"]`)

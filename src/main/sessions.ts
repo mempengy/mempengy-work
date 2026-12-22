@@ -5,6 +5,7 @@ import { foldItem, type ChatDelta, type ChatSnapshot, type LiveChat, type Sessio
 import { fromItems, type TState } from '../shared/transcript'
 import { randomUUID } from 'node:crypto'
 import type { ThreadStore } from './db'
+import { HUDDLE_NOT_SAVED } from '../shared/huddle/events'
 
 /** Somewhere to send deltas: a window. Kept abstract so sessions can be tested without Electron. */
 export interface Sink {
@@ -13,9 +14,9 @@ export interface Sink {
 }
 
 /** Not saved: they describe the moment, and a chat rebuilt from its log goes without them. */
-const NOT_SAVED = new Set<AgentEvent['type']>(['tool_draft', 'artifact_draft', 'artifact_changed', 'huddle_state', 'huddle_draft', 'usage', 'compacting', 'summary_token', 'title'])
+const NOT_SAVED = new Set<AgentEvent['type']>(['tool_draft', 'artifact_draft', 'artifact_changed', ...HUDDLE_NOT_SAVED, 'usage', 'compacting', 'summary_token', 'title'])
 /** Not part of the transcript at all: shown once to whoever is looking. */
-const TRANSIENT = new Set<AgentEvent['type']>(['tool_draft', 'artifact_draft', 'artifact_changed', 'huddle_state', 'huddle_draft', 'title'])
+const TRANSIENT = new Set<AgentEvent['type']>(['tool_draft', 'artifact_draft', 'artifact_changed', ...HUDDLE_NOT_SAVED, 'title'])
 
 /** One chat's live state, owned by the main process. Windows only ever see copies of it. */
 class ChatSession {

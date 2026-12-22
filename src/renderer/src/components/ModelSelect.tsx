@@ -7,11 +7,22 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
 
 /**
- * Searchable model dropdown shared by the chat composer and Settings → Models. Models with variants expand inline so each choice is directly clickable.
- * With `helper` it picks the model for that kind of helper work instead of the chat model: plain models only (a helper runs at the model's
- * default setting, not the chat's variant), and an entry to go back to the chat's own model.
+ * Searchable model dropdown shared by the chat composer, Settings → Models, and Settings → Experts. Models with variants expand inline so each choice is directly clickable.
+ * With `helper` or controlled `value`/`onChange`, it picks a plain model (default setting, no variant) and offers an entry to go back to the chat's own model.
  */
-export function ModelSelect({ variant, helper }: { variant: 'toolbar' | 'field'; helper?: HelperRole }) {
+export function ModelSelect({
+  variant,
+  helper,
+  value,
+  onChange,
+  emptyLabel = 'Same as the chat model'
+}: {
+  variant: 'toolbar' | 'field'
+  helper?: HelperRole
+  value?: string | null
+  onChange?: (value: string | null) => void
+  emptyLabel?: string
+}) {
   const s = settings.value
   const [open, setOpen] = useState(false)
   const [expandedModel, setExpandedModel] = useState<string | null>(null)
@@ -26,13 +37,15 @@ export function ModelSelect({ variant, helper }: { variant: 'toolbar' | 'field';
     return [...byProvider.entries()].map(([provider, items]) => ({ provider, items }))
   }, [models])
   if (!s) return null
-  // A blank helper model means "same as the chat model".
-  const current = helper ? s.helperModels[helper] : s.activeModel
+  const controlled = onChange !== undefined
+  const plain = Boolean(helper) || controlled
+  // A blank helper or controlled model means "same as the chat model".
+  const current = controlled ? (value ?? '') : helper ? s.helperModels[helper] : s.activeModel
   const active = models.find((m) => modelKey(m) === current)
   const label = (m: typeof active) => {
-    if (!m) return helper ? 'Same as the chat model' : 'Choose a model'
+    if (!m) return plain ? (current || emptyLabel) : 'Choose a model'
     const v = s.activeVariants?.[modelKey(m)] ?? ''
-    return m.variants?.length && !helper ? `${m.id} · ${v || 'Default'}` : m.id
+    return m.variants?.length && !plain ? `${m.id} · ${v || 'Default'}` : m.id
   }
   return (
     <Popover open={open} onOpenChange={(next) => {
@@ -41,17 +54,17 @@ export function ModelSelect({ variant, helper }: { variant: 'toolbar' | 'field';
     }}>
       <PopoverTrigger asChild>
         {variant === 'toolbar' ? (
-          <Button variant="ghost" size="sm" class="min-w-0 max-w-52 shrink @max-md:max-w-28">
+          <Button type="button" variant="ghost" size="sm" class="min-w-0 max-w-52 shrink @max-md:max-w-28">
             <span class="truncate">{label(active)}</span> <ChevronDown size={12} />
           </Button>
         ) : (
-          <Button variant="outline" class="w-full justify-between font-normal">
+          <Button type="button" variant="outline" class="w-full justify-between font-normal">
             <span class="min-w-0 truncate text-xs">{active ? `${providerLabel(active.provider)} · ${label(active)}` : label(undefined)}</span>
             <ChevronDown size={13} class="shrink-0 text-muted-foreground" />
           </Button>
         )}
       </PopoverTrigger>
-      <PopoverContent align={variant === 'field' ? 'end' : 'start'} class={variant === 'field' ? 'w-(--radix-popover-trigger-width)' : 'w-80'}>
+      <PopoverContent align={variant === 'field' ? 'end' : 'start'} class={variant === 'field' ? 'min-w-72 w-(--radix-popover-trigger-width)' : 'w-80'}>
         <Command>
           <CommandInput placeholder="Search models…" aria-label="Search models" autoFocus />
           <CommandList>
@@ -64,9 +77,17 @@ export function ModelSelect({ variant, helper }: { variant: 'toolbar' | 'field';
                   const selected = key === current
                   const v = s.activeVariants?.[key] ?? ''
                   const search = `${providerLabel(p)} ${m.id}`
-                  if (helper || !m.variants?.length)
+                  if (plain || !m.variants?.length)
                     return (
-                      <CommandItem key={key} value={search} onSelect={() => (updateSettings(helper ? { helperModels: { [helper]: key } } : { activeModel: key }), setOpen(false))}>
+                      <CommandItem
+                        key={key}
+                        value={search}
+                        onSelect={() => {
+                          if (onChange) onChange(key)
+                          else updateSettings(helper ? { helperModels: { [helper]: key } } : { activeModel: key })
+                          setOpen(false)
+                        }}
+                      >
                         <div class="min-w-0 flex-1 truncate text-xs">{m.id}</div>
                         {selected && <Check size={13} class="text-primary" />}
                       </CommandItem>
@@ -102,8 +123,16 @@ export function ModelSelect({ variant, helper }: { variant: 'toolbar' | 'field';
               </CommandGroup>
             ))}
             <CommandSeparator />
-            {helper && current && (
-              <CommandItem forceMount value="same as chat model" onSelect={() => (updateSettings({ helperModels: { [helper]: '' } }), setOpen(false))}>
+            {plain && current && (
+              <CommandItem
+                forceMount
+                value="same as chat model"
+                onSelect={() => {
+                  if (onChange) onChange(null)
+                  else updateSettings({ helperModels: { [helper!]: '' } })
+                  setOpen(false)
+                }}
+              >
                 Use the chat model
               </CommandItem>
             )}

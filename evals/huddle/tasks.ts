@@ -6,7 +6,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import type { Hat } from '../../src/shared/hats'
+import type { Hat } from '../../src/shared/huddle/hats'
 
 export interface HuddleTask {
   id: string

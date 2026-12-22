@@ -4,7 +4,7 @@ import { readOnlyCommand } from './read-only-shell'
 import { commandAllowed } from '../../shared/command-allow'
 import { destructiveCommand } from '../../shared/destructive'
 import { sensitivePath } from '../../shared/sensitive-paths'
-import { callNeedsNetworkOk, chatNetworkAllowed } from './chat-network'
+import { callNeedsNetworkOk, chatNetworkAllowed } from './shell-network-approval'
 import { LIST_GRANT, refusedApp } from '../../shared/computer'
 import { granted } from '../computer/guard'
 

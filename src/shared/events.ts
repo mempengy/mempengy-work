@@ -1,6 +1,6 @@
 import type { Shown } from './shown'
 import type { Actor } from './actor'
-import type { HuddleInfo } from './ipc'
+import type { HuddleEvent } from './huddle/events'
 // One event union shared by main and renderer. The UI only ever sees these.
 export type ToolCall = { id: string; name: string; args: Record<string, unknown> }
 
@@ -14,11 +14,7 @@ export type AgentEvent =
   | { type: 'artifact_draft'; artifactId?: number; heading: string; markdown: string } // a section being written, before the tool call completes; not persisted
   | { type: 'tool_draft'; name: string; chars: number; artifactId?: number } // a tool call the model is still writing: its name and how much of it so far (not persisted)
   | { type: 'artifact_changed'; artifactId: number; version: number; actor: Actor } // a document or file changed; the window refreshes (not persisted)
-  | { type: 'huddle_state'; huddle: HuddleInfo | null } // the huddle in this chat, as it is now (not persisted)
-  | { type: 'huddle_post'; from: Actor; name: string; text: string; mentions: string[] } // a message on the huddle floor or in a member thread (saved, so it stays in the transcript)
-  // A member's message while it is still being written. The member's run emits it without `from`; the huddle service adds who, and shows it in the chat the huddle works in. `done` clears it. Not persisted.
-  | { type: 'huddle_draft'; from?: Actor; name?: string; text: string; to?: string; done?: boolean }
-  | { type: 'huddle_marker'; at: 'start' | 'end'; huddleId: string; /** What the huddle is for (on start). */ goal?: string; /** A short title for it (on start), when the persona proposed one. */ title?: string; /** When it happened, for how long it ran. */ ts?: number } // a huddle began or ended in this chat (saved)
+  | HuddleEvent
   | { type: 'usage'; input: number; limit: number } // tokens sent on the latest model call, and the model's window
   | { type: 'title'; title: string } // the thread got a written title (not saved)
   | { type: 'thought'; ns: string[]; task?: string; text: string } // the model's reasoning, as it streams

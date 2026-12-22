@@ -1,4 +1,4 @@
-import { ClaimNote } from '../huddle/ClaimNote'
+import { ClaimNote } from '../../huddle/components/ClaimNote'
 import { useEffect, useState } from 'preact/hooks'
 import { AlignCenter, AlignLeft, AlignRight, Bold, ChevronDown, Check, Grid2x2, Italic, List, Merge, PaintBucket, Pencil, Plus, Redo2, Strikethrough, Trash2, TriangleAlert, X, Type, Undo2, WrapText } from 'lucide-preact'
 import type { ComponentChildren } from 'preact'

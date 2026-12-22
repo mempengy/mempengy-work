@@ -9,7 +9,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { AgentService } from '../../src/main/agent/service'
 import { gitTools } from '../../src/main/agent/git-tools'
-import { EXPLORER, onlyTools, READ_TOOLS, REVIEWER } from '../../src/main/agent/subagents'
+import { EXPLORER, REVIEWER } from '../../src/main/agent/subagents'
+import { onlyTools, READ_TOOLS } from '../../src/main/agent/tool-filters'
 import type { AgentEvent } from '../../src/shared/events'
 
 type Chunk = ConstructorParameters<typeof AIMessageChunk>[0]

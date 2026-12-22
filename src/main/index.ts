@@ -38,13 +38,14 @@ import { editTools } from './agent/edit-tools'
 import { checkTools } from './agent/check-tools'
 import { gitTools, gitWriteTools } from './agent/git-tools'
 import { planTools } from './agent/plan-mode'
-import { workerBrief, workerTools } from './agent/worker-tools'
-import { WorkerStore } from './workers'
-import { HuddleStore } from './huddles'
-import { HuddleService } from './huddle-service'
+import { workerBrief, workerTools } from './workers/tools'
+import { WorkerStore } from './workers/store'
+import { HuddleStore } from './huddle/store'
+import { HuddleService } from './huddle/service'
+import { huddleRunHooks } from './huddle/run-hooks'
 import { ClaimStore } from './claims'
-import { HatStore, TeamStore, hatLookup } from './hat-store'
-import { huddleTools } from './agent/huddle-tools'
+import { HatStore, TeamStore, hatLookup } from './huddle/hat-store'
+import { huddleTools } from './huddle/tools'
 import { memberActor, memberIdOf } from '../shared/actor'
 import { cuaDriver } from './computer/driver'
 import { ControlLock } from './computer/guard'
@@ -281,13 +282,11 @@ app.whenReady().then(async () => {
   const snapshots = new SnapshotStore(join(dir, 'snapshots'))
   const runs = new RunCoordinator({
     settings, threads, sessions, agent, attachments, jobs: jobMgr, projects, tracker, snapshots, workers,
-    huddles, hatOf, huddleInbox: (id) => huddleService?.inboxFor(id) ?? [], huddleSettings: () => ({ blindRound: huddleService?.blindRound() ?? true }),
-    onEvent: (id, ev) => huddleService?.onEvent(id, ev),
+    hooks: huddleRunHooks({ huddles, threads, hatOf, defaultPermission: () => settings.permissionMode, service: () => huddleService }),
     // A worker's run ended: save its work as a commit on its branch, and let the user know if they are elsewhere.
     onTurnEnd: (id, outcome, text) => {
       computerLock.release(id)
       lastSaid.set(id, text)
-      huddleService?.onTurnEnd(id)
       const model = threads?.get(id)?.model || settings.activeModel
       const providerId = model?.includes(':') ? model.slice(0, model.indexOf(':')) : ''
       if (providerId) void providers.getUsageLimits(providerId, { force: true })
