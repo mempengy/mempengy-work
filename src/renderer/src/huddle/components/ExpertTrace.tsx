@@ -12,7 +12,7 @@ import { ThinkingRow } from '../../components/chat/ThinkingRow';
 import { draftLabel, modelStatus } from '@/tool-drafts';
 import { Blocks } from '../../components/chat/Blocks';
 import { ReportCard, RunTrace } from '../../components/chat/RunTrace';
-import { AskPanel } from '../../components/chat/ask';
+import { AskPanel } from '../../components/chat/ask-panel';
 import { Button } from '../../components/ui/button';
 import { memberLook, personaLook } from './huddle-messages';
 import { WorkLogHeader, type WorkLogState } from './WorkLogHeader';

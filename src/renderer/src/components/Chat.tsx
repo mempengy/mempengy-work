@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils';
 import { useStickToBottom } from './ui/motion';
 import { api } from '@/api';
 import { QuoteOnSelect } from './chat/QuoteOnSelect';
-import { AskPanel } from './chat/ask';
+import { AskPanel } from './chat/ask-panel';
 import { RewindDialog } from './chat/RewindDialog';
 import { HuddleRoster } from '../huddle/components/HuddleRoster';
 import { openTrace } from '../huddle/components/huddle-messages';

@@ -8,7 +8,7 @@ import { Button } from '../components/ui/button';
 import { Blocks } from '../components/chat/Blocks';
 import { Calm } from '../components/chat/enter';
 import { ThinkingRow } from '../components/chat/ThinkingRow';
-import { AskPanel } from '../components/chat/ask';
+import { AskPanel } from '../components/chat/ask-panel';
 import { useStickToBottom } from '../components/ui/motion';
 import { withQuotes } from '@/quotes';
 import { shouldShowInitialThinking, thinkingStartedAt, type Block, type TState } from '../../../shared/transcript';
