@@ -47,19 +47,16 @@ export class RunCoordinator extends RunTurns {
     if (!this.titled.has(threadId) && (!!threads.untitled(threadId) || sideChatTitle)) {
       this.titled.add(threadId);
       const prompt = splitQuotes(text).question || files[0]?.name || text;
-      void this.generateTitle(threadId, model, prompt, sideChatTitle, emit);
+      void this.generateTitle(threadId, { model, prompt, isSideChat: sideChatTitle }, emit);
     }
 
-    void this.prepareAndSend({ ...opts, model }, prep, itemId, text, files, emit);
+    void this.prepareAndSend({ ...opts, model }, { prep, itemId, text, files }, emit);
   }
 
   /** Everything between the user's message being recorded and the agent getting it. Whatever goes wrong here ends the run with an error. */
   private async prepareAndSend(
     opts: RunOptions,
-    prep: { cancelled: boolean },
-    itemId: number,
-    text: string,
-    files: Attachment[],
+    { prep, itemId, text, files }: { prep: { cancelled: boolean }; itemId: number; text: string; files: Attachment[] },
     emit: (ev: AgentEvent) => void
   ) {
     const { threadId } = opts;

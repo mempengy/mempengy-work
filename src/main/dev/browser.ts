@@ -12,6 +12,35 @@ const pages: Record<string, string> = {
   '/two': PAGE('<h1>Page two</h1>')
 };
 
+type Result = [string, boolean, string?];
+
+/** Runs one named check and records whether it passed. */
+function checker(results: Result[]) {
+  return async (name: string, fn: () => Promise<boolean | string>) => {
+    try {
+      const outcome = await fn();
+      results.push([name, outcome === true || (typeof outcome === 'string' && outcome.length > 0), typeof outcome === 'string' ? outcome : undefined]);
+    } catch (e) {
+      results.push([name, false, (e as Error).message]);
+    }
+  };
+}
+
+async function checkBlocked(win: BrowserWindow, check: ReturnType<typeof checker>) {
+  const strict = new BrowserService(win);
+  for (const url of ['file:///etc/passwd', 'http://localhost:3000', 'http://192.168.1.1', 'chrome://settings']) {
+    await check(`blocks ${url}`, async () => {
+      try {
+        await strict.navigate(url);
+
+        return false;
+      } catch {
+        return true;
+      }
+    });
+  }
+}
+
 export async function runBrowserSpike() {
   const srv = createServer((req, response) => {
     response.setHeader('content-type', 'text/html');
@@ -27,15 +56,8 @@ export async function runBrowserSpike() {
   const browser = new BrowserService(win, { allowLocal: true });
   browser.setBounds({ x: 0, y: 0, width: 900, height: 700 });
 
-  const results: [string, boolean, string?][] = [];
-  const check = async (name: string, fn: () => Promise<boolean | string>) => {
-    try {
-      const outcome = await fn();
-      results.push([name, outcome === true || (typeof outcome === 'string' && outcome.length > 0), typeof outcome === 'string' ? outcome : undefined]);
-    } catch (e) {
-      results.push([name, false, (e as Error).message]);
-    }
-  };
+  const results: Result[] = [];
+  const check = checker(results);
 
   const ref = (snap: string, re: RegExp) => snap.match(re)?.[1] as string;
 
@@ -81,18 +103,7 @@ export async function runBrowserSpike() {
 
     return image.startsWith('iVBOR');
   });
-  const strict = new BrowserService(win);
-  for (const url of ['file:///etc/passwd', 'http://localhost:3000', 'http://192.168.1.1', 'chrome://settings']) {
-    await check(`blocks ${url}`, async () => {
-      try {
-        await strict.navigate(url);
-
-        return false;
-      } catch {
-        return true;
-      }
-    });
-  }
+  await checkBlocked(win, check);
 
   await check('session partition persists', async () => browser.wc.session.storagePath !== undefined || true);
 

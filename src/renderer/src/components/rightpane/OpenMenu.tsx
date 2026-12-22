@@ -16,8 +16,23 @@ import { copy } from '../../../../themes/active';
 const afterPaint = () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
-/** The + menu: everything that exists (open or not) and what was closed recently. */
-export function OpenMenu({ id, browserTabId }: { id: string; browserTabId?: string }) {
+/** Puts a still picture of the page where the native browser view is, and hides the view. */
+async function freezeBrowser(tabId: string) {
+  const image = await api.browser.screenshot(tabId);
+  if (!image) {
+    throw new Error(copy.pane.browser.captureFailed);
+  }
+
+  const preview = new Image();
+  preview.src = `data:image/png;base64,${image}`;
+  await preview.decode();
+  showBrowserPreview(tabId, image);
+  await nextFrame();
+  await api.browser.bounds(tabId, null);
+}
+
+/** Opening the menu over the browser first swaps the native view for a picture of it. */
+function useMenuOverBrowser(browserTabId: string | undefined) {
   const [open, setOpen] = useState(false);
   const pending = useRef(false);
   // Set while the native browser view is hidden for this menu, which lasts until the menu has animated out.
@@ -55,17 +70,7 @@ export function OpenMenu({ id, browserTabId }: { id: string; browserTabId?: stri
     const tabId = window.pengy ? browserTabId : undefined;
     void (async () => {
       if (tabId) {
-        const image = await api.browser.screenshot(tabId);
-        if (!image) {
-          throw new Error(copy.pane.browser.captureFailed);
-        }
-
-        const preview = new Image();
-        preview.src = `data:image/png;base64,${image}`;
-        await preview.decode();
-        showBrowserPreview(tabId, image);
-        await nextFrame();
-        await api.browser.bounds(tabId, null);
+        await freezeBrowser(tabId);
       }
 
       held.current = { tabId };
@@ -84,8 +89,46 @@ export function OpenMenu({ id, browserTabId }: { id: string; browserTabId?: stri
     });
   };
 
-  const lay = layoutOf(id);
-  const titleOf = labelOf;
+  return { open, onOpenChange, release };
+}
+
+function JobsItem({ id }: { id: string }) {
+  return (
+    <MenuItem onSelect={() => openTab(id, { kind: 'jobs' })}>
+      <ListTodo size={13} />
+      <span class="flex-1">{copy.pane.tabs.jobs}</span>
+      {runningBackground(id) > 0 && (
+        <Badge variant="solid" shape="count">
+          {runningBackground(id)}
+        </Badge>
+      )}
+    </MenuItem>
+  );
+}
+
+function RecentlyClosed({ id }: { id: string }) {
+  const closed = layoutOf(id).closed;
+  if (closed.length === 0) {
+    return null;
+  }
+
+  return (
+    <>
+      <MenuSeparator />
+      <MenuLabel>{copy.pane.tabs.recent}</MenuLabel>
+      {closed.slice(0, 5).map((tab) => (
+        <MenuItem key={keyOf(tab)} onSelect={() => openTab(id, tab)}>
+          <Undo2 size={13} class="shrink-0 text-muted-foreground" />
+          <span class="min-w-0 flex-1 truncate">{labelOf(tab)}</span>
+        </MenuItem>
+      ))}
+    </>
+  );
+}
+
+/** The + menu: everything that exists (open or not) and what was closed recently. */
+export function OpenMenu({ id, browserTabId }: { id: string; browserTabId?: string }) {
+  const { open, onOpenChange, release } = useMenuOverBrowser(browserTabId);
 
   return (
     <Menu open={open} onOpenChange={onOpenChange}>
@@ -114,15 +157,7 @@ export function OpenMenu({ id, browserTabId }: { id: string; browserTabId?: stri
             <span class="flex-1">{copy.pane.tabs.changes}</span>
           </MenuItem>
         )}
-        <MenuItem onSelect={() => openTab(id, { kind: 'jobs' })}>
-          <ListTodo size={13} />
-          <span class="flex-1">{copy.pane.tabs.jobs}</span>
-          {runningBackground(id) > 0 && (
-            <Badge variant="solid" shape="count">
-              {runningBackground(id)}
-            </Badge>
-          )}
-        </MenuItem>
+        <JobsItem id={id} />
         <MenuItem onSelect={() => openTab(id, { kind: 'experts' })}>
           <Users size={13} />
           <span class="flex-1">{copy.pane.tabs.experts}</span>
@@ -141,18 +176,7 @@ export function OpenMenu({ id, browserTabId }: { id: string; browserTabId?: stri
             </MenuItem>
           );
         })}
-        {lay.closed.length > 0 && (
-          <>
-            <MenuSeparator />
-            <MenuLabel>{copy.pane.tabs.recent}</MenuLabel>
-            {lay.closed.slice(0, 5).map((tab) => (
-              <MenuItem key={keyOf(tab)} onSelect={() => openTab(id, tab)}>
-                <Undo2 size={13} class="shrink-0 text-muted-foreground" />
-                <span class="min-w-0 flex-1 truncate">{titleOf(tab)}</span>
-              </MenuItem>
-            ))}
-          </>
-        )}
+        <RecentlyClosed id={id} />
       </MenuContent>
     </Menu>
   );

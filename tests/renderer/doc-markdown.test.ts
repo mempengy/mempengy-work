@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { applyMarkdown, blocksIn, blocksOut } from '../../src/renderer/src/components/doc-editor/markdown';
+import { applyMarkdown, blocksIn as readBlocks, blocksOut as writeBlocks, type DocBlock } from '../../src/renderer/src/components/doc-editor/markdown';
+
+/** Every block converted here has inline text, and children where they are read. */
+type TextBlock = Omit<DocBlock, 'content' | 'children'> & { content: { type: string; text: string }[]; children: TextBlock[] };
+const blocksIn = (blocks: DocBlock[]) => readBlocks(blocks) as TextBlock[];
+const blocksOut = (blocks: DocBlock[]) => writeBlocks(blocks) as TextBlock[];
 
 const text = (content: string) => [{ type: 'text', text: content, styles: {} }];
 const paragraph = (content: string, id?: string) => ({ ...(id ? { id } : {}), type: 'paragraph', props: {}, content: text(content), children: [] });

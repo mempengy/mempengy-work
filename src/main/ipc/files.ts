@@ -5,9 +5,9 @@ import { blankDoc } from '../../shared/blank-doc';
 import { gitState } from '../git-state';
 import { copy } from '../../themes/active';
 
-/** The `files` channels. */
-export const filesHandlers = ({ threads, artifacts, officeLive, comments, files, rootIfAny, tracker, workers, sessions }: Deps) => {
-  return {
+/** The channels for the files and repository a chat works in. */
+const workspaceHandlers = ({ threads, files, rootIfAny, tracker, workers, sessions }: Deps) =>
+  ({
     'files:read': (_e, path, threadId) => files.read(path, threadId),
     'files:open': async (_e, path, threadId) => {
       const abs = files.locate(path, threadId);
@@ -41,7 +41,12 @@ export const filesHandlers = ({ threads, artifacts, officeLive, comments, files,
       return root ? gitState(root) : null;
     },
     'git:changes': (_e, id) => files.gitChanges(id),
-    'files:turnChange': (_e, id, start, end, path) => files.turnChange(id, start, end, path),
+    'files:turnChange': (_e, ...[id, start, end, path]) => files.turnChange(id, start, end, path)
+  }) satisfies Partial<Handlers>;
+
+/** The channels for a chat's documents and their comments. */
+const documentHandlers = ({ artifacts, officeLive, comments }: Deps) =>
+  ({
     'artifacts:list': (_e, id) => artifacts.list(id),
     'artifacts:get': (_e, id, doc) => artifacts.get(id, doc),
     'artifacts:new': async (_e, id, what) => {
@@ -74,9 +79,9 @@ export const filesHandlers = ({ threads, artifacts, officeLive, comments, files,
       return artifacts.list(id).find((document) => document.id === doc)!;
     },
     'artifacts:delete': (_e, id, doc) => artifacts.remove(id, doc),
-    'artifacts:save': (_e, id, doc, md, base) => artifacts.save(id, doc, md, base),
+    'artifacts:save': (_e, ...[id, doc, md, base]) => artifacts.save(id, doc, md, base),
     'artifacts:getBytes': (_e, id, doc, version) => artifacts.getBytes(id, doc, version),
-    'artifacts:saveBytes': async (_e, id, doc, bytes, byUser) => {
+    'artifacts:saveBytes': async (_e, ...[id, doc, bytes, byUser]) => {
       const artifact = artifacts.get(id, doc);
       // If the engine cannot read the file, keep the old text rather than blanking it.
       const text = artifact?.kind === 'office' && artifact.format ? (await textOf(bytes, artifact.format)) || undefined : undefined;
@@ -86,9 +91,11 @@ export const filesHandlers = ({ threads, artifacts, officeLive, comments, files,
     'artifacts:versions': (_e, id, doc) => artifacts.versions(id, doc),
     'artifacts:restore': (_e, id, doc, version) => artifacts.restore(id, doc, version, { actor: 'user' }),
     'comments:list': (_e, id, doc) => comments.list(id, doc),
-    'comments:add': (_e, id, doc, quote, body) => comments.add(id, doc, quote, body, 'user'),
+    'comments:add': (_e, ...[id, doc, quote, body]) => comments.add(id, doc, quote, body, 'user'),
     'comments:reply': (_e, id, parent, body) => comments.reply(id, parent, body, 'user'),
     'comments:resolve': (_e, id, commentId, isResolved) => comments.resolve(id, commentId, isResolved),
     'comments:delete': (_e, id, commentId) => comments.delete(id, commentId)
-  } satisfies Partial<Handlers>;
-};
+  }) satisfies Partial<Handlers>;
+
+/** The `files` channels. */
+export const filesHandlers = (deps: Deps) => ({ ...workspaceHandlers(deps), ...documentHandlers(deps) }) satisfies Partial<Handlers>;

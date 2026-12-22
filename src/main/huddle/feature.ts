@@ -19,23 +19,11 @@ import { HuddleService } from './service';
 import { HuddleStore } from './store';
 import { huddleTools } from './tools';
 
-export function createHuddle({ threads, settings }: { threads: ThreadStore; settings: Settings }) {
-  const huddles = new HuddleStore(threads.db);
-  const hats = new HatStore(threads.db);
-  const teams = new TeamStore(threads.db);
-  const chatHats = new ChatHatStore(threads.db, hats);
-  const hatOf = hatLookup(hats, chatHats);
-  const claims = new ClaimStore(threads.db, (actor) => huddles.member(memberIdOf(actor) ?? '')?.name ?? copy.system.notifications.member);
-  // The last thing each chat said in its latest run: a facilitator's summary is what it writes when a huddle ends.
-  const lastSaid = new Map<string, string>();
-  // The service is made once the run coordinator exists (it starts runs); tools and hooks reach it through this.
-  let service: HuddleService | undefined;
+/** Who can be named in a chat's documents and comments. */
+function peopleOf(huddles: HuddleStore, settings: Settings): ArtifactStore['people'] {
   const membersOf = (chat: string) => huddles.ofThread(chat).flatMap((huddle) => huddles.everyMember(huddle.id));
 
-  /** A member's writes are signed by the member; everything else is the persona's. */
-  const actorOf = (id: string): Actor => (huddles.member(id) ? memberActor(id) : 'persona');
-
-  const people: ArtifactStore['people'] = {
+  return {
     nameOf: (actor) => (actor === 'persona' ? settings.profile.personaName : huddles.member(memberIdOf(actor) ?? '')?.name),
     find: (chat, name) => {
       const wanted = name.toLowerCase();
@@ -57,6 +45,22 @@ export function createHuddle({ threads, settings }: { threads: ThreadStore; sett
     },
     names: (chat) => [...new Set([settings.profile.personaName, ...membersOf(chat).map((member) => member.name)])]
   };
+}
+
+export function createHuddle({ threads, settings }: { threads: ThreadStore; settings: Settings }) {
+  const huddles = new HuddleStore(threads.db);
+  const hats = new HatStore(threads.db);
+  const teams = new TeamStore(threads.db);
+  const chatHats = new ChatHatStore(threads.db, hats);
+  const hatOf = hatLookup(hats, chatHats);
+  const claims = new ClaimStore(threads.db, (actor) => huddles.member(memberIdOf(actor) ?? '')?.name ?? copy.system.notifications.member);
+  // The last thing each chat said in its latest run: a facilitator's summary is what it writes when a huddle ends.
+  const lastSaid = new Map<string, string>();
+  // The service is made once the run coordinator exists (it starts runs); tools and hooks reach it through this.
+  let service: HuddleService | undefined;
+  /** A member's writes are signed by the member; everything else is the persona's. */
+  const actorOf = (id: string): Actor => (huddles.member(id) ? memberActor(id) : 'persona');
+  const people = peopleOf(huddles, settings);
 
   return {
     actorOf,

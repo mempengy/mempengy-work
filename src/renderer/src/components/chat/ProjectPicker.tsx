@@ -23,6 +23,23 @@ function unsavedProjectLabel(pendingFolder: string | null | undefined): string {
   return appMode.value === 'code' ? copy.chat.empty.chooseFolder : copy.chat.empty.noProject;
 }
 
+/** What the picker's button shows: the project, and its folders when they say more than its name. */
+function PickedProject({ project, pendingFolder }: { project: ReturnType<typeof activeProject>; pendingFolder: string | null | undefined }) {
+  return (
+    <>
+      <Folder size={12} class={cn(project?.folderPath || pendingFolder ? 'text-primary' : 'text-muted-foreground')} />
+      <span class="max-w-[220px] truncate font-medium">{project ? project.name : unsavedProjectLabel(pendingFolder)}</span>
+      {project?.folderPath && (baseName(project.folderPath) !== project.name || project.extraFolders.length > 0) && (
+        <span class="text-muted-foreground">
+          ({baseName(project.folderPath)}
+          {project.extraFolders.length > 0 && ` +${project.extraFolders.length}`})
+        </span>
+      )}
+      <ChevronDown size={12} class="text-muted-foreground" />
+    </>
+  );
+}
+
 /** The project a new chat works in, and the menu to change it. */
 export function ProjectPicker({ id }: { id: string | null }) {
   const project = activeProject();
@@ -36,15 +53,7 @@ export function ProjectPicker({ id }: { id: string | null }) {
     <Menu>
       <MenuTrigger asChild>
         <button class="flex items-center gap-1.5 rounded-full border bg-card px-3 py-1 text-xs text-foreground shadow-card transition-colors hover:bg-accent">
-          <Folder size={12} class={cn(project?.folderPath || pendingFolder ? 'text-primary' : 'text-muted-foreground')} />
-          <span class="max-w-[220px] truncate font-medium">{project ? project.name : unsavedProjectLabel(pendingFolder)}</span>
-          {project?.folderPath && (baseName(project.folderPath) !== project.name || project.extraFolders.length > 0) && (
-            <span class="text-muted-foreground">
-              ({baseName(project.folderPath)}
-              {project.extraFolders.length > 0 && ` +${project.extraFolders.length}`})
-            </span>
-          )}
-          <ChevronDown size={12} class="text-muted-foreground" />
+          <PickedProject project={project} pendingFolder={pendingFolder} />
         </button>
       </MenuTrigger>
       <MenuContent align="start" class="w-60">

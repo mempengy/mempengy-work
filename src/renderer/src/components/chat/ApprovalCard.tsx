@@ -55,18 +55,20 @@ function useRequestEdit(single: Request | null) {
 
 type RequestEdit = ReturnType<typeof useRequestEdit>;
 
+/** The command itself asks for the network: offer to stop asking for it, right beside Allow. */
+function asksForNetwork(approval: ApprovalBlock) {
+  return approval.requests.some((request) => isShellTool(request.call.name) && !!request.call.args.network && !request.call.args.unsandboxed);
+}
+
 /** What can be done with the request besides plain Allow and Deny. */
-function approvalOptions(b: ApprovalBlock, single: Request | null) {
+function approvalOptions(approval: ApprovalBlock, single: Request | null) {
   const sandbox = sandboxSettings();
   const isSingleShell = !!single && isShellTool(single.call.name);
   const canEdit = !!single && single.allowed.includes('edit');
-  const canNet = isSingleShell && canEdit && sandbox.enabled && !sandbox.network && !single!.call.args.network && !single!.call.args.unsandboxed;
-  // The command itself asks for the network: offer to stop asking for it, right beside Allow.
-  const wantsNet =
-    sandbox.enabled &&
-    !sandbox.network &&
-    b.requests.some((request) => isShellTool(request.call.name) && !!request.call.args.network && !request.call.args.unsandboxed);
-  const canUnsandbox = isSingleShell && canEdit && sandbox.enabled && !single!.call.args.unsandboxed;
+  const canChangeSandbox = isSingleShell && canEdit && sandbox.enabled;
+  const canNet = canChangeSandbox && !sandbox.network && !single!.call.args.network && !single!.call.args.unsandboxed;
+  const wantsNet = sandbox.enabled && !sandbox.network && asksForNetwork(approval);
+  const canUnsandbox = canChangeSandbox && !single!.call.args.unsandboxed;
   // "Always allow" is remembered for the chat's project, so it needs one, and a call that can be allowed for good (not a network or unsandboxed run).
   const always = single && canEdit ? allowKey(single.call.name, single.call.args) : null;
   const project = activeProject();

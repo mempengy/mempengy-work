@@ -120,6 +120,80 @@ const tabs = (name: string, huddle: boolean) =>
     }))
   ] as const;
 
+function SettingsNav({ entries }: { entries: ReturnType<typeof tabs> }) {
+  return (
+    <nav class="flex w-52 shrink-0 flex-col gap-0.5 border-r bg-sidebar p-3">
+      <RadixDialog.Title class="px-2.5 pb-3 pt-1 text-[15px] font-semibold">{copy.settings.dialog.title}</RadixDialog.Title>
+      <RadixTabs.List aria-label={copy.settings.dialog.sections} class="flex flex-col gap-0.5">
+        {entries.map((tab, i) => (
+          <Fragment key={tab.id}>
+            {(i === 0 || entries[i - 1].group !== tab.group) && (
+              <div class={cn('px-2.5 pb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground/80', i > 0 && 'pt-3')}>{tab.group}</div>
+            )}
+            <RadixTabs.Trigger
+              value={tab.id}
+              class="relative flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[13px] text-muted-foreground outline-none transition-colors hover:bg-accent/60 hover:text-foreground data-[state=active]:bg-card data-[state=active]:font-medium data-[state=active]:text-foreground data-[state=active]:shadow-card dark:data-[state=active]:bg-accent dark:data-[state=active]:shadow-none [&>svg]:opacity-75 data-[state=active]:[&>svg]:text-primary data-[state=active]:[&>svg]:opacity-100"
+            >
+              <tab.icon size={15} />
+              {tab.label}
+            </RadixTabs.Trigger>
+          </Fragment>
+        ))}
+      </RadixTabs.List>
+      <div class="mt-auto px-2.5 pb-1 text-[11px] text-muted-foreground">{copy.settings.dialog.escClose}</div>
+    </nav>
+  );
+}
+
+const PANEL_CLASS = 'outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]';
+
+function SettingsPanels({ isHuddleEnabled }: { isHuddleEnabled: boolean }) {
+  return (
+    <>
+      <RadixTabs.Content value="providers" class={PANEL_CLASS}>
+        <Providers />
+      </RadixTabs.Content>
+      <RadixTabs.Content value="models" class={PANEL_CLASS}>
+        <Models />
+      </RadixTabs.Content>
+      <RadixTabs.Content value="usage" class={PANEL_CLASS}>
+        <Usage />
+      </RadixTabs.Content>
+      <RadixTabs.Content value="memory" class={PANEL_CLASS}>
+        <Memory />
+      </RadixTabs.Content>
+      <RadixTabs.Content value="profile" class={PANEL_CLASS}>
+        <ProfileTab />
+      </RadixTabs.Content>
+      <RadixTabs.Content value="features" class={PANEL_CLASS}>
+        <Features />
+      </RadixTabs.Content>
+      {isHuddleEnabled && (
+        <RadixTabs.Content value="huddle" class={PANEL_CLASS}>
+          <Hats header={<HuddleLimits />} />
+        </RadixTabs.Content>
+      )}
+      {settingsSections().map((section) => (
+        <RadixTabs.Content key={section.id} value={section.id} class={PANEL_CLASS}>
+          <section.Component />
+        </RadixTabs.Content>
+      ))}
+      <RadixTabs.Content value="instructions" class={PANEL_CLASS}>
+        <Instructions />
+      </RadixTabs.Content>
+      <RadixTabs.Content value="computer" class={PANEL_CLASS}>
+        <ComputerUseSettings />
+      </RadixTabs.Content>
+      <RadixTabs.Content value="data" class={PANEL_CLASS}>
+        <Data />
+      </RadixTabs.Content>
+      <RadixTabs.Content value="advanced" class={PANEL_CLASS}>
+        <Advanced />
+      </RadixTabs.Content>
+    </>
+  );
+}
+
 export function SettingsDialog() {
   const current = settings.value;
   const open = settingsOpen.value;
@@ -153,26 +227,7 @@ export function SettingsDialog() {
           }}
           class="flex min-h-0 w-full"
         >
-          <nav class="flex w-52 shrink-0 flex-col gap-0.5 border-r bg-sidebar p-3">
-            <RadixDialog.Title class="px-2.5 pb-3 pt-1 text-[15px] font-semibold">{copy.settings.dialog.title}</RadixDialog.Title>
-            <RadixTabs.List aria-label={copy.settings.dialog.sections} class="flex flex-col gap-0.5">
-              {TABS.map((tab, i) => (
-                <Fragment key={tab.id}>
-                  {(i === 0 || TABS[i - 1].group !== tab.group) && (
-                    <div class={cn('px-2.5 pb-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground/80', i > 0 && 'pt-3')}>{tab.group}</div>
-                  )}
-                  <RadixTabs.Trigger
-                    value={tab.id}
-                    class="relative flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[13px] text-muted-foreground outline-none transition-colors hover:bg-accent/60 hover:text-foreground data-[state=active]:bg-card data-[state=active]:font-medium data-[state=active]:text-foreground data-[state=active]:shadow-card dark:data-[state=active]:bg-accent dark:data-[state=active]:shadow-none [&>svg]:opacity-75 data-[state=active]:[&>svg]:text-primary data-[state=active]:[&>svg]:opacity-100"
-                  >
-                    <tab.icon size={15} />
-                    {tab.label}
-                  </RadixTabs.Trigger>
-                </Fragment>
-              ))}
-            </RadixTabs.List>
-            <div class="mt-auto px-2.5 pb-1 text-[11px] text-muted-foreground">{copy.settings.dialog.escClose}</div>
-          </nav>
+          <SettingsNav entries={TABS} />
           <div class="flex min-w-0 flex-1 flex-col">
             <header class="flex items-start gap-3 border-b px-6 py-4">
               <div class="flex-1">
@@ -195,46 +250,7 @@ export function SettingsDialog() {
                   </button>
                 </div>
               )}
-              <RadixTabs.Content value="providers" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]">
-                <Providers />
-              </RadixTabs.Content>
-              <RadixTabs.Content value="models" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]">
-                <Models />
-              </RadixTabs.Content>
-              <RadixTabs.Content value="usage" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]">
-                <Usage />
-              </RadixTabs.Content>
-              <RadixTabs.Content value="memory" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]">
-                <Memory />
-              </RadixTabs.Content>
-              <RadixTabs.Content value="profile" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]">
-                <ProfileTab />
-              </RadixTabs.Content>
-              <RadixTabs.Content value="features" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]">
-                <Features />
-              </RadixTabs.Content>
-              {current.huddleEnabled && (
-                <RadixTabs.Content value="huddle" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]">
-                  <Hats header={<HuddleLimits />} />
-                </RadixTabs.Content>
-              )}
-              {settingsSections().map((section) => (
-                <RadixTabs.Content key={section.id} value={section.id} class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]">
-                  <section.Component />
-                </RadixTabs.Content>
-              ))}
-              <RadixTabs.Content value="instructions" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]">
-                <Instructions />
-              </RadixTabs.Content>
-              <RadixTabs.Content value="computer" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]">
-                <ComputerUseSettings />
-              </RadixTabs.Content>
-              <RadixTabs.Content value="data" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]">
-                <Data />
-              </RadixTabs.Content>
-              <RadixTabs.Content value="advanced" class="outline-none data-[state=active]:animate-[fade-in_0.16s_var(--ease)]">
-                <Advanced />
-              </RadixTabs.Content>
+              <SettingsPanels isHuddleEnabled={current.huddleEnabled} />
             </div>
           </div>
         </RadixTabs.Root>

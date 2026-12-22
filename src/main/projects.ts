@@ -99,7 +99,7 @@ export class ProjectStore {
         .all();
       for (const row of rows) {
         const folder = row.workspace!;
-        const project = this.insertProject(ws.id, basename(folder) || folder, '', folder, tx);
+        const project = this.insertProject({ workspaceId: ws.id, name: basename(folder) || folder, instructions: '', folderPath: folder }, tx);
         tx.update(threads)
           .set({ projectId: project.id })
           .where(and(eq(threads.workspace, folder), isNull(threads.projectId)))
@@ -116,12 +116,14 @@ export class ProjectStore {
   }
 
   private insertProject(
-    workspaceId: string,
-    name: string,
-    instructions: string,
-    folderPath: string | null,
-    tx: Pick<typeof this.orm, 'insert'> = this.orm,
-    mode: ThreadMode = 'work'
+    {
+      workspaceId,
+      name,
+      instructions,
+      folderPath,
+      mode = 'work'
+    }: { workspaceId: string; name: string; instructions: string; folderPath: string | null; mode?: ThreadMode },
+    tx: Pick<typeof this.orm, 'insert'> = this.orm
   ): ProjectInfo {
     const row = tx
       .insert(projects)
@@ -253,7 +255,7 @@ export class ProjectStore {
     }
 
     const extra = this.checkFolders(folderPath || null, extraFolders);
-    const project = this.insertProject(workspaceId, name, instructions, folderPath || null, this.orm, mode);
+    const project = this.insertProject({ workspaceId, name, instructions, folderPath: folderPath || null, mode });
     if (!extra.length) {
       return project;
     }

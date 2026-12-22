@@ -125,6 +125,7 @@ class UsageRecorder extends BaseCallbackHandler {
     super();
   }
 
+  // oxlint-disable-next-line max-params -- LangChain's callback signature
   handleChatModelStart(
     _llm: unknown,
     _messages: BaseMessage[][],

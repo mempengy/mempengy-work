@@ -141,11 +141,27 @@ export const classify = (path: string, bytes?: Uint8Array): { kind: PreviewKind;
   return { kind: isPlainText ? 'text' : 'unsupported' };
 };
 
+/** Reads a quoted stretch from just after its opening quote: its text, and where its closing quote is. */
+function readQuoted(input: string, from: number) {
+  let text = '';
+  for (let i = from; i < input.length; i++) {
+    if (input[i] !== '"') {
+      text += input[i];
+    } else if (input[i + 1] === '"') {
+      text += '"';
+      i++;
+    } else {
+      return { text, end: i };
+    }
+  }
+
+  return { text, end: input.length };
+}
+
 export const parseDelimited = (input: string, sep: string, maxRows: number): { rows: string[][]; truncated: boolean } => {
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = '';
-  let quoted = false;
   const endCell = () => {
     row.push(cell);
     cell = '';
@@ -153,21 +169,10 @@ export const parseDelimited = (input: string, sep: string, maxRows: number): { r
 
   for (let i = 0; i < input.length; i++) {
     const ch = input[i];
-    if (quoted) {
-      if (ch !== '"') {
-        cell += ch;
-      } else if (input[i + 1] === '"') {
-        cell += '"';
-        i++;
-      } else {
-        quoted = false;
-      }
-
-      continue;
-    }
-
     if (ch === '"' && cell === '') {
-      quoted = true;
+      const quoted = readQuoted(input, i + 1);
+      cell = quoted.text;
+      i = quoted.end;
     } else if (ch === sep) {
       endCell();
     } else if (ch === '\n' || ch === '\r') {

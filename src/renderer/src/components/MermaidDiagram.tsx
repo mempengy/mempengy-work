@@ -40,19 +40,32 @@ function Rendered({ svg }: { svg: string | null }) {
   return <div class="flex w-full justify-center overflow-x-auto p-4 [&_svg]:h-auto [&_svg]:max-w-full" dangerouslySetInnerHTML={{ __html: svg }} />;
 }
 
-/**
- * Renders a fenced Mermaid diagram as inline SVG (lazy-loaded, strict security).
- * Caches rendered output by theme + source so unrelated edits in the document never re-layout.
- */
-export function MermaidDiagram({ code, dark }: { code: string; dark: boolean }) {
-  const trimmed = code.trim();
-  const theme = dark ? 'dark' : 'default';
+async function renderDiagram(source: string, theme: 'dark' | 'default') {
+  const mermaid = await loadMermaid();
+  if (lastTheme !== theme) {
+    mermaid.initialize({
+      startOnLoad: false,
+      securityLevel: 'strict',
+      theme,
+      flowchart: { curve: 'basis' },
+      fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif"
+    });
+    lastTheme = theme;
+  }
+
+  const id = `pengy-mmd-${++seq}`;
+  const { svg: out } = await mermaid.render(id, source);
+  // Clean up any leftover temp container mermaid may leave on parse failure.
+  document.getElementById(`d${id}`)?.remove();
+
+  return out;
+}
+
+/** The diagram as SVG, or why it could not be drawn. */
+function useMermaidSvg(trimmed: string, theme: 'dark' | 'default') {
   const cacheKey = `${theme}::${trimmed}`;
   const [svg, setSvg] = useState<string | null>(() => svgCache.get(cacheKey) ?? null);
   const [error, setError] = useState<string | null>(null);
-  const [showSource, setShowSource] = useState(false);
-  const [copied, setCopied] = useState(false);
-
   useEffect(() => {
     if (!trimmed) {
       setSvg(null);
@@ -73,22 +86,7 @@ export function MermaidDiagram({ code, dark }: { code: string; dark: boolean }) 
     let dead = false;
     void (async () => {
       try {
-        const mermaid = await loadMermaid();
-        if (lastTheme !== theme) {
-          mermaid.initialize({
-            startOnLoad: false,
-            securityLevel: 'strict',
-            theme,
-            flowchart: { curve: 'basis' },
-            fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif"
-          });
-          lastTheme = theme;
-        }
-
-        const id = `pengy-mmd-${++seq}`;
-        const { svg: out } = await mermaid.render(id, trimmed);
-        // Clean up any leftover temp container mermaid may leave on parse failure.
-        document.getElementById(`d${id}`)?.remove();
+        const out = await renderDiagram(trimmed, theme);
         if (dead) {
           return;
         }
@@ -110,6 +108,20 @@ export function MermaidDiagram({ code, dark }: { code: string; dark: boolean }) 
       dead = true;
     };
   }, [cacheKey, theme, trimmed]);
+
+  return { svg, error };
+}
+
+/**
+ * Renders a fenced Mermaid diagram as inline SVG (lazy-loaded, strict security).
+ * Caches rendered output by theme + source so unrelated edits in the document never re-layout.
+ */
+export function MermaidDiagram({ code, dark }: { code: string; dark: boolean }) {
+  const trimmed = code.trim();
+  const theme = dark ? 'dark' : 'default';
+  const { svg, error } = useMermaidSvg(trimmed, theme);
+  const [showSource, setShowSource] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   const copySvg = async () => {
     if (!svg) {

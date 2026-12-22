@@ -8,24 +8,14 @@ const tabArg = z
   .optional()
   .describe('Browser tab id from browser_list_tabs or browser_open_tab. Omit to use the tab you used last (one is created if there is none).');
 
-/**
- * Agent-facing browser tools. A chat can have several browser tabs; every tool acts on one of them.
- * Results name the tab they came from, outside the untrusted-content envelope.
- */
-export function browserTools(get: () => BrowserManager | undefined) {
-  const mgr = () => {
-    const manager = get();
-    if (!manager) {
-      throw new Error('Browser is not available');
-    }
+type Manager = () => BrowserManager;
 
-    return manager;
-  };
+// A page can be huge; the model gets a bounded amount, and is told it was cut.
+const clip = (body: string, max = 24000) => (body.length > max ? `${body.slice(0, max)}\n… (cut: ${body.length - max} more characters)` : body);
+const tag = (id: string, body: string) => `[tab ${id}]\n${clip(body)}`;
 
-  // A page can be huge; the model gets a bounded amount, and is told it was cut.
-  const clip = (body: string, max = 24000) => (body.length > max ? `${body.slice(0, max)}\n… (cut: ${body.length - max} more characters)` : body);
-  const tag = (id: string, body: string) => `[tab ${id}]\n${clip(body)}`;
-
+/** The tools that act on the page of a tab. */
+function pageTools(mgr: Manager) {
   return [
     tool(
       safe<{ url: string; tab?: string }>(async ({ url, tab }, cfg) => {
@@ -77,46 +67,55 @@ export function browserTools(get: () => BrowserManager | undefined) {
         description: "Visible text of a tab's current page (untrusted data).",
         schema: z.object({ tab: tabArg })
       }
-    ),
-    tool(
-      safe<{ url?: string; show?: boolean }>(async ({ url, show }, cfg) => {
-        const thread = threadOf(cfg);
-        const manager = mgr();
-        // Avoid piling up tabs: reuse a blank tab, or the tab that already shows this page.
-        const key = (address: string) => {
-          try {
-            const parsed = new URL(/^[a-z][a-z0-9+.-]*:/i.test(address) ? address : `https://${address}`);
+    )
+  ];
+}
 
-            return parsed.host + parsed.pathname.replace(/\/$/, '');
-          } catch {
-            return address;
-          }
-        };
+function openTabTool(mgr: Manager) {
+  return tool(
+    safe<{ url?: string; show?: boolean }>(async ({ url, show }, cfg) => {
+      const thread = threadOf(cfg);
+      const manager = mgr();
+      // Avoid piling up tabs: reuse a blank tab, or the tab that already shows this page.
+      const key = (address: string) => {
+        try {
+          const parsed = new URL(/^[a-z][a-z0-9+.-]*:/i.test(address) ? address : `https://${address}`);
 
-        const tabs = manager.list(thread);
-        const same = url ? tabs.find((tab) => tab.url && key(tab.url) === key(url)) : undefined;
-        const blank = tabs.find((tab) => !tab.url);
-        const reuse = same ?? blank;
-        const openedTab = reuse ?? manager.open(thread, undefined, undefined, true);
-        if (show) {
-          manager.reveal(openedTab.id, true);
+          return parsed.host + parsed.pathname.replace(/\/$/, '');
+        } catch {
+          return address;
         }
+      };
 
-        if (same) {
-          return tag(openedTab.id, `Reused the tab that already shows this page.`);
-        }
-
-        const svc = manager.service(openedTab.id)!;
-
-        return url ? tag(openedTab.id, await svc.navigate(url)) : `Opened browser tab ${openedTab.id}.`;
-      }),
-      {
-        name: 'browser_open_tab',
-        description:
-          'Open a NEW browser tab, optionally at a URL. Only use this when you need a page to stay open alongside another (for example comparing two sites). To visit another page, use browser_navigate, which reuses your current tab. A blank tab, or a tab already showing the same page, is reused instead of creating another. Set show to true only if the user needs to see it right away.',
-        schema: z.object({ url: z.string().optional(), show: z.boolean().optional() })
+      const tabs = manager.list(thread);
+      const same = url ? tabs.find((tab) => tab.url && key(tab.url) === key(url)) : undefined;
+      const blank = tabs.find((tab) => !tab.url);
+      const reuse = same ?? blank;
+      const openedTab = reuse ?? manager.open(thread, undefined, undefined, true);
+      if (show) {
+        manager.reveal(openedTab.id, true);
       }
-    ),
+
+      if (same) {
+        return tag(openedTab.id, `Reused the tab that already shows this page.`);
+      }
+
+      const svc = manager.service(openedTab.id)!;
+
+      return url ? tag(openedTab.id, await svc.navigate(url)) : `Opened browser tab ${openedTab.id}.`;
+    }),
+    {
+      name: 'browser_open_tab',
+      description:
+        'Open a NEW browser tab, optionally at a URL. Only use this when you need a page to stay open alongside another (for example comparing two sites). To visit another page, use browser_navigate, which reuses your current tab. A blank tab, or a tab already showing the same page, is reused instead of creating another. Set show to true only if the user needs to see it right away.',
+      schema: z.object({ url: z.string().optional(), show: z.boolean().optional() })
+    }
+  );
+}
+
+/** The tools that list, show and close tabs. */
+function tabTools(mgr: Manager) {
+  return [
     tool(
       safe(async (_a, cfg) => {
         const tabs = mgr().list(threadOf(cfg));
@@ -171,4 +170,21 @@ export function browserTools(get: () => BrowserManager | undefined) {
       }
     )
   ];
+}
+
+/**
+ * Agent-facing browser tools. A chat can have several browser tabs; every tool acts on one of them.
+ * Results name the tab they came from, outside the untrusted-content envelope.
+ */
+export function browserTools(get: () => BrowserManager | undefined) {
+  const mgr: Manager = () => {
+    const manager = get();
+    if (!manager) {
+      throw new Error('Browser is not available');
+    }
+
+    return manager;
+  };
+
+  return [...pageTools(mgr), openTabTool(mgr), ...tabTools(mgr)];
 }

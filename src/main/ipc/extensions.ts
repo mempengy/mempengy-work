@@ -44,7 +44,7 @@ export const extensionsHandlers = ({ mcp, skills, plugins, rootIfAny }: Deps) =>
     'skills:previewGithub': (_e, repo, ref, path) => skills.previewGithub(repo, ref, path),
     'skills:installGithub': (_e, key, fingerprint) => skills.installGithub(key, fingerprint),
     'skills:discardGithub': (_e, key) => skills.discardGithub(key),
-    'skills:create': (_e, name, description, body, where) => skills.create(name, description, body, where),
+    'skills:create': (_e, ...[name, description, body, where]) => skills.create(name, description, body, where),
     'skills:remove': (_e, id) => skills.remove(id),
     'skills:reveal': () => void shell.openPath(skills.userDir)
   }) satisfies Partial<Handlers>;

@@ -10,6 +10,40 @@ import { CopyButton, MsgTime } from './msg-actions';
 import { MentionText } from '../../huddle/components/MentionText';
 import { copy } from '../../../../themes/active';
 
+interface UserActionsProps {
+  text: string;
+  at?: number;
+  onRewind?: () => void;
+  onFork?: () => void;
+  busy?: boolean;
+}
+
+/** The row under a message, shown on hover. */
+function UserActions({ text, at, onRewind, onFork, busy }: UserActionsProps) {
+  return (
+    <div class="flex translate-y-0.5 items-center gap-0.5 opacity-0 transition-[opacity,transform] duration-200 ease-[var(--ease)] group-hover/msg:translate-y-0 group-hover/msg:opacity-100 focus-within:translate-y-0 focus-within:opacity-100">
+      <MsgTime at={at} />
+      {onRewind && (
+        <Tip label={copy.chat.user.rewindEdit}>
+          <Button variant="ghost" size="xs" disabled={busy} aria-label={copy.chat.user.rewindEditLabel} onClick={onRewind}>
+            <RotateCcw size={11} />
+            {copy.chat.user.rewind}
+          </Button>
+        </Tip>
+      )}
+      {onFork && (
+        <Tip label={copy.chat.user.forkEdit}>
+          <Button variant="ghost" size="xs" disabled={busy} aria-label={copy.chat.user.forkEditLabel} onClick={onFork}>
+            <GitFork size={11} />
+            {copy.chat.user.fork}
+          </Button>
+        </Tip>
+      )}
+      <CopyButton text={text} />
+    </div>
+  );
+}
+
 export function UserMsg({
   id,
   text,
@@ -68,26 +102,7 @@ export function UserMsg({
           <MentionText text={question} />
         </div>
       )}
-      <div class="flex translate-y-0.5 items-center gap-0.5 opacity-0 transition-[opacity,transform] duration-200 ease-[var(--ease)] group-hover/msg:translate-y-0 group-hover/msg:opacity-100 focus-within:translate-y-0 focus-within:opacity-100">
-        <MsgTime at={at} />
-        {onRewind && (
-          <Tip label={copy.chat.user.rewindEdit}>
-            <Button variant="ghost" size="xs" disabled={busy} aria-label={copy.chat.user.rewindEditLabel} onClick={onRewind}>
-              <RotateCcw size={11} />
-              {copy.chat.user.rewind}
-            </Button>
-          </Tip>
-        )}
-        {onFork && (
-          <Tip label={copy.chat.user.forkEdit}>
-            <Button variant="ghost" size="xs" disabled={busy} aria-label={copy.chat.user.forkEditLabel} onClick={onFork}>
-              <GitFork size={11} />
-              {copy.chat.user.fork}
-            </Button>
-          </Tip>
-        )}
-        <CopyButton text={text} />
-      </div>
+      <UserActions text={text} at={at} onRewind={onRewind} onFork={onFork} busy={busy} />
     </div>
   );
 }

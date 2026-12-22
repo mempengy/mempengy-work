@@ -10,6 +10,31 @@ import { copy } from '../../../themes/active';
 /** The chat the export dialog is open for, or null when it is closed. */
 export const exportTarget = signal<ThreadRow | null>(null);
 
+/** What an export file holds, and what it leaves out. */
+function ExportContents() {
+  return (
+    <>
+      <div>
+        <p class="font-medium">{copy.editor.export.included}</p>
+        <ul class="mt-1 list-disc space-y-0.5 pl-5 text-muted-foreground">
+          <li>{copy.editor.export.messagesLine}</li>
+          <li>{copy.editor.export.replies}</li>
+          <li>{copy.editor.export.toolLine}</li>
+          <li>{copy.editor.export.errors}</li>
+          <li>{copy.editor.export.attachments}</li>
+        </ul>
+      </div>
+      <div>
+        <p class="font-medium">{copy.editor.export.notIncluded}</p>
+        <ul class="mt-1 list-disc space-y-0.5 pl-5 text-muted-foreground">
+          <li>{copy.editor.export.noContents}</li>
+          <li>{copy.editor.export.noSubagents}</li>
+        </ul>
+      </div>
+    </>
+  );
+}
+
 /** Says what an export file holds, lets the user add the reasoning, then asks where to save it. */
 export function ExportDialog() {
   const target = exportTarget.value;
@@ -49,23 +74,7 @@ export function ExportDialog() {
       description={target ? copy.editor.export.saved(target.title) : ''}
     >
       <div class="space-y-3 text-[13px]">
-        <div>
-          <p class="font-medium">{copy.editor.export.included}</p>
-          <ul class="mt-1 list-disc space-y-0.5 pl-5 text-muted-foreground">
-            <li>{copy.editor.export.messagesLine}</li>
-            <li>{copy.editor.export.replies}</li>
-            <li>{copy.editor.export.toolLine}</li>
-            <li>{copy.editor.export.errors}</li>
-            <li>{copy.editor.export.attachments}</li>
-          </ul>
-        </div>
-        <div>
-          <p class="font-medium">{copy.editor.export.notIncluded}</p>
-          <ul class="mt-1 list-disc space-y-0.5 pl-5 text-muted-foreground">
-            <li>{copy.editor.export.noContents}</li>
-            <li>{copy.editor.export.noSubagents}</li>
-          </ul>
-        </div>
+        <ExportContents />
         <label class="flex cursor-default items-start gap-2 rounded-md border bg-muted/30 p-2.5">
           <Checkbox class="mt-0.5" checked={reasoning} onChange={(e) => setReasoning((e.target as HTMLInputElement).checked)} />
           <span>

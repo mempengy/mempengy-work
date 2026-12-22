@@ -45,11 +45,23 @@ function statusChip(st: TState, isAsking: boolean, hasAssistant: boolean) {
   return hasAssistant ? 'working' : 'thinking';
 }
 
+/** How full the context is, and the fork button. */
+function HeaderMeters({ id, st, onCompact }: { id: string | null; st: TState; onCompact: () => void }) {
+  const isBusy = st.status === 'running' || st.status === 'approval';
+
+  return (
+    <div class="ml-auto flex items-center gap-0.5">
+      {st.usage && <ContextMeter used={st.usage.input} limit={st.usage.limit} onCompact={onCompact} disabled={isBusy} />}
+      {id && st.blocks.length > 0 && <ForkButton disabled={isBusy} onFork={() => forkThread(id)} />}
+    </div>
+  );
+}
+
 /** The chat's title, where it came from, what it is doing, and how full its context is. */
 export function ChatHeader({ id, thread, st, hasAssistant, asking, sidebarOpen, paneOpen, follow, onCompact }: ChatHeaderProps) {
   const title = thread?.title ?? copy.chat.header.newTitle;
   const running = st.status === 'running';
-  const blocked = st.status === 'approval';
+  const codeThreadId = thread?.mode === 'code' ? thread.id : null;
   const empty = st.blocks.length === 0;
   const chip = statusChip(st, asking, hasAssistant);
 
@@ -63,14 +75,11 @@ export function ChatHeader({ id, thread, st, hasAssistant, asking, sidebarOpen, 
       style={{ paddingLeft: sidebarOpen ? 12 : HEADER_COLLAPSED_PL, paddingRight: paneOpen ? 12 : HEADER_RIGHT_CLEARANCE }}
     >
       <ChatTitle id={id} thread={thread} title={title} />
-      {thread?.mode === 'code' && thread.id && <GitBadge key={thread.id} threadId={thread.id} />}
-      {thread?.mode === 'code' && thread.id && <WorkersWaiting key={`w-${thread.id}`} threadId={thread.id} />}
+      {codeThreadId && <GitBadge key={codeThreadId} threadId={codeThreadId} />}
+      {codeThreadId && <WorkersWaiting key={`w-${codeThreadId}`} threadId={codeThreadId} />}
       {thread?.parentId && <ForkOrigin parentId={thread.parentId} />}
       {chip && <StatusBadge key={chip} chip={chip} isRunning={running} follow={follow} />}
-      <div class="ml-auto flex items-center gap-0.5">
-        {st.usage && <ContextMeter used={st.usage.input} limit={st.usage.limit} onCompact={onCompact} disabled={running || blocked} />}
-        {id && st.blocks.length > 0 && <ForkButton disabled={running || blocked} onFork={() => forkThread(id)} />}
-      </div>
+      <HeaderMeters id={id} st={st} onCompact={onCompact} />
     </header>
   );
 }

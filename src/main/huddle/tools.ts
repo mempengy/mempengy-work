@@ -6,11 +6,8 @@ import { safe, threadOf } from '../agent/tools/tool-helpers';
 
 const hatIds = PRESET_HATS.map((hat) => hat.id).join(', ');
 
-/**
- * The Huddle session tools. A member uses the first four to talk to the floor and to the other members; the facilitator (the chat itself)
- * uses the rest to start, change and end a huddle. Each one calls the Huddle session service, which does the checks and the delivery.
- */
-export function huddleTools(service: HuddleService, options: { hatch?: boolean } = {}) {
+/** The tools a member talks to the floor and to the other members with. */
+function floorTools(service: HuddleService) {
   return [
     tool(
       safe<{ text: string; mentions?: string[] }>(({ text, mentions }, cfg) => {
@@ -67,7 +64,13 @@ export function huddleTools(service: HuddleService, options: { hatch?: boolean }
         description: 'Say your part is finished (or that you are blocked), with a one-line note. Call it last.',
         schema: z.object({ note: z.string(), status: z.enum(['done', 'blocked']).optional() })
       }
-    ),
+    )
+  ];
+}
+
+/** The facilitator's tools for proposing a huddle and steering its experts. */
+function moderatorTools(service: HuddleService) {
+  return [
     tool(
       safe<{ title: string; goal: string; experts: string[] }>(({ title, goal, experts }, cfg) => {
         service.suggest(threadOf(cfg), title, goal, experts);
@@ -97,37 +100,45 @@ export function huddleTools(service: HuddleService, options: { hatch?: boolean }
           'Moderate: send a short message to one expert of the running huddle, in your own words, to route a question to the right one, settle a disagreement or unblock it. Use it only when it adds value; the expert answers in the chat itself.',
         schema: z.object({ member: z.string().describe('The expert name, as the Huddle session lists it'), text: z.string().describe('One or two sentences') })
       }
-    ),
-    tool(
-      safe<{ goal: string; hats: string[]; title?: string; first_take: string[] }>(({ goal, hats, title, first_take }, cfg) => {
-        if (new Set(hats).size < 2) {
-          throw new Error(
-            'A Huddle session is for two or more experts to work out something together. One expert alone is not a Huddle session: the user can ask it directly with @, so answer from the chat or leave it to them.'
-          );
-        }
+    )
+  ];
+}
 
-        const huddle = service.start(threadOf(cfg), goal, hats, title, first_take);
-        const late = service.onCallNames(threadOf(cfg));
-
-        return `Huddle started: ${huddle.goal}. ${service.members(threadOf(cfg))}${late.length ? ` On call, waiting for you: ${late.join(', ')}. Call each with huddle_tell once the documents they work on exist.` : ''} Do not answer the question yourself and say nothing about the Huddle session: the experts do the work and their messages appear in the chat. End your turn now with no text, and wait for their [Huddle] messages.`;
-      }),
-      {
-        name: 'huddle_start',
-        description: `Start a Huddle session: two or more experts join this chat and work on its documents together, at a cost in tokens; it is refused for a single expert, and it is not for a clarifying question about finished work. hats is a list of expert ids: ${hatIds}, or the id of an expert you hatched with huddle_hatch. The user approves before anything starts. first_take is required: prioritize. List only the experts whose first take the goal needs right now, fewest first (usually one to three, in order of importance); every other expert stays on call, costs nothing until then, and you bring it in with huddle_tell when its input is needed, for example an editor or a reviewer of a draft that does not exist yet, or a specialist whose question only arises once the first takes are in. Do not put everyone in first_take by default. Give it a short title; the user sees the title first and the goal as the full brief.`,
-        schema: z.object({
-          title: z.string().optional().describe('A short title for the Huddle session, 3 to 8 words, sentence case, no trailing period'),
-          goal: z.string().describe('What the Huddle session must settle or produce'),
-          hats: z.array(z.string()).min(1).describe(`Expert ids: ${hatIds}`),
-          first_take: z
-            .array(z.string())
-            .min(1)
-            .describe(
-              'Ids from hats that must give a first take now, most important first; keep it to the few the goal needs. The others are on call until you call them.'
-            )
-        })
+function startTool(service: HuddleService) {
+  return tool(
+    safe<{ goal: string; hats: string[]; title?: string; first_take: string[] }>(({ goal, hats, title, first_take }, cfg) => {
+      if (new Set(hats).size < 2) {
+        throw new Error(
+          'A Huddle session is for two or more experts to work out something together. One expert alone is not a Huddle session: the user can ask it directly with @, so answer from the chat or leave it to them.'
+        );
       }
-    ),
-    ...(options.hatch ? [hatchTool(service), expertsTool(service)] : []),
+
+      const huddle = service.start(threadOf(cfg), goal, hats, title, first_take);
+      const late = service.onCallNames(threadOf(cfg));
+
+      return `Huddle started: ${huddle.goal}. ${service.members(threadOf(cfg))}${late.length ? ` On call, waiting for you: ${late.join(', ')}. Call each with huddle_tell once the documents they work on exist.` : ''} Do not answer the question yourself and say nothing about the Huddle session: the experts do the work and their messages appear in the chat. End your turn now with no text, and wait for their [Huddle] messages.`;
+    }),
+    {
+      name: 'huddle_start',
+      description: `Start a Huddle session: two or more experts join this chat and work on its documents together, at a cost in tokens; it is refused for a single expert, and it is not for a clarifying question about finished work. hats is a list of expert ids: ${hatIds}, or the id of an expert you hatched with huddle_hatch. The user approves before anything starts. first_take is required: prioritize. List only the experts whose first take the goal needs right now, fewest first (usually one to three, in order of importance); every other expert stays on call, costs nothing until then, and you bring it in with huddle_tell when its input is needed, for example an editor or a reviewer of a draft that does not exist yet, or a specialist whose question only arises once the first takes are in. Do not put everyone in first_take by default. Give it a short title; the user sees the title first and the goal as the full brief.`,
+      schema: z.object({
+        title: z.string().optional().describe('A short title for the Huddle session, 3 to 8 words, sentence case, no trailing period'),
+        goal: z.string().describe('What the Huddle session must settle or produce'),
+        hats: z.array(z.string()).min(1).describe(`Expert ids: ${hatIds}`),
+        first_take: z
+          .array(z.string())
+          .min(1)
+          .describe(
+            'Ids from hats that must give a first take now, most important first; keep it to the few the goal needs. The others are on call until you call them.'
+          )
+      })
+    }
+  );
+}
+
+/** The facilitator's tools for changing who is in a huddle and ending it. */
+function rosterTools(service: HuddleService) {
+  return [
     tool(
       safe<{ hat: string }>(({ hat }, cfg) => {
         const member = service.addMember(threadOf(cfg), hat);
@@ -165,6 +176,20 @@ export function huddleTools(service: HuddleService, options: { hatch?: boolean }
         schema: z.object({})
       }
     )
+  ];
+}
+
+/**
+ * The Huddle session tools. A member uses the first four to talk to the floor and to the other members; the facilitator (the chat itself)
+ * uses the rest to start, change and end a huddle. Each one calls the Huddle session service, which does the checks and the delivery.
+ */
+export function huddleTools(service: HuddleService, options: { hatch?: boolean } = {}) {
+  return [
+    ...floorTools(service),
+    ...moderatorTools(service),
+    startTool(service),
+    ...(options.hatch ? [hatchTool(service), expertsTool(service)] : []),
+    ...rosterTools(service)
   ];
 }
 

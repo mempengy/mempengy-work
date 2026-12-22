@@ -9,47 +9,48 @@ import { browserTools } from '../browser/tools';
 
 const PAGE = (title: string, body: string) => `<!doctype html><title>${title}</title><body>${body}</body>`;
 
-export async function runBrowserTabsSpike() {
-  const srv = createServer((req, response) => {
-    response.setHeader('content-type', 'text/html');
-    response.end(req.url === '/b' ? PAGE('Page B', '<h1>Beta</h1><button>Press B</button>') : PAGE('Page A', '<h1>Alpha</h1><button>Press A</button>'));
-  });
-  await new Promise<void>((resolve) => srv.listen(0, '127.0.0.1', resolve));
-  const base = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
-  const win = new BrowserWindow({ width: 900, height: 700, show: false });
-  const events: BrowserEvent[] = [];
-  const mgr = new BrowserManager(win, (e) => events.push(e), { allowLocal: true });
-  const tools: Record<string, StructuredToolInterface> = Object.fromEntries(browserTools(() => mgr).map((tool) => [tool.name, tool]));
-  const cfg = (thread: string) => ({ configurable: { thread_id: thread } });
-  const run = (name: string, args: object, thread = 'T1') => tools[name].invoke(args, cfg(thread)) as Promise<string>;
-  const results: [string, boolean, string?][] = [];
-  const check = async (name: string, fn: () => Promise<boolean>) => {
-    try {
-      results.push([name, await fn()]);
-    } catch (e) {
-      results.push([name, false, String((e as { message?: unknown } | null | undefined)?.message ?? e)]);
-    }
-  };
+interface Spike {
+  check: (name: string, fn: () => Promise<boolean>) => Promise<void>;
+  run: (name: string, args: object, thread?: string) => Promise<string>;
+  mgr: BrowserManager;
+  events: BrowserEvent[];
+  base: string;
+}
 
-  const idOf = (text: string) => text.match(/b_[0-9a-f]{6}/)?.[0] ?? '';
+/** The two tabs the first task opens, filled in by the first checks. */
+interface Tabs {
+  firstTabId: string;
+  secondTabId: string;
+}
 
-  let firstTabId = '',
-    secondTabId = '';
+const idOf = (text: string) => text.match(/b_[0-9a-f]{6}/)?.[0] ?? '';
+
+/** Opens two tabs for one task. */
+async function checkTwoTabs({ check, run, base }: Spike, tabs: Tabs) {
   await check('open_tab with url returns an id and loads', async () => {
     const result = await run('browser_open_tab', { url: `${base}/` });
-    firstTabId = idOf(result);
+    tabs.firstTabId = idOf(result);
 
-    return !!firstTabId && result.includes('Page A');
+    return !!tabs.firstTabId && result.includes('Page A');
   });
   await check('a second tab is independent', async () => {
-    secondTabId = idOf(await run('browser_open_tab', { url: `${base}/b` }));
-    const sa = await run('browser_snapshot', { tab: firstTabId });
-    const sb = await run('browser_snapshot', { tab: secondTabId });
+    tabs.secondTabId = idOf(await run('browser_open_tab', { url: `${base}/b` }));
+    const sa = await run('browser_snapshot', { tab: tabs.firstTabId });
+    const sb = await run('browser_snapshot', { tab: tabs.secondTabId });
 
     return (
-      !!secondTabId && secondTabId !== firstTabId && sa.includes('Alpha') && !sa.includes('Beta') && sb.includes('Beta') && sb.includes(`[tab ${secondTabId}]`)
+      !!tabs.secondTabId &&
+      tabs.secondTabId !== tabs.firstTabId &&
+      sa.includes('Alpha') &&
+      !sa.includes('Beta') &&
+      sb.includes('Beta') &&
+      sb.includes(`[tab ${tabs.secondTabId}]`)
     );
   });
+}
+
+/** Acting on one tab of several. */
+async function checkTabUse({ check, run }: Spike, { firstTabId, secondTabId }: Tabs) {
   await check('omitting tab uses the last one used', async () => {
     const text = await run('browser_extract_text', {});
 
@@ -68,6 +69,10 @@ export async function runBrowserTabsSpike() {
 
     return listing.includes(firstTabId) && listing.includes(secondTabId) && listing.includes('Page A') && listing.includes('/b');
   });
+}
+
+/** Other tasks, blocked addresses, the tab limit, and the events and closing of the first task. */
+async function checkIsolation({ check, run, mgr, events, base }: Spike, { firstTabId, secondTabId }: Tabs) {
   await check('another task cannot see or use these tabs', async () => {
     const other = await run('browser_snapshot', { tab: firstTabId }, 'T2');
 
@@ -102,6 +107,10 @@ export async function runBrowserTabsSpike() {
 
     return result.includes('Closed') && !mgr.has(secondTabId) && events.some((e) => e.type === 'closed' && e.id === secondTabId);
   });
+}
+
+/** The manager itself: ids, bounds and closing a task. */
+async function checkOwnership({ check, mgr, base }: Spike, { firstTabId }: Tabs) {
   await check("open() is idempotent for an existing id and rejects another task's id", async () => {
     const again = mgr.open('T1', firstTabId);
     let blocked = false;
@@ -125,6 +134,10 @@ export async function runBrowserTabsSpike() {
 
     return mgr.list('T1').length === 0 && !mgr.has(firstTabId);
   });
+}
+
+/** The user taking over, showing and hiding, and reusing tabs. */
+async function checkControl({ check, run, mgr, events, base }: Spike) {
   await check('busy while the agent works, and take over refuses the agent', async () => {
     const closedTabId = mgr.open('T5', 'b_dddddd', `${base}/`).id;
     await new Promise((resolve) => setTimeout(resolve, 500));
@@ -166,6 +179,37 @@ export async function runBrowserTabsSpike() {
 
     return second === first && idOf(third) === first && third.includes('Reused') && fourth !== first && mgr.list('T7').length === 2;
   });
+}
+
+export async function runBrowserTabsSpike() {
+  const srv = createServer((req, response) => {
+    response.setHeader('content-type', 'text/html');
+    response.end(req.url === '/b' ? PAGE('Page B', '<h1>Beta</h1><button>Press B</button>') : PAGE('Page A', '<h1>Alpha</h1><button>Press A</button>'));
+  });
+  await new Promise<void>((resolve) => srv.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
+  const win = new BrowserWindow({ width: 900, height: 700, show: false });
+  const events: BrowserEvent[] = [];
+  const mgr = new BrowserManager(win, (e) => events.push(e), { allowLocal: true });
+  const tools: Record<string, StructuredToolInterface> = Object.fromEntries(browserTools(() => mgr).map((tool) => [tool.name, tool]));
+  const cfg = (thread: string) => ({ configurable: { thread_id: thread } });
+  const run = (name: string, args: object, thread = 'T1') => tools[name].invoke(args, cfg(thread)) as Promise<string>;
+  const results: [string, boolean, string?][] = [];
+  const check = async (name: string, fn: () => Promise<boolean>) => {
+    try {
+      results.push([name, await fn()]);
+    } catch (e) {
+      results.push([name, false, String((e as { message?: unknown } | null | undefined)?.message ?? e)]);
+    }
+  };
+
+  const spike: Spike = { check, run, mgr, events, base };
+  const tabs: Tabs = { firstTabId: '', secondTabId: '' };
+  await checkTwoTabs(spike, tabs);
+  await checkTabUse(spike, tabs);
+  await checkIsolation(spike, tabs);
+  await checkOwnership(spike, tabs);
+  await checkControl(spike);
   mgr.destroy();
   for (const [name, ok, e] of results) {
     console.log(`TABS> ${ok ? 'ok  ' : 'FAIL'} ${name}${e ? ` :: ${e}` : ''}`);

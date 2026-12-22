@@ -59,14 +59,21 @@ function useOverflow(input: string | null | undefined, isExpanded: boolean) {
   return { preRef, overflows };
 }
 
-export function RequestPreview({ name, args }: { name: string; args: Record<string, unknown> }) {
-  const input = toolInput(name, args);
-  const [expanded, setExpanded] = useState(false);
-  const { preRef, overflows } = useOverflow(input, expanded);
+/** The line count, and for a command what it writes and how it is limited. */
+function describeInput(name: string, args: Record<string, unknown>, input: string | null | undefined) {
   const isShell = isShellTool(name);
   const lines = input ? input.split('\n').length : 0;
   const summary = isShell && input ? summarizeCommand(input) : null;
   const chips = isShell ? shellMetaChips(args) : [];
+
+  return { lines, summary, chips };
+}
+
+export function RequestPreview({ name, args }: { name: string; args: Record<string, unknown> }) {
+  const input = toolInput(name, args);
+  const [expanded, setExpanded] = useState(false);
+  const { preRef, overflows } = useOverflow(input, expanded);
+  const { lines, summary, chips } = describeInput(name, args, input);
 
   if (!input) {
     return null;

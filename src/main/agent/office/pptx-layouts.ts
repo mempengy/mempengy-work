@@ -21,22 +21,33 @@ export interface Ctx {
 }
 
 export const fill = (color: string) => ({ fill: { color }, line: { color, width: 0 } });
-const panel = (ctx: Ctx, left: number, top: number, width: number, height: number) =>
-  ctx.s.addShape('roundRect', { x: left, y: top, w: width, h: height, ...fill(ctx.t.panel), rectRadius: 0.08 });
+/** A place on the slide, in inches. */
+type Box = { x: number; y: number; w: number; h: number };
+
+const panel = (ctx: Ctx, box: Box) => ctx.s.addShape('roundRect', { ...box, ...fill(ctx.t.panel), rectRadius: 0.08 });
 
 export const icon = async (ctx: Ctx, name: string, color: string, left: number, top: number, size: number) =>
   // oxlint-disable-next-line id-denylist -- `data` is a property name fixed by the API, schema or caller
   void ctx.s.addImage({ data: await iconData(name, color), x: left, y: top, w: size, h: size });
 
+interface Disc {
+  x: number;
+  y: number;
+  diameter: number;
+  label: string;
+  iconName: string | undefined;
+  color: string;
+}
+
 /** A numbered or iconed disc. */
-async function disc(ctx: Ctx, centerX: number, centerY: number, diameter: number, label: string, iconName: string | undefined, color: string) {
-  ctx.s.addShape('ellipse', { x: centerX, y: centerY, w: diameter, h: diameter, ...fill(color) });
+async function disc(ctx: Ctx, { x, y, diameter, label, iconName, color }: Disc) {
+  ctx.s.addShape('ellipse', { x, y, w: diameter, h: diameter, ...fill(color) });
   if (iconName) {
-    await icon(ctx, iconName, onColor(color), centerX + diameter * 0.22, centerY + diameter * 0.22, diameter * 0.56);
+    await icon(ctx, iconName, onColor(color), x + diameter * 0.22, y + diameter * 0.22, diameter * 0.56);
   } else {
     ctx.s.addText(label, {
-      x: centerX,
-      y: centerY,
+      x,
+      y,
       w: diameter,
       h: diameter,
       fontFace: ctx.t.heading,
@@ -63,10 +74,11 @@ export async function cards(ctx: Ctx, items: NonNullable<SlideSpec['items']>) {
   for (const [i, it] of items.entries()) {
     const cardLeft = MX + (i % perRow) * (cardWidth + gap);
     const cardTop = top + Math.floor(i / perRow) * (cardHeight + gap);
-    panel(ctx, cardLeft, cardTop, cardWidth, cardHeight);
+    panel(ctx, { x: cardLeft, y: cardTop, w: cardWidth, h: cardHeight });
     let ty = cardTop + 0.3;
     if (it.icon) {
-      await disc(ctx, cardLeft + 0.3, ty, rows === 1 ? 0.8 : 0.6, '', it.icon, i % 2 ? ctx.t.accent2 : ctx.t.accent);
+      const color = i % 2 ? ctx.t.accent2 : ctx.t.accent;
+      await disc(ctx, { x: cardLeft + 0.3, y: ty, diameter: rows === 1 ? 0.8 : 0.6, label: '', iconName: it.icon, color });
       ty += rows === 1 ? 1.05 : 0.75;
     } else {
       ctx.s.addShape('rect', { x: cardLeft + 0.3, y: ty, w: 0.6, h: 0.06, ...fill(i % 2 ? ctx.t.accent2 : ctx.t.accent) });
@@ -99,7 +111,7 @@ export async function steps(ctx: Ctx, items: NonNullable<SlideSpec['items']>, ti
     if (timeline && !it.icon) {
       ctx.s.addShape('ellipse', { x: cx - diameter / 2, y: lineY - diameter / 2, w: diameter, h: diameter, ...fill(color) });
     } else {
-      await disc(ctx, cx - diameter / 2, lineY - diameter / 2, diameter, String(i + 1), it.icon, color);
+      await disc(ctx, { x: cx - diameter / 2, y: lineY - diameter / 2, diameter, label: String(i + 1), iconName: it.icon, color });
     }
 
     const box = { x: MX + i * columnWidth + 0.1, w: columnWidth - 0.2, align: 'center' as const };
@@ -152,7 +164,7 @@ export async function matrix(ctx: Ctx, items: NonNullable<SlideSpec['items']>, x
   for (const [i, it] of items.entries()) {
     const cellLeft = left + (i % 2) * (cellWidth + 0.15);
     const cellTop = ctx.y + Math.floor(i / 2) * (cellHeight + 0.15);
-    panel(ctx, cellLeft, cellTop, cellWidth, cellHeight);
+    panel(ctx, { x: cellLeft, y: cellTop, w: cellWidth, h: cellHeight });
     if (it.icon) {
       await icon(ctx, it.icon, ctx.t.accent, cellLeft + cellWidth - 0.7, cellTop + 0.2, 0.45);
     }

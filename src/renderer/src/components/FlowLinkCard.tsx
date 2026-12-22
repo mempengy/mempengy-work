@@ -18,19 +18,19 @@ function flowStatusLine(isMissing: boolean, flowId: number, flow: FlowData | nul
   return flow ? copy.editor.card.flowSummary(flow.nodes.length, flow.edges.length) : copy.editor.card.flowOpen;
 }
 
-/**
- * Clickable preview card for a `kind: 'flow'` artifact.
- * Reused in doc artifacts (BlockNote `flowLink` block) and in chat for automatic flow tool-result previews.
- */
-export function FlowLinkCard({ flowId, title: fallbackTitle, className }: { flowId: number; title?: string; className?: string }) {
-  const tid = activeId.value;
-  const flow = docList.value.find((doc) => doc.id === flowId && doc.kind === 'flow');
-  const title = flow?.title || fallbackTitle || copy.editor.card.flowNumber(flowId || '?');
-  const missing = !flow && docList.value.length > 0;
+interface FlowDataOptions {
+  tid: string | null;
+  flowId: number;
+  isMissing: boolean;
+  version: number | undefined;
+}
+
+/** The flow's nodes, read again when its version changes. */
+function useFlowData({ tid, flowId, isMissing, version }: FlowDataOptions) {
   const [flowData, setFlowData] = useState<FlowData | null>(null);
 
   useEffect(() => {
-    if (!tid || !flowId || missing) {
+    if (!tid || !flowId || isMissing) {
       setFlowData(null);
 
       return;
@@ -59,10 +59,52 @@ export function FlowLinkCard({ flowId, title: fallbackTitle, className }: { flow
     return () => {
       dead = true;
     };
-  }, [tid, flowId, missing, flow?.version]);
+  }, [tid, flowId, isMissing, version]);
 
-  const previewNodes = flowData?.nodes.slice(0, 4) ?? [];
-  const extraCount = flowData && flowData.nodes.length > 4 ? flowData.nodes.length - 4 : 0;
+  return flowData;
+}
+
+/** The first few nodes of the flow, in a row. */
+function FlowPreview({ flow }: { flow: FlowData | null }) {
+  const previewNodes = flow?.nodes.slice(0, 4) ?? [];
+  const extraCount = flow && flow.nodes.length > 4 ? flow.nodes.length - 4 : 0;
+
+  if (previewNodes.length === 0) {
+    return null;
+  }
+
+  return (
+    <div class="flex flex-wrap items-center gap-1.5 rounded-md border bg-muted/30 px-2.5 py-2">
+      {previewNodes.map((node, i) => (
+        <div key={node.id} class="flex items-center gap-1.5">
+          <span
+            class={cn(
+              'max-w-[140px] truncate rounded-md border bg-card px-2 py-0.5 text-[11px] font-medium text-foreground',
+              node.type === 'input' && 'border-primary/50 bg-primary/5',
+              node.type === 'output' && 'border-success/50 bg-success/5',
+              node.type === 'decision' && 'border-warning/60 bg-warning/10'
+            )}
+          >
+            {node.label}
+          </span>
+          {i < previewNodes.length - 1 && <span class="text-[11px] text-muted-foreground">→</span>}
+        </div>
+      ))}
+      {extraCount > 0 && <span class="text-[11px] text-muted-foreground">{copy.editor.card.more(extraCount)}</span>}
+    </div>
+  );
+}
+
+/**
+ * Clickable preview card for a `kind: 'flow'` artifact.
+ * Reused in doc artifacts (BlockNote `flowLink` block) and in chat for automatic flow tool-result previews.
+ */
+export function FlowLinkCard({ flowId, title: fallbackTitle, className }: { flowId: number; title?: string; className?: string }) {
+  const tid = activeId.value;
+  const flow = docList.value.find((doc) => doc.id === flowId && doc.kind === 'flow');
+  const title = flow?.title || fallbackTitle || copy.editor.card.flowNumber(flowId || '?');
+  const missing = !flow && docList.value.length > 0;
+  const flowData = useFlowData({ tid, flowId, isMissing: missing, version: flow?.version });
 
   return (
     <button
@@ -87,26 +129,7 @@ export function FlowLinkCard({ flowId, title: fallbackTitle, className }: { flow
         </div>
         {!missing && <ArrowUpRight size={15} class="shrink-0 text-muted-foreground" />}
       </div>
-      {previewNodes.length > 0 && (
-        <div class="flex flex-wrap items-center gap-1.5 rounded-md border bg-muted/30 px-2.5 py-2">
-          {previewNodes.map((node, i) => (
-            <div key={node.id} class="flex items-center gap-1.5">
-              <span
-                class={cn(
-                  'max-w-[140px] truncate rounded-md border bg-card px-2 py-0.5 text-[11px] font-medium text-foreground',
-                  node.type === 'input' && 'border-primary/50 bg-primary/5',
-                  node.type === 'output' && 'border-success/50 bg-success/5',
-                  node.type === 'decision' && 'border-warning/60 bg-warning/10'
-                )}
-              >
-                {node.label}
-              </span>
-              {i < previewNodes.length - 1 && <span class="text-[11px] text-muted-foreground">→</span>}
-            </div>
-          ))}
-          {extraCount > 0 && <span class="text-[11px] text-muted-foreground">{copy.editor.card.more(extraCount)}</span>}
-        </div>
-      )}
+      <FlowPreview flow={flowData} />
     </button>
   );
 }

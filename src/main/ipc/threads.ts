@@ -7,13 +7,13 @@ import { copy } from '../../themes/active';
 
 const PERMISSIONS: string[] = PERMISSION_MODES.map((mode) => mode.id);
 
-/** The `threads` channels. */
-export const threadsHandlers = ({ settings, threads, attachments, projects, threadService }: Deps) =>
+/** The channels for creating a chat and changing how it is set up. */
+const setupHandlers = ({ settings, threads, projects }: Deps) =>
   ({
     'threads:list': () => threads.list(),
     'threads:search': (_e, query) => threads.search(query),
     // A chat in a project is always in the project's mode, whatever the caller says.
-    'threads:create': (_e, title, projectId, workspaceId, mode, deferCodeProject, permission) => {
+    'threads:create': (_e, ...[title, projectId, workspaceId, mode, deferCodeProject, permission]) => {
       const project = projectId ? projects.getProject(projectId) : undefined;
       const chosenMode = project?.mode ?? (mode === 'code' ? 'code' : 'work');
       // A new-chat draft may opt in to a brief projectless state while its folder-backed project is created.
@@ -54,7 +54,12 @@ export const threadsHandlers = ({ settings, threads, attachments, projects, thre
 
       return threads.move(id, projectId);
     },
-    'threads:moveWorkspace': (_e, id, workspaceId) => threads.moveWorkspace(id, workspaceId),
+    'threads:moveWorkspace': (_e, id, workspaceId) => threads.moveWorkspace(id, workspaceId)
+  }) satisfies Partial<Handlers>;
+
+/** The channels for workspaces and projects. */
+const projectHandlers = ({ settings, projects }: Deps) =>
+  ({
     'workspaces:list': () => projects.tree(),
     'workspaces:create': (_e, name) => {
       projects.createWorkspace(name);
@@ -72,7 +77,7 @@ export const threadsHandlers = ({ settings, threads, attachments, projects, thre
       return projects.tree();
     },
     'projects:missingFolders': (_e, id) => projects.missingFolders(id),
-    'projects:create': (_e, workspaceId, name, instructions, folderPath, mode, extraFolders) => {
+    'projects:create': (_e, ...[workspaceId, name, instructions, folderPath, mode, extraFolders]) => {
       projects.createProject(workspaceId, name, instructions, folderPath, mode === 'code' ? 'code' : 'work', extraFolders);
 
       return projects.tree();
@@ -98,7 +103,12 @@ export const threadsHandlers = ({ settings, threads, attachments, projects, thre
       const project = id ? projects.getProject(id) : undefined;
 
       return settings.setWorkspace(project?.folderPath ?? null);
-    },
+    }
+  }) satisfies Partial<Handlers>;
+
+/** The channels for a chat's history and attachments. */
+const historyHandlers = ({ threads, attachments, threadService }: Deps) =>
+  ({
     'threads:rename': (_e, id, title) => threads.rename(id, title),
     'threads:delete': (_e, id) => threadService.delete(id),
     'threads:load': (_e, id) => threads.load(id),
@@ -136,3 +146,6 @@ export const threadsHandlers = ({ settings, threads, attachments, projects, thre
     'attachments:data': (_e, id) => attachments.dataUrl(id) ?? null,
     'attachments:remove': (_e, id) => attachments.remove(id)
   }) satisfies Partial<Handlers>;
+
+/** The `threads` channels. */
+export const threadsHandlers = (deps: Deps) => ({ ...setupHandlers(deps), ...projectHandlers(deps), ...historyHandlers(deps) }) satisfies Partial<Handlers>;

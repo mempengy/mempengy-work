@@ -41,7 +41,7 @@ export function useBarPlacement({ card, wrap, range, isMounted, isComposing, isH
     ro.observe(el);
 
     return () => ro.disconnect();
-  }, [isMounted, isComposing]);
+  }, [card, isMounted, isComposing]);
 
   const view = wrap.current?.getBoundingClientRect();
   if (!isMounted || !range || !view) {

@@ -33,8 +33,7 @@ function ceiling(highest: number) {
   return [1, 2, 4, 5, 10].map((multiple) => multiple * unit).find((step) => step >= highest)!;
 }
 
-export function Usage() {
-  const [range, setRange] = useState<(typeof RANGES)[number]>(30);
+function useUsageReport(range: number) {
   const [report, setReport] = useState<UsageReport | null>(null);
   const [error, setError] = useState('');
   useEffect(() => {
@@ -53,6 +52,61 @@ export function Usage() {
     };
   }, [range]);
 
+  return { report, error };
+}
+
+function sumDays(days: UsageReport['days']) {
+  const sum: TokenTotals = { input: 0, cached: 0, output: 0, calls: 0, unreported: 0 };
+  for (const day of days) {
+    for (const key of Object.keys(sum) as (keyof TokenTotals)[]) {
+      sum[key] += day[key];
+    }
+  }
+
+  return sum;
+}
+
+function UsageDetails({ report, sum }: { report: UsageReport; sum: TokenTotals }) {
+  if (sum.calls === 0) {
+    return <div class="rounded-lg border border-dashed px-4 py-10 text-center text-xs text-muted-foreground">{copy.settings.usage.empty}</div>;
+  }
+
+  return (
+    <>
+      <Chart days={report.days} />
+      {sum.unreported > 0 && <p class="text-xs text-muted-foreground">{copy.settings.usage.unreported(exact(sum.unreported), exact(sum.calls))}</p>}
+      <Totals
+        title={copy.settings.usage.byModel}
+        head={copy.settings.usage.model}
+        rows={report.models.map((model) => ({
+          ...model,
+          key: formatModelRef({ provider: model.provider, id: model.model }),
+          name: model.model,
+          note: providerLabel(model.provider)
+        }))}
+      />
+      <Collapsible>
+        <CollapsibleTrigger class="group flex items-center gap-1 text-[13px] font-medium outline-none">
+          <ChevronRight size={14} class="transition-transform group-data-[state=open]:rotate-90" />
+          {copy.settings.usage.daily}
+        </CollapsibleTrigger>
+        <CollapsibleContent class="mt-2">
+          <Totals
+            head={copy.settings.usage.day}
+            rows={[...report.days]
+              .reverse()
+              .filter((day) => day.calls)
+              .map((day) => ({ ...day, key: day.day, name: dayLabel(day.day) }))}
+          />
+        </CollapsibleContent>
+      </Collapsible>
+    </>
+  );
+}
+
+export function Usage() {
+  const [range, setRange] = useState<(typeof RANGES)[number]>(30);
+  const { report, error } = useUsageReport(range);
   if (error) {
     return (
       <p role="alert" class="text-xs text-danger">
@@ -65,12 +119,7 @@ export function Usage() {
     return <p class="text-xs text-muted-foreground">{copy.common.loading}</p>;
   }
 
-  const sum: TokenTotals = { input: 0, cached: 0, output: 0, calls: 0, unreported: 0 };
-  for (const day of report.days) {
-    for (const key of Object.keys(sum) as (keyof TokenTotals)[]) {
-      sum[key] += day[key];
-    }
-  }
+  const sum = sumDays(report.days);
 
   return (
     <div class="space-y-6">
@@ -95,39 +144,31 @@ export function Usage() {
         </div>
       </div>
 
-      {sum.calls === 0 ? (
-        <div class="rounded-lg border border-dashed px-4 py-10 text-center text-xs text-muted-foreground">{copy.settings.usage.empty}</div>
-      ) : (
-        <>
-          <Chart days={report.days} />
-          {sum.unreported > 0 && <p class="text-xs text-muted-foreground">{copy.settings.usage.unreported(exact(sum.unreported), exact(sum.calls))}</p>}
-          <Totals
-            title={copy.settings.usage.byModel}
-            head={copy.settings.usage.model}
-            rows={report.models.map((model) => ({
-              ...model,
-              key: formatModelRef({ provider: model.provider, id: model.model }),
-              name: model.model,
-              note: providerLabel(model.provider)
-            }))}
-          />
-          <Collapsible>
-            <CollapsibleTrigger class="group flex items-center gap-1 text-[13px] font-medium outline-none">
-              <ChevronRight size={14} class="transition-transform group-data-[state=open]:rotate-90" />
-              {copy.settings.usage.daily}
-            </CollapsibleTrigger>
-            <CollapsibleContent class="mt-2">
-              <Totals
-                head={copy.settings.usage.day}
-                rows={[...report.days]
-                  .reverse()
-                  .filter((day) => day.calls)
-                  .map((day) => ({ ...day, key: day.day, name: dayLabel(day.day) }))}
-              />
-            </CollapsibleContent>
-          </Collapsible>
-        </>
-      )}
+      <UsageDetails report={report} sum={sum} />
+    </div>
+  );
+}
+
+/** The numbers of the day under the pointer, on whichever side of it has room. */
+function DayTooltip({ shown, index, count }: { shown: UsageReport['days'][number]; index: number; count: number }) {
+  return (
+    <div
+      role="status"
+      class="pointer-events-none absolute top-0 z-10 w-40 rounded-md border bg-popover px-2.5 py-2 text-xs shadow-popover"
+      style={index < count / 2 ? { left: `${((index + 1) / count) * 100}%` } : { right: `${((count - index) / count) * 100}%` }}
+    >
+      <div class="font-medium">{dayLabel(shown.day)}</div>
+      {SERIES.map((series) => (
+        <div key={series.key} class="mt-1 flex items-center gap-1.5">
+          <span class="size-2 rounded-sm" style={{ background: series.color }} />
+          <span class="flex-1 text-muted-foreground">{series.label}</span>
+          <span class="tabular-nums">{exact(shown[series.key])}</span>
+        </div>
+      ))}
+      <div class="mt-1.5 flex justify-between border-t pt-1.5 font-medium">
+        <span>{copy.settings.usage.total}</span>
+        <span class="tabular-nums">{exact(total(shown))}</span>
+      </div>
     </div>
   );
 }
@@ -192,28 +233,7 @@ function Chart({ days }: { days: UsageReport['days'] }) {
               ) : null
             )}
           </div>
-          {shown && (
-            <div
-              role="status"
-              class="pointer-events-none absolute top-0 z-10 w-40 rounded-md border bg-popover px-2.5 py-2 text-xs shadow-popover"
-              style={
-                active! < days.length / 2 ? { left: `${((active! + 1) / days.length) * 100}%` } : { right: `${((days.length - active!) / days.length) * 100}%` }
-              }
-            >
-              <div class="font-medium">{dayLabel(shown.day)}</div>
-              {SERIES.map((series) => (
-                <div key={series.key} class="mt-1 flex items-center gap-1.5">
-                  <span class="size-2 rounded-sm" style={{ background: series.color }} />
-                  <span class="flex-1 text-muted-foreground">{series.label}</span>
-                  <span class="tabular-nums">{exact(shown[series.key])}</span>
-                </div>
-              ))}
-              <div class="mt-1.5 flex justify-between border-t pt-1.5 font-medium">
-                <span>{copy.settings.usage.total}</span>
-                <span class="tabular-nums">{exact(total(shown))}</span>
-              </div>
-            </div>
-          )}
+          {shown && <DayTooltip shown={shown} index={active!} count={days.length} />}
         </div>
       </div>
     </figure>

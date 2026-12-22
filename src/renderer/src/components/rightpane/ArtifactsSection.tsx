@@ -15,6 +15,63 @@ import { copy } from '../../../../themes/active';
 
 const head = 'px-2 pb-1 text-[11px] font-medium uppercase tracking-wide text-muted-foreground';
 
+interface ArtifactRowProps {
+  doc: (typeof sortedDocList.value)[number];
+  icon: preact.ComponentChildren;
+  onOpen: () => void;
+  onRename: () => void;
+  onDelete: () => void;
+}
+
+function ArtifactRow({ doc, icon, onOpen, onRename, onDelete }: ArtifactRowProps) {
+  return (
+    <div class="group flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-accent">
+      <button class="flex min-w-0 flex-1 items-center gap-2 text-left" title={copy.common.open} onClick={onOpen}>
+        {icon}
+        <span class="min-w-0 flex-1 truncate">{doc.title}</span>
+        <span class="shrink-0 text-[11px] text-muted-foreground">{when(doc.updatedAt)}</span>
+      </button>
+      <Menu>
+        <MenuTrigger asChild>
+          <Button variant="ghost" size="icon" class="size-6 shrink-0 opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100" title={copy.common.more}>
+            <MoreHorizontal size={14} />
+          </Button>
+        </MenuTrigger>
+        <MenuContent align="end" class="w-40 min-w-0">
+          <MenuItem onSelect={onRename}>
+            <Pencil size={13} />
+            <span>{copy.common.rename}</span>
+          </MenuItem>
+          <MenuItem onSelect={onDelete}>
+            <Trash2 size={13} />
+            <span>{copy.common.deleteAction}</span>
+          </MenuItem>
+        </MenuContent>
+      </Menu>
+    </div>
+  );
+}
+
+function ConfirmDelete({ open, title, onClose, onConfirm }: { open: boolean; title: string; onClose: () => void; onConfirm: () => void }) {
+  return (
+    <Modal
+      open={open}
+      onOpenChange={(isOpen) => !isOpen && onClose()}
+      title={copy.pane.artifacts.deleteNamed(title)}
+      description={copy.pane.artifacts.deleteFile}
+    >
+      <div class="flex justify-end gap-2">
+        <Button variant="ghost" onClick={onClose}>
+          {copy.common.cancel}
+        </Button>
+        <Button variant="danger" onClick={onConfirm}>
+          {copy.common.deleteAction}
+        </Button>
+      </div>
+    </Modal>
+  );
+}
+
 /** The chat's artifacts (documents, Office files and the rest): open, rename or delete them. The agent sees the same list. */
 export function ArtifactsSection() {
   const id = activeId.value;
@@ -60,21 +117,12 @@ export function ArtifactsSection() {
     <div class="mb-3">
       <div class={head}>{copy.pane.artifacts.title}</div>
       {error && <div class="px-2 pb-1 text-xs text-destructive">{error}</div>}
-      <Modal
+      <ConfirmDelete
         open={confirming !== null}
-        onOpenChange={(isOpen) => !isOpen && setConfirming(null)}
-        title={copy.pane.artifacts.deleteNamed((asked.current = list.find((doc) => doc.id === confirming)?.title ?? asked.current))}
-        description={copy.pane.artifacts.deleteFile}
-      >
-        <div class="flex justify-end gap-2">
-          <Button variant="ghost" onClick={() => setConfirming(null)}>
-            {copy.common.cancel}
-          </Button>
-          <Button variant="danger" onClick={() => confirming !== null && void remove(confirming)}>
-            {copy.common.deleteAction}
-          </Button>
-        </div>
-      </Modal>
+        title={(asked.current = list.find((doc) => doc.id === confirming)?.title ?? asked.current)}
+        onClose={() => setConfirming(null)}
+        onConfirm={() => confirming !== null && void remove(confirming)}
+      />
       {list.map((doc) => {
         const tab = { kind: doc.kind, id: doc.id } as Tab;
         const Icon = tabMeta(tab).icon;
@@ -91,35 +139,14 @@ export function ArtifactsSection() {
         }
 
         return (
-          <div key={doc.id} class="group flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-accent">
-            <button class="flex min-w-0 flex-1 items-center gap-2 text-left" title={copy.common.open} onClick={() => openTab(id, tab)}>
-              <Icon size={14} class="shrink-0 text-muted-foreground" />
-              <span class="min-w-0 flex-1 truncate">{doc.title}</span>
-              <span class="shrink-0 text-[11px] text-muted-foreground">{when(doc.updatedAt)}</span>
-            </button>
-            <Menu>
-              <MenuTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  class="size-6 shrink-0 opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100"
-                  title={copy.common.more}
-                >
-                  <MoreHorizontal size={14} />
-                </Button>
-              </MenuTrigger>
-              <MenuContent align="end" class="w-40 min-w-0">
-                <MenuItem onSelect={() => setRenaming(doc.id)}>
-                  <Pencil size={13} />
-                  <span>{copy.common.rename}</span>
-                </MenuItem>
-                <MenuItem onSelect={() => setConfirming(doc.id)}>
-                  <Trash2 size={13} />
-                  <span>{copy.common.deleteAction}</span>
-                </MenuItem>
-              </MenuContent>
-            </Menu>
-          </div>
+          <ArtifactRow
+            key={doc.id}
+            doc={doc}
+            icon={<Icon size={14} class="shrink-0 text-muted-foreground" />}
+            onOpen={() => openTab(id, tab)}
+            onRename={() => setRenaming(doc.id)}
+            onDelete={() => setConfirming(doc.id)}
+          />
         );
       })}
     </div>

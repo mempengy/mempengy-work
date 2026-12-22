@@ -148,7 +148,11 @@ export class RunTurns {
     }
   }
 
-  protected async generateTitle(threadId: string, model: string, prompt: string, sideChatTitle: boolean, emit: (ev: AgentEvent) => void) {
+  protected async generateTitle(
+    threadId: string,
+    { model, prompt, isSideChat }: { model: string; prompt: string; isSideChat: boolean },
+    emit: (ev: AgentEvent) => void
+  ) {
     try {
       const { settings, threads, agent } = this.deps;
       const quick = settings.helperFor('quick');
@@ -157,7 +161,7 @@ export class RunTurns {
         title = await agent.title(threadId, model, prompt);
       }
 
-      const updated = title && (sideChatTitle ? threads.setSideChatTitle(threadId, title) : threads.setGeneratedTitle(threadId, title));
+      const updated = title && (isSideChat ? threads.setSideChatTitle(threadId, title) : threads.setGeneratedTitle(threadId, title));
       if (updated && title) {
         emit({ type: 'title', title });
       }
@@ -201,7 +205,7 @@ export class RunTurns {
 
       const root = turn.trees.root ?? this.deps.projects.rootOf(threadId);
       const { end, ends } = await this.recordEndTrees(turn, root);
-      await this.showChanges(threadId, root, turn.trees, end, ends);
+      await this.showChanges(threadId, turn.trees, { root, end, ends });
     } catch {
       /* the folder or the chat is gone: there is nothing to show */
     }
@@ -251,7 +255,11 @@ export class RunTurns {
     return { end, ends };
   }
 
-  private async showChanges(threadId: string, root: string, trees: ClosedTurn['trees'], end: string | null, ends: Record<string, TurnTrees>) {
+  private async showChanges(
+    threadId: string,
+    trees: ClosedTurn['trees'],
+    { root, end, ends }: { root: string; end: string | null; ends: Record<string, TurnTrees> }
+  ) {
     const changes: TurnChanges = { files: [], additions: 0, deletions: 0, truncated: false, start: trees.start ?? '', end: end ?? '' };
     const mode = this.deps.threads.get(threadId)?.mode;
     let isRelevant = false;

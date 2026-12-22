@@ -20,19 +20,21 @@ type Options = {
   close: () => void;
 };
 
+/** The text selected inside the editor, or null when the selection is empty or elsewhere. */
+function readSelection(root: HTMLElement | null): Picked | null {
+  const selection = window.getSelection();
+  if (!selection || selection.isCollapsed || !root || !root.contains(selection.anchorNode) || !root.contains(selection.focusNode)) {
+    return null;
+  }
+
+  const quote = selection.toString().trim();
+
+  return quote ? { quote, range: selection.getRangeAt(0).cloneRange() } : null;
+}
+
 /** Track the selection inside the editor. The bar waits for the pointer to be let go, so it never chases a drag. */
-export function useSelectionTracking({
-  id,
-  root,
-  wrap,
-  card,
-  selection: sel,
-  setSelection: setSel,
-  isComposing: composing,
-  isHeld: held,
-  text,
-  close
-}: Options) {
+export function useSelectionTracking(options: Options) {
+  const { id, root, wrap, card, selection: sel, setSelection: setSel, isComposing: composing, isHeld: held, text, close } = options;
   const dragging = useRef(false);
 
   useEffect(() => {
@@ -41,14 +43,7 @@ export function useSelectionTracking({
         return;
       }
 
-      const selection = window.getSelection();
-      const el = root.current;
-      if (!selection || selection.isCollapsed || !el || !el.contains(selection.anchorNode) || !el.contains(selection.focusNode)) {
-        return setSel(null);
-      }
-
-      const quote = selection.toString().trim();
-      setSel(quote ? { quote, range: selection.getRangeAt(0).cloneRange() } : null);
+      setSel(readSelection(root.current));
     };
 
     const down = (e: Event) => {
@@ -101,19 +96,24 @@ export function useSelectionTracking({
     // oxlint-disable-next-line react/exhaustive-deps -- `root` and `wrap` are refs
   }, [composing, held, id, text, sel]);
 
-  // Back from the link field: the selection may be gone.
+  useDropLostSelection(root, held, setSel);
+}
+
+/** Back from the link field: the selection may be gone. */
+function useDropLostSelection(root: RefObject<HTMLElement | null>, isHeld: boolean, setSelection: (selection: Picked | null) => void) {
   const wasHeld = useRef(false);
+
   useEffect(() => {
-    if (wasHeld.current && !held) {
+    if (wasHeld.current && !isHeld) {
       const selection = window.getSelection();
       if (!selection || selection.isCollapsed || !root.current?.contains(selection.anchorNode)) {
-        setSel(null);
+        setSelection(null);
       }
     }
 
-    wasHeld.current = held;
+    wasHeld.current = isHeld;
     // oxlint-disable-next-line react/exhaustive-deps -- `root` is a ref
-  }, [held]);
+  }, [isHeld]);
 }
 
 /** Counts up as the document scrolls or the pane is resized, so the bar stays with its passage. */
