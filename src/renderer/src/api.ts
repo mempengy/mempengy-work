@@ -2,7 +2,7 @@ import type { Channel, IpcInvoke } from '../../shared/ipc'
 
 /** One call to the main process. In a plain browser tab, with no Electron, a stand-in answers (see dev/fakeBackend). */
 export function invoke<K extends Channel>(ch: K, ...args: Parameters<IpcInvoke[K]>): Promise<Awaited<ReturnType<IpcInvoke[K]>>> {
-  return window.pengy ? window.pengy.invoke(ch, ...args) : import('./dev/fakeBackend').then((m) => m.fake(ch, args as unknown[]))
+  return window.pengy ? window.pengy.invoke(ch, ...args) : import('./dev/fakeBackend').then((m) => m.fake(ch, args))
 }
 
 type Domain<K> = K extends `${infer D}:${string}` ? D : never

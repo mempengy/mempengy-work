@@ -92,6 +92,7 @@ export default {
     saveFailed: 'Could not save.',
     reload: 'Reload (discard my edits)',
     saveError: (error: string | number | null | undefined) => `Could not save: ${error}`,
+    commandFailed: (why: string) => `That change was not made. ${why}`.trim(),
     noFile: 'No file is stored for this artifact.',
     blankSlide: 'Start with a blank slide',
     commentSlideHint: 'Use the comment button to comment on the slide.',

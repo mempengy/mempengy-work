@@ -6,6 +6,7 @@ import { Floating } from './Floating'
 import { CommentButton } from './CommentButton'
 import { cellQuote, currentCell } from './cell-ref'
 import type { PaneProps } from './types'
+import { runCommand } from './run-command'
 import { EditorToolbar, useXlsxCommand, useXlsxCommands, type XlsxCommandId } from '@betteroffice/xlsx-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -23,7 +24,6 @@ const FORMATS = [['automatic', copy.editor.sheet.format.automatic], ['number', c
 
 /** A click on a button must not move focus out of the grid, or the selection is lost. */
 const keepFocus = (e: Event) => e.preventDefault()
-const run = (p: Promise<unknown>) => void p.catch(() => undefined)
 
 function IconButton({ label, onClick, disabled, active, children }: { label: string; onClick?: () => void; disabled?: boolean; active?: boolean; children: ComponentChildren }) {
   return (
@@ -39,7 +39,7 @@ function IconButton({ label, onClick, disabled, active, children }: { label: str
 function Cmd({ id, label, icon, active }: { id: 'undo' | 'redo' | 'bold' | 'italic' | 'strikethrough'; label: string; icon: ComponentChildren; active?: boolean }) {
   const c = useXlsxCommand(id as XlsxCommandId)
   return (
-    <IconButton label={c.shortcut ? `${label} (${c.shortcut})` : label} disabled={!c.state.enabled} active={active ?? c.state.active === true} onClick={() => run(c.execute(null as never))}>
+    <IconButton label={c.shortcut ? `${label} (${c.shortcut})` : label} disabled={!c.state.enabled} active={active ?? c.state.active === true} onClick={() => void runCommand(c.execute(null as never))}>
       {icon}
     </IconButton>
   )
@@ -63,9 +63,9 @@ function ColorPicker({ id, label, icon, colors, fallback }: { id: 'textColor' | 
       </Tip>
       <PopoverContent class="w-auto p-2" align="center" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
         <div class="flex flex-wrap gap-1.5" style={{ width: 4 * 30 }}>
-          {colors.map((col) => <Swatch key={col} color={col} label={col} selected={cur === col.toLowerCase()} onClick={() => run(c.execute({ color: col }))} />)}
+          {colors.map((col) => <Swatch key={col} color={col} label={col} selected={cur === col.toLowerCase()} onClick={() => void runCommand(c.execute({ color: col }))} />)}
         </div>
-        <label class="mt-2 flex items-center gap-2 text-xs text-muted-foreground">{copy.editor.office.custom}<input type="color" value={cur || fallback} onChange={(e) => run(c.execute({ color: (e.target as HTMLInputElement).value }))} />
+        <label class="mt-2 flex items-center gap-2 text-xs text-muted-foreground">{copy.editor.office.custom}<input type="color" value={cur || fallback} onChange={(e) => void runCommand(c.execute({ color: (e.target as HTMLInputElement).value }))} />
         </label>
       </PopoverContent>
     </Popover>
@@ -86,7 +86,7 @@ function FontSize() {
       <PopoverContent class="w-20 p-1" align="center" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
         <div class="grid max-h-60 gap-0.5 overflow-auto">
           {SIZES.map((n) => (
-            <Button key={n} variant="ghost" size="sm" onMouseDown={keepFocus} onClick={() => run(size.execute({ points: n }))} class={cn('justify-start', size.state.value === n && 'bg-accent text-foreground')}>{n}</Button>
+            <Button key={n} variant="ghost" size="sm" onMouseDown={keepFocus} onClick={() => void runCommand(size.execute({ points: n }))} class={cn('justify-start', size.state.value === n && 'bg-accent text-foreground')}>{n}</Button>
           ))}
         </div>
       </PopoverContent>
@@ -108,7 +108,7 @@ function Align() {
       <PopoverContent class="w-auto p-1" align="center" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
         <div class="flex gap-0.5">
           {items.map(([v, label, Icon]) => (
-            <IconButton key={v} label={label} active={a.state.value === v} onClick={() => run(a.execute({ value: v }))}><Icon size={18} /></IconButton>
+            <IconButton key={v} label={label} active={a.state.value === v} onClick={() => void runCommand(a.execute({ value: v }))}><Icon size={18} /></IconButton>
           ))}
         </div>
       </PopoverContent>
@@ -119,7 +119,7 @@ function Align() {
 function Wrap() {
   const w = useXlsxCommand('textWrapping')
   const on = w.state.value === 'wrap'
-  return <IconButton label={copy.editor.sheet.wrap} disabled={!w.state.enabled} active={on} onClick={() => run(w.execute({ value: on ? 'overflow' : 'wrap' }))}><WrapText size={18} /></IconButton>
+  return <IconButton label={copy.editor.sheet.wrap} disabled={!w.state.enabled} active={on} onClick={() => void runCommand(w.execute({ value: on ? 'overflow' : 'wrap' }))}><WrapText size={18} /></IconButton>
 }
 
 function Format() {
@@ -137,7 +137,7 @@ function Format() {
       <PopoverContent class="w-40 p-1" align="start" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
         <div class="grid gap-0.5">
           {FORMATS.map(([v, label]) => (
-            <Button key={v} variant="ghost" size="sm" onMouseDown={keepFocus} onClick={() => run(f.execute({ value: v }))} class={cn('justify-start', kind === v && 'bg-accent text-foreground')}>{label}</Button>
+            <Button key={v} variant="ghost" size="sm" onMouseDown={keepFocus} onClick={() => void runCommand(f.execute({ value: v }))} class={cn('justify-start', kind === v && 'bg-accent text-foreground')}>{label}</Button>
           ))}
         </div>
       </PopoverContent>
@@ -157,7 +157,7 @@ function Borders() {
       </Tip>
       <PopoverContent class="w-36 p-1" align="center" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
         <div class="grid gap-0.5">
-          {items.map(([v, label]) => <Button key={v} variant="ghost" size="sm" onMouseDown={keepFocus} onClick={() => run(b.execute({ value: v }))} class="justify-start">{label}</Button>)}
+          {items.map(([v, label]) => <Button key={v} variant="ghost" size="sm" onMouseDown={keepFocus} onClick={() => void runCommand(b.execute({ value: v }))} class="justify-start">{label}</Button>)}
         </div>
       </PopoverContent>
     </Popover>
@@ -176,7 +176,7 @@ function MergeCells() {
       </Tip>
       <PopoverContent class="w-48 p-1" align="center" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
         <div class="grid gap-0.5">
-          {items.map(([v, label]) => <Button key={v} variant="ghost" size="sm" onMouseDown={keepFocus} onClick={() => run(m.execute({ value: v }))} class="justify-start">{label}</Button>)}
+          {items.map(([v, label]) => <Button key={v} variant="ghost" size="sm" onMouseDown={keepFocus} onClick={() => void runCommand(m.execute({ value: v }))} class="justify-start">{label}</Button>)}
         </div>
       </PopoverContent>
     </Popover>
@@ -308,12 +308,15 @@ export function XlsxSheetControls() {
     go(from)
     await sleep(40)
     const dir = to > from ? 'right' : 'left'
-    for (let n = Math.abs(to - from); n > 0; n--) { await store.execute('moveSheet', { direction: dir }).catch(() => undefined); await sleep(20) }
+    for (let n = Math.abs(to - from); n > 0; n--) {
+      if (!(await runCommand(store.execute('moveSheet', { direction: dir })))) return
+      await sleep(20)
+    }
   }
   return (
     <div class="absolute bottom-0 left-0 right-0 z-40 flex h-10 items-center gap-0.5 border-t border-border bg-card pl-1.5 pr-2">
       <style>{SHEET_CSS}</style>
-      <IconButton label={copy.editor.sheet.newSheet} disabled={!add.state.enabled} onClick={() => run(add.execute(null as never))}><Plus size={18} /></IconButton>
+      <IconButton label={copy.editor.sheet.newSheet} disabled={!add.state.enabled} onClick={() => void runCommand(add.execute(null as never))}><Plus size={18} /></IconButton>
       <Popover>
         <Tip label={copy.editor.sheet.allSheets}>
           <PopoverTrigger asChild>

@@ -4,6 +4,7 @@ import type { ComponentChildren } from 'preact'
 import { usePptxCommand, type PptxCommandId } from '@betteroffice/pptx-react'
 import { CommentButton } from './CommentButton'
 import { currentSlide } from './slide-ref'
+import { runCommand } from './run-command'
 import type { PaneProps } from './types'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -44,7 +45,7 @@ function Cmd<K extends PptxCommandId>({ id, args, label, icon, active }: { id: K
   const c = usePptxCommand(id, args)
   const on = active ? active(c.state.value) : c.state.active === true
   return (
-    <IconButton label={c.shortcut ? `${label} (${c.shortcut})` : label} disabled={!c.state.enabled} active={on} onClick={() => void c.execute().catch(() => undefined)}>
+    <IconButton label={c.shortcut ? `${label} (${c.shortcut})` : label} disabled={!c.state.enabled} active={on} onClick={() => void runCommand(c.execute())}>
       {icon}
     </IconButton>
   )
@@ -64,7 +65,7 @@ function FontSize() {
       <PopoverContent class="w-20 p-1" align="center" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
         <div class="grid max-h-60 gap-0.5 overflow-auto">
           {SIZES.map((n) => (
-            <Button key={n} variant="ghost" size="sm" onMouseDown={keepFocus} onClick={() => void size.execute({ points: n }).catch(() => undefined)} class={cn('justify-start', size.state.value === n && 'bg-accent text-foreground')}>{n}</Button>
+            <Button key={n} variant="ghost" size="sm" onMouseDown={keepFocus} onClick={() => void runCommand(size.execute({ points: n }))} class={cn('justify-start', size.state.value === n && 'bg-accent text-foreground')}>{n}</Button>
           ))}
         </div>
       </PopoverContent>
@@ -97,9 +98,9 @@ function TextColor() {
       </Tip>
       <PopoverContent class="w-auto p-2" align="center" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
         <div class="flex flex-wrap gap-1.5" style={{ width: 4 * 30 }}>
-          {TEXT_COLORS.map((col) => <Swatch key={col} color={col} label={col} selected={cur === col.toLowerCase()} onClick={() => void c.execute({ color: col }).catch(() => undefined)} />)}
+          {TEXT_COLORS.map((col) => <Swatch key={col} color={col} label={col} selected={cur === col.toLowerCase()} onClick={() => void runCommand(c.execute({ color: col }))} />)}
         </div>
-        <label class="mt-2 flex items-center gap-2 text-xs text-muted-foreground">{copy.editor.office.custom}<input type="color" value={cur || '#111111'} onChange={(e) => void c.execute({ color: (e.target as HTMLInputElement).value }).catch(() => undefined)} />
+        <label class="mt-2 flex items-center gap-2 text-xs text-muted-foreground">{copy.editor.office.custom}<input type="color" value={cur || '#111111'} onChange={(e) => void runCommand(c.execute({ color: (e.target as HTMLInputElement).value }))} />
         </label>
       </PopoverContent>
     </Popover>
@@ -120,7 +121,7 @@ function Align() {
       <PopoverContent class="w-auto p-1" align="center" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
         <div class="flex gap-0.5">
           {items.map(([v, label, Icon]) => (
-            <IconButton key={v} label={label} active={a.state.value === v} onClick={() => void a.execute({ value: v }).catch(() => undefined)}><Icon size={18} /></IconButton>
+            <IconButton key={v} label={label} active={a.state.value === v} onClick={() => void runCommand(a.execute({ value: v }))}><Icon size={18} /></IconButton>
           ))}
         </div>
       </PopoverContent>
@@ -145,9 +146,9 @@ function Insert() {
       <PopoverContent class="w-auto p-1" align="center" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
         <div class="flex gap-0.5">
           {items.map(([v, label, Icon]) => (
-            <IconButton key={v} label={label} disabled={!t.state.enabled} active={t.state.value === v} onClick={() => void t.execute({ value: t.state.value === v ? 'select' : v }).catch(() => undefined)}><Icon size={18} /></IconButton>
+            <IconButton key={v} label={label} disabled={!t.state.enabled} active={t.state.value === v} onClick={() => void runCommand(t.execute({ value: t.state.value === v ? 'select' : v }))}><Icon size={18} /></IconButton>
           ))}
-          <IconButton label={copy.editor.slides.image} disabled={!img.state.enabled} onClick={() => void img.execute().catch(() => undefined)}><ImageIcon size={18} /></IconButton>
+          <IconButton label={copy.editor.slides.image} disabled={!img.state.enabled} onClick={() => void runCommand(img.execute())}><ImageIcon size={18} /></IconButton>
         </div>
       </PopoverContent>
     </Popover>
@@ -159,7 +160,7 @@ function AddSlide() {
   const layouts = (s.state.options ?? []).filter((o) => o.label !== 'DEFAULT')
   return (
     <div class="flex items-center">
-      <IconButton label={copy.editor.slides.newSlide} disabled={!s.state.enabled} onClick={() => void s.execute({}).catch(() => undefined)}><Plus size={18} /></IconButton>
+      <IconButton label={copy.editor.slides.newSlide} disabled={!s.state.enabled} onClick={() => void runCommand(s.execute({}))}><Plus size={18} /></IconButton>
       <Popover>
         <Tip label={copy.editor.slides.newLayout}>
           <PopoverTrigger asChild>
@@ -169,7 +170,7 @@ function AddSlide() {
         <PopoverContent class="w-48" align="start" side="top" onOpenAutoFocus={(e) => e.preventDefault()}>
           <div class="grid max-h-72 gap-0.5 overflow-auto">
             {layouts.map((o) => (
-              <Button key={o.label} variant="ghost" size="sm" disabled={!o.state.enabled} onMouseDown={keepFocus} onClick={() => void s.execute(o.args).catch(() => undefined)} class={cn('justify-start', o.state.active === true && 'bg-accent text-foreground')}>{o.label}</Button>
+              <Button key={o.label} variant="ghost" size="sm" disabled={!o.state.enabled} onMouseDown={keepFocus} onClick={() => void runCommand(s.execute(o.args))} class={cn('justify-start', o.state.active === true && 'bg-accent text-foreground')}>{o.label}</Button>
             ))}
           </div>
         </PopoverContent>

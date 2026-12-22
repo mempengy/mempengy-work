@@ -5,6 +5,7 @@ import type { SlideSpot } from '../../../../shared/office'
 import { PptxToolbar } from './PptxToolbar'
 import { slideNumberOf } from './slide-ref'
 import { AGENT, fading, type PaneProps } from './types'
+import { runCommand } from './run-command'
 
 /** The slide being shown. The editor offers no callback for it, but its slide list marks the current one. */
 const currentSlideId = (): string | undefined =>
@@ -42,10 +43,10 @@ function agentPresence() {
 }
 
 /** Sets (or, with `null`, clears) the current slide's own background through the editor, so it can be undone with the rest. */
-async function setBackground(api: Api | null, rgb: string | null): Promise<void> {
+async function setBackground(api: Api | null, rgb: string | null) {
   const slideId = currentSlideId()
   if (!api || !slideId) return
-  await api.applyEdits({
+  return api.applyEdits({
     expectVersion: await api.version(),
     steps: [{ op: 'setSlideBackground', target: { slideId }, background: rgb ? { type: 'solid', color: { rgb } } : null }]
   } as never)
@@ -100,7 +101,7 @@ export default function PptxPane({ file, place, onSave, onState, onUserEdit, onR
     if (r?.ok) onEmpty?.((r.slides?.length ?? 0) === 0)
   }
   const editor = useRef<Parameters<NonNullable<React.ComponentProps<typeof PptxEditor>['onReady']>>[0] | null>(null)
-  const bar = makeBar((rgb) => void setBackground(editor.current, rgb).catch(() => undefined), comment, artifactId)
+  const bar = makeBar((rgb) => void runCommand(setBackground(editor.current, rgb)), comment, artifactId)
   return (
     <>
     {/* The editor has no switch for its speaker-notes box, which is the only <label> directly under its root; a light editor does without. Its slate-blue panels become a darker shade of the app's warm gray (same hue, so the slide still stands out; the editor is light-only, so it is fixed, not themed). */}
