@@ -48,6 +48,7 @@ function setup(
     transcripts,
     sessions,
     agent: agent as unknown as RunDeps['agent'],
+    networkApprovals: { allow: (chatId) => void calls.push(`network:${chatId}`) },
     attachments: { resolve: (attachments) => attachments, content: async (content) => content },
     jobs: { finished: () => [], markTold: () => {} },
     projects: {
@@ -135,6 +136,14 @@ test('a stop while waiting on an approval rejects it first, then stops the run',
   runs.stop(id);
   await tick();
   assert.deepEqual(calls, ['resume:reject,reject', 'stop']);
+});
+
+test('allowing the network for the chat is recorded before the run goes on; a plain approval or a rejection records nothing', async () => {
+  const { runs, id, calls } = setup();
+  runs.resume(id, [{ type: 'approve' }]);
+  runs.resume(id, [{ type: 'approve', scope: 'chat' }]);
+  await tick();
+  assert.deepEqual(calls, ['resume:approve', `network:${id}`, 'resume:approve']);
 });
 
 test('a stop while waiting on a question skips it first', async () => {

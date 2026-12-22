@@ -2,6 +2,7 @@ import type { AgentEvent, RunOptions, TurnChanges } from '../shared/events';
 import { type RunHooks, type TurnOutcome } from './run-hooks';
 import { PLAN_NOTE } from './agent/plan-mode';
 import { HUDDLE_MODE_NOTE } from './agent/prompts';
+import type { NetworkApprovals } from './agent/network-approvals';
 import type { AgentService } from './agent/service';
 import type { AttachmentStore } from './attachments';
 import type { ThreadStore } from './db';
@@ -26,6 +27,7 @@ export interface RunDeps {
   sessions: Pick<SessionStore, 'emit' | 'user' | 'snapshot' | 'takeNext' | 'take'>;
   agent: Pick<AgentService, 'send' | 'resume' | 'answer' | 'compact' | 'stop' | 'latestCheckpointId' | 'title'>;
   attachments: Pick<AttachmentStore, 'resolve' | 'content'>;
+  networkApprovals: Pick<NetworkApprovals, 'allow'>;
   jobs: Pick<JobManager, 'finished' | 'markTold'>;
   projects: Pick<ProjectStore, 'foldersOf' | 'rootOf' | 'instructionsOf' | 'allowCommand' | 'projectOf'>;
   tracker: Pick<ChangeTracker, 'snapshot'>;

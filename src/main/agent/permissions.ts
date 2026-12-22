@@ -4,7 +4,7 @@ import { readOnlyCommand } from './read-only-shell';
 import { commandAllowed } from '../../shared/command-allow';
 import { destructiveCommand } from '../../shared/destructive';
 import { sensitivePath } from '../../shared/sensitive-paths';
-import { callNeedsNetworkOk, chatNetworkAllowed } from './shell-network-approval';
+import { NetworkApprovals } from './network-approvals';
 import { LIST_GRANT, refusedApp } from '../../shared/computer';
 import { granted } from '../computer/guard';
 
@@ -30,32 +30,17 @@ interface ShellRequest {
 
 type Review = typeof REVIEW & { when?: (request: ShellRequest) => boolean };
 
-/**
- * Whether a shell call needs the user's OK in "edits" mode. A command that stays inside a working sandbox runs on its own;
- * one that leaves it (unsandboxed, or sandboxing is off) or asks for the network when that is not already allowed waits.
- */
-export function shellNeedsApproval(sandbox: SandboxConfig, args: { network?: boolean; unsandboxed?: boolean }, threadId?: string): boolean {
-  if (!sandbox.enabled || args?.unsandboxed) {
-    return true;
-  }
-
-  if (args?.network && !sandbox.network && !chatNetworkAllowed(threadId)) {
-    return true;
-  }
-
-  return false;
-}
-
 interface CallToReview {
   mode: PermissionMode;
   tool: string;
   request: ShellRequest;
   sandbox: SandboxConfig;
+  networkApprovals: NetworkApprovals;
 }
 
 /** Whether the call asks for a network the sandbox does not give it, and nobody has said yes yet. */
-function needsNetworkOk({ request, sandbox }: CallToReview, threadId: string | undefined): boolean {
-  return !!request?.toolCall?.args?.network && !sandbox.network && callNeedsNetworkOk(threadId, request?.toolCall?.id);
+function needsNetworkOk({ request, sandbox, networkApprovals }: CallToReview, threadId: string | undefined): boolean {
+  return !!request?.toolCall?.args?.network && !sandbox.network && networkApprovals.needsApproval(threadId, request?.toolCall?.id);
 }
 
 /** The facts the policy needs about one call, read from its arguments and the chat's settings. */
@@ -100,7 +85,8 @@ export function interruptFor(
     allowed = () => [],
     chat = 'code',
     isPlanning,
-    computer = false
+    computer = false,
+    networkApprovals = new NetworkApprovals()
   }: {
     external?: string[];
     sandbox?: SandboxConfig;
@@ -108,13 +94,21 @@ export function interruptFor(
     chat?: ThreadMode;
     isPlanning?: (threadId: string) => boolean;
     computer?: boolean;
+    networkApprovals?: NetworkApprovals;
   } = {}
 ): Record<string, Review> {
   const planAware = chat === 'code' && !!isPlanning;
   const needs = (effect: ReturnType<typeof effectOf>) => mayAsk(effect, mode) || (planAware && planMayAsk(effect));
   const review = (tool: string, effect: ReturnType<typeof effectOf>): Review => {
-    const asks = (request: ShellRequest) =>
-      decide(tool, chat, contextOf({ mode, tool, request, sandbox }, allowed, planAware ? isPlanning : undefined)) === 'ask';
+    const asks = (request: ShellRequest) => {
+      const context = contextOf({ mode, tool, request, sandbox, networkApprovals }, allowed, planAware ? isPlanning : undefined);
+      if (context.network) {
+        networkApprovals.hold(threadOf(request), request.toolCall?.id);
+      }
+
+      return decide(tool, chat, context) === 'ask';
+    };
+
     // A call on an app that is off limits shows no card: the tool itself refuses it.
     if ((effect === 'screen-read' || effect === 'computer-act') && tool !== 'computer_list') {
       return { ...REVIEW, when: (request: ShellRequest) => !refusedApp(request.toolCall?.args?.app) && asks(request) };

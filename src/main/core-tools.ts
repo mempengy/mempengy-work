@@ -1,6 +1,7 @@
 /** The tools the app itself provides, domain by domain. Those of `contrib/` features come from the feature host. */
 import type { AgentDeps } from './agent/service';
 import { artifactTools } from './agent/tools/artifact-tools';
+import type { NetworkApprovals } from './agent/network-approvals';
 import { askTools } from './agent/tools/ask-tools';
 import { checkTools } from './agent/tools/check-tools';
 import { documentTools } from './agent/tools/doc-tools';
@@ -38,6 +39,7 @@ export interface CoreToolDeps {
   settings: Settings;
   threads: ThreadStore;
   sandbox: SandboxManager;
+  networkApprovals: NetworkApprovals;
   artifacts: ArtifactStore;
   comments: CommentStore;
   officeLive: OfficeLive;
@@ -56,14 +58,14 @@ export interface CoreToolDeps {
 
 /** Read every time an agent is built, so a setting that switches tools on or off takes effect with the next run. */
 export function coreTools(deps: CoreToolDeps): NonNullable<AgentDeps['tools']> {
-  const { settings, threads, artifacts, huddle, rootOf } = deps;
+  const { settings, threads, artifacts, huddle, networkApprovals, rootOf } = deps;
   const resourceOf = (id: string) => threads.resourceThreadId(id) ?? id;
   const sandboxed = { sandboxManager: deps.sandbox, getSandboxSettings: () => settings.sandbox, rootOf };
   const webSearch = () => ({ provider: settings.searchProvider, apiKey: settings.getSearchKey(settings.searchProvider), searxngUrl: settings.searxngUrl });
 
   return () => [
     ...(settings.computerUse ? deps.computer : []),
-    ...shellTools(sandboxed),
+    ...shellTools({ ...sandboxed, networkApprovals }),
     ...browserTools(getBrowser),
     ...artifactTools(artifacts, deps.comments, { resourceThreadId: resourceOf, actorOf: huddle.actorOf, claims: huddle.claiming }),
     ...officeTools(artifacts, resourceOf, deps.officeLive, huddle.actorOf),
@@ -83,6 +85,6 @@ export function coreTools(deps: CoreToolDeps): NonNullable<AgentDeps['tools']> {
     ...planTools({ isPlanning: (id) => !!threads.get(id)?.plan, setPlanning: (id, on) => threads.setPlan(id, on) }),
     ...checkTools(sandboxed),
     ...memoryTools(deps.memory),
-    ...jobTools(deps.jobs, rootOf, { getSandboxSettings: () => settings.sandbox })
+    ...jobTools(deps.jobs, rootOf, { getSandboxSettings: () => settings.sandbox, networkApprovals })
   ];
 }

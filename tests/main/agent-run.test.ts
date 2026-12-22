@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { AgentService } from '../../src/main/agent/service';
-import { allowChatNetwork } from '../../src/main/agent/shell-network-approval';
+import { NetworkApprovals } from '../../src/main/agent/network-approvals';
 import { editTools } from '../../src/main/agent/tools/edit-tools';
 import { documentTools } from '../../src/main/agent/tools/doc-tools';
 import { askTools } from '../../src/main/agent/tools/ask-tools';
@@ -71,9 +71,9 @@ class Scripted extends BaseChatModel {
 const call = (id: string, name: string, args: object): Chunk => ({ content: '', tool_call_chunks: [{ id, name, args: JSON.stringify(args), index: 0 }] });
 const text = (content: string): Chunk => ({ content });
 
-function harness(model: Scripted, tools: StructuredToolInterface[] = [], mode: PermissionMode = 'auto') {
+function harness(model: Scripted, tools: StructuredToolInterface[] = [], mode: PermissionMode = 'auto', networkApprovals = new NetworkApprovals()) {
   const workspace = mkdtempSync(join(tmpdir(), 'pengy-run-'));
-  const svc = new AgentService({ resolveModel: () => model, tools: () => tools });
+  const svc = new AgentService({ resolveModel: () => model, tools: () => tools, networkApprovals });
   const opts = { threadId: 'T', workspace, model: 'x', permission: mode };
   const events: AgentEvent[] = [];
   const emit = (e: AgentEvent) => events.push(e);
@@ -398,17 +398,18 @@ test('allowing network for the chat answers a mixed batch of waiting commands, a
     description: 'shell',
     schema: z.object({ command: z.string(), network: z.boolean().optional(), unsandboxed: z.boolean().optional() })
   });
+  const networkApprovals = new NetworkApprovals();
   const two = [
     { content: '', tool_call_chunks: [{ id: 'n1', name: 'bash', args: JSON.stringify({ command: 'curl a', network: true }), index: 0 }] },
     { content: '', tool_call_chunks: [{ id: 'u1', name: 'bash', args: JSON.stringify({ command: 'ls', unsandboxed: true }), index: 1 }] }
   ];
-  const chat = harness(new Scripted([two, [call('n2', 'bash', { command: 'curl b', network: true })], [text('Done.')]]), [bash], 'edits');
+  const chat = harness(new Scripted([two, [call('n2', 'bash', { command: 'curl b', network: true })], [text('Done.')]]), [bash], 'edits', networkApprovals);
   const opts = { ...chat.opts, threadId: 'net-batch', sandbox: { enabled: true, network: false } };
   await chat.svc.send(opts, 'go', chat.emit);
   const ask = chat.events.find((e) => e.type === 'interrupt') as EventOf<'interrupt'>;
   assert.equal(ask.requests.length, 2);
 
-  allowChatNetwork('net-batch');
+  networkApprovals.allow('net-batch');
   const after: AgentEvent[] = [];
   await chat.svc.resume(opts, [{ type: 'approve', scope: 'chat' }, { type: 'approve' }], (e) => after.push(e));
   assert.ok(!after.some((e) => e.type === 'error' || e.type === 'interrupt'), JSON.stringify(after));

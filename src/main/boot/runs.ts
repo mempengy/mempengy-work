@@ -48,6 +48,7 @@ export function createRuns({ paths, models, stores, services, agent: { agent, fe
     sessions,
     agent,
     attachments: stores.attachments,
+    networkApprovals: services.networkApprovals,
     jobs: services.jobs,
     projects: stores.projects,
     tracker,

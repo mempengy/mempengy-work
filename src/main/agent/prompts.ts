@@ -86,3 +86,7 @@ export const folderNote = (main: string, folders: string[], missing: string[], r
         '</folders>'
       ].join('\n')
     : '';
+
+/** The skills list gives paths only the file tools understand; this says where the same files are for the shell. */
+export const SKILL_SHELL_NOTE =
+  'Skill paths that start with /skills/ work only in the file tools. In bash and bash_start, replace the leading /skills/ with "$PENGY_SKILLS/" and keep the double quotes, because the real folder has spaces: /skills/user/x/scripts/a.py becomes "$PENGY_SKILLS/user/x/scripts/a.py". That copy is read-only, so stay in the working folder and call scripts by their full path, also where a skill writes a path relative to its own folder. For skills under /.pengy/skills/, drop the leading slash.';

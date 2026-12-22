@@ -3,7 +3,6 @@ import type { AgentEvent, AskAnswer, Decision, PermissionMode, RunOptions, Steer
 import { type RunOverrides, capped } from './run-hooks';
 import { splitQuotes } from '../shared/quotes';
 import { pendingApproval, pendingAsk } from '../shared/transcript';
-import { allowChatNetwork } from './agent/shell-network-approval';
 import { errorMessage } from '../shared/errors';
 import { editedPath } from '../shared/policy';
 import { RunTurns, NO_MODEL, turnOutcome } from './run-turns';
@@ -105,7 +104,7 @@ export class RunCoordinator extends RunTurns {
 
     const emit = this.emitter(threadId);
     if (decisions.some((decision) => decision.type !== 'reject' && decision.scope === 'chat')) {
-      allowChatNetwork(threadId);
+      this.deps.networkApprovals.allow(threadId);
     }
 
     for (const decision of decisions) {

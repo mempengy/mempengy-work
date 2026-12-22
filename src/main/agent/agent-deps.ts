@@ -1,3 +1,4 @@
+import type { NetworkApprovals } from './network-approvals';
 import type { StructuredToolInterface } from '@langchain/core/tools';
 import type { BaseCallbackHandler } from '@langchain/core/callbacks/base';
 import type { BaseLanguageModel } from '@langchain/core/language_models/base';
@@ -40,6 +41,8 @@ export interface AgentDeps {
   isPlanning?: (threadId: string) => boolean;
   /** Command prefixes always allowed in the project of a chat. */
   allowedCommands?: (threadId: string | undefined) => string[];
+  /** Where the user's OKs for network access are kept. The shell tools must be given the same one. */
+  networkApprovals?: NetworkApprovals;
   /** Whether "provider:model" can be shown pictures. */
   seesImages?: (model: string) => boolean;
   /** Whether the provider accepts images directly inside tool result messages. */

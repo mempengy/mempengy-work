@@ -1,5 +1,6 @@
 import type { Attachment } from '../shared/attachments';
 import type { RewindPreview, SideChatSource, ThreadRow } from '../shared/ipc';
+import type { NetworkApprovals } from './agent/network-approvals';
 import type { AgentService } from './agent/service';
 import type { ArtifactStore } from './artifacts';
 import type { CommentStore } from './comments';
@@ -26,6 +27,7 @@ export interface ThreadDeps {
   sessions: Pick<SessionStore, 'rewound' | 'drop'>;
   agent: Pick<AgentService, 'stop' | 'forget' | 'rewindTo' | 'forkThread'> & Partial<Pick<AgentService, 'checkpointBeforeCompact'>>;
   jobs: Pick<JobManager, 'killThread'>;
+  networkApprovals: Pick<NetworkApprovals, 'forget'>;
   tracker: Pick<ChangeTracker, 'forget'>;
   projects: Pick<ProjectStore, 'forgetThread' | 'rootOf'>;
   snapshots: Pick<SnapshotStore, 'preview' | 'revert'>;
@@ -84,10 +86,11 @@ export class ThreadService {
     }
 
     await this.d.onDelete?.(id).catch(() => undefined);
-    const { agent, jobs, tracker, projects, sessions, threads } = this.d;
+    const { agent, jobs, networkApprovals, tracker, projects, sessions, threads } = this.d;
     agent.stop(id);
     jobs.killThread(id);
     await agent.forget(id);
+    networkApprovals.forget(id);
     tracker.forget(id);
     projects.forgetThread(id);
     this.d.closeBrowserTabs(id);

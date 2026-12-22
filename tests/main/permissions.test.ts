@@ -1,24 +1,48 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { interruptFor, shellNeedsApproval } from '../../src/main/agent/permissions';
-import { allowChatNetwork } from '../../src/main/agent/shell-network-approval';
+import { interruptFor } from '../../src/main/agent/permissions';
+import { NetworkApprovals } from '../../src/main/agent/network-approvals';
 
 const on = { enabled: true, network: false };
 
+/** Whether `edits` mode asks before this shell call. */
+const asksInEdits = (sandbox: typeof on, args: object, { threadId = 't1', callId = 'c1', approvals = new NetworkApprovals() } = {}) =>
+  interruptFor('edits', { sandbox, networkApprovals: approvals }).bash.when?.({
+    toolCall: { id: callId, args },
+    runtime: { configurable: { thread_id: threadId } }
+  });
+
 test('a sandboxed command with no network runs without asking', () => {
-  assert.equal(shellNeedsApproval(on, { command: 'ls' } as never, 't1'), false);
+  assert.equal(asksInEdits(on, { command: 'ls' }), false);
 });
 
 test('leaving the sandbox always asks', () => {
-  assert.equal(shellNeedsApproval(on, { unsandboxed: true }, 't1'), true);
-  assert.equal(shellNeedsApproval({ enabled: false, network: false }, {}, 't1'), true);
+  assert.equal(asksInEdits(on, { command: 'ls', unsandboxed: true }), true);
+  assert.equal(asksInEdits({ enabled: false, network: false }, { command: 'npm test' }), true);
 });
 
 test('network asks unless settings or the chat already allow it', () => {
-  assert.equal(shellNeedsApproval(on, { network: true }, 't2'), true);
-  assert.equal(shellNeedsApproval({ enabled: true, network: true }, { network: true }, 't2'), false);
-  allowChatNetwork('t3');
-  assert.equal(shellNeedsApproval(on, { network: true }, 't3'), false);
+  const approvals = new NetworkApprovals();
+  const curl = { command: 'curl a', network: true };
+  assert.equal(asksInEdits(on, curl, { approvals }), true);
+  assert.equal(asksInEdits({ enabled: true, network: true }, curl), false);
+  approvals.allow('t1');
+  assert.equal(asksInEdits(on, curl, { approvals, callId: 'c2' }), false);
+  assert.equal(asksInEdits(on, curl, { approvals, callId: 'c1' }), true, 'a call that was waiting is still picked when the run resumes');
+  assert.equal(asksInEdits(on, curl, { approvals, threadId: 't2', callId: 'c2' }), true, 'another chat was not allowed');
+});
+
+test('asking whether a call needs an OK records nothing, and a deleted chat leaves nothing behind', () => {
+  const approvals = new NetworkApprovals();
+  assert.equal(approvals.needsApproval('t1', 'c1'), true);
+  approvals.allow('t1');
+  assert.equal(approvals.needsApproval('t1', 'c1'), false, 'the first check held nothing');
+  approvals.hold('t1', 'c1');
+  assert.equal(approvals.needsApproval('t1', 'c1'), true);
+  approvals.forget('t1');
+  assert.equal(approvals.isAllowed('t1'), false);
+  approvals.allow('t1');
+  assert.equal(approvals.needsApproval('t1', 'c1'), false);
 });
 
 test('edits mode gates shell calls with a predicate; ask mode always asks; auto never', () => {

@@ -32,7 +32,8 @@ import { runBudget } from './run-budget';
 import { callGate } from './call-gate';
 import { diagnosticsMiddleware, type DiagnosticsDeps } from './diagnostics-middleware';
 import { toolImages, type ImageSupport } from './tool-images';
-import { codingPrompt, HATCH_NOTE, HUDDLE_NOTE, RESEARCHER, systemPrompt } from './prompts';
+import { codingPrompt, HATCH_NOTE, HUDDLE_NOTE, RESEARCHER, SKILL_SHELL_NOTE, systemPrompt } from './prompts';
+import type { NetworkApprovals } from './network-approvals';
 import { streamSummaries } from './summaries';
 import { base, type ModelProfile, type ProfileSettings } from './profiles';
 
@@ -71,6 +72,7 @@ export interface AgentBlueprint {
   externalTools: StructuredTool[];
   /** Command prefixes the user chose to always allow, for the project of a chat. */
   allowedCommands?: (threadId: string | undefined) => string[];
+  networkApprovals?: NetworkApprovals;
   /** Runs checks on edited files in code chats; absent in tests. */
   diagnostics?: Pick<DiagnosticsDeps, 'sandboxManager' | 'getSandboxSettings'>;
   /** Whether a chat is in plan mode right now, read on every tool call. */
@@ -91,10 +93,6 @@ export interface AgentBlueprint {
 }
 
 export type BuiltAgent = { agent: ReturnType<typeof createDeepAgent>; limit: number };
-
-/** The skills list gives paths only the file tools understand; this says where the same files are for the shell. */
-const SKILL_SHELL_NOTE =
-  'Skill paths that start with /skills/ work only in the file tools. In bash and bash_start, replace the leading /skills/ with "$PENGY_SKILLS/" and keep the double quotes, because the real folder has spaces: /skills/user/x/scripts/a.py becomes "$PENGY_SKILLS/user/x/scripts/a.py". That copy is read-only, so stay in the working folder and call scripts by their full path, also where a skill writes a path relative to its own folder. For skills under /.pengy/skills/, drop the leading slash.';
 
 /** Where the agent can read and write: the workspace, plus app-data folders it reaches through fixed routes, never by real path. */
 function backendFor(blueprint: AgentBlueprint) {
@@ -371,6 +369,7 @@ export function buildAgent(blueprint: AgentBlueprint): BuiltAgent {
     external: blueprint.externalTools.map((tool) => tool.name),
     sandbox: blueprint.sandbox,
     allowed: blueprint.allowedCommands,
+    networkApprovals: blueprint.networkApprovals,
     chat: mode,
     isPlanning: blueprint.isPlanning,
     computer: tools.some((tool) => tool.name.startsWith('computer_'))

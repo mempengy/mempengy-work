@@ -36,6 +36,7 @@ function createThreadService({ models, stores, services, agent: { agent, feature
     sessions,
     agent,
     jobs: services.jobs,
+    networkApprovals: services.networkApprovals,
     tracker: runs.tracker,
     projects: stores.projects,
     snapshots: runs.snapshots,

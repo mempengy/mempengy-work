@@ -1,4 +1,5 @@
 import { Notification } from 'electron';
+import { NetworkApprovals } from '../agent/network-approvals';
 import { scrubbedEnv } from '../sandbox';
 import { JobManager } from '../jobs';
 import { LspService } from '../lsp/service';
@@ -41,7 +42,7 @@ export function createServices({ sandbox, settings }: Models) {
   });
   const officeLive = new OfficeLive((liveUpdate) => push(mainWindow()?.webContents, 'office:live', liveUpdate));
 
-  return { jobs, search, lsp, officeLive };
+  return { jobs, search, lsp, officeLive, networkApprovals: new NetworkApprovals() };
 }
 
 export type Services = ReturnType<typeof createServices>;

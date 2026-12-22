@@ -11,7 +11,12 @@ function run(input: Record<string, unknown>) {
       return { output: '', exitCode: 0, truncated: false, sandboxed: true };
     }
   };
-  const bash = shellTools({ sandboxManager: sandboxManager as never, getSandboxSettings: () => ({ enabled: true, network: false }), rootOf: () => '/w' })[0];
+  const bash = shellTools({
+    networkApprovals: { isAllowed: () => false },
+    sandboxManager: sandboxManager as never,
+    getSandboxSettings: () => ({ enabled: true, network: false }),
+    rootOf: () => '/w'
+  })[0];
 
   return bash.invoke({ command: 'true', ...input }, { configurable: { workspace: '/w' } } as never).then(() => seen[0]);
 }

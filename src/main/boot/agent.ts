@@ -79,6 +79,7 @@ function createTools(parts: AgentParts, invalidateAgents: () => void) {
     workers: stores.workers,
     huddle: stores.huddle,
     computer: computer.tools,
+    networkApprovals: services.networkApprovals,
     search: services.search,
     lsp: services.lsp,
     jobs: services.jobs,
@@ -118,6 +119,7 @@ export function createAgent(parts: AgentParts) {
     variantOf: (model) => settings.variantOf(model),
     seesImages: (model) => providers.seesImages(model),
     takesImagesInToolResults: (model) => providers.takesImagesInToolResults(model),
+    networkApprovals: parts.services.networkApprovals,
     allowedCommands: (id) => stores.projects.allowedCommandsOf(id),
     isPlanning: (id) => !!threads.get(id)?.plan,
     diagnostics: { sandboxManager: sandbox, getSandboxSettings: () => settings.sandbox }

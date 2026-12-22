@@ -186,6 +186,7 @@ function createWorld(task: HuddleTask, setup: Setup, options: HuddleRunOptions, 
     transcripts,
     sessions,
     agent,
+    networkApprovals: { allow: () => {} },
     attachments: { resolve: (attachment: unknown) => attachment, content: async (text: string) => text },
     jobs: { finished: () => [], markTold: () => {} },
     projects: {

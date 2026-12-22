@@ -1,7 +1,7 @@
 import type { ToolConfig } from './tool-helpers';
 import { tool } from 'langchain';
 import { z } from 'zod';
-import { chatNetworkAllowed } from '../shell-network-approval';
+import type { NetworkApprovals } from '../network-approvals';
 import { withPipefail } from '../../sandbox/pipefail';
 import { scrubbedEnv, type BlockedHint, type SandboxManager, type SandboxSettings } from '../../sandbox';
 import { shapeShellOutput } from '../../sandbox/local';
@@ -29,9 +29,9 @@ export interface ShellCommandArgs {
   timeout_sec?: number;
 }
 
-/** Gives a command network access without asking when the user allowed it for this chat. */
-export function withChatNetwork<TArgs extends ShellCommandArgs>(threadId: string | undefined, sandbox: SandboxSettings, args: TArgs): TArgs {
-  return sandbox.enabled && !sandbox.network && !args.unsandboxed && chatNetworkAllowed(threadId) ? { ...args, network: true } : args;
+/** Gives a command network access without asking when the user allowed it for its chat (`isAllowed`). */
+export function withChatNetwork<TArgs extends ShellCommandArgs>(isAllowed: boolean, sandbox: SandboxSettings, args: TArgs): TArgs {
+  return sandbox.enabled && !sandbox.network && !args.unsandboxed && isAllowed ? { ...args, network: true } : args;
 }
 
 export function blockedHintMessage(hint: BlockedHint | undefined, explained = false): string {
@@ -59,6 +59,7 @@ export function blockedHintMessage(hint: BlockedHint | undefined, explained = fa
 export const MAX_TIMEOUT_SEC = 600;
 
 export interface ShellToolDeps {
+  networkApprovals: Pick<NetworkApprovals, 'isAllowed'>;
   sandboxManager: SandboxManager;
   getSandboxSettings: () => SandboxSettings;
   rootOf: (threadId: string) => string | null;
@@ -83,7 +84,7 @@ export function shellTools(deps: ShellToolDeps) {
         }
 
         const sandbox = deps.getSandboxSettings();
-        const args = withChatNetwork(threadId ? String(threadId) : undefined, sandbox, input);
+        const args = withChatNetwork(deps.networkApprovals.isAllowed(threadId ? String(threadId) : undefined), sandbox, input);
 
         const result = await deps.sandboxManager.execute(
           {

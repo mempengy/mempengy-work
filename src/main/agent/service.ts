@@ -13,6 +13,7 @@ import { runInThread } from './providers/thread-context';
 import { type AgentDeps, HELPER_ROLES, type AgentParts, hatKey } from './agent-deps';
 import { agentKey } from './agent-key';
 import { buildAgent, type AgentBlueprint, type BuiltAgent } from './agent-factory';
+import { NetworkApprovals } from './network-approvals';
 import { SqliteSaver, type ThreadCheckpointer } from './checkpointer';
 import { seesImages, takesImagesInToolResults } from '../../shared/vision';
 import { contextLimit as limitOf } from './context';
@@ -58,7 +59,10 @@ export class AgentService {
       | 'profileFor'
     >
   > &
-    Pick<AgentDeps, 'spillDir' | 'personal' | 'allowedCommands' | 'isPlanning' | 'diagnostics' | 'runBudget' | 'callRefused' | 'callbacks'>;
+    Pick<
+      AgentDeps,
+      'spillDir' | 'personal' | 'allowedCommands' | 'networkApprovals' | 'isPlanning' | 'diagnostics' | 'runBudget' | 'callRefused' | 'callbacks'
+    >;
 
   constructor(deps: AgentDeps = {}) {
     this.checkpointer = deps.checkpointer ?? new SqliteSaver(memoryDatabase());
@@ -76,6 +80,8 @@ export class AgentService {
       helperModels: deps.helperModels ?? (() => ({})),
       spillDir: deps.spillDir,
       allowedCommands: deps.allowedCommands,
+      // Of its own when none is given, so that what it holds outlasts one build of an agent.
+      networkApprovals: deps.networkApprovals ?? new NetworkApprovals(),
       isPlanning: deps.isPlanning,
       diagnostics: deps.diagnostics,
       personal: deps.personal,
@@ -305,6 +311,7 @@ export class AgentService {
       tools: parts.tools,
       externalTools: parts.externalTools,
       allowedCommands: this.deps.allowedCommands,
+      networkApprovals: this.deps.networkApprovals,
       isPlanning: this.deps.isPlanning,
       diagnostics: this.deps.diagnostics,
       instructions: parts.instructions,

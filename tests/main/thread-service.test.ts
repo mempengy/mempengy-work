@@ -21,6 +21,7 @@ function setup() {
       forkThread: async (from, to, cp) => void log.push(`fork ${from}>${to} ${cp}`)
     },
     jobs: { killThread: (id) => void log.push(`jobs ${id}`) },
+    networkApprovals: { forget: (id) => void log.push(`network ${id}`) },
     tracker: { forget: (id) => void log.push(`tracker ${id}`) },
     projects: { forgetThread: (id) => void log.push(`scratch ${id}`), rootOf: () => '/tmp/work' },
     snapshots: {
@@ -52,8 +53,8 @@ test('deleting a chat removes its side chats first, and everything that belonged
   assert.ok(!threads.get(id));
   assert.ok(!threads.get(side.id));
   const steps = (threadId: string) => log.filter((line) => line.endsWith(threadId)).map((line) => line.split(' ')[0]);
-  assert.deepEqual(steps(side.id), ['stop', 'jobs', 'forget', 'tracker', 'scratch', 'browser']);
-  assert.deepEqual(steps(id), ['stop', 'jobs', 'forget', 'tracker', 'scratch', 'browser']);
+  assert.deepEqual(steps(side.id), ['stop', 'jobs', 'forget', 'network', 'tracker', 'scratch', 'browser']);
+  assert.deepEqual(steps(id), ['stop', 'jobs', 'forget', 'network', 'tracker', 'scratch', 'browser']);
   assert.ok(log.indexOf(`forget ${side.id}`) < log.indexOf(`forget ${id}`), 'side chat goes first');
 });
 

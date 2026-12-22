@@ -128,7 +128,7 @@ function createCodeAgent(task: EvalTask, options: RunOptions, run: { dir: string
     resolveModel: options.resolveModel,
     callbacks: [meter],
     tools: () => [
-      ...shellTools({ sandboxManager: sandbox, getSandboxSettings: settings, rootOf }),
+      ...shellTools({ networkApprovals: { isAllowed: () => false }, sandboxManager: sandbox, getSandboxSettings: settings, rootOf }),
       ...editTools(),
       ...searchTools(search),
       ...lspTools(lsp, search),

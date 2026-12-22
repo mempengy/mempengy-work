@@ -2,6 +2,7 @@ import { tool } from 'langchain';
 import { z } from 'zod';
 import type { JobManager } from '../../jobs';
 import { DEFAULT_SANDBOX_SETTINGS, type SandboxSettings } from '../../sandbox';
+import type { NetworkApprovals } from '../network-approvals';
 import { withChatNetwork } from './shell-tools';
 import { safe, threadOf } from './tool-helpers';
 import { writableFoldersOf } from '../roots';
@@ -25,6 +26,7 @@ const waitArg = z.number().min(1).max(MAX_WAIT_SEC).optional();
 
 export interface JobToolPolicy {
   getSandboxSettings?: () => SandboxSettings;
+  networkApprovals?: Pick<NetworkApprovals, 'isAllowed'>;
 }
 
 function startJobTool(jobs: JobManager, rootOf: (threadId: string) => string | null, policy: JobToolPolicy) {
@@ -37,7 +39,7 @@ function startJobTool(jobs: JobManager, rootOf: (threadId: string) => string | n
       }
 
       const sandbox = policy.getSandboxSettings?.() ?? DEFAULT_SANDBOX_SETTINGS;
-      const args = withChatNetwork(threadId, sandbox, input);
+      const args = withChatNetwork(!!policy.networkApprovals?.isAllowed(threadId), sandbox, input);
       const j = jobs.start(threadId, cwd, args.command, {
         name: args.name,
         sandbox,
