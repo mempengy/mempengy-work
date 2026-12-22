@@ -5,7 +5,7 @@ import { stateOf } from '@/agent'
 import { clamp, dragging, HEADER_RIGHT_CLEARANCE, PANE, paneMaxW, overlayMode, paneOpen, paneW, vw } from '@/layout'
 import { docList, useDocSync } from '@/docs'
 import { browserInfo, closeBrowserView } from '@/browser'
-import { activateTab, closeTab, keyOf, layoutOf, reopenTab, type Tab } from '@/tabs'
+import { activateTab, closeTab, keyOf, layoutOf, moveTab, reopenTab, type Tab } from '@/tabs'
 import { ResizeHandle } from './ui/resize'
 import { commentsOpen, openCount } from './Comments'
 import { downloadArtifact, historyOpen } from './ArtifactEditor'
@@ -38,6 +38,9 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
   /** The tab whose title is being edited in place. Only artifacts can be renamed. */
   const [renaming, setRenaming] = useState<string | null>(null)
   const renamable = (t: Tab) => t.kind === 'doc' || t.kind === 'flow' || t.kind === 'a2ui' || t.kind === 'html' || t.kind === 'office'
+  /** The tab being dragged, and where it would land: before the tab `over` (null: at the end). */
+  const [drag, setDrag] = useState<{ key: string; over: string | null | undefined }>({ key: '', over: undefined })
+  const endDrag = () => setDrag({ key: '', over: undefined })
   const [ind, setInd] = useState({ x: 0, w: 0, ready: false })
   const titleOf = labelOf
   const tabLabels = lay.open.map(titleOf).join('\0')
@@ -54,7 +57,7 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
       setInd({ x: el.offsetLeft, w: el.offsetWidth, ready: true })
       el.scrollIntoView?.({ inline: 'nearest', block: 'nearest', behavior: 'smooth' })
     } else setInd((i) => ({ ...i, w: 0 }))
-  }, [lay.active, lay.open.length, tabLabels, docList.value, w])
+  }, [lay.active, lay.open.length, lay.open.map(keyOf).join('\0'), tabLabels, docList.value, w])
 
   // Shift+Cmd+T brings back the last closed tab, like a browser.
   useEffect(() => {
@@ -84,7 +87,7 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
                 class={cn('absolute left-0 top-0 h-8 rounded-md bg-accent', ind.ready ? 'transition-[transform,width] duration-300 ease-[var(--ease)]' : '')}
                 style={{ width: ind.w, transform: `translateX(${ind.x}px)` }}
               />
-              {lay.open.map((t) => {
+              {lay.open.map((t, i) => {
                 const k = keyOf(t)
                 const Icon = tabMeta(t).icon
                 const on = k === lay.active
@@ -95,8 +98,28 @@ export function RightPane({ open, dark }: { open: boolean; dark: boolean }) {
                     aria-selected={on}
                     data-key={k}
                     tabIndex={0}
+                    draggable={renaming !== k}
+                    onDragStart={(e) => {
+                      e.dataTransfer?.setData('text/plain', k)
+                      if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'
+                      setDrag({ key: k, over: undefined })
+                    }}
+                    onDragOver={(e) => {
+                      if (!drag.key) return
+                      e.preventDefault()
+                      const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
+                      const after = e.clientX > r.left + r.width / 2
+                      const next = after ? (lay.open[i + 1] ? keyOf(lay.open[i + 1]) : null) : k
+                      if (next !== drag.over) setDrag({ key: drag.key, over: next })
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault()
+                      if (id && drag.key && drag.over !== undefined) moveTab(id, drag.key, drag.over)
+                      endDrag()
+                    }}
+                    onDragEnd={endDrag}
                     title={titleOf(t)}
-                    class={cn('enter-soft group relative z-10 flex h-8 min-w-0 shrink-0 cursor-default items-center gap-1.5 rounded-md pl-2.5 pr-1 text-[13px] transition-colors', on ? 'text-foreground' : 'text-muted-foreground hover:text-foreground', t.kind !== 'files' && t.kind !== 'jobs' && 'max-w-[190px]')}
+                    class={cn('enter-soft group relative z-10 flex h-8 min-w-0 shrink-0 cursor-default items-center gap-1.5 rounded-md pl-2.5 pr-1 text-[13px] transition-colors', on ? 'text-foreground' : 'text-muted-foreground hover:text-foreground', t.kind !== 'files' && t.kind !== 'jobs' && 'max-w-[190px]', drag.key === k && 'opacity-50', drag.key && drag.key !== k && drag.over === k && 'before:absolute before:-left-0.5 before:inset-y-1 before:w-0.5 before:rounded-full before:bg-primary', drag.key && drag.key !== k && drag.over === null && i === lay.open.length - 1 && 'after:absolute after:-right-0.5 after:inset-y-1 after:w-0.5 after:rounded-full after:bg-primary')}
                     onClick={() => id && activateTab(id, k)}
                     onDblClick={() => renamable(t) && setRenaming(k)}
                     onAuxClick={(e) => e.button === 1 && id && (e.preventDefault(), close(t))}

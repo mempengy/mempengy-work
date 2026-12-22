@@ -47,6 +47,17 @@ export function forgotten(l: Layout, key: string): Layout {
   return { open, active, closed }
 }
 
+/** Move an open tab to just before another open tab, or to the end when `before` is null. A move that changes nothing returns the same layout. */
+export function moved(l: Layout, key: string, before: string | null): Layout {
+  const from = l.open.findIndex((t) => keyOf(t) === key)
+  if (from < 0 || key === before) return l
+  const rest = l.open.filter((_, i) => i !== from)
+  const to = before === null ? rest.length : rest.findIndex((t) => keyOf(t) === before)
+  if (to < 0) return l
+  const open = [...rest.slice(0, to), l.open[from], ...rest.slice(to)]
+  return open.every((t, i) => t === l.open[i]) ? l : { ...l, open }
+}
+
 /** Reopen the most recently closed tab. */
 export function reopened(l: Layout): Layout {
   return l.closed.length ? opened(l, l.closed[0]) : l
@@ -136,6 +147,7 @@ export function update(thread: string, f: (l: Layout) => Layout) {
 export const openTab = (thread: string, t: Tab, activate = true) => update(thread, (l) => opened(l, t, activate))
 export const closeTab = (thread: string, key: string) => update(thread, (l) => closed(l, key))
 export const forgetTab = (thread: string, key: string) => update(thread, (l) => forgotten(l, key))
+export const moveTab = (thread: string, key: string, before: string | null) => update(thread, (l) => moved(l, key, before))
 export const reopenTab = (thread: string) => update(thread, reopened)
 export const activateTab = (thread: string, key: string) => update(thread, (l) => activated(l, key))
 export function updateSideChatTitle(thread: string, id: string, title: string) {
