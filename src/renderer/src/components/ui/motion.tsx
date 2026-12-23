@@ -2,6 +2,7 @@ import type { ComponentChildren, RefObject } from 'preact';
 import { useEffect, useMemo, useRef, useState, useLayoutEffect } from 'preact/hooks';
 import { cn } from '@/lib/utils';
 import { copy } from '../../../../themes/active';
+import { createFollower } from './follower';
 
 /**
  * Keeps Radix Content's own Presence in charge of unmounting while its Portal stays mounted (`forceMount`).
@@ -118,70 +119,6 @@ export function Typewriter({ text, cps = 140 }: { text: string; cps?: number }) 
   );
 }
 
-/** Moves a scroller towards its bottom, and keeps track of whether the reader is still there. */
-function createFollower(el: HTMLElement, ready: boolean, setAtBottom: (atBottom: boolean) => void) {
-  const isReduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let isPinned = true;
-  let isNear = true;
-  let frame = 0;
-  // Late layout (highlighting, images) still counts as part of opening.
-  const settledAt = ready ? performance.now() + 500 : Infinity;
-  const isOpening = () => performance.now() < settledAt;
-  setAtBottom(true);
-  const syncNear = () => {
-    const next = el.scrollHeight - el.scrollTop - el.clientHeight < 72;
-    if (next !== isNear) {
-      isNear = next;
-      setAtBottom(next);
-    }
-
-    return next;
-  };
-
-  const step = () => {
-    frame = 0;
-    const gap = el.scrollHeight - el.clientHeight - el.scrollTop;
-    if (!isPinned || gap < 0.5) {
-      syncNear();
-
-      return;
-    }
-
-    el.scrollTop += isReduced || isOpening() ? gap : Math.max(1, gap * 0.16); // ease out: big gaps close fast, the last pixels glide
-    frame = requestAnimationFrame(step);
-  };
-
-  const kick = () => {
-    if (isOpening()) {
-      cancelAnimationFrame(frame);
-      step(); // now, not next frame, so the unscrolled position is never painted
-    } else if (!frame) {
-      frame = requestAnimationFrame(step);
-    }
-  };
-
-  return {
-    kick,
-    syncNear,
-    release: () => {
-      isPinned = false;
-      syncNear();
-    },
-    onScroll: () => {
-      if (syncNear()) {
-        isPinned = true;
-      }
-    },
-    follow: () => {
-      isPinned = true;
-      isNear = true;
-      setAtBottom(true);
-      kick();
-    },
-    stop: () => cancelAnimationFrame(frame)
-  };
-}
-
 /** Tells the follower about input on the scroller and about its content changing size. Returns the undo. */
 function watchScroller(el: HTMLElement, follower: ReturnType<typeof createFollower>): () => void {
   const onWheel = (e: WheelEvent) => e.deltaY < 0 && follower.release();
@@ -220,12 +157,18 @@ function watchScroller(el: HTMLElement, follower: ReturnType<typeof createFollow
   };
 }
 
+interface StickOptions {
+  /** Holds at the first line of a long new reply instead of following past it; see createFollower. */
+  getNewestId?: () => number;
+}
+
 /**
  * Keeps a scroller following the bottom while content grows, easing toward it instead of jumping.
  * Scrolling up (wheel, touch, keys) lets go; scrolling back near the bottom, or calling follow(), picks it up again.
+ * With `getNewestId`, it also stops at the first line of a long new reply, and `heldId` names that reply.
  * Opening is not growth: a new `key` starts at the bottom with no animation, and stays there until `ready` and briefly after.
  */
-export function useStickToBottom<ScrollElement extends HTMLElement>(key?: string | null, ready = true) {
+export function useStickToBottom<ScrollElement extends HTMLElement>(key?: string | null, ready = true, { getNewestId }: StickOptions = {}) {
   const [el, setEl] = useState<ScrollElement | null>(null);
   const elRef = useRef<ScrollElement | null>(null);
   const ref = useMemo<RefObject<ScrollElement | null>>(
@@ -244,19 +187,28 @@ export function useStickToBottom<ScrollElement extends HTMLElement>(key?: string
     }),
     []
   );
-  const api = useRef<{ follow: () => void }>({ follow: () => {} });
+  const api = useRef({ follow: () => {}, jump: () => {} });
   const [atBottom, setAtBottom] = useState(true);
+  const [heldId, setHeldId] = useState<number | null>(null);
+  // The follower outlives a render, so it reads the newest one's answer.
+  const newestId = useRef(getNewestId);
+  newestId.current = getNewestId;
   // A layout effect, so that an opened chat is already at the bottom when first painted.
   useLayoutEffect(() => {
     if (!el) {
-      api.current.follow = () => {};
+      api.current = { follow: () => {}, jump: () => {} };
 
       return;
     }
 
-    const follower = createFollower(el, ready, setAtBottom);
+    const follower = createFollower(el, {
+      ready,
+      getNewestId: newestId.current && (() => newestId.current!()),
+      setAtBottom,
+      setHeldId
+    });
     const unwatch = watchScroller(el, follower);
-    api.current.follow = follower.follow;
+    api.current = { follow: follower.follow, jump: follower.jump };
 
     return () => {
       follower.stop();
@@ -264,5 +216,5 @@ export function useStickToBottom<ScrollElement extends HTMLElement>(key?: string
     };
   }, [el, key, ready]);
 
-  return { ref, follow: () => api.current.follow(), atBottom };
+  return { ref, follow: () => api.current.follow(), jump: () => api.current.jump(), atBottom, heldId };
 }

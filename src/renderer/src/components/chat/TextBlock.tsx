@@ -36,6 +36,7 @@ export function TextBlock({
   return (
     <div
       class={useEnter(b.id)}
+      data-reply={b.id}
       data-side-chat-index={sideChatIndex}
       data-side-chat-label={sideChatIndex === undefined ? 'Chat history' : `Assistant response ${sideChatIndex}`}
     >

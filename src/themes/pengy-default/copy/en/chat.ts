@@ -121,7 +121,9 @@ export default {
   },
   list: {
     jumpToRequest: 'Jump to the request',
-    jumpToLatest: 'Jump to latest message'
+    jumpToLatest: 'Jump to latest message',
+    newReply: 'New reply',
+    needsApproval: 'Needs your approval'
   },
   errors: {
     queueFull: 'The queue is full (10 messages).',

@@ -17,6 +17,7 @@ import { EmptyChat } from './chat/EmptyChat';
 import { JumpToLatest } from './chat/JumpToLatest';
 import { Transcript } from './chat/Transcript';
 import { focusFitted, useCalmSeq, useComposerFocus, useHistoryActions, useStopOnEscape } from './chat/chat-hooks';
+import { copy } from '../../../themes/active';
 
 type AskBlock = Extract<Block, { kind: 'ask' }>;
 
@@ -60,22 +61,49 @@ function useDraft(id: string | null) {
   return { draft, setDraft, setThreadDraft, settleDraft };
 }
 
+/** What the jump button says while the view is held at a reply: what is under it. */
+function findJumpLabel(st: TState, heldId: number | null): string | undefined {
+  if (heldId === null) {
+    return undefined;
+  }
+
+  if (st.status === 'approval') {
+    return copy.chat.list.needsApproval;
+  }
+
+  if (st.blocks.some((block) => block.kind === 'text' && block.id > heldId)) {
+    return copy.chat.list.newReply;
+  }
+
+  return st.status === 'running' ? copy.chat.status.working : undefined;
+}
+
+/** The chat's scroller: it follows new messages, and holds at the start of a long reply. */
+function useChatScroll(id: string | null, isLoaded: boolean, st: TState) {
+  const { ref, follow, jump, atBottom, heldId } = useStickToBottom<HTMLDivElement>(id, !id || isLoaded, {
+    getNewestId: () => stateOf(activeId.value).blocks.at(-1)?.id ?? 0
+  });
+
+  return { scroller: ref, follow, jump, atBottom, jumpLabel: findJumpLabel(st, heldId) };
+}
+
 interface ChatFooterProps {
   atBottom: boolean;
-  follow: () => void;
+  jumpLabel: string | undefined;
+  jump: () => void;
   pendingAsk: AskBlock | undefined;
   children: ComponentChildren;
 }
 
 /** The composer under the messages, with what waits for an answer above it: the agent's question, or else a feature's card. */
-function ChatFooter({ atBottom, follow, pendingAsk, children }: ChatFooterProps) {
+function ChatFooter({ atBottom, jumpLabel, jump, pendingAsk, children }: ChatFooterProps) {
   const { ComposerNote, composerCard } = chatSlots;
   const FeatureCard = !pendingAsk && composerCard?.isShown() ? composerCard.Component : undefined;
 
   return (
     <div class="relative shrink-0 px-6 pb-5 pt-1">
       <div class="pointer-events-none absolute inset-x-0 -top-6 h-6 bg-gradient-to-t from-background to-transparent" />
-      <JumpToLatest atBottom={atBottom} onJump={follow} />
+      <JumpToLatest atBottom={atBottom} label={jumpLabel} onJump={jump} />
       {pendingAsk && <AskPanel key={pendingAsk.callId} b={pendingAsk} />}
       {FeatureCard && <FeatureCard />}
       {ComposerNote && <ComposerNote />}
@@ -99,7 +127,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
   const id = activeId.value;
   const st = stateOf(id);
   const { calmSeq, isLoaded } = useCalmSeq(id);
-  const { ref: scroller, follow, atBottom } = useStickToBottom<HTMLDivElement>(id, !id || isLoaded);
+  const { scroller, follow, jump, atBottom, jumpLabel } = useChatScroll(id, isLoaded, st);
   const { draft, setDraft, setThreadDraft, settleDraft } = useDraft(id);
   const input = useRef<HTMLTextAreaElement>(null);
   const curThread = threads.value.find((thread) => thread.id === id);
@@ -161,7 +189,7 @@ export function Chat({ sidebarOpen, paneOpen }: { sidebarOpen: boolean; paneOpen
         <>
           <Transcript id={id} st={st} scroller={scroller} calmSeq={calmSeq} onRewind={handleRewind} onFork={handleFork} />
 
-          <ChatFooter atBottom={atBottom} follow={follow} pendingAsk={pendingAsk && !isPlanApproval(pendingAsk) ? pendingAsk : undefined}>
+          <ChatFooter atBottom={atBottom} jumpLabel={jumpLabel} jump={jump} pendingAsk={pendingAsk && !isPlanApproval(pendingAsk) ? pendingAsk : undefined}>
             {composer}
           </ChatFooter>
         </>

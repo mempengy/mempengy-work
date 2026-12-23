@@ -70,7 +70,9 @@ export function SideChatPane({ parentId, threadId }: { parentId: string; threadI
   const { detail, sourceLoaded } = useSideChat(parentId, threadId);
   const [draft, setDraft] = useState('');
   const st = stateOf(threadId);
-  const { ref: scrollRef } = useStickToBottom<HTMLDivElement>(threadId, !!states.value[threadId]);
+  const { ref: scrollRef, follow } = useStickToBottom<HTMLDivElement>(threadId, !!states.value[threadId], {
+    getNewestId: () => stateOf(threadId).blocks.at(-1)?.id ?? 0
+  });
   const calmSeq = useCalmSeq(threadId, st.status === 'running');
   const source = detail?.source;
   useEffect(() => {
@@ -87,6 +89,7 @@ export function SideChatPane({ parentId, threadId }: { parentId: string; threadI
     const first = !st.blocks.some((block) => block.kind === 'user');
     const message = first && source?.quote ? withQuotes(question, [{ text: source.quote, from: source.label }]) : question;
     setDraft('');
+    follow();
     void sendThreadMessage(threadId, message);
   };
 
